@@ -1,0 +1,39 @@
+// Shop.jsx
+import { useState } from "react";
+import "./shop.css";
+
+const latte = 5;
+const beans = 18;
+const freeShipping = 30;
+
+export default function Shop() {
+  const [cart, setCart] = useState([]);
+  const [off, setOff] = useState(0);
+  const total = cart.reduce((sum, price) => sum + price, 0) - off;
+
+  return (
+    <div className="card">
+      <h1>Corner coffee</h1>
+      <div className="row">
+        <button onClick={() => setCart([...cart, latte])}>Add latte</button>
+        <button onClick={() => setCart([...cart, beans])}>Add beans</button>
+        <button onClick={() => setOff(Math.floor(Math.random() * 6))}>
+          Try my luck
+        </button>
+      </div>
+      <p>{cart.length} in the cart, ${off} off</p>
+      <h1>${total}</h1>
+      {total >= freeShipping
+        ? <p>Shipping is free</p>
+        : <p>${freeShipping - total} more for free shipping</p>}
+    </div>
+  );
+}
+
+/* shop.css */
+.card {
+  --hue: 28;
+  padding: 22px;
+  border-radius: 16px;
+  background: hsl(var(--hue) 70% 94%);
+}

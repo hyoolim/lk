@@ -1,0 +1,48 @@
+# The infrastructure language
+language := { host |
+    all := []
+    show := { args... | host.print(args.map { a | a.toString } ->join('\t') ++ Newline) }
+
+    # What each kind of thing has, and its built-in values
+    serverBase := { | region := 'us-east-1'; size := 'small'; disk := 20; count := 1; open := []; SCOPE }
+    bucketBase := { | region := 'us-east-1'; keep := 7; SCOPE }
+    serverNames := ['region', 'size', 'disk', 'count', 'open']
+    bucketNames := ['region', 'keep']
+    shared := { | region := Nil; size := Nil; disk := Nil; count := Nil; open := Nil; keep := Nil; SCOPE }
+    defaultWords := shared()
+    read := { scope, name | Mirror.of(scope).get(name) }
+
+    # Start from the shared defaults, or from the built-in value
+    make := { kind, name, line, names, words, base, body |
+        names.each { n |
+            value := read(defaultWords, n)
+            value.nil? ? Nil ! { Mirror.of(words).set(n, value) }
+        }
+        Mirror.with(body, words)
+        all.push!([kind, name, line, words, base, names])
+        words
+    }
+
+    # For each value, say which scope it came from
+    from := { name, words, base, n |
+        value := read(words, n)
+        value._id == read(defaultWords, n)._id ? 'defaults' ! {
+            value == read(base, n) ? 'built in' ! name
+        }
+    }
+    host.after { |
+        all.each { r |
+            show('open', r.at(2), r.at(0), r.at(1))
+            r.at(5).each { n | show('value', n, read(r.at(3), n), from(r.at(1), r.at(3), r.at(4), n)) }
+            show('close')
+        }
+    }
+
+    words := { |
+        defaults := { body | Mirror.with(body, defaultWords); Nil }
+        server := { name, body | make('server', name, Mirror.of(SCOPE).caller.line, serverNames, serverBase(), serverBase(), body) }
+        bucket := { name, body | make('bucket', name, Mirror.of(SCOPE).caller.line, bucketNames, bucketBase(), bucketBase(), body) }
+        SCOPE
+    }
+    words()
+}

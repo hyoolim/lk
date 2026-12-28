@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Link live playground</title>
+<meta name="claude:search" content="An interactive playground for the Link programming language, running its real interpreter in the browser. Use a small shop page, change an infrastructure config or play a jumping game, then drag numbers in the code and everything you did is replayed with the new values. Recordings can be saved and opened. White page with ultramarine accents, a code editor, a live result and a filmstrip of moments. Similar to a live coding or time travel debugging demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#ecebf2);--soft:light-dark(#5c5f6b,#a5a8b8);--blue:light-dark(#1d2bd8,#98a2ff);--field:light-dark(#eceef2,#181a29);--line:light-dark(#cfd2da,#33374d);--on:light-dark(#fff,#0d0e18);--bad:light-dark(#b3123a,#ff8da5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header,main,.notes{max-width:1240px;margin:auto;padding:0 max(16px,3vw)}
+header{padding-top:28px}
+h1.title{font:500 clamp(32px,4.4vw,46px)/1.05 Spectral,Georgia,serif;margin:0 0 10px;text-wrap:balance}
+header p{margin:0 0 18px;max-width:66ch}
+h2{font:500 30px/1.1 Spectral,Georgia,serif;margin:0 0 10px}
+button,input{font:inherit;color:inherit}
+.ui{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--bg);border-radius:6px;cursor:pointer}
+.ui:hover{border-color:var(--blue)}.ui[aria-pressed=true],.ui[aria-selected=true]{background:var(--blue);color:var(--on);border-color:var(--blue)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#bench{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:14px;align-items:start}
+.code{background:var(--field);border-radius:8px;overflow:hidden}
+.tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line)}
+.tabs button{flex:none;border:0;background:none;min-height:44px;padding:0 14px;color:var(--soft);cursor:pointer;font-size:14px}
+.tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px var(--blue);font-weight:600}
+.ed{position:relative;height:600px;overflow:auto}
+.sheet{position:relative;min-width:100%;width:max-content;min-height:100%}
+.sheet pre,.sheet textarea,#ref{margin:0;padding:14px 16px;font:14px/22px "IBM Plex Mono",ui-monospace,monospace;white-space:pre;tab-size:2;letter-spacing:0}
+.sheet pre{pointer-events:none;position:relative;z-index:1;min-height:100%}
+.sheet textarea{position:absolute;inset:0;width:100%;height:100%;border:0;resize:none;background:none;color:transparent;caret-color:var(--ink);overflow:hidden;outline:0}
+#ref{height:600px;overflow:auto}
+.n{pointer-events:auto;cursor:ew-resize;touch-action:none;color:var(--blue);font-weight:500;border-bottom:1px dashed;user-select:none;-webkit-user-select:none}
+.n:hover,.n.on{background:var(--blue);color:var(--on)}
+.c{color:var(--soft)}.s{color:light-dark(#8a3b00,#f0b48a)}
+.ln{display:block;height:22px;margin:0 -16px;padding:0 16px}.ln.hot{background:light-dark(#d5d9fb,#2b3064)}.ln.err{background:light-dark(#fbdbe3,#4a1a2a)}
+#msg{min-height:44px;padding:10px 16px;font-size:14px;border-top:1px solid var(--line);color:var(--soft)}#msg.bad{color:var(--bad);font-weight:500}
+#stage{border:1px solid var(--line);border-radius:8px;padding:18px;min-height:300px;transition:opacity .15s}
+#stage.stale{opacity:.45}
+.shop{--h:28;background:hsl(var(--h) 72% 92%);color:hsl(var(--h) 60% 14%);display:grid}
+.shop h3{margin:0;font:600 1.75em/1.15 Spectral,Georgia,serif}.shop p{margin:0}
+.shop .row{display:flex;flex-wrap:wrap;gap:8px}
+.shop button{min-height:44px;padding:0 14px;border:0;border-radius:calc(var(--r)/2);background:hsl(var(--h) 60% 28%);color:#fff;cursor:pointer;font-size:1em}
+.shop button:hover{background:hsl(var(--h) 60% 20%)}
+h3.k{font:600 16px/1.3 Inter,sans-serif;margin:20px 0 8px}
+#log{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 10px}
+.fr{flex:none;width:158px;border:1px solid var(--line);border-radius:6px;background:var(--bg);position:relative}
+.fr.on{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.fr>button.go{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;padding:8px}
+.fr>button.go:focus-visible{outline:2px solid var(--blue)}
+.fr .cap{display:block;font:500 13px/1.35 "IBM Plex Mono",monospace;padding-right:24px;min-height:36px;overflow-wrap:anywhere}
+.fr .ask{display:block;font-size:13px;color:var(--soft);min-height:20px}
+.fr .bad{color:var(--bad)}
+.mini{display:block;height:92px;overflow:hidden;border-radius:4px;pointer-events:none}
+.mini>div{width:400px;transform:scale(.35);transform-origin:0 0}
+.x{position:absolute;right:0;top:0;width:32px;height:32px;border:0;background:none;color:var(--soft);cursor:pointer;font-size:18px;z-index:1}.x:hover{color:var(--bad)}
+#poke{display:flex;gap:8px;margin-top:8px}#poke input{flex:1;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font:16px "IBM Plex Mono",monospace}
+.hint{font-size:14px;color:var(--soft);margin:6px 0 0}
+.res{padding:10px 0;border-top:1px solid var(--line)}.res:first-child{border:0;padding-top:0}
+.res b{font-weight:600}.res dl{display:grid;grid-template-columns:5em minmax(0,1fr) auto;gap:2px 12px;margin:4px 0 0;font:14px/1.6 "IBM Plex Mono",monospace}
+.res dt{color:var(--soft)}.res dd{margin:0}.res .o{font-family:Inter,sans-serif;color:var(--soft)}.res .o.own{color:var(--ink)}.res .chg{color:var(--blue);font-weight:600}
+svg{display:block;width:100%;height:auto}
+.notes{padding-block:44px 60px;display:grid;gap:40px}
+.need{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 9em;gap:4px 24px;border-top:1px solid var(--line);padding:12px 0}
+.need b{font-weight:600}.need p{margin:0}.need i{font-style:normal;color:var(--soft)}.need i.y{color:var(--blue);font-weight:600}
+.notes>section>p{max-width:68ch;margin:0 0 14px}code{font:.92em "IBM Plex Mono",monospace;overflow-wrap:anywhere}
+a{color:var(--blue)}
+@media(max-width:860px){#bench{grid-template-columns:minmax(0,1fr)}.ed,#ref{height:400px}.need{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.fr.off{opacity:.45}#printed{margin:12px 0 0;font:14px/22px "IBM Plex Mono",monospace;white-space:pre-wrap;color:var(--soft)}
+#rec{padding:14px 16px;display:grid;gap:10px;height:600px;grid-template-rows:auto auto minmax(0,1fr)}#rec[hidden]{display:none}
+#rec p{margin:0;font-size:14px;color:var(--soft)}#gibo{width:100%;resize:none;border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--bg);font:14px/20px "IBM Plex Mono",ui-monospace,monospace;white-space:pre;overflow:auto}
+#file{position:absolute;opacity:0;width:1px;height:1px}#file:focus-visible+label{outline:2px solid var(--blue);outline-offset:2px}label.ui{display:inline-flex;align-items:center}
+@media(max-width:860px){#rec{height:460px}}
+</style></head><body>
+<header>
+<h1 class="title">Use it once, then replay it with different values</h1>
+<p>Drag any underlined number. Link runs the program again and replays everything you did against the new version. Your clicks go into a recording, and the replay is part of the language.</p>
+<div class="bar" role="tablist" aria-label="Example" id="kinds"></div>
+</header>
+<main>
+<div id="bench">
+<section class="code" aria-label="Code">
+<div class="tabs" role="tablist" id="tabs"></div>
+<div class="ed" id="ed"><div class="sheet"><pre id="hl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Link program"></textarea></div></div>
+<pre id="ref" hidden tabindex="0"></pre>
+<div id="rec" hidden>
+<div class="bar"><button class="ui" id="copy" type="button">Copy</button><button class="ui" id="save" type="button" hidden>Download</button><input type="file" id="file" accept=".gibo,.txt,text/plain"><label class="ui" for="file">Open a file</label><button class="ui" id="open" type="button">Replay this text</button></div>
+<p>A recording holds the code, a seed for the random numbers, and what you did. Lines with &gt; are what came out. Paste another one here to replay it.</p>
+<textarea id="gibo" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Recording"></textarea>
+</div>
+<div id="msg" role="status">Starting Link…</div>
+</section>
+<section aria-label="Result">
+<div id="stage"></div>
+<pre id="printed" hidden></pre>
+<div id="ctl"></div>
+<h3 class="k" id="logh"></h3>
+<div id="log"></div>
+<form id="poke"><input id="line" aria-label="A line of Link to run inside the running program" autocomplete="off" spellcheck="false"><button class="ui">Run inside</button></form>
+<p class="hint" id="hint"></p>
+<div class="bar" style="margin-top:12px"><button class="ui" id="roll" type="button">New random numbers</button><button class="ui" id="reset" type="button">Reset example</button></div>
+</section>
+</div>
+</main>
+<div class="notes">
+<section><h2>A recording is short because Link can work out the rest</h2>
+<p>It saves what you did and when, plus one seed. Time stands still during a click, random numbers come from the seed, and the game’s 200 ticks follow from the times. The program runs in a sealed world, so nothing else from outside can get in.</p>
+<div id="needs"></div></section>
+<section><h2>What is real</h2>
+<p>This is Link’s own interpreter, compiled for the browser. JavaScript draws the result, passes your clicks to Link and shows the recording that Link writes.</p>
+<div id="real"></div></section>
+</div>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>{
+const D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+// 20 ticks a second for 10 seconds. A jump goes halfway between two ticks
+const TICK=.05,TICKS=200,at=m=>+((m+.5)*TICK).toFixed(3),moment=s=>Math.round(s/TICK-.5);
+const ago=s=>+(Date.now()/1000-s).toFixed(3);
+const K={
+ page:{name:'Web page',orig:'React and CSS',seed:10,steps:()=>[['start',ago(9),''],['click',ago(7.6),'Add latte'],['click',ago(5.9),'Add beans'],['click',ago(3.2),'Try my luck'],['click',ago(1.4),'Add latte']],h:'What you did, replayed on every change',ph:'latte = 9',hint:'Press the shop’s buttons to add steps. Pick a step to see the page at that moment. Acting from an earlier step replaces the later ones.'},
+ infra:{name:'Infrastructure',orig:'Terraform',seed:1,steps:()=>[['start',ago(1),'']],h:'Changes made while it runs',ph:'web.disk = 500',hint:'Each value says which scope it came from. Try web.disk = 500, then change the code and see the override stay.'},
+ game:{name:'Game',orig:'JavaScript',seed:1,steps:()=>[['start',0,''],['click',at(47),'jump'],['click',at(105),'jump'],['end',TICKS*TICK,'']],h:'Recorded input',ph:'gravity = 0.3',hint:'The second wall is too high. Drag power until the same two jumps clear it.'}};
+let kind='page',tab='link',sel=null,shown=null,seq=0,worker,busy=false,again=false,timer,play=true,t=0,base=null;
+
+// Each example has its code and its recording: a seed and steps of [kind, time, name].
+// saved is what Link last wrote, split into one part per step
+const S={},KEY='link-playground-2',isDo=s=>s[0]==='click'||s[0]==='run';
+const fresh=k=>{S[k]={src:D[k].program,seed:K[k].seed,steps:K[k].steps(),saved:null}};
+for(const k in K)fresh(k);
+try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k in K)if(typeof o[k]?.src==='string'&&Array.isArray(o[k].steps)&&o[k].steps[0]?.[0]==='start')S[k]={src:o[k].src,seed:o[k].seed,steps:o[k].steps,saved:null}}catch{}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(Object.entries(S).map(([k,s])=>[k,{src:s.src,seed:s.seed,steps:s.steps}]))))}catch{}};
+
+// The text of a recording, called a gibo
+const lines=s=>s.replace(/\n$/,'').split('\n');
+const title=s=>s[0]+' '+s[1]+(s[2]?' '+s[2]:'');
+const head=(k,seed,src)=>`gibo 1\nprogram ${k}.lk\nseed ${seed}\ncode\n`+(src===''?'':lines(src).map(l=>'    '+l+'\n').join(''));
+const write=k=>{const s=S[k],v=s.saved,last=s.steps.length-1;
+ // Link checks a recording against the same code, so only send old output if nothing before the last step changed
+ const same=v&&v.src===s.src.replace(/\n?$/,'\n')&&v.seed===s.seed&&s.steps.every((x,i)=>i===last&&i>=v.parts.length||v.parts[i]?.split('\n')[0]===title(x));
+ return{same,text:head(k,s.seed,same?s.src:'')+s.steps.map((x,i)=>same&&v.parts[i]||title(x)+'\n').join('')}};
+const read=text=>{const l=text.replace(/\r\n/g,'\n').split('\n'),r={steps:[],parts:[],code:[]};let code=false;
+ if(l.at(-1)==='')l.pop();if(l[0]!=='gibo 1')throw Error('This is not a recording. The first line should be “gibo 1”.');
+ for(const x of l.slice(1)){if(code&&x.startsWith('    ')){r.code.push(x.slice(4));continue}
+  const m=/^(\S+) ?(.*)$/.exec(x)||[,'',''],w=m[1];
+  if(w==='program')r.program=m[2];else if(w==='seed')r.seed=Number(m[2]);else if(w==='code')code=true;
+  else if(/^(start|click|run|end)$/.test(w)){code=false;const g=/^(\S+) ?(.*)$/.exec(m[2]);if(!g||!isFinite(g[1]))throw Error('This line has no time: '+x);r.steps.push([w,Number(g[1]),g[2]]);r.parts.push(x+'\n')}
+  else if(/^[>|!]$/.test(w)&&r.parts.length)r.parts[r.parts.length-1]+=x+'\n';
+  else throw Error('Cannot read this line: '+x)}
+ if(!Number.isInteger(r.seed)||r.steps[0]?.[0]!=='start')throw Error('The recording is not complete.');
+ r.src=r.code.map(x=>x+'\n').join('');return r};
+
+// Running Link: a new interpreter for every run, in a worker so a loop can't freeze the page
+const runner=`const go=async d=>{const o=[];const m=await LinkVM({print:s=>o.push(s),printErr:s=>o.push('crash\\t'+s)});for(const p in d.files)m.FS.writeFile(p,d.files[p]);try{m.callMain(['-l','/stdlib','/main.lk','/language.lk','/recording.gibo','/program.lk',d.name,'/result.gibo'])}catch(e){if(e?.name!=='ExitStatus')o.push('crash\\t'+e)}let g=null;try{g=m.FS.readFile('/result.gibo',{encoding:'utf8'})}catch{}return{o,g}};onmessage=async e=>{let r;try{r=await go(e.data)}catch(x){r={o:['crash\\t'+x],g:null}}postMessage({id:e.data.id,...r})};postMessage({ready:1})`;
+let wurl,ready;
+const start=()=>{ready=new Promise((ok,no)=>{worker=new Worker(wurl);worker.onmessage=e=>e.data.ready&&ok();worker.onerror=no});return ready};
+const ask=(name,files)=>new Promise(ok=>{const id=++seq;const stop=setTimeout(()=>{worker.terminate();start();ok({o:['crash\tStopped after 4 seconds. The program may never finish.'],g:null})},4000);
+ worker.onmessage=e=>{if(e.data.id===id){clearTimeout(stop);ok(e.data)}};worker.postMessage({id,name,files})});
+const run=async()=>{keep();if(!worker)return;if(busy){again=true;return}busy=true;const k=kind,s=S[k],src=s.src,seed=s.seed,steps=s.steps.map(x=>[...x]);
+ try{await ready;const t0=performance.now(),w=write(k);
+ const{o,g}=await ask(k+'.lk',{'/language.lk':D[k].language,'/program.lk':src,'/recording.gibo':w.text});
+ if(g!==null){const r=read(g);s.saved={src:r.src,seed:r.seed,parts:r.parts,text:g}}
+ if(k===kind)show(o,src,steps,performance.now()-t0,w.same)}
+ catch(e){say('Link could not start here: '+(e.message||e),1)}
+ busy=false;if(again){again=false;run()}};
+
+// Reading what Link printed. Words of the examples print lines with tabs
+const say=(x,bad)=>{$('msg').textContent=x;$('msg').className=bad?'bad':''};
+const parse=out=>{const r={steps:[],at:[],walls:[],printed:[],err:null,done:false};let cur=null,stack=null;
+ for(const l of out){const p=l.split('\t'),top=stack?.at(-1);
+  if(l==='step'){cur={tree:{k:[]},err:null};stack=[cur.tree];r.steps.push(cur)}
+  else if(p[0]==='open'&&p.length>2){const n={line:+p[1],tag:p[2],a:p.slice(3),k:[]};top?.k.push(n);stack?.push(n)}
+  else if(l==='close'){if(stack?.length>1)stack.pop()}
+  else if(p[0]==='text'&&p.length>2)top?.k.push({line:+p[1],tag:p[2],x:p.slice(3).join(' ')});
+  else if(p[0]==='value'&&p.length>2)top?.k.push({n:p[1],v:p[2],o:p[3]});
+  else if(p[0]==='at'&&p.length>2)r.at.push([+p[1],+p[2]]);
+  else if(p[0]==='wall'&&p.length>2)r.walls.push([+p[1],+p[2]]);
+  else if(l==='done')r.done=true;
+  else if(p[0]==='stopped')r.err={text:p.slice(1).filter(x=>x).join('\n'),line:+(/\(line (\d+)\)/.exec(l)?.[1]||0)};
+  else if(p[0]==='crash')r.err??={line:0,text:p[1]};
+  else r.printed.push(l)}
+ if(!r.done&&!r.err)r.err={line:0,text:r.printed.splice(0).join(' ')||'The program stopped early'};return r};
+const show=(out,s,steps,ms,same)=>{const r=parse(out);if(s===S[kind].src)paint(r.err?.line);
+ const n=steps.filter(isDo).length;r.log=steps.map((x,i)=>[...x,i]).filter(isDo);
+ // With a stop partway, keep the moments before it
+ r.good=r.err?r.steps.length-1:r.steps.length;
+ if(r.err){say(r.err.text,1);if(r.good<1){$('stage').classList.add('stale');return}r.steps[r.good].err=/no on\(/.test(r.err.text)?'Nothing has this name now':'Stopped here'}
+ else say(`Replayed ${n} ${n===1?'step':'steps'} in ${Math.round(ms)} ms`+(same?', and everything came out as recorded':''));
+ $('stage').classList.remove('stale');shown=r;if(sel!=null&&sel>=r.good)sel=null;$('printed').hidden=!r.printed.length;$('printed').textContent=r.printed.join('\n');
+ if(kind==='game'&&!base)base=r.at;gibo();draw()};
+const gibo=()=>{if(document.activeElement!==$('gibo'))$('gibo').value=S[kind].saved?.text??write(kind).text};
+
+// Editor with draggable numbers
+const paint=err=>{const h=$('hl');h.replaceChildren();let pos=0;
+ for(const [i,l] of S[kind].src.split('\n').entries()){const d=el('span','ln'+(err===i+1?' err':''));d.dataset.l=i+1;
+  for(const m of l.matchAll(/(#.*)|('(?:[^'\\]|\\.)*')|([A-Za-z_][\w]*)|(\d+(?:\.\d+)?)|([^])/g)){
+   if(m[4]){const n=el('span','n',m[4]);n.dataset.p=pos+m.index;d.append(n)}else d.append(m[1]?el('span','c',m[1]):m[2]?el('span','s',m[2]):m[0])}
+  h.append(d);pos+=l.length+1}
+ if($('src').value!==S[kind].src)$('src').value=S[kind].src};
+const edit=v=>{S[kind].src=v;paint();clearTimeout(timer);timer=setTimeout(run,20)};
+$('src').addEventListener('input',e=>edit(e.target.value));
+$('src').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const a=e.target,s=a.selectionStart,ind=/^ */.exec(a.value.slice(a.value.lastIndexOf('\n',s-1)+1,s))[0];a.setRangeText('\n'+ind,s,a.selectionEnd,'end');edit(a.value)}});
+let drag=null;
+$('hl').addEventListener('pointerdown',e=>{const n=e.target.closest('.n');if(!n)return;e.preventDefault();drag={x:e.clientX,p:+n.dataset.p,len:n.textContent.length,v:+n.textContent,d:n.textContent.split('.')[1]?.length||0,moved:false}});
+addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x;if(Math.abs(dx)>2)drag.moved=true;if(!drag.moved)return;
+ const big=drag.v>=100?2:1,st=10**-drag.d,v=Math.max(0,drag.v+Math.round(dx/5)*st*big).toFixed(drag.d),s=S[kind].src;
+ if(v!==s.substr(drag.p,drag.len)){edit(s.slice(0,drag.p)+v+s.slice(drag.p+drag.len));drag.len=v.length}
+ document.querySelector(`.n[data-p="${drag.p}"]`)?.classList.add('on')});
+const drop=()=>{if(!drag)return;const d=drag;drag=null;if(!d.moved){$('src').focus({preventScroll:true});$('src').setSelectionRange(d.p,d.p+d.len)}paint()};
+addEventListener('pointerup',drop);addEventListener('pointercancel',drop);
+const hot=l=>document.querySelectorAll('.ln').forEach(x=>x.classList.toggle('hot',+x.dataset.l===l));
+$('stage').addEventListener('mouseover',e=>hot(+e.target.closest('[data-line]')?.dataset.line||0));$('stage').addEventListener('mouseleave',()=>hot(0));
+
+// Doing something adds to the log
+const act=(what,name,m)=>{const s=S[kind];let l=s.steps;
+ if(kind==='game'){const time=at(Math.min(m,TICKS-1));l=l.filter(x=>x[2]!=='jump'||name!=='jump'||x[1]<time);if(l.at(-1)[0]!=='end')l.push(['end',TICKS*TICK,'']);l.splice(l.findLastIndex(x=>x[0]==='start'||isDo(x)&&x[1]<=time)+1,0,[what,time,name])}
+ else{l=l.filter(x=>x[0]!=='end').slice(0,1+(sel??(shown?shown.good-1:l.length)));l.push([what,Math.max(+(Date.now()/1000).toFixed(3),l.at(-1)[1]),name])}
+ s.steps=l;sel=null;run()};
+
+// Drawing
+const tree=(n,mini)=>{if(n.tag==='box'){const[h,p,r,g,z]=n.a,b=el('div','shop');b.style.cssText=`--h:${+h};--r:${+r}px;padding:${+p}px;border-radius:${+r}px;gap:${+g}px;font-size:${+z}px`;b.dataset.line=n.line;b.append(...n.k.map(k=>tree(k,mini)));return b}
+ if(n.tag==='row'){const b=el('div','row');b.dataset.line=n.line;b.append(...n.k.map(k=>tree(k,mini)));return b}
+ const b=el(mini&&n.tag==='button'?'span':n.tag==='h1'?'h3':n.tag,'',n.x);b.dataset.line=n.line;
+ if(n.tag==='button'){if(mini)b.style.cssText='background:hsl(var(--h) 60% 28%);color:#fff;padding:10px 14px;border-radius:6px';else b.onclick=()=>act('click',n.x)}return b};
+const card=(i,cap,step,mini,when)=>{const f=el('div','fr'+((sel??shown.good-1)===i&&kind!=='game'?' on':'')),b=el('button','go');b.append(el('span','cap',cap));
+ b.append(el('span','ask'+(step?.err?' bad':''),step?.err||when||''));if(mini){const m=el('span','mini');m.append(mini);b.append(m)}f.append(b);b.type='button';return[f,b]};
+const remove=(f,i,name)=>{const x=el('button','x','×');x.type='button';x.setAttribute('aria-label','Remove '+name);x.onclick=()=>{S[kind].steps.splice(i,1);sel=null;run()};f.append(x)};
+const drawPage=()=>{const i=sel??shown.good-1,st=shown.steps[i];$('stage').replaceChildren(...st.tree.k.map(k=>tree(k)));};
+const drawInfra=()=>{const i=sel??shown.good-1,st=shown.steps[i],was=shown.steps[i-1];
+ $('stage').replaceChildren(...st.tree.k.map((r,ri)=>{const d=el('div','res');d.dataset.line=r.line;const b=el('b','',r.a[0]);d.append(b,' '+r.tag);const dl=el('dl');
+ r.k.forEach((v,vi)=>{const c=was&&was.tree.k[ri]?.k[vi]?.v!==v.v,own=v.o!=='defaults'&&v.o!=='built in';dl.append(el('dt','',v.n),el('dd',c?'chg':'',v.v.trim()||'none'),el('dd','o'+(own?' own':''),c?'changed while running':own?'set in '+v.o:v.o==='defaults'?'from defaults':'built in'))});d.append(dl);return d}))};
+const NS='http://www.w3.org/2000/svg',sv=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+const drawGame=()=>{let s=$('stage').querySelector('svg');if(!s){s=sv('svg',{viewBox:'0 0 820 300',role:'img','aria-label':'The hero’s path past two walls'});$('stage').replaceChildren(s)}
+ const X=x=>x+16,Y=y=>262-y,line=a=>a.map(p=>X(p[0])+','+(Y(p[1])-9)).join(' ');s.replaceChildren();
+ s.append(sv('rect',{x:0,y:262,width:820,height:38,fill:'var(--field)'}));
+ for(const w of shown.walls)s.append(sv('rect',{x:X(w[0]),y:Y(w[1]),width:16,height:w[1],fill:'var(--ink)'}));
+ if(base&&base!==shown.at)s.append(sv('polyline',{points:line(base),fill:'none',stroke:'var(--line)','stroke-width':2}));
+ s.append(sv('polyline',{points:line(shown.at),fill:'none',stroke:'var(--blue)','stroke-width':2,'stroke-dasharray':'2 6','stroke-linecap':'round'}));
+ for(const l of shown.log)if(shown.at[moment(l[1])]){const p=shown.at[moment(l[1])],g=sv('text',{x:X(p[0]),y:284,'text-anchor':'middle',fill:'var(--soft)','font-size':15});g.textContent=l[2];s.append(g,sv('line',{x1:X(p[0]),x2:X(p[0]),y1:256,y2:268,stroke:'var(--blue)','stroke-width':3}))}
+ s.append(sv('rect',{id:'hero',width:18,height:18,rx:4,fill:'var(--blue)'}));place()};
+const place=()=>{const p=shown?.at?.[t],h=$('hero');if(p&&h){h.setAttribute('x',p[0]+16-9);h.setAttribute('y',262-p[1]-18)}const r=$('time');if(r)r.value=t};
+let last=0;const loop=n=>{requestAnimationFrame(loop);if(kind!=='game'||!play||!shown?.at?.length||n-last<24)return;last=n;t=(t+1)%shown.at.length;place()};
+const toggle=()=>{play=!play;if($('pp'))$('pp').textContent=play?'Pause':'Play'};
+const jump=()=>act('click','jump',t);
+const draw=()=>{const g=kind==='game';
+ if(g)drawGame();else kind==='page'?drawPage():drawInfra();
+ if(g&&!$('time')){const b=el('div','bar');b.style.marginTop='10px';const pp=el('button','ui',play?'Pause':'Play');pp.id='pp';pp.onclick=toggle;const j=el('button','ui','Jump now');j.onclick=jump;const r=el('input');r.type='range';r.id='time';r.min=0;r.max=200;r.setAttribute('aria-label','Moment in the game');r.style.cssText='flex:1;min-width:140px;height:44px;accent-color:var(--blue)';r.oninput=()=>{t=+r.value;play=true;toggle();place()};b.append(pp,j,r);$('ctl').replaceChildren(b)}
+ if(!g)$('ctl').replaceChildren();
+ const y=$('log').scrollLeft,items=[];
+ if(!g){const[f,b]=card(0,'Start',shown.steps[0],kind==='page'?mini(shown.steps[0]):null);b.onclick=()=>{sel=0;draw()};items.push(f)}
+ const t0=S[kind].steps[0][1],after=s=>s<60?+s.toFixed(1)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h';
+ shown.log.forEach((l,i)=>{const st=g?null:shown.steps[i+1],[f,b]=card(i+1,l[2],st,kind==='page'&&st&&!st.err?mini(st):null,g?'at moment '+moment(l[1]):after(l[1]-t0)+' after the start');
+  if(!g&&i+1>=shown.good){if(i+1>shown.good)f.classList.add('off')}
+  b.onclick=()=>{if(g){t=moment(l[1]);play=true;toggle();place()}else if(i+1<shown.good){sel=i+1;draw()}};remove(f,l[3],l[2]);items.push(f)});
+ const n=$('log').children.length;$('log').replaceChildren(...items);$('log').scrollLeft=shown.err&&!g?$('log').children[shown.good].offsetLeft-$('log').offsetLeft-60:items.length>n?1e5:y};
+const mini=st=>{const m=el('div');m.append(...st.tree.k.map(k=>tree(k,true)));m.querySelectorAll('[data-line]').forEach(x=>x.removeAttribute('data-line'));return m};
+
+// Tabs and controls
+const go=k=>{kind=k;sel=null;shown=null;tab=tab==='gibo'?tab:'link';t=0;base=null;for(const i of['stage','ctl','log'])$(i).replaceChildren();$('printed').hidden=true;pick();run()};
+const tabs=(id,names,now,to,c)=>{const b=[...Object.keys(names)].map(k=>{const b=el('button',c,names[k]);b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-selected',k===now);b.tabIndex=k===now?0:-1;b.onclick=()=>to(k);return b});$(id).replaceChildren(...b)};
+for(const id of['kinds','tabs'])$(id).addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(!d)return;const b=[...$(id).children],i=(b.indexOf(e.target)+d+b.length)%b.length;b[i].click();$(id).children[i].focus()});
+const pick=()=>{tabs('kinds',Object.fromEntries(Object.keys(K).map(k=>[k,K[k].name])),kind,go,'ui');
+ tabs('tabs',{link:'Link',orig:K[kind].orig,words:'How the words are made',gibo:'Recording'},tab,k=>{tab=k;pick()},'');
+ $('ed').hidden=tab!=='link';$('ref').hidden=tab!=='orig'&&tab!=='words';$('rec').hidden=tab!=='gibo';$('ref').textContent=tab==='orig'?D[kind].original:D[kind].language;$('ref').scrollTop=0;
+ $('logh').textContent=K[kind].h;$('line').placeholder=K[kind].ph;$('line').value='';$('hint').textContent=K[kind].hint;$('roll').hidden=kind!=='page';gibo();paint()};
+$('poke').addEventListener('submit',e=>{e.preventDefault();const v=($('line').value.trim()||$('line').placeholder).replace(/\s+/g,' ');$('line').value='';act('run',v,t)});
+$('roll').onclick=()=>{S[kind].seed=Math.floor(Math.random()*2**31);run()};
+$('reset').onclick=()=>{fresh(kind);sel=null;if(kind==='game'){base=null;t=0}paint();run()};
+addEventListener('keydown',e=>{if(kind==='game'&&e.code==='Space'&&!e.repeat&&!/TEXTAREA|INPUT|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();jump()}});
+
+// Saving and opening recordings
+const load=text=>{try{const r=read(text),k=/^(\w+)\.lk$/.exec(r.program||'')?.[1];if(!Object.hasOwn(K,k))throw Error('This page can only replay recordings of its three examples.');
+  S[k]={src:r.src,seed:r.seed,steps:r.steps,saved:{src:r.src,seed:r.seed,parts:r.parts,text}};$('gibo').blur();go(k)}catch(e){say(e.message,1)}};
+$('open').onclick=()=>load($('gibo').value);
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)load(await f.text())};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('gibo').value);say('Copied the recording')}catch{$('gibo').select();say('Press Ctrl+C or ⌘C to copy the selected recording')}};
+window.claude?.use?.('downloads').then(d=>{if(!d)return;$('save').hidden=false;$('save').onclick=async()=>{try{await d.save({filename:kind+'-gibo.txt',data:$('gibo').value})}catch{say('The download did not start. You can copy the recording instead.')}}}).catch(()=>{});
+
+const rows=(id,a)=>$(id).replaceChildren(...a.map(([b,p,s,y])=>{const d=el('div','need');d.append(el('b','',b),el('p','',p),el('i',y?'y':'',s));return d}));
+rows('needs',[
+['Everything you do','Clicks, jumps and lines you run inside the program are saved in order, each with its time.','Works',1],
+['Time and random numbers','Each click gets its own random numbers from the seed. An edit that asks for one more doesn’t change what later clicks get.','Works',1],
+['No side doors','A program can only use the words of its world. Files, the network and the rest of Link can’t be reached.','Works',1],
+['No accidental differences','Link checks that the same code prints the same again, and stops if it doesn’t.','Works',1],
+['A clear stop','Rename a button and the replay stops at the first click that needs it, and says which names there are.','Works',1],
+['A name for each thing','A click is saved as the button’s label. Letting it survive a renamed button needs a lasting name.','Open question'],
+['Actions that must not repeat','Replaying a purchase must not buy twice. No word here sends anything out yet.','Not started']]);
+rows('real',[
+['Record and replay','The recording format, sealed worlds, timers and the check on every replay.','In Link',1],
+['Words of each example','page, style, server, tick and the rest are ordinary Link, shown under “How the words are made”.','In playground/',1],
+['Every change starts over','Link reruns the program from the start each time, which is fast for short recordings.','Snapshots later'],
+['Not possible yet','Bare words such as h1 "Hello" or padding 12.px. Link needs h1(\'Hello\') and padding = 12.','Needs new syntax']]);
+pick();loop(0);
+fetch('link.js').then(r=>{if(!r.ok)throw Error('link.js did not load');return r.text()}).then(js=>{wurl=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));return start()}).then(run).catch(e=>say('Link could not start here: '+(e.message||'the browser blocked it'),1));
+}</script></body></html>

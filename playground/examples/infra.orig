@@ -1,0 +1,49 @@
+# Trimmed: images, networking and security groups are left out
+
+locals {
+  env = "prod"
+}
+
+provider "aws" {
+  region = "us-west-2"
+}
+
+variable "disk" {
+  default = 40
+}
+
+resource "aws_instance" "web" {
+  count         = local.env == "prod" ? 3 : 1
+  instance_type = "t3.small"
+
+  root_block_device {
+    volume_size = var.disk
+  }
+}
+
+resource "aws_instance" "db" {
+  instance_type = "t3.large"
+
+  root_block_device {
+    volume_size = 200
+  }
+}
+
+resource "aws_s3_bucket" "store" {
+  for_each = toset(["logs", "backups"])
+  bucket   = each.key
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "store" {
+  for_each = aws_s3_bucket.store
+  bucket   = each.value.id
+
+  rule {
+    id     = "expire"
+    status = "Enabled"
+    filter {}
+    expiration {
+      days = 30
+    }
+  }
+}

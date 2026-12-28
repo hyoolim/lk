@@ -1,0 +1,40 @@
+# The page language: every word that a page can use, in Link
+language := { host |
+    views := []
+    line := { frame | frame.caller.line }
+    show := { args... | host.print(args.map { a | a.toString } ->join('\t') ++ Newline) }
+
+    # Styles start with these values
+    styleWords := { | hue := 28; padding := 16; radius := 8; gap := 10; size := 16; SCOPE }
+
+    # Words inside page { ... }
+    pageWords := { |
+        h1 := { text... | show('text', line(Mirror.of(SCOPE)), 'h1', text.map { t | t.toString } ->join) }
+        p := { text... | show('text', line(Mirror.of(SCOPE)), 'p', text.map { t | t.toString } ->join) }
+        button := { label, action |
+            host.on(label, action)
+            show('text', line(Mirror.of(SCOPE)), 'button', label)
+        }
+        row := { body | show('open', line(Mirror.of(SCOPE)), 'row'); body(); show('close') }
+        box := { s, body |
+            show('open', line(Mirror.of(SCOPE)), 'box', s.hue, s.padding, s.radius, s.gap, s.size)
+            body()
+            show('close')
+        }
+        SCOPE
+    }
+
+    # Draw the page again after every click. Only the buttons that are
+    # on it can be clicked.
+    host.after { |
+        host.forget
+        views.each { v | Mirror.with(v.at(0), pageWords()) }
+    }
+
+    programWords := { |
+        style := { body | words := styleWords(); Mirror.with(body, words); words }
+        page := { body | views.push!([body]); Nil }
+        SCOPE
+    }
+    programWords()
+}

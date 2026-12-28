@@ -1,0 +1,35 @@
+#!/bin/sh
+# Builds the playground into a folder: build.sh path/to/folder. Needs emcc and python3
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+out=$1
+[ -n "$out" ] || { echo "Usage: build.sh path/to/folder" >&2; exit 1; }
+mkdir -p "$out"
+
+emcc -O2 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I"$root/src/rt" \
+    "$root"/src/*.c "$root"/src/rt/*.c -o "$out/link.js" \
+    -sMODULARIZE -sEXPORT_NAME=LinkVM -sSINGLE_FILE -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
+    -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sEXPORTED_RUNTIME_METHODS=FS,callMain -sENVIRONMENT=web,worker,node \
+    --embed-file "$root/stdlib/Init.lk@/stdlib/Init.lk" \
+    --embed-file "$root/stdlib/Replay.lk@/stdlib/Replay.lk" \
+    --embed-file "$here/main.lk@/main.lk"
+
+# The page holds the examples and languages, so the code tabs can show them
+python3 - "$here" "$out" <<'PY'
+import json, sys
+from pathlib import Path
+
+here, out = Path(sys.argv[1]), Path(sys.argv[2])
+data = {
+    name: {
+        "language": (here / "languages" / f"{name}.lk").read_text(),
+        "program": (here / "examples" / f"{name}.lk").read_text(),
+        "original": (here / "examples" / f"{name}.orig").read_text(),
+    }
+    for name in ("page", "infra", "game")
+}
+page = (here / "index.html").read_text()
+page = page.replace("@@DATA@@", json.dumps(data).replace("<", "\\u003c"))
+(out / "index.html").write_text(page)
+PY

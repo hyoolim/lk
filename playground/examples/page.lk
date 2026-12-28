@@ -1,0 +1,25 @@
+latte := 5
+beans := 18
+freeShipping := 30
+
+cart := []
+off := 0
+total := { cart.reduce(0) { sum, price | sum + price } - off }
+
+card := style { hue = 28; padding = 22; radius = 16 }
+
+page {
+  box(card) {
+    h1('Corner coffee')
+    row {
+      button('Add latte') { cart.push!(latte) }
+      button('Add beans') { cart.push!(beans) }
+      button('Try my luck') { off = random(6) }
+    }
+    p(cart.size, ' in the cart, $', off, ' off')
+    h1('$', total)
+    total >= freeShipping ?
+      { p('Shipping is free') } !
+      { p('$', freeShipping - total, ' more for free shipping') }
+  }
+}

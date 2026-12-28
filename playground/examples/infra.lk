@@ -1,0 +1,20 @@
+env := 'prod'
+
+defaults {
+  region = 'us-west-2'
+  disk = 40
+}
+
+web := server('web') {
+  count = env == 'prod' ? 3 ! 1
+  open = [80, 443]
+}
+
+db := server('db') {
+  size = 'large'
+  disk = 200
+}
+
+['logs', 'backups'].each { name |
+  bucket(name) { keep = 30 }
+}

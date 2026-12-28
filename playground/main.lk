@@ -1,0 +1,28 @@
+# Replays a recording with the code in the editor. The page starts Link
+# with this after every change, and reads what it prints.
+#
+# Usage: lk -l stdlib main.lk language.lk recording.gibo program.lk name result.gibo
+include(args.at(0))
+recording := Replay.parse(Replay.read_file(args.at(1)))
+code := Replay.read_file(args.at(2))
+name := args.at(3)
+
+# What happened this time, as a new recording
+result := [Replay.header(name, code, recording.seed)]
+printed := []
+before := { step |
+    result.push!(Replay.output(printed.join, Nil))
+    printed.clear!
+    result.push!(Replay.title(step.kind, step.name, step.time))
+    writeLine('step')
+}
+stopped := Replay.again(recording, name, code, { text | printed.push!(text); write(text) }, _retrieve('before'), _retrieve('language'))
+result.push!(Replay.output(printed.join, Nil))
+
+stopped.nil? ? {
+    file := File.new(args.at(4))
+    file.open('w')
+    file.write(result.join)
+    file.close!
+    writeLine('done')
+} ! { writeLine('stopped\t', stopped.replace(Newline, '\t')) }

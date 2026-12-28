@@ -1,0 +1,20 @@
+# The game language
+language := { host |
+    walls := []
+    started := False
+    show := { args... | host.print(args.map { a | a.toString } ->join('\t') ++ Newline) }
+    place := { | show('at', host.get('x'), host.get('y')) }
+    host.after { | started ? Nil ! { started = True; place() } }
+
+    words := { |
+        wall := { at, height | walls.push!([at, height]); show('wall', at, height) }
+
+        # Runs 20 times a second
+        tick := { body | host.every(0.05) { body(); place() } }
+        blocked := { x, y |
+            walls.any? { w | x + 9 > w.at(0) && (x - 9 < (w.at(0) + 16)) && (y < w.at(1)) }
+        }
+        SCOPE
+    }
+    words()
+}

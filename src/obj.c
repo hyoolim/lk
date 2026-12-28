@@ -61,7 +61,19 @@ static void DassignB_obj_str_obj(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void Did_obj(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new_from_int(VM, (int64_t)(uintptr_t)self));
+    // Counted instead of using the address, so that a program gives the same numbers every time
+    if (self->o.mark.id == 0) {
+        if (VM->last_id == UINT32_MAX)
+            lk_vm_raise_cstr(VM, "Too many objects were numbered");
+
+        self->o.mark.id = ++VM->last_id;
+    }
+
+    RETURN(lk_num_new_from_int(VM, self->o.mark.id));
+}
+
+static void eq_obj_obj(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(self == ARG(0) ? TRUE : FALSE);
 }
 
 static void Dretrieve_obj_str(lk_obj_t *self, lk_scope_t *local) {
@@ -186,6 +198,7 @@ void lk_obj_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(obj, ":=", Ddefine_and_assignB_obj_str_obj_obj, str, obj, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "=", DassignB_obj_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "_id", Did_obj, NULL);
+    lk_obj_set_cfunc_lk(obj, "==", eq_obj_obj, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "_retrieve", Dretrieve_obj_str, str, NULL);
     lk_obj_set_cfunc_lk(obj, "_slots", Dslots_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "alloc", alloc_obj, NULL);

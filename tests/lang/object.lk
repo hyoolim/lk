@@ -2,5 +2,15 @@ include('tester.lk')
 Tester.new('Object').do {
 
 ## .test('repeat(size) #1', 3 ** 3, [ 3, 3, 3 ])
+
+# Numbered in the order they are asked for, not by address
+first := Object.new
+unasked := Object.new
+second := Object.new
+firstId := first._id
+.test('_id', second._id, firstId + 1)
+.test('_id stays', first._id, firstId)
+.test('== #1', first == first, True)
+.test('== #2', first == second, False)
 .finish
 }

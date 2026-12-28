@@ -277,6 +277,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
         self->parent = parent;
         vec_clear(&self->stack);
         self->last_read.owner = self->last_read.key = NULL;
+        self->o.mark.id = 0;
 
         if (self->o.slots != NULL) {
             ht_clear(self->o.slots);

@@ -25,6 +25,7 @@ struct lk_vm {
     lk_scope_t *global;
     lk_scope_t *core; // Basics that are safe for any program, and where global continues
     bool is_types_frozen;
+    uint32_t last_id; // Of the objects that were asked for one
     unsigned int parents_version; // Goes up whenever any object gets a new parent
 
     // freq used primitive types

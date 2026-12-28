@@ -383,7 +383,6 @@ Object.extend {
     # Returns other if the receiver evaluates
     # to true or false otherwise.
     .'&&' := { other | .toBoolean ? other ! False }
-    .'==' := { to | ._id == to._id }
     .in? := { list | list.has?(SELF) }
 
     # Default init function that never does anything.

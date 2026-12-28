@@ -52,6 +52,7 @@ struct lk_common {
         struct lk_objgroup *objgroup;
         bool isref;
         bool is_frozen; // Not about marking, but takes no extra space here
+        uint32_t id;    // Same, set once something asks for it
     } mark;
 };
 

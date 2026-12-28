@@ -906,6 +906,8 @@ static READFUNC(readobj) {
                         lk_vm_raise_cstr(VM, "Group cannot contain more than one expression");
 
                     } else {
+                        // The expression around the group may go on after it
+                        CLROPT(l->opts, LK_INSTROEND);
                         vec_ptr_push(self->words, o);
                     }
                 }

@@ -28,7 +28,7 @@ static void Dnull_q_cptr(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void Daddress_cptr(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new(VM, (double)(uintptr_t)LK_CPTR(self)->ptr));
+    RETURN(lk_num_new_from_int(VM, (int64_t)(uintptr_t)LK_CPTR(self)->ptr));
 }
 
 // bind all c funcs to lk equiv

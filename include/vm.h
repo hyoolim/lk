@@ -36,7 +36,7 @@ struct lk_vm {
     lk_obj_t *t_err;                                          // err
     lk_obj_t *t_file, *t_dir, *t_stdin, *t_stdout, *t_stderr; // file
     lk_obj_t *t_vec;                                          // vec
-    lk_obj_t *t_num;                                          // fixnum
+    lk_obj_t *t_num, *t_int, *t_float;                        // num
     lk_obj_t *t_scope;                                        // scope
     lk_obj_t *t_func, *t_sig, *t_lfunc, *t_cfunc, *t_gfunc;   // func
     lk_obj_t *t_seq;                                          // seq

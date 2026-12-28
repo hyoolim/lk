@@ -29,6 +29,8 @@ static void alloc_parser(lk_obj_t *self, lk_obj_t *parent) {
     setprec(PARSER, ":", 80000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "*", 70000, LK_PREC_ASSOC_LEFT); // arith
     setprec(PARSER, "**", 70000, LK_PREC_ASSOC_LEFT);
+    setprec(PARSER, "/", 70000, LK_PREC_ASSOC_LEFT);
+    setprec(PARSER, "//", 70000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "%", 70000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "+", 60000, LK_PREC_ASSOC_LEFT); // add/concat/sub
     setprec(PARSER, "++", 60000, LK_PREC_ASSOC_LEFT);
@@ -524,7 +526,7 @@ static READTOKENFUNC(readtoken_str) {
     return NONE;
 }
 
-// num - 123_456, 123.456
+// num - 123_456, 123.456, 1.5e-7, 0xff
 static READTOKENFUNC(readtoken_num) {
     if (ISCURR(self, DIGIT)) {
         int iszero = ISCURR(self, "0");
@@ -539,6 +541,11 @@ static READTOKENFUNC(readtoken_num) {
             CHARNEXT(self);
             return CHAR;
 
+        } else if (iszero && ISCURR(self, "x")) {
+            CHARNEXT(self);
+            CHARNEXTWHILE(self, "_" ALNUM);
+            return NUMBER;
+
         } else {
             CHARNEXTWHILE(self, "_" DIGIT);
 
@@ -551,6 +558,20 @@ static READTOKENFUNC(readtoken_num) {
                     CHARNEXT(self);
                     CHARNEXTWHILE(self, "_" DIGIT);
                 }
+            }
+
+            if (ISCURR(self, "e")) {
+                int epos = self->textpos;
+
+                CHARNEXT(self);
+
+                if (ISCURR(self, "-+"))
+                    CHARNEXT(self);
+
+                if (ISCURR(self, DIGIT))
+                    CHARNEXTWHILE(self, DIGIT);
+                else
+                    self->textpos = epos;
             }
             return NUMBER;
         }
@@ -833,18 +854,12 @@ static READFUNC(readnum) {
     if (tok == NULL)
         return 0;
     else {
-        num_t num;
+        lk_num_t *num = lk_num_new_from_str(tok);
 
-        switch (num_new(VEC(tok), &num)) {
-        case NUM_TYPE_INT:
-            vec_ptr_push(self->words, lk_instr_new_number(self, num.i));
-            break;
-        case NUM_TYPE_DOUBLE:
-            vec_ptr_push(self->words, lk_instr_new_number(self, num.d));
-            break;
-        default:
-            BUG("Invalid num type while trying to parse code.\n");
-        }
+        if (num == NULL)
+            lk_vm_raise_cstr(VM, "%s is not a number", tok);
+
+        vec_ptr_push(self->words, lk_instr_new_number(self, num->data));
         return 1;
     }
 }

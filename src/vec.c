@@ -13,7 +13,7 @@ void lk_vec_type_init(lk_vm_t *vm) {
 static void at_vec_num(lk_obj_t *self, lk_scope_t *local) {
     int *v = vec_get(VEC(self), CSIZE(ARG(0)));
 
-    RETURN(v != NULL ? LK_OBJ(lk_num_new(VM, *v)) : NIL);
+    RETURN(v != NULL ? LK_OBJ(lk_num_new_from_int(VM, *v)) : NIL);
 }
 
 #define AT(i) (*(int *)VEC_AT(values, *(int *)VEC_AT(indexes, (i))))
@@ -66,7 +66,7 @@ static void removeB_vec_num(lk_obj_t *self, lk_scope_t *local) {
     int *v = vec_get(VEC(self), i);
 
     vec_remove(VEC(self), i);
-    RETURN(v != NULL ? LK_OBJ(lk_num_new(VM, *v)) : NIL);
+    RETURN(v != NULL ? LK_OBJ(lk_num_new_from_int(VM, *v)) : NIL);
 }
 
 static void setB_vec_num_num(lk_obj_t *self, lk_scope_t *local) {

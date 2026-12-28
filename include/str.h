@@ -23,5 +23,6 @@ lk_obj_t *lk_str_find_char_starting(lk_str_t *self, lk_char_t *pattern, lk_num_t
 lk_obj_t *lk_str_find_charset_starting(lk_str_t *self, lk_charset_t *pattern, lk_num_t *starting);
 lk_obj_t *lk_str_find_str_starting(lk_str_t *self, lk_str_t *pattern, lk_num_t *starting);
 lk_charset_t *lk_str_to_charset(lk_str_t *self);
-lk_num_t *lk_str_to_num(lk_str_t *self);
+lk_obj_t *lk_str_to_num(lk_str_t *self);
+lk_obj_t *lk_str_to_int(lk_str_t *self);
 #endif

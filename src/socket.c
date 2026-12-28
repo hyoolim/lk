@@ -19,13 +19,13 @@ static void close_sock_file(void *ptr) {
 static void sock_setup_from_fd(lk_obj_t *self, int fd) {
     lk_vm_t *vm = LK_VM(self);
 
-    lk_obj_set_slot_by_cstr(self, "fd", NULL, LK_OBJ(lk_num_new(vm, fd)));
+    lk_obj_set_slot_by_cstr(self, "fd", NULL, LK_OBJ(lk_num_new_from_int(vm, fd)));
     lk_obj_set_slot_by_cstr(self, "in", NULL, LK_OBJ(lk_cptr_new(vm, fdopen(fd, "r"), close_sock_file)));
     lk_obj_set_slot_by_cstr(self, "out", NULL, LK_OBJ(lk_cptr_new(vm, fdopen(fd, "w"), close_sock_file)));
 }
 
 static int sock_fd(lk_obj_t *self) {
-    return (int)CNUMBER(lk_obj_get_value_by_cstr(self, "fd"));
+    return CSIZE(lk_obj_get_value_by_cstr(self, "fd"));
 }
 
 // ext map - ip addr
@@ -81,7 +81,7 @@ static void bind_sock_ip_num(lk_obj_t *self, lk_scope_t *local) {
     lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(ARG(0), "addr"));
 
     my.sin_family = AF_INET;
-    my.sin_port = htons((uint16_t)CNUMBER(ARG(1)));
+    my.sin_port = htons((uint16_t)CSIZE(ARG(1)));
     my.sin_addr = *(struct in_addr *)cptr->ptr;
     memset(&(my.sin_zero), 0x0, 8);
 
@@ -96,7 +96,7 @@ static void connect_sock_ip_num(lk_obj_t *self, lk_scope_t *local) {
     lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(ARG(0), "addr"));
 
     remote.sin_family = AF_INET;
-    remote.sin_port = htons((uint16_t)CNUMBER(ARG(1)));
+    remote.sin_port = htons((uint16_t)CSIZE(ARG(1)));
     remote.sin_addr = *(struct in_addr *)cptr->ptr;
     memset(&(remote.sin_zero), 0x0, 8);
 

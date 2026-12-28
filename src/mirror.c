@@ -198,7 +198,7 @@ static void file_mirror(lk_obj_t *self, lk_scope_t *local) {
 
 static void line_mirror(lk_obj_t *self, lk_scope_t *local) {
     lk_instr_t *current = get_current(self);
-    RETURN(current != NULL ? LK_OBJ(lk_num_new(VM, current->line)) : NIL);
+    RETURN(current != NULL ? LK_OBJ(lk_num_new_from_int(VM, current->line)) : NIL);
 }
 
 static void message_mirror(lk_obj_t *self, lk_scope_t *local) {

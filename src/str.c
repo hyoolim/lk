@@ -80,17 +80,17 @@ lk_char_t *lk_str_at(lk_str_t *self, lk_num_t *at) {
 
 lk_obj_t *lk_str_find_char_starting(lk_str_t *self, lk_char_t *pattern, lk_num_t *starting) {
     int i = vec_str_find(VEC(self), CHAR(pattern), CSIZE(starting));
-    return i >= 0 ? LK_OBJ(lk_num_new(VM, i)) : NIL;
+    return i >= 0 ? LK_OBJ(lk_num_new_from_int(VM, i)) : NIL;
 }
 
 lk_obj_t *lk_str_find_charset_starting(lk_str_t *self, lk_charset_t *pattern, lk_num_t *starting) {
     int i = vec_str_find_charset(VEC(self), CHARSET(pattern), CSIZE(starting));
-    return i >= 0 ? LK_OBJ(lk_num_new(VM, i)) : NIL;
+    return i >= 0 ? LK_OBJ(lk_num_new_from_int(VM, i)) : NIL;
 }
 
 lk_obj_t *lk_str_find_str_starting(lk_str_t *self, lk_str_t *pattern, lk_num_t *starting) {
     int i = vec_find_vec(VEC(self), VEC(pattern), CSIZE(starting));
-    return i >= 0 ? LK_OBJ(lk_num_new(VM, i)) : NIL;
+    return i >= 0 ? LK_OBJ(lk_num_new_from_int(VM, i)) : NIL;
 }
 
 lk_charset_t *lk_str_to_charset(lk_str_t *self) {
@@ -100,17 +100,14 @@ lk_charset_t *lk_str_to_charset(lk_str_t *self) {
     return charset;
 }
 
-lk_num_t *lk_str_to_num(lk_str_t *self) {
-    num_t num;
+lk_obj_t *lk_str_to_num(lk_str_t *self) {
+    lk_num_t *num = lk_num_new_from_str(self);
+    return num != NULL ? LK_OBJ(num) : NIL;
+}
 
-    switch (num_new(VEC(self), &num)) {
-    case NUM_TYPE_INT:
-        return lk_num_new(VM, num.i);
-    case NUM_TYPE_DOUBLE:
-        return lk_num_new(VM, num.d);
-    default:
-        BUG("Invalid num type while trying to parse code.\n");
-    }
+lk_obj_t *lk_str_to_int(lk_str_t *self) {
+    lk_num_t *num = lk_num_new_from_str(self);
+    return num != NULL && num->data.type == NUM_TYPE_INT ? LK_OBJ(num) : NIL;
 }
 
 // bind all c funcs to lk equiv
@@ -130,5 +127,6 @@ void lk_str_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_creturn(str, "find", lk_str_find_charset_starting, charset, num, NULL);
     lk_obj_set_cfunc_creturn(str, "find", lk_str_find_str_starting, str, num, NULL);
     lk_obj_set_cfunc_creturn(str, "toCharacterSet", lk_str_to_charset, NULL);
+    lk_obj_set_cfunc_creturn(str, "toInteger", lk_str_to_int, NULL);
     lk_obj_set_cfunc_creturn(str, "toNumber", lk_str_to_num, NULL);
 }

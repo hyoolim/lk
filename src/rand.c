@@ -22,34 +22,37 @@ static void alloc_rand(lk_obj_t *self, lk_obj_t *parent) {
 
     gettimeofday(&tv, 0);
     seed = (int)(tv.tv_sec ^ tv.tv_usec ^ n++);
-    LK_RANDOM(self)->seed = lk_num_new(LK_VM(self), seed);
+    LK_RANDOM(self)->seed = lk_num_new_from_int(LK_VM(self), seed);
     init_genrand(LK_RANDOM(self), seed);
 }
 
 static void init_rand_num(lk_obj_t *self, lk_scope_t *local) {
-    init_genrand(LK_RANDOM(self), CNUMBER(LK_RANDOM(self)->seed = LK_NUMBER(ARG(0))));
+    lk_num_t *seed = LK_NUMBER(ARG(0));
+
+    LK_RANDOM(self)->seed = LK_NUMBER(lk_obj_add_ref(self, LK_OBJ(seed)));
+    init_genrand(LK_RANDOM(self), (unsigned long)seed->data.i);
     RETURN(self);
 }
 
 static void nextFloat_rand(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new(VM, genrand_real1(LK_RANDOM(self))));
+    RETURN(lk_num_new_from_double(VM, genrand_real1(LK_RANDOM(self))));
 }
 
 static void nextInteger_rand(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new(VM, (int)genrand_int32(LK_RANDOM(self))));
+    RETURN(lk_num_new_from_int(VM, (int)genrand_int32(LK_RANDOM(self))));
 }
 
 void lk_rand_ext_init(lk_vm_t *vm) {
-    lk_obj_t *num = vm->t_num;
+    lk_obj_t *integer = vm->t_int;
     lk_obj_t *rand = lk_obj_alloc_type(vm->t_obj, sizeof(lk_rand_t));
 
     lk_obj_set_alloc_func(rand, alloc_rand);
     alloc_rand(rand, NULL);
     lk_global_set("RandomNumberGenerator", rand);
-    lk_obj_set_cfunc_lk(rand, "init!", init_rand_num, num, NULL);
+    lk_obj_set_cfunc_lk(rand, "init!", init_rand_num, integer, NULL);
     lk_obj_set_cfunc_lk(rand, "nextFloat", nextFloat_rand, NULL);
     lk_obj_set_cfunc_lk(rand, "nextInteger", nextInteger_rand, NULL);
-    lk_obj_set_cfield(rand, "seed", num, offsetof(lk_rand_t, seed));
+    lk_obj_set_cfield(rand, "seed", integer, offsetof(lk_rand_t, seed));
 }
 
 // modified and cut so that mult rand gen are possible

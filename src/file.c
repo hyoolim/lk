@@ -137,7 +137,7 @@ lk_str_t *lk_file_read_num(lk_obj_t *self, lk_num_t *length) {
         BUG("ReadableFile->st.file should NEVER be NULL");
 
     } else {
-        vec_t *c = vec_str_alloc_from_file_with_length((FILE *)cptr->ptr, CNUMBER(length));
+        vec_t *c = vec_str_alloc_from_file_with_length((FILE *)cptr->ptr, CSIZE(length));
         return c != NULL ? lk_str_new_from_darray(VM, c) : LK_STRING(NIL);
     }
 }
@@ -191,7 +191,7 @@ lk_num_t *lk_file_size(lk_obj_t *self) {
     if (stat(CSTRING(path), &info) != 0)
         lk_vm_raise_errno(VM);
 
-    return lk_num_new(VM, (double)info.st_size);
+    return lk_num_new_from_int(VM, (int64_t)info.st_size);
 }
 
 lk_bool_t *lk_file_is_writable(lk_obj_t *self) {

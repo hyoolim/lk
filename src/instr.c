@@ -18,11 +18,11 @@ void lk_instr_type_init(lk_vm_t *vm) {
 
 // info
 lk_num_t *lk_instr_column(lk_obj_t *self) {
-    return lk_num_new(VM, LK_INSTR(self)->column);
+    return lk_num_new_from_int(VM, LK_INSTR(self)->column);
 }
 
 lk_num_t *lk_instr_line(lk_obj_t *self) {
-    return lk_num_new(VM, LK_INSTR(self)->line);
+    return lk_num_new_from_int(VM, LK_INSTR(self)->line);
 }
 
 lk_str_t *lk_instr_message(lk_obj_t *self) {
@@ -92,7 +92,7 @@ lk_instr_t *lk_instr_new_str(lk_parser_t *parser, lk_str_t *s) {
     return new;
 }
 
-lk_instr_t *lk_instr_new_number(lk_parser_t *parser, double num) {
+lk_instr_t *lk_instr_new_number(lk_parser_t *parser, num_t num) {
     lk_instr_t *new = instr_new(parser, LK_INSTRTYPE_NUMBER);
     new->v = LK_OBJ(lk_num_new(LK_VM(parser), num));
     return new;
@@ -155,9 +155,13 @@ void lk_instr_print(lk_instr_t *self) {
         vec_print_tostream(VEC(self->v), stdout);
         printf("'");
         break;
-    case LK_INSTRTYPE_NUMBER:
-        printf("%f", CNUMBER(self->v));
+    case LK_INSTRTYPE_NUMBER: {
+        char cstr[NUM_CSTR_SIZE];
+
+        num_to_cstr(LK_NUMBER(self->v)->data, cstr);
+        printf("%s", cstr);
         break;
+    }
     case LK_INSTRTYPE_CHAR:
         printf("%c", CHAR(self->v));
         break;

@@ -15,7 +15,7 @@ static void size_env(lk_obj_t *self, lk_scope_t *local) {
 
     for (; environ[c] != NULL; c++) {
     }
-    RETURN(lk_num_new(VM, c));
+    RETURN(lk_num_new_from_int(VM, c));
 }
 
 static void keys_env(lk_obj_t *self, lk_scope_t *local) {

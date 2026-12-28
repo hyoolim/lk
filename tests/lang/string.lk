@@ -3,5 +3,17 @@ Tester.new('String').do {
 
 .test('repeat(size) #1', 'x' ** 3, 'xxx')
 .test('repeat(size) #2', 'x' ** 0, '')
+
+# Case
+.test('cap', 'abc'.cap, 'Abc')
+.test('cap without a letter', '1bc'.cap, '1bc')
+.test('uc', 'aBc1'.uc, 'ABC1')
+.test('lc', 'aBc1'.lc, 'abc1')
+
+# Comparing
+.test('characters #1', 0ca < 0cb, True)
+.test('characters #2', 0cb <=> 0ca, 1)
+.test('distance between characters', 0ca - 0cc, -2)
+.test('strings', 'a' <=> 'c', -1)
 .finish
 }

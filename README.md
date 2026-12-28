@@ -40,12 +40,42 @@ area += { w, h | w * h }      # two cases
 area = { r | r * r * 3.14 }   # one case
 ```
 
-`+=`, `-=`, `*=` and `%=` give the variable a new number, leaving other variables alone:
+`+=`, `-=`, `*=`, `/=`, `//=` and `%=` give the variable a new number, leaving other variables alone:
 
 ```
 a := 1
 b := a
 b += 5   # b is 6, a is still 1
+```
+
+### Numbers
+
+A `Number` is either an `Integer`, exact up to 64 bits, or a `Float`:
+
+```
+5         # Integer, also 1_000 and 0xff
+5.0       # Float, also 1.5e-7
+1 + 0.5   # 1.5, since mixing gives a Float
+```
+
+`/` always gives a Float, `//` divides and rounds down, and `%` gives the remainder:
+
+```
+7 / 2     # 3.5
+6 / 2     # 3.0
+7 // 2    # 3
+7 % 2     # 1
+-7 % 3    # 2, never negative when dividing by a positive number
+```
+
+An Integer that doesn't fit in 64 bits is an error, and so is dividing by zero. Positions and counts have to be
+Integers, so use `list(list.size // 2)`.
+
+```
+2.5.round             # 3, floor and ceil also give an Integer
+'42'.toInteger        # 42
+'4.2'.toNumber        # 4.2
+'abc'.toInteger       # Nil
 ```
 
 ### Method calls

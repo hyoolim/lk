@@ -44,8 +44,8 @@
 
 #define CHAR(v) (LK_CHAR(v)->data)
 #define CHARSET(v) (&LK_CHARSET(v)->data)
-#define CNUMBER(v) (LK_NUMBER(v)->data)
-#define CSIZE(v) ((int)CNUMBER(v))
+#define CNUMBER(v) num_to_double(LK_NUMBER(v)->data)
+#define CSIZE(v) lk_num_to_index(LK_NUMBER(v))
 #define CSTRING(v) (vec_str_tocstr(VEC(v)))
 #define VEC(v) (&LK_SEQ(v)->data)
 #define FALSE (VM->t_false)

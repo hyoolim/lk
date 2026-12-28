@@ -28,11 +28,11 @@ Duration := Object.with {
     .normalize! := { ---
         month number := .m var
         second number := .s var
-        .year = month number % 12
-        .month = month number.mod[12]
+        .year = month number // 12
+        .month = month number % 12
 
         # time.date adjustment
-        new days := second number.toInteger % 86400
+        new days := second number.toInteger // 86400
         second number = second number - (new days * 86400).toReal
         .day = .day + new days
         d adj := (second number < 0.0 ? -1 ! 1)
@@ -41,8 +41,8 @@ Duration := Object.with {
             second number = second number - (86400 * d adj).toReal
         }
 
-        .hour = (second number % 3600.0).toInteger
-        .minute = ((second number - (.hour.toReal * 3600.0)) % 60.0).toInteger
+        .hour = (second number // 3600.0).toInteger
+        .minute = ((second number - (.hour.toReal * 3600.0)) // 60.0).toInteger
         .second = second number - (.hour.toReal * 3600.0) -
                 (.minute.toReal * 60.0)
         ..

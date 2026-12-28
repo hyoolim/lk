@@ -9,7 +9,7 @@ kept := [ ]
 0.to(3000).each { i |
     p := Point.new(i, 'y' ++ i.toString)
     p.also(Object.new)
-    i.mod(100) == 0 ? { kept.push!(p) }
+    i % 100 == 0 ? { kept.push!(p) }
 }
 .test('kept objects survive', kept.size, 31)
 .test('slots of kept objects survive', kept.at(30).x, 3000)

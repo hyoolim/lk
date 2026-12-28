@@ -11,10 +11,13 @@ b -= 2
 .test('-=', b, 4)
 b *= 6
 .test('*=', b, 24)
-b %= 3
-.test('%=', b, 8)
-b.mod!(5)
-.test('mod!', b, 3)
+b /= 3
+.test('/=', b, 8)
+b //= 3
+.test('//=', b, 2)
+b = 23
+b %= 5
+.test('%=', b, 3)
 .test('a after everything', a, 1)
 .test('+= returns the new number', b += 1, 4)
 

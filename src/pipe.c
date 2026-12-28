@@ -67,7 +67,7 @@ lk_str_t *lk_pipe_read_num(lk_obj_t *self, lk_num_t *length) {
         BUG("ReadableFile->st.pipe should NEVER be NULL");
 
     } else {
-        vec_t *c = vec_str_alloc_from_file_with_length((FILE *)cptr->ptr, CNUMBER(length));
+        vec_t *c = vec_str_alloc_from_file_with_length((FILE *)cptr->ptr, CSIZE(length));
         return c != NULL ? lk_str_new_from_darray(VM, c) : LK_STRING(NIL);
     }
 }

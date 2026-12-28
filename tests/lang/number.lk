@@ -24,5 +24,92 @@ Tester.new('Number').do {
 .test('round #1', 1.1.round, 1)
 .test('round #2', -1.1.round, -1)
 .test('round #3', -1.6.round, -2)
+
+# Kinds
+kind := { n : Integer | 'whole' }
+kind += { n : Float | 'fraction' }
+.test('5', kind(5), 'whole')
+.test('5.0', kind(5.0), 'fraction')
+.test('mixing', kind(1 + 1.0), 'fraction')
+.test('/ is always a Float', kind(6 / 2), 'fraction')
+.test('// keeps the kind #1', kind(7 // 2), 'whole')
+.test('// keeps the kind #2', kind(7.0 // 2), 'fraction')
+.test('rounding is always an Integer', kind(2.5.round), 'whole')
+.test('Number is either #1', 5.is?(Number), True)
+.test('Number is either #2', 5.0.is?(Number), True)
+kind += { n : 0 | 'zero' }
+.test('0 matches 0.0', kind(0.0), 'zero')
+x := 5
+x += 0.5
+.test('+= can change the kind', kind(x), 'fraction')
+Meters := Number.new
+m := Meters.new
+m += 2.5
+.test('+= keeps a type made from Number', m.is?(Meters), True)
+.test('+= changes a type made from Number', m, 2.5)
+
+# Division
+attempt := { block | rescue { e | e.message }; block() }
+.test('7 / 2', 7 / 2, 3.5)
+.test('7 // 2', 7 // 2, 3)
+.test('-7 // 2', -7 // 2, -4)
+.test('7 % 2', 7 % 2, 1)
+.test('-7 % 3', -7 % 3, 2)
+.test('7 % -3', 7 % -3, -2)
+.test('-7.5 // 2', -7.5 // 2, -4.0)
+.test('-7.5 % 2', -7.5 % 2, 0.5)
+.test('1.0 // 0.1', 1.0 // 0.1, 9)
+.test('precedence', 1 + 7 // 2 * 2, 7)
+.test('/ zero', attempt { | 1 / 0 }, 'Cannot divide by zero')
+.test('// zero', attempt { | 1 // 0 }, 'Cannot divide by zero')
+.test('% zero', attempt { | 1 % 0 }, 'Cannot divide by zero')
+.test('/ 0.0', attempt { | 1.0 / 0.0 }, 'Cannot divide by zero')
+
+# Limits
+big := 9223372036854775807
+tooBig := 'Result is too big for an Integer'
+.test('above 2 ** 53', 9007199254740992 + 1 ->toString, '9007199254740993')
+.test('exact comparison', 9007199254740993 == 9007199254740992.0, False)
+.test('too big: +', attempt { | big + 1 }, tooBig)
+.test('too big: -', attempt { | -big - 2 }, tooBig)
+.test('too big: *', attempt { | big * 2 }, tooBig)
+.test('too big: negate', attempt { | - (-big - 1) }, tooBig)
+.test('too big: floor', attempt { | 1e300.floor }, '1e300 is too big for an Integer')
+.test('too big: +=', attempt { | y := big; y += 1 }, tooBig)
+
+# Text
+.test('toString #1', 5.toString, '5')
+.test('toString #2', 5.0.toString, '5.0')
+.test('toString #3', (0.1 + 0.2).toString, '0.30000000000000004')
+.test('toString #4', 1e-7.toString, '1e-7')
+.test('toString #5', 1798436526.271961.toString, '1798436526.271961')
+.test('toString with decimals', 3.14159.toString(0, 2), '3.14')
+.test('0xff', 0xff, 255)
+.test('1e3', 1e3, 1000)
+.test('1.5e-3', 1.5e-3, 0.0015)
+.test('toNumber #1', '-5'.toNumber, -5)
+.test('toNumber #2', '4.2'.toNumber, 4.2)
+.test('toNumber #3', '1e-7'.toNumber, 1e-7)
+.test('toNumber #4', 'abc'.toNumber, Nil)
+.test('toNumber #5', ''.toNumber, Nil)
+.test('toInteger #1', '42'.toInteger, 42)
+.test('toInteger #2', '4.2'.toInteger, Nil)
+.test('toInteger #3', 'abc'.toInteger ||| 0, 0)
+third := 1 / 3
+.test('text reads back the same', third.toString.toNumber, third)
+
+# Comparing
+.test('<=> #1', 5 <=> 3, 1)
+.test('<=> #2', 0.5 <=> 0.75, -1)
+.test('infinity', Float.infinity > big, True)
+.test('finite?', Float.infinity.finite?, False)
+.test('round #4', 2.5.round, 3)
+.test('round #5', -2.5.round, -3)
+
+# Positions and counts
+.test('position', attempt { | [1, 2, 3](3 / 2) }, 'Expected an Integer but got 1.5, use // to divide into whole numbers')
+.test('position with //', [1, 2, 3](3 // 2), 2)
+.test('huge position', attempt { | [1](4294967296) }, '4294967296 is too big for a position or a count')
+.test('count', attempt { | 'ab' ** 1.5 }, 'No case of ** takes these arguments')
 .finish
 }

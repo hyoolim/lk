@@ -42,7 +42,7 @@ lk_instr_t *lk_instr_new_arglist(lk_parser_t *parser, lk_instr_t *first);
 lk_instr_t *lk_instr_new_comment(lk_parser_t *parser, lk_str_t *s);
 lk_instr_t *lk_instr_new_str(lk_parser_t *parser, lk_str_t *s);
 lk_instr_t *lk_instr_new_empty(lk_parser_t *parser);
-lk_instr_t *lk_instr_new_number(lk_parser_t *parser, double num);
+lk_instr_t *lk_instr_new_number(lk_parser_t *parser, num_t num);
 lk_instr_t *lk_instr_new_char(lk_parser_t *parser, uint32_t c);
 lk_instr_t *lk_instr_new_message(lk_parser_t *parser, lk_str_t *name);
 lk_instr_t *lk_instr_new_scope_message(lk_parser_t *parser, lk_str_t *name);

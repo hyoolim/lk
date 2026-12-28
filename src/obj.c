@@ -61,7 +61,7 @@ static void DassignB_obj_str_obj(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void Did_obj(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new(VM, (double)(uintptr_t)self));
+    RETURN(lk_num_new_from_int(VM, (int64_t)(uintptr_t)self));
 }
 
 static void Dretrieve_obj_str(lk_obj_t *self, lk_scope_t *local) {

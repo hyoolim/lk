@@ -27,13 +27,20 @@ static lk_obj_t *replace_char(lk_obj_t *self, lk_scope_t *local, uint32_t data) 
     return new;
 }
 
-static void addB_ch_num(lk_obj_t *self, lk_scope_t *local) {
-    lk_num_t *other = LK_NUMBER(ARG(0));
+static lk_obj_t *move_char(lk_obj_t *self, lk_scope_t *local, int64_t by) {
+    int64_t data = CHAR(self) + by;
 
-    if (CNUMBER(other) > UINT32_MAX - CHAR(self))
+    if (data > UINT32_MAX)
         lk_vm_raise_cstr(VM, "Will overflow");
 
-    RETURN(replace_char(self, local, (uint32_t)(CHAR(self) + CNUMBER(other))));
+    if (data < 0)
+        lk_vm_raise_cstr(VM, "Will underflow");
+
+    return replace_char(self, local, (uint32_t)data);
+}
+
+static void addB_ch_num(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(move_char(self, local, CSIZE(ARG(0))));
 }
 
 static void subtractB_ch_ch(lk_obj_t *self, lk_scope_t *local) {
@@ -41,17 +48,16 @@ static void subtractB_ch_ch(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void subtractB_ch_num(lk_obj_t *self, lk_scope_t *local) {
-    lk_num_t *other = LK_NUMBER(ARG(0));
-
-    if (CNUMBER(other) > CHAR(self))
-        lk_vm_raise_cstr(VM, "Will underflow");
-
-    RETURN(replace_char(self, local, (uint32_t)(CHAR(self) - CNUMBER(other))));
+    RETURN(move_char(self, local, -(int64_t)CSIZE(ARG(0))));
 }
 
 // info
+static void subtract_ch_ch(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(lk_num_new_from_int(VM, (int64_t)CHAR(self) - CHAR(ARG(0))));
+}
+
 lk_num_t *lk_char_compare_char(lk_obj_t *self, lk_char_t *other) {
-    return lk_num_new(VM, CHAR(self) - CHAR(other));
+    return lk_num_new_from_int(VM, (CHAR(self) > CHAR(other)) - (CHAR(self) < CHAR(other)));
 }
 
 lk_str_t *lk_char_to_str(lk_obj_t *self) {
@@ -66,6 +72,7 @@ void lk_char_lib_init(lk_vm_t *vm) {
     lk_global_set("Character", ch);
 
     // update
+    lk_obj_set_cfunc_lk(ch, "-", subtract_ch_ch, ch, NULL);
     lk_obj_set_cfunc_lk(ch, "+=", addB_ch_num, num, NULL);
     lk_obj_set_cfunc_lk(ch, "-=", subtractB_ch_ch, ch, NULL);
     lk_obj_set_cfunc_lk(ch, "-=", subtractB_ch_num, num, NULL);

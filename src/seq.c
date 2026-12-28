@@ -35,7 +35,8 @@ static void clearB_gl(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void cmp_gl_gl(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new(VM, vec_cmp(VEC(self), VEC(ARG(0)))));
+    int cmp = vec_cmp(VEC(self), VEC(ARG(0)));
+    RETURN(lk_num_new_from_int(VM, (cmp > 0) - (cmp < 0)));
 }
 
 static void concatB_gl_gl(lk_obj_t *self, lk_scope_t *local) {
@@ -45,7 +46,7 @@ static void concatB_gl_gl(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void size_gl(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new(VM, VEC_COUNT(VEC(self))));
+    RETURN(lk_num_new_from_int(VM, VEC_COUNT(VEC(self))));
 }
 
 static void eq_gl_gl(lk_obj_t *self, lk_scope_t *local) {

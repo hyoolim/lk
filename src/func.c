@@ -118,11 +118,11 @@ static void addB_f_f(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void minimum_argument_size_f(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new(VM, LK_FUNC(self)->cf.minargc));
+    RETURN(lk_num_new_from_int(VM, LK_FUNC(self)->cf.minargc));
 }
 
 static void maximum_argument_size_f(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new(VM, LK_FUNC(self)->cf.maxargc));
+    RETURN(lk_num_new_from_int(VM, LK_FUNC(self)->cf.maxargc));
 }
 
 static void signature_f(lk_obj_t *self, lk_scope_t *local) {
@@ -305,6 +305,10 @@ static lk_obj_t *get_value_type(lk_obj_t *check) {
     lk_vm_t *vm = LK_VM(check);
     lk_obj_t *type = check->o.view->type;
 
+    // 0 matches 0.0 too
+    if (!LK_OBJ_OWNSVIEW(check) && (type == vm->t_int || type == vm->t_float))
+        type = vm->t_num;
+
     if (LK_OBJ_OWNSVIEW(check) || (type != vm->t_num && type != vm->t_char && type != vm->t_str))
         return NULL;
 
@@ -322,7 +326,7 @@ static bool is_match(lk_obj_t *arg, lk_obj_t *check) {
     if (type == NULL || !LK_OBJ_ISTYPE(arg, type))
         return false;
     if (type == vm->t_num)
-        return CNUMBER(arg) == CNUMBER(check);
+        return num_cmp(LK_NUMBER(arg)->data, LK_NUMBER(check)->data) == 0;
     if (type == vm->t_char)
         return CHAR(arg) == CHAR(check);
 
@@ -421,7 +425,10 @@ static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
         // -1 is read as 1 followed by -
     } else if (instr->type == LK_INSTRTYPE_NUMBER && next->next == NULL && next->type == LK_INSTRTYPE_APPLYMSG &&
                vec_str_cmp_cstr(VEC(next->v), "-") == 0) {
-        return LK_OBJ(lk_num_new(VM, -CNUMBER(instr->v)));
+        num_t num;
+
+        num_multiply(LK_NUMBER(instr->v)->data, num_from_int(-1), &num);
+        return LK_OBJ(lk_num_new(VM, num));
     }
 
     lk_vm_raise_cstr(VM, "Argument %s can only be checked with the name of a type or a plain value", name);

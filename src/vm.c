@@ -48,7 +48,7 @@ static void fork_vm(lk_obj_t *self, lk_scope_t *local) {
     if (child == -1)
         lk_vm_raise_errno(VM);
 
-    RETURN(lk_num_new(VM, (int)child));
+    RETURN(lk_num_new_from_int(VM, (int)child));
 }
 
 static void fork_vm_f(lk_obj_t *self, lk_scope_t *local) {
@@ -58,7 +58,7 @@ static void fork_vm_f(lk_obj_t *self, lk_scope_t *local) {
         lk_vm_raise_errno(VM);
 
     if (child > 0)
-        RETURN(lk_num_new(VM, (int)child));
+        RETURN(lk_num_new_from_int(VM, (int)child));
 
     else {
         lk_lfunc_t *lf = lk_func_check_link(ARG(0));
@@ -85,7 +85,7 @@ static void seconds_since_epoch_vm(lk_obj_t *self, lk_scope_t *local) {
     struct timeval now;
 
     gettimeofday(&now, NULL);
-    RETURN(lk_num_new(VM, now.tv_sec + now.tv_usec / 1000000.0));
+    RETURN(lk_num_new_from_double(VM, (double)now.tv_sec + now.tv_usec / 1000000.0));
 }
 
 static void seconds_west_of_utc_vm(lk_obj_t *self, lk_scope_t *local) {
@@ -104,7 +104,7 @@ static void seconds_west_of_utc_vm(lk_obj_t *self, lk_scope_t *local) {
         offset -= 86400;
     }
 
-    RETURN(lk_num_new(VM, offset));
+    RETURN(lk_num_new_from_int(VM, offset));
 }
 
 static void system_vm(lk_obj_t *self, lk_scope_t *local) {
@@ -117,7 +117,7 @@ static void system_vm(lk_obj_t *self, lk_scope_t *local) {
         int status;
 
         waitpid(child, &status, 0);
-        RETURN(lk_num_new(VM, WEXITSTATUS(status)));
+        RETURN(lk_num_new_from_int(VM, WEXITSTATUS(status)));
 
     } else {
         int c = local->argc;
@@ -151,7 +151,7 @@ static void wait_vm(lk_obj_t *self, lk_scope_t *local) {
     int status;
     pid_t child = wait(&status);
 
-    RETURN(lk_num_new(VM, (int)child));
+    RETURN(lk_num_new_from_int(VM, (int)child));
 }
 
 void lk_vm_lib_init(lk_vm_t *vm) {

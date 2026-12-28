@@ -1146,6 +1146,9 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
             // op  add(a) it  args(b) ->   op  args
             lk_instr_t *args = it->next;
 
+            if (args == NULL)
+                lk_vm_raise_cstr(LK_VM(self), "Cannot find what comes after !");
+
             if (args->type == LK_INSTRTYPE_APPLY) {
                 lk_instr_t *add = it->prev;
 

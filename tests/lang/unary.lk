@@ -6,5 +6,7 @@ Tester.new('Unary Operators').do {
 .test('$', $[ 1, 2, 3 ], '1 2 3 ')
 .test('-', - -5, 5)
 # .test('+', true.to-s, 'true')
+attempt := { code | rescue { e | e.message }; Link.parse(code); 'parsed' }
+.test('! after another operator', attempt('True && !(True)'), 'Cannot find what comes after !')
 .finish
 }

@@ -547,7 +547,6 @@ Scope.extend {
     # Never does anything.
     .if += { cond : False, block | }
     .include += { file | .include(file, RESOURCE) }
-    .leave := { | _receiver._next = Nil }
 
     # Calls the block forever.
     .loop := { block | rescue { e : breaker | }; once { block(); redo } }
@@ -555,14 +554,32 @@ Scope.extend {
     # Calls the block once.
     .once := { block | block() }
     .require += { file | .require(file, RESOURCE) }
-    #.resume := { | _receiver._return_to = .receiver.proto; .receiver.leave }
-    #.retry := { | .receiver.proto.redo; .receiver.resume }
     .read := { args... | STDIN.read(*args) }
     .readLine := { | STDIN.readUntil(0c\n) }
     .while := { cond : True, block | block(); retry }
     .while += { cond : False, block | }
     .write := { args... | STDOUT.write(*args); SELF }
     .writeLine := { args... | STDOUT.write(*args, Newline); SELF }
+}
+
+# Mirror
+Mirror.extend {
+
+    # Runs the block as if it was written in the scope, so it sees
+    # nothing of where it came from.
+    .in := { block : Function, scope : Scope, args... |
+        ._run(.move_in(block, scope), args)
+    }
+
+    # Runs the block with the names in the scope in front of
+    # everything it can already see.
+    .with := { block : Function, words : Scope, args... |
+        ._run(.move_with(block, words), args)
+    }
+
+    # Taking the block as an argument instead of assigning it lets
+    # return leave the function that the block was written in.
+    ._run := { block, args | block(*args) }
 }
 
 # VirtualMachine.GarbageCollector
@@ -585,20 +602,21 @@ File.extend {
 # default error handler
 Global.rescue { e |
     STDERR.writeLine('Error: ', e._CLASS, ': ', e)
-    f := .
-    c := f._caller ->nil? ->not? ? loop {
-        f = c
-        c = c._caller ->nil? ? break
-        f._function.nil? ? {
+    frame := Mirror.of(SCOPE)
+    caller := frame.caller
+    caller.nil? ->not? ? loop {
+        frame = caller
+        caller = frame.caller
+        caller.nil? ? break
+        frame.function.nil? ? {
             STDERR.writeLine('    @ CFunction')
         } ! {
-            i := c._current
-            STDERR.writeLine('    @ ', i.RESOURCE, ' ', i.LINE, ': ', i.MESSAGE, f._args.toCode)
+            STDERR.writeLine('    @ ', caller.file, ' ', caller.line, ': ', caller.message, frame.args.toCode)
         }
     }
 }
 Global._forward := {
-    libName := _caller._current.MESSAGE
+    libName := Mirror.of(SCOPE).caller.message
     DynamicLibrary.paths.each { path |
         libDir := Directory.new(path)
         lkFile := libDir.fileNamed(libName ++ '.lk')

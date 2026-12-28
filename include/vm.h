@@ -40,6 +40,7 @@ struct lk_vm {
     lk_obj_t *t_instr;                                        // instr
     lk_obj_t *t_list;                                         // list
     lk_obj_t *t_map;                                          // map
+    lk_obj_t *t_mirror;                                          // mirror
     lk_obj_t *t_obj;                                          // obj
     lk_obj_t *t_parser, *t_prec;                              // parser
     lk_obj_t *t_pipe;                                         // pipe

@@ -48,25 +48,29 @@ struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_
 struct lk_slot *lk_obj_set_slot_by_cstr(lk_obj_t *self, const char *k, lk_obj_t *check, lk_obj_t *v);
 lk_obj_t *lk_obj_get_value_by_cstr(lk_obj_t *self, const char *k);
 void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v);
+lk_obj_t *lk_obj_assign(lk_obj_t *self, struct lk_slot *slot, lk_str_t *k, lk_obj_t *v);
 int lk_obj_calc_ancestors(lk_obj_t *self);
 void lk_obj_set_cfunc_lk(lk_obj_t *self, const char *name, lk_cfunc_lk_t *cfunc, ...);
 void lk_obj_set_cfunc_creturn(lk_obj_t *self, const char *name, ...);
 void lk_obj_set_cfunc_cvoid(lk_obj_t *self, const char *name, ...);
 
 // info
-// Visits every object that self gets its slots from, nearest first
+// Visits every object that self gets its slots from, nearest first. Climbing a scope visits the scopes
+// around it, and otherwise only its type
 struct lk_lookup {
     lk_obj_t *at;
     vec_t *ancestors; // Set once the walk reaches an object with many parents
     int ancestor_at;
     bool is_view_first;
+    bool is_climbing;
 };
-void lk_lookup_init(struct lk_lookup *self, lk_obj_t *start, bool is_view_first);
+void lk_lookup_init(struct lk_lookup *self, lk_obj_t *start, bool is_view_first, bool is_climbing);
 lk_obj_t *lk_lookup_next(struct lk_lookup *self);
 lk_obj_t *lk_obj_parent(lk_obj_t *self);
 int lk_obj_isa(lk_obj_t *self, lk_obj_t *t);
 struct lk_slot *lk_obj_getslot(lk_obj_t *self, lk_obj_t *k);
 struct lk_slot *lk_obj_get_slot_from_any(lk_obj_t *self, lk_obj_t *k);
+struct lk_slot *lk_obj_find_slot(lk_obj_t *self, lk_obj_t *k, bool is_climbing, lk_obj_t **owner);
 lk_obj_t *lk_obj_get_value_from_slot(lk_obj_t *self, struct lk_slot *slot);
 int lk_obj_hash_code(const void *k, int cap);
 int lk_obj_key_cmp(const void *self, const void *other);

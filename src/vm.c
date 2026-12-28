@@ -12,6 +12,7 @@
 #include "lib.h"
 #include "list.h"
 #include "map.h"
+#include "mirror.h"
 #include "num.h"
 #include "obj.h"
 #include "parser.h"
@@ -191,6 +192,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_vec_type_init(self);
     lk_num_type_init(self);
     lk_scope_type_init(self);
+    lk_mirror_type_init(self);
     lk_func_type_init(self);
     lk_instr_type_init(self);
     lk_list_type_init(self);
@@ -221,6 +223,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_vec_lib_init(self);
     lk_num_lib_init(self);
     lk_scope_lib_init(self);
+    lk_mirror_lib_init(self);
     lk_func_lib_init(self);
     lk_gc_lib_init(self);
     lk_instr_lib_init(self);
@@ -418,6 +421,9 @@ static void call_cfunc(lk_vm_t *vm, lk_scope_t *self, lk_cfunc_t *cf, lk_scope_t
             call_cfunc(vm, self, LK_CFUNC(func), args); \
         } else { \
             (args)->parent = LK_LFUNC(func)->scope; \
+            /* Not using lk_obj_add_ref, since a scope that it touches is never recycled */ \
+            if (LK_GC_ISMARKUSED(gc, LK_OBJ(args))) \
+                lk_gc_mark_obj_pending(LK_OBJ((args)->parent)); \
             (args)->self = LK_OBJ_ISSCOPE((args)->receiver) ? LK_LFUNC(func)->scope->self : (args)->receiver; \
             (args)->first = (args)->next = LK_LFUNC(func)->first; \
             (self) = (args); \
@@ -433,7 +439,8 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
 
     // used in slot resolution
     lk_instr_t *msg;
-    lk_str_t *msgn;
+    lk_str_t *msgn, *name;
+    bool is_bare;
     ht_t *slots;
     ht_item_t *si;
     struct lk_slot *slot;
@@ -597,8 +604,11 @@ prevscope:
             goto nextinstr;
         }
 
+        name = msgn;
+        is_bare = msg != NULL && msg->type == LK_INSTRTYPE_SCOPEMSG;
+
     lookup:
-        lk_lookup_init(&lookup, recv, true);
+        lk_lookup_init(&lookup, recv, true, is_bare);
         r = recv;
 
     findslot:
@@ -623,6 +633,7 @@ prevscope:
             args->scope = args;
             args->receiver = recv;
             args->func = slotv; // LK_OBJ(func);
+            args->is_bare = is_bare;
             CALLFUNC(self, func, args);
 
         } else {
@@ -636,6 +647,7 @@ prevscope:
                 } else if (VEC_ISINIT(&args->stack) && VEC_COUNT(&args->stack) > 0) {
                     msgn = vm->str_at;
                     recv = slotv;
+                    is_bare = false;
                     goto lookup;
                 }
             }
@@ -649,7 +661,7 @@ prevscope:
             goto findslot;
 
         if (VEC_EQ(VEC(msgn), VEC(vm->str_forward))) {
-            lk_vm_raise_cstr(vm, "Cannot find slot named %s", msgn);
+            lk_vm_raise_cstr(vm, "Cannot find slot named %s", name);
 
         } else {
             msgn = vm->str_forward;

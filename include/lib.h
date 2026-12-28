@@ -15,6 +15,7 @@
 #include "lib.h"
 #include "list.h"
 #include "map.h"
+#include "mirror.h"
 #include "num.h"
 #include "obj.h"
 #include "parser.h"

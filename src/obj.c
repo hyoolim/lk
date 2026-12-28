@@ -37,6 +37,9 @@ static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *loca
     lk_obj_t *v = ARG(2);
     struct lk_slot *slot;
 
+    if (LK_OBJ_ISSCOPE(self) && lk_scope_is_reserved(LK_STRING(k)))
+        lk_vm_raise_cstr(VM, "Cannot define %s, which is reserved", k);
+
     if (self->o.slots != NULL && ht_get(self->o.slots, k) != NULL) {
         lk_vm_raise_cstr(VM, "Cannot redefine %s", k);
     }
@@ -52,26 +55,7 @@ static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *loca
 }
 
 static void DassignB_obj_str_obj(lk_obj_t *self, lk_scope_t *local) {
-    lk_str_t *k = LK_STRING(ARG(0));
-    lk_obj_t *v = ARG(1);
-    struct lk_slot *slot = lk_obj_getslot(self, LK_OBJ(k));
-
-    if (slot == NULL) {
-        lk_vm_raise_cstr(VM, "Cannot assign to undefined slot %s", k);
-
-    } else if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY)) {
-        lk_vm_raise_cstr(VM, "Cannot assign to readonly slot %s", k);
-
-    } else {
-        lk_obj_set_value_on_slot(self, slot, v);
-        v = lk_obj_get_value_from_slot(self, slot);
-
-        if (LK_OBJ_ISFUNC(v)) {
-            LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_AUTOSEND);
-            SETOPT(LK_FUNC(v)->cf.opts, LK_FUNCOASSIGNED);
-        }
-        RETURN(v);
-    }
+    RETURN(lk_obj_assign(self, lk_obj_getslot(self, ARG(0)), LK_STRING(ARG(0)), ARG(1)));
 }
 
 static void Did_obj(lk_obj_t *self, lk_scope_t *local) {
@@ -79,7 +63,7 @@ static void Did_obj(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void Dretrieve_obj_str(lk_obj_t *self, lk_scope_t *local) {
-    struct lk_slot *slot = lk_obj_get_slot_from_any(self, ARG(0));
+    struct lk_slot *slot = lk_obj_find_slot(self, ARG(0), local->is_bare, NULL);
 
     if (slot != NULL)
         RETURN(lk_obj_get_value_from_slot(self, slot));
@@ -366,8 +350,8 @@ struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_
         if (self->o.slots == NULL) {
             self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
         }
-        slot = LK_SLOT(ht_set(self->o.slots, k));
-        slot->check = check;
+        slot = LK_SLOT(ht_set(self->o.slots, lk_obj_add_ref(self, k)));
+        slot->check = lk_obj_add_ref(self, check);
 
         if ('A' <= first && first <= 'Z') {
             LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_READONLY);
@@ -398,6 +382,10 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
     if (v == vm->t_nil || LK_OBJ_ISTYPE(v, slot->check)) {
         lk_obj_add_ref(self, v);
 
+        // Another owner may have been marked already
+        if (self->o.slots != NULL && self->o.slots->refc > 1)
+            lk_gc_mark_obj_pending(v);
+
         if (LK_SLOT_GETTYPE(slot) == LK_SLOTTYPE_CFIELDLKOBJ) {
             if (v == vm->t_nil)
                 v = NULL;
@@ -411,6 +399,24 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
         printf("type mismatch!\n");
         exit(EXIT_FAILURE);
     }
+}
+
+lk_obj_t *lk_obj_assign(lk_obj_t *self, struct lk_slot *slot, lk_str_t *k, lk_obj_t *v) {
+    if (slot == NULL)
+        lk_vm_raise_cstr(VM, "Cannot assign to undefined slot %s", k);
+
+    if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY))
+        lk_vm_raise_cstr(VM, "Cannot assign to readonly slot %s", k);
+
+    lk_obj_set_value_on_slot(self, slot, v);
+    v = lk_obj_get_value_from_slot(self, slot);
+
+    if (LK_OBJ_ISFUNC(v)) {
+        LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_AUTOSEND);
+        SETOPT(LK_FUNC(v)->cf.opts, LK_FUNCOASSIGNED);
+    }
+
+    return v;
 }
 
 static vec_t *get_ancestors(lk_obj_t *self) {
@@ -608,11 +614,12 @@ static lk_obj_t *get_foreign_view_type(lk_obj_t *self) {
     return view_type;
 }
 
-void lk_lookup_init(struct lk_lookup *self, lk_obj_t *start, bool is_view_first) {
+void lk_lookup_init(struct lk_lookup *self, lk_obj_t *start, bool is_view_first, bool is_climbing) {
     self->at = start;
     self->ancestors = NULL;
     self->ancestor_at = 0;
     self->is_view_first = is_view_first;
+    self->is_climbing = is_climbing;
 }
 
 lk_obj_t *lk_lookup_next(struct lk_lookup *self) {
@@ -625,18 +632,17 @@ lk_obj_t *lk_lookup_next(struct lk_lookup *self) {
         return VEC_ATPTR(self->ancestors, self->ancestor_at);
     }
 
-    bool is_nested_scope = LK_OBJ_ISSCOPE(at) && LK_SCOPE(at)->parent != NULL;
+    if (LK_OBJ_ISSCOPE(at)) {
+        if (self->is_climbing && LK_SCOPE(at)->parent != NULL)
+            return self->at = LK_OBJ(LK_SCOPE(at)->parent);
 
-    if (self->is_view_first) {
+    } else if (self->is_view_first) {
         self->is_view_first = false;
-        lk_obj_t *view_type = is_nested_scope ? at->o.view->type : get_foreign_view_type(at);
+        lk_obj_t *view_type = get_foreign_view_type(at);
 
         if (view_type != NULL)
             return view_type;
     }
-
-    if (is_nested_scope)
-        return self->at = LK_OBJ(LK_SCOPE(at)->parent);
 
     if (LK_OBJ_OWNSVIEW(at) && LK_OBJ_HASPARENTS(at) && (self->ancestors = get_ancestors(at)) != NULL)
         return lk_lookup_next(self);
@@ -648,7 +654,7 @@ int lk_obj_isa(lk_obj_t *self, lk_obj_t *t) {
     struct lk_lookup lookup;
     int dist = 1;
 
-    lk_lookup_init(&lookup, self, false);
+    lk_lookup_init(&lookup, self, false, false);
 
     for (lk_obj_t *o = self; o != NULL; o = lk_lookup_next(&lookup), dist++) {
         if (o == t)
@@ -670,15 +676,23 @@ struct lk_slot *lk_obj_getslot(lk_obj_t *self, lk_obj_t *k) {
 }
 
 struct lk_slot *lk_obj_get_slot_from_any(lk_obj_t *self, lk_obj_t *k) {
+    return lk_obj_find_slot(self, k, true, NULL);
+}
+
+struct lk_slot *lk_obj_find_slot(lk_obj_t *self, lk_obj_t *k, bool is_climbing, lk_obj_t **owner) {
     struct lk_lookup lookup;
 
-    lk_lookup_init(&lookup, self, false);
+    lk_lookup_init(&lookup, self, false, is_climbing);
 
     for (lk_obj_t *o = self; o != NULL; o = lk_lookup_next(&lookup)) {
         struct lk_slot *slot = lk_obj_getslot(o, k);
 
-        if (slot != NULL)
+        if (slot != NULL) {
+            if (owner != NULL)
+                *owner = o;
+
             return slot;
+        }
     }
 
     return NULL;

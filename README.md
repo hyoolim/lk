@@ -107,6 +107,44 @@ c   # 1
 c   # 2
 ```
 
+### Scopes
+
+`SCOPE` is the scope that's running. It's an object with variables inside, which stay alive for as long as something refers to it:
+
+```
+counter := { n | inc := { n += 1 }; SCOPE }
+c := counter(5)
+c.inc
+c.n        # 6
+c.n = 10
+```
+
+A name by itself is looked up in the scope, then the ones around it, and last among built-in names. A name after a dot is only looked up in that one scope.
+
+`Mirror` shows and changes how scopes are put together:
+
+```
+m := Mirror.of(c)
+m.names                        # names of its variables
+m.get('inc')                   # the function itself, without calling it
+m.parent = other               # look there for names that c doesn't have
+Mirror.of(SCOPE).caller.line   # line that called this function
+```
+
+`Mirror.in` runs a block as if it was written in another scope. `Mirror.with` puts the names in a scope in front of what the block already sees:
+
+```
+style := { body |
+    words := { | padding := 16; hue := 28; SCOPE }
+    result := words()
+    Mirror.with(body, result)
+    result
+}
+roomy := 24
+card := style { padding = roomy }
+card.padding   # 24
+```
+
 ### Conditionals
 
 `?` and `!` are the if/else operators:

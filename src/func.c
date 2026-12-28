@@ -7,7 +7,7 @@ static void alloc_f(lk_obj_t *self, lk_obj_t *parent) {
     LK_FUNC(self)->cf.minargc = LK_FUNC(parent)->cf.minargc;
     LK_FUNC(self)->cf.maxargc = LK_FUNC(parent)->cf.maxargc;
 
-    if (LK_FUNC(self)->cf.sigs != NULL)
+    if (LK_FUNC(parent)->cf.sigs != NULL)
         LK_FUNC(self)->cf.sigs = vec_clone(LK_FUNC(parent)->cf.sigs);
     LK_FUNC(self)->cf.rest = LK_FUNC(parent)->cf.rest;
     LK_FUNC(self)->cf.opts = LK_FUNC(parent)->cf.opts;

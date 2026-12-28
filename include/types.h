@@ -20,6 +20,7 @@ typedef struct lk_gc lk_gc_t;
 typedef struct lk_instr lk_instr_t;
 typedef struct lk_seq lk_list_t;
 typedef struct lk_map lk_map_t;
+typedef struct lk_mirror lk_mirror_t;
 typedef struct lk_num lk_num_t;
 typedef struct lk_obj lk_obj_t;
 typedef struct lk_parser lk_parser_t;
@@ -89,6 +90,7 @@ typedef void lk_cfuncfunc_t(lk_obj_t *self, lk_scope_t *local);
 #define LK_LIST(obj) ((lk_list_t *)(obj))
 #define LK_VEC(obj) ((lk_list_t *)(obj))
 #define LK_MAP(obj) ((lk_map_t *)(obj))
+#define LK_MIRROR(obj) ((lk_mirror_t *)(obj))
 #define LK_NUMBER(obj) ((lk_num_t *)(obj))
 #define LK_OBJ(obj) ((lk_obj_t *)(obj))
 #define LK_PARSER(obj) ((lk_parser_t *)(obj))

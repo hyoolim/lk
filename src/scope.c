@@ -13,6 +13,7 @@
 static LK_OBJ_DEFMARKFUNC(mark_scope) {
     if (VEC_ISINIT(SCOPESTACK))
         VEC_EACH_PTR(SCOPESTACK, i, v, mark(v));
+    mark(LK_OBJ(SCOPE->parent));
     mark(LK_OBJ(SCOPE->scope));
     mark(LK_OBJ(SCOPE->receiver));
     mark(LK_OBJ(SCOPE->self));
@@ -39,37 +40,11 @@ void lk_scope_type_init(lk_vm_t *vm) {
 }
 
 // ext map - funcs
-static void Dargs_scope(lk_obj_t *self, lk_scope_t *local) {
-    if (!VEC_ISINIT(SCOPESTACK))
-        RETURN(lk_list_new(VM));
-    else {
-        lk_list_t *args = lk_list_new_from_darray(VM, SCOPESTACK);
-
-        vec_limit(VEC(args), SCOPE->argc);
-        RETURN(args);
-    }
-}
-
 static void DassignB_scope_str_obj(lk_obj_t *self, lk_scope_t *local) {
-    lk_str_t *k = LK_STRING(ARG(0));
-    lk_obj_t *v = ARG(1);
-    struct lk_slot *slot = lk_obj_get_slot_from_any(self, LK_OBJ(k));
+    lk_obj_t *owner = self;
+    struct lk_slot *slot = local->is_bare ? lk_obj_find_slot(self, ARG(0), true, &owner) : lk_obj_getslot(self, ARG(0));
 
-    if (slot == NULL) {
-        lk_vm_raise_cstr(VM, "Cannot assign to undefined slot %s", k);
-
-    } else if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY)) {
-        lk_vm_raise_cstr(VM, "Cannot assign to readonly slot %s", k);
-
-    } else {
-        lk_obj_set_value_on_slot(self, slot, v);
-        v = lk_obj_get_value_from_slot(self, slot);
-        if (LK_OBJ_ISFUNC(v)) {
-            LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_AUTOSEND);
-            SETOPT(LK_FUNC(v)->cf.opts, LK_FUNCOASSIGNED);
-        }
-        RETURN(v);
-    }
+    RETURN(lk_obj_assign(owner, slot, LK_STRING(ARG(0)), ARG(1)));
 }
 
 static void include_scope_str_str(lk_obj_t *self, lk_scope_t *local) {
@@ -88,6 +63,11 @@ static void include_scope_str_str(lk_obj_t *self, lk_scope_t *local) {
     }
 
     RETURN(self);
+}
+
+static void leave_scope(lk_obj_t *self, lk_scope_t *local) {
+    SCOPE->next = NULL;
+    RETURN(NIL);
 }
 
 static void raise_scope_err(lk_obj_t *self, lk_scope_t *local) {
@@ -158,35 +138,30 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
     DONE;
 }
 
+static void SCOPE_scope(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(self);
+}
+
 static void SELF_scope(lk_obj_t *self, lk_scope_t *local) {
     RETURN(LK_SCOPE(self)->self != NULL ? LK_OBJ(LK_SCOPE(self)->self) : NIL);
 }
 
 void lk_scope_lib_init(lk_vm_t *vm) {
-    lk_obj_t *scope = vm->t_scope, *obj = vm->t_obj, *instr = vm->t_instr, *str = vm->t_str, *err = vm->t_err,
-             *f = vm->t_func;
+    lk_obj_t *scope = vm->t_scope, *obj = vm->t_obj, *str = vm->t_str, *err = vm->t_err, *f = vm->t_func;
 
     lk_global_set("Scope", scope);
-    lk_obj_set_cfunc_lk(scope, "_args", Dargs_scope, NULL);
     lk_obj_set_cfunc_lk(scope, "=", DassignB_scope_str_obj, str, obj, NULL);
-    lk_obj_set_cfield(scope, "_caller", scope, offsetof(lk_scope_t, caller));
-    lk_obj_set_cfield(scope, "_current", instr, offsetof(lk_scope_t, current));
-    lk_obj_set_cfield(scope, "_first", instr, offsetof(lk_scope_t, first));
-    lk_obj_set_cfield(scope, "_scope", obj, offsetof(lk_scope_t, scope));
-    lk_obj_set_cfield(scope, "_function", obj, offsetof(lk_scope_t, func));
-    lk_obj_set_cfield(scope, "_next", instr, offsetof(lk_scope_t, next));
-    lk_obj_set_cfield(scope, "_receiver", obj, offsetof(lk_scope_t, receiver));
-    lk_obj_set_cfield(scope, "_return_to", scope, offsetof(lk_scope_t, returnto));
     lk_obj_set_cfunc_lk(scope, "include", include_scope_str_str, str, str, NULL);
+    lk_obj_set_cfunc_lk(scope, "leave", leave_scope, NULL);
     lk_obj_set_cfunc_lk(scope, "raise", raise_scope_err, err, NULL);
     lk_obj_set_cfunc_lk(scope, "raise", raise_scope_str, str, NULL);
-    lk_obj_set_cfield(scope, "receiver", obj, offsetof(lk_scope_t, receiver));
     lk_obj_set_cfunc_lk(scope, "redo", redo_scope, NULL);
     lk_obj_set_cfunc_lk(scope, "require", require_scope_str_str, str, str, NULL);
     lk_obj_set_cfunc_lk(scope, "rescue", rescue_scope_f, f, NULL);
     lk_obj_set_cfunc_lk(scope, "RESOURCE", RESOURCE_scope, NULL);
     lk_obj_set_cfunc_lk(scope, "retry", retry_scope, NULL);
     lk_obj_set_cfunc_lk(scope, "return", return_scope, (lk_obj_t *)-1);
+    lk_obj_set_cfunc_lk(scope, "SCOPE", SCOPE_scope, NULL);
     lk_obj_set_cfunc_lk(scope, "SELF", SELF_scope, NULL);
 }
 
@@ -257,6 +232,10 @@ void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key) {
 
     self->last_read.owner = owner;
     self->last_read.key = key;
+}
+
+bool lk_scope_is_reserved(lk_str_t *name) {
+    return vec_str_cmp_cstr(VEC(name), "SCOPE") == 0 || vec_str_cmp_cstr(VEC(name), "SELF") == 0;
 }
 
 // Returns false if old didn't come straight from a slot, list or map, like in 1 += 2

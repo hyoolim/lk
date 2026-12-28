@@ -23,6 +23,7 @@ struct lk_scope {
         lk_obj_t *key;   // Name of the slot, or where the item is
     } last_read;         // Where the last value came from, which is what += writes back to
     int argc;
+    bool is_bare; // Called by name alone, like x and not s.x, so the lookup climbed to enclosing scopes
 };
 
 // ext map
@@ -35,6 +36,7 @@ void lk_scope_stack_push(lk_scope_t *self, lk_obj_t *v);
 lk_obj_t *lk_scope_stack_pop(lk_scope_t *self);
 lk_obj_t *lk_scope_stack_peek(lk_scope_t *self);
 void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key);
+bool lk_scope_is_reserved(lk_str_t *name);
 bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *old, lk_obj_t *new);
 lk_list_t *lk_scope_stack_to_list(lk_scope_t *self);
 #endif

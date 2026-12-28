@@ -228,10 +228,15 @@ A recorded program runs in a sealed world with `Core` and these words:
 on('name') { ... }   # what to do for a click
 now                  # when the click happened, in seconds. It doesn't change during a click
 random(6)            # 0 to 5
+every(0.05) { ... }  # what to do again and again, here 20 times a second
 write, writeLine
 ```
 
 A replay stops at a click that the changed code has no `on` for. The recording is plain text, and holds the code and everything you typed.
+
+What `every` does isn't saved, because it follows from the times of the clicks. It catches up just before each click, and at the end.
+
+The playground in `playground/` does this in a browser, with buttons you can press and numbers you can drag. `playground/build.sh <folder>` builds it, and needs Emscripten and Python 3. Its examples show how a program can bring its own words, such as `page` or `server`.
 
 ### Conditionals
 

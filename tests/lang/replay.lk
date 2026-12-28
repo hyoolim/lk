@@ -60,17 +60,59 @@ loaded := Replay.parse(saved)
 .test('code', loaded.code, shop)
 .test('program', loaded.program, 'shop.lk')
 .test('seed', loaded.seed, 42)
-.test('names', loaded.steps.map { s | s.name }, ['start', 'latte', 'add two  lattes', 'luck'])
+.test('names', loaded.steps.map { s | s.name }, ['', 'latte', 'add two  lattes', 'luck'])
+.test('kinds', loaded.steps.map { s | s.kind }, ['start', 'click', 'click', 'click'])
 .test('time', loaded.steps.at(1).time, 101.25)
 .test('output', loaded.steps.at(1).output, lines(1))
 .test('output without a last newline', loaded.steps.at(2).output, "a\n\nb")
 .test('error', loaded.steps.at(2).error, 'x')
 .test('nothing saved', loaded.steps.at(3).saved, False)
+attempt := { block | rescue { e | e.message }; block() }
 load := { text | rescue { e | e.message }; Replay.parse(text); 'loaded' }
 .test('not a recording', load('hello'), 'This is not a recording that this version of Link can read')
 .test('empty', load(''), 'This is not a recording that this version of Link can read')
 .test('cut short', load(Replay.header('a.lk', '1', 42)), 'The recording is not complete')
 .test('bad time', load(saved ++ 'click soon luck' ++ Newline), 'Cannot read line 19 of the recording')
 .test('bad line', load(saved ++ 'hello' ++ Newline), 'Cannot read line 19 of the recording')
+.test('nothing before the start', load(Replay.header('a.lk', '1', 42) ++ 'click 1 a' ++ Newline), 'Cannot read line 6 of the recording')
+
+# Timers
+session := Nil
+timed := { code, block |
+    all := []
+    session = Replay.start(42, 100, code) { s | all.push!(s) }
+    block()
+    all.join
+}
+.test('every', timed('every(0.5) { write(now, " ") }') { | session.end(101.6) }, '100.5 101.0 101.5 ')
+.test('timers take turns', timed('every(2) { write("a") }; every(3) { write("b") }') { | session.end(106) }, 'abaab')
+.test('a click comes after the timers before it',
+    timed('n := 0; every(1) { n += 1 }; on("a") { write(n) }') { | session.click('a', 102); session.click('a', 103.9) }, '23')
+.test('a timer that starts in a click', timed('on("a") { every(1) { write(now, " ") } }') { | session.click('a', 105.5); session.end(108) }, '106.5 107.5 ')
+ticking := { more | timed('every(1) { write(random(1000000), " ")' ++ more ++ ' }; on("a") { write(random(1000000)) }') { |
+    session.click('a', 102)
+} }
+.test('timers have their own random numbers', ticking(''), ticking('; random(5)'))
+.test('no time', play('every(0) { 1 }', []), 'every needs more than 0 seconds')
+
+# Code inside a program
+.test('run', timed(shop) { | session.run('latte = 9; cart.push!(1)', 101); session.click('latte', 102) }, lines(2))
+.test('run needs its words', play(shop, []) ++ attempt { | Replay.start(42, 100, shop) { s | }.run('writeLine(File)', 101) }, 'Unknown word File')
+
+# Languages
+page := { host |
+    title := ''
+    host.after { | host.print(title ++ Newline) }
+    words := { |
+        heading := { text | title = text; Nil }
+        button := { name, action | host.on(name, action) }
+        SCOPE
+    }
+    words()
+}
+drawn := []
+session = Replay.start(42, 100, "heading('one'); button('go') { heading('two') }", { s | drawn.push!(s) }, _retrieve('page'))
+session.click('go', 101)
+.test('language', drawn.join, lines('one', 'two'))
 .finish
 }

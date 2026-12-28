@@ -10,14 +10,27 @@ Replay.extend {
     # Time stands still during a click, and each click has its own
     # random numbers. So a program that asks for more of either than it
     # did before doesn't change what later clicks get.
-    .start := { seed : Integer, time : Number, code : String, out : Function |
+    .start := { seed, time, code, out | .start(seed, time, code, out, { host | host.none }) }
+
+    # A language adds words. It gets a scope with on, every, forget,
+    # after and print, and returns a scope with the words to add.
+    .start += { seed : Integer, time : Number, code : String, out : Function, language : Function |
         handlers := Map.new
+        timers := []
         clicks := 0
+        ticks := 0
+        finish := [{ | Nil }]
+        program := Nil
         generator := RandomNumberGenerator.new
         generator.init!(seed)
 
         words := { |
             on := { name : String, action : Function | handlers.set!(name.clone, [action]); Nil }
+            every := { seconds : Number, action : Function |
+                seconds <= 0 ? { raise('every needs more than 0 seconds') }
+                timers.push!(Replay.timer(time, seconds, action))
+                Nil
+            }
             now := { | time }
             random := { limit : Integer |
                 limit < 1 ? { raise('random needs a limit of at least 1') }
@@ -31,18 +44,85 @@ Replay.extend {
             writeLine := { args... | write(*args, Newline) }
             SCOPE
         }
+        all := words()
+        host := { |
+            on := Mirror.of(all).get('on')
+            every := Mirror.of(all).get('every')
+
+            # Forgets every click that the program had an on for
+            forget := { | handlers.clear!; Nil }
+
+            # Calls the block after the start and after every step
+            after := { block | finish.set!(0, block); Nil }
+            print := { text | out(text); Nil }
+            get := { name | Mirror.of(program).get(name) }
+            none := { | SCOPE }
+            SCOPE
+        }
+
         names := { | handlers.keys.sort }
         knows? := { name | handlers.at(name).nil? ->not? }
+        done := { | block := finish.at(0); block(); Nil }
+
+        # Runs the timers that are due. They aren't in the recording,
+        # since the times of the clicks say how many there were.
+        wait := { until |
+            next := Replay.next_timer(timers, until)
+            while(next.nil? ->not?) {
+                time = next.due
+                next.count += 1
+                ticks += 1
+                generator.init!(seed - ticks)
+                action := next.action.at(0)
+                action()
+                next = Replay.next_timer(timers, until)
+            }
+            time = until
+        }
         click := { name, at |
+            wait(at)
+
+            # A timer may have changed what the program knows
+            knows?(name) ->not? ? { raise("on('" ++ name ++ "') is gone") }
             clicks += 1
-            time = at
             generator.init!(seed + clicks)
             action := handlers.at(name).at(0)
             action()
-            Nil
+            done()
         }
-        Link.parse(code).in(Scope.sealed(words(), Core))
+
+        # Runs a line of code inside the program
+        run := { line, at |
+            wait(at)
+            clicks += 1
+            generator.init!(seed + clicks)
+            Link.parse(line).in(program)
+            done()
+        }
+        end := { at | wait(at); done() }
+
+        all.import(language(host()))
+        program = Link.parse(code ++ Newline ++ 'SCOPE').in(Scope.sealed(all, Core))
+        done()
         SCOPE
+    }
+
+    .timer := { start, seconds, block |
+        count := 0
+        action := [block]
+        due := { | start + (count + 1) * seconds }
+        SCOPE
+    }
+
+    # Returns the timer that's due first, or Nil.
+    .next_timer := { timers, until |
+        next := Nil
+        limit := until
+        timers.each { t |
+            due := t.due
+            due < limit || (next.nil? && (due == limit)) ? { next = t; limit = due }
+        }
+        next
     }
 
     # Returns what's wrong with a click that the program doesn't know.
@@ -79,6 +159,11 @@ Replay.extend {
             'code' ++ Newline ++ .prefix('    ', code)
     }
 
+    # Returns the line of a recording that a step starts with.
+    .title := { kind, name, time |
+        kind ++ ' ' ++ time.toString ++ (name.size == 0 ? '' ! { ' ' ++ name }) ++ Newline
+    }
+
     # A last line that isn't finished has | instead of > in front.
     .output := { text, error |
         lines := text % Newline
@@ -94,7 +179,8 @@ Replay.extend {
     }
 
     # Reads the text of a recording. The first step is the start of the
-    # program, and the others are the clicks.
+    # program, and the last one may be its end. The others are clicks,
+    # and lines of code that ran inside the program.
     .parse := { text |
         program := Nil
         seed := Nil
@@ -103,7 +189,11 @@ Replay.extend {
         in_code := False
         number := 0
         damaged := { | raise('Cannot read line ' ++ number.toString ++ ' of the recording') }
-        add := { name, time | time.nil? ? { damaged() }; steps.push!(Replay.step(name, time)) }
+        add := { kind, rest |
+            time := Replay.word(rest)
+            time.toNumber.nil? ? { damaged() }
+            steps.push!(Replay.step(kind, rest.offset(time.size + 1), time.toNumber))
+        }
         last_step := { | steps.size == 0 ? { damaged() }; steps.at(-1) }
 
         read := { kind, rest | damaged() }
@@ -111,11 +201,10 @@ Replay.extend {
         read += { kind : 'program', rest | program = rest }
         read += { kind : 'seed', rest | seed = rest.toInteger }
         read += { kind : 'code', rest | in_code = True }
-        read += { kind : 'start', rest | in_code = False; add('start', rest.toNumber) }
-        read += { kind : 'click', rest |
-            time := Replay.word(rest)
-            add(rest.offset(time.size + 1), time.toNumber)
-        }
+        read += { kind : 'start', rest | in_code = False; add(kind, rest) }
+        read += { kind : 'click', rest | last_step(); add(kind, rest) }
+        read += { kind : 'run', rest | last_step(); add(kind, rest) }
+        read += { kind : 'end', rest | last_step(); add(kind, rest) }
         read += { kind : '>', rest | last_step().print(rest ++ Newline) }
         read += { kind : '|', rest | last_step().print(rest) }
         read += { kind : '!', rest | last_step().fail(rest) }
@@ -143,7 +232,7 @@ Replay.extend {
 
     # A step without any output may be one that crashed Link, so saved
     # says if there's something to compare with.
-    .step := { name, time |
+    .step := { kind, name, time |
         output := ''
         error := Nil
         saved := False
@@ -153,32 +242,39 @@ Replay.extend {
     }
 
     # Runs a recording again, and returns what stopped it, or Nil if it
-    # got to the end. Without other code it also checks that everything
-    # is the same as before.
-    .again := { recording, program, code, out, clicked |
+    # got to the end. Calls the block before every step. Without other
+    # code it also checks that everything is the same as before.
+    .again := { recording, program, code, out, before |
+        .again(recording, program, code, out, before, { host | host.none })
+    }
+    .again += { recording, program, code, out, before, language |
         is_same := code == recording.code
         steps := recording.steps
         last := steps.size - 1
+        count := Replay.count(recording)
         session := Nil
         printed := []
         print := { text | printed.push!(text); out(text) }
 
         0.to(last).each { i |
             step := steps.at(i)
-            where := i == 0 ? 'the start' ! { 'click ' ++ i.toString ++ ' of ' ++ last.toString ++ ": '" ++ step.name ++ "'" }
-            stopped := 'Replay stopped at ' ++ where ++ Newline
+            stopped := 'Replay stopped at ' ++ Replay.where(step, i, count) ++ Newline
             printed.clear!
+            before(step)
 
-            i > 0 ? {
-                clicked(step.name)
-                session.knows?(step.name) ->not? ? {
-                    return(stopped ++ Replay.unknown(program, session, step.name))
-                }
-            }
+            is_unknown := False
             error := Replay.attempt { |
-                i == 0 ? { session = Replay.start(recording.seed, step.time, code, _retrieve('print')) } !
-                    { session.click(step.name, step.time) }
+                step.kind == 'start' ? {
+                    session = Replay.start(recording.seed, step.time, code, _retrieve('print'), _retrieve('language'))
+                } ! { session.wait(step.time) }
+                step.kind == 'click' ? {
+                    is_unknown = (session.knows?(step.name) ->not?)
+                    is_unknown ? Nil ! { session.click(step.name, step.time) }
+                }
+                step.kind == 'run' ? { session.run(step.name, step.time) }
+                step.kind == 'end' ? { session.end(step.time) }
             }
+            is_unknown ? { return(stopped ++ Replay.unknown(program, session, step.name)) }
 
             should_match := is_same && (step.saved || (i < last))
             should_match && (printed.join != step.output || (error != step.error)) ? {
@@ -189,6 +285,17 @@ Replay.extend {
             error.nil? ->not? && (should_match ->not?) ? { return(stopped ++ program ++ ': ' ++ error) }
         }
         Nil
+    }
+
+    # Returns how many clicks and lines of code there are.
+    .count := { recording | recording.steps.keep { s | s.kind == 'click' || (s.kind == 'run') } ->size }
+
+    .where := { step, i, count |
+        step.kind == 'start' ? 'the start' ! {
+            step.kind == 'end' ? 'the end' ! {
+                (step.kind == 'click' ? 'click ' ! 'line ') ++ i.toString ++ ' of ' ++ count.toString ++ ": '" ++ step.name ++ "'"
+            }
+        }
     }
 
     # Commands
@@ -211,7 +318,7 @@ Replay.extend {
 
         # Each step is saved before it runs, since it may crash Link
         run := { line, block |
-            save(line ++ Newline)
+            save(line)
             printed.clear!
             error := Replay.attempt(block)
             save(Replay.output(printed.join, error))
@@ -220,7 +327,7 @@ Replay.extend {
 
         time := .time
         terminal.say('Recording to ' ++ file.name ++ '. Type a click and press Enter, or Ctrl-D to stop.')
-        run('start ' ++ time.toString) { session = Replay.start(seed, time, code, _retrieve('out')) }
+        run(.title('start', '', time)) { session = Replay.start(seed, time, code, _retrieve('out')) }
 
         loop {
             line := readLine
@@ -229,10 +336,12 @@ Replay.extend {
             name.size == 0 ? Nil ! {
                 session.knows?(name) ->not? ? { terminal.say(Replay.unknown(program, session, name)) } ! {
                     time = Replay.time
-                    run('click ' ++ time.toString ++ ' ' ++ name) { session.click(name, time) }
+                    run(Replay.title('click', name, time)) { session.click(name, time) }
                 }
             }
         }
+        time = Replay.time
+        run(.title('end', '', time)) { session.end(time) }
         file.close!
         terminal.say('Saved ' ++ file.name)
     }
@@ -252,9 +361,11 @@ Replay.extend {
         }
 
         terminal := .terminal
-        error = .again(recording, program, code, { text | terminal.write(text) }) { name | terminal.say('[' ++ name ++ ']') }
+        error = .again(recording, program, code, { text | terminal.write(text) }) { step |
+            step.kind == 'click' || (step.kind == 'run') ? { terminal.say('[' ++ step.name ++ ']') }
+        }
         error.nil? ->not? ? { terminal.stop(error) }
-        count := recording.steps.size - 1
+        count := .count(recording)
         terminal.say('Replayed ' ++ count.toString ++ (count == 1 ? ' click' ! ' clicks') ++
             (code == recording.code ? ', the same as recorded' ! ' with changed code'))
     }

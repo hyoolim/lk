@@ -269,6 +269,28 @@ TEST find_vec(void) {
     PASS();
 }
 
+TEST vec_push_after_offset(void) {
+    // Skipped items still take up room at the front of the buf
+    vec_t *self = vec_ptr_alloc();
+    int values[24];
+
+    for (int i = 0; i < 8; i++)
+        vec_ptr_push(self, &values[i]);
+
+    vec_offset(self, 4);
+
+    for (int i = 8; i < 24; i++)
+        vec_ptr_push(self, &values[i]);
+
+    ASSERT_EQ(20, VEC_COUNT(self));
+
+    for (int i = 0; i < 20; i++)
+        ASSERT_EQ(&values[i + 4], vec_ptr_get(self, i));
+
+    vec_free(self);
+    PASS();
+}
+
 TEST vec_copy_direct(void) {
     // vec_copy (as opposed to vec_clone) copies into an already-allocated vec_t
     vec_t *src = vec_alloc(sizeof(uint8_t), 4);
@@ -799,6 +821,7 @@ SUITE(vec) {
     RUN_TEST(grow_inplace);
     RUN_TEST(copy_shares_buf);
     RUN_TEST(vec_copy_direct);
+    RUN_TEST(vec_push_after_offset);
     RUN_TEST(copy_on_write);
     RUN_TEST(copy_on_write_within_used);
     RUN_TEST(clear);

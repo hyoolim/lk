@@ -263,7 +263,8 @@ lk_obj_t *lk_obj_alloc_type(lk_obj_t *parent, size_t s) {
     return self;
 }
 
-lk_obj_t *lk_obj_alloc(lk_obj_t *parent) {
+// Data is copied from source, which can be the parent or one of its instances
+static lk_obj_t *alloc_from(lk_obj_t *parent, lk_obj_t *source) {
     lk_vm_t *vm = LK_VM(parent);
     lk_gc_t *gc = vm->gc;
     lk_obj_t *self = mem_alloc(parent->o.view->size);
@@ -272,7 +273,7 @@ lk_obj_t *lk_obj_alloc(lk_obj_t *parent) {
     self->o.view = parent->o.view;
 
     if (parent->o.view->alloc_func != NULL)
-        parent->o.view->alloc_func(self, parent);
+        parent->o.view->alloc_func(self, source);
 
     if (gc != NULL) {
         gc->newvalues++;
@@ -281,12 +282,12 @@ lk_obj_t *lk_obj_alloc(lk_obj_t *parent) {
     return self;
 }
 
-lk_obj_t *lk_obj_clone(lk_obj_t *self) {
-    lk_obj_t *c = lk_obj_alloc(LK_OBJ_PROTO(self));
+lk_obj_t *lk_obj_alloc(lk_obj_t *parent) {
+    return alloc_from(parent, parent);
+}
 
-    if (c->o.view->alloc_func != NULL)
-        c->o.view->alloc_func(c, self);
-    return c;
+lk_obj_t *lk_obj_clone(lk_obj_t *self) {
+    return alloc_from(LK_OBJ_PROTO(self), self);
 }
 
 void lk_obj_just_free(lk_obj_t *self) {
@@ -354,9 +355,7 @@ void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
 
     } else if (LK_OBJ_HASPARENTS(self)) {
         // self already has its own multi-parent structure from a previous 'also' call — deep-copy it
-        vec_t *old_parents = LK_OBJ_PARENTS(self);
-        parents = vec_ptr_alloc();
-        vec_copy(parents, old_parents);
+        parents = vec_clone(LK_OBJ_PARENTS(self));
         tag->parent = LK_OBJ((ptrdiff_t)parents | 1);
 
     } else {

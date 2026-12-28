@@ -137,6 +137,7 @@ void *mem_resize(void *old, size_t size) {
     *header = size;
 
     if (size > old_size) {
+        memset((char *)(header + 1) + old_size, 0, size - old_size); // Zero-init growth
         atomic_fetch_add_explicit(&alloc_total, size - old_size, memory_order_relaxed);
         atomic_fetch_add_explicit(&alloc_used, size - old_size, memory_order_relaxed);
 

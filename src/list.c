@@ -19,7 +19,7 @@ lk_list_t *lk_list_new(lk_vm_t *vm) {
 
 lk_list_t *lk_list_new_from_darray(lk_vm_t *vm, vec_t *from) {
     lk_list_t *self = lk_list_new(vm);
-    vec_copy(VEC(self), from);
+    vec_assign(VEC(self), from);
     return self;
 }
 

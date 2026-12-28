@@ -242,13 +242,7 @@ lk_vm_t *lk_vm_new(void) {
 }
 
 void lk_vm_free(lk_vm_t *self) {
-    lk_gc_t *gc = self->gc;
-
-    lk_objgroup_remove(LK_OBJ(gc));
-    lk_gc_free_objgroup(gc->unused);
-    lk_gc_free_objgroup(gc->pending);
-    lk_gc_free_objgroup(gc->used);
-    lk_obj_just_free(LK_OBJ(gc));
+    lk_gc_free_all(self->gc);
     mem_free(self);
 
     /*

@@ -1,0 +1,24 @@
+include('tester.lk')
+Tester.new('GarbageCollector').do {
+
+# Enough new objects to force several sweeps
+Point := Object.new.do {
+    .init! := { .x, .y --- }
+}
+kept := [ ]
+0.to(3000).each { i |
+    p := Point.new(i, 'y' ++ i.toString)
+    p.also(Object.new)
+    i.mod(100) == 0 ? { kept.push!(p) }
+}
+.test('kept objects survive', kept.size, 31)
+.test('slots of kept objects survive', kept.at(30).x, 3000)
+.test('strings of kept objects survive', kept.at(30).y, 'y3000')
+
+# Pushing after taking from the front
+q := [ ]
+0.to(100).each { i | q.push!(i); q.push!(i); q.shift! }
+.test('queue size', q.size, 101)
+.test('queue last', q.last, 100)
+.finish
+}

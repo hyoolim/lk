@@ -19,7 +19,7 @@ lk_str_t *lk_str_new(lk_vm_t *vm) {
 lk_str_t *lk_str_new_from_darray(lk_vm_t *vm, vec_t *list) {
     lk_str_t *self = LK_STRING(lk_obj_alloc(vm->t_str));
 
-    vec_copy(VEC(self), list);
+    vec_assign(VEC(self), list);
     return self;
 }
 

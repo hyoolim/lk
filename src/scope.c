@@ -252,6 +252,6 @@ lk_list_t *lk_scope_stack_to_list(lk_scope_t *self) {
     lk_list_t *stack = lk_list_new(LK_VM(self));
 
     if (VEC_ISINIT(&self->stack))
-        vec_copy(VEC(stack), &self->stack);
+        vec_assign(VEC(stack), &self->stack);
     return stack;
 }

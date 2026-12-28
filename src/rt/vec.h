@@ -21,6 +21,7 @@ typedef struct vec {
 
 vec_t *vec_alloc(int item_size, int capacity);
 vec_t *vec_clone(vec_t *self);
+void vec_assign(vec_t *self, vec_t *src);
 void vec_copy(vec_t *self, vec_t *src);
 void vec_init(vec_t *self, int item_size, int capacity);
 void vec_fin(vec_t *self);

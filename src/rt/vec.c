@@ -40,6 +40,14 @@ void vec_copy(vec_t *self, vec_t *src) {
     self->length = src->length;
 }
 
+// Same as vec_copy, for a self that already holds a buf
+void vec_assign(vec_t *self, vec_t *src) {
+    struct vec_buf *old = self->buf;
+
+    vec_copy(self, src);
+    vec_buf_free(old);
+}
+
 void vec_init(vec_t *self, int item_size, int capacity) {
     self->buf = vec_buf_alloc(item_size, capacity);
     self->first = self->buf->items;
@@ -58,11 +66,19 @@ void vec_free(vec_t *self) {
 static void vec_prepupdate(vec_t *self, int at, int new_length) {
     struct vec_buf *bd = self->buf;
     int newcap = bd->capacity, ilen = bd->item_size;
+    int skipped = (int)((self->first - bd->items) / ilen); // Items cut from the front still use up capacity
 
-    if (new_length > newcap) {
+    // Reclaim skipped items once they outnumber what's left, so that a queue doesn't grow forever
+    if (skipped + new_length > newcap && bd->ref_count == 1 && skipped > self->length) {
+        memmove(bd->items, self->first, (size_t)ilen * self->length);
+        self->first = bd->items;
+        skipped = 0;
+    }
+
+    if (skipped + new_length > newcap) {
         do {
             newcap *= 2;
-        } while (new_length > newcap);
+        } while (skipped + new_length > newcap);
 
         if (bd->ref_count > 1) {
             bd->ref_count--;

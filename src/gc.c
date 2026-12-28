@@ -1,30 +1,67 @@
 #include "lib.h"
 
 // ext map - types
-static void free_gc(lk_obj_t *self) {
-    mem_free(LK_GC(self)->unused);
-    mem_free(LK_GC(self)->pending);
-    mem_free(LK_GC(self)->used);
-    mem_free(LK_GC(self)->permanent);
-}
-
 void lk_gc_type_init(lk_vm_t *vm) {
     vm->gc = LK_GC(lk_obj_alloc_type(vm->t_obj, sizeof(lk_gc_t)));
     vm->gc->unused = mem_alloc(sizeof(struct lk_objgroup));
     vm->gc->pending = mem_alloc(sizeof(struct lk_objgroup));
     vm->gc->used = mem_alloc(sizeof(struct lk_objgroup));
     vm->gc->permanent = mem_alloc(sizeof(struct lk_objgroup));
-    lk_obj_set_free_func(LK_OBJ(vm->gc), free_gc);
 }
 
 // update
-void lk_gc_free_objgroup(struct lk_objgroup *self) {
+static void free_non_views(struct lk_objgroup *self) {
+    lk_obj_t *c = self->first, *n;
+
+    for (; c != NULL; c = n) {
+        n = c->o.mark.next;
+
+        if (!LK_OBJ_ISVIEW(c)) {
+            lk_objgroup_remove(c);
+            lk_obj_just_free(c);
+        }
+    }
+}
+
+static void free_views(struct lk_objgroup *self) {
     lk_obj_t *c = self->first, *n;
 
     for (; c != NULL; c = n) {
         n = c->o.mark.next;
         lk_obj_just_free(c);
     }
+    self->first = self->last = NULL;
+}
+
+// Freeing an object reads its view, so views must go last
+void lk_gc_free_objgroup(struct lk_objgroup *self) {
+    free_non_views(self);
+    free_views(self);
+}
+
+void lk_gc_free_all(lk_gc_t *self) {
+    lk_vm_t *vm = LK_VM(self);
+    struct lk_objgroup *groups[] = {self->unused, self->pending, self->used, self->permanent};
+    int c = sizeof(groups) / sizeof(groups[0]);
+
+    // These two start outside of any group and join one only if marked
+    lk_objgroup_remove(vm->t_obj);
+    lk_objgroup_remove(LK_OBJ(self));
+
+    for (int i = 0; i < c; i++)
+        free_non_views(groups[i]);
+
+    lk_obj_just_free(vm->t_obj);
+    lk_obj_just_free(LK_OBJ(self));
+
+    // The view shared by all views, itself included, must outlive the rest
+    lk_objgroup_remove(vm->t_view);
+
+    for (int i = 0; i < c; i++) {
+        free_views(groups[i]);
+        mem_free(groups[i]);
+    }
+    lk_obj_just_free(vm->t_view);
 }
 
 void lk_objgroup_remove(lk_obj_t *v) {
@@ -157,7 +194,6 @@ void lk_gc_sweep(lk_gc_t *self) {
         }
 
         lk_gc_free_objgroup(unused);
-        unused->first = unused->last = NULL;
         self->unused = self->used;
         self->used = unused;
     }

@@ -15,6 +15,7 @@ struct lk_vm {
     struct lk_rescue {
         jmp_buf buf;
         struct lk_rescue *prev;
+        lk_scope_t *scope; // What started this part of the evaluation
         struct lk_rsrcchain *rsrc;
     } *rescue;
     lk_instr_t *currinstr;
@@ -22,6 +23,8 @@ struct lk_vm {
     lk_obj_t *lasterr;
     lk_gc_t *gc;
     lk_scope_t *global;
+    lk_scope_t *core; // Basics that are safe for any program, and where global continues
+    bool is_types_frozen;
     unsigned int parents_version; // Goes up whenever any object gets a new parent
 
     // freq used primitive types
@@ -42,6 +45,7 @@ struct lk_vm {
     lk_obj_t *t_map;                                          // map
     lk_obj_t *t_mirror;                                       // mirror
     lk_obj_t *t_obj;                                          // obj
+    lk_obj_t *t_link;                                         // parsed code
     lk_obj_t *t_parser, *t_prec;                              // parser
     lk_obj_t *t_pipe;                                         // pipe
     lk_obj_t *t_socket;                                       // socket
@@ -73,6 +77,9 @@ void lk_vm_lib_init(lk_vm_t *vm);
 // new
 lk_vm_t *lk_vm_new(void);
 void lk_vm_free(lk_vm_t *self);
+
+// update
+void lk_vm_freeze_types(lk_vm_t *self);
 
 // eval
 lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base);

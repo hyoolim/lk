@@ -47,6 +47,7 @@ void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent);
 struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v);
 struct lk_slot *lk_obj_set_slot_by_cstr(lk_obj_t *self, const char *k, lk_obj_t *check, lk_obj_t *v);
 lk_obj_t *lk_obj_get_value_by_cstr(lk_obj_t *self, const char *k);
+void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from);
 void lk_obj_freeze(lk_obj_t *self);
 bool lk_obj_is_frozen(lk_obj_t *self);
 void lk_obj_check_change(lk_obj_t *self);
@@ -91,6 +92,7 @@ int lk_obj_key_cmp(const void *self, const void *other);
 #define LK_OBJ_ISGFUNC(self) ((self)->o.view->free_func == LK_VM(self)->t_gfunc->o.view->free_func)
 #define LK_OBJ_ISFUNC(self) \
     ((self)->o.view->free_func == LK_VM(self)->t_func->o.view->free_func || LK_OBJ_ISGFUNC(self))
+#define LK_OBJ_ISLFUNC(self) ((self)->o.view->mark_func == LK_VM(self)->t_lfunc->o.view->mark_func)
 #define LK_OBJ_ISCALLABLE(self) (LK_OBJ_ISFUNC(self) && (self)->o.view->type != (lk_obj_t *)(self))
 #define LK_OBJ_ISVIEW(self) (LK_OBJ((self)->o.view) == LK_VM(self)->t_view)
 #define LK_OBJ_ISINSTR(self) ((self)->o.view->mark_func == LK_VM(self)->t_instr->o.view->mark_func)

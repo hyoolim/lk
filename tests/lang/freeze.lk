@@ -27,7 +27,7 @@ m.freeze
 .test(':=', attempt { | s.added := 1 }, 'Cannot define added in something frozen')
 .test('set', attempt { | m.set('count', 5) }, 'Cannot change count, which is frozen')
 .test('parent', attempt { | m.parent = Nil }, 'Cannot change something frozen')
-.test('include', attempt { | s.include('tester.lk', RESOURCE) }, 'Cannot change something frozen')
+.test('include', attempt { | Mirror.of(SCOPE).freeze; include('tester.lk') }, 'Cannot change something frozen')
 .test('import', attempt { | s.import(make()) }, 'Cannot change something frozen')
 .test('also', attempt { | s.also(Comparable) }, 'Cannot change something frozen')
 .test('freezing again changes nothing', m.freeze.frozen?, True)

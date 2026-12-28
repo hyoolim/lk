@@ -152,6 +152,27 @@ Mirror.of(c).freeze
 c.n = 5    # Error: Cannot change n, which is frozen
 ```
 
+### Sealed worlds
+
+A sealed world runs code that can only use the words it's given:
+
+```
+secret := 'host only'
+
+words := { |
+    greet := { name | secret ++ ', ' ++ name }
+    SCOPE
+}
+world := Scope.sealed(words(), Core)
+
+Link.parse("greet('you')").in(world)   # 'host only, you'
+Link.parse("secret").in(world)         # Error: Unknown word secret
+```
+
+`Core` has basics such as `if`, `while`, `raise`, `List` and `True`. Printing, files and anything else on the outside have to be words. Words in the world are copies, so replacing one leaves the original alone.
+
+Built-in types freeze when the first world is made, so add methods to them before that. An object also brings its type, so a program that's given an open `File` can open others.
+
 ### Conditionals
 
 `?` and `!` are the if/else operators:

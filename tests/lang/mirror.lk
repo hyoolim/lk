@@ -62,7 +62,7 @@ add += { a : String | a ++ x.toString }
 .test('in moves every case', Mirror.in(_retrieve('add'), other(), 'x'), 'x2')
 
 tryIn := { rescue { e | e.message }; Mirror.in(Object._retrieve('clone'), other()) }
-.test('in needs a function written in Link', tryIn(), 'Only a function written in Link can move to another scope')
+.test('in needs a function written in Link', tryIn(), 'Only a function written in Link can run here')
 
 # with
 styleWords := { | padding := 16; hue := 28; bump := { padding += 1; hidden }; SCOPE }

@@ -81,7 +81,8 @@ static void Dslots_obj(lk_obj_t *self, lk_scope_t *local) {
     lk_list_t *slots = lk_list_new(VM);
 
     if (self->o.slots != NULL) {
-        HT_EACH(self->o.slots, i, vec_ptr_push(VEC(slots), (void *)i->key););
+        // The slots still need their own names
+        HT_EACH(self->o.slots, i, vec_ptr_push(VEC(slots), lk_obj_clone(LK_OBJ(i->key))););
     }
     RETURN(slots);
 }
@@ -119,29 +120,20 @@ static void clone_obj(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void do_obj_f(lk_obj_t *self, lk_scope_t *local) {
-    lk_lfunc_t *lf = LK_LFUNC(ARG(0));
+    lk_lfunc_t *lf = lk_func_check_link(ARG(0));
     lk_scope_t *fr = lk_scope_new(VM);
     fr->first = fr->next = lf->first;
     fr->receiver = fr->self = self;
     fr->func = LK_OBJ(lf);
     fr->returnto = NULL;
     fr->parent = lf->scope;
+    fr->world = lf->scope->world;
     lk_vm_do_eval_func(VM);
     RETURN(self);
 }
 
 static void import_obj_obj(lk_obj_t *self, lk_scope_t *local) {
-    ht_t *from = ARG(0)->o.slots;
-
-    lk_obj_check_change(self);
-
-    if (from != NULL) {
-        ht_t *to = self->o.slots;
-
-        if (to == NULL)
-            to = self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
-        HT_EACH(from, i, *LK_SLOT(ht_set(to, i->key)) = *LK_SLOT(HT_ITEM_VALUEPTR(i)););
-    }
+    lk_obj_copy_slots(self, ARG(0));
     RETURN(self);
 }
 
@@ -316,7 +308,27 @@ LK_OBJ_IMPLVIEWSETTER(lk_viewallocfunc_t *, alloc_func);
 LK_OBJ_IMPLVIEWSETTER(lk_viewmarkfunc_t *, mark_func);
 LK_OBJ_IMPLVIEWSETTER(lk_viewfreefunc_t *, free_func);
 
-// update - freeze
+// update
+void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from) {
+    lk_obj_check_change(self);
+
+    if (from->o.slots == NULL || from->o.slots == self->o.slots)
+        return;
+
+    if (self->o.slots == NULL)
+        self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
+
+    HT_EACH(from->o.slots, i, {
+        struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(i));
+
+        lk_obj_add_ref(self, LK_OBJ(i->key));
+        lk_obj_add_ref(self, slot->check);
+        lk_obj_add_ref(self, lk_obj_get_value_from_slot(from, slot));
+        *LK_SLOT(ht_set(self->o.slots, i->key)) = *slot;
+    });
+}
+
+// Permanent, and only covers the object itself
 void lk_obj_freeze(lk_obj_t *self) {
     self->o.mark.is_frozen = true;
 
@@ -333,7 +345,6 @@ void lk_obj_check_change(lk_obj_t *self) {
         lk_vm_raise_cstr(VM, "Cannot change something frozen");
 }
 
-// update
 void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
     vec_t *parents;
 

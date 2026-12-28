@@ -35,5 +35,6 @@ lk_parser_t *lk_parser_new(lk_vm_t *vm);
 
 // eval
 lk_instr_t *lk_parser_parse(lk_parser_t *self, const lk_str_t *text);
+lk_instr_t *lk_parser_parse_all(lk_parser_t *self, const lk_str_t *text);
 lk_instr_t *lk_parser_getmore(lk_parser_t *self);
 #endif

@@ -94,6 +94,7 @@ void lk_parser_type_init(lk_vm_t *vm) {
     lk_obj_t *obj = vm->t_obj;
 
     vm->t_prec = lk_obj_alloc_type(obj, sizeof(lk_prec_t));
+    vm->t_link = lk_obj_alloc_type(obj, sizeof(lk_obj_t));
     vm->t_parser = lk_obj_alloc_type(obj, sizeof(lk_parser_t));
     lk_obj_set_alloc_func(vm->t_parser, alloc_parser);
     lk_obj_set_mark_func(vm->t_parser, mark_parser);
@@ -101,7 +102,25 @@ void lk_parser_type_init(lk_vm_t *vm) {
 }
 
 // ext map - funcs
+static void parse_link_str(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_t *result = lk_obj_alloc(VM->t_link);
+    struct lk_rsrcchain rsrc = {.isstr = true, .rsrc = lk_str_new_from_cstr(VM, "(parsed)"), .prev = VM->rsrc};
+
+    VM->rsrc = &rsrc;
+    lk_instr_t *first = lk_parser_parse_all(lk_parser_new(VM), LK_STRING(ARG(0)));
+    VM->rsrc = rsrc.prev;
+
+    // Until it's put in a scope, it can't use any names
+    lk_lfunc_t *code = lk_lfunc_new(VM, lk_scope_new_world(VM), first);
+
+    SETOPT(code->cf.opts, LK_FUNCOASSIGNED);
+    lk_obj_set_slot_by_cstr(result, "code", VM->t_func, LK_OBJ(code));
+    RETURN(result);
+}
+
 void lk_parser_lib_init(lk_vm_t *vm) {
+    lk_global_set("Link", vm->t_link);
+    lk_obj_set_cfunc_lk(vm->t_link, "parse", parse_link_str, vm->t_str, NULL);
     lk_object_set(vm->t_vm, "Precedence", vm->t_prec);
     lk_object_set(vm->t_vm, "Parser", vm->t_parser);
 }
@@ -954,6 +973,30 @@ lk_instr_t *lk_parser_parse(lk_parser_t *self, const lk_str_t *text) {
     return lk_instr_new_more(self);
 }
 
+// Reads everything now, so that the result can run many times
+lk_instr_t *lk_parser_parse_all(lk_parser_t *self, const lk_str_t *text) {
+    lk_instr_t *first = NULL, *last = NULL, *instr;
+
+    lk_parser_parse(self, text);
+
+    while ((instr = lk_parser_getmore(self)) != NULL) {
+        if (last == NULL)
+            first = instr;
+
+        else
+            (last->next = instr)->prev = last;
+
+        // Each part ends by asking for more
+        while (instr->type != LK_INSTRTYPE_MORE)
+            instr = instr->next;
+
+        last = instr->prev;
+        last->next = NULL;
+    }
+
+    return first;
+}
+
 lk_instr_t *lk_parser_getmore(lk_parser_t *self) {
     lk_instr_t *first = NULL;
 
@@ -971,6 +1014,11 @@ lk_instr_t *lk_parser_getmore(lk_parser_t *self) {
         if (getnexttoken(self, TERMINATOR) != NULL) {
             goto done;
         }
+
+        // The last expression can end with the text
+        if (!ISINSIDE(self) && VEC_COUNT(self->tokentypes) == 0)
+            goto done;
+
         lk_vm_raise_cstr(VM, "Cannot find terminator after expression");
     }
 done:

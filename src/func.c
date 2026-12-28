@@ -141,11 +141,18 @@ static void functions_gf(lk_obj_t *self, lk_scope_t *local) {
 
 static void name_sig(lk_obj_t *self, lk_scope_t *local) {
     lk_str_t *name = LK_SIG(self)->name;
-    RETURN(name != NULL ? name : lk_str_new_from_cstr(VM, "_"));
+
+    // The function still needs its own
+    RETURN(name != NULL ? LK_STRING(lk_obj_clone(LK_OBJ(name))) : lk_str_new_from_cstr(VM, "_"));
 }
 
 static void check_sig(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_t *type = LK_SIG(self)->check;
+
+    // Plain strings can change, and the function still needs its own
+    if (type != NULL && !LK_OBJ_OWNSVIEW(type) && LK_OBJ_ISTYPE(type, VM->t_str))
+        type = lk_obj_clone(type);
+
     RETURN(type != NULL ? type : VM->t_obj);
 }
 
@@ -211,6 +218,39 @@ lk_sig_t *lk_sig_new(lk_vm_t *vm, lk_str_t *name, lk_obj_t *type) {
 }
 
 // update
+// Covers everything that the function shows about itself
+void lk_func_freeze(lk_func_t *self) {
+    lk_obj_freeze(LK_OBJ(self));
+
+    if (self->cf.doc != NULL)
+        lk_obj_freeze(LK_OBJ(self->cf.doc));
+
+    if (self->cf.sigs != NULL)
+        VEC_EACH_PTR(self->cf.sigs, i, sig, lk_obj_freeze(sig));
+
+    if (self->cf.rest != NULL)
+        lk_obj_freeze(LK_OBJ(self->cf.rest));
+
+    if (LK_OBJ_ISGFUNC(LK_OBJ(self)))
+        VEC_EACH_PTR(LK_GFUNC(self)->funcs, i, f, lk_func_freeze(f));
+}
+
+// For what runs the code itself instead of calling the function
+lk_lfunc_t *lk_func_check_link(lk_obj_t *self) {
+    if (!LK_OBJ_ISLFUNC(self) || LK_LFUNC(self)->scope == NULL)
+        lk_vm_raise_cstr(VM, "Only a function written in Link can run here");
+
+    return LK_LFUNC(self);
+}
+
+// The types themselves can be copied into functions that have no code
+static bool has_code(lk_func_t *self) {
+    if (LK_OBJ_ISCFUNC(LK_OBJ(self)))
+        return LK_CFUNC(self)->cfunc.lk != NULL;
+
+    return LK_OBJ_ISLFUNC(LK_OBJ(self)) && LK_LFUNC(self)->scope != NULL;
+}
+
 lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other) {
     lk_vm_t *vm = LK_VM(self);
     int other_dist = 0;
@@ -308,6 +348,10 @@ lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {
         funcs = LK_GFUNC(self)->funcs;
         funci = 0;
         funcc = VEC_COUNT(funcs);
+
+        if (funcc < 1)
+            return NULL;
+
         curr = VEC_ATPTR(funcs, funci);
 
     } else {
@@ -317,7 +361,7 @@ lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {
         curr = self;
     }
 findfunc:
-    if (curr->cf.minargc <= argc && argc <= curr->cf.maxargc) {
+    if (has_code(curr) && curr->cf.minargc <= argc && argc <= curr->cf.maxargc) {
         int sigc = curr->cf.sigs != NULL ? VEC_COUNT(curr->cf.sigs) : 0;
         sigs = curr->cf.sigs;
 

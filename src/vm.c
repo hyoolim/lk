@@ -61,7 +61,7 @@ static void fork_vm_f(lk_obj_t *self, lk_scope_t *local) {
         RETURN(lk_num_new(VM, (int)child));
 
     else {
-        lk_lfunc_t *lf = LK_LFUNC(ARG(0));
+        lk_lfunc_t *lf = lk_func_check_link(ARG(0));
         lk_scope_t *fr = lk_scope_new(VM);
 
         fr->first = fr->next = lf->first;
@@ -69,6 +69,7 @@ static void fork_vm_f(lk_obj_t *self, lk_scope_t *local) {
         fr->func = LK_OBJ(lf);
         fr->returnto = NULL;
         fr->parent = lf->scope;
+        fr->world = lf->scope->world;
         lk_vm_do_eval_func(VM);
         lk_vm_exit(VM);
         DONE;
@@ -203,6 +204,10 @@ lk_vm_t *lk_vm_new(void) {
     // init rest of the fields in vm
     self->global = LK_SCOPE(lk_obj_alloc(self->t_scope));
     self->currscope = self->global;
+    self->core = LK_SCOPE(lk_obj_alloc(self->t_scope));
+    self->core->scope = self->core;
+    self->core->receiver = LK_OBJ(self->core);
+    self->global->parent = LK_SCOPE(lk_obj_add_ref(LK_OBJ(self->global), LK_OBJ(self->core)));
     lk_global_set(".str.class", LK_OBJ(self->str_type = lk_str_new_from_cstr(self, "_CLASS")));
     lk_global_set(".str.forward", LK_OBJ(self->str_forward = lk_str_new_from_cstr(self, "_forward")));
     lk_global_set(".str.rescue", LK_OBJ(self->str_rescue = lk_str_new_from_cstr(self, "_rescue")));
@@ -254,6 +259,58 @@ void lk_vm_free(lk_vm_t *self) {
     fprintf(stderr, "allocpeak: %i\n", mem_alloc_peak());
     fprintf(stderr, "allocused: %i\n", mem_alloc_used());
     */
+}
+
+// update
+static void freeze_type(lk_obj_t *type) {
+    lk_vm_t *vm = LK_VM(type);
+
+    // Host code can keep its own lists and maps next to the types
+    if (lk_obj_is_frozen(type) || (LK_OBJ_ISSCOPE(type) && type != LK_OBJ(vm->core) && type != vm->t_scope) ||
+        (!LK_OBJ_OWNSVIEW(type) && (LK_OBJ_ISTYPE(type, vm->t_list) || LK_OBJ_ISTYPE(type, vm->t_map))))
+        return;
+
+    lk_obj_freeze(type);
+
+    if (type->o.slots != NULL) {
+        HT_EACH(type->o.slots, i, {
+            struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(i));
+            lk_obj_t *v = lk_obj_get_value_from_slot(type, slot);
+
+            lk_obj_freeze(LK_OBJ(i->key));
+
+            if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY))
+                freeze_type(v);
+
+            else if (LK_OBJ_ISFUNC(v))
+                lk_func_freeze(LK_FUNC(v));
+
+            else if (LK_OBJ_ISTYPE(v, vm->t_str))
+                lk_obj_freeze(v);
+        });
+    }
+
+    if (LK_OBJ_OWNSVIEW(type) && LK_OBJ_HASPARENTS(type)) {
+        VEC_EACH_PTR(LK_OBJ_PARENTS(type), i, parent, freeze_type(parent));
+
+    } else if (lk_obj_parent(type) != NULL) {
+        freeze_type(lk_obj_parent(type));
+    }
+}
+
+// Worlds share the types, so none of them can change what the others see
+void lk_vm_freeze_types(lk_vm_t *self) {
+    if (self->is_types_frozen)
+        return;
+
+    self->is_types_frozen = true;
+
+    HT_EACH(self->global->o.slots, i, {
+        struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(i));
+
+        if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY))
+            freeze_type(lk_obj_get_value_from_slot(LK_OBJ(self->global), slot));
+    });
 }
 
 // eval
@@ -421,6 +478,7 @@ static void call_cfunc(lk_vm_t *vm, lk_scope_t *self, lk_cfunc_t *cf, lk_scope_t
             call_cfunc(vm, self, LK_CFUNC(func), args); \
         } else { \
             (args)->parent = LK_LFUNC(func)->scope; \
+            (args)->world = LK_LFUNC(func)->scope->world; \
             /* Not using lk_obj_add_ref, since a scope that it touches is never recycled */ \
             if (LK_GC_ISMARKUSED(gc, LK_OBJ(args))) \
                 lk_gc_mark_obj_pending(LK_OBJ((args)->parent)); \
@@ -453,6 +511,7 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
 
     rescue.prev = vm->rescue;
     rescue.rsrc = vm->rsrc;
+    rescue.scope = vm->currscope->caller;
     vm->rescue = &rescue;
 
     if (setjmp(rescue.buf)) {
@@ -480,6 +539,9 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
 
         vm->rescue = vm->rescue->prev;
         vm->rsrc = vm->rescue != NULL ? vm->rescue->rsrc : NULL;
+
+        // Keep looking from the call that got here, like the one to do in x.do { raise(y) }
+        vm->currscope = rescue.scope;
         lk_vm_raise_err(vm, vm->lasterr);
     }
 
@@ -661,7 +723,7 @@ prevscope:
             goto findslot;
 
         if (VEC_EQ(VEC(msgn), VEC(vm->str_forward))) {
-            lk_vm_raise_cstr(vm, "Cannot find slot named %s", name);
+            lk_vm_raise_cstr(vm, is_bare ? "Unknown word %s" : "Cannot find slot named %s", name);
 
         } else {
             msgn = vm->str_forward;

@@ -1,0 +1,166 @@
+include('tester.lk')
+
+# Setup code can add to the types until the first world starts
+Number.extend { .px := { | .toString ++ 'px' } }
+
+secret := 'host only'
+Holder := Object.with { }
+Tester.new('Sealed').do {
+attempt := { block | rescue { e | e.message }; block() }
+hostList := []
+makeWords := { |
+    hidden := 'in words'
+    greet := { name | secret ++ ', ' ++ name }
+    call := { block | block() }
+    keep := { v | hostList.push!(v); Nil }
+    showHidden := { | hidden }
+    give := { | private := 'behind card'; words := { | padding := 1; SCOPE }; words() }
+    fail := { | raise('from the host') }
+    pass := { a, f | f(a) }
+    ask := { f | f(secret) }
+    SCOPE
+}
+make := { | Scope.sealed(makeWords(), Core) }
+run := { code | rescue { e | e.message }; Link.parse(code).in(make()) }
+
+# Words
+.test('a word works from where it was written', run("greet('Hyoo')"), 'host only, Hyoo')
+.test('the program cannot use the variables of the host', run('secret'), 'Unknown word secret')
+.test('nor what is around the words', run('showHidden'), 'in words')
+.test('many lines', run("a := 1
+b := { n | n + a }
+# comment
+b(2)"), 3)
+.test('basics', run('t := 0; i := 0; while(i < 4) { i += 1; t += i }; if(t == 10) { t = [t, 1].map { v | v * 2 } }; t'), [20, 2])
+.test('loop and break', run('i := 0; loop { i += 1; i == 3 ? break }; i'), 3)
+.test('setup code added to a type', run('12.px'), '12px')
+.test('return', run('call { | return(7) }; 8'), 7)
+.test('return in a function', run('f := { | [1, 2].each { v | return(v) }; 5 }; f() + 1'), 2)
+.test('errors reach the host', run("raise('mine')"), 'mine')
+.test('errors reach the program', run("f := { | rescue { e | 'saw ' ++ e.message }; fail }; f()"), 'saw from the host')
+.test('no code', run(''), Nil)
+
+plain := Scope.sealed(makeWords())
+.test('without Core there are only literals', attempt { | Link.parse('if(True) { 1 }').in(plain) }, 'Unknown word True')
+.test('literals keep their methods', Link.parse('1 + 2').in(plain), 3)
+
+counter := { | n := 0; next := { | n += 1; n }; SCOPE }
+program := Link.parse('next; next; x := next; x')
+.test('the same code can run in many worlds #1', program.in(Scope.sealed(counter(), Core)), 3)
+.test('the same code can run in many worlds #2', program.in(Scope.sealed(counter(), Core)), 3)
+
+world := make()
+Link.parse('mine := 5; call = 1').in(world)
+.test('a program has its own variables', Mirror.of(world).names.has?('mine'), False)
+words := makeWords()
+Link.parse('greet = 1').in(Scope.sealed(words, Core))
+.test('replacing a word leaves the original alone', words.greet('x'), 'host only, x')
+Mirror.of(world).freeze
+.test('a frozen world', attempt { | Link.parse('greet = 1').in(world) }, 'Cannot change greet, which is frozen')
+.test('a frozen world can be covered up', Link.parse('greet := 1; greet').in(world), 1)
+
+# 1. Built-in functions
+['include', 'require', 'read', 'readLine', 'write', 'writeLine', 'RESOURCE', 'File', 'STDOUT', 'Global', 'Mirror', 'Scope',
+    'Link', 'VirtualMachine', 'DynamicLibrary', 'Environment', 'ENV', 'Pipe', 'Socket', 'Directory', 'GarbageCollector'].each { name |
+    .test('way out #1: ' ++ name, run(name), 'Unknown word ' ++ name)
+    .test('way out #1: SCOPE.' ++ name, run('SCOPE.' ++ name), 'Cannot find slot named ' ++ name)
+}
+
+# 2. The caller
+.test('way out #2: bare', run('_caller'), 'Unknown word _caller')
+.test('way out #2: dot', run('SCOPE._caller'), 'Cannot find slot named _caller')
+
+# 3. A dot that climbs
+.test('way out #3: dot', run('s := give; s.private'), 'Cannot find slot named private')
+.test('way out #3: retrieve', run("s := give; s._retrieve('private')"), Nil)
+.test('way out #3: SELF', run('s := give; s.SELF'), 'Cannot find slot named SELF')
+.test('way out #3: SCOPE', run('s := give; s.SCOPE'), 'Cannot find slot named SCOPE')
+.test('way out #3: do', run('s := give; r := 0; s.do { rescue { e | r = e.message }; private }; r'), 'Unknown word private')
+.test('variables of a given scope still work', run('s := give; s.padding = 3; s.padding'), 3)
+
+# 4. The home of a function
+.test('way out #4: scope', run("_retrieve('greet').scope"), 'Cannot find slot named scope')
+.test('way out #4: _scope', run("_retrieve('greet')._scope"), 'Cannot find slot named _scope')
+.test('way out #4: do', run("_retrieve('greet').do { secret }"), 'Unknown word secret')
+
+# 5. Shared types
+.test('way out #5: extend', run('1.parent.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
+.test('way out #5: replace', run("'a'.parent.toString = 1"), 'Cannot change toString, which is frozen')
+.test('way out #5: also', run('1.parent.also(Object.new)'), 'Cannot change something frozen')
+.test('way out #5: contents', run('List.push!(1)'), 'Cannot change something frozen')
+.test('way out #5: string contents', run('String.clear!'), 'Cannot change something frozen')
+.test('way out #5: strings in a type', run("True.toString ++= 'x'"), 'Cannot change something frozen')
+.test('way out #5: names', run("SCOPE.parent.extend { .bad := 1 }"), 'Cannot define bad in something frozen')
+.test('way out #5: functions in a type', run("Number._retrieve('succ').bad := 1"), 'Cannot define bad in something frozen')
+.test('way out #5: words', run("_retrieve('greet').bad := 1"), 'Cannot define bad in something frozen')
+.test('way out #5: Core', run('b := Breaker; b.bad := 1'), 'Cannot define bad in something frozen')
+.test('new lists are still empty', [].size, 0)
+.test('the host cannot extend types anymore', attempt { | Number.extend { .bad := 1 } }, 'Cannot define bad in something frozen')
+.test('a program can make its own type', run('Dog := List.new; Dog.speak := { | 1 }; d := Dog.new; d.push!(2); d.speak + d.size'), 2)
+
+# Others found on the way
+.test('an error says nothing about the code of the host',
+    run('f := { | rescue { e | e.instr }; fail }; i := f(); i._previous'), 'Cannot find slot named _previous')
+.test('retry cannot start the host over', run('retry'), 'Cannot retry something outside of this world')
+.test('what writes gives nothing back', attempt { | write('') }, Nil)
+
+runLink := 'Only a function written in Link can run here'
+.test('do needs code: built-in function', run("5.do(_retrieve('raise'))"), runLink)
+.test('do needs code: many cases', run("f := { a | 1 }; f += { a, b | 2 }; 5.do(_retrieve('f'))"), runLink)
+.test('do needs code: empty function', run("5.do(_retrieve('greet').parent.alloc)"), runLink)
+.test('calling an empty function', run("x := 5.as(_retrieve('greet').parent); x()"), 'Unknown word x')
+
+shared := makeWords()
+again := { code | rescue { e | e.message }; Link.parse(code).in(Scope.sealed(shared, Core)) }
+again("_retrieve('greet').signature.at(0).name.clear!")
+again("SCOPE._slots.each { n | n.clear! }")
+.test('names in a signature are copies', again("greet('x')"), 'host only, x')
+.test('functions with many cases are frozen inside', again("_retrieve('while').functions.at(0).bad := 1"), 'Cannot define bad in something frozen')
+.test('signatures are frozen', again("_retrieve('greet').signature.at(0).bad := 1"), 'Cannot define bad in something frozen')
+.test('names of slots are copies', again("s := give; s._slots.each { n | n.clear! }; s.padding"), 1)
+
+# A program with a mirror only sees its own world
+mirrored := { code |
+    rescue { e | e.message }
+    words := makeWords()
+    w := { | Mirror := Mirror; SCOPE }
+    all := w()
+    all.import(words)
+    Link.parse(code).in(Scope.sealed(all, Core))
+}
+.test('mirror: own names', mirrored('a := 1; Mirror.of(SCOPE).names'), ['a'])
+.test('mirror: own caller', mirrored('f := { | Mirror.of(SCOPE).caller.get("a") }; a := 1; f()'), 1)
+.test('mirror: caller of the program', mirrored('Mirror.of(SCOPE).caller'), Nil)
+.test('mirror: caller of a block that the host calls', mirrored('call { | Mirror.of(SCOPE).caller }'), Nil)
+.test('mirror: parent of the world', mirrored('Mirror.of(SCOPE).parent.parent'), Nil)
+.test('mirror: parent of a given scope', mirrored('Mirror.of(give).parent'), Nil)
+.test('mirror: caller of a given scope', mirrored('Mirror.of(give).caller'), Nil)
+.test('mirror: function of a given scope', mirrored('Mirror.of(give).function'), Nil)
+.test('mirror: receiver of a given scope', mirrored('Mirror.of(give).receiver'), Nil)
+.test('mirror: arguments of a given scope', mirrored('Mirror.of(give).args'), [])
+.test('mirror: line of a given scope', mirrored('Mirror.of(give).line'), Nil)
+outside := 'Cannot change how a scope outside of this world works'
+.test('mirror: freeze a given scope', mirrored('Mirror.of(give).freeze'), outside)
+.test('mirror: parent = on a given scope', mirrored('Mirror.of(give).parent = SCOPE'), outside)
+.test('mirror: parent = a given scope', mirrored('Mirror.of(SCOPE).parent = give; private'), outside)
+.test('mirror: without a parent it is still sealed',
+    mirrored('g := give; m := Mirror.of(SCOPE); m.parent = Nil; m.parent = g'), outside)
+.test('mirror: in a given scope', mirrored('Mirror.in({ | private }, give)'), 'Cannot move a function outside of this world')
+moved := 'Cannot move a function from outside of this world'
+.test('mirror: move a word', mirrored("Mirror.in(_retrieve('greet'), SCOPE, 'x')"), moved)
+.test('mirror: words in front of a word',
+    mirrored("mine := { | secret := 'seen'; SCOPE }; Mirror.with(_retrieve('greet'), mine(), 'x')"), moved)
+.test('mirror: hidden behind do',
+    mirrored("r := 0; g := give; Mirror.do { rescue { e | r = e.message }; .in({ | private }, g) }; r"), 'Cannot move a function outside of this world')
+.test('mirror: called back by the host with Mirror as SELF',
+    mirrored("g := give; r := 0; Mirror.do { call { | r = .of(g).parent } }; r"), Nil)
+.test('mirror: with a given scope', mirrored('Mirror.with({ | padding }, give)'), 1)
+.test('mirror: a DSL inside', mirrored('w := { | hue := 4; SCOPE }; hue := 1; Mirror.with({ | hue }, w())'), 4)
+.test('mirror: the host sees everything', Mirror.of(give := make()).parent, Nil)
+
+# Collection
+i := 0
+while(i < 300) { i += 1; run("t := []; 0.to(20).each { v | t.push!(greet(v.toString)) }; t.size") }
+.test('many worlds', run("greet('end')"), 'host only, end')
+.finish
+}

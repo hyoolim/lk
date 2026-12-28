@@ -536,30 +536,64 @@ True.extend {
 
 # Vector < Sequence
 
-# VirtualMachine.Scope
-Scope.extend {
-    breaker := Error.alloc
-    .break := { | raise(breaker) }
+# Core
+
+# Every program can use what's in here, so nothing should reach
+# outside of the program or return a scope.
+Core.extend {
+    .Breaker := Error.alloc
+    .break := { | raise(Breaker) }
 
     # Always calls the block.
     .if := { cond : True, block | block() }
 
     # Never does anything.
     .if += { cond : False, block | }
-    .include += { file | .include(file, RESOURCE) }
 
     # Calls the block forever.
-    .loop := { block | rescue { e : breaker | }; once { block(); redo } }
+    .loop := { block | rescue { e : Breaker | }; once { block(); redo } }
 
     # Calls the block once.
     .once := { block | block() }
-    .require += { file | .require(file, RESOURCE) }
-    .read := { args... | STDIN.read(*args) }
-    .readLine := { | STDIN.readUntil(0c\n) }
     .while := { cond : True, block | block(); retry }
     .while += { cond : False, block | }
-    .write := { args... | STDOUT.write(*args); SELF }
-    .writeLine := { args... | STDOUT.write(*args, Newline); SELF }
+
+    # Types
+    .Able := Able
+    .Boolean := Boolean
+    .Character := Character
+    .CharacterSet := CharacterSet
+    .Comparable := Comparable
+    .Enumerable := Enumerable
+    .Error := Error
+    .False := False
+    .Function := Function
+    .List := List
+    .Map := Map
+    .Newline := Newline
+    .Nil := Nil
+    .Number := Number
+    .Object := Object
+    .Range := Range
+    .Sequence := Sequence
+    .String := String
+    .True := True
+}
+
+# Global
+Global.extend {
+    .read := { args... | STDIN.read(*args) }
+    .readLine := { | STDIN.readUntil(0c\n) }
+    .write := { args... | STDOUT.write(*args); Nil }
+    .writeLine := { args... | STDOUT.write(*args, Newline); Nil }
+}
+
+# Link
+Link.extend {
+
+    # Runs the code in the scope, which decides every name that the
+    # code can use.
+    .in := { scope : Scope | Mirror.in(.code, scope) }
 }
 
 # Mirror
@@ -600,7 +634,7 @@ File.extend {
 }
 
 # default error handler
-Global.rescue { e |
+Global._rescue : Function = { e |
     STDERR.writeLine('Error: ', e._CLASS, ': ', e)
     frame := Mirror.of(SCOPE)
     caller := frame.caller

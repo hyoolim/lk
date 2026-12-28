@@ -46,18 +46,10 @@ lk_str_t *lk_instr_resource(lk_obj_t *self) {
     return LK_INSTR(self)->rsrc;
 }
 
-// bind all c funcs to lk equiv
+// Errors point to the code that failed, so only a mirror can show what it says
 void lk_instr_lib_init(lk_vm_t *vm) {
     lk_obj_t *instr = vm->t_instr;
     lk_object_set(vm->t_vm, "Instruction", instr);
-    lk_obj_set_cfield(instr, "_next", instr, offsetof(lk_instr_t, next));
-    lk_obj_set_cfield(instr, "_previous", instr, offsetof(lk_instr_t, prev));
-
-    // info
-    lk_obj_set_cfunc_creturn(instr, "COLUMN", lk_instr_column, NULL);
-    lk_obj_set_cfunc_creturn(instr, "LINE", lk_instr_line, NULL);
-    lk_obj_set_cfunc_creturn(instr, "MESSAGE", lk_instr_message, NULL);
-    lk_obj_set_cfunc_creturn(instr, "RESOURCE", lk_instr_resource, NULL);
 }
 
 // new

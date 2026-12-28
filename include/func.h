@@ -64,6 +64,8 @@ lk_gfunc_t *lk_gfunc_new(lk_vm_t *vm);
 lk_sig_t *lk_sig_new(lk_vm_t *vm, lk_str_t *name, lk_obj_t *type);
 
 // update
+void lk_func_freeze(lk_func_t *self);
+lk_lfunc_t *lk_func_check_link(lk_obj_t *self);
 lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other);
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv);
 void lk_lfunc_update_sig(lk_lfunc_t *self);

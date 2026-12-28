@@ -37,5 +37,9 @@ tryReserved2 := { rescue { e | e.message }; SCOPE := 1 }
 
 early := { | leave; 1 }
 .test('leave stops the function', early(), Nil)
+
+nested := { | rescue { e | 'saw ' ++ e.message }; 1.do { 2.do { raise('it') } }; 'missed' }
+.test('rescue sees errors from blocks run by do', nested(), 'saw it')
+.test('code after it goes on', nested() ++ '!', 'saw it!')
 .finish
 }

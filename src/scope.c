@@ -15,6 +15,7 @@ static LK_OBJ_DEFMARKFUNC(mark_scope) {
         VEC_EACH_PTR(SCOPESTACK, i, v, mark(v));
     mark(LK_OBJ(SCOPE->parent));
     mark(LK_OBJ(SCOPE->scope));
+    mark(LK_OBJ(SCOPE->world));
     mark(LK_OBJ(SCOPE->receiver));
     mark(LK_OBJ(SCOPE->self));
     mark(LK_OBJ(SCOPE->caller));
@@ -47,23 +48,26 @@ static void DassignB_scope_str_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_obj_assign(owner, slot, LK_STRING(ARG(0)), ARG(1)));
 }
 
-static void include_scope_str_str(lk_obj_t *self, lk_scope_t *local) {
+static void include(lk_obj_t *self, lk_str_t *file, const char *base) {
     lk_obj_check_change(self);
+    lk_scope_t *fr = lk_vm_eval_file(VM, vec_str_tocstr(VEC(file)), base);
 
-    lk_scope_t *fr = lk_vm_eval_file(VM, vec_str_tocstr(VEC(ARG(0))), vec_str_tocstr(VEC(ARG(1))));
+    if (fr != NULL)
+        lk_obj_copy_slots(self, LK_OBJ(fr));
+}
 
-    if (fr != NULL) {
-        ht_t *from = fr->o.slots;
+// Files are found next to the one that's running
+static const char *get_base(lk_vm_t *vm) {
+    return vm->rsrc != NULL && !vm->rsrc->isstr ? vec_str_tocstr(VEC(vm->rsrc->rsrc)) : NULL;
+}
 
-        if (from != NULL) {
-            ht_t *to = self->o.slots;
+static void include_scope_str(lk_obj_t *self, lk_scope_t *local) {
+    include(self, LK_STRING(ARG(0)), get_base(VM));
+    RETURN(self);
+}
 
-            if (to == NULL)
-                to = self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
-            HT_EACH(from, i, *LK_SLOT(ht_set(to, i->key)) = *LK_SLOT(HT_ITEM_VALUEPTR(i)););
-        }
-    }
-
+static void include_scope_str_str(lk_obj_t *self, lk_scope_t *local) {
+    include(self, LK_STRING(ARG(0)), vec_str_tocstr(VEC(ARG(1))));
     RETURN(self);
 }
 
@@ -91,6 +95,10 @@ static void redo_scope(lk_obj_t *self, lk_scope_t *local) {
     DONE;
 }
 
+static void require_scope_str(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(lk_vm_eval_file(VM, vec_str_tocstr(VEC(ARG(0))), get_base(VM)));
+}
+
 static void require_scope_str_str(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_vm_eval_file(VM, vec_str_tocstr(VEC(ARG(0))), vec_str_tocstr(VEC(ARG(1)))));
 }
@@ -106,6 +114,11 @@ static void RESOURCE_scope(lk_obj_t *self, lk_scope_t *local) {
 static void retry_scope(lk_obj_t *self, lk_scope_t *local) {
     (void)local;
     lk_scope_t *caller = SCOPE->caller;
+
+    // The caller is the one that starts over, so it can't be on the outside
+    if (SCOPE->world != NULL && SCOPE->world != caller->world)
+        lk_vm_raise_cstr(VM, "Cannot retry something outside of this world");
+
     lk_instr_t *i = caller->current->prev;
 
     SCOPE->next = NULL;
@@ -121,7 +134,7 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
 
     for (;; f = f->parent) {
         if (f == NULL || f->func == NULL)
-            lk_vm_abort(VM, NULL); // NOLINT(clang-analyzer-core.NullDereference)
+            lk_vm_raise_cstr(VM, "Cannot return without a function to leave");
         if (CHKOPT(LK_FUNC(f->func)->cf.opts, LK_FUNCOASSIGNED))
             break;
     }
@@ -140,31 +153,116 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
     DONE;
 }
 
+// Others can't ask for these with a dot, since they would show where a scope came from
+static void check_bare(lk_scope_t *local, const char *name) {
+    if (!local->is_bare)
+        lk_vm_raise_cstr(LK_VM(local), "Cannot find slot named %s", lk_str_new_from_cstr(LK_VM(local), name));
+}
+
 static void SCOPE_scope(lk_obj_t *self, lk_scope_t *local) {
+    check_bare(local, "SCOPE");
     RETURN(self);
 }
 
 static void SELF_scope(lk_obj_t *self, lk_scope_t *local) {
+    check_bare(local, "SELF");
     RETURN(LK_SCOPE(self)->self != NULL ? LK_OBJ(LK_SCOPE(self)->self) : NIL);
+}
+
+static bool is_word(lk_vm_t *vm, const void *name) {
+    lk_str_t *hidden[] = {vm->str_type, vm->str_lktype, vm->str_rescue};
+
+    for (size_t i = 0; i < sizeof(hidden) / sizeof(hidden[0]); i++) {
+        if (VEC_EQ(VEC(name), VEC(hidden[i])))
+            return false;
+    }
+
+    return true;
+}
+
+// Copies the words instead of pointing to where they came from, so there's nothing to follow back
+static void add_words(lk_scope_t *world, lk_obj_t *words) {
+    lk_vm_t *vm = LK_VM(world);
+
+    if (words->o.slots == NULL)
+        return;
+
+    HT_EACH(words->o.slots, i, {
+        if (!is_word(vm, i->key))
+            continue;
+
+        lk_obj_t *v = lk_obj_get_value_from_slot(words, LK_SLOT(HT_ITEM_VALUEPTR(i)));
+        struct lk_slot *slot = LK_SLOT(ht_set(world->o.slots, i->key));
+
+        *slot = *LK_SLOT(HT_ITEM_VALUEPTR(i));
+        lk_obj_add_ref(LK_OBJ(world), LK_OBJ(i->key));
+        lk_obj_add_ref(LK_OBJ(world), slot->check);
+        lk_obj_add_ref(LK_OBJ(world), v);
+
+        // Worlds share these, so none of them can leave something on them for the others
+        lk_obj_freeze(LK_OBJ(i->key));
+
+        if (LK_OBJ_ISFUNC(v))
+            lk_func_freeze(LK_FUNC(v));
+    });
+}
+
+static void sealed_scope_scope(lk_obj_t *self, lk_scope_t *local) {
+    lk_scope_t *world = lk_scope_new_world(VM);
+
+    add_words(world, ARG(0));
+    RETURN(world);
+}
+
+static void sealed_scope_scope_scope(lk_obj_t *self, lk_scope_t *local) {
+    lk_scope_t *world = lk_scope_new_world(VM);
+
+    // Words replace basics with the same name
+    add_words(world, ARG(1));
+    add_words(world, ARG(0));
+    RETURN(world);
 }
 
 void lk_scope_lib_init(lk_vm_t *vm) {
     lk_obj_t *scope = vm->t_scope, *obj = vm->t_obj, *str = vm->t_str, *err = vm->t_err, *f = vm->t_func;
+    lk_obj_t *core = LK_OBJ(vm->core), *global = LK_OBJ(vm->global);
 
+    // Every scope has these, even in a sealed world
     lk_global_set("Scope", scope);
     lk_obj_set_cfunc_lk(scope, "=", DassignB_scope_str_obj, str, obj, NULL);
-    lk_obj_set_cfunc_lk(scope, "include", include_scope_str_str, str, str, NULL);
-    lk_obj_set_cfunc_lk(scope, "leave", leave_scope, NULL);
-    lk_obj_set_cfunc_lk(scope, "raise", raise_scope_err, err, NULL);
-    lk_obj_set_cfunc_lk(scope, "raise", raise_scope_str, str, NULL);
-    lk_obj_set_cfunc_lk(scope, "redo", redo_scope, NULL);
-    lk_obj_set_cfunc_lk(scope, "require", require_scope_str_str, str, str, NULL);
-    lk_obj_set_cfunc_lk(scope, "rescue", rescue_scope_f, f, NULL);
-    lk_obj_set_cfunc_lk(scope, "RESOURCE", RESOURCE_scope, NULL);
-    lk_obj_set_cfunc_lk(scope, "retry", retry_scope, NULL);
-    lk_obj_set_cfunc_lk(scope, "return", return_scope, (lk_obj_t *)-1);
+    lk_obj_set_cfunc_lk(scope, "sealed", sealed_scope_scope, scope, NULL);
+    lk_obj_set_cfunc_lk(scope, "sealed", sealed_scope_scope_scope, scope, scope, NULL);
     lk_obj_set_cfunc_lk(scope, "SCOPE", SCOPE_scope, NULL);
     lk_obj_set_cfunc_lk(scope, "SELF", SELF_scope, NULL);
+
+    // These only reach the code that uses them
+    lk_global_set("Core", core);
+    lk_obj_set_cfunc_lk(core, "leave", leave_scope, NULL);
+    lk_obj_set_cfunc_lk(core, "raise", raise_scope_err, err, NULL);
+    lk_obj_set_cfunc_lk(core, "raise", raise_scope_str, str, NULL);
+    lk_obj_set_cfunc_lk(core, "redo", redo_scope, NULL);
+    lk_obj_set_cfunc_lk(core, "rescue", rescue_scope_f, f, NULL);
+    lk_obj_set_cfunc_lk(core, "retry", retry_scope, NULL);
+    lk_obj_set_cfunc_lk(core, "return", return_scope, (lk_obj_t *)-1);
+
+    // These reach outside of the program
+    lk_obj_set_cfunc_lk(global, "include", include_scope_str, str, NULL);
+    lk_obj_set_cfunc_lk(global, "include", include_scope_str_str, str, str, NULL);
+    lk_obj_set_cfunc_lk(global, "require", require_scope_str, str, NULL);
+    lk_obj_set_cfunc_lk(global, "require", require_scope_str_str, str, str, NULL);
+    lk_obj_set_cfunc_lk(global, "RESOURCE", RESOURCE_scope, NULL);
+}
+
+// Nothing is around it, so code inside can only use what's added to it
+lk_scope_t *lk_scope_new_world(lk_vm_t *vm) {
+    lk_scope_t *self = LK_SCOPE(lk_obj_alloc(vm->t_scope));
+
+    lk_vm_freeze_types(vm);
+    self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
+    self->type = LK_SCOPETYPE_RETURN;
+    self->scope = self->world = self;
+    self->receiver = LK_OBJ(self);
+    return self;
 }
 
 // create a new scope based on the current one set in vm
@@ -194,6 +292,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     vm->currscope = self;
     self->type = LK_SCOPETYPE_RETURN;
     self->scope = self;
+    self->world = parent->world;
     self->receiver = LK_OBJ(self);
     self->self = parent != NULL ? parent->self : NULL;
     self->caller = self->returnto = parent;

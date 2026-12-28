@@ -107,9 +107,8 @@ static void seconds_west_of_utc_vm(lk_obj_t *self, lk_scope_t *local) {
     offset += (long)(l.tm_min - gm.tm_min) * 60;
     offset += (long)(l.tm_hour - gm.tm_hour) * 3600;
 
-    if (l.tm_year < gm.tm_year || l.tm_mon < gm.tm_mon || l.tm_mday < gm.tm_mday) {
-        offset -= 86400;
-    }
+    // Local time can be a day behind or ahead
+    offset += (long)(l.tm_year != gm.tm_year ? l.tm_year - gm.tm_year : l.tm_yday - gm.tm_yday) * 86400;
 
     RETURN(lk_num_new_from_int(VM, offset));
 }
@@ -341,7 +340,7 @@ lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base) {
         int pslen = VEC_COUNT(VEC(self->str_filesep));
         int pos = vec_find_vec(VEC(root), VEC(self->str_filesep), 0);
 
-        if (pos > 0) {
+        if (pos >= 0) {
             lk_str_t *orig = filename;
 
             root = lk_str_new_from_darray(self, VEC(root));

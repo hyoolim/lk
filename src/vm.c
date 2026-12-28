@@ -498,7 +498,7 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
     // used in slot resolution
     lk_instr_t *msg;
     lk_str_t *msgn, *name;
-    bool is_bare;
+    bool is_bare, is_mismatch;
     ht_t *slots;
     ht_item_t *si;
     struct lk_slot *slot;
@@ -671,6 +671,7 @@ prevscope:
 
     lookup:
         lk_lookup_init(&lookup, recv, true, is_bare);
+        is_mismatch = false;
         r = recv;
 
     findslot:
@@ -689,8 +690,11 @@ prevscope:
             if (args == NULL)
                 args = lk_scope_new(vm);
             func = lk_func_match(LK_FUNC(slotv), args, recv);
-            if (func == NULL)
+            if (func == NULL) {
+                is_mismatch = true;
                 goto parent;
+            }
+
             args->type = LK_SCOPETYPE_RETURN;
             args->scope = args;
             args->receiver = recv;
@@ -721,6 +725,9 @@ prevscope:
     parent:
         if ((r = lk_lookup_next(&lookup)) != NULL)
             goto findslot;
+
+        if (is_mismatch)
+            lk_vm_raise_cstr(vm, "No case of %s takes these arguments", msgn);
 
         if (VEC_EQ(VEC(msgn), VEC(vm->str_forward))) {
             lk_vm_raise_cstr(vm, is_bare ? "Unknown word %s" : "Cannot find slot named %s", name);

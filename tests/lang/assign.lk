@@ -4,9 +4,9 @@ one := { a | 'one' }
 one = { a, b | 'two' }
 
 .test('= replaces a function', one(1, 2), 'two')
-tryOne := { rescue { e | 'no case' }; one(1) }
+tryOne := { rescue { e | e.message }; one(1) }
 
-.test('= drops the old cases', tryOne(), 'no case')
+.test('= drops the old cases', tryOne(), 'No case of one takes these arguments')
 
 one += { a | 'uno' }
 

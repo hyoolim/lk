@@ -108,7 +108,7 @@ runLink := 'Only a function written in Link can run here'
 .test('do needs code: built-in function', run("5.do(_retrieve('raise'))"), runLink)
 .test('do needs code: many cases', run("f := { a | 1 }; f += { a, b | 2 }; 5.do(_retrieve('f'))"), runLink)
 .test('do needs code: empty function', run("5.do(_retrieve('greet').parent.alloc)"), runLink)
-.test('calling an empty function', run("x := 5.as(_retrieve('greet').parent); x()"), 'Unknown word x')
+.test('calling an empty function', run("x := 5.as(_retrieve('greet').parent); x()"), 'No case of x takes these arguments')
 
 shared := makeWords()
 again := { code | rescue { e | e.message }; Link.parse(code).in(Scope.sealed(shared, Core)) }

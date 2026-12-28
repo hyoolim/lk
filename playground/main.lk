@@ -1,14 +1,95 @@
-# Replays a recording with the code in the editor. The page starts Link
-# with this after every change, and reads what it prints.
+# Replays a recording for the playground. The page starts Link with this
+# after everything you do, and puts what it prints on the screen.
 #
-# Usage: lk -l stdlib main.lk language.lk recording.gibo program.lk name result.gibo
-include(args.at(0))
-recording := Replay.parse(Replay.read_file(args.at(1)))
-code := Replay.read_file(args.at(2))
-name := args.at(3)
+# Usage: lk -l stdlib main.lk languages recording.gibo change.txt result.gibo code.lk [edited]
+#
+# languages is the folder with the words of each kind of program. The
+# recording runs with its own code, or with what's in code.lk if the
+# last argument is there. A change is lines such as "click 12.5 Add latte".
+# The recording with the change is saved in result.gibo, and its code in
+# code.lk.
+include('draw.lk')
+recording := Nil
+error := Replay.attempt { recording = Replay.parse(Replay.read_file(args.at(1))) }
+error.nil? ? Nil ! { writeLine('stopped\t', error); VirtualMachine.exit(0) }
+
+name := recording.program
+words := File.new(args.at(0) ++ '/' ++ name)
+name.find('/', 0).nil? ->not? || (words.exists? ->not?) ? {
+    writeLine("stopped\tThe playground has no words for ", name)
+    VirtualMachine.exit(0)
+}
+include(args.at(0) ++ '/' ++ name)
+
+code := args.size > 5 ? { Replay.read_file(args.at(4)) } ! { recording.code }
+code.endsWith(Newline) ? Nil ! { code = code ++ Newline }
+steps := recording.steps
+
+# Without this Link would check for output that isn't there, or that a
+# change has made out of date
+unchecked := { | recording.code = Nil }
+steps.any? { s | s.saved } ? Nil ! { unchecked() }
+
+has_end := { | steps.at(-1).kind == 'end' }
+
+# Adds a step at its time. Only a recording with an end can have later ones.
+insert := { step |
+    before := steps.keep { s | s.kind != 'end' && (s.time <= step.time) }
+    after := steps.keep { s | s.kind == 'end' || (s.time > step.time) }
+    after.size > 0 ? { unchecked() }
+    steps = before ++ [step] ++ after
+}
+new_step := { kind, rest |
+    time := Replay.word(rest)
+    at := time.toNumber
+    has_end() ? Nil ! { at < steps.at(-1).time ? { at = steps.at(-1).time } }
+    Replay.step(kind, rest.offset(time.size + 1), at)
+}
+
+change := { kind, rest | raise('Unknown change ' ++ kind) }
+change += { kind : 'seed', rest | recording.seed = rest.toInteger; unchecked() }
+
+# Moves everything in time, so the last step was just now
+change += { kind : 'now', rest |
+    has_end() ? Nil ! {
+        by := rest.toNumber - steps.at(-1).time
+        steps = steps.map { s | Replay.step(s.kind, s.name, ((s.time + by) * 1000).round / 1000) }
+    }
+}
+change += { kind : 'keep', rest | steps = steps.at(0, rest.toInteger) }
+change += { kind : 'remove', rest |
+    gone := rest.toInteger
+    kept := []
+    0.to(steps.size - 1).each { i | i == gone ? Nil ! { kept.push!(steps.at(i)) } }
+    steps = kept
+    unchecked()
+}
+change += { kind : 'run', rest | insert(new_step(kind, rest)) }
+
+# A click replaces the clicks after it
+change += { kind : 'click', rest |
+    step := new_step(kind, rest)
+    steps = steps.keep { s | s.kind != 'click' || (s.time <= step.time) }
+    insert(step)
+}
+(Replay.read_file(args.at(2)) % Newline).each { line |
+    kind := Replay.word(line)
+    kind.size == 0 ? Nil ! { change(kind, line.offset(kind.size + 1)) }
+}
+recording.steps = steps
+
+save := { path, text |
+    file := File.new(path)
+    file.open('w')
+    file.write(text)
+    file.close!
+}
+header := Replay.header(name, code, recording.seed)
+writeLine('program\t', name)
+steps.each { s | writeLine('did\t', s.kind, '\t', s.time, '\t', s.name) }
 
 # What happened this time, as a new recording
-result := [Replay.header(name, code, recording.seed)]
+result := [header]
 printed := []
 before := { step |
     result.push!(Replay.output(printed.join, Nil))
@@ -16,13 +97,14 @@ before := { step |
     result.push!(Replay.title(step.kind, step.name, step.time))
     writeLine('step')
 }
+is_same := code == recording.code
 stopped := Replay.again(recording, name, code, { text | printed.push!(text); write(text) }, _retrieve('before'), _retrieve('language'))
 result.push!(Replay.output(printed.join, Nil))
 
-stopped.nil? ? {
-    file := File.new(args.at(4))
-    file.open('w')
-    file.write(result.join)
-    file.close!
-    writeLine('done')
-} ! { writeLine('stopped\t', stopped.replace(Newline, '\t')) }
+# If it stopped, keep what you did but not what came out
+stopped.nil? ? Nil ! { result = [header] ++ steps.map { s | Replay.title(s.kind, s.name, s.time) } }
+save(args.at(3), result.join)
+save(args.at(4), code)
+stopped.nil? ? { writeLine('done\t', is_same ? 'same' ! 'changed') } ! {
+    writeLine('stopped\t', stopped.replace(Newline, '\t'))
+}

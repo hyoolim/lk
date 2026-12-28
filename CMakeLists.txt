@@ -119,6 +119,12 @@ add_test(
     COMMAND sh ${CMAKE_SOURCE_DIR}/tests/commands/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib
 )
 
+# Playground (the Link side of it)
+add_test(
+    NAME playground
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/playground/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/playground
+)
+
 # Examples (extra/*.lk)
 add_test(
     NAME examples

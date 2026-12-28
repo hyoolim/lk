@@ -1,0 +1,27 @@
+gibo 1
+program game.lk
+seed 1
+code
+    gravity := 0.8
+    power := 11
+    speed := 4
+    
+    x := 0
+    y := 0
+    rise := 0
+    
+    wall(230, 50)
+    wall(470, 85)
+    
+    on('jump') { y == 0 ? { rise = power } }
+    
+    tick {
+      blocked(x + speed, y) ? Nil ! { x = x + speed }
+      y = y + rise
+      rise = rise - gravity
+      y < 0 ? { y = 0; rise = 0 }
+    }
+start 0
+click 2.375 jump
+click 5.275 jump
+end 10

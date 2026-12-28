@@ -1,0 +1,38 @@
+# How a program draws. The page puts these lines on the screen as they
+# are, so what anything looks like is decided in Link:
+#
+#   look   name  css                         a name for a style
+#   open   line  tag  look  name  value...   starts an element
+#   text   words
+#   close
+#
+# The parts are separated by tabs. The line is where in the program the
+# element is from. A click attribute says which click pressing it is. An
+# element with frames and seconds moves through a list of places.
+Global.Draw := { host |
+    looks := Map.new
+    show := { args... | host.print(args.map { a | a.toString } ->join('\t') ++ Newline) }
+
+    # Only says what a style is the first time, and when it changes
+    look := { name, css |
+        looks.at(name) == css ? Nil ! { looks.set!(name, css); show('look', name, css) }
+        Nil
+    }
+    open := { line, tag, name, attributes... | show('open', line, tag, name, *attributes) }
+
+    # Words come from the program, so they may have tabs and new lines
+    clean := { words |
+        words = words.toString
+        words.find('\t', 0).nil? && (words.find(Newline, 0).nil?) ? { words } ! {
+            words.replace('\t', ' ').replace(Newline, ' ')
+        }
+    }
+    text := { words | show('text', clean(words)) }
+    close := { | show('close') }
+    leaf := { line, tag, name, words, attributes... |
+        open(line, tag, name, *attributes)
+        text(words)
+        close()
+    }
+    SCOPE
+}

@@ -1,7 +1,10 @@
 # The infrastructure language
 language := { host |
     all := []
-    show := { args... | host.print(args.map { a | a.toString } ->join('\t') ++ Newline) }
+    draw := Draw(host)
+
+    # What every value was after the last step
+    last := Map.new
 
     # What each kind of thing has, and its built-in values
     serverBase := { | region := 'us-east-1'; size := 'small'; disk := 20; count := 1; open := []; SCOPE }
@@ -30,11 +33,38 @@ language := { host |
             value == read(base, n) ? 'built in' ! name
         }
     }
+
+    # A value that a line changed while the program ran is blue
+    row := { r, n |
+        value := read(r.at(3), n)
+        origin := from(r.at(1), r.at(3), r.at(4), n)
+        key := r.at(1) ++ '.' ++ n
+        was := last.at(key)
+        is_new := was.nil? ? False ! { was != value.toString }
+        last.set!(key, value.toString)
+        is_own := origin == r.at(1)
+        draw.leaf(r.at(2), 'span', 'quiet', n)
+        draw.leaf(r.at(2), 'span', is_new ? 'changed' ! 'value', value.toString)
+        draw.leaf(r.at(2), 'span', is_own ? 'own' ! 'origin', is_new ? 'changed while running' ! {
+            is_own ? { 'set in ' ++ origin } ! { origin == 'defaults' ? 'from defaults' ! origin }
+        })
+    }
     host.after { |
+        draw.look('resource', 'padding:10px 0;border-bottom:1px solid var(--line)')
+        draw.look('name', 'margin:0')
+        draw.look('values', 'display:grid;grid-template-columns:5em minmax(0,1fr) auto;gap:2px 12px;font:14px/1.6 "IBM Plex Mono",monospace')
+        draw.look('quiet', 'color:var(--soft)')
+        draw.look('value', '')
+        draw.look('changed', 'color:var(--blue);font-weight:600')
+        draw.look('origin', 'font-family:Inter,sans-serif;color:var(--soft)')
+        draw.look('own', 'font-family:Inter,sans-serif')
         all.each { r |
-            show('open', r.at(2), r.at(0), r.at(1))
-            r.at(5).each { n | show('value', n, read(r.at(3), n), from(r.at(1), r.at(3), r.at(4), n)) }
-            show('close')
+            draw.open(r.at(2), 'div', 'resource')
+            draw.leaf(r.at(2), 'p', 'name', r.at(1) ++ ' ' ++ r.at(0))
+            draw.open(r.at(2), 'div', 'values')
+            r.at(5).each { n | row(r, n) }
+            draw.close
+            draw.close
         }
     }
 

@@ -1,25 +1,43 @@
 # The page language: every word that a page can use, in Link
 language := { host |
     views := []
+    draw := Draw(host)
     line := { frame | frame.caller.line }
-    show := { args... | host.print(args.map { a | a.toString } ->join('\t') ++ Newline) }
+    string := { list | list.map { t | t.toString } ->join }
 
     # Styles start with these values
     styleWords := { | hue := 28; padding := 16; radius := 8; gap := 10; size := 16; SCOPE }
 
     # Words inside page { ... }
     pageWords := { |
-        h1 := { text... | show('text', line(Mirror.of(SCOPE)), 'h1', text.map { t | t.toString } ->join) }
-        p := { text... | show('text', line(Mirror.of(SCOPE)), 'p', text.map { t | t.toString } ->join) }
+        look := 'plain'
+        h1 := { text... | draw.leaf(line(Mirror.of(SCOPE)), 'h3', 'heading', string(text)) }
+        p := { text... | draw.leaf(line(Mirror.of(SCOPE)), 'p', 'text', string(text)) }
         button := { label, action |
             host.on(label, action)
-            show('text', line(Mirror.of(SCOPE)), 'button', label)
+            draw.leaf(line(Mirror.of(SCOPE)), 'button', look ++ ' button', label, 'click', draw.clean(label))
         }
-        row := { body | show('open', line(Mirror.of(SCOPE)), 'row'); body(); show('close') }
-        box := { s, body |
-            show('open', line(Mirror.of(SCOPE)), 'box', s.hue, s.padding, s.radius, s.gap, s.size)
+        row := { body |
+            draw.open(line(Mirror.of(SCOPE)), 'div', 'row')
             body()
-            show('close')
+            draw.close
+        }
+        box := { s, body |
+            color := { light, dark | 'hsl(' ++ s.hue.toString ++ ' ' ++ light ++ '% ' ++ dark ++ '%)' }
+            before := look
+            look = 'box ' ++ s.hue.toString ++ ' ' ++ s.radius.toString
+            draw.look(look, string([
+                'display:grid;background:', color('72', '92'), ';color:', color('60', '14'),
+                ';padding:', s.padding, 'px;border-radius:', s.radius, 'px;gap:', s.gap, 'px;font-size:', s.size, 'px'
+            ]))
+            draw.look(look ++ ' button', string([
+                'min-height:44px;padding:0 14px;border:0;font-size:1em;color:#fff;background:', color('60', '28'),
+                ';border-radius:', s.radius / 2, 'px'
+            ]))
+            draw.open(line(Mirror.of(SCOPE)), 'div', look)
+            body()
+            draw.close
+            look = before
         }
         SCOPE
     }
@@ -28,6 +46,10 @@ language := { host |
     # on it can be clicked.
     host.after { |
         host.forget
+        draw.look('plain button', 'min-height:44px;padding:0 14px')
+        draw.look('heading', 'margin:0;font:600 1.75em/1.15 Spectral,Georgia,serif')
+        draw.look('text', 'margin:0')
+        draw.look('row', 'display:flex;flex-wrap:wrap;gap:8px')
         views.each { v | Mirror.with(v.at(0), pageWords()) }
     }
 

@@ -215,17 +215,18 @@ lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other) {
     lk_vm_t *vm = LK_VM(self);
     int other_dist = 0;
 
-    if (!LK_OBJ_ISGFUNC(LK_OBJ(self))) {
-        lk_gfunc_t *gf = lk_gfunc_new(vm);
-        vec_ptr_push(gf->funcs, self);
+    // Combine into a new function so other names for the old one keep their cases
+    lk_gfunc_t *result = lk_gfunc_new(vm);
+    vec_t *funcs = result->funcs;
 
-        if (CHKOPT(LK_FUNC(self)->cf.opts, LK_FUNCOASSIGNED)) {
-            SETOPT(LK_FUNC(gf)->cf.opts, LK_FUNCOASSIGNED);
-        }
-        self = LK_FUNC(gf);
-    }
+    if (LK_OBJ_ISGFUNC(LK_OBJ(self)))
+        vec_concat(funcs, LK_GFUNC(self)->funcs);
 
-    vec_t *funcs = LK_GFUNC(self)->funcs;
+    else
+        vec_ptr_push(funcs, self);
+
+    if (CHKOPT(self->cf.opts, LK_FUNCOASSIGNED))
+        SETOPT(result->cf.opts, LK_FUNCOASSIGNED);
 
     if (other->cf.sigs != NULL) {
         for (int arg_i = 0; arg_i < VEC_COUNT(other->cf.sigs); arg_i++) {
@@ -255,7 +256,8 @@ lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other) {
         vec_ptr_insert(funcs, func_i, other);
     else
         vec_ptr_push(funcs, other);
-    return LK_GFUNC(self);
+
+    return result;
 }
 
 // Returns the built-in type of a plain value such as 0, or NULL if check is something to inherit from

@@ -279,12 +279,21 @@ Replay.extend {
             should_match := is_same && (step.saved || (i < last))
             should_match && (printed.join != step.output || (error != step.error)) ? {
                 return(stopped ++ 'The same code did something else this time. Either the recording was edited, or this is a bug in Link' ++ Newline ++
-                    'Recorded:' ++ Newline ++ Replay.output(step.output, step.error) ++
-                    'Replayed:' ++ Newline ++ Replay.output(printed.join, error))
+                    Replay.difference(Replay.output(step.output, step.error), Replay.output(printed.join, error)))
             }
             error.nil? ->not? && (should_match ->not?) ? { return(stopped ++ program ++ ': ' ++ error) }
         }
         Nil
+    }
+
+    # Returns the first line that's different.
+    .difference := { recorded, replayed |
+        old := recorded % Newline
+        new := replayed % Newline
+        i := 0
+        while(i < old.size && (i < new.size) && (old.at(i) == new.at(i))) { i += 1 }
+        line := { lines | i < lines.size && (lines.at(i).size > 0) ? { lines.at(i) } ! 'nothing' }
+        'Recorded: ' ++ line(old) ++ Newline ++ 'Replayed: ' ++ line(new)
     }
 
     # Returns how many clicks and lines of code there are.

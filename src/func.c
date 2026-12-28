@@ -262,8 +262,8 @@ lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other) {
 
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {
     lk_vm_t *vm = LK_VM(self);
-    vec_t *funcs, *stack, *sigs;
-    int funci, funcc, argi = 0, argc;
+    vec_t *funcs, *stack = &args->stack, *sigs;
+    int funci, funcc, argi, argc = VEC_COUNT(stack);
     lk_func_t *curr;
     lk_sig_t *sig;
     lk_obj_t *arg;
@@ -281,27 +281,27 @@ lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {
         curr = self;
     }
 findfunc:
-    stack = &args->stack;
-    argc = VEC_COUNT(stack);
-
     if (curr->cf.minargc <= argc && argc <= curr->cf.maxargc) {
+        int sigc = curr->cf.sigs != NULL ? VEC_COUNT(curr->cf.sigs) : 0;
         sigs = curr->cf.sigs;
 
-        if (sigs != NULL) {
-            for (; argi < VEC_COUNT(sigs); argi++) {
-                sig = VEC_ATPTR(sigs, argi);
-                arg = VEC_ATPTR(stack, argi);
+        // Check every argument before binding any, so that a failed match leaves nothing behind
+        for (argi = 0; argi < sigc; argi++) {
+            sig = VEC_ATPTR(sigs, argi);
+            arg = VEC_ATPTR(stack, argi);
 
-                if (sig == NULL || sig->check == NULL)
-                    goto bindarg;
-                if (LK_OBJ_ISTYPE(arg, sig->check))
-                    goto bindarg;
+            if (sig != NULL && sig->check != NULL && !LK_OBJ_ISTYPE(arg, sig->check))
                 goto nextfunc;
-            bindarg:
-                if (sig->name != NULL)
-                    lk_obj_setslot(sig->isself ? recv : LK_OBJ(args), LK_OBJ(sig->name), sig->check, arg);
-            }
         }
+
+        for (argi = 0; argi < sigc; argi++) {
+            sig = VEC_ATPTR(sigs, argi);
+            arg = VEC_ATPTR(stack, argi);
+
+            if (sig != NULL && sig->name != NULL)
+                lk_obj_setslot(sig->isself ? recv : LK_OBJ(args), LK_OBJ(sig->name), sig->check, arg);
+        }
+
         if (curr->cf.rest != NULL) {
             sig = curr->cf.rest;
 

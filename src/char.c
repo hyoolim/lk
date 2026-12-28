@@ -18,24 +18,35 @@ lk_char_t *lk_char_new(lk_vm_t *vm, uint32_t data) {
 }
 
 // update
-void lk_char_add_num(lk_obj_t *self, lk_num_t *other) {
-    if (CNUMBER(other) > UINT32_MAX - CHAR(self)) {
+// Same as numbers, characters can be shared by many slots
+static lk_obj_t *replace_char(lk_obj_t *self, lk_scope_t *local, uint32_t data) {
+    lk_obj_t *new = lk_obj_clone(self);
+
+    CHAR(new) = data;
+    lk_scope_replace_last_read(local->caller, self, new);
+    return new;
+}
+
+static void addB_ch_num(lk_obj_t *self, lk_scope_t *local) {
+    lk_num_t *other = LK_NUMBER(ARG(0));
+
+    if (CNUMBER(other) > UINT32_MAX - CHAR(self))
         lk_vm_raise_cstr(VM, "Will overflow");
-    }
 
-    CHAR(self) += CNUMBER(other);
+    RETURN(replace_char(self, local, (uint32_t)(CHAR(self) + CNUMBER(other))));
 }
 
-void lk_char_subtract_char(lk_obj_t *self, lk_char_t *other) {
-    CHAR(self) -= CHAR(other);
+static void subtractB_ch_ch(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(replace_char(self, local, CHAR(self) - CHAR(ARG(0))));
 }
 
-void lk_char_subtract_num(lk_obj_t *self, lk_num_t *other) {
-    if (CNUMBER(other) > CHAR(self)) {
+static void subtractB_ch_num(lk_obj_t *self, lk_scope_t *local) {
+    lk_num_t *other = LK_NUMBER(ARG(0));
+
+    if (CNUMBER(other) > CHAR(self))
         lk_vm_raise_cstr(VM, "Will underflow");
-    }
 
-    CHAR(self) -= CNUMBER(other);
+    RETURN(replace_char(self, local, (uint32_t)(CHAR(self) - CNUMBER(other))));
 }
 
 // info
@@ -55,9 +66,9 @@ void lk_char_lib_init(lk_vm_t *vm) {
     lk_global_set("Character", ch);
 
     // update
-    lk_obj_set_cfunc_cvoid(ch, "+=", lk_char_add_num, num, NULL);
-    lk_obj_set_cfunc_cvoid(ch, "-=", lk_char_subtract_char, ch, NULL);
-    lk_obj_set_cfunc_cvoid(ch, "-=", lk_char_subtract_num, num, NULL);
+    lk_obj_set_cfunc_lk(ch, "+=", addB_ch_num, num, NULL);
+    lk_obj_set_cfunc_lk(ch, "-=", subtractB_ch_ch, ch, NULL);
+    lk_obj_set_cfunc_lk(ch, "-=", subtractB_ch_num, num, NULL);
 
     // info
     lk_obj_set_cfunc_creturn(ch, "<=>", lk_char_compare_char, ch, NULL);

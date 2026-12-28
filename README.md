@@ -32,6 +32,14 @@ x := 10
 x = 20
 ```
 
+`+=`, `-=`, `*=` and `%=` give the variable a new number, leaving other variables alone:
+
+```
+a := 1
+b := a
+b += 5   # b is 6, a is still 1
+```
+
 ### Method calls
 
 Method calls use `.`:
@@ -72,6 +80,14 @@ Varargs use `...`:
 ```
 func := { x, rest... --- rest }
 func(1, 2, 3)   # [ 2, 3 ]
+```
+
+Overloads added with `+=` are picked by the type or value of the arguments, most specific first:
+
+```
+factorial := { n : 0 | 1 }
+factorial += { n : Number | n * factorial(n - 1) }
+factorial(5)   # 120
 ```
 
 Closures capture their enclosing scope:

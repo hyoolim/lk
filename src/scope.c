@@ -23,6 +23,8 @@ static LK_OBJ_DEFMARKFUNC(mark_scope) {
     mark(LK_OBJ(SCOPE->next));
     mark(LK_OBJ(SCOPE->current));
     mark(LK_OBJ(SCOPE->func));
+    mark(SCOPE->last_read.owner);
+    mark(SCOPE->last_read.key);
 }
 
 static void free_scope(lk_obj_t *self) {
@@ -203,6 +205,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
         self = parent->child;
         self->parent = parent;
         vec_clear(&self->stack);
+        self->last_read.owner = self->last_read.key = NULL;
 
         if (self->o.slots != NULL) {
             ht_clear(self->o.slots);
@@ -246,6 +249,46 @@ lk_obj_t *lk_scope_stack_peek(lk_scope_t *self) {
     if (VEC_COUNT(&self->stack) < 1)
         return vm->t_nil;
     return vec_ptr_peek(&self->stack);
+}
+
+void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key) {
+    self->last_read.owner = lk_obj_add_ref(LK_OBJ(self), owner);
+    self->last_read.key = lk_obj_add_ref(LK_OBJ(self), key);
+}
+
+// Returns false if old didn't come straight from a slot, list or map, like in 1 += 2
+bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *old, lk_obj_t *new) {
+    lk_vm_t *vm = LK_VM(self);
+    lk_obj_t *owner = self->last_read.owner, *key = self->last_read.key;
+
+    if (owner == NULL)
+        return false;
+
+    // Look up again, since evaluating the arguments may have moved or changed what was read
+    if (LK_OBJ_ISTYPE(owner, vm->t_list) && LK_OBJ_ISTYPE(key, vm->t_num)) {
+        if (vec_ptr_get(VEC(owner), CSIZE(key)) != old)
+            return false;
+
+        vec_ptr_set(VEC(owner), CSIZE(key), lk_obj_add_ref(owner, new));
+        return true;
+    }
+
+    if (LK_OBJ_ISTYPE(owner, vm->t_map) && lk_map_get(LK_MAP(owner), key) == old) {
+        lk_map_set(LK_MAP(owner), key, new);
+        return true;
+    }
+
+    struct lk_slot *slot = lk_obj_getslot(owner, key);
+
+    if (slot == NULL || lk_obj_get_value_from_slot(owner, slot) != old)
+        return false;
+
+    // Constants can only gain overloads
+    if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) && !LK_OBJ_ISFUNC(new))
+        lk_vm_raise_cstr(vm, "Cannot assign to readonly slot %s", key);
+
+    lk_obj_set_value_on_slot(owner, slot, new);
+    return true;
 }
 
 lk_list_t *lk_scope_stack_to_list(lk_scope_t *self) {

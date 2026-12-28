@@ -18,7 +18,10 @@ struct lk_scope {
     lk_instr_t *next;
     lk_instr_t *current;
     lk_obj_t *func;
-    struct lk_slot *lastslot;
+    struct {
+        lk_obj_t *owner; // Object with the slot, or a list or map
+        lk_obj_t *key;   // Name of the slot, or where the item is
+    } last_read;         // Where the last value came from, which is what += writes back to
     int argc;
 };
 
@@ -31,5 +34,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm);
 void lk_scope_stack_push(lk_scope_t *self, lk_obj_t *v);
 lk_obj_t *lk_scope_stack_pop(lk_scope_t *self);
 lk_obj_t *lk_scope_stack_peek(lk_scope_t *self);
+void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key);
+bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *old, lk_obj_t *new);
 lk_list_t *lk_scope_stack_to_list(lk_scope_t *self);
 #endif

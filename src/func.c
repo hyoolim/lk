@@ -109,14 +109,12 @@ static void add_f_f(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void addB_f_f(lk_obj_t *self, lk_scope_t *local) {
-    if (local->caller == NULL || local->caller->lastslot == NULL) {
+    lk_gfunc_t *new = lk_func_combine(LK_FUNC(self), LK_FUNC(ARG(0)));
+
+    if (!lk_scope_replace_last_read(local->caller, self, LK_OBJ(new)))
         lk_vm_raise_cstr(VM, "Cannot add to the function without a slot");
 
-    } else {
-        lk_gfunc_t *new = lk_func_combine(LK_FUNC(self), LK_FUNC(ARG(0)));
-        lk_obj_set_value_on_slot(self, local->caller->lastslot, LK_OBJ(new));
-        RETURN(new);
-    }
+    RETURN(new);
 }
 
 static void minimum_argument_size_f(lk_obj_t *self, lk_scope_t *local) {

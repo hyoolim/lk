@@ -1,0 +1,83 @@
+include('tester.lk')
+Tester.new('Update').do {
+
+# Other names for the same number
+a := 1
+b := a
+b += 5
+.test('+= changes the variable', b, 6)
+.test('+= leaves the other variable', a, 1)
+b -= 2
+.test('-=', b, 4)
+b *= 6
+.test('*=', b, 24)
+b %= 3
+.test('%=', b, 8)
+b.mod!(5)
+.test('mod!', b, 3)
+.test('a after everything', a, 1)
+.test('+= returns the new number', b += 1, 4)
+
+c := 0ca
+d := c
+d += 1
+.test('character +=', d, 0cb)
+.test('character += leaves the other variable', c, 0ca)
+.test('character +', c + 2, 0cc)
+
+add := { n --- n += 1; n }
+.test('argument #1', add(a), 2)
+.test('argument #2', a, 1)
+
+# Slots
+Counter := Object.new.do {
+    .init! := { .count --- }
+    .up := { --- .count += 1 }
+}
+start := 10
+c1 := Counter.new(start)
+c2 := Counter.new(start)
+c1.up
+c1.up
+c2.count += 5
+.test('slot via self', c1.count, 12)
+.test('slot from outside', c2.count, 15)
+.test('number that both started with', start, 10)
+
+# Lists and maps
+list := [ 1, 2, 3 ]
+first := list(0)
+list(0) += 9
+list.at(-1) += 1
+.test('list items', list, [ 10, 2, 4 ])
+.test('number read from the list', first, 1)
+map := Map.new
+map.set!('x', 1)
+map.at('x') += 1
+.test('map item', map.at('x'), 2)
+
+# Variables made while evaluating the right side
+x := 1
+x += (y1 := 1) + (y2 := 1) + (y3 := 1) + (y4 := 1) + (y5 := 1) + (y6 := 1) + (y7 := 1) + (y8 := 1) + (y9 := 1)
+.test('new variables on the right side', x, 10)
+
+# Nothing to write back to
+.test('literal', 5 += 3, 8)
+z := 5
+.test('copy', z.clone() += 3, 8)
+.test('variable that was copied', z, 5)
+
+# Constants
+Limit := 5
+raised := False
+try := { --- rescue { e --- raised = True }; Limit += 1 }
+try
+.test('constant raises', raised, True)
+.test('constant is unchanged', Limit, 5)
+
+# Loops read the variable again every time
+i := 0
+while(i < 3) { i += 1 }
+.test('loop', i, 3)
+.finish
+}

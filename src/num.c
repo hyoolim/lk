@@ -12,6 +12,16 @@ void lk_num_type_init(lk_vm_t *vm) {
 }
 
 // ext map - funcs
+
+// Numbers can be shared by many slots, so make a new one instead of changing it for all of them
+static lk_obj_t *replace_num(lk_obj_t *self, lk_scope_t *local, double num) {
+    lk_obj_t *new = lk_obj_clone(self);
+
+    CNUMBER(new) = num;
+    lk_scope_replace_last_read(local->caller, self, new);
+    return new;
+}
+
 static void abs_num(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_num_new(VM, fabs(CNUMBER(self))));
 }
@@ -21,8 +31,7 @@ static void add_num_num(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void addB_num_num(lk_obj_t *self, lk_scope_t *local) {
-    CNUMBER(self) += CNUMBER(ARG(0));
-    RETURN(self);
+    RETURN(replace_num(self, local, CNUMBER(self) + CNUMBER(ARG(0))));
 }
 
 static void ceil_num(lk_obj_t *self, lk_scope_t *local) {
@@ -34,8 +43,7 @@ static void divide_num_num(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void divideB_num_num(lk_obj_t *self, lk_scope_t *local) {
-    CNUMBER(self) /= CNUMBER(ARG(0));
-    RETURN(self);
+    RETURN(replace_num(self, local, CNUMBER(self) / CNUMBER(ARG(0))));
 }
 
 static void eq_num_num(lk_obj_t *self, lk_scope_t *local) {
@@ -64,8 +72,7 @@ static void mod_num_num(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void modB_num_num(lk_obj_t *self, lk_scope_t *local) {
-    CNUMBER(self) = fmod(CNUMBER(self), CNUMBER(ARG(0)));
-    RETURN(self);
+    RETURN(replace_num(self, local, fmod(CNUMBER(self), CNUMBER(ARG(0)))));
 }
 
 static void multiply_num_num(lk_obj_t *self, lk_scope_t *local) {
@@ -73,8 +80,7 @@ static void multiply_num_num(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void multiplyB_num_num(lk_obj_t *self, lk_scope_t *local) {
-    CNUMBER(self) *= CNUMBER(ARG(0));
-    RETURN(self);
+    RETURN(replace_num(self, local, CNUMBER(self) * CNUMBER(ARG(0))));
 }
 
 static void negate_num(lk_obj_t *self, lk_scope_t *local) {
@@ -91,8 +97,7 @@ static void subtract_num_num(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void subtractB_num_num(lk_obj_t *self, lk_scope_t *local) {
-    CNUMBER(self) -= CNUMBER(ARG(0));
-    RETURN(self);
+    RETURN(replace_num(self, local, CNUMBER(self) - CNUMBER(ARG(0))));
 }
 
 static void to_str_num_num_num(lk_obj_t *self, lk_scope_t *local) {

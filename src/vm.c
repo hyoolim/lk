@@ -523,6 +523,9 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
     vm->rescue = &rescue;
 
     if (setjmp(rescue.buf)) {
+        // What failed may have been reading something else, whose place in the chain is gone by now
+        vm->rsrc = rescue.rsrc;
+
         recv = vm->currscope != NULL ? LK_OBJ(vm->currscope) : (self != NULL ? LK_OBJ(self->scope) : NULL);
         args = lk_scope_new(vm);
         lk_scope_stack_push(args, LK_OBJ(vm->lasterr));

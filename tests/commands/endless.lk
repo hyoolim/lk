@@ -1,0 +1,1 @@
+on('hang') { write('before'); while(True) { 1 } }

@@ -1,0 +1,18 @@
+gibo 1
+program shop.lk
+seed 1292677772
+code
+    latte := 5
+    cart := []
+    off := 0
+    total := { cart.reduce(0) { sum, price | sum + price } - off }
+    
+    on('latte') { cart.push!(latte); writeLine('$', total) }
+    on('luck')  { off = random(6); writeLine('$', off, ' off, now $', total) }
+start 1798437692.656168
+click 1798437692.656674 latte
+> $5
+click 1798437692.657094 latte
+> $10
+click 1798437692.657497 luck
+> $3 off, now $7

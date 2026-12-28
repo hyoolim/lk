@@ -1,0 +1,87 @@
+#!/bin/sh
+# Tests lk record and lk replay. Usage: run.sh path/to/lk path/to/stdlib
+here=$(cd "$(dirname "$0")" && pwd)
+lk=$1
+lib=$2
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cp "$here"/*.lk "$here"/*.gibo "$dir"
+cd "$dir" || exit 1
+
+fail() {
+    echo "FAILED: $1"
+    cat out err
+    exit 1
+}
+
+# Usage: check name status command...
+check() {
+    name=$1
+    want=$2
+    shift 2
+    "$lk" -l "$lib" "$@" >out 2>err </dev/null
+    got=$?
+    [ "$got" = "$want" ] || fail "$name: exit $got instead of $want"
+}
+
+has() {
+    grep -qF -- "$1" "$2" || fail "$name: no \"$1\" in $2"
+}
+
+# The recordings here were made on Linux, so this also compares computers
+for file in shop-linux values-linux; do
+    check "$file" 0 replay $file.gibo
+    has 'the same as recorded' err
+done
+
+# Record and replay on this computer
+printf 'latte\nmocha\n  latte\n\nluck' | "$lk" -l "$lib" record shop.lk >live 2>err || fail record
+has "shop.lk has no on('mocha'). It has: 'latte', 'luck'" err
+check replay 0 replay shop.gibo
+cmp -s live out || fail 'replay: printed something else'
+printf 'latte\n' | "$lk" -l "$lib" record shop.lk >out 2>err || fail 'second recording'
+[ -f shop-2.gibo ] || fail 'second recording: wrote over the first'
+
+printf 'numbers\nrandom\nobjects\nmaps\ntwo words\nrandom\nfail\nrandom\n' | "$lk" -l "$lib" record values.lk >live 2>err
+[ $? = 1 ] || fail 'record an error: exit status'
+check 'replay an error' 0 replay values.gibo
+cmp -s live out || fail 'replay an error: printed something else'
+
+# Changed code
+sed 's/latte := 5/latte := 9/' shop.lk >dear.lk
+check 'new price' 0 replay shop-linux.gibo dear.lk
+sed 's/\$5$/$9/; s/\$10$/$18/; s/now \$7/now $15/' "$here/shop-linux.out" | cmp -s - out || fail 'new price: totals'
+sed "s/on('latte')/on('flat white')/" shop.lk >renamed.lk
+check 'renamed click' 1 replay shop-linux.gibo renamed.lk
+has "Replay stopped at click 1 of 3: 'latte'" err
+has "renamed.lk has no on('latte'). It has: 'flat white', 'luck'" err
+sed "s/raise('failed on purpose')/write('fixed')/" values.lk >fixed.lk
+check 'fixed error' 0 replay values.gibo fixed.lk
+has fixed out
+
+# A click is saved before it runs, even if Link is killed during it
+printf 'hang\n' | "$lk" -l "$lib" record endless.lk >out 2>err &
+pid=$!
+tries=0
+until grep -q '^click .* hang$' endless.gibo 2>/dev/null; do
+    tries=$((tries + 1))
+    [ $tries -lt 100 ] || fail 'killed: click was not saved'
+    sleep 0.1
+done
+kill -9 $pid
+wait $pid 2>/dev/null
+sed 's/while(True) { 1 }/1/' endless.lk >ends.lk
+check 'killed' 0 replay endless.gibo ends.lk
+has before out
+
+# Bad input
+sed 's/\$10$/$11/' shop-linux.gibo >edited.gibo
+check edited 1 replay edited.gibo
+has "Replay stopped at click 2 of 3: 'latte'" err
+check 'not a recording' 1 replay shop.lk
+check missing 1 replay missing.gibo
+check 'no arguments' 1 replay
+has Usage: err
+check 'no program' 1 record
+has Usage: err
+echo 'Commands: all passed'

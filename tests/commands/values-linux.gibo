@@ -1,0 +1,37 @@
+gibo 1
+program values.lk
+seed 227933073
+code
+    # Prints what could differ between runs or computers
+    words := Map.new
+    writeLine('started at ', now)
+    
+    on('numbers') {
+        writeLine(1 / 3, ' ', 0.1 + 0.2, ' ', 1.0e300 * 7, ' ', -7 % 3)
+        writeLine((1 / 3).toString.toNumber == (1 / 3), ' ', now)
+    }
+    on('random') { writeLine([random(6), random(1000000), random(2147483647)].map { n | n.toString } ->join(' ')) }
+    on('objects') { writeLine(Object.new, ' ', Object.new, ' ', []._id) }
+    on('maps') {
+        ['one', 'two', 'three', 'four', 'five'].each { w | words.set!(w, w.size) }
+        writeLine(words.keys.join(' '))
+    }
+    on('two words') { write('no newline') }
+    on('fail') { [1].each { n | raise('failed on purpose') } }
+start 1798437692.67823
+> started at 1798437692.67823
+click 1798437692.679013 numbers
+> 0.3333333333333333 0.30000000000000004 7e300 2
+> True 1798437692.679013
+click 1798437692.679743 random
+> 3 585267 227802528
+click 1798437692.680267 objects
+> Object#2 Object#3 1
+click 1798437692.680796 maps
+> five four one three two
+click 1798437692.681417 two words
+| no newline
+click 1798437692.681832 random
+> 5 439409 1671924288
+click 1798437692.682487 fail
+! failed on purpose (line 16)

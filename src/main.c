@@ -48,6 +48,9 @@ int main(int argc, const char **argv) {
         mem_free_recycled();
         return EXIT_FAILURE;
     }
+
+    // Commands are scripts in the standard library. Use ./record to run a file with the same name
+    const char *command = strcmp(argv[i], "record") == 0 || strcmp(argv[i], "replay") == 0 ? argv[i] : NULL;
     script = lk_str_new_from_cstr(vm, argv[i++]);
 
     // pass rest of the arguments to lk program
@@ -66,6 +69,13 @@ int main(int argc, const char **argv) {
         vec_concat(VEC(tmp_path), VEC(initfile));
         if (lk_file_is_exists(tmp) == vm->t_true) {
             lk_vm_eval_file(vm, vec_str_tocstr(VEC(tmp_path)), "");
+
+            if (command != NULL) {
+                script = lk_str_new_from_darray(vm, VEC(path));
+                vec_concat(VEC(script), VEC(lk_str_new_from_cstr(vm, "/commands/")));
+                vec_concat(VEC(script), VEC(lk_str_new_from_cstr(vm, command)));
+                vec_concat(VEC(script), VEC(lk_str_new_from_cstr(vm, ".lk")));
+            }
             break;
         });
 

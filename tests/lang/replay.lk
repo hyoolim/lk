@@ -1,14 +1,15 @@
 include('tester.lk')
 
 Tester.new('Replay').do {
-recording := { | seed := 42; time := 100; SCOPE }
-click := { name, time | SCOPE }
 play := { code, names |
     rescue { e | e.message }
     all := []
-    run := Replay.start(recording(), code, { s | all.push!(s) })
+    session := Replay.start(42, 100, code) { s | all.push!(s) }
     time := 100
-    names.each { n | time += 1; run(click(n, time)) }
+    names.each { n |
+        time += 1
+        session.knows?(n) ? { session.click(n, time) } ! { raise(Replay.unknown('shop.lk', session, n)) }
+    }
     all.join
 }
 
@@ -40,8 +41,8 @@ two := play("on('b') { write(random(1000000), ' ') }", ['b', 'b']) % ' '
 .test('no range', play('random(0)', []), 'random needs a limit of at least 1')
 
 # Clicks
-.test('unknown click', play(shop, ['mocha']), "The program has no on('mocha'). It has: 'latte', 'luck', 'time'")
-.test('no clicks at all', play('1', ['mocha']), "The program has no on('mocha'). It has: none")
+.test('unknown click', play(shop, ['mocha']), "shop.lk has no on('mocha'). It has: 'latte', 'luck', 'time'")
+.test('no clicks at all', play('1', ['mocha']), "shop.lk has no on('mocha'). It has: none")
 .test('the last on wins', play("on('a') { write(1) }; on('a') { write(2) }", ['a']), '2')
 .test('on inside a click', play("on('a') { on('b') { write('b') } }", ['a', 'b']), 'b')
 .test('errors reach the host', play("on('a') { raise('mine') }", ['a']), 'mine')
@@ -50,5 +51,26 @@ two := play("on('b') { write(random(1000000), ' ') }", ['b', 'b']) % ' '
 ['RandomNumberGenerator', 'VirtualMachine', 'STDOUT', 'File', 'Replay', 'handlers', 'generator'].each { name |
     .test('way out: ' ++ name, play(name, []), 'Unknown word ' ++ name)
 }
+
+# Saving and loading
+saved := Replay.header('shop.lk', shop, 42) ++ 'start 100' ++ Newline ++ 'click 101.25 latte' ++ Newline ++
+    Replay.output("1\n", Nil) ++ 'click 102 add two  lattes' ++ Newline ++ Replay.output("a\n\nb", 'x') ++
+    'click 103 luck' ++ Newline
+loaded := Replay.parse(saved)
+.test('code', loaded.code, shop)
+.test('program', loaded.program, 'shop.lk')
+.test('seed', loaded.seed, 42)
+.test('names', loaded.steps.map { s | s.name }, ['start', 'latte', 'add two  lattes', 'luck'])
+.test('time', loaded.steps.at(1).time, 101.25)
+.test('output', loaded.steps.at(1).output, lines(1))
+.test('output without a last newline', loaded.steps.at(2).output, "a\n\nb")
+.test('error', loaded.steps.at(2).error, 'x')
+.test('nothing saved', loaded.steps.at(3).saved, False)
+load := { text | rescue { e | e.message }; Replay.parse(text); 'loaded' }
+.test('not a recording', load('hello'), 'This is not a recording that this version of Link can read')
+.test('empty', load(''), 'This is not a recording that this version of Link can read')
+.test('cut short', load(Replay.header('a.lk', '1', 42)), 'The recording is not complete')
+.test('bad time', load(saved ++ 'click soon luck' ++ Newline), 'Cannot read line 19 of the recording')
+.test('bad line', load(saved ++ 'hello' ++ Newline), 'Cannot read line 19 of the recording')
 .finish
 }

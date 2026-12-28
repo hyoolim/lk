@@ -203,6 +203,36 @@ Link.parse("secret").in(world)         # Error: Unknown word secret
 
 Built-in types freeze when the first world is made, so add methods to them before that. An object also brings its type, so a program that's given an open `File` can open others.
 
+### Record and replay
+
+`lk record` runs a program and saves every click, and `lk replay` runs it again with the same ones. For now a click is a word you type:
+
+```
+# shop.lk
+latte := 5
+total := 0
+
+on('latte') { total += latte; writeLine('$', total) }
+on('luck')  { total -= random(6); writeLine('$', total) }
+```
+
+```sh
+lk record shop.lk            # writes shop.gibo, or shop-2.gibo if that exists
+lk replay shop.gibo          # runs the code in the recording, and checks that it does the same
+lk replay shop.gibo shop.lk  # runs your changed code with the recorded clicks
+```
+
+A recorded program runs in a sealed world with `Core` and these words:
+
+```
+on('name') { ... }   # what to do for a click
+now                  # when the click happened, in seconds. It doesn't change during a click
+random(6)            # 0 to 5
+write, writeLine
+```
+
+A replay stops at a click that the changed code has no `on` for. The recording is plain text, and holds the code and everything you typed.
+
 ### Conditionals
 
 `?` and `!` are the if/else operators:

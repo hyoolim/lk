@@ -109,3 +109,9 @@ foreach(test_file ${LK_TESTS})
         WORKING_DIRECTORY ${test_dir}
     )
 endforeach()
+
+# Commands (lk record and lk replay)
+add_test(
+    NAME commands
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/commands/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib
+)

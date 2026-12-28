@@ -42,6 +42,13 @@ static void exit_vm(lk_obj_t *self, lk_scope_t *local) {
     DONE;
 }
 
+static void exit_vm_num(lk_obj_t *self, lk_scope_t *local) {
+    int status = CSIZE(ARG(0));
+
+    lk_vm_free(VM);
+    exit(status);
+}
+
 static void fork_vm(lk_obj_t *self, lk_scope_t *local) {
     pid_t child = fork();
 
@@ -159,6 +166,7 @@ void lk_vm_lib_init(lk_vm_t *vm) {
 
     lk_global_set("VirtualMachine", tvm);
     lk_obj_set_cfunc_lk(tvm, "exit", exit_vm, NULL);
+    lk_obj_set_cfunc_lk(tvm, "exit", exit_vm_num, num, NULL);
     lk_obj_set_cfunc_lk(tvm, "fork", fork_vm, NULL);
     lk_obj_set_cfunc_lk(tvm, "fork", fork_vm_f, f, NULL);
     lk_obj_set_cfunc_lk(tvm, "sleep", sleep_vm_num, num, NULL);

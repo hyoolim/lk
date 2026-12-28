@@ -1,25 +1,25 @@
 # Runs programs in a world where everything from the outside goes
 # through a recording, so they can be run again with the same clicks.
+# A recording is saved as a gibo, the record of a game of baduk.
 Replay := Object.with { }
 Replay.extend {
 
-    # Starts the program in the recording, and returns a function that
-    # runs one click. The program can only use Core and the words here.
+    # Starts the program and returns a scope with what's needed to
+    # click. The program can only use Core and the words here.
     #
     # Time stands still during a click, and each click has its own
     # random numbers. So a program that asks for more of either than it
     # did before doesn't change what later clicks get.
-    .start := { recording, code : String, out : Function |
+    .start := { seed : Integer, time : Number, code : String, out : Function |
         handlers := Map.new
-        time := recording.time
         clicks := 0
         generator := RandomNumberGenerator.new
-        generator.init!(recording.seed)
+        generator.init!(seed)
 
         words := { |
             on := { name : String, action : Function | handlers.set!(name.clone, [action]); Nil }
             now := { | time }
-            random := { limit : Number |
+            random := { limit : Integer |
                 limit < 1 ? { raise('random needs a limit of at least 1') }
 
                 # The generator can return exactly 1
@@ -31,23 +31,268 @@ Replay.extend {
             writeLine := { args... | write(*args, Newline) }
             SCOPE
         }
-        Link.parse(code).in(Scope.sealed(words(), Core))
-
-        { click |
-            found := handlers.at(click.name)
-            found.nil? ? { raise(Replay.unknown(click.name, handlers.keys)) }
+        names := { | handlers.keys.sort }
+        knows? := { name | handlers.at(name).nil? ->not? }
+        click := { name, at |
             clicks += 1
-            time = click.time
-            generator.init!(recording.seed + clicks)
-            action := found.at(0)
+            time = at
+            generator.init!(seed + clicks)
+            action := handlers.at(name).at(0)
             action()
             Nil
         }
+        Link.parse(code).in(Scope.sealed(words(), Core))
+        SCOPE
     }
 
-    # Returns the message for a click that the program has no on for.
-    .unknown := { name, known |
-        "The program has no on('" ++ name ++ "'). It has: " ++
-            (known.size == 0 ? 'none' ! { known.sort.map { k | "'" ++ k ++ "'" } ->join(', ') })
+    # Returns what's wrong with a click that the program doesn't know.
+    .unknown := { program, session, name |
+        names := session.names
+        program ++ " has no on('" ++ name ++ "'). It has: " ++
+            (names.size == 0 ? 'none' ! { names.map { n | "'" ++ n ++ "'" } ->join(', ') })
+    }
+
+    # Calls the block and returns the error in it with the line of the
+    # program that it's from, or Nil.
+    .attempt := { block |
+        rescue { e |
+            line := Replay.line(Mirror.of(SCOPE).caller)
+            message := e._retrieve('message')
+            (message.nil? ? 'break outside of a loop' ! { message.toString }) ++ (line.nil? ? '' ! { ' (line ' ++ line.toString ++ ')' })
+        }
+        block()
+        Nil
+    }
+
+    .line := { frame |
+        while(frame.nil? ->not?) {
+            frame.file == '(parsed)' ? { return(frame.line) }
+            frame = frame.caller
+        }
+        Nil
+    }
+
+    # Text of a recording. Every line starts with what it is, except for
+    # the code, which is indented.
+    .header := { program, code, seed |
+        'gibo 1' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++
+            'code' ++ Newline ++ .prefix('    ', code)
+    }
+
+    # A last line that isn't finished has | instead of > in front.
+    .output := { text, error |
+        lines := text % Newline
+        rest := lines.pop!
+        lines.map { l | '> ' ++ l ++ Newline } ->join ++ (rest.size == 0 ? '' ! { '| ' ++ rest ++ Newline }) ++
+            (error.nil? ? '' ! { .prefix('! ', error) })
+    }
+
+    .prefix := { prefix, text |
+        lines := text % Newline
+        lines.at(-1).size == 0 ? { lines.pop! }
+        lines.map { l | prefix ++ l ++ Newline } ->join
+    }
+
+    # Reads the text of a recording. The first step is the start of the
+    # program, and the others are the clicks.
+    .parse := { text |
+        program := Nil
+        seed := Nil
+        code := []
+        steps := []
+        in_code := False
+        number := 0
+        damaged := { | raise('Cannot read line ' ++ number.toString ++ ' of the recording') }
+        add := { name, time | time.nil? ? { damaged() }; steps.push!(Replay.step(name, time)) }
+        last_step := { | steps.size == 0 ? { damaged() }; steps.at(-1) }
+
+        read := { kind, rest | damaged() }
+        read += { kind : 'gibo', rest | }
+        read += { kind : 'program', rest | program = rest }
+        read += { kind : 'seed', rest | seed = rest.toInteger }
+        read += { kind : 'code', rest | in_code = True }
+        read += { kind : 'start', rest | in_code = False; add('start', rest.toNumber) }
+        read += { kind : 'click', rest |
+            time := Replay.word(rest)
+            add(rest.offset(time.size + 1), time.toNumber)
+        }
+        read += { kind : '>', rest | last_step().print(rest ++ Newline) }
+        read += { kind : '|', rest | last_step().print(rest) }
+        read += { kind : '!', rest | last_step().fail(rest) }
+
+        lines := text % Newline
+        lines.pop!
+        lines.size == 0 || (lines.at(0) != 'gibo 1') ? { raise('This is not a recording that this version of Link can read') }
+        lines.each { line |
+            number += 1
+            in_code && (line.startsWith('    ')) ? { code.push!(line.offset(4)) } ! {
+                kind := Replay.word(line)
+                read(kind, line.offset(kind.size + 1))
+            }
+        }
+        program.nil? || seed.nil? || (steps.size == 0) ? { raise('The recording is not complete') }
+        code = code.map { l | l ++ Newline }.join
+        SCOPE
+    }
+
+    # Returns the text up to the first space.
+    .word := { text |
+        space := text.find(' ', 0)
+        space.nil? ? text ! { text.at(0, space) }
+    }
+
+    # A step without any output may be one that crashed Link, so saved
+    # says if there's something to compare with.
+    .step := { name, time |
+        output := ''
+        error := Nil
+        saved := False
+        print := { text | output = output ++ text; saved = True }
+        fail := { text | error = error.nil? ? text ! { error ++ Newline ++ text }; saved = True }
+        SCOPE
+    }
+
+    # Runs a recording again, and returns what stopped it, or Nil if it
+    # got to the end. Without other code it also checks that everything
+    # is the same as before.
+    .again := { recording, program, code, out, clicked |
+        is_same := code == recording.code
+        steps := recording.steps
+        last := steps.size - 1
+        session := Nil
+        printed := []
+        print := { text | printed.push!(text); out(text) }
+
+        0.to(last).each { i |
+            step := steps.at(i)
+            where := i == 0 ? 'the start' ! { 'click ' ++ i.toString ++ ' of ' ++ last.toString ++ ": '" ++ step.name ++ "'" }
+            stopped := 'Replay stopped at ' ++ where ++ Newline
+            printed.clear!
+
+            i > 0 ? {
+                clicked(step.name)
+                session.knows?(step.name) ->not? ? {
+                    return(stopped ++ Replay.unknown(program, session, step.name))
+                }
+            }
+            error := Replay.attempt { |
+                i == 0 ? { session = Replay.start(recording.seed, step.time, code, _retrieve('print')) } !
+                    { session.click(step.name, step.time) }
+            }
+
+            should_match := is_same && (step.saved || (i < last))
+            should_match && (printed.join != step.output || (error != step.error)) ? {
+                return(stopped ++ 'The same code did something else this time. Either the recording was edited, or this is a bug in Link' ++ Newline ++
+                    'Recorded:' ++ Newline ++ Replay.output(step.output, step.error) ++
+                    'Replayed:' ++ Newline ++ Replay.output(printed.join, error))
+            }
+            error.nil? ->not? && (should_match ->not?) ? { return(stopped ++ program ++ ': ' ++ error) }
+        }
+        Nil
+    }
+
+    # Commands
+    .record_command := { args |
+        args.size != 1 ? { .stop('Usage: lk record program.lk') }
+        path := args.at(0)
+        code := .read_file(path)
+        code.endsWith(Newline) ->not? ? { code = code ++ Newline }
+        program := File.new(path).name
+        seed := RandomNumberGenerator.new.nextInteger.abs
+        file := .new_file(path)
+        file.open('w')
+        save := { text | file.write(text); file.flush! }
+        save(.header(program, code, seed))
+
+        terminal := .terminal
+        session := Nil
+        printed := []
+        out := { text | printed.push!(text); terminal.write(text) }
+
+        # Each step is saved before it runs, since it may crash Link
+        run := { line, block |
+            save(line ++ Newline)
+            printed.clear!
+            error := Replay.attempt(block)
+            save(Replay.output(printed.join, error))
+            error.nil? ->not? ? { terminal.stop(program ++ ': ' ++ error ++ Newline ++ 'Saved ' ++ file.name) }
+        }
+
+        time := .time
+        terminal.say('Recording to ' ++ file.name ++ '. Type a click and press Enter, or Ctrl-D to stop.')
+        run('start ' ++ time.toString) { session = Replay.start(seed, time, code, _retrieve('out')) }
+
+        loop {
+            line := readLine
+            line.nil? ? { break }
+            name := line.trim
+            name.size == 0 ? Nil ! {
+                session.knows?(name) ->not? ? { terminal.say(Replay.unknown(program, session, name)) } ! {
+                    time = Replay.time
+                    run('click ' ++ time.toString ++ ' ' ++ name) { session.click(name, time) }
+                }
+            }
+        }
+        file.close!
+        terminal.say('Saved ' ++ file.name)
+    }
+
+    .replay_command := { args |
+        args.size < 1 || (args.size > 2) ? { .stop('Usage: lk replay recording.gibo [program.lk]') }
+        text := .read_file(args.at(0))
+        recording := Nil
+        error := .attempt { recording = Replay.parse(text) }
+        error.nil? ->not? ? { .stop(args.at(0) ++ ': ' ++ error) }
+        program := recording.program
+        code := recording.code
+        args.size == 2 ? {
+            program = File.new(args.at(1)).name
+            code = .read_file(args.at(1))
+            code.endsWith(Newline) ->not? ? { code = code ++ Newline }
+        }
+
+        terminal := .terminal
+        error = .again(recording, program, code, { text | terminal.write(text) }) { name | terminal.say('[' ++ name ++ ']') }
+        error.nil? ->not? ? { terminal.stop(error) }
+        count := recording.steps.size - 1
+        terminal.say('Replayed ' ++ count.toString ++ (count == 1 ? ' click' ! ' clicks') ++
+            (code == recording.code ? ', the same as recorded' ! ' with changed code'))
+    }
+
+    # What the program prints goes to STDOUT, and everything else to
+    # STDERR on a line of its own.
+    .terminal := { |
+        unfinished := False
+        write := { text |
+            STDOUT.write(text)
+            STDOUT.flush!
+            text.size > 0 ? { unfinished = text.at(-1) != Newline.at(0) }
+        }
+        say := { text |
+            STDERR.writeLine(unfinished ? { Newline ++ text } ! text)
+            unfinished = False
+        }
+        stop := { text | say(text); VirtualMachine.exit(1) }
+        SCOPE
+    }
+    .stop := { message | STDERR.writeLine(message); VirtualMachine.exit(1) }
+    .time := { | clock := VirtualMachine._retrieve('seconds since epoch'); clock() }
+    .read_file := { path |
+        file := File.new(path)
+        file.exists? ->not? || (file.directory?) ? { .stop('Cannot find ' ++ path) }
+        file.open('r')
+        text := file.readAll
+        file.close!
+        text
+    }
+
+    # Returns a file next to the program that doesn't exist yet, so an
+    # earlier recording is never lost.
+    .new_file := { path |
+        path.endsWith('.lk') ? { path = path.at(0, path.size - 3) }
+        file := File.new(path ++ '.gibo')
+        n := 1
+        while(file.exists?) { n += 1; file = File.new(path ++ '-' ++ n.toString ++ '.gibo') }
+        file
     }
 }

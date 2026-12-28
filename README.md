@@ -145,6 +145,13 @@ card := style { padding = roomy }
 card.padding   # 24
 ```
 
+Freezing a scope fixes its variables for good. Nothing can define or replace one, even with `+=`, or change the parent. The values themselves can still change, so a list in a frozen scope can still grow:
+
+```
+Mirror.of(c).freeze
+c.n = 5    # Error: Cannot change n, which is frozen
+```
+
 ### Conditionals
 
 `?` and `!` are the if/else operators:

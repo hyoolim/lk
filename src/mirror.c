@@ -74,6 +74,8 @@ static void parent_mirror(lk_obj_t *self, lk_scope_t *local) {
 static void set_parent(lk_obj_t *self, lk_scope_t *parent) {
     lk_scope_t *scope = check_mirror(self)->scope;
 
+    lk_obj_check_change(LK_OBJ(scope));
+
     for (lk_scope_t *s = parent; s != NULL; s = s->parent) {
         if (s == scope)
             lk_vm_raise_cstr(VM, "Cannot make a scope its own ancestor");
@@ -105,6 +107,16 @@ static void assign_mirror_str_obj(lk_obj_t *self, lk_scope_t *local) {
         lk_vm_raise_cstr(VM, "Only a scope can be a parent");
 
     RETURN(parent);
+}
+
+// Freezing is permanent and only covers the scope itself, not the values in it
+static void freeze_mirror(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_freeze(LK_OBJ(check_mirror(self)->scope));
+    RETURN(self);
+}
+
+static void is_frozen_mirror(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(lk_obj_is_frozen(LK_OBJ(check_mirror(self)->scope)) ? TRUE : FALSE);
 }
 
 // The call in progress
@@ -175,8 +187,10 @@ static lk_func_t *move_func(lk_func_t *func, lk_scope_t *scope, bool is_in_front
         lk_scope_t *front = LK_SCOPE(lk_obj_alloc(LK_OBJ(vm->t_scope)));
 
         // Share the variables instead of changing the parent, so the words keep looking where they did
-        if (scope->o.slots == NULL)
+        if (scope->o.slots == NULL) {
             scope->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
+            scope->o.slots->is_frozen = lk_obj_is_frozen(LK_OBJ(scope));
+        }
 
         front->o.slots = ht_retain(scope->o.slots);
         front->type = LK_SCOPETYPE_RETURN;
@@ -214,6 +228,8 @@ void lk_mirror_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(mirror, "args", args_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "caller", caller_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "file", file_mirror, NULL);
+    lk_obj_set_cfunc_lk(mirror, "freeze", freeze_mirror, NULL);
+    lk_obj_set_cfunc_lk(mirror, "frozen?", is_frozen_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "function", function_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "get", get_mirror_str, str, NULL);
     lk_obj_set_cfunc_lk(mirror, "line", line_mirror, NULL);

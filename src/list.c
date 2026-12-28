@@ -36,18 +36,22 @@ lk_list_t *lk_list_new_from_argv(lk_vm_t *vm, int argc, const char **argv) {
 
 // update
 void lk_list_insert_num_obj(lk_list_t *self, lk_num_t *index, lk_obj_t *value) {
+    lk_obj_check_change(LK_OBJ(self));
     vec_ptr_insert(VEC(self), CSIZE(index), lk_obj_add_ref(LK_OBJ(self), value));
 }
 
 void lk_list_remove_num(lk_list_t *self, lk_num_t *index) {
+    lk_obj_check_change(LK_OBJ(self));
     vec_ptr_remove(VEC(self), CSIZE(index));
 }
 
 void lk_list_set_num_obj(lk_list_t *self, lk_num_t *index, lk_obj_t *value) {
+    lk_obj_check_change(LK_OBJ(self));
     vec_ptr_set(VEC(self), CSIZE(index), value);
 }
 
 void lk_list_set_num_num_list(lk_list_t *self, lk_num_t *from, lk_num_t *to, lk_list_t *list) {
+    lk_obj_check_change(LK_OBJ(self));
     vec_set_range(VEC(self), CSIZE(from), CSIZE(to), VEC(list));
 }
 

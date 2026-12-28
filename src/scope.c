@@ -48,6 +48,8 @@ static void DassignB_scope_str_obj(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void include_scope_str_str(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_check_change(self);
+
     lk_scope_t *fr = lk_vm_eval_file(VM, vec_str_tocstr(VEC(ARG(0))), vec_str_tocstr(VEC(ARG(1))));
 
     if (fr != NULL) {
@@ -251,11 +253,13 @@ bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *old, lk_obj_t *new) 
         if (vec_ptr_get(VEC(owner), CSIZE(key)) != old)
             return false;
 
+        lk_obj_check_change(owner);
         vec_ptr_set(VEC(owner), CSIZE(key), lk_obj_add_ref(owner, new));
         return true;
     }
 
     if (LK_OBJ_ISTYPE(owner, vm->t_map) && lk_map_get(LK_MAP(owner), key) == old) {
+        lk_obj_check_change(owner);
         lk_map_set(LK_MAP(owner), key, new);
         return true;
     }
@@ -264,6 +268,9 @@ bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *old, lk_obj_t *new) 
 
     if (slot == NULL || lk_obj_get_value_from_slot(owner, slot) != old)
         return false;
+
+    if (lk_obj_is_frozen(owner))
+        lk_vm_raise_cstr(vm, "Cannot change %s, which is frozen", key);
 
     // Constants can only gain overloads
     if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) && !LK_OBJ_ISFUNC(new))

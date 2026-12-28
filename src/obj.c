@@ -49,7 +49,9 @@ static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *loca
     if (LK_OBJ_ISFUNC(v)) {
         LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_AUTOSEND);
         SETOPT(LK_FUNC(v)->cf.opts, LK_FUNCOASSIGNED);
-        LK_FUNC(v)->cf.doc = local->caller->current->prev->comment;
+
+        if (!lk_obj_is_frozen(v))
+            LK_FUNC(v)->cf.doc = local->caller->current->prev->comment;
     }
     RETURN(v);
 }
@@ -130,6 +132,8 @@ static void do_obj_f(lk_obj_t *self, lk_scope_t *local) {
 
 static void import_obj_obj(lk_obj_t *self, lk_scope_t *local) {
     ht_t *from = ARG(0)->o.slots;
+
+    lk_obj_check_change(self);
 
     if (from != NULL) {
         ht_t *to = self->o.slots;
@@ -312,9 +316,28 @@ LK_OBJ_IMPLVIEWSETTER(lk_viewallocfunc_t *, alloc_func);
 LK_OBJ_IMPLVIEWSETTER(lk_viewmarkfunc_t *, mark_func);
 LK_OBJ_IMPLVIEWSETTER(lk_viewfreefunc_t *, free_func);
 
+// update - freeze
+void lk_obj_freeze(lk_obj_t *self) {
+    self->o.mark.is_frozen = true;
+
+    if (self->o.slots != NULL)
+        self->o.slots->is_frozen = true;
+}
+
+bool lk_obj_is_frozen(lk_obj_t *self) {
+    return self->o.mark.is_frozen || (self->o.slots != NULL && self->o.slots->is_frozen);
+}
+
+void lk_obj_check_change(lk_obj_t *self) {
+    if (lk_obj_is_frozen(self))
+        lk_vm_raise_cstr(VM, "Cannot change something frozen");
+}
+
 // update
 void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
     vec_t *parents;
+
+    lk_obj_check_change(self);
 
     if (LK_OBJ_OWNSVIEW(self) && LK_OBJ_HASPARENTS(self)) {
         parents = vec_clone(LK_OBJ_PARENTS(self));
@@ -344,6 +367,10 @@ void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
 struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v) {
     struct lk_slot *slot = lk_obj_getslot(self, k);
 
+    if (lk_obj_is_frozen(self))
+        lk_vm_raise_cstr(
+            VM, slot != NULL ? "Cannot change %s, which is frozen" : "Cannot define %s in something frozen", k);
+
     if (slot == NULL) {
         uint32_t first = vec_str_get(VEC(k), 0);
 
@@ -355,7 +382,10 @@ struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_
 
         if ('A' <= first && first <= 'Z') {
             LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_READONLY);
-            lk_obj_setslot(v, LK_OBJ(LK_VM(self)->str_type), LK_OBJ(LK_VM(self)->t_str), LK_OBJ(k));
+
+            // What's frozen keeps the name that it has
+            if (!lk_obj_is_frozen(v))
+                lk_obj_setslot(v, LK_OBJ(LK_VM(self)->str_type), LK_OBJ(LK_VM(self)->t_str), LK_OBJ(k));
         }
     }
     lk_obj_set_value_on_slot(self, slot, v);
@@ -404,6 +434,9 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
 lk_obj_t *lk_obj_assign(lk_obj_t *self, struct lk_slot *slot, lk_str_t *k, lk_obj_t *v) {
     if (slot == NULL)
         lk_vm_raise_cstr(VM, "Cannot assign to undefined slot %s", k);
+
+    if (lk_obj_is_frozen(self))
+        lk_vm_raise_cstr(VM, "Cannot change %s, which is frozen", k);
 
     if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY))
         lk_vm_raise_cstr(VM, "Cannot assign to readonly slot %s", k);

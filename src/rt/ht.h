@@ -24,6 +24,7 @@ struct ht_data {
 typedef struct ht {
     struct ht_data *data;
     int refc;
+    bool is_frozen; // Only a mark for the owners to check, since many can share a table
 } ht_t;
 
 // construction/destruction
@@ -62,9 +63,7 @@ int ht_hash(const void *key, int capacity);
             item = (ht_item_t *)((char *)item + _isize); \
             if (item->key == NULL) \
                 continue; \
-            { \
-                block; \
-            } \
+            { block; } \
         } \
     } while (0)
 #endif

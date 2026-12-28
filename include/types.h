@@ -51,6 +51,7 @@ struct lk_common {
         lk_obj_t *next;
         struct lk_objgroup *objgroup;
         bool isref;
+        bool is_frozen; // Not about marking, but takes no extra space here
     } mark;
 };
 

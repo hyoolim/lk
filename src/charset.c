@@ -22,27 +22,33 @@ lk_charset_t *lk_charset_new(lk_vm_t *vm) {
 }
 
 void lk_charset_init_str(lk_obj_t *self, lk_str_t *str) {
+    lk_obj_check_change(self);
     charset_add_darray(CHARSET(self), VEC(str));
 }
 
 // update
 void lk_charset_add_charset(lk_obj_t *self, lk_charset_t *other) {
+    lk_obj_check_change(self);
     charset_add_charset(CHARSET(self), CHARSET(other));
 }
 
 void lk_charset_add_str(lk_obj_t *self, lk_str_t *str) {
+    lk_obj_check_change(self);
     charset_add_darray(CHARSET(self), VEC(str));
 }
 
 void lk_charset_negate(lk_obj_t *self) {
+    lk_obj_check_change(self);
     charset_invert(CHARSET(self));
 }
 
 void lk_charset_subtract_charset(lk_obj_t *self, lk_charset_t *other) {
+    lk_obj_check_change(self);
     charset_subtract_charset(CHARSET(self), CHARSET(other));
 }
 
 void lk_charset_subtract_str(lk_obj_t *self, lk_str_t *other) {
+    lk_obj_check_change(self);
     charset_subtract_darray(CHARSET(self), VEC(other));
 }
 

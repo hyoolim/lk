@@ -61,6 +61,7 @@ static void insertB_vec_num_num(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void removeB_vec_num(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_check_change(self);
     int i = CSIZE(ARG(0));
     int *v = vec_get(VEC(self), i);
 

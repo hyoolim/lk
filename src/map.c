@@ -29,6 +29,7 @@ lk_map_t *lk_map_new(lk_vm_t *vm) {
 
 // update
 void lk_map_clear(lk_map_t *self) {
+    lk_obj_check_change(LK_OBJ(self));
     ht_clear(QPHASH(self));
 }
 
@@ -37,6 +38,7 @@ void lk_map_set(lk_map_t *self, lk_obj_t *k, lk_obj_t *v) {
 }
 
 void lk_map_set_str_obj(lk_map_t *self, lk_str_t *key, lk_obj_t *value) {
+    lk_obj_check_change(LK_OBJ(self));
     *(lk_obj_t **)ht_set(QPHASH(self), lk_obj_add_ref(LK_OBJ(self), LK_OBJ(key))) = lk_obj_add_ref(LK_OBJ(self), value);
 }
 

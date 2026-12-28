@@ -69,6 +69,7 @@ ht_t *ht_alloc(int value_length, ht_hash_func_t *hash_func, ht_cmp_func_t *cmp_f
     ht_t *self = mem_alloc(sizeof(ht_t));
     ht_init(self, value_length, hash_func, cmp_func);
     self->refc = 1;
+    self->is_frozen = false;
     return self;
 }
 

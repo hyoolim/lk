@@ -29,6 +29,7 @@ static void at_gl_vec(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void clearB_gl(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_check_change(self);
     vec_clear(VEC(self));
     RETURN(self);
 }
@@ -38,6 +39,7 @@ static void cmp_gl_gl(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void concatB_gl_gl(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_check_change(self);
     vec_concat(VEC(self), VEC(ARG(0)));
     RETURN(self);
 }
@@ -51,31 +53,37 @@ static void eq_gl_gl(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void limitB_gl_num(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_check_change(self);
     vec_limit(VEC(self), CSIZE(ARG(0)));
     RETURN(self);
 }
 
 static void offsetB_gl_num(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_check_change(self);
     vec_offset(VEC(self), CSIZE(ARG(0)));
     RETURN(self);
 }
 
 static void restB_gl(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_check_change(self);
     vec_offset(VEC(self), 1);
     RETURN(self);
 }
 
 static void reverseB_gl(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_check_change(self);
     vec_reverse(VEC(self));
     RETURN(self);
 }
 
 static void sliceB_gl_num_num(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_check_change(self);
     vec_slice(VEC(self), CSIZE(ARG(0)), CSIZE(ARG(1)));
     RETURN(self);
 }
 
 static void swapB_gl_num_num(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_check_change(self);
     int s = VEC(self)->buf->item_size;
     void *x = vec_get(VEC(self), CSIZE(ARG(0)));
     void *y = vec_get(VEC(self), CSIZE(ARG(1)));

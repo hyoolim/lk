@@ -479,7 +479,7 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
 nextinstr:
 
     // gc mem? sweep triggered by mark if necessary
-    if (gc->newvalues > 5000) {
+    if (gc->newvalues > gc->max_newvalues) {
         lk_gc_mark(gc);
         gc->newvalues = 0;
     }

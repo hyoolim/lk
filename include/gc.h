@@ -10,8 +10,11 @@ struct lk_gc {
     struct lk_objgroup *used;
     struct lk_objgroup *permanent;
     int newvalues;
+    int max_newvalues; // How many to allow before marking again
     uint8_t isrunning;
 };
+
+#define LK_GC_MIN_NEWVALUES 5000
 
 // init
 void lk_gc_type_init(lk_vm_t *vm);

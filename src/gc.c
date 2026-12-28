@@ -3,6 +3,7 @@
 // ext map - types
 void lk_gc_type_init(lk_vm_t *vm) {
     vm->gc = LK_GC(lk_obj_alloc_type(vm->t_obj, sizeof(lk_gc_t)));
+    vm->gc->max_newvalues = LK_GC_MIN_NEWVALUES;
     vm->gc->unused = mem_alloc(sizeof(struct lk_objgroup));
     vm->gc->pending = mem_alloc(sizeof(struct lk_objgroup));
     vm->gc->used = mem_alloc(sizeof(struct lk_objgroup));
@@ -196,6 +197,10 @@ void lk_gc_sweep(lk_gc_t *self) {
         lk_gc_free_objgroup(unused);
         self->unused = self->used;
         self->used = unused;
+
+        // Marking visits everything alive, so wait for as many new values to keep the cost of each one steady
+        int alive = lk_objgroup_size(self->unused);
+        self->max_newvalues = alive > LK_GC_MIN_NEWVALUES ? alive : LK_GC_MIN_NEWVALUES;
     }
 }
 

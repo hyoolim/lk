@@ -252,8 +252,15 @@ lk_obj_t *lk_scope_stack_peek(lk_scope_t *self) {
 }
 
 void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key) {
-    self->last_read.owner = lk_obj_add_ref(LK_OBJ(self), owner);
-    self->last_read.key = lk_obj_add_ref(LK_OBJ(self), key);
+    // Not using lk_obj_add_ref, since a scope that it touches is never recycled. The owner can only be
+    // a scope that's still running, or one that was pushed on the stack and so is already excluded
+    if (LK_GC_ISMARKUSED(LK_VM(self)->gc, LK_OBJ(self))) {
+        lk_gc_mark_obj_pending(owner);
+        lk_gc_mark_obj_pending(key);
+    }
+
+    self->last_read.owner = owner;
+    self->last_read.key = key;
 }
 
 // Returns false if old didn't come straight from a slot, list or map, like in 1 += 2

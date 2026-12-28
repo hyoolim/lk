@@ -22,6 +22,11 @@ add_compile_options(
     "$<$<CONFIG:Release>:-O2>"
 )
 
+# Strict C11 hides POSIX functions (popen, usleep) in glibc unless asked for
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_compile_definitions(_DEFAULT_SOURCE)
+endif()
+
 if(LK_ASAN)
     add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address)

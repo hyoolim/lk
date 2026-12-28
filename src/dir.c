@@ -69,7 +69,12 @@ lk_list_t *lk_dir_items(lk_obj_t *self) {
         errno = 0;
 
         if ((entry = readdir(dd)) == NULL) {
-            if (errno != 0) {
+            int read_errno = errno;
+
+            closedir(dd);
+
+            if (read_errno != 0) {
+                errno = read_errno;
                 lk_vm_raise_errno(VM);
             }
             break;

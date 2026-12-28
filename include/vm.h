@@ -22,6 +22,7 @@ struct lk_vm {
     lk_obj_t *lasterr;
     lk_gc_t *gc;
     lk_scope_t *global;
+    unsigned int parents_version; // Goes up whenever any object gets a new parent
 
     // freq used primitive types
     lk_obj_t *t_nil, *t_bool, *t_true, *t_false;              // bool

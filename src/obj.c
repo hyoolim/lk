@@ -15,6 +15,8 @@ void lk_obj_type_init(lk_vm_t *vm) {
     o->o.view->type = o;
 }
 
+static vec_t *get_ancestors(lk_obj_t *self);
+
 // ext map - funcs
 static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *local);
 
@@ -107,7 +109,7 @@ static void Dslots_obj(lk_obj_t *self, lk_scope_t *local) {
 static void alloc_obj(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_t *result = lk_obj_alloc(self);
 
-    lk_obj_set_slot_by_cstr(result, "_type", VM->t_obj, self);
+    lk_obj_setslot(result, LK_OBJ(VM->str_lktype), VM->t_obj, self);
     RETURN(result);
 }
 
@@ -121,8 +123,10 @@ static void ancestor_obj_obj(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void ancestors_obj(lk_obj_t *self, lk_scope_t *local) {
-    if (self->o.view->ancestors != NULL || lk_obj_calc_ancestors(self)) {
-        RETURN(lk_list_new_from_darray(VM, self->o.view->ancestors));
+    vec_t *ancestors = get_ancestors(self);
+
+    if (ancestors != NULL) {
+        RETURN(lk_list_new_from_darray(VM, ancestors));
 
     } else {
         printf("BUG: Throw proper ancestor err here\n");
@@ -173,28 +177,29 @@ static void as_obj_obj(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void parents_obj(lk_obj_t *self, lk_scope_t *local) {
-    if (LK_OBJ_HASPARENTS(self)) {
+    if (LK_OBJ_OWNSVIEW(self) && LK_OBJ_HASPARENTS(self)) {
         RETURN(lk_list_new_from_darray(VM, LK_OBJ_PARENTS(self)));
 
     } else {
         lk_list_t *ret = lk_list_new(VM);
-        vec_ptr_push(VEC(ret), self->o.view->parent);
+        lk_obj_t *parent = lk_obj_parent(self);
+
+        if (parent != NULL)
+            vec_ptr_push(VEC(ret), parent);
+
         RETURN(ret);
     }
 }
 
 static void parent_obj(lk_obj_t *self, lk_scope_t *local) {
-    if (LK_OBJ_HASPARENTS(self)) {
-        vec_t *pars = LK_OBJ_PARENTS(self);
-        RETURN(VEC_COUNT(pars) > 0 ? vec_ptr_get(pars, -1) : NIL);
-    }
-    RETURN(self->o.view->parent);
+    lk_obj_t *parent = lk_obj_parent(self);
+    RETURN(parent != NULL ? parent : NIL);
 }
 
 static void with_obj_f(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_t *result = lk_obj_alloc(self);
 
-    lk_obj_set_slot_by_cstr(result, "_type", VM->t_obj, self);
+    lk_obj_setslot(result, LK_OBJ(VM->str_lktype), VM->t_obj, self);
     do_obj_f(lk_obj_add_ref(LK_OBJ(local), result), local);
 }
 
@@ -225,6 +230,8 @@ void lk_obj_lib_init(lk_vm_t *vm) {
 }
 
 // new
+static lk_obj_t *get_type_slot(lk_obj_t *self);
+
 static lk_view_t *view_new(lk_view_t *proto, lk_vm_t *vm) {
     lk_view_t *tag = mem_alloc(sizeof(lk_view_t));
 
@@ -287,7 +294,14 @@ lk_obj_t *lk_obj_alloc(lk_obj_t *parent) {
 }
 
 lk_obj_t *lk_obj_clone(lk_obj_t *self) {
-    return alloc_from(LK_OBJ_PROTO(self), self);
+    lk_obj_t *view_type = self->o.view->type;
+    lk_obj_t *type = LK_OBJ_ISSCOPE(self) ? NULL : get_type_slot(self);
+    lk_obj_t *result = alloc_from(LK_OBJ_OWNSVIEW(self) ? lk_obj_parent(self) : view_type, self);
+
+    if (type != NULL)
+        lk_obj_setslot(result, LK_OBJ(VM->str_lktype), VM->t_obj, type);
+
+    return result;
 }
 
 void lk_obj_just_free(lk_obj_t *self) {
@@ -322,51 +336,26 @@ LK_OBJ_IMPLVIEWSETTER(lk_viewfreefunc_t *, free_func);
 
 // update
 void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
-    lk_view_t *tag;
     vec_t *parents;
-    lk_vm_t *vm = LK_VM(self);
-    // Capture original view's type before COW so we can detect instances vs. types.
-    // Instances share their creator's view (original_type != self); types own their view
-    // (original_type == self after alloc_type) or have no view owner (original_type == NULL).
-    lk_obj_t *original_type = self->o.view->type;
 
-    // COW: detach from any shared instance tag before mutating
-    tag = view_new(self->o.view, vm);
-    self->o.view = tag;
-    tag->type = self;
-
-    if (original_type != NULL && original_type != self) {
-        // self was sharing a type's view (it's an instance or a first-time 'with'-created object).
-        // Start from the _type slot as the sole natural parent rather than inheriting
-        // the shared type's multi-parent structure.
-        parents = vec_ptr_alloc();
-
-        if (self->o.slots != NULL) {
-            ht_item_t *si = ht_get(self->o.slots, vm->str_lktype);
-
-            if (si != NULL) {
-                lk_obj_t *type_obj = lk_obj_get_value_from_slot(self, LK_SLOT(HT_ITEM_VALUEPTR(si)));
-
-                if (type_obj != NULL && type_obj != vm->t_nil)
-                    vec_ptr_push(parents, type_obj);
-            }
-        }
-        tag->parent = LK_OBJ((ptrdiff_t)parents | 1); // lowest bit = multi-parent flag; requires 2-byte alignment
-
-    } else if (LK_OBJ_HASPARENTS(self)) {
-        // self already has its own multi-parent structure from a previous 'also' call — deep-copy it
+    if (LK_OBJ_OWNSVIEW(self) && LK_OBJ_HASPARENTS(self)) {
         parents = vec_clone(LK_OBJ_PARENTS(self));
-        tag->parent = LK_OBJ((ptrdiff_t)parents | 1);
 
     } else {
-        // self is a type created with alloc_type that has a single natural parent
+        lk_obj_t *old_parent = lk_obj_parent(self);
         parents = vec_ptr_alloc();
 
-        if (tag->parent != NULL)
-            vec_ptr_push(parents, tag->parent);
-        tag->parent = LK_OBJ((ptrdiff_t)parents | 1);
+        if (old_parent != NULL)
+            vec_ptr_push(parents, old_parent);
     }
+
+    // Instances share views, so always detach before changing
+    self->o.view = view_new(self->o.view, LK_VM(self));
+    self->o.view->type = self;
+    self->o.view->parent = LK_OBJ((ptrdiff_t)parents | 1); // Lowest bit = multi-parent flag; requires 2-byte alignment
+    lk_obj_add_ref(self, LK_OBJ(self->o.view));
     vec_ptr_unshift(parents, parent);
+    VM->parents_version++;
 
     if (!lk_obj_calc_ancestors(self)) {
         printf("BUG: Throw proper ancestor err here\n");
@@ -430,85 +419,44 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
     }
 }
 
-// Returns true when obj was created via 'new'/'alloc' and thus has a _type slot.
-// Such objects may share their creator's ancestor vec (stale when obj != vec[0]).
-static bool is_proto_object(lk_obj_t *obj, lk_vm_t *vm) {
-    return obj->o.slots != NULL && ht_get(obj->o.slots, vm->str_lktype) != NULL;
+static vec_t *get_ancestors(lk_obj_t *self) {
+    // A list on a shared view belongs to the type, not to self
+    if (!LK_OBJ_OWNSVIEW(self) || self->o.view->ancestors == NULL ||
+        self->o.view->ancestors_version != VM->parents_version)
+        lk_obj_calc_ancestors(self);
+
+    return LK_OBJ_OWNSVIEW(self) ? self->o.view->ancestors : NULL;
 }
 
 int lk_obj_calc_ancestors(lk_obj_t *self) {
-    lk_obj_t *cand = NULL;
-    lk_vm_t *vm = LK_VM(self);
-    vec_t *pars;
-    vec_t *il, *newancs = vec_ptr_alloc(), *ol = vec_ptr_alloc();
+    lk_obj_t *cand = NULL, *parent = lk_obj_parent(self);
+    vec_t *il, *pars, *newancs = vec_ptr_alloc(), *ol = vec_ptr_alloc();
     int candi, j, k, olc, ilc;
+
+    if (LK_OBJ_OWNSVIEW(self) && LK_OBJ_HASPARENTS(self)) {
+        pars = vec_clone(LK_OBJ_PARENTS(self));
+
+    } else {
+        pars = vec_ptr_alloc();
+
+        if (parent != NULL)
+            vec_ptr_push(pars, parent);
+    }
 
     il = vec_ptr_alloc();
     vec_ptr_push(il, self);
     vec_ptr_push(ol, il);
 
-    if (LK_OBJ_HASPARENTS(self)) {
-        pars = LK_OBJ_PARENTS(self);
+    for (candi = 0; candi < VEC_COUNT(pars); candi++) {
+        vec_t *parancs = get_ancestors(VEC_ATPTR(pars, candi));
 
-        for (candi = 0; candi < VEC_COUNT(pars); candi++) {
-            cand = VEC_ATPTR(pars, candi);
-            il = vec_ptr_alloc();
+        if (parancs == NULL)
+            return 0;
 
-            // recompute if stale: proto-objects created via 'new' share their type's ancestor
-            // vec, so ancestors[0] != self — must recompute so self appears at index 0.
-            // Objects created via 'with' intentionally share the creator's ancestor vec; leave as-is.
-            if (cand->o.view->ancestors == NULL ||
-                (is_proto_object(cand, vm) && VEC_COUNT(cand->o.view->ancestors) > 0 &&
-                 VEC_ATPTR(cand->o.view->ancestors, 0) != cand))
-                lk_obj_calc_ancestors(cand);
-            if (cand->o.view->ancestors == NULL)
-                return 0;
-            vec_concat(il, cand->o.view->ancestors);
-            vec_ptr_push(ol, il);
-        }
-
-    } else {
-        cand = self->o.view->parent;
-
-        // for prototype instances (view->parent == NULL), use _type slot as effective parent
-        if (cand == NULL && self->o.slots != NULL) {
-            ht_item_t *si = ht_get(self->o.slots, vm->str_lktype);
-
-            if (si != NULL) {
-                lk_obj_t *type_obj = lk_obj_get_value_from_slot(self, LK_SLOT(HT_ITEM_VALUEPTR(si)));
-
-                if (type_obj != NULL && type_obj != vm->t_nil)
-                    cand = type_obj;
-            }
-        }
-
-        if (cand != NULL) {
-            il = vec_ptr_alloc();
-
-            if (cand->o.view->ancestors == NULL ||
-                (is_proto_object(cand, vm) && VEC_COUNT(cand->o.view->ancestors) > 0 &&
-                 VEC_ATPTR(cand->o.view->ancestors, 0) != cand))
-                lk_obj_calc_ancestors(cand);
-            if (cand->o.view->ancestors == NULL)
-                return 0;
-            vec_concat(il, cand->o.view->ancestors);
-            vec_ptr_push(ol, il);
-        }
+        vec_ptr_push(ol, vec_clone(parancs));
     }
 
-    if (LK_OBJ_HASPARENTS(self)) {
-        il = vec_ptr_alloc();
-        vec_concat(il, LK_OBJ_PARENTS(self));
-        vec_ptr_push(ol, il);
-
-    } else {
-        // use cand (which may be the _type-derived effective parent) for the flat parents list
-        if (cand != NULL) {
-            il = vec_ptr_alloc();
-            vec_ptr_push(il, cand);
-            vec_ptr_push(ol, il);
-        }
-    }
+    vec_ptr_push(ol, pars);
 
 startover:
     for (candi = 0, olc = VEC_COUNT(ol); candi < olc; candi++) {
@@ -547,13 +495,17 @@ startover:
         vec_free(VEC_ATPTR(ol, j));
     vec_free(ol);
 
-    if (cand == NULL)
+    if (cand == NULL) {
+        vec_free(newancs);
         return 0;
-    else {
-        // COW the tag before storing ancestors so shared instance tags aren't corrupted
-        if (self->o.view->type != self) {
+
+    } else {
+        // Detach before storing ancestors, since instances share views
+        if (!LK_OBJ_OWNSVIEW(self)) {
             self->o.view = view_new(self->o.view, LK_VM(self));
             self->o.view->type = self;
+            self->o.view->parent = parent;
+            lk_obj_add_ref(self, LK_OBJ(self->o.view));
         }
 
         vec_t *oldancs = self->o.view->ancestors;
@@ -561,6 +513,7 @@ startover:
         if (oldancs != NULL)
             vec_free(oldancs);
         self->o.view->ancestors = newancs;
+        self->o.view->ancestors_version = VM->parents_version;
         return 1;
     }
 }
@@ -622,39 +575,95 @@ void lk_obj_set_cfunc_cvoid(lk_obj_t *self, const char *name, ...) {
 }
 
 // info
-// In the new design, instances share their type's view (view->type = owning type).
-// When walking the prototype chain, if self is an instance (view->type != self),
-// the next step is view->type (the owning type), not view->parent (the type's parent).
-#define FIND(nil, check) \
-    do { \
-        while (1) { \
-            check /* only use ancestors when self is a type (not an instance sharing a type's view) */ \
-                if (self->o.view->ancestors != NULL && \
-                    (self->o.view->type == NULL || self->o.view->type == (lk_obj_t *)self)) goto checkancestors; \
-            if (LK_OBJ_ISSCOPE(self) && LK_SCOPE(self)->parent != NULL) { \
-                self = LK_OBJ(LK_SCOPE(self)->parent); \
-            } else if (self->o.view->type != NULL && self->o.view->type != self) { \
-                self = self->o.view->type; \
-            } else { \
-                self = self->o.view->parent; \
-            } \
-            if (self == NULL) \
-                return (nil); \
-        } \
-    checkancestors: { \
-        vec_t *ancs = self->o.view->ancestors; \
-        int i, c = VEC_COUNT(ancs); \
-        for (i = 1; i < c; i++) { \
-            self = VEC_ATPTR(ancs, i); \
-            check \
-        } \
-        return (nil); \
-    } \
-    } while (0)
+static lk_obj_t *get_type_slot(lk_obj_t *self) {
+    struct lk_slot *slot = lk_obj_getslot(self, LK_OBJ(VM->str_lktype));
+    lk_obj_t *type = slot != NULL ? lk_obj_get_value_from_slot(self, slot) : NULL;
+
+    return type != VM->t_nil ? type : NULL;
+}
+
+// Instances share a view with the native type that they're made from, so the view alone can't tell
+// a dog from any other object. That's what the _type slot is for. Returns the main parent when there are many
+lk_obj_t *lk_obj_parent(lk_obj_t *self) {
+    lk_obj_t *type;
+
+    if (LK_OBJ_OWNSVIEW(self)) {
+        if (LK_OBJ_HASPARENTS(self))
+            return VEC_COUNT(LK_OBJ_PARENTS(self)) > 0 ? vec_ptr_get(LK_OBJ_PARENTS(self), -1) : NULL;
+
+        return self->o.view->parent;
+    }
+
+    // Slots on a scope are variables, which are free to be named _type
+    if (!LK_OBJ_ISSCOPE(self) && (type = get_type_slot(self)) != NULL)
+        return type;
+
+    return self->o.view->type;
+}
+
+// Returns the native type if it's unrelated to the _type slot, which happens after using 'as'
+static lk_obj_t *get_foreign_view_type(lk_obj_t *self) {
+    lk_obj_t *view_type = self->o.view->type;
+    lk_obj_t *type;
+
+    if (view_type == NULL || view_type == self || (type = get_type_slot(self)) == NULL)
+        return NULL;
+    if (type->o.view == self->o.view || lk_obj_isa(type, view_type))
+        return NULL;
+
+    return view_type;
+}
+
+void lk_lookup_init(struct lk_lookup *self, lk_obj_t *start, bool is_view_first) {
+    self->at = start;
+    self->ancestors = NULL;
+    self->ancestor_at = 0;
+    self->is_view_first = is_view_first;
+}
+
+lk_obj_t *lk_lookup_next(struct lk_lookup *self) {
+    lk_obj_t *at = self->at;
+
+    if (self->ancestors != NULL) {
+        if (++self->ancestor_at >= VEC_COUNT(self->ancestors))
+            return NULL;
+
+        return VEC_ATPTR(self->ancestors, self->ancestor_at);
+    }
+
+    bool is_nested_scope = LK_OBJ_ISSCOPE(at) && LK_SCOPE(at)->parent != NULL;
+
+    if (self->is_view_first) {
+        self->is_view_first = false;
+        lk_obj_t *view_type = is_nested_scope ? at->o.view->type : get_foreign_view_type(at);
+
+        if (view_type != NULL)
+            return view_type;
+    }
+
+    if (is_nested_scope)
+        return self->at = LK_OBJ(LK_SCOPE(at)->parent);
+
+    if (LK_OBJ_OWNSVIEW(at) && LK_OBJ_HASPARENTS(at) && (self->ancestors = get_ancestors(at)) != NULL)
+        return lk_lookup_next(self);
+
+    return self->at = lk_obj_parent(at);
+}
 
 int lk_obj_isa(lk_obj_t *self, lk_obj_t *t) {
+    struct lk_lookup lookup;
     int dist = 1;
-    FIND(0, if (self == t) return dist; dist++;);
+
+    lk_lookup_init(&lookup, self, false);
+
+    for (lk_obj_t *o = self; o != NULL; o = lk_lookup_next(&lookup), dist++) {
+        if (o == t)
+            return dist;
+    }
+
+    lk_obj_t *view_type = get_foreign_view_type(self);
+
+    return view_type != NULL ? lk_obj_isa(view_type, t) : 0;
 }
 
 struct lk_slot *lk_obj_getslot(lk_obj_t *self, lk_obj_t *k) {
@@ -667,10 +676,18 @@ struct lk_slot *lk_obj_getslot(lk_obj_t *self, lk_obj_t *k) {
 }
 
 struct lk_slot *lk_obj_get_slot_from_any(lk_obj_t *self, lk_obj_t *k) {
-    ht_t *slots;
-    ht_item_t *si;
-    FIND(NULL,
-         if ((slots = self->o.slots) != NULL && (si = ht_get(slots, k)) != NULL) return LK_SLOT(HT_ITEM_VALUEPTR(si)););
+    struct lk_lookup lookup;
+
+    lk_lookup_init(&lookup, self, false);
+
+    for (lk_obj_t *o = self; o != NULL; o = lk_lookup_next(&lookup)) {
+        struct lk_slot *slot = lk_obj_getslot(o, k);
+
+        if (slot != NULL)
+            return slot;
+    }
+
+    return NULL;
 }
 
 lk_obj_t *lk_obj_get_value_from_slot(lk_obj_t *self, struct lk_slot *slot) {

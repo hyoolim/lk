@@ -434,10 +434,9 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
     ht_t *slots;
     ht_item_t *si;
     struct lk_slot *slot;
-    vec_t *ancs;
+    struct lk_lookup lookup;
     lk_obj_t *recv, *r, *slotv;
     lk_func_t *func;
-    int dispatch_phase;
 
     // rescue err and run approp func
     struct lk_rescue rescue;
@@ -595,64 +594,15 @@ prevscope:
             goto nextinstr;
         }
 
-        // Phase 1: instance slots (recv directly)
-        dispatch_phase = 0;
-
-        if ((slots = recv->o.slots) != NULL && (si = ht_get(slots, msgn)) != NULL) {
-            r = recv;
-            goto found;
-        }
-
-    view_dispatch:
-        // Phase 2: view type slots (flat — one lookup, no chain walk)
-        dispatch_phase = 1;
-
-        if (recv->o.view->type != NULL) {
-            r = recv->o.view->type;
-
-            if ((slots = r->o.slots) != NULL && (si = ht_get(slots, msgn)) != NULL)
-                goto found;
-        }
-
-    type_chain:
-        // Phase 3: _type chain or scope parent chain
-        dispatch_phase = 2;
-        ancs = NULL;
-
-        if (LK_OBJ_ISSCOPE(recv) && LK_SCOPE(recv)->parent != NULL) {
-            r = LK_OBJ(LK_SCOPE(recv)->parent);
-            goto findslot;
-        }
-
-        r = NULL;
-
-        if (recv->o.slots != NULL && (si = ht_get(recv->o.slots, vm->str_lktype)) != NULL) {
-            r = lk_obj_get_value_from_slot(recv, LK_SLOT(HT_ITEM_VALUEPTR(si)));
-
-            if (r == vm->t_nil)
-                r = NULL;
-        }
-
-        if (r == NULL) {
-            if (LK_OBJ_HASPARENTS(recv)) {
-                r = recv;
-                goto parent;
-            }
-
-            r = recv->o.view->parent;
-        }
-
-        if (r != NULL)
-            goto findslot;
-
-        goto forward;
+    lookup:
+        lk_lookup_init(&lookup, recv, true);
+        r = recv;
 
     findslot:
         if ((slots = r->o.slots) == NULL)
             goto parent;
         if ((si = ht_get(slots, msgn)) == NULL)
             goto parent;
-    found:
         slot = LK_SLOT(HT_ITEM_VALUEPTR(si));
         slotv = lk_obj_get_value_from_slot(recv, slot);
 
@@ -682,12 +632,8 @@ prevscope:
                     // call at/apply if there are args
                 } else if (VEC_ISINIT(&args->stack) && VEC_COUNT(&args->stack) > 0) {
                     msgn = vm->str_at;
-                    recv = r = slotv;
-                    dispatch_phase = 0;
-
-                    if ((slots = recv->o.slots) != NULL && (si = ht_get(slots, msgn)) != NULL)
-                        goto found;
-                    goto view_dispatch;
+                    recv = slotv;
+                    goto lookup;
                 }
             }
 
@@ -696,50 +642,15 @@ prevscope:
             goto nextinstr;
         }
     parent:
-        if (dispatch_phase < 2) {
-            if (dispatch_phase == 0)
-                goto view_dispatch;
-            goto type_chain;
-        }
-
-        // if r is a non-scope instance (not a type), navigate to its type before using ancestors
-        if (!LK_OBJ_ISSCOPE(r) && r->o.view->type != NULL && r->o.view->type != r) {
-            r = r->o.view->type;
+        if ((r = lk_lookup_next(&lookup)) != NULL)
             goto findslot;
-        }
 
-        if ((ancs = r->o.view->ancestors) != NULL) {
-            int ancc = VEC_COUNT(ancs);
-
-            for (int anci = 1; anci < ancc; anci++) {
-                r = VEC_ATPTR(ancs, anci);
-                if ((slots = r->o.slots) == NULL)
-                    continue;
-                if ((si = ht_get(slots, msgn)) == NULL)
-                    continue;
-                goto found;
-            }
-
-        } else {
-            r = (LK_OBJ_ISSCOPE(r) && LK_SCOPE(r)->parent != NULL) ? LK_OBJ(LK_SCOPE(r)->parent) : r->o.view->parent;
-
-            if (r != NULL)
-                goto findslot;
-        }
-
-    forward:
         if (VEC_EQ(VEC(msgn), VEC(vm->str_forward))) {
             lk_vm_raise_cstr(vm, "Cannot find slot named %s", msgn);
 
         } else {
             msgn = vm->str_forward;
-            dispatch_phase = 0;
-
-            if ((slots = recv->o.slots) != NULL && (si = ht_get(slots, msgn)) != NULL) {
-                r = recv;
-                goto found;
-            }
-            goto view_dispatch;
+            goto lookup;
         }
 
     // should never happen

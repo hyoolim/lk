@@ -137,8 +137,7 @@ lk_str_t *lk_file_read_num(lk_obj_t *self, lk_num_t *length) {
         BUG("ReadableFile->st.file should NEVER be NULL");
 
     } else {
-        vec_t *c = vec_str_alloc_from_file_with_length((FILE *)cptr->ptr, CSIZE(length));
-        return c != NULL ? lk_str_new_from_darray(VM, c) : LK_STRING(NIL);
+        return lk_str_new_from_read(VM, vec_str_alloc_from_file_with_length((FILE *)cptr->ptr, CSIZE(length)));
     }
 }
 
@@ -149,8 +148,7 @@ lk_str_t *lk_file_read_all(lk_obj_t *self) {
         BUG("ReadableFile->st.file should NEVER be NULL");
 
     } else {
-        vec_t *c = vec_str_alloc_from_file((FILE *)cptr->ptr);
-        return c != NULL ? lk_str_new_from_darray(VM, c) : LK_STRING(NIL);
+        return lk_str_new_from_read(VM, vec_str_alloc_from_file((FILE *)cptr->ptr));
     }
 }
 
@@ -161,8 +159,7 @@ lk_str_t *lk_file_read_until_char(lk_obj_t *self, lk_char_t *until) {
         BUG("ReadableFile->st.file should NEVER be NULL");
 
     } else {
-        vec_t *c = vec_str_alloc_from_file_until_char((FILE *)cptr->ptr, CHAR(until));
-        return c != NULL ? lk_str_new_from_darray(VM, c) : LK_STRING(NIL);
+        return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_char((FILE *)cptr->ptr, CHAR(until)));
     }
 }
 
@@ -173,8 +170,7 @@ lk_str_t *lk_file_read_until_charset(lk_obj_t *self, lk_charset_t *until) {
         BUG("ReadableFile->st.file should NEVER be NULL");
 
     } else {
-        vec_t *c = vec_str_alloc_from_file_until_charset((FILE *)cptr->ptr, CHARSET(until));
-        return c != NULL ? lk_str_new_from_darray(VM, c) : LK_STRING(NIL);
+        return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_charset((FILE *)cptr->ptr, CHARSET(until)));
     }
 }
 

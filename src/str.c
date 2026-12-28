@@ -23,6 +23,16 @@ lk_str_t *lk_str_new_from_darray(lk_vm_t *vm, vec_t *list) {
     return self;
 }
 
+// Frees the vector, and returns Nil for a read that found nothing
+lk_str_t *lk_str_new_from_read(lk_vm_t *vm, vec_t *read) {
+    if (read == NULL)
+        return LK_STRING(vm->t_nil);
+
+    lk_str_t *self = lk_str_new_from_darray(vm, read);
+    vec_free(read);
+    return self;
+}
+
 lk_str_t *lk_str_new_from_data(lk_vm_t *vm, const void *data, int len) {
     vec_t *l = vec_str_alloc_from_data(data, len);
     lk_str_t *s = lk_str_new_from_darray(vm, l);

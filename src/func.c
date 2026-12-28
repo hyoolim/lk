@@ -260,6 +260,42 @@ lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other) {
     return LK_GFUNC(self);
 }
 
+// Returns the built-in type of a plain value such as 0, or NULL if check is something to inherit from
+static lk_obj_t *get_value_type(lk_obj_t *check) {
+    lk_vm_t *vm = LK_VM(check);
+    lk_obj_t *type = check->o.view->type;
+
+    if (LK_OBJ_OWNSVIEW(check) || (type != vm->t_num && type != vm->t_char && type != vm->t_str))
+        return NULL;
+
+    // Made with 'new', so it's a type like Meters := Number.new
+    return lk_obj_getslot(check, LK_OBJ(vm->str_lktype)) == NULL ? type : NULL;
+}
+
+static bool is_match(lk_obj_t *arg, lk_obj_t *check) {
+    if (LK_OBJ_ISTYPE(arg, check))
+        return true;
+
+    lk_vm_t *vm = LK_VM(check);
+    lk_obj_t *type = get_value_type(check);
+
+    if (type == NULL || !LK_OBJ_ISTYPE(arg, type))
+        return false;
+    if (type == vm->t_num)
+        return CNUMBER(arg) == CNUMBER(check);
+    if (type == vm->t_char)
+        return CHAR(arg) == CHAR(check);
+
+    return VEC_EQ(VEC(arg), VEC(check));
+}
+
+static void bind_arg(lk_obj_t *to, lk_sig_t *sig, lk_obj_t *arg) {
+    // A value only decides which function to call, so n in { n : 0 | ... } can still change to any number
+    lk_obj_t *type = sig->check != NULL ? get_value_type(sig->check) : NULL;
+
+    lk_obj_setslot(to, LK_OBJ(sig->name), type != NULL ? type : sig->check, arg);
+}
+
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {
     lk_vm_t *vm = LK_VM(self);
     vec_t *funcs, *stack = &args->stack, *sigs;
@@ -290,7 +326,7 @@ findfunc:
             sig = VEC_ATPTR(sigs, argi);
             arg = VEC_ATPTR(stack, argi);
 
-            if (sig != NULL && sig->check != NULL && !LK_OBJ_ISTYPE(arg, sig->check))
+            if (sig != NULL && sig->check != NULL && !is_match(arg, sig->check))
                 goto nextfunc;
         }
 
@@ -299,7 +335,7 @@ findfunc:
             arg = VEC_ATPTR(stack, argi);
 
             if (sig != NULL && sig->name != NULL)
-                lk_obj_setslot(sig->isself ? recv : LK_OBJ(args), LK_OBJ(sig->name), sig->check, arg);
+                bind_arg(sig->isself ? recv : LK_OBJ(args), sig, arg);
         }
 
         if (curr->cf.rest != NULL) {
@@ -318,6 +354,33 @@ nextfunc:
         return NULL;
     curr = VEC_ATPTR(funcs, funci);
     goto findfunc;
+}
+
+// Reads what follows ':' in a signature, either the name of a type or a plain value
+static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
+    lk_instr_t *next = instr->next;
+
+    if (next == NULL) {
+        if (instr->type == LK_INSTRTYPE_NUMBER || instr->type == LK_INSTRTYPE_CHAR ||
+            instr->type == LK_INSTRTYPE_STRING)
+            return instr->v;
+
+        if (instr->type == LK_INSTRTYPE_SCOPEMSG) {
+            struct lk_slot *slot = lk_obj_get_slot_from_any(self, instr->v);
+
+            if (slot == NULL)
+                lk_vm_raise_cstr(VM, "Cannot find %s to check argument %s", instr->v, name);
+
+            return lk_obj_get_value_from_slot(self, slot);
+        }
+
+        // -1 is read as 1 followed by -
+    } else if (instr->type == LK_INSTRTYPE_NUMBER && next->next == NULL && next->type == LK_INSTRTYPE_APPLYMSG &&
+               vec_str_cmp_cstr(VEC(next->v), "-") == 0) {
+        return LK_OBJ(lk_num_new(VM, -CNUMBER(instr->v)));
+    }
+
+    lk_vm_raise_cstr(VM, "Argument %s can only be checked with the name of a type or a plain value", name);
 }
 
 void lk_lfunc_update_sig(lk_lfunc_t *self) {
@@ -341,16 +404,7 @@ void lk_lfunc_update_sig(lk_lfunc_t *self) {
                 if (argdef != NULL && argdef->type == LK_INSTRTYPE_APPLY) {
                     lk_instr_t *typeinstr = LK_INSTR(argdef->v);
                     name = LK_STRING(typeinstr->v);
-                    typeinstr = typeinstr->next;
-                    struct lk_slot *slot = lk_obj_get_slot_from_any(LK_OBJ(VM->currscope), typeinstr->v);
-
-                    if (slot != NULL) {
-                        type = lk_obj_get_value_from_slot(LK_OBJ(VM->currscope), slot);
-
-                    } else {
-                        printf("Invalid sig, invalid type\n");
-                        exit(EXIT_FAILURE);
-                    }
+                    type = get_check(LK_OBJ(VM->currscope), typeinstr->next, name);
 
                 } else {
                     printf("Invalid sig, expected type\n");

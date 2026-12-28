@@ -54,7 +54,6 @@ static void DassignB_scope_str_obj(lk_obj_t *self, lk_scope_t *local) {
     lk_str_t *k = LK_STRING(ARG(0));
     lk_obj_t *v = ARG(1);
     struct lk_slot *slot = lk_obj_get_slot_from_any(self, LK_OBJ(k));
-    lk_obj_t *oldval;
 
     if (slot == NULL) {
         lk_vm_raise_cstr(VM, "Cannot assign to undefined slot %s", k);
@@ -63,9 +62,6 @@ static void DassignB_scope_str_obj(lk_obj_t *self, lk_scope_t *local) {
         lk_vm_raise_cstr(VM, "Cannot assign to readonly slot %s", k);
 
     } else {
-        oldval = lk_obj_get_value_from_slot(self, slot);
-        if (LK_OBJ_ISFUNC(oldval))
-            v = LK_OBJ(lk_func_combine(LK_FUNC(oldval), LK_FUNC(v)));
         lk_obj_set_value_on_slot(self, slot, v);
         v = lk_obj_get_value_from_slot(self, slot);
         if (LK_OBJ_ISFUNC(v)) {

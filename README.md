@@ -32,6 +32,14 @@ x := 10
 x = 20
 ```
 
+This holds for functions too. `=` replaces every case, while `+=` adds one:
+
+```
+area := { side | side * side }
+area += { w, h | w * h }      # two cases
+area = { r | r * r * 3.14 }   # one case
+```
+
 `+=`, `-=`, `*=` and `%=` give the variable a new number, leaving other variables alone:
 
 ```

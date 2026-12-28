@@ -9,6 +9,7 @@ Requires CMake and Ninja.
 ```sh
 make        # configure + build
 make test   # run tests
+make build test PRESET=asan # run tests with memory checks
 make stdlib # build standard library modules
 ```
 

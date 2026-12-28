@@ -30,6 +30,9 @@ endif()
 if(LK_ASAN)
     add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address)
+
+    # Recycled blocks never reach free(), which would hide use-after-free from the sanitizer
+    add_compile_definitions(MEM_MAX_RECYCLED=1)
 endif()
 
 # Core library (object library avoids double-compiling for future shared lib use)

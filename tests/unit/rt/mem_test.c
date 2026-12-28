@@ -2,6 +2,13 @@
 #include "../../../src/rt/mem.h"
 #include <string.h>
 
+// Recycling is turned off in sanitizer builds
+#define SKIP_IF_NOT_RECYCLING() \
+    do { \
+        if (MEM_MAX_RECYCLED < 200) \
+            SKIP(); \
+    } while (0)
+
 TEST alloc_returns_nonnull(void) {
     void *p = mem_alloc(16);
     ASSERT(p != NULL);
@@ -57,6 +64,7 @@ TEST alloc_total_grows(void) {
 }
 
 TEST alloc_total_no_increase_on_recycle(void) {
+    SKIP_IF_NOT_RECYCLING();
     /* Reusing a recycled block must not increase alloc_total */
     size_t size = 80;
     void *p = mem_alloc(size);
@@ -76,6 +84,7 @@ TEST free_null(void) {
 }
 
 TEST recycler_reuse_zeroed(void) {
+    SKIP_IF_NOT_RECYCLING();
     size_t size = 64;
     char *p = mem_alloc(size);
     memset(p, 0xAB, size);
@@ -95,6 +104,7 @@ TEST recycler_reuse_zeroed(void) {
 }
 
 TEST recycler_chain(void) {
+    SKIP_IF_NOT_RECYCLING();
     /* Free multiple blocks of the same size — they must chain and all be retrievable */
     size_t size = 72;
     void *a = mem_alloc(size);
@@ -121,6 +131,7 @@ TEST recycler_chain(void) {
 }
 
 TEST recycler_boundary(void) {
+    SKIP_IF_NOT_RECYCLING();
     /* MEM_MAX_RECYCLED - 1: last size that goes to recycler */
     size_t small = MEM_MAX_RECYCLED - 1;
     void *p = mem_alloc(small);
@@ -139,6 +150,7 @@ TEST recycler_boundary(void) {
 }
 
 TEST recycler_tracks_bytes(void) {
+    SKIP_IF_NOT_RECYCLING();
     size_t size = 128;
     void *p = mem_alloc(size);
     size_t before = mem_alloc_recycled();

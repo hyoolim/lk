@@ -1,0 +1,31 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cc: gcc, preset: debug }
+          - { os: ubuntu-latest, cc: gcc, preset: asan }
+          - { os: ubuntu-latest, cc: clang, preset: asan }
+          - { os: macos-latest, cc: clang, preset: debug }
+          - { os: macos-latest, cc: clang, preset: asan }
+    name: ${{ matrix.os }}, ${{ matrix.cc }}, ${{ matrix.preset }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      CC: ${{ matrix.cc }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: ${{ runner.os == 'macOS' && 'command -v ninja || brew install ninja' || 'sudo apt-get update && sudo apt-get install -y ninja-build' }}
+      - run: make build PRESET=${{ matrix.preset }}
+      - run: make test PRESET=${{ matrix.preset }}

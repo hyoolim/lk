@@ -18,9 +18,9 @@ writeLine('--- each ---')
 'hello;world'.each(';') { v | writeLine('<', v, '>') }
 #
 writeLine('--- index ---')
-writeLine('hello'.find('e') ->toCode)
-writeLine('hello'.find('lo') ->toCode)
-writeLine('hello'.find('a') ->toCode)
+writeLine('hello'.find('e', 0) ->toCode)
+writeLine('hello'.find('lo', 0) ->toCode)
+writeLine('hello'.find('a', 0) ->toCode)
 #
 writeLine('--- justifyLeft ---')
 writeLine('hello'.justifyLeft(4) ->toCode)
@@ -35,16 +35,16 @@ writeLine('hello'.justifyRight(4) ->toCode)
 writeLine('hello'.justifyRight(20) ->toCode)
 #
 writeLine('--- set! ---')
-writeLine('hello'.set!(2, 4, 'xyz') ->toCode)
-writeLine('hello'.set!(-4, 2, 'xyz') ->toCode)
-writeLine('hello'.set!(2, 0, 'xyz') ->toCode)
+writeLine('hello'.set!(2, 5, 'xyz') ->toCode)
+writeLine('hello'.set!(-4, 3, 'xyz') ->toCode)
+writeLine('hello'.set!(2, 2, 'xyz') ->toCode)
 writeLine('hello'.set!(0, 0, 'xyz') ->toCode)
-writeLine('hello'.set!(0, 10, 'xyz') ->toCode)
+writeLine('hello'.set!(0, 5, 'xyz') ->toCode)
 #
 writeLine('--- divide ---')
 writeLine('nows  the time' % ' ' ->toCode)
 writeLine('mellow yellow' % 'ello' ->toCode)
 #
 writeLine('--- char.toString --')
-char := Character.new() + 48
+char := 0c0
 writeLine(char.toString)

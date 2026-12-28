@@ -1,15 +1,21 @@
-include['datetime.lk']
-write['Year? ']; year := read[0c\n].trim.toNumber
-write['Month? ']; month := read[0c\n].trim.toNumber
-d := Date.new[year; month; 1; 0; 0; 0.0]
+include('date.lk')
+write('Year? ')
+STDOUT.flush!
+year := readLine.trim.toInteger
+write('Month? ')
+STDOUT.flush!
+month := readLine.trim.toInteger
+d := Date.new(year, month, 1, 0, 0, 0.0)
 header := 'Sun Mon Tue Wed Thu Fri Sat'
-writeLine[d.month.toString ++ '/' ++ d.year.toString ->justifyRight[header.count]]
-writeLine['-' ** header.count]
-writeLine[header]
-dow := d.day of week
-write['    ' ** dow]
-d.to[d + Duration.new[0; 1; -1; 0; 0; 0]].each { v ---
-    write[v.day $ '% 3d ']
-    (dow += 1) % 7 == 0 ? writeLine
+title := d.month.toString ++ '/' ++ d.year.toString
+writeLine(title.justifyRight(header.size))
+writeLine('-' ** header.size)
+writeLine(header)
+dow := d.dayOfWeek
+write('    ' ** dow)
+d.to(d + Duration.new(0, 1, -1, 0, 0, 0.0)).each { v |
+    write(v.day.toString.justifyRight(3), ' ')
+    dow += 1
+    dow % 7 == 0 ? { writeLine() }
 }
-writeLine
+writeLine()

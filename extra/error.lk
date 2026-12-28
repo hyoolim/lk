@@ -1,17 +1,35 @@
-# error.
-rescue { e --- '## outside: caught error: '.print; e.println; resume }
-raise['dying outside']
-'## outside: after error'.println
+# An error ends the block that rescues it, and the program goes on after
+# that block
 once {
-    rescue { e --- '## inside1: caught error: '.print; e.println }
-    raise['dying inside1']
-    '## inside1: after error'.println
+    rescue { e | writeLine('## rescue 1: caught error: ', e) }
+    raise('dying inside 1')
+    writeLine('## never printed')
 }
-'## outside: after inside1'.println
+writeLine('## after 1')
+
+# rescue returns what the block returns
+half := { n |
+    rescue { e | 'cannot halve that' }
+    n % 2 != 0 ? { raise('odd number') }
+    n // 2
+}
+writeLine('## half of 10: ', half(10))
+writeLine('## half of 5: ', half(5))
+
+# Blocks without a rescue of their own use the one around them
 once {
-    raise['dying inside2']
-    '## inside2: after error'.println
+    rescue { e | writeLine('## rescue 2: caught error: ', e) }
+    once { raise('dying inside 2') }
+    writeLine('## never printed')
 }
-'## outside: after inside2'.println
-rescue { e --- e.println; raise['dying inside rescue block'] }
-raise['test dying inside rescue block']
+writeLine('## after 2')
+
+# An error inside a rescue goes to the one around it
+once {
+    rescue { e | writeLine('## rescue 3: caught error: ', e) }
+    once {
+        rescue { e | raise('dying inside rescue block') }
+        raise('dying inside 3')
+    }
+}
+writeLine('## after 3')

@@ -5,3 +5,4 @@ stdlib/*/*.dylib
 stdlib/*/*.so
 stdlib/*/*.o
 tmp
+extra/ext/+build

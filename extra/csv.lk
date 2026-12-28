@@ -1,13 +1,16 @@
+special := ",\"\n".toCharacterSet
 Enumerable.extend {
-    .to csv := {
+    .toCsv := { |
         .map { line |
-            line.map { item ---
-                item.find[',"\n'.toCharacterSet; 0].nil? ? item ! {
-                    '"' ++ item.replace['"'; '""'] ++ '"'
+            line.map { item |
+                item.find(special, 0).nil? ? item ! {
+                    '"' ++ item.replace('"', '""') ++ '"'
                 }
-            } ->join[',']
-        } ->join['\n']
+            } ->join(',')
+        } ->join(Newline)
     }
 }
-[ ['this "is a" test'; 'yeah!'; 'baby']
-  ['line2'; 'line3\n with a lf in it.'; 'blah'] ].to csv.println
+writeLine([
+    ['this "is a" test', 'yeah!', 'baby'],
+    ['line2', "line3\n with a lf in it.", 'blah']
+].toCsv)

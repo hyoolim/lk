@@ -1,3 +1,5 @@
-# Buffer
-a-file := File.new['examples/buffer.lk'; 'r']
-a-file.read[20].to-code.println
+# Buffer: reads the first 20 characters of this file
+aFile := File.new(RESOURCE)
+aFile.open('r')
+writeLine(aFile.read(20).toCode)
+aFile.close!

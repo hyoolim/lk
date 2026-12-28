@@ -1,0 +1,45 @@
+#!/bin/sh
+# Runs the examples in extra, so that changes to the language don't leave them behind.
+# Not here: socket, which needs two programs and a port, and ext, which is built on its own
+# Usage: run.sh path/to/lk path/to/stdlib path/to/extra
+set -u
+
+lk=$1
+stdlib=$2
+extra=$3
+dir=$(mktemp -d)
+actual=$dir/actual
+failed=0
+trap 'rm -rf "$dir"' EXIT
+
+# check name input expected: runs an example and looks for a line in what it prints
+check() {
+    if ! printf "$2" | "$lk" -l "$stdlib" "$extra/$1.lk" > "$actual" 2>&1; then
+        echo "$1: failed"
+        cat "$actual"
+        failed=1
+
+    elif ! grep -qxF -- "$3" "$actual"; then
+        echo "$1: expected a line with: $3"
+        cat "$actual"
+        failed=1
+    fi
+}
+
+cd "$dir" || exit 1
+check bt '' "    line 14: a('calling a'; 'to die')"
+check buffer '' "'# Buffer: reads the '"
+check calendar '2024\n2\n' ' 25  26  27  28  29 '
+check csv '' '"this ""is a"" test",yeah!,baby'
+check datetime '' 'c date == b date: True'
+check echo 'hello\nq\n' 'hello'
+check error '' '## after 3'
+check file '' 'Cannot open non-existent-file.lk: No such file or directory'
+check fork '' 'child: 3'
+check string '' "('nows'; ''; 'the'; 'time')"
+check table '' 'True True True False '
+check shootout/ackermann '' '125'
+check shootout/fib '' '10946'
+check shootout/objinst '' 'false'
+
+exit $failed

@@ -1,19 +1,16 @@
 #ifndef LK_EXTEX_H
 #define LK_EXTEX_H
-#include <lk/vm.h>
-#include <lk/fixnum.h>
+#include "lib.h"
 
-/* type */
-typedef struct lk_extex_t {
-    struct lk_common_t c;
-    lk_fixint_t *x;
-    lk_fixint_t *y;
+// type
+typedef struct {
+    struct lk_common o;
+    lk_num_t *x;
+    lk_num_t *y;
 } lk_extex_t;
 
-/* cast */
-#define LK_EXTEX(o) ((lk_extex_t *)(o))
+#define LK_EXTEX(v) ((lk_extex_t *)(v))
 
-/* ext map */
-LK_DEFGLOBAL_PROTO(ExtensionExample);
-LK_DEFEXTINIT_PROTO(lk_extex_extinit);
+// ext map - called when the library is loaded
+void lk_extex_libinit(lk_vm_t *vm);
 #endif

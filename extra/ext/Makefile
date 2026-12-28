@@ -1,18 +1,25 @@
 ## main config.
-CC	   := gcc
-RANLIB := ranlib
-AR	   := ar rcu
+CC     ?= cc
 SED    := sed
 RM     := rm -f
 RMDIR  := rmdir
 
 ## source files.
-cflags   := -Wall -ansi -pedantic-errors -g -I../../..
-dflags   := -M -I../../..
+root     := ../..
+iflags   := -I$(root)/include -I$(root)/src
+cflags   := -std=c11 -Wall -Wextra -pedantic -g -fPIC $(iflags)
+dflags   := -std=c11 -M $(iflags)
 sources	 := $(wildcard *.c)
 objects	 := $(addprefix +build/,$(patsubst %.c,%.o,$(sources)))
 depends  := $(patsubst %.o,%.d,$(objects))
 libname	 := +build/liblk-extex.so
+
+## what it uses from lk is only found when it's loaded.
+ifeq ($(shell uname),Darwin)
+ldflags  := -dynamiclib -undefined dynamic_lookup
+else
+ldflags  := -shared
+endif
 
 ## main targets.
 .PHONY: lib dep clean
@@ -28,7 +35,7 @@ $(shell mkdir -p +build)
 
 ## how to compile various obj/exe files.
 $(libname): $(objects)
-	$(CC) $(cflags) -dynamic -bundle -undefined suppress -flat_namespace -o $@ $(objects)
+	$(CC) $(ldflags) -o $@ $(objects)
 +build/%.o: %.c
 	$(CC) $(cflags) -c $< -o $@
 +build/%.d: %.c

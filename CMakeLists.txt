@@ -56,6 +56,9 @@ target_include_directories(lk PRIVATE
 )
 target_compile_definitions(lk PRIVATE LK_INSTALL_PATH="${LK_INSTALL_PATH}")
 
+# Extensions use functions from the executable that loads them
+set_target_properties(lk PROPERTIES ENABLE_EXPORTS ON)
+
 if(CMAKE_SYSTEM_NAME MATCHES "Darwin|Linux")
     target_link_libraries(lk dl)
 endif()
@@ -114,4 +117,10 @@ endforeach()
 add_test(
     NAME commands
     COMMAND sh ${CMAKE_SOURCE_DIR}/tests/commands/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib
+)
+
+# Examples (extra/*.lk)
+add_test(
+    NAME examples
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/examples/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/extra
 )

@@ -1,8 +1,23 @@
-Directory.new['..'].directories -> println
+# Directory
+Directory.new('..').directories.each { dir | writeLine(dir.name) }
 
 # File
-File.new['example/file.lk'; 'r'].read-all.print
-a-file := File.new['test.file'; 'w']
-a-file.write['hello ']
-a-file.write['world!\n']
-File.new['non-existent-file.lk'; 'r']
+thisFile := File.new(RESOURCE)
+thisFile.open('r')
+write(thisFile.readAll)
+thisFile.close!
+
+aFile := File.new('test.file')
+aFile.open('w')
+aFile.write('hello ')
+aFile.write("world!\n")
+aFile.close!
+aFile.open('r')
+write(aFile.readAll)
+aFile.close!
+aFile.delete!
+
+once {
+    rescue { e | writeLine('Cannot open non-existent-file.lk: ', e) }
+    File.new('non-existent-file.lk').open('r')
+}

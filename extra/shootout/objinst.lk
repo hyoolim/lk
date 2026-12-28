@@ -1,28 +1,28 @@
 Toggle := Object.with {
-    .init! := { start state : Boolean --- .bool := start state }
-    .value := { --- .bool }
-    .activate := { --- .bool = !.bool; .. }
+    .init! := { startState : Boolean | .bool := startState }
+    .value := { | .bool }
+    .activate := { | .bool = .bool.not?; SELF }
 }
 NthToggle := Toggle.with {
-    .init! := { start state : Boolean; max counter : FixedInteger ---
-        .bool := start state
-        .count max := max counter
+    .init! := { startState : Boolean, maxCounter : Integer |
+        .bool := startState
+        .countMax := maxCounter
         .counter := 0
     }
-    .activate := {
+    .activate := { |
         .counter = .counter + 1
-        .counter >= .count max ? { .bool = !.bool; .counter = 0 }
-        ..
+        .counter >= .countMax ? { .bool = .bool.not?; .counter = 0 }
+        SELF
     }
 }
 
 n := 40000
-toggle := Toggle.new[true]
-1.to[5].each { toggle.activate.value ? 'true' ! 'false' ->println }
-1.to[n].each { toggle = Toggle.new[true] }
+toggle := Toggle.new(True)
+1.to(5).each { i | writeLine(toggle.activate.value ? 'true' ! 'false') }
+1.to(n).each { i | toggle = Toggle.new(True) }
 
-''.println
+writeLine()
 
-ntoggle := NthToggle.new[true; 3]
-1.to[8].each { ntoggle.activate.value ? 'true' ! 'false' ->println }
-1.to[n].each { ntoggle = NthToggle.new[true; 3] }
+ntoggle := NthToggle.new(True, 3)
+1.to(8).each { i | writeLine(ntoggle.activate.value ? 'true' ! 'false') }
+1.to(n).each { i | ntoggle = NthToggle.new(True, 3) }

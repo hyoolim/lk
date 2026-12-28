@@ -1,13 +1,19 @@
-\\ Socket - server
-'awaiting connection...'.println
+# Socket - server
+writeLine('awaiting connection...')
 server := Socket.new
-server.bind[IpAddress.new['127.0.0.1']; 1234]
+server.bind(IpAddress.new('127.0.0.1'), 1234)
 server.listen
 conn := server.accept
-'connected! - will echo client input'.println
-'enter q<enter> to quit both server and client'.println
+
+# A file can read from the socket when it's given its stream
+input := File.new('socket')
+input.fd := conn.in
+writeLine('connected! - will echo client input')
+writeLine('enter q<enter> in the client to quit both server and client')
 loop {
-    line := conn.read[0c\n].limit[-1]
+    line := input.readUntil(Newline.at(0))
+    line.nil? ? break
+    line = line.trimRight!
     line == 'q' ? break
-    line.println
+    writeLine(line)
 }

@@ -1,6 +1,18 @@
-a := { raise['raising error in a']; 'after a'.println }
-b := { a['calling a'; 'to die' ]; 'after b'.println }
-c := { b['calling b']; 'after c'.println }
-d := { c['calling c'; 'with'; 'some'; 'args']; 'after d'.println }
-d['calling d'; 'to start']
-'end'.println
+# Backtrace: prints the functions that were running when an error was raised
+rescue { e |
+    writeLine('Error: ', e)
+    frame := Mirror.of(SCOPE).caller
+    caller := frame.caller
+    while(caller.line.nil? ->not?) {
+        writeLine('    line ', caller.line, ': ', caller.message, frame.args.toCode)
+        frame = caller
+        caller = frame.caller
+    }
+}
+
+a := { args... | raise('raising error in a'); writeLine('after a') }
+b := { args... | a('calling a', 'to die'); writeLine('after b') }
+c := { args... | b('calling b'); writeLine('after c') }
+d := { args... | c('calling c', 'with', 'some', 'args'); writeLine('after d') }
+d('calling d', 'to start')
+writeLine('end')

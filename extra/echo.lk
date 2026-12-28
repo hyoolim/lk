@@ -1,6 +1,8 @@
-'press q<enter> to quit'.println
+writeLine('press q<enter> to quit')
 loop {
-    line := StandardInput.read['\nt'.toCharacterSet].limit![-1]
+    line := readLine
+    line.nil? ? break
+    line = line.trimRight!
     line == 'q' ? break
-    line.println
+    writeLine(line)
 }

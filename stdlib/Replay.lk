@@ -1,0 +1,53 @@
+# Runs programs in a world where everything from the outside goes
+# through a recording, so they can be run again with the same clicks.
+Replay := Object.with { }
+Replay.extend {
+
+    # Starts the program in the recording, and returns a function that
+    # runs one click. The program can only use Core and the words here.
+    #
+    # Time stands still during a click, and each click has its own
+    # random numbers. So a program that asks for more of either than it
+    # did before doesn't change what later clicks get.
+    .start := { recording, code : String, out : Function |
+        handlers := Map.new
+        time := recording.time
+        clicks := 0
+        generator := RandomNumberGenerator.new
+        generator.init!(recording.seed)
+
+        words := { |
+            on := { name : String, action : Function | handlers.set!(name.clone, [action]); Nil }
+            now := { | time }
+            random := { limit : Number |
+                limit < 1 ? { raise('random needs a limit of at least 1') }
+
+                # The generator can return exactly 1
+                n := limit
+                while(n >= limit) { n = (generator.nextFloat * limit).floor }
+                n
+            }
+            write := { args... | out(args.map { v | v.toString } ->join); Nil }
+            writeLine := { args... | write(*args, Newline) }
+            SCOPE
+        }
+        Link.parse(code).in(Scope.sealed(words(), Core))
+
+        { click |
+            found := handlers.at(click.name)
+            found.nil? ? { raise(Replay.unknown(click.name, handlers.keys)) }
+            clicks += 1
+            time = click.time
+            generator.init!(recording.seed + clicks)
+            action := found.at(0)
+            action()
+            Nil
+        }
+    }
+
+    # Returns the message for a click that the program has no on for.
+    .unknown := { name, known |
+        "The program has no on('" ++ name ++ "'). It has: " ++
+            (known.size == 0 ? 'none' ! { known.sort.map { k | "'" ++ k ++ "'" } ->join(', ') })
+    }
+}

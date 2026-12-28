@@ -1,0 +1,54 @@
+include('tester.lk')
+
+Tester.new('Replay').do {
+recording := { | seed := 42; time := 100; SCOPE }
+click := { name, time | SCOPE }
+play := { code, names |
+    rescue { e | e.message }
+    all := []
+    run := Replay.start(recording(), code, { s | all.push!(s) })
+    time := 100
+    names.each { n | time += 1; run(click(n, time)) }
+    all.join
+}
+
+shop := "latte := 5
+cart := []
+on('latte') { cart.push!(latte); writeLine(cart.size) }
+on('luck') { writeLine(random(1000)) }
+on('time') { writeLine(now) }
+"
+lines := { args... | args.map { a | a.toString ++ Newline } ->join }
+.test('clicks', play(shop, ['latte', 'latte']), lines(1, 2))
+.test('changed code gets the same clicks', play("on('latte') { write('hot ') }", ['latte', 'latte']), 'hot hot ')
+.test('nothing is shared between runs', play(shop, ['latte']), lines(1))
+
+# Time
+.test('time is when the click happened', play(shop, ['latte', 'time']), lines(1, 102))
+.test('time while starting', play('writeLine(now)', []), lines(100))
+.test('time stands still', play("on('a') { t := now; i := 0; while(i < 1000) { i += 1 }; write(now == t) }", ['a']), 'True')
+
+# Random numbers
+.test('random numbers repeat', play(shop, ['luck', 'luck']), play(shop, ['luck', 'luck']))
+once := "on('a') { write(random(1000000), ' ') }; on('b') { write(random(1000000)) }"
+more := "random(5); on('a') { random(5); write(random(1000000), ' ') }; on('b') { write(random(1000000)) }"
+last := { code | play(code, ['a', 'b']) % ' ' ->at(1) }
+.test('asking for more leaves later clicks alone', last(more), last(once))
+two := play("on('b') { write(random(1000000), ' ') }", ['b', 'b']) % ' '
+.test('two clicks differ', two.at(0) == two.at(1), False)
+.test('in range', play("ok := True; i := 0; while(i < 2000) { i += 1; n := random(6); n < 0 || (n > 5) ? { ok = False } }; write(ok)", []), 'True')
+.test('no range', play('random(0)', []), 'random needs a limit of at least 1')
+
+# Clicks
+.test('unknown click', play(shop, ['mocha']), "The program has no on('mocha'). It has: 'latte', 'luck', 'time'")
+.test('no clicks at all', play('1', ['mocha']), "The program has no on('mocha'). It has: none")
+.test('the last on wins', play("on('a') { write(1) }; on('a') { write(2) }", ['a']), '2')
+.test('on inside a click', play("on('a') { on('b') { write('b') } }", ['a', 'b']), 'b')
+.test('errors reach the host', play("on('a') { raise('mine') }", ['a']), 'mine')
+
+# The program can't reach around the recording
+['RandomNumberGenerator', 'VirtualMachine', 'STDOUT', 'File', 'Replay', 'handlers', 'generator'].each { name |
+    .test('way out: ' ++ name, play(name, []), 'Unknown word ' ++ name)
+}
+.finish
+}

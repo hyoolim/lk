@@ -1,4 +1,5 @@
 #include "vec.h"
+#include <errno.h>
 
 #pragma region vec
 
@@ -572,8 +573,15 @@ vec_t *vec_str_alloc_from_file(FILE *stream) {
 
             return self;
         }
+
+        return NULL;
     }
-    return NULL;
+
+    // Pipes and terminals have no size, so take what's left of them
+    if (errno != ESPIPE)
+        return NULL;
+
+    UNTIL(false);
 }
 
 vec_t *vec_str_alloc_from_file_until_char(FILE *stream, uint32_t pattern) {

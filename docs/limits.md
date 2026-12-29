@@ -2,12 +2,6 @@
 
 Link is in early development and changes often. This is what's missing or surprising as of December 2026. Each item was checked by running it.
 
-## Bugs
-
-- **`Pipe.readAll` returns `Nil`.** Closing the pipe after that crashes Link. Read lines with `readUntil` instead.
-- **Reading or writing a file that isn't open** stops Link itself, and `rescue` can't catch it.
-- **A signature that Link can't read**, such as a default argument in `{ a = 1 | ... }`, stops Link the same way.
-
 ## Language
 
 - **A misspelled name is only an error when that line runs.** Fields of arguments with a declared type are checked earlier, when the program gets to the function. [`lk check`](check.md) finds most mistakes without running.

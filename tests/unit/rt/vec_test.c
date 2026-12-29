@@ -662,6 +662,25 @@ TEST str_alloc_from_file(void) {
     PASS();
 }
 
+TEST str_alloc_from_pipe(void) {
+    FILE *f = popen("printf 'one two'; printf ' three'", "r");
+    ASSERT(f != NULL);
+
+    vec_t *first = vec_str_alloc_from_file_until_char(f, ' ');
+    vec_t *rest = vec_str_alloc_from_file(f);
+    vec_t *nothing = vec_str_alloc_from_file(f);
+    pclose(f);
+
+    ASSERT_EQ(0, vec_str_cmp_cstr(first, "one "));
+    ASSERT_EQ(0, vec_str_cmp_cstr(rest, "two three"));
+    ASSERT_EQ(0, VEC_COUNT(nothing));
+
+    vec_free(first);
+    vec_free(rest);
+    vec_free(nothing);
+    PASS();
+}
+
 TEST str_alloc_from_file_until_char(void) {
     FILE *f = tmpfile();
     ASSERT(f != NULL);
@@ -957,6 +976,7 @@ SUITE(vec) {
     // string
     RUN_TEST(str_alloc_from_data);
     RUN_TEST(str_alloc_from_file);
+    RUN_TEST(str_alloc_from_pipe);
     RUN_TEST(str_alloc_from_file_until_char);
     RUN_TEST(str_alloc_from_file_with_length);
     RUN_TEST(str_alloc_from_file_until_charset);

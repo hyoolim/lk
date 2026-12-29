@@ -541,7 +541,7 @@ pipe.readUntil(0c\n)                # => "hello\n"
 pipe.close!
 ```
 
-It has `open('r')` or `open('w')`, `read`, `readUntil`, `write`, `flush!` and `close!`. Read line by line with `readUntil`, since [`readAll` doesn't work here](limits.md#library).
+It has `open('r')` or `open('w')`, `read`, `readUntil`, `readAll`, `write`, `flush!` and `close!`. `readAll` gives what's left. `close!` waits for the command to end, and raises an error if it failed.
 
 ## Environment
 

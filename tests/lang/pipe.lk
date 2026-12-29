@@ -1,0 +1,44 @@
+include('tester.lk')
+Tester.new('Pipe').do {
+
+error := { block | rescue { e | e.message }; block(); 'no error' }
+open := { command, mode | p := Pipe.new; p.init!(command); p.open(mode); p }
+closed := "Cannot use something that isn't open"
+
+# Reading
+p := open('printf abcdef,gh.ij', 'r')
+.test('read a length', p.read(2), 'ab')
+.test('read until a character', p.readUntil(0cd), 'cd')
+.test('read until one of many', p.readUntil('.,'.toCharacterSet), 'ef,')
+.test('read the rest', p.readAll, 'gh.ij')
+.test('read all at the end', p.readAll, '')
+.test('read until at the end', [p.readUntil(0cd), p.readUntil('.,'.toCharacterSet)], [Nil, Nil])
+.test('close', error { p.close! }, 'no error')
+.test('read after closing', error { p.readAll }, closed)
+.test('close and flush twice', error { p.close!; p.flush! }, 'no error')
+
+long := open("yes 0123456789 | head -n 20000", 'r')
+.test('read more than fits in a pipe', long.readAll.size, 220000)
+long.close!
+
+# Writing
+name := VirtualMachine.system2('mktemp').trim
+out := open("cat >'" ++ name ++ "'", 'w')
+out.write('one ')
+out.write('two')
+out.flush!
+.test('close waits for the command', error { out.close! }, 'no error')
+file := File.new(name)
+file.open('r')
+.test('what was written', file.readAll, 'one two')
+file.close!
+VirtualMachine.system('rm', name)
+
+# Commands that fail
+.test('failed command', error { open('exit 3', 'r').close! }, 'The command of the pipe failed with status 3')
+.test('stopped command', error { open('kill -9 $$', 'r').close! }, 'The command of the pipe was stopped by signal 9')
+.test('closed after failing', error { f := open('exit 3', 'r'); error { f.close! }; f.close! }, 'no error')
+.test('mode that is unknown', error { open('true', 'zz') }, 'Invalid argument')
+.test('without a command', error { Pipe.new.open('r') }, 'Cannot open a pipe without a command')
+
+}

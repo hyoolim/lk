@@ -1,5 +1,6 @@
 #include "lib.h"
 #include <errno.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 // type
@@ -19,8 +20,22 @@ void lk_pipe_close(lk_obj_t *self) {
         // It's closed even if that fails, and can't be closed again
         LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"))->ptr = NULL;
 
-        if (pclose(fd) != 0)
+        int status = pclose(fd);
+
+        if (status == -1)
             lk_vm_raise_errno(VM);
+
+        if (status != 0) {
+            char how[40];
+
+            if (WIFSIGNALED(status))
+                snprintf(how, sizeof(how), "was stopped by signal %i", WTERMSIG(status));
+
+            else
+                snprintf(how, sizeof(how), "failed with status %i", WEXITSTATUS(status));
+
+            lk_vm_raise_cstr(VM, "The command of the pipe %s", lk_str_new_from_cstr(VM, how));
+        }
     }
 }
 

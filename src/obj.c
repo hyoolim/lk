@@ -450,8 +450,7 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
         }
 
     } else {
-        printf("type mismatch!\n");
-        exit(EXIT_FAILURE);
+        lk_vm_raise_cstr(vm, "Cannot assign a value of another type than what was declared");
     }
 }
 

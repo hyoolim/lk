@@ -130,6 +130,60 @@ printf "gibo 1\nprogram infra.lk\nseed 1\ncode\n    defaults { disk = 40 }\n    
 replay '' 'text	changed while running'
 name=page
 
+# One Link that stays there gives the same as a new one every time, also when
+# only some pages are asked for. The words that changed show which page is from
+# before
+cat >many.lk <<'END'
+include('app/play.lk')
+save := { name, text | file := File.new(name); file.open('w'); file.write(text); file.close! }
+go := { change, want, is_edited |
+    save('change', change)
+    save('want', want)
+    writeLine("asked\t", want)
+    Play.run(['app/languages', 'old.gibo', 'change', 'new.gibo', 'code.lk', 'what', is_edited ? 'edited' ! '', 'want'])
+    save('old.gibo', Replay.read_file('new.gibo'))
+}
+go('', 'pages 0 1', False)
+code := Replay.read_file('code.lk')
+go('', 'pages 2 3', False)
+go("keep 2\nclick 9 Buy {\"what\":\"latte\"}", 'pages -2 -1', False)
+go("click 10 Buy {\"what\":\"latte\"}", 'pages -2 -1', False)
+save('code.lk', code.replace('price = 5,', 'price = 9,'))
+go('', 'pages 1', True)
+go('', 'notes', True)
+go('from 3', 'pages 3', True)
+go("from 0\nwithout 2", 'pages 3', True)
+save('code.lk', code.replace('page {', 'page { nope'))
+go('', 'pages 0', True)
+save('code.lk', code)
+go('without 2', 'pages 3', True)
+END
+# A page that changes a variable while it's drawn needs every page before it
+sed 's/^    page {/    seen := 0\n    page {\n      seen += 1; p("seen ", seen)/' "$playground/examples/page.gibo" | sed "s/\"seen \"/'seen '/" >old.gibo
+rm -f what
+printf 'pages 3\n' >want
+: >change
+"$lk" -l "$lib" "$dir/app/main.lk" "$dir/app/languages" old.gibo change new.gibo code.lk what '' want >out 2>&1
+grep -q '^text	seen 4' out || { echo 'FAILED: a drawing that counts missed some'; cat out; exit 1; }
+
+cp "$playground/examples/page.gibo" old.gibo
+"$lk" -l "$lib" many.lk >out 2>&1
+asked=$(grep -c '^asked' out)
+[ "$asked" = 10 ] || { echo 'FAILED: one Link for many runs stopped'; cat out; exit 1; }
+one_run() {
+    awk -v n="$1" '$1 == "asked" { i++; next } i == n' out
+}
+one_run 4 >four
+[ "$(sed -n 's/^text	\(.*\)	new$/\1/p' four | tr '\n' ' ')" = '●●○○ latte $10 ●○○○ latte $15 ' ] || { echo 'FAILED: a page is from other steps'; cat four; exit 1; }
+[ "$(grep -c '^step		later' four)" = 2 ] || { echo 'FAILED: it drew other pages than asked for'; exit 1; }
+one_run 5 | grep -q '^text	\$9	different' || { echo 'FAILED: other code gives the same page'; exit 1; }
+one_run 5 | grep -q '^note' && { echo 'FAILED: notes that nobody asked for'; exit 1; }
+one_run 6 | grep -q '^note	In the end total is 27 and was 15' || { echo 'FAILED: no notes'; one_run 6; exit 1; }
+one_run 7 | grep -q '^text	\$19	different' || { echo 'FAILED: wrong page from step 3 on'; one_run 7; exit 1; }
+one_run 8 | grep -q '^text	\$18	different' || { echo 'FAILED: wrong page without step 2'; one_run 8; exit 1; }
+one_run 9 | grep -q '^stopped	page.lk stopped at the start' || { echo 'FAILED: a mistake was not found'; one_run 9; exit 1; }
+one_run 10 | grep -q '^text	\$15' || { echo 'FAILED: a mistake stays'; one_run 10; exit 1; }
+
 # A page can use the elements of HTML, but only where the standard has them
 page() {
     printf 'gibo 1\nprogram page.lk\nseed 1\ncode\n    section := 5\n    page {\n      %s\n    }\nstart 0\n' "$1" >old.gibo
@@ -344,7 +398,7 @@ unmistaken() {
     "$lk" -l "$lib" check "$@" >"$(basename "$last").check" 2>&1 &
 }
 with="--with $playground/draw.lk --with $playground/looks.lk --with $playground/play-looks.lk"
-for last in live main draw looks warnings; do unmistaken "$playground/$last.lk"; done
+for last in live main play draw looks warnings; do unmistaken "$playground/$last.lk"; done
 for last in app bee game infra page; do unmistaken $with "$playground/languages/$last.lk"; done
 wait
 for last in expenses.lk rates.lk; do unmistaken $with --words "$playground/languages/app.lk" "$playground/examples/$last"; done

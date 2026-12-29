@@ -42,7 +42,7 @@ In the bee game, the rules are the variables at the top: gravity, lift, speed an
 
 The JavaScript in the page only handles the screen and input. Everything you do becomes a line of text, and Link decides what it means.
 
-For the playground, every change runs the program again from the start. Loading Link and its libraries takes longer than most programs, so the page does that once, keeps a copy of the memory, and goes back to it before each run. `playground/main.lk` reads the recording, applies the change and prints what to show. The changes are:
+For the playground, every change runs the program again from the start. `playground/play.lk` reads the recording, applies the change and prints what to show. The page starts Link once and calls `Play.run` for each change. `playground/main.lk` does the same from the command line, and the tests use that. The changes are:
 
 | Change | Meaning |
 | --- | --- |
@@ -56,14 +56,30 @@ For the playground, every change runs the program again from the start. Loading 
 | `clear` | Removes everything you did |
 | `seed n` | Other random numbers |
 | `now time` | Moves the whole recording so that its last step is at this time |
-| `quick` | Skips the comparing, while a number is dragged |
 | `renew` | For an example that nobody edited, takes the newer code of the page |
+
+### The loop
+
+What you did plays over and over, with a pointer that presses each button. A change to the code doesn't start it again. The old version keeps playing until the new one is ready, and that one goes on from the same moment.
+
+Drawing a page takes about ten times as long as doing a step. So the page asks for what it needs first, in `want.txt`:
+
+| Line | Meaning |
+| --- | --- |
+| `pages 0 3 4` | Only draw these steps. `-1` is the last one |
+| `notes` | Draw everything, and say what's different in words |
+
+First it's the moment on the screen, then the steps after it, and the notes at the end. Link also remembers the drawings from the last run, and uses them again if the code and every step up to there are the same.
+
+A language can only leave out drawings if it sets `Drawing.can_skip = True`, and `page.lk` does. If the program changes a variable of its own while it's being drawn, Link notices and draws every page. The games have all their moments in one drawing, so they always draw.
+
+On a page, long waits between two steps are shortened, since nothing happens in them. Pressing a button takes over from the moment that you see, and Undo brings the steps back that this replaced. If someone's device is set to reduce motion, the loop starts paused.
 
 ### How it was and how it is now
 
 There are two things you can change about what happened: the code, and which steps there were. The recording stays the way it was, with the code from then. What's different is kept next to it, in `code.lk` and `what.txt`, which has lines such as `from 3` and `without 2 4`.
 
-Link makes a [past](record-and-replay.md#a-past-as-a-value) of each, runs both, and prints two sets of drawings with a line for every difference. The page puts them side by side. Without a difference there's one run, and the words that a step changed are marked as `new`, which the page shows in yellow. Games don't have that. The top of `main.lk` lists what it prints.
+Link makes a [past](record-and-replay.md#a-past-as-a-value) of each, runs both, and prints two sets of drawings with a line for every difference. The page puts them side by side. Without a difference there's one run, and the words that a step changed are marked as `new`, which the page shows in yellow. Games don't have that. The top of `play.lk` lists what it prints.
 
 ### Warnings while you edit
 

@@ -1,6 +1,6 @@
 // Lets a page keep Link running, since main() ends when its script does. The tracker calls live_start() once, and then
-// live_send() after writing a command for live.lk to /in. The playground calls play_start() and keeps a copy of the
-// memory after that, so that every play_run() can begin from there
+// live_send() after writing a command for live.lk to /in. The playground calls play_start() once, and then play_run()
+// after writing the files that play.lk reads
 #include "lib.h"
 #include <emscripten.h>
 
@@ -35,17 +35,19 @@ EMSCRIPTEN_KEEPALIVE void check_run(void) {
     lk_vm_eval_str(vm, "App.of('/code.lk', Replay.read_file('/program').trim)");
 }
 
-// HTML takes longer to load than most programs take to run, and so does reading the rules of a property for the first time.
-// So this uses the ones that a page is likely to have
+// HTML takes longer to load than most programs take to run, and so does reading the rules of a property for the first
+// time. So this uses the ones that a page is likely to have
 EMSCRIPTEN_KEEPALIVE void play_start(void) {
     start("HTML; CSS; Language; CSS.inline { background = hsl(0, 0.percent, 0.percent); color = 'white'; "
           "border = [1.px, 'solid', 'white']; border_radius = 1.px; padding = 1.px; margin = 1.px; font_size = 1.px; "
-          "opacity = 1; flex = 1; gap = 1.px; align_content = 'start' }");
+          "opacity = 1; flex = 1; gap = 1.px; align_content = 'start' }; include('/playground/play.lk')");
 }
 
+// What it drew stays for the next one, so only what's new has to be done
 EMSCRIPTEN_KEEPALIVE void play_run(int is_edited) {
-    lk_vm_eval_str(vm, is_edited ? "Global.args := ['/playground/languages', '/old.gibo', '/change', '/new.gibo', "
-                                   "'/code.lk', '/what', 'edited']; include('/playground/main.lk')"
-                                 : "Global.args := ['/playground/languages', '/old.gibo', '/change', '/new.gibo', "
-                                   "'/code.lk', '/what']; include('/playground/main.lk')");
+    lk_vm_eval_str(vm,
+                   is_edited ? "Play.run(['/playground/languages', '/old.gibo', '/change', '/new.gibo', '/code.lk', "
+                               "'/what', 'edited', '/want'])"
+                             : "Play.run(['/playground/languages', '/old.gibo', '/change', '/new.gibo', '/code.lk', "
+                               "'/what', '', '/want'])");
 }

@@ -22,7 +22,7 @@ emcc -O3 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I
     --embed-file "$root/stdlib/Check.lk@/stdlib/Check.lk" \
     --embed-file "$root/stdlib/CSS.lk@/stdlib/CSS.lk" \
     --embed-file "$here/warnings.lk@/playground/warnings.lk" \
-    --embed-file "$here/main.lk@/playground/main.lk" \
+    --embed-file "$here/play.lk@/playground/play.lk" \
     --embed-file "$here/live.lk@/playground/live.lk" \
     --embed-file "$here/draw.lk@/playground/draw.lk" \
     --embed-file "$here/languages@/playground/languages"

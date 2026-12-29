@@ -252,7 +252,9 @@ Replay.extend {
         # the recorded code may not be what the step was made with.
         carry := { s, recorded |
             recorded = s.made_with ||| recorded
-            rules.size == 0 || (['click', 'do'].has?(s.kind).not?) ? s ! {
+
+            # Most of the time no rule is about it
+            ['click', 'do'].has?(s.kind).not? || (rules.any? { r | Replay.named?(s, r.at(0)) } .not?) ? s ! {
                 result := [s]
                 apply := { from |
                     seen := Map.new

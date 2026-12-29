@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Link live playground</title>
-<meta name="claude:search" content="An interactive playground for the Link programming language, running its real interpreter in the browser. Use a small shop page, change an infrastructure config or play a flying or jumping game, then drag numbers in the code and everything you did is replayed with the new values. Recordings can be saved and opened. White page with ultramarine accents, a code editor, a live result and a filmstrip of moments. Similar to a live coding or time travel debugging demo.">
+<meta name="claude:search" content="An interactive playground for the Link programming language, running its real interpreter in the browser. Use a small shop page, change an infrastructure config or play a flying or jumping game, and what you did plays in a loop. Drag numbers in the code while it plays, and the new version goes on from the same moment. Recordings can be saved and opened. White page with ultramarine accents, a code editor, a live result and a filmstrip of moments. Similar to a live coding or time travel debugging demo.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
 <style>
@@ -41,7 +41,11 @@ button,input{font:inherit;color:inherit}
 .two #stage{border-color:var(--blue)}
 .diff{text-decoration:underline 3px color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:.16em}
 .just{background:#ffe45c;color:#14110f;border-radius:2px;box-shadow:0 0 0 3px #ffe45c}
-.ghost{opacity:.3}.mini[hidden]{display:none}#player{display:flex;gap:8px;margin-top:10px}#player[hidden]{display:none}#time{flex:1;min-width:140px;height:44px;accent-color:var(--blue)}
+.ghost{opacity:.3}.mini[hidden]{display:none}#player{display:flex;gap:12px;margin-top:10px;align-items:center}#play{min-width:84px}#track{flex:1}#caption{display:block;font-size:14px;line-height:20px;height:20px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:8px}
+#line-of-time{position:relative}#time{display:block;width:100%;height:32px;margin:0;accent-color:var(--blue)}#ticks i{position:absolute;top:22px;width:2px;height:8px;margin-left:-1px;background:var(--soft)}#ticks .gone{opacity:.35}#ticks .cut-at{background:var(--blue);height:12px;width:4px;margin-left:-2px}
+#stages>div{position:relative}.pointer{position:absolute;left:0;top:0;pointer-events:none;z-index:2}.pointer[hidden]{display:none}.pointer svg{display:block;margin:-3px 0 0 -6px;fill:#14110f;stroke:#fff;stroke-width:1.6;filter:drop-shadow(0 1px 2px #0006);transform-origin:6px 3px;transition:transform .08s}.pointer.down svg{transform:scale(.82)}
+.pointer i{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;border:3px solid var(--blue);opacity:0}.stage .down{filter:brightness(.82);transform:translateY(1px)}
+#did-bar{margin:20px 0 8px;min-height:44px;justify-content:space-between}#did-bar .k{margin:0}#undo[hidden],#fresh[hidden]{display:none}
 h3.k{font:600 16px/1.3 Inter,sans-serif;margin:20px 0 8px}
 #log{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 10px}
 .fr{flex:none;width:158px;border:1px solid var(--line);border-radius:6px;background:var(--bg);position:relative}
@@ -80,7 +84,7 @@ a{color:var(--blue)}
 </style></head><body>
 <header>
 <h1 class="title">Change the code, or change what happened</h1>
-<p>Drag an underlined number, or leave out one of your steps. Link runs both versions of the same session, and you see them next to each other.</p>
+<p>What you did plays in a loop. Drag an underlined number while it plays, or leave out one of your steps, and you see both versions next to each other.</p>
 <div class="bar" role="tablist" aria-label="Example" id="kinds"></div>
 </header>
 <main>
@@ -105,13 +109,13 @@ a{color:var(--blue)}
 <div class="bar" id="decide" hidden><button class="ui" id="accept" type="button">Keep the new run</button><button class="ui" id="back" type="button">Undo changes</button></div>
 </div>
 <div id="stages">
-<div id="was-side" hidden><h2>What happened</h2><div id="was" class="stage" inert></div></div>
-<div id="now-side"><h2 id="now-title">Result</h2><div id="stage" class="stage"></div></div>
+<div id="was-side" hidden><h2>What happened</h2><div id="was" class="stage" inert></div><div class="pointer" id="was-pointer" hidden aria-hidden="true"><i></i><svg viewBox="0 0 24 24" width="28" height="28"><path d="M5 2.5v17l4.6-4.1 2.9 6.4 3-1.4-2.9-6.2h6.2z"/></svg></div></div>
+<div id="now-side"><h2 id="now-title">Result</h2><div id="stage" class="stage"></div><div class="pointer" id="stage-pointer" hidden aria-hidden="true"><i></i><svg viewBox="0 0 24 24" width="28" height="28"><path d="M5 2.5v17l4.6-4.1 2.9 6.4 3-1.4-2.9-6.2h6.2z"/></svg></div></div>
 </div>
+<div id="player"><button class="ui" id="play" type="button">Pause</button><div id="track"><span id="caption"></span><div id="line-of-time"><div id="ticks" aria-hidden="true"></div><input type="range" id="time" min="0" step="any" value="0" aria-label="Moment"></div></div><button class="ui" id="fresh" type="button" hidden>New game</button></div>
 <pre id="printed" hidden></pre>
-<div id="player" hidden><button class="ui" id="fresh" type="button">New game</button><button class="ui" id="play" type="button">Pause</button><input type="range" id="time" min="0" value="0" aria-label="Moment"></div>
 <ul id="notes" aria-label="What's different" hidden></ul>
-<h3 class="k">What you did</h3>
+<div class="bar" id="did-bar"><h3 class="k">What you did</h3><button class="ui" id="undo" type="button" hidden>Undo</button></div>
 <div id="log"></div>
 <form id="poke"><input id="line" aria-label="A line of Link to run inside the running program" autocomplete="off" spellcheck="false"><button class="ui">Run inside</button></form>
 <p class="hint" id="hint"></p>
@@ -133,7 +137,7 @@ a{color:var(--blue)}
 <p>This is Link’s own interpreter, compiled for the browser. What a button, a server or a wall looks like is written in Link too. JavaScript is the glue: it puts Link’s drawing on the screen, passes your clicks back and runs the editor.</p>
 <div class="need"><b>Record and replay</b><p>The recording format, sealed worlds, timers, running two versions, and finding what’s different.</p><i class="y">In Link</i></div>
 <div class="need"><b>Words and looks</b><p>page, server, tick and the rest are ordinary Link. The infrastructure example is a small language with its own rules, and they’re at the top of “How the words are made”.</p><i class="y">In playground/</i></div>
-<div class="need"><b>Every change starts over</b><p>Link reruns the program from the start each time, which is fast for short recordings.</p><i>Snapshots later</i></div>
+<div class="need"><b>Every change starts over</b><p>Link reruns the program from the start each time, and draws the moment you’re looking at first. That’s fast for short recordings.</p><i>Snapshots later</i></div>
 <div class="need"><b>Not possible yet</b><p>Bare words such as h1 "Hello" or padding 12.px. Link needs h1('Hello') and padding = 12.px.</p><i>Needs new syntax</i></div></section>
 </div>
 <script type="application/json" id="data">@@DATA@@</script>
@@ -141,8 +145,8 @@ a{color:var(--blue)}
 @@WARNINGS@@
 const $=i=>document.getElementById(i),EXAMPLES=JSON.parse($('data').textContent),KEY='link-playground-3';
 const ABOUT={
- page:['Web page','latte.price = 9','Press the shop’s buttons to add steps. Pick a step to go back to that moment. What it changed is yellow. Acting from an earlier step replaces the later ones.'],
- infra:['Infrastructure','db.count = 2','Each value says where it came from. The step above changed a disk while it ran. Change the code and see that it stays.'],
+ page:['Web page','latte.price = 9','What a step changed is yellow. Press the shop’s buttons to take over from the moment you see, and your new steps replace the later ones. Pause at a step to look around, or to let new code count from there.'],
+ infra:['Infrastructure','db.count = 2','Each value says where it came from. A step changed a disk while it ran. Change the code and see that it stays. Pause at a step to let new code count from there.'],
  bee:['Bee game','gravity = 0.6','Tap the picture or press space to flap. A tap takes over from that moment. Drag a rule to see the same flaps with both rules.'],
  game:['Jumping game','gravity = 0.3','The second wall is too high. Drag power until the same two jumps clear it. Space jumps too.']};
 const el=(tag,look,text)=>{const e=document.createElement(tag);if(look)e.className=look;if(text!=null)e.textContent=text;return e};
@@ -160,40 +164,52 @@ const codeOf=gibo=>(gibo.split('\ncode\n')[1]||'').split('\n').filter(l=>l.start
 const lastCode=gibo=>{const at=gibo.split(/^code [\d.]+\n/m);return at.length<2?codeOf(gibo):codeOf('\ncode\n'+at.at(-1).split(/^\S/m)[0])};
 const renew_code=(k,s)=>EARLIER.includes(hash(s.code??codeOf(s.gibo)))?{...s,code:codeOf(EXAMPLES[k].gibo),change:'renew\n'+s.change}:s;
 for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?renew_code(k,{change:'',what:'',...saved[k]}):fresh(k);
-let kind='page',tab='link',shown=null,sel=null,moment=0,playing=true,held=false,ended=0;
+let kind='page',tab='link',shown=null,moment=0,playing=true,held=false,ended=0;
 
-// Link starts anew for every run, in a worker so that a loop can't freeze the page. Loading its
-// libraries takes longer than running a program, so the memory goes back to how it was after that
-const runner=`const make=async()=>{const link={out:[]},print=s=>link.out.push(s);link.m=await LinkVM({print,printErr:s=>print('stopped\\t'+s)});link.m.FS.writeFile('/playground/play-looks-made.lk',PLAY_LOOKS);link.m._play_start();link.memory=link.m.HEAPU8.slice();return link};let next=make();
+// Link stays there between runs and remembers what it drew. It's in a worker, so that a loop can't
+// freeze the page, and starts over after a crash
+const runner=`const make=async()=>{const link={out:[]},print=s=>link.out.push(s);link.m=await LinkVM({print,printErr:s=>print('stopped\\t'+s)});link.m.FS.writeFile('/playground/play-looks-made.lk',PLAY_LOOKS);link.m._play_start();return link};let next=make();
 onmessage=async e=>{let out=[],files={},link;try{link=await next;const{FS}=link.m;out=link.out=[];
 for(const f of['/new.gibo','/code.lk','/what'])try{FS.unlink(f)}catch{}
 for(const f in e.data)FS.writeFile(f,e.data[f]);
 try{link.m._play_run('/code.lk' in e.data?1:0)}catch(x){link=null;if(x?.name!=='ExitStatus')throw x}
 for(const f of['/new.gibo','/code.lk','/what'])try{files[f]=FS.readFile(f,{encoding:'utf8'})}catch{}}catch(x){link=null;out.push('stopped\\t'+x)}
-postMessage({out,files});if(link){link.m.HEAPU8.set(link.memory);link.m.HEAPU8.fill(0,link.memory.length)}else next=make()};
+postMessage({out,files});if(!link||link.m.HEAPU8.length>4e8)next=make()};
 next.then(()=>postMessage(0),()=>postMessage(0))`;
-let drag=null,worker,url,ready,busy=false,again=false;
+let drag=null,worker,url,ready,busy=false;
 const start=()=>ready=new Promise((ok,no)=>{worker=new Worker(url);worker.onmessage=ok;worker.onerror=()=>no(Error('The worker failed'))});
 const ask=files=>new Promise(ok=>{const stop=setTimeout(()=>{worker.terminate();start();ok({out:['stopped\tStopped after 10 seconds. The program may never finish.'],files:{}})},10000);
  worker.onmessage=e=>{clearTimeout(stop);ok(e.data)};worker.postMessage(files)});
-const call=async s=>{await ready;return ask({'/old.gibo':s.gibo,'/change':s.change+(drag?.moved?'quick\n':''),'/what':s.what,...s.code==null?{}:{'/code.lk':s.code}})};
-const run=async()=>{if(!url)return;if(busy){again=true;return}busy=true;const k=kind,s=state[k],{code,change}=s,began=performance.now();
- try{const{out,files}=await call(s);
-  // Without a new recording Link didn't get to the end, so keep the change for the next run
-  if(files['/new.gibo']&&state[k]===s){s.gibo=files['/new.gibo'];s.change=s.change.slice(change.length);s.what=files['/what'];if(s.code===code)s.code=files['/code.lk']}
-  try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}
-  if(k===kind&&state[k]===s)show(out,performance.now()-began)}
- catch(e){say('Link could not start here: '+(e.message||e),1)}
- busy=false;if(again){again=false;run()}else held=false};
-const edit=code=>{if(code===text())return;if(once()){moment=0;playing=true}state[kind].code=code;paint();run()};
+const call=async(s,want)=>{await ready;return ask({'/old.gibo':s.gibo,'/change':s.change,'/what':s.what,'/want':want,...s.code==null?{}:{'/code.lk':s.code}})};
 
-// Reads what Link printed. Lines that draw are explained in draw.lk, and the others in main.lk
+// Drawing is what takes long, so Link first draws the moment on the screen, then what comes next, and
+// says what's different in words at the end. Until something is drawn, the drawing from before is there
+// The last drawing of a game has every moment in it
+const is_game=()=>/^(bee|game)$/.test(kind);
+const wanted=s=>{if(!shown||shown.version!==s.version)return'pages '+(is_game()?'0 -1':land?'-2 -1':[...drag?[]:[0],now_at(),now_at()+1].join(' '));
+ const all=shown.now.length,from=now_at(),miss=[];for(let j=0;j<all&&!shown.is_game;j++){const i=(from+j)%all;if(i<shown.good&&(!shown.now[i]||shown.now[i].late)||shown.was&&i<shown.was_good&&(!shown.was[i]||shown.was[i].late))miss.push(i)}
+ if(miss.length)return'pages '+miss.slice(0,drag?2:4).join(' ');if(shown.was&&!shown.has_notes&&!drag)return'notes'};
+const run=async()=>{if(!url||busy)return;busy=true;
+ for(let want,before;want=wanted(state[kind]);){const k=kind,s=state[k],{code,change,version}=s,began=performance.now(),key=[k,version,want]+'';
+  // Asking the same twice gives the same, such as when the program can't start
+  if(key===before)break;before=key;
+  try{const{out,files}=await call(s,want);
+   // Without a new recording Link didn't get to the end, so keep the change for the next run
+   if(files['/new.gibo']&&state[k]===s){s.gibo=files['/new.gibo'];s.change=s.change.slice(change.length);s.what=files['/what'];if(s.code===code)s.code=files['/code.lk']}
+   try{localStorage.setItem(KEY,JSON.stringify(state,(k,v)=>/^(version|undo)$/.test(k)?undefined:v))}catch{}
+   if(k===kind&&state[k]===s)show(out,performance.now()-began,version,want)}
+  catch(e){say('Link could not start here: '+(e.message||e),1);break}}
+ busy=held=false;land=''};
+const changed=()=>{const s=state[kind];s.version=(s.version||0)+1;run()};
+const edit=code=>{if(code===text())return;state[kind].code=code;if(rests){rests=false;playing=true}paint();changed()};
+
+// Reads what Link printed. Lines that draw are explained in draw.lk, and the others in play.lk
 const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],end:'',error:null};let open=[],steps=[],which;
  for(const l of out){const[word,...p]=l.split('\t');
   if(word==='program')r.program=p[0].replace('.lk','');
-  else if(word==='did')r.did.push({kind:p[0],time:+p[1],name:p[2],how:p[3]});
+  else if(word==='did')r.did.push({kind:p[0],time:+p[1],name:p[2],how:p[3],text:p[4]});
   else if(word==='run')steps=r.runs[which=p[0]]=[];
-  else if(word==='step'){open=[{children:[],different:!!p[0]}];steps.push(open[0])}
+  else if(word==='step'){open=[{children:[],different:!!p[0]}];steps.push(p[1]?null:open[0])}
   else if(word==='open'){const e={line:p[0],tag:p[1],look:p[2],values:p.slice(3),children:[]};open.at(-1)?.children.push(e);open.push(e)}
   else if(word==='text')open.at(-1)?.children.push(p[1]?{words:p[0],how:p[1]}:p[0]);
   else if(word==='close')open.pop();
@@ -201,13 +217,21 @@ const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],end:'',error:null}
   else if(word==='note')r.notes.push(p[0]);
   else if(word==='done')r.end=p[0];
   else if(word==='stopped')r.error??=p.filter(x=>x).join('\n').replace(/^\S+:\d+: \w+: /,'Link stopped: ')}
- if(!r.end&&!r.error)r.error='Link stopped: '+(out.find(l=>l.startsWith('* text: '))||'it gave no reason').replace('* text: ','');
- r.steps=r.runs.now||[];r.was=r.runs.was;return r};
-const show=(out,ms)=>{const r=parse(out),n=r.did.filter(d=>/click|do|run/.test(d.kind)).length;
- r.good=r.steps.length;r.marks=(state[kind].what.match(/^from (\d+)/m)||[,0])[1];const blank=!r.steps[r.good-1]?.children.length;paint(+/\(line (\d+)\)/.exec(r.error)?.[1]);
- if(r.error)say(r.error,1);else say(`Replayed ${n} ${n===1?'step':'steps'}${r.was?' in both versions':''} in ${Math.round(ms)} ms`+({same:', and everything came out as recorded',differs:'. Some words on the page are different from when you recorded it'}[r.end]||''));
- $('stage').classList.toggle('stale',blank);dial(r);if(blank)return;
- shown=r;if(sel>=r.good)sel=null;$('printed').hidden=!r.printed.length;$('printed').textContent=r.printed.join('\n');$('gibo').value=state[kind].gibo;draw()};
+ if(!r.end&&!r.error)r.error='Link stopped: it gave no reason';
+ r.now=r.runs.now||[];r.was=r.runs.was;return r};
+const show=(out,ms,version,want)=>{const r=parse(out),old=shown,is_more=!!old&&old.version===version,n=r.did.filter(d=>/click|do|run/.test(d.kind)).length;
+ r.version=version;r.good=r.now.length;r.was_good=r.was?.length;r.ms=is_more?old.ms:ms;r.marks=+(state[kind].what.match(/^from (\d+)/m)||[,0])[1];
+ if(want==='notes')r.has_notes=true;else if(is_more){r.has_notes=old.has_notes;r.notes=old.notes}
+ paint(+/\(line (\d+)\)/.exec(r.error)?.[1]);
+ if(r.error)say(r.error,1);else say(`Replayed ${n} ${n===1?'step':'steps'}${r.was?' in both versions':''} in ${Math.round(r.ms)} ms`+({same:', and everything came out as recorded',differs:'. Some words on the page are different from when you recorded it'}[r.end]||''));
+ // New code that can't start leaves the old run on the screen
+ if(!r.good){$('stage').classList.add('stale');if(old){old.version=version;old.good=0;old.error=r.error;old.has_notes=true;old.was_good=0;dial(old)}land='';return}
+ const steps=r.did.filter(d=>d.kind!=='end').length+(r.good>r.did.length?1:0),fill=(now,before)=>{for(let i=0;i<Math.max(steps,now.length);i++)if(!now[i]&&before?.[i])now[i]=is_more&&!before[i].late?before[i]:{...before[i],late:true,different:false}};
+ const fresh=r.now.map(p=>!!p);
+ fill(r.now,old?.now);if(r.was)fill(r.was,old?.was||old?.now);
+ r.is_game=is_game();shown=r;times=make_times(r);$('printed').hidden=!r.printed.length;$('printed').textContent=r.printed.join('\n');$('gibo').value=state[kind].gibo;
+ const is_newest=version===state[kind].version;if(land){const last=times.at(-1),was_on=playing||rests;picked=null;moment=land==='end'?last+.5:Math.max(0,last-.7);playing=land!=='end';rests=!playing&&was_on&&!calm;if(is_newest)land=''}
+ if(is_newest)held=false;is_more?draw_more(fresh):draw()};
 
 // Puts a drawing on the screen. Only these can come from Link, since a recording may be someone else's
 const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h[2-6]|p|span|button|article|aside|blockquote|br|caption|code|dd|del|details|dl|dt|em|figcaption|figure|footer|header|hr|ins|kbd|li|mark|ol|pre|section|small|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|ul)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/;
@@ -215,64 +239,115 @@ const build=n=>{if(typeof n==='string')return n;if(n.words)return el('span',n.ho
  const own=n.values.indexOf('style'),css=own>=0&&own%2===0?n.values[own+1]:'';if(css&&!/url|image|\\/i.test(css))e.style.cssText=css;if(/^p\d+$/.test(n.look))e.setAttribute('class',n.look);if(+n.line)e.dataset.line=n.line;
  for(let i=0;i<n.values.length;i+=2){const[k,v]=n.values.slice(i,i+2);if(VALUE.test(k))e.setAttribute(k,v);else if(/^(open|colspan|rowspan|title|lang|aria-[a-z]+)$/.test(k))e.setAttribute(k,v);else if(/^(click|frames|seconds|from|until|once|ghost)$/.test(k))e.dataset[k]=v}
  e.append(...n.children.map(c=>svg&&c.words?c.words:build(c)));return e};
-const mover=()=>$('stage').querySelector('[data-frames]'),frames=()=>mover()?.dataset.frames.split(' ')||[],length=()=>Math.max(0,...[...$('stages').querySelectorAll('[data-frames]')].map(e=>e.dataset.frames.split(' ').length));
-const once=()=>mover()?.dataset.once;
-const place=()=>{$('stages').querySelectorAll('[data-frames]').forEach(e=>{const all=e.points??=e.dataset.frames.split(' ').map(p=>p.split(',').map(Number)),i=Math.floor(moment),a=all[Math.min(i,all.length-1)],b=all[Math.min(i+1,all.length-1)];
-  e.setAttribute('transform',`translate(${a.map((v,j)=>v+(b[j]-v)*(moment-i))})`)});
- $('stages').querySelectorAll('[data-from]').forEach(e=>e.style.display=moment>=e.dataset.from&&moment<+e.dataset.until+1?'':'none');
- $('time').value=moment;$('play').textContent=playing?'Pause':'Play';if(here()!==aim)dial(shown)};
-const draw=()=>{const at=sel??shown.good-1,scroll=$('log').scrollLeft,many=$('log').children.length,since=shown.did[0].time;
- $('stage').replaceChildren(...shown.steps[at].children.map(build));
- $('was-side').hidden=!shown.was;$('stages').classList.toggle('two',!!shown.was);$('now-title').textContent=shown.was?'With your changes':'Result';
- $('was').replaceChildren(...(shown.was?(sel==null?shown.was.at(-1):shown.was[at]??shown.was.at(-1))?.children||[]:[]).map(build));
+const mover=()=>$('stage').querySelector('[data-frames]'),once=()=>mover()?.dataset.once;
+
+// The timeline, in seconds since the start. A game has every moment of it. On a page nothing happens
+// between two steps, so a long wait is shortened, and there's always time to see where the pointer goes
+let times=[0];const HOLD=1.8,GAME_HOLD=1.2;
+const make_times=r=>{const did=r.did.filter(d=>d.kind!=='end');let at=0;
+ return did.map((d,i)=>r.is_game?d.time-did[0].time:i?at+=Math.min(did.length>16?1.1:1.7,Math.max(.95,d.time-did[i-1].time)):0)};
+const frame_count=()=>Math.max(0,...[...$('stages').querySelectorAll('[data-frames]')].map(e=>e.dataset.frames.split(' ').length));
+const length=()=>shown?.is_game&&mover()?(frame_count()-1)*mover().dataset.seconds:times.at(-1)+HOLD/2;
+// The step that was last at this moment. After the end it's the one that new code from now on makes
+const now_at=()=>{let i=times.length-1;while(i>0&&times[i]>moment+.001)i--;return i};
+const page_of=(list,i)=>shown.is_game?list?.findLast(p=>p?.children.length):list?.[i]??list?.findLast(p=>p);
+let on=-1;
+const place=()=>{if(!shown)return;const i=now_at(),m=mover();if(i!==on)shown.is_game?name_step(i):draw_step(i);
+ if(m){$('stages').querySelectorAll('[data-frames]').forEach(e=>{const all=e.points??=e.dataset.frames.split(' ').map(p=>p.split(',').map(Number)),f=moment/e.dataset.seconds,j=Math.min(Math.floor(f),all.length-1),a=all[j],b=all[Math.min(j+1,all.length-1)];
+   e.setAttribute('transform',`translate(${a.map((v,k)=>v+(b[k]-v)*Math.min(1,f-j))})`)});
+  const f=moment/m.dataset.seconds;$('stages').querySelectorAll('[data-from]').forEach(e=>{const is_last=+e.dataset.until>=frame_count()-1;e.style.display=f>=+e.dataset.from-.001&&(is_last||f<+e.dataset.until+1)?'':'none'})}
+ $('time').max=length();$('time').value=moment;$('play').textContent=playing?'Pause':'Play';sides.forEach(point);if(here()!==aim)dial(shown)};
+
+// The pointer goes to the button of the next step and presses it. It only depends on the moment, so it
+// can go back too. A step that isn't pressed anywhere, such as a line of code, has no pointer
+const sides=['stage','was'].map(id=>({id,x:null,y:null,step:-1}));
+const button_of=(side,d)=>{const all=[...$(side.id).querySelectorAll('[data-click]')].filter(b=>b.dataset.click===d.text);return all.find(b=>b.tagName==='BUTTON')||all[0]};
+const middle=(side,b)=>{const a=b.getBoundingClientRect(),o=$(side.id).parentElement.getBoundingClientRect();return[a.left-o.left+Math.min(a.width*.62,a.width-14),a.top-o.top+a.height*.6]};
+const is_press=d=>d&&/^(click|do)$/.test(d.kind)&&!/out|missed/.test(d.how);
+const point=side=>{const e=$(side.id+'-pointer'),box=$(side.id).parentElement,i=now_at(),n=i+1<times.length&&is_press(shown.did[i+1])?i+1:0;
+ if(side.id==='was'&&!shown.was){e.hidden=true;return}
+ const key=i+' '+shown.version+' '+box.offsetWidth+' '+box.offsetHeight+' '+drawn;
+ if(side.key!==key){if(side.step!==i&&side.at)side.start=side.at;side.step=i;side.key=key;side.is_down=null;const from=is_press(shown.did[i])&&button_of(side,shown.did[i]);if(from)side.start=middle(side,from);side.start??=[box.offsetWidth*.6,box.offsetHeight*.85];side.button=n?button_of(side,shown.did[n]):null;side.to=side.button?middle(side,side.button):null}
+ const left=n?times[n]-moment:9,since=moment-times[i],way=Math.min(.8,n?times[n]-times[i]:.8),u=side.to?Math.min(1,Math.max(0,1-(left-.16)/(way-.16||1))):0,c=u*u*(3-2*u);
+ side.at=side.to?side.start.map((v,j)=>v+(side.to[j]-v)*c):side.start;const is_after=i&&is_press(shown.did[i])&&since<.45;
+ e.hidden=!side.to&&!is_after;if(side.is_down!==(left<.14)){side.is_down=left<.14;side.button?.classList.toggle('down',side.is_down)}
+ e.style.transform=`translate(${side.at[0]}px,${side.at[1]}px)`;e.classList.toggle('down',left<.14);
+ const ring=e.firstElementChild;ring.style.opacity=is_after?1-since/.45:0;ring.style.transform=`translate(${is_after&&side.start?side.start[0]-side.at[0]:0}px,${is_after&&side.start?side.start[1]-side.at[1]:0}px) scale(${.4+since*3})`};
+
+let drawn=0;const cards=[];
+const draw_step=i=>{on=i;drawn++;const p=page_of(shown.now,i);$('stage').replaceChildren(...(p?.children||[]).map(build));$('stage').classList.toggle('stale',!!shown.error&&i>=shown.good);
+ $('was').replaceChildren(...(shown.was?page_of(shown.was,i===times.length-1?shown.was.length-1:i)?.children||[]:[]).map(build));
  // In a game, how it was is also behind the new one
  const real=$('stage').querySelector('[data-ghost]');real?.before(...[...$('was').querySelectorAll('[data-ghost]')].map(e=>{const g=e.cloneNode(true);g.classList.add('ghost');return g}));
- $('player').hidden=!mover();$('fresh').hidden=!once();$('time').max=Math.max(0,length()-1);moment=Math.min(moment,Math.max(0,length()-1));place();
- $('log').replaceChildren(...shown.did.flatMap((d,i)=>{if(d.kind==='end')return[];const s=d.time-since,out=d.how==='out',f=el('div','fr'+(i===at?' on':'')+(i>shown.good?' off':'')+(out?' out':'')),b=el('button','go'),m=el('span','mini'),view=el('div');
-  const when=!i?'':(s<60?+s.toFixed(1)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h')+' after the start',bad=i===shown.good&&shown.error,note=bad?'Stopped here':out?'Left out':d.how==='missed'?'Nothing listens to it':shown.steps[i]?.different?'Different now':'';
-  view.inert=true;if(i<shown.good)view.append(...shown.steps[i].children.map(build));m.append(view);const still=shown.steps[i]?.children.length;m.hidden=!still;
-  b.type='button';b.append(el('span','cap',i?d.name.replace(/^# /,''):'Start'),el('span','ask'+(bad?' bad':note==='Different now'?' new':''),note||when),m);b.onclick=()=>{if(i>=shown.good)return;if(still){sel=i;draw();dial(shown)}else{playing=false;moment=s/mover().dataset.seconds;place()}};f.append(b);
-  if(i&&!/code|reply/.test(d.kind)){const x=el('button','x',out?'↺':'×');x.type='button';x.setAttribute('aria-label',(out?'Put back ':'Leave out ')+d.name);x.onclick=()=>turn('without '+i);f.append(x)}
-  return+shown.marks===i&&i?[cut(),f]:[f]}));
- if(+shown.marks>=count(shown)+1)$('log').append(cut());
- $('log').scrollLeft=shown.error?($('log').children[shown.good]?.offsetLeft??1e5)-$('log').offsetLeft-60:$('log').children.length>many&&!shown.was?1e5:scroll};
+ name_step(i)};
+const name_step=i=>{on=i;const d=shown.did[i];$('caption').textContent=i?`${i} of ${times.length-1}: ${d.name.replace(/^# /,'')}${d.how==='out'?', left out':''}`:'Start';
+ cards.forEach((c,j)=>c?.card.classList.toggle('on',j===i));const c=cards[i]?.card,log=$('log');
+ if(c&&!log.matches(':hover')){const x=c.offsetLeft-log.offsetLeft;if(x<log.scrollLeft||x+c.offsetWidth>log.scrollLeft+log.clientWidth)log.scrollTo({left:x-60,behavior:calm?'auto':'smooth'})}};
+const draw=()=>{$('was-side').hidden=!shown.was;$('stages').classList.toggle('two',!!shown.was);$('now-title').textContent=shown.was?'With your changes':'Result';
+ if(wide!==$('stage').offsetWidth){wide=$('stage').offsetWidth;tall=0}make_room([...shown.now,...shown.was||[]]);
+ moment=Math.min(moment,Math.max(length(),shown.is_game?1e9:0));draw_step(now_at());moment=Math.min(moment,length());$('fresh').hidden=!once();cards.length=0;
+ $('log').replaceChildren(...shown.did.flatMap((d,i)=>{if(d.kind==='end')return[];const f=make_card(d,i);return shown.marks===i&&i?[cut(),f]:[f]}));if(shown.marks>=count(shown)+1)$('log').append(cut());
+ const all=length();$('ticks').replaceChildren(...times.map((t,i)=>{const e=el('i',shown.did[i].how==='out'?'gone':shown.marks===i&&i?'cut-at':'');e.style.left=`calc(8px + (100% - 16px)*${Math.min(1,t/all)})`;return e}));
+ cards.forEach((c,j)=>c?.card.classList.toggle('on',j===on));place();dial(shown)};
+// Pages of different heights would push everything below up and down, so there's room for the tallest
+let tall=0,wide=0;const make_room=pages=>{if(shown.is_game)return;const e=el('div','stage');e.style.cssText=`position:absolute;visibility:hidden;min-height:0;width:${$('stage').offsetWidth}px`;$('stage').after(e);
+ for(const p of pages)if(p){e.replaceChildren(...p.children.map(build));tall=Math.max(tall,e.offsetHeight)}e.remove();$('stage').style.minHeight=$('was').style.minHeight=tall+'px'};
+addEventListener('resize',()=>{if(shown&&wide!==$('stage').offsetWidth){wide=$('stage').offsetWidth;tall=0;make_room([...shown.now,...shown.was||[]])}});
+const make_card=(d,i)=>{const out=d.how==='out',f=el('div','fr'+(i===on?' on':'')+(out?' out':'')),b=el('button','go'),m=el('span','mini'),view=el('div'),note=el('span','ask');view.inert=true;m.append(view);
+ b.type='button';b.append(el('span','cap',i?d.name.replace(/^# /,''):'Start'),note,m);b.onclick=()=>{picked=i;playing=rests=false;moment=Math.min(times[i]+(mover()?0:.46),length());place();dial(shown)};f.append(b);
+ if(i&&!/code|reply/.test(d.kind)){const x=el('button','x',out?'↺':'×');x.type='button';x.setAttribute('aria-label',(out?'Put back ':'Leave out ')+d.name);x.onclick=()=>turn('without '+i);f.append(x)}
+ cards[i]={card:f,note,view,mini:m};fill_card(i);return f};
+const fill_card=i=>{const c=cards[i],d=shown.did[i],s=d.time-shown.did[0].time,p=shown.now[i],bad=i===shown.good&&shown.error,off=i>shown.good||bad,when=!i?'':(s<60?+s.toFixed(1)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h')+' after the start';
+ const note=bad?'Stopped here':d.how==='out'?'Left out':d.how==='missed'?'Nothing listens to it':p?.different&&!p.late?'Different now':'';
+ c.note.textContent=note||when;c.note.className='ask'+(bad?' bad':note==='Different now'?' new':'');c.card.classList.toggle('off',!!(shown.error&&i>shown.good));c.mini.hidden=mover()?true:off||!p?.children.length;c.view.replaceChildren(...(c.mini.hidden?[]:p.children.map(build)))};
+const draw_more=fresh=>{make_room([...shown.now.filter((p,i)=>fresh[i]),...shown.was||[]]);fresh.forEach((is_new,i)=>{if(is_new&&cards[i])fill_card(i)});if(shown.error)cards.forEach((c,i)=>c&&fill_card(i));if(fresh[on]||on>=shown.good)draw_step(on);place();dial(shown)};
 const cut=()=>el('span','cut','New code');
 
 // The two dials: since when the new code counts, and which steps are left out
 let aim;const count=r=>r.did.filter(d=>d.kind!=='end').length-1;
-// The step that the moment on the screen is about. In a game that's the next one after the slider
-const here=()=>{if(!shown)return 0;const m=mover(),last=count(shown);if(!m)return sel??last+1;
- const i=shown.did.findIndex((d,i)=>i&&d.kind!=='end'&&d.time-shown.did[0].time>=moment*m.dataset.seconds-.001);return i<0?last+1:i};
-const dial=r=>{aim=here();const from=+r.marks,out=r.did.filter(d=>d.how==='out'),is_new=r.edited=state[kind].code!=null&&state[kind].code.trimEnd()!==lastCode(state[kind].gibo).trimEnd(),any=is_new||out.length>0;
+// The step that the new code can count from. In a game that's the next one after the slider
+const here=()=>{if(!shown||playing)return-1;const last=count(shown);if(!mover())return picked??(now_at()===last?last+1:now_at());
+ const i=times.findIndex((t,i)=>i&&t>=moment-.001);return i<0?last+1:i};
+const dial=r=>{aim=here();const from=r.marks,out=r.did.filter(d=>d.how==='out'),is_new=r.edited=state[kind].code!=null&&state[kind].code.trimEnd()!==lastCode(state[kind].gibo).trimEnd(),any=is_new||out.length>0;
  $('calm').hidden=any;$('code-dial').hidden=!is_new;$('step-dial').hidden=!out.length;$('decide').hidden=!any;$('accept').disabled=!!r.error;
- const last=count(r),name=n=>!n?'From the start':n>last?'From now on':`From step ${n} on`;
- $('when').replaceChildren(...[...new Set([0,from,aim])].map(n=>{const b=el('button','ui',name(n));b.type='button';b.setAttribute('aria-pressed',n===from);b.onclick=()=>turn('from '+n);return b}));
- $('gone').textContent=out.map(d=>d.name).join(', ');
+ const last=count(r),name=n=>!n?'From the start':n>last?'From now on':`From step ${n} on`,ways=[...new Set([0,from,aim<0?last+1:aim])];
+ if($('when').dataset.now!==ways+' '+from+' '+last){$('when').dataset.now=ways+' '+from+' '+last;$('when').replaceChildren(...ways.map(n=>{const b=el('button','ui',name(n));b.type='button';b.setAttribute('aria-pressed',n===from);b.onclick=()=>turn('from '+n);return b}))}
+ $('gone').textContent=out.map(d=>d.name).join(', ');$('undo').hidden=!state[kind].undo?.length;
  $('notes').hidden=!r.notes.length;$('notes').replaceChildren(...r.notes.map(n=>el('li','',n)))};
-const turn=change=>{state[kind].change+=change+'\n';run()};
+const turn=change=>{state[kind].change+=change+'\n';changed()};
 $('accept').onclick=()=>act('accept');$('back').onclick=()=>act('back');
 
-// Everything you do is a change to the recording, and Link makes it
-const act=change=>{state[kind].change+=change+'\n';sel=null;run()};
-const step=(what,name)=>{const m=mover();if(shown?.was&&shown.error)return say('The new code stops, so this can’t go on yet.\n'+shown.error,1);
+// Everything you do is a change to the recording, and Link makes it. After it you see what it did,
+// and the loop goes on when you leave the page or change the code
+let land='',rests=false,picked=null,away=0,alive=false;const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const act=change=>{const s=state[kind],{gibo,code,what}=s;if(!s.change)s.undo=[...s.undo||[],{gibo,code,what}].slice(-30);s.change+=change+'\n';changed()};
+$('undo').onclick=()=>{const{undo=[],version}=state[kind],before=undo.pop();if(!before)return;state[kind]={...before,change:'',undo,version};paint();changed()};
+const step=(what,name)=>{const m=mover(),i=now_at();if(shown?.error&&(shown.was||!shown.good))return say('The new code stops, so this can’t go on yet.\n'+shown.error,1);
  // In a drawing that moves it happens at the moment on the slider, halfway to the next one. Otherwise it happens now
- if(m){if(once())held=playing=true;act(`${what} ${(shown.did[0].time+(Math.min(Math.floor(moment),Math.max(0,frames().length-2))+.5)*m.dataset.seconds).toFixed(3)} ${name}`)}
- else act((shown&&(sel!=null||shown.error)?`keep ${(sel??shown.good-1)+1}\n`:'')+`${what} ${now()} ${name}`)};
+ if(m){const by=+m.dataset.seconds,frames=m.dataset.frames.split(' ').length;if(once()){held=playing=alive=true}act(`${what} ${(shown.did[0].time+(Math.min(Math.floor(moment/by+.001),Math.max(0,frames-2))+.5)*by).toFixed(3)} ${name}`)}
+ else{const keep=!land&&shown&&(i<count(shown)||shown.error)?`keep ${Math.min(i,shown.good-1)+1}\n`:'';land=what==='run'&&!calm?'before':'end';act(keep+`${what} ${now()} ${name}`)}};
 // A new game waits for the first tap. So does a finished one, but not right away, since you may still be tapping
-const over=()=>once()&&moment>=frames().length-1,renew=()=>{moment=0;playing=false;act('clear all')};
-const press=b=>{if(!b||held)return;if(!over()||busy)step('click',b.dataset.click);else if(performance.now()-ended>500)renew()};
+const over=()=>once()&&moment>=length()-.001,renew=()=>{moment=0;playing=rests=false;act('clear all')};
+const press=b=>{if(!b||held)return;if(!over()||busy&&!shown)step('click',b.dataset.click);else if(performance.now()-ended>500)renew()};
 // In a game that's running, a press counts when it starts. The game holds still until Link has the answer
-$('stage').onpointerdown=e=>{if(once()&&e.button===0)press(e.target.closest('[data-click]'))};
+// On a page nothing may move between pressing a button and letting go
+let pressing=false;$('stage').onpointerdown=e=>{if(!once())pressing=true;else if(e.button===0)press(e.target.closest('[data-click]'))};
+for(const it of['pointerup','pointercancel'])addEventListener(it,()=>setTimeout(()=>pressing=false));
 $('stage').onclick=e=>{if(!once()||!e.detail)press(e.target.closest('[data-click]'))};
+$('stage').onpointerenter=()=>clearTimeout(away);
+$('stage').onpointerleave=e=>{clearTimeout(away);away=setTimeout(()=>{if(rests){rests=false;playing=true}},e.pointerType==='mouse'?900:6000)};
 $('poke').onsubmit=e=>{e.preventDefault();step('run',($('line').value.trim()||$('line').placeholder).replace(/\s+/g,' '));$('line').value=''};
 $('roll').onclick=()=>act('seed '+Math.floor(Math.random()*2**31));
-$('reset').onclick=()=>{state[kind]=fresh(kind);go(kind)};
+$('reset').onclick=()=>{const{gibo,code,what,undo=[]}=state[kind];state[kind]={...fresh(kind),undo:[...undo,{gibo,code,what}]};go(kind)};
 $('fresh').onclick=()=>{$('fresh').blur();renew()};
-$('play').onclick=()=>{playing=!playing;if(playing&&over())moment=0;place()};
-$('time').oninput=()=>{moment=+$('time').value;playing=false;place()};
+$('play').onclick=()=>{playing=!playing;rests=false;picked=null;if(playing&&over())moment=0;place();dial(shown)};
+$('time').oninput=()=>{moment=+$('time').value;playing=rests=false;picked=null;place()};
 addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&mover()&&!/TEXTAREA|INPUT|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();press($('stage').querySelector('[data-click]'))}});
-let last=0;const loop=time=>{requestAnimationFrame(loop);const by=Math.min(time-last,100)/1000;last=time;if(!playing||held||!mover())return;
- const end=length()-1;moment+=by/mover().dataset.seconds;if(moment<frames().length-1)ended=time;if(moment>=end){if(once()){moment=end;playing=false}else moment=0}place()};
+let last=0,rest_time=0;const loop=time=>{requestAnimationFrame(loop);const by=Math.min(time-last,100)/1000;last=time;if(!playing||held||pressing||land||!shown)return;
+ const end=length();if(moment<end){moment=Math.min(end,moment+by);ended=time;rest_time=0}
+ // The end stays for a while, and longer in a game that you're playing, since a tap then starts a new one
+ else if((rest_time+=by)>(mover()?alive?4:GAME_HOLD:HOLD/2)){moment=0;alive=false;rest_time=0}
+ place()};
 
 // What Link would say about the code before running it. The marks stay on lines that are still the same
 let watch=()=>{},marked=[],watched=null;
@@ -302,12 +377,12 @@ $('stage').onmouseover=e=>hot(e.target.closest('[data-line]')?.dataset.line);$('
 const tabs=(id,names,now,to,look)=>$(id).replaceChildren(...Object.keys(names).map(k=>{const b=el('button',look,names[k]);b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-selected',k===now);b.tabIndex=k===now?0:-1;b.onclick=()=>to(k);return b}));
 for(const id of['kinds','tabs'])$(id).onkeydown=e=>{const by={ArrowRight:1,ArrowLeft:-1}[e.key];if(!by)return;const all=$(id).children,i=([...all].indexOf(e.target)+by+all.length)%all.length;all[i].click();all[i].focus()};
 const pick=t=>{tab=t;tabs('tabs',{link:'Link',words:'How the words are made',recording:'Recording'},tab,pick);for(const i of['link','words','recording'])$(i).hidden=i!==tab};
-const go=k=>{kind=k;sel=shown=null;moment=0;playing=true;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;$('log').replaceChildren();$('printed').hidden=$('player').hidden=true;
+const go=k=>{kind=k;shown=picked=null;times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;$('log').replaceChildren();$('ticks').replaceChildren();$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
  tabs('kinds',Object.fromEntries(Object.entries(ABOUT).map(([k,a])=>[k,a[0]])),kind,go,'ui');[,$('line').placeholder,$('hint').textContent]=ABOUT[k];$('line').value='';$('words').textContent=EXAMPLES[k].words;$('gibo').value=state[k].gibo;pick(tab);paint();run()};
 
 // Saving and opening recordings
-const load=async gibo=>{if(busy||!url)return say('Link is still running. Try again in a moment.',1);busy=true;const s={gibo,code:null,change:'',what:''},{out,files}=await call(s).finally(()=>busy=false),r=parse(out);
- if(!files['/new.gibo'])return say(r.error||'Link could not read this recording',1);
+const load=async gibo=>{if(busy||!url)return say('Link is still running. Try again in a moment.',1);busy=true;const s={gibo,code:null,change:'',what:''},{out,files}=await call(s,'pages 0').finally(()=>busy=false),r=parse(out);
+ if(!files['/new.gibo']){say(r.error||'Link could not read this recording',1);return run()}
  state[r.program]=s;go(r.program)};
 $('open').onclick=()=>load($('gibo').value);
 $('file').onchange=async e=>{const f=e.target.files[0];if(f)await load(await f.text());$('file').value=''};

@@ -687,7 +687,8 @@ prevscope:
     switch (args->type) {
     // take the scope and return last val
     case LK_SCOPETYPE_RETURN:
-        lk_scope_stack_push(self, lk_scope_stack_peek(args));
+        // Without any code, all that's on the stack are the arguments
+        lk_scope_stack_push(self, args->first != NULL ? lk_scope_stack_peek(args) : NIL);
         vm->currscope = self;
         lk_scope_finish(args);
         goto nextinstr;

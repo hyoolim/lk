@@ -6,5 +6,6 @@ Tester.new('Boolean').do {
 .test('not? #1', True.not?, False)
 .test('not? #2', False.not?, True)
 .test('toString', True.toString, 'True')
+.test('? without !', False ? 'yes', Nil)
 .finish
 }

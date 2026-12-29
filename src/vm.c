@@ -680,7 +680,9 @@ prevscope:
 
     if (self == NULL) {
         vm->rescue = vm->rescue->prev;
-        vm->currscope = vm->currscope->caller;
+
+        // A rescue can end in a scope that's further in, so its caller isn't always the one that got here
+        vm->currscope = rescue.scope;
         lk_scope_finish(args);
         return;
     }

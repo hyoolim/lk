@@ -561,22 +561,24 @@ static void call_cfunc(lk_vm_t *vm, lk_scope_t *self, lk_cfunc_t *cf, lk_scope_t
     vm->currscope = self;
 }
 
-/* CALLFUNC must stay a macro: the kfunc branch mutates `self` (a local in the
-   eval loop) and both branches end with goto nextinstr. */
-#define CALLFUNC(self, func, args) \
-    do { \
-        (args)->argc = VEC_ISINIT(&(args)->stack) ? VEC_COUNT(&(args)->stack) : 0; \
-        if (LK_OBJ_ISCFUNC(LK_OBJ(func))) { \
-            call_cfunc(vm, self, LK_CFUNC(func), args); \
-        } else { \
-            (args)->parent = LK_LFUNC(func)->scope; \
-            (args)->world = LK_LFUNC(func)->scope->world; \
-            (args)->self = LK_OBJ_ISSCOPE((args)->receiver) ? LK_LFUNC(func)->scope->self : (args)->receiver; \
-            (args)->first = (args)->next = LK_LFUNC(func)->first; \
-            (self) = (args); \
-        } \
-        goto nextinstr; \
-    } while (0)
+// Starts a call, whose arguments are on the stack of args. Returns the scope that goes on: the new one for code in
+// Link, and the one that made the call for a function in C, which is done by then
+static inline lk_scope_t *call_func(lk_vm_t *vm, lk_scope_t *self, lk_func_t *func, lk_scope_t *args) {
+    args->argc = VEC_ISINIT(&args->stack) ? VEC_COUNT(&args->stack) : 0;
+
+    if (LK_OBJ_ISCFUNC(LK_OBJ(func))) {
+        call_cfunc(vm, self, LK_CFUNC(func), args);
+        return self;
+    }
+
+    lk_lfunc_t *code = LK_LFUNC(func);
+
+    args->parent = code->scope;
+    args->world = code->scope->world;
+    args->self = LK_OBJ_ISSCOPE(args->receiver) ? code->scope->self : args->receiver;
+    args->first = args->next = code->first;
+    return args;
+}
 
 // Returns the name of the function that can stand in for the message, or NULL
 static lk_str_t *get_hook(lk_vm_t *vm, lk_str_t *msgn, lk_scope_t *args) {
@@ -672,7 +674,8 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
             args->receiver = recv;
             args->returnto = LK_SCOPE(recv)->returnto;
             args->func = slotv; // LK_OBJ(func);
-            CALLFUNC(self, func, args);
+            self = call_func(vm, self, func, args);
+            goto nextinstr;
         }
 
         vm->rescue = vm->rescue->prev;
@@ -868,7 +871,8 @@ prevscope:
             args->func = slotv; // LK_OBJ(func);
             args->is_bare = is_bare;
             lk_scope_set_last_call(self, recv, msgn, args);
-            CALLFUNC(self, func, args);
+            self = call_func(vm, self, func, args);
+            goto nextinstr;
 
         } else {
             // called like a func?
@@ -953,18 +957,9 @@ bool lk_vm_call_set(lk_vm_t *self, lk_obj_t *recv, lk_list_t *key, lk_obj_t *v) 
 
     if (func != NULL) {
         args->receiver = recv;
-        args->argc = VEC_COUNT(&args->stack);
 
-        if (LK_OBJ_ISCFUNC(LK_OBJ(func)))
-            call_cfunc(self, result, LK_CFUNC(func), args);
-
-        else {
-            args->parent = LK_LFUNC(func)->scope;
-            args->world = args->parent->world;
-            args->self = LK_OBJ_ISSCOPE(recv) ? args->parent->self : recv;
-            args->first = args->next = LK_LFUNC(func)->first;
-
-            // An error goes on to whoever wanted the change
+        // An error goes on to whoever wanted the change
+        if (call_func(self, result, func, args) == args) {
             args->caller = local;
             lk_vm_do_eval_func(self);
         }
@@ -1050,12 +1045,8 @@ static bool report(lk_vm_t *self, lk_obj_t *err) {
         fprintf(stderr, ":%i: ", LK_INSTR(instr)->line);
     }
 
-    args->argc = 1;
     args->func = rescue;
-    args->parent = LK_LFUNC(func)->scope;
-    args->world = args->parent->world;
-    args->self = args->parent->self;
-    args->first = args->next = LK_LFUNC(func)->first;
+    call_func(self, args, func, args);
     args->returnto = NULL;
     lk_vm_do_eval_func(self);
     return true;

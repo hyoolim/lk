@@ -32,3 +32,6 @@ jobs:
       - name: Fuzz
         if: runner.os == 'Linux' && matrix.preset == 'asan'
         run: make fuzz PRESET=asan
+      - name: Garbage collector
+        if: runner.os == 'Linux' && matrix.preset == 'asan'
+        run: make gc PRESET=asan

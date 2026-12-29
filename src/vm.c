@@ -666,6 +666,10 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
 
 nextinstr:
 
+#ifdef LK_GC_STRESS
+    lk_gc_stress(gc);
+#endif
+
     // gc mem? sweep triggered by mark if necessary
     if (gc->newvalues > gc->max_newvalues) {
         lk_gc_mark(gc);

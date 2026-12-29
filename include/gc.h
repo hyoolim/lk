@@ -34,6 +34,9 @@ void lk_gc_pause(lk_gc_t *self);
 void lk_gc_resume(lk_gc_t *self);
 void lk_gc_mark(lk_gc_t *self);
 void lk_gc_sweep(lk_gc_t *self);
+#ifdef LK_GC_STRESS
+void lk_gc_stress(lk_gc_t *self);
+#endif
 
 // info
 int lk_objgroup_size(struct lk_objgroup *self);

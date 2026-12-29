@@ -33,6 +33,9 @@ if(LK_ASAN)
 
     # Recycled blocks never reach free(), which would hide use-after-free from the sanitizer
     add_compile_definitions(MEM_MAX_RECYCLED=1)
+
+    # Lets tests/gc/run.sh collect at bad moments
+    add_compile_definitions(LK_GC_STRESS)
 endif()
 
 # Core library (object library avoids double-compiling for future shared lib use)

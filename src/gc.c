@@ -207,6 +207,47 @@ void lk_gc_sweep(lk_gc_t *self) {
     }
 }
 
+#ifdef LK_GC_STRESS
+static int get_setting(const char *name) {
+    const char *value = getenv(name);
+    return value != NULL ? atoi(value) : 0;
+}
+
+// Collects at bad moments, to find what isn't kept alive. LK_GC_FULL=n collects everything every n instructions.
+// LK_GC_STEP=n marks n objects before every instruction, so that the program changes them in the middle of it
+void lk_gc_stress(lk_gc_t *self) {
+    static int full = -1, step = 0, count = 0;
+
+    if (full == -1) {
+        full = get_setting("LK_GC_FULL");
+        step = get_setting("LK_GC_STEP");
+    }
+
+    if (!self->isrunning)
+        return;
+
+    if (full > 0 && ++count >= full) {
+        count = 0;
+        self->is_asked = true;
+        lk_gc_mark(self);
+        self->newvalues = 0;
+    }
+
+    if (step > 0 && self->pending->first == NULL && self->used->first == NULL)
+        lk_gc_mark_obj_pending(LK_OBJ(LK_VM(self)->currscope));
+
+    for (int i = 0; i < step; i++) {
+        if (self->pending->first == NULL) {
+            lk_gc_sweep(self);
+            self->newvalues = 0;
+            break;
+        }
+
+        lk_gc_mark_obj_used(self->pending->first);
+    }
+}
+#endif
+
 // Cleans up before the next instruction, since C code can still be using what's not marked
 static void collect_gc(lk_gc_t *self) {
     self->newvalues = self->max_newvalues + 1;

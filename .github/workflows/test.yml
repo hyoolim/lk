@@ -7,10 +7,11 @@ on:
 permissions:
   contents: read
 
-# A newer push has everything that the one before it has, and Macs are scarce
+# One run at a time. A newer push replaces a run that still waits, but not one that has started, since
+# no run would ever finish when pushes come often
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:

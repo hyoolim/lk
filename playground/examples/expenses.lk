@@ -1,0 +1,129 @@
+# What we spend, and what's left of it this month
+budget := 1_800_00
+categories := ['Groceries', 'Eating out', 'Transport', 'Home', 'Health', 'Fun']
+
+expenses := []
+editing := Nil
+wrong := Nil
+
+# What can be typed or picked on the page
+amount := input('amount', '')
+what := input('what', '')
+category := input('category', categories.first)
+day := input('day') { today().text }
+month := input('month') { today().month }
+only := input('only', '')
+search := input('search', '')
+
+expense := { id, what, cents, category, day | SCOPE }
+total := { list | list.reduce(0) { sum, e | sum + e.cents } }
+find := { id | expenses.find { e | e.id == id } }
+remove := { id | expenses = expenses.reject { e | e.id == id } }
+clear := { | [amount, what, day].each { i | i.clear }; editing = Nil; wrong = Nil }
+
+# Puts what follows each other and has the same day into a list of its own
+by_day := { list |
+  days := []
+  list.each { e |
+    days.size == 0 ? { days.push!([]) } ! {
+      days.last.last.day.number == e.day.number ? Nil ! { days.push!([]) }
+    }
+    days.last.push!(e)
+  }
+  days
+}
+
+on('save') {
+  paid := cents(amount.text)
+  date_paid := date(day.text)
+  name := what.text.trim
+  paid.nil? ? { paid = 0 }
+  paid <= 0 ? { wrong = 'Enter an amount, such as 4.50' } ! {
+    date_paid.nil? ? { wrong = 'Pick a date' } ! {
+      name == '' ? { name = category.text }
+      editing.nil? ? Nil ! { remove(editing.id) }
+      id := editing.nil? ? { now.toString } ! { editing.id }
+      expenses.push!(expense(id, name, paid, category.text, date_paid))
+      month.set(date_paid.month)
+      clear()
+    }
+  }
+}
+
+on('edit') { id |
+  e := find(id)
+  e.nil? ? Nil ! {
+    clear()
+    editing = e
+    amount.set(money(e.cents).offset(1))
+    what.set(e.what)
+    category.set(e.category)
+    day.set(e.day.text)
+  }
+}
+on('delete') { id | remove(id); clear() }
+on('cancel') { clear() }
+
+page {
+  this_month := today().month
+  shown := month.text.toInteger
+  spent := expenses.keep { e | e.day.month == shown }
+  left := budget - total(spent)
+
+  banner {
+    part {
+      title('Spent in ' ++ month_name(shown))
+      price(total(spent))
+      strong(left < 0 ? { money(0 - left) ++ ' over the budget of ' ++ money(budget) } !
+        { money(left) ++ ' left of ' ++ money(budget) })
+    }
+    last := shown < (this_month - 5) ? shown ! this_month
+    shown > last ? { last = shown }
+    sums := [0, 0, 0, 0, 0, 0]
+    expenses.each { e |
+      i := e.day.month - last + 5
+      i >= 0 && (i < 6) ? { sums.set!(i, sums.at(i) + e.cents) }
+    }
+    months(month, 0.to(5).map { i | [last - 5 + i, sums.at(i)] }, last - 6)
+  }
+
+  columns {
+    part {
+      heading(editing.nil? ? 'Add an expense' ! { 'Change ' ++ editing.what })
+      form('save') {
+        fields {
+          field(amount, 'Amount in $', 'decimal')
+          field(day, 'Date', 'date')
+          field(what, 'What for', 'text')
+          choice(category, 'Category', categories)
+        }
+        wrong.nil? ? Nil ! { problem(wrong) }
+        buttons {
+          submit(editing.nil? ? 'Add expense' ! 'Save changes')
+          editing.nil? ? Nil ! { button('Cancel', 'cancel') }
+        }
+      }
+
+      heading('Where it went')
+      sums := categories.map { c | [c, total(spent.keep { e | e.category == c })] }
+      most := sums.reduce(0) { m, s | s.last > m ? { s.last } ! m }
+      sums.each { s | meter(only, s.first, s.last, most) }
+    }
+
+    part {
+      heading('Expenses')
+      field(search, 'Search', 'search')
+      wanted := search.text.lc
+      list := only.text == '' ? spent ! { spent.keep { e | e.category == only.text } }
+      wanted == '' ? Nil ! {
+        list = list.keep { e | (e.what ++ ' ' ++ e.category).lc.find(wanted, 0).nil? ->not? }
+      }
+      list = list.sort { a, b | b.day.number <=> a.day.number }
+      list.size == 0 ? { note(spent.size == 0 ? 'Nothing yet this month.' ! 'Nothing matches.') }
+      by_day(list).each { some |
+        day_line(some.first.day.name, total(some))
+        some.each { e | item(e.what, e.category, e.cents, e.id) }
+      }
+    }
+  }
+}

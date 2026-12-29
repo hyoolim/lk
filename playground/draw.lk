@@ -14,7 +14,12 @@
 # has ghost is also shown the way it was before.
 Global.Draw := { host |
     looks := Map.new
-    show := { args... | host.print(args.map { a | a.toString } ->join('\t') ++ Newline) }
+    show := { word, args... |
+        line := word.clone
+        args.each { a | (line ++= '\t') ++= a.toString }
+        line ++= Newline
+        host.print(line)
+    }
 
     # Only says what a style is the first time, and when it changes
     look := { name, css |
@@ -30,8 +35,8 @@ Global.Draw := { host |
             words.replace('\t', ' ').replace(Newline, ' ')
         }
     }
-    text := { words | show('text', clean(words)) }
-    close := { | show('close') }
+    text := { words | host.print('text\t' ++ clean(words) ++ Newline) }
+    close := { | host.print("close\n") }
     leaf := { line, tag, name, words, attributes... |
         open(line, tag, name, *attributes)
         text(words)

@@ -1,0 +1,241 @@
+# Words for an app with a form, a list and totals. It has what a page
+# needs to keep and show, and what all of it looks like.
+language := { host |
+    draw := Draw(host)
+    views := []
+    pad := { n | n < 10 ? { '0' ++ n.toString } ! { n.toString } }
+
+    MonthNames := ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+        'August', 'September', 'October', 'November', 'December']
+    DayNames := ['Thursday', 'Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday']
+
+    # A month is a number too, so the one before is one less
+    name_of := { month | MonthNames.at(month % 12) }
+    year_of := { month | month // 12 }
+
+    # Days are counted from 1970. Years start in March here, so that the
+    # day a leap year adds comes last.
+    make_date := { number |
+        shifted := number + 719468
+        era := shifted // 146097
+        of_era := shifted % 146097
+        year_of_era := (of_era - (of_era // 1460) + (of_era // 36524) - (of_era // 146096)) // 365
+        of_year := of_era - (365 * year_of_era + (year_of_era // 4) - (year_of_era // 100))
+        march := (5 * of_year + 2) // 153
+        day := of_year - ((153 * march + 2) // 5) + 1
+        month_number := (march + 2) % 12
+        year := year_of_era + (era * 400) + (month_number < 2 ? 1 ! 0)
+        month := year * 12 + month_number
+        text := year.toString ++ '-' ++ pad(month_number + 1) ++ '-' ++ pad(day)
+        name := DayNames.at(number % 7) ++ ', ' ++ MonthNames.at(month_number) ++ ' ' ++ day.toString
+        SCOPE
+    }
+    day_number := { year, month, day |
+        month < 3 ? { year -= 1 }
+        era := year // 400
+        of_era := year % 400
+        of_year := (153 * ((month + 9) % 12) + 2) // 5 + day - 1
+        era * 146097 + (of_era * 365) + (of_era // 4) - (of_era // 100) + of_year - 719468
+    }
+
+    # Reads 2026-12-29, or returns Nil if there's no such day
+    read_date := { text |
+        parts := (text % '-').map { p | p.toInteger }
+        parts.size != 3 || (parts.any? { p | p.nil? }) ? Nil ! {
+            result := make_date(day_number(parts.at(0), parts.at(1), parts.at(2)))
+            result.text == text ? { result } ! Nil
+        }
+    }
+
+    # Money is a whole number of cents, so it always adds up
+    show_money := { cents |
+        whole := (cents.abs // 100).toString
+        grouped := ''
+        while(whole.size > 3) {
+            grouped = ',' ++ whole.at(whole.size - 3, 3) ++ grouped
+            whole = whole.at(0, whole.size - 3)
+        }
+        [cents < 0 ? '-$' ! '$', whole, grouped, '.', pad(cents.abs % 100)].join
+    }
+    read_money := { text |
+        number := text.replace('$', '').replace(',', '').trim.toNumber
+        number.nil? ? Nil ! { (number * 100).round }
+    }
+
+    # Everything here has the same few colors, which the page defines
+    looks := { |
+        draw.look('banner', 'background:var(--tag);color:var(--tagink);padding:clamp(18px,3vw,36px) max(16px,4vw)')
+        draw.look('wide', 'max-width:1120px;margin:0 auto;display:flex;flex-wrap:wrap;gap:20px 48px;align-items:flex-end;justify-content:space-between')
+        draw.look('columns', 'max-width:1120px;margin:0 auto;padding:28px 0 60px;width:calc(100% - max(32px,8vw));display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:36px 56px;align-items:start')
+        draw.look('part', 'display:grid;gap:12px')
+        draw.look('title', 'margin:0;font:600 20px/1.2 var(--text)')
+        draw.look('price', 'display:flex;align-items:flex-start;margin:6px 0 4px;font:700 clamp(84px,15vw,148px)/.8 var(--figures);letter-spacing:-.02em')
+        draw.look('price sign', 'font-size:.42em;line-height:1;margin-right:.08em')
+        draw.look('price cents', 'font-size:.42em;line-height:1;margin-left:.1em;text-decoration:underline;text-underline-offset:.14em;text-decoration-thickness:.07em')
+        draw.look('heading', 'margin:14px 0 0;font:700 26px/1.1 var(--figures)')
+        draw.look('note', 'margin:0;color:var(--soft)')
+        draw.look('strong note', 'margin:0;font-weight:500')
+        draw.look('problem', 'margin:0;color:var(--bad);font-weight:600')
+        draw.look('months', 'display:flex;gap:6px;align-items:flex-end')
+        draw.look('month', 'display:grid;gap:5px;justify-items:center;align-content:end;width:clamp(42px,7vw,58px);height:142px;padding:0;border:0;background:none;color:inherit;font-size:14px')
+        draw.look('month here', 'display:grid;gap:5px;justify-items:center;align-content:end;width:clamp(42px,7vw,58px);height:142px;padding:0;border:0;background:none;color:inherit;font-size:14px;font-weight:700')
+        draw.look('month bar', 'width:100%;background:var(--tagink);opacity:.28;border-radius:3px 3px 0 0')
+        draw.look('month bar here', 'width:100%;background:var(--tagink);border-radius:3px 3px 0 0')
+        draw.look('step', 'height:44px;min-width:44px;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;align-self:end')
+        draw.look('fields', 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px')
+        draw.look('field', 'display:grid;gap:4px;font-size:14px;font-weight:500')
+        draw.look('box', 'width:100%;height:46px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:400 16px var(--text)')
+        draw.look('buttons', 'display:flex;gap:8px;flex-wrap:wrap')
+        draw.look('main button', 'min-height:46px;padding:0 20px;border:0;border-radius:6px;background:var(--ink);color:var(--bg);font-weight:600')
+        draw.look('button', 'min-height:46px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)')
+        draw.look('small button', 'min-height:44px;min-width:44px;padding:0 8px;border:0;border-radius:6px;background:none;color:var(--soft);font-size:14px')
+        draw.look('meter', 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;padding:9px 0;border:0;background:none;color:inherit;text-align:left')
+        draw.look('meter here', 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;padding:9px 10px;border:0;border-radius:6px;background:var(--tag);color:var(--tagink);text-align:left;font-weight:600')
+        draw.look('meter line', 'grid-column:1/-1;height:8px;border-radius:0 4px 4px 0;background:currentColor')
+        draw.look('figure', 'font-variant-numeric:tabular-nums;white-space:nowrap')
+        draw.look('plain', 'display:block')
+        draw.look('day', 'display:flex;justify-content:space-between;gap:12px;padding:16px 0 6px;border-bottom:2px solid var(--ink);font-weight:600')
+        draw.look('item', 'display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 10px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)')
+        draw.look('item words', 'display:block;overflow-wrap:anywhere;line-height:1.3')
+        draw.look('item note', 'display:block;color:var(--soft);font-size:14px;line-height:1.3')
+        draw.look('item buttons', 'display:flex')
+        draw.look('item figure', 'font:700 21px var(--figures);font-variant-numeric:tabular-nums')
+    }
+
+    # Words inside page { ... }. Pressing or typing goes to the program by
+    # name, so a button can get another label and still be the same one.
+    group := { tag, look, attributes, body | draw.open(0, tag, look, *attributes); body(); draw.close }
+    pageWords := { |
+        banner := { body | group('div', 'banner', []) { group('div', 'wide', [], body) } }
+        columns := { body | group('div', 'columns', [], body) }
+        part := { body | group('div', 'part', [], body) }
+        buttons := { body | group('div', 'buttons', [], body) }
+        title := { text | draw.leaf(0, 'h1', 'title', text) }
+        heading := { text | draw.leaf(0, 'h2', 'heading', text) }
+        note := { text | draw.leaf(0, 'p', 'note', text) }
+        strong := { text | draw.leaf(0, 'p', 'strong note', text) }
+        problem := { text | draw.leaf(0, 'p', 'problem', text, 'role', 'alert') }
+
+        # Looks like the price on a shelf
+        price := { cents |
+            parts := show_money(cents) % '.'
+            sign := cents < 0 ? 2 ! 1
+            group('div', 'price', ['role', 'img', 'aria-label', show_money(cents)]) {
+                draw.leaf(0, 'span', 'price sign', parts.at(0).at(0, sign))
+                draw.leaf(0, 'span', 'plain', parts.at(0).offset(sign))
+                draw.leaf(0, 'span', 'price cents', parts.at(1))
+            }
+        }
+
+        # Pressing enter in one of the fields is the same as the button
+        form := { name, body | group('form', 'part', ['click', name], body) }
+        fields := { body | group('div', 'fields', [], body) }
+        field := { value, label, kind |
+            group('label', 'field', []) {
+                draw.text(label)
+                draw.open(0, 'input', 'box', 'enter', value.name, 'value', draw.clean(value.text), 'kind', kind)
+                draw.close
+            }
+        }
+        choice := { value, label, options |
+            group('label', 'field', []) {
+                draw.text(label)
+                group('select', 'box', ['enter', value.name, 'value', draw.clean(value.text)]) {
+                    options.each { o | draw.leaf(0, 'option', '', o, 'value', draw.clean(o)) }
+                }
+            }
+        }
+        submit := { label | draw.leaf(0, 'button', 'main button', label, 'kind', 'submit') }
+        button := { label, name | draw.leaf(0, 'button', 'button', label, 'click', name) }
+        set_button := { label, value, to | draw.leaf(0, 'button', 'step', label, 'enter', value.name, 'value', to) }
+
+        # A row of bars, where pressing one picks that month
+        months := { value, rows, before |
+            top := rows.reduce(1) { most, r | r.at(1) > most ? { r.at(1) } ! { most } }
+            group('div', 'months', []) {
+                draw.leaf(0, 'button', 'step', 'Earlier', 'enter', value.name, 'value', before)
+                rows.each { r |
+                    is_here := value.text == r.at(0).toString
+                    group('button', is_here ? 'month here' ! 'month', ['enter', value.name, 'value', r.at(0),
+                        'aria-pressed', is_here ? 'true' ! 'false',
+                        'aria-label', name_of(r.at(0)) ++ ' ' ++ year_of(r.at(0)).toString ++ ', ' ++ show_money(r.at(1))]) {
+                        draw.leaf(0, 'span', 'figure', '$' ++ (r.at(1) / 100).round.toString)
+                        draw.open(0, 'span', is_here ? 'month bar here' ! 'month bar', 'height', 2 + r.at(1) * 90 // top)
+                        draw.close
+                        draw.leaf(0, 'span', 'plain', name_of(r.at(0)).at(0, 3))
+                    }
+                }
+            }
+        }
+
+        # A row with a bar, where pressing it picks it, or lets go of it
+        meter := { value, name, cents, top |
+            is_here := value.text == name
+            group('button', is_here ? 'meter here' ! 'meter', ['enter', value.name, 'value', is_here ? '' ! { draw.clean(name) },
+                'aria-pressed', is_here ? 'true' ! 'false']) {
+                draw.leaf(0, 'span', 'plain', name)
+                draw.leaf(0, 'span', 'figure', show_money(cents))
+                draw.open(0, 'span', 'meter line', 'width', top < 1 ? 0 ! { cents * 100 // top })
+                draw.close
+            }
+        }
+        day_line := { name, cents |
+            group('div', 'day', []) {
+                draw.leaf(0, 'span', 'plain', name)
+                draw.leaf(0, 'span', 'figure', show_money(cents))
+            }
+        }
+        item := { name, about, cents, id |
+            group('div', 'item', ['key', id]) {
+                group('div', 'plain', []) {
+                    draw.leaf(0, 'span', 'item words', name)
+                    draw.leaf(0, 'span', 'item note', about)
+                }
+                draw.leaf(0, 'span', 'item figure', show_money(cents))
+                group('div', 'item buttons', []) {
+                    draw.leaf(0, 'button', 'small button', 'Edit', 'click', 'edit=' ++ id, 'aria-label', 'Edit ' ++ draw.clean(name))
+                    draw.leaf(0, 'button', 'small button', 'Delete', 'click', 'delete=' ++ id, 'aria-label', 'Delete ' ++ draw.clean(name))
+                }
+            }
+        }
+        SCOPE
+    }
+
+    # What the page looks like follows from what the program knows, so
+    # only the last step has to be drawn
+    host.after { |
+        Drawing.is_last ? {
+            looks()
+            views.each { v | Mirror.with(v.at(0), pageWords()) }
+        }
+    }
+
+    programWords := { |
+        page := { body | views.push!([body]); Nil }
+
+        # Something on the page that can be typed or picked. It has a name
+        # for the recording, and what it is until then, which can be a
+        # block to work it out each time.
+        input := { name : String, start |
+            text := { |
+                now_is := host.entered(name)
+                now_is.nil? ? { start() ->toString } ! { now_is }
+            }
+            set := { value | host.enter(name, value) }
+            clear := { | host.enter(name, Nil) }
+            SCOPE
+        }
+
+        # The browser enters the time zone when the page opens
+        today := { |
+            zone := host.entered('zone')
+            make_date((host.now + (zone.nil? ? 0 ! { zone.toInteger })).floor // 86400)
+        }
+        date := { text | read_date(text) }
+        month_name := { month | name_of(month) ++ ' ' ++ year_of(month).toString }
+        money := { cents | show_money(cents) }
+        cents := { text | read_money(text) }
+        SCOPE
+    }
+    programWords()
+}

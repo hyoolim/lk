@@ -51,4 +51,53 @@ replay '' 'text	Bonk!' edited
 grep -q '^text	4' out && { echo 'FAILED: the flight is still the same'; exit 1; }
 replay 'clear all' 'done	changed'
 [ "$(grep -c '^click' old.gibo)" = 0 ] || { echo 'FAILED: the new game has clicks'; exit 1; }
+
+# The expense tracker stays running and gets one command at a time
+cat >live.lk <<END
+include('$playground/live.lk')
+live := Live('$playground', 'saved')
+args.each { path | live.send(path) }
+END
+{
+    printf 'open\ngibo 1\nprogram expenses.lk\nseed 1\ncode\n'
+    sed 's/^/    /' "$playground/examples/expenses.lk"
+    printf 'start 1798502400\nenter 1798502401 amount=4.35\nenter 1798502402 what=Tea\nclick 1798502403 save\n'
+} >open
+printf 'do\nenter 1798502404 amount=1' >type1
+printf 'do\nenter 1798502405 amount=10' >type2
+printf 'do\nclick 1798502406 save' >add
+printf 'do\nclick 1798502407 delete=1798502403' >delete
+printf 'do\nclick 1798502408 dance' >unknown
+printf 'undo\n' >undo
+printf 'look 1\n' >look
+printf 'clear\n' >clear
+{ echo code; sed 's/^budget := .*/budget := 5_00/' "$playground/examples/expenses.lk"; } >tight
+{ echo code; sed "s/on('save')/on('keep')/" "$playground/examples/expenses.lk"; } >renamed
+{ echo 'merge 1798502403.5'; tail -n +2 open; printf 'enter 1798502410 amount=2\nclick 1798502411 save\n'; } >merge
+
+# Usage: live expected-line files...
+live() {
+    expected=$1
+    shift
+    "$lk" -l "$lib" live.lk "$@" >out 2>&1
+    grep -q "^$expected" out || {
+        echo "FAILED: live $* has no \"$expected\""
+        tail -5 out
+        exit 1
+    }
+}
+live 'text	Tea' open
+live 'text	\$1,785.65 left' open type1 type2 add
+[ "$(grep -c '^enter.*amount' saved)" = 2 ] || { echo 'FAILED: kept every key that was typed'; exit 1; }
+live 'text	Nothing yet' open delete
+live 'text	\$1,795.65 left' open delete undo
+live 'text	\$9.35 over' open type2 add tight
+live "stopped	The program has no on('save')" open renamed
+live "stopped	The program has no on('dance')" open unknown
+live 'text	\$1,800.00 left' open look
+live 'text	\$1,800.00 left' open clear
+
+# Adds what was done here to what another device saved
+live 'text	\$1,783.65 left' open type2 add merge
+[ "$(grep -c '^click' saved)" = 3 ] || { echo 'FAILED: lost a click in a merge'; exit 1; }
 echo 'Playground: all passed'

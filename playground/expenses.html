@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Expense tracker in Link</title>
+<meta name="claude:search" content="A personal expense tracker and monthly budget app. Add, edit, search and delete expenses, and see totals by month and by category. It is written in the Link programming language: a panel shows its code, which can be edited while it runs, and everything entered is done again with the new code. Yellow price tag header with large condensed figures.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17171a);--ink:light-dark(#17171a,#f1f1ee);--soft:light-dark(#5b5c63,#a9aab2);--line:light-dark(#d5d6da,#3b3c43);--field:light-dark(#f1f2f4,#222227);--tag:light-dark(#ffd60a,#f2c500);--tagink:#17171a;--bad:light-dark(#c1121f,#ff8a80);--text:Barlow,system-ui,sans-serif;--figures:"Barlow Condensed","Arial Narrow",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--text);overflow-x:clip;display:flex}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}button:hover{filter:brightness(.92)}
+:focus-visible{outline:3px solid light-dark(#1657d0,#8ab4ff);outline-offset:2px}
+#side{flex:1;display:flex;flex-direction:column}
+#bar{display:flex;gap:4px;align-items:center;justify-content:flex-end;min-height:48px;padding:2px max(12px,4vw);background:var(--tag);color:var(--tagink)}
+#bar span{font-size:14px}#undo{margin-left:auto}#begin{text-decoration:underline;text-underline-offset:3px}
+#bar button,#panel .ui{min-height:44px;padding:0 12px;border:0;border-radius:6px;background:none}
+#bar button:hover{background:rgb(0 0 0/.09);filter:none}#bar button:disabled{opacity:.4;cursor:default}
+#app{flex:1}#app.past{outline:4px solid var(--tag);outline-offset:-4px}#app.past form{opacity:.5}
+#wait{padding:40px max(16px,4vw)}
+#panel{width:min(560px,46vw);height:100vh;height:100dvh;position:sticky;top:0;display:flex;flex-direction:column;background:var(--field);border-left:1px solid var(--line)}
+#panel[hidden]{display:none}
+#panel nav{display:flex;border-bottom:1px solid var(--line)}
+#panel nav button{min-height:48px;padding:0 16px;border:0;background:none}#panel nav [aria-selected=true]{font-weight:600;box-shadow:inset 0 -3px var(--ink)}
+#close{margin-left:auto}
+#code,#data{flex:1;width:100%;border:0;padding:14px 16px;resize:none;background:none;font:14px/21px "IBM Plex Mono",ui-monospace,monospace;white-space:pre;overflow:auto;tab-size:2}
+#msg{margin:0;padding:10px 16px;border-top:1px solid var(--line);font-size:14px;min-height:44px}#msg.bad{color:var(--bad);font-weight:600}
+#steps{flex:1;overflow:auto;margin:0;padding:8px 16px;list-style:none}
+#steps button{width:100%;min-height:44px;display:flex;gap:12px;justify-content:space-between;align-items:center;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;font:14px/1.35 "IBM Plex Mono",ui-monospace,monospace;overflow-wrap:anywhere}
+#steps [aria-current]{background:var(--tag);color:var(--tagink)}#steps time{color:inherit;opacity:.7;font:14px var(--text);flex:none}
+#panel .row{display:flex;flex-wrap:wrap;gap:4px;padding:2px 8px;border-top:1px solid var(--line)}#panel .ui{text-decoration:underline;text-underline-offset:3px;font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:860px){body{display:block}#side{min-height:100%}#panel{position:fixed;inset:auto 0 0;width:100%;height:62vh;height:62dvh;border:0;border-top:2px solid var(--ink);z-index:2}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="side">
+<div id="bar"><span id="where"></span><button id="begin" type="button" hidden>Start with your own</button><button id="undo" type="button" disabled>Undo</button><button id="look" type="button" aria-expanded="false">Code</button></div>
+<div id="app"><p id="wait">Starting…</p></div>
+</div>
+<section id="panel" hidden aria-label="How it works">
+<nav role="tablist"><button type="button" role="tab" data-tab="code">Code</button><button type="button" role="tab" data-tab="steps">What you did</button><button type="button" role="tab" data-tab="data">Data</button><button type="button" id="close" aria-label="Close">Close</button></nav>
+<textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The app's code, in Link"></textarea>
+<ol id="steps" hidden></ol>
+<textarea id="data" hidden readonly spellcheck="false" aria-label="Everything that is saved"></textarea>
+<p id="msg" role="status"></p>
+<div class="row"><button class="ui" id="original" type="button">Original code</button><button class="ui" id="empty" type="button">Start empty</button><button class="ui" id="sample" type="button">Load the example</button></div>
+</section>
+<script type="text/plain" id="program">@@CODE@@</script>
+<script>{
+// Link keeps what the app knows and says what the page looks like. This
+// puts it on the screen, passes back what's typed and pressed, and saves
+// the recording. See live.lk and draw.lk.
+const $=id=>document.getElementById(id),KEY='link-expenses-1',now=()=>(Date.now()/1000).toFixed(3);
+const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
+const PROGRAM=new DOMParser().parseFromString($('program').textContent,'text/html').documentElement.textContent;
+const recording=(code,steps)=>`gibo 1\nprogram expenses.lk\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
+const zone=()=>`zone=${-new Date().getTimezoneOffset()*60}`;
+
+// Example expenses for the last six months, as if someone had typed them
+const example=()=>{
+ const every=[[1,'Rent share','Home','640.00'],[2,'Weekly shop','Groceries','84.20'],[3,'Bus pass','Transport','62.00'],[5,'Ramen with Jo','Eating out','31.50'],[7,'Farmers market','Groceries','27.75'],[9,'Weekly shop','Groceries','91.35'],[11,'Cinema','Fun','24.00'],[13,'Pharmacy','Health','18.40'],[16,'Weekly shop','Groceries','78.90'],[18,'Train to the coast','Transport','46.00'],[19,'Fish and chips','Eating out','22.80'],[22,'Light bulbs','Home','14.60'],[23,'Weekly shop','Groceries','88.15'],[25,'Coffee beans','Groceries','18.00'],[27,'Board game','Fun','39.95'],[28,'Pizza night','Eating out','36.20']];
+ const steps=[],today=new Date(),start=new Date(today.getFullYear(),today.getMonth()-5,1,8);
+ let before='';steps.push(`start ${start/1000}`);
+ for(let m=5;m>=0;m--)every.forEach(([day,what,kind,cost],i)=>{const t=new Date(today.getFullYear(),today.getMonth()-m,day,18);
+  if(t>today||i&&(i*7+m*5)%6===0)return;const at=t/1000,price=i?(cost*(1+((i*5+m*3)%7-3)/20)).toFixed(2):cost;
+  const z=`zone=${-t.getTimezoneOffset()*60}`;if(z!==before)steps.push(`enter ${at} ${before=z}`);
+  steps.push(`enter ${at} amount=${price}`,`enter ${at} what=${what}`,`enter ${at} category=${kind}`,`click ${at} save`)});
+ return recording(PROGRAM,[...steps,`enter ${now()} ${zone()}`])};
+
+// Link runs in a worker, so a slow step or an endless loop never blocks typing
+const runner=`const started=LinkVM({print:s=>out.push(s),printErr:s=>out.push('stopped\\t'+s)});let out=[],m;
+onmessage=async e=>{try{if(!m){m=await started;m._live_start()}out=[];m.FS.writeFile('/in',e.data);m._live_send();let saved;try{saved=m.FS.readFile('/saved',{encoding:'utf8'})}catch{}
+postMessage({out,saved})}catch(x){postMessage({out:['stopped\\t'+x],dead:true})}}`;
+let worker,url,queue=[],busy=null,saved='',shown=null,past=null,example_only=false,synced=0;
+const start=()=>{worker=new Worker(url);worker.onmessage=e=>answer(e.data);worker.onerror=e=>answer({out:['stopped\tLink stopped: '+e.message],dead:true})};
+const next=()=>{if(busy||!queue.length||!worker)return;busy=queue.shift();
+ busy.stop=setTimeout(()=>answer({out:['stopped\tThis ran for too long, so it was stopped'],dead:true}),busy.kind==='do'||busy.kind==='code'?10000:30000);
+ worker.postMessage(busy.text)};
+const send=(kind,rest,text='')=>new Promise(done=>{
+ // Only the last value typed into a box matters, so skip the ones that are still waiting
+ const last=queue.at(-1),name=/^enter \S+ [^=]*=/.exec(text)?.[0].split(' ').slice(2).join(' ');
+ if(name&&last?.name===name){last.text=`do \n${text}`;return done()}
+ queue.push({kind,name,text:`${kind} ${rest}\n${text}`,done});next()});
+const answer=({out,saved:text,dead})=>{const job=busy;clearTimeout(job?.stop);busy=null;const error=out.find(l=>l.startsWith('stopped\t'))?.slice(8);
+ if(dead){worker.terminate();start();if(saved){busy=null;queue=queue.filter(j=>j.kind!=='open');queue.unshift({kind:'open',text:'open \n'+saved,done(){}})}}
+ else if(!error||job.kind==='do'){if(job.kind!=='look'&&text)saved=text;past=job.kind==='look'?job.at:null;if(!error||out.some(l=>l.startsWith('open')))show(out)}
+ job?.done(error);next()};
+
+// Reads the drawing, and then changes only what's different on the screen,
+// so what you're typing in stays as it is
+const read=out=>{const looks={},top={children:[]},open=[top];for(const l of out){const[word,...p]=l.split('\t');
+ if(word==='look')looks[p[0]]=p[1];
+ else if(word==='open'){const e={tag:p[1],css:looks[p[2]]||'',values:p.slice(3),children:[]};open.at(-1).children.push(e);open.push(e)}
+ else if(word==='text')open.at(-1).children.push(p[0]??'');
+ else if(word==='close')open.pop()}return top.children};
+const TAG=/^(div|span|p|h1|h2|form|label|input|select|option|button)$/,VALUE=/^(role|aria-[a-z]+)$/;
+const make=n=>{if(typeof n==='string')return document.createTextNode(n);const e=el(TAG.test(n.tag)?n.tag:'div');
+ if(n.tag==='button')e.type='button';if(n.tag==='input')e.autocomplete='off';change(e,n);return e};
+const change=(e,n)=>{if(typeof n==='string'){if(e.data!==n)e.data=n;return}
+ const v={};for(let i=0;i<n.values.length;i+=2)v[n.values[i]]=n.values[i+1];
+ let css=n.css;if(v.height)css+=`;height:${+v.height}px`;if(v.width)css+=`;width:${+v.width}%`;
+ if(e.css!==css&&!/url|image-set|\\/i.test(css))e.style.cssText=e.css=css;
+ for(const k of['click','enter','key'])if(v[k]==null)delete e.dataset[k];else if(e.dataset[k]!==v[k])e.dataset[k]=v[k];
+ for(const a of[...e.attributes])if(VALUE.test(a.name)&&v[a.name]==null)e.removeAttribute(a.name);
+ for(const k in v)if(VALUE.test(k)&&e.getAttribute(k)!==v[k])e.setAttribute(k,v[k]);
+ if(v.kind==='submit')e.type='submit';
+ else if(v.kind==='decimal'){e.inputMode='decimal';e.placeholder='0.00'}
+ else if(v.kind&&e.type!==v.kind)e.type=v.kind;
+ if(v.enter&&!e.id&&n.tag!=='button')e.id='in-'+v.enter;
+ children(e,n.children);
+ if(n.tag==='button'||n.tag==='option')e.value=v.value??'';
+ // Leave a box alone while something newer typed in it is on its way to Link
+ else if(v.value!=null&&e.value!==v.value&&!queue.some(j=>j.name===v.enter+'='))e.value=v.value};
+const same=(e,n)=>typeof n==='string'?e.nodeType===3:e.nodeType===1&&e.localName===n.tag&&(e.dataset.key??'')===(n.values[0]==='key'?n.values[1]:'');
+const children=(e,list)=>{list.forEach((n,i)=>{let c=e.childNodes[i];
+  if(c&&!same(c,n)){const later=[...e.childNodes].slice(i+1).find(x=>same(x,n)&&x.dataset?.key);if(later){while(e.childNodes[i]!==later)e.childNodes[i].remove();c=later}}
+  if(!c)e.append(make(n));else if(same(c,n))change(c,n);else c.before(make(n))});
+ while(e.childNodes.length>list.length)e.lastChild.remove()};
+const steps=()=>saved.split('\n').filter(l=>/^(start|click|enter|run) /.test(l)).map(l=>{const[,kind,time,name]=/^(\S+) (\S+) ?(.*)$/.exec(l);return{kind,time:+time,name}});
+const show=out=>{const list=read(out);if(!list.length)return;if($('wait'))$('app').textContent='';children($('app'),list);
+ bar();if(!$('panel').hidden)panel()};
+const bar=()=>{const was=past!=null;$('app').classList.toggle('past',was);$('app').inert=was;
+ $('undo').textContent=was?'Back to now':'Undo';$('undo').disabled=!was&&!/^click /m.test(saved);
+ $('where').textContent=was?'This is how it was':example_only?'Example data':'';$('begin').hidden=was||!example_only};
+
+// The panel shows the code, every step and what's saved
+let tab='code',timer=0;
+const say=(text,bad)=>{$('msg').textContent=text;$('msg').className=bad?'bad':''};
+const codeOf=text=>text.split('\ncode\n')[1].split('\n').filter(l=>l.startsWith('    ')).map(l=>l.slice(4)).join('\n')+'\n';
+const panel=()=>{for(const b of document.querySelectorAll('[data-tab]')){const on=b.dataset.tab===tab;b.setAttribute('aria-selected',on);$(b.dataset.tab).hidden=!on}
+ if(document.activeElement!==$('code')&&!$('msg').className&&saved)$('code').value=codeOf(saved);
+ if(tab==='data')$('data').value=saved;
+ if(tab==='steps')$('steps').replaceChildren(...steps().map((s,i)=>{const li=el('li'),b=el('button'),d=new Date(s.time*1000);b.type='button';
+  b.append(el('span',s.kind==='start'?'start':s.name),el('time',d.toLocaleDateString(undefined,{month:'short',day:'numeric'})));
+  if(i===past)b.setAttribute('aria-current','true');b.onclick=()=>look(i);li.append(b);return li}).reverse())};
+const look=async i=>{queue=queue.filter(j=>j.kind!=='look');const p=send('look',i);queue.concat(busy||[]).forEach(j=>{if(j.kind==='look'&&j.at==null)j.at=i});const e=await p;if(e)say(e,1)};
+const toggle=open=>{$('panel').hidden=!open;$('look').setAttribute('aria-expanded',open);if(open){if(!$('msg').className)say('Change the code and the app follows, with everything you entered.');panel()}};
+$('look').onclick=()=>toggle($('panel').hidden);$('close').onclick=()=>{toggle(false);$('look').focus()};
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;panel()});
+const setCode=async code=>{const began=performance.now(),error=await send('code','',code);if(code!==$('code').value)return;
+ if(error)say(error+'. The app still runs the code from before.',1);else{const n=steps().length-1;say(`Did all ${n} steps again with this code in ${Math.round(performance.now()-began)} ms`);changed()}};
+$('code').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>setCode($('code').value),350)};
+$('code').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const a=e.target,s=a.selectionStart,indent=/^ */.exec(a.value.slice(a.value.lastIndexOf('\n',s-1)+1,s))[0];a.setRangeText('\n'+indent,s,a.selectionEnd,'end');a.oninput()};
+$('original').onclick=()=>{$('code').value=PROGRAM;setCode(PROGRAM)};
+const open=async(text,is_example)=>{const e=await send('open','',text);if(e)say(e,1);else{example_only=is_example;bar()}return e};
+let sure=null;
+const ask=(b,does)=>{const label=b.textContent;b.onclick=()=>{if(sure!==b&&!example_only){sure=b;b.textContent='Replace everything?';setTimeout(()=>{sure=null;b.textContent=label},4000);return}sure=null;b.textContent=label;does()}};
+const empty=async()=>{await open(recording(codeOf(saved),[`start ${now()}`,`enter ${now()} ${zone()}`]),false);changed()};
+ask($('empty'),empty);$('begin').onclick=empty;
+ask($('sample'),async()=>{await open(example(),true);changed()});
+
+// Pressing and typing
+const step=async(kind,name)=>{const e=await send('do','',`${kind} ${now()} ${name.replace(/\s/g,' ')}`);if(e){toggle(true);say(e,1)}example_only=false;bar();changed()};
+// Editing something far down the list fills in the form at the top, so go there
+const form=()=>[...$('app').querySelectorAll('form input,form select')],values=()=>form().map(i=>i.value).join('\n');
+const press=async name=>{const before=values();await step('click',name);const f=form()[0];if(f&&values()&&values()!==before&&f.getBoundingClientRect().top<0){f.closest('form').scrollIntoView({block:'center'});f.focus({preventScroll:true})}};
+$('app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.type==='submit')return;if(b.dataset.click)press(b.dataset.click);else if(b.dataset.enter)step('enter',b.dataset.enter+'='+b.value)});
+$('app').addEventListener('input',e=>{const n=e.target.dataset.enter;if(n)step('enter',n+'='+e.target.value)});
+$('app').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,had=f.querySelectorAll('input');await step('click',f.dataset.click);if(had[0]&&matchMedia('(hover:hover)').matches)had[0].focus()});
+$('undo').onclick=async()=>{if(past!=null)look(steps().length-1).then(()=>{past=null;bar();if(!$('panel').hidden)panel()});else{const e=await send('undo','');if(e)say(e,1);else changed()}};
+
+// The recording is all there is to save. This browser keeps a copy, and
+// so does the account of whoever is signed in
+let doc=null,later=0,seen=0,dirty=false,writing=false;
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify({saved,synced,dirty,seen}))}catch{}};
+const changed=()=>{dirty=true;keep();clearTimeout(later);later=setTimeout(upload,900)};
+const upload=async()=>{if(!doc||!dirty||writing||example_only)return;writing=true;const text=saved,at=Date.now();dirty=false;
+ try{seen=at;await doc.set({recording:text,at});synced=+now()}catch{dirty=true}writing=false;keep();if(dirty)later=setTimeout(upload,5000)};
+const arrived=async snap=>{const d=snap.exists?snap.data():null;if(snap.metadata?.fromCache)return;
+ if(d&&typeof d.recording==='string'&&d.at!==seen){seen=d.at;
+  // Another device saved something. Add what was done here since then
+  const e=dirty?await send('merge',synced,d.recording):await open(d.recording,false);if(e)return say(e,1);example_only=false;bar();if(dirty)changed();else{synced=+now();keep()}}
+ else if(dirty)upload()};
+const connect=async()=>{const user=await window.claude?.use?.('user'),db=await window.claude?.use?.('db'),id=await user?.id();if(!db||!id)return;
+ let first=true;const d=db.doc('data/users/'+id+'/expenses');d.onSnapshot(async s=>{await arrived(s);if(first&&!s.metadata?.fromCache){first=false;doc=d;if(dirty)upload()}},()=>{})};
+const awake=()=>{if(!document.hidden&&saved&&past==null&&!example_only){const s=steps().at(-1);if(s&&new Date(s.time*1000).toDateString()!==new Date().toDateString())send('do','',`enter ${now()} ${zone()}`)}};
+document.addEventListener('visibilitychange',awake);
+
+let old=null;try{old=JSON.parse(localStorage.getItem(KEY))}catch{}
+fetch('link.js').then(r=>{if(!r.ok)throw Error('link.js is missing');return r.text()}).then(async js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));start();
+ synced=old?.synced??+now();
+ if(old?.saved){saved=old.saved;dirty=!!old.dirty;seen=old.seen||0;const e=await open(old.saved,false);if(e){toggle(true);say(e,1)}else awake()}else await open(example(),true);
+ connect()}).catch(e=>{$('wait').textContent='Link could not start here: '+e.message});
+}</script></body></html>

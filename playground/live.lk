@@ -1,0 +1,142 @@
+# Keeps one program running for a page, so typing or pressing something
+# only costs that one step. The page calls Live.send with the path of a
+# file: a command on the first line, and what belongs to it below.
+#
+#   open                  starts a recording and does everything in it again
+#   merge 1798502400      adds what this one did after that time to another recording
+#   do                    does a step, such as click 1798502400 save
+#   code                  does everything again with other code
+#   undo                  leaves out the last click
+#   look 12               shows how it was after that many steps
+#   clear                 leaves out everything that was done
+#
+# Prints the drawing (see draw.lk), and then done, or stopped with what's
+# wrong. What stopped it is left out of the recording. The recording is
+# in the file /saved after every command but look.
+include('draw.lk')
+Global.Live := { folder, saved |
+    include(folder ++ '/languages/app.lk')
+    make_language := _retrieve('language')
+    recording := Nil
+    code := ''
+    session := Nil
+
+    # The text of the recording up to the last click, and what was
+    # entered after it. Only the last value under each name matters.
+    settled := ''
+    typed := []
+
+    title := { s | Replay.title(s.kind, s.name, s.time) }
+    settle := { s | typed.each { t | settled ++= title(t) }; typed = []; settled ++= title(s) }
+    note := { s |
+        s.kind == 'enter' ? {
+            name := Replay.split(s.name).at(0)
+            typed = typed.reject { t | Replay.split(t.name).at(0) == name }
+            typed.push!(s)
+        } ! { settle(s) }
+    }
+    kept := { list |
+        settled = Replay.header(recording.program, code, recording.seed)
+        typed = []
+        list.each { s | note(s) }
+    }
+    save := { |
+        file := File.new(saved)
+        file.open('w')
+        file.write(settled ++ (typed.map { t | title(t) } ->join))
+        file.close!
+    }
+
+    print := { text | write(text) }
+
+    # Does all the steps in a new world, and returns it
+    play := { list, text |
+        world := Nil
+        last := list.size - 1
+        0.to(last).each { i |
+            s := list.at(i)
+            Drawing.is_last = i == last
+            error := Replay.attempt {
+                i == 0 ? { world = Replay.start(recording.seed, s.time, text, _retrieve('print'), _retrieve('make_language')) } !
+                    { check(world, s); world.step(s) }
+            }
+            error.nil? ? Nil ! {
+                raise(i == 0 ? error ! { error ++ ', at step ' ++ i.toString ++ ' of ' ++ last.toString ++ ': ' ++ s.name })
+            }
+        }
+        world
+    }
+    check := { world, s |
+        s.kind == 'click' && (world.knows?(s.name) ->not?) ? {
+            raise(Replay.unknown('The program', world, Replay.split(s.name).at(0)))
+        }
+    }
+
+    # Only changes anything if all of the steps work
+    use := { list, text |
+        session = play(list, text)
+        code = text
+        kept(list)
+    }
+    read_back := { |
+        copy := Replay.parse(settled ++ (typed.map { t | title(t) } ->join))
+        copy.steps
+    }
+
+    command := { kind, rest, text | raise('Unknown command ' ++ kind) }
+    command += { kind : 'open', rest, text |
+        recording = Replay.parse(text)
+        use(recording.steps, recording.code)
+    }
+    command += { kind : 'merge', rest, text |
+        since := rest.toNumber
+        mine := read_back().keep { s | s.kind != 'start' && (s.time > since) }
+        recording = Replay.parse(text)
+        all := recording.steps
+        mine.each { m |
+            i := all.size
+            while(i > 1 && (all.at(i - 1).time > m.time)) { i -= 1 }
+            all.insert!(i, m)
+        }
+        use(all, recording.code)
+    }
+    command += { kind : 'code', rest, text | use(read_back(), text) }
+    command += { kind : 'clear', rest, text | use(read_back().at(0, 1), code) }
+    command += { kind : 'undo', rest, text |
+        list := read_back()
+        i := list.size - 1
+        while(i > 0 && (list.at(i).kind == 'enter')) { i -= 1 }
+        i > 0 ? { list.remove!(i) }
+        use(list, code)
+    }
+    command += { kind : 'look', rest, text | play(read_back().at(0, rest.toInteger + 1), code) }
+    command += { kind : 'do', rest, text |
+        text = (text % Newline).first
+        kind_of := Replay.word(text)
+        after := text.offset(kind_of.size + 1)
+        time := Replay.word(after)
+        at := time.toNumber
+        s := Replay.step(kind_of, after.offset(time.size + 1), at)
+
+        # The clock of a device can go back
+        at < session.time ? { s = Replay.step(kind_of, s.name, session.time) }
+        Drawing.is_last = True
+        error := Replay.attempt { check(session, s); session.step(s) }
+        error.nil? ? { note(s) } ! {
+            use(read_back(), code)
+            raise(error)
+        }
+    }
+
+    send := { path |
+        text := Replay.read_file(path)
+        first := text.find(Newline, 0)
+        line := text.at(0, first)
+        kind := Replay.word(line)
+        error := Replay.attempt { command(kind, line.offset(kind.size + 1), text.offset(first + 1)) }
+        error.nil? ? { kind == 'look' ? Nil ! { save() }; writeLine('done') } ! {
+            writeLine('stopped\t', error.replace(Newline, ' '))
+        }
+    }
+    SCOPE
+}

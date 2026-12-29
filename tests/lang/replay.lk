@@ -114,5 +114,25 @@ drawn := []
 session = Replay.start(42, 100, "heading('one'); button('go') { heading('two') }", { s | drawn.push!(s) }, _retrieve('page'))
 session.click('go', 101)
 .test('language', drawn.join, lines('one', 'two'))
+
+# Entering text, and clicks with an argument
+form := { host |
+    words := { |
+        value := { name | host.entered(name) }
+        clear := { name | host.enter(name, Nil) }
+        SCOPE
+    }
+    words()
+}
+code := "on('add') { id | write(id, ':', value('what'), ' '); clear('what') }; on('a=b') { write('exact') }"
+drawn = []
+session = Replay.start(42, 100, code, { s | drawn.push!(s) }, _retrieve('form'))
+session.enter('what=tea=2', 101)
+session.click('add=7', 102)
+session.click('add=8', 103)
+session.click('a=b', 104)
+.test('entered', drawn.join, '7:tea=2 8:Nil exact')
+.test('unknown with an argument', session.knows?('remove=1'), False)
+.test('enter in a recording', Replay.parse("gibo 1\nprogram a\nseed 1\ncode\nstart 1\nenter 2 what=a b\n").steps.at(1).name, 'what=a b')
 .finish
 }

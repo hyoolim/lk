@@ -238,6 +238,14 @@ What `every` does isn't saved, because it follows from the times of the clicks. 
 
 The playground in `playground/` does this in a browser, with buttons you can press and numbers you can drag. `playground/build.sh <folder>` builds it, and needs Emscripten and Python 3. Its examples show how a program can bring its own words, such as `page` or `server`.
 
+The expense tracker in `playground/expenses.html` is an app built the same way, and the same script builds it. The program in `playground/examples/expenses.lk` keeps what the app knows and describes the page. Link stays running between steps, and the recording is also the saved data. It has one more kind of step, for something typed or picked:
+
+```
+enter 1798502401 amount=4.35
+click 1798502403 save
+click 1798502407 delete=1798502403   # calls on('delete') with '1798502403'
+```
+
 ### Conditionals
 
 `?` and `!` are the if/else operators:

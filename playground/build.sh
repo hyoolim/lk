@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the playground into a folder: build.sh path/to/folder. Needs emcc and python3
+# Builds the playground and the expense tracker into a folder: build.sh path/to/folder. Needs emcc and python3
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
@@ -9,12 +9,13 @@ mkdir -p "$out"
 
 # Errors in Link use longjmp, which makes everything slower without -sSUPPORT_LONGJMP=wasm
 emcc -O3 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I"$root/src/rt" \
-    "$root"/src/*.c "$root"/src/rt/*.c -o "$out/link.js" \
+    "$root"/src/*.c "$root"/src/rt/*.c "$here/live.c" -o "$out/link.js" \
     -sSUPPORT_LONGJMP=wasm -sMODULARIZE -sEXPORT_NAME=LinkVM -sSINGLE_FILE -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
     -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sEXPORTED_RUNTIME_METHODS=FS,callMain -sENVIRONMENT=web,worker,node \
     --embed-file "$root/stdlib/Init.lk@/stdlib/Init.lk" \
     --embed-file "$root/stdlib/Replay.lk@/stdlib/Replay.lk" \
     --embed-file "$here/main.lk@/playground/main.lk" \
+    --embed-file "$here/live.lk@/playground/live.lk" \
     --embed-file "$here/draw.lk@/playground/draw.lk" \
     --embed-file "$here/languages@/playground/languages"
 
@@ -34,4 +35,9 @@ data = {
 page = (here / "index.html").read_text()
 page = page.replace("@@DATA@@", json.dumps(data).replace("<", "\\u003c"))
 (out / "index.html").write_text(page)
+
+# The expense tracker is a page of its own, with the same link.js next to it
+page = (here / "expenses.html").read_text()
+code = (here / "examples" / "expenses.lk").read_text()
+(out / "expenses.html").write_text(page.replace("@@CODE@@", code.replace("&", "&amp;").replace("<", "&lt;")))
 PY

@@ -37,6 +37,8 @@ button{cursor:pointer}button:hover{filter:brightness(.92)}
 [hidden]{display:none!important}
 @media(max-width:860px){body{display:block}#side{min-height:100%}#panel{position:fixed;inset:auto 0 0;width:100%;height:62vh;height:62dvh;border:0;border-top:2px solid var(--ink);z-index:2}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#warnings{margin:0;padding:4px 8px;list-style:none;border-top:1px solid var(--line);max-height:170px;overflow:auto}#warnings[hidden]{display:none}
+#warnings button{width:100%;min-height:44px;padding:8px;border:0;border-radius:6px;background:none;text-align:left;font-size:14px;line-height:1.4;overflow-wrap:anywhere;cursor:pointer}#warnings button:hover{background:light-dark(#e2e4e8,#2d2d33)}#warnings b{font-weight:600;color:light-dark(#7a4a00,#f2c063)}
 </style></head><body>
 <div id="side">
 <div id="bar"><span id="where"></span><button id="begin" type="button" hidden>Start with your own</button><button id="undo" type="button" disabled>Undo</button><button id="look" type="button" aria-expanded="false">Code</button></div>
@@ -48,6 +50,7 @@ button{cursor:pointer}button:hover{filter:brightness(.92)}
 <ol id="steps" hidden></ol>
 <textarea id="data" hidden readonly spellcheck="false" aria-label="Everything that is saved"></textarea>
 <p id="msg" role="status"></p>
+<ul id="warnings" aria-label="Warnings" aria-live="polite" hidden></ul>
 <div class="row"><button class="ui" id="original" type="button">Original code</button><button class="ui" id="empty" type="button">Start empty</button><button class="ui" id="sample" type="button">Load the example</button></div>
 </section>
 <script type="text/plain" id="program">@@CODE@@</script>
@@ -57,6 +60,7 @@ button{cursor:pointer}button:hover{filter:brightness(.92)}
 // the recording. See live.lk and draw.lk. What the app looks like is in
 // looks.lk, which makes the stylesheet when this page is built.
 const $=id=>document.getElementById(id),KEY='link-expenses-1',now=()=>(Date.now()/1000).toFixed(3);
+@@WARNINGS@@
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
 const PROGRAM=new DOMParser().parseFromString($('program').textContent,'text/html').documentElement.textContent;
 const recording=(code,steps)=>`gibo 1\nprogram expenses.lk\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
@@ -136,7 +140,7 @@ const codeOf=text=>text.split('\ncode\n')[1].split('\n').filter(l=>l.startsWith(
 // An action such as Save {"what":"Tea"}, without the quotes
 const told=text=>{try{const[,name,json]=/^(\S+) (.*)$/.exec(text),f=JSON.parse(json);return name+' '+Object.keys(f).filter(k=>k!=='id'||Object.keys(f).length<2).map(k=>f[k]).filter(v=>v!=='').join(', ')}catch{return text}};
 const panel=()=>{for(const b of document.querySelectorAll('[data-tab]')){const on=b.dataset.tab===tab;b.setAttribute('aria-selected',on);$(b.dataset.tab).hidden=!on}
- if(document.activeElement!==$('code')&&!$('msg').className&&saved)$('code').value=codeOf(saved);
+ if(document.activeElement!==$('code')&&!$('msg').className&&saved){$('code').value=codeOf(saved);look_over()}
  if(tab==='data')$('data').value=saved;
  if(tab==='steps')$('steps').replaceChildren(...steps().map((s,i)=>{const li=el('li'),b=el('button'),d=new Date(s.time*1000);b.type='button';
   b.append(el('span',s.kind==='start'?'start':s.kind==='do'?told(s.name):s.name),el('time',d.toLocaleDateString(undefined,{month:'short',day:'numeric'})));
@@ -145,11 +149,15 @@ const look=async i=>{queue=queue.filter(j=>j.kind!=='look');const p=send('look',
 const toggle=open=>{$('panel').hidden=!open;$('look').setAttribute('aria-expanded',open);if(open){if(!$('msg').className)say('Change the code and the app follows, with everything you entered.');panel()}};
 $('look').onclick=()=>toggle($('panel').hidden);$('close').onclick=()=>{toggle(false);$('look').focus()};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;panel()});
+// What Link would say about the code before running it
+let watch=()=>{},watched='';
+const look_over=()=>{const code=$('code').value;if(code!==watched)watch(!code||code.trimEnd()===PROGRAM.trimEnd()?null:code,'app.lk');watched=code};
+const go_to=line=>{const at=$('code').value.split('\n').slice(0,line-1).join('\n').length+(line>1);$('code').focus({preventScroll:true});$('code').setSelectionRange(at,at);$('code').scrollTop=line*21-100};
 const setCode=async code=>{const began=performance.now(),error=await send('code','',code);if(code!==$('code').value)return;
  if(error)say(error+'. The app still runs the code from before.',1);else{const n=steps().length-1;say(`Did all ${n} steps again with this code in ${Math.round(performance.now()-began)} ms`);changed()}};
-$('code').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>setCode($('code').value),350)};
+$('code').oninput=()=>{look_over();clearTimeout(timer);timer=setTimeout(()=>setCode($('code').value),350)};
 $('code').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const a=e.target,s=a.selectionStart,indent=/^ */.exec(a.value.slice(a.value.lastIndexOf('\n',s-1)+1,s))[0];a.setRangeText('\n'+indent,s,a.selectionEnd,'end');a.oninput()};
-$('original').onclick=()=>{$('code').value=PROGRAM;setCode(PROGRAM)};
+$('original').onclick=()=>{$('code').value=PROGRAM;look_over();setCode(PROGRAM)};
 // Programs from earlier versions of this page, by what the code adds up to. If you never changed the
 // code you get the new one, with everything you entered. If that fails the old one still works
 const EARLIER=[2574256178,1196250803];
@@ -208,7 +216,7 @@ const awake=()=>{if(!document.hidden&&saved&&past==null&&!example_only){const s=
 document.addEventListener('visibilitychange',awake);
 
 let old=null;try{old=JSON.parse(localStorage.getItem(KEY))}catch{}
-fetch('link.js').then(r=>{if(!r.ok)throw Error('link.js is missing');return r.text()}).then(async js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));start();
+fetch('link.js').then(r=>{if(!r.ok)throw Error('link.js is missing');return r.text()}).then(async js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));watch=watchCode(js,$('warnings'),go_to);start();
  synced=old?.synced??+now();has=old?.has||{};mine=old?.mine||[];
  if(old?.saved){if(BEFORE.test(old.saved))try{localStorage.setItem(KEY+'-before-actions',old.saved)}catch{}saved=old.saved;dirty=!!old.dirty;seen=old.seen||0;const e=await open(old.saved,false);if(e){toggle(true);say(e,1)}else awake()}else await open(example(),true);
  connect()}).catch(e=>{$('wait').textContent='Link could not start here: '+e.message});

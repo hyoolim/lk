@@ -678,4 +678,4 @@ To see whether a program keeps more and more, use `collect!`, which cleans up ri
 | `LibraryBuilder` | Builds extensions, used by `make stdlib` |
 | `MySQL` | A module for MySQL in `stdlib/MySQL`. It has to be built first, and hasn't been checked for these docs |
 
-`stdlib/docgen.lk` is an old generator for documentation. It uses an older syntax and doesn't run anymore.
+`lk stdlib/docgen.lk folder` writes a page for each built-in type with its methods and what they take.

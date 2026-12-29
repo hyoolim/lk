@@ -74,6 +74,8 @@ lk check --with playground/draw.lk --with playground/looks.lk \
     --words playground/languages/app.lk playground/examples/expenses.lk
 ```
 
+The playground and the expense tracker show the same mistakes as [warnings](playground.md#warnings-while-you-edit) while you edit.
+
 ## From Link
 
 `Check.program(path, text)` does the same with a text, and gives a list. Each mistake has a `file`, a `line` and a `text`:

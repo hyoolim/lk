@@ -51,6 +51,12 @@ For the playground, every change runs the program again from the start. Loading 
 | `seed n` | Other random numbers |
 | `now time` | Moves the whole recording so that its last step is at this time |
 
+### Warnings while you edit
+
+Half a second after you stop typing, the page lists what [`lk check`](check.md) finds, and marks those lines. Pressing a warning goes to its line. These are only warnings. The program runs as before, and stops only if it gets to a mistake.
+
+The page has a second copy of Link for this, in a worker of its own that starts with the first edit. So checking never slows down or stops the program. `playground/warnings.lk` is what it runs, and `playground/warnings.js` shows the result. The words of the language are taken into account, but mistakes in the language itself aren't shown.
+
 ## Drawing
 
 A language draws by printing lines, which the page puts on the screen. The parts are separated by tabs. `playground/draw.lk` makes them:

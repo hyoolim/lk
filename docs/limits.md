@@ -42,8 +42,7 @@ Link is in early development and changes often. This is what's missing or surpri
 - Ranges of characters don't work, since characters have no `succ`.
 - `VirtualMachine.system2` returns only the first line.
 - `make stdlib`, which builds the MySQL module, only has settings for macOS.
-- `stdlib/docgen.lk` doesn't run anymore.
-- `lk check` takes 5 to 8 seconds for files with more than a thousand lines.
+- `lk check` takes about 2 seconds for a file with a thousand lines.
 
 ## Speed
 

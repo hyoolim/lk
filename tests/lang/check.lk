@@ -10,7 +10,7 @@ one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ')
 .test('misspelled name', check("total := 5\nwriteLine('hi')\nwriteLine(totl)"), ['3: Unknown word totl. Did you mean total?'])
 .test('in a branch that rarely runs', one("x := 1\nx > 5 ? { wrteLine(x) }"), 'Unknown word wrteLine. Did you mean writeLine?')
 .test('in a function nobody calls', one('f := { a | a + bb }'), 'Unknown word bb')
-.test('setting what is not there', one("count := 0\ncuont = 1"), 'Cannot assign to cuont, which is not defined. Did you mean count?. Use cuont := to make it')
+.test('setting what is not there', one("count := 0\ncuont = 1"), 'Cannot assign to cuont, which is not defined. Did you mean count? Use cuont := to make it')
 .test('used too early', one("f := { | n }\nwriteLine(m)\nm := 1\nn := 2"), 'm is used before it is defined on line 3')
 .test('later is fine in a function', check("f := { | n }\nn := 2\nf()"), [])
 .test('method nothing has', one("5.toSrting"), 'Integer has no toSrting. Did you mean toString?')
@@ -46,7 +46,7 @@ types := "Bee := type { x : Number, y : Number = 0 }\n"
 # Values that only the run knows aren't reported
 .test('from outside', check("x : Number = File.new('a').read.toNumber"), [])
 .test('moved words', check("run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { hue = 2 }"), [])
-.test('moved words nobody has', one("run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { writeLine(heu) }"), 'Unknown word heu')
+.test('moved words nobody has', one("run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { writeLine(heu) }"), 'Unknown word heu. Did you mean hue?')
 
 # HTML
 .test('page', check("HTML.part { ul { li('a') }; a { href = '/'; text('b') } }"), [])

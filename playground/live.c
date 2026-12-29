@@ -26,6 +26,15 @@ EMSCRIPTEN_KEEPALIVE void live_send(void) {
     lk_vm_eval_str(vm, "App.send('/in')");
 }
 
+// For the other Link that a page has, which only checks what's being edited
+EMSCRIPTEN_KEEPALIVE void check_start(void) {
+    start("HTML; Check; include('/playground/warnings.lk'); Global.App := Warnings('/playground/languages')");
+}
+
+EMSCRIPTEN_KEEPALIVE void check_run(void) {
+    lk_vm_eval_str(vm, "App.of('/code.lk', Replay.read_file('/program').trim)");
+}
+
 // HTML takes longer to load than most programs take to run
 EMSCRIPTEN_KEEPALIVE void play_start(void) {
     start("HTML");

@@ -59,6 +59,7 @@ Check.extend {
             .is_dirty := False
             .is_busy := False
             .known := Nil
+            .cases := Nil
 
             # It's changed by something like +=, which can turn a whole
             # number into another one
@@ -161,6 +162,9 @@ Check.extend {
     numbers_only := set_of(['+', '-', '*', '/', '**', '%', '//'])
 
     # The ones where it's clear that something else isn't one of them
+    setters := set_of(['set', 'put', 'swap', 'share', 'give'])
+    defining := set_of(['=', ':=', ':'])
+    plain_kinds := set_of(['number', 'text', 'character'])
     plain_types := [Integer, Float, Number, String, Character, List, Map, Set, Range, Boolean, Function, Nil]
     plain_ids := Map.new
     plain_types.each { t | plain_ids.set!(t._id, True) }
@@ -461,6 +465,10 @@ Check.extend {
             name == 'word' && (kind == 'bare') && (has(libraries, 'Language')) ? {
                 args.each { v | v.kind == 'function' ? { v.is_word := True } }
             }
+
+            # Other files aren't looked at any further, so names in their
+            # blocks aren't certain
+            is_outside && (runs_plain.has?(name ||| '').not?) ? { args.each { v | v.kind == 'function' ? { v.is_moved := True } } }
             collect_all(args, place)
             kind == 'bare' ? { collect_bare(c, name, args, place) } ! { args.size > 0 ? { collect_names(c, name, args) } }
             kind == 'dot' ? {
@@ -469,12 +477,15 @@ Check.extend {
                         c.on.kind == 'bare' ? { changes.push!([place, c.on.name, Nil, name]) }
                     }
                 }
-                ['set', 'put', 'swap', 'share', 'give'].has?(name) ? { has_setters = True }
+                setters.has?(name) ? { has_setters = True }
             }
         }
         is_word_block := { place | place.code.nil? ? False ! { place.code._retrieve('is_word').nil?.not? } }
+        is_outside := False
+        runs_plain := set_of(['?', '!', 'if', 'while', 'loop', 'each', 'map', 'keep', 'reject'])
         collect_function := { c, place |
             inner := Place.new(c, place)
+            c._retrieve('is_moved').nil? ? Nil ! { inner.is_open = True }
             all_places.push!(inner)
             c.place := inner
             c.takes := read_params(c)
@@ -647,7 +658,12 @@ Check.extend {
 
         # Whether nothing at all has the name, neither in the program nor in
         # the library
+        nowhere := Map.new
         is_nowhere := { name |
+            nowhere.at(name).nil? ? { nowhere.set!(name, look_everywhere(name)) }
+            nowhere.at(name)
+        }
+        look_everywhere := { name |
             all_names.has?(name) || (is_somewhere(name)) || (extra_words.has?(name)) || has_natives ? { return(False) }
             texts.any? { t | has_word(t, name) } ? { return(False) }
             has(libraries, 'HTML') ? { words_of('html', HTML).has?(name) ? { return(False) } }
@@ -700,7 +716,7 @@ Check.extend {
                 return(is_shape(v.at(0)) ? { a(v.at(0)) } ! Nil)
             }
             v := live_value(name)
-            v.at(0).nil? || (v.at(0).is?(Function)) || (v.at(0).is?(Scope)) || (['args', 'arguments', '_CLASS'].has?(name)) ? { return(Nil) }
+            v.at(0).nil? || (v.at(0).is?(Function)) || (v.at(0).is?(Scope)) || (name == '_CLASS') || (name == 'args') || (name == 'arguments') ? { return(Nil) }
             Known.new('the', v.at(0))
         }
         is_shape := { v | v.is?(Record) ? { v._type? && (v ~= Record ->not?) } ! False }
@@ -1029,12 +1045,12 @@ Check.extend {
         look_all := { list, place, at | list.each { c | look(c, place, at) } }
         look := { c, place, at |
             kind := c.kind
-            kind == 'number' || (kind == 'text') || (kind == 'character') ? { return(Nil) }
-            kind == 'list' ? { c.args.each { v | look(v, place, at) }; return(Nil) }
-            kind == 'function' ? { look_function(c, lost(at)); return(Nil) }
             kind == 'bare' ? { look_bare(c, place, at); return(Nil) }
-            kind == 'self' ? { look_self(c, place, at); return(Nil) }
             kind == 'dot' ? { look_dot(c, place, at); return(Nil) }
+            has(plain_kinds, kind) ? { return(Nil) }
+            kind == 'self' ? { look_self(c, place, at); return(Nil) }
+            kind == 'function' ? { look_function(c, lost(at)); return(Nil) }
+            kind == 'list' ? { c.args.each { v | look(v, place, at) }; return(Nil) }
             look(c.on, place, at)
             c.args.nil? ? Nil ! { look_args(c, place, at, Nil) }
         }
@@ -1068,7 +1084,7 @@ Check.extend {
                 return(Nil)
             } }
             args.nil? ? Nil ! { look_args(c, place, at, Nil) }
-            f.is_sure && (f.kind == 'def' || (f.kind == 'live')) ? { check_call(c, place) }
+            round > 1 && f.is_sure && (f.kind == 'def' || (f.kind == 'live')) ? { check_call(c, place) }
         }
 
         # The same name on its own
@@ -1078,10 +1094,11 @@ Check.extend {
         look_name := { c, place, at |
             name := c.name
             f := find(place, name)
+            round == 1 ? { return(f) }
             f.kind == 'none' ? { report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place))) }
             f.kind == 'unknown' ? {
                 f.is_sure.not? && (globals.has?(name).not?) && (is_nowhere(name)) ? {
-                    report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place)))
+                    report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place) ++ all_names.keys))
                 }
             }
             f.kind == 'def' && f.is_sure ? {
@@ -1123,6 +1140,7 @@ Check.extend {
 
         # Whether a value is one that the variable or field can have
         check_value := { value, type_code, place, what, line |
+            round == 1 ? { return(Nil) }
             problem := misfit(value, place, type_code, place)
             problem.nil? ? Nil ! { report(line, what ++ ' must be ' ++ problem) }
         }
@@ -1153,7 +1171,8 @@ Check.extend {
                 return(Nil)
             }
             f.kind == 'none' || (f.kind == 'live') && f.is_sure ? {
-                report(c.line, 'Cannot assign to ' ++ name ++ ', which is not defined' ++ similar(name, names_in(place).reject { n | n.at(0).between?(0cA, 0cZ) }) ++ '. Use ' ++ name ++ ' := to make it')
+                near := similar(name, names_in(place).reject { n | n.at(0).between?(0cA, 0cZ) })
+                report(c.line, 'Cannot assign to ' ++ name ++ ', which is not defined' ++ (near == '' ? '. ' ! { near ++ ' ' }) ++ 'Use ' ++ name ++ ' := to make it')
             }
             f.kind == 'unknown' && (globals.has?(name).not?) ? {
                 is_attribute := has(libraries, 'HTML') ? { HTML.problem('div', name.replace('_', '-'), Nil).nil? } ! False
@@ -1193,6 +1212,7 @@ Check.extend {
             } ! { look(c.on, place, at) }
             on := type_of(c.on, place)
             args.nil? ? Nil ! { look_dot_args(c, place, at, on) }
+            round == 1 ? { return(Nil) }
             name == '?' ? { check_condition(c, on, place); return(Nil) }
             args.nil? ? Nil ! {
                 name == '=' && (args.size > 1) || (name == ':=') ? {
@@ -1475,11 +1495,10 @@ Check.extend {
                 f.kind == 'def' ? {
                     d := f.def
                     d.is_dirty || (d.type.nil?.not?) || (d.values.size == 0) ? { return(Nil) }
-                    d.values.each { v |
-                        code := v.at(0)
-                        code.kind == 'function' ? Nil ! { return(Nil) }
-                        cases.push!(case_of(code, c.name))
-                    }
+                    d.cases.nil? ? { d.cases = d.values.map { v |
+                        v.at(0).kind == 'function' ? { case_of(v.at(0), c.name) } ! { return(Nil) }
+                    } }
+                    cases = cases ++ d.cases
                     at = f.place.parent
                 } ! {
                     f.kind == 'live' ? {
@@ -1561,24 +1580,33 @@ Check.extend {
             args := c.args
             args.nil? ? { args = [] }
             args.any? { v | is_spread(v) } ? { return(Nil) }
-            cases := []
             is_number := object ~= Number
             is_number || (object ~= Boolean) ? { return(Nil) }
+            key := object._id.toString ++ name
+            live_cases.has?(key) ? Nil ! { live_cases.set!(key, live_cases_of(object, name)) }
+            cases := live_cases.at(key)
+            cases.size == 0 ? Nil ! { check_cases(name, cases, args, place, c.line) }
+        }
+
+        # None if it isn't known what calling it does
+        live_cases := Map.new
+        live_cases_of := { object, name |
+            cases := []
             ([object] ++ object.ancestors.reject { o | o ~= object }).each { o |
                 o._slots.has?(name) ? {
                     v := [o._retrieve(name)]
-                    v.at(0).nil? ? { return(Nil) }
-                    v.at(0).is?(Function) ? Nil ! { return(Nil) }
+                    v.at(0).nil? ? { return([]) }
+                    v.at(0).is?(Function) ? Nil ! { return([]) }
                     add_live_cases(v.at(0), cases)
                 }
             }
-            check_cases(name, cases, args, place, c.line)
+            cases
         }
 
         # Blocks that something gets. Whatever runs a block can give it more
         # names, so that has to be known before the names in it are
         look_args := { c, place, at, on |
-            c.args.each { i, v | open_named(c, i, v, place, on) }
+            c.args.each { i, v | v.kind == 'bare' ? { open_named(c, i, v, place, on) } }
             is_definition := c.kind == 'dot' && (c.name == 'new') && (on.nil?.not?)
             is_definition = is_definition ? { on.kind == 'the' && (on.of ~= Language) } ! False
             is_definition ? { read_table(c, place) }
@@ -1611,7 +1639,6 @@ Check.extend {
             }
         }
         name_of_function := { c, i, v, on |
-            v.kind == 'bare' ? Nil ! { return(Nil) }
             v.name == '_retrieve' && (v.args.nil?.not?) ? { return(v.args.at(0).kind == 'text' ? { v.args.at(0).value } ! Nil) }
             is_mirror := on.nil? ? False ! { on.kind == 'the' ? { on.of ~= Mirror } ! False }
             is_mirror && (i == 0) && v.args.nil? ? { v.name } ! Nil
@@ -1701,7 +1728,7 @@ Check.extend {
             c.args.nil? ? { return(worst) }
             c.args.each { i, v |
                 is_that(v, name) ? {
-                    mode := kind == 'list' || (['=', ':=', ':'].has?(c.name ||| '')) ? { unknown_mode() } ! {
+                    mode := kind == 'list' || (defining.has?(c.name ||| '')) ? { unknown_mode() } ! {
                         mode_of(c, i, place, kind == 'dot' ? { type_of(c.on, place) } ! Nil)
                     }
                     worst = worse(worst, mode)
@@ -1978,6 +2005,7 @@ Check.extend {
         }
 
         # Puts it all together
+        is_outside = True
         others.each { o |
             read_text(o, read_file(o), world).defs.each { n, d | world.defs.set!(n, d) }
         }
@@ -1995,6 +2023,7 @@ Check.extend {
             }
         }
         main_from := roots.size
+        is_outside = False
         main := read_text(path, text, around)
         is_click := { s | s.kind == 'bare' && (s.name == 'on' || (s.name == 'every')) && (s.args.nil?.not?) }
         needs_words := roots.find { r | r.at(2) ~= main } .at(1).any? { s | is_click(s) } && (main.defs.has?('on').not?) && main.is_open.not?
@@ -2026,7 +2055,7 @@ Check.extend {
             [world, around].each { p | p.defs.each { n, d | d.is_seen = True } }
             roots.each { i, r |
                 file = r.at(0)
-                file == '(lk record)' || (i < main_from && (list ~= found)) ? Nil ! { look_all(r.at(1), r.at(2), Nil) }
+                i < main_from || (file == '(lk record)') ? Nil ! { look_all(r.at(1), r.at(2), Nil) }
             }
         }
         mistakes.sort! { x, y | x.file == y.file ? { x.line <=> y.line } ! { x.file <=> y.file } }

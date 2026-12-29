@@ -253,12 +253,28 @@ live 'text	No new rates: no network' rates nothing
 printf 'do\nreply 101 1 200\n    a: b\n    \n    {"date":"2026-12-28","rates":{"EUR":"half"}}' >changed
 live "text	No new rates: rates('EUR') in the JSON must be a Number, not 'half'" rates changed
 
+# What the page shows while a program is being edited
+warned() {
+    want=$1
+    printf '%s\n' "$3" >edited.lk
+    echo "include('$playground/warnings.lk'); Warnings('$playground/languages').of('edited.lk', '$2')" >warn.lk
+    "$lk" -l "$lib" warn.lk >out 2>&1
+    [ "$(cat out)" = "$(printf "$want")" ] || { echo "FAILED: warnings for $2"; cat out; exit 1; }
+}
+warned 'warning\t2\tUnknown word buton. Did you mean button?\nchecked' page.lk "x := 1
+page { buton('Go') { x += 1 } }"
+warned 'checked' page.lk "page { h1('Hi') }"
+warned 'checked' missing.lk 'totl'
+
+# Half of a program isn't a reason to stop
+warned 'warning\t1\tCannot find ) to close group\nchecked' page.lk 'page { h1('
+
 # Nothing here has mistakes, so whatever lk check finds is a false alarm
 unmistaken() {
     "$lk" -l "$lib" check "$@" >"$(basename "$last").check" 2>&1 &
 }
 with="--with $playground/draw.lk --with $playground/looks.lk"
-for last in live main draw looks; do unmistaken "$playground/$last.lk"; done
+for last in live main draw looks warnings; do unmistaken "$playground/$last.lk"; done
 for last in app bee game infra page; do unmistaken $with "$playground/languages/$last.lk"; done
 wait
 for last in expenses.lk rates.lk; do unmistaken $with --words "$playground/languages/app.lk" "$playground/examples/$last"; done

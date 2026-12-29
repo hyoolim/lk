@@ -64,6 +64,15 @@ for program in "$examples"/*.lk; do
     fi
 done
 
+# The pages about the library
+mkdir "$dir/pages"
+
+if ! "$lk" -l "$stdlib" "$stdlib/docgen.lk" "$dir/pages" > "$actual" 2>&1 || ! grep -q 'id="map"' "$dir/pages/List.html"; then
+    echo "docgen: failed"
+    cat "$actual"
+    failed=1
+fi
+
 # None of them has mistakes, so whatever lk check finds is a false alarm
 for program in "$examples"/*.lk; do
     "$lk" -l "$stdlib" check "$program" > "$dir/$(basename "$program").check" 2>&1 &

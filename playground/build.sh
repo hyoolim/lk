@@ -19,6 +19,9 @@ emcc -O3 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I
     --embed-file "$root/stdlib/Web.lk@/stdlib/Web.lk" \
     --embed-file "$root/stdlib/Past.lk@/stdlib/Past.lk" \
     --embed-file "$root/stdlib/CodeChange.lk@/stdlib/CodeChange.lk" \
+    --embed-file "$root/stdlib/Check.lk@/stdlib/Check.lk" \
+    --embed-file "$root/stdlib/CSS.lk@/stdlib/CSS.lk" \
+    --embed-file "$here/warnings.lk@/playground/warnings.lk" \
     --embed-file "$here/main.lk@/playground/main.lk" \
     --embed-file "$here/live.lk@/playground/live.lk" \
     --embed-file "$here/draw.lk@/playground/draw.lk" \
@@ -29,7 +32,7 @@ emcc -O3 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I
 const fs = require('fs'), [root, out] = process.argv.slice(2), path = require('path').resolve(out, 'link.js');
 const printed = [];
 require(path)({ print: l => printed.push(l), printErr: l => printed.push(l) }).then(m => {
-  for (const [from, to] of [['stdlib/CSS.lk', '/stdlib/CSS.lk'], ['playground/looks.lk', '/looks.lk'], ['playground/make-looks.lk', '/make-looks.lk']])
+  for (const [from, to] of [['playground/looks.lk', '/looks.lk'], ['playground/make-looks.lk', '/make-looks.lk']])
     m.FS.writeFile(to, fs.readFileSync(`${root}/${from}`));
   try { m.callMain(['-l', '/stdlib', '/make-looks.lk', '/looks.css', '/looks-made.lk']); } catch (e) { if (e?.name !== 'ExitStatus') throw e; }
   if (!m.FS.analyzePath('/looks-made.lk').exists) throw Error(printed.join('\n'));
@@ -51,13 +54,14 @@ data = {
     }
     for name in ("page", "infra", "bee", "game")
 }
-page = (here / "index.html").read_text()
+warnings = (here / "warnings.js").read_text().strip()
+page = (here / "index.html").read_text().replace("@@WARNINGS@@", warnings)
 page = page.replace("@@DATA@@", json.dumps(data).replace("<", "\\u003c"))
 (out / "index.html").write_text(page)
 
 # These are pages of their own, with the same link.js next to them
 for name in ("expenses", "rates"):
-    page = (here / f"{name}.html").read_text().replace("@@LOOKS@@", (out / "looks.css").read_text().strip())
+    page = (here / f"{name}.html").read_text().replace("@@LOOKS@@", (out / "looks.css").read_text().strip()).replace("@@WARNINGS@@", warnings)
     code = (here / "examples" / f"{name}.lk").read_text()
     (out / f"{name}.html").write_text(page.replace("@@CODE@@", code.replace("&", "&amp;").replace("<", "&lt;")))
 

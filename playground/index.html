@@ -112,6 +112,9 @@ a{color:var(--blue)}
 #recording p{margin:0;font-size:14px;color:var(--soft)}#gibo{width:100%;resize:none;border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--bg);font:14px/20px "IBM Plex Mono",ui-monospace,monospace;white-space:pre;overflow:auto}
 #file{position:absolute;opacity:0;width:1px;height:1px}#file:focus-visible+label{outline:2px solid var(--blue);outline-offset:2px}label.ui{display:inline-flex;align-items:center}
 @media(max-width:860px){#recording{height:460px}}
+#warnings{margin:0;padding:4px 8px;list-style:none;border-top:1px solid var(--line);max-height:170px;overflow:auto}#warnings[hidden]{display:none}
+#warnings button{width:100%;min-height:44px;padding:8px;border:0;border-radius:6px;background:none;text-align:left;font-size:14px;line-height:1.4;overflow-wrap:anywhere;cursor:pointer}#warnings button:hover{background:var(--bg)}#warnings b{font-weight:600;color:light-dark(#7a4a00,#f2c063)}
+.ln.warn{text-decoration:underline wavy light-dark(#b87400,#f2c063);text-decoration-skip-ink:none;text-underline-offset:3px}
 </style></head><body>
 <header>
 <h1 class="title">Use it once, then replay it with different values</h1>
@@ -130,6 +133,7 @@ a{color:var(--blue)}
 <textarea id="gibo" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Recording"></textarea>
 </div>
 <div id="msg" role="status">Starting Link…</div>
+<ul id="warnings" aria-label="Warnings" aria-live="polite" hidden></ul>
 </section>
 <section aria-label="Result">
 <div id="stage"></div>
@@ -162,6 +166,7 @@ a{color:var(--blue)}
 </div>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>{
+@@WARNINGS@@
 const $=i=>document.getElementById(i),EXAMPLES=JSON.parse($('data').textContent),KEY='link-playground-3';
 const ABOUT={
  page:['Web page','latte.price = 9','Press the shop’s buttons to add steps. Pick a step to see the page at that moment. Acting from an earlier step replaces the later ones.'],
@@ -275,11 +280,19 @@ addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&mover()&&!/TEXTAR
 let last=0;const loop=time=>{requestAnimationFrame(loop);const by=Math.min(time-last,100)/1000;last=time;if(!playing||held||!mover())return;
  const end=frames().length-1;moment+=by/mover().dataset.seconds;if(moment>=end){if(once()){moment=end;playing=false;ended=time}else moment=0}place()};
 
+// What Link would say about the code before running it. The marks stay on lines that are still the same
+let watch=()=>{},marked=[],watched=null;
+const mark=lines=>{const all=text().split('\n');marked=[];for(const n of lines)marked[n]=all[n-1];mark_lines()};
+const mark_lines=()=>{const all=text().split('\n');for(const l of $('hl').children){const n=l.dataset.l;l.classList.toggle('warn',marked[n]!=null&&marked[n]===all[n-1])}};
+const go_to=line=>{pick('link');const at=text().split('\n').slice(0,line-1).join('\n').length+(line>1);$('src').focus({preventScroll:true});$('src').setSelectionRange(at,at);$('link').scrollTop=line*22-200};
+const look_over=()=>{const code=state[kind].code,key=kind+'\n'+code;if(watched===key)return;if(!watched?.startsWith(kind+'\n'))watch(null);watched=key;
+ watch(code==null||code.trimEnd()===codeOf(EXAMPLES[kind].gibo).trimEnd()?null:code,kind+'.lk')};
+
 // Editor with numbers that can be dragged
 const text=()=>state[kind].code??'';
 const paint=bad=>{let at=0;$('hl').replaceChildren(...text().split('\n').map((l,i)=>{const d=el('span','ln'+(bad===i+1?' err':''));d.dataset.l=i+1;
   for(const m of l.matchAll(/(#.*)|('(?:[^'\\]|\\.)*')|([A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([^])/g)){const s=el('span',m[1]?'c':m[2]?'s':m[4]?'n':'',m[0]);if(m[4])s.dataset.p=at+m.index;d.append(m[1]||m[2]||m[4]?s:m[0])}
-  at+=l.length+1;return d}));if($('src').value!==text())$('src').value=text();$('src').readOnly=state[kind].code==null;$('roll').hidden=!/\brandom\b/.test(text())};
+  at+=l.length+1;return d}));if($('src').value!==text())$('src').value=text();$('src').readOnly=state[kind].code==null;$('roll').hidden=!/\brandom\b/.test(text());mark_lines();look_over()};
 $('src').oninput=()=>edit($('src').value);
 $('src').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const a=e.target,s=a.selectionStart,indent=/^ */.exec(a.value.slice(a.value.lastIndexOf('\n',s-1)+1,s))[0];a.setRangeText('\n'+indent,s,a.selectionEnd,'end');edit(a.value)};
 let drag=null;
@@ -309,5 +322,5 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('gibo').va
 window.claude?.use?.('downloads').then(d=>{if(!d)return;$('save').hidden=false;$('save').onclick=()=>d.save({filename:kind+'-gibo.txt',data:$('gibo').value}).catch(()=>say('The download did not start. You can copy the recording instead.'))}).catch(()=>{});
 
 go(ABOUT[location.hash.slice(1)]?location.hash.slice(1):'page');loop(0);
-fetch('link.js').then(r=>{if(!r.ok)throw Error('link.js is missing');return r.text()}).then(js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));start();run()}).catch(e=>say('Link could not start here: '+e.message,1));
+fetch('link.js').then(r=>{if(!r.ok)throw Error('link.js is missing');return r.text()}).then(js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));watch=watchCode(js,$('warnings'),go_to,mark);watched=null;look_over();start();run()}).catch(e=>say('Link could not start here: '+e.message,1));
 }</script></body></html>

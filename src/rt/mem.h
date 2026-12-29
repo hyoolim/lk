@@ -17,7 +17,7 @@ void mem_free(void *block);
 void mem_free_recycled(void); // Release the calling thread's recycler to the OS
 void *mem_resize(void *old, size_t size);
 
-// Diagnostic stats (relaxed atomics — approximate under concurrency)
+// Diagnostic stats of the calling thread
 int mem_alloc_count(void);       // Live allocation count
 size_t mem_alloc_total(void);    // Cumulative bytes ever allocated (grows only)
 size_t mem_alloc_used(void);     // Bytes in live allocations

@@ -1,40 +1,33 @@
 #include "mem.h"
-#include <stdatomic.h>
 
-// Stats use relaxed ordering — diagnostics, not synchronization points
-static _Atomic int alloc_count = 0;
-static _Atomic size_t alloc_total = 0;
-static _Atomic size_t alloc_used = 0;
-static _Atomic size_t alloc_peak = 0;
-static _Atomic size_t alloc_recycled = 0;
+// Stats are per thread like the free lists, since they're only for diagnostics and every allocation updates them
+static _Thread_local int alloc_count = 0;
+static _Thread_local size_t alloc_total = 0;
+static _Thread_local size_t alloc_used = 0;
+static _Thread_local size_t alloc_peak = 0;
+static _Thread_local size_t alloc_recycled = 0;
 
 // Per-thread free lists indexed by allocation size. Thread-local means the
 // hot path (small allocs/frees) is fully lock-free with no cross-thread contention.
 // Blocks freed on one thread are not reused by another
 static _Thread_local void *recycled[MEM_MAX_RECYCLED];
 
-// CAS loop because the check and update must be atomic together
 static void update_peak(void) {
-    size_t used = atomic_load_explicit(&alloc_used, memory_order_relaxed);
-    size_t peak = atomic_load_explicit(&alloc_peak, memory_order_relaxed);
-
-    while (used > peak) {
-        if (atomic_compare_exchange_weak_explicit(&alloc_peak, &peak, used, memory_order_relaxed, memory_order_relaxed))
-            break;
-    }
+    if (alloc_used > alloc_peak)
+        alloc_peak = alloc_used;
 }
 
 void *mem_alloc(size_t size) {
     assert(size > 0);
-    atomic_fetch_add_explicit(&alloc_count, 1, memory_order_relaxed);
+    alloc_count += 1;
 
     if (size >= sizeof(void *) && size < MEM_MAX_RECYCLED && recycled[size] != NULL) {
         // Pop from free list — first word of each recycled block stores the next pointer
         void *block = recycled[size];
         recycled[size] = *(void **)block;
         memset(block, 0x0, size); // Re-zero to match calloc semantics
-        atomic_fetch_add_explicit(&alloc_used, size, memory_order_relaxed);
-        atomic_fetch_sub_explicit(&alloc_recycled, size, memory_order_relaxed);
+        alloc_used += size;
+        alloc_recycled -= size;
         update_peak();
         return block;
     }
@@ -45,8 +38,8 @@ void *mem_alloc(size_t size) {
         ERR("Unable to allocate mem!");
 
     *header = size; // Size header
-    atomic_fetch_add_explicit(&alloc_total, size, memory_order_relaxed);
-    atomic_fetch_add_explicit(&alloc_used, size, memory_order_relaxed);
+    alloc_total += size;
+    alloc_used += size;
     update_peak();
     return header + 1;
 }
@@ -54,18 +47,18 @@ void *mem_alloc(size_t size) {
 void mem_free(void *block) {
     if (block != NULL) {
         size_t size = *((size_t *)block - 1);
-        atomic_fetch_sub_explicit(&alloc_count, 1, memory_order_relaxed);
+        alloc_count -= 1;
 
         if (size >= sizeof(void *) && size < MEM_MAX_RECYCLED) {
             // Push onto free list — first word stores next pointer; requires size >= sizeof(void *)
             *(void **)block = recycled[size];
             recycled[size] = block;
-            atomic_fetch_sub_explicit(&alloc_used, size, memory_order_relaxed);
-            atomic_fetch_add_explicit(&alloc_recycled, size, memory_order_relaxed);
+            alloc_used -= size;
+            alloc_recycled += size;
 
         } else {
             free((size_t *)block - 1);
-            atomic_fetch_sub_explicit(&alloc_used, size, memory_order_relaxed);
+            alloc_used -= size;
         }
     }
 }
@@ -79,7 +72,7 @@ void mem_free_recycled(void) {
         while (current != NULL) {
             recycled[i] = *(void **)current;
             free((size_t *)current - 1);
-            atomic_fetch_sub_explicit(&alloc_recycled, i, memory_order_relaxed);
+            alloc_recycled -= i;
             current = recycled[i];
         }
     }
@@ -106,23 +99,23 @@ void *mem_resize(void *old, size_t size) {
         if (size > old_size)
             memset((char *)block + old_size, 0, size - old_size); // Zero-init growth
 
-        atomic_fetch_sub_explicit(&alloc_recycled, size, memory_order_relaxed);
+        alloc_recycled -= size;
 
         if (old_size >= sizeof(void *) && old_size < MEM_MAX_RECYCLED) {
             *(void **)old = recycled[old_size];
             recycled[old_size] = old;
-            atomic_fetch_add_explicit(&alloc_recycled, old_size, memory_order_relaxed);
+            alloc_recycled += old_size;
 
         } else {
             free(old_header);
         }
 
         if (size > old_size) {
-            atomic_fetch_add_explicit(&alloc_total, size - old_size, memory_order_relaxed);
-            atomic_fetch_add_explicit(&alloc_used, size - old_size, memory_order_relaxed);
+            alloc_total += size - old_size;
+            alloc_used += size - old_size;
 
         } else {
-            atomic_fetch_sub_explicit(&alloc_used, old_size - size, memory_order_relaxed);
+            alloc_used -= old_size - size;
         }
 
         update_peak();
@@ -138,11 +131,11 @@ void *mem_resize(void *old, size_t size) {
 
     if (size > old_size) {
         memset((char *)(header + 1) + old_size, 0, size - old_size); // Zero-init growth
-        atomic_fetch_add_explicit(&alloc_total, size - old_size, memory_order_relaxed);
-        atomic_fetch_add_explicit(&alloc_used, size - old_size, memory_order_relaxed);
+        alloc_total += size - old_size;
+        alloc_used += size - old_size;
 
     } else {
-        atomic_fetch_sub_explicit(&alloc_used, old_size - size, memory_order_relaxed);
+        alloc_used -= old_size - size;
     }
 
     update_peak();
@@ -150,21 +143,21 @@ void *mem_resize(void *old, size_t size) {
 }
 
 int mem_alloc_count(void) {
-    return atomic_load_explicit(&alloc_count, memory_order_relaxed);
+    return alloc_count;
 }
 
 size_t mem_alloc_total(void) {
-    return atomic_load_explicit(&alloc_total, memory_order_relaxed);
+    return alloc_total;
 }
 
 size_t mem_alloc_used(void) {
-    return atomic_load_explicit(&alloc_used, memory_order_relaxed);
+    return alloc_used;
 }
 
 size_t mem_alloc_peak(void) {
-    return atomic_load_explicit(&alloc_peak, memory_order_relaxed);
+    return alloc_peak;
 }
 
 size_t mem_alloc_recycled(void) {
-    return atomic_load_explicit(&alloc_recycled, memory_order_relaxed);
+    return alloc_recycled;
 }

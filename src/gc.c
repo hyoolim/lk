@@ -114,6 +114,7 @@ void lk_gc_mark_obj_used(lk_obj_t *self) {
     if (LK_GC_ISMARKPENDING(gc, self)) {
         lk_objgroup_remove(self);
         lk_objgroup_insert(gc->used, self);
+        gc->used_count++;
 
         if (LK_OBJ_HASPARENTS(self)) {
             VEC_EACH_PTR(LK_OBJ_PARENTS(self), i, v, lk_gc_mark_obj_pending(LK_OBJ(v)););
@@ -199,7 +200,8 @@ void lk_gc_sweep(lk_gc_t *self) {
         self->used = unused;
 
         // Marking visits everything alive, so wait for as many new values to keep the cost of each one steady
-        int alive = lk_objgroup_size(self->unused);
+        int alive = self->used_count;
+        self->used_count = 0;
         self->max_newvalues = alive > LK_GC_MIN_NEWVALUES ? alive : LK_GC_MIN_NEWVALUES;
     }
 }

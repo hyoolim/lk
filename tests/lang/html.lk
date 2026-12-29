@@ -181,5 +181,6 @@ aside := Nil
 early := { | HTML.part { div { return('early') } }; 'late' }
 .test('return', early(), 'early')
 .test('and after that', HTML.part { p('a') }, '<p>a</p>')
+.test('kinds of meta', attempt { HTML.page { head { title('x'); meta { http_equiv = 'refesh'; content = '5' } }; body('') } }, "http-equiv of meta must be one of 'content-type', 'default-style', 'refresh', 'x-ua-compatible', 'content-security-policy', not 'refesh'")
 .finish
 }

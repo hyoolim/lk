@@ -33,7 +33,7 @@ HTML.extend {
         title | metadata | text | |
         base | metadata | | | href target
         link | metadata flow phrasing | | | href:address crossorigin rel as media hreflang type:mime sizes imagesrcset imagesizes referrerpolicy integrity blocking color disabled fetchpriority
-        meta | metadata flow phrasing | | | name http-equiv content charset:utf-8 media
+        meta | metadata flow phrasing | | | name http-equiv:content-type,default-style,refresh,x-ua-compatible,content-security-policy content charset:utf-8 media
         style | metadata flow | text | | media blocking
         body | | flow | | onafterprint onbeforeprint onbeforeunload onhashchange onlanguagechange onmessage onmessageerror onoffline ononline onpagehide onpagereveal onpageshow onpageswap onpopstate onrejectionhandled onstorage onunhandledrejection onunload
         article | flow sectioning | flow | |

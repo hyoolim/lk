@@ -1,0 +1,6 @@
+# Writes the rules of HTML for compare.py, one element or attribute per line
+rows := { name | (HTML.rules.at(name) % Newline).map { l | l.trim } .reject { l | l.size == 0 } }
+rows('elements').each { row | writeLine('element | ', row) }
+rows('kinds').each { row | writeLine('kind | ', row) }
+writeLine('globals | ', HTML.rules.at('globals'))
+writeLine('voids | ', HTML.rules.at('voids'))

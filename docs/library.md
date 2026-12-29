@@ -27,7 +27,7 @@ Everything has these.
 | `alloc` | Like `new`, without calling `init!` |
 | `also(other)` | Adds another parent |
 | `import(other)` | Copies the slots of another object, but not its data or that it's a type like `List` |
-| `as(type)` | The same slots, seen as another type. It can't be one without the data that they need, such as a type made from `List` as an `Object` |
+| `as(type)` | The same slots, seen as another type. A list seen as an `Object` isn't a list anymore, since it leaves the items behind |
 | `is?(type)`, `ancestor?(type)` | Whether this comes from the type |
 | `parent`, `parents`, `ancestors` | Where it comes from |
 | `==`, `!=` | Equality. Compares identity unless the type has its own |

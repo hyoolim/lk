@@ -193,13 +193,8 @@ static void import_obj_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(self);
 }
 
-// Whether slots of self only work together with data that other doesn't have
-static bool needs_data(lk_obj_t *self, lk_obj_t *other) {
-    lk_obj_t *type = LK_OBJ_ISSCOPE(self) ? NULL : get_type_slot(self);
-
-    if (type != NULL && lacks_data_of(other, type))
-        return true;
-
+// Fields made in C are places in the data of an object
+static bool has_cfields(lk_obj_t *self) {
     if (self->o.slots != NULL) {
         HT_EACH(self->o.slots, i, {
             if (LK_SLOT_GETTYPE(LK_SLOT(HT_ITEM_VALUEPTR(i))) == LK_SLOTTYPE_CFIELDLKOBJ)
@@ -216,8 +211,8 @@ static void as_obj_obj(lk_obj_t *self, lk_scope_t *local) {
 
     lk_obj_t *result = lk_obj_alloc(ARG(0));
 
-    // The slots are shared, so they have to work for both. Fields made in C are places in the data of an object
-    if (lacks_data_of(result, self) && needs_data(self, result))
+    // The slots are shared, so they have to work for both
+    if (lacks_data_of(result, self) && has_cfields(self))
         lk_vm_raise_cstr(VM, "Cannot use %s as %s", lk_check_describe(self), lk_check_describe(ARG(0)));
 
     if (result->o.slots != NULL) {
@@ -395,16 +390,15 @@ void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from) {
     if (self->o.slots == NULL)
         self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
 
-    lk_obj_t *type = LK_OBJ_ISSCOPE(self) ? NULL : get_type_slot(from);
-    bool is_type_kept = type == NULL || !lacks_data_of(self, type);
+    struct lk_slot *type = LK_OBJ_ISSCOPE(self) ? NULL : lk_obj_getslot(from, LK_OBJ(VM->str_lktype));
     bool is_data_missing = lacks_data_of(self, from);
 
     HT_EACH(from->o.slots, i, {
         struct lk_slot slot = *LK_SLOT(HT_ITEM_VALUEPTR(i));
         lk_obj_t *v = lk_obj_get_value_from_slot(from, &slot);
 
-        // C trusts the type to know which data there is
-        if (!is_type_kept && lk_obj_key_cmp(i->key, VM->str_lktype) == 0)
+        // It would only hide the type that self already has
+        if (LK_SLOT(HT_ITEM_VALUEPTR(i)) == type && lacks_data_of(self, v))
             continue;
 
         // Fields made in C are places in the data of an object
@@ -748,11 +742,13 @@ void lk_obj_set_cfunc_cvoid(lk_obj_t *self, const char *name, ...) {
 }
 
 // info
+// The slot can be shared by 'as' or changed by hand. C reads the data of whatever is a List, so a type
+// that needs data which self doesn't have isn't its type. Everything that asks for a type relies on this
 static lk_obj_t *get_type_slot(lk_obj_t *self) {
     struct lk_slot *slot = lk_obj_getslot(self, LK_OBJ(VM->str_lktype));
     lk_obj_t *type = slot != NULL ? lk_obj_get_value_from_slot(self, slot) : NULL;
 
-    return type != VM->t_nil ? type : NULL;
+    return type != NULL && type != VM->t_nil && !lacks_data_of(self, type) ? type : NULL;
 }
 
 // Instances share a view with the native type that they're made from, so the view alone can't tell

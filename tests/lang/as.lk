@@ -16,11 +16,22 @@ cat.name = 'Scout'
 # C reads the data of a type like List, which other objects don't have
 error := { block | rescue { e | e.message }; block(); 'no error' }
 Many := List.new
-.test('no data for the type', error { Many.new.as(Object) }, 'Cannot use a Many as the type Object')
+many := Many.new
+many.name := 'all'
+o := many.as(Object)
+.test('no data for the type', [o.name, o.is?(Many), o.is?(List), o.parent == Object], ['all', False, False, True])
+.test('not used as a list', error { [3] ++ o }, "No case of ++= takes these arguments")
+.test('still a list', [many.is?(Many), many.size], [True, 0])
+.test('not a list by hand', error { o := Object.new; o._type = List; [3] ++ o }, "No case of ++= takes these arguments")
+o = Object.new
+o._type = Function
+.test('no fields by hand', o._retrieve('doc').nil?, True)
+o._type = 'text'
+.test('type that is not a type', [o.is?(String), o.is?(Object)], [False, True])
 .test('no data for the fields', error { Function.as(Object) }, 'Cannot use the type Function as the type Object')
 .test('no data is needed', [1, 2].as(Object).is?(List), False)
 .test('has the data', Many.new.as(List).size, 0)
-o := Object.new
+o = Object.new
 o.import(Function)
 .test('fields made in C become plain ones', o._retrieve('doc'), Function@doc)
 .test('methods are imported', o._slots.has?('doc'), True)

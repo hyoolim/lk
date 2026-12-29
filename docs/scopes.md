@@ -1,0 +1,197 @@
+# Scopes
+
+Running a function makes a scope, which holds its variables. In Link that scope is an object you can keep, look into, change and connect to others.
+
+- [A scope is an object](#a-scope-is-an-object)
+- [How names are found](#how-names-are-found)
+- [Mirror](#mirror)
+- [Running blocks in other scopes](#running-blocks-in-other-scopes)
+- [Freezing](#freezing)
+- [Running text as code](#running-text-as-code)
+- [Sealed worlds](#sealed-worlds)
+
+## A scope is an object
+
+`SCOPE` is the one that's running. It stays alive for as long as something refers to it:
+
+```link
+counter := { n | up := { n += 1 }; SCOPE }
+c := counter(5)
+c.up
+c.n                 # => 6
+c.n = 10
+c.up
+c.n                 # => 11
+c.extra := 1        # Adds a variable
+c.extra             # => 1
+```
+
+This is a light way to make an object with private parts: only what's in the returned scope can be reached from outside.
+
+```link
+account := { |
+    balance := 0
+    words := { |
+        deposit := { amount | balance += amount }
+        report := { | balance }
+        SCOPE
+    }
+    words()
+}
+mine := account()
+mine.deposit(50)
+mine.report         # => 50
+mine.balance        # Error: Cannot find slot named balance
+```
+
+## How names are found
+
+- A name on its own is looked up in the current scope, then in the ones around the place where the code was written, and last among the built-in names.
+- A name after a dot is only looked up in that one scope.
+- Your variables win over built-in names, so `read` or `args` can be a variable. Only `SCOPE` and `SELF` are reserved.
+- If a name is a function without a case for the given arguments, the search goes on outwards.
+
+## Mirror
+
+`Mirror.of(scope)` shows how a scope is put together, and can change it. These things are kept apart from the scope so that they don't clash with its variables.
+
+```link
+person := { name | greet := { greeting ++ ' ' ++ name }; SCOPE }
+english := { | greeting := 'hello'; SCOPE }
+spanish := { | greeting := 'hola'; SCOPE }
+
+p := person('Hyoo')
+m := Mirror.of(p)
+m.names.sort        # => ['greet', 'name']
+
+m.parent = english()
+p.greet             # => 'hello Hyoo'
+m.parent = spanish()
+p.greet             # => 'hola Hyoo'
+```
+
+| Method | What it does |
+| --- | --- |
+| `names` | The names of its variables |
+| `get(name)` | A variable, without calling it if it's a function. `Nil` if there's none |
+| `set(name, value)` | Changes a variable that exists |
+| `parent` | A mirror of the scope where names are looked up next, or `Nil` |
+| `parent = scope` | Changes that. Takes a scope, a mirror or `Nil`. A scope can't become its own ancestor |
+| `freeze`, `frozen?` | See [Freezing](#freezing) |
+
+A mirror of a running scope also knows about the call:
+
+| Method | What it returns |
+| --- | --- |
+| `caller` | A mirror of the scope that called it, or `Nil` |
+| `function`, `args`, `receiver` | What was called, with what, and on which object |
+| `file`, `line`, `message` | Where the code in that scope is now, and the name it's calling |
+
+So a function can work on the variables of whoever called it, like `upvar` in Tcl:
+
+```link
+double! := { name |
+    there := Mirror.of(SCOPE).caller
+    there.set(name, there.get(name) * 2)
+}
+total := 21
+double!('total')
+total               # => 42
+```
+
+## Running blocks in other scopes
+
+`Mirror.with(block, scope)` runs a block with the names in the scope in front of everything the block already sees. This is the main tool for making a small language of your own:
+
+```link
+style := { body |
+    words := { | padding := 16; hue := 28; SCOPE }
+    result := words()
+    Mirror.with(body, result)
+    result
+}
+
+roomy := 24
+card := style { padding = roomy }
+card.padding        # => 24
+card.hue            # => 28
+```
+
+Here `padding` is a word that only means something inside `style { ... }`, while `roomy` is an ordinary variable from outside. New variables in the block stay out of the result, and the words themselves keep seeing what's around the place they were written.
+
+`Mirror.in(block, scope)` runs it as if it was written in the scope, so it sees nothing of where it came from:
+
+```link
+x := 1
+read_x := { | x }
+other := { | x := 2; SCOPE }
+Mirror.in(_retrieve('read_x'), other())     # => 2
+read_x                                      # => 1
+```
+
+- More arguments after the scope are passed to the block.
+- `move_in` and `move_with` return the moved function instead of running it.
+- Only functions written in Link can be moved.
+
+## Freezing
+
+Freezing fixes the variables of a scope for good. Nothing can define or replace one, and its parent can't change:
+
+```link
+make := { | n := 0; items := [1]; SCOPE }
+s := make()
+Mirror.of(s).freeze
+s.n = 5             # Error: Cannot change n, which is frozen
+s.more := 1         # Error: Cannot define more in something frozen
+
+s.items.push!(2)
+s.items             # => [1, 2]
+```
+
+The values can still change, as the list shows. There's no way to unfreeze.
+
+## Running text as code
+
+`Link.parse` reads code from a string, and `in` runs it in a scope. The scope decides every name the code can use. The same code can run in many scopes:
+
+```link
+sum := Link.parse('a + b')
+small := { | a := 1; b := 2; SCOPE }
+large := { | a := 10; b := 20; SCOPE }
+sum.in(small())     # => 3
+sum.in(large())     # => 30
+```
+
+This gives the code whatever that scope can reach, including built-in names if they're around it. For code you don't trust, use a sealed world.
+
+## Sealed worlds
+
+`Scope.sealed` makes a scope with nothing around it. Code in it can only use the words that you put there:
+
+```link
+secret := 'host only'
+
+words := { |
+    greet := { name | secret ++ ', ' ++ name }
+    SCOPE
+}
+world := Scope.sealed(words(), Core)
+
+Link.parse("greet('you')").in(world)     # => 'host only, you'
+Link.parse('secret').in(world)           # Error: Unknown word secret
+Link.parse("writeLine('hi')").in(world)  # Error: Unknown word writeLine
+```
+
+`greet` still works from where it was written, but the program can't follow it there.
+
+`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `return`, `leave`, `redo`, `retry`, `raise`, `rescue`, `type`, `one_of`, and the types that don't reach outside, such as `List`, `Map` and `Number`. Printing, files, `Mirror`, `Link` and `include` aren't in it. Leave `Core` out for a world with only your words.
+
+What to know when you use one:
+
+- **Words are copies.** A program can replace a word for itself without changing the original.
+- **Types freeze.** Making the first world freezes the built-in types for the whole program. `Link.parse` makes one too. So extend built-in types before that.
+- **An object brings its type.** If a program gets an open `File`, it can open other files. Give it functions instead.
+- **A program can still loop forever** or use a lot of memory. There are no limits on that.
+- **`Mirror` is safe to add as a word.** In a world it only shows the scopes of that world.
+
+A sealed world is what [record and replay](record-and-replay.md) is built on, and the languages in the [playground](playground.md) are good examples of whole vocabularies.

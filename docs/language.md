@@ -1,0 +1,411 @@
+# Language
+
+- [Comments and lines](#comments-and-lines)
+- [Values](#values)
+- [Names](#names)
+- [Operators](#operators)
+- [Calling methods](#calling-methods)
+- [Functions](#functions)
+- [Cases](#cases)
+- [Conditions](#conditions)
+- [Loops](#loops)
+- [Errors](#errors)
+- [Objects](#objects)
+- [Missing names](#missing-names)
+- [Files and libraries](#files-and-libraries)
+
+## Comments and lines
+
+```link
+# A comment goes to the end of the line
+a := 1; b := 2      # ; separates expressions on one line
+#* A longer comment
+   can use many lines *#
+a + b               # => 3
+```
+
+An expression ends with its line, unless something is still missing, such as after an operator or a comma. A line can't start with an operator or a dot that continues the one before.
+
+If a file starts with `#`, its whole first line is skipped. That allows `#!/usr/bin/env lk`, but it means a file can't start with a `#* ... *#` comment that has many lines.
+
+## Values
+
+| Written | What it is |
+| --- | --- |
+| `5`, `1_000`, `0xff` | `Integer`, exact up to 64 bits |
+| `5.0`, `1.5e-7`, `1e3` | `Float` |
+| `'text'`, `"text"` | `String`. Both kinds are the same. `\n`, `\r` and `\t` have a meaning, and a `\` in front of anything else gives that character |
+| `0ca`, `0c\n` | `Character`, here `a` and a new line |
+| `[1, 2, 3]` | `List`. Items can also be separated by `;` or new lines |
+| `{ x \| x + 1 }` | `Function` |
+| `True`, `False`, `Nil` | The two booleans, and no value |
+
+There's no way to write a map, so make one with `Map.new`. See [Standard library](library.md#map).
+
+## Names
+
+`:=` defines a name in the current scope, and `=` changes the nearest one that already exists:
+
+```link
+x := 5
+x = 6
+x                   # => 6
+missing = 1         # Error: Cannot assign to undefined slot missing
+```
+
+Defining a name twice in the same scope is an error. A function inside can define its own with the same name, which hides the outer one.
+
+A name that starts with a capital letter can't be changed:
+
+```link
+Limit := 10
+Limit = 11          # Error: Cannot assign to readonly slot Limit
+```
+
+Names have letters, digits and `_`, and can end with `!`, `?` or `=`. By habit, `!` marks a method that changes its object, and `?` one that answers yes or no. So `list.sort` returns a sorted copy and `list.sort!` sorts the list itself.
+
+`SCOPE` and `SELF` are reserved.
+
+Several names can refer to the same object, so a change to it shows under all of them. That includes strings:
+
+```link
+one := [1]
+two := one
+two.push!(2)
+one                 # => [1, 2]
+three := one.clone  # A copy
+three.push!(3)
+one                 # => [1, 2]
+```
+
+With numbers, `+=` and the others give the name a new number and leave other names alone.
+
+## Operators
+
+From the ones that bind tightest to the loosest:
+
+| Operators | Meaning |
+| --- | --- |
+| `@` | The value under a name, without calling it: `object@name` |
+| `.` | Calls a method |
+| `*` `/` `//` `%` `**` | Multiply, divide, divide and round down, remainder, repeat |
+| `+` `-` `++` | Add, subtract, join strings or lists |
+| `==` `!=` `~=` `<` `>` `<=` `>=` `<=>` | Compare |
+| `&&` `\|\|` `\|\|\|` | And, or, and "if it's `Nil`" |
+| `?` then `!` | Then and else |
+| `:=` `=` `+=` `-=` `*=` `/=` `//=` `%=` `++=` | Define and change |
+| `->` | Calls a method on everything before it |
+
+`*` and `**` have the same strength, and so do `&&` and `||`. They go from left to right.
+
+```link
+7 / 2               # => 3.5
+7 // 2              # => 3
+-7 % 3              # => 2
+'ab' ** 3           # => 'ababab'
+[1, 2] ++ [3]       # => [1, 2, 3]
+3 <=> 5             # => -1
+Nil ||| 5           # => 5
+1 + 2 ->toString    # => '3'
+```
+
+- `/` always gives a `Float`. `//` and `%` round down, so a remainder is never negative when dividing by a positive number.
+- `<=>` gives a number below, equal to or above 0.
+- `&&` and `||` return one of the two values. They always work out both sides, so the right side can't depend on the left being true. Use `?` for that.
+- Comparisons can't be chained. Write `1 < x && (x < 5)`.
+- `~=` is for whether both are the very same object.
+- `++` doesn't convert anything, so use `'It is ' ++ 5.toString`.
+
+In front of a value, `-` negates, `$` makes a string, `@` makes a list and `!` turns around a condition. `!` only works when something follows it, as in `!x ? ...`, so `x.not?` or `... ->not?` is the safer way to write it.
+
+```link
+$[1, 2]             # => '1 2 '
+(1 == 2).not?       # => True
+1 == 2 ->not?       # => True
+```
+
+An operator is a method, so an object can have its own. The name goes in quotes, as in `.'+' := { other | ... }`.
+
+## Calling methods
+
+```link
+list := [3, 1, 2]
+list.size           # => 3
+list.at(0)          # => 3
+list(0)             # => 3
+list(0) = 9
+list                # => [9, 1, 2]
+```
+
+- Without arguments, the parentheses can be left out.
+- Parentheses after a value that isn't a function call its `at`. With `=` they call `set!`.
+- A block after the parentheses is the last argument. If it's the only one, no parentheses are needed: `list.each { v | ... }`.
+- `*list` in the arguments passes every item as its own argument.
+
+`->` is a dot that binds loosest, which saves parentheses around a longer expression:
+
+```link
+list.map { v | v * 2 } ->last       # => 4
+```
+
+A dot with nothing in front calls a method on the current object, `SELF`. So `.name` is the same as `SELF.name`.
+
+## Functions
+
+Arguments go in front of `|`. For a function with many lines you can also write `---`, which means the same:
+
+```link
+area := { width, height | width * height }
+area(3, 4)          # => 12
+
+longer := { x ---
+    y := x + 1
+    y * 2
+}
+longer(1)           # => 4
+```
+
+- The value of the last expression is returned. `return(value)` returns early, also from inside a block such as the one given to `each`.
+- `leave` ends the block it's in, without a value.
+- A function without arguments can be written as `{ | ... }` or `{ ... }`.
+- `name...` as the last argument collects the rest in a list.
+- There are no default arguments. Use a [case](#cases) with fewer arguments instead.
+
+```link
+rest := { first, others... | others }
+rest(1, 2, 3)       # => [2, 3]
+
+find_big := { list | list.each { v | v > 1 ? return(v) }; Nil }
+find_big([1, 2, 3]) # => 2
+```
+
+Writing the name of a function calls it. To pass a named function around without calling it, get it with `_retrieve`:
+
+```link
+hello := { | 'hi' }
+hello                             # => 'hi'
+run := { f | f() }
+run(_retrieve('hello'))           # => 'hi'
+run { | 'from a block' }          # => 'from a block'
+```
+
+A function sees the variables around the place it was written, and keeps them alive:
+
+```link
+maker := { x | { x += 1 } }
+next := maker(0)
+next                # => 1
+next                # => 2
+```
+
+## Cases
+
+A function can have many cases. `+=` adds one, and `=` replaces all of them:
+
+```link
+size_of := { side | side * side }
+size_of += { w, h | w * h }
+size_of(3)          # => 9
+size_of(3, 4)       # => 12
+size_of = { r | r * 3 }
+size_of(3, 4)       # Error: No case of size_of takes these arguments
+```
+
+Cases differ in how many arguments they take, in the types of those arguments, or in a plain value for one of them:
+
+```link
+factorial := { n : 0 | 1 }
+factorial += { n : Number | n * factorial(n - 1) }
+factorial(5)        # => 120
+```
+
+The most specific case that fits is used: a value before its type, and a type before what it's made from. All arguments count, not just the first. When two are equally specific, the one added last wins.
+
+What follows `:` is the name of a type, a type with `?` that also allows `Nil`, or a number, character or string. [Types](types.md) has more about it.
+
+`+=` only changes the name on its left. `f + g` makes a new function with the cases of both.
+
+If a case for these arguments isn't found on an object, its parents are tried too. So a type can add a case to a method that it inherits.
+
+## Conditions
+
+```link
+x := 15
+x > 10 ? 'big' ! 'small'                    # => 'big'
+
+x < 10 ? 'small' ! { x < 20 ? 'medium' ! 'large' }   # => 'medium'
+```
+
+- `?` takes `True` or `False`, and nothing else. For other values, ask a question first, such as `list.size > 0` or `name.nil?`.
+- Only the chosen side runs. A side can be a value or a block.
+- Without `!`, a false condition gives `Nil`.
+
+`if(condition) { ... }` is an ordinary function that does the same without an else.
+
+`toBoolean` says if a value counts as true: `0`, `Nil`, and empty strings, lists and maps don't. `&&` and `||` use it.
+
+## Loops
+
+```link
+i := 0
+while(i < 3) { i += 1 }
+i                                   # => 3
+
+loop { i -= 1; i == 0 ? break }
+i                                   # => 0
+
+sum := 0
+1.to(4).each { n | sum += n }
+sum                                 # => 10
+```
+
+- `break` leaves a `loop`. It doesn't work in `while` or `each`.
+- `return` leaves the function around a loop. At the top of a program there's no function to leave, so it's an error there.
+- `once { ... }` runs a block a single time, which is useful for a `rescue`.
+
+These are functions in the standard library, made with two words that you can use too: `redo` starts the block it's in from the top, and `retry` repeats the call to the function it's in, working out the arguments again. This is all there is to `while`:
+
+```
+while := { cond : True, block | block(); retry }
+while += { cond : False, block | }
+```
+
+## Errors
+
+`raise` stops with an error, and `rescue` says what to do about errors later in the same block:
+
+```link
+half := { n |
+    rescue { e | 'cannot halve that: ' ++ e.message }
+    n % 2 != 0 ? { raise('odd number') }
+    n // 2
+}
+half(10)            # => 5
+half(5)             # => 'cannot halve that: odd number'
+```
+
+- After an error, the block with the `rescue` ends and returns what the rescue returned. The program goes on after it.
+- An error goes outwards until something rescues it. An error inside a `rescue` goes to the one outside.
+- A block has one `rescue`. A second one replaces the first.
+- There's no `finally`.
+
+To tell errors apart, make a type of error and rescue only that one. Others keep going outwards:
+
+```link
+NotFound := Error.with { }
+look := { name |
+    rescue { e : NotFound | 'nothing called ' ++ e.message }
+    name == 'tea' ? 'found' ! { raise(NotFound.new(name)) }
+}
+look('tea')         # => 'found'
+look('milk')        # => 'nothing called milk'
+```
+
+## Objects
+
+Link has prototypes instead of classes. Any object can be the parent of others. `with` makes an object from another and fills it in, and `new` makes one and calls `init!`:
+
+```link
+Animal := Object.with {
+    .init! := { .name : String | }
+    .sound := { | '...' }
+    .speak := { | .name ++ ' says ' ++ .sound }
+}
+Dog := Animal.with {
+    .sound := { | 'woof' }
+}
+
+rex := Dog.new('Rex')
+rex.speak           # => 'Rex says woof'
+rex.is?(Animal)     # => True
+```
+
+An argument with a dot, as in `.name`, is saved on the object.
+
+What an object has is called a slot, and holds either a value or a function. `=` only changes a slot that the object has itself, not one from its parent:
+
+```link
+Shared := Object.with { .count := 0 }
+one := Shared.new
+one.count = 5       # Error: Cannot assign to undefined slot count
+```
+
+Set values that belong to each object in `init!`. This matters even more for `+=` and for lists, since those do reach the parent and change the value for everyone:
+
+```link
+Counter := Object.with {
+    .init! := { | .count := 0 }
+    .up := { | .count += 1 }
+}
+a := Counter.new
+b := Counter.new
+a.up
+a.count             # => 1
+b.count             # => 0
+```
+
+| To | Write |
+| --- | --- |
+| Add slots to an existing object or type | `Dog.extend { .run := { \| 'runs' } }` |
+| Add everything from another type | `Dog.also(Comparable)` |
+| Read a slot without calling it | `rex@name`, which doesn't look at parents |
+| Look through parents too | `rex._retrieve('speak')` |
+| List the names of its own slots | `rex._slots` |
+| See where it comes from | `rex.parent`, `rex.ancestors` |
+
+There's no `super` to call the method that another one replaced.
+
+Built-in types can be extended the same way:
+
+```link
+Number.extend { .double := { | SELF * 2 } }
+21.double           # => 42
+```
+
+Two mixins come with a lot of methods for one of yours. `Comparable` needs `<=>`, and gives `<`, `>`, `==` and `between?`. `Enumerable` needs `each`, and gives `map`, `sort`, `reduce` and [the rest](library.md#enumerable).
+
+```link
+Box := Object.with {
+    .init! := { .size | }
+    .'<=>' := { other | .size <=> other.size }
+    .also(Comparable)
+}
+Box.new(1) < Box.new(2)                      # => True
+```
+
+For plain data, use [`type`](types.md#records) instead. It checks the fields.
+
+## Missing names
+
+A method that doesn't exist is an error:
+
+```link
+5.nope              # Error: Cannot find slot named nope
+Nil.nope            # Error: Nil has no nope
+```
+
+**A misspelled name on its own is not.** Link looks for a library with that name, and goes on if there isn't one. So `totl` instead of `total` does nothing at first, and can cause a confusing error later. Code in a [sealed world](scopes.md#sealed-worlds) does get an error, `Unknown word totl`.
+
+An object can answer for names it doesn't have with `_forward`:
+
+```link
+echo := Object.new
+echo._forward := { args... | Mirror.of(SCOPE).caller.message ++ ' ' ++ args.size.toString }
+echo.anything(1, 2) # => 'anything 2'
+```
+
+## Files and libraries
+
+```
+include('shapes.lk')                # runs the file, and adds its names to this scope
+shapes := require('shapes.lk')      # runs the file, and returns its scope
+area := shapes.circle(5)
+```
+
+There's currently a [bug](limits.md#bugs) that can make a call right after either of these hang.
+
+Both look next to the file that's running. A second argument is the path of another file to look next to.
+
+A name that isn't defined is also looked for in the library folders. Using `Replay` loads `Replay.lk` from the standard library. For a folder with that name, every `.lk` file in it except `blueprint.lk` is loaded. A library makes a name for everyone with `Global.Name := ...` or by defining it at the top of its file.
+
+`RESOURCE` is the path of the file that's running.

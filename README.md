@@ -15,6 +15,10 @@ make stdlib # build standard library modules
 
 The binary is at `build/debug/lk`.
 
+## Documentation
+
+[`docs/`](docs/README.md) covers the language, types, scopes, the standard library, record and replay, the playground and extensions. It also lists [known limits](docs/limits.md). What follows is a shorter overview.
+
 ## Usage
 
 ```sh
@@ -83,22 +87,24 @@ Integers, so use `list(list.size // 2)`.
 Method calls use `.`:
 
 ```
-'hello'.toUpperCase
-List.new.push!['a', 'b', 'c'].size
+'hello'.uc                         # 'HELLO'
+[1, 2].push!(3).size               # 3
 ```
 
 A leading `.` sends to the implicit receiver (self):
 
 ```
-.size := 1
-.also(Comparable)
+Account := Object.with {
+    .init! := { .owner : String | }
+    .label := { | 'Account of ' ++ .owner }
+}
 ```
 
-Low-precedence chaining uses `->`, typically for trailing blocks:
+`->` is a dot that applies to everything before it, which saves parentheses:
 
 ```
-Directory.new['..'].directories -> println
-[1, 2, 3].each { v | v * 2 } -> println
+1 + 2 ->toString                   # '3'
+[1, 2, 3].map { v | v * 2 } ->last # 6
 ```
 
 ### Blocks
@@ -332,23 +338,16 @@ $       # to string  ($[1,2,3] = '1 2 3 ')
 
 ### Objects
 
-Objects are prototype-based. `new` clones an object, `extend` adds slots in bulk, `also` mixes in another object:
+Objects are prototype-based. `with` makes an object from another one and fills it in, `new` makes one and calls `init!`, `extend` adds slots, and `also` mixes in another object:
 
 ```
-Animal := Object.new
-Animal.sound := 'generic'
-Animal.speak := { .sound.println }
-
-Dog := Animal.new
-Dog.sound := 'woof'
-Dog.speak   # 'woof'
-```
-
-```
-Animal.extend {
-    .sound := 'generic'
-    .speak := { .sound.println }
+Animal := Object.with {
+    .init! := { .name : String | }
+    .sound := { | '...' }
+    .speak := { | .name ++ ' says ' ++ .sound }
 }
+Dog := Animal.with { .sound := { | 'woof' } }
+Dog.new('Rex').speak   # 'Rex says woof'
 ```
 
 ### Lists and Maps
@@ -357,10 +356,10 @@ Animal.extend {
 list := [1, 2, 3]
 list(0)         # 1
 list.size       # 3
-list.each { v | v.println }
+list.each { v | writeLine(v) }
 
 map := Map.new
-map.set('key', 'value')
+map.set!('key', 'value')
 map.at('key')   # 'value'
 ```
 
@@ -377,6 +376,8 @@ src/        C source files
 include/    C header files
 stdlib/     Link standard library (.lk)
 tests/      Test suite
+docs/       Documentation
+playground/ Playground for the browser
 extra/      Extensions and examples
 ```
 

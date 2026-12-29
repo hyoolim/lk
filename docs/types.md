@@ -1,0 +1,187 @@
+# Types
+
+Types in Link are optional, and are checked while the program runs. There are three places for them: arguments, variables, and the fields of a record.
+
+- [Arguments](#arguments)
+- [Variables](#variables)
+- [Records](#records)
+- [Methods and operators](#methods-and-operators)
+- [Choices with one_of](#choices-with-one_of)
+- [Reading from text](#reading-from-text)
+- [Mistakes found early](#mistakes-found-early)
+
+## Arguments
+
+```link
+double := { n : Number | n * 2 }
+double(4)           # => 8
+double('4')         # Error: n in double must be a Number, not '4'
+```
+
+A `?` after the type also allows `Nil`:
+
+```link
+greet := { name : String? | name.nil? ? 'hello' ! { 'hello ' ++ name } }
+greet(Nil)          # => 'hello'
+greet('Hyoo')       # => 'hello Hyoo'
+```
+
+Any object can be used as a type, including ones made with `Object.with`. Types also decide which [case](language.md#cases) of a function is called.
+
+What a function returns can't be declared.
+
+## Variables
+
+```link
+lift : Number := 8
+lift = '8'          # Error: lift must be a Number, not '8'
+
+found : String? = Nil
+found = 'here'
+found               # => 'here'
+```
+
+`:=` and `=` mean the same after a type.
+
+## Records
+
+`type` declares which fields something has. A default goes after `=`:
+
+```link
+Player := type { x : Number, y : Number = 160 }
+
+bee := Player { x = 0 }
+bee                         # => Player { x = 0, y = 160 }
+bee.y += 5
+bee.y                       # => 165
+```
+
+Fields are separated by commas or new lines, and always given by name. Everything is checked when a record is made and when a field changes:
+
+```link
+Player { y = 1 }            # Error: Player needs x
+Player { x = 1, speed = 1 } # Error: Player has no speed. It has x, y
+Player { x = 'a' }          # Error: x of Player must be a Number, not 'a'
+bee.yy                      # Error: Player has no yy. Did you mean y?
+bee.y = 'high'              # Error: y of Player must be a Number, not 'high'
+bee.speed := 1              # Error: Player has no speed. It has x, y
+```
+
+- A value sees what's around the record, so `Player { x = x }` takes the `x` from outside.
+- A default is worked out again for every record, so a list as a default isn't shared.
+- A field with a type such as `Date?` can be left out, and is `Nil` then.
+- The name of a field starts with a small letter.
+- A type can use itself in its fields, as in `Node := type { next : Node? }`.
+- To call a method right after making a record, leave a space or use parentheses: `Player { x = 1 } .x`.
+
+`with` makes a copy with some values changed, and `clone` a copy with the same ones. Two records are equal if they have the same type and equal fields:
+
+```link
+higher := bee.with { y = 200 }
+higher                              # => Player { x = 0, y = 200 }
+bee.clone == bee                    # => True
+higher == bee                       # => False
+bee.is?(Player)                     # => True
+```
+
+A function in a field runs when it's called, as in `button.action()`.
+
+## Methods and operators
+
+The usual way to give a record behavior is a function with a declared argument. Such functions are picked by the types of all their arguments:
+
+```link
+Hedge := type { x : Number, low : Number }
+Flower := type { x : Number }
+Bee := type { y : Number }
+
+hit? := { h : Hedge, b : Bee | b.y < h.low }
+hit? += { f : Flower, b : Bee | False }
+
+hit?(Hedge { x = 1, low = 50 }, Bee { y = 9 })   # => True
+hit?(Flower { x = 1 }, Bee { y = 9 })            # => False
+hit?(5, Bee { y = 9 })                           # Error: No case of hit? takes these arguments
+```
+
+Operators, printing and reading are methods. Add those with `extend`, before the first record of that type is made:
+
+```link
+Money := type { cents : Integer }
+Money.extend {
+    .'+' := { other : Money | Money { cents = .cents + other.cents } }
+    .'<=>' := { other : Money | .cents <=> other.cents }
+    .also(Comparable)
+    .toString := { | '$' ++ (.cents / 100).toString(0, 2) }
+}
+
+tea := Money { cents = 435 }
+total := tea + Money { cents = 65 }
+total.toString              # => '$5.00'
+tea < total                 # => True
+tea + 5                     # Error: Money has no + that takes Integer
+Money.extend { .half := 1 } # Error: Cannot add half to a type that's already in use
+```
+
+`+=`, `-=`, `*=` and `/=` follow from `+`, `-`, `*` and `/`.
+
+## Choices with one_of
+
+`one_of` makes a type from the values that are allowed:
+
+```link
+Category := one_of('Groceries', 'Fun')
+Expense := type { what : String, category : Category, note : String? }
+
+lunch := Expense { what = 'Lunch', category = 'Groceries' }
+lunch.note                  # => Nil
+lunch.category = 'Food'     # Error: category of Expense must be one of 'Groceries', 'Fun', not 'Food'
+Category.values             # => ['Groceries', 'Fun']
+'Fun'.is?(Category)         # => True
+```
+
+## Reading from text
+
+`read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String` and types from `one_of` have it:
+
+```link
+Integer.read(' 42 ')        # => 42
+Integer.read('abc')         # Error: 'abc' is not a whole number
+Number.read('4.5')          # => 4.5
+```
+
+A record type reads all of its fields, from a map or from a function that returns the text for a name. Fields without text get their default:
+
+```link
+Trip := type { to : String, days : Integer, note : String = 'none' }
+texts := Map.new
+texts.set!('to', 'Seoul')
+texts.set!('days', '7')
+
+Trip.read(texts)            # => Trip { to = 'Seoul', days = 7, note = 'none' }
+Trip.read { name | 'x' }    # Error: 'x' is not a whole number
+```
+
+The error has the name of the field in `field`, so a form can show the message in the right place. Give your own types a `read` to use them as fields here:
+
+```link
+Price := type { cents : Integer }
+Price.extend {
+    .read := { text : String | Price { cents = (Number.read(text) * 100).round } }
+}
+Item := type { price : Price }
+Item.read { name | '4.35' } # => Item { price = Price { cents = 435 } }
+```
+
+## Mistakes found early
+
+A misspelled field of a declared argument is an error even if the line with the mistake never runs:
+
+```link
+Spot := type { x : Number }
+here := Spot { x = 1 }
+f := { s : Spot | False ? { s.xx } }    # Error: Spot has no xx. Did you mean x?
+```
+
+The check happens when the program gets to the function. If there are no records of that type yet, it waits for the first one, since the type can still get methods until then.
+
+This covers arguments with a record type. Variables, results of functions and other kinds of types are only checked when the code runs.

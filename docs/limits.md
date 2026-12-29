@@ -1,0 +1,59 @@
+# Known limits
+
+Link is in early development and changes often. This is what's missing or surprising as of December 2026. Each item was checked by running it.
+
+## Bugs
+
+- **A function from another file can hang.** Right after an `include`, calling a function from that file on a line of its own never ends, if that function calls something itself. The same goes for `require`. Using what it returns, as in `x := hello()`, or having a call such as `writeLine` in between avoids it:
+
+  ```
+  include('hello.lk')
+  hello()                 # Hangs
+  ```
+
+- **`Pipe.readAll` returns `Nil`.** Closing the pipe after that crashes Link. Read lines with `readUntil` instead.
+- **Reading or writing a file that isn't open** stops Link itself, and `rescue` can't catch it.
+- **A signature that Link can't read**, such as a default argument in `{ a = 1 | ... }`, stops Link the same way.
+
+## Language
+
+- **A misspelled name on its own isn't an error.** Link looks for a library with that name and goes on without a message. [Sealed worlds](scopes.md#sealed-worlds) do report it.
+- **`?` only takes `True` or `False`.** Anything else, such as a number or a list, fails with an unclear message about `slice!`.
+- **`!` in front of a value needs something after it.** `x := !y` fails. Use `y.not?`.
+- **`&&` and `||` always work out both sides.**
+- **Setting an inherited slot fails, but `+=` changes it for everyone.** Set values in `init!`, see [Objects](language.md#objects).
+- **A multi-line comment can't be the first thing in a file**, since a first line with `#` is skipped.
+- **The result of a call can't be called right away.** Instead of `f(1)(2)`, write `g := f(1)` and `g(2)`.
+- **`break` only works in `loop`.**
+- There are no default arguments, no `super`, no `finally`, no declared return types, and no way to write a map.
+- Syntax errors only show up when the program gets to them.
+
+## Comparing
+
+- Comparing numbers or strings with another kind of value isn't consistent: `Nil == 1` is `False`, but `1 == Nil` is an error. Use `nil?` to look for `Nil`.
+- Two maps with the same contents aren't equal.
+
+## Text
+
+- **A character is one byte.** `'Zé'.size` is 3, and a position can fall in the middle of a letter. Upper and lower case only work for a to z. Printing, joining and comparing whole strings is fine.
+- `++` doesn't turn numbers into text, and neither does `join`.
+
+## Library
+
+- **Unfinished methods:** `List.flatten`, `List.flatten!` and `String.format` return `Nil`. `Vector` can't be filled.
+- Maps only take strings as keys, can't remove one, and aren't `Enumerable`.
+- Numbers don't have powers, roots, logarithms or trigonometry.
+- Ranges of characters don't work, since characters have no `succ`.
+- `VirtualMachine.system2` returns only the first line.
+- `make stdlib`, which builds the MySQL module, only has settings for macOS.
+- `stdlib/docgen.lk` doesn't run anymore.
+
+## Speed
+
+- The interpreter walks through the code directly. There's no compiler.
+- Everything runs in one thread. `VirtualMachine.fork` starts another process.
+
+## Safety
+
+- A sealed world limits what code can reach, not how long it runs or how much memory it takes.
+- Link hasn't been reviewed by security experts, so don't rely on sealed worlds alone for code from strangers.

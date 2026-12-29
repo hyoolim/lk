@@ -1,0 +1,26 @@
+# Link documentation
+
+These pages describe Link as it works today. The results shown in the examples were checked by running them.
+
+| Page | What's in it |
+| --- | --- |
+| [Getting started](getting-started.md) | Building Link, running a program, and a first tour |
+| [Language](language.md) | Syntax, functions, conditions, loops, errors and objects |
+| [Types](types.md) | Checked arguments and variables, records with `type`, and `one_of` |
+| [Scopes](scopes.md) | Scopes as objects, `Mirror`, freezing, sealed worlds, and making your own small languages |
+| [Standard library](library.md) | Every built-in type and its methods |
+| [Record and replay](record-and-replay.md) | `lk record`, `lk replay`, the recording format, and using both from Link |
+| [Playground](playground.md) | The browser playground, the bee game and the expense tracker |
+| [Extending Link](extending.md) | Extensions in C, and how the interpreter is laid out |
+| [Known limits](limits.md) | What's missing or surprising right now |
+
+## Reading the examples
+
+`# =>` shows the value of a line, and `# Error:` shows the message of the error it raises:
+
+```link
+1 + 2          # => 3
+1 / 0          # Error: Cannot divide by zero
+```
+
+Examples under the same heading belong together, so a later one can use names from an earlier one.

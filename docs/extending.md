@@ -1,0 +1,117 @@
+# Extending Link
+
+- [Layout of the repository](#layout-of-the-repository)
+- [How a program runs](#how-a-program-runs)
+- [Objects in C](#objects-in-c)
+- [Writing an extension](#writing-an-extension)
+- [Tests](#tests)
+
+## Layout of the repository
+
+| Folder | What's in it |
+| --- | --- |
+| `src/`, `include/` | The interpreter. Each type has a file, such as `list.c` and `list.h` |
+| `src/rt/` | Parts that know nothing about Link: hash tables, arrays, numbers, character sets and memory |
+| `stdlib/` | The part of the library that's written in Link. `Init.lk` is loaded first |
+| `stdlib/commands/` | The programs behind `lk record` and `lk replay` |
+| `playground/` | See [Playground](playground.md) |
+| `extra/` | Example programs and an example extension |
+| `editors/` | Syntax highlighting for TextMate. `extra/lk.vim` is for Vim |
+| `tests/` | See [Tests](#tests) |
+
+The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format` has the formatting.
+
+## How a program runs
+
+1. **`main.c`** makes the interpreter, finds the first library folder with an `Init.lk`, runs that, and then your program.
+2. **`parser.c`** turns text into a list of instructions, one expression at a time. A program runs while it's being read, so an error in the syntax only shows up when the program gets there. It also rewrites a few forms: `x := 1` becomes a call to `:=` with `'x'` and `1`, and `a ? b ! c` becomes one call to `?` with two blocks.
+3. **`vm.c`** runs the instructions. Nearly all of them send a message to an object. It looks for a slot with that name, picks a case for the arguments, and calls it.
+4. **`scope.c`** has the scopes. Each call gets one, which holds the arguments and variables and points to the scope around the code, its `parent`.
+5. **`func.c`** has functions and how a case is picked. `record.c` has declared types and the checks for them.
+6. **`gc.c`** frees what nothing refers to anymore. It marks a little at a time.
+
+There's no compiler and no bytecode. `if`, `while` and the others are functions in `Init.lk`.
+
+## Objects in C
+
+Every object starts with the same header, so a struct for a new type has `struct lk_common o` as its first member. An object has slots, which are its own names and values, and a parent.
+
+A C function that Link can call gets the object and a scope with the arguments:
+
+```c
+static void add_extex(lk_obj_t *self, lk_scope_t *local) {
+    ...
+    RETURN(lk_num_new(VM, sum));
+}
+```
+
+| Macro or function | What it does |
+| --- | --- |
+| `ARG(0)` | The first argument. Its type has been checked already |
+| `RETURN(value)` | Returns a value |
+| `VM`, `NIL`, `TRUE`, `FALSE` | |
+| `lk_vm_raise_cstr(VM, "...")` | Raises an error. It doesn't return |
+| `lk_obj_alloc_type(parent, size)` | Makes a new type |
+| `lk_obj_set_cfunc_lk(type, "name", function, argument types..., NULL)` | Adds a method. Using the same name again adds a case |
+| `lk_obj_set_cfield(type, "name", type, offset)` | Shows a member of the struct as a slot |
+| `lk_global_set("Name", object)` | Makes a name for everyone |
+| `lk_obj_add_ref(self, value)` | Tells the garbage collector that `self` now holds `value`. Needed whenever a struct keeps an object |
+
+A type that keeps objects in its struct also needs a mark function, set with `lk_obj_set_mark_func`, so that they aren't freed. `lk_obj_set_alloc_func` sets what happens for a new object, and `lk_obj_set_free_func` cleans up.
+
+## Writing an extension
+
+An extension is a shared library with one function that adds its types. [`extra/ext`](../extra/ext) is a complete one:
+
+```c
+void lk_extex_libinit(lk_vm_t *vm) {
+    lk_obj_t *extex = lk_obj_alloc_type(vm->t_obj, sizeof(lk_extex_t));
+    ...
+    lk_global_set("ExtensionExample", extex);
+    lk_obj_set_cfunc_lk(extex, "add", add_extex, NULL);
+}
+```
+
+```sh
+cd extra/ext
+make
+../../build/debug/lk -l ../../stdlib extex.lk    # prints 1 + 2 = 3
+```
+
+The Link side loads it and names the function to call:
+
+```
+DynamicLibrary.new(directory ++ '+build/liblk-extex.so', 'lk_extex_libinit')
+e := ExtensionExample.new(1, 2)
+writeLine(e.add)
+```
+
+`make stdlib` builds the extensions in `stdlib/` through `LibraryBuilder`. For now that's only MySQL. It needs the MySQL headers and uses linker flags for macOS, so it doesn't work on Linux.
+
+## Tests
+
+```sh
+make test                                # everything
+ctest --preset debug -R lang/list        # one of them
+build/debug/lk -l stdlib tests/lang/list.lk
+```
+
+| Folder | What it tests |
+| --- | --- |
+| `tests/lang/` | The language and library, in Link |
+| `tests/unit/` | `src/rt/`, in C |
+| `tests/commands/` | `lk record` and `lk replay` |
+| `tests/playground/` | The Link side of the playground |
+| `tests/examples/` | The programs in `extra/` |
+
+GitHub runs them on Linux and macOS for every push, also with AddressSanitizer.
+
+A language test looks like this. New files in `tests/lang/` are picked up after `cmake --preset debug`:
+
+```
+include('tester.lk')
+Tester.new('List').do {
+.test('first', [3, 4].first, 3)
+.finish
+}
+```

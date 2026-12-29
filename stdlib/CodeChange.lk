@@ -29,7 +29,12 @@ CodeChange.extend {
         found := Nil
         i := 0
         while(i < asks.size && (found.nil?)) {
-            asks.at(i).line == line && (asks.at(i).block == block) ? { found = asks.at(i); asks.remove!(i) } ! { i += 1 }
+            if (asks.at(i).line == line && (asks.at(i).block == block)) {
+                found = asks.at(i)
+                asks.remove!(i)
+            } else {
+                i += 1
+            }
         }
         found
     }
@@ -44,10 +49,10 @@ CodeChange.extend {
         session.own_names.each { n |
             is_new := base_names.has?(n).not?
             start := is_new ? '' ! { CodeChange.state_of(base, n) }
-            is_new || (CodeChange.state_of(session, n) != start) ? {
+            if (is_new || (CodeChange.state_of(session, n) != start)) {
                 moved.push!(n)
-                next_names.has?(n) && (m.get(n).is?(Function) ->not?) ? {
-                    is_new || (CodeChange.state_of(next, n) == start) ? Nil ! { kept.push!(n) }
+                if (next_names.has?(n) && (m.get(n).is?(Function) ->not?)) {
+                    if (!(is_new || (CodeChange.state_of(next, n) == start))) { kept.push!(n) }
                 }
             }
         }
@@ -55,7 +60,9 @@ CodeChange.extend {
         # Functions for clicks and timers can have variables of their own
         with_state := { from_start, now, in_base |
             from_start.keys.reject { n |
-                now.at(n).nil? || (in_base.at(n).nil?) ? True ! {
+                if (now.at(n).nil? || (in_base.at(n).nil?)) {
+                    True
+                } else {
                     CodeChange.state([now.at(n).at(0)], CodeChange.homes(session)) == CodeChange.state([in_base.at(n).at(0)], CodeChange.homes(base))
                 }
             }
@@ -64,9 +71,9 @@ CodeChange.extend {
         doers := with_state(session.starts.doers, session.doers, base.doers)
         timers := []
         0.to(session.starts.timers.size - 1).each { i |
-            i < session.starts.timers.size && (i < base.timers.size) ? {
+            if (i < session.starts.timers.size && (i < base.timers.size)) {
                 mine := session.starts.timers.at(i)
-                CodeChange.state(mine.action, CodeChange.homes(session)) == CodeChange.state(base.timers.at(i).action, CodeChange.homes(base)) ? Nil ! {
+                if (CodeChange.state(mine.action, CodeChange.homes(session)) != CodeChange.state(base.timers.at(i).action, CodeChange.homes(base))) {
                     timers.push!(mine)
                 }
             }
@@ -94,7 +101,7 @@ CodeChange.extend {
         names.each { n |
             type := [old.get(n)]
             new := [now.get(n)]
-            CodeChange.type?(type.at(0)) && (CodeChange.type?(new.at(0))) ? { types.push!([type.at(0), new.at(0)]) }
+            if (CodeChange.type?(type.at(0)) && (CodeChange.type?(new.at(0)))) { types.push!([type.at(0), new.at(0)]) }
         }
         changes := []
         seen := Map.new
@@ -108,7 +115,7 @@ CodeChange.extend {
 
         # All of them can be made before the first one changes
         changes.each { c | c.at(0)._become(c.at(1)) }
-        plan.moved.each { n | names.has?(n) ? { now.put(n, *[old.get(n)]) } }
+        plan.moved.each { n | if (names.has?(n)) { now.put(n, *[old.get(n)]) } }
 
         session.starts.remember(session.handlers, session.timers, session.doers)
         keep := { old_ones, at_start, with_state, new_ones |
@@ -117,7 +124,7 @@ CodeChange.extend {
                 is_given := session.changes.nil? ? False ! { session.changes.actions.at(n).nil?.not? }
                 is_there := new_ones.at(n).nil?.not?
                 is_kept := is_from_start ? { with_state.has?(n) && (is_given.not?) && is_there } ! { is_given.not? || (is_there.not?) }
-                is_kept ? { new_ones.set!(n, old_ones.at(n)) }
+                if (is_kept) { new_ones.set!(n, old_ones.at(n)) }
             }
         }
         keep(old_handlers, old_starts.handlers, plan.handlers, session.handlers)
@@ -132,19 +139,19 @@ CodeChange.extend {
         session.timers.each { t |
             i := 0
             while(i < left.size ? { left.at(i).seconds != t.seconds } ! False) { i += 1 }
-            i < left.size ? {
+            if (i < left.size) {
                 was := left.at(i)
                 left.remove!(i)
                 t.start = was.start
                 t.count = was.count
-                plan.timers.any? { p | CodeChange.same?(p, was) } ? { t.action.set!(0, was.action.at(0)) }
-                old.any? { o | CodeChange.same?(o, was) } ? { result.push!(t) }
-            } ! {
+                if (plan.timers.any? { p | CodeChange.same?(p, was) }) { t.action.set!(0, was.action.at(0)) }
+                if (old.any? { o | CodeChange.same?(o, was) }) { result.push!(t) }
+            } else {
                 t.start = session.time
                 result.push!(t)
             }
         }
-        old.each { o | from_start.any? { t | CodeChange.same?(t, o) } ? Nil ! { result.push!(o) } }
+        old.each { o | if (!from_start.any? { t | CodeChange.same?(t, o) }) { result.push!(o) } }
         session.timers.clear!
         result.each { t | session.timers.push!(t) }
     }
@@ -157,30 +164,32 @@ CodeChange.extend {
     # step made. They change in place, so everyone who has one still does
     .find_records := { value, homes, types, seen, changes |
         address_of := VirtualMachine._retrieve('address of')
-        value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(Character)) || (value.is?(String)) ? { return(Nil) }
+        if (value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(Character)) || (value.is?(String))) {
+            return(Nil)
+        }
         again := { v | CodeChange.find_records(v, homes, types, seen, changes) }
-        is_new := { v | key := address_of(v); seen.has?(key) ? False ! { seen.set!(key, True); True } }
-        value.is?(Function) ? {
+        is_new := { v | key := address_of(v); if (seen.has?(key)) { False } else { seen.set!(key, True); True } }
+        if (value.is?(Function)) {
             home := Mirror.home(value)
-            home.nil? ? Nil ! { again(home) }
+            if (!home.nil?) { again(home) }
             return(Nil)
         }
-        value.is?(Scope) ? {
+        if (value.is?(Scope)) {
             m := Mirror.of(value)
-            homes.any? { h | m.shares?(h) } || (is_new(value).not?) ? { return(Nil) }
+            if (homes.any? { h | m.shares?(h) } || (is_new(value).not?)) { return(Nil) }
             m.names.each { n | again(m.get(n)) }
-            m.parent.nil? ? Nil ! { again(m.parent.scope) }
+            if (!m.parent.nil?) { again(m.parent.scope) }
             return(Nil)
         }
-        .type?(value) || (value._CLASS == 'Limit') || (is_new(value).not?) ? { return(Nil) }
-        value.is?(List) ? { value.each { v | again(v) }; return(Nil) }
-        value.is?(Map) ? { value.values.each { v | again(v) }; return(Nil) }
-        value.is?(Record) ? {
+        if (.type?(value) || (value._CLASS == 'Limit') || (is_new(value).not?)) { return(Nil) }
+        if (value.is?(List)) { value.each { v | again(v) }; return(Nil) }
+        if (value.is?(Map)) { value.values.each { v | again(v) }; return(Nil) }
+        if (value.is?(Record)) {
             type := types.find { t | t.at(0) ~= value.parent }
-            type.nil? ? Nil ! {
+            if (!type.nil?) {
                 names := value._fields
                 fields := Map.new
-                type.at(1)._fields.each { n | names.has?(n) ? { fields.set!(n, *[value._retrieve(n)]) } }
+                type.at(1)._fields.each { n | if (names.has?(n)) { fields.set!(n, *[value._retrieve(n)]) } }
                 changes.push!([value, type.at(1)._fill(fields)])
             }
             value._fields.each { n | again(value._retrieve(n)) }
@@ -198,29 +207,35 @@ CodeChange.extend {
     .state += { value, homes, seen |
         inside := { v | CodeChange.state(v, homes, seen) }
         fields := { names, of | names.map { n | n ++ '=' ++ inside(of(n)) } ->join(',') }
-        value.is?(Function) ? { return(.state_of_function(value, homes, seen)) }
-        value.is?(Scope) ? { return(.state_of_scope(value, homes, seen)) }
-        value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(Character)) ? { return(value.toString) }
-        value.is?(String) ? { return(value.size.toString ++ "'" ++ value) }
-        CodeChange.type?(value) || (value._CLASS == 'Limit') ? { return('a type') }
-        value._retrieve('_parts').nil? ? Nil ! { return(value.toString) }
+        if (value.is?(Function)) { return(.state_of_function(value, homes, seen)) }
+        if (value.is?(Scope)) { return(.state_of_scope(value, homes, seen)) }
+        if (value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(Character))) {
+            return(value.toString)
+        }
+        if (value.is?(String)) { return(value.size.toString ++ "'" ++ value) }
+        if (CodeChange.type?(value) || (value._CLASS == 'Limit')) { return('a type') }
+        if (!value._retrieve('_parts').nil?) { return(value.toString) }
 
         # A list can be in itself
-        .seen?(value, seen) ? { return('again') }
+        if (.seen?(value, seen)) { return('again') }
         seen.push!(value)
-        text := value.is?(List) ? { '[' ++ (value.map { v | inside(v) } ->join(',')) ++ ']' } ! {
-            value.is?(Map) ? { '{' ++ (value.keys.map { k | inside(k) ++ '=' ++ inside(value.at(k)) } ->join(',')) ++ '}' } ! {
-                value.is?(Record) ? { value.parent._CLASS ++ '{' ++ fields(value._fields) { n | value._retrieve(n) } ++ '}' } ! {
-                    value._CLASS ++ '{' ++ fields(CodeChange.own_slots(value)) { n | value._retrieve(n) } ++ '}'
-                }
-            }
+        text := if (value.is?(List)) {
+            '[' ++ (value.map { v | inside(v) } ->join(',')) ++ ']'
+        } else if (value.is?(Map)) {
+            '{' ++ (value.keys.map { k | inside(k) ++ '=' ++ inside(value.at(k)) } ->join(',')) ++ '}'
+        } else if (value.is?(Record)) {
+            value.parent._CLASS ++ '{' ++ fields(value._fields) { n | value._retrieve(n) } ++ '}'
+        } else {
+            value._CLASS ++ '{' ++ fields(CodeChange.own_slots(value)) { n | value._retrieve(n) } ++ '}'
         }
         seen.pop!
         text
     }
     .state_of_function := { value, homes, seen |
         home := Mirror.home(value)
-        value._retrieve('functions').nil? ? { (Mirror.place(value).map { n | n.toString } ->join(':')) ++ (home.nil? ? '' ! { CodeChange.state_of_scope(home, homes, seen) }) } ! {
+        if (value._retrieve('functions').nil?) {
+            (Mirror.place(value).map { n | n.toString } ->join(':')) ++ (home.nil? ? '' ! { CodeChange.state_of_scope(home, homes, seen) })
+        } else {
             value.functions.map { f | CodeChange.state_of_function(f, homes, seen) } ->join('+')
         }
     }
@@ -228,10 +243,10 @@ CodeChange.extend {
     # Up to the variables of the program, which are compared by themselves
     .state_of_scope := { scope, homes, seen |
         m := Mirror.of(scope)
-        homes.any? { h | m.shares?(h) } || (.seen?(scope, seen)) ? { return('') }
+        if (homes.any? { h | m.shares?(h) } || (.seen?(scope, seen))) { return('') }
         seen.push!(scope)
         text := '(' ++ (m.names.sort.map { n | n ++ '=' ++ CodeChange.state(m.get(n), homes, seen) } ->join(',')) ++ ')'
-        m.parent.nil? ? Nil ! { text = text ++ CodeChange.state_of_scope(m.parent.scope, homes, seen) }
+        if (!m.parent.nil?) { text = text ++ CodeChange.state_of_scope(m.parent.scope, homes, seen) }
         seen.pop!
         text
     }

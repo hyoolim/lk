@@ -82,7 +82,7 @@ Map.extend {
     .init! := { | }
     .init! += { pairs : List |
         pairs.each { pair |
-            pair.size == 2 ? Nil ! { raise('A map is made from lists with a key and a value') }
+            if (pair.size != 2) { raise('A map is made from lists with a key and a value') }
             .set!(pair.at(0), pair.at(1))
         }
     }
@@ -90,10 +90,10 @@ Map.extend {
     # Returns true if both have the same keys with equal values, no
     # matter in which order, false otherwise.
     .'==' := { other : Map |
-        SELF ~= other ? { return(True) }
-        .size != other.size ? { return(False) }
+        if (SELF ~= other) { return(True) }
+        if (.size != other.size) { return(False) }
         .each { k, v |
-            other.has?(k) ? { other.at(k) == v ->not? ? { return(False) } } ! { return(False) }
+            if (other.has?(k)) { if (other.at(k) != v) { return(False) } } else { return(False) }
         }
         True
     }
@@ -105,7 +105,7 @@ Map.extend {
     # Iterates over all the items and calls the block with the key and
     # the value, in the order in which the keys were added. Leaves out
     # what the block removes before it's there.
-    .each := { block | .keys.each { k | .has?(k) ? { block(k, .at(k)) } } }
+    .each := { block | .keys.each { k | if (.has?(k)) { block(k, .at(k)) } } }
 
     # Replaces a value with what the block returns for it. The block
     # gets the default if there's nothing under the key yet.
@@ -115,7 +115,7 @@ Map.extend {
     .add_all! := { other : Map | other.each { k, v | .set!(k, v) }; SELF }
 
     # Returns a map with only, or without, the items that match.
-    .keep := { matchUsing | kept := Map.new; .each { k, v | matchUsing(k, v) ? { kept.set!(k, v) } }; kept }
+    .keep := { matchUsing | kept := Map.new; .each { k, v | if (matchUsing(k, v)) { kept.set!(k, v) } }; kept }
     .reject := { matchUsing | .keep { k, v | matchUsing(k, v) ->not? } }
 
     # Returns a list of what the block returns.
@@ -170,7 +170,7 @@ Enumerable.extend {
     # Returns how many items are equal to matchValue argument, or
     # return true via matchUsing argument.
     .count := { matchValue | .count { v | matchValue == v } }
-    .count += { matchUsing : Function | n := 0; .each { v | matchUsing(v) ? { n += 1 } }; n }
+    .count += { matchUsing : Function | n := 0; .each { v | if (matchUsing(v)) { n += 1 } }; n }
 
     # Returns a map of lists, with what the block returns as the key.
     .group := { using |
@@ -215,21 +215,26 @@ Enumerable.extend {
         value := Nil
         .each { v |
             its := using(v)
-            first? ? { first? = False; best = v; value = its } ! {
-                better?(its <=> value) ? { best = v; value = its }
+            if (first?) {
+                first? = False
+                best = v
+                value = its
+            } else if (better?(its <=> value)) {
+                best = v
+                value = its
             }
         }
         best
     }
 
     # Returns the average of the numbers, or Nil if there are none.
-    .mean := { | list := .toList; list.size == 0 ? Nil ! { list.sum / list.size } }
+    .mean := { | list := .toList; if (list.size != 0) { list.sum / list.size } }
 
     # Returns the number in the middle, or Nil if there are none.
     .median := { |
         list := .sort
         middle := list.size // 2
-        list.size == 0 ? Nil ! {
+        if (list.size != 0) {
             list.size % 2 == 1 ? { list.at(middle) } ! { (list.at(middle - 1) + list.at(middle)) / 2 }
         }
     }
@@ -245,10 +250,10 @@ Enumerable.extend {
         first? := True
         result := Nil
         .each { value |
-            first? ? {
+            if (first?) {
                 first? = False
                 result = value
-            } ! {
+            } else {
                 result = using(result, value)
             }
         }
@@ -290,8 +295,11 @@ Enumerable.extend {
         seen := Map.new
         kept := [ ]
         .each { v |
-            seen._key?(v) ? { seen.has?(v) ? Nil ! { seen.set!(v, True); kept.push!(v) } } !
-                { kept.has?(v) ? Nil ! { kept.push!(v) } }
+            if (seen._key?(v)) {
+                if (!seen.has?(v)) { seen.set!(v, True); kept.push!(v) }
+            } else if (!kept.has?(v)) {
+                kept.push!(v)
+            }
         }
         kept
     }
@@ -318,7 +326,7 @@ Error.extend {
 MessageError.extend {
     .toString := { |
         'Unable to send ' ++ .message ++ .args.toCode ++
-        ' message to ' ++ .receiver.toCode
+            ' message to ' ++ .receiver.toCode
     }
 }
 NameError.extend {
@@ -348,7 +356,7 @@ Directory.extend {
     .files := { .items.keep { i | i.is?(File) } }
     .fileNamed := { name | File.new(.path ++ '/' ++ name) }
     .filesWithExtension := { extension |
-        !(extension.startsWith('.')) ? { extension = '.' ++ extension }
+        if (!extension.startsWith('.')) { extension = '.' ++ extension }
         .files.keep { i | i.path.endsWith(extension) }
     }
 
@@ -367,9 +375,11 @@ Sequence.extend {
     .'++' := { other | list := .clone; list ++= other; list }
     .each := { block |
         i := 0
-        block.minimum_argument_size <= 1 ?
-            { while(i < .size) { block(.at(i)); i = i.succ } } !
-            { while(i < .size) { block(i, .at(i)); i = i.succ } }
+        if (block.minimum_argument_size <= 1) {
+            while(i < .size) { block(.at(i)); i = i.succ }
+        } else {
+            while(i < .size) { block(i, .at(i)); i = i.succ }
+        }
     }
     .'==' += { to | False }
     .fill! := { do | .each { i, v | .set!(i, do) }; SELF }
@@ -385,12 +395,12 @@ Sequence.extend {
     # Returns where the first item is that's equal to matchValue
     # argument, or that returns true via matchUsing. Nil if there's none.
     .position := { matchValue | .position { v | matchValue == v } }
-    .position += { matchUsing : Function | .each { i, v | matchUsing(v) ? { return(i) } }; Nil }
+    .position += { matchUsing : Function | .each { i, v | if (matchUsing(v)) { return(i) } }; Nil }
 
     # Returns an item, or everything in another order. The block gets a
     # limit and returns a number below it, as in
     # list.pick { limit | random(limit) }
-    .pick := { random_below : Function | .size == 0 ? Nil ! { .at(random_below(.size)) } }
+    .pick := { random_below : Function | if (.size != 0) { .at(random_below(.size)) } }
     .shuffle := { random_below : Function | .clone.shuffle!(random_below) }
     .shuffle! := { random_below : Function |
         i := .size - 1
@@ -410,7 +420,7 @@ Sequence.extend {
     # Inserts the value argument to the end of the list.
     .push! := { value | .set!(.size, value); SELF }
     .'**' := { size : Integer |
-        size < 0 ? { raise('Cannot repeat something less than 0 times') }
+        if (size < 0) { raise('Cannot repeat something less than 0 times') }
         size == 0 ? return(.clone.clear!)
         2.to(size).reduce(.clone) { a, v | a ++= SELF }
     }
@@ -426,7 +436,7 @@ Sequence.extend {
     # Both ends of the range are included, and negative ones count from
     # the end.
     .slice! += { a : Range |
-        a._retrieve('step').nil? ? Nil ! { raise('Cannot take a part with a range that has steps') }
+        if (!a._retrieve('step').nil?) { raise('Cannot take a part with a range that has steps') }
         start := a.from < 0 ? { a.from + .size } ! { a.from }
         end := a.to < 0 ? { a.to + .size } ! { a.to }
         .slice!(a.from, (end - start + 1).max(0))
@@ -439,18 +449,18 @@ Sequence.extend {
 
     # Merges two sorted halves, where end is after the last item.
     .sort! += { cmp, start, end |
-        end - start > 1 ? {
+        if (end - start > 1) {
             middle := (start + end) // 2
             .sort!(cmp, start, middle)
             .sort!(cmp, middle, end)
-            cmp(.at(middle - 1), .at(middle)) > 0 ? {
+            if (cmp(.at(middle - 1), .at(middle)) > 0) {
                 left := .slice(start, middle - start)
                 i := 0
                 j := middle
                 k := start
                 while(i < left.size) {
                     is_right := j < end ? { cmp(left.at(i), .at(j)) > 0 } ! False
-                    is_right ? { .set!(k, .at(j)); j += 1 } ! { .set!(k, left.at(i)); i += 1 }
+                    if (is_right) { .set!(k, .at(j)); j += 1 } else { .set!(k, left.at(i)); i += 1 }
                     k += 1
                 }
             }
@@ -497,7 +507,7 @@ List.extend {
 
     # Returns lists of the size. The last one can be shorter.
     .chunk := { size : Integer |
-        size < 1 ? { raise('chunk needs a size of at least 1') }
+        if (size < 1) { raise('chunk needs a size of at least 1') }
         chunks := [ ]
         i := 0
         while(i < .size) { chunks.push!(.slice(i, size.min(.size - i))); i += size }
@@ -509,14 +519,14 @@ List.extend {
     .flatten := { | .flatten(1000) }
     .flatten += { levels : Integer |
         flat := [ ]
-        .each { v | v.is?(List) && (levels > 0) ? { flat ++= v.flatten(levels - 1) } ! { flat.push!(v) } }
+        .each { v | if (v.is?(List) && (levels > 0)) { flat ++= v.flatten(levels - 1) } else { flat.push!(v) } }
         flat
     }
     .flatten! := { args... | flat := .flatten(*args); .clear!; SELF ++= flat }
     .join := { | .join('') }
     .join += { delim |
         text := ''
-        .each { i, v | i > 0 ? { text ++= delim }; text ++= v.toString }
+        .each { i, v | if (i > 0) { text ++= delim }; text ++= v.toString }
         text
     }
 
@@ -579,7 +589,7 @@ Number.extend {
     # Returns the number written in the text.
     .read := { text : String |
         number := text.trim.toNumber
-        number.nil? ? { raise("'" ++ text ++ "' is not a number") }
+        if (number.nil?) { raise("'" ++ text ++ "' is not a number") }
         number
     }
     .toBoolean := { | SELF != 0 }
@@ -594,16 +604,18 @@ Integer.extend {
     # Calls the block that many times, with the numbers from 0.
     .times := { block |
         i := 0
-        block.maximum_argument_size == 0 ?
-            { while(i < SELF) { block(); i += 1 } } !
-            { while(i < SELF) { block(i); i += 1 } }
+        if (block.maximum_argument_size == 0) {
+            while(i < SELF) { block(); i += 1 }
+        } else {
+            while(i < SELF) { block(i); i += 1 }
+        }
         SELF
     }
 
     # Returns the number written in the text.
     .read := { text : String |
         number := text.trim.toInteger
-        number.nil? ? { raise("'" ++ text ++ "' is not a whole number") }
+        if (number.nil?) { raise("'" ++ text ++ "' is not a whole number") }
         number
     }
 }
@@ -643,12 +655,12 @@ Object.extend {
 Range.extend {
     .each := { block |
         rv := .from
-        block.minimum_argument_size <= 1 ? {
+        if (block.minimum_argument_size <= 1) {
             while((rv <=> .to) <= 0) {
                 block(rv)
                 rv = rv.succ
             }
-        } ! {
+        } else {
             i := 0
             while((rv <=> .to) <= 0) {
                 block(i, rv)
@@ -666,13 +678,15 @@ Range.extend {
     }
     .'==' += { other | False }
     .init! += { from, to, step |
-        step == 0 ? { raise('The step of a range cannot be 0') }
+        if (step == 0) { raise('The step of a range cannot be 0') }
         .init!(from, to)
         .step := step
         .each := { block |
-            block.minimum_argument_size <= 1 ?
-                { ._each_step { i, v | block(v) } } !
-                { ._each_step(block) }
+            if (block.minimum_argument_size <= 1) {
+                ._each_step { i, v | block(v) }
+            } else {
+                ._each_step(block)
+            }
         }
     }
     ._each_step := { block |
@@ -724,7 +738,7 @@ Set.extend {
     .'==' += { other | False }
 
     # Returns true if the other one has everything that's in this one.
-    .inside? := { other : Set | .each { v | other.has?(v) ? Nil ! { return(False) } }; True }
+    .inside? := { other : Set | .each { v | if (!other.has?(v)) { return(False) } }; True }
     .has? := { v | ._items.has?(v) }
 }
 
@@ -735,14 +749,12 @@ OneOf.extend {
     # is Nil for a type that allows it, such as Date?
     .read := { text : String |
         base := ._base
-        base.nil? ->not? ? {
-            return(text.trim.size == 0 ? Nil ! { base.read(text) })
-        }
-        ._holder.nil? ->not? ? {
+        if (!base.nil?) { return(text.trim.size == 0 ? Nil ! { base.read(text) }) }
+        if (!._holder.nil?) {
             value := ._holder.read(text)
-            value.is?(SELF) ? { return(value) }
+            if (value.is?(SELF)) { return(value) }
         }
-        .values.each { v | v.toString == text ? { return(v) } }
+        .values.each { v | if (v.toString == text) { return(v) } }
         raise("'" ++ text ++ "' is not " ++ ._phrase)
     }
     .toString := { | ._phrase }
@@ -754,15 +766,17 @@ Record.extend {
     # Returns true if both have the same type and all of their fields
     # are equal, false otherwise.
     .'==' := { other |
-        ._same?(other) ? { return(True) }
-        ._type? || (other.is?(Record) ->not?) ? { return(False) }
-        other._type? || (.parent._same?(other.parent) ->not?) ? { return(False) }
+        if (._same?(other)) { return(True) }
+        if (._type? || (other.is?(Record) ->not?)) { return(False) }
+        if (other._type? || (.parent._same?(other.parent) ->not?)) { return(False) }
         ._fields.each { name |
             mine := [._retrieve(name)]
             theirs := [other._retrieve(name)]
-            mine.at(0).nil? || (theirs.at(0).nil?) ?
-                { mine.at(0).nil? && (theirs.at(0).nil?) ->not? ? { return(False) } } !
-                { mine.at(0) == theirs.at(0) ->not? ? { return(False) } }
+            if (mine.at(0).nil? || (theirs.at(0).nil?)) {
+                if (!(mine.at(0).nil? && (theirs.at(0).nil?))) { return(False) }
+            } else if (mine.at(0) != theirs.at(0)) {
+                return(False)
+            }
         }
         True
     }
@@ -788,22 +802,22 @@ Record.extend {
         values := Map.new
         ._fields.each { name |
             text := text_of(name)
-            text.nil? ? Nil ! { values.set!(name, ._read_field(name, text)) }
+            if (!text.nil?) { values.set!(name, ._read_field(name, text)) }
         }
         ._fill(values)
     }
     ._read_field := { name, text |
         rescue { e |
-            e._retrieve('field').nil? ? { e.field := name }
+            if (e._retrieve('field').nil?) { e.field := name }
             raise(e)
         }
         kind := ._field_type(name)
-        kind._retrieve('read').nil? ? { raise(name ++ ' cannot be read from text') }
+        if (kind._retrieve('read').nil?) { raise(name ++ ' cannot be read from text') }
         kind.read(text)
     }
     .toCode := { | .toString }
     .toString := { |
-        ._type? ? { return(._CLASS) }
+        if (._type?) { return(._CLASS) }
         fields := ._fields.map { name | name ++ ' = ' ++ [._retrieve(name)].at(0).toCode }
         ._CLASS ++ (fields.size == 0 ? ' { }' ! { ' { ' ++ fields.join(', ') ++ ' }' })
     }
@@ -838,8 +852,11 @@ Secret.extend {
     # Only reads what stands for one, so a token that wasn't hidden is
     # noticed. The error doesn't show it
     .from_json := { text : String |
-        text.startsWith('{secret:') && (text.endsWith('}')) && (text.size > 9) ? { Secret { name = text.at(8, text.size - 9) } } !
-            { raise('A Secret in a reply has to be hidden before it is read. Give the request the type, as in expects = Login') }
+        if (text.startsWith('{secret:') && (text.endsWith('}')) && (text.size > 9)) {
+            Secret { name = text.at(8, text.size - 9) }
+        } else {
+            raise('A Secret in a reply has to be hidden before it is read. Give the request the type, as in expects = Login')
+        }
     }
     .to_json := { | .toString }
     .toCode := { | .toString }
@@ -862,7 +879,7 @@ String.extend {
     .cap := { args... | .clone.cap!(*args) }
 
     # Capitalizes the first letter of the string.
-    .cap! := { | c := .at(0) ||| 0c ; c.between?(0ca, 0cz) ? { .set!(0, c + (0cA - 0ca)) }; SELF }
+    .cap! := { | c := .at(0) ||| 0c ; if (c.between?(0ca, 0cz)) { .set!(0, c + (0cA - 0ca)) }; SELF }
 
     # Returns a list of strings separated by the delim argument.
     .'%' := { delim |
@@ -873,12 +890,10 @@ String.extend {
     .each := { delim, block | .each(delim, Float.infinity, block) }
     .each += { delim, max, block |
         t := SELF; i := 0; pos := 0; dl := delim.size
-        dl == 0 ? { raise('Cannot split by empty text') }
+        if (dl == 0) { raise('Cannot split by empty text') }
         loop {
             e := .find(delim, pos)
-            e.nil? || i >= max ?
-                { block(t.offset(pos)); break } !
-                { block(t.slice(pos, e - pos)) }
+            if (e.nil? || i >= max) { block(t.offset(pos)); break } else { block(t.slice(pos, e - pos)) }
             pos = e + dl
             i = i.succ
         }
@@ -894,7 +909,7 @@ String.extend {
     .has? += { what : Character | .find(what, 0).nil? ->not? }
     .has? += { what : CharacterSet | .find(what, 0).nil? ->not? }
     .count := { what : String |
-        what.size == 0 ? { raise('Cannot count empty text') }
+        if (what.size == 0) { raise('Cannot count empty text') }
         SELF % what ->size - 1
     }
 
@@ -906,23 +921,25 @@ String.extend {
     # Returns a copy with each {} replaced by the next argument.
     .format := { args... |
         parts := SELF % '{}'
-        parts.size - 1 != args.size ? {
+        if (parts.size - 1 != args.size) {
             raise("'" ++ SELF ++ "' has " ++ (parts.size - 1).toString ++ ' {}, but got ' ++ args.size.toString ++
                 (args.size == 1 ? ' value' ! ' values'))
         }
         text := ''
-        parts.each { i, part | text ++= part; i < args.size ? { text ++= args.at(i).toString } }
+        parts.each { i, part | text ++= part; if (i < args.size) { text ++= args.at(i).toString } }
         text
     }
 
     # Returns a list of the lines, without what ends them.
     .lines := { |
         lines := .replace("\r\n", Newline) % Newline
-        lines.last.size == 0 ? { lines.pop! }
+        if (lines.last.size == 0) { lines.pop! }
         lines
     }
     .justifyCenter := { len |
-        len < .size ? SELF ! {
+        if (len < .size) {
+            SELF
+        } else {
             len = len - .size
             (' ' ** (len // 2)) ++ SELF ++ (' ' ** (len - (len // 2)))
         }
@@ -970,14 +987,14 @@ String.extend {
     # Removes all the whitespaces from beginning of the string.
     .trimLeft! := { |
         start := .find(others, 0)
-        start.nil? ? { .limit!(0) } ! { .offset!(start) }
+        if (start.nil?) { .limit!(0) } else { .offset!(start) }
         SELF
     }
 
     # Removes all the whitespaces from end of the string.
     .trimRight! := {
         1.to(.size).each { i |
-            !(whitespaces.has?(.at(.size - i))) ? {
+            if (!whitespaces.has?(.at(.size - i))) {
                 .limit!(.size - i + 1)
                 return(SELF)
             }
@@ -1098,8 +1115,8 @@ Date.extend {
     pad := { n, width | text := n.toString; ('0' ** ((width - text.size).max(0))) ++ text }
 
     .new := { year : Integer, month : Integer, day : Integer |
-        month.between?(1, 12) ? Nil ! { raise('There is no month ' ++ month.toString) }
-        day.between?(1, days_in(year, month)) ? Nil ! {
+        if (!month.between?(1, 12)) { raise('There is no month ' ++ month.toString) }
+        if (!day.between?(1, days_in(year, month))) {
             raise(month_names.at(month - 1) ++ ' ' ++ year.toString ++ ' has no day ' ++ day.toString)
         }
         Date { number = count(year, month, day) }
@@ -1108,7 +1125,7 @@ Date.extend {
     # Reads text such as 2026-12-31.
     .read := { text : String |
         parts := text.trim % '-'
-        parts.size == 3 && (parts.all? { p | p.size > 0 && (p.all? { c | c.digit? }) }) ? Nil ! {
+        if (!(parts.size == 3 && (parts.all? { p | p.size > 0 && (p.all? { c | c.digit? }) }))) {
             raise("'" ++ text ++ "' is not a date such as 2026-12-31")
         }
         Date.new(*(parts.map { p | p.toInteger }))
@@ -1148,7 +1165,7 @@ Date.extend {
     .'==' := { other : Date | .number == other.number }
     .'==' += { other | False }
     .toString := { |
-        ._type? ? { return('Date') }
+        if (._type?) { return('Date') }
         parts := split(.number)
         pad(parts.at(0), 4) ++ '-' ++ pad(parts.at(1), 2) ++ '-' ++ pad(parts.at(2), 2)
     }
@@ -1206,7 +1223,7 @@ JSON.extend {
         ._write(value, place)
     }
     ._raise_at := { e, place |
-        place.size > 0 && (e._retrieve('field').nil?) ? { e.field := place.at(0) }
+        if (place.size > 0 && (e._retrieve('field').nil?)) { e.field := place.at(0) }
         raise(e)
     }
 
@@ -1220,8 +1237,8 @@ JSON.extend {
         while(at < strings.size) {
             old := strings.at(at + 2)
             new := using(old.clone)
-            new.is?(String) ->not? ? { raise('The block has to return a String') }
-            new == old ? Nil ! {
+            if (!new.is?(String)) { raise('The block has to return a String') }
+            if (new != old) {
                 parts.push!(text.at(from, strings.at(at) - from)).push!(.write(new))
                 from = strings.at(at + 1)
             }
@@ -1286,11 +1303,11 @@ Global._rescue : Function = { e |
     count := 0
     while(caller.nil?.not?) {
         # What isn't in a function is the file itself
-        frame.function.nil?.not? ? {
+        if (!frame.function.nil?) {
             count += 1
-            count <= 20 ? {
+            if (count <= 20) {
                 args := describe { frame.args.toCode }
-                args.size > 80 ? { args = args.slice(0, 77) ++ '...)' }
+                if (args.size > 80) { args = args.slice(0, 77) ++ '...)' }
                 name := caller.message.nil? ? { '(function)' } ! { caller.message }
                 STDERR.writeLine('    @ ', caller.file, ' ', caller.line, ': ', name, args)
             }
@@ -1298,7 +1315,7 @@ Global._rescue : Function = { e |
         frame = caller
         caller = frame.caller
     }
-    count > 20 ? { STDERR.writeLine('    and ', count - 20, ' more') }
+    if (count > 20) { STDERR.writeLine('    and ', count - 20, ' more') }
 }
 
 # Loads the library with the name, or raises an error if there's none
@@ -1307,15 +1324,11 @@ Global._forward := { args... |
     is_loaded := DynamicLibrary.paths.any? { path |
         libDir := Directory.new(path)
         lkFile := libDir.fileNamed(libName ++ '.lk')
-        lkFile.exists? ? {
+        if (lkFile.exists?) {
             Global.include(lkFile.path)
-        } ! {
-            libDir.fileNamed(libName).directory? ? {
-                libDir.dirNamed(libName).filesWithExt('.lk').each { lkFile |
-                    lkFile.name != 'blueprint.lk' ? {
-                        Global.include(lkFile.path)
-                    }
-                }
+        } else if (libDir.fileNamed(libName).directory?) {
+            libDir.dirNamed(libName).filesWithExt('.lk').each { lkFile |
+                if (lkFile.name != 'blueprint.lk') { Global.include(lkFile.path) }
             }
         }
         Global._retrieve(libName).nil?.not?

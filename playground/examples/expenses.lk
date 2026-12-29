@@ -33,9 +33,7 @@ clear := { | [amount, what, day, wrong].each { i | i.clear }; editing = Nil }
 by_day := { list |
   days := []
   list.each { e |
-    days.size == 0 ? { days.push!([]) } ! {
-      days.last.last.day == e.day ? Nil ! { days.push!([]) }
-    }
+    if (days.size == 0) { days.push!([]) } else if (days.last.last.day != e.day) { days.push!([]) }
     days.last.push!(e)
   }
   days
@@ -43,7 +41,7 @@ by_day := { list |
 
 on(Save) { e |
   e.what = e.what.trim
-  e.what == '' ? { e.what = e.category }
+  if (e.what == '') { e.what = e.category }
   expenses.remove!(e.id)
   expenses.set!(e.id, e)
   month.set(e.day.month)
@@ -57,7 +55,7 @@ formerly('delete') { id | Delete { id = id } }
 
 on('edit') { id |
   e := expenses.at(id)
-  e.nil? ? Nil ! {
+  if (!e.nil?) {
     clear()
     editing = e
     amount.set(e.amount.toString.offset(1))
@@ -81,11 +79,11 @@ page {
         { (budget - total(spent)).toString ++ ' left of ' ++ budget.toString })
     }
     last := shown < (this_month - 5) ? shown ! this_month
-    shown > last ? { last = shown }
+    if (shown > last) { last = shown }
     sums := 0.to(5).map { i | Money { cents = 0 } }
     expenses.values.each { e |
       i := e.day.month - last + 5
-      i >= 0 && (i < 6) ? { sums.set!(i, sums.at(i) + e.amount) }
+      if (i >= 0 && (i < 6)) { sums.set!(i, sums.at(i) + e.amount) }
     }
     months(month, 0.to(5).map { i | [last - 5 + i, sums.at(i)] }, last - 6)
   }
@@ -100,10 +98,10 @@ page {
           field(what, 'What for', 'text')
           choice(category, 'Category', Category.values)
         }
-        wrong.text == '' ? Nil ! { problem(wrong.text) }
+        if (wrong.text != '') { problem(wrong.text) }
         buttons {
           submit(editing.nil? ? 'Add expense' ! 'Save changes')
-          editing.nil? ? Nil ! { button('Cancel', 'cancel') }
+          if (!editing.nil?) { button('Cancel', 'cancel') }
         }
       }
 
@@ -118,11 +116,9 @@ page {
       field(search, 'Search', 'search')
       wanted := search.text.lc
       list := only.text == '' ? spent ! { spent.keep { e | e.category == only.text } }
-      wanted == '' ? Nil ! {
-        list = list.keep { e | (e.what ++ ' ' ++ e.category).lc.find(wanted, 0).nil? ->not? }
-      }
+      if (wanted != '') { list = list.keep { e | (e.what ++ ' ' ++ e.category).lc.find(wanted, 0).nil? ->not? } }
       list = list.sort { a, b | b.day <=> a.day }
-      list.size == 0 ? { note(spent.size == 0 ? 'Nothing yet this month.' ! 'Nothing matches.') }
+      if (list.size == 0) { note(spent.size == 0 ? 'Nothing yet this month.' ! 'Nothing matches.') }
       by_day(list).each { some |
         day_line(some.first.day.name, total(some))
         some.each { e | item(e.what, e.category, e.amount, e.id, 'edit=' ++ e.id, Delete { id = e.id }) }

@@ -26,7 +26,9 @@ Global.Draw := { host |
     # Words come from the program, so they may have tabs and new lines
     clean := { words |
         words = words.toString
-        words.find('\t', 0).nil? && (words.find(Newline, 0).nil?) ? { words } ! {
+        if (words.find('\t', 0).nil? && (words.find(Newline, 0).nil?)) {
+            words
+        } else {
             words.replace('\t', ' ').replace(Newline, ' ')
         }
     }
@@ -49,7 +51,9 @@ Global.Draw := { host |
     }
     write_parts := { node, out |
         node.parts.each { part |
-            part.is?(String) ? { out.push!('text\t').push!(clean(part)).push!(Newline) } ! {
+            if (part.is?(String)) {
+                out.push!('text\t').push!(clean(part)).push!(Newline)
+            } else {
                 drawn := part._retrieve('drawn')
                 drawn.nil? ? { write_element(part, out) } ! { out.push!(drawn) }
             }
@@ -59,28 +63,31 @@ Global.Draw := { host |
         out.push!('open\t').push!((part.get('data-line') ||| part.line).toString).push!('\t').push!(part.tag)
         out.push!('\t').push!((part.get('class') ||| '').toString)
         part.names.each { name |
-            name == 'class' || (name == 'data-line') ? Nil ! {
+            if (!(name == 'class' || (name == 'data-line'))) {
                 value := part.get(name)
                 out.push!('\t').push!(short(name)).push!('\t')
-                value.is?(Boolean) ? Nil ! { out.push!(clean(value)) }
+                if (!value.is?(Boolean)) { out.push!(clean(value)) }
             }
         }
         out.push!(Newline)
 
         # Recordings have these with a text that's empty
-        part.parts.size > 0 ? { write_parts(part, out) } !
-            { part.content == 'phrasing' ? { out.push!("text\t\n") } }
+        if (part.parts.size > 0) {
+            write_parts(part, out)
+        } else if (part.content == 'phrasing') {
+            out.push!("text\t\n")
+        }
         out.push!("close\n")
     }
 
     # Remembers the lines of something that's drawn again and again
     keep := { node |
-        node.parts.each { part | part.is?(String) ? Nil ! { part.drawn := write_element(part, []).join } }
+        node.parts.each { part | if (!part.is?(String)) { part.drawn := write_element(part, []).join } }
         node
     }
     short_names := Map.new
     short := { name |
-        short_names.at(name).nil? ? {
+        if (short_names.at(name).nil?) {
             short_names.set!(name.clone, name.startsWith('data-') ? { name.offset(5) } ! name)
         }
         short_names.at(name)
@@ -99,7 +106,7 @@ make_drawing := { |
     can_skip := False
     lines := []
     are_kept := False
-    write := { host, text | are_kept ? { lines.push!(text) } ! { host.print(text) }; Nil }
+    write := { host, text | if (are_kept) { lines.push!(text) } else { host.print(text) }; Nil }
     SCOPE
 }
 Global.Drawing := make_drawing()

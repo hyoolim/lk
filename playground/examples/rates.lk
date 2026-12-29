@@ -12,11 +12,11 @@ load := { |
   state = 'Loading'
   fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=' ++ Money_names.join(',')) { reply |
     rescue { e | state = 'No new rates: ' ++ e.message }
-    reply.ok? ? {
+    if (reply.ok?) {
       latest := JSON.read(reply.body, Latest)
       rates = latest.rates
       state = 'Rates of ' ++ latest.date
-    } ! {
+    } else {
       state = 'No new rates: ' ++ (reply.problem ||| ('the server answered ' ++ reply.status.toString))
     }
   }
@@ -36,10 +36,12 @@ page {
     }
     part {
       dollars := amount.text.toNumber
-      dollars.nil? ? { problem('Enter an amount, such as 4.50') } ! {
+      if (dollars.nil?) {
+        problem('Enter an amount, such as 4.50')
+      } else {
         Money_names.each { name |
           rate := rates.at(name)
-          rate.nil? ? Nil ! { heading((dollars * rate).toString(0, 2) ++ ' ' ++ name) }
+          if (!rate.nil?) { heading((dollars * rate).toString(0, 2) ++ ' ' ++ name) }
         }
       }
     }

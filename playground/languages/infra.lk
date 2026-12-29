@@ -16,7 +16,7 @@ Config := Language.new {
         open : list_of(Integer.from(1, 65535)) = []
         uses : list_of(name_of(server)) = []
         unique(name)
-        check { s | s.uses.has?(s.name) ? { s.name ++ ' cannot use itself' } }
+        check { s | if (s.uses.has?(s.name)) { s.name ++ ' cannot use itself' } }
     }
 
     # How many days to keep what's in there
@@ -53,18 +53,22 @@ language := { host |
 
     settings_of := { part | part._word.settings.keys.reject('name') }
     start_of := { part, n |
-        part.has?(n) || (given.nil?) || (n == 'uses') || (n == 'open') ? { part.get(n) } ! {
-            given.get(n).nil? ? { part.get(n) } ! { given.get(n) }
+        if (part.has?(n) || (given.nil?) || (n == 'uses') || (n == 'open')) {
+            part.get(n)
+        } else if (given.get(n).nil?) {
+            part.get(n)
+        } else {
+            given.get(n)
         }
     }
     make_thing := { | SCOPE }
     fill := { part |
         name := part.name
-        things.at(name).nil? ? { things.set!(name, make_thing()) }
+        if (things.at(name).nil?) { things.set!(name, make_thing()) }
         thing := things.at(name)
         m := Mirror.of(thing)
         settings_of(part).each { n | m.names.has?(n) ? { m.set(n, start_of(part, n)) } ! { m.define(n, start_of(part, n)) } }
-        changed.each { c | c.at(0) == name && (settings_of(part).has?(c.at(1))) ? { m.set(c.at(1), c.at(2)) } }
+        changed.each { c | if (c.at(0) == name && (settings_of(part).has?(c.at(1)))) { m.set(c.at(1), c.at(2)) } }
         thing
     }
     add_part := { part | all.push!(part); fill(part) }
@@ -77,10 +81,10 @@ language := { host |
             settings_of(part).each { n |
                 value := m.get(n)
                 before := changed.find { c | c.at(0) == part.name && (c.at(1) == n) }
-                value == (before.nil? ? { start_of(part, n) } ! { before.at(2) }) ? Nil ! {
+                if (value != (before.nil? ? { start_of(part, n) } ! { before.at(2) })) {
                     problem := Config.problem(part.tag, n, value)
-                    problem.nil? ? Nil ! { raise(problem) }
-                    before.nil? ? { changed.push!([part.name, n, value]) } ! { before.set!(2, value) }
+                    if (!problem.nil?) { raise(problem) }
+                    if (before.nil?) { changed.push!([part.name, n, value]) } else { before.set!(2, value) }
                     found.push!(part.name ++ '.' ++ n)
                 }
             }
@@ -90,7 +94,7 @@ language := { host |
 
     host.after { |
         found := look_for_changes()
-        host.is_restarting || (is_restarted && (found.size == 0)) ? Nil ! { just_now = found; is_restarted = False }
+        if (!(host.is_restarting || (is_restarted && (found.size == 0)))) { just_now = found; is_restarted = False }
         draw.write(HTML.tree(_retrieve('show')))
     }
 
@@ -107,8 +111,14 @@ language := { host |
             words := value.is?(List) ? { value.size == 0 ? 'none' ! { value.join(', ') } } ! { value.toString }
             span(n) { class = PlayLooks.quiet; data_line = part.line }
             span(words) { class = is_new ? PlayLooks.changed ! PlayLooks.value; data_line = part.line }
-            span(is_changed ? 'changed while running' ! {
-                is_own ? { 'set in ' ++ part.name } ! { is_given ? 'from defaults' ! 'built in' }
+            span(if (is_changed) {
+                'changed while running'
+            } else if (is_own) {
+                'set in ' ++ part.name
+            } else if (is_given) {
+                'from defaults'
+            } else {
+                'built in'
             }) {
                 class = is_own || is_changed ? PlayLooks.own ! PlayLooks.origin
                 data_line = is_given ? { given.line } ! { part.line }
@@ -128,7 +138,7 @@ language := { host |
         config := { body |
             tree := Config.tree(body)
             given = tree.one('defaults')
-            tree.parts.each { part | part.tag == 'defaults' ? Nil ! {
+            tree.parts.each { part | if (part.tag != 'defaults') {
                 thing := add_part(part)
 
                 # So that a line can say web.disk = 500

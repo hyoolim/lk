@@ -54,7 +54,7 @@ Replay.extend {
         kept := []
         former := Nil
         asked_before := Nil
-        print_out := { text | former.nil? ? { out(text) } ! Nil; Nil }
+        print_out := { text | if (former.nil?) { out(text) }; Nil }
 
         # Blocks for requests that have no reply yet, and replies that
         # came before the request, which happens when changed code asks
@@ -82,7 +82,7 @@ Replay.extend {
 
             # For a type made with action, which the block gets one of
             on += { kind : Object, action : Function |
-                Replay.action_type?(kind) ? Nil ! { raise('on needs the name of a click or a type made with action') }
+                if (!Replay.action_type?(kind)) { raise('on needs the name of a click or a type made with action') }
                 changed := changes.nil? ? Nil ! { changes.actions.at(kind._CLASS) }
                 doers.set!(kind._CLASS, changed.nil? ? [action, kind] ! { [Replay.move_into(program, changed.at(0)), kind] })
                 Nil
@@ -92,7 +92,7 @@ Replay.extend {
             # The block can get what it had, see carry
             formerly := { name : String, block : Function | rules.push!([name.clone, [block]]); Nil }
             every := { seconds : Number, action : Function |
-                seconds <= 0 ? { raise('every needs more than 0 seconds') }
+                if (seconds <= 0) { raise('every needs more than 0 seconds') }
                 timers.push!(Replay.timer(time, seconds, action))
                 Nil
             }
@@ -105,7 +105,7 @@ Replay.extend {
             eventually := { name : String, test : Function | promise('eventually', name, test) }
             now := { | time }
             random := { limit : Integer |
-                limit < 1 ? { raise('random needs a limit of at least 1') }
+                if (limit < 1) { raise('random needs a limit of at least 1') }
 
                 # The generator can return exactly 1
                 n := limit
@@ -118,15 +118,19 @@ Replay.extend {
             # Everything before this moment, as a value. Drawing isn't a
             # moment of its own, since it happens at other times in a replay
             past := { |
-                is_finishing ? { raise('Use past in an on or every, and not while drawing or in a rule') }
+                if (is_finishing) { raise('Use past in an on or every, and not while drawing or in a rule') }
 
                 # New code starts as if it had always been there
-                history.size == 0 || (former.nil?.not?) ? { raise('There is no past yet while the program starts') }
+                if (history.size == 0 || (former.nil?.not?)) { raise('There is no past yet while the program starts') }
                 count := history.size - 1
-                changes.nil? ? {
-                    origin.size == 0 ? { origin.push!(Past.origin('The program', first_code, seed, web, history, language)) }
+                if (changes.nil?) {
+                    if (origin.size == 0) {
+                        origin.push!(Past.origin('The program', first_code, seed, web, history, language))
+                    }
                     origin.at(0).up_to(count, time, is_ticking)
-                } ! { changes.past(count, time, is_ticking) }
+                } else {
+                    changes.past(count, time, is_ticking)
+                }
             }
             SCOPE
         }
@@ -141,15 +145,19 @@ Replay.extend {
         send := { request, action |
 
             # Drawing happens at other times in a replay
-            is_finishing ? { raise('Use fetch at the start, or in an on or every, and not while drawing or in a rule') }
+            if (is_finishing) {
+                raise('Use fetch at the start, or in an on or every, and not while drawing or in a rule')
+            }
             request = Web.with_text(request)
             web.access.check(request)
             request = Web.copy(request)
             before := asked_before.nil? ? Nil ! { CodeChange.take_ask(asked_before, request) }
-            before.nil? ? { ask(request, action) } ! {
+            if (before.nil?) {
+                ask(request, action)
+            } else {
                 starts.asks.push!(before)
                 key := before.number.toString
-                asked.at(key).nil? ? Nil ! { asked.set!(key, [action, request]) }
+                if (!asked.at(key).nil?) { asked.set!(key, [action, request]) }
             }
             Nil
         }
@@ -158,9 +166,9 @@ Replay.extend {
             key := number.toString
             made := Replay.asked_for(number, request)
             doing.asks.push!(made)
-            asked_before.nil? ? Nil ! { starts.asks.push!(made) }
+            if (!asked_before.nil?) { starts.asks.push!(made) }
             asked.set!(key, [action, request])
-            early.at(key).nil? ? Nil ! { here.push!(number) }
+            if (!early.at(key).nil?) { here.push!(number) }
             Nil
         }
 
@@ -182,17 +190,17 @@ Replay.extend {
         }
         first_word := { |
             _begin := { scope |
-                program.nil? ? {
+                if (program.nil?) {
                     program = scope
-                    former.nil? ? Nil ! { Mirror.of(scope).share(former) }
-                    changes.nil? ? Nil ! { changes.apply(scope) }
+                    if (!former.nil?) { Mirror.of(scope).share(former) }
+                    if (!changes.nil?) { changes.apply(scope) }
                 }
                 Nil
             }
             SCOPE
         }
         all := words()
-        web.nil? ? Nil ! { all.import(webWords()) }
+        if (!web.nil?) { all.import(webWords()) }
         set_restart := { block | restart.set!(0, block); Nil }
         host := { |
             on := Mirror.of(all).get('on')
@@ -218,7 +226,7 @@ Replay.extend {
             # the program with that name wins
             define := { name, value |
                 m := Mirror.of(Mirror.of(program).parent.scope)
-                m.names.has?(name) ? { m.set(name, value) } ! { m.define(name, value) }
+                if (m.names.has?(name)) { m.set(name, value) } else { m.define(name, value) }
                 Nil
             }
             print := { text | print_out(text); Nil }
@@ -250,7 +258,7 @@ Replay.extend {
         knows_action? := { text | doers.at(Replay.word(text)).nil?.not? }
         read_action := { text |
             name := Replay.word(text)
-            knows_action?(text) ? Nil ! { raise('on(' ++ name ++ ') is gone') }
+            if (!knows_action?(text)) { raise('on(' ++ name ++ ') is gone') }
 
             # Its type may have changed since the on
             type := [Mirror.of(program).get(name)]
@@ -269,7 +277,9 @@ Replay.extend {
             recorded = s.made_with ||| recorded
 
             # Most of the time no rule is about it
-            ['click', 'do'].has?(s.kind).not? || (rules.any? { r | Replay.named?(s, r.at(0)) } .not?) ? s ! {
+            if (['click', 'do'].has?(s.kind).not? || (rules.any? { r | Replay.named?(s, r.at(0)) } .not?)) {
+                s
+            } else {
                 result := [s]
                 apply := { from |
                     seen := Map.new
@@ -277,8 +287,10 @@ Replay.extend {
                         name := r.at(0)
                         n := (seen.at(name) ||| 0) + 1
                         seen.set!(name, n)
-                        n > (from.at(name) ||| 0) && (result.at(0).nil?.not?) ? {
-                            Replay.named?(result.at(0), name) ? { result.set!(0, use_rule(name, r.at(1), result.at(0))) }
+                        if (n > (from.at(name) ||| 0) && (result.at(0).nil?.not?)) {
+                            if (Replay.named?(result.at(0), name)) {
+                                result.set!(0, use_rule(name, r.at(1), result.at(0)))
+                            }
                         }
                     }
                 }
@@ -286,7 +298,7 @@ Replay.extend {
                     now := result.at(0)
                     now.nil? ? True ! { now.kind == 'click' ? { knows?(now.name) } ! { now.kind == 'do' ? { knows_action?(now.name) } ! True } }
                 }
-                recorded == code ? Nil ! { apply(count_rules(recorded)) }
+                if (recorded != code) { apply(count_rules(recorded)) }
                 tries := 0
                 while(tries < rules.size && (is_known().not?)) { apply(Map.new); tries += 1 }
                 result.at(0)
@@ -295,8 +307,10 @@ Replay.extend {
 
         # How many rules other code has for each name
         count_rules := { text |
-            text.has?('formerly').not? ? { Map.new } ! {
-                rules_of.at(text).nil? ? {
+            if (!text.has?('formerly')) {
+                Map.new
+            } else {
+                if (rules_of.at(text).nil?) {
                     counts := Map.new
 
                     # Code that can't start anymore says nothing about them
@@ -315,26 +329,33 @@ Replay.extend {
             old := [is_click ? { Replay.split(s.name).at(1) } ! { Replay.old_fields(s.name) }]
             made := [Replay.call_rule(block.at(0), old.at(0))]
             what := "formerly('" ++ name ++ "')"
-            made.at(0).nil? ? { raise(what ++ ' gave Nil. It has to give an action, the type of one, another name, or an empty list to leave it out') }
-            Replay.action_type?(made.at(0)) ? {
+            if (made.at(0).nil?) {
+                raise(what ++ ' gave Nil. It has to give an action, the type of one, another name, or an empty list to leave it out')
+            }
+            if (Replay.action_type?(made.at(0))) {
                 rescue { e | raise(what ++ ': ' ++ e.message) }
                 fill := filler.at(0)
-                is_click ? { made.set!(0, fill(made.at(0))) } !
-                    { made.set!(0, JSON.read(Replay.fields_text(old.at(0)), made.at(0))) }
+                if (is_click) {
+                    made.set!(0, fill(made.at(0)))
+                } else {
+                    made.set!(0, JSON.read(Replay.fields_text(old.at(0)), made.at(0)))
+                }
             }
             value := made.at(0)
-            value.is?(List) ? {
-                value.size == 0 ? Nil ! {
-                    value.size == 2 && (value.all? { v | v.is?(String) }) ? { Replay.step_like(s, value.at(0), value.at(1)) } !
-                        { raise(what ++ ' has to give one action') }
+            if (value.is?(List)) {
+                if (value.size != 0) {
+                    if (value.size == 2 && (value.all? { v | v.is?(String) })) {
+                        Replay.step_like(s, value.at(0), value.at(1))
+                    } else {
+                        raise(what ++ ' has to give one action')
+                    }
                 }
-            } ! {
-                value.is?(String) ? {
-                    Replay.step_like(s, s.kind, is_click ? value ! { value ++ s.name.offset(Replay.word(s.name).size) })
-                } ! {
-                    value.is?(Record) && (value.is?(Action)) ? { Replay.step_like(s, 'do', Replay.action_text(value)) } !
-                        { raise(what ++ ' has to give an action, the type of one, another name, or an empty list to leave it out') }
-                }
+            } else if (value.is?(String)) {
+                Replay.step_like(s, s.kind, is_click ? value ! { value ++ s.name.offset(Replay.word(s.name).size) })
+            } else if (value.is?(Record) && (value.is?(Action))) {
+                Replay.step_like(s, 'do', Replay.action_text(value))
+            } else {
+                raise(what ++ ' has to give an action, the type of one, another name, or an empty list to leave it out')
             }
         }
         done := { |
@@ -348,33 +369,33 @@ Replay.extend {
 
         # A second one with the same name takes the place of the first
         promise := { kind, name, test |
-            name.trim.size == 0 || (name.has?(Newline)) ? { raise(kind ++ ' needs a name on one line') }
+            if (name.trim.size == 0 || (name.has?(Newline))) { raise(kind ++ ' needs a name on one line') }
             made := Replay.promise(kind, name.clone, test, history.size == 0 || (former.nil?.not?))
             i := 0
             while(i < promises.size ? { promises.at(i).name != name } ! False) { i += 1 }
-            i < promises.size ? { promises.set!(i, made) } ! { promises.push!(made) }
+            if (i < promises.size) { promises.set!(i, made) } else { promises.push!(made) }
             Nil
         }
 
         # Runs after every step and every timer. A rule that's broken only
         # counts again after it was fine in between
         check_promises := { |
-            promises.size == 0 ? Nil ! {
+            if (promises.size != 0) {
                 is_finishing = True
                 promises.each { p |
                     test := p.test.at(0)
                     result := [test()]
-                    Past.instance?(result.at(0), Boolean) ? Nil ! {
+                    if (!Past.instance?(result.at(0), Boolean)) {
                         raise(p.kind ++ "('" ++ p.name ++ "') has to give True or False, not " ++ Past.show(result.at(0)))
                     }
-                    p.kind == 'eventually' ? { result.at(0) ? { standing.set!(p.name, 'happened') } } ! {
-                        result.at(0) == (p.kind == 'always') ? { standing.set!(p.name, Nil) } ! {
-                            standing.at(p.name) == 'broken' ? Nil ! {
-                                standing.set!(p.name, 'broken')
-                                how := is_ticking ? 'timers' ! { former.nil?.not? && (doing.kind != 'code') ? 'change' ! 'step' }
-                                broken.push!(Replay.broken_rule(p.name, history.size, how, time))
-                            }
-                        }
+                    if (p.kind == 'eventually') {
+                        if (result.at(0)) { standing.set!(p.name, 'happened') }
+                    } else if (result.at(0) == (p.kind == 'always')) {
+                        standing.set!(p.name, Nil)
+                    } else if (standing.at(p.name) != 'broken') {
+                        standing.set!(p.name, 'broken')
+                        how := is_ticking ? 'timers' ! { former.nil?.not? && (doing.kind != 'code') ? 'change' ! 'step' }
+                        broken.push!(Replay.broken_rule(p.name, history.size, how, time))
                     }
                 }
                 is_finishing = False
@@ -410,7 +431,9 @@ Replay.extend {
         wait += { until, is_before |
             next_due := { |
                 next := Replay.next_timer(timers, until)
-                next.nil? ? Nil ! { is_before && (next.due == until) ? Nil ! next }
+                if (!next.nil?) {
+                    if (!(is_before && (next.due == until))) { next }
+                }
             }
             next := next_due()
             while(next.nil? ->not?) {
@@ -433,13 +456,13 @@ Replay.extend {
             begin('click', name, at)
 
             # A timer may have changed what the program knows
-            knows?(name) ->not? ? { raise("on('" ++ name ++ "') is gone") }
+            if (!knows?(name)) { raise("on('" ++ name ++ "') is gone") }
             clicks += 1
             generator.init!(seed + clicks)
-            has?(name) ? {
+            if (has?(name)) {
                 action := handlers.at(name).at(0)
                 action()
-            } ! {
+            } else {
                 parts := Replay.split(name)
                 action := handlers.at(parts.at(0)).at(0)
                 action(parts.at(1))
@@ -469,7 +492,7 @@ Replay.extend {
             doing.is_skipped = True
             doing.refused = s.refused
             s.lines.each { l | doing.lines.push!(l) }
-            counts && (['click', 'do', 'run'].has?(s.kind)) ? { clicks += 1 }
+            if (counts && (['click', 'do', 'run'].has?(s.kind))) { clicks += 1 }
             done()
         }
 
@@ -478,7 +501,9 @@ Replay.extend {
         extra := { s, number, block |
             before := clicks
             clicks = 1000000 + number
-            block.nil? ? { step(s) } ! {
+            if (block.nil?) {
+                step(s)
+            } else {
                 wait(s.time)
                 begin('run', s.name, s.time)
                 generator.init!(seed + clicks)
@@ -506,15 +531,23 @@ Replay.extend {
             wait(at)
             begin('reply', number.toString ++ ' ' ++ Web.reply_line(answer), at)
             block := Web.reply_block(answer)
-            block.size == 0 ? Nil ! { (block % Newline).each { l | doing.lines.push!(l) } }
-            asked.at(number.toString).nil? ? { early.set!(number.toString, answer) } ! { give(number, answer) }
+            if (block.size != 0) { (block % Newline).each { l | doing.lines.push!(l) } }
+            if (asked.at(number.toString).nil?) {
+                early.set!(number.toString, answer)
+            } else {
+                give(number, answer)
+            }
             done()
         }
 
         # The same for a reply that nobody gave, see Past.suppose. It isn't
         # a step, so what the program sees as its past doesn't have it
         suppose := { number, answer |
-            asked.at(number.toString).nil? ? { early.set!(number.toString, answer) } ! { give(number, answer) }
+            if (asked.at(number.toString).nil?) {
+                early.set!(number.toString, answer)
+            } else {
+                give(number, answer)
+            }
             give_early()
             check_promises()
             draw()
@@ -596,7 +629,7 @@ Replay.extend {
                 # that a step made is still there
                 parts.at(9).each { p |
                     is_there := promises.any? { q | q.name == p.name }
-                    is_there || p.from_start ? Nil ! { promises.push!(p) }
+                    if (!(is_there || p.from_start)) { promises.push!(p) }
                 }
                 promises.each { p | standing.set!(p.name, parts.at(10).at(p.name)) }
                 check_promises()
@@ -608,7 +641,7 @@ Replay.extend {
             asked_before = Nil
             is_finishing = False
             time = now_time
-            error.nil? ? Nil ! {
+            if (!error.nil?) {
                 Mirror.of(parts.at(5)).swap(variables)
                 code = parts.at(0)
                 changes = parts.at(1)
@@ -624,19 +657,19 @@ Replay.extend {
                 broken = parts.at(11)
                 raise(error)
             }
-            plan.kept.each { n | kept.has?(n) ? Nil ! { kept.push!(n) } }
+            plan.kept.each { n | if (!kept.has?(n)) { kept.push!(n) } }
             Nil
         }
 
         # Does what a step of a recording says, except for the start
         step := { s |
-            s.kind == 'click' ? { click(s.name, s.time) }
-            s.kind == 'do' ? { act(s.name, s.time) }
-            s.kind == 'enter' ? { enter(s.name, s.time) }
-            s.kind == 'run' ? { run(s.name, s.time) }
-            s.kind == 'code' ? { change(s.block, s.time) }
-            s.kind == 'reply' ? { reply(Replay.word(s.name).toInteger, Replay.reply_in(s), s.time) }
-            s.kind == 'end' ? { end(s.time) }
+            if (s.kind == 'click') { click(s.name, s.time) }
+            if (s.kind == 'do') { act(s.name, s.time) }
+            if (s.kind == 'enter') { enter(s.name, s.time) }
+            if (s.kind == 'run') { run(s.name, s.time) }
+            if (s.kind == 'code') { change(s.block, s.time) }
+            if (s.kind == 'reply') { reply(Replay.word(s.name).toInteger, Replay.reply_in(s), s.time) }
+            if (s.kind == 'end') { end(s.time) }
         }
 
         added := language(host())
@@ -689,7 +722,7 @@ Replay.extend {
         limit := until
         timers.each { t |
             due := t.due
-            due < limit || (next.nil? && (due == limit)) ? { next = t; limit = due }
+            if (due < limit || (next.nil? && (due == limit))) { next = t; limit = due }
         }
         next
     }
@@ -711,12 +744,18 @@ Replay.extend {
         .unknown(program, session, 'X').replace("on('X')", 'on(' ++ .word(text) ++ ')')
     }
     .action_type? := { kind |
-        kind.nil? || (kind.is?(Function)) || (kind.is?(Scope)) ? False ! {
-            kind.is?(Record) ? { kind._type? && (kind.is?(Action)) } ! False
+        if (kind.nil? || (kind.is?(Function)) || (kind.is?(Scope))) {
+            False
+        } else if (kind.is?(Record)) {
+            kind._type? && (kind.is?(Action))
+        } else {
+            False
         }
     }
     .action_text := { value |
-        value.is?(Record) && (value.is?(Action)) ? Nil ! { raise('Only something of a type made with action can be done') }
+        if (!(value.is?(Record) && (value.is?(Action)))) {
+            raise('Only something of a type made with action can be done')
+        }
         value.parent._CLASS ++ ' ' ++ JSON.write(value)
     }
 
@@ -736,7 +775,7 @@ Replay.extend {
     }
     .fields_text := { old |
         fields := Map.new
-        old._slots.each { n | ['_type', '_CLASS'].has?(n) ? Nil ! { fields.set!(n, old._retrieve(n)) } }
+        old._slots.each { n | if (!['_type', '_CLASS'].has?(n)) { fields.set!(n, old._retrieve(n)) } }
         JSON.write(fields)
     }
 
@@ -774,7 +813,7 @@ Replay.extend {
 
     .line := { frame |
         while(frame.nil? ->not?) {
-            frame.file == '(parsed)' ? { return(frame.line) }
+            if (frame.file == '(parsed)') { return(frame.line) }
             frame = frame.caller
         }
         Nil
@@ -785,7 +824,9 @@ Replay.extend {
     .header := { program, code, seed | .header(program, code, seed, Nil) }
     .header += { program, code, seed, access |
         'gibo 2' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++
-            (access.nil? ? '' ! {
+            (if (access.nil?) {
+                ''
+            } else {
                 (access.sites.map { s | 'web ' ++ s ++ Newline } ->join) ++
                     (access.secrets.map { s | 'secret ' ++ s.name ++ ' ' ++ s.site ++ Newline } ->join)
             }) ++ 'code' ++ Newline ++ .prefix('    ', code)
@@ -805,7 +846,7 @@ Replay.extend {
     .whole_lines := { text | text.size == 0 || (text.endsWith(Newline)) ? text ! { text ++ Newline } }
     .code_lines := { text |
         lines := text % Newline
-        lines.at(-1).size == 0 ? { lines.pop! }
+        if (lines.at(-1).size == 0) { lines.pop! }
         lines
     }
     .code := { text, time | .title('code', '', time) ++ .prefix('    ', text) }
@@ -827,7 +868,7 @@ Replay.extend {
 
     .prefix := { prefix, text |
         lines := text % Newline
-        lines.at(-1).size == 0 ? { lines.pop! }
+        if (lines.at(-1).size == 0) { lines.pop! }
         lines.map { l | prefix ++ l ++ Newline } ->join
     }
 
@@ -850,17 +891,19 @@ Replay.extend {
         damaged := { | raise('Cannot read line ' ++ number.toString ++ ' of the recording') }
         add := { kind, rest |
             time := Replay.word(rest)
-            time.toNumber.nil? ? { damaged() }
+            if (time.toNumber.nil?) { damaged() }
             steps.push!(Replay.step(kind, rest.offset(time.size + 1), time.toNumber))
         }
-        last_step := { | steps.size == 0 ? { damaged() }; steps.at(-1) }
+        last_step := { | if (steps.size == 0) { damaged() }; steps.at(-1) }
 
         read := { kind, rest | damaged() }
         read += { kind : 'gibo', rest | }
         read += { kind : 'program', rest | program = rest }
         read += { kind : 'seed', rest | seed = rest.toInteger }
         read += { kind : 'code', rest |
-            rest.size == 0 ? { in_code = True } ! {
+            if (rest.size == 0) {
+                in_code = True
+            } else {
                 last_step()
                 add(kind, rest)
                 block = steps.at(-1).lines
@@ -879,11 +922,11 @@ Replay.extend {
         read += { kind : 'reply', rest |
             last_step()
             add(kind, rest)
-            Replay.word(steps.at(-1).name).toInteger.nil? ? { damaged() }
+            if (Replay.word(steps.at(-1).name).toInteger.nil?) { damaged() }
             block = steps.at(-1).lines
         }
         read += { kind : 'ask', rest |
-            Replay.word(rest).toInteger.nil? ? { damaged() }
+            if (Replay.word(rest).toInteger.nil?) { damaged() }
             asked := Replay.asked(Replay.word(rest).toInteger, rest.offset(Replay.word(rest).size + 1))
             last_step().asks.push!(asked)
             block = asked.lines
@@ -896,23 +939,27 @@ Replay.extend {
 
         lines := text % Newline
         lines.pop!
-        lines.size == 0 || (['gibo 1', 'gibo 2'].has?(lines.at(0)).not?) ? { raise('This is not a recording that this version of Link can read') }
+        if (lines.size == 0 || (['gibo 1', 'gibo 2'].has?(lines.at(0)).not?)) {
+            raise('This is not a recording that this version of Link can read')
+        }
         lines.each { line |
             number += 1
-            in_code && (line.startsWith('    ')) ? { code.push!(line.offset(4)) } ! {
-                block.nil? ->not? && (line.startsWith('    ')) ? { block.push!(line.offset(4)) } ! {
-                    block = Nil
-                    kind := Replay.word(line)
-                    read(kind, line.offset(kind.size + 1))
-                }
+            if (in_code && (line.startsWith('    '))) {
+                code.push!(line.offset(4))
+            } else if (block.nil? ->not? && (line.startsWith('    '))) {
+                block.push!(line.offset(4))
+            } else {
+                block = Nil
+                kind := Replay.word(line)
+                read(kind, line.offset(kind.size + 1))
             }
         }
-        program.nil? || seed.nil? || (steps.size == 0) ? { raise('The recording is not complete') }
+        if (program.nil? || seed.nil? || (steps.size == 0)) { raise('The recording is not complete') }
         code = .renew_code(code.map { l | l ++ Newline }.join, text)
-        .old?(text) ? {
+        if (.old?(text)) {
             steps.each { s |
-                s.kind == 'run' ? { s.name = Replay.renew_code(s.name, text) }
-                s.kind == 'code' ? { s.lines = Replay.renew_code(s.block, text) % Newline }
+                if (s.kind == 'run') { s.name = Replay.renew_code(s.name, text) }
+                if (s.kind == 'code') { s.lines = Replay.renew_code(s.block, text) % Newline }
             }
         }
         access := sites.size == 0 ? Nil ! { Web.access(sites, secrets) }
@@ -966,14 +1013,14 @@ Replay.extend {
     .asked_for := { number, request |
         result := .asked(number, Web.request_line(request))
         block := Web.request_block(request)
-        block.size == 0 ? Nil ! { (block % Newline).each { l | result.lines.push!(l) } }
+        if (block.size != 0) { (block % Newline).each { l | result.lines.push!(l) } }
         result
     }
 
     # Returns the past that's in a recording, see Past.lk
     .open := { path : String |
         file := File.new(path)
-        file.exists? ->not? || (file.directory?) ? { raise('Cannot find ' ++ path) }
+        if (file.exists? ->not? || (file.directory?)) { raise('Cannot find ' ++ path) }
         file.open('r')
         text := file.readAll
         file.close!
@@ -1052,7 +1099,7 @@ Replay.extend {
 
         # The program could rescue an error, so what's missing is kept
         missing := Nil
-        web := recording.access.nil? ? Nil ! {
+        web := if (!recording.access.nil?) {
             Replay.saved_web(recording) { request |
                 missing = missing ||| Web.request_line(request)
                 raise('There is no saved reply for ' ++ Web.request_line(request))
@@ -1062,7 +1109,7 @@ Replay.extend {
         # Whether a step that was refused would be refused again
         past := Nil
         refuses? := { i |
-            past.nil? ? { past = Past.of(recording, language); is_same ? Nil ! { past = past.with_code(code) } }
+            if (past.nil?) { past = Past.of(recording, language); if (!is_same) { past = past.with_code(code) } }
             Past.refuses?(past, i)
         }
 
@@ -1070,40 +1117,44 @@ Replay.extend {
             step := steps.at(i)
             stopped := 'Replay stopped at ' ++ Replay.where(step, i, count) ++ Newline
             printed.clear!
-            web.nil? ? Nil ! { web.made.clear! }
+            if (!web.nil?) { web.made.clear! }
             before(step)
 
             is_unknown := False
             is_refused := False
             error := Replay.attempt { |
-                step.kind == 'start' ? {
+                if (step.kind == 'start') {
                     session = Replay.start(recording.seed, step.time, code, _retrieve('print'), _retrieve('language'), web)
-                } ! { session.wait(step.time) }
+                } else {
+                    session.wait(step.time)
+                }
                 step = step.kind == 'start' ? step ! { session.carry(step, recorded) }
                 is_gone := step.nil?
-                is_gone ? { step = steps.at(i) }
-                is_gone.not? && (step.kind == 'click') ? {
-                    is_unknown = (session.knows?(step.name) ->not?)
-                }
-                is_gone.not? && (step.kind == 'do') ? { is_unknown = (session.knows_action?(step.name) ->not?) }
+                if (is_gone) { step = steps.at(i) }
+                if (is_gone.not? && (step.kind == 'click')) { is_unknown = (session.knows?(step.name) ->not?) }
+                if (is_gone.not? && (step.kind == 'do')) { is_unknown = (session.knows_action?(step.name) ->not?) }
                 is_refused = is_gone || is_unknown || (step.refused.nil?) ? False ! { refuses?(i) }
-                is_unknown ? Nil ! { is_gone || is_refused || (step.kind == 'code' && (is_same.not?)) ? { session.skip(step) } ! { session.step(step) } }
+                if (!is_unknown) {
+                    is_gone || is_refused || (step.kind == 'code' && (is_same.not?)) ? { session.skip(step) } ! { session.step(step) }
+                }
             }
-            is_unknown ? { return(stopped ++ (step.kind == 'do' ? { Replay.unknown_action(program, session, step.name) } ! { Replay.unknown(program, session, step.name) })) }
+            if (is_unknown) {
+                return(stopped ++ (step.kind == 'do' ? { Replay.unknown_action(program, session, step.name) } ! { Replay.unknown(program, session, step.name) }))
+            }
 
-            step.kind == 'code' ? { recorded = Replay.whole_lines(step.block) }
-            missing.nil? ? Nil ! { return(stopped ++ Replay.not_saved(program, missing, web)) }
+            if (step.kind == 'code') { recorded = Replay.whole_lines(step.block) }
+            if (!missing.nil?) { return(stopped ++ Replay.not_saved(program, missing, web)) }
 
-            is_same && (step.refused.nil?.not?) && (is_refused.not?) ? {
+            if (is_same && (step.refused.nil?.not?) && (is_refused.not?)) {
                 return(stopped ++ 'This was refused because of ' ++ step.refused.toCode ++ ', and is not anymore. Either the recording was edited, or this is a bug in Link')
             }
             should_match := is_same && (step.saved || (i < last))
-            should_match && (printed.join != step.output || (error != step.error) || (made(web) != Replay.show_asks(step))) ? {
+            if (should_match && (printed.join != step.output || (error != step.error) || (made(web) != Replay.show_asks(step)))) {
                 return(stopped ++ 'The same code did something else this time. Either the recording was edited, or this is a bug in Link' ++ Newline ++
                     Replay.difference(Replay.show_asks(step) ++ Replay.output(step.output, step.error), made(web) ++ Replay.output(printed.join, error)))
             }
-            error.nil? ->not? && (should_match ->not?) ? { return(stopped ++ program ++ ': ' ++ error) }
-            session.nil? ? Nil ! { after(session, i) }
+            if (error.nil? ->not? && (should_match ->not?)) { return(stopped ++ program ++ ': ' ++ error) }
+            if (!session.nil?) { after(session, i) }
         }
         Nil
     }
@@ -1111,11 +1162,14 @@ Replay.extend {
     # Returns what's wrong with a request that isn't in the recording.
     .not_saved := { program, line, web |
         lines := []
-        web.asks.each { a | lines.has?(a.line) ? Nil ! { lines.push!(a.line) } }
+        web.asks.each { a | if (!lines.has?(a.line)) { lines.push!(a.line) } }
         program ++ ' asks for ' ++ line ++ ', and there is no saved reply for that. ' ++
-            (lines.size == 0 ? 'The recording has no requests' ! {
-                lines.has?(line) ? { 'It asks more often than before, or sends something else with it' } !
-                    { 'The recording has: ' ++ lines.join(', ') }
+            (if (lines.size == 0) {
+                'The recording has no requests'
+            } else if (lines.has?(line)) {
+                'It asks more often than before, or sends something else with it'
+            } else {
+                'The recording has: ' ++ lines.join(', ')
             }) ++ '. A replay never contacts a server, so record it again to get one'
     }
 
@@ -1133,27 +1187,29 @@ Replay.extend {
     .count := { recording | recording.steps.keep { s | s.kind != 'start' && (s.kind != 'end') } ->size }
 
     .where := { step, i, count |
-        step.kind == 'start' ? 'the start' ! {
-            step.kind == 'end' ? 'the end' ! {
-                step.kind == 'code' ? { 'code change ' ++ i.toString ++ ' of ' ++ count.toString } ! {
-                    (step.kind == 'run' ? 'line ' ! { step.kind ++ ' ' }) ++ i.toString ++ ' of ' ++ count.toString ++ ": '" ++ step.name ++ "'"
-                }
-            }
+        if (step.kind == 'start') {
+            'the start'
+        } else if (step.kind == 'end') {
+            'the end'
+        } else if (step.kind == 'code') {
+            'code change ' ++ i.toString ++ ' of ' ++ count.toString
+        } else {
+            (step.kind == 'run' ? 'line ' ! { step.kind ++ ' ' }) ++ i.toString ++ ' of ' ++ count.toString ++ ": '" ++ step.name ++ "'"
         }
     }
 
     # Commands
     .record_command := { args |
         options := .read_options(args)
-        options.paths.size != 1 ? {
+        if (options.paths.size != 1) {
             .stop('Usage: lk record [--web site] [--secret NAME[@site]] [--secrets file] [--rules refuse|mark|stop] program.lk')
         }
         path := options.paths.at(0)
         access := options.access
         code := .read_file(path)
-        code.endsWith(Newline) ->not? ? { code = code ++ Newline }
-        access.nil? ? Nil ! {
-            access.hide(code) != code ? {
+        if (!code.endsWith(Newline)) { code = code ++ Newline }
+        if (!access.nil?) {
+            if (access.hide(code) != code) {
                 .stop(path ++ " has the value of a secret in it, which would be in the recording. Use secret('NAME') instead")
             }
         }
@@ -1173,7 +1229,7 @@ Replay.extend {
         is_holding := False
         is_quiet := False
         held := []
-        out := { text | is_quiet ? Nil ! { printed.push!(text); is_holding ? Nil ! { terminal.write(text) } } }
+        out := { text | if (!is_quiet) { printed.push!(text); if (!is_holding) { terminal.write(text) } } }
 
         # Saves each request before sending it, so there's a trace of it
         # whatever happens next
@@ -1182,7 +1238,7 @@ Replay.extend {
         is_ending := False
         send_now := { number, request |
             save(Replay.request(number, request))
-            is_ending ? Nil ! { carrier.send(number, request) }
+            if (!is_ending) { carrier.send(number, request) }
             Nil
         }
 
@@ -1190,14 +1246,16 @@ Replay.extend {
         # get the numbers they had
         saved_web := Nil
         send_out := { request |
-            is_quiet ? { saved_web.send(request) } ! {
+            if (is_quiet) {
+                saved_web.send(request)
+            } else {
                 requests += 1
-                is_holding ? { held.push!([requests, request]) } ! { send_now(requests, request) }
+                if (is_holding) { held.push!([requests, request]) } else { send_now(requests, request) }
                 requests
             }
         }
         release := { |
-            is_holding ? {
+            if (is_holding) {
                 is_holding = False
                 held.each { h | send_now(h.at(0), h.at(1)) }
                 held.clear!
@@ -1207,7 +1265,7 @@ Replay.extend {
         }
         make_web := { | send := { request | send_out(request) }; SCOPE }
         web := access.nil? ? Nil ! { make_web() }
-        web.nil? ? Nil ! { web.access := access; carrier.watch_input }
+        if (!web.nil?) { web.access := access; carrier.watch_input }
 
         # Runs the block without printing or sending anything. The numbers of
         # objects go on from where they were
@@ -1236,7 +1294,7 @@ Replay.extend {
         tell_rules := { |
             session.broken.offset(told).each { b |
                 text := 'Broken rule: ' ++ b.rule ++ (b.how == 'timers' ? ', after a timer' ! '')
-                options.rules == 'stop' ? { terminal.stop(text ++ Newline ++ 'Saved ' ++ file.name) }
+                if (options.rules == 'stop') { terminal.stop(text ++ Newline ++ 'Saved ' ++ file.name) }
                 terminal.say(text)
             }
             told = session.broken.size
@@ -1253,7 +1311,7 @@ Replay.extend {
             last_request := requests
             error := Replay.attempt(block)
             rules := can_refuse && (error.nil?) ? { session.just_broken } ! []
-            rules.size > 0 ? {
+            if (rules.size > 0) {
                 requests = last_request
                 held.clear!
                 printed.clear!
@@ -1264,14 +1322,16 @@ Replay.extend {
 
                 # Timers before it still count
                 error = Replay.attempt { session.skip(step) }
-            } ! { release() }
+            } else {
+                release()
+            }
             save(Replay.output(printed.join, error))
-            error.nil? ->not? ? {
+            if (!error.nil?) {
                 hint := web.nil? && (error.startsWith('Unknown word fetch') || (error.startsWith('Unknown word secret'))) ?
                     { Newline ++ 'To let it use the web, name the sites: lk record --web example.com ' ++ path } ! ''
                 terminal.stop(program ++ ': ' ++ error ++ hint ++ Newline ++ 'Saved ' ++ file.name)
             }
-            rules.size > 0 ? { terminal.say('Refused ' ++ step.name ++ ': ' ++ step.refused) }
+            if (rules.size > 0) { terminal.say('Refused ' ++ step.name ++ ': ' ++ step.refused) }
             tell_rules()
         }
 
@@ -1283,7 +1343,7 @@ Replay.extend {
         }
 
         # Not an error of the program, since a replay goes on after it
-        options.rules == 'refuse' && (session.broken.size > 0) ? {
+        if (options.rules == 'refuse' && (session.broken.size > 0)) {
             terminal.stop(program ++ ': The start already breaks a rule: ' ++ session.broken.at(0).rule ++ Newline ++ 'Saved ' ++ file.name)
         }
 
@@ -1303,7 +1363,7 @@ Replay.extend {
         # Returns the rule that the program would break with that code. This
         # tries it on a second session
         rule_against := { text, time |
-            options.rules != 'refuse' || (text.has?('always').not? && (text.has?('never').not?) && (session.promises.size == 0)) ? Nil ! {
+            if (!(options.rules != 'refuse' || (text.has?('always').not? && (text.has?('never').not?) && (session.promises.size == 0)))) {
                 last_number := number_from(0)
                 result := Nil
                 quietly {
@@ -1317,73 +1377,83 @@ Replay.extend {
         }
         take_code := { |
             text := File.new(path).exists? ? { Replay.whole_lines(Replay.read_file(path)) } ! last_text
-            text == last_text ? Nil ! {
+            if (text != last_text) {
                 last_text = text
                 has_secret := access.nil? ? False ! { access.hide(text) != text }
                 problem := has_secret ? 'it has the value of a secret in it' ! { session.problem_with(text) }
                 time = Replay.time
                 problem = problem ||| rule_against(text, time)
-                problem.nil? ? {
+                if (problem.nil?) {
                     run(Replay.code(text, time)) { session.change(text, time) }
                     terminal.say('Going on with the changed ' ++ program)
-                } ! { terminal.say('Going on with the old code, since the changed one does not work: ' ++ problem) }
+                } else {
+                    terminal.say('Going on with the old code, since the changed one does not work: ' ++ problem)
+                }
             }
         }
         loop {
-            web.nil? ? Nil ! {
+            if (!web.nil?) {
                 take(0, False)
                 while(carrier.input?.not?) { take(3600, True) }
             }
             line := readLine
-            line.nil? ? { break }
+            if (line.nil?) { break }
             name := line.trim
-            access.nil? ? Nil ! { name = access.hide(name) }
+            if (!access.nil?) { name = access.hide(name) }
             take_code()
-            name.size == 0 ? Nil ! {
-                session.knows_action?(name) && (name.has?(' {')) ? {
+            if (name.size != 0) {
+                if (session.knows_action?(name) && (name.has?(' {'))) {
                     problem := Replay.attempt { session.read_action(name) }
-                    problem.nil? ->not? ? { terminal.say(problem) } ! {
+                    if (!problem.nil?) {
+                        terminal.say(problem)
+                    } else {
                         time = Replay.time
                         run(Replay.title('do', name, time), { | session.act(name, time) }, Replay.step('do', name, time))
                     }
-                } ! { session.knows?(name) ->not? ? { terminal.say(Replay.unknown(program, session, name)) } ! {
+                } else if (!session.knows?(name)) {
+                    terminal.say(Replay.unknown(program, session, name))
+                } else {
                     time = Replay.time
                     run(Replay.title('click', name, time), { | session.click(name, time) }, Replay.step('click', name, time))
-                } }
+                }
             }
         }
-        web.nil? ? Nil ! {
+        if (!web.nil?) {
 
             # Replies can still come, but the program can't ask for more
             is_ending = True
-            carrier.count > 0 ? { terminal.say('Waiting for ' ++ (carrier.count == 1 ? 'a reply' ! { carrier.count.toString ++ ' replies' })) }
+            if (carrier.count > 0) {
+                terminal.say('Waiting for ' ++ (carrier.count == 1 ? 'a reply' ! { carrier.count.toString ++ ' replies' }))
+            }
             while(carrier.count > 0) { take(3600, False) }
         }
         time = Replay.time
         run(.title('end', '', time)) { session.end(time) }
         file.close!
         session.pending.each { name | terminal.say('Did not happen: ' ++ name) }
-        options.rules == 'stop' && (session.pending.size > 0) ? { terminal.stop('Saved ' ++ file.name) }
+        if (options.rules == 'stop' && (session.pending.size > 0)) { terminal.stop('Saved ' ++ file.name) }
         terminal.say('Saved ' ++ file.name)
     }
 
     .replay_command := { args |
         options := .read_options(args)
         args = options.paths
-        args.size < 1 || (args.size > 2) || (options.names.size + options.sites.size + options.files.size > 0) ? {
+        if (args.size < 1 || (args.size > 2) || (options.names.size + options.sites.size + options.files.size > 0)) {
             .stop('Usage: lk replay [--rules mark|stop] recording.gibo [program.lk]')
         }
-        options.rules == 'refuse' && (options.has_rules) ? { .stop('A replay cannot refuse what already happened. Use --rules mark or stop') }
+        if (options.rules == 'refuse' && (options.has_rules)) {
+            .stop('A replay cannot refuse what already happened. Use --rules mark or stop')
+        }
         text := .read_file(args.at(0))
         recording := Nil
         error := .attempt { recording = Replay.parse(text) }
-        error.nil? ->not? ? { .stop(args.at(0) ++ ': ' ++ error) }
+        if (!error.nil?) { .stop(args.at(0) ++ ': ' ++ error) }
         program := recording.program
         code := recording.code
-        args.size == 2 ? {
+        if (args.size == 2) {
             program = File.new(args.at(1)).name
             code = .read_file(args.at(1))
-            code.endsWith(Newline) ->not? ? { code = code ++ Newline }
+            if (!code.endsWith(Newline)) { code = code ++ Newline }
         }
 
         terminal := .terminal
@@ -1391,28 +1461,28 @@ Replay.extend {
         broken := []
         pending := []
         before := { step |
-            ['click', 'do', 'run'].has?(step.kind) ? { terminal.say('[' ++ step.name ++ ']') }
-            step.kind == 'code' && (code == recording.code) ? { terminal.say('[changed code]') }
-            step.kind == 'reply' ? { terminal.say('[reply ' ++ step.name ++ ']') }
+            if (['click', 'do', 'run'].has?(step.kind)) { terminal.say('[' ++ step.name ++ ']') }
+            if (step.kind == 'code' && (code == recording.code)) { terminal.say('[changed code]') }
+            if (step.kind == 'reply') { terminal.say('[reply ' ++ step.name ++ ']') }
         }
         after := { session, i |
             pending = session.pending
-            session.history.last.refused.nil? ? Nil ! { terminal.say('Refused: ' ++ session.history.last.refused) }
+            if (!session.history.last.refused.nil?) { terminal.say('Refused: ' ++ session.history.last.refused) }
             session.broken.offset(broken.size).each { b |
                 b.where := (b.how == 'timers' ? 'the timers before ' ! '') ++ Replay.where(recording.steps.at(i), i, count)
                 broken.push!(b)
-                options.rules == 'stop' ? { terminal.stop('Broken rule at ' ++ b.where ++ ': ' ++ b.rule) }
+                if (options.rules == 'stop') { terminal.stop('Broken rule at ' ++ b.where ++ ': ' ++ b.rule) }
                 terminal.say('Broken rule: ' ++ b.rule)
             }
         }
         error = .again(recording, program, code, { text | terminal.write(text) }, _retrieve('before'), { host | host.none }, _retrieve('after'))
-        error.nil? ->not? ? { terminal.stop(error) }
+        if (!error.nil?) { terminal.stop(error) }
         has_end := recording.steps.last.kind == 'end'
-        broken.size == 0 ? Nil ! {
+        if (broken.size != 0) {
             terminal.say((broken.size == 1 ? 'A rule broke' ! { 'Rules broke ' ++ broken.size.toString ++ ' times' }) ++ ', first at ' ++ broken.at(0).where ++ ': ' ++ broken.at(0).rule)
         }
         pending.each { name | terminal.say((has_end ? 'Did not happen: ' ! 'Did not happen yet: ') ++ name) }
-        options.rules == 'stop' && has_end && (pending.size > 0) ? { VirtualMachine.exit(1) }
+        if (options.rules == 'stop' && has_end && (pending.size > 0)) { VirtualMachine.exit(1) }
         terminal.say('Replayed ' ++ count.toString ++ (recording.access.nil? ? ' click' ! ' step') ++ (count == 1 ? '' ! 's') ++
             (code == recording.code ? ', the same as recorded' ! ' with changed code'))
     }
@@ -1430,40 +1500,49 @@ Replay.extend {
         i := 0
         while(i < args.size) {
             is_option := ['--web', '--secret', '--secrets', '--rules'].has?(args.at(i))
-            is_option && (i + 1 >= args.size) ? { Replay.stop(args.at(i) ++ ' needs something after it') }
-            args.at(i) == '--rules' ? {
+            if (is_option && (i + 1 >= args.size)) { Replay.stop(args.at(i) ++ ' needs something after it') }
+            if (args.at(i) == '--rules') {
                 rules = args.at(i + 1)
                 has_rules = True
-                ['refuse', 'mark', 'stop'].has?(rules) ? Nil ! { Replay.stop('--rules needs refuse, mark or stop') }
+                if (!['refuse', 'mark', 'stop'].has?(rules)) { Replay.stop('--rules needs refuse, mark or stop') }
                 i += 2
-            } ! is_option ? {
+            } else if (is_option) {
                 (args.at(i) == '--web' ? sites ! { args.at(i) == '--secret' ? names ! files }).push!(args.at(i + 1))
                 i += 2
-            } ! { paths.push!(args.at(i)); i += 1 }
+            } else {
+                paths.push!(args.at(i))
+                i += 1
+            }
         }
         access := Nil
         error := Replay.attempt { |
             to_site := { text | Web.site(text.find('://', 0).nil? ? { 'https://' ++ text } ! text) }
             sites = sites.map { s | to_site(s) }
-            sites.size == 0 && (names.size > 0) ? { raise('--secret needs a --web to go to') }
+            if (sites.size == 0 && (names.size > 0)) { raise('--secret needs a --web to go to') }
             values := Replay.read_secrets(files)
             secrets := names.map { n |
                 parts := n % '@'
                 name := parts.at(0)
-                parts.size == 1 && (sites.size > 1) ? { raise('Say which site ' ++ name ++ ' is for, such as --secret ' ++ name ++ '@example.com') }
+                if (parts.size == 1 && (sites.size > 1)) {
+                    raise('Say which site ' ++ name ++ ' is for, such as --secret ' ++ name ++ '@example.com')
+                }
                 site := parts.size == 1 ? { sites.at(0) } ! { to_site(parts.at(1)) }
-                sites.has?(site) ? Nil ! { raise(name ++ ' is for ' ++ site ++ ', which has no --web') }
-                name.size > 0 && (Web.only?(name, 'A-Za-z0-9_')) ? Nil ! { raise("Cannot use '" ++ name ++ "' as the name of a secret") }
+                if (!sites.has?(site)) { raise(name ++ ' is for ' ++ site ++ ', which has no --web') }
+                if (!(name.size > 0 && (Web.only?(name, 'A-Za-z0-9_')))) {
+                    raise("Cannot use '" ++ name ++ "' as the name of a secret")
+                }
                 value := values.at(name) ||| Environment.at(name)
-                value.nil? ? { raise('There is no value for ' ++ name ++ '. Set it in the environment, or in a file for --secrets') }
+                if (value.nil?) {
+                    raise('There is no value for ' ++ name ++ '. Set it in the environment, or in a file for --secrets')
+                }
 
                 # Hiding a short one would also take out much else
-                value.size < 6 ? { raise(name ++ ' is too short to hide it well. It needs at least 6 characters') }
+                if (value.size < 6) { raise(name ++ ' is too short to hide it well. It needs at least 6 characters') }
                 Web.secret(name, site, value.clone)
             }
-            sites.size == 0 ? Nil ! { access = Web.access(sites, secrets) }
+            if (sites.size != 0) { access = Web.access(sites, secrets) }
         }
-        error.nil? ? Nil ! { Replay.stop(error) }
+        if (!error.nil?) { Replay.stop(error) }
         SCOPE
     }
 
@@ -1477,8 +1556,10 @@ Replay.extend {
             (Replay.read_file(path).replace('\r', '') % Newline).each { line |
                 number += 1
                 line = line.trim
-                line.size == 0 || (line.startsWith('#')) ? Nil ! {
-                    line.find('=', 0).nil? ? { raise('Line ' ++ number.toString ++ ' of ' ++ path ++ ' is not like NAME=value') }
+                if (!(line.size == 0 || (line.startsWith('#')))) {
+                    if (line.find('=', 0).nil?) {
+                        raise('Line ' ++ number.toString ++ ' of ' ++ path ++ ' is not like NAME=value')
+                    }
                     parts := Replay.split(line)
                     value := parts.at(1).trim
                     is_quoted := value.size > 1 && (['"', "'"].any? { q | value.startsWith(q) && (value.endsWith(q)) })
@@ -1496,7 +1577,7 @@ Replay.extend {
         write := { text |
             STDOUT.write(text)
             STDOUT.flush!
-            text.size > 0 ? { unfinished = text.at(-1) != Newline.at(0) }
+            if (text.size > 0) { unfinished = text.at(-1) != Newline.at(0) }
         }
         say := { text |
             STDERR.writeLine(unfinished ? { Newline ++ text } ! text)
@@ -1509,7 +1590,7 @@ Replay.extend {
     .time := { | clock := VirtualMachine._retrieve('seconds since epoch'); clock() }
     .read_file := { path |
         file := File.new(path)
-        file.exists? ->not? || (file.directory?) ? { .stop('Cannot find ' ++ path) }
+        if (file.exists? ->not? || (file.directory?)) { .stop('Cannot find ' ++ path) }
         file.open('r')
         text := file.readAll
         file.close!
@@ -1519,7 +1600,7 @@ Replay.extend {
     # Returns a file next to the program that doesn't exist yet, so an
     # earlier recording is never lost.
     .new_file := { path |
-        path.endsWith('.lk') ? { path = path.at(0, path.size - 3) }
+        if (path.endsWith('.lk')) { path = path.at(0, path.size - 3) }
         file := File.new(path ++ '.gibo')
         n := 1
         while(file.exists?) { n += 1; file = File.new(path ++ '-' ++ n.toString ++ '.gibo') }

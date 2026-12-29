@@ -28,7 +28,7 @@ code
     on(TryLuck) { off = 1 + random(5) }
     on(Order) { o |
       order = o.is
-      order == 'open' ? { cart = []; total = 0; off = 0 }
+      if (order == 'open') { cart = []; total = 0; off = 0 }
     }
     
     # Where an order can be, its color, and the next button
@@ -71,19 +71,22 @@ code
             box(tile) {
               p(item.name, ' $', item.price)
               p(1.to(item.stock).map { n | n > left(item) ? '○' ! '●' } .join)
-              left(item) <= 0 ? { p('Sold out') } !
-                { order == 'open' ? { button('Add ' ++ item.name, Buy { what = item.name }) { style = dark } } }
+              if (left(item) <= 0) {
+                p('Sold out')
+              } else if (order == 'open') {
+                button('Add ' ++ item.name, Buy { what = item.name }) { style = dark }
+              }
             }
           }
         }
         row {
-          cart.size == 0 ? { p('Your cart is empty') }
+          if (cart.size == 0) { p('Your cart is empty') }
           cart.each { name | span(name) { style = chip } }
         }
         h1('$', total > off ? total - off ! 0, off > 0 ? { ', with $' ++ off.toString ++ ' off' } ! '')
         row { stages.each { i, name | span(name) { style = i <= at ? chip ! faint } } }
         row {
-          order == 'open' ? { button('Try my luck', TryLuck {}) { style = dark } }
+          if (order == 'open') { button('Try my luck', TryLuck {}) { style = dark } }
           button(next.at(at), Order { is = stages.at((at + 1) % 4) }) { style = dark }
         }
       }

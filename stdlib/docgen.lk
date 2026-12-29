@@ -14,11 +14,13 @@ page := { file, title, body |
 # What one case of a method takes, such as start : Integer
 arguments := { function |
     texts := []
-    function.is?(LinkFunction) ? { function.signature.each { i, s |
-        name := s.name ||| ('a' ++ i.toString)
-        has_type := s.check.nil? ? False ! { s.check ~= Object ->not? && (s.check._CLASS.nil?.not?) }
-        texts.push!(esc(name) ++ (has_type ? { ' : ' ++ esc(s.check._CLASS) } ! ''))
-    } }
+    if (function.is?(LinkFunction)) {
+        function.signature.each { i, s |
+            name := s.name ||| ('a' ++ i.toString)
+            has_type := s.check.nil? ? False ! { s.check ~= Object ->not? && (s.check._CLASS.nil?.not?) }
+            texts.push!(esc(name) ++ (has_type ? { ' : ' ++ esc(s.check._CLASS) } ! ''))
+        }
+    }
     texts.size == 0 ? '' ! { '(' ++ texts.join(', ') ++ ')' }
 }
 describe := { type, owner, name |
@@ -26,20 +28,24 @@ describe := { type, owner, name |
     is_function := value.at(0).is?(Function)
     cases := is_function ? { value.at(0).is?(GenericFunction) ? { value.at(0).functions } ! value } ! []
     text := '<h3 id="' ++ esc(name) ++ '">' ++ (owner ~= type ? '' ! { '<em>' ++ owner._CLASS ++ '.</em>' }) ++ esc(name) ++ '</h3>\n'
-    text ++ (is_function ? { cases.map { f |
-        doc := f.doc
-        '<p><code>' ++ esc(name) ++ arguments(f) ++ '</code>' ++ (doc.nil? ? '' ! { ' ' ++ esc(doc) }) ++ '</p>\n'
-    } .join('') } ! { '<p>A value, not a method.</p>\n' })
+    text ++ (if (is_function) {
+        cases.map { f |
+            doc := f.doc
+            '<p><code>' ++ esc(name) ++ arguments(f) ++ '</code>' ++ (doc.nil? ? '' ! { ' ' ++ esc(doc) }) ++ '</p>\n'
+        } .join('')
+    } else {
+        '<p>A value, not a method.</p>\n'
+    })
 }
 reference := { type |
     slots := []
     ([type] ++ type.ancestors.reject { a | a ~= type }).each { a |
-        a._slots.each { name | slots.any? { s | s.last == name } ? Nil ! { slots.push!([a, name]) } }
+        a._slots.each { name | if (!slots.any? { s | s.last == name }) { slots.push!([a, name]) } }
     }
     slots = slots.sort { a, b | a.last <=> b.last }
     '<ul>' ++ type.ancestors.reject { a | a ~= type } .map { a | '<li>' ++ link(a) ++ '</li>' } .join('') ++ '</ul>\n<h2>Slots</h2>\n<p>' ++
-    slots.map { s | '<a href="#' ++ esc(s.last.replace('%', '%25')) ++ '">' ++ esc(s.last) ++ '</a>' } .join(', ') ++ '</p>\n' ++
-    slots.map { s | describe(type, s.first, s.last) } .join('')
+        slots.map { s | '<a href="#' ++ esc(s.last.replace('%', '%25')) ++ '">' ++ esc(s.last) ++ '</a>' } .join(', ') ++ '</p>\n' ++
+        slots.map { s | describe(type, s.first, s.last) } .join('')
 }
 
 root := args.size == 1 ? { args.at(0) } ! { raise('Usage: lk docgen.lk folder') }

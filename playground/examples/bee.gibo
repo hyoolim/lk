@@ -35,11 +35,11 @@ code
       bee.y += rise
     
       next := hedges.at(passed)
-      hit?(next, bee) || (bee.y < 9) ? { over('Bonk!') }
-      bee.x > (next.x + 58) ? {
+      if (hit?(next, bee) || (bee.y < 9)) { over('Bonk!') }
+      if (bee.x > (next.x + 58)) {
         passed += 1
         score(passed)
-        passed == hedges.size ? { over('Home with the honey!') }
+        if (passed == hedges.size) { over('Home with the honey!') }
       }
     }
 start 0

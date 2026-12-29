@@ -12,13 +12,13 @@ code
     wall(230, 50)
     wall(470, 85)
     
-    on('jump') { hero.y == 0 ? { hero.rise = power } }
+    on('jump') { if (hero.y == 0) { hero.rise = power } }
     
     tick {
-      blocked(hero.x + speed, hero.y) ? Nil ! { hero.x += speed }
+      if (!blocked(hero.x + speed, hero.y)) { hero.x += speed }
       hero.y += hero.rise
       hero.rise -= gravity
-      hero.y < 0 ? { hero.y = 0; hero.rise = 0 }
+      if (hero.y < 0) { hero.y = 0; hero.rise = 0 }
     }
 start 0
 click 2.375 jump

@@ -25,14 +25,14 @@ LibraryBuilder := Object.with {
         .libDir.filesWithExt('c').each { cFile |
             objFile := .libDir.fileNamed(cFile.name ++ '.o')
             objFiles.push!(objFile)
-            VirtualMachine.system('cc', *cFlags, '-c', cFile.name, '-o', objFile.name, *ldFlags) != 0 ? {
+            if (VirtualMachine.system('cc', *cFlags, '-c', cFile.name, '-o', objFile.name, *ldFlags) != 0) {
                 raise('Unable to compile C file: ' ++ cFile.name)
             }
         }
 
         # build the dl
         libFile := .libDir.fileNamed(libraryName ++ '.so')
-        VirtualMachine.system('cc', *cFlags, '-dynamic', '-bundle', '-undefined', 'suppress', '-flat_namespace', '-o', libFile.name, *(objFiles.map { f | f.name }), *ldFlags) != 0 ? {
+        if (VirtualMachine.system('cc', *cFlags, '-dynamic', '-bundle', '-undefined', 'suppress', '-flat_namespace', '-o', libFile.name, *(objFiles.map { f | f.name }), *ldFlags) != 0) {
             raise('Unable to build the library: ' ++ libFile.name)
         }
 

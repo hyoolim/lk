@@ -11,10 +11,10 @@ language := { host |
             field := e._retrieve('field')
 
             # A menu has nothing else to pick, so this is about the code
-            field.nil? || (kind._field_type(field ||| kind._fields.at(0)).is?(OneOf)) ? { raise(e) }
+            if (field.nil? || (kind._field_type(field ||| kind._fields.at(0)).is?(OneOf))) { raise(e) }
             e.message
         }
-        made.push!(kind.read { name | inputs.at(name).nil? ? Nil ! { inputs.at(name).text } })
+        made.push!(kind.read { name | if (!inputs.at(name).nil?) { inputs.at(name).text } })
         Nil
     }
     pad := { n | n < 10 ? { '0' ++ n.toString } ! { n.toString } }
@@ -37,7 +37,7 @@ language := { host |
         .'-' += { other : Date | .number - other.number }
         .read := { text : String |
             result := read_date(text)
-            result.nil? ? { raise('Pick a date') }
+            if (result.nil?) { raise('Pick a date') }
             result
         }
         .toString := { | .text }
@@ -52,14 +52,14 @@ language := { host |
         .'-' := { other : Money | Money { cents = .cents - other.cents } }
         .read := { text : String |
             cents := read_money(text)
-            cents.nil? || ((cents ||| 0) <= 0) ? { raise('Enter an amount, such as 4.50') }
+            if (cents.nil? || ((cents ||| 0) <= 0)) { raise('Enter an amount, such as 4.50') }
             Money { cents = cents }
         }
         .toString := { | show_money(.cents) }
         .to_json := { | show_money(.cents).replace('$', '').replace(',', '') }
         .from_json := { text : String |
             cents := read_money(text)
-            cents.nil? ? { raise(text.toCode ++ ' is not an amount') }
+            if (cents.nil?) { raise(text.toCode ++ ' is not an amount') }
             Money { cents = cents }
         }
         .also(Comparable)
@@ -87,7 +87,7 @@ language := { host |
         Date { number = number, month = month, text = text, name = name }
     }
     day_number := { year, month, day |
-        month < 3 ? { year -= 1 }
+        if (month < 3) { year -= 1 }
         era := year // 400
         of_era := year % 400
         of_year := (153 * ((month + 9) % 12) + 2) // 5 + day - 1
@@ -97,9 +97,9 @@ language := { host |
     # Reads 2026-12-29, or returns Nil if there's no such day
     read_date := { text |
         parts := (text % '-').map { p | p.toInteger }
-        parts.size != 3 || (parts.any? { p | p.nil? }) ? Nil ! {
+        if (!(parts.size != 3 || (parts.any? { p | p.nil? }))) {
             result := make_date(day_number(parts.at(0), parts.at(1), parts.at(2)))
-            result.text == text ? { result } ! Nil
+            if (result.text == text) { result }
         }
     }
 
@@ -114,7 +114,7 @@ language := { host |
     }
     read_money := { text |
         number := text.replace('$', '').replace(',', '').trim.toNumber
-        number.nil? ? Nil ! { (number * 100).round }
+        if (!number.nil?) { (number * 100).round }
     }
 
     # Words inside page { ... }. They're made of the words of HTML, which
@@ -128,7 +128,7 @@ language := { host |
         # up is quicker than making it. The values are all that it depends on.
         same := { values, body |
             key := values.map { v | draw.clean(v) } .join('\t')
-            made.at(key).nil? ? { made.set!(key, draw.keep(tree(_retrieve('body')))) }
+            if (made.at(key).nil?) { made.set!(key, draw.keep(tree(_retrieve('body')))) }
             add(made.at(key))
         }
         banner := { body | div { class = Looks.banner; div { class = Looks.wide; body() } } }
@@ -169,7 +169,7 @@ language := { host |
                         data_enter = box.name
                         value = box.text
                         type = kind == 'decimal' ? 'text' ! kind
-                        kind == 'decimal' ? { inputmode = 'decimal'; placeholder = '0.00' }
+                        if (kind == 'decimal') { inputmode = 'decimal'; placeholder = '0.00' }
                     }
                 }
             }
@@ -279,9 +279,9 @@ language := { host |
     # What the page looks like follows from what the program knows, so
     # only the last step has to be drawn
     host.after { |
-        is_shown && (Drawing.is_last) ? {
+        if (is_shown && (Drawing.is_last)) {
             draw.write(HTML.tree { views.each { v | Mirror.with(v.at(0), pageWords()) } })
-            made.size > 1000 ? { made = Map.new }
+            if (made.size > 1000) { made = Map.new }
         }
     }
 
@@ -298,7 +298,7 @@ language := { host |
     # can't be read that's entered instead.
     meaning := { name |
         kind := [name.find(' ', 0).nil? ? { host.get(name) } ! Nil]
-        Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { name.has?(' {') ? { ['do', name] } ! Nil }
+        Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { if (name.has?(' {')) { ['do', name] } }
     }
     from_form := { kind |
         made := []
@@ -332,7 +332,7 @@ language := { host |
         typed := { kind, block |
             made := []
             wrong := attempt_read(kind, made)
-            wrong.nil? ? { block(made.at(0)); Nil } ! { wrong }
+            if (wrong.nil?) { block(made.at(0)); Nil } else { wrong }
         }
 
         # What's wrong with the fields of a form for an action, which is

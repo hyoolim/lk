@@ -21,7 +21,7 @@ language := { host |
     # Draws the whole game so far. Up is a minus on a screen, so the
     # group turns that around.
     host.after { |
-        path.size == 0 ? { move() }
+        if (path.size == 0) { move() }
 
         points := path.join(' ')
         draw.open(0, 'svg', PlayLooks.screen, 'viewBox', '0 0 820 300')
@@ -53,7 +53,7 @@ language := { host |
         }
 
         # Runs 20 times a second
-        tick := { body | host.every(0.05) { path.size == 0 ? { move() }; body(); move() } }
+        tick := { body | host.every(0.05) { if (path.size == 0) { move() }; body(); move() } }
         blocked := { x, y |
             walls.any? { w : Wall | x + 9 > w.x && (x - 9 < (w.x + 16)) && (y < w.height) }
         }

@@ -94,6 +94,15 @@ static void Dretrieve_obj_str(lk_obj_t *self, lk_scope_t *local) {
         RETURN(NIL);
 }
 
+// For names that are only known while running, such as the fields in JSON
+static void Dset_slot_obj_str_obj(lk_obj_t *self, lk_scope_t *local) {
+    if (LK_OBJ_ISINSTANCE(self))
+        lk_vm_raise_cstr(VM, "Cannot change which fields a record has");
+
+    lk_obj_setslot(self, lk_obj_clone(ARG(0)), VM->t_obj, ARG(1));
+    RETURN(ARG(1));
+}
+
 static void Dself_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(self);
 }
@@ -221,6 +230,7 @@ void lk_obj_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(obj, "_id", Did_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "==", eq_obj_obj, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "_retrieve", Dretrieve_obj_str, str, NULL);
+    lk_obj_set_cfunc_lk(obj, "_set_slot", Dset_slot_obj_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "_slots", Dslots_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "alloc", alloc_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "as", as_obj_obj, obj, NULL);

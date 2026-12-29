@@ -189,8 +189,19 @@ Past.extend {
             all
         }
     }
-    .list_of_steps := { source, plan |
+
+    # The same, but as the code that's there now knows them
+    .carried_steps := { source, plan |
         all := .steps(source, plan)
+        plan.is_fixed || (plan.edits.any? { e | e.at(1).nil?.not? }) ? {
+            done := .outcome(source, plan)
+            all = all.map { s | s }
+            done.carried.each { c | all.set!(c.at(0), c.at(1)) }
+        }
+        all
+    }
+    .list_of_steps := { source, plan |
+        all := .carried_steps(source, plan)
         plan.stop == 0 ? { [] } ! {
             1.to(plan.stop).map { i |
                 s := all.at(i)
@@ -227,7 +238,7 @@ Past.extend {
             plan.edits.each { e | e.at(0) == i ? { result.apply(e) } }
             i < number && (i <= plan.stop) ? {
                 s := steps.at(i)
-                s.kind == 'code' && (result.is_fixed.not?) && (plan.skipped.has?(i).not?) ? { result.code = Replay.whole_lines(s.block) }
+                s.kind == 'code' && (result.is_fixed.not?) && (s.is_skipped.not?) && (plan.skipped.has?(i).not?) ? { result.code = Replay.whole_lines(s.block) }
             }
             i += 1
         }
@@ -343,7 +354,9 @@ Past.extend {
             }
         }
         ['click', 'do'].has?(step.kind) ? { .check_click(source, plan, number, step.kind, step.name) }
-        id := block.nil? ? { Replay.step_text(step) } ! { 'id ' ++ source.next_id }
+        made_with := .code_at(source, plan, number).code
+        step.made_with = made_with
+        id := block.nil? ? { Replay.step_text(step) ++ (made_with == source.code ? '' ! made_with) } ! { 'id ' ++ source.next_id }
         same := plan.added.keep { a | a.at(3).startsWith(id) }.size
         shift := { n, from | n >= from ? { n + 1 } ! n }
         added := plan.added.map { a | [shift(a.at(0), number), a.at(1), a.at(2), a.at(3)] }
@@ -374,14 +387,15 @@ Past.extend {
         name := which.is?(String) || (which.is?(Number)) ? which ! { Replay.action_type?(which) ? { which._CLASS } ! { raise('without takes the name of a click, the number of a step or a type made with action') } }
         skipped := plan.skipped.map { n | n }
         found := False
-        steps := .steps(source, plan)
+        steps := .carried_steps(source, plan)
+        before := .steps(source, plan)
         plan.stop == 0 ? Nil ! 1.to(plan.stop).each { i |
             s := steps.at(i)
             which.is?(Number) && (i == which) && (s.kind == 'reply') ? {
                 raise('Step ' ++ i.toString ++ ' is an Answer, so it cannot be left out by itself. Leave out the step that asked for it')
             }
             fits := which.is?(Number) ? { i == which && (s.kind != 'reply') } ! {
-                s.kind == 'click' && (s.name == name || (Replay.split(s.name).at(0) == name)) || (s.kind == 'do' && (Replay.word(s.name) == name))
+                Replay.named?(s, name) || (Replay.named?(before.at(i), name))
             }
             fits ? {
                 found = True
@@ -433,6 +447,7 @@ Past.extend {
         part := done.part
         gap := done.gap
         missed := done.missed
+        carried := done.carried
         kept := done.session.nil? ? [] ! { done.session.kept }
         printed := done.printed
         names := done.session.nil? ? [] ! { .program_names(done.session) }
@@ -468,6 +483,11 @@ Past.extend {
         printed := ''
         print := { text | printed = printed ++ text; Nil }
         missed := []
+
+        # Steps that are something else with this code, as [number, step],
+        # and the code that the next one was recorded with
+        carried := []
+        recorded := source.code
 
         # Where it stopped, and why
         error := Nil
@@ -529,9 +549,17 @@ Past.extend {
                 extra := plan.added.size == 0 ? Nil ! { plan.added.find { a | a.at(0) == i } }
                 do_part(i, 'timers') { | session.wait(s.time); edit(i) }
                 do_part(i, 'step') { |
-                    is_gone := s.kind == 'click' ? { session.knows?(s.name) ->not? } ! { s.kind == 'do' ? { session.knows_action?(s.name) ->not? } ! False }
+                    is_skipped := plan.skipped.has?(i)
+                    now_is := [s]
+
+                    # What a step that's left out would be only matters for its name
+                    problem := is_skipped ? { Replay.attempt { now_is.set!(0, session.carry(s, recorded)) } } ! { now_is.set!(0, session.carry(s, recorded)); Nil }
+                    s.kind == 'code' ? { recorded = Replay.whole_lines(s.block) }
+                    is_left_out := now_is.at(0).nil?
+                    is_left_out ? Nil ! { now_is.at(0) ~= s ? Nil ! { s = now_is.at(0); carried.push!([i, s]) } }
+                    is_gone := is_left_out ? False ! { s.kind == 'click' ? { session.knows?(s.name) ->not? } ! { s.kind == 'do' ? { session.knows_action?(s.name) ->not? } ! False } }
                     is_gone ? { missed.push!(i) }
-                    is_gone || (plan.skipped.has?(i)) || (s.kind == 'code' && now.is_fixed) ? { session.skip(s, extra.nil?) } ! {
+                    is_gone || is_left_out || is_skipped || (s.kind == 'code' && (now.is_fixed || s.is_skipped)) ? { session.skip(s, extra.nil?) } ! {
                         extra.nil? ? { session.step(s) } ! { session.extra(s, Past.number_of(plan, extra), extra.at(2)) }
                     }
                 }

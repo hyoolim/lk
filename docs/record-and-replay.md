@@ -5,6 +5,7 @@ Link can save everything that reaches a program from outside, and run it again w
 - [From the command line](#from-the-command-line)
 - [Words in a recorded program](#words-in-a-recorded-program)
 - [Actions](#actions)
+- [When actions change](#when-actions-change)
 - [Web requests](#web-requests)
 - [What makes a replay the same](#what-makes-a-replay-the-same)
 - [The recording](#the-recording)
@@ -48,6 +49,7 @@ The program runs in a [sealed world](scopes.md#sealed-worlds) with `Core` and th
 | `on('name') { ... }` | What to do for a click. A second `on` for the same name replaces the first |
 | `on('name') { text \| ... }` | For a click with text, such as `remove=12`, which passes `'12'` |
 | `on(Type) { value \| ... }` | What to do for an [action](#actions) |
+| `formerly(name) { ... }` | What a step in an older recording is now. See [When actions change](#when-actions-change) |
 | `every(seconds) { ... }` | What to do again and again |
 | `now` | When the current step happened, in seconds. It doesn't change during a step |
 | `random(limit)` | A whole number from 0 up to, but not including, the limit |
@@ -76,6 +78,32 @@ Everything that reaches a program from outside is an `Input`. There are two kind
 | `Answer` | What the world replied to something the program asked, such as a `Web.Reply` | Stays with its question. If the program asks something new, there's none |
 
 `value.is?(Input)`, `is?(Action)` and `is?(Answer)` tell which one it is. The time and random numbers aren't values of their own. They follow from the time of a step and the seed, which the recording has.
+
+## When actions change
+
+A new field with a default needs nothing. For everything else, `formerly` says once what the old name is now, and recordings from before follow it. The block gets the old fields as `old`:
+
+| What changed | Rule |
+| --- | --- |
+| `Add` is called `Buy` now | `formerly('Add') { Buy }` |
+| The field `price` is called `cost` | `formerly('Add') { old \| old.cost := old.price; Add }` |
+| Dollars became cents | `formerly('Add') { old \| old.cents := old.dollars * 100; Add }` |
+| A click became an action | `formerly('clear') { Clear }` |
+| A click with text, such as `delete=12`, did too | `formerly('delete') { id \| Delete { id = id } }` |
+| A click has another name | `formerly('buy') { 'order' }` |
+| It doesn't exist anymore | `formerly('Log') { [] }` |
+
+- Giving a type fills it with the fields of `old` that have the same names. The others get their default. You can also make the action yourself, as with `Delete`.
+- `old` has what's in the recording: text, numbers, lists and so on. A type that's written as text, such as a date, is still text there.
+- As anywhere, `:=` makes a new field, and `=` changes one that's there.
+- For a click, the block gets the text after `=`.
+- Variables, `now` and `random` have the values of that moment.
+
+This works in `lk replay old.gibo new.lk`, and for `with_code` of a [past](#a-past-as-a-value). The recording itself stays as it was. `run.with_code(text).steps` shows the steps as they are now.
+
+**Leave old rules in, and add new ones below them.** A recording has the code it was made with, so Link knows which rules came later. A recording from three versions ago follows three rules, and one from yesterday maybe none. Only the number of rules for each name counts, so you can still correct a rule or point it to a newer type.
+
+If a rule can't give an action, the replay stops at that step and says why. It never leaves one out on its own.
 
 ## Web requests
 

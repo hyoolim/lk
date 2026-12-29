@@ -3,7 +3,9 @@
 # file: a command on the first line, and what belongs to it below.
 #
 #   open                  starts a recording and does everything in it again
-#   merge 1798502400      adds what this one did after that time to another recording
+#   open 12               the same with newer code, in the 12 lines before it
+#   merge 1798502400      adds what this one did after that time to another
+#                         recording. This can have a number of lines as well
 #   do                    does a step, such as click 1798502400 save
 #   code                  does everything again with other code
 #   undo                  leaves out the last click
@@ -20,9 +22,9 @@
 # the number are written like in an address. The page sends it, unless
 # the command stopped, and does a reply step when the answer is there.
 #
-# A click that the program has no on for can stand for an action. It's
-# saved as that, so a recording from before there were actions gets them
-# when it's opened.
+# A click can stand for an action. It's saved as that. A step from older
+# code can be something else now too, if the program has a formerly for it.
+# So a recording fits the code that's in it after it's opened.
 include('draw.lk')
 Global.Live := { folder, saved |
 
@@ -106,7 +108,7 @@ Global.Live := { folder, saved |
     number_of := { s | Replay.word(s.name).toInteger }
 
     # Does all the steps in a new world, and returns it
-    play := { list, text |
+    play := { list, text, from |
         world := Nil
         doing = list.at(0)
         list.each { s | s.asks.each { a | a.number > last_number ? { last_number = a.number } } }
@@ -118,7 +120,7 @@ Global.Live := { folder, saved |
             Drawing.is_shown = i == 0
             error := Replay.attempt {
                 i == 0 ? { world = Replay.start(recording.seed, s.time, text, _retrieve('print'), _retrieve('make_language'), web) } !
-                    { s = translate(world, s); list.set!(i, s); check(world, s); world.step(s) }
+                    { s = translate(world, s, from); list.set!(i, s); do_step(world, s) }
             }
             web.nil? ? Nil ! {
                 web.missing.nil? ? Nil ! { raise(Replay.not_saved('The program', web.missing, web.saved_web)) }
@@ -135,9 +137,17 @@ Global.Live := { folder, saved |
         }
         world
     }
-    translate := { world, s |
-        s.kind != 'click' || (world.knows?(s.name)) ? s ! {
-            world.wait(s.time)
+
+    # A step that's nothing anymore stays in the recording, where it still
+    # counts for the random numbers
+    translate := { world, s, from |
+        world.wait(s.time)
+        now_is := world.carry(s, from)
+        is_skipped := now_is.nil?
+        is_skipped ? Nil ! { s = now_is }
+        s.is_skipped = is_skipped
+        s.made_with = Nil
+        s.kind != 'click' || is_skipped || (world.knows?(s.name)) ? s ! {
             meaning := Mirror.of(world.all).get('_meaning')
             found := meaning(s.name)
             found.nil? ? s ! {
@@ -147,6 +157,7 @@ Global.Live := { folder, saved |
             }
         }
     }
+    do_step := { world, s | s.is_skipped ? { world.skip(s) } ! { check(world, s); world.step(s) } }
     check := { world, s |
         s.kind == 'do' && (world.knows_action?(s.name) ->not?) ? {
             raise(Replay.unknown_action('The program', world, s.name))
@@ -157,8 +168,9 @@ Global.Live := { folder, saved |
     }
 
     # Only changes anything if all of the steps work
-    use := { list, text |
-        session = play(list, text)
+    use := { list, text | use(list, text, code) }
+    use += { list, text, from |
+        session = play(list, text, from)
         code = text
         kept(list)
     }
@@ -176,10 +188,9 @@ Global.Live := { folder, saved |
     }
     perform := { s |
         Drawing.is_last = True
-        s = translate(session, s)
+        s = translate(session, s, code)
         doing = s
-        check(session, s)
-        session.step(s)
+        do_step(session, s)
         note(s)
     }
     read_back := { |
@@ -187,16 +198,30 @@ Global.Live := { folder, saved |
         copy.steps
     }
 
+
+    # Returns a recording and the code to use for it, which can be in that
+    # many lines before it
+    with_newer := { count, text |
+        lines := text % Newline
+        n := count.toInteger ||| 0
+        opened := Replay.parse(n == 0 ? text ! { lines.offset(n).join(Newline) })
+        [opened, n == 0 ? { opened.code } ! { lines.at(0, n).map { l | l ++ Newline } ->join }]
+    }
+
     command := { kind, rest, text | raise('Unknown command ' ++ kind) }
     command += { kind : 'open', rest, text |
-        recording = Replay.parse(text)
-        use(recording.steps, recording.code)
+        parts := with_newer(rest, text)
+        recording = parts.at(0)
+        use(recording.steps, parts.at(1), recording.code)
         interrupt()
     }
     command += { kind : 'merge', rest, text |
-        since := rest.toNumber
+        since := Replay.word(rest).toNumber
+        was := code
         mine := read_back().keep { s | s.kind != 'start' && (s.time > since) }
-        recording = Replay.parse(text)
+        mine.each { s | s.made_with = was }
+        parts := with_newer(rest.offset(Replay.word(rest).size + 1), text)
+        recording = parts.at(0)
         all := recording.steps
 
         # Some may be there already, if it was merged before
@@ -221,7 +246,7 @@ Global.Live := { folder, saved |
             while(i > 1 && (all.at(i - 1).time > m.time)) { i -= 1 }
             all.insert!(i, m)
         }
-        use(all, recording.code)
+        use(all, parts.at(1), recording.code)
         interrupt()
     }
     command += { kind : 'code', rest, text | use(read_back(), text) }
@@ -246,7 +271,7 @@ Global.Live := { folder, saved |
         }
         use(list, code)
     }
-    command += { kind : 'look', rest, text | play(read_back().at(0, rest.toInteger + 1), code) }
+    command += { kind : 'look', rest, text | play(read_back().at(0, rest.toInteger + 1), code, code) }
     command += { kind : 'do', rest, text |
         lines := text % Newline
         text = lines.first

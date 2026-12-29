@@ -175,6 +175,7 @@ Check.extend {
         on := { name : String, action : Function | action() }
         on += { kind : Object, action : Function | action() }
         every := { seconds : Number, action : Function | action() }
+        formerly := { name : String, block : Function | block() }
         now := { | SELF }
         random := { limit : Integer | 1 }
         write := { args... | Nil }

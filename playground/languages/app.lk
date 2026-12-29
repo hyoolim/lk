@@ -290,33 +290,22 @@ language := { host |
     # What the page sends for a button: the name of a click, or an action
     click_for := { does | does.is?(String) ? does ! { Replay.action_type?(does) ? { does._CLASS } ! { Replay.action_text(does) } } }
 
-    # Names of clicks from before there were actions
-    before := Map.new
-
     # The action that something pressed stands for, or Nil if it's just a
     # click. Gives the kind of the step and what's in it. An action by its
     # name alone is a form, so its fields come from the inputs, and if they
     # can't be read that's entered instead.
     meaning := { name |
-        parts := Replay.split(name)
-        old := before.at(parts.at(0))
-        does := name
-        old.nil? ? Nil ! {
-            block := old.at(0)
-            does = parts.at(1) == '' ? { block() } ! { block(parts.at(1)) }
-        }
-        does.is?(String) ? {
-            kind := [name.find(' ', 0).nil? ? { host.get(name) } ! Nil]
-            Replay.action_type?(kind.at(0)) ? { does = kind.at(0) }
-        }
-        does.is?(String) ? { does.has?(' {') ? { ['do', does] } ! Nil } ! {
-            Replay.action_type?(does) ? {
-                made := []
-                wrong := attempt_read(does, made)
-                wrong.nil? ? { ['do', Replay.action_text(made.at(0))] } ! { ['enter', does._CLASS ++ '=' ++ wrong] }
-            } ! { ['do', Replay.action_text(does)] }
-        }
+        kind := [name.find(' ', 0).nil? ? { host.get(name) } ! Nil]
+        Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { name.has?(' {') ? { ['do', name] } ! Nil }
     }
+    from_form := { kind |
+        made := []
+        wrong := attempt_read(kind, made)
+        wrong.nil? ? { ['do', Replay.action_text(made.at(0))] } ! { ['enter', kind._CLASS ++ '=' ++ wrong] }
+    }
+
+    # So does a click in an older recording that's an action now
+    host.fill(_retrieve('from_form'))
     programWords := { |
         Date := Date
         Money := Money
@@ -347,11 +336,6 @@ language := { host |
         # What's wrong with the fields of a form for an action, which is
         # something entered too. It's empty until then, and after clear.
         wrong_with := { kind | input(kind._CLASS, '') }
-
-        # Says what a click in an older recording means now. The block gets
-        # the text of the click if it has any, and returns an action, or
-        # its type for a form.
-        formerly := { name : String, block | before.set!(name.clone, [block]); Nil }
 
         # For live.lk
         _meaning := _retrieve('meaning')

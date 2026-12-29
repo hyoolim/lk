@@ -159,7 +159,6 @@ page {
 | `page { ... }` | Describes the page. Runs again after every step |
 | `input(name, start)` | Something that can be typed or picked. Has `text`, `set` and `clear` |
 | `wrong_with(Action)` | An input with what's wrong in the form for that action. Empty if nothing is |
-| `formerly(name) { ... }` | The action that a click stood for in older recordings. See below |
 | `typed(type) { record \| ... }` | [Reads](types.md#reading-from-text) a record from the inputs named like its fields. Returns what's wrong, or `Nil` |
 | `Date`, `Money`, `today`, `date`, `money`, `cents`, `month_name` | Dates and amounts |
 | `banner`, `columns`, `part`, `buttons` | Layout, inside `page` |
@@ -169,14 +168,16 @@ page {
 
 ### Older recordings
 
-The tracker had clicks before it had actions, and people have recordings with them. The program says what they mean now:
+The tracker had clicks before it had actions, and people have recordings with them. The program says what they are now with [`formerly`](record-and-replay.md#when-actions-change):
 
 ```
 formerly('save') { Save }
 formerly('delete') { id | Delete { id = id } }
 ```
 
-A `click 1798502403 save` that the program has no `on` for becomes a `do` step when the recording is opened, made from what the inputs had at that moment. A click with an `on`, such as `edit`, stays one. Opening the new recording again changes nothing.
+A `click 1798502403 save` becomes a `do` step when the recording is opened. `Save` is made from what the inputs had at that moment. Opening the new recording again changes nothing.
+
+The page sends the newer code in front of a recording, as in `open 57` with 57 lines of code. Don't put it into the recording, since Link compares both to know which rules a step still has to follow.
 
 ### How it looks
 

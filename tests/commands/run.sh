@@ -86,6 +86,18 @@ has ' Note {"text": "tea", "size": 4}' notes.gibo
 check 'replay an action' 0 replay notes.gibo
 cmp -s live out || fail 'replay an action: printed something else'
 
+# Older actions follow the rules of the new code, and the file stays as it was
+cp notes.gibo before.gibo
+cat >notes2.lk <<'EOF'
+Memo := action { words : String, size : Integer = 1 }
+total := 0
+formerly('Note') { old | old.words := old.text; Memo }
+on(Memo) { n | total += n.size; writeLine(n.words, ' ', total) }
+EOF
+check 'carry an action over' 0 replay notes.gibo notes2.lk
+cmp -s live out || fail 'carry an action over: printed something else'
+cmp -s before.gibo notes.gibo || fail 'carry an action over: changed the recording'
+
 # A click is saved before it runs, even if Link is killed during it
 printf 'hang\n' | "$lk" -l "$lib" record endless.lk >out 2>err &
 pid=$!

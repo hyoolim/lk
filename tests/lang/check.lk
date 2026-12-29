@@ -76,6 +76,7 @@ menu := "Menu := Language.new {\n    menu := word { has(some(dish)) }\n    dish 
 
 # Recorded programs
 .test('recorded', check("n := 0\non('tea') { n += 1; writeLine(n) }"), [])
+.test('older recordings', check("Buy := action { cost : Integer }\nformerly('Add') { old | old.cost := old.price; Buy }\nformerly('Log') { [] }\non(Buy) { b | writeLine(b.cost) }"), [])
 .test('no files there', one("on('tea') { File.new('a') }"), 'Unknown word File')
 
 # Problems that HTML can tell without a page

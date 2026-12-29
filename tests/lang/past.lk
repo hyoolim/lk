@@ -125,5 +125,67 @@ asked := Replay.past("gibo 1\nprogram web.lk\nseed 7\nweb https://x.com\ncode\n"
 .test('which steps', asked.steps.map { s | s.answer? }, [False, True])
 .test('leave out an answer', fails { | asked.without(2) }, 'Step 2 is an Answer, so it cannot be left out by itself. Leave out the step that asked for it')
 .test('leave out the question', asked.without(1).got, '')
+
+# What it did is called something else in later code
+v1 := "Add := action { name : String, price : Integer }
+Log := action { }
+list := []
+on('drop') { list.pop! }
+on(Add) { a | list.push!(a) }
+on(Log) { a | }
+"
+v2 := "Add := action { name : String, cents : Integer }
+Drop := action { }
+list := []
+formerly('Add') { old | old.cents := old.price * 100; Add }
+formerly('drop') { Drop }
+formerly('Log') { [] }
+on(Add) { a | list.push!(a) }
+on(Drop) { d | list.pop! }
+"
+v3 := "Buy := action { name : String, at : Number = now, price : Integer }
+Drop := action { }
+list := []
+formerly('Add') { old | old.price = old.price * 100; Buy }
+formerly('drop') { Drop }
+formerly('Log') { [] }
+formerly('Add') { old | old.price := old.cents; Buy }
+formerly('Buy') { old | old.price = old.price + 1; Buy }
+on(Buy) { a | list.push!(a) }
+on(Drop) { d | list.pop! }
+"
+tea := { fields | 'do 2 Add {"name":"Tea",' ++ fields ++ '}' ++ Newline }
+of := { code, steps | Replay.past(Replay.header('v.lk', code, 1) ++ 'start 1' ++ Newline ++ steps ++ 'end 9' ++ Newline) }
+old := of(v1, tea('"price":4') ++ "do 3 Log {}\ndo 4 Add {\"name\":\"Pie\",\"price\":5}\nclick 5 drop\n")
+prices := { p | p.list.map { a | a.price } }
+.test('other fields', old.with_code(v2).list.map { a | a.cents }, [400])
+.test('nothing is missed', old.with_code(v2).missed, [])
+.test('the old one stays', prices(old), [4])
+.test('and its steps', old.steps.at(0).name, 'Add {"name":"Tea","price":4}')
+.test('the steps now', old.with_code(v2).steps.map { s | s.name }, ['Add {"name":"Tea","cents":400}', 'Log {}', 'Add {"name":"Pie","cents":500}', 'Drop {}'])
+.test('without the new name', old.with_code(v2).without('Drop').list.size, 2)
+newer := old.with_code(v2)
+.test('without the new type', newer.without(newer.Drop).list.size, 2)
+
+# Each rule is only for what's older than it
+.test('with rules it already followed', of(v2, tea('"cents":400')).with_code(v2 ++ Newline).list.at(0).cents, 400)
+.test('one version old', prices(of(v2, tea('"cents":400')).with_code(v3)), [401])
+.test('the newest', prices(of(v3, 'do 2 Buy {"name":"Tea","at":2,"price":401}' ++ Newline).with_code(v3 ++ Newline)), [401])
+.test('the moment of the step', of(v2, tea('"cents":400')).with_code(v3).list.at(0).at, 2)
+empty := of(v2, '')
+.test('added before', prices(empty.add(empty.Add { name = 'Jam', cents = 3 }).with_code(v3)), [4])
+newest := empty.with_code(v3)
+.test('added after', prices(newest.add(newest.Buy { name = 'Jam', price = 3 })), [3])
+.test('since a step', prices(of(v2, '').with_code(v3)), [])
+.test('later code in the recording', of(v1, tea('"price":4') ++ Replay.code(v2, 3) ++ tea('"cents":7').replace('do 2', 'do 4')).with_code(v2 ++ Newline).list.map { a | a.cents }, [400, 7])
+
+# Code in the recording that's not what the step was made with
+.test('a name that is gone', of(v2, 'click 2 drop' ++ Newline).problem, Nil)
+clicked := of("n := 0\non('a') { n += 1 }\n", "click 2 a\n")
+.test('another click', clicked.with_code("n := 0\nformerly('a') { 'b=5' }\non('b') { t | n += t.toInteger }\n").n, 5)
+gives := { rule | fails { | old.with_code(v2.replace('old.cents := old.price * 100; Add', rule)).list } }
+.test('a rule that gives nothing', gives('Nil').has?("formerly('Add') gave Nil"), True)
+.test('a field without a value', gives('Add').has?("formerly('Add'): Add needs cents"), True)
+.test('a field that was not there', gives('old.cost').has?('Cannot find slot named cost (line 4)'), True)
 .finish
 }

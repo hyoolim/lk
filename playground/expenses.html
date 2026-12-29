@@ -154,9 +154,10 @@ $('original').onclick=()=>{$('code').value=PROGRAM;setCode(PROGRAM)};
 // code you get the new one, with everything you entered. If that fails the old one still works
 const EARLIER=[2574256178,1196250803];
 const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
-const renew=text=>{if(!EARLIER.includes(hash(codeOf(text))))return text;const at=text.indexOf('\ncode\n')+6,rest=text.slice(at).split('\n');
- return text.slice(0,at)+PROGRAM.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')+rest.slice(rest.findIndex(l=>!l.startsWith('    '))).join('\n')};
-const open=async(text,is_example)=>{const newer=renew(text);let e=await send('open','',newer);if(e&&newer!==text)e=await send('open','',text);if(e)say(e,1);else{example_only=is_example;bar()}return e};
+// Gives how many lines of newer code there are, and those lines with the recording after them. Link
+// needs the code that the steps were made with too, to know which formerly they still have to follow
+const renew=text=>EARLIER.includes(hash(codeOf(text)))?[PROGRAM.trimEnd().split('\n').length,PROGRAM.trimEnd()+'\n'+text]:['',text];
+const open=async(text,is_example)=>{const [lines,newer]=renew(text);let e=await send('open',lines,newer);if(e&&lines)e=await send('open','',text);if(e)say(e,1);else{example_only=is_example;bar()}return e};
 let sure=null;
 const ask=(b,does)=>{const label=b.textContent;b.onclick=()=>{if(sure!==b&&!example_only){sure=b;b.textContent='Replace everything?';setTimeout(()=>{sure=null;b.textContent=label},4000);return}sure=null;b.textContent=label;does()}};
 const empty=async()=>{await open(recording(codeOf(saved),[`start ${now()}`,`enter ${now()} ${zone()}`]),false);changed()};
@@ -194,11 +195,11 @@ const done=text=>text.split('\n').filter(l=>/^(click|do|enter|run|reply) /.test(
 const arrived=async snap=>{const d=snap.exists?snap.data():null;if(snap.metadata?.fromCache)return;
  if(d&&typeof d.recording==='string'&&d.at!==seen){seen=d.at;if(BEFORE.test(d.recording))backup={doc:db_backup,data:{recording:d.recording,at:d.at}};
   // Versions of this page from before this was here don't say what they have
-  const missing=d.has?mine.filter(m=>!(d.has[m.by]>=m.at)):[],theirs=renew(d.recording),began=+now();
+  const missing=d.has?mine.filter(m=>!(d.has[m.by]>=m.at)):[],[lines,theirs]=renew(d.recording),began=+now();
   // Another device saved something. Add what was done here that it doesn't have
-  const adds=dirty||missing.length,e=adds?await send('merge',Math.min(synced,...missing.map(m=>m.since)),theirs):await open(d.recording,false);if(e)return say(e,1);
+  const adds=dirty||missing.length,e=adds?await send('merge',`${Math.min(synced,...missing.map(m=>m.since))} ${lines}`,theirs):await open(d.recording,false);if(e)return say(e,1);
   example_only=false;bar();mine=missing;has=adds?newest(has,d.has):d.has||{};
-  if(missing.length){const there=new Set(done(theirs));if(done(saved).some(l=>!there.has(l)))dirty=true}
+  if(missing.length){const there=new Set(done(d.recording));if(done(saved).some(l=>!there.has(l)))dirty=true}
   if(!dirty){if(!adds)synced=began;keep()}}};
 const connect=async()=>{const user=await window.claude?.use?.('user'),db=await window.claude?.use?.('db'),id=await user?.id();if(!db||!id)return;
  let first=true;const d=db.doc('data/users/'+id+'/expenses');db_backup=db.doc('data/users/'+id+'/expenses-before-actions');let turn=Promise.resolve();

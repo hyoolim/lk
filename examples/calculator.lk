@@ -1,0 +1,134 @@
+# A calculator with variables and functions of your own.
+# Clicks: do=2 + 3 * 4, do=x := 5, do=double(n) := n * 2, names, primes=1000
+names := Map.new([
+    ['pi', Number.pi]
+    ['sqrt', { x | x.sqrt }]
+    ['max', { a, b | a.max(b) }]
+])
+symbols := '+*/^(),-'.toCharacterSet
+
+# Splits into numbers, names and symbols
+split := { text |
+    tokens := []
+    i := 0
+    take := { ok |
+        start := i
+        while(i < text.size ? { ok(text.at(i)) } ! False) { i += 1 }
+        text.slice(start, i - start)
+    }
+    while(i < text.size) {
+        c := text.at(i)
+        c.space? ? { i += 1 } ! {
+            c.digit? ? { tokens.push!(Number.read(take { d | d.digit? || (d == 0c.) })) } ! {
+                c.letter? ? { tokens.push!(take { d | d.letter? || (d.digit?) }) } ! {
+                    text.at(i, 2) == ':=' ? { tokens.push!(':='); i += 2 } ! {
+                        '+-*/^(),'.has?(c) ? { tokens.push!(c.toString); i += 1 } ! { raise("I don't know " ++ c) }
+                    }
+                }
+            }
+        }
+    }
+    tokens
+}
+
+# Turns the text into functions, which are called with the arguments of
+# the function they're in, as a map
+parse := { tokens |
+    at := 0
+    peek := { | tokens.at(at) }
+    skip := { t | tokens.at(at) == t ? { at += 1; True } ! False }
+    need := { t | skip(t) ? Nil ! { raise('Expected {} but got {}'.format(t, peek() ||| 'nothing')) } }
+    arguments := { |
+        list := []
+        skip(')') ? { list } ! {
+            list.push!(sum())
+            while(skip(',')) { list.push!(sum()) }
+            need(')')
+            list
+        }
+    }
+    value := { |
+        t := peek()
+        t.nil? ? { raise('Something is missing at the end') }
+        at += 1
+        t.is?(Number) ? { return({ given | t }) }
+        t == '(' ? { inner := [sum()]; need(')'); return(inner.at(0)) }
+        t == '-' ? { inner := [power()]; return({ given | f := inner.at(0); -(f(given)) }) }
+        t.at(0).letter? ->not? ? { raise('{} cannot be here'.format(t)) }
+        skip('(') ? {
+            list := arguments()
+            return({ given |
+                names.has?(t) ? Nil ! { raise('There is no function ' ++ t) }
+                f := names.at(t)
+                f(*(list.map { a | a(given) }))
+            })
+        }
+        { given | given.has?(t) ? { given.at(t) } ! { names.has?(t) ? { names.at(t) } ! { raise('There is no ' ++ t) } } }
+    }
+    chain := { next, signs |
+        left := [next()]
+        while(peek().nil? ? False ! { signs.has?(peek()) }) {
+            use := signs.at(peek())
+            at += 1
+            pair := [left.at(0), next()]
+            left.set!(0, { given | a := pair.at(0); b := pair.at(1); use(a(given), b(given)) })
+        }
+        left.at(0)
+    }
+    power := { | chain(_retrieve('value'), Map.new([['^', { a, b | a ** b }]])) }
+    product := { | chain(_retrieve('power'), Map.new([['*', { a, b | a * b }], ['/', { a, b | a / b }]])) }
+    sum := { | chain(_retrieve('product'), Map.new([['+', { a, b | a + b }], ['-', { a, b | a - b }]])) }
+    result := [sum()]
+    at < tokens.size ? { raise('{} cannot be here'.format(peek())) }
+    result.at(0)
+}
+
+# Functions of your own are made in one step and called in others
+define := { text |
+    name := text.before(':=').trim
+    body := [parse(split(text.after(':=')))]
+    name.has?('(') ->not? ? {
+        f := body.at(0)
+        value := f(Map.new)
+        names.set!(name, value)
+        name ++ ' = ' ++ value.toString
+    } ! {
+        inputs := (name.after('(').before(')') % ',').map { n | n.trim }
+        name = name.before('(').trim
+        names.set!(name, { values... |
+            values.size != inputs.size ? { raise('{} needs {}'.format(name, inputs.size)) }
+            f := body.at(0)
+            f(Map.new(inputs.zip(values)))
+        })
+        name ++ ' is ready'
+    }
+}
+try := { block |
+    rescue { e | writeLine('Error: ', e) }
+    block()
+}
+on('do') { text |
+    try {
+        text.has?(':=') ? { writeLine(define(text)) } ! {
+            f := parse(split(text))
+            result := f(Map.new)
+            names.set!('last', result)
+            writeLine(result)
+        }
+    }
+}
+on('names') { writeLine(names.keys.sort.join(' ')) }
+
+# One step with a long loop
+on('primes') { text |
+    limit := Integer.read(text)
+    is_out := Set.new
+    found := 0
+    2.to(limit).each { n |
+        is_out.has?(n) ? Nil ! {
+            found += 1
+            n * n <= limit ? { (n * n).to(limit, n).each { m | is_out.add!(m) } }
+        }
+    }
+    writeLine('{} primes up to {}'.format(found, limit))
+}

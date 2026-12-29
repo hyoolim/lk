@@ -16,7 +16,8 @@
 | `stdlib/` | The part of the library that's written in Link. `Init.lk` is loaded first |
 | `stdlib/commands/` | The programs behind `lk record` and `lk replay` |
 | `playground/` | See [Playground](playground.md) |
-| `extra/` | Example programs and an example extension |
+| `examples/` | Programs that can be recorded, each with a recording |
+| `extra/` | More example programs and an example extension |
 | `editors/` | Syntax highlighting for TextMate. `extra/lk.vim` is for Vim |
 | `tests/` | See [Tests](#tests) |
 
@@ -106,7 +107,7 @@ build/debug/lk -l stdlib tests/lang/list.lk
 | `tests/commands/` | `lk record` and `lk replay` |
 | `tests/web/` | Web requests, with a small server in Python on the same computer |
 | `tests/playground/` | The Link side of the playground |
-| `tests/examples/` | The programs in `extra/` |
+| `tests/examples/` | The programs in `extra/`, and the recordings in `examples/`. After changing one of those on purpose, [`record.lk`](../tests/examples/record.lk) makes a new recording with the same clicks |
 
 GitHub runs them on Linux and macOS for every push, also with AddressSanitizer.
 

@@ -151,8 +151,8 @@ add_test(
     COMMAND sh ${CMAKE_SOURCE_DIR}/tests/playground/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/playground
 )
 
-# Examples (extra/*.lk)
+# Examples (extra/*.lk and examples/*.lk)
 add_test(
     NAME examples
-    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/examples/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/extra
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/examples/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/extra ${CMAKE_SOURCE_DIR}/examples
 )

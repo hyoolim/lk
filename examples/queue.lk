@@ -1,0 +1,50 @@
+# A coffee shop with a line. People come at random, and every one of
+# them has a function that says what happens when the coffee is ready.
+# Clicks: open, close, hire, rush=5, report
+is_open := False
+baristas := 1
+waiting := []
+making := []
+waits := []
+served := 0
+names := ['Ann', 'Bo', 'Cy', 'Dee', 'Eli', 'Fay']
+drinks := Map.new([['espresso', 2], ['latte', 4], ['tea', 3]])
+
+# Waiting times that are often short and sometimes long
+some_time := { average | -(((random(1000) + 1) / 1000).log) * average }
+arrive := { |
+    name := names.pick { n | random(n) }
+    drink := drinks.keys.pick { n | random(n) }
+    since := now
+    waiting.push!([drink, { |
+        waits.push!(now - since)
+        served += 1
+        '{} got {} after {} seconds'.format(name, drink, (now - since).round)
+    }])
+}
+next_guest := 0
+
+every(1) {
+    is_open && (now >= next_guest) ? {
+        arrive()
+        next_guest = now + some_time(3)
+    }
+    ready := making.keep { m | m.at(0) <= now }
+    making = making.reject { m | m.at(0) <= now }
+    ready.each { m | finish := m.at(1); writeLine(finish()) }
+    while(waiting.size > 0 && (making.size < baristas)) {
+        order := waiting.shift!
+        making.push!([now + drinks.at(order.at(0)), order.at(1)])
+    }
+}
+on('open') { is_open = True; next_guest = now }
+on('close') { is_open = False }
+on('hire') { baristas += 1 }
+on('rush') { text | Integer.read(text).times { arrive() } }
+on('report') {
+    writeLine('{} served, {} waiting, {} being made'.format(served, waiting.size, making.size))
+    waits.size == 0 ? Nil ! {
+        writeLine('Waited {} seconds on average, {} in the middle, {} at most'.format(
+            waits.mean.toString(0, 1), waits.median.toString(0, 1), waits.max.toString(0, 1)))
+    }
+}

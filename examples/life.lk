@@ -1,0 +1,38 @@
+# Conway's Game of Life. Cells are positions in a set, so the board has
+# no edges. It moves on every second, also when a click comes at the
+# same moment.
+# Clicks: glider, blinker, clear, show, run=100
+cells := Set.new
+age := 0
+
+put := { shape, x, y | shape.each { at | cells.add!([at.at(0) + x, at.at(1) + y]) } }
+around := [-1, 0, 1].map { x | [-1, 0, 1].map { y | [x, y] } } .flatten(1).reject([0, 0])
+
+next := { |
+    neighbors := Map.new
+    cells.each { cell |
+        around.each { by |
+            neighbors.update!([cell.at(0) + by.at(0), cell.at(1) + by.at(1)], 0) { n | n + 1 }
+        }
+    }
+    living := Set.new
+    neighbors.each { cell, n | n == 3 || (n == 2 && (cells.has?(cell))) ? { living.add!(cell) } }
+    cells = living
+    age += 1
+}
+
+on('glider') { put([[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]], 0, 0) }
+on('blinker') { put([[0, 0], [1, 0], [2, 0]], 6, 2) }
+on('clear') { cells = Set.new }
+on('run') { text | Integer.read(text).times { next() } }
+on('show') {
+    writeLine('Age {}, {} cells'.format(age, cells.size))
+    cells.size == 0 ? Nil ! {
+        xs := cells.map { c | c.at(0) }
+        ys := cells.map { c | c.at(1) }
+        ys.min.to(ys.max).each { y |
+            writeLine(xs.min.to(xs.max).map { x | cells.has?([x, y]) ? '#' ! '.' } ->join)
+        }
+    }
+}
+every(1) { next() }

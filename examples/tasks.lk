@@ -1,0 +1,72 @@
+# A list of things to do, with dates and a way back.
+# Clicks: add=Buy milk @2027-01-02, done=1, later=1, list, undo
+Task := type { what : String, due : Date?, done : Boolean = False }
+tasks := []
+
+# Each change leaves a function here that takes it back. They run in
+# later steps, and still see the variables of the step they're from
+undos := []
+today := { | Time.at(now).date }
+
+show := { task |
+    when := task.due.nil? ? '' ! {
+        days := task.due - today
+        days < 0 ? { '{} days late'.format(days.abs) } ! { ['today', 'tomorrow'].at(days) ||| 'in {} days'.format(days) }
+    }
+    number := tasks.position(task) + 1
+    '{} [{}] {}{}'.format(number.toString.justifyRight(2), task.done ? 'x' ! ' ', task.what.justifyLeft(20), when).trimRight
+}
+find := { text |
+    number := Integer.read(text)
+    number.between?(1, tasks.size) ->not? ? { raise('There is no task {}'.format(number)) }
+    tasks.at(number - 1)
+}
+
+# What someone types can be wrong, which shouldn't end the program
+try := { block |
+    rescue { e | writeLine('Sorry: ', e) }
+    block()
+}
+
+on('add') { text |
+    try {
+        task := Task {
+            what = text.before('@').trim
+            due = text.has?('@') ? { Date.read(text.after('@')) } ! Nil
+        }
+        tasks.push!(task)
+        undos.push! { | tasks.remove!(tasks.position(task)); 'added ' ++ task.what }
+        writeLine(show(task))
+    }
+}
+on('done') { text |
+    try {
+        task := find(text)
+        before := task.done
+        task.done = True
+        undos.push! { | task.done = before; 'finished ' ++ task.what }
+        writeLine(show(task))
+    }
+}
+on('later') { text |
+    try {
+        task := find(text)
+        before := task.due
+        task.due = (before ||| today) + 7
+        undos.push! { | task.due = before; 'moved ' ++ task.what }
+        writeLine(show(task))
+    }
+}
+on('undo') {
+    undos.size == 0 ? 'Nothing to undo' ! {
+        undo := undos.pop!
+        'Took back: ' ++ undo()
+    } ->do { writeLine(SELF) }
+}
+on('list') {
+    writeLine(today.weekday_name, ', ', today)
+    open := tasks.reject { t | t.done }
+    dated := open.reject { t | t.due.nil? } .sort_by { t | t.due }
+    (dated ++ open.keep { t | t.due.nil? } ++ tasks.keep { t | t.done }).each { t | writeLine(show(t)) }
+    writeLine('{} of {} done'.format(tasks.count { t | t.done }, tasks.size))
+}

@@ -1,12 +1,14 @@
 #!/bin/sh
-# Runs the examples in extra, so that changes to the language don't leave them behind.
+# Runs the examples in extra, so that changes to the language don't leave them behind. Then replays the
+# recordings in examples, which has to give the same as when they were made
 # Not here: socket, which needs two programs and a port, and ext, which is built on its own
-# Usage: run.sh path/to/lk path/to/stdlib path/to/extra
+# Usage: run.sh path/to/lk path/to/stdlib path/to/extra path/to/examples
 set -u
 
 lk=$1
 stdlib=$2
 extra=$3
+examples=$4
 dir=$(mktemp -d)
 actual=$dir/actual
 failed=0
@@ -41,5 +43,24 @@ check table '' 'True True True False '
 check shootout/ackermann '' '125'
 check shootout/fib '' '10946'
 check shootout/objinst '' 'false'
+
+# All at the same time, since none of them needs another
+for program in "$examples"/*.lk; do
+    name=$(basename "$program" .lk)
+    { "$lk" -l "$stdlib" replay "$examples/$name.gibo" "$program" > "$dir/$name.out" 2> "$dir/$name.err" ||
+        echo "exit status $?" >> "$dir/$name.err"; } &
+done
+wait
+
+for program in "$examples"/*.lk; do
+    name=$(basename "$program" .lk)
+
+    # Says so only if the program is also the one in the recording
+    if ! grep -q 'the same as recorded' "$dir/$name.err" || grep -q '^exit status' "$dir/$name.err"; then
+        echo "$name.gibo: replayed differently"
+        tail -5 "$dir/$name.err"
+        failed=1
+    fi
+done
 
 exit $failed

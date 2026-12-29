@@ -1,0 +1,89 @@
+# Accounts that share lists, and a transfer that can fail halfway.
+# Clicks: open=Ann, put=Ann 50, move=Ann Bo 20, careless=Ann Bo 90, report, month
+Account := type { name : String, balance : Integer = 0, history : List = [] }
+accounts := Map.new
+
+# Every entry is also in the history of its account, so the same record
+# is reached in two ways
+journal := []
+Entry := type { what : String, amount : Integer, note : String = '' }
+
+account := { name |
+    accounts.has?(name) ? { accounts.at(name) } ! { raise('There is no account for ' ++ name) }
+}
+book := { a : Account, what : String, amount : Integer |
+    entry := Entry { what = what, amount = amount }
+    a.balance += amount
+    a.history.push!(entry)
+    journal.push!(entry)
+}
+take := { a : Account, what : String, amount : Integer |
+    a.balance < amount ? { raise('{} only has {}'.format(a.name, a.balance)) }
+    book(a, what, -amount)
+}
+try := { block |
+    rescue { e | writeLine('Refused: ', e) }
+    block()
+}
+
+on('open') { name |
+    try {
+        accounts.has?(name) ? { raise(name ++ ' has an account already') }
+        accounts.set!(name, Account { name = name })
+        writeLine('Hello ', name)
+    }
+}
+on('put') { text |
+    try {
+        parts := text.words
+        book(account(parts.at(0)), 'paid in', Integer.read(parts.at(1)))
+        writeLine(account(parts.at(0)).balance)
+    }
+}
+
+# Checks everything first
+on('move') { text |
+    try {
+        parts := text.words
+        from := account(parts.at(0))
+        to := account(parts.at(1))
+        amount := Integer.read(parts.at(2))
+        take(from, 'to ' ++ to.name, amount)
+        book(to, 'from ' ++ from.name, amount)
+        writeLine('{} {}, {} {}'.format(from.name, from.balance, to.name, to.balance))
+    }
+}
+
+# Pays out before looking for who gets it. If there's nobody, the step
+# ends with an error after it has already changed something
+on('careless') { text |
+    try {
+        parts := text.words
+        amount := Integer.read(parts.at(2))
+        take(account(parts.at(0)), 'to ' ++ parts.at(1), amount)
+        book(account(parts.at(1)), 'from ' ++ parts.at(0), amount)
+        writeLine('Moved ', amount)
+    }
+}
+
+# Changes entries through the journal, which shows in the histories
+on('month') {
+    journal.each { e | e.note = 'closed' }
+    writeLine('Closed {} entries'.format(journal.size))
+}
+on('report') {
+    accounts.each { name, a |
+        writeLine(name.justifyLeft(6), a.balance.toString.justifyRight(6))
+        a.history.each { e |
+            writeLine('  ', e.what.justifyLeft(10), e.amount.toString.justifyRight(5), e.note.size > 0 ? { ' (' ++ e.note ++ ')' } ! '')
+        }
+    }
+    writeLine('In all ', accounts.values.sum { a | a.balance }, ', paid in ',
+        journal.keep { e | e.what == 'paid in' } ->sum { e | e.amount })
+}
+
+# Nothing rescues this one, so it ends the program
+on('crash') {
+    accounts.each { name, a | a.balance -= 1 }
+    account('Nobody')
+}

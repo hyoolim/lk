@@ -1,0 +1,63 @@
+gibo 1
+program words.lk
+seed 5
+code
+    # Reads text, and says which words are in it and how often.
+    # Clicks: line=The tea is hot., report, common=3, find=tea, longest
+    lines := []
+    letters := "a-z'".toCharacterSet
+    
+    words_in := { line | line.lc.map { c | letters.has?(c) ? c ! ' ' } ->join.words }
+    count := { |
+        counts := Map.new
+        lines.each { line | words_in(line).each { w | counts.update!(w, 0) { n | n + 1 } } }
+        counts
+    }
+    ranked := { | count().pairs.sort { a, b | a.at(1) == b.at(1) ? { a.at(0) <=> b.at(0) } ! { b.at(1) <=> a.at(1) } } }
+    
+    on('line') { text | lines.push!(text) }
+    on('report') {
+        counts := count()
+        words := counts.values.sum
+        writeLine('{} lines, {} words, {} different'.format(lines.size, words, counts.size))
+        words == 0 ? Nil ! {
+            writeLine('{} letters in a word'.format((counts.pairs.sum { p | p.at(0).size * p.at(1) } / words).toString(0, 1)))
+        }
+        by_length := counts.keys.group { w | w.size }
+        by_length.keys.sort.each { n | writeLine(n.toString.justifyRight(3), ' ', by_length.at(n).sort.join(', ')) }
+    }
+    on('common') { text |
+        ranked().first(Integer.read(text)).each { p |
+            writeLine(p.at(0).justifyLeft(8), '#' ** p.at(1), ' ', p.at(1))
+        }
+    }
+    on('find') { text |
+        lines.each { i, line |
+            line.lc.has?(text.lc) ? { writeLine('{}: {}'.format(i + 1, line.replace(text, '[' ++ text ++ ']'))) }
+        }
+    }
+    on('longest') { writeLine(count().keys.max_by { w | w.size }) }
+start 1798513656.0
+click 1798513657.0 report
+> 0 lines, 0 words, 0 different
+click 1798513658.0 line=The tea is hot, and the cup is hot too.
+click 1798513659.0 line=Don't drink the tea yet!
+click 1798513660.0 line=Is it ready? The tea is.
+click 1798513661.0 report
+> 3 lines, 21 words, 12 different
+> 3.0 letters in a word
+>   2 is, it
+>   3 and, cup, hot, tea, the, too, yet
+>   5 don't, drink, ready
+click 1798513662.0 common=4
+> is      #### 4
+> the     #### 4
+> tea     ### 3
+> hot     ## 2
+click 1798513663.0 find=tea
+> 1: The [tea] is hot, and the cup is hot too.
+> 2: Don't drink the [tea] yet!
+> 3: Is it ready? The [tea] is.
+click 1798513664.0 longest
+> don't
+end 1798513665.0

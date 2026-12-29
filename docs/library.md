@@ -525,7 +525,7 @@ Open a file before reading or writing. Doing either without that stops Link itse
 | `items`, `files`, `directories` (or `dirs`) | What's in it, as `File` and `Directory` objects |
 | `filesWithExtension(extension)` (or `filesWithExt`) | |
 | `fileNamed(name)`, `directoryNamed(name)` (or `dirNamed`) | One in this folder, whether it exists or not |
-| `create!` | |
+| `create!` | Makes the folder, unless it's already there |
 | `work!` | Makes it the current folder of the program |
 
 A folder that doesn't exist looks empty.
@@ -552,7 +552,7 @@ It has `open('r')` or `open('w')`, `read`, `readUntil`, `readAll`, `write`, `flu
 | Method | What it does |
 | --- | --- |
 | `exit([status])` | Ends the program |
-| `system(command, args...)` | Runs a command, waits for it and returns its exit status |
+| `system(command, args...)` | Runs a command, waits for it and returns its exit status. When a signal ends it, that's 128 plus the signal, like in a shell |
 | `system2(command)` | Runs a shell command and returns the first line it prints |
 | `sleep(seconds)` | |
 | `fork { ... }` | Runs the block in a new process, and returns the id of that process |
@@ -659,7 +659,7 @@ TCP only. [`extra/socket`](../extra/socket) has a client and a server that work 
 
 ## DynamicLibrary
 
-`DynamicLibrary.new(path, function)` loads an extension in C and calls that function in it. See [Extending Link](extending.md). `DynamicLibrary.paths` lists the library folders.
+`DynamicLibrary.new(path, function)` loads an extension in C and calls that function in it, or raises an error if it can't. See [Extending Link](extending.md). `DynamicLibrary.paths` lists the library folders.
 
 ## GarbageCollector
 

@@ -11,28 +11,23 @@ void lk_dl_type_init(lk_vm_t *vm) {
 
 // new
 void lk_dl_init_with_path_and_func(lk_obj_t *self, lk_str_t *path, lk_str_t *funcname) {
+    union {
+        void *p;
+        void (*f)(lk_vm_t *vm);
+    } func;
     void *dl = dlopen(vec_str_tocstr(VEC(path)), RTLD_NOW);
 
-    if (dl != NULL) {
-        union {
-            void *p;
-            void (*f)(lk_vm_t *vm);
-        } func;
+    if (dl == NULL)
+        lk_vm_raise_cstr(VM, "Cannot load a library: %s", lk_str_new_from_cstr(VM, dlerror()));
 
-        // The types it adds outlive this object, so it's never closed
-        lk_obj_set_slot_by_cstr(self, "dl", NULL, LK_OBJ(lk_cptr_new(VM, dl, NULL)));
-        func.p = dlsym(dl, vec_str_tocstr(VEC(funcname)));
+    // The types it adds outlive this object, so it's never closed
+    lk_obj_set_slot_by_cstr(self, "dl", NULL, LK_OBJ(lk_cptr_new(VM, dl, NULL)));
+    func.p = dlsym(dl, vec_str_tocstr(VEC(funcname)));
 
-        if (func.f != NULL) {
-            func.f(VM);
+    if (func.p == NULL)
+        lk_vm_raise_cstr(VM, "Cannot find %s in the library %s", funcname, path);
 
-        } else {
-            printf("dlsym: %s\n", dlerror());
-        }
-
-    } else {
-        printf("dlopen: %s\n", dlerror());
-    }
+    func.f(VM);
 }
 
 // bind all c funcs to lk equiv

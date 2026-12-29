@@ -56,7 +56,19 @@ static lk_str_t *get_path(lk_obj_t *self) {
 // update
 void lk_dir_create(lk_obj_t *self) {
     lk_str_t *path = get_path(self);
-    mkdir(CSTRING(path), S_IRWXU | S_IRWXG | S_IRWXO);
+    struct stat info;
+
+    if (mkdir(CSTRING(path), S_IRWXU | S_IRWXG | S_IRWXO) == 0)
+        return;
+
+    int mkdir_errno = errno;
+
+    // It's fine if it's already there
+    if (mkdir_errno == EEXIST && stat(CSTRING(path), &info) == 0 && S_ISDIR(info.st_mode))
+        return;
+
+    errno = mkdir_errno;
+    lk_vm_raise_errno(VM);
 }
 
 void lk_dir_work(lk_obj_t *self) {

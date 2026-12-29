@@ -52,8 +52,14 @@ static void exit_vm_num(lk_obj_t *self, lk_scope_t *local) {
     exit(status);
 }
 
+// What's waiting to be written would be written by both otherwise
+static pid_t flush_and_fork(void) {
+    fflush(NULL);
+    return fork();
+}
+
 static void fork_vm(lk_obj_t *self, lk_scope_t *local) {
-    pid_t child = fork();
+    pid_t child = flush_and_fork();
 
     if (child == -1)
         lk_vm_raise_errno(VM);
@@ -62,7 +68,7 @@ static void fork_vm(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void fork_vm_f(lk_obj_t *self, lk_scope_t *local) {
-    pid_t child = fork();
+    pid_t child = flush_and_fork();
 
     if (child == -1)
         lk_vm_raise_errno(VM);
@@ -87,7 +93,22 @@ static void fork_vm_f(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void sleep_vm_num(lk_obj_t *self, lk_scope_t *local) {
-    usleep((unsigned long)(CNUMBER(ARG(0)) * 1000000));
+    double seconds = CNUMBER(ARG(0));
+
+    // Also true for something that isn't a number
+    if (!(seconds >= 0))
+        lk_vm_raise_cstr(VM, "Cannot sleep for less than nothing");
+
+    // That's 68 years, and fits everywhere
+    if (seconds > INT32_MAX)
+        seconds = INT32_MAX;
+
+    struct timespec left = {.tv_sec = (time_t)seconds};
+    left.tv_nsec = (long)((seconds - (double)left.tv_sec) * 1e9);
+
+    while (nanosleep(&left, &left) == -1 && errno == EINTR) {
+    }
+
     RETURN(self);
 }
 
@@ -133,8 +154,13 @@ static void system_vm(lk_obj_t *self, lk_scope_t *local) {
     if (child > 0) {
         int status;
 
-        waitpid(child, &status, 0);
-        RETURN(lk_num_new_from_int(VM, WEXITSTATUS(status)));
+        while (waitpid(child, &status, 0) == -1) {
+            if (errno != EINTR)
+                lk_vm_raise_errno(VM);
+        }
+
+        // The same number as in a shell when something killed the command
+        RETURN(lk_num_new_from_int(VM, WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status)));
 
     } else {
         int c = local->argc;

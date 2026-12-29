@@ -191,6 +191,12 @@ name='an error without the standard library'
 has '* text: oh no' out
 has '* rsrc: raise.lk' out
 
+# Both sides of a fork share what was waiting to be written
+printf 'writeLine("once")\nVirtualMachine.fork { writeLine("child") }\nVirtualMachine.wait\nVirtualMachine.fork\nVirtualMachine.wait\n' >fork.lk
+check fork 0 fork.lk
+[ "$(grep -c once out)" = 1 ] || fail 'fork: printed twice'
+[ "$(grep -c child out)" = 1 ] || fail 'fork: child'
+
 # The comment above a function outlives the code that it was read from
 cat >comment.lk <<'EOT'
 x := 1
@@ -205,4 +211,19 @@ EOT
 check comment 0 comment.lk
 has 'Adds one to a number, which is what this function is for' out
 
+# 4295 seconds used to end right away, since that's just over 32 bits of microseconds
+printf 'VirtualMachine.sleep(0.01)\nSTDERR.write("slept")\nVirtualMachine.sleep(4295)\nSTDERR.write("woke")\n' >sleep.lk
+name=sleep
+"$lk" -l "$lib" sleep.lk >out 2>err &
+pid=$!
+tries=0
+until grep -q slept err; do
+    tries=$((tries + 1))
+    [ $tries -lt 100 ] || fail 'sleep: never woke up'
+    sleep 0.1
+done
+sleep 0.5
+grep -q woke err && fail 'sleep: too short'
+kill -9 $pid
+wait $pid 2>/dev/null
 echo 'Commands: all passed'

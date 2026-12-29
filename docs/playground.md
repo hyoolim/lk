@@ -74,7 +74,7 @@ draw.write(HTML.tree {
 
 There, the class is the name of the look, and `data-click` is the `click` below. `data_line` says which line of the program an element is from. The two games draw with SVG, which the builder doesn't have, so they use `draw.open`.
 
-Looks are only text. A name that no look has gives an element without a style and no error, and so does a mistake in the CSS. `tests/playground/run.sh` checks the names.
+These looks are only text. A name that no look has gives an element without a style and no error, and so does a mistake in the CSS. `tests/playground/run.sh` checks the names.
 
 `line` is the line in the program that the element is from, or 0. After that come a tag, the name of a look, and pairs of attributes. Some attributes have a meaning of their own:
 
@@ -118,46 +118,71 @@ A variable of the program wins over an element with the same name. Forms, images
 
 ## The expense tracker
 
-`playground/examples/expenses.lk` is a whole app in about 130 lines: a form, a list, totals per month and category, and a budget. It has its own page, `expenses.html`.
+`playground/examples/expenses.lk` is a whole app in about 150 lines: a form, a list, totals per month and category, and a budget. It has its own page, `expenses.html`.
 
 It's kept apart from the playground because it stays running. Doing everything again for each key you type would get slow, so `playground/live.lk` keeps the program going and gets one command at a time: `open`, `do`, `undo`, `code`, `look`, `clear` and `merge`. The top of that file explains them.
 
-The recording is also the saved data. There's no other storage format: opening the app replays it. `merge` adds what was done on one device to what another one saved, by time.
+The recording is also the saved data. There's no other storage format: opening the app replays it. `merge` adds what was done on one device to what another one saved, by time, and leaves out what's already there.
 
-A program for `app.lk` keeps what it knows in variables, changes it in `on`, and describes the page from it:
+Two devices can upload at the same moment, and then one replaces what the other just saved. So the page saves which uploads a recording has. A device whose own upload isn't among them adds its steps again.
+
+A program for `app.lk` keeps what it knows in variables, says what someone can do with [actions](record-and-replay.md#actions), changes the variables in `on`, and describes the page from them:
 
 ```
-Item := type { what : String }
+Add := action { what : String }
 items := []
-wrong := Nil
 what := input('what', '')
+wrong := wrong_with(Add)
 
-on('save') { wrong = typed(Item) { i | items.push!(i); what.clear } }
+on(Add) { a | items.push!(a.what); what.clear; wrong.clear }
 
 page {
   columns {
     part {
-      form('save') {
+      form(Add) {
         field(what, 'What', 'text')
-        wrong.nil? ? Nil ! { problem(wrong) }
+        wrong.text == '' ? Nil ! { problem(wrong.text) }
         submit('Add')
       }
-      items.each { i | note(i.what) }
+      items.each { i | note(i) }
     }
   }
 }
 ```
 
+`form(Add)` makes an `Add` from the inputs named like its fields. If they can't be [read](types.md#reading-from-text), the step is `enter Add=` with what's wrong, and `on(Add)` doesn't run. The recording has the actions themselves, such as `do 1798502403 Add {"what":"Tea"}`.
+
+`button('Delete', Delete { id = i.id })` does that action when it's pressed. A button or form can also have the name of a click, such as `button('Cancel', 'cancel')` with `on('cancel')`, for what isn't worth an action.
+
 | Words | For |
 | --- | --- |
 | `page { ... }` | Describes the page. Runs again after every step |
 | `input(name, start)` | Something that can be typed or picked. Has `text`, `set` and `clear` |
+| `wrong_with(Action)` | An input with what's wrong in the form for that action. Empty if nothing is |
+| `formerly(name) { ... }` | The action that a click stood for in older recordings. See below |
 | `typed(type) { record \| ... }` | [Reads](types.md#reading-from-text) a record from the inputs named like its fields. Returns what's wrong, or `Nil` |
 | `Date`, `Money`, `today`, `date`, `money`, `cents`, `month_name` | Dates and amounts |
 | `banner`, `columns`, `part`, `buttons` | Layout, inside `page` |
 | `title`, `heading`, `note`, `strong`, `problem`, `price` | Text |
 | `form`, `fields`, `field`, `choice`, `submit`, `button`, `set_button` | Input |
 | `months`, `meter`, `day_line`, `item` | Totals and lists |
+
+### Older recordings
+
+The tracker had clicks before it had actions, and people have recordings with them. The program says what they mean now:
+
+```
+formerly('save') { Save }
+formerly('delete') { id | Delete { id = id } }
+```
+
+A `click 1798502403 save` that the program has no `on` for becomes a `do` step when the recording is opened, made from what the inputs had at that moment. A click with an `on`, such as `edit`, stays one. Opening the new recording again changes nothing.
+
+### How it looks
+
+`playground/looks.lk` has the styles, made with the [CSS builder](css.md), and `app.lk` uses them as `class = Looks.banner`. A misspelled look or property is an error.
+
+Checking the styles takes longer than opening the app, so `build.sh` does it once. `make-looks.lk` writes them as a stylesheet, which goes into the page, and as a small Link file with only the names of the classes, which goes into `link.js`. Without that file, `live.lk` loads `looks.lk` itself.
 
 ## Web requests
 

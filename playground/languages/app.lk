@@ -1,9 +1,10 @@
 # Words for an app with a form, a list and totals. It has what a page
-# needs to keep and show, and what all of it looks like.
+# needs to keep and show. What it looks like is in looks.lk.
 HTML
 language := { host |
     draw := Draw(host)
     views := []
+    is_shown := Drawing.is_shown
 
     attempt_read := { kind, made |
         rescue { e |
@@ -40,6 +41,8 @@ language := { host |
             result
         }
         .toString := { | .text }
+        .to_json := { | .text }
+        .from_json := { text : String | read_date(text) ||| { raise(text.toCode ++ ' is not a date') } }
         .also(Comparable)
     }
     Money := type { cents : Integer }
@@ -53,6 +56,12 @@ language := { host |
             Money { cents = cents }
         }
         .toString := { | show_money(.cents) }
+        .to_json := { | show_money(.cents).replace('$', '').replace(',', '') }
+        .from_json := { text : String |
+            cents := read_money(text)
+            cents.nil? ? { raise(text.toCode ++ ' is not an amount') }
+            Money { cents = cents }
+        }
         .also(Comparable)
     }
 
@@ -108,46 +117,6 @@ language := { host |
         number.nil? ? Nil ! { (number * 100).round }
     }
 
-    # Everything here has the same few colors, which the page defines
-    looks := { |
-        draw.look('banner', 'background:var(--tag);color:var(--tagink);padding:clamp(18px,3vw,36px) max(16px,4vw)')
-        draw.look('wide', 'max-width:1120px;margin:0 auto;display:flex;flex-wrap:wrap;gap:20px 48px;align-items:flex-end;justify-content:space-between')
-        draw.look('columns', 'max-width:1120px;margin:0 auto;padding:28px 0 60px;width:calc(100% - max(32px,8vw));display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:36px 56px;align-items:start')
-        draw.look('part', 'display:grid;gap:12px')
-        draw.look('title', 'margin:0;font:600 20px/1.2 var(--text)')
-        draw.look('price', 'display:flex;align-items:flex-start;margin:6px 0 4px;font:700 clamp(84px,15vw,148px)/.8 var(--figures);letter-spacing:-.02em')
-        draw.look('price sign', 'font-size:.42em;line-height:1;margin-right:.08em')
-        draw.look('price cents', 'font-size:.42em;line-height:1;margin-left:.1em;text-decoration:underline;text-underline-offset:.14em;text-decoration-thickness:.07em')
-        draw.look('heading', 'margin:14px 0 0;font:700 26px/1.1 var(--figures)')
-        draw.look('note', 'margin:0;color:var(--soft)')
-        draw.look('strong note', 'margin:0;font-weight:500')
-        draw.look('problem', 'margin:0;color:var(--bad);font-weight:600')
-        draw.look('months', 'display:flex;gap:6px;align-items:flex-end')
-        draw.look('month', 'display:grid;gap:5px;justify-items:center;align-content:end;width:clamp(42px,7vw,58px);height:142px;padding:0;border:0;background:none;color:inherit;font-size:14px')
-        draw.look('month here', 'display:grid;gap:5px;justify-items:center;align-content:end;width:clamp(42px,7vw,58px);height:142px;padding:0;border:0;background:none;color:inherit;font-size:14px;font-weight:700')
-        draw.look('month bar', 'width:100%;background:var(--tagink);opacity:.28;border-radius:3px 3px 0 0')
-        draw.look('month bar here', 'width:100%;background:var(--tagink);border-radius:3px 3px 0 0')
-        draw.look('step', 'height:44px;min-width:44px;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;align-self:end')
-        draw.look('fields', 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px')
-        draw.look('field', 'display:grid;gap:4px;font-size:14px;font-weight:500')
-        draw.look('box', 'width:100%;height:46px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:400 16px var(--text)')
-        draw.look('buttons', 'display:flex;gap:8px;flex-wrap:wrap')
-        draw.look('main button', 'min-height:46px;padding:0 20px;border:0;border-radius:6px;background:var(--ink);color:var(--bg);font-weight:600')
-        draw.look('button', 'min-height:46px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)')
-        draw.look('small button', 'min-height:44px;min-width:44px;padding:0 8px;border:0;border-radius:6px;background:none;color:var(--soft);font-size:14px')
-        draw.look('meter', 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;padding:9px 0;border:0;background:none;color:inherit;text-align:left')
-        draw.look('meter here', 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;padding:9px 10px;border:0;border-radius:6px;background:var(--tag);color:var(--tagink);text-align:left;font-weight:600')
-        draw.look('meter line', 'grid-column:1/-1;height:8px;border-radius:0 4px 4px 0;background:currentColor')
-        draw.look('figure', 'font-variant-numeric:tabular-nums;white-space:nowrap')
-        draw.look('plain', 'display:block')
-        draw.look('day', 'display:flex;justify-content:space-between;gap:12px;padding:16px 0 6px;border-bottom:2px solid var(--ink);font-weight:600')
-        draw.look('item', 'display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 10px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)')
-        draw.look('item words', 'display:block;overflow-wrap:anywhere;line-height:1.3')
-        draw.look('item note', 'display:block;color:var(--soft);font-size:14px;line-height:1.3')
-        draw.look('item buttons', 'display:flex')
-        draw.look('item figure', 'font:700 21px var(--figures);font-variant-numeric:tabular-nums')
-    }
-
     # Words inside page { ... }. They're made of the words of HTML, which
     # checks them. The program doesn't get to see those, since it may use
     # the same names. Pressing or typing goes to the program by name, so a
@@ -162,15 +131,15 @@ language := { host |
             made.at(key).nil? ? { made.set!(key, draw.keep(tree(_retrieve('body')))) }
             add(made.at(key))
         }
-        banner := { body | div { class = 'banner'; div { class = 'wide'; body() } } }
-        columns := { body | div { class = 'columns'; body() } }
-        part := { body | div { class = 'part'; body() } }
-        buttons := { body | div { class = 'buttons'; body() } }
-        title := { words | h1(words.toString) { class = 'title' } }
-        heading := { words | h2(words.toString) { class = 'heading' } }
-        note := { words | p(words.toString) { class = 'note' } }
-        strong := { words | p(words.toString) { class = 'strong note' } }
-        problem := { words | p(words.toString) { class = 'problem'; role = 'alert' } }
+        banner := { body | div { class = Looks.banner; div { class = Looks.wide; body() } } }
+        columns := { body | div { class = Looks.columns; body() } }
+        part := { body | div { class = Looks.part; body() } }
+        buttons := { body | div { class = Looks.buttons; body() } }
+        title := { words | h1(words.toString) { class = Looks.title } }
+        heading := { words | h2(words.toString) { class = Looks.heading } }
+        note := { words | p(words.toString) { class = Looks.note } }
+        strong := { words | p(words.toString) { class = Looks.strong } }
+        problem := { words | p(words.toString) { class = Looks.problem; role = 'alert' } }
 
         # Looks like the price on a shelf
         price := { amount |
@@ -178,24 +147,25 @@ language := { host |
             parts := show_money(cents) % '.'
             sign := cents < 0 ? 2 ! 1
             div {
-                class = 'price'
+                class = Looks.price
                 role = 'img'
                 aria_label = show_money(cents)
-                span(parts.at(0).at(0, sign)) { class = 'price sign' }
-                span(parts.at(0).offset(sign)) { class = 'plain' }
-                span(parts.at(1)) { class = 'price cents' }
+                span(parts.at(0).at(0, sign)) { class = Looks.price_sign }
+                span(parts.at(0).offset(sign)) { class = Looks.plain }
+                span(parts.at(1)) { class = Looks.price_cents }
             }
         }
 
-        # Pressing enter in one of the fields is the same as the button
-        form := { id, body | element('form') { class = 'part'; data_click = id; body() } }
-        fields := { body | div { class = 'fields'; body() } }
+        # Pressing enter in one of the fields is the same as the button.
+        # With an action, that's made from what's in the fields
+        form := { does, body | element('form') { class = Looks.part; data_click = click_for(does); body() } }
+        fields := { body | div { class = Looks.fields; body() } }
         field := { box, name, kind |
             same(['field', box.name, box.text, name, kind]) {
                 label(name.toString) {
-                    class = 'field'
+                    class = Looks.field
                     input {
-                        class = 'box'
+                        class = Looks.box
                         data_enter = box.name
                         value = box.text
                         type = kind == 'decimal' ? 'text' ! kind
@@ -207,19 +177,19 @@ language := { host |
         choice := { box, name, options |
             same(['choice', box.name, box.text, name, *options]) {
                 label(name.toString) {
-                    class = 'field'
+                    class = Looks.field
                     select {
-                        class = 'box'
+                        class = Looks.box
                         data_enter = box.name
                         options.each { o | option(o.toString) { value = o; selected = o.toString == box.text } }
                     }
                 }
             }
         }
-        submit := { name | element('button', name.toString) { class = 'main button'; type = 'submit' } }
-        button := { name, id | element('button', name.toString) { class = 'button'; type = 'button'; data_click = id } }
+        submit := { name | element('button', name.toString) { class = Looks.main_button; type = 'submit' } }
+        button := { name, does | element('button', name.toString) { class = Looks.button; type = 'button'; data_click = click_for(does) } }
         set_button := { name, box, to |
-            element('button', name.toString) { class = 'step'; type = 'button'; data_enter = box.name; value = to }
+            element('button', name.toString) { class = Looks.step; type = 'button'; data_enter = box.name; value = to }
         }
 
         # A row of bars, where pressing one picks that month
@@ -227,25 +197,25 @@ language := { host |
             rows := amounts.map { r | [r.at(0), in_cents(r.at(1))] }
             top := rows.reduce(1) { most, r | r.at(1) > most ? { r.at(1) } ! { most } }
             div {
-                class = 'months'
+                class = Looks.months
                 set_button('Earlier', box, before)
                 rows.each { r |
                     month := r.at(0)
                     cents := r.at(1)
                     is_here := box.text == month.toString
                     same(['month', box.name, month, cents, top, is_here]) { element('button') {
-                        class = is_here ? 'month here' ! 'month'
+                        class = is_here ? Looks.month_here ! Looks.month
                         type = 'button'
                         data_enter = box.name
                         value = month
                         aria_pressed = is_here
                         aria_label = name_of(month) ++ ' ' ++ year_of(month).toString ++ ', ' ++ show_money(cents)
-                        span('$' ++ (cents / 100).round.toString) { class = 'figure' }
+                        span('$' ++ (cents / 100).round.toString) { class = Looks.figure }
                         span {
-                            class = is_here ? 'month bar here' ! 'month bar'
+                            class = is_here ? Looks.month_bar_here ! Looks.month_bar
                             style = 'height:' ++ (2 + cents * 90 // top).toString ++ 'px'
                         }
-                        span(name_of(month).at(0, 3)) { class = 'plain' }
+                        span(name_of(month).at(0, 3)) { class = Looks.plain }
                     } }
                 }
             }
@@ -258,15 +228,15 @@ language := { host |
                 top := in_cents(most)
                 is_here := box.text == name
                 element('button') {
-                    class = is_here ? 'meter here' ! 'meter'
+                    class = is_here ? Looks.meter_here ! Looks.meter
                     type = 'button'
                     data_enter = box.name
                     value = is_here ? '' ! name
                     aria_pressed = is_here
-                    span(name.toString) { class = 'plain' }
-                    span(show_money(cents)) { class = 'figure' }
+                    span(name.toString) { class = Looks.plain }
+                    span(show_money(cents)) { class = Looks.figure }
                     span {
-                        class = 'meter line'
+                        class = Looks.meter_line
                         style = 'width:' ++ (top < 1 ? 0 ! { cents * 100 // top }).toString ++ '%'
                     }
                 }
@@ -275,27 +245,30 @@ language := { host |
         day_line := { name, amount |
             same(['day', name, amount]) {
                 div {
-                    class = 'day'
-                    span(name.toString) { class = 'plain' }
-                    span(show_money(in_cents(amount))) { class = 'figure' }
+                    class = Looks.day
+                    span(name.toString) { class = Looks.plain }
+                    span(show_money(in_cents(amount))) { class = Looks.figure }
                 }
             }
         }
-        item := { name, about, amount, id |
-            same(['item', name, about, amount, id]) {
+        item := { name, about, amount, id | item(name, about, amount, id, 'edit=' ++ id, 'delete=' ++ id) }
+        item += { name, about, amount, id, edit, delete |
+            edit = click_for(edit)
+            delete = click_for(delete)
+            same(['item', name, about, amount, id, edit, delete]) {
                 act := { word, does |
-                    element('button', word) { class = 'small button'; type = 'button'; data_click = does ++ '=' ++ id; aria_label = word ++ ' ' ++ name.toString }
+                    element('button', word) { class = Looks.small_button; type = 'button'; data_click = does; aria_label = word ++ ' ' ++ name.toString }
                 }
                 div {
-                    class = 'item'
+                    class = Looks.item
                     data_key = id
                     div {
-                        class = 'plain'
-                        span(name.toString) { class = 'item words' }
-                        span(about.toString) { class = 'item note' }
+                        class = Looks.plain
+                        span(name.toString) { class = Looks.item_words }
+                        span(about.toString) { class = Looks.item_note }
                     }
-                    span(show_money(in_cents(amount))) { class = 'item figure' }
-                    div { class = 'item buttons'; act('Edit', 'edit'); act('Delete', 'delete') }
+                    span(show_money(in_cents(amount))) { class = Looks.item_figure }
+                    div { class = Looks.item_buttons; act('Edit', edit); act('Delete', delete) }
                 }
             }
         }
@@ -306,14 +279,44 @@ language := { host |
     # What the page looks like follows from what the program knows, so
     # only the last step has to be drawn
     host.after { |
-        Drawing.is_last ? {
-            looks()
+        is_shown && (Drawing.is_last) ? {
             draw.write(HTML.tree { views.each { v | Mirror.with(v.at(0), pageWords()) } })
             made.size > 1000 ? { made = Map.new }
         }
     }
 
     inputs := Map.new
+
+    # What the page sends for a button: the name of a click, or an action
+    click_for := { does | does.is?(String) ? does ! { Replay.action_type?(does) ? { does._CLASS } ! { Replay.action_text(does) } } }
+
+    # Names of clicks from before there were actions
+    before := Map.new
+
+    # The action that something pressed stands for, or Nil if it's just a
+    # click. Gives the kind of the step and what's in it. An action by its
+    # name alone is a form, so its fields come from the inputs, and if they
+    # can't be read that's entered instead.
+    meaning := { name |
+        parts := Replay.split(name)
+        old := before.at(parts.at(0))
+        does := name
+        old.nil? ? Nil ! {
+            block := old.at(0)
+            does = parts.at(1) == '' ? { block() } ! { block(parts.at(1)) }
+        }
+        does.is?(String) ? {
+            kind := [name.find(' ', 0).nil? ? { host.get(name) } ! Nil]
+            Replay.action_type?(kind.at(0)) ? { does = kind.at(0) }
+        }
+        does.is?(String) ? { does.has?(' {') ? { ['do', does] } ! Nil } ! {
+            Replay.action_type?(does) ? {
+                made := []
+                wrong := attempt_read(does, made)
+                wrong.nil? ? { ['do', Replay.action_text(made.at(0))] } ! { ['enter', does._CLASS ++ '=' ++ wrong] }
+            } ! { ['do', Replay.action_text(does)] }
+        }
+    }
     programWords := { |
         Date := Date
         Money := Money
@@ -340,6 +343,18 @@ language := { host |
             wrong := attempt_read(kind, made)
             wrong.nil? ? { block(made.at(0)); Nil } ! { wrong }
         }
+
+        # What's wrong with the fields of a form for an action, which is
+        # something entered too. It's empty until then, and after clear.
+        wrong_with := { kind | input(kind._CLASS, '') }
+
+        # Says what a click in an older recording means now. The block gets
+        # the text of the click if it has any, and returns an action, or
+        # its type for a form.
+        formerly := { name : String, block | before.set!(name.clone, [block]); Nil }
+
+        # For live.lk
+        _meaning := _retrieve('meaning')
 
         # The browser enters the time zone when the page opens
         today := { |

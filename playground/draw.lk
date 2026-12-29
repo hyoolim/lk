@@ -93,6 +93,7 @@ Global.Draw := { host |
     SCOPE
 }
 
-# Says if the program is being drawn for the last time
-make_drawing := { | is_last := False; SCOPE }
+# Says if the program is being drawn for the last time, and if one that
+# starts now is on the screen. A past that a program looks at isn't.
+make_drawing := { | is_last := False; is_shown := True; SCOPE }
 Global.Drawing := make_drawing()

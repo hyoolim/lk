@@ -3,6 +3,8 @@
 <title>Currency rates in Link</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
+/* Made by playground/looks.lk */
+@@LOOKS@@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#17171a);--ink:light-dark(#17171a,#f1f1ee);--soft:light-dark(#5b5c63,#a9aab2);--line:light-dark(#d5d6da,#3b3c43);--bad:light-dark(#c1121f,#ff8a80);--text:system-ui,sans-serif;--figures:system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--text)}
@@ -19,7 +21,7 @@ details{max-width:1120px;margin:0 auto;width:calc(100% - max(32px,8vw))}pre{over
 // It keeps nothing, so every visit is a new recording
 const $ = id => document.getElementById(id), now = () => (Date.now() / 1000).toFixed(3);
 const SITES = ['https://api.frankfurter.dev'];
-const carry = carryWeb(SITES), TAG = /^(div|span|p|h1|h2|form|label|input|button)$/, looks = {};
+const carry = carryWeb(SITES), TAG = /^(div|span|p|h1|h2|form|label|input|button)$/;
 const code = $('program').textContent.replaceAll('&lt;', '<').replaceAll('&amp;', '&');
 const recording = `gibo 1\nprogram rates.lk\nseed 1\n${SITES.map(s => `web ${s}\n`).join('')}code\n` +
   code.trimEnd().split('\n').map(l => `    ${l}\n`).join('') + `start ${now()}\n`;
@@ -46,12 +48,11 @@ const draw = () => {
   const typing = document.activeElement?.dataset.enter, top = document.createElement('div'), open = [top];
   for (const l of out) {
     const [word, ...p] = l.split('\t');
-    if (word === 'look') looks[p[0]] = p[1];
-    else if (word === 'text') open.at(-1).append(p[0] ?? '');
+    if (word === 'text') open.at(-1).append(p[0] ?? '');
     else if (word === 'close') open.pop();
     else if (word === 'open') {
       const e = document.createElement(TAG.test(p[1]) ? p[1] : 'div');
-      if (!/url|image-set|\\/i.test(looks[p[2]] ?? '')) e.style.cssText = looks[p[2]] ?? '';
+      e.className = p[2];
       for (let i = 3; i < p.length; i += 2) {
         if (p[i] === 'click' || p[i] === 'enter') e.dataset[p[i]] = p[i + 1];
         else if (p[i] === 'value') e.value = p[i + 1];
@@ -72,6 +73,7 @@ $('app').addEventListener('input', e => send(`do\nenter ${now()} ${e.target.data
 $('app').addEventListener('submit', e => { e.preventDefault(); send(`do\nclick ${now()} ${e.target.dataset.click}`); });
 LinkVM({ print: l => out.push(l), printErr: l => out.push(`stopped\t${l}`) }).then(m => {
   link = m;
+  link.FS.writeFile('/playground/looks-made.lk', LOOKS);
   link._live_start();
   send(`open\n${recording}`);
 });

@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#17171a);--ink:light-dark(#17171a,#f1f1ee);--soft:light-dark(#5b5c63,#a9aab2);--line:light-dark(#d5d6da,#3b3c43);--field:light-dark(#f1f2f4,#222227);--tag:light-dark(#ffd60a,#f2c500);--tagink:#17171a;--bad:light-dark(#c1121f,#ff8a80);--text:Barlow,system-ui,sans-serif;--figures:"Barlow Condensed","Arial Narrow",sans-serif}
+/* Made by playground/looks.lk */
+@@LOOKS@@
+/* What's around the app */
+:root{color-scheme:light dark;--field:light-dark(#f1f2f4,#222227)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -51,14 +54,15 @@ button{cursor:pointer}button:hover{filter:brightness(.92)}
 <script>{
 // Link keeps what the app knows and says what the page looks like. This
 // puts it on the screen, passes back what's typed and pressed, and saves
-// the recording. See live.lk and draw.lk.
+// the recording. See live.lk and draw.lk. What the app looks like is in
+// looks.lk, which makes the stylesheet when this page is built.
 const $=id=>document.getElementById(id),KEY='link-expenses-1',now=()=>(Date.now()/1000).toFixed(3);
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
 const PROGRAM=new DOMParser().parseFromString($('program').textContent,'text/html').documentElement.textContent;
 const recording=(code,steps)=>`gibo 1\nprogram expenses.lk\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
 const zone=()=>`zone=${-new Date().getTimezoneOffset()*60}`;
 
-// Example expenses for the last six months, as if someone had typed them
+// Example expenses for the last six months, as if someone had saved them
 const example=()=>{
  const every=[[1,'Rent share','Home','640.00'],[2,'Weekly shop','Groceries','84.20'],[3,'Bus pass','Transport','62.00'],[5,'Ramen with Jo','Eating out','31.50'],[7,'Farmers market','Groceries','27.75'],[9,'Weekly shop','Groceries','91.35'],[11,'Cinema','Fun','24.00'],[13,'Pharmacy','Health','18.40'],[16,'Weekly shop','Groceries','78.90'],[18,'Train to the coast','Transport','46.00'],[19,'Fish and chips','Eating out','22.80'],[22,'Light bulbs','Home','14.60'],[23,'Weekly shop','Groceries','88.15'],[25,'Coffee beans','Groceries','18.00'],[27,'Board game','Fun','39.95'],[28,'Pizza night','Eating out','36.20']];
  const steps=[],today=new Date(),start=new Date(today.getFullYear(),today.getMonth()-5,1,8);
@@ -66,12 +70,13 @@ const example=()=>{
  for(let m=5;m>=0;m--)every.forEach(([day,what,kind,cost],i)=>{const t=new Date(today.getFullYear(),today.getMonth()-m,day,18);
   if(t>today||i&&(i*7+m*5)%6===0)return;const at=t/1000,price=i?(cost*(1+((i*5+m*3)%7-3)/20)).toFixed(2):cost;
   const z=`zone=${-t.getTimezoneOffset()*60}`;if(z!==before)steps.push(`enter ${at} ${before=z}`);
-  steps.push(`enter ${at} amount=${price}`,`enter ${at} what=${what}`,`enter ${at} category=${kind}`,`click ${at} save`)});
+  const day_text=[t.getFullYear(),t.getMonth()+1,day].map(n=>String(n).padStart(2,'0')).join('-');
+  steps.push(`do ${at} Save ${JSON.stringify({id:String(at),amount:price,day:day_text,what,category:kind})}`)});
  return recording(PROGRAM,[...steps,`enter ${now()} ${zone()}`])};
 
 // Link runs in a worker, so a slow step or an endless loop never blocks typing
 const runner=`const started=LinkVM({print:s=>out.push(s),printErr:s=>out.push('stopped\\t'+s)});let out=[],m;
-onmessage=async e=>{try{if(!m){m=await started;m._live_start()}out=[];m.FS.writeFile('/in',e.data);m._live_send();let saved;try{saved=m.FS.readFile('/saved',{encoding:'utf8'})}catch{}
+onmessage=async e=>{try{if(!m){m=await started;m.FS.writeFile('/playground/looks-made.lk',LOOKS);m._live_start()}out=[];m.FS.writeFile('/in',e.data);m._live_send();let saved;try{saved=m.FS.readFile('/saved',{encoding:'utf8'})}catch{}
 postMessage({out,saved})}catch(x){postMessage({out:['stopped\\t'+x],dead:true})}}`;
 let worker,url,queue=[],busy=null,saved='',shown=null,past=null,example_only=false,synced=0;
 const start=()=>{worker=new Worker(url);worker.onmessage=e=>answer(e.data);worker.onerror=e=>answer({out:['stopped\tLink stopped: '+e.message],dead:true})};
@@ -89,11 +94,9 @@ const answer=({out,saved:text,dead})=>{const job=busy;clearTimeout(job?.stop);bu
  job?.done(error);next()};
 
 // Reads the drawing, and then changes only what's different on the screen,
-// so what you're typing in stays as it is. Link only says what a style is once,
-// so they're kept from one drawing to the next
-const looks={},read=out=>{const top={children:[]},open=[top];for(const l of out){const[word,...p]=l.split('\t');
- if(word==='look')looks[p[0]]=p[1];
- else if(word==='open'){const e={tag:p[1],css:looks[p[2]]||'',values:p.slice(3),children:[]};open.at(-1).children.push(e);open.push(e)}
+// so what you're typing in stays as it is
+const read=out=>{const top={children:[]},open=[top];for(const l of out){const[word,...p]=l.split('\t');
+ if(word==='open'){const e={tag:p[1],look:p[2],values:p.slice(3),children:[]};open.at(-1).children.push(e);open.push(e)}
  else if(word==='text')open.at(-1).children.push(p[0]??'');
  else if(word==='close')open.pop()}return top.children};
 const TAG=/^(div|span|p|h1|h2|form|label|input|select|option|button)$/,VALUE=/^(role|placeholder|inputmode|aria-[a-z]+)$/,TYPE=/^(text|search|date|time|month|number|email|tel|checkbox|button|submit)$/;
@@ -102,8 +105,8 @@ const make=n=>{if(typeof n==='string')return document.createTextNode(n);const e=
 const valuesOf=n=>{const v={};for(let i=0;i<n.values?.length;i+=2)v[n.values[i]]=n.values[i+1];return v};
 const change=(e,n)=>{if(typeof n==='string'){if(e.data!==n)e.data=n;return}
  const v=valuesOf(n);
- const css=v.style==null?n.css:n.css+';'+v.style;
- if(e.css!==css&&!/url|image-set|\\/i.test(css))e.style.cssText=e.css=css;
+ if(e.className!==n.look)e.className=n.look;const css=v.style??'';
+ if((e.css??'')!==css&&!/url|image-set|\\/i.test(css))e.style.cssText=e.css=css;
  for(const k of['click','enter','key'])if(v[k]==null)delete e.dataset[k];else if(e.dataset[k]!==v[k])e.dataset[k]=v[k];
  for(const a of[...e.attributes])if(VALUE.test(a.name)&&v[a.name]==null)e.removeAttribute(a.name);
  for(const k in v)if(VALUE.test(k)&&e.getAttribute(k)!==v[k])e.setAttribute(k,v[k]);
@@ -119,22 +122,24 @@ const children=(e,list)=>{list.forEach((n,i)=>{let c=e.childNodes[i];
   if(c&&!same(c,n)){const later=[...e.childNodes].slice(i+1).find(x=>same(x,n)&&x.dataset?.key);if(later){while(e.childNodes[i]!==later)e.childNodes[i].remove();c=later}}
   if(!c)e.append(make(n));else if(same(c,n))change(c,n);else c.before(make(n))});
  while(e.childNodes.length>list.length)e.lastChild.remove()};
-const steps=()=>saved.split('\n').filter(l=>/^(start|click|enter|run) /.test(l)).map(l=>{const[,kind,time,name]=/^(\S+) (\S+) ?(.*)$/.exec(l);return{kind,time:+time,name}});
+const steps=()=>saved.split('\n').filter(l=>/^(start|click|do|enter|run) /.test(l)).map(l=>{const[,kind,time,name]=/^(\S+) (\S+) ?(.*)$/.exec(l);return{kind,time:+time,name}});
 const show=out=>{const list=read(out);if(!list.length)return;if($('wait'))$('app').textContent='';children($('app'),list);
  bar();if(!$('panel').hidden)panel()};
 const bar=()=>{const was=past!=null;$('app').classList.toggle('past',was);$('app').inert=was;
- $('undo').textContent=was?'Back to now':'Undo';$('undo').disabled=!was&&!/^click /m.test(saved);
+ $('undo').textContent=was?'Back to now':'Undo';$('undo').disabled=!was&&!/^(click|do) /m.test(saved);
  $('where').textContent=was?'This is how it was':example_only?'Example data':'';$('begin').hidden=was||!example_only};
 
 // The panel shows the code, every step and what's saved
 let tab='code',timer=0;
 const say=(text,bad)=>{$('msg').textContent=text;$('msg').className=bad?'bad':''};
 const codeOf=text=>text.split('\ncode\n')[1].split('\n').filter(l=>l.startsWith('    ')).map(l=>l.slice(4)).join('\n')+'\n';
+// An action such as Save {"what":"Tea"}, without the quotes
+const told=text=>{try{const[,name,json]=/^(\S+) (.*)$/.exec(text),f=JSON.parse(json);return name+' '+Object.keys(f).filter(k=>k!=='id'||Object.keys(f).length<2).map(k=>f[k]).filter(v=>v!=='').join(', ')}catch{return text}};
 const panel=()=>{for(const b of document.querySelectorAll('[data-tab]')){const on=b.dataset.tab===tab;b.setAttribute('aria-selected',on);$(b.dataset.tab).hidden=!on}
  if(document.activeElement!==$('code')&&!$('msg').className&&saved)$('code').value=codeOf(saved);
  if(tab==='data')$('data').value=saved;
  if(tab==='steps')$('steps').replaceChildren(...steps().map((s,i)=>{const li=el('li'),b=el('button'),d=new Date(s.time*1000);b.type='button';
-  b.append(el('span',s.kind==='start'?'start':s.name),el('time',d.toLocaleDateString(undefined,{month:'short',day:'numeric'})));
+  b.append(el('span',s.kind==='start'?'start':s.kind==='do'?told(s.name):s.name),el('time',d.toLocaleDateString(undefined,{month:'short',day:'numeric'})));
   if(i===past)b.setAttribute('aria-current','true');b.onclick=()=>look(i);li.append(b);return li}).reverse())};
 const look=async i=>{queue=queue.filter(j=>j.kind!=='look');const p=send('look',i);queue.concat(busy||[]).forEach(j=>{if(j.kind==='look'&&j.at==null)j.at=i});const e=await p;if(e)say(e,1)};
 const toggle=open=>{$('panel').hidden=!open;$('look').setAttribute('aria-expanded',open);if(open){if(!$('msg').className)say('Change the code and the app follows, with everything you entered.');panel()}};
@@ -147,7 +152,7 @@ $('code').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefaul
 $('original').onclick=()=>{$('code').value=PROGRAM;setCode(PROGRAM)};
 // Programs from earlier versions of this page, by what the code adds up to. If you never changed the
 // code you get the new one, with everything you entered. If that fails the old one still works
-const EARLIER=[2574256178];
+const EARLIER=[2574256178,1196250803];
 const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
 const renew=text=>{if(!EARLIER.includes(hash(codeOf(text))))return text;const at=text.indexOf('\ncode\n')+6,rest=text.slice(at).split('\n');
  return text.slice(0,at)+PROGRAM.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')+rest.slice(rest.findIndex(l=>!l.startsWith('    '))).join('\n')};
@@ -159,7 +164,7 @@ ask($('empty'),empty);$('begin').onclick=empty;
 ask($('sample'),async()=>{await open(example(),true);changed()});
 
 // Pressing and typing
-const step=async(kind,name)=>{const e=await send('do','',`${kind} ${now()} ${name.replace(/\s/g,' ')}`);if(e){toggle(true);say(e,1)}example_only=false;bar();changed()};
+const step=async(kind,name)=>{if(!example_only)dirty=true;const e=await send('do','',`${kind} ${now()} ${name.replace(/\s/g,' ')}`);if(e){toggle(true);say(e,1)}example_only=false;bar();changed()};
 // Editing something far down the list fills in the form at the top, so go there
 const form=()=>[...$('app').querySelectorAll('form input,form select')],values=()=>form().map(i=>i.value).join('\n');
 const press=async name=>{const before=values();await step('click',name);const f=form()[0];if(f&&values()&&values()!==before&&f.getBoundingClientRect().top<0){f.closest('form').scrollIntoView({block:'center'});f.focus({preventScroll:true})}};
@@ -170,24 +175,40 @@ $('undo').onclick=async()=>{if(past!=null)look(steps().length-1).then(()=>{past=
 
 // The recording is all there is to save. This browser keeps a copy, and
 // so does the account of whoever is signed in
-let doc=null,later=0,seen=0,dirty=false,writing=false;
-const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify({saved,synced,dirty,seen}))}catch{}};
+let doc=null,db_backup=null,backup=null,later=0,seen=0,dirty=false,writing=false;
+// Recordings from before there were actions are changed when they're opened, so the first of those is kept
+const BEFORE=/^click \S+ save$/m;
+// Two devices can save at the same moment, and then one replaces what the other just saved. So what's
+// saved says whose uploads it has: the time of the last one from each page that was open. If ours isn't
+// among them, what was done here since the one before is added again
+const me=Math.random().toString(36).slice(2,8);
+let has={},mine=[],arriving=0;
+const newest=(a,b)=>{const all={...a};for(const k in b)all[k]=Math.max(all[k]||0,b[k]);return Object.fromEntries(Object.entries(all).sort((x,y)=>y[1]-x[1]).slice(0,200))};
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify({saved,synced,dirty,seen,has,mine}))}catch{}};
 const changed=()=>{dirty=true;keep();clearTimeout(later);later=setTimeout(upload,900)};
-const upload=async()=>{if(!doc||!dirty||writing||example_only)return;writing=true;const text=saved,at=Date.now();dirty=false;
- try{seen=at;await doc.set({recording:text,at});synced=+now()}catch{dirty=true}writing=false;keep();if(dirty)later=setTimeout(upload,5000)};
+const upload=async()=>{if(!doc||!dirty||writing||arriving||example_only)return;writing=true;const text=saved,at=Date.now(),began=+now();dirty=false;
+ has=newest(has,Object.fromEntries([...mine.map(m=>[m.by,m.at]),[me,at]]));mine=[...mine,{by:me,at,since:synced}].slice(-200);
+ try{seen=at;if(backup){await backup.doc.set(backup.data);backup=null}await doc.set({recording:text,at,has});synced=began}catch{dirty=true}writing=false;keep();if(dirty)later=setTimeout(upload,5000)};
+// What a step is, whether it's still a click or already an action
+const done=text=>text.split('\n').filter(l=>/^(click|do|enter|run|reply) /.test(l)).map(l=>/^(click|do) /.test(l)?l.split(' ')[1]:l);
 const arrived=async snap=>{const d=snap.exists?snap.data():null;if(snap.metadata?.fromCache)return;
- if(d&&typeof d.recording==='string'&&d.at!==seen){seen=d.at;
-  // Another device saved something. Add what was done here since then
-  const e=dirty?await send('merge',synced,renew(d.recording)):await open(d.recording,false);if(e)return say(e,1);example_only=false;bar();if(dirty)changed();else{synced=+now();keep()}}
- else if(dirty)upload()};
+ if(d&&typeof d.recording==='string'&&d.at!==seen){seen=d.at;if(BEFORE.test(d.recording))backup={doc:db_backup,data:{recording:d.recording,at:d.at}};
+  // Versions of this page from before this was here don't say what they have
+  const missing=d.has?mine.filter(m=>!(d.has[m.by]>=m.at)):[],theirs=renew(d.recording),began=+now();
+  // Another device saved something. Add what was done here that it doesn't have
+  const adds=dirty||missing.length,e=adds?await send('merge',Math.min(synced,...missing.map(m=>m.since)),theirs):await open(d.recording,false);if(e)return say(e,1);
+  example_only=false;bar();mine=missing;has=adds?newest(has,d.has):d.has||{};
+  if(missing.length){const there=new Set(done(theirs));if(done(saved).some(l=>!there.has(l)))dirty=true}
+  if(!dirty){if(!adds)synced=began;keep()}}};
 const connect=async()=>{const user=await window.claude?.use?.('user'),db=await window.claude?.use?.('db'),id=await user?.id();if(!db||!id)return;
- let first=true;const d=db.doc('data/users/'+id+'/expenses');d.onSnapshot(async s=>{await arrived(s);if(first&&!s.metadata?.fromCache){first=false;doc=d;if(dirty)upload()}},()=>{})};
+ let first=true;const d=db.doc('data/users/'+id+'/expenses');db_backup=db.doc('data/users/'+id+'/expenses-before-actions');let turn=Promise.resolve();
+ d.onSnapshot(s=>{arriving++;turn=turn.then(()=>arrived(s)).catch(()=>{}).then(()=>{arriving--;if(first&&!s.metadata?.fromCache){first=false;doc=d}if(dirty)changed()})},()=>{})};
 const awake=()=>{if(!document.hidden&&saved&&past==null&&!example_only){const s=steps().at(-1);if(s&&new Date(s.time*1000).toDateString()!==new Date().toDateString())send('do','',`enter ${now()} ${zone()}`)}};
 document.addEventListener('visibilitychange',awake);
 
 let old=null;try{old=JSON.parse(localStorage.getItem(KEY))}catch{}
 fetch('link.js').then(r=>{if(!r.ok)throw Error('link.js is missing');return r.text()}).then(async js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));start();
- synced=old?.synced??+now();
- if(old?.saved){saved=old.saved;dirty=!!old.dirty;seen=old.seen||0;const e=await open(old.saved,false);if(e){toggle(true);say(e,1)}else awake()}else await open(example(),true);
+ synced=old?.synced??+now();has=old?.has||{};mine=old?.mine||[];
+ if(old?.saved){if(BEFORE.test(old.saved))try{localStorage.setItem(KEY+'-before-actions',old.saved)}catch{}saved=old.saved;dirty=!!old.dirty;seen=old.seen||0;const e=await open(old.saved,false);if(e){toggle(true);say(e,1)}else awake()}else await open(example(),true);
  connect()}).catch(e=>{$('wait').textContent='Link could not start here: '+e.message});
 }</script></body></html>

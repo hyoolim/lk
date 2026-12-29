@@ -74,9 +74,24 @@ replay 'clear all' 'done	changed'
 [ "$(grep -c '^click' old.gibo)" = 0 ] || { echo 'FAILED: the new game has clicks'; exit 1; }
 
 # The expense tracker stays running and gets one command at a time
+# The styles are checked first, like build.sh does
+cp -r "$playground" app
+"$lk" -l "$lib" app/make-looks.lk looks.css app/looks-made.lk >out 2>&1 && grep -q '^banner := ' app/looks-made.lk && grep -q '{' looks.css || {
+    echo 'FAILED: the looks have a mistake'
+    cat out
+    exit 1
+}
+
+# Every class of an element has a rule in the stylesheet
+in_stylesheet() {
+    for class in $(awk -F '\t' '$1 == "open" && $4 != "" { print $4 }' out | sort -u); do
+        grep -q "\.$class\([^0-9A-Za-z_-]\|\$\)" looks.css || { echo "FAILED: $1 has no style for $class"; exit 1; }
+    done
+    awk -F '\t' '$1 == "open" && $4 != "" { n++ } END { exit n < 3 }' out || { echo "FAILED: $1 has no classes"; exit 1; }
+}
 cat >live.lk <<END
-include('$playground/live.lk')
-live := Live('$playground', 'saved')
+include('app/live.lk')
+live := Live('app', 'saved')
 args.each { path | live.send(path) }
 END
 {
@@ -87,13 +102,14 @@ END
 printf 'do\nenter 1798502404 amount=1' >type1
 printf 'do\nenter 1798502405 amount=10' >type2
 printf 'do\nclick 1798502406 save' >add
-printf 'do\nclick 1798502407 delete=1798502403' >delete
+printf 'do\ndo 1798502407 Delete {"id":"1798502403"}' >delete
+printf 'do\ndo 1798502407 Delete {"name":"Tea"}' >wrong_delete
 printf 'do\nclick 1798502408 dance' >unknown
 printf 'undo\n' >undo
 printf 'look 1\n' >look
 printf 'clear\n' >clear
 { echo code; sed 's/^budget := .*/budget := Money { cents = 5_00 }/' "$playground/examples/expenses.lk"; } >tight
-{ echo code; sed "s/on('save')/on('keep')/" "$playground/examples/expenses.lk"; } >renamed
+{ echo code; sed "s/on('edit')/on('change')/" "$playground/examples/expenses.lk"; } >renamed
 { echo 'merge 1798502403.5'; tail -n +2 open; printf 'enter 1798502410 amount=2\nclick 1798502411 save\n'; } >merge
 
 # Usage: live expected-line files...
@@ -110,30 +126,58 @@ live() {
 live 'text	Tea' open
 live 'text	\$1,785.65 left' open type1 type2 add
 [ "$(grep -c '^enter.*amount' saved)" = 2 ] || { echo 'FAILED: kept every key that was typed'; exit 1; }
-styled 'the tracker'
+in_stylesheet 'the tracker'
 printf 'do\nenter 1798502404 search=te' >search
 printf 'do\nenter 1798502404 only=Groceries' >only
 printf 'do\nenter 1798502404 category=Fun' >pick
 printf 'do\nclick 1798502404 edit=1798502403' >edit
 printf 'do\nclick 1798502404 save' >nothing_to_save
 live 'text	Save changes' open search only edit
-styled 'editing'
+in_stylesheet 'editing'
 live 'open.*	click	edit=1798502403	aria-label	Edit Tea' open
 live 'open.*	inputmode	decimal	placeholder	0.00' open
 live 'open	[0-9]*	option		value	Fun	selected' open pick
 live 'text	Enter an amount' open nothing_to_save
-styled 'a problem'
+in_stylesheet 'a problem'
 live 'text	Nothing yet' open delete
 live 'text	\$1,795.65 left' open delete undo
 live 'text	\$9.35 over' open type2 add tight
-live "stopped	The program has no on('save')" open renamed
+live "stopped	The program has no on('edit')" open edit renamed
+live 'stopped	' open wrong_delete
 live "stopped	The program has no on('dance')" open unknown
 live 'text	\$1,800.00 left' open look
 live 'text	\$1,800.00 left' open clear
 
 # Adds what was done here to what another device saved
 live 'text	\$1,783.65 left' open type2 add merge
-[ "$(grep -c '^click' saved)" = 3 ] || { echo 'FAILED: lost a click in a merge'; exit 1; }
+[ "$(grep -c '^do .* Save ' saved)" = 3 ] || { echo 'FAILED: lost an expense in a merge'; exit 1; }
+
+# Nothing is there twice if the other device already had some of it
+sed '1s/.*/merge 0/' open >merge_same
+live 'text	\$1,785.65 left' open type2 add merge_same
+live 'text	\$1,785.65 left' open type2 add merge_same merge_same
+[ "$(grep -c '^enter.*what=Tea' saved)" = 1 ] || { echo 'FAILED: a merge added a step twice'; exit 1; }
+
+# A recording from before there were actions has clicks. They become
+# actions when it's opened, and opening that again changes nothing
+{
+    sed '/^start/,$d' open
+    printf 'start 1798502400\nenter 1798502401 amount=4.35\nenter 1798502402 what=Tea\nclick 1798502403 save\n'
+    printf 'enter 1798502404 amount=x\nclick 1798502405 save\nenter 1798502406 amount=7\nclick 1798502407 save\n'
+    printf 'click 1798502408 edit=1798502403\nenter 1798502409 amount=5\nclick 1798502410 save\nclick 1798502411 delete=1798502407\n'
+} >clicks
+live 'text	\$1,795.00 left' clicks
+grep -q '^click .* \(save\|delete\)' saved && { echo 'FAILED: a click is not an action yet'; exit 1; }
+[ "$(grep -c '^do ' saved)" = 4 ] || { echo 'FAILED: wrong actions'; exit 1; }
+grep -q '^do 1798502403 Save {"id":"1798502403","amount":"4.35"' saved || { echo 'FAILED: wrong action'; cat saved; exit 1; }
+cp saved first
+{ echo open; cat first; } >again
+live 'text	\$1,795.00 left' again
+cmp -s saved first || { echo 'FAILED: opening it again changed the recording'; exit 1; }
+
+# The program can look at how it was, without drawing it all again
+{ echo code; sed "s/^on(Delete) .*/on(Delete) { d | expenses.remove!(d.id); what.set('was ' ++ past.expenses.size.toString) }/" "$playground/examples/expenses.lk"; } >with_past
+live 'open.*	value	was 2' open type2 add delete with_past
 
 # Requests of a page. It sends them itself, and does a step with each reply
 program() {
@@ -187,7 +231,7 @@ live 'text	other' web reply1 more reply2 merge2
 printf 'do\nreply 101 1 200\n    a: b\n    \n    {"amount":1.0,"base":"USD","date":"2026-12-28","rates":{"EUR":0.5,"GBP":0.25,"JPY":150.5,"KRW":1400}}' >answer
 printf 'do\nreply 101 1 failed no network\n' >nothing
 live 'text	140000.00 KRW' rates answer
-styled 'the rates'
+in_stylesheet 'the rates'
 live 'text	Rates of 2026-12-28' rates answer
 live 'text	No new rates: no network' rates nothing
 printf 'do\nreply 101 1 200\n    a: b\n    \n    {"date":"2026-12-28","rates":{"EUR":"half"}}' >changed

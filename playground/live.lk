@@ -19,8 +19,21 @@
 # address, and the headers and body as they are in a recording. All but
 # the number are written like in an address. The page sends it, unless
 # the command stopped, and does a reply step when the answer is there.
+#
+# A click that the program has no on for can stand for an action. It's
+# saved as that, so a recording from before there were actions gets them
+# when it's opened.
 include('draw.lk')
 Global.Live := { folder, saved |
+
+    # Checking the styles takes longer than all the rest, so build.sh does
+    # that and leaves the names here
+    read_looks := { |
+        made := folder ++ '/looks-made.lk'
+        include(File.new(made).exists? ? made ! { folder ++ '/looks.lk' })
+        SCOPE
+    }
+    Global.Looks := read_looks()
     include(folder ++ '/languages/app.lk')
     make_language := _retrieve('language')
     recording := Nil
@@ -102,13 +115,15 @@ Global.Live := { folder, saved |
         0.to(last).each { i |
             s := list.at(i)
             Drawing.is_last = i == last
+            Drawing.is_shown = i == 0
             error := Replay.attempt {
                 i == 0 ? { world = Replay.start(recording.seed, s.time, text, _retrieve('print'), _retrieve('make_language'), web) } !
-                    { check(world, s); world.step(s) }
+                    { s = translate(world, s); list.set!(i, s); check(world, s); world.step(s) }
             }
             web.nil? ? Nil ! {
                 web.missing.nil? ? Nil ! { raise(Replay.not_saved('The program', web.missing, web.saved_web)) }
             }
+            Drawing.is_shown = False
             error.nil? ? Nil ! {
                 raise(i == 0 ? error ! { error ++ ', at step ' ++ i.toString ++ ' of ' ++ last.toString ++ ': ' ++ s.name })
             }
@@ -120,7 +135,22 @@ Global.Live := { folder, saved |
         }
         world
     }
+    translate := { world, s |
+        s.kind != 'click' || (world.knows?(s.name)) ? s ! {
+            world.wait(s.time)
+            meaning := Mirror.of(world.all).get('_meaning')
+            found := meaning(s.name)
+            found.nil? ? s ! {
+                step := Replay.step(found.at(0), found.at(1), s.time)
+                s.asks.each { a | step.asks.push!(a) }
+                step
+            }
+        }
+    }
     check := { world, s |
+        s.kind == 'do' && (world.knows_action?(s.name) ->not?) ? {
+            raise(Replay.unknown_action('The program', world, s.name))
+        }
         s.kind == 'click' && (world.knows?(s.name) ->not?) ? {
             raise(Replay.unknown('The program', world, Replay.split(s.name).at(0)))
         }
@@ -146,6 +176,7 @@ Global.Live := { folder, saved |
     }
     perform := { s |
         Drawing.is_last = True
+        s = translate(session, s)
         doing = s
         check(session, s)
         session.step(s)
@@ -167,6 +198,12 @@ Global.Live := { folder, saved |
         mine := read_back().keep { s | s.kind != 'start' && (s.time > since) }
         recording = Replay.parse(text)
         all := recording.steps
+
+        # Some may be there already, if it was merged before
+        there := Map.new
+        name_of := { s | s.time.toString ++ ' ' ++ s.kind ++ ' ' ++ s.name }
+        all.each { s | there.set!(name_of(s), True) }
+        mine = mine.keep { s | there.has?(name_of(s)).not? }
 
         # Both may have used the same numbers for requests
         by := 0

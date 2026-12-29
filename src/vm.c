@@ -728,6 +728,8 @@ prevscope:
                 }
             }
 
+            // Leave the scope that was made for the arguments, since nothing gets called
+            vm->currscope = self;
             lk_scope_set_last_read(self, r, LK_OBJ(msgn));
             lk_scope_stack_push(self, slotv);
             goto nextinstr;

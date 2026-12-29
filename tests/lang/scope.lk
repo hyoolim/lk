@@ -41,5 +41,13 @@ early := { | leave; 1 }
 nested := { | rescue { e | 'saw ' ++ e.message }; 1.do { 2.do { raise('it') } }; 'missed' }
 .test('rescue sees errors from blocks run by do', nested(), 'saw it')
 .test('code after it goes on', nested() ++ '!', 'saw it!')
+
+# The name inside has no case without arguments, so the lookup goes on to the list outside
+shadow := { |
+    items := [5, 6]
+    words := { | items := { n | items.at(n) }; SCOPE }
+    words()
+}
+.test('a variable behind a function of the same name', shadow().items(1), 6)
 .finish
 }

@@ -263,4 +263,17 @@ has 'Cannot return without a function to leave' err
 echo retry >outside.lk
 check 'retry outside of a function' 1 outside.lk
 has 'Cannot retry without a call to go back to' err
+
+# A program can report errors itself
+printf 's := SELF._id\nGlobal._rescue = { e | m := Mirror.of(SCOPE); STDERR.writeLine(e.message, " ", m.args.size, " ", m.function.nil?, " ", SELF._id == s) }\nf := { x | raise("mine") }\nf(1)\n' >own.lk
+check 'an own report' 1 own.lk
+has 'mine 1 False True' err
+printf 'Global._rescue = { e, more | writeLine("no") }\nraise("not five")\n' >five.lk
+check 'a report that does not take the error' 1 five.lk
+has '* text: not five' out
+
+# The block of a fork belongs to whoever forks
+printf 'VirtualMachine.fork { writeLine(SELF == VirtualMachine) }\nVirtualMachine.wait\n' >self.lk
+check 'SELF in a fork' 0 self.lk
+has True out
 echo 'Commands: all passed'

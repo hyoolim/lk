@@ -150,5 +150,11 @@ variable := { | rescue := { e | 'used' }; raise('from inside') }
 number_too := { | rescue := 5; raise('from inside') }
 outside := { f | rescue { e | e.message }; f() }
 .test('a variable named rescue', [outside(_retrieve('variable')), outside(_retrieve('number_too'))], ['from inside', 'from inside'])
+
+# What rescue sets has this name, and only counts if it was made for functions
+own_name := { | _rescue := { e | 'used' }; raise('from inside') }
+own_number := { | _rescue := 5; raise('from inside') }
+typed := { | _rescue : Function := { e | 'used' }; raise('from inside') }
+.test('_rescue', [outside(_retrieve('own_name')), outside(_retrieve('own_number')), outside(_retrieve('typed'))], ['from inside', 'from inside', 'used'])
 .finish
 }

@@ -818,6 +818,14 @@ static READFUNC(readmsg) {
     return 1;
 }
 
+static bool is_next(lk_parser_t *self, tokentype_t type, const char *text) {
+    if (VEC_COUNT(self->tokentypes) < 1)
+        readtoken(self);
+
+    return VEC_COUNT(self->tokentypes) > 0 && (tokentype_t)(intptr_t)vec_ptr_get(self->tokentypes, 0) == type &&
+           vec_str_cmp_cstr(VEC(LK_OBJ(vec_ptr_get(self->tokenvalues, 0))), text) == 0;
+}
+
 static READFUNC(readunaryop) {
     // + receiver
     lk_str_t *tok = getnexttoken(self, OP);
@@ -829,6 +837,19 @@ static READFUNC(readunaryop) {
         lk_vm_raise_cstr(VM, "Cannot find expression after unary operator");
 
     } else {
+        // !x.y is !(x.y)
+        if (vec_str_cmp_cstr(VEC(tok), "!") == 0) {
+            int old_opsize = self->opsize;
+
+            self->opsize = VEC_COUNT(self->ops);
+
+            while (!self->isterminated && (is_next(self, OP, ".") || is_next(self, OP, "@")))
+                readop(self);
+
+            shiftreduce(self, NULL);
+            self->opsize = old_opsize;
+        }
+
         lk_instr_t *arg = vec_ptr_peek(self->words);
 
         // /arg[] -> /arg[]
@@ -1297,13 +1318,11 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
                 args->v = atargs->v;
             }
 
-        } else if (it->type == LK_INSTRTYPE_APPLYMSG && vec_str_cmp_cstr(VEC(it->v), "!") == 0) {
+        } else if (it->type == LK_INSTRTYPE_APPLYMSG && CHKOPT(it->opts, LK_INSTROHASMSGARGS) &&
+                   vec_str_cmp_cstr(VEC(it->v), "!") == 0) {
             // 1 /? @[2 ]  /! @[3 ]   -> 1 /? @[2 3 ]
             // op  add(a) it  args(b) ->   op  args
             lk_instr_t *args = it->next;
-
-            if (args == NULL)
-                lk_vm_raise_cstr(LK_VM(self), "Cannot find what comes after !");
 
             if (has_args(args)) {
                 lk_instr_t *add = it->prev;

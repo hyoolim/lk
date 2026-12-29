@@ -33,6 +33,7 @@ one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ')
 .test('adding text', one("'a' + 'b'"), '+ is for numbers, not a String. Use ++ to join')
 .test('comparing', one("'a' < 5"), '< takes a String, not 5')
 .test('operators that fit', check("x := 1.5 + 2\n'a' ++ 0cb\n[1] ++ [2]\n'a b' % ' '\n'a' ** 3\n[1] < [2]"), [])
+.test('value of !', one("double := \{ n : Number | n * 2 }\ndouble(!True)"), 'n in double must be a Number, not a Boolean')
 types := 'Bee := type { x : Number, y : Number = 0 }\n'
 .test('record', check(types ++ 'b := Bee { x = 1 }\nwriteLine(b.x + b.y)'), [])
 .test('missing field', one(types ++ 'Bee { y = 1 }'), 'Bee needs x')

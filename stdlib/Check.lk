@@ -841,7 +841,7 @@ Check.extend {
         type_of_dot := { c, place |
             name := c.name
             args := c.args
-            name == 'not?' ? { return(a(Boolean)) }
+            name == 'not?' || (name == '!') ? { return(a(Boolean)) }
             name == '?' ? {
                 args.nil? ? { return(Nil) }
                 args.size == 2 ? Nil ! { return(Nil) }

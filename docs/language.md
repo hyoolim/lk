@@ -136,7 +136,7 @@ Nil ||| 5           # => 5
 - `~=` is for whether both are the very same object.
 - `++` doesn't convert anything, so use `"It is {5}"` or `'It is ' ++ 5.toString`.
 
-In front of a value, `-` negates, `$` makes a string, `@` makes a list and `!` turns around a condition. `!` only works when something follows it, as in `!x ? ...`, so `x.not?` or `... ->not?` is the safer way to write it.
+In front of a value, `-` negates, `$` makes a string, `@` makes a list and `!` turns around a condition. `!` includes the methods after the value, so `!name.nil?` is `!(name.nil?)`. For the result of an operator, use parentheses or `->not?`. The other three only take the value itself.
 
 ```link
 $[1, 2]             # => '1 2 '

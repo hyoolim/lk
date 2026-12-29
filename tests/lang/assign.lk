@@ -60,5 +60,11 @@ typed := { n : Number | rescue { e | n }; n = 'five'; 'assigned' }
 
 .test('= keeps to the declared type', typed(5), 5)
 
+field := Object.new
+field.size := 1
+True ? { field.size = 2 } ! { field.size = 3 }
+
+.test('= on an object in front of an else', field.size, 2)
+
 .finish
 }

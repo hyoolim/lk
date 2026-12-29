@@ -1184,20 +1184,25 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
 
                 if (add->type == LK_INSTRTYPE_APPLY) {
                     lk_instr_t *op = add->prev;
-                    lk_instr_t *a = LK_INSTR(add->v), *b = LK_INSTR(args->v);
+                    lk_instr_t *a = LK_INSTR(add->v), *b = applymacros(self, LK_INSTR(args->v));
 
                     args->line = add->line;
                     (op->next = args)->prev = op;
-
-                    while (a->next != NULL)
-                        a = a->next;
 
                     // convert b to func if op is ? for short-circuiting
                     if (b->type != LK_INSTRTYPE_FUNC && vec_str_cmp_cstr(VEC(op->v), "?") == 0) {
                         b = lk_instr_new_func(self, b);
                     }
-                    (a->next = b)->prev = a;
+
                     args->v = LK_OBJ(a);
+
+                    while (a->next != NULL)
+                        a = a->next;
+
+                    (a->next = b)->prev = a;
+
+                    // Both sides are done, and doing the first one again would change x.y = 1 twice
+                    it = args;
                 }
             }
         }

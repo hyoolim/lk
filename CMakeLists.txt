@@ -158,6 +158,13 @@ if(CURL_FOUND)
     )
 endif()
 
+# These wait for a moment here and there, which goes wrong on a busy computer
+set_tests_properties(commands PROPERTIES RUN_SERIAL TRUE)
+
+if(CURL_FOUND)
+    set_tests_properties(web PROPERTIES RUN_SERIAL TRUE)
+endif()
+
 # Playground (the Link side of it)
 add_test(
     NAME playground

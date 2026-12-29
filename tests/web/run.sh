@@ -7,13 +7,13 @@ lib=$2
 dir=$(mktemp -d)
 cd "$dir" || exit 1
 unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY
-python3 "$here/server.py" log >port 2>/dev/null &
+python3 "$here/server.py" log >port 2>server-err &
 server=$!
 trap 'kill $server 2>/dev/null; rm -rf "$dir"' EXIT
 tries=0
 until [ -s port ]; do
     tries=$((tries + 1))
-    [ $tries -lt 100 ] || { echo 'FAILED: the server did not start'; exit 1; }
+    [ $tries -lt 600 ] || { echo 'FAILED: the server did not start'; cat server-err; exit 1; }
     sleep 0.1
 done
 site=http://127.0.0.1:$(cat port)

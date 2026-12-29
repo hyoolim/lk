@@ -3,6 +3,7 @@ import json
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 
@@ -65,6 +66,13 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(204, b"", [("Access-Control-Allow-Headers", "*"), ("Access-Control-Allow-Methods", "*")])
 
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # The one of HTTPServer looks up the name of the computer, which can take very long on a Mac
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
+server = Server(("127.0.0.1", 0), Handler)
 print(server.server_port, flush=True)
 server.serve_forever()

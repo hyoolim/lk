@@ -372,8 +372,9 @@ class Writer:
         if kind == 'choose':
             test, yes = self.code(r[0], d), self.block(r[1], d)
 
-            # Both ways to write it mean the same. Which one is used only has to be the same every time
-            if len(yes) % 2:
+            # Both ways to write it mean the same. Which one is used only has to be the same every time,
+            # also when the text in it is written for an old recording
+            if yes.count('\n') % 2:
                 no = '' if r[2] is None else ' ! ' + self.block(r[2], d)
                 return f'({test} ? {yes}{no})'
 

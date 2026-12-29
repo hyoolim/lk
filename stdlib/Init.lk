@@ -525,12 +525,26 @@ Record.extend {
     }
 }
 
+# Secret
+# Stands for a password or token, without having its value. So it can be
+# printed, saved and put into text anywhere, and only whoever sends it
+# off puts the value in, see Web.lk.
+Global.Secret := type { name : String }
+Secret.extend {
+    .'++' := { other | .toString ++ other }
+    .toCode := { | .toString }
+    .toString := { | '{secret:' ++ .name ++ '}' }
+}
+
 # Socket
 
 # Stream
 
 # String
 String.extend {
+
+    # Adds what stands for the secret.
+    .'++=' := { other : Secret | SELF ++= other.toString }
 
     # Returns a copy of the String with the
     # first letter capitalized.
@@ -664,6 +678,7 @@ Core.extend {
     .Object := Object
     .Range := Range
     .Record := Record
+    .Secret := Secret
     .Sequence := Sequence
     .String := String
     .True := True

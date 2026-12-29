@@ -6,7 +6,7 @@ The library is partly built into the interpreter and partly written in Link, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Range](#range) · [Comparable](#comparable)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record` and `one_of` are in [Types](types.md), and `Scope`, `Mirror`, `Link` and `Core` in [Scopes](scopes.md).
 
@@ -421,6 +421,33 @@ Web.fetch(Web.Request {
 `Web.encode(text)` writes text the way it has to be in an address.
 
 This uses [libcurl](https://curl.se/libcurl/). If its development files weren't there when Link was built, `Web.fetch` raises an error that says so.
+
+## Secret
+
+Stands for a password or token. It only has a name, and whoever sends it off knows the value. So printing it, saving it or putting it into text can't give the value away:
+
+```link
+key := Secret { name = 'SHOP_KEY' }
+'Bearer ' ++ key                    # => 'Bearer {secret:SHOP_KEY}'
+
+Account := type { user : String, key : Secret }
+Account { user = 'Jo', key = 'abc' } # Error: key of Account must be a Secret, not 'abc'
+```
+
+A recorded program gets one with [`secret('SHOP_KEY')`](record-and-replay.md#secrets). In other programs, `Web.access` has the values:
+
+```
+value := Environment.at('SHOP_KEY')
+shop := Web.access(['https://example.com'], [Web.secret('SHOP_KEY', 'https://example.com', value)])
+shop.fetch(Web.Request {
+    url = 'https://example.com/orders'
+    headers = [['Authorization', 'Bearer ' ++ shop.secret('SHOP_KEY')]]
+})
+```
+
+`shop.fetch` only reaches the sites in the first list. It puts the value in for the site it belongs to, and takes it out of the reply. The variable `value` in this example is still a plain string, so be careful with that one.
+
+A `Secret` doesn't have the methods of a string. Text with one in it is a string, so changing the `{secret:SHOP_KEY}` in it, as with `uc`, sends the wrong thing but not the value.
 
 ## Socket
 

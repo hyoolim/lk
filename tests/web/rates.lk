@@ -20,3 +20,10 @@ on('elsewhere') { fetch('https://example.org/') { r | note(r.body) } }
 on('moved') { fetch('SITE/redirect?to=/count') { r | note(r.body) } }
 on('lured') { fetch('SITE/redirect?to=http://localhost:1/') { r | note(r.problem) } }
 on('typed') { text | fetch(Request { url = 'SITE/echo', headers = [['Authorization', text]] }) { r | note(r.body) } }
+on('other') { secret('OTHER_KEY') }
+Account := type { name : String, key : Secret }
+on('typed secret') {
+    account := Account { name = 'account', key = secret('SHOP_KEY') }
+    writeLine([account.name, account.key.toString].join(' '), account)
+    fetch(Request { url = 'SITE/echo', headers = [['Authorization', account.key]] }) { r | note(r.body) }
+}

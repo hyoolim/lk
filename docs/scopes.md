@@ -202,7 +202,7 @@ Link.parse("writeLine('hi')").in(world)  # Error: Unknown word writeLine
 
 `greet` still works from where it was written, but the program can't follow it there.
 
-`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `return`, `leave`, `redo`, `retry`, `raise`, `rescue`, `type`, `one_of`, and the types that don't reach outside, such as `List`, `Map` and `Number`. Printing, files, `Mirror`, `Link` and `include` aren't in it. Leave `Core` out for a world with only your words.
+`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `return`, `leave`, `redo`, `retry`, `raise`, `rescue`, `type`, `one_of`, and the types that don't reach outside, such as `List`, `Map`, `Number` and `Secret`. Printing, files, `Mirror`, `Link` and `include` aren't in it. Leave `Core` out for a world with only your words.
 
 What to know when you use one:
 

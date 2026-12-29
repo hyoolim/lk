@@ -7,7 +7,7 @@ lib=$2
 dir=$(mktemp -d)
 cd "$dir" || exit 1
 unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY
-python3 "$here/server.py" log >port &
+python3 "$here/server.py" log >port 2>/dev/null &
 server=$!
 trap 'kill $server 2>/dev/null; rm -rf "$dir"' EXIT
 tries=0
@@ -148,8 +148,30 @@ record 'which site' '' --web "$site" --web example.com --secret SHOP_KEY
 has 'Say which site SHOP_KEY is for' err
 unset SHOP_KEY
 record 'no value' '' --web "$site" --secret SHOP_KEY
-has 'Set SHOP_KEY in the environment' err
+has 'There is no value for SHOP_KEY' err
 [ -f rates.gibo ] && fail 'made a recording'
+
+# Values from files, where a later one wins. An error doesn't show the line, since it may have a value
+printf '# For testing\nSHOP_KEY = from-file\r\nOTHER_KEY=not-given\n\n' >test.env
+printf 'SHOP_KEY="quoted value"\n' >more.env
+printf 'SHOP_KEY from-file\n' >bad.env
+record 'secrets file' 'login\nother\n' --web "$site" --secret SHOP_KEY --secrets test.env
+[ $got = 1 ] || fail "exit $got"
+has 'There is no secret named OTHER_KEY' err
+has 'Bearer from-file' log
+grep -qF -e from-file -e not-given rates.gibo && fail 'the recording has a secret'
+record 'two files' 'login\n' --web "$site" --secret SHOP_KEY --secrets test.env --secrets more.env
+has 'Bearer quoted value' log
+record 'bad file' '' --web "$site" --secret SHOP_KEY --secrets bad.env
+has 'Line 1 of bad.env is not like NAME=value' err
+grep -qF from-file err && fail 'the error has a secret'
+
+# A header that is a Secret, and a Secret in a declared type
+record 'secret type' 'typed secret\n' --web "$site" --secret SHOP_KEY --secrets test.env
+[ $got = 0 ] || fail stopped
+has 'account {secret:SHOP_KEY}' out
+has 'GET /echo from-file' log
+replay 'secret type again' 0 rates.gibo
 
 # A damaged recording
 record damaged 'count\n' --web "$site"

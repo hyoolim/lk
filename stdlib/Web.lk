@@ -51,6 +51,15 @@ Web.extend {
     }
     .only? := { text, allowed | text.size == 0 ? True ! { allowed.toCharacterSet.has?(text) } }
 
+    # The value of a header can be a Secret itself
+    .with_text := { request |
+        request.headers.any? { h | h.is?(List) && (h.size == 2) ? { h.at(1).is?(Secret) } ! False } ->not? ? { request } ! {
+            request.with {
+                headers = request.headers.map { h | h.is?(List) && (h.size == 2) ? { [h.at(0), h.at(1).is?(Secret) ? { h.at(1).toString } ! { h.at(1) }] } ! { h } }
+            }
+        }
+    }
+
     # Raises an error if the request can't be sent as it is
     .check := { request |
         Web.site(request.url)
@@ -119,16 +128,16 @@ Web.extend {
     # https://example.com. A secret has a name, the site it's for, and
     # its value, or Nil in a replay, which doesn't need it.
     #
-    # The program only ever gets {secret:NAME}. The value takes its place
+    # The program only ever gets a Secret, which is written {secret:NAME}. The value takes its place
     # when a request leaves, and is taken out again of what comes back,
     # so it can't get into a recording.
     .access := { sites, secrets |
         held := secrets.keep { s | s.value.nil? ->not? }
-        mark := { s | '{secret:' ++ s.name ++ '}' }
+        mark := { s | Secret { name = s.name } .toString }
         secret := { name : String |
             found := secrets.find { s | s.name == name }
             found.nil? ? { raise('There is no secret named ' ++ name) }
-            mark(found)
+            Secret { name = found.name }
         }
         marks_in := { text | secrets.keep { s | text.find(mark(s), 0).nil? ->not? } }
 
@@ -159,14 +168,24 @@ Web.extend {
             }
         }
 
+        in_json := { value | value.replace('\\', '\\\\').replace('"', '\\"') }
+
         # Puts the values in, right before a request leaves
         fill := { request |
             check_secrets(request, Web.site(request.url))
             put := { text | held.each { s | text = text.replace(mark(s), s.value) }; text }
+            is_json := { r | r.headers.any? { h | h.at(0).lc == 'content-type' && (h.at(1).lc.find('json', 0).nil? ->not?) } }
+            put_body := { r |
+                is_json(r) ->not? ? { put(r.body) } ! {
+                    text := r.body
+                    held.each { s | text = text.replace(mark(s), in_json(s.value)) }
+                    text
+                }
+            }
             url := request.url
             held.each { s | url = url.replace(mark(s), Web.encode(s.value)) }
             Web.Request {
-                url = url, method = request.method, body = put(request.body)
+                url = url, method = request.method, body = put_body(request)
                 headers = request.headers.map { h | [h.at(0), put(h.at(1))] }
             }
         }
@@ -175,8 +194,8 @@ Web.extend {
         # address or in JSON
         hide := { text |
             held.each { s |
-                in_json := s.value.replace('\\', '\\\\').replace('"', '\\"')
-                [s.value, Web.encode(s.value), in_json, in_json.replace('/', '\\/')].each { v |
+                escaped := in_json(s.value)
+                [s.value, Web.encode(s.value), escaped, escaped.replace('/', '\\/')].each { v |
                     text.find(v, 0).nil? ? Nil ! { text = text.replace(v, mark(s)) }
                 }
             }
@@ -190,8 +209,17 @@ Web.extend {
             }
         }
 
+        # Asks and waits for the reply, for programs that aren't sealed
+        fetch := { url : String | fetch(Web.Request { url = url }) }
+        fetch += { request : Record |
+            request = Web.with_text(request)
+            check(request)
+            Web.wait_for(request, itself.at(0))
+        }
+
         # Says why a redirect can't be followed, or Nil
         blocks := { site | sites.has?(site) ? Nil ! { 'which this program may not reach' } }
+        itself := [SCOPE]
         SCOPE
     }
     .secret := { name, site, value | SCOPE }
@@ -298,8 +326,12 @@ Web.extend {
     # everything anyway
     .fetch := { url : String | .fetch(Web.Request { url = url }) }
     .fetch += { request : Record |
+        request = Web.with_text(request)
         Web.check(request)
-        carrier := Web.carrier(Web.everything)
+        Web.wait_for(request, Web.everything)
+    }
+    .wait_for := { request, access |
+        carrier := Web.carrier(access)
         carrier.send(1, Web.copy(request))
         replies := []
         while(replies.size == 0) { replies = carrier.wait(60, False) }

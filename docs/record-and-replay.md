@@ -71,7 +71,7 @@ on('rates') {
 | --- | --- |
 | `fetch(address) { reply \| ... }` | Asks for an address, and runs the block when the reply is there. `now` and `random` in the block belong to the reply |
 | `fetch(Request { ... }) { reply \| ... }` | The same with a method, headers or a body. [Web](library.md#web) lists what a `Request` and a `Reply` have |
-| `secret('NAME')` | Stands for a password or token |
+| `secret('NAME')` | A [Secret](library.md#secret), which stands for a password or token |
 
 The block also runs if something goes wrong, with what it was in `reply.problem`. Replies run in the order in which they arrive, which can be another one than that of the requests. Requests can't be made while drawing, in an `after` or `page`.
 
@@ -100,7 +100,15 @@ fetch(Request {
 }) { reply | writeLine(reply.body) }
 ```
 
-The program and the recording only get the text `{secret:SHOP_KEY}`. The value takes its place when the request leaves, and is taken out again if it's in the reply or in something you type. A replay doesn't need it.
+`secret` returns a [`Secret`](library.md#secret). The program and the recording only get its name, and wherever it's put into text it's written as `{secret:SHOP_KEY}`. The value takes its place when the request leaves, and is taken out again if it's in the reply or in something you type. A replay doesn't need it.
+
+`--secret` says which secrets the program gets. Their values come from the environment or from files, so the same program can run with other ones:
+
+```sh
+lk record --web api.example.com --secret SHOP_KEY --secrets staging.env shop.lk
+```
+
+A file has lines such as `SHOP_KEY=value`, and `#` in front of comments. `--secrets` can be used more than once. The last file that has a name wins, and the environment is used for names that aren't in any of them. Keep these files out of git.
 
 - With more than one site, say which one it's for: `--secret SHOP_KEY@api.example.com`. It isn't sent to others.
 - `Authorization`, `Cookie`, `X-Api-Key` and similar headers have to use `secret`. So do parts of an address such as `token=` and `api_key=`.
@@ -221,6 +229,8 @@ shop.reply(1, Web.Reply { status = 200, body = '4.50' }, 101)
 printed.join                # => "4.50\n"
 sent                        # => ['https://example.com/tea']
 ```
+
+`Web.access` takes the sites, and secrets with a site and a value. In a test the value can be anything, as with `Web.access(['https://example.com'], [Web.secret('SHOP_KEY', 'https://example.com', 'only a test')])`, and a program can be tested without one, as above.
 
 ### Adding words
 

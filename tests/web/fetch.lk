@@ -57,4 +57,14 @@ request := Web.Request { url = 'https://a.com/', method = 'POST', headers = [['A
 again := Web.copy(request)
 test('request as text', again.body ++ again.url ++ again.method ++ again.headers.at(0).join, "\n\na\nhttps://a.com/POSTaccepta: b")
 test('encode', Web.encode("a b/é\n%"), 'a%20b%2F%C3%A9%0A%25')
+
+# Secrets without recording
+shop := Web.access(['SITE'], [Web.secret('KEY', 'SITE', 'test"value')])
+key := shop.secret('KEY')
+reply = shop.fetch(Web.Request { url = 'SITE/echo?key=' ++ key, headers = [['Authorization', key]] })
+test('a secret comes back hidden', reply.body.find('value', 0).nil?, True)
+test('and in its place', reply.body.find('"authorization": "{secret:KEY}"', 0).nil?, False)
+fails('another site', 'may not reach https://example.com') { shop.fetch('https://example.com/') }
+filled := shop.fill(Web.Request { url = 'SITE/', method = 'POST', headers = [['Content-Type', 'application/json']], body = '{"key":"' ++ key ++ '"}' })
+test('a secret in JSON', filled.body, '{"key":"test\\"value"}')
 writeLine('Web: Ran ', Tester.count, ' tests')

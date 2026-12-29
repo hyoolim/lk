@@ -71,6 +71,7 @@ Replay.extend {
 
             # Drawing happens at other times in a replay
             is_finishing ? { raise('Use fetch at the start, or in an on or every, and not while drawing') }
+            request = Web.with_text(request)
             web.access.check(request)
             number := web.send(Web.copy(request))
             key := number.toString
@@ -539,7 +540,7 @@ Replay.extend {
     .record_command := { args |
         options := .read_options(args)
         options.paths.size != 1 ? {
-            .stop('Usage: lk record [--web site] [--secret NAME[@site]] program.lk')
+            .stop('Usage: lk record [--web site] [--secret NAME[@site]] [--secrets file] program.lk')
         }
         path := options.paths.at(0)
         access := options.access
@@ -657,17 +658,19 @@ Replay.extend {
     }
 
     # Reads the options of lk record. The values of secrets come from
-    # the environment, so they don't end up in the history of a shell.
+    # files or the environment, so they don't end up in the history of a
+    # shell.
     .read_options := { args |
         sites := []
         names := []
+        files := []
         paths := []
         i := 0
         while(i < args.size) {
-            is_option := args.at(i) == '--web' || (args.at(i) == '--secret')
+            is_option := ['--web', '--secret', '--secrets'].has?(args.at(i))
             is_option && (i + 1 >= args.size) ? { Replay.stop(args.at(i) ++ ' needs something after it') }
             is_option ? {
-                (args.at(i) == '--web' ? sites ! names).push!(args.at(i + 1))
+                (args.at(i) == '--web' ? sites ! { args.at(i) == '--secret' ? names ! files }).push!(args.at(i + 1))
                 i += 2
             } ! { paths.push!(args.at(i)); i += 1 }
         }
@@ -676,6 +679,7 @@ Replay.extend {
             to_site := { text | Web.site(text.find('://', 0).nil? ? { 'https://' ++ text } ! text) }
             sites = sites.map { s | to_site(s) }
             sites.size == 0 && (names.size > 0) ? { raise('--secret needs a --web to go to') }
+            values := Replay.read_secrets(files)
             secrets := names.map { n |
                 parts := n % '@'
                 name := parts.at(0)
@@ -683,8 +687,8 @@ Replay.extend {
                 site := parts.size == 1 ? { sites.at(0) } ! { to_site(parts.at(1)) }
                 sites.has?(site) ? Nil ! { raise(name ++ ' is for ' ++ site ++ ', which has no --web') }
                 name.size > 0 && (Web.only?(name, 'A-Za-z0-9_')) ? Nil ! { raise("Cannot use '" ++ name ++ "' as the name of a secret") }
-                value := Environment.at(name)
-                value.nil? ? { raise('Set ' ++ name ++ ' in the environment to the value of the secret') }
+                value := values.at(name) ||| Environment.at(name)
+                value.nil? ? { raise('There is no value for ' ++ name ++ '. Set it in the environment, or in a file for --secrets') }
 
                 # Hiding a short one would also take out much else
                 value.size < 6 ? { raise(name ++ ' is too short to hide it well. It needs at least 6 characters') }
@@ -694,6 +698,28 @@ Replay.extend {
         }
         error.nil? ? Nil ! { Replay.stop(error) }
         SCOPE
+    }
+
+    # Reads lines such as SHOP_KEY=value. Later files win, so one can
+    # change a few values of another. A file can have more than what the
+    # program gets, since --secret says which ones those are.
+    .read_secrets := { paths |
+        values := Map.new
+        paths.each { path |
+            number := 0
+            (Replay.read_file(path).replace('\r', '') % Newline).each { line |
+                number += 1
+                line = line.trim
+                line.size == 0 || (line.startsWith('#')) ? Nil ! {
+                    line.find('=', 0).nil? ? { raise('Line ' ++ number.toString ++ ' of ' ++ path ++ ' is not like NAME=value') }
+                    parts := Replay.split(line)
+                    value := parts.at(1).trim
+                    is_quoted := value.size > 1 && (['"', "'"].any? { q | value.startsWith(q) && (value.endsWith(q)) })
+                    values.set!(parts.at(0).trim, is_quoted ? { value.at(1, value.size - 2) } ! { value })
+                }
+            }
+        }
+        values
     }
 
     # What the program prints goes to STDOUT, and everything else to

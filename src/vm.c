@@ -737,122 +737,83 @@ static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
     }
 }
 
-void lk_vm_do_eval_func(lk_vm_t *vm) {
-    check_stack_for_call(vm);
+// Returns the scope that goes on after an error, or NULL if nothing rescues it here
+static lk_scope_t *find_rescue(lk_vm_t *vm) {
+    lk_scope_t *from = vm->currscope;
 
-    lk_scope_t *self = vm->currscope;
-    lk_gc_t *gc = vm->gc;
-    lk_instr_t *instr;
-    lk_scope_t *args;
+    // This would recycle a call that led to the error, and the report still needs its arguments
+    from->child = NULL;
 
-    // Used to find a rescue
-    ht_t *slots;
-    ht_item_t *si;
-    struct lk_slot *slot;
-    lk_obj_t *recv, *slotv;
-    lk_func_t *func;
+    lk_scope_t *args = lk_scope_new(vm);
 
-    // rescue err and run approp func
-    struct lk_rescue rescue;
+    lk_scope_stack_push(args, LK_OBJ(vm->lasterr));
 
-    rescue.prev = vm->rescue;
-    rescue.rsrc = vm->rsrc;
-    rescue.scope = vm->currscope->caller;
-    vm->rescue = &rescue;
+    for (lk_scope_t *scope = from; scope != NULL; scope = scope->returnto) {
+        struct lk_slot *slot = lk_obj_getslot(LK_OBJ(scope), LK_OBJ(vm->str_rescue));
 
-    if (setjmp(rescue.buf)) {
-        // What failed may have been reading something else, whose place in the chain is gone by now
-        vm->rsrc = rescue.rsrc;
+        if (slot == NULL)
+            continue;
 
-        recv = vm->currscope != NULL ? LK_OBJ(vm->currscope) : (self != NULL ? LK_OBJ(self->scope) : NULL);
+        lk_obj_t *rescue = lk_obj_get_value_from_slot(LK_OBJ(scope), slot);
 
-        // This would recycle a call that led to the error, and the report still needs its arguments
-        vm->currscope->child = NULL;
-        args = lk_scope_new(vm);
-        lk_scope_stack_push(args, LK_OBJ(vm->lasterr));
+        if (!LK_OBJ_ISFUNC(slot->check) || !LK_OBJ_ISCALLABLE(rescue))
+            continue;
 
-        for (; recv != NULL; recv = LK_OBJ(LK_SCOPE(recv)->returnto)) {
-            if ((slots = recv->o.slots) == NULL)
-                continue;
-            if ((si = ht_get(slots, vm->str_rescue)) == NULL)
-                continue;
-            slot = LK_SLOT(HT_ITEM_VALUEPTR(si));
-            slotv = lk_obj_get_value_from_slot(recv, slot);
-            if (!LK_OBJ_ISFUNC(slot->check) || !LK_OBJ_ISCALLABLE(slotv))
-                continue;
-            func = lk_func_match(LK_FUNC(slotv), args, args->self);
-            if (func == NULL)
-                continue;
-            args->receiver = recv;
-            args->returnto = LK_SCOPE(recv)->returnto;
-            args->func = slotv; // LK_OBJ(func);
-            self = call_func(vm, self, func, args);
-            goto nextinstr;
-        }
+        lk_func_t *func = lk_func_match(LK_FUNC(rescue), args, args->self);
 
-        vm->rescue = vm->rescue->prev;
-        vm->rsrc = vm->rescue != NULL ? vm->rescue->rsrc : NULL;
+        if (func == NULL)
+            continue;
 
-        // Keep looking from the call that got here, like the one to do in x.do { raise(y) }
-        vm->currscope = rescue.scope;
-        raise_again(vm);
+        // What it gives is what the call with the rescue gives
+        args->receiver = LK_OBJ(scope);
+        args->returnto = scope->returnto;
+        args->func = rescue;
+        return call_func(vm, vm->currscope, func, args);
     }
 
-nextinstr:
+    return NULL;
+}
 
-#ifdef LK_GC_STRESS
-    lk_gc_stress(gc);
-#endif
-
-    if (gc->newvalues > gc->max_newvalues) {
-        if (gc->isrunning)
-            lk_gc_collect(gc);
-
-        gc->newvalues = 0;
-    }
-
-    // like how cpu execs instrs by following a program sizeer
-    if ((instr = self->next) == NULL)
-        goto prevscope;
+// Runs one instruction, and returns the scope that goes on
+static lk_scope_t *run_instr(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *instr) {
     vm->stat.totalinstrs++;
     vm->currinstr = self->current = instr;
     self->next = instr->next;
 
     switch (instr->type) {
-    // skip comments
-    // msg represents a possiblity, a function to be exec'd
+    // Messages wait on the stack for their arguments
     case LK_INSTRTYPE_SELFMSG:
-        lk_scope_stack_push(self, self->self != NULL ? self->self : NIL);
-        goto sendmsg;
     case LK_INSTRTYPE_SCOPEMSG:
-        lk_scope_stack_push(self, LK_OBJ(self->scope));
-        goto sendmsg;
     case LK_INSTRTYPE_SLOTMSG:
     case LK_INSTRTYPE_APPLYMSG:
-    sendmsg:
+        if (instr->type == LK_INSTRTYPE_SELFMSG)
+            lk_scope_stack_push(self, self->self != NULL ? self->self : NIL);
+
+        else if (instr->type == LK_INSTRTYPE_SCOPEMSG)
+            lk_scope_stack_push(self, LK_OBJ(self->scope));
+
         lk_scope_stack_push(self, LK_OBJ(instr));
-        if (instr->opts & LK_INSTROHASMSGARGS)
-            goto nextinstr;
-        self = send(vm, self, NULL);
-        goto nextinstr;
+        return instr->opts & LK_INSTROHASMSGARGS ? self : send(vm, self, NULL);
+
     case LK_INSTRTYPE_APPLY:
-    case LK_INSTRTYPE_LIST:
-        args = lk_scope_new(vm);
-        args->first = args->next = LK_INSTR(instr->v);
-        args->type = instr->type == LK_INSTRTYPE_APPLY ? LK_SCOPETYPE_APPLY : LK_SCOPETYPE_LIST;
-        args->scope = self->scope;
-        args->receiver = self->receiver;
-        self = args;
-        goto nextinstr;
+    case LK_INSTRTYPE_LIST: {
+        lk_scope_t *items = lk_scope_new(vm);
+
+        items->first = items->next = LK_INSTR(instr->v);
+        items->type = instr->type == LK_INSTRTYPE_APPLY ? LK_SCOPETYPE_APPLY : LK_SCOPETYPE_LIST;
+        items->scope = self->scope;
+        items->receiver = self->receiver;
+        return items;
+    }
 
     // "literals" are actually generators
     case LK_INSTRTYPE_NUMBER:
     case LK_INSTRTYPE_STRING:
     case LK_INSTRTYPE_CHAR:
         lk_scope_stack_push(self, lk_obj_clone(instr->v));
-        goto nextinstr;
+        return self;
 
-    // funcs also need ref to env for closures to work
+    // Functions also need the scope that they're made in for closures to work
     case LK_INSTRTYPE_FUNC: {
         lk_lfunc_t *clone = LK_LFUNC(lk_obj_clone(instr->v));
 
@@ -868,63 +829,108 @@ nextinstr:
             SETOPT(LK_FUNC(instr->v)->cf.opts, LK_FUNCOCHECKED);
         }
 
-        goto nextinstr;
+        return self;
     }
 
-    // read more instr from the parser
+    // Read more instructions from the parser
     case LK_INSTRTYPE_MORE:
         self->next = lk_parser_getmore(LK_PARSER(instr->v));
-        goto nextinstr;
+        return self;
 
-    // should never happen
     default:
         BUG("Invalid instruction type");
     }
+}
 
-// return from func
-prevscope:
-    args = self;
-    self = self->returnto;
+// Hands what a scope made to the one that it returns to, and returns the scope that goes on
+static lk_scope_t *end_scope(lk_vm_t *vm, lk_scope_t *ended) {
+    lk_scope_t *self = ended->returnto;
 
-    if (self == NULL) {
-        vm->rescue = vm->rescue->prev;
-
-        // A rescue can end in a scope that's further in, so its caller isn't always the one that got here
-        vm->currscope = rescue.scope;
-        lk_scope_finish(args);
-        return;
-    }
-
-    switch (args->type) {
-    // take the scope and return last val
+    switch (ended->type) {
     case LK_SCOPETYPE_RETURN:
         // Without any code, all that's on the stack are the arguments
-        lk_scope_stack_push(self, args->first != NULL ? lk_scope_stack_peek(args) : NIL);
+        lk_scope_stack_push(self, ended->first != NULL ? lk_scope_stack_peek(ended) : NIL);
         vm->currscope = self;
-        lk_scope_finish(args);
-        goto nextinstr;
+        lk_scope_finish(ended);
+        return self;
 
-    // caller starts over, so there's no value for it yet
+    // The caller starts over, so there's no value for it yet
     case LK_SCOPETYPE_RETRY:
         vm->currscope = self;
-        lk_scope_finish(args);
-        goto nextinstr;
+        lk_scope_finish(ended);
+        return self;
 
-    // take the scope and convert to list
     case LK_SCOPETYPE_LIST:
-        lk_scope_stack_push(self, LK_OBJ(lk_scope_stack_to_list(args)));
+        lk_scope_stack_push(self, LK_OBJ(lk_scope_stack_to_list(ended)));
         vm->currscope = self;
-        goto nextinstr;
+        return self;
 
-    // take the scope and use as args for msg
     case LK_SCOPETYPE_APPLY:
-        self = send(vm, self, args);
-        goto nextinstr;
+        return send(vm, self, ended);
 
-    // should never happen
     default:
         BUG("Invalid scope type");
     }
+}
+
+// Goes on until a scope ends that has nothing to return to, and returns that one
+static lk_scope_t *run(lk_vm_t *vm, lk_scope_t *self) {
+    lk_gc_t *gc = vm->gc;
+
+    for (;;) {
+#ifdef LK_GC_STRESS
+        lk_gc_stress(gc);
+#endif
+
+        if (gc->newvalues > gc->max_newvalues) {
+            if (gc->isrunning)
+                lk_gc_collect(gc);
+
+            gc->newvalues = 0;
+        }
+
+        if (self->next != NULL)
+            self = run_instr(vm, self, self->next);
+        else if (self->returnto != NULL)
+            self = end_scope(vm, self);
+        else
+            return self;
+    }
+}
+
+void lk_vm_do_eval_func(lk_vm_t *vm) {
+    check_stack_for_call(vm);
+
+    lk_scope_t *self = vm->currscope;
+    struct lk_rescue rescue;
+
+    rescue.prev = vm->rescue;
+    rescue.rsrc = vm->rsrc;
+    rescue.scope = self->caller;
+    vm->rescue = &rescue;
+
+    // Errors come back to here
+    if (setjmp(rescue.buf)) {
+        // What failed may have been reading something else, whose place in the chain is gone by now
+        vm->rsrc = rescue.rsrc;
+        self = find_rescue(vm);
+
+        if (self == NULL) {
+            vm->rescue = rescue.prev;
+            vm->rsrc = vm->rescue != NULL ? vm->rescue->rsrc : NULL;
+
+            // Keep looking from the call that got here, like the one to do in x.do { raise(y) }
+            vm->currscope = rescue.scope;
+            raise_again(vm);
+        }
+    }
+
+    self = run(vm, self);
+    vm->rescue = rescue.prev;
+
+    // A rescue can end in a scope that's further in, so its caller isn't always the one that got here
+    vm->currscope = rescue.scope;
+    lk_scope_finish(self);
 }
 
 // Calls set! of an object with where the item is and its new value. Returns false if there's none that takes those

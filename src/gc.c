@@ -165,9 +165,10 @@ void lk_gc_mark(lk_gc_t *self) {
         lk_objgroup_size(self->pending),
         lk_objgroup_size(self->used));
          */
-        for (int i = 0; i < 30000; i++) {
+        for (int i = 0; i < 30000 || self->is_asked; i++) {
             if (self->pending->first == NULL) {
                 lk_gc_sweep(self);
+                self->is_asked = false;
                 break;
             }
             lk_gc_mark_obj_used(self->pending->first);
@@ -206,7 +207,22 @@ void lk_gc_sweep(lk_gc_t *self) {
     }
 }
 
+// Cleans up before the next instruction, since C code can still be using what's not marked
+static void collect_gc(lk_gc_t *self) {
+    self->newvalues = self->max_newvalues + 1;
+    self->is_asked = self->isrunning;
+}
+
 // info
+static lk_num_t *object_count_gc(lk_gc_t *self) {
+    return lk_num_new_from_int(
+        VM, lk_objgroup_size(self->unused) + lk_objgroup_size(self->pending) + lk_objgroup_size(self->used));
+}
+
+static lk_num_t *byte_count_gc(lk_gc_t *self) {
+    return lk_num_new_from_int(VM, (int64_t)mem_alloc_used());
+}
+
 int lk_objgroup_size(struct lk_objgroup *self) {
     int c = 0;
 
@@ -223,4 +239,9 @@ void lk_gc_lib_init(lk_vm_t *vm) {
     // update
     lk_obj_set_cfunc_cvoid(gc, "pause!", lk_gc_pause, NULL);
     lk_obj_set_cfunc_cvoid(gc, "resume!", lk_gc_resume, NULL);
+    lk_obj_set_cfunc_cvoid(gc, "collect!", collect_gc, NULL);
+
+    // info
+    lk_obj_set_cfunc_creturn(gc, "object_count", object_count_gc, NULL);
+    lk_obj_set_cfunc_creturn(gc, "byte_count", byte_count_gc, NULL);
 }

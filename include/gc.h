@@ -13,6 +13,7 @@ struct lk_gc {
     int used_count;    // How many are in used
     int max_newvalues; // How many to allow before marking again
     uint8_t isrunning;
+    bool is_asked; // Someone wants everything cleaned up now, however long it takes
 };
 
 #define LK_GC_MIN_NEWVALUES 5000

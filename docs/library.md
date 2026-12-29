@@ -665,6 +665,8 @@ TCP only. [`extra/socket`](../extra/socket) has a client and a server that work 
 
 Memory is cleaned up by itself. `GarbageCollector.pause!` and `resume!` turn that off and on.
 
+To see whether a program keeps more and more, use `collect!`, which cleans up right after it, and then `object_count` or `byte_count` for what's still there.
+
 ## Other libraries
 
 | Name | What it is |

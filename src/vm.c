@@ -619,6 +619,124 @@ static noreturn void raise_again(lk_vm_t *self) {
     longjmp(self->rescue->buf, 1);
 }
 
+// Without arguments a slot with a function is called too, except to add a case to it with +=
+static bool is_called_without_arguments(lk_scope_t *self, struct lk_slot *slot) {
+    lk_instr_t *next = self->next;
+
+    return LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_AUTOSEND) &&
+           (next == NULL || next->type != LK_INSTRTYPE_APPLYMSG || vec_str_cmp_cstr(VEC(next->v), "+=") != 0);
+}
+
+static noreturn void raise_not_found(lk_vm_t *vm, lk_obj_t *recv, lk_str_t *name, bool is_bare) {
+    if (LK_OBJ_ISINSTANCE(recv))
+        lk_record_raise_no_field(recv, name);
+
+    if (recv == vm->t_nil)
+        lk_vm_raise_cstr(vm, "Nil has no %s", name);
+
+    lk_vm_raise_cstr(vm, is_bare ? "Unknown word %s" : "Cannot find slot named %s", name);
+}
+
+// Finds the slot for the message on the stack, and calls or reads what's in it. The arguments are on the stack of args,
+// which is NULL if there are none. Returns the scope that goes on
+static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
+    lk_obj_t *recv = lk_scope_stack_pop(self), *r;
+    lk_instr_t *msg = NULL;
+    lk_str_t *msgn = vm->str_at, *hook;
+
+    if (LK_OBJ_ISINSTR(recv)) {
+        msg = LK_INSTR(recv);
+        msgn = LK_STRING(msg->v);
+        recv = lk_scope_stack_pop(self);
+    }
+
+    if (msg != NULL && msg->type == LK_INSTRTYPE_SLOTMSG) {
+        struct lk_slot *slot = lk_obj_getslot(recv, LK_OBJ(msgn));
+
+        lk_scope_stack_push(self, slot != NULL ? lk_obj_get_value_from_slot(recv, slot) : NIL);
+        return self;
+    }
+
+    lk_str_t *name = msgn;
+    bool is_bare = msg != NULL && msg->type == LK_INSTRTYPE_SCOPEMSG;
+
+    // x = 1 and x : Number go to whoever wants to know about them instead
+    if (is_bare && args != NULL && (hook = get_hook(vm, msgn, args)) != NULL &&
+        (r = lk_scope_find_hook(LK_SCOPE(recv), args, hook)) != NULL) {
+        recv = r;
+        msgn = hook;
+        is_bare = false;
+    }
+
+    // Another turn looks for at of what was found, or for _forward if nothing was
+    for (;;) {
+        struct lk_lookup lookup;
+        lk_obj_t *mismatch = NULL, *item = NULL;
+        uint32_t hash = lk_obj_hash_code(msgn);
+
+        lk_lookup_init(&lookup, recv, true, is_bare);
+
+        for (r = recv; r != NULL; r = lk_lookup_next(&lookup)) {
+            ht_item_t *si = r->o.slots != NULL ? ht_get_hashed(r->o.slots, msgn, hash) : NULL;
+
+            if (si == NULL)
+                continue;
+
+            struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(si));
+            lk_obj_t *slotv = lk_obj_get_value_from_slot(recv, slot);
+
+            if (LK_OBJ_ISCALLABLE(slotv) && (args != NULL || is_called_without_arguments(self, slot))) {
+                if (args == NULL)
+                    args = lk_scope_new(vm);
+
+                lk_func_t *func = lk_func_match(LK_FUNC(slotv), args, recv);
+
+                if (func == NULL) {
+                    if (mismatch == NULL)
+                        mismatch = slotv;
+
+                    continue;
+                }
+
+                args->type = LK_SCOPETYPE_RETURN;
+                args->scope = args;
+                args->receiver = recv;
+                args->func = slotv;
+                args->is_bare = is_bare;
+                lk_scope_set_last_call(self, recv, msgn, args);
+                return call_func(vm, self, func, args);
+            }
+
+            // x(1) is x.at(1) if x isn't a function
+            if (args != NULL && VEC_ISINIT(&args->stack) && VEC_COUNT(&args->stack) > 0) {
+                item = slotv;
+                break;
+            }
+
+            // Leave the scope that was made for the arguments, since nothing gets called
+            vm->currscope = self;
+            lk_scope_set_last_read(self, r, LK_OBJ(msgn));
+            lk_scope_stack_push(self, slotv);
+            return self;
+        }
+
+        if (item != NULL) {
+            msgn = vm->str_at;
+            recv = item;
+            is_bare = false;
+            continue;
+        }
+
+        if (mismatch != NULL)
+            lk_func_raise_mismatch(LK_FUNC(mismatch), args, msgn);
+
+        if (VEC_EQ(VEC(msgn), VEC(vm->str_forward)))
+            raise_not_found(vm, recv, name, is_bare);
+
+        msgn = vm->str_forward;
+    }
+}
+
 void lk_vm_do_eval_func(lk_vm_t *vm) {
     check_stack_for_call(vm);
 
@@ -627,17 +745,11 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
     lk_instr_t *instr;
     lk_scope_t *args;
 
-    // used in slot resolution
-    lk_instr_t *msg;
-    lk_str_t *msgn, *name;
-    bool is_bare;
+    // Used to find a rescue
     ht_t *slots;
     ht_item_t *si;
-    lk_str_t *hook;
     struct lk_slot *slot;
-    struct lk_lookup lookup;
-    lk_obj_t *recv, *r, *slotv, *mismatch;
-    uint32_t hash;
+    lk_obj_t *recv, *slotv;
     lk_func_t *func;
 
     // rescue err and run approp func
@@ -721,8 +833,8 @@ nextinstr:
         lk_scope_stack_push(self, LK_OBJ(instr));
         if (instr->opts & LK_INSTROHASMSGARGS)
             goto nextinstr;
-        args = NULL;
-        goto apply;
+        self = send(vm, self, NULL);
+        goto nextinstr;
     case LK_INSTRTYPE_APPLY:
     case LK_INSTRTYPE_LIST:
         args = lk_scope_new(vm);
@@ -806,116 +918,8 @@ prevscope:
 
     // take the scope and use as args for msg
     case LK_SCOPETYPE_APPLY:
-    apply:
-        recv = r = lk_scope_stack_pop(self);
-
-        if (LK_OBJ_ISINSTR(recv)) {
-            msg = LK_INSTR(recv);
-            msgn = LK_STRING(msg->v);
-            recv = r = lk_scope_stack_pop(self);
-
-        } else {
-            msg = NULL;
-            msgn = vm->str_at;
-        }
-
-        if (msg != NULL && msg->type == LK_INSTRTYPE_SLOTMSG) {
-            struct lk_slot *slot = lk_obj_getslot(recv, LK_OBJ(msgn));
-            lk_scope_stack_push(self, slot != NULL ? lk_obj_get_value_from_slot(recv, slot) : NIL);
-            goto nextinstr;
-        }
-
-        name = msgn;
-        is_bare = msg != NULL && msg->type == LK_INSTRTYPE_SCOPEMSG;
-
-        // x = 1 and x : Number go to whoever wants to know about them instead
-        if (is_bare && args != NULL && (hook = get_hook(vm, msgn, args)) != NULL &&
-            (r = lk_scope_find_hook(LK_SCOPE(recv), args, hook)) != NULL) {
-            recv = r;
-            msgn = hook;
-            is_bare = false;
-        }
-
-    lookup:
-        lk_lookup_init(&lookup, recv, true, is_bare);
-        mismatch = NULL;
-        r = recv;
-        hash = lk_obj_hash_code(msgn);
-
-    findslot:
-        if ((slots = r->o.slots) == NULL)
-            goto parent;
-        if ((si = ht_get_hashed(slots, msgn, hash)) == NULL)
-            goto parent;
-        slot = LK_SLOT(HT_ITEM_VALUEPTR(si));
-        slotv = lk_obj_get_value_from_slot(recv, slot);
-
-        // slot contains func obj - call?
-        if (LK_OBJ_ISCALLABLE(slotv) && LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_AUTOSEND) &&
-            (instr == NULL || instr->next == NULL || instr->next->type != LK_INSTRTYPE_APPLYMSG ||
-             vec_str_cmp_cstr(VEC(instr->next->v), "+=") != 0)) {
-        callfunc:
-            if (args == NULL)
-                args = lk_scope_new(vm);
-            func = lk_func_match(LK_FUNC(slotv), args, recv);
-            if (func == NULL) {
-                if (mismatch == NULL)
-                    mismatch = slotv;
-
-                goto parent;
-            }
-
-            args->type = LK_SCOPETYPE_RETURN;
-            args->scope = args;
-            args->receiver = recv;
-            args->func = slotv; // LK_OBJ(func);
-            args->is_bare = is_bare;
-            lk_scope_set_last_call(self, recv, msgn, args);
-            self = call_func(vm, self, func, args);
-            goto nextinstr;
-
-        } else {
-            // called like a func?
-            if (args != NULL) {
-                // slot contains func
-                if (LK_OBJ_ISCALLABLE(slotv)) {
-                    goto callfunc;
-
-                    // call at/apply if there are args
-                } else if (VEC_ISINIT(&args->stack) && VEC_COUNT(&args->stack) > 0) {
-                    msgn = vm->str_at;
-                    recv = slotv;
-                    is_bare = false;
-                    goto lookup;
-                }
-            }
-
-            // Leave the scope that was made for the arguments, since nothing gets called
-            vm->currscope = self;
-            lk_scope_set_last_read(self, r, LK_OBJ(msgn));
-            lk_scope_stack_push(self, slotv);
-            goto nextinstr;
-        }
-    parent:
-        if ((r = lk_lookup_next(&lookup)) != NULL)
-            goto findslot;
-
-        if (mismatch != NULL)
-            lk_func_raise_mismatch(LK_FUNC(mismatch), args, msgn);
-
-        if (VEC_EQ(VEC(msgn), VEC(vm->str_forward))) {
-            if (LK_OBJ_ISINSTANCE(recv))
-                lk_record_raise_no_field(recv, name);
-
-            if (recv == vm->t_nil)
-                lk_vm_raise_cstr(vm, "Nil has no %s", name);
-
-            lk_vm_raise_cstr(vm, is_bare ? "Unknown word %s" : "Cannot find slot named %s", name);
-
-        } else {
-            msgn = vm->str_forward;
-            goto lookup;
-        }
+        self = send(vm, self, args);
+        goto nextinstr;
 
     // should never happen
     default:

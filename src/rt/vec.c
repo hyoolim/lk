@@ -82,7 +82,7 @@ static void vec_prepupdate(vec_t *self, int at, int new_length) {
 
         if (bd->ref_count > 1) {
             bd->ref_count--;
-            bd = self->buf = vec_buf_alloc(ilen, newcap);
+            bd = self->buf = vec_buf_alloc(ilen, new_length);
             memcpy(bd->items, self->first, (size_t)ilen * self->length);
             self->first = bd->items;
 
@@ -96,11 +96,12 @@ static void vec_prepupdate(vec_t *self, int at, int new_length) {
         // New buffer if replacing an existing item in a shared buffer
     } else if (bd->ref_count > 1 && at < bd->used) {
         bd->ref_count--;
-        bd = self->buf = vec_buf_alloc(ilen, newcap);
+        bd = self->buf = vec_buf_alloc(ilen, new_length > self->length ? new_length : self->length);
         memcpy(bd->items, self->first, (size_t)ilen * self->length);
         self->first = bd->items;
     }
     bd->used = (int)(new_length + (self->first - bd->items));
+    bd->hash_length = 0;
     self->length = new_length;
 }
 
@@ -243,6 +244,7 @@ void vec_reverse(vec_t *self) {
 
     } else {
         to = from;
+        bd->hash_length = 0;
     }
 
     switch (self->buf->item_size) {
@@ -310,6 +312,22 @@ void vec_set_range(vec_t *self, int start, int end, vec_t *other) {
 void vec_slice(vec_t *self, int offset, int limit) {
     vec_offset(self, offset);
     vec_limit(self, limit);
+}
+
+// Both have to be inside
+void vec_swap(vec_t *self, int a, int b) {
+    int item_size = self->buf->item_size;
+
+    // Copies the buffer if others share it
+    vec_prepupdate(self, 0, self->length);
+
+    char *x = VEC_AT(self, a), *y = VEC_AT(self, b);
+
+    for (int i = 0; i < item_size; i++) {
+        char t = x[i];
+        x[i] = y[i];
+        y[i] = t;
+    }
 }
 
 int vec_cmp(const vec_t *self, const vec_t *other) {
@@ -382,6 +400,11 @@ void *vec_get(const vec_t *self, int at) {
 }
 
 int vec_hc(const vec_t *self) {
+    struct vec_buf *buf = self->buf;
+
+    if (self->length > 0 && self->length == buf->hash_length && self->first == buf->hash_first)
+        return buf->hash;
+
     register const uint8_t *beg = (uint8_t *)self->first;
     register const uint8_t *end = beg + (ptrdiff_t)self->buf->item_size * self->length;
     int hc = 5381;
@@ -390,7 +413,12 @@ int vec_hc(const vec_t *self) {
         hc += hc << 5;
         hc += *beg;
     }
-    return hc > 0 ? hc : -hc;
+    hc = hc > 0 ? hc : -hc;
+
+    buf->hash = hc;
+    buf->hash_length = self->length;
+    buf->hash_first = self->first;
+    return hc;
 }
 
 #define WRITEITEM(self, stream, t, f) \

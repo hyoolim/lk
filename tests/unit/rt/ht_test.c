@@ -6,9 +6,8 @@
 #define K(n) ((const void *)(uintptr_t)((n) + 0x100))
 
 // Hash that maps every key to slot 0; used to force collisions in tests.
-static int hash_always_zero(const void *key, int capacity) {
+static uint32_t hash_always_zero(const void *key) {
     (void)key;
-    (void)capacity;
     return 0;
 }
 

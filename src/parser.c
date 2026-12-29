@@ -591,9 +591,8 @@ static void readtoken(lk_parser_t *self) {
         (type = readtoken_comment(self)) != NONE || (type = readtoken_word(self)) != NONE ||
         (type = readtoken_op(self)) != NONE || (type = readtoken_str(self)) != NONE ||
         (type = readtoken_num(self)) != NONE) {
-        lk_str_t *tok = LK_STRING(lk_obj_clone(LK_OBJ(self->text)));
-
-        vec_slice(VEC(tok), lastpos, self->textpos - lastpos);
+        // Has its own copy, since a slice would keep all of the code, and names are looked up by what's in them
+        lk_str_t *tok = lk_str_new_from_data(VM, VEC(self->text)->first + lastpos, self->textpos - lastpos);
 
         if (type == OP && (vec_str_cmp_cstr(VEC(tok), "---") == 0 || vec_str_cmp_cstr(VEC(tok), "|") == 0))
             type = FUNC_SEP;

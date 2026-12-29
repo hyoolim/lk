@@ -90,15 +90,18 @@ static void sliceB_gl_num_num(lk_obj_t *self, lk_scope_t *local) {
 
 static void swapB_gl_num_num(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    int s = VEC(self)->buf->item_size;
-    void *x = vec_get(VEC(self), CSIZE(ARG(0)));
-    void *y = vec_get(VEC(self), CSIZE(ARG(1)));
-    void *t = mem_alloc(s);
+    int x = CSIZE(ARG(0)), y = CSIZE(ARG(1)), length = VEC_COUNT(VEC(self));
 
-    memcpy(t, x, s);
-    memcpy(x, y, s);
-    memcpy(y, t, s);
-    mem_free(t);
+    if (x < 0)
+        x += length;
+
+    if (y < 0)
+        y += length;
+
+    if (x < 0 || x >= length || y < 0 || y >= length)
+        lk_vm_raise_cstr(VM, "Cannot swap an item that isn't there");
+
+    vec_swap(VEC(self), x, y);
     RETURN(self);
 }
 

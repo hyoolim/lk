@@ -806,8 +806,8 @@ lk_obj_t *lk_obj_get_value_from_slot(lk_obj_t *self, struct lk_slot *slot) {
     }
 }
 
-int lk_obj_hash_code(const void *k, int cap) {
-    return vec_hc(VEC(k)) % cap;
+uint32_t lk_obj_hash_code(const void *k) {
+    return (uint32_t)vec_hc(VEC(k));
 }
 
 int lk_obj_key_cmp(const void *self, const void *other) {

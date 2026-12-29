@@ -397,6 +397,51 @@ TEST hc_consistent(void) {
     PASS();
 }
 
+TEST hc_after_change(void) {
+    // The hash is remembered in the buffer, which slices share
+    vec_t *v = vec_str_alloc_from_cstr("hello");
+    vec_t *part = vec_clone(v);
+    vec_t *expected = vec_str_alloc_from_cstr("ell");
+    int whole = vec_hc(v);
+
+    vec_slice(part, 1, 3);
+    ASSERT_EQ(vec_hc(expected), vec_hc(part));
+    ASSERT_EQ(whole, vec_hc(v));
+
+    vec_str_set(v, 0, 'j');
+    ASSERT(vec_hc(v) != whole);
+    vec_str_set(v, 0, 'h');
+    ASSERT_EQ(whole, vec_hc(v));
+    vec_swap(v, 0, 1);
+    ASSERT(vec_hc(v) != whole);
+    vec_swap(v, 0, 1);
+    ASSERT_EQ(whole, vec_hc(v));
+    vec_reverse(v);
+    ASSERT(vec_hc(v) != whole);
+    ASSERT_EQ(vec_hc(expected), vec_hc(part));
+
+    vec_free(v);
+    vec_free(part);
+    vec_free(expected);
+    PASS();
+}
+
+TEST changed_slice_is_small(void) {
+    // A few characters out of a long text only need room for themselves
+    vec_t *text = vec_alloc(1, 100000);
+    vec_resize(text, 100000);
+    vec_t *part = vec_clone(text);
+
+    vec_slice(part, 500, 3);
+    vec_str_push(part, 'x');
+    ASSERT(part->buf->capacity < 100);
+    ASSERT_EQ(4, VEC_COUNT(part));
+
+    vec_free(text);
+    vec_free(part);
+    PASS();
+}
+
 TEST offset_past_end(void) {
     // Offset >= length must zero out the vector
     vec_t *v = vec_alloc(sizeof(uint8_t), 8);
@@ -847,6 +892,8 @@ SUITE(vec) {
     RUN_TEST(find_vec);
     RUN_TEST(find_vec_pattern_longer);
     RUN_TEST(hc_consistent);
+    RUN_TEST(hc_after_change);
+    RUN_TEST(changed_slice_is_small);
     RUN_TEST(vec_each_macro);
     RUN_TEST(vec_eq_macro);
     RUN_TEST(vec_isinit_macro);

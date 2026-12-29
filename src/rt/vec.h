@@ -10,7 +10,12 @@ struct vec_buf {
     int used;      // high-water mark used for copy-on-write decisions
     int item_size; // size of each item in bytes
     int ref_count; // number of vecs sharing this buf
-    char items[];  // inline data
+    // vec_hc of hash_length items from hash_first, so that names aren't read again on every lookup. The length is
+    // 0 when it isn't known, which is after every change
+    int hash;
+    int hash_length;
+    const char *hash_first;
+    char items[]; // inline data
 };
 
 typedef struct vec {
@@ -50,9 +55,7 @@ void vec_slice(vec_t *self, int offset, int limit);
         void *v; \
         for (i = 0; i < _c; i++) { \
             v = VEC_AT(_l, i); \
-            { \
-                block; \
-            } \
+            { block; } \
         } \
     } while (0)
 #define VEC_EACH_PTR(self, i, v, block) VEC_EACH(self, i, v, v = *(void **)v; block);
@@ -62,6 +65,7 @@ int vec_cmp(const vec_t *self, const vec_t *other);
 int vec_find_vec(const vec_t *self, const vec_t *pattern, int offset);
 void *vec_get(const vec_t *self, int at);
 int vec_hc(const vec_t *self);
+void vec_swap(vec_t *self, int a, int b);
 void vec_write(const vec_t *self, FILE *stream);
 void vec_print_tostream(const vec_t *self, FILE *stream);
 

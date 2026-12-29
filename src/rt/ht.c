@@ -14,7 +14,7 @@ static struct ht_data *ht_data_alloc(int value_length, int cap, ht_hash_func_t *
 
 // Insert key+value into data using Robin Hood linear probing.
 // Assumes key is not already present — used only during resize.
-static void ht_data_insert(struct ht_data *data, const void *key, const void *value) {
+static void ht_data_insert(struct ht_data *data, const void *key, uint32_t hash, const void *value) {
     int cap = data->capacity;
     int item_size = HT_ITEM_SIZE(data);
     _Alignas(ht_item_t) char buf[item_size]; // item currently being placed
@@ -23,10 +23,11 @@ static void ht_data_insert(struct ht_data *data, const void *key, const void *va
 
     to_place->key = key;
     to_place->dib = 0;
+    to_place->hash = hash;
     if (data->value_length > 0)
         memcpy(HT_ITEM_VALUEPTR(to_place), value, data->value_length);
 
-    int slot = data->hash_func(key, cap);
+    int slot = (int)(hash & (uint32_t)(cap - 1));
 
     for (;;) {
         ht_item_t *cur = HT_ITEM_AT(data, slot);
@@ -58,7 +59,7 @@ static void ht_resize(ht_t *self, int cap) {
         item = (ht_item_t *)((char *)item + item_size);
 
         if (item->key != NULL)
-            ht_data_insert(newdata, item->key, HT_ITEM_VALUEPTR(item));
+            ht_data_insert(newdata, item->key, item->hash, HT_ITEM_VALUEPTR(item));
     }
 
     mem_free(olddata);
@@ -97,6 +98,9 @@ void ht_init(ht_t *self, int value_length, ht_hash_func_t *hash_func, ht_cmp_fun
 void ht_clear(ht_t *self) {
     struct ht_data *data = self->data;
 
+    if (data->length == 0)
+        return;
+
     data->length = 0;
     memset(&data->items, 0x0, HT_ITEM_SIZE(data) * data->capacity);
 }
@@ -106,9 +110,13 @@ int ht_length(ht_t *self) {
 }
 
 ht_item_t *ht_get(const ht_t *self, const void *key) {
+    return self->data->length > 0 ? ht_get_hashed(self, key, self->data->hash_func(key)) : NULL;
+}
+
+ht_item_t *ht_get_hashed(const ht_t *self, const void *key, uint32_t hash) {
     struct ht_data *data = self->data;
     int cap = data->capacity;
-    int slot = data->hash_func(key, cap);
+    int slot = (int)(hash & (uint32_t)(cap - 1));
     int dib = 0;
 
     for (;;) {
@@ -117,7 +125,7 @@ ht_item_t *ht_get(const ht_t *self, const void *key) {
         if (item->key == NULL || item->dib < dib)
             return NULL;
 
-        if (data->cmp_func(item->key, key) == 0)
+        if (item->hash == hash && data->cmp_func(item->key, key) == 0)
             return item;
 
         slot = (slot + 1) & (cap - 1);
@@ -136,7 +144,8 @@ void *ht_set(ht_t *self, const void *key) {
 
     int cap = data->capacity;
     int item_size = HT_ITEM_SIZE(data);
-    int slot = data->hash_func(key, cap);
+    uint32_t hash = data->hash_func(key);
+    int slot = (int)(hash & (uint32_t)(cap - 1));
     void *result = NULL;
     _Alignas(ht_item_t) char buf[item_size]; // item currently being placed
     _Alignas(ht_item_t) char tmp[item_size]; // swap buffer
@@ -144,6 +153,7 @@ void *ht_set(ht_t *self, const void *key) {
 
     to_place->key = key;
     to_place->dib = 0;
+    to_place->hash = hash;
     if (data->value_length > 0)
         memset(HT_ITEM_VALUEPTR(to_place), 0, data->value_length);
 
@@ -156,7 +166,7 @@ void *ht_set(ht_t *self, const void *key) {
             return result != NULL ? result : HT_ITEM_VALUEPTR(cur);
         }
 
-        if (result == NULL && data->cmp_func(cur->key, key) == 0)
+        if (result == NULL && cur->hash == hash && data->cmp_func(cur->key, key) == 0)
             return HT_ITEM_VALUEPTR(cur);
 
         if (cur->dib < to_place->dib) {
@@ -176,7 +186,8 @@ void ht_unset(ht_t *self, const void *key) {
     struct ht_data *data = self->data;
     int cap = data->capacity;
     int item_size = HT_ITEM_SIZE(data);
-    int slot = data->hash_func(key, cap);
+    uint32_t hash = data->hash_func(key);
+    int slot = (int)(hash & (uint32_t)(cap - 1));
     int dib = 0;
 
     for (;;) {
@@ -185,7 +196,7 @@ void ht_unset(ht_t *self, const void *key) {
         if (item->key == NULL || item->dib < dib)
             return;
 
-        if (data->cmp_func(item->key, key) == 0)
+        if (item->hash == hash && data->cmp_func(item->key, key) == 0)
             break;
 
         slot = (slot + 1) & (cap - 1);
@@ -211,14 +222,10 @@ void ht_unset(ht_t *self, const void *key) {
     }
 }
 
-int ht_hash(const void *key, int capacity) {
-    // Fibonacci hashing: multiply by 2^W/phi (W = pointer width) to scatter bits,
-    // then take the top log2(capacity) bits. Handles aligned pointers well — low
-    // zero bits get mixed into the high bits of the product.
-    // UINTPTR_MAX / phi ≈ 2^W / phi; | 1 keeps the multiplier odd.
-    static const uintptr_t fibo = (uintptr_t)(UINTPTR_MAX / 1.6180339887498948482) | 1;
-    uintptr_t p = (uintptr_t)key * fibo;
-    return (int)(p >> (CHAR_BIT * sizeof(uintptr_t) - __builtin_ctz(capacity)));
+uint32_t ht_hash(const void *key) {
+    // Fibonacci hashing: multiply by 2^64/phi to scatter bits, then take the high ones, since tables use the low
+    // bits of the result. Handles aligned pointers well, whose own low bits are always zero
+    return (uint32_t)(((uint64_t)(uintptr_t)key * 0x9e3779b97f4a7c15u) >> 32);
 }
 
 int ht_keycmp(const void *self, const void *other) {

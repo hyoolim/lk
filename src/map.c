@@ -60,8 +60,8 @@ static uint32_t hash_key(lk_obj_t *k) {
     return (uint32_t)(hash >> 32);
 }
 
-static int hash_map_key(const void *k, int cap) {
-    return (int)(hash_key((lk_obj_t *)k) & (uint32_t)(cap - 1));
+static uint32_t hash_map_key(const void *k) {
+    return hash_key((lk_obj_t *)k);
 }
 
 static bool is_same_key(lk_obj_t *a, lk_obj_t *b) {

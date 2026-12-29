@@ -8,9 +8,10 @@
 typedef struct ht_item {
     const void *key;
     int dib;
+    uint32_t hash; // Tells most other keys apart without comparing them
 } ht_item_t;
 
-typedef int ht_hash_func_t(const void *key, int capacity);
+typedef uint32_t ht_hash_func_t(const void *key);
 typedef int ht_cmp_func_t(const void *self, const void *other);
 struct ht_data {
     int capacity; // always a power of 2
@@ -38,12 +39,13 @@ ht_t *ht_retain(ht_t *self);
 void ht_clear(ht_t *self);
 int ht_length(ht_t *self);
 ht_item_t *ht_get(const ht_t *self, const void *key);
+ht_item_t *ht_get_hashed(const ht_t *self, const void *key, uint32_t hash); // For many tables with the same hash_func
 void *ht_set(ht_t *self, const void *key);
 void ht_unset(ht_t *self, const void *key);
 
 // default hash and keycmp
 int ht_keycmp(const void *self, const void *other);
-int ht_hash(const void *key, int capacity);
+uint32_t ht_hash(const void *key);
 
 // item pointer math
 #define HT_ITEM_ADD(data, item, delta) ((ht_item_t *)((char *)(item) + HT_ITEM_SIZE(data) * (delta)))

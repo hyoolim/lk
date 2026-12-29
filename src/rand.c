@@ -6,12 +6,7 @@
 // private func - see below for real impl
 static void init_genrand(lk_rand_t *self, unsigned long s);
 static unsigned long genrand_int32(lk_rand_t *self);
-
-// static long genrand_int31(lk_rand_t *self);
 static double genrand_real1(lk_rand_t *self);
-/* static double genrand_real2(lk_rand_t *self);
-static double genrand_real3(lk_rand_t *self);
-static double genrand_res53(lk_rand_t *self); */
 
 // ext map
 static void alloc_rand(lk_obj_t *self, lk_obj_t *parent) {
@@ -171,32 +166,9 @@ static unsigned long genrand_int32(lk_rand_t *self) {
     return y;
 }
 
-// generates a rand num on [0,0x7fffffff]-interval
-/* static long genrand_int31(lk_rand_t *self) {
-    return (long)(genrand_int32(self)>>1);
-} */
-
 // generates a rand num on [0,1]-real-interval
 static double genrand_real1(lk_rand_t *self) {
     return (double)genrand_int32(self) * (1.0 / 4294967295.0);
 
     // divided by 2^32-1
 }
-
-// generates a rand num on [0,1)-real-interval
-/* static double genrand_real2(lk_rand_t *self) {
-    return genrand_int32(self)*(1.0/4294967296.0);
-    * divided by 2^32 *
-} */
-
-// generates a rand num on (0,1)-real-interval
-/* static double genrand_real3(lk_rand_t *self) {
-    return (((double)genrand_int32(self)) + 0.5)*(1.0/4294967296.0);
-    * divided by 2^32 *
-} */
-
-// generates a rand num on [0,1) with 53-bit resolution
-/* static double genrand_res53(lk_rand_t *self) {
-    unsigned long a=genrand_int32(self)>>5, b=genrand_int32(self)>>6;
-    return(a*67108864.0+b)*(1.0/9007199254740992.0);
-}  */

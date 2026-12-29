@@ -49,9 +49,6 @@ void lk_object_set(lk_obj_t *parent, const char *k, lk_obj_t *v) {
     lk_vm_t *vm = LK_VM(parent);
     lk_str_t *k_kc = lk_str_new_from_cstr(vm, k);
     lk_obj_setslot(parent, LK_OBJ(k_kc), vm->t_obj, v);
-    /*
-    lk_obj_setslot(v, LK_OBJ(vm->str_type), vm->t_str, LK_OBJ(k_kc));
-    */
 }
 
 void lk_global_set(const char *k, lk_obj_t *v) {

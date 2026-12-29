@@ -315,13 +315,6 @@ lk_vm_t *lk_vm_new(void) {
 void lk_vm_free(lk_vm_t *self) {
     lk_gc_free_all(self->gc);
     mem_free(self);
-
-    /*
-    fprintf(stderr, "allocsize: %i\n", mem_alloc_count());
-    fprintf(stderr, "alloctotal: %i\n", mem_alloc_total());
-    fprintf(stderr, "allocpeak: %i\n", mem_alloc_peak());
-    fprintf(stderr, "allocused: %i\n", mem_alloc_used());
-    */
 }
 
 // update
@@ -799,11 +792,6 @@ prevscope:
     // take the scope and use as args for msg
     case LK_SCOPETYPE_APPLY:
     apply:
-        /*
-        msg = LK_INSTR(lk_scope_stack_pop(self));
-        msgn = LK_STRING(msg->v);
-        recv = r = lk_scope_stack_pop(self);
-        */
         recv = r = lk_scope_stack_pop(self);
 
         if (LK_OBJ_ISINSTR(recv)) {

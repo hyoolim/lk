@@ -159,12 +159,6 @@ void lk_gc_resume(lk_gc_t *self) {
 
 void lk_gc_mark(lk_gc_t *self) {
     if (self->isrunning) {
-        /*
-        printf("marking! - unused: %i, pending: %i, used: %i\n",
-        lk_objgroup_size(self->unused),
-        lk_objgroup_size(self->pending),
-        lk_objgroup_size(self->used));
-         */
         for (int i = 0; i < 30000 || self->is_asked; i++) {
             if (self->pending->first == NULL) {
                 lk_gc_sweep(self);
@@ -181,11 +175,7 @@ void lk_gc_sweep(lk_gc_t *self) {
         lk_vm_t *vm = LK_VM(self);
         struct lk_objgroup *unused = self->unused;
         struct lk_rsrcchain *rsrc = vm->rsrc;
-        /*
-        printf("sweeping! - unused: %i, used: %i\n",
-        lk_objgroup_size(self->unused),
-        lk_objgroup_size(self->used));
-         */
+
         lk_gc_mark_obj_pending(LK_OBJ(vm->currscope));
 
         for (; rsrc != NULL; rsrc = rsrc->prev) {

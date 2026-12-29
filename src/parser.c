@@ -185,13 +185,7 @@ typedef READFUNC(readfunc_t);
 #define NEWLINE "\n\r"
 #define SPACE " \t\f\v"
 #define WS SPACE NEWLINE
-#define LISTSEP ";"
-#define EXPRSEP ";"
 
-// instr type conversion
-#define SCOPE2APPLY(type) ((type) - LK_INSTRTYPE_SCOPEMSG + LK_INSTRTYPE_APPLYMSG)
-
-//
 static lk_str_t *getbinaryop(lk_parser_t *self, lk_str_t *op) {
     ht_item_t *item = ht_get(self->binaryops, op);
     return item != NULL ? HT_ITEM_VALUE(lk_str_t *, item) : op;
@@ -410,23 +404,10 @@ static READTOKENFUNC(readtoken_comment) {
 static READTOKENFUNC(readtoken_word) {
     int lastpos = self->textpos;
 
-    // if(ISCURR(self, "?")) CHARNEXT(self);
     if (ISCURR(self, ALPHA)) {
         CHARNEXT(self);
         CHARNEXTWHILE(self, LETTER);
-        /*
-        while(ISCURR(self, LETTER " ")) {
-            if(ISCURR(self, " ")) {
-                CHARNEXT(self);
-                if(ISNOTCURR(self, LETTER)) {
-                    CHARPREV(self);
-                    break;
-                }
-            } else {
-                CHARNEXT(self);
-            }
-        }
-        */
+
         if (ISCURR(self, "=!?"))
             CHARNEXT(self);
 
@@ -584,7 +565,6 @@ static READTOKENFUNC(readtoken_num) {
 }
 
 static void readtoken(lk_parser_t *self) {
-    // int oldline = self->line;
     int lastpos = self->textpos;
     tokentype_t type = NONE;
 
@@ -1061,7 +1041,6 @@ lk_instr_t *lk_parser_getmore(lk_parser_t *self) {
         (instr->next = lk_instr_new_more(self))->prev = instr;
         first = applymacros(self, first);
 
-        // printf("<<< "); lk_instr_print(first); printf("\n");
         if (self->isterminated)
             goto done;
 
@@ -1118,16 +1097,6 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
 
         } else if (it->type == LK_INSTRTYPE_APPLY || it->type == LK_INSTRTYPE_LIST) {
             it->v = LK_OBJ(applymacros(self, LK_INSTR(it->v)));
-            /*
-        } else if(it->type == LK_INSTRTYPE_SCOPEMSG
-               && vec_str_cmp_cstr(VEC(it->v), ".") == 0) {
-            lk_instr_t *msg = it->next;
-            if(msg != NULL && msg->type == LK_INSTRTYPE_APPLYMSG) {
-                msg->type = LK_INSTRTYPE_SELFMSG;
-                if((msg->prev = it->prev) != NULL) msg->prev->next = msg;
-                else first = msg;
-            }
-            */
 
         } else if (it->type == LK_INSTRTYPE_APPLYMSG &&
                    (vec_str_cmp_cstr(VEC(it->v), ":") == 0 || vec_str_cmp_cstr(VEC(it->v), "=") == 0 ||

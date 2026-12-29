@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""Checks that a replay shows what really would have happened.
+
+Makes random programs and random sessions, and works out what should happen with a small model that's written here. It
+always starts from the beginning and does one step after the other, without looking at how Link does it. Then it asks
+Link in many ways: recording it live, replaying the recording, and going back in it, with other code, without a step,
+with one more and so on, in any order. So a shortcut in Link, such as starting from a saved state, gets caught if it
+changes anything.
+
+What programs do inside a step comes from tests/model/model.py.
+
+Usage: replay.py path/to/lk path/to/stdlib [seed] [count]
+"""
+import os
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ProcessPoolExecutor
+
+from sessions import *
+
+
+def step_text(step, is_old=False):
+    name = Writer2(True).code(step.what, 0) if is_old and step.kind == 'run' else step.name
+    title = f'{step.kind} {step.time!r}{" " if name else ""}{name}\n'
+
+    if step.kind == 'code':
+        title += indent(step.what.old_text if is_old else step.what.text)
+    if step.kind == 'reply':
+        title += indent('\n' + step.what[1] + '\n')
+
+    if step.refused:
+        title += f'refused {step.refused}\n'
+
+    return title + ''.join(f'ask {number} GET {address}\n' for number, address in step.asks)
+
+
+def indent(text):
+    return ''.join(f'    {line}\n' for line in text[:-1].split('\n'))
+
+
+def output_text(printed, error):
+    lines = printed.split('\n')
+    rest = lines.pop()
+    return ''.join(f'> {line}\n' for line in lines) + (f'| {rest}\n' if rest else '') + (f'! {error}\n' if error else '')
+
+
+def recording_text(case, with_output=True, is_old=False):
+    web = 'web https://x.com\n' if case.has_web else ''
+    text = f'gibo {1 if is_old else 2}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(case.program.old_text if is_old else case.program.text)
+
+    for step, output in zip(case.steps, case.outputs):
+        text += step_text(step, is_old) + (output_text(*output) if with_output else '')
+
+    return text
+
+
+# Asks Link. Each case prints what it finds, and the model says what that should be
+DRIVER = '''
+plain := { host | host.none }
+drawing := { host | host.after { host.print('# ' ++ host.get('x1').toString ++ Newline) }; host.none }
+count_from_1 := { | f := VirtualMachine._retrieve('number from'); f(0); Nil }
+code_of := { v |
+    v.is?(List) ? { '[' ++ v.map { i | code_of(i) }.join(', ') ++ ']' } ! { v.toCode }
+}
+
+# Does the steps like lk record, and gives the same text
+live := { text, language |
+    r := Replay.parse(text)
+    printed := []
+    out := { t | printed.push!(t); Nil }
+    session := Nil
+    result := [Replay.header(r.program, r.code, r.seed, r.access)]
+    make_web := { |
+        access := r.access
+        count := 0
+        send := { request | count += 1; asks.push!(Replay.request(count, request)); count }
+        SCOPE
+    }
+    asks := []
+    count_from_1()
+    stopped := False
+    r.steps.each { s |
+        stopped ? Nil ! {
+            printed.clear!
+            asks.clear!
+            s.asks.clear!
+            result.push!(Replay.step_text(s))
+            error := Replay.attempt { |
+                s.kind == 'start' ? { session = Replay.start(r.seed, s.time, r.code, _retrieve('out'), language, r.access.nil? ? Nil ! { make_web() }) } ! {
+                    s.refused.nil?.not? ? { session.skip(s) } ! { s.kind == 'click' ? { session.click(s.name, s.time) } ! {
+                        s.kind == 'code' ? {
+                            problem := session.problem_with(s.block)
+                            problem.nil? ? Nil ! { raise('problem ' ++ problem) }
+                            session.change(s.block, s.time)
+                        } ! { session.step(s) }
+                    } }
+                }
+            }
+            result.push!(asks.join ++ Replay.output(printed.join, error))
+            error.nil? ? Nil ! { stopped = True }
+        }
+    }
+    result.join
+}
+
+# What it prints with other code
+other := { text, code, language |
+    r := Replay.parse(text)
+    printed := []
+    count_from_1()
+    result := Replay.again(r, r.program, code, { t | printed.push!(t); Nil }, { s | }, language)
+    write(printed.join)
+    writeLine(Newline, result.nil? ? 'the end' ! { (result % Newline).at(0) })
+}
+
+# What it says about a recording that has all of that
+again := { text, language |
+    r := Replay.parse(text)
+    count_from_1()
+    result := Replay.again(r, r.program, r.code, { t | Nil }, { s | }, language)
+    result.nil? ? 'the same' ! result
+}
+show := { p, names |
+    problem := p.problem
+    problem.nil?.not? ? { writeLine(problem) } ! {
+        write(p.printed)
+        writeLine('names ', p.names.join(' '))
+        names.each { n | writeLine(n, ' = ', code_of(p.get(n))) }
+        writeLine('kept ', p.kept.sort.join(' '))
+    }
+    writeLine('broken ', p.broken.map { b | b.toString }.join(' | '))
+    writeLine('late ', p.pending.join(' | '))
+    writeLine('steps ', p.steps.map { s | s.name }.join(' | '))
+    writeLine('missed ', p.missed.join(' '))
+}
+'''
+
+
+def driver_of(cases):
+    text = DRIVER
+
+    for i, case in enumerate(cases):
+        plain = recording_text(case, False, case.is_old)
+        language = f"_retrieve('{'drawing' if case.draws else 'plain'}')"
+        text += f"part{i} := {{ |\nrecording := {quote(plain)}\ntold := live(recording, {language})\nwriteLine('=== live')\nwrite(told)\n"
+        text += "writeLine('=== again')\nwriteLine(again(told, " + language + "))\npast := Replay.past(recording, " + language + ")\n"
+        text += f"writeLine('=== 0')\nshow(past, {names_text(case.names)})\n"
+
+        for n, (code, _, names) in enumerate(case.questions):
+            text += f"past_{n + 1} := {code}\n"
+        if case.is_old and not case.error:
+            text += f"writeLine('=== old')\nwriteLine(again({quote(recording_text(case, True, True))}, {language}))\n"
+        if case.other:
+            text += f"writeLine('=== other')\nother(recording, {quote(case.other.text)}, {language})\n"
+        for n in case.order:
+            code, _, names = case.questions[n]
+            text += f"writeLine('=== {n + 1}')\nshow(past_{n + 1}, {names_text(names)})\n"
+
+        # Asking changes nothing about the first one
+        text += f"writeLine('=== last')\nshow(past, {names_text(case.names)})\n"
+        text += f"}}\nwriteLine('====== {i}')\nfailed{i} := Replay.attempt {{ part{i}() }}\n"
+        text += f"failed{i}.nil? ? Nil ! {{ writeLine('=== failed'); writeLine(failed{i}) }}\n"
+
+    return text
+
+
+def names_text(names):
+    return '[' + ', '.join(quote(n) for n in names) + ']'
+
+
+# The words in the errors of Link may change, and so can the lines
+def simplify(text):
+    lines = []
+
+    for line in text.split('\n'):
+        is_error = line.startswith('! ')
+        head, message = '! ' if is_error else '', line[2:]
+
+        if line.startswith(FILE + ' stopped at '):
+            # The name of a step can have a colon in it too
+            for end in ("': ", ' the end: ', ' the start: ', 'the change at the end: '):
+                if end in line:
+                    head, message = line.split(end, 1)
+                    head += end
+                    is_error = True
+                    break
+            else:
+                head, message = line.split(': ', 1)
+                head, is_error = head + ': ', True
+        if is_error:
+            message = message.split(' (line ')[0]
+            line = head + (message if message in OURS else OTHER)
+        lines.append(line)
+
+    return '\n'.join(lines)
+
+
+OURS = ['below'] + [f'e{i}' for i in range(9)]
+
+
+def make(seed, questions=12):
+    case = Case(seed)
+    asker = Asker(case)
+    first = Outcome(case, asker.first)
+    case.names = [] if first.error else first.names()
+    case.first = first.text(case.names)
+    case.questions = []
+    case.other = case.maker.edited(case.program)
+
+    try:
+        case.other_said = replay_other(case, case.other)
+    except (TooLong, RecursionError):
+        case.other = None
+
+    if case.other and case.other.text == case.program.text:
+        case.other = None
+
+    for _ in range(questions):
+        q = asker.ask()
+        if q:
+            case.questions.append(q)
+
+    case.order = list(range(len(case.questions)))
+    case.r.shuffle(case.order)
+    return case
+
+
+def expected(case):
+    result = {'live': recording_text(case), 'again': 'the same\n', '0': case.first, 'last': case.first}
+    if case.is_old and not case.error:
+        result['old'] = 'the same\n'
+    if case.other:
+        result['other'] = case.other_said
+    result.update({str(i + 1): q[1] for i, q in enumerate(case.questions)})
+    return result
+
+
+def run(lk, lib, cases, folder, name):
+    path = os.path.join(folder, name + '.lk')
+
+    with open(path, 'w') as f:
+        f.write(driver_of(cases))
+
+    result = subprocess.run([lk, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=100)
+    parts = result.stdout.decode('latin1').split('====== ')[1:]
+    got = {}
+
+    for part in parts:
+        number, rest = part.split('\n', 1)
+        got[int(number)] = {p.split('\n', 1)[0]: p.split('\n', 1)[1] for p in rest.split('=== ')[1:]}
+
+    return got, result
+
+
+# The real commands, with the real time
+def check_commands(lk, lib, case, folder):
+    folder = tempfile.mkdtemp(dir=folder)
+    clicks = ''.join(s.name + '\n' for s in case.steps if s.kind in ('click', 'do'))
+
+    with open(os.path.join(folder, FILE), 'w') as f:
+        f.write(case.program.text)
+
+    def command(*args):
+        return subprocess.run([lk, '-l', lib, *args], input=clicks.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, cwd=folder)
+
+    recorded = command('record', FILE)
+    replayed = command('replay', FILE.replace('.lk', '.gibo'))
+    problem = replayed.stderr.decode('latin1')[-600:] if replayed.returncode else ''
+    return recorded.stdout.decode('latin1') + 'exit 0\n', replayed.stdout.decode('latin1') + problem + f'exit {replayed.returncode}\n'
+
+
+def check(lk, lib, seeds, folder):
+    cases = [make(s) for s in seeds]
+    got, result = run(lk, lib, cases, folder, str(seeds[0]))
+    problems = []
+
+    for i, case in enumerate(cases):
+        mine = got.get(i, {})
+
+        for name, should in expected(case).items():
+            did = mine.get(name, '(did not run) ' + mine.get('failed', result.stderr.decode('latin1')[-600:]))
+
+            if simplify(did) != simplify(should):
+                problems.append((seeds[i], case, name, should, did))
+                break
+    for seed, case in list(zip(seeds, cases))[:3]:
+        recorded, replayed = ('', '') if case.has_web else check_commands(lk, lib, case, folder)
+
+        if recorded != replayed:
+            problems.append((seed, case, 'commands', recorded, replayed))
+
+    return problems, sum(len(c.questions) for c in cases)
+
+
+WHAT = {
+    'live': 'doing it live',
+    'again': 'replaying it',
+    'old': 'replaying it as a gibo 1',
+    'other': 'replaying it with the code at the end',
+    'commands': 'lk record and lk replay',
+    '0': 'its past',
+    'last': 'its past, asked again',
+}
+
+
+# Runs in a process of its own, which can't send back what has functions in it
+def check_group(work):
+    sys.setrecursionlimit(10000)
+    problems, asked = check(*work)
+    return [(p[0], describe(p)) for p in problems], asked
+
+
+def describe(problem):
+    seed, case, name, should, did = problem
+    a, b = should.split('\n') + [''], did.split('\n') + ['']
+    same = lambda x, y: simplify(x) == simplify(y)
+    line = next((n for n, (x, y) in enumerate(zip(a, b)) if not same(x, y)), min(len(a), len(b)) - 1)
+    what = WHAT.get(name)
+
+    # A past can come from another one
+    if not what:
+        what = case.questions[int(name) - 1][0]
+        while what.startswith('past_'):
+            number, rest = what[5:].split('.', 1)
+            what = case.questions[int(number) - 1][0] + '.' + rest
+    return (f'FAILED: program {seed}\n    expected: {a[line]}\n    but got:  {b[line]}\n    on line {line + 1} of {what}\n'
+        + recording_text(case) + (case.other.text if name == 'other' else ''))
+
+
+def main():
+    lk, lib = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+    seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
+    count = int(sys.argv[4]) if len(sys.argv) > 4 else 200
+    sys.setrecursionlimit(10000)
+    seeds = [seed * 1000000 + i for i in range(count)] if seed < 1000000 else [seed + i for i in range(count)]
+    groups = [seeds[i:i + 10] for i in range(0, count, 10)]
+    failed, asked = [], 0
+
+    with tempfile.TemporaryDirectory() as temporary:
+        folder = os.environ.get('REPLAY_OUT') or temporary
+
+        with ProcessPoolExecutor(os.cpu_count()) as pool:
+            for problems, questions in pool.map(check_group, [(lk, lib, g, folder) for g in groups]):
+                failed += problems
+                asked += questions
+
+    for problem in failed[:3]:
+        print(problem[1])
+
+    if failed:
+        print(f'{len(failed)} of {count} programs failed: {[p[0] for p in failed][:40]}')
+        sys.exit(1)
+
+    print(f'Replay: {count} programs with seed {seed} and {asked} other pasts of them were as they should be')
+
+
+if __name__ == '__main__':
+    main()

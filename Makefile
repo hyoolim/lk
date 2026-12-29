@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model fuzz gc install stdlib clean
+.PHONY: all build test model replay fuzz gc install stdlib clean
 
 all: build
 
@@ -15,6 +15,10 @@ test:
 # Compares random programs with a model of Link, which also runs in the tests. SEED=2 COUNT=5000 tries more of them
 model:
 	python3 tests/model/model.py build/$(PRESET)/lk stdlib $(or $(SEED),1) $(or $(COUNT),400)
+
+# Compares replays and other pasts of random programs with what should happen, which also runs in the tests
+replay:
+	python3 tests/replay/replay.py build/$(PRESET)/lk stdlib $(or $(SEED),1) $(or $(COUNT),400)
 
 # Tries to crash it. SEED=2 does something else
 fuzz:

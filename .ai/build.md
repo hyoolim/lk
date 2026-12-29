@@ -11,6 +11,8 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 `tests/model/model.py` writes random programs and compares what they print with a small model of Link in Python. It says what calls, blocks, variables, `return`, `leave`, `rescue`, loops and methods should do without looking at the C code. The tests run 400 programs, and `make model SEED=2 COUNT=5000` runs others. If Link changes on purpose, the model has to change too.
 
+`tests/replay/replay.py` does the same for [record and replay](../docs/record-and-replay.md). It makes random sessions, works out from the start what should happen, and compares that with recording, replaying, and changed pasts of them (`at`, `with`, `without`, `add`, `formerly` and so on). `make replay SEED=2 COUNT=2000` runs others, and `SEED=2000016 COUNT=1` only the program with that number. After a change to `Replay.lk`, `Past.lk` or `CodeChange.lk`, run a few thousand with `PRESET=release`.
+
 `make fuzz PRESET=asan` calls the methods written in C with odd arguments and parses broken code, to find crashes. CI runs it too. New native types need a line in `RECEIVERS` in `tests/fuzz/fuzz.py`.
 
 `make gc PRESET=asan` runs the language tests while the garbage collector works at bad moments, to find objects that are used after they're gone. CI runs it too. To look into one test, set `LK_GC_FULL=97` (collects everything every 97 instructions) and run it with the `asan` build.

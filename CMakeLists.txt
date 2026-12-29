@@ -143,6 +143,12 @@ if(Python3_FOUND)
         NAME model
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/model/model.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib
     )
+
+    # The same for recordings, replays and pasts
+    add_test(
+        NAME replay
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/replay.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib 1 60
+    )
 endif()
 
 # Commands (lk record and lk replay)

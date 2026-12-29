@@ -6,3 +6,4 @@ stdlib/*/*.so
 stdlib/*/*.o
 tmp
 extra/ext/+build
+__pycache__

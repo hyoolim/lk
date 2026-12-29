@@ -13,9 +13,15 @@ void lk_obj_type_init(lk_vm_t *vm) {
     o->o.view->size = sizeof(lk_obj_t);
     vec_ptr_push(o->o.view->ancestors = vec_ptr_alloc(), o);
     o->o.view->type = o;
+    o->o.view->native = o;
 }
 
 static vec_t *get_ancestors(lk_obj_t *self);
+
+// Some types made in C only have slots like any other object
+static bool has_data(lk_obj_t *self) {
+    return self->o.view->size > sizeof(lk_obj_t);
+}
 
 // ext map - funcs
 static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *local);
@@ -272,6 +278,8 @@ lk_obj_t *lk_obj_alloc_type(lk_obj_t *parent, size_t s) {
     lk_view_t *tag = view_new(parent->o.view, vm);
 
     tag->parent = parent;
+    tag->native = self;
+    tag->native_parent = parent->o.view->native;
     tag->size = s;
     tag->type = self;
     self->o.vm = vm;
@@ -396,6 +404,10 @@ void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
 
     if (parent == self || lk_obj_isa(parent, self))
         lk_vm_raise_cstr(VM, "Cannot have itself as a parent");
+
+    // C reads the data of a List where a List is needed, and it can't be added later
+    if (has_data(parent) && !lk_obj_has_data_of(self, parent->o.view->native))
+        lk_vm_raise_cstr(VM, "Cannot add %s to %s", lk_check_describe(parent), lk_check_describe(self));
 
     if (LK_OBJ_OWNSVIEW(self) && LK_OBJ_HASPARENTS(self)) {
         parents = vec_clone(LK_OBJ_PARENTS(self));
@@ -633,6 +645,10 @@ static lk_cfunc_t *lk_obj_setcfunc(lk_obj_t *self, const char *name, lk_cfunc_lk
     lk_vm_t *vm = LK_VM(self);
     lk_str_t *nameobj = lk_str_new_from_cstr(vm, name);
     lk_cfunc_t *cfuncobj = lk_cfunc_new(vm, cfunc, 0, 0);
+
+    if (has_data(self))
+        cfuncobj->native = self->o.view->native;
+
     struct lk_slot *slot = lk_obj_getslot(self, LK_OBJ(nameobj));
 
     if (slot != NULL) {

@@ -51,9 +51,8 @@ ARGUMENTS = [
     "SCOPE", "String", "Integer", "Error.new", "Vector.new.insert!(0, 99)",
 ]  # fmt: skip
 
-# These change files, never end, or go somewhere else. also and import can still give an object methods that need
-# data that it doesn't have
-SKIPPED = {"also", "import", "delete!", "move!", "leave", "redo", "retry", "sleep"}
+# These change files, never end, or go somewhere else
+SKIPPED = {"delete!", "move!", "leave", "redo", "retry", "sleep"}
 REGISTRATION = r'lk_obj_set_cfunc_\w+\(\s*(?:vm->t_)?(\w+),\s*"([^"]+)",\s*\w+((?:,\s*[^,;]+?)*),\s*NULL\)'
 
 PIECES = [

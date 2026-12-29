@@ -18,6 +18,7 @@ struct lk_func {
 struct lk_cfunc {
     struct lk_common o;
     struct lk_commonfunc cf;
+    lk_obj_t *native; // The type whose data it reads, or NULL if it runs on anything
     enum { LK_CFUNC_CC_LK, LK_CFUNC_CC_CRETURN, LK_CFUNC_CC_CVOID } cc;
     union {
         lk_cfunc_lk_t *lk;

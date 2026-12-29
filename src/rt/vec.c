@@ -563,6 +563,13 @@ vec_t *vec_str_alloc_from_file(FILE *stream) {
         if ((size = ftell(stream)) >= 0 && size <= MAX_CAPACITY && fseek(stream, 0, SEEK_SET) == 0) {
             vec_t *self = vec_alloc(sizeof(uint8_t), (int)size);
             self->length = self->buf->used = (int)fread(self->first, 1, size, stream);
+
+            // On macOS this is where a directory fails
+            if (ferror(stream)) {
+                vec_free(self);
+                return NULL;
+            }
+
             return self;
         }
     }

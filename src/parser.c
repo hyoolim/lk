@@ -1153,7 +1153,7 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
                 args->v = LK_OBJ(name);
 
                 // var[] /: @[Object ] /= @[1 ] -> := @['var' Object 1 ], and the same with /:=
-                if (nextop != NULL && nextop->type == LK_INSTRTYPE_APPLYMSG &&
+                if (nextop != NULL && nextop->type == LK_INSTRTYPE_APPLYMSG && has_args(nextop->next) &&
                     (vec_str_cmp_cstr(VEC(nextop->v), "=") == 0 || vec_str_cmp_cstr(VEC(nextop->v), ":=") == 0)) {
                     lk_instr_t *a, *nextargs = nextop->next;
 
@@ -1180,7 +1180,7 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
                 args->v = LK_OBJ(name);
 
                 // foo@name : Type = val → foo :=(APPLYMSG) @['name' Type val]
-                if (nextop != NULL && nextop->type == LK_INSTRTYPE_APPLYMSG &&
+                if (nextop != NULL && nextop->type == LK_INSTRTYPE_APPLYMSG && has_args(nextop->next) &&
                     vec_str_cmp_cstr(VEC(nextop->v), "=") == 0) {
                     lk_instr_t *a, *nextargs = nextop->next;
 

@@ -53,6 +53,15 @@ Z := Object.new.also(X)
 .test('parents in two orders', error { Z.also(Y) }, 'Cannot add a parent that orders its own parents in another way')
 .test('still has the old one', [Z.is?(X), Z.is?(Y)], [True, False])
 
+# C reads the data of lists and text, which other objects don't have
+.test('list added to an object', error { Object.new.also([1, 2]) }, 'Cannot add a List to an Object')
+.test('list added to a text', error { 'abc'.also(List) }, "Cannot add the type List to 'abc'")
+size := { o | o.do { .count := Sequence@size }; o.count }
+.test('method of a list on an object', error { size(Object.new) }, "an Object doesn't have the data that this needs")
+Stack := List.with { .top := { | .at(-1) } }
+Named := Object.new.do { .name := 'numbers' }
+.test('types that extend a list', [Stack.new.push!(4).top, [1, 2].also(Named).push!(3).name], [4, 'numbers'])
+
 # Retry goes back to the start of the call and not to what's before it
 count := 0
 again := { | again = { | 1 }; retry }
@@ -61,6 +70,7 @@ count += 1; again
 
 # Code
 .test('sign that assigns', parse('=x()'), '= needs a name before it and a value after it')
+.test('sign before a definition', parse('=(y := 1) + 2'), '= needs a name before it and a value after it')
 .test('assign to an empty call', parse('x() = 1'), 'Cannot assign to a call without arguments')
 .test('character at the end', parse('x := 0c'), 'Code ends in the middle of something')
 .test('argument without a name', error { { 1 | 2 } }, 'An argument needs a name')

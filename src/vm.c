@@ -476,6 +476,11 @@ lk_scope_t *lk_vm_eval_str(lk_vm_t *self, const char *code) {
 static void call_cfunc(lk_vm_t *vm, lk_scope_t *self, lk_cfunc_t *cf, lk_scope_t *args) {
     lk_obj_t *recv = args->receiver;
     int argc = args->argc;
+
+    // import and @ can bring it to an object of another type
+    if (cf->native != NULL && !lk_obj_has_data_of(recv, cf->native))
+        lk_vm_raise_cstr(vm, "%s doesn't have the data that this needs", lk_check_describe(recv));
+
 #define A(i) LK_OBJ(VEC_ATPTR(&args->stack, (i)))
 
     if (cf->cc == LK_CFUNC_CC_CVOID) {
@@ -587,13 +592,17 @@ void lk_vm_check_stack(lk_vm_t *self) {
         lk_vm_raise_cstr(self, "Too many things inside of each other");
 }
 
-void lk_vm_do_eval_func(lk_vm_t *vm) {
+static void check_stack_for_call(lk_vm_t *vm) {
     lk_scope_t *inside = vm->currscope;
 
     // The call that got here is where to look for a rescue
     vm->currscope = inside->caller;
     lk_vm_check_stack(vm);
     vm->currscope = inside;
+}
+
+void lk_vm_do_eval_func(lk_vm_t *vm) {
+    check_stack_for_call(vm);
 
     lk_scope_t *self = vm->currscope;
     lk_gc_t *gc = vm->gc;

@@ -30,6 +30,7 @@ static void free_f(lk_obj_t *self) {
 static void alloc_cf(lk_obj_t *self, lk_obj_t *parent) {
     alloc_f(self, parent);
     LK_CFUNC(self)->cc = LK_CFUNC(parent)->cc;
+    LK_CFUNC(self)->native = LK_CFUNC(parent)->native;
     LK_CFUNC(self)->cfunc = LK_CFUNC(parent)->cfunc;
 }
 

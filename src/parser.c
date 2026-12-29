@@ -842,6 +842,10 @@ static READFUNC(readunaryop) {
 
         // /arg[] -> /arg[]
         if (vec_str_cmp_cstr(VEC(tok), ".") == 0) {
+            // Like in 1..3
+            if (arg->v == NULL || !LK_OBJ_ISTYPE(arg->v, VM->t_str))
+                lk_vm_raise_cstr(VM, "A dot needs a name after it");
+
             arg->type = LK_INSTRTYPE_SELFMSG;
 
             // +arg[] -> arg[] /+[]

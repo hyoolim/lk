@@ -64,6 +64,9 @@ Check.extend {
             # It's changed by something like +=, which can turn a whole
             # number into another one
             .has_steps := False
+
+            # The value itself in a list, for what a recorded program is given
+            .live := Nil
         }
     }
     Param := Object.with { .init! := { .name, .type, .is_self, .is_rest, .parts | } }
@@ -150,6 +153,8 @@ Check.extend {
         Boolean | String | toString toCode
         Function | List | signature
         Function | Integer | minimum_argument_size maximum_argument_size
+        Replay | Integer | random
+        Replay | Nil | write writeLine
     '
     result_types := Map.new
     (results % Newline).each { line |
@@ -172,28 +177,6 @@ Check.extend {
 
     # Methods that run a block with other names in front of it
     openers := set_of(words_in('with in move_with move_in page part tree style inline element keyframes shortcut custom output'))
-
-    # The words that lk record adds. The ones with SELF as their result
-    # give something that isn't known.
-    recording_words := '
-        on := { name : String, action : Function | action() }
-        on += { kind : Object, action : Function | action() }
-        every := { seconds : Number, action : Function | action() }
-        formerly := { name : String, block : Function | block() }
-        always := { name : String, test : Function | test() }
-        never := { name : String, test : Function | test() }
-        eventually := { name : String, test : Function | test() }
-        now := { | SELF }
-        random := { limit : Integer | 1 }
-        write := { args... | Nil }
-        writeLine := { args... | Nil }
-        past := { | SELF }
-        Request := Web.Request
-        Reply := Web.Reply
-        secret := { name : String | SELF }
-        fetch := { url : String, action : Function | action() }
-        fetch += { request : Request, action : Function | action() }
-    '
 
     # What's in the built-in types
     slot_sets := Map.new
@@ -795,6 +778,7 @@ Check.extend {
             }
             if (d.is_dirty || (has_setters && has_movers)) { return(Nil) }
             if (d.is_busy) { return(Nil) }
+            if (!d.live.nil?) { return(type_of_given(d, args)) }
             if (d.known.nil? ? True ! { d.known.at(1) != round }) {
                 d.is_busy = True
                 found := Nil
@@ -822,6 +806,18 @@ Check.extend {
             } else if (known.kind == 'the') {
                 if (is_shape(known.of)) { a(known.of) }
             }
+        }
+        type_of_given := { d, args |
+
+            # The program changed it
+            if (d.values.size > 0) { return(Nil) }
+            value := d.live
+            if (value.at(0).is?(Function)) {
+                key := 'Replay ' ++ d.name
+                return(result_types.has?(key) ? { a(result_types.at(key)) } ! Nil)
+            }
+            if (args.nil?) { return(Known.new('the', value.at(0))) }
+            if (is_shape(value.at(0))) { a(value.at(0)) }
         }
         result_of := { d, c |
             found := Nil
@@ -1636,10 +1632,17 @@ Check.extend {
                 if (!f.is_sure) { return(Nil) }
                 if (f.kind == 'def') {
                     d := f.def
-                    if (d.is_dirty || (d.type.nil?.not?) || (d.values.size == 0)) { return(Nil) }
+                    if (d.is_dirty || (d.type.nil?.not?) || (d.values.size == 0 && (d.live.nil?))) { return(Nil) }
                     if (d.cases.nil?) {
                         d.cases = d.values.map { v |
                             if (v.at(0).kind == 'function') { case_of(v.at(0), c.name) } else { return(Nil) }
+                        }
+                        if (!d.live.nil?) {
+                            if (!d.live.at(0).is?(Function)) { return(Nil) }
+                            given := []
+                            add_live_cases(d.live.at(0), given)
+                            given.each { k | k.usage = usage_of(c.name, k) }
+                            d.cases = given ++ d.cases
                         }
                     }
                     cases = cases ++ d.cases
@@ -1668,6 +1671,10 @@ Check.extend {
         live_case := { f |
             max := f.maximum_argument_size
             Case.new(f.minimum_argument_size, max > 1000 ? Nil ! max, f.signature.map { s | [s.check] }, Nil, f.signature.map { s | s.name })
+        }
+        usage_of := { name, k |
+            names := k.names.map { n | n ++ (k.max.nil? && (n == k.names.last) ? '...' ! '') }
+            name ++ (names.size == 0 ? '' ! { '(' ++ names.join(', ') ++ ')' })
         }
         add_live_cases := { value, cases |
             value.is?(GenericFunction) ? { value.functions.each { f | cases.push!(live_case(f)) } } ! { cases.push!(live_case(value)) }
@@ -1847,7 +1854,8 @@ Check.extend {
                 if (i < args.size && (check.nil?.not?)) {
                     if (check.size == 1) {
                         if (live_misfit(args.at(i), place, check)) {
-                            return(name ++ ' takes ' ++ with_a(check.at(0)._CLASS) ++ ', not ' ++ describe(args.at(i), type_of(args.at(i), place)))
+                            what := k.usage.nil? ? { name ++ ' takes ' } ! { k.names.at(i) ++ ' in ' ++ name ++ ' must be ' }
+                            return(what ++ with_a(check.at(0)._CLASS) ++ ', not ' ++ describe(args.at(i), type_of(args.at(i), place)))
                         }
                     } else {
                         problem := param_misfit(args.at(i), place, check.at(0), check.at(1), name)
@@ -1889,7 +1897,7 @@ Check.extend {
             if (is.nil? || (want.nil?)) { return(False) }
 
             # Some cases are about a plain value, or a type with ?
-            if (!is_plain(want)) { return(False) }
+            if (!(is_plain(want) || (is_shape(want)))) { return(False) }
             if (is.kind == 'record') { return(True) }
             if (!(is.kind == 'a' ? { is_plain(is.of) || (is_shape(is.of)) } ! False)) { return(False) }
             is.of.is?(want) || (want.is?(is.of)) ->not?
@@ -2007,7 +2015,7 @@ Check.extend {
             one == 'open' || (two == 'open') ? 'open' ! { one == 'stored' || (two == 'stored') ? 'stored' ! 'plain' }
         }
         mode_of_def := { d, i |
-            if (d.is_dirty || (d.values.size == 0)) { return(unknown_mode()) }
+            if (d.is_dirty || (d.values.size == 0 && (d.live.nil?))) { return(unknown_mode()) }
             worst := 'plain'
             d.values.each { v |
                 code := v.at(0)
@@ -2407,8 +2415,13 @@ Check.extend {
         needs_words := roots.find { r | r.at(2) ~= main } .at(1).any? { s | is_click(s) } && (main.defs.has?('on').not?) && main.is_open.not?
         if (needs_words || (words.nil?.not?)) {
             main.is_sealed = True
-            read_text('(lk record)', recording_words, Nil).defs.each { n, d |
-                if (!around.defs.has?(n)) { around.defs.set!(n, d) }
+            given := Mirror.of(Replay.words)
+            given.names.each { n |
+                if (!around.defs.has?(n)) {
+                    d := Def.new(n, around, 0)
+                    d.live = [given.get(n)]
+                    around.defs.set!(n, d)
+                }
             }
         }
         changes.each { change |
@@ -2437,7 +2450,7 @@ Check.extend {
             [world, around].each { p | p.defs.each { n, d | d.is_seen = True } }
             roots.each { i, r |
                 file = r.at(0)
-                if (!(i < main_from || (file == '(lk record)'))) {
+                if (i >= main_from) {
                     r.at(1).each { c | statement = c; look(c, r.at(2), Nil) }
                 }
             }

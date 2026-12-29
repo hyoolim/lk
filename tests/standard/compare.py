@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Compares the rules of HTML.lk with the tables at the end of the HTML standard.
+# Compares the rules in HTMLRules.lk with the tables at the end of the HTML standard.
 # Usage: compare.py path/to/lk path/to/stdlib [path/to/source]
 #
 # It isn't one of the tests, since the standard can change on any day. It lists what's different and
@@ -102,25 +102,24 @@ def read_ours(lk, stdlib):
     if done.returncode != 0:
         sys.exit(done.stdout + done.stderr)
 
-    elements, kinds, words = {}, {}, {}
+    elements, every = {}, {}
 
     for line in done.stdout.splitlines():
-        what, *cells = [cell.strip() for cell in line.split('|')]
+        what, tag, *cells = [cell.strip() for cell in line.split('|')]
 
         if what == 'element':
-            tag, categories, content, _, attributes = cells
-            pairs = [(name + ':').split(':')[:2] for name in attributes.split()]
+            categories, children, is_void = cells
             elements[tag] = {
                 'categories': set(categories.split()),
-                'children': {name.lstrip('^') for name in content.split()},
-                'attributes': dict(pairs),
+                'children': set(children.split()),
+                'is_void': is_void == 'True',
+                'attributes': {},
             }
-        elif what == 'kind':
-            kinds.update((name, cells[0]) for name in cells[1].split())
         else:
-            words[what] = set(cells[0].split())
+            attributes = elements[tag]['attributes'] if tag else every
+            attributes[cells[0]] = cells[1]
 
-    return elements, kinds, words['globals'], words['voids']
+    return elements, every
 
 
 def compare_sets(where, ours, theirs):
@@ -149,7 +148,7 @@ def compare_kinds(where, kind, value):
 
 
 def compare(ours, standard):
-    elements, kinds, our_globals, voids = ours
+    elements, every = ours
     their_elements, values = standard
     yield from compare_sets('elements', set(elements), set(their_elements))
 
@@ -168,8 +167,8 @@ def compare(ours, standard):
             item = re.sub(r'^one | content$', '', item.rstrip('*'))
             children |= {'script', 'template'} if item == 'script-supporting elements' else {item}
 
-        if (children == {'empty'}) != (tag in voids):
-            yield f'{tag}: Link says it is {"" if tag in voids else "not "}void, and the standard says {"; ".join(their["children"])}'
+        if (children == {'empty'}) != our['is_void']:
+            yield f'{tag}: Link says it is {"" if our['is_void'] else "not "}void, and the standard says {"; ".join(their["children"])}'
 
         yield from compare_sets(f'{tag}, children', our['children'], children - {'empty'})
 
@@ -180,13 +179,13 @@ def compare(ours, standard):
 
         for name, kind in sorted(our['attributes'].items()):
             if (tag, name) in values:
-                yield from compare_kinds(f'{tag}, {name}', kind or kinds.get(name, 'text'), values[tag, name])
+                yield from compare_kinds(f'{tag}, {name}', kind, values[tag, name])
 
     theirs = {name for tag, name in values if tag == ''}
-    yield from compare_sets('every element', {name for name in our_globals if not OTHER_STANDARDS.match(name)}, theirs)
+    yield from compare_sets('every element', {name for name in every if not OTHER_STANDARDS.match(name)}, theirs)
 
-    for name in sorted(our_globals & theirs):
-        yield from compare_kinds(f'every element, {name}', kinds.get(name, 'text'), values['', name])
+    for name in sorted(set(every) & theirs):
+        yield from compare_kinds(f'every element, {name}', every[name], values['', name])
 
 
 def main():

@@ -16,6 +16,7 @@ emcc -O3 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I
     --embed-file "$root/stdlib/Replay.lk@/stdlib/Replay.lk" \
     --embed-file "$root/stdlib/Language.lk@/stdlib/Language.lk" \
     --embed-file "$root/stdlib/HTML.lk@/stdlib/HTML.lk" \
+    --embed-file "$root/stdlib/HTMLRules.lk@/stdlib/HTMLRules.lk" \
     --embed-file "$root/stdlib/Web.lk@/stdlib/Web.lk" \
     --embed-file "$root/stdlib/Past.lk@/stdlib/Past.lk" \
     --embed-file "$root/stdlib/CodeChange.lk@/stdlib/CodeChange.lk" \

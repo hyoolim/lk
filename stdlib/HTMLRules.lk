@@ -1,0 +1,276 @@
+# What the elements of HTML are, what goes where, and which attributes
+# there are. It follows https://html.spec.whatwg.org as of 16 December
+# 2026. A few rules that depend on more than this are code in HTML.lk.
+#
+#   ul { is(flow); takes(li, script, template) }
+#
+#   is       the categories it's in. One that's void has no end tag
+#   takes    what can be in it, which are categories, elements, text,
+#            transparent for whatever its parent takes, or any
+#   directly the same in takes, but not inside of something transparent
+#   never    what can't be anywhere inside of it
+#   in_order what comes after what, where maybe is for at most one
+#   has      its own attributes, with = for the ones of a certain kind
+#   needs    attributes that have to be there, at least one of them
+HTML.describe {
+    html { takes(head, body); in_order(maybe(head), maybe(body)) }
+    head { takes(metadata) }
+    title { is(metadata); takes(text) }
+    base { is(metadata, void); has(href, target); needs(href, target) }
+    link {
+        is(metadata, flow, phrasing, void)
+        has(href = address, crossorigin, rel, as, media, hreflang, type = mime, sizes, imagesrcset, imagesizes)
+        has(referrerpolicy, integrity, blocking, color, disabled, fetchpriority)
+        needs(href, imagesrcset)
+        needs(rel, itemprop)
+        rel.not_with(itemprop)
+    }
+    meta {
+        is(metadata, flow, phrasing, void)
+        has(name, content, charset = ['utf-8'], media)
+        has(http_equiv = ['content-type', 'default-style', 'refresh', 'x-ua-compatible', 'content-security-policy'])
+    }
+    style { is(metadata, flow); takes(text); has(media, blocking) }
+    body {
+        takes(flow)
+        has(onafterprint, onbeforeprint, onbeforeunload, onhashchange, onlanguagechange, onmessage, onmessageerror)
+        has(onoffline, ononline, onpagehide, onpagereveal, onpageshow, onpageswap, onpopstate, onrejectionhandled)
+        has(onstorage, onunhandledrejection, onunload)
+    }
+
+    # Sections
+    all(article, section, nav, aside) { is(flow, sectioning); takes(flow) }
+    all(h1, h2, h3, h4, h5, h6) { is(flow, heading); takes(phrasing) }
+    hgroup { is(flow, heading); takes(p, h1, h2, h3, h4, h5, h6, script, template) }
+    all(header, footer) { is(flow); takes(flow); never(header, footer) }
+    address { is(flow); takes(flow); never(heading, sectioning, header, footer, address) }
+
+    # Blocks
+    all(p, pre) { is(flow); takes(phrasing) }
+    all(main, search, div) { is(flow); takes(flow) }
+    hr { is(flow, void) }
+    blockquote { is(flow); takes(flow); has(cite) }
+    ol { is(flow); takes(li, script, template); has(reversed, start, type = ['1', 'a', 'A', 'i', 'I']) }
+    all(ul, menu) { is(flow); takes(li, script, template) }
+    li { takes(flow); has(value = integer) }
+    dl { is(flow); takes(dt, dd, div, script, template) }
+    dt { takes(flow); never(header, footer, sectioning, heading) }
+    dd { takes(flow) }
+    figure { is(flow); takes(figcaption, flow) }
+    figcaption { takes(flow) }
+
+    # Text
+    a {
+        is(flow, phrasing)
+        takes(transparent)
+        never(interactive, a, tabindex)
+        has(href, target, download, ping, rel, hreflang, type = mime, referrerpolicy)
+        all(target, download, ping, rel, hreflang, type, referrerpolicy).needs(href)
+    }
+    all(em, strong, small, s, cite, abbr, code, var, samp, kbd, sub, sup, i, b, u, mark, bdi, span) {
+        is(flow, phrasing)
+        takes(phrasing)
+    }
+    q { is(flow, phrasing); takes(phrasing); has(cite) }
+    dfn { is(flow, phrasing); takes(phrasing); never(dfn) }
+    ruby { is(flow, phrasing); takes(phrasing, rt, rp) }
+    rt { takes(phrasing) }
+    rp { takes(text) }
+    data { is(flow, phrasing); takes(phrasing); has(value); needs(value) }
+    time { is(flow, phrasing); takes(phrasing); has(datetime) }
+    bdo { is(flow, phrasing); takes(phrasing); has(dir = ['ltr', 'rtl']); needs(dir) }
+    all(br, wbr) { is(flow, phrasing, void) }
+    all(ins, del) { is(flow, phrasing); takes(transparent); has(cite, datetime) }
+
+    # Pictures, video and other pages
+    picture { is(flow, phrasing); takes(source, img, script, template); in_order(source, maybe(img)) }
+    source { is(void); has(type = mime, media, src, srcset, sizes, width, height) }
+    img {
+        is(flow, phrasing, void)
+        has(alt, src, srcset, sizes, crossorigin, usemap, ismap, controls, width, height, referrerpolicy)
+        has(decoding, loading, fetchpriority)
+        needs(src, srcset)
+        sizes.needs(srcset)
+        needs(alt, "Use alt = '' if it's only there for looks")
+    }
+    iframe { is(flow, phrasing); has(src, srcdoc, name, sandbox, allow, allowfullscreen, width, height, referrerpolicy, loading) }
+    embed { is(flow, phrasing, void); has(src, type = mime, width, height); needs(src) }
+    object { is(flow, phrasing); takes(transparent); has(data, type = mime, name, form, width, height); needs(data) }
+    all(video, audio) {
+        is(flow, phrasing, media)
+        takes(directly(source, track), transparent)
+        in_order(source, track, others)
+        never(media)
+        has(src, crossorigin, preload, autoplay, loading, loop, muted, controls)
+    }
+    video { has(poster, playsinline, width, height) }
+    track { is(void); has(default, kind, label, src, srclang); needs(src) }
+    map { is(flow, phrasing); takes(transparent); has(name); needs(name) }
+    area {
+        is(flow, phrasing, void)
+        has(alt, coords, shape, href, target, download, ping, rel, referrerpolicy)
+        all(target, download, ping, rel, referrerpolicy, alt).needs(href)
+        href.needs(alt)
+    }
+
+    # Tables
+    table {
+        is(flow)
+        takes(caption, colgroup, thead, tbody, tr, tfoot, script, template)
+        in_order(maybe(caption), colgroup, maybe(thead), [tbody, tr], maybe(tfoot))
+    }
+    caption { takes(flow); never(table) }
+    colgroup { takes(col, template); has(span) }
+    col { is(void); has(span) }
+    all(tbody, thead, tfoot) { takes(tr, script, template) }
+    tr { takes(td, th, script, template) }
+    td { takes(flow); has(colspan, rowspan, headers) }
+    th { takes(flow); never(header, footer, sectioning, heading); has(colspan, rowspan, headers, scope, abbr) }
+
+    # Forms
+    form {
+        is(flow)
+        takes(flow)
+        never(form)
+        has(accept_charset = ['utf-8'], action, autocomplete = ['on', 'off'], enctype, method, name, novalidate, rel, target)
+    }
+    label { is(flow, phrasing); takes(phrasing); never(label); has(for) }
+    input {
+        is(flow, phrasing, void)
+        typed := ['text', 'search', 'tel', 'url', 'email', 'password']
+        dates := ['date', 'month', 'week', 'time', 'datetime-local']
+        numbers := ['number', 'range']
+        buttons := ['submit', 'image', 'reset', 'button']
+        has(type = [['hidden'], typed, dates, numbers, ['color', 'checkbox', 'radio', 'file'], buttons].flatten)
+        has(disabled, form, name, value)
+
+        # These only go with some types
+        with_type(['file'], accept)
+        with_type(['color'], alpha, colorspace)
+        with_type(['image'], alt, height, src, width)
+        with_type(['checkbox'], switch)
+        with_type(['checkbox', 'radio'], checked)
+        with_type(['email', 'file'], multiple)
+        with_type(['submit', 'image'], formaction, formenctype, formmethod, formnovalidate, formtarget)
+        with_type(buttons, popovertarget, popovertargetaction)
+        with_type(dates ++ numbers, max, min, step)
+        with_type(typed, maxlength, minlength, pattern, size)
+        with_type(typed ++ ['number'], placeholder)
+        with_type(typed ++ ['hidden', 'submit'], dirname)
+        with_type(typed.reject('password') ++ dates ++ numbers ++ ['color'], list)
+        with_type(typed ++ dates ++ ['number'], readonly)
+        with_type(typed ++ dates ++ ['number', 'checkbox', 'radio', 'file'], required)
+        with_type(typed ++ dates ++ numbers ++ ['hidden', 'color'], autocomplete)
+    }
+    button {
+        is(flow, phrasing)
+        takes(phrasing)
+        never(interactive, tabindex)
+        has(command, commandfor, disabled, form, formaction, formenctype, formmethod, formnovalidate, formtarget)
+        has(name, popovertarget, popovertargetaction, type = ['submit', 'reset', 'button'], value)
+    }
+    select {
+        is(flow, phrasing)
+        takes(directly(button), option, optgroup, hr, script, template, noscript, div)
+        in_order(maybe(button), others)
+        has(autocomplete, disabled, form, multiple, name, required, size)
+    }
+    selectedcontent { }
+    datalist { is(flow, phrasing); takes(phrasing, option, script, template) }
+    optgroup {
+        takes(directly(legend), option, script, template, noscript, div)
+        in_order(maybe(legend), others)
+        has(disabled, label)
+    }
+    option { takes(div, phrasing); never(interactive, datalist, object, tabindex); has(disabled, label, selected, value) }
+    textarea {
+        is(flow, phrasing)
+        takes(text)
+        has(autocomplete, cols, dirname, disabled, form, maxlength, minlength, name, placeholder, readonly, required, rows, wrap)
+    }
+    output { is(flow, phrasing); takes(phrasing); has(for = ids, form, name) }
+    progress { is(flow, phrasing); takes(phrasing); never(progress); has(value = number, max = number) }
+    meter {
+        is(flow, phrasing)
+        takes(phrasing)
+        never(meter)
+        has(value = number, min = number, max = number, low, high, optimum)
+        needs(value)
+    }
+    fieldset { is(flow); takes(legend, flow); in_order(maybe(legend), others); has(disabled, form, name) }
+    legend { takes(phrasing, heading) }
+
+    # What opens and closes, and scripts
+    details { is(flow); takes(summary, flow); in_order(maybe(summary), others); has(name, open) }
+    summary { takes(phrasing, heading) }
+    dialog { is(flow); takes(flow); has(open, closedby) }
+    script {
+        is(metadata, flow, phrasing)
+        takes(text)
+        has(src, type = script, nomodule, async, defer, crossorigin, integrity, referrerpolicy, blocking, fetchpriority)
+    }
+    noscript { is(metadata, flow, phrasing); takes(transparent); never(noscript) }
+    template {
+        is(metadata, flow, phrasing)
+        takes(any)
+        has(for = text, shadowrootmode, shadowrootdelegatesfocus, shadowrootserializable, shadowrootslotassignment)
+        has(shadowrootclonable, shadowrootcustomelementregistry)
+    }
+    slot { is(flow, phrasing); takes(transparent); has(name) }
+    canvas { is(flow, phrasing); takes(transparent); never(interactive); has(width, height) }
+
+    # What goes for every element
+    every { all(itemtype, itemref).needs(itemscope); itemid.needs(itemtype) }
+
+    # What an attribute can be, unless its element says something else.
+    # It's text for the ones that aren't here.
+    are(flag, allowfullscreen, alpha, async, autofocus, autoplay, checked, controls, customelementregistry, default)
+    are(flag, defer, disabled, formnovalidate, headingreset, inert, ismap, itemscope, loop, multiple, muted, nomodule)
+    are(flag, novalidate, open, playsinline, readonly, required, reversed, selected, shadowrootclonable)
+    are(flag, shadowrootcustomelementregistry, shadowrootdelegatesfocus, shadowrootserializable, switch)
+    are(url, cite, href, itemid)
+    are(address, action, data, formaction, poster, src)
+    are(count, height, maxlength, minlength, rowspan, width)
+    are(size, cols, colspan, rows, size, span)
+    are(integer, start, tabindex)
+    are(number, high, low, optimum)
+    are(id, id)
+    are(reference, aria_activedescendant, commandfor, for, form, list, popovertarget)
+    are(ids, aria_controls, aria_describedby, aria_details, aria_errormessage, aria_flowto, aria_labelledby, aria_owns)
+    are(ids, headers, itemref)
+    are(words, accesskey, blocking, class, itemprop, itemtype, ping, rel)
+    are(permissions, sandbox)
+    are(autofill, autocomplete)
+    are(['', 'on', 'off'], autocorrect)
+    are(['on', 'off', 'none', 'sentences', 'words', 'characters'], autocapitalize)
+    are(['any', 'closerequest', 'none'], closedby)
+    are(['limited-srgb', 'display-p3'], colorspace)
+    are(['', 'true', 'false', 'plaintext-only'], contenteditable)
+    are(['', 'anonymous', 'use-credentials'], crossorigin)
+    are(['sync', 'async', 'auto'], decoding)
+    are(['ltr', 'rtl', 'auto'], dir)
+    are(['true', 'false'], draggable)
+    are(['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'], enctype, formenctype)
+    are(['enter', 'done', 'go', 'next', 'previous', 'search', 'send'], enterkeyhint)
+    are(['auto', 'high', 'low'], fetchpriority)
+    are(['get', 'post', 'dialog'], formmethod, method)
+    are(['0', '1', '2', '3', '4', '5', '6', '7', '8'], headingoffset)
+    are(['', 'until-found', 'hidden'], hidden)
+    are(['none', 'text', 'tel', 'email', 'url', 'numeric', 'decimal', 'search'], inputmode)
+    are(['subtitles', 'captions', 'descriptions', 'chapters', 'metadata'], kind)
+    are(['lazy', 'eager'], loading)
+    are(['', 'auto', 'manual', 'hint'], popover)
+    are(['toggle', 'show', 'hide'], popovertargetaction)
+    are(['', 'none', 'metadata', 'auto'], preload)
+    are([
+        '', 'no-referrer', 'no-referrer-when-downgrade', 'same-origin', 'origin', 'strict-origin'
+        'origin-when-cross-origin', 'strict-origin-when-cross-origin', 'unsafe-url'
+    ], referrerpolicy)
+    are(['row', 'col', 'rowgroup', 'colgroup'], scope)
+    are(['open', 'closed'], shadowrootmode)
+    are(['named', 'manual'], shadowrootslotassignment)
+    are(['circle', 'default', 'poly', 'rect'], shape)
+    are(['', 'true', 'false'], spellcheck, writingsuggestions)
+    are(['', 'yes', 'no'], translate)
+    are(['soft', 'hard'], wrap)
+}

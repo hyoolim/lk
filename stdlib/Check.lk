@@ -360,15 +360,11 @@ Check.extend {
     html_elements := Nil
     is_html_element := { name |
         if (html_elements.nil?) {
-            html_elements = set_of((HTML.rules.at('elements') % Newline).map { row | (row % '|').at(0).trim })
+            html_elements = HTML.rules.at('elements')
         }
         html_elements.has?(name)
     }
-    html_voids := Nil
-    is_html_void := { name |
-        if (html_voids.nil?) { html_voids = set_of(words_in(HTML.rules.at('voids'))) }
-        html_voids.has?(name)
-    }
+    is_html_void := { name | is_html_element(name) ? { html_elements.at(name).at('void') } ! False }
     language_words := Map.new
     words_of := { language, live |
         if (language_words.at(language).nil?) { language_words.set!(language, set_of(Mirror.of(live.words).names)) }

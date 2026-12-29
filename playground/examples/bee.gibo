@@ -13,18 +13,17 @@ code
     rise := 0
     passed := 0
     
+    Hedge := type { x : Number, low : Number, high : Number }
     hedge := { x |
       low := 30 + random(110)
       high := low + gap
       wall(x, 0, 46, low)
       wall(x, high, 46, 400)
-      right := x + 46
-    
-      hit? := { b |
-        b.x + 12 > x && (b.x - 12 < right) &&
-          (b.y - 9 < low || (b.y + 9 > high))
-      }
-      SCOPE
+      Hedge { x = x, low = low, high = high }
+    }
+    hit? := { h : Hedge, b : Player |
+      b.x + 12 > h.x && (b.x - 12 < (h.x + 46)) &&
+        (b.y - 9 < h.low || (b.y + 9 > h.high))
     }
     hedges := 0.to(14).map { i | hedge(320 + i * apart) }
     
@@ -36,8 +35,8 @@ code
       bee.y += rise
     
       next := hedges.at(passed)
-      next.hit?(bee) || (bee.y < 9) ? { over('Bonk!') }
-      bee.x > (next.right + 12) ? {
+      hit?(next, bee) || (bee.y < 9) ? { over('Bonk!') }
+      bee.x > (next.x + 58) ? {
         passed += 1
         score(passed)
         passed == hedges.size ? { over('Home with the honey!') }

@@ -71,7 +71,7 @@ printf 'do\nclick 1798502408 dance' >unknown
 printf 'undo\n' >undo
 printf 'look 1\n' >look
 printf 'clear\n' >clear
-{ echo code; sed 's/^budget := .*/budget := 5_00/' "$playground/examples/expenses.lk"; } >tight
+{ echo code; sed 's/^budget := .*/budget := Money { cents = 5_00 }/' "$playground/examples/expenses.lk"; } >tight
 { echo code; sed "s/on('save')/on('keep')/" "$playground/examples/expenses.lk"; } >renamed
 { echo 'merge 1798502403.5'; tail -n +2 open; printf 'enter 1798502410 amount=2\nclick 1798502411 save\n'; } >merge
 

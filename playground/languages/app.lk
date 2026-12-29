@@ -3,6 +3,18 @@
 language := { host |
     draw := Draw(host)
     views := []
+
+    attempt_read := { kind, made |
+        rescue { e |
+            field := e._retrieve('field')
+
+            # A menu has nothing else to pick, so this is about the code
+            field.nil? || (kind._field_type(field ||| kind._fields.at(0)).is?(OneOf)) ? { raise(e) }
+            e.message
+        }
+        made.push!(kind.read { name | inputs.at(name).nil? ? Nil ! { inputs.at(name).text } })
+        Nil
+    }
     pad := { n | n < 10 ? { '0' ++ n.toString } ! { n.toString } }
 
     MonthNames := ['January', 'February', 'March', 'April', 'May', 'June', 'July',
@@ -12,6 +24,40 @@ language := { host |
     # A month is a number too, so the one before is one less
     name_of := { month | MonthNames.at(month % 12) }
     year_of := { month | month // 12 }
+
+    # What a program calls Date and Money. A date minus a date is a number
+    # of days, and money is a whole number of cents, so it always adds up.
+    Date := type { number : Integer, month : Integer, text : String, name : String }
+    Date.extend {
+        .'<=>' := { other : Date | .number <=> other.number }
+        .'+' := { days : Integer | make_date(.number + days) }
+        .'-' := { days : Integer | make_date(.number - days) }
+        .'-' += { other : Date | .number - other.number }
+        .read := { text : String |
+            result := read_date(text)
+            result.nil? ? { raise('Pick a date') }
+            result
+        }
+        .toString := { | .text }
+        .also(Comparable)
+    }
+    Money := type { cents : Integer }
+    Money.extend {
+        .'<=>' := { other : Money | .cents <=> other.cents }
+        .'+' := { other : Money | Money { cents = .cents + other.cents } }
+        .'-' := { other : Money | Money { cents = .cents - other.cents } }
+        .read := { text : String |
+            cents := read_money(text)
+            cents.nil? || ((cents ||| 0) <= 0) ? { raise('Enter an amount, such as 4.50') }
+            Money { cents = cents }
+        }
+        .toString := { | show_money(.cents) }
+        .also(Comparable)
+    }
+
+    # Programs from before there was Money use plain numbers
+    in_cents := { amount : Money | amount.cents }
+    in_cents += { amount : Integer | amount }
 
     # Days are counted from 1970. Years start in March here, so that the
     # day a leap year adds comes last.
@@ -28,7 +74,7 @@ language := { host |
         month := year * 12 + month_number
         text := year.toString ++ '-' ++ pad(month_number + 1) ++ '-' ++ pad(day)
         name := DayNames.at(number % 7) ++ ', ' ++ MonthNames.at(month_number) ++ ' ' ++ day.toString
-        SCOPE
+        Date { number = number, month = month, text = text, name = name }
     }
     day_number := { year, month, day |
         month < 3 ? { year -= 1 }
@@ -47,7 +93,6 @@ language := { host |
         }
     }
 
-    # Money is a whole number of cents, so it always adds up
     show_money := { cents |
         whole := (cents.abs // 100).toString
         grouped := ''
@@ -117,7 +162,8 @@ language := { host |
         problem := { text | draw.leaf(0, 'p', 'problem', text, 'role', 'alert') }
 
         # Looks like the price on a shelf
-        price := { cents |
+        price := { amount |
+            cents := in_cents(amount)
             parts := show_money(cents) % '.'
             sign := cents < 0 ? 2 ! 1
             group('div', 'price', ['role', 'img', 'aria-label', show_money(cents)]) {
@@ -150,7 +196,8 @@ language := { host |
         set_button := { label, value, to | draw.leaf(0, 'button', 'step', label, 'enter', value.name, 'value', to) }
 
         # A row of bars, where pressing one picks that month
-        months := { value, rows, before |
+        months := { value, amounts, before |
+            rows := amounts.map { r | [r.at(0), in_cents(r.at(1))] }
             top := rows.reduce(1) { most, r | r.at(1) > most ? { r.at(1) } ! { most } }
             group('div', 'months', []) {
                 draw.leaf(0, 'button', 'step', 'Earlier', 'enter', value.name, 'value', before)
@@ -169,7 +216,9 @@ language := { host |
         }
 
         # A row with a bar, where pressing it picks it, or lets go of it
-        meter := { value, name, cents, top |
+        meter := { value, name, amount, most |
+            cents := in_cents(amount)
+            top := in_cents(most)
             is_here := value.text == name
             group('button', is_here ? 'meter here' ! 'meter', ['enter', value.name, 'value', is_here ? '' ! { draw.clean(name) },
                 'aria-pressed', is_here ? 'true' ! 'false']) {
@@ -179,19 +228,19 @@ language := { host |
                 draw.close
             }
         }
-        day_line := { name, cents |
+        day_line := { name, amount |
             group('div', 'day', []) {
                 draw.leaf(0, 'span', 'plain', name)
-                draw.leaf(0, 'span', 'figure', show_money(cents))
+                draw.leaf(0, 'span', 'figure', show_money(in_cents(amount)))
             }
         }
-        item := { name, about, cents, id |
+        item := { name, about, amount, id |
             group('div', 'item', ['key', id]) {
                 group('div', 'plain', []) {
                     draw.leaf(0, 'span', 'item words', name)
                     draw.leaf(0, 'span', 'item note', about)
                 }
-                draw.leaf(0, 'span', 'item figure', show_money(cents))
+                draw.leaf(0, 'span', 'item figure', show_money(in_cents(amount)))
                 group('div', 'item buttons', []) {
                     draw.leaf(0, 'button', 'small button', 'Edit', 'click', 'edit=' ++ id, 'aria-label', 'Edit ' ++ draw.clean(name))
                     draw.leaf(0, 'button', 'small button', 'Delete', 'click', 'delete=' ++ id, 'aria-label', 'Delete ' ++ draw.clean(name))
@@ -210,7 +259,10 @@ language := { host |
         }
     }
 
+    inputs := Map.new
     programWords := { |
+        Date := Date
+        Money := Money
         page := { body | views.push!([body]); Nil }
 
         # Something on the page that can be typed or picked. It has a name
@@ -223,7 +275,16 @@ language := { host |
             }
             set := { value | host.enter(name, value) }
             clear := { | host.enter(name, Nil) }
+            inputs.set!(name.clone, SCOPE)
             SCOPE
+        }
+
+        # Makes a record from what's in the inputs that are named like its
+        # fields, and gives it to the block. Returns what's wrong, or Nil.
+        typed := { kind, block |
+            made := []
+            wrong := attempt_read(kind, made)
+            wrong.nil? ? { block(made.at(0)); Nil } ! { wrong }
         }
 
         # The browser enters the time zone when the page opens

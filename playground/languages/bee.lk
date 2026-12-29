@@ -1,6 +1,7 @@
 # The flying game language. The program has the rules, and this has the
 # words it's written with and what everything looks like.
 language := { host |
+    Player := type { x : Number, y : Number }
     draw := Draw(host)
     hero := Nil
     walls := []
@@ -84,7 +85,8 @@ language := { host |
     }
 
     words := { |
-        player := { x : Number, y : Number | hero = SCOPE; SCOPE }
+        Player := Player
+        player := { x : Number, y : Number | hero = Player { x = x, y = y }; hero }
         wall := { x : Number, y : Number, width : Number, height : Number |
             line := Mirror.of(SCOPE).caller.line
             walls.push!(SCOPE)

@@ -676,6 +676,7 @@ To see whether a program keeps more and more, use `collect!`, which cleans up ri
 | `HTML` | Makes pages, and checks them against the HTML standard, see [HTML](html.md) |
 | `CSS` | Makes styles, and checks their properties and values, see [CSS](css.md) |
 | `LibraryBuilder` | Builds extensions, used by `make stdlib` |
+| `DocsBuilder` | `DocsBuilder.new(folder).build` writes a page for each built-in type with its methods and what they take |
 | `MySQL` | A module for MySQL in `stdlib/MySQL`. It has to be built first, and hasn't been checked for these docs |
 
-`lk stdlib/docgen.lk folder` writes a page for each built-in type with its methods and what they take.
+`lk builddocs.lk folder` runs `DocsBuilder` from the repository.

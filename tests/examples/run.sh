@@ -64,21 +64,22 @@ for program in "$examples"/*.lk; do
     fi
 done
 
-# The pages about the library
-mkdir "$dir/pages"
-
-if ! "$lk" -l "$stdlib" "$stdlib/docgen.lk" "$dir/pages" > "$actual" 2>&1 || ! grep -q 'id="map"' "$dir/pages/List.html"; then
-    echo "docgen: failed"
-    cat "$actual"
-    failed=1
-fi
-
 # None of them has mistakes, so whatever lk check finds is a false alarm
 for program in "$examples"/*.lk; do
     "$lk" -l "$stdlib" check "$program" > "$dir/$(basename "$program").check" 2>&1 &
 done
 "$lk" -l "$stdlib" check "$extra"/[d-t]*.lk "$extra"/shootout/*.lk > "$dir/extra.check" 2>&1 &
+
+# The pages about the library, which take a while
+mkdir "$dir/pages"
+"$lk" -l "$stdlib" "$stdlib/../builddocs.lk" "$dir/pages" > "$dir/pages.out" 2>&1 &
 wait
+
+if ! grep -q '^Wrote' "$dir/pages.out" || ! grep -q 'id="map"' "$dir/pages/List.html"; then
+    echo "builddocs: failed"
+    cat "$dir/pages.out"
+    failed=1
+fi
 
 for found in "$dir"/*.check; do
     if ! grep -q '^No mistakes found' "$found"; then

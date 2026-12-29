@@ -79,9 +79,25 @@ replay 'accept' 'done	same' edited
 grep -q '^code 10' old.gibo && [ "$(grep -c '^do' old.gibo)" = 3 ] || { echo 'FAILED: the new run is not the recording'; exit 1; }
 grep -q '^text	\$32' out || { echo 'FAILED: the new run is different when it is kept'; exit 1; }
 
-# An order goes all the way around, and what's sold out can't be bought
+# With less in stock, an old step breaks the rule of the shop. The rest still
+# plays, and only the run with that code has it
 cp "$playground/examples/page.gibo" old.gibo
-replay 'click 12 Buy {"what":"beans"}' 'text	\$37, with \$4 off$'
+rm -f what
+replay '' 'done	same'
+grep -q '^broken' out && { echo 'FAILED: a rule broke that is fine'; exit 1; }
+sed "/'beans'/s/stock = 2/stock = 1/" code.lk >edited && mv edited code.lk
+replay '' 'broken	4	Oversold' edited
+[ "$(grep -c '^broken' out)" = 1 ] || { echo 'FAILED: it breaks more than once'; exit 1; }
+grep -q '^note	Broken rule at step 4, Buy beans: Oversold.' out || { echo 'FAILED: no note about the rule'; cat out; exit 1; }
+replay 'without 2' 'done	changed' edited
+grep -q '^broken' out && { echo 'FAILED: it breaks without the step'; exit 1; }
+replay 'back' 'done	same' edited
+grep -q '^broken' out && { echo 'FAILED: it breaks with the old code'; exit 1; }
+
+# An order goes all the way around, and buying what's sold out breaks a rule
+cp "$playground/examples/page.gibo" old.gibo
+replay 'click 12 Buy {"what":"beans"}' 'broken	7	Oversold'
+grep -q 'Sold out' out || { echo 'FAILED: what is sold out has a button'; exit 1; }
 replay 'click 13 Order {"is":"ready"}' 'text	Start over	new'
 replay 'click 14 Order {"is":"open"}' 'text	Your cart is empty	new'
 
@@ -157,6 +173,11 @@ save('code.lk', code.replace('page {', 'page { nope'))
 go('', 'pages 0', True)
 save('code.lk', code)
 go('without 2', 'pages 3', True)
+save('code.lk', code.replace("name = 'latte', price = 5, stock = 4", "name = 'latte', price = 5, stock = 2"))
+go('', 'pages 1', True)
+go('', 'pages 2', True)
+save('code.lk', code)
+go('', 'pages 1', True)
 END
 # A page that changes a variable while it's drawn needs every page before it
 sed 's/^    page {/    seen := 0\n    page {\n      seen += 1; p("seen ", seen)/' "$playground/examples/page.gibo" | sed "s/\"seen \"/'seen '/" >old.gibo
@@ -169,7 +190,7 @@ grep -q '^text	seen 4' out || { echo 'FAILED: a drawing that counts missed some'
 cp "$playground/examples/page.gibo" old.gibo
 "$lk" -l "$lib" many.lk >out 2>&1
 asked=$(grep -c '^asked' out)
-[ "$asked" = 10 ] || { echo 'FAILED: one Link for many runs stopped'; cat out; exit 1; }
+[ "$asked" = 13 ] || { echo 'FAILED: one Link for many runs stopped'; cat out; exit 1; }
 one_run() {
     awk -v n="$1" '$1 == "asked" { i++; next } i == n' out
 }
@@ -183,6 +204,10 @@ one_run 7 | grep -q '^text	\$19	different' || { echo 'FAILED: wrong page from st
 one_run 8 | grep -q '^text	\$18	different' || { echo 'FAILED: wrong page without step 2'; one_run 8; exit 1; }
 one_run 9 | grep -q '^stopped	page.lk stopped at the start' || { echo 'FAILED: a mistake was not found'; one_run 9; exit 1; }
 one_run 10 | grep -q '^text	\$15' || { echo 'FAILED: a mistake stays'; one_run 10; exit 1; }
+for n in 11 12; do
+    [ "$(one_run $n | grep -c '^broken	3	Oversold')" = 1 ] || { echo 'FAILED: no broken rule when other pages are asked for'; one_run $n; exit 1; }
+done
+one_run 13 | grep -q '^broken' && { echo 'FAILED: a broken rule stays'; one_run 13; exit 1; }
 
 # A page can use the elements of HTML, but only where the standard has them
 page() {
@@ -269,6 +294,11 @@ live 'text	\$9.35 over' open type2 add tight
 live "stopped	The program has no on('edit')" open edit renamed
 live 'stopped	' open wrong_delete
 live "stopped	The program has no on('dance')" open unknown
+
+# What breaks a rule is refused, and isn't in the recording
+{ cat open | sed "s/^start /    always('Only one') { expenses.size < 2 }\n&/"; } >one
+live 'stopped	Refused: Only one' one type1 type2 add
+[ "$(grep -c '^do .* Save ' saved)" = 1 ] && grep -q '^text	Tea' out || { echo 'FAILED: a refused step is still there'; exit 1; }
 live 'text	\$1,800.00 left' open look
 live 'text	\$1,800.00 left' open clear
 

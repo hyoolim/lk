@@ -180,6 +180,9 @@ Check.extend {
         on += { kind : Object, action : Function | action() }
         every := { seconds : Number, action : Function | action() }
         formerly := { name : String, block : Function | block() }
+        always := { name : String, test : Function | test() }
+        never := { name : String, test : Function | test() }
+        eventually := { name : String, test : Function | test() }
         now := { | SELF }
         random := { limit : Integer | 1 }
         write := { args... | Nil }

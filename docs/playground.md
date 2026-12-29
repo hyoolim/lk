@@ -34,6 +34,8 @@ Each kind of program has words of its own, written in Link in `playground/langua
 
 The programs themselves are recordings in `playground/examples`, so they come with clicks to replay. The expense tracker is `expenses.lk`.
 
+The shop has a [rule](record-and-replay.md#rules-that-always-hold), `always('Oversold')`. With `stock = 1` for the beans, the step that breaks it is red in the timeline, and the rest still plays. The playground marks and never refuses, since it shows what would happen.
+
 The shop records what people did, such as `Buy {"what":"latte"}`, with [actions](record-and-replay.md#actions). Every one of its buttons changes something you can see: the stock, the cart, the price, or the color of the page as an order moves along. The configuration is a [language](languages.md), so its rules are the first lines of `infra.lk`.
 
 In the bee game, the rules are the variables at the top: gravity, lift, speed and the gap between the hedges. After you change one, the same flight plays with the new rule, and the path from before stays behind it to compare.
@@ -159,7 +161,7 @@ A variable of the program wins over an element with the same name. Forms, images
 
 `playground/examples/expenses.lk` is a whole app in about 150 lines: a form, a list, totals per month and category, and a budget. It has its own page, `expenses.html`.
 
-It's kept apart from the playground because it stays running. Doing everything again for each key you type would get slow, so `playground/live.lk` keeps the program going and gets one command at a time: `open`, `do`, `undo`, `code`, `look`, `clear` and `merge`. The top of that file explains them.
+It's kept apart from the playground because it stays running. Doing everything again for each key you type would get slow, so `playground/live.lk` keeps the program going and gets one command at a time: `open`, `do`, `undo`, `code`, `look`, `clear` and `merge`. The top of that file explains them. A step that breaks a [rule](record-and-replay.md#rules-that-always-hold) is refused, and isn't in the recording.
 
 The recording is also the saved data. There's no other storage format: opening the app replays it. `merge` adds what was done on one device to what another one saved, by time, and leaves out what's already there.
 

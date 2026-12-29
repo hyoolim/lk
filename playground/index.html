@@ -42,7 +42,7 @@ button,input{font:inherit;color:inherit}
 .diff{text-decoration:underline 3px color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:.16em}
 .just{background:#ffe45c;color:#14110f;border-radius:2px;box-shadow:0 0 0 3px #ffe45c}
 .ghost{opacity:.3}.mini[hidden]{display:none}#player{display:flex;gap:12px;margin-top:10px;align-items:center}#play{min-width:84px}#track{flex:1}#caption{display:block;font-size:14px;line-height:20px;height:20px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:8px}
-#line-of-time{position:relative}#time{display:block;width:100%;height:32px;margin:0;accent-color:var(--blue)}#ticks i{position:absolute;top:22px;width:2px;height:8px;margin-left:-1px;background:var(--soft)}#ticks .gone{opacity:.35}#ticks .cut-at{background:var(--blue);height:12px;width:4px;margin-left:-2px}
+#line-of-time{position:relative}#time{display:block;width:100%;height:32px;margin:0;accent-color:var(--blue)}#ticks i{position:absolute;top:22px;width:2px;height:8px;margin-left:-1px;background:var(--soft)}#ticks .gone{opacity:.35}#ticks .broke{background:var(--bad);height:14px;width:6px;margin-left:-3px;border-radius:2px}#caption .bad{color:var(--bad);font-weight:600}.fr.broke{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}.fr.broke .ask{line-height:1.3;font-weight:600;overflow-wrap:anywhere}#ticks .cut-at{background:var(--blue);height:12px;width:4px;margin-left:-2px}
 #stages>div{position:relative}.pointer{position:absolute;left:0;top:0;pointer-events:none;z-index:2}.pointer[hidden]{display:none}.pointer svg{display:block;margin:-3px 0 0 -6px;fill:#14110f;stroke:#fff;stroke-width:1.6;filter:drop-shadow(0 1px 2px #0006);transform-origin:6px 3px;transition:transform .08s}.pointer.down svg{transform:scale(.82)}
 .pointer i{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;border:3px solid var(--blue);opacity:0}.stage .down{filter:brightness(.82);transform:translateY(1px)}
 #did-bar{margin:20px 0 8px;min-height:44px;justify-content:space-between}#did-bar .k{margin:0}#undo[hidden],#fresh[hidden]{display:none}
@@ -129,6 +129,7 @@ a{color:var(--blue)}
 <div class="need"><b>Everything you do</b><p>Clicks, jumps and lines you run inside the program are saved in order, each with its time.</p><i class="y">Works</i></div>
 <div class="need"><b>Time and random numbers</b><p>Each click gets its own random numbers from the seed. An edit that asks for one more doesn’t change what later clicks get.</p><i class="y">Works</i></div>
 <div class="need"><b>No side doors</b><p>A program can only use the words of its world. Files, the network and the rest of Link can’t be reached.</p><i class="y">Works</i></div>
+<div class="need"><b>Rules that always hold</b><p>In the shop, always('Oversold') is checked after every step. Drag the stock of the beans down to 1, and the step that breaks it turns red. The rest still plays.</p><i class="y">Works</i></div>
 <div class="need"><b>No accidental differences</b><p>Link checks that the same code gives the same words again, and says so if it doesn’t.</p><i class="y">Works</i></div>
 <div class="need"><b>Actions, not clicks</b><p>The shop saves “Buy latte”, and not which button that was. So a button can get another name or place, and old recordings still work.</p><i class="y">Works</i></div>
 <div class="need"><b>Code changes in time</b><p>New code can count from the start or from one step on. What the steps before it did stays as it was.</p><i class="y">Works</i></div>
@@ -157,7 +158,7 @@ const fresh=k=>({gibo:EXAMPLES[k].gibo,code:null,change:'now '+now()+'\n',what:'
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
 // Examples from earlier versions of this page, by what their code adds up to. If you never changed
 // the code you get the new one, with everything you did
-const EARLIER=[3632227034,1978435532,2679545776,2055587475,221288287,3613387611,702011366];
+const EARLIER=[3632227034,1978435532,2679545776,2055587475,221288287,3613387611,702011366,2911850031];
 const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
 const codeOf=gibo=>(gibo.split('\ncode\n')[1]||'').split('\n').filter(l=>l.startsWith('    ')).map(l=>l.slice(4)).join('\n')+'\n';
 // The code at the end, which can be from a step
@@ -204,7 +205,7 @@ const changed=()=>{const s=state[kind];s.version=(s.version||0)+1;run()};
 const edit=code=>{if(code===text())return;state[kind].code=code;if(rests){rests=false;playing=true}paint();changed()};
 
 // Reads what Link printed. Lines that draw are explained in draw.lk, and the others in play.lk
-const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],end:'',error:null};let open=[],steps=[],which;
+const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],broken:[],pending:[],end:'',error:null};let open=[],steps=[],which;
  for(const l of out){const[word,...p]=l.split('\t');
   if(word==='program')r.program=p[0].replace('.lk','');
   else if(word==='did')r.did.push({kind:p[0],time:+p[1],name:p[2],how:p[3],text:p[4]});
@@ -214,6 +215,9 @@ const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],end:'',error:null}
   else if(word==='text')open.at(-1)?.children.push(p[1]?{words:p[0],how:p[1]}:p[0]);
   else if(word==='close')open.pop();
   else if(word==='printed'){if(which==='now')r.printed.push(p.join('\t'))}
+  // The rules that broke, by step
+  else if(word==='broken'){if(which==='now')(r.broken[p[0]]??=[]).push(p[1])}
+  else if(word==='pending'){if(which==='now')r.pending.push(p[0])}
   else if(word==='note')r.notes.push(p[0]);
   else if(word==='done')r.end=p[0];
   else if(word==='stopped')r.error??=p.filter(x=>x).join('\n').replace(/^\S+:\d+: \w+: /,'Link stopped: ')}
@@ -223,7 +227,7 @@ const show=(out,ms,version,want)=>{const r=parse(out),old=shown,is_more=!!old&&o
  r.version=version;r.good=r.now.length;r.was_good=r.was?.length;r.ms=is_more?old.ms:ms;r.marks=+(state[kind].what.match(/^from (\d+)/m)||[,0])[1];
  if(want==='notes')r.has_notes=true;else if(is_more){r.has_notes=old.has_notes;r.notes=old.notes}
  paint(+/\(line (\d+)\)/.exec(r.error)?.[1]);
- if(r.error)say(r.error,1);else say(`Replayed ${n} ${n===1?'step':'steps'}${r.was?' in both versions':''} in ${Math.round(r.ms)} ms`+({same:', and everything came out as recorded',differs:'. Some words on the page are different from when you recorded it'}[r.end]||''));
+ if(r.error)say(r.error,1);else say(`Replayed ${n} ${n===1?'step':'steps'}${r.was?' in both versions':''} in ${Math.round(r.ms)} ms`+({same:', and everything came out as recorded',differs:'. Some words on the page are different from when you recorded it'}[r.end]||'')+r.pending.map(n=>`. Not yet: ${n}`).join(''));
  // New code that can't start leaves the old run on the screen
  if(!r.good){$('stage').classList.add('stale');if(old){old.version=version;old.good=0;old.error=r.error;old.has_notes=true;old.was_good=0;dial(old)}land='';return}
  const steps=r.did.filter(d=>d.kind!=='end').length+(r.good>r.did.length?1:0),fill=(now,before)=>{for(let i=0;i<Math.max(steps,now.length);i++)if(!now[i]&&before?.[i])now[i]=is_more&&!before[i].late?before[i]:{...before[i],late:true,different:false}};
@@ -232,6 +236,9 @@ const show=(out,ms,version,want)=>{const r=parse(out),old=shown,is_more=!!old&&o
  r.is_game=is_game();shown=r;times=make_times(r);$('printed').hidden=!r.printed.length;$('printed').textContent=r.printed.join('\n');$('gibo').value=state[kind].gibo;
  const is_newest=version===state[kind].version;if(land){const last=times.at(-1),was_on=playing||rests;picked=null;moment=land==='end'?last+.5:Math.max(0,last-.7);playing=land!=='end';rests=!playing&&was_on&&!calm;if(is_newest)land=''}
  if(is_newest)held=false;is_more?draw_more(fresh):draw()};
+
+// What a step broke. The timers after the last one count for that one
+const broken_at=i=>i<times.length-1?shown.broken[i]||[]:shown.broken.slice(i).flat().filter(x=>x);
 
 // Puts a drawing on the screen. Only these can come from Link, since a recording may be someone else's
 const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h[2-6]|p|span|button|article|aside|blockquote|br|caption|code|dd|del|details|dl|dt|em|figcaption|figure|footer|header|hr|ins|kbd|li|mark|ol|pre|section|small|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|ul)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/;
@@ -280,14 +287,14 @@ const draw_step=i=>{on=i;drawn++;const p=page_of(shown.now,i);$('stage').replace
  // In a game, how it was is also behind the new one
  const real=$('stage').querySelector('[data-ghost]');real?.before(...[...$('was').querySelectorAll('[data-ghost]')].map(e=>{const g=e.cloneNode(true);g.classList.add('ghost');return g}));
  name_step(i)};
-const name_step=i=>{on=i;const d=shown.did[i];$('caption').textContent=i?`${i} of ${times.length-1}: ${d.name.replace(/^# /,'')}${d.how==='out'?', left out':''}`:'Start';
+const name_step=i=>{on=i;const d=shown.did[i];$('caption').textContent=i?`${i} of ${times.length-1}: ${d.name.replace(/^# /,'')}${d.how==='out'?', left out':''}`:'Start';const rules=broken_at(i);if(rules.length)$('caption').append(el('b','bad',' · '+rules.join(', ')));
  cards.forEach((c,j)=>c?.card.classList.toggle('on',j===i));const c=cards[i]?.card,log=$('log');
  if(c&&!log.matches(':hover')){const x=c.offsetLeft-log.offsetLeft;if(x<log.scrollLeft||x+c.offsetWidth>log.scrollLeft+log.clientWidth)log.scrollTo({left:x-60,behavior:calm?'auto':'smooth'})}};
 const draw=()=>{$('was-side').hidden=!shown.was;$('stages').classList.toggle('two',!!shown.was);$('now-title').textContent=shown.was?'With your changes':'Result';
  if(wide!==$('stage').offsetWidth){wide=$('stage').offsetWidth;tall=0}make_room([...shown.now,...shown.was||[]]);
  moment=Math.min(moment,Math.max(length(),shown.is_game?1e9:0));draw_step(now_at());moment=Math.min(moment,length());$('fresh').hidden=!once();cards.length=0;
  $('log').replaceChildren(...shown.did.flatMap((d,i)=>{if(d.kind==='end')return[];const f=make_card(d,i);return shown.marks===i&&i?[cut(),f]:[f]}));if(shown.marks>=count(shown)+1)$('log').append(cut());
- const all=length();$('ticks').replaceChildren(...times.map((t,i)=>{const e=el('i',shown.did[i].how==='out'?'gone':shown.marks===i&&i?'cut-at':'');e.style.left=`calc(8px + (100% - 16px)*${Math.min(1,t/all)})`;return e}));
+ const all=length();$('ticks').replaceChildren(...times.map((t,i)=>{const e=el('i',broken_at(i).length?'broke':shown.did[i].how==='out'?'gone':shown.marks===i&&i?'cut-at':'');e.style.left=`calc(8px + (100% - 16px)*${Math.min(1,t/all)})`;return e}));
  cards.forEach((c,j)=>c?.card.classList.toggle('on',j===on));place();dial(shown)};
 // Pages of different heights would push everything below up and down, so there's room for the tallest
 let tall=0,wide=0;const make_room=pages=>{if(shown.is_game)return;const e=el('div','stage');e.style.cssText=`position:absolute;visibility:hidden;min-height:0;width:${$('stage').offsetWidth}px`;$('stage').after(e);
@@ -297,9 +304,9 @@ const make_card=(d,i)=>{const out=d.how==='out',f=el('div','fr'+(i===on?' on':''
  b.type='button';b.append(el('span','cap',i?d.name.replace(/^# /,''):'Start'),note,m);b.onclick=()=>{picked=i;playing=rests=false;moment=Math.min(times[i]+(mover()?0:.46),length());place();dial(shown)};f.append(b);
  if(i&&!/code|reply/.test(d.kind)){const x=el('button','x',out?'↺':'×');x.type='button';x.setAttribute('aria-label',(out?'Put back ':'Leave out ')+d.name);x.onclick=()=>turn('without '+i);f.append(x)}
  cards[i]={card:f,note,view,mini:m};fill_card(i);return f};
-const fill_card=i=>{const c=cards[i],d=shown.did[i],s=d.time-shown.did[0].time,p=shown.now[i],bad=i===shown.good&&shown.error,off=i>shown.good||bad,when=!i?'':(s<60?+s.toFixed(1)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h')+' after the start';
- const note=bad?'Stopped here':d.how==='out'?'Left out':d.how==='missed'?'Nothing listens to it':p?.different&&!p.late?'Different now':'';
- c.note.textContent=note||when;c.note.className='ask'+(bad?' bad':note==='Different now'?' new':'');c.card.classList.toggle('off',!!(shown.error&&i>shown.good));c.mini.hidden=mover()?true:off||!p?.children.length;c.view.replaceChildren(...(c.mini.hidden?[]:p.children.map(build)))};
+const fill_card=i=>{const c=cards[i],d=shown.did[i],s=d.time-shown.did[0].time,p=shown.now[i],bad=i===shown.good&&shown.error,rules=broken_at(i).join(', '),off=i>shown.good||bad,when=!i?'':(s<60?+s.toFixed(1)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h')+' after the start';
+ const note=bad?'Stopped here':d.how==='out'?'Left out':d.how==='missed'?'Nothing listens to it':rules?rules:p?.different&&!p.late?'Different now':'';
+ c.note.textContent=note||when;c.card.classList.toggle('broke',!!rules);c.note.className='ask'+(bad||rules&&note===rules?' bad':note==='Different now'?' new':'');c.card.classList.toggle('off',!!(shown.error&&i>shown.good));c.mini.hidden=mover()?true:off||!p?.children.length;c.view.replaceChildren(...(c.mini.hidden?[]:p.children.map(build)))};
 const draw_more=fresh=>{make_room([...shown.now.filter((p,i)=>fresh[i]),...shown.was||[]]);fresh.forEach((is_new,i)=>{if(is_new&&cards[i])fill_card(i)});if(shown.error)cards.forEach((c,i)=>c&&fill_card(i));if(fresh[on]||on>=shown.good)draw_step(on);place();dial(shown)};
 const cut=()=>el('span','cut','New code');
 

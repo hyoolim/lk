@@ -38,6 +38,9 @@ PastPlan := type {
     until : Number?
     is_before : Boolean = False
 
+    # A refused step to do anyway, to see if it still breaks a rule
+    trying : Integer? = Nil
+
     # Whether the recording got to its end, which is drawn too
     has_end : Boolean = False
 }
@@ -84,7 +87,7 @@ Past.extend {
     }
     .plan_up_to := { plan, count, time, is_before |
         plan.with {
-            known = count; stop = count; until = time; is_before = is_before; has_end = False
+            known = count; stop = count; until = time; is_before = is_before; has_end = False; trying = Nil
             edits = plan.edits.size == 0 ? { plan.edits } ! { plan.edits.keep { e | e.at(0) <= count } }
             added = plan.added.size == 0 ? { plan.added } ! { plan.added.keep { a | a.at(0) <= count } }
         }
@@ -159,6 +162,13 @@ Past.extend {
 
         # Clicks that the changed program has no on for, by number
         result.missed := { | done := outcome(); done.missed.map { n | n } }
+
+        # Every time that an always or never broke, and in the end also what
+        # should have happened. The first one is where to look
+        result.broken := { | Past.broken(source, plan, outcome()) }
+
+        # What eventually still waits for
+        result.pending := { | done := outcome(); done.pending.map { n | n } }
 
         # Returns why it can't be known how it ended, or Nil
         result.problem := { | Past.problem(source, plan, outcome()) }
@@ -429,7 +439,8 @@ Past.extend {
         edits := plan.edits.map { e | [e.at(0).toString, list(e.at(2)), list(e.at(3)), e.at(1).nil? ? '' ! { e.at(1).size.toString ++ ':' ++ e.at(1) }].join(' / ') }
         [
             edits.join(' // '), plan.added.map { a | a.at(0).toString ++ ':' ++ a.at(3) } ->join(' // '), plan.is_fixed
-            plan.known, plan.stop, plan.until.nil? ? 'none' ! { plan.until }, plan.is_before
+            plan.known, plan.stop, plan.until.nil? ? 'none' ! { plan.until }, plan.is_before, plan.has_end
+            plan.trying.nil? ? 'none' ! { plan.trying }
             plan.skipped.map { n | n.toString } ->join(','), list(plan.values), list(plan.actions)
             plan.suppose.size == 0 ? '' ! { plan.suppose.at(0).at(1) }, plan.code
         ].map { v | v.toString } ->join(' ; ')
@@ -455,6 +466,8 @@ Past.extend {
         carried := done.carried
         kept := done.session.nil? ? [] ! { done.session.kept }
         printed := done.printed
+        broken := done.broken
+        pending := done.pending
         names := done.session.nil? ? [] ! { .program_names(done.session) }
         clicks := done.session.nil? ? [] ! { done.session.names }
         doers := done.session.nil? ? [] ! { done.session.actions }
@@ -493,6 +506,10 @@ Past.extend {
         # and the code that the next one was recorded with
         carried := []
         recorded := source.code
+
+        # What the rules say, see check_promises in Replay.lk
+        broken := { | session.nil? ? [] ! { session.broken } }
+        pending := { | session.nil? ? [] ! { session.pending } }
 
         # Where it stopped, and why
         error := Nil
@@ -564,7 +581,10 @@ Past.extend {
                     is_left_out ? Nil ! { now_is.at(0) ~= s ? Nil ! { s = now_is.at(0); carried.push!([i, s]) } }
                     is_gone := is_left_out ? False ! { s.kind == 'click' ? { session.knows?(s.name) ->not? } ! { s.kind == 'do' ? { session.knows_action?(s.name) ->not? } ! False } }
                     is_gone ? { missed.push!(i) }
-                    is_gone || is_left_out || is_skipped || (s.kind == 'code' && (now.is_fixed || s.is_skipped)) ? { session.skip(s, extra.nil?) } ! {
+
+                    # What was refused may be fine with this code
+                    is_refused := is_gone || is_left_out || is_skipped || (s.refused.nil?) || (plan.trying == i) ? False ! { Past.refused_at?(source, plan, i) }
+                    is_gone || is_left_out || is_skipped || is_refused || (s.kind == 'code' && (now.is_fixed || s.is_skipped)) ? { session.skip(s, extra.nil?) } ! {
                         extra.nil? ? { session.step(s) } ! { session.extra(s, Past.number_of(plan, extra), extra.at(2)) }
                     }
                 }
@@ -577,6 +597,29 @@ Past.extend {
                 plan.has_end || (plan.edits.any? { e | e.at(0) > plan.stop }) ? { session.draw }
             }
         }
+        SCOPE
+    }
+
+    # Whether a step that was refused would still break a rule. The steps
+    # up to there run apart from everything else to find out
+    .refused_at? := { source, plan, i |
+        done := .outcome(source, plan.with {
+            stop = i; until = Nil; is_before = False; has_end = False; trying = i; edits = plan.edits.keep { e | e.at(0) <= i }
+        })
+        done.error.nil? && (done.broken.any? { b | b.step == i && (b.how == 'step') })
+    }
+    .refuses? := { past, i | parts := past._parts; .refused_at?(parts.source, parts.plan, i) }
+
+    # The rules that broke, with words for where that was
+    .broken := { source, plan, done |
+        result := done.broken.map { b | Past.broken_rule(b.rule, b.step, b.time, Past.where(source, plan, b.step, b.how)) }
+        plan.has_end && (.problem(source, plan, done).nil?) ? {
+            done.pending.each { n | result.push!(Past.broken_rule(n, plan.stop + 1, plan.until, Nil)) }
+        }
+        result
+    }
+    .broken_rule := { rule, step, time, where |
+        toString := { | where.nil? ? { 'did not happen: ' ++ rule } ! { rule ++ ', at ' ++ where } }
         SCOPE
     }
 
@@ -906,6 +949,9 @@ Past.extend {
         problem := mine.problem
         problem_before := theirs.problem
         missed := mine.done.missed.reject { n | theirs.done.missed.has?(n) }
+        broken := .broken(source, plan, mine.done)
+        broken_before := .broken(theirs.source, other_plan, theirs.done)
+        rules := .compare_rules(broken, broken_before)
         ends := []
         problem.nil? && (problem_before.nil?) ? {
             last := mine.frames.last.values
@@ -916,10 +962,28 @@ Past.extend {
                 }
             }
         }
-        same? := { | steps.size == 0 && (problem == problem_before) && (missed.size == 0) && (ends.size == 0) && (alone.size == 0) }
+        same? := { | steps.size == 0 && (problem == problem_before) && (missed.size == 0) && (ends.size == 0) && (alone.size == 0) && (rules.size == 0) }
         this := SCOPE
         toString := { | Past.comparison_text(source, this) }
         this
+    }
+
+    # Where each rule breaks for the first time, if that's different
+    .compare_rules := { now, before |
+        lines := []
+        first := { list, rule | list.find { b | b.rule == rule } }
+        names := []
+        (now ++ before).each { b | names.has?(b.rule) ? Nil ! { names.push!(b.rule) } }
+        names.each { rule |
+            a := first(now, rule)
+            b := first(before, rule)
+            a.nil? ? { lines.push!('No longer broken: ' ++ rule) } ! {
+                b.nil? ? { lines.push!('Broken rule: ' ++ a.toString) } ! {
+                    a.step == b.step ? Nil ! { lines.push!('Broken rule: ' ++ a.toString ++ '. Before, it was ' ++ b.toString) }
+                }
+            }
+        }
+        lines
     }
     .ending := { name, now, before |
         toString := { | name ++ ' is ' ++ now ++ ', and was ' ++ before }
@@ -929,6 +993,7 @@ Past.extend {
         lines := []
         c.same? ? { lines.push!('Everything is the same') } ! {
             c.alone.each { a | lines.push!(a) }
+            c.rules.each { r | lines.push!(r) }
             c.first.nil? ? Nil ! { lines.push!('The first difference is at ' ++ c.first.toString) }
             others := c.steps.size == 0 ? 0 ! { c.steps.rest.reject { s | s.only_printed? } ->size }
             only_printed := c.steps.size == 0 ? 0 ! { c.steps.rest.size - others }

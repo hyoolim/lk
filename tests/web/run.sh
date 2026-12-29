@@ -231,4 +231,23 @@ has 'Cannot read line' err
 sed 's#^> \([0-9]*\)/#> 9\1/#' rates.gibo >edited.gibo
 replay edited 1 edited.gibo
 has 'The same code did something else' err
+# What a refused click asks for is never sent, and the numbers go on without a gap
+cat >rates.lk <<END
+stock := 1
+price := 5
+on('buy') { stock -= 1; fetch('$site/echo?buy') { r | writeLine('bought') } }
+on('bad') { fetch('$site/echo?bad') { r | price = 0 } }
+always('stock ran out') { stock >= 0 }
+always('no price') { price > 0 }
+END
+: >log
+pause=1 record 'refuse a request' 'buy\nbuy\nbad\n' --web "$site"
+[ $got = 0 ] || fail 'stopped'
+has 'Refused buy: stock ran out' err
+has 'Broken rule: no price' err
+[ "$(grep -c 'echo?buy' log)" = 1 ] || fail 'sent a refused request'
+[ "$(grep -c '^ask' rates.gibo)" = 2 ] && grep -q '^ask 2 .*bad' rates.gibo || fail 'wrong requests in the recording'
+replay 'replay a refused request' 0 rates.gibo
+has 'the same as recorded' err
+
 echo 'Web: all passed'

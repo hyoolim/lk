@@ -98,6 +98,84 @@ check 'carry an action over' 0 replay notes.gibo notes2.lk
 cmp -s live out || fail 'carry an action over: printed something else'
 cmp -s before.gibo notes.gibo || fail 'carry an action over: changed the recording'
 
+# A click that breaks a rule is refused, and things are as they were. A replay
+# does the same, and lets it through if the rule is fine with the new code
+cat >rules.lk <<'EOF'
+stock := 1
+on('buy') { stock -= 1; writeLine('left ', stock) }
+on('look') { writeLine('see ', stock, ' ', [1]._id, ' ', random(1000000)) }
+on('fill') { stock += 5 }
+always('stock ran out') { stock >= 0 }
+eventually('sold out') { stock == 0 }
+eventually('full') { stock > 9 }
+EOF
+printf 'buy\nbuy\nlook\nfill\nbuy\n' >clicks
+"$lk" -l "$lib" record rules.lk <clicks >live 2>err || fail 'refuse a click'
+name='refuse a click'
+has 'Refused buy: stock ran out' err
+has 'Did not happen: full' err
+grep -q 'Did not happen: sold out' err && fail "$name: it happened"
+grep -q 'left -1' live && fail "$name: printed what did not happen"
+has 'see 0 ' live
+has 'left 4' live
+[ "$(grep -A1 'buy$' rules.gibo | grep -c '^refused stock ran out$')" = 1 ] || fail "$name: not in the recording"
+check 'replay a refused click' 0 replay rules.gibo
+cmp -s live out || fail "$name: printed something else"
+has 'the same as recorded' err
+sed 's/stock := 1/stock := 2/' rules.lk >more.lk
+check 'let a refused click through' 0 replay rules.gibo more.lk
+grep -q Refused err && fail "$name: refused"
+has 'left 1' out
+sed 's/^refused.*/refused something/; s/stock >= 0/stock > -9/' rules.gibo >edited.gibo
+check 'refused for no reason' 1 replay edited.gibo
+has 'and is not anymore' err
+
+# It can also go on, or stop
+"$lk" -l "$lib" record --rules mark rules.lk <clicks >live 2>err || fail 'mark a click'
+name='mark a click'
+has 'Broken rule: stock ran out' err
+has 'left -1' live
+check 'replay a broken rule' 0 replay rules-2.gibo
+cmp -s live out || fail "$name: printed something else"
+has "A rule broke, first at click 2 of 5: 'buy': stock ran out" err
+check 'stop at a broken rule' 1 replay --rules stop rules-2.gibo
+has "Broken rule at click 2 of 5: 'buy': stock ran out" err
+grep -q see out && fail "$name: went on"
+check 'stop without a broken rule' 0 replay --rules mark rules.gibo
+check 'stop when something did not happen' 1 replay --rules stop rules.gibo
+has 'Did not happen: full' err
+"$lk" -l "$lib" record --rules stop rules.lk <clicks >live 2>err && fail 'stop while recording: exit status'
+check 'another word for --rules' 1 replay --rules maybe rules.gibo
+has 'needs refuse, mark or stop' err
+check 'a replay that refuses' 1 replay --rules refuse rules.gibo
+
+# Neither can the start break one, or code that takes over
+echo 'always("bad") { False }' >bad-start.lk
+check 'a start that breaks a rule' 1 record bad-start.lk
+has 'The start already breaks a rule: bad' err
+sed '/eventually/d' rules.lk >over.lk
+{ echo buy; sleep 1; echo "always('plenty') { stock > 3 }" >>over.lk; echo look; } | "$lk" -l "$lib" record over.lk >live 2>err || fail 'code that breaks a rule'
+name='code that breaks a rule'
+has 'it breaks a rule: plenty' err
+grep -q '^code [0-9]' over.gibo && fail "$name: it is in the recording"
+check 'replay without that code' 0 replay over.gibo
+cmp -s live out || fail "$name: printed something else"
+
+# Timers before a refused click still count
+cat >ticks.lk <<'EOF'
+x := 0
+every(0.2) { x += 1; writeLine('tick ', x) }
+on('a') { x += 100; writeLine('done') }
+on('b') { writeLine('x ', x) }
+always('small') { x < 100 }
+EOF
+{ sleep 1; echo a; echo b; } | "$lk" -l "$lib" record ticks.lk >live 2>err || fail 'timers before a refused click'
+name='timers before a refused click'
+[ "$(grep -c 'tick 1$' live)" = 1 ] || fail "$name: printed twice, or not at all"
+grep -q 'done\|x 1..' live && fail "$name: not refused"
+check 'replay timers before a refused click' 0 replay ticks.gibo
+cmp -s live out || fail "$name: printed something else"
+
 # A click is saved before it runs, even if Link is killed during it
 printf 'hang\n' | "$lk" -l "$lib" record endless.lk >out 2>err &
 pid=$!

@@ -33,6 +33,12 @@ Replay.extend {
         rules := []
         rules_of := Map.new
         timers := []
+
+        # What always, never and eventually said, and which of those broke or
+        # happened by now. broken has every time that one broke
+        promises := []
+        standing := Map.new
+        broken := []
         values := Map.new
         clicks := 0
         ticks := 0
@@ -90,6 +96,13 @@ Replay.extend {
                 timers.push!(Replay.timer(time, seconds, action))
                 Nil
             }
+
+            # What has to be so after every step, what can't ever be, and what
+            # has to be so at least once until the end. They only say what's
+            # wrong. What to do about it is up to whoever runs the program
+            always := { name : String, test : Function | promise('always', name, test) }
+            never := { name : String, test : Function | promise('never', name, test) }
+            eventually := { name : String, test : Function | promise('eventually', name, test) }
             now := { | time }
             random := { limit : Integer |
                 limit < 1 ? { raise('random needs a limit of at least 1') }
@@ -105,7 +118,7 @@ Replay.extend {
             # Everything before this moment, as a value. Drawing isn't a
             # moment of its own, since it happens at other times in a replay
             past := { |
-                is_finishing ? { raise('Use past in an on or every, and not while drawing') }
+                is_finishing ? { raise('Use past in an on or every, and not while drawing or in a rule') }
                 history.size == 0 ? { raise('There is no past yet while the program starts') }
                 count := history.size - 1
                 changes.nil? ? {
@@ -126,7 +139,7 @@ Replay.extend {
         send := { request, action |
 
             # Drawing happens at other times in a replay
-            is_finishing ? { raise('Use fetch at the start, or in an on or every, and not while drawing') }
+            is_finishing ? { raise('Use fetch at the start, or in an on or every, and not while drawing or in a rule') }
             request = Web.with_text(request)
             web.access.check(request)
             request = Web.copy(request)
@@ -324,11 +337,53 @@ Replay.extend {
         }
         done := { |
             give_early()
+            check_promises()
             draw()
             history.push!(doing)
             doing = Replay.step('', '', time)
             Nil
         }
+
+        # A second one with the same name takes the place of the first
+        promise := { kind, name, test |
+            name.trim.size == 0 || (name.has?(Newline)) ? { raise(kind ++ ' needs a name on one line') }
+            made := Replay.promise(kind, name.clone, test, history.size == 0 || (former.nil?.not?))
+            i := 0
+            while(i < promises.size ? { promises.at(i).name != name } ! False) { i += 1 }
+            i < promises.size ? { promises.set!(i, made) } ! { promises.push!(made) }
+            Nil
+        }
+
+        # Runs after every step and every timer. A rule that's broken only
+        # counts again after it was fine in between
+        check_promises := { |
+            promises.size == 0 ? Nil ! {
+                is_finishing = True
+                promises.each { p |
+                    test := p.test.at(0)
+                    result := [test()]
+                    Past.instance?(result.at(0), Boolean) ? Nil ! {
+                        raise(p.kind ++ "('" ++ p.name ++ "') has to give True or False, not " ++ Past.show(result.at(0)))
+                    }
+                    p.kind == 'eventually' ? { result.at(0) ? { standing.set!(p.name, 'happened') } } ! {
+                        result.at(0) == (p.kind == 'always') ? { standing.set!(p.name, Nil) } ! {
+                            standing.at(p.name) == 'broken' ? Nil ! {
+                                standing.set!(p.name, 'broken')
+                                how := is_ticking ? 'timers' ! { former.nil?.not? && (doing.kind != 'code') ? 'change' ! 'step' }
+                                broken.push!(Replay.broken_rule(p.name, history.size, how, time))
+                            }
+                        }
+                    }
+                }
+                is_finishing = False
+            }
+            Nil
+        }
+
+        # The rules that the last step broke, without those that a timer
+        # before it did, and the ones for eventually that didn't happen yet
+        just_broken := { | broken.keep { b | b.step == (history.size - 1) && (b.how != 'timers') } .map { b | b.rule } }
+        pending := { | promises.keep { p | p.kind == 'eventually' && (standing.at(p.name) != 'happened') } .map { p | p.name } }
 
         # Runs the block that the language gave to after
         draw := { |
@@ -365,6 +420,7 @@ Replay.extend {
                 is_ticking = True
                 action()
                 give_early()
+                check_promises()
                 is_ticking = False
                 next = next_due()
             }
@@ -409,6 +465,7 @@ Replay.extend {
             wait(s.time)
             begin(s.kind, s.name, s.time)
             doing.is_skipped = True
+            doing.refused = s.refused
             s.lines.each { l | doing.lines.push!(l) }
             counts && (['click', 'do', 'run'].has?(s.kind)) ? { clicks += 1 }
             done()
@@ -497,7 +554,7 @@ Replay.extend {
         # with another start that keep the value they have by now
         rework := { text, with_changes |
             plan := CodeChange.plan(session, fresh(code, changes), fresh(text, with_changes))
-            parts := [code, changes, handlers, timers, starts, program, finish.at(0), doers, rules]
+            parts := [code, changes, handlers, timers, starts, program, finish.at(0), doers, rules, promises, standing, broken]
             now_time := time
             variables := CodeChange.no_variables
             Mirror.of(program).swap(variables)
@@ -511,6 +568,9 @@ Replay.extend {
                 handlers = Map.new
                 doers = Map.new
                 rules = []
+                promises = []
+                standing = Map.new
+                broken = parts.at(11).map { b | b }
                 timers = []
                 time = start_time
                 finish.set!(0, first_finish.at(0))
@@ -520,6 +580,15 @@ Replay.extend {
                 run_program()
                 time = now_time
                 CodeChange.carry_over(plan, variables, parts, session)
+
+                # What broke or happened before stays that way, and a rule
+                # that a step made is still there
+                parts.at(9).each { p |
+                    is_there := promises.any? { q | q.name == p.name }
+                    is_there || p.from_start ? Nil ! { promises.push!(p) }
+                }
+                promises.each { p | standing.set!(p.name, parts.at(10).at(p.name)) }
+                check_promises()
 
                 # Drawing can say what there is to click
                 draw()
@@ -539,6 +608,9 @@ Replay.extend {
                 finish.set!(0, parts.at(6))
                 doers = parts.at(7)
                 rules = parts.at(8)
+                promises = parts.at(9)
+                standing = parts.at(10)
+                broken = parts.at(11)
                 raise(error)
             }
             plan.kept.each { n | kept.has?(n) ? Nil ! { kept.push!(n) } }
@@ -577,6 +649,16 @@ Replay.extend {
         done()
         SCOPE
     }
+
+    # What always, never or eventually said
+    .promise := { kind, name, block, from_start |
+        test := [block]
+        SCOPE
+    }
+
+    # A rule that broke, at which step, and how: in the step itself, in the
+    # timers before it, or because the code changed before it
+    .broken_rule := { rule, step, how, time | SCOPE }
 
     .timer := { start, seconds, block |
         count := 0
@@ -654,6 +736,7 @@ Replay.extend {
         result.error = s.error
         result.saved = s.saved
         result.made_with = s.made_with
+        result.refused = s.refused
         result
     }
 
@@ -785,6 +868,7 @@ Replay.extend {
             last_step().asks.push!(asked)
             block = asked.lines
         }
+        read += { kind : 'refused', rest | s := last_step(); s.refused = rest }
         read += { kind : 'end', rest | last_step(); add(kind, rest) }
         read += { kind : '>', rest | last_step().print(rest ++ Newline) }
         read += { kind : '|', rest | last_step().print(rest) }
@@ -844,6 +928,9 @@ Replay.extend {
         # before it in the recording
         made_with := Nil
         is_skipped := False
+
+        # The rule that it would have broken, so it was put back
+        refused := Nil
         block := { | lines.join(Newline) }
         print := { text | output = output ++ text; saved = True }
         fail := { text | error = error.nil? ? text ! { error ++ Newline ++ text }; saved = True }
@@ -911,8 +998,9 @@ Replay.extend {
 
     # The text of a step in a recording, without what it printed
     .step_text := { step |
-        .title(step.kind, step.name, step.time) ++ (['reply', 'code'].has?(step.kind) ? { .indent(step.block) } ! '') ++ .show_asks(step)
+        .title(step.kind, step.name, step.time) ++ (['reply', 'code'].has?(step.kind) ? { .indent(step.block) } ! '') ++ .show_refused(step) ++ .show_asks(step)
     }
+    .show_refused := { step | step.refused.nil? ? '' ! { 'refused ' ++ step.refused ++ Newline } }
     .show_asks := { step |
         step.asks.map { a | 'ask ' ++ a.number.toString ++ ' ' ++ a.line ++ Newline ++ Replay.indent(a.block) } ->join
     }
@@ -924,6 +1012,11 @@ Replay.extend {
         .again(recording, program, code, out, before, { host | host.none })
     }
     .again += { recording, program, code, out, before, language |
+        .again(recording, program, code, out, before, language, { session, i | Nil })
+    }
+
+    # Calls after with the session and the number of the step, when it's done
+    .again += { recording, program, code, out, before, language, after |
         is_same := code == recording.code
         steps := recording.steps
         last := steps.size - 1
@@ -946,6 +1039,13 @@ Replay.extend {
             }
         }
 
+        # Whether a step that was refused would be refused again
+        past := Nil
+        refuses? := { i |
+            past.nil? ? { past = Past.of(recording, language); is_same ? Nil ! { past = past.with_code(code) } }
+            Past.refuses?(past, i)
+        }
+
         0.to(last).each { i |
             step := steps.at(i)
             stopped := 'Replay stopped at ' ++ Replay.where(step, i, count) ++ Newline
@@ -954,6 +1054,7 @@ Replay.extend {
             before(step)
 
             is_unknown := False
+            is_refused := False
             error := Replay.attempt { |
                 step.kind == 'start' ? {
                     session = Replay.start(recording.seed, step.time, code, _retrieve('print'), _retrieve('language'), web)
@@ -965,19 +1066,24 @@ Replay.extend {
                     is_unknown = (session.knows?(step.name) ->not?)
                 }
                 is_gone.not? && (step.kind == 'do') ? { is_unknown = (session.knows_action?(step.name) ->not?) }
-                is_unknown ? Nil ! { is_gone || (step.kind == 'code' && (is_same.not?)) ? { session.skip(step) } ! { session.step(step) } }
+                is_refused = is_gone || is_unknown || (step.refused.nil?) ? False ! { refuses?(i) }
+                is_unknown ? Nil ! { is_gone || is_refused || (step.kind == 'code' && (is_same.not?)) ? { session.skip(step) } ! { session.step(step) } }
             }
             is_unknown ? { return(stopped ++ (step.kind == 'do' ? { Replay.unknown_action(program, session, step.name) } ! { Replay.unknown(program, session, step.name) })) }
 
             step.kind == 'code' ? { recorded = Replay.whole_lines(step.block) }
             missing.nil? ? Nil ! { return(stopped ++ Replay.not_saved(program, missing, web)) }
 
+            is_same && (step.refused.nil?.not?) && (is_refused.not?) ? {
+                return(stopped ++ 'This was refused because of ' ++ step.refused.toCode ++ ', and is not anymore. Either the recording was edited, or this is a bug in Link')
+            }
             should_match := is_same && (step.saved || (i < last))
             should_match && (printed.join != step.output || (error != step.error) || (made(web) != Replay.show_asks(step))) ? {
                 return(stopped ++ 'The same code did something else this time. Either the recording was edited, or this is a bug in Link' ++ Newline ++
                     Replay.difference(Replay.show_asks(step) ++ Replay.output(step.output, step.error), made(web) ++ Replay.output(printed.join, error)))
             }
             error.nil? ->not? && (should_match ->not?) ? { return(stopped ++ program ++ ': ' ++ error) }
+            session.nil? ? Nil ! { after(session, i) }
         }
         Nil
     }
@@ -1020,7 +1126,7 @@ Replay.extend {
     .record_command := { args |
         options := .read_options(args)
         options.paths.size != 1 ? {
-            .stop('Usage: lk record [--web site] [--secret NAME[@site]] [--secrets file] program.lk')
+            .stop('Usage: lk record [--web site] [--secret NAME[@site]] [--secrets file] [--rules refuse|mark|stop] program.lk')
         }
         path := options.paths.at(0)
         access := options.access
@@ -1041,39 +1147,123 @@ Replay.extend {
         terminal := .terminal
         session := Nil
         printed := []
-        out := { text | printed.push!(text); terminal.write(text) }
+
+        # What a step prints and asks for waits until it's sure that it isn't
+        # refused, since nothing can take that back later
+        is_holding := False
+        is_quiet := False
+        held := []
+        out := { text | is_quiet ? Nil ! { printed.push!(text); is_holding ? Nil ! { terminal.write(text) } } }
 
         # Saves each request before sending it, so there's a trace of it
         # whatever happens next
         carrier := access.nil? ? Nil ! { Web.carrier(access) }
         requests := 0
         is_ending := False
+        send_now := { number, request |
+            save(Replay.request(number, request))
+            is_ending ? Nil ! { carrier.send(number, request) }
+            Nil
+        }
+
+        # While steps are done again nothing is sent, and the same requests
+        # get the numbers they had
+        saved_web := Nil
         send_out := { request |
-            requests += 1
-            save(Replay.request(requests, request))
-            is_ending ? Nil ! { carrier.send(requests, request) }
-            requests
+            is_quiet ? { saved_web.send(request) } ! {
+                requests += 1
+                is_holding ? { held.push!([requests, request]) } ! { send_now(requests, request) }
+                requests
+            }
+        }
+        release := { |
+            is_holding ? {
+                is_holding = False
+                held.each { h | send_now(h.at(0), h.at(1)) }
+                held.clear!
+                terminal.write(printed.join)
+            }
+            Nil
         }
         make_web := { | send := { request | send_out(request) }; SCOPE }
         web := access.nil? ? Nil ! { make_web() }
         web.nil? ? Nil ! { web.access := access; carrier.watch_input }
 
-        # Each step is saved before it runs, since it may crash Link
-        run := { line, block |
+        # Runs the block without printing or sending anything. The numbers of
+        # objects go on from where they were
+        number_from := VirtualMachine._retrieve('number from')
+        quietly := { block |
+            is_quiet = True
+            block()
+            is_quiet = False
+            Nil
+        }
+
+        # Returns another session that did these steps, which is how things
+        # are put back
+        first_number := number_from(0)
+        steps_of := { steps, access | SCOPE }
+        do_again := { steps |
+            saved_web = access.nil? ? Nil ! { Replay.saved_web(steps_of(steps, access)) { request | 0 } }
+            number_from(first_number)
+            again := Replay.start(seed, session.start_time, code, _retrieve('out'), { host | host.none }, web)
+            steps.rest.each { s | s.is_skipped ? { again.skip(s) } ! { again.step(s) } }
+            again
+        }
+
+        # Says which rules broke since the last time
+        told := 0
+        tell_rules := { |
+            session.broken.offset(told).each { b |
+                text := 'Broken rule: ' ++ b.rule ++ (b.how == 'timers' ? ', after a timer' ! '')
+                options.rules == 'stop' ? { terminal.stop(text ++ Newline ++ 'Saved ' ++ file.name) }
+                terminal.say(text)
+            }
+            told = session.broken.size
+        }
+
+        # Each step is saved before it runs, since it may crash Link. One
+        # that someone did can be refused, and then it never happened
+        run := { line, block | run(line, block, Nil) }
+        run += { line, block, step |
             save(line)
             printed.clear!
+            can_refuse := step.nil? ? False ! { options.rules == 'refuse' && (session.promises.size > 0) }
+            is_holding = can_refuse
+            last_request := requests
             error := Replay.attempt(block)
+            rules := can_refuse && (error.nil?) ? { session.just_broken } ! []
+            rules.size > 0 ? {
+                requests = last_request
+                held.clear!
+                printed.clear!
+                is_holding = False
+                step.refused = rules.join(', ')
+                save(Replay.show_refused(step))
+                quietly { history := session.history; session = do_again(history.at(0, history.size - 1)) }
+
+                # Timers before it still count
+                error = Replay.attempt { session.skip(step) }
+            } ! { release() }
             save(Replay.output(printed.join, error))
             error.nil? ->not? ? {
                 hint := web.nil? && (error.startsWith('Unknown word fetch') || (error.startsWith('Unknown word secret'))) ?
                     { Newline ++ 'To let it use the web, name the sites: lk record --web example.com ' ++ path } ! ''
                 terminal.stop(program ++ ': ' ++ error ++ hint ++ Newline ++ 'Saved ' ++ file.name)
             }
+            rules.size > 0 ? { terminal.say('Refused ' ++ step.name ++ ': ' ++ step.refused) }
+            tell_rules()
         }
 
         time := .time
         terminal.say('Recording to ' ++ file.name ++ '. Type a click and press Enter, or Ctrl-D to stop.')
-        run(.title('start', '', time)) { session = Replay.start(seed, time, code, _retrieve('out'), { host | host.none }, web) }
+        run(.title('start', '', time)) {
+            first_number = number_from(0)
+            session = Replay.start(seed, time, code, _retrieve('out'), { host | host.none }, web)
+            options.rules == 'refuse' && (session.broken.size > 0) ? {
+                raise('The start already breaks a rule: ' ++ session.broken.at(0).rule)
+            }
+        }
 
         # Takes the replies that have arrived. Waits for one, or for
         # something typed if that's True
@@ -1087,14 +1277,31 @@ Replay.extend {
         # Takes the program again if its file has changed, so one can go on
         # with other code. If it can't start, the old code goes on
         last_text := code
+
+        # Returns the rule that the program would break with that code. This
+        # tries it on a second session
+        rule_against := { text, time |
+            options.rules != 'refuse' || (text.has?('always').not? && (text.has?('never').not?) && (session.promises.size == 0)) ? Nil ! {
+                last_number := number_from(0)
+                result := Nil
+                quietly {
+                    trial := do_again(session.history)
+                    error := Replay.attempt { trial.change(text, time) }
+                    result = error.nil? && (trial.just_broken.size > 0) ? { 'it breaks a rule: ' ++ trial.just_broken.join(', ') } ! error
+                }
+                number_from(last_number)
+                result
+            }
+        }
         take_code := { |
             text := File.new(path).exists? ? { Replay.whole_lines(Replay.read_file(path)) } ! last_text
             text == last_text ? Nil ! {
                 last_text = text
                 has_secret := access.nil? ? False ! { access.hide(text) != text }
                 problem := has_secret ? 'it has the value of a secret in it' ! { session.problem_with(text) }
+                time = Replay.time
+                problem = problem ||| rule_against(text, time)
                 problem.nil? ? {
-                    time = Replay.time
                     run(Replay.code(text, time)) { session.change(text, time) }
                     terminal.say('Going on with the changed ' ++ program)
                 } ! { terminal.say('Going on with the old code, since the changed one does not work: ' ++ problem) }
@@ -1115,11 +1322,11 @@ Replay.extend {
                     problem := Replay.attempt { session.read_action(name) }
                     problem.nil? ->not? ? { terminal.say(problem) } ! {
                         time = Replay.time
-                        run(Replay.title('do', name, time)) { session.act(name, time) }
+                        run(Replay.title('do', name, time), { | session.act(name, time) }, Replay.step('do', name, time))
                     }
                 } ! { session.knows?(name) ->not? ? { terminal.say(Replay.unknown(program, session, name)) } ! {
                     time = Replay.time
-                    run(Replay.title('click', name, time)) { session.click(name, time) }
+                    run(Replay.title('click', name, time), { | session.click(name, time) }, Replay.step('click', name, time))
                 } }
             }
         }
@@ -1133,11 +1340,18 @@ Replay.extend {
         time = Replay.time
         run(.title('end', '', time)) { session.end(time) }
         file.close!
+        session.pending.each { name | terminal.say('Did not happen: ' ++ name) }
+        options.rules == 'stop' && (session.pending.size > 0) ? { terminal.stop('Saved ' ++ file.name) }
         terminal.say('Saved ' ++ file.name)
     }
 
     .replay_command := { args |
-        args.size < 1 || (args.size > 2) ? { .stop('Usage: lk replay recording.gibo [program.lk]') }
+        options := .read_options(args)
+        args = options.paths
+        args.size < 1 || (args.size > 2) || (options.names.size + options.sites.size + options.files.size > 0) ? {
+            .stop('Usage: lk replay [--rules mark|stop] recording.gibo [program.lk]')
+        }
+        options.rules == 'refuse' && (options.has_rules) ? { .stop('A replay cannot refuse what already happened. Use --rules mark or stop') }
         text := .read_file(args.at(0))
         recording := Nil
         error := .attempt { recording = Replay.parse(text) }
@@ -1151,13 +1365,32 @@ Replay.extend {
         }
 
         terminal := .terminal
-        error = .again(recording, program, code, { text | terminal.write(text) }) { step |
+        count := .count(recording)
+        broken := []
+        pending := []
+        before := { step |
             ['click', 'do', 'run'].has?(step.kind) ? { terminal.say('[' ++ step.name ++ ']') }
             step.kind == 'code' && (code == recording.code) ? { terminal.say('[changed code]') }
             step.kind == 'reply' ? { terminal.say('[reply ' ++ step.name ++ ']') }
         }
+        after := { session, i |
+            pending = session.pending
+            session.history.last.refused.nil? ? Nil ! { terminal.say('Refused: ' ++ session.history.last.refused) }
+            session.broken.offset(broken.size).each { b |
+                b.where := (b.how == 'timers' ? 'the timers before ' ! '') ++ Replay.where(recording.steps.at(i), i, count)
+                broken.push!(b)
+                options.rules == 'stop' ? { terminal.stop('Broken rule at ' ++ b.where ++ ': ' ++ b.rule) }
+                terminal.say('Broken rule: ' ++ b.rule)
+            }
+        }
+        error = .again(recording, program, code, { text | terminal.write(text) }, _retrieve('before'), { host | host.none }, _retrieve('after'))
         error.nil? ->not? ? { terminal.stop(error) }
-        count := .count(recording)
+        has_end := recording.steps.last.kind == 'end'
+        broken.size == 0 ? Nil ! {
+            terminal.say((broken.size == 1 ? 'A rule broke' ! { 'Rules broke ' ++ broken.size.toString ++ ' times' }) ++ ', first at ' ++ broken.at(0).where ++ ': ' ++ broken.at(0).rule)
+        }
+        pending.each { name | terminal.say((has_end ? 'Did not happen: ' ! 'Did not happen yet: ') ++ name) }
+        options.rules == 'stop' && has_end && (pending.size > 0) ? { VirtualMachine.exit(1) }
         terminal.say('Replayed ' ++ count.toString ++ (recording.access.nil? ? ' click' ! ' step') ++ (count == 1 ? '' ! 's') ++
             (code == recording.code ? ', the same as recorded' ! ' with changed code'))
     }
@@ -1170,11 +1403,18 @@ Replay.extend {
         names := []
         files := []
         paths := []
+        rules := 'refuse'
+        has_rules := False
         i := 0
         while(i < args.size) {
-            is_option := ['--web', '--secret', '--secrets'].has?(args.at(i))
+            is_option := ['--web', '--secret', '--secrets', '--rules'].has?(args.at(i))
             is_option && (i + 1 >= args.size) ? { Replay.stop(args.at(i) ++ ' needs something after it') }
-            is_option ? {
+            args.at(i) == '--rules' ? {
+                rules = args.at(i + 1)
+                has_rules = True
+                ['refuse', 'mark', 'stop'].has?(rules) ? Nil ! { Replay.stop('--rules needs refuse, mark or stop') }
+                i += 2
+            } ! is_option ? {
                 (args.at(i) == '--web' ? sites ! { args.at(i) == '--secret' ? names ! files }).push!(args.at(i + 1))
                 i += 2
             } ! { paths.push!(args.at(i)); i += 1 }

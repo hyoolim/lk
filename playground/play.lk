@@ -31,6 +31,10 @@
 #                                          with new or different after words. Or
 #   step               later                 if it wasn't asked for
 #   printed  text                           what the program printed
+#   broken   step  rule                     a rule that this step broke, or a
+#                                          timer before it. All of them are
+#                                          there, whichever pages were asked for
+#   pending  rule                           what eventually still waits for
 #   note     text                           what's different between the two
 #   done     same                           or changed, differs, or later if that
 #                                          isn't known yet
@@ -162,6 +166,8 @@ make_kept := { languages |
         }
         page := { i | i < 0 || (i >= good) ? Nil ! { known.at(i) } }
         missed := { | trace.done.missed }
+        broken := { | done := trace.done; done.broken }
+        pending := { | done := trace.done; done.pending }
 
         # The steps as the code knows them
         carried := { |
@@ -554,6 +560,8 @@ play := { kept, args |
                 shown.each { l | writeLine(l) }
             }
         }
+        run.broken().each { b | writeLine("broken\t", b.step, "\t", b.rule) }
+        run.pending().each { rule | writeLine("pending\t", rule) }
         run.printed().each { text | (only_words(text) % Newline).each { l | l.size == 0 ? Nil ! { writeLine("printed\t", l) } } }
     }
     is_changed().not? ? { show('now', now, Nil) } ! {
@@ -585,8 +593,20 @@ play := { kept, args |
         short := { text | text.toNumber.nil? ? text ! { Past.round((text.toNumber * 1000).round / 1000) } }
         ends.each { e | note('In the end ', e.name, ' is ', short(e.now), ' and was ', short(e.before), '.') }
 
+        # Where a rule breaks now, if it didn't break there before
+        first_break := { run, rule | run.broken().find { b | b.rule == rule } }
+        rules := []
+        (now.broken() ++ was.broken()).each { b | rules.has?(b.rule) ? Nil ! { rules.push!(b.rule) } }
+        rules.each { rule |
+            a := first_break(now, rule)
+            b := first_break(was, rule)
+            a.nil? ? { now.problem.nil? ? { note('No longer broken: ', rule, '.') } } ! {
+                (b.nil? ? True ! { a.step != b.step }) ? { note('Broken rule at ', where(a.step), ': ', rule, '.') }
+            }
+        }
+
         # A game or a configuration may have nothing in its variables
-        first.nil? && (ends.size == 0) && (now.problem.nil?) && (was.problem.nil?) ? {
+        first.nil? && (ends.size == 0) && (rules.size == 0) && (now.problem.nil?) && (was.problem.nil?) ? {
             at := 0
             while(at < now.good ? { now.page(at) == page_at(was, at) } ! False) { at += 1 }
             at == now.good ? { note('Both versions look the same at every step.') } ! {

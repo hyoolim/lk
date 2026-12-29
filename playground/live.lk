@@ -191,6 +191,10 @@ Global.Live := { folder, saved |
         s = translate(session, s, code)
         doing = s
         do_step(session, s)
+
+        # What someone does is refused if it breaks a rule. A reply counts,
+        # since the server has already done its part
+        s.kind == 'reply' || (session.just_broken.size == 0) ? Nil ! { raise('Refused: ' ++ session.just_broken.join(', ')) }
         note(s)
     }
     read_back := { |

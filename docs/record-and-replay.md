@@ -6,6 +6,7 @@ Link can save everything that reaches a program from outside, and run it again w
 - [Words in a recorded program](#words-in-a-recorded-program)
 - [Actions](#actions)
 - [When actions change](#when-actions-change)
+- [Rules that always hold](#rules-that-always-hold)
 - [Web requests](#web-requests)
 - [What makes a replay the same](#what-makes-a-replay-the-same)
 - [The recording](#the-recording)
@@ -51,6 +52,7 @@ The program runs in a [sealed world](scopes.md#sealed-worlds) with `Core` and th
 | `on(Type) { value \| ... }` | What to do for an [action](#actions) |
 | `formerly(name) { ... }` | What a step in an older recording is now. See [When actions change](#when-actions-change) |
 | `every(seconds) { ... }` | What to do again and again |
+| `always(name) { ... }`, `never`, `eventually` | [What has to be true](#rules-that-always-hold) after every step |
 | `now` | When the current step happened, in seconds. It doesn't change during a step |
 | `random(limit)` | A whole number from 0 up to, but not including, the limit |
 | `write(...)`, `writeLine(...)` | Print |
@@ -104,6 +106,65 @@ This works in `lk replay old.gibo new.lk`, and for `with_code` of a [past](#a-pa
 **Leave old rules in, and add new ones below them.** A recording has the code it was made with, so Link knows which rules came later. A recording from three versions ago follows three rules, and one from yesterday maybe none. Only the number of rules for each name counts, so you can still correct a rule or point it to a newer type.
 
 If a rule can't give an action, the replay stops at that step and says why. It never leaves one out on its own.
+
+## Rules that always hold
+
+A program can say what must be true, whatever happens:
+
+```
+stock := 1
+charges := 0
+order := 'open'
+
+on('buy') { stock -= 1 }
+
+always('stock ran out') { stock >= 0 }
+never('charged twice') { charges > 1 }
+eventually('order is ready') { order == 'ready' }
+```
+
+| Word | Checked | Broken when the block gives |
+| --- | --- | --- |
+| `always(name) { ... }` | After the start, every step and every timer | `False` |
+| `never(name) { ... }` | At the same moments | `True` |
+| `eventually(name) { ... }` | At the same moments | `False` every time, once the session has ended |
+
+- Name `always` and `never` after what went wrong, since that's what you'll read. Name `eventually` after what should happen.
+- The block has to give `True` or `False`, and should only look at things. It can't use `past` or `fetch`.
+- A rule breaks at the step where it stops being true. It counts again after it was true in between.
+- In a session that's still going on, `eventually` is only "not yet".
+- A second rule with the same name replaces the first.
+
+### What a broken rule does
+
+The rule doesn't say that. It depends on how you run the program, with `--rules`:
+
+| | |
+| --- | --- |
+| `refuse` | The step is undone, as if nobody had clicked. `lk record` does this unless you say something else |
+| `mark` | Says which rule broke, and goes on. `lk replay` does this unless you say something else |
+| `stop` | Ends with exit status 1. This is for tests, and also counts an `eventually` that didn't happen |
+
+```sh
+lk replay shop.gibo shop.lk                # Broken rule: stock ran out
+                                           # A rule broke, first at click 2 of 4: 'buy': stock ran out
+lk replay --rules stop shop.gibo shop.lk   # stops there
+```
+
+So after you change the code, a replay shows the first old click that breaks a rule.
+
+### What can't be undone
+
+A refused step leaves nothing behind:
+
+- **Requests:** in a program with rules, they wait until the step is over and the rules are checked. Those of a refused step are never sent. The same goes for what it prints.
+- **Everything else:** Link runs the steps before it again, without sending or printing anything. So it takes longer in a long session, but only when something is refused.
+
+Only what someone does can be refused. A timer or a [reply](#web-requests) that breaks a rule still counts, and `lk record` says so. The server has already done its part then, and a program that didn't know about it would be wrong. The same goes for an earlier request whose reply is still to come when a later click is refused.
+
+If the start breaks a rule, `lk record` doesn't go on. Neither does it use changed code that breaks one.
+
+A refused click stays in the recording, with the rule below it. A replay tries it again. If the changed code is fine with it, it happens this time.
 
 ## Web requests
 
@@ -242,6 +303,7 @@ end 1798505322.508681
 | `run time code` | A line of code that ran inside the program. Used by the playground |
 | `code time` | Other code from there on, indented by four spaces |
 | `ask number method address` | A web request that the step above made. Its headers, an empty line and its body follow, indented by four spaces |
+| `refused name` | The step above broke this rule, so it was undone |
 | `reply time number status` | The reply to the request with that number, with its headers and body in the same way |
 | `reply time number failed why` | There was no reply |
 | `end time` | The end |
@@ -335,7 +397,19 @@ A step that's added moves the numbers of the ones after it, but not their random
 | `compare(other)` | What each step did differently |
 | `kept` | Variables with another start that kept their value, since steps had changed them |
 | `missed` | The numbers of clicks that the changed code has no `on` for |
+| `broken` | Every time that a [rule](#rules-that-always-hold) broke, and at the end what should have happened. Each has `rule`, `step`, `time` and `where` |
+| `pending` | What `eventually` still waits for |
 | `problem` | Why it can't be known how it ended, or `Nil` |
+
+`broken.first` is the step to look at when a rule doesn't hold, also with other code:
+
+```link
+rule := "always('too much') \{ total < 20 }\n"
+bad := run.with_code(code ++ rule).with { price = 9 }
+bad.broken.first.step                           # => 3
+bad.broken.first.toString                       # => "too much, at click 3 of 3: 'buy'"
+run.with_code(code ++ rule).broken              # => []
+```
 
 Nothing is sent. If changed code asks for a page that has no saved reply, everything after that can't be read until `suppose { request | Web.Reply { ... } }` says what it gets.
 
@@ -371,6 +445,7 @@ session.has?('down')        # => False
 | `kept` | Variables with another start that kept their value |
 | `reply(number, reply, time)` | The reply to a web request |
 | `unanswered` | The numbers of requests without a reply |
+| `broken`, `just_broken`, `pending` | The [rules](#rules-that-always-hold) that broke so far, those that the last step broke, and what `eventually` waits for. The session itself always goes on |
 | `end(time)`, `wait(time)` | Runs the timers up to then |
 | `step(step)` | Does a step from a recording |
 | `has?(name)`, `knows?(name)` | Whether there's an `on` for it. `knows?` also accepts `name=text` |

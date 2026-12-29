@@ -19,10 +19,11 @@ code
     
     on(Buy) { b |
       item := b.what == 'latte' ? latte ! beans
-      left(item) > 0 ? {
-        cart.push!(item.name)
-        total += item.price
-      }
+      cart.push!(item.name)
+      total += item.price
+    }
+    always('Oversold') {
+      left(latte) >= 0 && (left(beans) >= 0)
     }
     on(TryLuck) { off = 1 + random(5) }
     on(Order) { o |
@@ -70,7 +71,7 @@ code
             box(tile) {
               p(item.name, ' $', item.price)
               p(1.to(item.stock).map { n | n > left(item) ? '○' ! '●' } .join)
-              left(item) == 0 ? { p('Sold out') } !
+              left(item) <= 0 ? { p('Sold out') } !
                 { order == 'open' ? { button('Add ' ++ item.name, Buy { what = item.name }) { style = dark } } }
             }
           }

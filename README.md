@@ -321,6 +321,14 @@ every(0.05) { ... }  # what to do again and again, here 20 times a second
 write, writeLine
 ```
 
+It can also say what must always be true:
+
+```
+always('stock ran out') { stock >= 0 }
+```
+
+Link checks that after every step. A replay marks the first old click that breaks it and plays on, and a program that's running refuses the click. See [Rules that always hold](docs/record-and-replay.md#rules-that-always-hold).
+
 A replay stops at a click that the changed code has no `on` for. The recording is plain text, and holds the code and everything you typed.
 
 What `every` does isn't saved, because it follows from the times of the clicks. It catches up just before each click, and at the end.

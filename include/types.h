@@ -77,13 +77,10 @@ typedef void
 lk_cfunc_v5_t(lk_obj_t *self, lk_obj_t *a0type, lk_obj_t *a1type, lk_obj_t *a2type, lk_obj_t *a3type, lk_obj_t *a4type);
 typedef void lk_cfuncfunc_t(lk_obj_t *self, lk_scope_t *local);
 
-#define LK_BOOL(obj) ((lk_bool_t *)(obj))
 #define LK_CHAR(obj) ((lk_char_t *)(obj))
 #define LK_CHARSET(obj) ((lk_charset_t *)(obj))
 #define LK_CODE(obj) ((lk_code_t *)(obj))
-#define LK_ENV(obj) ((lk_env_t *)(obj))
 #define LK_FUNC(obj) ((lk_func_t *)(obj))
-#define LK_FUNCORUNNING (1 << 0)
 #define LK_FUNCOASSIGNED (1 << 1)
 #define LK_FUNCOCHECKED (1 << 2)
 #define LK_CFUNC(obj) ((lk_cfunc_t *)(obj))

@@ -339,11 +339,6 @@ void lk_obj_just_free(lk_obj_t *self) {
     mem_free(self);
 }
 
-void lk_obj_free(lk_obj_t *self) {
-    lk_objgroup_remove(self);
-    lk_obj_just_free(self);
-}
-
 // update - tag
 #define LK_OBJ_IMPLVIEWSETTER(t, field) \
     LK_OBJ_DEFVIEWSETTER(t, field) { \

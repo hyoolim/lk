@@ -39,7 +39,6 @@ lk_instr_t *lk_instr_new(lk_parser_t *parser);
 lk_instr_t *lk_instr_new_more(lk_parser_t *parser);
 lk_instr_t *lk_instr_new_func(lk_parser_t *parser, lk_instr_t *first);
 lk_instr_t *lk_instr_new_arglist(lk_parser_t *parser, lk_instr_t *first);
-lk_instr_t *lk_instr_new_comment(lk_parser_t *parser, lk_str_t *s);
 lk_instr_t *lk_instr_new_str(lk_parser_t *parser, lk_str_t *s);
 lk_instr_t *lk_instr_new_empty(lk_parser_t *parser);
 lk_instr_t *lk_instr_new_number(lk_parser_t *parser, num_t num);
@@ -49,8 +48,5 @@ lk_instr_t *lk_instr_new_scope_message(lk_parser_t *parser, lk_str_t *name);
 
 // info
 void lk_instr_print(lk_instr_t *);
-lk_num_t *lk_instr_column(lk_obj_t *self);
-lk_num_t *lk_instr_line(lk_obj_t *self);
 lk_str_t *lk_instr_message(lk_obj_t *self);
-lk_str_t *lk_instr_resource(lk_obj_t *self);
 #endif

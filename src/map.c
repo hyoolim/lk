@@ -170,10 +170,6 @@ void lk_map_set_obj_obj(lk_map_t *self, lk_obj_t *key, lk_obj_t *value) {
     lk_map_set(self, key, value);
 }
 
-void lk_map_setWithCStringKey(lk_map_t *self, const char *k, lk_obj_t *v) {
-    lk_map_set(self, LK_OBJ(lk_str_new_from_cstr(LK_VM(self), k)), v);
-}
-
 // Returns what was there, or Nil
 lk_obj_t *lk_map_remove(lk_map_t *self, lk_obj_t *key) {
     lk_obj_t *value = lk_map_at(self, key);
@@ -202,10 +198,6 @@ static lk_bool_t *is_key_map_obj(lk_map_t *self, lk_obj_t *v) {
 lk_obj_t *lk_map_get(lk_map_t *self, lk_obj_t *k) {
     ht_item_t *i = ht_get(QPHASH(self), k);
     return i != NULL ? HT_ITEM_VALUE(lk_obj_t *, i) : NULL;
-}
-
-lk_obj_t *lk_map_getByCStringKey(lk_map_t *self, const char *k) {
-    return lk_map_get(self, LK_OBJ(lk_str_new_from_cstr(LK_VM(self), k)));
 }
 
 static int compare_order(const void *a, const void *b) {

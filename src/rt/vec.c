@@ -472,46 +472,6 @@ int vec_hc(const vec_t *self) {
     return hc;
 }
 
-#define WRITEITEM(self, stream, t, f) \
-    do { \
-        t *i = (t *)(self)->first, *end = i + (self)->length; \
-        for (; i < end; i++) \
-            fprintf((stream), " " f, (t) * i); \
-        fprintf((stream), "\n"); \
-    } while (0)
-
-void vec_write(const vec_t *self, FILE *stream) {
-    struct vec_buf *bd = self->buf;
-    int ilen = bd->item_size;
-    char *first = self->first;
-
-    fprintf(stream, "vec_t(%p", (void *)self);
-    fprintf(stream, ", first=%p", (void *)first);
-    fprintf(stream, "(%i)", (int)((first - bd->items) / ilen));
-    fprintf(stream, ", length=%i", self->length);
-    fprintf(stream, ")\n-> buf(%p", (void *)bd);
-    fprintf(stream, ", capacity=%i", bd->capacity);
-    fprintf(stream, ", used=%i", bd->used);
-    fprintf(stream, ", item_size=%i", ilen);
-    fprintf(stream, ", ref_count=%i", bd->ref_count);
-    fprintf(stream, ")\n->");
-
-    switch (ilen) {
-    case sizeof(char):
-        WRITEITEM(self, stream, char, "%hi");
-        break;
-    case sizeof(short):
-        WRITEITEM(self, stream, short, "%hi");
-        break;
-    case sizeof(long):
-        WRITEITEM(self, stream, long, "%li");
-        break;
-    default:
-        WRITEITEM(self, stream, long, "%lx");
-        break;
-    }
-}
-
 void vec_print_tostream(const vec_t *self, FILE *stream) {
     fwrite(self->first, self->buf->item_size, self->length, stream);
 }

@@ -27,13 +27,11 @@ void lk_map_clear(lk_map_t *self);
 void lk_map_set(lk_map_t *self, lk_obj_t *k, lk_obj_t *v);
 void lk_map_set_obj_obj(lk_map_t *self, lk_obj_t *key, lk_obj_t *value);
 lk_obj_t *lk_map_remove(lk_map_t *self, lk_obj_t *key);
-void lk_map_setWithCStringKey(lk_map_t *self, const char *k, lk_obj_t *v);
 
 // info
 lk_obj_t *lk_map_at(lk_map_t *self, lk_obj_t *key);
 lk_bool_t *lk_map_has(lk_map_t *self, lk_obj_t *key);
 lk_obj_t *lk_map_get(lk_map_t *self, lk_obj_t *k);
-lk_obj_t *lk_map_getByCStringKey(lk_map_t *self, const char *k);
 lk_list_t *lk_map_keys(lk_map_t *self);
 lk_num_t *lk_map_size(lk_map_t *self);
 lk_list_t *lk_map_values(lk_map_t *self);

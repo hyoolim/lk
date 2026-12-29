@@ -17,14 +17,6 @@ void lk_instr_type_init(lk_vm_t *vm) {
 }
 
 // info
-lk_num_t *lk_instr_column(lk_obj_t *self) {
-    return lk_num_new_from_int(VM, LK_INSTR(self)->column);
-}
-
-lk_num_t *lk_instr_line(lk_obj_t *self) {
-    return lk_num_new_from_int(VM, LK_INSTR(self)->line);
-}
-
 lk_str_t *lk_instr_message(lk_obj_t *self) {
     lk_instr_t *instr = LK_INSTR(self);
 
@@ -40,10 +32,6 @@ lk_str_t *lk_instr_message(lk_obj_t *self) {
         }
     } while (instr != NULL);
     return LK_STRING(NIL);
-}
-
-lk_str_t *lk_instr_resource(lk_obj_t *self) {
-    return LK_INSTR(self)->rsrc;
 }
 
 // Errors point to the code that failed, so only a mirror can show what it says

@@ -9,12 +9,6 @@ charset_t *charset_alloc(void) {
     return mem_alloc(sizeof(charset_t));
 }
 
-charset_t *charset_clone(charset_t *self) {
-    charset_t *clone = charset_alloc();
-    charset_copy(clone, self);
-    return clone;
-}
-
 void charset_copy(charset_t *self, charset_t *from) {
     memcpy(self, from, sizeof(charset_t));
     self->data = mem_alloc(sizeof(uint32_t) * self->cap);
@@ -242,21 +236,8 @@ void charset_add_darray(charset_t *self, vec_t *str) {
     }
 }
 
-// charset_remove all chars from the charset
-void charset_clear(charset_t *self) {
-    self->data = CHARSET_DATA(self);
-    self->max = 0;
-    self->min = UINT32_MAX;
-    self->size = 0;
-}
-
 void charset_invert(charset_t *self) {
     self->data = CHARSET_IS_INVERTED(self) ? CHARSET_DATA(self) : (uint32_t *)((ptrdiff_t)self->data | 1);
-}
-
-// charset_remove specified range of chars from the charset
-void charset_subtract_chars(charset_t *self, uint32_t from, uint32_t to) {
-    (CHARSET_IS_INVERTED(self) ? charset_insert : charset_remove)(self, from, to);
 }
 
 // charset_remove another charset from this charset
@@ -304,46 +285,6 @@ int charset_has(const charset_t *self, uint32_t achar) {
         }
     }
     return (int)(0 ^ CHARSET_IS_INVERTED(self));
-}
-
-// print the contents of charset struct - useful for debugging
-void charset_inspect(const charset_t *self, FILE *output) {
-    uint32_t f, t;
-    uint32_t *c = CHARSET_DATA(self), *last = c + self->size;
-
-    fprintf(output, "charset_t(%p", (void *)self);
-    fprintf(output, ", min=%i", self->min);
-    fprintf(output, ", max=%i", self->max);
-    fprintf(output, ", cap=%i", self->cap);
-    fprintf(output, ", size=%i", self->size);
-    fprintf(output, ")\n-> ");
-
-    for (; c < last;) {
-        f = *c++;
-        t = *c++;
-
-        if (f == t)
-            fprintf(output, "%c", (char)f);
-        else
-            fprintf(output, "%c-%c", (char)f, (char)t);
-
-        if (c < last)
-            fprintf(output, ", ");
-    }
-}
-
-// get the size of the charset
-int charset_size(const charset_t *self) {
-    int total = 0;
-    uint32_t from, to;
-    uint32_t *curr = CHARSET_DATA(self), *last = curr + self->size;
-
-    for (; curr < last;) {
-        from = *curr++;
-        to = *curr++;
-        total += (int)(to - from + 1);
-    }
-    return total;
 }
 
 // str representation of the str

@@ -40,7 +40,6 @@ void lk_gc_stress(lk_gc_t *self);
 
 // info
 int lk_objgroup_size(struct lk_objgroup *self);
-struct lk_objgroup *lk_obj_objgroup(lk_obj_t *self);
 #define LK_GC_ISMARKUNUSED(self, v) ((v)->o.mark.objgroup == (self)->unused || (v)->o.mark.objgroup == NULL)
 #define LK_GC_ISMARKPENDING(self, v) ((v)->o.mark.objgroup == (self)->pending)
 #define LK_GC_ISMARKUSED(self, v) ((v)->o.mark.objgroup == (self)->used)

@@ -29,12 +29,10 @@ void lk_obj_type_init(lk_vm_t *vm);
 void lk_obj_lib_init(lk_vm_t *vm);
 
 // new
-#define LK_OBJ_MAXRECYCLED 1000
 lk_obj_t *lk_obj_alloc_type(lk_obj_t *parent, size_t s);
 lk_obj_t *lk_obj_alloc(lk_obj_t *parent);
 lk_obj_t *lk_obj_clone(lk_obj_t *self);
 void lk_obj_just_free(lk_obj_t *self);
-void lk_obj_free(lk_obj_t *self);
 
 // update - view
 #define LK_OBJ_DEFVIEWSETTER(t, field) void lk_obj_set_##field(lk_obj_t *self, t field)
@@ -83,10 +81,6 @@ int lk_obj_key_cmp(const void *self, const void *other);
 #define LK_OBJ_OWNSVIEW(self) ((self)->o.view->type == LK_OBJ(self))
 #define LK_OBJ_HASPARENTS(self) ((ptrdiff_t)((self)->o.view->parent) & 1)
 #define LK_OBJ_PARENTS(self) ((vec_t *)((ptrdiff_t)((self)->o.view->parent) & ~1))
-#define LK_OBJ_PROTO(self) \
-    ((self)->o.view->type != NULL && (self)->o.view->type != (lk_obj_t *)(self) ? (self)->o.view->type \
-     : LK_OBJ_HASPARENTS(self)                                                  ? vec_ptr_get(LK_OBJ_PARENTS(self), -1) \
-                                                                                : (self)->o.view->parent)
 #define LK_OBJ_ISCFUNC(self) ((self)->o.view->alloc_func == LK_VM(self)->t_cfunc->o.view->alloc_func)
 #define LK_OBJ_ISSCOPE(self) ((self)->o.view->free_func == LK_VM(self)->t_scope->o.view->free_func)
 #define LK_OBJ_ISGFUNC(self) ((self)->o.view->free_func == LK_VM(self)->t_gfunc->o.view->free_func)

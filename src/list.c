@@ -23,17 +23,6 @@ lk_list_t *lk_list_new_from_darray(lk_vm_t *vm, vec_t *from) {
     return self;
 }
 
-lk_list_t *lk_list_new_from_argv(lk_vm_t *vm, int argc, const char **argv) {
-    lk_list_t *self = lk_list_new(vm);
-    int i = 0;
-
-    for (; i < argc; i++) {
-        vec_ptr_push(VEC(self), lk_str_new_from_cstr(vm, argv[i]));
-    }
-
-    return self;
-}
-
 // update
 // Returns the position from the start, and fills up a list that doesn't reach it yet with Nil
 static int reach(lk_list_t *self, lk_num_t *index) {

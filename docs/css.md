@@ -195,7 +195,13 @@ CSS.problem('width', '12px')    # => Nil
 CSS.rules.keys.sort             # => ['counted', 'descriptions', 'everywhere', 'functions', 'properties', 'screens', 'shorthands', 'states', 'types', 'units']
 ```
 
-`HTML.rules` has the tables of HTML. Some rules of HTML aren't in a table but in code, such as which attributes go with which type of `input`.
+`HTML.rules` has the rules of HTML, which are written in Link in `stdlib/HTMLRules.lk`. For each element it says what the element `is`, what it `takes`, what can `never` be in it, which attributes it `has`, and if it's `void`:
+
+```link
+HTML.rules.at('elements').at('ul').at('takes')     # => ['li', 'script', 'template']
+```
+
+A few rules of HTML are code, so `HTML.problem` knows more than this.
 
 ## What's not checked
 

@@ -19,6 +19,6 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 `make speed` checks that Link didn't get slower. It counts the instructions that some programs take, with valgrind, so it gives the same numbers every time. CI runs it too, and fails if one takes over 10% more than `tests/speed/expected.txt` says. If that's worth it, or if something got faster, run `make speed UPDATE=1` on Ubuntu and commit the new numbers.
 
-`make standard` compares the rules in `HTML.lk` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
+`make standard` compares the rules in `HTMLRules.lk` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
 
 To run a file: `./build/debug/lk -l stdlib <file.lk>` (`-l stdlib` loads the standard library)

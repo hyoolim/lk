@@ -136,7 +136,7 @@ known.style { color = ink; border = '1px solid var(--ink)' }
 
 # Without running anything
 .test('rules', (CSS.rules.at('properties') % Newline).any? { l | l.trim == 'box-sizing = content-box | border-box' }, True)
-.test('rules of HTML', (HTML.rules.at('elements') % Newline).any? { l | l.trim.startsWith('li |') }, True)
+.test('rules of HTML', HTML.rules.at('elements').at('li').at('takes'), ['flow'])
 CSS.rules.at('properties').clear!
 .test('rules stay as they are', CSS.rules.at('properties').size > 1000, True)
 .test('problem', CSS.problem('width', '12'), 'width cannot be 12 without a unit. Use 12.px or another one')

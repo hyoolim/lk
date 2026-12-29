@@ -2014,7 +2014,7 @@ css.extend {
     known_elements := Nil
     html_names := { |
         if (known_elements.nil?) {
-            known_elements = set_of((HTML.rules.at('elements') % Newline).map { row | (row % '|').at(0).trim })
+            known_elements = HTML.rules.at('elements')
         }
         known_elements
     }

@@ -1,6 +1,6 @@
 PRESET ?= debug
 
-.PHONY: all build test install stdlib clean
+.PHONY: all build test fuzz install stdlib clean
 
 all: build
 
@@ -10,6 +10,10 @@ build:
 
 test:
 	ctest --preset $(PRESET)
+
+# Tries to crash it. SEED=2 does something else
+fuzz:
+	python3 tests/fuzz/fuzz.py build/$(PRESET)/lk stdlib $(SEED)
 
 stdlib:
 	cmake --build --preset $(PRESET) -t stdlib

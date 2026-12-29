@@ -18,6 +18,8 @@ struct lk_vm {
         lk_scope_t *scope; // What started this part of the evaluation
         struct lk_rsrcchain *rsrc;
     } *rescue;
+    char *stack_start;  // Of the C stack
+    size_t stack_limit; // How much of it can be used
     lk_instr_t *currinstr;
     lk_scope_t *currscope;
     lk_obj_t *lasterr;
@@ -88,6 +90,8 @@ void lk_vm_freeze_types(lk_vm_t *self);
 // eval
 lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base);
 lk_scope_t *lk_vm_eval_str(lk_vm_t *self, const char *code);
+// Raises when what's inside of something else goes so deep that the C stack would run out
+void lk_vm_check_stack(lk_vm_t *self);
 void lk_vm_do_eval_func(lk_vm_t *vm);
 noreturn void lk_vm_raise_cstr(lk_vm_t *self, const char *message, ...);
 noreturn void lk_vm_raise_errno(lk_vm_t *self);

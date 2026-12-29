@@ -29,3 +29,6 @@ jobs:
         run: ${{ runner.os == 'macOS' && 'command -v ninja || brew install ninja' || 'sudo apt-get update && sudo apt-get install -y ninja-build libcurl4-openssl-dev' }}
       - run: make build PRESET=${{ matrix.preset }}
       - run: make test PRESET=${{ matrix.preset }}
+      - name: Fuzz
+        if: runner.os == 'Linux' && matrix.preset == 'asan'
+        run: make fuzz PRESET=asan

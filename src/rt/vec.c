@@ -283,10 +283,12 @@ void vec_reverse(vec_t *self) {
         char *b = a + ilen;
 
         for (; i < half; i++) {
-            memcpy(a, from + i, ilen);
-            memcpy(b, from + length - i - 1, ilen);
-            memcpy(to + i, b, ilen);
-            memcpy(to + length - i - 1, a, ilen);
+            ptrdiff_t x = (ptrdiff_t)ilen * i, y = (ptrdiff_t)ilen * (length - i - 1);
+
+            memcpy(a, from + x, ilen);
+            memcpy(b, from + y, ilen);
+            memcpy(to + x, b, ilen);
+            memcpy(to + y, a, ilen);
         }
 
         mem_free(a);

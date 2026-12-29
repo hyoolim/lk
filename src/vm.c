@@ -26,6 +26,7 @@
 #include "vec.h"
 #include <errno.h>
 #include <stdarg.h>
+#include <sys/resource.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -206,8 +207,28 @@ void lk_vm_lib_init(lk_vm_t *vm) {
 }
 
 // new
+// Leaves some for what runs without a check, and for handling the error
+static size_t get_stack_limit(void) {
+#ifdef __EMSCRIPTEN__
+    // See STACK_SIZE in playground/build.sh
+    return 3 * 1024 * 1024;
+#else
+    enum { MAX_STACK = 8 * 1024 * 1024 };
+    struct rlimit limit;
+    size_t size = MAX_STACK;
+
+    if (getrlimit(RLIMIT_STACK, &limit) == 0 && limit.rlim_cur < size)
+        size = (size_t)limit.rlim_cur;
+
+    return size / 4 * 3;
+#endif
+}
+
 lk_vm_t *lk_vm_new(void) {
     lk_vm_t *self = mem_alloc(sizeof(lk_vm_t));
+
+    self->stack_start = __builtin_frame_address(0);
+    self->stack_limit = get_stack_limit();
 
     // must be loaded before other primitive types
     lk_obj_type_init(self);
@@ -559,7 +580,21 @@ static lk_str_t *get_hook(lk_vm_t *vm, lk_str_t *msgn, lk_scope_t *args) {
     return NULL;
 }
 
+void lk_vm_check_stack(lk_vm_t *self) {
+    ptrdiff_t used = self->stack_start - (char *)__builtin_frame_address(0);
+
+    if (used > (ptrdiff_t)self->stack_limit)
+        lk_vm_raise_cstr(self, "Too many things inside of each other");
+}
+
 void lk_vm_do_eval_func(lk_vm_t *vm) {
+    lk_scope_t *inside = vm->currscope;
+
+    // The call that got here is where to look for a rescue
+    vm->currscope = inside->caller;
+    lk_vm_check_stack(vm);
+    vm->currscope = inside;
+
     lk_scope_t *self = vm->currscope;
     lk_gc_t *gc = vm->gc;
     lk_instr_t *instr;

@@ -3,6 +3,7 @@
 #include "list.h"
 #include "num.h"
 #include <arpa/inet.h>
+#include <errno.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -20,28 +21,69 @@ static void sock_setup_from_fd(lk_obj_t *self, int fd) {
     lk_vm_t *vm = LK_VM(self);
 
     lk_obj_set_slot_by_cstr(self, "fd", NULL, LK_OBJ(lk_num_new_from_int(vm, fd)));
-    lk_obj_set_slot_by_cstr(self, "in", NULL, LK_OBJ(lk_cptr_new(vm, fdopen(fd, "r"), close_sock_file)));
-    lk_obj_set_slot_by_cstr(self, "out", NULL, LK_OBJ(lk_cptr_new(vm, fdopen(fd, "w"), close_sock_file)));
+
+    // Closing one of them would close the other too if they had the same number
+    int out_fd = dup(fd);
+    FILE *in = fdopen(fd, "r"), *out = out_fd != -1 ? fdopen(out_fd, "w") : NULL;
+
+    if (in == NULL || out == NULL) {
+        int err = errno;
+
+        if (out != NULL)
+            fclose(out);
+
+        else if (out_fd != -1)
+            close(out_fd);
+
+        if (in != NULL)
+            fclose(in);
+
+        else
+            close(fd);
+
+        errno = err;
+        lk_vm_raise_errno(vm);
+    }
+
+    lk_obj_set_slot_by_cstr(self, "in", NULL, LK_OBJ(lk_cptr_new(vm, in, close_sock_file)));
+    lk_obj_set_slot_by_cstr(self, "out", NULL, LK_OBJ(lk_cptr_new(vm, out, close_sock_file)));
 }
 
 static int sock_fd(lk_obj_t *self) {
-    return CSIZE(lk_obj_get_value_by_cstr(self, "fd"));
+    lk_obj_t *fd = lk_obj_get_value_by_cstr(self, "fd");
+
+    if (fd == NULL || !LK_OBJ_ISTYPE(fd, VM->t_num))
+        lk_vm_raise_cstr(VM, "Cannot use a socket that isn't open");
+
+    return CSIZE(fd);
+}
+
+static struct in_addr get_addr(lk_obj_t *self) {
+    lk_obj_t *addr = lk_obj_get_value_by_cstr(self, "addr");
+
+    if (addr == NULL || !LK_OBJ_ISTYPE(addr, VM->t_cptr) || LK_CPTR(addr)->ptr == NULL)
+        lk_vm_raise_cstr(VM, "Cannot use an IpAddress without an address");
+
+    return *(struct in_addr *)LK_CPTR(addr)->ptr;
 }
 
 // ext map - ip addr
 static void alloc_ip_str(lk_obj_t *self, lk_scope_t *local) {
     lk_vm_t *vm = LK_VM(self);
+    struct in_addr parsed;
+
+    if (inet_aton(CSTRING(ARG(0)), &parsed) == 0)
+        lk_vm_raise_cstr(vm, "%s is not an IP address", ARG(0));
+
     struct in_addr *addr = mem_alloc(sizeof(struct in_addr));
 
-    inet_aton(vec_str_tocstr(VEC(ARG(0))), addr);
+    *addr = parsed;
     lk_obj_set_slot_by_cstr(self, "addr", NULL, LK_OBJ(lk_cptr_new(vm, addr, mem_free)));
     RETURN(self);
 }
 
 static void to_str_ip(lk_obj_t *self, lk_scope_t *local) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "addr"));
-
-    RETURN(lk_str_new_from_cstr(VM, inet_ntoa(*(struct in_addr *)cptr->ptr)));
+    RETURN(lk_str_new_from_cstr(VM, inet_ntoa(get_addr(self))));
 }
 
 // ext map - socket
@@ -49,14 +91,15 @@ static void init_sock(lk_obj_t *self, lk_scope_t *local) {
     int yes = 1;
     int fd = socket(AF_INET, SOCK_STREAM, 0);
 
-    if (fd == -1) {
-        perror("socket");
-        exit(1);
-    }
+    if (fd == -1)
+        lk_vm_raise_errno(VM);
 
     if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(int)) == -1) {
-        perror("setsockopt");
-        exit(1);
+        int err = errno;
+
+        close(fd);
+        errno = err;
+        lk_vm_raise_errno(VM);
     }
 
     sock_setup_from_fd(self, fd);
@@ -78,11 +121,10 @@ static void acce_sock(lk_obj_t *self, lk_scope_t *local) {
 
 static void bind_sock_ip_num(lk_obj_t *self, lk_scope_t *local) {
     struct sockaddr_in my;
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(ARG(0), "addr"));
 
     my.sin_family = AF_INET;
     my.sin_port = htons((uint16_t)CSIZE(ARG(1)));
-    my.sin_addr = *(struct in_addr *)cptr->ptr;
+    my.sin_addr = get_addr(ARG(0));
     memset(&(my.sin_zero), 0x0, 8);
 
     if (bind(sock_fd(self), (struct sockaddr *)&my, sizeof(struct sockaddr)) == -1)
@@ -93,11 +135,10 @@ static void bind_sock_ip_num(lk_obj_t *self, lk_scope_t *local) {
 
 static void connect_sock_ip_num(lk_obj_t *self, lk_scope_t *local) {
     struct sockaddr_in remote;
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(ARG(0), "addr"));
 
     remote.sin_family = AF_INET;
     remote.sin_port = htons((uint16_t)CSIZE(ARG(1)));
-    remote.sin_addr = *(struct in_addr *)cptr->ptr;
+    remote.sin_addr = get_addr(ARG(0));
     memset(&(remote.sin_zero), 0x0, 8);
 
     if (connect(sock_fd(self), (struct sockaddr *)&remote, sizeof(struct sockaddr)) == -1)

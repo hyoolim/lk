@@ -66,5 +66,26 @@ count += 1; again
 .test('argument without a name', error { { 1 | 2 } }, 'An argument needs a name')
 take := { block | block() }
 .test('empty group before a function', take() { 5 }, 5)
+
+# As deep as the C stack goes. The second time shows that the first one left nothing behind
+deep := { n | n == 0 ? 1 ! { Object.new.do { deep(n - 1) } } }
+too_deep := 'Too many things inside of each other'
+.test('do inside of do', [error { deep(1000000) }, error { deep(1000000) }, deep(100).is?(Object)], [too_deep, too_deep, True])
+nest := { opening, closing | 17.times { opening ++= opening; closing ++= closing }; parse(opening ++ '1' ++ closing) }
+.test('deep code', [nest('[', ']'), nest('(', ')'), nest('{', '}')], [too_deep, too_deep, too_deep])
+
+# Vectors
+v := Vector.new
+v.set!(0, 300)
+v.insert!(1, 5)
+v.insert!(0, 7)
+v.set!(4, 9)
+items := { v | 0.to(v.size - 1).toList.map { i | v.at(i) } }
+.test('vector', items(v), [7, 300, 5, 0, 9])
+.test('vector backwards', items(v.clone.reverse!), [9, 0, 5, 300, 7])
+.test('remove! from a vector', [v.remove!(1), items(v)], [300, [7, 5, 0, 9]])
+.test('order of a vector', items(v.grade), [2, 1, 0, 3])
+.test('vector before the start', error { Vector.new.set!(-1, 1) }, 'Cannot change an item before the start of the vector')
+.test('items by vector', [['a', 'b', 'c'].at(Vector.new.insert!(0, 2).insert!(1, 0)), error { [1].at(v) }], [['c', 'a'], "Cannot get an item that isn't there"])
 .finish
 }

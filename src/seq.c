@@ -36,6 +36,11 @@ static void at_gl_vec(lk_obj_t *self, lk_scope_t *local) {
     lk_list_t *ret = LK_VEC(lk_obj_clone(self));
     vec_t *sl = VEC(self), *rl = VEC(ret), *indexes = VEC(ARG(0));
 
+    VEC_EACH(indexes, i, v, {
+        if (vec_get(sl, *(int *)v) == NULL)
+            lk_vm_raise_cstr(VM, "Cannot get an item that isn't there");
+    });
+
     vec_limit(rl, VEC_COUNT(indexes));
     VEC_EACH(indexes, i, v, vec_set(rl, i, vec_get(sl, *(int *)v)););
     RETURN(ret);

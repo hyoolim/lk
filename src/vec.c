@@ -53,10 +53,22 @@ static void grade_vec(lk_obj_t *self, lk_scope_t *local) {
     RETURN(indexes);
 }
 
+// What's skipped to get to a position after the end is 0
+static int check_at(lk_obj_t *self, lk_obj_t *index) {
+    int at = CSIZE(index);
+
+    lk_obj_check_change(self);
+
+    if (at < -VEC_COUNT(VEC(self)))
+        lk_vm_raise_cstr(VM, "Cannot change an item before the start of the vector");
+
+    return at;
+}
+
 static void insertB_vec_num_num(lk_obj_t *self, lk_scope_t *local) {
-    /*
-    vec_insert(VEC(self), CSIZE(ARG(0)), &CSIZE(ARG(1)));
-    */
+    int at = check_at(self, ARG(0)), value = CSIZE(ARG(1));
+
+    vec_insert(VEC(self), at, &value);
     RETURN(self);
 }
 
@@ -64,15 +76,16 @@ static void removeB_vec_num(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
     int i = CSIZE(ARG(0));
     int *v = vec_get(VEC(self), i);
+    lk_obj_t *removed = v != NULL ? LK_OBJ(lk_num_new_from_int(VM, *v)) : NIL;
 
     vec_remove(VEC(self), i);
-    RETURN(v != NULL ? LK_OBJ(lk_num_new_from_int(VM, *v)) : NIL);
+    RETURN(removed);
 }
 
 static void setB_vec_num_num(lk_obj_t *self, lk_scope_t *local) {
-    /*
-    vec_set(VEC(self), CSIZE(ARG(0)), &CSIZE(ARG(1)));
-    */
+    int at = check_at(self, ARG(0)), value = CSIZE(ARG(1));
+
+    vec_set(VEC(self), at, &value);
     RETURN(self);
 }
 

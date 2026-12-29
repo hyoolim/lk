@@ -899,6 +899,8 @@ static READFUNC(readstr) {
 }
 
 static READFUNC(readobj) {
+    lk_vm_check_stack(VM);
+
     while (readpad(self)) {
     }
 
@@ -1102,6 +1104,8 @@ static bool has_args(lk_instr_t *self) {
 
 static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
     lk_instr_t *first = it;
+
+    lk_vm_check_stack(VM);
 
     for (; it != NULL; it = it->next) {
         if (it->type == LK_INSTRTYPE_FUNC) {

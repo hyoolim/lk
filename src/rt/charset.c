@@ -232,8 +232,12 @@ void charset_add_darray(charset_t *self, vec_t *str) {
 
         while (i < c) {
             v = vec_str_get(str, i++);
-            (CHARSET_IS_INVERTED(self) ? charset_remove : charset_insert)(
-                self, v, i < c && vec_str_get(str, i) == '-' ? vec_str_get(str, (i += 2) - 1) : v);
+
+            // A - at the end isn't a range
+            bool is_range = i + 1 < c && vec_str_get(str, i) == '-';
+
+            (CHARSET_IS_INVERTED(self) ? charset_remove
+                                       : charset_insert)(self, v, is_range ? vec_str_get(str, (i += 2) - 1) : v);
         }
     }
 }

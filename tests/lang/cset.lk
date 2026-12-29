@@ -81,5 +81,7 @@ cs := 'A-DH-KO-RV-Z'.toCharacterSet
 .test('cs - S-z', cs - 'S-z' ->toString, 'A-DH-KO-R')
 .test('cs - T-z', cs - 'T-z' ->toString, 'A-DH-KO-R')
 .test('cs - U-z', cs - 'U-z' ->toString, 'A-DH-KO-R')
+.test('- at the end', 'a-c-'.toCharacterSet.has?('b-'), True)
+.test('only itself at the end', 'a-c-'.toCharacterSet.has?(' '), False)
 .finish
 }

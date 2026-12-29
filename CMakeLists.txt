@@ -131,8 +131,8 @@ foreach(test_file ${LK_TESTS})
         WORKING_DIRECTORY ${test_dir}
     )
 
-    # So that one that never ends fails
-    set_tests_properties(lang/${test_name} PROPERTIES TIMEOUT 120)
+    # So that one that never ends fails. The slowest take over a minute with the asan preset, and longer next to others
+    set_tests_properties(lang/${test_name} PROPERTIES TIMEOUT 300)
 endforeach()
 
 # Random programs, compared with a model of Link in Python
@@ -163,6 +163,9 @@ add_test(
     NAME playground
     COMMAND sh ${CMAKE_SOURCE_DIR}/tests/playground/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/playground
 )
+
+# Takes half of the time by itself, so it starts first when tests run next to each other
+set_tests_properties(playground PROPERTIES COST 1000)
 
 # Examples (extra/*.lk and examples/*.lk)
 add_test(

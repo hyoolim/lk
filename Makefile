@@ -1,4 +1,5 @@
 PRESET ?= debug
+JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
 .PHONY: all build test model fuzz gc install stdlib clean
 
@@ -9,7 +10,7 @@ build:
 	cmake --build --preset $(PRESET)
 
 test:
-	ctest --preset $(PRESET)
+	ctest --preset $(PRESET) -j $(JOBS)
 
 # Compares random programs with a model of Link, which also runs in the tests. SEED=2 COUNT=5000 tries more of them
 model:

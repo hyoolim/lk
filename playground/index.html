@@ -164,7 +164,7 @@ a{color:var(--blue)}
 <script>{
 const $=i=>document.getElementById(i),EXAMPLES=JSON.parse($('data').textContent),KEY='link-playground-3';
 const ABOUT={
- page:['Web page','latte = 9','Press the shop’s buttons to add steps. Pick a step to see the page at that moment. Acting from an earlier step replaces the later ones.'],
+ page:['Web page','latte.price = 9','Press the shop’s buttons to add steps. Pick a step to see the page at that moment. Acting from an earlier step replaces the later ones.'],
  infra:['Infrastructure','web.disk = 500','Each value says which scope it came from. Try web.disk = 500, then change the code and see the override stay.'],
  bee:['Bee game','gravity = 0.6','Tap the picture or press space to flap. A tap takes over from that moment. Drag a rule and your flight plays again, with the old one as a ghost.'],
  game:['Jumping game','gravity = 0.3','The second wall is too high. Drag power until the same two jumps clear it. Space jumps too.']};
@@ -174,7 +174,13 @@ const now=()=>(Date.now()/1000).toFixed(3),say=(text,bad)=>{$('msg').textContent
 // For each example: its recording, the code if it was edited, and changes that Link hasn't made yet
 const fresh=k=>({gibo:EXAMPLES[k].gibo,code:null,change:'now '+now()+'\n'}),state={};
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
-for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?{change:'',...saved[k]}:fresh(k);
+// Examples from earlier versions of this page, by what their code adds up to. If you never changed
+// the code you get the new one, with everything you did
+const EARLIER=[3632227034,1978435532,2679545776,2055587475];
+const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
+const codeOf=gibo=>(gibo.split('\ncode\n')[1]||'').split('\n').filter(l=>l.startsWith('    ')).map(l=>l.slice(4)).join('\n')+'\n';
+const renew_code=(k,s)=>EARLIER.includes(hash(s.code??codeOf(s.gibo)))&&!/^run /m.test(s.gibo+'\n'+s.change)?{...s,code:codeOf(EXAMPLES[k].gibo)}:s;
+for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?renew_code(k,{change:'',...saved[k]}):fresh(k);
 let kind='page',tab='link',shown=null,sel=null,moment=0,playing=true,ghost=null,held=false,ended=0;
 
 // Link starts anew for every run, in a worker so that a loop can't freeze the page

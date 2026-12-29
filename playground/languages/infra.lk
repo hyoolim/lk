@@ -7,13 +7,31 @@ language := { host |
     last := Map.new
 
     # What each kind of thing has, and its built-in values
-    serverBase := { | region := 'us-east-1'; size := 'small'; disk := 20; count := 1; open := []; SCOPE }
-    bucketBase := { | region := 'us-east-1'; keep := 7; SCOPE }
+    Region := one_of('us-east-1', 'us-west-2', 'eu-west-1')
+    Size := one_of('small', 'medium', 'large')
+    serverBase := { |
+        region : Region := 'us-east-1'
+        size : Size := 'small'
+        disk : Integer := 20
+        count : Integer := 1
+        open : List := []
+        SCOPE
+    }
+    bucketBase := { | region : Region := 'us-east-1'; keep : Integer := 7; SCOPE }
     serverNames := ['region', 'size', 'disk', 'count', 'open']
     bucketNames := ['region', 'keep']
-    shared := { | region := Nil; size := Nil; disk := Nil; count := Nil; open := Nil; keep := Nil; SCOPE }
+    shared := { | region : Region; size : Size; disk : Integer; count : Integer; open : List; keep : Integer; SCOPE }
     defaultWords := shared()
     read := { scope, name | Mirror.of(scope).get(name) }
+
+    Thing := type {
+        kind : String
+        name : String
+        line : Integer
+        words : Scope
+        base : Scope
+        names : List
+    }
 
     # Start from the shared defaults, or from the built-in value
     make := { kind, name, line, names, words, base, body |
@@ -22,7 +40,7 @@ language := { host |
             value.nil? ? Nil ! { Mirror.of(words).set(n, value) }
         }
         Mirror.with(body, words)
-        all.push!([kind, name, line, words, base, names])
+        all.push!(Thing { kind = kind, name = name, line = line, words = words, base = base, names = names })
         words
     }
 
@@ -35,17 +53,17 @@ language := { host |
     }
 
     # A value that a line changed while the program ran is blue
-    row := { r, n |
-        value := read(r.at(3), n)
-        origin := from(r.at(1), r.at(3), r.at(4), n)
-        key := r.at(1) ++ '.' ++ n
+    row := { r : Thing, n |
+        value := read(r.words, n)
+        origin := from(r.name, r.words, r.base, n)
+        key := r.name ++ '.' ++ n
         was := last.at(key)
         is_new := was.nil? ? False ! { was != value.toString }
         last.set!(key, value.toString)
-        is_own := origin == r.at(1)
-        draw.leaf(r.at(2), 'span', 'quiet', n)
-        draw.leaf(r.at(2), 'span', is_new ? 'changed' ! 'value', value.toString)
-        draw.leaf(r.at(2), 'span', is_own ? 'own' ! 'origin', is_new ? 'changed while running' ! {
+        is_own := origin == r.name
+        draw.leaf(r.line, 'span', 'quiet', n)
+        draw.leaf(r.line, 'span', is_new ? 'changed' ! 'value', value.toString)
+        draw.leaf(r.line, 'span', is_own ? 'own' ! 'origin', is_new ? 'changed while running' ! {
             is_own ? { 'set in ' ++ origin } ! { origin == 'defaults' ? 'from defaults' ! origin }
         })
     }
@@ -59,10 +77,10 @@ language := { host |
         draw.look('origin', 'font-family:Inter,sans-serif;color:var(--soft)')
         draw.look('own', 'font-family:Inter,sans-serif')
         all.each { r |
-            draw.open(r.at(2), 'div', 'resource')
-            draw.leaf(r.at(2), 'p', 'name', r.at(1) ++ ' ' ++ r.at(0))
-            draw.open(r.at(2), 'div', 'values')
-            r.at(5).each { n | row(r, n) }
+            draw.open(r.line, 'div', 'resource')
+            draw.leaf(r.line, 'p', 'name', r.name ++ ' ' ++ r.kind)
+            draw.open(r.line, 'div', 'values')
+            r.names.each { n | row(r, n) }
             draw.close
             draw.close
         }

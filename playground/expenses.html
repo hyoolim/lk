@@ -144,7 +144,13 @@ const setCode=async code=>{const began=performance.now(),error=await send('code'
 $('code').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>setCode($('code').value),350)};
 $('code').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const a=e.target,s=a.selectionStart,indent=/^ */.exec(a.value.slice(a.value.lastIndexOf('\n',s-1)+1,s))[0];a.setRangeText('\n'+indent,s,a.selectionEnd,'end');a.oninput()};
 $('original').onclick=()=>{$('code').value=PROGRAM;setCode(PROGRAM)};
-const open=async(text,is_example)=>{const e=await send('open','',text);if(e)say(e,1);else{example_only=is_example;bar()}return e};
+// Programs from earlier versions of this page, by what the code adds up to. If you never changed the
+// code you get the new one, with everything you entered. If that fails the old one still works
+const EARLIER=[2574256178];
+const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
+const renew=text=>{if(!EARLIER.includes(hash(codeOf(text))))return text;const at=text.indexOf('\ncode\n')+6,rest=text.slice(at).split('\n');
+ return text.slice(0,at)+PROGRAM.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')+rest.slice(rest.findIndex(l=>!l.startsWith('    '))).join('\n')};
+const open=async(text,is_example)=>{const newer=renew(text);let e=await send('open','',newer);if(e&&newer!==text)e=await send('open','',text);if(e)say(e,1);else{example_only=is_example;bar()}return e};
 let sure=null;
 const ask=(b,does)=>{const label=b.textContent;b.onclick=()=>{if(sure!==b&&!example_only){sure=b;b.textContent='Replace everything?';setTimeout(()=>{sure=null;b.textContent=label},4000);return}sure=null;b.textContent=label;does()}};
 const empty=async()=>{await open(recording(codeOf(saved),[`start ${now()}`,`enter ${now()} ${zone()}`]),false);changed()};
@@ -171,7 +177,7 @@ const upload=async()=>{if(!doc||!dirty||writing||example_only)return;writing=tru
 const arrived=async snap=>{const d=snap.exists?snap.data():null;if(snap.metadata?.fromCache)return;
  if(d&&typeof d.recording==='string'&&d.at!==seen){seen=d.at;
   // Another device saved something. Add what was done here since then
-  const e=dirty?await send('merge',synced,d.recording):await open(d.recording,false);if(e)return say(e,1);example_only=false;bar();if(dirty)changed();else{synced=+now();keep()}}
+  const e=dirty?await send('merge',synced,renew(d.recording)):await open(d.recording,false);if(e)return say(e,1);example_only=false;bar();if(dirty)changed();else{synced=+now();keep()}}
  else if(dirty)upload()};
 const connect=async()=>{const user=await window.claude?.use?.('user'),db=await window.claude?.use?.('db'),id=await user?.id();if(!db||!id)return;
  let first=true;const d=db.doc('data/users/'+id+'/expenses');d.onSnapshot(async s=>{await arrived(s);if(first&&!s.metadata?.fromCache){first=false;doc=d;if(dirty)upload()}},()=>{})};

@@ -1,11 +1,17 @@
 # The game language
 language := { host |
     draw := Draw(host)
+    Wall := type { x : Number, height : Number, line : Integer }
     walls := []
     jumps := []
     names := []
     path := []
-    here := { | [host.get('x'), host.get('y')] }
+
+    # Where the hero is. Programs from before there were types have x and y
+    here := { |
+        hero := host.get('hero')
+        hero.nil? ? { [host.get('x'), host.get('y')] } ! { [hero.x, hero.y] }
+    }
     move := { | at := here(); path.push!(at.at(0).toString ++ ',' ++ at.at(1).toString) }
     shape := { line, name, x, y, width, height |
         draw.open(line, 'rect', name, 'x', x, 'y', y, 'width', width, 'height', height)
@@ -28,7 +34,7 @@ language := { host |
         draw.open(0, 'svg', 'screen', 'viewBox', '0 0 820 300')
         draw.open(0, 'g', '', 'transform', 'translate(16 262) scale(1 -1)')
         shape(0, 'ground', -16, -38, 820, 38)
-        walls.each { w | shape(w.at(2), 'wall', w.at(0), 0, 16, w.at(1)) }
+        walls.each { w | shape(w.line, 'wall', w.x, 0, 16, w.height) }
         draw.open(0, 'polyline', 'path', 'ghost', 1, 'transform', 'translate(0 9)', 'points', points)
         draw.close
         jumps.each { j | shape(0, 'hero', j.at(0) - 1.5, -6, 3, 12) }
@@ -42,7 +48,7 @@ language := { host |
     }
 
     words := { |
-        wall := { at, height | walls.push!([at, height, Mirror.of(SCOPE).caller.line]); Nil }
+        wall := { at, height | walls.push!(Wall { x = at, height = height, line = Mirror.of(SCOPE).caller.line }); Nil }
 
         # A click also leaves a mark where the hero was
         on := { name, action |
@@ -53,7 +59,7 @@ language := { host |
         # Runs 20 times a second
         tick := { body | host.every(0.05) { path.size == 0 ? { move() }; body(); move() } }
         blocked := { x, y |
-            walls.any? { w | x + 9 > w.at(0) && (x - 9 < (w.at(0) + 16)) && (y < w.at(1)) }
+            walls.any? { w : Wall | x + 9 > w.x && (x - 9 < (w.x + 16)) && (y < w.height) }
         }
         SCOPE
     }

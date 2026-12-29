@@ -6,20 +6,19 @@ code
     power := 11
     speed := 4
     
-    x := 0
-    y := 0
-    rise := 0
+    Hero := type { x : Number, y : Number, rise : Number }
+    hero := Hero { x = 0, y = 0, rise = 0 }
     
     wall(230, 50)
     wall(470, 85)
     
-    on('jump') { y == 0 ? { rise = power } }
+    on('jump') { hero.y == 0 ? { hero.rise = power } }
     
     tick {
-      blocked(x + speed, y) ? Nil ! { x = x + speed }
-      y = y + rise
-      rise = rise - gravity
-      y < 0 ? { y = 0; rise = 0 }
+      blocked(hero.x + speed, hero.y) ? Nil ! { hero.x += speed }
+      hero.y += hero.rise
+      hero.rise -= gravity
+      hero.y < 0 ? { hero.y = 0; hero.rise = 0 }
     }
 start 0
 click 2.375 jump

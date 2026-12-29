@@ -2,7 +2,8 @@ gibo 1
 program infra.lk
 seed 1
 code
-    env := 'prod'
+    Env := one_of('prod', 'test')
+    env : Env := 'prod'
     
     defaults {
       region = 'us-west-2'

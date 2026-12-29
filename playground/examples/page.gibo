@@ -2,13 +2,14 @@ gibo 1
 program page.lk
 seed 10
 code
-    latte := 5
-    beans := 18
+    Item := type { name : String, price : Number }
+    latte := Item { name = 'latte', price = 5 }
+    beans := Item { name = 'beans', price = 18 }
     freeShipping := 30
     
     cart := []
     off := 0
-    total := { cart.reduce(0) { sum, price | sum + price } - off }
+    total := { cart.reduce(0) { sum, i : Item | sum + i.price } - off }
     
     card := style { hue = 28; padding = 22; radius = 16 }
     
@@ -20,7 +21,7 @@ code
           button('Add beans') { cart.push!(beans) }
           button('Try my luck') { off = random(6) }
         }
-        p(cart.size, ' in the cart, $', off, ' off')
+        p(cart.size == 0 ? 'Nothing' ! { cart.map { i | i.name } ->join(', ') }, ' in the cart, $', off, ' off')
         h1('$', total)
         total >= freeShipping ?
           { p('Shipping is free') } !

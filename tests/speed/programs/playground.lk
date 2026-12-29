@@ -1,0 +1,41 @@
+# What the page of the playground asks for when someone opens a session, drags a number and lets go
+# Usage: playground.lk folder, which has a copy of the playground in app
+folder := args.at(0)
+include(folder ++ '/app/play.lk')
+steps := 12
+
+path := { name | folder ++ '/' ++ name }
+save := { name, text |
+    file := File.new(path(name))
+    file.open('w')
+    file.write(text)
+    file.close!
+}
+ask := { want, edited |
+    save('want', want)
+    Play.run([path('app/languages'), path('old.gibo'), path('change'), path('new.gibo'), path('code.lk'), path('what'), edited, path('want')])
+    save('old.gibo', Replay.read_file(path('new.gibo')))
+}
+
+# Every page in the order in which the player gets to them, a few at a time
+ask_pages := { from, size, edited |
+    1.to((steps / size).ceil).each { i |
+        first := (i - 1) * size
+        ask('pages ' ++ (0.to(size - 1).map { j | ((from + first + j) % (steps + 1)).toString } .join(' ')), edited)
+    }
+}
+
+page := Replay.read_file(path('app/examples/page.gibo'))
+save('old.gibo', page.at(0, page.find("\nstart ", 0)) ++ "\nstart 0\n" ++
+    (1.to(steps).map { i | 'do ' ++ i.toString ++ ' Buy {"what":"' ++ (i.even? ? 'latte' ! 'beans') ++ '"}' ++ Newline } .join))
+save('change', '')
+save('what', '')
+ask_pages(0, 4, '')
+code := Replay.read_file(path('code.lk'))
+
+[6, 7, 8].each { price |
+    save('code.lk', code.replace('price = 5,', 'price = ' ++ price.toString ++ ','))
+    ask('pages 0 6 7', 'edited')
+}
+ask_pages(6, 4, 'edited')
+ask('notes', 'edited')

@@ -3,6 +3,7 @@
 lk=$1
 lib=$2
 playground=$3
+here=$(cd "$(dirname "$0")" && pwd)
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cd "$dir" || exit 1
@@ -35,6 +36,22 @@ in_stylesheet() {
     done
     awk -F '\t' '$1 == "open" && $4 != "" { n++ } END { exit n < 3 }' out || { echo "FAILED: $2 has no classes"; exit 1; }
 }
+# Asking for a few pages at a time gives the same ones as asking for all of them. Usage: in_pieces recording code edited steps
+in_pieces() {
+    for steps in 0 "$4"; do
+        rm -f what
+        "$lk" -l "$lib" "$here/pieces.lk" "$dir/app" "$1" "$2" "$3" "$steps" >"pieces$steps" 2>&1
+        awk -F '\t' '
+            function done() { if (page != "") { if (page in all && all[page] != text) print "FAILED: page " page " changed"; all[page] = text }; page = "" }
+            $1 == "run" { done(); which = $2; i = 0 }
+            $1 == "step" { done(); if ($3 != "later") page = which " " i; i++; text = ""; n = 0 }
+            /^(step|open|text|close)/ { text = text page " " n++ ": " $0 "\n"; next }
+            { done() }
+            /^(note|stopped)/ { print }
+            END { done(); for (p in all) printf "%s", all[p] }' "pieces$steps" | sort >"pages$steps"
+    done
+    [ "$(wc -l <pages0)" -gt 9 ] && cmp -s pages0 "pages$4" || { echo "FAILED: $name in pieces"; diff pages0 "pages$4" | head -20; exit 1; }
+}
 cp -r "$playground" app
 looks play-looks
 cp play-looks-made.lk app/
@@ -45,6 +62,11 @@ for name in page infra bee game; do
     replay 'now 100' 'done	same'
     replay '' 'done	same'
     in_stylesheet play-looks "$name"
+    sed -n '/^code/,/^start/s/^    //p' old.gibo | sed 's/price = 5,/price = 9,/; s/gravity := 1.0/gravity := 1.1/; s/disk = 40/disk = 50/' >changed.lk
+    steps=$(grep -c '^\(click\|do\|run\|end\) ' old.gibo)
+    [ "$name" = page ] && in_pieces old.gibo changed.lk '' "$steps"
+    in_pieces old.gibo changed.lk edited "$steps"
+    rm -f what
     case $name in bee | game) grep -q '^text.*new$' out && { echo "FAILED: $name marks what no step changed"; exit 1; } ;; esac
 done
 

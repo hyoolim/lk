@@ -26,6 +26,7 @@
 #include "record.h"
 #include "scope.h"
 #include "seq.h"
+#include "show.h"
 #include "socket.h"
 #include "str.h"
 #include "types.h"

@@ -121,7 +121,28 @@ again := { text, language |
     result := Replay.again(r, r.program, r.code, { t | Nil }, { s | }, language)
     result.nil? ? 'the same' ! result
 }
+
+# A session can stop after any step and go on later, like the playground does. Two of them at a time shouldn't
+# matter to each other, and neither should how values are shown. This takes long, so only some of them do it
+frame_text := { f |
+    f.id ++ ' ' ++ f.printed ++ f.values.keys.sort.map { n | v := f.values.at(n); n ++ ' = ' ++ v.text ++ ' ' ++ (v.items ||| '') }.join(', ')
+}
+trace_text := { t | t.frames.map { f | frame_text(f) }.join(Newline) ++ (t.problem ||| '') ++ t.done.missed.join(' ') ++ t.done.printed }
+check_pieces := { p, names |
+    source := p._parts.source
+    plan := p._parts.plan
+    whole := trace_text(Past.trace(source, plan))
+    one := Past.start_trace(source, plan, True)
+    two := Past.start_trace(source, plan, True)
+    0.to(plan.stop + 1).each { i | one.go(i); i % 3 == 1 ? { two.go(i) } }
+    two.go(plan.stop + 1)
+    trace_text(one) == whole && (trace_text(two) == whole) ? Nil ! { writeLine('different in pieces') }
+    p.problem.nil? ? { names.each { n | v := [p.get(n)]; Past.show(v.at(0)) == Past.show_slowly(v.at(0), 0) ? Nil ! { writeLine('shown differently: ', n) } } }
+}
+shown := 0
 show := { p, names |
+    shown += 1
+    shown % 6 == 1 ? { check_pieces(p, names) }
     problem := p.problem
     problem.nil?.not? ? { writeLine(problem) } ! {
         write(p.printed)

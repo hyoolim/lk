@@ -536,8 +536,13 @@ Past.extend {
         result
     }
 
-    # Does the steps. Calls watch after every part of one, if it's there
-    .run := { source, plan, watch |
+    # Does all the steps. Calls watch after every part of one, if it's there
+    .run := { source, plan, watch | done := .start(source, plan, watch); done.go(plan.stop + 1); done }
+
+    # The same, but only as far as go says, which can be called again to go
+    # on from there. 0 is the start of the program, and one more than there
+    # are steps is what comes after the last one
+    .start := { source, plan, watch |
         all := .steps(source, plan).at(0, plan.known + 1)
         start := all.at(0)
         session := Nil
@@ -609,11 +614,13 @@ Past.extend {
                 }
             }
         }
-        do_part(0, 'step') { |
-            session = Replay.start(source.seed, start.time, plan.code, _retrieve('print'), source._retrieve('language'), web, changes)
+        begin := { |
+            do_part(0, 'step') { |
+                session = Replay.start(source.seed, start.time, plan.code, _retrieve('print'), source._retrieve('language'), web, changes)
+            }
         }
-        1.to(plan.stop).each { i |
-            if (i <= plan.stop && (i < all.size)) {
+        do_step := { i |
+            if (i < all.size) {
                 s := all.at(i)
                 extra := plan.added.size == 0 ? Nil ! { plan.added.find { a | a.at(0) == i } }
                 do_part(i, 'timers') { | session.wait(s.time); edit(i) }
@@ -641,12 +648,25 @@ Past.extend {
                 }
             }
         }
-        if (!(plan.until.nil? && (plan.edits.any? { e | e.at(0) > plan.stop } ->not?))) {
-            do_part(plan.stop + 1, 'timers') { |
-                if (!plan.until.nil?) { session.wait(plan.until, plan.is_before) }
-                edit(plan.stop + 1)
-                if (plan.has_end || (plan.edits.any? { e | e.at(0) > plan.stop })) { session.draw }
+        finish := { |
+            if (!(plan.until.nil? && (plan.edits.any? { e | e.at(0) > plan.stop } ->not?))) {
+                do_part(plan.stop + 1, 'timers') { |
+                    if (!plan.until.nil?) { session.wait(plan.until, plan.is_before) }
+                    edit(plan.stop + 1)
+                    if (plan.has_end || (plan.edits.any? { e | e.at(0) > plan.stop })) { session.draw }
+                }
             }
+        }
+
+        # The step that comes next
+        next := 0
+        go := { last |
+            while(next <= last && (next <= plan.stop + 1)) {
+                i := next
+                next += 1
+                i == 0 ? { begin() } ! { i <= plan.stop ? { do_step(i) } ! { finish() } }
+            }
+            Nil
         }
         SCOPE
     }
@@ -812,9 +832,16 @@ Past.extend {
     }
 
     # A value as text. Leaves out numbers of objects and functions, which
-    # say nothing about whether two are the same
+    # say nothing about whether two are the same. Most of it is in
+    # src/show.c, which is much quicker. It returns Nil if there's
+    # something that it doesn't know, like a Set
     .show := { value | .show(value, 0) }
     .show += { value, depth |
+        quick := VirtualMachine._retrieve('show')
+        text := quick(value, depth)
+        text.nil? ? { .show_slowly(value, depth) } ! text
+    }
+    .show_slowly := { value, depth |
         inside := { v | Past.show(v, depth + 1) }
         fields := { names, of | names.map { n | n ++ ' = ' ++ inside(of(n)) } ->join(', ') }
         if (depth > 8) {
@@ -931,25 +958,46 @@ Past.extend {
     .trace := { source, plan | .trace(source, plan, True) }
 
     # Without values there's only what every step printed
-    .trace += { source, plan, with_values |
+    .trace += { source, plan, with_values | trace := .start_trace(source, plan, with_values); trace.go(plan.stop + 1); trace }
+
+    # The same, but only as far as go says, like start
+    .start_trace := { source, plan, with_values |
         frames := []
-        number_from := VirtualMachine._retrieve('number from')
-        last_id := number_from(0)
-        source.depth += 1
-        end := { | number_from(last_id); source.depth -= 1 }
-        rescue { e | end(); raise(e) }
-        done := .run(source, plan) { step, part, session, printed |
+
+        # What didn't change since the part before is shared with it
+        last := Map.new
+        see := { step, part, session, printed |
             values := Map.new
             if (!(session.nil? || (with_values.not?))) {
                 m := Mirror.of(session.program)
-                Past.program_names(session).each { n |
-                    if (!(m.get(n).is?(Function) || (Past.type?(m.get(n))))) { values.set!(n, Past.seen(m.get(n))) }
+                m.names.each { n |
+                    if (!(m.get(n).is?(Function) || (Past.type?(m.get(n))))) {
+                        before := last.at(n)
+                        is_same := before.nil? ? False ! { before.text == Past.show(m.get(n)) }
+                        if (!is_same) { before = Past.seen(m.get(n)) }
+                        values.set!(n, before)
+                    }
                 }
             }
+            last = values
             frames.push!(Past.frame(plan, step, part, values, printed))
         }
-        end()
-        problem := .problem(source, plan, done)
+        done := .start(source, plan, _retrieve('see'))
+        problem := Nil
+
+        # Objects are numbered from 0 in every run, and go on from there
+        number_from := VirtualMachine._retrieve('number from')
+        own_id := 0
+        go := { last |
+            last_id := number_from(own_id)
+            source.depth += 1
+            end := { | own_id = number_from(last_id); source.depth -= 1 }
+            rescue { e | end(); raise(e) }
+            done.go(last)
+            end()
+            problem = Past.problem(source, plan, done)
+            Nil
+        }
         SCOPE
     }
     .type? := { value | value.is?(Record) ? { value._type? } ! { value.nil? ? False ! { value._CLASS == 'Limit' } } }
@@ -961,8 +1009,16 @@ Past.extend {
     .seen := { value |
         text := Past.show(value)
         number := value.is?(Number) ? value ! Nil
-        items := Past.instance?(value, List) ? { value.map { v | Past.show(v) } } ! Nil
+        items := Past.instance?(value, List) ? { Past.show_items(value) } ! Nil
         SCOPE
+    }
+
+    # The items of a list, each with its size in front. So one that starts
+    # like another has the same items first
+    .show_items := { list |
+        quick := VirtualMachine._retrieve('show items')
+        text := quick(list)
+        text.nil?.not? ? text ! { list.map { v | text := Past.show(v); text.size.toString ++ ':' ++ text } .join }
     }
 
     # What happened to a variable
@@ -981,10 +1037,12 @@ Past.extend {
                     text = Past.round(amount.abs)
                 }
                 if (!(before.items.nil? || (after.items.nil?))) {
-                    n := before.items.size
-                    if (after.items.size > n && (after.items.at(0, n) == before.items)) {
+                    if (after.items.size > before.items.size && (after.items.startsWith(before.items))) {
                         kind = 'got'
-                        text = after.items.offset(n).join(', ')
+
+                        # Both are in brackets, and the new ones have a comma in front if there were others
+                        start := before.items.size == 0 ? 1 ! { before.text.size + 1 }
+                        text = after.text.at(start, after.text.size - start - 1)
                     }
                 }
             }
@@ -1007,12 +1065,13 @@ Past.extend {
         now := mine.at(i)
         other := theirs.at(j)
         changes := []
-        now.values.keys.sort.each { name |
+        is_other := { name | b := other.values.at(name); b.nil? ? False ! { b.text != now.values.at(name).text } }
+        now.values.keys.keep { name | is_other(name) } .sort.each { name |
             a := now.values.at(name)
             b := other.values.at(name)
 
             # What was changed on purpose is no news
-            if (!(b.nil? || (given.any? { g | g.at(0) == now.id && (g.at(1) == name) }) || (a.text == b.text))) {
+            if (!given.any? { g | g.at(0) == now.id && (g.at(1) == name) }) {
                 before := i == 0 ? Nil ! { mine.at(i - 1).values.at(name) }
                 before_other := j == 0 ? Nil ! { theirs.at(j - 1).values.at(name) }
                 did := Past.effect(before, a)

@@ -325,6 +325,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_pipe_lib_init(self);
     lk_str_lib_init(self);
     lk_vm_lib_init(self);
+    lk_show_lib_init(self);
     lk_seq_lib_init(self);
     lk_dl_lib_init(self);
     lk_record_lib_init(self);

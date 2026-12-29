@@ -205,5 +205,37 @@ gives := { rule | fails { | old.with_code(v2.replace('old.cents := old.price * 1
 .test('a rule that gives nothing', gives('Nil').has?("formerly('Add') gave Nil"), True)
 .test('a field without a value', gives('Add').has?("formerly('Add'): Add needs cents"), True)
 .test('a field that was not there', gives('old.cost').has?('Cannot find slot named cost (line 4)'), True)
+
+# Values as text, which src/show.c does for most of them
+Coin := type { cents : Integer, name : String = 'a' }
+Meters := Number.new
+place := { | y := 2; x := [1]; f := { | 1 }; SCOPE }
+deep := [1]
+0.to(9).each { i | deep = [deep] }
+map := Map.new
+map.set!('b', 1)
+map.set!('a', [Nil])
+numbered := Map.new
+numbered.set!(2, 'x')
+numbered.set!(1, 0ca)
+shown := [
+    [5, '5'], [-2.5, '-2.5'], ["it's {1 + 1}", "'it's 2'"], ['', "''"], [Nil, 'Nil'], [True, 'True'], [False, 'False'], [0ca, 'a'], [[], '[]']
+    [[1, 'a', [Nil]], "[1, 'a', [Nil]]"], [map, '{ a = [Nil], b = 1 }'], [numbered, "\{ 2 = 'x', 1 = a }"], [Map.new, '{  }']
+    [Coin { cents = 5 }, "Coin \{ cents = 5, name = 'a' }"], [place(), '{ f = a function, x = [1], y = 2 }']
+    [Set.new([1, 'b']), "Set.new([1, 'b'])"], [[Set.new([1])], '[Set.new([1])]'], [deep, '[[[[[[[[[...]]]]]]]]]']
+]
+.test('values as text', shown.map { s | [Past.show(s.at(0))] }, shown.map { s | [s.at(1)] })
+.test('the same in Link', shown.map { s | Past.show_slowly(s.at(0), 0) }, shown.map { s | s.at(1) })
+.test('a function as text', Past.show([{ | 1 }]), '[a function]')
+.test('a type as text', Past.show(Coin), Past.show_slowly(Coin, 0))
+.test('numbers with a type of their own', Past.show(Meters), Past.show_slowly(Meters, 0))
+show_data := VirtualMachine._retrieve('show data')
+.test('only data', [show_data([1]), show_data(place()), show_data([{ | 1 }])], ['[1]', Nil, Nil])
+
+# A list that got longer, even if the texts look alike
+got := { a, b | Past.effect(Past.seen(a), Past.seen(b)).words }
+.test('a list got more', [got([], [1]), got([1], [1, 'b', 2]), got([1], [2, 1])], ['got 1', "got 'b', 2", 'became [2, 1]'])
+.test('a list with other text', got(['a'], ["a', 'b", 'c']), "became ['a', 'b', 'c']")
+.test('a list with a set', got([Set.new([1])], [Set.new([1]), 5]), 'got 5')
 .finish
 }

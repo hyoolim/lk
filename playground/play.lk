@@ -88,7 +88,8 @@ make_kept := { languages |
         { host |
             session := Mirror.of(host).parent.scope
             variables := { |
-                Past.program_names(session).map { n | v := [host.get(n)]; Past.plain?(v.at(0)) ? { Past.show(v.at(0)) } ! '' }
+                show_data := VirtualMachine._retrieve('show data')
+                Mirror.of(session.program).names.map { n | show_data(host.get(n)) ||| '' }
             }
             hosts += 1
             is_first := hosts == 1
@@ -142,35 +143,71 @@ make_kept := { languages |
             if (missing.size > 0 || (trace.nil?) || (with_values && (has_values.not?))) { draw(missing, with_values) }
             Nil
         }
+
+        # A session that did some of the steps, to go on from there. So
+        # asking for a few pages at a time doesn't start over each time
+        half_done := Nil
         draw := { missing, with_values |
+            is_first := trace.nil? || (with_values && (has_values.not?))
+            if (is_first || (can_skip.not?)) {
+                draw_until(start(with_values || has_values), plan.stop + 1, missing, with_values)
+            } else {
+                sorted := missing.sort
+                ahead := half_done.nil? ? [] ! { sorted.keep { i | i >= half_done.seen.done.next } }
+                if (ahead.size > 0) { draw_until(half_done, ahead.last, ahead, False) }
+
+                # What was found may have made the rest unneeded
+                behind := find_missing(sorted.reject { i | ahead.has?(i) })
+                if (behind.size > 0) { draw_until(start(False), behind.last, behind, False) }
+            }
+        }
+        start := { with_values |
+            seen := Past.start_trace(source, plan, with_values)
+            hosts := 0
+            drawings := 0
+            SCOPE
+        }
+
+        # Does the steps up to that one, and draws the pages that are missing
+        draw_until := { from, last, missing, with_values |
+            last_drawing = plan.stop + (plan.has_end || (plan.edits.any? { e | e.at(0) > plan.stop }) ? 2 ! 1)
             is_missing := Map.new
             missing.each { i | is_missing.set!(i, True) }
-            hosts = 0
-            drawings = 0
-            last_drawing = plan.stop + (plan.has_end || (plan.edits.any? { e | e.at(0) > plan.stop }) ? 2 ! 1)
+            hosts = from.hosts
+            drawings = from.drawings
             is_quiet = True
             is_wanted = { i | is_missing.at(i).nil?.not? || (can_skip.not?) }
             pages = Map.new
-            seen := Past.trace(source, plan, with_values || has_values)
+            half_done = Nil
+            from.seen.go(last)
+            from.hosts = hosts
+            from.drawings = drawings
             if (can_skip && (is_quiet.not?)) {
                 can_skip = False
                 known.clear!
+                outputs.clear!
                 draw(missing, with_values)
             } else {
-                keep(seen, with_values)
+                keep(from.seen, with_values)
+                if (from.seen.problem.nil? && (from.seen.done.next <= plan.stop + 1)) { half_done = from }
             }
         }
         keep := { seen, with_values |
             pages.keys.each { i | if (known.at(i).nil?) { known.set!(i, pages.at(i)) } }
             done := seen.done
             if (!done.gap.nil?) { stop(seen.problem) }
-            now_good := seen.problem.nil? ? last_drawing ! { done.step + (done.part == 'step' ? 0 ! { done.step > plan.stop ? 1 ! 0 }) }
 
-            # A mistake in a page is only found when it's drawn
-            if (trace.nil? || (now_good <= good)) { good = now_good; problem = seen.problem }
-            trace = seen
-            prints = Nil
-            has_values = with_values || has_values
+            # Not all of the steps, so there's nothing new about the end
+            if (!(done.next <= plan.stop + 1 && (seen.problem.nil?))) {
+                now_good := seen.problem.nil? ? last_drawing ! { done.step + (done.part == 'step' ? 0 ! { done.step > plan.stop ? 1 ! 0 }) }
+
+                # A mistake in a page is only found when it's drawn
+                if (trace.nil? || (now_good <= good)) { good = now_good; problem = seen.problem }
+                trace = seen
+                prints = Nil
+                outputs.clear!
+                has_values = with_values || has_values
+            }
         }
         page := { i | if (!(i < 0 || (i >= good))) { known.at(i) } }
         missed := { | trace.done.missed }
@@ -195,11 +232,20 @@ make_kept := { languages |
         # What a recording has below a step, without what it looks like
         is_known := { i | i >= good || (known.at(i).nil?.not?) }
         count_known := { | known.keys.size + (problem.nil? ? 0 ! 0.5) }
-        output := { i |
-            lines := page(i)
-            texts := lines.nil? ? '' ! { lines.keep { l | l.startsWith("text\t") } .map { l | l.offset(5) ++ Newline } .join }
-            printed().at(i) ++ texts
+        outputs := Map.new
+        output_of := { i |
+            if (outputs.at(i).nil?) {
+                lines := page(i)
+                texts := lines.nil? ? '' ! { lines.keep { l | l.startsWith("text\t") } .map { l | l.offset(5) ++ Newline } .join }
+                text := printed().at(i) ++ texts
+                outputs.set!(i, [text, Replay.output(text, Nil)])
+            }
+            outputs.at(i)
         }
+        output := { i | output_of(i).at(0) }
+
+        # The same as it's written in the recording
+        written := { i | output_of(i).at(1) }
 
         # The same code and steps give the same pages. The first part is the
         # code, and the ones after it are the steps
@@ -227,6 +273,15 @@ make_kept := { languages |
             last_runs.each { r | result.take_from(r) }
             result
         }
+    }
+
+    # The recording that the page has, which is what it got last time, so
+    # it doesn't have to be read again. The steps get what they printed
+    held := Nil
+    hold := { text, recording | held = [text, recording]; Nil }
+    parse := { text |
+        is_held := held.nil? ? False ! { held.at(0) == text }
+        is_held ? { held.at(1) } ! { Replay.parse(text) }
     }
     last := Nil
     remember := { was, now, made | last_runs = [was, now]; last = [made, was.count_known()]; Nil }
@@ -267,7 +322,10 @@ play := { kept, args |
     }
     wanted := args.size > 7 ? { if (File.new(args.at(7)).exists?) { read_wanted(args.at(7)) } } ! Nil
     recording := Nil
-    error := Replay.attempt { recording = Replay.parse(old_text) }
+
+    # A change is about steps that nobody else has
+    is_only_asking := change_text.size == 0
+    error := Replay.attempt { recording = is_only_asking ? { kept.parse(old_text) } ! { Replay.parse(old_text) } }
     if (!error.nil?) { stop(error) }
 
     name := recording.program
@@ -530,14 +588,19 @@ play := { kept, args |
             if (was.problem.nil?) {
                 if (was.is_known(i)) {
                     if (s.saved) { if (only_words(s.output) != was.output(i)) { is_same = False } }
-                    if (i <= was.plan.stop + 1) { result.push!(Replay.output(was.output(i), Nil)) }
+                    s.output = i <= was.plan.stop + 1 ? { was.output(i) } ! ''
+                    if (s.output.size != 0) { result.push!(was.written(i)) }
+                    s.saved = s.output.size > 0
                 } else if (s.saved) {
                     result.push!(Replay.output(s.output, Nil))
                 }
+            } else {
+                s.saved = False
             }
         }
         made = [result.join, is_same]
     }
+    if (is_only_asking) { kept.hold(made.at(0), recording) }
     save(args.at(3), made.at(0))
     save(args.at(4), code)
     save(args.at(5), 'from ' ++ from.toString ++ Newline ++ 'without ' ++ (skipped.map { n | n.toString } .join(' ')) ++ Newline)

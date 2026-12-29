@@ -1,0 +1,31 @@
+# Asks for the pages one by one, like the page does, or for all of them at once
+# Usage: pieces.lk playground recording.gibo code.lk edited|'' number of steps or 0
+include(args.at(0) ++ '/play.lk')
+steps := args.at(4).toInteger
+save := { name, text |
+    file := File.new(name)
+    file.open('w')
+    file.write(text)
+    file.close!
+}
+ask := { want |
+    more := []
+
+    if (want.size > 0) {
+        save('want', want)
+        more = ['want']
+    }
+
+    Play.run([args.at(0) ++ '/languages', 'pieces.gibo', 'nothing', 'after.gibo', args.at(2), 'what', args.at(3)] ++ more)
+    save('pieces.gibo', Replay.read_file('after.gibo'))
+}
+save('nothing', '')
+save('pieces.gibo', Replay.read_file(args.at(1)))
+
+# From the middle to the end, back to the start, and some of them in between
+if (steps == 0) {
+    ask('')
+} else {
+    0.to(steps).each { i | ask('pages ' ++ ((i + steps // 2) % (steps + 1)).toString ++ (i % 3 == 0 ? { ' ' ++ (steps - i).toString } ! '')) }
+    ask('notes')
+}

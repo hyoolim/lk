@@ -42,6 +42,54 @@ Global.Draw := { host |
         text(words)
         close()
     }
+
+    # Draws what HTML.tree gives, so it's all been checked. The class is
+    # the name of the look, and data-click is click. With data-line it's
+    # from that line, instead of the one that its word is on.
+    write := { node |
+        out := []
+        write_parts(node, out)
+        host.print(out.join)
+        Nil
+    }
+    write_parts := { node, out |
+        node.parts.each { part |
+            part.is?(String) ? { out.push!('text\t').push!(clean(part)).push!(Newline) } ! {
+                drawn := part._retrieve('drawn')
+                drawn.nil? ? { write_element(part, out) } ! { out.push!(drawn) }
+            }
+        }
+    }
+    write_element := { part, out |
+        out.push!('open\t').push!((part.get('data-line') ||| part.line).toString).push!('\t').push!(part.tag)
+        out.push!('\t').push!((part.get('class') ||| '').toString)
+        part.names.each { name |
+            name == 'class' || (name == 'data-line') ? Nil ! {
+                value := part.get(name)
+                out.push!('\t').push!(short(name)).push!('\t')
+                value.is?(Boolean) ? Nil ! { out.push!(clean(value)) }
+            }
+        }
+        out.push!(Newline)
+
+        # Recordings have these with a text that's empty
+        part.parts.size > 0 ? { write_parts(part, out) } !
+            { part.content == 'phrasing' ? { out.push!("text\t\n") } }
+        out.push!("close\n")
+    }
+
+    # Remembers the lines of something that's drawn again and again
+    keep := { node |
+        node.parts.each { part | part.is?(String) ? Nil ! { part.drawn := write_element(part, []).join } }
+        node
+    }
+    short_names := Map.new
+    short := { name |
+        short_names.at(name).nil? ? {
+            short_names.set!(name.clone, name.startsWith('data-') ? { name.offset(5) } ! name)
+        }
+        short_names.at(name)
+    }
     SCOPE
 }
 

@@ -1,4 +1,5 @@
 # The infrastructure language
+HTML
 language := { host |
     all := []
     draw := Draw(host)
@@ -52,21 +53,6 @@ language := { host |
         }
     }
 
-    # A value that a line changed while the program ran is blue
-    row := { r : Thing, n |
-        value := read(r.words, n)
-        origin := from(r.name, r.words, r.base, n)
-        key := r.name ++ '.' ++ n
-        was := last.at(key)
-        is_new := was.nil? ? False ! { was != value.toString }
-        last.set!(key, value.toString)
-        is_own := origin == r.name
-        draw.leaf(r.line, 'span', 'quiet', n)
-        draw.leaf(r.line, 'span', is_new ? 'changed' ! 'value', value.toString)
-        draw.leaf(r.line, 'span', is_own ? 'own' ! 'origin', is_new ? 'changed while running' ! {
-            is_own ? { 'set in ' ++ origin } ! { origin == 'defaults' ? 'from defaults' ! origin }
-        })
-    }
     host.after { |
         draw.look('resource', 'padding:10px 0;border-bottom:1px solid var(--line)')
         draw.look('name', 'margin:0')
@@ -76,13 +62,33 @@ language := { host |
         draw.look('changed', 'color:var(--blue);font-weight:600')
         draw.look('origin', 'font-family:Inter,sans-serif;color:var(--soft)')
         draw.look('own', 'font-family:Inter,sans-serif')
+        draw.write(HTML.tree(_retrieve('show')))
+    }
+    show := { |
+        # A value that a line changed while the program ran is blue
+        row := { r : Thing, n |
+            value := read(r.words, n)
+            origin := from(r.name, r.words, r.base, n)
+            key := r.name ++ '.' ++ n
+            was := last.at(key)
+            is_new := was.nil? ? False ! { was != value.toString }
+            last.set!(key, value.toString)
+            is_own := origin == r.name
+            cell := { look, words | span(words) { class = look; data_line = r.line } }
+            cell('quiet', n)
+            cell(is_new ? 'changed' ! 'value', value.toString)
+            cell(is_own ? 'own' ! 'origin', is_new ? 'changed while running' ! {
+                is_own ? { 'set in ' ++ origin } ! { origin == 'defaults' ? 'from defaults' ! origin }
+            })
+        }
+
         all.each { r |
-            draw.open(r.line, 'div', 'resource')
-            draw.leaf(r.line, 'p', 'name', r.name ++ ' ' ++ r.kind)
-            draw.open(r.line, 'div', 'values')
-            r.names.each { n | row(r, n) }
-            draw.close
-            draw.close
+            div {
+                class = 'resource'
+                data_line = r.line
+                p(r.name ++ ' ' ++ r.kind) { class = 'name'; data_line = r.line }
+                div { class = 'values'; data_line = r.line; r.names.each { n | row(r, n) } }
+            }
         }
     }
 

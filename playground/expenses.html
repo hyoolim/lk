@@ -96,21 +96,21 @@ const looks={},read=out=>{const top={children:[]},open=[top];for(const l of out)
  else if(word==='open'){const e={tag:p[1],css:looks[p[2]]||'',values:p.slice(3),children:[]};open.at(-1).children.push(e);open.push(e)}
  else if(word==='text')open.at(-1).children.push(p[0]??'');
  else if(word==='close')open.pop()}return top.children};
-const TAG=/^(div|span|p|h1|h2|form|label|input|select|option|button)$/,VALUE=/^(role|aria-[a-z]+)$/;
+const TAG=/^(div|span|p|h1|h2|form|label|input|select|option|button)$/,VALUE=/^(role|placeholder|inputmode|aria-[a-z]+)$/,TYPE=/^(text|search|date|time|month|number|email|tel|checkbox|button|submit)$/;
 const make=n=>{if(typeof n==='string')return document.createTextNode(n);const e=el(TAG.test(n.tag)?n.tag:'div');
- if(n.tag==='button')e.type='button';if(n.tag==='input')e.autocomplete='off';change(e,n);return e};
+ if(n.tag==='input')e.autocomplete='off';change(e,n);return e};
+const valuesOf=n=>{const v={};for(let i=0;i<n.values?.length;i+=2)v[n.values[i]]=n.values[i+1];return v};
 const change=(e,n)=>{if(typeof n==='string'){if(e.data!==n)e.data=n;return}
- const v={};for(let i=0;i<n.values.length;i+=2)v[n.values[i]]=n.values[i+1];
- let css=n.css;if(v.height)css+=`;height:${+v.height}px`;if(v.width)css+=`;width:${+v.width}%`;
+ const v=valuesOf(n);
+ const css=v.style==null?n.css:n.css+';'+v.style;
  if(e.css!==css&&!/url|image-set|\\/i.test(css))e.style.cssText=e.css=css;
  for(const k of['click','enter','key'])if(v[k]==null)delete e.dataset[k];else if(e.dataset[k]!==v[k])e.dataset[k]=v[k];
  for(const a of[...e.attributes])if(VALUE.test(a.name)&&v[a.name]==null)e.removeAttribute(a.name);
  for(const k in v)if(VALUE.test(k)&&e.getAttribute(k)!==v[k])e.setAttribute(k,v[k]);
- if(v.kind==='submit')e.type='submit';
- else if(v.kind==='decimal'){e.inputMode='decimal';e.placeholder='0.00'}
- else if(v.kind&&e.type!==v.kind)e.type=v.kind;
+ if(/^(input|button)$/.test(n.tag)&&TYPE.test(v.type)&&e.type!==v.type)e.type=v.type;
  if(v.enter&&!e.id&&n.tag!=='button')e.id='in-'+v.enter;
  children(e,n.children);
+ if(n.tag==='select')v.value=n.children.map(o=>valuesOf(o)).find(o=>o.selected!=null)?.value??'';
  if(n.tag==='button'||n.tag==='option')e.value=v.value??'';
  // Leave a box alone while something newer typed in it is on its way to Link
  else if(v.value!=null&&e.value!==v.value&&!queue.some(j=>j.name===v.enter+'='))e.value=v.value};

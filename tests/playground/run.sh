@@ -19,10 +19,17 @@ replay() {
     [ -f new.gibo ] && mv new.gibo old.gibo
 }
 
+# Every element has a look that was defined before it, or none
+styled() {
+    missing=$(awk -F '\t' '$1 == "look" { looks[$2] = 1 } $1 == "open" && $4 != "" && !($4 in looks) { print $4 }' out | sort -u)
+    [ -z "$missing" ] || { echo "FAILED: $1 has no look for $missing"; exit 1; }
+}
+
 for name in page infra bee game; do
     cp "$playground/examples/$name.gibo" old.gibo
     replay 'now 100' 'done	changed'
     replay '' 'done	same'
+    styled "$name"
 done
 
 # A click goes at the end, or replaces the later ones if there's an end
@@ -40,6 +47,20 @@ replay 'remove 1' 'done	changed'
 sed 's/Add beans/Add bag/' code.lk >edited && mv edited code.lk
 replay '' "stopped	Replay stopped at click 1 of 2: 'Add beans'" edited
 [ "$(grep -c '^click' old.gibo)" = 2 ] || { echo 'FAILED: lost a click'; exit 1; }
+
+# A page can use the elements of HTML, but only where the standard has them
+page() {
+    printf 'gibo 1\nprogram page.lk\nseed 1\ncode\n    section := 5\n    page {\n      %s\n    }\nstart 0\n' "$1" >old.gibo
+}
+page "ul { li('One') { style = 'color:red' }; li { em(section) } }"
+replay '' 'open	3	li		style	color:red'
+page "p('Hi ', section) { strong('you') }"
+replay '' 'text	Hi 5'
+page 'title = 5'
+replay '' 'stopped	Replay stopped at the start	page.lk: Cannot set title outside of an element (line 3)'
+page "p { ul { li('One') } }"
+replay '' 'stopped	Replay stopped at the start	page.lk: Cannot put ul in p, which only takes phrasing content (line 3)'
+rm -f old.gibo new.gibo
 
 # The same flaps end differently when a rule changes, and a new game has none
 name=bee
@@ -89,6 +110,19 @@ live() {
 live 'text	Tea' open
 live 'text	\$1,785.65 left' open type1 type2 add
 [ "$(grep -c '^enter.*amount' saved)" = 2 ] || { echo 'FAILED: kept every key that was typed'; exit 1; }
+styled 'the tracker'
+printf 'do\nenter 1798502404 search=te' >search
+printf 'do\nenter 1798502404 only=Groceries' >only
+printf 'do\nenter 1798502404 category=Fun' >pick
+printf 'do\nclick 1798502404 edit=1798502403' >edit
+printf 'do\nclick 1798502404 save' >nothing_to_save
+live 'text	Save changes' open search only edit
+styled 'editing'
+live 'open.*	click	edit=1798502403	aria-label	Edit Tea' open
+live 'open.*	inputmode	decimal	placeholder	0.00' open
+live 'open	[0-9]*	option		value	Fun	selected' open pick
+live 'text	Enter an amount' open nothing_to_save
+styled 'a problem'
 live 'text	Nothing yet' open delete
 live 'text	\$1,795.65 left' open delete undo
 live 'text	\$9.35 over' open type2 add tight
@@ -153,6 +187,7 @@ live 'text	other' web reply1 more reply2 merge2
 printf 'do\nreply 101 1 200\n    a: b\n    \n    {"amount":1.0,"base":"USD","date":"2026-12-28","rates":{"EUR":0.5,"GBP":0.25,"JPY":150.5,"KRW":1400}}' >answer
 printf 'do\nreply 101 1 failed no network\n' >nothing
 live 'text	140000.00 KRW' rates answer
+styled 'the rates'
 live 'text	Rates of 2026-12-28' rates answer
 live 'text	No new rates: no network' rates nothing
 printf 'do\nreply 101 1 200\n    a: b\n    \n    {"date":"2026-12-28","rates":{"EUR":"half"}}' >changed

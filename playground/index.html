@@ -183,13 +183,16 @@ const renew_code=(k,s)=>EARLIER.includes(hash(s.code??codeOf(s.gibo)))&&!/^run /
 for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?renew_code(k,{change:'',...saved[k]}):fresh(k);
 let kind='page',tab='link',shown=null,sel=null,moment=0,playing=true,ghost=null,held=false,ended=0;
 
-// Link starts anew for every run, in a worker so that a loop can't freeze the page
-// Each run takes a fresh one, and the next is made ready while you look at the result
-const runner=`const make=()=>{const out=[];return LinkVM({print:s=>out.push(s),printErr:s=>out.push('stopped\\t'+s)}).then(m=>({m,out}))};let next=make();
-onmessage=async e=>{let out=[],files={};try{const link=await next,m=link.m;out=link.out;
-for(const f in e.data)m.FS.writeFile(f,e.data[f]);
-try{m.callMain(['-l','/stdlib','/playground/main.lk','/playground/languages','/old.gibo','/change','/new.gibo','/code.lk',...'/code.lk' in e.data?['edited']:[]])}catch(x){if(x?.name!=='ExitStatus')throw x}
-for(const f of['/new.gibo','/code.lk'])try{files[f]=m.FS.readFile(f,{encoding:'utf8'})}catch{}}catch(x){out.push('stopped\\t'+x)}postMessage({out,files});next=make()};postMessage(0)`;
+// Link starts anew for every run, in a worker so that a loop can't freeze the page. Loading its
+// libraries takes longer than running a program, so the memory goes back to how it was after that
+const runner=`const make=async()=>{const link={out:[]},print=s=>link.out.push(s);link.m=await LinkVM({print,printErr:s=>print('stopped\\t'+s)});link.m._play_start();link.memory=link.m.HEAPU8.slice();return link};let next=make();
+onmessage=async e=>{let out=[],files={},link;try{link=await next;const{FS}=link.m;out=link.out=[];
+for(const f of['/new.gibo','/code.lk'])try{FS.unlink(f)}catch{}
+for(const f in e.data)FS.writeFile(f,e.data[f]);
+try{link.m._play_run('/code.lk' in e.data?1:0)}catch(x){link=null;if(x?.name!=='ExitStatus')throw x}
+for(const f of['/new.gibo','/code.lk'])try{files[f]=FS.readFile(f,{encoding:'utf8'})}catch{}}catch(x){link=null;out.push('stopped\\t'+x)}
+postMessage({out,files});if(link){link.m.HEAPU8.set(link.memory);link.m.HEAPU8.fill(0,link.memory.length)}else next=make()};
+next.then(()=>postMessage(0),()=>postMessage(0))`;
 let worker,url,ready,busy=false,again=false;
 const start=()=>ready=new Promise((ok,no)=>{worker=new Worker(url);worker.onmessage=ok;worker.onerror=()=>no(Error('The worker failed'))});
 const ask=files=>new Promise(ok=>{const stop=setTimeout(()=>{worker.terminate();start();ok({out:['stopped\tStopped after 4 seconds. The program may never finish.'],files:{}})},4000);
@@ -227,10 +230,10 @@ const show=(out,ms)=>{const r=parse(out),n=r.did.filter(d=>/click|run/.test(d.ki
  shown=r;if(sel>=r.good)sel=null;$('printed').hidden=!r.printed.length;$('printed').textContent=r.printed.join('\n');$('gibo').value=state[kind].gibo;draw()};
 
 // Puts a drawing on the screen. Only these can come from Link, since a recording may be someone else's
-const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h3|p|span|button)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/;
+const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h[2-6]|p|span|button|article|aside|blockquote|br|caption|code|dd|del|details|dl|dt|em|figcaption|figure|footer|header|hr|ins|kbd|li|mark|ol|pre|section|small|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|ul)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/;
 const build=n=>{if(typeof n==='string')return n;const svg=SVG.test(n.tag),e=svg?document.createElementNS('http://www.w3.org/2000/svg',n.tag):el(TAG.test(n.tag)?n.tag:'div');
- if(!/url|image|\\/i.test(n.css))e.style.cssText=n.css;if(+n.line)e.dataset.line=n.line;
- for(let i=0;i<n.values.length;i+=2){const[k,v]=n.values.slice(i,i+2);if(VALUE.test(k))e.setAttribute(k,v);else if(/^(click|frames|seconds|from|until|once|ghost)$/.test(k))e.dataset[k]=v}
+ const own=n.values.indexOf('style'),css=n.css+(own%2?'':';'+n.values[own+1]);if(!/url|image|\\/i.test(css))e.style.cssText=css;if(+n.line)e.dataset.line=n.line;
+ for(let i=0;i<n.values.length;i+=2){const[k,v]=n.values.slice(i,i+2);if(VALUE.test(k))e.setAttribute(k,v);else if(/^(open|colspan|rowspan|title|lang|aria-[a-z]+)$/.test(k))e.setAttribute(k,v);else if(/^(click|frames|seconds|from|until|once|ghost)$/.test(k))e.dataset[k]=v}
  e.append(...n.children.map(build));return e};
 const mover=()=>$('stage').querySelector('[data-frames]'),frames=()=>mover()?.dataset.frames.split(' ')||[];
 const once=()=>mover()?.dataset.once;

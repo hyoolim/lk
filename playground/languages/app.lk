@@ -1,5 +1,6 @@
 # Words for an app with a form, a list and totals. It has what a page
 # needs to keep and show, and what all of it looks like.
+HTML
 language := { host |
     draw := Draw(host)
     views := []
@@ -147,115 +148,168 @@ language := { host |
         draw.look('item figure', 'font:700 21px var(--figures);font-variant-numeric:tabular-nums')
     }
 
-    # Words inside page { ... }. Pressing or typing goes to the program by
-    # name, so a button can get another label and still be the same one.
-    group := { tag, look, attributes, body | draw.open(0, tag, look, *attributes); body(); draw.close }
-    pageWords := { |
-        banner := { body | group('div', 'banner', []) { group('div', 'wide', [], body) } }
-        columns := { body | group('div', 'columns', [], body) }
-        part := { body | group('div', 'part', [], body) }
-        buttons := { body | group('div', 'buttons', [], body) }
-        title := { text | draw.leaf(0, 'h1', 'title', text) }
-        heading := { text | draw.leaf(0, 'h2', 'heading', text) }
-        note := { text | draw.leaf(0, 'p', 'note', text) }
-        strong := { text | draw.leaf(0, 'p', 'strong note', text) }
-        problem := { text | draw.leaf(0, 'p', 'problem', text, 'role', 'alert') }
+    # Words inside page { ... }. They're made of the words of HTML, which
+    # checks them. The program doesn't get to see those, since it may use
+    # the same names. Pressing or typing goes to the program by name, so a
+    # button can get another label and still be the same one.
+    made := Map.new
+    make_words := { |
+
+        # Most parts are the same as in an earlier drawing, and looking one
+        # up is quicker than making it. The values are all that it depends on.
+        same := { values, body |
+            key := values.map { v | draw.clean(v) } .join('\t')
+            made.at(key).nil? ? { made.set!(key, draw.keep(tree(_retrieve('body')))) }
+            add(made.at(key))
+        }
+        banner := { body | div { class = 'banner'; div { class = 'wide'; body() } } }
+        columns := { body | div { class = 'columns'; body() } }
+        part := { body | div { class = 'part'; body() } }
+        buttons := { body | div { class = 'buttons'; body() } }
+        title := { words | h1(words.toString) { class = 'title' } }
+        heading := { words | h2(words.toString) { class = 'heading' } }
+        note := { words | p(words.toString) { class = 'note' } }
+        strong := { words | p(words.toString) { class = 'strong note' } }
+        problem := { words | p(words.toString) { class = 'problem'; role = 'alert' } }
 
         # Looks like the price on a shelf
         price := { amount |
             cents := in_cents(amount)
             parts := show_money(cents) % '.'
             sign := cents < 0 ? 2 ! 1
-            group('div', 'price', ['role', 'img', 'aria-label', show_money(cents)]) {
-                draw.leaf(0, 'span', 'price sign', parts.at(0).at(0, sign))
-                draw.leaf(0, 'span', 'plain', parts.at(0).offset(sign))
-                draw.leaf(0, 'span', 'price cents', parts.at(1))
+            div {
+                class = 'price'
+                role = 'img'
+                aria_label = show_money(cents)
+                span(parts.at(0).at(0, sign)) { class = 'price sign' }
+                span(parts.at(0).offset(sign)) { class = 'plain' }
+                span(parts.at(1)) { class = 'price cents' }
             }
         }
 
         # Pressing enter in one of the fields is the same as the button
-        form := { name, body | group('form', 'part', ['click', name], body) }
-        fields := { body | group('div', 'fields', [], body) }
-        field := { value, label, kind |
-            group('label', 'field', []) {
-                draw.text(label)
-                draw.open(0, 'input', 'box', 'enter', value.name, 'value', draw.clean(value.text), 'kind', kind)
-                draw.close
-            }
-        }
-        choice := { value, label, options |
-            group('label', 'field', []) {
-                draw.text(label)
-                group('select', 'box', ['enter', value.name, 'value', draw.clean(value.text)]) {
-                    options.each { o | draw.leaf(0, 'option', '', o, 'value', draw.clean(o)) }
+        form := { id, body | element('form') { class = 'part'; data_click = id; body() } }
+        fields := { body | div { class = 'fields'; body() } }
+        field := { box, name, kind |
+            same(['field', box.name, box.text, name, kind]) {
+                label(name.toString) {
+                    class = 'field'
+                    input {
+                        class = 'box'
+                        data_enter = box.name
+                        value = box.text
+                        type = kind == 'decimal' ? 'text' ! kind
+                        kind == 'decimal' ? { inputmode = 'decimal'; placeholder = '0.00' }
+                    }
                 }
             }
         }
-        submit := { label | draw.leaf(0, 'button', 'main button', label, 'kind', 'submit') }
-        button := { label, name | draw.leaf(0, 'button', 'button', label, 'click', name) }
-        set_button := { label, value, to | draw.leaf(0, 'button', 'step', label, 'enter', value.name, 'value', to) }
+        choice := { box, name, options |
+            same(['choice', box.name, box.text, name, *options]) {
+                label(name.toString) {
+                    class = 'field'
+                    select {
+                        class = 'box'
+                        data_enter = box.name
+                        options.each { o | option(o.toString) { value = o; selected = o.toString == box.text } }
+                    }
+                }
+            }
+        }
+        submit := { name | element('button', name.toString) { class = 'main button'; type = 'submit' } }
+        button := { name, id | element('button', name.toString) { class = 'button'; type = 'button'; data_click = id } }
+        set_button := { name, box, to |
+            element('button', name.toString) { class = 'step'; type = 'button'; data_enter = box.name; value = to }
+        }
 
         # A row of bars, where pressing one picks that month
-        months := { value, amounts, before |
+        months := { box, amounts, before |
             rows := amounts.map { r | [r.at(0), in_cents(r.at(1))] }
             top := rows.reduce(1) { most, r | r.at(1) > most ? { r.at(1) } ! { most } }
-            group('div', 'months', []) {
-                draw.leaf(0, 'button', 'step', 'Earlier', 'enter', value.name, 'value', before)
+            div {
+                class = 'months'
+                set_button('Earlier', box, before)
                 rows.each { r |
-                    is_here := value.text == r.at(0).toString
-                    group('button', is_here ? 'month here' ! 'month', ['enter', value.name, 'value', r.at(0),
-                        'aria-pressed', is_here ? 'true' ! 'false',
-                        'aria-label', name_of(r.at(0)) ++ ' ' ++ year_of(r.at(0)).toString ++ ', ' ++ show_money(r.at(1))]) {
-                        draw.leaf(0, 'span', 'figure', '$' ++ (r.at(1) / 100).round.toString)
-                        draw.open(0, 'span', is_here ? 'month bar here' ! 'month bar', 'height', 2 + r.at(1) * 90 // top)
-                        draw.close
-                        draw.leaf(0, 'span', 'plain', name_of(r.at(0)).at(0, 3))
-                    }
+                    month := r.at(0)
+                    cents := r.at(1)
+                    is_here := box.text == month.toString
+                    same(['month', box.name, month, cents, top, is_here]) { element('button') {
+                        class = is_here ? 'month here' ! 'month'
+                        type = 'button'
+                        data_enter = box.name
+                        value = month
+                        aria_pressed = is_here
+                        aria_label = name_of(month) ++ ' ' ++ year_of(month).toString ++ ', ' ++ show_money(cents)
+                        span('$' ++ (cents / 100).round.toString) { class = 'figure' }
+                        span {
+                            class = is_here ? 'month bar here' ! 'month bar'
+                            style = 'height:' ++ (2 + cents * 90 // top).toString ++ 'px'
+                        }
+                        span(name_of(month).at(0, 3)) { class = 'plain' }
+                    } }
                 }
             }
         }
 
         # A row with a bar, where pressing it picks it, or lets go of it
-        meter := { value, name, amount, most |
-            cents := in_cents(amount)
-            top := in_cents(most)
-            is_here := value.text == name
-            group('button', is_here ? 'meter here' ! 'meter', ['enter', value.name, 'value', is_here ? '' ! { draw.clean(name) },
-                'aria-pressed', is_here ? 'true' ! 'false']) {
-                draw.leaf(0, 'span', 'plain', name)
-                draw.leaf(0, 'span', 'figure', show_money(cents))
-                draw.open(0, 'span', 'meter line', 'width', top < 1 ? 0 ! { cents * 100 // top })
-                draw.close
+        meter := { box, name, amount, most |
+            same(['meter', box.name, box.text == name, name, amount, most]) {
+                cents := in_cents(amount)
+                top := in_cents(most)
+                is_here := box.text == name
+                element('button') {
+                    class = is_here ? 'meter here' ! 'meter'
+                    type = 'button'
+                    data_enter = box.name
+                    value = is_here ? '' ! name
+                    aria_pressed = is_here
+                    span(name.toString) { class = 'plain' }
+                    span(show_money(cents)) { class = 'figure' }
+                    span {
+                        class = 'meter line'
+                        style = 'width:' ++ (top < 1 ? 0 ! { cents * 100 // top }).toString ++ '%'
+                    }
+                }
             }
         }
         day_line := { name, amount |
-            group('div', 'day', []) {
-                draw.leaf(0, 'span', 'plain', name)
-                draw.leaf(0, 'span', 'figure', show_money(in_cents(amount)))
+            same(['day', name, amount]) {
+                div {
+                    class = 'day'
+                    span(name.toString) { class = 'plain' }
+                    span(show_money(in_cents(amount))) { class = 'figure' }
+                }
             }
         }
         item := { name, about, amount, id |
-            group('div', 'item', ['key', id]) {
-                group('div', 'plain', []) {
-                    draw.leaf(0, 'span', 'item words', name)
-                    draw.leaf(0, 'span', 'item note', about)
+            same(['item', name, about, amount, id]) {
+                act := { word, does |
+                    element('button', word) { class = 'small button'; type = 'button'; data_click = does ++ '=' ++ id; aria_label = word ++ ' ' ++ name.toString }
                 }
-                draw.leaf(0, 'span', 'item figure', show_money(in_cents(amount)))
-                group('div', 'item buttons', []) {
-                    draw.leaf(0, 'button', 'small button', 'Edit', 'click', 'edit=' ++ id, 'aria-label', 'Edit ' ++ draw.clean(name))
-                    draw.leaf(0, 'button', 'small button', 'Delete', 'click', 'delete=' ++ id, 'aria-label', 'Delete ' ++ draw.clean(name))
+                div {
+                    class = 'item'
+                    data_key = id
+                    div {
+                        class = 'plain'
+                        span(name.toString) { class = 'item words' }
+                        span(about.toString) { class = 'item note' }
+                    }
+                    span(show_money(in_cents(amount))) { class = 'item figure' }
+                    div { class = 'item buttons'; act('Edit', 'edit'); act('Delete', 'delete') }
                 }
             }
         }
         SCOPE
     }
+    pageWords := Mirror.move_with(_retrieve('make_words'), HTML.words)
 
     # What the page looks like follows from what the program knows, so
     # only the last step has to be drawn
     host.after { |
         Drawing.is_last ? {
             looks()
-            views.each { v | Mirror.with(v.at(0), pageWords()) }
+            draw.write(HTML.tree { views.each { v | Mirror.with(v.at(0), pageWords()) } })
+            made.size > 1000 ? { made = Map.new }
         }
     }
 

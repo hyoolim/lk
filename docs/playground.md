@@ -40,7 +40,7 @@ In the bee game, the rules are the variables at the top: gravity, lift, speed an
 
 The JavaScript in the page only handles the screen and input. Everything you do becomes a line of text, and Link decides what it means.
 
-For the playground, the page starts Link again after every change. `playground/main.lk` reads the recording, applies the change and prints the drawing and the new recording. The changes are:
+For the playground, every change runs the program again from the start. Loading Link and its libraries takes longer than most programs, so the page does that once, keeps a copy of the memory, and goes back to it before each run. `playground/main.lk` reads the recording, applies the change and prints the drawing and the new recording. The changes are:
 
 | Change | Meaning |
 | --- | --- |
@@ -64,6 +64,18 @@ draw.text('words')
 draw.close
 ```
 
+Languages that draw HTML make it with the [HTML builder](html.md), so an element in the wrong place stops the program with an error. `draw.write` puts it on the screen:
+
+```
+draw.write(HTML.tree {
+    div { class = 'card'; button('Go') { data_click = 'go' } }
+})
+```
+
+There, the class is the name of the look, and `data-click` is the `click` below. `data_line` says which line of the program an element is from. The two games draw with SVG, which the builder doesn't have, so they use `draw.open`.
+
+Looks are only text. A name that no look has gives an element without a style and no error, and so does a mistake in the CSS. `tests/playground/run.sh` checks the names.
+
 `line` is the line in the program that the element is from, or 0. After that come a tag, the name of a look, and pairs of attributes. Some attributes have a meaning of their own:
 
 | Attribute | Meaning |
@@ -85,10 +97,24 @@ The page only accepts a short list of tags and attributes, since a recording may
 3. Add the name to the list in `playground/build.sh`, and to `ABOUT` in `playground/index.html`.
 4. Add it to `tests/playground/run.sh`.
 
-`page.lk` is the best one to start from. Two things it shows:
+`page.lk` is the best one to start from. Three things it shows:
 
+- Its words are written with the ones of HTML around them, by `Mirror.move_with(..., HTML.words)`.
 - `Mirror.with(body, words())` runs a block with extra words, so that `button` only means something inside `page { ... }`.
 - `Mirror.of(SCOPE).caller.line` finds the line that used a word.
+
+## Web pages
+
+Besides `style`, `box`, `row`, `button`, `h1` and `p`, a page in the playground can use most elements of HTML that have text in them, such as `ul`, `li`, `table`, `h2`, `strong` and `details`, with their attributes:
+
+```
+page {
+  ul { li('Milk'); li('Tea') { style = 'color:green' } }
+  p { ul { li('Milk') } }   # Error: Cannot put ul in p, which only takes phrasing content
+}
+```
+
+A variable of the program wins over an element with the same name. Forms, images, links and scripts aren't there.
 
 ## The expense tracker
 

@@ -38,6 +38,10 @@ const send = text => {
   if (out.some(l => l.startsWith('open\t'))) draw();
   if (stopped) console.warn(stopped);
 };
+const set = (e, name, value) => {
+  if (name !== 'style') e.setAttribute(name, value);
+  else if (!/url|image-set|\\/i.test(value)) e.style.cssText += `;${value}`;
+};
 const draw = () => {
   const typing = document.activeElement?.dataset.enter, top = document.createElement('div'), open = [top];
   for (const l of out) {
@@ -51,7 +55,7 @@ const draw = () => {
       for (let i = 3; i < p.length; i += 2) {
         if (p[i] === 'click' || p[i] === 'enter') e.dataset[p[i]] = p[i + 1];
         else if (p[i] === 'value') e.value = p[i + 1];
-        else if (p[i] === 'role') e.setAttribute('role', p[i + 1]);
+        else if (/^(role|type|placeholder|inputmode|style|aria-[a-z]+)$/.test(p[i])) set(e, p[i], p[i + 1]);
       }
       open.at(-1).append(e);
       open.push(e);

@@ -1,0 +1,366 @@
+include('tester.lk')
+Tester.new('HTML conformance').do {
+
+# What the checker of the W3C says about these elements in each other. It's
+# from asking version 26.12.22 of it about a page for every pair. In a few
+# places it's more relaxed than the standard, and there the answer is what
+# the standard says:
+#
+#   aside in address, dt and th, main in search, video and audio in each
+#   other, and interactive elements in option and canvas
+#
+# It also wants more than one element to be sure about, such as text in
+# option, a cell for a colgroup or a dd after a dt, or has one already, so
+# those are allowed here.
+samples := Map.new
+HTML.part {
+    samples.set!('title', { | title { text('t') } })
+    samples.set!('base', { | base { href = '/' } })
+    samples.set!('link', { | link { rel = 'stylesheet'; href = '/x.css' } })
+    samples.set!('meta', { | meta { name = 'x-y'; content = 'b' } })
+    samples.set!('article', { | article { text('x') } })
+    samples.set!('section', { | section { text('x') } })
+    samples.set!('nav', { | nav { text('x') } })
+    samples.set!('aside', { | aside { text('x') } })
+    samples.set!('h1', { | h1 { text('x') } })
+    samples.set!('h2', { | h2 { text('x') } })
+    samples.set!('h3', { | h3 { text('x') } })
+    samples.set!('h4', { | h4 { text('x') } })
+    samples.set!('h5', { | h5 { text('x') } })
+    samples.set!('h6', { | h6 { text('x') } })
+    samples.set!('hgroup', { | hgroup { h2 { text('h') } } })
+    samples.set!('header', { | header { text('x') } })
+    samples.set!('footer', { | footer { text('x') } })
+    samples.set!('address', { | address { text('x') } })
+    samples.set!('p', { | p { text('x') } })
+    samples.set!('hr', { | hr { | Nil } })
+    samples.set!('pre', { | pre { text('x') } })
+    samples.set!('blockquote', { | blockquote { text('x') } })
+    samples.set!('ol', { | ol { | Nil } })
+    samples.set!('ul', { | ul { | Nil } })
+    samples.set!('menu', { | menu { | Nil } })
+    samples.set!('li', { | li { text('x') } })
+    samples.set!('dl', { | dl { dt { text('x') }; dd { text('y') } } })
+    samples.set!('dt', { | dt { text('x') } })
+    samples.set!('dd', { | dd { text('x') } })
+    samples.set!('figure', { | figure { | Nil } })
+    samples.set!('figcaption', { | figcaption { text('x') } })
+    samples.set!('main', { | main { text('x') } })
+    samples.set!('search', { | search { text('x') } })
+    samples.set!('div', { | div { text('x') } })
+    samples.set!('a', { | a { href = 'x'; text('x') } })
+    samples.set!('em', { | em { text('x') } })
+    samples.set!('strong', { | strong { text('x') } })
+    samples.set!('small', { | small { text('x') } })
+    samples.set!('s', { | s { text('x') } })
+    samples.set!('cite', { | cite { text('x') } })
+    samples.set!('q', { | q { text('x') } })
+    samples.set!('dfn', { | dfn { text('x') } })
+    samples.set!('abbr', { | abbr { text('x') } })
+    samples.set!('ruby', { | ruby { text('x'); rt { text('y') } } })
+    samples.set!('rt', { | rt { text('x') } })
+    samples.set!('rp', { | rp { text('x') } })
+    samples.set!('data', { | data { value = '1'; text('x') } })
+    samples.set!('time', { | time { datetime = '2026-01-01'; text('x') } })
+    samples.set!('code', { | code { text('x') } })
+    samples.set!('var', { | var { text('x') } })
+    samples.set!('samp', { | samp { text('x') } })
+    samples.set!('kbd', { | kbd { text('x') } })
+    samples.set!('sub', { | sub { text('x') } })
+    samples.set!('sup', { | sup { text('x') } })
+    samples.set!('i', { | i { text('x') } })
+    samples.set!('b', { | b { text('x') } })
+    samples.set!('u', { | u { text('x') } })
+    samples.set!('mark', { | mark { text('x') } })
+    samples.set!('bdi', { | bdi { text('x') } })
+    samples.set!('bdo', { | bdo { dir = 'ltr'; text('x') } })
+    samples.set!('span', { | span { text('x') } })
+    samples.set!('br', { | br { | Nil } })
+    samples.set!('wbr', { | wbr { | Nil } })
+    samples.set!('ins', { | ins { text('x') } })
+    samples.set!('del', { | del { text('x') } })
+    samples.set!('picture', { | picture { img { src = 'x'; alt = 'x' } } })
+    samples.set!('source', { | source { src = 'x' } })
+    samples.set!('img', { | img { src = 'x'; alt = 'x' } })
+    samples.set!('iframe', { | iframe { src = 'x' } })
+    samples.set!('embed', { | embed { src = 'x' } })
+    samples.set!('object', { | object { data = 'x' } })
+    samples.set!('video', { | video { src = 'x' } })
+    samples.set!('audio', { | audio { src = 'x' } })
+    samples.set!('track', { | track { src = 'x'; srclang = 'en'; kind = 'captions'; label = 'x' } })
+    samples.set!('map', { | map { name = 'm' } })
+    samples.set!('area', { | area { href = 'x'; alt = 'x'; shape = 'default' } })
+    samples.set!('table', { | table { tr { td { text('x') } } } })
+    samples.set!('caption', { | caption { text('x') } })
+    samples.set!('colgroup', { | colgroup { | Nil } })
+    samples.set!('col', { | col { | Nil } })
+    samples.set!('tbody', { | tbody { tr { td { text('x') } } } })
+    samples.set!('thead', { | thead { tr { td { text('x') } } } })
+    samples.set!('tfoot', { | tfoot { tr { td { text('x') } } } })
+    samples.set!('tr', { | tr { td { text('x') } } })
+    samples.set!('td', { | td { text('x') } })
+    samples.set!('th', { | th { text('x') } })
+    samples.set!('form', { | form { text('x') } })
+    samples.set!('label', { | label { text('x') } })
+    samples.set!('input', { | input { name = 'n' } })
+    samples.set!('button', { | button { text('x') } })
+    samples.set!('select', { | select { option { text('x') } } })
+    samples.set!('datalist', { | datalist { | Nil } })
+    samples.set!('optgroup', { | optgroup { label = 'g' } })
+    samples.set!('option', { | option { text('x') } })
+    samples.set!('textarea', { | textarea { text('x') } })
+    samples.set!('output', { | output { text('x') } })
+    samples.set!('progress', { | progress { text('x') } })
+    samples.set!('meter', { | meter { value = '0.5'; text('x') } })
+    samples.set!('fieldset', { | fieldset { p { text('x') } } })
+    samples.set!('legend', { | legend { text('x') } })
+    samples.set!('details', { | details { summary { text('x') } } })
+    samples.set!('summary', { | summary { text('x') } })
+    samples.set!('dialog', { | dialog { text('x') } })
+    samples.set!('template', { | template { | Nil } })
+    samples.set!('slot', { | slot { | Nil } })
+    samples.set!('canvas', { | canvas { | Nil } })
+}
+in_all := { table |
+    (table % Newline).map { line | (line % '|').map { cell | (cell % ' ').reject('') } } .reject { cells | cells.size < 2 }
+}
+can_be_in := { parent, child |
+    rescue { e | False }
+    HTML.part(parent, samples.at(child))
+    True
+}
+
+# One line for each parent, with the ones of these that can be in it
+children := 'div span a li td option h2 button img input section label source dt' % ' '
+wrong := []
+in_all('
+        head | 
+        title | 
+        base | 
+        link | 
+        meta | 
+        body | div span a h2 button img input section label
+        article | div span a h2 button img input section label
+        section | div span a h2 button img input section label
+        nav | div span a h2 button img input section label
+        aside | div span a h2 button img input section label
+        h1 | span a button img input label
+        h2 | span a button img input label
+        h3 | span a button img input label
+        h4 | span a button img input label
+        h5 | span a button img input label
+        h6 | span a button img input label
+        hgroup | h2
+        header | div span a h2 button img input section label
+        footer | div span a h2 button img input section label
+        address | div span a button img input label
+        p | span a button img input label
+        hr | 
+        pre | span a button img input label
+        blockquote | div span a h2 button img input section label
+        ol | li
+        ul | li
+        menu | li
+        li | div span a h2 button img input section label
+        dl | dt
+        dt | div span a button img input label
+        dd | div span a h2 button img input section label
+        figure | div span a h2 button img input section label
+        figcaption | div span a h2 button img input section label
+        main | div span a h2 button img input section label
+        search | div span a h2 button img input section label
+        div | div span a h2 button img input section label
+        a | div span h2 img section
+        em | span a button img input label
+        strong | span a button img input label
+        small | span a button img input label
+        s | span a button img input label
+        cite | span a button img input label
+        q | span a button img input label
+        dfn | span a button img input label
+        abbr | span a button img input label
+        ruby | span a button img input label
+        rt | span a button img input label
+        rp | 
+        data | span a button img input label
+        time | span a button img input label
+        code | span a button img input label
+        var | span a button img input label
+        samp | span a button img input label
+        kbd | span a button img input label
+        sub | span a button img input label
+        sup | span a button img input label
+        i | span a button img input label
+        b | span a button img input label
+        u | span a button img input label
+        mark | span a button img input label
+        bdi | span a button img input label
+        bdo | span a button img input label
+        span | span a button img input label
+        br | 
+        wbr | 
+        ins | div span a h2 button img input section label
+        del | div span a h2 button img input section label
+        picture | img
+        source | 
+        img | 
+        iframe | 
+        embed | 
+        object | div span a h2 button img input section label
+        video | div span a h2 button img input section label source
+        audio | div span a h2 button img input section label source
+        track | 
+        map | div span a h2 button img input section label
+        area | 
+        table | 
+        caption | div span a h2 button img input section label
+        colgroup | 
+        col | 
+        tbody | 
+        thead | 
+        tfoot | 
+        tr | td
+        td | div span a h2 button img input section label
+        th | div span a button img input label
+        form | div span a h2 button img input section label
+        label | span a button img input
+        input | 
+        button | span img
+        select | option button
+        datalist | span a option button img input label
+        optgroup | option
+        option | div span img
+        textarea | 
+        output | span a button img input label
+        progress | span a button img input label
+        meter | span a button img input label
+        fieldset | div span a h2 button img input section label
+        legend | span a h2 button img input label
+        details | div span a h2 button img input section label
+        summary | span a h2 button img input label
+        dialog | div span a h2 button img input section label
+        slot | div span a h2 button img input section label
+        canvas | div span a h2 button img section
+').each { row |
+    parent := row.at(0).at(0)
+    children.each { child | can_be_in(parent, child) == row.at(1).has?(child) ? Nil ! { wrong.push!(child ++ ' in ' ++ parent) } }
+}
+.test('what each element can have in it', wrong, [])
+
+# One line for each child, with the ones of these that it can be in
+parents := 'head body p ul dl table tr select a ruby details figure span video' % ' '
+wrong = []
+in_all('
+        title | head
+        base | head
+        link | head body p a ruby details figure span video
+        meta | head
+        article | body a details figure video
+        section | body a details figure video
+        nav | body a details figure video
+        aside | body a details figure video
+        h1 | body a details figure video
+        h2 | body a details figure video
+        h3 | body a details figure video
+        h4 | body a details figure video
+        h5 | body a details figure video
+        h6 | body a details figure video
+        hgroup | body a details figure video
+        header | body a details figure video
+        footer | body a details figure video
+        address | body a details figure video
+        p | body a details figure video
+        hr | body select a details figure video
+        pre | body a details figure video
+        blockquote | body a details figure video
+        ol | body a details figure video
+        ul | body a details figure video
+        menu | body a details figure video
+        li | ul
+        dl | body a details figure video
+        dt | dl
+        dd | dl
+        figure | body a details figure video
+        figcaption | figure
+        main | body
+        search | body a details figure video
+        div | body a details figure video
+        a | body p ruby details figure span video
+        em | body p a ruby details figure span video
+        strong | body p a ruby details figure span video
+        small | body p a ruby details figure span video
+        s | body p a ruby details figure span video
+        cite | body p a ruby details figure span video
+        q | body p a ruby details figure span video
+        dfn | body p a ruby details figure span video
+        abbr | body p a ruby details figure span video
+        ruby | body p a ruby details figure span video
+        rt | ruby
+        rp | ruby
+        data | body p a ruby details figure span video
+        time | body p a ruby details figure span video
+        code | body p a ruby details figure span video
+        var | body p a ruby details figure span video
+        samp | body p a ruby details figure span video
+        kbd | body p a ruby details figure span video
+        sub | body p a ruby details figure span video
+        sup | body p a ruby details figure span video
+        i | body p a ruby details figure span video
+        b | body p a ruby details figure span video
+        u | body p a ruby details figure span video
+        mark | body p a ruby details figure span video
+        bdi | body p a ruby details figure span video
+        bdo | body p a ruby details figure span video
+        span | body p a ruby details figure span video
+        br | body p a ruby details figure span video
+        wbr | body p a ruby details figure span video
+        ins | body p a ruby details figure span video
+        del | body p a ruby details figure span video
+        picture | body p a ruby details figure span video
+        source | video
+        img | body p a ruby details figure span video
+        iframe | body p ruby details figure span video
+        embed | body p ruby details figure span video
+        object | body p a ruby details figure span video
+        video | body p a ruby details figure span
+        audio | body p a ruby details figure span
+        track | video
+        map | body p a ruby details figure span video
+        area | 
+        table | body a details figure video
+        caption | table
+        colgroup | table
+        col | 
+        tbody | table
+        thead | table
+        tfoot | table
+        tr | table
+        td | tr
+        th | tr
+        form | body a details figure video
+        label | body p ruby details figure span video
+        input | body p ruby details figure span video
+        button | body p select ruby details figure span video
+        select | body p ruby details figure span video
+        datalist | body p a ruby details figure span video
+        optgroup | select
+        option | select
+        textarea | body p ruby details figure span video
+        output | body p a ruby details figure span video
+        progress | body p a ruby details figure span video
+        meter | body p a ruby details figure span video
+        fieldset | body a details figure video
+        legend | 
+        details | body details figure video
+        summary | details
+        dialog | body a details figure video
+        template | head body p ul dl table tr select a ruby details figure span video
+        slot | body p a ruby details figure span video
+        canvas | body p a ruby details figure span video
+').each { row |
+    child := row.at(0).at(0)
+    parents.each { parent | can_be_in(parent, child) == row.at(1).has?(parent) ? Nil ! { wrong.push!(child ++ ' in ' ++ parent) } }
+}
+.test('where each element can be', wrong, [])
+.finish
+}

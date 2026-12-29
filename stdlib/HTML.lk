@@ -1,0 +1,1188 @@
+# Makes HTML with a word for every element, and only when the HTML
+# standard allows it. What can go where, and which attributes there are,
+# follows https://html.spec.whatwg.org as of 16 December 2026.
+#
+#   HTML.page {
+#       lang = 'en'
+#       head { title('Tea') }
+#       body {
+#           p { text('A '); a { href = '/tea'; text('cup') } }
+#       }
+#   }
+#
+# The rules are in the tables below. Everything after them is about
+# reading them, and about the few rules that don't fit in a table.
+Global.HTML := Object.with { }
+HTML.extend {
+
+    # The columns are the element, the categories it's in, what it can
+    # have in it, what can't be anywhere inside of it, and its own
+    # attributes. What it can have in it is one of these:
+    #
+    #   flow         a category
+    #   li           an element
+    #   ^source      an element, but only directly in it
+    #   text         text
+    #   transparent  whatever its parent can have
+    #   any          everything
+    #
+    # An attribute can have a kind of its own after a colon.
+    elements := '
+        html | | head body | |
+        head | | metadata | |
+        title | metadata | text | |
+        base | metadata | | | href target
+        link | metadata flow phrasing | | | href:address crossorigin rel as media hreflang type:mime sizes imagesrcset imagesizes referrerpolicy integrity blocking color disabled fetchpriority
+        meta | metadata flow phrasing | | | name http-equiv content charset:utf-8 media
+        style | metadata flow | text | | media blocking
+        body | | flow | | onafterprint onbeforeprint onbeforeunload onhashchange onlanguagechange onmessage onmessageerror onoffline ononline onpagehide onpagereveal onpageshow onpageswap onpopstate onrejectionhandled onstorage onunhandledrejection onunload
+        article | flow sectioning | flow | |
+        section | flow sectioning | flow | |
+        nav | flow sectioning | flow | |
+        aside | flow sectioning | flow | |
+        h1 | flow heading | phrasing | |
+        h2 | flow heading | phrasing | |
+        h3 | flow heading | phrasing | |
+        h4 | flow heading | phrasing | |
+        h5 | flow heading | phrasing | |
+        h6 | flow heading | phrasing | |
+        hgroup | flow heading | p h1 h2 h3 h4 h5 h6 script template | |
+        header | flow | flow | header footer |
+        footer | flow | flow | header footer |
+        address | flow | flow | heading sectioning header footer address |
+        p | flow | phrasing | |
+        hr | flow | | |
+        pre | flow | phrasing | |
+        blockquote | flow | flow | | cite
+        ol | flow | li script template | | reversed start type:1,a,A,i,I
+        ul | flow | li script template | |
+        menu | flow | li script template | |
+        li | | flow | | value:integer
+        dl | flow | dt dd div script template | |
+        dt | | flow | header footer sectioning heading |
+        dd | | flow | |
+        figure | flow | figcaption flow | |
+        figcaption | | flow | |
+        main | flow | flow | |
+        search | flow | flow | |
+        div | flow | flow | |
+        a | flow phrasing | transparent | interactive a tabindex | href target download ping rel hreflang type:mime referrerpolicy
+        em | flow phrasing | phrasing | |
+        strong | flow phrasing | phrasing | |
+        small | flow phrasing | phrasing | |
+        s | flow phrasing | phrasing | |
+        cite | flow phrasing | phrasing | |
+        q | flow phrasing | phrasing | | cite
+        dfn | flow phrasing | phrasing | dfn |
+        abbr | flow phrasing | phrasing | |
+        ruby | flow phrasing | phrasing rt rp | |
+        rt | | phrasing | |
+        rp | | text | |
+        data | flow phrasing | phrasing | | value
+        time | flow phrasing | phrasing | | datetime
+        code | flow phrasing | phrasing | |
+        var | flow phrasing | phrasing | |
+        samp | flow phrasing | phrasing | |
+        kbd | flow phrasing | phrasing | |
+        sub | flow phrasing | phrasing | |
+        sup | flow phrasing | phrasing | |
+        i | flow phrasing | phrasing | |
+        b | flow phrasing | phrasing | |
+        u | flow phrasing | phrasing | |
+        mark | flow phrasing | phrasing | |
+        bdi | flow phrasing | phrasing | |
+        bdo | flow phrasing | phrasing | | dir:ltr,rtl
+        span | flow phrasing | phrasing | |
+        br | flow phrasing | | |
+        wbr | flow phrasing | | |
+        ins | flow phrasing | transparent | | cite datetime
+        del | flow phrasing | transparent | | cite datetime
+        picture | flow phrasing | source img script template | |
+        source | | | | type:mime media src srcset sizes width height
+        img | flow phrasing | | | alt src srcset sizes crossorigin usemap ismap controls width height referrerpolicy decoding loading fetchpriority
+        iframe | flow phrasing | | | src srcdoc name sandbox allow allowfullscreen width height referrerpolicy loading
+        embed | flow phrasing | | | src type:mime width height
+        object | flow phrasing | transparent | | data type:mime name form width height
+        video | flow phrasing media | ^source ^track transparent | media | src crossorigin poster preload autoplay playsinline loading loop muted controls width height
+        audio | flow phrasing media | ^source ^track transparent | media | src crossorigin preload autoplay loading loop muted controls
+        track | | | | default kind label src srclang
+        map | flow phrasing | transparent | | name
+        area | flow phrasing | | | alt coords shape href target download ping rel referrerpolicy
+        table | flow | caption colgroup thead tbody tr tfoot script template | |
+        caption | | flow | table |
+        colgroup | | col template | | span
+        col | | | | span
+        tbody | | tr script template | |
+        thead | | tr script template | |
+        tfoot | | tr script template | |
+        tr | | td th script template | |
+        td | | flow | | colspan rowspan headers
+        th | | flow | header footer sectioning heading | colspan rowspan headers scope abbr
+        form | flow | flow | form | accept-charset:utf-8 action autocomplete:on,off enctype method name novalidate rel target
+        label | flow phrasing | phrasing | label | for
+        input | flow phrasing | | | accept alpha alt autocomplete checked colorspace dirname disabled form formaction formenctype formmethod formnovalidate formtarget height list max maxlength min minlength multiple name pattern placeholder popovertarget popovertargetaction readonly required size src step switch type:hidden,text,search,tel,url,email,password,date,month,week,time,datetime-local,number,range,color,checkbox,radio,file,submit,image,reset,button value width
+        button | flow phrasing | phrasing | interactive tabindex | command commandfor disabled form formaction formenctype formmethod formnovalidate formtarget name popovertarget popovertargetaction type:submit,reset,button value
+        select | flow phrasing | ^button option optgroup hr script template noscript div | | autocomplete disabled form multiple name required size
+        selectedcontent | | | |
+        datalist | flow phrasing | phrasing option script template | |
+        optgroup | | ^legend option script template noscript div | | disabled label
+        option | | div phrasing | interactive datalist object tabindex | disabled label selected value
+        textarea | flow phrasing | text | | autocomplete cols dirname disabled form maxlength minlength name placeholder readonly required rows wrap
+        output | flow phrasing | phrasing | | for:ids form name
+        progress | flow phrasing | phrasing | progress | value:number max:number
+        meter | flow phrasing | phrasing | meter | value:number min:number max:number low high optimum
+        fieldset | flow | legend flow | | disabled form name
+        legend | | phrasing heading | |
+        details | flow | summary flow | | name open
+        summary | | phrasing heading | |
+        dialog | flow | flow | | open closedby
+        script | metadata flow phrasing | text | | src type:script nomodule async defer crossorigin integrity referrerpolicy blocking fetchpriority
+        noscript | metadata flow phrasing | transparent | noscript |
+        template | metadata flow phrasing | any | | for:text shadowrootmode shadowrootdelegatesfocus shadowrootserializable shadowrootslotassignment shadowrootclonable shadowrootcustomelementregistry
+        slot | flow phrasing | transparent | | name
+        canvas | flow phrasing | transparent | interactive | width height
+    '
+
+    # What some elements have in them has an order. A question mark means
+    # at most one, and a star is for everything else.
+    orders := '
+        html | head? body?
+        table | caption? colgroup thead? tbody,tr tfoot?
+        picture | source img?
+        video | source track *
+        audio | source track *
+        fieldset | legend? *
+        optgroup | legend? *
+        details | summary? *
+        select | button? *
+    '
+
+    # Attributes that every element has
+    globals := 'accesskey autocapitalize autocorrect autofocus class contenteditable customelementregistry dir draggable enterkeyhint headingoffset headingreset hidden id inert inputmode is itemid itemprop itemref itemscope itemtype lang nonce popover role slot spellcheck style tabindex title translate writingsuggestions onauxclick onbeforeinput onbeforematch onbeforetoggle onblur oncancel oncanplay oncanplaythrough onchange onclick onclose oncommand oncontextlost oncontextmenu oncontextrestored oncopy oncuechange oncut ondblclick ondrag ondragend ondragenter ondragleave ondragover ondragstart ondrop ondurationchange onemptied onended onerror onfocus onformdata oninput oninvalid onkeydown onkeypress onkeyup onload onloadeddata onloadedmetadata onloadstart onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onpaste onpause onplay onplaying onprogress onratechange onreset onresize onscroll onscrollend onsecuritypolicyviolation onseeked onseeking onselect onslotchange onstalled onsubmit onsuspend ontimeupdate ontoggle onvolumechange onwaiting onwheel aria-activedescendant aria-atomic aria-autocomplete aria-braillelabel aria-brailleroledescription aria-busy aria-checked aria-colcount aria-colindex aria-colindextext aria-colspan aria-controls aria-current aria-describedby aria-description aria-details aria-disabled aria-errormessage aria-expanded aria-flowto aria-haspopup aria-hidden aria-invalid aria-keyshortcuts aria-label aria-labelledby aria-level aria-live aria-modal aria-multiline aria-multiselectable aria-orientation aria-owns aria-placeholder aria-posinset aria-pressed aria-readonly aria-relevant aria-required aria-roledescription aria-rowcount aria-rowindex aria-rowindextext aria-rowspan aria-selected aria-setsize aria-sort aria-valuemax aria-valuemin aria-valuenow aria-valuetext'
+
+    # What an attribute can be, unless its element says something else.
+    # It's text for the ones that aren't here. A list is of the values
+    # that are allowed, where the one before a comma at the start is ''.
+    kinds := '
+        flag | allowfullscreen alpha async autofocus autoplay checked controls customelementregistry default defer disabled formnovalidate headingreset inert ismap itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected shadowrootclonable shadowrootcustomelementregistry shadowrootdelegatesfocus shadowrootserializable switch
+        url | cite href itemid
+        address | action data formaction poster src
+        count | height maxlength minlength rowspan width
+        size | cols colspan rows size span
+        integer | start tabindex
+        number | high low optimum
+        id | id
+        reference | aria-activedescendant commandfor for form list popovertarget
+        ids | aria-controls aria-describedby aria-details aria-errormessage aria-flowto aria-labelledby aria-owns headers itemref
+        words | accesskey blocking class itemprop itemtype ping rel
+        permissions | sandbox
+        autofill | autocomplete
+        ,on,off | autocorrect
+        on,off,none,sentences,words,characters | autocapitalize
+        any,closerequest,none | closedby
+        limited-srgb,display-p3 | colorspace
+        ,true,false,plaintext-only | contenteditable
+        ,anonymous,use-credentials | crossorigin
+        sync,async,auto | decoding
+        ltr,rtl,auto | dir
+        true,false | draggable
+        application/x-www-form-urlencoded,multipart/form-data,text/plain | enctype formenctype
+        enter,done,go,next,previous,search,send | enterkeyhint
+        auto,high,low | fetchpriority
+        get,post,dialog | formmethod method
+        0,1,2,3,4,5,6,7,8 | headingoffset
+        ,until-found,hidden | hidden
+        none,text,tel,email,url,numeric,decimal,search | inputmode
+        subtitles,captions,descriptions,chapters,metadata | kind
+        lazy,eager | loading
+        ,auto,manual,hint | popover
+        toggle,show,hide | popovertargetaction
+        ,none,metadata,auto | preload
+        ,no-referrer,no-referrer-when-downgrade,same-origin,origin,strict-origin,origin-when-cross-origin,strict-origin-when-cross-origin,unsafe-url | referrerpolicy
+        row,col,rowgroup,colgroup | scope
+        open,closed | shadowrootmode
+        named,manual | shadowrootslotassignment
+        circle,default,poly,rect | shape
+        ,true,false | spellcheck writingsuggestions
+        ,yes,no | translate
+        soft,hard | wrap
+    '
+
+    # Which attributes only go with some types of input
+    input_types := '
+        accept | file
+        alpha colorspace | color
+        alt height src width | image
+        autocomplete | hidden text search tel url email password date month week time datetime-local number range color
+        checked | checkbox radio
+        dirname | hidden text search tel url email password submit
+        formaction formenctype formmethod formnovalidate formtarget | submit image
+        list | text search tel url email date month week time datetime-local number range color
+        max min step | date month week time datetime-local number range
+        maxlength minlength pattern size | text search tel url email password
+        multiple | email file
+        placeholder | text search tel url email password number
+        popovertarget popovertargetaction | submit image reset button
+        readonly | text search tel url email password date month week time datetime-local number
+        required | text search tel url email password date month week time datetime-local number checkbox radio file
+        switch | checkbox
+    '
+
+    # What a form can be filled in with, and what a page in a page can do
+    autofill := 'on off shipping billing home work mobile fax pager webauthn name honorific-prefix given-name additional-name family-name honorific-suffix nickname username new-password current-password one-time-code organization-title organization street-address address-line1 address-line2 address-line3 address-level1 address-level2 address-level3 address-level4 country country-name postal-code cc-name cc-given-name cc-additional-name cc-family-name cc-number cc-exp cc-exp-month cc-exp-year cc-csc cc-type transaction-currency transaction-amount language bday bday-day bday-month bday-year sex url photo tel tel-country-code tel-national tel-area-code tel-local tel-local-prefix tel-local-suffix tel-extension email impp'
+    permissions := 'allow-downloads allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-top-navigation allow-top-navigation-by-user-activation allow-top-navigation-to-custom-protocols'
+
+    # Elements that only have a start tag
+    voids := 'area base br col embed hr img input link meta source track wbr'
+
+    # Attributes of something with a link that mean nothing without one
+    link_only := 'target download ping rel hreflang type referrerpolicy'
+
+    # Links that can be in the body
+    body_links := 'dns-prefetch modulepreload pingback preconnect prefetch preload stylesheet'
+
+    # Names with a hyphen that were taken before there were custom elements
+    taken := 'annotation-xml color-profile font-face font-face-src font-face-uri font-face-format font-face-name missing-glyph'
+
+    # A mistake is in the page and not in here, so that's where the error is
+    here_file := RESOURCE.clone
+    fail := { message |
+        at := Mirror.of(SCOPE)
+        while(is_inner(at)) { at = at.caller }
+        at.raise(message)
+    }
+    is_inner := { at |
+        file := at.file
+        at.caller.nil? ? False ! { file.nil? ? True ! { file == here_file || (file.endsWith('Init.lk')) } }
+    }
+    # Reading the tables
+    words_in := { text | (text % ' ').reject { w | w.size == 0 } }
+    set_of := { list | set := Map.new; list.each { w | set.set!(w, True) }; set }
+    rows_in := { table |
+        (table % Newline).map { line | line.trim } .reject { line | line.size == 0 } .map { line |
+            (line % '|').map { cell | cell.trim }
+        }
+    }
+    has := { set, name | set.at(name).nil? ->not? }
+    voids = set_of(words_in(voids))
+    link_only = words_in(link_only)
+    body_links = set_of(words_in(body_links))
+    taken = set_of(words_in(taken))
+    autofill = set_of(words_in(autofill))
+    permissions = set_of(words_in(permissions))
+    globals = words_in(globals)
+
+    kind_of := Map.new
+    rows_in(kinds).each { row | words_in(row.at(1)).each { name | kind_of.set!(name, row.at(0)) } }
+    types_of := Map.new
+    rows_in(input_types).each { row |
+        types := set_of(words_in(row.at(1)))
+        words_in(row.at(0)).each { name | types_of.set!(name, types) }
+    }
+
+    # Gives the kind of each attribute by its name
+    read_attributes := { names |
+        attributes := Map.new
+        names.each { name |
+            parts := name % ':'
+            kind := parts.size > 1 ? { parts.at(1) } ! { kind_of.at(name) }
+            attributes.set!(parts.at(0), kind ||| 'text')
+        }
+        attributes
+    }
+    global_kinds := read_attributes(globals)
+
+    # What the content column means, which many elements share
+    contents := Map.new
+    content_of := { text |
+        contents.at(text).nil? ? { contents.set!(text, set_of(words_in(text))) }
+        contents.at(text)
+    }
+
+    Element := Object.with {
+        .init! := { .tag, .categories, .content, .without, .own_names |
+            .names := [.tag] ++ .categories
+            .attributes := read_attributes(.own_names)
+            .order := Nil
+            .is_void := has(voids, .tag)
+            .is_custom := False
+            .is_open := False
+        }
+    }
+    all_elements := Map.new
+    in_order := rows_in(elements).map { row |
+        Element.new(row.at(0), words_in(row.at(1)), row.at(2), words_in(row.at(3)), words_in(row.at(4)))
+    }
+    in_order.each { e | all_elements.set!(e.tag, e) }
+    rows_in(orders).each { row |
+        all_elements.at(row.at(0)).order = words_in(row.at(1)).map { step |
+            is_single := step.endsWith('?')
+            [set_of(step.replace('?', '') % ','), is_single]
+        }
+    }
+
+    # Spaces and new lines are fine everywhere
+    spaces := CharacterSet.new(' \n\r\t')
+    not_spaces := spaces.negate
+    is_blank := { text | text.find(not_spaces, 0).nil? }
+
+    # Where text goes is like an element that's in these
+    text_names := ['text', 'flow', 'phrasing']
+
+    # One element on a page
+    Node := Object.with {
+        .init! := { .element, .parent, .line |
+            .tag := .element.tag
+            .values := Map.new
+            .names := []
+            .parts := []
+            .children := []
+            .counts := Map.new
+            .filled := 0
+            .step := 0
+            .opening := Nil
+            .content := .element.content
+            .banned := []
+            .in_select := False
+            .is_apart := False
+        }
+        .has := { name | .values.at(name).nil? ->not? }
+        .get := { name | .values.at(name) }
+        .is := { name, value | .has(name) ? { .get(name).toString == value } ! False }
+        .count := { tag | .counts.at(tag) ||| 0 }
+        .add := { node |
+            .children.push!(node)
+            .parts.push!(node)
+            .counts.set!(node.tag, .count(node.tag) + 1)
+            .filled += 1
+        }
+    }
+
+    # Words for errors
+    join_all := { list, last |
+        list.size < 2 ? { list.join } ! { list.limit(list.size - 1).join(', ') ++ ' ' ++ last ++ ' ' ++ list.last }
+    }
+    show_content := { node |
+        content := node.content
+        has(content_of(content), 'transparent') ? {
+            content = content_through(node)
+            has(content_of(content), 'transparent') ? { return(show_content(node.parent)) }
+        }
+        words := words_in(content.replace('^', ''))
+        words.size == 0 ? { return('nothing') }
+        join_all(words.reject('script').reject('template').map { w |
+            w == 'flow' || (w == 'phrasing') || (w == 'metadata') || (w == 'heading') ? { w ++ ' content' } ! w
+        }, 'and')
+    }
+
+    # Which elements this one can be in, for the ones that aren't in a category
+    show_homes := { element |
+        homes := []
+        in_order.each { e |
+            content := content_of(e.content)
+            has(content, element.tag) || (has(content, '^' ++ element.tag)) ? { homes.push!(e.tag) }
+        }
+        element.tag == 'selectedcontent' ? { homes.push!('the button of a select') }
+        join_all(homes, 'or')
+    }
+    explain_misfit := { what, element, node |
+        message := 'Cannot put ' ++ what ++ ' in ' ++ node.tag ++ ', which only takes ' ++ show_content(node)
+        element.nil? ? { return(message) }
+        element.categories.size == 0 ? { message ++ '. It goes in ' ++ show_homes(element) } ! { message }
+    }
+
+    # The rules in the tables
+    fits := { names, content, node, is_direct |
+        name := names.at(0)
+        has(content, name) ? { return(True) }
+        has(content, 'any') ? { return(True) }
+
+        # The answer stays the same, so it's quicker the next time
+        names.each { n | has(content, n) ? { content.set!(name, True); return(True) } }
+        is_direct && (has(content, '^' ++ name)) ? { return(True) }
+        has(content, 'transparent') ? { fits(names, content_of(content_through(node)), node.parent ||| node, False) } ! False
+    }
+
+    # What a transparent element gets from its parent is only the part of
+    # it that the element itself is in. So h2 can be in summary, but not
+    # in an ins that's in summary.
+    content_through := { node |
+        node.parent.nil? ? { return('flow') }
+        content := content_of(node.parent.content)
+        node.element.categories.has?('phrasing') ? {
+            ['flow', 'phrasing'].each { part | has(content, part) ? { return(part) } }
+        }
+        node.parent.content
+    }
+    step_of := { order, tag |
+        order.each { i, step | has(step.at(0), tag) || (has(step.at(0), '*')) ? { return(i) } }
+        Nil
+    }
+
+    # Checks what comes after what. Text is an element without a name here.
+    check_order := { node, tag, what |
+        order := node.element.order
+        order.nil? ? { return(Nil) }
+        step := step_of(order, tag)
+        step.nil? ? { return(Nil) }
+        step < node.step ? {
+            last := node.children.size > 0 ? { node.children.last.tag } ! 'text'
+            fail('Cannot put ' ++ what ++ ' after ' ++ last ++ ' in ' ++ node.tag)
+        }
+        order.at(step).at(1) && (node.count(tag) > 0) ? { fail(node.tag ++ ' can only have one ' ++ tag) }
+        node.step = step
+    }
+
+    # What's not allowed anywhere inside of the elements around this one
+    check_banned := { node |
+        node.parent.banned.each { ban |
+            node.element.names.has?(ban.at(0)) ? {
+                fail('Cannot put ' ++ node.tag ++ ' anywhere inside ' ++ ban.at(1))
+            }
+        }
+    }
+
+    # Whether it's interactive can depend on its attributes, so this
+    # comes after those are known
+    always_interactive := set_of(words_in('button details embed iframe label select textarea'))
+    is_interactive := { node |
+        tag := node.tag
+        has(always_interactive, tag) ? { return(True) }
+        tag == 'a' ? { return(node.has('href')) }
+        tag == 'audio' || (tag == 'video') ? { return(node.has('controls')) }
+        tag == 'img' ? { return(node.has('usemap') || (node.has('controls'))) }
+        tag == 'input' ? { return(node.is('type', 'hidden').not?) }
+        False
+    }
+    is_list_box := { node | node.has('multiple') || ((node.get('size') ||| '1').toNumber > 1) }
+    is_fine_in_canvas := { node |
+        tag := node.tag
+        tag == 'input' ? {
+            return(['checkbox', 'radio', 'submit', 'image', 'reset', 'button'].has?(node.get('type') ||| 'text'))
+        }
+        tag == 'select' ? { return(is_list_box(node)) }
+        tag == 'img' ? { return(node.has('usemap')) }
+        tag == 'a' || (tag == 'button')
+    }
+    check_interactive := { node |
+        node.parent.nil? ? { return(Nil) }
+        node.parent.banned.size == 0 ? { return(Nil) }
+        is_active := is_interactive(node)
+        has_tabindex := node.has('tabindex')
+        node.parent.banned.each { ban |
+            where := ban.at(1)
+            has_tabindex && (ban.at(0) == 'tabindex') ? {
+                fail('Cannot put something with a tabindex anywhere inside ' ++ where)
+            }
+            is_active && (ban.at(0) == 'interactive') ? {
+                where == 'canvas' && (is_fine_in_canvas(node)) ? Nil ! {
+                    fail('Cannot put ' ++ node.tag ++ ' anywhere inside ' ++ where ++ ', since it is interactive')
+                }
+            }
+        }
+    }
+
+    # What an element takes can depend on where it is
+    choices_in := set_of(['select', 'optgroup', 'option'])
+    set_content := { node |
+        parent := node.parent
+        tag := node.tag
+        parent.nil? ->not? ? {
+            node.banned = parent.banned
+            node.in_select = parent.in_select
+            node.is_apart = parent.is_apart
+        }
+        parent_tag := parent.nil? ? '' ! { parent.tag }
+        tag == 'div' && (parent_tag == 'dl') ? { node.content = 'dt dd script template' }
+        tag == 'div' && node.in_select ? { node.content = 'transparent' }
+        tag == 'noscript' && (parent_tag == 'head') ? { node.content = 'link style meta' }
+        without := node.element.without
+        tag == 'legend' && (parent_tag == 'optgroup') ? {
+            node.content = 'phrasing'
+            without = ['interactive', 'tabindex']
+        }
+        tag == 'template' ? { node.banned = []; node.in_select = False; node.is_apart = True }
+        without.size > 0 ? { node.banned = node.banned ++ without.map { w | [w, tag] } }
+        has(choices_in, tag) ? { node.in_select = True }
+    }
+
+    # Whether it's inside one with that name, up to a template
+    is_inside := { node, tag |
+        at := node.parent
+        while(at.nil? ->not?) {
+            at.tag == tag ? { return(True) }
+            at = at.tag == 'template' ? Nil ! { at.parent }
+        }
+        False
+    }
+
+    # Rules about where an element is that aren't in the tables
+    placed := set_of(words_in('main area style caption tr tbody title base'))
+    check_place := { node |
+        parent := node.parent
+        tag := node.tag
+        has(placed, tag) || (parent.tag == 'figure') ? Nil ! { return(Nil) }
+        parent.tag == 'template' ? { return(Nil) }
+        tag == 'caption' && (parent.children.size > 0) ? { fail('caption has to come first in table') }
+        tag == 'main' ? {
+            at := parent
+            while(at.nil? ->not?) {
+                is_named := at.tag == 'form' && (at.has('aria-label') || (at.has('aria-labelledby')) || (at.has('title')))
+                ['part', 'html', 'body', 'div', 'form'].has?(at.tag) || at.element.is_custom && is_named.not? ->not? ? {
+                    fail('Cannot put main inside ' ++ (is_named ? 'a form with a name' ! at.tag))
+                }
+                at = at.parent
+                at.nil? ? Nil ! { at.tag == 'template' ? { at = Nil } }
+            }
+        }
+        tag == 'area' && (is_inside(node, 'map').not?) && node.is_apart.not? ? { fail('area has to be inside map') }
+        tag == 'style' && (parent.tag != 'head') && (parent.tag != 'noscript') && (parent.filled > 0) ? {
+            fail('style has to come first in ' ++ parent.tag)
+        }
+        parent.tag == 'figure' ? {
+            tag == 'figcaption' && (parent.count('figcaption') > 0) ? { fail('figure can only have one figcaption') }
+            tag != 'figcaption' ? { check_after_caption(parent) }
+        }
+        tag == 'tr' && (parent.count('tbody') > 0) || (tag == 'tbody' && (parent.count('tr') > 0)) ? {
+            fail('table can have either tbody or tr in it, not both')
+        }
+        tag == 'title' || (tag == 'base') && (parent.count(tag) > 0) ? { fail(parent.tag ++ ' can only have one ' ++ tag) }
+    }
+    check_after_caption := { figure |
+        figure.count('figcaption') == 0 ? { return(Nil) }
+        figure.children.at(0).tag != 'figcaption' || figure.has_text_first ? {
+            fail('figcaption has to be first or last in figure')
+        }
+    }
+    Node.extend { .has_text_first := { | .parts.size > 0 ? { .parts.at(0).is?(String) } ! False } }
+
+    # Rules about an element as a whole, by its name
+    finish := Map.new
+    needs := { node, name, why |
+        node.has(name).not? ? { fail(node.tag ++ ' needs ' ++ name ++ why) }
+    }
+    only_with := { node, names, other |
+        names.each { name |
+            node.has(name) && (node.has(other).not?) ? { fail(name ++ ' of ' ++ node.tag ++ ' needs ' ++ other) }
+        }
+    }
+    cannot_have := { node, names, why |
+        names.each { name | node.has(name) ? { fail(node.tag ++ ' cannot have ' ++ name ++ why) } }
+    }
+    text_of := { node | node.parts.map { part | part.is?(String) ? part ! { text_of(part) } } .join }
+    has_only_text := { node, why |
+        node.children.size > 0 ? { fail('Cannot put ' ++ node.children.at(0).tag ++ ' in ' ++ node.tag ++ why) }
+    }
+
+    finish.set!('html', { node |
+        node.count('head') == 0 ? { fail('page needs head') }
+        node.count('body') == 0 ? { fail('page needs body') }
+    })
+    finish.set!('head', { node | node.count('title') == 0 ? { fail('head needs title') } })
+    finish.set!('title', { node | node.filled == 0 ? { fail('title needs text') } })
+    finish.set!('base', { node |
+        node.has('href') || (node.has('target')) ->not? ? { fail('base needs href or target') }
+    })
+    finish.set!('link', { node |
+        node.has('href') || (node.has('imagesrcset')) ->not? ? { fail('link needs href') }
+        node.has('rel') || (node.has('itemprop')) ->not? ? { fail('link needs rel') }
+        node.has('rel') && (node.has('itemprop')) ? { fail('link can have either rel or itemprop, not both') }
+        rels := words_in((node.get('rel') ||| '').lc)
+        needs_rel := { name, allowed |
+            node.has(name) && (rels.any? { r | allowed.has?(r) } .not?) ? { fail(name ++ ' of link needs rel to be ' ++ join_all(allowed, 'or')) }
+        }
+        needs_rel('as', ['preload', 'modulepreload'])
+        needs_rel('imagesrcset', ['preload'])
+        needs_rel('sizes', ['icon', 'apple-touch-icon', 'apple-touch-icon-precomposed'])
+        needs_rel('color', ['mask-icon'])
+        rels.has?('preload') ? { needs(node, 'as', ' to preload something') }
+        is_in_body(node) && node.has('rel') ? {
+            rels.each { rel |
+                has(body_links, rel) ? Nil ! { fail('Cannot put a link with rel ' ++ rel ++ ' in the body') }
+            }
+        }
+    })
+    is_in_body := { node | ['head', 'template'].has?(node.parent.tag) || (node.parent.tag == 'noscript' && (node.parent.content != 'transparent')) ->not? }
+    finish.set!('meta', { node |
+        given := ['name', 'http-equiv', 'charset', 'itemprop'].keep { n | node.has(n) }
+        given.size != 1 ? { fail('meta needs one of name, http-equiv, charset or itemprop') }
+        node.has('charset') ? { cannot_have(node, ['content'], ' with charset') } ! { needs(node, 'content', '') }
+        is_in_body(node) && (node.has('itemprop').not?) ? { fail('Cannot put meta in the body without itemprop') }
+    })
+    finish.set!('hgroup', { node |
+        node.children.keep { c | c.element.names.has?('heading') } .size != 1 ? { fail('hgroup needs one heading, from h1 to h6') }
+    })
+
+    # A list of names and what they're called is in groups of both
+    check_groups := { node |
+        last := 'dd'
+        is_empty := True
+        node.children.each { c |
+            c.tag == 'dt' || (c.tag == 'dd') ? {
+                c.tag == 'dd' && is_empty ? { fail('dd needs a dt before it') }
+                last = c.tag
+                is_empty = False
+            }
+        }
+        last == 'dt' ? { fail('dt needs a dd after it') }
+        is_empty
+    }
+    finish.set!('dl', { node |
+        node.count('div') > 0 && (node.count('dt') + node.count('dd') > 0) ? {
+            fail('dl can have either div or dt and dd in it, not both')
+        }
+        check_groups(node)
+    })
+    finish.set!('div', { node |
+        node.parent.tag == 'dl' ? { check_groups(node) ? { fail('div in dl needs dt and dd') } }
+    })
+    finish.set!('a', { node | only_with(node, link_only, 'href') })
+    finish.set!('area', { node |
+        only_with(node, link_only, 'href')
+        only_with(node, ['alt'], 'href')
+        node.has('href') ? { needs(node, 'alt', ' with href') }
+        shape := node.get('shape') ||| 'rect'
+        shape == 'default' ? { cannot_have(node, ['coords'], ' with shape default') } ! { needs(node, 'coords', '') }
+    })
+
+    # Letters stand for what's in it, with x for everything but rt and rp
+    finish.set!('ruby', { node |
+        state := 'start'
+        bases := []
+        node.parts.each { part |
+            what := part.is?(String) ? 'x' ! { part.tag }
+            part.is?(String) ? { is_blank(part) ? { what = 'space' } }
+            what == 'rt' ? {
+                state == 'start' ? { fail('rt in ruby needs something before it') }
+                state = state == 'open' || (state == 'next') ? 'next' ! 'rt'
+                bases = []
+            } ! {
+                what == 'rp' ? {
+                    state == 'start' ? { fail('rp in ruby needs something before it') }
+                    state == 'open' ? { fail('rp in ruby needs an rt after it') }
+                    state == 'rt' ? { fail('rp in ruby has to be on both sides of rt') }
+                    state = state == 'next' ? 'closed' ! 'open'
+                } ! {
+                    what != 'space' && (what != 'script') && (what != 'template') ? {
+                        state == 'open' || (state == 'next') ? { fail('rp in ruby has to be on both sides of rt') }
+                        bases.push!(what)
+                        bases.has?('ruby') && (bases.size > 1) ? { fail('ruby in ruby has to be alone before its rt') }
+                        state = 'base'
+                    }
+                }
+            }
+        }
+        state == 'open' || (state == 'next') ? { fail('rp in ruby has to be on both sides of rt') }
+        state == 'base' || (state == 'start') ? { fail('ruby needs an rt after what it is about') }
+    })
+    finish.set!('data', { node | needs(node, 'value', '') })
+    finish.set!('time', { node | node.has('datetime').not? ? { has_only_text(node, ' without datetime') } })
+    finish.set!('bdo', { node | needs(node, 'dir', '') })
+    finish.set!('picture', { node | node.count('img') == 0 ? { fail('picture needs img') } })
+    finish.set!('source', { node |
+        node.parent.tag == 'picture' ? {
+            needs(node, 'srcset', ' in picture')
+            cannot_have(node, ['src'], ' in picture')
+        }
+        node.parent.tag == 'video' || (node.parent.tag == 'audio') ? {
+            needs(node, 'src', ' in ' ++ node.parent.tag)
+            cannot_have(node, ['srcset', 'sizes', 'width', 'height'], ' in ' ++ node.parent.tag)
+        }
+    })
+    check_media := { node |
+        node.has('src') && (node.count('source') > 0) ? { fail(node.tag ++ ' can have either src or source, not both') }
+    }
+    finish.set!('video', _retrieve('check_media'))
+    finish.set!('audio', _retrieve('check_media'))
+    finish.set!('track', { node |
+        needs(node, 'src', '')
+        (node.get('kind') ||| 'subtitles') == 'subtitles' ? { needs(node, 'srclang', ' for subtitles') }
+    })
+    finish.set!('img', { node |
+        node.has('src') || (node.has('srcset')) ->not? ? { fail('img needs src') }
+        only_with(node, ['sizes'], 'srcset')
+        node.has('ismap') && (is_inside(node, 'a').not?) ? { fail('ismap of img needs an a around it') }
+        needs(node, 'alt', ". Use alt = '' if it's only there for looks")
+    })
+    finish.set!('embed', { node | needs(node, 'src', '') })
+    finish.set!('object', { node | needs(node, 'data', '') })
+    finish.set!('map', { node |
+        needs(node, 'name', '')
+        check_word('name', 'map', node.get('name'))
+        node.has('id') && (node.is('id', node.get('name')).not?) ? { fail('id and name of map have to be the same') }
+    })
+    finish.set!('colgroup', { node |
+        node.has('span') && (node.children.size > 0) ? { fail('colgroup cannot have both a span and something in it') }
+    })
+    finish.set!('li', { node |
+        node.has('value') && (node.parent.tag == 'ul' || (node.parent.tag == 'menu')) ? { fail('li can only have value in ol') }
+    })
+    finish.set!('label', { node |
+        find_labelable := { at |
+            at.children.each { c |
+                ['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].has?(c.tag) && (c.is('type', 'hidden').not?) ? {
+                    found.push!(c)
+                }
+                c.tag != 'template' ? { find_labelable(c) }
+            }
+        }
+        found := []
+        find_labelable(node)
+        node.has('for') ? {
+            found.each { c | c.is('id', node.get('for')).not? ? { fail('label can only have the ' ++ c.tag ++ ' in it that it is for') } }
+        } ! {
+            found.size > 1 ? { fail('label can only have one input or other control in it') }
+        }
+    })
+    finish.set!('input', { node |
+        type := node.get('type') ||| 'text'
+        node.names.each { name |
+            types := types_of.at(name)
+            types.nil? || (has(types ||| voids, type)) ? Nil ! { fail('input with type ' ++ type ++ ' cannot have ' ++ name) }
+        }
+        type == 'image' ? {
+            needs(node, 'src', ' with type image')
+            needs(node, 'alt', ' with type image')
+            is_blank(node.get('alt')) ? { fail('alt of input with type image cannot be empty') }
+        }
+        type == 'image' || (type == 'file') ? { cannot_have(node, ['value'], ' with type ' ++ type) }
+    })
+    finish.set!('button', { node |
+        type := node.get('type') ||| 'submit'
+        type != 'submit' ? {
+            cannot_have(node, ['formaction', 'formenctype', 'formmethod', 'formnovalidate', 'formtarget'], ' with type ' ++ type)
+        }
+    })
+    finish.set!('select', { node |
+        is_box := is_list_box(node)
+        is_box && (node.count('button') > 0) ? { fail('select can only have a button if it shows one option') }
+        node.has('required') && is_box.not? ? {
+            options := node.children.keep { c | c.tag == 'option' }
+            is_ready := False
+            options.size > 0 ? {
+                first := options.at(0)
+                is_ready = (first.has('value') ? { first.get('value') } ! { text_of(first) }).toString.size == 0
+            }
+            is_ready.not? ? { fail("required of select needs a first option with value = ''") }
+        }
+    })
+    finish.set!('textarea', { node | node.is('wrap', 'hard') ? { needs(node, 'cols', ' with wrap hard') } })
+    finish.set!('datalist', { node |
+        others := node.parts.keep { part | part.is?(String) ? { is_blank(part).not? } ! { ['option', 'script', 'template'].has?(part.tag).not? } }
+        node.count('option') > 0 && (others.size > 0) ? { fail('datalist can have either option or phrasing content in it, not both') }
+    })
+    finish.set!('optgroup', { node |
+        node.count('legend') == 0 ? { needs(node, 'label', ' or legend') }
+    })
+    finish.set!('option', { node |
+        node.has('label') ? {
+            node.get('label').size == 0 ? { fail('label of option cannot be empty') }
+            has_only_text(node, ' with label')
+            node.has('value') && (node.filled > 0) ? { fail('option with label and value cannot have anything in it') }
+        }
+        is_inside(node, 'datalist') ? { has_only_text(node, ' of datalist') }
+    })
+    check_range := { node, names |
+        min := (node.get('min') ||| '0').toNumber
+        max := (node.get('max') ||| '1').toNumber
+        min > max ? { fail('min of ' ++ node.tag ++ ' cannot be more than max') }
+        names.each { name |
+            node.has(name) ? {
+                value := node.get(name).toNumber
+                value < min || (value > max) ? { fail(name ++ ' of ' ++ node.tag ++ ' has to be from ' ++ min.toString ++ ' to ' ++ max.toString) }
+            }
+        }
+    }
+    finish.set!('progress', { node |
+        node.has('max') && ((node.get('max') ||| '1').toNumber <= 0) ? { fail('max of progress has to be more than 0') }
+        check_range(node, ['value'])
+    })
+    finish.set!('meter', { node | needs(node, 'value', ''); check_range(node, ['value', 'low', 'high', 'optimum']) })
+    finish.set!('details', { node | node.count('summary') == 0 ? { fail('details needs summary') } })
+    finish.set!('dialog', { node | cannot_have(node, ['tabindex'], '') })
+    finish.set!('script', { node |
+        code := text_of(node)
+        code.lc.find('</script', 0).nil? && (code.find('<!--', 0).nil?) ->not? ? { fail('script cannot have </script or <!-- in it') }
+        node.has('src') && (is_blank(code).not?) ? { fail('script can have either src or code, not both') }
+        node.is('type', 'module') ? { cannot_have(node, ['defer', 'nomodule'], ' with type module') } ! {
+            only_with(node, ['async', 'defer', 'integrity', 'blocking', 'fetchpriority'], 'src')
+        }
+    })
+    finish.set!('style', { node |
+        text_of(node).lc.find('</style', 0).nil? ? Nil ! { fail('style cannot have </style in it') }
+    })
+
+    # Values of attributes
+    check_word := { name, tag, value |
+        value.size == 0 ? { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+        value.find(spaces, 0).nil? ? Nil ! { fail(name ++ ' of ' ++ tag ++ " cannot have spaces in it, like '" ++ value ++ "'") }
+    }
+    wrong := { name, tag, what, value |
+        fail(name ++ ' of ' ++ tag ++ ' must be ' ++ what ++ ', not ' ++ (value.nil? ? 'Nil' ! { value.toCode }))
+    }
+    to_text := { name, tag, value |
+        value.is?(List) || (value.is?(Boolean)) || (value.is?(Function)) || (value.is?(Map)) ? { wrong(name, tag, 'text', value) }
+        value.toString.clone
+    }
+    digits := CharacterSet.new('0-9')
+    checks := Map.new
+    checks.set!('text', _retrieve('to_text'))
+    checks.set!('url', { name, tag, value |
+        value = to_text(name, tag, value).trim
+        value.find(spaces, 0).nil? ? value ! { fail(name ++ ' of ' ++ tag ++ " cannot have spaces in it, like '" ++ value ++ "'. Write them as %20") }
+    })
+    checks.set!('address', { name, tag, value |
+        check := checks.at('url')
+        value = check(name, tag, value)
+        value.size == 0 ? { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+        value
+    })
+    is_whole := { text |
+        digits_only := text.startsWith('-') ? { text.offset(1) } ! text
+        digits_only.size > 0 && (digits.has?(digits_only))
+    }
+    checks.set!('integer', { name, tag, value |
+        text := to_text(name, tag, value)
+        is_whole(text) ? text ! { wrong(name, tag, 'a whole number', value) }
+    })
+    checks.set!('count', { name, tag, value |
+        text := to_text(name, tag, value)
+        is_whole(text) && (text.startsWith('-').not?) ? text ! { wrong(name, tag, 'a whole number from 0', value) }
+    })
+    checks.set!('size', { name, tag, value |
+        text := to_text(name, tag, value)
+        is_whole(text) && (text.startsWith('-').not?) && ((text.toNumber ||| 0) > 0) ? text ! { wrong(name, tag, 'a whole number from 1', value) }
+    })
+    checks.set!('number', { name, tag, value |
+        text := to_text(name, tag, value)
+        text.toNumber.nil? ? { wrong(name, tag, 'a number', value) } ! text
+    })
+    checks.set!('id', { name, tag, value | value = to_text(name, tag, value); check_word(name, tag, value); value })
+    checks.set!('reference', checks.at('id'))
+    checks.set!('words', { name, tag, value |
+        value.is?(List) ? { value.map { v | to_text(name, tag, v) } .join(' ') } ! { to_text(name, tag, value) }
+    })
+    checks.set!('ids', checks.at('words'))
+    check_words := { name, tag, value, known |
+        words_in(value).each { w |
+            has(known, w) || (known.size == autofill.size && (w.startsWith('section-'))) ? Nil ! {
+                fail(name ++ ' of ' ++ tag ++ " cannot be '" ++ w ++ "'. It can be " ++ join_all(known.keys.sort, 'or'))
+            }
+        }
+        value
+    }
+    checks.set!('autofill', { name, tag, value | check_words(name, tag, to_text(name, tag, value), autofill) })
+    checks.set!('permissions', { name, tag, value |
+        check := checks.at('words')
+        check_words(name, tag, check(name, tag, value), permissions)
+    })
+    checks.set!('mime', { name, tag, value |
+        text := to_text(name, tag, value)
+        text.find('/', 1).nil? || (text.endsWith('/')) ? { wrong(name, tag, 'like text/css', value) } ! text
+    })
+    checks.set!('script', { name, tag, value |
+        check := checks.at('mime')
+        ['module', 'importmap', 'speculationrules'].has?(value) ? value ! { check(name, tag, value) }
+    })
+    checks.set!('flag', { name, tag, value | value.is?(Boolean) ? value ! { wrong(name, tag, 'True or False', value) } })
+    checks.set!('custom', { name, tag, value | value.is?(Boolean) ? value ! { to_text(name, tag, value) } })
+    check_choice := { name, tag, value, kind |
+        choices := kind % ','
+        value.is?(Boolean) ? {
+            text := value.toString.lc
+            choices.has?(text) ? { return(text) }
+            choices.has?('') ? { return(value) }
+        } ! {
+            text := value.is?(List) ? '' ! { value.toString }
+            choices.has?(text) ? { return(text) }
+
+            # The one that everybody writes in capitals
+            kind == 'utf-8' && (text.lc == kind) ? { return(kind) }
+        }
+        wrong(name, tag, (choices.size == 1 ? '' ! 'one of ') ++ choices.map { c | "'" ++ c ++ "'" } .join(', '), value)
+    }
+
+    # Gives what the attribute has, or False to leave it out
+    check_value := { name, tag, value, kind |
+        name == 'download' && (value.is?(Boolean)) ? { return(value) }
+        name.startsWith('aria-') && (value.is?(Boolean)) ? { return(value.toString.lc) }
+        check := checks.at(kind)
+        checks.at(kind).nil? ? { check_choice(name, tag, value, kind) } ! { check(name, tag, value) }
+    }
+    check_custom_name := { name |
+        lower := CharacterSet.new('a-z')
+        name.size > 0 && (lower.has?((name ++ '-').at(0))) && (name.find('-', 0).nil?.not?) && (has(taken, name).not?) && (name.find(CharacterSet.new(" \n\r\t/><\"'=&A-Z"), 0).nil?) ? Nil ! {
+            fail("'" ++ name ++ "' cannot be the name of an element. It has to start with a small letter and have a hyphen, such as date-picker")
+        }
+    }
+
+    # Writing it down
+    special := CharacterSet.new('&<>"')
+    escape := { text |
+        text.find(special, 0).nil? ? { return(text) }
+        text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
+    }
+    write_node := { node, out |
+        tag := node.tag
+        out.push!('<').push!(tag)
+        node.names.each { name |
+            value := node.get(name)
+            out.push!(' ').push!(name)
+            value.is?(Boolean) ? Nil ! { out.push!('="').push!(escape(value)).push!('"') }
+        }
+        out.push!('>')
+        node.element.is_void ? { return(out) }
+
+        # Browsers skip a new line at the start of these
+        tag == 'pre' || (tag == 'textarea') && node.has_text_first ? {
+            node.parts.at(0).startsWith(Newline) ? { out.push!(Newline) }
+        }
+        write_parts(node, out)
+        out.push!('</').push!(tag).push!('>')
+    }
+    write_parts := { node, out |
+        is_raw := node.tag == 'script' || (node.tag == 'style')
+        node.parts.each { part |
+            part.is?(String) ? { out.push!(is_raw ? part ! { escape(part) }) } ! { write_node(part, out) }
+        }
+        out
+    }
+
+    # Looks for ids that are missing or there twice
+    find_nodes := { node, found |
+        node.children.each { c |
+            c.is_apart ? Nil ! { found.push!(c); find_nodes(c, found) }
+        }
+        found
+    }
+    check_ids := { nodes, is_whole_page |
+        ids := Map.new
+        maps := Map.new
+        nodes.each { node |
+            on_line := ' on line ' ++ node.line.toString
+            node.has('id') ? {
+                id := node.get('id')
+                has(ids, id) ? { fail("The id '" ++ id ++ "'" ++ on_line ++ ' is already on line ' ++ ids.at(id).line.toString) }
+                ids.set!(id, node)
+            }
+            node.tag == 'map' && (node.has('name')) ? { maps.set!(node.get('name'), node) }
+        }
+        is_whole_page ? { nodes.each { node | node.names.each { name | check_reference(node, name, ids, maps) } } }
+    }
+    reference_kinds := set_of(['reference', 'ids'])
+    check_reference := { node, name, ids, maps |
+        where := name ++ ' of ' ++ node.tag ++ ' on line ' ++ node.line.toString
+        value := node.get(name)
+        name == 'usemap' ? {
+            has(maps, value.replace('#', '')) && (value.startsWith('#')) ? Nil ! { fail(where ++ " is '" ++ value ++ "', but there's no map with that name") }
+        }
+        kind := node.element.attributes.at(name) ||| (global_kinds.at(name) ||| 'text')
+        has(reference_kinds, kind) ? Nil ! { return(Nil) }
+        words_in(value).each { id |
+            has(ids, id) ? Nil ! { fail(where ++ " is '" ++ id ++ "', but nothing has that id") }
+        }
+        target := ids.at(value)
+        must_be := { is_right, what | is_right ? Nil ! { fail(where ++ " is '" ++ value ++ "', which is not " ++ what) } }
+        name == 'for' && (node.tag == 'label') ? {
+            must_be(target.element.is_custom || (['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].has?(target.tag)) && (target.is('type', 'hidden').not?), 'something that can have a label')
+        }
+        name == 'form' ? { must_be(target.tag == 'form', 'a form') }
+        name == 'list' ? { must_be(target.tag == 'datalist', 'a datalist') }
+        name == 'popovertarget' ? { must_be(target.has('popover'), 'a popover') }
+    }
+
+    # Every HTML.new has its own words, so it can have elements that others don't
+    .init! := { |
+        elements := Map.new
+        here := Nil
+
+        # Text and attributes go to the element that's being filled
+        check_here := { what |
+            here.nil? ? { fail('Cannot use ' ++ what ++ ' outside of a page') }
+            here.opening.nil? ? Nil ! { fail('Cannot leave ' ++ here.opening ++ ' with return') }
+        }
+        add_text := { value |
+            value.nil? ? { fail('Cannot put Nil in ' ++ here.tag) }
+            value.is?(List) || (value.is?(Map)) ? { fail('Cannot put a ' ++ value._CLASS ++ ' in ' ++ here.tag ++ ' as text') }
+            value = value.toString.clone
+            is_blank(value) ? Nil ! {
+                fits(text_names, content_of(here.content), here, True) ? Nil ! { fail(explain_misfit('text', Nil, here)) }
+                check_order(here, '', 'text')
+                here.tag == 'figure' ? { check_after_caption(here) }
+                here.filled += 1
+            }
+            value.size > 0 ? { here.parts.push!(value) }
+            Nil
+        }
+        set_attribute := { name, value |
+            check_here(name)
+            here.parent.nil? && (here.tag != 'html') ? { fail('Cannot set ' ++ name ++ ' outside of an element') }
+            tag := here.tag
+            element := here.element
+            kind := element.attributes.at(name) ||| global_kinds.at(name)
+            kind.nil? ? {
+                name.startsWith('data-') ? {
+                    name.size == 5 || (name.lc != name) ? { fail(name ++ ' needs a name in small letters after data-') }
+                    kind = 'text'
+                }
+                element.is_open || (tag == 'embed' && (name.lc == name)) ? { kind = 'custom' }
+            }
+            element.is_custom && (name == 'is') ? { fail('is does not go on custom elements') }
+            kind.nil? ? {
+                own := element.own_names.map { n | (n % ':').at(0) }
+                fail(tag ++ ' has no attribute ' ++ name ++ '. It has ' ++ (own.size == 0 ? 'only' ! { own.join(', ') ++ ' and' }) ++ ' the ones that every element has')
+            }
+
+            # Leaving one out can depend on something
+            value.nil? ? { return(Nil) }
+            value = check_value(name, tag, value, kind)
+            here.has(name) ? { fail(name ++ ' of ' ++ tag ++ ' is given twice') }
+            value.is?(Boolean) && (value == False) ? { return(Nil) }
+            name == 'is' ? { check_custom_name(value) }
+            here.values.set!(name, value)
+            here.names.push!(name)
+            Nil
+        }
+
+        # Goes into the element for as long as it takes to fill it
+        inside := { node, args |
+            before := here
+            rescue { e | here = before; raise(e) }
+            here = node
+            0.to(args.size - 1).each { i |
+                args.at(i).is?(Function) ? { run(args.at(i)) } ! { add_text(args.at(i)) }
+            }
+            node.opening.nil? ? Nil ! { fail('Cannot leave ' ++ node.opening ++ ' with return') }
+            here = before
+        }
+        run := { block | block() }
+
+        put := { element, args, line |
+            tag := element.tag
+            check_here(tag)
+            parent := here
+            args.size == 0 && element.is_void.not? && element.is_custom.not? ? {
+                fail(tag ++ " needs what's in it, such as " ++ tag ++ "('') for nothing. If " ++ tag ++ ' should be a variable, it needs another name here')
+            }
+            node := Node.new(element, parent, line)
+            is_mirror := tag == 'selectedcontent' ? { is_inside(node, 'button') && (is_inside(node, 'select')) } ! False
+            is_mirror || (fits(element.names, content_of(parent.content), parent, True)) ? Nil ! {
+                fail(explain_misfit(tag, element, parent))
+            }
+            set_content(node)
+            check_banned(node)
+            check_order(parent, tag, tag)
+            check_place(node)
+            parent.opening = tag
+            once {
+                rescue { e | parent.opening = Nil; raise(e) }
+                inside(node, args)
+                close(node)
+            }
+            parent.opening = Nil
+            parent.add(node)
+            Nil
+        }
+        close := { node |
+            check_interactive(node)
+            node.names.size > 0 ? {
+                only_with(node, ['itemtype', 'itemref'], 'itemscope')
+                only_with(node, ['itemid'], 'itemtype')
+            }
+            check := finish.at(node.tag)
+            finish.at(node.tag).nil? ? Nil ! { check(node) }
+        }
+        whole := { element, block, is_page, line |
+            before := here
+            here = Nil
+            rescue { e | here = before; raise(e) }
+            node := Node.new(element, Nil, line)
+            set_content(node)
+            inside(node, [Mirror.move_with(block, words)])
+            is_page ? { close(node) }
+            nodes := find_nodes(node, [node])
+            check_ids(nodes, is_page)
+            is_page ? {
+                nodes.keep { n | n.tag == 'main' && (n.has('hidden').not?) } .size > 1 ? { fail('page can only have one main that is not hidden') }
+            }
+            here = before
+            node
+        }
+
+        # The words that a page can use
+        make_words := { |
+            text := { values... |
+                check_here('text')
+                values.size == 0 ? { fail('text needs something to show. If text should be a variable, it needs another name here') }
+                values.each { v | add_text(v) }
+            }
+            attribute := { name : String, value | set_attribute(name, value) }
+            _on_assign := { name, value | set_attribute(name.replace('_', '-'), value); value }
+            SCOPE
+        }
+        words := make_words()
+        mirror := Mirror.of(words)
+        is_word := { name | mirror.get(name).nil?.not? }
+        add_element := { element |
+            elements.set!(element.tag, element)
+            mirror.define(element.tag.replace('-', '_'), { args... | put(element, args, Mirror.of(SCOPE).caller.line) })
+        }
+
+        # These are only here to be assigned, instead of a variable with
+        # the same name around the page
+        add_attribute := { name |
+            word := name.replace('-', '_')
+            is_word(word) ? Nil ! {
+                mirror.define(word, { | fail(word ++ ' is an attribute here, so it can only be set, such as ' ++ word ++ " = 'x'. If it should be a variable, it needs another name here") })
+            }
+        }
+        all_elements.keys.each { tag | tag == 'html' ? { elements.set!(tag, all_elements.at(tag)) } ! { add_element(all_elements.at(tag)) } }
+        global_kinds.keys.each { name | add_attribute(name) }
+        all_elements.values.each { element | element.attributes.keys.each { name | add_attribute(name) } }
+
+        # Gives a whole page as a string
+        .page := { block : Function |
+            node := whole(elements.at('html'), block, True, Mirror.of(SCOPE).caller.line)
+            '<!DOCTYPE html>' ++ write_node(node, []).join
+        }
+
+        # Gives a part of a page as a string, which goes into anything
+        # that takes flow content, or into the element with the name
+        .part := { block : Function | show_part(Element.new('part', [], 'flow', [], []), block, Mirror.of(SCOPE).caller.line) }
+        .part += { tag : String, block : Function |
+            elements.at(tag).nil? ? { fail('There is no element ' ++ tag) }
+            show_part(elements.at(tag), block, Mirror.of(SCOPE).caller.line)
+        }
+        show_part := { element, block, line | write_parts(whole(element, block, False, line), []).join }
+
+        # Adds an element that the browser gets as it is, such as
+        # date-picker. The word for it has _ instead of a hyphen. Without
+        # a list of attributes it can have any.
+        .custom := { name : String | add_custom(name, [], True) }
+        .custom += { name : String, attributes : List | add_custom(name, attributes, False) }
+        add_custom := { name, attributes, is_open |
+            check_custom_name(name)
+            check_new(name.replace('-', '_'))
+            element := Element.new(name, ['flow', 'phrasing'], 'transparent', [], attributes)
+            element.is_custom = True
+            element.is_open = is_open
+            attributes.each { a |
+                global_kinds.at(a).nil? ? { element.attributes.set!(a, 'custom') }
+                add_attribute(a)
+            }
+            add_element(element)
+            Nil
+        }
+        check_new := { word | is_word(word) ? { fail(word ++ ' is already a word') } }
+
+        # Adds a word that stands for other elements
+        .shortcut := { name : String, block : Function |
+            check_new(name)
+            mirror.define(name.clone, Mirror.move_with(block, words))
+            Nil
+        }
+    }
+
+    # So that HTML.page works without making one first
+    .init!
+}

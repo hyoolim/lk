@@ -1,0 +1,145 @@
+include('tester.lk')
+Tester.new('HTML').do {
+attempt := { block | rescue { e | e.message }; block(); 'no error' }
+
+# Writing
+.test('page', HTML.page { lang = 'en'; head { title('Tea') }; body { p('Hi') } },
+    '<!DOCTYPE html><html lang="en"><head><title>Tea</title></head><body><p>Hi</p></body></html>')
+.test('part', HTML.part { p('a'); p('b') }, '<p>a</p><p>b</p>')
+.test('part of an element', HTML.part('ul') { li('a') }, '<li>a</li>')
+.test('text and a block', HTML.part { p('Hello ', 5) { em('you') } }, '<p>Hello 5<em>you</em></p>')
+.test('escaping', HTML.part { p { title = '"<&'; text('<b> & "c"') } }, '<p title="&quot;&lt;&amp;">&lt;b&gt; &amp; &quot;c&quot;</p>')
+.test('void elements', HTML.part { p { br; wbr(); img { src = 'a.png'; alt = '' } } }, '<p><br><wbr><img src="a.png" alt=""></p>')
+.test('nothing in it', HTML.part { p('') }, '<p></p>')
+.test('loops and conditions', HTML.part('ul') { 1.to(3).each { i | i != 2 ? { li(i) } } }, '<li>1</li><li>3</li>')
+.test('new line at the start of pre', HTML.part { pre("\na") }, "<pre>\n\na</pre>")
+.test('script stays as it is', HTML.part { script('a < b && c') }, '<script>a < b && c</script>')
+.test('the end of a script', attempt { HTML.part { script('</script>') } }, 'script cannot have </script or <!-- in it')
+
+# Attributes
+.test('flags', HTML.part { input { type = 'checkbox'; checked = True; disabled = False } }, '<input type="checkbox" checked>')
+.test('Nil leaves it out', HTML.part { p { id = Nil } }, '<p></p>')
+.test('hyphens', HTML.part { p { aria_hidden = True; data_id = 5 } }, '<p aria-hidden="true" data-id="5"></p>')
+.test('by name', HTML.part { p { attribute('data-id', 5) } }, '<p data-id="5"></p>')
+.test('many words', HTML.part { p { class = ['a', 'b'] } }, '<p class="a b"></p>')
+.test('after what is in it', HTML.part { p { text('a'); id = 'x' } }, '<p id="x">a</p>')
+.test('same name as an element', HTML.part { p { title = 'a'; cite('b'); lang = 'en' } }, '<p title="a" lang="en"><cite>b</cite></p>')
+.test('unknown', attempt { HTML.part { a { hreff = '/' } } },
+    'a has no attribute hreff. It has href, target, download, ping, rel, hreflang, type, referrerpolicy and the ones that every element has')
+.test('of another element', attempt { HTML.part { p { href = '/' } } }, 'p has no attribute href. It has only the ones that every element has')
+.test('twice', attempt { HTML.part { p { id = 'a'; id = 'b' } } }, 'id of p is given twice')
+.test('flag with text', attempt { HTML.part { input { disabled = 'disabled' } } }, "disabled of input must be True or False, not 'disabled'")
+.test('one of', attempt { HTML.part { button { type = 'big'; text('a') } } }, "type of button must be one of 'submit', 'reset', 'button', not 'big'")
+.test('a number', attempt { HTML.part { textarea { rows = 0 } } }, 'rows of textarea must be a whole number from 1, not 0')
+.test('address with a space', attempt { HTML.part { a { href = '/a b' } } }, "href of a cannot have spaces in it, like '/a b'. Write them as %20")
+.test('outside of an element', attempt { HTML.part { id = 'a' } }, 'Cannot set id outside of an element')
+.test('types of input', attempt { HTML.part { input { type = 'checkbox'; placeholder = 'a' } } }, 'input with type checkbox cannot have placeholder')
+.test('needed', attempt { HTML.part { img { src = 'a.png' } } }, "img needs alt. Use alt = '' if it's only there for looks")
+.test('useless without another', attempt { HTML.part { a { target = '_blank' } } }, 'target of a needs href')
+
+# What can go where
+.test('div in span', attempt { HTML.part { span { div('a') } } }, 'Cannot put div in span, which only takes phrasing content')
+.test('div in p', attempt { HTML.part { p { div('a') } } }, 'Cannot put div in p, which only takes phrasing content')
+.test('div in a in p', attempt { HTML.part { p { a { div('a') } } } }, 'Cannot put div in a, which only takes phrasing content')
+.test('div in a in div', attempt { HTML.part { div { a { div('a') } } } }, 'no error')
+.test('li in div', attempt { HTML.part { div { li('a') } } }, 'Cannot put li in div, which only takes flow content. It goes in ol, ul or menu')
+.test('text in ul', attempt { HTML.part { ul { text('a') } } }, 'Cannot put text in ul, which only takes li')
+.test('spaces in ul', HTML.part { ul { text(' ') } }, '<ul> </ul>')
+.test('something in br', attempt { HTML.part { br('a') } }, 'Cannot put text in br, which only takes nothing')
+.test('a in a', attempt { HTML.part { a { span { a('b') } } } }, 'Cannot put a anywhere inside a')
+.test('button in a', attempt { HTML.part { a { button('b') } } }, 'Cannot put button anywhere inside a, since it is interactive')
+.test('hidden input in a', attempt { HTML.part { a { input { type = 'hidden' } } } }, 'no error')
+.test('tabindex in a', attempt { HTML.part { a { span { tabindex = 0 } } } }, 'Cannot put something with a tabindex anywhere inside a')
+.test('form in form', attempt { HTML.part { form { div { form('') } } } }, 'Cannot put form anywhere inside form')
+.test('main in article', attempt { HTML.part { article { main('') } } }, 'Cannot put main inside article')
+.test('heading in summary', attempt { HTML.part { details { summary { h2('a') } } } }, 'no error')
+.test('heading in ins in summary', attempt { HTML.part { details { summary { ins { h2('a') } } } } }, 'Cannot put h2 in ins, which only takes phrasing content')
+.test('anything in template', attempt { HTML.part { template { tr { td('a') } } } }, 'no error')
+.test('stylesheet in the body', attempt { HTML.part { link { rel = 'stylesheet'; href = '/a.css' } } }, 'no error')
+.test('icon in the body', attempt { HTML.part { link { rel = 'icon'; href = '/a.png' } } }, 'Cannot put a link with rel icon in the body')
+
+# What comes after what
+row := HTML.new
+row.shortcut('row') { cells... | tr { cells.each { c | td(c) } } }
+.test('table', row.part { table { caption('a'); thead { row('b') }; tbody { row('c') } } },
+    '<table><caption>a</caption><thead><tr><td>b</td></tr></thead><tbody><tr><td>c</td></tr></tbody></table>')
+.test('order', attempt { row.part { table { tbody { row('b') }; thead { row('a') } } } }, 'Cannot put thead after tbody in table')
+.test('only one', attempt { row.part { table { thead { row('a') }; thead { row('b') } } } }, 'table can only have one thead')
+.test('tr and tbody', attempt { row.part { table { tbody { row('a') }; row('b') } } }, 'table can have either tbody or tr in it, not both')
+.test('summary first', attempt { HTML.part { details { p('a'); summary('b') } } }, 'Cannot put summary after p in details')
+.test('no summary', attempt { HTML.part { details { p('a') } } }, 'details needs summary')
+.test('figcaption in the middle', attempt { HTML.part { figure { p('a'); figcaption('b'); p('c') } } }, 'figcaption has to be first or last in figure')
+.test('dl', HTML.part { dl { dt('a'); dd('b'); dd('c') } }, '<dl><dt>a</dt><dd>b</dd><dd>c</dd></dl>')
+.test('dd alone', attempt { HTML.part { dl { dd('b') } } }, 'dd needs a dt before it')
+.test('dt alone', attempt { HTML.part { dl { dt('a'); dd('b'); dt('c') } } }, 'dt needs a dd after it')
+.test('ruby', attempt { HTML.part { ruby { text('a'); rp('('); rt('b'); rp(')') } } }, 'no error')
+.test('ruby without rt', attempt { HTML.part { ruby('a') } }, 'ruby needs an rt after what it is about')
+.test('two inputs in a label', attempt { HTML.part { label { input('') ; input('') } } }, 'label can only have one input or other control in it')
+
+# Whole pages
+twice_on := { message |
+    words := message % ' '
+    [message.at(0, 19), words.at(5).toInteger - words.at(-1).toInteger]
+}
+.test('no title', attempt { HTML.page { head { meta { charset = 'utf-8' } }; body('') } }, 'head needs title')
+.test('no head', attempt { HTML.page { body('') } }, 'page needs head')
+.test('body first', attempt { HTML.page { body(''); head { title('a') } } }, 'Cannot put head after body in html')
+.test('id twice', twice_on(attempt { HTML.page { head { title('a') }; body {
+    p { id = 'x' }
+    p { id = 'x' }
+} } }), ["The id 'x' on line ", 1])
+.test('for', attempt { HTML.page { head { title('a') }; body { label { for = 'x'; text('a') }; input { id = 'x' } } } }, 'no error')
+.test('for nothing', attempt { HTML.page { head { title('a') }; body { label { for = 'x'; text('a') } } } } .endsWith("is 'x', but nothing has that id"), True)
+.test('for a div', attempt { HTML.page { head { title('a') }; body { label { for = 'x'; text('a') }; div { id = 'x' } } } } .endsWith("is 'x', which is not something that can have a label"), True)
+.test('two mains', attempt { HTML.page { head { title('a') }; body { main('a'); main('b') } } }, 'page can only have one main that is not hidden')
+
+# Elements of your own
+own := HTML.new
+own.custom('date-picker', ['min', 'max-days'])
+own.custom('any-thing')
+.test('custom element', own.part { p { date_picker { min = 5; max_days = 3; class = 'a'; text('b') } } },
+    '<p><date-picker min="5" max-days="3" class="a">b</date-picker></p>')
+.test('nothing in it', own.part { date_picker }, '<date-picker></date-picker>')
+.test('flags', own.part { any_thing { open = True; wide = False } }, '<any-thing open></any-thing>')
+.test('its attributes', attempt { own.part { date_picker { mim = 5 } } }, 'date-picker has no attribute mim. It has min, max-days and the ones that every element has')
+.test('without a list it can have any', own.part { any_thing { some_name = 'a' } }, '<any-thing some-name="a"></any-thing>')
+.test('it takes what its parent does', attempt { own.part { p { date_picker { div('a') } } } }, 'Cannot put div in date-picker, which only takes phrasing content')
+.test('and it can be where phrasing content can', attempt { own.part { ul { date_picker } } }, 'Cannot put date-picker in ul, which only takes li')
+.test('name', attempt { own.custom('Picker') }, "'Picker' cannot be the name of an element. It has to start with a small letter and have a hyphen, such as date-picker")
+.test('name of something else', attempt { own.custom('font-face') } .startsWith("'font-face' cannot be"), True)
+.test('only for this one', attempt { HTML.part { date_picker } }, 'Unknown word date_picker')
+
+own.shortcut('card') { heading, body |
+    section { class = 'card'; h2(heading); body() }
+}
+own.shortcut('cards') { names... | names.each { n | card(n) { p('in ' ++ n) } } }
+.test('shortcut', own.part { card('a') { p('b') } }, '<section class="card"><h2>a</h2><p>b</p></section>')
+.test('attributes from the block', own.part { card('a') { id = 'b' } }, '<section class="card" id="b"><h2>a</h2></section>')
+.test('shortcut in a shortcut', own.part { cards('a') }, '<section class="card"><h2>a</h2><p>in a</p></section>')
+.test('a shortcut is checked too', attempt { own.part { p { card('a') { } } } }, 'Cannot put section in p, which only takes phrasing content')
+.test('name that is there already', attempt { own.shortcut('p') { a | } }, 'p is already a word')
+
+# Variables
+shop := 'Tea'
+.test('variables around it', HTML.part { p(shop) }, '<p>Tea</p>')
+count := 0
+.test('changing one', HTML.part { count = 5; p(count) }, '<p>5</p>')
+.test('it did change', count, 5)
+title := 'Tea'
+.test('variable with the name of an element', attempt { HTML.part { p(title) } },
+    "title needs what's in it, such as title('') for nothing. If title should be a variable, it needs another name here")
+href := '/'
+.test('variable with the name of an attribute', attempt { HTML.part { a { href = href } } },
+    "href is an attribute here, so it can only be set, such as href = 'x'. If it should be a variable, it needs another name here")
+.test('arguments win', HTML.part { ['a'].each { label | p(label) } }, '<p>a</p>')
+.test('Nil as text', attempt { HTML.part { p(Nil) } }, 'Cannot put Nil in p')
+.test('loop is still there', HTML.part { i := 0; loop { p(i); i += 1; i == 2 ? break } }, '<p>0</p><p>1</p>')
+
+# After an error
+.test('it goes on after an error', HTML.part { div { attempt { p { div('a') } }; p('b') } }, '<div><p>b</p></div>')
+.test('page in a page', HTML.part { iframe { srcdoc = HTML.part { p('a') } } }, '<iframe srcdoc="&lt;p&gt;a&lt;/p&gt;"></iframe>')
+early := { | HTML.part { div { return('early') } }; 'late' }
+.test('return', early(), 'early')
+.test('and after that', HTML.part { p('a') }, '<p>a</p>')
+.finish
+}

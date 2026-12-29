@@ -586,16 +586,13 @@ String.extend {
     # Removes all the whitespaces from beginning and end of the string.
     .trim! := { | .trimLeft!.trimRight! }
     whitespaces := CharacterSet.new(' \n\r\t')
+    others := whitespaces.negate
 
     # Removes all the whitespaces from beginning of the string.
-    .trimLeft! := {
-        0.to(.size - 1).each { i |
-            !(whitespaces.has?(.at(i))) ? {
-                .offset!(i)
-                return(SELF)
-            }
-        }
-        .limit!(0)
+    .trimLeft! := { |
+        start := .find(others, 0)
+        start.nil? ? { .limit!(0) } ! { .offset!(start) }
+        SELF
     }
 
     # Removes all the whitespaces from end of the string.

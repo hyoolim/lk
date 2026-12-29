@@ -357,11 +357,21 @@ It finds misspelled names, brackets that aren't closed, and values that don't fi
 
 ### Conditionals
 
-`?` and `!` are the if/else operators:
+`?` and `!` choose between two values, and `if` and `else` between blocks:
 
 ```
 x > 0 ? 'positive' ! 'non-positive'
+
+if (x > 0) {
+    writeLine('positive')
+} else if (x == 0) {
+    writeLine('zero')
+} else {
+    writeLine('negative')
+}
 ```
+
+`else` is the name of an argument of `if`. Your own functions can have [words between their blocks](docs/language.md#words-between-blocks) too.
 
 ### Operators
 

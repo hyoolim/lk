@@ -30,6 +30,7 @@ struct lk_scope {
     int argc;
     bool is_finished; // Returned, and only still here because something kept it
     bool is_bare;     // Called by name alone, like x and not s.x, so the lookup climbed to enclosing scopes
+    bool has_words;   // Some of the arguments are blocks with a word in front, like else
 };
 
 // ext map

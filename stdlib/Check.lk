@@ -94,7 +94,7 @@ Check.extend {
     Word := Object.with { .init! := { .name, .params, .fields, .takes, .place | .rules := [] } }
 
     # Something that can be called, with what each argument has to be
-    Case := Object.with { .init! := { .min, .max, .checks, .usage | } }
+    Case := Object.with { .init! := { .min, .max, .checks, .usage, .names | } }
 
     # Where a name was found: def, word, live, unknown or none
     Found := Object.with { .init! := { .kind, .def, .is_sure | .place := Nil } }
@@ -722,6 +722,7 @@ Check.extend {
             name == 'list_of' || (name == 'map_of') && (args.nil?.not?) ? {
                 return(args.size == 1 ? { Known.new('items', [name == 'list_of' ? List ! Map, args.at(0), place]) } ! Nil)
             }
+            name == 'if' && (args.nil?.not?) ? { return(args.size == 3 ? { type_of_sides(args.last(2), place) } ! Nil) }
             args.nil? ->not? ? {
                 v := live_value(name)
                 v.at(0).is?(Function) ? { return(Nil) }
@@ -838,17 +839,21 @@ Check.extend {
             type.options := is_whole ? { [list, place] } ! Nil
             type
         }
+
+        # What x ? { ... } ! { ... } and if (x) { ... } else { ... } give
+        type_of_sides := { sides, place |
+            types := sides.map { s |
+                s.kind == 'function' ? { s.body.size == 0 || s.place.has_exit ? Nil ! { type_of(s.body.last, s.place) } } ! { type_of(s, place) }
+            }
+            join(types.at(0), types.at(1))
+        }
         type_of_dot := { c, place |
             name := c.name
             args := c.args
             name == 'not?' || (name == '!') ? { return(a(Boolean)) }
             name == '?' ? {
                 args.nil? ? { return(Nil) }
-                args.size == 2 ? Nil ! { return(Nil) }
-                sides := args.map { s |
-                    s.kind == 'function' ? { s.body.size == 0 || s.place.has_exit ? Nil ! { type_of(s.body.last, s.place) } } ! { type_of(s, place) }
-                }
-                return(join(sides.at(0), sides.at(1)))
+                return(args.size == 2 ? { type_of_sides(args, place) } ! Nil)
             }
             on := type_of(c.on, place)
             on.nil? ? { return(Nil) }
@@ -1539,11 +1544,11 @@ Check.extend {
             count := is_open ? { takes.size - 1 } ! { takes.size }
             checks := takes.limit(count).map { p | p.type.nil? && (p.parts.nil?) ? Nil ! { [p, code.place.parent] } }
             usage := name ++ (takes.size == 0 ? '' ! { '(' ++ show_params(takes) ++ ')' })
-            Case.new(count, is_open ? Nil ! count, checks, usage)
+            Case.new(count, is_open ? Nil ! count, checks, usage, takes.limit(count).map { p | p.name })
         }
         live_case := { f |
             max := f.maximum_argument_size
-            Case.new(f.minimum_argument_size, max > 1000 ? Nil ! max, f.signature.map { s | [s.check] }, Nil)
+            Case.new(f.minimum_argument_size, max > 1000 ? Nil ! max, f.signature.map { s | [s.check] }, Nil, f.signature.map { s | s.name })
         }
         add_live_cases := { value, cases |
             value.is?(GenericFunction) ? { value.functions.each { f | cases.push!(live_case(f)) } } ! { cases.push!(live_case(value)) }
@@ -1560,7 +1565,8 @@ Check.extend {
         # Whether a call fits none of the cases, whatever the values are
         check_cases := { name, cases, args, place, line |
             cases.size == 0 ? { return(Nil) }
-            fits_count := { k | k.min <= args.size && (k.max.nil? ? True ! { args.size <= k.max }) }
+            check_words(name, cases, args, line) ? { return(Nil) }
+            fits_count := { k | fits_words(k, args) && (k.min <= args.size) && (k.max.nil? ? True ! { args.size <= k.max }) }
             right_size := cases.keep { k | fits_count(k) }
             usages := cases.map { k | k.usage } .reject { u | u.nil? }
             hint := usages.size == 0 || (usages.size > 4) ? '' ! { '. It looks like ' ++ join_all(usages, 'or') }
@@ -1576,6 +1582,27 @@ Check.extend {
             report(line, problems.size == 1 && (cases.size == 1) ? { problems.at(0) } ! {
                 'No case of ' ++ name ++ ' takes ' ++ join_all(args.map { v | t := type_of(v, place); t.nil? ? 'this' ! { describe(v, t) } }, 'and') ++ hint
             })
+        }
+
+        # In if (x) { ... } else { ... }, else has to be the name of the argument
+        word_of := { arg | arg.kind == 'function' ? { arg.word } ! Nil }
+        fits_words := { k, args |
+            args.each { i, v |
+                word := word_of(v)
+                word.nil? || (k.names.at(i) == word) ? Nil ! { return(False) }
+            }
+            True
+        }
+        check_words := { name, cases, args, line |
+            args.each { i, v |
+                word := word_of(v)
+                names := cases.map { k | k.names.at(i) } .reject { n | n.nil? || (n == '_') } .unique
+                word.nil? || (names.has?(word)) ? Nil ! {
+                    report(line, name ++ ' has no ' ++ word ++ (names.size == 0 ? '' ! { ' there, only ' ++ names.join(' or ') }))
+                    return(True)
+                }
+            }
+            False
         }
 
         # What a type made with one_of can be, but none of the cases takes

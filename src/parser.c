@@ -1003,6 +1003,36 @@ static READFUNC(readtext) {
     return 1;
 }
 
+// The words after a call with a block, and what follows each, like in if (x) { ... } else if (y) { ... }. Anyone can
+// name an argument after a word, so which ones a function has is only known when it's called
+static void readwords(lk_parser_t *self, lk_instr_t *args) {
+    for (;;) {
+        while (readpad(self)) {
+        }
+
+        // On another line it's a call of its own
+        lk_str_t *word = self->isterminated ? NULL : getnexttoken(self, WORD);
+
+        if (word == NULL)
+            return;
+
+        lk_instr_t *block = readobj(self) ? vec_ptr_pop(self->words) : NULL;
+        lk_instr_t *last = block != NULL ? get_last(block) : NULL;
+
+        // The other call only runs if it's needed
+        if (last != NULL && last->type == LK_INSTRTYPE_APPLY && last->v != NULL &&
+            get_last(LK_INSTR(last->v))->type == LK_INSTRTYPE_FUNC)
+            block = last = lk_instr_new_func(self, block);
+
+        if (last == NULL || block != last || last->type != LK_INSTRTYPE_FUNC)
+            lk_vm_raise_cstr(VM, "%s needs a block after it", word);
+
+        block->word = word;
+        append(LK_INSTR(args->v), block);
+        SETOPT(args->opts, LK_INSTROHASWORDS);
+    }
+}
+
 static READFUNC(readobj) {
     lk_vm_check_stack(VM);
 
@@ -1048,6 +1078,7 @@ static READFUNC(readobj) {
 
             if (!self->isterminated) {
                 lk_instr_t *args;
+                bool has_block = false;
 
                 if (!readgroup(self))
                     args = NULL;
@@ -1059,6 +1090,8 @@ static READFUNC(readobj) {
 
                 if (!self->isterminated && readfunc(self)) {
                     lk_instr_t *f = vec_ptr_pop(self->words);
+
+                    has_block = true;
 
                     if (args == NULL)
                         args = lk_instr_new_arglist(self, f);
@@ -1079,6 +1112,9 @@ static READFUNC(readobj) {
 
                     if (obj->type == LK_INSTRTYPE_SCOPEMSG)
                         obj->opts |= LK_INSTROHASMSGARGS;
+
+                    if (has_block)
+                        readwords(self, args);
 
                 } else {
                     break;

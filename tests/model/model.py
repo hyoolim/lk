@@ -370,8 +370,20 @@ class Writer:
             a, b = self.code(r[1], d), self.code(r[2], d)
             return f'(({a} * {b}) % 97)' if r[0] == '*' else f'({a} {r[0]} {b})'
         if kind == 'choose':
-            no = '' if r[2] is None else ' ! ' + self.block(r[2], d)
-            return f'({self.code(r[0], d)} ? {self.block(r[1], d)}{no})'
+            test, yes = self.code(r[0], d), self.block(r[1], d)
+
+            # Both ways to write it mean the same. Which one is used only has to be the same every time
+            if len(yes) % 2:
+                no = '' if r[2] is None else ' ! ' + self.block(r[2], d)
+                return f'({test} ? {yes}{no})'
+
+            if r[2] is None:
+                return f'if ({test}) {yes}'
+
+            # Another choice that's alone in the block can follow without one
+            other = r[2].last if not r[2].body and r[2].last[0] == 'choose' else None
+            no = self.code(other, d) if other else ''
+            return f'if ({test}) {yes} else ' + (no if no.startswith('if ') else self.block(r[2], d))
         if kind == 'function':
             lines = [f'{r[0]} := {self.block(r[1][0], d)}'] + [f'{r[0]} += {self.block(b, d)}' for b in r[1][1:]]
             return ('\n' + '    ' * d).join(lines)

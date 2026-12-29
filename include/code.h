@@ -14,6 +14,7 @@ struct lk_code {
     lk_list_t *args;   // Of a call with parentheses, or what's in a list
     lk_list_t *params; // What's in front of the | of a function
     lk_list_t *body;   // What's after it
+    lk_str_t *word;    // What's in front of it in a call, like else in if (x) { ... } else { ... }
 };
 
 // ext map

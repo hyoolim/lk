@@ -835,6 +835,7 @@ static lk_scope_t *run_instr(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *instr) {
         items->type = instr->type == LK_INSTRTYPE_APPLY ? LK_SCOPETYPE_APPLY : LK_SCOPETYPE_LIST;
         items->scope = self->scope;
         items->receiver = self->receiver;
+        items->has_words = CHKOPT(instr->opts, LK_INSTROHASWORDS);
         return items;
     }
 

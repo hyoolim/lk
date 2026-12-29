@@ -363,6 +363,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     self->scope = self;
     self->world = parent->world;
     self->receiver = LK_OBJ(self);
+    self->has_words = false;
     self->self = parent != NULL ? parent->self : NULL;
     self->caller = self->returnto = parent;
     return self;

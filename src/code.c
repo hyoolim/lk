@@ -12,6 +12,7 @@ static LK_OBJ_DEFMARKFUNC(mark_code) {
     mark(LK_OBJ(CODE(self)->args));
     mark(LK_OBJ(CODE(self)->params));
     mark(LK_OBJ(CODE(self)->body));
+    mark(LK_OBJ(CODE(self)->word));
 }
 
 void lk_code_type_init(lk_vm_t *vm) {
@@ -77,6 +78,7 @@ static lk_list_t *read_all(lk_vm_t *vm, lk_instr_t *instr) {
             code = new_code(instr, "function");
             code->params = read_all(vm, LK_LFUNC(instr->v)->cf.sigdef);
             code->body = read_all(vm, LK_LFUNC(instr->v)->first);
+            code->word = instr->word;
             break;
         case LK_INSTRTYPE_SCOPEMSG:
             code = new_call(instr, "bare", NULL);
@@ -188,4 +190,5 @@ void lk_code_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfield(code, "args", vm->t_list, offsetof(lk_code_t, args));
     lk_obj_set_cfield(code, "params", vm->t_list, offsetof(lk_code_t, params));
     lk_obj_set_cfield(code, "body", vm->t_list, offsetof(lk_code_t, body));
+    lk_obj_set_cfield(code, "word", vm->t_str, offsetof(lk_code_t, word));
 }

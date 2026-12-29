@@ -1016,6 +1016,10 @@ Core.extend {
     # Never does anything.
     .if += { cond : False, block | }
 
+    # Calls one of the blocks.
+    .if += { cond : True, block, else | block() }
+    .if += { cond : False, block, else | else() }
+
     # Calls the block forever.
     .loop := { block | rescue { e : Breaker | }; once { block(); redo } }
 

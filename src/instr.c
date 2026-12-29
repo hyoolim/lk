@@ -9,6 +9,9 @@ static LK_OBJ_DEFMARKFUNC(mark_instr) {
 
     if (LK_INSTR(self)->comment != NULL)
         mark(LK_OBJ(LK_INSTR(self)->comment));
+
+    if (LK_INSTR(self)->word != NULL)
+        mark(LK_OBJ(LK_INSTR(self)->word));
 }
 
 void lk_instr_type_init(lk_vm_t *vm) {

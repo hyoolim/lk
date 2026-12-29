@@ -27,6 +27,7 @@ struct lk_instr {
     int column;
     lk_obj_t *v;
     lk_str_t *comment;
+    lk_str_t *word; // In front of a block, like else in if (x) { ... } else { ... }. NULL for others
     uint8_t opts;
 };
 

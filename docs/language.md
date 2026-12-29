@@ -241,6 +241,22 @@ next                # => 1
 next                # => 2
 ```
 
+### Words between blocks
+
+A call can have more than one block, with a word in front of the others. The word is the name of the argument that gets the block:
+
+```link
+either := { ready, first, otherwise | ready ? first() ! otherwise() }
+either(1 > 2) { 'one' } otherwise { 'two' }         # => 'two'
+either(1 > 2, { 'one' }, { 'two' })                 # => 'two'
+either(1 > 2) { 'one' } othrwise { 'two' }          # Error: either has no othrwise there, only otherwise
+```
+
+- The word stands for a comma, and has to be on the same line as the `}` before it.
+- It also helps to pick the [case](#cases), so `try { ... } catch { ... }` and `try { ... } finally { ... }` can be two cases of a `try` that you write.
+- After a word, a call with a block of its own only runs if the function runs it, as in `else if (x) { ... }`. It gets the words that follow.
+- If you rename such an argument, change the calls with that word too.
+
 ## Cases
 
 A function can have many cases. `+=` adds one, and `=` replaces all of them:
@@ -291,7 +307,24 @@ x < 10 ? 'small' ! { x < 20 ? 'medium' ! 'large' }   # => 'medium'
 - Only the chosen side runs. A side can be a value or a block.
 - Without `!`, a false condition gives `Nil`.
 
-`if(condition) { ... }` is an ordinary function that does the same without an else.
+For longer blocks, there's `if` and `else`:
+
+```link
+size := { n |
+    if (n > 10) {
+        'big'
+    } else if (n > 5) {
+        'medium'
+    } else {
+        'small'
+    }
+}
+size(7)                                     # => 'medium'
+```
+
+- It gives the value of the block that runs, or `Nil` if none does.
+- `else` follows the `}` on the same line, and needs a block or a call with a block after it.
+- `if` is an ordinary function, and `else` is one of the [words between blocks](#words-between-blocks) that any function can have.
 
 `toBoolean` says if a value counts as true: `0`, `Nil`, and empty strings, lists and maps don't. `&&` and `||` use it.
 

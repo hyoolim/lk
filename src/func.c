@@ -414,6 +414,30 @@ bool lk_func_takes(lk_func_t *self, int count) {
     return self->cf.minargc <= count && count <= self->cf.maxargc;
 }
 
+// The last of the arguments with a word in front, or NULL if there are none
+static lk_instr_t *get_last_word(lk_scope_t *args) {
+    lk_instr_t *instr = args->has_words ? args->first : NULL;
+
+    while (instr != NULL && instr->next != NULL)
+        instr = instr->next;
+
+    return instr;
+}
+
+// Whether each word is the name of the argument that gets its block. They always come last
+static bool has_words(lk_func_t *self, lk_scope_t *args) {
+    int argi = VEC_COUNT(&args->stack) - 1, sigc = self->cf.sigs != NULL ? VEC_COUNT(self->cf.sigs) : 0;
+
+    for (lk_instr_t *i = get_last_word(args); i != NULL && i->word != NULL; i = i->prev, argi--) {
+        lk_sig_t *sig = argi < sigc ? VEC_ATPTR(self->cf.sigs, argi) : NULL;
+
+        if (sig == NULL || sig->name == NULL || !VEC_EQ(VEC(sig->name), VEC(i->word)))
+            return false;
+    }
+
+    return true;
+}
+
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {
     lk_vm_t *vm = LK_VM(self);
     vec_t *funcs, *stack = &args->stack, *sigs;
@@ -451,6 +475,9 @@ findfunc:
             if (sig != NULL && !lk_sig_is_match(sig, arg))
                 goto nextfunc;
         }
+
+        if (args->has_words && !has_words(curr, args))
+            goto nextfunc;
 
         for (argi = 0; argi < sigc; argi++) {
             sig = VEC_ATPTR(sigs, argi);
@@ -566,9 +593,57 @@ static noreturn void raise_misfit(lk_vm_t *vm, lk_sig_t *sig, lk_obj_t *arg, lk_
     lk_vm_raise_cstr(vm, "%s in %s must be a List with %s", title, name, counts);
 }
 
+// Adds the name that a case has for an argument, unless it's there already
+static void add_name(lk_list_t *names, lk_func_t *func, int argi) {
+    lk_sig_t *sig = func->cf.sigs != NULL && argi < VEC_COUNT(func->cf.sigs) ? VEC_ATPTR(func->cf.sigs, argi) : NULL;
+
+    if (sig == NULL || sig->name == NULL)
+        return;
+
+    VEC_EACH_PTR(VEC(names), i, name, if (VEC_EQ(VEC(LK_STRING(name)), VEC(sig->name))) return);
+    vec_ptr_push(VEC(names), sig->name);
+}
+
+// Says so if there's a word that none of the cases has there
+static void check_words(lk_func_t *self, lk_scope_t *args, lk_str_t *name) {
+    int argi = VEC_COUNT(&args->stack) - 1;
+
+    for (lk_instr_t *i = get_last_word(args); i != NULL && i->word != NULL; i = i->prev, argi--) {
+        lk_list_t *names = lk_list_new(VM);
+        bool is_there = false;
+
+        if (LK_OBJ_ISGFUNC(LK_OBJ(self))) {
+            VEC_EACH_PTR(LK_GFUNC(self)->funcs, at, func, add_name(names, func, argi));
+
+        } else {
+            add_name(names, self, argi);
+        }
+
+        VEC_EACH_PTR(VEC(names), at, other, is_there = is_there || VEC_EQ(VEC(LK_STRING(other)), VEC(i->word)));
+
+        if (is_there)
+            continue;
+
+        if (VEC_COUNT(VEC(names)) == 0)
+            lk_vm_raise_cstr(VM, "%s has no %s", name, i->word);
+
+        lk_str_t *choices = lk_str_new(VM);
+
+        VEC_EACH_PTR(VEC(names), at, other, {
+            if (at > 0)
+                add_cstr(VEC(choices), " or ");
+
+            vec_concat(VEC(choices), VEC(LK_STRING(other)));
+        });
+        lk_vm_raise_cstr(VM, "%s has no %s there, only %s", name, i->word, choices);
+    }
+}
+
 // Names the argument if there's only one case, since then it's clear what was meant
 void lk_func_raise_mismatch(lk_func_t *self, lk_scope_t *args, lk_str_t *name) {
     vec_t *stack = &args->stack, *sigs = self->cf.sigs;
+
+    check_words(self, args, name);
 
     if (LK_OBJ_ISLFUNC(LK_OBJ(self)) && has_code(self) && sigs != NULL && self->cf.minargc <= VEC_COUNT(stack) &&
         VEC_COUNT(stack) <= self->cf.maxargc) {

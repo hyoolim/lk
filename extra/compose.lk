@@ -1,46 +1,49 @@
 # Describes programs that run together, and turns that into a file for
 # Docker Compose. It's an example of a small language with checks, made
-# with Language. The rules are the table, and the rest is only about how
-# the result is written down.
-Compose := Language.new('
-    # The whole file
-    project
-        has service+ volume*
+# with Language. The definition has the rules, and the rest is only about
+# how the result is written down.
+Port := Integer.from(1, 65535)
+Compose := Language.new {
 
-    service name
-        has port* mount* health? limits?
-        image : text?
-        build : text?
-        command : list of text?
-        uses : list of name of service?
-        restart : no | always | on-failure | unless-stopped = unless-stopped
-        needs image or build
-        image not with build
-        unique name
+    # The whole file
+    project := word { has(some(service), many(volume)) }
+
+    service := word { name : String |
+        has(many(port, mount), maybe(health), maybe(limits))
+        image : String?
+        build : String?
+        command : list_of(String) = Nil
+        uses : list_of(name_of(service)) = Nil
+        restart : one_of('no', 'always', 'on-failure', 'unless-stopped') = 'unless-stopped'
+        needs(image, build)
+        image.not_with(build)
+        unique(name)
+    }
 
     # Where a port of this computer goes to
-    port outside inside
-        outside : integer from 1 to 65535
-        inside : integer from 1 to 65535
-        protocol : tcp | udp = tcp
-        unique outside
+    port := word { outside : Port, inside : Port |
+        protocol : one_of('tcp', 'udp') = 'tcp'
+        unique(outside)
+    }
 
-    env name value
-    volume name
-    mount volume path
-        volume : name of volume
-        read_only : boolean = False
+    volume := word { name : String | }
+    mount := word { volume, path : String |
+        volume : name_of(volume)
+        read_only : Boolean = False
+        check { m | m.path.startsWith('/') ? Nil ! { 'path of mount has to start with /, not ' ++ m.path.toCode } }
+    }
 
-    health command
-        every : integer from 1 = 30
-        retries : integer from 1 = 3
+    health := word { command : String |
+        every : Integer.from(1) = 30
+        retries : Integer.from(1) = 3
+    }
 
-    limits
-        cpus : number from 0.01?
-        memory : integer from 6?
-        needs cpus or memory
-')
-Compose.check('mount') { m | m.path.startsWith('/') ? Nil ! { 'path of mount has to start with /, not ' ++ m.path.toCode } }
+    limits := word {
+        cpus : Number.from(0.01) = Nil
+        memory : Integer.from(6) = Nil
+        needs(cpus, memory)
+    }
+}
 
 # A web server that people can reach, which is what most services are
 Compose.shortcut('website') { name, image_name |

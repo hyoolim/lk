@@ -1,13 +1,13 @@
 # Small languages
 
-`Language` makes a small language for one kind of thing, such as configuration, a menu or a level of a game. You write down which words there are and what goes where. Programs in it are ordinary Link with those words added, and mistakes are errors in terms of that language, at the line where they are.
+`Language` makes a small language for one kind of thing, such as configuration, a menu or a level of a game. You define which words there are and what goes where. Programs in it are ordinary Link with those words added, and mistakes are errors in terms of that language, at the line where they are.
 
 - [A first one](#a-first-one)
-- [The table](#the-table)
+- [The definition](#the-definition)
 - [What a setting can be](#what-a-setting-can-be)
+- [Building on another language](#building-on-another-language)
 - [Using what's in a program](#using-whats-in-a-program)
 - [What gets checked](#what-gets-checked)
-- [Rules that don't fit in the table](#rules-that-dont-fit-in-the-table)
 - [Names that are taken](#names-that-are-taken)
 - [Checking without running](#checking-without-running)
 - [What it can't do](#what-it-cant-do)
@@ -15,14 +15,15 @@
 ## A first one
 
 ```link
-Menu := Language.new('
-    menu
-        has dish+
-    dish name
-        price : number from 0
-        size : small | large = large
-        spicy : boolean = False
-')
+Menu := Language.new {
+    menu := word { has(some(dish)) }
+    dish := word { name : String |
+        price : Number.from(0)
+        size : one_of('small', 'large') = 'large'
+        spicy : Boolean = False
+        check { d | d.spicy && (d.size == 'small') ? 'a spicy dish cannot be small' }
+    }
+}
 
 tree := Menu.tree {
     dish('Soup') { price = 4.5; size = 'small' }
@@ -33,44 +34,83 @@ tree.all('dish').at(0).spicy            # => False
 
 Menu.tree { dish('Soup') { prize = 4 } }                    # Error: dish has no prize. Did you mean price?
 Menu.tree { dish('Soup') { price = 4; size = 'big' } }      # Error: size of dish must be one of 'small', 'large', not 'big'
-Menu.tree { dish('Soup') }                                  # Error: dish needs price, which is a number from 0
+Menu.tree { dish('Soup') }                                  # Error: dish needs price, which is a Number from 0
 ```
 
 The bigger example is [`extra/compose.lk`](../extra/compose.lk), which makes files for Docker Compose.
 
-## The table
+## The definition
 
-A word is at the start of a line, with the names of its arguments behind it. What's true about it is on the lines below, further to the right. The first word is what the whole program is in, so a program doesn't write that one.
+A definition is Link code. Each `name := word { ... }` in it is a word. The first one is what the whole program is in, so a program doesn't write that one. Words can use each other in any order.
 
-| Line | Meaning |
+The arguments of a word are in front of the `|`, as in a function. `name : Type` in a word is a setting, the same as a field in a [record](types.md#records):
+
+| In a word | Meaning |
 | --- | --- |
-| `server name size?` | A word that's used as `server('web')` or `server('web', 5)` |
-| `has server+ database? on*` | What can be in it: `+` for one or more, `?` for at most one, `*` for any number, and exactly one without a mark |
-| `has in order title? text*` | The same, but only in this order |
-| `never form` | Not anywhere inside of it, however deep |
-| `port : integer` | A setting, which is needed |
-| `port : integer?` | It can be left out, and is `Nil` then |
-| `port : integer = 80` | It has a default |
-| `needs image or build` | It needs at least one of these settings |
-| `cert needs key` | One setting needs another. With `cert ca needs key`, both do |
-| `image not with build` | They can't both be there |
-| `unique port` | No two of this word in a program have the same one |
-| `size = small \| large` | At the start of a line, this gives a name to some words to choose from, or to a group of words for `has` and `never` |
-| `# ...` | A comment |
+| `word { name : String \| ... }` | It's used as `server('web')`. An argument is a setting too |
+| `port : Integer` | A setting, which is needed |
+| `port : Integer?` | It can be left out, and is `Nil` then |
+| `port : Integer = 80` | It has a default. With `= Nil`, it can be left out too |
+| `has(server, maybe(database))` | What can be in it. See below for how many |
+| `has_in_order(maybe(title), many(text))` | The same, but only in this order |
+| `never(form)` | Not anywhere inside of it, however deep |
+| `needs(image, build)` | It needs at least one of these settings |
+| `cert.needs(key)` | One setting needs another |
+| `image.not_with(build)` | They can't both be there |
+| `unique(port)` | No two of this word in a program have the same one |
+| `check { s \| ... }` | A rule in code. It gets each part with this word, and gives the text of the error if something is wrong |
 
-An argument is a setting too. It's text, unless there's a line for it such as `size : integer`. Something in parentheses at the end of a rule with `needs` or `not with` is added to its error.
+| In `has` | How many |
+| --- | --- |
+| `server` | Exactly one |
+| `maybe(server)` | At most one |
+| `some(server)` | One or more |
+| `many(server)` | Any number |
+| `either(text, box)` | One of these. `some`, `many` and `maybe` can also have several, as in `many(text, box)` |
+
+A text at the end of `needs` or `not_with` is added to its error. An argument that needs more than the name of a type gets a line of its own in the word, as in `word { volume | volume : name_of(volume) }`.
+
+A mistake in the definition is an error at its line, even if no program uses that word:
+
+```link
+Language.new { menu := word { has(dsh) } }                      # Error: Unknown word dsh
+Language.new { menu := word { seats : Integer = 'many' } }      # Error: seats of menu must be an Integer, not 'many'
+```
+
+Write words, settings and rules directly in the definition, and not in a loop or a function. It works, but a program that only reads the code can't follow it. The same goes for `check`, so use the other rules if you can.
 
 ## What a setting can be
 
-| Kind | Values |
-| --- | --- |
-| `text`, `boolean`, `any` | |
-| `integer`, `number` | Also with a range: `integer from 1 to 9`, `number from 0`, `integer to 5` |
-| `small \| large` | One of these words. Put a word in quotes if it has spaces or is the name of a kind, as in `'text' \| 'number'` |
-| `integer \| auto` | Kinds and words can be mixed |
-| `list of integer` | A list where each is one |
-| `name of server` | The first argument of a `server` somewhere in the same program, before or after this one. Those have to be unique then |
-| `function` | A block, for something that happens later |
+Any [type](types.md): `String`, `Boolean`, one you declared yourself, `one_of('small', 'large')`, `list_of(Integer)`, a range such as `Integer.from(1, 9)`, or `Object` for anything. A `Function` is a block, for something that happens later.
+
+`name_of(server)` is the first argument of a `server` somewhere in the same program, before or after this one. Those have to be unique then.
+
+```link
+Money := type { cents : Integer }
+Shop := Language.new {
+    shop := word { has(many(tea, offer)) }
+    tea := word { name : String | price : Money }
+    offer := word { teas : list_of(name_of(tea)) }
+}
+Shop.tree { tea('Oolong') { price = 5 } }       # Error: price of tea must be a Money, not 5
+Shop.tree { offer { teas = ['Oolong'] } }       # Error: teas of offer on line 1 is 'Oolong', but there is no tea with that name
+```
+
+## Building on another language
+
+`Language.new` can start with everything that another language has. New words are added, and one with the same name replaces the old one everywhere. `word(dish)` starts with what `dish` has:
+
+```link
+Dinner := Language.new(Menu) {
+    drink := word { name : String | }
+    menu := word(menu) { has(many(drink)) }
+    dish := word(dish) { price : Number.from(10) }
+}
+Dinner.tree { dish('Soup') { price = 12 }; drink('Tea') } .one('drink').name    # => 'Tea'
+Dinner.tree { dish('Soup') { price = 4 } }  # Error: price of dish must be a Number from 10, not 4
+```
+
+`Menu` stays the same.
 
 ## Using what's in a program
 
@@ -112,17 +152,6 @@ To [record and replay](record-and-replay.md#adding-words) a program with such a 
 
 What depends on the whole program, such as a name that's used twice, is an error at the end. It says which line is wrong.
 
-## Rules that don't fit in the table
-
-`check` adds a rule in code, which gets each part with that word. If something is wrong, it gives the text of the error:
-
-```link
-Menu.check('dish') { d | d.spicy && (d.size == 'large') ? 'a spicy dish cannot be large' }
-Menu.text { dish('Curry') { price = 9; spicy = True } }     # Error: a spicy dish cannot be large
-```
-
-Use the table if you can, since only that can be read without running a program.
-
 ## Names that are taken
 
 A word on its own that needs something is about your variable with that name, if you have one. So this works:
@@ -139,10 +168,10 @@ Menu.text { dish('Soup') { price = price } }    # => 'Soup: $5'
 
 ## Checking without running
 
-`problem` says what's wrong with a value or with a word inside of another one, and gives `Nil` if it's fine. `rules` gives the table.
+`problem` says what's wrong with a value or with a word inside of another one, and gives `Nil` if it's fine.
 
 ```link
-Menu.problem('dish', 'price', -1)   # => 'price of dish must be a number from 0, not -1'
+Menu.problem('dish', 'price', -1)   # => 'price of dish must be a Number from 0, not -1'
 Menu.problem('dish', 'price', 1)    # => Nil
 Menu.problem('dish', 'dish')        # => 'Cannot put dish in dish, which takes nothing. It goes in menu'
 ```
@@ -152,7 +181,9 @@ Menu.problem('dish', 'dish')        # => 'Cannot put dish in dish, which takes n
 - Text between words, as in a document. [HTML](html.md) has its own way for that.
 - Values with a grammar of their own, such as `'1px solid red'` in [CSS](css.md).
 - Formulas, such as the condition of a database query.
-- Rules in the table that depend on the value of another setting, or on what the word is in. Use `check` for the first.
+- Rules that depend on the value of another setting, except with `check`, or on what the word is in.
+- Settings with a choice between types, such as a number or `'auto'`.
+- Words that give a value, such as `many(...)` in a definition, or that name something with `:=`. That's why the language for definitions isn't made with `Language` itself.
 - Suggestions for a misspelled word. It's an `Unknown word`, like everywhere else.
 
-HTML and CSS share how errors find their line, how names work and how they read rules about attributes with `Language`, but they have their own tables.
+HTML and CSS share how errors find their line, how names work and how they read rules about attributes with `Language`, but they have tables of their own.

@@ -84,7 +84,7 @@ A mirror of a running scope also knows about the call:
 
 | Method | What it returns |
 | --- | --- |
-| `caller` | A mirror of the scope that called it, or `Nil` |
+| `caller` | A mirror of the scope that called it, or `Nil`, also when the call has finished |
 | `function`, `args`, `receiver` | What was called, with what, and on which object |
 | `raise(message)` | Raises an error that shows the code in that scope as the place of the mistake |
 | `file`, `line`, `message` | Where the code in that scope is now, and the name it's calling |

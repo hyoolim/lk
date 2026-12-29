@@ -277,6 +277,7 @@ static lk_func_t *move_func(lk_func_t *func, lk_scope_t *scope, bool is_in_front
         front->self = home->self;
         front->func = home->func;
         front->returnto = home->returnto;
+        front->is_finished = home->is_finished;
         scope = front;
     }
 

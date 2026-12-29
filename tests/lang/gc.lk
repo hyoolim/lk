@@ -20,5 +20,18 @@ q := [ ]
 0.to(100).each { i | q.push!(i); q.push!(i); q.shift! }
 .test('queue size', q.size, 101)
 .test('queue last', q.last, 100)
+
+# What outlives a call keeps its variables, but not the ones of whoever
+# made the call. Otherwise a small function could keep a lot alive
+within := { n | SCOPE }
+around := { n | big := [n]; within(n + 1) }
+left := Mirror.of(around(1))
+.test('a finished call has its variables', left.get('n'), 2)
+.test('a finished call has no caller', left.caller.nil?, True)
+.test('a finished call has nobody else', left.receiver.nil? || (left.receiver._retrieve('big').nil?), True)
+finished := { | [{ | return(5) }] }
+blocks := finished()
+late := { | rescue { e | e.message }; Mirror.with(blocks.at(0), SCOPE) }
+.test('return from a finished function', late(), 'Cannot return from a function that has already returned')
 .finish
 }

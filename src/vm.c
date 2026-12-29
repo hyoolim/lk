@@ -664,6 +664,7 @@ prevscope:
     if (self == NULL) {
         vm->rescue = vm->rescue->prev;
         vm->currscope = vm->currscope->caller;
+        lk_scope_finish(args);
         return;
     }
 
@@ -672,6 +673,7 @@ prevscope:
     case LK_SCOPETYPE_RETURN:
         lk_scope_stack_push(self, lk_scope_stack_peek(args));
         vm->currscope = self;
+        lk_scope_finish(args);
         goto nextinstr;
 
     // take the scope and convert to list

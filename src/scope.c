@@ -141,6 +141,10 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
     }
 
     assert(f != NULL);
+
+    if (f->is_finished)
+        lk_vm_raise_cstr(VM, "Cannot return from a function that has already returned");
+
     f = f->returnto;
 
     // The start of a value or of do { ... } has nothing to go back to, and going on from there would run
@@ -332,6 +336,28 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     self->self = parent != NULL ? parent->self : NULL;
     self->caller = self->returnto = parent;
     return self;
+}
+
+// A function can outlive the call that it was made in, and only needs the variables of that. Without this, it
+// would also keep whoever made the call, whoever called them, and everything in there
+void lk_scope_finish(lk_scope_t *self) {
+    // Nothing kept this one, so the next call uses it again
+    if (!self->o.mark.isref)
+        return;
+
+    lk_scope_t *returnto = self->returnto;
+
+    self->is_finished = true;
+    self->caller = self->returnto = self->child = NULL;
+    self->last_read.owner = self->last_read.key = NULL;
+
+    // A call by name alone was made on the scope of whoever made it
+    if (self->is_bare)
+        self->receiver = LK_OBJ(self);
+
+    // Without anyone to return to, C is still going to take the result from here
+    if (returnto != NULL && VEC_ISINIT(&self->stack))
+        vec_clear(&self->stack);
 }
 
 void lk_scope_stack_push(lk_scope_t *self, lk_obj_t *v) {

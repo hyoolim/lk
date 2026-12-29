@@ -246,7 +246,7 @@ class Machine:
         raise Break
 
     def do_return(self, s, e):
-        value = self.do(e, s)
+        value = None if e is None else self.do(e, s)
         home = s
 
         while not home.is_named:
@@ -354,6 +354,8 @@ class Writer:
             return f'while({r[0]} > 0) {self.block(r[1], d)}'
         if kind == 'loop':
             return f'loop {self.block(r[0], d)}'
+        if kind == 'return' and r[0] is None:
+            return 'return'
         if kind in ('return', 'raise'):
             return f'{kind}({self.code(r[0], d)})'
         if kind == 'rescue':
@@ -438,7 +440,7 @@ class Maker:
                 return ('send', e, method, self.args(p, d - 1, size))
             return ('field', e, r.choice(fields))
         if k == 14 and r.random() < 0.25:
-            return r.choice((('leave',), ('return', self.number(p, d - 1)), ('raise', ('value', 'e' + str(r.randrange(9)))),
+            return r.choice((('leave',), ('return', self.number(p, d - 1)), ('return', None), ('raise', ('value', 'e' + str(r.randrange(9)))),
                 ('missing', self.number(p, d - 1))))
         free = [n for n in p.numbers if n not in p.frozen]
         if k == 15 and free:
@@ -505,7 +507,7 @@ class Maker:
             body.append(('rescue', self.rescue(p, d)))
         for _ in range(self.r.randrange(3) if size is None else size):
             body.extend(self.statement(p, d))
-        return Block(names, more, body, self.number(p, d) if self.r.random() < 0.95 else ('leave',))
+        return Block(names, more, body, self.number(p, d) if self.r.random() < 0.95 else self.r.choice((('leave',), ('return', None))))
 
     def rescue(self, p, d):
         # What's in the block below isn't there yet when it runs

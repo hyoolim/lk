@@ -130,5 +130,15 @@ result := [1, 2].map { v | runs += 1; v == 1 ? { leave }; v }
 got := Nil
 once { rescue { e | got = e.message }; raise('x') }
 .test('rescue in once', got, 'x')
+
+# Nothing before it becomes the value
+after_value := { | 5; return; 6 }
+.test('return without a value after another value', after_value, Nil)
+after_call := { | say(1); True ? { 7; return }; 8 }
+.test('in a side', after_call, Nil)
+in_each_too := { | [1, 2].each { x | x; return }; 8 }
+.test('in each', in_each_too, Nil)
+with_nothing := { | 5; return() }
+.test('with empty arguments', with_nothing, Nil)
 .finish
 }

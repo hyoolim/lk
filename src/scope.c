@@ -183,11 +183,7 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
     SCOPE->returnto = f;
     drop_unfinished(SCOPE, local);
 
-    if (VEC_ISINIT(&local->stack)) {
-        if (!VEC_ISINIT(SCOPESTACK))
-            vec_ptr_init(SCOPESTACK);
-        vec_concat(SCOPESTACK, &local->stack);
-    }
+    lk_scope_stack_push(SCOPE, local->argc > 0 ? lk_scope_stack_peek(local) : NIL);
 
     DONE;
 }

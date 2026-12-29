@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model replay fuzz gc speed install stdlib clean
+.PHONY: all build test model replay fuzz gc speed standard install stdlib clean
 
 all: build
 
@@ -32,6 +32,10 @@ gc:
 speed:
 	$(MAKE) build PRESET=release
 	python3 tests/speed/speed.py build/release/lk stdlib playground $(if $(UPDATE),--update)
+
+# Compares the rules of HTML with the standard, which it downloads. It isn't a test, since the standard can change on any day
+standard:
+	python3 tests/standard/compare.py build/$(PRESET)/lk stdlib $(SOURCE)
 
 stdlib:
 	cmake --build --preset $(PRESET) -t stdlib

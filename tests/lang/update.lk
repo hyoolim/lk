@@ -82,5 +82,84 @@ try
 i := 0
 while(i < 3) { i += 1 }
 .test('loop', i, 3)
+
+# Objects with their own at and set!
+Row := Object.with {
+    .init! := { items | .items := items; .count := 0 }
+    .at := { i | .items.at(i) }
+    .set! := { i, v | .count += 1; .items.set!(i, v) }
+}
+row := Row.new([1, 2, 3])
+.test('own at gives the new number', row(0) += 5, 6)
+.test('own at', row.items, [6, 2, 3])
+row.at(1) *= 10
+row(2) -= 1
+.test('own at by name, and others', row.items, [6, 20, 2])
+.test('set! once for each', row.count, 3)
+row(row(2)) += row(0) + row(2)
+.test('own at in its arguments', row.items, [6, 20, 10])
+i = 0
+while(i < 3) { row(i) += i; i += 1 }
+.test('own at in a loop', row.items, [6, 21, 12])
+.test('comparing changes nothing', [row(0) == 6, row(0) != 6, row(0) <= 6, row.count], [True, False, True, 7])
+row(0)
+5 += 3
+.test('nor does another number', [row.items, row.count], [[6, 21, 12], 7])
+held := Object.new.do { .row := row }
+held.row(0) += 1
+.test('own at through a slot', row.items, [7, 21, 12])
+
+Grid := Object.with {
+    .at := { x, y | .cells.at([x, y], 0) }
+    .set! := { x, y, v | .cells.set!([x, y], v) }
+}
+Grid.init! := { | .cells := Map.new }
+grid := Grid.new
+grid(1, 2) += 5
+grid(1, 2) += 5
+grid(2, 1) -= 1
+.test('many arguments', [grid(1, 2), grid(2, 1), grid(0, 0)], [10, -1, 0])
+
+# What isn't a number of C
+Coins := type { cents : Number }
+Coins.extend { .'+' := { other : Coins | Coins { cents = .cents + other.cents } } }
+purse := Row.new([Coins { cents = 1 }, 0ca])
+purse(0) += Coins { cents = 4 }
+purse(1) += 1
+.test('records and characters', [purse(0).cents, purse(1)], [5, 0cb])
+
+# Types that add to a list or a map
+Stack := List.with { .at := { name : String | SELF.at(0) }; .set! := { name : String, v | SELF.set!(0, v) } }
+stack := Stack.new.push!(1).push!(2)
+stack('top') += 6
+stack(1) += 7
+.test('a list with its own at', [stack.at(0), stack.at(1)], [7, 9])
+
+# Without a set! that takes these there's nothing to change
+Fixed := Object.with { .at := { i | 5 } }
+fixed := Fixed.new
+.test('no set!', [fixed(0) += 1, fixed(0)], [6, 5])
+Strict := Object.with { .at := { i | 5 }; .set! := { i, v | raise('no ' ++ v.toString) } }
+strict := Strict.new
+fails := { | rescue { e | e.message }; strict(0) += 1; 'changed' }
+.test('an error in set!', fails(), 'no 6')
+early := { | rescue { e | e.message }; leaves := Object.with { .at := { i | 5 }; .set! := { i, v | return(1); raise('late') } } .new; leaves(0) += 1 }
+.test('return in set!', early(), 6)
+inner := Object.with { .at := { i | 5 }; .set! := { i, v | [1, 2].each { x | x == 1 ? { return(x) } }; raise('late') } }
+nested := { | rescue { e | e.message }; leaves := inner.new; leaves(0) += 1 }
+.test('return in a block in set!', nested(), 6)
+safe := Object.with { .at := { i | 5 }; .set! := { i, v | rescue { e | 0 }; [1].each { x | raise('inside') } } }
+rescued := { | rescue { e | e.message }; leaves := safe.new; leaves(0) += 1 }
+.test('rescue in set!', rescued(), 6)
+Forgets := Object.with { .at := { i | 1 }; .set! := { i, v | j := 0; while(j < 300) { j += 1; [j, 'x' ++ j.toString] } } }
+forgets := Forgets.new
+.test('set! that forgets it', [1, 2, 3].map { n | forgets(0) += n * 1000 }, [1001, 2001, 3001])
+same := { n | n }
+.test('a function is not an object', same(4) += 1, 5)
+
+# A copy that a function gives isn't in the object
+wrapped := { o, n | o(n) }
+wrapped2 := { o | wrapped(o, 0) += 100; o.items }
+.test('through a function', wrapped2(row), [7, 21, 12])
 .finish
 }

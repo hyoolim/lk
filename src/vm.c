@@ -867,6 +867,7 @@ prevscope:
             args->receiver = recv;
             args->func = slotv; // LK_OBJ(func);
             args->is_bare = is_bare;
+            lk_scope_set_last_call(self, recv, msgn, args);
             CALLFUNC(self, func, args);
 
         } else {
@@ -916,6 +917,61 @@ prevscope:
     default:
         BUG("Invalid scope type");
     }
+}
+
+// Calls set! of an object with where the item is and its new value. Returns false if there's none that takes those
+bool lk_vm_call_set(lk_vm_t *self, lk_obj_t *recv, lk_list_t *key, lk_obj_t *v) {
+    lk_scope_t *local = self->currscope;
+
+    // Has nothing to run. This only takes what set! gives, also if that comes from a return in a block
+    lk_scope_t *result = lk_scope_new(self);
+
+    result->first = result->next = NULL;
+    result->returnto = NULL;
+
+    // The caller still gives this to the program, even if set! doesn't keep it
+    lk_scope_stack_push(result, v);
+
+    lk_scope_t *args = lk_scope_new(self);
+    lk_obj_t *name = LK_OBJ(lk_str_new_from_cstr(self, "set!"));
+    struct lk_lookup lookup;
+    lk_func_t *func = NULL;
+
+    VEC_EACH_PTR(VEC(key), i, item, lk_scope_stack_push(args, item));
+    lk_scope_stack_push(args, v);
+    lk_lookup_init(&lookup, recv, true, false);
+
+    for (lk_obj_t *at = recv; at != NULL && func == NULL; at = lk_lookup_next(&lookup)) {
+        struct lk_slot *slot = lk_obj_getslot(at, name);
+        lk_obj_t *slotv = slot != NULL ? lk_obj_get_value_from_slot(recv, slot) : NULL;
+
+        if (slotv != NULL && LK_OBJ_ISCALLABLE(slotv)) {
+            args->func = slotv;
+            func = lk_func_match(LK_FUNC(slotv), args, recv);
+        }
+    }
+
+    if (func != NULL) {
+        args->receiver = recv;
+        args->argc = VEC_COUNT(&args->stack);
+
+        if (LK_OBJ_ISCFUNC(LK_OBJ(func)))
+            call_cfunc(self, result, LK_CFUNC(func), args);
+
+        else {
+            args->parent = LK_LFUNC(func)->scope;
+            args->world = args->parent->world;
+            args->self = LK_OBJ_ISSCOPE(recv) ? args->parent->self : recv;
+            args->first = args->next = LK_LFUNC(func)->first;
+
+            // An error goes on to whoever wanted the change
+            args->caller = local;
+            lk_vm_do_eval_func(self);
+        }
+    }
+
+    self->currscope = local;
+    return func != NULL;
 }
 
 void lk_vm_raise_cstr(lk_vm_t *self, const char *message, ...) {

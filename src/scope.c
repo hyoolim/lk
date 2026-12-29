@@ -28,6 +28,7 @@ static LK_OBJ_DEFMARKFUNC(mark_scope) {
     mark(LK_OBJ(SCOPE->func));
     mark(SCOPE->last_read.owner);
     mark(SCOPE->last_read.key);
+    mark(LK_OBJ(SCOPE->last_read.update));
     mark(LK_OBJ(SCOPE->given));
 }
 
@@ -316,6 +317,11 @@ lk_scope_t *lk_scope_new_world(lk_vm_t *vm) {
     return self;
 }
 
+static void clear_last_read(lk_scope_t *self) {
+    self->last_read.owner = self->last_read.key = NULL;
+    self->last_read.update = NULL;
+}
+
 // create a new scope based on the current one set in vm
 lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     lk_scope_t *parent = vm->currscope;
@@ -327,7 +333,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
         self = parent->child;
         self->parent = parent;
         vec_clear(&self->stack);
-        self->last_read.owner = self->last_read.key = NULL;
+        clear_last_read(self);
         self->o.mark.id = 0;
 
         if (self->o.slots != NULL) {
@@ -362,7 +368,7 @@ void lk_scope_finish(lk_scope_t *self) {
 
     self->is_finished = true;
     self->caller = self->returnto = self->child = NULL;
-    self->last_read.owner = self->last_read.key = NULL;
+    clear_last_read(self);
 
     // A call by name alone was made on the scope of whoever made it
     if (self->is_bare)
@@ -426,6 +432,42 @@ void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key) {
     // a scope that's still running, or one that was pushed on the stack and so is already excluded
     self->last_read.owner = owner;
     self->last_read.key = key;
+    self->last_read.update = NULL;
+}
+
+// One of +=, -= and so on, but not one that compares
+static bool is_update(lk_instr_t *instr) {
+    if (instr == NULL || instr->type != LK_INSTRTYPE_APPLYMSG)
+        return false;
+
+    int length = VEC_COUNT(VEC(instr->v));
+
+    if (length < 2 || vec_str_get(VEC(instr->v), length - 1) != '=')
+        return false;
+
+    uint32_t first = vec_str_get(VEC(instr->v), 0);
+    return first != '=' && first != '!' && first != '<' && first != '>';
+}
+
+// For p(0) += 1, when at of p isn't the one of a list or a map. The arguments are kept to call set! with them
+void lk_scope_set_last_call(lk_scope_t *self, lk_obj_t *owner, lk_str_t *name, lk_scope_t *args) {
+    if (!is_update(self->next))
+        return;
+
+    if (!VEC_ISINIT(&args->stack) || VEC_COUNT(&args->stack) == 0 || vec_str_cmp_cstr(VEC(name), "at") != 0) {
+        // Not the one from the last time that this ran
+        if (self->last_read.update != NULL)
+            clear_last_read(self);
+
+        return;
+    }
+
+    lk_obj_t *key = LK_OBJ(lk_list_new(LK_VM(self)));
+
+    VEC_EACH_PTR(&args->stack, i, v, vec_ptr_push(VEC(key), lk_obj_add_ref(key, v)));
+    self->last_read.owner = lk_obj_add_ref(LK_OBJ(self), owner);
+    self->last_read.key = lk_obj_add_ref(LK_OBJ(self), key);
+    self->last_read.update = self->next;
 }
 
 bool lk_scope_is_reserved(lk_str_t *name) {
@@ -439,6 +481,15 @@ bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *old, lk_obj_t *new) 
 
     if (owner == NULL)
         return false;
+
+    if (self->last_read.update != NULL) {
+        // Something else can come after it, like 5 += 1
+        if (self->current == NULL || self->current->prev != self->last_read.update)
+            return false;
+
+        clear_last_read(self);
+        return lk_vm_call_set(vm, owner, LK_LIST(key), new);
+    }
 
     // Look up again, since evaluating the arguments may have moved or changed what was read
     if (LK_OBJ_ISTYPE(owner, vm->t_list) && LK_OBJ_ISTYPE(key, vm->t_num)) {

@@ -119,7 +119,9 @@ Replay.extend {
             # moment of its own, since it happens at other times in a replay
             past := { |
                 is_finishing ? { raise('Use past in an on or every, and not while drawing or in a rule') }
-                history.size == 0 ? { raise('There is no past yet while the program starts') }
+
+                # New code starts as if it had always been there
+                history.size == 0 || (former.nil?.not?) ? { raise('There is no past yet while the program starts') }
                 count := history.size - 1
                 changes.nil? ? {
                     origin.size == 0 ? { origin.push!(Past.origin('The program', first_code, seed, web, history, language)) }

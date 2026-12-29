@@ -80,6 +80,13 @@ on('go') \{ writeLine(f(1), f(1, 2)) }
 "
 .test('a function with cases', play(cases, ['go', [cases.replace('two', 'both')], 'go']), 'onetwo oneboth')
 
+# It starts the same way again, so it still has no past then
+early := "look := \{ | rescue \{ e | 'none' }; past.size }
+seen := look()
+on('x') \{ writeLine(seen) }
+"
+.test('no past at the start', play(early, ['x', [early ++ Newline], 'x']), 'none none')
+
 # Timers go on where they were
 clock := "n := 0
 every(3) \{ n += 1; writeLine(now, ':', n) }

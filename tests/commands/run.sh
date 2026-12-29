@@ -276,4 +276,9 @@ has '* text: not five' out
 printf 'VirtualMachine.fork { writeLine(SELF == VirtualMachine) }\nVirtualMachine.wait\n' >self.lk
 check 'SELF in a fork' 0 self.lk
 has True out
+
+# With nothing around it, this ends the program
+printf 'rescue(Object@is?)\nwriteLine("before")\nraise("x")\nwriteLine("after")\n' >c.lk
+check 'a rescue in C' 0 c.lk
+[ "$(cat out)" = before ] || fail 'a rescue in C: went on'
 echo 'Commands: all passed'

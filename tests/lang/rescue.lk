@@ -156,5 +156,13 @@ own_name := { | _rescue := { e | 'used' }; raise('from inside') }
 own_number := { | _rescue := 5; raise('from inside') }
 typed := { | _rescue : Function := { e | 'used' }; raise('from inside') }
 .test('_rescue', [outside(_retrieve('own_name')), outside(_retrieve('own_number')), outside(_retrieve('typed'))], ['from inside', 'from inside', 'used'])
+
+# Functions written in C can rescue too, and the call ends the same way
+in_c := { | rescue(Object@is?); raise('x'); 'went on' }
+.test('a function in C', in_c(), False)
+in_c_deep := { | rescue(Object@is?); [1].each { x | raise('x') }; 'went on' }
+.test('from a block', [in_c_deep(), in_c_deep()], [False, False])
+raises := { | rescue(_retrieve('raise')); raise('x'); 'went on' }
+.test('raise as a rescue', outside(_retrieve('raises')), 'x')
 .finish
 }

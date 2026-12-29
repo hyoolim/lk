@@ -768,7 +768,20 @@ static lk_scope_t *find_rescue(lk_vm_t *vm) {
         args->receiver = LK_OBJ(scope);
         args->returnto = scope->returnto;
         args->func = rescue;
-        return call_func(vm, vm->currscope, func, args);
+
+        if (!LK_OBJ_ISCFUNC(LK_OBJ(func)))
+            return call_func(vm, scope, func, args);
+
+        // One in C is done right away. This takes what it gives, and ends without running anything
+        lk_scope_t *result = lk_scope_new(vm);
+
+        result->first = scope->first;
+        result->next = NULL;
+        result->returnto = scope->returnto;
+        result->caller = args->caller;
+        args->caller = args->returnto = result;
+        vm->currscope = args;
+        return call_func(vm, result, func, args);
     }
 
     return NULL;

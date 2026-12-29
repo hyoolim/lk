@@ -2,7 +2,7 @@
 
 ## Build
 
-You need a C compiler, CMake and Ninja. Link builds on Linux and macOS.
+You need a C compiler, CMake and Ninja. Link builds on Linux and macOS. For web requests it also needs the development files of libcurl, which come with macOS. On Ubuntu that's `libcurl4-openssl-dev`.
 
 ```sh
 make                         # builds build/debug/lk

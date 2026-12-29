@@ -6,7 +6,7 @@ The library is partly built into the interpreter and partly written in Link, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Range](#range) · [Comparable](#comparable)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record` and `one_of` are in [Types](types.md), and `Scope`, `Mirror`, `Link` and `Core` in [Scopes](scopes.md).
 
@@ -385,6 +385,42 @@ one.nextFloat < 1.0                 # => True
 ```
 
 `nextInteger` is any 32-bit number, also below 0. `nextFloat` is from 0 to 1. Without a seed, `new` picks one, which is in `seed`.
+
+## Web
+
+Requests to web servers. A recorded program has [its own words](record-and-replay.md#web-requests) for this.
+
+```
+reply := Web.fetch('https://example.com/')
+reply.ok?                           # => True
+reply.body                          # the page
+
+Web.fetch(Web.Request {
+    url = 'https://example.com/orders', method = 'POST', body = 'two teas'
+    headers = [['Content-Type', 'text/plain']]
+})
+```
+
+`Web.fetch` waits for the reply, at most 30 seconds. It follows up to 5 redirects.
+
+| `Request` has | |
+| --- | --- |
+| `url` | Starts with `https://` or `http://`. Letters outside of English and spaces have to be written as in `%20`, see `Web.encode` |
+| `method` | `'GET'` unless you say otherwise. Also `POST`, `PUT`, `PATCH`, `DELETE` and `HEAD` |
+| `headers` | A list of lists with a name and a value |
+| `body` | A string |
+
+| `Reply` has | |
+| --- | --- |
+| `ok?` | Whether it worked, which is a status from 200 to 299 |
+| `status` | Such as 200 or 404. 0 if there was no reply |
+| `problem` | Why there was no reply, or `Nil`. Not raised as an error |
+| `body` | A string |
+| `headers`, `header(name)` | All of them, or the value of one. Names are in lower case |
+
+`Web.encode(text)` writes text the way it has to be in an address.
+
+This uses [libcurl](https://curl.se/libcurl/). If its development files weren't there when Link was built, `Web.fetch` raises an error that says so.
 
 ## Socket
 

@@ -13,6 +13,12 @@
 # Prints the drawing (see draw.lk), and then done, or stopped with what's
 # wrong. What stopped it is left out of the recording. The recording is
 # in the file /saved after every command but look.
+#
+# A program can use fetch if the recording has web lines with sites. For
+# each request it prints a line with fetch, a number, the method, the
+# address, and the headers and body as they are in a recording. All but
+# the number are written like in an address. The page sends it, unless
+# the command stopped, and does a reply step when the answer is there.
 include('draw.lk')
 Global.Live := { folder, saved |
     include(folder ++ '/languages/app.lk')
@@ -26,7 +32,12 @@ Global.Live := { folder, saved |
     settled := ''
     typed := []
 
-    title := { s | Replay.title(s.kind, s.name, s.time) }
+    title := { s | Replay.step_text(s) }
+
+    # The step that's running, and the number of the last request. That
+    # one never goes back, so a late reply can't get to another request
+    doing := Nil
+    last_number := 0
     settle := { s | typed.each { t | settled ++= title(t) }; typed = []; settled ++= title(s) }
     note := { s |
         s.kind == 'enter' ? {
@@ -36,7 +47,7 @@ Global.Live := { folder, saved |
         } ! { settle(s) }
     }
     kept := { list |
-        settled = Replay.header(recording.program, code, recording.seed)
+        settled = Replay.header(recording.program, code, recording.seed, recording.access)
         typed = []
         list.each { s | note(s) }
     }
@@ -49,20 +60,63 @@ Global.Live := { folder, saved |
 
     print := { text | write(text) }
 
+    # Requests get their reply from the recording while the steps are done
+    # again, and only leave after that. If there's just a start, the
+    # program runs for the first time
+    make_web := { list |
+        is_replay := list.size > 1 || (list.at(0).asks.size > 0)
+        missing := Nil
+        access := recording.access
+        saved_web := Replay.saved_web(steps_of(list, access)) { request |
+            missing = missing ||| Web.request_line(request)
+            raise('There is no saved reply for ' ++ Web.request_line(request))
+        }
+        send := { request | is_replay ? { saved_web.send(request) } ! { ask(request) } }
+        SCOPE
+    }
+    steps_of := { steps, access | SCOPE }
+    ask := { request |
+        block := Web.request_block(request)
+        text := Web.request_line(request) ++ Newline ++ block
+        text.find('{secret:', 0).nil? ? Nil ! { raise('A page has no place to keep a secret, so this only works with lk record') }
+        last_number += 1
+        a := Replay.asked(last_number, Web.request_line(request))
+        block.size == 0 ? Nil ! { (block % Newline).each { l | a.lines.push!(l) } }
+        doing.asks.push!(a)
+        print("fetch\t" ++ last_number.toString ++ "\t" ++ request.method ++ "\t" ++ Web.encode(request.url) ++ "\t" ++ Web.encode(block) ++ Newline)
+        last_number
+    }
+    web := Nil
+
+    # Requests from before the steps were done again
+    stale := []
+    number_of := { s | Replay.word(s.name).toInteger }
+
     # Does all the steps in a new world, and returns it
     play := { list, text |
         world := Nil
+        doing = list.at(0)
+        list.each { s | s.asks.each { a | a.number > last_number ? { last_number = a.number } } }
+        web = recording.access.nil? ? Nil ! { make_web(list) }
         last := list.size - 1
         0.to(last).each { i |
             s := list.at(i)
             Drawing.is_last = i == last
             error := Replay.attempt {
-                i == 0 ? { world = Replay.start(recording.seed, s.time, text, _retrieve('print'), _retrieve('make_language')) } !
+                i == 0 ? { world = Replay.start(recording.seed, s.time, text, _retrieve('print'), _retrieve('make_language'), web) } !
                     { check(world, s); world.step(s) }
+            }
+            web.nil? ? Nil ! {
+                web.missing.nil? ? Nil ! { raise(Replay.not_saved('The program', web.missing, web.saved_web)) }
             }
             error.nil? ? Nil ! {
                 raise(i == 0 ? error ! { error ++ ', at step ' ++ i.toString ++ ' of ' ++ last.toString ++ ': ' ++ s.name })
             }
+        }
+        stale = []
+        web.nil? ? Nil ! {
+            web.is_replay ? { stale = world.unanswered }
+            web.is_replay = False
         }
         world
     }
@@ -78,6 +132,25 @@ Global.Live := { folder, saved |
         code = text
         kept(list)
     }
+
+    # Nobody waits for replies that hadn't come when a page was closed, so
+    # the program hears that they won't
+    interrupt := { |
+        stale.each { n |
+            s := Replay.step('reply', n.toString ++ ' failed The page was closed before the reply came', session.time)
+            once {
+                rescue { e | use(read_back(), code); raise(e) }
+                perform(s)
+            }
+        }
+    }
+    perform := { s |
+        Drawing.is_last = True
+        doing = s
+        check(session, s)
+        session.step(s)
+        note(s)
+    }
     read_back := { |
         copy := Replay.parse(settled ++ (typed.map { t | title(t) } ->join))
         copy.steps
@@ -87,31 +160,59 @@ Global.Live := { folder, saved |
     command += { kind : 'open', rest, text |
         recording = Replay.parse(text)
         use(recording.steps, recording.code)
+        interrupt()
     }
     command += { kind : 'merge', rest, text |
         since := rest.toNumber
         mine := read_back().keep { s | s.kind != 'start' && (s.time > since) }
         recording = Replay.parse(text)
         all := recording.steps
+
+        # Both may have used the same numbers for requests
+        by := 0
+        all.each { s | s.asks.each { a | a.number > by ? { by = a.number } } }
+        moved := []
+        mine.each { s | s.asks.each { a | moved.push!(a.number); a.number += by } }
+        mine.each { s |
+            s.kind == 'reply' ? {
+                n := number_of(s)
+                moved.has?(n) ? { s.name = (n + by).toString ++ s.name.offset(n.toString.size) }
+            }
+        }
         mine.each { m |
             i := all.size
             while(i > 1 && (all.at(i - 1).time > m.time)) { i -= 1 }
             all.insert!(i, m)
         }
         use(all, recording.code)
+        interrupt()
     }
     command += { kind : 'code', rest, text | use(read_back(), text) }
-    command += { kind : 'clear', rest, text | use(read_back().at(0, 1), code) }
+    command += { kind : 'clear', rest, text | 
+        start := read_back().at(0)
+        use([Replay.step('start', '', start.time)], code)
+    }
     command += { kind : 'undo', rest, text |
         list := read_back()
         i := list.size - 1
-        while(i > 0 && (list.at(i).kind == 'enter')) { i -= 1 }
-        i > 0 ? { list.remove!(i) }
+        while(i > 0 && (['enter', 'reply'].has?(list.at(i).kind))) { i -= 1 }
+        i > 0 ? {
+            gone := list.at(i).asks.map { a | a.number }
+            list.remove!(i)
+            list = list.reject { s |
+                s.kind == 'reply' ? {
+                    is_gone := gone.has?(number_of(s))
+                    is_gone ? { s.asks.each { a | gone.push!(a.number) } }
+                    is_gone
+                } ! False
+            }
+        }
         use(list, code)
     }
     command += { kind : 'look', rest, text | play(read_back().at(0, rest.toInteger + 1), code) }
     command += { kind : 'do', rest, text |
-        text = (text % Newline).first
+        lines := text % Newline
+        text = lines.first
         kind_of := Replay.word(text)
         after := text.offset(kind_of.size + 1)
         time := Replay.word(after)
@@ -120,9 +221,12 @@ Global.Live := { folder, saved |
 
         # The clock of a device can go back
         at < session.time ? { s = Replay.step(kind_of, s.name, session.time) }
-        Drawing.is_last = True
-        error := Replay.attempt { check(session, s); session.step(s) }
-        error.nil? ? { note(s) } ! {
+        kind_of == 'reply' ? {
+            lines.rest.each { l | l.startsWith('    ') ? { s.lines.push!(l.offset(4)) } }
+            session.unanswered.has?(number_of(s)) ? Nil ! { raise('Nothing waits for this reply anymore') }
+        }
+        error := Replay.attempt { perform(s) }
+        error.nil? ? Nil ! {
             use(read_back(), code)
             raise(error)
         }

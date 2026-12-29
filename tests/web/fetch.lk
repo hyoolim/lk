@@ -1,0 +1,60 @@
+# Runs in a folder of its own, where SITE is the address of the test server
+Tester := Object.new
+Tester.count := 0
+test := { name, actual, expected |
+    Tester.count += 1
+    actual == expected ? Nil ! { raise(name ++ ': expected ' ++ expected.toCode ++ ' but got ' ++ actual.toCode) }
+}
+fails := { name, expected, block |
+    message := attempt(block)
+    message.nil? ? { raise(name ++ ' worked') }
+    message.find(expected, 0).nil? ? { raise(name ++ ': ' ++ message) }
+    Tester.count += 1
+}
+attempt := { block | rescue { e | e.message }; block(); Nil }
+get := { path | Web.fetch('SITE' ++ path) }
+
+test('status', get('/nope').status, 404)
+test('not ok', get('/nope').ok?, False)
+test('body', get('/slow?name=tea&seconds=0').body, 'tea')
+test('ok', get('/slow?name=tea&seconds=0').ok?, True)
+test('header', get('/echo').header('X-RAW'), '/echo')
+test('no header', get('/echo').header('x-none'), Nil)
+test('bytes stay the same', get('/odd').body.size, 47)
+reply := Web.fetch(Web.Request { url = 'SITE/echo?a=1#part', method = 'PUT', body = "one\ntwo", headers = [['Authorization', 'mine']] })
+['"method": "PUT"', '"path": "/echo?a=1"', '"authorization": "mine"', '"body": "one\\ntwo"', '"type": "text/plain;charset=UTF-8"'].each { part |
+    test('sends ' ++ part, reply.body.find(part, 0).nil?, False)
+}
+test('head', Web.fetch(Web.Request { url = 'SITE/echo', method = 'HEAD' }).body, '')
+test('no server', Web.fetch('http://127.0.0.1:1/').ok?, False)
+test('hangs up', get('/hang-up').problem.nil?, False)
+
+# Redirects
+to := { path, status, method | Web.fetch(Web.Request { url = 'SITE/redirect?to=' ++ path ++ '&status=' ++ status, method = method }) }
+test('redirect', to('/echo', '302', 'GET').ok?, True)
+test('a redirect of a POST is a GET', to('/echo', '302', 'POST').body.find('"GET"', 0).nil?, False)
+test('or stays a POST', to('/echo', '307', 'POST').body.find('"POST"', 0).nil?, False)
+test('redirect in circles', get('/redirect?to=/redirect%3Fto%3D/redirect%253Fto%253D/redirect%25253Fto%25253D/redirect%2525253Fto%2525253D/redirect%252525253Fto%252525253D/echo').problem, 'It redirects too many times')
+test('redirect to a file', to('file:///etc/passwd', '302', 'GET').ok?, False)
+
+# Addresses that others might read in another way
+['example.com', 'file:///etc/passwd', 'https://', 'https://a@b.com/', 'https://a.com\\@b.com/', 'https://a.com:80:90/',
+    'https://a.com:x/', 'https://a.com/a b', "https://a.com/\nb", 'https://[::1]/', 'https://é.com/'].each { url |
+    test('refuses ' ++ url, attempt { | Web.site(url) } .nil?, False)
+}
+test('site', Web.site('HTTPS://Example.com:443/a?b'), 'https://example.com')
+test('site with a port', Web.site('http://example.com:8080?b'), 'http://example.com:8080')
+with := { headers | Web.fetch(Web.Request { url = 'SITE/echo', headers = headers }) }
+fails('two headers in one', 'cannot be sent') { with([['a', "b\r\nc: d"]]) }
+fails('a name with a space', 'Cannot send a header') { with([['a b', 'c']]) }
+fails('host', 'follows from the request') { with([['Host', 'other.com']]) }
+fails('a header without a value', 'has a name and a value') { with([['a']]) }
+fails('a GET with a body', 'cannot have a body') { Web.fetch(Web.Request { url = 'SITE/echo', body = 'x' }) }
+fails('unknown method', 'one of') { Web.Request { url = 'SITE', method = 'TRACE' } }
+
+# As text and back
+request := Web.Request { url = 'https://a.com/', method = 'POST', headers = [['Accept', 'a: b']], body = "\n\na\n" }
+again := Web.copy(request)
+test('request as text', again.body ++ again.url ++ again.method ++ again.headers.at(0).join, "\n\na\nhttps://a.com/POSTaccepta: b")
+test('encode', Web.encode("a b/é\n%"), 'a%20b%2F%C3%A9%0A%25')
+writeLine('Web: Ran ', Tester.count, ' tests')

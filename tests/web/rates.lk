@@ -1,0 +1,22 @@
+# Prices in other money. SITE is replaced by the address of the test server
+shown := []
+note := { text | shown.push!(text); writeLine(shown.join(' ')) }
+ask := { name, seconds | fetch('SITE/slow?name=' ++ name ++ '&seconds=' ++ seconds) { r | note(r.body) } }
+
+on('both') { ask('late', '0.6'); ask('early', '0.1') }
+on('count') { fetch('SITE/count') { r | note(r.body ++ '/' ++ random(1000).toString ++ '/' ++ now.toString) } }
+on('odd') { fetch('SITE/odd') { r | write(r.body) } }
+on('missing') { fetch('SITE/nope') { r | note(r.ok? ? 'found' ! { 'missing ' ++ r.status.toString }) } }
+on('broken') { fetch('SITE/hang-up') { r | note(r.problem) } }
+on('luck') { note(random(1000).toString) }
+on('login') {
+    request := Request {
+        url = 'SITE/echo?key=' ++ secret('SHOP_KEY'), method = 'POST', body = 'buy ' ++ secret('SHOP_KEY')
+        headers = [['Authorization', 'Bearer ' ++ secret('SHOP_KEY')]]
+    }
+    fetch(request) { r | writeLine(r.body, r.header('X-Raw'), r.header('set-cookie')) }
+}
+on('elsewhere') { fetch('https://example.org/') { r | note(r.body) } }
+on('moved') { fetch('SITE/redirect?to=/count') { r | note(r.body) } }
+on('lured') { fetch('SITE/redirect?to=http://localhost:1/') { r | note(r.problem) } }
+on('typed') { text | fetch(Request { url = 'SITE/echo', headers = [['Authorization', text]] }) { r | note(r.body) } }

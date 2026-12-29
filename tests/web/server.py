@@ -1,0 +1,62 @@
+"""A web server for the tests. Prints its port, and writes a line to a file for every request that it gets."""
+import json
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlsplit
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def answer(self, status, body=b"", headers=()):
+        self.send_response(status)
+        for name, value in (*headers, ("Access-Control-Allow-Origin", "*"), ("Content-Length", str(len(body)))):
+            self.send_header(name, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def handle_any(self):
+        url = urlsplit(self.path)
+        query = parse_qs(url.query)
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        with open(sys.argv[1], "a") as log:
+            log.write(f"{self.command} {self.path} {self.headers.get('Authorization', '-')} {body.decode('latin-1')}\n")
+
+        if url.path == "/slow":
+            time.sleep(float(query["seconds"][0]))
+            self.answer(200, query["name"][0].encode())
+        elif url.path == "/echo":
+            told = {
+                "method": self.command,
+                "path": unquote(self.path),
+                "authorization": self.headers.get("Authorization"),
+                "type": self.headers.get("Content-Type"),
+                "body": body.decode("latin-1"),
+            }
+            self.answer(200, json.dumps(told).encode(), [("X-Raw", self.path), ("Set-Cookie", "session=cookie-value")])
+        elif url.path == "/count":
+            Handler.count = getattr(Handler, "count", 0) + 1
+            self.answer(200, str(Handler.count).encode())
+        elif url.path == "/redirect":
+            self.answer(int(query.get("status", ["302"])[0]), b"", [("Location", query["to"][0])])
+        elif url.path == "/odd":
+            self.answer(200, b"\n\n> not output\nclick 5 fake\n    four\r\n\ttab \xc3\xa9\n\n")
+        elif url.path == "/hang-up":
+            self.close_connection = True
+        else:
+            self.answer(404, b"Nothing here")
+
+    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = handle_any
+
+    def do_OPTIONS(self):
+        self.answer(204, b"", [("Access-Control-Allow-Headers", "*"), ("Access-Control-Allow-Methods", "*")])
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+print(server.server_port, flush=True)
+server.serve_forever()

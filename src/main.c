@@ -13,6 +13,12 @@ int main(int argc, const char **argv) {
     lk_object_set(LK_OBJ(vm->t_dl), "paths", LK_OBJ(libpaths));
     vec_ptr_insert(VEC(libpaths), 0, lk_str_new_from_cstr(vm, LK_INSTALL_PATH "/lib/lk"));
 
+    // Extensions are next to the executable until they're installed. A name without a path was found in PATH
+    const char *slash = strrchr(argv[0], '/');
+
+    if (slash != NULL)
+        lk_object_set(LK_OBJ(vm->t_dl), "home", LK_OBJ(lk_str_new_from_data(vm, argv[0], (int)(slash - argv[0]))));
+
     for (; i < argc; i++) {
         if (argv[i][0] != '-') {
             break;

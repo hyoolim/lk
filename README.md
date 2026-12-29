@@ -4,7 +4,7 @@ Link (`.lk`) is a systems language currently in early development. It is dynamic
 
 ## Building
 
-Requires CMake and Ninja.
+Requires CMake and Ninja. Web requests also need the development files of libcurl.
 
 ```sh
 make        # configure + build
@@ -306,6 +306,8 @@ write, writeLine
 A replay stops at a click that the changed code has no `on` for. The recording is plain text, and holds the code and everything you typed.
 
 What `every` does isn't saved, because it follows from the times of the clicks. It catches up just before each click, and at the end.
+
+With `lk record --web api.example.com shop.lk` the program can also use `fetch`. The replies are in the recording, so a replay never contacts a server. See [Web requests](docs/record-and-replay.md#web-requests).
 
 The playground in `playground/` does this in a browser, with buttons you can press and numbers you can drag. `playground/build.sh <folder>` builds it, and needs Emscripten and Python 3. Its examples show how a program can bring its own words, such as `page` or `server`.
 

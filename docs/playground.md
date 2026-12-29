@@ -8,6 +8,7 @@ The playground runs Link in a browser. You press buttons and drag numbers in the
 - [Drawing](#drawing)
 - [Adding a language](#adding-a-language)
 - [The expense tracker](#the-expense-tracker)
+- [Web requests](#web-requests)
 
 ## Build it
 
@@ -15,7 +16,7 @@ The playground runs Link in a browser. You press buttons and drag numbers in the
 playground/build.sh path/to/folder
 ```
 
-This needs [Emscripten](https://emscripten.org) and Python 3. It writes `index.html`, `expenses.html` and `link.js`, which is the interpreter as WebAssembly. Serve the folder with any web server, such as `python3 -m http.server`.
+This needs [Emscripten](https://emscripten.org) and Python 3. It writes `index.html`, `expenses.html`, `rates.html` with its `web.js`, and `link.js`, which is the interpreter as WebAssembly. Serve the folder with any web server, such as `python3 -m http.server`.
 
 The Link side can be tested without a browser. `make test` does that, by running `playground/main.lk` and `playground/live.lk` with the normal `lk`.
 
@@ -131,3 +132,15 @@ page {
 | `title`, `heading`, `note`, `strong`, `problem`, `price` | Text |
 | `form`, `fields`, `field`, `choice`, `submit`, `button`, `set_button` | Input |
 | `months`, `meter`, `day_line`, `item` | Totals and lists |
+
+## Web requests
+
+`playground/examples/rates.lk` shows what an amount is in other money, with rates from a server. Its page, `rates.html`, is the smallest one around `live.lk`.
+
+The program uses the same [`fetch`](record-and-replay.md#web-requests) as with `lk record`. Link prints a `fetch` line for each request, `playground/web.js` sends it with the browser's own `fetch`, and the answer comes back as a `reply` step. Opening a recording again uses the replies in it, and sends nothing.
+
+- The recording needs a `web` line for each site, and the page has a list of its own in `SITES`. Both have to allow it.
+- The server has to allow pages from other sites to ask (CORS), or the browser refuses.
+- The place where the page is published has to allow it too. Pages published on claude.ai can't reach other sites, so this one only works on a server of your own.
+- `secret` doesn't work, since a page has no safe place for one.
+- Only pages around `live.lk` can do this, not the examples in `index.html`.

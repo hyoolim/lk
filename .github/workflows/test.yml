@@ -25,7 +25,7 @@ jobs:
       CC: ${{ matrix.cc }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install Ninja
-        run: ${{ runner.os == 'macOS' && 'command -v ninja || brew install ninja' || 'sudo apt-get update && sudo apt-get install -y ninja-build' }}
+      - name: Install Ninja and libcurl
+        run: ${{ runner.os == 'macOS' && 'command -v ninja || brew install ninja' || 'sudo apt-get update && sudo apt-get install -y ninja-build libcurl4-openssl-dev' }}
       - run: make build PRESET=${{ matrix.preset }}
       - run: make test PRESET=${{ matrix.preset }}

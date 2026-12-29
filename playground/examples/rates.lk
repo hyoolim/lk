@@ -1,0 +1,56 @@
+# What an amount is in other money, with the latest rates
+Money_names := ['EUR', 'GBP', 'JPY', 'KRW']
+amount := input('amount', '100')
+rates := Map.new
+from := ''
+state := 'Loading'
+
+# Returns what's between two texts, or Nil
+between := { text, before, after |
+  start := text.find(before, 0)
+  start.nil? ? Nil ! {
+    rest := text.offset(start + before.size)
+    end := rest.find(after, 0)
+    end.nil? ? Nil ! { rest.at(0, end) }
+  }
+}
+
+load := { |
+  state = 'Loading'
+  fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=' ++ Money_names.join(',')) { reply |
+    reply.ok? ? {
+      Money_names.each { name |
+        rate := between(reply.body, '"' ++ name ++ '":', ',}'.toCharacterSet)
+        rate.nil? ? Nil ! { rates.set!(name, rate.toNumber) }
+      }
+      from = between(reply.body, '"date":"', '"') ||| ''
+      state = 'Rates of ' ++ from
+    } ! {
+      state = 'No new rates: ' ++ (reply.problem ||| ('the server answered ' ++ reply.status.toString))
+    }
+  }
+}
+load()
+on('again') { load() }
+
+page {
+  columns {
+    part {
+      title('US dollars in other money')
+      form('again') {
+        field(amount, 'Dollars', 'decimal')
+        submit('Get new rates')
+      }
+      note(state)
+    }
+    part {
+      dollars := amount.text.toNumber
+      dollars.nil? ? { problem('Enter an amount, such as 4.50') } ! {
+        Money_names.each { name |
+          rate := rates.at(name)
+          rate.nil? ? Nil ! { heading((dollars * rate).toString(0, 2) ++ ' ' ++ name) }
+        }
+      }
+    }
+  }
+}

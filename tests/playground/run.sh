@@ -100,4 +100,59 @@ live 'text	\$1,800.00 left' open clear
 # Adds what was done here to what another device saved
 live 'text	\$1,783.65 left' open type2 add merge
 [ "$(grep -c '^click' saved)" = 3 ] || { echo 'FAILED: lost a click in a merge'; exit 1; }
+
+# Requests of a page. It sends them itself, and does a step with each reply
+program() {
+    printf 'gibo 1\nprogram a.lk\nseed 1\nweb https://example.com\ncode\n'
+    printf "    got := []\n    ask := { p | fetch('https://example.com/' ++ p) { r | got.push!(r.problem ||| r.body) } }\n"
+    printf "    ask('first')\n    on('more') { ask('more') }\n    page { got.each { g | note(g) } }\n"
+}
+{ echo open; program; echo 'start 100'; } >web
+printf 'do\nreply 101 1 200\n    a: b\n    \n    one\n' >reply1
+printf 'do\nclick 102 more' >more
+printf 'do\nreply 103 2 200\n    a: b\n    \n    two\n' >reply2
+printf 'do\nreply 104 3 200\n    a: b\n    \n    three\n' >reply3
+live 'fetch	1	GET	https%3A%2F%2Fexample.com%2Ffirst	$' web
+live 'text	one' web reply1
+live 'text	two' web reply1 more reply2
+live 'stopped	Nothing waits for this reply' web reply1 reply1
+
+# Another reply to a click that was taken back, or to a number that's used again, isn't mixed up
+live 'stopped	Nothing waits for this reply' web more undo reply2
+live 'fetch	3	' web more undo more
+live 'text	three' web more undo more reply3
+live 'done' web reply1 more reply2 undo
+grep -q '^reply .* 2 ' saved && { echo 'FAILED: kept the reply of a click that was taken back'; exit 1; }
+
+# Opening it again uses the replies, and says which ones never came
+"$lk" -l "$lib" live.lk web reply1 more reply2 >out 2>&1
+{ echo open; cat saved; } >again
+live 'text	two' again
+grep -q '^fetch' out && { echo 'FAILED: asked again for what was saved'; exit 1; }
+"$lk" -l "$lib" live.lk web reply1 more >out 2>&1
+{ echo open; cat saved; } >again
+live 'text	The page was closed before the reply came' again
+{ echo code; program | sed -n 's/^    //p' | sed "s/ask('more')/ask('less')/"; } >less
+live 'stopped	The program asks for GET https://example.com/less, and there is no saved reply' web reply1 more reply2 less
+{ echo code; program | sed -n 's/^    //p' | sed 's/note(g)/strong(g)/'; } >strong
+live 'text	two' web reply1 more reply2 strong
+{ echo code; program | sed -n 's/^    //p' | sed "s/^page {/page { ask('drawing');/"; } >drawing
+live 'stopped	Use fetch at the start' web drawing
+
+# Two devices can use the same number
+{ echo 'merge 100.5'; program; printf "start 100\nask 1 GET https://example.com/first\nreply 100.2 1 200\n    a: b\n    \n    one\nclick 101.5 more\nask 2 GET https://example.com/more\nreply 101.6 2 200\n    a: b\n    \n    other\n"; } >merge2
+live 'text	two' web reply1 more reply2 merge2
+live 'text	other' web reply1 more reply2 merge2
+
+# The currency rates, which come from a server
+{
+    printf 'open\ngibo 1\nprogram rates.lk\nseed 1\nweb https://api.frankfurter.dev\ncode\n'
+    sed 's/^/    /' "$playground/examples/rates.lk"
+    echo 'start 100'
+} >rates
+printf 'do\nreply 101 1 200\n    a: b\n    \n    {"amount":1.0,"base":"USD","date":"2026-12-28","rates":{"EUR":0.5,"GBP":0.25,"JPY":150.5,"KRW":1400}}' >answer
+printf 'do\nreply 101 1 failed no network\n' >nothing
+live 'text	140000.00 KRW' rates answer
+live 'text	Rates of 2026-12-28' rates answer
+live 'text	No new rates: no network' rates nothing
 echo 'Playground: all passed'

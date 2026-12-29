@@ -4,6 +4,7 @@ Link can save everything that reaches a program from outside, and run it again w
 
 - [From the command line](#from-the-command-line)
 - [Words in a recorded program](#words-in-a-recorded-program)
+- [Web requests](#web-requests)
 - [What makes a replay the same](#what-makes-a-replay-the-same)
 - [The recording](#the-recording)
 - [When a replay stops](#when-a-replay-stops)
@@ -48,11 +49,71 @@ The program runs in a [sealed world](scopes.md#sealed-worlds) with `Core` and th
 
 There's nothing else, so the program can't read a file or ask for the real time.
 
+## Web requests
+
+A recorded program can't use the web unless you name the sites it may reach:
+
+```sh
+lk record --web api.example.com shop.lk
+```
+
+It gets `fetch` then. The reply comes later, so what to do with it goes in a block:
+
+```
+on('rates') {
+    fetch('https://api.example.com/rates') { reply |
+        writeLine(reply.ok? ? reply.body ! 'No rates today')
+    }
+}
+```
+
+| Word | What it does |
+| --- | --- |
+| `fetch(address) { reply \| ... }` | Asks for an address, and runs the block when the reply is there. `now` and `random` in the block belong to the reply |
+| `fetch(Request { ... }) { reply \| ... }` | The same with a method, headers or a body. [Web](library.md#web) lists what a `Request` and a `Reply` have |
+| `secret('NAME')` | Stands for a password or token |
+
+The block also runs if something goes wrong, with what it was in `reply.problem`. Replies run in the order in which they arrive, which can be another one than that of the requests. Requests can't be made while drawing, in an `after` or `page`.
+
+`--web` can be used more than once. It means `https` on the usual port, unless you write something like `http://localhost:8080`. A request or redirect to any other site is refused. At Ctrl-D, `lk record` waits for the replies that are still on their way, but sends nothing new.
+
+**In a replay, nothing is sent.** A request gets the reply that's in the recording, so nothing is bought twice, and it works without a network.
+
+| Changed code | What happens |
+| --- | --- |
+| Asks for the same thing | It gets the saved reply, also if it asks earlier or later than before |
+| Doesn't ask anymore | The reply is left out |
+| Asks for something else, or more often | The replay stops, since there's no saved reply |
+
+### Secrets
+
+Put a password or token in the environment, and pass its name:
+
+```sh
+SHOP_KEY=... lk record --web api.example.com --secret SHOP_KEY shop.lk
+```
+
+```
+fetch(Request {
+    url = 'https://api.example.com/orders'
+    headers = [['Authorization', 'Bearer ' ++ secret('SHOP_KEY')]]
+}) { reply | writeLine(reply.body) }
+```
+
+The program and the recording only get the text `{secret:SHOP_KEY}`. The value takes its place when the request leaves, and is taken out again if it's in the reply or in something you type. A replay doesn't need it.
+
+- With more than one site, say which one it's for: `--secret SHOP_KEY@api.example.com`. It isn't sent to others.
+- `Authorization`, `Cookie`, `X-Api-Key` and similar headers have to use `secret`. So do parts of an address such as `token=` and `api_key=`.
+- Cookies that a server sets are left out of replies.
+
+**What Link can't know is a secret is saved.** That includes a new token in the body of a reply, a password you type without naming it, and anything private in a reply. Look at a recording before you share it.
+
 ## What makes a replay the same
 
 - **Time stands still during a step.** `now` comes from the recording.
 - **Every click has its own random numbers.** Asking for more of them in one click doesn't change what the next click gets.
 - **Timers aren't saved.** What `every` does follows from the times of the clicks. It catches up just before each click, and at the end.
+- **Replies come from the recording**, at the time they arrived. Their random numbers don't change what clicks get.
 - **Object numbers are counted.** `_id` starts from 1 instead of using addresses in memory.
 
 With the code from the recording, a replay also checks that every step prints the same as before.
@@ -81,11 +142,16 @@ end 1798505322.508681
 | --- | --- |
 | `gibo 1` | The version of the format |
 | `program`, `seed` | The name of the program, and where its random numbers start |
+| `web site` | A site that the program may reach |
+| `secret name site` | The name of a secret, without its value |
 | `code` | The program follows, indented by four spaces |
 | `start time` | The start of the program |
 | `click time name` | A click |
 | `enter time name=value` | Something typed or picked. Used by apps |
 | `run time code` | A line of code that ran inside the program. Used by the playground |
+| `ask number method address` | A web request that the step above made. Its headers, an empty line and its body follow, indented by four spaces |
+| `reply time number status` | The reply to the request with that number, with its headers and body in the same way |
+| `reply time number failed why` | There was no reply |
 | `end time` | The end |
 | `> text` | A line that the step above printed |
 | `\| text` | The same for a line that wasn't finished |
@@ -98,6 +164,7 @@ It has everything you typed, so look at it before you share it.
 | Reason | What to do |
 | --- | --- |
 | The changed code has no `on` for a click. The message lists the ones it has | Bring it back, or record again |
+| The changed code makes a web request that has no saved reply. The message shows it | Record again |
 | The changed code raises an error. The message has the line | Fix it and replay again |
 | The same code did something else | The recording was edited, or it's a bug in Link. The first line that differs is shown |
 
@@ -127,12 +194,33 @@ session.has?('down')        # => False
 | `click(name, time)` | A click. Runs the timers before it first |
 | `enter(text, time)` | Something like `'amount=4.50'` |
 | `run(code, time)` | Runs code inside the program |
+| `reply(number, reply, time)` | The reply to a web request |
+| `unanswered` | The numbers of requests without a reply |
 | `end(time)`, `wait(time)` | Runs the timers up to then |
 | `step(step)` | Does a step from a recording |
 | `has?(name)`, `knows?(name)` | Whether there's an `on` for it. `knows?` also accepts `name=text` |
 | `names` | Every name with an `on` |
 
 For recordings there's `Replay.parse(text)`, which returns one with `program`, `seed`, `code` and `steps`, and `Replay.again(recording, name, code, out) { step | ... }`, which replays it and returns what stopped it, or `Nil`. The block runs before each step.
+
+### Web requests from Link
+
+A sixth argument to `Replay.start` lets the program use `fetch`. It's a scope with `access` and `send`. `send` gets each `Request` and returns a number for it, and the reply goes to the session's `reply` later, with that number:
+
+```link
+sent := []
+make_web := { |
+    access := Web.access(['https://example.com'], [])
+    send := { request | sent.push!(request.url); sent.size }
+    SCOPE
+}
+code := "fetch('https://example.com/tea') { r | writeLine(r.body) }"
+shop := Replay.start(1, 100, code, _retrieve('out'), { host | host.none }, make_web())
+printed.clear!
+shop.reply(1, Web.Reply { status = 200, body = '4.50' }, 101)
+printed.join                # => "4.50\n"
+sent                        # => ['https://example.com/tea']
+```
 
 ### Adding words
 

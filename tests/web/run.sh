@@ -1,0 +1,162 @@
+#!/bin/sh
+# Tests web requests, and recording and replaying them, with a server on this computer. Needs python3
+# Usage: run.sh path/to/lk path/to/stdlib
+here=$(cd "$(dirname "$0")" && pwd)
+lk=$1
+lib=$2
+dir=$(mktemp -d)
+cd "$dir" || exit 1
+unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY
+python3 "$here/server.py" log >port &
+server=$!
+trap 'kill $server 2>/dev/null; rm -rf "$dir"' EXIT
+tries=0
+until [ -s port ]; do
+    tries=$((tries + 1))
+    [ $tries -lt 100 ] || { echo 'FAILED: the server did not start'; exit 1; }
+    sleep 0.1
+done
+site=http://127.0.0.1:$(cat port)
+touch out err log
+sed "s#SITE#$site#g" "$here/rates.lk" >rates.lk
+
+fail() {
+    echo "FAILED: $name: $1"
+    cat out err
+    exit 1
+}
+
+# Usage: record name input options...
+record() {
+    name=$1
+    input=$2
+    shift 2
+    rm -f ./*.gibo
+    printf "$input" | "$lk" -l "$lib" record "$@" rates.lk >out 2>err
+    got=$?
+}
+
+# Usage: replay name want arguments...
+replay() {
+    name=$1
+    want=$2
+    shift 2
+    "$lk" -l "$lib" replay "$@" >out 2>err </dev/null
+    got=$?
+    [ "$got" = "$want" ] || fail "exit $got instead of $want"
+}
+
+has() {
+    grep -qF -- "$1" "$2" || fail "no \"$1\" in $2"
+}
+
+requests() {
+    wc -l <log | tr -d ' '
+}
+
+# Without recording
+name=fetch
+sed "s#SITE#$site#g" "$here/fetch.lk" >fetch.lk
+"$lk" -l "$lib" fetch.lk >out 2>err || fail 'stopped'
+has 'Web: Ran' out
+
+# Replies arrive in another order than the requests, and stay with their own block
+record 'out of order' 'luck\nboth\n' --web "$site"
+[ $got = 0 ] || fail 'stopped'
+[ "$(grep '^reply' rates.gibo | cut -d' ' -f3 | tr '\n' ' ')" = '2 1 ' ] || fail 'wrong order'
+has 'early late' out
+
+# Also while it waits for the next click
+name='while waiting'
+rm -f ./*.gibo
+{ printf 'both\n'; sleep 0.9; printf 'luck\n'; } | "$lk" -l "$lib" record --web "$site" rates.lk >out 2>err || fail stopped
+[ "$(grep -E '^(reply|click)' rates.gibo | cut -d' ' -f1 | tr '\n' ' ')" = 'click reply reply click ' ] || fail 'wrong order'
+
+# A replay does the same and sends nothing. The count would be higher if it did
+export SHOP_KEY='s3cr/t"k+&ey'
+record everything 'count\ncount\nodd\nmissing\nbroken\nlogin\nmoved\nlured\nluck\n' --web "$site" --secret SHOP_KEY
+[ $got = 0 ] || fail 'stopped'
+has 'missing 404' out
+has 'It redirects to http://localhost:1, which this program may not reach' out
+has 'click 5 fake' out
+cp out live
+before=$(requests)
+unset SHOP_KEY
+replay 'same code' 0 rates.gibo
+cmp -s live out || fail 'printed something else'
+has 'the same as recorded' err
+[ "$(requests)" = "$before" ] || fail 'it contacted the server'
+
+# The server got the secret, and the recording and the program didn't
+name=secrets
+has 'POST /echo?key=s3cr%2Ft%22k%2B%26ey Bearer s3cr/t"k+&ey buy s3cr/t"k+&ey' log
+grep -qF -e 's3cr' -e 'cookie-value' rates.gibo live && fail 'the recording has a secret'
+has 'Bearer {secret:SHOP_KEY}' live
+has 'authorization: Bearer {secret:SHOP_KEY}' rates.gibo
+
+# Changed code gets the saved replies, or stops when there's none
+sed "s/write(r.body)/write('odd')/; s/'missing '/'gone '/" rates.lk >words.lk
+replay 'changed words' 0 rates.gibo words.lk
+has 'gone 404' out
+sed "s#/count'#/count?new=1'#" rates.lk >other.lk
+replay 'another request' 1 rates.gibo other.lk
+has "Replay stopped at click 1 of" err
+has "other.lk asks for GET $site/count?new=1, and there is no saved reply for that. The recording has: GET $site/count," err
+sed "s#^on('count') {#on('count') { rescue { e | 1 }; #; s#/count'#/count?new=1'#" rates.lk >quiet.lk
+replay 'a rescued one' 1 rates.gibo quiet.lk
+has 'there is no saved reply for that' err
+sed "s#^on('luck') {#on('luck') { fetch('SITE/count') { r | 1 }; #; s#SITE#$site#" rates.lk >again.lk
+replay 'one more' 1 rates.gibo again.lk
+has 'It asks more often than before' err
+sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('broken') .*#on('broken') { 1 }#" rates.lk >fewer.lk
+replay 'fewer requests' 0 rates.gibo fewer.lk
+[ "$(tail -n 1 live | grep -o '[0-9]*$')" = "$(tail -n 1 out | grep -o '[0-9]*$')" ] || fail 'other random numbers'
+[ "$(requests)" = "$before" ] || fail 'it contacted the server'
+
+# Asking later than before gets the reply that's already there
+record later 'missing\nluck\n' --web "$site"
+sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('luck') .*#on('luck') { fetch('$site/nope') { r | writeLine('late ', r.status) } }#" rates.lk >late.lk
+replay 'later' 0 rates.gibo late.lk
+has 'late 404' out
+
+# What a program can't do
+export SHOP_KEY='s3cr/t"k+&ey'
+before=$(requests)
+record 'not allowed' 'elsewhere\n' --web "$site"
+[ $got = 1 ] || fail "exit $got"
+has 'This program may not reach https://example.org' err
+replay 'not allowed again' 0 rates.gibo
+record 'no web' 'count\n'
+has 'Unknown word fetch' err
+has 'lk record --web example.com' err
+record 'no secret' 'login\n' --web "$site"
+has 'There is no secret named SHOP_KEY' err
+record 'typed secret' 'typed=Bearer abc\n' --web "$site"
+has 'The header Authorization would be readable in the recording' err
+record 'secret for another site' 'login\n' --web "$site" --web example.com --secret SHOP_KEY@example.com
+has "The secret SHOP_KEY is for https://example.com, not for $site" err
+[ "$(requests)" = "$before" ] || fail 'it contacted the server'
+record 'typed the value' 'typed=Bearer s3cr/t"k+&ey\n' --web "$site" --secret SHOP_KEY
+[ $got = 0 ] || fail 'stopped'
+has 'typed=Bearer {secret:SHOP_KEY}' rates.gibo
+grep -qF s3cr rates.gibo && fail 'the recording has a secret'
+
+# Options
+record 'secret without a site' '' --secret SHOP_KEY
+has '--secret needs a --web' err
+record 'which site' '' --web "$site" --web example.com --secret SHOP_KEY
+has 'Say which site SHOP_KEY is for' err
+unset SHOP_KEY
+record 'no value' '' --web "$site" --secret SHOP_KEY
+has 'Set SHOP_KEY in the environment' err
+[ -f rates.gibo ] && fail 'made a recording'
+
+# A damaged recording
+record damaged 'count\n' --web "$site"
+sed 's/^ask 1 /ask x /' rates.gibo >bad.gibo
+replay damaged 1 bad.gibo
+has 'Cannot read line' err
+sed 's#^> \([0-9]*\)/#> 9\1/#' rates.gibo >edited.gibo
+replay edited 1 edited.gibo
+has 'The same code did something else' err
+echo 'Web: all passed'

@@ -5,10 +5,6 @@
 _Static_assert(offsetof(lk_obj_t, o) == 0, "lk_common must be first member of lk_obj_t for cfield offsets");
 
 // type
-static void close_dl(void *ptr) {
-    dlclose(ptr);
-}
-
 void lk_dl_type_init(lk_vm_t *vm) {
     vm->t_dl = lk_obj_alloc_type(vm->t_obj, sizeof(lk_obj_t));
 }
@@ -23,7 +19,8 @@ void lk_dl_init_with_path_and_func(lk_obj_t *self, lk_str_t *path, lk_str_t *fun
             void (*f)(lk_vm_t *vm);
         } func;
 
-        lk_obj_set_slot_by_cstr(self, "dl", NULL, LK_OBJ(lk_cptr_new(VM, dl, close_dl)));
+        // The types it adds outlive this object, so it's never closed
+        lk_obj_set_slot_by_cstr(self, "dl", NULL, LK_OBJ(lk_cptr_new(VM, dl, NULL)));
         func.p = dlsym(dl, vec_str_tocstr(VEC(funcname)));
 
         if (func.f != NULL) {

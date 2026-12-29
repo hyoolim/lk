@@ -11,6 +11,7 @@
 | Folder | What's in it |
 | --- | --- |
 | `src/`, `include/` | The interpreter. Each type has a file, such as `list.c` and `list.h` |
+| `src/ext/` | Parts that are only loaded when they're used. For now that's `web.c`, which needs libcurl |
 | `src/rt/` | Parts that know nothing about Link: hash tables, arrays, numbers, character sets and memory |
 | `stdlib/` | The part of the library that's written in Link. `Init.lk` is loaded first |
 | `stdlib/commands/` | The programs behind `lk record` and `lk replay` |
@@ -86,6 +87,8 @@ e := ExtensionExample.new(1, 2)
 writeLine(e.add)
 ```
 
+[`src/ext/web.c`](../src/ext/web.c) is one that keeps memory and connections of its own. CMake builds it next to `lk`, and [`stdlib/Web.lk`](../stdlib/Web.lk) loads it from there or from a library folder.
+
 `make stdlib` builds the extensions in `stdlib/` through `LibraryBuilder`. For now that's only MySQL. It needs the MySQL headers and uses linker flags for macOS, so it doesn't work on Linux.
 
 ## Tests
@@ -101,6 +104,7 @@ build/debug/lk -l stdlib tests/lang/list.lk
 | `tests/lang/` | The language and library, in Link |
 | `tests/unit/` | `src/rt/`, in C |
 | `tests/commands/` | `lk record` and `lk replay` |
+| `tests/web/` | Web requests, with a small server in Python on the same computer |
 | `tests/playground/` | The Link side of the playground |
 | `tests/examples/` | The programs in `extra/` |
 

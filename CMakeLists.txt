@@ -66,6 +66,22 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(lk m)
 endif()
 
+# Web requests (src/ext/web.c), which is only loaded by programs that make them
+find_package(CURL)
+if(CURL_FOUND)
+    add_library(lk-web MODULE src/ext/web.c)
+    target_include_directories(lk-web PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/rt
+    )
+    target_link_libraries(lk-web PRIVATE lk CURL::libcurl)
+    set_target_properties(lk-web PROPERTIES SUFFIX ".so")
+    install(TARGETS lk-web DESTINATION lib/lk)
+else()
+    message(STATUS "Building without web requests, which need the development files of libcurl")
+endif()
+
 # Build .lk stdlib libraries (equivalent to `make lib`)
 add_custom_target(stdlib
     COMMAND lk -l ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/buildlibs.lk
@@ -121,6 +137,13 @@ add_test(
     NAME commands
     COMMAND sh ${CMAKE_SOURCE_DIR}/tests/commands/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib
 )
+
+if(CURL_FOUND)
+    add_test(
+        NAME web
+        COMMAND sh ${CMAKE_SOURCE_DIR}/tests/web/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib
+    )
+endif()
 
 # Playground (the Link side of it)
 add_test(

@@ -34,6 +34,8 @@ Link is in early development and changes often. This is what's missing or surpri
 ## Library
 
 - **Unfinished methods:** `List.flatten`, `List.flatten!` and `String.format` return `Nil`. `Vector` can't be filled.
+- **There's no reader for JSON yet**, so take what you need out of a reply with `find` and `at`.
+- Web requests can't be stopped, send files, or keep a connection open. There's no web server. A reply can have up to 32 MB, and is there all at once.
 - Maps only take strings as keys, can't remove one, and aren't `Enumerable`.
 - Numbers don't have powers, roots, logarithms or trigonometry.
 - Ranges of characters don't work, since characters have no `succ`.
@@ -49,4 +51,5 @@ Link is in early development and changes often. This is what's missing or surpri
 ## Safety
 
 - A sealed world limits what code can reach, not how long it runs or how much memory it takes.
+- A recording has everything a server replied. Only the secrets that `lk record` was told about are taken out.
 - Link hasn't been reviewed by security experts, so don't rely on sealed worlds alone for code from strangers.

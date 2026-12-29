@@ -89,8 +89,9 @@ const answer=({out,saved:text,dead})=>{const job=busy;clearTimeout(job?.stop);bu
  job?.done(error);next()};
 
 // Reads the drawing, and then changes only what's different on the screen,
-// so what you're typing in stays as it is
-const read=out=>{const looks={},top={children:[]},open=[top];for(const l of out){const[word,...p]=l.split('\t');
+// so what you're typing in stays as it is. Link only says what a style is once,
+// so they're kept from one drawing to the next
+const looks={},read=out=>{const top={children:[]},open=[top];for(const l of out){const[word,...p]=l.split('\t');
  if(word==='look')looks[p[0]]=p[1];
  else if(word==='open'){const e={tag:p[1],css:looks[p[2]]||'',values:p.slice(3),children:[]};open.at(-1).children.push(e);open.push(e)}
  else if(word==='text')open.at(-1).children.push(p[0]??'');

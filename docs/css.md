@@ -181,7 +181,7 @@ With a block, `&` stands for the element with the style. What's in the block is 
 
 ## Names that are taken
 
-Inside of a style, the names of properties, states and functions win over your variables. Reading one by accident is an error that says so. It's the same as [in HTML](html.md#names-that-are-taken).
+Inside of a style, the names of properties, states and functions win over your variables. One on its own is still your variable, as in `gap = gap`. It's the same as [in HTML](html.md#names-that-are-taken).
 
 A misspelled property that happens to be the name of a variable around the style changes that variable instead.
 
@@ -195,7 +195,7 @@ CSS.problem('width', '12px')    # => Nil
 CSS.rules.keys.sort             # => ['counted', 'descriptions', 'everywhere', 'functions', 'properties', 'screens', 'shorthands', 'states', 'types', 'units']
 ```
 
-`HTML.rules` has the tables of HTML. Some rules of HTML aren't in a table but in code, such as that `img` needs `alt`.
+`HTML.rules` has the tables of HTML. Some rules of HTML aren't in a table but in code, such as which attributes go with which type of `input`.
 
 ## What's not checked
 

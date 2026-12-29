@@ -616,23 +616,18 @@ css.extend {
         copy
     }
 
-    # A mistake is in the program and not in here, so that's where the
-    # error is
-    here_file := RESOURCE.clone
-    fail := { message |
-        at := Mirror.of(SCOPE)
-        while(is_inner(at)) { at = at.caller }
-        at.raise(message)
-    }
-    is_inner := { at |
-        file := at.file
-        at.caller.nil? ? False ! { file.nil? ? True ! { file == here_file || (file.endsWith('Init.lk')) } }
-    }
-
-    # Reading the tables
-    words_in := { text | (text % ' ').reject { w | w.size == 0 } }
-    set_of := { list | set := Map.new; list.each { w | set.set!(w, True) }; set }
-    has := { set, name | set.at(name).nil? ->not? }
+    # What every language needs, such as raising an error where the
+    # mistake is
+    tools := Language.tools
+    words_in := tools@words_in
+    set_of := tools@set_of
+    has := tools@has
+    join_all := tools@join_all
+    or_similar := tools@or_similar
+    nearest := tools@nearest
+    variable := tools@variable
+    make_fail := tools@fail_outside
+    fail := make_fail(RESOURCE.clone)
 
     # The names in a row are in front of the first = and share the rest
     each_row := { table, block |
@@ -665,49 +660,6 @@ css.extend {
         hyphenated.at(word)
     }
     word_for := { name | name.replace('-', '_') }
-
-    # Words for errors
-    join_all := { list, last |
-        list.size < 2 ? { list.join } ! { list.limit(list.size - 1).join(', ') ++ ' ' ++ last ++ ' ' ++ list.last }
-    }
-
-    # How many letters are different, or limit if it's at least that
-    count_typos := { a, b, limit |
-        (a.size - b.size).abs >= limit ? { return(limit) }
-        before := []
-        0.to(b.size).each { j | before.push!(j) }
-        earlier := before
-        1.to(a.size).each { i |
-            row := [i]
-            c := a.at(i - 1)
-            b.size == 0 ? Nil ! { 1.to(b.size).each { j |
-                d := b.at(j - 1)
-                best := before.at(j - 1) + (c == d ? 0 ! 1)
-                before.at(j) + 1 < best ? { best = before.at(j) + 1 }
-                row.at(j - 1) + 1 < best ? { best = row.at(j - 1) + 1 }
-                i > 1 && (j > 1) ? {
-                    c == b.at(j - 2) && (a.at(i - 2) == d) && (earlier.at(j - 2) + 1 < best) ? { best = earlier.at(j - 2) + 1 }
-                }
-                row.push!(best)
-            } }
-            earlier = before
-            before = row
-        }
-        before.last < limit ? { before.last } ! limit
-    }
-    nearest := { word, list |
-        found := Nil
-        fewest := word.size > 4 ? 3 ! 2
-        word.size == 0 ? Nil ! { list.each { other |
-            typos := count_typos(word, other, fewest)
-            typos < fewest && (typos < word.size) ? { fewest = typos; found = other }
-        } }
-        found
-    }
-    or_similar := { word, list |
-        found := nearest(word, list)
-        found.nil? ? '' ! { '. Did you mean ' ++ found ++ '?' }
-    }
 
     #* The parts of a value. A function has parts of its own, and so does
        the group in its parentheses:
@@ -1708,6 +1660,13 @@ css.extend {
             fill(found, body)
             Nil
         }
+
+        # Without a block it's about a variable with that name
+        go_or_read := { at, word, mark, wrap, args |
+            args.size == 0 ? { variable(at, word) { | go_into(word, mark, wrap, Nil) } } ! {
+                go_into(word, mark, wrap, args.size == 1 ? { args.at(0) } ! Nil)
+            }
+        }
         make_words := { |
             _on_assign := { name, value | set_property(hyphenate(name), value); value }
 
@@ -1776,12 +1735,18 @@ css.extend {
         .words := { | words }
         mirror := Mirror.of(words)
         is_word := { word | mirror.get(word).nil?.not? }
-        kind_of_function.keys.each { name | mirror.define(word_for(name), { args... | call(name, args) }) }
+        kind_of_function.keys.each { name |
+            word := word_for(name)
+            mirror.define(word, { args... |
+                at := Mirror.of(SCOPE).caller
+                args.size == 0 && (name != 'blur') ? { variable(at, word) { | call(name, args) } } ! { call(name, args) }
+            })
+        }
         states := state_marks
         states.keys.each { name |
             word := word_for(name)
             mark := '&' ++ states.at(name) ++ name
-            mirror.define(word, { args... | go_into(word, mark, Nil, args.size == 1 ? { args.at(0) } ! Nil) })
+            mirror.define(word, { args... | go_or_read(Mirror.of(SCOPE).caller, word, mark, Nil, args) })
         }
         words_in(counted).each { name |
             word := word_for(name)
@@ -1796,7 +1761,7 @@ css.extend {
         screen_rules.keys.each { name |
             word := word_for(name)
             wrap := '@media ' ++ screen_rules.at(name)
-            mirror.define(word, { args... | go_into(word, Nil, wrap, args.size == 1 ? { args.at(0) } ! Nil) })
+            mirror.define(word, { args... | go_or_read(Mirror.of(SCOPE).caller, word, Nil, wrap, args) })
         }
 
         # These are only here to be assigned, instead of a variable with
@@ -1804,7 +1769,7 @@ css.extend {
         property_rules.keys.each { name |
             word := word_for(name)
             is_word(word) ? Nil ! {
-                mirror.define(word, { | fail(word ++ ' is a property here, so it can only be set, such as ' ++ word ++ " = 'inherit'. If it should be a variable, it needs another name here") })
+                mirror.define(word, { | variable(Mirror.of(SCOPE).caller, word) { | fail(word ++ ' is a property here, so it can only be set, such as ' ++ word ++ " = 'inherit'. If it should be a variable, it needs another name here") } })
             }
         }
         among := { body | Mirror.move_with(body, words) }

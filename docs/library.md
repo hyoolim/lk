@@ -670,6 +670,7 @@ Memory is cleaned up by itself. `GarbageCollector.pause!` and `resume!` turn tha
 | Name | What it is |
 | --- | --- |
 | `Replay` | Runs and records programs, see [Record and replay](record-and-replay.md#from-link) |
+| `Language` | Makes small languages that check themselves, see [Small languages](languages.md) |
 | `HTML` | Makes pages, and checks them against the HTML standard, see [HTML](html.md) |
 | `CSS` | Makes styles, and checks their properties and values, see [CSS](css.md) |
 | `LibraryBuilder` | Builds extensions, used by `make stdlib` |

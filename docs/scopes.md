@@ -103,7 +103,7 @@ total               # => 42
 
 ## Running blocks in other scopes
 
-`Mirror.with(block, scope)` runs a block with the names in the scope in front of everything the block already sees. This is the main tool for making a small language of your own:
+`Mirror.with(block, scope)` runs a block with the names in the scope in front of everything the block already sees. A small language of your own can start like this. For one that also checks what's written in it, see [Small languages](languages.md):
 
 ```link
 style := { body |

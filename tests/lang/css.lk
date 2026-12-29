@@ -57,8 +57,15 @@ css := { block |
 .test('other values', attempt { css { color = True } }, 'color cannot be True')
 .test('variable with the name of a property', attempt { css { padding = padding } },
     "padding is a property here, so it can only be set, such as padding = 'inherit'. If it should be a variable, it needs another name here")
+scale := 2
+.test('variable that has the name of a function', css { opacity = scale / 4 }, '.s1{opacity:0.5}')
 .test('argument of a function', attempt { CSS.light_dark('#fff', '#00') }, 'light_dark cannot have #00 in light_dark(#fff,. There it can be a color')
 .test('function that is not there', attempt { CSS.light_drk('#fff', '#000') }, 'CSS has no light_drk. Did you mean light_dark?')
+
+gap := 3.px
+dark := 'black'
+.test('variables that are around it', css { gap = gap; color = dark; dark { color = 'white' } },
+    '.s1{gap:3px;color:black}@media (prefers-color-scheme:dark){.s1{color:white}}')
 
 # Parts
 .test('state', css { color = 'red'; hover { color = 'blue' } }, '.s1{color:red}.s1:hover{color:blue}')

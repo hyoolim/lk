@@ -32,6 +32,7 @@ cd "$dir" || exit 1
 check bt '' "    line 14: a('calling a'; 'to die')"
 check buffer '' "'# Buffer: reads the '"
 check calendar '2024\n2\n' ' 25  26  27  28  29 '
+check compose '' 'service needs image or build'
 check csv '' '"this ""is a"" test",yeah!,baby'
 check datetime '' 'c date == b date: True'
 check echo 'hello\nq\n' 'hello'

@@ -157,6 +157,23 @@ HTML.extend {
         select | button? *
     '
 
+    # Which attributes go together, for an element or for every one
+    conditions := "
+        every | itemtype itemref needs itemscope; itemid needs itemtype
+        base | needs href or target
+        link | needs href or imagesrcset; needs rel or itemprop; rel not with itemprop
+        a | target download ping rel hreflang type referrerpolicy needs href
+        data | needs value
+        bdo | needs dir
+        img | needs src or srcset; sizes needs srcset; needs alt (Use alt = '' if it's only there for looks)
+        embed | needs src
+        object | needs data
+        track | needs src
+        map | needs name
+        area | target download ping rel hreflang type referrerpolicy alt needs href; href needs alt
+        meter | needs value
+    "
+
     # Attributes that every element has
     globals := 'accesskey autocapitalize autocorrect autofocus class contenteditable customelementregistry dir draggable enterkeyhint headingoffset headingreset hidden id inert inputmode is itemid itemprop itemref itemscope itemtype lang nonce popover role slot spellcheck style tabindex title translate writingsuggestions onauxclick onbeforeinput onbeforematch onbeforetoggle onblur oncancel oncanplay oncanplaythrough onchange onclick onclose oncommand oncontextlost oncontextmenu oncontextrestored oncopy oncuechange oncut ondblclick ondrag ondragend ondragenter ondragleave ondragover ondragstart ondrop ondurationchange onemptied onended onerror onfocus onformdata oninput oninvalid onkeydown onkeypress onkeyup onload onloadeddata onloadedmetadata onloadstart onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onpaste onpause onplay onplaying onprogress onratechange onreset onresize onscroll onscrollend onsecuritypolicyviolation onseeked onseeking onselect onslotchange onstalled onsubmit onsuspend ontimeupdate ontoggle onvolumechange onwaiting onwheel aria-activedescendant aria-atomic aria-autocomplete aria-braillelabel aria-brailleroledescription aria-busy aria-checked aria-colcount aria-colindex aria-colindextext aria-colspan aria-controls aria-current aria-describedby aria-description aria-details aria-disabled aria-errormessage aria-expanded aria-flowto aria-haspopup aria-hidden aria-invalid aria-keyshortcuts aria-label aria-labelledby aria-level aria-live aria-modal aria-multiline aria-multiselectable aria-orientation aria-owns aria-placeholder aria-posinset aria-pressed aria-readonly aria-relevant aria-required aria-roledescription aria-rowcount aria-rowindex aria-rowindextext aria-rowspan aria-selected aria-setsize aria-sort aria-valuemax aria-valuemin aria-valuenow aria-valuetext'
 
@@ -235,9 +252,6 @@ HTML.extend {
     # Elements that only have a start tag
     voids := 'area base br col embed hr img input link meta source track wbr'
 
-    # Attributes of something with a link that mean nothing without one
-    link_only := 'target download ping rel hreflang type referrerpolicy'
-
     # Links that can be in the body
     body_links := 'dns-prefetch modulepreload pingback preconnect prefetch preload stylesheet'
 
@@ -248,13 +262,13 @@ HTML.extend {
     rules := Map.new
     rules.set!('elements', elements)
     rules.set!('orders', orders)
+    rules.set!('conditions', conditions)
     rules.set!('globals', globals)
     rules.set!('kinds', kinds)
     rules.set!('input_types', input_types)
     rules.set!('autofill', autofill)
     rules.set!('permissions', permissions)
     rules.set!('voids', voids)
-    rules.set!('link_only', link_only)
     rules.set!('body_links', body_links)
     rules.set!('taken', taken)
     .rules := { |
@@ -263,28 +277,26 @@ HTML.extend {
         copy
     }
 
-    # A mistake is in the page and not in here, so that's where the error is
-    here_file := RESOURCE.clone
-    fail := { message |
-        at := Mirror.of(SCOPE)
-        while(is_inner(at)) { at = at.caller }
-        at.raise(message)
-    }
-    is_inner := { at |
-        file := at.file
-        at.caller.nil? ? False ! { file.nil? ? True ! { file == here_file || (file.endsWith('Init.lk')) } }
-    }
+    # What every language needs, such as raising an error where the
+    # mistake is in the page
+    tools := Language.tools
+    words_in := tools@words_in
+    set_of := tools@set_of
+    has := tools@has
+    join_all := tools@join_all
+    variable := tools@variable
+    read_conditions := tools@read_conditions
+    find_broken := tools@find_broken
+    make_fail := tools@fail_outside
+    fail := make_fail(RESOURCE.clone)
+
     # Reading the tables
-    words_in := { text | (text % ' ').reject { w | w.size == 0 } }
-    set_of := { list | set := Map.new; list.each { w | set.set!(w, True) }; set }
     rows_in := { table |
         (table % Newline).map { line | line.trim } .reject { line | line.size == 0 } .map { line |
             (line % '|').map { cell | cell.trim }
         }
     }
-    has := { set, name | set.at(name).nil? ->not? }
     voids = set_of(words_in(voids))
-    link_only = words_in(link_only)
     body_links = set_of(words_in(body_links))
     taken = set_of(words_in(taken))
     autofill = set_of(words_in(autofill))
@@ -325,6 +337,7 @@ HTML.extend {
             .attributes := read_attributes(.own_names)
             .order := Nil
             .is_void := has(voids, .tag)
+            .conditions := []
             .is_custom := False
             .is_open := False
         }
@@ -340,6 +353,10 @@ HTML.extend {
             [set_of(step.replace('?', '') % ','), is_single]
         }
     }
+
+    conditions_of := Map.new
+    rows_in(conditions).each { row | conditions_of.set!(row.at(0), read_conditions(row.at(1))) }
+    conditions_of.keys.each { tag | tag == 'every' ? Nil ! { all_elements.at(tag).conditions = conditions_of.at(tag) } }
 
     # Spaces and new lines are fine everywhere
     spaces := CharacterSet.new(' \n\r\t')
@@ -389,9 +406,6 @@ HTML.extend {
     }
 
     # Words for errors
-    join_all := { list, last |
-        list.size < 2 ? { list.join } ! { list.limit(list.size - 1).join(', ') ++ ' ' ++ last ++ ' ' ++ list.last }
-    }
     show_content := { node |
         content := node.content
         has(content_of(content), 'transparent') ? {
@@ -601,6 +615,10 @@ HTML.extend {
     cannot_have := { node, names, why |
         names.each { name | node.has(name) ? { fail(node.tag ++ ' cannot have ' ++ name ++ why) } }
     }
+    check_conditions := { node, conditions |
+        broken := find_broken(conditions, node.tag, node.values)
+        broken.nil? ? Nil ! { fail(broken) }
+    }
     text_of := { node | node.parts.map { part | part.is?(String) ? part ! { text_of(part) } } .join }
     has_only_text := { node, why |
         node.children.size > 0 ? { fail('Cannot put ' ++ node.children.at(0).tag ++ ' in ' ++ node.tag ++ why) }
@@ -612,13 +630,7 @@ HTML.extend {
     })
     finish.set!('head', { node | node.count('title') == 0 ? { fail('head needs title') } })
     finish.set!('title', { node | node.filled == 0 ? { fail('title needs text') } })
-    finish.set!('base', { node |
-        node.has('href') || (node.has('target')) ->not? ? { fail('base needs href or target') }
-    })
     finish.set!('link', { node |
-        node.has('href') || (node.has('imagesrcset')) ->not? ? { fail('link needs href') }
-        node.has('rel') || (node.has('itemprop')) ->not? ? { fail('link needs rel') }
-        node.has('rel') && (node.has('itemprop')) ? { fail('link can have either rel or itemprop, not both') }
         rels := words_in((node.get('rel') ||| '').lc)
         needs_rel := { name, allowed |
             node.has(name) && (rels.any? { r | allowed.has?(r) } .not?) ? { fail(name ++ ' of link needs rel to be ' ++ join_all(allowed, 'or')) }
@@ -668,11 +680,7 @@ HTML.extend {
     finish.set!('div', { node |
         node.parent.tag == 'dl' ? { check_groups(node) ? { fail('div in dl needs dt and dd') } }
     })
-    finish.set!('a', { node | only_with(node, link_only, 'href') })
     finish.set!('area', { node |
-        only_with(node, link_only, 'href')
-        only_with(node, ['alt'], 'href')
-        node.has('href') ? { needs(node, 'alt', ' with href') }
         shape := node.get('shape') ||| 'rect'
         shape == 'default' ? { cannot_have(node, ['coords'], ' with shape default') } ! { needs(node, 'coords', '') }
     })
@@ -707,9 +715,7 @@ HTML.extend {
         state == 'open' || (state == 'next') ? { fail('rp in ruby has to be on both sides of rt') }
         state == 'base' || (state == 'start') ? { fail('ruby needs an rt after what it is about') }
     })
-    finish.set!('data', { node | needs(node, 'value', '') })
     finish.set!('time', { node | node.has('datetime').not? ? { has_only_text(node, ' without datetime') } })
-    finish.set!('bdo', { node | needs(node, 'dir', '') })
     finish.set!('picture', { node | node.count('img') == 0 ? { fail('picture needs img') } })
     finish.set!('source', { node |
         node.parent.tag == 'picture' ? {
@@ -727,19 +733,12 @@ HTML.extend {
     finish.set!('video', _retrieve('check_media'))
     finish.set!('audio', _retrieve('check_media'))
     finish.set!('track', { node |
-        needs(node, 'src', '')
         (node.get('kind') ||| 'subtitles') == 'subtitles' ? { needs(node, 'srclang', ' for subtitles') }
     })
     finish.set!('img', { node |
-        node.has('src') || (node.has('srcset')) ->not? ? { fail('img needs src') }
-        only_with(node, ['sizes'], 'srcset')
         node.has('ismap') && (is_inside(node, 'a').not?) ? { fail('ismap of img needs an a around it') }
-        needs(node, 'alt', ". Use alt = '' if it's only there for looks")
     })
-    finish.set!('embed', { node | needs(node, 'src', '') })
-    finish.set!('object', { node | needs(node, 'data', '') })
     finish.set!('map', { node |
-        needs(node, 'name', '')
         check_word('name', 'map', node.get('name'))
         node.has('id') && (node.is('id', node.get('name')).not?) ? { fail('id and name of map have to be the same') }
     })
@@ -829,7 +828,7 @@ HTML.extend {
         node.has('max') && ((node.get('max') ||| '1').toNumber <= 0) ? { fail('max of progress has to be more than 0') }
         check_range(node, ['value'])
     })
-    finish.set!('meter', { node | needs(node, 'value', ''); check_range(node, ['value', 'low', 'high', 'optimum']) })
+    finish.set!('meter', { node | check_range(node, ['value', 'low', 'high', 'optimum']) })
     finish.set!('details', { node | node.count('summary') == 0 ? { fail('details needs summary') } })
     finish.set!('dialog', { node | cannot_have(node, ['tabindex'], '') })
     finish.set!('script', { node |
@@ -1122,10 +1121,9 @@ HTML.extend {
         }
         close := { node |
             node.parent.nil? ? Nil ! { check_interactive(node, node.parent.banned) }
-            node.has_rare ? {
-                only_with(node, ['itemtype', 'itemref'], 'itemscope')
-                only_with(node, ['itemid'], 'itemtype')
-            }
+            node.has_rare ? { check_conditions(node, conditions_of.at('every')) }
+            conditions := node.element.conditions
+            conditions.size > 0 ? { check_conditions(node, conditions) }
             check := finish.at(node.tag)
             finish.at(node.tag).nil? ? Nil ! { check(node) }
         }
@@ -1177,8 +1175,11 @@ HTML.extend {
         # The words that a page can use
         make_words := { |
             text := { values... |
+                at := Mirror.of(SCOPE).caller
+                values.size == 0 ? { return(variable(at, 'text') { |
+                    fail('text needs something to show. If text should be a variable, it needs another name here')
+                }) }
                 check_here('text')
-                values.size == 0 ? { fail('text needs something to show. If text should be a variable, it needs another name here') }
                 values.each { v | add_text(v) }
             }
             attribute := { name : String, value | set_attribute(name, value) }
@@ -1202,7 +1203,15 @@ HTML.extend {
         is_word := { name | mirror.get(name).nil?.not? }
         add_element := { element |
             elements.set!(element.tag, element)
-            mirror.define(element.tag.replace('-', '_'), { args... | put(element, args, Mirror.of(SCOPE).caller.line) })
+            word := element.tag.replace('-', '_')
+            make := { args... | put(element, args, Mirror.of(SCOPE).caller.line) }
+            element.is_void || element.is_custom ? { mirror.define(word, _retrieve('make')) } ! {
+                read := { |
+                    at := Mirror.of(SCOPE).caller
+                    variable(at, word) { | put(element, [], at.line) }
+                }
+                mirror.define(word, _retrieve('make') + _retrieve('read'))
+            }
         }
 
         # These are only here to be assigned, instead of a variable with
@@ -1210,7 +1219,7 @@ HTML.extend {
         add_attribute := { name |
             word := name.replace('-', '_')
             is_word(word) ? Nil ! {
-                mirror.define(word, { | fail(word ++ ' is an attribute here, so it can only be set, such as ' ++ word ++ " = 'x'. If it should be a variable, it needs another name here") })
+                mirror.define(word, { | variable(Mirror.of(SCOPE).caller, word) { | fail(word ++ ' is an attribute here, so it can only be set, such as ' ++ word ++ " = 'x'. If it should be a variable, it needs another name here") } })
             }
         }
         all_elements.keys.each { tag | tag == 'html' ? { elements.set!(tag, all_elements.at(tag)) } ! { add_element(all_elements.at(tag)) } }

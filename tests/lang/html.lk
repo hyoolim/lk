@@ -35,6 +35,9 @@ attempt := { block | rescue { e | e.message }; block(); 'no error' }
 .test('outside of an element', attempt { HTML.part { id = 'a' } }, 'Cannot set id outside of an element')
 .test('types of input', attempt { HTML.part { input { type = 'checkbox'; placeholder = 'a' } } }, 'input with type checkbox cannot have placeholder')
 .test('needed', attempt { HTML.part { img { src = 'a.png' } } }, "img needs alt. Use alt = '' if it's only there for looks")
+.test('one of two', attempt { HTML.page { head { title('a'); link { rel = 'icon' } }; body('') } }, 'link needs href or imagesrcset')
+.test('not both', attempt { HTML.page { head { title('a'); link { href = '/a'; rel = 'icon'; itemprop = 'b' } }; body('') } }, 'link can have either rel or itemprop, not both')
+.test('for every element', attempt { HTML.part { div { itemtype = 'a'; text('b') } } }, 'itemtype of div needs itemscope')
 .test('useless without another', attempt { HTML.part { a { target = '_blank' } } }, 'target of a needs href')
 
 # What can go where
@@ -131,7 +134,7 @@ tree := HTML.tree { p('Hi') { class = 'a' }; text('there') }
 .test('add in a', attempt { HTML.part { a { add(HTML.tree { div { button('') } }) } } }, 'Cannot put button anywhere inside a, since it is interactive')
 .test('add main', attempt { HTML.part { article { add(HTML.tree { div { main('') } }) } } }, 'Cannot put main inside article')
 .test('add a second caption', attempt { HTML.part { figure { figcaption('a'); add(HTML.tree { figcaption('b') }) } } }, 'Cannot put figcaption in part, which only takes flow content. It goes in figure')
-.test('add an id twice', attempt { with_id := HTML.tree { p { id = 'a' } }; HTML.part { add(with_id); add(with_id) } }, "The id 'a' on line 134 is already on line 134")
+.test('add an id twice', attempt { with_id := HTML.tree { p { id = 'a' } }; HTML.part { add(with_id); add(with_id) } }, "The id 'a' on line 137 is already on line 137")
 .test('add in details', attempt { HTML.part { details { add(tree); summary('') } } }, 'Cannot put summary after p in details')
 .test('add in template', attempt { with_id := HTML.tree { p { id = 'a' } }; HTML.part { template { add(with_id) }; add(with_id) } }, 'no error')
 
@@ -151,12 +154,23 @@ shop := 'Tea'
 count := 0
 .test('changing one', HTML.part { count = 5; p(count) }, '<p>5</p>')
 .test('it did change', count, 5)
-title := 'Tea'
-.test('variable with the name of an element', attempt { HTML.part { p(title) } },
+.test('element without anything', attempt { HTML.part { p(title) } },
     "title needs what's in it, such as title('') for nothing. If title should be a variable, it needs another name here")
-href := '/'
-.test('variable with the name of an attribute', attempt { HTML.part { a { href = href } } },
+.test('attribute without a value', attempt { HTML.part { a { href = href } } },
     "href is an attribute here, so it can only be set, such as href = 'x'. If it should be a variable, it needs another name here")
+text := 'more'
+.test('variable called text', HTML.part { p(text) }, '<p>more</p>')
+title := 'Tea'
+.test('variable with the name of an element', HTML.part { p(title) }, '<p>Tea</p>')
+href := '/'
+.test('variable with the name of an attribute', HTML.part { a { href = href; text(title) } }, '<a href="/">Tea</a>')
+.test('it stays the same', href, '/')
+summary := { | 'All of it' }
+.test('function with the name of an element', HTML.part { p(summary) }, '<p>All of it</p>')
+.test('what is built in does not count', attempt { HTML.part { input { type = type } } },
+    "type is an attribute here, so it can only be set, such as type = 'x'. If it should be a variable, it needs another name here")
+aside := Nil
+.test('variable with Nil', HTML.part { a { id = aside; text('a') } }, '<a>a</a>')
 .test('arguments win', HTML.part { ['a'].each { label | p(label) } }, '<p>a</p>')
 .test('Nil as text', attempt { HTML.part { p(Nil) } }, 'Cannot put Nil in p')
 .test('loop is still there', HTML.part { i := 0; loop { p(i); i += 1; i == 2 ? break } }, '<p>0</p><p>1</p>')

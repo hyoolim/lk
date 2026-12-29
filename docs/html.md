@@ -133,12 +133,15 @@ HTML.part { p { Mirror.with({ price(5) }, make()) } }     # => '<p><strong>$5</s
 
 ## Names that are taken
 
-Inside of a page, the names of elements and attributes win over your variables. Using one by accident is an error that says so:
+Inside of a page, the names of elements and attributes win over your variables. One on its own that would mean nothing there is still your variable:
 
 ```link
 title := 'Tea'
-HTML.part { h1(title) }     # Error: title needs what's in it, such as title('') for nothing. If title should be a variable, it needs another name here
+HTML.part { h1(title) }     # => '<h1>Tea</h1>'
+HTML.part { h1(summary) }   # Error: summary needs what's in it, such as summary('') for nothing. If summary should be a variable, it needs another name here
 ```
+
+`title('Tea')` is always the element, and `title = 'Tea'` the attribute. `br` and other elements that have nothing in them are always the element too. `width += 1` is an error if `width` is a variable outside of the page.
 
 Arguments of a block inside of the page are fine, as in `labels.each { label | p(label) }`.
 

@@ -74,7 +74,17 @@ has 'early late' out
 # Also while it waits for the next click
 name='while waiting'
 rm -f ./*.gibo
-{ printf 'both\n'; sleep 0.9; printf 'luck\n'; } | "$lk" -l "$lib" record --web "$site" rates.lk >out 2>err || fail stopped
+
+# Sends the next click once both replies are there, or after ten seconds without them
+wait_for_replies() {
+    tries=0
+    until [ "$(grep -c '^reply' rates.gibo 2>/dev/null)" = 2 ] || [ $tries = 100 ]; do
+        tries=$((tries + 1))
+        sleep 0.1
+    done
+}
+
+{ printf 'both\n'; wait_for_replies; printf 'luck\n'; } | "$lk" -l "$lib" record --web "$site" rates.lk >out 2>err || fail stopped
 [ "$(grep -E '^(reply|click)' rates.gibo | cut -d' ' -f1 | tr '\n' ' ')" = 'click reply reply click ' ] || fail 'wrong order'
 
 # A replay does the same and sends nothing. The count would be higher if it did

@@ -6,5 +6,33 @@ func1 := { x, args... --- args }
 .test('{ x, rest... --- } syntax #2', func1(1, 2, 3), [ 2, 3 ])
 empty := { a, b | }
 .test('function without any code', empty(1, 2), Nil)
+
+# What a function takes
+error := { block | rescue { e | e.message }; block(); 'no error' }
+parsed := { code | error { Link.parse(code).in(SCOPE) } }
+some := { a, b : Number, c : 5, d... | 1 }
+.test('how many arguments', [_retrieve('some').minimum_argument_size, _retrieve('some').maximum_argument_size > 1000], [3, True])
+.test('their names', _retrieve('some').signature.map { i | i.name }, ['a', 'b', 'c'])
+.test('their checks', [_retrieve('some').signature.at(1).check == Number, _retrieve('some').signature.at(2).check], [True, 5])
+.test('the last one', _retrieve('some').last_argument.name, 'd')
+few := { a, b | 1 }
+.test('no last one', [_retrieve('few').last_argument, _retrieve('few').maximum_argument_size], [Nil, 2])
+.test('unknown type', parsed('{ a : Zork | 1 }'), 'Cannot find Zork to check argument a')
+.test('unknown type with ?', parsed('{ a : Zork? | 1 }'), 'Cannot find Zork to check argument a')
+plain := 'Argument a can only be checked with the name of a type or a plain value'
+.test('code as a type', [parsed('{ a : (1 + 2) | 1 }'), parsed('{ a : list_of(Number) | 1 }')], [plain, plain])
+value := { a : -1 | 'minus' }
+value += { a : 'x' | 'x' }
+value += { a : 0cx | 'character' }
+value += { a : True | 'yes' }
+value += { a : 1.5 | 'half' }
+value += { a | 'other' }
+.test('values', [value(-1), value('x'), value(0cx), value(True), value(1.5), value(1), value('y'), value(False)], ['minus', 'x', 'character', 'yes', 'half', 'other', 'other', 'other'])
+.test('a case without a name', error { { a | 1 } += { a, b | 2 } }, 'Cannot add to the function without a slot')
+newer := { a | 1 }
+newer += { b | 3 }
+.test('the last one of the same', newer(0), 3)
+
+.test('a copy of a signature', _retrieve('few').signature.at(0).clone.name, 'a')
 .finish
 }

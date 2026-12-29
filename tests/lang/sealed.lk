@@ -168,5 +168,12 @@ moved := 'Cannot move a function from outside of this world'
 i := 0
 while(i < 300) { i += 1; run("t := []; 0.to(20).each { v | t.push!(greet(v.toString)) }; t.size") }
 .test('many worlds', run("greet('end')"), 'host only, end')
+
+# Each of the ways to change a type
+frozen_ones := ['reverse!', 'clear!', 'rest!', 'swap!(0, 0)', 'limit!(0)', 'offset!(0)', 'slice!(0, 0)', 'insert!(0, 1)', 'set!(0, 1)', 'remove!(0)', 'set!(0, 0, [1])', 'push!(1)']
+frozen_ones.each { code | .test('List.' ++ code, run('List.' ++ code), 'Cannot change something frozen') }
+['lc!', 'uc!', 'set!(0, 0ca)', "set!(0, 0, 'a')", 'reverse!'].each { code |
+    .test('String.' ++ code, run('String.' ++ code), 'Cannot change something frozen')
+}
 .finish
 }

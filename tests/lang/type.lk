@@ -231,5 +231,14 @@ run := { code | rescue { e | e.message }; Link.parse(code).in(Scope.sealed(words
 .test('+= in a world', run('t := paid; t += paid; [t.cents, paid.cents]'), [10, 5])
 .test('a program cannot assign for its caller', run('P := type { }; P.extend { .f := { | ._replace_read(5) } }; p := P { }; p.f'), 'Cannot assign the result without a variable')
 .test('mistakes in a world', run('f := { m : Money | m.cent }'), 'Money has no cent. Did you mean cents?')
+
+# Letters that changed places
+Box := type { width : Number, height : Number }
+box := Box { width = 1, height = 1 }
+.test('letters that changed places', [attempt { | box.wdith }, attempt { | box.hieght }], ['Box has no wdith. Did you mean width?', 'Box has no hieght. Did you mean height?'])
+.test('nothing like it', attempt { | box.something_else }, 'Box has no something_else. It has width, height')
+.test('fields without types', [attempt { type { a, b } }, attempt { type { a | b : Number } }], [only, only])
+.test('with on a type', attempt { | Box.with { width = 1 } }, 'Only a record can do this, and Box is a type')
+.test('a built-in type', attempt { | Integer = 5 }, 'Cannot assign to readonly slot Integer')
 .finish
 }

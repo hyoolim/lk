@@ -118,5 +118,8 @@ error { o.do { .x : Integer := 'a' } }
 .test('library that is not there', error { DynamicLibrary.new('/no-such-library.so', 'x') } .find('Cannot load a library: ', 0), 0)
 .test('sleep less than nothing', error { VirtualMachine.sleep(-1) }, 'Cannot sleep for less than nothing')
 .test('a killed command', VirtualMachine.system('sh', '-c', 'kill -9 $$'), 137)
+
+.test('a command without a name', error { VirtualMachine.system() }, 'Cannot run a command without a name')
+.test('an argument without its check', parse('{ a : , b | 1 }'), 'Cannot find expression after binary operator')
 .finish
 }

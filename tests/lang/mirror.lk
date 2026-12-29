@@ -115,5 +115,25 @@ reserved := { | rescue { e | e.message }; Mirror.of(fresh).define('SCOPE', 9) }
 blames := { | Mirror.of(SCOPE).caller.raise('your mistake') }
 blamed := { | rescue { e | e.message }; blames }
 .test('raise', blamed, 'your mistake')
+
+# Two scopes, and what's in them
+error := { block | rescue { e | e.message }; block(); 'no error' }
+scope_of := { n | a := n; SCOPE }
+one := scope_of(1)
+two := scope_of(2)
+Mirror.of(one).swap(two)
+.test('swap', [one.a, two.a], [2, 1])
+.test('shares? before', Mirror.of(one).shares?(two), False)
+Mirror.of(one).share(two)
+one.a = 7
+.test('share', [Mirror.of(one).shares?(two), one.a, two.a], [True, 7, 7])
+Mirror.of(two).put('a', 8)
+.test('put', two.a, 8)
+.test('get without a value', Mirror.of(two).get('zork'), Nil)
+.test('a mirror of nothing', error { Mirror.names }, 'Mirror has nothing to show without a scope, like in Mirror.of(SCOPE)')
+frozen := scope_of(1)
+Mirror.of(frozen).freeze
+.test('freeze', [Mirror.of(frozen).frozen?, error { frozen.a = 2 }, error { frozen.b := 2 }, frozen.a], [True, 'Cannot change a, which is frozen', 'Cannot define b in something frozen', 1])
+.test('not frozen', Mirror.of(one).frozen?, False)
 .finish
 }

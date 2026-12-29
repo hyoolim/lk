@@ -226,4 +226,41 @@ sleep 0.5
 grep -q woke err && fail 'sleep: too short'
 kill -9 $pid
 wait $pid 2>/dev/null
+
+# How a program ends, and what it gets
+printf 'write("half")\nVirtualMachine.exit(3)\nwrite("more")\n' >exit.lk
+check 'exit with a status' 3 exit.lk
+echo 'write("half"); VirtualMachine.exit; write("more")' >exit.lk
+check exit 0 exit.lk
+[ "$(cat out)" = half ] || fail 'exit: went on'
+echo 'writeLine(arguments.toCode)' >arguments.lk
+check arguments 0 arguments.lk -l 'two words' ''
+[ "$(cat out)" = "('-l'; 'two words'; '')" ] || fail arguments
+check 'an unknown option' 1 -z exit.lk
+has '-z is not a valid option' err
+check 'no file' 1
+has 'script file is required' err
+"$lk" -l >out 2>err && fail 'no directory after -l'
+name='no directory after -l'
+has '-l requires an argument' err
+
+# The plain report shows the code itself
+printf 'x := [1, 0cb, "c", { y | y.do(2) }] # note\nx.zork(1, [2.5])@at\n' >plain.lk
+"$lk" plain.lk >out 2>err && fail 'plain report'
+name='plain report'
+has '* line: 2' out
+has 'zork' out
+has '2.5' out
+printf 'a := { x, y | x.b }; [1, 0cb, "c", a@at, { z | 1 }] #* note *# .zork(1); 2\n' >plain.lk
+"$lk" plain.lk >out 2>err && fail 'plain report of many things'
+name='plain report of many things'
+has "'c'; a[] @at[]" out
+
+# Nothing to go back to
+echo 'return(1)' >outside.lk
+check 'return outside of a function' 1 outside.lk
+has 'Cannot return without a function to leave' err
+echo retry >outside.lk
+check 'retry outside of a function' 1 outside.lk
+has 'Cannot retry without a call to go back to' err
 echo 'Commands: all passed'

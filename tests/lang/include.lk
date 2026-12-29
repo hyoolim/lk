@@ -29,5 +29,17 @@ in_arguments.hello
 files := 1.to(20).map { i | outside := i; require('included.lk') }
 0.to(3000).each { i | files.at(i % 20).count(1); [i, i.toString] }
 .test('many files', files.map { f | f.around }, 1.to(20).toList)
+
+# From another directory
+clock := VirtualMachine._retrieve('seconds since epoch')
+folder := Directory.new('include-test-' ++ clock().toString)
+folder.create!
+File.new(folder.path ++ '/there.lk').do { .open('w'); .write('from_there := 5'); .close! }
+include('there.lk', folder.path ++ '/')
+.test('include from a directory', from_there, 5)
+.test('require from a directory', require('there.lk', folder.path ++ '/').from_there, 5)
+.test('require with the directory in the name', require(folder.path ++ '/there.lk').from_there, 5)
+File.new(folder.path ++ '/there.lk').delete!
+File.new(folder.path).delete!
 .finish
 }

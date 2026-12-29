@@ -12,5 +12,41 @@ firstId := first._id
 .test('_id stays', first._id, firstId)
 .test('== #1', first == first, True)
 .test('== #2', first == second, False)
+
+# Parents
+error := { block | rescue { e | e.message }; block(); 'no error' }
+A := Object.new
+B := A.new
+.test('parents', [B.parent == A, B.parents.size, B.parents.at(0) == A, Object.parents, Object.parent.nil?], [True, 1, True, [], True])
+.test('ancestors', [B.ancestors.size, B.ancestor?(A), B.ancestor?(Object), A.ancestor?(B)], [3, True, True, False])
+Left := Object.new.do { .x := 'left' }
+Right := Object.new.do { .x := 'right'; .y := 'y' }
+both := Object.new.also(Left).also(Right)
+.test('the last parent comes first', [both.x, both.y, both.is?(Left), both.is?(Right)], ['right', 'y', True, True])
+
+# Slots
+o := Object.new
+o.a := 1
+.test('twice', error { o.a := 2 }, 'Cannot redefine a')
+o._set_slot('a', 3)
+o._set_slot('b', 4)
+.test('_set_slot', [o.a, o.b], [3, 4])
+.test('_slots', o._slots.sort, ['_type', 'a', 'b'])
+o.n : Number := 1
+.test('a slot with a type', [error { o.n = 'x' }, o.n], ["n must be a Number, not 'x'", 1])
+o.n = 2
+.test('a value that fits', o.n, 2)
+o.n = Nil
+.test('no value', o.n, Nil)
+.test('= needs the slot', error { o.zork = 1 }, 'Cannot assign to undefined slot zork')
+.test('and not the one of a parent', error { B.new.do { SELF.zork = 1 } }, 'Cannot assign to undefined slot zork')
+
+# Import copies
+From := Object.new.do { .x := 1; .f := { | .x } }
+to := Object.new.do { .x := 2 }
+to.import(From)
+.test('import', [to.x, to.f], [1, 1])
+From.x = 5
+.test('import is a copy', [to.x, to.f], [1, 1])
 .finish
 }

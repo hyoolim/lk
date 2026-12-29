@@ -136,5 +136,32 @@ run := { code | rescue { e | e.message }; Link.parse(code).in(Scope.sealed(Core)
 .test('in a world', run('P := type { x : Number }; Ps := list_of(P); JSON.write(JSON.read(\'[{"x":1}]\', Ps))'), '[{"x":1}]')
 .test('from_json in a world', run("P := type { x : Number }; P.extend { .from_json := { v | P { x = v + 1 } } }; JSON.read('1', P).x"), 2)
 .test('cannot be changed there', run('JSON.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
+
+# Parts of characters and numbers
+json_error := { text | rescue { e | e.message.at(e.message.find(':', 0) + 2, 99) }; JSON.read(text); 'no error' }
+.test('large and small hex', JSON.read('"\\u00e9\\u00E9\\u004f\\u004F"'), 'ééOO')
+.test('not hex', [json_error('"\\u00g1"'), json_error('"\\u12"')], ['\\u needs four digits from 0 to f', '\\u needs four digits from 0 to f'])
+.test('unknown escape', json_error('"\\q"'), "there's no such character after a \\")
+half := 'this is only half of a character'
+.test('halves', [json_error('"\\ud83d\\u0041"'), json_error('"\\ude00"'), json_error('"\\ud83dx"')], [half, half, half])
+.test('numbers', [JSON.read('1e+2'), JSON.read('1E-2'), JSON.read('-0'), JSON.read('-1.5')], [100.0, 0.01, 0, -1.5])
+.test('not a number', [json_error('-x'), json_error('1.x'), json_error('1ex'), json_error('-')], ['expected a digit', 'expected a digit', 'expected a digit', 'it ends too early'])
+.test('no :', json_error('{"a" 1}'), 'expected :')
+.test('no name', json_error('{"a":1,}'), 'expected a name in double quotes')
+.test('part of a word', [json_error('nul'), json_error('truE')], ['expected a value', 'expected a value'])
+Hooked := type { a : Number }
+Hooked.extend { .to_json := { x | 1 } }
+takes := { | rescue { e | e.message }; JSON.write(Hooked { a = 1 }) }
+.test('to_json that takes arguments', takes(), "to_json of a Hooked can't take arguments")
+Plain := type { a : Number }
+Plain.from_json := 5
+no_function := { | rescue { e | e.message }; JSON.read('1', Plain) }
+.test('from_json that is not a function', no_function(), 'from_json must be a function')
+Shape := Object.with { .init! := { .v | }; .to_json := { | [1, .v] } }
+.test('to_json of an object', JSON.write(Shape.new(4)), '[1,4]')
+no_text := { v | rescue { e | e.message }; JSON.write(v) }
+.test('names that are not text', no_text(Map.new([[1, 2]])), 'Names in JSON have to be text, not 1')
+.test('an object', no_text(Object.new), 'Cannot write an Object as JSON')
+.test('empty ones and numbers', JSON.write([[], Map.new, '', 0.0, -1.5, 1e21]), '[[],{},"",0.0,-1.5,1e21]')
 .finish
 }

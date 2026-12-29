@@ -30,7 +30,7 @@ wrong := { text | attempt { JSON.read(text) } }
 .test('line', wrong("[1,\n 2,\n x]"), 'Cannot read JSON at line 3, column 2: expected a value')
 .test('comma at the end', wrong('[1,]'), 'Cannot read JSON at line 1, column 4: expected a value')
 .test('comma left out', wrong('{"a":1 "b":2}'), 'Cannot read JSON at line 1, column 8: expected , or }')
-.test('single quotes', wrong("{'a':1}"), 'Cannot read JSON at line 1, column 2: expected a name in double quotes')
+.test('single quotes', wrong("\{'a':1}"), 'Cannot read JSON at line 1, column 2: expected a name in double quotes')
 .test('more after it', wrong('1 2'), 'Cannot read JSON at line 1, column 3: expected nothing after the value')
 .test('same name twice', wrong('{"a":1,"a":2}'), 'Cannot read JSON at line 1, column 8: this name is already used in the same object')
 .test('half of a character', wrong('"\\ud83d"'), 'Cannot read JSON at line 1, column 2: this is only half of a character')
@@ -134,7 +134,7 @@ swap := { text | JSON.replace_strings(text) { s | s == 'k/A' ? 'S"' ! s } }
 # Worlds
 run := { code | rescue { e | e.message }; Link.parse(code).in(Scope.sealed(Core)) }
 .test('in a world', run('P := type { x : Number }; Ps := list_of(P); JSON.write(JSON.read(\'[{"x":1}]\', Ps))'), '[{"x":1}]')
-.test('from_json in a world', run("P := type { x : Number }; P.extend { .from_json := { v | P { x = v + 1 } } }; JSON.read('1', P).x"), 2)
+.test('from_json in a world', run("P := type \{ x : Number }; P.extend \{ .from_json := \{ v | P \{ x = v + 1 } } }; JSON.read('1', P).x"), 2)
 .test('cannot be changed there', run('JSON.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
 
 # Parts of characters and numbers

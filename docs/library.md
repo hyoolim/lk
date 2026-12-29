@@ -139,7 +139,7 @@ A string is a [Sequence](#sequence) of characters, and can change.
 | `has?(what)`, `count(what)` | Whether it's in there, and how often |
 | `before(separator)`, `after(separator)` | What's in front of or behind the first one. Without one, everything and nothing |
 | `words`, `lines` | A list of what's between spaces, or of the lines |
-| `format(values...)` | Puts each value in place of a `{}` |
+| `format(values...)` | Puts each value in place of a `{}`. Needs single quotes, since [double quotes](language.md#values-in-text) have the values right in the text |
 | `startsWith(text)`, `endsWith(text)` | |
 | `replace(from, to)`, `replace!` | Replaces all of them |
 | `trim`, `trimLeft`, `trimRight` and with `!` | Removes spaces, tabs and new lines |

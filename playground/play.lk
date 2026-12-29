@@ -262,7 +262,7 @@ play := { kept, args |
     # The recording can have code changes in it, and the last one is the code
     # that was there in the end
     code_of := { | last := steps.keep { s | s.kind == 'code' } .last; last.nil? ? { recording.code } ! { Replay.whole_lines(last.block) } }
-    code := is_edited ? { Replay.whole_lines(Replay.read_file(args.at(4))) } ! { code_of() }
+    code := is_edited ? { Replay.renew_code(Replay.whole_lines(Replay.read_file(args.at(4))), old_text) } ! { code_of() }
     from := 0
     skipped := []
     File.new(args.at(5)).exists? ? {

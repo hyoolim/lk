@@ -63,7 +63,7 @@ const $=id=>document.getElementById(id),KEY='link-expenses-1',now=()=>(Date.now(
 @@WARNINGS@@
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
 const PROGRAM=new DOMParser().parseFromString($('program').textContent,'text/html').documentElement.textContent;
-const recording=(code,steps)=>`gibo 1\nprogram expenses.lk\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
+const recording=(code,steps)=>`gibo 2\nprogram expenses.lk\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
 const zone=()=>`zone=${-new Date().getTimezoneOffset()*60}`;
 
 // Example expenses for the last six months, as if someone had saved them

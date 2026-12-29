@@ -217,7 +217,7 @@ language := { host |
     words()
 }
 game := Replay.start(1, 0, "port := 5
-on('more') { port += 1; show { server('a') { port = port } } }", { text | }, _retrieve('language'))
+on('more') \{ port += 1; show \{ server('a') \{ port = port } } }", { text | }, _retrieve('language'))
 game.click('more', 1)
 game.click('more', 1)
 .test('replay', trees.map { t | t.one('server').port }, [6, 7])

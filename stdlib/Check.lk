@@ -66,7 +66,7 @@ Check.extend {
             .has_steps := False
         }
     }
-    Param := Object.with { .init! := { .name, .type, .is_self, .is_rest | } }
+    Param := Object.with { .init! := { .name, .type, .is_self, .is_rest, .parts | } }
 
     # What a value is, as far as that's certain. The kinds are:
     #
@@ -175,7 +175,7 @@ Check.extend {
 
     # The words that lk record adds. The ones with SELF as their result
     # give something that isn't known.
-    recording_words := "
+    recording_words := '
         on := { name : String, action : Function | action() }
         on += { kind : Object, action : Function | action() }
         every := { seconds : Number, action : Function | action() }
@@ -190,7 +190,7 @@ Check.extend {
         secret := { name : String | SELF }
         fetch := { url : String, action : Function | action() }
         fetch += { request : Request, action : Function | action() }
-    "
+    '
 
     # What's in the built-in types
     slot_sets := Map.new
@@ -273,14 +273,18 @@ Check.extend {
         found.nil? ? '' ! { '. Did you mean ' ++ found ++ '?' }
     }
 
-    # The arguments in front of the | of a function
-    read_params := { code |
-        code.params.reject { p | p.kind == 'text' } .map { p |
-            is_typed := p.name == ':' && (p.args.nil?.not?)
-            name := is_typed ? { p.args.at(0).value } ! { p.name }
-            is_rest := name.nil? ? False ! { name.endsWith('...') }
-            Param.new(is_rest ? { name.limit(name.size - 3) } ! { name }, is_typed ? { p.args.at(1) } ! Nil, p.kind == 'self', is_rest)
-        }
+    # The arguments in front of the | of a function. One like [name, sum]
+    # has no name, and parts with the arguments in it
+    read_params := { code | code.params.reject { p | p.kind == 'text' } .map { p | read_param(p) } }
+    read_param := { p |
+        p.kind == 'list' ? { return(Param.new(Nil, Nil, False, False, p.args.map { v | read_param(v) })) }
+        is_typed := p.name == ':' && (p.args.nil?.not?)
+        name := is_typed ? { p.args.at(0).value } ! { p.name }
+        is_rest := name.nil? ? False ! { name.endsWith('...') }
+        Param.new(is_rest ? { name.limit(name.size - 3) } ! { name }, is_typed ? { p.args.at(1) } ! Nil, p.kind == 'self', is_rest, Nil)
+    }
+    show_params := { params |
+        params.map { p | p.parts.nil? ? { p.name ++ (p.is_rest ? '...' ! '') } ! { '[' ++ show_params(p.parts) ++ ']' } } .join(', ')
     }
 
     # A value that's written out, in a list, or Nil if it has to be worked out
@@ -492,12 +496,17 @@ Check.extend {
             c.modes := Map.new
             c.modes_from := 0
             c.is_busy := False
-            c.takes.each { p |
+            collect_params(c.takes, inner, c.line)
+            collect_all(c.body, inner)
+        }
+        collect_params := { params, inner, line |
+            params.each { p |
                 p.type.nil? ? Nil ! { collect(p.type, inner) }
+                p.parts.nil? ? Nil ! { collect_params(p.parts, inner, line) }
                 p.name.nil? ? Nil ! {
                     all_names.set!(p.name, True)
                     p.is_self ? { add_slot(p.name, Nil) } ! {
-                        d := Def.new(p.name, inner, c.line)
+                        d := Def.new(p.name, inner, line)
                         d.is_param = True
                         d.is_seen = True
                         d.type = p.type
@@ -506,7 +515,6 @@ Check.extend {
                     }
                 }
             }
-            collect_all(c.body, inner)
         }
         exits := set_of(['return', 'leave', 'rescue', 'retry', 'redo', 'break'])
         collect_bare := { c, name, args, place |
@@ -1065,10 +1073,14 @@ Check.extend {
         # Somewhere that isn't filled in right now
         lost := { at | at.nil? ? Nil ! { Filling.new(at.language, Nil) } }
         look_function := { c, at |
-            c.takes.each { p |
-                p.type.nil? ? Nil ! { look_type(p.type, c.place.parent) }
-            }
+            look_params(c.takes, c.place.parent)
             look_all(c.body, c.place, at)
+        }
+        look_params := { params, place |
+            params.each { p |
+                p.type.nil? ? Nil ! { look_type(p.type, place) }
+                p.parts.nil? ? Nil ! { look_params(p.parts, place) }
+            }
         }
         look_type := { c, place |
             code := c.kind == 'dot' && (c.name == '_maybe') ? { c.on } ! c
@@ -1522,8 +1534,8 @@ Check.extend {
             takes := code.takes
             is_open := takes.size > 0 ? { takes.last.is_rest } ! False
             count := is_open ? { takes.size - 1 } ! { takes.size }
-            checks := takes.limit(count).map { p | p.type.nil? ? Nil ! { [p.type, code.place.parent, p.name] } }
-            usage := name ++ (takes.size == 0 ? '' ! { '(' ++ takes.map { p | p.name ++ (p.is_rest ? '...' ! '') } .join(', ') ++ ')' })
+            checks := takes.limit(count).map { p | p.type.nil? && (p.parts.nil?) ? Nil ! { [p, code.place.parent] } }
+            usage := name ++ (takes.size == 0 ? '' ! { '(' ++ show_params(takes) ++ ')' })
             Case.new(count, is_open ? Nil ! count, checks, usage)
         }
         live_case := { f |
@@ -1681,10 +1693,36 @@ Check.extend {
                     check.size == 1 ? {
                         live_misfit(args.at(i), place, check) ? { return(name ++ ' takes ' ++ with_a(check.at(0)._CLASS) ++ ', not ' ++ describe(args.at(i), type_of(args.at(i), place))) }
                     } ! {
-                        problem := misfit(args.at(i), place, check.at(0), check.at(1))
-                        problem.nil? ? Nil ! { return(check.at(2) ++ ' in ' ++ name ++ ' must be ' ++ problem) }
+                        problem := param_misfit(args.at(i), place, check.at(0), check.at(1), name)
+                        problem.nil? ? Nil ! { return(problem) }
                     }
                 }
+            }
+            Nil
+        }
+        param_misfit := { value, place, p, type_place, name |
+            is_wrong := { problem | show_params([p]) ++ ' in ' ++ name ++ ' must be ' ++ problem }
+            p.parts.nil? ? {
+                problem := p.type.nil? ? Nil ! { misfit(value, place, p.type, type_place) }
+                return(problem.nil? ? Nil ! { is_wrong(problem) })
+            }
+
+            # [name, sum] only takes a list with as many items
+            value.kind == 'list' ? Nil ! {
+                is := type_of(value, place)
+                is.nil? ? { return(Nil) }
+                is_other := is.kind == 'record' || (is.kind == 'a' ? { is_plain(is.of) && (is.of ~= List ->not?) } ! False)
+                return(is_other ? { is_wrong('a List, not ' ++ describe(value, is)) } ! Nil)
+            }
+            value.args.any? { v | is_spread(v) } ? { return(Nil) }
+            parts := p.parts.reject { q | q.is_rest }
+            has_rest := parts.size < p.parts.size
+            value.args.size == parts.size || (has_rest && (value.args.size > parts.size)) ? Nil ! {
+                return(is_wrong('a List with ' ++ (has_rest ? 'at least ' ! '') ++ plural(parts.size, 'item') ++ ', not ' ++ plural(value.args.size, 'item')))
+            }
+            parts.each { i, q |
+                problem := param_misfit(value.args.at(i), place, q, type_place, name)
+                problem.nil? ? Nil ! { return(problem) }
             }
             Nil
         }

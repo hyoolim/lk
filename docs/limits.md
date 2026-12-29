@@ -12,7 +12,7 @@ Link is in early development and changes often. This is what's missing or surpri
 - **A multi-line comment can't be the first thing in a file**, since a first line with `#` is skipped.
 - **The result of a call can't be called right away.** Instead of `f(1)(2)`, write `g := f(1)` and `g(2)`.
 - **`break` only works in `loop`.**
-- There are no default arguments, no `super`, no `finally`, no declared return types, and no way to write a map.
+- There are no default arguments, no `super`, no `finally`, no declared return types, and no way to write a map. Only arguments can take a list apart, so there's no `[a, b] := list`.
 - Syntax errors only show up when the program gets to them. [`lk check`](check.md) reports them all before that.
 
 ## Comparing
@@ -23,7 +23,8 @@ Link is in early development and changes often. This is what's missing or surpri
 ## Text
 
 - **A character is one byte.** `'Zé'.size` is 3, and a position can fall in the middle of a letter. Upper and lower case only work for a to z. Printing, joining and comparing whole strings is fine.
-- `++` doesn't turn numbers into text. Use `format` or `join`.
+- `++` doesn't turn numbers into text. Use `"{name}: {sum}"`, `format` or `join`.
+- A value in a text can't have a format like `{sum: 2}`. Use `{sum.toString(0, 2)}`.
 
 ## Library
 

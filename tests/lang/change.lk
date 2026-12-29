@@ -19,7 +19,7 @@ fails := { block | rescue { e | e.message }; block(); 'worked' }
 
 shop := "price := 5
 total := 0
-on('buy') { total += price; writeLine(total) }
+on('buy') \{ total += price; writeLine(total) }
 "
 dear := shop.replace('price := 5', 'price := 9')
 rich := shop.replace('total := 0', 'total := 100')
@@ -32,56 +32,56 @@ session := started(shop) { t | Nil }
 session.click('buy', 101)
 session.change(rich, 102)
 .test('says what stayed', session.kept, ['total'])
-session.change("on('buy') { 1 }", 103)
+session.change("on('buy') \{ 1 }", 103)
 .test('a name that is gone', session.own_names, [])
 
 # Nothing is printed again, and what the start does isn't done to old values
 .test('the start is quiet', play("writeLine('open')
-on('a') { write('a') }", [["writeLine('open')
-on('a') { write('b') }"], 'a']), 'open b')
+on('a') \{ write('a') }", [["writeLine('open')
+on('a') \{ write('b') }"], 'a']), 'open b')
 listed := "l := []
 l.push!('x')
-on('add') { l.push!('y') }
-on('show') { writeLine(l.join) }
+on('add') \{ l.push!('y') }
+on('show') \{ writeLine(l.join) }
 "
 .test('a list that moved on', play(listed, ['add', [listed.replace("'x'", "'z'")], 'show']), 'xy')
 .test('a list that did not', play(listed, [[listed.replace("'x'", "'z'")], 'show']), 'z')
 
 # Records get the type with the same name, and stay the same for everyone
-basket := "Item := type { p : Number }
+basket := "Item := type \{ p : Number }
 items := []
 last := Nil
 undo := []
-on('add') { i := Item { p = items.size }; items.push!(i); last = i; undo.push! { | items.remove!(items.position(i)) } }
-tell := { i : Item | i.toString }
-on('show') { writeLine(items.map { i | tell(i) } ->join(' '), ' ', last.nil? || (items.size == 0) ? '' ! { last ~= items.last }) }
-on('undo') { f := [undo.pop!]; g := f.at(0); g() }
+on('add') \{ i := Item \{ p = items.size }; items.push!(i); last = i; undo.push! \{ | items.remove!(items.position(i)) } }
+tell := \{ i : Item | i.toString }
+on('show') \{ writeLine(items.map \{ i | tell(i) } ->join(' '), ' ', last.nil? || (items.size == 0) ? '' ! \{ last ~= items.last }) }
+on('undo') \{ f := [undo.pop!]; g := f.at(0); g() }
 "
 named := basket.replace('p : Number', "p : Number, name : String = 'tea'")
-.test('old records get a new field', play(basket, ['add', [named], 'add', 'show']), "Item { p = 0, name = 'tea' } Item { p = 1, name = 'tea' } True")
-.test('one record in two places', play(basket, ['add', [named], 'show']), "Item { p = 0, name = 'tea' } True")
+.test('old records get a new field', play(basket, ['add', [named], 'add', 'show']), "Item \{ p = 0, name = 'tea' } Item \{ p = 1, name = 'tea' } True")
+.test('one record in two places', play(basket, ['add', [named], 'show']), "Item \{ p = 0, name = 'tea' } True")
 .test('a new field without a value', fails { play(basket, ['add', [basket.replace('p : Number', 'p : Number, q : Number')]]) }, 'Item needs q')
 
 # Functions with variables of their own
-counter := "make := { | n := 0; { | n += 1; n } }
+counter := "make := \{ | n := 0; \{ | n += 1; n } }
 next := make()
-name := { | 'a' }
-on('go') { writeLine(next(), name()) }
-on('rename') { name = { | 'b' } }
+name := \{ | 'a' }
+on('go') \{ writeLine(next(), name()) }
+on('rename') \{ name = \{ | 'b' } }
 "
 .test('a function goes on counting', play(counter, ['go', 'go', [counter ++ 'x := 1'], 'go']), '1a 2a 3a')
 .test('a function that a step put there', play(counter, ['rename', [counter ++ 'x := 1'], 'go']), '1b')
 .test('a function nobody replaced', play(counter, ['go', [counter.replace("'a'", "'c'")], 'go']), '1a 2c')
-.test('an on inside an on', play("on('a') { on('b') { write('b') } }", ['a', ["on('a') { }"], 'b']), 'b')
+.test('an on inside an on', play("on('a') \{ on('b') \{ write('b') } }", ['a', ["on('a') \{ }"], 'b']), 'b')
 
 # Timers go on where they were
 clock := "n := 0
-every(3) { n += 1; writeLine(now, ':', n) }
-on('x') { }
+every(3) \{ n += 1; writeLine(now, ':', n) }
+on('x') \{ }
 "
 .test('timers', play(clock, ['x', 'x', [clock.replace("':'", "'-'")], 'x', 'x', 'x']), '103:1 106-2')
 .test('a new timer starts now', play(shop, ['buy', [shop ++ 'every(2) { writeLine(now) }'], 'buy', 'buy', 'buy']), '5 10 104 15 20')
-.test('a timer that is gone', play(clock, ['x', ["on('x') { }"], 'x', 'x', 'x']), '')
+.test('a timer that is gone', play(clock, ['x', ["on('x') \{ }"], 'x', 'x', 'x']), '')
 
 # If it can't start, nothing changes
 session = started(shop) { t | Nil }
@@ -99,7 +99,7 @@ make_web := { |
     SCOPE
 }
 asks := "got := ''
-fetch('https://x.com/a') { r | got = r.body }
+fetch('https://x.com/a') \{ r | got = r.body }
 "
 ask := { code | Replay.start(1, 100, code, { t | Nil }, { host | host.none }, make_web()) }
 session = ask(asks)
@@ -112,10 +112,10 @@ session.change(asks.replace('com/a', 'com/b'), 103)
 .test('the first reply still counts', session.host.get('got'), 'new a')
 
 # Actions
-notes := "Note := action { text : String }
+notes := 'Note := action { text : String }
 all := []
 on(Note) { n | all.push!(n) }
-"
+'
 session = started(notes) { t | Nil }
 session.act('Note {"text":"a"}', 101)
 session.change(notes.replace('text : String', "text : String, size : Integer = 3"), 102)
@@ -161,10 +161,10 @@ speaking := { host |
     say := { text | said.push!(text); Nil }
     SCOPE
 }
-session = Replay.start(1, 100, "say('one')\nsay('two')\non('a') { say('three') }\n", { t | Nil }, _retrieve('speaking'))
+session = Replay.start(1, 100, "say('one')\nsay('two')\non('a') \{ say('three') }\n", { t | Nil }, _retrieve('speaking'))
 session.click('a', 101)
 .test('said', said, ['one', 'two', 'three'])
-session.change("say('new')\non('a') { say('three') }\n", 102)
+session.change("say('new')\non('a') \{ say('three') }\n", 102)
 .test('said by the new code', said, ['new'])
 .test('only then', restarts, [True])
 .test('and not after', session.host.is_restarting(), False)

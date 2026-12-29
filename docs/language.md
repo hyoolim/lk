@@ -2,6 +2,7 @@
 
 - [Comments and lines](#comments-and-lines)
 - [Values](#values)
+- [Values in text](#values-in-text)
 - [Names](#names)
 - [Operators](#operators)
 - [Calling methods](#calling-methods)
@@ -34,13 +35,31 @@ If a file starts with `#`, its whole first line is skipped. That allows `#!/usr/
 | --- | --- |
 | `5`, `1_000`, `0xff` | `Integer`, exact up to 64 bits |
 | `5.0`, `1.5e-7`, `1e3` | `Float` |
-| `'text'`, `"text"` | `String`. Both kinds are the same. `\n`, `\r` and `\t` have a meaning, and a `\` in front of anything else gives that character |
+| `'text'`, `"{name}: {sum}"` | `String`. Only double quotes can have [values](#values-in-text) in them. `\n`, `\r` and `\t` have a meaning, and a `\` in front of anything else gives that character |
 | `0ca`, `0c\n` | `Character`, here `a` and a new line |
 | `[1, 2, 3]` | `List`. Items can also be separated by `;` or new lines |
 | `{ x \| x + 1 }` | `Function` |
 | `True`, `False`, `Nil` | The two booleans, and no value |
 
 There's no way to write a map, so make one with `Map.new`. See [Standard library](library.md#map).
+
+## Values in text
+
+In double quotes, what's between `{` and `}` is code, and its value goes into the text:
+
+```link
+name := 'Tea'
+sum := 4
+"{name}: {sum}"                             # => 'Tea: 4'
+"{name.uc} costs {sum * 2 + 1}"             # => 'TEA costs 9'
+"{[1, 2].map { v | "<{v}>" }.join(", ")}"   # => '<1>, <2>'
+```
+
+- Anything can go in, also `Nil`. It looks like what `toString` gives, so an object can decide that with its own.
+- `\{` is a plain brace: `"\{name}"` is `'{name}'`. A `}` on its own is always plain.
+- Single quotes have no values in them, so `'{name}'` stays as it is. They're the better choice for JSON, CSS and code.
+- Braces with nothing in them are an error, and so are `"{x := 1}"` and a format such as `"{sum: 2}"`. For decimals, use `"{sum.toString(0, 2)}"`.
+- A text that's put together like this is an ordinary one. [HTML](html.md) and [CSS](css.md) treat it like any other, so nothing in a value can turn into a tag.
 
 ## Names
 
@@ -115,7 +134,7 @@ Nil ||| 5           # => 5
 - `&&` and `||` return one of the two values. They always work out both sides, so the right side can't depend on the left being true. Use `?` for that.
 - Comparisons can't be chained. Write `1 < x && (x < 5)`.
 - `~=` is for whether both are the very same object.
-- `++` doesn't convert anything, so use `'It is ' ++ 5.toString`.
+- `++` doesn't convert anything, so use `"It is {5}"` or `'It is ' ++ 5.toString`.
 
 In front of a value, `-` negates, `$` makes a string, `@` makes a list and `!` turns around a condition. `!` only works when something follows it, as in `!x ? ...`, so `x.not?` or `... ->not?` is the safer way to write it.
 
@@ -182,6 +201,27 @@ find_big := { list | list.each { v | v > 1 ? return(v) }; Nil }
 find_big([1, 2, 3]) # => 2
 ```
 
+An argument in `[` and `]` takes a list apart, and gives each item a name:
+
+```link
+line := { [name, sum] | "{name}: {sum}" }
+line(['Tea', 4])                                # => 'Tea: 4'
+[['Tea', 4], ['Pie', 5]].map { [name, sum] | sum }   # => [4, 5]
+first := { [one, others...] | one }
+first([1, 2, 3])                                # => 1
+```
+
+The list has to have as many items as there are names, or at least as many if the last one is like `others...`. A missing item is never `Nil`, and one too many is never dropped:
+
+```link
+line(['Tea'])       # Error: [name, sum] in line must be a List with 2 items, not 1 item
+line(['Tea', 4, 5]) # Error: [name, sum] in line must be a List with 2 items, not 3 items
+```
+
+- Items can have a type or a value, as in `{ [name : String, sum : Number] | ... }`, and be lists themselves, as in `{ [name, [low, high]] | ... }`.
+- For an item that you don't need, use `_`. It can be there more than once.
+- This only works for arguments. There's no `[a, b] := list`.
+
 Writing the name of a function calls it. To pass a named function around without calling it, get it with `_retrieve`:
 
 ```link
@@ -222,7 +262,15 @@ factorial += { n : Number | n * factorial(n - 1) }
 factorial(5)        # => 120
 ```
 
-The most specific case that fits is used: a value before its type, and a type before what it's made from. All arguments count, not just the first. When two are equally specific, the one added last wins.
+How many items a list has can pick the case too, since `[...]` only fits a list with the right size:
+
+```link
+total := { [] | 0 }
+total += { [n, others...] | n + total(others) }
+total([1, 2, 3])    # => 6
+```
+
+The most specific case that fits is used: a value before its type, and a type before what it's made from. `[a, b]` comes before `[a, others...]`, and that before `List`. All arguments count, not just the first. When two are equally specific, the one added last wins.
 
 What follows `:` is the name of a type, a type with `?` that also allows `Nil`, or a number, character or string. [Types](types.md) has more about it.
 

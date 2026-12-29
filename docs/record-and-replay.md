@@ -213,7 +213,7 @@ With the code from the recording, a replay also checks that every step prints th
 A recording is plain text. It holds the code and everything you did:
 
 ```
-gibo 1
+gibo 2
 program shop.lk
 seed 1365559774
 code
@@ -230,7 +230,7 @@ end 1798505322.508681
 
 | Line | Meaning |
 | --- | --- |
-| `gibo 1` | The version of the format |
+| `gibo 2` | The version of the format. In code from a `gibo 1`, a `{` in double quotes has no meaning. Those still open and do the same, and get `\{` in their code |
 | `program`, `seed` | The name of the program, and where its random numbers start |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
@@ -289,7 +289,7 @@ So if `price := 5` becomes `price := 9` and `total := 0` becomes `total := 100` 
 `Replay.open(path)` returns a recorded session as a value, and `Replay.past(text)` does the same for the text of one. In a recorded program, `past` is everything up to the current step. Its variables can be read like on any other object:
 
 ```link
-code := "price := 5\ntotal := 0\non('buy') { total += price }\n"
+code := "price := 5\ntotal := 0\non('buy') \{ total += price }\n"
 steps := "start 100\nclick 101 buy\nclick 102 buy\nclick 103 buy\nend 110\n"
 run := Replay.past(Replay.header('shop.lk', code, 1) ++ steps)
 run.total                                       # => 15
@@ -348,7 +348,7 @@ The commands are written in Link, in [`stdlib/Replay.lk`](../stdlib/Replay.lk), 
 ```link
 printed := []
 out := { text | printed.push!(text); Nil }
-code := "n := 0\non('up') { n += 1; writeLine(n) }\nevery(10) { writeLine('tick') }"
+code := "n := 0\non('up') \{ n += 1; writeLine(n) }\nevery(10) \{ writeLine('tick') }"
 
 session := Replay.start(1, 100, code, _retrieve('out'))
 session.click('up', 105)
@@ -389,7 +389,7 @@ make_web := { |
     send := { request | sent.push!(request.url); sent.size }
     SCOPE
 }
-code := "fetch('https://example.com/tea') { r | writeLine(r.body) }"
+code := "fetch('https://example.com/tea') \{ r | writeLine(r.body) }"
 shop := Replay.start(1, 100, code, _retrieve('out'), { host | host.none }, make_web())
 printed.clear!
 shop.reply(1, Web.Reply { status = 200, body = '4.50' }, 101)
@@ -412,7 +412,7 @@ language := { host |
     words()
 }
 quiet := { text | Nil }
-game := Replay.start(1, 0, "on('goal') { win(3) }", _retrieve('quiet'), _retrieve('language'))
+game := Replay.start(1, 0, "on('goal') \{ win(3) }", _retrieve('quiet'), _retrieve('language'))
 game.click('goal', 1)
 shown                       # => [0, 3]
 ```

@@ -61,6 +61,18 @@ class Thing:
         self.methods, self.scope, self.fields = methods, scope, fields
 
 
+# An argument that takes a list apart, like [x1, x2, l3...]
+class Pattern:
+    def __init__(self, names, rest):
+        self.names, self.rest = names, rest
+
+    def fits(self, v):
+        return isinstance(v, list) and (len(v) == len(self.names) or bool(self.rest) and len(v) > len(self.names))
+
+    def code(self):
+        return '[' + ', '.join(self.names + ([self.rest + '...'] if self.rest else [])) + ']'
+
+
 class Block:
     def __init__(self, params, rest, body, last):
         self.params, self.rest, self.body, self.last = params, rest, body, last
@@ -68,10 +80,17 @@ class Block:
     def fits(self, args):
         if len(args) != len(self.params) and not (self.rest and len(args) > len(self.params)):
             return False
-        return all(isinstance(p, str) or type(p) is type(a) and p == a for p, a in zip(self.params, args))
+        return all(
+            p.fits(a) if isinstance(p, Pattern) else isinstance(p, str) or type(p) is type(a) and p == a
+            for p, a in zip(self.params, args)
+        )
 
+    # Without a rest a pattern says more, and otherwise the one with more names
     def worth(self):
-        return [not isinstance(p, str) for p in self.params]
+        return [
+            (1, not p.rest, len(p.names)) if isinstance(p, Pattern) else (0,) if isinstance(p, str) else (1,)
+            for p in self.params
+        ]
 
 
 def text(v):
@@ -109,6 +128,12 @@ class Machine:
         for p, a in zip(best.params, args):
             if isinstance(p, str):
                 scope.names[p] = a
+
+            if isinstance(p, Pattern):
+                scope.names.update(zip(p.names, a))
+
+                if p.rest:
+                    scope.names[p.rest] = a[len(p.names):]
 
         if best.rest:
             scope.names[best.rest] = list(args[len(best.params):])
@@ -219,6 +244,9 @@ class Machine:
         args = self.args(args, s) + [Function(block, s)]
         return self.call(s.find(name).names[name], args, name)
 
+    def do_text(self, s, parts):
+        return ''.join(e if isinstance(e, str) else text(self.do(e, s)) for e in parts)
+
     def do_say(self, s, e):
         value = self.do(e, s)
         self.said.append(text(value))
@@ -306,7 +334,10 @@ class Machine:
 class Writer:
     def block(self, b, depth):
         pad = '    ' * depth
-        params = [p if isinstance(p, str) else f'v{i} : {text(p)}' for i, p in enumerate(b.params)]
+        params = [
+            p if isinstance(p, str) else p.code() if isinstance(p, Pattern) else f'v{i} : {text(p)}'
+            for i, p in enumerate(b.params)
+        ]
 
         if b.rest:
             params.append(b.rest + '...')
@@ -322,6 +353,9 @@ class Writer:
 
         if kind == 'value':
             return text(r[0])
+        if kind == 'text':
+            parts = [e.replace('{', '\\{') if isinstance(e, str) else '{' + self.code(e, d) + '}' for e in r[0]]
+            return '"' + ''.join(parts) + '"'
         if kind == 'items':
             return '[' + self.args(r[0], d) + ']'
         if kind == 'get':
@@ -390,8 +424,8 @@ class Writer:
 class Place:
     def __init__(self, up=None):
         self.up, self.here = up, set()
-        self.numbers, self.lists, self.functions, self.things = ([*getattr(up, k)] if up else [] for k in
-            ('numbers', 'lists', 'functions', 'things'))
+        self.numbers, self.lists, self.functions, self.things, self.takers = ([*getattr(up, k)] if up else [] for k in
+            ('numbers', 'lists', 'functions', 'things', 'takers'))
         self.fields = up.fields if up else []
         self.can_break = self.is_named = False
         self.frozen = set(up.frozen) if up else set()
@@ -416,7 +450,7 @@ class Maker:
 
     def number(self, p, d):
         r = self.r
-        k = r.randrange(16) if d > 0 else r.randrange(4)
+        k = r.randrange(17) if d > 0 else r.randrange(4)
 
         if k < 2 or k < 5 and not p.numbers:
             return ('value', r.randrange(10))
@@ -445,7 +479,13 @@ class Maker:
         free = [n for n in p.numbers if n not in p.frozen]
         if k == 15 and free:
             return ('add', r.choice(free), ('value', r.randrange(1, 5)))
+        if k == 16 and p.takers:
+            return ('call', r.choice(p.takers), [('one', self.list(p, d - 1))])
         return self.number(p, d - 1)
+
+    def text(self, p, d):
+        parts = [self.r.choice(('a', '{', '}', ', ', '{}')) if self.r.random() < 0.5 else self.number(p, d) for _ in range(4)]
+        return ('text', parts)
 
     def test(self, p, d):
         return ('sum', self.r.choice(('<', '==')), self.number(p, d), self.number(p, d))
@@ -520,7 +560,7 @@ class Maker:
         return b
 
     def statement(self, p, d):
-        r, k = self.r, self.r.randrange(17)
+        r, k = self.r, self.r.randrange(20)
         free = [n for n in p.numbers if n not in p.frozen]
 
         if k < 3:
@@ -555,7 +595,29 @@ class Maker:
             start = self.number(p, d - 1)
             p.functions.append((name, [0], False))
             return [('maker', name, start, r.randrange(1, 5))]
+        if k == 17:
+            return [('say', self.text(p, d - 1))]
+        if k == 18:
+            return [self.taker(p, d)]
         return [('choose', self.test(p, d - 1), self.block(p, d - 1), None)]
+
+    def taker(self, p, d):
+        self.count += 1
+        name = 't' + str(self.count)
+        cases = []
+
+        for _ in range(self.r.randrange(1, 4)):
+            b = self.block(p, d - 1, ['number'] * self.r.randrange(4), None, None, True, self.r.random() < 0.4)
+            b.params, b.rest = [Pattern(b.params, b.rest)], None
+            cases.append(b)
+
+        if self.r.random() < 0.4:
+            b = self.block(p, d - 1, (), None, None, True)
+            b.params = ['any']
+            cases.insert(self.r.randrange(len(cases) + 1), b)
+
+        p.takers.append(name)
+        return ('function', name, cases)
 
     def repeat(self, p, d):
         self.count += 1

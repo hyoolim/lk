@@ -141,6 +141,7 @@ typedef enum tokentype_t {
     CHAR,
     NUMBER,
     STRING,
+    TEXT_PART,
     COMMENT,
     WS2,
     FUNC_BEGIN,
@@ -477,7 +478,30 @@ static READTOKENFUNC(readtoken_op) {
     return NONE;
 }
 
-// str - 'hello world'
+// Goes on to the end of a text in double quotes, or to the start of the next value in it
+static READTOKENFUNC(read_to_value) {
+    while (ISINSIDE(self)) {
+        uint32_t c = CHARCURR(self);
+
+        if (ISCURR(self, NEWLINE))
+            incline(self);
+
+        CHARNEXT(self);
+
+        if (c == '"')
+            return STRING;
+
+        if (c == '{' && !self->has_plain_braces)
+            return TEXT_PART;
+
+        if (c == '\\')
+            CHARNEXT(self);
+    }
+
+    lk_vm_raise_cstr(VM, "Cannot find \" to close str");
+}
+
+// str - 'hello world' or "hello {name}"
 static READTOKENFUNC(readtoken_str) {
     uint32_t c;
 
@@ -506,26 +530,7 @@ static READTOKENFUNC(readtoken_str) {
 
     } else if (ISCURR(self, "\"")) {
         CHARNEXT(self);
-
-        while (ISINSIDE(self)) {
-            while (ISNOTCURR(self, "\"\\")) {
-                if (ISCURR(self, NEWLINE))
-                    incline(self);
-                CHARNEXT(self);
-            }
-            c = CHARCURR(self);
-            CHARNEXT(self);
-
-            switch (c) {
-            case '\"':
-                return STRING;
-            case '\\':
-                CHARNEXT(self);
-                continue;
-            default:
-                lk_vm_raise_cstr(VM, "Cannot find \" to close str");
-            }
-        }
+        return read_to_value(self);
 
     } else if (ISCURR(self, "`")) {
         CHARNEXT(self);
@@ -828,8 +833,9 @@ static READFUNC(readunaryop) {
 
         // /arg[] -> /arg[]
         if (vec_str_cmp_cstr(VEC(tok), ".") == 0) {
-            // Like in 1..3
-            if (arg->v == NULL || !LK_OBJ_ISTYPE(arg->v, VM->t_str))
+            // Like in 1..3 and ."{name}"
+            if (arg->v == NULL || !LK_OBJ_ISTYPE(arg->v, VM->t_str) ||
+                (arg->type == LK_INSTRTYPE_STRING && arg->next != NULL && arg->next->type == LK_INSTRTYPE_APPLYMSG))
                 lk_vm_raise_cstr(VM, "A dot needs a name after it");
 
             arg->type = LK_INSTRTYPE_SELFMSG;
@@ -884,6 +890,98 @@ static READFUNC(readstr) {
     }
 }
 
+// Not from the start, since that would take the comment of another message
+static lk_instr_t *new_own_message(lk_parser_t *self, const char *name) {
+    lk_instr_t *message = lk_instr_new_scope_message(self, lk_str_new_from_cstr(VM, name));
+
+    message->type = LK_INSTRTYPE_APPLYMSG;
+    return message;
+}
+
+static void add_to_text(lk_parser_t *self, lk_instr_t *text, lk_instr_t *more) {
+    lk_instr_t *join = new_own_message(self, "++");
+
+    SETOPT(join->opts, LK_INSTROHASMSGARGS);
+    link_next(join, lk_instr_new_arglist(self, more));
+    append(text, join);
+}
+
+static bool is_definition(lk_instr_t *self) {
+    for (; self != NULL; self = self->next) {
+        if (self->type == LK_INSTRTYPE_APPLYMSG &&
+            (vec_str_cmp_cstr(VEC(self->v), ":") == 0 || vec_str_cmp_cstr(VEC(self->v), ":=") == 0 ||
+             vec_str_cmp_cstr(VEC(self->v), "=") == 0))
+            return true;
+    }
+
+    return false;
+}
+
+// The part of a text from { to }
+static lk_instr_t *read_value(lk_parser_t *self, int line) {
+    static const char *message = "Text in double quotes needs a value between { and }. Write \\{ for a plain {";
+
+    while (readpad(self)) {
+    }
+
+    // Like in "{\"name\": 1}"
+    lk_str_t *next = vec_ptr_get(self->tokenvalues, 0);
+
+    if (next != NULL && vec_str_get(VEC(next), 0) == '\\')
+        lk_vm_raise_cstr(VM, message);
+
+    if (!readexpr(self)) {
+        go_to_start(self, line);
+        lk_vm_raise_cstr(VM, message);
+    }
+
+    lk_instr_t *value = vec_ptr_pop(self->words), *last = get_last(value);
+
+    // On its own a text is a mistake, since "{" ++ x ++ "}" has " ++ x ++ " between { and }
+    if (getnexttoken(self, FUNC_END) == NULL || is_definition(value) ||
+        (value == last && value->type == LK_INSTRTYPE_STRING)) {
+        go_to_start(self, line);
+        lk_vm_raise_cstr(VM, message);
+    }
+
+    CLROPT(last->opts, LK_INSTROEND);
+    link_next(last, new_own_message(self, "toString"));
+    return value;
+}
+
+// "{name}: {sum}" is the same as '' ++ name.toString ++ ': ' ++ sum.toString
+static READFUNC(readtext) {
+    int line = self->line;
+    lk_str_t *tok = getnexttoken(self, TEXT_PART);
+
+    if (tok == NULL)
+        return 0;
+
+    vec_slice(VEC(tok), 1, -1);
+    lk_str_unescape(tok);
+
+    lk_instr_t *text = lk_instr_new_str(self, tok);
+    tokentype_t type;
+
+    do {
+        add_to_text(self, text, read_value(self, line));
+
+        // Only the } was read, so the text goes on right here
+        int start = self->textpos;
+
+        type = read_to_value(self);
+        tok = lk_str_new_from_data(VM, VEC(self->text)->first + start, self->textpos - start - 1);
+        lk_str_unescape(tok);
+
+        if (VEC_COUNT(VEC(tok)) > 0)
+            add_to_text(self, text, lk_instr_new_str(self, tok));
+    } while (type == TEXT_PART);
+
+    self->isterminated = 0;
+    vec_ptr_push(self->words, text);
+    return 1;
+}
+
 static READFUNC(readobj) {
     lk_vm_check_stack(VM);
 
@@ -892,8 +990,8 @@ static READFUNC(readobj) {
 
     self->isterminated = 0;
 
-    if (readchar(self) || readnum(self) || readstr(self) || readgroup(self) || readlist(self) || readfunc(self) ||
-        readmsg(self) || readunaryop(self)) {
+    if (readchar(self) || readnum(self) || readstr(self) || readtext(self) || readgroup(self) || readlist(self) ||
+        readfunc(self) || readmsg(self) || readunaryop(self)) {
         if (VEC_COUNT(self->words) > 0) {
             lk_instr_t *o = LK_INSTR(vec_ptr_peek(self->words));
 
@@ -975,7 +1073,7 @@ static READFUNC(readobj) {
 }
 
 // real parse
-lk_instr_t *lk_parser_parse(lk_parser_t *self, const lk_str_t *text) {
+static void start(lk_parser_t *self, const lk_str_t *text) {
     self->text = text;
     self->err = NULL;
     self->textpos = 0;
@@ -993,7 +1091,49 @@ lk_instr_t *lk_parser_parse(lk_parser_t *self, const lk_str_t *text) {
         CHARNEXT(self);
         CHARNEXTUNTIL(self, NEWLINE);
     }
+}
+
+lk_instr_t *lk_parser_parse(lk_parser_t *self, const lk_str_t *text) {
+    start(self, text);
     return lk_instr_new_more(self);
+}
+
+// Code from before there could be values in double quotes, written so that it means the same now
+lk_str_t *lk_parser_escape_braces(lk_parser_t *self, const lk_str_t *text) {
+    lk_str_t *result = lk_str_new(VM);
+    int at = 0;
+
+    start(self, text);
+    self->has_plain_braces = true;
+
+    while (at < VEC_COUNT(VEC(text))) {
+        int from = self->textpos;
+
+        readtoken(self);
+
+        // The rest can't be read, and stays like it is
+        bool is_rest = VEC_COUNT(self->tokentypes) == 0;
+        int end = is_rest ? VEC_COUNT(VEC(text)) : self->textpos;
+        bool is_text = !is_rest && CHARAT(self, from) == '"';
+
+        for (; at < end; at++) {
+            uint32_t c = CHARAT(self, at);
+
+            if (is_text && c == '{')
+                vec_str_push(VEC(result), '\\');
+
+            vec_str_push(VEC(result), c);
+
+            if (is_text && c == '\\')
+                vec_str_push(VEC(result), CHARAT(self, ++at));
+        }
+
+        vec_clear(self->tokentypes);
+        vec_clear(self->tokenvalues);
+    }
+
+    self->has_plain_braces = false;
+    return result;
 }
 
 // Reads everything now, so that the result can run many times
@@ -1070,10 +1210,8 @@ static void split_maybe(lk_parser_t *self, lk_instr_t *type) {
     if (first < 'A' || 'Z' < first || vec_str_get(name, -1) != '?')
         return;
 
-    // Not a message from the start, since that would take the comment of another one
-    lk_instr_t *maybe = lk_instr_new_scope_message(self, lk_str_new_from_cstr(VM, "_maybe"));
+    lk_instr_t *maybe = new_own_message(self, "_maybe");
 
-    maybe->type = LK_INSTRTYPE_APPLYMSG;
     type->v = LK_OBJ(lk_str_new_from_darray(VM, name));
     vec_limit(VEC(type->v), -1);
     maybe->line = type->line;

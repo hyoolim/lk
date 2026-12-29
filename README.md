@@ -82,6 +82,16 @@ Integers, so use `list(list.size // 2)`.
 'abc'.toInteger       # Nil
 ```
 
+### Values in text
+
+In double quotes, what's between `{` and `}` is code. `\{` is a plain brace, and single quotes have no values in them:
+
+```
+name := 'Tea'
+"{name}: {2 + 3}"     # 'Tea: 5'
+'{name}'              # '{name}'
+```
+
 ### Method calls
 
 Method calls use `.`:
@@ -141,6 +151,14 @@ maker := { x --- { x += 1 } }
 c := maker(0)
 c   # 1
 c   # 2
+```
+
+An argument can take a list apart. The list needs as many items as there are names, so that's also a way to pick a case:
+
+```
+total := { [] | 0 }
+total += { [n, others...] | n + total(others) }
+total([1, 2, 3])      # 6
 ```
 
 ### Types

@@ -681,7 +681,7 @@ Replay.extend {
     # the code, requests and replies, which are indented.
     .header := { program, code, seed | .header(program, code, seed, Nil) }
     .header += { program, code, seed, access |
-        'gibo 1' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++
+        'gibo 2' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++
             (access.nil? ? '' ! {
                 (access.sites.map { s | 'web ' ++ s ++ Newline } ->join) ++
                     (access.secrets.map { s | 'secret ' ++ s.name ++ ' ' ++ s.site ++ Newline } ->join)
@@ -792,7 +792,7 @@ Replay.extend {
 
         lines := text % Newline
         lines.pop!
-        lines.size == 0 || (lines.at(0) != 'gibo 1') ? { raise('This is not a recording that this version of Link can read') }
+        lines.size == 0 || (['gibo 1', 'gibo 2'].has?(lines.at(0)).not?) ? { raise('This is not a recording that this version of Link can read') }
         lines.each { line |
             number += 1
             in_code && (line.startsWith('    ')) ? { code.push!(line.offset(4)) } ! {
@@ -804,9 +804,23 @@ Replay.extend {
             }
         }
         program.nil? || seed.nil? || (steps.size == 0) ? { raise('The recording is not complete') }
-        code = code.map { l | l ++ Newline }.join
+        code = .renew_code(code.map { l | l ++ Newline }.join, text)
+        .old?(text) ? {
+            steps.each { s |
+                s.kind == 'run' ? { s.name = Replay.renew_code(s.name, text) }
+                s.kind == 'code' ? { s.lines = Replay.renew_code(s.block, text) % Newline }
+            }
+        }
         access := sites.size == 0 ? Nil ! { Web.access(sites, secrets) }
         SCOPE
+    }
+
+    # In a gibo 1 double quotes were the same as single ones, so a { in them
+    # had no meaning. Code from one gets \{ there, and does what it did
+    .old? := { recording : String | recording.startsWith('gibo 1' ++ Newline) }
+    .renew_code := { code, recording |
+        escape := Link._retrieve('_escape_braces')
+        .old?(recording) ? { escape(code) } ! code
     }
 
     # Returns the text up to the first space.

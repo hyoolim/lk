@@ -15,36 +15,36 @@ play := { code, names |
 
 shop := "latte := 5
 cart := []
-on('latte') { cart.push!(latte); writeLine(cart.size) }
-on('luck') { writeLine(random(1000)) }
-on('time') { writeLine(now) }
+on('latte') \{ cart.push!(latte); writeLine(cart.size) }
+on('luck') \{ writeLine(random(1000)) }
+on('time') \{ writeLine(now) }
 "
 lines := { args... | args.map { a | a.toString ++ Newline } ->join }
 .test('clicks', play(shop, ['latte', 'latte']), lines(1, 2))
-.test('changed code gets the same clicks', play("on('latte') { write('hot ') }", ['latte', 'latte']), 'hot hot ')
+.test('changed code gets the same clicks', play("on('latte') \{ write('hot ') }", ['latte', 'latte']), 'hot hot ')
 .test('nothing is shared between runs', play(shop, ['latte']), lines(1))
 
 # Time
 .test('time is when the click happened', play(shop, ['latte', 'time']), lines(1, 102))
 .test('time while starting', play('writeLine(now)', []), lines(100))
-.test('time stands still', play("on('a') { t := now; i := 0; while(i < 1000) { i += 1 }; write(now == t) }", ['a']), 'True')
+.test('time stands still', play("on('a') \{ t := now; i := 0; while(i < 1000) \{ i += 1 }; write(now == t) }", ['a']), 'True')
 
 # Random numbers
 .test('random numbers repeat', play(shop, ['luck', 'luck']), play(shop, ['luck', 'luck']))
-once := "on('a') { write(random(1000000), ' ') }; on('b') { write(random(1000000)) }"
-more := "random(5); on('a') { random(5); write(random(1000000), ' ') }; on('b') { write(random(1000000)) }"
+once := "on('a') \{ write(random(1000000), ' ') }; on('b') \{ write(random(1000000)) }"
+more := "random(5); on('a') \{ random(5); write(random(1000000), ' ') }; on('b') \{ write(random(1000000)) }"
 last := { code | play(code, ['a', 'b']) % ' ' ->at(1) }
 .test('asking for more leaves later clicks alone', last(more), last(once))
-two := play("on('b') { write(random(1000000), ' ') }", ['b', 'b']) % ' '
+two := play("on('b') \{ write(random(1000000), ' ') }", ['b', 'b']) % ' '
 .test('two clicks differ', two.at(0) == two.at(1), False)
-.test('in range', play("ok := True; i := 0; while(i < 2000) { i += 1; n := random(6); n < 0 || (n > 5) ? { ok = False } }; write(ok)", []), 'True')
+.test('in range', play('ok := True; i := 0; while(i < 2000) { i += 1; n := random(6); n < 0 || (n > 5) ? { ok = False } }; write(ok)', []), 'True')
 .test('no range', play('random(0)', []), 'random needs a limit of at least 1')
 
 # Types
-basket := { fields | "Item := type { " ++ fields ++ " }
+basket := { fields | 'Item := type { ' ++ fields ++ " }
 items := []
-on('add') { items.push!(Item { price = random(1000) }) }
-on('show') { write(items.map { i | i.toString } ->join(' ')) }
+on('add') \{ items.push!(Item \{ price = random(1000) }) }
+on('show') \{ write(items.map \{ i | i.toString } ->join(' ')) }
 " }
 clicks := ['add', 'add', 'show']
 .test('records repeat', play(basket('price : Number'), clicks), play(basket('price : Number'), clicks))
@@ -55,9 +55,9 @@ added := play(basket("price : Number, name : String = 'tea'"), clicks)
 # Clicks
 .test('unknown click', play(shop, ['mocha']), "shop.lk has no on('mocha'). It has: 'latte', 'luck', 'time'")
 .test('no clicks at all', play('1', ['mocha']), "shop.lk has no on('mocha'). It has: none")
-.test('the last on wins', play("on('a') { write(1) }; on('a') { write(2) }", ['a']), '2')
-.test('on inside a click', play("on('a') { on('b') { write('b') } }", ['a', 'b']), 'b')
-.test('errors reach the host', play("on('a') { raise('mine') }", ['a']), 'mine')
+.test('the last on wins', play("on('a') \{ write(1) }; on('a') \{ write(2) }", ['a']), '2')
+.test('on inside a click', play("on('a') \{ on('b') \{ write('b') } }", ['a', 'b']), 'b')
+.test('errors reach the host', play("on('a') \{ raise('mine') }", ['a']), 'mine')
 
 # The program can't reach around the recording
 ['RandomNumberGenerator', 'VirtualMachine', 'STDOUT', 'File', 'Replay', 'handlers', 'generator'].each { name |
@@ -87,6 +87,18 @@ load := { text | rescue { e | e.message }; Replay.parse(text); 'loaded' }
 .test('bad time', load(saved ++ 'click soon luck' ++ Newline), 'Cannot read line 19 of the recording')
 .test('bad line', load(saved ++ 'hello' ++ Newline), 'Cannot read line 19 of the recording')
 .test('nothing before the start', load(Replay.header('a.lk', '1', 42) ++ 'click 1 a' ++ Newline), 'Cannot read line 6 of the recording')
+
+# In older recordings a { in double quotes has no meaning
+old := 'gibo 1\nprogram a.lk\nseed 1\ncode\n    # "{a}\n    a := 5\n    q := \'"{a}\'\n    on(\'x\') { write("{a} \\{a}\\"{\\\\{", q, \'{a}\', 0c") }\nstart 1\nclick 2 x\n' ++
+    '| {a} {a}"{\\{"{a}{a}"\nrun 3 write("{a}")\n| {a}\ncode 4\n    a := 6\n    on(\'x\') { write("{", a, "}") }\nclick 5 x\n| {6}\nend 6\n'
+again := { text | r := Replay.parse(text); Replay.again(r, 'a.lk', r.code, { t | Nil }) { s | Nil } }
+.test('an older recording', again(old), Nil)
+.test('does something else as a new one', again(old.replace('gibo 1', 'gibo 2')).has?('The same code did something else this time'), True)
+renewed := Replay.parse(old)
+.test('its code now', renewed.code.lines.last, 'on(\'x\') { write("\\{a} \\{a}\\"\\{\\\\\\{", q, \'{a}\', 0c") }')
+.test('its past', Replay.past(old).a, 6)
+.test('code that it cannot read stays', Replay.renew_code('"{a}" "', 'gibo 1\n'), '"{a}" "')
+.test('a new recording says so', Replay.header('a.lk', '1', 42).startsWith('gibo 2\n'), True)
 
 # Timers
 session := Nil
@@ -123,7 +135,7 @@ page := { host |
     words()
 }
 drawn := []
-session = Replay.start(42, 100, "heading('one'); button('go') { heading('two') }", { s | drawn.push!(s) }, _retrieve('page'))
+session = Replay.start(42, 100, "heading('one'); button('go') \{ heading('two') }", { s | drawn.push!(s) }, _retrieve('page'))
 session.click('go', 101)
 .test('language', drawn.join, lines('one', 'two'))
 
@@ -136,7 +148,7 @@ form := { host |
     }
     words()
 }
-code := "on('add') { id | write(id, ':', value('what'), ' '); clear('what') }; on('a=b') { write('exact') }"
+code := "on('add') \{ id | write(id, ':', value('what'), ' '); clear('what') }; on('a=b') \{ write('exact') }"
 drawn = []
 session = Replay.start(42, 100, code, { s | drawn.push!(s) }, _retrieve('form'))
 session.enter('what=tea=2', 101)
@@ -148,12 +160,12 @@ session.click('a=b', 104)
 .test('enter in a recording', Replay.parse("gibo 1\nprogram a\nseed 1\ncode\nstart 1\nenter 2 what=a b\n").steps.at(1).name, 'what=a b')
 
 # A handler that doesn't need the action can leave it out
-session = Replay.start(1, 100, "Buy := action { what : String }\nn := 0\non(Buy) { n += 1 }\n", { t | Nil })
+session = Replay.start(1, 100, 'Buy := action { what : String }\nn := 0\non(Buy) { n += 1 }\n', { t | Nil })
 session.act('Buy {"what":"tea"}', 101)
 .test('no parameter', session.host.get('n'), 1)
 
 # Words that a language gives later
-session = Replay.start(1, 100, "on('a') { write(price) }", { s | drawn.push!(s) }, { host | price := 5; SCOPE })
+session = Replay.start(1, 100, "on('a') \{ write(price) }", { s | drawn.push!(s) }, { host | price := 5; SCOPE })
 drawn = []
 session.click('a', 101)
 session.host.define('price', 6)

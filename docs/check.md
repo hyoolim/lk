@@ -34,8 +34,8 @@ The errors are the ones that running the program would give, in code that may on
 | | For example |
 | --- | --- |
 | Names | A misspelled variable or method, one that's used before it's defined, setting something that isn't there, or defining a name twice |
-| Syntax | Brackets that aren't closed, with the line where they were opened |
-| Arguments | Too many or too few, or a value that doesn't fit a declared type |
+| Syntax | Brackets that aren't closed, with the line where they were opened, and mistakes in the [values of a text](language.md#values-in-text) |
+| Arguments | Too many or too few, or a value that doesn't fit a declared type. Also a list with too few or too many items for `{ [name, sum] \| ... }` |
 | Records | A missing or misspelled field, or a value that doesn't fit |
 | Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition that isn't `True` or `False` |
 | Forgotten cases | A value that can be one of several types or values, given to a function that doesn't have a case for all of them. See below |

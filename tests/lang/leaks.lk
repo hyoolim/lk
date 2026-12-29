@@ -152,8 +152,8 @@ check('include') { f := { | include('included.lk'); 1 }; f() }
 check('parse') { w := { | SCOPE }; Link.parse('1 + 1').in(w()) }
 check('parse error') { f := { | rescue { e | e.message }; Link.parse('zork(').in(Core) }; f() }
 code := "total := 0
-on('buy') { total += 5 }
-on('say') { writeLine(random(100)) }
+on('buy') \{ total += 5 }
+on('say') \{ writeLine(random(100)) }
 "
 log := Replay.header('shop.lk', code, 42) ++ "start 100\nclick 101 buy\nclick 102 say\nclick 103 buy\nend 110\n"
 check('replay parse') { Replay.parse(log) }

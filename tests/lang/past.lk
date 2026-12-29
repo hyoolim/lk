@@ -5,8 +5,8 @@ Tester.new('Past').do {
 fails := { block | rescue { e | e.message }; block(); 'worked' }
 code := "price := 5
 total := 0
-on('buy') { total += price }
-on('luck') { writeLine(random(1000)) }
+on('buy') \{ total += price }
+on('luck') \{ writeLine(random(1000)) }
 "
 buy := "start 100\nclick 101 buy\nclick 102 buy\nclick 103 buy\nend 110\n"
 past := Replay.past(Replay.header('shop.lk', code, 42) ++ buy)
@@ -83,22 +83,22 @@ edited := Replay.past(Replay.header('shop.lk', code, 42) ++ "start 100\nclick 10
 # A program that asks about its own past
 asking := "price := 5
 total := 0
-on('buy') { total += price }
-on('ask') { writeLine(total - past.with { price = 4 } .total) }
-on('late') { writeLine(past.from(2).with { price = 0 } .total) }
+on('buy') \{ total += price }
+on('ask') \{ writeLine(total - past.with \{ price = 4 } .total) }
+on('late') \{ writeLine(past.from(2).with \{ price = 0 } .total) }
 "
 own := Replay.past(Replay.header('shop.lk', asking, 42) ++ "start 100\nclick 101 buy\nclick 102 buy\nclick 103 ask\nclick 104 late\nend 110\n")
 .test('its own past', own.printed, "2\n5\n")
 .test('its own past in a changed one', own.with { price = 6 } .printed, "4\n6\n")
 
 # What someone did, as a record
-shop := "Add := action { what : String, cents : Integer = 5 }
-Remove := action { what : String }
+shop := "Add := action \{ what : String, cents : Integer = 5 }
+Remove := action \{ what : String }
 total := 0
-on(Add) { a | total += a.cents; writeLine(a.what, ' ', total) }
-on('clear') { total = 0 }
+on(Add) \{ a | total += a.cents; writeLine(a.what, ' ', total) }
+on('clear') \{ total = 0 }
 "
-acts := "start 100\ndo 101 Add {\"what\":\"Tea\",\"cents\":450}\nclick 102 clear\ndo 103 Add {\"what\":\"Pie\"}\nend 110\n"
+acts := 'start 100\ndo 101 Add {"what":"Tea","cents":450}\nclick 102 clear\ndo 103 Add {"what":"Pie"}\nend 110\n'
 did := Replay.past(Replay.header('shop.lk', shop, 42) ++ acts)
 .test('an action', did.at(1).total, 450)
 .test('the default of a field', did.total, 5)
@@ -118,7 +118,7 @@ Add := action { what : String, cents : Integer }
 .test('kinds', [did.Add.is?(Action), did.Add { what = 'a' } .is?(Input), Web.Reply { } .is?(Answer), Web.Reply { } .is?(Action)], [True, True, True, False])
 .test('add an answer', fails { | did.add(Web.Reply { }) },
     'Cannot add an Answer, since the program did not ask for it. Use suppose to say what a request gets')
-web := "got := ''\non('ask') { fetch('https://x.com') { r | got = r.body } }\n"
+web := "got := ''\non('ask') \{ fetch('https://x.com') \{ r | got = r.body } }\n"
 asked := Replay.past("gibo 1\nprogram web.lk\nseed 7\nweb https://x.com\ncode\n" ++ Replay.prefix('    ', web) ++
     "start 100\nclick 101 ask\nask 1 GET https://x.com\nreply 103 1 200\n    \n    tea\nend 110\n")
 .test('an answer', asked.got, 'tea')
@@ -127,36 +127,36 @@ asked := Replay.past("gibo 1\nprogram web.lk\nseed 7\nweb https://x.com\ncode\n"
 .test('leave out the question', asked.without(1).got, '')
 
 # What it did is called something else in later code
-v1 := "Add := action { name : String, price : Integer }
-Log := action { }
+v1 := "Add := action \{ name : String, price : Integer }
+Log := action \{ }
 list := []
-on('drop') { list.pop! }
-on(Add) { a | list.push!(a) }
-on(Log) { a | }
+on('drop') \{ list.pop! }
+on(Add) \{ a | list.push!(a) }
+on(Log) \{ a | }
 "
-v2 := "Add := action { name : String, cents : Integer }
-Drop := action { }
+v2 := "Add := action \{ name : String, cents : Integer }
+Drop := action \{ }
 list := []
-formerly('Add') { old | old.cents := old.price * 100; Add }
-formerly('drop') { Drop }
-formerly('Log') { [] }
-on(Add) { a | list.push!(a) }
-on(Drop) { d | list.pop! }
+formerly('Add') \{ old | old.cents := old.price * 100; Add }
+formerly('drop') \{ Drop }
+formerly('Log') \{ [] }
+on(Add) \{ a | list.push!(a) }
+on(Drop) \{ d | list.pop! }
 "
-v3 := "Buy := action { name : String, at : Number = now, price : Integer }
-Drop := action { }
+v3 := "Buy := action \{ name : String, at : Number = now, price : Integer }
+Drop := action \{ }
 list := []
-formerly('Add') { old | old.price = old.price * 100; Buy }
-formerly('drop') { Drop }
-formerly('Log') { [] }
-formerly('Add') { old | old.price := old.cents; Buy }
-formerly('Buy') { old | old.price = old.price + 1; Buy }
-on(Buy) { a | list.push!(a) }
-on(Drop) { d | list.pop! }
+formerly('Add') \{ old | old.price = old.price * 100; Buy }
+formerly('drop') \{ Drop }
+formerly('Log') \{ [] }
+formerly('Add') \{ old | old.price := old.cents; Buy }
+formerly('Buy') \{ old | old.price = old.price + 1; Buy }
+on(Buy) \{ a | list.push!(a) }
+on(Drop) \{ d | list.pop! }
 "
 tea := { fields | 'do 2 Add {"name":"Tea",' ++ fields ++ '}' ++ Newline }
 of := { code, steps | Replay.past(Replay.header('v.lk', code, 1) ++ 'start 1' ++ Newline ++ steps ++ 'end 9' ++ Newline) }
-old := of(v1, tea('"price":4') ++ "do 3 Log {}\ndo 4 Add {\"name\":\"Pie\",\"price\":5}\nclick 5 drop\n")
+old := of(v1, tea('"price":4') ++ 'do 3 Log {}\ndo 4 Add {"name":"Pie","price":5}\nclick 5 drop\n')
 prices := { p | p.list.map { a | a.price } }
 .test('other fields', old.with_code(v2).list.map { a | a.cents }, [400])
 .test('nothing is missed', old.with_code(v2).missed, [])
@@ -181,8 +181,8 @@ newest := empty.with_code(v3)
 
 # Code in the recording that's not what the step was made with
 .test('a name that is gone', of(v2, 'click 2 drop' ++ Newline).problem, Nil)
-clicked := of("n := 0\non('a') { n += 1 }\n", "click 2 a\n")
-.test('another click', clicked.with_code("n := 0\nformerly('a') { 'b=5' }\non('b') { t | n += t.toInteger }\n").n, 5)
+clicked := of("n := 0\non('a') \{ n += 1 }\n", "click 2 a\n")
+.test('another click', clicked.with_code("n := 0\nformerly('a') \{ 'b=5' }\non('b') \{ t | n += t.toInteger }\n").n, 5)
 gives := { rule | fails { | old.with_code(v2.replace('old.cents := old.price * 100; Add', rule)).list } }
 .test('a rule that gives nothing', gives('Nil').has?("formerly('Add') gave Nil"), True)
 .test('a field without a value', gives('Add').has?("formerly('Add'): Add needs cents"), True)

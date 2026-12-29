@@ -460,7 +460,10 @@ Language.extend {
 
         # The arguments are the ones of the block
         block.signature.size > 0 ? { word.args = [] }
-        block.signature.each { s | declare(s.name, s.check, True, []); word.args.push!(s.name) }
+        block.signature.each { s |
+            s.name == '_' ? { fail(word.tag ++ ' needs a name for each argument') }
+            declare(s.name, s.check, True, []); word.args.push!(s.name)
+        }
         declared_names = Map.new
         run(Mirror.move_with(Mirror.body(block), settings))
         is_after_optional := False

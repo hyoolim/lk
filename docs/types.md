@@ -30,6 +30,8 @@ greet('Hyoo')       # => 'hello Hyoo'
 
 Any object can be used as a type, including ones made with `Object.with`. Types also decide which [case](language.md#cases) of a function is called.
 
+The items of a list that's [taken apart](language.md#functions) can have types too, as in `{ [name : String, sum : Number] | ... }`.
+
 What a function returns can't be declared.
 
 ## Variables

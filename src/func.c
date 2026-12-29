@@ -68,12 +68,16 @@ static LK_OBJ_DEFMARKFUNC(mark_lf) {
 static void alloc_sig(lk_obj_t *self, lk_obj_t *parent) {
     LK_SIG(self)->name = LK_SIG(parent)->name;
     LK_SIG(self)->check = LK_SIG(parent)->check;
+    LK_SIG(self)->parts = LK_SIG(parent)->parts;
+    LK_SIG(self)->rest = LK_SIG(parent)->rest;
     LK_SIG(self)->isself = LK_SIG(parent)->isself;
 }
 
 static LK_OBJ_DEFMARKFUNC(mark_sig) {
     mark(LK_OBJ(LK_SIG(self)->name));
     mark(LK_OBJ(LK_SIG(self)->check));
+    mark(LK_OBJ(LK_SIG(self)->parts));
+    mark(LK_OBJ(LK_SIG(self)->rest));
 }
 
 void lk_func_type_init(lk_vm_t *vm) {
@@ -236,6 +240,27 @@ void lk_func_freeze(lk_func_t *self) {
         VEC_EACH_PTR(LK_GFUNC(self)->funcs, i, f, lk_func_freeze(f));
 }
 
+// How specific an argument is. One like [name, sum] is more so than any list, and less if it takes more items
+static int get_distance(lk_sig_t *sig) {
+    int distance = lk_check_distance(sig->check);
+
+    if (sig->parts != NULL) {
+        distance += sig->rest == NULL ? 2 : 1;
+        VEC_EACH_PTR(VEC(sig->parts), i, part, distance += get_distance(part));
+    }
+
+    return distance;
+}
+
+static int get_total_distance(lk_func_t *self) {
+    int distance = 0;
+
+    if (self->cf.sigs != NULL)
+        VEC_EACH_PTR(self->cf.sigs, i, sig, distance += get_distance(sig));
+
+    return distance;
+}
+
 // For what runs the code itself instead of calling the function
 lk_lfunc_t *lk_func_check_link(lk_obj_t *self) {
     if (!LK_OBJ_ISLFUNC(self) || LK_LFUNC(self)->scope == NULL)
@@ -254,7 +279,7 @@ static bool has_code(lk_func_t *self) {
 
 lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other) {
     lk_vm_t *vm = LK_VM(self);
-    int other_dist = 0;
+    int other_dist = get_total_distance(other);
 
     // Combine into a new function so other names for the old one keep their cases
     lk_gfunc_t *result = lk_gfunc_new(vm);
@@ -269,27 +294,11 @@ lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other) {
     if (CHKOPT(self->cf.opts, LK_FUNCOASSIGNED))
         SETOPT(result->cf.opts, LK_FUNCOASSIGNED);
 
-    if (other->cf.sigs != NULL) {
-        for (int arg_i = 0; arg_i < VEC_COUNT(other->cf.sigs); arg_i++) {
-            lk_sig_t *arg = VEC_ATPTR(other->cf.sigs, arg_i);
-            other_dist += lk_check_distance(arg->check);
-        }
-    }
-
     int func_c = VEC_COUNT(funcs);
     int func_i;
 
     for (func_i = 0; func_i < func_c; func_i++) {
-        lk_lfunc_t *func = VEC_ATPTR(funcs, func_i);
-        int dist = 0;
-
-        if (func->cf.sigs != NULL) {
-            for (int arg_i = 0; arg_i < VEC_COUNT(func->cf.sigs); arg_i++) {
-                lk_sig_t *arg = VEC_ATPTR(func->cf.sigs, arg_i);
-                dist += lk_check_distance(arg->check);
-            }
-        }
-        if (other_dist >= dist)
+        if (other_dist >= get_total_distance(VEC_ATPTR(funcs, func_i)))
             break;
     }
 
@@ -334,11 +343,55 @@ bool lk_func_is_match(lk_obj_t *arg, lk_obj_t *check) {
     return VEC_EQ(VEC(arg), VEC(check));
 }
 
-static void bind_arg(lk_obj_t *to, lk_sig_t *sig, lk_obj_t *arg) {
+// The items of a list for an argument like [name, sum], or NULL if it's something else
+static vec_t *get_items(lk_obj_t *arg) {
+    lk_vm_t *vm = LK_VM(arg);
+    return LK_OBJ_ISTYPE(arg, vm->t_list) && lk_obj_has_data_of(arg, vm->t_list) ? VEC(arg) : NULL;
+}
+
+static bool has_right_size(lk_sig_t *self, vec_t *items) {
+    int size = VEC_COUNT(VEC(self->parts));
+    return self->rest != NULL ? VEC_COUNT(items) >= size : VEC_COUNT(items) == size;
+}
+
+bool lk_sig_is_match(lk_sig_t *self, lk_obj_t *arg) {
+    if (self->check != NULL && !lk_func_is_match(arg, self->check))
+        return false;
+
+    if (self->parts == NULL)
+        return true;
+
+    vec_t *items = get_items(arg);
+
+    if (items == NULL || !has_right_size(self, items))
+        return false;
+
+    VEC_EACH_PTR(VEC(self->parts), i, part, if (!lk_sig_is_match(part, VEC_ATPTR(items, i))) return false);
+    return true;
+}
+
+static void bind_arg(lk_obj_t *recv, lk_scope_t *args, lk_sig_t *sig, lk_obj_t *arg) {
+    if (sig->parts != NULL) {
+        lk_vm_t *vm = LK_VM(args);
+        vec_t *items = get_items(arg);
+
+        VEC_EACH_PTR(VEC(sig->parts), i, part, bind_arg(recv, args, part, VEC_ATPTR(items, i)));
+
+        if (sig->rest != NULL) {
+            lk_list_t *rest = VEC_ISINIT(items) ? lk_list_new_from_darray(vm, items) : lk_list_new(vm);
+
+            vec_offset(VEC(rest), VEC_COUNT(VEC(sig->parts)));
+            bind_arg(recv, args, sig->rest, LK_OBJ(rest));
+        }
+    }
+
+    if (sig->name == NULL)
+        return;
+
     // A value only decides which function to call, so n in { n : 0 | ... } can still change to any number
     lk_obj_t *type = sig->check != NULL ? get_value_type(sig->check) : NULL;
 
-    lk_obj_setslot(to, LK_OBJ(sig->name), type != NULL ? type : sig->check, arg);
+    lk_obj_setslot(sig->isself ? recv : LK_OBJ(args), LK_OBJ(sig->name), type != NULL ? type : sig->check, arg);
 }
 
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {
@@ -375,7 +428,7 @@ findfunc:
             sig = VEC_ATPTR(sigs, argi);
             arg = VEC_ATPTR(stack, argi);
 
-            if (sig != NULL && sig->check != NULL && !lk_func_is_match(arg, sig->check))
+            if (sig != NULL && !lk_sig_is_match(sig, arg))
                 goto nextfunc;
         }
 
@@ -383,8 +436,8 @@ findfunc:
             sig = VEC_ATPTR(sigs, argi);
             arg = VEC_ATPTR(stack, argi);
 
-            if (sig != NULL && sig->name != NULL)
-                bind_arg(sig->isself ? recv : LK_OBJ(args), sig, arg);
+            if (sig != NULL)
+                bind_arg(recv, args, sig, arg);
         }
 
         if (curr->cf.rest != NULL) {
@@ -405,6 +458,94 @@ nextfunc:
     goto findfunc;
 }
 
+static void add_cstr(vec_t *text, const char *more) {
+    while (*more != '\0')
+        vec_str_push(text, *more++);
+}
+
+// An argument the way it's written, without the types
+static void add_sig(vec_t *text, lk_sig_t *sig) {
+    if (sig->parts == NULL) {
+        vec_concat(text, VEC(sig->name));
+        return;
+    }
+
+    add_cstr(text, "[");
+
+    VEC_EACH_PTR(VEC(sig->parts), i, part, {
+        if (i > 0)
+            add_cstr(text, ", ");
+
+        add_sig(text, part);
+    });
+
+    if (sig->rest != NULL) {
+        if (VEC_COUNT(VEC(sig->parts)) > 0)
+            add_cstr(text, ", ");
+
+        add_sig(text, sig->rest);
+        add_cstr(text, "...");
+    }
+
+    add_cstr(text, "]");
+}
+
+static void add_count(vec_t *text, int count) {
+    char number[NUM_CSTR_SIZE];
+
+    num_to_cstr(num_from_int(count), number);
+    add_cstr(text, number);
+    add_cstr(text, count == 1 ? " item" : " items");
+}
+
+// Finds the item that's wrong in an argument like [name, sum], also if it's further in
+static lk_sig_t *find_misfit(lk_sig_t *sig, lk_obj_t **arg) {
+    while (sig->parts != NULL) {
+        vec_t *items = get_items(*arg);
+        lk_sig_t *wrong = NULL;
+
+        if (items == NULL || !has_right_size(sig, items))
+            break;
+
+        VEC_EACH_PTR(VEC(sig->parts), i, part, {
+            if (!lk_sig_is_match(part, VEC_ATPTR(items, i))) {
+                wrong = part;
+                *arg = VEC_ATPTR(items, i);
+                break;
+            }
+        });
+
+        if (wrong == NULL)
+            break;
+
+        sig = wrong;
+    }
+
+    return sig;
+}
+
+// Says what's wrong with an argument. The name is of the function
+static noreturn void raise_misfit(lk_vm_t *vm, lk_sig_t *sig, lk_obj_t *arg, lk_str_t *name) {
+    sig = find_misfit(sig, &arg);
+
+    lk_str_t *title = lk_str_new(vm);
+
+    add_sig(VEC(title), sig);
+
+    if (sig->parts == NULL || get_items(arg) == NULL)
+        lk_vm_raise_cstr(vm, "%s", lk_check_explain(vm, title, " in ", name, sig->check, arg));
+
+    lk_str_t *counts = lk_str_new(vm);
+
+    if (sig->rest != NULL)
+        add_cstr(VEC(counts), "at least ");
+
+    add_count(VEC(counts), VEC_COUNT(VEC(sig->parts)));
+    add_cstr(VEC(counts), ", not ");
+    add_count(VEC(counts), VEC_COUNT(get_items(arg)));
+    lk_vm_raise_cstr(vm, "%s in %s must be a List with %s", title, name, counts);
+}
+
 // Names the argument if there's only one case, since then it's clear what was meant
 void lk_func_raise_mismatch(lk_func_t *self, lk_scope_t *args, lk_str_t *name) {
     vec_t *stack = &args->stack, *sigs = self->cf.sigs;
@@ -415,8 +556,8 @@ void lk_func_raise_mismatch(lk_func_t *self, lk_scope_t *args, lk_str_t *name) {
             lk_sig_t *sig = v;
             lk_obj_t *arg = VEC_ATPTR(stack, i);
 
-            if (sig->name != NULL && sig->check != NULL && !lk_func_is_match(arg, sig->check))
-                lk_vm_raise_cstr(VM, "%s", lk_check_explain(VM, sig->name, " in ", name, sig->check, arg));
+            if (!lk_sig_is_match(sig, arg))
+                raise_misfit(VM, sig, arg, name);
         });
     }
 
@@ -466,74 +607,130 @@ static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
     lk_vm_raise_cstr(VM, "Argument %s can only be checked with the name of a type or a plain value", name);
 }
 
-// Only the last one would get its value
-static void check_unique(lk_lfunc_t *self, lk_sig_t *sig) {
-    VEC_EACH_PTR(self->cf.sigs, i, v, {
-        lk_sig_t *other = v;
+static lk_sig_t *read_sigs(lk_obj_t *self, lk_instr_t *argdef, vec_t *sigs);
 
-        if (other != sig && other->isself == sig->isself && VEC_EQ(VEC(other->name), VEC(sig->name)))
-            lk_vm_raise_cstr(VM, "Cannot have two arguments named %s", sig->name);
-    });
+// Reads one argument, and returns where it ends
+static lk_instr_t *read_sig(lk_obj_t *self, lk_instr_t *argdef, lk_sig_t **sig) {
+    // [name, sum] takes a list with two items
+    if (argdef->type == LK_INSTRTYPE_LIST) {
+        lk_list_t *parts = lk_list_new(VM);
+
+        *sig = lk_sig_new(VM, NULL, VM->t_list);
+        (*sig)->parts = parts;
+        (*sig)->rest = read_sigs(self, LK_INSTR(argdef->v), VEC(parts));
+        return argdef;
+    }
+
+    bool isself = argdef->type == LK_INSTRTYPE_SELFMSG;
+
+    if (!isself && argdef->type != LK_INSTRTYPE_SCOPEMSG)
+        lk_vm_raise_cstr(VM, "An argument needs a name");
+
+    lk_str_t *name = LK_STRING(argdef->v);
+    lk_obj_t *type = VM->t_obj;
+
+    if (vec_str_cmp_cstr(VEC(name), ":") == 0) {
+        argdef = argdef->next;
+
+        if (argdef == NULL || argdef->type != LK_INSTRTYPE_APPLY)
+            lk_vm_raise_cstr(VM, "An argument needs a type or a value after :");
+
+        lk_instr_t *typeinstr = LK_INSTR(argdef->v);
+
+        name = LK_STRING(typeinstr->v);
+        type = get_check(self, typeinstr->next, name);
+    }
+
+    *sig = lk_sig_new(VM, name, type);
+    (*sig)->isself = isself;
+    return argdef;
+}
+
+// Adds all of them to the list, except for one like others..., which it returns
+static lk_sig_t *read_sigs(lk_obj_t *self, lk_instr_t *argdef, vec_t *sigs) {
+    lk_sig_t *rest = NULL;
+
+    lk_vm_check_stack(VM);
+
+    for (; argdef != NULL; argdef = argdef->next) {
+        lk_sig_t *sig;
+
+        argdef = read_sig(self, argdef, &sig);
+
+        if (rest != NULL) {
+            lk_str_t *title = lk_str_new(VM);
+
+            add_sig(VEC(title), sig);
+            lk_vm_raise_cstr(VM, "Cannot have the argument %s after one that takes the rest", title);
+        }
+
+        lk_str_t *name = sig->name;
+
+        if (name != NULL && VEC_COUNT(VEC(name)) > 3 && vec_str_get(VEC(name), -1) == '.' &&
+            vec_str_get(VEC(name), -2) == '.' && vec_str_get(VEC(name), -3) == '.') {
+            sig->name = name = LK_STRING(lk_obj_clone(LK_OBJ(name)));
+            vec_limit(VEC(name), -3);
+            rest = sig;
+
+        } else {
+            vec_ptr_push(sigs, sig);
+        }
+    }
+
+    return rest;
+}
+
+// Whether another argument in here has the same name
+static bool has_name(lk_sig_t *self, lk_sig_t *sig) {
+    if (self == NULL || self == sig)
+        return false;
+
+    if (self->parts != NULL) {
+        VEC_EACH_PTR(VEC(self->parts), i, part, if (has_name(part, sig)) return true);
+        return has_name(self->rest, sig);
+    }
+
+    return self->isself == sig->isself && VEC_EQ(VEC(self->name), VEC(sig->name));
+}
+
+// Only the last one would get its value. That's fine for _, which says that nobody needs it
+static void check_unique(lk_lfunc_t *self, lk_sig_t *sig) {
+    if (sig == NULL)
+        return;
+
+    if (sig->parts != NULL) {
+        VEC_EACH_PTR(VEC(sig->parts), i, part, check_unique(self, part));
+        check_unique(self, sig->rest);
+        return;
+    }
+
+    if (vec_str_cmp_cstr(VEC(sig->name), "_") == 0)
+        return;
+
+    bool is_there = has_name(self->cf.rest, sig);
+
+    VEC_EACH_PTR(self->cf.sigs, i, other, is_there = is_there || has_name(other, sig));
+
+    if (is_there)
+        lk_vm_raise_cstr(VM, "Cannot have two arguments named %s", sig->name);
 }
 
 void lk_lfunc_update_sig(lk_lfunc_t *self) {
     lk_instr_t *argdef = self->cf.sigdef;
-    vec_t *sigs = self->cf.sigs;
 
     if (argdef != NULL && argdef->type == LK_INSTRTYPE_STRING) {
         self->cf.doc = LK_STRING(argdef->v);
         argdef = argdef->next;
     }
-    for (; argdef != NULL; argdef = argdef->next) {
-        bool isself = argdef->type == LK_INSTRTYPE_SELFMSG;
 
-        if (isself || argdef->type == LK_INSTRTYPE_SCOPEMSG) {
-            lk_str_t *name = LK_STRING(argdef->v);
-            lk_obj_t *type;
+    if (argdef != NULL) {
+        if (self->cf.sigs == NULL)
+            self->cf.sigs = vec_ptr_alloc();
 
-            if (vec_str_cmp_cstr(VEC(name), ":") == 0) {
-                argdef = argdef->next;
-
-                if (argdef != NULL && argdef->type == LK_INSTRTYPE_APPLY) {
-                    lk_instr_t *typeinstr = LK_INSTR(argdef->v);
-                    name = LK_STRING(typeinstr->v);
-                    type = get_check(LK_OBJ(VM->currscope), typeinstr->next, name);
-
-                } else {
-                    lk_vm_raise_cstr(VM, "An argument needs a type or a value after :");
-                }
-
-            } else {
-                type = VM->t_obj;
-            }
-            if (self->cf.rest != NULL)
-                lk_vm_raise_cstr(VM, "Cannot have the argument %s after one that takes the rest", name);
-
-            lk_sig_t *sig = lk_sig_new(VM, name, type);
-            sig->isself = isself;
-
-            if (sigs == NULL)
-                sigs = self->cf.sigs = vec_ptr_alloc();
-
-            if (VEC_COUNT(VEC(name)) > 3 && vec_str_get(VEC(name), -1) == '.' && vec_str_get(VEC(name), -2) == '.' &&
-                vec_str_get(VEC(name), -3) == '.') {
-                sig->name = name = LK_STRING(lk_obj_clone(LK_OBJ(name)));
-                vec_limit(VEC(name), -3);
-                self->cf.minargc = VEC_COUNT(sigs);
-                self->cf.maxargc = INT_MAX;
-                self->cf.rest = sig;
-
-            } else {
-                vec_ptr_push(sigs, sig);
-            }
-
-            check_unique(self, sig);
-
-        } else {
-            lk_vm_raise_cstr(VM, "An argument needs a name");
-        }
+        self->cf.rest = read_sigs(LK_OBJ(VM->currscope), argdef, self->cf.sigs);
+        VEC_EACH_PTR(self->cf.sigs, i, sig, check_unique(self, sig));
     }
 
-    if (self->cf.rest == NULL)
-        self->cf.minargc = self->cf.maxargc = sigs != NULL ? VEC_COUNT(sigs) : 0;
+    self->cf.minargc = self->cf.sigs != NULL ? VEC_COUNT(self->cf.sigs) : 0;
+    self->cf.maxargc = self->cf.rest != NULL ? INT_MAX : self->cf.minargc;
 }

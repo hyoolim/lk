@@ -96,7 +96,7 @@ dark := 'black'
 own := CSS.new
 month := own.style { padding = 1.px; color = 'red'; hover { gap = 0; color = 'red' } }
 here := month.with { color = 'blue'; padding_left = 0; hover { color = 'blue' } }
-.test('changed copy', own.text, ".s1{padding:1px;color:red}.s1:hover{gap:0;color:red}\n.s2{padding:1px;color:blue;padding-left:0}.s2:hover{gap:0;color:blue}")
+.test('changed copy', own.text, '.s1{padding:1px;color:red}.s1:hover{gap:0;color:red}\n.s2{padding:1px;color:blue;padding-left:0}.s2:hover{gap:0;color:blue}')
 .test('in HTML', HTML.part { p('a') { class = here } }, '<p class="s2">a</p>')
 .test('several in HTML', HTML.part { p('a') { class = [month, here] } }, '<p class="s1 s2">a</p>')
 .test('the same one again', own.style { padding = 1.px; color = 'red'; hover { gap = 0; color = 'red' } } .name, 's1')
@@ -114,7 +114,7 @@ rest.element('body', 'date-picker') { margin = 0; hover { gap = 0 } }
 moving := CSS.new
 spin := moving.keyframes { from { rotate = 0.deg }; at(50.percent) { opacity = 0 }; to { rotate = 360.deg } }
 moving.style { animation = [spin, 1.s, 'linear'] }
-.test('keyframes', moving.text, "@keyframes s1{0%{rotate:0deg}50%{opacity:0}100%{rotate:360deg}}\n.s2{animation:s1 1s linear}")
+.test('keyframes', moving.text, '@keyframes s1{0%{rotate:0deg}50%{opacity:0}100%{rotate:360deg}}\n.s2{animation:s1 1s linear}')
 
 # Themes
 Color := CSS.Color
@@ -129,7 +129,7 @@ known := CSS.new
 ink := known.variable('--ink', '#fff')
 .test('type of a variable', ink.is?(Color), True)
 known.style { color = ink; border = '1px solid var(--ink)' }
-.test('variables', known.text, ":root{--ink:#fff}\n.s1{color:var(--ink);border:1px solid var(--ink)}")
+.test('variables', known.text, ':root{--ink:#fff}\n.s1{color:var(--ink);border:1px solid var(--ink)}')
 .test('checked by its value', attempt { known.style { width = 'var(--ink)' } }.at(0, 16), 'width cannot be ')
 .test('misspelled', attempt { known.style { color = 'var(--inc)' } }, 'color has var(--inc), but CSS.variable never made it. Did you mean --ink?')
 .test('only in its own', attempt { css { color = 'var(--ink)' } }, 'color has var(--ink), but CSS.variable never made it')

@@ -50,7 +50,7 @@ map := Map.new([['a', 1], ['b', 2], ['c', 3]])
 .test('remove while going over it', gather { l | map.each { k, v | l.push!(k); map.remove!('b') } }, ['a', 'c'])
 
 # Code
-.test('too many brackets', [parse('1; }'), parse('1; )'), parse("{ | 1 }; ]; 'lost'")], ["There's a } too many", "There's a ) too many", "There's a ] too many"])
+.test('too many brackets', [parse('1; }'), parse('1; )'), parse("\{ | 1 }; ]; 'lost'")], ["There's a } too many", "There's a ) too many", "There's a ] too many"])
 .test('two arguments with a name', run('f := { a, a | a }'), 'Cannot have two arguments named a')
 .test('the rest with the same name', run('f := { a, a... | a }'), 'Cannot have two arguments named a')
 .test('an argument after the rest', run('f := { a..., b | a }'), 'Cannot have the argument b after one that takes the rest')

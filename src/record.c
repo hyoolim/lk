@@ -406,15 +406,26 @@ static bool is_define(lk_instr_t *instr) {
            (vec_str_cmp_cstr(VEC(instr->v), ":") == 0 || vec_str_cmp_cstr(VEC(instr->v), ":=") == 0);
 }
 
-// Whether the name means something else inside of the function
-static bool is_covered(lk_lfunc_t *func, lk_str_t *name) {
-    for (lk_instr_t *i = func->cf.sigdef; i != NULL; i = i->next) {
+static bool is_argument(lk_instr_t *sigdef, lk_str_t *name) {
+    for (lk_instr_t *i = sigdef; i != NULL; i = i->next) {
         if (i->type == LK_INSTRTYPE_SCOPEMSG && VEC_EQ(VEC(i->v), VEC(name)))
             return true;
 
         if (is_define(i) && VEC_EQ(VEC(LK_INSTR(i->next->v)->v), VEC(name)))
             return true;
+
+        // Like in { [name, sum] | ... }
+        if (i->type == LK_INSTRTYPE_LIST && is_argument(LK_INSTR(i->v), name))
+            return true;
     }
+
+    return false;
+}
+
+// Whether the name means something else inside of the function
+static bool is_covered(lk_lfunc_t *func, lk_str_t *name) {
+    if (is_argument(func->cf.sigdef, name))
+        return true;
 
     for (lk_instr_t *i = func->first; i != NULL; i = i->next) {
         if (is_define(i) && VEC_EQ(VEC(LK_INSTR(i->next->v)->v), VEC(name)))
@@ -451,12 +462,8 @@ static void check_code(lk_instr_t *instr, lk_str_t *name, lk_obj_t *type, bool i
     }
 }
 
-// Checks what the code does with arguments that have a declared type
-void lk_record_check_func(lk_lfunc_t *func) {
-    if (func->cf.sigs == NULL)
-        return;
-
-    VEC_EACH_PTR(func->cf.sigs, i, v, {
+static void check_sigs(lk_lfunc_t *func, vec_t *sigs) {
+    VEC_EACH_PTR(sigs, i, v, {
         lk_sig_t *sig = v;
         lk_obj_t *type = sig->check;
         bool is_optional = false;
@@ -468,7 +475,16 @@ void lk_record_check_func(lk_lfunc_t *func) {
 
         if (type != NULL && !sig->isself && LK_OBJ_ISDECLARED(type))
             check_code(func->first, sig->name, type, is_optional);
+
+        if (sig->parts != NULL)
+            check_sigs(func, VEC(sig->parts));
     });
+}
+
+// Checks what the code does with arguments that have a declared type
+void lk_record_check_func(lk_lfunc_t *func) {
+    if (func->cf.sigs != NULL)
+        check_sigs(func, func->cf.sigs);
 }
 
 // Declaring

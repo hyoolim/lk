@@ -51,6 +51,8 @@ struct lk_sig {
     struct lk_common o;
     lk_str_t *name;
     lk_obj_t *check;
+    lk_list_t *parts; // For an argument like [name, sum], what each item is. NULL for others
+    lk_sig_t *rest;   // Gets the items after those
     bool isself;
 };
 
@@ -70,6 +72,7 @@ lk_lfunc_t *lk_func_check_link(lk_obj_t *self);
 lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other);
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv);
 void lk_lfunc_update_sig(lk_lfunc_t *self);
+bool lk_sig_is_match(lk_sig_t *self, lk_obj_t *arg);
 bool lk_func_is_match(lk_obj_t *arg, lk_obj_t *check);
 noreturn void lk_func_raise_mismatch(lk_func_t *self, lk_scope_t *args, lk_str_t *name);
 #endif

@@ -166,7 +166,7 @@ texts.set!('paid', '4.35')
 texts.set!('day', ' 12 ')
 texts.set!('color', '')
 .test('read', Expense.read(texts).toString,
-    "Expense { what = 'Tea', paid = Money { cents = 435 }, day = 12, color = Nil, note = 'none' }")
+    "Expense \{ what = 'Tea', paid = Money \{ cents = 435 }, day = 12, color = Nil, note = 'none' }")
 .test('read from a function', Expense.read({ name | texts.at(name) }).day, 12)
 .test('read missing', attempt { | Expense.read({ name | Nil }) }, 'Expense needs what, paid, day')
 texts.set!('paid', 'lots')

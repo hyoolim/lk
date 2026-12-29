@@ -402,8 +402,6 @@ shapes := require('shapes.lk')      # runs the file, and returns its scope
 area := shapes.circle(5)
 ```
 
-There's currently a [bug](limits.md#bugs) that can make a call right after either of these hang.
-
 Both look next to the file that's running. A second argument is the path of another file to look next to.
 
 A name that isn't defined is also looked for in the library folders. Using `Replay` loads `Replay.lk` from the standard library. For a folder with that name, every `.lk` file in it except `blueprint.lk` is loaded. A library makes a name for everyone with `Global.Name := ...` or by defining it at the top of its file.

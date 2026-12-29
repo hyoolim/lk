@@ -4,13 +4,6 @@ Link is in early development and changes often. This is what's missing or surpri
 
 ## Bugs
 
-- **A function from another file can hang.** Right after an `include`, calling a function from that file on a line of its own never ends, if that function calls something itself. The same goes for `require`. Using what it returns, as in `x := hello()`, or having a call such as `writeLine` in between avoids it:
-
-  ```
-  include('hello.lk')
-  hello()                 # Hangs
-  ```
-
 - **`Pipe.readAll` returns `Nil`.** Closing the pipe after that crashes Link. Read lines with `readUntil` instead.
 - **Reading or writing a file that isn't open** stops Link itself, and `rescue` can't catch it.
 - **A signature that Link can't read**, such as a default argument in `{ a = 1 | ... }`, stops Link the same way.

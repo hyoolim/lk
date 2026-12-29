@@ -111,6 +111,9 @@ foreach(test_file ${LK_TESTS})
         COMMAND lk -l ${CMAKE_SOURCE_DIR}/stdlib ${test_file}
         WORKING_DIRECTORY ${test_dir}
     )
+
+    # So that one that never ends fails
+    set_tests_properties(lang/${test_name} PROPERTIES TIMEOUT 120)
 endforeach()
 
 # Commands (lk record and lk replay)

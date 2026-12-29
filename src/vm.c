@@ -329,6 +329,12 @@ static lk_scope_t *eval(lk_vm_t *self, lk_str_t *code) {
     lk_instr_t *func = lk_parser_parse(p, code);
     lk_scope_t *fr = lk_scope_new(self);
 
+    // Functions in the code keep its scope, so what's around it can't be the call to include, which is
+    // recycled for the next call. Use the scope that made the call instead
+    if (fr->parent->caller != NULL)
+        fr->parent = fr->parent->caller->scope != NULL ? fr->parent->caller->scope : fr->parent->caller;
+
+    lk_obj_add_ref(LK_OBJ(fr), LK_OBJ(fr->parent));
     fr->first = fr->next = func;
     fr->returnto = NULL;
     lk_vm_do_eval_func(self);

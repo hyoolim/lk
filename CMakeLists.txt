@@ -77,7 +77,7 @@ add_custom_target(stdlib
 # Install
 install(TARGETS lk DESTINATION bin)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/stdlib/ DESTINATION lib/lk)
-install(FILES ${CMAKE_SOURCE_DIR}/include/*.h DESTINATION include/lk)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/ DESTINATION include/lk)
 
 # Tests
 enable_testing()

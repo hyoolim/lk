@@ -327,7 +327,8 @@ static const tokentype_t miscmap[] = {
 };
 
 static READTOKENFUNC(readtoken_misc) {
-    tokentype_t type = miscmap[CHARCURR(self)];
+    uint32_t c = CHARCURR(self);
+    tokentype_t type = c < sizeof(miscmap) / sizeof(miscmap[0]) ? miscmap[c] : NONE;
 
     if (type == NONE)
         return NONE;
@@ -591,6 +592,9 @@ static void readtoken(lk_parser_t *self) {
         (type = readtoken_comment(self)) != NONE || (type = readtoken_word(self)) != NONE ||
         (type = readtoken_op(self)) != NONE || (type = readtoken_str(self)) != NONE ||
         (type = readtoken_num(self)) != NONE) {
+        if (self->textpos > VEC_COUNT(VEC(self->text)))
+            lk_vm_raise_cstr(VM, "Code ends in the middle of something");
+
         // Has its own copy, since a slice would keep all of the code, and names are looked up by what's in them
         lk_str_t *tok = lk_str_new_from_data(VM, VEC(self->text)->first + lastpos, self->textpos - lastpos);
 
@@ -951,6 +955,10 @@ static READFUNC(readobj) {
 
                     if (args == NULL)
                         args = lk_instr_new_arglist(self, f);
+
+                    else if (args->v == NULL)
+                        args->v = LK_OBJ(f);
+
                     else {
                         lk_instr_t *a = LK_INSTR(args->v);
 
@@ -1088,6 +1096,10 @@ static void split_maybe(lk_parser_t *self, lk_instr_t *type) {
     (type->next = maybe)->prev = type;
 }
 
+static bool has_args(lk_instr_t *self) {
+    return self != NULL && self->type == LK_INSTRTYPE_APPLY && self->v != NULL;
+}
+
 static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
     lk_instr_t *first = it;
 
@@ -1116,6 +1128,10 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
 
             if (vec_str_cmp_cstr(VEC(it->v), ":") == 0 && args != NULL && args->v != NULL)
                 split_maybe(self, LK_INSTR(args->v));
+
+            // It can be read as a sign too, such as =x
+            if (name == NULL || !has_args(args))
+                lk_vm_raise_cstr(VM, "%s needs a name before it and a value after it", it->v);
 
             if (name->type == LK_INSTRTYPE_SELFMSG || name->type == LK_INSTRTYPE_SCOPEMSG ||
                 name->type == LK_INSTRTYPE_APPLYMSG) {
@@ -1178,6 +1194,9 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
                 // list @[1 ] /= @[2 ] -> list[] /@= @[1 2 ]
                 lk_instr_t *a, *atargs = name;
 
+                if (atargs->v == NULL || atargs->prev == NULL)
+                    lk_vm_raise_cstr(VM, "Cannot assign to a call without arguments");
+
                 name = name->prev;
                 name->opts &= ~LK_INSTROHASMSGARGS;
                 (name->next = it)->prev = name;
@@ -1198,10 +1217,10 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
             if (args == NULL)
                 lk_vm_raise_cstr(LK_VM(self), "Cannot find what comes after !");
 
-            if (args->type == LK_INSTRTYPE_APPLY) {
+            if (has_args(args)) {
                 lk_instr_t *add = it->prev;
 
-                if (add->type == LK_INSTRTYPE_APPLY) {
+                if (has_args(add) && add->prev != NULL) {
                     lk_instr_t *op = add->prev;
                     lk_instr_t *a = LK_INSTR(add->v), *b = applymacros(self, LK_INSTR(args->v));
 

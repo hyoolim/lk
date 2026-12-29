@@ -117,11 +117,14 @@ static void retry_scope(lk_obj_t *self, lk_scope_t *local) {
     (void)local;
     lk_scope_t *caller = SCOPE->caller;
 
+    if (caller == NULL || caller->current == NULL)
+        lk_vm_raise_cstr(VM, "Cannot retry without a call to go back to");
+
     // The caller is the one that starts over, so it can't be on the outside
     if (SCOPE->world != NULL && SCOPE->world != caller->world)
         lk_vm_raise_cstr(VM, "Cannot retry something outside of this world");
 
-    lk_instr_t *i = caller->current->prev;
+    lk_instr_t *i = caller->current;
 
     SCOPE->next = NULL;
     SCOPE->returnto = caller;

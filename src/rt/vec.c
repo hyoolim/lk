@@ -2,12 +2,19 @@
 
 #pragma region vec
 
+// The largest one that can be reached by doubling
+enum { MAX_CAPACITY = 1 << 30 };
+
 static struct vec_buf *vec_buf_alloc(int item_size, int capacity) {
     struct vec_buf *self;
     int c = 8;
 
+    if (capacity > MAX_CAPACITY)
+        ERR("Unable to allocate vector, since it's too long!");
+
     while (capacity > c)
         c *= 2;
+
     self = mem_alloc(sizeof(struct vec_buf) + (size_t)item_size * c);
     self->capacity = c;
     self->used = 0;
@@ -76,6 +83,9 @@ static void vec_prepupdate(vec_t *self, int at, int new_length) {
     }
 
     if (skipped + new_length > newcap) {
+        if (new_length > MAX_CAPACITY - skipped)
+            ERR("Unable to resize vector, since it's too long!");
+
         do {
             newcap *= 2;
         } while (skipped + new_length > newcap);
@@ -103,6 +113,11 @@ static void vec_prepupdate(vec_t *self, int at, int new_length) {
     bd->used = (int)(new_length + (self->first - bd->items));
     bd->hash_length = 0;
     self->length = new_length;
+}
+
+// What used to be there can still be in the buffer
+static void clear_new(vec_t *self, int from, int to) {
+    memset(VEC_AT(self, from), 0, (size_t)self->buf->item_size * (to - from));
 }
 
 void vec_clear(vec_t *self) {
@@ -150,9 +165,11 @@ void vec_insert(vec_t *self, int at, void *value) {
         at += length;
 
     if (at < 0)
-        vec_set(self, at - length - 1, value);
-    else if (at > length)
+        return;
+
+    if (at > length)
         vec_set(self, at, value);
+
     else {
         int ilen = self->buf->item_size;
         vec_prepupdate(self, at, length + 1);
@@ -208,9 +225,13 @@ void vec_remove(vec_t *self, int at) {
 }
 
 void vec_resize(vec_t *self, int length) {
-    if (length <= self->length)
+    int old_length = self->length;
+
+    if (length <= old_length)
         return;
+
     vec_prepupdate(self, length - 1, length);
+    clear_new(self, old_length, length);
 }
 
 void vec_resize_item(vec_t *self, vec_t *other) {
@@ -279,10 +300,17 @@ void vec_set(vec_t *self, int at, void *value) {
     if (at < 0)
         at += length;
 
-    if (at < 0) {
-    } else {
-        vec_prepupdate(self, at, at >= length ? at + 1 : length);
-    }
+    if (at < 0)
+        return;
+
+    if (at >= MAX_CAPACITY)
+        ERR("Unable to resize vector, since it's too long!");
+
+    vec_prepupdate(self, at, at >= length ? at + 1 : length);
+
+    if (at > length)
+        clear_new(self, length, at);
+
     SETANYITEM(self, at, value);
 }
 
@@ -293,6 +321,11 @@ void vec_set_range(vec_t *self, int start, int end, vec_t *other) {
         start += sc;
     if (end < 0)
         end += sc;
+
+    // There's nothing to replace after the end
+    if (end > sc)
+        end = sc;
+
     d = end - start - vc;
 
     if (d > 0)
@@ -342,7 +375,7 @@ int vec_cmp(const vec_t *self, const vec_t *other) {
             int m = d > 0 ? oc : sc;
 
             if (self->buf->item_size == other->buf->item_size) {
-                int rd = memcmp(self->first, other->first, m);
+                int rd = memcmp(self->first, other->first, (size_t)self->buf->item_size * m);
                 return rd == 0 ? d : rd;
 
             } else {
@@ -352,8 +385,18 @@ int vec_cmp(const vec_t *self, const vec_t *other) {
     }
 }
 
+// Negative ones count from the end, like positions do
+static int get_start(const vec_t *self, int offset) {
+    if (offset < 0)
+        offset += self->length;
+
+    return offset < 0 ? 0 : offset;
+}
+
 int vec_find_vec(const vec_t *self, const vec_t *pattern, int offset) {
     int self_length = self->length, pattern_length = pattern->length;
+
+    offset = get_start(self, offset);
 
     if (pattern_length == 0)
         return offset < self_length ? offset : -1;
@@ -374,6 +417,9 @@ int vec_find_vec(const vec_t *self, const vec_t *pattern, int offset) {
 
             for (k = 0; k < pattern_length - 1; k++)
                 skip[p[k]] = pattern_length - k - 1;
+
+            if (offset > self_length - pattern_length)
+                return -1;
 
             for (k = offset + pattern_length - 1; k < self_length; k += skip[s[k] & 255]) {
                 for (j = pattern_length - 1, i = k; j >= 0 && s[i] == p[j]; j--)
@@ -407,13 +453,15 @@ int vec_hc(const vec_t *self) {
 
     register const uint8_t *beg = (uint8_t *)self->first;
     register const uint8_t *end = beg + (ptrdiff_t)self->buf->item_size * self->length;
-    int hc = 5381;
+    uint32_t bits = 5381;
 
     for (; beg < end; beg++) {
-        hc += hc << 5;
-        hc += *beg;
+        bits += bits << 5;
+        bits += *beg;
     }
-    hc = hc > 0 ? hc : -hc;
+
+    // Negative ones lose their sign
+    int hc = (int)((bits & 0x80000000u ? 0u - bits : bits) & INT_MAX);
 
     buf->hash = hc;
     buf->hash_length = self->length;
@@ -509,10 +557,10 @@ vec_t *vec_str_alloc_from_file(FILE *stream) {
     if (fseek(stream, 0, SEEK_END) == 0) {
         long size;
 
-        if ((size = ftell(stream)) >= 0 && fseek(stream, 0, SEEK_SET) == 0) {
+        // Directories can be opened too, and are as long as it gets
+        if ((size = ftell(stream)) >= 0 && size <= MAX_CAPACITY && fseek(stream, 0, SEEK_SET) == 0) {
             vec_t *self = vec_alloc(sizeof(uint8_t), (int)size);
-            fread(self->first, 1, size, stream);
-            self->length = self->buf->used = (int)size;
+            self->length = self->buf->used = (int)fread(self->first, 1, size, stream);
             return self;
         }
     }
@@ -643,6 +691,8 @@ int vec_str_find(const vec_t *self, uint32_t pattern, int offset) {
     void *buf = self->first;
     int c = self->length;
 
+    offset = get_start(self, offset);
+
     switch (self->buf->item_size) {
     case sizeof(uint8_t):
         MATCHCHAR(uint8_t);
@@ -686,6 +736,8 @@ uint32_t vec_str_get(const vec_t *self, int at) {
 int vec_str_find_charset(const vec_t *self, const charset_t *pattern, int offset) {
     void *buf = self->first;
     int c = self->length;
+
+    offset = get_start(self, offset);
 
     switch (self->buf->item_size) {
     case sizeof(uint8_t):

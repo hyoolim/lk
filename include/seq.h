@@ -11,4 +11,7 @@ struct lk_seq {
 // ext map
 void lk_seq_type_init(lk_vm_t *vm);
 void lk_seq_lib_init(lk_vm_t *vm);
+
+// Raises unless a range can be replaced, which includes what comes right after the end
+void lk_seq_check_range(lk_obj_t *self, int from, int to);
 #endif

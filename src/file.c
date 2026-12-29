@@ -18,6 +18,40 @@ void lk_file_type_init(lk_vm_t *vm) {
     lk_obj_set_slot_by_cstr(vm->t_stderr, "fd", NULL, LK_OBJ(lk_cptr_new(vm, stderr, NULL)));
 }
 
+// Pipes have one too. NULL if it's closed, or was never open
+FILE *lk_file_get_stream(lk_obj_t *self) {
+    lk_obj_t *fd = lk_obj_get_value_by_cstr(self, "fd");
+
+    return fd != NULL && LK_OBJ_ISTYPE(fd, VM->t_cptr) ? LK_CPTR(fd)->ptr : NULL;
+}
+
+FILE *lk_file_check_stream(lk_obj_t *self) {
+    FILE *stream = lk_file_get_stream(self);
+
+    if (stream == NULL)
+        lk_vm_raise_cstr(VM, "Cannot use something that isn't open");
+
+    return stream;
+}
+
+int lk_file_check_length(lk_num_t *length) {
+    int count = CSIZE(length);
+
+    if (count < 0)
+        lk_vm_raise_cstr(LK_VM(length), "Cannot read less than nothing");
+
+    return count;
+}
+
+static lk_str_t *get_path(lk_obj_t *self) {
+    lk_obj_t *path = lk_obj_get_value_by_cstr(self, "path");
+
+    if (path == NULL || !LK_OBJ_ISTYPE(path, VM->t_str))
+        lk_vm_raise_cstr(VM, "Cannot use a file without a path");
+
+    return LK_STRING(path);
+}
+
 // new
 lk_obj_t *lk_file_new_with_path(lk_vm_t *vm, lk_str_t *path) {
     lk_obj_t *self = lk_obj_alloc(vm->t_file);
@@ -54,13 +88,11 @@ void lk_file_init(lk_obj_t *self, lk_str_t *path) {
 
 // update
 void lk_file_close(lk_obj_t *self) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
+    FILE *fd = lk_file_get_stream(self);
 
-    if (cptr != NULL && cptr->ptr != NULL) {
-        FILE *fd = cptr->ptr;
-
+    if (fd != NULL) {
         // It's closed even if that fails, and can't be closed again
-        cptr->ptr = NULL;
+        LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"))->ptr = NULL;
 
         if (fclose(fd) != 0)
             lk_vm_raise_errno(VM);
@@ -68,33 +100,32 @@ void lk_file_close(lk_obj_t *self) {
 }
 
 void lk_file_delete(lk_obj_t *self) {
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
 
     if (remove(CSTRING(path)) != 0)
         lk_vm_raise_errno(VM);
 }
 
 void lk_file_flush(lk_obj_t *self) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
+    FILE *stream = lk_file_get_stream(self);
 
-    if (cptr != NULL && cptr->ptr != NULL && fflush((FILE *)cptr->ptr) != 0)
+    if (stream != NULL && fflush(stream) != 0)
         lk_vm_raise_errno(VM);
 }
 
 void lk_file_move_str(lk_obj_t *self, lk_str_t *dest) {
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
 
     if (rename(CSTRING(path), CSTRING(dest)) != 0)
         lk_vm_raise_errno(VM);
 }
 
 void lk_file_open(lk_obj_t *self, lk_str_t *mode) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
     FILE *fd;
 
-    if (cptr != NULL && cptr->ptr != NULL)
-        BUG("ReadableFile->st.file should be NULL");
+    if (lk_file_get_stream(self) != NULL)
+        lk_vm_raise_cstr(VM, "Cannot open something that's already open");
 
     fd = fopen(CSTRING(path), CSTRING(mode));
 
@@ -105,86 +136,54 @@ void lk_file_open(lk_obj_t *self, lk_str_t *mode) {
 }
 
 void lk_file_write_str(lk_obj_t *self, lk_str_t *text) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-
-    if (cptr == NULL || cptr->ptr == NULL)
-        BUG("WritableFile->st.file should NEVER be NULL");
-
-    vec_print_tostream(VEC(text), (FILE *)cptr->ptr);
+    vec_print_tostream(VEC(text), lk_file_check_stream(self));
 }
 
 // info
 lk_bool_t *lk_file_is_directory(lk_obj_t *self) {
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
     struct stat info;
 
     return stat(CSTRING(path), &info) == 0 && S_ISDIR(info.st_mode) ? TRUE : FALSE;
 }
 
 lk_bool_t *lk_file_is_executable(lk_obj_t *self) {
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
 
     return access(CSTRING(path), X_OK) == 0 ? TRUE : FALSE;
 }
 
 lk_bool_t *lk_file_is_exists(lk_obj_t *self) {
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
 
     return access(CSTRING(path), F_OK) == 0 ? TRUE : FALSE;
 }
 
 lk_str_t *lk_file_read_num(lk_obj_t *self, lk_num_t *length) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-
-    if (cptr == NULL || cptr->ptr == NULL) {
-        BUG("ReadableFile->st.file should NEVER be NULL");
-
-    } else {
-        return lk_str_new_from_read(VM, vec_str_alloc_from_file_with_length((FILE *)cptr->ptr, CSIZE(length)));
-    }
+    return lk_str_new_from_read(
+        VM, vec_str_alloc_from_file_with_length(lk_file_check_stream(self), lk_file_check_length(length)));
 }
 
 lk_str_t *lk_file_read_all(lk_obj_t *self) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-
-    if (cptr == NULL || cptr->ptr == NULL) {
-        BUG("ReadableFile->st.file should NEVER be NULL");
-
-    } else {
-        return lk_str_new_from_read(VM, vec_str_alloc_from_file((FILE *)cptr->ptr));
-    }
+    return lk_str_new_from_read(VM, vec_str_alloc_from_file(lk_file_check_stream(self)));
 }
 
 lk_str_t *lk_file_read_until_char(lk_obj_t *self, lk_char_t *until) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-
-    if (cptr == NULL || cptr->ptr == NULL) {
-        BUG("ReadableFile->st.file should NEVER be NULL");
-
-    } else {
-        return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_char((FILE *)cptr->ptr, CHAR(until)));
-    }
+    return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_char(lk_file_check_stream(self), CHAR(until)));
 }
 
 lk_str_t *lk_file_read_until_charset(lk_obj_t *self, lk_charset_t *until) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-
-    if (cptr == NULL || cptr->ptr == NULL) {
-        BUG("ReadableFile->st.file should NEVER be NULL");
-
-    } else {
-        return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_charset((FILE *)cptr->ptr, CHARSET(until)));
-    }
+    return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_charset(lk_file_check_stream(self), CHARSET(until)));
 }
 
 lk_bool_t *lk_file_is_readable(lk_obj_t *self) {
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
 
     return access(CSTRING(path), R_OK) == 0 ? TRUE : FALSE;
 }
 
 lk_num_t *lk_file_size(lk_obj_t *self) {
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
     struct stat info;
 
     if (stat(CSTRING(path), &info) != 0)
@@ -194,7 +193,7 @@ lk_num_t *lk_file_size(lk_obj_t *self) {
 }
 
 lk_bool_t *lk_file_is_writable(lk_obj_t *self) {
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
 
     return access(CSTRING(path), W_OK) == 0 ? TRUE : FALSE;
 }

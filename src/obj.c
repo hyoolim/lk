@@ -148,8 +148,7 @@ static void ancestors_obj(lk_obj_t *self, lk_scope_t *local) {
         RETURN(lk_list_new_from_darray(VM, ancestors));
 
     } else {
-        printf("BUG: Throw proper ancestor err here\n");
-        exit(EXIT_FAILURE);
+        lk_vm_raise_cstr(VM, "Cannot put the parents in order");
     }
 }
 
@@ -391,8 +390,12 @@ void lk_obj_check_change(lk_obj_t *self) {
 
 void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
     vec_t *parents;
+    lk_view_t *old_view = self->o.view;
 
     lk_obj_check_change(self);
+
+    if (parent == self || lk_obj_isa(parent, self))
+        lk_vm_raise_cstr(VM, "Cannot have itself as a parent");
 
     if (LK_OBJ_OWNSVIEW(self) && LK_OBJ_HASPARENTS(self)) {
         parents = vec_clone(LK_OBJ_PARENTS(self));
@@ -414,8 +417,8 @@ void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
     VM->parents_version++;
 
     if (!lk_obj_calc_ancestors(self)) {
-        printf("BUG: Throw proper ancestor err here\n");
-        exit(EXIT_FAILURE);
+        self->o.view = old_view;
+        lk_vm_raise_cstr(VM, "Cannot add a parent that orders its own parents in another way");
     }
 }
 

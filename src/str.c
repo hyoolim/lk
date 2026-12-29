@@ -48,11 +48,16 @@ lk_str_t *lk_str_new_from_cstr(lk_vm_t *vm, const char *cstr) {
 // update
 void lk_str_set_at_char(lk_str_t *self, lk_num_t *at, lk_char_t *replacement) {
     lk_obj_check_change(LK_OBJ(self));
+
+    if (CSIZE(at) < -VEC_COUNT(VEC(self)))
+        lk_vm_raise_cstr(VM, "Cannot change a character before the start of the text");
+
     vec_str_set(VEC(self), CSIZE(at), CHAR(replacement));
 }
 
 void lk_str_set_range_str(lk_str_t *self, lk_num_t *from, lk_num_t *to, lk_str_t *replacement) {
     lk_obj_check_change(LK_OBJ(self));
+    lk_seq_check_range(LK_OBJ(self), CSIZE(from), CSIZE(to));
     vec_t *x = VEC(self), *y = VEC(replacement);
 
     vec_resize_item(x, y);

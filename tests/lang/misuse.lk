@@ -1,0 +1,70 @@
+include('tester.lk')
+Tester.new('Misuse').do {
+
+# Each of these used to crash, hang or end the program without an error to rescue
+error := { block | rescue { e | e.message }; block(); 'no error' }
+parse := { code | error { Link.parse(code) } }
+
+# Positions
+before := 'Cannot change an item before the start of the list'
+.test('set! before the start', error { [1].set!(-5, 'x') }, before)
+.test('insert! before the start', error { [1].insert!(-9, 'x') }, before)
+.test('set! before the start of a text', error { 'abc'.set!(-9, 0cx) }, 'Cannot change a character before the start of the text')
+.test('set! a range outside', error { [1].set!(5, 9, [2]) }, 'Cannot change a range that starts or ends outside')
+.test('set! a range past the end', [1, 2, 3].set!(2, 9, [7, 8]), [1, 2, 7, 8])
+.test('find from the end', ['abcabc'.find('b', -3), 'abcabc'.find('bc', -300), 'abcabc'.find(0cb, -300)], [4, 1, 1])
+
+# A list that gets longer shows nothing that was in there before
+l := ['a', 'b', 'c', 'd']
+l.clear!
+l.set!(3, 'z')
+.test('gap in a list', l, [Nil, Nil, Nil, 'z'])
+.test('gap in another list', [1] ++ l, [1, Nil, Nil, Nil, 'z'])
+
+# Lists and text
+.test('text on a list', error { [1] ++ 'ab' }, "Cannot add 'ab' to a List")
+.test('list on a text', error { 'ab' ++ [1] }, "Cannot add a List to 'ab'")
+.test('list and text', [[1] == 'a', 'a' == [1]], [False, False])
+
+# Files and pipes
+closed := "Cannot use something that isn't open"
+.test('read a closed file', error { File.new('misuse.lk').read(1) }, closed)
+.test('write to a closed pipe', error { p := Pipe.new; p.init!('cat'); p.write('x') }, closed)
+.test('open twice', error { f := File.new('misuse.lk'); f.open('r'); f.open('r') }, "Cannot open something that's already open")
+.test('read less than nothing', error { f := File.new('misuse.lk'); f.open('r'); f.read(-1) }, 'Cannot read less than nothing')
+.test('file without a path', error { File.new.exists? }, 'Cannot use a file without a path')
+.test('include a directory', error { include('/') }, 'Cannot read from file named /')
+
+# Commands. What can't run must not go on with the program a second time
+.test('unknown command', VirtualMachine.system('no-such-command'), 127)
+.test('command that is not text', error { VirtualMachine.system(1) }, 'A command and its arguments have to be text')
+
+# Parents
+A := Object.new
+B := Object.new
+A.also(B)
+.test('parent of itself', error { A.also(A) }, 'Cannot have itself as a parent')
+.test('parents in a circle', error { B.also(A) }, 'Cannot have itself as a parent')
+P := Object.new
+Q := Object.new
+X := Object.new.also(P).also(Q)
+Y := Object.new.also(Q).also(P)
+Z := Object.new.also(X)
+.test('parents in two orders', error { Z.also(Y) }, 'Cannot add a parent that orders its own parents in another way')
+.test('still has the old one', [Z.is?(X), Z.is?(Y)], [True, False])
+
+# Retry goes back to the start of the call and not to what's before it
+count := 0
+again := { | again = { | 1 }; retry }
+count += 1; again
+.test('retry a word', count, 1)
+
+# Code
+.test('sign that assigns', parse('=x()'), '= needs a name before it and a value after it')
+.test('assign to an empty call', parse('x() = 1'), 'Cannot assign to a call without arguments')
+.test('character at the end', parse('x := 0c'), 'Code ends in the middle of something')
+.test('argument without a name', error { { 1 | 2 } }, 'An argument needs a name')
+take := { block | block() }
+.test('empty group before a function', take() { 5 }, 5)
+.finish
+}

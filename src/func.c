@@ -489,8 +489,7 @@ void lk_lfunc_update_sig(lk_lfunc_t *self) {
                     type = get_check(LK_OBJ(VM->currscope), typeinstr->next, name);
 
                 } else {
-                    printf("Invalid sig, expected type\n");
-                    exit(EXIT_FAILURE);
+                    lk_vm_raise_cstr(VM, "An argument needs a type or a value after :");
                 }
 
             } else {
@@ -517,8 +516,7 @@ void lk_lfunc_update_sig(lk_lfunc_t *self) {
             }
 
         } else {
-            printf("Invalid sig, expected name");
-            exit(EXIT_FAILURE);
+            lk_vm_raise_cstr(VM, "An argument needs a name");
         }
     }
     self->cf.minargc = self->cf.maxargc = sigs != NULL ? VEC_COUNT(sigs) : 0;

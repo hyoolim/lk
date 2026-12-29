@@ -13,13 +13,11 @@ void lk_pipe_type_init(lk_vm_t *vm) {
 
 // update
 void lk_pipe_close(lk_obj_t *self) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
+    FILE *fd = lk_file_get_stream(self);
 
-    if (cptr != NULL && cptr->ptr != NULL) {
-        FILE *fd = cptr->ptr;
-
+    if (fd != NULL) {
         // It's closed even if that fails, and can't be closed again
-        cptr->ptr = NULL;
+        LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"))->ptr = NULL;
 
         if (pclose(fd) != 0)
             lk_vm_raise_errno(VM);
@@ -27,9 +25,9 @@ void lk_pipe_close(lk_obj_t *self) {
 }
 
 void lk_pipe_flush(lk_obj_t *self) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
+    FILE *stream = lk_file_get_stream(self);
 
-    if (cptr != NULL && cptr->ptr != NULL && fflush((FILE *)cptr->ptr) != 0)
+    if (stream != NULL && fflush(stream) != 0)
         lk_vm_raise_errno(VM);
 }
 
@@ -38,12 +36,14 @@ void lk_pipe_init(lk_obj_t *self, lk_str_t *cmd) {
 }
 
 void lk_pipe_open(lk_obj_t *self, lk_str_t *mode) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-    lk_str_t *cmd = LK_STRING(lk_obj_get_value_by_cstr(self, "cmd"));
+    lk_obj_t *cmd = lk_obj_get_value_by_cstr(self, "cmd");
     FILE *fd;
 
-    if (cptr != NULL && cptr->ptr != NULL)
-        BUG("ReadableFile->st.pipe should be NULL");
+    if (cmd == NULL || !LK_OBJ_ISTYPE(cmd, VM->t_str))
+        lk_vm_raise_cstr(VM, "Cannot open a pipe without a command");
+
+    if (lk_file_get_stream(self) != NULL)
+        lk_vm_raise_cstr(VM, "Cannot open something that's already open");
 
     fd = popen(CSTRING(cmd), CSTRING(mode));
 
@@ -54,57 +54,25 @@ void lk_pipe_open(lk_obj_t *self, lk_str_t *mode) {
 }
 
 void lk_pipe_write_str(lk_obj_t *self, lk_str_t *text) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-
-    if (cptr == NULL || cptr->ptr == NULL)
-        BUG("WritableFile->st.pipe should NEVER be NULL");
-
-    vec_print_tostream(VEC(text), (FILE *)cptr->ptr);
+    vec_print_tostream(VEC(text), lk_file_check_stream(self));
 }
 
 // info
 lk_str_t *lk_pipe_read_num(lk_obj_t *self, lk_num_t *length) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-
-    if (cptr == NULL || cptr->ptr == NULL) {
-        BUG("ReadableFile->st.pipe should NEVER be NULL");
-
-    } else {
-        return lk_str_new_from_read(VM, vec_str_alloc_from_file_with_length((FILE *)cptr->ptr, CSIZE(length)));
-    }
+    return lk_str_new_from_read(
+        VM, vec_str_alloc_from_file_with_length(lk_file_check_stream(self), lk_file_check_length(length)));
 }
 
 lk_str_t *lk_pipe_read_all(lk_obj_t *self) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-
-    if (cptr == NULL || cptr->ptr == NULL) {
-        BUG("ReadableFile->st.pipe should NEVER be NULL");
-
-    } else {
-        return lk_str_new_from_read(VM, vec_str_alloc_from_file((FILE *)cptr->ptr));
-    }
+    return lk_str_new_from_read(VM, vec_str_alloc_from_file(lk_file_check_stream(self)));
 }
 
 lk_str_t *lk_pipe_read_until_char(lk_obj_t *self, lk_char_t *until) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-
-    if (cptr == NULL || cptr->ptr == NULL) {
-        BUG("ReadableFile->st.pipe should NEVER be NULL");
-
-    } else {
-        return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_char((FILE *)cptr->ptr, CHAR(until)));
-    }
+    return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_char(lk_file_check_stream(self), CHAR(until)));
 }
 
 lk_str_t *lk_pipe_read_until_charset(lk_obj_t *self, lk_charset_t *until) {
-    lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
-
-    if (cptr == NULL || cptr->ptr == NULL) {
-        BUG("ReadableFile->st.pipe should NEVER be NULL");
-
-    } else {
-        return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_charset((FILE *)cptr->ptr, CHARSET(until)));
-    }
+    return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_charset(lk_file_check_stream(self), CHARSET(until)));
 }
 
 // bind all c funcs to lk equiv

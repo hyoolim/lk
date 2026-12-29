@@ -116,6 +116,14 @@ static void seconds_west_of_utc_vm(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void system_vm(lk_obj_t *self, lk_scope_t *local) {
+    if (local->argc == 0)
+        lk_vm_raise_cstr(VM, "Cannot run a command without a name");
+
+    for (int i = 0; i < local->argc; i++) {
+        if (!LK_OBJ_ISTYPE(ARG(i), VM->t_str))
+            lk_vm_raise_cstr(VM, "A command and its arguments have to be text");
+    }
+
     pid_t child = fork();
 
     if (child == -1)
@@ -136,7 +144,10 @@ static void system_vm(lk_obj_t *self, lk_scope_t *local) {
         }
 
         execvp(args[0], args);
-        lk_vm_raise_errno(VM);
+
+        // Raising would go on with the program in here too, next to the one that's waiting
+        fprintf(stderr, "Cannot run %s: %s\n", args[0], strerror(errno));
+        _exit(127);
     }
 }
 
@@ -935,7 +946,8 @@ void lk_vm_abort(lk_vm_t *self, lk_obj_t *err) {
 
         fprintf(stdout, "\n* text: ");
         if (msg_obj != NULL && msg_obj != self->t_nil)
-            vec_print_tostream(VEC(LK_STRING(msg_obj)), stdout);
+            vec_print_tostream(
+                VEC(LK_OBJ_ISTYPE(msg_obj, self->t_str) ? LK_STRING(msg_obj) : lk_check_describe(msg_obj)), stdout);
         printf("\n");
 
     } else {

@@ -9,6 +9,11 @@ void lk_file_lib_init(lk_vm_t *vm);
 // new
 lk_obj_t *lk_file_new_with_path(lk_vm_t *vm, lk_str_t *path);
 
+// Shared with pipes
+FILE *lk_file_get_stream(lk_obj_t *self);
+FILE *lk_file_check_stream(lk_obj_t *self);
+int lk_file_check_length(lk_num_t *length);
+
 // update
 void lk_file_close(lk_obj_t *self);
 void lk_file_delete(lk_obj_t *self);

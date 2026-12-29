@@ -35,9 +35,25 @@ lk_list_t *lk_list_new_from_argv(lk_vm_t *vm, int argc, const char **argv) {
 }
 
 // update
+// Returns the position from the start, and fills up a list that doesn't reach it yet with Nil
+static int reach(lk_list_t *self, lk_num_t *index) {
+    int at = CSIZE(index), length = VEC_COUNT(VEC(self));
+
+    if (at < -length)
+        lk_vm_raise_cstr(VM, "Cannot change an item before the start of the list");
+
+    if (at < 0)
+        return at + length;
+
+    while (VEC_COUNT(VEC(self)) < at)
+        vec_ptr_push(VEC(self), NIL);
+
+    return at;
+}
+
 void lk_list_insert_num_obj(lk_list_t *self, lk_num_t *index, lk_obj_t *value) {
     lk_obj_check_change(LK_OBJ(self));
-    vec_ptr_insert(VEC(self), CSIZE(index), lk_obj_add_ref(LK_OBJ(self), value));
+    vec_ptr_insert(VEC(self), reach(self, index), lk_obj_add_ref(LK_OBJ(self), value));
 }
 
 void lk_list_remove_num(lk_list_t *self, lk_num_t *index) {
@@ -47,11 +63,12 @@ void lk_list_remove_num(lk_list_t *self, lk_num_t *index) {
 
 void lk_list_set_num_obj(lk_list_t *self, lk_num_t *index, lk_obj_t *value) {
     lk_obj_check_change(LK_OBJ(self));
-    vec_ptr_set(VEC(self), CSIZE(index), lk_obj_add_ref(LK_OBJ(self), value));
+    vec_ptr_set(VEC(self), reach(self, index), lk_obj_add_ref(LK_OBJ(self), value));
 }
 
 void lk_list_set_num_num_list(lk_list_t *self, lk_num_t *from, lk_num_t *to, lk_list_t *list) {
     lk_obj_check_change(LK_OBJ(self));
+    lk_seq_check_range(LK_OBJ(self), CSIZE(from), CSIZE(to));
     VEC_EACH_PTR(VEC(list), i, v, lk_obj_add_ref(LK_OBJ(self), v));
     vec_set_range(VEC(self), CSIZE(from), CSIZE(to), VEC(list));
 }

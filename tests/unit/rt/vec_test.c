@@ -241,6 +241,59 @@ TEST cmp_vecs(void) {
     PASS();
 }
 
+TEST write_before_start(void) {
+    // Used to write in front of the buffer
+    vec_t *v = vec_alloc(sizeof(uint8_t), 8);
+    uint8_t value = 9;
+
+    set_byte(v, 0, 1);
+    vec_set(v, -5, &value);
+    vec_insert(v, -5, &value);
+    ASSERT_EQ(1, VEC_COUNT(v));
+    ASSERT_EQ(1, get_byte(v, 0));
+    vec_free(v);
+    PASS();
+}
+
+TEST gap_is_empty(void) {
+    // What was there before must not come back
+    vec_t *v = vec_alloc(sizeof(uint8_t), 8);
+
+    for (int i = 0; i < 6; i++)
+        set_byte(v, i, 7);
+
+    vec_clear(v);
+    set_byte(v, 5, 1);
+    ASSERT_EQ(0, get_byte(v, 2));
+    vec_clear(v);
+    vec_resize(v, 6);
+    ASSERT_EQ(0, get_byte(v, 5));
+    vec_free(v);
+    PASS();
+}
+
+TEST cmp_wide_items(void) {
+    // Used to compare as many bytes as there are items
+    vec_t *a = vec_ptr_alloc(), *b = vec_ptr_alloc();
+    vec_ptr_push(a, (void *)0x100);
+    vec_ptr_push(b, (void *)0x200);
+    ASSERT(vec_cmp(a, b) != 0);
+    vec_free(a);
+    vec_free(b);
+    PASS();
+}
+
+TEST find_from_negative(void) {
+    vec_t *v = vec_str_alloc_from_cstr("abcabc"), *p = vec_str_alloc_from_cstr("bc");
+    ASSERT_EQ(4, vec_str_find(v, 'b', -3));
+    ASSERT_EQ(1, vec_str_find(v, 'b', -300));
+    ASSERT_EQ(4, vec_find_vec(v, p, -3));
+    ASSERT_EQ(-1, vec_find_vec(v, p, INT_MAX));
+    vec_free(v);
+    vec_free(p);
+    PASS();
+}
+
 TEST find_char(void) {
     vec_t *v = vec_str_alloc_from_cstr("hello world");
 
@@ -888,6 +941,10 @@ SUITE(vec) {
     RUN_TEST(set_range_shrink);
     RUN_TEST(set_range_expand);
     RUN_TEST(cmp_vecs);
+    RUN_TEST(write_before_start);
+    RUN_TEST(gap_is_empty);
+    RUN_TEST(cmp_wide_items);
+    RUN_TEST(find_from_negative);
     RUN_TEST(find_char);
     RUN_TEST(find_vec);
     RUN_TEST(find_vec_pattern_longer);

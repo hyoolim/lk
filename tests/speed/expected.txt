@@ -1,0 +1,5 @@
+# Millions of instructions that each program takes, see speed.py
+calls 845.3
+collections 2027.5
+parse 439.1
+replay 3246.6

@@ -46,3 +46,18 @@ jobs:
       - name: Garbage collector
         if: runner.os == 'Linux' && matrix.presets == 'asan'
         run: make gc PRESET=asan
+
+  # Counts instructions instead of seconds, so a slow computer doesn't matter. The counts are for the
+  # compiler of this version of Ubuntu
+  speed:
+    name: speed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CC: gcc
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja and valgrind
+        run: sudo apt-get update && sudo apt-get install -y ninja-build valgrind
+      - name: Speed
+        run: make speed

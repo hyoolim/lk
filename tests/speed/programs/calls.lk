@@ -1,0 +1,15 @@
+# Calls, closures, objects and loops
+fib := { n | n < 2 ? n ! { fib(n - 1) + fib(n - 2) } }
+fib(20)
+
+Account := type { owner : String, cents : Integer = 0 }
+Account.extend { .pay! := { cents | .cents += cents; SELF } }
+account := Account { owner = 'Ann' }
+counter := { | count := 0; { by | count += by } }
+add := counter()
+i := 0
+
+while(i < 20000) {
+    i % 3 == 0 ? { account.pay!(i) } ! { add(i) }
+    i += 1
+}

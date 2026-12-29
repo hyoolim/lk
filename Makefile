@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model replay fuzz gc install stdlib clean
+.PHONY: all build test model replay fuzz gc speed install stdlib clean
 
 all: build
 
@@ -27,6 +27,11 @@ fuzz:
 # Runs the tests of the language while the garbage collector works at bad moments. Needs PRESET=asan
 gc:
 	sh tests/gc/run.sh $(CURDIR)/build/$(PRESET)/lk $(CURDIR)/stdlib
+
+# Checks that nothing got slower, by counting instructions. Needs valgrind. UPDATE=1 expects the new counts from now on
+speed:
+	$(MAKE) build PRESET=release
+	python3 tests/speed/speed.py build/release/lk stdlib playground $(if $(UPDATE),--update)
 
 stdlib:
 	cmake --build --preset $(PRESET) -t stdlib

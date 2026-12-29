@@ -50,6 +50,11 @@ has() {
     grep -qF -- "$1" "$2" || fail "no \"$1\" in $2"
 }
 
+# The numbers a program printed, in any order, because replies can arrive in any order. 404 is a status
+numbers() {
+    tr ' ' '\n' <"$1" | grep -E '^[0-9][0-9/.]*$' | grep -vx 404 | sort -u
+}
+
 requests() {
     wc -l <log | tr -d ' '
 }
@@ -110,7 +115,7 @@ replay 'one more' 1 rates.gibo again.lk
 has 'It asks more often than before' err
 sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('broken') .*#on('broken') { 1 }#" rates.lk >fewer.lk
 replay 'fewer requests' 0 rates.gibo fewer.lk
-[ "$(tail -n 1 live | grep -o '[0-9]*$')" = "$(tail -n 1 out | grep -o '[0-9]*$')" ] || fail 'other random numbers'
+[ "$(numbers live)" = "$(numbers out)" ] || fail 'other random numbers'
 [ "$(requests)" = "$before" ] || fail 'it contacted the server'
 
 # Asking later than before gets the reply that's already there

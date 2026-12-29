@@ -15,5 +15,7 @@ Tester.new('String').do {
 .test('characters #2', 0cb <=> 0ca, 1)
 .test('distance between characters', 0ca - 0cc, -2)
 .test('strings', 'a' <=> 'c', -1)
+.test('lc', 'Hello, Zé 1'.lc, 'hello, zé 1')
+.test('uc', 'Hello, zé 1'.uc, 'HELLO, Zé 1')
 .finish
 }

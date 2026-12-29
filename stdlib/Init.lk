@@ -268,25 +268,6 @@ Sequence.extend {
 
     # Inserts the value argument to the end of the list.
     .push! := { value | .set!(.size, value); SELF }
-    .quicksort! := { | .quicksort! { x, y | x <=> y } }
-    .quicksort! += { cmp | .quicksort!(cmp, 0, .size - 1) }
-    .quicksort! += { cmp, low, hi |
-        low < hi ? {
-            l := low.clone
-            h := hi.clone
-            p := .at(hi)
-            loop {
-                while(l < h && cmp(.at(l), p) <= 0) { l += 1 }
-                while(h > l && cmp(.at(h), p) >= 0) { h -= 1 }
-                l < h ? .swap!(l, h)
-                l >= h ? break
-            }
-            .swap!(l, hi)
-            .quicksort!(cmp, low, l - 1)
-            .quicksort!(cmp, l + 1, hi)
-        }
-        SELF
-    }
     .'**' := { size : Integer |
         size == 0 ? return(.clone.clear!)
         2.to(size).reduce(.clone) { a, v | a ++= SELF }
@@ -300,7 +281,32 @@ Sequence.extend {
     .shift! := { | value := .at(0); .remove!(0); value }
     .slice := { args... | .clone.slice!(*args) }
     .slice! += { a : Range | .slice!(a.from, a.to) }
-    .sort! := ._retrieve('quicksort!')
+
+    # Sorts the items using the <=> operator, or the cmp argument, for
+    # comparison. Items that compare as equal stay in the same order.
+    .sort! := { | .sort! { x, y | x <=> y } }
+    .sort! += { cmp : Function | .sort!(cmp, 0, .size) }
+
+    # Merges two sorted halves, where end is after the last item.
+    .sort! += { cmp, start, end |
+        end - start > 1 ? {
+            middle := (start + end) // 2
+            .sort!(cmp, start, middle)
+            .sort!(cmp, middle, end)
+            cmp(.at(middle - 1), .at(middle)) > 0 ? {
+                left := .slice(start, middle - start)
+                i := 0
+                j := middle
+                k := start
+                while(i < left.size) {
+                    is_right := j < end ? { cmp(left.at(i), .at(j)) > 0 } ! False
+                    is_right ? { .set!(k, .at(j)); j += 1 } ! { .set!(k, left.at(i)); i += 1 }
+                    k += 1
+                }
+            }
+        }
+        SELF
+    }
 
     # Returns true if there are any items in the list, false otherwise.
     .toBoolean := { | .size != 0 }
@@ -469,9 +475,6 @@ String.extend {
     .justifyLeft := { len | len < .size ? SELF ! SELF ++ (' ' ** (len - .size)) }
     .justifyRight := { len | len < .size ? SELF ! (' ' ** (len - .size)) ++ SELF }
     .lc := { args... | .clone.lc!(*args) }
-
-    # Lowercases all the letters in the string.
-    .lc! := { | .map! { v | v.between?(0cA, 0cZ) ? v + (0ca - 0cA) ! v } }
     .replace := { args... | .clone.replace!(*args) }
 
     # Replaces all the occurences of from argument in the string
@@ -510,9 +513,6 @@ String.extend {
         .limit!(0)
     }
     .uc := { args... | .clone.uc!(*args) }
-
-    # Uppercases all the letters in the string.
-    .uc! := { | .map! { v | v.between?(0ca, 0cz) ? v + (0cA - 0ca) ! v } }
 }
 
 # T (true) < Boolean

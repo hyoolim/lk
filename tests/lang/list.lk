@@ -16,5 +16,9 @@ e := [ ]
 .test('last', y.last, 5)
 .test('repeat(size) #1', x ** 3, [ 1, 2, 1, 2, 1, 2 ])
 .test('repeat(size) #2', x ** 0, [ ])
+.test('sort', [3, 1, 2, 9, 4, 4, 0].sort, [0, 1, 2, 3, 4, 4, 9])
+.test('sort with a block', [3, 1, 2].sort { a, b | b <=> a }, [3, 2, 1])
+.test('sort nothing', [].sort, [])
+.test('sort keeps the order of what is equal', ['b1', 'a1', 'b2', 'a2'].sort { a, b | a.at(0, 1) <=> b.at(0, 1) }, ['a1', 'a2', 'b1', 'b2'])
 .finish
 }

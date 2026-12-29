@@ -59,6 +59,30 @@ void lk_str_set_range_str(lk_str_t *self, lk_num_t *from, lk_num_t *to, lk_str_t
     vec_set_range(x, CSIZE(from), CSIZE(to), y);
 }
 
+// Only changes the letters from A to Z, or from a to z
+static void change_case(lk_str_t *self, uint32_t first, uint32_t last, int by) {
+    vec_t *data = VEC(self);
+
+    lk_obj_check_change(LK_OBJ(self));
+
+    for (int i = 0; i < VEC_COUNT(data); i++) {
+        uint32_t c = vec_str_get(data, i);
+
+        if (first <= c && c <= last)
+            vec_str_set(data, i, c + by);
+    }
+}
+
+static void lcB_str(lk_obj_t *self, lk_scope_t *local) {
+    change_case(LK_STRING(self), 'A', 'Z', 'a' - 'A');
+    RETURN(self);
+}
+
+static void ucB_str(lk_obj_t *self, lk_scope_t *local) {
+    change_case(LK_STRING(self), 'a', 'z', 'A' - 'a');
+    RETURN(self);
+}
+
 void lk_str_unescape(lk_str_t *self) {
     vec_t *data = VEC(self);
     int i;
@@ -128,6 +152,8 @@ void lk_str_lib_init(lk_vm_t *vm) {
     lk_global_set("String", str);
 
     // update
+    lk_obj_set_cfunc_lk(str, "lc!", lcB_str, NULL);
+    lk_obj_set_cfunc_lk(str, "uc!", ucB_str, NULL);
     lk_obj_set_cfunc_cvoid(str, "set!", lk_str_set_at_char, num, ch, NULL);
     lk_obj_set_cfunc_cvoid(str, "set!", lk_str_set_range_str, num, num, str, NULL);
 

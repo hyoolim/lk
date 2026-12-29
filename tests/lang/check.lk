@@ -125,6 +125,18 @@ menu := "Menu := Language.new \{\n    menu := word \{ has(some(dish)) }\n    dis
 .test('older recordings', check("Buy := action \{ cost : Integer }\nformerly('Add') \{ old | old.cost := old.price; Buy }\nformerly('Log') \{ [] }\non(Buy) \{ b | writeLine(b.cost) }"), [])
 .test('no files there', one("on('tea') \{ File.new('a') }"), 'Unknown word File')
 
+# The words are the ones that Replay gives a program
+recorded := { text | one("on('tea') \{ }\n" ++ text) }
+.test('every recording word', Mirror.of(Replay.words).names.reject { n | check("on('tea') \{ }\nf := \{ | " ++ n ++ " }").all? { m | !m.has?('Unknown word') } }, [])
+.test('word of a recording', recorded('randm(3)'), 'Unknown word randm. Did you mean random?')
+.test('argument of a recording word', recorded("every('a') \{ }"), "seconds in every must be a Number, not 'a'")
+.test('action of a recording word', recorded("on('cake', 5)"), "No case of on takes 'cake' and 5. It looks like on(name, action) or on(kind, action)")
+.test('request', recorded('fetch(5) { r | r }'), 'No case of fetch takes 5 and a Function. It looks like fetch(url, action) or fetch(request, action)')
+.test('reply', recorded("fetch('/tea') \{ r : Reply | writeLine(r.bod) }"), 'Reply has no bod')
+.test('result of a recording word', recorded("random(3) ++ 'a'"), '++ joins texts and lists, not numbers. Use + to add')
+.test('misspelled in a recorded block', recorded("fetch('/tea') \{ r | wrte(r) }"), 'Unknown word wrte. Did you mean write?')
+.test('changed recording words', check("on('tea') \{ }\nnow = 5\nwrite += \{ a : Integer, b : Integer | a + b }\nrandom = \{ | 4 }\nrandom() ++ 'a'"), [])
+
 # Problems that HTML can tell without a page
 .test('problem of an element', HTML.problem('span', 'div'), 'Cannot put div in span, which only takes phrasing content')
 .test('no problem', HTML.problem('div', 'span'), Nil)

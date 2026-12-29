@@ -694,6 +694,16 @@ Replay.extend {
         SCOPE
     }
 
+    # The words that every recorded program gets, as a scope, for lk check.
+    # They're from a program with nothing in it
+    .words := { |
+        no_web := { | SCOPE }
+        session := .start(0, 0, '', { text | Nil }, { host | host.none }, no_web())
+        all := session.words
+        all.import(session.webWords)
+        all
+    }
+
     # What always, never or eventually said
     .promise := { kind, name, block, from_start |
         test := [block]

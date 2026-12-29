@@ -142,4 +142,33 @@ check 'check a missing file' 1 check missing.lk
 has 'Cannot find missing.lk' err
 check 'check nothing' 1 check
 has Usage: err
+# Errors that nothing rescues say where they happened, and end the program
+printf 'writeLine("before")\nf := { n |\n    n.zork\n}\nf(3)\nwriteLine("after")\n' >error.lk
+check 'an error' 1 error.lk
+has before out
+has '* rsrc: error.lk' out
+has '* line: 3' out
+has 'n[] .zork[]' out
+has '* text: Cannot find slot named zork' out
+grep -q after out && fail 'an error: went on'
+echo 'raise("oh no")' >raise.lk
+check 'a raised error' 1 raise.lk
+has '* text: oh no' out
+printf 'include("raise.lk")\n' >include.lk
+check 'an error in another file' 1 include.lk
+has '* rsrc: raise.lk' out
+printf 'x := (1\n' >syntax.lk
+check 'a syntax error' 1 syntax.lk
+has '* text: Cannot find ) to close group' out
+check 'a missing file' 1 missing.lk
+has '* text: Cannot open file named missing.lk' out
+printf 'rescue { e | raise("again") }\nraise("first")\n' >again.lk
+check 'an error while rescuing' 1 again.lk
+has '* text: again' out
+printf 'f := { rescue { e | writeLine("rescued ", e) }; raise("oh no") }\nf()\n' >rescued.lk
+check 'a rescued error' 0 rescued.lk
+has 'rescued oh no' out
+"$lk" raise.lk >out 2>err && fail 'an error without the standard library: exit status'
+name='an error without the standard library'
+has '* text: oh no' out
 echo 'Commands: all passed'

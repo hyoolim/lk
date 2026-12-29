@@ -441,8 +441,7 @@ lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base) {
             fclose(stream);
 
             if (src != NULL) {
-                fr = eval(self, lk_str_new_from_darray(self, src));
-                vec_free(src);
+                fr = eval(self, lk_str_new_from_read(self, src));
                 self->rsrc = self->rsrc->prev;
                 return fr;
 

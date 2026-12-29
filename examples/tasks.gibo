@@ -1,0 +1,125 @@
+gibo 1
+program tasks.lk
+seed 1
+code
+    # A list of things to do, with dates and a way back.
+    # Clicks: add=Buy milk @2027-01-02, done=1, later=1, list, undo
+    Task := type { what : String, due : Date?, done : Boolean = False }
+    tasks := []
+    
+    # Each change leaves a function here that takes it back. They run in
+    # later steps, and still see the variables of the step they're from
+    undos := []
+    today := { | Time.at(now).date }
+    
+    show := { task |
+        when := task.due.nil? ? '' ! {
+            days := task.due - today
+            days < 0 ? { '{} days late'.format(days.abs) } ! { ['today', 'tomorrow'].at(days) ||| 'in {} days'.format(days) }
+        }
+        number := tasks.position(task) + 1
+        '{} [{}] {}{}'.format(number.toString.justifyRight(2), task.done ? 'x' ! ' ', task.what.justifyLeft(20), when).trimRight
+    }
+    find := { text |
+        number := Integer.read(text)
+        number.between?(1, tasks.size) ->not? ? { raise('There is no task {}'.format(number)) }
+        tasks.at(number - 1)
+    }
+    
+    # What someone types can be wrong, which shouldn't end the program
+    try := { block |
+        rescue { e | writeLine('Sorry: ', e) }
+        block()
+    }
+    
+    on('add') { text |
+        try {
+            task := Task {
+                what = text.before('@').trim
+                due = text.has?('@') ? { Date.read(text.after('@')) } ! Nil
+            }
+            tasks.push!(task)
+            undos.push! { | tasks.remove!(tasks.position(task)); 'added ' ++ task.what }
+            writeLine(show(task))
+        }
+    }
+    on('done') { text |
+        try {
+            task := find(text)
+            before := task.done
+            task.done = True
+            undos.push! { | task.done = before; 'finished ' ++ task.what }
+            writeLine(show(task))
+        }
+    }
+    on('later') { text |
+        try {
+            task := find(text)
+            before := task.due
+            task.due = (before ||| today) + 7
+            undos.push! { | task.due = before; 'moved ' ++ task.what }
+            writeLine(show(task))
+        }
+    }
+    on('undo') {
+        undos.size == 0 ? 'Nothing to undo' ! {
+            undo := undos.pop!
+            'Took back: ' ++ undo()
+        } ->do { writeLine(SELF) }
+    }
+    on('list') {
+        writeLine(today.weekday_name, ', ', today)
+        open := tasks.reject { t | t.done }
+        dated := open.reject { t | t.due.nil? } .sort_by { t | t.due }
+        (dated ++ open.keep { t | t.due.nil? } ++ tasks.keep { t | t.done }).each { t | writeLine(show(t)) }
+        writeLine('{} of {} done'.format(tasks.count { t | t.done }, tasks.size))
+    }
+start 1798513656.0
+click 1798513661.0 add=Buy milk @2026-12-30
+>  1 [ ] Buy milk            tomorrow
+click 1798513665.0 add=Call Bo
+>  2 [ ] Call Bo
+click 1798513676.0 add=Pay rent @2027-01-02
+>  3 [ ] Pay rent            in 4 days
+click 1798513678.0 add=Fix bike @soon
+> Sorry: 'soon' is not a date such as 2026-12-31
+click 1798513686.0 list
+> Tuesday, 2026-12-29
+>  1 [ ] Buy milk            tomorrow
+>  3 [ ] Pay rent            in 4 days
+>  2 [ ] Call Bo
+> 0 of 3 done
+click 1798513696.0 done=1
+>  1 [x] Buy milk            tomorrow
+click 1798513697.0 done=7
+> Sorry: There is no task 7
+click 1798600056.0 later=3
+>  3 [ ] Pay rent            in 10 days
+click 1798600060.0 later=2
+>  2 [ ] Call Bo             in 7 days
+click 1798600065.0 list
+> Wednesday, 2026-12-30
+>  2 [ ] Call Bo             in 7 days
+>  3 [ ] Pay rent            in 10 days
+>  1 [x] Buy milk            today
+> 1 of 3 done
+click 1798600068.0 undo
+> Took back: moved Call Bo
+click 1798600069.0 undo
+> Took back: moved Pay rent
+click 1798772856.0 undo
+> Took back: finished Buy milk
+click 1798772857.0 undo
+> Took back: added Pay rent
+click 1798772858.0 list
+> Friday, 2027-01-01
+>  1 [ ] Buy milk            2 days late
+>  2 [ ] Call Bo
+> 0 of 2 done
+click 1798772859.0 undo
+> Took back: added Call Bo
+click 1798772860.0 undo
+> Took back: added Buy milk
+click 1798772861.0 undo
+> Nothing to undo
+end 1798772865.0

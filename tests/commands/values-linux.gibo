@@ -28,7 +28,7 @@ click 1798437692.679743 random
 click 1798437692.680267 objects
 > Object#2 Object#3 1
 click 1798437692.680796 maps
-> five four one three two
+> one two three four five
 click 1798437692.681417 two words
 | no newline
 click 1798437692.681832 random

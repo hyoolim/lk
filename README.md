@@ -380,6 +380,7 @@ stdlib/     Link standard library (.lk)
 tests/      Test suite
 docs/       Documentation
 playground/ Playground for the browser
+examples/   Programs to record and replay
 extra/      Extensions and examples
 ```
 

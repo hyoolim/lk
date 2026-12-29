@@ -1,0 +1,86 @@
+gibo 1
+program orbit.lk
+seed 6
+code
+    # Planets around a sun, moved a little many times each second.
+    # Clicks: where, energy, push=1.02, days=30
+    Body := type { name : String, x : Float, y : Float, vx : Float, vy : Float }
+    
+    # A year is 2 pi, and the distance from the earth to the sun is 1
+    year := 2 * Number.pi
+    planet := { name, distance, angle |
+        speed := 1 / distance ->sqrt
+        Body {
+            name = name
+            x = distance * angle.cos, y = distance * angle.sin
+            vx = -speed * angle.sin, vy = speed * angle.cos
+        }
+    }
+    planets := [planet('Venus', 0.723, 0), planet('Earth', 1.0, Number.pi / 2), planet('Mars', 1.524, 4)]
+    day := 0
+    
+    move := { b, time |
+        pull := (b.x ** 2 + (b.y ** 2)) ** -1.5
+        b.vx -= b.x * pull * time
+        b.vy -= b.y * pull * time
+        b.x += b.vx * time
+        b.y += b.vy * time
+    }
+    pass := { days |
+        (days * 4).times { planets.each { b | move(b, year / 365.25 / 4) } }
+        day += days
+    }
+    distance := { b | (b.x ** 2 + (b.y ** 2)).sqrt }
+    
+    every(1) { pass(1) }
+    on('days') { text | pass(Integer.read(text)) }
+    on('push') { text |
+        by := Number.read(text)
+        earth := planets.find { b | b.name == 'Earth' }
+        earth.vx *= by
+        earth.vy *= by
+    }
+    on('where') {
+        writeLine('Day {}'.format(day))
+        planets.each { b |
+            degrees := b.y.atan2(b.x) * 180 / Number.pi
+            writeLine('{}{} at {} degrees'.format(b.name.justifyLeft(7), distance(b).toString(0, 3), (degrees % 360).toString(5, 1)))
+        }
+    }
+    on('energy') {
+        planets.each { b |
+            energy := (b.vx ** 2 + (b.vy ** 2)) / 2 - (1 / distance(b))
+            writeLine(b.name.justifyLeft(7), energy.toString(0, 4))
+        }
+    }
+start 1798513656.0
+click 1798513656.0 where
+> Day 0
+> Venus  0.723 at   0.0 degrees
+> Earth  1.000 at  90.0 degrees
+> Mars   1.524 at 229.2 degrees
+click 1798513656.0 energy
+> Venus  -0.4266
+> Earth  -0.5000
+> Mars   -0.4409
+click 1798513686.0 where
+> Day 30
+> Venus  0.808 at  52.4 degrees
+> Earth  0.999 at 119.6 degrees
+> Mars   1.504 at 242.0 degrees
+click 1798513686.0 push=1.05
+click 1798513687.0 energy
+> Venus  -0.4256
+> Earth  -0.4486
+> Mars   -0.4410
+click 1798513687.0 days=200
+click 1798513688.0 where
+> Day 232
+> Venus  1.621 at 180.6 degrees
+> Earth  1.228 at 291.2 degrees
+> Mars   0.757 at  69.8 degrees
+click 1798513688.0 energy
+> Venus  -0.4266
+> Earth  -0.4486
+> Mars   -0.4404
+end 1798513696.0

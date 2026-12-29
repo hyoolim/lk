@@ -1,0 +1,67 @@
+# Digs a random maze, and finds the shortest way through.
+# Clicks: new, size=8, solve
+size := 6
+open := Set.new
+path := []
+
+# Positions are lists of two numbers. Walls are between two of them
+sides := [[1, 0], [0, 1], [-1, 0], [0, -1]]
+step := { at, by | [at.at(0) + by.at(0), at.at(1) + by.at(1)] }
+inside? := { at | at.all? { n | n.between?(0, size - 1) } }
+door := { a, b | [a, b].sort }
+
+dig := { |
+    open = Set.new
+    path = []
+    seen := Set.new([[0, 0]])
+    trail := [[0, 0]]
+    while(trail.size > 0) {
+        here := trail.last
+        ways := sides.map { by | step(here, by) } .keep { at | inside?(at) && (seen.has?(at).not?) }
+        ways.size == 0 ? { trail.pop! } ! {
+            there := ways.pick { limit | random(limit) }
+            open.add!(door(here, there))
+            seen.add!(there)
+            trail.push!(there)
+        }
+    }
+}
+
+# Breadth first, so the first way that's found is the shortest
+solve := { |
+    from := Map.new([[[0, 0], Nil]])
+    queue := [[0, 0]]
+    goal := [size - 1, size - 1]
+    while(queue.size > 0 && (from.has?(goal).not?)) {
+        here := queue.shift!
+        sides.each { by |
+            there := step(here, by)
+            from.has?(there) || (open.has?(door(here, there)).not?) ? Nil ! {
+                from.set!(there, here)
+                queue.push!(there)
+            }
+        }
+    }
+    path = [goal]
+    while(from.at(path.last).nil?.not?) { path.push!(from.at(path.last)) }
+}
+draw := { |
+    on_path := Set.new(path)
+    writeLine('+', '--+' ** size)
+    size.times { y |
+        row := '|'
+        below := '+'
+        size.times { x |
+            row ++= on_path.has?([x, y]) ? 'o ' ! '  '
+            row ++= open.has?(door([x, y], [x + 1, y])) ? ' ' ! '|'
+            below ++= open.has?(door([x, y], [x, y + 1])) ? '  +' ! '--+'
+        }
+        writeLine(row)
+        writeLine(below)
+    }
+}
+
+on('new') { dig(); draw() }
+on('size') { text | size = Integer.read(text); dig(); draw() }
+on('solve') { solve(); draw(); writeLine('{} steps'.format(path.size - 1)) }
+dig()

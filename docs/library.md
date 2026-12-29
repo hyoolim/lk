@@ -4,9 +4,9 @@ The library is partly built into the interpreter and partly written in Link, in 
 
 **Values:** [Object](#object) · [Boolean and Nil](#boolean-and-nil) · [Number](#number) · [Character](#character) · [String](#string) · [CharacterSet](#characterset) · [Function](#function) · [Error](#error)
 
-**Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Range](#range) · [Comparable](#comparable)
+**Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [JSON](#json)
+**Data:** [JSON](#json) · [Date](#date) · [Time](#time)
 
 **Outside:** [Printing and reading](#printing-and-reading) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
@@ -64,19 +64,35 @@ A `Number` is either an `Integer`, which is exact up to 64 bits, or a `Float`. M
 | Method | What it does |
 | --- | --- |
 | `+` `-` `*` `/` `//` `%` | `/` always gives a `Float`. `//` rounds down |
+| `**` | Power. Exact for whole numbers, and a `Float` if the exponent is negative |
 | `<` `>` `<=` `>=` `<=>` `==` | Compare |
 | `abs`, `negate` | |
 | `round`, `floor`, `ceil` | The nearest whole number, the one below and the one above, as an `Integer`. A half rounds away from 0 |
+| `round(decimals)` | Keeps that many decimals, as a `Float` |
+| `min(other)`, `max(other)`, `clamp(min, max)` | The smaller one, the bigger one, and the nearest that's between both |
+| `even?`, `odd?`, `sign` | `sign` is -1, 0 or 1 |
+| `sqrt`, `exp`, `log`, `log(base)` | `log` is the natural logarithm |
+| `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `y.atan2(x)` | Angles are in radians. `Number.pi` is half a turn |
+| `times { i \| }` | Runs the block that many times, with the numbers from 0 |
+| `to(until, step)` | A [Range](#range) with steps |
 | `succ` | One more |
 | `between?(min, max)` | Includes both ends |
 | `integer?`, `finite?`, `inf?` | |
 | `toString([width, decimals])` | With arguments, at least that wide and with that many decimals |
+| `with_commas([decimals])` | Text such as `'1,234.50'` |
 | `toNumber`, `toBoolean` | 0 counts as false |
 | `Integer.read(text)`, `Number.read(text)` | Reads a number, or raises an error |
 
 An `Integer` that doesn't fit in 64 bits is an error, and so is dividing by zero. `Float.infinity` is the largest number there is. Positions and counts have to be `Integer`s, so use `//` to work them out.
 
-There are no functions such as square root, sine or power yet.
+```link
+2 ** 10                 # => 1024
+9.sqrt                  # => 3.0
+(-1).sqrt               # Error: There is no square root of -1
+1234.5.with_commas      # => '1,234.50'
+```
+
+The last digit of `sin`, `log` and similar functions can differ between computers. Round what you print if a recording has to replay on another one.
 
 ## Character
 
@@ -86,7 +102,10 @@ One character, written as `0ca`. It's made of one byte, see [Known limits](limit
 0ca < 0cb               # => True
 0cc - 0ca               # => 2
 (0ca + 2).toString      # => 'c'
+0c7.digit?              # => True
 ```
+
+`digit?`, `letter?` and `space?` ask what kind it is. Letters are a to z and A to Z.
 
 ## String
 
@@ -97,7 +116,11 @@ A string is a [Sequence](#sequence) of characters, and can change.
 'hello'.replace('l', 'L')           # => 'heLLo'
 'a,b,c' % ','                       # => ['a', 'b', 'c']
 ['a', 'b'].join(', ')               # => 'a, b'
-'hello'.find('l', 0)                # => 2
+'hello'.find('l')                   # => 2
+'hello'.has?('ell')                 # => True
+' two  words '.words                # => ['two', 'words']
+'{} of {}'.format(2, 5)             # => '2 of 5'
+'size=9'.after('=')                 # => '9'
 'hello'.at(1, 3)                    # => 'ell'
 '  hi '.trim                        # => 'hi'
 '5'.justifyRight(3)                 # => '  5'
@@ -112,10 +135,14 @@ A string is a [Sequence](#sequence) of characters, and can change.
 | `**` | Repeats |
 | `%` | Splits into a list |
 | `each(separator[, max]) { part \| }` | Goes over the parts, splitting at most `max` times |
-| `find(what, start)` | The position of a string, a character or anything in a `CharacterSet`, or `Nil`. The start is needed |
+| `find(what[, start])` | The position of a string, a character or anything in a `CharacterSet`, or `Nil` |
+| `has?(what)`, `count(what)` | Whether it's in there, and how often |
+| `before(separator)`, `after(separator)` | What's in front of or behind the first one. Without one, everything and nothing |
+| `words`, `lines` | A list of what's between spaces, or of the lines |
+| `format(values...)` | Puts each value in place of a `{}` |
 | `startsWith(text)`, `endsWith(text)` | |
 | `replace(from, to)`, `replace!` | Replaces all of them |
-| `trim`, `trim!`, `trimLeft!`, `trimRight!` | Removes spaces, tabs and new lines |
+| `trim`, `trimLeft`, `trimRight` and with `!` | Removes spaces, tabs and new lines |
 | `uc`, `lc`, `cap` and with `!` | Upper case, lower case, and only the first letter. For the letters a to z |
 | `justifyLeft(width)`, `justifyRight(width)`, `justifyCenter(width)` | Fills up with spaces |
 | `set!(position, character)` | Changes one character |
@@ -173,6 +200,8 @@ For everything with an `each`: strings, lists, ranges, and your own types with `
 ```link
 [4, 8, 2].keep { v | v > 3 }                    # => [4, 8]
 [4, 8, 2].reduce { a, v | a + v }               # => 14
+[4, 8, 2].sum                                   # => 14
+['bird', 'ox', 'bee'].sort_by { a | a.size }    # => ['ox', 'bee', 'bird']
 ['bird', 'ox'].max { a, b | a.size <=> b.size } # => 'bird'
 1.to(4).any?(3)                                 # => True
 ```
@@ -184,11 +213,18 @@ For everything with an `each`: strings, lists, ranges, and your own types with `
 | `find` | The first item that matches, or `Nil` |
 | `any?`, `has?`, `all?` | Whether any or all of them match |
 | `reduce([start]) { a, v \| }` | Combines the items one by one |
+| `count` | How many match |
+| `sum`, `sum { v \| }` | The total of the items, or of what the block returns. 0 if there are none |
+| `mean`, `median` | The average and the number in the middle. `Nil` if there are none |
+| `max_by { v \| }`, `min_by { v \| }` | The item with the highest or lowest value from the block |
+| `sort_by { v \| }` | Sorted by what the block returns for each item |
+| `group { v \| }` | A [Map](#map) of lists, with what the block returns as the key |
+| `unique` | A list without repeated items |
 | `max`, `min` | With `<=>`, or with a block that compares two items. `Nil` if there are none |
 | `sort` | A sorted list. Equal items keep their order. Takes a block too |
 | `toList`, `toString` | |
 
-`keep`, `reject`, `find`, `any?`, `has?` and `all?` take either a value or a block that returns `True` or `False`.
+`keep`, `reject`, `find`, `count`, `any?`, `has?` and `all?` take either a value or a block that returns `True` or `False`.
 
 ## Sequence
 
@@ -198,6 +234,9 @@ What `String`, `List` and `Vector` have in common, on top of `Enumerable` and `C
 | --- | --- |
 | `each { v \| }`, `each { i, v \| }` | With two arguments, the block also gets the position |
 | `size`, `first`, `last` | |
+| `first(n)`, `last(n)` | A list of the first or last ones, or all if there are fewer |
+| `position(value)`, `position { v \| }` | Where the first item is that matches, or `Nil` |
+| `pick { limit \| }`, `shuffle { limit \| }` | A random item, and a random order. The block returns a whole number below the limit, so use [`random`](record-and-replay.md#words-in-a-recorded-program): `list.pick { n \| random(n) }` |
 | `rest` | Everything but the first item |
 | `limit(n)`, `offset(n)` | The first n items, or everything after them |
 | `slice(start, length)`, `slice(range)`, and `at` | A part |
@@ -231,12 +270,15 @@ list                                # => [2, 9, 3, 4, 6]
 | `set!(position, value)` | The same as `list(position) = value`. The list grows if it's too short, filled with `Nil` |
 | `set!(start, end, list)` | Replaces from the start up to, but not including, the end |
 | `insert!(position, value)`, `remove!(position)` | |
-| `join([separator])` | One string from a list of strings. Turn other values into strings first |
+| `join([separator])` | One string from all of the items |
+| `flatten([levels])` | A list with the items of the lists in it |
+| `chunk(size)` | Lists of that size. The last one can be shorter |
+| `zip(other)` | Lists of two, with an item from each |
 | `==`, `<=>` | Compare item by item |
 
 ## Map
 
-Values under names. The names have to be strings, and don't have an order.
+Values under keys. A key is a string, a number, a character, `True`, `False`, or a list of those. The keys stay in the order in which they were added.
 
 ```link
 ages := Map.new
@@ -245,21 +287,58 @@ ages('Bo') = 25
 ages('Bo') += 1
 ages.at('Bo')                       # => 26
 ages.at('Cy')                       # => Nil
-ages.keys.sort                      # => ['Ann', 'Bo']
+ages.at('Cy', 0)                    # => 0
+ages.keys                           # => ['Ann', 'Bo']
 
 sum := 0
 ages.each { name, age | sum += age }
 sum                                 # => 57
+
+seen := Map.new([['tea', 1]])
+['tea', 'milk'].each { w | seen.update!(w, 0) { n | n + 1 } }
+seen.pairs                          # => [['tea', 2], ['milk', 1]]
+
+board := Map.new
+board.set!([2, 3], 'rook')
+board.at([2, 3])                    # => 'rook'
 ```
 
 | Method | What it does |
 | --- | --- |
-| `at(name)`, `set!(name, value)` | |
-| `size`, `keys`, `values` | |
-| `each { name, value \| }` | |
+| `Map.new(pairs)` | A map from a list of lists with a key and a value |
+| `at(key[, default])`, `set!(key, value)` | `at` gives `Nil` or the default if there's nothing |
+| `has?(key)`, `remove!(key)` | `remove!` returns what was there |
+| `update!(key, default) { v \| }` | Replaces a value with what the block returns for it, starting with the default |
+| `add_all!(map)` | Adds everything from another map |
+| `size`, `keys`, `values`, `pairs` | |
+| `each { key, value \| }`, `map { key, value \| }` | |
+| `keep { key, value \| }`, `reject { key, value \| }` | A map with only, or without, what matches |
+| `==` | Whether both have the same keys and equal values, in any order |
 | `clear!` | |
 
-There's no method to remove a single name. `==` compares identity, so two maps with the same contents aren't equal. A map isn't `Enumerable`, so use `keys` or `values` for `map` and the others.
+The map keeps its own copy of a key, so changing a string or list afterwards doesn't lose what's under it. The keys that it returns are frozen. For the other methods of `Enumerable`, use `keys`, `values` or `pairs`.
+
+## Set
+
+Values that are only in it once. It takes the same ones as the keys of a [Map](#map), and keeps their order.
+
+```link
+cells := Set.new([[0, 1], [1, 1]])
+cells.has?([1, 1])                  # => True
+cells.add!([1, 1]).size             # => 2
+cells.remove!([0, 1])               # => True
+cells.toList                        # => [[1, 1]]
+Set.new([1, 2]) == Set.new([2, 1])  # => True
+```
+
+| Method | What it does |
+| --- | --- |
+| `Set.new([items])` | |
+| `add!(v)`, `add_all!(items)`, `clear!` | |
+| `remove!(v)` | Returns whether it was there |
+| `has?(v)`, `size`, `each`, `toList` | It's `Enumerable` too |
+| `+`, `-`, `shared(other)` | Everything from both, what's not in the other, and what's in both |
+| `inside?(other)` | Whether the other one has everything that's in this one |
 
 ## Range
 
@@ -270,7 +349,11 @@ There's no method to remove a single name. `==` compares identity, so two maps w
 3.to(1).toList                      # => []
 1.to(3).map { i | i * 10 }          # => [10, 20, 30]
 1.to(3).from                        # => 1
+0.to(10, 5).toList                  # => [0, 5, 10]
+3.to(1, -1).toList                  # => [3, 2, 1]
 ```
+
+The step is only for numbers. The other end is included if a step lands on it.
 
 ## Comparable
 
@@ -342,10 +425,52 @@ JSON.write([Money { cents = 200 }])                 # => '["2.00"]'
 ### Good to know
 
 - The same name twice in one object is an error, although JSON allows it. Programs don't agree on which one counts.
-- The names of a map are written in alphabetical order, since maps don't have one, and the fields of a record in the order of the type.
+- The names of a map are written in alphabetical order, so that equal maps give the same text, and the fields of a record in the order of the type.
+- The keys of a map have to be strings.
 - Functions, characters, infinity and objects without `to_json` can't be written.
 - `JSON.replace_strings(text) { s | ... }` replaces strings and names in a text, and leaves everything else exactly as it was.
 - Lists and objects can be up to 512 levels deep.
+
+## Date
+
+A day without a time. It's a [record](types.md#records), so it can be the type of a field, and [JSON](#json) reads and writes it as text.
+
+```link
+due := Date.new(2026, 12, 31)
+(due + 1).toString                  # => '2027-01-01'
+due - Date.read('2026-12-25')       # => 6
+due.weekday_name                    # => 'Thursday'
+due.add_months(2).toString          # => '2027-02-28'
+Date.new(2026, 2, 30)               # Error: February 2026 has no day 30
+```
+
+| Method | What it does |
+| --- | --- |
+| `Date.new(year, month, day)`, `Date.read(text)` | |
+| `year`, `month`, `day` | |
+| `month_name`, `weekday_name` | In English |
+| `weekday` | From 1 for Monday to 7 for Sunday |
+| `+`, `-` | Moves by days. A date minus a date is the number of days |
+| `add_months(n)` | Keeps the day, or takes the last one of a shorter month |
+| `leap_year?`, `days_in_month` | |
+| `number`, `seconds` | Days and seconds since January 1st of 1970 |
+| `<`, `==` and the others, `to` | Compare, and make a [Range](#range) of days |
+
+## Time
+
+A moment. Neither `Time` nor `Date` looks at a clock, so a replay gets the same ones. In a [recorded program](record-and-replay.md#words-in-a-recorded-program), use `Time.at(now)`, and `Time.at(now).date` for today.
+
+```link
+start := Time.at(1798513656)
+start.toString                      # => '2026-12-29 03:07:36'
+start.date.weekday_name             # => 'Tuesday'
+(start + 90).clock                  # => '03:09:06'
+Time.at(1798513656, 32400).hour     # => 12
+```
+
+The first argument is in seconds since the start of 1970. The second one is how many seconds the clocks there are ahead of UTC, and 0 if it's left out. Link doesn't know time zones or when summer time starts.
+
+It has `date`, `hour`, `minute`, `second`, `clock`, `seconds` and `offset`. `+` and `-` move it by seconds, and a time minus a time is the seconds between them.
 
 ## Printing and reading
 

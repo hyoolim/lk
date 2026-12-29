@@ -23,21 +23,22 @@ Link is in early development and changes often. This is what's missing or surpri
 
 ## Comparing
 
-- Comparing numbers or strings with another kind of value isn't consistent: `Nil == 1` is `False`, but `1 == Nil` is an error. Use `nil?` to look for `Nil`.
-- Two maps with the same contents aren't equal.
+- `<`, `>` and `<=>` with another kind of value are an error, so a list with both numbers and strings can't be sorted. `==` is `False` then.
+- A character isn't equal to a string with that character: `0ca == 'a'` is `False`.
 
 ## Text
 
 - **A character is one byte.** `'Zé'.size` is 3, and a position can fall in the middle of a letter. Upper and lower case only work for a to z. Printing, joining and comparing whole strings is fine.
-- `++` doesn't turn numbers into text, and neither does `join`.
+- `++` doesn't turn numbers into text. Use `format` or `join`.
 
 ## Library
 
-- **Unfinished methods:** `List.flatten`, `List.flatten!` and `String.format` return `Nil`. `Vector` can't be filled.
-- JSON is read and written all at once, always on one line, and an object that's read doesn't keep the order of its names.
+- **Unfinished methods:** `Vector` can't be filled.
+- JSON is read and written all at once, always on one line, with the names of a map in alphabetical order.
 - Web requests can't be stopped, send files, or keep a connection open. There's no web server. A reply can have up to 32 MB, and is there all at once.
-- Maps only take strings as keys, can't remove one, and aren't `Enumerable`.
-- Numbers don't have powers, roots, logarithms or trigonometry.
+- Records can't be the key of a map, or in a `Set`.
+- Times don't know time zones, and dates are only read and written like `2026-12-31`.
+- A recorded program can't read files.
 - Ranges of characters don't work, since characters have no `succ`.
 - `VirtualMachine.system2` returns only the first line.
 - `make stdlib`, which builds the MySQL module, only has settings for macOS.

@@ -573,13 +573,18 @@ static lk_obj_t *convert_map(struct converter *self, lk_obj_t *v, lk_obj_t *item
 
     lk_scope_stack_push(self->local, LK_OBJ(result));
 
-    HT_EACH(QPHASH(v), i, {
+    lk_list_t *names = lk_map_keys(LK_MAP(v));
+
+    lk_scope_stack_push(self->local, LK_OBJ(names));
+
+    VEC_EACH_PTR(VEC(names), i, name, {
         struct place place = {.outer = outer};
 
-        place.key = LK_STRING(i->key);
-        lk_map_set(result, LK_OBJ(i->key), convert(self, HT_ITEM_VALUE(lk_obj_t *, i), item, &place));
+        place.key = LK_STRING(name);
+        lk_map_set(result, name, convert(self, lk_map_get(LK_MAP(v), name), item, &place));
     });
 
+    lk_scope_stack_pop(self->local);
     return lk_scope_stack_pop(self->local);
 }
 
@@ -739,12 +744,18 @@ static int compare_names(const void *a, const void *b) {
     return result != 0 ? result : VEC_COUNT(x) - VEC_COUNT(y);
 }
 
-// A map has no order, so sort the names to always write the same text
+// Sorts the names, so that maps with the same contents are always the same text
 static void write_map(struct converter *self, vec_t *to, lk_obj_t *v, struct place *outer, int depth) {
     lk_list_t *names = lk_list_new(self->vm);
 
     lk_scope_stack_push(self->local, LK_OBJ(names));
-    HT_EACH(QPHASH(v), i, vec_ptr_push(VEC(names), lk_obj_add_ref(LK_OBJ(names), LK_OBJ(i->key))));
+
+    HT_EACH(QPHASH(v), i, {
+        if (!LK_OBJ_ISTYPE(LK_OBJ(i->key), self->vm->t_str))
+            lk_vm_raise_cstr(self->vm, "Names in JSON have to be text, not %s", lk_check_describe(LK_OBJ(i->key)));
+
+        vec_ptr_push(VEC(names), lk_obj_add_ref(LK_OBJ(names), LK_OBJ(i->key)));
+    });
 
     if (VEC_COUNT(VEC(names)) > 1)
         qsort(VEC(names)->first, (size_t)VEC_COUNT(VEC(names)), sizeof(lk_obj_t *), compare_names);

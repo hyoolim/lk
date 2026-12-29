@@ -1,0 +1,84 @@
+gibo 1
+program queue.lk
+seed 8
+code
+    # A coffee shop with a line. People come at random, and every one of
+    # them has a function that says what happens when the coffee is ready.
+    # Clicks: open, close, hire, rush=5, report
+    is_open := False
+    baristas := 1
+    waiting := []
+    making := []
+    waits := []
+    served := 0
+    names := ['Ann', 'Bo', 'Cy', 'Dee', 'Eli', 'Fay']
+    drinks := Map.new([['espresso', 2], ['latte', 4], ['tea', 3]])
+    
+    # Waiting times that are often short and sometimes long
+    some_time := { average | -(((random(1000) + 1) / 1000).log) * average }
+    arrive := { |
+        name := names.pick { n | random(n) }
+        drink := drinks.keys.pick { n | random(n) }
+        since := now
+        waiting.push!([drink, { |
+            waits.push!(now - since)
+            served += 1
+            '{} got {} after {} seconds'.format(name, drink, (now - since).round)
+        }])
+    }
+    next_guest := 0
+    
+    every(1) {
+        is_open && (now >= next_guest) ? {
+            arrive()
+            next_guest = now + some_time(3)
+        }
+        ready := making.keep { m | m.at(0) <= now }
+        making = making.reject { m | m.at(0) <= now }
+        ready.each { m | finish := m.at(1); writeLine(finish()) }
+        while(waiting.size > 0 && (making.size < baristas)) {
+            order := waiting.shift!
+            making.push!([now + drinks.at(order.at(0)), order.at(1)])
+        }
+    }
+    on('open') { is_open = True; next_guest = now }
+    on('close') { is_open = False }
+    on('hire') { baristas += 1 }
+    on('rush') { text | Integer.read(text).times { arrive() } }
+    on('report') {
+        writeLine('{} served, {} waiting, {} being made'.format(served, waiting.size, making.size))
+        waits.size == 0 ? Nil ! {
+            writeLine('Waited {} seconds on average, {} in the middle, {} at most'.format(
+                waits.mean.toString(0, 1), waits.median.toString(0, 1), waits.max.toString(0, 1)))
+        }
+    }
+start 1798513656.0
+click 1798513656.0 open
+click 1798513668.0 report
+> Ann got espresso after 2 seconds
+> Fay got tea after 4 seconds
+> Cy got espresso after 2 seconds
+> 3 served, 0 waiting, 0 being made
+> Waited 2.7 seconds on average, 2.0 in the middle, 4.0 at most
+click 1798513676.0 rush=4
+> Bo got tea after 3 seconds
+click 1798513676.0 report
+> 4 served, 5 waiting, 1 being made
+> Waited 2.8 seconds on average, 2.5 in the middle, 4.0 at most
+click 1798513686.0 hire
+> Fay got latte after 6 seconds
+> Fay got tea after 7 seconds
+> Bo got espresso after 9 seconds
+click 1798513701.0 close
+> Ann got latte after 13 seconds
+> Cy got espresso after 13 seconds
+> Eli got tea after 16 seconds
+> Dee got tea after 8 seconds
+> Dee got espresso after 6 seconds
+> Cy got tea after 10 seconds
+> Dee got latte after 4 seconds
+> Eli got tea after 3 seconds
+click 1798513736.0 report
+> 15 served, 0 waiting, 0 being made
+> Waited 7.1 seconds on average, 6.0 in the middle, 16.0 at most
+end 1798513746.0

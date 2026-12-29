@@ -1,0 +1,18 @@
+# Runs a program with the clicks of a recording, and prints a new
+# recording with what it does now. For when an example is changed on
+# purpose:
+#   lk -l stdlib tests/examples/record.lk examples/life.gibo examples/life.lk > new.gibo
+old := Replay.parse(Replay.read_file(args.at(0)))
+code := Replay.read_file(args.at(1))
+name := File.new(args.at(1)).name
+printed := []
+out := { text | printed.push!(text); Nil }
+session := Nil
+write(Replay.header(name, code, old.seed))
+old.steps.each { s |
+    printed.clear!
+    error := Replay.attempt { |
+        s.kind == 'start' ? { session = Replay.start(old.seed, s.time, code, _retrieve('out')) } ! { session.step(s) }
+    }
+    write(Replay.step_text(s), Replay.output(printed.join, error))
+}

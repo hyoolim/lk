@@ -117,6 +117,57 @@ DEFINE_MATH(divide, calc_divide, num_divide)
 DEFINE_MATH(floorDivide, calc_divide, num_floor_divide)
 DEFINE_MATH(mod, calc_divide, num_mod)
 
+// Not a number for something like the square root of -1, and infinite for the logarithm of 0
+static lk_num_t *check_result(lk_obj_t *self, const char *name, double res) {
+    if (isnan(res) || (isinf(res) && isfinite(CNUMBER(self))))
+        lk_vm_raise_cstr(VM, "There is no %s of %s", lk_str_new_from_cstr(VM, name), to_str(LK_NUMBER(self)));
+
+    return lk_num_new_from_double(VM, res);
+}
+
+#define DEFINE_FUNC(name, func, text) \
+    static void name##_num(lk_obj_t *self, lk_scope_t *local) { \
+        RETURN(check_result(self, text, func(CNUMBER(self)))); \
+    }
+
+DEFINE_FUNC(sqrt, sqrt, "square root")
+DEFINE_FUNC(exp, exp, "exponential")
+DEFINE_FUNC(log, log, "logarithm")
+DEFINE_FUNC(sin, sin, "sine")
+DEFINE_FUNC(cos, cos, "cosine")
+DEFINE_FUNC(tan, tan, "tangent")
+DEFINE_FUNC(asin, asin, "arcsine")
+DEFINE_FUNC(acos, acos, "arccosine")
+DEFINE_FUNC(atan, atan, "arctangent")
+
+static void atan2_num_num(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(lk_num_new_from_double(VM, atan2(CNUMBER(self), CNUMBER(ARG(0)))));
+}
+
+// Exact for whole numbers, unless the exponent is negative
+static void power_num_num(lk_obj_t *self, lk_scope_t *local) {
+    num_t base = NUM(self), exponent = NUM(ARG(0)), res = num_from_int(1);
+
+    if (num_to_double(base) == 0 && num_to_double(exponent) < 0)
+        lk_vm_raise_cstr(VM, "Cannot divide by zero");
+
+    if (base.type != NUM_TYPE_INT || exponent.type != NUM_TYPE_INT || exponent.i < 0) {
+        double power = pow(num_to_double(base), num_to_double(exponent));
+
+        if (isnan(power))
+            lk_vm_raise_cstr(VM, "There is no %s ** %s", to_str(LK_NUMBER(self)), to_str(LK_NUMBER(ARG(0))));
+
+        RETURN(lk_num_new_from_double(VM, power));
+    }
+
+    for (int64_t left = exponent.i; left > 0; left /= 2) {
+        if ((left % 2 == 1 && !num_multiply(res, base, &res)) || (left > 1 && !num_multiply(base, base, &base)))
+            lk_vm_raise_cstr(VM, "Result is too big for an Integer");
+    }
+
+    RETURN(lk_num_new(VM, res));
+}
+
 static void negate_num(lk_obj_t *self, lk_scope_t *local) {
     num_t num = NUM(self);
 
@@ -210,7 +261,19 @@ void lk_num_lib_init(lk_vm_t *vm) {
     lk_global_set("Integer", vm->t_int);
     lk_global_set("Float", vm->t_float);
     lk_obj_set_slot_by_cstr(vm->t_float, "infinity", NULL, LK_OBJ(lk_num_new_from_double(vm, INFINITY)));
+    lk_obj_set_slot_by_cstr(num, "pi", NULL, LK_OBJ(lk_num_new_from_double(vm, 3.14159265358979323846)));
     lk_obj_set_cfunc_lk(num, "abs", abs_num, NULL);
+    lk_obj_set_cfunc_lk(num, "acos", acos_num, NULL);
+    lk_obj_set_cfunc_lk(num, "asin", asin_num, NULL);
+    lk_obj_set_cfunc_lk(num, "atan", atan_num, NULL);
+    lk_obj_set_cfunc_lk(num, "atan2", atan2_num_num, num, NULL);
+    lk_obj_set_cfunc_lk(num, "cos", cos_num, NULL);
+    lk_obj_set_cfunc_lk(num, "exp", exp_num, NULL);
+    lk_obj_set_cfunc_lk(num, "log", log_num, NULL);
+    lk_obj_set_cfunc_lk(num, "sin", sin_num, NULL);
+    lk_obj_set_cfunc_lk(num, "sqrt", sqrt_num, NULL);
+    lk_obj_set_cfunc_lk(num, "tan", tan_num, NULL);
+    lk_obj_set_cfunc_lk(num, "**", power_num_num, num, NULL);
     lk_obj_set_cfunc_lk(num, "+", add_num_num, num, NULL);
     lk_obj_set_cfunc_lk(num, "+=", addB_num_num, num, NULL);
     lk_obj_set_cfunc_lk(num, "ceil", ceil_num, NULL);

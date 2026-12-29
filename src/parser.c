@@ -27,8 +27,8 @@ static void alloc_parser(lk_obj_t *self, lk_obj_t *parent) {
     setprec(PARSER, "@", 100000, LK_PREC_ASSOC_LEFT); // misc
     setprec(PARSER, ".", 90000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, ":", 80000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "*", 70000, LK_PREC_ASSOC_LEFT); // arith
-    setprec(PARSER, "**", 70000, LK_PREC_ASSOC_LEFT);
+    setprec(PARSER, "**", 75000, LK_PREC_ASSOC_RIGHT); // arith
+    setprec(PARSER, "*", 70000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "/", 70000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "//", 70000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "%", 70000, LK_PREC_ASSOC_LEFT);

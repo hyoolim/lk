@@ -192,7 +192,7 @@ The rules are tables of text, and `CSS.rules` gives them by name. They say what 
 ```link
 CSS.problem('width', '12')      # => 'width cannot be 12 without a unit. Use 12.px or another one'
 CSS.problem('width', '12px')    # => Nil
-CSS.rules.keys.sort             # => ['counted', 'descriptions', 'everywhere', 'functions', 'properties', 'screens', 'shorthands', 'states', 'types', 'units']
+CSS.rules.keys.sort             # => ['counted', 'descriptions', 'everywhere', 'functions', 'left_out', 'properties', 'screens', 'shorthands', 'states', 'types', 'units']
 ```
 
 `HTML.rules` has the rules of HTML, which are written in Link in `stdlib/HTMLRules.lk`. For each element it says what the element `is`, what it `takes`, what can `never` be in it, which attributes it `has`, and if it's `void`:

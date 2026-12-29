@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model replay fuzz gc speed standard install stdlib clean
+.PHONY: all build test model replay fuzz gc speed standard copy-css install stdlib clean
 
 all: build
 
@@ -33,9 +33,14 @@ speed:
 	$(MAKE) build PRESET=release
 	python3 tests/speed/speed.py build/release/lk stdlib playground $(if $(UPDATE),--update)
 
-# Compares the rules of HTML with the standard, which it downloads. It isn't a test, since the standard can change on any day
+# Compares the rules of HTML and CSS with their standards, which it downloads. It isn't a test, since those can change on any day
 standard:
 	python3 tests/standard/compare.py build/$(PRESET)/lk stdlib $(SOURCE)
+	python3 tests/standard/compare_css.py build/$(PRESET)/lk stdlib $(if $(MORE),--more)
+
+# Copies the rules of CSS from MDN again, from its newest version or the one in VERSION
+copy-css:
+	python3 tests/standard/copy_css.py stdlib $(VERSION)
 
 stdlib:
 	cmake --build --preset $(PRESET) -t stdlib

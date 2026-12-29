@@ -164,21 +164,9 @@ static void share_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
 static void swap_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
     ht_t *mine = get_table(check_other(self, ARG(0))), *other = get_table(MIRROR->scope);
     struct ht_data *data = mine->data;
-    ht_t *tables[] = {mine, other};
 
     mine->data = other->data;
     other->data = data;
-
-    // Either one may have been marked before it got these
-    for (int t = 0; t < 2; t++) {
-        HT_EACH(tables[t], i, {
-            struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(i));
-
-            lk_gc_mark_obj_pending(LK_OBJ(i->key));
-            lk_gc_mark_obj_pending(slot->check);
-            lk_gc_mark_obj_pending(lk_obj_get_value_from_slot(LK_OBJ(MIRROR->scope), slot));
-        });
-    }
 
     RETURN(self);
 }
@@ -435,10 +423,6 @@ static void body_mirror_f(lk_obj_t *self, lk_scope_t *local) {
     lk_lfunc_t *result = lk_lfunc_new(VM, func->scope, func->first);
 
     lk_obj_add_ref(LK_OBJ(result), LK_OBJ(func->scope));
-
-    if (func->first != NULL)
-        lk_obj_add_ref(LK_OBJ(result), LK_OBJ(func->first));
-
     RETURN(result);
 }
 

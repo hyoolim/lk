@@ -29,7 +29,7 @@ static void free_view(lk_obj_t *self) {
 static void retrofit_view(lk_vm_t *vm, lk_view_t *tag) {
     tag->o.vm = vm;
     tag->o.view = LK_VIEW(vm->t_view);
-    lk_objgroup_insert(vm->gc->permanent, LK_OBJ(tag));
+    lk_gc_add_view(vm->gc, tag);
 }
 
 void lk_view_type_init(lk_vm_t *vm) {
@@ -42,7 +42,9 @@ void lk_view_type_init(lk_vm_t *vm) {
     meta->free_func = free_view;
     meta->parent = vm->t_obj;
     vm->t_view = LK_OBJ(meta);
-    lk_objgroup_insert(vm->gc->permanent, LK_OBJ(meta));
+
+    // Never collected, and freed after all others
+    meta->o.mark.is_marked = true;
 
     // Fix up the two tags allocated before the GC and t_view existed
     retrofit_view(vm, vm->t_obj->o.view);

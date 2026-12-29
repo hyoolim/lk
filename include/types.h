@@ -41,19 +41,13 @@ typedef void lk_viewallocfunc_t(lk_obj_t *self, lk_obj_t *parent);
 typedef LK_OBJ_DEFMARKFUNC(lk_viewmarkfunc_t);
 typedef void lk_viewfreefunc_t(lk_obj_t *self);
 typedef struct lk_view lk_view_t;
-struct lk_objgroup {
-    lk_obj_t *first;
-    lk_obj_t *last;
-};
 struct lk_common {
     ht_t *slots;
     lk_vm_t *vm;
     lk_view_t *view;
     struct {
-        lk_obj_t *prev;
-        lk_obj_t *next;
-        struct lk_objgroup *objgroup;
-        bool isref;
+        bool is_marked;
+        bool isref;     // A scope that something keeps, so the next call can't use it again
         bool is_frozen; // Not about marking, but takes no extra space here
         uint32_t id;    // Same, set once something asks for it
     } mark;

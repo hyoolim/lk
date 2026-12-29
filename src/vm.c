@@ -408,11 +408,6 @@ static lk_scope_t *eval(lk_vm_t *self, lk_str_t *code) {
 
     lk_obj_add_ref(LK_OBJ(fr), LK_OBJ(fr->parent));
     fr->first = fr->next = func;
-
-    // Nothing else has the code, and the scope may be a recycled one that was marked before
-    if (func != NULL)
-        lk_obj_add_ref(LK_OBJ(fr), LK_OBJ(func));
-
     fr->returnto = NULL;
     lk_vm_do_eval_func(self);
     return fr;
@@ -576,11 +571,6 @@ static void call_cfunc(lk_vm_t *vm, lk_scope_t *self, lk_cfunc_t *cf, lk_scope_t
         } else { \
             (args)->parent = LK_LFUNC(func)->scope; \
             (args)->world = LK_LFUNC(func)->scope->world; \
-            /* Not using lk_obj_add_ref, since a scope that it touches is never recycled */ \
-            if (LK_GC_ISMARKUSED(gc, LK_OBJ(args))) { \
-                lk_gc_mark_obj_pending(LK_OBJ((args)->parent)); \
-                lk_gc_mark_obj_pending(LK_OBJ(func)); \
-            } \
             (args)->self = LK_OBJ_ISSCOPE((args)->receiver) ? LK_LFUNC(func)->scope->self : (args)->receiver; \
             (args)->first = (args)->next = LK_LFUNC(func)->first; \
             (self) = (args); \
@@ -699,9 +689,10 @@ nextinstr:
     lk_gc_stress(gc);
 #endif
 
-    // gc mem? sweep triggered by mark if necessary
     if (gc->newvalues > gc->max_newvalues) {
-        lk_gc_mark(gc);
+        if (gc->isrunning)
+            lk_gc_collect(gc);
+
         gc->newvalues = 0;
     }
 
@@ -768,11 +759,6 @@ nextinstr:
     // read more instr from the parser
     case LK_INSTRTYPE_MORE:
         self->next = lk_parser_getmore(LK_PARSER(instr->v));
-
-        // The part before this one doesn't lead here, so a scope that was marked before has to mark it again
-        if (self->next != NULL && LK_GC_ISMARKUSED(gc, LK_OBJ(self)))
-            lk_gc_mark_obj_pending(LK_OBJ(self->next));
-
         goto nextinstr;
 
     // should never happen
@@ -845,10 +831,6 @@ prevscope:
             recv = r;
             msgn = hook;
             is_bare = false;
-
-            // It wasn't on the stack like others that get called
-            if (LK_GC_ISMARKUSED(gc, LK_OBJ(args)))
-                lk_gc_mark_obj_pending(recv);
         }
 
     lookup:

@@ -225,11 +225,7 @@ static void add_words(lk_scope_t *world, lk_obj_t *words) {
             continue;
 
         lk_obj_t *v = lk_obj_get_value_from_slot(words, LK_SLOT(HT_ITEM_VALUEPTR(i)));
-        struct lk_slot *slot = LK_SLOT(ht_set(world->o.slots, i->key));
-
-        *slot = *LK_SLOT(HT_ITEM_VALUEPTR(i));
-        lk_obj_add_ref(LK_OBJ(world), LK_OBJ(i->key));
-        lk_obj_add_ref(LK_OBJ(world), slot->check);
+        *LK_SLOT(ht_set(world->o.slots, i->key)) = *LK_SLOT(HT_ITEM_VALUEPTR(i));
         lk_obj_add_ref(LK_OBJ(world), v);
 
         // Worlds share these, so none of them can leave something on them for the others
@@ -326,11 +322,6 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     } else {
         self = parent->child = LK_SCOPE(lk_obj_alloc(LK_OBJ(parent)));
         self->parent = parent;
-
-        // Not using lk_obj_add_ref, since a scope that it touches is never recycled. Without this, a parent
-        // that was marked before would keep pointing to a child that's gone
-        if (LK_GC_ISMARKUSED(vm->gc, LK_OBJ(parent)))
-            lk_gc_mark_obj_pending(LK_OBJ(self));
     }
 
     // init scope struct
@@ -418,11 +409,6 @@ lk_obj_t *lk_scope_find_hook(lk_scope_t *self, lk_scope_t *args, lk_str_t *hook)
 void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key) {
     // Not using lk_obj_add_ref, since a scope that it touches is never recycled. The owner can only be
     // a scope that's still running, or one that was pushed on the stack and so is already excluded
-    if (LK_GC_ISMARKUSED(LK_VM(self)->gc, LK_OBJ(self))) {
-        lk_gc_mark_obj_pending(owner);
-        lk_gc_mark_obj_pending(key);
-    }
-
     self->last_read.owner = owner;
     self->last_read.key = key;
 }

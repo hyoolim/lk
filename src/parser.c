@@ -608,7 +608,6 @@ static void readtoken(lk_parser_t *self) {
             type = FUNC_SEP;
         vec_ptr_push(self->tokentypes, (void *)type);
         vec_ptr_push(self->tokenvalues, tok);
-        lk_obj_add_ref(LK_OBJ(self), LK_OBJ(tok));
     }
 }
 

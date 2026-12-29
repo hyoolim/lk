@@ -5,10 +5,10 @@
 
 // ext map - types
 static void set_field(lk_obj_t *self, struct lk_field *field, lk_obj_t *v) {
-    struct lk_slot *slot = LK_SLOT(ht_set(self->o.slots, lk_obj_add_ref(self, LK_OBJ(field->name))));
+    struct lk_slot *slot = LK_SLOT(ht_set(self->o.slots, field->name));
 
     slot->typeandoption = LK_SLOTTYPE_LKOBJ;
-    slot->check = lk_obj_add_ref(self, field->check);
+    slot->check = field->check;
     slot->value.lkobj = lk_obj_add_ref(self, v);
 }
 
@@ -228,10 +228,8 @@ lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t
 static noreturn void raise_at(lk_scope_t *scope, lk_instr_t *instr, lk_str_t *message) {
     lk_vm_t *vm = LK_VM(scope);
 
-    if (instr != NULL) {
+    if (instr != NULL)
         scope->current = vm->currinstr = instr;
-        lk_obj_add_ref(LK_OBJ(scope), LK_OBJ(instr));
-    }
 
     lk_vm_raise_cstr(vm, "%s", message);
 }
@@ -508,11 +506,11 @@ static bool find_check(lk_obj_t *type, struct lk_field *field, lk_scope_t *at) {
     if (field->is_optional) {
         lk_limit_t *limit = LIMIT(lk_obj_alloc(vm->t_limit));
 
-        limit->base = lk_obj_add_ref(LK_OBJ(limit), check);
+        limit->base = check;
         check = LK_OBJ(limit);
     }
 
-    field->check = lk_obj_add_ref(type, check);
+    field->check = check;
     return true;
 }
 
@@ -621,8 +619,6 @@ static void type_f(lk_obj_t *self, lk_scope_t *local) {
         if (get_field(type, LK_OBJ(field.name)) != NULL)
             lk_vm_raise_cstr(VM, "The type has two fields named %s", field.name);
 
-        // The code belongs to the block, which the type keeps
-        lk_obj_add_ref(type, LK_OBJ(field.name));
         shape->fields[shape->field_count++] = field;
         find_check(type, &shape->fields[shape->field_count - 1], local->caller);
     }
@@ -717,7 +713,7 @@ static void from_num_num(lk_obj_t *self, lk_scope_t *local) {
 static void called_obj_str(lk_obj_t *self, lk_scope_t *local) {
     lk_limit_t *limit = limit_type(self, "_called");
 
-    limit->phrase = LK_STRING(lk_obj_add_ref(LK_OBJ(limit), lk_obj_clone(ARG(0))));
+    limit->phrase = LK_STRING(lk_obj_clone(ARG(0)));
     RETURN(limit);
 }
 
@@ -914,22 +910,6 @@ static void become_record_obj(lk_obj_t *self, lk_scope_t *local) {
 
     if (self->o.slots != NULL)
         self->o.slots->is_frozen = is_frozen;
-
-    // This may have been marked before it got them
-    lk_gc_mark_obj_pending(LK_OBJ(self->o.view));
-
-    if (self->o.view->type != NULL)
-        lk_gc_mark_obj_pending(self->o.view->type);
-
-    if (self->o.slots != NULL) {
-        HT_EACH(self->o.slots, i, {
-            struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(i));
-
-            lk_gc_mark_obj_pending(LK_OBJ(i->key));
-            lk_gc_mark_obj_pending(slot->check);
-            lk_gc_mark_obj_pending(lk_obj_get_value_from_slot(self, slot));
-        });
-    }
 
     RETURN(self);
 }

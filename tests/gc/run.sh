@@ -5,7 +5,7 @@ lk=$1
 lib=$2
 cd "$(dirname "$0")/../lang" || exit 1
 
-if ! grep -q LK_GC_STEP "$lk"; then
+if ! grep -q LK_GC_FULL "$lk"; then
     echo "FAILED: $lk was built without LK_ASAN"
     exit 1
 fi
@@ -20,7 +20,7 @@ for test in *.lk; do
     css*.lk | html-conformance.lk | change.lk | check.lk | leaks.lk | tester.lk | included.lk) continue ;;
     esac
 
-    for mode in STEP=1 STEP=3 STEP=20 FULL=997; do
+    for mode in FULL=331 FULL=997; do
         echo "$mode $test"
     done
 done | xargs -P "$jobs" -L 1 sh -c '

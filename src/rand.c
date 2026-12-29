@@ -28,7 +28,7 @@ static LK_OBJ_DEFMARKFUNC(mark_rand) {
 static void init_rand_num(lk_obj_t *self, lk_scope_t *local) {
     lk_num_t *seed = LK_NUMBER(ARG(0));
 
-    LK_RANDOM(self)->seed = LK_NUMBER(lk_obj_add_ref(self, LK_OBJ(seed)));
+    LK_RANDOM(self)->seed = seed;
     init_genrand(LK_RANDOM(self), (unsigned long)seed->data.i);
     RETURN(self);
 }

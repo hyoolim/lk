@@ -59,7 +59,7 @@ static void add_extex(lk_obj_t *self, lk_scope_t *local) {
 | `lk_obj_set_cfunc_lk(type, "name", function, argument types..., NULL)` | Adds a method. Using the same name again adds a case |
 | `lk_obj_set_cfield(type, "name", type, offset)` | Shows a member of the struct as a slot |
 | `lk_global_set("Name", object)` | Makes a name for everyone |
-| `lk_obj_add_ref(self, value)` | Tells the garbage collector that `self` now holds `value`. Needed whenever a struct keeps an object |
+| `lk_obj_add_ref(self, value)` | Says that `self` now holds `value`, and returns it. Needed when a struct keeps an object that a program gave it. It could be a scope, and those are used again when nothing keeps them |
 
 A type that keeps objects in its struct also needs a mark function, set with `lk_obj_set_mark_func`, so that they aren't freed. `lk_obj_set_alloc_func` sets what happens for a new object, and `lk_obj_set_free_func` cleans up.
 

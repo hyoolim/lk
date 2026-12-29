@@ -88,6 +88,5 @@ int lk_obj_key_cmp(const void *self, const void *other);
     ((self)->o.view->free_func == LK_VM(self)->t_func->o.view->free_func || LK_OBJ_ISGFUNC(self))
 #define LK_OBJ_ISLFUNC(self) ((self)->o.view->mark_func == LK_VM(self)->t_lfunc->o.view->mark_func)
 #define LK_OBJ_ISCALLABLE(self) (LK_OBJ_ISFUNC(self) && (self)->o.view->type != (lk_obj_t *)(self))
-#define LK_OBJ_ISVIEW(self) (LK_OBJ((self)->o.view) == LK_VM(self)->t_view)
 #define LK_OBJ_ISINSTR(self) ((self)->o.view->mark_func == LK_VM(self)->t_instr->o.view->mark_func)
 #endif

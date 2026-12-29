@@ -71,14 +71,8 @@ static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *loca
         LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_AUTOSEND);
         SETOPT(LK_FUNC(v)->cf.opts, LK_FUNCOASSIGNED);
 
-        if (!lk_obj_is_frozen(v)) {
-            lk_str_t *comment = local->caller->current->prev->comment;
-
-            if (comment != NULL)
-                lk_obj_add_ref(v, LK_OBJ(comment));
-
-            LK_FUNC(v)->cf.doc = comment;
-        }
+        if (!lk_obj_is_frozen(v))
+            LK_FUNC(v)->cf.doc = local->caller->current->prev->comment;
     }
     RETURN(v);
 }
@@ -292,14 +286,13 @@ static lk_view_t *view_new(lk_view_t *proto, lk_vm_t *vm) {
     tag->ancestors = NULL;
 
     if (vm->gc != NULL)
-        lk_objgroup_insert(vm->gc->unused, LK_OBJ(tag));
+        lk_gc_add_view(vm->gc, tag);
 
     return tag;
 }
 
 lk_obj_t *lk_obj_alloc_type(lk_obj_t *parent, size_t s) {
     lk_vm_t *vm = LK_VM(parent);
-    lk_gc_t *gc = vm->gc;
     lk_obj_t *self = mem_alloc(s);
     lk_view_t *tag = view_new(parent->o.view, vm);
 
@@ -314,17 +307,15 @@ lk_obj_t *lk_obj_alloc_type(lk_obj_t *parent, size_t s) {
     if (tag->alloc_func != NULL)
         tag->alloc_func(self, parent);
 
-    if (gc != NULL) {
-        gc->newvalues++;
-        lk_objgroup_insert(gc->unused, self);
-    }
+    if (vm->gc != NULL)
+        lk_gc_add(vm->gc, self);
+
     return self;
 }
 
 // Data is copied from source, which can be the parent or one of its instances
 static lk_obj_t *alloc_from(lk_obj_t *parent, lk_obj_t *source) {
     lk_vm_t *vm = LK_VM(parent);
-    lk_gc_t *gc = vm->gc;
     lk_obj_t *self = mem_alloc(parent->o.view->size);
 
     self->o.vm = vm;
@@ -333,10 +324,9 @@ static lk_obj_t *alloc_from(lk_obj_t *parent, lk_obj_t *source) {
     if (parent->o.view->alloc_func != NULL)
         parent->o.view->alloc_func(self, source);
 
-    if (gc != NULL) {
-        gc->newvalues++;
-        lk_objgroup_insert(gc->unused, self);
-    }
+    if (vm->gc != NULL)
+        lk_gc_add(vm->gc, self);
+
     return self;
 }
 
@@ -407,8 +397,6 @@ void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from) {
             slot.value.lkobj = v;
         }
 
-        lk_obj_add_ref(self, LK_OBJ(i->key));
-        lk_obj_add_ref(self, slot.check);
         lk_obj_add_ref(self, v);
         *LK_SLOT(ht_set(self->o.slots, i->key)) = slot;
     });
@@ -458,7 +446,6 @@ void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
     self->o.view = view_new(self->o.view, LK_VM(self));
     self->o.view->type = self;
     self->o.view->parent = LK_OBJ((ptrdiff_t)parents | 1); // Lowest bit = multi-parent flag; requires 2-byte alignment
-    lk_obj_add_ref(self, LK_OBJ(self->o.view));
     vec_ptr_unshift(parents, parent);
     VM->parents_version++;
 
@@ -487,8 +474,8 @@ struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_
         if (self->o.slots == NULL) {
             self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
         }
-        slot = LK_SLOT(ht_set(self->o.slots, lk_obj_add_ref(self, k)));
-        slot->check = lk_obj_add_ref(self, check);
+        slot = LK_SLOT(ht_set(self->o.slots, k));
+        slot->check = check;
 
         // In case the value doesn't fit
         slot->value.lkobj = LK_VM(self)->t_nil;
@@ -528,10 +515,6 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
     // A variable is Nil until it gets a value, but every field of a record has one
     if ((v == vm->t_nil && !LK_OBJ_ISINSTANCE(self)) || lk_check_fits(v, slot->check)) {
         lk_obj_add_ref(self, v);
-
-        // Another owner may have been marked already
-        if (self->o.slots != NULL && self->o.slots->refc > 1)
-            lk_gc_mark_obj_pending(v);
 
         if (LK_SLOT_GETTYPE(slot) == LK_SLOTTYPE_CFIELDLKOBJ) {
             if (v == vm->t_nil)
@@ -668,7 +651,6 @@ startover:
             self->o.view = view_new(self->o.view, LK_VM(self));
             self->o.view->type = self;
             self->o.view->parent = parent;
-            lk_obj_add_ref(self, LK_OBJ(self->o.view));
         }
 
         vec_t *oldancs = self->o.view->ancestors;

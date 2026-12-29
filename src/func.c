@@ -496,8 +496,7 @@ void lk_lfunc_update_sig(lk_lfunc_t *self) {
             } else {
                 type = VM->t_obj;
             }
-            lk_sig_t *sig;
-            lk_obj_add_ref(LK_OBJ(self), LK_OBJ(sig = lk_sig_new(VM, name, type)));
+            lk_sig_t *sig = lk_sig_new(VM, name, type);
             sig->isself = isself;
 
             if (sigs == NULL)

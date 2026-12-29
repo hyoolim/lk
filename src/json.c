@@ -209,11 +209,10 @@ static lk_str_t *read_string(struct reader *self) {
 
     if (self->strings != NULL) {
         vec_t *strings = VEC(self->strings);
-        lk_obj_t *list = LK_OBJ(self->strings);
 
-        vec_ptr_push(strings, lk_obj_add_ref(list, LK_OBJ(lk_num_new_from_int(self->vm, start - self->first))));
-        vec_ptr_push(strings, lk_obj_add_ref(list, LK_OBJ(lk_num_new_from_int(self->vm, self->at - self->first))));
-        vec_ptr_push(strings, lk_obj_add_ref(list, LK_OBJ(result)));
+        vec_ptr_push(strings, lk_num_new_from_int(self->vm, start - self->first));
+        vec_ptr_push(strings, lk_num_new_from_int(self->vm, self->at - self->first));
+        vec_ptr_push(strings, result);
     }
 
     return result;
@@ -462,7 +461,7 @@ static void set_place(struct converter *self, struct place *place) {
     vec_clear(VEC(self->place));
 
     if (text != NULL)
-        vec_ptr_push(VEC(self->place), lk_obj_add_ref(LK_OBJ(self->place), LK_OBJ(text)));
+        vec_ptr_push(VEC(self->place), text);
 }
 
 // Like "items(2).price in the JSON"
@@ -754,7 +753,7 @@ static void write_map(struct converter *self, vec_t *to, lk_obj_t *v, struct pla
         if (!LK_OBJ_ISTYPE(LK_OBJ(i->key), self->vm->t_str))
             lk_vm_raise_cstr(self->vm, "Names in JSON have to be text, not %s", lk_check_describe(LK_OBJ(i->key)));
 
-        vec_ptr_push(VEC(names), lk_obj_add_ref(LK_OBJ(names), LK_OBJ(i->key)));
+        vec_ptr_push(VEC(names), (void *)i->key);
     });
 
     if (VEC_COUNT(VEC(names)) > 1)

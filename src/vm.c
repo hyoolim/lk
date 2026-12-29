@@ -692,6 +692,12 @@ prevscope:
         lk_scope_finish(args);
         goto nextinstr;
 
+    // caller starts over, so there's no value for it yet
+    case LK_SCOPETYPE_RETRY:
+        vm->currscope = self;
+        lk_scope_finish(args);
+        goto nextinstr;
+
     // take the scope and convert to list
     case LK_SCOPETYPE_LIST:
         lk_scope_stack_push(self, LK_OBJ(lk_scope_stack_to_list(args)));

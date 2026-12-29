@@ -128,6 +128,9 @@ static void retry_scope(lk_obj_t *self, lk_scope_t *local) {
     while (i->prev != NULL && !(i->prev->opts & LK_INSTROEND))
         i = i->prev;
     caller->next = i;
+
+    // The caller gets its value from the last try, and keeping one for each would fill up its stack
+    SCOPE->type = LK_SCOPETYPE_RETRY;
     DONE;
 }
 

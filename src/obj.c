@@ -17,10 +17,16 @@ void lk_obj_type_init(lk_vm_t *vm) {
 }
 
 static vec_t *get_ancestors(lk_obj_t *self);
+static lk_obj_t *get_type_slot(lk_obj_t *self);
 
 // Some types made in C only have slots like any other object
 static bool has_data(lk_obj_t *self) {
     return self->o.view->size > sizeof(lk_obj_t);
+}
+
+// C reads the data of a List where a List is needed, and it can't be added later
+static bool lacks_data_of(lk_obj_t *self, lk_obj_t *type) {
+    return has_data(type) && !lk_obj_has_data_of(self, type->o.view->native);
 }
 
 // ext map - funcs
@@ -65,8 +71,14 @@ static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *loca
         LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_AUTOSEND);
         SETOPT(LK_FUNC(v)->cf.opts, LK_FUNCOASSIGNED);
 
-        if (!lk_obj_is_frozen(v))
-            LK_FUNC(v)->cf.doc = local->caller->current->prev->comment;
+        if (!lk_obj_is_frozen(v)) {
+            lk_str_t *comment = local->caller->current->prev->comment;
+
+            if (comment != NULL)
+                lk_obj_add_ref(v, LK_OBJ(comment));
+
+            LK_FUNC(v)->cf.doc = comment;
+        }
     }
     RETURN(v);
 }
@@ -181,11 +193,32 @@ static void import_obj_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(self);
 }
 
+// Whether slots of self only work together with data that other doesn't have
+static bool needs_data(lk_obj_t *self, lk_obj_t *other) {
+    lk_obj_t *type = LK_OBJ_ISSCOPE(self) ? NULL : get_type_slot(self);
+
+    if (type != NULL && lacks_data_of(other, type))
+        return true;
+
+    if (self->o.slots != NULL) {
+        HT_EACH(self->o.slots, i, {
+            if (LK_SLOT_GETTYPE(LK_SLOT(HT_ITEM_VALUEPTR(i))) == LK_SLOTTYPE_CFIELDLKOBJ)
+                return true;
+        });
+    }
+
+    return false;
+}
+
 static void as_obj_obj(lk_obj_t *self, lk_scope_t *local) {
     if (LK_OBJ_ISRECORD(self) || LK_OBJ_ISRECORD(ARG(0)))
         lk_vm_raise_cstr(VM, "A record cannot become another type");
 
     lk_obj_t *result = lk_obj_alloc(ARG(0));
+
+    // The slots are shared, so they have to work for both. Fields made in C are places in the data of an object
+    if (lacks_data_of(result, self) && needs_data(self, result))
+        lk_vm_raise_cstr(VM, "Cannot use %s as %s", lk_check_describe(self), lk_check_describe(ARG(0)));
 
     if (result->o.slots != NULL) {
         ht_free(result->o.slots);
@@ -253,8 +286,6 @@ void lk_obj_lib_init(lk_vm_t *vm) {
 }
 
 // new
-static lk_obj_t *get_type_slot(lk_obj_t *self);
-
 static lk_view_t *view_new(lk_view_t *proto, lk_vm_t *vm) {
     lk_view_t *tag = mem_alloc(sizeof(lk_view_t));
 
@@ -364,13 +395,28 @@ void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from) {
     if (self->o.slots == NULL)
         self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
 
+    lk_obj_t *type = LK_OBJ_ISSCOPE(self) ? NULL : get_type_slot(from);
+    bool is_type_kept = type == NULL || !lacks_data_of(self, type);
+    bool is_data_missing = lacks_data_of(self, from);
+
     HT_EACH(from->o.slots, i, {
-        struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(i));
+        struct lk_slot slot = *LK_SLOT(HT_ITEM_VALUEPTR(i));
+        lk_obj_t *v = lk_obj_get_value_from_slot(from, &slot);
+
+        // C trusts the type to know which data there is
+        if (!is_type_kept && lk_obj_key_cmp(i->key, VM->str_lktype) == 0)
+            continue;
+
+        // Fields made in C are places in the data of an object
+        if (is_data_missing && LK_SLOT_GETTYPE(&slot) == LK_SLOTTYPE_CFIELDLKOBJ) {
+            LK_SLOT_SETTYPE(&slot, LK_SLOTTYPE_LKOBJ);
+            slot.value.lkobj = v;
+        }
 
         lk_obj_add_ref(self, LK_OBJ(i->key));
-        lk_obj_add_ref(self, slot->check);
-        lk_obj_add_ref(self, lk_obj_get_value_from_slot(from, slot));
-        *LK_SLOT(ht_set(self->o.slots, i->key)) = *slot;
+        lk_obj_add_ref(self, slot.check);
+        lk_obj_add_ref(self, v);
+        *LK_SLOT(ht_set(self->o.slots, i->key)) = slot;
     });
 }
 
@@ -400,8 +446,7 @@ void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
     if (parent == self || lk_obj_isa(parent, self))
         lk_vm_raise_cstr(VM, "Cannot have itself as a parent");
 
-    // C reads the data of a List where a List is needed, and it can't be added later
-    if (has_data(parent) && !lk_obj_has_data_of(self, parent->o.view->native))
+    if (lacks_data_of(self, parent))
         lk_vm_raise_cstr(VM, "Cannot add %s to %s", lk_check_describe(parent), lk_check_describe(self));
 
     if (LK_OBJ_OWNSVIEW(self) && LK_OBJ_HASPARENTS(self)) {
@@ -451,12 +496,18 @@ struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_
         slot = LK_SLOT(ht_set(self->o.slots, lk_obj_add_ref(self, k)));
         slot->check = lk_obj_add_ref(self, check);
 
+        // In case the value doesn't fit
+        slot->value.lkobj = LK_VM(self)->t_nil;
+
         if ('A' <= first && first <= 'Z') {
             LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_READONLY);
 
             // What's frozen keeps the name that it has
             if (!lk_obj_is_frozen(v) && !LK_OBJ_ISINSTANCE(v))
                 lk_obj_setslot(v, LK_OBJ(LK_VM(self)->str_type), LK_OBJ(LK_VM(self)->t_str), LK_OBJ(k));
+
+            // An object that names itself got another slot, which can move this one
+            slot = lk_obj_getslot(self, k);
         }
     }
     lk_obj_set_value_on_slot(self, slot, v);

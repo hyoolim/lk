@@ -26,8 +26,8 @@ Everything has these.
 | `clone` | A copy. For strings, lists and maps it has the same contents. Other objects start empty and inherit from the original |
 | `alloc` | Like `new`, without calling `init!` |
 | `also(other)` | Adds another parent |
-| `import(other)` | Copies the slots of another object |
-| `as(type)` | The same slots, seen as another type |
+| `import(other)` | Copies the slots of another object, but not its data or that it's a type like `List` |
+| `as(type)` | The same slots, seen as another type. It can't be one without the data that they need, such as a type made from `List` as an `Object` |
 | `is?(type)`, `ancestor?(type)` | Whether this comes from the type |
 | `parent`, `parents`, `ancestors` | Where it comes from |
 | `==`, `!=` | Equality. Compares identity unless the type has its own |

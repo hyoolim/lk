@@ -43,14 +43,24 @@ void lk_dir_init(lk_obj_t *self, lk_str_t *path) {
     lk_obj_set_slot_by_cstr(self, "name", NULL, LK_OBJ(name));
 }
 
+// Directory itself and objects that skip init! don't have a path
+static lk_str_t *get_path(lk_obj_t *self) {
+    lk_obj_t *path = lk_obj_get_value_by_cstr(self, "path");
+
+    if (path == NULL || !LK_OBJ_ISTYPE(path, VM->t_str))
+        lk_vm_raise_cstr(VM, "Cannot use a directory without a path");
+
+    return LK_STRING(path);
+}
+
 // update
 void lk_dir_create(lk_obj_t *self) {
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
     mkdir(CSTRING(path), S_IRWXU | S_IRWXG | S_IRWXO);
 }
 
 void lk_dir_work(lk_obj_t *self) {
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
 
     if (chdir(CSTRING(path)) != 0) {
         lk_vm_raise_errno(VM);
@@ -59,7 +69,7 @@ void lk_dir_work(lk_obj_t *self) {
 
 // info
 lk_list_t *lk_dir_items(lk_obj_t *self) {
-    lk_str_t *path = LK_STRING(lk_obj_get_value_by_cstr(self, "path"));
+    lk_str_t *path = get_path(self);
     lk_list_t *items = lk_list_new(VM);
     DIR *dd = opendir(CSTRING(path));
     struct dirent *entry;

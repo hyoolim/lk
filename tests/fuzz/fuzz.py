@@ -27,6 +27,7 @@ RECEIVERS = {
     "ch": ["0ca"],
     "charset": ["'a-z'.toCharacterSet", "CharacterSet.new"],
     "cptr": ["CPointer.new"],
+    "dir": ["Directory.new('/')", "Directory"],
     "env": ["Environment"],
     "f": ["{ x | x }", "[]@at", "Function.new"],
     "file": ["File.new", "File.new('/')", "STDIN"],

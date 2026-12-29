@@ -19,6 +19,7 @@ static LK_OBJ_DEFMARKFUNC(mark_f) {
     if (LK_FUNC(self)->cf.sigs != NULL)
         VEC_EACH_PTR(LK_FUNC(self)->cf.sigs, i, v, mark(v));
     mark(LK_OBJ(LK_FUNC(self)->cf.rest));
+    mark(LK_OBJ(LK_FUNC(self)->cf.doc));
 }
 
 static void free_f(lk_obj_t *self) {

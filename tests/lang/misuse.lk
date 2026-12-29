@@ -99,5 +99,19 @@ items := { v | 0.to(v.size - 1).toList.map { i | v.at(i) } }
 .test('order of a vector', items(v.grade), [2, 1, 0, 3])
 .test('vector before the start', error { Vector.new.set!(-1, 1) }, 'Cannot change an item before the start of the vector')
 .test('items by vector', [['a', 'b', 'c'].at(Vector.new.insert!(0, 2).insert!(1, 0)), error { [1].at(v) }], [['c', 'a'], "Cannot get an item that isn't there"])
+
+# An object that names itself gets another slot while it's being defined
+o := Object.new
+10.times { i | o._set_slot('a' ++ i.toString, i) }
+o.Me := o
+.test('names itself', [o@Me == o, o.Me._CLASS], [True, 'Me'])
+.test('a value that does not fit', error { x : Integer := 'a' }, 'x must be an Integer, not \'a\'')
+o = Object.new
+error { o.do { .x : Integer := 'a' } }
+.test('is not there afterwards', o._retrieve('x').nil?, True)
+
+# Directories
+.test('directory without a path', error { Directory.items }, 'Cannot use a directory without a path')
+.test('create one without a path', error { Directory.create! }, 'Cannot use a directory without a path')
 .finish
 }

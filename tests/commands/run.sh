@@ -190,4 +190,19 @@ has '* line: 2' out
 name='an error without the standard library'
 has '* text: oh no' out
 has '* rsrc: raise.lk' out
+
+# The comment above a function outlives the code that it was read from
+cat >comment.lk <<'EOT'
+x := 1
+# Adds one to a number, which is what this function is for
+add := { n | n + 1 }
+GarbageCollector.collect!
+i := 0
+while(i < 300) { i += 1 }
+Scope.sealed(SCOPE)
+writeLine(_retrieve('add')._retrieve('doc'))
+EOT
+check comment 0 comment.lk
+has 'Adds one to a number, which is what this function is for' out
+
 echo 'Commands: all passed'

@@ -479,7 +479,7 @@ static void call_cfunc(lk_vm_t *vm, lk_scope_t *self, lk_cfunc_t *cf, lk_scope_t
             BUG("cc return not supported");
         }
 
-        if (cf->cfunc.r1 == (lk_cfunc_r1_t *)lk_list_at_num || cf->cfunc.r1 == (lk_cfunc_r1_t *)lk_map_at_str)
+        if (cf->cfunc.r1 == (lk_cfunc_r1_t *)lk_list_at_num || cf->cfunc.r1 == (lk_cfunc_r1_t *)lk_map_at)
             lk_scope_set_last_read(args->returnto, recv, A(0));
 
         lk_scope_stack_push(args->returnto, result);

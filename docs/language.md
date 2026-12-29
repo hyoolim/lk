@@ -88,7 +88,8 @@ From the ones that bind tightest to the loosest:
 | --- | --- |
 | `@` | The value under a name, without calling it: `object@name` |
 | `.` | Calls a method |
-| `*` `/` `//` `%` `**` | Multiply, divide, divide and round down, remainder, repeat |
+| `**` | Power, or repeat for strings and lists |
+| `*` `/` `//` `%` | Multiply, divide, divide and round down, remainder |
 | `+` `-` `++` | Add, subtract, join strings or lists |
 | `==` `!=` `~=` `<` `>` `<=` `>=` `<=>` | Compare |
 | `&&` `\|\|` `\|\|\|` | And, or, and "if it's `Nil`" |
@@ -96,7 +97,7 @@ From the ones that bind tightest to the loosest:
 | `:=` `=` `+=` `-=` `*=` `/=` `//=` `%=` `++=` | Define and change |
 | `->` | Calls a method on everything before it |
 
-`*` and `**` have the same strength, and so do `&&` and `||`. They go from left to right.
+`&&` and `||` have the same strength. Operators go from left to right, except for `**`, so `2 ** 3 ** 2` is `2 ** 9`. A `-` in front of a number belongs to it: `-3 ** 2` is 9.
 
 ```link
 7 / 2               # => 3.5
@@ -147,6 +148,8 @@ list                # => [9, 1, 2]
 ```link
 list.map { v | v * 2 } ->last       # => 4
 ```
+
+That includes `:=` and `=`. In `last := list.map { ... } ->last`, `last` is still the whole list. Use a dot there: `last := list.map { ... } .last`.
 
 A dot with nothing in front calls a method on the current object, `SELF`. So `.name` is the same as `SELF.name`.
 

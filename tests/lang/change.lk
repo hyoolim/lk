@@ -74,6 +74,12 @@ on('rename') \{ name = \{ | 'b' } }
 .test('a function nobody replaced', play(counter, ['go', [counter.replace("'a'", "'c'")], 'go']), '1a 2c')
 .test('an on inside an on', play("on('a') \{ on('b') \{ write('b') } }", ['a', ["on('a') \{ }"], 'b']), 'b')
 
+cases := "f := \{ a | 'one' }
+f += \{ a, b | 'two' }
+on('go') \{ writeLine(f(1), f(1, 2)) }
+"
+.test('a function with cases', play(cases, ['go', [cases.replace('two', 'both')], 'go']), 'onetwo oneboth')
+
 # Timers go on where they were
 clock := "n := 0
 every(3) \{ n += 1; writeLine(now, ':', n) }
@@ -81,6 +87,8 @@ on('x') \{ }
 "
 .test('timers', play(clock, ['x', 'x', [clock.replace("':'", "'-'")], 'x', 'x', 'x']), '103:1 106-2')
 .test('a new timer starts now', play(shop, ['buy', [shop ++ 'every(2) { writeLine(now) }'], 'buy', 'buy', 'buy']), '5 10 104 15 20')
+ticking := shop ++ 'every(2) { writeLine(now) }'
+.test('a new timer stays where it was', play(shop, [[ticking], [ticking ++ Newline], [ticking], 'x', 'x', 'x'].map { x | x == 'x' ? 'buy' ! x }), '103 5 105 10 15')
 .test('a timer that is gone', play(clock, ['x', ["on('x') \{ }"], 'x', 'x', 'x']), '')
 
 # If it can't start, nothing changes
@@ -122,6 +130,10 @@ session.change(notes.replace('text : String', "text : String, size : Integer = 3
 session.act('Note {"text":"b"}', 103)
 .test('actions get the new type', session.host.get('all').map { n | n.size }, [3, 3])
 .test('gone', fails { | session.act('Word {"text":"b"}', 104) }, 'on(Word) is gone')
+
+session = started("Note := action \{ }\nn := 0\non(Note) \{ a | n += 1; return(1); n += 1 }\n") { t | Nil }
+session.act('Note {}', 101)
+.test('return from an action', session.host.get('n'), 1)
 
 # In a recording
 text := Replay.header('shop.lk', shop, 1) ++ "start 100\nclick 101 buy\n> 5\n" ++ Replay.code(dear, 102) ++ "click 103 buy\n> 14\nend 104\n"

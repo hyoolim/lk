@@ -135,6 +135,7 @@ CodeChange.extend {
             i < left.size ? {
                 was := left.at(i)
                 left.remove!(i)
+                t.start = was.start
                 t.count = was.count
                 plan.timers.any? { p | CodeChange.same?(p, was) } ? { t.action.set!(0, was.action.at(0)) }
                 old.any? { o | CodeChange.same?(o, was) } ? { result.push!(t) }
@@ -219,8 +220,7 @@ CodeChange.extend {
     }
     .state_of_function := { value, homes, seen |
         home := Mirror.home(value)
-        parts := value._retrieve('functions')
-        parts.nil? ? { (Mirror.place(value).map { n | n.toString } ->join(':')) ++ (home.nil? ? '' ! { CodeChange.state_of_scope(home, homes, seen) }) } ! {
+        value._retrieve('functions').nil? ? { (Mirror.place(value).map { n | n.toString } ->join(':')) ++ (home.nil? ? '' ! { CodeChange.state_of_scope(home, homes, seen) }) } ! {
             value.functions.map { f | CodeChange.state_of_function(f, homes, seen) } ->join('+')
         }
     }

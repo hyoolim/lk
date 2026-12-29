@@ -153,6 +153,7 @@ check 'a replay that refuses' 1 replay --rules refuse rules.gibo
 echo 'always("bad") { False }' >bad-start.lk
 check 'a start that breaks a rule' 1 record bad-start.lk
 has 'The start already breaks a rule: bad' err
+check 'a replay of a start that breaks a rule' 0 replay bad-start.gibo
 sed '/eventually/d' rules.lk >over.lk
 { echo buy; sleep 1; echo "always('plenty') { stock > 3 }" >>over.lk; echo look; } | "$lk" -l "$lib" record over.lk >live 2>err || fail 'code that breaks a rule'
 name='code that breaks a rule'

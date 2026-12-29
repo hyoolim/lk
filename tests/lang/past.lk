@@ -31,6 +31,13 @@ past := Replay.past(Replay.header('shop.lk', code, 42) ++ buy)
 .test('with, without', past.with { price = 9 } .without(2).total, 18)
 .test('without, with', past.without(2).with { price = 9 } .total, 18)
 
+# What other blocks print belongs to the past, and they have the words of the program
+loud := past.with { on('buy') { total += 1; writeLine(now, ' ', random(1)) } }
+.test('prints in another on', loud.printed, '101 0\n102 0\n103 0\n')
+.test('prints in a block', past.add { writeLine('more') } .printed, 'more\n')
+.test('prints in a function', Replay.past(Replay.header('f.lk', "f := \{ | 1 }\non('buy') \{ f() }\n", 1) ++ buy).with { f = { | writeLine('f') } } .printed, 'f\nf\nf\n')
+.test('adds an on', past.from(1).add { on('buy') { total += 100 } } .total, 300)
+
 # Since a step
 since := past.from(2).with { price = 9 }
 .test('from', since.total, 23)
@@ -91,6 +98,12 @@ own := Replay.past(Replay.header('shop.lk', asking, 42) ++ "start 100\nclick 101
 .test('its own past', own.printed, "2\n5\n")
 .test('its own past in a changed one', own.with { price = 6 } .printed, "4\n6\n")
 
+# A language draws at the end, which isn't in what the program itself sees
+drawing := { host | host.after { host.print('.') }; host.none }
+drawn := Replay.past(Replay.header('shop.lk', code, 42) ++ buy, _retrieve('drawing'))
+.test('looks at all of it', drawn.add { past.total } .printed, '......')
+.test('and it is still drawn', drawn.printed, '.....')
+
 # What someone did, as a record
 shop := "Add := action \{ what : String, cents : Integer = 5 }
 Remove := action \{ what : String }
@@ -125,6 +138,11 @@ asked := Replay.past("gibo 1\nprogram web.lk\nseed 7\nweb https://x.com\ncode\n"
 .test('which steps', asked.steps.map { s | s.answer? }, [False, True])
 .test('leave out an answer', fails { | asked.without(2) }, 'Step 2 is an Answer, so it cannot be left out by itself. Leave out the step that asked for it')
 .test('leave out the question', asked.without(1).got, '')
+
+# A reply that's only supposed isn't a step, so it doesn't move what the program sees as its past
+supposed := asked.with { on('ask') { fetch('https://x.com/b') { r | got = r.body } } } .suppose { r | Web.Reply { status = 200, body = 'milk' } }
+.test('suppose', supposed.got, 'milk')
+.test('its past after that', supposed.from(3).add { got = past.size } .got, 2)
 
 # What it did is called something else in later code
 v1 := "Add := action \{ name : String, price : Integer }

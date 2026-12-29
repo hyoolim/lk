@@ -76,7 +76,7 @@ Replay.extend {
         words := { |
             on := { name : String, action : Function |
                 changed := changes.nil? ? Nil ! { changes.actions.at(name) }
-                handlers.set!(name.clone, changed.nil? ? [action] ! { [Mirror.move_with(changed.at(0), program)] })
+                handlers.set!(name.clone, changed.nil? ? [action] ! { [Replay.move_into(program, changed.at(0))] })
                 Nil
             }
 
@@ -84,7 +84,7 @@ Replay.extend {
             on += { kind : Object, action : Function |
                 Replay.action_type?(kind) ? Nil ! { raise('on needs the name of a click or a type made with action') }
                 changed := changes.nil? ? Nil ! { changes.actions.at(kind._CLASS) }
-                doers.set!(kind._CLASS, changed.nil? ? [action, kind] ! { [Mirror.move_with(changed.at(0), program), kind] })
+                doers.set!(kind._CLASS, changed.nil? ? [action, kind] ! { [Replay.move_into(program, changed.at(0)), kind] })
                 Nil
             }
 
@@ -480,7 +480,7 @@ Replay.extend {
                 wait(s.time)
                 begin('run', s.name, s.time)
                 generator.init!(seed + clicks)
-                action := Mirror.move_with(block.at(0), program)
+                action := Replay.move_into(program, block.at(0))
                 action()
                 done()
             }
@@ -507,6 +507,15 @@ Replay.extend {
             block.size == 0 ? Nil ! { (block % Newline).each { l | doing.lines.push!(l) } }
             asked.at(number.toString).nil? ? { early.set!(number.toString, answer) } ! { give(number, answer) }
             done()
+        }
+
+        # The same for a reply that nobody gave, see Past.suppose. It isn't
+        # a step, so what the program sees as its past doesn't have it
+        suppose := { number, answer |
+            asked.at(number.toString).nil? ? { early.set!(number.toString, answer) } ! { give(number, answer) }
+            give_early()
+            check_promises()
+            draw()
         }
 
         # The numbers of requests that have no reply yet
@@ -660,6 +669,11 @@ Replay.extend {
     # timers before it, or because the code changed before it
     .broken_rule := { rule, step, how, time | SCOPE }
 
+    # Returns the function as if it was written in the program: it sees the
+    # variables of the program first, then its words, such as writeLine
+    # and now, and only then what's around the place it's from
+    .move_into := { program, block | Mirror.move_with(Mirror.move_with(block, Mirror.of(program).parent.scope), program) }
+
     .timer := { start, seconds, block |
         count := 0
         action := [block]
@@ -724,8 +738,12 @@ Replay.extend {
         JSON.write(fields)
     }
 
-    # The block may not need what happened
-    .call_rule := { block, old | block.maximum_argument_size == 0 ? { block() } ! { block(old) } }
+    # The block may not need what happened. It gets a name here, since
+    # return only leaves a function that has one
+    .call_rule := { block, old |
+        action := block
+        block.maximum_argument_size == 0 ? { action() } ! { action(old) }
+    }
 
     # The same step with another name
     .step_like := { s, kind, name |
@@ -1260,9 +1278,11 @@ Replay.extend {
         run(.title('start', '', time)) {
             first_number = number_from(0)
             session = Replay.start(seed, time, code, _retrieve('out'), { host | host.none }, web)
-            options.rules == 'refuse' && (session.broken.size > 0) ? {
-                raise('The start already breaks a rule: ' ++ session.broken.at(0).rule)
-            }
+        }
+
+        # Not an error of the program, since a replay goes on after it
+        options.rules == 'refuse' && (session.broken.size > 0) ? {
+            terminal.stop(program ++ ': The start already breaks a rule: ' ++ session.broken.at(0).rule ++ Newline ++ 'Saved ' ++ file.name)
         }
 
         # Takes the replies that have arrived. Waits for one, or for

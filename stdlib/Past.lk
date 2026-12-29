@@ -536,7 +536,7 @@ Past.extend {
                 reply.nil? ? { gap = request } ! {
                     reply.is?(Web.Reply) ? Nil ! { raise('suppose needs a Web.Reply or Nil, not ' ++ Past.show(reply)) }
                     answered > Past.Most ? { raise('The changed program keeps asking for more') }
-                    error = Replay.attempt { session.reply(-answered, reply, session.time) }
+                    error = Replay.attempt { session.suppose(-answered, reply) }
                 }
             }
         }
@@ -650,7 +650,7 @@ Past.extend {
             values := Map.new
             given.each { v |
                 value := [v.at(1).at(0)]
-                values.set!(v.at(0), value.at(0).is?(Function) ? { Mirror.move_with(value.at(0), program) } ! { Past.copy(value.at(0)) })
+                values.set!(v.at(0), value.at(0).is?(Function) ? { Replay.move_into(program, value.at(0)) } ! { Past.copy(value.at(0)) })
             }
             Mirror.of(program).give(values)
         }

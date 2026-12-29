@@ -26,6 +26,10 @@ static void alloc_rand(lk_obj_t *self, lk_obj_t *parent) {
     init_genrand(LK_RANDOM(self), seed);
 }
 
+static LK_OBJ_DEFMARKFUNC(mark_rand) {
+    mark(LK_OBJ(LK_RANDOM(self)->seed));
+}
+
 static void init_rand_num(lk_obj_t *self, lk_scope_t *local) {
     lk_num_t *seed = LK_NUMBER(ARG(0));
 
@@ -47,6 +51,7 @@ void lk_rand_ext_init(lk_vm_t *vm) {
     lk_obj_t *rand = lk_obj_alloc_type(vm->t_obj, sizeof(lk_rand_t));
 
     lk_obj_set_alloc_func(rand, alloc_rand);
+    lk_obj_set_mark_func(rand, mark_rand);
     alloc_rand(rand, NULL);
     lk_global_set("RandomNumberGenerator", rand);
     lk_obj_set_cfunc_lk(rand, "init!", init_rand_num, integer, NULL);

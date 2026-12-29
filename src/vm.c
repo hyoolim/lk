@@ -9,6 +9,7 @@
 #include "func.h"
 #include "gc.h"
 #include "instr.h"
+#include "json.h"
 #include "lib.h"
 #include "list.h"
 #include "map.h"
@@ -250,6 +251,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_seq_lib_init(self);
     lk_dl_lib_init(self);
     lk_record_lib_init(self);
+    lk_json_lib_init(self);
 
     // extra libs
     lk_env_ext_init(self);

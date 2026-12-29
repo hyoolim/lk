@@ -12,6 +12,7 @@
 #include "func.h"
 #include "gc.h"
 #include "instr.h"
+#include "json.h"
 #include "lib.h"
 #include "list.h"
 #include "map.h"

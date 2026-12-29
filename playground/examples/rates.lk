@@ -2,29 +2,20 @@
 Money_names := ['EUR', 'GBP', 'JPY', 'KRW']
 amount := input('amount', '100')
 rates := Map.new
-from := ''
 state := 'Loading'
 
-# Returns what's between two texts, or Nil
-between := { text, before, after |
-  start := text.find(before, 0)
-  start.nil? ? Nil ! {
-    rest := text.offset(start + before.size)
-    end := rest.find(after, 0)
-    end.nil? ? Nil ! { rest.at(0, end) }
-  }
-}
+# What's needed of the reply
+Rates := map_of(Number)
+Latest := type { date : String, rates : Rates }
 
 load := { |
   state = 'Loading'
   fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=' ++ Money_names.join(',')) { reply |
+    rescue { e | state = 'No new rates: ' ++ e.message }
     reply.ok? ? {
-      Money_names.each { name |
-        rate := between(reply.body, '"' ++ name ++ '":', ',}'.toCharacterSet)
-        rate.nil? ? Nil ! { rates.set!(name, rate.toNumber) }
-      }
-      from = between(reply.body, '"date":"', '"') ||| ''
-      state = 'Rates of ' ++ from
+      latest := JSON.read(reply.body, Latest)
+      rates = latest.rates
+      state = 'Rates of ' ++ latest.date
     } ! {
       state = 'No new rates: ' ++ (reply.problem ||| ('the server answered ' ++ reply.status.toString))
     }

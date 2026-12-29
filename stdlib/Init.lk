@@ -670,6 +670,7 @@ Core.extend {
     .Float := Float
     .Function := Function
     .Integer := Integer
+    .JSON := JSON
     .List := List
     .Map := Map
     .Newline := Newline
@@ -690,6 +691,50 @@ Global.extend {
     .readLine := { | STDIN.readUntil(0c\n) }
     .write := { args... | STDOUT.write(*args); Nil }
     .writeLine := { args... | STDOUT.write(*args, Newline); Nil }
+}
+
+# JSON
+JSON.extend {
+
+    # Returns what's in the text as the type, or raises an error. The
+    # error has the place of the value that it's about in its field
+    # slot, such as items(2).price.
+    .read += { text : String, type |
+        place := []
+        rescue { e | JSON._raise_at(e, place) }
+        ._read(text, type, place)
+    }
+
+    # Returns the value as text.
+    .write := { value |
+        place := []
+        rescue { e | JSON._raise_at(e, place) }
+        ._write(value, place)
+    }
+    ._raise_at := { e, place |
+        place.size > 0 && (e._retrieve('field').nil?) ? { e.field := place.at(0) }
+        raise(e)
+    }
+
+    # Returns the text with every string and name replaced by what the
+    # block returns for it. The rest stays exactly as it was written.
+    .replace_strings := { text : String, using : Function |
+        strings := ._strings(text)
+        parts := []
+        from := 0
+        at := 0
+        while(at < strings.size) {
+            old := strings.at(at + 2)
+            new := using(old.clone)
+            new.is?(String) ->not? ? { raise('The block has to return a String') }
+            new == old ? Nil ! {
+                parts.push!(text.at(from, strings.at(at) - from)).push!(.write(new))
+                from = strings.at(at + 1)
+            }
+            at += 3
+        }
+        parts.push!(text.offset(from)).join
+    }
 }
 
 # Link

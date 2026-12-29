@@ -7,6 +7,7 @@ Types in Link are optional, and are checked while the program runs. There are th
 - [Records](#records)
 - [Methods and operators](#methods-and-operators)
 - [Choices with one_of](#choices-with-one_of)
+- [Lists and maps](#lists-and-maps)
 - [Reading from text](#reading-from-text)
 - [Mistakes found early](#mistakes-found-early)
 
@@ -139,6 +140,21 @@ Category.values             # => ['Groceries', 'Fun']
 'Fun'.is?(Category)         # => True
 ```
 
+## Lists and maps
+
+`list_of` and `map_of` make a type for lists and maps where everything has the same type. Give it a name to use it after a `:`
+
+```link
+Scores := list_of(Integer)
+Ages := map_of(Integer)
+Team := type { name : String, scores : Scores = [] }
+
+Team { name = 'Bees', scores = [3, 5] } .scores.size    # => 2
+Team { name = 'Bees', scores = [3, 'a'] }   # Error: scores of Team must be a List where each is an Integer, not a List with 'a'
+```
+
+Everything in the list is looked at when it's put into the field or passed as an argument, which takes longer for longer lists. What's added to the list later, as in `team.scores.push!('a')`, isn't checked.
+
 ## Reading from text
 
 `read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String` and types from `one_of` have it:
@@ -171,6 +187,8 @@ Price.extend {
 Item := type { price : Price }
 Item.read { name | '4.35' } # => Item { price = Price { cents = 435 } }
 ```
+
+[JSON](library.md#json) can be read as a type too.
 
 ## Mistakes found early
 

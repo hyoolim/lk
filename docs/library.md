@@ -6,9 +6,11 @@ The library is partly built into the interpreter and partly written in Link, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Range](#range) · [Comparable](#comparable)
 
+**Data:** [JSON](#json)
+
 **Outside:** [Printing and reading](#printing-and-reading) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
-`Record` and `one_of` are in [Types](types.md), and `Scope`, `Mirror`, `Link` and `Core` in [Scopes](scopes.md).
+`Record`, `one_of`, `list_of` and `map_of` are in [Types](types.md), and `Scope`, `Mirror`, `Link` and `Core` in [Scopes](scopes.md).
 
 In the tables, `[ ]` around an argument means it can be left out. Many methods come in pairs: `sort` returns a new list and `sort!` changes the list itself.
 
@@ -278,6 +280,73 @@ Needs `<=>`, and gives `==`, `<`, `>`, `<=`, `>=` and `between?(min, max)`.
 'cat'.between?('ant', 'dog')        # => True
 ```
 
+## JSON
+
+`JSON.read` returns what's in a text, and `JSON.write` makes a text:
+
+```link
+tea := JSON.read('{"name": "Tea", "prices": [4, 5.5]}')
+tea.at('name')                      # => 'Tea'
+tea.at('prices').at(1)              # => 5.5
+JSON.write(tea)                     # => '{"name":"Tea","prices":[4,5.5]}'
+JSON.read('[1, 2')                  # Error: Cannot read JSON at line 1, column 6: it ends too early
+```
+
+| JSON | Link |
+| --- | --- |
+| `{"a": 1}` | A [Map](#map) |
+| `[1, 2]` | A [List](#list) |
+| `"text"` | A `String` in UTF-8 |
+| `5` | An `Integer`. One that doesn't fit in 64 bits is an error |
+| `5.0`, `5e3` | A `Float` |
+| `true`, `false`, `null` | `True`, `False`, `Nil` |
+
+### With a type
+
+With a [type](types.md#records), everything is checked, and the result is a record. For lists and maps there's [`list_of` and `map_of`](types.md#lists-and-maps):
+
+```link
+Item := type { name : String, price : Float, note : String? }
+Items := list_of(Item)
+Order := type { id : Integer, items : Items }
+
+text := '{"id": 7, "items": [{"name": "Tea", "price": 5}], "paid": true}'
+order := JSON.read(text, Order)
+order.items.at(0).price             # => 5.0
+JSON.write(order)                   # => '{"id":7,"items":[{"name":"Tea","price":5.0,"note":null}]}'
+
+JSON.read('{"id": 7, "items": [{"name": "Tea", "price": "5"}]}', Order)     # Error: items(0).price in the JSON must be a Float, not '5'
+JSON.read('{"id": 7, "items": [{"name": "Tea"}]}', Order)                   # Error: Item needs price at items(0)
+```
+
+- Names that aren't in the type are left out, such as `paid` here, since services add new ones over time. So a misspelled optional field is always `Nil`.
+- A field that's missing gets its default, or `Nil` for a type like `String?`. `null` only fits a type with `?`.
+- A `Float` also takes whole numbers, since many programs write 5.0 as `5`. An `Integer` doesn't take `5.0`.
+- The error has the place, such as `items(0).price`, in `field`.
+
+### Types of your own
+
+A type with `from_json` gets the plain value and returns what it means. `to_json` does the opposite. This is also the way to read names that can't be fields, such as `_id`:
+
+```link
+Money := type { cents : Integer }
+Money.extend {
+    .from_json := { text : String | Money { cents = (Number.read(text) * 100).round } }
+    .to_json := { | (.cents / 100).toString(0, 2) }
+}
+Prices := list_of(Money)
+JSON.read('["4.50", "2"]', Prices).at(0).cents      # => 450
+JSON.write([Money { cents = 200 }])                 # => '["2.00"]'
+```
+
+### Good to know
+
+- The same name twice in one object is an error, although JSON allows it. Programs don't agree on which one counts.
+- The names of a map are written in alphabetical order, since maps don't have one, and the fields of a record in the order of the type.
+- Functions, characters, infinity and objects without `to_json` can't be written.
+- `JSON.replace_strings(text) { s | ... }` replaces strings and names in a text, and leaves everything else exactly as it was.
+- Lists and objects can be up to 512 levels deep.
+
 ## Printing and reading
 
 | Function | What it does |
@@ -393,7 +462,7 @@ Requests to web servers. A recorded program has [its own words](record-and-repla
 ```
 reply := Web.fetch('https://example.com/')
 reply.ok?                           # => True
-reply.body                          # the page
+reply.body                          # the page, or something to give to JSON.read
 
 Web.fetch(Web.Request {
     url = 'https://example.com/orders', method = 'POST', body = 'two teas'

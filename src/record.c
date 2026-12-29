@@ -53,11 +53,15 @@ static void free_record(lk_obj_t *self) {
 static void alloc_limit(lk_obj_t *self, lk_obj_t *parent) {
     LIMIT(self)->base = LIMIT(parent)->base;
     LIMIT(self)->values = LIMIT(parent)->values;
+    LIMIT(self)->holder = LIMIT(parent)->holder;
+    LIMIT(self)->item = LIMIT(parent)->item;
 }
 
 static LK_OBJ_DEFMARKFUNC(mark_limit) {
     mark(LIMIT(self)->base);
     mark(LK_OBJ(LIMIT(self)->values));
+    mark(LIMIT(self)->holder);
+    mark(LIMIT(self)->item);
 }
 
 void lk_record_type_init(lk_vm_t *vm) {
@@ -125,7 +129,12 @@ static void add_value(vec_t *text, lk_obj_t *v) {
     }
 }
 
-static bool is_type(lk_obj_t *v);
+lk_str_t *lk_check_describe(lk_obj_t *v) {
+    lk_str_t *result = lk_str_new(LK_VM(v));
+
+    add_value(VEC(result), v);
+    return result;
+}
 
 static void add_check(vec_t *text, lk_obj_t *check) {
     if (LK_OBJ_ISLIMIT(check) && LIMIT(check)->base != NULL) {
@@ -136,12 +145,32 @@ static void add_check(vec_t *text, lk_obj_t *check) {
         add_cstr(text, "one of ");
         VEC_EACH_PTR(VEC(LIMIT(check)->values), i, v, if (i > 0) add_cstr(text, ", "); add_value(text, v););
 
-    } else if (is_type(check)) {
+    } else if (LK_OBJ_ISLIMIT(check) && LIMIT(check)->item != NULL) {
+        add_kind(text, LIMIT(check)->holder);
+        add_cstr(text, LIMIT(check)->holder == LK_VM(check)->t_map ? " where each value is " : " where each is ");
+        add_check(text, LIMIT(check)->item);
+
+    } else if (lk_check_is_type(check)) {
         add_kind(text, check);
 
     } else {
         add_value(text, check);
     }
+}
+
+// Returns the first value in a list or map that isn't what the others have to be, or NULL
+static lk_obj_t *find_misfit(lk_obj_t *v, lk_obj_t *item) {
+    if (LK_OBJ_ISTYPE(v, LK_VM(v)->t_list)) {
+        VEC_EACH_PTR(VEC(v), i, one, if (!lk_check_fits(one, item)) return one);
+        return NULL;
+    }
+
+    HT_EACH(QPHASH(v), i, {
+        if (!lk_check_fits(HT_ITEM_VALUE(lk_obj_t *, i), item))
+            return HT_ITEM_VALUE(lk_obj_t *, i);
+    });
+
+    return NULL;
 }
 
 // Like "x of Player must be a Number, not 'high'"
@@ -160,6 +189,16 @@ lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t
     add_check(text, check);
     add_cstr(text, ", not ");
     add_value(text, v);
+
+    while (LK_OBJ_ISLIMIT(check) && LIMIT(check)->base != NULL)
+        check = LIMIT(check)->base;
+
+    if (LK_OBJ_ISLIMIT(check) && LIMIT(check)->item != NULL && v != LIMIT(check)->holder &&
+        LK_OBJ_ISTYPE(v, LIMIT(check)->holder)) {
+        add_cstr(text, " with ");
+        add_value(text, find_misfit(v, LIMIT(check)->item));
+    }
+
     return result;
 }
 
@@ -186,6 +225,11 @@ bool lk_check_fits(lk_obj_t *v, lk_obj_t *check) {
         if (LIMIT(check)->values != NULL)
             VEC_EACH_PTR(VEC(LIMIT(check)->values), i, value, if (lk_func_is_match(v, value)) return true);
 
+        // The type itself has nothing in it, and isn't a list or map to use
+        if (LIMIT(check)->item != NULL)
+            return v != LIMIT(check)->holder && LK_OBJ_ISTYPE(v, LIMIT(check)->holder) &&
+                   find_misfit(v, LIMIT(check)->item) == NULL;
+
         return false;
     }
 
@@ -203,13 +247,16 @@ int lk_check_distance(lk_obj_t *check) {
 
         if (LIMIT(check)->values != NULL)
             return lk_obj_isa(VEC_ATPTR(VEC(LIMIT(check)->values), 0), LK_VM(check)->t_obj);
+
+        if (LIMIT(check)->item != NULL)
+            return lk_obj_isa(LIMIT(check)->holder, LK_VM(check)->t_obj) + lk_check_distance(LIMIT(check)->item);
     }
 
     return lk_obj_isa(check, LK_VM(check)->t_obj);
 }
 
 // Something that values can be made from, unlike 5 or a function
-static bool is_type(lk_obj_t *v) {
+bool lk_check_is_type(lk_obj_t *v) {
     lk_vm_t *vm = LK_VM(v);
 
     if (v == vm->t_nil || LK_OBJ_ISINSTANCE(v))
@@ -426,7 +473,7 @@ static bool find_check(lk_obj_t *type, struct lk_field *field, lk_scope_t *at) {
 
     lk_obj_t *check = lk_obj_get_value_from_slot(owner, slot);
 
-    if (!is_type(check))
+    if (!lk_check_is_type(check))
         raise_at(at, field->type, explain_not_type(type, field, false));
 
     if (field->is_optional) {
@@ -555,7 +602,7 @@ static void type_f(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void maybe_obj(lk_obj_t *self, lk_scope_t *local) {
-    if (!is_type(self))
+    if (!lk_check_is_type(self))
         lk_vm_raise_cstr(VM, "Only a type can have a ? after it");
 
     lk_obj_t *limit = lk_obj_alloc(VM->t_limit);
@@ -585,6 +632,26 @@ static void one_of(lk_obj_t *self, lk_scope_t *local) {
 
     lk_obj_freeze(LK_OBJ(values));
     RETURN(limit);
+}
+
+static void limit_items(lk_obj_t *self, lk_scope_t *local, lk_obj_t *holder, const char *name) {
+    if (!lk_check_is_type(ARG(0)))
+        lk_vm_raise_cstr(
+            VM, "%s needs a type, such as String, not %s", lk_str_new_from_cstr(VM, name), lk_check_describe(ARG(0)));
+
+    lk_obj_t *limit = lk_obj_alloc(VM->t_limit);
+
+    LIMIT(limit)->holder = holder;
+    LIMIT(limit)->item = lk_obj_add_ref(limit, ARG(0));
+    RETURN(limit);
+}
+
+static void list_of_obj(lk_obj_t *self, lk_scope_t *local) {
+    limit_items(self, local, VM->t_list, "list_of");
+}
+
+static void map_of_obj(lk_obj_t *self, lk_scope_t *local) {
+    limit_items(self, local, VM->t_map, "map_of");
 }
 
 // Making records
@@ -642,8 +709,8 @@ static void fill(lk_obj_t *self, lk_obj_t *type, lk_lfunc_t *block, lk_scope_t *
     }
 }
 
-// Uses the defaults for what's left
-static void finish(lk_obj_t *self, lk_obj_t *type, lk_scope_t *local) {
+// Uses the defaults for what's left. The place is added to the error if something is missing, or NULL
+static void finish(lk_obj_t *self, lk_obj_t *type, lk_scope_t *local, lk_str_t *place) {
     struct lk_shape *shape = SHAPE(type);
     lk_str_t *missing = NULL;
 
@@ -679,6 +746,12 @@ static void finish(lk_obj_t *self, lk_obj_t *type, lk_scope_t *local) {
         add_str(VEC(message), get_name(type));
         add_cstr(VEC(message), " needs ");
         add_str(VEC(message), missing);
+
+        if (place != NULL) {
+            add_cstr(VEC(message), " at ");
+            add_str(VEC(message), place);
+        }
+
         lk_vm_raise_cstr(VM, "%s", message);
     }
 }
@@ -707,7 +780,7 @@ static void at_record(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_t *result = new_record(self, local);
 
     fill(result, self, block, local);
-    finish(result, self, local);
+    finish(result, self, local, NULL);
     RETURN(result);
 }
 
@@ -716,27 +789,30 @@ static void alloc_record_(lk_obj_t *self, lk_scope_t *local) {
     raise_needs_fields(self);
 }
 
-// Values from a map, with the names of the fields as keys
-static void fill_record_map(lk_obj_t *self, lk_scope_t *local) {
-    if (!LK_OBJ_ISDECLARED(self))
-        raise_needs_fields(self);
+// Makes a record from a map with the names of the fields as keys, and leaves it on the stack
+lk_obj_t *lk_record_new_from_map(lk_obj_t *type, lk_map_t *values, lk_scope_t *local, lk_str_t *place) {
+    lk_obj_t *result = new_record(type, local);
 
-    lk_map_t *values = LK_MAP(ARG(0));
-    lk_obj_t *result = new_record(self, local);
-
-    for (int i = 0; i < SHAPE(self)->field_count; i++) {
-        struct lk_field *field = &SHAPE(self)->fields[i];
+    for (int i = 0; i < SHAPE(type)->field_count; i++) {
+        struct lk_field *field = &SHAPE(type)->fields[i];
         lk_obj_t *v = lk_map_get(values, LK_OBJ(field->name));
 
         if (v == NULL)
             continue;
 
-        check_value(self, field, v, local->caller, NULL);
+        check_value(type, field, v, local->caller, NULL);
         set_field(result, field, v);
     }
 
-    finish(result, self, local);
-    RETURN(result);
+    finish(result, type, local, place);
+    return result;
+}
+
+static void fill_record_map(lk_obj_t *self, lk_scope_t *local) {
+    if (!LK_OBJ_ISDECLARED(self))
+        raise_needs_fields(self);
+
+    RETURN(lk_record_new_from_map(self, LK_MAP(ARG(0)), local, NULL));
 }
 
 static void check_instance(lk_obj_t *self) {
@@ -846,6 +922,8 @@ void lk_record_lib_init(lk_vm_t *vm) {
 
     lk_obj_set_cfunc_lk(core, "type", type_f, f, NULL);
     lk_obj_set_cfunc_lk(core, "one_of", one_of, (lk_obj_t *)-1);
+    lk_obj_set_cfunc_lk(core, "list_of", list_of_obj, obj, NULL);
+    lk_obj_set_cfunc_lk(core, "map_of", map_of_obj, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "_maybe", maybe_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "_phrase", phrase_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "?", choose_obj, (lk_obj_t *)-1);

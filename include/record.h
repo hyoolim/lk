@@ -24,16 +24,21 @@ struct lk_record {
     struct lk_shape *shape;
 };
 
-// Accepts fewer values than a type does, like Date? or one_of('a', 'b')
+// Accepts fewer values than a type does, like Date?, one_of('a', 'b') or list_of(Date)
 struct lk_limit {
     struct lk_common o;
     lk_obj_t *base;    // Accepts this and Nil, or NULL for a limit with values
     lk_list_t *values; // Accepts only these
+    lk_obj_t *holder;  // Accepts lists or maps, either t_list or t_map
+    lk_obj_t *item;    // What everything in the holder has to be
 };
 
 // ext map
 void lk_record_type_init(lk_vm_t *vm);
 void lk_record_lib_init(lk_vm_t *vm);
+
+// new
+lk_obj_t *lk_record_new_from_map(lk_obj_t *type, lk_map_t *values, lk_scope_t *local, lk_str_t *place);
 
 // update
 void lk_record_close(lk_obj_t *type);
@@ -42,7 +47,9 @@ noreturn void lk_record_raise_no_field(lk_obj_t *self, lk_str_t *name);
 
 // info
 bool lk_check_fits(lk_obj_t *v, lk_obj_t *check);
+bool lk_check_is_type(lk_obj_t *v);
 int lk_check_distance(lk_obj_t *check);
+lk_str_t *lk_check_describe(lk_obj_t *v);
 lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t *owner, lk_obj_t *check, lk_obj_t *v);
 #define LK_OBJ_ISRECORD(self) ((self)->o.view->free_func == LK_VM(self)->t_record->o.view->free_func)
 #define LK_OBJ_ISDECLARED(self) (LK_OBJ_ISRECORD(self) && LK_RECORD(self)->shape != NULL)

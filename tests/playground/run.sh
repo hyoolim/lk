@@ -155,4 +155,6 @@ printf 'do\nreply 101 1 failed no network\n' >nothing
 live 'text	140000.00 KRW' rates answer
 live 'text	Rates of 2026-12-28' rates answer
 live 'text	No new rates: no network' rates nothing
+printf 'do\nreply 101 1 200\n    a: b\n    \n    {"date":"2026-12-28","rates":{"EUR":"half"}}' >changed
+live "text	No new rates: rates('EUR') in the JSON must be a Number, not 'half'" rates changed
 echo 'Playground: all passed'

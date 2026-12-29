@@ -6,6 +6,8 @@
 - [Text and attributes](#text-and-attributes)
 - [What gets checked](#what-gets-checked)
 - [Elements of your own](#elements-of-your-own)
+- [Parts to use again](#parts-to-use-again)
+- [Words that use these](#words-that-use-these)
 - [Names that are taken](#names-that-are-taken)
 - [What's not checked](#whats-not-checked)
 
@@ -95,6 +97,38 @@ An attribute that's set in the block of `card` goes on its outer element, here t
 
 Both add the word for the whole program. To keep words apart, make your own with `HTML.new`, which has the same methods.
 
+## Parts to use again
+
+`HTML.tree` checks a part like `HTML.part` does, but gives its elements instead of a string. `add` puts it into a page, as often as you want. It only checks what depends on where it is, so this is quicker than making the part again:
+
+```link
+row := HTML.tree { p('Tea') }
+HTML.part { div { add(row); add(row) } }    # => '<div><p>Tea</p><p>Tea</p></div>'
+HTML.part { span { add(row) } }     # Error: Cannot put what HTML.tree gives in span, which only takes phrasing content
+```
+
+A tree can also be drawn in another way than as a string. Its `parts` are strings and elements. An element has a `tag`, `names` of attributes, `get(name)` for the value of one, the `line` it's from, and `parts` of its own:
+
+```link
+row.parts.at(0).tag     # => 'p'
+row.parts.at(0).parts   # => ['Tea']
+```
+
+## Words that use these
+
+`HTML.words` is a scope with all of the words. With [`Mirror.move_with`](scopes.md) you can write words of your own with them, for a program that doesn't see the ones of HTML itself. The [playground](playground.md) is made like that.
+
+```link
+make := { |
+    price := { amount | element('strong', '$' ++ amount.toString) }
+    SCOPE
+}
+make = Mirror.move_with(_retrieve('make'), HTML.words)
+HTML.part { p { Mirror.with({ price(5) }, make()) } }     # => '<p><strong>$5</strong></p>'
+```
+
+`element` makes an element by its name, for when a word of yours has the same one. `tree` is like `HTML.tree`, for a block that's among the words already.
+
 ## Names that are taken
 
 Inside of a page, the names of elements and attributes win over your variables. Using one by accident is an error that says so:
@@ -116,6 +150,6 @@ Arguments of a block inside of the page are fine, as in `labels.each { label | p
 
 `alt` is always needed for `img`, although the standard has a few exceptions.
 
-A page takes a bit under a millisecond for each element.
+A page takes a bit under a millisecond for each element. [Parts to use again](#parts-to-use-again) take less.
 
 The tests in `tests/lang/html-conformance.lk` compare which elements can be in each other with the answers of the [W3C checker](https://validator.w3.org/nu/).

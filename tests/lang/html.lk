@@ -119,6 +119,32 @@ own.shortcut('cards') { names... | names.each { n | card(n) { p('in ' ++ n) } } 
 .test('a shortcut is checked too', attempt { own.part { p { card('a') { } } } }, 'Cannot put section in p, which only takes phrasing content')
 .test('name that is there already', attempt { own.shortcut('p') { a | } }, 'p is already a word')
 
+# Parts to use again
+tree := HTML.tree { p('Hi') { class = 'a' }; text('there') }
+.test('tree', [tree.parts.size, tree.parts.at(0).tag, tree.parts.at(0).get('class'), tree.parts.at(0).parts, tree.parts.at(1)], [2, 'p', 'a', ['Hi'], 'there'])
+.test('add', HTML.part { div { add(tree); add(tree) } }, '<div><p class="a">Hi</p>there<p class="a">Hi</p>there</div>')
+.test('add something else', attempt { HTML.part { add('a') } }, 'add needs what HTML.tree gives')
+.test('add in p', attempt { HTML.part { p { add(tree) } } }, 'Cannot put what HTML.tree gives in p, which only takes phrasing content')
+.test('add in ins in p', attempt { HTML.part { p { ins { add(tree) } } } }, 'Cannot put what HTML.tree gives in ins, which only takes phrasing content')
+.test('add in ins', attempt { HTML.part { ins { add(tree) } } }, 'no error')
+.test('add in what cannot have it', attempt { HTML.part { form { add(HTML.tree { div { form('') } }) } } }, 'Cannot put form anywhere inside form')
+.test('add in a', attempt { HTML.part { a { add(HTML.tree { div { button('') } }) } } }, 'Cannot put button anywhere inside a, since it is interactive')
+.test('add main', attempt { HTML.part { article { add(HTML.tree { div { main('') } }) } } }, 'Cannot put main inside article')
+.test('add a second caption', attempt { HTML.part { figure { figcaption('a'); add(HTML.tree { figcaption('b') }) } } }, 'Cannot put figcaption in part, which only takes flow content. It goes in figure')
+.test('add an id twice', attempt { with_id := HTML.tree { p { id = 'a' } }; HTML.part { add(with_id); add(with_id) } }, "The id 'a' on line 134 is already on line 134")
+.test('add in details', attempt { HTML.part { details { add(tree); summary('') } } }, 'Cannot put summary after p in details')
+.test('add in template', attempt { with_id := HTML.tree { p { id = 'a' } }; HTML.part { template { add(with_id) }; add(with_id) } }, 'no error')
+
+# Words of your own around these
+make_own := { |
+    big := { label | tree { h1(label) } }
+    named := { name | element(name, 'x') { id = 1 } }
+    SCOPE
+}
+make_own = Mirror.move_with(_retrieve('make_own'), HTML.words)
+.test('words for others', HTML.part { add(make_own() ->big('a')); Mirror.with({ named('em') }, make_own()) }, '<h1>a</h1><em id="1">x</em>')
+.test('element that is not there', attempt { HTML.part { element('blink', 'a') } }, 'There is no element blink')
+
 # Variables
 shop := 'Tea'
 .test('variables around it', HTML.part { p(shop) }, '<p>Tea</p>')

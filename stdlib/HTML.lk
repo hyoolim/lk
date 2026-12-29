@@ -302,6 +302,7 @@ HTML.extend {
     Element := Object.with {
         .init! := { .tag, .categories, .content, .without, .own_names |
             .names := [.tag] ++ .categories
+            .name_set := set_of(.names)
             .attributes := read_attributes(.own_names)
             .order := Nil
             .is_void := has(voids, .tag)
@@ -328,6 +329,7 @@ HTML.extend {
 
     # Where text goes is like an element that's in these
     text_names := ['text', 'flow', 'phrasing']
+    flow_names := ['flow']
 
     # One element on a page
     Node := Object.with {
@@ -345,6 +347,8 @@ HTML.extend {
             .banned := []
             .in_select := False
             .is_apart := False
+            .has_rare := False
+            .mains := []
         }
         .has := { name | .values.at(name).nil? ->not? }
         .get := { name | .values.at(name) }
@@ -356,6 +360,13 @@ HTML.extend {
             .counts.set!(node.tag, .count(node.tag) + 1)
             .filled += 1
         }
+    }
+
+    # The attribute for a word, remembered since this is needed all the time
+    hyphenated := Map.new
+    hyphenate := { word |
+        hyphenated.at(word).nil? ? { hyphenated.set!(word.clone, word.replace('_', '-')) }
+        hyphenated.at(word)
     }
 
     # Words for errors
@@ -434,9 +445,9 @@ HTML.extend {
     }
 
     # What's not allowed anywhere inside of the elements around this one
-    check_banned := { node |
-        node.parent.banned.each { ban |
-            node.element.names.has?(ban.at(0)) ? {
+    check_banned := { node, banned |
+        banned.each { ban |
+            has(node.element.name_set, ban.at(0)) ? {
                 fail('Cannot put ' ++ node.tag ++ ' anywhere inside ' ++ ban.at(1))
             }
         }
@@ -464,12 +475,12 @@ HTML.extend {
         tag == 'img' ? { return(node.has('usemap')) }
         tag == 'a' || (tag == 'button')
     }
-    check_interactive := { node |
-        node.parent.nil? ? { return(Nil) }
-        node.parent.banned.size == 0 ? { return(Nil) }
+    check_interactive := { node, banned |
+        banned.size == 0 ? { return(Nil) }
         is_active := is_interactive(node)
         has_tabindex := node.has('tabindex')
-        node.parent.banned.each { ban |
+        is_active || has_tabindex ? Nil ! { return(Nil) }
+        banned.each { ban |
             where := ban.at(1)
             has_tabindex && (ban.at(0) == 'tabindex') ? {
                 fail('Cannot put something with a tabindex anywhere inside ' ++ where)
@@ -484,6 +495,7 @@ HTML.extend {
 
     # What an element takes can depend on where it is
     choices_in := set_of(['select', 'optgroup', 'option'])
+    changing := set_of(['div', 'noscript', 'legend', 'template', 'select', 'optgroup', 'option'])
     set_content := { node |
         parent := node.parent
         tag := node.tag
@@ -492,11 +504,12 @@ HTML.extend {
             node.in_select = parent.in_select
             node.is_apart = parent.is_apart
         }
+        without := node.element.without
+        without.size == 0 && (has(changing, tag).not?) ? { return(Nil) }
         parent_tag := parent.nil? ? '' ! { parent.tag }
         tag == 'div' && (parent_tag == 'dl') ? { node.content = 'dt dd script template' }
         tag == 'div' && node.in_select ? { node.content = 'transparent' }
         tag == 'noscript' && (parent_tag == 'head') ? { node.content = 'link style meta' }
-        without := node.element.without
         tag == 'legend' && (parent_tag == 'optgroup') ? {
             node.content = 'phrasing'
             without = ['interactive', 'tabindex']
@@ -749,7 +762,7 @@ HTML.extend {
     })
     finish.set!('button', { node |
         type := node.get('type') ||| 'submit'
-        type != 'submit' ? {
+        node.has_rare && (type != 'submit') ? {
             cannot_have(node, ['formaction', 'formenctype', 'formmethod', 'formnovalidate', 'formtarget'], ' with type ' ++ type)
         }
     })
@@ -886,8 +899,10 @@ HTML.extend {
     })
     checks.set!('flag', { name, tag, value | value.is?(Boolean) ? value ! { wrong(name, tag, 'True or False', value) } })
     checks.set!('custom', { name, tag, value | value.is?(Boolean) ? value ! { to_text(name, tag, value) } })
+    choices_of := Map.new
     check_choice := { name, tag, value, kind |
-        choices := kind % ','
+        choices_of.at(kind).nil? ? { choices_of.set!(kind, kind % ',') }
+        choices := choices_of.at(kind)
         value.is?(Boolean) ? {
             text := value.toString.lc
             choices.has?(text) ? { return(text) }
@@ -959,8 +974,8 @@ HTML.extend {
         ids := Map.new
         maps := Map.new
         nodes.each { node |
-            on_line := ' on line ' ++ node.line.toString
             node.has('id') ? {
+                on_line := ' on line ' ++ node.line.toString
                 id := node.get('id')
                 has(ids, id) ? { fail("The id '" ++ id ++ "'" ++ on_line ++ ' is already on line ' ++ ids.at(id).line.toString) }
                 ids.set!(id, node)
@@ -990,6 +1005,9 @@ HTML.extend {
         name == 'list' ? { must_be(target.tag == 'datalist', 'a datalist') }
         name == 'popovertarget' ? { must_be(target.has('popover'), 'a popover') }
     }
+
+    checked_later := set_of(words_in('is itemtype itemref itemid formaction formenctype formmethod formnovalidate formtarget'))
+    plain_kinds := set_of(['text', 'words'])
 
     # Every HTML.new has its own words, so it can have elements that others don't
     .init! := { |
@@ -1035,10 +1053,10 @@ HTML.extend {
 
             # Leaving one out can depend on something
             value.nil? ? { return(Nil) }
-            value = check_value(name, tag, value, kind)
+            value = value.is?(String) && (has(plain_kinds, kind)) ? { value.clone } ! { check_value(name, tag, value, kind) }
             here.has(name) ? { fail(name ++ ' of ' ++ tag ++ ' is given twice') }
             value.is?(Boolean) && (value == False) ? { return(Nil) }
-            name == 'is' ? { check_custom_name(value) }
+            has(checked_later, name) ? { name == 'is' ? { check_custom_name(value) } ! { here.has_rare = True } }
             here.values.set!(name, value)
             here.names.push!(name)
             Nil
@@ -1049,12 +1067,12 @@ HTML.extend {
             before := here
             rescue { e | here = before; raise(e) }
             here = node
-            0.to(args.size - 1).each { i |
-                args.at(i).is?(Function) ? { run(args.at(i)) } ! { add_text(args.at(i)) }
-            }
+            args.size > 0 ? { fill(args, 0) }
+            args.size > 1 ? { 1.to(args.size - 1).each { i | fill(args, i) } }
             node.opening.nil? ? Nil ! { fail('Cannot leave ' ++ node.opening ++ ' with return') }
             here = before
         }
+        fill := { args, i | args.at(i).is?(Function) ? { run(args.at(i)) } ! { add_text(args.at(i)) } }
         run := { block | block() }
 
         put := { element, args, line |
@@ -1070,7 +1088,7 @@ HTML.extend {
                 fail(explain_misfit(tag, element, parent))
             }
             set_content(node)
-            check_banned(node)
+            check_banned(node, parent.banned)
             check_order(parent, tag, tag)
             check_place(node)
             parent.opening = tag
@@ -1084,8 +1102,8 @@ HTML.extend {
             Nil
         }
         close := { node |
-            check_interactive(node)
-            node.names.size > 0 ? {
+            node.parent.nil? ? Nil ! { check_interactive(node, node.parent.banned) }
+            node.has_rare ? {
                 only_with(node, ['itemtype', 'itemref'], 'itemscope')
                 only_with(node, ['itemid'], 'itemtype')
             }
@@ -1098,15 +1116,43 @@ HTML.extend {
             rescue { e | here = before; raise(e) }
             node := Node.new(element, Nil, line)
             set_content(node)
-            inside(node, [Mirror.move_with(block, words)])
+            inside(node, [block])
             is_page ? { close(node) }
             nodes := find_nodes(node, [node])
             check_ids(nodes, is_page)
+            node.mains = nodes.keep { n | n.tag == 'main' }
             is_page ? {
-                nodes.keep { n | n.tag == 'main' && (n.has('hidden').not?) } .size > 1 ? { fail('page can only have one main that is not hidden') }
+                node.mains.keep { n | n.has('hidden').not? } .size > 1 ? { fail('page can only have one main that is not hidden') }
             }
             here = before
             node
+        }
+
+        # Puts what .tree gave in here. It has been checked, except for what
+        # depends on the elements around it.
+        put_tree := { tree |
+            check_here('add')
+            tree.is?(Node) ? { tree.tag == 'part' } ! False ->not? ? { fail('add needs what HTML.tree gives') }
+            fits(flow_names, content_of(here.content), here, True) ? Nil ! { fail(explain_misfit('what HTML.tree gives', Nil, here)) }
+            here.banned.size > 0 ? {
+                find_nodes(tree, []).each { node |
+                    check_banned(node, here.banned)
+                    check_interactive(node, here.banned)
+                }
+            }
+            tree.parts.each { part |
+                part.is?(String) ? { add_text(part) } ! {
+                    part.parent = here
+                    part.is_apart = part.tag == 'template' || here.is_apart
+                    check_order(here, part.tag, part.tag)
+                    check_place(part)
+                    here.add(part)
+                }
+            }
+
+            # Its place depends on everything around it
+            tree.mains.each { node | check_place(node) }
+            Nil
         }
 
         # The words that a page can use
@@ -1117,10 +1163,22 @@ HTML.extend {
                 values.each { v | add_text(v) }
             }
             attribute := { name : String, value | set_attribute(name, value) }
-            _on_assign := { name, value | set_attribute(name.replace('_', '-'), value); value }
+
+            # The same as HTML.tree, for a block that's among the words already
+            tree := { block : Function | make_tree(block, Mirror.of(SCOPE).caller.line) }
+            add := { tree | put_tree(tree) }
+            element := { name : String, args... |
+                elements.at(name).nil? ? { fail('There is no element ' ++ name) }
+                put(elements.at(name), args, Mirror.of(SCOPE).caller.line)
+            }
+            _on_assign := { name, value | set_attribute(hyphenate(name), value); value }
             SCOPE
         }
         words := make_words()
+
+        # For Mirror.with and Mirror.move_with, so a program can have words
+        # of its own that use these
+        .words := { | words }
         mirror := Mirror.of(words)
         is_word := { name | mirror.get(name).nil?.not? }
         add_element := { element |
@@ -1142,7 +1200,7 @@ HTML.extend {
 
         # Gives a whole page as a string
         .page := { block : Function |
-            node := whole(elements.at('html'), block, True, Mirror.of(SCOPE).caller.line)
+            node := whole(elements.at('html'), among(block), True, Mirror.of(SCOPE).caller.line)
             '<!DOCTYPE html>' ++ write_node(node, []).join
         }
 
@@ -1153,7 +1211,14 @@ HTML.extend {
             elements.at(tag).nil? ? { fail('There is no element ' ++ tag) }
             show_part(elements.at(tag), block, Mirror.of(SCOPE).caller.line)
         }
-        show_part := { element, block, line | write_parts(whole(element, block, False, line), []).join }
+        show_part := { element, block, line | write_parts(whole(element, among(block), False, line), []).join }
+
+        # Gives what .part would write, for a program that has another use
+        # for it. Everything in it is a string, or has a tag, names, get,
+        # line and parts, which are the same again.
+        .tree := { block : Function | make_tree(among(block), Mirror.of(SCOPE).caller.line) }
+        make_tree := { block, line | whole(Element.new('part', [], 'flow', [], []), block, False, line) }
+        among := { block | Mirror.move_with(block, words) }
 
         # Adds an element that the browser gets as it is, such as
         # date-picker. The word for it has _ instead of a hyphen. Without

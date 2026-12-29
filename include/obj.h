@@ -76,7 +76,7 @@ struct lk_slot *lk_obj_getslot(lk_obj_t *self, lk_obj_t *k);
 struct lk_slot *lk_obj_get_slot_from_any(lk_obj_t *self, lk_obj_t *k);
 struct lk_slot *lk_obj_find_slot(lk_obj_t *self, lk_obj_t *k, bool is_climbing, lk_obj_t **owner);
 lk_obj_t *lk_obj_get_value_from_slot(lk_obj_t *self, struct lk_slot *slot);
-int lk_obj_hash_code(const void *k, int cap);
+uint32_t lk_obj_hash_code(const void *k);
 int lk_obj_key_cmp(const void *self, const void *other);
 #define LK_OBJ_ISTYPE(self, t) \
     ((self) == (t) || (t) == LK_VM(self)->t_obj || ((self)->o.view->type == (t)) || lk_obj_isa((self), (t)))

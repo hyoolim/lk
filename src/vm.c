@@ -545,6 +545,7 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
     struct lk_slot *slot;
     struct lk_lookup lookup;
     lk_obj_t *recv, *r, *slotv, *mismatch;
+    uint32_t hash;
     lk_func_t *func;
 
     // rescue err and run approp func
@@ -750,11 +751,12 @@ prevscope:
         lk_lookup_init(&lookup, recv, true, is_bare);
         mismatch = NULL;
         r = recv;
+        hash = lk_obj_hash_code(msgn);
 
     findslot:
         if ((slots = r->o.slots) == NULL)
             goto parent;
-        if ((si = ht_get(slots, msgn)) == NULL)
+        if ((si = ht_get_hashed(slots, msgn, hash)) == NULL)
             goto parent;
         slot = LK_SLOT(HT_ITEM_VALUEPTR(si));
         slotv = lk_obj_get_value_from_slot(recv, slot);

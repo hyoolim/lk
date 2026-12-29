@@ -177,16 +177,17 @@ cmp -s saved first || { echo 'FAILED: opening it again changed the recording'; e
 
 # Newer code can come with a recording, and with one to merge. Its rules
 # only go for what was made with the older code
-sed "s/^  amount : Money/  sum : Money/; s/e\\.amount/e.sum/g; s/^amount := input('amount'/sum := input('sum'/; s/\\[amount, /[sum, /; s/ amount\\.set/ sum.set/; s/field(amount/field(sum/; s/^formerly('save').*/&\\nformerly('Save') { old | old.sum := old.amount; Save }/" \
+sed "s/^  amount : Money/  sum : Money/; s/e\\.amount/e.sum/g; s/^amount := input('amount'/sum := input('sum'/; s/\\[amount, /[sum, /; s/ amount\\.set/ sum.set/; s/field(amount/field(sum/" \
     "$playground/examples/expenses.lk" >newer
-{ echo "open $(wc -l <newer)"; cat newer first; } >open_newer
+echo "formerly('Save') { old | old.sum := old.amount; Save }" >>newer
+{ echo "open $(($(wc -l <newer)))"; cat newer first; } >open_newer
 live 'text	\$1,795.00 left' open_newer
 grep -q '^do 1798502403 Save {"id":"1798502403","sum":"4.35"' saved || { echo 'FAILED: the action has no new field'; cat saved; exit 1; }
 cp saved second
 { echo open; cat second; } >again
 live 'text	\$1,795.00 left' again
 cmp -s saved second || { echo 'FAILED: opening the newer one again changed it'; exit 1; }
-{ echo "merge 0 $(wc -l <newer)"; cat newer first; } >merge_older
+{ echo "merge 0 $(($(wc -l <newer)))"; cat newer first; } >merge_older
 live 'text	\$1,795.00 left' again merge_older
 [ "$(grep -c '"amount"' saved)" = 0 ] || { echo 'FAILED: a merge kept an old action'; exit 1; }
 

@@ -100,6 +100,26 @@ static void set_mirror_str_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_obj_assign(scope, lk_obj_getslot(scope, ARG(0)), LK_STRING(ARG(0)), ARG(1)));
 }
 
+// Like :=, for a name that's only known while the program runs
+static void define_mirror_str_obj(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_t *scope = LK_OBJ(check_mirror(self)->scope), *k = lk_obj_clone(ARG(0)), *v = ARG(1);
+
+    if (lk_scope_is_reserved(LK_STRING(k)))
+        lk_vm_raise_cstr(VM, "Cannot define %s, which is reserved", k);
+
+    if (lk_obj_getslot(scope, k) != NULL)
+        lk_vm_raise_cstr(VM, "Cannot redefine %s", k);
+
+    struct lk_slot *slot = lk_obj_setslot(scope, k, VM->t_obj, v);
+
+    if (LK_OBJ_ISFUNC(v)) {
+        LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_AUTOSEND);
+        SETOPT(LK_FUNC(v)->cf.opts, LK_FUNCOASSIGNED);
+    }
+
+    RETURN(v);
+}
+
 // Where names are looked up next
 static void parent_mirror(lk_obj_t *self, lk_scope_t *local) {
     RETURN(mirror_or_nil(MIRROR, check_mirror(self)->scope->parent));
@@ -209,6 +229,16 @@ static void message_mirror(lk_obj_t *self, lk_scope_t *local) {
     RETURN(message != NIL ? lk_obj_clone(message) : NIL);
 }
 
+// Shows the error where the code in that scope is, for a mistake that was made there and only found later
+static void raise_mirror_str(lk_obj_t *self, lk_scope_t *local) {
+    lk_instr_t *current = get_current(self);
+
+    if (current != NULL)
+        VM->currinstr = current;
+
+    lk_vm_raise_cstr(VM, "%s", ARG(0));
+}
+
 // Functions
 static lk_func_t *move_func(lk_func_t *func, lk_scope_t *scope, bool is_in_front) {
     lk_vm_t *vm = LK_VM(func);
@@ -297,6 +327,7 @@ void lk_mirror_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(mirror, "=", assign_mirror_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(mirror, "args", args_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "caller", caller_mirror, NULL);
+    lk_obj_set_cfunc_lk(mirror, "define", define_mirror_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(mirror, "file", file_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "freeze", freeze_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "frozen?", is_frozen_mirror, NULL);
@@ -308,6 +339,7 @@ void lk_mirror_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(mirror, "move_with", move_with_mirror_f_scope, f, scope, NULL);
     lk_obj_set_cfunc_lk(mirror, "names", names_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "parent", parent_mirror, NULL);
+    lk_obj_set_cfunc_lk(mirror, "raise", raise_mirror_str, str, NULL);
     lk_obj_set_cfunc_lk(mirror, "receiver", receiver_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "set", set_mirror_str_obj, str, obj, NULL);
 }

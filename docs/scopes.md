@@ -75,6 +75,7 @@ p.greet             # => 'hola Hyoo'
 | `names` | The names of its variables |
 | `get(name)` | A variable, without calling it if it's a function. `Nil` if there's none |
 | `set(name, value)` | Changes a variable that exists |
+| `define(name, value)` | Adds a variable, like `:=`, when its name is only known while the program runs |
 | `parent` | A mirror of the scope where names are looked up next, or `Nil` |
 | `parent = scope` | Changes that. Takes a scope, a mirror or `Nil`. A scope can't become its own ancestor |
 | `freeze`, `frozen?` | See [Freezing](#freezing) |
@@ -85,6 +86,7 @@ A mirror of a running scope also knows about the call:
 | --- | --- |
 | `caller` | A mirror of the scope that called it, or `Nil` |
 | `function`, `args`, `receiver` | What was called, with what, and on which object |
+| `raise(message)` | Raises an error that shows the code in that scope as the place of the mistake |
 | `file`, `line`, `message` | Where the code in that scope is now, and the name it's calling |
 
 So a function can work on the variables of whoever called it, like `upvar` in Tcl:
@@ -118,6 +120,22 @@ card.hue            # => 28
 ```
 
 Here `padding` is a word that only means something inside `style { ... }`, while `roomy` is an ordinary variable from outside. New variables in the block stay out of the result, and the words themselves keep seeing what's around the place they were written.
+
+If the words have `_on_assign`, it gets the name and the value instead of the variable being changed. It's called for the words, and for names that aren't defined anywhere, so it can decide what `=` means:
+
+```link
+fields := { body |
+    seen := []
+    words := { |
+        width := 0
+        _on_assign := { name, value | seen.push!(name ++ '=' ++ value.toString) }
+        SCOPE
+    }
+    Mirror.with(body, words())
+    seen
+}
+fields { width = 5; other = 6 }     # => ['width=5', 'other=6']
+```
 
 `Mirror.in(block, scope)` runs it as if it was written in the scope, so it sees nothing of where it came from:
 

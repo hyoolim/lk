@@ -695,6 +695,18 @@ prevscope:
         name = msgn;
         is_bare = msg != NULL && msg->type == LK_INSTRTYPE_SCOPEMSG;
 
+        // x = 1 goes to whoever wants to know about it instead
+        if (is_bare && args != NULL && vec_str_cmp_cstr(VEC(msgn), "=") == 0 &&
+            (r = lk_scope_find_on_assign(LK_SCOPE(recv), args)) != NULL) {
+            recv = r;
+            msgn = vm->str_onassign;
+            is_bare = false;
+
+            // It wasn't on the stack like others that get called
+            if (LK_GC_ISMARKUSED(gc, LK_OBJ(args)))
+                lk_gc_mark_obj_pending(recv);
+        }
+
     lookup:
         lk_lookup_init(&lookup, recv, true, is_bare);
         mismatch = NULL;

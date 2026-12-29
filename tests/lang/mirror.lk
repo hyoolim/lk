@@ -101,5 +101,19 @@ early := { | [1, 2].each { v | Mirror.with({ | return(hue) }, styleWords()) }; '
 kept := styleWords()
 0.to(20000).each { i | Mirror.with({ | padding = 'p' ++ i.toString }, kept) }
 .test('values set through with survive collection', kept.padding, 'p20000')
+
+# Names and mistakes that are only known while it runs
+fresh := styleWords()
+Mirror.of(fresh).define('ga' ++ 'p', 8)
+Mirror.of(fresh).define('twice', { n | n * 2 })
+.test('define', fresh.gap, 8)
+.test('define a function', fresh.twice(4), 8)
+again := { | rescue { e | e.message }; Mirror.of(fresh).define('gap', 9) }
+.test('define again', again, 'Cannot redefine gap')
+reserved := { | rescue { e | e.message }; Mirror.of(fresh).define('SCOPE', 9) }
+.test('define a reserved name', reserved, 'Cannot define SCOPE, which is reserved')
+blames := { | Mirror.of(SCOPE).caller.raise('your mistake') }
+blamed := { | rescue { e | e.message }; blames }
+.test('raise', blamed, 'your mistake')
 .finish
 }

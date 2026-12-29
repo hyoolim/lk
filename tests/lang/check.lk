@@ -43,6 +43,23 @@ types := "Bee := type { x : Number, y : Number = 0 }\n"
 .test('range', one("Port := Integer.from(1, 100)\np : Port = 500"), 'p must be an Integer from 1 to 100, not 500')
 .test('list', one("l : list_of(Integer) = [1, 'a']"), "l must be a List where each is an Integer, not 'a'")
 
+# Forgotten cases
+stages := "Browsing := type { items : Integer }\nPaying := type { total : Number }\nStage := one_of(Browsing, Paying)\nshow := { b : Browsing | b.items }\n"
+.test('forgotten case', check(stages ++ 'view := { s : Stage | show(s) }'), ['5: show has no case for Paying, which s can be'])
+.test('forgotten in a field', one(stages ++ "Page := type { stage : Stage }\nview := { p : Page | show(p.stage) }"), 'show has no case for Paying, which p.stage can be')
+.test('forgotten in a variable', one(stages ++ "s : Stage = Browsing { items = 1 }\npay := { | s = Paying { total = 1 } }\ndraw := { | show(s) }"), 'show has no case for Paying, which s can be')
+.test('forgotten values', one("Size := one_of('small', 'large', 'huge')\nprice := { s : 'small' | 1 }\nf := { s : Size | price(s) }"), "price has no case for 'large' or 'huge', which s can be")
+.test('choice of choices', one(stages ++ "Done := type { code : String }\nAny := one_of(Stage, Done)\nview := { s : Any | show(s) }"), 'show has no case for Paying or Done, which s can be')
+.test('every case', check(stages ++ "show += { p : Paying | p.total }\nview := { s : Stage | show(s) }"), [])
+.test('case for anything', check(stages ++ "show += { x | 0 }\nview := { s : Stage | show(s) }"), [])
+.test('case added later', check(stages ++ "view := { s : Stage | show(s) }\nif(True) { show += { p : Paying | 1 } }"), [])
+.test('choice handled by its type', check(stages ++ "both := { s : Stage | s }\nview := { s : Stage | both(s) }"), [])
+.test('looked at before', check(stages ++ 'view := { s : Stage | s.is?(Browsing) ? { show(s) } }'), [])
+.test('looked at with a name', check(stages ++ 'view := { s : Stage | is_open := s.is?(Browsing); is_open ? { show(s) } }'), [])
+.test('set before', check(stages ++ "s : Stage = Paying { total = 1 }\nf := { | s = Browsing { items = 1 }; show(s) }"), [])
+.test('never changes', check(stages ++ "s : Stage = Browsing { items = 1 }\nshow(s)"), [])
+.test('choices from elsewhere', check("names := ['a', 'b']\nLetter := one_of(names)\nf := { l : 'a' | 1 }\ng := { l : Letter | f(l) }"), [])
+
 # Values that only the run knows aren't reported
 .test('from outside', check("x : Number = File.new('a').read.toNumber"), [])
 .test('moved words', check("run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { hue = 2 }"), [])

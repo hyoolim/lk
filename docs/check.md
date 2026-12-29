@@ -38,6 +38,7 @@ The errors are the ones that running the program would give, in code that may on
 | Arguments | Too many or too few, or a value that doesn't fit a declared type |
 | Records | A missing or misspelled field, or a value that doesn't fit |
 | Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition that isn't `True` or `False` |
+| Forgotten cases | A value that can be one of several types or values, given to a function that doesn't have a case for all of them. See below |
 | [HTML](html.md) | Elements in the wrong place, misspelled elements and attributes, and wrong or missing values |
 | [CSS](css.md) | Misspelled properties and names, and values that don't fit, such as `width = 12` |
 | [Small languages](languages.md) | Words and settings that don't exist, are in the wrong place, are missing or don't fit. The rules come from the definition in the program |
@@ -49,6 +50,25 @@ Bee := type { x : Number, y : Number }
 show := { b : Bee | writeLine(b.yy) }     # Found, since b is a Bee
 show := { b | writeLine(b.yy) }           # Only found if nothing at all has the name yy
 ```
+
+### Forgotten cases
+
+If something is declared with [`one_of`](types.md#choices-with-one_of), a function that gets it needs a case for each of the choices:
+
+```link
+Browsing := type { items : Integer }
+Paying := type { total : Number }
+Stage := one_of(Browsing, Paying)
+
+show := { b : Browsing | writeLine(b.items, ' items') }
+view := { s : Stage | show(s) }      # show has no case for Paying, which s can be
+```
+
+This looks at calls with an argument, variable or field that has such a type. A function that nobody calls like that can handle only some of the choices. Nothing is reported if:
+
+- one of the cases takes anything, or all of the choices.
+- the code around the call looks at the value, as in `s.is?(Browsing) ? { show(s) }`, or sets it.
+- the choices aren't written in the program, as in `one_of(names)`.
 
 ## What it can't know
 

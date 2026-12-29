@@ -690,6 +690,7 @@ Check.extend {
             kind == 'character' ? { return(a(Character)) }
             kind == 'list' ? { return(a(List)) }
             kind == 'function' ? { return(a(Function)) }
+            kind == 'option' ? { return(c.is) }
             Nil
         }
         type_of_bare := { c, place |
@@ -706,7 +707,7 @@ Check.extend {
             f.kind == 'def' ? { return(type_of_def(f.def, c, args)) }
             f.kind == 'live' ? Nil ! { return(Nil) }
             name == 'type' || (name == 'action') ? { return(type_of_shape(c, place)) }
-            name == 'one_of' ? { return(type_of_choice(c)) }
+            name == 'one_of' ? { return(type_of_choice(c, place)) }
             name == 'list_of' || (name == 'map_of') && (args.nil?.not?) ? {
                 return(args.size == 1 ? { Known.new('items', [name == 'list_of' ? List ! Map, args.at(0), place]) } ! Nil)
             }
@@ -814,11 +815,17 @@ Check.extend {
             }
             Known.new('type', c.shape)
         }
-        type_of_choice := { c |
+        type_of_choice := { c, place |
             c.args.nil? ? { return(Nil) }
-            list := c.args.size == 1 && (c.args.at(0).kind == 'list') ? { c.args.at(0).args } ! { c.args }
+            is_list := c.args.size == 1 && (c.args.at(0).kind == 'list')
+            list := is_list ? { c.args.at(0).args } ! { c.args }
             values := list.map { v | literal(v) }
-            values.any? { v | v.nil? } ? { Known.new('choice', Nil) } ! { Known.new('choice', values.map { v | v.at(0) }) }
+            type := values.any? { v | v.nil? } ? { Known.new('choice', Nil) } ! { Known.new('choice', values.map { v | v.at(0) }) }
+
+            # A single one could be a variable with the list
+            is_whole := (is_list || (list.size > 1)) && (list.any? { v | is_spread(v) } ->not?)
+            type.options := is_whole ? { [list, place] } ! Nil
+            type
         }
         type_of_dot := { c, place |
             name := c.name
@@ -1421,7 +1428,7 @@ Check.extend {
             wanted := literal(code)
             wanted.nil? ? Nil ! {
                 wanted.at(0).nil? ? { return(Nil) }
-                v.nil? ? { return(Nil) }
+                v.nil? ? { return(value.kind == 'option' ? { wanted.at(0).toCode } ! Nil) }
                 is_same := v.at(0).nil? ? False ! { v.at(0) == wanted.at(0) }
                 return(is_same ? Nil ! { wanted.at(0).toCode ++ ', not ' ++ show(v.at(0)) })
             }
@@ -1547,11 +1554,127 @@ Check.extend {
                 return(Nil)
             }
             problems := right_size.map { k | problem_with(k, name, args, place) }
-            problems.any? { p | p.nil? } ? { return(Nil) }
+            problems.any? { p | p.nil? } ? {
+                check_choices(name, right_size, args, place, line)
+                return(Nil)
+            }
             report(line, problems.size == 1 && (cases.size == 1) ? { problems.at(0) } ! {
                 'No case of ' ++ name ++ ' takes ' ++ join_all(args.map { v | t := type_of(v, place); t.nil? ? 'this' ! { describe(v, t) } }, 'and') ++ hint
             })
         }
+
+        # What a type made with one_of can be, but none of the cases takes
+        check_choices := { name, cases, args, place, line |
+            args.each { i, arg |
+                options := options_of(arg, place)
+                missing := options.reject { o |
+                    tried := args.clone
+                    tried.set!(i, o)
+                    cases.any? { k | problem_with(k, name, tried, place).nil? }
+                }
+                is_fine := missing.size == 0 ? True ! { is_narrowed(arg, place) }
+                is_fine ? Nil ! {
+                    report(line, name ++ ' has no case for ' ++ join_all(missing.map { o | name_of_option(o) }, 'or') ++ ', which ' ++ write_path(arg) ++ ' can be')
+                }
+            }
+        }
+        Option := Object.with { .init! := { .name, .is | .kind := 'option'; .args := Nil } }
+        name_of_option := { o | o.kind == 'option' ? { o.name } ! { show(literal(o).at(0)) } }
+        write_path := { c | path_of(c).join('.') }
+
+        # The parts of a variable or a field of one, such as order.stage, or
+        # Nil for anything else
+        path_of := { c |
+            c.args.nil? ? Nil ! { return(Nil) }
+            c.kind == 'bare' ? { return([c.name]) }
+            c.kind == 'dot' ? Nil ! { return(Nil) }
+            on := path_of(c.on)
+            on.nil? ? Nil ! { on ++ [c.name] }
+        }
+
+        # Each value or type that a variable or field can have, as code. None
+        # if they aren't all known
+        options_of := { c, place |
+            path_of(c).nil? ? { return([]) }
+            c.kind == 'bare' ? {
+                f := find(place, c.name)
+                f.is_sure && (f.kind == 'def') ? Nil ! { return([]) }
+                d := f.def
+                d.type.nil? ? { return([]) }
+
+                # One that never changes only has the value it starts with
+                d.is_param || d.is_dirty || (d.values.size > 1) ? Nil ! { return([]) }
+                return(options_in(d.type, d.is_param ? { d.place.parent } ! { d.place }))
+            }
+            on := type_of(c.on, place)
+            on.nil? ? { return([]) }
+            on.kind == 'record' ? Nil ! { return([]) }
+            field := on.of.fields.at(c.name)
+            field.nil? ? { return([]) }
+            field.type.nil? ? [] ! { options_in(field.type, on.of.place) }
+        }
+        options_in := { code, place |
+            code.kind == 'dot' && (code.name == '_maybe') ? { code = code.on }
+            type := type_of(code, place)
+            type.nil? ? { return([]) }
+            type.kind == 'choice' ? Nil ! { return([]) }
+            type.options.nil? ? { return([]) }
+            found := []
+            type.options.at(0).each { o |
+                literal(o).nil? ? {
+                    what := type_of(o, type.options.at(1))
+                    what.nil? ? { return([]) }
+                    what.kind == 'choice' ? {
+                        inner := options_in(o, type.options.at(1))
+                        inner.size == 0 ? { return([]) }
+                        found = found ++ inner
+                    } ! {
+                        is := instance_of(what)
+                        is.nil? || (o.kind != 'bare') ? { return([]) }
+                        found.push!(Option.new(o.name, is))
+                    }
+                } ! { found.push!(o) }
+            }
+            found
+        }
+
+        # Whether something around a call looks at the value or sets it, so
+        # that it may well be only some of them there
+        is_narrowed := { arg, place |
+            path := path_of(arg)
+            home := find(place, path.at(0)).place
+            around := home.code.nil? ? { statement } ! { home.code }
+            is_tested(around, path)
+        }
+        is_path := { c, path | found := path_of(c); found.nil? ? False ! { found == path } }
+        mentions := { c, path |
+            is_path(c, path) ? { return(True) }
+            c.on.nil? ? Nil ! { mentions(c.on, path) ? { return(True) } }
+            c.args.nil? ? Nil ! { c.args.any? { v | mentions(v, path) } ? { return(True) } }
+            c.kind == 'function' ? { c.body.any? { v | mentions(v, path) } } ! False
+        }
+        tests := set_of(['==', '!=', '~=', '<=>', '?', 'if', 'while', 'unless'])
+        is_tested := { c, path |
+            c.kind == 'function' ? { return(c.body.any? { v | is_tested(v, path) }) }
+            name := c.name
+            args := c.args ||| []
+            on := c.on
+            is_test := name.nil? ? False ! { has(tests, name) || (name.size > 1 && (name.at(-1) == 0c?)) }
+            is_test ? {
+                on.nil? ? Nil ! { mentions(on, path) ? { return(True) } }
+                args.any? { v | v.kind == 'function' ? False ! { mentions(v, path) } } ? { return(True) }
+            }
+
+            # Changing it, or what it's in
+            name == '=' && (args.size > 1) ? { args.at(0).kind == 'text' ? {
+                whole := on.nil? ? [] ! { path_of(on) ||| [Nil] }
+                whole = whole ++ [args.at(0).value]
+                whole.size <= path.size ? { path.limit(whole.size) == whole ? { return(True) } }
+            } }
+            on.nil? ? Nil ! { is_tested(on, path) ? { return(True) } }
+            args.any? { v | is_tested(v, path) }
+        }
+        statement := Nil
         problem_with := { k, name, args, place |
             k.checks.each { i, check |
                 i < args.size && (check.nil?.not?) ? {
@@ -2055,7 +2178,7 @@ Check.extend {
             [world, around].each { p | p.defs.each { n, d | d.is_seen = True } }
             roots.each { i, r |
                 file = r.at(0)
-                i < main_from || (file == '(lk record)') ? Nil ! { look_all(r.at(1), r.at(2), Nil) }
+                i < main_from || (file == '(lk record)') ? Nil ! { r.at(1).each { c | statement = c; look(c, r.at(2), Nil) } }
             }
         }
         mistakes.sort! { x, y | x.file == y.file ? { x.line <=> y.line } ! { x.file <=> y.file } }

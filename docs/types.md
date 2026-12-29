@@ -141,6 +141,8 @@ Category.values             # => ['Groceries', 'Fun']
 'Fun'.is?(Category)         # => True
 ```
 
+The choices can be types too, as in `Stage := one_of(Browsing, Paying)`. [`lk check`](check.md#forgotten-cases) finds functions that forget one of them.
+
 ## Ranges
 
 `from` makes a type from the numbers that are allowed. The second number can be left out:

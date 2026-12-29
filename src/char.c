@@ -30,7 +30,8 @@ static lk_obj_t *replace_char(lk_obj_t *self, lk_scope_t *local, uint32_t data) 
 static lk_obj_t *move_char(lk_obj_t *self, lk_scope_t *local, int64_t by) {
     int64_t data = CHAR(self) + by;
 
-    if (data > UINT32_MAX)
+    // Text only has room for one byte each
+    if (data > UINT8_MAX)
         lk_vm_raise_cstr(VM, "Will overflow");
 
     if (data < 0)

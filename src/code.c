@@ -128,6 +128,9 @@ static void read_link_str(lk_obj_t *self, lk_scope_t *local) {
     struct lk_rsrcchain rsrc = {.isstr = true, .rsrc = lk_str_new_from_cstr(vm, "(read)"), .prev = vm->rsrc};
     struct lk_rescue rescue = {.prev = vm->rescue, .rsrc = vm->rsrc, .scope = vm->currscope};
 
+    // Says itself where it stopped
+    parser->is_lenient = true;
+
     // Keeps it while the text is read
     lk_scope_stack_push(local, LK_OBJ(parser));
     vm->rescue = &rescue;

@@ -12,6 +12,9 @@ Boolean.extend {
 
     # Returns true or false.
     .toCode := { | .toString }
+
+    # There's only one of each, and a copy wouldn't be equal to it.
+    .clone := { | SELF }
 }
 
 # Character
@@ -76,7 +79,12 @@ Comparable.extend {
 Map.extend {
 
     # Fills the map from a list of lists with a key and a value.
-    .init! := { pairs : List | pairs.each { pair | .set!(pair.at(0), pair.at(1)) } }
+    .init! := { pairs : List |
+        pairs.each { pair |
+            pair.size == 2 ? Nil ! { raise('A map is made from lists with a key and a value') }
+            .set!(pair.at(0), pair.at(1))
+        }
+    }
 
     # Returns true if both have the same keys with equal values, no
     # matter in which order, false otherwise.
@@ -94,8 +102,9 @@ Map.extend {
     .at += { key, default | .has?(key) ? { .at(key) } ! { default } }
 
     # Iterates over all the items and calls the block with the key and
-    # the value, in the order in which the keys were added.
-    .each := { block | .keys.each { k | block(k, .at(k)) } }
+    # the value, in the order in which the keys were added. Leaves out
+    # what the block removes before it's there.
+    .each := { block | .keys.each { k | .has?(k) ? { block(k, .at(k)) } } }
 
     # Replaces a value with what the block returns for it. The block
     # gets the default if there's nothing under the key yet.
@@ -408,9 +417,17 @@ Sequence.extend {
     .reverse := { args... | .clone.reverse!(*args) }
 
     # Removes the first item from the list and returns it.
-    .shift! := { | value := .at(0); .remove!(0); value }
+    .shift! := { | value := .at(0); .rest!; value }
     .slice := { args... | .clone.slice!(*args) }
-    .slice! += { a : Range | .slice!(a.from, a.to) }
+
+    # Both ends of the range are included, and negative ones count from
+    # the end.
+    .slice! += { a : Range |
+        a._retrieve('step').nil? ? Nil ! { raise('Cannot take a part with a range that has steps') }
+        start := a.from < 0 ? { a.from + .size } ! { a.from }
+        end := a.to < 0 ? { a.to + .size } ! { a.to }
+        .slice!(a.from, (end - start + 1).max(0))
+    }
 
     # Sorts the items using the <=> operator, or the cmp argument, for
     # comparison. Items that compare as equal stay in the same order.
@@ -522,6 +539,7 @@ Nil.extend {
     .toBoolean := False
     .toCode := { | .toString }
     .toString := 'Nil'
+    .clone := { | SELF }
 }
 
 # Number
@@ -629,7 +647,7 @@ Range.extend {
             }
         } ! {
             i := 0
-            while((i <=> .to) <= 0) {
+            while((rv <=> .to) <= 0) {
                 block(i, rv)
                 rv = rv.succ
                 i = i + 1
@@ -844,7 +862,8 @@ String.extend {
     }
     .each := { delim, block | .each(delim, Float.infinity, block) }
     .each += { delim, max, block |
-        t := SELF; i := 0; pos := 0; dl := delim.size || 1
+        t := SELF; i := 0; pos := 0; dl := delim.size
+        dl == 0 ? { raise('Cannot split by empty text') }
         loop {
             e := .find(delim, pos)
             e.nil? || i >= max ?
@@ -854,7 +873,7 @@ String.extend {
             i = i.succ
         }
     }
-    .endsWith := { suffix | suffix == .at(-(suffix.size), .size) }
+    .endsWith := { suffix | suffix.size > .size ? False ! { suffix == .offset(.size - suffix.size) } }
 
     # Returns the position of the first one, or Nil.
     .find += { what : String | .find(what, 0) }
@@ -903,11 +922,11 @@ String.extend {
 
     # Returns a copy of the text, like the read of other types.
     .read := { text : String | text.clone }
-    .replace := { args... | .clone.replace!(*args) }
+    .replace := { from, to | SELF % from ->join(to) }
 
     # Replaces all the occurences of from argument in the string
     # with to argument.
-    .replace! := { from, to | SELF % from ->join(to) }
+    .replace! := { from, to | text := .replace(from, to); .clear!; SELF ++= text; SELF }
     .startsWith := { prefix | prefix == .at(0, prefix.size) }
     .toCode := { | "'" ++ SELF ++ "'" }
 
@@ -952,6 +971,7 @@ String.extend {
         .limit!(0)
     }
     .uc := { args... | .clone.uc!(*args) }
+    .unshift! := { value : Character | .set!(0, 0, value.toString); SELF }
 }
 
 # T (true) < Boolean
@@ -973,7 +993,7 @@ True.extend {
 # Every program can use what's in here, so nothing should reach
 # outside of the program or return a scope.
 Core.extend {
-    .Breaker := Error.alloc
+    .Breaker := Error.new('break only works in a loop')
     .break := { | raise(Breaker) }
 
     # Always calls the block.
@@ -1107,6 +1127,8 @@ Date.extend {
     }
     .'<=>' := { other : Date | .number <=> other.number }
     .also(Comparable)
+    .'==' := { other : Date | .number == other.number }
+    .'==' += { other | False }
     .toString := { |
         ._type? ? { return('Date') }
         parts := split(.number)
@@ -1134,6 +1156,8 @@ Time.extend {
     .'-' += { other : Time | .seconds - other.seconds }
     .'<=>' := { other : Time | .seconds <=> other.seconds }
     .also(Comparable)
+    .'==' := { other : Time | .seconds == other.seconds }
+    .'==' += { other | False }
     .toString := { | ._type? ? 'Time' ! { .date.toString ++ ' ' ++ .clock } }
 
     # Returns text such as 09:05:00.

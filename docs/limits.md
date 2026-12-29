@@ -13,7 +13,7 @@ Link is in early development and changes often. This is what's missing or surpri
 - **The result of a call can't be called right away.** Instead of `f(1)(2)`, write `g := f(1)` and `g(2)`.
 - **`break` only works in `loop`.**
 - There are no default arguments, no `super`, no `finally`, no declared return types, and no way to write a map.
-- Syntax errors only show up when the program gets to them, and a `}` too many ends the program without an error. [`lk check`](check.md) reports both.
+- Syntax errors only show up when the program gets to them. [`lk check`](check.md) reports them all before that.
 
 ## Comparing
 

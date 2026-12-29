@@ -84,13 +84,19 @@ static void eq_gl_gl(lk_obj_t *self, lk_scope_t *local) {
 
 static void limitB_gl_num(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    vec_limit(VEC(self), CSIZE(ARG(0)));
+    int limit = CSIZE(ARG(0)), length = VEC_COUNT(VEC(self));
+
+    // Leaving out more than there is leaves nothing
+    vec_limit(VEC(self), limit < -length ? 0 : limit);
     RETURN(self);
 }
 
 static void offsetB_gl_num(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    vec_offset(VEC(self), CSIZE(ARG(0)));
+    int offset = CSIZE(ARG(0)), length = VEC_COUNT(VEC(self));
+
+    // The last ones are all of them if there are fewer
+    vec_offset(VEC(self), offset < -length ? 0 : offset);
     RETURN(self);
 }
 

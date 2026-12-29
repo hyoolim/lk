@@ -86,6 +86,15 @@ static void to_str_ip(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_str_new_from_cstr(VM, inet_ntoa(get_addr(self))));
 }
 
+static uint16_t get_port(lk_obj_t *port) {
+    int number = CSIZE(port);
+
+    if (number < 0 || number > UINT16_MAX)
+        lk_vm_raise_cstr(LK_VM(port), "A port is a number from 0 to 65535");
+
+    return htons((uint16_t)number);
+}
+
 // ext map - socket
 static void init_sock(lk_obj_t *self, lk_scope_t *local) {
     int yes = 1;
@@ -123,7 +132,7 @@ static void bind_sock_ip_num(lk_obj_t *self, lk_scope_t *local) {
     struct sockaddr_in my;
 
     my.sin_family = AF_INET;
-    my.sin_port = htons((uint16_t)CSIZE(ARG(1)));
+    my.sin_port = get_port(ARG(1));
     my.sin_addr = get_addr(ARG(0));
     memset(&(my.sin_zero), 0x0, 8);
 
@@ -137,7 +146,7 @@ static void connect_sock_ip_num(lk_obj_t *self, lk_scope_t *local) {
     struct sockaddr_in remote;
 
     remote.sin_family = AF_INET;
-    remote.sin_port = htons((uint16_t)CSIZE(ARG(1)));
+    remote.sin_port = get_port(ARG(1));
     remote.sin_addr = get_addr(ARG(0));
     memset(&(remote.sin_zero), 0x0, 8);
 

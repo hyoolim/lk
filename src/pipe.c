@@ -75,20 +75,20 @@ void lk_pipe_write_str(lk_obj_t *self, lk_str_t *text) {
 
 // info
 lk_str_t *lk_pipe_read_num(lk_obj_t *self, lk_num_t *length) {
-    return lk_str_new_from_read(
-        VM, vec_str_alloc_from_file_with_length(lk_file_check_stream(self), lk_file_check_length(length)));
+    return lk_file_check_read(
+        self, vec_str_alloc_from_file_with_length(lk_file_check_stream(self), lk_file_check_length(length)));
 }
 
 lk_str_t *lk_pipe_read_all(lk_obj_t *self) {
-    return lk_str_new_from_read(VM, vec_str_alloc_from_file(lk_file_check_stream(self)));
+    return lk_file_check_read(self, vec_str_alloc_from_file(lk_file_check_stream(self)));
 }
 
 lk_str_t *lk_pipe_read_until_char(lk_obj_t *self, lk_char_t *until) {
-    return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_char(lk_file_check_stream(self), CHAR(until)));
+    return lk_file_check_read(self, vec_str_alloc_from_file_until_char(lk_file_check_stream(self), CHAR(until)));
 }
 
 lk_str_t *lk_pipe_read_until_charset(lk_obj_t *self, lk_charset_t *until) {
-    return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_charset(lk_file_check_stream(self), CHARSET(until)));
+    return lk_file_check_read(self, vec_str_alloc_from_file_until_charset(lk_file_check_stream(self), CHARSET(until)));
 }
 
 // bind all c funcs to lk equiv

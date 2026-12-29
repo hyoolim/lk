@@ -19,6 +19,7 @@ struct lk_parser {
     int column;
     int opsize;
     bool isterminated;
+    bool is_lenient; // Leaves a } without a { to whoever asked for the code
 };
 struct lk_prec {
     struct lk_common o;

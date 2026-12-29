@@ -238,8 +238,8 @@ What `String`, `List` and `Vector` have in common, on top of `Enumerable` and `C
 | `position(value)`, `position { v \| }` | Where the first item is that matches, or `Nil` |
 | `pick { limit \| }`, `shuffle { limit \| }` | A random item, and a random order. The block returns a whole number below the limit, so use [`random`](record-and-replay.md#words-in-a-recorded-program): `list.pick { n \| random(n) }` |
 | `rest` | Everything but the first item |
-| `limit(n)`, `offset(n)` | The first n items, or everything after them |
-| `slice(start, length)`, `slice(range)`, and `at` | A part |
+| `limit(n)`, `offset(n)` | The first n items, or everything after them. `limit(-n)` leaves out the last n, and `offset(-n)` is only those |
+| `slice(start, length)`, `slice(range)`, and `at` | A part. Both ends of a range are included, so `slice(1.to(-1))` is everything but the first |
 | `reverse` | |
 | `++`, `**` | Join and repeat |
 | `push!(v)`, `pop!` | Add and take from the end |
@@ -514,7 +514,7 @@ file.exists?                        # => False
 | `path`, `name`, `size` | |
 | `exists?`, `directory?`, `readable?`, `writable?`, `executable?` | |
 
-Open a file before reading or writing. Doing either without that stops Link itself, and no `rescue` can catch it.
+Open a file before reading or writing. Doing either without that is an error, and so is reading from one that's only open for writing.
 
 ## Directory
 

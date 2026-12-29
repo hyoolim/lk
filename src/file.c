@@ -43,6 +43,25 @@ int lk_file_check_length(lk_num_t *length) {
     return count;
 }
 
+// The end is fine, but not something like reading from a file that's only open for writing
+lk_str_t *lk_file_check_read(lk_obj_t *self, vec_t *read) {
+    FILE *stream = lk_file_check_stream(self);
+
+    if (ferror(stream)) {
+        int err = errno;
+
+        clearerr(stream);
+
+        if (read != NULL)
+            vec_free(read);
+
+        errno = err;
+        lk_vm_raise_errno(VM);
+    }
+
+    return lk_str_new_from_read(VM, read);
+}
+
 static lk_str_t *get_path(lk_obj_t *self) {
     lk_obj_t *path = lk_obj_get_value_by_cstr(self, "path");
 
@@ -136,8 +155,16 @@ void lk_file_open(lk_obj_t *self, lk_str_t *mode) {
 }
 
 void lk_file_write_str(lk_obj_t *self, lk_str_t *text) {
-    if (!vec_print_tostream(VEC(text), lk_file_check_stream(self)))
+    FILE *stream = lk_file_check_stream(self);
+
+    if (!vec_print_tostream(VEC(text), stream)) {
+        int err = errno;
+
+        // Reading would take it for its own mistake
+        clearerr(stream);
+        errno = err;
         lk_vm_raise_errno(VM);
+    }
 }
 
 // info
@@ -161,20 +188,30 @@ lk_bool_t *lk_file_is_exists(lk_obj_t *self) {
 }
 
 lk_str_t *lk_file_read_num(lk_obj_t *self, lk_num_t *length) {
-    return lk_str_new_from_read(
-        VM, vec_str_alloc_from_file_with_length(lk_file_check_stream(self), lk_file_check_length(length)));
+    return lk_file_check_read(
+        self, vec_str_alloc_from_file_with_length(lk_file_check_stream(self), lk_file_check_length(length)));
 }
 
 lk_str_t *lk_file_read_all(lk_obj_t *self) {
-    return lk_str_new_from_read(VM, vec_str_alloc_from_file(lk_file_check_stream(self)));
+    FILE *stream = lk_file_check_stream(self);
+    lk_str_t *text = lk_file_check_read(self, vec_str_alloc_from_file(stream));
+    struct stat info;
+
+    // Linux opens a directory like a file, and says that it's as long as it gets
+    if (LK_OBJ(text) == NIL) {
+        errno = fstat(fileno(stream), &info) == 0 && S_ISDIR(info.st_mode) ? EISDIR : EFBIG;
+        lk_vm_raise_errno(VM);
+    }
+
+    return text;
 }
 
 lk_str_t *lk_file_read_until_char(lk_obj_t *self, lk_char_t *until) {
-    return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_char(lk_file_check_stream(self), CHAR(until)));
+    return lk_file_check_read(self, vec_str_alloc_from_file_until_char(lk_file_check_stream(self), CHAR(until)));
 }
 
 lk_str_t *lk_file_read_until_charset(lk_obj_t *self, lk_charset_t *until) {
-    return lk_str_new_from_read(VM, vec_str_alloc_from_file_until_charset(lk_file_check_stream(self), CHARSET(until)));
+    return lk_file_check_read(self, vec_str_alloc_from_file_until_charset(lk_file_check_stream(self), CHARSET(until)));
 }
 
 lk_bool_t *lk_file_is_readable(lk_obj_t *self) {

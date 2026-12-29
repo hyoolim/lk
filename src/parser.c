@@ -1045,6 +1045,13 @@ lk_instr_t *lk_parser_getmore(lk_parser_t *self) {
             goto done;
 
         lk_vm_raise_cstr(VM, "Cannot find terminator after expression");
+
+    } else if (!self->is_lenient) {
+        lk_str_t *rest = lk_parser_get_rest(self);
+
+        // What comes after it would never run
+        if (rest != NULL)
+            lk_vm_raise_cstr(VM, "There's a %s too many", rest);
     }
 done:
     assert(VEC_COUNT(self->words) == 0);

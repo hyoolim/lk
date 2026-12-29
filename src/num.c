@@ -249,10 +249,19 @@ static void to_str_num(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void to_str_num_num_num(lk_obj_t *self, lk_scope_t *local) {
-    int i = CSIZE(ARG(0)), f = CSIZE(ARG(1));
-    char cstr[200];
-    snprintf(cstr, 200, "%*.*f", i, f, CNUMBER(self));
-    RETURN(lk_str_new_from_cstr(VM, cstr));
+    enum { MOST = 10000 };
+    int width = CSIZE(ARG(0)), decimals = CSIZE(ARG(1));
+
+    if (decimals < 0)
+        lk_vm_raise_cstr(VM, "Cannot write less than no decimals");
+
+    if (width < -MOST || width > MOST || decimals > MOST)
+        lk_vm_raise_cstr(VM, "Cannot write a number that wide");
+
+    // The largest number has 309 digits, and then there's the sign, the dot and the end
+    char cstr[2 * MOST + 312];
+    int length = snprintf(cstr, sizeof(cstr), "%*.*f", width, decimals, CNUMBER(self));
+    RETURN(lk_str_new_from_data(VM, cstr, length));
 }
 
 void lk_num_lib_init(lk_vm_t *vm) {

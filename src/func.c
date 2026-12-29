@@ -466,6 +466,16 @@ static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
     lk_vm_raise_cstr(VM, "Argument %s can only be checked with the name of a type or a plain value", name);
 }
 
+// Only the last one would get its value
+static void check_unique(lk_lfunc_t *self, lk_sig_t *sig) {
+    VEC_EACH_PTR(self->cf.sigs, i, v, {
+        lk_sig_t *other = v;
+
+        if (other != sig && other->isself == sig->isself && VEC_EQ(VEC(other->name), VEC(sig->name)))
+            lk_vm_raise_cstr(VM, "Cannot have two arguments named %s", sig->name);
+    });
+}
+
 void lk_lfunc_update_sig(lk_lfunc_t *self) {
     lk_instr_t *argdef = self->cf.sigdef;
     vec_t *sigs = self->cf.sigs;
@@ -496,6 +506,9 @@ void lk_lfunc_update_sig(lk_lfunc_t *self) {
             } else {
                 type = VM->t_obj;
             }
+            if (self->cf.rest != NULL)
+                lk_vm_raise_cstr(VM, "Cannot have the argument %s after one that takes the rest", name);
+
             lk_sig_t *sig = lk_sig_new(VM, name, type);
             sig->isself = isself;
 
@@ -509,15 +522,18 @@ void lk_lfunc_update_sig(lk_lfunc_t *self) {
                 self->cf.minargc = VEC_COUNT(sigs);
                 self->cf.maxargc = INT_MAX;
                 self->cf.rest = sig;
-                return;
 
             } else {
                 vec_ptr_push(sigs, sig);
             }
 
+            check_unique(self, sig);
+
         } else {
             lk_vm_raise_cstr(VM, "An argument needs a name");
         }
     }
-    self->cf.minargc = self->cf.maxargc = sigs != NULL ? VEC_COUNT(sigs) : 0;
+
+    if (self->cf.rest == NULL)
+        self->cf.minargc = self->cf.maxargc = sigs != NULL ? VEC_COUNT(sigs) : 0;
 }

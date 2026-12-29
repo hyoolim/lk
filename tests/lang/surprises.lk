@@ -1,0 +1,79 @@
+include('tester.lk')
+
+# Each of these used to do nothing, or something else than what it says, without an error
+Tester.new('Surprises').do {
+error := { block | rescue { e | e.message }; block(); 'no error' }
+parse := { code | error { Link.parse(code) } }
+run := { code | error { Link.parse(code).in(Scope.sealed(Core)) } }
+gather := { fill | list := []; fill(list); list }
+
+# Ranges with positions used to go on after the end
+.test('a range with positions', gather { l | 5.to(7).each { i, v | l.push!([i, v]) } }, [[0, 5], [1, 6], [2, 7]])
+.test('a range from below 0', gather { l | -1.to(1).each { i, v | l.push!([i, v]) } }, [[0, -1], [1, 0], [2, 1]])
+
+# Parts
+five := [1, 2, 3, 4, 5]
+.test('slice with a range', [five.slice(2.to(3)), five.at(0.to(0)), five.at(3.to(9)), five.at(3.to(1)), 'abcde'.slice(2.to(3))], [[3, 4], [1], [4, 5], [], 'cd'])
+.test('slice with a range from the end', [five.slice(1.to(-1)), five.slice(-2.to(-1)), five.slice(-9.to(1))], [[2, 3, 4, 5], [4, 5], []])
+.test('slice with steps', error { five.slice(0.to(4, 2)) }, 'Cannot take a part with a range that has steps')
+.test('limit', [[1, 2].limit(-1), [1, 2].limit(-2), [1, 2].limit(-3), 'ab'.limit(-3)], [[1], [], [], ''])
+.test('offset', [[1, 2].offset(-1), [1, 2].offset(-2), [1, 2].offset(-3), 'ab'.offset(-3)], [[2], [1, 2], [1, 2], 'ab'])
+
+# Text
+text := 'a-b-a'
+same := text
+.test('replace!', [text.replace!('a', 'xy'), text, same], ['xy-b-xy', 'xy-b-xy', 'xy-b-xy'])
+.test('replace', [text.replace('-', '+'), text], ['xy+b+xy', 'xy-b-xy'])
+.test('replace nothing', error { 'abc'.replace('', 'x') }, 'Cannot split by empty text')
+.test('split by nothing', error { 'abc' % '' }, 'Cannot split by empty text')
+word := 'ab'
+.test('shift!', [word.shift!, word.clone, word.shift!, word.clone], [0ca, 'b', 0cb, ''])
+.test('unshift!', word.unshift!(0cb).unshift!(0ca), 'ab')
+.test('endsWith', ['ab'.endsWith(''), ''.endsWith(''), 'ab'.endsWith('ab'), 'b'.endsWith('ab'), 'ab'.endsWith('a')], [True, True, True, False, False])
+.test('the last character', [(0ca + 158).toString.size, error { 0ca + 159 }], [1, 'Will overflow'])
+
+# Numbers as text
+.test('wide', [5.toString(300, 1).size, 5.toString(0, 300).size], [300, 302])
+.test('decimals', error { 5.toString(0, -1) }, 'Cannot write less than no decimals')
+.test('too wide', error { 5.toString(1000000, 1) }, 'Cannot write a number that wide')
+
+# Equality
+.test('copies', [Nil.clone == Nil, True.clone == True, False.clone == False], [True, True, True])
+day := Date.new(2026, 1, 2)
+.test('a date and something else', [day == 5, day == Nil, day == Date.new(2026, 1, 2), day.in?([5, day])], [False, False, True, True])
+.test('a time and something else', [Time.at(5) == 5, Time.at(5) == Nil, Time.at(5) == Time.at(5)], [False, False, True])
+
+# Maps
+pairs := 'A map is made from lists with a key and a value'
+.test('pairs', [error { Map.new([[1]]) }, error { Map.new([[1, 2, 3]]) }, Map.new([[1, 2]]).size], [pairs, pairs, 1])
+map := Map.new([['a', 1], ['b', 2], ['c', 3]])
+.test('remove while going over it', gather { l | map.each { k, v | l.push!(k); map.remove!('b') } }, ['a', 'c'])
+
+# Code
+.test('too many brackets', [parse('1; }'), parse('1; )'), parse("{ | 1 }; ]; 'lost'")], ["There's a } too many", "There's a ) too many", "There's a ] too many"])
+.test('two arguments with a name', run('f := { a, a | a }'), 'Cannot have two arguments named a')
+.test('the rest with the same name', run('f := { a, a... | a }'), 'Cannot have two arguments named a')
+.test('an argument after the rest', run('f := { a..., b | a }'), 'Cannot have the argument b after one that takes the rest')
+Both := Object.with { .init! := { .a, a | .b := a } }
+.test('an argument and one for the object', [Both.new(1, 2).a, Both.new(1, 2).b], [1, 2])
+.test('break', error { [1].each { v | break } }, 'break only works in a loop')
+
+# Reading what cannot be read
+clock := VirtualMachine._retrieve('seconds since epoch')
+path := '/tmp/link-surprises-' ++ clock().toString
+file := File.new(path)
+file.open('w')
+.test('only for writing', [error { file.read(1) }, error { file.readUntil(0ca) }], ['Bad file descriptor', 'Bad file descriptor'])
+file.write('still works')
+file.close!
+file.open('r')
+.test('only for reading', [error { file.write('x'); file.flush! }, file.readAll, file.read(1)], ['Bad file descriptor', 'still works', ''])
+file.close!
+file.delete!
+in_folder := { read | folder := File.new('/tmp'); folder.open('r'); error { read(folder) } }
+.test('a folder', [in_folder { f | f.readAll }, in_folder { f | f.read(1) }], ['Is a directory', 'Is a directory'])
+here := IpAddress.new('127.0.0.1')
+port := 'A port is a number from 0 to 65535'
+.test('ports', [error { Socket.new.bind(here, 70000) }, error { Socket.new.connect(here, -1) }], [port, port])
+.finish
+}

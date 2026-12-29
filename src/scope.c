@@ -108,6 +108,10 @@ static void raise_scope_str(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void redo_scope(lk_obj_t *self, lk_scope_t *local) {
+    // The code of a file is read bit by bit, and what ran is gone
+    if (SCOPE->func == NULL)
+        lk_vm_raise_cstr(VM, "Cannot redo without a block to start over");
+
     if (VEC_ISINIT(SCOPESTACK))
         vec_clear(SCOPESTACK);
 

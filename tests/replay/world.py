@@ -213,7 +213,8 @@ class Session(model.Machine):
 
     def do_fetch(self, s, e, block):
         action = Function(block, s, True)
-        address = SITE + str(self.do(e, s))
+        value = self.do(e, s)
+        address = SITE + ('Nil' if value is None else str(value))
 
         if self.is_checking:
             raise LinkError(OTHER)

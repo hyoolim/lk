@@ -66,7 +66,8 @@ int vec_find_vec(const vec_t *self, const vec_t *pattern, int offset);
 void *vec_get(const vec_t *self, int at);
 int vec_hc(const vec_t *self);
 void vec_swap(vec_t *self, int a, int b);
-void vec_print_tostream(const vec_t *self, FILE *stream);
+// False if not all of it was written
+bool vec_print_tostream(const vec_t *self, FILE *stream);
 
 #pragma endregion
 #pragma region string

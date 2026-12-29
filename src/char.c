@@ -44,7 +44,7 @@ static void addB_ch_num(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void subtractB_ch_ch(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(replace_char(self, local, CHAR(self) - CHAR(ARG(0))));
+    RETURN(move_char(self, local, -(int64_t)CHAR(ARG(0))));
 }
 
 static void subtractB_ch_num(lk_obj_t *self, lk_scope_t *local) {

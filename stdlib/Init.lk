@@ -456,13 +456,14 @@ Sequence.extend {
 
 # List < Sequence
 List.extend {
-    .'<=>' := { to |
-        d := to.size - .size
-        d > 0 ? to ! SELF ->each { i, v |
+    # Compares the items one after another, and a list comes after the start of it.
+    .'<=>' := { to : List |
+        .each { i, v |
+            i >= to.size ? return(1)
             d := v <=> to(i)
             d != 0 ? return(d)
         }
-        d
+        .size <=> to.size
     }
 
     # Returns true if each item in the list is equal to the ones in

@@ -1,0 +1,78 @@
+include('tester.lk')
+Tester.new('File').do {
+error := { block | rescue { e | e.message }; block(); 'no error' }
+none := 'No such file or directory'
+
+# Directories
+clock := VirtualMachine._retrieve('seconds since epoch')
+folder := Directory.new('link-test-' ++ clock().toString)
+folder.create!
+.test('a new directory', [File.new(folder.path).directory?, folder.items], [True, []])
+.test('create it again', error { folder.create! }, 'no error')
+path := folder.path ++ '/one'
+f := File.new(path)
+
+# Before there's a file
+.test('not there', [f.exists?, f.readable?, f.writable?, f.executable?, f.directory?], [False, False, False, False, False])
+.test('size of nothing', error { f.size }, none)
+.test('delete nothing', error { f.delete! }, none)
+.test('move nothing', error { f.move!(path ++ '2') }, none)
+.test('read nothing', error { f.open('r') }, none)
+.test('unknown mode', error { f.open('q') }, 'Invalid argument')
+
+# Write and read
+f.open('w')
+f.write('hi')
+f.close!
+.test('there', [f.exists?, f.readable?, f.writable?, f.executable?, f.directory?], [True, True, True, False, False])
+.test('size', f.size, 2)
+.test('items', folder.items.map { i | i.path.endsWith('one') }, [True])
+.test('create over a file', error { Directory.new(path).create! }, 'File exists')
+.test('items of a file', Directory.new(path).items, [])
+.test('executable', File.new('/bin/sh').executable?, True)
+f.open('a')
+f.write(' there, you')
+f.flush!
+.test('flushed', f.size, 13)
+f.close!
+.test('close it again', error { f.close! }, 'no error')
+.test('flush it when closed', error { f.flush! }, 'no error')
+.test('write when closed', error { f.write('x') }, "Cannot use something that isn't open")
+f.open('r')
+.test('read', [f.read(1), f.read(0), f.read(4)], ['h', '', 'i th'])
+.test('until a character', f.readUntil(0c,), 'ere,')
+.test('until some characters', f.readUntil('m-p'.toCharacterSet), ' yo')
+.test('up to the end', [f.read(50), f.read(5)], ['u', ''])
+.test('until one that is not there', f.readUntil(0cx), Nil)
+.test('all of it', f.readAll, 'hi there, you')
+f.close!
+
+# What isn't written must not get lost without anyone noticing
+f.open('r')
+.test('write to one that is only read', error { f.write('x') }, 'Bad file descriptor')
+f.close!
+
+# Move and delete
+other := File.new(path ++ '2')
+f.move!(other.path)
+.test('moved', [f.exists?, other.exists?, other.size], [False, True, 13])
+.test('a directory with files stays', error { File.new(folder.path).delete! } == 'no error', False)
+other.delete!
+.test('deleted', other.exists?, False)
+
+# In another directory
+folder.work!
+File.new('inside').do { .open('w'); .write('x'); .close! }
+.test('work in a directory', Directory.new('.').items.size, 1)
+Directory.new('..').work!
+.test('and go back', [File.new('inside').exists?, File.new(folder.path ++ '/inside').size], [False, 1])
+.test('work in nothing', error { Directory.new('no-such-folder').work! }, none)
+File.new(folder.path ++ '/inside').delete!
+File.new(folder.path).delete!
+.test('nothing is left', File.new(folder.path).exists?, False)
+
+# Environment
+.test('environment', [Environment.size == Environment.keys.size, Environment.at('NOT_THERE_AT_ALL')], [True, Nil])
+.test('a pointer to nothing', [CPointer.new.null?, CPointer.new.address], [True, 0])
+.finish
+}

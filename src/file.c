@@ -136,7 +136,8 @@ void lk_file_open(lk_obj_t *self, lk_str_t *mode) {
 }
 
 void lk_file_write_str(lk_obj_t *self, lk_str_t *text) {
-    vec_print_tostream(VEC(text), lk_file_check_stream(self));
+    if (!vec_print_tostream(VEC(text), lk_file_check_stream(self)))
+        lk_vm_raise_errno(VM);
 }
 
 // info

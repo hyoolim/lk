@@ -329,6 +329,10 @@ void vec_set_range(vec_t *self, int start, int end, vec_t *other) {
     if (end > sc)
         end = sc;
 
+    // Same for one that ends before it starts
+    if (end < start)
+        end = start;
+
     d = end - start - vc;
 
     if (d > 0)
@@ -472,8 +476,10 @@ int vec_hc(const vec_t *self) {
     return hc;
 }
 
-void vec_print_tostream(const vec_t *self, FILE *stream) {
-    fwrite(self->first, self->buf->item_size, self->length, stream);
+bool vec_print_tostream(const vec_t *self, FILE *stream) {
+    size_t length = (size_t)self->length;
+
+    return length == 0 || fwrite(self->first, self->buf->item_size, length, stream) == length;
 }
 
 #pragma endregion

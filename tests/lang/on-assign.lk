@@ -29,5 +29,20 @@ all.color = 'blue'
 own := { | _on_assign := { name, value | missing = value }; SCOPE }
 .test('it does not get its own', attempt { Mirror.with({ | x_y = 1 }, own()) }, 'Cannot assign to undefined slot missing')
 .test('nothing without it', attempt { missing = 1 }, 'Cannot assign to undefined slot missing')
+
+# Declaring one
+declared := []
+declaring := { |
+    _on_define := { name, kind | own : Number = 1; declared.push!([name, kind]) }
+    _on_define += { name, kind, value | declared.push!([name, kind, value]) }
+    SCOPE
+}
+Mirror.with({ | a : Number; b : String = 'x'; c := 5 }, declaring())
+.test('with and without a value', declared, [['a', Number], ['b', String, 'x']])
+plain := 0
+inner := { | x : Number = 5; plain = x }
+Mirror.with({ | inner() }, declaring())
+.test('only for code in the block', plain, 5)
+
 .finish
 }

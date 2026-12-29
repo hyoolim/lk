@@ -709,6 +709,10 @@ OneOf.extend {
         base.nil? ->not? ? {
             return(text.trim.size == 0 ? Nil ! { base.read(text) })
         }
+        ._holder.nil? ->not? ? {
+            value := ._holder.read(text)
+            value.is?(SELF) ? { return(value) }
+        }
         .values.each { v | v.toString == text ? { return(v) } }
         raise("'" ++ text ++ "' is not " ++ ._phrase)
     }

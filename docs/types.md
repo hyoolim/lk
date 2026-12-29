@@ -7,6 +7,7 @@ Types in Link are optional, and are checked while the program runs. There are th
 - [Records](#records)
 - [Methods and operators](#methods-and-operators)
 - [Choices with one_of](#choices-with-one_of)
+- [Ranges](#ranges)
 - [Lists and maps](#lists-and-maps)
 - [Reading from text](#reading-from-text)
 - [Mistakes found early](#mistakes-found-early)
@@ -138,6 +139,18 @@ lunch.note                  # => Nil
 lunch.category = 'Food'     # Error: category of Expense must be one of 'Groceries', 'Fun', not 'Food'
 Category.values             # => ['Groceries', 'Fun']
 'Fun'.is?(Category)         # => True
+```
+
+## Ranges
+
+`from` makes a type from the numbers that are allowed. The second number can be left out:
+
+```link
+Percent := Integer.from(0, 100)
+Test := type { score : Percent }
+Test { score = 101 }        # Error: score of Test must be an Integer from 0 to 100, not 101
+50.is?(Percent)             # => True
+0.is?(Number.from(0.5))     # => False
 ```
 
 ## Lists and maps

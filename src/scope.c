@@ -389,12 +389,13 @@ lk_obj_t *lk_scope_stack_peek(lk_scope_t *self) {
 }
 
 // A scope with _on_assign gets the name and the value when one of its variables is assigned by name alone, and
-// for names that aren't defined anywhere. Returns NULL if there's none for this name
-lk_obj_t *lk_scope_find_on_assign(lk_scope_t *self, lk_scope_t *args) {
+// for names that aren't defined anywhere. Returns NULL if there's none for this name.
+// The same goes for _on_define and x : Number, but for every name
+lk_obj_t *lk_scope_find_hook(lk_scope_t *self, lk_scope_t *args, lk_str_t *hook) {
     lk_vm_t *vm = LK_VM(self);
-    lk_obj_t *name = LK_OBJ(vm->str_onassign), *owner = NULL;
+    lk_obj_t *name = LK_OBJ(hook), *owner = NULL;
 
-    if (lk_obj_find_slot(LK_OBJ(self), vec_ptr_get(&args->stack, 0), true, &owner) == NULL)
+    if (hook == vm->str_ondefine || lk_obj_find_slot(LK_OBJ(self), vec_ptr_get(&args->stack, 0), true, &owner) == NULL)
         lk_obj_find_slot(LK_OBJ(self), name, true, &owner);
 
     struct lk_slot *slot = owner != NULL && LK_OBJ_ISSCOPE(owner) ? lk_obj_getslot(owner, name) : NULL;

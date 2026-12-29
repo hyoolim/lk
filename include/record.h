@@ -30,7 +30,10 @@ struct lk_limit {
     lk_obj_t *base;    // Accepts this and Nil, or NULL for a limit with values
     lk_list_t *values; // Accepts only these
     lk_obj_t *holder;  // Accepts lists or maps, either t_list or t_map
-    lk_obj_t *item;    // What everything in the holder has to be
+    lk_obj_t *item;    // What everything in the holder has to be, or NULL to accept the holder's own values
+    lk_obj_t *low;     // The smallest number, or NULL
+    lk_obj_t *high;    // The biggest number, or NULL
+    lk_str_t *phrase;  // What errors call it, or NULL
 };
 
 // ext map

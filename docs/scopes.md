@@ -137,6 +137,22 @@ fields := { body |
 fields { width = 5; other = 6 }     # => ['width=5', 'other=6']
 ```
 
+`_on_define` does the same for `name : Type` and `name : Type = value`. It gets the name and the type, and the value if there is one. Then the variable isn't defined, so the words can decide what a declaration means:
+
+```link
+declared := { body |
+    seen := []
+    words := { |
+        _on_define := { name, kind | seen.push!(name ++ ' is ' ++ kind._CLASS) }
+        _on_define += { name, kind, value | seen.push!(name ++ ' starts as ' ++ value.toString) }
+        SCOPE
+    }
+    Mirror.with(body, words())
+    seen
+}
+declared { a : Integer; b : Integer = 5 }     # => ['a is Integer', 'b starts as 5']
+```
+
 `Mirror.in(block, scope)` runs it as if it was written in the scope, so it sees nothing of where it came from:
 
 ```link

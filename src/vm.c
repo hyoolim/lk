@@ -238,6 +238,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_global_set(".str.forward", LK_OBJ(self->str_forward = lk_str_new_from_cstr(self, "_forward")));
     lk_global_set(".str.rescue", LK_OBJ(self->str_rescue = lk_str_new_from_cstr(self, "_rescue")));
     lk_global_set(".str.on assign", LK_OBJ(self->str_onassign = lk_str_new_from_cstr(self, "_on_assign")));
+    lk_global_set(".str.on define", LK_OBJ(self->str_ondefine = lk_str_new_from_cstr(self, "_on_define")));
     lk_global_set(".str.at", LK_OBJ(self->str_at = lk_str_new_from_cstr(self, "at")));
     lk_global_set(".str.slash", LK_OBJ(self->str_filesep = lk_str_new_from_cstr(self, "/")));
     lk_global_set(".str.lktype", LK_OBJ(self->str_lktype = lk_str_new_from_cstr(self, "_type")));
@@ -530,6 +531,21 @@ static void call_cfunc(lk_vm_t *vm, lk_scope_t *self, lk_cfunc_t *cf, lk_scope_t
         goto nextinstr; \
     } while (0)
 
+// Returns the name of the function that can stand in for the message, or NULL
+static lk_str_t *get_hook(lk_vm_t *vm, lk_str_t *msgn, lk_scope_t *args) {
+    int length = VEC_COUNT(VEC(msgn));
+
+    if (length == 1 && vec_str_get(VEC(msgn), 0) == '=')
+        return vm->str_onassign;
+
+    // With a type, which := only has if there are three
+    if (length > 0 && length < 3 && vec_str_get(VEC(msgn), 0) == ':' && VEC_COUNT(&args->stack) == length + 1 &&
+        (length == 1 || vec_str_get(VEC(msgn), 1) == '='))
+        return vm->str_ondefine;
+
+    return NULL;
+}
+
 void lk_vm_do_eval_func(lk_vm_t *vm) {
     lk_scope_t *self = vm->currscope;
     lk_gc_t *gc = vm->gc;
@@ -542,6 +558,7 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
     bool is_bare;
     ht_t *slots;
     ht_item_t *si;
+    lk_str_t *hook;
     struct lk_slot *slot;
     struct lk_lookup lookup;
     lk_obj_t *recv, *r, *slotv, *mismatch;
@@ -737,11 +754,11 @@ prevscope:
         name = msgn;
         is_bare = msg != NULL && msg->type == LK_INSTRTYPE_SCOPEMSG;
 
-        // x = 1 goes to whoever wants to know about it instead
-        if (is_bare && args != NULL && vec_str_cmp_cstr(VEC(msgn), "=") == 0 &&
-            (r = lk_scope_find_on_assign(LK_SCOPE(recv), args)) != NULL) {
+        // x = 1 and x : Number go to whoever wants to know about them instead
+        if (is_bare && args != NULL && (hook = get_hook(vm, msgn, args)) != NULL &&
+            (r = lk_scope_find_hook(LK_SCOPE(recv), args, hook)) != NULL) {
             recv = r;
-            msgn = vm->str_onassign;
+            msgn = hook;
             is_bare = false;
 
             // It wasn't on the stack like others that get called

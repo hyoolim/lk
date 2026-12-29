@@ -425,6 +425,23 @@ static void move_with_mirror_f_scope(lk_obj_t *self, lk_scope_t *local) {
     RETURN(move_func(LK_FUNC(ARG(0)), LK_SCOPE(ARG(1)), true));
 }
 
+// The code of a function on its own, which runs without its arguments
+static void body_mirror_f(lk_obj_t *self, lk_scope_t *local) {
+    lk_lfunc_t *func = lk_func_check_link(ARG(0));
+
+    (void)self;
+    check_function(LK_FUNC(func), get_asking_world(local), false);
+
+    lk_lfunc_t *result = lk_lfunc_new(VM, func->scope, func->first);
+
+    lk_obj_add_ref(LK_OBJ(result), LK_OBJ(func->scope));
+
+    if (func->first != NULL)
+        lk_obj_add_ref(LK_OBJ(result), LK_OBJ(func->first));
+
+    RETURN(result);
+}
+
 void lk_mirror_lib_init(lk_vm_t *vm) {
     lk_obj_t *mirror = vm->t_mirror, *scope = vm->t_scope, *str = vm->t_str, *obj = vm->t_obj, *f = vm->t_func;
 
@@ -432,6 +449,7 @@ void lk_mirror_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(mirror, "of", of_mirror_scope, scope, NULL);
     lk_obj_set_cfunc_lk(mirror, "=", assign_mirror_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(mirror, "args", args_mirror, NULL);
+    lk_obj_set_cfunc_lk(mirror, "body", body_mirror_f, f, NULL);
     lk_obj_set_cfunc_lk(mirror, "caller", caller_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "define", define_mirror_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(mirror, "file", file_mirror, NULL);

@@ -55,6 +55,9 @@ static void alloc_limit(lk_obj_t *self, lk_obj_t *parent) {
     LIMIT(self)->values = LIMIT(parent)->values;
     LIMIT(self)->holder = LIMIT(parent)->holder;
     LIMIT(self)->item = LIMIT(parent)->item;
+    LIMIT(self)->low = LIMIT(parent)->low;
+    LIMIT(self)->high = LIMIT(parent)->high;
+    LIMIT(self)->phrase = LIMIT(parent)->phrase;
 }
 
 static LK_OBJ_DEFMARKFUNC(mark_limit) {
@@ -62,6 +65,9 @@ static LK_OBJ_DEFMARKFUNC(mark_limit) {
     mark(LK_OBJ(LIMIT(self)->values));
     mark(LIMIT(self)->holder);
     mark(LIMIT(self)->item);
+    mark(LIMIT(self)->low);
+    mark(LIMIT(self)->high);
+    mark(LK_OBJ(LIMIT(self)->phrase));
 }
 
 void lk_record_type_init(lk_vm_t *vm) {
@@ -150,6 +156,22 @@ static void add_check(vec_t *text, lk_obj_t *check) {
         add_cstr(text, LIMIT(check)->holder == LK_VM(check)->t_map ? " where each value is " : " where each is ");
         add_check(text, LIMIT(check)->item);
 
+    } else if (LK_OBJ_ISLIMIT(check) && LIMIT(check)->phrase != NULL) {
+        add_str(text, LIMIT(check)->phrase);
+
+    } else if (LK_OBJ_ISLIMIT(check) && LIMIT(check)->holder != NULL) {
+        add_kind(text, LIMIT(check)->holder);
+
+        if (LIMIT(check)->low != NULL) {
+            add_cstr(text, " from ");
+            add_value(text, LIMIT(check)->low);
+        }
+
+        if (LIMIT(check)->high != NULL) {
+            add_cstr(text, " to ");
+            add_value(text, LIMIT(check)->high);
+        }
+
     } else if (lk_check_is_type(check)) {
         add_kind(text, check);
 
@@ -230,7 +252,11 @@ bool lk_check_fits(lk_obj_t *v, lk_obj_t *check) {
             return v != LIMIT(check)->holder && LK_OBJ_ISTYPE(v, LIMIT(check)->holder) &&
                    find_misfit(v, LIMIT(check)->item) == NULL;
 
-        return false;
+        if (LIMIT(check)->holder == NULL || !lk_check_fits(v, LIMIT(check)->holder))
+            return false;
+
+        return (LIMIT(check)->low == NULL || num_cmp(LK_NUMBER(v)->data, LK_NUMBER(LIMIT(check)->low)->data) >= 0) &&
+               (LIMIT(check)->high == NULL || num_cmp(LK_NUMBER(v)->data, LK_NUMBER(LIMIT(check)->high)->data) <= 0);
     }
 
     // A record is needed where its type is named, and not the type itself
@@ -250,6 +276,9 @@ int lk_check_distance(lk_obj_t *check) {
 
         if (LIMIT(check)->item != NULL)
             return lk_obj_isa(LIMIT(check)->holder, LK_VM(check)->t_obj) + lk_check_distance(LIMIT(check)->item);
+
+        if (LIMIT(check)->holder != NULL)
+            return lk_check_distance(LIMIT(check)->holder) + 1;
     }
 
     return lk_obj_isa(check, LK_VM(check)->t_obj);
@@ -654,6 +683,44 @@ static void map_of_obj(lk_obj_t *self, lk_scope_t *local) {
     limit_items(self, local, VM->t_map, "map_of");
 }
 
+// Integer.from(1, 9) only accepts some of the numbers
+static lk_limit_t *limit_type(lk_obj_t *self, const char *name) {
+    if (!lk_check_is_type(self))
+        lk_vm_raise_cstr(LK_VM(self),
+                         "%s goes on a type, such as Integer, not on %s",
+                         lk_str_new_from_cstr(LK_VM(self), name),
+                         lk_check_describe(self));
+
+    lk_limit_t *limit = LIMIT(lk_obj_alloc(LK_VM(self)->t_limit));
+
+    limit->holder = lk_obj_add_ref(LK_OBJ(limit), self);
+    return limit;
+}
+
+static void from_num_num(lk_obj_t *self, lk_scope_t *local) {
+    lk_limit_t *limit = limit_type(self, "from");
+
+    limit->low = lk_obj_add_ref(LK_OBJ(limit), ARG(0));
+
+    if (local->argc > 1) {
+        limit->high = lk_obj_add_ref(LK_OBJ(limit), ARG(1));
+
+        if (num_cmp(LK_NUMBER(limit->low)->data, LK_NUMBER(limit->high)->data) > 0)
+            lk_vm_raise_cstr(
+                VM, "Nothing is from %s to %s", lk_check_describe(limit->low), lk_check_describe(limit->high));
+    }
+
+    RETURN(limit);
+}
+
+// The same type with another name for errors
+static void called_obj_str(lk_obj_t *self, lk_scope_t *local) {
+    lk_limit_t *limit = limit_type(self, "_called");
+
+    limit->phrase = LK_STRING(lk_obj_add_ref(LK_OBJ(limit), lk_obj_clone(ARG(0))));
+    RETURN(limit);
+}
+
 // Making records
 static lk_obj_t *get_value(lk_vm_t *vm, lk_lfunc_t *block, lk_instr_t *first) {
     if (first->next == NULL &&
@@ -927,6 +994,11 @@ static void base_limit(lk_obj_t *self, lk_scope_t *local) {
     RETURN(LIMIT(self)->base != NULL ? LIMIT(self)->base : NIL);
 }
 
+// The type that a range is made from
+static void holder_limit(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(LIMIT(self)->holder != NULL && LIMIT(self)->item == NULL ? LIMIT(self)->holder : NIL);
+}
+
 // What's in the lists or maps of list_of and map_of
 static void item_limit(lk_obj_t *self, lk_scope_t *local) {
     RETURN(LIMIT(self)->item != NULL ? LIMIT(self)->item : NIL);
@@ -949,6 +1021,14 @@ static void phrase_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(result);
 }
 
+// What's wrong with a value for something with a name, or Nil
+static void problem_obj_str_str_obj(lk_obj_t *self, lk_scope_t *local) {
+    if (lk_check_fits(ARG(2), self))
+        RETURN(NIL);
+
+    RETURN(lk_check_explain(VM, LK_STRING(ARG(0)), " of ", LK_STRING(ARG(1)), self, ARG(2)));
+}
+
 // True and False have their own, so this is for everything else
 static void choose_obj(lk_obj_t *self, lk_scope_t *local) {
     lk_str_t *result = lk_str_new(VM);
@@ -968,6 +1048,10 @@ void lk_record_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(core, "map_of", map_of_obj, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "_maybe", maybe_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "_phrase", phrase_obj, NULL);
+    lk_obj_set_cfunc_lk(obj, "_called", called_obj_str, str, NULL);
+    lk_obj_set_cfunc_lk(obj, "_problem", problem_obj_str_str_obj, str, str, obj, NULL);
+    lk_obj_set_cfunc_lk(vm->t_num, "from", from_num_num, vm->t_num, NULL);
+    lk_obj_set_cfunc_lk(vm->t_num, "from", from_num_num, vm->t_num, vm->t_num, NULL);
     lk_obj_set_cfunc_lk(obj, "?", choose_obj, (lk_obj_t *)-1);
 
     lk_global_set("Record", record);
@@ -985,6 +1069,7 @@ void lk_record_lib_init(lk_vm_t *vm) {
 
     lk_global_set("OneOf", limit);
     lk_obj_set_cfunc_lk(limit, "_base", base_limit, NULL);
+    lk_obj_set_cfunc_lk(limit, "_holder", holder_limit, NULL);
     lk_obj_set_cfunc_lk(limit, "_item", item_limit, NULL);
     lk_obj_set_cfunc_lk(limit, "values", values_limit, NULL);
 }

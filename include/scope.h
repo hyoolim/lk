@@ -42,7 +42,7 @@ void lk_scope_finish(lk_scope_t *self);
 void lk_scope_stack_push(lk_scope_t *self, lk_obj_t *v);
 lk_obj_t *lk_scope_stack_pop(lk_scope_t *self);
 lk_obj_t *lk_scope_stack_peek(lk_scope_t *self);
-lk_obj_t *lk_scope_find_on_assign(lk_scope_t *self, lk_scope_t *args);
+lk_obj_t *lk_scope_find_hook(lk_scope_t *self, lk_scope_t *args, lk_str_t *hook);
 void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key);
 bool lk_scope_is_reserved(lk_str_t *name);
 bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *old, lk_obj_t *new);

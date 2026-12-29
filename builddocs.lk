@@ -1,0 +1,3 @@
+# Usage: lk builddocs.lk folder
+if (args.size != 1) { raise('Usage: lk builddocs.lk folder') }
+DocsBuilder.new(args.at(0)).build

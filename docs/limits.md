@@ -10,8 +10,8 @@ Link is in early development and changes often. This is what's missing or surpri
 
 ## Language
 
-- **A misspelled name on its own isn't an error.** Link looks for a library with that name and goes on without a message. [Sealed worlds](scopes.md#sealed-worlds) do report it.
-- **`?` only takes `True` or `False`.** Anything else, such as a number or a list, fails with an unclear message about `slice!`.
+- **A misspelled name is only an error when that line runs.** Fields of arguments with a declared type are checked earlier, when the program gets to the function.
+- **`if(...)` and `while(...)` don't report a condition that isn't `True` or `False` as clearly as `?` does.**
 - **`!` in front of a value needs something after it.** `x := !y` fails. Use `y.not?`.
 - **`&&` and `||` always work out both sides.**
 - **Setting an inherited slot fails, but `+=` changes it for everyone.** Set values in `init!`, see [Objects](language.md#objects).

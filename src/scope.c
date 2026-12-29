@@ -162,6 +162,19 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
     DONE;
 }
 
+// Only _forward calls this, so the mistake is in whoever called that
+static void check_known_str_bool(lk_obj_t *self, lk_scope_t *local) {
+    if (ARG(1) == VM->t_true)
+        DONE;
+
+    lk_scope_t *frame = local->caller->caller;
+
+    if (frame != NULL && frame->current != NULL)
+        VM->currinstr = frame->current;
+
+    lk_vm_raise_cstr(VM, "Unknown word %s", LK_STRING(ARG(0)));
+}
+
 // Others can't ask for these with a dot, since they would show where a scope came from
 static void check_bare(lk_scope_t *local, const char *name) {
     if (!local->is_bare)
@@ -266,6 +279,7 @@ void lk_scope_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(global, "require", require_scope_str, str, NULL);
     lk_obj_set_cfunc_lk(global, "require", require_scope_str_str, str, str, NULL);
     lk_obj_set_cfunc_lk(global, "RESOURCE", RESOURCE_scope, NULL);
+    lk_obj_set_cfunc_lk(global, "_check_known", check_known_str_bool, str, vm->t_bool, NULL);
 }
 
 // Nothing is around it, so code inside can only use what's added to it

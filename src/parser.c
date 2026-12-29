@@ -290,6 +290,9 @@ static lk_prec_t *shiftreduce(lk_parser_t *self, lk_instr_t *op) {
                 arg = lk_instr_new_func(self, arg);
             }
             arg = lk_instr_new_arglist(self, arg);
+
+            // Errors show this line, and the arguments can end much later
+            arg->line = top->line;
             (top->next = arg)->prev = top;
         gotarg:
             while (last->next != NULL)
@@ -950,6 +953,7 @@ static READFUNC(readobj) {
 
                     while (obj->next != NULL)
                         obj = obj->next;
+                    args->line = obj->line;
                     (obj->next = args)->prev = obj;
 
                     if (obj->type == LK_INSTRTYPE_SCOPEMSG)
@@ -1182,6 +1186,7 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
                     lk_instr_t *op = add->prev;
                     lk_instr_t *a = LK_INSTR(add->v), *b = LK_INSTR(args->v);
 
+                    args->line = add->line;
                     (op->next = args)->prev = op;
 
                     while (a->next != NULL)

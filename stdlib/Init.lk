@@ -411,7 +411,6 @@ Object.extend {
     # Default init function that never does anything.
     .init! := { | }
     .'~=' := ._retrieve('==')
-    .'?' := { args... | .toBoolean.'?'(*args) }
     .'!=' := { to | SELF == to ->not? }
     .new := { args... | new := .alloc; new.init!(*args); new }
     .nil? := False
@@ -742,14 +741,15 @@ Global._rescue : Function = { e |
         }
     }
 }
-Global._forward := {
+
+# Loads the library with the name, or raises an error if there's none
+Global._forward := { args... |
     libName := Mirror.of(SCOPE).caller.message
-    DynamicLibrary.paths.each { path |
+    is_loaded := DynamicLibrary.paths.any? { path |
         libDir := Directory.new(path)
         lkFile := libDir.fileNamed(libName ++ '.lk')
         lkFile.exists? ? {
             Global.include(lkFile.path)
-            return(Global._retrieve(libName))
         } ! {
             libDir.fileNamed(libName).exists? ? {
                 libDir.dirNamed(libName).filesWithExt('.lk').each { lkFile |
@@ -757,8 +757,11 @@ Global._forward := {
                         Global.include(lkFile.path)
                     }
                 }
-                return(Global._retrieve(libName))
             }
         }
+        Global._retrieve(libName).nil?.not?
     }
+    _check_known(libName, is_loaded)
+    library := Global._retrieve(libName)
+    args.size == 0 ? { library } ! { library(*args) }
 }

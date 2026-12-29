@@ -831,6 +831,15 @@ static void phrase_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(result);
 }
 
+// True and False have their own, so this is for everything else
+static void choose_obj(lk_obj_t *self, lk_scope_t *local) {
+    lk_str_t *result = lk_str_new(VM);
+
+    add_cstr(VEC(result), "What's before ? must be True or False, not ");
+    add_value(VEC(result), self);
+    raise_at(local, local->caller->current, result);
+}
+
 void lk_record_lib_init(lk_vm_t *vm) {
     lk_obj_t *record = vm->t_record, *limit = vm->t_limit, *obj = vm->t_obj, *f = vm->t_func, *str = vm->t_str;
     lk_obj_t *core = LK_OBJ(vm->core);
@@ -839,6 +848,7 @@ void lk_record_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(core, "one_of", one_of, (lk_obj_t *)-1);
     lk_obj_set_cfunc_lk(obj, "_maybe", maybe_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "_phrase", phrase_obj, NULL);
+    lk_obj_set_cfunc_lk(obj, "?", choose_obj, (lk_obj_t *)-1);
 
     lk_global_set("Record", record);
     lk_obj_set_cfunc_lk(record, "at", at_record, (lk_obj_t *)-1);

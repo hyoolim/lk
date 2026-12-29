@@ -236,7 +236,7 @@ x > 10 ? 'big' ! 'small'                    # => 'big'
 x < 10 ? 'small' ! { x < 20 ? 'medium' ! 'large' }   # => 'medium'
 ```
 
-- `?` takes `True` or `False`, and nothing else. For other values, ask a question first, such as `list.size > 0` or `name.nil?`.
+- `?` takes `True` or `False`, and nothing else. `5 ? 1 ! 2` is an error: `What's before ? must be True or False, not 5`. For other values, ask a question first, such as `list.size > 0` or `name.nil?`.
 - Only the chosen side runs. A side can be a value or a block.
 - Without `!`, a false condition gives `Nil`.
 
@@ -384,7 +384,14 @@ A method that doesn't exist is an error:
 Nil.nope            # Error: Nil has no nope
 ```
 
-**A misspelled name on its own is not.** Link looks for a library with that name, and goes on if there isn't one. So `totl` instead of `total` does nothing at first, and can cause a confusing error later. Code in a [sealed world](scopes.md#sealed-worlds) does get an error, `Unknown word totl`.
+So is a misspelled name on its own, at the line where it's used:
+
+```link
+total := 5
+totl + 1 # Error: Unknown word totl
+```
+
+Before that error, Link looks for a library with the name, see [Files and libraries](#files-and-libraries).
 
 An object can answer for names it doesn't have with `_forward`:
 

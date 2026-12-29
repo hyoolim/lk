@@ -45,7 +45,7 @@ found = 'here'
 found               # => 'here'
 ```
 
-`:=` and `=` mean the same after a type.
+`:=` and `=` mean the same after a type. Without the `?`, `Nil` is an error too, but a variable without a value yet, such as `lift : Number`, is `Nil`.
 
 ## Records
 

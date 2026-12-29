@@ -7,7 +7,7 @@ Link is in early development and changes often. This is what's missing or surpri
 - **A misspelled name is only an error when that line runs.** Fields of arguments with a declared type are checked earlier, when the program gets to the function. [`lk check`](check.md) finds most mistakes without running.
 - **`if(...)` and `while(...)` don't report a condition that isn't `True` or `False` as clearly as `?` does.**
 - **`&&` and `||` always work out both sides.**
-- **Setting an inherited slot fails, but `+=` changes it for everyone.** Set values in `init!`, see [Objects](language.md#objects).
+- **Changing an inherited list changes it for everyone, and so does adding a case to an inherited function with `+=`.** Set values in `init!`, see [Objects](language.md#objects).
 - **A multi-line comment can't be the first thing in a file**, since a first line with `#` is skipped.
 - **The result of a call can't be called right away.** Instead of `f(1)(2)`, write `g := f(1)` and `g(2)`.
 - **`break` only works in `loop`.**

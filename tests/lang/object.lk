@@ -36,8 +36,13 @@ o.n : Number := 1
 .test('a slot with a type', [error { o.n = 'x' }, o.n], ["n must be a Number, not 'x'", 1])
 o.n = 2
 .test('a value that fits', o.n, 2)
-o.n = Nil
-.test('no value', o.n, Nil)
+.test('no value', [error { o.n = Nil }, o.n], ['n must be a Number, not Nil', 2])
+.test('no value at first', error { o.m : Number := Nil }, 'm must be a Number, not Nil')
+o.later : Number
+.test('a value that comes later', [o.later, o.later = 3], [Nil, 3])
+o.maybe : Number? := 1
+o.maybe = Nil
+.test('a type with a ?', o.maybe, Nil)
 .test('= needs the slot', error { o.zork = 1 }, 'Cannot assign to undefined slot zork')
 .test('and not the one of a parent', error { B.new.do { SELF.zork = 1 } }, 'Cannot assign to undefined slot zork')
 

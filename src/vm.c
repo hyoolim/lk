@@ -549,7 +549,7 @@ static void call_cfunc(lk_vm_t *vm, lk_scope_t *self, lk_cfunc_t *cf, lk_scope_t
         }
 
         if (cf->cfunc.r1 == (lk_cfunc_r1_t *)lk_list_at_num || cf->cfunc.r1 == (lk_cfunc_r1_t *)lk_map_at)
-            lk_scope_set_last_read(args->returnto, recv, A(0));
+            lk_scope_set_last_read(args->returnto, recv, A(0), true);
 
         lk_scope_stack_push(args->returnto, result);
 
@@ -698,6 +698,11 @@ static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
                     continue;
                 }
 
+                // Every object has an init! that does nothing. It would hide that the one of the type needs more
+                if (mismatch != NULL && r == vm->t_obj && lk_func_is_link(LK_FUNC(mismatch)) &&
+                    vec_str_cmp_cstr(VEC(msgn), "init!") == 0)
+                    break;
+
                 args->type = LK_SCOPETYPE_RETURN;
                 args->scope = args;
                 args->receiver = recv;
@@ -715,7 +720,12 @@ static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
 
             // Leave the scope that was made for the arguments, since nothing gets called
             vm->currscope = self;
-            lk_scope_set_last_read(self, r, LK_OBJ(msgn));
+
+            // = doesn't change it for everyone either
+            if (!is_bare && r != recv && !LK_OBJ_ISFUNC(slotv) && lk_scope_is_update(self->next))
+                lk_vm_raise_cstr(vm, "Cannot assign to undefined slot %s", msgn);
+
+            lk_scope_set_last_read(self, r, LK_OBJ(msgn), false);
             lk_scope_stack_push(self, slotv);
             return self;
         }
@@ -760,6 +770,15 @@ static lk_scope_t *find_rescue(lk_vm_t *vm) {
             continue;
 
         lk_func_t *func = lk_func_match(LK_FUNC(rescue), args, args->self);
+
+        // One without arguments is for all of them
+        if (func == NULL && lk_func_takes(LK_FUNC(rescue), 0)) {
+            vec_clear(&args->stack);
+            func = lk_func_match(LK_FUNC(rescue), args, args->self);
+
+            if (func == NULL)
+                lk_scope_stack_push(args, LK_OBJ(vm->lasterr));
+        }
 
         if (func == NULL)
             continue;

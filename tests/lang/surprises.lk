@@ -75,5 +75,34 @@ in_folder := { read | folder := File.new('/tmp'); folder.open('r'); error { read
 here := IpAddress.new('127.0.0.1')
 port := 'A port is a number from 0 to 65535'
 .test('ports', [error { Socket.new.bind(here, 70000) }, error { Socket.new.connect(here, -1) }], [port, port])
+
+# Making objects
+Dog := Object.with { .init! := { .name | } }
+Puppy := Dog.with { .init! := { | .name := 'puppy' } }
+cases := 'No case of init! takes these arguments'
+.test('new without a name', [error { Dog.new }, error { Dog.with { }.new }, error { Dog.new('a', 'b') }, Dog.new('Rex').name, Puppy.new.name], [cases, cases, cases, 'Rex', 'puppy'])
+.test('new without init!', [Object.with { }.new.nil?, Map.new.size, List.new.size, Error.new.nil?], [False, 0, 0, False])
+
+# Characters of text
+.test('outside of text', ['ab'.at(5), 'ab'.at(-3), ''.at(0), ''.first, ''.last, ''.pop!, ''.shift!, ''.cap], [Nil, Nil, Nil, Nil, Nil, Nil, Nil, ''])
+.test('position in text', ['abc'.position('b'), 'abc'.position(0cb), 'abc'.position { c | c == 0cc }, 'abc'.position('x')], [1, 1, 2, Nil])
+.test('any?', ['abc'.any?('bc'), 'abc'.any?(0cb), 'abc'.any?('x')], [True, True, False])
+.test('a character at the ends', ['abc'.startsWith(0ca), 'abc'.startsWith(0cb), 'abc'.endsWith(0cc), 'abc'.endsWith(0cb), ''.startsWith(0ca), ''.endsWith(0ca)], [True, False, True, False, False, False])
+.test('repeat', [error { 'ab' ** -1 }, error { [1] ** -1 }, 'ab' ** 0], ['Cannot repeat something less than 0 times', 'Cannot repeat something less than 0 times', ''])
+
+# Rescuing
+saved := { block | rescue { | 'saved' }; block() }
+.test('a rescue without arguments', [saved { raise('x') }, saved { Nil.zork }, saved { 5 }], ['saved', 'saved', 5])
+.test('a rescue with two arguments', error { rescue { a, b | 1 } }, 'A rescue takes the error or nothing')
+
+# Lists
+.test('remove! what is not there', [error { [1, 2].remove!(9) }, error { [1, 2].remove!(-3) }, [1, 2].remove!(-1)], ["Cannot remove an item that isn't there", "Cannot remove an item that isn't there", [1]])
+
+# Numbers
+.test('rounds the same', [2.5.toString(0, 0), 3.5.toString(0, 0), -2.5.toString(0, 0), 0.125.toString(0, 2), 2.4.toString(0, 0), 3.14159.toString(0, 2)], ['3', '4', '-3', '0.13', '2', '3.14'])
+.test('nan', ['nan'.toNumber, '-nan'.toNumber], [Nil, Nil])
+
+# Ranges
+.test('ranges', [1.to(3) == 1.to(3), 1.to(3) == 1.to(4), 1.to(5, 2) == 1.to(5, 2), 1.to(5, 2) == 1.to(5, 4), 1.to(3) != 1.to(3), 1.to(3) == [1, 2, 3], 1.to(3).in?([1.to(3)])], [True, False, True, False, False, False, True])
 .finish
 }

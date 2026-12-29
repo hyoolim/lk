@@ -19,15 +19,14 @@ lk_char_t *lk_char_new(lk_vm_t *vm, uint32_t data) {
 
 // update
 // Same as numbers, characters can be shared by many slots
-static lk_obj_t *replace_char(lk_obj_t *self, lk_scope_t *local, uint32_t data) {
-    lk_obj_t *new = lk_obj_clone(self);
+static lk_obj_t *replace_char(lk_obj_t *self, lk_scope_t *local, lk_obj_t *new) {
+    if (!lk_scope_replace_last_read(local->caller, new))
+        lk_vm_raise_cstr(VM, "Cannot change a value that isn't in a variable, a field, a list or a map");
 
-    CHAR(new) = data;
-    lk_scope_replace_last_read(local->caller, self, new);
     return new;
 }
 
-static lk_obj_t *move_char(lk_obj_t *self, lk_scope_t *local, int64_t by) {
+static lk_obj_t *move_char(lk_obj_t *self, int64_t by) {
     int64_t data = CHAR(self) + by;
 
     // Text only has room for one byte each
@@ -37,19 +36,30 @@ static lk_obj_t *move_char(lk_obj_t *self, lk_scope_t *local, int64_t by) {
     if (data < 0)
         lk_vm_raise_cstr(VM, "Will underflow");
 
-    return replace_char(self, local, (uint32_t)data);
+    lk_obj_t *new = lk_obj_clone(self);
+
+    CHAR(new) = (uint32_t)data;
+    return new;
+}
+
+static void add_ch_num(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(move_char(self, CSIZE(ARG(0))));
+}
+
+static void subtract_ch_num(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(move_char(self, -(int64_t)CSIZE(ARG(0))));
 }
 
 static void addB_ch_num(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(move_char(self, local, CSIZE(ARG(0))));
+    RETURN(replace_char(self, local, move_char(self, CSIZE(ARG(0)))));
 }
 
 static void subtractB_ch_ch(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(move_char(self, local, -(int64_t)CHAR(ARG(0))));
+    RETURN(replace_char(self, local, move_char(self, -(int64_t)CHAR(ARG(0)))));
 }
 
 static void subtractB_ch_num(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(move_char(self, local, -(int64_t)CSIZE(ARG(0))));
+    RETURN(replace_char(self, local, move_char(self, -(int64_t)CSIZE(ARG(0)))));
 }
 
 // info
@@ -74,6 +84,8 @@ void lk_char_lib_init(lk_vm_t *vm) {
 
     // update
     lk_obj_set_cfunc_lk(ch, "-", subtract_ch_ch, ch, NULL);
+    lk_obj_set_cfunc_lk(ch, "-", subtract_ch_num, num, NULL);
+    lk_obj_set_cfunc_lk(ch, "+", add_ch_num, num, NULL);
     lk_obj_set_cfunc_lk(ch, "+=", addB_ch_num, num, NULL);
     lk_obj_set_cfunc_lk(ch, "-=", subtractB_ch_ch, ch, NULL);
     lk_obj_set_cfunc_lk(ch, "-=", subtractB_ch_num, num, NULL);

@@ -78,7 +78,7 @@ A `Number` is either an `Integer`, which is exact up to 64 bits, or a `Float`. M
 | `succ` | One more |
 | `between?(min, max)` | Includes both ends |
 | `integer?`, `finite?`, `inf?` | |
-| `toString([width, decimals])` | With arguments, at least that wide and with that many decimals |
+| `toString([width, decimals])` | With arguments, at least that wide and rounded to that many decimals |
 | `with_commas([decimals])` | Text such as `'1,234.50'` |
 | `toNumber`, `toBoolean` | 0 counts as false |
 | `Integer.read(text)`, `Number.read(text)` | Reads a number, or raises an error |
@@ -129,18 +129,18 @@ A string is a [Sequence](#sequence) of characters, and can change.
 | Method | What it does |
 | --- | --- |
 | `size` | |
-| `at(position)` | The character there. Negative positions count from the end |
+| `at(position)` | The character there, or `Nil`. Negative positions count from the end |
 | `at(start, length)`, `slice(start, length)` | Part of the string |
 | `++`, `++=` | Joins. `++=` changes the string, for everyone who has it |
 | `**` | Repeats |
 | `%` | Splits into a list |
 | `each(separator[, max]) { part \| }` | Goes over the parts, splitting at most `max` times |
-| `find(what[, start])` | The position of a string, a character or anything in a `CharacterSet`, or `Nil` |
+| `find(what[, start])` | The position of a string, a character or anything in a `CharacterSet`, or `Nil`. `position(what)` is the same without a start |
 | `has?(what)`, `count(what)` | Whether it's in there, and how often |
 | `before(separator)`, `after(separator)` | What's in front of or behind the first one. Without one, everything and nothing |
 | `words`, `lines` | A list of what's between spaces, or of the lines |
 | `format(values...)` | Puts each value in place of a `{}`. Needs single quotes, since [double quotes](language.md#values-in-text) have the values right in the text |
-| `startsWith(text)`, `endsWith(text)` | |
+| `startsWith(text)`, `endsWith(text)` | Also with a character |
 | `replace(from, to)`, `replace!` | Replaces all of them |
 | `trim`, `trimLeft`, `trimRight` and with `!` | Removes spaces, tabs and new lines |
 | `uc`, `lc`, `cap` and with `!` | Upper case, lower case, and only the first letter. For the letters a to z |
@@ -269,7 +269,7 @@ list                                # => [2, 9, 3, 4, 6]
 | --- | --- |
 | `set!(position, value)` | The same as `list(position) = value`. The list grows if it's too short, filled with `Nil` |
 | `set!(start, end, list)` | Replaces from the start up to, but not including, the end |
-| `insert!(position, value)`, `remove!(position)` | |
+| `insert!(position, value)`, `remove!(position)` | Removing an item that isn't there is an error |
 | `join([separator])` | One string from all of the items |
 | `flatten([levels])` | A list with the items of the lists in it |
 | `chunk(size)` | Lists of that size. The last one can be shorter |
@@ -353,7 +353,7 @@ Set.new([1, 2]) == Set.new([2, 1])  # => True
 3.to(1, -1).toList                  # => [3, 2, 1]
 ```
 
-The step is only for numbers. The other end is included if a step lands on it.
+The step is only for numbers. The other end is included if a step lands on it. Two ranges are equal if both ends and the steps are.
 
 ## Comparable
 
@@ -528,7 +528,7 @@ Open a file before reading or writing. Doing either without that is an error, an
 | `create!` | Makes the folder, unless it's already there |
 | `work!` | Makes it the current folder of the program |
 
-A folder that doesn't exist looks empty.
+A folder that doesn't exist looks empty. One that can't be opened, such as a file, is an error.
 
 ## Pipe
 

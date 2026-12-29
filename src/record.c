@@ -979,8 +979,7 @@ static void is_same_record_obj(lk_obj_t *self, lk_scope_t *local) {
 static void replace_read_record_obj(lk_obj_t *self, lk_scope_t *local) {
     lk_scope_t *function = local->caller;
 
-    if (function->world != NULL || function->caller == NULL ||
-        !lk_scope_replace_last_read(function->caller, self, ARG(0)))
+    if (function->world != NULL || function->caller == NULL || !lk_scope_replace_last_read(function->caller, ARG(0)))
         lk_vm_raise_cstr(VM, "Cannot assign the result without a variable");
 
     RETURN(ARG(0));

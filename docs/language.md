@@ -97,7 +97,7 @@ three.push!(3)
 one                 # => [1, 2]
 ```
 
-With numbers, `+=` and the others give the name a new number and leave other names alone.
+With numbers, `+=` and the others give the name a new number and leave other names alone. They need something to change, such as a variable, a field or an item, so `5 += 1` is an error.
 
 ## Operators
 
@@ -187,7 +187,7 @@ longer := { x ---
 longer(1)           # => 4
 ```
 
-- The value of the last expression is returned. `return(value)` returns early, also from inside a block such as the one given to `each`.
+- The value of the last expression is returned. `return(value)` returns early, also from inside a block such as the one given to `each`. To return several values, return a list.
 - `leave` ends the block it's in, without a value.
 - A function without arguments can be written as `{ | ... }` or `{ ... }`.
 - `name...` as the last argument collects the rest in a list.
@@ -337,6 +337,7 @@ half(5)             # => 'cannot halve that: odd number'
 
 - After an error, the block with the `rescue` ends and returns what the rescue returned. The program goes on after it.
 - An error goes outwards until something rescues it. An error inside a `rescue` goes to the one outside.
+- `rescue { | 'saved' }`, without an argument, is for every error too.
 - A block has one `rescue`. A second one replaces the first.
 - There's no `finally`.
 
@@ -386,9 +387,10 @@ What an object has is called a slot, and holds either a value or a function. `=`
 Shared := Object.with { .count := 0 }
 one := Shared.new
 one.count = 5       # Error: Cannot assign to undefined slot count
+one.count += 5      # The same error
 ```
 
-Set values that belong to each object in `init!`. This matters even more for `+=` and for lists, since those do reach the parent and change the value for everyone:
+Set values that belong to each object in `init!`. This matters even more for lists, since `push!` and others do reach the one of the parent and change it for everyone:
 
 ```link
 Counter := Object.with {
@@ -401,6 +403,8 @@ a.up
 a.count             # => 1
 b.count             # => 0
 ```
+
+`new` needs the arguments that `init!` takes, so `Dog.new` without a name is an error.
 
 | To | Write |
 | --- | --- |

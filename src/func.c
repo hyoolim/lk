@@ -117,7 +117,7 @@ static void add_f_f(lk_obj_t *self, lk_scope_t *local) {
 static void addB_f_f(lk_obj_t *self, lk_scope_t *local) {
     lk_gfunc_t *new = lk_func_combine(LK_FUNC(self), LK_FUNC(ARG(0)));
 
-    if (!lk_scope_replace_last_read(local->caller, self, LK_OBJ(new)))
+    if (!lk_scope_replace_last_read(local->caller, LK_OBJ(new)))
         lk_vm_raise_cstr(VM, "Cannot add to the function without a slot");
 
     RETURN(new);
@@ -277,6 +277,16 @@ static bool has_code(lk_func_t *self) {
     return LK_OBJ_ISLFUNC(LK_OBJ(self)) && LK_LFUNC(self)->scope != NULL;
 }
 
+// If any of it is written in Link
+bool lk_func_is_link(lk_func_t *self) {
+    if (LK_OBJ_ISGFUNC(LK_OBJ(self))) {
+        VEC_EACH_PTR(LK_GFUNC(self)->funcs, i, f, if (lk_func_is_link(f)) return true);
+        return false;
+    }
+
+    return LK_OBJ_ISLFUNC(LK_OBJ(self));
+}
+
 lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other) {
     lk_vm_t *vm = LK_VM(self);
     int other_dist = get_total_distance(other);
@@ -392,6 +402,16 @@ static void bind_arg(lk_obj_t *recv, lk_scope_t *args, lk_sig_t *sig, lk_obj_t *
     lk_obj_t *type = sig->check != NULL ? get_value_type(sig->check) : NULL;
 
     lk_obj_setslot(sig->isself ? recv : LK_OBJ(args), LK_OBJ(sig->name), type != NULL ? type : sig->check, arg);
+}
+
+// If a case has room for that many arguments, whatever they are
+bool lk_func_takes(lk_func_t *self, int count) {
+    if (LK_OBJ_ISGFUNC(LK_OBJ(self))) {
+        VEC_EACH_PTR(LK_GFUNC(self)->funcs, i, f, if (lk_func_takes(f, count)) return true);
+        return false;
+    }
+
+    return self->cf.minargc <= count && count <= self->cf.maxargc;
 }
 
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {

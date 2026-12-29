@@ -129,6 +129,9 @@ static void require_scope_str_str(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void rescue_scope_f(lk_obj_t *self, lk_scope_t *local) {
+    if (!lk_func_takes(LK_FUNC(ARG(0)), 0) && !lk_func_takes(LK_FUNC(ARG(0)), 1))
+        lk_vm_raise_cstr(VM, "A rescue takes the error or nothing");
+
     RETURN(lk_obj_get_value_from_slot(self, lk_obj_setslot(self, LK_OBJ(VM->str_rescue), VM->t_func, ARG(0))));
 }
 
@@ -161,6 +164,9 @@ static void retry_scope(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void return_scope(lk_obj_t *self, lk_scope_t *local) {
+    if (local->argc > 1)
+        lk_vm_raise_cstr(VM, "Cannot return more than one value, use a list for that");
+
     lk_scope_t *f = SCOPE;
 
     for (;; f = f->parent) {
@@ -324,6 +330,7 @@ lk_scope_t *lk_scope_new_world(lk_vm_t *vm) {
 static void clear_last_read(lk_scope_t *self) {
     self->last_read.owner = self->last_read.key = NULL;
     self->last_read.update = NULL;
+    self->last_read.is_call = self->last_read.is_item = false;
 }
 
 // create a new scope based on the current one set in vm
@@ -431,16 +438,18 @@ lk_obj_t *lk_scope_find_hook(lk_scope_t *self, lk_scope_t *args, lk_str_t *hook)
     return owner;
 }
 
-void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key) {
+void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key, bool is_item) {
     // Not using lk_obj_add_ref, since a scope that it touches is never recycled. The owner can only be
     // a scope that's still running, or one that was pushed on the stack and so is already excluded
     self->last_read.owner = owner;
     self->last_read.key = key;
-    self->last_read.update = NULL;
+    self->last_read.update = lk_scope_is_update(self->next) ? self->next : NULL;
+    self->last_read.is_call = false;
+    self->last_read.is_item = is_item;
 }
 
 // One of +=, -= and so on, but not one that compares
-static bool is_update(lk_instr_t *instr) {
+bool lk_scope_is_update(lk_instr_t *instr) {
     if (instr == NULL || instr->type != LK_INSTRTYPE_APPLYMSG)
         return false;
 
@@ -455,7 +464,7 @@ static bool is_update(lk_instr_t *instr) {
 
 // For p(0) += 1, when at of p isn't the one of a list or a map. The arguments are kept to call set! with them
 void lk_scope_set_last_call(lk_scope_t *self, lk_obj_t *owner, lk_str_t *name, lk_scope_t *args) {
-    if (!is_update(self->next))
+    if (!lk_scope_is_update(self->next))
         return;
 
     if (!VEC_ISINIT(&args->stack) || VEC_COUNT(&args->stack) == 0 || vec_str_cmp_cstr(VEC(name), "at") != 0) {
@@ -472,40 +481,45 @@ void lk_scope_set_last_call(lk_scope_t *self, lk_obj_t *owner, lk_str_t *name, l
     self->last_read.owner = lk_obj_add_ref(LK_OBJ(self), owner);
     self->last_read.key = lk_obj_add_ref(LK_OBJ(self), key);
     self->last_read.update = self->next;
+    self->last_read.is_call = true;
+    self->last_read.is_item = false;
 }
 
 bool lk_scope_is_reserved(lk_str_t *name) {
     return vec_str_cmp_cstr(VEC(name), "SCOPE") == 0 || vec_str_cmp_cstr(VEC(name), "SELF") == 0;
 }
 
-// Returns false if old didn't come straight from a slot, list or map, like in 1 += 2
-bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *old, lk_obj_t *new) {
+// For the value that += read. Returns false if that didn't come straight from a slot, list or map, like in 1 += 2
+bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *new) {
     lk_vm_t *vm = LK_VM(self);
     lk_obj_t *owner = self->last_read.owner, *key = self->last_read.key;
 
-    if (owner == NULL)
+    // Something else can come after it, like 5 += 1
+    if (self->last_read.update == NULL || self->current == NULL || self->current->prev != self->last_read.update)
         return false;
 
-    if (self->last_read.update != NULL) {
-        // Something else can come after it, like 5 += 1
-        if (self->current == NULL || self->current->prev != self->last_read.update)
-            return false;
-
+    if (self->last_read.is_call) {
         clear_last_read(self);
-        return lk_vm_call_set(vm, owner, LK_LIST(key), new);
+
+        if (!lk_vm_call_set(vm, owner, LK_LIST(key), new))
+            lk_vm_raise_cstr(vm,
+                             lk_obj_get_value_by_cstr(owner, "set!") == NULL ? "Cannot find slot named set!"
+                                                                             : "No case of set! takes these arguments");
+
+        return true;
     }
 
-    // Look up again, since evaluating the arguments may have moved or changed what was read
-    if (LK_OBJ_ISTYPE(owner, vm->t_list) && LK_OBJ_ISTYPE(key, vm->t_num)) {
-        if (vec_ptr_get(VEC(owner), CSIZE(key)) != old)
-            return false;
+    // Evaluating the arguments may have moved or changed what was read, or taken items out of the list
+    if (self->last_read.is_item && LK_OBJ_ISTYPE(owner, vm->t_list)) {
+        if (vec_ptr_get(VEC(owner), CSIZE(key)) == NULL)
+            lk_vm_raise_cstr(vm, "Cannot change an item that isn't there anymore");
 
         lk_obj_check_change(owner);
         vec_ptr_set(VEC(owner), CSIZE(key), lk_obj_add_ref(owner, new));
         return true;
     }
 
-    if (LK_OBJ_ISTYPE(owner, vm->t_map) && lk_map_get(LK_MAP(owner), key) == old) {
+    if (self->last_read.is_item) {
         lk_obj_check_change(owner);
         lk_map_set(LK_MAP(owner), key, new);
         return true;
@@ -513,7 +527,7 @@ bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *old, lk_obj_t *new) 
 
     struct lk_slot *slot = lk_obj_getslot(owner, key);
 
-    if (slot == NULL || lk_obj_get_value_from_slot(owner, slot) != old)
+    if (slot == NULL)
         return false;
 
     if (lk_obj_is_frozen(owner))

@@ -97,7 +97,9 @@ static lk_obj_t *replace_num(lk_obj_t *self, lk_scope_t *local, num_t num) {
         NUM(new) = num;
     }
 
-    lk_scope_replace_last_read(local->caller, self, new);
+    if (!lk_scope_replace_last_read(local->caller, new))
+        lk_vm_raise_cstr(VM, "Cannot change a value that isn't in a variable, a field, a list or a map");
+
     return new;
 }
 
@@ -258,9 +260,15 @@ static void to_str_num_num_num(lk_obj_t *self, lk_scope_t *local) {
     if (width < -MOST || width > MOST || decimals > MOST)
         lk_vm_raise_cstr(VM, "Cannot write a number that wide");
 
+    // printf takes the even one of two that are equally near, but round goes away from 0
+    double number = CNUMBER(self), shift = pow(10, decimals), shifted = number * shift;
+
+    if (fabs(shifted) < 1LL << 53)
+        number = round(shifted) / shift;
+
     // The largest number has 309 digits, and then there's the sign, the dot and the end
     char cstr[2 * MOST + 312];
-    int length = snprintf(cstr, sizeof(cstr), "%*.*f", width, decimals, CNUMBER(self));
+    int length = snprintf(cstr, sizeof(cstr), "%*.*f", width, decimals, number);
     RETURN(lk_str_new_from_data(VM, cstr, length));
 }
 

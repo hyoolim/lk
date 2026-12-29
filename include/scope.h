@@ -22,7 +22,9 @@ struct lk_scope {
     struct {
         lk_obj_t *owner;    // Object with the slot, or a list or map
         lk_obj_t *key;      // Name of the slot, or where the item is
-        lk_instr_t *update; // The += after a call to an at written in Link, whose arguments are the key. Or NULL
+        lk_instr_t *update; // The += right after it, or NULL if something else comes next
+        bool is_call;       // From an at written in Link, whose arguments are the key
+        bool is_item;       // From a list or map, not from a slot of it
     } last_read;            // Where the last value came from, which is what += writes back to
     lk_map_t *given;        // Values that the program's own definitions get instead, or NULL
     int argc;
@@ -45,8 +47,9 @@ lk_obj_t *lk_scope_stack_pop(lk_scope_t *self);
 lk_obj_t *lk_scope_stack_peek(lk_scope_t *self);
 lk_obj_t *lk_scope_find_hook(lk_scope_t *self, lk_scope_t *args, lk_str_t *hook);
 void lk_scope_set_last_call(lk_scope_t *self, lk_obj_t *owner, lk_str_t *name, lk_scope_t *args);
-void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key);
+void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key, bool is_item);
 bool lk_scope_is_reserved(lk_str_t *name);
-bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *old, lk_obj_t *new);
+bool lk_scope_is_update(lk_instr_t *instr);
+bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *new);
 lk_list_t *lk_scope_stack_to_list(lk_scope_t *self);
 #endif

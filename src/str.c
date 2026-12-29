@@ -113,8 +113,9 @@ void lk_str_unescape(lk_str_t *self) {
 }
 
 // info
-lk_char_t *lk_str_at(lk_str_t *self, lk_num_t *at) {
-    return lk_char_new(VM, vec_str_get(VEC(self), CSIZE(at)));
+lk_obj_t *lk_str_at(lk_str_t *self, lk_num_t *at) {
+    uint8_t *c = vec_get(VEC(self), CSIZE(at));
+    return c != NULL ? LK_OBJ(lk_char_new(VM, *c)) : NIL;
 }
 
 lk_obj_t *lk_str_find_char_starting(lk_str_t *self, lk_char_t *pattern, lk_num_t *starting) {

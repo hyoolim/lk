@@ -77,6 +77,14 @@ static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *loca
     RETURN(v);
 }
 
+// x : Integer = Nil
+static void Ddeclare_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *local) {
+    if (ARG(2) == NIL && !lk_check_fits(NIL, ARG(1)))
+        lk_vm_raise_cstr(VM, "%s", lk_check_explain(VM, LK_STRING(ARG(0)), "", NULL, ARG(1), NIL));
+
+    GOTO(Ddefine_and_assignB_obj_str_obj_obj);
+}
+
 static void DassignB_obj_str_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_obj_assign(self, lk_obj_getslot(self, ARG(0)), LK_STRING(ARG(0)), ARG(1)));
 }
@@ -252,7 +260,7 @@ void lk_obj_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(obj, ".", Dself_obj, NULL);
     lk_obj_set_cfunc_lk(obj, ":", Ddefine_obj_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(obj, ":=", Ddefine_and_assignB_obj_str_obj, str, obj, NULL);
-    lk_obj_set_cfunc_lk(obj, ":=", Ddefine_and_assignB_obj_str_obj_obj, str, obj, obj, NULL);
+    lk_obj_set_cfunc_lk(obj, ":=", Ddeclare_and_assignB_obj_str_obj_obj, str, obj, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "=", DassignB_obj_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "_id", Did_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "==", eq_obj_obj, obj, NULL);
@@ -540,6 +548,13 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
     }
 }
 
+// A variable is Nil until it gets a value, but it can only go back to that if its type has a ?
+static void check_nil(lk_obj_t *self, struct lk_slot *slot, lk_str_t *k) {
+    if (!LK_OBJ_ISINSTANCE(self) && LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ &&
+        !lk_check_fits(NIL, slot->check))
+        lk_vm_raise_cstr(VM, "%s", lk_check_explain(VM, k, "", NULL, slot->check, NIL));
+}
+
 lk_obj_t *lk_obj_assign(lk_obj_t *self, struct lk_slot *slot, lk_str_t *k, lk_obj_t *v) {
     if (slot == NULL && LK_OBJ_ISINSTANCE(self))
         lk_record_raise_no_field(self, k);
@@ -552,6 +567,9 @@ lk_obj_t *lk_obj_assign(lk_obj_t *self, struct lk_slot *slot, lk_str_t *k, lk_ob
 
     if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY))
         lk_vm_raise_cstr(VM, "Cannot assign to readonly slot %s", k);
+
+    if (v == NIL)
+        check_nil(self, slot, k);
 
     lk_obj_set_value_on_slot(self, slot, v);
     v = lk_obj_get_value_from_slot(self, slot);

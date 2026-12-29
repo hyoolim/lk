@@ -19,7 +19,7 @@ void lk_str_set_range_str(lk_str_t *self, lk_num_t *from, lk_num_t *to, lk_str_t
 void lk_str_unescape(lk_str_t *self);
 
 // info
-lk_char_t *lk_str_at(lk_str_t *self, lk_num_t *at);
+lk_obj_t *lk_str_at(lk_str_t *self, lk_num_t *at);
 lk_obj_t *lk_str_find_char_starting(lk_str_t *self, lk_char_t *pattern, lk_num_t *starting);
 lk_obj_t *lk_str_find_charset_starting(lk_str_t *self, lk_charset_t *pattern, lk_num_t *starting);
 lk_obj_t *lk_str_find_str_starting(lk_str_t *self, lk_str_t *pattern, lk_num_t *starting);

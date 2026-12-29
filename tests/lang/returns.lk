@@ -9,8 +9,8 @@ early := { | return(1); 2 }
 .test('return', early, 1)
 empty := { | return; 2 }
 .test('return without a value', empty, Nil)
-several := { | return(1, 2, 3); 4 }
-.test('return many gives the last', several, 3)
+several := { | rescue { e | e.message }; return(1, 2, 3); 4 }
+.test('return many', several, 'Cannot return more than one value, use a list for that')
 in_args := { | [1, return(5), 2]; 6 }
 .test('return in a list', in_args, 5)
 in_call := { | early(return(7)); 8 }

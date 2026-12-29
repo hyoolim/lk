@@ -87,6 +87,10 @@ lk_list_t *lk_dir_items(lk_obj_t *self) {
     struct dirent *entry;
     struct stat info;
 
+    // Only one that doesn't exist looks empty
+    if (dd == NULL && errno != ENOENT)
+        lk_vm_raise_errno(VM);
+
     while (dd != NULL) {
         errno = 0;
 

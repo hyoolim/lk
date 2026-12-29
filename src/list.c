@@ -47,6 +47,9 @@ void lk_list_insert_num_obj(lk_list_t *self, lk_num_t *index, lk_obj_t *value) {
 
 void lk_list_remove_num(lk_list_t *self, lk_num_t *index) {
     lk_obj_check_change(LK_OBJ(self));
+    if (vec_ptr_get(VEC(self), CSIZE(index)) == NULL)
+        lk_vm_raise_cstr(VM, "Cannot remove an item that isn't there");
+
     vec_ptr_remove(VEC(self), CSIZE(index));
 }
 

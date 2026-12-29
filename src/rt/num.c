@@ -59,8 +59,8 @@ static num_type_t new_from_cstr(const char *cstr, num_t *res) {
     if (is_negative)
         c++;
 
-    if (strcmp(c, "inf") == 0 || strcmp(cstr, "nan") == 0) {
-        *res = num_from_double(*c == 'n' ? (double)NAN : is_negative ? -INFINITY : INFINITY);
+    if (strcmp(c, "inf") == 0) {
+        *res = num_from_double(is_negative ? -INFINITY : INFINITY);
         return NUM_TYPE_DOUBLE;
     }
 

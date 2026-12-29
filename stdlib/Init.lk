@@ -79,7 +79,8 @@ Comparable.extend {
 Map.extend {
 
     # Fills the map from a list of lists with a key and a value.
-    .init! := { pairs : List |
+    .init! := { | }
+    .init! += { pairs : List |
         pairs.each { pair |
             pair.size == 2 ? Nil ! { raise('A map is made from lists with a key and a value') }
             .set!(pair.at(0), pair.at(1))
@@ -310,7 +311,8 @@ ENV.extend {
 
 # Error
 Error.extend {
-    .init! := { .message : String | }
+    .init! := { | }
+    .init! += { .message : String | }
     .toString := { | .message.toString }
 }
 MessageError.extend {
@@ -408,6 +410,7 @@ Sequence.extend {
     # Inserts the value argument to the end of the list.
     .push! := { value | .set!(.size, value); SELF }
     .'**' := { size : Integer |
+        size < 0 ? { raise('Cannot repeat something less than 0 times') }
         size == 0 ? return(.clone.clear!)
         2.to(size).reduce(.clone) { a, v | a ++= SELF }
     }
@@ -655,6 +658,13 @@ Range.extend {
         }
     }
     .init! := { .from, .to | }
+
+    # Returns true if both have the same ends and steps, false otherwise.
+    .'==' := { other : Range |
+        parts := { range | ['from', 'to', 'step'].map { name | range._retrieve(name) } }
+        SELF ~= other ? True ! { parts(SELF) == parts(other) }
+    }
+    .'==' += { other | False }
     .init! += { from, to, step |
         step == 0 ? { raise('The step of a range cannot be 0') }
         .init!(from, to)
@@ -852,7 +862,7 @@ String.extend {
     .cap := { args... | .clone.cap!(*args) }
 
     # Capitalizes the first letter of the string.
-    .cap! := { | c := .at(0); c.between?(0ca, 0cz) ? { .set!(0, c + (0cA - 0ca)) }; SELF }
+    .cap! := { | c := .at(0) ||| 0c ; c.between?(0ca, 0cz) ? { .set!(0, c + (0cA - 0ca)) }; SELF }
 
     # Returns a list of strings separated by the delim argument.
     .'%' := { delim |
@@ -873,7 +883,8 @@ String.extend {
             i = i.succ
         }
     }
-    .endsWith := { suffix | suffix.size > .size ? False ! { suffix == .offset(.size - suffix.size) } }
+    .endsWith := { suffix : Character | .at(-1) == suffix }
+    .endsWith += { suffix | suffix.size > .size ? False ! { suffix == .offset(.size - suffix.size) } }
 
     # Returns the position of the first one, or Nil.
     .find += { what : String | .find(what, 0) }
@@ -927,7 +938,10 @@ String.extend {
     # Replaces all the occurences of from argument in the string
     # with to argument.
     .replace! := { from, to | text := .replace(from, to); .clear!; SELF ++= text; SELF }
-    .startsWith := { prefix | prefix == .at(0, prefix.size) }
+    .position := { what : String | .find(what, 0) }
+    .any? := { what : String | .has?(what) }
+    .startsWith := { prefix : Character | .at(0) == prefix }
+    .startsWith += { prefix | prefix == .at(0, prefix.size) }
     .toCode := { | "'" ++ SELF ++ "'" }
 
     # Returns itself.
@@ -1292,7 +1306,7 @@ Global._forward := { args... |
         lkFile.exists? ? {
             Global.include(lkFile.path)
         } ! {
-            libDir.fileNamed(libName).exists? ? {
+            libDir.fileNamed(libName).directory? ? {
                 libDir.dirNamed(libName).filesWithExt('.lk').each { lkFile |
                     lkFile.name != 'blueprint.lk' ? {
                         Global.include(lkFile.path)

@@ -1,0 +1,52 @@
+#ifndef LK_RECORD_H
+#define LK_RECORD_H
+#include "types.h"
+
+// type
+struct lk_field {
+    lk_str_t *name;
+    lk_obj_t *check;   // What a value has to be, or NULL until it's looked up
+    lk_instr_t *type;  // Where the type is named
+    lk_instr_t *first; // Code for the default, or NULL without one
+    bool is_optional;
+};
+
+// Only on declared types, not on the records made from them
+struct lk_shape {
+    struct lk_field *fields;
+    int field_count;
+    lk_lfunc_t *block; // What's between the braces of the declaration
+    vec_t *pending;    // Code that uses names it doesn't have yet, checked when it closes
+    bool is_closed;    // No more methods, set once something is made from it
+};
+struct lk_record {
+    struct lk_common o;
+    struct lk_shape *shape;
+};
+
+// Accepts fewer values than a type does, like Date? or one_of('a', 'b')
+struct lk_limit {
+    struct lk_common o;
+    lk_obj_t *base;    // Accepts this and Nil, or NULL for a limit with values
+    lk_list_t *values; // Accepts only these
+};
+
+// ext map
+void lk_record_type_init(lk_vm_t *vm);
+void lk_record_lib_init(lk_vm_t *vm);
+
+// update
+void lk_record_close(lk_obj_t *type);
+void lk_record_check_func(lk_lfunc_t *func);
+noreturn void lk_record_raise_no_field(lk_obj_t *self, lk_str_t *name);
+
+// info
+bool lk_check_fits(lk_obj_t *v, lk_obj_t *check);
+int lk_check_distance(lk_obj_t *check);
+lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t *owner, lk_obj_t *check, lk_obj_t *v);
+#define LK_OBJ_ISRECORD(self) ((self)->o.view->free_func == LK_VM(self)->t_record->o.view->free_func)
+#define LK_OBJ_ISDECLARED(self) (LK_OBJ_ISRECORD(self) && LK_RECORD(self)->shape != NULL)
+#define LK_OBJ_ISINSTANCE(self) \
+    (LK_OBJ_ISRECORD(self) && LK_RECORD(self)->shape == NULL && LK_OBJ(self) != LK_VM(self)->t_record)
+#define LK_OBJ_ISLIMIT(self) ((self)->o.view->mark_func == LK_VM(self)->t_limit->o.view->mark_func)
+#endif

@@ -106,13 +106,21 @@ static void alloc_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(result);
 }
 
+// Records only have the fields of their type
+static void check_open(lk_obj_t *self) {
+    if (LK_OBJ_ISINSTANCE(self))
+        lk_vm_raise_cstr(VM, "Cannot change which fields a record has");
+}
+
 static void also_obj_obj(lk_obj_t *self, lk_scope_t *local) {
+    check_open(self);
     lk_obj_extend(self, ARG(0));
     RETURN(self);
 }
 
 static void ancestor_obj_obj(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(LK_OBJ_ISTYPE(self, ARG(0)) ? VM->t_true : VM->t_false);
+    bool is_type = LK_OBJ_ISLIMIT(ARG(0)) ? lk_check_fits(self, ARG(0)) : LK_OBJ_ISTYPE(self, ARG(0));
+    RETURN(is_type ? VM->t_true : VM->t_false);
 }
 
 static void ancestors_obj(lk_obj_t *self, lk_scope_t *local) {
@@ -145,11 +153,15 @@ static void do_obj_f(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void import_obj_obj(lk_obj_t *self, lk_scope_t *local) {
+    check_open(self);
     lk_obj_copy_slots(self, ARG(0));
     RETURN(self);
 }
 
 static void as_obj_obj(lk_obj_t *self, lk_scope_t *local) {
+    if (LK_OBJ_ISRECORD(self) || LK_OBJ_ISRECORD(ARG(0)))
+        lk_vm_raise_cstr(VM, "A record cannot become another type");
+
     lk_obj_t *result = lk_obj_alloc(ARG(0));
 
     if (result->o.slots != NULL) {
@@ -391,6 +403,12 @@ void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
 struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v) {
     struct lk_slot *slot = lk_obj_getslot(self, k);
 
+    if (slot == NULL && LK_OBJ_ISINSTANCE(self))
+        lk_record_raise_no_field(self, LK_STRING(k));
+
+    if (LK_OBJ_ISDECLARED(self) && LK_RECORD(self)->shape->is_closed)
+        lk_vm_raise_cstr(VM, "Cannot add %s to a type that's already in use", k);
+
     if (lk_obj_is_frozen(self))
         lk_vm_raise_cstr(
             VM, slot != NULL ? "Cannot change %s, which is frozen" : "Cannot define %s in something frozen", k);
@@ -408,7 +426,7 @@ struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_
             LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_READONLY);
 
             // What's frozen keeps the name that it has
-            if (!lk_obj_is_frozen(v))
+            if (!lk_obj_is_frozen(v) && !LK_OBJ_ISINSTANCE(v))
                 lk_obj_setslot(v, LK_OBJ(LK_VM(self)->str_type), LK_OBJ(LK_VM(self)->t_str), LK_OBJ(k));
         }
     }
@@ -433,7 +451,8 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
     if (v == NULL)
         v = vm->t_nil;
 
-    if (v == vm->t_nil || LK_OBJ_ISTYPE(v, slot->check)) {
+    // A variable is Nil until it gets a value, but every field of a record has one
+    if ((v == vm->t_nil && !LK_OBJ_ISINSTANCE(self)) || lk_check_fits(v, slot->check)) {
         lk_obj_add_ref(self, v);
 
         // Another owner may have been marked already
@@ -450,11 +469,24 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
         }
 
     } else {
-        lk_vm_raise_cstr(vm, "Cannot assign a value of another type than what was declared");
+        lk_str_t *name = vm->str_type, *owner = NULL;
+
+        HT_EACH(self->o.slots, i, {
+            if (LK_SLOT(HT_ITEM_VALUEPTR(i)) == slot)
+                name = LK_STRING(i->key);
+        });
+
+        if (LK_OBJ_ISINSTANCE(self))
+            owner = LK_STRING(lk_obj_get_value_by_cstr(lk_obj_parent(self), "_CLASS"));
+
+        lk_vm_raise_cstr(vm, "%s", lk_check_explain(vm, name, " of ", owner, slot->check, v));
     }
 }
 
 lk_obj_t *lk_obj_assign(lk_obj_t *self, struct lk_slot *slot, lk_str_t *k, lk_obj_t *v) {
+    if (slot == NULL && LK_OBJ_ISINSTANCE(self))
+        lk_record_raise_no_field(self, k);
+
     if (slot == NULL)
         lk_vm_raise_cstr(VM, "Cannot assign to undefined slot %s", k);
 
@@ -467,7 +499,8 @@ lk_obj_t *lk_obj_assign(lk_obj_t *self, struct lk_slot *slot, lk_str_t *k, lk_ob
     lk_obj_set_value_on_slot(self, slot, v);
     v = lk_obj_get_value_from_slot(self, slot);
 
-    if (LK_OBJ_ISFUNC(v)) {
+    // A function in a field is a value like any other, and only runs when it's called
+    if (LK_OBJ_ISFUNC(v) && !LK_OBJ_ISINSTANCE(self)) {
         LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_AUTOSEND);
         SETOPT(LK_FUNC(v)->cf.opts, LK_FUNCOASSIGNED);
     }

@@ -1,0 +1,211 @@
+include('tester.lk')
+
+# Setup code can put its own types in a world
+Money := type { cents : Integer }
+Money.extend {
+    .'+' := { other : Money | Money { cents = .cents + other.cents } }
+    .'<=>' := { other : Money | .cents <=> other.cents }
+    .also(Comparable)
+    .read := { text : String |
+        amount := text.toNumber
+        amount.nil? ? { raise('Enter an amount, such as 4.50') }
+        Money { cents = (amount * 100).round }
+    }
+}
+
+Tester.new('Type').do {
+attempt := { block | rescue { e | e.message }; block(); 'no error' }
+
+Player := type { x : Number, y : Number = 160 }
+bee := Player { x = 0 }
+.test('field', bee.x, 0)
+.test('default', bee.y, 160)
+.test('is?', bee.is?(Player) && bee.is?(Record), True)
+.test('is? another type', bee.is?(Money), False)
+bee.y += 5
+bee.x = 1.5
+.test('fields can change', bee.toString, 'Player { x = 1.5, y = 165 }')
+.test('name of the type', Player.toString, 'Player')
+
+# Making one
+x := 9
+.test('a value sees what is around the record', Player { x = x, y = x + 1 } .toString, 'Player { x = 9, y = 10 }')
+in_function := { x | Player { x = x } }
+.test('also in a function', in_function(3).x, 3)
+.test('missing field', attempt { Player { y = 1 } }, 'Player needs x')
+.test('missing fields', attempt { pair := type { a : Number, b : Number }; pair { } }, 'Record needs a, b')
+.test('unknown field', attempt { Player { x = 1, speed = 1 } }, 'Player has no speed. It has x, y')
+.test('wrong type', attempt { Player { x = 'a' } }, "x of Player must be a Number, not 'a'")
+.test('Nil', attempt { Player { x = Nil } }, 'x of Player must be a Number, not Nil')
+.test('no names', attempt { Player(1, 2) }, 'Player is made with its fields by name, such as { x = 1 }')
+.test('new', attempt { Player.new }, 'Player is made with its fields by name, such as { x = 1 }')
+.test('field twice', attempt { Player { x = 1, x = 2 } }, 'x is given twice')
+.test('define', attempt { Player { x := 1 } }, 'Fields are given by name, such as x = 1')
+Empty := type { }
+.test('no fields', Empty { } == Empty { }, True)
+
+# Fields are fixed
+.test('misspelled field', attempt { | bee.yy }, 'Player has no yy. Did you mean y?')
+.test('misspelled field in =', attempt { | bee.yy = 1 }, 'Player has no yy. Did you mean y?')
+.test('new field', attempt { | bee.speed := 1 }, 'Player has no speed. It has x, y')
+.test('=', attempt { | bee.y = 'high' }, "y of Player must be a Number, not 'high'")
+.test('= Nil', attempt { | bee.y = Nil }, 'y of Player must be a Number, not Nil')
+.test('+=', attempt { | bee.y += 0.5; bee.y = [1] }, 'y of Player must be a Number, not a List')
+.test('also', attempt { | bee.also(Comparable) }, 'Cannot change which fields a record has')
+.test('import', attempt { | bee.import(Object.new) }, 'Cannot change which fields a record has')
+.test('as', attempt { | Object.new.as(Player) }, 'A record cannot become another type')
+.test('nothing changed', bee.toString, 'Player { x = 1.5, y = 165.5 }')
+
+# Copies
+copy := bee.clone
+copy.x = 7
+.test('clone', [bee.x, copy.x], [1.5, 7])
+.test('with', copy.with { y = 0 } .toString, 'Player { x = 7, y = 0 }')
+.test('with leaves the original alone', copy.y, 165.5)
+.test('with needs the fields to exist', attempt { | copy.with { z = 0 } }, 'Player has no z. It has x, y')
+.test('ancestors', copy.ancestors.at(1) == Player && (copy.clone.x == 7), True)
+Bag := type { items : List = [] }
+one := Bag { }
+one.items.push!(1)
+.test('defaults are not shared', Bag { } .items.size, 0)
+
+# Equality
+.test('== with the same fields', Player { x = 1 } == Player { x = 1 }, True)
+.test('== with other fields', Player { x = 1 } == Player { x = 2 }, False)
+Point := type { x : Number, y : Number }
+.test('== with another type', Player { x = 1, y = 1 } == Point { x = 1, y = 1 }, False)
+.test('== with something else', bee == 5 || (bee == Nil), False)
+.test('!=', bee != bee.clone, False)
+.test('== of types', Player == Player && (Player != Point), True)
+.test('found in a list', [Point { x = 1, y = 2 }].has?(Point { x = 1, y = 2 }), True)
+
+# Nil and choices
+Color := one_of('red', 'green')
+Node := type { color : Color, next : Node? }
+leaf := Node { color = 'red' }
+.test('Nil for what can be Nil', leaf.next, Nil)
+.test('a type in its own field', Node { color = 'green', next = leaf } .next.color, 'red')
+.test('== with Nil', leaf == Node { color = 'red' } && (leaf != Node { color = 'red', next = leaf }), True)
+.test('one_of', attempt { | leaf.color = 'blue' }, "color of Node must be one of 'red', 'green', not 'blue'")
+.test('? with another type', attempt { | leaf.next = 5 }, 'next of Node must be a Node or Nil, not 5')
+.test('Nil has no fields', attempt { | leaf.next.color }, 'Nil has no color')
+names := ['a', 'b']
+Letter := one_of(names)
+names.push!('c')
+Letter.values.push!('d')
+.test('choices stay the same', Letter.values, ['a', 'b'])
+.test('is? a choice', ['a'.is?(Letter), 'c'.is?(Letter)], [True, False])
+.test('no choices', attempt { | one_of([]) }, 'one_of needs values to choose from')
+
+# Variables
+lift : Number := 8
+.test('variable', attempt { | lift = '8' }, "lift must be a Number, not '8'")
+found : Player? = Nil
+found = bee
+.test('variable with ?', attempt { | found = 5 }, 'found must be a Player or Nil, not 5')
+
+# Functions
+hit? := { p : Player, color : Color? | p.x }
+.test('argument', attempt { | hit?(5, Nil) }, 'p in hit? must be a Player, not 5')
+.test('argument with ?', attempt { | hit?(bee, 'blue') }, "color in hit? must be one of 'red', 'green' or Nil, not 'blue'")
+.test('the type is not a record', attempt { | hit?(Player, Nil) }, 'p in hit? must be a Player, not the type Player')
+.test('Nil for an argument with ?', hit?(bee, Nil), 1.5)
+meet := { a : Player, b : Player | 'race' }
+meet += { a : Player, b : Point | 'stop' }
+meet += { a : Player?, b | 'maybe' }
+meet += { a : Player, b : Color | 'color' }
+meet += { a : Player, b : String | 'text' }
+.test('cases by type', [meet(bee, bee), meet(bee, Point { x = 1, y = 1 }), meet(Nil, 1)], ['race', 'stop', 'maybe'])
+.test('a choice comes before its type', [meet(bee, 'red'), meet(bee, 'blue')], ['color', 'text'])
+
+# Mistakes are found before the code runs
+.test('misspelled in code that did not run', attempt { f := { p : Player | False ? { p.xx } } }, 'Player has no xx. Did you mean x?')
+.test('misspelled in a list', attempt { f := { p : Player? | [1, p.xx + 1] } }, 'Player has no xx. Did you mean x?')
+.test('misspelled in =', attempt { f := { p : Player | p.xx = 1 } }, 'Player has no xx. Did you mean x?')
+.test('names that every object has', attempt { f := { p : Player? | p.nil? ? p.toString ! p.x } }, 'no error')
+.test('the name can mean something else', attempt { f := { p : Player | [1].each { p | p.succ }; { | p := 5; p.succ } } }, 'no error')
+Later := type { n : Number }
+early := { l : Later | l.double }
+wrong := type { n : Number }
+early_wrong := { l : wrong | l.double }
+Later.extend { .double := { | .n * 2 } }
+.test('methods can come after the code', early(Later { n = 4 }), 8)
+.test('but not after the first record', attempt { | Later.extend { .half := 1 } }, "Cannot add half to a type that's already in use")
+.test('found with the first record', attempt { | wrong { n = 1 } }, 'Record has no double. It has n')
+line := { block | rescue { e | Mirror.of(SCOPE).caller.line }; block() }
+.test('line of the mistake', line { f := { p : Player |
+    1
+    p.xx
+} } - line { raise('x') }, -1)
+
+# Declaring
+only := 'A type can only have fields such as x : Number or x : Number = 0'
+.test('no type', attempt { type { x := 1 } }, only)
+.test('other code', attempt { type { writeLine('x') } }, only)
+.test('twice', attempt { type { x : Number, x : Number } }, 'The type has two fields named x')
+.test('large letter', attempt { type { X : Number } }, 'The name of a field starts with a small letter')
+.test('not a type', attempt { type { x : bee } }, "x needs a type, which isn't what bee is")
+.test('unknown type', attempt { t := type { x : Nothing }; t { x = 1 } }, "x needs a type, and there's no Nothing")
+Button := type { action : Function }
+button := Button { action = { | 5 } }
+.test('a function in a field runs when it is called', button.action(), 5)
+.test('and not before', [button.action].at(0).is?(Function), True)
+
+# Reading from text
+Expense := type { what : String, paid : Money, day : Integer, color : Color?, note : String = 'none' }
+texts := Map.new
+texts.set!('what', 'Tea')
+texts.set!('paid', '4.35')
+texts.set!('day', ' 12 ')
+texts.set!('color', '')
+.test('read', Expense.read(texts).toString,
+    "Expense { what = 'Tea', paid = Money { cents = 435 }, day = 12, color = Nil, note = 'none' }")
+.test('read from a function', Expense.read({ name | texts.at(name) }).day, 12)
+.test('read missing', attempt { | Expense.read({ name | Nil }) }, 'Expense needs what, paid, day')
+texts.set!('paid', 'lots')
+.test('read with its own error', attempt { | Expense.read(texts) }, 'Enter an amount, such as 4.50')
+field := { | rescue { e | e.field }; Expense.read(texts) }
+.test('the error has the field', field(), 'paid')
+.test('read a number', [Number.read('4.5'), Integer.read('4')], [4.5, 4])
+.test('read a wrong number', attempt { | Integer.read('4.5') }, "'4.5' is not a whole number")
+.test('read a choice', attempt { | Color.read('blue') }, "'blue' is not one of 'red', 'green'")
+.test('no way to read', attempt { | Bag.read({ name | '1' }) }, 'items cannot be read from text')
+
+# Operators
+.test('+', Money { cents = 1 } + Money { cents = 2 }, Money { cents = 3 })
+.test('sort', [Money { cents = 3 }, Money { cents = 2 }].sort.map { m | m.cents }, [2, 3])
+.test('<', Money { cents = 1 } < Money { cents = 2 }, True)
+.test('+ with another type', attempt { | Money { cents = 1 } + bee }, 'Money has no + that takes Player')
+.test('+ without one', attempt { | bee + bee }, 'Player has no + that takes Player')
+total := Money { cents = 1 }
+before := total
+total += Money { cents = 2 }
+.test('+=', [total.cents, before.cents], [3, 1])
+Wallet := type { inside : Money }
+wallet := Wallet { inside = total }
+wallet.inside += total
+.test('+= on a field', wallet.inside.cents, 6)
+
+# Many records, so that memory is cleaned up in between
+kept := []
+i := 0
+while(i < 30000) { i += 1; n := Node { color = 'red', next = Node { color = 'green' } }; i % 1000 == 0 ? { kept.push!(n) } }
+.test('kept', kept.all? { n | n.next.color == 'green' }, True)
+
+# Worlds
+words := { | Money := Money; Color := Color; paid := Money { cents = 5 }; SCOPE }
+run := { code | rescue { e | e.message }; Link.parse(code).in(Scope.sealed(words(), Core)) }
+.test('types in a world', run('P := type { x : Number = 2, c : Color? }; P { } .x'), 2)
+.test('type of the host in a world', run('(Money { cents = 2 } + paid).cents'), 7)
+.test('own methods in a world', run('P := type { x : Number }; P.extend { .twice := { | .x * 2 } }; P { x = 2 } .twice'), 4)
+.test('cannot change a type of the host', run('Money.extend { .bad := 1 }'), "Cannot add bad to a type that's already in use")
+.test('nor a choice of the host', run('Color.bad := 1'), 'Cannot define bad in something frozen')
+.test('nor what is allowed', run("Color.values.push!('blue'); 'blue'.is?(Color)"), False)
+.test('nor its functions', run("Money._retrieve('read').bad := 1"), 'Cannot define bad in something frozen')
+.test('nor Record', run('Record.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
+.test('a type does not show where it was made', run('Money.secret'), 'Cannot find slot named secret')
+.test('+= in a world', run('t := paid; t += paid; [t.cents, paid.cents]'), [10, 5])
+.test('a program cannot assign for its caller', run('P := type { }; P.extend { .f := { | ._replace_read(5) } }; p := P { }; p.f'), 'Cannot assign the result without a variable')
+.test('mistakes in a world', run('f := { m : Money | m.cent }'), 'Money has no cent. Did you mean cents?')
+.finish
+}

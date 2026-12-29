@@ -137,6 +137,71 @@ c   # 1
 c   # 2
 ```
 
+### Types
+
+`type` declares which fields something has:
+
+```
+Player := type { x : Number, y : Number = 160 }
+
+bee := Player { x = 0 }   # y gets its default
+bee.y += 5
+bee                       # Player { x = 0, y = 165 }
+
+bee.yy                    # Error: Player has no yy. Did you mean y?
+bee.y = 'high'            # Error: y of Player must be a Number, not 'high'
+Player { y = 1 }          # Error: Player needs x
+```
+
+A value sees what's around the record, so `Player { x = x }` takes the `x` from outside. A default is worked out again for every record.
+
+Two records are equal if they have the same type and equal fields. `with` makes a copy with other values:
+
+```
+higher := bee.with { y = 200 }
+```
+
+A field or argument can also be `Nil` if there's a `?` after its type, and `one_of` lists what's allowed:
+
+```
+Category := one_of('Groceries', 'Fun')
+Expense := type { what : String, category : Category, note : String? }
+Category.values           # ['Groceries', 'Fun'], such as for a menu
+```
+
+Behavior lives in functions that are picked by the types of all their arguments:
+
+```
+hit? := { h : Hedge, p : Player | p.y < h.low }
+hit? += { f : Flower, p : Player | False }
+hit?(5, bee)              # Error: No case of hit? takes these arguments
+```
+
+A field that's misspelled in such a function is an error when the program gets to the function, even if that line never runs. This only covers arguments with a declared type.
+
+Operators, printing and reading are methods, which a type can get until the first record is made:
+
+```
+Money := type { cents : Integer }
+Money.extend {
+    .'+' := { other : Money | Money { cents = .cents + other.cents } }
+    .'<=>' := { other : Money | .cents <=> other.cents }
+    .also(Comparable)     # adds <, > and the others
+    .read := { text : String | Money { cents = (Number.read(text) * 100).round } }
+}
+```
+
+`read` makes a value from text, or raises an error that says what's wrong. `Integer`, `Number`, `String` and `one_of` have one. A declared type reads each of its fields, given a map or a function that returns the text for a name:
+
+```
+Integer.read('abc')       # Error: 'abc' is not a whole number
+Expense.read { name | boxes.at(name) }
+```
+
+The error has the name of the field in `field`.
+
+A variable can have a type too, as in `lift : Number := 8`.
+
 ### Scopes
 
 `SCOPE` is the scope that's running. It's an object with variables inside, which stay alive for as long as something refers to it:

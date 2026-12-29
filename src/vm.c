@@ -17,6 +17,7 @@
 #include "obj.h"
 #include "parser.h"
 #include "rand.h"
+#include "record.h"
 #include "scope.h"
 #include "seq.h"
 #include "socket.h"
@@ -185,6 +186,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_gc_type_init(self);
     lk_view_type_init(self);
     lk_vm_type_init(self);
+    lk_record_type_init(self);
     lk_seq_type_init(self);
     lk_map_type_init(self);
     lk_str_type_init(self);
@@ -247,6 +249,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_vm_lib_init(self);
     lk_seq_lib_init(self);
     lk_dl_lib_init(self);
+    lk_record_lib_init(self);
 
     // extra libs
     lk_env_ext_init(self);
@@ -505,12 +508,12 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
     // used in slot resolution
     lk_instr_t *msg;
     lk_str_t *msgn, *name;
-    bool is_bare, is_mismatch;
+    bool is_bare;
     ht_t *slots;
     ht_item_t *si;
     struct lk_slot *slot;
     struct lk_lookup lookup;
-    lk_obj_t *recv, *r, *slotv;
+    lk_obj_t *recv, *r, *slotv, *mismatch;
     lk_func_t *func;
 
     // rescue err and run approp func
@@ -613,6 +616,13 @@ nextinstr:
         clone->scope = self->scope;
         lk_obj_add_ref(LK_OBJ(clone), LK_OBJ(self->receiver));
         lk_scope_stack_push(self, LK_OBJ(clone));
+
+        // The code stays the same, so once is enough
+        if (!CHKOPT(LK_FUNC(instr->v)->cf.opts, LK_FUNCOCHECKED)) {
+            lk_record_check_func(clone);
+            SETOPT(LK_FUNC(instr->v)->cf.opts, LK_FUNCOCHECKED);
+        }
+
         goto nextinstr;
     }
 
@@ -681,7 +691,7 @@ prevscope:
 
     lookup:
         lk_lookup_init(&lookup, recv, true, is_bare);
-        is_mismatch = false;
+        mismatch = NULL;
         r = recv;
 
     findslot:
@@ -701,7 +711,9 @@ prevscope:
                 args = lk_scope_new(vm);
             func = lk_func_match(LK_FUNC(slotv), args, recv);
             if (func == NULL) {
-                is_mismatch = true;
+                if (mismatch == NULL)
+                    mismatch = slotv;
+
                 goto parent;
             }
 
@@ -738,10 +750,16 @@ prevscope:
         if ((r = lk_lookup_next(&lookup)) != NULL)
             goto findslot;
 
-        if (is_mismatch)
-            lk_vm_raise_cstr(vm, "No case of %s takes these arguments", msgn);
+        if (mismatch != NULL)
+            lk_func_raise_mismatch(LK_FUNC(mismatch), args, msgn);
 
         if (VEC_EQ(VEC(msgn), VEC(vm->str_forward))) {
+            if (LK_OBJ_ISINSTANCE(recv))
+                lk_record_raise_no_field(recv, name);
+
+            if (recv == vm->t_nil)
+                lk_vm_raise_cstr(vm, "Nil has no %s", name);
+
             lk_vm_raise_cstr(vm, is_bare ? "Unknown word %s" : "Cannot find slot named %s", name);
 
         } else {

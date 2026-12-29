@@ -271,7 +271,7 @@ lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other) {
     if (other->cf.sigs != NULL) {
         for (int arg_i = 0; arg_i < VEC_COUNT(other->cf.sigs); arg_i++) {
             lk_sig_t *arg = VEC_ATPTR(other->cf.sigs, arg_i);
-            other_dist += lk_obj_isa(arg->check, vm->t_obj);
+            other_dist += lk_check_distance(arg->check);
         }
     }
 
@@ -285,7 +285,7 @@ lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other) {
         if (func->cf.sigs != NULL) {
             for (int arg_i = 0; arg_i < VEC_COUNT(func->cf.sigs); arg_i++) {
                 lk_sig_t *arg = VEC_ATPTR(func->cf.sigs, arg_i);
-                dist += lk_obj_isa(arg->check, vm->t_obj);
+                dist += lk_check_distance(arg->check);
             }
         }
         if (other_dist >= dist)
@@ -316,8 +316,8 @@ static lk_obj_t *get_value_type(lk_obj_t *check) {
     return lk_obj_getslot(check, LK_OBJ(vm->str_lktype)) == NULL ? type : NULL;
 }
 
-static bool is_match(lk_obj_t *arg, lk_obj_t *check) {
-    if (LK_OBJ_ISTYPE(arg, check))
+bool lk_func_is_match(lk_obj_t *arg, lk_obj_t *check) {
+    if (lk_check_fits(arg, check))
         return true;
 
     lk_vm_t *vm = LK_VM(check);
@@ -374,7 +374,7 @@ findfunc:
             sig = VEC_ATPTR(sigs, argi);
             arg = VEC_ATPTR(stack, argi);
 
-            if (sig != NULL && sig->check != NULL && !is_match(arg, sig->check))
+            if (sig != NULL && sig->check != NULL && !lk_func_is_match(arg, sig->check))
                 goto nextfunc;
         }
 
@@ -404,6 +404,24 @@ nextfunc:
     goto findfunc;
 }
 
+// Names the argument if there's only one case, since then it's clear what was meant
+void lk_func_raise_mismatch(lk_func_t *self, lk_scope_t *args, lk_str_t *name) {
+    vec_t *stack = &args->stack, *sigs = self->cf.sigs;
+
+    if (LK_OBJ_ISLFUNC(LK_OBJ(self)) && has_code(self) && sigs != NULL && self->cf.minargc <= VEC_COUNT(stack) &&
+        VEC_COUNT(stack) <= self->cf.maxargc) {
+        VEC_EACH_PTR(sigs, i, v, {
+            lk_sig_t *sig = v;
+            lk_obj_t *arg = VEC_ATPTR(stack, i);
+
+            if (sig->name != NULL && sig->check != NULL && !lk_func_is_match(arg, sig->check))
+                lk_vm_raise_cstr(VM, "%s", lk_check_explain(VM, sig->name, " in ", name, sig->check, arg));
+        });
+    }
+
+    lk_vm_raise_cstr(VM, "No case of %s takes these arguments", name);
+}
+
 // Reads what follows ':' in a signature, either the name of a type or a plain value
 static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
     lk_instr_t *next = instr->next;
@@ -421,6 +439,19 @@ static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
 
             return lk_obj_get_value_from_slot(self, slot);
         }
+
+        // Date? also takes Nil
+    } else if (instr->type == LK_INSTRTYPE_SCOPEMSG && next->next == NULL && next->type == LK_INSTRTYPE_APPLYMSG &&
+               vec_str_cmp_cstr(VEC(next->v), "_maybe") == 0) {
+        struct lk_slot *slot = lk_obj_get_slot_from_any(self, instr->v);
+
+        if (slot == NULL)
+            lk_vm_raise_cstr(VM, "Cannot find %s to check argument %s", instr->v, name);
+
+        lk_obj_t *limit = lk_obj_alloc(VM->t_limit);
+
+        LK_LIMIT(limit)->base = lk_obj_add_ref(limit, lk_obj_get_value_from_slot(self, slot));
+        return limit;
 
         // -1 is read as 1 followed by -
     } else if (instr->type == LK_INSTRTYPE_NUMBER && next->next == NULL && next->type == LK_INSTRTYPE_APPLYMSG &&

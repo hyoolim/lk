@@ -5,6 +5,7 @@
 #include "list.h"
 #include "num.h"
 #include "parser.h"
+#include "record.h"
 #include "str.h"
 #define SCOPE (LK_SCOPE(self))
 #define SCOPESTACK (&SCOPE->stack)
@@ -204,6 +205,12 @@ static void add_words(lk_scope_t *world, lk_obj_t *words) {
 
         if (LK_OBJ_ISFUNC(v))
             lk_func_freeze(LK_FUNC(v));
+
+        else if (LK_OBJ_ISDECLARED(v))
+            lk_record_close(v);
+
+        else if (LK_OBJ_ISLIMIT(v))
+            lk_obj_freeze(v);
     });
 }
 

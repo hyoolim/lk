@@ -40,6 +40,18 @@ two := play("on('b') { write(random(1000000), ' ') }", ['b', 'b']) % ' '
 .test('in range', play("ok := True; i := 0; while(i < 2000) { i += 1; n := random(6); n < 0 || (n > 5) ? { ok = False } }; write(ok)", []), 'True')
 .test('no range', play('random(0)', []), 'random needs a limit of at least 1')
 
+# Types
+basket := { fields | "Item := type { " ++ fields ++ " }
+items := []
+on('add') { items.push!(Item { price = random(1000) }) }
+on('show') { write(items.map { i | i.toString } ->join(' ')) }
+" }
+clicks := ['add', 'add', 'show']
+.test('records repeat', play(basket('price : Number'), clicks), play(basket('price : Number'), clicks))
+added := play(basket("price : Number, name : String = 'tea'"), clicks)
+.test('a new field is on every record', added.replace(", name = 'tea'", ''), play(basket('price : Number'), clicks))
+.test('a new field needs a value', play(basket('price : Number, name : String'), clicks), 'Item needs name')
+
 # Clicks
 .test('unknown click', play(shop, ['mocha']), "shop.lk has no on('mocha'). It has: 'latte', 'luck', 'time'")
 .test('no clicks at all', play('1', ['mocha']), "shop.lk has no on('mocha'). It has: none")

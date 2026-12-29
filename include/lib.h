@@ -21,6 +21,7 @@
 #include "parser.h"
 #include "pipe.h"
 #include "rand.h"
+#include "record.h"
 #include "scope.h"
 #include "seq.h"
 #include "socket.h"

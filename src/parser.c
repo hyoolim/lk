@@ -1044,6 +1044,27 @@ done:
     return first;
 }
 
+// name : Date? -> name : Date._maybe
+static void split_maybe(lk_parser_t *self, lk_instr_t *type) {
+    if (type->type != LK_INSTRTYPE_SCOPEMSG || type->next != NULL)
+        return;
+
+    vec_t *name = VEC(type->v);
+    uint32_t first = vec_str_get(name, 0);
+
+    if (first < 'A' || 'Z' < first || vec_str_get(name, -1) != '?')
+        return;
+
+    // Not a message from the start, since that would take the comment of another one
+    lk_instr_t *maybe = lk_instr_new_scope_message(self, lk_str_new_from_cstr(VM, "_maybe"));
+
+    maybe->type = LK_INSTRTYPE_APPLYMSG;
+    type->v = LK_OBJ(lk_str_new_from_darray(VM, name));
+    vec_limit(VEC(type->v), -1);
+    maybe->line = type->line;
+    (type->next = maybe)->prev = type;
+}
+
 static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
     lk_instr_t *first = it;
 
@@ -1070,6 +1091,9 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
                     vec_str_cmp_cstr(VEC(it->v), ":=") == 0)) {
             lk_instr_t *name = it->prev, *args = it->next;
 
+            if (vec_str_cmp_cstr(VEC(it->v), ":") == 0 && args != NULL && args->v != NULL)
+                split_maybe(self, LK_INSTR(args->v));
+
             if (name->type == LK_INSTRTYPE_SELFMSG || name->type == LK_INSTRTYPE_SCOPEMSG ||
                 name->type == LK_INSTRTYPE_APPLYMSG) {
                 // var[] /:= @[1 ] -> := @['var' 1 ]
@@ -1085,9 +1109,9 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
                 (name->next = LK_INSTR(args->v))->prev = name;
                 args->v = LK_OBJ(name);
 
-                // var[] /: @[Object ] /= @[1 ] -> := @['var' Object 1 ]
+                // var[] /: @[Object ] /= @[1 ] -> := @['var' Object 1 ], and the same with /:=
                 if (nextop != NULL && nextop->type == LK_INSTRTYPE_APPLYMSG &&
-                    vec_str_cmp_cstr(VEC(nextop->v), "=") == 0) {
+                    (vec_str_cmp_cstr(VEC(nextop->v), "=") == 0 || vec_str_cmp_cstr(VEC(nextop->v), ":=") == 0)) {
                     lk_instr_t *a, *nextargs = nextop->next;
 
                     it->v = LK_OBJ(lk_str_new_from_cstr(LK_VM(it), ":="));

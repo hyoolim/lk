@@ -110,7 +110,7 @@ third := 1 / 3
 .test('position', attempt { | [1, 2, 3](3 / 2) }, 'Expected an Integer but got 1.5, use // to divide into whole numbers')
 .test('position with //', [1, 2, 3](3 // 2), 2)
 .test('huge position', attempt { | [1](4294967296) }, '4294967296 is too big for a position or a count')
-.test('count', attempt { | 'ab' ** 1.5 }, 'No case of ** takes these arguments')
+.test('count', attempt { | 'ab' ** 1.5 }, 'size in ** must be an Integer, not 1.5')
 
 # Groups
 .test('group in front of a group', ((7 + 1) * 2), 16)

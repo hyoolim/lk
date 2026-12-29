@@ -25,7 +25,9 @@ typedef struct lk_num lk_num_t;
 typedef struct lk_obj lk_obj_t;
 typedef struct lk_parser lk_parser_t;
 typedef struct lk_prec lk_prec_t;
+typedef struct lk_limit lk_limit_t;
 typedef struct lk_rand lk_rand_t;
+typedef struct lk_record lk_record_t;
 typedef struct lk_scope lk_scope_t;
 typedef struct lk_seq lk_seq_t;
 typedef struct lk_seq lk_str_t;
@@ -81,6 +83,7 @@ typedef void lk_cfuncfunc_t(lk_obj_t *self, lk_scope_t *local);
 #define LK_FUNC(obj) ((lk_func_t *)(obj))
 #define LK_FUNCORUNNING (1 << 0)
 #define LK_FUNCOASSIGNED (1 << 1)
+#define LK_FUNCOCHECKED (1 << 2)
 #define LK_CFUNC(obj) ((lk_cfunc_t *)(obj))
 #define LK_GFUNC(obj) ((lk_gfunc_t *)(obj))
 #define LK_LFUNC(obj) ((lk_lfunc_t *)(obj))
@@ -89,6 +92,7 @@ typedef void lk_cfuncfunc_t(lk_obj_t *self, lk_scope_t *local);
 #define LK_INSTR(obj) ((lk_instr_t *)(obj))
 #define LK_INSTROHASMSGARGS (1 << 0)
 #define LK_INSTROEND (1 << 1)
+#define LK_LIMIT(obj) ((lk_limit_t *)(obj))
 #define LK_LIST(obj) ((lk_list_t *)(obj))
 #define LK_VEC(obj) ((lk_list_t *)(obj))
 #define LK_MAP(obj) ((lk_map_t *)(obj))
@@ -99,6 +103,7 @@ typedef void lk_cfuncfunc_t(lk_obj_t *self, lk_scope_t *local);
 #define LK_PREC(obj) ((lk_prec_t *)(obj))
 #define LK_RANDOM(obj) ((lk_rand_t *)(obj))
 #define LK_RANDOM_N 624
+#define LK_RECORD(obj) ((lk_record_t *)(obj))
 #define LK_SCOPE(obj) ((lk_scope_t *)(obj))
 #define LK_SEQ(obj) ((lk_seq_t *)(obj))
 #define LK_STRING(obj) ((lk_str_t *)(obj))

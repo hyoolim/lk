@@ -49,6 +49,7 @@ struct lk_vm {
     lk_obj_t *t_link;                                         // parsed code
     lk_obj_t *t_parser, *t_prec;                              // parser
     lk_obj_t *t_pipe;                                         // pipe
+    lk_obj_t *t_record, *t_limit;                             // record
     lk_obj_t *t_socket;                                       // socket
     lk_obj_t *t_str;                                          // str
     lk_obj_t *t_view;                                         // view

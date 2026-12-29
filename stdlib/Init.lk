@@ -371,10 +371,27 @@ Nil.extend {
 # Number
 Number.extend {
     .succ := { | SELF + 1 }
+
+    # Returns the number written in the text.
+    .read := { text : String |
+        number := text.trim.toNumber
+        number.nil? ? { raise("'" ++ text ++ "' is not a number") }
+        number
+    }
     .toBoolean := { | SELF != 0 }
     .toCode := { | .toString }
     .toNumber := { | SELF }
     .also(Comparable)
+}
+
+Integer.extend {
+
+    # Returns the number written in the text.
+    .read := { text : String |
+        number := text.trim.toInteger
+        number.nil? ? { raise("'" ++ text ++ "' is not a whole number") }
+        number
+    }
 }
 
 # Object
@@ -432,6 +449,83 @@ Range.extend {
     .also(Enumerable)
 }
 
+# OneOf
+OneOf.extend {
+
+    # Returns the value that's written as the text. Nothing but spaces
+    # is Nil for a type that allows it, such as Date?
+    .read := { text : String |
+        base := ._base
+        base.nil? ->not? ? {
+            return(text.trim.size == 0 ? Nil ! { base.read(text) })
+        }
+        .values.each { v | v.toString == text ? { return(v) } }
+        raise("'" ++ text ++ "' is not " ++ ._phrase)
+    }
+    .toString := { | ._phrase }
+}
+
+# Record
+Record.extend {
+
+    # Returns true if both have the same type and all of their fields
+    # are equal, false otherwise.
+    .'==' := { other |
+        ._same?(other) ? { return(True) }
+        ._type? || (other.is?(Record) ->not?) ? { return(False) }
+        other._type? || (.parent._same?(other.parent) ->not?) ? { return(False) }
+        ._fields.each { name |
+            mine := [._retrieve(name)]
+            theirs := [other._retrieve(name)]
+            mine.at(0).nil? || (theirs.at(0).nil?) ?
+                { mine.at(0).nil? && (theirs.at(0).nil?) ->not? ? { return(False) } } !
+                { mine.at(0) == theirs.at(0) ->not? ? { return(False) } }
+        }
+        True
+    }
+
+    # A type can bring its own, and then the ones with = follow from it.
+    .'+' := { other | ._no_operator('+', other) }
+    .'-' := { other | ._no_operator('-', other) }
+    .'*' := { other | ._no_operator('*', other) }
+    .'/' := { other | ._no_operator('/', other) }
+    .'+=' := { other | ._replace_read(SELF + other) }
+    .'-=' := { other | ._replace_read(SELF - other) }
+    .'*=' := { other | ._replace_read(SELF * other) }
+    .'/=' := { other | ._replace_read(SELF / other) }
+    ._no_operator := { name, other |
+        raise(._CLASS ++ ' has no ' ++ name ++ ' that takes ' ++ (other.nil? ? 'Nil' ! { other._CLASS }))
+    }
+
+    # Makes a record from texts, which are in a map or come from calling
+    # a function with the name of each field. An error has the name of
+    # the field that it's about in its field slot.
+    .read := { texts : Map | .read { name | texts.at(name) } }
+    .read += { text_of : Function |
+        values := Map.new
+        ._fields.each { name |
+            text := text_of(name)
+            text.nil? ? Nil ! { values.set!(name, ._read_field(name, text)) }
+        }
+        ._fill(values)
+    }
+    ._read_field := { name, text |
+        rescue { e |
+            e._retrieve('field').nil? ? { e.field := name }
+            raise(e)
+        }
+        kind := ._field_type(name)
+        kind._retrieve('read').nil? ? { raise(name ++ ' cannot be read from text') }
+        kind.read(text)
+    }
+    .toCode := { | .toString }
+    .toString := { |
+        ._type? ? { return(._CLASS) }
+        fields := ._fields.map { name | name ++ ' = ' ++ [._retrieve(name)].at(0).toCode }
+        ._CLASS ++ (fields.size == 0 ? ' { }' ! { ' { ' ++ fields.join(', ') ++ ' }' })
+    }
+}
+
 # Socket
 
 # Stream
@@ -475,6 +569,9 @@ String.extend {
     .justifyLeft := { len | len < .size ? SELF ! SELF ++ (' ' ** (len - .size)) }
     .justifyRight := { len | len < .size ? SELF ! (' ' ** (len - .size)) ++ SELF }
     .lc := { args... | .clone.lc!(*args) }
+
+    # Returns a copy of the text, like the read of other types.
+    .read := { text : String | text.clone }
     .replace := { args... | .clone.replace!(*args) }
 
     # Replaces all the occurences of from argument in the string
@@ -570,6 +667,7 @@ Core.extend {
     .Number := Number
     .Object := Object
     .Range := Range
+    .Record := Record
     .Sequence := Sequence
     .String := String
     .True := True

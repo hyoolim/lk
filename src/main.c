@@ -91,6 +91,9 @@ int main(int argc, const char **argv) {
             break;
         });
 
+    // The library is done, so what fails from here on is not in there
+    vm->currinstr = NULL;
+
     // run the script
     lk_gc_resume(vm->gc);
     lk_vm_eval_file(vm, vec_str_tocstr(VEC(script)), "");

@@ -1233,21 +1233,29 @@ File.extend {
     .writeLine := { args... | .write(*args, Newline) }
 }
 
-# default error handler
+# Prints an error that nothing rescued, with the calls that led to it. Link prints the file and the line before this,
+# and prints the error by itself if this fails
 Global._rescue : Function = { e |
-    STDERR.writeLine('Error: ', e._CLASS, ': ', e)
-    frame := Mirror.of(SCOPE)
-    caller := frame.caller
-    caller.nil? ->not? ? loop {
+    describe := { f | rescue { e | '(unknown)' }; f() }
+    STDERR.writeLine(e._CLASS, ': ', describe { e.toString })
+    frame := Mirror.of(SCOPE).caller
+    caller := frame.nil? ? { Nil } ! { frame.caller }
+    count := 0
+    while(caller.nil?.not?) {
+        # What isn't in a function is the file itself
+        frame.function.nil?.not? ? {
+            count += 1
+            count <= 20 ? {
+                args := describe { frame.args.toCode }
+                args.size > 80 ? { args = args.slice(0, 77) ++ '...)' }
+                name := caller.message.nil? ? { '(function)' } ! { caller.message }
+                STDERR.writeLine('    @ ', caller.file, ' ', caller.line, ': ', name, args)
+            }
+        }
         frame = caller
         caller = frame.caller
-        caller.nil? ? break
-        frame.function.nil? ? {
-            STDERR.writeLine('    @ CFunction')
-        } ! {
-            STDERR.writeLine('    @ ', caller.file, ' ', caller.line, ': ', caller.message, frame.args.toCode)
-        }
     }
+    count > 20 ? { STDERR.writeLine('    and ', count - 20, ' more') }
 }
 
 # Loads the library with the name, or raises an error if there's none

@@ -23,6 +23,8 @@ struct lk_vm {
     lk_instr_t *currinstr;
     lk_scope_t *currscope;
     lk_obj_t *lasterr;
+    lk_scope_t *errscope; // Where that was raised
+    lk_obj_t *reported;   // The error that ends the program, while _rescue in the library prints it
     lk_gc_t *gc;
     lk_scope_t *global;
     lk_scope_t *core; // Basics that are safe for any program, and where global continues

@@ -142,33 +142,52 @@ check 'check a missing file' 1 check missing.lk
 has 'Cannot find missing.lk' err
 check 'check nothing' 1 check
 has Usage: err
-# Errors that nothing rescues say where they happened, and end the program
-printf 'writeLine("before")\nf := { n |\n    n.zork\n}\nf(3)\nwriteLine("after")\n' >error.lk
+# Errors that nothing rescues say where they happened and what led there, and end the program
+is() {
+    printf "$1" | cmp -s - err || fail "$name: not the right report"
+}
+
+printf 'writeLine("before")\nf := { n |\n    n.zork\n}\ng := { x, y | f(x) }\ng(3, "a")\nwriteLine("after")\n' >error.lk
 check 'an error' 1 error.lk
-has before out
-has '* rsrc: error.lk' out
-has '* line: 3' out
-has 'n[] .zork[]' out
-has '* text: Cannot find slot named zork' out
-grep -q after out && fail 'an error: went on'
+is "error.lk:3: Error: Cannot find slot named zork\n    @ error.lk 5: f(3)\n    @ error.lk 6: g(3; 'a')\n"
+echo before | cmp -s - out || fail 'an error: went on'
 echo 'raise("oh no")' >raise.lk
 check 'a raised error' 1 raise.lk
-has '* text: oh no' out
-printf 'include("raise.lk")\n' >include.lk
+is "raise.lk:1: Error: oh no\n    @ raise.lk 1: raise('oh no')\n"
+echo 'include("raise.lk")' >include.lk
 check 'an error in another file' 1 include.lk
-has '* rsrc: raise.lk' out
-printf 'x := (1\n' >syntax.lk
+is "raise.lk:1: Error: oh no\n    @ raise.lk 1: raise('oh no')\n    @ include.lk 1: include('raise.lk')\n"
+printf 'x := 1\ny := (1\n' >syntax.lk
 check 'a syntax error' 1 syntax.lk
-has '* text: Cannot find ) to close group' out
+is 'syntax.lk:2: Error: Cannot find ) to close group\n'
 check 'a missing file' 1 missing.lk
-has '* text: Cannot open file named missing.lk' out
+is 'Error: Cannot open file named missing.lk\n'
 printf 'rescue { e | raise("again") }\nraise("first")\n' >again.lk
 check 'an error while rescuing' 1 again.lk
-has '* text: again' out
+has 'again.lk:1: Error: again' err
+echo 'raise(Error.new)' >empty.lk
+check 'an error without a message' 1 empty.lk
+has 'Error: (unknown)' err
+printf 'f := { n | n == 0 ? { raise("deep") }; f(n - 1) }\nf(100)\n' >deep.lk
+check 'an error far inside' 1 deep.lk
+has 'Error: deep' err
+has '    and ' err
+printf 'f := { text | raise("long") }\nf("%0500d")\n' 7 >long.lk
+check 'a long argument' 1 long.lk
+has '000...)' err
 printf 'f := { rescue { e | writeLine("rescued ", e) }; raise("oh no") }\nf()\n' >rescued.lk
 check 'a rescued error' 0 rescued.lk
 has 'rescued oh no' out
+[ -s err ] && fail 'a rescued error: printed a report'
+
+# Without a report that works, there's a plain one
+printf 'Global._rescue = { e | raise("bad report") }\nraise("first")\n' >bad.lk
+check 'an error in the report' 1 bad.lk
+has 'The report of this error failed' err
+has '* text: first' out
+has '* line: 2' out
 "$lk" raise.lk >out 2>err && fail 'an error without the standard library: exit status'
 name='an error without the standard library'
 has '* text: oh no' out
+has '* rsrc: raise.lk' out
 echo 'Commands: all passed'

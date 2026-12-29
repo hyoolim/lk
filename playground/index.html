@@ -199,7 +199,7 @@ const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],end:'',error:null}
   else if(word==='printed'){if(which==='now')r.printed.push(p.join('\t'))}
   else if(word==='note')r.notes.push(p[0]);
   else if(word==='done')r.end=p[0];
-  else if(word==='stopped')r.error??=p.filter(x=>x).join('\n')}
+  else if(word==='stopped')r.error??=p.filter(x=>x).join('\n').replace(/^\S+:\d+: \w+: /,'Link stopped: ')}
  if(!r.end&&!r.error)r.error='Link stopped: '+(out.find(l=>l.startsWith('* text: '))||'it gave no reason').replace('* text: ','');
  r.steps=r.runs.now||[];r.was=r.runs.was;return r};
 const show=(out,ms)=>{const r=parse(out),n=r.did.filter(d=>/click|do|run/.test(d.kind)).length;

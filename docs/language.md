@@ -292,6 +292,13 @@ half(5)             # => 'cannot halve that: odd number'
 - A block has one `rescue`. A second one replaces the first.
 - There's no `finally`.
 
+An error that nothing rescues ends the program. It says where it happened, and which calls led there, the last one first:
+
+```
+shop.lk:3: Error: Cannot find slot named price
+    @ shop.lk 6: total(2)
+```
+
 To tell errors apart, make a type of error and rescue only that one. Others keep going outwards:
 
 ```link

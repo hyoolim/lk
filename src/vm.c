@@ -600,6 +600,14 @@ static void check_stack_for_call(lk_vm_t *vm) {
     vm->currscope = inside;
 }
 
+// Unlike lk_vm_raise_err this keeps where the error came from
+static noreturn void raise_again(lk_vm_t *self) {
+    if (self->rescue == NULL)
+        lk_vm_abort(self, self->lasterr);
+
+    longjmp(self->rescue->buf, 1);
+}
+
 void lk_vm_do_eval_func(lk_vm_t *vm) {
     check_stack_for_call(vm);
 
@@ -634,6 +642,9 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
         vm->rsrc = rescue.rsrc;
 
         recv = vm->currscope != NULL ? LK_OBJ(vm->currscope) : (self != NULL ? LK_OBJ(self->scope) : NULL);
+
+        // This would recycle a call that led to the error, and the report still needs its arguments
+        vm->currscope->child = NULL;
         args = lk_scope_new(vm);
         lk_scope_stack_push(args, LK_OBJ(vm->lasterr));
 
@@ -660,7 +671,7 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
 
         // Keep looking from the call that got here, like the one to do in x.do { raise(y) }
         vm->currscope = rescue.scope;
-        lk_vm_raise_err(vm, vm->lasterr);
+        raise_again(vm);
     }
 
 nextinstr:
@@ -947,12 +958,9 @@ void lk_vm_raise_errno(lk_vm_t *self) {
 }
 
 void lk_vm_raise_err(lk_vm_t *self, lk_obj_t *err) {
-    if (self->rescue == NULL)
-        lk_vm_abort(self, err);
-    else {
-        self->lasterr = err;
-        longjmp(self->rescue->buf, 1);
-    }
+    self->lasterr = err;
+    self->errscope = self->currscope;
+    raise_again(self);
 }
 
 void lk_vm_exit(lk_vm_t *self) {
@@ -960,7 +968,58 @@ void lk_vm_exit(lk_vm_t *self) {
     exit(EXIT_SUCCESS);
 }
 
+// Lets the library print the error, which can show the calls that led to it
+static bool report(lk_vm_t *self, lk_obj_t *err) {
+    struct lk_slot *slot = lk_obj_getslot(LK_OBJ(self->global), LK_OBJ(self->str_rescue));
+    lk_obj_t *rescue = slot != NULL ? lk_obj_get_value_from_slot(LK_OBJ(self->global), slot) : NULL;
+    lk_func_t *func;
+    lk_scope_t *args;
+
+    if (rescue == NULL || !LK_OBJ_ISFUNC(rescue) || self->errscope == NULL)
+        return false;
+
+    self->reported = err;
+    self->currscope = self->errscope;
+    self->currscope->child = NULL;
+    args = lk_scope_new(self);
+    lk_scope_stack_push(args, err);
+    func = lk_func_match(LK_FUNC(rescue), args, args->self);
+
+    if (func == NULL || !LK_OBJ_ISLFUNC(LK_OBJ(func)))
+        return false;
+
+    // Programs can't see this part, since it can be about the code of whoever runs them
+    lk_obj_t *instr = lk_obj_get_value_by_cstr(err, "instr");
+
+    fflush(stdout);
+
+    if (instr != NULL && LK_OBJ_ISINSTR(instr) && LK_INSTR(instr)->rsrc != NULL) {
+        vec_print_tostream(VEC(LK_INSTR(instr)->rsrc), stderr);
+        fprintf(stderr, ":%i: ", LK_INSTR(instr)->line);
+    }
+
+    args->argc = 1;
+    args->func = rescue;
+    args->parent = LK_LFUNC(func)->scope;
+    args->world = args->parent->world;
+    args->self = args->parent->self;
+    args->first = args->next = LK_LFUNC(func)->first;
+    args->returnto = NULL;
+    lk_vm_do_eval_func(self);
+    return true;
+}
+
 void lk_vm_abort(lk_vm_t *self, lk_obj_t *err) {
+    // The report can fail too, and then the first error is still the one to show
+    if (self->reported != NULL) {
+        err = self->reported;
+        fprintf(stderr, "The report of this error failed\n");
+
+    } else if (err != NULL && report(self, err)) {
+        lk_vm_free(self);
+        exit(EXIT_FAILURE);
+    }
+
     if (err != NULL) {
         struct lk_slot *slot = lk_obj_get_slot_from_any(err, LK_OBJ(self->str_type));
         lk_str_t *type = LK_STRING(lk_obj_get_value_from_slot(err, slot));

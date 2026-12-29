@@ -597,9 +597,10 @@ static lk_obj_t *get_value(lk_vm_t *vm, lk_lfunc_t *block, lk_instr_t *first) {
     lk_scope_t *frame = lk_scope_new(vm);
 
     frame->first = frame->next = first;
+    frame->type = LK_SCOPETYPE_APPLY;
+    frame->scope = block->scope;
     frame->self = block->scope->self;
     frame->receiver = block->scope->receiver;
-    frame->func = LK_OBJ(block);
     frame->returnto = NULL;
     frame->parent = block->scope;
     frame->world = block->scope->world;

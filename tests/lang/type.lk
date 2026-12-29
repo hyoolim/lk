@@ -44,6 +44,13 @@ in_function := { x | Player { x = x } }
 Empty := type { }
 .test('no fields', Empty { } == Empty { }, True)
 
+# Values run where they're written
+here := { a | Player { x = [Mirror.of(SCOPE).names.size, a].at(0) } }
+.test('SCOPE in a value', here(1).x, 1)
+leaves := { v | rescue { e | e.message }; Player { x = v.nil? ? { return('early') } ! v } }
+.test('return in a value', leaves(Nil), 'Cannot return from inside of a value in a record or a do block')
+.test('the program goes on after that', leaves(3).x, 3)
+
 # Fields are fixed
 .test('misspelled field', attempt { | bee.yy }, 'Player has no yy. Did you mean y?')
 .test('misspelled field in =', attempt { | bee.yy = 1 }, 'Player has no yy. Did you mean y?')

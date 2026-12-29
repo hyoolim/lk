@@ -142,6 +142,14 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
 
     assert(f != NULL);
     f = f->returnto;
+
+    // The start of a value or of do { ... } has nothing to go back to, and going on from there would run
+    // the rest of the program inside of it
+    for (lk_scope_t *i = SCOPE; i != f; i = i->returnto) {
+        if (i == NULL)
+            lk_vm_raise_cstr(VM, "Cannot return from inside of a value in a record or a do block");
+    }
+
     SCOPE->next = NULL;
     SCOPE->returnto = f;
 

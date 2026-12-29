@@ -73,8 +73,25 @@ static void include_scope_str_str(lk_obj_t *self, lk_scope_t *local) {
     RETURN(self);
 }
 
+// For f(1, return(2)) and [1, leave], where the call or the list isn't finished yet. Gives up on it
+static void drop_unfinished(lk_scope_t *self, lk_scope_t *local) {
+    lk_scope_t *args = local->returnto;
+
+    if (args == self || args->scope != self)
+        return;
+
+    args->next = NULL;
+    args->returnto = self;
+    args->type = LK_SCOPETYPE_RETRY;
+
+    // It has what the call is made on. Without a value on top, that would be what the function gives
+    vec_clear(&self->stack);
+    lk_scope_stack_push(self, LK_VM(self)->t_nil);
+}
+
 static void leave_scope(lk_obj_t *self, lk_scope_t *local) {
     SCOPE->next = NULL;
+    drop_unfinished(SCOPE, local);
     RETURN(NIL);
 }
 
@@ -90,9 +107,10 @@ static void raise_scope_str(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void redo_scope(lk_obj_t *self, lk_scope_t *local) {
-    (void)local;
     if (VEC_ISINIT(SCOPESTACK))
         vec_clear(SCOPESTACK);
+
+    drop_unfinished(SCOPE, local);
     SCOPE->next = SCOPE->first;
     DONE;
 }
@@ -114,7 +132,6 @@ static void RESOURCE_scope(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void retry_scope(lk_obj_t *self, lk_scope_t *local) {
-    (void)local;
     lk_scope_t *caller = SCOPE->caller;
 
     if (caller == NULL || caller->current == NULL)
@@ -134,6 +151,7 @@ static void retry_scope(lk_obj_t *self, lk_scope_t *local) {
 
     // The caller gets its value from the last try, and keeping one for each would fill up its stack
     SCOPE->type = LK_SCOPETYPE_RETRY;
+    drop_unfinished(SCOPE, local);
     DONE;
 }
 
@@ -163,6 +181,7 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
 
     SCOPE->next = NULL;
     SCOPE->returnto = f;
+    drop_unfinished(SCOPE, local);
 
     if (VEC_ISINIT(&local->stack)) {
         if (!VEC_ISINIT(SCOPESTACK))

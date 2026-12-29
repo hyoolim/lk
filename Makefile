@@ -1,6 +1,6 @@
 PRESET ?= debug
 
-.PHONY: all build test fuzz gc install stdlib clean
+.PHONY: all build test model fuzz gc install stdlib clean
 
 all: build
 
@@ -10,6 +10,10 @@ build:
 
 test:
 	ctest --preset $(PRESET)
+
+# Compares random programs with a model of Link, which also runs in the tests. SEED=2 COUNT=5000 tries more of them
+model:
+	python3 tests/model/model.py build/$(PRESET)/lk stdlib $(or $(SEED),1) $(or $(COUNT),400)
 
 # Tries to crash it. SEED=2 does something else
 fuzz:

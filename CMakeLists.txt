@@ -127,13 +127,23 @@ foreach(test_file ${LK_TESTS})
     get_filename_component(test_dir ${test_file} DIRECTORY)
     add_test(
         NAME lang/${test_name}
-        COMMAND lk -l ${CMAKE_SOURCE_DIR}/stdlib ${test_file}
+        COMMAND sh ${CMAKE_SOURCE_DIR}/tests/lang/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${test_file}
         WORKING_DIRECTORY ${test_dir}
     )
 
     # So that one that never ends fails
     set_tests_properties(lang/${test_name} PROPERTIES TIMEOUT 120)
 endforeach()
+
+# Random programs, compared with a model of Link in Python
+find_package(Python3 COMPONENTS Interpreter)
+
+if(Python3_FOUND)
+    add_test(
+        NAME model
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/model/model.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib
+    )
+endif()
 
 # Commands (lk record and lk replay)
 add_test(

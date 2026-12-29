@@ -1,0 +1,724 @@
+#!/usr/bin/env python3
+"""Runs random programs, and compares what they print with a small model of Link that's written here.
+
+The model says what calls, blocks, variables, return, leave, loops, errors, methods and cases should do, without
+looking at how Link does it. So it still works when the main loop changes, or when it's written in another language.
+
+Usage: model.py path/to/lk path/to/stdlib [seed] [count]
+"""
+import os
+import random
+import subprocess
+import sys
+import tempfile
+
+MAX_STEPS = 4000
+
+# How an error that Link itself raises is printed. The words in it may change
+OTHER = 'an error'
+
+
+class TooLong(Exception):
+    pass
+
+
+class LinkError(Exception):
+    def __init__(self, message):
+        self.message = message
+
+
+class Return(Exception):
+    def __init__(self, scope, value):
+        self.scope, self.value = scope, value
+
+
+class Leave(Exception):
+    def __init__(self, scope):
+        self.scope = scope
+
+
+class Break(Exception):
+    pass
+
+
+class Scope:
+    def __init__(self, parent, this, is_named):
+        self.names, self.parent, self.this, self.is_named, self.rescue = {}, parent, this, is_named, None
+
+    def find(self, name):
+        while self is not None and name not in self.names:
+            self = self.parent
+        return self
+
+
+class Function:
+    def __init__(self, block, scope, is_named=False):
+        self.cases, self.scope, self.is_named = [block], scope, is_named
+
+
+class Thing:
+    def __init__(self, methods, scope, fields):
+        self.methods, self.scope, self.fields = methods, scope, fields
+
+
+class Block:
+    def __init__(self, params, rest, body, last):
+        self.params, self.rest, self.body, self.last = params, rest, body, last
+
+    def fits(self, args):
+        if len(args) != len(self.params) and not (self.rest and len(args) > len(self.params)):
+            return False
+        return all(isinstance(p, str) or type(p) is type(a) and p == a for p, a in zip(self.params, args))
+
+    def worth(self):
+        return [not isinstance(p, str) for p in self.params]
+
+
+def text(v):
+    if v is None:
+        return 'Nil'
+    if isinstance(v, bool):
+        return 'True' if v else 'False'
+    if isinstance(v, str):
+        return "'" + v + "'"
+    if isinstance(v, list):
+        return '[' + ', '.join(map(text, v)) + ']'
+    return str(v)
+
+
+# What the expressions do. Each is a tuple with its kind first
+class Machine:
+    def __init__(self):
+        self.steps, self.said = 0, []
+
+    def call(self, function, args, name, this=None):
+        found = [c for c in function.cases if c.fits(args)]
+
+        if not found:
+            raise LinkError(OTHER)
+
+        # A value is closer than any argument, and then the last one wins
+        best = found[0]
+
+        for case in found[1:]:
+            if (not case.rest, case.worth()) >= (not best.rest, best.worth()):
+                best = case
+
+        scope = Scope(function.scope, function.scope.this if this is None else this, function.is_named)
+
+        for p, a in zip(best.params, args):
+            if isinstance(p, str):
+                scope.names[p] = a
+
+        if best.rest:
+            scope.names[best.rest] = list(args[len(best.params):])
+
+        return self.run(best, scope)
+
+    def run(self, block, scope):
+        try:
+            try:
+                for statement in block.body:
+                    self.do(statement, scope)
+                return self.do(block.last, scope)
+            except LinkError as error:
+                if scope.rescue is None:
+                    raise
+                return self.call(Function(scope.rescue, scope), [error], 'rescue')
+        except Return as result:
+            if result.scope is not scope:
+                raise
+            return result.value
+        except Leave as left:
+            if left.scope is not scope:
+                raise
+            return None
+
+    def args(self, items, scope):
+        out = []
+        for kind, item in items:
+            value = self.do(item, scope)
+            out.extend(value) if kind == 'spread' else out.append(value)
+        return out
+
+    def do(self, e, s):
+        self.steps += 1
+
+        if self.steps > MAX_STEPS:
+            raise TooLong
+
+        return getattr(self, 'do_' + e[0])(s, *e[1:])
+
+    def do_value(self, s, v):
+        return v
+
+    def do_items(self, s, items):
+        return self.args(items, s)
+
+    def do_get(self, s, name):
+        found = s.find(name)
+
+        if found is None:
+            raise LinkError(OTHER)
+
+        return found.names[name]
+
+    def do_define(self, s, name, e):
+        value = self.do(e, s)
+
+        if name in s.names:
+            raise LinkError(OTHER)
+
+        s.names[name] = value
+        return value
+
+    def do_set(self, s, name, e):
+        value = self.do(e, s)
+        s.find(name).names[name] = value
+        return value
+
+    def do_add(self, s, name, e):
+        found = s.find(name)
+        value = self.number(found.names[name]) + self.number(self.do(e, s))
+        found.names[name] = value
+        return value
+
+    def number(self, v):
+        if v is None:
+            raise LinkError(OTHER)
+        return v
+
+    def do_sum(self, s, sign, a, b):
+        a, b = self.do(a, s), self.do(b, s)
+
+        if sign == '==':
+            return a == b
+
+        self.number(a)
+        self.number(b)
+        return {'+': lambda: a + b, '-': lambda: a - b, '*': lambda: a * b % 97, '<': lambda: a < b}[sign]()
+
+    def do_choose(self, s, test, yes, no):
+        block = yes if self.do(test, s) else no
+
+        if block is None:
+            return None
+
+        return self.call(Function(block, s), [], 'side')
+
+    def do_function(self, s, name, cases):
+        function = Function(cases[0], s, True)
+        function.cases = list(cases)
+        s.names[name] = function
+        return function
+
+    def do_call(self, s, name, args):
+        return self.call(s.find(name).names[name], self.args(args, s), name)
+
+    def do_with_block(self, s, name, args, block):
+        args = self.args(args, s) + [Function(block, s)]
+        return self.call(s.find(name).names[name], args, name)
+
+    def do_say(self, s, e):
+        value = self.do(e, s)
+        self.said.append(text(value))
+        return value
+
+    def do_each(self, s, e, block):
+        for v in self.do(e, s):
+            self.call(Function(block, s), [v], 'each')
+
+    def do_map(self, s, e, block):
+        return [self.call(Function(block, s), [v], 'map') for v in self.do(e, s)]
+
+    def do_while(self, s, name, block):
+        while s.find(name).names[name] > 0:
+            self.call(Function(block, s), [], 'while')
+
+    def do_loop(self, s, block):
+        try:
+            while True:
+                self.call(Function(block, s), [], 'loop')
+        except Break:
+            return None
+
+    def do_break(self, s):
+        raise Break
+
+    def do_return(self, s, e):
+        value = self.do(e, s)
+        home = s
+
+        while not home.is_named:
+            home = home.parent
+
+        raise Return(home, value)
+
+    def do_leave(self, s):
+        raise Leave(s)
+
+    def do_raise(self, s, e):
+        raise LinkError(self.do(e, s))
+
+    def do_rescue(self, s, block):
+        s.rescue = block
+
+    def do_message(self, s, name):
+        return s.find(name).names[name].message
+
+    def do_thing(self, s, name, fields, methods):
+        s.names[name] = Thing({n: Function(b, s, True) for n, b in methods}, s, fields)
+
+    def do_new(self, s, name, args):
+        args, thing = self.args(args, s), s.find(name).names[name]
+        return Thing(thing.methods, thing.scope, dict(zip(thing.fields, args)))
+
+    def do_send(self, s, e, name, args):
+        thing = self.do(e, s)
+        return self.call(thing.methods[name], self.args(args, s), name, thing)
+
+    def do_field(self, s, e, name):
+        return self.do(e, s).fields[name]
+
+    def do_add_field(self, s, e, name, n):
+        thing = self.do(e, s)
+        thing.fields[name] = self.number(thing.fields[name]) + self.do(n, s)
+        return thing.fields[name]
+
+    def do_self(self, s):
+        return s.this
+
+    def do_push(self, s, name, e):
+        items = s.find(name).names[name]
+        items.append(self.do(e, s))
+
+    def do_missing(self, s, e):
+        self.do(e, s)
+        raise LinkError(OTHER)
+
+    def do_maker(self, s, name, start, step):
+        inside = Scope(s, s.this, True)
+        inside.names['n'] = self.do(start, s)
+        s.names[name] = Function(Block([], None, [], ('add', 'n', ('value', step))), inside)
+
+
+# The same as Link code
+class Writer:
+    def block(self, b, depth):
+        pad = '    ' * depth
+        params = [p if isinstance(p, str) else f'v{i} : {text(p)}' for i, p in enumerate(b.params)]
+
+        if b.rest:
+            params.append(b.rest + '...')
+
+        lines = [pad + '    ' + self.code(e, depth + 1) for e in b.body + [b.last]]
+        return '{ ' + ', '.join(params) + ' |\n' + '\n'.join(lines) + '\n' + pad + '}'
+
+    def args(self, items, depth):
+        return ', '.join(('*' if kind == 'spread' else '') + self.code(e, depth) for kind, e in items)
+
+    def code(self, e, d):
+        kind, *r = e
+
+        if kind == 'value':
+            return text(r[0])
+        if kind == 'items':
+            return '[' + self.args(r[0], d) + ']'
+        if kind == 'get':
+            return r[0]
+        if kind == 'define':
+            return f'{r[0]} := {self.code(r[1], d)}'
+        if kind == 'set':
+            return f'{r[0]} = {self.code(r[1], d)}'
+        if kind == 'add':
+            return f'({r[0]} += {self.code(r[1], d)})'
+        if kind == 'sum':
+            a, b = self.code(r[1], d), self.code(r[2], d)
+            return f'(({a} * {b}) % 97)' if r[0] == '*' else f'({a} {r[0]} {b})'
+        if kind == 'choose':
+            no = '' if r[2] is None else ' ! ' + self.block(r[2], d)
+            return f'({self.code(r[0], d)} ? {self.block(r[1], d)}{no})'
+        if kind == 'function':
+            lines = [f'{r[0]} := {self.block(r[1][0], d)}'] + [f'{r[0]} += {self.block(b, d)}' for b in r[1][1:]]
+            return ('\n' + '    ' * d).join(lines)
+        if kind == 'call':
+            return f'{r[0]}({self.args(r[1], d)})'
+        if kind == 'with_block':
+            args = f'({self.args(r[1], d)})' if r[1] else ''
+            return f'{r[0]}{args} {self.block(r[2], d)}'
+        if kind == 'say':
+            return f'say({self.code(r[0], d)})'
+        if kind in ('each', 'map'):
+            return f'{self.code(r[0], d)}.{kind} {self.block(r[1], d)}'
+        if kind == 'while':
+            return f'while({r[0]} > 0) {self.block(r[1], d)}'
+        if kind == 'loop':
+            return f'loop {self.block(r[0], d)}'
+        if kind in ('return', 'raise'):
+            return f'{kind}({self.code(r[0], d)})'
+        if kind == 'rescue':
+            return f'rescue {self.block(r[0], d)}'
+        if kind == 'message':
+            return f'about({r[0]})'
+        if kind == 'thing':
+            pad = '    ' * (d + 1)
+            methods = [f'{pad}.{n} := {self.block(b, d + 1)}' for n, b in r[2]]
+            fields = ', '.join('.' + f for f in r[1])
+            return f'{r[0]} := Object.with {{\n{pad}.init! := {{ {fields} | }}\n' + '\n'.join(methods) + '\n' + '    ' * d + '}'
+        if kind == 'new':
+            return f'{r[0]}.new({self.args(r[1], d)})'
+        if kind == 'send':
+            return f'{self.code(r[0], d)}.{r[1]}({self.args(r[2], d)})'
+        if kind == 'field':
+            return f'{self.code(r[0], d)}.{r[1]}'
+        if kind == 'add_field':
+            return f'({self.code(r[0], d)}.{r[1]} += {self.code(r[2], d)})'
+        if kind == 'self':
+            return 'SELF'
+        if kind == 'push':
+            return f'{r[0]}.push!({self.code(r[1], d)})'
+        if kind == 'missing':
+            return f'{self.code(r[0], d)}.zork'
+        if kind == 'maker':
+            return f'make_{r[0]} := {{ n | {{ | n += {r[2]} }} }}\n{"    " * d}{r[0]} := make_{r[0]}({self.code(r[1], d)})'
+        return kind
+
+
+# What can be used at this place in the program
+class Place:
+    def __init__(self, up=None):
+        self.up, self.here = up, set()
+        self.numbers, self.lists, self.functions, self.things = ([*getattr(up, k)] if up else [] for k in
+            ('numbers', 'lists', 'functions', 'things'))
+        self.fields = up.fields if up else []
+        self.can_break = self.is_named = False
+        self.frozen = set(up.frozen) if up else set()
+
+
+class Maker:
+    def __init__(self, r):
+        self.r, self.count = r, 0
+
+    def name(self, start, place, known):
+        # Sometimes one that hides another one outside
+        hidden = [n for n in known if n not in place.here and n not in place.frozen and n.startswith(start)]
+
+        if hidden and self.r.random() < 0.3:
+            name = self.r.choice(hidden)
+        else:
+            self.count += 1
+            name = start + str(self.count)
+
+        place.here.add(name)
+        return name
+
+    def number(self, p, d):
+        r = self.r
+        k = r.randrange(16) if d > 0 else r.randrange(4)
+
+        if k < 2 or k < 5 and not p.numbers:
+            return ('value', r.randrange(10))
+        if k < 5:
+            return ('get', r.choice(p.numbers))
+        if k < 8:
+            return ('sum', r.choice('+-*'), self.number(p, d - 1), self.number(p, d - 1))
+        if k == 8:
+            return ('say', self.number(p, d - 1))
+        if k == 9:
+            return ('choose', self.test(p, d - 1), self.block(p, d - 1), self.block(p, d - 1))
+        if k in (10, 11) and p.functions:
+            return self.call(p, d - 1)
+        if k == 12 and p.fields:
+            return ('field', ('self',), r.choice(p.fields))
+        if k == 13 and p.things:
+            name, fields, methods = r.choice(p.things)
+            e = ('new', name, self.args(p, d - 1, len(fields)))
+            if methods and r.random() < 0.8:
+                method, size = r.choice(methods)
+                return ('send', e, method, self.args(p, d - 1, size))
+            return ('field', e, r.choice(fields))
+        if k == 14 and r.random() < 0.25:
+            return r.choice((('leave',), ('return', self.number(p, d - 1)), ('raise', ('value', 'e' + str(r.randrange(9)))),
+                ('missing', self.number(p, d - 1))))
+        free = [n for n in p.numbers if n not in p.frozen]
+        if k == 15 and free:
+            return ('add', r.choice(free), ('value', r.randrange(1, 5)))
+        return self.number(p, d - 1)
+
+    def test(self, p, d):
+        return ('sum', self.r.choice(('<', '==')), self.number(p, d), self.number(p, d))
+
+    def args(self, p, d, size):
+        r = self.r
+        if size > 1 and r.random() < 0.2:
+            at = r.randrange(size)
+            many = ('items', [('one', self.number(p, d)) for _ in range(size - at)])
+            return [('one', self.number(p, d)) for _ in range(at)] + [('spread', many)]
+        return [('one', self.number(p, d)) for _ in range(size)]
+
+    def call(self, p, d):
+        name, sizes, takes_block = self.r.choice(p.functions)
+        size = self.r.choice(sizes)
+
+        # Not enough or too many arguments, once in a while
+        if self.r.random() < 0.02:
+            size += 1
+
+        if takes_block:
+            return ('with_block', name, self.args(p, d, size), self.block(p, d, ['number']))
+        return ('call', name, self.args(p, d, size))
+
+    def list(self, p, d):
+        r, k = self.r, self.r.randrange(4)
+        if k == 0 and p.lists:
+            return ('get', r.choice(p.lists))
+        if k == 1 and d > 0:
+            return ('map', self.list(p, d - 1), self.block(p, d - 1, ['number']))
+        items = [('one', self.number(p, d - 1)) for _ in range(r.randrange(5))]
+        if p.lists and r.random() < 0.3:
+            items.insert(r.randrange(len(items) + 1), ('spread', ('get', r.choice(p.lists))))
+        return ('items', items)
+
+    def block(self, up, d, params=(), size=None, inside=None, is_named=False, rest=False, values=()):
+        p = Place(up)
+        p.is_named = is_named
+
+        if inside:
+            inside(p)
+
+        names = []
+        for i, _ in enumerate(params):
+            if i < len(values) and values[i] is not None:
+                names.append(values[i])
+                continue
+            name = self.name('x', p, p.numbers)
+            names.append(name)
+            p.numbers.append(name)
+
+        more = None
+        if rest:
+            more = self.name('l', p, p.lists)
+            p.lists.append(more)
+
+        body = []
+        if self.r.random() < 0.12:
+            body.append(('rescue', self.rescue(p, d)))
+        for _ in range(self.r.randrange(3) if size is None else size):
+            body.extend(self.statement(p, d))
+        return Block(names, more, body, self.number(p, d) if self.r.random() < 0.95 else ('leave',))
+
+    def rescue(self, p, d):
+        # What's in the block below isn't there yet when it runs
+        b = self.block(p, d - 1)
+        name = 'e' + str(self.count)
+        self.count += 1
+        b.params = [name]
+        if self.r.random() < 0.7:
+            b.body.insert(0, ('say', ('message', name)))
+        return b
+
+    def statement(self, p, d):
+        r, k = self.r, self.r.randrange(17)
+        free = [n for n in p.numbers if n not in p.frozen]
+
+        if k < 3:
+            e = self.number(p, d)
+            name = self.name('x', p, p.numbers)
+            p.numbers.append(name)
+            return [('define', name, e)]
+        if k < 5 and free:
+            return [('set', r.choice(free), self.number(p, d))]
+        if k < 7 or d <= 0:
+            return [('say', self.number(p, d))]
+        if k == 7:
+            e = self.list(p, d - 1)
+            name = self.name('l', p, p.lists)
+            p.lists.append(name)
+            return [('define', name, e)]
+        if k == 8:
+            return [('say', self.list(p, d - 1))]
+        if k == 9:
+            return [('each', self.list(p, d - 1), self.block(p, d - 1, ['number'], 2))]
+        if k == 10:
+            return self.repeat(p, d)
+        if k in (11, 12, 13):
+            return [self.function(p, d)]
+        if k == 14:
+            return [self.thing(p, d)]
+        if k == 15 and p.lists:
+            return [('push', r.choice(p.lists), self.number(p, d - 1))]
+        if k == 16:
+            self.count += 1
+            name = 'c' + str(self.count)
+            start = self.number(p, d - 1)
+            p.functions.append((name, [0], False))
+            return [('maker', name, start, r.randrange(1, 5))]
+        return [('choose', self.test(p, d - 1), self.block(p, d - 1), None)]
+
+    def repeat(self, p, d):
+        self.count += 1
+        name = 'i' + str(self.count)
+        p.numbers.append(name)
+        p.frozen.add(name)
+        down = ('add', name, ('value', -1))
+        start = ('define', name, ('value', self.r.randrange(1, 5)))
+
+        b = self.block(p, d - 1, (), 2)
+        # A rescue here would stop the counting or the break
+        b.body = [e for e in b.body if e[0] != 'rescue']
+        b.body.insert(0, down)
+
+        if self.r.random() < 0.5:
+            return [start, ('while', name, b)]
+
+        b.body.insert(1, ('choose', ('sum', '<', ('get', name), ('value', 1)), Block([], None, [], ('break',)), None))
+        return [start, ('loop', b)]
+
+    def function(self, p, d):
+        r = self.r
+        self.count += 1
+        name = 'f' + str(self.count)
+        k = r.randrange(5)
+
+        if k == 0:
+            # Calls the block that it gets
+            size = r.randrange(3)
+            b = self.block(p, d - 1, ['number'] * size, 1, lambda q: q.functions.append(('b', [1], False)), True)
+            b.params.append('b')
+            b.body.insert(r.randrange(len(b.body) + 1), ('say', ('call', 'b', self.args(p, 0, 1))))
+            p.functions.append((name, [size], True))
+            return ('function', name, [b])
+
+        if k == 1:
+            # Calls itself
+            more = self.block(p, d - 1, ['number'], 1, None, True)
+            more.last = ('sum', '+', ('call', name, [('one', ('sum', '-', ('get', more.params[0]), ('value', 1)))]), more.last)
+            more.body = [e for e in more.body if e[0] != 'set']
+            end = self.block(p, d - 1, ['number'], 0, None, True, False, [0])
+            below = ('sum', '<', ('get', more.params[0]), ('value', 0))
+            more.body.insert(0, ('choose', below, Block([], None, [], ('raise', ('value', 'below'))), None))
+            p.functions.append((name, [1], False))
+            return ('function', name, [more, end])
+
+        sizes = r.sample(range(4), r.choice((1, 1, 2)))
+        cases = [self.block(p, d - 1, ['number'] * n, None, None, True) for n in sizes]
+
+        if r.random() < 0.2 and sizes[0] > 0:
+            cases.append(self.block(p, d - 1, ['number'] * sizes[0], None, None, True, False, [r.randrange(4)]))
+        if k == 2:
+            n = max(sizes)
+            cases = [self.block(p, d - 1, ['number'] * n, None, None, True, True)]
+            sizes = [n, n + 1, n + 2]
+        p.functions.append((name, sizes, False))
+        return ('function', name, cases)
+
+    def thing(self, p, d):
+        self.count += 1
+        name = 'T' + str(self.count)
+        fields = ['a', 'b'][:self.r.randrange(1, 3)]
+        methods, code = [], []
+
+        for i in range(self.r.randrange(3)):
+            size = self.r.randrange(3)
+
+            def inside(q):
+                q.fields = fields
+
+            b = self.block(p, d - 1, ['number'] * size, None, inside, True)
+
+            if self.r.random() < 0.5:
+                b.body.append(('add_field', ('self',), self.r.choice(fields), ('value', self.r.randrange(1, 5))))
+            if methods and self.r.random() < 0.5:
+                other, n = self.r.choice(methods)
+                b.body.append(('say', ('send', ('self',), other, self.args(p, 0, n))))
+            code.append((f'm{i}', b))
+            methods.append((f'm{i}', size))
+        p.things.append((name, fields, methods))
+        return ('thing', name, fields, code)
+
+
+def make(seed):
+    r = random.Random(seed)
+
+    while True:
+        maker = Maker(r)
+        block = maker.block(None, 4, (), 7, None, True)
+        machine = Machine()
+
+        try:
+            top = Function(block, Scope(None, None, False), True)
+            try:
+                machine.said.append('gave ' + text(machine.call(top, [], 'main')))
+            except LinkError as error:
+                machine.said.append('stopped ' + error.message)
+        except (TooLong, RecursionError):
+            continue
+
+        # Short ones don't say much
+        if len(machine.said) > 3:
+            return Writer().block(block, 0), machine.said
+
+
+START = '''OURS := ['below', 'e0', 'e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8']
+code := { v |
+    v.is?(List) ? { '[' ++ v.map { i | code(i) }.join(', ') ++ ']' } ! { v.toCode }
+}
+say := { v | writeLine(code(v)); v }
+about := { e | OURS.has?(e.message) ? { e.message } ! { 'an error' } }
+run := { main |
+    rescue { e | writeLine('stopped ', about(e)) }
+    given := main()
+    writeLine('gave ', code(given))
+}
+'''
+
+
+def main():
+    lk, lib = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+    seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
+    count = int(sys.argv[4]) if len(sys.argv) > 4 else 400
+    sys.setrecursionlimit(10000)
+    programs = [make(seed * 1000000 + i) for i in range(count)]
+    failed = 0
+
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.environ.get('MODEL_OUT') or os.path.join(folder, 'model.lk')
+
+        # Many in one file, since most of the time goes into starting
+        for first in range(0, count, 50):
+            some = programs[first:first + 50]
+
+            with open(path, 'w') as f:
+                f.write(START)
+                for i, (code, _) in enumerate(some):
+                    f.write(f"writeLine('program {first + i}')\nmain{i} := {code}\nrun(_retrieve('main{i}'))\n")
+
+            result = subprocess.run([lk, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+            parts = result.stdout.decode('latin1').split('program ')[1:]
+            printed = {int(p.split('\n')[0]): p.split('\n')[1:-1] for p in parts}
+
+            for i, (code, said) in enumerate(some):
+                got = printed.get(first + i, ['(did not run)'])
+
+                if got != said:
+                    failed += 1
+
+                    if failed <= 3:
+                        line = next((n for n, (a, b) in enumerate(zip(got + [None], said + [None])) if a != b), 0)
+                        print(f'FAILED: program {first + i} with seed {seed}, line {line + 1} of what it prints')
+                        print(f'    expected: {(said + [None])[line]}\n    but got:  {(got + [None])[line]}')
+                        print(code)
+
+            if result.returncode:
+                print(f'FAILED: exit {result.returncode} in programs {first} to {first + 49}')
+                print(result.stderr.decode('latin1')[-1500:])
+                failed += 1
+
+    if failed:
+        sys.exit(1)
+
+    print(f'Model: {count} programs with seed {seed} did what they should')
+
+
+if __name__ == '__main__':
+    main()

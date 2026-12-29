@@ -41,4 +41,5 @@ VirtualMachine.system('rm', name)
 .test('mode that is unknown', error { open('true', 'zz') }, 'Invalid argument')
 .test('without a command', error { Pipe.new.open('r') }, 'Cannot open a pipe without a command')
 
+.finish
 }

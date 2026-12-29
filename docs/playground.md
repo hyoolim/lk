@@ -142,5 +142,5 @@ The program uses the same [`fetch`](record-and-replay.md#web-requests) as with `
 - The recording needs a `web` line for each site, and the page has a list of its own in `SITES`. Both have to allow it.
 - The server has to allow pages from other sites to ask (CORS), or the browser refuses.
 - The place where the page is published has to allow it too. Pages published on claude.ai can't reach other sites, so this one only works on a server of your own.
-- `secret` doesn't work, since a page has no safe place for one.
+- `secret` and `expects` don't work, since a page has no safe place for one.
 - Only pages around `live.lk` can do this, not the examples in `index.html`.

@@ -478,6 +478,7 @@ Web.fetch(Web.Request {
 | `method` | `'GET'` unless you say otherwise. Also `POST`, `PUT`, `PATCH`, `DELETE` and `HEAD` |
 | `headers` | A list of lists with a name and a value |
 | `body` | A string |
+| `expects`, `secrets_for` | For [secrets in the reply](record-and-replay.md#secrets-in-a-reply). `Web.fetch` can't hide those, but the `fetch` of `Web.access` can |
 
 | `Reply` has | |
 | --- | --- |
@@ -515,6 +516,8 @@ shop.fetch(Web.Request {
 ```
 
 `shop.fetch` only reaches the sites in the first list. It puts the value in for the site it belongs to, and takes it out of the reply. The variable `value` in this example is still a plain string, so be careful with that one.
+
+`JSON.write` writes a `Secret` as `"{secret:SHOP_KEY}"`, and `JSON.read` only accepts it like that. To read a real token from a reply, use [`expects`](record-and-replay.md#secrets-in-a-reply).
 
 A `Secret` doesn't have the methods of a string. Text with one in it is a string, so changing the `{secret:SHOP_KEY}` in it, as with `uc`, sends the wrong thing but not the value.
 

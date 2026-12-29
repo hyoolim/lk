@@ -51,5 +51,5 @@ Link is in early development and changes often. This is what's missing or surpri
 ## Safety
 
 - A sealed world limits what code can reach, not how long it runs or how much memory it takes.
-- A recording has everything a server replied. Only the secrets that `lk record` was told about are taken out.
+- A recording has everything a server replied. Only the secrets that `lk record` was told about, and those in a type for `expects`, are taken out.
 - Link hasn't been reviewed by security experts, so don't rely on sealed worlds alone for code from strangers.

@@ -39,6 +39,14 @@ class Handler(BaseHTTPRequestHandler):
                 "body": body.decode("latin-1"),
             }
             self.answer(200, json.dumps(told).encode(), [("X-Raw", self.path), ("Set-Cookie", "session=cookie-value")])
+        elif url.path == "/login":
+            Handler.logins = getattr(Handler, "logins", 0) + 1
+            text = '{"to\\u006ben_type":"x", "access_token": "to\\u006b\\/en-%d", "more": ["refresh\\"me-%d"], "hours": 1, "note": "use tok/en-%d", "tok": "hours"}'
+            self.answer(200, (text % ((Handler.logins,) * 3)).encode())
+        elif url.path == "/broken":
+            self.answer(502, b'{"access_token": "half-token')
+        elif url.path == "/short":
+            self.answer(200, b'{"access_token": "abc"}')
         elif url.path == "/count":
             Handler.count = getattr(Handler, "count", 0) + 1
             self.answer(200, str(Handler.count).encode())

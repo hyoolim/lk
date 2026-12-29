@@ -890,6 +890,11 @@ static void base_limit(lk_obj_t *self, lk_scope_t *local) {
     RETURN(LIMIT(self)->base != NULL ? LIMIT(self)->base : NIL);
 }
 
+// What's in the lists or maps of list_of and map_of
+static void item_limit(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(LIMIT(self)->item != NULL ? LIMIT(self)->item : NIL);
+}
+
 static void values_limit(lk_obj_t *self, lk_scope_t *local) {
     lk_list_t *values = lk_list_new(VM);
 
@@ -942,5 +947,6 @@ void lk_record_lib_init(lk_vm_t *vm) {
 
     lk_global_set("OneOf", limit);
     lk_obj_set_cfunc_lk(limit, "_base", base_limit, NULL);
+    lk_obj_set_cfunc_lk(limit, "_item", item_limit, NULL);
     lk_obj_set_cfunc_lk(limit, "values", values_limit, NULL);
 }

@@ -1,0 +1,28 @@
+# Logs in, and uses the token from the reply. SITE is replaced by the address of the test server
+Tokens := list_of(Secret)
+Login := type { access_token : Secret, more : Tokens, hours : Integer }
+last := []
+ask := { path, more, action |
+    fetch(Request { url = 'SITE/' ++ path, expects = Login, secrets_for = more }) { reply |
+        reply.problem.nil? ? {
+            login := JSON.read(reply.body, Login)
+            last.push!(login.access_token)
+            action(login)
+        } ! { writeLine(reply.problem) }
+    }
+}
+use := { site, action |
+    fetch(Request { url = site ++ '/echo', headers = [['Authorization', 'Bearer ' ++ last.last]] }, action)
+}
+on('login') {
+    ask('login', []) { login |
+        writeLine(login)
+        use('SITE') { r | writeLine('used ', JSON.read(r.body).at('authorization')) }
+    }
+}
+on('elsewhere') { ask('login', []) { login | use('http://localhost:1') { r | 1 } } }
+on('shared') { ask('login', ['http://localhost:1']) { login | use('http://localhost:1') { r | writeLine('shared: ', r.problem) } } }
+on('too far') { ask('login', ['https://example.com']) { login | 1 } }
+on('plain') { fetch('SITE/login') { r | JSON.read(r.body, Login) } }
+on('broken') { ask('broken', []) { login | 1 } }
+on('short') { ask('short', []) { login | 1 } }

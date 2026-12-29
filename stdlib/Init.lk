@@ -532,8 +532,16 @@ Record.extend {
 Global.Secret := type { name : String }
 Secret.extend {
     .'++' := { other | .toString ++ other }
+
+    # Only reads what stands for one, so a token that wasn't hidden is
+    # noticed. The error doesn't show it
+    .from_json := { text : String |
+        text.startsWith('{secret:') && (text.endsWith('}')) && (text.size > 9) ? { Secret { name = text.at(8, text.size - 9) } } !
+            { raise('A Secret in a reply has to be hidden before it is read. Give the request the type, as in expects = Login') }
+    }
+    .to_json := { | .toString }
     .toCode := { | .toString }
-    .toString := { | '{secret:' ++ .name ++ '}' }
+    .toString := { | ._type? ? 'Secret' ! { '{secret:' ++ .name ++ '}' } }
 }
 
 # Socket

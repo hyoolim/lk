@@ -114,7 +114,33 @@ A file has lines such as `SHOP_KEY=value`, and `#` in front of comments. `--secr
 - `Authorization`, `Cookie`, `X-Api-Key` and similar headers have to use `secret`. So do parts of an address such as `token=` and `api_key=`.
 - Cookies that a server sets are left out of replies.
 
-**What Link can't know is a secret is saved.** That includes a new token in the body of a reply, a password you type without naming it, and anything private in a reply. Look at a recording before you share it.
+#### Secrets in a reply
+
+A server can also send a new token, for example after a login. Declare the reply as a [type](types.md#records) with a `Secret` in it, and give that to the request:
+
+```
+Login := type { access_token : Secret, name : String }
+
+on('login') {
+    fetch(Request { url = 'https://api.example.com/login', expects = Login }) { reply |
+        reply.ok? ? {
+            login := JSON.read(reply.body, Login)
+            fetch(Request {
+                url = 'https://api.example.com/orders'
+                headers = [['Authorization', 'Bearer ' ++ login.access_token]]
+            }) { r | writeLine(r.body) }
+        } ! { writeLine(reply.problem ||| 'Wrong password') }
+    }
+}
+```
+
+The token is replaced by something like `{secret:reply-1-1}` before the program gets the reply and before it's saved, everywhere it's in the reply.
+
+- The secret can go back to the site it came from. For others, name them in the request: `secrets_for = ['https://files.example.com']`.
+- If the reply isn't JSON, or a secret in it isn't a text of at least 6 characters, the body can't be checked. It's thrown away then, and `reply.problem` says so.
+- Reading a `Secret` without `expects` is an error, so it's hard to forget.
+
+**What Link can't know is a secret is saved.** That includes a token in a reply without `expects`, a password you type without naming it, and anything private in a reply. Look at a recording before you share it.
 
 ## What makes a replay the same
 

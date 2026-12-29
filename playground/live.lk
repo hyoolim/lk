@@ -78,7 +78,7 @@ Global.Live := { folder, saved |
     ask := { request |
         block := Web.request_block(request)
         text := Web.request_line(request) ++ Newline ++ block
-        text.find('{secret:', 0).nil? ? Nil ! { raise('A page has no place to keep a secret, so this only works with lk record') }
+        text.find('{secret:', 0).nil? && (request.expects.nil?) ? Nil ! { raise('A page has no place to keep a secret, so this only works with lk record') }
         last_number += 1
         a := Replay.asked(last_number, Web.request_line(request))
         block.size == 0 ? Nil ! { (block % Newline).each { l | a.lines.push!(l) } }

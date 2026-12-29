@@ -32,7 +32,7 @@ record() {
     input=$2
     shift 2
     rm -f ./*.gibo
-    printf "$input" | "$lk" -l "$lib" record "$@" rates.lk >out 2>err
+    { printf "$input"; sleep "${pause:-0}"; } | "$lk" -l "$lib" record "$@" rates.lk >out 2>err
     got=$?
 }
 
@@ -155,9 +155,10 @@ has 'There is no value for SHOP_KEY' err
 printf '# For testing\nSHOP_KEY = from-file\r\nOTHER_KEY=not-given\n\n' >test.env
 printf 'SHOP_KEY="quoted value"\n' >more.env
 printf 'SHOP_KEY from-file\n' >bad.env
-record 'secrets file' 'login\nother\n' --web "$site" --secret SHOP_KEY --secrets test.env
+record 'secret not given' 'other\n' --web "$site" --secret SHOP_KEY --secrets test.env
 [ $got = 1 ] || fail "exit $got"
 has 'There is no secret named OTHER_KEY' err
+record 'secrets file' 'login\n' --web "$site" --secret SHOP_KEY --secrets test.env
 has 'Bearer from-file' log
 grep -qF -e from-file -e not-given rates.gibo && fail 'the recording has a secret'
 record 'two files' 'login\n' --web "$site" --secret SHOP_KEY --secrets test.env --secrets more.env
@@ -173,7 +174,41 @@ has 'account {secret:SHOP_KEY}' out
 has 'GET /echo from-file' log
 replay 'secret type again' 0 rates.gibo
 
+# Tokens that arrive in a reply. The server writes one of them with escapes
+sed "s#SITE#$site#g" "$here/tokens.lk" >rates.lk
+# A program can only ask for more before the input ends
+pause=1
+record tokens 'login\nlogin\n' --web "$site" --web http://localhost:1
+[ $got = 0 ] || fail stopped
+for file in out err rates.gibo; do
+    grep -qF -e 'tok/en' -e 'tok\/en' -e me-1 -e 'u006b\/' $file && fail "$file has a token"
+done
+has 'Login { access_token = {secret:reply-1-1}, more = ({secret:reply-1-2}), hours = 1 }' out
+has 'GET /echo Bearer tok/en-1' log
+has 'used Bearer {secret:reply-1-1}' out
+before=$(requests)
+cp out live
+replay 'tokens again' 0 rates.gibo
+cmp -s live out || fail 'printed something else'
+[ "$(requests)" = "$before" ] || fail 'it contacted the server'
+record 'token for another site' 'login\nelsewhere\n' --web "$site" --web http://localhost:1
+[ $got = 1 ] || fail "exit $got"
+replay 'token for another site again' 0 rates.gibo
+record 'token shared' 'shared\n' --web "$site" --web http://localhost:1
+has 'shared: ' out
+grep -q 'shared: Nil' out && fail 'reached a server that is not there'
+pause=0
+record 'shared too far' 'too far\n' --web "$site"
+has 'This program may not reach https://example.com' err
+record 'not hidden' 'plain\n' --web "$site"
+has 'has to be hidden before it is read' err
+grep -q '^! .*tok' rates.gibo && fail 'the error has a token'
+record 'not JSON' 'broken\nshort\n' --web "$site"
+[ "$(grep -c 'not kept' out)" = 2 ] || fail 'kept it'
+grep -qF -e 'half-token' -e 'abc' rates.gibo && fail 'the recording has a token'
+
 # A damaged recording
+sed "s#SITE#$site#g" "$here/rates.lk" >rates.lk
 record damaged 'count\n' --web "$site"
 sed 's/^ask 1 /ask x /' rates.gibo >bad.gibo
 replay damaged 1 bad.gibo

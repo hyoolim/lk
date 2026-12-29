@@ -73,9 +73,10 @@ Replay.extend {
             is_finishing ? { raise('Use fetch at the start, or in an on or every, and not while drawing') }
             request = Web.with_text(request)
             web.access.check(request)
-            number := web.send(Web.copy(request))
+            request = Web.copy(request)
+            number := web.send(request)
             key := number.toString
-            asked.set!(key, [action])
+            asked.set!(key, [action, request])
             early.at(key).nil? ? Nil ! { here.push!(number) }
             Nil
         }
@@ -85,6 +86,7 @@ Replay.extend {
         give := { number, reply |
             key := number.toString
             action := asked.at(key).at(0)
+            web.access.learn(number, asked.at(key).at(1), reply)
             asked.set!(key, Nil)
             generator.init!(seed + (number * 1000003))
             action(reply)

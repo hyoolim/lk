@@ -11,534 +11,189 @@
 #   HTML.part { div { class = card; text('Tea') } }
 #   CSS.text
 #
-# The rules are in the tables below, which CSS.rules gives to other
-# programs. They're written like in the standards, see
-# https://developer.mozilla.org/docs/Web/CSS/Value_definition_syntax.
-# Most of them are from version 2.39.0 of https://github.com/mdn/data,
-# which is in the public domain (CC0). Everything after them is about
-# reading them.
+# The rules for values are in css-from-mdn.lk, which is copied by a script.
+# What's in here is what Link does with them: which ones it leaves out or
+# changes and why, and words that CSS has no rule for. CSS.rules gives all
+# of it to other programs.
 css := Object.with { }
 css.extend {
 
-    # What each property can be. [0,] is a range without an upper end.
-    properties := "
-        accent-color caret-color outline-color = auto | <color>
-        align-content = normal | <baseline-position> | <content-distribution> | <overflow-position>? <content-position>
-        align-items = normal | stretch | <baseline-position> | [ <overflow-position>? <self-position> ] | anchor-center
-        align-self = auto | normal | stretch | <baseline-position> | <overflow-position>? <self-position> | anchor-center
-        animation = <single-animation>#
-        animation-composition = <single-animation-composition>#
-        animation-delay transition-delay transition-duration = <time>#
-        animation-direction = <single-animation-direction>#
-        animation-duration = [ auto | <time [0s,]> ]#
-        animation-fill-mode = <single-animation-fill-mode>#
-        animation-iteration-count = <single-animation-iteration-count>#
-        animation-name = [ none | <keyframes-name> ]#
-        animation-play-state = <single-animation-play-state>#
-        animation-timing-function transition-timing-function = <easing-function>#
-        appearance = none | auto | <compat-auto> | <compat-special>
-        aspect-ratio = auto || <ratio>
-        backdrop-filter filter = none | <filter-value-list>
-        backface-visibility = visible | hidden
-        background = <bg-layer>#? , <final-bg-layer>
-        background-attachment = <attachment>#
-        background-blend-mode = <blend-mode>#
-        background-clip = <bg-clip>#
-        background-color border-block-end-color border-block-start-color border-bottom-color border-inline-end-color border-inline-start-color border-left-color border-right-color border-top-color color column-rule-color text-decoration-color text-emphasis-color = <color>
-        background-image = <bg-image>#
-        background-origin = <visual-box>#
-        background-position = <bg-position>#
-        background-position-x = [ center | [ [ left | right ]? <length-percentage>? ]! ]#
-        background-position-y = [ center | [ [ top | bottom ]? <length-percentage>? ]! ]#
-        background-repeat mask-repeat = <repeat-style>#
-        background-size mask-size = <bg-size>#
-        block-size height inline-size min-block-size min-height min-inline-size min-width width = auto | <length-percentage [0,]> | min-content | max-content | fit-content | fit-content(<length-percentage [0,]>)
-        border border-block border-block-end border-block-start border-bottom border-inline border-inline-end border-inline-start border-left border-right border-top = <line-width> || <line-style> || <color>
-        border-block-color border-inline-color = <'border-top-color'>\{1,2}
-        border-block-end-style border-block-start-style border-bottom-style border-inline-end-style border-inline-start-style border-left-style border-right-style border-top-style column-rule-style = <line-style>
-        border-block-end-width border-block-start-width border-bottom-width border-inline-end-width border-inline-start-width border-left-width border-right-width border-top-width column-rule-width outline-width = <line-width>
-        border-block-style border-inline-style = <'border-top-style'>\{1,2}
-        border-block-width border-inline-width = <'border-top-width'>\{1,2}
-        border-bottom-left-radius border-bottom-right-radius border-end-end-radius border-end-start-radius border-start-end-radius border-start-start-radius border-top-left-radius border-top-right-radius = <length-percentage [0,]>\{1,2}
-        border-collapse = separate | collapse
-        border-color = <color>\{1,4}
-        border-image = <'border-image-source'> || <'border-image-slice'> [ / <'border-image-width'> | / <'border-image-width'>? / <'border-image-outset'> ]? || <'border-image-repeat'>
-        border-image-outset = [ <length [0,]> | <number [0,]> ]\{1,4}
-        border-image-repeat = [ stretch | repeat | round | space ]\{1,2}
-        border-image-slice = [ <number [0,]> | <percentage [0,]> ]\{1,4} && fill?
-        border-image-source = none | <image>
-        border-image-width = [ <length-percentage [0,]> | <number [0,]> | auto ]\{1,4}
-        border-radius = <length-percentage [0,]>\{1,4} [ / <length-percentage [0,]>\{1,4} ]?
-        border-spacing = <length [0,]>\{1,2}
-        border-style = <line-style>\{1,4}
-        border-width = <line-width>\{1,4}
-        bottom inset-block-end inset-block-start inset-inline-end inset-inline-start left right text-underline-offset top = auto | <length-percentage>
-        box-decoration-break = slice | clone
-        box-shadow = none | <shadow>#
-        box-sizing = content-box | border-box
-        break-after break-before = auto | avoid | always | all | avoid-page | page | left | right | recto | verso | avoid-column | column | avoid-region | region
-        break-inside = auto | avoid | avoid-page | avoid-column | avoid-region
-        caption-side = top | bottom
-        clear = none | left | right | both | inline-start | inline-end
-        clip-path = <clip-source> | [ <basic-shape> || <geometry-box> ] | none
-        color-scheme = normal | [ light | dark | <custom-ident> ]+ && only?
-        column-count = <integer [1,]> | auto
-        column-fill = auto | balance
-        column-gap row-gap = normal | <length-percentage [0,]>
-        column-rule = <'column-rule-width'> || <'column-rule-style'> || <'column-rule-color'>
-        column-span = none | all
-        column-width = auto | <length [0,]>
-        columns = <'column-width'> || <'column-count'>
-        contain = none | strict | content | [ [ size || inline-size ] || layout || style || paint ]
-        container = <'container-name'> [ / <'container-type'> ]?
-        container-name = none | <custom-ident>+
-        container-type = normal | [ [ size | inline-size ] || scroll-state ]
-        content = normal | none | [ <content-replacement> | <content-list> ] [ / [ <string> | <counter> | <attr()> ]+ ]?
-        content-visibility = visible | auto | hidden
-        counter-increment counter-set = [ <counter-name> <integer>? ]+ | none
-        counter-reset = [ <counter-name> <integer>? | <reversed-counter-name> <integer>? ]+ | none
-        cursor = [ [ <url> [ <x> <y> ]? , ]* <cursor-predefined> ]
-        direction = ltr | rtl
-        display = [ <display-outside> || <display-inside> ] | <display-listitem> | <display-internal> | <display-box> | <display-legacy>
-        empty-cells = show | hide
-        flex = none | [ <'flex-grow'> <'flex-shrink'>? || <'flex-basis'> ]
-        flex-basis = content | <'width'>
-        flex-direction = row | row-reverse | column | column-reverse
-        flex-flow = <'flex-direction'> || <'flex-wrap'>
-        flex-grow flex-shrink = <number [0,]>
-        flex-wrap = nowrap | [ wrap | wrap-reverse ] || balance
-        fill stroke = none | <color> | context-fill | context-stroke
-        fill-opacity stroke-opacity = <opacity-value>
-        float = left | right | none | inline-start | inline-end
-        font = [ [ <'font-style'> || <font-variant-css2> || <'font-weight'> || <font-width-css3> ]? <'font-size'> [ / <'line-height'> ]? <'font-family'># ] | <system-family-name>
-        font-family = [ <family-name> | <generic-family> ]#
-        font-feature-settings = normal | <feature-tag-value>#
-        font-kerning = auto | normal | none
-        font-optical-sizing = auto | none
-        font-size = <absolute-size> | <relative-size> | <length-percentage [0,]>
-        font-size-adjust = none | [ ex-height | cap-height | ch-width | ic-width | ic-height ]? [ from-font | <number [0,]> ]
-        font-style = normal | italic | oblique <angle>?
-        font-synthesis = none | [ weight || style || small-caps || position]
-        font-variant = normal | none | [ <common-lig-values> || <discretionary-lig-values> || <historical-lig-values> || <contextual-alt-values> || stylistic( <feature-value-name> ) || historical-forms || styleset( <feature-value-name># ) || character-variant( <feature-value-name># ) || swash( <feature-value-name> ) || ornaments( <feature-value-name> ) || annotation( <feature-value-name> ) || [ small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps ] || <numeric-figure-values> || <numeric-spacing-values> || <numeric-fraction-values> || ordinal || slashed-zero || <east-asian-variant-values> || <east-asian-width-values> || ruby ]
-        font-variant-caps = normal | small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps
-        font-variant-ligatures = normal | none | [ <common-lig-values> || <discretionary-lig-values> || <historical-lig-values> || <contextual-alt-values> ]
-        font-variant-numeric = normal | [ <numeric-figure-values> || <numeric-spacing-values> || <numeric-fraction-values> || ordinal || slashed-zero ]
-        font-variation-settings = normal | [ <string> <number> ]#
-        font-weight = <font-weight-absolute> | bolder | lighter
-        gap = <'row-gap'> <'column-gap'>?
-        grid = <'grid-template'> | <'grid-template-rows'> / [ auto-flow && dense? ] <'grid-auto-columns'>? | [ auto-flow && dense? ] <'grid-auto-rows'>? / <'grid-template-columns'>
-        grid-area = <grid-line> [ / <grid-line> ]\{0,3}
-        grid-auto-columns grid-auto-rows = <track-size>+
-        grid-auto-flow = [ row | column ] || dense
-        grid-column grid-row = <grid-line> [ / <grid-line> ]?
-        grid-column-end grid-column-start grid-row-end grid-row-start = <grid-line>
-        grid-template = none | [ <'grid-template-rows'> / <'grid-template-columns'> ] | [ <line-names>? <string> <track-size>? <line-names>? ]+ [ / <explicit-track-list> ]?
-        grid-template-areas = none | <string>+
-        grid-template-columns grid-template-rows = none | <track-list> | <auto-track-list> | subgrid <line-name-list>?
-        hyphenate-character = auto | <string>
-        hyphens = none | manual | auto
-        image-rendering = auto | crisp-edges | pixelated | smooth
-        inset = <'top'>\{1,4}
-        inset-block inset-inline = <'top'>\{1,2}
-        isolation = auto | isolate
-        justify-content = normal | <content-distribution> | <overflow-position>? [ <content-position> | left | right ]
-        justify-items = normal | stretch | <baseline-position> | <overflow-position>? [ <self-position> | left | right ] | legacy | legacy && [ left | right | center ] | anchor-center
-        justify-self = auto | normal | stretch | <baseline-position> | <overflow-position>? [ <self-position> | left | right ] | anchor-center
-        letter-spacing word-spacing = normal | <length-percentage>
-        line-break = auto | loose | normal | strict | anywhere
-        line-height = normal | <number [0,]> | <length-percentage [0,]>
-        list-style = <'list-style-type'> || <'list-style-position'> || <'list-style-image'>
-        list-style-image = <image> | none
-        list-style-position = inside | outside
-        list-style-type = <counter-style> | <string> | none
-        margin = <'margin-top'>\{1,4}
-        margin-block margin-inline = <'margin-top'>\{1,2}
-        margin-block-end margin-block-start margin-bottom margin-inline-end margin-inline-start margin-left margin-right margin-top = <length-percentage> | auto
-        mask = <mask-layer>#
-        mask-clip = [ <coord-box> | no-clip ]#
-        mask-composite = <compositing-operator>#
-        mask-image = <mask-reference>#
-        mask-mode = <masking-mode>#
-        mask-origin = <coord-box>#
-        mask-position = <position>#
-        max-block-size max-height max-inline-size max-width = none | <length-percentage [0,]> | min-content | max-content | fit-content | fit-content(<length-percentage [0,]>)
-        mix-blend-mode = <blend-mode> | plus-darker | plus-lighter
-        object-fit = fill | contain | cover | none | scale-down
-        object-position perspective-origin = <position>
-        opacity shape-image-threshold = <opacity-value>
-        order orphans widows = <integer>
-        outline = <'outline-width'> || <'outline-style'> || <'outline-color'>
-        outline-offset scroll-margin-block-end scroll-margin-block-start scroll-margin-bottom scroll-margin-inline-end scroll-margin-inline-start scroll-margin-left scroll-margin-right scroll-margin-top = <length>
-        outline-style = auto | <outline-line-style>
-        overflow = [ visible | hidden | clip | scroll | auto ]\{1,2}
-        overflow-wrap = normal | break-word | anywhere
-        overflow-x overflow-y = visible | hidden | clip | scroll | auto
-        overscroll-behavior = [ contain | none | auto ]\{1,2}
-        overscroll-behavior-block overscroll-behavior-inline overscroll-behavior-x overscroll-behavior-y = contain | none | auto
-        padding = <'padding-top'>\{1,4}
-        padding-block padding-inline = <'padding-top'>\{1,2}
-        padding-block-end padding-block-start padding-bottom padding-inline-end padding-inline-start padding-left padding-right padding-top shape-margin = <length-percentage [0,]>
-        perspective = none | <length [0,]>
-        place-content = <'align-content'> <'justify-content'>?
-        place-items = <'align-items'> <'justify-items'>?
-        place-self = <'align-self'> <'justify-self'>?
-        pointer-events = auto | none | visiblePainted | visibleFill | visibleStroke | visible | painted | fill | stroke | all | inherit
-        position = static | relative | absolute | sticky | fixed
-        print-color-adjust = economy | exact
-        quotes = none | auto | [ <string> <string> ]+
-        resize = none | both | horizontal | vertical | block | inline
-        rotate = none | <angle> | [ x | y | z | <number>\{3} ] && <angle>
-        scale = none | [ <number> | <percentage> ]\{1,3}
-        scroll-behavior = auto | smooth
-        scroll-margin = <length>\{1,4}
-        scroll-margin-block scroll-margin-inline = <length>\{1,2}
-        scroll-padding = [ auto | <length-percentage [0,]> ]\{1,4}
-        scroll-padding-block scroll-padding-inline = [ auto | <length-percentage [0,]> ]\{1,2}
-        scroll-padding-block-end scroll-padding-block-start scroll-padding-bottom scroll-padding-inline-end scroll-padding-inline-start scroll-padding-left scroll-padding-right scroll-padding-top = auto | <length-percentage [0,]>
-        scroll-snap-align = [ none | start | end | center ]\{1,2}
-        scroll-snap-stop = normal | always
-        scroll-snap-type = none | [ x | y | block | inline | both ] [ mandatory | proximity ]?
-        scrollbar-color = auto | <color>\{2}
-        scrollbar-gutter = auto | stable && both-edges?
-        scrollbar-width = auto | thin | none
-        shape-outside = none | [ <shape-box> || <basic-shape> ] | <image>
-        stroke-dasharray = none | [ <length-percentage [0,]> | <number [0,]> ]+
-        stroke-linecap = butt | round | square
-        stroke-linejoin = miter | round | bevel
-        stroke-width = <length-percentage [0,]> | <number [0,]>
-        tab-size = <number [0,]> | <length [0,]>
-        table-layout = auto | fixed
-        text-align = start | end | left | right | center | justify | match-parent
-        text-align-last = auto | start | end | left | right | center | justify
-        text-anchor = start | middle | end
-        text-box = normal | <'text-box-trim'> || <'text-box-edge'>
-        text-box-edge = auto | <text-edge>
-        text-box-trim = none | trim-start | trim-end | trim-both
-        text-decoration = <'text-decoration-line'> || <'text-decoration-style'> || <'text-decoration-color'> || <'text-decoration-thickness'>
-        text-decoration-line = none | [ underline || overline || line-through || blink ] | spelling-error | grammar-error
-        text-decoration-skip-ink = auto | all | none
-        text-decoration-style = solid | double | dotted | dashed | wavy
-        text-decoration-thickness = auto | from-font | <length-percentage>
-        text-emphasis = <'text-emphasis-style'> || <'text-emphasis-color'>
-        text-emphasis-position = auto | [ over | under ] && [ right | left ]?
-        text-emphasis-style = none | [ [ filled | open ] || [ dot | circle | double-circle | triangle | sesame ] ] | <string>
-        text-indent = <length-percentage> && hanging? && each-line?
-        text-justify = auto | inter-character | inter-word | none
-        text-orientation = mixed | upright | sideways
-        text-overflow = [ clip | ellipsis | <string> ]\{1,2}
-        text-rendering = auto | optimizeSpeed | optimizeLegibility | geometricPrecision
-        text-shadow = none | <shadow-t>#
-        text-transform = none | [ capitalize | uppercase | lowercase ] || full-width || full-size-kana | math-auto
-        text-underline-position = auto | from-font | [ under || [ left | right ] ]
-        text-wrap = <'text-wrap-mode'> || <'text-wrap-style'>
-        text-wrap-mode = wrap | nowrap
-        text-wrap-style = auto | balance | stable | pretty
-        touch-action = auto | none | [ [ pan-x | pan-left | pan-right ] || [ pan-y | pan-up | pan-down ] || pinch-zoom ] | manipulation
-        transform = none | <transform-list>
-        transform-box = content-box | border-box | fill-box | stroke-box | view-box
-        transform-origin = [ <length-percentage> | left | center | right | top | bottom ] | [ [ <length-percentage> | left | center | right ] [ <length-percentage> | top | center | bottom ] | [ left | center | right ] && [ top | center | bottom ] ] <length>?
-        transform-style = flat | preserve-3d
-        transition = <single-transition>#
-        transition-behavior = <transition-behavior-value>#
-        transition-property = none | <single-transition-property>#
-        translate = none | <length-percentage> [ <length-percentage> <length>? ]?
-        unicode-bidi = normal | embed | isolate | bidi-override | isolate-override | plaintext
-        user-select = auto | text | none | all
-        vertical-align = baseline | sub | super | text-top | text-bottom | middle | top | bottom | <length-percentage>
-        view-transition-name = none | <custom-ident> | match-element
-        visibility = visible | hidden | collapse
-        white-space = normal | pre | pre-wrap | pre-line | <'white-space-collapse'> || <'text-wrap-mode'>
-        white-space-collapse = collapse | preserve | preserve-breaks | preserve-spaces | break-spaces
-        will-change = auto | <animateable-feature>#
-        word-break = normal | break-all | keep-all | break-word | auto-phrase
-        writing-mode = horizontal-tb | vertical-rl | vertical-lr | sideways-rl | sideways-lr
-        z-index = auto | <integer>
-    "
+    # What every language needs, such as raising an error where the
+    # mistake is
+    tools := Language.tools
+    words_in := tools@words_in
+    set_of := tools@set_of
+    has := tools@has
+    join_all := tools@join_all
+    or_similar := tools@or_similar
+    nearest := tools@nearest
+    variable := tools@variable
+    make_fail := tools@fail_outside
+    fail := make_fail(RESOURCE.clone)
 
-    # What the names between < and > stand for. The ones that aren't here
-    # are kinds of values, like length.
-    types := '
-        color = <color-base> | currentColor | <system-color> | <light-dark()>
-        color-base = <hex-color> | <color-function> | <named-color> | <color-mix()> | transparent
-        color-function = <rgb()> | <rgba()> | <hsl()> | <hsla()> | <hwb()> | <lab()> | <lch()> | <oklab()> | <oklch()> | <color()>
-        rgb() = rgb( <percentage>#{3} , <alpha-value>? ) | rgb( <number>#{3} , <alpha-value>? ) | rgb( [ <number> | <percentage> | none ]{3} [ / [ <alpha-value> | none ] ]? )
-        alpha-value = <number> | <percentage>
-        rgba() = rgba( <percentage>#{3} , <alpha-value>? ) | rgba( <number>#{3} , <alpha-value>? ) | rgba( [ <number> | <percentage> | none ]{3} [ / [ <alpha-value> | none ] ]? )
-        hsl() = hsl( <hue>, <percentage>, <percentage>, <alpha-value>? ) | hsl( [ <hue> | none ] [ <percentage> | <number> | none ] [ <percentage> | <number> | none ] [ / [ <alpha-value> | none ] ]? )
-        hue = <number> | <angle>
-        hsla() = hsla( <hue>, <percentage>, <percentage>, <alpha-value>? ) | hsla( [ <hue> | none ] [ <percentage> | <number> | none ] [ <percentage> | <number> | none ] [ / [ <alpha-value> | none ] ]? )
-        hwb() = hwb( [ <hue> | none ] [ <percentage> | <number> | none ] [ <percentage> | <number> | none ] [ / [ <alpha-value> | none ] ]? )
-        lab() = lab( [<percentage> | <number> | none] [ <percentage> | <number> | none] [ <percentage> | <number> | none] [ / [<alpha-value> | none] ]? )
-        lch() = lch( [<percentage> | <number> | none] [ <percentage> | <number> | none] [ <hue> | none] [ / [<alpha-value> | none] ]? )
-        oklab() = oklab( [ <percentage> | <number> | none] [ <percentage> | <number> | none] [ <percentage> | <number> | none] [ / [<alpha-value> | none] ]? )
-        oklch() = oklch( [ <percentage> | <number> | none] [ <percentage> | <number> | none] [ <hue> | none] [ / [<alpha-value> | none] ]? )
-        color() = color( [ from <color> ]? <colorspace-params> [ / [ <alpha-value> | none ] ]? )
-        colorspace-params = [<custom-params> | <predefined-rgb-params> | <xyz-params>]
-        custom-params = <dashed-ident> [ <number> | <percentage> | none ]+
-        predefined-rgb-params = <predefined-rgb> [ <number> | <percentage> | none ]{3}
-        predefined-rgb = srgb | srgb-linear | display-p3 | display-p3-linear | a98-rgb | prophoto-rgb | rec2020
-        xyz-params = <xyz> [ <number> | <percentage> | none ]{3}
-        xyz = xyz | xyz-d50 | xyz-d65
-        named-color = aliceblue | antiquewhite | aqua | aquamarine | azure | beige | bisque | black | blanchedalmond | blue | blueviolet | brown | burlywood | cadetblue | chartreuse | chocolate | coral | cornflowerblue | cornsilk | crimson | cyan | darkblue | darkcyan | darkgoldenrod | darkgray | darkgreen | darkgrey | darkkhaki | darkmagenta | darkolivegreen | darkorange | darkorchid | darkred | darksalmon | darkseagreen | darkslateblue | darkslategray | darkslategrey | darkturquoise | darkviolet | deeppink | deepskyblue | dimgray | dimgrey | dodgerblue | firebrick | floralwhite | forestgreen | fuchsia | gainsboro | ghostwhite | gold | goldenrod | gray | green | greenyellow | grey | honeydew | hotpink | indianred | indigo | ivory | khaki | lavender | lavenderblush | lawngreen | lemonchiffon | lightblue | lightcoral | lightcyan | lightgoldenrodyellow | lightgray | lightgreen | lightgrey | lightpink | lightsalmon | lightseagreen | lightskyblue | lightslategray | lightslategrey | lightsteelblue | lightyellow | lime | limegreen | linen | magenta | maroon | mediumaquamarine | mediumblue | mediumorchid | mediumpurple | mediumseagreen | mediumslateblue | mediumspringgreen | mediumturquoise | mediumvioletred | midnightblue | mintcream | mistyrose | moccasin | navajowhite | navy | oldlace | olive | olivedrab | orange | orangered | orchid | palegoldenrod | palegreen | paleturquoise | palevioletred | papayawhip | peachpuff | peru | pink | plum | powderblue | purple | rebeccapurple | red | rosybrown | royalblue | saddlebrown | salmon | sandybrown | seagreen | seashell | sienna | silver | skyblue | slateblue | slategray | slategrey | snow | springgreen | steelblue | tan | teal | thistle | tomato | turquoise | violet | wheat | white | whitesmoke | yellow | yellowgreen
-        color-mix() = color-mix( <color-interpolation-method> , [ <color> && <percentage [0,100]>? ]#{2})
-        color-interpolation-method = in [ <rectangular-color-space> | <polar-color-space> <hue-interpolation-method>? | <custom-color-space> ]
-        rectangular-color-space = srgb | srgb-linear | display-p3 | display-p3-linear | a98-rgb | prophoto-rgb | rec2020 | lab | oklab | xyz | xyz-d50 | xyz-d65
-        polar-color-space = hsl | hwb | lch | oklch
-        hue-interpolation-method = [ shorter | longer | increasing | decreasing ] hue
-        custom-color-space = <dashed-ident>
-        system-color = AccentColor | AccentColorText | ActiveText | ButtonBorder | ButtonFace | ButtonText | Canvas | CanvasText | Field | FieldText | GrayText | Highlight | HighlightText | LinkText | Mark | MarkText | SelectedItem | SelectedItemText | VisitedText
-        light-dark() = light-dark( <color>, <color> )
-        baseline-position = [ first | last ]? baseline
-        content-distribution = space-between | space-around | space-evenly | stretch
-        overflow-position = unsafe | safe
-        content-position = center | start | end | flex-start | flex-end
-        self-position = center | start | end | self-start | self-end | flex-start | flex-end
-        single-animation = <\'animation-duration\'> || <easing-function> || <\'animation-delay\'> || <single-animation-iteration-count> || <single-animation-direction> || <single-animation-fill-mode> || <single-animation-play-state> || [ none | <keyframes-name> ] || <single-animation-timeline>
-        easing-function = <linear-easing-function> | <cubic-bezier-easing-function> | <step-easing-function>
-        linear-easing-function = linear | <linear()>
-        linear() = linear( [ <number> && <percentage>{0,2} ]# )
-        cubic-bezier-easing-function = ease | ease-in | ease-out | ease-in-out | <cubic-bezier()>
-        cubic-bezier() = cubic-bezier( [ <number [0,1]>, <number> ]#{2} )
-        step-easing-function = step-start | step-end | <steps()>
-        steps() = steps( <integer>, <step-position>? )
-        step-position = jump-start | jump-end | jump-none | jump-both | start | end
-        single-animation-iteration-count = infinite | <number [0,]>
-        single-animation-direction = normal | reverse | alternate | alternate-reverse
-        single-animation-fill-mode = none | forwards | backwards | both
-        single-animation-play-state = running | paused
-        keyframes-name = <custom-ident> | <string>
-        single-animation-timeline = auto | none | <dashed-ident> | <scroll()> | <view()>
-        scroll() = scroll( [ <scroller> || <axis> ]? )
-        scroller = root | nearest | self
-        axis = block | inline | x | y
-        view() = view( [ <axis> || [ auto | <length-percentage> ]{1,2} ]? )
-        single-animation-composition = replace | add | accumulate
-        compat-auto = searchfield | textarea | checkbox | radio | menulist | listbox | meter | progress-bar | button
-        compat-special = textfield | menulist-button
-        ratio = <number [0,]> [ / <number [0,]> ]?
-        filter-value-list = [ <filter-function> | <url> ]+
-        filter-function = <blur()> | <brightness()> | <contrast()> | <drop-shadow()> | <grayscale()> | <hue-rotate()> | <invert()> | <opacity()> | <saturate()> | <sepia()>
-        blur() = blur( <length>? )
-        brightness() = brightness( [ <number> | <percentage> ]? )
-        contrast() = contrast( [ <number> | <percentage> ]? )
-        drop-shadow() = drop-shadow( [ <color>? && <length>{2,3} ] )
-        grayscale() = grayscale( [ <number> | <percentage> ]? )
-        hue-rotate() = hue-rotate( [ <angle> | <zero> ]? )
-        invert() = invert( [ <number> | <percentage> ]? )
-        opacity() = opacity( [ <number> | <percentage> ]? )
-        saturate() = saturate( [ <number> | <percentage> ]? )
-        sepia() = sepia( [ <number> | <percentage> ]? )
-        bg-layer = <bg-image> || <bg-position> [ / <bg-size> ]? || <repeat-style> || <attachment> || <visual-box> || <visual-box>
-        bg-image = <image> | none
-        image = <url> | <image-set()> | <gradient>
-        image-set() = image-set( <image-set-option># )
-        image-set-option = [ <image> | <string> ] [ <resolution> || type(<string>) ]?
-        gradient = <linear-gradient()> | <repeating-linear-gradient()> | <radial-gradient()> | <repeating-radial-gradient()> | <conic-gradient()> | <repeating-conic-gradient()>
-        linear-gradient() = linear-gradient( [ <linear-gradient-syntax> ] )
-        linear-gradient-syntax = [ [ <angle> | <zero> | to <side-or-corner> ] || <color-interpolation-method> ]? , <color-stop-list>
-        side-or-corner = [ left | right ] || [ top | bottom ]
-        color-stop-list = <linear-color-stop> , [ <linear-color-hint>? , <linear-color-stop> ]#?
-        linear-color-stop = <color> <color-stop-length>?
-        color-stop-length = <length-percentage>{1,2}
-        linear-color-hint = <length-percentage>
-        repeating-linear-gradient() = repeating-linear-gradient( [ <linear-gradient-syntax> ] )
-        radial-gradient() = radial-gradient( [ <radial-gradient-syntax> ] )
-        radial-gradient-syntax = [ [ [ <radial-shape> || <radial-size> ]? [ at <position> ]? ] || <color-interpolation-method> ]? , <color-stop-list>
-        radial-shape = circle | ellipse
-        radial-size = <radial-extent> | <length [0,]> | <length-percentage [0,]>{2}
-        radial-extent = closest-corner | closest-side | farthest-corner | farthest-side
-        position = [ [ left | center | right ] || [ top | center | bottom ] | [ left | center | right | <length-percentage> ] [ top | center | bottom | <length-percentage> ]? | [ [ left | right ] <length-percentage> ] && [ [ top | bottom ] <length-percentage> ] ]
-        repeating-radial-gradient() = repeating-radial-gradient( [ <radial-gradient-syntax> ] )
-        conic-gradient() = conic-gradient( [ <conic-gradient-syntax> ] )
-        conic-gradient-syntax = [ [ [ from [ <angle> | <zero> ] ]? [ at <position> ]? ] || <color-interpolation-method> ]? , <angular-color-stop-list>
-        angular-color-stop-list = <angular-color-stop> , [ <angular-color-hint>? , <angular-color-stop> ]#?
-        angular-color-stop = <color> <color-stop-angle>?
-        color-stop-angle = [ <angle-percentage> | <zero> ]{1,2}
-        angular-color-hint = <angle-percentage> | <zero>
-        repeating-conic-gradient() = repeating-conic-gradient( [ <conic-gradient-syntax> ] )
-        bg-position = [ [ left | center | right | top | bottom | <length-percentage> ] | [ left | center | right | <length-percentage> ] [ top | center | bottom | <length-percentage> ] | [ center | [ left | right ] <length-percentage>? ] && [ center | [ top | bottom ] <length-percentage>? ] ]
-        bg-size = [ <length-percentage [0,]> | auto ]{1,2} | cover | contain
-        repeat-style = repeat-x | repeat-y | [ repeat | space | round | no-repeat ]{1,2}
-        attachment = scroll | fixed | local
-        visual-box = content-box | padding-box | border-box
-        final-bg-layer = <bg-image> || <bg-position> [ / <bg-size> ]? || <repeat-style> || <attachment> || <visual-box> || <visual-box> || <\'background-color\'>
-        blend-mode = normal | multiply | screen | overlay | darken | lighten | color-dodge | color-burn | hard-light | soft-light | difference | exclusion | hue | saturation | color | luminosity
-        bg-clip = <visual-box> | border-area | text
-        line-width = <length [0,]> | thin | medium | thick
-        line-style = none | hidden | dotted | dashed | solid | double | groove | ridge | inset | outset
-        shadow = inset? && <length>{2,4} && <color>?
-        clip-source = <url>
-        basic-shape = <inset()> | <xywh()> | <rect()> | <circle()> | <ellipse()> | <polygon()> | <path()>
-        inset() = inset( <length-percentage>{1,4} [ round <\'border-radius\'> ]? )
-        xywh() = xywh( <length-percentage>{2} <length-percentage [0,]>{2} [ round <\'border-radius\'> ]? )
-        rect() = rect( [ <length-percentage> | auto ]{4} [ round <\'border-radius\'> ]? )
-        circle() = circle( [ <radial-extent> | <length-percentage [0,]> ]? [ at <position> ]? )
-        ellipse() = ellipse( [ <radial-extent> | <length-percentage [0,]> ]{2}? [ at <position> ]? )
-        polygon() = polygon( [ nonzero | evenodd ]? , [ <length-percentage> <length-percentage> ]# )
-        path() = path( [ nonzero | evenodd ]? , <string> )
-        geometry-box = <shape-box> | fill-box | stroke-box | view-box
-        shape-box = <visual-box> | margin-box
-        content-replacement = <image>
-        content-list = [ <string> | <image> | <attr()> | <quote> | <counter> ]+
-        attr() = attr( <declaration-value> )
-        quote = open-quote | close-quote | no-open-quote | no-close-quote
-        counter = <counter()> | <counters()>
-        counter() = counter( <counter-name>, <counter-style>? )
-        counter-name = <custom-ident>
-        counter-style = <counter-style-name>
-        counter-style-name = <custom-ident>
-        counters() = counters( <counter-name>, <string>, <counter-style>? )
-        reversed-counter-name = reversed( <counter-name> )
-        cursor-predefined = auto | default | none | context-menu | help | pointer | progress | wait | cell | crosshair | text | vertical-text | alias | copy | move | no-drop | not-allowed | e-resize | n-resize | ne-resize | nw-resize | s-resize | se-resize | sw-resize | w-resize | ew-resize | ns-resize | nesw-resize | nwse-resize | col-resize | row-resize | all-scroll | zoom-in | zoom-out | grab | grabbing
-        display-outside = block | inline
-        display-inside = flow | flow-root | table | flex | grid | ruby
-        display-listitem = <display-outside>? && [ flow | flow-root ]? && list-item
-        display-internal = table-row-group | table-header-group | table-footer-group | table-row | table-cell | table-column-group | table-column | table-caption | ruby-base | ruby-text | ruby-base-container | ruby-text-container
-        display-box = contents | none
-        display-legacy = inline-block | inline-table | inline-flex | inline-grid
-        font-variant-css2 = normal | small-caps
-        font-width-css3 = normal | ultra-condensed | extra-condensed | condensed | semi-condensed | semi-expanded | expanded | extra-expanded | ultra-expanded
-        system-family-name = caption | icon | menu | message-box | small-caption | status-bar
-        family-name = <string> | <custom-ident>+
-        generic-family = <generic-complete> | <generic-incomplete> | emoji | fangsong
-        generic-complete = serif | sans-serif | system-ui | cursive | fantasy | math | monospace
-        generic-incomplete = ui-serif | ui-sans-serif | ui-monospace | ui-rounded
-        feature-tag-value = <string> [ <integer> | on | off ]?
-        absolute-size = xx-small | x-small | small | medium | large | x-large | xx-large | xxx-large
-        relative-size = larger | smaller
-        common-lig-values = [ common-ligatures | no-common-ligatures ]
-        discretionary-lig-values = [ discretionary-ligatures | no-discretionary-ligatures ]
-        historical-lig-values = [ historical-ligatures | no-historical-ligatures ]
-        contextual-alt-values = [ contextual | no-contextual ]
-        feature-value-name = <custom-ident>
-        numeric-figure-values = [ lining-nums | oldstyle-nums ]
-        numeric-spacing-values = [ proportional-nums | tabular-nums ]
-        numeric-fraction-values = [ diagonal-fractions | stacked-fractions ]
-        east-asian-variant-values = [ jis78 | jis83 | jis90 | jis04 | simplified | traditional ]
-        east-asian-width-values = [ full-width | proportional-width ]
-        font-weight-absolute = normal | bold | <number [1,1000]>
-        grid-line = auto | <grid-name> | [ [ <integer [1,]> | <integer [,-1]> ] && <grid-name>? ] | [ span && [ <integer [1,]> || <grid-name> ] ]
-        track-size = <track-breadth> | minmax( <inflexible-breadth> , <track-breadth> ) | fit-content( <length-percentage [0,]> )
-        track-breadth = <length-percentage [0,]> | <flex [0,]> | min-content | max-content | auto
-        inflexible-breadth = <length-percentage [0,]> | min-content | max-content | auto
-        line-names = \'[\' <custom-ident>* \']\'
-        explicit-track-list = [ <line-names>? <track-size> ]+ <line-names>?
-        track-list = [ <line-names>? [ <track-size> | <track-repeat> ] ]+ <line-names>?
-        track-repeat = repeat( [ <integer [1,]> ] , [ <line-names>? <track-size> ]+ <line-names>? )
-        auto-track-list = [ <line-names>? [ <fixed-size> | <fixed-repeat> ] ]* <line-names>? <auto-repeat> [ <line-names>? [ <fixed-size> | <fixed-repeat> ] ]* <line-names>?
-        fixed-size = <fixed-breadth> | minmax( <fixed-breadth> , <track-breadth> ) | minmax( <inflexible-breadth> , <fixed-breadth> )
-        fixed-breadth = <length-percentage [0,]>
-        fixed-repeat = repeat( [ <integer [1,]> ] , [ <line-names>? <fixed-size> ]+ <line-names>? )
-        auto-repeat = repeat( [ auto-fill | auto-fit ] , [ <line-names>? <fixed-size> ]+ <line-names>? )
-        line-name-list = [ <line-names> | <name-repeat> ]+
-        name-repeat = repeat( [ <integer [1,]> | auto-fill ], <line-names>+ )
-        mask-layer = <mask-reference> || <position> [ / <bg-size> ]? || <repeat-style> || <geometry-box> || [ <geometry-box> | no-clip ] || <compositing-operator> || <masking-mode>
-        mask-reference = none | <image> | <mask-source>
-        mask-source = <url>
-        compositing-operator = add | subtract | intersect | exclude
-        masking-mode = alpha | luminance | match-source
-        coord-box = <paint-box> | view-box
-        paint-box = <visual-box> | fill-box | stroke-box
-        opacity-value = <number> | <percentage>
-        outline-line-style = none | dotted | dashed | solid | double | groove | ridge | inset | outset
-        text-edge = [ text | cap | ex | ideographic | ideographic-ink ] [ text | alphabetic | ideographic | ideographic-ink ]?
-        shadow-t = [ <length>{2,3} && <color>? ]
-        transform-list = <transform-function>+
-        transform-function = <matrix()> | <translate()> | <translateX()> | <translateY()> | <scale()> | <scaleX()> | <scaleY()> | <rotate()> | <skew()> | <skewX()> | <skewY()> | <matrix3d()> | <translate3d()> | <translateZ()> | <scale3d()> | <scaleZ()> | <rotate3d()> | <rotateX()> | <rotateY()> | <rotateZ()> | <perspective()>
-        matrix() = matrix( <number>#{6} )
-        translate() = translate( <length-percentage> , <length-percentage>? )
-        translateX() = translateX( <length-percentage> )
-        translateY() = translateY( <length-percentage> )
-        scale() = scale( [ <number> | <percentage> ]#{1,2} )
-        scaleX() = scaleX( [ <number> | <percentage> ] )
-        scaleY() = scaleY( [ <number> | <percentage> ] )
-        rotate() = rotate( [ <angle> | <zero> ] )
-        skew() = skew( [ <angle> | <zero> ] , [ <angle> | <zero> ]? )
-        skewX() = skewX( [ <angle> | <zero> ] )
-        skewY() = skewY( [ <angle> | <zero> ] )
-        matrix3d() = matrix3d( <number>#{16} )
-        translate3d() = translate3d( <length-percentage> , <length-percentage> , <length> )
-        translateZ() = translateZ( <length> )
-        scale3d() = scale3d( [ <number> | <percentage> ]#{3} )
-        scaleZ() = scaleZ( [ <number> | <percentage> ] )
-        rotate3d() = rotate3d( <number> , <number> , <number> , [ <angle> | <zero> ] )
-        rotateX() = rotateX( [ <angle> | <zero> ] )
-        rotateY() = rotateY( [ <angle> | <zero> ] )
-        rotateZ() = rotateZ( [ <angle> | <zero> ] )
-        perspective() = perspective( [ <length [0,]> | none ] )
-        single-transition = [ none | <single-transition-property> ] || <time> || <easing-function> || <time> || <transition-behavior-value>
-        single-transition-property = all | <custom-ident>
-        transition-behavior-value = normal | allow-discrete
-        animateable-feature = scroll-position | contents | <custom-ident>
-    '
+    # The names in a row are in front of the first = and share the rest
+    each_row := { table, block |
+        (table % Newline).each { line |
+            at := line.find(' = ', 0)
+            if (!at.nil?) { block(words_in(line.at(0, at)), line.offset(at + 3)) }
+        }
+    }
+    by_name := { table |
+        map := Map.new
+        each_row(table) { names, rest | names.each { n | map.set!(n, rest) } }
+        map
+    }
 
-    # Properties that also set others, which would undo an earlier one
-    shorthands := '
-        animation = animation-name animation-duration animation-timing-function animation-delay animation-direction animation-iteration-count animation-fill-mode animation-play-state
-        background = background-image background-position background-size background-repeat background-origin background-clip background-attachment background-color
-        background-position = background-position-x background-position-y
-        border = border-width border-style border-color
-        border-block = border-block-width border-block-style border-block-color
-        border-block-color = border-block-start-color border-block-end-color
-        border-block-end = border-block-end-width border-block-end-style border-block-end-color
-        border-block-start = border-block-start-width border-block-start-style border-block-start-color
-        border-block-style = border-block-start-style border-block-end-style
-        border-block-width = border-block-start-width border-block-end-width
-        border-bottom = border-bottom-width border-bottom-style border-bottom-color
-        border-color = border-top-color border-right-color border-bottom-color border-left-color
-        border-image = border-image-source border-image-slice border-image-width border-image-outset border-image-repeat
-        border-inline = border-inline-width border-inline-style border-inline-color
-        border-inline-color = border-inline-start-color border-inline-end-color
-        border-inline-end = border-inline-end-width border-inline-end-style border-inline-end-color
-        border-inline-start = border-inline-start-width border-inline-start-style border-inline-start-color
-        border-inline-style = border-inline-start-style border-inline-end-style
-        border-inline-width = border-inline-start-width border-inline-end-width
-        border-left = border-left-width border-left-style border-left-color
-        border-radius = border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius
-        border-right = border-right-width border-right-style border-right-color
-        border-style = border-top-style border-right-style border-bottom-style border-left-style
-        border-top = border-top-width border-top-style border-top-color
-        border-width = border-top-width border-right-width border-bottom-width border-left-width
-        column-rule = column-rule-width column-rule-style column-rule-color
-        columns = column-width column-count
-        container = container-name container-type
-        flex = flex-grow flex-shrink flex-basis
-        flex-flow = flex-direction flex-wrap
-        font = font-style font-variant font-weight font-size line-height font-family
-        gap = row-gap column-gap
-        grid = grid-template-rows grid-template-columns grid-template-areas grid-auto-rows grid-auto-columns grid-auto-flow column-gap row-gap
-        grid-area = grid-row-start grid-column-start grid-row-end grid-column-end
-        grid-column = grid-column-start grid-column-end
-        grid-row = grid-row-start grid-row-end
-        grid-template = grid-template-columns grid-template-rows grid-template-areas
-        inset = top bottom left right
-        inset-block = inset-block-start inset-block-end
-        inset-inline = inset-inline-start inset-inline-end
-        list-style = list-style-image list-style-position list-style-type
-        margin = margin-bottom margin-left margin-right margin-top
-        margin-block = margin-block-start margin-block-end
-        margin-inline = margin-inline-start margin-inline-end
-        mask = mask-image mask-mode mask-repeat mask-position mask-clip mask-origin mask-size mask-composite
-        outline = outline-width outline-style outline-color
-        overflow = overflow-x overflow-y
-        overscroll-behavior = overscroll-behavior-x overscroll-behavior-y
-        padding = padding-bottom padding-left padding-right padding-top
-        padding-block = padding-block-start padding-block-end
-        padding-inline = padding-inline-start padding-inline-end
-        place-content = align-content justify-content
-        place-items = align-items justify-items
-        place-self = align-self justify-self
-        scroll-margin = scroll-margin-bottom scroll-margin-left scroll-margin-right scroll-margin-top
-        scroll-margin-block = scroll-margin-block-start scroll-margin-block-end
-        scroll-margin-inline = scroll-margin-inline-start scroll-margin-inline-end
-        scroll-padding = scroll-padding-bottom scroll-padding-left scroll-padding-right scroll-padding-top
-        scroll-padding-block = scroll-padding-block-start scroll-padding-block-end
-        scroll-padding-inline = scroll-padding-inline-start scroll-padding-inline-end
-        text-decoration = text-decoration-line text-decoration-style text-decoration-color text-decoration-thickness
-        text-emphasis = text-emphasis-style text-emphasis-color
-        text-wrap = text-wrap-mode text-wrap-style
-        transition = transition-delay transition-duration transition-property transition-timing-function transition-behavior
-    '
+    # What MDN has. property_rules only has the ones with a word, but the
+    # rules of those can mention the others.
+    copied := require('css-from-mdn.lk')
+    read_table := { table |
+        map := Map.new
+        (table % Newline).each { line |
+            at := line.find(' = ', 0)
+            if (!at.nil?) { map.set!(line.at(0, at).trim, line.offset(at + 3)) }
+        }
+        map
+    }
+    all_property_rules := read_table(copied.properties)
+    type_rules := read_table(copied.types)
+    longhands := read_table(copied.shorthands)
+
+    # Properties and types without a word here. raw is there for whoever
+    # needs one.
+    left_out := Map.new
+    leave_out := { names | words_in(names).each { n | left_out.set!(n, True) } }
+
+    # They only do something in SVG, and drawings need few of them
+    leave_out('alignment-baseline baseline-shift clip-rule color-interpolation color-interpolation-filters cx cy d')
+    leave_out('dominant-baseline fill-rule flood-color flood-opacity lighting-color marker marker-end marker-mid')
+    leave_out('marker-start mask-type paint-order path-length r rx ry shape-rendering stop-color stop-opacity')
+    leave_out('stroke-dashoffset stroke-miterlimit vector-effect x y')
+
+    # Few browsers have them so far
+    leave_out('animation-trigger baseline-source border-shape caret caret-animation caret-shape column-height')
+    leave_out('column-wrap corner-block-end-shape corner-block-start-shape corner-bottom-left-shape')
+    leave_out('corner-bottom-right-shape corner-bottom-shape corner-end-end-shape corner-end-start-shape')
+    leave_out('corner-inline-end-shape corner-inline-start-shape corner-left-shape corner-right-shape corner-shape')
+    leave_out('corner-start-end-shape corner-start-start-shape corner-top-left-shape corner-top-right-shape')
+    leave_out('corner-top-shape dynamic-range-limit flex-line-count frame-sizing hanging-punctuation')
+    leave_out('initial-letter interactivity interest-delay interest-delay-end interest-delay-start line-clamp')
+    leave_out('reading-flow reading-order scroll-axis-lock scroll-marker-group scroll-target-group text-autospace')
+    leave_out('text-autospace-size text-decoration-inset text-decoration-skip-spaces text-fit timeline-trigger')
+    leave_out('timeline-trigger-activation-range timeline-trigger-activation-range-end')
+    leave_out('timeline-trigger-activation-range-start timeline-trigger-active-range')
+    leave_out('timeline-trigger-active-range-end timeline-trigger-active-range-start timeline-trigger-name')
+    leave_out('timeline-trigger-source trigger-scope view-timeline-inset view-transition-class')
+    leave_out('view-transition-group view-transition-scope window-drag')
+
+    # They're there, but hardly anyone needs them. Every word is one that a
+    # variable around the style can't have, most of all all, page and zoom
+    leave_out('all contain-intrinsic-block-size contain-intrinsic-height contain-intrinsic-inline-size')
+    leave_out('contain-intrinsic-size contain-intrinsic-width font-language-override font-palette')
+    leave_out('font-synthesis-small-caps font-synthesis-style font-synthesis-weight font-variant-alternates')
+    leave_out('font-variant-east-asian font-variant-emoji font-variant-position forced-color-adjust')
+    leave_out('hyphenate-limit-chars image-orientation mask-border mask-border-mode mask-border-outset')
+    leave_out('mask-border-repeat mask-border-slice mask-border-source mask-border-width math-depth math-style')
+    leave_out('offset offset-anchor offset-distance offset-path offset-position offset-rotate overflow-anchor')
+    leave_out('overflow-block overflow-clip-margin overflow-inline page ruby-align ruby-overhang ruby-position')
+    leave_out('text-combine-upright zoom')
+
+    # It's another name for overflow-wrap
+    leave_out('word-wrap')
+
+    # Values that are rare, old or not in every browser
+    leave_out('<anchor()> <anchor-size()> <calc-size()> <cross-fade()> <deprecated-system-color> <element()>')
+    leave_out('<image()> <paint()> <shape()> <symbols()>')
+
+    # Changes the rule of each property, or of a type such as <color>. If
+    # that does nothing, then MDN has a new rule and this isn't needed.
+    change := { names, how |
+        words_in(names).each { n |
+            table := n.startsWith('<') ? type_rules ! all_property_rules
+            name := n.startsWith('<') ? { n.at(1, n.size - 2) } ! n
+            rule := table.at(name)
+            if (rule.nil?) { raise('MDN has no rule for ' ++ n) }
+            changed := how(rule)
+            if (changed == rule) { raise('The rule for ' ++ n ++ ' is already ' ++ rule) }
+            table.set!(name, changed)
+        }
+    }
+    instead := { name, rule |
+        # It can be over many lines here, but not in CSS.rules
+        rule = (rule % Newline).map { line | line.trim } .join(' ').trim
+        change(name) { old | rule }
+    }
+    without := { names, words |
+        change(names) { rule |
+            words_in(words).each { w | rule = rule.replace(' | ' ++ w, '') }
+            rule
+        }
+    }
+    at_least := { least, names |
+        change(names) { rule |
+            ['number', 'integer', 'length', 'percentage', 'length-percentage', 'flex'].each { kind |
+                rule = rule.replace('<' ++ kind ++ '>', '<' ++ kind ++ ' [' ++ least.toString ++ ',∞]>')
+            }
+            rule
+        }
+    }
+
+    # A sum of a length and a percentage works for these too. MDN has them
+    # as two choices, where each value is only one of them.
+    change('line-height text-decoration-thickness text-underline-offset') { rule |
+        rule.replace('<length> | <percentage>', '<length-percentage>')
+    }
+    change('vertical-align') { rule | rule.replace('<percentage> | <length>', '<length-percentage>') }
+
+    # MDN only says it in words that these can't be below 0, or below 1
+    at_least(0, 'border-spacing column-gap row-gap flex-grow flex-shrink font-size-adjust line-height perspective')
+    at_least(0, 'scroll-padding scroll-padding-block scroll-padding-block-end scroll-padding-block-start')
+    at_least(0, 'scroll-padding-bottom scroll-padding-inline scroll-padding-inline-end scroll-padding-inline-start')
+    at_least(0, 'scroll-padding-left scroll-padding-right scroll-padding-top shape-margin stroke-width')
+    at_least(0, '<dasharray> <fixed-breadth> <inflexible-breadth> <line-width> <single-animation-iteration-count>')
+    at_least(0, '<track-breadth> <track-size>')
+    at_least(1, 'column-count')
+
+    # Percentages are newer than the rules of MDN, and all browsers have them
+    instead('letter-spacing', 'normal | <length-percentage>')
+    instead('word-spacing', 'normal | <length-percentage>')
+
+    # It doesn't have to be a whole number
+    instead('tab-size', '<number [0,∞]> | <length [0,∞]>')
+
+    # The rule of MDN also takes top 1px, which browsers don't
+    instead('transform-origin', '
+        [ <length-percentage> | left | center | right | top | bottom ] |
+        [ [ <length-percentage> | left | center | right ] [ <length-percentage> | top | center | bottom ] |
+        [ left | center | right ] && [ top | center | bottom ] ] <length>?
+    ')
+
+    # A circle can have one percentage and an ellipse two different words,
+    # which <radial-size> of gradients can't
+    instead('<circle()>', 'circle( [ <radial-extent> | <length-percentage [0,∞]> ]? [ at <position> ]? )')
+    instead('<ellipse()>', 'ellipse( [ <radial-extent> | <length-percentage [0,∞]> ]{2}? [ at <position> ]? )')
+
+    # There's no line 0, and auto and span aren't names for one
+    instead('<grid-line>', '
+        auto | <grid-name> | [ [ <integer [1,∞]> | <integer [-∞,-1]> ] && <grid-name>? ] |
+        [ span && [ <integer [1,∞]> || <grid-name> ] ]
+    ')
+
+    # What it gives depends on the page, so it's not worth reading closely
+    instead('<attr()>', 'attr( <declaration-value> )')
+
+    # Values that browsers don't have, whatever MDN says
+    without('align-items justify-items', 'anchor-center')
+    without('background-position-x', 'x-start x-end')
+    without('background-position-y', 'y-start y-end')
+    without('stroke-linejoin', 'miter-clip arcs')
+    without('<display-outside>', 'run-in')
+    without('<display-legacy>', 'inline-list-item')
+
+    # It used to reset the gaps, and doesn't anymore
+    longhands.set!('grid', 'grid-template-rows grid-template-columns grid-template-areas grid-auto-rows grid-auto-columns grid-auto-flow')
+    property_rules := Map.new
+    all_property_rules.keys.each { n | if (!has(left_out, n)) { property_rules.set!(n, all_property_rules.at(n)) } }
 
     # When a part of a style counts. The word for it has _ for a hyphen.
     states := '
@@ -607,9 +262,20 @@ css.extend {
 
     # For a program that reads the rules without running anything
     rules := Map.new
-    rules.set!('properties', properties)
-    rules.set!('types', types)
-    rules.set!('shorthands', shorthands)
+    rules.set!('left_out', left_out.keys.join(' '))
+
+    # Some rules mention a property that has no word, such as
+    # <'column-height'>. Its rule goes there instead.
+    spelled_out := { rule |
+        at := rule.find("<'", 0)
+        if (at.nil?) { return(rule) }
+        end := rule.find("'>", at)
+        name := rule.at(at + 2, end - at - 2)
+        rest := spelled_out(rule.offset(end + 2))
+        inner := has(left_out, name) ? { '[ ' ++ spelled_out(all_property_rules.at(name)) ++ ' ]' } ! { "<'" ++ name ++ "'>" }
+        rule.at(0, at) ++ inner ++ rest
+    }
+    write_table := { map | map.keys.map { name | name ++ ' = ' ++ spelled_out(map.at(name)) } .join(Newline) }
     rules.set!('states', states)
     rules.set!('counted', counted)
     rules.set!('screens', screens)
@@ -619,38 +285,13 @@ css.extend {
     rules.set!('descriptions', descriptions)
     .rules := { |
         copy := Map.new
+        copy.set!('properties', write_table(property_rules))
+        copy.set!('types', write_table(type_rules))
+        copy.set!('shorthands', write_table(longhands))
         rules.keys.each { name | copy.set!(name, rules.at(name).clone) }
         copy
     }
 
-    # What every language needs, such as raising an error where the
-    # mistake is
-    tools := Language.tools
-    words_in := tools@words_in
-    set_of := tools@set_of
-    has := tools@has
-    join_all := tools@join_all
-    or_similar := tools@or_similar
-    nearest := tools@nearest
-    variable := tools@variable
-    make_fail := tools@fail_outside
-    fail := make_fail(RESOURCE.clone)
-
-    # The names in a row are in front of the first = and share the rest
-    each_row := { table, block |
-        (table % Newline).each { line |
-            at := line.find(' = ', 0)
-            if (!at.nil?) { block(words_in(line.at(0, at)), line.offset(at + 3)) }
-        }
-    }
-    by_name := { table |
-        map := Map.new
-        each_row(table) { names, rest | names.each { n | map.set!(n, rest) } }
-        map
-    }
-    property_rules := by_name(properties)
-    type_rules := by_name(types)
-    longhands := by_name(shorthands)
     state_marks := by_name(states)
     screen_rules := by_name(screens)
     descriptions = by_name(descriptions)
@@ -1130,6 +771,9 @@ css.extend {
         }
     }
 
+    # For what's left out, so it isn't one of the choices in an error either
+    Nothing := Rule.with { .ends := { parts, from | [] } }
+
     # [ ... ]! can't be nothing at all
     NotEmpty := Rule.with {
         .init! := { .rule | }
@@ -1198,8 +842,8 @@ css.extend {
     say_range := { range |
         if (range.nil?) { return('') }
         ends := range % ','
-        if (ends.at(0).size == 0) { return(' up to ' ++ ends.at(1)) }
-        ends.at(1).size == 0 ? { ' of at least ' ++ ends.at(0) } ! { ' from ' ++ ends.at(0) ++ ' to ' ++ ends.at(1) }
+        if (ends.at(0) == '-∞') { return(' up to ' ++ ends.at(1)) }
+        ends.at(1) == '∞' ? { ' of at least ' ++ ends.at(0) } ! { ' from ' ++ ends.at(0) ++ ' to ' ++ ends.at(1) }
     }
 
     # Only numbers that are written down have a value to compare
@@ -1207,7 +851,7 @@ css.extend {
         if (range.nil? || (part.value.nil?)) { return(True) }
         ends := ranges.at(range)
         if (ends.nil?) {
-            ends = (range % ',').map { e | if (e.size != 0) { e.replace('s', '').toNumber } }
+            ends = (range % ',').map { e | if (!e.endsWith('∞')) { e.replace('s', '').toNumber } }
             ranges.set!(range, ends)
         }
         is_low := ends.at(0).nil? ? False ! { part.value < ends.at(0) }
@@ -1302,6 +946,7 @@ css.extend {
             words := []
             others := []
             rules.each { rule | rule.is?(Words) ? { rule.words.each { w | words.push!(w) } } ! { others.push!(rule) } }
+            others = others.reject { rule | rule ~= Nothing }
             if (words.size == 0) { return(OneOfRule.new(others)) }
             others.size == 0 ? { Words.new(words) } ! { OneOfRule.new([Words.new(words)] ++ others) }
         }
@@ -1343,12 +988,14 @@ css.extend {
             if (piece == ',') { return(CommaRule.new) }
             if (piece.startsWith("'")) { return(MarkRule.new(piece.at(1, piece.size - 2))) }
             if (piece.startsWith('<')) {
+                if (has(left_out, piece)) { return(Nothing) }
                 inner := piece.at(1, piece.size - 2)
                 space := inner.find(' [', 0)
                 space.nil? ? { Named.new(inner, Nil) } ! { Named.new(inner.at(0, space), inner.at(space + 2, inner.size - space - 3)) }
             } else if (piece.endsWith('(')) {
                 rule := is_next(')') ? { InOrder.new([]) } ! { choice() }
                 place += 1
+                if (has(left_out, '<' ++ piece ++ ')>')) { return(Nothing) }
                 FunctionRule.new(piece.at(0, piece.size - 1), rule)
             } else if (in_word.has?(piece.at(0))) {
                 Words.new([piece])
@@ -1363,7 +1010,7 @@ css.extend {
     read_rules := Map.new
     rule_of := { name |
         if (read_rules.at(name).nil?) {
-            text := name.startsWith("'") ? { property_rules.at(name.at(1, name.size - 2)) } ! { type_rules.at(name) }
+            text := name.startsWith("'") ? { all_property_rules.at(name.at(1, name.size - 2)) } ! { type_rules.at(name) }
             read_rules.set!(name, read_rule(text))
         }
         read_rules.at(name)

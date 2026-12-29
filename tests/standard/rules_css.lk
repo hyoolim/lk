@@ -1,0 +1,2 @@
+# Prints the rules of CSS for compare_css.py, each table after its name
+['properties', 'types', 'left_out'].each { name | writeLine('@', name, Newline, CSS.rules.at(name)) }

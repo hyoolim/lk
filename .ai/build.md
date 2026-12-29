@@ -21,4 +21,8 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 `make standard` compares the rules in `HTMLRules.lk` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
 
+`make standard` also compares the rules of CSS with the standards of the W3C, and `MORE=1` lists what those have and Link doesn't. Most of that is too new for browsers.
+
+`stdlib/css-from-mdn.lk` has the rules of CSS as MDN writes them. Never change it by hand. `make copy-css` writes it again from the newest version, or from the one in `VERSION`, and `git diff` shows what's new. What Link leaves out or does differently is at the top of `stdlib/CSS.lk`, with the reasons. If a new rule makes one of those useless, loading `CSS.lk` raises an error that says which. New properties get a word unless they're in `leave_out`.
+
 To run a file: `./build/debug/lk -l stdlib <file.lk>` (`-l stdlib` loads the standard library)

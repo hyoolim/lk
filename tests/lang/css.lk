@@ -143,6 +143,19 @@ CSS.rules.at('properties').clear!
 .test('no problem', CSS.problem('border-width', '12px'), Nil)
 .test('problem with a name', CSS.problem('widht', '12px'), 'There is no property widht. Did you mean width?')
 
+# What MDN has, and what Link does differently from it
+rule_of := { name | (CSS.rules.at('properties') % Newline).find { l | l.startsWith(name ++ ' = ') } }
+.test('below 0', CSS.problem('flex-grow', '-1').nil?, False)
+.test('a sum', CSS.problem('letter-spacing', 'calc(1px + 1%)'), Nil)
+.test('line 0', CSS.problem('grid-row', '0').nil?, False)
+.test('not in browsers', CSS.problem('align-items', 'anchor-center').nil?, False)
+.test('no word, but a rule', CSS.problem('columns', '100px / 200px'), Nil)
+.test('spelled out', rule_of('columns'), "columns = [ <'column-width'> || <'column-count'> ] [ / [ auto | <length [0,∞]> ] ]?")
+.test('without a word', CSS.problem('zoom', '2'), 'There is no property zoom')
+.test('left out', CSS.problem('width', 'anchor-size(width)').nil?, False)
+.test('two choices for a color', CSS.problem('fill', 'url(#a) red'), Nil)
+.test('gap stays', css { gap = 1.px; grid = 'none' }, '.s1{gap:1px;grid:none}')
+
 # After leaving early
 early := { | CSS.inline { return('early') } }
 .test('return', early(), 'early')

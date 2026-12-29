@@ -120,6 +120,116 @@ static void define_mirror_str_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(v);
 }
 
+// Has definitions in this scope use the values in the map instead of their own
+static void give_mirror_map(lk_obj_t *self, lk_scope_t *local) {
+    lk_scope_t *scope = check_mirror(self)->scope;
+
+    check_visible(MIRROR, scope);
+    lk_obj_check_change(LK_OBJ(scope));
+    scope->given = LK_MAP(lk_obj_add_ref(LK_OBJ(scope), ARG(0)));
+    RETURN(self);
+}
+
+static ht_t *get_table(lk_scope_t *scope) {
+    if (scope->o.slots == NULL) {
+        scope->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
+        scope->o.slots->is_frozen = lk_obj_is_frozen(LK_OBJ(scope));
+    }
+
+    return scope->o.slots;
+}
+
+static lk_scope_t *check_other(lk_obj_t *self, lk_obj_t *other) {
+    lk_scope_t *scope = LK_SCOPE(other);
+
+    check_visible(MIRROR, check_mirror(self)->scope);
+    check_visible(MIRROR, scope);
+    lk_obj_check_change(LK_OBJ(MIRROR->scope));
+    lk_obj_check_change(other);
+    return scope;
+}
+
+// Has this scope use the variables of the other one from here on. What was in it is gone
+static void share_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
+    ht_t *shared = ht_retain(get_table(check_other(self, ARG(0))));
+
+    if (MIRROR->scope->o.slots != NULL)
+        ht_free(MIRROR->scope->o.slots);
+
+    MIRROR->scope->o.slots = shared;
+    RETURN(self);
+}
+
+// The scopes stay who they are, also for everything that shares their variables
+static void swap_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
+    ht_t *mine = get_table(check_other(self, ARG(0))), *other = get_table(MIRROR->scope);
+    struct ht_data *data = mine->data;
+    ht_t *tables[] = {mine, other};
+
+    mine->data = other->data;
+    other->data = data;
+
+    // Either one may have been marked before it got these
+    for (int t = 0; t < 2; t++) {
+        HT_EACH(tables[t], i, {
+            struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(i));
+
+            lk_gc_mark_obj_pending(LK_OBJ(i->key));
+            lk_gc_mark_obj_pending(slot->check);
+            lk_gc_mark_obj_pending(lk_obj_get_value_from_slot(LK_OBJ(MIRROR->scope), slot));
+        });
+    }
+
+    RETURN(self);
+}
+
+// Like =, but also for a constant
+static void put_mirror_str_obj(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_t *scope = LK_OBJ(check_mirror(self)->scope);
+    struct lk_slot *slot = lk_obj_getslot(scope, ARG(0));
+
+    check_visible(MIRROR, MIRROR->scope);
+
+    if (slot == NULL)
+        lk_vm_raise_cstr(VM, "Cannot find slot named %s", ARG(0));
+
+    lk_obj_check_change(scope);
+    lk_obj_set_value_on_slot(scope, slot, ARG(1));
+    RETURN(ARG(1));
+}
+
+// The scope that a function was made in, or Nil
+static void home_mirror_f(lk_obj_t *self, lk_scope_t *local) {
+    lk_scope_t *scope = LK_OBJ_ISLFUNC(ARG(0)) ? LK_LFUNC(ARG(0))->scope : NULL;
+
+    (void)self;
+    RETURN(scope != NULL && get_asking_world(local) == NULL ? LK_OBJ(scope) : NIL);
+}
+
+// The scope itself, which only the host can have
+static void scope_mirror(lk_obj_t *self, lk_scope_t *local) {
+    lk_scope_t *scope = check_mirror(self)->scope;
+    RETURN(MIRROR->world == NULL && get_asking_world(local) == NULL ? LK_OBJ(scope) : NIL);
+}
+
+// Where the code of a function starts, which tells it from the others in the same program
+static void place_mirror_f(lk_obj_t *self, lk_scope_t *local) {
+    lk_instr_t *first = LK_OBJ_ISLFUNC(ARG(0)) ? LK_LFUNC(ARG(0))->first : NULL;
+    lk_list_t *place = lk_list_new(VM);
+
+    if (first != NULL) {
+        vec_ptr_push(VEC(place), LK_OBJ(lk_num_new_from_int(VM, first->line)));
+        vec_ptr_push(VEC(place), LK_OBJ(lk_num_new_from_int(VM, first->column)));
+    }
+
+    RETURN(place);
+}
+
+static void shares_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
+    ht_t *slots = check_mirror(self)->scope->o.slots;
+    RETURN(LK_OBJ(MIRROR->scope) == ARG(0) || (slots != NULL && slots == ARG(0)->o.slots) ? TRUE : FALSE);
+}
+
 // Where names are looked up next
 static void parent_mirror(lk_obj_t *self, lk_scope_t *local) {
     RETURN(mirror_or_nil(MIRROR, check_mirror(self)->scope->parent));
@@ -261,12 +371,7 @@ static lk_func_t *move_func(lk_func_t *func, lk_scope_t *scope, bool is_in_front
         lk_scope_t *front = LK_SCOPE(lk_obj_alloc(LK_OBJ(vm->t_scope)));
 
         // Share the variables instead of changing the parent, so the words keep looking where they did
-        if (scope->o.slots == NULL) {
-            scope->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
-            scope->o.slots->is_frozen = lk_obj_is_frozen(LK_OBJ(scope));
-        }
-
-        front->o.slots = ht_retain(scope->o.slots);
+        front->o.slots = ht_retain(get_table(scope));
         front->type = LK_SCOPETYPE_RETURN;
         front->scope = front;
         front->receiver = LK_OBJ(front);
@@ -334,13 +439,21 @@ void lk_mirror_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(mirror, "frozen?", is_frozen_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "function", function_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "get", get_mirror_str, str, NULL);
+    lk_obj_set_cfunc_lk(mirror, "give", give_mirror_map, vm->t_map, NULL);
+    lk_obj_set_cfunc_lk(mirror, "home", home_mirror_f, f, NULL);
     lk_obj_set_cfunc_lk(mirror, "line", line_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "message", message_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "move_in", move_in_mirror_f_scope, f, scope, NULL);
     lk_obj_set_cfunc_lk(mirror, "move_with", move_with_mirror_f_scope, f, scope, NULL);
     lk_obj_set_cfunc_lk(mirror, "names", names_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "parent", parent_mirror, NULL);
+    lk_obj_set_cfunc_lk(mirror, "place", place_mirror_f, f, NULL);
+    lk_obj_set_cfunc_lk(mirror, "put", put_mirror_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(mirror, "raise", raise_mirror_str, str, NULL);
     lk_obj_set_cfunc_lk(mirror, "receiver", receiver_mirror, NULL);
+    lk_obj_set_cfunc_lk(mirror, "scope", scope_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "set", set_mirror_str_obj, str, obj, NULL);
+    lk_obj_set_cfunc_lk(mirror, "share", share_mirror_scope, scope, NULL);
+    lk_obj_set_cfunc_lk(mirror, "shares?", shares_mirror_scope, scope, NULL);
+    lk_obj_set_cfunc_lk(mirror, "swap", swap_mirror_scope, scope, NULL);
 }

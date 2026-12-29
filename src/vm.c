@@ -155,6 +155,20 @@ static void system2_vm_str(lk_obj_t *self, lk_scope_t *local) {
     RETURN(NIL);
 }
 
+// Numbers objects from here on, and returns where it was. A program that runs inside of another one starts
+// from 0 like it did on its own, and the other one goes on as if nothing happened
+static void number_from_vm_num(lk_obj_t *self, lk_scope_t *local) {
+    uint32_t last = VM->last_id;
+
+    VM->last_id = (uint32_t)CSIZE(ARG(0));
+    RETURN(lk_num_new_from_int(VM, last));
+}
+
+// Tells objects apart without giving them a number, which the program would see
+static void address_of_vm_obj(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(lk_num_new_from_double(VM, (double)(uintptr_t)ARG(0)));
+}
+
 static void wait_vm(lk_obj_t *self, lk_scope_t *local) {
     int status;
     pid_t child = wait(&status);
@@ -166,10 +180,12 @@ void lk_vm_lib_init(lk_vm_t *vm) {
     lk_obj_t *tvm = vm->t_vm, *f = vm->t_func, *num = vm->t_num, *str = vm->t_str;
 
     lk_global_set("VirtualMachine", tvm);
+    lk_obj_set_cfunc_lk(tvm, "address of", address_of_vm_obj, vm->t_obj, NULL);
     lk_obj_set_cfunc_lk(tvm, "exit", exit_vm, NULL);
     lk_obj_set_cfunc_lk(tvm, "exit", exit_vm_num, num, NULL);
     lk_obj_set_cfunc_lk(tvm, "fork", fork_vm, NULL);
     lk_obj_set_cfunc_lk(tvm, "fork", fork_vm_f, f, NULL);
+    lk_obj_set_cfunc_lk(tvm, "number from", number_from_vm_num, num, NULL);
     lk_obj_set_cfunc_lk(tvm, "sleep", sleep_vm_num, num, NULL);
     lk_obj_set_cfunc_lk(tvm, "seconds since epoch", seconds_since_epoch_vm, NULL);
     lk_obj_set_cfunc_lk(tvm, "seconds west of utc", seconds_west_of_utc_vm, NULL);

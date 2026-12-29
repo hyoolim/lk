@@ -43,6 +43,15 @@ static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *loca
     if (self->o.slots != NULL && ht_get(self->o.slots, k) != NULL) {
         lk_vm_raise_cstr(VM, "Cannot redefine %s", k);
     }
+
+    // Someone may want to know what the program does with another value
+    if (LK_OBJ_ISSCOPE(self) && LK_SCOPE(self)->given != NULL) {
+        lk_obj_t *given = lk_map_get(LK_SCOPE(self)->given, k);
+
+        if (given != NULL)
+            v = given;
+    }
+
     slot = lk_obj_setslot(self, k, ARG(1), v);
     v = lk_obj_get_value_from_slot(self, slot);
 

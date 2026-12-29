@@ -1,0 +1,94 @@
+include('tester.lk')
+
+# A session that already happened, as a value
+Tester.new('Past').do {
+fails := { block | rescue { e | e.message }; block(); 'worked' }
+code := "price := 5
+total := 0
+on('buy') { total += price }
+on('luck') { writeLine(random(1000)) }
+"
+buy := "start 100\nclick 101 buy\nclick 102 buy\nclick 103 buy\nend 110\n"
+past := Replay.past(Replay.header('shop.lk', code, 42) ++ buy)
+.test('as it was', past.total, 15)
+.test('size', past.size, 3)
+.test('steps', past.steps.map { s | s.name ++ s.time.toString }, ['buy101', 'buy102', 'buy103'])
+
+# Only the code
+.test('with', past.with { price = 9 } .total, 27)
+.test('with an on', past.with { on('buy') { total += 7 } } .total, 21)
+.test('with code', past.with_code(code.replace('+=', '-=')).total, -15)
+
+# Only what happened
+.test('without a step', past.without(2).total, 10)
+.test('without a click', past.without('buy').total, 0)
+.test('add a click', past.add('buy').total, 20)
+.test('add a block', past.add { total = 100 } .total, 100)
+.test('add before a step', past.from(2).add { total = 100 } .total, 110)
+.test('add a step of another one', past.at(1).add(past.steps.at(2)).total, 10)
+
+# Both, in either order
+.test('with, without', past.with { price = 9 } .without(2).total, 18)
+.test('without, with', past.without(2).with { price = 9 } .total, 18)
+
+# Since a step
+since := past.from(2).with { price = 9 }
+.test('from', since.total, 23)
+.test('from now on', past.from(4).with { price = 9 } .total, 15)
+.test('the start of a total that moved on', past.from(4).with { total = 100 } .total, 15)
+.test('says so', past.from(4).with { total = 100 } .kept, ['total'])
+.test('from the start', past.from(0).with { total = 100 } .total, 115)
+.test('from with an on', past.from(3).with { on('buy') { total = 1 } } .total, 1)
+.test('from with code', past.from(3).with_code(code.replace('+=', '-=')).total, 5)
+.test('one after another', past.with { price = 7 } .from(3).with { price = 9 } .total, 23)
+.test('the last one counts', since.with { price = 7 } .total, 21)
+.test('look before it', since.at(1).price, 5)
+.test('look after it', since.at(2).total, 14)
+.test('look at a time', since.as_of(102.5).total, 14)
+.test('leave out a step before it', since.without(1).total, 18)
+.test('add before it', since.from(1).add('buy').total, 28)
+.test('no such step', fails { | past.from(5) }, 'There are 3 steps, so nothing starts from step 5')
+.test('nothing changed', past.total, 15)
+
+# Random numbers of others stay
+lucky := Replay.past(Replay.header('shop.lk', code, 42) ++ "start 100\nclick 101 luck\nclick 103 luck\nend 110\n")
+more := lucky.from(2).add('luck').printed % Newline
+.test('luck stays', [more.at(0), more.at(2)], (lucky.printed % Newline).at(0, 2))
+.test('new luck', more.at(1) == more.at(2), False)
+
+# Mistakes
+.test('unknown click', fails { | past.add('tea') }, "shop.lk has no on('tea'). It has: 'buy', 'luck'")
+.test('unknown name', fails { | past.with { prize = 1 } }, 'shop.lk has no prize. It has: price, total')
+.test('not a step', fails { | past.add(5) }, 'add takes the name of a click, a block or a step from a past')
+
+# Comparing
+.test('the same', past.compare(past.with { price = 5 }).same?, True)
+text := since.compare(past).toString
+.test('compare', text.startsWith("The first difference is at click 2 of 3: 'buy'. total went up by 9. Before, it went up by 5"), True)
+text = past.from(2).add('buy').compare(past).toString
+.test('compare an added step', text, "Only here: click 2 of 4: 'buy'\nIn the end total is 20, and was 15")
+text = past.compare(past.from(2).add('buy')).toString
+.test('compare with an added step', text, "Only in the other one: click 2 of 4: 'buy'\nIn the end total is 15, and was 20")
+
+# Changes of the code that were recorded
+edited := Replay.past(Replay.header('shop.lk', code, 42) ++ "start 100\nclick 101 buy\n" ++
+    Replay.code(code.replace('5', '9'), 102) ++ "click 103 buy\nend 110\n")
+.test('edited', edited.total, 14)
+.test('without the edit', edited.without(2).total, 10)
+.test('as if always', edited.with { price = 7 } .total, 14)
+.test('as if always, with code', edited.with_code(code).total, 10)
+.test('sees the code of that step', edited.from(3).with { price = price + 1 } .total, 15)
+.test('the price before and after', [edited.at(1).price, edited.price], [5, 9])
+
+# A program that asks about its own past
+asking := "price := 5
+total := 0
+on('buy') { total += price }
+on('ask') { writeLine(total - past.with { price = 4 } .total) }
+on('late') { writeLine(past.from(2).with { price = 0 } .total) }
+"
+own := Replay.past(Replay.header('shop.lk', asking, 42) ++ "start 100\nclick 101 buy\nclick 102 buy\nclick 103 ask\nclick 104 late\nend 110\n")
+.test('its own past', own.printed, "2\n5\n")
+.test('its own past in a changed one', own.with { price = 6 } .printed, "4\n6\n")
+.finish
+}

@@ -23,6 +23,7 @@ struct lk_scope {
         lk_obj_t *owner; // Object with the slot, or a list or map
         lk_obj_t *key;   // Name of the slot, or where the item is
     } last_read;         // Where the last value came from, which is what += writes back to
+    lk_map_t *given;     // Values that the program's own definitions get instead, or NULL
     int argc;
     bool is_finished; // Returned, and only still here because something kept it
     bool is_bare;     // Called by name alone, like x and not s.x, so the lookup climbed to enclosing scopes

@@ -28,6 +28,7 @@ static LK_OBJ_DEFMARKFUNC(mark_scope) {
     mark(LK_OBJ(SCOPE->func));
     mark(SCOPE->last_read.owner);
     mark(SCOPE->last_read.key);
+    mark(LK_OBJ(SCOPE->given));
 }
 
 static void free_scope(lk_obj_t *self) {

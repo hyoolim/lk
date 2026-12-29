@@ -8,6 +8,8 @@ Link can save everything that reaches a program from outside, and run it again w
 - [What makes a replay the same](#what-makes-a-replay-the-same)
 - [The recording](#the-recording)
 - [When a replay stops](#when-a-replay-stops)
+- [Changing the code while it runs](#changing-the-code-while-it-runs)
+- [A past as a value](#a-past-as-a-value)
 - [From Link](#from-link)
 
 ## From the command line
@@ -29,6 +31,8 @@ lk replay shop.gibo shop.lk  # runs your changed code with the recorded clicks
 ```
 
 While recording, type `latte` or `luck` and press Enter. Ctrl-D stops. Each click is saved before it runs, so one that crashes the program is in the recording too.
+
+If you save a change to `shop.lk` while recording, the next click uses it. The change is in the recording as a step of its own. See [Changing the code while it runs](#changing-the-code-while-it-runs).
 
 What the program prints goes to the standard output. Everything else, such as `[latte]` during a replay, goes to the standard error.
 
@@ -183,6 +187,7 @@ end 1798505322.508681
 | `click time name` | A click |
 | `enter time name=value` | Something typed or picked. Used by apps |
 | `run time code` | A line of code that ran inside the program. Used by the playground |
+| `code time` | Other code from there on, indented by four spaces |
 | `ask number method address` | A web request that the step above made. Its headers, an empty line and its body follow, indented by four spaces |
 | `reply time number status` | The reply to the request with that number, with its headers and body in the same way |
 | `reply time number failed why` | There was no reply |
@@ -203,6 +208,83 @@ It has everything you typed, so look at it before you share it.
 | The same code did something else | The recording was edited, or it's a bug in Link. The first line that differs is shown |
 
 `lk replay` ends with exit status 1 then, so it can be used as a test.
+
+## Changing the code while it runs
+
+A program can go on with other code. The new code starts as if it had always been there, without printing anything, and then what the steps did is put back:
+
+| In the program | What happens |
+| --- | --- |
+| A variable that's still how it started | It gets the new start |
+| A variable that a step changed | It keeps its value |
+| A function, an `on` or an `every` | The new one takes over. A timer goes on counting where it was |
+| A record | It gets the type that has the same name now, with the defaults of new fields |
+| A function with variables of its own that changed, like a counter | The old one stays, with its old code |
+| A name that's not in the new code | It's gone |
+| A request that the start made before | It isn't sent again. If the reply is still to come, the new block gets it |
+
+So if `price := 5` becomes `price := 9` and `total := 0` becomes `total := 100` after a sale, the price is 9 and the total stays.
+
+- "How it started" compares values. A variable that went from 5 to 9 and back to 5 counts as one that nobody touched.
+- A list that a step added to stays as a whole, also if its start has other items now.
+- If the new code can't start, the old code goes on.
+
+`lk replay shop.gibo` makes the same changes at the same steps. With another file, `lk replay shop.gibo shop.lk`, that one is used from beginning to end, and changes in the recording don't count.
+
+## A past as a value
+
+`Replay.open(path)` returns a recorded session as a value, and `Replay.past(text)` does the same for the text of one. In a recorded program, `past` is everything up to the current step. Its variables can be read like on any other object:
+
+```link
+code := "price := 5\ntotal := 0\non('buy') { total += price }\n"
+steps := "start 100\nclick 101 buy\nclick 102 buy\nclick 103 buy\nend 110\n"
+run := Replay.past(Replay.header('shop.lk', code, 1) ++ steps)
+run.total                                       # => 15
+run.at(1).total                                 # => 5
+```
+
+You can change the code, what happened, or both. Each change returns a new past, and the old one stays as it is:
+
+```link
+run.with { price = 9 } .total                   # => 27
+run.without(2).total                            # => 10
+run.with { price = 9 } .without(2).total        # => 18
+run.from(2).with { price = 9 } .total           # => 23
+run.add('buy').total                            # => 20
+run.from(2).add { total = 100 } .total          # => 110
+```
+
+| Changes the code | |
+| --- | --- |
+| `with { name = value }` | Another start for variables |
+| `with { on('name') { ... } }` | Another `on` |
+| `with_code(text)` | Other code |
+
+| Changes what happened | |
+| --- | --- |
+| `without(name)`, `without(number)` | Leaves out every click with that name, or one step |
+| `add(name)` | One more click |
+| `add { ... }` | One more step, which runs the block in the program |
+| `add(step)` | A step from the `steps` of another past, at its own time |
+
+These start at the beginning, or for `add` at the end. `from(number)` comes before `with`, `with_code` and `add` to say at which step instead. What the steps before it did stays, as in [Changing the code while it runs](#changing-the-code-while-it-runs). One more than the number of steps means from now on.
+
+A step that's added moves the numbers of the ones after it, but not their random numbers.
+
+| Looks at it | |
+| --- | --- |
+| `at(number)`, `as_of(time)` | The same past after that step, or at that time |
+| `get(name)`, `names` | A variable, for names that a past uses itself, and the names of all of them |
+| `steps`, `size` | The steps, and how many there are |
+| `printed` | What it printed |
+| `compare(other)` | What each step did differently |
+| `kept` | Variables with another start that kept their value, since steps had changed them |
+| `missed` | The numbers of clicks that the changed code has no `on` for |
+| `problem` | Why it can't be known how it ended, or `Nil` |
+
+Nothing is sent. If changed code asks for a page that has no saved reply, everything after that can't be read until `suppose { request | Web.Reply { ... } }` says what it gets.
+
+A past runs its steps again to find out, and remembers the answer. A program whose `on` looks at its own past does that again in each of them, so with many such clicks it takes long: 30 of them took about 10 seconds in a test.
 
 ## From Link
 
@@ -228,6 +310,9 @@ session.has?('down')        # => False
 | `click(name, time)` | A click. Runs the timers before it first |
 | `enter(text, time)` | Something like `'amount=4.50'` |
 | `run(code, time)` | Runs code inside the program |
+| `change(code, time)` | Goes on with other code |
+| `problem_with(code)` | Why that code can't start, or `Nil` |
+| `kept` | Variables with another start that kept their value |
 | `reply(number, reply, time)` | The reply to a web request |
 | `unanswered` | The numbers of requests without a reply |
 | `end(time)`, `wait(time)` | Runs the timers up to then |

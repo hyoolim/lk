@@ -59,6 +59,18 @@ sed "s/raise('failed on purpose')/write('fixed')/" values.lk >fixed.lk
 check 'fixed error' 0 replay values.gibo fixed.lk
 has fixed out
 
+# The file changes while it's recorded. One that doesn't work isn't used
+cp shop.lk edit.lk
+{ echo latte; sleep 1; sed 's/latte := 5/latte := 9/' shop.lk >edit.lk; echo latte; sleep 1; echo 'zork(' >edit.lk; echo latte; } |
+    "$lk" -l "$lib" record edit.lk >live 2>err || fail 'record an edit'
+name='record an edit'
+has 'Going on with the changed edit.lk' err
+has 'Going on with the old code' err
+[ "$(grep -c '^code' edit.gibo)" = 2 ] || fail 'record an edit: steps'
+check 'replay an edit' 0 replay edit.gibo
+cmp -s live out || fail 'replay an edit: printed something else'
+has '$23' out
+
 # A click is saved before it runs, even if Link is killed during it
 printf 'hang\n' | "$lk" -l "$lib" record endless.lk >out 2>err &
 pid=$!

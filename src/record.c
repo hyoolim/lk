@@ -830,6 +830,43 @@ static void with_record_f(lk_obj_t *self, lk_scope_t *local) {
     RETURN(result);
 }
 
+// Takes the type and the fields of another record, which gets the ones that this had. Whoever has this one
+// still has it
+static void become_record_obj(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_t *other = ARG(0);
+    lk_view_t *view = self->o.view;
+    ht_t *slots = self->o.slots;
+    bool is_frozen = lk_obj_is_frozen(self);
+
+    check_instance(self);
+    check_instance(other);
+    self->o.view = other->o.view;
+    self->o.slots = other->o.slots;
+    other->o.view = view;
+    other->o.slots = slots;
+
+    if (self->o.slots != NULL)
+        self->o.slots->is_frozen = is_frozen;
+
+    // This may have been marked before it got them
+    lk_gc_mark_obj_pending(LK_OBJ(self->o.view));
+
+    if (self->o.view->type != NULL)
+        lk_gc_mark_obj_pending(self->o.view->type);
+
+    if (self->o.slots != NULL) {
+        HT_EACH(self->o.slots, i, {
+            struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(i));
+
+            lk_gc_mark_obj_pending(LK_OBJ(i->key));
+            lk_gc_mark_obj_pending(slot->check);
+            lk_gc_mark_obj_pending(lk_obj_get_value_from_slot(self, slot));
+        });
+    }
+
+    RETURN(self);
+}
+
 // A type stays the same, so there's no need for another one
 static void clone_record(lk_obj_t *self, lk_scope_t *local) {
     RETURN(LK_OBJ_ISINSTANCE(self) ? lk_obj_clone(self) : self);
@@ -938,6 +975,7 @@ void lk_record_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(record, "alloc", alloc_record_, NULL);
     lk_obj_set_cfunc_lk(record, "clone", clone_record, NULL);
     lk_obj_set_cfunc_lk(record, "with", with_record_f, f, NULL);
+    lk_obj_set_cfunc_lk(record, "_become", become_record_obj, obj, NULL);
     lk_obj_set_cfunc_lk(record, "_fill", fill_record_map, vm->t_map, NULL);
     lk_obj_set_cfunc_lk(record, "_fields", fields_record, NULL);
     lk_obj_set_cfunc_lk(record, "_field_type", field_type_record_str, str, NULL);

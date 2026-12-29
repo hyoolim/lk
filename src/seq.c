@@ -41,6 +41,11 @@ static void cmp_gl_gl(lk_obj_t *self, lk_scope_t *local) {
 
 static void concatB_gl_gl(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
+
+    if (LK_OBJ_ISTYPE(self, VM->t_list)) {
+        VEC_EACH_PTR(VEC(ARG(0)), i, v, lk_obj_add_ref(self, v));
+    }
+
     vec_concat(VEC(self), VEC(ARG(0)));
     RETURN(self);
 }

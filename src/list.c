@@ -47,11 +47,12 @@ void lk_list_remove_num(lk_list_t *self, lk_num_t *index) {
 
 void lk_list_set_num_obj(lk_list_t *self, lk_num_t *index, lk_obj_t *value) {
     lk_obj_check_change(LK_OBJ(self));
-    vec_ptr_set(VEC(self), CSIZE(index), value);
+    vec_ptr_set(VEC(self), CSIZE(index), lk_obj_add_ref(LK_OBJ(self), value));
 }
 
 void lk_list_set_num_num_list(lk_list_t *self, lk_num_t *from, lk_num_t *to, lk_list_t *list) {
     lk_obj_check_change(LK_OBJ(self));
+    VEC_EACH_PTR(VEC(list), i, v, lk_obj_add_ref(LK_OBJ(self), v));
     vec_set_range(VEC(self), CSIZE(from), CSIZE(to), VEC(list));
 }
 

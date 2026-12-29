@@ -95,7 +95,7 @@ static void charset_insert(charset_t *self, uint32_t from, uint32_t to) {
     for (; i < self->size; i += 2) {
         ct = GET(self, i + 1);
 
-        if (from <= ct + 1) {
+        if (from == 0 || from - 1 <= ct) {
             cf = GET(self, i);
             break;
         }
@@ -127,7 +127,7 @@ static void charset_insert(charset_t *self, uint32_t from, uint32_t to) {
         }
 
         // charset_remove extra range
-        if (from < cf && cf <= to + 1 && to <= ct) {
+        if (from < cf && cf - 1 <= to && to <= ct) {
             REMOVE(self, i);
             REMOVE(self, i);
             SET(self, i - 1, ct);
@@ -155,46 +155,37 @@ static void charset_remove(charset_t *self, uint32_t from, uint32_t to) {
         to = t;
     }
 
-    if (self->size > 0 && to >= self->min && from <= self->max) {
-        int i = 0;
-        uint32_t cf = UINT32_MAX, ct = 0;
+    for (int i = 0; i < self->size;) {
+        uint32_t cf = GET(self, i), ct = GET(self, i + 1);
 
-        // where to start?
-        for (; i < self->size; i += 2) {
-            ct = GET(self, i + 1);
+        if (to < cf)
+            break;
 
-            if (from <= ct) {
-                cf = GET(self, i);
-                break;
-            }
-        }
+        if (from > ct) {
+            i += 2;
 
-        // truncate current (right)
-        if (cf < from && from <= ct) {
+        } else if (cf < from && to < ct) {
+
+            // Split current
+            INSERT(self, i + 1, to + 1);
+            INSERT(self, i + 1, from - 1);
+            break;
+
+        } else if (cf < from) {
+
+            // Truncate current (right)
             SET(self, i + 1, from - 1);
             i += 2;
 
-            if (cf <= to && to < ct) {
-                INSERT(self, i, ct);
-                INSERT(self, i, to + 1);
-            }
-        }
+        } else if (to < ct) {
 
-        // charset_remove all ranges within spec
-        for (; i < self->size;) {
-            ct = GET(self, i + 1);
-
-            if (to <= ct) {
-                cf = GET(self, i);
-                break;
-            }
-            REMOVE(self, i);
-            REMOVE(self, i);
-        }
-
-        // truncate current (left)
-        if (cf <= to && to <= ct) {
+            // Truncate current (left)
             SET(self, i, to + 1);
+            break;
+
+        } else {
+            REMOVE(self, i);
+            REMOVE(self, i);
         }
     }
 }
@@ -204,36 +195,68 @@ void charset_add_chars(charset_t *self, uint32_t from, uint32_t to) {
     (CHARSET_IS_INVERTED(self) ? charset_remove : charset_insert)(self, from, to);
 }
 
+static void change_ranges(charset_t *self, const charset_t *ranges, bool is_adding) {
+    uint32_t *c = CHARSET_DATA(ranges), *last = c + ranges->size;
+
+    while (c < last) {
+        uint32_t from = *c++, to = *c++;
+        (is_adding ? charset_insert : charset_remove)(self, from, to);
+    }
+}
+
+static void take(charset_t *self, charset_t *from) {
+    charset_fin(self);
+    *self = *from;
+}
+
 // add another charset to this charset
 void charset_add_charset(charset_t *self, charset_t *other) {
-    uint32_t f, t;
-    uint32_t *c = CHARSET_DATA(other), *last = c + other->size;
+    charset_t copy;
 
-    for (; c < last;) {
-        f = *c++;
-        t = *c++;
-        (CHARSET_IS_INVERTED(self) ? charset_remove : charset_insert)(self, f, t);
+    // Also allows adding a charset to itself
+    charset_copy(&copy, other);
+
+    if (!CHARSET_IS_INVERTED(other)) {
+        change_ranges(self, &copy, !CHARSET_IS_INVERTED(self));
+        charset_fin(&copy);
+
+    } else if (!CHARSET_IS_INVERTED(self)) {
+
+        // Everything except what only other leaves out
+        change_ranges(&copy, self, false);
+        take(self, &copy);
+
+    } else {
+
+        // Only what both leave out stays out
+        charset_t rest;
+        charset_copy(&rest, self);
+        change_ranges(&rest, &copy, false);
+        change_ranges(self, &rest, false);
+        charset_fin(&rest);
+        charset_fin(&copy);
+    }
+}
+
+static void change_by_darray(charset_t *self, vec_t *str, bool is_adding) {
+    int i = 0;
+
+    while (i < str->length) {
+        uint32_t from = vec_str_get(str, i++), to = from;
+
+        // A - at the end isn't a range
+        if (i + 1 < str->length && vec_str_get(str, i) == '-') {
+            to = vec_str_get(str, i + 1);
+            i += 2;
+        }
+
+        (is_adding ? charset_insert : charset_remove)(self, from, to);
     }
 }
 
 // add all the chars in the specified str to this charset
 void charset_add_darray(charset_t *self, vec_t *str) {
-    int c = str->length;
-
-    if (c > 0) {
-        int i = 0;
-        uint32_t v;
-
-        while (i < c) {
-            v = vec_str_get(str, i++);
-
-            // A - at the end isn't a range
-            bool is_range = i + 1 < c && vec_str_get(str, i) == '-';
-
-            (CHARSET_IS_INVERTED(self) ? charset_remove
-                                       : charset_insert)(self, v, is_range ? vec_str_get(str, (i += 2) - 1) : v);
-        }
-    }
+    change_by_darray(self, str, !CHARSET_IS_INVERTED(self));
 }
 
 void charset_invert(charset_t *self) {
@@ -242,30 +265,21 @@ void charset_invert(charset_t *self) {
 
 // charset_remove another charset from this charset
 void charset_subtract_charset(charset_t *self, charset_t *other) {
-    uint32_t f, t;
-    uint32_t *c = CHARSET_DATA(other), *last = c + other->size;
+    charset_t copy;
 
-    for (; c < last;) {
-        f = *c++;
-        t = *c++;
-        (CHARSET_IS_INVERTED(self) ? charset_insert : charset_remove)(self, f, t);
-    }
+    // Also allows taking a charset away from itself
+    charset_copy(&copy, other);
+
+    // Taking away what's in other is the same as leaving out more, and the other way around
+    charset_invert(self);
+    charset_add_charset(self, &copy);
+    charset_invert(self);
+    charset_fin(&copy);
 }
 
 // charset_remove all the chars in the specified str from this charset
 void charset_subtract_darray(charset_t *self, vec_t *str) {
-    int c = str->length;
-
-    if (c > 0) {
-        int i = 0;
-        uint32_t v;
-
-        while (i < c) {
-            v = vec_str_get(str, i++);
-            (CHARSET_IS_INVERTED(self) ? charset_insert : charset_remove)(
-                self, v, i < c && vec_str_get(str, i) == '-' ? vec_str_get(str, (i += 2) - 1) : v);
-        }
-    }
+    change_by_darray(self, str, CHARSET_IS_INVERTED(self));
 }
 
 // info

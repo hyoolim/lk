@@ -83,5 +83,23 @@ cs := 'A-DH-KO-RV-Z'.toCharacterSet
 .test('cs - U-z', cs - 'U-z' ->toString, 'A-DH-KO-R')
 .test('- at the end', 'a-c-'.toCharacterSet.has?('b-'), True)
 .test('only itself at the end', 'a-c-'.toCharacterSet.has?(' '), False)
+
+# Taking away
+.test('from two ranges', 'a-dg-k'.toCharacterSet - 'b-i' ->toString, 'aj-k')
+.test('the start of a range', 'a-d'.toCharacterSet - 'a-c' ->toString, 'd')
+.test('all of a range', 'a-d'.toCharacterSet - 'a-d' ->toString, '')
+.test('- at the end', 'a-c-'.toCharacterSet - 'a-' ->toString, 'b-c')
+many := 'bdfhjlnp'.toCharacterSet
+many -= 'c-o'
+.test('many ranges', many.toString, 'bp')
+
+# Sets that say what's not in them
+letters := 'a-f'.toCharacterSet
+others := 'c-h'.toCharacterSet.negate
+.test('+ all others', letters + others ->toString, '^g-h')
+.test('- all others', letters - others ->toString, 'c-f')
+.test('all others +', others + letters ->toString, '^g-h')
+.test('all others -', others - letters ->toString, '^a-h')
+.test('unchanged', [letters.toString, others.toString], ['a-f', '^c-h'])
 .finish
 }

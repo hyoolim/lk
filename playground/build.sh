@@ -56,7 +56,7 @@ data = {
         "words": (here / "languages" / f"{name}.lk").read_text(),
         "gibo": (here / "examples" / f"{name}.gibo").read_text(),
     }
-    for name in ("page", "infra", "bee", "game")
+    for name in ("page", "infra", "billing", "home", "bee")
 }
 warnings = (here / "warnings.js").read_text().strip()
 page = (here / "index.html").read_text().replace("@@WARNINGS@@", warnings)

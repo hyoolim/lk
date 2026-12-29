@@ -56,23 +56,23 @@ cp -r "$playground" app
 looks play-looks
 cp play-looks-made.lk app/
 
-for name in page infra bee game; do
+for name in page infra billing home bee; do
     cp "$playground/examples/$name.gibo" old.gibo
     rm -f what
     replay 'now 100' 'done	same'
     replay '' 'done	same'
     in_stylesheet play-looks "$name"
-    sed -n '/^code/,/^start/s/^    //p' old.gibo | sed 's/price = 5,/price = 9,/; s/gravity := 1.0/gravity := 1.1/; s/disk = 40/disk = 50/' >changed.lk
+    sed -n '/^code/,/^start/s/^    //p' old.gibo | sed 's/price = 5,/price = 9,/; s/gravity := 1.0/gravity := 1.1/; s/most = 6/most = 3/; s/pro := 30/pro := 45/; s/away := 16/away := 18/' >changed.lk
     steps=$(grep -c '^\(click\|do\|run\|end\) ' old.gibo)
     [ "$name" = page ] && in_pieces old.gibo changed.lk '' "$steps"
     in_pieces old.gibo changed.lk edited "$steps"
     rm -f what
-    case $name in bee | game) grep -q '^text.*new$' out && { echo "FAILED: $name marks what no step changed"; exit 1; } ;; esac
+    case $name in infra | home | bee) grep -q '^text.*new$' out && { echo "FAILED: $name marks what no step changed"; exit 1; } ;; esac
 done
 
 # A click goes at the end, or replaces the later ones if there's an end
-replay 'click 3 jump' 'done	same'
-[ "$(grep -c '^click' old.gibo)" = 2 ] || { echo 'FAILED: later clicks are still there'; exit 1; }
+replay 'click 3 Flap' 'done	same'
+[ "$(grep -c '^click' old.gibo)" = 5 ] || { echo 'FAILED: later clicks are still there'; exit 1; }
 name=page
 cp "$playground/examples/page.gibo" old.gibo
 replay 'keep 2
@@ -154,10 +154,42 @@ replay 'renew' 'done	same' edited
 
 # The configuration has rules, and a line that changes it follows them
 name=infra
-cp "$playground/examples/infra.gibo" old.gibo
+cat >list.gibo <<'END'
+gibo 2
+program infra.lk
+seed 1
+code
+    Env := one_of('prod', 'test')
+    env : Env := 'prod'
+    
+    config {
+      defaults {
+        region = 'us-west-2'
+        disk = 40
+      }
+    
+      server('web') {
+        count = env == 'prod' ? 3 ! 1
+        open = [80, 443]
+        uses = ['db']
+      }
+    
+      server('db') {
+        size = 'large'
+        disk = 200
+      }
+    
+      ['logs', 'backups'].each { name |
+        bucket(name) { keep = 30 }
+      }
+    }
+start 0
+run 4 web.disk = 500
+END
+cp list.gibo old.gibo
 replay '' 'text	changed while running'
 replay 'run 5 db.disk = 5' "stopped	.*disk of server must be an Integer from 10 to 4000"
-cp "$playground/examples/infra.gibo" old.gibo
+cp list.gibo old.gibo
 replay '' 'done	same'
 sed "s/'large'/'huge'/" code.lk >edited && mv edited code.lk
 replay '' "stopped	.*size of server must be one of 'small', 'medium', 'large', not 'huge' (line 17)" edited
@@ -166,6 +198,41 @@ replay 'from 2' 'text	medium	different' edited
 replay 'back' 'done	same' edited
 printf "gibo 1\nprogram infra.lk\nseed 1\ncode\n    defaults { disk = 40 }\n    web := server('web') { count = 2 }\nstart 0\nrun 1 web.disk = 500\n" >old.gibo
 replay '' 'text	changed while running'
+
+# Uses the example with one other word in its code
+other() {
+    cp "$playground/examples/$name.gibo" old.gibo
+    replay '' 'done	same'
+    sed "$1" code.lk >edited && mv edited code.lk
+}
+
+# The same day goes down with fewer servers, and nobody waits with more
+other 's/most = 6/most = 3/'
+replay '' 'broken	3	The site was down' edited
+grep -q '^note	Broken rule at step 1, Go viral: The site was down' out || { echo 'FAILED: another step broke it'; cat out; exit 1; }
+other 's/count = 2/count = 4/'
+replay '' 'note	No longer broken: Visitors had to wait' edited
+sed '1,/^run	now/d' out | grep -q '^broken' && { echo 'FAILED: a day with more servers breaks a rule'; exit 1; }
+cp "$playground/examples/infra.gibo" old.gibo
+replay 'run 1 web.most = 3' 'broken	.	The site was down'
+
+# Another click soon after is only another bill if the rule says so
+name=billing
+other 's/same_click := 1/same_click := 0/'
+replay '' 'broken	2	Charged twice' edited
+grep -q '^text	\$46	different' out || { echo 'FAILED: wrong sum of the bills'; cat out; exit 1; }
+other 's/basic := 12/basic := 60/'
+replay '' 'broken	4	Paid someone to switch' edited
+other 's/refund_days := 14/refund_days := 9/'
+replay '' 'text	\$64	different' edited
+
+# It's cold when someone comes home, unless it stays warmer, which costs more
+name=home
+other 's/away := 16/away := 18/'
+replay '' 'note	No longer broken: Cold at home' edited
+sed '1,/^run	now/d' out | grep -q '^broken' && { echo 'FAILED: a warm house breaks a rule'; exit 1; }
+other 's/away := 16/away := 20/'
+replay '' 'broken	.*	More than \$4.60 a day' edited
 name=page
 
 # One Link that stays there gives the same as a new one every time, also when
@@ -451,10 +518,10 @@ unmistaken() {
 }
 with="--with $playground/draw.lk --with $playground/looks.lk --with $playground/play-looks.lk"
 for last in live main play draw looks warnings; do unmistaken "$playground/$last.lk"; done
-for last in app bee game infra page; do unmistaken $with "$playground/languages/$last.lk"; done
+for last in app bee billing home infra page; do unmistaken $with "$playground/languages/$last.lk"; done
 wait
 for last in expenses.lk rates.lk; do unmistaken $with --words "$playground/languages/app.lk" "$playground/examples/$last"; done
-for last in bee game infra page; do unmistaken $with --words "$playground/languages/$last.lk" "$playground/examples/$last.gibo"; done
+for last in bee billing home infra page; do unmistaken $with --words "$playground/languages/$last.lk" "$playground/examples/$last.gibo"; done
 wait
 for found in *.check; do
     grep -q '^No mistakes found' "$found" || { echo "FAILED: lk check found something in $found"; cat "$found"; exit 1; }

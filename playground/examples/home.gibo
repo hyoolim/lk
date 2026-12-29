@@ -1,0 +1,36 @@
+gibo 2
+program home.lk
+seed 1
+code
+    # How warm it should be
+    warm := 21     # when someone is home
+    away := 16     # when nobody is
+    night := 18
+    bed := 23
+    up := 7
+    early := 1     # hours to warm up before that
+    
+    room := house(18)
+    outside(1, -1, -2, 3, 8, 9, 5, 3, 1)
+    
+    heat_when {
+      is_night := hour < (up - early) || (hour >= bed)
+      by_day := room.is_home ? warm ! away
+      room.inside < (is_night ? night ! by_day)
+    }
+    
+    # What can happen
+    on('Leave') { room.is_home = False }
+    on('Come home') { room.is_home = True }
+    on('Open a window') { open_window(1) }
+    
+    never('Cold at home') {
+      is_up := hour > up && (hour < bed)
+      is_up && room.is_home && (room.inside < 19)
+    }
+    never('More than $4.60 a day') { cost > 4.6 }
+start 0
+click 4.25 Leave
+click 8.75 Come home
+click 10.05 Open a window
+end 12.5

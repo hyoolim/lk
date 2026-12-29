@@ -10,6 +10,7 @@ These pages describe Link as it works today. The results shown in the examples w
 | [Scopes](scopes.md) | Scopes as objects, `Mirror`, freezing, and sealed worlds |
 | [Standard library](library.md) | Every built-in type and its methods |
 | [Small languages](languages.md) | Making a language with its own words, rules and errors |
+| [Finding mistakes](check.md) | `lk check`, which reports mistakes without running the program |
 | [HTML](html.md) | Making pages that are checked against the HTML standard, and adding elements of your own |
 | [CSS](css.md) | Making styles where a misspelled property, value or class name is an error |
 | [Record and replay](record-and-replay.md) | `lk record`, `lk replay`, the recording format, and using both from Link |

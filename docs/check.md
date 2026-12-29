@@ -1,0 +1,88 @@
+# Finding mistakes without running
+
+`lk check` reads a program and says what's wrong with it, without running any of it:
+
+```sh
+lk check shop.lk             # one program, or more of them
+```
+
+```link
+# shop.lk
+total := 0
+price := { n : Number | n * 2 }
+
+on('tea') { totl += price(3) }
+on('luck') { total > 100 ? { writeLine('Won ', price('much')) } }
+```
+
+```
+shop.lk:5: Unknown word totl. Did you mean total?
+shop.lk:6: n in price must be a Number, not 'much'
+```
+
+- [What it finds](#what-it-finds)
+- [What it can't know](#what-it-cant-know)
+- [Words from somewhere else](#words-from-somewhere-else)
+- [From Link](#from-link)
+
+It ends with exit status 1 if there are mistakes, and 0 if there are none, so it can be used in a test. It also takes a [recording](record-and-replay.md), and checks the code in it.
+
+## What it finds
+
+The errors are the ones that running the program would give, in code that may only run much later.
+
+| | For example |
+| --- | --- |
+| Names | A misspelled variable or method, one that's used before it's defined, setting something that isn't there, or defining a name twice |
+| Syntax | Brackets that aren't closed, with the line where they were opened |
+| Arguments | Too many or too few, or a value that doesn't fit a declared type |
+| Records | A missing or misspelled field, or a value that doesn't fit |
+| Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition that isn't `True` or `False` |
+| [HTML](html.md) | Elements in the wrong place, misspelled elements and attributes, and wrong or missing values |
+| [CSS](css.md) | Misspelled properties and names, and values that don't fit, such as `width = 12` |
+| [Small languages](languages.md) | Words and settings that don't exist, are in the wrong place, are missing or don't fit. The rules come from the definition in the program |
+
+It follows values through variables, functions and conditions as far as they're certain. A declared type tells it more:
+
+```link
+Bee := type { x : Number, y : Number }
+show := { b : Bee | writeLine(b.yy) }     # Found, since b is a Bee
+show := { b | writeLine(b.yy) }           # Only found if nothing at all has the name yy
+```
+
+## What it can't know
+
+It only reports what's certainly wrong, so no mistakes found doesn't mean that there are none. These are left for when the program runs:
+
+- Values that come from outside, such as a file, a reply or what someone typed.
+- Anything that depends on a value, such as dividing by zero or a position that isn't in a list.
+- Names in a block that runs with [other words in front of it](scopes.md). Only a name that's nowhere in the program or the library is reported there.
+- Names that a program puts together from text.
+- Rules of a language made with `check`, `unique` or `name_of`.
+- CSS variables that are used but were never made, and a property that undoes an earlier one.
+
+A program that makes a mistake on purpose, to catch it with `rescue`, gets it reported too.
+
+## Words from somewhere else
+
+A program with `on` or `every` is checked as a [recorded program](record-and-replay.md#words-in-a-recorded-program), which only has the words in that list.
+
+`--with` names a file that's included before the program, and what's in it can be used. `--words` names a file with a language for the [playground](playground.md). Mistakes in those files aren't reported, but they are in files that the program itself includes. So this checks the expense tracker:
+
+```sh
+lk check --with playground/draw.lk --with playground/looks.lk \
+    --words playground/languages/app.lk playground/examples/expenses.lk
+```
+
+## From Link
+
+`Check.program(path, text)` does the same with a text, and gives a list. Each mistake has a `file`, a `line` and a `text`:
+
+```link
+found := Check.program('shop.lk', "total := 5\nwriteLine(totl)")
+found.size          # => 1
+found.at(0).line    # => 2
+found.at(0).text    # => 'Unknown word totl. Did you mean total?'
+```
+
+`Link.Code` is what a program looks like after it's read. `Link._read(text)` gives a list with that, the line where reading stopped, and what was wrong there or `Nil`.

@@ -679,8 +679,16 @@ static lk_instr_t *getexprs(lk_parser_t *self, tokentype_t separator) {
     return first->next;
 }
 
+// When the end is missing, the start says more about where the mistake is
+static void go_to_start(lk_parser_t *self, int line) {
+    if (!ISINSIDE(self))
+        self->line = line;
+}
+
 // ( expr1, expr2, expr3, ... )
 static READFUNC(readgroup) {
+    int line = self->line;
+
     if (getnexttoken(self, GROUP_BEGIN) == NULL)
         return 0;
     else {
@@ -692,13 +700,16 @@ static READFUNC(readgroup) {
 
         if (getnexttoken(self, GROUP_END) != NULL)
             return 1;
-        else
-            lk_vm_raise_cstr(VM, "Cannot find ) to close group");
+
+        go_to_start(self, line);
+        lk_vm_raise_cstr(VM, "Cannot find ) to close group");
     }
 }
 
 // [ expr1; expr2; expr3; ... ]
 static READFUNC(readlist) {
+    int line = self->line;
+
     if (getnexttoken(self, VEC_BEGIN) == NULL)
         return 0;
     else {
@@ -710,14 +721,17 @@ static READFUNC(readlist) {
 
         if (getnexttoken(self, VEC_END) != NULL)
             return 1;
-        else
-            lk_vm_raise_cstr(VM, "Cannot find ] to close list");
+
+        go_to_start(self, line);
+        lk_vm_raise_cstr(VM, "Cannot find ] to close list");
     }
 }
 
 // { expr1; expr2; expr3; ... }
 static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it);
 static READFUNC(readfunc) {
+    int line = self->line;
+
     if (getnexttoken(self, FUNC_BEGIN) == NULL)
         return 0;
     else {
@@ -762,8 +776,9 @@ static READFUNC(readfunc) {
 
         if (getnexttoken(self, FUNC_END) != NULL)
             return 1;
-        else
-            lk_vm_raise_cstr(VM, "Cannot find } to close function");
+
+        go_to_start(self, line);
+        lk_vm_raise_cstr(VM, "Cannot find } to close function");
     }
 }
 
@@ -1015,6 +1030,11 @@ lk_instr_t *lk_parser_parse_all(lk_parser_t *self, const lk_str_t *text) {
     }
 
     return first;
+}
+
+// What it stopped at instead of the end, such as a } without a {. Nothing after that runs. NULL if there's none
+lk_str_t *lk_parser_get_rest(lk_parser_t *self) {
+    return VEC_COUNT(self->tokenvalues) > 0 ? vec_ptr_get(self->tokenvalues, 0) : NULL;
 }
 
 lk_instr_t *lk_parser_getmore(lk_parser_t *self) {

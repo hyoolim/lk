@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the examples in extra, so that changes to the language don't leave them behind. Then replays the
-# recordings in examples, which has to give the same as when they were made
+# recordings in examples, which has to give the same as when they were made, and runs lk check on both
 # Not here: socket, which needs two programs and a port, and ext, which is built on its own
 # Usage: run.sh path/to/lk path/to/stdlib path/to/extra path/to/examples
 set -u
@@ -60,6 +60,21 @@ for program in "$examples"/*.lk; do
     if ! grep -q 'the same as recorded' "$dir/$name.err" || grep -q '^exit status' "$dir/$name.err"; then
         echo "$name.gibo: replayed differently"
         tail -5 "$dir/$name.err"
+        failed=1
+    fi
+done
+
+# None of them has mistakes, so whatever lk check finds is a false alarm
+for program in "$examples"/*.lk; do
+    "$lk" -l "$stdlib" check "$program" > "$dir/$(basename "$program").check" 2>&1 &
+done
+"$lk" -l "$stdlib" check "$extra"/[d-t]*.lk "$extra"/shootout/*.lk > "$dir/extra.check" 2>&1 &
+wait
+
+for found in "$dir"/*.check; do
+    if ! grep -q '^No mistakes found' "$found"; then
+        echo "lk check found something in $(basename "$found" .check)"
+        cat "$found"
         failed=1
     fi
 done

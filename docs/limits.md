@@ -10,7 +10,7 @@ Link is in early development and changes often. This is what's missing or surpri
 
 ## Language
 
-- **A misspelled name is only an error when that line runs.** Fields of arguments with a declared type are checked earlier, when the program gets to the function.
+- **A misspelled name is only an error when that line runs.** Fields of arguments with a declared type are checked earlier, when the program gets to the function. [`lk check`](check.md) finds most mistakes without running.
 - **`if(...)` and `while(...)` don't report a condition that isn't `True` or `False` as clearly as `?` does.**
 - **`!` in front of a value needs something after it.** `x := !y` fails. Use `y.not?`.
 - **`&&` and `||` always work out both sides.**
@@ -19,7 +19,7 @@ Link is in early development and changes often. This is what's missing or surpri
 - **The result of a call can't be called right away.** Instead of `f(1)(2)`, write `g := f(1)` and `g(2)`.
 - **`break` only works in `loop`.**
 - There are no default arguments, no `super`, no `finally`, no declared return types, and no way to write a map.
-- Syntax errors only show up when the program gets to them.
+- Syntax errors only show up when the program gets to them, and a `}` too many ends the program without an error. [`lk check`](check.md) reports both.
 
 ## Comparing
 
@@ -43,6 +43,7 @@ Link is in early development and changes often. This is what's missing or surpri
 - `VirtualMachine.system2` returns only the first line.
 - `make stdlib`, which builds the MySQL module, only has settings for macOS.
 - `stdlib/docgen.lk` doesn't run anymore.
+- `lk check` takes 5 to 8 seconds for files with more than a thousand lines.
 
 ## Speed
 

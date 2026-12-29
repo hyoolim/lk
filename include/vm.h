@@ -25,13 +25,14 @@ struct lk_vm {
     lk_scope_t *global;
     lk_scope_t *core; // Basics that are safe for any program, and where global continues
     bool is_types_frozen;
-    uint32_t last_id; // Of the objects that were asked for one
+    uint32_t last_id;             // Of the objects that were asked for one
     unsigned int parents_version; // Goes up whenever any object gets a new parent
 
     // freq used primitive types
     lk_obj_t *t_nil, *t_bool, *t_true, *t_false;              // bool
     lk_obj_t *t_char;                                         // char
     lk_obj_t *t_charset;                                      // charset
+    lk_obj_t *t_code;                                         // code
     lk_obj_t *t_cptr;                                         // cptr
     lk_obj_t *t_dl;                                           // dl
     lk_obj_t *t_err;                                          // err

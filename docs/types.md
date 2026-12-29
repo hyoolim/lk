@@ -215,4 +215,4 @@ f := { s : Spot | False ? { s.xx } }    # Error: Spot has no xx. Did you mean x?
 
 The check happens when the program gets to the function. If there are no records of that type yet, it waits for the first one, since the type can still get methods until then.
 
-This covers arguments with a record type. Variables, results of functions and other kinds of types are only checked when the code runs.
+This covers arguments with a record type. Variables, results of functions and other kinds of types are only checked when the code runs, or before that with [`lk check`](check.md).

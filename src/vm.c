@@ -212,6 +212,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_bool_type_init(self);
     lk_char_type_init(self);
     lk_charset_type_init(self);
+    lk_code_type_init(self);
     lk_err_type_init(self);
     lk_cptr_type_init(self);
     lk_file_type_init(self);
@@ -262,6 +263,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_list_lib_init(self);
     lk_obj_lib_init(self);
     lk_parser_lib_init(self);
+    lk_code_lib_init(self);
     lk_pipe_lib_init(self);
     lk_str_lib_init(self);
     lk_vm_lib_init(self);

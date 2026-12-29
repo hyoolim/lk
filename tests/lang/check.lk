@@ -1,0 +1,86 @@
+include('tester.lk')
+Tester.new('Check').do {
+
+# What lk check says about a program, with the line in front
+check := { text | Check.program('test.lk', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
+
+# Names
+.test('fine', check("total := 5\nwriteLine(total)"), [])
+.test('misspelled name', check("total := 5\nwriteLine('hi')\nwriteLine(totl)"), ['3: Unknown word totl. Did you mean total?'])
+.test('in a branch that rarely runs', one("x := 1\nx > 5 ? { wrteLine(x) }"), 'Unknown word wrteLine. Did you mean writeLine?')
+.test('in a function nobody calls', one('f := { a | a + bb }'), 'Unknown word bb')
+.test('setting what is not there', one("count := 0\ncuont = 1"), 'Cannot assign to cuont, which is not defined. Did you mean count?. Use cuont := to make it')
+.test('used too early', one("f := { | n }\nwriteLine(m)\nm := 1\nn := 2"), 'm is used before it is defined on line 3')
+.test('later is fine in a function', check("f := { | n }\nn := 2\nf()"), [])
+.test('method nothing has', one("5.toSrting"), 'Integer has no toSrting. Did you mean toString?')
+.test('capital letter', one("Limit := 10\nLimit = 11"), 'Cannot assign to Limit, since a name with a capital letter stays the same')
+.test('twice', one("f := { x | x := 1; x }"), 'Cannot redefine x, which is an argument')
+
+# Syntax
+.test('missing bracket', one("a := 1\nb := [1, 2\nc := 3"), 'Cannot find ] to close list')
+.test('line of a missing bracket', check("a := 1\nb := [1, 2\nc := 3").at(0).before(':'), '2')
+.test('stray bracket', check("a := 1\n}\nb := 2").size, 1)
+
+# Calls and types
+.test('argument', one("double := { n : Number | n * 2 }\ndouble('4')"), "n in double must be a Number, not '4'")
+.test('too many', one("f := { a | a }\nf(1, 2)").has?('f'), True)
+.test('variable with a type', one("x : Number = 'a'"), "x must be a Number, not 'a'")
+.test('later value', one("x : Number = 1\nx = 'a'"), "x must be a Number, not 'a'")
+.test('condition', one("5 ? 1 ! 2"), "What's before ? must be True or False, not 5")
+.test('number and text', one("x := 1\nx + 'a'"), "+ takes a Number, not 'a'")
+.test('text and number', one("'a' ++ 5"), '++ takes a String, not 5')
+.test('adding text', one("'a' + 'b'"), '+ is for numbers, not a String. Use ++ to join')
+.test('comparing', one("'a' < 5"), '< takes a String, not 5')
+.test('operators that fit', check("x := 1.5 + 2\n'a' ++ 0cb\n[1] ++ [2]\n'a b' % ' '\n'a' ** 3\n[1] < [2]"), [])
+types := "Bee := type { x : Number, y : Number = 0 }\n"
+.test('record', check(types ++ "b := Bee { x = 1 }\nwriteLine(b.x + b.y)"), [])
+.test('missing field', one(types ++ 'Bee { y = 1 }'), 'Bee needs x')
+.test('misspelled field', one(types ++ "b := Bee { x = 1 }\nb.yy"), 'Bee has no yy. Did you mean y?')
+.test('field value', one(types ++ "Bee { x = 'a' }"), "x of Bee must be a Number, not 'a'")
+.test('field of an argument', one(types ++ 'f := { b : Bee | b.z }').startsWith('Bee has no z'), True)
+.test('choice', one("Size := one_of('small', 'large')\ns : Size = 'big'"), "s must be one of 'small', 'large', not 'big'")
+.test('range', one("Port := Integer.from(1, 100)\np : Port = 500"), 'p must be an Integer from 1 to 100, not 500')
+.test('list', one("l : list_of(Integer) = [1, 'a']"), "l must be a List where each is an Integer, not 'a'")
+
+# Values that only the run knows aren't reported
+.test('from outside', check("x : Number = File.new('a').read.toNumber"), [])
+.test('moved words', check("run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { hue = 2 }"), [])
+.test('moved words nobody has', one("run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { writeLine(heu) }"), 'Unknown word heu')
+
+# HTML
+.test('page', check("HTML.part { ul { li('a') }; a { href = '/'; text('b') } }"), [])
+.test('wrong place', one("HTML.part { span { div('a') } }"), 'Cannot put div in span, which only takes phrasing content')
+.test('misspelled element', one("HTML.part { dvi('a') }"), 'Unknown word dvi. Did you mean div?')
+.test('misspelled attribute', one("HTML.part { a { hreff = 'x' } }").startsWith('a has no attribute hreff'), True)
+.test('attribute value', one("HTML.part { button('a') { type = 'big' } }"), "type of button must be one of 'submit', 'reset', 'button', not 'big'")
+.test('missing alt', one("HTML.part { img { src = 'a' } }"), "img needs alt. Use alt = '' if it's only there for looks")
+.test('inside of a condition', one("HTML.part { p { 1 < 2 ? { div('a') } } }").startsWith('Cannot put div in p'), True)
+
+# CSS
+.test('style', check("ink := 'red'\ncard := CSS.style { color = ink; padding = [1.px, 2.em]; hover { gap = 0 } }"), [])
+.test('misspelled property', one("CSS.style { colr = 'red' }"), 'There is no property colr. Did you mean color?')
+.test('without a unit', one('CSS.style { width = 12 }'), 'width cannot be 12 without a unit. Use 12.px or another one')
+.test('property twice', one('CSS.style { gap = 1.px; gap = 2.px }'), 'gap is given twice')
+.test('misspelled value', one("CSS.style { display = 'gird' }"), 'display cannot be gird. Did you mean grid?')
+.test('variables are fine', check("tag := CSS.variable('--tag', 'red')\nCSS.style { color = 'var(--tag)' }"), [])
+
+# Languages
+menu := "Menu := Language.new {\n    menu := word { has(some(dish)) }\n    dish := word { name : String |\n        price : Number.from(0)\n        size : one_of('small', 'large') = 'small'\n    }\n}\n"
+.test('language', check(menu ++ "Menu.tree { dish('Soup') { price = 4 } }"), [])
+.test('misspelled word', check(menu ++ "Menu.tree { dsh('Soup') { price = 4 } }").at(0), '8: Unknown word dsh. Did you mean dish?')
+.test('misspelled setting', check(menu ++ "Menu.tree { dish('Soup') { prize = 4 } }").at(0), '8: dish has no prize. Did you mean price?')
+.test('setting value', one(menu ++ "Menu.tree { dish('Soup') { price = -4 } }"), 'price of dish must be a Number from 0, not -4')
+.test('missing setting', one(menu ++ "Menu.tree { dish('Soup') }"), 'dish needs price')
+.test('misspelled in a definition', one("Menu := Language.new { menu := word { has(some(dsh)) }; dish := word { name : String | } }"), 'Unknown word dsh. Did you mean dish?')
+
+# Recorded programs
+.test('recorded', check("n := 0\non('tea') { n += 1; writeLine(n) }"), [])
+.test('no files there', one("on('tea') { File.new('a') }"), 'Unknown word File')
+
+# Problems that HTML can tell without a page
+.test('problem of an element', HTML.problem('span', 'div'), 'Cannot put div in span, which only takes phrasing content')
+.test('no problem', HTML.problem('div', 'span'), Nil)
+.test('problem of an attribute', HTML.problem('input', 'disabled', 'yes').nil?, False)
+.finish
+}

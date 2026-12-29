@@ -236,4 +236,19 @@ live 'text	Rates of 2026-12-28' rates answer
 live 'text	No new rates: no network' rates nothing
 printf 'do\nreply 101 1 200\n    a: b\n    \n    {"date":"2026-12-28","rates":{"EUR":"half"}}' >changed
 live "text	No new rates: rates('EUR') in the JSON must be a Number, not 'half'" rates changed
+
+# Nothing here has mistakes, so whatever lk check finds is a false alarm
+unmistaken() {
+    "$lk" -l "$lib" check "$@" >"$(basename "$last").check" 2>&1 &
+}
+with="--with $playground/draw.lk --with $playground/looks.lk"
+for last in live main draw looks; do unmistaken "$playground/$last.lk"; done
+for last in app bee game infra page; do unmistaken $with "$playground/languages/$last.lk"; done
+wait
+for last in expenses.lk rates.lk; do unmistaken $with --words "$playground/languages/app.lk" "$playground/examples/$last"; done
+for last in bee game infra page; do unmistaken $with --words "$playground/languages/$last.lk" "$playground/examples/$last.gibo"; done
+wait
+for found in *.check; do
+    grep -q '^No mistakes found' "$found" || { echo "FAILED: lk check found something in $found"; cat "$found"; exit 1; }
+done
 echo 'Playground: all passed'

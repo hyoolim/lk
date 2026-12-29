@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests lk record and lk replay. Usage: run.sh path/to/lk path/to/stdlib
+# Tests lk check, lk record and lk replay. Usage: run.sh path/to/lk path/to/stdlib
 here=$(cd "$(dirname "$0")" && pwd)
 lk=$1
 lib=$2
@@ -110,5 +110,24 @@ check missing 1 replay missing.gibo
 check 'no arguments' 1 replay
 has Usage: err
 check 'no program' 1 record
+has Usage: err
+
+# Mistakes in a program that never runs
+printf 'total := 5\nwriteLine("ran")\nwriteLine(totl)\n' >typo.lk
+check 'check a mistake' 1 check shop.lk typo.lk
+has 'typo.lk:3: Unknown word totl. Did you mean total?' out
+has '1 mistake' err
+grep -q ran out && fail 'check a mistake: ran the program'
+check 'check without mistakes' 0 check shop.lk values.lk endless.lk shop.gibo
+has 'No mistakes found in 4 files' out
+echo 'on("tea") { serve("tea") }' >tea.lk
+echo 'language := { host | serve := { name | host.write(name) }; SCOPE }' >words.lk
+check 'check other words' 1 check tea.lk
+check 'check with words' 0 check --words words.lk tea.lk
+echo 'serve := { name | name }' >serve.lk
+check 'check with a file' 0 check --with serve.lk tea.lk
+check 'check a missing file' 1 check missing.lk
+has 'Cannot find missing.lk' err
+check 'check nothing' 1 check
 has Usage: err
 echo 'Commands: all passed'

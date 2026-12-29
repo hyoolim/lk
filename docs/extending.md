@@ -14,7 +14,7 @@
 | `src/ext/` | Parts that are only loaded when they're used. For now that's `web.c`, which needs libcurl |
 | `src/rt/` | Parts that know nothing about Link: hash tables, arrays, numbers, character sets and memory |
 | `stdlib/` | The part of the library that's written in Link. `Init.lk` is loaded first |
-| `stdlib/commands/` | The programs behind `lk record` and `lk replay` |
+| `stdlib/commands/` | The programs behind `lk check`, `lk record` and `lk replay` |
 | `playground/` | See [Playground](playground.md) |
 | `examples/` | Programs that can be recorded, each with a recording |
 | `extra/` | More example programs and an example extension |
@@ -31,6 +31,8 @@ The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format`
 4. **`scope.c`** has the scopes. Each call gets one, which holds the arguments and variables and points to the scope around the code, its `parent`.
 5. **`func.c`** has functions and how a case is picked. `record.c` has declared types and the checks for them.
 6. **`gc.c`** frees what nothing refers to anymore. It marks a little at a time.
+
+`Check.lk` has `lk check`. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
 
 There's no compiler and no bytecode. `if`, `while` and the others are functions in `Init.lk`.
 
@@ -104,7 +106,7 @@ build/debug/lk -l stdlib tests/lang/list.lk
 | --- | --- |
 | `tests/lang/` | The language and library, in Link |
 | `tests/unit/` | `src/rt/`, in C |
-| `tests/commands/` | `lk record` and `lk replay` |
+| `tests/commands/` | `lk check`, `lk record` and `lk replay` |
 | `tests/web/` | Web requests, with a small server in Python on the same computer |
 | `tests/playground/` | The Link side of the playground |
 | `tests/examples/` | The programs in `extra/`, and the recordings in `examples/`. After changing one of those on purpose, [`record.lk`](../tests/examples/record.lk) makes a new recording with the same clicks |

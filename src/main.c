@@ -56,7 +56,13 @@ int main(int argc, const char **argv) {
     }
 
     // Commands are scripts in the standard library. Use ./record to run a file with the same name
-    const char *command = strcmp(argv[i], "record") == 0 || strcmp(argv[i], "replay") == 0 ? argv[i] : NULL;
+    const char *commands[] = {"check", "record", "replay"}, *command = NULL;
+
+    for (size_t c = 0; c < sizeof(commands) / sizeof(commands[0]); c++) {
+        if (strcmp(argv[i], commands[c]) == 0)
+            command = argv[i];
+    }
+
     script = lk_str_new_from_cstr(vm, argv[i++]);
 
     // pass rest of the arguments to lk program

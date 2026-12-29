@@ -153,6 +153,18 @@ Arguments of a block inside of the page are fine, as in `labels.each { label | p
 - If the rows and columns of a table add up.
 - What's in a `template`, since it can go anywhere.
 
+`HTML.problem` says what's wrong without making a page, and gives `Nil` if it's fine. What an element is in can be more than one, from the outside in:
+
+```link
+HTML.problem('span', 'div')            # => 'Cannot put div in span, which only takes phrasing content'
+HTML.problem('p a', 'button')          # => 'Cannot put button anywhere inside a, since it is interactive'
+HTML.problem('p', 'em')                # => Nil
+HTML.problem('button', 'type', 'big')  # => "type of button must be one of 'submit', 'reset', 'button', not 'big'"
+HTML.problem('img', ['src'])           # => "img needs alt. Use alt = '' if it's only there for looks"
+```
+
+[`lk check`](check.md) uses these to find mistakes in a program without running it.
+
 `alt` is always needed for `img`, although the standard has a few exceptions.
 
 A page takes a bit under a millisecond for each element. [Parts to use again](#parts-to-use-again) take less.

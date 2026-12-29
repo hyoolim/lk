@@ -1,0 +1,168 @@
+#include "code.h"
+#include "lib.h"
+#define CODE(v) (LK_CODE(v))
+
+// ext map - types
+static LK_OBJ_DEFMARKFUNC(mark_code) {
+    mark(LK_OBJ(CODE(self)->kind));
+    mark(LK_OBJ(CODE(self)->line));
+    mark(CODE(self)->on);
+    mark(LK_OBJ(CODE(self)->name));
+    mark(CODE(self)->value);
+    mark(LK_OBJ(CODE(self)->args));
+    mark(LK_OBJ(CODE(self)->params));
+    mark(LK_OBJ(CODE(self)->body));
+}
+
+void lk_code_type_init(lk_vm_t *vm) {
+    vm->t_code = lk_obj_alloc_type(vm->t_obj, sizeof(lk_code_t));
+    lk_obj_set_mark_func(vm->t_code, mark_code);
+}
+
+// new
+static lk_code_t *new_code(lk_instr_t *from, const char *kind) {
+    lk_vm_t *vm = LK_VM(from);
+    lk_code_t *self = CODE(lk_obj_alloc(vm->t_code));
+
+    self->kind = lk_str_new_from_cstr(vm, kind);
+    self->line = lk_num_new_from_int(vm, from->line);
+    return self;
+}
+
+static lk_list_t *read_all(lk_vm_t *vm, lk_instr_t *instr);
+
+static lk_list_t *read_args(lk_instr_t *apply) {
+    return read_all(LK_VM(apply), LK_INSTR(apply->v));
+}
+
+static lk_code_t *new_call(lk_instr_t *instr, const char *kind, lk_obj_t *on) {
+    lk_code_t *self = new_code(instr, kind);
+
+    self->on = on;
+    self->name = LK_STRING(instr->v);
+
+    if (CHKOPT(instr->opts, LK_INSTROHASMSGARGS) && instr->next != NULL && instr->next->type == LK_INSTRTYPE_APPLY)
+        self->args = read_args(instr->next);
+
+    return self;
+}
+
+// Instructions come one after the other, like x .y @[1 ]. This puts what belongs together into one part
+static lk_list_t *read_all(lk_vm_t *vm, lk_instr_t *instr) {
+    lk_list_t *result = lk_list_new(vm);
+    lk_code_t *last = NULL;
+
+    for (; instr != NULL; instr = instr->next) {
+        lk_code_t *code = NULL;
+        bool is_start = true;
+
+        switch (instr->type) {
+        case LK_INSTRTYPE_NUMBER:
+            code = new_code(instr, "number");
+            code->value = instr->v;
+            break;
+        case LK_INSTRTYPE_STRING:
+            code = new_code(instr, "text");
+            code->value = instr->v;
+            break;
+        case LK_INSTRTYPE_CHAR:
+            code = new_code(instr, "character");
+            code->value = instr->v;
+            break;
+        case LK_INSTRTYPE_LIST:
+            code = new_code(instr, "list");
+            code->args = read_args(instr);
+            break;
+        case LK_INSTRTYPE_FUNC:
+            code = new_code(instr, "function");
+            code->params = read_all(vm, LK_LFUNC(instr->v)->cf.sigdef);
+            code->body = read_all(vm, LK_LFUNC(instr->v)->first);
+            break;
+        case LK_INSTRTYPE_SCOPEMSG:
+            code = new_call(instr, "bare", NULL);
+            break;
+        case LK_INSTRTYPE_SELFMSG:
+            code = new_call(instr, "self", NULL);
+            break;
+        case LK_INSTRTYPE_APPLYMSG:
+            code = new_call(instr, "dot", LK_OBJ(last));
+            is_start = false;
+            break;
+        case LK_INSTRTYPE_SLOTMSG:
+            code = new_call(instr, "slot", LK_OBJ(last));
+            is_start = false;
+            break;
+        case LK_INSTRTYPE_APPLY:
+            // The arguments of a call were read with it
+            if (instr->prev != NULL && CHKOPT(instr->prev->opts, LK_INSTROHASMSGARGS))
+                continue;
+
+            code = new_code(instr, "value");
+            code->on = LK_OBJ(last);
+            code->args = read_args(instr);
+            is_start = false;
+            break;
+        default:
+            continue;
+        }
+
+        if (is_start || VEC_COUNT(VEC(result)) == 0)
+            vec_ptr_push(VEC(result), LK_OBJ(code));
+
+        else
+            vec_ptr_set(VEC(result), -1, LK_OBJ(code));
+
+        last = code;
+    }
+
+    return result;
+}
+
+// ext map - funcs
+// Gives a list with the code, the line of the first mistake in how it's written, and what that is. Unlike parse
+// this doesn't stop with an error, since it's for programs that look at other programs
+static void read_link_str(lk_obj_t *self, lk_scope_t *local) {
+    lk_vm_t *vm = VM;
+    lk_parser_t *parser = lk_parser_new(vm);
+    lk_list_t *result = lk_list_new(vm);
+    struct lk_rsrcchain rsrc = {.isstr = true, .rsrc = lk_str_new_from_cstr(vm, "(read)"), .prev = vm->rsrc};
+    struct lk_rescue rescue = {.prev = vm->rescue, .rsrc = vm->rsrc, .scope = vm->currscope};
+
+    // Keeps it while the text is read
+    lk_scope_stack_push(local, LK_OBJ(parser));
+    vm->rescue = &rescue;
+    vm->rsrc = &rsrc;
+
+    if (setjmp(rescue.buf)) {
+        vec_ptr_push(VEC(result), LK_OBJ(lk_list_new(vm)));
+        vec_ptr_push(VEC(result), LK_OBJ(lk_num_new_from_int(vm, parser->line)));
+        vec_ptr_push(VEC(result), lk_obj_get_value_by_cstr(vm->lasterr, "message"));
+
+    } else {
+        lk_instr_t *first = lk_parser_parse_all(parser, LK_STRING(ARG(0)));
+        lk_str_t *rest = lk_parser_get_rest(parser);
+
+        vec_ptr_push(VEC(result), LK_OBJ(read_all(vm, first)));
+        vec_ptr_push(VEC(result), LK_OBJ(lk_num_new_from_int(vm, parser->line)));
+        vec_ptr_push(VEC(result), rest != NULL ? LK_OBJ(rest) : NIL);
+    }
+
+    vm->rescue = rescue.prev;
+    vm->rsrc = rsrc.prev;
+    RETURN(result);
+}
+
+void lk_code_lib_init(lk_vm_t *vm) {
+    lk_obj_t *code = vm->t_code;
+
+    lk_obj_set_cfunc_lk(vm->t_link, "_read", read_link_str, vm->t_str, NULL);
+    lk_object_set(vm->t_link, "Code", code);
+    lk_obj_set_cfield(code, "kind", vm->t_str, offsetof(lk_code_t, kind));
+    lk_obj_set_cfield(code, "line", vm->t_int, offsetof(lk_code_t, line));
+    lk_obj_set_cfield(code, "on", vm->t_obj, offsetof(lk_code_t, on));
+    lk_obj_set_cfield(code, "name", vm->t_str, offsetof(lk_code_t, name));
+    lk_obj_set_cfield(code, "value", vm->t_obj, offsetof(lk_code_t, value));
+    lk_obj_set_cfield(code, "args", vm->t_list, offsetof(lk_code_t, args));
+    lk_obj_set_cfield(code, "params", vm->t_list, offsetof(lk_code_t, params));
+    lk_obj_set_cfield(code, "body", vm->t_list, offsetof(lk_code_t, body));
+}

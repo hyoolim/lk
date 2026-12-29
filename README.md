@@ -319,6 +319,16 @@ click 1798502403 save
 click 1798502407 delete=1798502403   # calls on('delete') with '1798502403'
 ```
 
+### Finding mistakes without running
+
+`lk check` reads a program and reports what's certainly wrong, also in code that rarely runs:
+
+```sh
+lk check shop.lk             # shop.lk:5: Unknown word totl. Did you mean total?
+```
+
+It finds misspelled names, brackets that aren't closed, and values that don't fit a declared type, along with elements in the wrong place, misspelled CSS and wrong settings in a small language. What depends on data still waits until the program runs. See [Finding mistakes](docs/check.md).
+
 ### Conditionals
 
 `?` and `!` are the if/else operators:

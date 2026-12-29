@@ -10,6 +10,7 @@ typedef struct lk_obj lk_bool_t;
 typedef struct lk_char lk_char_t;
 typedef struct lk_cptr lk_cptr_t;
 typedef struct lk_charset lk_charset_t;
+typedef struct lk_code lk_code_t;
 typedef struct lk_env lk_env_t;
 typedef struct lk_func lk_func_t;
 typedef struct lk_cfunc lk_cfunc_t;
@@ -79,6 +80,7 @@ typedef void lk_cfuncfunc_t(lk_obj_t *self, lk_scope_t *local);
 #define LK_BOOL(obj) ((lk_bool_t *)(obj))
 #define LK_CHAR(obj) ((lk_char_t *)(obj))
 #define LK_CHARSET(obj) ((lk_charset_t *)(obj))
+#define LK_CODE(obj) ((lk_code_t *)(obj))
 #define LK_ENV(obj) ((lk_env_t *)(obj))
 #define LK_FUNC(obj) ((lk_func_t *)(obj))
 #define LK_FUNCORUNNING (1 << 0)

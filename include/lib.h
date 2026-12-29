@@ -3,6 +3,7 @@
 #include "bool.h"
 #include "char.h"
 #include "charset.h"
+#include "code.h"
 #include "cptr.h"
 #include "dir.h"
 #include "dl.h"
@@ -27,9 +28,9 @@
 #include "seq.h"
 #include "socket.h"
 #include "str.h"
-#include "view.h"
 #include "types.h"
 #include "vec.h"
+#include "view.h"
 #include "vm.h"
 
 // ext shortcuts

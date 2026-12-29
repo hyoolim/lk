@@ -37,6 +37,7 @@ Replay.extend {
         clicks := 0
         ticks := 0
         finish := [{ | Nil }]
+        restart := [{ | Nil }]
         program := Nil
 
         # What the code did when it started. While other code takes its
@@ -177,6 +178,7 @@ Replay.extend {
         }
         all := words()
         web.nil? ? Nil ! { all.import(webWords()) }
+        set_restart := { block | restart.set!(0, block); Nil }
         host := { |
             on := Mirror.of(all).get('on')
             every := Mirror.of(all).get('every')
@@ -189,6 +191,21 @@ Replay.extend {
 
             # Calls the block after the start and after every step
             after := { block | finish.set!(0, block); Nil }
+
+            # Calls the block before other code takes the place of the
+            # program, to forget what the code said when it started
+            restart := { block | set_restart(block) }
+
+            # Whether that's going on right now, so nothing is printed
+            is_restarting := { | former.nil?.not? }
+
+            # Gives the program another word, or changes it. A variable of
+            # the program with that name wins
+            define := { name, value |
+                m := Mirror.of(Mirror.of(program).parent.scope)
+                m.names.has?(name) ? { m.set(name, value) } ! { m.define(name, value) }
+                Nil
+            }
             print := { text | print_out(text); Nil }
             now := { | time }
 
@@ -305,12 +322,18 @@ Replay.extend {
         }
         done := { |
             give_early()
+            draw()
+            history.push!(doing)
+            doing = Replay.step('', '', time)
+            Nil
+        }
+
+        # Runs the block that the language gave to after
+        draw := { |
             is_finishing = True
             block := finish.at(0)
             block()
             is_finishing = False
-            history.push!(doing)
-            doing = Replay.step('', '', time)
             Nil
         }
         begin := { kind, name, at |
@@ -373,8 +396,7 @@ Replay.extend {
             clicks += 1
             generator.init!(seed + clicks)
             value := read_action(text)
-            action := doers.at(Replay.word(text)).at(0)
-            action(value)
+            Replay.call_rule(doers.at(Replay.word(text)).at(0), value)
             done()
         }
 
@@ -491,12 +513,18 @@ Replay.extend {
                 time = start_time
                 finish.set!(0, first_finish.at(0))
                 generator.init!(seed)
+                forget_start := restart.at(0)
+                forget_start()
                 run_program()
                 time = now_time
                 CodeChange.carry_over(plan, variables, parts, session)
+
+                # Drawing can say what there is to click
+                draw()
             }
             former = Nil
             asked_before = Nil
+            is_finishing = False
             time = now_time
             error.nil? ? Nil ! {
                 Mirror.of(parts.at(5)).swap(variables)
@@ -526,7 +554,11 @@ Replay.extend {
             s.kind == 'end' ? { end(s.time) }
         }
 
-        all.import(language(host()))
+        added := language(host())
+        all.import(added)
+
+        # What a language keeps for itself says nothing about the program
+        language_home := Mirror.of(added).parent.scope
 
         # Tells where the program keeps its variables before it runs. On
         # the same line, so the lines in errors stay right
@@ -607,6 +639,8 @@ Replay.extend {
         old._slots.each { n | ['_type', '_CLASS'].has?(n) ? Nil ! { fields.set!(n, old._retrieve(n)) } }
         JSON.write(fields)
     }
+
+    # The block may not need what happened
     .call_rule := { block, old | block.maximum_argument_size == 0 ? { block() } ! { block(old) } }
 
     # The same step with another name

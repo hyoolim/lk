@@ -1,0 +1,84 @@
+# What the examples in the playground look like. The words in languages
+# use these by name. The tracker has looks of its own, in looks.lk.
+looks := CSS.new('p')
+
+# The page has these colors too, for what's around the examples
+field := looks.variable('--field', CSS.light_dark('#eceef2', '#181a29'))
+ink := looks.variable('--ink', CSS.light_dark('#14110f', '#ecebf2'))
+soft := looks.variable('--soft', CSS.light_dark('#5c5f6b', '#a5a8b8'))
+line := looks.variable('--line', CSS.light_dark('#cfd2da', '#33374d'))
+paper := looks.variable('--bg', CSS.light_dark('#fff', '#0d0e18'))
+blue := looks.variable('--blue', CSS.light_dark('#1d2bd8', '#98a2ff'))
+on_blue := looks.variable('--on', CSS.light_dark('#fff', '#0d0e18'))
+words := 'Spectral, Georgia, serif'
+code := '"IBM Plex Mono", monospace'
+
+# A page
+pressable := looks.style { cursor = 'pointer'; hover { filter = 'brightness(0.85)' } }
+plain_button := looks.style { add(pressable); min_height = 44.px; padding = [0, 14.px] }
+box_button := looks.style { add(plain_button); border = 0; font_size = 1.em; border_radius = 8.px }
+heading := looks.style { margin = 0; font = [600, '1.75em/1.15', words] }
+text := looks.style { margin = 0 }
+row := looks.style { display = 'flex'; flex_wrap = 'wrap'; gap = 8.px }
+box := looks.style { display = 'grid'; gap = 10.px }
+
+# A configuration
+resource := looks.style { padding = [10.px, 0]; border_bottom = [1.px, 'solid', line] }
+name := looks.style { margin = 0; font_weight = 600 }
+values := looks.style {
+    display = 'grid'
+    grid_template_columns = '5em minmax(0, 1fr) auto'
+    gap = [2.px, 12.px]
+    font = ['14px/1.6', code]
+}
+quiet := looks.style { color = soft }
+value := looks.style { overflow_wrap = 'anywhere' }
+changed := looks.style { color = blue; font_weight = 600 }
+own := looks.style { font_family = 'Inter, sans-serif' }
+origin := own.with { color = soft }
+
+# Games. They're drawn with SVG
+screen := looks.style { display = 'block'; width = 100.percent }
+ground := looks.style { fill = field }
+wall := looks.style { fill = ink }
+hero := looks.style { fill = blue }
+trail := looks.style { fill = 'none'; stroke_width = 2; stroke_linecap = 'round' }
+jump_trail := trail.with { stroke = blue; stroke_dasharray = '2 6' }
+mark := looks.style { fill = soft; font_size = 15.px; text_anchor = 'middle' }
+game_button := looks.style {
+    add(plain_button)
+    margin = [10.px, 8.px, 0, 0]
+    border = [1.px, 'solid', line]
+    border_radius = 6.px
+    background = paper
+}
+
+# The bee and its hedges
+sky := looks.style {
+    add(screen)
+    border_radius = 6.px
+    background = light_dark('#cfeaf7', '#14263a')
+    touch_action = 'manipulation'
+    cursor = 'pointer'
+}
+earth := looks.style { fill = light_dark('#8a5a35', '#4a3020') }
+hedge := looks.style { fill = light_dark('#2f7d3b', '#3f9a52') }
+leaves := looks.style { fill = light_dark('#4aa355', '#5fc073') }
+bee_body := looks.style { fill = '#ffc629'; stroke = '#2b1d0e'; stroke_width = 2 }
+stripe := looks.style { fill = '#2b1d0e' }
+wing := looks.style { fill = '#fff'; fill_opacity = 0.85; stroke = '#2b1d0e'; stroke_width = 1.2 }
+bee_trail := trail.with { stroke = light_dark('#b34700', '#ffc629'); stroke_dasharray = '2 7' }
+score := looks.style { fill = light_dark('#14263a', '#fff'); font = [600, 34.px, words]; text_anchor = 'middle' }
+ending := looks.style { fill = light_dark('#14263a', '#fff'); font = [600, 24.px, words]; text_anchor = 'middle' }
+flap_button := looks.style {
+    min_height = 52.px
+    width = 100.percent
+    margin_top = 10.px
+    border = 0
+    border_radius = 6.px
+    background = blue
+    color = on_blue
+    font_weight = 600
+    touch_action = 'manipulation'
+    cursor = 'pointer'
+}

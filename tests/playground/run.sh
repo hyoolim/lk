@@ -10,7 +10,7 @@ cd "$dir" || exit 1
 # Usage: replay change last-line [edited]
 replay() {
     printf '%s\n' "$1" >change
-    "$lk" -l "$lib" "$playground/main.lk" "$playground/languages" old.gibo change new.gibo code.lk $3 >out 2>&1
+    "$lk" -l "$lib" "$dir/app/main.lk" "$dir/app/languages" old.gibo change new.gibo code.lk what $3 >out 2>&1
     grep -q "^$2" out || {
         echo "FAILED: $name: '$1' has no \"$2\""
         cat out
@@ -19,34 +19,94 @@ replay() {
     [ -f new.gibo ] && mv new.gibo old.gibo
 }
 
-# Every element has a look that was defined before it, or none
-styled() {
-    missing=$(awk -F '\t' '$1 == "look" { looks[$2] = 1 } $1 == "open" && $4 != "" && !($4 in looks) { print $4 }' out | sort -u)
-    [ -z "$missing" ] || { echo "FAILED: $1 has no look for $missing"; exit 1; }
+# Usage: looks name. Checks the styles first, like build.sh does
+looks() {
+    "$lk" -l "$lib" "$playground/make-looks.lk" "$1.lk" "$1.css" "$1-made.lk" >out 2>&1 && grep -q "^[a-z]* := '" "$1-made.lk" && grep -q '{' "$1.css" || {
+        echo "FAILED: $1.lk has a mistake"
+        cat out
+        exit 1
+    }
 }
+
+# Usage: in_stylesheet stylesheet what least. Every class of an element has a rule
+in_stylesheet() {
+    for class in $(awk -F '\t' '$1 == "open" && $4 != "" { print $4 }' out | sort -u); do
+        grep -q "\.$class\([^0-9A-Za-z_-]\|\$\)" "$1.css" || { echo "FAILED: $2 has no style for $class"; exit 1; }
+    done
+    awk -F '\t' '$1 == "open" && $4 != "" { n++ } END { exit n < 3 }' out || { echo "FAILED: $2 has no classes"; exit 1; }
+}
+cp -r "$playground" app
+looks play-looks
+cp play-looks-made.lk app/
 
 for name in page infra bee game; do
     cp "$playground/examples/$name.gibo" old.gibo
-    replay 'now 100' 'done	changed'
+    rm -f what
+    replay 'now 100' 'done	same'
     replay '' 'done	same'
-    styled "$name"
+    in_stylesheet play-looks "$name"
 done
 
 # A click goes at the end, or replaces the later ones if there's an end
-replay 'click 3 jump' 'done	changed'
+replay 'click 3 jump' 'done	same'
 [ "$(grep -c '^click' old.gibo)" = 2 ] || { echo 'FAILED: later clicks are still there'; exit 1; }
 name=page
 cp "$playground/examples/page.gibo" old.gibo
 replay 'keep 2
-click 9 Add beans' 'done	changed'
-replay 'click 10 Add latte' 'done	same'
-[ "$(grep -c '^click' old.gibo)" = 3 ] || { echo 'FAILED: wrong clicks'; exit 1; }
-replay 'remove 1' 'done	changed'
+click 9 Buy {"what":"beans"}' 'done	same'
+replay 'click 10 Buy {"what":"latte"}' 'done	same'
+[ "$(grep -c '^do' old.gibo)" = 3 ] || { echo 'FAILED: wrong actions'; exit 1; }
 
-# What you did stays when the replay stops
-sed 's/Add beans/Add bag/' code.lk >edited && mv edited code.lk
-replay '' "stopped	Replay stopped at click 1 of 2: 'Add beans'" edited
-[ "$(grep -c '^click' old.gibo)" = 2 ] || { echo 'FAILED: lost a click'; exit 1; }
+# Another price from the start, or only from the last step on. What
+# happened stays as it was
+sed 's/price = 5 /price = 9 /' code.lk >edited && mv edited code.lk
+replay '' 'note	In the end total is 36 and was 28' edited
+grep -q '^text	\$36	different' out || { echo 'FAILED: what changed has no mark'; exit 1; }
+grep -q '^    latte := .*price = 5 ' old.gibo || { echo 'FAILED: the recording has the new code'; exit 1; }
+replay 'from 3' 'note	In the end total is 32 and was 28' edited
+replay 'without 2' 'note	In the end total is 14 and was 28' edited
+replay 'click 11 Buy {"what":"beans"}' 'note	In the end total is 32 and was 46' edited
+replay 'accept' 'done	same' edited
+grep -q '^code 10' old.gibo && [ "$(grep -c '^do' old.gibo)" = 3 ] || { echo 'FAILED: the new run is not the recording'; exit 1; }
+grep -q '^text	\$32' out || { echo 'FAILED: the new run is different when it is kept'; exit 1; }
+
+# A button that only the new code has makes that what happened
+cp "$playground/examples/page.gibo" old.gibo
+replay '' 'done	same'
+sed "s/^cart := .*/&\nDouble := action { }\non(Double) { total *= 2 }/" code.lk >edited && mv edited code.lk
+replay 'click 12 Double {}' 'done	same' edited
+replay '' 'text	\$52'
+
+# What you did stays when the new code stops, and all of it can go back
+sed 's/total += item.price/total += itm.price/' code.lk >edited && mv edited code.lk
+replay '' "stopped	page.lk stopped at do 1 of 5: .*Unknown word itm" edited
+[ "$(grep -c '^do' old.gibo)" = 5 ] || { echo 'FAILED: lost a step'; exit 1; }
+replay 'back' 'done	same' edited
+
+# A session from before there were actions, with newer code
+sed "/^    # Recordings from before/,\$d; s/^    on(Buy).*/    on('Add latte') { cart.push!('latte'); total += latte.price }\n    unused := { b |/; s/, Buy { what = 'latte' }) .*/) { cart }/; /Buy { what = 'beans' }/d; /TryLuck {}/d" "$playground/examples/page.gibo" >old.gibo
+echo 'start 0
+click 1 Add latte
+click 2 Add latte' >>old.gibo
+sed -n 's/^    //p' "$playground/examples/page.gibo" >code.lk
+replay 'renew' 'done	same' edited
+[ "$(grep -c '^do . Buy {"what":"latte"}' old.gibo)" = 2 ] || { echo 'FAILED: the clicks are not actions'; cat old.gibo; exit 1; }
+
+# The configuration has rules, and a line that changes it follows them
+name=infra
+cp "$playground/examples/infra.gibo" old.gibo
+replay '' 'text	changed while running'
+replay 'run 5 db.disk = 5' "stopped	.*disk of server must be an Integer from 10 to 4000"
+cp "$playground/examples/infra.gibo" old.gibo
+replay '' 'done	same'
+sed "s/'large'/'huge'/" code.lk >edited && mv edited code.lk
+replay '' "stopped	.*size of server must be one of 'small', 'medium', 'large', not 'huge' (line 17)" edited
+sed "s/'huge'/'medium'/" code.lk >edited && mv edited code.lk
+replay 'from 2' 'text	medium	different' edited
+replay 'back' 'done	same' edited
+printf "gibo 1\nprogram infra.lk\nseed 1\ncode\n    defaults { disk = 40 }\n    web := server('web') { count = 2 }\nstart 0\nrun 1 web.disk = 500\n" >old.gibo
+replay '' 'text	changed while running'
+name=page
 
 # A page can use the elements of HTML, but only where the standard has them
 page() {
@@ -57,9 +117,9 @@ replay '' 'open	3	li		style	color:red'
 page "p('Hi ', section) { strong('you') }"
 replay '' 'text	Hi 5'
 page 'title = 5'
-replay '' 'stopped	Replay stopped at the start	page.lk: Cannot set title outside of an element (line 3)'
+replay '' 'stopped	page.lk stopped at the start: Cannot set title outside of an element (line 3)'
 page "p { ul { li('One') } }"
-replay '' 'stopped	Replay stopped at the start	page.lk: Cannot put ul in p, which only takes phrasing content (line 3)'
+replay '' 'stopped	page.lk stopped at the start: Cannot put ul in p, which only takes phrasing content (line 3)'
 rm -f old.gibo new.gibo
 
 # The same flaps end differently when a rule changes, and a new game has none
@@ -69,26 +129,14 @@ replay '' 'text	Bonk!'
 replay '' 'text	4'
 sed 's/^gravity := 1.0/gravity := 0.8/' code.lk >edited && mv edited code.lk
 replay '' 'text	Bonk!' edited
-grep -q '^text	4' out && { echo 'FAILED: the flight is still the same'; exit 1; }
-replay 'clear all' 'done	changed'
+sed -n '/^run	now/,$p' out | grep -q '^text	4' && { echo 'FAILED: the flight is still the same'; exit 1; }
+replay 'from 7' 'text	Bonk!' edited
+replay 'clear all' 'done	same' edited
 [ "$(grep -c '^click' old.gibo)" = 0 ] || { echo 'FAILED: the new game has clicks'; exit 1; }
 
 # The expense tracker stays running and gets one command at a time
-# The styles are checked first, like build.sh does
-cp -r "$playground" app
-"$lk" -l "$lib" app/make-looks.lk looks.css app/looks-made.lk >out 2>&1 && grep -q '^banner := ' app/looks-made.lk && grep -q '{' looks.css || {
-    echo 'FAILED: the looks have a mistake'
-    cat out
-    exit 1
-}
-
-# Every class of an element has a rule in the stylesheet
-in_stylesheet() {
-    for class in $(awk -F '\t' '$1 == "open" && $4 != "" { print $4 }' out | sort -u); do
-        grep -q "\.$class\([^0-9A-Za-z_-]\|\$\)" looks.css || { echo "FAILED: $1 has no style for $class"; exit 1; }
-    done
-    awk -F '\t' '$1 == "open" && $4 != "" { n++ } END { exit n < 3 }' out || { echo "FAILED: $1 has no classes"; exit 1; }
-}
+looks looks
+cp looks-made.lk app/
 cat >live.lk <<END
 include('app/live.lk')
 live := Live('app', 'saved')
@@ -126,19 +174,19 @@ live() {
 live 'text	Tea' open
 live 'text	\$1,785.65 left' open type1 type2 add
 [ "$(grep -c '^enter.*amount' saved)" = 2 ] || { echo 'FAILED: kept every key that was typed'; exit 1; }
-in_stylesheet 'the tracker'
+in_stylesheet looks 'the tracker'
 printf 'do\nenter 1798502404 search=te' >search
 printf 'do\nenter 1798502404 only=Groceries' >only
 printf 'do\nenter 1798502404 category=Fun' >pick
 printf 'do\nclick 1798502404 edit=1798502403' >edit
 printf 'do\nclick 1798502404 save' >nothing_to_save
 live 'text	Save changes' open search only edit
-in_stylesheet 'editing'
+in_stylesheet looks 'editing'
 live 'open.*	click	edit=1798502403	aria-label	Edit Tea' open
 live 'open.*	inputmode	decimal	placeholder	0.00' open
 live 'open	[0-9]*	option		value	Fun	selected' open pick
 live 'text	Enter an amount' open nothing_to_save
-in_stylesheet 'a problem'
+in_stylesheet looks 'a problem'
 live 'text	Nothing yet' open delete
 live 'text	\$1,795.65 left' open delete undo
 live 'text	\$9.35 over' open type2 add tight
@@ -247,7 +295,7 @@ live 'text	other' web reply1 more reply2 merge2
 printf 'do\nreply 101 1 200\n    a: b\n    \n    {"amount":1.0,"base":"USD","date":"2026-12-28","rates":{"EUR":0.5,"GBP":0.25,"JPY":150.5,"KRW":1400}}' >answer
 printf 'do\nreply 101 1 failed no network\n' >nothing
 live 'text	140000.00 KRW' rates answer
-in_stylesheet 'the rates'
+in_stylesheet looks 'the rates'
 live 'text	Rates of 2026-12-28' rates answer
 live 'text	No new rates: no network' rates nothing
 printf 'do\nreply 101 1 200\n    a: b\n    \n    {"date":"2026-12-28","rates":{"EUR":"half"}}' >changed
@@ -273,7 +321,7 @@ warned 'warning\t1\tCannot find ) to close group\nchecked' page.lk 'page { h1('
 unmistaken() {
     "$lk" -l "$lib" check "$@" >"$(basename "$last").check" 2>&1 &
 }
-with="--with $playground/draw.lk --with $playground/looks.lk"
+with="--with $playground/draw.lk --with $playground/looks.lk --with $playground/play-looks.lk"
 for last in live main draw looks warnings; do unmistaken "$playground/$last.lk"; done
 for last in app bee game infra page; do unmistaken $with "$playground/languages/$last.lk"; done
 wait

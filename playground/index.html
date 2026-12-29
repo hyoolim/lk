@@ -9,7 +9,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-header,main,.notes{max-width:1240px;margin:auto;padding:0 max(16px,3vw)}
+header,main,.notes{max-width:1440px;margin:auto;padding:0 max(16px,3vw)}
 header{padding-top:28px}
 h1.title{font:500 clamp(32px,4.4vw,46px)/1.05 Spectral,Georgia,serif;margin:0 0 10px;text-wrap:balance}
 header p{margin:0 0 18px;max-width:66ch}
@@ -19,7 +19,7 @@ button,input{font:inherit;color:inherit}
 .ui:hover{border-color:var(--blue)}.ui[aria-pressed=true],.ui[aria-selected=true]{background:var(--blue);color:var(--on);border-color:var(--blue)}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#bench{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:14px;align-items:start}
+#bench{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:20px 24px;margin-top:14px;align-items:start}
 .code{background:var(--field);border-radius:8px;overflow:hidden}
 .tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line)}
 .tabs button{flex:none;border:0;background:none;min-height:44px;padding:0 14px;color:var(--soft);cursor:pointer;font-size:14px}
@@ -35,9 +35,11 @@ button,input{font:inherit;color:inherit}
 .c{color:var(--soft)}.s{color:light-dark(#8a3b00,#f0b48a)}
 .ln{display:block;height:22px;margin:0 -16px;padding:0 16px}.ln.hot{background:light-dark(#d5d9fb,#2b3064)}.ln.err{background:light-dark(#fbdbe3,#4a1a2a)}
 #msg{min-height:44px;padding:10px 16px;font-size:14px;border-top:1px solid var(--line);color:var(--soft)}#msg.bad{color:var(--bad);font-weight:500}
-#stage{border:1px solid var(--line);border-radius:8px;padding:18px;min-height:300px;transition:opacity .15s}
-#stage.stale{opacity:.45}
-#stage{contain:paint}#stage button,.mini button{cursor:pointer}#stage button:hover{filter:brightness(.85)}
+#stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}#stages>div[hidden]{display:none}
+#stages h2{font:600 16px/1.3 Inter,sans-serif;margin:0 0 8px}
+.stage{border:1px solid var(--line);border-radius:8px;padding:18px;min-height:300px;contain:paint}.stage.stale{opacity:.45}
+.two #stage{border-color:var(--blue)}
+.diff{text-decoration:underline 3px color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:.16em}
 .ghost{opacity:.3}.mini[hidden]{display:none}#player{display:flex;gap:8px;margin-top:10px}#player[hidden]{display:none}#time{flex:1;min-width:140px;height:44px;accent-color:var(--blue)}
 h3.k{font:600 16px/1.3 Inter,sans-serif;margin:20px 0 8px}
 #log{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 10px}
@@ -53,72 +55,31 @@ h3.k{font:600 16px/1.3 Inter,sans-serif;margin:20px 0 8px}
 .x{position:absolute;right:0;top:0;width:32px;height:32px;border:0;background:none;color:var(--soft);cursor:pointer;font-size:18px;z-index:1}.x:hover{color:var(--bad)}
 #poke{display:flex;gap:8px;margin-top:8px}#poke input{flex:1;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font:16px "IBM Plex Mono",monospace}
 .hint{font-size:14px;color:var(--soft);margin:6px 0 0}
-.notes{max-width:1240px;margin:auto;padding:0 max(16px,3vw)}
-header{padding-top:28px}
-h1.title{font:500 clamp(32px,4.4vw,46px)/1.05 Spectral,Georgia,serif;margin:0 0 10px;text-wrap:balance}
-header p{margin:0 0 18px;max-width:66ch}
-h2{font:500 30px/1.1 Spectral,Georgia,serif;margin:0 0 10px}
-button,input{font:inherit;color:inherit}
-.ui{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--bg);border-radius:6px;cursor:pointer}
-.ui:hover{border-color:var(--blue)}.ui[aria-pressed=true],.ui[aria-selected=true]{background:var(--blue);color:var(--on);border-color:var(--blue)}
-:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#bench{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:14px;align-items:start}
-.code{background:var(--field);border-radius:8px;overflow:hidden}
-.tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line)}
-.tabs button{flex:none;border:0;background:none;min-height:44px;padding:0 14px;color:var(--soft);cursor:pointer;font-size:14px}
-.tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px var(--blue);font-weight:600}
-.ed{position:relative;height:600px;overflow:auto}
-.sheet{position:relative;min-width:100%;width:max-content;min-height:100%}
-.sheet pre,.sheet textarea,#words{margin:0;padding:14px 16px;font:14px/22px "IBM Plex Mono",ui-monospace,monospace;white-space:pre;tab-size:2;letter-spacing:0}
-.sheet pre{pointer-events:none;position:relative;z-index:1;min-height:100%}
-.sheet textarea{position:absolute;inset:0;width:100%;height:100%;border:0;resize:none;background:none;color:transparent;caret-color:var(--ink);overflow:hidden;outline:0}
-#words{height:600px;overflow:auto}
-.n{pointer-events:auto;cursor:ew-resize;touch-action:none;color:var(--blue);font-weight:500;border-bottom:1px dashed;user-select:none;-webkit-user-select:none}
-.n:hover,.n.on{background:var(--blue);color:var(--on)}
-.c{color:var(--soft)}.s{color:light-dark(#8a3b00,#f0b48a)}
-.ln{display:block;height:22px;margin:0 -16px;padding:0 16px}.ln.hot{background:light-dark(#d5d9fb,#2b3064)}.ln.err{background:light-dark(#fbdbe3,#4a1a2a)}
-#msg{min-height:44px;padding:10px 16px;font-size:14px;border-top:1px solid var(--line);color:var(--soft)}#msg.bad{color:var(--bad);font-weight:500}
-#stage{border:1px solid var(--line);border-radius:8px;padding:18px;min-height:300px;transition:opacity .15s}
-#stage.stale{opacity:.45}
-#stage{contain:paint}#stage button,.mini button{cursor:pointer}#stage button:hover{filter:brightness(.85)}
-.ghost{opacity:.3}#player{display:flex;gap:8px;margin-top:10px}#player[hidden]{display:none}#time{flex:1;min-width:140px;height:44px;accent-color:var(--blue)}
-h3.k{font:600 16px/1.3 Inter,sans-serif;margin:20px 0 8px}
-#log{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 10px}
-.fr{flex:none;width:158px;border:1px solid var(--line);border-radius:6px;background:var(--bg);position:relative}
-.fr.on{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
-.fr>button.go{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;padding:8px}
-.fr>button.go:focus-visible{outline:2px solid var(--blue)}
-.fr .cap{display:block;font:500 13px/1.35 "IBM Plex Mono",monospace;padding-right:24px;min-height:36px;overflow-wrap:anywhere}
-.fr .ask{display:block;font-size:13px;color:var(--soft);min-height:20px}
-.fr .bad{color:var(--bad)}
-.mini{display:block;height:92px;overflow:hidden;border-radius:4px;pointer-events:none}
-.mini>div{width:400px;transform:scale(.35);transform-origin:0 0}
-.x{position:absolute;right:0;top:0;width:32px;height:32px;border:0;background:none;color:var(--soft);cursor:pointer;font-size:18px;z-index:1}.x:hover{color:var(--bad)}
-#poke{display:flex;gap:8px;margin-top:8px}#poke input{flex:1;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font:16px "IBM Plex Mono",monospace}
-.hint{font-size:14px;color:var(--soft);margin:6px 0 0}
-.res{padding:10px 0;border-top:1px solid var(--line)}.res:first-child{border:0;padding-top:0}
-.res b{font-weight:600}.res dl{display:grid;grid-template-columns:5em minmax(0,1fr) auto;gap:2px 12px;margin:4px 0 0;font:14px/1.6 "IBM Plex Mono",monospace}
-.res dt{color:var(--soft)}.res dd{margin:0}.res .o{font-family:Inter,sans-serif;color:var(--soft)}.res .o.own{color:var(--ink)}.res .chg{color:var(--blue);font-weight:600}
 .notes{padding-block:44px 60px;display:grid;gap:40px}
 .need{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 9em;gap:4px 24px;border-top:1px solid var(--line);padding:12px 0}
 .need b{font-weight:600}.need p{margin:0}.need i{font-style:normal;color:var(--soft)}.need i.y{color:var(--blue);font-weight:600}
 .notes>section>p{max-width:68ch;margin:0 0 14px}code{font:.92em "IBM Plex Mono",monospace;overflow-wrap:anywhere}
 a{color:var(--blue)}
-@media(max-width:860px){#bench{grid-template-columns:minmax(0,1fr)}.ed,#words{height:400px}.need{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){#now-side{order:-1}#bench{grid-template-columns:minmax(0,1fr)}.ed,#words{height:400px}.need{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-.fr.off{opacity:.45}#printed{margin:12px 0 0;font:14px/22px "IBM Plex Mono",monospace;white-space:pre-wrap;color:var(--soft)}
+.fr.off{opacity:.45}.fr.out .cap{text-decoration:line-through;color:var(--soft)}.fr.out .mini{opacity:.4}.fr .new{color:var(--blue);font-weight:600}
+.cut{flex:none;align-self:stretch;display:grid;place-items:center;width:32px;border-radius:6px;background:var(--blue);color:var(--on);font:600 13px/1 Inter,sans-serif;writing-mode:vertical-rl}
+#dials{margin:0 0 12px;padding:8px 14px;background:var(--field);border-radius:8px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;min-height:62px}#dials p{margin:0}#dials b{font-weight:600}#dials [hidden],#notes[hidden]{display:none}#decide{margin-left:auto}
+#notes{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:4px;overflow-wrap:anywhere}
+.ui:disabled{opacity:.5;cursor:default}
+#printed{margin:12px 0 0;font:14px/22px "IBM Plex Mono",monospace;white-space:pre-wrap;color:var(--soft)}
 #recording{padding:14px 16px;display:grid;gap:10px;height:600px;grid-template-rows:auto auto minmax(0,1fr)}#recording[hidden]{display:none}
 #recording p{margin:0;font-size:14px;color:var(--soft)}#gibo{width:100%;resize:none;border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--bg);font:14px/20px "IBM Plex Mono",ui-monospace,monospace;white-space:pre;overflow:auto}
 #file{position:absolute;opacity:0;width:1px;height:1px}#file:focus-visible+label{outline:2px solid var(--blue);outline-offset:2px}label.ui{display:inline-flex;align-items:center}
-@media(max-width:860px){#recording{height:460px}}
+@media(max-width:860px){#decide{margin-left:0}#recording{height:460px}}
 #warnings{margin:0;padding:4px 8px;list-style:none;border-top:1px solid var(--line);max-height:170px;overflow:auto}#warnings[hidden]{display:none}
 #warnings button{width:100%;min-height:44px;padding:8px;border:0;border-radius:6px;background:none;text-align:left;font-size:14px;line-height:1.4;overflow-wrap:anywhere;cursor:pointer}#warnings button:hover{background:var(--bg)}#warnings b{font-weight:600;color:light-dark(#7a4a00,#f2c063)}
 .ln.warn{text-decoration:underline wavy light-dark(#b87400,#f2c063);text-decoration-skip-ink:none;text-underline-offset:3px}
+@@LOOKS@@
 </style></head><body>
 <header>
-<h1 class="title">Use it once, then replay it with different values</h1>
-<p>Drag any underlined number. Link runs the program again and replays everything you did against the new version. Your clicks go into a recording, and the replay is part of the language.</p>
+<h1 class="title">Change the code, or change what happened</h1>
+<p>Drag an underlined number, or leave out one of your steps. Link runs both versions of the same session, and you see them next to each other.</p>
 <div class="bar" role="tablist" aria-label="Example" id="kinds"></div>
 </header>
 <main>
@@ -129,17 +90,27 @@ a{color:var(--blue)}
 <pre id="words" hidden tabindex="0"></pre>
 <div id="recording" hidden>
 <div class="bar"><button class="ui" id="copy" type="button">Copy</button><button class="ui" id="save" type="button" hidden>Download</button><input type="file" id="file" accept=".gibo,.txt,text/plain"><label class="ui" for="file">Open a file</label><button class="ui" id="open" type="button">Replay this text</button></div>
-<p>A recording holds the code, a seed for the random numbers, and what you did. Lines with &gt; are what came out. Paste another one here to replay it.</p>
+<p>A recording holds the code, a seed for the random numbers, and what you did. Lines with &gt; are what came out. Changes are only in it after you keep the new run. Paste another recording here to replay it.</p>
 <textarea id="gibo" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Recording"></textarea>
 </div>
 <div id="msg" role="status">Starting Link…</div>
 <ul id="warnings" aria-label="Warnings" aria-live="polite" hidden></ul>
 </section>
 <section aria-label="Result">
-<div id="stage"></div>
+<div id="dials">
+<p id="calm">Change the code, or press × at a step to leave it out. Then you see both versions.</p>
+<div class="bar" id="code-dial" hidden><b id="counts">New code counts</b><div class="bar" id="when" role="group" aria-labelledby="counts"></div></div>
+<p id="step-dial" hidden><b>Left out:</b> <span id="gone"></span></p>
+<div class="bar" id="decide" hidden><button class="ui" id="accept" type="button">Keep the new run</button><button class="ui" id="back" type="button">Undo changes</button></div>
+</div>
+<div id="stages">
+<div id="was-side" hidden><h2>What happened</h2><div id="was" class="stage" inert></div></div>
+<div id="now-side"><h2 id="now-title">Result</h2><div id="stage" class="stage"></div></div>
+</div>
 <pre id="printed" hidden></pre>
 <div id="player" hidden><button class="ui" id="fresh" type="button">New game</button><button class="ui" id="play" type="button">Pause</button><input type="range" id="time" min="0" value="0" aria-label="Moment"></div>
-<h3 class="k">What you did, replayed on every change</h3>
+<ul id="notes" aria-label="What's different" hidden></ul>
+<h3 class="k">What you did</h3>
 <div id="log"></div>
 <form id="poke"><input id="line" aria-label="A line of Link to run inside the running program" autocomplete="off" spellcheck="false"><button class="ui">Run inside</button></form>
 <p class="hint" id="hint"></p>
@@ -153,119 +124,141 @@ a{color:var(--blue)}
 <div class="need"><b>Everything you do</b><p>Clicks, jumps and lines you run inside the program are saved in order, each with its time.</p><i class="y">Works</i></div>
 <div class="need"><b>Time and random numbers</b><p>Each click gets its own random numbers from the seed. An edit that asks for one more doesn’t change what later clicks get.</p><i class="y">Works</i></div>
 <div class="need"><b>No side doors</b><p>A program can only use the words of its world. Files, the network and the rest of Link can’t be reached.</p><i class="y">Works</i></div>
-<div class="need"><b>No accidental differences</b><p>Link checks that the same code prints the same again, and stops if it doesn’t.</p><i class="y">Works</i></div>
-<div class="need"><b>A clear stop</b><p>Rename a button and the replay stops at the first click that needs it, and says which names there are.</p><i class="y">Works</i></div>
-<div class="need"><b>A name for each thing</b><p>A click is saved as the button’s label. Letting it survive a renamed button needs a lasting name.</p><i>Open question</i></div>
-<div class="need"><b>Actions that must not repeat</b><p>Replaying a purchase must not buy twice. No word here sends anything out yet.</p><i>Not started</i></div></section>
+<div class="need"><b>No accidental differences</b><p>Link checks that the same code gives the same words again, and says so if it doesn’t.</p><i class="y">Works</i></div>
+<div class="need"><b>Actions, not clicks</b><p>The shop saves “Buy latte”, and not which button that was. So a button can get another name or place, and old recordings still work.</p><i class="y">Works</i></div>
+<div class="need"><b>Code changes in time</b><p>New code can count from the start or from one step on. What the steps before it did stays as it was.</p><i class="y">Works</i></div>
+<div class="need"><b>Actions that must not repeat</b><p>Replaying a purchase must not buy twice. A replay in Link never sends a web request again. The examples here can’t send any.</p><i class="y">In Link</i></div></section>
 <section><h2>What is real</h2>
 <p>This is Link’s own interpreter, compiled for the browser. What a button, a server or a wall looks like is written in Link too. JavaScript is the glue: it puts Link’s drawing on the screen, passes your clicks back and runs the editor.</p>
-<div class="need"><b>Record and replay</b><p>The recording format, sealed worlds, timers and the check on every replay.</p><i class="y">In Link</i></div>
-<div class="need"><b>Words and looks</b><p>page, style, server, tick and the rest are ordinary Link, and so are their colors and layout. See “How the words are made”.</p><i class="y">In playground/</i></div>
+<div class="need"><b>Record and replay</b><p>The recording format, sealed worlds, timers, running two versions, and finding what’s different.</p><i class="y">In Link</i></div>
+<div class="need"><b>Words and looks</b><p>page, server, tick and the rest are ordinary Link. The infrastructure example is a small language with its own rules, and they’re at the top of “How the words are made”.</p><i class="y">In playground/</i></div>
 <div class="need"><b>Every change starts over</b><p>Link reruns the program from the start each time, which is fast for short recordings.</p><i>Snapshots later</i></div>
-<div class="need"><b>Not possible yet</b><p>Bare words such as h1 "Hello" or padding 12.px. Link needs h1('Hello') and padding = 12.</p><i>Needs new syntax</i></div></section>
+<div class="need"><b>Not possible yet</b><p>Bare words such as h1 "Hello" or padding 12.px. Link needs h1('Hello') and padding = 12.px.</p><i>Needs new syntax</i></div></section>
 </div>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>{
 @@WARNINGS@@
 const $=i=>document.getElementById(i),EXAMPLES=JSON.parse($('data').textContent),KEY='link-playground-3';
 const ABOUT={
- page:['Web page','latte.price = 9','Press the shop’s buttons to add steps. Pick a step to see the page at that moment. Acting from an earlier step replaces the later ones.'],
- infra:['Infrastructure','web.disk = 500','Each value says which scope it came from. Try web.disk = 500, then change the code and see the override stay.'],
- bee:['Bee game','gravity = 0.6','Tap the picture or press space to flap. A tap takes over from that moment. Drag a rule and your flight plays again, with the old one as a ghost.'],
+ page:['Web page','latte.price = 9','Press the shop’s buttons to add steps. Pick a step to see both pages at that moment. Acting from an earlier step replaces the later ones.'],
+ infra:['Infrastructure','db.count = 2','Each value says where it came from. The step above changed a disk while it ran. Change the code and see that it stays.'],
+ bee:['Bee game','gravity = 0.6','Tap the picture or press space to flap. A tap takes over from that moment. Drag a rule to see the same flaps with both rules.'],
  game:['Jumping game','gravity = 0.3','The second wall is too high. Drag power until the same two jumps clear it. Space jumps too.']};
 const el=(tag,look,text)=>{const e=document.createElement(tag);if(look)e.className=look;if(text!=null)e.textContent=text;return e};
 const now=()=>(Date.now()/1000).toFixed(3),say=(text,bad)=>{$('msg').textContent=text;$('msg').className=bad?'bad':''};
 
 // For each example: its recording, the code if it was edited, and changes that Link hasn't made yet
-const fresh=k=>({gibo:EXAMPLES[k].gibo,code:null,change:'now '+now()+'\n'}),state={};
+const fresh=k=>({gibo:EXAMPLES[k].gibo,code:null,change:'now '+now()+'\n',what:''}),state={};
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
 // Examples from earlier versions of this page, by what their code adds up to. If you never changed
 // the code you get the new one, with everything you did
-const EARLIER=[3632227034,1978435532,2679545776,2055587475];
+const EARLIER=[3632227034,1978435532,2679545776,2055587475,221288287,3613387611];
 const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
 const codeOf=gibo=>(gibo.split('\ncode\n')[1]||'').split('\n').filter(l=>l.startsWith('    ')).map(l=>l.slice(4)).join('\n')+'\n';
-const renew_code=(k,s)=>EARLIER.includes(hash(s.code??codeOf(s.gibo)))&&!/^run /m.test(s.gibo+'\n'+s.change)?{...s,code:codeOf(EXAMPLES[k].gibo)}:s;
-for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?renew_code(k,{change:'',...saved[k]}):fresh(k);
-let kind='page',tab='link',shown=null,sel=null,moment=0,playing=true,ghost=null,held=false,ended=0;
+// The code at the end, which can be from a step
+const lastCode=gibo=>{const at=gibo.split(/^code [\d.]+\n/m);return at.length<2?codeOf(gibo):codeOf('\ncode\n'+at.at(-1).split(/^\S/m)[0])};
+const renew_code=(k,s)=>EARLIER.includes(hash(s.code??codeOf(s.gibo)))?{...s,code:codeOf(EXAMPLES[k].gibo),change:'renew\n'+s.change}:s;
+for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?renew_code(k,{change:'',what:'',...saved[k]}):fresh(k);
+let kind='page',tab='link',shown=null,sel=null,moment=0,playing=true,held=false,ended=0;
 
 // Link starts anew for every run, in a worker so that a loop can't freeze the page. Loading its
 // libraries takes longer than running a program, so the memory goes back to how it was after that
-const runner=`const make=async()=>{const link={out:[]},print=s=>link.out.push(s);link.m=await LinkVM({print,printErr:s=>print('stopped\\t'+s)});link.m._play_start();link.memory=link.m.HEAPU8.slice();return link};let next=make();
+const runner=`const make=async()=>{const link={out:[]},print=s=>link.out.push(s);link.m=await LinkVM({print,printErr:s=>print('stopped\\t'+s)});link.m.FS.writeFile('/playground/play-looks-made.lk',PLAY_LOOKS);link.m._play_start();link.memory=link.m.HEAPU8.slice();return link};let next=make();
 onmessage=async e=>{let out=[],files={},link;try{link=await next;const{FS}=link.m;out=link.out=[];
-for(const f of['/new.gibo','/code.lk'])try{FS.unlink(f)}catch{}
+for(const f of['/new.gibo','/code.lk','/what'])try{FS.unlink(f)}catch{}
 for(const f in e.data)FS.writeFile(f,e.data[f]);
 try{link.m._play_run('/code.lk' in e.data?1:0)}catch(x){link=null;if(x?.name!=='ExitStatus')throw x}
-for(const f of['/new.gibo','/code.lk'])try{files[f]=FS.readFile(f,{encoding:'utf8'})}catch{}}catch(x){link=null;out.push('stopped\\t'+x)}
+for(const f of['/new.gibo','/code.lk','/what'])try{files[f]=FS.readFile(f,{encoding:'utf8'})}catch{}}catch(x){link=null;out.push('stopped\\t'+x)}
 postMessage({out,files});if(link){link.m.HEAPU8.set(link.memory);link.m.HEAPU8.fill(0,link.memory.length)}else next=make()};
 next.then(()=>postMessage(0),()=>postMessage(0))`;
-let worker,url,ready,busy=false,again=false;
+let drag=null,worker,url,ready,busy=false,again=false;
 const start=()=>ready=new Promise((ok,no)=>{worker=new Worker(url);worker.onmessage=ok;worker.onerror=()=>no(Error('The worker failed'))});
 const ask=files=>new Promise(ok=>{const stop=setTimeout(()=>{worker.terminate();start();ok({out:['stopped\tStopped after 4 seconds. The program may never finish.'],files:{}})},4000);
  worker.onmessage=e=>{clearTimeout(stop);ok(e.data)};worker.postMessage(files)});
-const call=async s=>{await ready;return ask({'/old.gibo':s.gibo,'/change':s.change,...s.code==null?{}:{'/code.lk':s.code}})};
+const call=async s=>{await ready;return ask({'/old.gibo':s.gibo,'/change':s.change+(drag?.moved?'quick\n':''),'/what':s.what,...s.code==null?{}:{'/code.lk':s.code}})};
 const run=async()=>{if(!url)return;if(busy){again=true;return}busy=true;const k=kind,s=state[k],{code,change}=s,began=performance.now();
  try{const{out,files}=await call(s);
   // Without a new recording Link didn't get to the end, so keep the change for the next run
-  if(files['/new.gibo']&&state[k]===s){s.gibo=files['/new.gibo'];s.change=s.change.slice(change.length);if(s.code===code)s.code=files['/code.lk']}
+  if(files['/new.gibo']&&state[k]===s){s.gibo=files['/new.gibo'];s.change=s.change.slice(change.length);s.what=files['/what'];if(s.code===code)s.code=files['/code.lk']}
   try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}
   if(k===kind&&state[k]===s)show(out,performance.now()-began)}
  catch(e){say('Link could not start here: '+(e.message||e),1)}
  busy=false;if(again){again=false;run()}else held=false};
 const edit=code=>{if(code===text())return;if(once()){moment=0;playing=true}state[kind].code=code;paint();run()};
 
-// Reads what Link printed. Lines that draw are explained in draw.lk
-const parse=out=>{const r={did:[],steps:[],printed:[],same:false,error:null},looks={};let open=[];
+// Reads what Link printed. Lines that draw are explained in draw.lk, and the others in main.lk
+const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],end:'',error:null};let open=[],steps=[],which;
  for(const l of out){const[word,...p]=l.split('\t');
-  if(!p.length&&word!=='step'&&word!=='close')r.printed.push(l);
-  else if(word==='program')r.program=p[0].replace('.lk','');
-  else if(word==='did')r.did.push({kind:p[0],time:+p[1],name:p[2]});
-  else if(word==='step'){open=[{children:[]}];r.steps.push(open[0])}
-  else if(word==='look')looks[p[0]]=p[1];
-  else if(word==='open'){const e={line:p[0],tag:p[1],css:looks[p[2]]||'',values:p.slice(3),children:[]};open.at(-1)?.children.push(e);open.push(e)}
-  else if(word==='text')open.at(-1)?.children.push(p[0]);
+  if(word==='program')r.program=p[0].replace('.lk','');
+  else if(word==='did')r.did.push({kind:p[0],time:+p[1],name:p[2],how:p[3]});
+  else if(word==='run')steps=r.runs[which=p[0]]=[];
+  else if(word==='step'){open=[{children:[],different:!!p[0]}];steps.push(open[0])}
+  else if(word==='open'){const e={line:p[0],tag:p[1],look:p[2],values:p.slice(3),children:[]};open.at(-1)?.children.push(e);open.push(e)}
+  else if(word==='text')open.at(-1)?.children.push(p[1]?{words:p[0]}:p[0]);
   else if(word==='close')open.pop();
-  else if(word==='done')r.same=p[0]==='same';
-  else if(word==='stopped')r.error??=p.filter(x=>x).join('\n');
-  else r.printed.push(l)}
- return r};
-const show=(out,ms)=>{const r=parse(out),n=r.did.filter(d=>/click|run/.test(d.kind)).length;
- r.good=r.steps.length-(r.error?1:0);const blank=!r.steps[r.good-1]?.children.length;paint(+/\(line (\d+)\)/.exec(r.error)?.[1]);
- if(r.error)say(r.error,1);else say(`Replayed ${n} ${n===1?'step':'steps'} in ${Math.round(ms)} ms`+(r.same?', and everything came out as recorded':''));
- $('stage').classList.toggle('stale',blank);if(blank)return;
+  else if(word==='printed'){if(which==='now')r.printed.push(p.join('\t'))}
+  else if(word==='note')r.notes.push(p[0]);
+  else if(word==='done')r.end=p[0];
+  else if(word==='stopped')r.error??=p.filter(x=>x).join('\n')}
+ if(!r.end&&!r.error)r.error='Link stopped: '+(out.find(l=>l.startsWith('* text: '))||'it gave no reason').replace('* text: ','');
+ r.steps=r.runs.now||[];r.was=r.runs.was;return r};
+const show=(out,ms)=>{const r=parse(out),n=r.did.filter(d=>/click|do|run/.test(d.kind)).length;
+ r.good=r.steps.length;r.marks=(state[kind].what.match(/^from (\d+)/m)||[,0])[1];const blank=!r.steps[r.good-1]?.children.length;paint(+/\(line (\d+)\)/.exec(r.error)?.[1]);
+ if(r.error)say(r.error,1);else say(`Replayed ${n} ${n===1?'step':'steps'}${r.was?' in both versions':''} in ${Math.round(ms)} ms`+({same:', and everything came out as recorded',differs:'. Some words on the page are different from when you recorded it'}[r.end]||''));
+ $('stage').classList.toggle('stale',blank);dial(r);if(blank)return;
  shown=r;if(sel>=r.good)sel=null;$('printed').hidden=!r.printed.length;$('printed').textContent=r.printed.join('\n');$('gibo').value=state[kind].gibo;draw()};
 
 // Puts a drawing on the screen. Only these can come from Link, since a recording may be someone else's
 const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h[2-6]|p|span|button|article|aside|blockquote|br|caption|code|dd|del|details|dl|dt|em|figcaption|figure|footer|header|hr|ins|kbd|li|mark|ol|pre|section|small|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|ul)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/;
-const build=n=>{if(typeof n==='string')return n;const svg=SVG.test(n.tag),e=svg?document.createElementNS('http://www.w3.org/2000/svg',n.tag):el(TAG.test(n.tag)?n.tag:'div');
- const own=n.values.indexOf('style'),css=n.css+(own%2?'':';'+n.values[own+1]);if(!/url|image|\\/i.test(css))e.style.cssText=css;if(+n.line)e.dataset.line=n.line;
+const build=n=>{if(typeof n==='string')return n;if(n.words)return el('span','diff',n.words);const svg=SVG.test(n.tag),e=svg?document.createElementNS('http://www.w3.org/2000/svg',n.tag):el(TAG.test(n.tag)?n.tag:'div');
+ const own=n.values.indexOf('style'),css=own>=0&&own%2===0?n.values[own+1]:'';if(css&&!/url|image|\\/i.test(css))e.style.cssText=css;if(/^p\d+$/.test(n.look))e.setAttribute('class',n.look);if(+n.line)e.dataset.line=n.line;
  for(let i=0;i<n.values.length;i+=2){const[k,v]=n.values.slice(i,i+2);if(VALUE.test(k))e.setAttribute(k,v);else if(/^(open|colspan|rowspan|title|lang|aria-[a-z]+)$/.test(k))e.setAttribute(k,v);else if(/^(click|frames|seconds|from|until|once|ghost)$/.test(k))e.dataset[k]=v}
- e.append(...n.children.map(build));return e};
-const mover=()=>$('stage').querySelector('[data-frames]'),frames=()=>mover()?.dataset.frames.split(' ')||[];
+ e.append(...n.children.map(c=>svg&&c.words?c.words:build(c)));return e};
+const mover=()=>$('stage').querySelector('[data-frames]'),frames=()=>mover()?.dataset.frames.split(' ')||[],length=()=>Math.max(0,...[...$('stages').querySelectorAll('[data-frames]')].map(e=>e.dataset.frames.split(' ').length));
 const once=()=>mover()?.dataset.once;
-const place=()=>{$('stage').querySelectorAll('[data-frames]').forEach(e=>{const all=e.points??=e.dataset.frames.split(' ').map(p=>p.split(',').map(Number)),i=Math.floor(moment),a=all[Math.min(i,all.length-1)],b=all[Math.min(i+1,all.length-1)];
+const place=()=>{$('stages').querySelectorAll('[data-frames]').forEach(e=>{const all=e.points??=e.dataset.frames.split(' ').map(p=>p.split(',').map(Number)),i=Math.floor(moment),a=all[Math.min(i,all.length-1)],b=all[Math.min(i+1,all.length-1)];
   e.setAttribute('transform',`translate(${a.map((v,j)=>v+(b[j]-v)*(moment-i))})`)});
- $('stage').querySelectorAll('[data-from]').forEach(e=>e.style.display=moment>=e.dataset.from&&moment<+e.dataset.until+1?'':'none');
- $('time').value=moment;$('play').textContent=playing?'Pause':'Play'};
+ $('stages').querySelectorAll('[data-from]').forEach(e=>e.style.display=moment>=e.dataset.from&&moment<+e.dataset.until+1?'':'none');
+ $('time').value=moment;$('play').textContent=playing?'Pause':'Play';if(here()!==aim)dial(shown)};
 const draw=()=>{const at=sel??shown.good-1,scroll=$('log').scrollLeft,many=$('log').children.length,since=shown.did[0].time;
  $('stage').replaceChildren(...shown.steps[at].children.map(build));
- // What it was like before the edits stays behind the new one, to compare
- const real=[...$('stage').querySelectorAll('[data-ghost]')];if(real[0]){ghost??=real.map(e=>e.cloneNode(true));real[0].before(...ghost.map(e=>{const g=e.cloneNode(true);g.classList.add('ghost');return g}))}
- $('player').hidden=!mover();$('fresh').hidden=!once();$('time').max=frames().length-1;moment=Math.min(moment,Math.max(0,frames().length-1));place();
- $('log').replaceChildren(...shown.did.map((d,i)=>{if(d.kind==='end')return'';const s=d.time-since,f=el('div','fr'+(i===at?' on':'')+(i>shown.good?' off':'')),b=el('button','go'),m=el('span','mini'),view=el('div');
-  const when=!i?'':(s<60?+s.toFixed(1)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h')+' after the start',bad=i===shown.good;
+ $('was-side').hidden=!shown.was;$('stages').classList.toggle('two',!!shown.was);$('now-title').textContent=shown.was?'With your changes':'Result';
+ $('was').replaceChildren(...(shown.was?(sel==null?shown.was.at(-1):shown.was[at]??shown.was.at(-1))?.children||[]:[]).map(build));
+ // In a game, how it was is also behind the new one
+ const real=$('stage').querySelector('[data-ghost]');real?.before(...[...$('was').querySelectorAll('[data-ghost]')].map(e=>{const g=e.cloneNode(true);g.classList.add('ghost');return g}));
+ $('player').hidden=!mover();$('fresh').hidden=!once();$('time').max=Math.max(0,length()-1);moment=Math.min(moment,Math.max(0,length()-1));place();
+ $('log').replaceChildren(...shown.did.flatMap((d,i)=>{if(d.kind==='end')return[];const s=d.time-since,out=d.how==='out',f=el('div','fr'+(i===at?' on':'')+(i>shown.good?' off':'')+(out?' out':'')),b=el('button','go'),m=el('span','mini'),view=el('div');
+  const when=!i?'':(s<60?+s.toFixed(1)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h')+' after the start',bad=i===shown.good&&shown.error,note=bad?'Stopped here':out?'Left out':d.how==='missed'?'Nothing listens to it':shown.steps[i]?.different?'Different now':'';
   view.inert=true;if(i<shown.good)view.append(...shown.steps[i].children.map(build));m.append(view);const still=shown.steps[i]?.children.length;m.hidden=!still;
-  b.type='button';b.append(el('span','cap',i?d.name:'Start'),el('span','ask'+(bad?' bad':''),bad?'Stopped here':when),m);b.onclick=()=>{if(i>=shown.good)return;if(still){sel=i;draw()}else{playing=false;moment=s/mover().dataset.seconds;place()}};f.append(b);
-  if(i){const x=el('button','x','×');x.type='button';x.setAttribute('aria-label','Remove '+d.name);x.onclick=()=>act('remove '+i);f.append(x)}return f}));
- $('log').scrollLeft=shown.error?($('log').children[shown.good]?.offsetLeft??1e5)-$('log').offsetLeft-60:$('log').children.length>many?1e5:scroll};
+  b.type='button';b.append(el('span','cap',i?d.name.replace(/^# /,''):'Start'),el('span','ask'+(bad?' bad':note==='Different now'?' new':''),note||when),m);b.onclick=()=>{if(i>=shown.good)return;if(still){sel=i;draw();dial(shown)}else{playing=false;moment=s/mover().dataset.seconds;place()}};f.append(b);
+  if(i&&!/code|reply/.test(d.kind)){const x=el('button','x',out?'↺':'×');x.type='button';x.setAttribute('aria-label',(out?'Put back ':'Leave out ')+d.name);x.onclick=()=>turn('without '+i);f.append(x)}
+  return+shown.marks===i&&i?[cut(),f]:[f]}));
+ if(+shown.marks>=count(shown)+1)$('log').append(cut());
+ $('log').scrollLeft=shown.error?($('log').children[shown.good]?.offsetLeft??1e5)-$('log').offsetLeft-60:$('log').children.length>many&&!shown.was?1e5:scroll};
+const cut=()=>el('span','cut','New code');
+
+// The two dials: since when the new code counts, and which steps are left out
+let aim;const count=r=>r.did.filter(d=>d.kind!=='end').length-1;
+// The step that the moment on the screen is about. In a game that's the next one after the slider
+const here=()=>{if(!shown)return 0;const m=mover(),last=count(shown);if(!m)return sel??last+1;
+ const i=shown.did.findIndex((d,i)=>i&&d.kind!=='end'&&d.time-shown.did[0].time>=moment*m.dataset.seconds-.001);return i<0?last+1:i};
+const dial=r=>{aim=here();const from=+r.marks,out=r.did.filter(d=>d.how==='out'),is_new=r.edited=state[kind].code!=null&&state[kind].code.trimEnd()!==lastCode(state[kind].gibo).trimEnd(),any=is_new||out.length>0;
+ $('calm').hidden=any;$('code-dial').hidden=!is_new;$('step-dial').hidden=!out.length;$('decide').hidden=!any;$('accept').disabled=!!r.error;
+ const last=count(r),name=n=>!n?'From the start':n>last?'From now on':`From step ${n} on`;
+ $('when').replaceChildren(...[...new Set([0,from,aim])].map(n=>{const b=el('button','ui',name(n));b.type='button';b.setAttribute('aria-pressed',n===from);b.onclick=()=>turn('from '+n);return b}));
+ $('gone').textContent=out.map(d=>d.name).join(', ');
+ $('notes').hidden=!r.notes.length;$('notes').replaceChildren(...r.notes.map(n=>el('li','',n)))};
+const turn=change=>{state[kind].change+=change+'\n';run()};
+$('accept').onclick=()=>act('accept');$('back').onclick=()=>act('back');
 
 // Everything you do is a change to the recording, and Link makes it
 const act=change=>{state[kind].change+=change+'\n';sel=null;run()};
-const step=(what,name)=>{const m=mover();
+const step=(what,name)=>{const m=mover();if(shown?.was&&shown.error)return say('The new code stops, so this can’t go on yet.\n'+shown.error,1);
  // In a drawing that moves it happens at the moment on the slider, halfway to the next one. Otherwise it happens now
- if(m){if(once()){ghost=null;held=playing=true}act(`${what} ${(shown.did[0].time+(Math.min(Math.floor(moment),Math.max(0,frames().length-2))+.5)*m.dataset.seconds).toFixed(3)} ${name}`)}
+ if(m){if(once())held=playing=true;act(`${what} ${(shown.did[0].time+(Math.min(Math.floor(moment),Math.max(0,frames().length-2))+.5)*m.dataset.seconds).toFixed(3)} ${name}`)}
  else act((shown&&(sel!=null||shown.error)?`keep ${(sel??shown.good-1)+1}\n`:'')+`${what} ${now()} ${name}`)};
 // A new game waits for the first tap. So does a finished one, but not right away, since you may still be tapping
-const over=()=>once()&&moment>=frames().length-1,renew=()=>{moment=0;playing=false;ghost=null;act('clear all')};
+const over=()=>once()&&moment>=frames().length-1,renew=()=>{moment=0;playing=false;act('clear all')};
 const press=b=>{if(!b||held)return;if(!over()||busy)step('click',b.dataset.click);else if(performance.now()-ended>500)renew()};
 // In a game that's running, a press counts when it starts. The game holds still until Link has the answer
 $('stage').onpointerdown=e=>{if(once()&&e.button===0)press(e.target.closest('[data-click]'))};
@@ -278,7 +271,7 @@ $('play').onclick=()=>{playing=!playing;if(playing&&over())moment=0;place()};
 $('time').oninput=()=>{moment=+$('time').value;playing=false;place()};
 addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&mover()&&!/TEXTAREA|INPUT|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();press($('stage').querySelector('[data-click]'))}});
 let last=0;const loop=time=>{requestAnimationFrame(loop);const by=Math.min(time-last,100)/1000;last=time;if(!playing||held||!mover())return;
- const end=frames().length-1;moment+=by/mover().dataset.seconds;if(moment>=end){if(once()){moment=end;playing=false;ended=time}else moment=0}place()};
+ const end=length()-1;moment+=by/mover().dataset.seconds;if(moment<frames().length-1)ended=time;if(moment>=end){if(once()){moment=end;playing=false}else moment=0}place()};
 
 // What Link would say about the code before running it. The marks stay on lines that are still the same
 let watch=()=>{},marked=[],watched=null;
@@ -295,12 +288,11 @@ const paint=bad=>{let at=0;$('hl').replaceChildren(...text().split('\n').map((l,
   at+=l.length+1;return d}));if($('src').value!==text())$('src').value=text();$('src').readOnly=state[kind].code==null;$('roll').hidden=!/\brandom\b/.test(text());mark_lines();look_over()};
 $('src').oninput=()=>edit($('src').value);
 $('src').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const a=e.target,s=a.selectionStart,indent=/^ */.exec(a.value.slice(a.value.lastIndexOf('\n',s-1)+1,s))[0];a.setRangeText('\n'+indent,s,a.selectionEnd,'end');edit(a.value)};
-let drag=null;
 $('hl').onpointerdown=e=>{const n=e.target.closest('.n');if(!n)return;e.preventDefault();const v=n.textContent;drag={x:e.clientX,p:+n.dataset.p,size:v.length,v:+v,digits:v.split('.')[1]?.length||0,moved:false}};
 addEventListener('pointermove',e=>{if(!drag)return;const by=e.clientX-drag.x;drag.moved||=Math.abs(by)>2;if(!drag.moved)return;
  const v=Math.max(0,drag.v+Math.round(by/5)*(drag.v>=100?2:1)/10**drag.digits).toFixed(drag.digits),t=text();
  if(v!==t.substr(drag.p,drag.size)){edit(t.slice(0,drag.p)+v+t.slice(drag.p+drag.size));drag.size=v.length}});
-const drop=()=>{if(drag&&!drag.moved){$('src').focus({preventScroll:true});$('src').setSelectionRange(drag.p,drag.p+drag.size)}drag=null};
+const drop=()=>{if(drag?.moved){drag=null;run()}if(drag&&!drag.moved){$('src').focus({preventScroll:true});$('src').setSelectionRange(drag.p,drag.p+drag.size)}drag=null};
 addEventListener('pointerup',drop);addEventListener('pointercancel',drop);
 const hot=l=>document.querySelectorAll('.ln').forEach(x=>x.classList.toggle('hot',x.dataset.l===l));
 $('stage').onmouseover=e=>hot(e.target.closest('[data-line]')?.dataset.line);$('stage').onmouseleave=()=>hot();
@@ -309,11 +301,11 @@ $('stage').onmouseover=e=>hot(e.target.closest('[data-line]')?.dataset.line);$('
 const tabs=(id,names,now,to,look)=>$(id).replaceChildren(...Object.keys(names).map(k=>{const b=el('button',look,names[k]);b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-selected',k===now);b.tabIndex=k===now?0:-1;b.onclick=()=>to(k);return b}));
 for(const id of['kinds','tabs'])$(id).onkeydown=e=>{const by={ArrowRight:1,ArrowLeft:-1}[e.key];if(!by)return;const all=$(id).children,i=([...all].indexOf(e.target)+by+all.length)%all.length;all[i].click();all[i].focus()};
 const pick=t=>{tab=t;tabs('tabs',{link:'Link',words:'How the words are made',recording:'Recording'},tab,pick);for(const i of['link','words','recording'])$(i).hidden=i!==tab};
-const go=k=>{kind=k;sel=shown=ghost=null;moment=0;playing=true;$('stage').replaceChildren();$('log').replaceChildren();$('printed').hidden=$('player').hidden=true;
+const go=k=>{kind=k;sel=shown=null;moment=0;playing=true;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;$('log').replaceChildren();$('printed').hidden=$('player').hidden=true;
  tabs('kinds',Object.fromEntries(Object.entries(ABOUT).map(([k,a])=>[k,a[0]])),kind,go,'ui');[,$('line').placeholder,$('hint').textContent]=ABOUT[k];$('line').value='';$('words').textContent=EXAMPLES[k].words;$('gibo').value=state[k].gibo;pick(tab);paint();run()};
 
 // Saving and opening recordings
-const load=async gibo=>{if(busy||!url)return say('Link is still running. Try again in a moment.',1);busy=true;const s={gibo,code:null,change:''},{out,files}=await call(s).finally(()=>busy=false),r=parse(out);
+const load=async gibo=>{if(busy||!url)return say('Link is still running. Try again in a moment.',1);busy=true;const s={gibo,code:null,change:'',what:''},{out,files}=await call(s).finally(()=>busy=false),r=parse(out);
  if(!files['/new.gibo'])return say(r.error||'Link could not read this recording',1);
  state[r.program]=s;go(r.program)};
 $('open').onclick=()=>load($('gibo').value);

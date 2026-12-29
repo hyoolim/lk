@@ -1,31 +1,26 @@
 # How a program draws. The page puts these lines on the screen as they
 # are, so what anything looks like is decided in Link:
 #
-#   look   name  css                         a name for a style
-#   open   line  tag  look  name  value...   starts an element
+#   open   line  tag  class  name  value...  starts an element
 #   text   words
 #   close
 #
 # The parts are separated by tabs. The line is where in the program the
-# element is from. A click attribute says which click pressing it is. An
+# element is from. The class is one of looks.lk or play-looks.lk, which are
+# in the stylesheet of the page. A click attribute says which
+# click pressing it is. An
 # element with frames and seconds moves through a list of places, and
 # one with from and until is only there between those two places. With
-# once it stops at the end instead of starting over. After an edit, what
-# has ghost is also shown the way it was before.
+# once it stops at the end instead of starting over. What has ghost is
+# also shown the way it was before a change.
 Global.Draw := { host |
-    looks := Map.new
     show := { word, args... |
         line := word.clone
         args.each { a | (line ++= '\t') ++= a.toString }
         line ++= Newline
-        host.print(line)
+        Drawing.write(host, line)
     }
 
-    # Only says what a style is the first time, and when it changes
-    look := { name, css |
-        looks.at(name) == css ? Nil ! { looks.set!(name, css); show('look', name, css) }
-        Nil
-    }
     open := { line, tag, name, attributes... | show('open', line, tag, name, *attributes) }
 
     # Words come from the program, so they may have tabs and new lines
@@ -35,21 +30,21 @@ Global.Draw := { host |
             words.replace('\t', ' ').replace(Newline, ' ')
         }
     }
-    text := { words | host.print('text\t' ++ clean(words) ++ Newline) }
-    close := { | host.print("close\n") }
+    text := { words | Drawing.write(host, 'text\t' ++ clean(words) ++ Newline) }
+    close := { | Drawing.write(host, "close\n") }
     leaf := { line, tag, name, words, attributes... |
         open(line, tag, name, *attributes)
         text(words)
         close()
     }
 
-    # Draws what HTML.tree gives, so it's all been checked. The class is
-    # the name of the look, and data-click is click. With data-line it's
+    # Draws what HTML.tree gives, so it's all been checked. Here
+    # data-click is click. With data-line it's
     # from that line, instead of the one that its word is on.
     write := { node |
         out := []
         write_parts(node, out)
-        host.print(out.join)
+        Drawing.write(host, out.join)
         Nil
     }
     write_parts := { node, out |
@@ -95,5 +90,14 @@ Global.Draw := { host |
 
 # Says if the program is being drawn for the last time, and if one that
 # starts now is on the screen. A past that a program looks at isn't.
-make_drawing := { | is_last := False; is_shown := True; SCOPE }
+# Drawings are printed, unless are_kept is True. Then every one of them is
+# a list in pages, without what the program printed.
+make_drawing := { |
+    is_last := False
+    is_shown := True
+    are_kept := False
+    pages := [[]]
+    write := { host, text | are_kept ? { pages.last.push!(text) } ! { host.print(text) }; Nil }
+    SCOPE
+}
 Global.Drawing := make_drawing()

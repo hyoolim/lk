@@ -56,7 +56,7 @@ CodeChange.extend {
         with_state := { from_start, now, in_base |
             from_start.keys.reject { n |
                 now.at(n).nil? || (in_base.at(n).nil?) ? True ! {
-                    CodeChange.state([now.at(n).at(0)], session.program) == CodeChange.state([in_base.at(n).at(0)], base.program)
+                    CodeChange.state([now.at(n).at(0)], CodeChange.homes(session)) == CodeChange.state([in_base.at(n).at(0)], CodeChange.homes(base))
                 }
             }
         }
@@ -66,14 +66,18 @@ CodeChange.extend {
         0.to(session.starts.timers.size - 1).each { i |
             i < session.starts.timers.size && (i < base.timers.size) ? {
                 mine := session.starts.timers.at(i)
-                CodeChange.state(mine.action, session.program) == CodeChange.state(base.timers.at(i).action, base.program) ? Nil ! {
+                CodeChange.state(mine.action, CodeChange.homes(session)) == CodeChange.state(base.timers.at(i).action, CodeChange.homes(base)) ? Nil ! {
                     timers.push!(mine)
                 }
             }
         }
         SCOPE
     }
-    .state_of := { session, name | .state([Mirror.of(session.program).get(name)], session.program) }
+    .state_of := { session, name | .state([Mirror.of(session.program).get(name)], .homes(session)) }
+
+    # Scopes that state doesn't look into: the variables of the program,
+    # which are compared by themselves, and those of its language
+    .homes := { session | [session.program, session.language_home] }
 
     # Puts back what the steps did. The parts are those of the session
     # before, and variables has the ones that the program had
@@ -94,7 +98,8 @@ CodeChange.extend {
         }
         changes := []
         seen := Map.new
-        look := { v | CodeChange.find_records(v, session.program, types, seen, changes) }
+        homes := CodeChange.homes(session)
+        look := { v | CodeChange.find_records(v, homes, types, seen, changes) }
         old.names.each { n | look(old.get(n)) }
         old_doers := parts.at(7)
         [old_handlers, old_doers].each { h | h.keys.each { n | look([h.at(n).at(0)]) } }
@@ -149,10 +154,10 @@ CodeChange.extend {
 
     # Finds the records that need another type, also in functions that a
     # step made. They change in place, so everyone who has one still does
-    .find_records := { value, program, types, seen, changes |
+    .find_records := { value, homes, types, seen, changes |
         address_of := VirtualMachine._retrieve('address of')
         value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(Character)) || (value.is?(String)) ? { return(Nil) }
-        again := { v | CodeChange.find_records(v, program, types, seen, changes) }
+        again := { v | CodeChange.find_records(v, homes, types, seen, changes) }
         is_new := { v | key := address_of(v); seen.has?(key) ? False ! { seen.set!(key, True); True } }
         value.is?(Function) ? {
             home := Mirror.home(value)
@@ -161,7 +166,7 @@ CodeChange.extend {
         }
         value.is?(Scope) ? {
             m := Mirror.of(value)
-            m.shares?(program) || (is_new(value).not?) ? { return(Nil) }
+            homes.any? { h | m.shares?(h) } || (is_new(value).not?) ? { return(Nil) }
             m.names.each { n | again(m.get(n)) }
             m.parent.nil? ? Nil ! { again(m.parent.scope) }
             return(Nil)
@@ -188,12 +193,12 @@ CodeChange.extend {
 
     # Everything that a step could have changed in a value, as text. It
     # goes into the variables that a function was made with as well
-    .state := { value, program | .state(value, program, []) }
-    .state += { value, program, seen |
-        inside := { v | CodeChange.state(v, program, seen) }
+    .state := { value, homes | .state(value, homes, []) }
+    .state += { value, homes, seen |
+        inside := { v | CodeChange.state(v, homes, seen) }
         fields := { names, of | names.map { n | n ++ '=' ++ inside(of(n)) } ->join(',') }
-        value.is?(Function) ? { return(.state_of_function(value, program, seen)) }
-        value.is?(Scope) ? { return(.state_of_scope(value, program, seen)) }
+        value.is?(Function) ? { return(.state_of_function(value, homes, seen)) }
+        value.is?(Scope) ? { return(.state_of_scope(value, homes, seen)) }
         value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(Character)) ? { return(value.toString) }
         value.is?(String) ? { return(value.size.toString ++ "'" ++ value) }
         CodeChange.type?(value) || (value._CLASS == 'Limit') ? { return('a type') }
@@ -212,21 +217,21 @@ CodeChange.extend {
         seen.pop!
         text
     }
-    .state_of_function := { value, program, seen |
+    .state_of_function := { value, homes, seen |
         home := Mirror.home(value)
         parts := value._retrieve('functions')
-        parts.nil? ? { (Mirror.place(value).map { n | n.toString } ->join(':')) ++ (home.nil? ? '' ! { CodeChange.state_of_scope(home, program, seen) }) } ! {
-            value.functions.map { f | CodeChange.state_of_function(f, program, seen) } ->join('+')
+        parts.nil? ? { (Mirror.place(value).map { n | n.toString } ->join(':')) ++ (home.nil? ? '' ! { CodeChange.state_of_scope(home, homes, seen) }) } ! {
+            value.functions.map { f | CodeChange.state_of_function(f, homes, seen) } ->join('+')
         }
     }
 
     # Up to the variables of the program, which are compared by themselves
-    .state_of_scope := { scope, program, seen |
+    .state_of_scope := { scope, homes, seen |
         m := Mirror.of(scope)
-        m.shares?(program) || (.seen?(scope, seen)) ? { return('') }
+        homes.any? { h | m.shares?(h) } || (.seen?(scope, seen)) ? { return('') }
         seen.push!(scope)
-        text := '(' ++ (m.names.sort.map { n | n ++ '=' ++ CodeChange.state(m.get(n), program, seen) } ->join(',')) ++ ')'
-        m.parent.nil? ? Nil ! { text = text ++ CodeChange.state_of_scope(m.parent.scope, program, seen) }
+        text := '(' ++ (m.names.sort.map { n | n ++ '=' ++ CodeChange.state(m.get(n), homes, seen) } ->join(',')) ++ ')'
+        m.parent.nil? ? Nil ! { text = text ++ CodeChange.state_of_scope(m.parent.scope, homes, seen) }
         seen.pop!
         text
     }

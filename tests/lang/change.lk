@@ -152,5 +152,21 @@ Directory.new('../../examples').filesWithExt('.gibo').each { file |
     }
     .test('the same code in ' ++ file.name, run(True) == run(False), True)
 }
+
+# A language that keeps what the code said forgets it before new code
+said := []
+restarts := []
+speaking := { host |
+    host.restart { said = []; restarts.push!(host.is_restarting()) }
+    say := { text | said.push!(text); Nil }
+    SCOPE
+}
+session = Replay.start(1, 100, "say('one')\nsay('two')\non('a') { say('three') }\n", { t | Nil }, _retrieve('speaking'))
+session.click('a', 101)
+.test('said', said, ['one', 'two', 'three'])
+session.change("say('new')\non('a') { say('three') }\n", 102)
+.test('said by the new code', said, ['new'])
+.test('only then', restarts, [True])
+.test('and not after', session.host.is_restarting(), False)
 .finish
 }

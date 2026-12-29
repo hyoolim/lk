@@ -37,12 +37,12 @@ EMSCRIPTEN_KEEPALIVE void check_run(void) {
 
 // HTML takes longer to load than most programs take to run
 EMSCRIPTEN_KEEPALIVE void play_start(void) {
-    start("HTML");
+    start("HTML; CSS; Language");
 }
 
 EMSCRIPTEN_KEEPALIVE void play_run(int is_edited) {
     lk_vm_eval_str(vm, is_edited ? "Global.args := ['/playground/languages', '/old.gibo', '/change', '/new.gibo', "
-                                   "'/code.lk', 'edited']; include('/playground/main.lk')"
+                                   "'/code.lk', '/what', 'edited']; include('/playground/main.lk')"
                                  : "Global.args := ['/playground/languages', '/old.gibo', '/change', '/new.gibo', "
-                                   "'/code.lk']; include('/playground/main.lk')");
+                                   "'/code.lk', '/what']; include('/playground/main.lk')");
 }

@@ -285,6 +285,8 @@ language := { host |
         }
     }
 
+    host.restart { | views.clear! }
+
     inputs := Map.new
 
     # What the page sends for a button: the name of a click, or an action

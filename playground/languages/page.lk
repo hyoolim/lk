@@ -1,51 +1,66 @@
 # The page language: every word that a page can use, in Link
 HTML
+CSS
 language := { host |
     views := []
     draw := Draw(host)
     line := { frame | frame.caller.line }
     string := { list | list.map { t | t.toString } ->join }
 
-    # Styles start with these values
+    # Before there was CSS here, a style had only these
     styleWords := { | hue := 28; padding := 16; radius := 8; gap := 10; size := 16; SCOPE }
-
     make_style := { body | words := styleWords(); Mirror.with(body, words); words }
+    color := { s, light, dark | string(['hsl(', s.hue, ' ', light, '% ', dark, '%)']) }
+    old_box := { s |
+        string([
+            'background:', color(s, '72', '92'), ';color:', color(s, '60', '14'), ';padding:', s.padding
+            'px;border-radius:', s.radius, 'px;gap:', s.gap, 'px;font-size:', s.size, 'px'
+        ])
+    }
+    old_button := { s | string(['color:#fff;background:', color(s, '60', '28'), ';border-radius:', s.radius / 2, 'px']) }
 
     # Words inside page { ... }. They're made of the words of HTML, which
     # checks where each element is and what it has.
     make_words := { |
-        look := 'plain'
+
+        # The old style of the box that the page is in right now
+        around := Nil
         with_text := { tag, look, at, parts |
             blocks := parts.keep { t | t.is?(Function) }
             words := parts.reject { t | t.is?(Function) }
             element(tag, string(words), *blocks) { class = look; data_line = at }
         }
-        h1 := { text... | with_text('h3', 'heading', line(Mirror.of(SCOPE)), text) }
-        p := { text... | with_text('p', 'text', line(Mirror.of(SCOPE)), text) }
-        button := { label, action |
-            at := line(Mirror.of(SCOPE))
+        h1 := { text... | with_text('h3', PlayLooks.heading, line(Mirror.of(SCOPE)), text) }
+        p := { text... | with_text('p', PlayLooks.text, line(Mirror.of(SCOPE)), text) }
+
+        # What it does is code of its own, or an action that the program
+        # has an on for. The recording has the label of the first kind
+        button := { label, action : Function |
             host.on(label, action)
-            element('button', label) { class = look ++ ' button'; data_line = at; data_click = label }
+            add_button(label, label, line(Mirror.of(SCOPE)), [])
+        }
+        button += { label, does : Action | add_button(label, Replay.action_text(does), line(Mirror.of(SCOPE)), []) }
+        button += { label, does : Action, more : Function | add_button(label, Replay.action_text(does), line(Mirror.of(SCOPE)), [more]) }
+        add_button := { label, does, at, more |
+            element('button', label, *more) {
+                class = around.nil? ? PlayLooks.plain_button ! PlayLooks.box_button
+                around.is?(Scope) ? { style = old_button(around) }
+                data_line = at
+                data_click = does
+            }
         }
         row := { body |
             at := line(Mirror.of(SCOPE))
-            div { class = 'row'; data_line = at; body() }
+            div { class = PlayLooks.row; data_line = at; body() }
         }
-        box := { s, body |
+
+        # The look is from CSS.inline
+        box := { look, body |
             at := line(Mirror.of(SCOPE))
-            color := { light, dark | 'hsl(' ++ s.hue.toString ++ ' ' ++ light ++ '% ' ++ dark ++ '%)' }
-            before := look
-            look = 'box ' ++ s.hue.toString ++ ' ' ++ s.radius.toString
-            draw.look(look, string([
-                'display:grid;background:', color('72', '92'), ';color:', color('60', '14'),
-                ';padding:', s.padding, 'px;border-radius:', s.radius, 'px;gap:', s.gap, 'px;font-size:', s.size, 'px'
-            ]))
-            draw.look(look ++ ' button', string([
-                'min-height:44px;padding:0 14px;border:0;font-size:1em;color:#fff;background:', color('60', '28'),
-                ';border-radius:', s.radius / 2, 'px'
-            ]))
-            div { class = look; data_line = at; body() }
-            look = before
+            before := around
+            around = look
+            div { class = PlayLooks.box; style = look.is?(Scope) ? { old_box(look) } ! look; data_line = at; body() }
+            around = before
         }
         SCOPE
     }
@@ -67,13 +82,9 @@ language := { host |
     }
 
     # Draw the page again after every click. Only the buttons that are
-    # on it can be clicked.
+    # on it can be clicked, but an action can always be done.
     host.after { |
         host.forget
-        draw.look('plain button', 'min-height:44px;padding:0 14px')
-        draw.look('heading', 'margin:0;font:600 1.75em/1.15 Spectral,Georgia,serif')
-        draw.look('text', 'margin:0')
-        draw.look('row', 'display:flex;flex-wrap:wrap;gap:8px')
         words := pageWords()
         others := moreWords()
         draw.write(HTML.tree {
@@ -84,7 +95,9 @@ language := { host |
         })
     }
 
+    host.restart { | views.clear! }
     programWords := { |
+        CSS := CSS
         style := _retrieve('make_style')
         page := { body | views.push!([body]); Nil }
         SCOPE

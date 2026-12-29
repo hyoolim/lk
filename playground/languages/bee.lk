@@ -23,40 +23,26 @@ language := { host |
     }
     moving := { frames | ['frames', frames.join(' '), 'seconds', 0.05] }
 
-    looks := { |
-        draw.look('screen', 'display:block;width:100%;border-radius:6px;background:light-dark(#cfeaf7,#14263a);touch-action:manipulation;cursor:pointer')
-        draw.look('ground', 'fill:light-dark(#8a5a35,#4a3020)')
-        draw.look('wall', 'fill:light-dark(#2f7d3b,#3f9a52)')
-        draw.look('leaves', 'fill:light-dark(#4aa355,#5fc073)')
-        draw.look('body', 'fill:#ffc629;stroke:#2b1d0e;stroke-width:2')
-        draw.look('stripe', 'fill:#2b1d0e')
-        draw.look('wing', 'fill:#fff;fill-opacity:.85;stroke:#2b1d0e;stroke-width:1.2')
-        draw.look('path', 'fill:none;stroke:light-dark(#b34700,#ffc629);stroke-width:2;stroke-dasharray:2 7;stroke-linecap:round')
-        draw.look('score', 'fill:light-dark(#14263a,#fff);font:600 34px Spectral,Georgia,serif;text-anchor:middle')
-        draw.look('ending', 'fill:light-dark(#14263a,#fff);font:600 24px Spectral,Georgia,serif;text-anchor:middle')
-        draw.look('button', 'min-height:52px;width:100%;margin-top:10px;border:0;border-radius:6px;background:var(--blue);color:var(--on);font-weight:600;touch-action:manipulation')
-    }
     bee := { attributes |
         draw.open(0, 'g', '', *attributes)
-        shape(0, 'ellipse', 'body', 'rx', 14, 'ry', 10)
-        shape(0, 'rect', 'stripe', 'x', -5, 'y', -9, 'width', 4, 'height', 18)
-        shape(0, 'rect', 'stripe', 'x', 3, 'y', -9, 'width', 4, 'height', 18)
-        shape(0, 'circle', 'stripe', 'cx', 10, 'cy', 3, 'r', 1.8)
-        shape(0, 'ellipse', 'wing', 'cx', -3, 'cy', 12, 'rx', 5, 'ry', 8)
+        shape(0, 'ellipse', PlayLooks.bee_body, 'rx', 14, 'ry', 10)
+        shape(0, 'rect', PlayLooks.stripe, 'x', -5, 'y', -9, 'width', 4, 'height', 18)
+        shape(0, 'rect', PlayLooks.stripe, 'x', 3, 'y', -9, 'width', 4, 'height', 18)
+        shape(0, 'circle', PlayLooks.stripe, 'cx', 10, 'cy', 3, 'r', 1.8)
+        shape(0, 'ellipse', PlayLooks.wing, 'cx', -3, 'cy', 12, 'rx', 5, 'ry', 8)
         draw.close
     }
     hedge := { w |
-        shape(w.line, 'rect', 'wall', 'x', w.x, 'y', w.y, 'width', w.width, 'height', w.height)
+        shape(w.line, 'rect', PlayLooks.hedge, 'x', w.x, 'y', w.y, 'width', w.width, 'height', w.height)
 
         # The end next to the gap is wider
-        shape(w.line, 'rect', 'leaves', 'x', w.x - 4, 'y', w.y > 0 ? { w.y } ! { w.height - 14 }, 'width', w.width + 8, 'height', 14)
+        shape(w.line, 'rect', PlayLooks.leaves, 'x', w.x - 4, 'y', w.y > 0 ? { w.y } ! { w.height - 14 }, 'width', w.width + 8, 'height', 14)
     }
 
     draw_flight := { |
         places.size == 0 ? { move() }
-        looks()
         last := places.size - 1
-        draw.open(0, 'svg', 'screen', 'viewBox', '0 0 560 330', *(names.size == 0 ? [] ! { ['click', names.at(0)] }))
+        draw.open(0, 'svg', PlayLooks.sky, 'viewBox', '0 0 560 330', *(names.size == 0 ? [] ! { ['click', names.at(0)] }))
 
         # Up is a minus on a screen, so the group turns that around
         draw.open(0, 'g', '', 'transform', 'translate(130 306) scale(1 -1)')
@@ -64,18 +50,18 @@ language := { host |
 
         # Leaves out what the flight never got close to
         walls.each { w | w.x < (hero.x + 440) ? { hedge(w) } }
-        shape(0, 'polyline', 'path', 'ghost', 1, 'points', places.join(' '))
+        shape(0, 'polyline', PlayLooks.bee_trail, 'ghost', 1, 'points', places.join(' '))
         bee(['ghost', 1] ++ moving(places))
         draw.close
-        shape(0, 'rect', 'ground', 'x', -130, 'y', -24, 'width', 560, 'height', 24)
+        shape(0, 'rect', PlayLooks.earth, 'x', -130, 'y', -24, 'width', 560, 'height', 24)
         draw.close
         0.to(scores.size - 1).each { i |
             until := i + 1 < scores.size ? { scores.at(i + 1).at(0) - 1 } ! last
-            draw.leaf(0, 'text', 'score', scores.at(i).at(1), 'x', 280, 'y', 42, 'from', scores.at(i).at(0), 'until', until)
+            draw.leaf(0, 'text', PlayLooks.score, scores.at(i).at(1), 'x', 280, 'y', 42, 'from', scores.at(i).at(0), 'until', until)
         }
-        ending.nil? ? Nil ! { draw.leaf(0, 'text', 'ending', ending, 'x', 280, 'y', 74, 'from', last, 'until', last) }
+        ending.nil? ? Nil ! { draw.leaf(0, 'text', PlayLooks.ending, ending, 'x', 280, 'y', 74, 'from', last, 'until', last) }
         draw.close
-        names.each { n | draw.leaf(0, 'button', 'button', n, 'click', n) }
+        names.each { n | draw.leaf(0, 'button', PlayLooks.flap_button, n, 'click', n) }
     }
 
     # One drawing has the whole flight, so the ones before it aren't needed
@@ -84,9 +70,15 @@ language := { host |
         Drawing.is_last ? { draw_flight() }
     }
 
+    # Other code has other walls, but the flight goes on where it was
+    host.restart { | walls.clear!; names.clear! }
+
     words := { |
         Player := Player
-        player := { x : Number, y : Number | hero = Player { x = x, y = y }; hero }
+        player := { x : Number, y : Number |
+            hero.nil? || (places.size == 0) ? { hero = Player { x = x, y = y } }
+            hero
+        }
         wall := { x : Number, y : Number, width : Number, height : Number |
             line := Mirror.of(SCOPE).caller.line
             walls.push!(SCOPE)

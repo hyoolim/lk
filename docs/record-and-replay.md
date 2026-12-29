@@ -428,6 +428,9 @@ The host has:
 | `entered(name)` | What was entered under a name, or `Nil` |
 | `enter(name, value)` | Changes that, for example to clear a box after a click |
 | `get(name)` | A variable of the program |
+| `define(name, value)` | Gives the program another word later, or changes it. A variable of the program with that name wins |
+| `restart { ... }` | Runs before [changed code](#changing-the-code-while-it-runs) takes over, to forget what the old code said when it started |
+| `is_restarting` | Whether that's going on right now |
 | `none` | An empty set of words |
 
 A new word shouldn't reach outside by itself, such as reading a file, since a replay wouldn't get the same answer.

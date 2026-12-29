@@ -22,30 +22,26 @@ language := { host |
     # group turns that around.
     host.after { |
         path.size == 0 ? { move() }
-        draw.look('screen', 'display:block;width:100%')
-        draw.look('ground', 'fill:var(--field)')
-        draw.look('wall', 'fill:var(--ink)')
-        draw.look('hero', 'fill:var(--blue)')
-        draw.look('path', 'fill:none;stroke:var(--blue);stroke-width:2;stroke-dasharray:2 6;stroke-linecap:round')
-        draw.look('mark', 'fill:var(--soft);font-size:15px;text-anchor:middle')
-        draw.look('button', 'min-height:44px;padding:0 14px;margin:10px 8px 0 0;border:1px solid var(--line);border-radius:6px;background:var(--bg)')
 
         points := path.join(' ')
-        draw.open(0, 'svg', 'screen', 'viewBox', '0 0 820 300')
+        draw.open(0, 'svg', PlayLooks.screen, 'viewBox', '0 0 820 300')
         draw.open(0, 'g', '', 'transform', 'translate(16 262) scale(1 -1)')
-        shape(0, 'ground', -16, -38, 820, 38)
-        walls.each { w | shape(w.line, 'wall', w.x, 0, 16, w.height) }
-        draw.open(0, 'polyline', 'path', 'ghost', 1, 'transform', 'translate(0 9)', 'points', points)
+        shape(0, PlayLooks.ground, -16, -38, 820, 38)
+        walls.each { w | shape(w.line, PlayLooks.wall, w.x, 0, 16, w.height) }
+        draw.open(0, 'polyline', PlayLooks.jump_trail, 'ghost', 1, 'transform', 'translate(0 9)', 'points', points)
         draw.close
-        jumps.each { j | shape(0, 'hero', j.at(0) - 1.5, -6, 3, 12) }
+        jumps.each { j | shape(0, PlayLooks.hero, j.at(0) - 1.5, -6, 3, 12) }
         draw.open(0, 'g', '', 'frames', points, 'seconds', 0.05)
-        shape(0, 'hero', -9, 0, 18, 18)
+        shape(0, PlayLooks.hero, -9, 0, 18, 18)
         draw.close
         draw.close
-        jumps.each { j | draw.leaf(0, 'text', 'mark', j.at(1), 'x', j.at(0) + 16, 'y', 284) }
+        jumps.each { j | draw.leaf(0, 'text', PlayLooks.mark, j.at(1), 'x', j.at(0) + 16, 'y', 284) }
         draw.close
-        names.each { n | draw.leaf(0, 'button', 'button', n, 'click', n) }
+        names.each { n | draw.leaf(0, 'button', PlayLooks.game_button, n, 'click', n) }
     }
+
+    # Other code has other walls, but the hero stays where it was
+    host.restart { | walls.clear!; names.clear! }
 
     words := { |
         wall := { at, height | walls.push!(Wall { x = at, height = height, line = Mirror.of(SCOPE).caller.line }); Nil }

@@ -23,6 +23,7 @@ css := { block |
 .test('quotes', css { before { content = quote('"\\') } }, '.s1::before{content:"\\"\\\\"}')
 .test('important', css { color = important('red') }, '.s1{color:red !important}')
 .test('every property has inherit', css { width = 'inherit' }, '.s1{width:inherit}')
+.test('drawings', css { fill = 'none'; stroke = 'red'; stroke_width = 2; text_anchor = 'middle' }, '.s1{fill:none;stroke:red;stroke-width:2;text-anchor:middle}')
 
 # Units
 .test('adding the same unit', (12.px + 3.px).toString, '15px')

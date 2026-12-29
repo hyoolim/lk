@@ -1,101 +1,146 @@
-# The infrastructure language
+# The configuration language. This is all of its rules, and the rest of
+# this file is about how a configuration looks on the page.
 HTML
+Region := one_of('us-east-1', 'us-west-2', 'eu-west-1')
+Size := one_of('small', 'medium', 'large')
+Count := Integer.from(1, 100)
+Disk := Integer.from(10, 4000)
+Config := Language.new {
+    config := word { has(maybe(defaults), some(server, bucket)) }
+
+    server := word { name : String |
+        region : Region = 'us-east-1'
+        size : Size = 'small'
+        disk : Disk = 20
+        count : Count = 1
+        open : list_of(Integer.from(1, 65535)) = []
+        uses : list_of(name_of(server)) = []
+        unique(name)
+        check { s | s.uses.has?(s.name) ? { s.name ++ ' cannot use itself' } }
+    }
+
+    # How many days to keep what's in there
+    bucket := word { name : String |
+        region : Region = 'us-east-1'
+        keep : Integer.from(1, 365) = 7
+        unique(name)
+    }
+
+    # What the others have if they don't say anything themselves
+    defaults := word {
+        region : Region?
+        size : Size?
+        disk : Disk?
+        count : Count?
+        keep : Integer.from(1, 365) = Nil
+    }
+}
+
 language := { host |
-    all := []
     draw := Draw(host)
 
-    # What every value was after the last step
-    last := Map.new
+    # What the program made, in order, and the ones that a line can change
+    # while it runs, such as web.disk = 500. Those are scopes by name
+    all := []
+    things := Map.new
+    given := Nil
 
-    # What each kind of thing has, and its built-in values
-    Region := one_of('us-east-1', 'us-west-2', 'eu-west-1')
-    Size := one_of('small', 'medium', 'large')
-    serverBase := { |
-        region : Region := 'us-east-1'
-        size : Size := 'small'
-        disk : Integer := 20
-        count : Integer := 1
-        open : List := []
-        SCOPE
-    }
-    bucketBase := { | region : Region := 'us-east-1'; keep : Integer := 7; SCOPE }
-    serverNames := ['region', 'size', 'disk', 'count', 'open']
-    bucketNames := ['region', 'keep']
-    shared := { | region : Region; size : Size; disk : Integer; count : Integer; open : List; keep : Integer; SCOPE }
-    defaultWords := shared()
-    read := { scope, name | Mirror.of(scope).get(name) }
+    # What was changed like that, as [name, setting, value], and what was
+    # changed in the last step
+    changed := []
+    just_now := []
+    is_restarted := False
 
-    Thing := type {
-        kind : String
-        name : String
-        line : Integer
-        words : Scope
-        base : Scope
-        names : List
-    }
-
-    # Start from the shared defaults, or from the built-in value
-    make := { kind, name, line, names, words, base, body |
-        names.each { n |
-            value := read(defaultWords, n)
-            value.nil? ? Nil ! { Mirror.of(words).set(n, value) }
+    settings_of := { part | part._word.settings.keys.reject('name') }
+    start_of := { part, n |
+        part.has?(n) || (given.nil?) || (n == 'uses') || (n == 'open') ? { part.get(n) } ! {
+            given.get(n).nil? ? { part.get(n) } ! { given.get(n) }
         }
-        Mirror.with(body, words)
-        all.push!(Thing { kind = kind, name = name, line = line, words = words, base = base, names = names })
-        words
     }
+    make_thing := { | SCOPE }
+    fill := { part |
+        name := part.name
+        things.at(name).nil? ? { things.set!(name, make_thing()) }
+        thing := things.at(name)
+        m := Mirror.of(thing)
+        settings_of(part).each { n | m.names.has?(n) ? { m.set(n, start_of(part, n)) } ! { m.define(n, start_of(part, n)) } }
+        changed.each { c | c.at(0) == name && (settings_of(part).has?(c.at(1))) ? { m.set(c.at(1), c.at(2)) } }
+        thing
+    }
+    add_part := { part | all.push!(part); fill(part) }
 
-    # For each value, say which scope it came from
-    from := { name, words, base, n |
-        value := read(words, n)
-        value._id == read(defaultWords, n)._id ? 'defaults' ! {
-            value == read(base, n) ? 'built in' ! name
+    # Finds what the last step changed, and checks it with the same rules
+    look_for_changes := { |
+        found := []
+        all.each { part |
+            m := Mirror.of(things.at(part.name))
+            settings_of(part).each { n |
+                value := m.get(n)
+                before := changed.find { c | c.at(0) == part.name && (c.at(1) == n) }
+                value == (before.nil? ? { start_of(part, n) } ! { before.at(2) }) ? Nil ! {
+                    problem := Config.problem(part.tag, n, value)
+                    problem.nil? ? Nil ! { raise(problem) }
+                    before.nil? ? { changed.push!([part.name, n, value]) } ! { before.set!(2, value) }
+                    found.push!(part.name ++ '.' ++ n)
+                }
+            }
         }
+        found
     }
 
     host.after { |
-        draw.look('resource', 'padding:10px 0;border-bottom:1px solid var(--line)')
-        draw.look('name', 'margin:0')
-        draw.look('values', 'display:grid;grid-template-columns:5em minmax(0,1fr) auto;gap:2px 12px;font:14px/1.6 "IBM Plex Mono",monospace')
-        draw.look('quiet', 'color:var(--soft)')
-        draw.look('value', '')
-        draw.look('changed', 'color:var(--blue);font-weight:600')
-        draw.look('origin', 'font-family:Inter,sans-serif;color:var(--soft)')
-        draw.look('own', 'font-family:Inter,sans-serif')
+        found := look_for_changes()
+        host.is_restarting || (is_restarted && (found.size == 0)) ? Nil ! { just_now = found; is_restarted = False }
         draw.write(HTML.tree(_retrieve('show')))
     }
-    show := { |
-        # A value that a line changed while the program ran is blue
-        row := { r : Thing, n |
-            value := read(r.words, n)
-            origin := from(r.name, r.words, r.base, n)
-            key := r.name ++ '.' ++ n
-            was := last.at(key)
-            is_new := was.nil? ? False ! { was != value.toString }
-            last.set!(key, value.toString)
-            is_own := origin == r.name
-            cell := { look, words | span(words) { class = look; data_line = r.line } }
-            cell('quiet', n)
-            cell(is_new ? 'changed' ! 'value', value.toString)
-            cell(is_own ? 'own' ! 'origin', is_new ? 'changed while running' ! {
-                is_own ? { 'set in ' ++ origin } ! { origin == 'defaults' ? 'from defaults' ! origin }
-            })
-        }
 
-        all.each { r |
+    # Goes on with another configuration, with the same changes to it
+    host.restart { | all.clear!; given = Nil; is_restarted = True }
+
+    show := { |
+        row := { part, n |
+            value := Mirror.of(things.at(part.name)).get(n)
+            is_changed := changed.any? { c | c.at(0) == part.name && (c.at(1) == n) }
+            is_new := just_now.has?(part.name ++ '.' ++ n)
+            is_own := part.has?(n)
+            is_given := is_own || (given.nil?) || (n == 'uses') || (n == 'open') ? False ! { given.has?(n) }
+            words := value.is?(List) ? { value.size == 0 ? 'none' ! { value.join(', ') } } ! { value.toString }
+            span(n) { class = PlayLooks.quiet; data_line = part.line }
+            span(words) { class = is_new ? PlayLooks.changed ! PlayLooks.value; data_line = part.line }
+            span(is_changed ? 'changed while running' ! {
+                is_own ? { 'set in ' ++ part.name } ! { is_given ? 'from defaults' ! 'built in' }
+            }) {
+                class = is_own || is_changed ? PlayLooks.own ! PlayLooks.origin
+                data_line = is_given ? { given.line } ! { part.line }
+            }
+        }
+        all.each { part |
             div {
-                class = 'resource'
-                data_line = r.line
-                p(r.name ++ ' ' ++ r.kind) { class = 'name'; data_line = r.line }
-                div { class = 'values'; data_line = r.line; r.names.each { n | row(r, n) } }
+                class = PlayLooks.resource
+                data_line = part.line
+                p(part.name ++ ' ' ++ part.tag) { class = PlayLooks.name; data_line = part.line }
+                div { class = PlayLooks.values; data_line = part.line; settings_of(part).each { n | row(part, n) } }
             }
         }
     }
 
     words := { |
-        defaults := { body | Mirror.with(body, defaultWords); Nil }
-        server := { name, body | make('server', name, Mirror.of(SCOPE).caller.line, serverNames, serverBase(), serverBase(), body) }
-        bucket := { name, body | make('bucket', name, Mirror.of(SCOPE).caller.line, bucketNames, bucketBase(), bucketBase(), body) }
+        config := { body |
+            tree := Config.tree(body)
+            given = tree.one('defaults')
+            tree.parts.each { part | part.tag == 'defaults' ? Nil ! {
+                thing := add_part(part)
+
+                # So that a line can say web.disk = 500
+                host.define(part.name, thing)
+            } }
+            Nil
+        }
+
+        # Before there was config, a program had these by themselves
+        defaults := { body | given = Config.tree({ defaults(body); bucket('none') }) .one('defaults'); Nil }
+        server := { name, body | add_part(Config.tree({ server(name, body) }) .one('server')) }
+        bucket := { name, body | add_part(Config.tree({ bucket(name, body) }) .one('bucket')) }
         SCOPE
     }
     words()

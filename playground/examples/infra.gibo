@@ -5,22 +5,26 @@ code
     Env := one_of('prod', 'test')
     env : Env := 'prod'
     
-    defaults {
-      region = 'us-west-2'
-      disk = 40
-    }
+    config {
+      defaults {
+        region = 'us-west-2'
+        disk = 40
+      }
     
-    web := server('web') {
-      count = env == 'prod' ? 3 ! 1
-      open = [80, 443]
-    }
+      server('web') {
+        count = env == 'prod' ? 3 ! 1
+        open = [80, 443]
+        uses = ['db']
+      }
     
-    db := server('db') {
-      size = 'large'
-      disk = 200
-    }
+      server('db') {
+        size = 'large'
+        disk = 200
+      }
     
-    ['logs', 'backups'].each { name |
-      bucket(name) { keep = 30 }
+      ['logs', 'backups'].each { name |
+        bucket(name) { keep = 30 }
+      }
     }
 start 0
+run 4 web.disk = 500

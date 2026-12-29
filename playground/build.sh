@@ -30,14 +30,17 @@ emcc -O3 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I
 # Checks the styles once, here, since a page would have to wait for it
 "${EMSDK_NODE:-node}" - "$root" "$out" <<'JS'
 const fs = require('fs'), [root, out] = process.argv.slice(2), path = require('path').resolve(out, 'link.js');
-const printed = [];
-require(path)({ print: l => printed.push(l), printErr: l => printed.push(l) }).then(m => {
-  for (const [from, to] of [['playground/looks.lk', '/looks.lk'], ['playground/make-looks.lk', '/make-looks.lk']])
-    m.FS.writeFile(to, fs.readFileSync(`${root}/${from}`));
-  try { m.callMain(['-l', '/stdlib', '/make-looks.lk', '/looks.css', '/looks-made.lk']); } catch (e) { if (e?.name !== 'ExitStatus') throw e; }
-  if (!m.FS.analyzePath('/looks-made.lk').exists) throw Error(printed.join('\n'));
-  fs.writeFileSync(`${out}/looks.css`, m.FS.readFile('/looks.css'));
-  fs.appendFileSync(path, `\nvar LOOKS = ${JSON.stringify(m.FS.readFile('/looks-made.lk', { encoding: 'utf8' }))};\n`);
+const link = require(path);
+const check = async name => {
+  const printed = [], m = await link({ print: l => printed.push(l), printErr: l => printed.push(l) });
+  for (const file of [name, 'make-looks']) m.FS.writeFile(`/${file}.lk`, fs.readFileSync(`${root}/playground/${file}.lk`));
+  try { m.callMain(['-l', '/stdlib', '/make-looks.lk', `/${name}.lk`, '/made.css', '/made.lk']); } catch (e) { if (e?.name !== 'ExitStatus') throw e; }
+  if (!m.FS.analyzePath('/made.lk').exists) throw Error(printed.join('\n'));
+  fs.writeFileSync(`${out}/${name}.css`, m.FS.readFile('/made.css'));
+  return JSON.stringify(m.FS.readFile('/made.lk', { encoding: 'utf8' }));
+};
+Promise.all([check('looks'), check('play-looks')]).then(([looks, play]) => {
+  fs.appendFileSync(path, `\nvar LOOKS = ${looks};\nvar PLAY_LOOKS = ${play};\n`);
 }).catch(e => { console.error(e.message); process.exitCode = 1; });
 JS
 
@@ -56,6 +59,7 @@ data = {
 }
 warnings = (here / "warnings.js").read_text().strip()
 page = (here / "index.html").read_text().replace("@@WARNINGS@@", warnings)
+page = page.replace("@@LOOKS@@", (out / "play-looks.css").read_text().strip())
 page = page.replace("@@DATA@@", json.dumps(data).replace("<", "\\u003c"))
 (out / "index.html").write_text(page)
 
@@ -66,5 +70,6 @@ for name in ("expenses", "rates"):
     (out / f"{name}.html").write_text(page.replace("@@CODE@@", code.replace("&", "&amp;").replace("<", "&lt;")))
 
 (out / "looks.css").unlink()
+(out / "play-looks.css").unlink()
 (out / "web.js").write_text((here / "web.js").read_text())
 PY

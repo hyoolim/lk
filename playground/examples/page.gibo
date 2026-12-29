@@ -7,29 +7,52 @@ code
     beans := Item { name = 'beans', price = 18 }
     freeShipping := 30
     
-    cart := []
-    off := 0
-    total := { cart.reduce(0) { sum, i : Item | sum + i.price } - off }
+    # What someone can do here
+    Buy := action { what : String }
+    TryLuck := action { }
     
-    card := style { hue = 28; padding = 22; radius = 16 }
+    cart := []
+    total := 0
+    off := 0
+    
+    on(Buy) { b |
+      item := b.what == 'latte' ? latte ! beans
+      cart.push!(item.name)
+      total += item.price
+    }
+    on(TryLuck) { off = random(6) }
+    
+    hue := 28
+    card := CSS.inline {
+      background = hsl(hue, 72.percent, 92.percent)
+      color = hsl(hue, 60.percent, 14.percent)
+      padding = 22.px
+      border_radius = 16.px
+    }
+    dark := CSS.inline { background = hsl(hue, 60.percent, 28.percent); color = 'white' }
     
     page {
       box(card) {
         h1('Corner coffee')
         row {
-          button('Add latte') { cart.push!(latte) }
-          button('Add beans') { cart.push!(beans) }
-          button('Try my luck') { off = random(6) }
+          button('Add latte', Buy { what = 'latte' }) { style = dark }
+          button('Add beans', Buy { what = 'beans' }) { style = dark }
+          button('Try my luck', TryLuck {}) { style = dark }
         }
-        p(cart.size == 0 ? 'Nothing' ! { cart.map { i | i.name } ->join(', ') }, ' in the cart, $', off, ' off')
-        h1('$', total)
-        total >= freeShipping ?
+        p(cart.size == 0 ? 'Nothing' ! { cart.join(', ') }, ' in the cart, $', off, ' off')
+        h1('$', total - off)
+        total - off >= freeShipping ?
           { p('Shipping is free') } !
-          { p('$', freeShipping - total, ' more for free shipping') }
+          { p('$', freeShipping - total + off, ' more for free shipping') }
       }
     }
+    
+    # Recordings from before there were actions
+    formerly('Add latte') { Buy { what = 'latte' } }
+    formerly('Add beans') { Buy { what = 'beans' } }
+    formerly('Try my luck') { TryLuck }
 start 0
-click 1.4 Add latte
-click 3.1 Add beans
-click 5.8 Try my luck
-click 7.6 Add latte
+do 1.4 Buy {"what":"latte"}
+do 3.1 Buy {"what":"beans"}
+do 5.8 TryLuck {}
+do 7.6 Buy {"what":"latte"}

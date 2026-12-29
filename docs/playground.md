@@ -26,13 +26,15 @@ Each kind of program has words of its own, written in Link in `playground/langua
 
 | Example | Language | Its words |
 | --- | --- | --- |
-| Web page | `page.lk` | `page`, `box`, `row`, `h1`, `p`, `button`, `style` |
-| Infrastructure | `infra.lk` | `defaults`, `server`, `bucket` |
+| Web page | `page.lk` | `page`, `box`, `row`, `h1`, `p`, `button`, [`CSS`](css.md) |
+| Infrastructure | `infra.lk` | `config`, with `defaults`, `server` and `bucket` in it |
 | Bee game | `bee.lk` | `player`, `wall`, `tick`, `score`, `over`, `on` |
 | Jumping game | `game.lk` | `wall`, `tick`, `blocked`, `on` |
 | Expense tracker | `app.lk` | See [below](#the-expense-tracker) |
 
 The programs themselves are recordings in `playground/examples`, so they come with clicks to replay. The expense tracker is `expenses.lk`.
+
+The shop records what people did, such as `Buy {"what":"latte"}`, with [actions](record-and-replay.md#actions). The configuration is a [language](languages.md), so its rules are the first lines of `infra.lk`.
 
 In the bee game, the rules are the variables at the top: gravity, lift, speed and the gap between the hedges. After you change one, the same flight plays with the new rule, and the path from before stays behind it to compare.
 
@@ -40,16 +42,28 @@ In the bee game, the rules are the variables at the top: gravity, lift, speed an
 
 The JavaScript in the page only handles the screen and input. Everything you do becomes a line of text, and Link decides what it means.
 
-For the playground, every change runs the program again from the start. Loading Link and its libraries takes longer than most programs, so the page does that once, keeps a copy of the memory, and goes back to it before each run. `playground/main.lk` reads the recording, applies the change and prints the drawing and the new recording. The changes are:
+For the playground, every change runs the program again from the start. Loading Link and its libraries takes longer than most programs, so the page does that once, keeps a copy of the memory, and goes back to it before each run. `playground/main.lk` reads the recording, applies the change and prints what to show. The changes are:
 
 | Change | Meaning |
 | --- | --- |
-| `click time name` | Adds a click, and drops the clicks after it |
+| `click time name` | Adds a click or an action, and drops the steps after it |
 | `run time code` | Runs a line of code inside the program |
-| `keep n`, `remove n` | Keeps the first n steps, or removes step n |
+| `from n` | The edited code only counts from step n on. 0 is from the start |
+| `without n` | Leaves step n out, or puts it back |
+| `accept` | What's different becomes how it was |
+| `keep n`, `remove n` | Keeps the first n steps, or removes step n from the recording |
+| `back` | Forgets what's different |
 | `clear` | Removes everything you did |
 | `seed n` | Other random numbers |
 | `now time` | Moves the whole recording so that its last step is at this time |
+| `quick` | Skips the comparing, while a number is dragged |
+| `renew` | For an example that nobody edited, takes the newer code of the page |
+
+### How it was and how it is now
+
+There are two things you can change about what happened: the code, and which steps there were. The recording stays the way it was, with the code from then. What's different is kept next to it, in `code.lk` and `what.txt`, which has lines such as `from 3` and `without 2 4`.
+
+Link makes a [past](record-and-replay.md#a-past-as-a-value) of each, runs both, and prints two sets of drawings with a line for every difference. The page puts them side by side. The top of `main.lk` lists what it prints.
 
 ### Warnings while you edit
 
@@ -63,8 +77,7 @@ A language draws by printing lines, which the page puts on the screen. The parts
 
 ```
 draw := Draw(host)
-draw.look('card', 'padding:16px')               # a name for some CSS
-draw.open(line, 'div', 'card')                  # starts an element
+draw.open(line, 'div', PlayLooks.box)               # starts an element
 draw.leaf(line, 'button', '', 'Go', 'click', 'go')  # an element with only text
 draw.text('words')
 draw.close
@@ -74,15 +87,15 @@ Languages that draw HTML make it with the [HTML builder](html.md), so an element
 
 ```
 draw.write(HTML.tree {
-    div { class = 'card'; button('Go') { data_click = 'go' } }
+    div { class = PlayLooks.box; button('Go') { data_click = 'go' } }
 })
 ```
 
-There, the class is the name of the look, and `data-click` is the `click` below. `data_line` says which line of the program an element is from. The two games draw with SVG, which the builder doesn't have, so they use `draw.open`.
+There, `data-click` is the `click` below, and `data_line` says which line of the program an element is from. The two games draw with SVG, which the builder doesn't have, so they use `draw.open`.
 
-These looks are only text. A name that no look has gives an element without a style and no error, and so does a mistake in the CSS. `tests/playground/run.sh` checks the names.
+`playground/play-looks.lk` has the styles, made with the [CSS builder](css.md). A misspelled look or property is an error. They're checked when the page is built, the same way as [those of the tracker](#how-it-looks).
 
-`line` is the line in the program that the element is from, or 0. After that come a tag, the name of a look, and pairs of attributes. Some attributes have a meaning of their own:
+`line` is the line in the program that the element is from, or 0. After that come a tag, a class, and pairs of attributes. Some attributes have a meaning of their own:
 
 | Attribute | Meaning |
 | --- | --- |
@@ -90,7 +103,7 @@ These looks are only text. A name that no look has gives an element without a st
 | `frames`, `seconds` | Moves through a list of places, with that many seconds for each |
 | `once` | Stops at the end instead of starting over |
 | `from`, `until` | Only there between those two places |
-| `ghost` | After an edit, also show it the way it was before |
+| `ghost` | When something is different, also show it the way it was |
 
 The page only accepts a short list of tags and attributes, since a recording may be from someone else. A new kind of element has to be added there too.
 
@@ -100,8 +113,10 @@ The page only accepts a short list of tags and attributes, since a recording may
 
 1. Write `playground/languages/name.lk`. It defines `language := { host | ... }`, which returns a scope with the words. [Adding words](record-and-replay.md#adding-words) lists what the host has.
 2. Write `playground/examples/name.gibo` with the line `program name.lk`, a `seed`, the `code`, and at least a `start`.
-3. Add the name to the list in `playground/build.sh`, and to `ABOUT` in `playground/index.html`.
-4. Add it to `tests/playground/run.sh`.
+3. If the language remembers what the program said when it started, forget that in `host.restart { ... }`. Otherwise it's there twice when code changes in the middle.
+4. Add its styles to `playground/play-looks.lk`.
+5. Add the name to the list in `playground/build.sh`, and to `ABOUT` in `playground/index.html`.
+6. Add it to `tests/playground/run.sh`.
 
 `page.lk` is the best one to start from. Three things it shows:
 
@@ -111,14 +126,16 @@ The page only accepts a short list of tags and attributes, since a recording may
 
 ## Web pages
 
-Besides `style`, `box`, `row`, `button`, `h1` and `p`, a page in the playground can use most elements of HTML that have text in them, such as `ul`, `li`, `table`, `h2`, `strong` and `details`, with their attributes:
+Besides `box`, `row`, `button`, `h1` and `p`, a page in the playground can use most elements of HTML that have text in them, such as `ul`, `li`, `table`, `h2`, `strong` and `details`, with their attributes:
 
 ```
 page {
-  ul { li('Milk'); li('Tea') { style = 'color:green' } }
+  ul { li('Milk'); li('Tea') { style = CSS.inline { color = 'green' } } }
   p { ul { li('Milk') } }   # Error: Cannot put ul in p, which only takes phrasing content
 }
 ```
+
+A button does an action, or runs code of its own: `button('Buy', Buy { what = 'latte' })` or `button('Buy') { sold += 1 }`. The `style { hue = 28 }` of older programs still works.
 
 A variable of the program wins over an element with the same name. Forms, images, links and scripts aren't there.
 

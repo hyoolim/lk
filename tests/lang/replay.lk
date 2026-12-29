@@ -146,5 +146,18 @@ session.click('a=b', 104)
 .test('entered', drawn.join, '7:tea=2 8:Nil exact')
 .test('unknown with an argument', session.knows?('remove=1'), False)
 .test('enter in a recording', Replay.parse("gibo 1\nprogram a\nseed 1\ncode\nstart 1\nenter 2 what=a b\n").steps.at(1).name, 'what=a b')
+
+# A handler that doesn't need the action can leave it out
+session = Replay.start(1, 100, "Buy := action { what : String }\nn := 0\non(Buy) { n += 1 }\n", { t | Nil })
+session.act('Buy {"what":"tea"}', 101)
+.test('no parameter', session.host.get('n'), 1)
+
+# Words that a language gives later
+session = Replay.start(1, 100, "on('a') { write(price) }", { s | drawn.push!(s) }, { host | price := 5; SCOPE })
+drawn = []
+session.click('a', 101)
+session.host.define('price', 6)
+session.click('a', 102)
+.test('defined words', drawn, ['5', '6'])
 .finish
 }

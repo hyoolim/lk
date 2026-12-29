@@ -37,6 +37,9 @@ PastPlan := type {
     stop : Integer
     until : Number?
     is_before : Boolean = False
+
+    # Whether the recording got to its end, which is drawn too
+    has_end : Boolean = False
 }
 Past.extend {
 
@@ -69,6 +72,7 @@ Past.extend {
         Past.new(origin, PastPlan {
             code = recording.code, known = steps.size - 1, stop = steps.size - 1
             until = last.kind == 'end' ? { last.time } ! Nil
+            has_end = last.kind == 'end'
         })
     }
 
@@ -80,7 +84,7 @@ Past.extend {
     }
     .plan_up_to := { plan, count, time, is_before |
         plan.with {
-            known = count; stop = count; until = time; is_before = is_before
+            known = count; stop = count; until = time; is_before = is_before; has_end = False
             edits = plan.edits.size == 0 ? { plan.edits } ! { plan.edits.keep { e | e.at(0) <= count } }
             added = plan.added.size == 0 ? { plan.added } ! { plan.added.keep { a | a.at(0) <= count } }
         }
@@ -143,7 +147,7 @@ Past.extend {
         # How it was after that many steps, or at that time
         result.at := { count : Integer |
             count.between?(0, plan.stop) ? Nil ! { raise('There are ' ++ plan.stop.toString ++ ' steps, so there is no step ' ++ count.toString) }
-            make(plan.with { stop = count; until = Nil; is_before = False; edits = plan.edits.keep { e | e.at(0) <= count } })
+            make(plan.with { stop = count; until = Nil; is_before = False; has_end = False; edits = plan.edits.keep { e | e.at(0) <= count } })
         }
         result.as_of := { time : Number | make(Past.plan_as_of(source, plan, time)) }
 
@@ -281,7 +285,7 @@ Past.extend {
         # Starts the program without any clicks, to know its variables
         before := .code_at(source, plan, number)
         start := plan.with {
-            known = 0; stop = 0; until = Nil; is_before = False; edits = []; added = []; skipped = []
+            known = 0; stop = 0; until = Nil; is_before = False; has_end = False; edits = []; added = []; skipped = []
             code = before.code; values = before.values; actions = before.actions
         }
         first := .outcome(source, start)
@@ -371,7 +375,7 @@ Past.extend {
     }
     .check_click := { source, plan, number, kind, name |
         done := .outcome(source, plan.with {
-            stop = number - 1; until = Nil; is_before = False; edits = plan.edits.keep { e | e.at(0) < number }
+            stop = number - 1; until = Nil; has_end = False; is_before = False; edits = plan.edits.keep { e | e.at(0) < number }
         })
         of := { names, actions | SCOPE }
         known := of(done.clicks, done.doers)
@@ -414,6 +418,7 @@ Past.extend {
         while(count < plan.stop ? { steps.at(count + 1).time <= time } ! False) { count += 1 }
         plan.with {
             stop = count; until = time; is_before = plan.is_before && (time == end)
+            has_end = plan.has_end && (time == end)
             edits = plan.edits.keep { e | e.at(0) <= count || (time == end) }
         }
     }
@@ -569,6 +574,7 @@ Past.extend {
             do_part(plan.stop + 1, 'timers') { |
                 plan.until.nil? ? Nil ! { session.wait(plan.until, plan.is_before) }
                 edit(plan.stop + 1)
+                plan.has_end || (plan.edits.any? { e | e.at(0) > plan.stop }) ? { session.draw }
             }
         }
         SCOPE
@@ -742,8 +748,9 @@ Past.extend {
             0.to(count).each { i | Replay.step_text(source.steps.at(i)) == Replay.step_text(other_source.steps.at(i)) ? Nil ! { same_steps = False } }
         }
         same_steps ? Nil ! { raise('These two do not have the same steps, so there is nothing to compare them by') }
-        mine := .trace(source, plan)
-        theirs := .trace(other_source, other_plan)
+        .compare_traces(source, plan, .trace(source, plan), other_source, other_plan, .trace(other_source, other_plan))
+    }
+    .compare_traces := { source, plan, mine, other_source, other_plan, theirs |
         given := .given_at(plan, mine) ++ .given_at(other_plan, theirs)
 
         # Added steps are only on one side, so they aren't next to each other
@@ -788,7 +795,10 @@ Past.extend {
             }
         }
     }
-    .trace := { source, plan |
+    .trace := { source, plan | .trace(source, plan, True) }
+
+    # Without values there's only what every step printed
+    .trace += { source, plan, with_values |
         frames := []
         number_from := VirtualMachine._retrieve('number from')
         last_id := number_from(0)
@@ -797,7 +807,7 @@ Past.extend {
         rescue { e | end(); raise(e) }
         done := .run(source, plan) { step, part, session, printed |
             values := Map.new
-            session.nil? ? Nil ! {
+            session.nil? || (with_values.not?) ? Nil ! {
                 m := Mirror.of(session.program)
                 Past.program_names(session).each { n |
                     m.get(n).is?(Function) || (Past.type?(m.get(n))) ? Nil ! { values.set!(n, Past.seen(m.get(n))) }

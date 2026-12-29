@@ -671,6 +671,7 @@ Memory is cleaned up by itself. `GarbageCollector.pause!` and `resume!` turn tha
 | --- | --- |
 | `Replay` | Runs and records programs, see [Record and replay](record-and-replay.md#from-link) |
 | `HTML` | Makes pages, and checks them against the HTML standard, see [HTML](html.md) |
+| `CSS` | Makes styles, and checks their properties and values, see [CSS](css.md) |
 | `LibraryBuilder` | Builds extensions, used by `make stdlib` |
 | `MySQL` | A module for MySQL in `stdlib/MySQL`. It has to be built first, and hasn't been checked for these docs |
 

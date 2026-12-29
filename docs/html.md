@@ -73,6 +73,8 @@ HTML.part { img { src = 'a.png' } } # Error: img needs alt. Use alt = '' if it's
 | Attributes that depend on others | `placeholder` only on some types of `input` |
 | Ids | Used once. In a whole page, `for`, `list`, `form` and others also have to point to something |
 
+For styles that are checked too, see [CSS](css.md).
+
 ## Elements of your own
 
 `custom` adds a custom element, which the browser gets as it is. Its name needs a hyphen, and the word for it has `_` there. The list has the attributes it can have. Without one, it can have any:
@@ -143,7 +145,7 @@ Arguments of a block inside of the page are fine, as in `labels.each { label | p
 ## What's not checked
 
 - `svg` and `math` aren't there, since they have standards of their own.
-- CSS, scripts, dates in `datetime`, languages and most of what addresses can be.
+- Scripts, CSS that's written as text, dates in `datetime`, languages and most of what addresses can be.
 - Which `role` and `aria-` attributes fit an element. Only their names are checked.
 - If the rows and columns of a table add up.
 - What's in a `template`, since it can go anywhere.

@@ -244,6 +244,25 @@ HTML.extend {
     # Names with a hyphen that were taken before there were custom elements
     taken := 'annotation-xml color-profile font-face font-face-src font-face-uri font-face-format font-face-name missing-glyph'
 
+    # For a program that reads the rules without running anything
+    rules := Map.new
+    rules.set!('elements', elements)
+    rules.set!('orders', orders)
+    rules.set!('globals', globals)
+    rules.set!('kinds', kinds)
+    rules.set!('input_types', input_types)
+    rules.set!('autofill', autofill)
+    rules.set!('permissions', permissions)
+    rules.set!('voids', voids)
+    rules.set!('link_only', link_only)
+    rules.set!('body_links', body_links)
+    rules.set!('taken', taken)
+    .rules := { |
+        copy := Map.new
+        rules.keys.each { name | copy.set!(name, rules.at(name).clone) }
+        copy
+    }
+
     # A mistake is in the page and not in here, so that's where the error is
     here_file := RESOURCE.clone
     fail := { message |

@@ -10,6 +10,7 @@ These pages describe Link as it works today. The results shown in the examples w
 | [Scopes](scopes.md) | Scopes as objects, `Mirror`, freezing, sealed worlds, and making your own small languages |
 | [Standard library](library.md) | Every built-in type and its methods |
 | [HTML](html.md) | Making pages that are checked against the HTML standard, and adding elements of your own |
+| [CSS](css.md) | Making styles where a misspelled property, value or class name is an error |
 | [Record and replay](record-and-replay.md) | `lk record`, `lk replay`, the recording format, and using both from Link |
 | [Playground](playground.md) | The browser playground, the bee game and the expense tracker |
 | [Extending Link](extending.md) | Extensions in C, and how the interpreter is laid out |

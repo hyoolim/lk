@@ -21,5 +21,12 @@ f := { 42 }
 obj@fn := f
 .test('@name returns function ref, does not call', obj@fn == f, True)
 
+# With a type
+obj@limit : Integer = 1
+obj@size : Integer := 2
+.test('@name with a type', [obj@limit, obj@size], [1, 2])
+error := { | rescue { e | e.message }; obj.size = 'x' }
+.test('@name with a type checks it', error(), "size must be an Integer, not 'x'")
+
 .finish
 }

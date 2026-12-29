@@ -186,6 +186,35 @@ typedef READFUNC(readfunc_t);
 #define SPACE " \t\f\v"
 #define WS SPACE NEWLINE
 
+// Instructions are in a list that's linked both ways. These are the only ones that change the links
+
+// Next can be NULL to end the list there
+static void link_next(lk_instr_t *self, lk_instr_t *next) {
+    self->next = next;
+
+    if (next != NULL)
+        next->prev = self;
+}
+
+static lk_instr_t *get_last(lk_instr_t *self) {
+    while (self->next != NULL)
+        self = self->next;
+
+    return self;
+}
+
+static void append(lk_instr_t *self, lk_instr_t *more) {
+    link_next(get_last(self), more);
+}
+
+// Makes it the start of a list, and returns it. It can be NULL for an empty one
+static lk_instr_t *cut_before(lk_instr_t *self) {
+    if (self != NULL)
+        self->prev = NULL;
+
+    return self;
+}
+
 static lk_str_t *getbinaryop(lk_parser_t *self, lk_str_t *op) {
     ht_item_t *item = ht_get(self->binaryops, op);
     return item != NULL ? HT_ITEM_VALUE(lk_str_t *, item) : op;
@@ -249,7 +278,7 @@ static lk_prec_t *shiftreduce(lk_parser_t *self, lk_instr_t *op) {
             break;
         else {
             lk_instr_t *arg = vec_ptr_pop(self->words);
-            lk_instr_t *last = vec_ptr_peek(self->words);
+            lk_instr_t *recv = vec_ptr_peek(self->words);
 
             vec_ptr_pop(self->ops);
             top->v = LK_OBJ(getbinaryop(self, LK_STRING(top->v)));
@@ -265,10 +294,9 @@ static lk_prec_t *shiftreduce(lk_parser_t *self, lk_instr_t *op) {
                     if (arg->opts & LK_INSTROHASMSGARGS)
                         SETOPT(top->opts, LK_INSTROHASMSGARGS);
 
-                    if (arg->next != NULL) {
-                        top->next = arg->next;
-                        arg->next->prev = top;
-                    }
+                    if (arg->next != NULL)
+                        link_next(top, arg->next);
+
                     goto gotarg;
 
                 } else if (vec_str_cmp_cstr(topstr, "@") == 0) {
@@ -287,11 +315,9 @@ static lk_prec_t *shiftreduce(lk_parser_t *self, lk_instr_t *op) {
 
             // Errors show this line, and the arguments can end much later
             arg->line = top->line;
-            (top->next = arg)->prev = top;
+            link_next(top, arg);
         gotarg:
-            while (last->next != NULL)
-                last = last->next;
-            (last->next = top)->prev = last;
+            append(recv, top);
         }
     }
 
@@ -622,17 +648,11 @@ static READFUNC(readexpr) {
     self->opsize = VEC_COUNT(self->ops);
 
     if (readobj(self)) {
-        lk_instr_t *last;
-
         while (1)
             if (!readmessage(self))
                 break;
         shiftreduce(self, NULL);
-        last = vec_ptr_peek(self->words);
-
-        while (last->next != NULL)
-            last = last->next;
-        last->opts |= LK_INSTROEND;
+        get_last(vec_ptr_peek(self->words))->opts |= LK_INSTROEND;
         self->opsize = old_opsize;
         return 1;
 
@@ -649,18 +669,15 @@ static lk_instr_t *getexprs(lk_parser_t *self, tokentype_t separator) {
     first = last = lk_instr_new_empty(self);
 
     while (readexpr(self)) {
-        while (last->next != NULL)
-            last = last->next;
         expr = vec_ptr_pop(self->words);
-        (last->next = expr)->prev = last;
-        last = expr;
+        link_next(last, expr);
+        last = get_last(expr);
 
         if (!(self->isterminated || getnexttoken(self, separator)) != NONE)
             break;
     }
-    if (first->next != NULL)
-        first->next->prev = NULL;
-    return first->next;
+
+    return cut_before(first->next);
 }
 
 // When the end is missing, the start says more about where the mistake is
@@ -720,7 +737,6 @@ static READFUNC(readfunc) {
         return 0;
     else {
         lk_instr_t *first, *last, *expr, *sigdef = NULL;
-        int isbreak = 0;
 
         first = last = lk_instr_new_empty(self);
 
@@ -729,32 +745,23 @@ static READFUNC(readfunc) {
             }
 
             if (getnexttoken(self, FUNC_SEP) != NULL) {
-                isbreak = 0;
-                sigdef = first->next;
-
-                if (sigdef != NULL)
-                    sigdef->prev = NULL;
-                (last = first)->next = NULL;
+                sigdef = cut_before(first->next);
+                last = first;
+                last->next = NULL;
 
             } else if (readexpr(self)) {
-                while (last->next != NULL)
-                    last = last->next;
                 expr = vec_ptr_pop(self->words);
-                (last->next = expr)->prev = last;
-                last = expr;
+                link_next(last, expr);
+                last = get_last(expr);
                 (void)(self->isterminated || getnexttoken(self, TERMINATOR));
                 continue;
 
             } else {
                 break;
             }
-            if (isbreak)
-                break;
         } while (1);
 
-        if (first->next != NULL)
-            first->next->prev = NULL;
-        first = lk_instr_new_func(self, first->next);
+        first = lk_instr_new_func(self, cut_before(first->next));
         LK_LFUNC(first->v)->cf.sigdef = sigdef;
         vec_ptr_push(self->words, first);
 
@@ -831,11 +838,7 @@ static READFUNC(readunaryop) {
             // +arg[] -> arg[] /+[]
 
         } else {
-            lk_instr_t *op = lk_instr_new_message(self, tok);
-
-            while (arg->next != NULL)
-                arg = arg->next;
-            (arg->next = op)->prev = arg;
+            append(arg, lk_instr_new_message(self, tok));
         }
         return 1;
     }
@@ -945,24 +948,16 @@ static READFUNC(readobj) {
                     else if (args->v == NULL)
                         args->v = LK_OBJ(f);
 
-                    else {
-                        lk_instr_t *a = LK_INSTR(args->v);
-
-                        while (a->next != NULL)
-                            a = a->next;
-                        (a->next = f)->prev = a;
-                    }
+                    else
+                        append(LK_INSTR(args->v), f);
                 }
 
                 if (args != NULL) {
-                    lk_instr_t *obj = vec_ptr_peek(self->words);
+                    lk_instr_t *obj = get_last(vec_ptr_peek(self->words));
 
                     args->type = LK_INSTRTYPE_APPLY;
-
-                    while (obj->next != NULL)
-                        obj = obj->next;
                     args->line = obj->line;
-                    (obj->next = args)->prev = obj;
+                    link_next(obj, args);
 
                     if (obj->type == LK_INSTRTYPE_SCOPEMSG)
                         obj->opts |= LK_INSTROHASMSGARGS;
@@ -1013,7 +1008,7 @@ lk_instr_t *lk_parser_parse_all(lk_parser_t *self, const lk_str_t *text) {
             first = instr;
 
         else
-            (last->next = instr)->prev = last;
+            link_next(last, instr);
 
         // Each part ends by asking for more
         while (instr->type != LK_INSTRTYPE_MORE)
@@ -1035,10 +1030,8 @@ lk_instr_t *lk_parser_getmore(lk_parser_t *self) {
     lk_instr_t *first = NULL;
 
     if (readexpr(self)) {
-        lk_instr_t *instr = first = vec_ptr_pop(self->words);
-        while (instr->next != NULL)
-            instr = instr->next;
-        (instr->next = lk_instr_new_more(self))->prev = instr;
+        first = vec_ptr_pop(self->words);
+        append(first, lk_instr_new_more(self));
         first = applymacros(self, first);
 
         if (self->isterminated)
@@ -1078,11 +1071,39 @@ static void split_maybe(lk_parser_t *self, lk_instr_t *type) {
     type->v = LK_OBJ(lk_str_new_from_darray(VM, name));
     vec_limit(VEC(type->v), -1);
     maybe->line = type->line;
-    (type->next = maybe)->prev = type;
+    link_next(type, maybe);
 }
 
 static bool has_args(lk_instr_t *self) {
     return self != NULL && self->type == LK_INSTRTYPE_APPLY && self->v != NULL;
+}
+
+// x := 1 -> := @['x' 1 ], and the same for x = 1, x : Integer, .x = 1, y.x = 1 and y@x = 1
+static void move_name(lk_instr_t *sign) {
+    lk_instr_t *name = sign->prev, *args = sign->next, *more = args->next;
+
+    // With y@x the sign is a message for y, and the others are found where the name would be
+    sign->type = name->type == LK_INSTRTYPE_SLOTMSG ? LK_INSTRTYPE_APPLYMSG : name->type;
+
+    if (name->prev != NULL)
+        link_next(name->prev, sign);
+    else
+        cut_before(sign);
+
+    cut_before(name)->type = LK_INSTRTYPE_STRING;
+    link_next(name, LK_INSTR(args->v));
+    args->v = LK_OBJ(name);
+
+    // x : Integer = 1 -> := @['x' Integer 1 ]
+    if (more != NULL && more->type == LK_INSTRTYPE_APPLYMSG && has_args(more->next) &&
+        (vec_str_cmp_cstr(VEC(more->v), "=") == 0 || vec_str_cmp_cstr(VEC(more->v), ":=") == 0)) {
+        lk_instr_t *all = more->next;
+
+        append(name, LK_INSTR(all->v));
+        all->v = LK_OBJ(name);
+        sign->v = LK_OBJ(lk_str_new_from_cstr(LK_VM(sign), ":="));
+        link_next(sign, all);
+    }
 }
 
 static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
@@ -1111,78 +1132,24 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
                 lk_vm_raise_cstr(VM, "%s needs a name before it and a value after it", it->v);
 
             if (name->type == LK_INSTRTYPE_SELFMSG || name->type == LK_INSTRTYPE_SCOPEMSG ||
-                name->type == LK_INSTRTYPE_APPLYMSG) {
-                // var[] /:= @[1 ] -> := @['var' 1 ]
-                lk_instr_t *nextop = args->next;
-
-                it->type = name->type;
-
-                if ((it->prev = name->prev) != NULL)
-                    it->prev->next = it;
-                else
+                name->type == LK_INSTRTYPE_APPLYMSG || name->type == LK_INSTRTYPE_SLOTMSG) {
+                if (name == first)
                     first = it;
-                name->type = LK_INSTRTYPE_STRING;
-                (name->next = LK_INSTR(args->v))->prev = name;
-                args->v = LK_OBJ(name);
 
-                // var[] /: @[Object ] /= @[1 ] -> := @['var' Object 1 ], and the same with /:=
-                if (nextop != NULL && nextop->type == LK_INSTRTYPE_APPLYMSG && has_args(nextop->next) &&
-                    (vec_str_cmp_cstr(VEC(nextop->v), "=") == 0 || vec_str_cmp_cstr(VEC(nextop->v), ":=") == 0)) {
-                    lk_instr_t *a, *nextargs = nextop->next;
-
-                    it->v = LK_OBJ(lk_str_new_from_cstr(LK_VM(it), ":="));
-                    (it->next = nextargs)->prev = it;
-                    a = LK_INSTR(args->v);
-
-                    while (a->next != NULL)
-                        a = a->next;
-                    (a->next = LK_INSTR(nextargs->v))->prev = a;
-                    nextargs->v = args->v;
-                }
-
-            } else if (name->type == LK_INSTRTYPE_SLOTMSG) {
-                // foo@name := val → foo :=(APPLYMSG) @['name' val]
-                lk_instr_t *nextop = args->next;
-
-                if ((it->prev = name->prev) != NULL)
-                    it->prev->next = it;
-                else
-                    first = it;
-                name->type = LK_INSTRTYPE_STRING;
-                (name->next = LK_INSTR(args->v))->prev = name;
-                args->v = LK_OBJ(name);
-
-                // foo@name : Type = val → foo :=(APPLYMSG) @['name' Type val]
-                if (nextop != NULL && nextop->type == LK_INSTRTYPE_APPLYMSG && has_args(nextop->next) &&
-                    vec_str_cmp_cstr(VEC(nextop->v), "=") == 0) {
-                    lk_instr_t *a, *nextargs = nextop->next;
-
-                    it->v = LK_OBJ(lk_str_new_from_cstr(LK_VM(it), ":="));
-                    (it->next = nextargs)->prev = it;
-                    a = LK_INSTR(args->v);
-
-                    while (a->next != NULL)
-                        a = a->next;
-                    (a->next = LK_INSTR(nextargs->v))->prev = a;
-                    nextargs->v = args->v;
-                }
+                move_name(it);
 
             } else if (name->type == LK_INSTRTYPE_APPLY) {
                 // list @[1 ] /= @[2 ] -> list[] /@= @[1 2 ]
-                lk_instr_t *a, *atargs = name;
+                lk_instr_t *atargs = name;
 
                 if (atargs->v == NULL || atargs->prev == NULL)
                     lk_vm_raise_cstr(VM, "Cannot assign to a call without arguments");
 
                 name = name->prev;
                 name->opts &= ~LK_INSTROHASMSGARGS;
-                (name->next = it)->prev = name;
+                link_next(name, it);
                 it->v = LK_OBJ(lk_str_new_from_cstr(LK_VM(it), "set!"));
-                a = LK_INSTR(atargs->v);
-
-                while (a->next != NULL)
-                    a = a->next;
-                (a->next = LK_INSTR(args->v))->prev = a;
+                append(LK_INSTR(atargs->v), LK_INSTR(args->v));
                 args->v = atargs->v;
             }
 
@@ -1202,7 +1169,7 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
                     lk_instr_t *a = LK_INSTR(add->v), *b = applymacros(self, LK_INSTR(args->v));
 
                     args->line = add->line;
-                    (op->next = args)->prev = op;
+                    link_next(op, args);
 
                     // convert b to func if op is ? for short-circuiting
                     if (b->type != LK_INSTRTYPE_FUNC && vec_str_cmp_cstr(VEC(op->v), "?") == 0) {
@@ -1210,11 +1177,7 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
                     }
 
                     args->v = LK_OBJ(a);
-
-                    while (a->next != NULL)
-                        a = a->next;
-
-                    (a->next = b)->prev = a;
+                    append(a, b);
 
                     // Both sides are done, and doing the first one again would change x.y = 1 twice
                     it = args;

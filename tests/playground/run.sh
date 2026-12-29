@@ -45,6 +45,7 @@ for name in page infra bee game; do
     replay 'now 100' 'done	same'
     replay '' 'done	same'
     in_stylesheet play-looks "$name"
+    case $name in bee | game) grep -q '^text.*new$' out && { echo "FAILED: $name marks what no step changed"; exit 1; } ;; esac
 done
 
 # A click goes at the end, or replaces the later ones if there's an end
@@ -57,12 +58,20 @@ click 9 Buy {"what":"beans"}' 'done	same'
 replay 'click 10 Buy {"what":"latte"}' 'done	same'
 [ "$(grep -c '^do' old.gibo)" = 3 ] || { echo 'FAILED: wrong actions'; exit 1; }
 
+# What a step changed is marked, also what's there once more, and nothing else
+marked() {
+    [ "$(awk -v n="$1" '$1 == "step" { i++ } i == n + 1' out | sed -n 's/^text	\(.*\)	new$/\1/p' | tr '\n' ' ')" = "$2" ] || { echo "FAILED: step $1 has other marks than $2"; cat out; exit 1; }
+}
+marked 0 ''
+marked 1 '●●●○ latte $5 '
+marked 3 '●●○○ latte $28 '
+
 # Another price from the start, or only from the last step on. What
 # happened stays as it was
-sed 's/price = 5 /price = 9 /' code.lk >edited && mv edited code.lk
+sed 's/price = 5,/price = 9,/' code.lk >edited && mv edited code.lk
 replay '' 'note	In the end total is 36 and was 28' edited
 grep -q '^text	\$36	different' out || { echo 'FAILED: what changed has no mark'; exit 1; }
-grep -q '^    latte := .*price = 5 ' old.gibo || { echo 'FAILED: the recording has the new code'; exit 1; }
+grep -q '^    latte := .*price = 5,' old.gibo || { echo 'FAILED: the recording has the new code'; exit 1; }
 replay 'from 3' 'note	In the end total is 32 and was 28' edited
 replay 'without 2' 'note	In the end total is 14 and was 28' edited
 replay 'click 11 Buy {"what":"beans"}' 'note	In the end total is 32 and was 46' edited
@@ -70,24 +79,37 @@ replay 'accept' 'done	same' edited
 grep -q '^code 10' old.gibo && [ "$(grep -c '^do' old.gibo)" = 3 ] || { echo 'FAILED: the new run is not the recording'; exit 1; }
 grep -q '^text	\$32' out || { echo 'FAILED: the new run is different when it is kept'; exit 1; }
 
+# An order goes all the way around, and what's sold out can't be bought
+cp "$playground/examples/page.gibo" old.gibo
+replay 'click 12 Buy {"what":"beans"}' 'text	\$37, with \$4 off$'
+replay 'click 13 Order {"is":"ready"}' 'text	Start over	new'
+replay 'click 14 Order {"is":"open"}' 'text	Your cart is empty	new'
+
 # A button that only the new code has makes that what happened
 cp "$playground/examples/page.gibo" old.gibo
 replay '' 'done	same'
 sed "s/^cart := .*/&\nDouble := action { }\non(Double) { total *= 2 }/" code.lk >edited && mv edited code.lk
 replay 'click 12 Double {}' 'done	same' edited
-replay '' 'text	\$52'
+replay '' 'text	\$78, with \$4 off'
 
 # What you did stays when the new code stops, and all of it can go back
 sed 's/total += item.price/total += itm.price/' code.lk >edited && mv edited code.lk
-replay '' "stopped	page.lk stopped at do 1 of 5: .*Unknown word itm" edited
-[ "$(grep -c '^do' old.gibo)" = 5 ] || { echo 'FAILED: lost a step'; exit 1; }
+replay '' "stopped	page.lk stopped at do 1 of 7: .*Unknown word itm" edited
+[ "$(grep -c '^do' old.gibo)" = 7 ] || { echo 'FAILED: lost a step'; exit 1; }
 replay 'back' 'done	same' edited
 
 # A session from before there were actions, with newer code
-sed "/^    # Recordings from before/,\$d; s/^    on(Buy).*/    on('Add latte') { cart.push!('latte'); total += latte.price }\n    unused := { b |/; s/, Buy { what = 'latte' }) .*/) { cart }/; /Buy { what = 'beans' }/d; /TryLuck {}/d" "$playground/examples/page.gibo" >old.gibo
-echo 'start 0
+cat >old.gibo <<'END'
+gibo 1
+program page.lk
+seed 10
+code
+    cart := []
+    page { button('Add latte') { cart.push!('latte') }; p(cart.join(', ')) }
+start 0
 click 1 Add latte
-click 2 Add latte' >>old.gibo
+click 2 Add latte
+END
 sed -n 's/^    //p' "$playground/examples/page.gibo" >code.lk
 replay 'renew' 'done	same' edited
 [ "$(grep -c '^do . Buy {"what":"latte"}' old.gibo)" = 2 ] || { echo 'FAILED: the clicks are not actions'; cat old.gibo; exit 1; }

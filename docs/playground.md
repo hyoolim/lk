@@ -34,7 +34,7 @@ Each kind of program has words of its own, written in Link in `playground/langua
 
 The programs themselves are recordings in `playground/examples`, so they come with clicks to replay. The expense tracker is `expenses.lk`.
 
-The shop records what people did, such as `Buy {"what":"latte"}`, with [actions](record-and-replay.md#actions). The configuration is a [language](languages.md), so its rules are the first lines of `infra.lk`.
+The shop records what people did, such as `Buy {"what":"latte"}`, with [actions](record-and-replay.md#actions). Every one of its buttons changes something you can see: the stock, the cart, the price, or the color of the page as an order moves along. The configuration is a [language](languages.md), so its rules are the first lines of `infra.lk`.
 
 In the bee game, the rules are the variables at the top: gravity, lift, speed and the gap between the hedges. After you change one, the same flight plays with the new rule, and the path from before stays behind it to compare.
 
@@ -63,7 +63,7 @@ For the playground, every change runs the program again from the start. Loading 
 
 There are two things you can change about what happened: the code, and which steps there were. The recording stays the way it was, with the code from then. What's different is kept next to it, in `code.lk` and `what.txt`, which has lines such as `from 3` and `without 2 4`.
 
-Link makes a [past](record-and-replay.md#a-past-as-a-value) of each, runs both, and prints two sets of drawings with a line for every difference. The page puts them side by side. The top of `main.lk` lists what it prints.
+Link makes a [past](record-and-replay.md#a-past-as-a-value) of each, runs both, and prints two sets of drawings with a line for every difference. The page puts them side by side. Without a difference there's one run, and the words that a step changed are marked as `new`, which the page shows in yellow. Games don't have that. The top of `main.lk` lists what it prints.
 
 ### Warnings while you edit
 

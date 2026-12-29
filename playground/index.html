@@ -40,6 +40,7 @@ button,input{font:inherit;color:inherit}
 .stage{border:1px solid var(--line);border-radius:8px;padding:18px;min-height:300px;contain:paint}.stage.stale{opacity:.45}
 .two #stage{border-color:var(--blue)}
 .diff{text-decoration:underline 3px color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:.16em}
+.just{background:#ffe45c;color:#14110f;border-radius:2px;box-shadow:0 0 0 3px #ffe45c}
 .ghost{opacity:.3}.mini[hidden]{display:none}#player{display:flex;gap:8px;margin-top:10px}#player[hidden]{display:none}#time{flex:1;min-width:140px;height:44px;accent-color:var(--blue)}
 h3.k{font:600 16px/1.3 Inter,sans-serif;margin:20px 0 8px}
 #log{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 10px}
@@ -50,7 +51,7 @@ h3.k{font:600 16px/1.3 Inter,sans-serif;margin:20px 0 8px}
 .fr .cap{display:block;font:500 13px/1.35 "IBM Plex Mono",monospace;padding-right:24px;min-height:36px;overflow-wrap:anywhere}
 .fr .ask{display:block;font-size:13px;color:var(--soft);min-height:20px}
 .fr .bad{color:var(--bad)}
-.mini{display:block;height:92px;overflow:hidden;border-radius:4px;pointer-events:none}
+.mini{display:block;height:134px;overflow:hidden;border-radius:4px;pointer-events:none}
 .mini>div{width:400px;transform:scale(.35);transform-origin:0 0}
 .x{position:absolute;right:0;top:0;width:32px;height:32px;border:0;background:none;color:var(--soft);cursor:pointer;font-size:18px;z-index:1}.x:hover{color:var(--bad)}
 #poke{display:flex;gap:8px;margin-top:8px}#poke input{flex:1;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font:16px "IBM Plex Mono",monospace}
@@ -140,7 +141,7 @@ a{color:var(--blue)}
 @@WARNINGS@@
 const $=i=>document.getElementById(i),EXAMPLES=JSON.parse($('data').textContent),KEY='link-playground-3';
 const ABOUT={
- page:['Web page','latte.price = 9','Press the shop’s buttons to add steps. Pick a step to see both pages at that moment. Acting from an earlier step replaces the later ones.'],
+ page:['Web page','latte.price = 9','Press the shop’s buttons to add steps. Pick a step to go back to that moment. What it changed is yellow. Acting from an earlier step replaces the later ones.'],
  infra:['Infrastructure','db.count = 2','Each value says where it came from. The step above changed a disk while it ran. Change the code and see that it stays.'],
  bee:['Bee game','gravity = 0.6','Tap the picture or press space to flap. A tap takes over from that moment. Drag a rule to see the same flaps with both rules.'],
  game:['Jumping game','gravity = 0.3','The second wall is too high. Drag power until the same two jumps clear it. Space jumps too.']};
@@ -152,7 +153,7 @@ const fresh=k=>({gibo:EXAMPLES[k].gibo,code:null,change:'now '+now()+'\n',what:'
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
 // Examples from earlier versions of this page, by what their code adds up to. If you never changed
 // the code you get the new one, with everything you did
-const EARLIER=[3632227034,1978435532,2679545776,2055587475,221288287,3613387611];
+const EARLIER=[3632227034,1978435532,2679545776,2055587475,221288287,3613387611,702011366];
 const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
 const codeOf=gibo=>(gibo.split('\ncode\n')[1]||'').split('\n').filter(l=>l.startsWith('    ')).map(l=>l.slice(4)).join('\n')+'\n';
 // The code at the end, which can be from a step
@@ -173,7 +174,7 @@ postMessage({out,files});if(link){link.m.HEAPU8.set(link.memory);link.m.HEAPU8.f
 next.then(()=>postMessage(0),()=>postMessage(0))`;
 let drag=null,worker,url,ready,busy=false,again=false;
 const start=()=>ready=new Promise((ok,no)=>{worker=new Worker(url);worker.onmessage=ok;worker.onerror=()=>no(Error('The worker failed'))});
-const ask=files=>new Promise(ok=>{const stop=setTimeout(()=>{worker.terminate();start();ok({out:['stopped\tStopped after 4 seconds. The program may never finish.'],files:{}})},4000);
+const ask=files=>new Promise(ok=>{const stop=setTimeout(()=>{worker.terminate();start();ok({out:['stopped\tStopped after 10 seconds. The program may never finish.'],files:{}})},10000);
  worker.onmessage=e=>{clearTimeout(stop);ok(e.data)};worker.postMessage(files)});
 const call=async s=>{await ready;return ask({'/old.gibo':s.gibo,'/change':s.change+(drag?.moved?'quick\n':''),'/what':s.what,...s.code==null?{}:{'/code.lk':s.code}})};
 const run=async()=>{if(!url)return;if(busy){again=true;return}busy=true;const k=kind,s=state[k],{code,change}=s,began=performance.now();
@@ -194,7 +195,7 @@ const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],end:'',error:null}
   else if(word==='run')steps=r.runs[which=p[0]]=[];
   else if(word==='step'){open=[{children:[],different:!!p[0]}];steps.push(open[0])}
   else if(word==='open'){const e={line:p[0],tag:p[1],look:p[2],values:p.slice(3),children:[]};open.at(-1)?.children.push(e);open.push(e)}
-  else if(word==='text')open.at(-1)?.children.push(p[1]?{words:p[0]}:p[0]);
+  else if(word==='text')open.at(-1)?.children.push(p[1]?{words:p[0],how:p[1]}:p[0]);
   else if(word==='close')open.pop();
   else if(word==='printed'){if(which==='now')r.printed.push(p.join('\t'))}
   else if(word==='note')r.notes.push(p[0]);
@@ -210,7 +211,7 @@ const show=(out,ms)=>{const r=parse(out),n=r.did.filter(d=>/click|do|run/.test(d
 
 // Puts a drawing on the screen. Only these can come from Link, since a recording may be someone else's
 const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h[2-6]|p|span|button|article|aside|blockquote|br|caption|code|dd|del|details|dl|dt|em|figcaption|figure|footer|header|hr|ins|kbd|li|mark|ol|pre|section|small|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|ul)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/;
-const build=n=>{if(typeof n==='string')return n;if(n.words)return el('span','diff',n.words);const svg=SVG.test(n.tag),e=svg?document.createElementNS('http://www.w3.org/2000/svg',n.tag):el(TAG.test(n.tag)?n.tag:'div');
+const build=n=>{if(typeof n==='string')return n;if(n.words)return el('span',n.how==='new'?'just':'diff',n.words);const svg=SVG.test(n.tag),e=svg?document.createElementNS('http://www.w3.org/2000/svg',n.tag):el(TAG.test(n.tag)?n.tag:'div');
  const own=n.values.indexOf('style'),css=own>=0&&own%2===0?n.values[own+1]:'';if(css&&!/url|image|\\/i.test(css))e.style.cssText=css;if(/^p\d+$/.test(n.look))e.setAttribute('class',n.look);if(+n.line)e.dataset.line=n.line;
  for(let i=0;i<n.values.length;i+=2){const[k,v]=n.values.slice(i,i+2);if(VALUE.test(k))e.setAttribute(k,v);else if(/^(open|colspan|rowspan|title|lang|aria-[a-z]+)$/.test(k))e.setAttribute(k,v);else if(/^(click|frames|seconds|from|until|once|ghost)$/.test(k))e.dataset[k]=v}
  e.append(...n.children.map(c=>svg&&c.words?c.words:build(c)));return e};

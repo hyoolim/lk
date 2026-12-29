@@ -20,7 +20,8 @@
 #   did      kind  time  name  out          a step, and out, missed or nothing
 #   run      was                            what comes next is how it was
 #   run      now                            and this is with what's different
-#   step     different                      a drawing (see draw.lk) for each
+#   step     different                      a drawing (see draw.lk) for each,
+#                                          with new or different after words
 #   printed  text                           what the program printed
 #   note     text                           what's different between the two
 #   done     same                           or changed, or differs
@@ -326,28 +327,43 @@ steps.each { i, s |
     writeLine("did\t", s.kind, "\t", s.time, "\t", i < carried.size && (s.kind != 'end') ? { called(carried.at(i)) } ! { s.name }, "\t", how)
 }
 
-# Words that aren't in the other drawing are marked. If both have the same
-# parts, only the ones at the same place count
-mark := { lines, other |
-    parts := { list | list.keep { l | l.startsWith("text\t").not? } .map { l | (l % "\t").at(2) ||| l } }
-    is_alike := lines.size == other.size && (parts(lines) == parts(other))
-    known := Map.new
-    is_alike ? Nil ! { other.each { l | known.set!(l, True) } }
+# Marks the words that aren't in the other drawing. If both have the same
+# parts, only the ones at the same place count. Otherwise a word that's
+# there once more than before is marked once
+mark := { lines, other, how |
+    part := { l | l.startsWith("text\t") ? 'text' ! { (l % "\t").at(2) ||| l } }
+    is_alike := lines.size == other.size
+    is_alike ? { lines.each { i, l | l == other.at(i) || is_alike.not? ? Nil ! { is_alike = part(l) == part(other.at(i)) } } }
+    counts := Map.new
+    is_alike ? Nil ! { other.each { l | counts.set!(l, (counts.at(l) ||| 0) + 1) } }
+    is_there := { i, l |
+        is_alike ? { l == other.at(i) } ! {
+            count := counts.at(l) ||| 0
+            counts.set!(l, count - 1)
+            count > 0
+        }
+    }
     i := -1
     lines.map { l |
         i += 1
-        l.startsWith("text\t") && (l.size > 5) && ((is_alike ? { l == other.at(i) } ! { known.at(l).nil?.not? }).not?) ? { l ++ "\tdifferent" } ! l
+        l.startsWith("text\t") && (l.size > 5) ? { is_there(i, l) ? l ! { l ++ "\t" ++ how } } ! l
     }
 }
 
 # A change from now on is drawn once more after the last step
 page_at := { run, i | i < run.pages.size ? { run.pages.at(i) } ! { run.pages.last } }
+is_alone := is_changed().not?
+is_moving := { lines | lines.any? { l | l.has?("\tframes\t") } }
 show := { which, run, other |
     writeLine("run\t", which)
     run.pages.each { i, lines |
         is_different := other.nil? ? False ! { page_at(other, i) != lines }
         writeLine('step', is_different ? "\tdifferent" ! '')
-        shown := is_different ? { mark(lines, page_at(other, i) ||| []) } ! lines
+
+        # Without another version it's about what the step itself changed.
+        # In a game that's what moves
+        shown := is_different ? { mark(lines, page_at(other, i) ||| [], 'different') } !
+            { is_alone && (i > 0) && (is_moving(lines).not?) ? { mark(lines, run.pages.at(i - 1), 'new') } ! lines }
         shown.each { l | writeLine(l) }
     }
     run.printed.each { text | (only_words(text) % Newline).each { l | l.size == 0 ? Nil ! { writeLine("printed\t", l) } } }

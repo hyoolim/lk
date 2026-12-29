@@ -2,48 +2,89 @@ gibo 1
 program page.lk
 seed 10
 code
-    Item := type { name : String, price : Number }
-    latte := Item { name = 'latte', price = 5 }
-    beans := Item { name = 'beans', price = 18 }
-    freeShipping := 30
+    Item := type { name : String, price : Number, stock : Integer }
+    latte := Item { name = 'latte', price = 5, stock = 4 }
+    beans := Item { name = 'beans', price = 18, stock = 2 }
     
     # What someone can do here
     Buy := action { what : String }
     TryLuck := action { }
+    Order := action { is : String }
     
     cart := []
     total := 0
     off := 0
+    order := 'open'
+    left := { item | item.stock - cart.count(item.name) }
     
     on(Buy) { b |
       item := b.what == 'latte' ? latte ! beans
-      cart.push!(item.name)
-      total += item.price
+      left(item) > 0 ? {
+        cart.push!(item.name)
+        total += item.price
+      }
     }
-    on(TryLuck) { off = random(6) }
+    on(TryLuck) { off = 1 + random(5) }
+    on(Order) { o |
+      order = o.is
+      order == 'open' ? { cart = []; total = 0; off = 0 }
+    }
     
-    hue := 28
-    card := CSS.inline {
-      background = hsl(hue, 72.percent, 92.percent)
-      color = hsl(hue, 60.percent, 14.percent)
-      padding = 22.px
-      border_radius = 16.px
+    # Where an order can be, its color, and the next button
+    stages := ['open', 'placed', 'brewing', 'ready']
+    hues := [28, 215, 45, 140]
+    next := ['Place order', 'Start brewing', 'Mark as ready', 'Start over']
+    
+    cards := hues.map { hue |
+      CSS.inline {
+        background = hsl(hue, 72.percent, 88.percent)
+        color = hsl(hue, 60.percent, 14.percent)
+        padding = 20.px
+        border_radius = 16.px
+      }
     }
-    dark := CSS.inline { background = hsl(hue, 60.percent, 28.percent); color = 'white' }
+    darks := hues.map { hue |
+      CSS.inline { background = hsl(hue, 60.percent, 26.percent); color = 'white' }
+    }
+    tile := CSS.inline {
+      flex = 1
+      align_content = 'start'
+      padding = 12.px
+      border_radius = 10.px
+      background = 'rgb(255 255 255 / 0.6)'
+    }
+    chip := CSS.inline {
+      padding = [2.px, 10.px]
+      border_radius = 99.px
+      background = 'white'
+    }
+    faint := CSS.inline { padding = [2.px, 10.px]; opacity = 0.5 }
     
     page {
-      box(card) {
+      at := stages.position(order)
+      dark := darks.at(at)
+      box(cards.at(at)) {
         h1('Corner coffee')
         row {
-          button('Add latte', Buy { what = 'latte' }) { style = dark }
-          button('Add beans', Buy { what = 'beans' }) { style = dark }
-          button('Try my luck', TryLuck {}) { style = dark }
+          [latte, beans].each { item |
+            box(tile) {
+              p(item.name, ' $', item.price)
+              p(1.to(item.stock).map { n | n > left(item) ? '○' ! '●' } .join)
+              left(item) == 0 ? { p('Sold out') } !
+                { order == 'open' ? { button('Add ' ++ item.name, Buy { what = item.name }) { style = dark } } }
+            }
+          }
         }
-        p(cart.size == 0 ? 'Nothing' ! { cart.join(', ') }, ' in the cart, $', off, ' off')
-        h1('$', total - off)
-        total - off >= freeShipping ?
-          { p('Shipping is free') } !
-          { p('$', freeShipping - total + off, ' more for free shipping') }
+        row {
+          cart.size == 0 ? { p('Your cart is empty') }
+          cart.each { name | span(name) { style = chip } }
+        }
+        h1('$', total > off ? total - off ! 0, off > 0 ? { ', with $' ++ off.toString ++ ' off' } ! '')
+        row { stages.each { i, name | span(name) { style = i <= at ? chip ! faint } } }
+        row {
+          order == 'open' ? { button('Try my luck', TryLuck {}) { style = dark } }
+          button(next.at(at), Order { is = stages.at((at + 1) % 4) }) { style = dark }
+        }
       }
     }
     
@@ -55,4 +96,6 @@ start 0
 do 1.4 Buy {"what":"latte"}
 do 3.1 Buy {"what":"beans"}
 do 5.8 TryLuck {}
-do 7.6 Buy {"what":"latte"}
+do 7.6 Buy {"what":"beans"}
+do 9.2 Order {"is":"placed"}
+do 11 Order {"is":"brewing"}

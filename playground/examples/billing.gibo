@@ -1,0 +1,87 @@
+gibo 2
+program billing.lk
+seed 1
+code
+    # What a month costs, and the rules
+    basic := 12
+    pro := 30
+    refund_days := 14
+    same_click := 1    # days until it counts again
+    
+    # What a customer can do
+    Buy := action { plan : String }
+    Wait := action { days : Integer }
+    Refund := action { }
+    
+    plan := ''
+    today := 1
+    paid_until := 1
+    bills := []
+    
+    price := { name | name == 'Pro' ? pro ! basic }
+    bill := { what, amount |
+      made := Bill { day = today, what = what, amount = amount }
+      bills.push!(made)
+    }
+    
+    on(Buy) { b |
+      is_same := plan == b.plan
+      days := is_same ? { today - bills.last.day } ! 99
+      if (days >= same_click) {
+        # What's left of the old plan counts for the new
+        left := paid_until - today
+        unused := is_same || (plan == '') ? 0 ! { price(plan) * left / 30 }
+        plan = b.plan
+        bill(plan, price(plan) - unused)
+        paid_until = today + 30
+      }
+    }
+    on(Wait) { w |
+      w.days.times {
+        today += 1
+        if (plan != '' && (today == paid_until)) {
+          bill(plan ++ ', next month', price(plan))
+          paid_until += 30
+        }
+      }
+    }
+    on(Refund) {
+      last := bills.last
+      if (last.amount > 0 && (today - last.day <= refund_days)) {
+        bill('Refund', 0 - last.amount)
+        plan = ''
+        paid_until = today
+      }
+    }
+    
+    # What must never happen, whatever the rules are
+    never('Charged twice') {
+      bills.any? { a | bills.count { b |
+        b.day == a.day && (b.what == a.what) && (b.amount > 0)
+      } > 1 }
+    }
+    never('Paid someone to switch') {
+      bills.any? { b | b.what != 'Refund' && (b.amount < 0) }
+    }
+    
+    page {
+      h1('Mia’s bill')
+      p('Day ', today, plan == '' ? ', no plan' ! { ', on ' ++ plan })
+      calendar(75, today, paid_until, bills)
+      statement(bills)
+      row {
+        button('Buy Basic', Buy { plan = 'Basic' })
+        button('Buy Pro', Buy { plan = 'Pro' })
+        if (plan != '') { button('Ask for a refund', Refund {}) }
+        button('10 days later', Wait { days = 10 })
+        button('A month later', Wait { days = 30 })
+      }
+    }
+start 0
+do 1 Buy {"plan":"Basic"}
+do 2 Buy {"plan":"Basic"}
+do 4 Wait {"days":10}
+do 6 Buy {"plan":"Pro"}
+do 8 Wait {"days":30}
+do 10 Wait {"days":10}
+do 12 Refund {}

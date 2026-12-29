@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Link live playground</title>
-<meta name="claude:search" content="An interactive playground for the Link programming language, running its real interpreter in the browser. Use a small shop page, change an infrastructure config or play a flying or jumping game, and what you did plays in a loop. Drag numbers in the code while it plays, and the new version goes on from the same moment. Recordings can be saved and opened. White page with ultramarine accents, a code editor, a live result and a filmstrip of moments. Similar to a live coding or time travel debugging demo.">
+<meta name="claude:search" content="An interactive playground for the Link programming language, running its real interpreter in the browser. Use a small shop page, watch a day of traffic run against a server config, bill a customer, heat a house or play a flying game, and what you did plays in a loop. Drag numbers in the code while it plays, and the new version goes on from the same moment. Recordings can be saved and opened. White page with ultramarine accents, a code editor, a live result and a filmstrip of moments. Similar to a live coding or time travel debugging demo.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
 <style>
@@ -137,7 +137,7 @@ a{color:var(--blue)}
 <section><h2>What is real</h2>
 <p>This is Link’s own interpreter, compiled for the browser. What a button, a server or a wall looks like is written in Link too. JavaScript is the glue: it puts Link’s drawing on the screen, passes your clicks back and runs the editor.</p>
 <div class="need"><b>Record and replay</b><p>The recording format, sealed worlds, timers, running two versions, and finding what’s different.</p><i class="y">In Link</i></div>
-<div class="need"><b>Words and looks</b><p>page, server, tick and the rest are ordinary Link. The infrastructure example is a small language with its own rules, and they’re at the top of “How the words are made”.</p><i class="y">In playground/</i></div>
+<div class="need"><b>Words and looks</b><p>page, server, tick and the rest are ordinary Link. Every example has words of its own, and they’re in “How the words are made”.</p><i class="y">In playground/</i></div>
 <div class="need"><b>Every change starts over</b><p>Link reruns the program from the start each time, and draws the moment you’re looking at first. That’s fast for short recordings.</p><i>Snapshots later</i></div>
 <div class="need"><b>Not possible yet</b><p>Bare words such as h1 "Hello" or padding 12.px. Link needs h1('Hello') and padding = 12.px.</p><i>Needs new syntax</i></div></section>
 </div>
@@ -147,9 +147,10 @@ a{color:var(--blue)}
 const $=i=>document.getElementById(i),EXAMPLES=JSON.parse($('data').textContent),KEY='link-playground-3';
 const ABOUT={
  page:['Web page','latte.price = 9','What a step changed is yellow. Press the shop’s buttons to take over from the moment you see, and your new steps replace the later ones. Pause at a step to look around, or to let new code count from there.'],
- infra:['Infrastructure','db.count = 2','Each value says where it came from. A step changed a disk while it ran. Change the code and see that it stays. Pause at a step to let new code count from there.'],
- bee:['Bee game','gravity = 0.6','Tap the picture or press space to flap. A tap takes over from that moment. Drag a rule to see the same flaps with both rules.'],
- game:['Jumping game','gravity = 0.3','The second wall is too high. Drag power until the same two jumps clear it. Space jumps too.']};
+ infra:['Infrastructure','web.most = 8','A day in 12 seconds. The gray hill is the visitors, and the line is how many the servers can take. Drag most down to 3, or count up to 4, and look at what it costs. The buttons change the day from the moment you see.'],
+ billing:['Billing','pro = 45','Two months of one customer, who also pressed Buy twice. Every square is a day. Drag a price, or drag same_click down to 0 and see who gets charged twice. Pause at a step to let new prices count from there.'],
+ home:['Smart home','away = 18','A day in a house, in 12 seconds. It’s cold when someone comes home at 17:30. Drag away up until it isn’t, without spending too much. The buttons change the day from the moment you see.'],
+ bee:['Bee game','gravity = 0.6','Tap the picture or press space to flap. A tap takes over from that moment. Drag a rule to see the same flaps with both rules.']};
 const el=(tag,look,text)=>{const e=document.createElement(tag);if(look)e.className=look;if(text!=null)e.textContent=text;return e};
 const now=()=>(Date.now()/1000).toFixed(3),say=(text,bad)=>{$('msg').textContent=text;$('msg').className=bad?'bad':''};
 
@@ -163,7 +164,9 @@ const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>
 const codeOf=gibo=>(gibo.split('\ncode\n')[1]||'').split('\n').filter(l=>l.startsWith('    ')).map(l=>l.slice(4)).join('\n')+'\n';
 // The code at the end, which can be from a step
 const lastCode=gibo=>{const at=gibo.split(/^code [\d.]+\n/m);return at.length<2?codeOf(gibo):codeOf('\ncode\n'+at.at(-1).split(/^\S/m)[0])};
-const renew_code=(k,s)=>EARLIER.includes(hash(s.code??codeOf(s.gibo)))?{...s,code:codeOf(EXAMPLES[k].gibo),change:'renew\n'+s.change}:s;
+// The configuration was only a list once. If you never did anything with it you get the new day
+const is_old_list=(k,s)=>k==='infra'&&hash(s.code??codeOf(s.gibo))===3527990502&&/^run \S+ web\.disk = 500$/m.test(s.gibo)&&(s.gibo.match(/^(run|click|do|code) /gm)||[]).length===1;
+const renew_code=(k,s)=>is_old_list(k,s)?fresh(k):EARLIER.includes(hash(s.code??codeOf(s.gibo)))?{...s,code:codeOf(EXAMPLES[k].gibo),change:'renew\n'+s.change}:s;
 for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?renew_code(k,{change:'',what:'',...saved[k]}):fresh(k);
 let kind='page',tab='link',shown=null,moment=0,playing=true,held=false,ended=0;
 
@@ -185,9 +188,9 @@ const call=async(s,want)=>{await ready;return ask({'/old.gibo':s.gibo,'/change':
 
 // Drawing is what takes long, so Link first draws the moment on the screen, then what comes next, and
 // says what's different in words at the end. Until something is drawn, the drawing from before is there
-// The last drawing of a game has every moment in it
-const is_game=()=>/^(bee|game)$/.test(kind);
-const wanted=s=>{if(!shown||shown.version!==s.version)return'pages '+(is_game()?'0 -1':land?'-2 -1':[...drag?[]:[0],now_at(),now_at()+1].join(' '));
+// The last drawing of a game or of a day has every moment in it
+const is_moving=p=>!!p?.children?.some(c=>c.values?.includes('frames')||is_moving(c));
+const wanted=s=>{if(!shown||shown.version!==s.version)return'pages '+(/^(infra|home|bee)$/.test(kind)?'-1 ':'')+(land?'-2 -1':[...drag?[]:[0],now_at(),now_at()+1].join(' '));
  const all=shown.now.length,from=now_at(),miss=[];for(let j=0;j<all&&!shown.is_game;j++){const i=(from+j)%all;if(i<shown.good&&(!shown.now[i]||shown.now[i].late)||shown.was&&i<shown.was_good&&(!shown.was[i]||shown.was[i].late))miss.push(i)}
  if(miss.length)return'pages '+miss.slice(0,drag?2:4).join(' ');if(shown.was&&!shown.has_notes&&!drag)return'notes'};
 const run=async()=>{if(!url||busy)return;busy=true;
@@ -197,7 +200,7 @@ const run=async()=>{if(!url||busy)return;busy=true;
   try{const{out,files}=await call(s,want);
    // Without a new recording Link didn't get to the end, so keep the change for the next run
    if(files['/new.gibo']&&state[k]===s){s.gibo=files['/new.gibo'];s.change=s.change.slice(change.length);s.what=files['/what'];if(s.code===code)s.code=files['/code.lk']}
-   try{localStorage.setItem(KEY,JSON.stringify(state,(k,v)=>/^(version|undo)$/.test(k)?undefined:v))}catch{}
+   try{localStorage.setItem(KEY,JSON.stringify({...saved,...state},(k,v)=>/^(version|undo)$/.test(k)?undefined:v))}catch{}
    if(k===kind&&state[k]===s)show(out,performance.now()-began,version,want)}
   catch(e){say('Link could not start here: '+(e.message||e),1);break}}
  busy=held=false;land=''};
@@ -205,7 +208,7 @@ const changed=()=>{const s=state[kind];s.version=(s.version||0)+1;run()};
 const edit=code=>{if(code===text())return;state[kind].code=code;if(rests){rests=false;playing=true}paint();changed()};
 
 // Reads what Link printed. Lines that draw are explained in draw.lk, and the others in play.lk
-const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],broken:[],pending:[],end:'',error:null};let open=[],steps=[],which;
+const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],broken:[],breaks:[],pending:[],end:'',error:null};let open=[],steps=[],which;
  for(const l of out){const[word,...p]=l.split('\t');
   if(word==='program')r.program=p[0].replace('.lk','');
   else if(word==='did')r.did.push({kind:p[0],time:+p[1],name:p[2],how:p[3],text:p[4]});
@@ -216,7 +219,7 @@ const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],broken:[],pending:
   else if(word==='close')open.pop();
   else if(word==='printed'){if(which==='now')r.printed.push(p.join('\t'))}
   // The rules that broke, by step
-  else if(word==='broken'){if(which==='now')(r.broken[p[0]]??=[]).push(p[1])}
+  else if(word==='broken'){if(which==='now')(r.broken[p[0]]??=[]).push(p[1]);r.breaks.push({rule:p[1],time:+p[2]})}
   else if(word==='pending'){if(which==='now')r.pending.push(p[0])}
   else if(word==='note')r.notes.push(p[0]);
   else if(word==='done')r.end=p[0];
@@ -233,12 +236,14 @@ const show=(out,ms,version,want)=>{const r=parse(out),old=shown,is_more=!!old&&o
  const steps=r.did.filter(d=>d.kind!=='end').length+(r.good>r.did.length?1:0),fill=(now,before)=>{for(let i=0;i<Math.max(steps,now.length);i++)if(!now[i]&&before?.[i])now[i]=is_more&&!before[i].late?before[i]:{...before[i],late:true,different:false}};
  const fresh=r.now.map(p=>!!p);
  fill(r.now,old?.now);if(r.was)fill(r.was,old?.was||old?.now);
- r.is_game=is_game();shown=r;times=make_times(r);$('printed').hidden=!r.printed.length;$('printed').textContent=r.printed.join('\n');$('gibo').value=state[kind].gibo;
+ r.is_game=[...r.now,...r.was||[]].some(is_moving)||!!(r.error&&old?.is_game);shown=r;times=make_times(r);$('printed').hidden=!r.printed.length;$('printed').textContent=r.printed.join('\n');$('gibo').value=state[kind].gibo;
  const is_newest=version===state[kind].version;if(land){const last=times.at(-1),was_on=playing||rests;picked=null;moment=land==='end'?last+.5:Math.max(0,last-.7);playing=land!=='end';rests=!playing&&was_on&&!calm;if(is_newest)land=''}
  if(is_newest)held=false;is_more?draw_more(fresh):draw()};
 
 // What a step broke. The timers after the last one count for that one
-const broken_at=i=>i<times.length-1?shown.broken[i]||[]:shown.broken.slice(i).flat().filter(x=>x);
+const broken_at=i=>[...new Set(shown.is_game?shown.breaks.filter(b=>step_at(b)===i).map(b=>b.rule):i<times.length-1?shown.broken[i]||[]:shown.broken.slice(i).flat().filter(x=>x))];
+// A timer breaks it at a moment of its own, and that's after the last step before it
+const step_at=b=>Math.max(0,shown.did.findLastIndex(d=>d.kind!=='end'&&d.time<=b.time+.001));
 
 // Puts a drawing on the screen. Only these can come from Link, since a recording may be someone else's
 const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h[2-6]|p|span|button|article|aside|blockquote|br|caption|code|dd|del|details|dl|dt|em|figcaption|figure|footer|header|hr|ins|kbd|li|mark|ol|pre|section|small|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|ul)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/;
@@ -294,7 +299,7 @@ const draw=()=>{$('was-side').hidden=!shown.was;$('stages').classList.toggle('tw
  if(wide!==$('stage').offsetWidth){wide=$('stage').offsetWidth;tall=0}make_room([...shown.now,...shown.was||[]]);
  moment=Math.min(moment,Math.max(length(),shown.is_game?1e9:0));draw_step(now_at());moment=Math.min(moment,length());$('fresh').hidden=!once();cards.length=0;
  $('log').replaceChildren(...shown.did.flatMap((d,i)=>{if(d.kind==='end')return[];const f=make_card(d,i);return shown.marks===i&&i?[cut(),f]:[f]}));if(shown.marks>=count(shown)+1)$('log').append(cut());
- const all=length();$('ticks').replaceChildren(...times.map((t,i)=>{const e=el('i',broken_at(i).length?'broke':shown.did[i].how==='out'?'gone':shown.marks===i&&i?'cut-at':'');e.style.left=`calc(8px + (100% - 16px)*${Math.min(1,t/all)})`;return e}));
+ const all=length();$('ticks').replaceChildren(...times.map((t,i)=>{const e=el('i',broken_at(i).length&&!shown.is_game?'broke':shown.did[i].how==='out'?'gone':shown.marks===i&&i?'cut-at':'');e.style.left=`calc(8px + (100% - 16px)*${Math.min(1,t/all)})`;return e}),...shown.is_game?shown.breaks.map(b=>{const e=el('i','broke');e.style.left=`calc(8px + (100% - 16px)*${Math.min(1,(b.time-shown.did[0].time)/all)})`;return e}):[]);
  cards.forEach((c,j)=>c?.card.classList.toggle('on',j===on));place();dial(shown)};
 // Pages of different heights would push everything below up and down, so there's room for the tallest
 let tall=0,wide=0;const make_room=pages=>{if(shown.is_game)return;const e=el('div','stage');e.style.cssText=`position:absolute;visibility:hidden;min-height:0;width:${$('stage').offsetWidth}px`;$('stage').after(e);
@@ -349,7 +354,7 @@ $('reset').onclick=()=>{const{gibo,code,what,undo=[]}=state[kind];state[kind]={.
 $('fresh').onclick=()=>{$('fresh').blur();renew()};
 $('play').onclick=()=>{playing=!playing;rests=false;picked=null;if(playing&&over())moment=0;place();dial(shown)};
 $('time').oninput=()=>{moment=+$('time').value;playing=rests=false;picked=null;place()};
-addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&mover()&&!/TEXTAREA|INPUT|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();press($('stage').querySelector('[data-click]'))}});
+addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&once()&&!/TEXTAREA|INPUT|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();press($('stage').querySelector('[data-click]'))}});
 let last=0,rest_time=0;const loop=time=>{requestAnimationFrame(loop);const by=Math.min(time-last,100)/1000;last=time;if(!playing||held||pressing||land||!shown)return;
  const end=length();if(moment<end){moment=Math.min(end,moment+by);ended=time;rest_time=0}
  // The end stays for a while, and longer in a game that you're playing, since a tap then starts a new one

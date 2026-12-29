@@ -27,9 +27,10 @@ Each kind of program has words of its own, written in Link in `playground/langua
 | Example | Language | Its words |
 | --- | --- | --- |
 | Web page | `page.lk` | `page`, `box`, `row`, `h1`, `p`, `button`, [`CSS`](css.md) |
-| Infrastructure | `infra.lk` | `config`, with `defaults`, `server` and `bucket` in it |
+| Infrastructure | `infra.lk` | `config`, with `defaults`, `server` and `bucket` in it, `visitors`, `rush`, `crash`, `on` |
+| Billing | `billing.lk` | All of `page.lk`, `Bill`, `calendar`, `statement`, `money` |
+| Smart home | `home.lk` | `house`, `outside`, `heat_when`, `open_window`, `hour`, `cost`, `on` |
 | Bee game | `bee.lk` | `player`, `wall`, `tick`, `score`, `over`, `on` |
-| Jumping game | `game.lk` | `wall`, `tick`, `blocked`, `on` |
 | Expense tracker | `app.lk` | See [below](#the-expense-tracker) |
 
 The programs themselves are recordings in `playground/examples`, so they come with clicks to replay. The expense tracker is `expenses.lk`.
@@ -37,6 +38,12 @@ The programs themselves are recordings in `playground/examples`, so they come wi
 The shop has a [rule](record-and-replay.md#rules-that-always-hold), `always('Oversold')`. With `stock = 1` for the beans, the step that breaks it is red in the timeline, and the rest still plays. The playground marks and never refuses, since it shows what would happen.
 
 The shop records what people did, such as `Buy {"what":"latte"}`, with [actions](record-and-replay.md#actions). Every one of its buttons changes something you can see: the stock, the cart, the price, or the color of the page as an order moves along. The configuration is a [language](languages.md), so its rules are the first lines of `infra.lk`.
+
+Three of the examples ask what would have happened with other rules, and say with [`always` and `never`](record-and-replay.md#rules-that-always-hold) what must not:
+
+- **Infrastructure** plays a day of visitors against the configuration. A `server` starts more machines when it's busy, up to `most`, and they need `starts_in` minutes. One that has too much to do for a while crashes, and then the others have even more to do. Without `visitors` there's no day, and the page lists the settings and where each one came from.
+- **Billing** is two months of one customer. A `Wait` action moves the calendar, so the bills only depend on the steps.
+- **Smart home** is a day in a house. `heat_when` says if it should be warmer. How a house gets warm and cold is in `home.lk`.
 
 In the bee game, the rules are the variables at the top: gravity, lift, speed and the gap between the hedges. After you change one, the same flight plays with the new rule, and the path from before stays behind it to compare.
 
@@ -73,7 +80,7 @@ Drawing a page takes about ten times as long as doing a step. So the page asks f
 
 First it's the moment on the screen, then the steps after it, and the notes at the end. Link also remembers the drawings from the last run, and uses them again if the code and every step up to there are the same.
 
-A language can only leave out drawings if it sets `Drawing.can_skip = True`, and `page.lk` does. If the program changes a variable of its own while it's being drawn, Link notices and draws every page. The games have all their moments in one drawing, so they always draw.
+A language can only leave out drawings if it sets `Drawing.can_skip = True`, and `page.lk` does. If the program changes a variable of its own while it's being drawn, Link notices and draws every page. The bee game and the two days have all their moments in one drawing, so they always draw.
 
 On a page, long waits between two steps are shortened, since nothing happens in them. Pressing a button takes over from the moment that you see, and Undo brings the steps back that this replaced. If someone's device is set to reduce motion, the loop starts paused.
 
@@ -109,7 +116,7 @@ draw.write(HTML.tree {
 })
 ```
 
-There, `data-click` is the `click` below, and `data_line` says which line of the program an element is from. The two games draw with SVG, which the builder doesn't have, so they use `draw.open`.
+There, `data-click` is the `click` below, and `data_line` says which line of the program an element is from. The bee game and the two days draw with SVG, which the builder doesn't have, so they use `draw.open`.
 
 `playground/play-looks.lk` has the styles, made with the [CSS builder](css.md). A misspelled look or property is an error. They're checked when the page is built, the same way as [those of the tracker](#how-it-looks).
 
@@ -119,7 +126,7 @@ There, `data-click` is the `click` below, and `data_line` says which line of the
 | --- | --- |
 | `click` | Pressing it does that click |
 | `frames`, `seconds` | Moves through a list of places, with that many seconds for each |
-| `once` | Stops at the end instead of starting over |
+| `once` | It's a game: a press counts at once, and one after the end starts a new game |
 | `from`, `until` | Only there between those two places |
 | `ghost` | When something is different, also show it the way it was |
 

@@ -15,8 +15,16 @@ code := '"IBM Plex Mono", monospace'
 
 # A page
 pressable := looks.style { cursor = 'pointer'; hover { filter = 'brightness(0.85)' } }
-plain_button := looks.style { add(pressable); min_height = 44.px; padding = [0, 14.px] }
-box_button := looks.style { add(plain_button); border = 0; font_size = 1.em; border_radius = 8.px }
+plain_button := looks.style {
+    add(pressable)
+    min_height = 44.px
+    padding = [0, 14.px]
+    border = [1.px, 'solid', line]
+    border_radius = 6.px
+    background = field
+    color = ink
+}
+box_button := looks.style { add(pressable); min_height = 44.px; padding = [0, 14.px]; border = 0; font_size = 1.em; border_radius = 8.px }
 heading := looks.style { margin = 0; font = [600, '1.75em/1.15', words] }
 text := looks.style { margin = 0 }
 row := looks.style { display = 'flex'; flex_wrap = 'wrap'; gap = 8.px }
@@ -37,21 +45,85 @@ changed := looks.style { color = blue; font_weight = 600 }
 own := looks.style { font_family = 'Inter, sans-serif' }
 origin := own.with { color = soft }
 
-# Games. They're drawn with SVG
-screen := looks.style { display = 'block'; width = 100.percent }
-ground := looks.style { fill = field }
-wall := looks.style { fill = ink }
-hero := looks.style { fill = blue }
-trail := looks.style { fill = 'none'; stroke_width = 2; stroke_linecap = 'round' }
-jump_trail := trail.with { stroke = blue; stroke_dasharray = '2 6' }
-mark := looks.style { fill = soft; font_size = 15.px; text_anchor = 'middle' }
-game_button := looks.style {
-    add(plain_button)
-    margin = [10.px, 8.px, 0, 0]
-    border = [1.px, 'solid', line]
-    border_radius = 6.px
-    background = paper
+# A bill, with a calendar
+calendar := looks.style {
+    display = 'grid'
+    grid_template_columns = 'repeat(15, minmax(0, 1fr))'
+    gap = 3.px
+    margin = [10.px, 0]
 }
+day := looks.style {
+    height = 24.px
+    border_radius = 3.px
+    background = field
+    font = [600, '13px/24px', 'Inter, sans-serif']
+    text_align = 'center'
+}
+paid_day := day.with { background = light_dark('#bfe3c8', '#234a30') }
+bill_day := day.with { background = light_dark('#2f7d3b', '#5fc073'); color = on_blue }
+today := day.with { background = blue; color = on_blue }
+statement := looks.style {
+    display = 'grid'
+    grid_template_columns = '4.5em minmax(0, 1fr) auto'
+    gap = [4.px, 12.px]
+    margin = [10.px, 0]
+}
+amount := looks.style { text_align = 'right' }
+paid_back := amount.with { color = blue }
+sum := looks.style { border_top = [1.px, 'solid', line]; padding_top = 4.px; font_weight = 600 }
+sum_amount := sum.with { text_align = 'right' }
+
+# A day of the servers. Drawings that move are made with SVG
+screen := looks.style { display = 'block'; width = 100.percent }
+red := looks.variable('--bad', CSS.light_dark('#b3123a', '#ff8da5'))
+visitors := looks.style { fill = field }
+limit := looks.style { fill = 'none'; stroke = blue; stroke_width = 3 }
+queue := looks.style { fill = '#ffc629'; fill_opacity = 0.55 }
+outage := looks.style { fill = red; fill_opacity = 0.45 }
+now := looks.style { fill = ink }
+clock := looks.style { fill = ink; font = [600, 24.px, 'Inter, sans-serif'] }
+cost := clock.with { text_anchor = 'end' }
+alarm := looks.style { fill = red; font = [600, 22.px, 'Inter, sans-serif']; text_anchor = 'middle' }
+small_print := looks.style { fill = soft; font_size = 17.px }
+server_name := looks.style { fill = ink; font = [600, 21.px, code] }
+machine := looks.style { overflow = 'hidden' }
+rack := looks.style { fill = field }
+crashed := looks.style { fill = red; fill_opacity = 0.25 }
+load := looks.style { fill = light_dark('#3fa35b', '#4fb86d') }
+overload := looks.style { fill = red }
+start_word := looks.style { fill = soft; font_size = 15.px; text_anchor = 'middle' }
+crash_word := start_word.with { fill = red; font_weight = 600 }
+event_button := looks.style { add(plain_button); margin = [10.px, 8.px, 0, 0] }
+
+# A house, from cold to warm
+night := looks.style { fill = '#1b2145' }
+dusk := looks.style { fill = '#e5a884' }
+daylight := looks.style { fill = '#a9d8ef' }
+garden := looks.style { fill = '#5d8f4e' }
+roof := looks.style { fill = '#7a3b2e' }
+warm0 := looks.style { fill = '#8fb4e6' }
+warm1 := looks.style { fill = '#b9d0ea' }
+warm2 := looks.style { fill = '#e3e4dc' }
+warm3 := looks.style { fill = '#fbe8b8' }
+warm4 := looks.style { fill = '#ffd98a' }
+warm5 := looks.style { fill = '#ffb869' }
+radiator := looks.style { fill = '#f7f7f7'; stroke = '#6b6f7c'; stroke_width = 2 }
+radiator_on := looks.style { fill = '#e0422b' }
+glass := looks.style { fill = '#d6effa'; stroke = '#fff'; stroke_width = 4 }
+open_window := looks.style { fill = '#fff'; fill_opacity = 0.7; stroke = '#fff'; stroke_width = 3 }
+head := looks.style { fill = '#f2c9a5'; stroke = '#3a2a20'; stroke_width = 2 }
+person := looks.style { fill = blue; stroke = '#fff'; stroke_width = 2 }
+degrees := looks.style { fill = '#14110f'; font = [600, 30.px, 'Inter, sans-serif'] }
+
+# The words are on a light strip, since the sky can be dark
+strip := looks.style { fill = '#fff'; fill_opacity = 0.85 }
+in_words := looks.style { fill = '#14110f'; font = [600, 17.px, 'Inter, sans-serif'] }
+degrees_out := looks.style { add(in_words); text_anchor = 'middle' }
+time_out := looks.style { fill = '#14110f'; font = [600, 24.px, 'Inter, sans-serif'] }
+money_out := looks.style { add(time_out); text_anchor = 'end' }
+outside_line := looks.style { fill = 'none'; stroke = soft; stroke_width = 2; stroke_dasharray = '4 4' }
+
+trail := looks.style { fill = 'none'; stroke_width = 2; stroke_linecap = 'round' }
 
 # The bee and its hedges
 sky := looks.style {

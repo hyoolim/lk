@@ -1,0 +1,66 @@
+# The billing language: a page with a calendar and a bill on it. All other
+# words are the ones of the page language.
+make_page := { | include('page.lk'); _retrieve('language') }
+page_language := make_page()
+Bill := type { day : Integer, what : String, amount : Number }
+language := { host |
+    make_words := { |
+        money := { n |
+            cents := (n * 100).round
+            left := (cents < 0 ? 0 - cents ! cents) % 100
+            whole := ((cents < 0 ? 0 - cents ! cents) - left) / 100
+            (cents < 0 ? '-$' ! '$') ++ whole.round.toString ++ (left == 0 ? '' ! { '.' ++ (left < 10 ? '0' ! '') ++ left.round.toString })
+        }
+
+        # Every day is a square. The ones that someone paid for have a
+        # color, and a day with a bill on it has a mark
+        calendar := { days : Integer, today : Integer, paid_until : Integer, bills : List |
+            at := Mirror.of(SCOPE).caller.line
+            div {
+                class = PlayLooks.calendar
+                data_line = at
+                1.to(days).each { day |
+                    on_it := bills.keep { b | b.day == day }
+                    first := bills.nil? || (bills.size == 0) ? days + 1 ! { bills.first.day }
+                    mark := on_it.size == 0 ? '' ! { on_it.any? { b | b.amount < 0 } ? '−' ! { on_it.size > 1 ? on_it.size.toString ! '$' } }
+                    span(mark) {
+                        class = if (day == today) {
+                            PlayLooks.today
+                        } else if (on_it.size > 0) {
+                            PlayLooks.bill_day
+                        } else if (day >= first && (day < paid_until)) {
+                            PlayLooks.paid_day
+                        } else {
+                            PlayLooks.day
+                        }
+                    }
+                }
+            }
+        }
+
+        # What was paid and paid back, and how much that is together
+        statement := { bills : List |
+            at := Mirror.of(SCOPE).caller.line
+            div {
+                class = PlayLooks.statement
+                data_line = at
+                if (bills.size == 0) { span('No bills yet') { class = PlayLooks.quiet } }
+                bills.each { b |
+                    span('Day ' ++ b.day.toString) { class = PlayLooks.quiet }
+                    span(b.what)
+                    span(money(b.amount)) { class = b.amount < 0 ? PlayLooks.paid_back ! PlayLooks.amount }
+                }
+                span('') { class = PlayLooks.sum }
+                span('Together') { class = PlayLooks.sum }
+                span(money(bills.reduce(0) { sum, b | sum + b.amount })) { class = PlayLooks.sum_amount }
+            }
+        }
+        SCOPE
+    }
+    words := page_language(host)
+    more := Mirror.move_with(_retrieve('make_words'), HTML.words)
+    made := more()
+    ['money', 'calendar', 'statement'].each { n | Mirror.of(words).define(n, Mirror.of(made).get(n)) }
+    Mirror.of(words).define('Bill', Bill)
+    words
+}

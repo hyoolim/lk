@@ -31,7 +31,7 @@
 #                                          with new or different after words. Or
 #   step               later                 if it wasn't asked for
 #   printed  text                           what the program printed
-#   broken   step  rule                     a rule that this step broke, or a
+#   broken   step  rule  time               a rule that this step broke, or a
 #                                          timer before it. All of them are
 #                                          there, whichever pages were asked for
 #   pending  rule                           what eventually still waits for
@@ -667,7 +667,7 @@ play := { kept, args |
                 }
             }
         }
-        run.broken().each { b | writeLine("broken\t", b.step, "\t", b.rule) }
+        run.broken().each { b | writeLine("broken\t", b.step, "\t", b.rule, "\t", b.time) }
         run.pending().each { rule | writeLine("pending\t", rule) }
         run.printed().each { text |
             (only_words(text) % Newline).each { l |
@@ -713,6 +713,13 @@ play := { kept, args |
 
         # Where a rule breaks now, if it didn't break there before
         first_break := { run, rule | run.broken().find { b | b.rule == rule } }
+
+        # A timer broke it after the last step that was there by then
+        broken_at := { b |
+            i := b.step
+            while(i > 0 && (i >= steps.size || (steps.at(i < steps.size ? i ! 0).time > b.time))) { i -= 1 }
+            i
+        }
         rules := []
         (now.broken() ++ was.broken()).each { b | if (!rules.has?(b.rule)) { rules.push!(b.rule) } }
         rules.each { rule |
@@ -721,7 +728,7 @@ play := { kept, args |
             if (a.nil?) {
                 if (now.problem.nil?) { note('No longer broken: ', rule, '.') }
             } else if (b.nil? ? True ! { a.step != b.step }) {
-                note('Broken rule at ', where(a.step), ': ', rule, '.')
+                note('Broken rule at ', where(broken_at(a)), ': ', rule, '.')
             }
         }
 

@@ -2,29 +2,30 @@ gibo 2
 program infra.lk
 seed 1
 code
-    Env := one_of('prod', 'test')
-    env : Env := 'prod'
-    
+    # Drag a number, and the same day goes differently
     config {
-      defaults {
-        region = 'us-west-2'
-        disk = 40
-      }
-    
       server('web') {
-        count = env == 'prod' ? 3 ! 1
-        open = [80, 443]
+        size = 'small'
+        count = 2
+        most = 6
+        starts_in = 60
         uses = ['db']
       }
+      server('db') { size = 'large' }
+    }
     
-      server('db') {
-        size = 'large'
-        disk = 200
-      }
+    # How many there are, every 3 hours from midnight on
+    visitors(40, 20, 60, 180, 280, 300, 220, 120, 60)
     
-      ['logs', 'backups'].each { name |
-        bucket(name) { keep = 30 }
-      }
+    # What can happen
+    on('Go viral') { rush(100) }
+    on('Crash a server') { crash('web') }
+    
+    always('Visitors had to wait') { web.waiting == 0 }
+    always('The site was down') {
+      web.running > 0 && (db.running > 0)
     }
 start 0
-run 4 web.disk = 500
+click 5.75 Go viral
+click 7.75 Crash a server
+end 12.5

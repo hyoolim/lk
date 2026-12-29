@@ -315,6 +315,11 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     } else {
         self = parent->child = LK_SCOPE(lk_obj_alloc(LK_OBJ(parent)));
         self->parent = parent;
+
+        // Not using lk_obj_add_ref, since a scope that it touches is never recycled. Without this, a parent
+        // that was marked before would keep pointing to a child that's gone
+        if (LK_GC_ISMARKUSED(vm->gc, LK_OBJ(parent)))
+            lk_gc_mark_obj_pending(LK_OBJ(self));
     }
 
     // init scope struct

@@ -13,7 +13,7 @@ Replay.extend {
     .start := { seed, time, code, out | .start(seed, time, code, out, { host | host.none }) }
 
     # A language adds words. It gets a scope with on, every, forget,
-    # after and print, and returns a scope with the words to add.
+    # stop, after and print, and returns a scope with the words to add.
     .start += { seed : Integer, time : Number, code : String, out : Function, language : Function |
         handlers := Map.new
         timers := []
@@ -51,6 +51,9 @@ Replay.extend {
 
             # Forgets every click that the program had an on for
             forget := { | handlers.clear!; Nil }
+
+            # Ends every timer
+            stop := { | timers.clear!; Nil }
 
             # Calls the block after the start and after every step
             after := { block | finish.set!(0, block); Nil }

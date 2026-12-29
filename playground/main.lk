@@ -64,6 +64,12 @@ change += { kind : 'remove', rest |
     steps = kept
     unchecked()
 }
+
+# Forgets everything you did
+change += { kind : 'clear', rest |
+    steps = steps.keep { s | s.kind == 'start' || (s.kind == 'end') }
+    unchecked()
+}
 change += { kind : 'run', rest | insert(new_step(kind, rest)) }
 
 # A click replaces the clicks after it
@@ -94,6 +100,7 @@ printed := []
 before := { step |
     result.push!(Replay.output(printed.join, Nil))
     printed.clear!
+    Drawing.is_last = step._id == steps.at(-1)._id
     result.push!(Replay.title(step.kind, step.name, step.time))
     writeLine('step')
 }

@@ -19,7 +19,7 @@ replay() {
     [ -f new.gibo ] && mv new.gibo old.gibo
 }
 
-for name in page infra game; do
+for name in page infra bee game; do
     cp "$playground/examples/$name.gibo" old.gibo
     replay 'now 100' 'done	changed'
     replay '' 'done	same'
@@ -40,4 +40,15 @@ replay 'remove 1' 'done	changed'
 sed 's/Add beans/Add bag/' code.lk >edited && mv edited code.lk
 replay '' "stopped	Replay stopped at click 1 of 2: 'Add beans'" edited
 [ "$(grep -c '^click' old.gibo)" = 2 ] || { echo 'FAILED: lost a click'; exit 1; }
+
+# The same flaps end differently when a rule changes, and a new game has none
+name=bee
+cp "$playground/examples/bee.gibo" old.gibo
+replay '' 'text	Bonk!'
+replay '' 'text	4'
+sed 's/^gravity := 1.0/gravity := 0.8/' code.lk >edited && mv edited code.lk
+replay '' 'text	Bonk!' edited
+grep -q '^text	4' out && { echo 'FAILED: the flight is still the same'; exit 1; }
+replay 'clear all' 'done	changed'
+[ "$(grep -c '^click' old.gibo)" = 0 ] || { echo 'FAILED: the new game has clicks'; exit 1; }
 echo 'Playground: all passed'

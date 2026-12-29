@@ -7,9 +7,10 @@ out=$1
 [ -n "$out" ] || { echo "Usage: build.sh path/to/folder" >&2; exit 1; }
 mkdir -p "$out"
 
-emcc -O2 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I"$root/src/rt" \
+# Errors in Link use longjmp, which makes everything slower without -sSUPPORT_LONGJMP=wasm
+emcc -O3 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I"$root/src/rt" \
     "$root"/src/*.c "$root"/src/rt/*.c -o "$out/link.js" \
-    -sMODULARIZE -sEXPORT_NAME=LinkVM -sSINGLE_FILE -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
+    -sSUPPORT_LONGJMP=wasm -sMODULARIZE -sEXPORT_NAME=LinkVM -sSINGLE_FILE -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
     -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sEXPORTED_RUNTIME_METHODS=FS,callMain -sENVIRONMENT=web,worker,node \
     --embed-file "$root/stdlib/Init.lk@/stdlib/Init.lk" \
     --embed-file "$root/stdlib/Replay.lk@/stdlib/Replay.lk" \
@@ -28,7 +29,7 @@ data = {
         "words": (here / "languages" / f"{name}.lk").read_text(),
         "gibo": (here / "examples" / f"{name}.gibo").read_text(),
     }
-    for name in ("page", "infra", "game")
+    for name in ("page", "infra", "bee", "game")
 }
 page = (here / "index.html").read_text()
 page = page.replace("@@DATA@@", json.dumps(data).replace("<", "\\u003c"))

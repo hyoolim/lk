@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Link live playground</title>
-<meta name="claude:search" content="An interactive playground for the Link programming language, running its real interpreter in the browser. Use a small shop page, change an infrastructure config or play a jumping game, then drag numbers in the code and everything you did is replayed with the new values. Recordings can be saved and opened. White page with ultramarine accents, a code editor, a live result and a filmstrip of moments. Similar to a live coding or time travel debugging demo.">
+<meta name="claude:search" content="An interactive playground for the Link programming language, running its real interpreter in the browser. Use a small shop page, change an infrastructure config or play a flying or jumping game, then drag numbers in the code and everything you did is replayed with the new values. Recordings can be saved and opened. White page with ultramarine accents, a code editor, a live result and a filmstrip of moments. Similar to a live coding or time travel debugging demo.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
 <style>
@@ -38,7 +38,7 @@ button,input{font:inherit;color:inherit}
 #stage{border:1px solid var(--line);border-radius:8px;padding:18px;min-height:300px;transition:opacity .15s}
 #stage.stale{opacity:.45}
 #stage{contain:paint}#stage button,.mini button{cursor:pointer}#stage button:hover{filter:brightness(.85)}
-.ghost{opacity:.3}#player{display:flex;gap:8px;margin-top:10px}#player[hidden]{display:none}#time{flex:1;min-width:140px;height:44px;accent-color:var(--blue)}
+.ghost{opacity:.3}.mini[hidden]{display:none}#player{display:flex;gap:8px;margin-top:10px}#player[hidden]{display:none}#time{flex:1;min-width:140px;height:44px;accent-color:var(--blue)}
 h3.k{font:600 16px/1.3 Inter,sans-serif;margin:20px 0 8px}
 #log{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 10px}
 .fr{flex:none;width:158px;border:1px solid var(--line);border-radius:6px;background:var(--bg);position:relative}
@@ -134,7 +134,7 @@ a{color:var(--blue)}
 <section aria-label="Result">
 <div id="stage"></div>
 <pre id="printed" hidden></pre>
-<div id="player" hidden><button class="ui" id="play" type="button">Pause</button><input type="range" id="time" min="0" value="0" aria-label="Moment"></div>
+<div id="player" hidden><button class="ui" id="fresh" type="button">New game</button><button class="ui" id="play" type="button">Pause</button><input type="range" id="time" min="0" value="0" aria-label="Moment"></div>
 <h3 class="k">What you did, replayed on every change</h3>
 <div id="log"></div>
 <form id="poke"><input id="line" aria-label="A line of Link to run inside the running program" autocomplete="off" spellcheck="false"><button class="ui">Run inside</button></form>
@@ -145,7 +145,7 @@ a{color:var(--blue)}
 </main>
 <div class="notes">
 <section><h2>A recording is short because Link can work out the rest</h2>
-<p>It saves what you did and when, plus one seed. Time stands still during a click, random numbers come from the seed, and the game’s 200 ticks follow from the times. The program runs in a sealed world, so nothing else from outside can get in.</p>
+<p>It saves what you did and when, plus one seed. Time stands still during a click, random numbers come from the seed, and the ticks of a game follow from the times. The program runs in a sealed world, so nothing else from outside can get in.</p>
 <div class="need"><b>Everything you do</b><p>Clicks, jumps and lines you run inside the program are saved in order, each with its time.</p><i class="y">Works</i></div>
 <div class="need"><b>Time and random numbers</b><p>Each click gets its own random numbers from the seed. An edit that asks for one more doesn’t change what later clicks get.</p><i class="y">Works</i></div>
 <div class="need"><b>No side doors</b><p>A program can only use the words of its world. Files, the network and the rest of Link can’t be reached.</p><i class="y">Works</i></div>
@@ -166,7 +166,8 @@ const $=i=>document.getElementById(i),EXAMPLES=JSON.parse($('data').textContent)
 const ABOUT={
  page:['Web page','latte = 9','Press the shop’s buttons to add steps. Pick a step to see the page at that moment. Acting from an earlier step replaces the later ones.'],
  infra:['Infrastructure','web.disk = 500','Each value says which scope it came from. Try web.disk = 500, then change the code and see the override stay.'],
- game:['Game','gravity = 0.3','The second wall is too high. Drag power until the same two jumps clear it. Space jumps too.']};
+ bee:['Bee game','gravity = 0.6','Tap the picture or press space to flap. A tap takes over from that moment. Drag a rule and your flight plays again, with the old one as a ghost.'],
+ game:['Jumping game','gravity = 0.3','The second wall is too high. Drag power until the same two jumps clear it. Space jumps too.']};
 const el=(tag,look,text)=>{const e=document.createElement(tag);if(look)e.className=look;if(text!=null)e.textContent=text;return e};
 const now=()=>(Date.now()/1000).toFixed(3),say=(text,bad)=>{$('msg').textContent=text;$('msg').className=bad?'bad':''};
 
@@ -174,13 +175,15 @@ const now=()=>(Date.now()/1000).toFixed(3),say=(text,bad)=>{$('msg').textContent
 const fresh=k=>({gibo:EXAMPLES[k].gibo,code:null,change:'now '+now()+'\n'}),state={};
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
 for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?{change:'',...saved[k]}:fresh(k);
-let kind='page',tab='link',shown=null,sel=null,moment=0,playing=true,ghost=null;
+let kind='page',tab='link',shown=null,sel=null,moment=0,playing=true,ghost=null,held=false,ended=0;
 
 // Link starts anew for every run, in a worker so that a loop can't freeze the page
-const runner=`onmessage=async e=>{const out=[],files={};try{const m=await LinkVM({print:s=>out.push(s),printErr:s=>out.push('stopped\\t'+s)});
+// Each run takes a fresh one, and the next is made ready while you look at the result
+const runner=`const make=()=>{const out=[];return LinkVM({print:s=>out.push(s),printErr:s=>out.push('stopped\\t'+s)}).then(m=>({m,out}))};let next=make();
+onmessage=async e=>{let out=[],files={};try{const link=await next,m=link.m;out=link.out;
 for(const f in e.data)m.FS.writeFile(f,e.data[f]);
 try{m.callMain(['-l','/stdlib','/playground/main.lk','/playground/languages','/old.gibo','/change','/new.gibo','/code.lk',...'/code.lk' in e.data?['edited']:[]])}catch(x){if(x?.name!=='ExitStatus')throw x}
-for(const f of['/new.gibo','/code.lk'])try{files[f]=m.FS.readFile(f,{encoding:'utf8'})}catch{}}catch(x){out.push('stopped\\t'+x)}postMessage({out,files})};postMessage(0)`;
+for(const f of['/new.gibo','/code.lk'])try{files[f]=m.FS.readFile(f,{encoding:'utf8'})}catch{}}catch(x){out.push('stopped\\t'+x)}postMessage({out,files});next=make()};postMessage(0)`;
 let worker,url,ready,busy=false,again=false;
 const start=()=>ready=new Promise((ok,no)=>{worker=new Worker(url);worker.onmessage=ok;worker.onerror=()=>no(Error('The worker failed'))});
 const ask=files=>new Promise(ok=>{const stop=setTimeout(()=>{worker.terminate();start();ok({out:['stopped\tStopped after 4 seconds. The program may never finish.'],files:{}})},4000);
@@ -193,8 +196,8 @@ const run=async()=>{if(!url)return;if(busy){again=true;return}busy=true;const k=
   try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}
   if(k===kind&&state[k]===s)show(out,performance.now()-began)}
  catch(e){say('Link could not start here: '+(e.message||e),1)}
- busy=false;if(again){again=false;run()}};
-const edit=code=>{if(code===text())return;state[kind].code=code;paint();run()};
+ busy=false;if(again){again=false;run()}else held=false};
+const edit=code=>{if(code===text())return;if(once()){moment=0;playing=true}state[kind].code=code;paint();run()};
 
 // Reads what Link printed. Lines that draw are explained in draw.lk
 const parse=out=>{const r={did:[],steps:[],printed:[],same:false,error:null},looks={};let open=[];
@@ -212,28 +215,32 @@ const parse=out=>{const r={did:[],steps:[],printed:[],same:false,error:null},loo
   else r.printed.push(l)}
  return r};
 const show=(out,ms)=>{const r=parse(out),n=r.did.filter(d=>/click|run/.test(d.kind)).length;
- r.good=r.steps.length-(r.error?1:0);paint(+/\(line (\d+)\)/.exec(r.error)?.[1]);
+ r.good=r.steps.length-(r.error?1:0);const blank=!r.steps[r.good-1]?.children.length;paint(+/\(line (\d+)\)/.exec(r.error)?.[1]);
  if(r.error)say(r.error,1);else say(`Replayed ${n} ${n===1?'step':'steps'} in ${Math.round(ms)} ms`+(r.same?', and everything came out as recorded':''));
- $('stage').classList.toggle('stale',r.good<1);if(r.good<1)return;
+ $('stage').classList.toggle('stale',blank);if(blank)return;
  shown=r;if(sel>=r.good)sel=null;$('printed').hidden=!r.printed.length;$('printed').textContent=r.printed.join('\n');$('gibo').value=state[kind].gibo;draw()};
 
 // Puts a drawing on the screen. Only these can come from Link, since a recording may be someone else's
-const SVG=/^(svg|g|rect|polyline|text)$/,TAG=/^(div|h3|p|span|button)$/,VALUE=/^(viewBox|points|transform|x|y|width|height)$/;
+const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h3|p|span|button)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/;
 const build=n=>{if(typeof n==='string')return n;const svg=SVG.test(n.tag),e=svg?document.createElementNS('http://www.w3.org/2000/svg',n.tag):el(TAG.test(n.tag)?n.tag:'div');
  if(!/url|image|\\/i.test(n.css))e.style.cssText=n.css;if(+n.line)e.dataset.line=n.line;
- for(let i=0;i<n.values.length;i+=2){const[k,v]=n.values.slice(i,i+2);if(VALUE.test(k))e.setAttribute(k,v);else if(/^(click|frames|seconds)$/.test(k))e.dataset[k]=v}
+ for(let i=0;i<n.values.length;i+=2){const[k,v]=n.values.slice(i,i+2);if(VALUE.test(k))e.setAttribute(k,v);else if(/^(click|frames|seconds|from|until|once|ghost)$/.test(k))e.dataset[k]=v}
  e.append(...n.children.map(build));return e};
 const mover=()=>$('stage').querySelector('[data-frames]'),frames=()=>mover()?.dataset.frames.split(' ')||[];
-const place=()=>{mover()?.setAttribute('transform',`translate(${frames()[moment]})`);$('time').value=moment};
+const once=()=>mover()?.dataset.once;
+const place=()=>{$('stage').querySelectorAll('[data-frames]').forEach(e=>{const all=e.points??=e.dataset.frames.split(' ').map(p=>p.split(',').map(Number)),i=Math.floor(moment),a=all[Math.min(i,all.length-1)],b=all[Math.min(i+1,all.length-1)];
+  e.setAttribute('transform',`translate(${a.map((v,j)=>v+(b[j]-v)*(moment-i))})`)});
+ $('stage').querySelectorAll('[data-from]').forEach(e=>e.style.display=moment>=e.dataset.from&&moment<+e.dataset.until+1?'':'none');
+ $('time').value=moment;$('play').textContent=playing?'Pause':'Play'};
 const draw=()=>{const at=sel??shown.good-1,scroll=$('log').scrollLeft,many=$('log').children.length,since=shown.did[0].time;
  $('stage').replaceChildren(...shown.steps[at].children.map(build));
- // The first path stays behind the new one, to compare
- const path=$('stage').querySelector('polyline');if(path){ghost??=path.cloneNode();const g=ghost.cloneNode();g.classList.add('ghost');path.before(g)}
- $('player').hidden=!mover();$('time').max=frames().length-1;moment=Math.min(moment,Math.max(0,frames().length-1));place();
+ // What it was like before the edits stays behind the new one, to compare
+ const real=[...$('stage').querySelectorAll('[data-ghost]')];if(real[0]){ghost??=real.map(e=>e.cloneNode(true));real[0].before(...ghost.map(e=>{const g=e.cloneNode(true);g.classList.add('ghost');return g}))}
+ $('player').hidden=!mover();$('fresh').hidden=!once();$('time').max=frames().length-1;moment=Math.min(moment,Math.max(0,frames().length-1));place();
  $('log').replaceChildren(...shown.did.map((d,i)=>{if(d.kind==='end')return'';const s=d.time-since,f=el('div','fr'+(i===at?' on':'')+(i>shown.good?' off':'')),b=el('button','go'),m=el('span','mini'),view=el('div');
   const when=!i?'':(s<60?+s.toFixed(1)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h')+' after the start',bad=i===shown.good;
-  view.inert=true;if(i<shown.good)view.append(...shown.steps[i].children.map(build));m.append(view);
-  b.type='button';b.append(el('span','cap',i?d.name:'Start'),el('span','ask'+(bad?' bad':''),bad?'Stopped here':when),m);b.onclick=()=>{if(i<shown.good){sel=i;draw()}};f.append(b);
+  view.inert=true;if(i<shown.good)view.append(...shown.steps[i].children.map(build));m.append(view);const still=shown.steps[i]?.children.length;m.hidden=!still;
+  b.type='button';b.append(el('span','cap',i?d.name:'Start'),el('span','ask'+(bad?' bad':''),bad?'Stopped here':when),m);b.onclick=()=>{if(i>=shown.good)return;if(still){sel=i;draw()}else{playing=false;moment=s/mover().dataset.seconds;place()}};f.append(b);
   if(i){const x=el('button','x','×');x.type='button';x.setAttribute('aria-label','Remove '+d.name);x.onclick=()=>act('remove '+i);f.append(x)}return f}));
  $('log').scrollLeft=shown.error?($('log').children[shown.good]?.offsetLeft??1e5)-$('log').offsetLeft-60:$('log').children.length>many?1e5:scroll};
 
@@ -241,16 +248,23 @@ const draw=()=>{const at=sel??shown.good-1,scroll=$('log').scrollLeft,many=$('lo
 const act=change=>{state[kind].change+=change+'\n';sel=null;run()};
 const step=(what,name)=>{const m=mover();
  // In a drawing that moves it happens at the moment on the slider, halfway to the next one. Otherwise it happens now
- if(m)act(`${what} ${(shown.did[0].time+(Math.min(moment,frames().length-2)+.5)*m.dataset.seconds).toFixed(3)} ${name}`);
+ if(m){if(once()){ghost=null;held=playing=true}act(`${what} ${(shown.did[0].time+(Math.min(Math.floor(moment),Math.max(0,frames().length-2))+.5)*m.dataset.seconds).toFixed(3)} ${name}`)}
  else act((shown&&(sel!=null||shown.error)?`keep ${(sel??shown.good-1)+1}\n`:'')+`${what} ${now()} ${name}`)};
-$('stage').onclick=e=>{const b=e.target.closest('[data-click]');if(b)step('click',b.dataset.click)};
+// A new game waits for the first tap. So does a finished one, but not right away, since you may still be tapping
+const over=()=>once()&&moment>=frames().length-1,renew=()=>{moment=0;playing=false;ghost=null;act('clear all')};
+const press=b=>{if(!b||held)return;if(!over()||busy)step('click',b.dataset.click);else if(performance.now()-ended>500)renew()};
+// In a game that's running, a press counts when it starts. The game holds still until Link has the answer
+$('stage').onpointerdown=e=>{if(once()&&e.button===0)press(e.target.closest('[data-click]'))};
+$('stage').onclick=e=>{if(!once()||!e.detail)press(e.target.closest('[data-click]'))};
 $('poke').onsubmit=e=>{e.preventDefault();step('run',($('line').value.trim()||$('line').placeholder).replace(/\s+/g,' '));$('line').value=''};
 $('roll').onclick=()=>act('seed '+Math.floor(Math.random()*2**31));
 $('reset').onclick=()=>{state[kind]=fresh(kind);go(kind)};
-$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play'};
-$('time').oninput=()=>{moment=+$('time').value;if(playing)$('play').click();place()};
-addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&mover()&&!/TEXTAREA|INPUT|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();$('stage').querySelector('[data-click]')?.click()}});
-let last=0;const loop=time=>{requestAnimationFrame(loop);if(playing&&time-last>24&&mover()){last=time;moment=(moment+1)%frames().length;place()}};
+$('fresh').onclick=()=>{$('fresh').blur();renew()};
+$('play').onclick=()=>{playing=!playing;if(playing&&over())moment=0;place()};
+$('time').oninput=()=>{moment=+$('time').value;playing=false;place()};
+addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&mover()&&!/TEXTAREA|INPUT|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();press($('stage').querySelector('[data-click]'))}});
+let last=0;const loop=time=>{requestAnimationFrame(loop);const by=Math.min(time-last,100)/1000;last=time;if(!playing||held||!mover())return;
+ const end=frames().length-1;moment+=by/mover().dataset.seconds;if(moment>=end){if(once()){moment=end;playing=false;ended=time}else moment=0}place()};
 
 // Editor with numbers that can be dragged
 const text=()=>state[kind].code??'';
@@ -273,7 +287,7 @@ $('stage').onmouseover=e=>hot(e.target.closest('[data-line]')?.dataset.line);$('
 const tabs=(id,names,now,to,look)=>$(id).replaceChildren(...Object.keys(names).map(k=>{const b=el('button',look,names[k]);b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-selected',k===now);b.tabIndex=k===now?0:-1;b.onclick=()=>to(k);return b}));
 for(const id of['kinds','tabs'])$(id).onkeydown=e=>{const by={ArrowRight:1,ArrowLeft:-1}[e.key];if(!by)return;const all=$(id).children,i=([...all].indexOf(e.target)+by+all.length)%all.length;all[i].click();all[i].focus()};
 const pick=t=>{tab=t;tabs('tabs',{link:'Link',words:'How the words are made',recording:'Recording'},tab,pick);for(const i of['link','words','recording'])$(i).hidden=i!==tab};
-const go=k=>{kind=k;sel=shown=ghost=null;moment=0;$('stage').replaceChildren();$('log').replaceChildren();$('printed').hidden=$('player').hidden=true;
+const go=k=>{kind=k;sel=shown=ghost=null;moment=0;playing=true;$('stage').replaceChildren();$('log').replaceChildren();$('printed').hidden=$('player').hidden=true;
  tabs('kinds',Object.fromEntries(Object.entries(ABOUT).map(([k,a])=>[k,a[0]])),kind,go,'ui');[,$('line').placeholder,$('hint').textContent]=ABOUT[k];$('line').value='';$('words').textContent=EXAMPLES[k].words;$('gibo').value=state[k].gibo;pick(tab);paint();run()};
 
 // Saving and opening recordings
@@ -285,6 +299,6 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(f)await load(await f.t
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('gibo').value);say('Copied the recording')}catch{$('gibo').select();say('Press Ctrl+C or ⌘C to copy the selected recording')}};
 window.claude?.use?.('downloads').then(d=>{if(!d)return;$('save').hidden=false;$('save').onclick=()=>d.save({filename:kind+'-gibo.txt',data:$('gibo').value}).catch(()=>say('The download did not start. You can copy the recording instead.'))}).catch(()=>{});
 
-go('page');loop(0);
+go(ABOUT[location.hash.slice(1)]?location.hash.slice(1):'page');loop(0);
 fetch('link.js').then(r=>{if(!r.ok)throw Error('link.js is missing');return r.text()}).then(js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));start();run()}).catch(e=>say('Link could not start here: '+e.message,1));
 }</script></body></html>

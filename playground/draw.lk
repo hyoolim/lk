@@ -8,7 +8,10 @@
 #
 # The parts are separated by tabs. The line is where in the program the
 # element is from. A click attribute says which click pressing it is. An
-# element with frames and seconds moves through a list of places.
+# element with frames and seconds moves through a list of places, and
+# one with from and until is only there between those two places. With
+# once it stops at the end instead of starting over. After an edit, what
+# has ghost is also shown the way it was before.
 Global.Draw := { host |
     looks := Map.new
     show := { args... | host.print(args.map { a | a.toString } ->join('\t') ++ Newline) }
@@ -36,3 +39,7 @@ Global.Draw := { host |
     }
     SCOPE
 }
+
+# Says if the program is being drawn for the last time
+make_drawing := { | is_last := False; SCOPE }
+Global.Drawing := make_drawing()

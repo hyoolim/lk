@@ -1,0 +1,60 @@
+gibo 1
+program bee.lk
+seed 7
+code
+    # Drag a rule and the same flight plays again
+    gravity := 1.0
+    lift := 8
+    speed := 6
+    gap := 130
+    apart := 230
+    
+    bee := player(0, 160)
+    rise := 0
+    passed := 0
+    
+    hedge := { x |
+      low := 30 + random(110)
+      high := low + gap
+      wall(x, 0, 46, low)
+      wall(x, high, 46, 400)
+      right := x + 46
+    
+      hit? := { b |
+        b.x + 12 > x && (b.x - 12 < right) &&
+          (b.y - 9 < low || (b.y + 9 > high))
+      }
+      SCOPE
+    }
+    hedges := 0.to(14).map { i | hedge(320 + i * apart) }
+    
+    on('Flap') { rise = lift }
+    
+    tick {
+      rise -= gravity
+      bee.x += speed
+      bee.y += rise
+    
+      next := hedges.at(passed)
+      next.hit?(bee) || (bee.y < 9) ? { over('Bonk!') }
+      bee.x > (next.right + 12) ? {
+        passed += 1
+        score(passed)
+        passed == hedges.size ? { over('Home with the honey!') }
+      }
+    }
+start 0
+click 0.625 Flap
+click 1.325 Flap
+click 2.075 Flap
+click 2.825 Flap
+click 3.475 Flap
+click 4.175 Flap
+click 4.975 Flap
+click 5.275 Flap
+click 5.575 Flap
+click 6.275 Flap
+click 7.275 Flap
+click 8.025 Flap
+click 8.775 Flap
+end 60

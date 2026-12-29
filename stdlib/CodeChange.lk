@@ -8,8 +8,11 @@ CodeChange.extend {
     # What a program did when it started, to know what came later
     .starts := { asks |
         handlers := Map.new
+        doers := Map.new
         timers := []
-        remember := { of, list |
+        remember := { of, list, actions |
+            doers = Map.new
+            actions.keys.each { k | doers.set!(k, actions.at(k)) }
             handlers = Map.new
             of.keys.each { k | handlers.set!(k, of.at(k)) }
             timers = list.map { t | t }
@@ -50,12 +53,15 @@ CodeChange.extend {
         }
 
         # Functions for clicks and timers can have variables of their own
-        handlers := session.starts.handlers.keys.reject { n |
-            action := base.handlers.at(n)
-            action.nil? || (session.handlers.at(n).nil?) ? True ! {
-                CodeChange.state(session.handlers.at(n), session.program) == CodeChange.state(action, base.program)
+        with_state := { from_start, now, in_base |
+            from_start.keys.reject { n |
+                now.at(n).nil? || (in_base.at(n).nil?) ? True ! {
+                    CodeChange.state([now.at(n).at(0)], session.program) == CodeChange.state([in_base.at(n).at(0)], base.program)
+                }
             }
         }
+        handlers := with_state(session.starts.handlers, session.handlers, base.handlers)
+        doers := with_state(session.starts.doers, session.doers, base.doers)
         timers := []
         0.to(session.starts.timers.size - 1).each { i |
             i < session.starts.timers.size && (i < base.timers.size) ? {
@@ -90,7 +96,8 @@ CodeChange.extend {
         seen := Map.new
         look := { v | CodeChange.find_records(v, session.program, types, seen, changes) }
         old.names.each { n | look(old.get(n)) }
-        old_handlers.keys.each { n | look(old_handlers.at(n)) }
+        old_doers := parts.at(7)
+        [old_handlers, old_doers].each { h | h.keys.each { n | look([h.at(n).at(0)]) } }
         old_timers.each { t | look(t.action) }
         session.waiting.each { a | look(a) }
 
@@ -98,13 +105,18 @@ CodeChange.extend {
         changes.each { c | c.at(0)._become(c.at(1)) }
         plan.moved.each { n | names.has?(n) ? { now.put(n, *[old.get(n)]) } }
 
-        session.starts.remember(session.handlers, session.timers)
-        old_handlers.keys.each { n |
-            is_from_start := CodeChange.same?(old_starts.handlers.at(n), old_handlers.at(n))
-            is_given := session.changes.nil? ? False ! { session.changes.actions.at(n).nil?.not? }
-            is_kept := is_from_start ? { plan.handlers.has?(n) && (is_given.not?) && (session.has?(n)) } ! { is_given.not? || (session.has?(n) ->not?) }
-            is_kept ? { session.handlers.set!(n, old_handlers.at(n)) }
+        session.starts.remember(session.handlers, session.timers, session.doers)
+        keep := { old_ones, at_start, with_state, new_ones |
+            old_ones.keys.each { n |
+                is_from_start := CodeChange.same?(at_start.at(n), old_ones.at(n))
+                is_given := session.changes.nil? ? False ! { session.changes.actions.at(n).nil?.not? }
+                is_there := new_ones.at(n).nil?.not?
+                is_kept := is_from_start ? { with_state.has?(n) && (is_given.not?) && is_there } ! { is_given.not? || (is_there.not?) }
+                is_kept ? { new_ones.set!(n, old_ones.at(n)) }
+            }
         }
+        keep(old_handlers, old_starts.handlers, plan.handlers, session.handlers)
+        keep(old_doers, old_starts.doers, plan.doers, session.doers)
         .carry_timers(plan, old_starts.timers, old_timers, session)
     }
 

@@ -59,7 +59,7 @@ more := lucky.from(2).add('luck').printed % Newline
 # Mistakes
 .test('unknown click', fails { | past.add('tea') }, "shop.lk has no on('tea'). It has: 'buy', 'luck'")
 .test('unknown name', fails { | past.with { prize = 1 } }, 'shop.lk has no prize. It has: price, total')
-.test('not a step', fails { | past.add(5) }, 'add takes the name of a click, a block or a step from a past')
+.test('not a step', fails { | past.add(5) }, 'add takes the name of a click, an Action, a block or a step from a past')
 
 # Comparing
 .test('the same', past.compare(past.with { price = 5 }).same?, True)
@@ -90,5 +90,40 @@ on('late') { writeLine(past.from(2).with { price = 0 } .total) }
 own := Replay.past(Replay.header('shop.lk', asking, 42) ++ "start 100\nclick 101 buy\nclick 102 buy\nclick 103 ask\nclick 104 late\nend 110\n")
 .test('its own past', own.printed, "2\n5\n")
 .test('its own past in a changed one', own.with { price = 6 } .printed, "4\n6\n")
+
+# What someone did, as a record
+shop := "Add := action { what : String, cents : Integer = 5 }
+Remove := action { what : String }
+total := 0
+on(Add) { a | total += a.cents; writeLine(a.what, ' ', total) }
+on('clear') { total = 0 }
+"
+acts := "start 100\ndo 101 Add {\"what\":\"Tea\",\"cents\":450}\nclick 102 clear\ndo 103 Add {\"what\":\"Pie\"}\nend 110\n"
+did := Replay.past(Replay.header('shop.lk', shop, 42) ++ acts)
+.test('an action', did.at(1).total, 450)
+.test('the default of a field', did.total, 5)
+.test('without a click', did.without('clear').total, 455)
+.test('without a type of action', did.without(did.Add).total, 0)
+.test('without its name', did.without('Add').total, 0)
+.test('add an action', did.add(did.Add { what = 'Jam', cents = 10 }).total, 15)
+Add := action { what : String, cents : Integer }
+.test('add one that was made elsewhere', did.add(Add { what = 'Jam', cents = 1 }).total, 6)
+.test('another on for an action', did.from(2).with { on(Add) { a | total -= 1 } } .total, -1)
+.test('another default', did.with_code(shop.replace('= 5', '= 7')).total, 7)
+.test('nothing listens', did.with_code(shop.replace('on(Add)', 'on(Remove)')).missed, [1, 3])
+.test('unknown action', fails { | did.add(did.Remove { what = 'Tea' }) }, "shop.lk has no on(Remove). It has: 'clear', Add")
+.test('not an action', fails { | did.with { on(5) { } } }, 'on needs the name of a click or a type made with action')
+
+# What the world replied belongs to a question
+.test('kinds', [did.Add.is?(Action), did.Add { what = 'a' } .is?(Input), Web.Reply { } .is?(Answer), Web.Reply { } .is?(Action)], [True, True, True, False])
+.test('add an answer', fails { | did.add(Web.Reply { }) },
+    'Cannot add an Answer, since the program did not ask for it. Use suppose to say what a request gets')
+web := "got := ''\non('ask') { fetch('https://x.com') { r | got = r.body } }\n"
+asked := Replay.past("gibo 1\nprogram web.lk\nseed 7\nweb https://x.com\ncode\n" ++ Replay.prefix('    ', web) ++
+    "start 100\nclick 101 ask\nask 1 GET https://x.com\nreply 103 1 200\n    \n    tea\nend 110\n")
+.test('an answer', asked.got, 'tea')
+.test('which steps', asked.steps.map { s | s.answer? }, [False, True])
+.test('leave out an answer', fails { | asked.without(2) }, 'Step 2 is an Answer, so it cannot be left out by itself. Leave out the step that asked for it')
+.test('leave out the question', asked.without(1).got, '')
 .finish
 }

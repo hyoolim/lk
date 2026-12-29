@@ -25,6 +25,9 @@ Replay.extend {
     # What if some of it was different? See Past.changes
     .start += { seed : Integer, time : Number, code : String, out : Function, language : Function, web : Scope?, changes : Scope? |
         handlers := Map.new
+
+        # The same for actions, by the name of their type
+        doers := Map.new
         timers := []
         values := Map.new
         clicks := 0
@@ -63,6 +66,14 @@ Replay.extend {
             on := { name : String, action : Function |
                 changed := changes.nil? ? Nil ! { changes.actions.at(name) }
                 handlers.set!(name.clone, changed.nil? ? [action] ! { [Mirror.move_with(changed.at(0), program)] })
+                Nil
+            }
+
+            # For a type made with action, which the block gets one of
+            on += { kind : Object, action : Function |
+                Replay.action_type?(kind) ? Nil ! { raise('on needs the name of a click or a type made with action') }
+                changed := changes.nil? ? Nil ! { changes.actions.at(kind._CLASS) }
+                doers.set!(kind._CLASS, changed.nil? ? [action, kind] ! { [Mirror.move_with(changed.at(0), program), kind] })
                 Nil
             }
             every := { seconds : Number, action : Function |
@@ -184,10 +195,22 @@ Replay.extend {
         }
 
         names := { | handlers.keys.sort }
+        actions := { | doers.keys.sort }
         has? := { name | handlers.at(name).nil? ->not? }
 
         # A click such as remove=12 calls on('remove') with '12'
         knows? := { name | has?(name) || has?(Replay.split(name).at(0)) }
+
+        # An action is written as its name and its fields in JSON
+        knows_action? := { text | doers.at(Replay.word(text)).nil?.not? }
+        read_action := { text |
+            name := Replay.word(text)
+            knows_action?(text) ? Nil ! { raise('on(' ++ name ++ ') is gone') }
+
+            # Its type may have changed since the on
+            type := [Mirror.of(program).get(name)]
+            JSON.read(text.offset(name.size + 1), Replay.action_type?(type.at(0)) ? { type.at(0) } ! { doers.at(name).at(1) })
+        }
         done := { |
             give_early()
             is_finishing = True
@@ -248,6 +271,20 @@ Replay.extend {
             done()
         }
 
+        # Something that someone did, as a record of a type made with
+        # action or as text
+        act := { what, at |
+            wait(at)
+            text := what.is?(String) ? { what } ! { Replay.action_text(what) }
+            begin('do', text, at)
+            clicks += 1
+            generator.init!(seed + clicks)
+            value := read_action(text)
+            action := doers.at(Replay.word(text)).at(0)
+            action(value)
+            done()
+        }
+
         # A step that doesn't do anything. It still counts, so the ones
         # after it keep their random numbers
         skip := { s | skip(s, True) }
@@ -255,7 +292,7 @@ Replay.extend {
             wait(s.time)
             begin(s.kind, s.name, s.time)
             s.lines.each { l | doing.lines.push!(l) }
-            counts && (s.kind == 'click' || (s.kind == 'run')) ? { clicks += 1 }
+            counts && (['click', 'do', 'run'].has?(s.kind)) ? { clicks += 1 }
             done()
         }
 
@@ -342,7 +379,7 @@ Replay.extend {
         # with another start that keep the value they have by now
         rework := { text, with_changes |
             plan := CodeChange.plan(session, fresh(code, changes), fresh(text, with_changes))
-            parts := [code, changes, handlers, timers, starts, program, finish.at(0)]
+            parts := [code, changes, handlers, timers, starts, program, finish.at(0), doers]
             now_time := time
             variables := CodeChange.no_variables
             Mirror.of(program).swap(variables)
@@ -354,6 +391,7 @@ Replay.extend {
                 code = text
                 changes = with_changes
                 handlers = Map.new
+                doers = Map.new
                 timers = []
                 time = start_time
                 finish.set!(0, first_finish.at(0))
@@ -374,6 +412,7 @@ Replay.extend {
                 starts = parts.at(4)
                 program = parts.at(5)
                 finish.set!(0, parts.at(6))
+                doers = parts.at(7)
                 raise(error)
             }
             plan.kept.each { n | kept.has?(n) ? Nil ! { kept.push!(n) } }
@@ -383,6 +422,7 @@ Replay.extend {
         # Does what a step of a recording says, except for the start
         step := { s |
             s.kind == 'click' ? { click(s.name, s.time) }
+            s.kind == 'do' ? { act(s.name, s.time) }
             s.kind == 'enter' ? { enter(s.name, s.time) }
             s.kind == 'run' ? { run(s.name, s.time) }
             s.kind == 'code' ? { change(s.block, s.time) }
@@ -399,7 +439,7 @@ Replay.extend {
         run_program := { | Link.parse('_begin(SCOPE); ' ++ code).in(Scope.sealed(all, Core)) }
         run_program()
         starts = CodeChange.starts(doing.asks.map { a | a })
-        starts.remember(handlers, timers)
+        starts.remember(handlers, timers, doers)
 
         # What the program defined
         own_names := { | Mirror.of(program).names.sort }
@@ -435,8 +475,21 @@ Replay.extend {
     # Returns what's wrong with a click that the program doesn't know.
     .unknown := { program, session, name |
         names := session.names
-        program ++ " has no on('" ++ name ++ "'). It has: " ++
-            (names.size == 0 ? 'none' ! { names.map { n | "'" ++ n ++ "'" } ->join(', ') })
+        known := names.map { n | "'" ++ n ++ "'" } ++ session.actions
+        program ++ " has no on(" ++ name.toCode ++ "). It has: " ++ (known.size == 0 ? 'none' ! { known.join(', ') })
+    }
+
+    .unknown_action := { program, session, text |
+        .unknown(program, session, 'X').replace("on('X')", 'on(' ++ .word(text) ++ ')')
+    }
+    .action_type? := { kind |
+        kind.nil? || (kind.is?(Function)) || (kind.is?(Scope)) ? False ! {
+            kind.is?(Record) ? { kind._type? && (kind.is?(Action)) } ! False
+        }
+    }
+    .action_text := { value |
+        value.is?(Record) && (value.is?(Action)) ? Nil ! { raise('Only something of a type made with action can be done') }
+        value.parent._CLASS ++ ' ' ++ JSON.write(value)
     }
 
     # Calls the block and returns the error in it with the line of the
@@ -547,6 +600,7 @@ Replay.extend {
         }
         read += { kind : 'start', rest | in_code = False; add(kind, rest) }
         read += { kind : 'click', rest | last_step(); add(kind, rest) }
+        read += { kind : 'do', rest | last_step(); add(kind, rest) }
         read += { kind : 'enter', rest | last_step(); add(kind, rest) }
         read += { kind : 'run', rest | last_step(); add(kind, rest) }
         read += { kind : 'web', rest | sites.push!(rest) }
@@ -720,9 +774,10 @@ Replay.extend {
                 step.kind == 'click' ? {
                     is_unknown = (session.knows?(step.name) ->not?)
                 }
+                step.kind == 'do' ? { is_unknown = (session.knows_action?(step.name) ->not?) }
                 is_unknown ? Nil ! { step.kind == 'code' && (is_same.not?) ? { session.skip(step) } ! { session.step(step) } }
             }
-            is_unknown ? { return(stopped ++ Replay.unknown(program, session, step.name)) }
+            is_unknown ? { return(stopped ++ (step.kind == 'do' ? { Replay.unknown_action(program, session, step.name) } ! { Replay.unknown(program, session, step.name) })) }
 
             missing.nil? ? Nil ! { return(stopped ++ Replay.not_saved(program, missing, web)) }
 
@@ -865,10 +920,16 @@ Replay.extend {
             access.nil? ? Nil ! { name = access.hide(name) }
             take_code()
             name.size == 0 ? Nil ! {
-                session.knows?(name) ->not? ? { terminal.say(Replay.unknown(program, session, name)) } ! {
+                session.knows_action?(name) && (name.has?(' {')) ? {
+                    problem := Replay.attempt { session.read_action(name) }
+                    problem.nil? ->not? ? { terminal.say(problem) } ! {
+                        time = Replay.time
+                        run(Replay.title('do', name, time)) { session.act(name, time) }
+                    }
+                } ! { session.knows?(name) ->not? ? { terminal.say(Replay.unknown(program, session, name)) } ! {
                     time = Replay.time
                     run(Replay.title('click', name, time)) { session.click(name, time) }
-                }
+                } }
             }
         }
         web.nil? ? Nil ! {
@@ -900,7 +961,7 @@ Replay.extend {
 
         terminal := .terminal
         error = .again(recording, program, code, { text | terminal.write(text) }) { step |
-            step.kind == 'click' || (step.kind == 'run') ? { terminal.say('[' ++ step.name ++ ']') }
+            ['click', 'do', 'run'].has?(step.kind) ? { terminal.say('[' ++ step.name ++ ']') }
             step.kind == 'code' && (code == recording.code) ? { terminal.say('[changed code]') }
             step.kind == 'reply' ? { terminal.say('[reply ' ++ step.name ++ ']') }
         }

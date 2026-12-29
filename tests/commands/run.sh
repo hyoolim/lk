@@ -71,6 +71,21 @@ check 'replay an edit' 0 replay edit.gibo
 cmp -s live out || fail 'replay an edit: printed something else'
 has '$23' out
 
+# Actions are typed as their name and JSON
+cat >notes.lk <<'EOF'
+Note := action { text : String, size : Integer = 1 }
+total := 0
+on(Note) { n | total += n.size; writeLine(n.text, ' ', total) }
+EOF
+printf 'Note {"text": "tea", "size": 4}\nNote {"size": 4}\nNote {"text": "pie"}\nWord {"text": "x"}\n' | "$lk" -l "$lib" record notes.lk >live 2>err || fail 'record an action'
+name='record an action'
+has 'pie 5' live
+has 'Note needs text' err
+has "notes.lk has no on('Word" err
+has ' Note {"text": "tea", "size": 4}' notes.gibo
+check 'replay an action' 0 replay notes.gibo
+cmp -s live out || fail 'replay an action: printed something else'
+
 # A click is saved before it runs, even if Link is killed during it
 printf 'hang\n' | "$lk" -l "$lib" record endless.lk >out 2>err &
 pid=$!

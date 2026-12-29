@@ -49,6 +49,12 @@ Past.extend {
         text : String = ''
         left_out : Boolean = False
     }
+    .Step.extend {
+
+        # Whether it's what someone did, or what the world replied
+        .action? := { | ['click', 'do', 'enter', 'run'].has?(.kind) }
+        .answer? := { | .kind == 'reply' }
+    }
 
     # A program asking about its own past, which has the same question in
     # it, and so on. This is how many runs one step can need, since
@@ -271,6 +277,7 @@ Past.extend {
         first.error.nil? ? Nil ! { raise(.stopped_text(source, start, first)) }
         names := first.names
         clicks := first.clicks
+        doers := first.doers
         values := []
         actions := []
         steps := .steps(source, plan)
@@ -281,7 +288,13 @@ Past.extend {
                 Past.replace(values, name, [name, [Past.plain?(value) ? { Past.copy(value) } ! value], key])
                 value
             }
-            on := { name : String, action : Function |
+            on := { kind : Object, action : Function |
+                Replay.action_type?(kind) ? Nil ! { raise('on needs the name of a click or a type made with action') }
+                doers.has?(kind._CLASS) ? Nil ! { raise('There was no on(' ++ kind._CLASS ++ ')') }
+                Past.replace(actions, kind._CLASS, [kind._CLASS, [action], source.next_id])
+                Nil
+            }
+            on += { name : String, action : Function |
                 clicks.has?(name) || (steps.any? { s | s.kind == 'click' && (Replay.split(s.name).at(0) == name || (s.name == name)) }) ? Nil ! {
                     raise("There was no on('" ++ name ++ "') and no click with that name")
                 }
@@ -315,8 +328,10 @@ Past.extend {
         step := Nil
         what.is?(Function) ? { block = [what]; step = Replay.step('run', 'a block', time) } ! {
             what.is?(String) ? { step = Replay.step('click', what, time) } ! {
-                what.is?(Past.Step) ? Nil ! { raise('add takes the name of a click, a block or a step from a past') }
-                ['click', 'enter', 'run', 'code'].has?(what.kind) ? Nil ! { raise('Cannot add a ' ++ what.kind) }
+                what.is?(Answer) ? { raise('Cannot add an Answer, since the program did not ask for it. Use suppose to say what a request gets') }
+                what.is?(Action) ? { step = Replay.step('do', Replay.action_text(what), time) } ! {
+                what.is?(Past.Step) ? Nil ! { raise('add takes the name of a click, an Action, a block or a step from a past') }
+                what.answer? ? { raise('Cannot add an Answer, since the program did not ask for it. Use suppose to say what a request gets') }
                 number <= plan.stop ? { raise('This step has a time of its own, so add it without from') }
                 time = what.time
                 time < steps.at(0).time ? { raise('This step is from before the start') }
@@ -324,9 +339,10 @@ Past.extend {
                 Replay.code_lines(what.text).each { l | step.lines.push!(l) }
                 number = 1
                 while(number <= plan.stop ? { steps.at(number).time <= time } ! False) { number += 1 }
+                }
             }
         }
-        step.kind == 'click' ? { .check_click(source, plan, number, step.name) }
+        ['click', 'do'].has?(step.kind) ? { .check_click(source, plan, number, step.kind, step.name) }
         id := block.nil? ? { Replay.step_text(step) } ! { 'id ' ++ source.next_id }
         same := plan.added.keep { a | a.at(3).startsWith(id) }.size
         shift := { n, from | n >= from ? { n + 1 } ! n }
@@ -340,28 +356,39 @@ Past.extend {
             added = added.sort { a, b | a.at(0) <=> b.at(0) }
         }
     }
-    .check_click := { source, plan, number, name |
+    .check_click := { source, plan, number, kind, name |
         done := .outcome(source, plan.with {
             stop = number - 1; until = Nil; is_before = False; edits = plan.edits.keep { e | e.at(0) < number }
         })
-        done.error.nil? && (done.gap.nil?) && (done.clicks.has?(name) ->not?) && (done.clicks.has?(Replay.split(name).at(0)) ->not?) ? {
-            of := { names | SCOPE }
-            raise(Replay.unknown(source.program, of(done.clicks), name))
+        of := { names, actions | SCOPE }
+        known := of(done.clicks, done.doers)
+        done.error.nil? && (done.gap.nil?) ? {
+            kind == 'do' ? {
+                done.doers.has?(Replay.word(name)) ? Nil ! { raise(Replay.unknown_action(source.program, known, name)) }
+            } ! {
+                done.clicks.has?(name) || (done.clicks.has?(Replay.split(name).at(0))) ? Nil ! { raise(Replay.unknown(source.program, known, name)) }
+            }
         }
     }
     .leaving_out := { source, plan, which |
+        name := which.is?(String) || (which.is?(Number)) ? which ! { Replay.action_type?(which) ? { which._CLASS } ! { raise('without takes the name of a click, the number of a step or a type made with action') } }
         skipped := plan.skipped.map { n | n }
         found := False
         steps := .steps(source, plan)
         plan.stop == 0 ? Nil ! 1.to(plan.stop).each { i |
             s := steps.at(i)
-            fits := which.is?(Number) ? { i == which && (s.kind != 'reply') } ! { s.kind == 'click' && (s.name == which || (Replay.split(s.name).at(0) == which)) }
+            which.is?(Number) && (i == which) && (s.kind == 'reply') ? {
+                raise('Step ' ++ i.toString ++ ' is an Answer, so it cannot be left out by itself. Leave out the step that asked for it')
+            }
+            fits := which.is?(Number) ? { i == which && (s.kind != 'reply') } ! {
+                s.kind == 'click' && (s.name == name || (Replay.split(s.name).at(0) == name)) || (s.kind == 'do' && (Replay.word(s.name) == name))
+            }
             fits ? {
                 found = True
                 skipped.has?(i) ? Nil ! { skipped.push!(i) }
             }
         }
-        found ? Nil ! { raise('There was no click ' ++ (which.is?(Number) ? { which.toString } ! { "'" ++ which ++ "'" })) }
+        found ? Nil ! { raise('There was no ' ++ (which.is?(Number) ? 'step ' ! { which.is?(String) ? 'click ' ! '' }) ++ name.toCode.replace("'", which.is?(String) ? "'" ! '')) }
         plan.with { skipped = skipped.sort }
     }
     .plan_as_of := { source, plan, time |
@@ -410,6 +437,7 @@ Past.extend {
         printed := done.printed
         names := done.session.nil? ? [] ! { .program_names(done.session) }
         clicks := done.session.nil? ? [] ! { done.session.names }
+        doers := done.session.nil? ? [] ! { done.session.actions }
         values := Map.new
         names.each { n |
             v := [Mirror.of(done.session.program).get(n)]
@@ -501,7 +529,7 @@ Past.extend {
                 extra := plan.added.size == 0 ? Nil ! { plan.added.find { a | a.at(0) == i } }
                 do_part(i, 'timers') { | session.wait(s.time); edit(i) }
                 do_part(i, 'step') { |
-                    is_gone := s.kind == 'click' ? { session.knows?(s.name) ->not? } ! False
+                    is_gone := s.kind == 'click' ? { session.knows?(s.name) ->not? } ! { s.kind == 'do' ? { session.knows_action?(s.name) ->not? } ! False }
                     is_gone ? { missed.push!(i) }
                     is_gone || (plan.skipped.has?(i)) || (s.kind == 'code' && now.is_fixed) ? { session.skip(s, extra.nil?) } ! {
                         extra.nil? ? { session.step(s) } ! { session.extra(s, Past.number_of(plan, extra), extra.at(2)) }

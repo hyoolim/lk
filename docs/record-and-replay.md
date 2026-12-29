@@ -4,6 +4,7 @@ Link can save everything that reaches a program from outside, and run it again w
 
 - [From the command line](#from-the-command-line)
 - [Words in a recorded program](#words-in-a-recorded-program)
+- [Actions](#actions)
 - [Web requests](#web-requests)
 - [What makes a replay the same](#what-makes-a-replay-the-same)
 - [The recording](#the-recording)
@@ -46,12 +47,35 @@ The program runs in a [sealed world](scopes.md#sealed-worlds) with `Core` and th
 | --- | --- |
 | `on('name') { ... }` | What to do for a click. A second `on` for the same name replaces the first |
 | `on('name') { text \| ... }` | For a click with text, such as `remove=12`, which passes `'12'` |
+| `on(Type) { value \| ... }` | What to do for an [action](#actions) |
 | `every(seconds) { ... }` | What to do again and again |
 | `now` | When the current step happened, in seconds. It doesn't change during a step |
 | `random(limit)` | A whole number from 0 up to, but not including, the limit |
 | `write(...)`, `writeLine(...)` | Print |
 
 There's nothing else, so the program can't read a file or ask for the real time.
+
+## Actions
+
+A click only has a name. An action says what someone meant by it, as a record. Declare its type with `action`, which works like [`type`](types.md#records):
+
+```
+Add := action { what : String, cents : Integer }
+total := 0
+
+on(Add) { a | total += a.cents; writeLine(a.what, ': ', total) }
+```
+
+While recording, type its name and the fields in JSON, such as `Add {"what": "Tea", "cents": 450}`. The recording has the same line, so it still makes sense if the page or the buttons change. If the type gets a new field later, old actions get its default.
+
+Everything that reaches a program from outside is an `Input`. There are two kinds:
+
+| Kind | What it is | In a changed [past](#a-past-as-a-value) |
+| --- | --- | --- |
+| `Action` | What someone chose to do | Can be left out or added |
+| `Answer` | What the world replied to something the program asked, such as a `Web.Reply` | Stays with its question. If the program asks something new, there's none |
+
+`value.is?(Input)`, `is?(Action)` and `is?(Answer)` tell which one it is. The time and random numbers aren't values of their own. They follow from the time of a step and the seed, which the recording has.
 
 ## Web requests
 
@@ -185,6 +209,7 @@ end 1798505322.508681
 | `code` | The program follows, indented by four spaces |
 | `start time` | The start of the program |
 | `click time name` | A click |
+| `do time Type {...}` | An [action](#actions), with its fields in JSON |
 | `enter time name=value` | Something typed or picked. Used by apps |
 | `run time code` | A line of code that ran inside the program. Used by the playground |
 | `code time` | Other code from there on, indented by four spaces |
@@ -263,7 +288,9 @@ run.from(2).add { total = 100 } .total          # => 110
 | Changes what happened | |
 | --- | --- |
 | `without(name)`, `without(number)` | Leaves out every click with that name, or one step |
+| `without(run.Add)` | Leaves out every action of a type |
 | `add(name)` | One more click |
+| `add(run.Add { ... })` | One more action |
 | `add { ... }` | One more step, which runs the block in the program |
 | `add(step)` | A step from the `steps` of another past, at its own time |
 
@@ -275,7 +302,7 @@ A step that's added moves the numbers of the ones after it, but not their random
 | --- | --- |
 | `at(number)`, `as_of(time)` | The same past after that step, or at that time |
 | `get(name)`, `names` | A variable, for names that a past uses itself, and the names of all of them |
-| `steps`, `size` | The steps, and how many there are |
+| `steps`, `size` | The steps, and how many there are. Each has `kind`, `name`, `time`, `action?` and `answer?` |
 | `printed` | What it printed |
 | `compare(other)` | What each step did differently |
 | `kept` | Variables with another start that kept their value, since steps had changed them |
@@ -308,6 +335,7 @@ session.has?('down')        # => False
 | Name | What it does |
 | --- | --- |
 | `click(name, time)` | A click. Runs the timers before it first |
+| `act(value, time)` | An [action](#actions), as a record or as text |
 | `enter(text, time)` | Something like `'amount=4.50'` |
 | `run(code, time)` | Runs code inside the program |
 | `change(code, time)` | Goes on with other code |

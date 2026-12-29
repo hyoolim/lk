@@ -111,6 +111,18 @@ session.change(asks.replace('com/a', 'com/b'), 103)
 .test('another request is sent', sent, ['https://x.com/a', 'https://x.com/b'])
 .test('the first reply still counts', session.host.get('got'), 'new a')
 
+# Actions
+notes := "Note := action { text : String }
+all := []
+on(Note) { n | all.push!(n) }
+"
+session = started(notes) { t | Nil }
+session.act('Note {"text":"a"}', 101)
+session.change(notes.replace('text : String', "text : String, size : Integer = 3"), 102)
+session.act('Note {"text":"b"}', 103)
+.test('actions get the new type', session.host.get('all').map { n | n.size }, [3, 3])
+.test('gone', fails { | session.act('Word {"text":"b"}', 104) }, 'on(Word) is gone')
+
 # In a recording
 text := Replay.header('shop.lk', shop, 1) ++ "start 100\nclick 101 buy\n> 5\n" ++ Replay.code(dear, 102) ++ "click 103 buy\n> 14\nend 104\n"
 recording := Replay.parse(text)

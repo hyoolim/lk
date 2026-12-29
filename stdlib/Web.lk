@@ -22,6 +22,7 @@ Web.extend {
 
     # A status is 0 if there was no answer, and problem says why
     .Reply := type { status : Integer = 0, headers : List = [], body : String = '', problem : String? }
+    .Reply.also(Answer)
     .Reply.extend {
 
         # Returns true if the server did what it was asked to

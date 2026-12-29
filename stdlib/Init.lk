@@ -776,6 +776,24 @@ Record.extend {
     }
 }
 
+# Input
+# What reaches a program from outside. It can't be worked out again, so
+# it's what a recording has to keep. There are two kinds:
+#
+# An Action is what someone chose to do. It can be left out or added to
+# see what would have happened. An Answer is what the world replied to
+# something the program asked, so it only makes sense with the question.
+Global.Input := Object.with { }
+Global.Action := Object.with { }
+Global.Answer := Object.with { }
+Action.also(Input)
+Answer.also(Input)
+
+# Makes the type of an Action, like type does for others
+Core.extend {
+    .action := { fields : Function | made := type(fields); made.also(Action); made }
+}
+
 # Secret
 # Stands for a password or token, without having its value. So it can be
 # printed, saved and put into text anywhere, and only whoever sends it
@@ -989,6 +1007,9 @@ Core.extend {
     .Range := Range
     .Record := Record
     .Secret := Secret
+    .Input := Input
+    .Action := Action
+    .Answer := Answer
     .Sequence := Sequence
     .Set := Set
     .String := String

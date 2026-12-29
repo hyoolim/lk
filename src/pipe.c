@@ -16,10 +16,13 @@ void lk_pipe_close(lk_obj_t *self) {
     lk_cptr_t *cptr = LK_CPTR(lk_obj_get_value_by_cstr(self, "fd"));
 
     if (cptr != NULL && cptr->ptr != NULL) {
-        if (pclose((FILE *)cptr->ptr) != 0)
-            lk_vm_raise_errno(VM);
+        FILE *fd = cptr->ptr;
 
+        // It's closed even if that fails, and can't be closed again
         cptr->ptr = NULL;
+
+        if (pclose(fd) != 0)
+            lk_vm_raise_errno(VM);
     }
 }
 

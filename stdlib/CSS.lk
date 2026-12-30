@@ -35,7 +35,7 @@ css.extend {
     each_row := { table, block |
         (table % Newline).each { line |
             at := line.find(' = ', 0)
-            if (!at.nil?) { block(words_in(line.at(0, at)), line.offset(at + 3)) }
+            if(!at.nil?) { block(words_in(line.at(0, at)), line.offset(at + 3)) }
         }
     }
     by_name := { table |
@@ -51,7 +51,7 @@ css.extend {
         map := Map.new
         (table % Newline).each { line |
             at := line.find(' = ', 0)
-            if (!at.nil?) { map.set!(line.at(0, at).trim, line.offset(at + 3)) }
+            if(!at.nil?) { map.set!(line.at(0, at).trim, line.offset(at + 3)) }
         }
         map
     }
@@ -112,9 +112,9 @@ css.extend {
             table := n.startsWith('<') ? type_rules ! all_property_rules
             name := n.startsWith('<') ? { n.at(1, n.size - 2) } ! n
             rule := table.at(name)
-            if (rule.nil?) { raise('MDN has no rule for ' ++ n) }
+            if(rule.nil?) { raise('MDN has no rule for ' ++ n) }
             changed := how(rule)
-            if (changed == rule) { raise('The rule for ' ++ n ++ ' is already ' ++ rule) }
+            if(changed == rule) { raise('The rule for ' ++ n ++ ' is already ' ++ rule) }
             table.set!(name, changed)
         }
     }
@@ -193,7 +193,7 @@ css.extend {
     # It used to reset the gaps, and doesn't anymore
     longhands.set!('grid', 'grid-template-rows grid-template-columns grid-template-areas grid-auto-rows grid-auto-columns grid-auto-flow')
     property_rules := Map.new
-    all_property_rules.keys.each { n | if (!has(left_out, n)) { property_rules.set!(n, all_property_rules.at(n)) } }
+    all_property_rules.keys.each { n | if(!has(left_out, n)) { property_rules.set!(n, all_property_rules.at(n)) } }
 
     # When a part of a style counts. The word for it has _ for a hyphen.
     states := '
@@ -268,7 +268,7 @@ css.extend {
     # <'column-height'>. Its rule goes there instead.
     spelled_out := { rule |
         at := rule.find("<'", 0)
-        if (at.nil?) { return(rule) }
+        if(at.nil?) { return(rule) }
         end := rule.find("'>", at)
         name := rule.at(at + 2, end - at - 2)
         rest := spelled_out(rule.offset(end + 2))
@@ -304,7 +304,7 @@ css.extend {
     # The name for a word, remembered since this is needed all the time
     hyphenated := Map.new
     hyphenate := { word |
-        if (hyphenated.at(word).nil?) { hyphenated.set!(word.clone, word.replace('_', '-')) }
+        if(hyphenated.at(word).nil?) { hyphenated.set!(word.clone, word.replace('_', '-')) }
         hyphenated.at(word)
     }
     word_for := { name | name.replace('-', '_') }
@@ -333,7 +333,7 @@ css.extend {
         .get := { i | .list.at(i) }
         .place := { i | i < .list.size ? { .list.at(i).at } ! { .end } }
         .is_mark := { i, text |
-            if (i < 0 || (i >= .list.size)) {
+            if(i < 0 || (i >= .list.size)) {
                 False
             } else {
                 p := .list.at(i)
@@ -358,24 +358,24 @@ css.extend {
     # Where a number that starts here ends, or Nil if it's not one
     number_end := { text, from |
         at := from
-        if (at < text.size) { if (signs.has?(text.at(at))) { at += 1 } }
+        if(at < text.size) { if(signs.has?(text.at(at))) { at += 1 } }
         start := at
         at = end_of(text, not_digits, at)
         has_digits := at > start
-        if (at + 1 < text.size) {
-            if (text.at(at) == 0c.) {
-                if (digits.has?(text.at(at + 1))) {
+        if(at + 1 < text.size) {
+            if(text.at(at) == 0c.) {
+                if(digits.has?(text.at(at + 1))) {
                     at = end_of(text, not_digits, at + 1)
                     has_digits = True
                 }
             }
         }
-        if (!has_digits) { return(Nil) }
-        if (at + 1 < text.size) {
-            if (text.at(at) == 0ce || (text.at(at) == 0cE)) {
+        if(!has_digits) { return(Nil) }
+        if(at + 1 < text.size) {
+            if(text.at(at) == 0ce || (text.at(at) == 0cE)) {
                 e := signs.has?(text.at(at + 1)) ? { at + 2 } ! { at + 1 }
                 last := end_of(text, not_digits, e)
-                if (last > e) { at = last }
+                if(last > e) { at = last }
             }
         }
         at
@@ -396,39 +396,39 @@ css.extend {
             }
             loop {
                 next := text.find(not_spaces, at)
-                if (next.nil?) { at = text.size; break }
-                if (next > at) { after_space = True }
+                if(next.nil?) { at = text.size; break }
+                if(next > at) { after_space = True }
                 at = next
                 c := text.at(at)
-                if (c == 0c)) {
-                    if (!closing) { wrong_part('has a ) without a ( in front') }
+                if(c == 0c)) {
+                    if(!closing) { wrong_part('has a ) without a ( in front') }
                     parts.end = at
                     at += 1
                     return(parts)
                 }
-                if (c == 0c" || (c == 0c')) {
+                if(c == 0c" || (c == 0c')) {
                     read_string(c, @add)
-                } else if (c == 0c() {
+                } else if(c == 0c() {
                     p := add('function', at, at + 1)
                     p.name = ''
                     finish_function(p)
-                } else if (c == 0c#) {
+                } else if(c == 0c#) {
                     add('hash', at, end_of(text, not_name, at + 1))
                 } else {
                     last := number_end(text, at)
-                    if (!last.nil?) {
+                    if(!last.nil?) {
                         read_number(last, @add)
                     } else {
                         last = end_of(text, not_name, at)
-                        if (c == 0c- && (last == (at + 1)) || (last == at)) {
-                            if (marks.has?(c)) {
+                        if(c == 0c- && (last == (at + 1)) || (last == at)) {
+                            if(marks.has?(c)) {
                                 add('mark', at, at + 1)
                             } else {
                                 wrong_part('cannot have ' ++ c.toString ++ ' in it')
                             }
                         } else {
                             is_function := last < text.size ? { text.at(last) == 0c( } ! False
-                            if (is_function) {
+                            if(is_function) {
                                 p := add('function', at, last + 1)
                                 p.name = p.text.at(0, p.text.size - 1).lc
                                 p.name == 'url' ? { read_url(p) } ! { finish_function(p) }
@@ -439,21 +439,21 @@ css.extend {
                     }
                 }
             }
-            if (closing) { wrong_part('needs a ) after ' ++ text.offset(start)) }
+            if(closing) { wrong_part('needs a ) after ' ++ text.offset(start)) }
             parts
         }
         read_string := { quote, add |
             to := text.find(quote, at + 1)
             loop {
-                if (to.nil?) { wrong_part('has a quote without another one at the end') }
+                if(to.nil?) { wrong_part('has a quote without another one at the end') }
 
                 # One that's after a backslash doesn't count, unless that
                 # belongs to another backslash
                 first := to
                 while(text.at(first - 1) == 0c\\) { first -= 1 }
-                if ((to - first) % 2 == 1) { to = text.find(quote, to + 1) } else { break }
+                if((to - first) % 2 == 1) { to = text.find(quote, to + 1) } else { break }
             }
-            if (!text.at(at, to - at).find(Newline, 0).nil?) { wrong_part('cannot have a new line in quotes') }
+            if(!text.at(at, to - at).find(Newline, 0).nil?) { wrong_part('cannot have a new line in quotes') }
             add('string', at, to + 1)
         }
         finish_function := { p |
@@ -466,13 +466,13 @@ css.extend {
         read_url := { p |
             first := text.find(not_spaces, at)
             is_quoted := first.nil? ? False ! { text.at(first) == 0c" || (text.at(first) == 0c') }
-            if (is_quoted) {
+            if(is_quoted) {
                 finish_function(p)
             } else {
                 to := text.find(')', at)
-                if (to.nil?) { wrong_part('needs a ) after ' ++ p.text) }
+                if(to.nil?) { wrong_part('needs a ) after ' ++ p.text) }
                 inner := text.at(at, to - at).trim
-                if (!inner.find(CharacterSet.new(' \n\r\t"\'(\\\\'), 0).nil?) {
+                if(!inner.find(CharacterSet.new(' \n\r\t"\'(\\\\'), 0).nil?) {
                     wrong_part('needs quotes around the address in url()')
                 }
                 at = to + 1
@@ -484,14 +484,14 @@ css.extend {
             unit_end := last < text.size ? { text.at(last) == 0c% ? { last + 1 } ! { end_of(text, not_name, last) } } ! last
             unit := text.at(last, unit_end - last).lc
             kind := unit_end == last ? 'number' ! { unit == '%' ? 'percentage' ! 'dimension' }
-            if (kind == 'dimension' && (has(kind_of_unit, unit).not?)) {
+            if(kind == 'dimension' && (has(kind_of_unit, unit).not?)) {
                 wrong_part('has the unknown unit ' ++ unit ++ or_similar(unit, kind_of_unit.keys.reject { u | u.size == 1 }))
             }
             p := add(kind, from, unit_end)
             digits_only := text.at(from, last - from)
-            if (digits_only.startsWith('+')) { digits_only = digits_only.offset(1) }
-            if (digits_only.startsWith('.')) { digits_only = '0' ++ digits_only }
-            if (digits_only.startsWith('-.')) { digits_only = '-0' ++ digits_only.offset(1) }
+            if(digits_only.startsWith('+')) { digits_only = digits_only.offset(1) }
+            if(digits_only.startsWith('.')) { digits_only = '0' ++ digits_only }
+            if(digits_only.startsWith('-.')) { digits_only = '-0' ++ digits_only.offset(1) }
             p.value = digits_only.toNumber
             p.unit = unit
         }
@@ -503,47 +503,47 @@ css.extend {
     math_names := set_of(words_in('calc min max clamp abs round mod rem') ++ [''])
     is_math := { part | part.kind == 'function' ? { has(math_names, part.name) } ! False }
     mixed_with := { a, b |
-        if (a == b) { return(a) }
-        if (a == 'percentage') { return(mixed_with(b, a)) }
-        if (a == 'length' || (a == 'length-percentage')) {
-            if (b == 'percentage' || (b == 'length') || (b == 'length-percentage')) {
+        if(a == b) { return(a) }
+        if(a == 'percentage') { return(mixed_with(b, a)) }
+        if(a == 'length' || (a == 'length-percentage')) {
+            if(b == 'percentage' || (b == 'length') || (b == 'length-percentage')) {
                 return('length-percentage')
             }
         }
-        if (a == 'angle' || (a == 'angle-percentage')) {
-            if (b == 'percentage' || (b == 'angle') || (b == 'angle-percentage')) {
+        if(a == 'angle' || (a == 'angle-percentage')) {
+            if(b == 'percentage' || (b == 'angle') || (b == 'angle-percentage')) {
                 return('angle-percentage')
             }
         }
         Nil
     }
     kind_of_number := { part |
-        if (part.kind == 'dimension') {
+        if(part.kind == 'dimension') {
             kind_of_unit.at(part.unit)
-        } else if (part.kind == 'number' || (part.kind == 'percentage')) {
+        } else if(part.kind == 'number' || (part.kind == 'percentage')) {
             part.kind
-        } else if (is_math(part)) {
+        } else if(is_math(part)) {
             kind_of_math(part)
-        } else if (part.kind == 'function') {
+        } else if(part.kind == 'function') {
             part.name == 'env' ? 'length' ! Nil
         }
     }
     kind_of_math := { part |
-        if (part.math.nil?) { part.math = work_out(part) }
+        if(part.math.nil?) { part.math = work_out(part) }
         part.math
     }
     work_out := { part |
         parts := part.inside
         where := part.name == '' ? 'calc' ! { part.name }
         at := 0
-        if (parts.size == 0) { wrong_part('needs something in ' ++ where ++ '()') }
+        if(parts.size == 0) { wrong_part('needs something in ' ++ where ++ '()') }
         value := { |
-            if (at >= parts.size) { wrong_part('needs a number at the end of ' ++ part.text) }
+            if(at >= parts.size) { wrong_part('needs a number at the end of ' ++ part.text) }
             p := parts.get(at)
             kind := kind_of_number(p)
             is_constant := p.kind == 'word' ? { ['e', 'pi', 'infinity', '-infinity', 'nan'].has?(p.text.lc) } ! False
-            if (is_constant) { kind = 'number' }
-            if (kind.nil?) {
+            if(is_constant) { kind = 'number' }
+            if(kind.nil?) {
                 wrong_part('cannot have ' ++ p.text ++ ' in ' ++ where ++ '(). It takes numbers and lengths')
             }
             at += 1
@@ -555,11 +555,11 @@ css.extend {
                 sign := parts.get(at).text
                 at += 1
                 other := value()
-                if (sign == '/' && (other != 'number')) { wrong_part('can only divide by a number in ' ++ part.text) }
-                if (kind != 'number' && (other != 'number')) {
+                if(sign == '/' && (other != 'number')) { wrong_part('can only divide by a number in ' ++ part.text) }
+                if(kind != 'number' && (other != 'number')) {
                     wrong_part('can only multiply with a number in ' ++ part.text)
                 }
-                if (other != 'number') { kind = other }
+                if(other != 'number') { kind = other }
             }
             kind
         }
@@ -569,21 +569,21 @@ css.extend {
                 sign := parts.get(at)
                 at += 1
                 is_spaced := at < parts.size ? { sign.after_space && parts.get(at).after_space } ! True
-                if (!is_spaced) { wrong_part('needs a space on both sides of ' ++ sign.text ++ ' in ' ++ part.text) }
+                if(!is_spaced) { wrong_part('needs a space on both sides of ' ++ sign.text ++ ' in ' ++ part.text) }
                 kind = join_kinds(kind, product())
             }
             kind
         }
         join_kinds := { a, b |
             mixed := mixed_with(a, b)
-            if (mixed.nil?) {
+            if(mixed.nil?) {
                 wrong_part('cannot mix ' ++ say_kind(a) ++ ' and ' ++ say_kind(b) ++ ' in ' ++ part.text)
             }
             mixed
         }
 
         # Says how to round
-        if (part.name == 'round') { if (parts.get(0).kind == 'word') { at = 2 } }
+        if(part.name == 'round') { if(parts.get(0).kind == 'word') { at = 2 } }
         kind := sum()
         count := 1
         while(parts.is_mark(at, ',') && (part.name != 'calc') && (part.name != '')) {
@@ -591,14 +591,14 @@ css.extend {
             count += 1
             kind = join_kinds(kind, sum())
         }
-        if (at < parts.size) { wrong_part('cannot have ' ++ parts.get(at).text ++ ' there in ' ++ part.text) }
-        if (part.name == 'clamp' && (count != 3)) {
+        if(at < parts.size) { wrong_part('cannot have ' ++ parts.get(at).text ++ ' there in ' ++ part.text) }
+        if(part.name == 'clamp' && (count != 3)) {
             wrong_part('needs three values in clamp(), for the least, the usual and the most')
         }
         kind
     }
     say_kind := { kind |
-        if (kind == 'number') { return('a number without a unit') }
+        if(kind == 'number') { return('a number without a unit') }
         (descriptions.at(kind) % ' such as').at(0)
     }
 
@@ -609,28 +609,28 @@ css.extend {
     expected := []
     expected_words := []
     note := { what, place |
-        if (is_noting) {
-            if (place > last_place) { last_place = place; expected = []; expected_words = [] }
-            if (place == last_place) { if (!expected.has?(what)) { expected.push!(what) } }
+        if(is_noting) {
+            if(place > last_place) { last_place = place; expected = []; expected_words = [] }
+            if(place == last_place) { if(!expected.has?(what)) { expected.push!(what) } }
         }
     }
     note_words := { words, place |
-        if (is_noting) {
-            if (place > last_place) { last_place = place; expected = []; expected_words = [] }
-            if (place == last_place) { expected_words = expected_words ++ words }
+        if(is_noting) {
+            if(place > last_place) { last_place = place; expected = []; expected_words = [] }
+            if(place == last_place) { expected_words = expected_words ++ words }
         }
     }
 
     # A rule from the tables is made of these. ends gives every place
     # where it can end when it starts at the part at from.
     add_end := { list, end |
-        list.size == 0 ? { list.push!(end) } ! { if (!list.has?(end)) { list.push!(end) } }
+        list.size == 0 ? { list.push!(end) } ! { if(!list.has?(end)) { list.push!(end) } }
     }
 
     # Most rules end in one place or none, so there's nothing to compare
     add_ends := { list, more |
-        if (more.size == 0) { return(list) }
-        if (list.size == 0) { return(more) }
+        if(more.size == 0) { return(list) }
+        if(list.size == 0) { return(more) }
         more.each { e | add_end(list, e) }
         list
     }
@@ -638,21 +638,21 @@ css.extend {
     Words := Rule.with {
         .init! := { .words | .set := set_of(.words.map { w | w.lc }) }
         .ends := { parts, from |
-            if (from < parts.size) {
+            if(from < parts.size) {
                 p := parts.get(from)
-                if (p.kind == 'word') { if (has(.set, p.text) || (has(.set, p.text.lc))) { return([from + 1]) } }
+                if(p.kind == 'word') { if(has(.set, p.text) || (has(.set, p.text.lc))) { return([from + 1]) } }
             }
-            if (is_noting) { note_words(.words, parts.place(from)) }
+            if(is_noting) { note_words(.words, parts.place(from)) }
             []
         }
     }
     MarkRule := Rule.with {
         .init! := { .text | }
         .ends := { parts, from |
-            if (parts.is_mark(from, .text)) {
+            if(parts.is_mark(from, .text)) {
                 [from + 1]
             } else {
-                if (is_noting) { note("'" ++ .text ++ "'", parts.place(from)) }
+                if(is_noting) { note("'" ++ .text ++ "'", parts.place(from)) }
                 []
             }
         }
@@ -662,12 +662,12 @@ css.extend {
     CommaRule := Rule.with {
         .ends := { parts, from |
             is_edge := from == 0 || (from == parts.size) || (parts.is_mark(from - 1, ','))
-            if (parts.is_mark(from, ',')) {
+            if(parts.is_mark(from, ',')) {
                 is_edge || (from + 1 == parts.size) ? [] ! { [from + 1] }
-            } else if (is_edge) {
+            } else if(is_edge) {
                 [from]
             } else {
-                if (is_noting) { note('a comma', parts.place(from)) }
+                if(is_noting) { note('a comma', parts.place(from)) }
                 []
             }
         }
@@ -675,15 +675,15 @@ css.extend {
     FunctionRule := Rule.with {
         .init! := { .name, .rule | .key := .name.lc }
         .ends := { parts, from |
-            if (from < parts.size) {
+            if(from < parts.size) {
                 p := parts.get(from)
-                if (p.kind == 'function') {
-                    if (p.name == .key && (p.inside.nil?.not?)) {
-                        return(.rule.ends(p.inside, 0) .has?(p.inside.size) ? { [from + 1] } ! [])
+                if(p.kind == 'function') {
+                    if(p.name == .key && (p.inside.nil?.not?)) {
+                        return(.rule.ends(p.inside, 0).has?(p.inside.size) ? { [from + 1] } ! [])
                     }
                 }
             }
-            if (is_noting) { note(word_for(.name) ++ '()', parts.place(from)) }
+            if(is_noting) { note(word_for(.name) ++ '()', parts.place(from)) }
             []
         }
     }
@@ -695,8 +695,8 @@ css.extend {
             places := [from]
             .rules.each { rule |
                 next := rule.ends(parts, places.at(0))
-                if (places.size > 1) { places.offset(1).each { p | next = add_ends(next, rule.ends(parts, p)) } }
-                if (next.size == 0) { return(next) }
+                if(places.size > 1) { places.offset(1).each { p | next = add_ends(next, rule.ends(parts, p)) } }
+                if(next.size == 0) { return(next) }
                 places = next
             }
             places
@@ -719,14 +719,14 @@ css.extend {
             needs_all := .needs_all
             total := .rules.size
             try := { left, at |
-                is_enough := needs_all ? { left.all? { rule | rule.ends(parts, at) .has?(at) } } ! { left.size < total }
-                if (is_enough) { add_end(places, at) }
-                if (at < parts.size || is_noting) {
+                is_enough := needs_all ? { left.all? { rule | rule.ends(parts, at).has?(at) } } ! { left.size < total }
+                if(is_enough) { add_end(places, at) }
+                if(at < parts.size || is_noting) {
                     left.each { i, rule |
-                        rule.ends(parts, at) .each { e |
-                            if (e > at) {
+                        rule.ends(parts, at).each { e |
+                            if(e > at) {
                                 rest := []
-                                left.each { j, other | if (i != j) { rest.push!(other) } }
+                                left.each { j, other | if(i != j) { rest.push!(other) } }
                                 try(rest, e)
                             }
                         }
@@ -740,31 +740,31 @@ css.extend {
     Repeated := Rule.with {
         .init! := { .rule, .least, .most, .has_commas | }
         .ends := { parts, from |
-            if (.most == 1) {
-                ends := .rule.ends(parts, from) .reject(from)
+            if(.most == 1) {
+                ends := .rule.ends(parts, from).reject(from)
                 return(.least == 0 ? { [from] ++ ends } ! ends)
             }
             places := []
-            if (.least == 0) { places.push!(from) }
+            if(.least == 0) { places.push!(from) }
             now := [from]
             count := 0
             loop {
-                if (now.size == 0 || (count == .most)) { break }
+                if(now.size == 0 || (count == .most)) { break }
                 next := []
                 now.each { p |
                     start := p
-                    if (.has_commas && (count > 0)) {
-                        if (parts.is_mark(p, ',')) {
+                    if(.has_commas && (count > 0)) {
+                        if(parts.is_mark(p, ',')) {
                             start = p + 1
                         } else {
-                            if (is_noting) { note('a comma', parts.place(p)) }
+                            if(is_noting) { note('a comma', parts.place(p)) }
                             start = Nil
                         }
                     }
-                    if (!start.nil?) { .rule.ends(parts, start) .each { e | if (e > start) { add_end(next, e) } } }
+                    if(!start.nil?) { .rule.ends(parts, start).each { e | if(e > start) { add_end(next, e) } } }
                 }
                 count += 1
-                if (count >= .least) { next.each { e | add_end(places, e) } }
+                if(count >= .least) { next.each { e | add_end(places, e) } }
                 now = next
             }
             places
@@ -777,7 +777,7 @@ css.extend {
     # [ ... ]! can't be nothing at all
     NotEmpty := Rule.with {
         .init! := { .rule | }
-        .ends := { parts, from | .rule.ends(parts, from) .keep { e | e > from } }
+        .ends := { parts, from | .rule.ends(parts, from).keep { e | e > from } }
     }
 
     # A name between < and >. What it can be is only read when it's needed.
@@ -790,22 +790,22 @@ css.extend {
             name := .name
 
             # Most of the time it's another function
-            if (!.key.nil?) {
+            if(!.key.nil?) {
                 is_same := from < parts.size ? { p := parts.get(from); p.kind == 'function' ? { p.name == .key } ! False } ! False
-                if (!is_same) {
-                    if (is_noting) { note(word_for(.function) ++ '()', parts.place(from)) }
+                if(!is_same) {
+                    if(is_noting) { note(word_for(.function) ++ '()', parts.place(from)) }
                     return([])
                 }
             }
             check := simple.at(name)
-            if (!simple.at(name).nil?) {
-                if (from < parts.size) {
-                    if (check(parts.get(from))) {
+            if(!simple.at(name).nil?) {
+                if(from < parts.size) {
+                    if(check(parts.get(from))) {
                         p := parts.get(from)
-                        if (is_in_range(p, .range)) { return([from + 1]) }
+                        if(is_in_range(p, .range)) { return([from + 1]) }
                     }
                 }
-                if (is_noting) { note((descriptions.at(name) ||| name) ++ say_range(.range), parts.place(from)) }
+                if(is_noting) { note((descriptions.at(name) ||| name) ++ say_range(.range), parts.place(from)) }
                 return([])
             }
             rule := rule_of(name)
@@ -820,18 +820,18 @@ css.extend {
             words_before := expected_words
             last_place = -1
             ends := rule.ends(parts, from)
-            if (last_place <= parts.place(from)) {
+            if(last_place <= parts.place(from)) {
                 words := last_place == -1 ? [] ! { expected_words }
                 last_place = place
                 expected = before
                 expected_words = words_before
                 note(descriptions.at(.name), parts.place(from))
                 similar_words = similar_words ++ words
-            } else if (last_place < place) {
+            } else if(last_place < place) {
                 last_place = place
                 expected = before
                 expected_words = words_before
-            } else if (last_place == place) {
+            } else if(last_place == place) {
                 expected = before ++ expected
                 expected_words = words_before ++ expected_words
             }
@@ -840,18 +840,18 @@ css.extend {
     }
     similar_words := []
     say_range := { range |
-        if (range.nil?) { return('') }
+        if(range.nil?) { return('') }
         ends := range % ','
-        if (ends.at(0) == '-∞') { return(' up to ' ++ ends.at(1)) }
+        if(ends.at(0) == '-∞') { return(' up to ' ++ ends.at(1)) }
         ends.at(1) == '∞' ? { ' of at least ' ++ ends.at(0) } ! { ' from ' ++ ends.at(0) ++ ' to ' ++ ends.at(1) }
     }
 
     # Only numbers that are written down have a value to compare
     is_in_range := { part, range |
-        if (range.nil? || (part.value.nil?)) { return(True) }
+        if(range.nil? || (part.value.nil?)) { return(True) }
         ends := ranges.at(range)
-        if (ends.nil?) {
-            ends = (range % ',').map { e | if (!e.endsWith('∞')) { e.replace('s', '').toNumber } }
+        if(ends.nil?) {
+            ends = (range % ',').map { e | if(!e.endsWith('∞')) { e.replace('s', '').toNumber } }
             ranges.set!(range, ends)
         }
         is_low := ends.at(0).nil? ? False ! { part.value < ends.at(0) }
@@ -865,8 +865,8 @@ css.extend {
     is_kind := { part, kind | (part.kind == 'word' ? Nil ! { kind_of_number(part) }) == kind }
     is_zero := { part | part.kind == 'number' ? { part.value == 0 } ! False }
     is_one_of := { part, kinds |
-        if (part.kind == 'word' || (part.kind == 'string') || (part.kind == 'mark')) { return(False) }
-        if (part.name == 'env') { return(True) }
+        if(part.kind == 'word' || (part.kind == 'string') || (part.kind == 'mark')) { return(False) }
+        if(part.name == 'env') { return(True) }
         kind := kind_of_number(part)
         kind.nil? ? False ! { kinds.has?(kind) }
     }
@@ -899,22 +899,22 @@ css.extend {
         while(at < text.size) {
             from := text.find(not_spaces, at) ||| text.size
             at = from
-            if (from < text.size) {
+            if(from < text.size) {
                 c := text.at(from)
                 to := from + 1
-                if (c == 0c<) {
+                if(c == 0c<) {
                     to = text.find('>', from) + 1
-                } else if (c == 0c') {
+                } else if(c == 0c') {
                     to = text.find("'", from + 1) + 1
-                } else if (c == 0c{) {
+                } else if(c == 0c{) {
                     to = text.find('}', from) + 1
-                } else if (c == 0c& || (c == 0c|)) {
-                    if (text.at(from, 2) == '&&' || (text.at(from, 2) == '||')) {
+                } else if(c == 0c& || (c == 0c|)) {
+                    if(text.at(from, 2) == '&&' || (text.at(from, 2) == '||')) {
                         to = from + 2
                     }
-                } else if (in_word.has?(c)) {
+                } else if(in_word.has?(c)) {
                     to = end_of(text, not_in_word, from)
-                    if (to < text.size) { if (text.at(to) == 0c() { to += 1 } }
+                    if(to < text.size) { if(text.at(to) == 0c() { to += 1 } }
                 }
                 pieces.push!(text.at(from, to - from))
                 at = to
@@ -934,8 +934,8 @@ css.extend {
         row := { |
             rules := []
             loop {
-                if (place >= pieces.size) { break }
-                if (has(ending, pieces.at(place))) { break }
+                if(place >= pieces.size) { break }
+                if(has(ending, pieces.at(place))) { break }
                 rules.push!(repeated())
             }
             rules.size == 1 ? { rules.at(0) } ! { InOrder.new(rules) }
@@ -947,27 +947,27 @@ css.extend {
             others := []
             rules.each { rule | rule.is?(Words) ? { rule.words.each { w | words.push!(w) } } ! { others.push!(rule) } }
             others = others.reject { rule | rule ~= Nothing }
-            if (words.size == 0) { return(OneOfRule.new(others)) }
+            if(words.size == 0) { return(OneOfRule.new(others)) }
             others.size == 0 ? { Words.new(words) } ! { OneOfRule.new([Words.new(words)] ++ others) }
         }
         repeated := { |
             rule := single()
             has_commas := False
             loop {
-                if (place >= pieces.size) { break }
+                if(place >= pieces.size) { break }
                 mark := pieces.at(place)
                 next_one := place + 1 < pieces.size ? { pieces.at(place + 1) } ! ''
-                if (mark == '?') {
+                if(mark == '?') {
                     rule = Repeated.new(rule, 0, 1, False)
-                } else if (mark == '*') {
+                } else if(mark == '*') {
                     rule = Repeated.new(rule, 0, -1, False)
-                } else if (mark == '+') {
+                } else if(mark == '+') {
                     rule = Repeated.new(rule, 1, -1, False)
-                } else if (mark == '!') {
+                } else if(mark == '!') {
                     rule = NotEmpty.new(rule)
-                } else if (mark == '#') {
-                    if (next_one.startsWith('{')) { has_commas = True } else { rule = Repeated.new(rule, 1, -1, True) }
-                } else if (mark.startsWith('{')) {
+                } else if(mark == '#') {
+                    if(next_one.startsWith('{')) { has_commas = True } else { rule = Repeated.new(rule, 1, -1, True) }
+                } else if(mark.startsWith('{')) {
                     counts := (mark.at(1, mark.size - 2) % ',').map { n | n.size == 0 ? -1 ! { n.toInteger } }
                     rule = Repeated.new(rule, counts.at(0), counts.last, has_commas)
                 } else {
@@ -980,24 +980,24 @@ css.extend {
         single := { |
             piece := pieces.at(place)
             place += 1
-            if (piece == '[') {
+            if(piece == '[') {
                 rule := choice()
                 place += 1
                 return(rule)
             }
-            if (piece == ',') { return(CommaRule.new) }
-            if (piece.startsWith("'")) { return(MarkRule.new(piece.at(1, piece.size - 2))) }
-            if (piece.startsWith('<')) {
-                if (has(left_out, piece)) { return(Nothing) }
+            if(piece == ',') { return(CommaRule.new) }
+            if(piece.startsWith("'")) { return(MarkRule.new(piece.at(1, piece.size - 2))) }
+            if(piece.startsWith('<')) {
+                if(has(left_out, piece)) { return(Nothing) }
                 inner := piece.at(1, piece.size - 2)
                 space := inner.find(' [', 0)
                 space.nil? ? { Named.new(inner, Nil) } ! { Named.new(inner.at(0, space), inner.at(space + 2, inner.size - space - 3)) }
-            } else if (piece.endsWith('(')) {
+            } else if(piece.endsWith('(')) {
                 rule := is_next(')') ? { InOrder.new([]) } ! { choice() }
                 place += 1
-                if (has(left_out, '<' ++ piece ++ ')>')) { return(Nothing) }
+                if(has(left_out, '<' ++ piece ++ ')>')) { return(Nothing) }
                 FunctionRule.new(piece.at(0, piece.size - 1), rule)
-            } else if (in_word.has?(piece.at(0))) {
+            } else if(in_word.has?(piece.at(0))) {
                 Words.new([piece])
             } else {
                 MarkRule.new(piece)
@@ -1009,7 +1009,7 @@ css.extend {
     not_in_word := in_word.negate
     read_rules := Map.new
     rule_of := { name |
-        if (read_rules.at(name).nil?) {
+        if(read_rules.at(name).nil?) {
             text := name.startsWith("'") ? { all_property_rules.at(name.at(1, name.size - 2)) } ! { type_rules.at(name) }
             read_rules.set!(name, read_rule(text))
         }
@@ -1025,7 +1025,7 @@ css.extend {
         knows := { key | has(fine, key) }
         remember := { key |
             count += 1
-            if (count > 5000) { fine = Map.new; count = 0 }
+            if(count > 5000) { fine = Map.new; count = 0 }
             fine.set!(key, True)
         }
         SCOPE
@@ -1039,27 +1039,27 @@ css.extend {
     find_problem := { name, rule_name, text |
         key := rule_name ++ ' ' ++ text
         where := text.find('var(', 0).nil? ? memory ! memory_with_variables
-        if (where.knows(key)) { return(Nil) }
+        if(where.knows(key)) { return(Nil) }
         problem := look_for_problem(name, rule_name, text)
-        if (problem.nil?) { where.remember(key) }
+        if(problem.nil?) { where.remember(key) }
         problem
     }
     look_for_problem := { name, rule_name, text |
         rescue { e : Problem | is_noting = False; name ++ ' ' ++ e.message }
         text = text.trim
-        if (text.lc.endsWith('!important')) { text = text.at(0, text.size - 10).trim }
-        if (text.size == 0) { return(name ++ ' cannot be empty') }
+        if(text.lc.endsWith('!important')) { text = text.at(0, text.size - 10).trim }
+        if(text.size == 0) { return(name ++ ' cannot be empty') }
         parts := fill_in(read_parts(text))
-        if (parts.size == 1) {
-            if (parts.get(0).kind == 'word') {
-                if (has(everywhere, parts.get(0).text.lc)) {
+        if(parts.size == 1) {
+            if(parts.get(0).kind == 'word') {
+                if(has(everywhere, parts.get(0).text.lc)) {
                     return(Nil)
                 }
             }
         }
         rule := rule_of(rule_name)
         ends := rule.ends(parts, 0)
-        if (ends.has?(parts.size)) { return(Nil) }
+        if(ends.has?(parts.size)) { return(Nil) }
 
         # Once more, to find out why
         is_noting = True
@@ -1071,7 +1071,7 @@ css.extend {
         is_noting = False
 
         # All of it can be fine up to something that's too much
-        ends.each { e | if (parts.place(e) > last_place) {
+        ends.each { e | if(parts.place(e) > last_place) {
             last_place = parts.place(e)
             expected = []
             expected_words = []
@@ -1084,50 +1084,50 @@ css.extend {
         what := part.nil? ? '' ! { part.kind == 'word' ? { part.text.lc } ! '' }
         similar := nearest(what, expected_words ++ similar_words)
         start := last_place > 0 && (last_place <= text.size) ? { text.at(0, last_place).trim } ! ''
-        message := if (part.nil?) {
+        message := if(part.nil?) {
             name ++ ' needs something after ' ++ start
-        } else if (start.size == 0) {
+        } else if(start.size == 0) {
             name ++ ' cannot be ' ++ part.text
         } else {
             name ++ ' cannot have ' ++ part.text ++ ' after ' ++ start
         }
-        if (!similar.nil?) { return(message ++ '. Did you mean ' ++ similar ++ '?') }
+        if(!similar.nil?) { return(message ++ '. Did you mean ' ++ similar ++ '?') }
 
         # The most common one of all
         is_number := part.nil? ? False ! { part.kind == 'number' }
         lengths := expected.keep { e | e.startsWith('a length') }
-        if (is_number && (lengths.size > 0) && (expected.any? { e | e.startsWith('a number') } .not?)) {
-            if (part.value != 0) { return(message ++ ' without a unit. Use ' ++ part.text ++ '.px or another one') }
+        if(is_number && (lengths.size > 0) && (expected.any? { e | e.startsWith('a number') } .not?)) {
+            if(part.value != 0) { return(message ++ ' without a unit. Use ' ++ part.text ++ '.px or another one') }
         }
         choices := expected ++ expected_words.sort
-        if (choices.size == 0) { return(message) }
+        if(choices.size == 0) { return(message) }
         seen := []
-        choices.each { c | if (!seen.has?(c)) { seen.push!(c) } }
+        choices.each { c | if(!seen.has?(c)) { seen.push!(c) } }
         message ++ (start.size == 0 ? '. It can be ' ! '. There it can be ') ++ join_all(seen, 'or')
     }
     part_at := { parts, place |
         parts.list.each { p |
-            if (p.at == place) { return(p) }
-            if (!p.inside.nil?) { if (place > p.at && (place <= p.inside.end)) { return(part_at(p.inside, place)) } }
+            if(p.at == place) { return(p) }
+            if(!p.inside.nil?) { if(place > p.at && (place <= p.inside.end)) { return(part_at(p.inside, place)) } }
         }
         Nil
     }
 
     # var(--name) is checked as the value of that variable
     fill_in := { parts |
-        if (!parts.list.any? { p | p.inside.nil?.not? }) { return(parts) }
+        if(!parts.list.any? { p | p.inside.nil?.not? }) { return(parts) }
         filled := []
         parts.list.each { p |
-            if (p.name == 'var') {
-                if (p.inside.size == 0) { wrong_part('needs the name of a variable in var()') }
+            if(p.name == 'var') {
+                if(p.inside.size == 0) { wrong_part('needs the name of a variable in var()') }
                 name := p.inside.get(0).text
                 value := variables.at(name)
-                if (value.nil?) {
+                if(value.nil?) {
                     wrong_part('has var(' ++ name ++ '), but CSS.variable never made it' ++ or_similar(name, variables.keys))
                 }
                 fill_in(read_parts(value)).list.each { v | move_to(v, p.at); filled.push!(v) }
             } else {
-                if (!p.inside.nil?) { fill_in(p.inside) }
+                if(!p.inside.nil?) { fill_in(p.inside) }
                 filled.push!(p)
             }
         }
@@ -1136,7 +1136,7 @@ css.extend {
     }
     move_to := { part, place |
         part.at = place
-        if (!part.inside.nil?) { part.inside.end = place; part.inside.list.each { p | move_to(p, place) } }
+        if(!part.inside.nil?) { part.inside.end = place; part.inside.list.each { p | move_to(p, place) } }
     }
 
     # Values
@@ -1189,8 +1189,8 @@ css.extend {
     }
     unit_of := { value | value._retrieve('unit') }
     combine := { a, sign, b |
-        if (!b.is?(Size)) { fail('Can only add or subtract something with a unit, not ' ++ b.toCode) }
-        if (unit_of(a).nil? .>not? && (unit_of(a) == unit_of(b))) {
+        if(!b.is?(Size)) { fail('Can only add or subtract something with a unit, not ' ++ b.toCode) }
+        if(unit_of(a).nil? .>not? && (unit_of(a) == unit_of(b))) {
             return(amount_of(sign == '+' ? { a.amount + b.amount } ! { a.amount - b.amount }, a.unit))
         }
         make_math('calc(' ++ inner_text(a) ++ ' ' ++ sign ++ ' ' ++ inner_text(b) ++ ')')
@@ -1205,10 +1205,10 @@ css.extend {
     # Everything that can be the value of a property as text. A list has
     # spaces between its items, and one of lists has commas.
     to_text := { name, value |
-        if (value.is?(Value)) { return(value.text) }
-        if (value.is?(String) || (value.is?(Number))) { return(value.toString) }
-        if (value.is?(List)) {
-            if (value.size == 0) { fail(name ++ ' cannot be an empty list') }
+        if(value.is?(Value)) { return(value.text) }
+        if(value.is?(String) || (value.is?(Number))) { return(value.toString) }
+        if(value.is?(List)) {
+            if(value.size == 0) { fail(name ++ ' cannot be an empty list') }
             has_lists := value.any? { v | v.is?(List) }
             return(value.map { v | to_text(name, v) } .join(has_lists ? ', ' ! ' '))
         }
@@ -1216,22 +1216,22 @@ css.extend {
     }
     call := { name, args |
         word := word_for(name)
-        if (args.size == 0 && (name != 'blur')) {
+        if(args.size == 0 && (name != 'blur')) {
             fail(word ++ " needs what goes in it. If it's meant as text, put it in quotes")
         }
         kind := kind_of_function.at(name)
-        if (name == 'url') {
+        if(name == 'url') {
             address := args.at(0).toString
-            if (!address.find(CharacterSet.new('"\\\\\n'), 0).nil?) {
+            if(!address.find(CharacterSet.new('"\\\\\n'), 0).nil?) {
                 fail('url cannot have quotes, a backslash or a new line in it')
             }
             return(Value.new('url("' ++ address ++ '")'))
         }
         text := name ++ '(' ++ args.map { a | to_text(word, a) } .join(', ') ++ ')'
-        if (kind == 'Math') { return(make_math(text)) }
-        if (has(type_rules, name ++ '()')) {
+        if(kind == 'Math') { return(make_math(text)) }
+        if(has(type_rules, name ++ '()')) {
             problem := find_problem(word, name ++ '()', text)
-            if (!problem.nil?) { fail(problem.replace(' after ' ++ name ++ '(', ' in ' ++ word ++ '(')) }
+            if(!problem.nil?) { fail(problem.replace(' after ' ++ name ++ '(', ' in ' ++ word ++ '(')) }
         }
         kind == 'Color' ? { Color.new(text) } ! { Value.new(text) }
     }
@@ -1239,14 +1239,14 @@ css.extend {
     # Makes a color from its name or number, for a theme
     .color := { text : String |
         problem := find_problem('color', "'color'", text)
-        if (!problem.nil?) { fail(problem) }
+        if(!problem.nil?) { fail(problem) }
         Color.new(text.clone)
     }
 
     # Every function can be used outside of a style too
     ._forward := { args... |
         name := hyphenate(Mirror.of(SCOPE).caller.message)
-        if (has(kind_of_function, name)) {
+        if(has(kind_of_function, name)) {
             call(name, args)
         } else {
             fail('CSS has no ' ++ word_for(name) ++ or_similar(name, kind_of_function.keys).replace('-', '_'))
@@ -1283,22 +1283,22 @@ css.extend {
             other
         }
         .set := { name, text |
-            if (.names.has?(name)) { .names = .names.reject(name) }
+            if(.names.has?(name)) { .names = .names.reject(name) }
             .names.push!(name)
             .values.set!(name, text)
         }
         .declarations := { | .names.map { n | n ++ ':' ++ .values.at(n) } .join(';') }
         .write := { selectors, out |
-            if (.names.size > 0) {
-                selectors.each { i, s | if (i > 0) { out.push!(',') }; out.push!(s) }
+            if(.names.size > 0) {
+                selectors.each { i, s | if(i > 0) { out.push!(',') }; out.push!(s) }
                 out.push!('{').push!(.declarations).push!('}')
             }
             .inner.each { b |
-                if (b.wrap.nil?) {
+                if(b.wrap.nil?) {
                     b.write(selectors.map { s | b.mark.replace('&', s) }, out)
                 } else {
                     inside := b.write(selectors, [])
-                    if (inside.size > 0) { out.push!(b.wrap).push!('{').push!(inside.join).push!('}') }
+                    if(inside.size > 0) { out.push!(b.wrap).push!('{').push!(inside.join).push!('}') }
                 }
             }
             out
@@ -1308,7 +1308,7 @@ css.extend {
     # Everything that a property sets, all the way down
     all_longhands := Map.new
     longhands_of := { name |
-        if (all_longhands.at(name).nil?) {
+        if(all_longhands.at(name).nil?) {
             found := []
             words_in(longhands.at(name) ||| '').each { n | found.push!(n); longhands_of(n).each { l | found.push!(l) } }
             all_longhands.set!(name, found)
@@ -1322,7 +1322,7 @@ css.extend {
     .init! := { | ._make('s') }
     .init! += { start : String |
         not_start := CharacterSet.new('a-zA-Z').negate
-        if (!(start.size > 0 && (start.find(not_start, 0).nil?))) {
+        if(!(start.size > 0 && (start.find(not_start, 0).nil?))) {
             fail("CSS.new needs a start for its names with only letters, such as 'shop'")
         }
         ._make(start.clone)
@@ -1339,40 +1339,40 @@ css.extend {
         own_memory := make_memory()
         use_variables := { | variables = own_variables; memory_with_variables = own_memory }
 
-        check_here := { what | if (here.nil?) { fail('Cannot use ' ++ what ++ ' outside of a style') } }
+        check_here := { what | if(here.nil?) { fail('Cannot use ' ++ what ++ ' outside of a style') } }
         set_property := { name, value |
             word := word_for(name)
             check_here(word)
             use_variables()
-            if (!has(property_rules, name)) { fail(no_property(name)) }
+            if(!has(property_rules, name)) { fail(no_property(name)) }
 
             # Leaving one out can depend on something
-            if (value.nil?) { return(Nil) }
+            if(value.nil?) { return(Nil) }
             text := Nil
             unit := value.is?(Size) ? { unit_of(value) } ! Nil
 
             # Which number it is only matters for the range
             key := unit.nil? ? Nil ! { name ++ ' ' ++ unit ++ (value.amount < 0 ? '-' ! { value.amount == 0 ? '0' ! '+' }) }
-            if (unit.nil?) { text = to_text(word, value) } else { text = value.text }
+            if(unit.nil?) { text = to_text(word, value) } else { text = value.text }
             is_known := key.nil? ? False ! { memory.knows(key) }
-            if (!is_known) {
+            if(!is_known) {
                 problem := find_problem(word, "'" ++ name ++ "'", text)
-                if (!problem.nil?) { fail(problem) }
-                if (!key.nil?) { memory.remember(key) }
+                if(!problem.nil?) { fail(problem) }
+                if(!key.nil?) { memory.remember(key) }
             }
             put(name, text.trim)
         }
         put := { name, text |
-            if (has(given, name)) { fail(word_for(name) ++ ' is given twice') }
-            if (given.keys.size != 0) {
+            if(has(given, name)) { fail(word_for(name) ++ ' is given twice') }
+            if(given.keys.size != 0) {
                 longhands_of(name).each { l |
-                    if (has(given, l)) {
+                    if(has(given, l)) {
                         fail(word_for(name) ++ ' would undo ' ++ word_for(l) ++ ', so it has to come before it')
                     }
                 }
             }
             given.set!(name, True)
-            longhands_of(name).each { l | if (here.names.has?(l)) { here.names = here.names.reject(l) } }
+            longhands_of(name).each { l | if(here.names.has?(l)) { here.names = here.names.reject(l) } }
             here.set(name, text)
             Nil
         }
@@ -1392,18 +1392,18 @@ css.extend {
         run := { body | body() }
         go_into := { word, mark, wrap, body |
             check_here(word)
-            if (!body.is?(Function)) {
+            if(!body.is?(Function)) {
                 fail(word ++ ' needs a block. If it should be a variable, it needs another name here')
             }
-            if (here.is_bare) { fail('Cannot use ' ++ word ++ ' here, since this is only about the element itself') }
+            if(here.is_bare) { fail('Cannot use ' ++ word ++ ' here, since this is only about the element itself') }
             is_element := mark.nil? ? False ! { mark.startsWith('&::') }
 
             # Browsers drop these without a word, except for this one
-            if (!(mark.nil? || (here.element.nil?) || (here.element == 'file_selector_button' && is_element.not?))) {
+            if(!(mark.nil? || (here.element.nil?) || (here.element == 'file_selector_button' && is_element.not?))) {
                 fail('Cannot use ' ++ word ++ ' inside of ' ++ here.element ++ (is_element ? '' ! { '. Put ' ++ here.element ++ ' inside of ' ++ word }))
             }
             found := here.inner.find { b | b.mark == mark && (b.wrap == wrap) }
-            if (found.nil?) {
+            if(found.nil?) {
                 found = Block.new(mark, wrap)
                 found.element = is_element ? word ! { here.element }
                 here.inner.push!(found)
@@ -1414,7 +1414,7 @@ css.extend {
 
         # Without a block it's about a variable with that name
         go_or_read := { at, word, mark, wrap, args |
-            if (args.size == 0) {
+            if(args.size == 0) {
                 variable(at, word) { | go_into(word, mark, wrap, Nil) }
             } else {
                 go_into(word, mark, wrap, args.size == 1 ? { args.at(0) } ! Nil)
@@ -1426,10 +1426,10 @@ css.extend {
             # What nothing here can check
             raw := { name : String, value |
                 check_here('raw')
-                if (value.is?(Function)) {
+                if(value.is?(Function)) {
                     go_into_raw(name, value)
                 } else {
-                    if (!(name.find(not_name, 0).nil? && (name.size > 0))) {
+                    if(!(name.find(not_name, 0).nil? && (name.size > 0))) {
                         fail("'" ++ name ++ "' cannot be the name of a property")
                     }
                     text := to_text(name, value)
@@ -1438,13 +1438,13 @@ css.extend {
                 }
             }
             go_into_raw := { name, body |
-                if (!name.find(CharacterSet.new('{};'), 0).nil?) {
+                if(!name.find(CharacterSet.new('{};'), 0).nil?) {
                     fail('raw cannot have {, } or ; in ' ++ name.toCode)
                 }
-                if (name.startsWith('@')) {
+                if(name.startsWith('@')) {
                     go_into('raw', Nil, name.clone, body)
                 } else {
-                    if (name.find('&', 0).nil?) {
+                    if(name.find('&', 0).nil?) {
                         fail('raw needs & for the element that the style is on, such as & > li, or something that starts with @')
                     }
                     go_into('raw', name.clone, Nil, body)
@@ -1454,17 +1454,17 @@ css.extend {
             # Puts another style in here
             add := { style |
                 check_here('add')
-                if (!(style.is?(Value) && (style._retrieve('block').nil?.not?))) {
+                if(!(style.is?(Value) && (style._retrieve('block').nil?.not?))) {
                     fail('add needs a style, not ' ++ style.toCode)
                 }
-                if (here.is_bare && (style.block.inner.size > 0)) {
+                if(here.is_bare && (style.block.inner.size > 0)) {
                     fail('Cannot add a style with parts such as hover here, since this is only about the element itself')
                 }
                 merge(here, style.block)
                 Nil
             }
             attribute := { name : String, value : String, body |
-                if (!(name.find(not_name, 0).nil? && (value.find(CharacterSet.new('"\\\\\n'), 0).nil?))) {
+                if(!(name.find(not_name, 0).nil? && (value.find(CharacterSet.new('"\\\\\n'), 0).nil?))) {
                     fail('Cannot look for the attribute ' ++ name ++ ' with ' ++ value)
                 }
                 go_into('attribute', '&[' ++ name ++ '="' ++ value ++ '"]', Nil, body)
@@ -1486,7 +1486,7 @@ css.extend {
         }
         merge := { into, from |
             from.names.each { n |
-                longhands_of(n).each { l | if (into.names.has?(l)) { into.names = into.names.reject(l) } }
+                longhands_of(n).each { l | if(into.names.has?(l)) { into.names = into.names.reject(l) } }
                 into.set(n, from.values.at(n))
             }
             from.inner.each { b |
@@ -1498,7 +1498,7 @@ css.extend {
         # It isn't checked, but it can't get out of its place either
         check_contained := { name, text |
             rescue { e : Problem | fail(name ++ ' ' ++ e.message) }
-            if (!text.find(CharacterSet.new('{};'), 0).nil?) { read_parts(text) }
+            if(!text.find(CharacterSet.new('{};'), 0).nil?) { read_parts(text) }
         }
         words := make_words()
         .words := { | words }
@@ -1521,7 +1521,7 @@ css.extend {
             word := word_for(name)
             mirror.define(word, { which, body |
                 text := which.toString
-                if (!(nth.has?(text) || (text == 'odd') || (text == 'even') && (text.size > 0))) {
+                if(!(nth.has?(text) || (text == 'odd') || (text == 'even') && (text.size > 0))) {
                     fail(word ++ " needs a number, 'odd', 'even' or something like '3n+1', not " ++ which.toCode)
                 }
                 go_into(word, '&:' ++ name ++ '(' ++ text ++ ')', Nil, body)
@@ -1537,7 +1537,7 @@ css.extend {
         # the same name around the style
         property_rules.keys.each { name |
             word := word_for(name)
-            if (!is_word(word)) {
+            if(!is_word(word)) {
                 mirror.define(word, { | variable(Mirror.of(SCOPE).caller, word) { | fail(word ++ ' is a property here, so it can only be set, such as ' ++ word ++ " = 'inherit'. If it should be a variable, it needs another name here") } })
             }
         }
@@ -1557,10 +1557,10 @@ css.extend {
         # The same style twice only needs one name
         register := { block |
             key := block.write(['&'], []).join
-            if (styles.at(key).nil?) {
+            if(styles.at(key).nil?) {
                 name := start ++ (styles.keys.size + 1).toString
                 styles.set!(key, Style.new(name, block))
-                if (key.size != 0) { written.push!(block.write(['.' ++ name], []).join) }
+                if(key.size != 0) { written.push!(block.write(['.' ++ name], []).join) }
             }
             styles.at(key)
         }
@@ -1568,7 +1568,7 @@ css.extend {
 
         # A style for every element with one of the names. * is for all.
         .element := { args... |
-            if (args.size < 2 || (args.last.is?(Function).not?)) {
+            if(args.size < 2 || (args.last.is?(Function).not?)) {
                 fail("element needs names and a block, such as CSS.element('body') \{ ... }")
             }
             names := args.limit(args.size - 1)
@@ -1577,9 +1577,9 @@ css.extend {
             Nil
         }
         check_element := { name |
-            if (!name.is?(String)) { fail('element needs names, not ' ++ name.toCode) }
+            if(!name.is?(String)) { fail('element needs names, not ' ++ name.toCode) }
             known := html_names()
-            if (!(name == '*' || (has(known, name)) || (name.find('-', 1).nil?.not? && (name.find(not_name, 0).nil?)))) {
+            if(!(name == '*' || (has(known, name)) || (name.find('-', 1).nil?.not? && (name.find(not_name, 0).nil?)))) {
                 fail('There is no element ' ++ name ++ or_similar(name, known.keys))
             }
         }
@@ -1596,7 +1596,7 @@ css.extend {
         .keyframes := { steps : Function |
             block := Block.new(Nil, Nil)
             step := { word, mark, body |
-                if (block.inner.any? { b | b.mark == mark }) { fail(word ++ ' is given twice') }
+                if(block.inner.any? { b | b.mark == mark }) { fail(word ++ ' is given twice') }
                 inner := Block.new(mark, Nil)
                 block.inner.push!(inner)
                 inner.is_bare = True
@@ -1608,15 +1608,15 @@ css.extend {
                 to := { body | step('to', '100%', body) }
                 at := { when, body |
                     is_percentage := when.is?(Percentage) ? { unit_of(when).nil?.not? } ! False
-                    if (!is_percentage) { fail('at needs a percentage such as 50.percent, not ' ++ when.toCode) }
+                    if(!is_percentage) { fail('at needs a percentage such as 50.percent, not ' ++ when.toCode) }
                     step('at', when.text, body)
                 }
                 SCOPE
             }
             Mirror.with(steps, make_steps())
             text := block.inner.map { b | b.mark ++ '{' ++ b.declarations ++ '}' } .join
-            if (text.size == 0) { fail('keyframes needs from, to or at') }
-            if (styles.at('@' ++ text).nil?) {
+            if(text.size == 0) { fail('keyframes needs from, to or at') }
+            if(styles.at('@' ++ text).nil?) {
                 name := start ++ (styles.keys.size + 1).toString
                 styles.set!('@' ++ text, Value.new(name))
                 written.push!('@keyframes ' ++ name ++ '{' ++ text ++ '}')
@@ -1627,23 +1627,23 @@ css.extend {
         # A variable that the browser knows too, such as for a script.
         # Gives what stands for its value.
         .variable := { name : String, value |
-            if (!(name.startsWith('--') && (name.size > 2) && (name.find(not_name, 0).nil?))) {
+            if(!(name.startsWith('--') && (name.size > 2) && (name.find(not_name, 0).nil?))) {
                 fail("The name of a variable starts with --, such as '--ink'")
             }
             text := to_text(name, value)
-            if (has(own_variables, name)) {
-                if (own_variables.at(name) != text) {
+            if(has(own_variables, name)) {
+                if(own_variables.at(name) != text) {
                     fail('The variable ' ++ name ++ ' is already ' ++ own_variables.at(name))
                 }
             }
             use_variables()
             parts := read_value(name, text)
-            if (!has(own_variables, name)) {
+            if(!has(own_variables, name)) {
                 own_variables.set!(name.clone, text)
                 written.push!(':root{' ++ name ++ ':' ++ text ++ '}')
             }
             kind := parts.size == 1 ? { kind_of_number(parts.get(0)) } ! Nil
-            type := if (kind.nil?) {
+            type := if(kind.nil?) {
                 find_problem('color', "'color'", text).nil? ? Color ! Value
             } else {
                 types_of_kinds.at(kind) ||| Value
@@ -1660,7 +1660,7 @@ css.extend {
     }
     known_elements := Nil
     html_names := { |
-        if (known_elements.nil?) {
+        if(known_elements.nil?) {
             known_elements = HTML.rules.at('elements')
         }
         known_elements

@@ -1,125 +1,125 @@
 include('tester.lk')
 Tester.new('Misuse').do {
 
-# Each of these used to crash, hang or end the program without an error to rescue
-error := { block | rescue { e | e.message }; block(); 'no error' }
-parse := { code | error { Link.parse(code) } }
+    # Each of these used to crash, hang or end the program without an error to rescue
+    error := { block | rescue { e | e.message }; block(); 'no error' }
+    parse := { code | error { Link.parse(code) } }
 
-# Positions
-before := 'Cannot change an item before the start of the list'
-.test('set! before the start', error { [1].set!(-5, 'x') }, before)
-.test('insert! before the start', error { [1].insert!(-9, 'x') }, before)
-.test('set! before the start of a text', error { 'abc'.set!(-9, 0cx) }, 'Cannot change a character before the start of the text')
-.test('set! a range outside', error { [1].set!(5, 9, [2]) }, 'Cannot change a range that starts or ends outside')
-.test('set! a range past the end', [1, 2, 3].set!(2, 9, [7, 8]), [1, 2, 7, 8])
-.test('find from the end', ['abcabc'.find('b', -3), 'abcabc'.find('bc', -300), 'abcabc'.find(0cb, -300)], [4, 1, 1])
+    # Positions
+    before := 'Cannot change an item before the start of the list'
+    .test('set! before the start', error { [1].set!(-5, 'x') }, before)
+    .test('insert! before the start', error { [1].insert!(-9, 'x') }, before)
+    .test('set! before the start of a text', error { 'abc'.set!(-9, 0cx) }, 'Cannot change a character before the start of the text')
+    .test('set! a range outside', error { [1].set!(5, 9, [2]) }, 'Cannot change a range that starts or ends outside')
+    .test('set! a range past the end', [1, 2, 3].set!(2, 9, [7, 8]), [1, 2, 7, 8])
+    .test('find from the end', ['abcabc'.find('b', -3), 'abcabc'.find('bc', -300), 'abcabc'.find(0cb, -300)], [4, 1, 1])
 
-# A list that gets longer shows nothing that was in there before
-l := ['a', 'b', 'c', 'd']
-l.clear!
-l.set!(3, 'z')
-.test('gap in a list', l, [Nil, Nil, Nil, 'z'])
-.test('gap in another list', [1] ++ l, [1, Nil, Nil, Nil, 'z'])
+    # A list that gets longer shows nothing that was in there before
+    l := ['a', 'b', 'c', 'd']
+    l.clear!
+    l.set!(3, 'z')
+    .test('gap in a list', l, [Nil, Nil, Nil, 'z'])
+    .test('gap in another list', [1] ++ l, [1, Nil, Nil, Nil, 'z'])
 
-# Lists and text
-.test('text on a list', error { [1] ++ 'ab' }, "Cannot add 'ab' to a List")
-.test('list on a text', error { 'ab' ++ [1] }, "Cannot add a List to 'ab'")
-.test('list and text', [[1] == 'a', 'a' == [1]], [False, False])
+    # Lists and text
+    .test('text on a list', error { [1] ++ 'ab' }, "Cannot add 'ab' to a List")
+    .test('list on a text', error { 'ab' ++ [1] }, "Cannot add a List to 'ab'")
+    .test('list and text', [[1] == 'a', 'a' == [1]], [False, False])
 
-# Files and pipes
-closed := "Cannot use something that isn't open"
-.test('read a closed file', error { File.new('misuse.lk').read(1) }, closed)
-.test('write to a closed pipe', error { p := Pipe.new; p.init!('cat'); p.write('x') }, closed)
-.test('open twice', error { f := File.new('misuse.lk'); f.open('r'); f.open('r') }, "Cannot open something that's already open")
-.test('read less than nothing', error { f := File.new('misuse.lk'); f.open('r'); f.read(-1) }, 'Cannot read less than nothing')
-.test('file without a path', error { File.new.exists? }, 'Cannot use a file without a path')
-.test('include a directory', error { include('/') }, 'Cannot read from file named /')
+    # Files and pipes
+    closed := "Cannot use something that isn't open"
+    .test('read a closed file', error { File.new('misuse.lk').read(1) }, closed)
+    .test('write to a closed pipe', error { p := Pipe.new; p.init!('cat'); p.write('x') }, closed)
+    .test('open twice', error { f := File.new('misuse.lk'); f.open('r'); f.open('r') }, "Cannot open something that's already open")
+    .test('read less than nothing', error { f := File.new('misuse.lk'); f.open('r'); f.read(-1) }, 'Cannot read less than nothing')
+    .test('file without a path', error { File.new.exists? }, 'Cannot use a file without a path')
+    .test('include a directory', error { include('/') }, 'Cannot read from file named /')
 
-# Commands. What can't run must not go on with the program a second time
-.test('unknown command', VirtualMachine.system('no-such-command'), 127)
-.test('command that is not text', error { VirtualMachine.system(1) }, 'A command and its arguments have to be text')
+    # Commands. What can't run must not go on with the program a second time
+    .test('unknown command', VirtualMachine.system('no-such-command'), 127)
+    .test('command that is not text', error { VirtualMachine.system(1) }, 'A command and its arguments have to be text')
 
-# Parents
-A := Object.new
-B := Object.new
-A.also(B)
-.test('parent of itself', error { A.also(A) }, 'Cannot have itself as a parent')
-.test('parents in a circle', error { B.also(A) }, 'Cannot have itself as a parent')
-P := Object.new
-Q := Object.new
-X := Object.new.also(P).also(Q)
-Y := Object.new.also(Q).also(P)
-Z := Object.new.also(X)
-.test('parents in two orders', error { Z.also(Y) }, 'Cannot add a parent that orders its own parents in another way')
-.test('still has the old one', [Z.is?(X), Z.is?(Y)], [True, False])
+    # Parents
+    A := Object.new
+    B := Object.new
+    A.also(B)
+    .test('parent of itself', error { A.also(A) }, 'Cannot have itself as a parent')
+    .test('parents in a circle', error { B.also(A) }, 'Cannot have itself as a parent')
+    P := Object.new
+    Q := Object.new
+    X := Object.new.also(P).also(Q)
+    Y := Object.new.also(Q).also(P)
+    Z := Object.new.also(X)
+    .test('parents in two orders', error { Z.also(Y) }, 'Cannot add a parent that orders its own parents in another way')
+    .test('still has the old one', [Z.is?(X), Z.is?(Y)], [True, False])
 
-# C reads the data of lists and text, which other objects don't have
-.test('list added to an object', error { Object.new.also([1, 2]) }, 'Cannot add a List to an Object')
-.test('list added to a text', error { 'abc'.also(List) }, "Cannot add the type List to 'abc'")
-size := { o | o.do { .count := Sequence._retrieve('size') }; o.count }
-.test('method of a list on an object', error { size(Object.new) }, "an Object doesn't have the data that this needs")
-Stack := List.with { .top := { | .at(-1) } }
-Named := Object.new.do { .name := 'numbers' }
-.test('types that extend a list', [Stack.new.push!(4).top, [1, 2].also(Named).push!(3).name], [4, 'numbers'])
+    # C reads the data of lists and text, which other objects don't have
+    .test('list added to an object', error { Object.new.also([1, 2]) }, 'Cannot add a List to an Object')
+    .test('list added to a text', error { 'abc'.also(List) }, "Cannot add the type List to 'abc'")
+    size := { o | o.do { .count := Sequence._retrieve('size') }; o.count }
+    .test('method of a list on an object', error { size(Object.new) }, "an Object doesn't have the data that this needs")
+    Stack := List.with { .top := { | .at(-1) } }
+    Named := Object.new.do { .name := 'numbers' }
+    .test('types that extend a list', [Stack.new.push!(4).top, [1, 2].also(Named).push!(3).name], [4, 'numbers'])
 
-# Retry goes back to the start of the call and not to what's before it
-count := 0
-again := { | again = { | 1 }; retry }
-count += 1; again
-.test('retry a word', count, 1)
+    # Retry goes back to the start of the call and not to what's before it
+    count := 0
+    again := { | again = { | 1 }; retry }
+    count += 1; again
+    .test('retry a word', count, 1)
 
-# Code
-.test('sign that assigns', parse('=x()'), '= needs a name before it and a value after it')
-.test('sign before a definition', parse('=(y := 1) + 2'), '= needs a name before it and a value after it')
-.test('assign to an empty call', parse('x() = 1'), 'Cannot assign to a call without arguments')
-dot := 'A dot needs a name after it'
-.test('dot before something else', [parse('1..3'), parse('.3'), parse('.(1)'), parse('.[1]'), parse('.{ 1 }')], [dot, dot, dot, dot, dot])
-.test('character at the end', parse('x := 0c'), 'Code ends in the middle of something')
-.test('argument without a name', error { { 1 | 2 } }, 'An argument needs a name')
-take := { block | block() }
-.test('empty group before a function', take() { 5 }, 5)
+    # Code
+    .test('sign that assigns', parse('=x()'), '= needs a name before it and a value after it')
+    .test('sign before a definition', parse('=(y := 1) + 2'), '= needs a name before it and a value after it')
+    .test('assign to an empty call', parse('x() = 1'), 'Cannot assign to a call without arguments')
+    dot := 'A dot needs a name after it'
+    .test('dot before something else', [parse('1..3'), parse('.3'), parse('.(1)'), parse('.[1]'), parse('.{ 1 }')], [dot, dot, dot, dot, dot])
+    .test('character at the end', parse('x := 0c'), 'Code ends in the middle of something')
+    .test('argument without a name', error { { 1 | 2 } }, 'An argument needs a name')
+    take := { block | block() }
+    .test('empty group before a function', take() { 5 }, 5)
 
-# As deep as the C stack goes. The second time shows that the first one left nothing behind
-deep := { n | n == 0 ? 1 ! { Object.new.do { deep(n - 1) } } }
-too_deep := 'Too many things inside of each other'
-.test('do inside of do', [error { deep(1000000) }, error { deep(1000000) }, deep(100).is?(Object)], [too_deep, too_deep, True])
-nest := { opening, closing | 17.times { opening ++= opening; closing ++= closing }; parse(opening ++ '1' ++ closing) }
-.test('deep code', [nest('[', ']'), nest('(', ')'), nest('{', '}')], [too_deep, too_deep, too_deep])
+    # As deep as the C stack goes. The second time shows that the first one left nothing behind
+    deep := { n | n == 0 ? 1 ! { Object.new.do { deep(n - 1) } } }
+    too_deep := 'Too many things inside of each other'
+    .test('do inside of do', [error { deep(1000000) }, error { deep(1000000) }, deep(100).is?(Object)], [too_deep, too_deep, True])
+    nest := { opening, closing | 17.times { opening ++= opening; closing ++= closing }; parse(opening ++ '1' ++ closing) }
+    .test('deep code', [nest('[', ']'), nest('(', ')'), nest('{', '}')], [too_deep, too_deep, too_deep])
 
-# Vectors
-v := Vector.new
-v.set!(0, 300)
-v.insert!(1, 5)
-v.insert!(0, 7)
-v.set!(4, 9)
-items := { v | 0.to(v.size - 1).toList.map { i | v.at(i) } }
-.test('vector', items(v), [7, 300, 5, 0, 9])
-.test('vector backwards', items(v.clone.reverse!), [9, 0, 5, 300, 7])
-.test('remove! from a vector', [v.remove!(1), items(v)], [300, [7, 5, 0, 9]])
-.test('order of a vector', items(v.grade), [2, 1, 0, 3])
-.test('vector before the start', error { Vector.new.set!(-1, 1) }, 'Cannot change an item before the start of the vector')
-.test('items by vector', [['a', 'b', 'c'].at(Vector.new.insert!(0, 2).insert!(1, 0)), error { [1].at(v) }], [['c', 'a'], "Cannot get an item that isn't there"])
+    # Vectors
+    v := Vector.new
+    v.set!(0, 300)
+    v.insert!(1, 5)
+    v.insert!(0, 7)
+    v.set!(4, 9)
+    items := { v | 0.to(v.size - 1).toList.map { i | v.at(i) } }
+    .test('vector', items(v), [7, 300, 5, 0, 9])
+    .test('vector backwards', items(v.clone.reverse!), [9, 0, 5, 300, 7])
+    .test('remove! from a vector', [v.remove!(1), items(v)], [300, [7, 5, 0, 9]])
+    .test('order of a vector', items(v.grade), [2, 1, 0, 3])
+    .test('vector before the start', error { Vector.new.set!(-1, 1) }, 'Cannot change an item before the start of the vector')
+    .test('items by vector', [['a', 'b', 'c'].at(Vector.new.insert!(0, 2).insert!(1, 0)), error { [1].at(v) }], [['c', 'a'], "Cannot get an item that isn't there"])
 
-# An object that names itself gets another slot while it's being defined
-o := Object.new
-10.times { i | o._set_slot('a' ++ i.toString, i) }
-o.Me := o
-.test('names itself', [o@Me == o, o.Me._CLASS], [True, 'Me'])
-.test('a value that does not fit', error { x : Integer := 'a' }, 'x must be an Integer, not \'a\'')
-o = Object.new
-error { o.do { .x : Integer := 'a' } }
-.test('is not there afterwards', o._retrieve('x').nil?, True)
+    # An object that names itself gets another slot while it's being defined
+    o := Object.new
+    10.times { i | o._set_slot('a' ++ i.toString, i) }
+    o.Me := o
+    .test('names itself', [o@Me == o, o.Me._CLASS], [True, 'Me'])
+    .test('a value that does not fit', error { x : Integer := 'a' }, 'x must be an Integer, not \'a\'')
+    o = Object.new
+    error { o.do { .x : Integer := 'a' } }
+    .test('is not there afterwards', o._retrieve('x').nil?, True)
 
-# Directories and libraries
-.test('directory without a path', error { Directory.items }, 'Cannot use a directory without a path')
-.test('create one without a path', error { Directory.create! }, 'Cannot use a directory without a path')
-.test('create one that is there', error { Directory.new('/').create! }, 'no error')
-.test('create one in nothing', error { Directory.new('/no-such/folder').create! }, 'No such file or directory')
-.test('library that is not there', error { DynamicLibrary.new('/no-such-library.so', 'x') } .find('Cannot load a library: ', 0), 0)
-.test('sleep less than nothing', error { VirtualMachine.sleep(-1) }, 'Cannot sleep for less than nothing')
-.test('a killed command', VirtualMachine.system('sh', '-c', 'kill -9 $$'), 137)
+    # Directories and libraries
+    .test('directory without a path', error { Directory.items }, 'Cannot use a directory without a path')
+    .test('create one without a path', error { Directory.create! }, 'Cannot use a directory without a path')
+    .test('create one that is there', error { Directory.new('/').create! }, 'no error')
+    .test('create one in nothing', error { Directory.new('/no-such/folder').create! }, 'No such file or directory')
+    .test('library that is not there', error { DynamicLibrary.new('/no-such-library.so', 'x') } .find('Cannot load a library: ', 0), 0)
+    .test('sleep less than nothing', error { VirtualMachine.sleep(-1) }, 'Cannot sleep for less than nothing')
+    .test('a killed command', VirtualMachine.system('sh', '-c', 'kill -9 $$'), 137)
 
-.test('a command without a name', error { VirtualMachine.system() }, 'Cannot run a command without a name')
-.test('an argument without its check', parse('{ a : , b | 1 }'), 'Cannot find expression after binary operator')
-.finish
+    .test('a command without a name', error { VirtualMachine.system() }, 'Cannot run a command without a name')
+    .test('an argument without its check', parse('{ a : , b | 1 }'), 'Cannot find expression after binary operator')
+    .finish
 }

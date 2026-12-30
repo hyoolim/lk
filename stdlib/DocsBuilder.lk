@@ -39,21 +39,21 @@ DocsBuilder := Object.with {
                 h2('Slots')
                 p {
                     slots.each { i, s |
-                        if (i > 0) { text(', ') }
+                        if(i > 0) { text(', ') }
                         a(s.last) { href = '#' ++ id_of(s.last).replace('%', '%25') }
                     }
                 }
                 slots.each { [owner, slot_name] |
                     h3 {
                         id = id_of(slot_name)
-                        if (!(owner ~= of)) { em(owner._CLASS ++ '.') }
+                        if(!(owner ~= of)) { em(owner._CLASS ++ '.') }
                         text(slot_name)
                     }
                     cases := cases_of(owner, slot_name)
-                    if (cases.size == 0) { p('A value, not a method.') }
+                    if(cases.size == 0) { p('A value, not a method.') }
                     cases.each { f |
                         doc := f.doc
-                        p { code(slot_name ++ arguments_of(f)); if (!doc.nil?) { text(' ' ++ doc) } }
+                        p { code(slot_name ++ arguments_of(f)); if(!doc.nil?) { text(' ' ++ doc) } }
                     }
                 }
             }
@@ -70,7 +70,7 @@ DocsBuilder := Object.with {
     slots_of := { owners |
         slots := []
         owners.each { owner |
-            owner._slots.each { n | if (!slots.any? { s | s.last == n }) { slots.push!([owner, n]) } }
+            owner._slots.each { n | if(!slots.any? { s | s.last == n }) { slots.push!([owner, n]) } }
         }
         slots.sort { one, two | one.last <=> two.last }
     }
@@ -78,7 +78,7 @@ DocsBuilder := Object.with {
     # The functions of a method, or none if it's a value
     cases_of := { owner, slot_name |
         value := [owner._retrieve(slot_name)]
-        if (value.at(0).is?(GenericFunction)) {
+        if(value.at(0).is?(GenericFunction)) {
             value.at(0).functions
         } else {
             value.at(0).is?(Function) ? value ! []
@@ -88,7 +88,7 @@ DocsBuilder := Object.with {
     # What one case of a method takes, such as (start : Integer)
     arguments_of := { function |
         texts := []
-        if (function.is?(LinkFunction)) {
+        if(function.is?(LinkFunction)) {
             function.signature.each { i, s |
                 has_type := s.check.nil? ? False ! { s.check ~= Object .>not? && (s.check._CLASS.nil?.not?) }
                 texts.push!((s.name ||| ('a' ++ i.toString)) ++ (has_type ? { ' : ' ++ s.check._CLASS } ! ''))

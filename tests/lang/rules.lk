@@ -1,7 +1,7 @@
 include('tester.lk')
 
 Tester.new('Rules').do {
-code := "stock := 1
+    code := "stock := 1
 sold := 0
 on('buy') \{ stock -= 1; sold += 1; writeLine(stock) }
 on('fill') \{ stock += 5 }
@@ -9,74 +9,74 @@ always('stock ran out') \{ stock >= 0 }
 never('sold too much') \{ sold > 2 }
 eventually('sold two') \{ sold >= 2 }
 "
-steps := "start 100\nclick 101 buy\nclick 102 buy\nclick 103 fill\nclick 104 buy\nend 110\n"
-open := { code, steps | Replay.past(Replay.header('shop.lk', code, 1) ++ steps) }
-where := { past | past.broken.map { b | b.toString } }
-message := { block | rescue { e | e.message }; block(); 'fine' }
-run := open(code, steps)
+    steps := "start 100\nclick 101 buy\nclick 102 buy\nclick 103 fill\nclick 104 buy\nend 110\n"
+    open := { code, steps | Replay.past(Replay.header('shop.lk', code, 1) ++ steps) }
+    where := { past | past.broken.map { b | b.toString } }
+    message := { block | rescue { e | e.message }; block(); 'fine' }
+    run := open(code, steps)
 
-# Which step broke what, and everything after it still happens
-.test('always and never', where(run), ["stock ran out, at click 2 of 4: 'buy'", "sold too much, at click 4 of 4: 'buy'"])
-.test('the first step', run.broken.first.step, 2)
-.test('its time', run.broken.first.time, 102)
-.test('it goes on', run.stock, 3)
-.test('before it breaks', run.at(1).broken, [])
-.test('no rules', open("on('buy') \{ 1 }", "start 1\nclick 2 buy\n").broken, [])
+    # Which step broke what, and everything after it still happens
+    .test('always and never', where(run), ["stock ran out, at click 2 of 4: 'buy'", "sold too much, at click 4 of 4: 'buy'"])
+    .test('the first step', run.broken.first.step, 2)
+    .test('its time', run.broken.first.time, 102)
+    .test('it goes on', run.stock, 3)
+    .test('before it breaks', run.at(1).broken, [])
+    .test('no rules', open("on('buy') \{ 1 }", "start 1\nclick 2 buy\n").broken, [])
 
-# Eventually is about the whole session
-.test('it happened', run.pending, [])
-.test('not yet', run.at(1).pending, ['sold two'])
-one := "start 100\nclick 101 buy\n"
-.test('not yet is not broken', where(open(code, one)), [])
-.test('not at all', where(open(code, one ++ "end 102\n")), ['did not happen: sold two'])
-.test('at the start is enough', open("n := 1\non('a') \{ n = 2 }\neventually('one') \{ n == 1 }", "start 1\nclick 2 a\nend 3\n").broken, [])
+    # Eventually is about the whole session
+    .test('it happened', run.pending, [])
+    .test('not yet', run.at(1).pending, ['sold two'])
+    one := "start 100\nclick 101 buy\n"
+    .test('not yet is not broken', where(open(code, one)), [])
+    .test('not at all', where(open(code, one ++ "end 102\n")), ['did not happen: sold two'])
+    .test('at the start is enough', open("n := 1\non('a') \{ n = 2 }\neventually('one') \{ n == 1 }", "start 1\nclick 2 a\nend 3\n").broken, [])
 
-# Other code, or other steps
-.test('fixed', where(run.with { stock = 2 }), ["sold too much, at click 4 of 4: 'buy'"])
-.test('broken by a change', where(run.with { stock = 0 }).first, "stock ran out, at click 1 of 4: 'buy'")
-.test('a new rule', where(run.with_code("n := 0\non('buy') \{ n += 1 }\non('fill') \{ n = 0 }\nnever('two') \{ n == 2 }")), ["two, at click 2 of 4: 'buy'"])
-.test('without a step', where(run.without(2)), [])
-.test('from a step on', where(run.from(4).with { sold = 9 }), where(run))
-.test('a rule from a step on', where(run.from(4).with_code(code ++ "always('few') \{ stock < 4 }\n")).at(1), "few, at the change before click 4 of 4: 'buy'")
-.test('compare', run.with { stock = 0 } .compare(run).toString.has?("Broken rule: stock ran out, at click 1 of 4: 'buy'. Before, it was stock ran out, at click 2 of 4: 'buy'"), True)
-.test('compare without it', run.with { stock = 2 } .compare(run).toString.has?('No longer broken: stock ran out'), True)
+    # Other code, or other steps
+    .test('fixed', where(run.with { stock = 2 }), ["sold too much, at click 4 of 4: 'buy'"])
+    .test('broken by a change', where(run.with { stock = 0 }).first, "stock ran out, at click 1 of 4: 'buy'")
+    .test('a new rule', where(run.with_code("n := 0\non('buy') \{ n += 1 }\non('fill') \{ n = 0 }\nnever('two') \{ n == 2 }")), ["two, at click 2 of 4: 'buy'"])
+    .test('without a step', where(run.without(2)), [])
+    .test('from a step on', where(run.from(4).with { sold = 9 }), where(run))
+    .test('a rule from a step on', where(run.from(4).with_code(code ++ "always('few') \{ stock < 4 }\n")).at(1), "few, at the change before click 4 of 4: 'buy'")
+    .test('compare', run.with { stock = 0 } .compare(run).toString.has?("Broken rule: stock ran out, at click 1 of 4: 'buy'. Before, it was stock ran out, at click 2 of 4: 'buy'"), True)
+    .test('compare without it', run.with { stock = 2 } .compare(run).toString.has?('No longer broken: stock ran out'), True)
 
-# It only breaks again after it was fine
-again := open("n := 0\non('up') \{ n += 1 }\non('down') \{ n -= 1 }\nalways('low') \{ n < 1 }", "start 1\nclick 2 up\nclick 3 up\nclick 4 down\nclick 5 down\nclick 6 up\n")
-.test('breaks once each time', again.broken.map { b | b.step }, [1, 5])
-.test('timers count', where(open("n := 0\nevery(1) \{ n += 1 }\non('a') \{ n = 0 }\nnever('three') \{ n == 3 }", "start 1\nclick 3.5 a\nclick 7 a\n")), ["three, at the timers before click 2 of 2: 'a'"])
+    # It only breaks again after it was fine
+    again := open("n := 0\non('up') \{ n += 1 }\non('down') \{ n -= 1 }\nalways('low') \{ n < 1 }", "start 1\nclick 2 up\nclick 3 up\nclick 4 down\nclick 5 down\nclick 6 up\n")
+    .test('breaks once each time', again.broken.map { b | b.step }, [1, 5])
+    .test('timers count', where(open("n := 0\nevery(1) \{ n += 1 }\non('a') \{ n = 0 }\nnever('three') \{ n == 3 }", "start 1\nclick 3.5 a\nclick 7 a\n")), ["three, at the timers before click 2 of 2: 'a'"])
 
-# What was refused when it was recorded is refused again, unless the code lets it through
-refused := open(code, steps.replace("102 buy\n", "102 buy\nrefused stock ran out\n"))
-.test('refused again', [refused.stock, refused.sold, refused.broken], [4, 2, []])
-.test('not refused anymore', refused.with { stock = 5 } .stock, 7)
-.test('without the rule', refused.with_code(code.replace("always('stock ran out') \{ stock >= 0 }", '')).stock, 3)
-.test('stays in a recording', Replay.step_text(Replay.parse(Replay.header('a', '1', 1) ++ "start 1\nclick 2 b\nrefused x y\n").steps.at(1)), "click 2 b\nrefused x y\n")
-random := "on('a') \{ write(random(1000000)) }\nn := 0\non('b') \{ n += 1 }\nalways('none') \{ n == 0 }"
-.test('later random numbers stay', open(random, "start 1\nclick 2 b\nrefused none\nclick 3 a\n").printed, open(random, "start 1\nclick 2 b\nclick 3 a\n").printed)
+    # What was refused when it was recorded is refused again, unless the code lets it through
+    refused := open(code, steps.replace("102 buy\n", "102 buy\nrefused stock ran out\n"))
+    .test('refused again', [refused.stock, refused.sold, refused.broken], [4, 2, []])
+    .test('not refused anymore', refused.with { stock = 5 } .stock, 7)
+    .test('without the rule', refused.with_code(code.replace("always('stock ran out') \{ stock >= 0 }", '')).stock, 3)
+    .test('stays in a recording', Replay.step_text(Replay.parse(Replay.header('a', '1', 1) ++ "start 1\nclick 2 b\nrefused x y\n").steps.at(1)), "click 2 b\nrefused x y\n")
+    random := "on('a') \{ write(random(1000000)) }\nn := 0\non('b') \{ n += 1 }\nalways('none') \{ n == 0 }"
+    .test('later random numbers stay', open(random, "start 1\nclick 2 b\nrefused none\nclick 3 a\n").printed, open(random, "start 1\nclick 2 b\nclick 3 a\n").printed)
 
-# Mistakes
-session := { code | Replay.start(1, 100, code) { s | Nil } }
-.test('neither True nor False', message { session("always('x') \{ 5 }") }, "always('x') has to give True or False, not 5")
-.test('Nil', message { session("never('x') \{ Nil }") }, "never('x') has to give True or False, not Nil")
-.test('without a name', message { session("always('') \{ True }") }, 'always needs a name on one line')
-.test('two lines', message { session("eventually('a\\nb') \{ True }") }, 'eventually needs a name on one line')
-.test('the past', message { s := session("on('a') \{ 1 }; always('x') \{ past.size == 0 }") }, 'Use past in an on or every, and not while drawing or in a rule')
+    # Mistakes
+    session := { code | Replay.start(1, 100, code) { s | Nil } }
+    .test('neither True nor False', message { session("always('x') \{ 5 }") }, "always('x') has to give True or False, not 5")
+    .test('Nil', message { session("never('x') \{ Nil }") }, "never('x') has to give True or False, not Nil")
+    .test('without a name', message { session("always('') \{ True }") }, 'always needs a name on one line')
+    .test('two lines', message { session("eventually('a\\nb') \{ True }") }, 'eventually needs a name on one line')
+    .test('the past', message { s := session("on('a') \{ 1 }; always('x') \{ past.size == 0 }") }, 'Use past in an on or every, and not while drawing or in a rule')
 
-# From Link
-live := session(code)
-live.click('buy', 101)
-.test('nothing broke', live.just_broken, [])
-live.click('buy', 102)
-.test('just broken', live.just_broken, ['stock ran out'])
-live.click('buy', 103)
-.test('only what is new', live.just_broken, ['sold too much'])
-live.change(code.replace('sold > 2', 'sold > 9'), 104)
-.test('a change of code', [live.just_broken, live.broken.size], [[], 2])
-two := session("n := 0\non('a') \{ n = 1 }\nalways('x') \{ False }\nalways('x') \{ n == 0 }")
-.test('the last one with a name wins', two.broken, [])
-inside := session("n := 0\non('a') \{ never('two') \{ n == 2 } }\non('b') \{ n += 1 }")
-['a', 'b', 'b'].each { name | inside.click(name, 101) }
-.test('a rule from a step', inside.just_broken, ['two'])
-.test('nothing is shared', session("n := 1\non('a') \{ always('later') \{ n == 1 } }").promises.size, 0)
-}.finish
+    # From Link
+    live := session(code)
+    live.click('buy', 101)
+    .test('nothing broke', live.just_broken, [])
+    live.click('buy', 102)
+    .test('just broken', live.just_broken, ['stock ran out'])
+    live.click('buy', 103)
+    .test('only what is new', live.just_broken, ['sold too much'])
+    live.change(code.replace('sold > 2', 'sold > 9'), 104)
+    .test('a change of code', [live.just_broken, live.broken.size], [[], 2])
+    two := session("n := 0\non('a') \{ n = 1 }\nalways('x') \{ False }\nalways('x') \{ n == 0 }")
+    .test('the last one with a name wins', two.broken, [])
+    inside := session("n := 0\non('a') \{ never('two') \{ n == 2 } }\non('b') \{ n += 1 }")
+    ['a', 'b', 'b'].each { name | inside.click(name, 101) }
+    .test('a rule from a step', inside.just_broken, ['two'])
+    .test('nothing is shared', session("n := 1\non('a') \{ always('later') \{ n == 1 } }").promises.size, 0)
+} .finish

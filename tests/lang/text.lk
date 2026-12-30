@@ -1,68 +1,68 @@
 include('tester.lk')
 Tester.new('Values in text').do {
-name := 'Tea'
-sum := 4.5
+    name := 'Tea'
+    sum := 4.5
 
-# What goes between { and }
-.test('names', "{name}: {sum}", 'Tea: 4.5')
-.test('at the start, the end and on its own', ["{name}!", "a {name}", "{name}", "{name}{sum}"], ['Tea!', 'a Tea', 'Tea', 'Tea4.5'])
-.test('like toString', "{1} {1.0} {True} {Nil} {0ca} {[1, 'a']}", [1, 1.0, True, Nil, 0ca, [1, 'a']].map { v | v.toString } .join(' '))
-.test('operators', "{1 + 2 * 3} {sum > 4} {sum > 4 ? 'much' ! 'little'}", '7 True much')
-.test('low operators', "{1 + 2 .>toString}", '3')
-.test('calls and blocks', "{[1, 2].map { v | v * 2 } .join('-')} {name.uc}", '2-4 TEA')
-.test('text inside', "<{[1, 2].map { v | "({v})" } .join(", ")}>", '<(1), (2)>')
-.test('spaces and lines', "{ name } {
-    sum   # A comment
-}.", 'Tea 4.5.')
-.test('goes on after it', "{name
-}" ++ '!', 'Tea!')
-.test('methods of the whole text', ["{name}!".size, ("a" ++ "{name}").uc], [4, 'ATEA'])
-.test('as an argument', [name].map { n | "{n}s" }, ['Teas'])
-.test('in a choice', True ? "{name}" ! "{sum}", 'Tea')
-own := Object.with { .toString := { | 'my own' } }
-.test('an own toString', "{own}", 'my own')
-copy := "{name}"
-copy ++= '!'
-.test('always a new text', [name, copy], ['Tea', 'Tea!'])
-n := 0
-count := { | n += 1 }
-.test('from left to right', "{count} {count} {count}", '1 2 3')
+    # What goes between { and }
+    .test('names', "{name}: {sum}", 'Tea: 4.5')
+    .test('at the start, the end and on its own', ["{name}!", "a {name}", "{name}", "{name}{sum}"], ['Tea!', 'a Tea', 'Tea', 'Tea4.5'])
+    .test('like toString', "{1} {1.0} {True} {Nil} {0ca} {[1, 'a']}", [1, 1.0, True, Nil, 0ca, [1, 'a']].map { v | v.toString } .join(' '))
+    .test('operators', "{1 + 2 * 3} {sum > 4} {sum > 4 ? 'much' ! 'little'}", '7 True much')
+    .test('low operators', "{1 + 2 .>toString}", '3')
+    .test('calls and blocks', "{[1, 2].map { v | v * 2 } .join('-')} {name.uc}", '2-4 TEA')
+    .test('text inside', "<{[1, 2].map { v | "({v})" } .join(", ")}>", '<(1), (2)>')
+    .test('spaces and lines', "{name} {
+        sum # A comment
+    }.", 'Tea 4.5.')
+    .test('goes on after it', "{name
+    }" ++ '!', 'Tea!')
+    .test('methods of the whole text', ["{name}!".size, ("a" ++ "{name}").uc], [4, 'ATEA'])
+    .test('as an argument', [name].map { n | "{n}s" }, ['Teas'])
+    .test('in a choice', True ? "{name}" ! "{sum}", 'Tea')
+    own := Object.with { .toString := { | 'my own' } }
+    .test('an own toString', "{own}", 'my own')
+    copy := "{name}"
+    copy ++= '!'
+    .test('always a new text', [name, copy], ['Tea', 'Tea!'])
+    n := 0
+    count := { | n += 1 }
+    .test('from left to right', "{count} {count} {count}", '1 2 3')
 
-# Plain braces
-.test('escaped', "\{name} \{} \\{name}", '{name} {} \\Tea')
-.test('only the first one means something', "a } b }", 'a } b }')
-.test('single quotes are plain', ['{name}', '{', '{}'.size], ["\{name}", "\{", 2])
-.test('other escapes', "{name}\t\"{name}\"\n", 'Tea' ++ '\t"Tea"\n')
+    # Plain braces
+    .test('escaped', "\{name} \{} \\{name}", '{name} {} \\Tea')
+    .test('only the first one means something', "a } b }", 'a } b }')
+    .test('single quotes are plain', ['{name}', '{', '{}'.size], ["\{name}", "\{", 2])
+    .test('other escapes', "{name}\t\"{name}\"\n", 'Tea' ++ '\t"Tea"\n')
 
-# Where text gets escaped or checked
-attempt := { block | rescue { e | e.message }; block() }
-bad := '<b>&"'
-.test('HTML', HTML.part { p("{bad}!") { title = "{bad}" } }, HTML.part { p(bad ++ '!') { title = bad } })
-.test('HTML is not code', HTML.part { p("{'<i>' ++ 'a'}") }, '<p>&lt;i&gt;a</p>')
-size := 5
-css := { block | sheet := CSS.new; sheet.style(block); sheet.text }
-.test('CSS', css { padding = "{size}px" }, css { padding = '5px' })
-.test('CSS that breaks out', attempt { css { color = "red; {bad}" } } == (attempt { css { color = 'red; ' ++ bad } }), True)
-.test('a secret keeps its value', "x {Secret { name = 'KEY' }}", 'x {secret:KEY}')
+    # Where text gets escaped or checked
+    attempt := { block | rescue { e | e.message }; block() }
+    bad := '<b>&"'
+    .test('HTML', HTML.part { p("{bad}!") { title = "{bad}" } }, HTML.part { p(bad ++ '!') { title = bad } })
+    .test('HTML is not code', HTML.part { p("{'<i>' ++ 'a'}") }, '<p>&lt;i&gt;a</p>')
+    size := 5
+    css := { block | sheet := CSS.new; sheet.style(block); sheet.text }
+    .test('CSS', css { padding = "{size}px" }, css { padding = '5px' })
+    .test('CSS that breaks out', attempt { css { color = "red; {bad}" } } == (attempt { css { color = 'red; ' ++ bad } }), True)
+    .test('a secret keeps its value', "x {Secret { name = 'KEY' }}", 'x {secret:KEY}')
 
-# Mistakes
-wrong := { text | rescue { e | e.message }; Link.parse(text).in(SCOPE); 'no error' }
-needs := 'Text in double quotes needs a value between { and }. Write \\{ for a plain {'
-['"{}"', '"{ }"', '"{,}"', '"{name: 2}"', '"{name = 2}"', '"{x := 2}"', '"{a; b}"', '"{\\"a\\": 1}"', '"{name | 2}"', '"{name', '"{"a"}"'].each { code |
-    .test(code, wrong(code), needs)
-}
-.test('old code that joined braces', wrong('"{" ++ name ++ "}"'), needs)
-.test('without an end', wrong('"{name} '), 'Cannot find " to close str')
-.test('unknown', wrong('"{nme}"'), 'Unknown word nme')
-.test('as a name', wrong('."{name}" := 1'), 'A dot needs a name after it')
-.test('as a type', wrong('{ a : "{name}" | 1 }'), 'Argument a can only be checked with the name of a type or a plain value')
-line_of := { code | Link._read(code).at(1) }
-.test('the line of a mistake', line_of('1\n2\n"{}"\n'), 3)
-.test('lines after a text', line_of('"{1\n}\n{2}"\n(1'), 4)
+    # Mistakes
+    wrong := { text | rescue { e | e.message }; Link.parse(text).in(SCOPE); 'no error' }
+    needs := 'Text in double quotes needs a value between { and }. Write \\{ for a plain {'
+    ['"{}"', '"{ }"', '"{,}"', '"{name: 2}"', '"{name = 2}"', '"{x := 2}"', '"{a; b}"', '"{\\"a\\": 1}"', '"{name | 2}"', '"{name', '"{"a"}"'].each { code |
+        .test(code, wrong(code), needs)
+    }
+    .test('old code that joined braces', wrong('"{" ++ name ++ "}"'), needs)
+    .test('without an end', wrong('"{name} '), 'Cannot find " to close str')
+    .test('unknown', wrong('"{nme}"'), 'Unknown word nme')
+    .test('as a name', wrong('."{name}" := 1'), 'A dot needs a name after it')
+    .test('as a type', wrong('{ a : "{name}" | 1 }'), 'Argument a can only be checked with the name of a type or a plain value')
+    line_of := { code | Link._read(code).at(1) }
+    .test('the line of a mistake', line_of('1\n2\n"{}"\n'), 3)
+    .test('lines after a text', line_of('"{1\n}\n{2}"\n(1'), 4)
 
-# In a world
-world := Scope.sealed(Core)
-.test('in a sealed world', Link.parse('x := 2; "{x}{x + 1}"').in(world), '23')
-.test('text from outside is only text', Link.parse('t := \'{x}\'; "{t}"').in(world), '{x}')
-.finish
+    # In a world
+    world := Scope.sealed(Core)
+    .test('in a sealed world', Link.parse('x := 2; "{x}{x + 1}"').in(world), '23')
+    .test('text from outside is only text', Link.parse('t := \'{x}\'; "{t}"').in(world), '{x}')
+    .finish
 }

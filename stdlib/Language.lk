@@ -35,10 +35,10 @@ Language.extend {
         nearest := { word, list |
             found := Nil
             fewest := word.size > 4 ? 3 ! 2
-            if (word.size != 0) {
+            if(word.size != 0) {
                 list.each { other |
                     typos := count_typos(word, other, fewest)
-                    if (typos < fewest && (typos < word.size)) { fewest = typos; found = other }
+                    if(typos < fewest && (typos < word.size)) { fewest = typos; found = other }
                 }
             }
             found
@@ -46,21 +46,21 @@ Language.extend {
 
         # How many letters are different, or limit if it's at least that
         count_typos := { a, b, limit |
-            if ((a.size - b.size).abs >= limit) { return(limit) }
+            if((a.size - b.size).abs >= limit) { return(limit) }
             before := []
             0.to(b.size).each { j | before.push!(j) }
             earlier := before
             1.to(a.size).each { i |
                 row := [i]
                 c := a.at(i - 1)
-                if (b.size != 0) {
+                if(b.size != 0) {
                     1.to(b.size).each { j |
                         d := b.at(j - 1)
                         best := before.at(j - 1) + (c == d ? 0 ! 1)
-                        if (before.at(j) + 1 < best) { best = before.at(j) + 1 }
-                        if (row.at(j - 1) + 1 < best) { best = row.at(j - 1) + 1 }
-                        if (i > 1 && (j > 1)) {
-                            if (c == b.at(j - 2) && (a.at(i - 2) == d) && (earlier.at(j - 2) + 1 < best)) {
+                        if(before.at(j) + 1 < best) { best = before.at(j) + 1 }
+                        if(row.at(j - 1) + 1 < best) { best = row.at(j - 1) + 1 }
+                        if(i > 1 && (j > 1)) {
+                            if(c == b.at(j - 2) && (a.at(i - 2) == d) && (earlier.at(j - 2) + 1 < best)) {
                                 best = earlier.at(j - 2) + 1
                             }
                         }
@@ -79,9 +79,9 @@ Language.extend {
         fail_outside := { file |
             is_inner := { at |
                 here := at.file
-                if (at.caller.nil?) {
+                if(at.caller.nil?) {
                     False
-                } else if (here.nil?) {
+                } else if(here.nil?) {
                     True
                 } else {
                     here == file || (here == this_file) || (here.endsWith('Init.lk'))
@@ -102,8 +102,8 @@ Language.extend {
         variable := { at, name, otherwise |
             while(at.nil? .>not?) {
                 names := at.names
-                if (names.has?('Object')) { return(otherwise()) }
-                if (names.has?(name) && (names.has?('_on_assign').not?)) {
+                if(names.has?('Object')) { return(otherwise()) }
+                if(names.has?(name) && (names.has?('_on_assign').not?)) {
                     return(at.get(name).is?(Function) ? { run(at.get(name)) } ! { at.get(name) })
                 }
                 at = at.parent
@@ -123,7 +123,7 @@ Language.extend {
         read_conditions := { text |
             (text % ';').map { part | part.trim } .reject { part | part.size == 0 } .map { part |
                 hint := ''
-                if (part.endsWith(')')) {
+                if(part.endsWith(')')) {
                     start := part.find('(', 0)
                     hint = '. ' ++ part.at(start + 1, part.size - start - 2)
                     part = part.at(0, start)
@@ -135,7 +135,7 @@ Language.extend {
                 is_ban := words.at(at) == 'not'
                 rest := words.offset(at < words.size ? { at + (is_ban ? 2 ! 1) } ! at)
                 is_fine := rest.size > 0 && (is_ban.not? || (names.size > 0 && (words.at(at + 1) == 'with')))
-                if (!is_fine) {
+                if(!is_fine) {
                     raise("Cannot read the rule '" ++ part.trim ++ "'. It can be 'needs a or b', 'a needs b' or 'a not with b'")
                 }
                 Condition.new(names, is_ban, rest.reject('or'), hint)
@@ -151,11 +151,11 @@ Language.extend {
             conditions.each { c |
                 others := c.others
                 has_other := others.size == 1 ? { has(values, others.at(0)) } ! { others.any? { o | has(values, o) } }
-                if (c.is_always) {
-                    if (!has_other) { return(tag ++ ' needs ' ++ join_all(c.others, 'or') ++ c.hint) }
-                } else if (has_other == c.is_ban) {
-                    c.names.each { n | if (has(values, n)) {
-                        return(if (c.is_ban) {
+                if(c.is_always) {
+                    if(!has_other) { return(tag ++ ' needs ' ++ join_all(c.others, 'or') ++ c.hint) }
+                } else if(has_other == c.is_ban) {
+                    c.names.each { n | if(has(values, n)) {
+                        return(if(c.is_ban) {
                             tag ++ ' can have either ' ++ n ++ ' or ' ++ c.others.find { o | has(values, o) } ++ ', not both' ++ c.hint
                         } else {
                             n ++ ' of ' ++ tag ++ ' needs ' ++ join_all(c.others, 'or') ++ c.hint
@@ -185,31 +185,31 @@ Language.extend {
     # Says what's wrong with a value for a setting, or gives Nil
     find_problem := { setting, tag, value |
         problem := setting.kind._problem(setting.name, tag, value)
-        if (problem.nil? || (value.is?(String).not?)) { return(problem) }
+        if(problem.nil? || (value.is?(String).not?)) { return(problem) }
         problem ++ or_similar(value, choices_of(setting.kind))
     }
     # Types such as String? and what one_of and list_of make
     is_limit := { kind | kind._retrieve('_base').nil?.not? }
     choices_of := { kind |
-        if (!is_limit(kind)) { return([]) }
+        if(!is_limit(kind)) { return([]) }
         kind._base.nil? ? { kind.values.keep { v | v.is?(String) } } ! { choices_of(kind._base) }
     }
 
     # Which word a type is about the name of, or Nil. It can be anywhere
     # in it, such as in list_of(name_of(server)).
     target_of := { kind |
-        if (!is_limit(kind)) { return(Nil) }
-        if (kind._retrieve('names').nil?) {
+        if(!is_limit(kind)) { return(Nil) }
+        if(kind._retrieve('names').nil?) {
             inside := kind._base ||| kind._item
-            if (!inside.nil?) { target_of(inside) }
+            if(!inside.nil?) { target_of(inside) }
         } else {
             kind.names
         }
     }
     find_names := { value, found |
-        if (value.is?(String)) { found.push!(value) }
-        if (value.is?(List)) { value.each { v | find_names(v, found) } }
-        if (value.is?(Map)) { value.values.each { v | find_names(v, found) } }
+        if(value.is?(String)) { found.push!(value) }
+        if(value.is?(List)) { value.each { v | find_names(v, found) } }
+        if(value.is?(Map)) { value.values.each { v | find_names(v, found) } }
     }
 
     # What's known about a setting. The words needs and not_with are for
@@ -259,13 +259,13 @@ Language.extend {
         .usage := { | .args.size == 0 ? { .tag ++ (.has_block ? ' { ... }' ! '') } ! { .tag ++ '(' ++ .args.join(', ') ++ ')' } }
         ._add_condition := { settings, is_ban, others |
             hint := ''
-            if (others.size > 1) {
-                if (others.last.is?(String)) {
+            if(others.size > 1) {
+                if(others.last.is?(String)) {
                     hint = '. ' ++ others.last
                     others = others.limit(others.size - 1)
                 }
             }
-            if (others.size == 0) { fail('A rule needs a setting that it is about') }
+            if(others.size == 0) { fail('A rule needs a setting that it is about') }
             others.each { o | check_setting(SELF, o) }
             .conditions.push!(Condition.new(settings.map { s | s.name }, is_ban, others.map { o | o.name }, hint))
             Nil
@@ -273,14 +273,14 @@ Language.extend {
         .toString := { | 'the word' ++ (.tag.nil? ? '' ! { ' ' ++ .tag }) }
     }
     check_setting := { word, setting |
-        if (!(setting.is?(Setting) ? { setting.word ~= word } ! False)) {
+        if(!(setting.is?(Setting) ? { setting.word ~= word } ! False)) {
             fail('A rule is about settings of the same word, not about ' ++ (setting.nil? ? 'Nil' ! { describe(setting) }))
         }
     }
     describe := { value | value.is?(Setting) || (value.is?(Word)) ? { value.toString } ! { show(value) } }
     show := { value |
-        if (value.nil?) { return('Nil') }
-        if (value.is?(Function)) { return('a function') }
+        if(value.nil?) { return('Nil') }
+        if(value.is?(Function)) { return('a function') }
         value.is?(String) || (value.is?(Number)) || (value.is?(Boolean)) ? { value.toCode } ! { 'a ' ++ value._CLASS }
     }
 
@@ -297,9 +297,9 @@ Language.extend {
             ._opening := Nil
         }
         .get := { name |
-            if (!._values.at(name).nil?) { return(._values.at(name)) }
+            if(!._values.at(name).nil?) { return(._values.at(name)) }
             setting := ._word.settings.at(name)
-            if (setting.nil?) { raise(.tag ++ ' has no ' ++ name ++ or_similar(name, ._word.settings.keys)) }
+            if(setting.nil?) { raise(.tag ++ ' has no ' ++ name ++ or_similar(name, ._word.settings.keys)) }
             default := setting.default
             default.is?(String) || (default.is?(List)) ? { default.clone } ! default
         }
@@ -307,14 +307,14 @@ Language.extend {
         .all := { tag | check_tag(._word, tag); .parts.keep { p | p.tag == tag } }
         .one := { tag | check_tag(._word, tag); .parts.find { p | p.tag == tag } }
         check_tag := { word, tag |
-            if (!has(word.takes, tag)) {
+            if(!has(word.takes, tag)) {
                 raise(word.tag ++ ' cannot have ' ++ tag ++ ' in it' ++ or_similar(tag, word.takes.keys))
             }
         }
         .toString := { | .tag ++ (._word.args.size == 0 ? '' ! { '(' ++ show(.get(._word.args.at(0))) ++ ')' }) }
         ._forward := { args... |
             name := Mirror.of(SCOPE).caller.message
-            if (!has(._word.settings, name)) {
+            if(!has(._word.settings, name)) {
                 fail(._word.tag ++ ' has no ' ++ name ++ or_similar(name, ._word.settings.keys))
             }
 
@@ -337,12 +337,12 @@ Language.extend {
         # The variables in a word have the same names as its settings, so a
         # setting can stand for the word that has its name
         tag_of := { word, what |
-            if (word.is?(Setting)) { if (!tag_named(word).nil?) { return(word.name) } }
-            if (!word.is?(Word)) { fail(what ++ ' needs words, not ' ++ describe(word)) }
+            if(word.is?(Setting)) { if(!tag_named(word).nil?) { return(word.name) } }
+            if(!word.is?(Word)) { fail(what ++ ' needs words, not ' ++ describe(word)) }
             word.tag.nil? ? { find_tag(word) } ! { word.tag }
         }
         tag_named := { setting |
-            old.at(setting.name) ||| (if (home.size != 0) {
+            old.at(setting.name) ||| (if(home.size != 0) {
                 found := home.at(0).get(setting.name)
                 found.is?(Word) ? found ! Nil
             })
@@ -352,7 +352,7 @@ Language.extend {
             tag.nil? ? { fail('A word needs a name, as in dish := word { ... }') } ! { tag }
         }
         tags_of := { words, what |
-            if (words.size == 0) { fail(what ++ ' needs at least one word') }
+            if(words.size == 0) { fail(what ++ ' needs at least one word') }
             words.map { w | w.is?(Group) ? { tags_of(w.words, what) } ! { [tag_of(w, what)] } } .flatten
         }
         in_word := { what | current.nil? ? { fail(what ++ ' only means something inside of a word') } ! { current } }
@@ -393,8 +393,8 @@ Language.extend {
             SCOPE
         }
         add_word := { base, blocks, at |
-            if (home.size == 0) { home.push!(at) }
-            if (!current.nil?) { fail('A word cannot be made inside of another one') }
+            if(home.size == 0) { home.push!(at) }
+            if(!current.nil?) { fail('A word cannot be made inside of another one') }
             word := Word.new(base, blocks, at.line)
             made.push!(word)
             word
@@ -404,7 +404,7 @@ Language.extend {
                 group := w.is?(Group) ? w ! { Group.new([w], 1, 1) }
                 tags := tags_of([group], 'has')
                 tags.each { t |
-                    if (has(word.takes, t)) { fail(t ++ ' is in has twice') }
+                    if(has(word.takes, t)) { fail(t ++ ' is in has twice') }
                     word.takes.set!(t, word.amounts.size)
                 }
                 word.amounts.push!(Amount.new(tags, group.min, group.max))
@@ -420,31 +420,31 @@ Language.extend {
         # From here on they have their names
         all := Map.new
         old.each { tag, word | all.set!(tag, word) }
-        if (home.size != 0) {
+        if(home.size != 0) {
             home.at(0).names.each { n |
-                if (home.at(0).get(n).is?(Word)) {
+                if(home.at(0).get(n).is?(Word)) {
                     word := home.at(0).get(n)
-                    if (has(rule_names, n)) {
+                    if(has(rule_names, n)) {
                         fail(n ++ ' cannot be a word, since it already means something in a definition')
                     }
-                    if (made.any? { m | m ~= word }) {
-                        if (!word.tag.nil?) { fail(word.tag ++ ' and ' ++ n ++ ' are the same word') }
+                    if(made.any? { m | m ~= word }) {
+                        if(!word.tag.nil?) { fail(word.tag ++ ' and ' ++ n ++ ' are the same word') }
                         word.tag = n.clone
                     }
                 }
             }
         }
         made.each { word |
-            if (word.tag.nil?) {
+            if(word.tag.nil?) {
                 fail('The word on line ' ++ word.line.toString ++ ' needs a name, as in dish := word { ... }')
             }
             all.set!(word.tag, word)
         }
-        if (all.size == 0) { fail('A language needs at least one word, such as menu := word { ... }') }
+        if(all.size == 0) { fail('A language needs at least one word, such as menu := word { ... }') }
         fill_word := { word |
-            if (word.is_ready) { return(Nil) }
+            if(word.is_ready) { return(Nil) }
             word.is_ready = True
-            if (!word.base.nil?) { fill_word(word.base); word.take_from(word.base) }
+            if(!word.base.nil?) { fill_word(word.base); word.take_from(word.base) }
             current = word
             word.blocks.each { b | read_word(word, b) }
             current = Nil
@@ -453,12 +453,12 @@ Language.extend {
 
         # A name can only be of something that has one
         all.each { tag, word | word.settings.values.each { s |
-            if (!target_of(s.kind).nil?) {
+            if(!target_of(s.kind).nil?) {
                 target := all.at(target_of(s.kind))
-                if (target.args.size == 0) {
+                if(target.args.size == 0) {
                     fail(s.name ++ ' of ' ++ tag ++ ' cannot be the name of a ' ++ target.tag ++ ', since that has no arguments')
                 }
-                if (!target.unique.has?(target.args.at(0))) { target.unique.push!(target.args.at(0)) }
+                if(!target.unique.has?(target.args.at(0))) { target.unique.push!(target.args.at(0)) }
             }
         } }
         [all, base.nil? ? { made.at(0).tag } ! { base._top }]
@@ -472,15 +472,15 @@ Language.extend {
             SCOPE
         }
         declare := { name, kind, is_needed, defaults |
-            if (has(declared_names, name)) { fail(name ++ ' is there twice') }
-            if (!sample._retrieve(name).nil?) {
+            if(has(declared_names, name)) { fail(name ++ ' is there twice') }
+            if(!sample._retrieve(name).nil?) {
                 fail(name ++ ' cannot be the name of a setting, since everything in a tree already has it')
             }
             is_optional := is_limit(kind) ? { kind._base.nil?.not? } ! False
             setting := Setting.new(word, name.clone, kind, is_needed && is_optional.not?, Nil)
-            defaults.each { d | if (!d.nil?) {
+            defaults.each { d | if(!d.nil?) {
                 problem := find_problem(setting, word.tag, d)
-                if (problem.nil?) { setting.default = d; setting.is_needed = False } else { fail(problem) }
+                if(problem.nil?) { setting.default = d; setting.is_needed = False } else { fail(problem) }
             } }
             declared_names.set!(name, True)
             word.settings.set!(setting.name, setting)
@@ -494,9 +494,9 @@ Language.extend {
         word.settings.values.each { s | show_setting(s) }
 
         # The arguments are the ones of the block
-        if (block.signature.size > 0) { word.args = [] }
+        if(block.signature.size > 0) { word.args = [] }
         block.signature.each { s |
-            if (s.name == '_') { fail(word.tag ++ ' needs a name for each argument') }
+            if(s.name == '_') { fail(word.tag ++ ' needs a name for each argument') }
             declare(s.name, s.check, True, []); word.args.push!(s.name)
         }
         declared_names = Map.new
@@ -504,7 +504,7 @@ Language.extend {
         is_after_optional := False
         word.args.each { a |
             is_needed := word.settings.at(a).is_needed
-            if (is_needed && is_after_optional) {
+            if(is_needed && is_after_optional) {
                 fail(a ++ ' of ' ++ word.tag ++ ' has to come before what can be left out')
             }
             is_after_optional = is_needed.not?
@@ -535,12 +535,12 @@ Language.extend {
             setting.nil? ? { no_setting(word, name) } ! { find_problem(setting, inside, value) }
         }
         word_called := { name |
-            if (!has(words, name)) { fail('There is no word ' ++ name ++ or_similar(name, words.keys)) }
+            if(!has(words, name)) { fail('There is no word ' ++ name ++ or_similar(name, words.keys)) }
             words.at(name)
         }
 
         find_misfit := { word, parent |
-            if (has(parent.takes, word.tag)) { return(Nil) }
+            if(has(parent.takes, word.tag)) { return(Nil) }
             takes := parent.takes.keys
             homes := words.values.keep { w | has(w.takes, word.tag) } .map { w | w.tag }
             'Cannot put ' ++ word.tag ++ ' in ' ++ parent.tag ++ ', which ' ++
@@ -551,11 +551,11 @@ Language.extend {
             names := word.settings.keys
             others := words.values.keep { w | has(w.settings, name) } .map { w | w.tag }
             similar := or_similar(name, names)
-            word.tag ++ ' has no ' ++ name ++ (if (similar.size > 0) {
+            word.tag ++ ' has no ' ++ name ++ (if(similar.size > 0) {
                 similar
-            } else if (others.size > 0) {
+            } else if(others.size > 0) {
                 '. It goes in ' ++ join_all(others, 'or')
-            } else if (names.size == 0) {
+            } else if(names.size == 0) {
                 ''
             } else {
                 '. It has ' ++ join_all(names, 'and')
@@ -563,16 +563,16 @@ Language.extend {
         }
 
         set := { name, value |
-            if (here.nil?) { fail('Cannot set ' ++ name ++ ' outside of ' ++ top.tag) }
-            if (!here._opening.nil?) { fail('Cannot leave ' ++ here._opening ++ ' with return') }
+            if(here.nil?) { fail('Cannot set ' ++ name ++ ' outside of ' ++ top.tag) }
+            if(!here._opening.nil?) { fail('Cannot leave ' ++ here._opening ++ ' with return') }
             setting := here._word.settings.at(name)
-            if (setting.nil?) { fail(no_setting(here._word, name)) }
+            if(setting.nil?) { fail(no_setting(here._word, name)) }
 
             # Leaving one out can depend on something
-            if (value.nil?) { return(Nil) }
+            if(value.nil?) { return(Nil) }
             problem := find_problem(setting, here.tag, value)
-            if (!problem.nil?) { fail(problem) }
-            if (has(here._values, name)) { fail(name ++ ' of ' ++ here.tag ++ ' is given twice') }
+            if(!problem.nil?) { fail(problem) }
+            if(has(here._values, name)) { fail(name ++ ' of ' ++ here.tag ++ ' is given twice') }
 
             # It shouldn't change after it has been checked
             here._values.set!(setting.name, value.is?(String) || (value.is?(List)) ? { value.clone } ! value)
@@ -580,23 +580,23 @@ Language.extend {
             Nil
         }
         put := { word, args, line |
-            if (here.nil?) { fail('Cannot use ' ++ word.tag ++ ' outside of ' ++ top.tag) }
+            if(here.nil?) { fail('Cannot use ' ++ word.tag ++ ' outside of ' ++ top.tag) }
             parent := here
-            if (!parent._opening.nil?) { fail('Cannot leave ' ++ parent._opening ++ ' with return') }
+            if(!parent._opening.nil?) { fail('Cannot leave ' ++ parent._opening ++ ' with return') }
             blocks := []
-            if (word.has_block && (args.size > 0)) {
-                if (args.last.is?(Function)) {
+            if(word.has_block && (args.size > 0)) {
+                if(args.last.is?(Function)) {
                     blocks = [args.last]
                     args = args.limit(args.size - 1)
                 }
             }
             misfit := find_misfit(word, parent._word)
-            if (!misfit.nil?) { fail(misfit) }
-            if (args.size > word.args.size) {
+            if(!misfit.nil?) { fail(misfit) }
+            if(args.size > word.args.size) {
                 fail(word.tag ++ (args.last.is?(Function) ? ' takes no block' ! ' has too much in its parentheses') ++ '. It looks like ' ++ word.usage)
             }
-            if (args.size < word.args.size) {
-                if (word.settings.at(word.args.at(args.size)).is_needed) {
+            if(args.size < word.args.size) {
+                if(word.settings.at(word.args.at(args.size)).is_needed) {
                     fail(word.tag ++ ' needs ' ++ word.args.at(args.size) ++ '. It looks like ' ++ word.usage)
                 }
             }
@@ -620,14 +620,14 @@ Language.extend {
             around.push!(part)
             args.each { i, value | set(part._word.args.at(i), value) }
             blocks.each { block | run(Mirror.move_with(block, scopes.at(part.tag))) }
-            if (!part._opening.nil?) { fail('Cannot leave ' ++ part._opening ++ ' with return') }
+            if(!part._opening.nil?) { fail('Cannot leave ' ++ part._opening ++ ' with return') }
             close(part)
         }
         # Everything that's open right now, from the outside in
         around := []
         check_banned := { word |
             around.each { p |
-                if (p._word.banned.has?(word.tag)) {
+                if(p._word.banned.has?(word.tag)) {
                     fail('Cannot put ' ++ word.tag ++ ' anywhere inside ' ++ p.tag)
                 }
             }
@@ -635,11 +635,11 @@ Language.extend {
         check_amount := { parent, word |
             step := parent._word.takes.at(word.tag)
             amount := parent._word.amounts.at(step)
-            if (!amount.max.nil?) {
-                if (count_of(parent, amount) >= amount.max) { fail(parent.tag ++ ' can only have one ' ++ amount.what) }
+            if(!amount.max.nil?) {
+                if(count_of(parent, amount) >= amount.max) { fail(parent.tag ++ ' can only have one ' ++ amount.what) }
             }
-            if (parent._word.is_ordered) {
-                if (step < parent._step) {
+            if(parent._word.is_ordered) {
+                if(step < parent._step) {
                     fail('Cannot put ' ++ word.tag ++ ' after ' ++ parent.parts.last.tag ++ ' in ' ++ parent.tag)
                 }
                 parent._step = step
@@ -651,16 +651,16 @@ Language.extend {
         close := { part |
             word := part._word
             word.settings.values.each { s |
-                if (s.is_needed && (has(part._values, s.name).not?)) {
+                if(s.is_needed && (has(part._values, s.name).not?)) {
                     fail(word.tag ++ ' needs ' ++ s.name ++ ', which is ' ++ s.kind._phrase)
                 }
             }
-            word.amounts.each { a | if (a.min > count_of(part, a)) { fail(word.tag ++ ' needs ' ++ a.what) } }
+            word.amounts.each { a | if(a.min > count_of(part, a)) { fail(word.tag ++ ' needs ' ++ a.what) } }
             broken := find_broken(word.conditions, word.tag, part._values)
-            if (!broken.nil?) { fail(broken) }
+            if(!broken.nil?) { fail(broken) }
             word.checks.each { check |
                 problem := check(part)
-                if (problem.is?(String)) { fail(problem) }
+                if(problem.is?(String)) { fail(problem) }
             }
         }
 
@@ -672,9 +672,9 @@ Language.extend {
             known := Map.new
             all.each { part | part._word.unique.each { name |
                 value := part.get(name)
-                if (!value.nil?) {
+                if(!value.nil?) {
                     key := [part.tag, name, value.toString]
-                    if (has(known, key)) {
+                    if(has(known, key)) {
                         fail(name ++ ' of ' ++ part.tag ++ ' on line ' ++ part.line.toString ++ ' is ' ++ value.toCode ++
                             ', which is already on line ' ++ known.at(key).toString)
                     }
@@ -684,10 +684,10 @@ Language.extend {
             all.each { part | part.names.each { name |
                 target := target_of(part._word.settings.at(name).kind)
                 used := []
-                if (!target.nil?) { find_names(part._values.at(name), used) }
+                if(!target.nil?) { find_names(part._values.at(name), used) }
                 used.each { use |
                     first := words.at(target).args.at(0)
-                    if (!has(known, [target, first, use])) {
+                    if(!has(known, [target, first, use])) {
                         names := all.keep { p | p.tag == target } .map { p | p.get(first).toString }
                         fail(name ++ ' of ' ++ part.tag ++ ' on line ' ++ part.line.toString ++ " is '" ++ use ++
                             "', but there is no " ++ target ++ ' with that name' ++ or_similar(use, names))
@@ -707,10 +707,10 @@ Language.extend {
         scopes := Map.new
         words.values.each { word |
             needs_argument := word.args.size > 0 ? { word.settings.at(word.args.at(0)).is_needed } ! False
-            if (!(word ~= top)) {
+            if(!(word ~= top)) {
                 mirror.define(word.tag, { args... |
                     at := Mirror.of(SCOPE).caller
-                    if (args.size == 0 && needs_argument) {
+                    if(args.size == 0 && needs_argument) {
                         variable(at, word.tag, { | put(word, args, at.line) })
                     } else {
                         put(word, args, at.line)
@@ -725,7 +725,7 @@ Language.extend {
 
                     # The same name can be a word too, as in disk = 'big'
                     # and disk('big')
-                    if (has(words, name) && (args.size > 0)) {
+                    if(has(words, name) && (args.size > 0)) {
                         put(words.at(name), args, at.line)
                     } else {
                         variable(at, name, { | fail(name ++ ' is a setting here, so it can only be set, such as ' ++ name ++ " = 'x'. If it should be a variable, it needs another name here") })
@@ -754,7 +754,7 @@ Language.extend {
         # Adds a method that turns the tree into something else
         outputs := Map.new
         .output := { name : String, make : Function |
-            if (!._retrieve(name).nil?) { raise(name ++ ' already means something here') }
+            if(!._retrieve(name).nil?) { raise(name ++ ' already means something here') }
             outputs.set!(name, make)
             Nil
         }
@@ -762,16 +762,16 @@ Language.extend {
             at := Mirror.of(SCOPE).caller
             name := at.message
             make := outputs.at(name)
-            if (outputs.at(name).nil?) {
+            if(outputs.at(name).nil?) {
                 fail('This language has no ' ++ name ++ or_similar(name, outputs.keys ++ ['tree', 'words', 'problem']))
             }
-            if (!(args.size == 1 && (args.last.is?(Function)))) { fail(name ++ ' needs a block with the program') }
+            if(!(args.size == 1 && (args.last.is?(Function)))) { fail(name ++ ' needs a block with the program') }
             make(make_tree(args.at(0), at.line))
         }
 
         # Adds a word that stands for others
         .shortcut := { name : String, block : Function |
-            if (has(words, name) || (mirror.get(name).nil?.not?)) { raise(name ++ ' is already a word') }
+            if(has(words, name) || (mirror.get(name).nil?.not?)) { raise(name ++ ' is already a word') }
             mirror.define(name.clone, Mirror.move_with(block, all_words))
             Nil
         }

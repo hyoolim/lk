@@ -1,6 +1,5 @@
 include('tester.lk')
 Tester.new('VirtualMachine').do {
-
-.test('system2', VirtualMachine.system2('echo hi'), "hi\n")
-.finish
+    .test('system2', VirtualMachine.system2('echo hi'), "hi\n")
+    .finish
 }

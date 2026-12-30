@@ -11,7 +11,7 @@ save := { name, text |
 ask := { want |
     more := []
 
-    if (want.size > 0) {
+    if(want.size > 0) {
         save('want', want)
         more = ['want']
     }
@@ -23,7 +23,7 @@ save('nothing', '')
 save('pieces.gibo', Replay.read_file(args.at(1)))
 
 # From the middle to the end, back to the start, and some of them in between
-if (steps == 0) {
+if(steps == 0) {
     ask('')
 } else {
     0.to(steps).each { i | ask('pages ' ++ ((i + steps // 2) % (steps + 1)).toString ++ (i % 3 == 0 ? { ' ' ++ (steps - i).toString } ! '')) }

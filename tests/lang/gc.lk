@@ -1,37 +1,37 @@
 include('tester.lk')
 Tester.new('GarbageCollector').do {
 
-# Enough new objects to force several sweeps
-Point := Object.new.do {
-    .init! := { .x, .y --- }
-}
-kept := [ ]
-0.to(3000).each { i |
-    p := Point.new(i, 'y' ++ i.toString)
-    p.also(Object.new)
-    i % 100 == 0 ? { kept.push!(p) }
-}
-.test('kept objects survive', kept.size, 31)
-.test('slots of kept objects survive', kept.at(30).x, 3000)
-.test('strings of kept objects survive', kept.at(30).y, 'y3000')
+    # Enough new objects to force several sweeps
+    Point := Object.new.do {
+        .init! := { .x, .y --- }
+    }
+    kept := []
+    0.to(3000).each { i |
+        p := Point.new(i, 'y' ++ i.toString)
+        p.also(Object.new)
+        i % 100 == 0 ? { kept.push!(p) }
+    }
+    .test('kept objects survive', kept.size, 31)
+    .test('slots of kept objects survive', kept.at(30).x, 3000)
+    .test('strings of kept objects survive', kept.at(30).y, 'y3000')
 
-# Pushing after taking from the front
-q := [ ]
-0.to(100).each { i | q.push!(i); q.push!(i); q.shift! }
-.test('queue size', q.size, 101)
-.test('queue last', q.last, 100)
+    # Pushing after taking from the front
+    q := []
+    0.to(100).each { i | q.push!(i); q.push!(i); q.shift! }
+    .test('queue size', q.size, 101)
+    .test('queue last', q.last, 100)
 
-# What outlives a call keeps its variables, but not the ones of whoever
-# made the call. Otherwise a small function could keep a lot alive
-within := { n | SCOPE }
-around := { n | big := [n]; within(n + 1) }
-left := Mirror.of(around(1))
-.test('a finished call has its variables', left.get('n'), 2)
-.test('a finished call has no caller', left.caller.nil?, True)
-.test('a finished call has nobody else', left.receiver.nil? || (left.receiver._retrieve('big').nil?), True)
-finished := { | [{ | return(5) }] }
-blocks := finished()
-late := { | rescue { e | e.message }; Mirror.with(blocks.at(0), SCOPE) }
-.test('return from a finished function', late(), 'Cannot return from a function that has already returned')
-.finish
+    # What outlives a call keeps its variables, but not the ones of whoever
+    # made the call. Otherwise a small function could keep a lot alive
+    within := { n | SCOPE }
+    around := { n | big := [n]; within(n + 1) }
+    left := Mirror.of(around(1))
+    .test('a finished call has its variables', left.get('n'), 2)
+    .test('a finished call has no caller', left.caller.nil?, True)
+    .test('a finished call has nobody else', left.receiver.nil? || (left.receiver._retrieve('big').nil?), True)
+    finished := { | [{ | return(5) }] }
+    blocks := finished()
+    late := { | rescue { e | e.message }; Mirror.with(blocks.at(0), SCOPE) }
+    .test('return from a finished function', late(), 'Cannot return from a function that has already returned')
+    .finish
 }

@@ -1,64 +1,64 @@
 include('tester.lk')
 Tester.new('CSS values').do {
 
-# These are apart from css.lk since every CSS.new takes long with the asan preset
-attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    # These are apart from css.lk since every CSS.new takes long with the asan preset
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
 
-# What a style with only this in it turns into
-css := { block |
-    own := CSS.new
-    own.style(@block)
-    own.text
-}
+    # What a style with only this in it turns into
+    css := { block |
+        own := CSS.new
+        own.style(@block)
+        own.text
+    }
 
-# Values
-.test('unit', css { padding = 12.px }, '.s1{padding:12px}')
-.test('text', css { padding = '12px 1em' }, '.s1{padding:12px 1em}')
-.test('number', css { opacity = 0.5 }, '.s1{opacity:0.5}')
-.test('list', css { border = [1.px, 'solid', 'red'] }, '.s1{border:1px solid red}')
-.test('list of lists', css { transition = [['color', 200.ms], ['opacity', 1.s]] }, '.s1{transition:color 200ms, opacity 1s}')
-.test('hyphens', css { font_size = 16.px }, '.s1{font-size:16px}')
-.test('Nil leaves it out', css { color = Nil; gap = 0 }, '.s1{gap:0}')
-.test('function', css { width = clamp(10.px, 50.percent, 30.rem) }, '.s1{width:clamp(10px, 50%, 30rem)}')
-.test('function with the name of a property', css { transform = [translate(1.px, 2.px), rotate(5.deg)] }, '.s1{transform:translate(1px, 2px) rotate(5deg)}')
-.test('address', css { background_image = url('a b.png') }, '.s1{background-image:url("a b.png")}')
-.test('quotes', css { before { content = quote('"\\') } }, '.s1::before{content:"\\"\\\\"}')
-.test('important', css { color = important('red') }, '.s1{color:red !important}')
-.test('every property has inherit', css { width = 'inherit' }, '.s1{width:inherit}')
-.test('drawings', css { fill = 'none'; stroke = 'red'; stroke_width = 2; text_anchor = 'middle' }, '.s1{fill:none;stroke:red;stroke-width:2;text-anchor:middle}')
+    # Values
+    .test('unit', css { padding = 12.px }, '.s1{padding:12px}')
+    .test('text', css { padding = '12px 1em' }, '.s1{padding:12px 1em}')
+    .test('number', css { opacity = 0.5 }, '.s1{opacity:0.5}')
+    .test('list', css { border = [1.px, 'solid', 'red'] }, '.s1{border:1px solid red}')
+    .test('list of lists', css { transition = [['color', 200.ms], ['opacity', 1.s]] }, '.s1{transition:color 200ms, opacity 1s}')
+    .test('hyphens', css { font_size = 16.px }, '.s1{font-size:16px}')
+    .test('Nil leaves it out', css { color = Nil; gap = 0 }, '.s1{gap:0}')
+    .test('function', css { width = clamp(10.px, 50.percent, 30.rem) }, '.s1{width:clamp(10px, 50%, 30rem)}')
+    .test('function with the name of a property', css { transform = [translate(1.px, 2.px), rotate(5.deg)] }, '.s1{transform:translate(1px, 2px) rotate(5deg)}')
+    .test('address', css { background_image = url('a b.png') }, '.s1{background-image:url("a b.png")}')
+    .test('quotes', css { before { content = quote('"\\') } }, '.s1::before{content:"\\"\\\\"}')
+    .test('important', css { color = important('red') }, '.s1{color:red !important}')
+    .test('every property has inherit', css { width = 'inherit' }, '.s1{width:inherit}')
+    .test('drawings', css { fill = 'none'; stroke = 'red'; stroke_width = 2; text_anchor = 'middle' }, '.s1{fill:none;stroke:red;stroke-width:2;text-anchor:middle}')
 
-# Units
-.test('adding the same unit', (12.px + 3.px).toString, '15px')
-.test('adding others', (100.percent - 20.px).toString, 'calc(100% - 20px)')
-.test('times', (12.px * 2).toString, '24px')
-.test('a sum times', ((100.percent - 1.px) / 2).toString, 'calc((100% - 1px) / 2)')
-.test('negative', (-12.px).toString, '-12px')
-.test('things that cannot be added', attempt { 1.px + 1.s }, 'calc cannot mix a length and a time in calc(1px + 1s)')
-.test('a number without a unit', attempt { 1.px + 1 }, 'Can only add or subtract something with a unit, not 1')
-.test('same unit', 1.px == 1.px, True)
+    # Units
+    .test('adding the same unit', (12.px + 3.px).toString, '15px')
+    .test('adding others', (100.percent - 20.px).toString, 'calc(100% - 20px)')
+    .test('times', (12.px * 2).toString, '24px')
+    .test('a sum times', ((100.percent - 1.px) / 2).toString, 'calc((100% - 1px) / 2)')
+    .test('negative', (-12.px).toString, '-12px')
+    .test('things that cannot be added', attempt { 1.px + 1.s }, 'calc cannot mix a length and a time in calc(1px + 1s)')
+    .test('a number without a unit', attempt { 1.px + 1 }, 'Can only add or subtract something with a unit, not 1')
+    .test('same unit', 1.px == 1.px, True)
 
-# Mistakes
-.test('property', attempt { css { colr = 'red' } }, 'There is no property colr. Did you mean color?')
-.test('no unit', attempt { css { width = 12 } }, 'width cannot be 12 without a unit. Use 12.px or another one')
-.test('word', attempt { css { display = 'gird' } }, 'display cannot be gird. Did you mean grid?')
-.test('color', attempt { css { color = '#ggg' } }, 'color cannot be #ggg. It can be a color')
-.test('all it can be', attempt { css { text_wrap_mode = 5 } }, 'text_wrap_mode cannot be 5. It can be nowrap or wrap')
-.test('below 0', attempt { css { padding = -4.px } }, 'padding cannot be -4px. It can be a length such as 12.px or a percentage of at least 0')
-.test('in the middle', attempt { css { border = '1px sold red' } }, 'border cannot have sold after 1px. Did you mean solid?')
-.test('too many', attempt { css { margin = '1px 2px 3px 4px 5px' } }, 'margin cannot have 5px after 1px 2px 3px 4px')
-.test('too few', attempt { css { background_image = 'linear-gradient(red' } }, 'background_image needs a ) after linear-gradient(red')
-.test('unit that is not there', attempt { css { width = '12xp' } }, 'width has the unknown unit xp. Did you mean px?')
-.test('unit of something else', attempt { css { transition_duration = 5.px } }, 'transition_duration cannot be 5px. It can be a time such as 200.ms')
-.test('sum', attempt { css { width = 'calc(1px + 2)' } }, 'width cannot mix a length and a number without a unit in calc(1px + 2)')
-.test('sum without spaces', attempt { css { width = 'calc(100% -2px)' } }, 'width cannot have -2px there in calc(100% -2px)')
-.test('getting out', attempt { css { color = 'red; margin: 0' } }, 'color cannot have ; in it')
-.test('getting out of the style', attempt { css { color = 'red } p { margin: 0' } }, 'color cannot have } in it')
-.test('twice', attempt { css { gap = 1.px; gap = 2.px } }, 'gap is given twice')
-.test('undone', attempt { css { padding_left = 1.px; padding = 2.px } }, 'padding would undo padding_left, so it has to come before it')
-.test('undone further down', attempt { css { border_top_width = 1.px; border = 0 } }, 'border would undo border_top_width, so it has to come before it')
-.test('in the right order', css { padding = 2.px; padding_left = 1.px }, '.s1{padding:2px;padding-left:1px}')
-.test('other values', attempt { css { color = True } }, 'color cannot be True')
-.test('variable with the name of a property', attempt { css { padding = padding } },
-    "padding is a property here, so it can only be set, such as padding = 'inherit'. If it should be a variable, it needs another name here")
-.finish
+    # Mistakes
+    .test('property', attempt { css { colr = 'red' } }, 'There is no property colr. Did you mean color?')
+    .test('no unit', attempt { css { width = 12 } }, 'width cannot be 12 without a unit. Use 12.px or another one')
+    .test('word', attempt { css { display = 'gird' } }, 'display cannot be gird. Did you mean grid?')
+    .test('color', attempt { css { color = '#ggg' } }, 'color cannot be #ggg. It can be a color')
+    .test('all it can be', attempt { css { text_wrap_mode = 5 } }, 'text_wrap_mode cannot be 5. It can be nowrap or wrap')
+    .test('below 0', attempt { css { padding = -4.px } }, 'padding cannot be -4px. It can be a length such as 12.px or a percentage of at least 0')
+    .test('in the middle', attempt { css { border = '1px sold red' } }, 'border cannot have sold after 1px. Did you mean solid?')
+    .test('too many', attempt { css { margin = '1px 2px 3px 4px 5px' } }, 'margin cannot have 5px after 1px 2px 3px 4px')
+    .test('too few', attempt { css { background_image = 'linear-gradient(red' } }, 'background_image needs a ) after linear-gradient(red')
+    .test('unit that is not there', attempt { css { width = '12xp' } }, 'width has the unknown unit xp. Did you mean px?')
+    .test('unit of something else', attempt { css { transition_duration = 5.px } }, 'transition_duration cannot be 5px. It can be a time such as 200.ms')
+    .test('sum', attempt { css { width = 'calc(1px + 2)' } }, 'width cannot mix a length and a number without a unit in calc(1px + 2)')
+    .test('sum without spaces', attempt { css { width = 'calc(100% -2px)' } }, 'width cannot have -2px there in calc(100% -2px)')
+    .test('getting out', attempt { css { color = 'red; margin: 0' } }, 'color cannot have ; in it')
+    .test('getting out of the style', attempt { css { color = 'red } p { margin: 0' } }, 'color cannot have } in it')
+    .test('twice', attempt { css { gap = 1.px; gap = 2.px } }, 'gap is given twice')
+    .test('undone', attempt { css { padding_left = 1.px; padding = 2.px } }, 'padding would undo padding_left, so it has to come before it')
+    .test('undone further down', attempt { css { border_top_width = 1.px; border = 0 } }, 'border would undo border_top_width, so it has to come before it')
+    .test('in the right order', css { padding = 2.px; padding_left = 1.px }, '.s1{padding:2px;padding-left:1px}')
+    .test('other values', attempt { css { color = True } }, 'color cannot be True')
+    .test('variable with the name of a property', attempt { css { padding = padding } },
+        "padding is a property here, so it can only be set, such as padding = 'inherit'. If it should be a variable, it needs another name here")
+    .finish
 }

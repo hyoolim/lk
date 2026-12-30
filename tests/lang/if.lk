@@ -2,89 +2,89 @@ include('tester.lk')
 
 # if and else, and the words that any function can have between its blocks
 Tester.new('If').do {
-attempt := { code | rescue { e | e.message }; Link.parse(code).in(SCOPE); 'no error' }
+    attempt := { code | rescue { e | e.message }; Link.parse(code).in(SCOPE); 'no error' }
 
-# What it gives
-.test('if', [if (True) { 1 }, if (False) { 1 }], [1, Nil])
-.test('else', [if (True) { 1 } else { 2 }, if (False) { 1 } else { 2 }], [1, 2])
-size := { x | if (x > 5) { 'big' } else if (x > 2) { 'mid' } else if (x > 1) { 'small' } else { 'tiny' } }
-.test('else if', [size(9), size(3), size(2), size(1)], ['big', 'mid', 'small', 'tiny'])
-no_end := { x | if (x > 5) { 'big' } else if (x > 2) { 'mid' } }
-.test('without an else at the end', [no_end(9), no_end(3), no_end(1)], ['big', 'mid', Nil])
-x := if (False) { 1 } else { 2 }
-.test('in a variable', x, 2)
-.test('in a sum', 3 + if (False) { 1 } else { 2 }, 5)
-.test('next to ? and !', [True ? if (False) { 1 } else { 2 } ! 3, False ? if (False) { 1 } else { 2 } ! 3], [2, 3])
-.test('inside of a block', if (True) { if (False) { 1 } else { 2 } } else { 3 }, 2)
-.test('a method on it', if (False) { 1 } else { 'abc' } .size, 3)
-.test('! instead of else', if (False) { 1 } ! { 2 }, 2)
-.test('a comma instead of else', if(False, { 1 }, { 2 }), 2)
+    # What it gives
+    .test('if', [if(True) { 1 }, if(False) { 1 }], [1, Nil])
+    .test('else', [if(True) { 1 } else { 2 }, if(False) { 1 } else { 2 }], [1, 2])
+    size := { x | if(x > 5) { 'big' } else if(x > 2) { 'mid' } else if(x > 1) { 'small' } else { 'tiny' } }
+    .test('else if', [size(9), size(3), size(2), size(1)], ['big', 'mid', 'small', 'tiny'])
+    no_end := { x | if(x > 5) { 'big' } else if(x > 2) { 'mid' } }
+    .test('without an else at the end', [no_end(9), no_end(3), no_end(1)], ['big', 'mid', Nil])
+    x := if(False) { 1 } else { 2 }
+    .test('in a variable', x, 2)
+    .test('in a sum', 3 + if(False) { 1 } else { 2 }, 5)
+    .test('next to ? and !', [True ? if(False) { 1 } else { 2 } ! 3, False ? if(False) { 1 } else { 2 } ! 3], [2, 3])
+    .test('inside of a block', if(True) { if(False) { 1 } else { 2 } } else { 3 }, 2)
+    .test('a method on it', if(False) { 1 } else { 'abc' } .size, 3)
+    .test('! instead of else', if(False) { 1 } ! { 2 }, 2)
+    .test('a comma instead of else', if(False, { 1 }, { 2 }), 2)
 
-# Only one side runs
-ran := []
-if (True) { ran.push!('then') } else { ran.push!('else') }
-if (False) { ran.push!('then') } else { ran.push!('else') }
-if (True) { 1 } else if (ran.push!('asked').size > 0) { ran.push!('no') }
-.test('one side runs', ran, ['then', 'else'])
-early := { x | if (x) { return('early') } else { return('other') }; 'late' }
-.test('return', [early(True), early(False)], ['early', 'other'])
-n := 0
-loop { if (n < 3) { n += 1 } else { break } }
-.test('break', n, 3)
-lines := { x |
-    if (x == 1) {
-        'one'
-    } else if (x == 2) {
+    # Only one side runs
+    ran := []
+    if(True) { ran.push!('then') } else { ran.push!('else') }
+    if(False) { ran.push!('then') } else { ran.push!('else') }
+    if(True) { 1 } else if(ran.push!('asked').size > 0) { ran.push!('no') }
+    .test('one side runs', ran, ['then', 'else'])
+    early := { x | if(x) { return('early') } else { return('other') }; 'late' }
+    .test('return', [early(True), early(False)], ['early', 'other'])
+    n := 0
+    loop { if(n < 3) { n += 1 } else { break } }
+    .test('break', n, 3)
+    lines := { x |
+        if(x == 1) {
+            'one'
+        } else if(x == 2) {
 
-        # Not one
-        'two'
-    } else {
-        'many'
+            # Not one
+            'two'
+        } else {
+            'many'
+        }
     }
-}
-.test('many lines', [lines(1), lines(2), lines(3)], ['one', 'two', 'many'])
+    .test('many lines', [lines(1), lines(2), lines(3)], ['one', 'two', 'many'])
 
-# Words of your own
-try := { block, catch | rescue { e | catch(e.message) }; block() }
-try += { block, finally | result := block(); finally(); result }
-try += { block, catch, finally | result := try { block() } catch { m | catch(m) }; finally(); result }
-.test('a word picks the case', try { raise('oh no') } catch { m | 'caught ' ++ m }, 'caught oh no')
-.test('another word', [try { 5 } finally { ran.push!('done') }, ran.last], [5, 'done'])
-.test('two words', [try { raise('no') } catch { m | m } finally { ran.push!('end') }, ran.last], ['no', 'end'])
-picker := Object.with { .pick := { which, first, second | which == 1 ? first() ! second() } }
-.test('a method', picker.pick(2) { 'a' } second { 'b' }, 'b')
-.test('a method on what it gives', picker.pick(2) { 'a' } second { 'bcd' } .size, 3)
-both := { a, b | a(1) + b(2) }
-.test('arguments of the blocks', both { x | x * 10 } b { x | x * 100 }, 210)
-later := { a, b | b() }
-.test('a call after a word', later { 1 } b later { 5 } b { 6 }, 6)
-forwards := { args... | both(*args) }
-.test('passed on without words', forwards({ x | x }, { x | x }), 3)
+    # Words of your own
+    try := { block, catch | rescue { e | catch(e.message) }; block() }
+    try += { block, finally | result := block(); finally(); result }
+    try += { block, catch, finally | result := try { block() } catch { m | catch(m) }; finally(); result }
+    .test('a word picks the case', try { raise('oh no') } catch { m | 'caught ' ++ m }, 'caught oh no')
+    .test('another word', [try { 5 } finally { ran.push!('done') }, ran.last], [5, 'done'])
+    .test('two words', [try { raise('no') } catch { m | m } finally { ran.push!('end') }, ran.last], ['no', 'end'])
+    picker := Object.with { .pick := { which, first, second | which == 1 ? first() ! second() } }
+    .test('a method', picker.pick(2) { 'a' } second { 'b' }, 'b')
+    .test('a method on what it gives', picker.pick(2) { 'a' } second { 'bcd' } .size, 3)
+    both := { a, b | a(1) + b(2) }
+    .test('arguments of the blocks', both { x | x * 10 } b { x | x * 100 }, 210)
+    later := { a, b | b() }
+    .test('a call after a word', later { 1 } b later { 5 } b { 6 }, 6)
+    forwards := { args... | both(*args) }
+    .test('passed on without words', forwards({ x | x }, { x | x }), 3)
 
-# A word is a name like any other
-as_name := { |
-    if (True) { 1 }
-    else := 5
-    else += 1
-    else
-}
-.test('a variable named else', as_name, 6)
+    # A word is a name like any other
+    as_name := { |
+        if(True) { 1 }
+        else := 5
+        else += 1
+        else
+    }
+    .test('a variable named else', as_name, 6)
 
-# Mistakes
-.test('a wrong word', attempt('if (True) { 1 } esle { 2 }'), 'if has no esle there, only else')
-.test('a word that a function has no block for', attempt('while(False) { 1 } else { 2 }'), 'while has no else')
-.test('words in another order', attempt('try { 1 } finally { 2 } catch { m | 3 }'), 'try has no catch there, only finally')
-.test('a function in C', attempt("'a'.at \{ 1 } else \{ 2 }"), 'at has no else')
-.test('twice', attempt('if (True) { 1 } else { 2 } else { 3 }'), 'if has no else')
-.test('the rest has no words', attempt('forwards { 1 } b { 2 }'), 'forwards has no b')
-.test('a value', attempt('if (True) { 1 } else 3'), 'else needs a block after it')
-.test('a call without a block', attempt('if (True) { 1 } else n.abs'), 'else needs a block after it')
-.test('nothing', attempt('if (True) { 1 } else'), 'else needs a block after it')
-.test('on another line', attempt("if (True) \{ 1 }\nelse \{ 2 }"), 'Unknown word else')
-.test('the condition', attempt('if (5) { 1 } else { 2 }'), 'No case of if takes these arguments')
-.test('what a parser sees', Link._read('f { 1 } b { 2 }').at(0).at(0).args.map { a | a.word }, [Nil, 'b'])
+    # Mistakes
+    .test('a wrong word', attempt('if (True) { 1 } esle { 2 }'), 'if has no esle there, only else')
+    .test('a word that a function has no block for', attempt('while(False) { 1 } else { 2 }'), 'while has no else')
+    .test('words in another order', attempt('try { 1 } finally { 2 } catch { m | 3 }'), 'try has no catch there, only finally')
+    .test('a function in C', attempt("'a'.at \{ 1 } else \{ 2 }"), 'at has no else')
+    .test('twice', attempt('if (True) { 1 } else { 2 } else { 3 }'), 'if has no else')
+    .test('the rest has no words', attempt('forwards { 1 } b { 2 }'), 'forwards has no b')
+    .test('a value', attempt('if (True) { 1 } else 3'), 'else needs a block after it')
+    .test('a call without a block', attempt('if (True) { 1 } else n.abs'), 'else needs a block after it')
+    .test('nothing', attempt('if (True) { 1 } else'), 'else needs a block after it')
+    .test('on another line', attempt("if (True) \{ 1 }\nelse \{ 2 }"), 'Unknown word else')
+    .test('the condition', attempt('if (5) { 1 } else { 2 }'), 'No case of if takes these arguments')
+    .test('what a parser sees', Link._read('f { 1 } b { 2 }').at(0).at(0).args.map { a | a.word }, [Nil, 'b'])
 
-words := { | SCOPE }
-.test('in a sealed world', Link.parse('if (False) { 1 } else { 2 }').in(Scope.sealed(words(), Core)), 2)
-.finish
+    words := { | SCOPE }
+    .test('in a sealed world', Link.parse('if (False) { 1 } else { 2 }').in(Scope.sealed(words(), Core)), 2)
+    .finish
 }

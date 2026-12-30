@@ -55,7 +55,7 @@ Global.Live := { folder, saved |
     last_number := 0
     settle := { s | typed.each { t | settled ++= title(t) }; typed = []; settled ++= title(s) }
     note := { s |
-        if (s.kind == 'enter') {
+        if(s.kind == 'enter') {
             name := Replay.split(s.name).at(0)
             typed = typed.reject { t | Replay.split(t.name).at(0) == name }
             typed.push!(s)
@@ -95,12 +95,12 @@ Global.Live := { folder, saved |
     ask := { request |
         block := Web.request_block(request)
         text := Web.request_line(request) ++ Newline ++ block
-        if (!(text.find('{secret:', 0).nil? && (request.expects.nil?))) {
+        if(!(text.find('{secret:', 0).nil? && (request.expects.nil?))) {
             raise('A page has no place to keep a secret, so this only works with lk record')
         }
         last_number += 1
         a := Replay.asked(last_number, Web.request_line(request))
-        if (block.size != 0) { (block % Newline).each { l | a.lines.push!(l) } }
+        if(block.size != 0) { (block % Newline).each { l | a.lines.push!(l) } }
         doing.asks.push!(a)
         print("fetch\t" ++ last_number.toString ++ "\t" ++ request.method ++ "\t" ++ Web.encode(request.url) ++ "\t" ++ Web.encode(block) ++ Newline)
         last_number
@@ -115,7 +115,7 @@ Global.Live := { folder, saved |
     play := { list, text, from |
         world := Nil
         doing = list.at(0)
-        list.each { s | s.asks.each { a | if (a.number > last_number) { last_number = a.number } } }
+        list.each { s | s.asks.each { a | if(a.number > last_number) { last_number = a.number } } }
         web = recording.access.nil? ? Nil ! { make_web(list) }
         last := list.size - 1
         0.to(last).each { i |
@@ -123,7 +123,7 @@ Global.Live := { folder, saved |
             Drawing.is_last = i == last
             Drawing.is_shown = i == 0
             error := Replay.attempt {
-                if (i == 0) {
+                if(i == 0) {
                     world = Replay.start(recording.seed, s.time, text, @print, @make_language, web)
                 } else {
                     s = translate(world, s, from)
@@ -131,17 +131,17 @@ Global.Live := { folder, saved |
                     do_step(world, s)
                 }
             }
-            if (!web.nil?) {
-                if (!web.missing.nil?) { raise(Replay.not_saved('The program', web.missing, web.saved_web)) }
+            if(!web.nil?) {
+                if(!web.missing.nil?) { raise(Replay.not_saved('The program', web.missing, web.saved_web)) }
             }
             Drawing.is_shown = False
-            if (!error.nil?) {
+            if(!error.nil?) {
                 raise(i == 0 ? error ! { error ++ ', at step ' ++ i.toString ++ ' of ' ++ last.toString ++ ': ' ++ s.name })
             }
         }
         stale = []
-        if (!web.nil?) {
-            if (web.is_replay) { stale = world.unanswered }
+        if(!web.nil?) {
+            if(web.is_replay) { stale = world.unanswered }
             web.is_replay = False
         }
         world
@@ -153,15 +153,15 @@ Global.Live := { folder, saved |
         world.wait(s.time)
         now_is := world.carry(s, from)
         is_skipped := now_is.nil?
-        if (!is_skipped) { s = now_is }
+        if(!is_skipped) { s = now_is }
         s.is_skipped = is_skipped
         s.made_with = Nil
-        if (s.kind != 'click' || is_skipped || (world.knows?(s.name))) {
+        if(s.kind != 'click' || is_skipped || (world.knows?(s.name))) {
             s
         } else {
             meaning := Mirror.of(world.all).get('_meaning')
             found := meaning(s.name)
-            if (found.nil?) {
+            if(found.nil?) {
                 s
             } else {
                 step := Replay.step(found.at(0), found.at(1), s.time)
@@ -170,12 +170,12 @@ Global.Live := { folder, saved |
             }
         }
     }
-    do_step := { world, s | if (s.is_skipped) { world.drop(s) } else { check(world, s); world.step(s) } }
+    do_step := { world, s | if(s.is_skipped) { world.drop(s) } else { check(world, s); world.step(s) } }
     check := { world, s |
-        if (s.kind == 'do' && (world.knows_action?(s.name) .>not?)) {
+        if(s.kind == 'do' && (world.knows_action?(s.name) .>not?)) {
             raise(Replay.unknown_action('The program', world, s.name))
         }
-        if (s.kind == 'click' && (world.knows?(s.name) .>not?)) {
+        if(s.kind == 'click' && (world.knows?(s.name) .>not?)) {
             raise(Replay.unknown('The program', world, Replay.split(s.name).at(0)))
         }
     }
@@ -207,7 +207,7 @@ Global.Live := { folder, saved |
 
         # What someone does is refused if it breaks a rule. A reply counts,
         # since the server has already done its part
-        if (!(s.kind == 'reply' || (session.just_broken.size == 0))) {
+        if(!(s.kind == 'reply' || (session.just_broken.size == 0))) {
             raise('Refused: ' ++ session.just_broken.join(', '))
         }
         note(s)
@@ -216,7 +216,6 @@ Global.Live := { folder, saved |
         copy := Replay.parse(settled ++ (typed.map { t | title(t) } .>join))
         copy.steps
     }
-
 
     # Returns a recording and the code to use for it, which can be in that
     # many lines before it
@@ -251,13 +250,13 @@ Global.Live := { folder, saved |
 
         # Both may have used the same numbers for requests
         by := 0
-        all.each { s | s.asks.each { a | if (a.number > by) { by = a.number } } }
+        all.each { s | s.asks.each { a | if(a.number > by) { by = a.number } } }
         moved := []
         mine.each { s | s.asks.each { a | moved.push!(a.number); a.number += by } }
         mine.each { s |
-            if (s.kind == 'reply') {
+            if(s.kind == 'reply') {
                 n := number_of(s)
-                if (moved.has?(n)) { s.name = (n + by).toString ++ s.name.offset(n.toString.size) }
+                if(moved.has?(n)) { s.name = (n + by).toString ++ s.name.offset(n.toString.size) }
             }
         }
         mine.each { m |
@@ -269,7 +268,7 @@ Global.Live := { folder, saved |
         interrupt()
     }
     command += { kind : 'code', rest, text | use(read_back(), text) }
-    command += { kind : 'clear', rest, text | 
+    command += { kind : 'clear', rest, text |
         start := read_back().at(0)
         use([Replay.step('start', '', start.time)], code)
     }
@@ -277,13 +276,13 @@ Global.Live := { folder, saved |
         list := read_back()
         i := list.size - 1
         while(i > 0 && (['enter', 'reply'].has?(list.at(i).kind))) { i -= 1 }
-        if (i > 0) {
+        if(i > 0) {
             gone := list.at(i).asks.map { a | a.number }
             list.remove!(i)
             list = list.reject { s |
-                if (s.kind == 'reply') {
+                if(s.kind == 'reply') {
                     is_gone := gone.has?(number_of(s))
-                    if (is_gone) { s.asks.each { a | gone.push!(a.number) } }
+                    if(is_gone) { s.asks.each { a | gone.push!(a.number) } }
                     is_gone
                 } else {
                     False
@@ -303,13 +302,13 @@ Global.Live := { folder, saved |
         s := Replay.step(kind_of, after.offset(time.size + 1), at)
 
         # The clock of a device can go back
-        if (at < session.time) { s = Replay.step(kind_of, s.name, session.time) }
-        if (kind_of == 'reply') {
-            lines.rest.each { l | if (l.startsWith('    ')) { s.lines.push!(l.offset(4)) } }
-            if (!session.unanswered.has?(number_of(s))) { raise('Nothing waits for this reply anymore') }
+        if(at < session.time) { s = Replay.step(kind_of, s.name, session.time) }
+        if(kind_of == 'reply') {
+            lines.rest.each { l | if(l.startsWith('    ')) { s.lines.push!(l.offset(4)) } }
+            if(!session.unanswered.has?(number_of(s))) { raise('Nothing waits for this reply anymore') }
         }
         error := Replay.attempt { perform(s) }
-        if (!error.nil?) {
+        if(!error.nil?) {
             use(read_back(), code)
             raise(error)
         }
@@ -321,8 +320,8 @@ Global.Live := { folder, saved |
         line := text.at(0, first)
         kind := Replay.word(line)
         error := Replay.attempt { command(kind, line.offset(kind.size + 1), text.offset(first + 1)) }
-        if (error.nil?) {
-            if (kind != 'look') { save() }
+        if(error.nil?) {
+            if(kind != 'look') { save() }
             writeLine('done')
         } else {
             writeLine('stopped\t', error.replace(Newline, ' '))

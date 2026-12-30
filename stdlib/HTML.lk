@@ -51,7 +51,7 @@ HTML.extend {
     # What the content of an element means, which many elements share
     contents := Map.new
     content_of := { text |
-        if (contents.at(text).nil?) { contents.set!(text, set_of(words_in(text))) }
+        if(contents.at(text).nil?) { contents.set!(text, set_of(words_in(text))) }
         contents.at(text)
     }
 
@@ -94,10 +94,10 @@ HTML.extend {
         value.is?(Name) ? { value.names.at(0) } ! { fail('This has to be a name, not ' ++ (value.nil? ? 'Nil' ! { value.toCode })) }
     }
     check_known := { name, known, what |
-        if (!has(known, name)) { fail('There is no ' ++ what ++ ' ' ++ name ++ or_similar(name, known.keys)) }
+        if(!has(known, name)) { fail('There is no ' ++ what ++ ' ' ++ name ++ or_similar(name, known.keys)) }
     }
     check_own := { name |
-        if (!(has(current.attributes, name) || has(global_names, name))) {
+        if(!(has(current.attributes, name) || has(global_names, name))) {
             fail(current.tag ++ ' has no attribute ' ++ name ++ or_similar(name, current.attributes.keys))
         }
     }
@@ -107,7 +107,7 @@ HTML.extend {
     read_content := { values |
         values.map { v |
             name := text_of_name(v)
-            if (is_checking && !has(contents_known, name)) { check_known(name.replace('^', ''), all_elements, 'element or category') }
+            if(is_checking && !has(contents_known, name)) { check_known(name.replace('^', ''), all_elements, 'element or category') }
             uses.set!(name, True)
             name
         }
@@ -116,24 +116,24 @@ HTML.extend {
     kinds_set := Map.new
     add_condition := { names, is_ban, others |
         hint := ''
-        if (others.last.is?(String)) { hint = '. ' ++ others.last; others = others.limit(others.size - 1) }
+        if(others.last.is?(String)) { hint = '. ' ++ others.last; others = others.limit(others.size - 1) }
         others = others.map { o | text_of_name(o) }
-        if (current.tag != 'every') { names.each { n | check_own(n) }; others.each { o | check_own(o) } }
+        if(current.tag != 'every') { names.each { n | check_own(n) }; others.each { o | check_own(o) } }
         current.conditions.push!(Condition.new(names, is_ban, others, hint))
     }
     read_kind := { kind |
-        if (kind.is?(List)) { return(kind.join(',')) }
+        if(kind.is?(List)) { return(kind.join(',')) }
         name := text_of_name(kind)
         check_known(name, kinds_known, 'kind of value')
         name
     }
     add_element := { tag, block |
         element := all_elements.at(tag)
-        if (element.nil?) {
+        if(element.nil?) {
             element = Element.new(tag, [], '', [], [])
-            if (tag != 'every') { all_elements.set!(tag, element); in_order.push!(element) }
+            if(tag != 'every') { all_elements.set!(tag, element); in_order.push!(element) }
         }
-        if (tag == 'every') { conditions_of_every = element.conditions }
+        if(tag == 'every') { conditions_of_every = element.conditions }
         current = element
         run(block)
         current = Nil
@@ -154,7 +154,7 @@ HTML.extend {
             values.each { v |
                 name := text_of_name(v)
                 check_known(name, categories, 'category')
-                if (name == 'void') { current.is_void = True } else { current.categories.push!(name); current.names.push!(name); current.name_set.set!(name, True) }
+                if(name == 'void') { current.is_void = True } else { current.categories.push!(name); current.names.push!(name); current.name_set.set!(name, True) }
             }
         }
         takes := { values... | in_element('takes').content = read_content(values.flatten).join(' ') }
@@ -171,7 +171,7 @@ HTML.extend {
         has := { values... |
             in_element('has')
             values.each { v |
-                if (v.is?(List)) { add_attribute(v.at(0), v.at(1)) } else { add_attribute(text_of_name(v), Nil) }
+                if(v.is?(List)) { add_attribute(v.at(0), v.at(1)) } else { add_attribute(text_of_name(v), Nil) }
             }
         }
         with_type := { types, values... |
@@ -184,12 +184,12 @@ HTML.extend {
             kind = read_kind(kind)
             values.each { v |
                 name := text_of_name(v)
-                if (is_checking) { check_known(name, all_attributes, 'attribute') }
+                if(is_checking) { check_known(name, all_attributes, 'attribute') }
                 kind_of.set!(name, kind)
             }
         }
         all := { values... |
-            if (values.last.is?(Function)) {
+            if(values.last.is?(Function)) {
                 values.limit(values.size - 1).each { v | add_element(text_of_name(v), values.last) }
             } else {
                 Name.new(values.map { v | text_of_name(v) })
@@ -198,8 +198,8 @@ HTML.extend {
         _on_assign := { name, value | [name.replace('_', '-'), read_kind(value)] }
         _forward := { args... |
             name := Mirror.of(SCOPE).caller.message
-            if (args.size == 0) { return(name_called(name)) }
-            if (!args.at(0).is?(Function)) { fail('There is no rule ' ++ name ++ or_similar(name, rule_names)) }
+            if(args.size == 0) { return(name_called(name)) }
+            if(!args.at(0).is?(Function)) { fail('There is no rule ' ++ name ++ or_similar(name, rule_names)) }
             add_element(name, args.at(0))
         }
         SCOPE
@@ -207,12 +207,12 @@ HTML.extend {
     all_attributes := Map.new
     made_names := Map.new
     name_called := { name |
-        if (made_names.at(name).nil?) { made_names.set!(name.clone, Name.new([name.replace('_', '-')])) }
+        if(made_names.at(name).nil?) { made_names.set!(name.clone, Name.new([name.replace('_', '-')])) }
         made_names.at(name)
     }
     step_set := { values | set_of(values.map { v | text_of_name(v) == 'others' ? '*' ! { read_content([v]).at(0) } }) }
     add_attribute := { name, kind |
-        if (is_checking.not? && has(current.attributes, name)) { fail(name ++ ' of ' ++ current.tag ++ ' is there twice') }
+        if(is_checking.not? && has(current.attributes, name)) { fail(name ++ ' of ' ++ current.tag ++ ' is there twice') }
         current.attributes.set!(name, kind ||| 'later')
         current.own_names.push!(name)
         all_attributes.set!(name, True)
@@ -222,12 +222,12 @@ HTML.extend {
         run(Mirror.move_in(block, make_rules()))
 
         # Something doesn't exist. Reading it again finds out where.
-        if (uses.keys.any? { n | has(contents_known, n).not? && (has(all_elements, n.replace('^', '')).not?) } || (kind_of.keys.any? { n | has(all_attributes, n).not? })) {
+        if(uses.keys.any? { n | has(contents_known, n).not? && (has(all_elements, n.replace('^', '')).not?) } || (kind_of.keys.any? { n | has(all_attributes, n).not? })) {
             is_checking = True
             run(Mirror.move_in(block, make_rules()))
         }
         in_order.each { e | e.own_names.each { n |
-            if (e.attributes.at(n) == 'later') { e.attributes.set!(n, kind_of.at(n) ||| 'text') }
+            if(e.attributes.at(n) == 'later') { e.attributes.set!(n, kind_of.at(n) ||| 'text') }
         } }
         globals.each { n | global_kinds.set!(n, kind_of.at(n) ||| 'text') }
     }
@@ -293,19 +293,19 @@ HTML.extend {
     # The attribute for a word, remembered since this is needed all the time
     hyphenated := Map.new
     hyphenate := { word |
-        if (hyphenated.at(word).nil?) { hyphenated.set!(word.clone, word.replace('_', '-')) }
+        if(hyphenated.at(word).nil?) { hyphenated.set!(word.clone, word.replace('_', '-')) }
         hyphenated.at(word)
     }
 
     # Words for errors
     show_content := { node |
         content := node.content
-        if (has(content_of(content), 'transparent')) {
+        if(has(content_of(content), 'transparent')) {
             content = content_through(node)
-            if (has(content_of(content), 'transparent')) { return(show_content(node.parent)) }
+            if(has(content_of(content), 'transparent')) { return(show_content(node.parent)) }
         }
         words := words_in(content.replace('^', ''))
-        if (words.size == 0) { return('nothing') }
+        if(words.size == 0) { return('nothing') }
         join_all(words.reject('script').reject('template').map { w |
             w == 'flow' || (w == 'phrasing') || (w == 'metadata') || (w == 'heading') ? { w ++ ' content' } ! w
         }, 'and')
@@ -316,26 +316,26 @@ HTML.extend {
         homes := []
         in_order.each { e |
             content := content_of(e.content)
-            if (has(content, element.tag) || (has(content, '^' ++ element.tag))) { homes.push!(e.tag) }
+            if(has(content, element.tag) || (has(content, '^' ++ element.tag))) { homes.push!(e.tag) }
         }
-        if (element.tag == 'selectedcontent') { homes.push!('the button of a select') }
+        if(element.tag == 'selectedcontent') { homes.push!('the button of a select') }
         join_all(homes, 'or')
     }
     explain_misfit := { what, element, node |
         message := 'Cannot put ' ++ what ++ ' in ' ++ node.tag ++ ', which only takes ' ++ show_content(node)
-        if (element.nil?) { return(message) }
+        if(element.nil?) { return(message) }
         element.categories.size == 0 ? { message ++ '. It goes in ' ++ show_homes(element) } ! { message }
     }
 
     # The rules in the tables
     fits := { names, content, node, is_direct |
         name := names.at(0)
-        if (has(content, name)) { return(True) }
-        if (has(content, 'any')) { return(True) }
+        if(has(content, name)) { return(True) }
+        if(has(content, 'any')) { return(True) }
 
         # The answer stays the same, so it's quicker the next time
-        names.each { n | if (has(content, n)) { content.set!(name, True); return(True) } }
-        if (is_direct && (has(content, '^' ++ name))) { return(True) }
+        names.each { n | if(has(content, n)) { content.set!(name, True); return(True) } }
+        if(is_direct && (has(content, '^' ++ name))) { return(True) }
         has(content, 'transparent') ? { fits(names, content_of(content_through(node)), node.parent ||| node, False) } ! False
     }
 
@@ -343,36 +343,36 @@ HTML.extend {
     # it that the element itself is in. So h2 can be in summary, but not
     # in an ins that's in summary.
     content_through := { node |
-        if (node.parent.nil?) { return('flow') }
+        if(node.parent.nil?) { return('flow') }
         content := content_of(node.parent.content)
-        if (node.element.categories.has?('phrasing')) {
-            ['flow', 'phrasing'].each { part | if (has(content, part)) { return(part) } }
+        if(node.element.categories.has?('phrasing')) {
+            ['flow', 'phrasing'].each { part | if(has(content, part)) { return(part) } }
         }
         node.parent.content
     }
     step_of := { order, tag |
-        order.each { i, step | if (has(step.at(0), tag) || (has(step.at(0), '*'))) { return(i) } }
+        order.each { i, step | if(has(step.at(0), tag) || (has(step.at(0), '*'))) { return(i) } }
         Nil
     }
 
     # Checks what comes after what. Text is an element without a name here.
     check_order := { node, tag, what |
         order := node.element.order
-        if (order.nil?) { return(Nil) }
+        if(order.nil?) { return(Nil) }
         step := step_of(order, tag)
-        if (step.nil?) { return(Nil) }
-        if (step < node.step) {
+        if(step.nil?) { return(Nil) }
+        if(step < node.step) {
             last := node.children.size > 0 ? { node.children.last.tag } ! 'text'
             fail('Cannot put ' ++ what ++ ' after ' ++ last ++ ' in ' ++ node.tag)
         }
-        if (order.at(step).at(1) && (node.count(tag) > 0)) { fail(node.tag ++ ' can only have one ' ++ tag) }
+        if(order.at(step).at(1) && (node.count(tag) > 0)) { fail(node.tag ++ ' can only have one ' ++ tag) }
         node.step = step
     }
 
     # What's not allowed anywhere inside of the elements around this one
     check_banned := { node, banned |
         banned.each { ban |
-            if (has(node.element.name_set, ban.at(0))) {
+            if(has(node.element.name_set, ban.at(0))) {
                 fail('Cannot put ' ++ node.tag ++ ' anywhere inside ' ++ ban.at(1))
             }
         }
@@ -383,35 +383,35 @@ HTML.extend {
     always_interactive := set_of(words_in('button details embed iframe label select textarea'))
     is_interactive := { node |
         tag := node.tag
-        if (has(always_interactive, tag)) { return(True) }
-        if (tag == 'a') { return(node.has('href')) }
-        if (tag == 'audio' || (tag == 'video')) { return(node.has('controls')) }
-        if (tag == 'img') { return(node.has('usemap') || (node.has('controls'))) }
-        if (tag == 'input') { return(node.is('type', 'hidden').not?) }
+        if(has(always_interactive, tag)) { return(True) }
+        if(tag == 'a') { return(node.has('href')) }
+        if(tag == 'audio' || (tag == 'video')) { return(node.has('controls')) }
+        if(tag == 'img') { return(node.has('usemap') || (node.has('controls'))) }
+        if(tag == 'input') { return(node.is('type', 'hidden').not?) }
         False
     }
     is_list_box := { node | node.has('multiple') || ((node.get('size') ||| '1').toNumber > 1) }
     is_fine_in_canvas := { node |
         tag := node.tag
-        if (tag == 'input') {
+        if(tag == 'input') {
             return(['checkbox', 'radio', 'submit', 'image', 'reset', 'button'].has?(node.get('type') ||| 'text'))
         }
-        if (tag == 'select') { return(is_list_box(node)) }
-        if (tag == 'img') { return(node.has('usemap')) }
+        if(tag == 'select') { return(is_list_box(node)) }
+        if(tag == 'img') { return(node.has('usemap')) }
         tag == 'a' || (tag == 'button')
     }
     check_interactive := { node, banned |
-        if (banned.size == 0) { return(Nil) }
+        if(banned.size == 0) { return(Nil) }
         is_active := is_interactive(node)
         has_tabindex := node.has('tabindex')
-        if (!(is_active || has_tabindex)) { return(Nil) }
+        if(!(is_active || has_tabindex)) { return(Nil) }
         banned.each { ban |
             where := ban.at(1)
-            if (has_tabindex && (ban.at(0) == 'tabindex')) {
+            if(has_tabindex && (ban.at(0) == 'tabindex')) {
                 fail('Cannot put something with a tabindex anywhere inside ' ++ where)
             }
-            if (is_active && (ban.at(0) == 'interactive')) {
-                if (!(where == 'canvas' && (is_fine_in_canvas(node)))) {
+            if(is_active && (ban.at(0) == 'interactive')) {
+                if(!(where == 'canvas' && (is_fine_in_canvas(node)))) {
                     fail('Cannot put ' ++ node.tag ++ ' anywhere inside ' ++ where ++ ', since it is interactive')
                 }
             }
@@ -424,31 +424,31 @@ HTML.extend {
     set_content := { node |
         parent := node.parent
         tag := node.tag
-        if (!parent.nil?) {
+        if(!parent.nil?) {
             node.banned = parent.banned
             node.in_select = parent.in_select
             node.is_apart = parent.is_apart
         }
         without := node.element.without
-        if (without.size == 0 && (has(changing, tag).not?)) { return(Nil) }
+        if(without.size == 0 && (has(changing, tag).not?)) { return(Nil) }
         parent_tag := parent.nil? ? '' ! { parent.tag }
-        if (tag == 'div' && (parent_tag == 'dl')) { node.content = 'dt dd script template' }
-        if (tag == 'div' && node.in_select) { node.content = 'transparent' }
-        if (tag == 'noscript' && (parent_tag == 'head')) { node.content = 'link style meta' }
-        if (tag == 'legend' && (parent_tag == 'optgroup')) {
+        if(tag == 'div' && (parent_tag == 'dl')) { node.content = 'dt dd script template' }
+        if(tag == 'div' && node.in_select) { node.content = 'transparent' }
+        if(tag == 'noscript' && (parent_tag == 'head')) { node.content = 'link style meta' }
+        if(tag == 'legend' && (parent_tag == 'optgroup')) {
             node.content = 'phrasing'
             without = ['interactive', 'tabindex']
         }
-        if (tag == 'template') { node.banned = []; node.in_select = False; node.is_apart = True }
-        if (without.size > 0) { node.banned = node.banned ++ without.map { w | [w, tag] } }
-        if (has(choices_in, tag)) { node.in_select = True }
+        if(tag == 'template') { node.banned = []; node.in_select = False; node.is_apart = True }
+        if(without.size > 0) { node.banned = node.banned ++ without.map { w | [w, tag] } }
+        if(has(choices_in, tag)) { node.in_select = True }
     }
 
     # Whether it's inside one with that name, up to a template
     is_inside := { node, tag |
         at := node.parent
         while(at.nil? .>not?) {
-            if (at.tag == tag) { return(True) }
+            if(at.tag == tag) { return(True) }
             at = at.tag == 'template' ? Nil ! { at.parent }
         }
         False
@@ -459,38 +459,38 @@ HTML.extend {
     check_place := { node |
         parent := node.parent
         tag := node.tag
-        if (!(has(placed, tag) || (parent.tag == 'figure'))) { return(Nil) }
-        if (parent.tag == 'template') { return(Nil) }
-        if (tag == 'caption' && (parent.children.size > 0)) { fail('caption has to come first in table') }
-        if (tag == 'main') {
+        if(!(has(placed, tag) || (parent.tag == 'figure'))) { return(Nil) }
+        if(parent.tag == 'template') { return(Nil) }
+        if(tag == 'caption' && (parent.children.size > 0)) { fail('caption has to come first in table') }
+        if(tag == 'main') {
             at := parent
             while(at.nil? .>not?) {
                 is_named := at.tag == 'form' && (at.has('aria-label') || (at.has('aria-labelledby')) || (at.has('title')))
-                if (!(['part', 'html', 'body', 'div', 'form'].has?(at.tag) || at.element.is_custom && is_named.not?)) {
+                if(!(['part', 'html', 'body', 'div', 'form'].has?(at.tag) || at.element.is_custom && is_named.not?)) {
                     fail('Cannot put main inside ' ++ (is_named ? 'a form with a name' ! at.tag))
                 }
                 at = at.parent
-                if (!at.nil?) { if (at.tag == 'template') { at = Nil } }
+                if(!at.nil?) { if(at.tag == 'template') { at = Nil } }
             }
         }
-        if (tag == 'area' && (is_inside(node, 'map').not?) && node.is_apart.not?) { fail('area has to be inside map') }
-        if (tag == 'style' && (parent.tag != 'head') && (parent.content != 'link style meta') && (parent.filled > 0)) {
+        if(tag == 'area' && (is_inside(node, 'map').not?) && node.is_apart.not?) { fail('area has to be inside map') }
+        if(tag == 'style' && (parent.tag != 'head') && (parent.content != 'link style meta') && (parent.filled > 0)) {
             fail('style has to come first in ' ++ parent.tag)
         }
-        if (parent.tag == 'figure') {
-            if (tag == 'figcaption' && (parent.count('figcaption') > 0)) { fail('figure can only have one figcaption') }
-            if (tag != 'figcaption') { check_after_caption(parent) }
+        if(parent.tag == 'figure') {
+            if(tag == 'figcaption' && (parent.count('figcaption') > 0)) { fail('figure can only have one figcaption') }
+            if(tag != 'figcaption') { check_after_caption(parent) }
         }
-        if (tag == 'tr' && (parent.count('tbody') > 0) || (tag == 'tbody' && (parent.count('tr') > 0))) {
+        if(tag == 'tr' && (parent.count('tbody') > 0) || (tag == 'tbody' && (parent.count('tr') > 0))) {
             fail('table can have either tbody or tr in it, not both')
         }
-        if (tag == 'title' || (tag == 'base') && (parent.count(tag) > 0)) {
+        if(tag == 'title' || (tag == 'base') && (parent.count(tag) > 0)) {
             fail(parent.tag ++ ' can only have one ' ++ tag)
         }
     }
     check_after_caption := { figure |
-        if (figure.count('figcaption') == 0) { return(Nil) }
-        if (figure.children.at(0).tag != 'figcaption' || figure.has_text_first) {
+        if(figure.count('figcaption') == 0) { return(Nil) }
+        if(figure.children.at(0).tag != 'figcaption' || figure.has_text_first) {
             fail('figcaption has to be first or last in figure')
         }
     }
@@ -499,35 +499,35 @@ HTML.extend {
     # Rules about an element as a whole, by its name
     finish := Map.new
     needs := { node, name, why |
-        if (!node.has(name)) { fail(node.tag ++ ' needs ' ++ name ++ why) }
+        if(!node.has(name)) { fail(node.tag ++ ' needs ' ++ name ++ why) }
     }
     only_with := { node, names, other |
         names.each { name |
-            if (node.has(name) && (node.has(other).not?)) { fail(name ++ ' of ' ++ node.tag ++ ' needs ' ++ other) }
+            if(node.has(name) && (node.has(other).not?)) { fail(name ++ ' of ' ++ node.tag ++ ' needs ' ++ other) }
         }
     }
     cannot_have := { node, names, why |
-        names.each { name | if (node.has(name)) { fail(node.tag ++ ' cannot have ' ++ name ++ why) } }
+        names.each { name | if(node.has(name)) { fail(node.tag ++ ' cannot have ' ++ name ++ why) } }
     }
     check_conditions := { node, conditions |
         broken := find_broken(conditions, node.tag, node.values)
-        if (!broken.nil?) { fail(broken) }
+        if(!broken.nil?) { fail(broken) }
     }
     text_of := { node | node.parts.map { part | part.is?(String) ? part ! { text_of(part) } } .join }
     has_only_text := { node, why |
-        if (node.children.size > 0) { fail('Cannot put ' ++ node.children.at(0).tag ++ ' in ' ++ node.tag ++ why) }
+        if(node.children.size > 0) { fail('Cannot put ' ++ node.children.at(0).tag ++ ' in ' ++ node.tag ++ why) }
     }
 
     finish.set!('html', { node |
-        if (node.count('head') == 0) { fail('page needs head') }
-        if (node.count('body') == 0) { fail('page needs body') }
+        if(node.count('head') == 0) { fail('page needs head') }
+        if(node.count('body') == 0) { fail('page needs body') }
     })
-    finish.set!('head', { node | if (node.count('title') == 0) { fail('head needs title') } })
-    finish.set!('title', { node | if (node.filled == 0) { fail('title needs text') } })
+    finish.set!('head', { node | if(node.count('title') == 0) { fail('head needs title') } })
+    finish.set!('title', { node | if(node.filled == 0) { fail('title needs text') } })
     finish.set!('link', { node |
         rels := words_in((node.get('rel') ||| '').lc)
         needs_rel := { name, allowed |
-            if (node.has(name) && (rels.any? { r | allowed.has?(r) } .not?)) {
+            if(node.has(name) && (rels.any? { r | allowed.has?(r) } .not?)) {
                 fail(name ++ ' of link needs rel to be ' ++ join_all(allowed, 'or'))
             }
         }
@@ -537,29 +537,29 @@ HTML.extend {
         check_sizes(node, 'imagesrcset', 'imagesizes')
         needs_rel('sizes', ['icon', 'apple-touch-icon', 'apple-touch-icon-precomposed'])
         needs_rel('color', ['mask-icon'])
-        if (rels.has?('preload')) { needs(node, 'as', ' to preload something') }
-        if (is_in_body(node) && node.has('rel')) {
+        if(rels.has?('preload')) { needs(node, 'as', ' to preload something') }
+        if(is_in_body(node) && node.has('rel')) {
             rels.each { rel |
-                if (!has(body_links, rel)) { fail('Cannot put a link with rel ' ++ rel ++ ' in the body') }
+                if(!has(body_links, rel)) { fail('Cannot put a link with rel ' ++ rel ++ ' in the body') }
             }
         }
     })
     is_in_body := { node | ['head', 'template'].has?(node.parent.tag) || (node.parent.tag == 'noscript' && (node.parent.content != 'transparent')) .>not? }
     finish.set!('meta', { node |
         given := ['name', 'http-equiv', 'charset', 'itemprop'].keep { n | node.has(n) }
-        if (given.size != 1) { fail('meta needs one of name, http-equiv, charset or itemprop') }
-        if (node.has('charset')) {
+        if(given.size != 1) { fail('meta needs one of name, http-equiv, charset or itemprop') }
+        if(node.has('charset')) {
             cannot_have(node, ['content'], ' with charset')
         } else {
             needs(node, 'content', '')
         }
-        if (node.has('media') && (((node.get('name') ||| '').lc) != 'theme-color')) {
+        if(node.has('media') && (((node.get('name') ||| '').lc) != 'theme-color')) {
             fail('meta can only have media with name theme-color')
         }
-        if (is_in_body(node) && (node.has('itemprop').not?)) { fail('Cannot put meta in the body without itemprop') }
+        if(is_in_body(node) && (node.has('itemprop').not?)) { fail('Cannot put meta in the body without itemprop') }
     })
     finish.set!('hgroup', { node |
-        if (node.children.keep { c | c.element.names.has?('heading') } .size != 1) {
+        if(node.children.keep { c | c.element.names.has?('heading') } .size != 1) {
             fail('hgroup needs one heading, from h1 to h6')
         }
     })
@@ -569,40 +569,40 @@ HTML.extend {
         last := 'dd'
         is_empty := True
         node.children.each { c |
-            if (c.tag == 'dt' || (c.tag == 'dd')) {
-                if (c.tag == 'dd' && is_empty) { fail('dd needs a dt before it') }
+            if(c.tag == 'dt' || (c.tag == 'dd')) {
+                if(c.tag == 'dd' && is_empty) { fail('dd needs a dt before it') }
                 last = c.tag
                 is_empty = False
             }
         }
-        if (last == 'dt') { fail('dt needs a dd after it') }
+        if(last == 'dt') { fail('dt needs a dd after it') }
         is_empty
     }
     finish.set!('dl', { node |
-        if (node.count('div') > 0 && (node.count('dt') + node.count('dd') > 0)) {
+        if(node.count('div') > 0 && (node.count('dt') + node.count('dd') > 0)) {
             fail('dl can have either div or dt and dd in it, not both')
         }
         check_groups(node)
     })
     finish.set!('div', { node |
-        if (node.parent.tag == 'dl') { if (check_groups(node)) { fail('div in dl needs dt and dd') } }
+        if(node.parent.tag == 'dl') { if(check_groups(node)) { fail('div in dl needs dt and dd') } }
     })
     finish.set!('area', { node |
         shape := node.get('shape') ||| 'rect'
-        if (shape == 'default') { cannot_have(node, ['coords'], ' with shape default'); return(Nil) }
+        if(shape == 'default') { cannot_have(node, ['coords'], ' with shape default'); return(Nil) }
         needs(node, 'coords', '')
         text := node.get('coords')
         numbers := (text % ',').map { n | n.trim }
-        if (numbers.any? { n | is_whole(n).not? }) { fail("coords of area must be whole numbers with commas, like '0,0,40,20', not " ++ text.toCode) }
+        if(numbers.any? { n | is_whole(n).not? }) { fail("coords of area must be whole numbers with commas, like '0,0,40,20', not " ++ text.toCode) }
         numbers = numbers.map { n | n.toNumber }
         size := numbers.size
-        if (shape == 'circle' && ((size == 3 ? { numbers.last >= 0 } ! False).not?)) {
+        if(shape == 'circle' && ((size == 3 ? { numbers.last >= 0 } ! False).not?)) {
             fail('coords of area with shape circle must be the center and a radius, not ' ++ text.toCode)
         }
-        if (shape == 'poly' && (size < 6 || (size % 2 != 0))) {
+        if(shape == 'poly' && (size < 6 || (size % 2 != 0))) {
             fail('coords of area with shape poly must be three or more points, not ' ++ text.toCode)
         }
-        if (shape == 'rect' && ((size == 4 ? { numbers.at(0) < numbers.at(2) && (numbers.at(1) < numbers.at(3)) } ! False).not?)) {
+        if(shape == 'rect' && ((size == 4 ? { numbers.at(0) < numbers.at(2) && (numbers.at(1) < numbers.at(3)) } ! False).not?)) {
             fail('coords of area must be the left, top, right and bottom of a rectangle, not ' ++ text.toCode)
         }
     })
@@ -613,95 +613,95 @@ HTML.extend {
         bases := []
         node.parts.each { part |
             what := part.is?(String) ? 'x' ! { part.tag }
-            if (part.is?(String)) { if (is_blank(part)) { what = 'space' } }
-            if (what == 'rt') {
-                if (state == 'start') { fail('rt in ruby needs something before it') }
+            if(part.is?(String)) { if(is_blank(part)) { what = 'space' } }
+            if(what == 'rt') {
+                if(state == 'start') { fail('rt in ruby needs something before it') }
                 state = state == 'open' || (state == 'next') ? 'next' ! 'rt'
                 bases = []
-            } else if (what == 'rp') {
-                if (state == 'start') { fail('rp in ruby needs something before it') }
-                if (state == 'open') { fail('rp in ruby needs an rt after it') }
-                if (state == 'rt') { fail('rp in ruby has to be on both sides of rt') }
+            } else if(what == 'rp') {
+                if(state == 'start') { fail('rp in ruby needs something before it') }
+                if(state == 'open') { fail('rp in ruby needs an rt after it') }
+                if(state == 'rt') { fail('rp in ruby has to be on both sides of rt') }
                 state = state == 'next' ? 'closed' ! 'open'
-            } else if (what != 'space' && (what != 'script') && (what != 'template')) {
-                if (state == 'open' || (state == 'next')) { fail('rp in ruby has to be on both sides of rt') }
+            } else if(what != 'space' && (what != 'script') && (what != 'template')) {
+                if(state == 'open' || (state == 'next')) { fail('rp in ruby has to be on both sides of rt') }
                 bases.push!(what)
-                if (bases.has?('ruby') && (bases.size > 1)) {
+                if(bases.has?('ruby') && (bases.size > 1)) {
                     fail('ruby in ruby has to be alone before its rt')
                 }
                 state = 'base'
             }
         }
-        if (state == 'open' || (state == 'next')) { fail('rp in ruby has to be on both sides of rt') }
-        if (state == 'base' || (state == 'start')) { fail('ruby needs an rt after what it is about') }
+        if(state == 'open' || (state == 'next')) { fail('rp in ruby has to be on both sides of rt') }
+        if(state == 'base' || (state == 'start')) { fail('ruby needs an rt after what it is about') }
     })
-    finish.set!('time', { node | if (!node.has('datetime')) { has_only_text(node, ' without datetime') } })
-    finish.set!('picture', { node | if (node.count('img') == 0) { fail('picture needs img') } })
+    finish.set!('time', { node | if(!node.has('datetime')) { has_only_text(node, ' without datetime') } })
+    finish.set!('picture', { node | if(node.count('img') == 0) { fail('picture needs img') } })
     finish.set!('source', { node |
         check_sizes(node, 'srcset', 'sizes')
-        if (node.parent.tag == 'picture') {
+        if(node.parent.tag == 'picture') {
             needs(node, 'srcset', ' in picture')
             cannot_have(node, ['src'], ' in picture')
         }
-        if (node.parent.tag == 'video' || (node.parent.tag == 'audio')) {
+        if(node.parent.tag == 'video' || (node.parent.tag == 'audio')) {
             needs(node, 'src', ' in ' ++ node.parent.tag)
             cannot_have(node, ['srcset', 'sizes', 'width', 'height'], ' in ' ++ node.parent.tag)
         }
     })
     check_media := { node |
-        if (node.has('src') && (node.count('source') > 0)) {
+        if(node.has('src') && (node.count('source') > 0)) {
             fail(node.tag ++ ' can have either src or source, not both')
         }
     }
     finish.set!('video', @check_media)
     finish.set!('audio', @check_media)
     finish.set!('track', { node |
-        if ((node.get('kind') ||| 'subtitles') == 'subtitles') { needs(node, 'srclang', ' for subtitles') }
+        if((node.get('kind') ||| 'subtitles') == 'subtitles') { needs(node, 'srclang', ' for subtitles') }
     })
     finish.set!('img', { node |
         check_sizes(node, 'srcset', 'sizes')
-        if (node.has('sizes') && (node.has('srcset').not?) && ((node.is('loading', 'lazy') && ((node.get('sizes') ||| '').lc == 'auto')).not?)) {
+        if(node.has('sizes') && (node.has('srcset').not?) && ((node.is('loading', 'lazy') && ((node.get('sizes') ||| '').lc == 'auto')).not?)) {
             fail('sizes of img needs srcset')
         }
-        if (node.has('ismap')) {
+        if(node.has('ismap')) {
             at := node.parent
             while(at.nil? ? False ! { (at.tag == 'a' && (at.has('href'))).not? }) { at = at.parent }
-            if (at.nil?) { fail('ismap of img needs an a with href around it') }
+            if(at.nil?) { fail('ismap of img needs an a with href around it') }
         }
-        if (node.has('controls') && ((node.get('alt') ||| '').size == 0)) { fail('controls of img needs an alt that is not empty') }
+        if(node.has('controls') && ((node.get('alt') ||| '').size == 0)) { fail('controls of img needs an alt that is not empty') }
     })
     finish.set!('map', { node |
         check_word('name', 'map', node.get('name'))
-        if (node.has('id') && (node.is('id', node.get('name')).not?)) { fail('id and name of map have to be the same') }
+        if(node.has('id') && (node.is('id', node.get('name')).not?)) { fail('id and name of map have to be the same') }
     })
     finish.set!('colgroup', { node |
-        if (node.has('span') && (node.children.size > 0)) {
+        if(node.has('span') && (node.children.size > 0)) {
             fail('colgroup cannot have both a span and something in it')
         }
     })
     finish.set!('li', { node |
-        if (node.has('value') && (node.parent.tag == 'ul' || (node.parent.tag == 'menu'))) {
+        if(node.has('value') && (node.parent.tag == 'ul' || (node.parent.tag == 'menu'))) {
             fail('li can only have value in ol')
         }
     })
     finish.set!('label', { node |
         find_labelable := { at |
             at.children.each { c |
-                if (['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].has?(c.tag) && (c.is('type', 'hidden').not?)) {
+                if(['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].has?(c.tag) && (c.is('type', 'hidden').not?)) {
                     found.push!(c)
                 }
-                if (c.tag != 'template') { find_labelable(c) }
+                if(c.tag != 'template') { find_labelable(c) }
             }
         }
         found := []
         find_labelable(node)
-        if (node.has('for')) {
+        if(node.has('for')) {
             found.each { c |
-                if (!c.is('id', node.get('for'))) {
+                if(!c.is('id', node.get('for'))) {
                     fail('label can only have the ' ++ c.tag ++ ' in it that it is for')
                 }
             }
-        } else if (found.size > 1) {
+        } else if(found.size > 1) {
             fail('label can only have one input or other control in it')
         }
     })
@@ -709,104 +709,104 @@ HTML.extend {
         type := node.get('type') ||| 'text'
         node.names.each { name |
             types := types_of.at(name)
-            if (!(types.nil? ? True ! { has(types, type) })) {
+            if(!(types.nil? ? True ! { has(types, type) })) {
                 fail('input with type ' ++ type ++ ' cannot have ' ++ name)
             }
         }
-        if (type == 'image') {
+        if(type == 'image') {
             needs(node, 'src', ' with type image')
             needs(node, 'alt', ' with type image')
-            if (is_blank(node.get('alt'))) { fail('alt of input with type image cannot be empty') }
+            if(is_blank(node.get('alt'))) { fail('alt of input with type image cannot be empty') }
         }
-        if (type == 'image' || (type == 'file')) { cannot_have(node, ['value'], ' with type ' ++ type) }
+        if(type == 'image' || (type == 'file')) { cannot_have(node, ['value'], ' with type ' ++ type) }
     })
     finish.set!('button', { node |
-        if (node.has_rare && (node.is('type', 'submit').not?)) {
+        if(node.has_rare && (node.is('type', 'submit').not?)) {
             for_submit := ['formaction', 'formenctype', 'formmethod', 'formnovalidate', 'formtarget']
-            if (node.has('type')) { cannot_have(node, for_submit, ' with type ' ++ node.get('type')) }
-            if (node.has('command') || (node.has('commandfor'))) { cannot_have(node, for_submit, ' with a command') }
-            if (node.parent.tag == 'select') { cannot_have(node, for_submit, ' in select') }
+            if(node.has('type')) { cannot_have(node, for_submit, ' with type ' ++ node.get('type')) }
+            if(node.has('command') || (node.has('commandfor'))) { cannot_have(node, for_submit, ' with a command') }
+            if(node.parent.tag == 'select') { cannot_have(node, for_submit, ' in select') }
         }
     })
     finish.set!('select', { node |
         is_box := is_list_box(node)
-        if (is_box && (node.count('button') > 0)) { fail('select can only have a button if it shows one option') }
-        if (node.has('required') && is_box.not?) {
+        if(is_box && (node.count('button') > 0)) { fail('select can only have a button if it shows one option') }
+        if(node.has('required') && is_box.not?) {
             options := node.children.keep { c | c.tag == 'option' }
             is_ready := False
-            if (options.size > 0) {
+            if(options.size > 0) {
                 first := options.at(0)
                 is_ready = (first.has('value') ? { first.get('value') } ! { text_of(first) }).toString.size == 0
             }
-            if (!is_ready) { fail("required of select needs a first option with value = ''") }
+            if(!is_ready) { fail("required of select needs a first option with value = ''") }
         }
     })
-    finish.set!('textarea', { node | if (node.is('wrap', 'hard')) { needs(node, 'cols', ' with wrap hard') } })
+    finish.set!('textarea', { node | if(node.is('wrap', 'hard')) { needs(node, 'cols', ' with wrap hard') } })
     finish.set!('datalist', { node |
         others := node.parts.keep { part | part.is?(String) ? { is_blank(part).not? } ! { ['option', 'script', 'template'].has?(part.tag).not? } }
-        if (node.count('option') > 0 && (others.size > 0)) {
+        if(node.count('option') > 0 && (others.size > 0)) {
             fail('datalist can have either option or phrasing content in it, not both')
         }
     })
     finish.set!('optgroup', { node |
-        if (node.count('legend') == 0) { needs(node, 'label', ' or legend') }
+        if(node.count('legend') == 0) { needs(node, 'label', ' or legend') }
     })
     finish.set!('option', { node |
-        if (node.has('label')) {
-            if (node.get('label').size == 0) { fail('label of option cannot be empty') }
+        if(node.has('label')) {
+            if(node.get('label').size == 0) { fail('label of option cannot be empty') }
             has_only_text(node, ' with label')
-            if (node.has('value') && (node.filled > 0)) {
+            if(node.has('value') && (node.filled > 0)) {
                 fail('option with label and value cannot have anything in it')
             }
         }
-        if (is_inside(node, 'datalist')) { has_only_text(node, ' of datalist') }
+        if(is_inside(node, 'datalist')) { has_only_text(node, ' of datalist') }
     })
     check_range := { node, names |
         min := (node.get('min') ||| '0').toNumber
         max := (node.get('max') ||| '1').toNumber
-        if (min > max) { fail('min of ' ++ node.tag ++ ' cannot be more than max') }
+        if(min > max) { fail('min of ' ++ node.tag ++ ' cannot be more than max') }
         names.each { name |
-            if (node.has(name)) {
+            if(node.has(name)) {
                 value := node.get(name).toNumber
-                if (value < min || (value > max)) {
+                if(value < min || (value > max)) {
                     fail(name ++ ' of ' ++ node.tag ++ ' has to be from ' ++ min.toString ++ ' to ' ++ max.toString)
                 }
             }
         }
     }
     finish.set!('progress', { node |
-        if (node.has('max') && ((node.get('max') ||| '1').toNumber <= 0)) {
+        if(node.has('max') && ((node.get('max') ||| '1').toNumber <= 0)) {
             fail('max of progress has to be more than 0')
         }
         check_range(node, ['value'])
     })
     finish.set!('meter', { node | check_range(node, ['value', 'low', 'high', 'optimum']) })
-    finish.set!('details', { node | if (node.count('summary') == 0) { fail('details needs summary') } })
+    finish.set!('details', { node | if(node.count('summary') == 0) { fail('details needs summary') } })
     finish.set!('dialog', { node | cannot_have(node, ['tabindex'], '') })
     finish.set!('script', { node |
         code := text_of(node)
-        if (!(code.lc.find('</script', 0).nil? && (code.find('<!--', 0).nil?))) {
+        if(!(code.lc.find('</script', 0).nil? && (code.find('<!--', 0).nil?))) {
             fail('script cannot have </script or <!-- in it')
         }
-        if (node.has('src') && (is_blank(code).not?)) { fail('script can have either src or code, not both') }
+        if(node.has('src') && (is_blank(code).not?)) { fail('script can have either src or code, not both') }
         type := node.get('type') ||| ''
-        if (type == 'module') {
+        if(type == 'module') {
             cannot_have(node, ['defer', 'nomodule'], ' with type module')
             only_with(node, ['integrity', 'blocking', 'fetchpriority'], 'src')
-        } else if (type.size == 0 || (type.lc.endsWith('javascript')) || (type.lc.endsWith('ecmascript'))) {
+        } else if(type.size == 0 || (type.lc.endsWith('javascript')) || (type.lc.endsWith('ecmascript'))) {
             only_with(node, ['async', 'defer', 'integrity', 'blocking', 'fetchpriority'], 'src')
         } else {
             cannot_have(node, ['src', 'nomodule', 'async', 'defer', 'blocking', 'crossorigin', 'referrerpolicy', 'integrity', 'fetchpriority'], ' with type ' ++ type)
         }
     })
     finish.set!('style', { node |
-        if (!text_of(node).lc.find('</style', 0).nil?) { fail('style cannot have </style in it') }
+        if(!text_of(node).lc.find('</style', 0).nil?) { fail('style cannot have </style in it') }
     })
 
     # Values of attributes
     check_word := { name, tag, value |
-        if (value.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
-        if (!value.find(spaces, 0).nil?) {
+        if(value.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+        if(!value.find(spaces, 0).nil?) {
             fail(name ++ ' of ' ++ tag ++ " cannot have spaces in it, like '" ++ value ++ "'")
         }
     }
@@ -814,7 +814,7 @@ HTML.extend {
         fail(name ++ ' of ' ++ tag ++ ' must be ' ++ what ++ ', not ' ++ (value.nil? ? 'Nil' ! { value.toCode }))
     }
     to_text := { name, tag, value |
-        if (value.is?(List) || (value.is?(Boolean)) || (value.is?(Function)) || (value.is?(Map))) {
+        if(value.is?(List) || (value.is?(Boolean)) || (value.is?(Function)) || (value.is?(Map))) {
             wrong(name, tag, 'text', value)
         }
         value.toString.clone
@@ -829,7 +829,7 @@ HTML.extend {
     checks.set!('address', { name, tag, value |
         check := checks.at('url')
         value = check(name, tag, value)
-        if (value.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+        if(value.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
         value
     })
     is_whole := { text |
@@ -865,15 +865,15 @@ HTML.extend {
         text := check(name, tag, value)
         seen := Map.new
         words_in(text).each { w |
-            if (has(seen, w)) { fail(name ++ ' of ' ++ tag ++ " has '" ++ w ++ "' twice") }
-            if (!is_fine(w)) { fail(name ++ ' of ' ++ tag ++ " cannot have '" ++ w ++ "'. It takes " ++ what) }
+            if(has(seen, w)) { fail(name ++ ' of ' ++ tag ++ " has '" ++ w ++ "' twice") }
+            if(!is_fine(w)) { fail(name ++ ' of ' ++ tag ++ " cannot have '" ++ w ++ "'. It takes " ++ what) }
             seen.set!(w, True)
         }
         text
     }
     check_some := { name, tag, value, is_fine, what |
         text := check_set(name, tag, value, @is_fine, what)
-        if (is_blank(text)) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+        if(is_blank(text)) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
         text
     }
     is_web := { text | text.lc.startsWith('http://') || (text.lc.startsWith('https://')) }
@@ -890,30 +890,30 @@ HTML.extend {
     misplaced_links.set!('form', set_of(only_link ++ not_form))
     checks.set!('links', { name, tag, value |
         text := check_set(name, tag, value, { w | True }, '')
-        words_in(text.lc).each { w | if (has(misplaced_links.at(tag), w)) { fail(name ++ ' of ' ++ tag ++ " cannot be '" ++ w ++ "'") } }
+        words_in(text.lc).each { w | if(has(misplaced_links.at(tag), w)) { fail(name ++ ' of ' ++ tag ++ " cannot be '" ++ w ++ "'") } }
         text
     })
     checks.set!('filled', { name, tag, value |
         text := to_text(name, tag, value)
-        if (text.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+        if(text.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
         text
     })
     checks.set!('control', { name, tag, value |
         check := checks.at('filled')
         text := check(name, tag, value)
-        if (text == 'isindex') { fail(name ++ ' of ' ++ tag ++ " cannot be 'isindex', which old browsers treat in another way") }
+        if(text == 'isindex') { fail(name ++ ' of ' ++ tag ++ " cannot be 'isindex', which old browsers treat in another way") }
         text
     })
     checks.set!('frame', { name, tag, value |
         check := checks.at('filled')
         text := check(name, tag, value)
-        if (text.startsWith('_')) { fail(name ++ ' of ' ++ tag ++ " cannot start with _, like '" ++ text ++ "'") }
+        if(text.startsWith('_')) { fail(name ++ ' of ' ++ tag ++ " cannot start with _, like '" ++ text ++ "'") }
         text
     })
     checks.set!('target', { name, tag, value |
         check := checks.at('frame')
         text := to_text(name, tag, value)
-        if (text.startsWith('_') && (['_blank', '_self', '_parent', '_top'].has?(text.lc).not?)) {
+        if(text.startsWith('_') && (['_blank', '_self', '_parent', '_top'].has?(text.lc).not?)) {
             fail(name ++ ' of ' ++ tag ++ " cannot be '" ++ text ++ "'. With _ it can be _blank, _self, _parent or _top")
         }
         text.startsWith('_') ? text ! { check(name, tag, text) }
@@ -934,26 +934,26 @@ HTML.extend {
             address := rest.at(0, end)
             rest = rest.offset(end).trim
             size := '1x'
-            if (address.endsWith(',')) {
+            if(address.endsWith(',')) {
                 address = address.limit(address.size - 1)
             } else {
                 end = rest.find(',', 0) ||| rest.size
-                if (end > 0) { size = rest.at(0, end).trim }
+                if(end > 0) { size = rest.at(0, end).trim }
                 rest = rest.offset(end)
-                if (rest.size > 0) {
+                if(rest.size > 0) {
                     rest = rest.offset(1).trim
-                    if (rest.size == 0) { wrong_picture() }
+                    if(rest.size == 0) { wrong_picture() }
                 }
             }
             number := size.limit(size.size - 1)
             is_fine := size.endsWith('w') ? { digits.has?(number) } ! { size.endsWith('x') && (number.toNumber.nil?.not?) }
-            if (address.size == 0 || (address.startsWith(',')) || (address.endsWith(',')) || (is_fine.not?)) { wrong_picture() }
-            if ((number.toNumber ||| 0) <= 0) { wrong_picture() }
-            if (sizes.has?(size)) { fail(name ++ ' of ' ++ tag ++ ' has two pictures for ' ++ size) }
+            if(address.size == 0 || (address.startsWith(',')) || (address.endsWith(',')) || (is_fine.not?)) { wrong_picture() }
+            if((number.toNumber ||| 0) <= 0) { wrong_picture() }
+            if(sizes.has?(size)) { fail(name ++ ' of ' ++ tag ++ ' has two pictures for ' ++ size) }
             sizes.push!(size)
         }
-        if (sizes.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
-        if (sizes.any? { s | s.endsWith('w') } && (sizes.any? { s | s.endsWith('x') })) {
+        if(sizes.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+        if(sizes.any? { s | s.endsWith('w') } && (sizes.any? { s | s.endsWith('x') })) {
             fail(name ++ ' of ' ++ tag ++ ' needs a width for every picture, or for none')
         }
         sizes
@@ -964,10 +964,10 @@ HTML.extend {
         text
     })
     check_sizes := { node, name, other |
-        if (!node.has(name)) { return(Nil) }
+        if(!node.has(name)) { return(Nil) }
         has_widths := read_pictures(name, node.tag, node.get(name)).last.endsWith('w')
-        if (has_widths && (node.has(other).not?) && (node.tag != 'source')) { fail(name ++ ' of ' ++ node.tag ++ ' with widths needs ' ++ other) }
-        if (has_widths.not? && (node.has(other))) { fail(other ++ ' of ' ++ node.tag ++ ' needs a width for every picture in ' ++ name ++ ', such as 400w') }
+        if(has_widths && (node.has(other).not?) && (node.tag != 'source')) { fail(name ++ ' of ' ++ node.tag ++ ' with widths needs ' ++ other) }
+        if(has_widths.not? && (node.has(other))) { fail(other ++ ' of ' ++ node.tag ++ ' needs a width for every picture in ' ++ name ++ ', such as 400w') }
     }
     checks.set!('names', { name, tag, value | check_some(name, tag, value, { w | True }, '') })
     checks.set!('types', { name, tag, value | check_some(name, tag, value, { w | is_absolute(w) }, 'whole addresses, such as https://schema.org/Book') })
@@ -976,7 +976,7 @@ HTML.extend {
     checks.set!('blocks', { name, tag, value | check_set(name, tag, value, { w | w == 'render' }, 'only render') })
     check_words := { name, tag, value, known |
         words_in(value).each { w |
-            if (!(has(known, w) || (known.size == autofill.size && (w.startsWith('section-'))))) {
+            if(!(has(known, w) || (known.size == autofill.size && (w.startsWith('section-'))))) {
                 fail(name ++ ' of ' ++ tag ++ " cannot be '" ++ w ++ "'. It can be " ++ join_all(known.keys.sort, 'or'))
             }
         }
@@ -989,7 +989,7 @@ HTML.extend {
         check_set(name, tag, text, { w | True }, '')
         given := words_in(text)
         top := 'allow-top-navigation'
-        not_both := { a, b | if (given.has?(a) && (given.has?(b))) { fail(name ++ ' of ' ++ tag ++ ' can have either ' ++ a ++ ' or ' ++ b ++ ', not both') } }
+        not_both := { a, b | if(given.has?(a) && (given.has?(b))) { fail(name ++ ' of ' ++ tag ++ ' can have either ' ++ a ++ ' or ' ++ b ++ ', not both') } }
         not_both(top, top ++ '-by-user-activation')
         not_both(top, top ++ '-to-custom-protocols')
         not_both('allow-popups', top ++ '-to-custom-protocols')
@@ -1007,41 +1007,41 @@ HTML.extend {
     checks.set!('custom', { name, tag, value | value.is?(Boolean) ? value ! { to_text(name, tag, value) } })
     choices_of := Map.new
     check_choice := { name, tag, value, kind |
-        if (choices_of.at(kind).nil?) { choices_of.set!(kind, kind % ',') }
+        if(choices_of.at(kind).nil?) { choices_of.set!(kind, kind % ',') }
         choices := choices_of.at(kind)
-        if (value.is?(Boolean)) {
+        if(value.is?(Boolean)) {
             text := value.toString.lc
-            if (choices.has?(text)) { return(text) }
-            if (choices.has?('')) { return(value) }
+            if(choices.has?(text)) { return(text) }
+            if(choices.has?('')) { return(value) }
         } else {
             text := value.is?(List) ? '' ! { value.toString }
-            if (choices.has?(text)) { return(text) }
+            if(choices.has?(text)) { return(text) }
 
             # The one that everybody writes in capitals
-            if (kind == 'utf-8' && (text.lc == kind)) { return(kind) }
+            if(kind == 'utf-8' && (text.lc == kind)) { return(kind) }
         }
         wrong(name, tag, (choices.size == 1 ? '' ! 'one of ') ++ choices.map { c | "'" ++ c ++ "'" } .join(', '), value)
     }
 
     # Gives what the attribute has, or False to leave it out
     check_value := { name, tag, value, kind |
-        if (name == 'download' && (value.is?(Boolean))) { return(value) }
-        if (name.startsWith('aria-') && (value.is?(Boolean))) { return(value.toString.lc) }
+        if(name == 'download' && (value.is?(Boolean))) { return(value) }
+        if(name.startsWith('aria-') && (value.is?(Boolean))) { return(value.toString.lc) }
         check := checks.at(kind)
         checks.at(kind).nil? ? { check_choice(name, tag, value, kind) } ! { check(name, tag, value) }
     }
     find_kind := { element, name |
         tag := element.tag
         kind := element.attributes.at(name) ||| global_kinds.at(name)
-        if (kind.nil?) {
-            if (name.startsWith('data-')) {
-                if (name.size == 5 || (name.lc != name)) { fail(name ++ ' needs a name in small letters after data-') }
+        if(kind.nil?) {
+            if(name.startsWith('data-')) {
+                if(name.size == 5 || (name.lc != name)) { fail(name ++ ' needs a name in small letters after data-') }
                 kind = 'text'
             }
-            if (element.is_open || (tag == 'embed' && (name.lc == name))) { kind = 'custom' }
+            if(element.is_open || (tag == 'embed' && (name.lc == name))) { kind = 'custom' }
         }
-        if (element.is_custom && (name == 'is')) { fail('is does not go on custom elements') }
-        if (kind.nil?) {
+        if(element.is_custom && (name == 'is')) { fail('is does not go on custom elements') }
+        if(kind.nil?) {
             own := element.own_names.map { n | (n % ':').at(0) }
             fail(tag ++ ' has no attribute ' ++ name ++ '. It has ' ++ (own.size == 0 ? 'only' ! { own.join(', ') ++ ' and' }) ++ ' the ones that every element has')
         }
@@ -1058,13 +1058,13 @@ HTML.extend {
         words_in(inside).each { tag |
             is_part := tag == 'part'
             outer := is_part ? { Element.new('part', [], 'flow', [], []) } ! { all_elements.at(tag) }
-            if (outer.nil?) { return(Nil) }
+            if(outer.nil?) { return(Nil) }
             parent = Node.new(outer, parent, 0)
             set_content(parent)
         }
-        if (element.nil?) { return(Nil) }
+        if(element.nil?) { return(Nil) }
         node := Node.new(element, parent, 0)
-        if (!fits(element.names, content_of(parent.content), parent, True)) {
+        if(!fits(element.names, content_of(parent.content), parent, True)) {
             fail(explain_misfit(name, element, parent))
         }
         check_banned(node, parent.banned)
@@ -1079,18 +1079,18 @@ HTML.extend {
     .problem += { tag : String, name : String, value |
         rescue { e | e.message }
         element := all_elements.at(tag)
-        if (element.nil?) { return(Nil) }
+        if(element.nil?) { return(Nil) }
         kind := find_kind(element, name)
-        if (!value.nil?) { check_value(name, tag, value, kind) }
+        if(!value.nil?) { check_value(name, tag, value, kind) }
         Nil
     }
     .problem += { tag : String, names : List |
         element := all_elements.at(tag)
-        if (!element.nil?) { find_broken(element.conditions, tag, set_of(names)) }
+        if(!element.nil?) { find_broken(element.conditions, tag, set_of(names)) }
     }
     check_custom_name := { name |
         lower := CharacterSet.new('a-z')
-        if (!(name.size > 0 && (lower.has?((name ++ '-').at(0))) && (name.find('-', 0).nil?.not?) && (has(taken, name).not?) && (name.find(CharacterSet.new(" \n\r\t/><\"'=&A-Z"), 0).nil?))) {
+        if(!(name.size > 0 && (lower.has?((name ++ '-').at(0))) && (name.find('-', 0).nil?.not?) && (has(taken, name).not?) && (name.find(CharacterSet.new(" \n\r\t/><\"'=&A-Z"), 0).nil?))) {
             fail("'" ++ name ++ "' cannot be the name of an element. It has to start with a small letter and have a hyphen, such as date-picker")
         }
     }
@@ -1098,7 +1098,7 @@ HTML.extend {
     # Writing it down
     special := CharacterSet.new('&<>"')
     escape := { text |
-        if (text.find(special, 0).nil?) { return(text) }
+        if(text.find(special, 0).nil?) { return(text) }
         text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
     }
     write_node := { node, out |
@@ -1107,14 +1107,14 @@ HTML.extend {
         node.names.each { name |
             value := node.get(name)
             out.push!(' ').push!(name)
-            if (!value.is?(Boolean)) { out.push!('="').push!(escape(value)).push!('"') }
+            if(!value.is?(Boolean)) { out.push!('="').push!(escape(value)).push!('"') }
         }
         out.push!('>')
-        if (node.element.is_void) { return(out) }
+        if(node.element.is_void) { return(out) }
 
         # Browsers skip a new line at the start of these
-        if (tag == 'pre' || (tag == 'textarea') && node.has_text_first) {
-            if (node.parts.at(0).startsWith(Newline)) { out.push!(Newline) }
+        if(tag == 'pre' || (tag == 'textarea') && node.has_text_first) {
+            if(node.parts.at(0).startsWith(Newline)) { out.push!(Newline) }
         }
         write_parts(node, out)
         out.push!('</').push!(tag).push!('>')
@@ -1131,7 +1131,7 @@ HTML.extend {
     find_nodes := { node, found |
         node.children.each { c |
             found.push!(c)
-            if (c.tag != 'template') { find_nodes(c, found) }
+            if(c.tag != 'template') { find_nodes(c, found) }
         }
         found
     }
@@ -1139,23 +1139,23 @@ HTML.extend {
         ids := Map.new
         maps := Map.new
         nodes.each { node |
-            if (node.has('id')) {
+            if(node.has('id')) {
                 on_line := ' on line ' ++ node.line.toString
                 id := node.get('id')
-                if (has(ids, id)) {
+                if(has(ids, id)) {
                     fail("The id '" ++ id ++ "'" ++ on_line ++ ' is already on line ' ++ ids.at(id).line.toString)
                 }
                 ids.set!(id, node)
             }
-            if (node.tag == 'map' && (node.has('name'))) {
+            if(node.tag == 'map' && (node.has('name'))) {
                 name := node.get('name')
-                if (has(maps, name)) {
+                if(has(maps, name)) {
                     fail("The map '" ++ name ++ "' on line " ++ node.line.toString ++ ' is already on line ' ++ maps.at(name).line.toString)
                 }
                 maps.set!(name, node)
             }
         }
-        if (is_whole_page) {
+        if(is_whole_page) {
             nodes.each { node | node.names.each { name | check_reference(node, name, ids, maps) } }
             check_items(nodes)
         }
@@ -1164,9 +1164,9 @@ HTML.extend {
     # An itemprop is about the item around it, or one that has it in itemref
     check_items := { nodes |
         properties := nodes.keep { node | node.has('itemprop') }
-        if (properties.size == 0) { return(Nil) }
+        if(properties.size == 0) { return(Nil) }
         referred := Map.new
-        nodes.each { node | if (node.has('itemref')) { words_in(node.get('itemref')).each { id | referred.set!(id, True) } } }
+        nodes.each { node | if(node.has('itemref')) { words_in(node.get('itemref')).each { id | referred.set!(id, True) } } }
         properties.each { node |
             at := node
             is_in_item := False
@@ -1174,7 +1174,7 @@ HTML.extend {
                 is_in_item = at.has('itemscope') && (at ~= node .>not?) || (at.has('id') ? { has(referred, at.get('id')) } ! False)
                 at = at.parent
             }
-            if (!is_in_item) {
+            if(!is_in_item) {
                 fail('itemprop of ' ++ node.tag ++ ' on line ' ++ node.line.toString ++ ' needs an itemscope around it')
             }
         }
@@ -1183,24 +1183,24 @@ HTML.extend {
     check_reference := { node, name, ids, maps |
         where := name ++ ' of ' ++ node.tag ++ ' on line ' ++ node.line.toString
         value := node.get(name)
-        if (name == 'usemap') {
-            if (!(has(maps, value.replace('#', '')) && (value.startsWith('#')))) {
+        if(name == 'usemap') {
+            if(!(has(maps, value.replace('#', '')) && (value.startsWith('#')))) {
                 fail(where ++ " is '" ++ value ++ "', but there's no map with that name")
             }
         }
         kind := node.element.attributes.at(name) ||| (global_kinds.at(name) ||| 'text')
-        if (!has(reference_kinds, kind)) { return(Nil) }
+        if(!has(reference_kinds, kind)) { return(Nil) }
         words_in(value).each { id |
-            if (!has(ids, id)) { fail(where ++ " is '" ++ id ++ "', but nothing has that id") }
+            if(!has(ids, id)) { fail(where ++ " is '" ++ id ++ "', but nothing has that id") }
         }
         target := ids.at(value)
-        must_be := { is_right, what | if (!is_right) { fail(where ++ " is '" ++ value ++ "', which is not " ++ what) } }
-        if (name == 'for' && (node.tag == 'label')) {
+        must_be := { is_right, what | if(!is_right) { fail(where ++ " is '" ++ value ++ "', which is not " ++ what) } }
+        if(name == 'for' && (node.tag == 'label')) {
             must_be(target.element.is_custom || (['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].has?(target.tag)) && (target.is('type', 'hidden').not?), 'something that can have a label')
         }
-        if (name == 'form') { must_be(target.tag == 'form', 'a form') }
-        if (name == 'list') { must_be(target.tag == 'datalist', 'a datalist') }
-        if (name == 'popovertarget') { must_be(target.has('popover'), 'a popover') }
+        if(name == 'form') { must_be(target.tag == 'form', 'a form') }
+        if(name == 'list') { must_be(target.tag == 'datalist', 'a datalist') }
+        if(name == 'popovertarget') { must_be(target.has('popover'), 'a popover') }
     }
 
     checked_later := set_of(words_in('is itemtype itemref itemid formaction formenctype formmethod formnovalidate formtarget'))
@@ -1213,37 +1213,37 @@ HTML.extend {
 
         # Text and attributes go to the element that's being filled
         check_here := { what |
-            if (here.nil?) { fail('Cannot use ' ++ what ++ ' outside of a page') }
-            if (!here.opening.nil?) { fail('Cannot leave ' ++ here.opening ++ ' with return') }
+            if(here.nil?) { fail('Cannot use ' ++ what ++ ' outside of a page') }
+            if(!here.opening.nil?) { fail('Cannot leave ' ++ here.opening ++ ' with return') }
         }
         add_text := { value |
-            if (value.nil?) { fail('Cannot put Nil in ' ++ here.tag) }
-            if (value.is?(List) || (value.is?(Map))) {
+            if(value.nil?) { fail('Cannot put Nil in ' ++ here.tag) }
+            if(value.is?(List) || (value.is?(Map))) {
                 fail('Cannot put a ' ++ value._CLASS ++ ' in ' ++ here.tag ++ ' as text')
             }
             value = value.toString.clone
-            if (!is_blank(value)) {
-                if (!fits(text_names, content_of(here.content), here, True)) { fail(explain_misfit('text', Nil, here)) }
+            if(!is_blank(value)) {
+                if(!fits(text_names, content_of(here.content), here, True)) { fail(explain_misfit('text', Nil, here)) }
                 check_order(here, '', 'text')
-                if (here.tag == 'figure') { check_after_caption(here) }
+                if(here.tag == 'figure') { check_after_caption(here) }
                 here.filled += 1
             }
-            if (value.size > 0) { here.parts.push!(value) }
+            if(value.size > 0) { here.parts.push!(value) }
             Nil
         }
         set_attribute := { name, value |
             check_here(name)
-            if (here.parent.nil? && (here.tag != 'html')) { fail('Cannot set ' ++ name ++ ' outside of an element') }
+            if(here.parent.nil? && (here.tag != 'html')) { fail('Cannot set ' ++ name ++ ' outside of an element') }
             tag := here.tag
             kind := find_kind(here.element, name)
 
             # Leaving one out can depend on something
-            if (value.nil?) { return(Nil) }
+            if(value.nil?) { return(Nil) }
             value = value.is?(String) && (has(plain_kinds, kind)) ? { value.clone } ! { check_value(name, tag, value, kind) }
-            if (here.has(name)) { fail(name ++ ' of ' ++ tag ++ ' is given twice') }
-            if (value.is?(Boolean) && (value == False)) { return(Nil) }
-            if (has(checked_later, name)) {
-                if (name == 'is') { check_custom_name(value) } else { here.has_rare = True }
+            if(here.has(name)) { fail(name ++ ' of ' ++ tag ++ ' is given twice') }
+            if(value.is?(Boolean) && (value == False)) { return(Nil) }
+            if(has(checked_later, name)) {
+                if(name == 'is') { check_custom_name(value) } else { here.has_rare = True }
             }
             here.values.set!(name, value)
             here.names.push!(name)
@@ -1255,9 +1255,9 @@ HTML.extend {
             before := here
             rescue { e | here = before; raise(e) }
             here = node
-            if (args.size > 0) { fill(args, 0) }
-            if (args.size > 1) { 1.to(args.size - 1).each { i | fill(args, i) } }
-            if (!node.opening.nil?) { fail('Cannot leave ' ++ node.opening ++ ' with return') }
+            if(args.size > 0) { fill(args, 0) }
+            if(args.size > 1) { 1.to(args.size - 1).each { i | fill(args, i) } }
+            if(!node.opening.nil?) { fail('Cannot leave ' ++ node.opening ++ ' with return') }
             here = before
         }
         fill := { args, i | args.at(i).is?(Function) ? { run(args.at(i)) } ! { add_text(args.at(i)) } }
@@ -1267,12 +1267,12 @@ HTML.extend {
             tag := element.tag
             check_here(tag)
             parent := here
-            if (args.size == 0 && element.is_void.not? && element.is_custom.not?) {
+            if(args.size == 0 && element.is_void.not? && element.is_custom.not?) {
                 fail(tag ++ " needs what's in it, such as " ++ tag ++ "('') for nothing. If " ++ tag ++ ' should be a variable, it needs another name here')
             }
             node := Node.new(element, parent, line)
             is_mirror := tag == 'selectedcontent' ? { is_inside(node, 'button') && (is_inside(node, 'select')) } ! False
-            if (!(is_mirror || (fits(element.names, content_of(parent.content), parent, True)))) {
+            if(!(is_mirror || (fits(element.names, content_of(parent.content), parent, True)))) {
                 fail(explain_misfit(tag, element, parent))
             }
             set_content(node)
@@ -1290,12 +1290,12 @@ HTML.extend {
             Nil
         }
         close := { node |
-            if (!node.parent.nil?) { check_interactive(node, node.parent.banned) }
-            if (node.has_rare) { check_conditions(node, conditions_of_every) }
+            if(!node.parent.nil?) { check_interactive(node, node.parent.banned) }
+            if(node.has_rare) { check_conditions(node, conditions_of_every) }
             conditions := node.element.conditions
-            if (conditions.size > 0) { check_conditions(node, conditions) }
+            if(conditions.size > 0) { check_conditions(node, conditions) }
             check := finish.at(node.tag)
-            if (!finish.at(node.tag).nil?) { check(node) }
+            if(!finish.at(node.tag).nil?) { check(node) }
         }
         whole := { element, block, is_page, line |
             before := here
@@ -1304,12 +1304,12 @@ HTML.extend {
             node := Node.new(element, Nil, line)
             set_content(node)
             inside(node, [block])
-            if (is_page) { close(node) }
+            if(is_page) { close(node) }
             nodes := find_nodes(node, [node])
             check_ids(nodes, is_page)
             node.mains = nodes.keep { n | n.tag == 'main' }
-            if (is_page) {
-                if (node.mains.keep { n | n.has('hidden').not? } .size > 1) {
+            if(is_page) {
+                if(node.mains.keep { n | n.has('hidden').not? } .size > 1) {
                     fail('page can only have one main that is not hidden')
                 }
             }
@@ -1321,18 +1321,18 @@ HTML.extend {
         # depends on the elements around it.
         put_tree := { tree |
             check_here('add')
-            if (!(tree.is?(Node) ? { tree.tag == 'part' } ! False)) { fail('add needs what HTML.tree gives') }
-            if (!fits(flow_names, content_of(here.content), here, True)) {
+            if(!(tree.is?(Node) ? { tree.tag == 'part' } ! False)) { fail('add needs what HTML.tree gives') }
+            if(!fits(flow_names, content_of(here.content), here, True)) {
                 fail(explain_misfit('what HTML.tree gives', Nil, here))
             }
-            if (here.banned.size > 0) {
+            if(here.banned.size > 0) {
                 find_nodes(tree, []).each { node |
                     check_banned(node, here.banned)
                     check_interactive(node, here.banned)
                 }
             }
             tree.parts.each { part |
-                if (part.is?(String)) {
+                if(part.is?(String)) {
                     add_text(part)
                 } else {
                     part.parent = here
@@ -1352,7 +1352,7 @@ HTML.extend {
         make_words := { |
             text := { values... |
                 at := Mirror.of(SCOPE).caller
-                if (values.size == 0) {
+                if(values.size == 0) {
                     return(variable(at, 'text') { |
                         fail('text needs something to show. If text should be a variable, it needs another name here')
                     })
@@ -1366,7 +1366,7 @@ HTML.extend {
             tree := { block : Function | make_tree(block, Mirror.of(SCOPE).caller.line) }
             add := { tree | put_tree(tree) }
             element := { name : String, args... |
-                if (elements.at(name).nil?) { fail('There is no element ' ++ name) }
+                if(elements.at(name).nil?) { fail('There is no element ' ++ name) }
                 put(elements.at(name), args, Mirror.of(SCOPE).caller.line)
             }
             _on_assign := { name, value | set_attribute(hyphenate(name), value); value }
@@ -1383,7 +1383,7 @@ HTML.extend {
             elements.set!(element.tag, element)
             word := element.tag.replace('-', '_')
             make := { args... | put(element, args, Mirror.of(SCOPE).caller.line) }
-            if (element.is_void || element.is_custom) {
+            if(element.is_void || element.is_custom) {
                 mirror.define(word, @make)
             } else {
                 read := { |
@@ -1398,7 +1398,7 @@ HTML.extend {
         # the same name around the page
         add_attribute := { name |
             word := name.replace('-', '_')
-            if (!is_word(word)) {
+            if(!is_word(word)) {
                 mirror.define(word, { | variable(Mirror.of(SCOPE).caller, word) { | fail(word ++ ' is an attribute here, so it can only be set, such as ' ++ word ++ " = 'x'. If it should be a variable, it needs another name here") } })
             }
         }
@@ -1416,7 +1416,7 @@ HTML.extend {
         # that takes flow content, or into the element with the name
         .part := { block : Function | show_part(Element.new('part', [], 'flow', [], []), block, Mirror.of(SCOPE).caller.line) }
         .part += { tag : String, block : Function |
-            if (elements.at(tag).nil?) { fail('There is no element ' ++ tag) }
+            if(elements.at(tag).nil?) { fail('There is no element ' ++ tag) }
             show_part(elements.at(tag), block, Mirror.of(SCOPE).caller.line)
         }
         show_part := { element, block, line | write_parts(whole(element, among(block), False, line), []).join }
@@ -1440,13 +1440,13 @@ HTML.extend {
             element.is_custom = True
             element.is_open = is_open
             attributes.each { a |
-                if (global_kinds.at(a).nil?) { element.attributes.set!(a, 'custom') }
+                if(global_kinds.at(a).nil?) { element.attributes.set!(a, 'custom') }
                 add_attribute(a)
             }
             add_element(element)
             Nil
         }
-        check_new := { word | if (is_word(word)) { fail(word ++ ' is already a word') } }
+        check_new := { word | if(is_word(word)) { fail(word ++ ' is already a word') } }
 
         # Adds a word that stands for other elements
         .shortcut := { name : String, block : Function |

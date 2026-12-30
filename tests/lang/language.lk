@@ -1,226 +1,226 @@
 include('tester.lk')
 Tester.new('Language').do {
-attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
 
-Money := type { cents : Integer }
-Shop := Language.new {
-    shop := word {
-        has(some(server), maybe(database), many(on))
-        region : one_of('us-east-1', 'eu-west-1') = 'eu-west-1'
+    Money := type { cents : Integer }
+    Shop := Language.new {
+        shop := word {
+            has(some(server), maybe(database), many(on))
+            region : one_of('us-east-1', 'eu-west-1') = 'eu-west-1'
+        }
+
+        # What it has is only defined below
+        server := word { name : String |
+            has(many(disk, tape))
+            port : Integer.from(1, 65535)
+            size : one_of('small', 'medium', 'large') = 'small'
+            open : list_of(Integer) = Nil
+            uses : list_of(name_of(database)) = Nil
+            backup : name_of(server) = Nil
+            cost : Money?
+            note : Object?
+            secure : Boolean?
+            cert : String?
+            key : String?
+            cert.needs(key, 'Get one first')
+            note.not_with(cert)
+        }
+        disk := word { size : Integer | check { d | d.size > 100 ? 'disk cannot be that big' } }
+        tape := word
+        database := word { name : String, engine |
+            engine : one_of('postgres', 'mysql') = 'postgres'
+        }
+        on := word { name : String, action : Function | }
     }
 
-    # What it has is only defined below
-    server := word { name : String |
-        has(many(disk, tape))
-        port : Integer.from(1, 65535)
-        size : one_of('small', 'medium', 'large') = 'small'
-        open : list_of(Integer) = Nil
-        uses : list_of(name_of(database)) = Nil
-        backup : name_of(server) = Nil
-        cost : Money?
-        note : Object?
-        secure : Boolean?
-        cert : String?
-        key : String?
-        cert.needs(key, 'Get one first')
-        note.not_with(cert)
+    # What it gives
+    port := 80
+    tree := Shop.tree {
+        server('web') { port = port; uses = ['main']; disk(5); tape; disk(6) }
+        server('api') { port = 81; size = 'large'; backup = 'web' }
+        database('main', 'mysql')
+        on('hi') { 'Hi ' }
     }
-    disk := word { size : Integer | check { d | d.size > 100 ? 'disk cannot be that big' } }
-    tape := word
-    database := word { name : String, engine |
-        engine : one_of('postgres', 'mysql') = 'postgres'
+    web := tree.all('server').at(0)
+    .test('setting', web.port, 80)
+    .test('default', web.size, 'small')
+    .test('default of the top', tree.region, 'eu-west-1')
+    .test('left out', web.cert, Nil)
+    .test('has?', web.has?('size'), False)
+    .test('get', web.get('port'), 80)
+    .test('names', web.names, ['name', 'port', 'uses'])
+    .test('all', web.all('disk').map { d | d.size }, [5, 6])
+    .test('one', tree.one('database').engine, 'mysql')
+    .test('parts', web.parts.map { p | p.tag }, ['disk', 'tape', 'disk'])
+    .test('line', web.line, 39)
+    .test('toString', web.toString, "server('web')")
+    .test('function', tree.one('on').action, 'Hi ')
+    .test('misspelled in a tree', attempt { web.prt }, 'server has no prt. Did you mean port?')
+    .test('part that cannot be there', attempt { web.all('dsk') }, 'server cannot have dsk in it. Did you mean disk?')
+
+    # Mistakes
+    shop := { block | attempt { Shop.tree(@block) } }
+    .test('nothing', shop { 5 }, 'shop needs server')
+    .test('needed argument', shop { server }, 'server needs name. It looks like server(name)')
+    .test('needed setting', shop { server('a') }, 'server needs port, which is an Integer from 1 to 65535')
+    .test('range', shop { server('a') { port = 0 } }, 'port of server must be an Integer from 1 to 65535, not 0')
+    .test('kind', shop { server('a') { port = '1' } }, "port of server must be an Integer from 1 to 65535, not '1'")
+    .test('setting that is not there', shop { server('a') { prot = 0 } }, 'server has no prot. Did you mean port?')
+    .test('setting of something else', shop { server('a') { engine = 0 } }, 'server has no engine. It goes in database')
+    .test('choice', shop { server('a') { port = 1; size = 'samll' } }, "size of server must be one of 'small', 'medium', 'large', not 'samll'. Did you mean small?")
+    .test('list', shop { server('a') { port = 1; open = 5 } }, 'open of server must be a List where each is an Integer, not 5')
+    .test('in a list', shop { server('a') { port = 1; open = [1, 'a'] } }, "open of server must be a List where each is an Integer, not a List with 'a'")
+    .test('boolean', shop { server('a') { port = 1; secure = 'yes' } }, "secure of server must be a Boolean or Nil, not 'yes'")
+    .test('twice', shop { server('a') { port = 1; port = 2 } }, 'port of server is given twice')
+    .test('Nil leaves it out', shop { server('a') { port = Nil } }, 'server needs port, which is an Integer from 1 to 65535')
+    .test('one needs another', shop { server('a') { port = 1; cert = 'a' } }, 'cert of server needs key. Get one first')
+    .test('not both', shop { server('a') { port = 1; cert = 'a'; key = 'b'; note = 5 } }, 'server can have either note or cert, not both')
+    .test('wrong place', shop { disk(4) }, 'Cannot put disk in shop, which only takes server, database and on. It goes in server')
+    .test('in what takes nothing', shop { server('a') { port = 1; disk(4) { tape } } }, 'disk takes no block. It looks like disk(size)')
+    .test('only one', shop { database('a'); database('b') }, 'shop can only have one database')
+    .test('too much', shop { server('a', 'b') }, 'server has too much in its parentheses. It looks like server(name)')
+    .test('same name', shop { server('a') { port = 1 }
+        server('a') { port = 2 } }, "name of server on line 83 is 'a', which is already on line 82")
+    .test('name of nothing', shop { server('a') { port = 1; uses = ['mian'] }; database('main') },
+        "uses of server on line 84 is 'mian', but there is no database with that name. Did you mean main?")
+    .test('outside', attempt { Mirror.with({ disk(5) }, Shop.words) }, 'Cannot use disk outside of shop')
+    .test('leaving early', attempt { early := { | Shop.tree { server('a') { return(5) } } }; early(); Shop.tree { server('a') { port = 1 } } }, 'no error')
+    .test('it goes on after an error', Shop.tree { server('a') { port = 1; attempt { disk('x') }; disk(1) } } .one('server').parts.size, 1)
+
+    # Variables with the name of a word
+    .test('setting to read', shop { server('a') { cert = cert } },
+        "cert is a setting here, so it can only be set, such as cert = 'x'. If it should be a variable, it needs another name here")
+    disk := 'fast'
+    .test('variable with the name of a word', Shop.tree { server(disk) { port = 1 } } .one('server').name, 'fast')
+    size := 'large'
+    .test('variable with the name of a setting', Shop.tree { server('a') { port = 1; size = size; disk(2) } } .one('server').size, 'large')
+    .test('it stays the same', size, 'large')
+    count := 0
+    .test('other variables', Shop.tree { [1, 2].each { n | count += n; server(n.toString) { port = n } } } .all('server').size, 2)
+    .test('they changed', count, 3)
+
+    # The same line as the mistake
+    in_test := { frame | frame.file.endsWith('Init.lk') || (frame.file.endsWith('Language.lk')) ? { in_test(frame.caller) } ! { frame.line } }
+    line := { block | rescue { e | in_test(Mirror.of(SCOPE).caller) }; block() }
+    start := line { raise('x') }
+    .test('line of a mistake', line { Shop.tree {
+        server('a') {
+            port = 0
+        }
+    } } - start, 3)
+
+    # Without running anything
+    .test('problem with a value', Shop.problem('server', 'port', 'x'), "port of server must be an Integer from 1 to 65535, not 'x'")
+    .test('no problem with a value', Shop.problem('server', 'port', 5), Nil)
+    .test('problem with a setting', Shop.problem('server', 'prot', 5), 'server has no prot. Did you mean port?')
+    .test('problem with a place', Shop.problem('disk', 'server'), 'Cannot put server in disk, which takes nothing. It goes in shop')
+    .test('no problem with a place', Shop.problem('server', 'disk'), Nil)
+    .test('problem with something else', attempt { Shop.problem('srver', 'port') }, 'There is no word srver. Did you mean server?')
+
+    # Order, and what can't be anywhere inside
+    Letter := Language.new {
+        letter := word { has_in_order(maybe(title), many(block), signature) }
+        title := word { words | }
+        text := word { words | }
+        box := word { has(many(block), maybe(form)); never(signature) }
+        form := word { has(many(box)); never(form) }
+        signature := word { name | }
+        block := either(text, box)
     }
-    on := word { name : String, action : Function | }
-}
+    .test('in order', Letter.tree { title('a'); text('b'); signature('c') } .parts.size, 3)
+    .test('not in order', attempt { Letter.tree { text('b'); title('a') } }, 'Cannot put title after text in letter')
+    .test('missing at the end', attempt { Letter.tree { text('b') } }, 'letter needs signature')
+    .test('anywhere inside', attempt { Letter.tree { box { form { box { form { } } } } } }, 'Cannot put form anywhere inside form')
+    .test('not inside anymore after an error', Letter.tree { attempt { box { form { text('a') } } }; box { form { } }; signature('c') } .parts.size, 2)
 
-# What it gives
-port := 80
-tree := Shop.tree {
-    server('web') { port = port; uses = ['main']; disk(5); tape; disk(6) }
-    server('api') { port = 81; size = 'large'; backup = 'web' }
-    database('main', 'mysql')
-    on('hi') { 'Hi ' }
-}
-web := tree.all('server').at(0)
-.test('setting', web.port, 80)
-.test('default', web.size, 'small')
-.test('default of the top', tree.region, 'eu-west-1')
-.test('left out', web.cert, Nil)
-.test('has?', web.has?('size'), False)
-.test('get', web.get('port'), 80)
-.test('names', web.names, ['name', 'port', 'uses'])
-.test('all', web.all('disk').map { d | d.size }, [5, 6])
-.test('one', tree.one('database').engine, 'mysql')
-.test('parts', web.parts.map { p | p.tag }, ['disk', 'tape', 'disk'])
-.test('line', web.line, 39)
-.test('toString', web.toString, "server('web')")
-.test('function', tree.one('on').action, 'Hi ')
-.test('misspelled in a tree', attempt { web.prt }, 'server has no prt. Did you mean port?')
-.test('part that cannot be there', attempt { web.all('dsk') }, 'server cannot have dsk in it. Did you mean disk?')
+    # Adding to one
+    Shop.shortcut('pair') { name | server(name ++ '1') { port = 1 }; server(name ++ '2') { port = 2 } }
+    .test('shortcut', Shop.tree { pair('a') } .all('server').map { s | s.name }, ['a1', 'a2'])
+    .test('shortcut that is there', attempt { Shop.shortcut('disk') { | } }, 'disk is already a word')
+    .test('check', shop { server('a') { port = 1; disk(101) } }, 'disk cannot be that big')
+    .test('check that is fine', shop { server('a') { port = 1; disk(100) } }, 'no error')
+    Shop.output('ports') { shop | shop.all('server').map { s | s.port } }
+    .test('output', Shop.ports { server('a') { port = 7 } }, [7])
+    .test('output with a mistake', attempt { Shop.ports { } }, 'shop needs server')
+    .test('output that is not there', attempt { Shop.prts { } }, 'This language has no prts. Did you mean ports?')
 
-# Mistakes
-shop := { block | attempt { Shop.tree(@block) } }
-.test('nothing', shop { 5 }, 'shop needs server')
-.test('needed argument', shop { server }, 'server needs name. It looks like server(name)')
-.test('needed setting', shop { server('a') }, 'server needs port, which is an Integer from 1 to 65535')
-.test('range', shop { server('a') { port = 0 } }, 'port of server must be an Integer from 1 to 65535, not 0')
-.test('kind', shop { server('a') { port = '1' } }, "port of server must be an Integer from 1 to 65535, not '1'")
-.test('setting that is not there', shop { server('a') { prot = 0 } }, 'server has no prot. Did you mean port?')
-.test('setting of something else', shop { server('a') { engine = 0 } }, 'server has no engine. It goes in database')
-.test('choice', shop { server('a') { port = 1; size = 'samll' } }, "size of server must be one of 'small', 'medium', 'large', not 'samll'. Did you mean small?")
-.test('list', shop { server('a') { port = 1; open = 5 } }, 'open of server must be a List where each is an Integer, not 5')
-.test('in a list', shop { server('a') { port = 1; open = [1, 'a'] } }, "open of server must be a List where each is an Integer, not a List with 'a'")
-.test('boolean', shop { server('a') { port = 1; secure = 'yes' } }, "secure of server must be a Boolean or Nil, not 'yes'")
-.test('twice', shop { server('a') { port = 1; port = 2 } }, 'port of server is given twice')
-.test('Nil leaves it out', shop { server('a') { port = Nil } }, 'server needs port, which is an Integer from 1 to 65535')
-.test('one needs another', shop { server('a') { port = 1; cert = 'a' } }, 'cert of server needs key. Get one first')
-.test('not both', shop { server('a') { port = 1; cert = 'a'; key = 'b'; note = 5 } }, 'server can have either note or cert, not both')
-.test('wrong place', shop { disk(4) }, 'Cannot put disk in shop, which only takes server, database and on. It goes in server')
-.test('in what takes nothing', shop { server('a') { port = 1; disk(4) { tape } } }, 'disk takes no block. It looks like disk(size)')
-.test('only one', shop { database('a'); database('b') }, 'shop can only have one database')
-.test('too much', shop { server('a', 'b') }, 'server has too much in its parentheses. It looks like server(name)')
-.test('same name', shop { server('a') { port = 1 }
-    server('a') { port = 2 } }, "name of server on line 83 is 'a', which is already on line 82")
-.test('name of nothing', shop { server('a') { port = 1; uses = ['mian'] }; database('main') },
-    "uses of server on line 84 is 'mian', but there is no database with that name. Did you mean main?")
-.test('outside', attempt { Mirror.with({ disk(5) }, Shop.words) }, 'Cannot use disk outside of shop')
-.test('leaving early', attempt { early := { | Shop.tree { server('a') { return(5) } } }; early(); Shop.tree { server('a') { port = 1 } } }, 'no error')
-.test('it goes on after an error', Shop.tree { server('a') { port = 1; attempt { disk('x') }; disk(1) } } .one('server').parts.size, 1)
+    # Declared types
+    .test('record', Shop.tree { server('a') { port = 1; cost = Money { cents = 5 } } } .one('server').cost.cents, 5)
+    .test('not that record', shop { server('a') { port = 1; cost = 5 } }, 'cost of server must be a Money or Nil, not 5')
 
-# Variables with the name of a word
-.test('setting to read', shop { server('a') { cert = cert } },
-    "cert is a setting here, so it can only be set, such as cert = 'x'. If it should be a variable, it needs another name here")
-disk := 'fast'
-.test('variable with the name of a word', Shop.tree { server(disk) { port = 1 } } .one('server').name, 'fast')
-size := 'large'
-.test('variable with the name of a setting', Shop.tree { server('a') { port = 1; size = size; disk(2) } } .one('server').size, 'large')
-.test('it stays the same', size, 'large')
-count := 0
-.test('other variables', Shop.tree { [1, 2].each { n | count += n; server(n.toString) { port = n } } } .all('server').size, 2)
-.test('they changed', count, 3)
-
-# The same line as the mistake
-in_test := { frame | frame.file.endsWith('Init.lk') || (frame.file.endsWith('Language.lk')) ? { in_test(frame.caller) } ! { frame.line } }
-line := { block | rescue { e | in_test(Mirror.of(SCOPE).caller) }; block() }
-start := line { raise('x') }
-.test('line of a mistake', line { Shop.tree {
-    server('a') {
-        port = 0
+    # Built on another one
+    Big := Language.new(Shop) {
+        gpu := word { memory : Integer | }
+        server := word(server) {
+            has(maybe(gpu))
+            size : one_of('small', 'huge') = 'huge'
+        }
     }
-} } - start, 3)
+    big := Big.tree { server('a') { port = 1; gpu(8); disk(2) } }
+    .test('new word', big.one('server').one('gpu').memory, 8)
+    .test('changed setting', big.one('server').size, 'huge')
+    .test('rules from before', attempt { Big.tree { server('a') { port = 1; disk(101) } } }, 'disk cannot be that big')
+    .test('top from before', attempt { Big.tree { } }, 'shop needs server')
+    .test('the other one stays the same', attempt { Shop.problem('server', 'gpu') }, 'There is no word gpu')
+    .test('and its settings', Shop.problem('server', 'size', 'large'), Nil)
+    Base := Language.new { a := word { has(many(b)) }; b := word { x : Integer? }; c := word(b) { y : Integer? }; d := word(b) }
+    .test('word made from another one', [Base.problem('c', 'x', 1), Base.problem('d', 'x', 1), Base.problem('b', 'y', 1)], [Nil, Nil, 'b has no y. It goes in c'])
 
-# Without running anything
-.test('problem with a value', Shop.problem('server', 'port', 'x'), "port of server must be an Integer from 1 to 65535, not 'x'")
-.test('no problem with a value', Shop.problem('server', 'port', 5), Nil)
-.test('problem with a setting', Shop.problem('server', 'prot', 5), 'server has no prot. Did you mean port?')
-.test('problem with a place', Shop.problem('disk', 'server'), 'Cannot put server in disk, which takes nothing. It goes in shop')
-.test('no problem with a place', Shop.problem('server', 'disk'), Nil)
-.test('problem with something else', attempt { Shop.problem('srver', 'port') }, 'There is no word srver. Did you mean server?')
+    # Mistakes in the definition
+    rules := { block | attempt { Language.new(@block) } }
+    .test('no words', rules { | }, 'A language needs at least one word, such as menu := word { ... }')
+    .test('type that is not there', rules { a := word { b : Intger } }, 'Unknown word Intger')
+    .test('word that is not there', rules { a := word { has(b) } }, 'Unknown word b')
+    .test('not a word', rules { a := word { has(5) } }, 'has needs words, not 5')
+    .test('nothing', rules { a := word { has(many()) } }, 'has needs at least one word')
+    .test('rule about nothing', rules { a := word { b : String?; needs(b, 5) } }, 'A rule is about settings of the same word, not about 5')
+    .test('rule about a word', rules { a := word { needs(b) }; b := word }, 'A rule is about settings of the same word, not about the word b')
+    .test('default that does not fit', rules { a := word { b : Integer = 'x' } }, "b of a must be an Integer, not 'x'")
+    .test('name of what has none', rules { a := word { has(b); c : name_of(b) }; b := word }, 'c of a cannot be the name of a b, since that has no arguments')
+    .test('same setting twice', rules { a := word { b : String; b : String } }, 'b is there twice')
+    .test('same word twice', rules { a := word { has(b, some(b)) }; b := word }, 'b is in has twice')
+    .test('no name', rules { a := word
+        word }, 'The word on line 183 needs a name, as in dish := word { ... }')
+    .test('name that is taken', rules { a := word { line : String } }, 'line cannot be the name of a setting, since everything in a tree already has it')
+    .test('word that is taken', rules { has := word }, 'has cannot be a word, since it already means something in a definition')
+    .test('needed after optional', rules { a := word { b : String?, c : String | } }, 'c of a has to come before what can be left out')
+    .test('rule outside of a word', rules { has(5) }, 'has only means something inside of a word')
+    start = line { raise('x') }
+    .test('line of a mistake in a definition', line { Language.new {
+        a := word {
+            b : Integer = 'x'
+        }
+    } } - start, 3)
 
-# Order, and what can't be anywhere inside
-Letter := Language.new {
-    letter := word { has_in_order(maybe(title), many(block), signature) }
-    title := word { words | }
-    text := word { words | }
-    box := word { has(many(block), maybe(form)); never(signature) }
-    form := word { has(many(box)); never(form) }
-    signature := word { name | }
-    block := either(text, box)
-}
-.test('in order', Letter.tree { title('a'); text('b'); signature('c') } .parts.size, 3)
-.test('not in order', attempt { Letter.tree { text('b'); title('a') } }, 'Cannot put title after text in letter')
-.test('missing at the end', attempt { Letter.tree { text('b') } }, 'letter needs signature')
-.test('anywhere inside', attempt { Letter.tree { box { form { box { form { } } } } } }, 'Cannot put form anywhere inside form')
-.test('not inside anymore after an error', Letter.tree { attempt { box { form { text('a') } } }; box { form { } }; signature('c') } .parts.size, 2)
+    # Variables around the definition
+    server := 'mine'
+    .test('variable with the name of a word', Language.new { shop := word { has(server) }; server := word } .problem('shop', 'server'), Nil)
 
-# Adding to one
-Shop.shortcut('pair') { name | server(name ++ '1') { port = 1 }; server(name ++ '2') { port = 2 } }
-.test('shortcut', Shop.tree { pair('a') } .all('server').map { s | s.name }, ['a1', 'a2'])
-.test('shortcut that is there', attempt { Shop.shortcut('disk') { | } }, 'disk is already a word')
-.test('check', shop { server('a') { port = 1; disk(101) } }, 'disk cannot be that big')
-.test('check that is fine', shop { server('a') { port = 1; disk(100) } }, 'no error')
-Shop.output('ports') { shop | shop.all('server').map { s | s.port } }
-.test('output', Shop.ports { server('a') { port = 7 } }, [7])
-.test('output with a mistake', attempt { Shop.ports { } }, 'shop needs server')
-.test('output that is not there', attempt { Shop.prts { } }, 'This language has no prts. Did you mean ports?')
+    # Types with a range
+    Percent := Integer.from(0, 100)
+    Test := type { score : Percent, weight : Percent? }
+    half := { p : Percent | p / 2 }
+    .test('range in a record', attempt { Test { score = 101 } }, 'score of Test must be an Integer from 0 to 100, not 101')
+    .test('range with Nil', Test { score = 100 } .weight, Nil)
+    .test('range as an argument', attempt { half(-1) }, 'p in half must be an Integer from 0 to 100, not -1')
+    .test('ends are in it', [0.is?(Percent), 100.is?(Percent), 101.is?(Percent), 5.5.is?(Percent), 'a'.is?(Percent)], [True, True, False, False, False])
+    .test('without an upper end', [0.is?(Number.from(0.5)), 2.is?(Number.from(0.5))], [False, True])
+    .test('nothing in it', attempt { Integer.from(2, 1) }, 'Nothing is from 2 to 1')
+    .test('on a number', attempt { 5.from(1) }, 'from goes on a type, such as Integer, not on 5')
+    .test('reading one', Percent.read('42'), 42)
+    .test('reading one that does not fit', attempt { Percent.read('101') }, "'101' is not an Integer from 0 to 100")
 
-# Declared types
-.test('record', Shop.tree { server('a') { port = 1; cost = Money { cents = 5 } } } .one('server').cost.cents, 5)
-.test('not that record', shop { server('a') { port = 1; cost = 5 } }, 'cost of server must be a Money or Nil, not 5')
-
-# Built on another one
-Big := Language.new(Shop) {
-    gpu := word { memory : Integer | }
-    server := word(server) {
-        has(maybe(gpu))
-        size : one_of('small', 'huge') = 'huge'
+    # In a program that can be replayed
+    trees := []
+    language := { host |
+        words := { | show := { block | trees.push!(Shop.tree(block)); Nil }; SCOPE }
+        words()
     }
-}
-big := Big.tree { server('a') { port = 1; gpu(8); disk(2) } }
-.test('new word', big.one('server').one('gpu').memory, 8)
-.test('changed setting', big.one('server').size, 'huge')
-.test('rules from before', attempt { Big.tree { server('a') { port = 1; disk(101) } } }, 'disk cannot be that big')
-.test('top from before', attempt { Big.tree { } }, 'shop needs server')
-.test('the other one stays the same', attempt { Shop.problem('server', 'gpu') }, 'There is no word gpu')
-.test('and its settings', Shop.problem('server', 'size', 'large'), Nil)
-Base := Language.new { a := word { has(many(b)) }; b := word { x : Integer? }; c := word(b) { y : Integer? }; d := word(b) }
-.test('word made from another one', [Base.problem('c', 'x', 1), Base.problem('d', 'x', 1), Base.problem('b', 'y', 1)], [Nil, Nil, 'b has no y. It goes in c'])
-
-# Mistakes in the definition
-rules := { block | attempt { Language.new(@block) } }
-.test('no words', rules { | }, 'A language needs at least one word, such as menu := word { ... }')
-.test('type that is not there', rules { a := word { b : Intger } }, 'Unknown word Intger')
-.test('word that is not there', rules { a := word { has(b) } }, 'Unknown word b')
-.test('not a word', rules { a := word { has(5) } }, 'has needs words, not 5')
-.test('nothing', rules { a := word { has(many()) } }, 'has needs at least one word')
-.test('rule about nothing', rules { a := word { b : String?; needs(b, 5) } }, 'A rule is about settings of the same word, not about 5')
-.test('rule about a word', rules { a := word { needs(b) }; b := word }, 'A rule is about settings of the same word, not about the word b')
-.test('default that does not fit', rules { a := word { b : Integer = 'x' } }, "b of a must be an Integer, not 'x'")
-.test('name of what has none', rules { a := word { has(b); c : name_of(b) }; b := word }, 'c of a cannot be the name of a b, since that has no arguments')
-.test('same setting twice', rules { a := word { b : String; b : String } }, 'b is there twice')
-.test('same word twice', rules { a := word { has(b, some(b)) }; b := word }, 'b is in has twice')
-.test('no name', rules { a := word
-    word }, 'The word on line 183 needs a name, as in dish := word { ... }')
-.test('name that is taken', rules { a := word { line : String } }, 'line cannot be the name of a setting, since everything in a tree already has it')
-.test('word that is taken', rules { has := word }, 'has cannot be a word, since it already means something in a definition')
-.test('needed after optional', rules { a := word { b : String?, c : String | } }, 'c of a has to come before what can be left out')
-.test('rule outside of a word', rules { has(5) }, 'has only means something inside of a word')
-start = line { raise('x') }
-.test('line of a mistake in a definition', line { Language.new {
-    a := word {
-        b : Integer = 'x'
-    }
-} } - start, 3)
-
-# Variables around the definition
-server := 'mine'
-.test('variable with the name of a word', Language.new { shop := word { has(server) }; server := word } .problem('shop', 'server'), Nil)
-
-# Types with a range
-Percent := Integer.from(0, 100)
-Test := type { score : Percent, weight : Percent? }
-half := { p : Percent | p / 2 }
-.test('range in a record', attempt { Test { score = 101 } }, 'score of Test must be an Integer from 0 to 100, not 101')
-.test('range with Nil', Test { score = 100 } .weight, Nil)
-.test('range as an argument', attempt { half(-1) }, 'p in half must be an Integer from 0 to 100, not -1')
-.test('ends are in it', [0.is?(Percent), 100.is?(Percent), 101.is?(Percent), 5.5.is?(Percent), 'a'.is?(Percent)], [True, True, False, False, False])
-.test('without an upper end', [0.is?(Number.from(0.5)), 2.is?(Number.from(0.5))], [False, True])
-.test('nothing in it', attempt { Integer.from(2, 1) }, 'Nothing is from 2 to 1')
-.test('on a number', attempt { 5.from(1) }, 'from goes on a type, such as Integer, not on 5')
-.test('reading one', Percent.read('42'), 42)
-.test('reading one that does not fit', attempt { Percent.read('101') }, "'101' is not an Integer from 0 to 100")
-
-# In a program that can be replayed
-trees := []
-language := { host |
-    words := { | show := { block | trees.push!(Shop.tree(block)); Nil }; SCOPE }
-    words()
-}
-game := Replay.start(1, 0, "port := 5
+    game := Replay.start(1, 0, "port := 5
 on('more') \{ port += 1; show \{ server('a') \{ port = port } } }", { text | }, @language)
-game.click('more', 1)
-game.click('more', 1)
-.test('replay', trees.map { t | t.one('server').port }, [6, 7])
+    game.click('more', 1)
+    game.click('more', 1)
+    .test('replay', trees.map { t | t.one('server').port }, [6, 7])
 
-.finish
+    .finish
 }

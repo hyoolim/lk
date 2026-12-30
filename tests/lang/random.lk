@@ -1,21 +1,21 @@
 include('tester.lk')
 Tester.new('Random').do {
-r := RandomNumberGenerator.new(0)
+    r := RandomNumberGenerator.new(0)
 
-.test('nextInteger #1', r.nextInteger, -1937831252)
-.test('nextInteger #2', r.nextInteger, -1748719057)
-.test('nextInteger #3', r.nextInteger, -1223252363)
+    .test('nextInteger #1', r.nextInteger, -1937831252)
+    .test('nextInteger #2', r.nextInteger, -1748719057)
+    .test('nextInteger #3', r.nextInteger, -1223252363)
 
-# Replaying a program depends on this
-a := RandomNumberGenerator.new(7)
-b := RandomNumberGenerator.new(7)
-draw := { from | 1.to(20).map { i | i % 2 == 0 ? from.nextInteger ! from.nextFloat } }
-.test('same seed', draw(a), draw(b))
-.test('kinds', [a.nextInteger.is?(Integer), a.nextFloat.is?(Float), a.seed.is?(Integer)], [True, True, True])
+    # Replaying a program depends on this
+    a := RandomNumberGenerator.new(7)
+    b := RandomNumberGenerator.new(7)
+    draw := { from | 1.to(20).map { i | i % 2 == 0 ? from.nextInteger ! from.nextFloat } }
+    .test('same seed', draw(a), draw(b))
+    .test('kinds', [a.nextInteger.is?(Integer), a.nextFloat.is?(Float), a.seed.is?(Integer)], [True, True, True])
 
-# The seed stays while memory is cleaned up
-i := 0
-while(i < 100000) { i += 1 }
-.test('seed', a.seed, 7)
-.finish
+    # The seed stays while memory is cleaned up
+    i := 0
+    while(i < 100000) { i += 1 }
+    .test('seed', a.seed, 7)
+    .finish
 }

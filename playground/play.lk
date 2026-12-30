@@ -54,9 +54,9 @@ make_kept := { languages |
     known_languages := Map.new
     read_language := { path | include(path); @language }
     language := { name |
-        if (known_languages.at(name).nil?) {
+        if(known_languages.at(name).nil?) {
             path := languages ++ '/' ++ name
-            if (name.find('/', 0).nil? .>not? || (File.new(path).exists? .>not?)) {
+            if(name.find('/', 0).nil? .>not? || (File.new(path).exists? .>not?)) {
                 stop('The playground has no words for ' ++ name)
             }
             Drawing.can_skip = False
@@ -96,15 +96,15 @@ make_kept := { languages |
             after := Mirror.of(host).get('after')
             Mirror.of(host).set('after') { block |
                 after {
-                    if (is_first && (host.is_restarting.not?)) {
+                    if(is_first && (host.is_restarting.not?)) {
                         i := drawings
                         drawings += 1
-                        if (is_needed(i)) {
+                        if(is_needed(i)) {
                             Drawing.is_last = drawings == last_drawing
                             Drawing.lines = []
                             before := can_skip ? variables ! Nil
                             block()
-                            if (can_skip && (before != variables())) { is_quiet = False }
+                            if(can_skip && (before != variables())) { is_quiet = False }
                             pages.set!(i, (Drawing.lines.join % Newline).reject { l | l.size == 0 })
                         }
                     } else {
@@ -140,7 +140,7 @@ make_kept := { languages |
         find_missing := { numbers | numbers.reject { i | known.at(i).nil?.not? || (trace.nil? ? False ! { i >= good }) } }
         need := { numbers, with_values |
             missing := find_missing(numbers)
-            if (missing.size > 0 || (trace.nil?) || (with_values && (has_values.not?))) { draw(missing, with_values) }
+            if(missing.size > 0 || (trace.nil?) || (with_values && (has_values.not?))) { draw(missing, with_values) }
             Nil
         }
 
@@ -149,16 +149,16 @@ make_kept := { languages |
         half_done := Nil
         draw := { missing, with_values |
             is_first := trace.nil? || (with_values && (has_values.not?))
-            if (is_first || (can_skip.not?)) {
+            if(is_first || (can_skip.not?)) {
                 draw_until(start(with_values || has_values), plan.stop + 1, missing, with_values)
             } else {
                 sorted := missing.sort
                 ahead := half_done.nil? ? [] ! { sorted.keep { i | i >= half_done.seen.done.next } }
-                if (ahead.size > 0) { draw_until(half_done, ahead.last, ahead, False) }
+                if(ahead.size > 0) { draw_until(half_done, ahead.last, ahead, False) }
 
                 # What was found may have made the rest unneeded
                 behind := find_missing(sorted.reject { i | ahead.has?(i) })
-                if (behind.size > 0) { draw_until(start(False), behind.last, behind, False) }
+                if(behind.size > 0) { draw_until(start(False), behind.last, behind, False) }
             }
         }
         start := { with_values |
@@ -182,34 +182,34 @@ make_kept := { languages |
             from.seen.go(last)
             from.hosts = hosts
             from.drawings = drawings
-            if (can_skip && (is_quiet.not?)) {
+            if(can_skip && (is_quiet.not?)) {
                 can_skip = False
                 known.clear!
                 outputs.clear!
                 draw(missing, with_values)
             } else {
                 keep(from.seen, with_values)
-                if (from.seen.problem.nil? && (from.seen.done.next <= plan.stop + 1)) { half_done = from }
+                if(from.seen.problem.nil? && (from.seen.done.next <= plan.stop + 1)) { half_done = from }
             }
         }
         keep := { seen, with_values |
-            pages.keys.each { i | if (known.at(i).nil?) { known.set!(i, pages.at(i)) } }
+            pages.keys.each { i | if(known.at(i).nil?) { known.set!(i, pages.at(i)) } }
             done := seen.done
-            if (!done.gap.nil?) { stop(seen.problem) }
+            if(!done.gap.nil?) { stop(seen.problem) }
 
             # Not all of the steps, so there's nothing new about the end
-            if (!(done.next <= plan.stop + 1 && (seen.problem.nil?))) {
+            if(!(done.next <= plan.stop + 1 && (seen.problem.nil?))) {
                 now_good := seen.problem.nil? ? last_drawing ! { done.step + (done.part == 'step' ? 0 ! { done.step > plan.stop ? 1 ! 0 }) }
 
                 # A mistake in a page is only found when it's drawn
-                if (trace.nil? || (now_good <= good)) { good = now_good; problem = seen.problem }
+                if(trace.nil? || (now_good <= good)) { good = now_good; problem = seen.problem }
                 trace = seen
                 prints = Nil
                 outputs.clear!
                 has_values = with_values || has_values
             }
         }
-        page := { i | if (!(i < 0 || (i >= good))) { known.at(i) } }
+        page := { i | if(!(i < 0 || (i >= good))) { known.at(i) } }
         missed := { | trace.done.missed }
         broken := { | done := trace.done; done.broken }
         pending := { | done := trace.done; done.pending }
@@ -222,7 +222,7 @@ make_kept := { languages |
         }
         prints := Nil
         printed := { |
-            if (prints.nil?) {
+            if(prints.nil?) {
                 prints = 0.to(plan.stop + 1).map { i | '' }
                 trace.frames.each { f | prints.set!(f.step, prints.at(f.step) ++ f.printed) }
             }
@@ -234,7 +234,7 @@ make_kept := { languages |
         count_known := { | known.keys.size + (problem.nil? ? 0 ! 0.5) }
         outputs := Map.new
         output_of := { i |
-            if (outputs.at(i).nil?) {
+            if(outputs.at(i).nil?) {
                 lines := page(i)
                 texts := lines.nil? ? '' ! { lines.keep { l | l.startsWith("text\t") } .map { l | l.offset(5) ++ Newline } .join }
                 text := printed().at(i) ++ texts
@@ -251,9 +251,9 @@ make_kept := { languages |
         # code, and the ones after it are the steps
         take_from := { other |
             i := 0
-            if (can_skip && (parts.at(0) == other.parts.at(0))) {
+            if(can_skip && (parts.at(0) == other.parts.at(0))) {
                 while(i + 1 < parts.size && (i + 1 < other.parts.size) && (i < other.good) ? { parts.at(i + 1) == other.parts.at(i + 1) } ! False) {
-                    if (!other.known.at(i).nil?) { known.set!(i, other.known.at(i)) }
+                    if(!other.known.at(i).nil?) { known.set!(i, other.known.at(i)) }
                     i += 1
                 }
             }
@@ -266,7 +266,7 @@ make_kept := { languages |
     last_runs := []
     run := { past, parts, can_skip |
         same := last_runs.find { r | is_equal(r.parts, parts) }
-        if (!same.nil?) {
+        if(!same.nil?) {
             same
         } else {
             result := make_run(past, parts, can_skip)
@@ -288,7 +288,7 @@ make_kept := { languages |
 
     # The recording it gave last time, if there's nothing to add to it
     last_result := { text, was |
-        if (!last.nil?) { if (last.at(0).at(0) == text && (last.at(1) == was.count_known())) { last.at(0) } }
+        if(!last.nil?) { if(last.at(0).at(0) == text && (last.at(1) == was.count_known())) { last.at(0) } }
     }
     SCOPE
 }
@@ -300,7 +300,7 @@ make_play := { |
     kept := Nil
     run := { args |
         rescue { e : Stopped | writeLine("stopped\t", e.message.replace(Newline, "\t")) }
-        if (kept.nil?) { kept = make_kept(args.at(0)) }
+        if(kept.nil?) { kept = make_kept(args.at(0)) }
         play(kept, args)
         Nil
     }
@@ -315,18 +315,18 @@ play := { kept, args |
         pages := []
         has_notes := False
         (Replay.read_file(path) % Newline).each { line |
-            if (line.startsWith('pages')) { pages = (line % ' ').rest.map { n | n.toInteger } .reject { n | n.nil? } }
-            if (line == 'notes') { has_notes = True }
+            if(line.startsWith('pages')) { pages = (line % ' ').rest.map { n | n.toInteger } .reject { n | n.nil? } }
+            if(line == 'notes') { has_notes = True }
         }
         SCOPE
     }
-    wanted := args.size > 7 ? { if (File.new(args.at(7)).exists?) { read_wanted(args.at(7)) } } ! Nil
+    wanted := args.size > 7 ? { if(File.new(args.at(7)).exists?) { read_wanted(args.at(7)) } } ! Nil
     recording := Nil
 
     # A change is about steps that nobody else has
     is_only_asking := change_text.size == 0
     error := Replay.attempt { recording = is_only_asking ? { kept.parse(old_text) } ! { Replay.parse(old_text) } }
-    if (!error.nil?) { stop(error) }
+    if(!error.nil?) { stop(error) }
 
     name := recording.program
     language := kept.language(name)
@@ -339,11 +339,11 @@ play := { kept, args |
     code := is_edited ? { Replay.renew_code(Replay.whole_lines(Replay.read_file(args.at(4))), old_text) } ! { code_of() }
     from := 0
     skipped := []
-    if (File.new(args.at(5)).exists?) {
+    if(File.new(args.at(5)).exists?) {
         (Replay.read_file(args.at(5)) % Newline).each { line |
             numbers := (line % ' ').rest.map { n | n.toInteger } .reject { n | n.nil? }
-            if (line.startsWith('from ')) { from = numbers.at(0) ||| 0 }
-            if (line.startsWith('without ')) { skipped = numbers }
+            if(line.startsWith('from ')) { from = numbers.at(0) ||| 0 }
+            if(line.startsWith('without ')) { skipped = numbers }
         }
     }
 
@@ -359,37 +359,37 @@ play := { kept, args |
     # Keeps from and the numbers of steps that are left out possible
     tidy := { |
         skipped = skipped.keep { n | n >= 1 && (n <= count()) ? { ['reply', 'code'].has?(steps.at(n).kind).not? } ! False } .sort
-        if (!is_code_changed()) { from = 0 }
-        if (from > count() + 1) { from = count() + 1 }
+        if(!is_code_changed()) { from = 0 }
+        if(from > count() + 1) { from = count() + 1 }
     }
 
     # A name for a step that says what someone did: Buy {"what":"tea"} is
     # called Buy tea
     called := { s |
-        if (s.kind == 'code') {
+        if(s.kind == 'code') {
             'New code'
-        } else if (s.kind != 'do') {
+        } else if(s.kind != 'do') {
             s.name
         } else {
             kind := Replay.word(s.name)
             rescue { e | s.name }
             fields := JSON.read(s.name.offset(kind.size + 1))
-            ([kind] ++ (fields.keys.map { k | v := fields.at(k); v.is?(String) || (v.is?(Number)) ? { v.toString } ! { k } })) .join(' ')
+            ([kind] ++ (fields.keys.map { k | v := fields.at(k); v.is?(String) || (v.is?(Number)) ? { v.toString } ! { k } })).join(' ')
         }
     }
 
     # The session as a value, how it was or with what's different
     make_past := { with_changes |
         result := Past.of(recording, kept.shown(language, recording))
-        if (with_changes) {
-            if (is_code_changed()) {
+        if(with_changes) {
+            if(is_code_changed()) {
                 result = from == 0 ? { result.with_code(code) } ! { result.from(from).with_code(code) }
             }
 
             # without would run all of it to check the numbers
             parts := result._parts
             left_out := skipped.map { n | n }
-            if (left_out.size > 0) { result = Past.new(parts.source, parts.plan.with { skipped = left_out }) }
+            if(left_out.size > 0) { result = Past.new(parts.source, parts.plan.with { skipped = left_out }) }
         }
         result
     }
@@ -403,13 +403,13 @@ play := { kept, args |
             since := is_new_code && (from > 0) && (from == i) ? code ! ''
             parts.push!(since ++ (with_changes && (skipped.has?(i)) ? "out\n" ! '') ++ Replay.step_text(s))
         }
-        if (is_new_code && (from > count())) { parts.push!('end' ++ code) }
+        if(is_new_code && (from > count())) { parts.push!('end' ++ code) }
         kept.run(past, parts, language.at(1))
     }
 
     # Older recordings have the whole drawing
     only_words := { text |
-        if (text.has?("\t").not? && (text.has?("close\n").not?)) {
+        if(text.has?("\t").not? && (text.has?("close\n").not?)) {
             text
         } else {
             lines := (text % Newline).reject { l | l == 'close' || (l.startsWith("open\t")) || (l.startsWith("look\t")) }
@@ -423,7 +423,7 @@ play := { kept, args |
     # something random after it, which would be something else otherwise
     keep_changes := { |
         tidy()
-        if (is_changed()) {
+        if(is_changed()) {
             seen := watch(True)
             seen.need([], False)
             carried := seen.carried()
@@ -432,24 +432,24 @@ play := { kept, args |
             result := [steps.at(0)]
             last_time := steps.at(count()).time
             code_step := { time | s := Replay.step('code', '', time); Replay.code_lines(code).each { l | s.lines.push!(l) }; s }
-            if (count() != 0) {
+            if(count() != 0) {
                 1.to(count()).each { i |
                     s := carried.at(i)
-                    if (is_new_code && (from == i)) { result.push!(code_step(s.time)) }
+                    if(is_new_code && (from == i)) { result.push!(code_step(s.time)) }
                     is_gone := skipped.has?(i) || (missed.has?(i))
                     is_old_code := s.kind == 'code' && is_new_code && (i >= from)
-                    if (!is_old_code) {
-                        if (!is_gone) {
+                    if(!is_old_code) {
+                        if(!is_gone) {
                             result.push!(s)
-                        } else if (i < count() && (code.has?('random'))) {
+                        } else if(i < count() && (code.has?('random'))) {
                             result.push!(Replay.step('run', '# Without ' ++ called(s), s.time))
                         }
                     }
                 }
             }
-            if (is_new_code && (from > count())) { result.push!(code_step(last_time)) }
-            if (has_end()) { result.push!(steps.last) }
-            if (is_new_code && (from == 0)) { recording.code = code }
+            if(is_new_code && (from > count())) { result.push!(code_step(last_time)) }
+            if(has_end()) { result.push!(steps.last) }
+            if(is_new_code && (from == 0)) { recording.code = code }
             steps = result
             recording.steps = steps
             from = 0
@@ -462,13 +462,13 @@ play := { kept, args |
     insert := { step |
         before := steps.keep { s | s.kind != 'end' && (s.time <= step.time) }
         after := steps.keep { s | s.kind == 'end' || (s.time > step.time) }
-        if (after.size > 0) { unchecked() }
+        if(after.size > 0) { unchecked() }
         steps = before ++ [step] ++ after
     }
     new_step := { kind, rest |
         time := Replay.word(rest)
         at := time.toNumber
-        if (!has_end()) { if (at < steps.last.time) { at = steps.last.time } }
+        if(!has_end()) { if(at < steps.last.time) { at = steps.last.time } }
         Replay.step(kind, rest.offset(time.size + 1), at)
     }
 
@@ -479,7 +479,7 @@ play := { kept, args |
 
     # Moves everything in time, so the last step was just now
     change += { kind : 'now', rest |
-        if (!has_end()) {
+        if(!has_end()) {
             by := rest.toNumber - steps.last.time
             steps.each { s | s.time = ((s.time + by) * 1000).round / 1000 }
         }
@@ -502,9 +502,9 @@ play := { kept, args |
     # A click replaces the clicks after it. If there are any, or if there's
     # an end, it's about the program as it is now and not as it was
     change += { kind : 'click', rest |
-        if (has_end()) { keep_changes() }
+        if(has_end()) { keep_changes() }
         step := new_step(kind, rest)
-        if (step.name.has?(' {')) { step.kind = 'do' }
+        if(step.name.has?(' {')) { step.kind = 'do' }
         steps = steps.keep { s | ['click', 'do'].has?(s.kind).not? || (s.time <= step.time) }
         insert(step)
         is_new_click = True
@@ -528,31 +528,31 @@ play := { kept, args |
             seen := watch(False)
             seen.need([0], False)
             problem := seen.problem
-            if (!problem.nil?) {
+            if(!problem.nil?) {
                 raise(problem)
             }
         }
-        if (!problem.nil?) { failed() }
+        if(!problem.nil?) { failed() }
     }
     wrong := Replay.attempt {
         (change_text % Newline).each { line |
             kind := Replay.word(line)
-            if (kind.size != 0) { change(kind, line.offset(kind.size + 1)) }
+            if(kind.size != 0) { change(kind, line.offset(kind.size + 1)) }
             recording.steps = steps
         }
         tidy()
     }
-    if (!wrong.nil?) { stop(wrong) }
+    if(!wrong.nil?) { stop(wrong) }
 
     was := watch(False)
     now := is_changed() ? { watch(True) } ! was
 
     # The program from before may not know what was just pressed
-    if (is_new_click && is_changed()) {
+    if(is_new_click && is_changed()) {
         was.need([], False)
         now.need([], False)
-        if (!(was.problem.nil? && (was.missed().has?(count()).not?))) {
-            if (!now.missed().has?(count())) {
+        if(!(was.problem.nil? && (was.missed().has?(count()).not?))) {
+            if(!now.missed().has?(count())) {
                 keep_changes()
                 was = watch(False)
                 now = was
@@ -566,9 +566,9 @@ play := { kept, args |
     is_alone := is_changed().not?
     asked := wanted.nil? ? all_pages ! { wanted.pages.map { n | at := n < 0 ? { steps.size + n } ! n; at < 0 ? 0 ! { at > steps.size ? steps.size ! at } } }
     needed := asked.map { n | n }
-    if (is_alone) { asked.each { n | if (n > 0) { needed.push!(n - 1) } } }
+    if(is_alone) { asked.each { n | if(n > 0) { needed.push!(n - 1) } } }
     now.need(needed, False)
-    if (!is_alone) { was.need(needed, False) }
+    if(!is_alone) { was.need(needed, False) }
 
     save := { path, text |
         file := File.new(path)
@@ -580,18 +580,18 @@ play := { kept, args |
     # If it stopped, keep what you did but not what came out. While only the
     # code changes, all of this is as it was
     made := kept.last_result(old_text, was)
-    if (made.nil? || (change_text.size > 0)) {
+    if(made.nil? || (change_text.size > 0)) {
         is_same := True
         result := [Replay.header(name, recording.code, recording.seed)]
         steps.each { i, s |
             result.push!(Replay.step_text(s))
-            if (was.problem.nil?) {
-                if (was.is_known(i)) {
-                    if (s.saved) { if (only_words(s.output) != was.output(i)) { is_same = False } }
+            if(was.problem.nil?) {
+                if(was.is_known(i)) {
+                    if(s.saved) { if(only_words(s.output) != was.output(i)) { is_same = False } }
                     s.output = i <= was.plan.stop + 1 ? { was.output(i) } ! ''
-                    if (s.output.size != 0) { result.push!(was.written(i)) }
+                    if(s.output.size != 0) { result.push!(was.written(i)) }
                     s.saved = s.output.size > 0
-                } else if (s.saved) {
+                } else if(s.saved) {
                     result.push!(Replay.output(s.output, Nil))
                 }
             } else {
@@ -600,7 +600,7 @@ play := { kept, args |
         }
         made = [result.join, is_same]
     }
-    if (is_only_asking) { kept.hold(made.at(0), recording) }
+    if(is_only_asking) { kept.hold(made.at(0), recording) }
     save(args.at(3), made.at(0))
     save(args.at(4), code)
     save(args.at(5), 'from ' ++ from.toString ++ Newline ++ 'without ' ++ (skipped.map { n | n.toString } .join(' ')) ++ Newline)
@@ -619,17 +619,17 @@ play := { kept, args |
     mark := { lines, other, how |
         part := { l | l.startsWith("text\t") ? 'text' ! { (l % "\t").at(2) ||| l } }
         is_alike := lines.size == other.size
-        if (is_alike) {
+        if(is_alike) {
             lines.each { i, l |
-                if (!(l == other.at(i) || is_alike.not?)) {
+                if(!(l == other.at(i) || is_alike.not?)) {
                     is_alike = part(l) == part(other.at(i))
                 }
             }
         }
         counts := Map.new
-        if (!is_alike) { other.each { l | counts.set!(l, (counts.at(l) ||| 0) + 1) } }
+        if(!is_alike) { other.each { l | counts.set!(l, (counts.at(l) ||| 0) + 1) } }
         is_there := { i, l |
-            if (is_alike) {
+            if(is_alike) {
                 l == other.at(i)
             } else {
                 count := counts.at(l) ||| 0
@@ -649,11 +649,11 @@ play := { kept, args |
     is_moving := { lines | lines.any? { l | l.has?("\tframes\t") } }
     show := { which, run, other |
         writeLine("run\t", which)
-        if (run.good != 0) {
+        if(run.good != 0) {
             0.to(run.good - 1).each { i |
                 lines := run.page(i)
                 theirs := other.nil? ? Nil ! { page_at(other, i) }
-                if (lines.nil? || (asked.has?(i).not?) || (other.nil?.not? && (theirs.nil?))) {
+                if(lines.nil? || (asked.has?(i).not?) || (other.nil?.not? && (theirs.nil?))) {
                     writeLine("step\t\tlater")
                 } else {
                     is_different := other.nil? ? False ! { theirs != lines }
@@ -671,20 +671,20 @@ play := { kept, args |
         run.pending().each { rule | writeLine("pending\t", rule) }
         run.printed().each { text |
             (only_words(text) % Newline).each { l |
-                if (l.size != 0) {
+                if(l.size != 0) {
                     writeLine("printed\t", l)
                 }
             }
         }
     }
-    if (!is_changed()) {
+    if(!is_changed()) {
         show('now', now, Nil)
     } else {
         show('was', was, Nil)
         show('now', now, was)
     }
     with_notes := wanted.nil? ? True ! { wanted.has_notes }
-    if (is_changed() && with_notes) {
+    if(is_changed() && with_notes) {
         now.need(all_pages, True)
         was.need(all_pages, True)
 
@@ -696,9 +696,9 @@ play := { kept, args |
         first := comparison.steps.find { s |
             s.only_printed?.not? && (skipped.has?(s.step).not?) && (s.step > 0) && (s.where.startsWith('the change').not?)
         }
-        if (!first.nil?) {
+        if(!first.nil?) {
             c := first.changes.at(0)
-            if (c.now.size + c.before.size > 60) {
+            if(c.now.size + c.before.size > 60) {
                 note('First at ', where(first.step), ': ', c.name, ' is different.')
             } else {
                 note('First at ', where(first.step), ': ', c.name, ' ', c.now, '. Before, it ', c.before, '.')
@@ -721,40 +721,39 @@ play := { kept, args |
             i
         }
         rules := []
-        (now.broken() ++ was.broken()).each { b | if (!rules.has?(b.rule)) { rules.push!(b.rule) } }
+        (now.broken() ++ was.broken()).each { b | if(!rules.has?(b.rule)) { rules.push!(b.rule) } }
         rules.each { rule |
             a := first_break(now, rule)
             b := first_break(was, rule)
-            if (a.nil?) {
-                if (now.problem.nil?) { note('No longer broken: ', rule, '.') }
-            } else if (b.nil? ? True ! { a.step != b.step }) {
+            if(a.nil?) {
+                if(now.problem.nil?) { note('No longer broken: ', rule, '.') }
+            } else if(b.nil? ? True ! { a.step != b.step }) {
                 note('Broken rule at ', where(broken_at(a)), ': ', rule, '.')
             }
         }
 
         # A game or a configuration may have nothing in its variables
-        if (first.nil? && (ends.size == 0) && (rules.size == 0) && (now.problem.nil?) && (was.problem.nil?)) {
+        if(first.nil? && (ends.size == 0) && (rules.size == 0) && (now.problem.nil?) && (was.problem.nil?)) {
             at := 0
             while(at < now.good ? { now.page(at) == page_at(was, at) } ! False) { at += 1 }
-            if (at == now.good) {
+            if(at == now.good) {
                 note('Both versions look the same at every step.')
             } else {
                 note('The first difference is at ', where(at), now.page(now.good - 1) == was.page(was.good - 1) ? '. In the end both look the same.' ! '.')
             }
         }
         kept := now.trace.done.session.nil? ? [] ! { now.trace.done.session.kept }
-        if (kept.size != 0) {
+        if(kept.size != 0) {
             note('The new code starts with something else for ', kept.join(', '), ', but steps had changed that already. So it stays as it was.')
         }
         now.missed().each { i | note('Nothing listens to ', where(i), ' anymore.') }
-        if (!was.problem.nil?) { note('Before, it stopped: ', was.problem) }
+        if(!was.problem.nil?) { note('Before, it stopped: ', was.problem) }
     }
-
 
     # Until all of it was drawn once, it can still turn out to be different
     kept.remember(was, now, made)
     is_all_known := all_pages.all? { i | i >= was.good || (was.is_known(i)) }
-    if (now.problem.nil?) {
+    if(now.problem.nil?) {
         writeLine("done\t", is_changed() ? 'changed' ! { is_all_known ? { made.at(1) ? 'same' ! 'differs' } ! 'later' })
     } else {
         stop(now.problem)

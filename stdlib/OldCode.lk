@@ -47,35 +47,35 @@ OldCode.extend {
             ends := has_values ? double_with_values ! double
             loop {
                 at = find(ends, at)
-                if (at >= size) { cannot_read() }
+                if(at >= size) { cannot_read() }
                 sign := code.at(at)
                 at += sign == backslash ? 2 ! 1
-                if (sign == 0c") { return(False) }
-                if (sign == 0c{) { return(True) }
+                if(sign == 0c") { return(False) }
+                if(sign == 0c{) { return(True) }
             }
         }
         go_past_comment := { |
             from := at + 3
             loop {
                 star := from < size ? { code.find('*', from) } ! Nil
-                if (star.nil?) { cannot_read() }
-                if (code.at(star + 1) == 0c#) { at = star + 2; break }
+                if(star.nil?) { cannot_read() }
+                if(code.at(star + 1) == 0c#) { at = star + 2; break }
                 from = star + 2
             }
         }
         go_past_number := { |
-            if (code.at(at, 2) == '0c') {
+            if(code.at(at, 2) == '0c') {
                 at += code.at(at + 2) == backslash ? 4 ! 3
-                if (at > size) { cannot_read() }
-            } else if (code.at(at, 2) == '0x') {
+                if(at > size) { cannot_read() }
+            } else if(code.at(at, 2) == '0x') {
                 at = find(not_letter, at + 2)
             } else {
                 at = find(not_digit, at)
-                if (code.at(at) == 0c. && (is_in(first_digit, at + 1))) { at = find(not_digit, at + 1) }
-                if (code.at(at) == 0ce) {
+                if(code.at(at) == 0c. && (is_in(first_digit, at + 1))) { at = find(not_digit, at + 1) }
+                if(code.at(at) == 0ce) {
                     from := at + 1
-                    if (code.at(from) == 0c- || (code.at(from) == 0c+)) { from += 1 }
-                    if (is_in(first_digit, from)) { at = find(first_digit.negate, from) }
+                    if(code.at(from) == 0c- || (code.at(from) == 0c+)) { from += 1 }
+                    if(is_in(first_digit, from)) { at = find(first_digit.negate, from) }
                 }
             }
         }
@@ -86,49 +86,49 @@ OldCode.extend {
             c := code.at(at)
             from := at
             is_line_over = False
-            if (!not_blank.has?(c)) {
+            if(!not_blank.has?(c)) {
                 at = find(not_blank, at)
                 is_line_over = new_line.has?(c) || (find(new_line, from) < at)
                 'space'
-            } else if (first_letter.has?(c)) {
+            } else if(first_letter.has?(c)) {
                 at = find(not_letter, at)
-                if (is_in(word_end, at)) { at += 1 }
-                if (code.at(at) == 0c. && (code.at(at, 3) == '...')) { at += 3 }
+                if(is_in(word_end, at)) { at += 1 }
+                if(code.at(at) == 0c. && (code.at(at, 3) == '...')) { at += 3 }
                 'value'
-            } else if (c == 0c#) {
-                if (code.at(at + 1) == 0c*) {
+            } else if(c == 0c#) {
+                if(code.at(at + 1) == 0c*) {
                     go_past_comment()
                 } else {
                     at = find(new_line, at)
                     is_line_over = True
                 }
                 'space'
-            } else if (first_digit.has?(c)) {
+            } else if(first_digit.has?(c)) {
                 go_past_number()
                 'value'
-            } else if (c == 0c') {
+            } else if(c == 0c') {
                 at += 1
                 loop {
-                    if (at >= size) { return(Nil) }
+                    if(at >= size) { return(Nil) }
                     at = find(single, at)
-                    if (at >= size) { cannot_read() }
-                    if (code.at(at) == 0c') { at += 1; break }
+                    if(at >= size) { cannot_read() }
+                    if(code.at(at) == 0c') { at += 1; break }
                     at += 2
                 }
                 'value'
-            } else if (c == 0c") {
+            } else if(c == 0c") {
                 at += 1
                 go_to_value() ? 'text' ! 'value'
-            } else if (c == 0c`) {
+            } else if(c == 0c`) {
                 at = find(name_end, at + 1)
                 'value'
-            } else if (c == 0c.) {
+            } else if(c == 0c.) {
                 at += code.at(at + 1) == 0c> ? 2 ! 1
                 'sign'
             } else {
                 at += 1
                 kind := '|'.has?(c) ? Nil ! { kinds.at(c.toString) }
-                if (kind.nil?) {
+                if(kind.nil?) {
                     at = find(after_sign, at)
                     kind = kinds.at(code.at(from, at - from)) ||| 'sign'
                 }
@@ -136,7 +136,7 @@ OldCode.extend {
             }
         }
         # A first line for the shell isn't code
-        if (code.at(0) == 0c#) { at = find(new_line, 0) }
+        if(code.at(0) == 0c#) { at = find(new_line, 0) }
         SCOPE
     }
 
@@ -149,15 +149,15 @@ OldCode.extend {
         parts := []
         copied := 0
         loop {
-            if (reader.at >= code.size) { break }
+            if(reader.at >= code.size) { break }
             from := reader.at
             kind := reader.next
-            if (kind.nil?) { break }
-            if (kind == 'value' && (code.at(from) == 0c")) {
+            if(kind.nil?) { break }
+            if(kind == 'value' && (code.at(from) == 0c")) {
                 at := from
                 while(at < reader.at) {
                     at = code.find(double_with_values, at)
-                    if (code.at(at) == 0c{) {
+                    if(code.at(at) == 0c{) {
                         parts.push!(code.at(copied, at - copied)).push!('\\')
                         copied = at
                     }
@@ -198,9 +198,9 @@ OldCode.extend {
 
         # Goes on after a value, unless a call follows it
         end_value := { |
-            if (in.makes_list) {
+            if(in.makes_list) {
                 at := code.find(not_space, reader.at)
-                if (at.nil? ? True ! { call.has?(code.at(at)) .>not? }) {
+                if(at.nil? ? True ! { call.has?(code.at(at)) .>not? }) {
                     change(reader.at, 0, '.toList', 0)
                     in.makes_list = False
                 }
@@ -210,24 +210,24 @@ OldCode.extend {
         is_after_block := False
         last_end := 0
         loop {
-            if (reader.at >= code.size) { break }
+            if(reader.at >= code.size) { break }
             from := reader.at
             kind := reader.next
-            if (kind.nil?) { break }
-            if (kind == 'space') {
-                if (reader.is_line_over && (!needs_value)) { in.restart }
+            if(kind.nil?) { break }
+            if(kind == 'space') {
+                if(reader.is_line_over && (!needs_value)) { in.restart }
             } else {
                 sign := code.at(from)
-                if (sign == 0c( && is_after_block && (!needs_value) && (!in.start.nil?)) {
+                if(sign == 0c( && is_after_block && (!needs_value) && (!in.start.nil?)) {
                     change(from, 2, '.at', 0)
                 }
                 is_after_block = sign == 0c} && (!in.is_text)
-                if (kind == 'next') {
+                if(kind == 'next') {
                     in.restart
                     needs_value = True
-                } else if (kind == 'close') {
-                    if (outside.size == 0) { break }
-                    if (in.is_text ? { reader.go_to_value } ! False) {
+                } else if(kind == 'close') {
+                    if(outside.size == 0) { break }
+                    if(in.is_text ? { reader.go_to_value } ! False) {
                         in.restart
                         needs_value = True
                     } else {
@@ -237,33 +237,33 @@ OldCode.extend {
                     }
                     last_end = reader.at
                 } else {
-                    if (in.start.nil?) { in.start = from }
+                    if(in.start.nil?) { in.start = from }
                     was_needed := needs_value
                     needs_value = False
-                    if (kind == 'arrow') {
-                        if (in.has_assign) {
+                    if(kind == 'arrow') {
+                        if(in.has_assign) {
                             change(in.start, 3, '(', 0)
                             change(last_end, 1, ')', 0)
                             in.has_assign = False
                         }
                         change(from, 4, '.', 1)
                         needs_value = True
-                    } else if (kind == 'sign') {
+                    } else if(kind == 'sign') {
                         text := code.at(from, reader.at - from)
-                        if (was_needed && (text == '@')) {
+                        if(was_needed && (text == '@')) {
                             change(from, 4, '', 1)
                             in.makes_list = True
-                        } else if (text.endsWith(0c=) && (!compares.has?(text))) {
+                        } else if(text.endsWith(0c=) && (!compares.has?(text))) {
                             in.has_assign = True
                         }
                         needs_value = True
                     }
                     last_end = reader.at
-                    if (kind == 'open' || (kind == 'text')) {
+                    if(kind == 'open' || (kind == 'text')) {
                         outside.push!(in)
                         in = nesting(kind == 'text')
                         needs_value = True
-                    } else if (!needs_value) {
+                    } else if(!needs_value) {
                         end_value()
                     }
                 }
@@ -271,7 +271,7 @@ OldCode.extend {
         }
         parts := []
         copied := 0
-        changes.sort_by { c | c.at(0) }.each { c |
+        changes.sort_by { c | c.at(0) } .each { c |
             parts.push!(code.at(copied, c.at(1) - copied)).push!(c.at(2))
             copied = c.at(1) + c.at(3)
         }

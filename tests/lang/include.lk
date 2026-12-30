@@ -7,39 +7,39 @@ other := require('included.lk')
 other.hello
 include('tester.lk')
 Tester.new('Include').do {
-.test('calls right after include', said, ['hello', 3])
-.test('call right after require', other.said, ['hello'])
+    .test('calls right after include', said, ['hello', 3])
+    .test('call right after require', other.said, ['hello'])
 
-outside := 'top'
-inside := { |
-    outside := 'function'
-    file := require('included.lk')
-    file
-}
-file := inside()
-file.hello
-file.count(2)
-.test('from a function that ended', file.said, ['hello', 2])
-.test('a file sees what is around the call', file.around, 'function')
-in_arguments := [require('included.lk')].at(0)
-in_arguments.hello
-.test('in arguments', in_arguments.said, ['hello'])
+    outside := 'top'
+    inside := { |
+        outside := 'function'
+        file := require('included.lk')
+        file
+    }
+    file := inside()
+    file.hello
+    file.count(2)
+    .test('from a function that ended', file.said, ['hello', 2])
+    .test('a file sees what is around the call', file.around, 'function')
+    in_arguments := [require('included.lk')].at(0)
+    in_arguments.hello
+    .test('in arguments', in_arguments.said, ['hello'])
 
-# Enough calls and garbage to reuse and collect scopes
-files := 1.to(20).map { i | outside := i; require('included.lk') }
-0.to(3000).each { i | files.at(i % 20).count(1); [i, i.toString] }
-.test('many files', files.map { f | f.around }, 1.to(20).toList)
+    # Enough calls and garbage to reuse and collect scopes
+    files := 1.to(20).map { i | outside := i; require('included.lk') }
+    0.to(3000).each { i | files.at(i % 20).count(1); [i, i.toString] }
+    .test('many files', files.map { f | f.around }, 1.to(20).toList)
 
-# From another directory
-clock := VirtualMachine._retrieve('seconds since epoch')
-folder := Directory.new('include-test-' ++ clock().toString)
-folder.create!
-File.new(folder.path ++ '/there.lk').do { .open('w'); .write('from_there := 5'); .close! }
-include('there.lk', folder.path ++ '/')
-.test('include from a directory', from_there, 5)
-.test('require from a directory', require('there.lk', folder.path ++ '/').from_there, 5)
-.test('require with the directory in the name', require(folder.path ++ '/there.lk').from_there, 5)
-File.new(folder.path ++ '/there.lk').delete!
-File.new(folder.path).delete!
-.finish
+    # From another directory
+    clock := VirtualMachine._retrieve('seconds since epoch')
+    folder := Directory.new('include-test-' ++ clock().toString)
+    folder.create!
+    File.new(folder.path ++ '/there.lk').do { .open('w'); .write('from_there := 5'); .close! }
+    include('there.lk', folder.path ++ '/')
+    .test('include from a directory', from_there, 5)
+    .test('require from a directory', require('there.lk', folder.path ++ '/').from_there, 5)
+    .test('require with the directory in the name', require(folder.path ++ '/there.lk').from_there, 5)
+    File.new(folder.path ++ '/there.lk').delete!
+    File.new(folder.path).delete!
+    .finish
 }

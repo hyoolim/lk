@@ -4,4 +4,4 @@ off := 0
 total := { cart.reduce(0) { sum, price | sum + price } - off }
 
 on('latte') { cart.push!(latte); writeLine('$', total) }
-on('luck')  { off = random(6); writeLine('$', off, ' off, now $', total) }
+on('luck') { off = random(6); writeLine('$', off, ' off, now $', total) }

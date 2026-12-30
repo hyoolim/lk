@@ -24,11 +24,11 @@ language := { host |
                     first := bills.nil? || (bills.size == 0) ? days + 1 ! { bills.first.day }
                     mark := on_it.size == 0 ? '' ! { on_it.any? { b | b.amount < 0 } ? '−' ! { on_it.size > 1 ? on_it.size.toString ! '$' } }
                     span(mark) {
-                        class = if (day == today) {
+                        class = if(day == today) {
                             PlayLooks.today
-                        } else if (on_it.size > 0) {
+                        } else if(on_it.size > 0) {
                             PlayLooks.bill_day
-                        } else if (day >= first && (day < paid_until)) {
+                        } else if(day >= first && (day < paid_until)) {
                             PlayLooks.paid_day
                         } else {
                             PlayLooks.day
@@ -44,7 +44,7 @@ language := { host |
             div {
                 class = PlayLooks.statement
                 data_line = at
-                if (bills.size == 0) { span('No bills yet') { class = PlayLooks.quiet } }
+                if(bills.size == 0) { span('No bills yet') { class = PlayLooks.quiet } }
                 bills.each { b |
                     span('Day ' ++ b.day.toString) { class = PlayLooks.quiet }
                     span(b.what)

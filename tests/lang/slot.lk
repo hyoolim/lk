@@ -1,34 +1,33 @@
 include('tester.lk')
 Tester.new('slot').do {
+    Dog := Object.new
+    dog := Dog.new
 
-Dog := Object.new
-dog := Dog.new
+    .test('@_type is set on new', dog@_type == Dog, True)
+    .test('@_type is not the parent type', dog@_type == Object, False)
 
-.test('@_type is set on new', dog@_type == Dog, True)
-.test('@_type is not the parent type', dog@_type == Object, False)
+    obj := Object.new
 
-obj := Object.new
+    .test('@name read on missing slot returns Nil', obj@name, Nil)
 
-.test('@name read on missing slot returns Nil', obj@name, Nil)
+    obj@name := 'Rex'
+    .test('@name := defines and assigns', obj@name, 'Rex')
 
-obj@name := 'Rex'
-.test('@name := defines and assigns', obj@name, 'Rex')
+    obj@name = 'Max'
+    .test('@name = assigns to existing', obj@name, 'Max')
 
-obj@name = 'Max'
-.test('@name = assigns to existing', obj@name, 'Max')
+    f := { | 42 }
+    obj@fn := f
+    .test('@name returns function ref, does not call', obj@fn == f, True)
 
-f := { | 42 }
-obj@fn := f
-.test('@name returns function ref, does not call', obj@fn == f, True)
+    .test('@name finds it in a parent', [obj.new@name, dog@toString.is?(Function)], ['Max', True])
 
-.test('@name finds it in a parent', [obj.new@name, dog@toString.is?(Function)], ['Max', True])
+    # With a type
+    obj@limit : Integer = 1
+    obj@size : Integer := 2
+    .test('@name with a type', [obj@limit, obj@size], [1, 2])
+    error := { | rescue { e | e.message }; obj.size = 'x' }
+    .test('@name with a type checks it', error(), "size must be an Integer, not 'x'")
 
-# With a type
-obj@limit : Integer = 1
-obj@size : Integer := 2
-.test('@name with a type', [obj@limit, obj@size], [1, 2])
-error := { | rescue { e | e.message }; obj.size = 'x' }
-.test('@name with a type checks it', error(), "size must be an Integer, not 'x'")
-
-.finish
+    .finish
 }

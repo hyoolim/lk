@@ -40,8 +40,8 @@ test('redirect to a file', to('file:///etc/passwd', '302', 'GET').ok?, False)
 # Addresses that others might read in another way
 ['example.com', 'file:///etc/passwd', 'https://', 'https://a@b.com/', 'https://a.com\\@b.com/', 'https://a.com:80:90/',
     'https://a.com:x/', 'https://a.com/a b', "https://a.com/\nb", 'https://[::1]/', 'https://é.com/'].each { url |
-    test('refuses ' ++ url, attempt { | Web.site(url) } .nil?, False)
-}
+        test('refuses ' ++ url, attempt { | Web.site(url) } .nil?, False)
+    }
 test('site', Web.site('HTTPS://Example.com:443/a?b'), 'https://example.com')
 test('site with a port', Web.site('http://example.com:8080?b'), 'http://example.com:8080')
 with := { headers | Web.fetch(Web.Request { url = 'SITE/echo', headers = headers }) }

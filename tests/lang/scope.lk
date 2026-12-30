@@ -1,53 +1,53 @@
 include('tester.lk')
 Tester.new('Scope').do {
-mk := { n | inc := { n += 1 }; SCOPE }
-s := mk(5)
-s.inc
-.test('SCOPE keeps its variables', s.n, 6)
+    mk := { n | inc := { n += 1 }; SCOPE }
+    s := mk(5)
+    s.inc
+    .test('SCOPE keeps its variables', s.n, 6)
 
-s.n = 10
-.test('a dot assigns to the scope', s.n, 10)
+    s.n = 10
+    .test('a dot assigns to the scope', s.n, 10)
 
-s.added := 3
-.test('a dot defines in the scope', s.added, 3)
+    s.added := 3
+    .test('a dot defines in the scope', s.added, 3)
 
-hidden := 'outside'
-tryClimb := { rescue { e | e.message }; s.hidden }
-.test('a dot does not climb', tryClimb(), 'Cannot find slot named hidden')
+    hidden := 'outside'
+    tryClimb := { rescue { e | e.message }; s.hidden }
+    .test('a dot does not climb', tryClimb(), 'Cannot find slot named hidden')
 
-tryAssign := { rescue { e | e.message }; s.hidden = 1 }
-.test('assigning with a dot does not climb', tryAssign(), 'Cannot assign to undefined slot hidden')
-.test('the outside is unchanged', hidden, 'outside')
+    tryAssign := { rescue { e | e.message }; s.hidden = 1 }
+    .test('assigning with a dot does not climb', tryAssign(), 'Cannot assign to undefined slot hidden')
+    .test('the outside is unchanged', hidden, 'outside')
 
-inner := { | { | hidden } }
-deep := inner()
-.test('a bare name climbs', deep(), 'outside')
+    inner := { | { | hidden } }
+    deep := inner()
+    .test('a bare name climbs', deep(), 'outside')
 
-# Built-in names are found last, so any of them can be a variable
-receiver := 1
-read := 2
-readBoth := { | receiver + read }
-.test('variables win over built-in names', readBoth(), 3)
+    # Built-in names are found last, so any of them can be a variable
+    receiver := 1
+    read := 2
+    readBoth := { | receiver + read }
+    .test('variables win over built-in names', readBoth(), 3)
 
-tryReserved := { rescue { e | e.message }; SELF := 1 }
-.test('SELF is reserved', tryReserved(), 'Cannot define SELF, which is reserved')
+    tryReserved := { rescue { e | e.message }; SELF := 1 }
+    .test('SELF is reserved', tryReserved(), 'Cannot define SELF, which is reserved')
 
-tryReserved2 := { rescue { e | e.message }; SCOPE := 1 }
-.test('SCOPE is reserved', tryReserved2(), 'Cannot define SCOPE, which is reserved')
+    tryReserved2 := { rescue { e | e.message }; SCOPE := 1 }
+    .test('SCOPE is reserved', tryReserved2(), 'Cannot define SCOPE, which is reserved')
 
-early := { | leave; 1 }
-.test('leave stops the function', early(), Nil)
+    early := { | leave; 1 }
+    .test('leave stops the function', early(), Nil)
 
-nested := { | rescue { e | 'saw ' ++ e.message }; 1.do { 2.do { raise('it') } }; 'missed' }
-.test('rescue sees errors from blocks run by do', nested(), 'saw it')
-.test('code after it goes on', nested() ++ '!', 'saw it!')
+    nested := { | rescue { e | 'saw ' ++ e.message }; 1.do { 2.do { raise('it') } }; 'missed' }
+    .test('rescue sees errors from blocks run by do', nested(), 'saw it')
+    .test('code after it goes on', nested() ++ '!', 'saw it!')
 
-# The name inside has no case without arguments, so the lookup goes on to the list outside
-shadow := { |
-    items := [5, 6]
-    words := { | items := { n | items.at(n) }; SCOPE }
-    words()
-}
-.test('a variable behind a function of the same name', shadow().items(1), 6)
-.finish
+    # The name inside has no case without arguments, so the lookup goes on to the list outside
+    shadow := { |
+        items := [5, 6]
+        words := { | items := { n | items.at(n) }; SCOPE }
+        words()
+    }
+    .test('a variable behind a function of the same name', shadow().items(1), 6)
+    .finish
 }

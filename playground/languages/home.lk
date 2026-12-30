@@ -37,7 +37,7 @@ language := { host |
     spans := { list |
         result := []
         list.each { i, v |
-            if (result.size > 0 ? { result.last.at(0) == v } ! False) { result.last.set!(2, i) } else { result.push!([v, i, i]) }
+            if(result.size > 0 ? { result.last.at(0) == v } ! False) { result.last.set!(2, i) } else { result.push!([v, i, i]) }
         }
         result
     }
@@ -49,26 +49,26 @@ language := { host |
 
     # The sky gets dark, and the walls have the color of how warm it is
     house := { last |
-        spans(0.to(last).map { i | h := i / 5; h < 6 || (h >= 21) ? 'night' ! { h < 8 || (h >= 18) ? 'dusk' ! 'day' } }) .each { s |
+        spans(0.to(last).map { i | h := i / 5; h < 6 || (h >= 21) ? 'night' ! { h < 8 || (h >= 18) ? 'dusk' ! 'day' } }).each { s |
             look := s.at(0) == 'night' ? PlayLooks.night ! { s.at(0) == 'dusk' ? PlayLooks.dusk ! PlayLooks.daylight }
             shape('rect', look, 'width', 560, 'height', 210, *during(s))
         }
         shape('rect', PlayLooks.garden, 'y', 190, 'width', 560, 'height', 20)
         shape('polyline', PlayLooks.roof, 'points', '150,96 280,46 410,96')
         shape('rect', PlayLooks.strip, 'width', 560, 'height', 38)
-        spans(moments.map { m | t := ((m.at(0) - 12) / 2).floor; t < 0 ? 0 ! { t > 5 ? 5 ! t } }) .each { s |
+        spans(moments.map { m | t := ((m.at(0) - 12) / 2).floor; t < 0 ? 0 ! { t > 5 ? 5 ! t } }).each { s |
             looks := [PlayLooks.warm0, PlayLooks.warm1, PlayLooks.warm2, PlayLooks.warm3, PlayLooks.warm4, PlayLooks.warm5]
             shape('rect', looks.at(s.at(0)), 'x', 170, 'y', 94, 'width', 220, 'height', 98, *during(s))
         }
 
         # A radiator that's red when it's on
         shape('rect', PlayLooks.radiator, 'x', 186, 'y', 158, 'width', 48, 'height', 24, 'rx', 4)
-        spans(moments.map { m | m.at(2) }) .each { s |
-            if (s.at(0)) { shape('rect', PlayLooks.radiator_on, 'x', 186, 'y', 158, 'width', 48, 'height', 24, 'rx', 4, *during(s)) }
+        spans(moments.map { m | m.at(2) }).each { s |
+            if(s.at(0)) { shape('rect', PlayLooks.radiator_on, 'x', 186, 'y', 158, 'width', 48, 'height', 24, 'rx', 4, *during(s)) }
         }
         shape('rect', PlayLooks.glass, 'x', 336, 'y', 108, 'width', 38, 'height', 38)
-        spans(moments.map { m | m.at(4) }) .each { s |
-            if (s.at(0)) {
+        spans(moments.map { m | m.at(4) }).each { s |
+            if(s.at(0)) {
                 shape('polyline', PlayLooks.open_window, 'points', '374,108 398,100 398,154 374,146', *during(s))
                 draw.leaf(0, 'text', PlayLooks.in_words, 'open', 'x', 404, 'y', 132, *during(s))
             }
@@ -85,10 +85,10 @@ language := { host |
         shape('circle', PlayLooks.head, 'cx', 0, 'cy', 0, 'r', 9)
         shape('rect', PlayLooks.person, 'x', -9, 'y', 11, 'width', 18, 'height', 30, 'rx', 7)
         draw.close
-        spans(moments.map { m | m.at(0).round }) .each { s |
+        spans(moments.map { m | m.at(0).round }).each { s |
             draw.leaf(0, 'text', PlayLooks.degrees, s.at(0).toString ++ '°', 'x', 246, 'y', 128, *during(s))
         }
-        spans(moments.map { m | m.at(1).round }) .each { s |
+        spans(moments.map { m | m.at(1).round }).each { s |
             draw.leaf(0, 'text', PlayLooks.degrees_out, s.at(0).toString ++ '° outside', 'x', 280, 'y', 26, *during(s))
         }
         0.to((last / 5).floor).each { h |
@@ -106,11 +106,11 @@ language := { host |
         x := { i | (i * 560 / 120).round }
         y := { t | (320 - (t * 3.4)).round }
         line := { n | points := []; moments.each { i, m | points.push!(x(i).toString ++ ',' ++ y(m.at(n)).toString) }; points.join(' ') }
-        spans(moments.map { m | m.at(3) }) .each { s |
-            if (s.at(0)) { shape('rect', PlayLooks.rack, 'x', x(s.at(1)), 'y', 222, 'width', x(s.at(2) - s.at(1) + 1), 'height', 108) }
+        spans(moments.map { m | m.at(3) }).each { s |
+            if(s.at(0)) { shape('rect', PlayLooks.rack, 'x', x(s.at(1)), 'y', 222, 'width', x(s.at(2) - s.at(1) + 1), 'height', 108) }
         }
-        spans(moments.map { m | m.at(2) }) .each { s |
-            if (s.at(0)) { shape('rect', PlayLooks.radiator_on, 'x', x(s.at(1)), 'y', 324, 'width', x(s.at(2) - s.at(1) + 1), 'height', 6) }
+        spans(moments.map { m | m.at(2) }).each { s |
+            if(s.at(0)) { shape('rect', PlayLooks.radiator_on, 'x', x(s.at(1)), 'y', 324, 'width', x(s.at(2) - s.at(1) + 1), 'height', 6) }
         }
         draw.open(outdoors_line, 'polyline', PlayLooks.outside_line, 'points', line(1))
         draw.close
@@ -122,9 +122,9 @@ language := { host |
 
     # One drawing has the whole day, so the ones before it aren't needed
     host.after { |
-        if (Drawing.is_last) {
-            if (room.nil? || (outdoors.size < 2)) { raise('The home needs house and outside') }
-            if (moments.size == 0) { pass() }
+        if(Drawing.is_last) {
+            if(room.nil? || (outdoors.size < 2)) { raise('The home needs house and outside') }
+            if(moments.size == 0) { pass() }
             last := moments.size - 1
             draw.open(0, 'svg', PlayLooks.screen, 'viewBox', '0 0 560 380')
             house(last)
@@ -140,13 +140,13 @@ language := { host |
     words := { |
         # How warm it is inside when the day starts
         house := { inside : Number |
-            if (room.nil? || (moments.size == 0)) { room = Room { inside = inside, is_home = True, window_until = 0 } }
+            if(room.nil? || (moments.size == 0)) { room = Room { inside = inside, is_home = True, window_until = 0 } }
             room
         }
 
         # How warm it is outside, from midnight to midnight
         outside := { numbers... |
-            if (numbers.size < 2) { raise('outside needs at least two numbers') }
+            if(numbers.size < 2) { raise('outside needs at least two numbers') }
             outdoors = numbers
             outdoors_line = Mirror.of(SCOPE).caller.line
             Nil
@@ -159,13 +159,13 @@ language := { host |
         # stays on or off for a while, so it doesn't wear out
         heat_when := { body |
             step := { |
-                if (moments.size <= 120) {
+                if(moments.size <= 120) {
                     wanted := body()
-                    if (wanted != is_heating && (moments.size - changed_at >= 3)) { is_heating = wanted; changed_at = moments.size }
+                    if(wanted != is_heating && (moments.size - changed_at >= 3)) { is_heating = wanted; changed_at = moments.size }
                     pass()
                 }
             }
-            host.every(0.1) { if (moments.size == 0) { step() }; step() }
+            host.every(0.1) { if(moments.size == 0) { step() }; step() }
         }
         on := { name, action | clicks.push!(name); host.on(name, action) }
         open_window := { hours : Number | room.window_until = hour_now() + hours; Nil }

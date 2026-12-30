@@ -40,7 +40,7 @@ language := { host |
     }
 
     draw_flight := { |
-        if (places.size == 0) { move() }
+        if(places.size == 0) { move() }
         last := places.size - 1
         draw.open(0, 'svg', PlayLooks.sky, 'viewBox', '0 0 560 330', *(names.size == 0 ? [] ! { ['click', names.at(0)] }))
 
@@ -49,7 +49,7 @@ language := { host |
         draw.open(0, 'g', '', 'once', 1, *moving(cameras))
 
         # Leaves out what the flight never got close to
-        walls.each { w | if (w.x < (hero.x + 440)) { hedge(w) } }
+        walls.each { w | if(w.x < (hero.x + 440)) { hedge(w) } }
         shape(0, 'polyline', PlayLooks.bee_trail, 'ghost', 1, 'points', places.join(' '))
         bee(['ghost', 1] ++ moving(places))
         draw.close
@@ -59,7 +59,7 @@ language := { host |
             until := i + 1 < scores.size ? { scores.at(i + 1).at(0) - 1 } ! last
             draw.leaf(0, 'text', PlayLooks.score, scores.at(i).at(1), 'x', 280, 'y', 42, 'from', scores.at(i).at(0), 'until', until)
         }
-        if (!ending.nil?) {
+        if(!ending.nil?) {
             draw.leaf(0, 'text', PlayLooks.ending, ending, 'x', 280, 'y', 74, 'from', last, 'until', last)
         }
         draw.close
@@ -68,8 +68,8 @@ language := { host |
 
     # One drawing has the whole flight, so the ones before it aren't needed
     host.after { |
-        if (hero.nil?) { raise('The game needs a player') }
-        if (Drawing.is_last) { draw_flight() }
+        if(hero.nil?) { raise('The game needs a player') }
+        if(Drawing.is_last) { draw_flight() }
     }
 
     # Other code has other walls, but the flight goes on where it was
@@ -78,7 +78,7 @@ language := { host |
     words := { |
         Player := Player
         player := { x : Number, y : Number |
-            if (hero.nil? || (places.size == 0)) { hero = Player { x = x, y = y } }
+            if(hero.nil? || (places.size == 0)) { hero = Player { x = x, y = y } }
             hero
         }
         wall := { x : Number, y : Number, width : Number, height : Number |
@@ -86,13 +86,13 @@ language := { host |
             walls.push!(SCOPE)
             SCOPE
         }
-        on := { name, action | names.push!(name); host.on(name) { if (ending.nil?) { action() } } }
+        on := { name, action | names.push!(name); host.on(name) { if(ending.nil?) { action() } } }
 
         # Runs 20 times a second, until the game is over
         tick := { body |
             host.every(0.05) {
-                if (ending.nil?) {
-                    if (places.size == 0) { move() }
+                if(ending.nil?) {
+                    if(places.size == 0) { move() }
                     body()
                     move()
                 }

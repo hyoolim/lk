@@ -9,41 +9,41 @@ Rates := map_of(Number)
 Latest := type { date : String, rates : Rates }
 
 load := { |
-  state = 'Loading'
-  fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=' ++ Money_names.join(',')) { reply |
-    rescue { e | state = 'No new rates: ' ++ e.message }
-    if (reply.ok?) {
-      latest := JSON.read(reply.body, Latest)
-      rates = latest.rates
-      state = 'Rates of ' ++ latest.date
-    } else {
-      state = 'No new rates: ' ++ (reply.problem ||| ('the server answered ' ++ reply.status.toString))
+    state = 'Loading'
+    fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=' ++ Money_names.join(',')) { reply |
+        rescue { e | state = 'No new rates: ' ++ e.message }
+        if(reply.ok?) {
+            latest := JSON.read(reply.body, Latest)
+            rates = latest.rates
+            state = 'Rates of ' ++ latest.date
+        } else {
+            state = 'No new rates: ' ++ (reply.problem ||| ('the server answered ' ++ reply.status.toString))
+        }
     }
-  }
 }
 load()
 on('again') { load() }
 
 page {
-  columns {
-    part {
-      title('US dollars in other money')
-      form('again') {
-        field(amount, 'Dollars', 'decimal')
-        submit('Get new rates')
-      }
-      note(state)
-    }
-    part {
-      dollars := amount.text.toNumber
-      if (dollars.nil?) {
-        problem('Enter an amount, such as 4.50')
-      } else {
-        Money_names.each { name |
-          rate := rates.at(name)
-          if (!rate.nil?) { heading((dollars * rate).toString(0, 2) ++ ' ' ++ name) }
+    columns {
+        part {
+            title('US dollars in other money')
+            form('again') {
+                field(amount, 'Dollars', 'decimal')
+                submit('Get new rates')
+            }
+            note(state)
         }
-      }
+        part {
+            dollars := amount.text.toNumber
+            if(dollars.nil?) {
+                problem('Enter an amount, such as 4.50')
+            } else {
+                Money_names.each { name |
+                    rate := rates.at(name)
+                    if(!rate.nil?) { heading((dollars * rate).toString(0, 2) ++ ' ' ++ name) }
+                }
+            }
+        }
     }
-  }
 }

@@ -1,173 +1,173 @@
 include('tester.lk')
 Tester.new('Check').do {
 
-# What lk check says about a program, with the line in front
-check := { text | Check.program('test.lk', text).map { m | m.line.toString ++ ': ' ++ m.text } }
-one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
+    # What lk check says about a program, with the line in front
+    check := { text | Check.program('test.lk', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+    one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
 
-# Names
-.test('fine', check("total := 5\nwriteLine(total)"), [])
-.test('misspelled name', check("total := 5\nwriteLine('hi')\nwriteLine(totl)"), ['3: Unknown word totl. Did you mean total?'])
-.test('in a branch that rarely runs', one('x := 1\nx > 5 ? { wrteLine(x) }'), 'Unknown word wrteLine. Did you mean writeLine?')
-.test('in a function nobody calls', one('f := { a | a + bb }'), 'Unknown word bb')
-.test('setting what is not there', one("count := 0\ncuont = 1"), 'Cannot assign to cuont, which is not defined. Did you mean count? Use cuont := to make it')
-.test('used too early', one('f := { | n }\nwriteLine(m)\nm := 1\nn := 2'), 'm is used before it is defined on line 3')
-.test('later is fine in a function', check('f := { | n }\nn := 2\nf()'), [])
-.test('method nothing has', one("5.toSrting"), 'Integer has no toSrting. Did you mean toString?')
-.test('capital letter', one("Limit := 10\nLimit = 11"), 'Cannot assign to Limit, since a name with a capital letter stays the same')
-.test('twice', one('f := { x | x := 1; x }'), 'Cannot redefine x, which is an argument')
+    # Names
+    .test('fine', check("total := 5\nwriteLine(total)"), [])
+    .test('misspelled name', check("total := 5\nwriteLine('hi')\nwriteLine(totl)"), ['3: Unknown word totl. Did you mean total?'])
+    .test('in a branch that rarely runs', one('x := 1\nx > 5 ? { wrteLine(x) }'), 'Unknown word wrteLine. Did you mean writeLine?')
+    .test('in a function nobody calls', one('f := { a | a + bb }'), 'Unknown word bb')
+    .test('setting what is not there', one("count := 0\ncuont = 1"), 'Cannot assign to cuont, which is not defined. Did you mean count? Use cuont := to make it')
+    .test('used too early', one('f := { | n }\nwriteLine(m)\nm := 1\nn := 2'), 'm is used before it is defined on line 3')
+    .test('later is fine in a function', check('f := { | n }\nn := 2\nf()'), [])
+    .test('method nothing has', one("5.toSrting"), 'Integer has no toSrting. Did you mean toString?')
+    .test('capital letter', one("Limit := 10\nLimit = 11"), 'Cannot assign to Limit, since a name with a capital letter stays the same')
+    .test('twice', one('f := { x | x := 1; x }'), 'Cannot redefine x, which is an argument')
 
-# Syntax
-.test('missing bracket', one("a := 1\nb := [1, 2\nc := 3"), 'Cannot find ] to close list')
-.test('line of a missing bracket', check("a := 1\nb := [1, 2\nc := 3").at(0).before(':'), '2')
-.test('stray bracket', check("a := 1\n}\nb := 2").size, 1)
+    # Syntax
+    .test('missing bracket', one("a := 1\nb := [1, 2\nc := 3"), 'Cannot find ] to close list')
+    .test('line of a missing bracket', check("a := 1\nb := [1, 2\nc := 3").at(0).before(':'), '2')
+    .test('stray bracket', check("a := 1\n}\nb := 2").size, 1)
 
-# Calls and types
-.test('argument', one("double := \{ n : Number | n * 2 }\ndouble('4')"), "n in double must be a Number, not '4'")
-.test('too many', one('f := { a | a }\nf(1, 2)').has?('f'), True)
-.test('variable with a type', one("x : Number = 'a'"), "x must be a Number, not 'a'")
-.test('later value', one("x : Number = 1\nx = 'a'"), "x must be a Number, not 'a'")
-.test('condition', one("5 ? 1 ! 2"), "What's before ? must be True or False, not 5")
-.test('number and text', one("x := 1\nx + 'a'"), "+ takes a Number, not 'a'")
-.test('text and number', one("'a' ++ 5"), '++ takes a String, not 5')
-.test('adding text', one("'a' + 'b'"), '+ is for numbers, not a String. Use ++ to join')
-.test('comparing', one("'a' < 5"), '< takes a String, not 5')
-.test('operators that fit', check("x := 1.5 + 2\n'a' ++ 0cb\n[1] ++ [2]\n'a b' % ' '\n'a' ** 3\n[1] < [2]"), [])
-.test('value of !', one("double := \{ n : Number | n * 2 }\ndouble(!True)"), 'n in double must be a Number, not a Boolean')
-.test('if and else', check("x := 5\ny := if (x > 1) \{ 1 } else if (!x.nil?) \{ 2 } else \{ 3 }\ny + 1"), [])
-.test('misspelled in else', one("if (True) \{ 1 } else \{ wrteLine(1) }"), 'Unknown word wrteLine. Did you mean writeLine?')
-.test('value of if', one("x := if (1 > 2) \{ 'a' } else \{ 'b' }\nx + 1"), '+ is for numbers, not a String. Use ++ to join')
-.test('a wrong word between blocks', one('if (True) { 1 } esle { 2 }'), 'if has no esle there, only else')
-.test('a word that nothing takes', one('while(False) { 1 } else { 2 }'), 'while has no else')
-pick := "pick := \{ block, then | block() }\npick += \{ block, other | other() }\n"
-.test('words of your own', check(pick ++ "pick \{ 1 } then \{ 2 }\npick \{ 1 } other \{ 2 }"), [])
-.test('a wrong word of your own', check(pick ++ "pick \{ 1 } els \{ 2 }"), ['3: pick has no els there, only then or other'])
-types := 'Bee := type { x : Number, y : Number = 0 }\n'
-.test('record', check(types ++ 'b := Bee { x = 1 }\nwriteLine(b.x + b.y)'), [])
-.test('missing field', one(types ++ 'Bee { y = 1 }'), 'Bee needs x')
-.test('misspelled field', one(types ++ 'b := Bee { x = 1 }\nb.yy'), 'Bee has no yy. Did you mean y?')
-.test('field value', one(types ++ "Bee \{ x = 'a' }"), "x of Bee must be a Number, not 'a'")
-.test('field of an argument', one(types ++ 'f := { b : Bee | b.z }').startsWith('Bee has no z'), True)
-.test('choice', one("Size := one_of('small', 'large')\ns : Size = 'big'"), "s must be one of 'small', 'large', not 'big'")
-.test('range', one("Port := Integer.from(1, 100)\np : Port = 500"), 'p must be an Integer from 1 to 100, not 500')
-.test('list', one("l : list_of(Integer) = [1, 'a']"), "l must be a List where each is an Integer, not 'a'")
+    # Calls and types
+    .test('argument', one("double := \{ n : Number | n * 2 }\ndouble('4')"), "n in double must be a Number, not '4'")
+    .test('too many', one('f := { a | a }\nf(1, 2)').has?('f'), True)
+    .test('variable with a type', one("x : Number = 'a'"), "x must be a Number, not 'a'")
+    .test('later value', one("x : Number = 1\nx = 'a'"), "x must be a Number, not 'a'")
+    .test('condition', one("5 ? 1 ! 2"), "What's before ? must be True or False, not 5")
+    .test('number and text', one("x := 1\nx + 'a'"), "+ takes a Number, not 'a'")
+    .test('text and number', one("'a' ++ 5"), '++ takes a String, not 5')
+    .test('adding text', one("'a' + 'b'"), '+ is for numbers, not a String. Use ++ to join')
+    .test('comparing', one("'a' < 5"), '< takes a String, not 5')
+    .test('operators that fit', check("x := 1.5 + 2\n'a' ++ 0cb\n[1] ++ [2]\n'a b' % ' '\n'a' ** 3\n[1] < [2]"), [])
+    .test('value of !', one("double := \{ n : Number | n * 2 }\ndouble(!True)"), 'n in double must be a Number, not a Boolean')
+    .test('if and else', check("x := 5\ny := if (x > 1) \{ 1 } else if (!x.nil?) \{ 2 } else \{ 3 }\ny + 1"), [])
+    .test('misspelled in else', one("if (True) \{ 1 } else \{ wrteLine(1) }"), 'Unknown word wrteLine. Did you mean writeLine?')
+    .test('value of if', one("x := if (1 > 2) \{ 'a' } else \{ 'b' }\nx + 1"), '+ is for numbers, not a String. Use ++ to join')
+    .test('a wrong word between blocks', one('if (True) { 1 } esle { 2 }'), 'if has no esle there, only else')
+    .test('a word that nothing takes', one('while(False) { 1 } else { 2 }'), 'while has no else')
+    pick := "pick := \{ block, then | block() }\npick += \{ block, other | other() }\n"
+    .test('words of your own', check(pick ++ "pick \{ 1 } then \{ 2 }\npick \{ 1 } other \{ 2 }"), [])
+    .test('a wrong word of your own', check(pick ++ "pick \{ 1 } els \{ 2 }"), ['3: pick has no els there, only then or other'])
+    types := 'Bee := type { x : Number, y : Number = 0 }\n'
+    .test('record', check(types ++ 'b := Bee { x = 1 }\nwriteLine(b.x + b.y)'), [])
+    .test('missing field', one(types ++ 'Bee { y = 1 }'), 'Bee needs x')
+    .test('misspelled field', one(types ++ 'b := Bee { x = 1 }\nb.yy'), 'Bee has no yy. Did you mean y?')
+    .test('field value', one(types ++ "Bee \{ x = 'a' }"), "x of Bee must be a Number, not 'a'")
+    .test('field of an argument', one(types ++ 'f := { b : Bee | b.z }').startsWith('Bee has no z'), True)
+    .test('choice', one("Size := one_of('small', 'large')\ns : Size = 'big'"), "s must be one of 'small', 'large', not 'big'")
+    .test('range', one("Port := Integer.from(1, 100)\np : Port = 500"), 'p must be an Integer from 1 to 100, not 500')
+    .test('list', one("l : list_of(Integer) = [1, 'a']"), "l must be a List where each is an Integer, not 'a'")
 
-# What functions give
-.test('fits', check("f := \{ n : Number -> Number | n * 2 }\ng := \{ -> Nil | }\nh := \{ x -> Number? | x > 1 ? 5 ! Nil }"), [])
-.test('gives something else', one("f := \{ n -> Number | 'a' }"), "f must give a Number, not 'a'")
-.test('gives nothing', one('f := { -> Number | }'), 'f must give a Number, not Nil')
-.test('one side', one("f := \{ n -> Number | n > 1 ? \{ 'big' } ! \{ 2 } }"), "f must give a Number, not 'big'")
-.test('return', one("f := \{ l -> Number | l.each \{ v | return('x') }; 3 }"), "f must give a Number, not 'x'")
-.test('return of a function in it', check("f := \{ -> Number | g := \{ | return('x') }; g(); 3 }"), [])
-.test('unknown type of a result', one('f := { -> Nmber | 1 }'), 'Unknown word Nmber. Did you mean Number?')
-.test('what a function gives', one("f := \{ x -> String | x }\nf(1) + 2"), '+ is for numbers, not a String. Use ++ to join')
-.test('the case for as many arguments', one("f := \{ x -> Number | x }\nf += \{ a, b -> String | a }\nf(1) + 2\nf(1, 2) + 2"), '+ is for numbers, not a String. Use ++ to join')
-.test('what a built-in method gives', one("[1, 2].join.size ++ 'x'"), '++ joins texts and lists, not numbers. Use + to add')
-.test('the same kind of thing', one("'abc'.reverse + 1"), '+ is for numbers, not a String. Use ++ to join')
-.test('a method of a type', one("Date.new(2020, 1, 2).year ++ 'x'"), '++ joins texts and lists, not numbers. Use + to add')
-.test('a function that is only named', check("f := \{ x | x }\n[1].map(@f)\n@f.signature"), [])
-.test('misspelled after @', one("hello := \{ x | x }\n@helo"), 'Unknown word helo. Did you mean hello?')
-.test('misspelled after x@', one("Cat := Object.with \{ .purr := \{ | 1 } }\nCat@purrr"), 'Nothing has a slot named purrr. Did you mean purr?')
-.test('an item of what a function gives', check("items := \{ | [1, 2] }\nitems(1)"), [])
-.test('no item in what it gives', one("size := \{ -> Number | 3 }\nsize(1)"), 'No case of size takes 1 argument. It looks like size')
-.test('a call of a block', check('writeLine({ x | x * 2 }(4))'), [])
+    # What functions give
+    .test('fits', check("f := \{ n : Number -> Number | n * 2 }\ng := \{ -> Nil | }\nh := \{ x -> Number? | x > 1 ? 5 ! Nil }"), [])
+    .test('gives something else', one("f := \{ n -> Number | 'a' }"), "f must give a Number, not 'a'")
+    .test('gives nothing', one('f := { -> Number | }'), 'f must give a Number, not Nil')
+    .test('one side', one("f := \{ n -> Number | n > 1 ? \{ 'big' } ! \{ 2 } }"), "f must give a Number, not 'big'")
+    .test('return', one("f := \{ l -> Number | l.each \{ v | return('x') }; 3 }"), "f must give a Number, not 'x'")
+    .test('return of a function in it', check("f := \{ -> Number | g := \{ | return('x') }; g(); 3 }"), [])
+    .test('unknown type of a result', one('f := { -> Nmber | 1 }'), 'Unknown word Nmber. Did you mean Number?')
+    .test('what a function gives', one("f := \{ x -> String | x }\nf(1) + 2"), '+ is for numbers, not a String. Use ++ to join')
+    .test('the case for as many arguments', one("f := \{ x -> Number | x }\nf += \{ a, b -> String | a }\nf(1) + 2\nf(1, 2) + 2"), '+ is for numbers, not a String. Use ++ to join')
+    .test('what a built-in method gives', one("[1, 2].join.size ++ 'x'"), '++ joins texts and lists, not numbers. Use + to add')
+    .test('the same kind of thing', one("'abc'.reverse + 1"), '+ is for numbers, not a String. Use ++ to join')
+    .test('a method of a type', one("Date.new(2020, 1, 2).year ++ 'x'"), '++ joins texts and lists, not numbers. Use + to add')
+    .test('a function that is only named', check("f := \{ x | x }\n[1].map(@f)\n@f.signature"), [])
+    .test('misspelled after @', one("hello := \{ x | x }\n@helo"), 'Unknown word helo. Did you mean hello?')
+    .test('misspelled after x@', one("Cat := Object.with \{ .purr := \{ | 1 } }\nCat@purrr"), 'Nothing has a slot named purrr. Did you mean purr?')
+    .test('an item of what a function gives', check("items := \{ | [1, 2] }\nitems(1)"), [])
+    .test('no item in what it gives', one("size := \{ -> Number | 3 }\nsize(1)"), 'No case of size takes 1 argument. It looks like size')
+    .test('a call of a block', check('writeLine({ x | x * 2 }(4))'), [])
 
-# Forgotten cases
-stages := 'Browsing := type { items : Integer }\nPaying := type { total : Number }\nStage := one_of(Browsing, Paying)\nshow := { b : Browsing | b.items }\n'
-.test('forgotten case', check(stages ++ 'view := { s : Stage | show(s) }'), ['5: show has no case for Paying, which s can be'])
-.test('forgotten in a field', one(stages ++ 'Page := type { stage : Stage }\nview := { p : Page | show(p.stage) }'), 'show has no case for Paying, which p.stage can be')
-.test('forgotten in a variable', one(stages ++ 's : Stage = Browsing { items = 1 }\npay := { | s = Paying { total = 1 } }\ndraw := { | show(s) }'), 'show has no case for Paying, which s can be')
-.test('forgotten values', one("Size := one_of('small', 'large', 'huge')\nprice := \{ s : 'small' | 1 }\nf := \{ s : Size | price(s) }"), "price has no case for 'large' or 'huge', which s can be")
-.test('choice of choices', one(stages ++ 'Done := type { code : String }\nAny := one_of(Stage, Done)\nview := { s : Any | show(s) }'), 'show has no case for Paying or Done, which s can be')
-.test('every case', check(stages ++ 'show += { p : Paying | p.total }\nview := { s : Stage | show(s) }'), [])
-.test('case for anything', check(stages ++ 'show += { x | 0 }\nview := { s : Stage | show(s) }'), [])
-.test('case added later', check(stages ++ 'view := { s : Stage | show(s) }\nif(True) { show += { p : Paying | 1 } }'), [])
-.test('choice handled by its type', check(stages ++ 'both := { s : Stage | s }\nview := { s : Stage | both(s) }'), [])
-.test('looked at before', check(stages ++ 'view := { s : Stage | s.is?(Browsing) ? { show(s) } }'), [])
-.test('looked at with a name', check(stages ++ 'view := { s : Stage | is_open := s.is?(Browsing); is_open ? { show(s) } }'), [])
-.test('set before', check(stages ++ 's : Stage = Paying { total = 1 }\nf := { | s = Browsing { items = 1 }; show(s) }'), [])
-.test('never changes', check(stages ++ 's : Stage = Browsing { items = 1 }\nshow(s)'), [])
-.test('choices from elsewhere', check("names := ['a', 'b']\nLetter := one_of(names)\nf := \{ l : 'a' | 1 }\ng := \{ l : Letter | f(l) }"), [])
+    # Forgotten cases
+    stages := 'Browsing := type { items : Integer }\nPaying := type { total : Number }\nStage := one_of(Browsing, Paying)\nshow := { b : Browsing | b.items }\n'
+    .test('forgotten case', check(stages ++ 'view := { s : Stage | show(s) }'), ['5: show has no case for Paying, which s can be'])
+    .test('forgotten in a field', one(stages ++ 'Page := type { stage : Stage }\nview := { p : Page | show(p.stage) }'), 'show has no case for Paying, which p.stage can be')
+    .test('forgotten in a variable', one(stages ++ 's : Stage = Browsing { items = 1 }\npay := { | s = Paying { total = 1 } }\ndraw := { | show(s) }'), 'show has no case for Paying, which s can be')
+    .test('forgotten values', one("Size := one_of('small', 'large', 'huge')\nprice := \{ s : 'small' | 1 }\nf := \{ s : Size | price(s) }"), "price has no case for 'large' or 'huge', which s can be")
+    .test('choice of choices', one(stages ++ 'Done := type { code : String }\nAny := one_of(Stage, Done)\nview := { s : Any | show(s) }'), 'show has no case for Paying or Done, which s can be')
+    .test('every case', check(stages ++ 'show += { p : Paying | p.total }\nview := { s : Stage | show(s) }'), [])
+    .test('case for anything', check(stages ++ 'show += { x | 0 }\nview := { s : Stage | show(s) }'), [])
+    .test('case added later', check(stages ++ 'view := { s : Stage | show(s) }\nif(True) { show += { p : Paying | 1 } }'), [])
+    .test('choice handled by its type', check(stages ++ 'both := { s : Stage | s }\nview := { s : Stage | both(s) }'), [])
+    .test('looked at before', check(stages ++ 'view := { s : Stage | s.is?(Browsing) ? { show(s) } }'), [])
+    .test('looked at with a name', check(stages ++ 'view := { s : Stage | is_open := s.is?(Browsing); is_open ? { show(s) } }'), [])
+    .test('set before', check(stages ++ 's : Stage = Paying { total = 1 }\nf := { | s = Browsing { items = 1 }; show(s) }'), [])
+    .test('never changes', check(stages ++ 's : Stage = Browsing { items = 1 }\nshow(s)'), [])
+    .test('choices from elsewhere', check("names := ['a', 'b']\nLetter := one_of(names)\nf := \{ l : 'a' | 1 }\ng := \{ l : Letter | f(l) }"), [])
 
-# Values that only the run knows aren't reported
-.test('from outside', check("x : Number = File.new('a').read.toNumber"), [])
-.test('moved words', check('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { hue = 2 }'), [])
-.test('moved words nobody has', one('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { writeLine(heu) }'), 'Unknown word heu. Did you mean hue?')
+    # Values that only the run knows aren't reported
+    .test('from outside', check("x : Number = File.new('a').read.toNumber"), [])
+    .test('moved words', check('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { hue = 2 }'), [])
+    .test('moved words nobody has', one('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { writeLine(heu) }'), 'Unknown word heu. Did you mean hue?')
 
-# Values in text
-.test('a name in text', check('n := 1\nwriteLine("{n}: {n + 1}")'), [])
-.test('misspelled in text', one('name := 1\nwriteLine("{nme}")'), 'Unknown word nme. Did you mean name?')
-.test('a field in text', one(types ++ 'b := Bee { x = 1 }\n"{b.yy}"'), 'Bee has no yy. Did you mean y?')
-.test('what text with values is', one('"{1}" + 2'), '+ is for numbers, not a String. Use ++ to join')
-.test('an attribute with values', check('n := 1\nHTML.part { p("{n}") { class = "a{n}" } }\nCSS.style { gap = "{n}px" }'), [])
-.test('nothing in the braces', one('"a {}"'), 'Text in double quotes needs a value between { and }. Write \\{ for a plain {')
+    # Values in text
+    .test('a name in text', check('n := 1\nwriteLine("{n}: {n + 1}")'), [])
+    .test('misspelled in text', one('name := 1\nwriteLine("{nme}")'), 'Unknown word nme. Did you mean name?')
+    .test('a field in text', one(types ++ 'b := Bee { x = 1 }\n"{b.yy}"'), 'Bee has no yy. Did you mean y?')
+    .test('what text with values is', one('"{1}" + 2'), '+ is for numbers, not a String. Use ++ to join')
+    .test('an attribute with values', check('n := 1\nHTML.part { p("{n}") { class = "a{n}" } }\nCSS.style { gap = "{n}px" }'), [])
+    .test('nothing in the braces', one('"a {}"'), 'Text in double quotes needs a value between { and }. Write \\{ for a plain {')
 
-# Lists taken apart
-show := 'show := { [name, sum : Number], more... | "{name} {sum} {more.size}" }\n'
-.test('two items', check(show ++ "show(['a', 1])\nshow(['a', 2], 3)\nx := ['a']\nshow(x)\nshow([*x, 1])"), [])
-.test('too few items', one(show ++ "show(['a'])"), '[name, sum] in show must be a List with 2 items, not 1 item')
-.test('type of an item', one(show ++ "show(['a', 'b'])"), "sum in show must be a Number, not 'b'")
-.test('not a list', one(show ++ 'show(5)'), '[name, sum] in show must be a List, not 5')
-.test('at least', one('f := { [a, b...] | b }\nf([])'), '[a, b...] in f must be a List with at least 1 item, not 0 items')
-.test('no case', one('f := { [a] | a }\nf += { [] | 0 }\nf([1, 2])').startsWith('No case of f takes'), True)
-.test('names in a block', check('[[1, 2]].each { [a, [b, c...]] | writeLine(a, b, c) }'), [])
-.test('misspelled in a block', one('[[1, 2]].each { [left, right] | writeLine(left, rigth) }'), 'Unknown word rigth. Did you mean right?')
-.test('unknown type of an item', one('f := { [a : Zork] | a }'), 'Unknown word Zork')
+    # Lists taken apart
+    show := 'show := { [name, sum : Number], more... | "{name} {sum} {more.size}" }\n'
+    .test('two items', check(show ++ "show(['a', 1])\nshow(['a', 2], 3)\nx := ['a']\nshow(x)\nshow([*x, 1])"), [])
+    .test('too few items', one(show ++ "show(['a'])"), '[name, sum] in show must be a List with 2 items, not 1 item')
+    .test('type of an item', one(show ++ "show(['a', 'b'])"), "sum in show must be a Number, not 'b'")
+    .test('not a list', one(show ++ 'show(5)'), '[name, sum] in show must be a List, not 5')
+    .test('at least', one('f := { [a, b...] | b }\nf([])'), '[a, b...] in f must be a List with at least 1 item, not 0 items')
+    .test('no case', one('f := { [a] | a }\nf += { [] | 0 }\nf([1, 2])').startsWith('No case of f takes'), True)
+    .test('names in a block', check('[[1, 2]].each { [a, [b, c...]] | writeLine(a, b, c) }'), [])
+    .test('misspelled in a block', one('[[1, 2]].each { [left, right] | writeLine(left, rigth) }'), 'Unknown word rigth. Did you mean right?')
+    .test('unknown type of an item', one('f := { [a : Zork] | a }'), 'Unknown word Zork')
 
-# HTML
-.test('page', check("HTML.part \{ ul \{ li('a') }; a \{ href = '/'; text('b') } }"), [])
-.test('wrong place', one("HTML.part \{ span \{ div('a') } }"), 'Cannot put div in span, which only takes phrasing content')
-.test('misspelled element', one("HTML.part \{ dvi('a') }"), 'Unknown word dvi. Did you mean div?')
-.test('misspelled attribute', one("HTML.part \{ a \{ hreff = 'x' } }").startsWith('a has no attribute hreff'), True)
-.test('attribute value', one("HTML.part \{ button('a') \{ type = 'big' } }"), "type of button must be one of 'submit', 'reset', 'button', not 'big'")
-.test('missing alt', one("HTML.part \{ img \{ src = 'a' } }"), "img needs alt. Use alt = '' if it's only there for looks")
-.test('inside of a condition', one("HTML.part \{ p \{ 1 < 2 ? \{ div('a') } } }").startsWith('Cannot put div in p'), True)
+    # HTML
+    .test('page', check("HTML.part \{ ul \{ li('a') }; a \{ href = '/'; text('b') } }"), [])
+    .test('wrong place', one("HTML.part \{ span \{ div('a') } }"), 'Cannot put div in span, which only takes phrasing content')
+    .test('misspelled element', one("HTML.part \{ dvi('a') }"), 'Unknown word dvi. Did you mean div?')
+    .test('misspelled attribute', one("HTML.part \{ a \{ hreff = 'x' } }").startsWith('a has no attribute hreff'), True)
+    .test('attribute value', one("HTML.part \{ button('a') \{ type = 'big' } }"), "type of button must be one of 'submit', 'reset', 'button', not 'big'")
+    .test('missing alt', one("HTML.part \{ img \{ src = 'a' } }"), "img needs alt. Use alt = '' if it's only there for looks")
+    .test('inside of a condition', one("HTML.part \{ p \{ 1 < 2 ? \{ div('a') } } }").startsWith('Cannot put div in p'), True)
 
-# CSS
-.test('style', check("ink := 'red'\ncard := CSS.style \{ color = ink; padding = [1.px, 2.em]; hover \{ gap = 0 } }"), [])
-.test('misspelled property', one("CSS.style \{ colr = 'red' }"), 'There is no property colr. Did you mean color?')
-.test('without a unit', one('CSS.style { width = 12 }'), 'width cannot be 12 without a unit. Use 12.px or another one')
-.test('property twice', one('CSS.style { gap = 1.px; gap = 2.px }'), 'gap is given twice')
-.test('misspelled value', one("CSS.style \{ display = 'gird' }"), 'display cannot be gird. Did you mean grid?')
-.test('variables are fine', check("tag := CSS.variable('--tag', 'red')\nCSS.style \{ color = 'var(--tag)' }"), [])
+    # CSS
+    .test('style', check("ink := 'red'\ncard := CSS.style \{ color = ink; padding = [1.px, 2.em]; hover \{ gap = 0 } }"), [])
+    .test('misspelled property', one("CSS.style \{ colr = 'red' }"), 'There is no property colr. Did you mean color?')
+    .test('without a unit', one('CSS.style { width = 12 }'), 'width cannot be 12 without a unit. Use 12.px or another one')
+    .test('property twice', one('CSS.style { gap = 1.px; gap = 2.px }'), 'gap is given twice')
+    .test('misspelled value', one("CSS.style \{ display = 'gird' }"), 'display cannot be gird. Did you mean grid?')
+    .test('variables are fine', check("tag := CSS.variable('--tag', 'red')\nCSS.style \{ color = 'var(--tag)' }"), [])
 
-# Calls that were started with ~
-load := "load := \{ n -> String | n }\ntea := ~load('tea')\n"
-.test('started calls', check(load ++ 'if (@tea.done?) { @tea.cancel }\nwriteLine(tea.size)\n[1].map { n | ~load(n) } .each { c | @c.done? }\nwriteLine(VirtualMachine~sleep(1), tea~at(0), 1 + 2 ~>toString)'), [])
-.test('result of a started call', check(load ++ 'tea.zork').at(0), '3: String has no zork')
-.test('arguments of a started call', one(load ++ '~load(1, 2)'), 'No case of load takes 2 arguments. It looks like load(n)')
-.test('unknown started call', one(load ++ '~laod(1)'), 'Unknown word laod. Did you mean load?')
-.test('misspelled question to a call', one(load ++ '@tea.cancle'), 'Nothing has a slot named cancle. Did you mean cancel?')
+    # Calls that were started with ~
+    load := "load := \{ n -> String | n }\ntea := ~load('tea')\n"
+    .test('started calls', check(load ++ 'if (@tea.done?) { @tea.cancel }\nwriteLine(tea.size)\n[1].map { n | ~load(n) } .each { c | @c.done? }\nwriteLine(VirtualMachine~sleep(1), tea~at(0), 1 + 2 ~>toString)'), [])
+    .test('result of a started call', check(load ++ 'tea.zork').at(0), '3: String has no zork')
+    .test('arguments of a started call', one(load ++ '~load(1, 2)'), 'No case of load takes 2 arguments. It looks like load(n)')
+    .test('unknown started call', one(load ++ '~laod(1)'), 'Unknown word laod. Did you mean load?')
+    .test('misspelled question to a call', one(load ++ '@tea.cancle'), 'Nothing has a slot named cancle. Did you mean cancel?')
 
-# Languages
-menu := "Menu := Language.new \{\n    menu := word \{ has(some(dish)) }\n    dish := word \{ name : String |\n        price : Number.from(0)\n        size : one_of('small', 'large') = 'small'\n    }\n}\n"
-.test('language', check(menu ++ "Menu.tree \{ dish('Soup') \{ price = 4 } }"), [])
-.test('misspelled word', check(menu ++ "Menu.tree \{ dsh('Soup') \{ price = 4 } }").at(0), '8: Unknown word dsh. Did you mean dish?')
-.test('misspelled setting', check(menu ++ "Menu.tree \{ dish('Soup') \{ prize = 4 } }").at(0), '8: dish has no prize. Did you mean price?')
-.test('setting value', one(menu ++ "Menu.tree \{ dish('Soup') \{ price = -4 } }"), 'price of dish must be a Number from 0, not -4')
-.test('missing setting', one(menu ++ "Menu.tree \{ dish('Soup') }"), 'dish needs price')
-.test('misspelled in a definition', one('Menu := Language.new { menu := word { has(some(dsh)) }; dish := word { name : String | } }'), 'Unknown word dsh. Did you mean dish?')
+    # Languages
+    menu := "Menu := Language.new \{\n    menu := word \{ has(some(dish)) }\n    dish := word \{ name : String |\n        price : Number.from(0)\n        size : one_of('small', 'large') = 'small'\n    }\n}\n"
+    .test('language', check(menu ++ "Menu.tree \{ dish('Soup') \{ price = 4 } }"), [])
+    .test('misspelled word', check(menu ++ "Menu.tree \{ dsh('Soup') \{ price = 4 } }").at(0), '8: Unknown word dsh. Did you mean dish?')
+    .test('misspelled setting', check(menu ++ "Menu.tree \{ dish('Soup') \{ prize = 4 } }").at(0), '8: dish has no prize. Did you mean price?')
+    .test('setting value', one(menu ++ "Menu.tree \{ dish('Soup') \{ price = -4 } }"), 'price of dish must be a Number from 0, not -4')
+    .test('missing setting', one(menu ++ "Menu.tree \{ dish('Soup') }"), 'dish needs price')
+    .test('misspelled in a definition', one('Menu := Language.new { menu := word { has(some(dsh)) }; dish := word { name : String | } }'), 'Unknown word dsh. Did you mean dish?')
 
-# Recorded programs
-.test('recorded', check("n := 0\non('tea') \{ n += 1; writeLine(n) }"), [])
-.test('older recordings', check("Buy := action \{ cost : Integer }\nformerly('Add') \{ old | old.cost := old.price; Buy }\nformerly('Log') \{ [] }\non(Buy) \{ b | writeLine(b.cost) }"), [])
-.test('no files there', one("on('tea') \{ File.new('a') }"), 'Unknown word File')
+    # Recorded programs
+    .test('recorded', check("n := 0\non('tea') \{ n += 1; writeLine(n) }"), [])
+    .test('older recordings', check("Buy := action \{ cost : Integer }\nformerly('Add') \{ old | old.cost := old.price; Buy }\nformerly('Log') \{ [] }\non(Buy) \{ b | writeLine(b.cost) }"), [])
+    .test('no files there', one("on('tea') \{ File.new('a') }"), 'Unknown word File')
 
-# The words are the ones that Replay gives a program
-recorded := { text | one("on('tea') \{ }\n" ++ text) }
-.test('every recording word', Mirror.of(Replay.words).names.reject { n | check("on('tea') \{ }\nf := \{ | " ++ n ++ " }").all? { m | !m.has?('Unknown word') } }, [])
-.test('word of a recording', recorded('randm(3)'), 'Unknown word randm. Did you mean random?')
-.test('argument of a recording word', recorded("every('a') \{ }"), "seconds in every must be a Number, not 'a'")
-.test('action of a recording word', recorded("on('cake', 5)"), "No case of on takes 'cake' and 5. It looks like on(name, action) or on(kind, action)")
-.test('request', recorded('fetch(5) { r | r }'), 'No case of fetch takes 5 and a Function. It looks like fetch(url, action), fetch(url), fetch(request, action) or fetch(request)')
-.test('reply', recorded("fetch('/tea') \{ r : Reply | writeLine(r.bod) }"), 'Reply has no bod')
-.test('result of a recording word', recorded("random(3) ++ 'a'"), '++ joins texts and lists, not numbers. Use + to add')
-.test('misspelled in a recorded block', recorded("fetch('/tea') \{ r | wrte(r) }"), 'Unknown word wrte. Did you mean write?')
-.test('changed recording words', check("on('tea') \{ }\nnow = 5\nwrite += \{ a : Integer, b : Integer | a + b }\nrandom = \{ | 4 }\nrandom() ++ 'a'"), [])
+    # The words are the ones that Replay gives a program
+    recorded := { text | one("on('tea') \{ }\n" ++ text) }
+    .test('every recording word', Mirror.of(Replay.words).names.reject { n | check("on('tea') \{ }\nf := \{ | " ++ n ++ " }").all? { m | !m.has?('Unknown word') } }, [])
+    .test('word of a recording', recorded('randm(3)'), 'Unknown word randm. Did you mean random?')
+    .test('argument of a recording word', recorded("every('a') \{ }"), "seconds in every must be a Number, not 'a'")
+    .test('action of a recording word', recorded("on('cake', 5)"), "No case of on takes 'cake' and 5. It looks like on(name, action) or on(kind, action)")
+    .test('request', recorded('fetch(5) { r | r }'), 'No case of fetch takes 5 and a Function. It looks like fetch(url, action), fetch(url), fetch(request, action) or fetch(request)')
+    .test('reply', recorded("fetch('/tea') \{ r : Reply | writeLine(r.bod) }"), 'Reply has no bod')
+    .test('result of a recording word', recorded("random(3) ++ 'a'"), '++ joins texts and lists, not numbers. Use + to add')
+    .test('misspelled in a recorded block', recorded("fetch('/tea') \{ r | wrte(r) }"), 'Unknown word wrte. Did you mean write?')
+    .test('changed recording words', check("on('tea') \{ }\nnow = 5\nwrite += \{ a : Integer, b : Integer | a + b }\nrandom = \{ | 4 }\nrandom() ++ 'a'"), [])
 
-# Problems that HTML can tell without a page
-.test('problem of an element', HTML.problem('span', 'div'), 'Cannot put div in span, which only takes phrasing content')
-.test('no problem', HTML.problem('div', 'span'), Nil)
-.test('problem of an attribute', HTML.problem('input', 'disabled', 'yes').nil?, False)
-.finish
+    # Problems that HTML can tell without a page
+    .test('problem of an element', HTML.problem('span', 'div'), 'Cannot put div in span, which only takes phrasing content')
+    .test('no problem', HTML.problem('div', 'span'), Nil)
+    .test('problem of an attribute', HTML.problem('input', 'disabled', 'yes').nil?, False)
+    .finish
 }

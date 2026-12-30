@@ -1,48 +1,48 @@
 include('tester.lk')
 Tester.new('On assign').do {
-attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
 
-seen := []
-words := { |
-    color := 'none'
-    _on_assign := { name, value | seen.push!(name ++ '=' ++ value.toString); value }
-    paint := { value | color = value }
-    SCOPE
-}
-all := words()
-run := { block | seen.clear!; Mirror.with(block, all); seen.join(' ') }
+    seen := []
+    words := { |
+        color := 'none'
+        _on_assign := { name, value | seen.push!(name ++ '=' ++ value.toString); value }
+        paint := { value | color = value }
+        SCOPE
+    }
+    all := words()
+    run := { block | seen.clear!; Mirror.with(block, all); seen.join(' ') }
 
-.test('a word', run { | color = 'red' }, 'color=red')
-.test('the word stays the same', all.color, 'none')
-.test('a name that is not defined', run { | size = 5 }, 'size=5')
-.test('in a block', run { | 1.to(2).each { i | color = i } }, 'color=1 color=2')
+    .test('a word', run { | color = 'red' }, 'color=red')
+    .test('the word stays the same', all.color, 'none')
+    .test('a name that is not defined', run { | size = 5 }, 'size=5')
+    .test('in a block', run { | 1.to(2).each { i | color = i } }, 'color=1 color=2')
 
-outside := 1
-.test('variables around it', run { | outside = 2; inside := 1; inside = 2 }, '')
-.test('they did change', outside, 2)
-.test('defining one with the same name', run { | color := 1; color = 2 }, '')
-.test('only for a name on its own', run { | SCOPE.other := 1 }, '')
-.test('the value', Mirror.with({ | [color = 7].at(0) }, all), 7)
-all.color = 'blue'
-.test('with a dot it is a variable like any other', all.color, 'blue')
+    outside := 1
+    .test('variables around it', run { | outside = 2; inside := 1; inside = 2 }, '')
+    .test('they did change', outside, 2)
+    .test('defining one with the same name', run { | color := 1; color = 2 }, '')
+    .test('only for a name on its own', run { | SCOPE.other := 1 }, '')
+    .test('the value', Mirror.with({ | [color = 7].at(0) }, all), 7)
+    all.color = 'blue'
+    .test('with a dot it is a variable like any other', all.color, 'blue')
 
-own := { | _on_assign := { name, value | missing = value }; SCOPE }
-.test('it does not get its own', attempt { Mirror.with({ | x_y = 1 }, own()) }, 'Cannot assign to undefined slot missing')
-.test('nothing without it', attempt { missing = 1 }, 'Cannot assign to undefined slot missing')
+    own := { | _on_assign := { name, value | missing = value }; SCOPE }
+    .test('it does not get its own', attempt { Mirror.with({ | x_y = 1 }, own()) }, 'Cannot assign to undefined slot missing')
+    .test('nothing without it', attempt { missing = 1 }, 'Cannot assign to undefined slot missing')
 
-# Declaring one
-declared := []
-declaring := { |
-    _on_define := { name, kind | own : Number = 1; declared.push!([name, kind]) }
-    _on_define += { name, kind, value | declared.push!([name, kind, value]) }
-    SCOPE
-}
-Mirror.with({ | a : Number; b : String = 'x'; c := 5 }, declaring())
-.test('with and without a value', declared, [['a', Number], ['b', String, 'x']])
-plain := 0
-inner := { | x : Number = 5; plain = x }
-Mirror.with({ | inner() }, declaring())
-.test('only for code in the block', plain, 5)
+    # Declaring one
+    declared := []
+    declaring := { |
+        _on_define := { name, kind | own : Number = 1; declared.push!([name, kind]) }
+        _on_define += { name, kind, value | declared.push!([name, kind, value]) }
+        SCOPE
+    }
+    Mirror.with({ | a : Number; b : String = 'x'; c := 5 }, declaring())
+    .test('with and without a value', declared, [['a', Number], ['b', String, 'x']])
+    plain := 0
+    inner := { | x : Number = 5; plain = x }
+    Mirror.with({ | inner() }, declaring())
+    .test('only for code in the block', plain, 5)
 
-.finish
+    .finish
 }

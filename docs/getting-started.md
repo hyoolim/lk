@@ -85,7 +85,7 @@ count > 2 ? 'many' ! 'few'     # => 'many'
 For blocks, `if` and `else` are easier to read:
 
 ```link
-if (count > 2) { writeLine('many') } else { writeLine('few') }
+if(count > 2) { writeLine('many') } else { writeLine('few') }
 ```
 
 Lists have the methods you'd expect, and blocks go after the arguments:

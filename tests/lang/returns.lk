@@ -2,143 +2,143 @@ include('tester.lk')
 
 # Leaving a function, starting it again and going around loops
 Tester.new('Returns').do {
-catch := { block | rescue { e | e.message }; block() }
+    catch := { block | rescue { e | e.message }; block() }
 
-# return
-early := { | return(1); 2 }
-.test('return', early, 1)
-empty := { | return; 2 }
-.test('return without a value', empty, Nil)
-several := { | rescue { e | e.message }; return(1, 2, 3); 4 }
-.test('return many', several, 'Cannot return more than one value, use a list for that')
-in_args := { | [1, return(5), 2]; 6 }
-.test('return in a list', in_args, 5)
-in_call := { | early(return(7)); 8 }
-.test('return in arguments', in_call, 7)
-in_operator := { | 1 + return(9); 10 }
-.test('return after an operator', in_operator, 9)
-in_side := { x | x ? { return('yes') } ! { return('no') }; 'neither' }
-.test('return in a side', [in_side(True), in_side(False)], ['yes', 'no'])
-in_if := { x | if(x) { return('yes') }; 'after' }
-.test('return in if', [in_if(True), in_if(False)], ['yes', 'after'])
-find := { list, wanted | list.each { v | v == wanted ? { return('found') } }; 'missing' }
-.test('return in each', [find([1, 2, 3], 2), find([1, 2, 3], 5)], ['found', 'missing'])
-pair := { rows | rows.each { row | row.each { v | v > 4 ? { return(v) } } }; Nil }
-.test('return in each inside of each', [pair([[1, 2], [3, 5], [6]]), pair([[1]])], [5, Nil])
-in_while := { n | i := 0; while(True) { i += 1; i == n ? { return(i * 10) } } }
-.test('return in while', in_while(3), 30)
-in_loop := { n | i := 0; loop { i += 1; i == n ? { return(i * 10) } }; 'never' }
-.test('return in loop', in_loop(3), 30)
-in_do := { | 5.do { return(SELF) }; 'after' }
-.test('return in do', catch(@in_do), 'Cannot return from inside of a value in a record or a do block')
-inner := { | { | return(1) }; 2 }
-.test('a block that never runs', inner, 2)
-one := { | two := { | return('inner') }; two(); 'outer' }
-.test('return only leaves the function it is written in', one, 'outer')
-through := { block | block(); 'not left' }
-leaves := { | through { return('left') }; 'after' }
-.test('a block leaves the function where it was written', leaves, 'left')
-.test('the function in between goes on working', through { 1 }, 'not left')
-deepest := { n | n == 0 ? { return('bottom') }; deepest(n - 1) ++ '.' }
-.test('return in a call inside of itself', deepest(3), 'bottom...')
-sorted := { list | list.sort { a, b | a == 0 ? { return('has 0') }; a <=> b }; 'sorted' }
-.test('return in sort', sorted([3, 0, 2, 1]), 'has 0')
-.test('sort after that', [3, 2, 1].sort, [1, 2, 3])
-.test('a list after returning out of it', [early, in_args, early], [1, 5, 1])
+    # return
+    early := { | return(1); 2 }
+    .test('return', early, 1)
+    empty := { | return; 2 }
+    .test('return without a value', empty, Nil)
+    several := { | rescue { e | e.message }; return(1, 2, 3); 4 }
+    .test('return many', several, 'Cannot return more than one value, use a list for that')
+    in_args := { | [1, return(5), 2]; 6 }
+    .test('return in a list', in_args, 5)
+    in_call := { | early(return(7)); 8 }
+    .test('return in arguments', in_call, 7)
+    in_operator := { | 1 + return(9); 10 }
+    .test('return after an operator', in_operator, 9)
+    in_side := { x | x ? { return('yes') } ! { return('no') }; 'neither' }
+    .test('return in a side', [in_side(True), in_side(False)], ['yes', 'no'])
+    in_if := { x | if(x) { return('yes') }; 'after' }
+    .test('return in if', [in_if(True), in_if(False)], ['yes', 'after'])
+    find := { list, wanted | list.each { v | v == wanted ? { return('found') } }; 'missing' }
+    .test('return in each', [find([1, 2, 3], 2), find([1, 2, 3], 5)], ['found', 'missing'])
+    pair := { rows | rows.each { row | row.each { v | v > 4 ? { return(v) } } }; Nil }
+    .test('return in each inside of each', [pair([[1, 2], [3, 5], [6]]), pair([[1]])], [5, Nil])
+    in_while := { n | i := 0; while(True) { i += 1; i == n ? { return(i * 10) } } }
+    .test('return in while', in_while(3), 30)
+    in_loop := { n | i := 0; loop { i += 1; i == n ? { return(i * 10) } }; 'never' }
+    .test('return in loop', in_loop(3), 30)
+    in_do := { | 5.do { return(SELF) }; 'after' }
+    .test('return in do', catch(@in_do), 'Cannot return from inside of a value in a record or a do block')
+    inner := { | { | return(1) }; 2 }
+    .test('a block that never runs', inner, 2)
+    one := { | two := { | return('inner') }; two(); 'outer' }
+    .test('return only leaves the function it is written in', one, 'outer')
+    through := { block | block(); 'not left' }
+    leaves := { | through { return('left') }; 'after' }
+    .test('a block leaves the function where it was written', leaves, 'left')
+    .test('the function in between goes on working', through { 1 }, 'not left')
+    deepest := { n | n == 0 ? { return('bottom') }; deepest(n - 1) ++ '.' }
+    .test('return in a call inside of itself', deepest(3), 'bottom...')
+    sorted := { list | list.sort { a, b | a == 0 ? { return('has 0') }; a <=> b }; 'sorted' }
+    .test('return in sort', sorted([3, 0, 2, 1]), 'has 0')
+    .test('sort after that', [3, 2, 1].sort, [1, 2, 3])
+    .test('a list after returning out of it', [early, in_args, early], [1, 5, 1])
 
-order := [ ]
-say := { n | order.push!(n); n }
-in_items := { | [say(1), [say(2), return('left'), say(3)], say(4)]; say(5) }
-.test('return drops what is not finished', [in_items, order], ['left', [1, 2]])
-in_operator_too := { | say(1) + return; say(6) }
-.test('return without a value after an operator', in_operator_too, Nil)
-in_block := { | [1, 2].map { v | [v, v == 2 ? { return('second') }] } }
-.test('return in a list in a block', in_block, 'second')
+    order := []
+    say := { n | order.push!(n); n }
+    in_items := { | [say(1), [say(2), return('left'), say(3)], say(4)]; say(5) }
+    .test('return drops what is not finished', [in_items, order], ['left', [1, 2]])
+    in_operator_too := { | say(1) + return; say(6) }
+    .test('return without a value after an operator', in_operator_too, Nil)
+    in_block := { | [1, 2].map { v | [v, v == 2 ? { return('second') }] } }
+    .test('return in a list in a block', in_block, 'second')
 
-# leave
-leave_in_list := { | [1, leave, 2]; 3 }
-.test('leave in a list', leave_in_list, Nil)
-leave_in_call := { | say(say(7), leave); 3 }
-.test('leave in arguments', leave_in_call, Nil)
-stops := { | leave; 1 }
-.test('leave', stops, Nil)
-skips := [ ]
-[1, 2, 3, 4].each { v | v % 2 == 0 ? { skips.push!(v) } ! { leave }; skips.push!(v * 10) }
-.test('leave only leaves its own block', skips, [10, 2, 20, 30, 4, 40])
+    # leave
+    leave_in_list := { | [1, leave, 2]; 3 }
+    .test('leave in a list', leave_in_list, Nil)
+    leave_in_call := { | say(say(7), leave); 3 }
+    .test('leave in arguments', leave_in_call, Nil)
+    stops := { | leave; 1 }
+    .test('leave', stops, Nil)
+    skips := []
+    [1, 2, 3, 4].each { v | v % 2 == 0 ? { skips.push!(v) } ! { leave }; skips.push!(v * 10) }
+    .test('leave only leaves its own block', skips, [10, 2, 20, 30, 4, 40])
 
-# redo starts the block again, with the variables it has
-tries := 0
-again := { | tries += 1; tries < 4 ? { 0 } ! { return(tries) }; redo }
-.test('redo', again, 4)
+    # redo starts the block again, with the variables it has
+    tries := 0
+    again := { | tries += 1; tries < 4 ? { 0 } ! { return(tries) }; redo }
+    .test('redo', again, 4)
 
-times := 0
-redo_in_list := { | times += 1; times == 3 ? { return(times) }; [1, redo, say(9)] }
-.test('redo in a list', redo_in_list, 3)
-times = 0
-.test('nothing after it ran', order.has?(9), False)
+    times := 0
+    redo_in_list := { | times += 1; times == 3 ? { return(times) }; [1, redo, say(9)] }
+    .test('redo in a list', redo_in_list, 3)
+    times = 0
+    .test('nothing after it ran', order.has?(9), False)
 
-# retry works out the arguments again
-asked := 0
-next := { | asked += 1; asked }
-Below5 := Number.from(0, 4)
-Below3 := Number.from(0, 2)
-until := { v | v }
-until += { v : Below5 | retry }
-.test('arguments are asked again', until(next), 5)
-.test('how often', asked, 5)
-again_with := { a, b | [a, b] }
-again_with += { a : Below3, b | retry }
-asked = 0
-.test('all of them', again_with(next, next), [3, 4])
-asked = 0
-in_list := { v | [v] }
-in_list += { v : Below3 | [1, retry, 2]; 5 }
-.test('retry in a list', in_list(next), [3])
-asked = 0
-.test('retry in arguments', [0, until(next), 9], [0, 5, 9])
+    # retry works out the arguments again
+    asked := 0
+    next := { | asked += 1; asked }
+    Below5 := Number.from(0, 4)
+    Below3 := Number.from(0, 2)
+    until := { v | v }
+    until += { v : Below5 | retry }
+    .test('arguments are asked again', until(next), 5)
+    .test('how often', asked, 5)
+    again_with := { a, b | [a, b] }
+    again_with += { a : Below3, b | retry }
+    asked = 0
+    .test('all of them', again_with(next, next), [3, 4])
+    asked = 0
+    in_list := { v | [v] }
+    in_list += { v : Below3 | [1, retry, 2]; 5 }
+    .test('retry in a list', in_list(next), [3])
+    asked = 0
+    .test('retry in arguments', [0, until(next), 9], [0, 5, 9])
 
-# Loops
-i := 0
-while(i < 5) { i += 1 }
-.test('while', i, 5)
-while(False) { i = 100 }
-.test('while that never runs', i, 5)
-i = 0
-loop { i += 1; i == 7 ? break }
-.test('break', i, 7)
-i = 0
-grid := [ ]
-loop {
-    j := 0
-    loop { j += 1; grid.push!(i * 10 + j); j == 2 ? break }
-    i += 1
-    i == 3 ? break
-}
-.test('break leaves the loop inside', grid, [1, 2, 11, 12, 21, 22])
-total := 0
-1.to(4).each { n | total += n }
-.test('each', total, 10)
-3.times { n | total += n }
-.test('times', total, 13)
-big := 0
-while(big < 20000) { big += 1 }
-.test('many times around', big, 20000)
-runs := 0
-result := [1, 2].map { v | runs += 1; v == 1 ? { leave }; v }
-.test('leave in a side only leaves that', result, [1, 2])
-.test('leave in map', [1, 2].map { v | leave; v }, [Nil, Nil])
-got := Nil
-once { rescue { e | got = e.message }; raise('x') }
-.test('rescue in once', got, 'x')
+    # Loops
+    i := 0
+    while(i < 5) { i += 1 }
+    .test('while', i, 5)
+    while(False) { i = 100 }
+    .test('while that never runs', i, 5)
+    i = 0
+    loop { i += 1; i == 7 ? break }
+    .test('break', i, 7)
+    i = 0
+    grid := []
+    loop {
+        j := 0
+        loop { j += 1; grid.push!(i * 10 + j); j == 2 ? break }
+        i += 1
+        i == 3 ? break
+    }
+    .test('break leaves the loop inside', grid, [1, 2, 11, 12, 21, 22])
+    total := 0
+    1.to(4).each { n | total += n }
+    .test('each', total, 10)
+    3.times { n | total += n }
+    .test('times', total, 13)
+    big := 0
+    while(big < 20000) { big += 1 }
+    .test('many times around', big, 20000)
+    runs := 0
+    result := [1, 2].map { v | runs += 1; v == 1 ? { leave }; v }
+    .test('leave in a side only leaves that', result, [1, 2])
+    .test('leave in map', [1, 2].map { v | leave; v }, [Nil, Nil])
+    got := Nil
+    once { rescue { e | got = e.message }; raise('x') }
+    .test('rescue in once', got, 'x')
 
-# Nothing before it becomes the value
-after_value := { | 5; return; 6 }
-.test('return without a value after another value', after_value, Nil)
-after_call := { | say(1); True ? { 7; return }; 8 }
-.test('in a side', after_call, Nil)
-in_each_too := { | [1, 2].each { x | x; return }; 8 }
-.test('in each', in_each_too, Nil)
-with_nothing := { | 5; return() }
-.test('with empty arguments', with_nothing, Nil)
-.finish
+    # Nothing before it becomes the value
+    after_value := { | 5; return; 6 }
+    .test('return without a value after another value', after_value, Nil)
+    after_call := { | say(1); True ? { 7; return }; 8 }
+    .test('in a side', after_call, Nil)
+    in_each_too := { | [1, 2].each { x | x; return }; 8 }
+    .test('in each', in_each_too, Nil)
+    with_nothing := { | 5; return() }
+    .test('with empty arguments', with_nothing, Nil)
+    .finish
 }

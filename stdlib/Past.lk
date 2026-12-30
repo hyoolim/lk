@@ -128,7 +128,7 @@ Past.extend {
         # The same, but only since the step with that number. What the
         # steps before it did stays. One more than there are is from now on
         result.from := { number : Integer |
-            if (!number.between?(0, plan.stop + 1)) {
+            if(!number.between?(0, plan.stop + 1)) {
                 raise('There are ' ++ plan.stop.toString ++ ' steps, so nothing starts from step ' ++ number.toString)
             }
             Past.since(source, plan, number)
@@ -151,7 +151,7 @@ Past.extend {
 
         # How it was after that many steps, or at that time
         result.at := { count : Integer |
-            if (!count.between?(0, plan.stop)) {
+            if(!count.between?(0, plan.stop)) {
                 raise('There are ' ++ plan.stop.toString ++ ' steps, so there is no step ' ++ count.toString)
             }
             make(plan.with { stop = count; until = Nil; is_before = False; has_end = False; edits = plan.edits.keep { e | e.at(0) <= count } })
@@ -178,7 +178,7 @@ Past.extend {
         result.problem := { | Past.problem(source, plan, outcome()) }
         result.compare := { other |
             theirs := other._retrieve('_parts')
-            if (theirs.nil?) { raise('A past can only be compared with another past') }
+            if(theirs.nil?) { raise('A past can only be compared with another past') }
             theirs = theirs()
             Past.compare(source, plan, theirs.source, theirs.plan)
         }
@@ -201,7 +201,7 @@ Past.extend {
 
     # The steps with the ones that were added
     .steps := { source, plan |
-        if (plan.added.size == 0) {
+        if(plan.added.size == 0) {
             source.steps
         } else {
             all := source.steps.at(0, plan.known + 1 - plan.added.size)
@@ -213,7 +213,7 @@ Past.extend {
     # The same, but as the code that's there now knows them
     .carried_steps := { source, plan |
         all := .steps(source, plan)
-        if (plan.is_fixed || (plan.edits.any? { e | e.at(1).nil?.not? })) {
+        if(plan.is_fixed || (plan.edits.any? { e | e.at(1).nil?.not? })) {
             done := .outcome(source, plan)
             all = all.map { s | s }
             done.carried.each { c | all.set!(c.at(0), c.at(1)) }
@@ -222,7 +222,7 @@ Past.extend {
     }
     .list_of_steps := { source, plan |
         all := .carried_steps(source, plan)
-        if (plan.stop == 0) {
+        if(plan.stop == 0) {
             []
         } else {
             1.to(plan.stop).map { i |
@@ -233,7 +233,7 @@ Past.extend {
     }
     .replace := { list, name, item |
         i := 0
-        while(i < list.size) { if (list.at(i).at(0) == name) { list.remove!(i) } else { i += 1 } }
+        while(i < list.size) { if(list.at(i).at(0) == name) { list.remove!(i) } else { i += 1 } }
         list.push!(item)
     }
 
@@ -244,7 +244,7 @@ Past.extend {
         actions := plan.actions.map { v | v }
         is_fixed := plan.is_fixed
         apply := { edit |
-            if (!edit.at(1).nil?) { code = edit.at(1); is_fixed = True; values.clear!; actions.clear! }
+            if(!edit.at(1).nil?) { code = edit.at(1); is_fixed = True; values.clear!; actions.clear! }
             edit.at(2).each { v | Past.replace(values, v.at(0), v) }
             edit.at(3).each { v | Past.replace(actions, v.at(0), v) }
         }
@@ -257,10 +257,10 @@ Past.extend {
         steps := .steps(source, plan)
         i := 1
         while(i <= number) {
-            plan.edits.each { e | if (e.at(0) == i) { result.apply(e) } }
-            if (i < number && (i <= plan.stop)) {
+            plan.edits.each { e | if(e.at(0) == i) { result.apply(e) } }
+            if(i < number && (i <= plan.stop)) {
                 s := steps.at(i)
-                if (s.kind == 'code' && (result.is_fixed.not?) && (s.is_skipped.not?) && (plan.skipped.has?(i).not?)) {
+                if(s.kind == 'code' && (result.is_fixed.not?) && (s.is_skipped.not?) && (plan.skipped.has?(i).not?)) {
                     result.code = Replay.whole_lines(s.block)
                 }
             }
@@ -271,7 +271,7 @@ Past.extend {
     .with_other_code := { plan, number, text |
         text = Replay.whole_lines(text)
         left := plan.edits.keep { e | e.at(0) < number }
-        if (number == 0) {
+        if(number == 0) {
             plan.with { code = text; values = []; actions = []; edits = []; is_fixed = True }
         } else {
             left.push!([number, text, [], []])
@@ -287,15 +287,15 @@ Past.extend {
         later := []
         edits := []
         plan.edits.each { e |
-            if (e.at(0) < number) {
+            if(e.at(0) < number) {
                 edits.push!(e)
-            } else if (e.at(0) == number) {
+            } else if(e.at(0) == number) {
                 mine = e
             } else {
                 later.push!([e.at(0), e.at(1), without(e.at(2), values), without(e.at(3), actions)])
             }
         }
-        if (number == 0) {
+        if(number == 0) {
             plan.with { values = without(plan.values, values) ++ values; actions = without(plan.actions, actions) ++ actions; edits = later }
         } else {
             edits.push!([
@@ -315,7 +315,7 @@ Past.extend {
             code = before.code; values = before.values; actions = before.actions
         }
         first := .outcome(source, start)
-        if (!first.error.nil?) { raise(.stopped_text(source, start, first)) }
+        if(!first.error.nil?) { raise(.stopped_text(source, start, first)) }
         names := first.names
         clicks := first.clicks
         doers := first.doers
@@ -324,19 +324,19 @@ Past.extend {
         steps := .steps(source, plan)
         words := { |
             _on_assign := { name, value |
-                if (!names.has?(name)) { raise(Past.no_name(source, names, name)) }
+                if(!names.has?(name)) { raise(Past.no_name(source, names, name)) }
                 key := Past.plain?(value) ? { Past.show(value) } ! { 'id ' ++ source.next_id }
                 Past.replace(values, name, [name, [Past.plain?(value) ? { Past.copy(value) } ! value], key])
                 value
             }
             on := { kind : Object, action : Function |
-                if (!Replay.action_type?(kind)) { raise('on needs the name of a click or a type made with action') }
-                if (!doers.has?(kind._CLASS)) { raise('There was no on(' ++ kind._CLASS ++ ')') }
+                if(!Replay.action_type?(kind)) { raise('on needs the name of a click or a type made with action') }
+                if(!doers.has?(kind._CLASS)) { raise('There was no on(' ++ kind._CLASS ++ ')') }
                 Past.replace(actions, kind._CLASS, [kind._CLASS, [action], source.next_id])
                 Nil
             }
             on += { name : String, action : Function |
-                if (!(clicks.has?(name) || (steps.any? { s | s.kind == 'click' && (Replay.split(s.name).at(0) == name || (s.name == name)) }))) {
+                if(!(clicks.has?(name) || (steps.any? { s | s.kind == 'click' && (Replay.split(s.name).at(0) == name || (s.name == name)) }))) {
                     raise("There was no on('" ++ name ++ "') and no click with that name")
                 }
                 Past.replace(actions, name, [name, [action], source.next_id])
@@ -349,8 +349,8 @@ Past.extend {
         # A name that isn't one of the words could change a variable of
         # the program that asks
         names.each { n |
-            if (!['on', '_on_assign'].has?(n)) {
-                if (first.values.at(n).nil?) {
+            if(!['on', '_on_assign'].has?(n)) {
+                if(first.values.at(n).nil?) {
                     Mirror.of(front).define(n, { args... | Past.read(source, start, first, n, args) })
                 } else {
                     Mirror.of(front).define(n, Past.copy(first.values.at(n).at(0)))
@@ -369,38 +369,38 @@ Past.extend {
         time := number > plan.stop ? end ! { steps.at(number).time }
         block := Nil
         step := Nil
-        if (what.is?(Function)) {
+        if(what.is?(Function)) {
             block = [what]
             step = Replay.step('run', 'a block', time)
-        } else if (what.is?(String)) {
+        } else if(what.is?(String)) {
             step = Replay.step('click', what, time)
         } else {
-            if (what.is?(Answer)) {
+            if(what.is?(Answer)) {
                 raise('Cannot add an Answer, since the program did not ask for it. Use suppose to say what a request gets')
             }
-            if (what.is?(Action)) {
+            if(what.is?(Action)) {
                 step = Replay.step('do', Replay.action_text(what), time)
             } else {
-                if (!what.is?(Past.Step)) {
+                if(!what.is?(Past.Step)) {
                     raise('add takes the name of a click, an Action, a block or a step from a past')
                 }
-                if (what.answer?) {
+                if(what.answer?) {
                     raise('Cannot add an Answer, since the program did not ask for it. Use suppose to say what a request gets')
                 }
-                if (number <= plan.stop) { raise('This step has a time of its own, so add it without from') }
+                if(number <= plan.stop) { raise('This step has a time of its own, so add it without from') }
                 time = what.time
-                if (time < steps.at(0).time) { raise('This step is from before the start') }
+                if(time < steps.at(0).time) { raise('This step is from before the start') }
                 step = Replay.step(what.kind, what.name, time)
                 Replay.code_lines(what.text).each { l | step.lines.push!(l) }
                 number = 1
                 while(number <= plan.stop ? { steps.at(number).time <= time } ! False) { number += 1 }
             }
         }
-        if (['click', 'do'].has?(step.kind)) { .check_click(source, plan, number, step.kind, step.name) }
+        if(['click', 'do'].has?(step.kind)) { .check_click(source, plan, number, step.kind, step.name) }
         made_with := .code_at(source, plan, number).code
         step.made_with = made_with
         id := block.nil? ? { Replay.step_text(step) ++ (made_with == source.code ? '' ! made_with) } ! { 'id ' ++ source.next_id }
-        same := plan.added.keep { a | a.at(3).startsWith(id) }.size
+        same := plan.added.keep { a | a.at(3).startsWith(id) } .size
         shift := { n, from | n >= from ? { n + 1 } ! n }
         added := plan.added.map { a | [shift(a.at(0), number), a.at(1), a.at(2), a.at(3)] }
         added.push!([number, step, block, id ++ '#' ++ same.toString])
@@ -418,17 +418,17 @@ Past.extend {
         })
         of := { names, actions | SCOPE }
         known := of(done.clicks, done.doers)
-        if (done.error.nil? && (done.gap.nil?)) {
-            if (kind == 'do') {
-                if (!done.doers.has?(Replay.word(name))) { raise(Replay.unknown_action(source.program, known, name)) }
-            } else if (!(done.clicks.has?(name) || (done.clicks.has?(Replay.split(name).at(0))))) {
+        if(done.error.nil? && (done.gap.nil?)) {
+            if(kind == 'do') {
+                if(!done.doers.has?(Replay.word(name))) { raise(Replay.unknown_action(source.program, known, name)) }
+            } else if(!(done.clicks.has?(name) || (done.clicks.has?(Replay.split(name).at(0))))) {
                 raise(Replay.unknown(source.program, known, name))
             }
         }
     }
     .leaving_out := { source, plan, which |
         name := which.is?(String) || (which.is?(Number)) ? which ! {
-            if (Replay.action_type?(which)) {
+            if(Replay.action_type?(which)) {
                 which._CLASS
             } else {
                 raise('without takes the name of a click, the number of a step or a type made with action')
@@ -438,24 +438,24 @@ Past.extend {
         found := False
         steps := .carried_steps(source, plan)
         before := .steps(source, plan)
-        if (plan.stop != 0) {
+        if(plan.stop != 0) {
             1.to(plan.stop).each { i |
                 s := steps.at(i)
-                if (which.is?(Number) && (i == which) && (s.kind == 'reply')) {
+                if(which.is?(Number) && (i == which) && (s.kind == 'reply')) {
                     raise('Step ' ++ i.toString ++ ' is an Answer, so it cannot be left out by itself. Leave out the step that asked for it')
                 }
-                fits := if (which.is?(Number)) {
+                fits := if(which.is?(Number)) {
                     i == which && (s.kind != 'reply')
                 } else {
                     Replay.named?(s, name) || (Replay.named?(before.at(i), name))
                 }
-                if (fits) {
+                if(fits) {
                     found = True
-                    if (!skipped.has?(i)) { skipped.push!(i) }
+                    if(!skipped.has?(i)) { skipped.push!(i) }
                 }
             }
         }
-        if (!found) {
+        if(!found) {
             raise('There was no ' ++ (which.is?(Number) ? 'step ' ! { which.is?(String) ? 'click ' ! '' }) ++ name.toCode.replace("'", which.is?(String) ? "'" ! ''))
         }
         plan.with { skipped = skipped.sort }
@@ -464,7 +464,7 @@ Past.extend {
         steps := .steps(source, plan)
         start := steps.at(0).time
         end := plan.until ||| steps.at(plan.stop).time
-        if (time < start || (time > end)) {
+        if(time < start || (time > end)) {
             raise('This past goes from ' ++ start.toString ++ ' to ' ++ end.toString ++ ', so ' ++ time.toString ++ ' is outside of it')
         }
         count := 0
@@ -491,7 +491,7 @@ Past.extend {
     .outcome := { source, plan |
         key := .key(plan)
         found := source.cache.at(key)
-        if (found.nil?) {
+        if(found.nil?) {
             found = .summary(.fresh(source, plan))
             source.cache.set!(key, found)
         }
@@ -517,15 +517,15 @@ Past.extend {
         values := Map.new
         names.each { n |
             v := [Mirror.of(done.session.program).get(n)]
-            if (Past.plain?(v.at(0))) { values.set!(n, [Past.copy(v.at(0))]) }
+            if(Past.plain?(v.at(0))) { values.set!(n, [Past.copy(v.at(0))]) }
         }
         done = Nil
         SCOPE
     }
     .fresh := { source, plan |
-        if (source.depth == 0) { source.runs = 0 }
+        if(source.depth == 0) { source.runs = 0 }
         source.runs += 1
-        if (source.runs > Past.Most) { raise('This past asks about its own past too many times') }
+        if(source.runs > Past.Most) { raise('This past asks about its own past too many times') }
         number_from := VirtualMachine._retrieve('number from')
         last_id := number_from(0)
         source.depth += 1
@@ -568,7 +568,7 @@ Past.extend {
         # anything about ends what can be known
         gaps := []
         gap := Nil
-        web := if (!source.access.nil?) {
+        web := if(!source.access.nil?) {
             recording := Past.recording(source, all)
             Replay.saved_web(recording) { request | gaps.push!(request); 0 - gaps.size }
         }
@@ -577,36 +577,36 @@ Past.extend {
             while(answered < gaps.size && (error.nil?) && (gap.nil?)) {
                 request := gaps.at(answered)
                 answered += 1
-                reply := if (plan.suppose.size != 0) {
+                reply := if(plan.suppose.size != 0) {
                     ask := plan.suppose.at(0).at(0)
                     ask(request)
                 }
-                if (reply.nil?) {
+                if(reply.nil?) {
                     gap = request
                 } else {
-                    if (!reply.is?(Web.Reply)) { raise('suppose needs a Web.Reply or Nil, not ' ++ Past.show(reply)) }
-                    if (answered > Past.Most) { raise('The changed program keeps asking for more') }
+                    if(!reply.is?(Web.Reply)) { raise('suppose needs a Web.Reply or Nil, not ' ++ Past.show(reply)) }
+                    if(answered > Past.Most) { raise('The changed program keeps asking for more') }
                     error = Replay.attempt { session.suppose(-answered, reply) }
                 }
             }
         }
         do_part := { i, name, block |
-            if (error.nil? && (gap.nil?)) {
-                if (source.depth == 1) { source.runs = 0 }
+            if(error.nil? && (gap.nil?)) {
+                if(source.depth == 1) { source.runs = 0 }
                 step = i
                 part = name
                 printed_before := printed.size
                 error = Replay.attempt(block)
                 fill_gaps()
-                if (!watch.nil?) { watch(i, name, session, printed.offset(printed_before)) }
+                if(!watch.nil?) { watch(i, name, session, printed.offset(printed_before)) }
             }
         }
         now := Past.code_of(plan)
         changes := Past.changes(source, plan, now)
         edit := { i |
-            if (plan.edits.size != 0) {
+            if(plan.edits.size != 0) {
                 plan.edits.each { e |
-                    if (e.at(0) == i) {
+                    if(e.at(0) == i) {
                         part = 'change'
                         now.apply(e)
                         session.rework(e.at(1) ||| session.code, Past.changes(source, plan, now))
@@ -620,7 +620,7 @@ Past.extend {
             }
         }
         do_step := { i |
-            if (i < all.size) {
+            if(i < all.size) {
                 s := all.at(i)
                 extra := plan.added.size == 0 ? Nil ! { plan.added.find { a | a.at(0) == i } }
                 do_part(i, 'timers') { | session.wait(s.time); edit(i) }
@@ -630,18 +630,18 @@ Past.extend {
 
                     # What a step that's left out would be only matters for its name
                     problem := is_skipped ? { Replay.attempt { now_is.set!(0, session.carry(s, recorded)) } } ! { now_is.set!(0, session.carry(s, recorded)); Nil }
-                    if (s.kind == 'code') { recorded = Replay.whole_lines(s.block) }
+                    if(s.kind == 'code') { recorded = Replay.whole_lines(s.block) }
                     was_dropped := s.is_skipped && (s.kind != 'code') && (s.refused.nil?)
                     is_left_out := now_is.at(0).nil? || was_dropped
-                    if (!is_left_out) { if (!(now_is.at(0) ~= s)) { s = now_is.at(0); carried.push!([i, s]) } }
+                    if(!is_left_out) { if(!(now_is.at(0) ~= s)) { s = now_is.at(0); carried.push!([i, s]) } }
                     is_gone := is_left_out ? False ! { s.kind == 'click' ? { session.knows?(s.name) .>not? } ! { s.kind == 'do' ? { session.knows_action?(s.name) .>not? } ! False } }
-                    if (is_gone) { missed.push!(i) }
+                    if(is_gone) { missed.push!(i) }
 
                     # What was refused may be fine with this code
                     is_refused := is_gone || is_left_out || is_skipped || (s.refused.nil?) || (plan.trying == i) ? False ! { Past.refused_at?(source, plan, i) }
-                    if (is_gone || is_left_out || is_skipped || is_refused || (s.kind == 'code' && (now.is_fixed || s.is_skipped))) {
+                    if(is_gone || is_left_out || is_skipped || is_refused || (s.kind == 'code' && (now.is_fixed || s.is_skipped))) {
                         session.skip(s, extra.nil?)
-                    } else if (extra.nil?) {
+                    } else if(extra.nil?) {
                         session.step(s)
                     } else {
                         session.extra(s, Past.number_of(plan, extra), extra.at(2))
@@ -650,11 +650,11 @@ Past.extend {
             }
         }
         finish := { |
-            if (!(plan.until.nil? && (plan.edits.any? { e | e.at(0) > plan.stop } .>not?))) {
+            if(!(plan.until.nil? && (plan.edits.any? { e | e.at(0) > plan.stop } .>not?))) {
                 do_part(plan.stop + 1, 'timers') { |
-                    if (!plan.until.nil?) { session.wait(plan.until, plan.is_before) }
+                    if(!plan.until.nil?) { session.wait(plan.until, plan.is_before) }
                     edit(plan.stop + 1)
-                    if (plan.has_end || (plan.edits.any? { e | e.at(0) > plan.stop })) { session.draw }
+                    if(plan.has_end || (plan.edits.any? { e | e.at(0) > plan.stop })) { session.draw }
                 }
             }
         }
@@ -685,7 +685,7 @@ Past.extend {
     # The rules that broke, with words for where that was
     .broken := { source, plan, done |
         result := done.broken.map { b | Past.broken_rule(b.rule, b.step, b.time, Past.where(source, plan, b.step, b.how)) }
-        if (plan.has_end && (.problem(source, plan, done).nil?)) {
+        if(plan.has_end && (.problem(source, plan, done).nil?)) {
             done.pending.each { n | result.push!(Past.broken_rule(n, plan.stop + 1, plan.until, Nil)) }
         }
         result
@@ -698,7 +698,7 @@ Past.extend {
     # Where the random numbers of an added step start. It only depends on
     # the time, and on how many there are at that time
     .number_of := { plan, extra |
-        before := plan.added.keep { a | a.at(0) < extra.at(0) && (a.at(1).time == extra.at(1).time) }.size
+        before := plan.added.keep { a | a.at(0) < extra.at(0) && (a.at(1).time == extra.at(1).time) } .size
         by_time := (extra.at(1).time * 1000).floor % 900000
         by_time + (before * 1000000)
     }
@@ -736,20 +736,20 @@ Past.extend {
         source.program ++ ' has no ' ++ name ++ '. It has: ' ++ (names.size == 0 ? 'none' ! { names.join(', ') })
     }
     .read := { source, plan, done, name, args |
-        if (!done.names.has?(name)) { raise(.no_name(source, done.names, name)) }
+        if(!done.names.has?(name)) { raise(.no_name(source, done.names, name)) }
         kept := done.values.at(name)
-        if (kept.nil?) {
+        if(kept.nil?) {
 
             # It could change what's in there, so it gets one of its own
             own := .fresh(source, plan)
             value := [Mirror.of(own.session.program).get(name)]
-            if (value.at(0).is?(Function) || (args.size > 0)) {
+            if(value.at(0).is?(Function) || (args.size > 0)) {
                 f := value.at(0)
                 f(*args)
             } else {
                 value.at(0)
             }
-        } else if (args.size == 0) {
+        } else if(args.size == 0) {
             Past.copy(kept.at(0))
         } else {
             f := kept.at(0)
@@ -758,7 +758,7 @@ Past.extend {
     }
     .where := { source, plan, i, part |
         steps := .steps(source, plan)
-        if (i > plan.stop) {
+        if(i > plan.stop) {
             part == 'change' ? 'the change at the end' ! 'the end'
         } else {
             text := Replay.where(steps.at(i), i, steps.size - 1)
@@ -769,11 +769,11 @@ Past.extend {
 
     # A request that's never answered only matters for what comes later
     .problem := { source, plan, done |
-        if (!done.error.nil?) {
+        if(!done.error.nil?) {
             .stopped_text(source, plan, done)
         } else {
             is_last := done.step == plan.stop && (done.part == 'step') && (plan.until.nil?) || (done.step > plan.stop)
-            if (!(done.gap.nil? || is_last)) {
+            if(!(done.gap.nil? || is_last)) {
                 'After ' ++ .where(source, plan, done.step, done.part) ++ ' nobody knows, since it asks for ' ++ Web.request_line(done.gap) ++
                     ', and there is no saved reply for that'
             }
@@ -781,7 +781,7 @@ Past.extend {
     }
     .check_readable := { source, plan, done, name |
         problem := .problem(source, plan, done)
-        if (!problem.nil?) {
+        if(!problem.nil?) {
             last := done.error.nil? && (done.part == 'step') ? { done.step } ! { done.step - 1 }
             raise('Cannot tell what ' ++ name ++ ' is. ' ++ problem ++ (done.error.nil? ? '. Use suppose to say what it gets' ! '') ++
                 (last < 0 ? '' ! { (done.error.nil? ? ', or' ! '. Use') ++ ' at(' ++ last.toString ++ ') for how it was before that' }))
@@ -791,13 +791,13 @@ Past.extend {
     # Lists, maps and records are copied with everything in them. Others
     # can have anything inside, so they come from a run of their own
     .plain? := { value |
-        if (value.nil? || (value.is?(Number)) || (value.is?(String)) || (value.is?(Boolean)) || (value.is?(Character))) {
+        if(value.nil? || (value.is?(Number)) || (value.is?(String)) || (value.is?(Boolean)) || (value.is?(Character))) {
             True
-        } else if (.instance?(value, List)) {
+        } else if(.instance?(value, List)) {
             value.all? { v | Past.plain?(v) }
-        } else if (.instance?(value, Map)) {
+        } else if(.instance?(value, Map)) {
             value.values.all? { v | Past.plain?(v) }
-        } else if (.record?(value)) {
+        } else if(.record?(value)) {
             value._fields.all? { n | Past.plain?(value._retrieve(n)) }
         } else {
             False
@@ -806,15 +806,15 @@ Past.extend {
     .instance? := { value, kind | value.is?(Function) || (value.is?(Scope)) ? False ! { value.is?(kind) } }
     .record? := { value | .instance?(value, Record) ? { value._type?.not? } ! False }
     .copy := { value |
-        if (value.is?(Function) || (value.is?(Scope)) || (value.nil?)) {
+        if(value.is?(Function) || (value.is?(Scope)) || (value.nil?)) {
             value
-        } else if (value.is?(String)) {
+        } else if(value.is?(String)) {
             value.clone
-        } else if (value.is?(List)) {
+        } else if(value.is?(List)) {
             value.map { v | Past.copy(v) }
-        } else if (value.is?(Map)) {
+        } else if(value.is?(Map)) {
             .copy_map(value)
-        } else if (.record?(value)) {
+        } else if(.record?(value)) {
             .copy_record(value)
         } else {
             value
@@ -845,24 +845,24 @@ Past.extend {
     .show_slowly := { value, depth |
         inside := { v | Past.show(v, depth + 1) }
         fields := { names, of | names.map { n | n ++ ' = ' ++ inside(of(n)) } .>join(', ') }
-        if (depth > 8) {
+        if(depth > 8) {
             '...'
-        } else if (value.is?(Function)) {
+        } else if(value.is?(Function)) {
             'a function'
-        } else if (value.is?(Scope)) {
+        } else if(value.is?(Scope)) {
             m := Mirror.of(value)
             '{ ' ++ fields(m.names.sort) { n | m.get(n) } ++ ' }'
-        } else if (value.is?(String)) {
+        } else if(value.is?(String)) {
             "'" ++ value ++ "'"
-        } else if (.instance?(value, List)) {
+        } else if(.instance?(value, List)) {
             '[' ++ (value.map { v | inside(v) } .>join(', ')) ++ ']'
-        } else if (.instance?(value, Map)) {
+        } else if(.instance?(value, Map)) {
             '{ ' ++ (.sorted_keys(value).map { k | (k.is?(String) ? k ! { inside(k) }) ++ ' = ' ++ inside(value.at(k)) } .>join(', ')) ++ ' }'
-        } else if (.record?(value)) {
+        } else if(.record?(value)) {
             value.parent._CLASS ++ ' { ' ++ fields(value._fields) { n | value._retrieve(n) } ++ ' }'
-        } else if (.instance?(value, Set)) {
+        } else if(.instance?(value, Set)) {
             'Set.new(' ++ Past.show(value.toList, depth) ++ ')'
-        } else if (.plain?(value)) {
+        } else if(.plain?(value)) {
             value.toString
         } else {
             value._CLASS
@@ -871,14 +871,14 @@ Past.extend {
     .title := { source, plan |
         parts := ['The past of ' ++ source.program]
         changed := { code, values, actions, since |
-            if (!code.nil?) { parts.push!('with other code' ++ since) }
+            if(!code.nil?) { parts.push!('with other code' ++ since) }
             values.each { v | parts.push!('with ' ++ v.at(0) ++ ' = ' ++ Past.show(v.at(1).at(0)) ++ since) }
             actions.each { v | parts.push!("with another on('" ++ v.at(0) ++ "')" ++ since) }
         }
         changed(plan.code == source.code ? Nil ! { plan.code }, plan.values, plan.actions, '')
         plan.edits.each { e | changed(e.at(1), e.at(2), e.at(3), e.at(0) > plan.stop ? ' from now on' ! { ' from step ' ++ e.at(0).toString }) }
         plan.added.each { a |
-            if (a.at(0) <= plan.stop) {
+            if(a.at(0) <= plan.stop) {
                 parts.push!('with ' ++ Past.where(source, plan, a.at(0), 'step') ++ ' added')
             }
         }
@@ -895,14 +895,14 @@ Past.extend {
         added := { p | p.added.keep { a | a.at(0) <= p.stop } .>size }
         count := plan.stop - added(plan)
         same_steps := count == (other_plan.stop - added(other_plan))
-        if (same_steps && (source ~= other_source .>not?)) {
+        if(same_steps && (source ~= other_source .>not?)) {
             0.to(count).each { i |
-                if (Replay.step_text(source.steps.at(i)) != Replay.step_text(other_source.steps.at(i))) {
+                if(Replay.step_text(source.steps.at(i)) != Replay.step_text(other_source.steps.at(i))) {
                     same_steps = False
                 }
             }
         }
-        if (!same_steps) { raise('These two do not have the same steps, so there is nothing to compare them by') }
+        if(!same_steps) { raise('These two do not have the same steps, so there is nothing to compare them by') }
         .compare_traces(source, plan, .trace(source, plan), other_source, other_plan, .trace(other_source, other_plan))
     }
     .compare_traces := { source, plan, mine, other_source, other_plan, theirs |
@@ -917,18 +917,18 @@ Past.extend {
         0.to(mine.frames.size - 1).each { i |
             frame := mine.frames.at(i)
             j := places.at(frame.id)
-            if (j.nil?) {
-                if (frame.is_added && (frame.part == 'step')) {
+            if(j.nil?) {
+                if(frame.is_added && (frame.part == 'step')) {
                     alone.push!('Only here: ' ++ Past.where(source, plan, frame.step, 'step'))
                 }
             } else {
                 shared.set!(frame.id, True)
                 found := Past.difference(source, plan, mine.frames, theirs.frames, i, j, given)
-                if (!found.nil?) { differences.push!(found) }
+                if(!found.nil?) { differences.push!(found) }
             }
         }
         theirs.frames.each { f |
-            if (f.is_added && (f.part == 'step') && (shared.at(f.id).nil?)) {
+            if(f.is_added && (f.part == 'step') && (shared.at(f.id).nil?)) {
                 alone.push!('Only in the other one: ' ++ Past.where(other_source, other_plan, f.step, 'step'))
             }
         }
@@ -940,16 +940,16 @@ Past.extend {
         result := plan.values.map { v | ['start step', v.at(0)] }
         plan.edits.each { e |
             frame := trace.frames.find { f | f.step == e.at(0) && (f.part == 'timers') }
-            if (!frame.nil?) { e.at(2).each { v | result.push!([frame.id, v.at(0)]) } }
+            if(!frame.nil?) { e.at(2).each { v | result.push!([frame.id, v.at(0)]) } }
         }
         result
     }
 
     # What a step is called in another past of the same session
     .id_of := { plan, step |
-        if (step == 0) {
+        if(step == 0) {
             'start'
-        } else if (step > plan.stop) {
+        } else if(step > plan.stop) {
             'end'
         } else {
             extra := plan.added.find { a | a.at(0) == step }
@@ -969,13 +969,13 @@ Past.extend {
         last := Map.new
         see := { step, part, session, printed |
             values := Map.new
-            if (!(session.nil? || (with_values.not?))) {
+            if(!(session.nil? || (with_values.not?))) {
                 m := Mirror.of(session.program)
                 m.names.each { n |
-                    if (!(m.get(n).is?(Function) || (Past.type?(m.get(n))))) {
+                    if(!(m.get(n).is?(Function) || (Past.type?(m.get(n))))) {
                         before := last.at(n)
                         is_same := before.nil? ? False ! { before.text == Past.show(m.get(n)) }
-                        if (!is_same) { before = Past.seen(m.get(n)) }
+                        if(!is_same) { before = Past.seen(m.get(n)) }
                         values.set!(n, before)
                     }
                 }
@@ -1027,18 +1027,18 @@ Past.extend {
         kind := 'became'
         text := after.text
         amount := Nil
-        if (!before.nil?) {
-            if (before.text == after.text) {
+        if(!before.nil?) {
+            if(before.text == after.text) {
                 kind = 'stayed the same'
                 text = ''
             } else {
-                if (!(before.number.nil? || (after.number.nil?))) {
+                if(!(before.number.nil? || (after.number.nil?))) {
                     amount = after.number - before.number
                     kind = amount < 0 ? 'went down by' ! 'went up by'
                     text = Past.round(amount.abs)
                 }
-                if (!(before.items.nil? || (after.items.nil?))) {
-                    if (after.items.size > before.items.size && (after.items.startsWith(before.items))) {
+                if(!(before.items.nil? || (after.items.nil?))) {
+                    if(after.items.size > before.items.size && (after.items.startsWith(before.items))) {
                         kind = 'got'
 
                         # Both are in brackets, and the new ones have a comma in front if there were others
@@ -1053,7 +1053,7 @@ Past.extend {
     }
     .round := { number | n := (number * 1000000000).round / 1000000000; n == n.floor ? { n.floor.toString } ! { n.toString } }
     .same_effect? := { a, b |
-        if (a.amount.nil? || (b.amount.nil?)) {
+        if(a.amount.nil? || (b.amount.nil?)) {
             a.words == b.words
         } else {
             size := a.amount.abs > b.amount.abs ? { a.amount.abs } ! { b.amount.abs }
@@ -1072,15 +1072,15 @@ Past.extend {
             b := other.values.at(name)
 
             # What was changed on purpose is no news
-            if (!given.any? { g | g.at(0) == now.id && (g.at(1) == name) }) {
+            if(!given.any? { g | g.at(0) == now.id && (g.at(1) == name) }) {
                 before := i == 0 ? Nil ! { mine.at(i - 1).values.at(name) }
                 before_other := j == 0 ? Nil ! { theirs.at(j - 1).values.at(name) }
                 did := Past.effect(before, a)
                 did_other := Past.effect(before_other, b)
-                if (!Past.same_effect?(did, did_other)) { changes.push!(Past.change(name, did.words, did_other.words)) }
+                if(!Past.same_effect?(did, did_other)) { changes.push!(Past.change(name, did.words, did_other.words)) }
             }
         }
-        if (!(changes.size == 0 && (now.printed == other.printed))) {
+        if(!(changes.size == 0 && (now.printed == other.printed))) {
             is_change := now.part == 'timers' && (plan.edits.any? { e | e.at(0) == now.step } || (given.any? { g | g.at(0) == now.id }))
             Past.step_difference(now.step, Past.where(source, plan, now.step, is_change ? 'change' ! { now.part }), changes, now.printed, other.printed)
         }
@@ -1092,7 +1092,7 @@ Past.extend {
     .step_difference := { step, where, changes, printed, printed_before |
         only_printed? := { | changes.size == 0 }
         toString := { |
-            where ++ '. ' ++ (if (changes.size > 0) {
+            where ++ '. ' ++ (if(changes.size > 0) {
                 changes.map { c | c.toString } .>join('. ')
             } else {
                 line := { text | text.size == 0 ? 'nothing' ! { "'" ++ text.trim ++ "'" } }
@@ -1110,12 +1110,12 @@ Past.extend {
         broken_before := .broken(theirs.source, other_plan, theirs.done)
         rules := .compare_rules(broken, broken_before)
         ends := []
-        if (problem.nil? && (problem_before.nil?)) {
+        if(problem.nil? && (problem_before.nil?)) {
             last := mine.frames.last.values
             last_other := theirs.frames.last.values
             last.keys.sort.each { n |
-                if (!(last_other.at(n).nil? || (given.has?(n)))) {
-                    if (last.at(n).text != last_other.at(n).text) {
+                if(!(last_other.at(n).nil? || (given.has?(n)))) {
+                    if(last.at(n).text != last_other.at(n).text) {
                         ends.push!(Past.ending(n, last.at(n).text, last_other.at(n).text))
                     }
                 }
@@ -1132,15 +1132,15 @@ Past.extend {
         lines := []
         first := { list, rule | list.find { b | b.rule == rule } }
         names := []
-        (now ++ before).each { b | if (!names.has?(b.rule)) { names.push!(b.rule) } }
+        (now ++ before).each { b | if(!names.has?(b.rule)) { names.push!(b.rule) } }
         names.each { rule |
             a := first(now, rule)
             b := first(before, rule)
-            if (a.nil?) {
+            if(a.nil?) {
                 lines.push!('No longer broken: ' ++ rule)
-            } else if (b.nil?) {
+            } else if(b.nil?) {
                 lines.push!('Broken rule: ' ++ a.toString)
-            } else if (a.step != b.step) {
+            } else if(a.step != b.step) {
                 lines.push!('Broken rule: ' ++ a.toString ++ '. Before, it was ' ++ b.toString)
             }
         }
@@ -1152,22 +1152,22 @@ Past.extend {
     }
     .comparison_text := { source, c |
         lines := []
-        if (c.same?) {
+        if(c.same?) {
             lines.push!('Everything is the same')
         } else {
             c.alone.each { a | lines.push!(a) }
             c.rules.each { r | lines.push!(r) }
-            if (!c.first.nil?) { lines.push!('The first difference is at ' ++ c.first.toString) }
+            if(!c.first.nil?) { lines.push!('The first difference is at ' ++ c.first.toString) }
             others := c.steps.size == 0 ? 0 ! { c.steps.rest.reject { s | s.only_printed? } .>size }
             only_printed := c.steps.size == 0 ? 0 ! { c.steps.rest.size - others }
-            if (others != 0) { lines.push!(others.toString ++ ' more did something else') }
-            if (only_printed != 0) {
+            if(others != 0) { lines.push!(others.toString ++ ' more did something else') }
+            if(only_printed != 0) {
                 lines.push!(only_printed.toString ++ ' more did the same, but printed something else')
             }
             c.missed.each { n | lines.push!('Nothing listens to ' ++ Past.where(source, c.plan, n, 'step') ++ ' anymore') }
-            if (c.ends.size != 0) { lines.push!('In the end ' ++ (c.ends.map { e | e.toString } .>join('; '))) }
-            if (!c.problem.nil?) { lines.push!(c.problem) }
-            if (!c.problem_before.nil?) { lines.push!('Before: ' ++ c.problem_before) }
+            if(c.ends.size != 0) { lines.push!('In the end ' ++ (c.ends.map { e | e.toString } .>join('; '))) }
+            if(!c.problem.nil?) { lines.push!(c.problem) }
+            if(!c.problem_before.nil?) { lines.push!('Before: ' ++ c.problem_before) }
         }
         lines.join(Newline)
     }

@@ -28,3 +28,5 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 `make validators PRESET=release` makes random pages and compares what Link says about them with [html-validate](https://html-validate.org) and [markuplint](https://markuplint.dev). It needs Node, and isn't one of the tests either. `SEED=2 COUNT=20000` tries others. When they disagree, look it up in the standard. If Link is right, add it to `tests/standard/validators/known.mjs` with the reason.
 
 To run a file: `./build/debug/lk -l stdlib <file.lk>` (`-l stdlib` loads the standard library)
+
+Format changed `.lk` files with `./build/debug/lk -l stdlib format <file.lk>`, see [Formatting](../docs/format.md). Leave out `stdlib/css-from-mdn.lk`, which is never changed by hand.

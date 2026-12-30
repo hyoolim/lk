@@ -297,7 +297,7 @@ either(1 > 2) { 'one' } othrwise { 'two' }          # Error: either has no othrw
 
 - The word stands for a comma, and has to be on the same line as the `}` before it.
 - It also helps to pick the [case](#cases), so `try { ... } catch { ... }` and `try { ... } finally { ... }` can be two cases of a `try` that you write.
-- After a word, a call with a block of its own only runs if the function runs it, as in `else if (x) { ... }`. It gets the words that follow.
+- After a word, a call with a block of its own only runs if the function runs it, as in `else if(x) { ... }`. It gets the words that follow.
 - If you rename such an argument, change the calls with that word too.
 
 ## Cases
@@ -354,9 +354,9 @@ For longer blocks, there's `if` and `else`:
 
 ```link
 size := { n |
-    if (n > 10) {
+    if(n > 10) {
         'big'
-    } else if (n > 5) {
+    } else if(n > 5) {
         'medium'
     } else {
         'small'

@@ -384,9 +384,9 @@ lk format shop.lk
 ```
 x > 0 ? 'positive' ! 'non-positive'
 
-if (x > 0) {
+if(x > 0) {
     writeLine('positive')
-} else if (x == 0) {
+} else if(x == 0) {
     writeLine('zero')
 } else {
     writeLine('negative')

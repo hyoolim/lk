@@ -1,66 +1,66 @@
 include('tester.lk')
 Tester.new('Lookup').do {
 
-# The same code has to find names again after a scope changes
-outer := { hue | SCOPE }
-inner := { | show := { | hue }; SCOPE }
-scope := inner()
-seen := [ ]
-look := { | seen.push!(scope.show) }
-hue := 'top'
-look()
-Mirror.of(scope).parent = outer('first')
-look()
-Mirror.of(scope).parent = outer('second')
-look()
-Mirror.of(scope).define('hue', 'own')
-look()
-Mirror.of(scope).set('hue', 'changed')
-look()
-Mirror.of(scope).freeze
-look()
-.test('the same code in a scope that changes', seen, ['top', 'first', 'second', 'own', 'changed', 'changed'])
+    # The same code has to find names again after a scope changes
+    outer := { hue | SCOPE }
+    inner := { | show := { | hue }; SCOPE }
+    scope := inner()
+    seen := []
+    look := { | seen.push!(scope.show) }
+    hue := 'top'
+    look()
+    Mirror.of(scope).parent = outer('first')
+    look()
+    Mirror.of(scope).parent = outer('second')
+    look()
+    Mirror.of(scope).define('hue', 'own')
+    look()
+    Mirror.of(scope).set('hue', 'changed')
+    look()
+    Mirror.of(scope).freeze
+    look()
+    .test('the same code in a scope that changes', seen, ['top', 'first', 'second', 'own', 'changed', 'changed'])
 
-# A name closer by takes over, also for functions of types
-Animal := Object.with { .sound := { | 'none' } }
-Dog := Animal.with { }
-dog := Dog.new
-heard := [ ]
-3.times { i |
-    heard.push!(dog.sound)
-    i == 0 ? { Dog.extend { .sound := { | 'woof' } } }
-    i == 1 ? { dog.extend { .sound := { | 'mine' } } }
-}
-.test('the same call after its type changes', heard, ['none', 'woof', 'mine'])
+    # A name closer by takes over, also for functions of types
+    Animal := Object.with { .sound := { | 'none' } }
+    Dog := Animal.with { }
+    dog := Dog.new
+    heard := []
+    3.times { i |
+        heard.push!(dog.sound)
+        i == 0 ? { Dog.extend { .sound := { | 'woof' } } }
+        i == 1 ? { dog.extend { .sound := { | 'mine' } } }
+    }
+    .test('the same call after its type changes', heard, ['none', 'woof', 'mine'])
 
-# Text that changes is another key
-key := 'ab'
-map := Map.new
-map.set!(key, 1)
-.test('key', map.at(key), 1)
-key ++= 'c'
-.test('longer key', map.has?(key), False)
-map.set!(key, 2)
-key.set!(0, 0cz)
-.test('changed letter', map.has?(key), False)
-key.set!(0, 0ca)
-.test('changed back', map.at(key), 2)
-key.swap!(0, 1)
-.test('swapped', map.has?(key), False)
-.test('reversed', map.has?(key.reverse), False)
-key.swap!(0, 1)
-.test('part of it', map.at(key.limit(2)), 1)
-.test('part of longer text', map.at('xabx'.slice(1, 2)), 1)
-key.reverse!
-.test('reversed in place', map.has?(key), False)
+    # Text that changes is another key
+    key := 'ab'
+    map := Map.new
+    map.set!(key, 1)
+    .test('key', map.at(key), 1)
+    key ++= 'c'
+    .test('longer key', map.has?(key), False)
+    map.set!(key, 2)
+    key.set!(0, 0cz)
+    .test('changed letter', map.has?(key), False)
+    key.set!(0, 0ca)
+    .test('changed back', map.at(key), 2)
+    key.swap!(0, 1)
+    .test('swapped', map.has?(key), False)
+    .test('reversed', map.has?(key.reverse), False)
+    key.swap!(0, 1)
+    .test('part of it', map.at(key.limit(2)), 1)
+    .test('part of longer text', map.at('xabx'.slice(1, 2)), 1)
+    key.reverse!
+    .test('reversed in place', map.has?(key), False)
 
-# Copies share memory until one of them changes
-list := [1, 2, 3]
-copy := list.clone
-copy.swap!(0, -1)
-.test('swap', copy, [3, 2, 1])
-.test('swap leaves the other alone', list, [1, 2, 3])
-missing := { | rescue { e | e.message }; list.swap!(0, 3) }
-.test('swap something missing', missing(), "Cannot swap an item that isn't there")
-.finish
+    # Copies share memory until one of them changes
+    list := [1, 2, 3]
+    copy := list.clone
+    copy.swap!(0, -1)
+    .test('swap', copy, [3, 2, 1])
+    .test('swap leaves the other alone', list, [1, 2, 3])
+    missing := { | rescue { e | e.message }; list.swap!(0, 3) }
+    .test('swap something missing', missing(), "Cannot swap an item that isn't there")
+    .finish
 }

@@ -1,162 +1,161 @@
 include('tester.lk')
 Tester.new('Number').do {
+    .test('1 + 2', 1 + 2, 3)
+    .test('1 + 2 * 3', 1 + 2 * 3, 7)
+    .test('(1 + 2) * 3', (1 + 2) * 3, 9)
+    .test('1 + 2.1', 1 + 2.1, 3.1)
+    .test('1.1 + 2', 1.1 + 2, 3.1)
+    .test('1.1 + 2.1', 1.1 + 2.1, 3.2)
+    .test('- - 5', - -5, 5)
+    .test('123.456 * 123.456', 123.456 * 123.456, 15241.383936)
+    .test('1 < 1', 1 < 1, False)
+    .test('1 == 1', 1 == 1, True)
+    .test('1 > 1', 1 > 1, False)
+    .test('1 < 1.0', 1 < 1.0, False)
+    .test('1 == 1.0', 1 == 1.0, True)
+    .test('1 > 1.0', 1 > 1.0, False)
+    .test('floor #1', 1.1.floor, 1)
+    .test('floor #2', -1.1.floor, -2)
+    .test('floor #3', -1.0.floor, -1)
+    .test('ceil #1', 1.1.ceil, 2)
+    .test('ceil #2', -1.1.ceil, -1)
+    .test('ceil #3', -1.0.ceil, -1)
+    .test('round #1', 1.1.round, 1)
+    .test('round #2', -1.1.round, -1)
+    .test('round #3', -1.6.round, -2)
 
-.test('1 + 2', 1 + 2, 3)
-.test('1 + 2 * 3', 1 + 2 * 3, 7)
-.test('(1 + 2) * 3', (1 + 2) * 3, 9)
-.test('1 + 2.1', 1 + 2.1, 3.1)
-.test('1.1 + 2', 1.1 + 2, 3.1)
-.test('1.1 + 2.1', 1.1 + 2.1, 3.2)
-.test('- - 5', - - 5, 5)
-.test('123.456 * 123.456', 123.456 * 123.456, 15241.383936)
-.test('1 < 1', 1 < 1, False)
-.test('1 == 1', 1 == 1, True)
-.test('1 > 1', 1 > 1, False)
-.test('1 < 1.0', 1 < 1.0, False)
-.test('1 == 1.0', 1 == 1.0, True)
-.test('1 > 1.0', 1 > 1.0, False)
-.test('floor #1', 1.1.floor, 1)
-.test('floor #2', -1.1.floor, -2)
-.test('floor #3', -1.0.floor, -1)
-.test('ceil #1', 1.1.ceil, 2)
-.test('ceil #2', -1.1.ceil, -1)
-.test('ceil #3', -1.0.ceil, -1)
-.test('round #1', 1.1.round, 1)
-.test('round #2', -1.1.round, -1)
-.test('round #3', -1.6.round, -2)
+    # Kinds
+    kind := { n : Integer | 'whole' }
+    kind += { n : Float | 'fraction' }
+    .test('5', kind(5), 'whole')
+    .test('5.0', kind(5.0), 'fraction')
+    .test('mixing', kind(1 + 1.0), 'fraction')
+    .test('/ is always a Float', kind(6 / 2), 'fraction')
+    .test('// keeps the kind #1', kind(7 // 2), 'whole')
+    .test('// keeps the kind #2', kind(7.0 // 2), 'fraction')
+    .test('rounding is always an Integer', kind(2.5.round), 'whole')
+    .test('Number is either #1', 5.is?(Number), True)
+    .test('Number is either #2', 5.0.is?(Number), True)
+    kind += { n : 0 | 'zero' }
+    .test('0 matches 0.0', kind(0.0), 'zero')
+    x := 5
+    x += 0.5
+    .test('+= can change the kind', kind(x), 'fraction')
+    Meters := Number.new
+    m := Meters.new
+    m += 2.5
+    .test('+= keeps a type made from Number', m.is?(Meters), True)
+    .test('+= changes a type made from Number', m, 2.5)
 
-# Kinds
-kind := { n : Integer | 'whole' }
-kind += { n : Float | 'fraction' }
-.test('5', kind(5), 'whole')
-.test('5.0', kind(5.0), 'fraction')
-.test('mixing', kind(1 + 1.0), 'fraction')
-.test('/ is always a Float', kind(6 / 2), 'fraction')
-.test('// keeps the kind #1', kind(7 // 2), 'whole')
-.test('// keeps the kind #2', kind(7.0 // 2), 'fraction')
-.test('rounding is always an Integer', kind(2.5.round), 'whole')
-.test('Number is either #1', 5.is?(Number), True)
-.test('Number is either #2', 5.0.is?(Number), True)
-kind += { n : 0 | 'zero' }
-.test('0 matches 0.0', kind(0.0), 'zero')
-x := 5
-x += 0.5
-.test('+= can change the kind', kind(x), 'fraction')
-Meters := Number.new
-m := Meters.new
-m += 2.5
-.test('+= keeps a type made from Number', m.is?(Meters), True)
-.test('+= changes a type made from Number', m, 2.5)
+    # Division
+    attempt := { block | rescue { e | e.message }; block() }
+    .test('7 / 2', 7 / 2, 3.5)
+    .test('7 // 2', 7 // 2, 3)
+    .test('-7 // 2', -7 // 2, -4)
+    .test('7 % 2', 7 % 2, 1)
+    .test('-7 % 3', -7 % 3, 2)
+    .test('7 % -3', 7 % -3, -2)
+    .test('-7.5 // 2', -7.5 // 2, -4.0)
+    .test('-7.5 % 2', -7.5 % 2, 0.5)
+    .test('1.0 // 0.1', 1.0 // 0.1, 9)
+    .test('precedence', 1 + 7 // 2 * 2, 7)
+    .test('/ zero', attempt { | 1 / 0 }, 'Cannot divide by zero')
+    .test('// zero', attempt { | 1 // 0 }, 'Cannot divide by zero')
+    .test('% zero', attempt { | 1 % 0 }, 'Cannot divide by zero')
+    .test('/ 0.0', attempt { | 1.0 / 0.0 }, 'Cannot divide by zero')
 
-# Division
-attempt := { block | rescue { e | e.message }; block() }
-.test('7 / 2', 7 / 2, 3.5)
-.test('7 // 2', 7 // 2, 3)
-.test('-7 // 2', -7 // 2, -4)
-.test('7 % 2', 7 % 2, 1)
-.test('-7 % 3', -7 % 3, 2)
-.test('7 % -3', 7 % -3, -2)
-.test('-7.5 // 2', -7.5 // 2, -4.0)
-.test('-7.5 % 2', -7.5 % 2, 0.5)
-.test('1.0 // 0.1', 1.0 // 0.1, 9)
-.test('precedence', 1 + 7 // 2 * 2, 7)
-.test('/ zero', attempt { | 1 / 0 }, 'Cannot divide by zero')
-.test('// zero', attempt { | 1 // 0 }, 'Cannot divide by zero')
-.test('% zero', attempt { | 1 % 0 }, 'Cannot divide by zero')
-.test('/ 0.0', attempt { | 1.0 / 0.0 }, 'Cannot divide by zero')
+    # Limits
+    big := 9223372036854775807
+    tooBig := 'Result is too big for an Integer'
+    .test('above 2 ** 53', 9007199254740992 + 1 .>toString, '9007199254740993')
+    .test('exact comparison', 9007199254740993 == 9007199254740992.0, False)
+    .test('too big: +', attempt { | big + 1 }, tooBig)
+    .test('too big: -', attempt { | -big - 2 }, tooBig)
+    .test('too big: *', attempt { | big * 2 }, tooBig)
+    .test('too big: negate', attempt { | -(-big - 1) }, tooBig)
+    .test('too big: floor', attempt { | 1e300.floor }, '1e300 is too big for an Integer')
+    .test('too big: +=', attempt { | y := big; y += 1 }, tooBig)
 
-# Limits
-big := 9223372036854775807
-tooBig := 'Result is too big for an Integer'
-.test('above 2 ** 53', 9007199254740992 + 1 .>toString, '9007199254740993')
-.test('exact comparison', 9007199254740993 == 9007199254740992.0, False)
-.test('too big: +', attempt { | big + 1 }, tooBig)
-.test('too big: -', attempt { | -big - 2 }, tooBig)
-.test('too big: *', attempt { | big * 2 }, tooBig)
-.test('too big: negate', attempt { | - (-big - 1) }, tooBig)
-.test('too big: floor', attempt { | 1e300.floor }, '1e300 is too big for an Integer')
-.test('too big: +=', attempt { | y := big; y += 1 }, tooBig)
+    # Text
+    .test('toString #1', 5.toString, '5')
+    .test('toString #2', 5.0.toString, '5.0')
+    .test('toString #3', (0.1 + 0.2).toString, '0.30000000000000004')
+    .test('toString #4', 1e-7.toString, '1e-7')
+    .test('toString #5', 1798436526.271961.toString, '1798436526.271961')
+    .test('toString with decimals', 3.14159.toString(0, 2), '3.14')
+    .test('0xff', 0xff, 255)
+    .test('1e3', 1e3, 1000)
+    .test('1.5e-3', 1.5e-3, 0.0015)
+    .test('toNumber #1', '-5'.toNumber, -5)
+    .test('toNumber #2', '4.2'.toNumber, 4.2)
+    .test('toNumber #3', '1e-7'.toNumber, 1e-7)
+    .test('toNumber #4', 'abc'.toNumber, Nil)
+    .test('toNumber #5', ''.toNumber, Nil)
+    .test('toInteger #1', '42'.toInteger, 42)
+    .test('toInteger #2', '4.2'.toInteger, Nil)
+    .test('toInteger #3', 'abc'.toInteger ||| 0, 0)
+    third := 1 / 3
+    .test('text reads back the same', third.toString.toNumber, third)
 
-# Text
-.test('toString #1', 5.toString, '5')
-.test('toString #2', 5.0.toString, '5.0')
-.test('toString #3', (0.1 + 0.2).toString, '0.30000000000000004')
-.test('toString #4', 1e-7.toString, '1e-7')
-.test('toString #5', 1798436526.271961.toString, '1798436526.271961')
-.test('toString with decimals', 3.14159.toString(0, 2), '3.14')
-.test('0xff', 0xff, 255)
-.test('1e3', 1e3, 1000)
-.test('1.5e-3', 1.5e-3, 0.0015)
-.test('toNumber #1', '-5'.toNumber, -5)
-.test('toNumber #2', '4.2'.toNumber, 4.2)
-.test('toNumber #3', '1e-7'.toNumber, 1e-7)
-.test('toNumber #4', 'abc'.toNumber, Nil)
-.test('toNumber #5', ''.toNumber, Nil)
-.test('toInteger #1', '42'.toInteger, 42)
-.test('toInteger #2', '4.2'.toInteger, Nil)
-.test('toInteger #3', 'abc'.toInteger ||| 0, 0)
-third := 1 / 3
-.test('text reads back the same', third.toString.toNumber, third)
+    # Comparing
+    .test('<=> #1', 5 <=> 3, 1)
+    .test('<=> #2', 0.5 <=> 0.75, -1)
+    .test('infinity', Float.infinity > big, True)
+    .test('finite?', Float.infinity.finite?, False)
+    .test('round #4', 2.5.round, 3)
+    .test('round #5', -2.5.round, -3)
 
-# Comparing
-.test('<=> #1', 5 <=> 3, 1)
-.test('<=> #2', 0.5 <=> 0.75, -1)
-.test('infinity', Float.infinity > big, True)
-.test('finite?', Float.infinity.finite?, False)
-.test('round #4', 2.5.round, 3)
-.test('round #5', -2.5.round, -3)
+    # Positions and counts
+    .test('position', attempt { | [1, 2, 3](3 / 2) }, 'Expected an Integer but got 1.5, use // to divide into whole numbers')
+    .test('position with //', [1, 2, 3](3 // 2), 2)
+    .test('huge position', attempt { | [1](4294967296) }, '4294967296 is too big for a position or a count')
+    .test('count', attempt { | 'ab' ** 1.5 }, 'size in ** must be an Integer, not 1.5')
 
-# Positions and counts
-.test('position', attempt { | [1, 2, 3](3 / 2) }, 'Expected an Integer but got 1.5, use // to divide into whole numbers')
-.test('position with //', [1, 2, 3](3 // 2), 2)
-.test('huge position', attempt { | [1](4294967296) }, '4294967296 is too big for a position or a count')
-.test('count', attempt { | 'ab' ** 1.5 }, 'size in ** must be an Integer, not 1.5')
+    # Groups
+    .test('group in front of a group', ((7 + 1) * 2), 16)
+    .test('group at the start of a group', ((7 - (1 + 2)) // 2 + 1), 3)
 
-# Groups
-.test('group in front of a group', ((7 + 1) * 2), 16)
-.test('group at the start of a group', ((7 - (1 + 2)) // 2 + 1), 3)
+    # As big as they get
+    error := { block | rescue { e | e.message }; block() }
+    most := 9223372036854775807
+    least := -most - 1
+    over := 'Result is too big for an Integer'
+    .test('too big: +', error { most + 1 }, over)
+    .test('too big: -', error { least - 1 }, over)
+    .test('too big: *', error { 3037000500 * 3037000500 }, over)
+    .test('too big: **', error { 2 ** 63 }, over)
+    .test('too big: abs', error { least.abs }, over)
+    .test('too big: negate', error { least.negate }, over)
+    .test('too big: //', error { least // -1 }, over)
+    .test('as big as it gets', [2 ** 62, (-2) ** 63 == least, least % -1, most - 1 + 1 == most], [4611686018427387904, True, 0, True])
+    .test('too big for an Integer', error { 1e300.floor }, '1e300 is too big for an Integer')
 
-# As big as they get
-error := { block | rescue { e | e.message }; block() }
-most := 9223372036854775807
-least := -most - 1
-over := 'Result is too big for an Integer'
-.test('too big: +', error { most + 1 }, over)
-.test('too big: -', error { least - 1 }, over)
-.test('too big: *', error { 3037000500 * 3037000500 }, over)
-.test('too big: **', error { 2 ** 63 }, over)
-.test('too big: abs', error { least.abs }, over)
-.test('too big: negate', error { least.negate }, over)
-.test('too big: //', error { least // -1 }, over)
-.test('as big as it gets', [2 ** 62, (-2) ** 63 == least, least % -1, most - 1 + 1 == most], [4611686018427387904, True, 0, True])
-.test('too big for an Integer', error { 1e300.floor }, '1e300 is too big for an Integer')
+    # Divide
+    .test('//', [7 // 2, -7 // 2, 7 // -2, 6 // 2, 7.5 // 2], [3, -4, -4, 3, 3.0])
+    .test('%', [7 % 3, -7 % 3, 7 % -3, -7 % -3, 6 % 3], [1, 2, -2, -1, 0])
+    .test('/', [7 / 2, 6 / 2], [3.5, 3.0])
+    zero := 'Cannot divide by zero'
+    .test('by zero', [error { 1 / 0 }, error { 1 // 0 }, error { 1 % 0 }, error { 1.5 / 0.0 }], [zero, zero, zero, zero])
+    .test('**', [2 ** 10, 3 ** 3, 2 ** -1, 0 ** 0, 4 ** 0.5], [1024, 27, 0.5, 1, 2.0])
 
-# Divide
-.test('//', [7 // 2, -7 // 2, 7 // -2, 6 // 2, 7.5 // 2], [3, -4, -4, 3, 3.0])
-.test('%', [7 % 3, -7 % 3, 7 % -3, -7 % -3, 6 % 3], [1, 2, -2, -1, 0])
-.test('/', [7 / 2, 6 / 2], [3.5, 3.0])
-zero := 'Cannot divide by zero'
-.test('by zero', [error { 1 / 0 }, error { 1 // 0 }, error { 1 % 0 }, error { 1.5 / 0.0 }], [zero, zero, zero, zero])
-.test('**', [2 ** 10, 3 ** 3, 2 ** -1, 0 ** 0, 4 ** 0.5], [1024, 27, 0.5, 1, 2.0])
+    # The ones that change a name
+    n := 7
+    steps := [(n += 1), (n -= 2), (n *= 5), (n //= 4), (n %= 4)]
+    .test('+=, -=, *=, //=, %=', steps, [8, 6, 30, 7, 3])
+    n /= 2
+    .test('/=', n, 1.5)
 
-# The ones that change a name
-n := 7
-steps := [(n += 1), (n -= 2), (n *= 5), (n //= 4), (n %= 4)]
-.test('+=, -=, *=, //=, %=', steps, [8, 6, 30, 7, 3])
-n /= 2
-.test('/=', n, 1.5)
+    # Compare a whole number to a fraction that can't have all of its digits
+    .test('close ones', [9007199254740993 == 9007199254740992.0, 9007199254740993 > 9007199254740992.0, 9007199254740993 < 9007199254740992.0], [False, True, False])
+    .test('<=>', [1 <=> 2, 2 <=> 1, 1 <=> 1.0, 0.0 <=> -0.0], [-1, 1, 0, 0])
 
-# Compare a whole number to a fraction that can't have all of its digits
-.test('close ones', [9007199254740993 == 9007199254740992.0, 9007199254740993 > 9007199254740992.0, 9007199254740993 < 9007199254740992.0], [False, True, False])
-.test('<=>', [1 <=> 2, 2 <=> 1, 1 <=> 1.0, 0.0 <=> -0.0], [-1, 1, 0, 0])
+    # Kinds and math
+    .test('finite, infinite, whole', [1.finite?, 1.inf?, Float.infinity.finite?, Float.infinity.inf?, 1.integer?, 1.5.integer?, 2.0.integer?], [True, False, False, True, True, False, True])
+    .test('math', [0.sin, 0.cos, 0.tan, 0.asin, 1.acos, 0.atan, 0.atan2(1), 0.exp, 1.log, 4.sqrt], [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 2.0])
+    .test('no answer', [error { (-1).sqrt }, error { 0.log }, error { 2.acos }], ['There is no square root of -1', 'There is no logarithm of 0', 'There is no arccosine of 2'])
+    .test('text', [1.5.toString, 1.0.toString, 0.1.toString, 1e21.toString, 1e-7.toString, 255.5.toString(10, 2), 3.toString(5, 0)], ['1.5', '1.0', '0.1', '1e21', '1e-7', '    255.50', '    3'])
 
-# Kinds and math
-.test('finite, infinite, whole', [1.finite?, 1.inf?, Float.infinity.finite?, Float.infinity.inf?, 1.integer?, 1.5.integer?, 2.0.integer?], [True, False, False, True, True, False, True])
-.test('math', [0.sin, 0.cos, 0.tan, 0.asin, 1.acos, 0.atan, 0.atan2(1), 0.exp, 1.log, 4.sqrt], [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 2.0])
-.test('no answer', [error { (-1).sqrt }, error { 0.log }, error { 2.acos }], ['There is no square root of -1', 'There is no logarithm of 0', 'There is no arccosine of 2'])
-.test('text', [1.5.toString, 1.0.toString, 0.1.toString, 1e21.toString, 1e-7.toString, 255.5.toString(10, 2), 3.toString(5, 0)], ['1.5', '1.0', '0.1', '1e21', '1e-7', '    255.50', '    3'])
-
-# Fractions that can't be exact still give whole numbers
-.test('// with rounding', [0.3 // 0.01, 0.7 // 0.06, 0.9 // 0.03, 1.0 // 0.1, -0.7 // 0.1], [29.0, 11.0, 30.0, 9.0, -7.0])
-.finish
+    # Fractions that can't be exact still give whole numbers
+    .test('// with rounding', [0.3 // 0.01, 0.7 // 0.06, 0.9 // 0.03, 1.0 // 0.1, -0.7 // 0.1], [29.0, 11.0, 30.0, 9.0, -7.0])
+    .finish
 }

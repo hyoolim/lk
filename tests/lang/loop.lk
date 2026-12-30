@@ -1,23 +1,23 @@
 include('tester.lk')
 Tester.new('Loops').do {
 
-# Repeating used to leave a value behind for each time, which filled up
-# the memory in long loops, and gave these calls more arguments
-count := { a... | a.size }
-i := 0
-.test('while in arguments', count(1; while(i < 3) { i += 1 }; 2), 3)
-.test('while in a list', [1; while(i < 6) { i += 1 }; 2].size, 3)
-.test('while ran', i, 6)
+    # Repeating used to leave a value behind for each time, which filled up
+    # the memory in long loops, and gave these calls more arguments
+    count := { a... | a.size }
+    i := 0
+    .test('while in arguments', count(1; while(i < 3) { i += 1 }; 2), 3)
+    .test('while in a list', [1; while(i < 6) { i += 1 }; 2].size, 3)
+    .test('while ran', i, 6)
 
-# Taking from the front leaves a copy alone
-line := 0.to(20).toList
-copy := line.clone
-5.times { line.shift! }
-line.unshift!(99)
-line.push!(100)
-.test('front', line.first(3), [99, 5, 6])
-.test('back', line.last, 100)
-.test('size', line.size, 18)
-.test('copy', copy, 0.to(20).toList)
-.finish
+    # Taking from the front leaves a copy alone
+    line := 0.to(20).toList
+    copy := line.clone
+    5.times { line.shift! }
+    line.unshift!(99)
+    line.push!(100)
+    .test('front', line.first(3), [99, 5, 6])
+    .test('back', line.last, 100)
+    .test('size', line.size, 18)
+    .test('copy', copy, 0.to(20).toList)
+    .finish
 }

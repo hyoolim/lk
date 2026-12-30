@@ -2,269 +2,269 @@ include('tester.lk')
 
 # What the main loop does with calls, arguments and what they give back
 Tester.new('Calls').do {
-catch := { block | rescue { e | e.message }; block() }
+    catch := { block | rescue { e | e.message }; block() }
 
-# What a call gives back
-last := { | 1; 2; 3 }
-.test('the last value', last, 3)
-defines := { | x := 5 }
-.test('a definition has a value', defines, 5)
-assigns := { | x := 5; x = 6 }
-.test('an assignment has a value', assigns, 6)
-adds := { | x := 5; x += 2 }
-.test('adding has a value', adds, 7)
-nothing := { | }
-.test('no code', nothing, Nil)
-nothing_with := { a, b | }
-.test('no code with arguments', nothing_with(1, 2), Nil)
-gives_block := { | { | 7 } }
-block := gives_block
-.test('a block that is given back', block, 7)
-chosen := { x | x ? 'yes' ! 'no' }
-.test('the chosen side', [chosen(True), chosen(False)], ['yes', 'no'])
-no_else := { x | x ? 'yes' }
-.test('no else', [no_else(True), no_else(False)], ['yes', Nil])
+    # What a call gives back
+    last := { | 1; 2; 3 }
+    .test('the last value', last, 3)
+    defines := { | x := 5 }
+    .test('a definition has a value', defines, 5)
+    assigns := { | x := 5; x = 6 }
+    .test('an assignment has a value', assigns, 6)
+    adds := { | x := 5; x += 2 }
+    .test('adding has a value', adds, 7)
+    nothing := { | }
+    .test('no code', nothing, Nil)
+    nothing_with := { a, b | }
+    .test('no code with arguments', nothing_with(1, 2), Nil)
+    gives_block := { | { | 7 } }
+    block := gives_block
+    .test('a block that is given back', block, 7)
+    chosen := { x | x ? 'yes' ! 'no' }
+    .test('the chosen side', [chosen(True), chosen(False)], ['yes', 'no'])
+    no_else := { x | x ? 'yes' }
+    .test('no else', [no_else(True), no_else(False)], ['yes', Nil])
 
-# From left to right, and each once
-order := []
-say := { n | order.push!(n); n }
-three := { a, b, c | [a, b, c] }
-.test('arguments', three(say(1), say(2), say(3)), [1, 2, 3])
-.test('order of arguments', order, [1, 2, 3])
-order.clear!
-.test('items', [say(1), [say(2), say(3)], say(4)], [1, [2, 3], 4])
-.test('order of items', order, [1, 2, 3, 4])
-order.clear!
-.test('operators', say(1) + say(2) * say(3), 7)
-.test('order of operators', order, [1, 2, 3])
-order.clear!
-three(say(1), three(say(2), say(3), say(4)), say(5))
-.test('order of a call inside of a call', order, [1, 2, 3, 4, 5])
-order.clear!
-say(1) == 1 ? say(2) ! say(3)
-say(4) == 5 ? say(6) ! say(7)
-.test('only the chosen side runs', order, [1, 2, 4, 7])
-order.clear!
-say(True) || say(False)
-.test('both sides of || run', order, [True, False])
-order.clear!
-where := { | order.push!('where'); [0, 0, 0] }
-where(say(1)) = say(2)
-.test('order of set!', order, ['where', 1, 2])
+    # From left to right, and each once
+    order := []
+    say := { n | order.push!(n); n }
+    three := { a, b, c | [a, b, c] }
+    .test('arguments', three(say(1), say(2), say(3)), [1, 2, 3])
+    .test('order of arguments', order, [1, 2, 3])
+    order.clear!
+    .test('items', [say(1), [say(2), say(3)], say(4)], [1, [2, 3], 4])
+    .test('order of items', order, [1, 2, 3, 4])
+    order.clear!
+    .test('operators', say(1) + say(2) * say(3), 7)
+    .test('order of operators', order, [1, 2, 3])
+    order.clear!
+    three(say(1), three(say(2), say(3), say(4)), say(5))
+    .test('order of a call inside of a call', order, [1, 2, 3, 4, 5])
+    order.clear!
+    say(1) == 1 ? say(2) ! say(3)
+    say(4) == 5 ? say(6) ! say(7)
+    .test('only the chosen side runs', order, [1, 2, 4, 7])
+    order.clear!
+    say(True) || say(False)
+    .test('both sides of || run', order, [True, False])
+    order.clear!
+    where := { | order.push!('where'); [0, 0, 0] }
+    where(say(1)) = say(2)
+    .test('order of set!', order, ['where', 1, 2])
 
-# Arguments
-all := { a... | a }
-.test('no arguments', all(), [])
-.test('many arguments', all(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 1.to(12).toList)
-.test('a list is one', all([1, 2]), [[1, 2]])
-.test('an empty list is one', all([]), [[]])
-.test('spread', all(*[1, 2, 3]), [1, 2, 3])
-.test('spread between others', all(1, *[2, 3], 4), [1, 2, 3, 4])
-.test('spread twice', all(*[1, 2], *[3]), [1, 2, 3])
-.test('spread nothing', all(*[]), [])
-.test('spread nothing between others', all(1, *[], 2), [1, 2])
-.test('spread in a list', [1, *[2, 3], 4], [1, 2, 3, 4])
-.test('spread a list inside', all(*[[1, 2], 3]), [[1, 2], 3])
-.test('Nil is an argument', all(Nil, Nil), [Nil, Nil])
-.test('a block is the last argument', all(1) { | 2 }.size, 2)
-.test('a block is the only argument', all { | 2 }.size, 1)
-.test('separated by ;', all(1; 2; 3), [1, 2, 3])
-.test('separated by lines', all(
-    1
-    2), [1, 2])
-kept := all(1, 2)
-kept.push!(3)
-.test('the list of the rest is another one each time', all(1, 2), [1, 2])
-given := [1, 2]
-spread := all(*given)
-spread.push!(3)
-.test('spreading leaves the list alone', given, [1, 2])
-rest := { first, others... | others }
-.test('no rest', rest(1), [])
-.test('rest', rest(1, 2, 3), [2, 3])
-.test('too few', catch { rest() }, 'No case of rest takes these arguments')
-.test('too many', catch { three(1, 2, 3, 4) }, 'No case of three takes these arguments')
-change := { n | n += 1; n }
-start := 5
-.test('an argument is a variable', change(start), 6)
-.test('the number outside stays', start, 5)
-push := { list | list.push!(1); Nil }
-outside := []
-push(outside)
-.test('a list is the same one', outside, [1])
+    # Arguments
+    all := { a... | a }
+    .test('no arguments', all(), [])
+    .test('many arguments', all(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 1.to(12).toList)
+    .test('a list is one', all([1, 2]), [[1, 2]])
+    .test('an empty list is one', all([]), [[]])
+    .test('spread', all(*[1, 2, 3]), [1, 2, 3])
+    .test('spread between others', all(1, *[2, 3], 4), [1, 2, 3, 4])
+    .test('spread twice', all(*[1, 2], *[3]), [1, 2, 3])
+    .test('spread nothing', all(*[]), [])
+    .test('spread nothing between others', all(1, *[], 2), [1, 2])
+    .test('spread in a list', [1, *[2, 3], 4], [1, 2, 3, 4])
+    .test('spread a list inside', all(*[[1, 2], 3]), [[1, 2], 3])
+    .test('Nil is an argument', all(Nil, Nil), [Nil, Nil])
+    .test('a block is the last argument', all(1) { | 2 } .size, 2)
+    .test('a block is the only argument', all { | 2 } .size, 1)
+    .test('separated by ;', all(1; 2; 3), [1, 2, 3])
+    .test('separated by lines', all(
+        1
+        2), [1, 2])
+    kept := all(1, 2)
+    kept.push!(3)
+    .test('the list of the rest is another one each time', all(1, 2), [1, 2])
+    given := [1, 2]
+    spread := all(*given)
+    spread.push!(3)
+    .test('spreading leaves the list alone', given, [1, 2])
+    rest := { first, others... | others }
+    .test('no rest', rest(1), [])
+    .test('rest', rest(1, 2, 3), [2, 3])
+    .test('too few', catch { rest() }, 'No case of rest takes these arguments')
+    .test('too many', catch { three(1, 2, 3, 4) }, 'No case of three takes these arguments')
+    change := { n | n += 1; n }
+    start := 5
+    .test('an argument is a variable', change(start), 6)
+    .test('the number outside stays', start, 5)
+    push := { list | list.push!(1); Nil }
+    outside := []
+    push(outside)
+    .test('a list is the same one', outside, [1])
 
-# Each call has variables of its own
-fact := { n | n < 2 ? 1 ! { n * fact(n - 1) } }
-.test('a call inside of itself', fact(10), 3628800)
-fib := { n | n < 2 ? n ! { a := fib(n - 1); b := fib(n - 2); a + b } }
-.test('variables of a call inside of itself', fib(12), 144)
-odd := Nil
-even := { n | n == 0 ? True ! { odd(n - 1) } }
-odd = { n | n == 0 ? False ! { even(n - 1) } }
-.test('two that call each other', [even(10), odd(10), even(7)], [True, False, False])
-deep := { n | n == 0 ? 0 ! { 1 + deep(n - 1) } }
-.test('many calls inside of each other', deep(2000), 2000)
-fresh := { flag | flag ? { x := 1 }; rescue { e | 'no x' }; x }
-.test('nothing stays from the call before', [fresh(True), fresh(False)], ['no x', 'no x'])
+    # Each call has variables of its own
+    fact := { n | n < 2 ? 1 ! { n * fact(n - 1) } }
+    .test('a call inside of itself', fact(10), 3628800)
+    fib := { n | n < 2 ? n ! { a := fib(n - 1); b := fib(n - 2); a + b } }
+    .test('variables of a call inside of itself', fib(12), 144)
+    odd := Nil
+    even := { n | n == 0 ? True ! { odd(n - 1) } }
+    odd = { n | n == 0 ? False ! { even(n - 1) } }
+    .test('two that call each other', [even(10), odd(10), even(7)], [True, False, False])
+    deep := { n | n == 0 ? 0 ! { 1 + deep(n - 1) } }
+    .test('many calls inside of each other', deep(2000), 2000)
+    fresh := { flag | flag ? { x := 1 }; rescue { e | 'no x' }; x }
+    .test('nothing stays from the call before', [fresh(True), fresh(False)], ['no x', 'no x'])
 
-# A value in the parentheses
-list := [5, 6, 7]
-.test('at', list(1), 6)
-get := { | list }
-.test('an item of what a function gives', [get(1), get()(1)], [6, 6])
-.test('two items', get(1, 2), [6, 7])
-menu := { | Map.new([['tea', 3], ['milk', 4]]) }
-.test('a value in a map that a function gives', menu('tea'), 3)
-.test('a function gives nothing with items', catch { size := { | 3 }; size(1) }, 'size takes no arguments, and what it gives has no items: 3')
-no_block := { | list }
-.test('a block is no place of an item', catch { no_block { 1 } }, 'No case of no_block takes these arguments')
-many := { | list }
-many += { a, b | a + b }
-.test('only a function with a single case', catch { many(1) }, 'No case of many takes these arguments')
-Cart := Object.with { .items := { | ['tea', 'milk'] }; .one := { n | .items(n) } }
-.test('an item of a method', [Cart.items(1), Cart.one(0)], ['milk', 'tea'])
+    # A value in the parentheses
+    list := [5, 6, 7]
+    .test('at', list(1), 6)
+    get := { | list }
+    .test('an item of what a function gives', [get(1), get()(1)], [6, 6])
+    .test('two items', get(1, 2), [6, 7])
+    menu := { | Map.new([['tea', 3], ['milk', 4]]) }
+    .test('a value in a map that a function gives', menu('tea'), 3)
+    .test('a function gives nothing with items', catch { size := { | 3 }; size(1) }, 'size takes no arguments, and what it gives has no items: 3')
+    no_block := { | list }
+    .test('a block is no place of an item', catch { no_block { 1 } }, 'No case of no_block takes these arguments')
+    many := { | list }
+    many += { a, b | a + b }
+    .test('only a function with a single case', catch { many(1) }, 'No case of many takes these arguments')
+    Cart := Object.with { .items := { | ['tea', 'milk'] }; .one := { n | .items(n) } }
+    .test('an item of a method', [Cart.items(1), Cart.one(0)], ['milk', 'tea'])
 
-# Calling a value
-double := { x | x * 2 }
-.test('a function that is written there', [{ x | x * 2 }(4), 1 + { x | x * 2 }(4), { | 5 }()], [8, 9, 5])
-.test('a function that a function gives', { x | { y | x + y } }(4)(5), 9)
-.test('a function in parentheses', (@double)(4), 8)
-.test('a function from a list', [@double](0)(4), 8)
-.test('a function with its own cases', ({ a | 1 } + { a, b | 2 })(5, 6), 2)
-.test('what a block gives to map', [1, 2].map({ x | { y | x + y } }(4)), [5, 6])
-.test('return leaves a function that is called there', { f := { | { | return(1) }(); 2 }; f() }(), 1)
+    # Calling a value
+    double := { x | x * 2 }
+    .test('a function that is written there', [{ x | x * 2 }(4), 1 + { x | x * 2 }(4), { | 5 }()], [8, 9, 5])
+    .test('a function that a function gives', { x | { y | x + y } }(4)(5), 9)
+    .test('a function in parentheses', (@double)(4), 8)
+    .test('a function from a list', [@double](0)(4), 8)
+    .test('a function with its own cases', ({ a | 1 } + { a, b | 2 })(5, 6), 2)
+    .test('what a block gives to map', [1, 2].map({ x | { y | x + y } }(4)), [5, 6])
+    .test('return leaves a function that is called there', { f := { | { | return(1) }(); 2 }; f() }(), 1)
 
-# A block after a call is a part of it
-twice := { v | v * 2 }
-.test('a method after a block', [1, 2, 3].map { v | v * 2 }.at(0), 2)
-.test('all of it in parentheses', ([1, 2, 3].map { v | v * 2 })(0), 2)
-unclear := "( can't come after a block that's given to a call. To take an item of what the call gives, write .at(0). To call the block, put it in parentheses"
-read := { text | Link._read(text).at(2) }
-.test('parentheses after a block', read('[1].map { v | v }(0)'), unclear)
-.test('parentheses after else', read('if (a) { 1 } else { 2 }.b { 3 } (0)'), unclear)
-.test('parentheses on another line', read("[1].each \{ v | v }\n(1 + 2)"), Nil)
+    # A block after a call is a part of it
+    twice := { v | v * 2 }
+    .test('a method after a block', [1, 2, 3].map { v | v * 2 } .at(0), 2)
+    .test('all of it in parentheses', ([1, 2, 3].map { v | v * 2 })(0), 2)
+    unclear := "( can't come after a block that's given to a call. To take an item of what the call gives, write .at(0). To call the block, put it in parentheses"
+    read := { text | Link._read(text).at(2) }
+    .test('parentheses after a block', read('[1].map { v | v }(0)'), unclear)
+    .test('parentheses after else', read('if (a) { 1 } else { 2 }.b { 3 } (0)'), unclear)
+    .test('parentheses on another line', read("[1].each \{ v | v }\n(1 + 2)"), Nil)
 
-# Functions as values, and .> and @> after everything
-.test('@ gives the function', [@double.is?(Function), [1, 2].map(@double)], [True, [2, 4]])
-.test('@ with a method', [@double.maximum_argument_size, @list.size], [1, 3])
-.test('@ of something that is not a function', @list == list, True)
-.test('@ and then a call', @double(4), 8)
-.test('@ finds what is built in', [@while.is?(Function), @Map == Map], [True, True])
-.test('@ of nothing', catch { @dobule }, 'Unknown word dobule')
-.test('@ does not make a list', read('@5'), '@ needs a name after it, as in @hello. To make a list, write [x]')
-.test('@ does not change it', read('@double = 5'), '@double only gets the value. To change it, leave out the @')
-.test('.> takes everything before it', [1 + 2 .>toString, [1, 2] ++ [3] .>size .>toString], ['3', '3'])
-loose := 1 + 2 .>toString
-.test('.> before :=', loose, '3')
-loose = 4 * 2 .>toString
-.test('.> before =', loose, '8')
-.test('-> in old code', read('1 + 2 ->toString').startsWith('-> says what a function gives'), True)
-Dog := Object.with { .name := 'none'; .init! := { .name | }; .bark := { n | .name ** n }; .size := { | 3 } }
-rex := Dog.new('rex')
-bark := rex@bark
-.test('a method remembers its object', [bark(2), rex@bark(1), [1, 2].map(rex@bark)], ['rexrex', 'rex', ['rex', 'rexrex']])
-.test('a method without arguments', [rex@size(), rex@size.is?(Function)], [3, True])
-.test('the same method', [rex@bark == rex@bark, rex@bark == Dog.new('max')@bark, rex@bark == @bark], [True, False, True])
-max := Dog.new('max')
-max.bark := rex@bark
-.test('it stays with the first one', max.bark(1), 'rex')
-.test('@> takes everything before it', { f := 1 + 2 @>toString; f() }(), '3')
-.test('@> without a name', read('1 @>5'), '@> needs a name after it')
-bark += { a, b | 'both' }
-.test('more cases for it', [bark(1), bark(1, 2)], ['rex', 'both'])
-.test('empty parentheses', list(), [5, 6, 7])
-.test('a range', list(1, 2), [6, 7])
-map := Map.new
-map('a') = 1
-.test('set! with parentheses', map('a'), 1)
-map('a') += 5
-.test('+= with parentheses', map('a'), 6)
-word := 'abc'
-.test('at of a text', word(1), 0cb)
-.test('at that is not there', catch { 5(1) }, 'Cannot find slot named at')
+    # Functions as values, and .> and @> after everything
+    .test('@ gives the function', [@double.is?(Function), [1, 2].map(@double)], [True, [2, 4]])
+    .test('@ with a method', [@double.maximum_argument_size, @list.size], [1, 3])
+    .test('@ of something that is not a function', @list == list, True)
+    .test('@ and then a call', @double(4), 8)
+    .test('@ finds what is built in', [@while.is?(Function), @Map == Map], [True, True])
+    .test('@ of nothing', catch { @dobule }, 'Unknown word dobule')
+    .test('@ does not make a list', read('@5'), '@ needs a name after it, as in @hello. To make a list, write [x]')
+    .test('@ does not change it', read('@double = 5'), '@double only gets the value. To change it, leave out the @')
+    .test('.> takes everything before it', [1 + 2 .>toString, [1, 2] ++ [3] .>size .>toString], ['3', '3'])
+    loose := 1 + 2 .>toString
+    .test('.> before :=', loose, '3')
+    loose = 4 * 2 .>toString
+    .test('.> before =', loose, '8')
+    .test('-> in old code', read('1 + 2 ->toString').startsWith('-> says what a function gives'), True)
+    Dog := Object.with { .name := 'none'; .init! := { .name | }; .bark := { n | .name ** n }; .size := { | 3 } }
+    rex := Dog.new('rex')
+    bark := rex@bark
+    .test('a method remembers its object', [bark(2), rex@bark(1), [1, 2].map(rex@bark)], ['rexrex', 'rex', ['rex', 'rexrex']])
+    .test('a method without arguments', [rex@size(), rex@size.is?(Function)], [3, True])
+    .test('the same method', [rex@bark == rex@bark, rex@bark == Dog.new('max')@bark, rex@bark == @bark], [True, False, True])
+    max := Dog.new('max')
+    max.bark := rex@bark
+    .test('it stays with the first one', max.bark(1), 'rex')
+    .test('@> takes everything before it', { f := 1 + 2 @>toString; f() }(), '3')
+    .test('@> without a name', read('1 @>5'), '@> needs a name after it')
+    bark += { a, b | 'both' }
+    .test('more cases for it', [bark(1), bark(1, 2)], ['rex', 'both'])
+    .test('empty parentheses', list(), [5, 6, 7])
+    .test('a range', list(1, 2), [6, 7])
+    map := Map.new
+    map('a') = 1
+    .test('set! with parentheses', map('a'), 1)
+    map('a') += 5
+    .test('+= with parentheses', map('a'), 6)
+    word := 'abc'
+    .test('at of a text', word(1), 0cb)
+    .test('at that is not there', catch { 5(1) }, 'Cannot find slot named at')
 
-# The receiver
-Cup := Object.with {
-    .init! := { .size | .drops := [] }
-    .fill := { n | .drops.push!(n); SELF }
-    .each_drop := { block | .drops.each { d | block(d) }; SELF }
-    .me := { | SELF }
-    .twice := { | .double }
-    .double := { | .size * 2 }
-    .by := { n | [1, 2].map { x | x * .size * n } }
-}
-cup := Cup.new(3)
-.test('one after another', cup.fill(1).fill(2).drops, [1, 2])
-.test('SELF', cup.me ~= cup, True)
-.test('a method calls another one', cup.twice, 6)
-.test('a block inside of a method has its SELF', cup.by(10), [30, 60])
-sum := 0
-cup.each_drop { d | sum += d }
-.test('a block from outside keeps its variables', sum, 3)
-other := Cup.new(5)
-.test('each has its own', [cup.size, other.size, other.drops], [3, 5, []])
-.test('do gives back the object', cup.do { 5 } ~= cup, True)
-seen := Nil
-cup.do { seen = .size }
-.test('do changes SELF', seen, 3)
-other.do { cup.do { seen = .size }; seen = [seen, .size] }
-.test('do inside of do', seen, [3, 5])
+    # The receiver
+    Cup := Object.with {
+        .init! := { .size | .drops := [] }
+        .fill := { n | .drops.push!(n); SELF }
+        .each_drop := { block | .drops.each { d | block(d) }; SELF }
+        .me := { | SELF }
+        .twice := { | .double }
+        .double := { | .size * 2 }
+        .by := { n | [1, 2].map { x | x * .size * n } }
+    }
+    cup := Cup.new(3)
+    .test('one after another', cup.fill(1).fill(2).drops, [1, 2])
+    .test('SELF', cup.me ~= cup, True)
+    .test('a method calls another one', cup.twice, 6)
+    .test('a block inside of a method has its SELF', cup.by(10), [30, 60])
+    sum := 0
+    cup.each_drop { d | sum += d }
+    .test('a block from outside keeps its variables', sum, 3)
+    other := Cup.new(5)
+    .test('each has its own', [cup.size, other.size, other.drops], [3, 5, []])
+    .test('do gives back the object', cup.do { 5 } ~= cup, True)
+    seen := Nil
+    cup.do { seen = .size }
+    .test('do changes SELF', seen, 3)
+    other.do { cup.do { seen = .size }; seen = [seen, .size] }
+    .test('do inside of do', seen, [3, 5])
 
-# Functions as values
-hi := { | 'hi' }
-.test('a name calls it', hi, 'hi')
-run := { f | f() }
-.test('_retrieve does not', run(_retrieve('hi')), 'hi')
-same := @hi
-.test('under another name', same, 'hi')
-keep := Object.new
-keep.f := { x | x + 1 }
-.test('in a slot', keep.f(1), 2)
-.test('@ does not call it', (keep@f).is?(Function), True)
-again := keep@f
-.test('@ then a call', again(2), 3)
-functions := [{ x | x + 1 }, { x | x * 2 }]
-.test('in a list', functions.map { f | f(5) }, [6, 10])
+    # Functions as values
+    hi := { | 'hi' }
+    .test('a name calls it', hi, 'hi')
+    run := { f | f() }
+    .test('_retrieve does not', run(_retrieve('hi')), 'hi')
+    same := @hi
+    .test('under another name', same, 'hi')
+    keep := Object.new
+    keep.f := { x | x + 1 }
+    .test('in a slot', keep.f(1), 2)
+    .test('@ does not call it', (keep@f).is?(Function), True)
+    again := keep@f
+    .test('@ then a call', again(2), 3)
+    functions := [{ x | x + 1 }, { x | x * 2 }]
+    .test('in a list', functions.map { f | f(5) }, [6, 10])
 
-# Operators are calls
-Point := Object.with {
-    .init! := { .x, .y | }
-    .'+' := { p | Point.new(.x + p.x, .y + p.y) }
-    .'==' := { p | .x == p.x && (.y == p.y) }
-    .'<=>' := { p | .x <=> p.x }
-    .at := { i | [.x, .y].at(i) }
-    .set! := { i, v | i == 0 ? { .x = v } ! { .y = v } }
-}
-p := Point.new(1, 2) + Point.new(3, 4)
-.test('+', [p.x, p.y], [4, 6])
-.test('==', p == Point.new(4, 6), True)
-.test('at', p(1), 6)
-p(1) = 9
-.test('set!', p(1), 9)
-.test('arrow after everything', 1 + 2 .>toString, '3')
-.test('arrow with arguments', [1, 2] ++ [3] .>at(2), 3)
-.test('a dot binds tighter', 1 + 2.negate, -1)
-.test('power goes from the right', 2 ** 3 ** 2, 512)
+    # Operators are calls
+    Point := Object.with {
+        .init! := { .x, .y | }
+        .'+' := { p | Point.new(.x + p.x, .y + p.y) }
+        .'==' := { p | .x == p.x && (.y == p.y) }
+        .'<=>' := { p | .x <=> p.x }
+        .at := { i | [.x, .y].at(i) }
+        .set! := { i, v | i == 0 ? { .x = v } ! { .y = v } }
+    }
+    p := Point.new(1, 2) + Point.new(3, 4)
+    .test('+', [p.x, p.y], [4, 6])
+    .test('==', p == Point.new(4, 6), True)
+    .test('at', p(1), 6)
+    p(1) = 9
+    .test('set!', p(1), 9)
+    .test('arrow after everything', 1 + 2 .>toString, '3')
+    .test('arrow with arguments', [1, 2] ++ [3] .>at(2), 3)
+    .test('a dot binds tighter', 1 + 2.negate, -1)
+    .test('power goes from the right', 2 ** 3 ** 2, 512)
 
-# Missing names
-.test('no such slot', catch { cup.colour }, 'Cannot find slot named colour')
-.test('no such slot with arguments', catch { cup.colour(1) }, 'Cannot find slot named colour')
-.test('no such slot of Nil', catch { Nil.colour }, 'Nil has no colour')
-.test('no such word', catch { colour }, 'Unknown word colour')
-.test('no such word with arguments', catch { colour(1) }, 'Unknown word colour')
-.test('after an error calls still work', [cup.twice, fib(5)], [6, 5])
-Any := Object.new
-Any._forward := { a... | a }
-.test('_forward gets the arguments', Any.anything(1, 2), [1, 2])
-.test('_forward without arguments', Any.anything, [])
-Both := Any.new
-Both.real := { a | 'real' }
-.test('a real one wins', Both.real(1), 'real')
-.test('a real one with other arguments', catch { Both.real(1, 2) }, 'No case of real takes these arguments')
+    # Missing names
+    .test('no such slot', catch { cup.colour }, 'Cannot find slot named colour')
+    .test('no such slot with arguments', catch { cup.colour(1) }, 'Cannot find slot named colour')
+    .test('no such slot of Nil', catch { Nil.colour }, 'Nil has no colour')
+    .test('no such word', catch { colour }, 'Unknown word colour')
+    .test('no such word with arguments', catch { colour(1) }, 'Unknown word colour')
+    .test('after an error calls still work', [cup.twice, fib(5)], [6, 5])
+    Any := Object.new
+    Any._forward := { a... | a }
+    .test('_forward gets the arguments', Any.anything(1, 2), [1, 2])
+    .test('_forward without arguments', Any.anything, [])
+    Both := Any.new
+    Both.real := { a | 'real' }
+    .test('a real one wins', Both.real(1), 'real')
+    .test('a real one with other arguments', catch { Both.real(1, 2) }, 'No case of real takes these arguments')
 
-# Calling what isn't a function is the same as its at
-no_at := Object.new
-call_it := { | rescue { e | e.message }; no_at(1) }
-.test('call an object without at', call_it(), 'Cannot find slot named no_at')
-.finish
+    # Calling what isn't a function is the same as its at
+    no_at := Object.new
+    call_it := { | rescue { e | e.message }; no_at(1) }
+    .test('call an object without at', call_it(), 'Cannot find slot named no_at')
+    .finish
 }

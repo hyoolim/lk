@@ -1,139 +1,139 @@
 include('tester.lk')
 Tester.new('HTML conformance').do {
 
-# What the checker of the W3C says about these elements in each other. It's
-# from asking version 26.12.22 of it about a page for every pair. In a few
-# places it's more relaxed than the standard, and there the answer is what
-# the standard says:
-#
-#   aside in address, dt and th, main in search, video and audio in each
-#   other, and interactive elements in option and canvas
-#
-# It also wants more than one element to be sure about, such as text in
-# option, a cell for a colgroup or a dd after a dt, or has one already, so
-# those are allowed here.
-samples := Map.new
-HTML.part {
-    samples.set!('title', { | title { text('t') } })
-    samples.set!('base', { | base { href = '/' } })
-    samples.set!('link', { | link { rel = 'stylesheet'; href = '/x.css' } })
-    samples.set!('meta', { | meta { name = 'x-y'; content = 'b' } })
-    samples.set!('article', { | article { text('x') } })
-    samples.set!('section', { | section { text('x') } })
-    samples.set!('nav', { | nav { text('x') } })
-    samples.set!('aside', { | aside { text('x') } })
-    samples.set!('h1', { | h1 { text('x') } })
-    samples.set!('h2', { | h2 { text('x') } })
-    samples.set!('h3', { | h3 { text('x') } })
-    samples.set!('h4', { | h4 { text('x') } })
-    samples.set!('h5', { | h5 { text('x') } })
-    samples.set!('h6', { | h6 { text('x') } })
-    samples.set!('hgroup', { | hgroup { h2 { text('h') } } })
-    samples.set!('header', { | header { text('x') } })
-    samples.set!('footer', { | footer { text('x') } })
-    samples.set!('address', { | address { text('x') } })
-    samples.set!('p', { | p { text('x') } })
-    samples.set!('hr', { | hr { | Nil } })
-    samples.set!('pre', { | pre { text('x') } })
-    samples.set!('blockquote', { | blockquote { text('x') } })
-    samples.set!('ol', { | ol { | Nil } })
-    samples.set!('ul', { | ul { | Nil } })
-    samples.set!('menu', { | menu { | Nil } })
-    samples.set!('li', { | li { text('x') } })
-    samples.set!('dl', { | dl { dt { text('x') }; dd { text('y') } } })
-    samples.set!('dt', { | dt { text('x') } })
-    samples.set!('dd', { | dd { text('x') } })
-    samples.set!('figure', { | figure { | Nil } })
-    samples.set!('figcaption', { | figcaption { text('x') } })
-    samples.set!('main', { | main { text('x') } })
-    samples.set!('search', { | search { text('x') } })
-    samples.set!('div', { | div { text('x') } })
-    samples.set!('a', { | a { href = 'x'; text('x') } })
-    samples.set!('em', { | em { text('x') } })
-    samples.set!('strong', { | strong { text('x') } })
-    samples.set!('small', { | small { text('x') } })
-    samples.set!('s', { | s { text('x') } })
-    samples.set!('cite', { | cite { text('x') } })
-    samples.set!('q', { | q { text('x') } })
-    samples.set!('dfn', { | dfn { text('x') } })
-    samples.set!('abbr', { | abbr { text('x') } })
-    samples.set!('ruby', { | ruby { text('x'); rt { text('y') } } })
-    samples.set!('rt', { | rt { text('x') } })
-    samples.set!('rp', { | rp { text('x') } })
-    samples.set!('data', { | data { value = '1'; text('x') } })
-    samples.set!('time', { | time { datetime = '2026-01-01'; text('x') } })
-    samples.set!('code', { | code { text('x') } })
-    samples.set!('var', { | var { text('x') } })
-    samples.set!('samp', { | samp { text('x') } })
-    samples.set!('kbd', { | kbd { text('x') } })
-    samples.set!('sub', { | sub { text('x') } })
-    samples.set!('sup', { | sup { text('x') } })
-    samples.set!('i', { | i { text('x') } })
-    samples.set!('b', { | b { text('x') } })
-    samples.set!('u', { | u { text('x') } })
-    samples.set!('mark', { | mark { text('x') } })
-    samples.set!('bdi', { | bdi { text('x') } })
-    samples.set!('bdo', { | bdo { dir = 'ltr'; text('x') } })
-    samples.set!('span', { | span { text('x') } })
-    samples.set!('br', { | br { | Nil } })
-    samples.set!('wbr', { | wbr { | Nil } })
-    samples.set!('ins', { | ins { text('x') } })
-    samples.set!('del', { | del { text('x') } })
-    samples.set!('picture', { | picture { img { src = 'x'; alt = 'x' } } })
-    samples.set!('source', { | source { src = 'x' } })
-    samples.set!('img', { | img { src = 'x'; alt = 'x' } })
-    samples.set!('iframe', { | iframe { src = 'x' } })
-    samples.set!('embed', { | embed { src = 'x' } })
-    samples.set!('object', { | object { data = 'x' } })
-    samples.set!('video', { | video { src = 'x' } })
-    samples.set!('audio', { | audio { src = 'x' } })
-    samples.set!('track', { | track { src = 'x'; srclang = 'en'; kind = 'captions'; label = 'x' } })
-    samples.set!('map', { | map { name = 'm' } })
-    samples.set!('area', { | area { href = 'x'; alt = 'x'; shape = 'default' } })
-    samples.set!('table', { | table { tr { td { text('x') } } } })
-    samples.set!('caption', { | caption { text('x') } })
-    samples.set!('colgroup', { | colgroup { | Nil } })
-    samples.set!('col', { | col { | Nil } })
-    samples.set!('tbody', { | tbody { tr { td { text('x') } } } })
-    samples.set!('thead', { | thead { tr { td { text('x') } } } })
-    samples.set!('tfoot', { | tfoot { tr { td { text('x') } } } })
-    samples.set!('tr', { | tr { td { text('x') } } })
-    samples.set!('td', { | td { text('x') } })
-    samples.set!('th', { | th { text('x') } })
-    samples.set!('form', { | form { text('x') } })
-    samples.set!('label', { | label { text('x') } })
-    samples.set!('input', { | input { name = 'n' } })
-    samples.set!('button', { | button { text('x') } })
-    samples.set!('select', { | select { option { text('x') } } })
-    samples.set!('datalist', { | datalist { | Nil } })
-    samples.set!('optgroup', { | optgroup { label = 'g' } })
-    samples.set!('option', { | option { text('x') } })
-    samples.set!('textarea', { | textarea { text('x') } })
-    samples.set!('output', { | output { text('x') } })
-    samples.set!('progress', { | progress { text('x') } })
-    samples.set!('meter', { | meter { value = '0.5'; text('x') } })
-    samples.set!('fieldset', { | fieldset { p { text('x') } } })
-    samples.set!('legend', { | legend { text('x') } })
-    samples.set!('details', { | details { summary { text('x') } } })
-    samples.set!('summary', { | summary { text('x') } })
-    samples.set!('dialog', { | dialog { text('x') } })
-    samples.set!('template', { | template { | Nil } })
-    samples.set!('slot', { | slot { | Nil } })
-    samples.set!('canvas', { | canvas { | Nil } })
-}
-in_all := { table |
-    (table % Newline).map { line | (line % '|').map { cell | (cell % ' ').reject('') } } .reject { cells | cells.size < 2 }
-}
-can_be_in := { parent, child |
-    rescue { e | False }
-    HTML.part(parent, samples.at(child))
-    True
-}
+    # What the checker of the W3C says about these elements in each other. It's
+    # from asking version 26.12.22 of it about a page for every pair. In a few
+    # places it's more relaxed than the standard, and there the answer is what
+    # the standard says:
+    #
+    #   aside in address, dt and th, main in search, video and audio in each
+    #   other, and interactive elements in option and canvas
+    #
+    # It also wants more than one element to be sure about, such as text in
+    # option, a cell for a colgroup or a dd after a dt, or has one already, so
+    # those are allowed here.
+    samples := Map.new
+    HTML.part {
+        samples.set!('title', { | title { text('t') } })
+        samples.set!('base', { | base { href = '/' } })
+        samples.set!('link', { | link { rel = 'stylesheet'; href = '/x.css' } })
+        samples.set!('meta', { | meta { name = 'x-y'; content = 'b' } })
+        samples.set!('article', { | article { text('x') } })
+        samples.set!('section', { | section { text('x') } })
+        samples.set!('nav', { | nav { text('x') } })
+        samples.set!('aside', { | aside { text('x') } })
+        samples.set!('h1', { | h1 { text('x') } })
+        samples.set!('h2', { | h2 { text('x') } })
+        samples.set!('h3', { | h3 { text('x') } })
+        samples.set!('h4', { | h4 { text('x') } })
+        samples.set!('h5', { | h5 { text('x') } })
+        samples.set!('h6', { | h6 { text('x') } })
+        samples.set!('hgroup', { | hgroup { h2 { text('h') } } })
+        samples.set!('header', { | header { text('x') } })
+        samples.set!('footer', { | footer { text('x') } })
+        samples.set!('address', { | address { text('x') } })
+        samples.set!('p', { | p { text('x') } })
+        samples.set!('hr', { | hr { | Nil } })
+        samples.set!('pre', { | pre { text('x') } })
+        samples.set!('blockquote', { | blockquote { text('x') } })
+        samples.set!('ol', { | ol { | Nil } })
+        samples.set!('ul', { | ul { | Nil } })
+        samples.set!('menu', { | menu { | Nil } })
+        samples.set!('li', { | li { text('x') } })
+        samples.set!('dl', { | dl { dt { text('x') }; dd { text('y') } } })
+        samples.set!('dt', { | dt { text('x') } })
+        samples.set!('dd', { | dd { text('x') } })
+        samples.set!('figure', { | figure { | Nil } })
+        samples.set!('figcaption', { | figcaption { text('x') } })
+        samples.set!('main', { | main { text('x') } })
+        samples.set!('search', { | search { text('x') } })
+        samples.set!('div', { | div { text('x') } })
+        samples.set!('a', { | a { href = 'x'; text('x') } })
+        samples.set!('em', { | em { text('x') } })
+        samples.set!('strong', { | strong { text('x') } })
+        samples.set!('small', { | small { text('x') } })
+        samples.set!('s', { | s { text('x') } })
+        samples.set!('cite', { | cite { text('x') } })
+        samples.set!('q', { | q { text('x') } })
+        samples.set!('dfn', { | dfn { text('x') } })
+        samples.set!('abbr', { | abbr { text('x') } })
+        samples.set!('ruby', { | ruby { text('x'); rt { text('y') } } })
+        samples.set!('rt', { | rt { text('x') } })
+        samples.set!('rp', { | rp { text('x') } })
+        samples.set!('data', { | data { value = '1'; text('x') } })
+        samples.set!('time', { | time { datetime = '2026-01-01'; text('x') } })
+        samples.set!('code', { | code { text('x') } })
+        samples.set!('var', { | var { text('x') } })
+        samples.set!('samp', { | samp { text('x') } })
+        samples.set!('kbd', { | kbd { text('x') } })
+        samples.set!('sub', { | sub { text('x') } })
+        samples.set!('sup', { | sup { text('x') } })
+        samples.set!('i', { | i { text('x') } })
+        samples.set!('b', { | b { text('x') } })
+        samples.set!('u', { | u { text('x') } })
+        samples.set!('mark', { | mark { text('x') } })
+        samples.set!('bdi', { | bdi { text('x') } })
+        samples.set!('bdo', { | bdo { dir = 'ltr'; text('x') } })
+        samples.set!('span', { | span { text('x') } })
+        samples.set!('br', { | br { | Nil } })
+        samples.set!('wbr', { | wbr { | Nil } })
+        samples.set!('ins', { | ins { text('x') } })
+        samples.set!('del', { | del { text('x') } })
+        samples.set!('picture', { | picture { img { src = 'x'; alt = 'x' } } })
+        samples.set!('source', { | source { src = 'x' } })
+        samples.set!('img', { | img { src = 'x'; alt = 'x' } })
+        samples.set!('iframe', { | iframe { src = 'x' } })
+        samples.set!('embed', { | embed { src = 'x' } })
+        samples.set!('object', { | object { data = 'x' } })
+        samples.set!('video', { | video { src = 'x' } })
+        samples.set!('audio', { | audio { src = 'x' } })
+        samples.set!('track', { | track { src = 'x'; srclang = 'en'; kind = 'captions'; label = 'x' } })
+        samples.set!('map', { | map { name = 'm' } })
+        samples.set!('area', { | area { href = 'x'; alt = 'x'; shape = 'default' } })
+        samples.set!('table', { | table { tr { td { text('x') } } } })
+        samples.set!('caption', { | caption { text('x') } })
+        samples.set!('colgroup', { | colgroup { | Nil } })
+        samples.set!('col', { | col { | Nil } })
+        samples.set!('tbody', { | tbody { tr { td { text('x') } } } })
+        samples.set!('thead', { | thead { tr { td { text('x') } } } })
+        samples.set!('tfoot', { | tfoot { tr { td { text('x') } } } })
+        samples.set!('tr', { | tr { td { text('x') } } })
+        samples.set!('td', { | td { text('x') } })
+        samples.set!('th', { | th { text('x') } })
+        samples.set!('form', { | form { text('x') } })
+        samples.set!('label', { | label { text('x') } })
+        samples.set!('input', { | input { name = 'n' } })
+        samples.set!('button', { | button { text('x') } })
+        samples.set!('select', { | select { option { text('x') } } })
+        samples.set!('datalist', { | datalist { | Nil } })
+        samples.set!('optgroup', { | optgroup { label = 'g' } })
+        samples.set!('option', { | option { text('x') } })
+        samples.set!('textarea', { | textarea { text('x') } })
+        samples.set!('output', { | output { text('x') } })
+        samples.set!('progress', { | progress { text('x') } })
+        samples.set!('meter', { | meter { value = '0.5'; text('x') } })
+        samples.set!('fieldset', { | fieldset { p { text('x') } } })
+        samples.set!('legend', { | legend { text('x') } })
+        samples.set!('details', { | details { summary { text('x') } } })
+        samples.set!('summary', { | summary { text('x') } })
+        samples.set!('dialog', { | dialog { text('x') } })
+        samples.set!('template', { | template { | Nil } })
+        samples.set!('slot', { | slot { | Nil } })
+        samples.set!('canvas', { | canvas { | Nil } })
+    }
+    in_all := { table |
+        (table % Newline).map { line | (line % '|').map { cell | (cell % ' ').reject('') } } .reject { cells | cells.size < 2 }
+    }
+    can_be_in := { parent, child |
+        rescue { e | False }
+        HTML.part(parent, samples.at(child))
+        True
+    }
 
-# One line for each parent, with the ones of these that can be in it
-children := 'div span a li td option h2 button img input section label source dt' % ' '
-wrong := []
-in_all('
+    # One line for each parent, with the ones of these that can be in it
+    children := 'div span a li td option h2 button img input section label source dt' % ' '
+    wrong := []
+    in_all('
         head | 
         title | 
         base | 
@@ -242,15 +242,15 @@ in_all('
         slot | div span a h2 button img input section label
         canvas | div span a h2 button img section
 ').each { row |
-    parent := row.at(0).at(0)
-    children.each { child | can_be_in(parent, child) == row.at(1).has?(child) ? Nil ! { wrong.push!(child ++ ' in ' ++ parent) } }
-}
-.test('what each element can have in it', wrong, [])
+        parent := row.at(0).at(0)
+        children.each { child | can_be_in(parent, child) == row.at(1).has?(child) ? Nil ! { wrong.push!(child ++ ' in ' ++ parent) } }
+    }
+    .test('what each element can have in it', wrong, [])
 
-# One line for each child, with the ones of these that it can be in
-parents := 'head body p ul dl table tr select a ruby details figure span video' % ' '
-wrong = []
-in_all('
+    # One line for each child, with the ones of these that it can be in
+    parents := 'head body p ul dl table tr select a ruby details figure span video' % ' '
+    wrong = []
+    in_all('
         title | head
         base | head
         link | head body p a ruby details figure span video
@@ -358,9 +358,9 @@ in_all('
         slot | body p a ruby details figure span video
         canvas | body p a ruby details figure span video
 ').each { row |
-    child := row.at(0).at(0)
-    parents.each { parent | can_be_in(parent, child) == row.at(1).has?(parent) ? Nil ! { wrong.push!(child ++ ' in ' ++ parent) } }
-}
-.test('where each element can be', wrong, [])
-.finish
+        child := row.at(0).at(0)
+        parents.each { parent | can_be_in(parent, child) == row.at(1).has?(parent) ? Nil ! { wrong.push!(child ++ ' in ' ++ parent) } }
+    }
+    .test('where each element can be', wrong, [])
+    .finish
 }

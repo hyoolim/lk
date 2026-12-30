@@ -4,11 +4,11 @@ Category := one_of('Groceries', 'Eating out', 'Transport', 'Home', 'Health', 'Fu
 
 # What someone can do
 Save := action {
-  id : String = editing.nil? ? { now.toString } ! { editing.id }
-  amount : Money
-  day : Date
-  what : String
-  category : Category
+    id : String = editing.nil? ? { now.toString } ! { editing.id }
+    amount : Money
+    day : Date
+    what : String
+    category : Category
 }
 Delete := action { id : String }
 
@@ -31,21 +31,21 @@ clear := { | [amount, what, day, wrong].each { i | i.clear }; editing = Nil }
 
 # Puts what follows each other and has the same day into a list of its own
 by_day := { list |
-  days := []
-  list.each { e |
-    if (days.size == 0) { days.push!([]) } else if (days.last.last.day != e.day) { days.push!([]) }
-    days.last.push!(e)
-  }
-  days
+    days := []
+    list.each { e |
+        if(days.size == 0) { days.push!([]) } else if(days.last.last.day != e.day) { days.push!([]) }
+        days.last.push!(e)
+    }
+    days
 }
 
 on(Save) { e |
-  e.what = e.what.trim
-  if (e.what == '') { e.what = e.category }
-  expenses.remove!(e.id)
-  expenses.set!(e.id, e)
-  month.set(e.day.month)
-  clear()
+    e.what = e.what.trim
+    if(e.what == '') { e.what = e.category }
+    expenses.remove!(e.id)
+    expenses.set!(e.id, e)
+    month.set(e.day.month)
+    clear()
 }
 on(Delete) { d | expenses.remove!(d.id); clear() }
 
@@ -54,75 +54,75 @@ formerly('save') { Save }
 formerly('delete') { id | Delete { id = id } }
 
 on('edit') { id |
-  e := expenses.at(id)
-  if (!e.nil?) {
-    clear()
-    editing = e
-    amount.set(e.amount.toString.offset(1))
-    what.set(e.what)
-    category.set(e.category)
-    day.set(e.day)
-  }
+    e := expenses.at(id)
+    if(!e.nil?) {
+        clear()
+        editing = e
+        amount.set(e.amount.toString.offset(1))
+        what.set(e.what)
+        category.set(e.category)
+        day.set(e.day)
+    }
 }
 on('cancel') { clear() }
 
 page {
-  this_month := today().month
-  shown := month.text.toInteger
-  spent := expenses.values.keep { e | e.day.month == shown }
+    this_month := today().month
+    shown := month.text.toInteger
+    spent := expenses.values.keep { e | e.day.month == shown }
 
-  banner {
-    part {
-      title('Spent in ' ++ month_name(shown))
-      price(total(spent))
-      strong(total(spent) > budget ? { (total(spent) - budget).toString ++ ' over the budget of ' ++ budget.toString } !
-        { (budget - total(spent)).toString ++ ' left of ' ++ budget.toString })
-    }
-    last := shown < (this_month - 5) ? shown ! this_month
-    if (shown > last) { last = shown }
-    sums := 0.to(5).map { i | Money { cents = 0 } }
-    expenses.values.each { e |
-      i := e.day.month - last + 5
-      if (i >= 0 && (i < 6)) { sums.set!(i, sums.at(i) + e.amount) }
-    }
-    months(month, 0.to(5).map { i | [last - 5 + i, sums.at(i)] }, last - 6)
-  }
-
-  columns {
-    part {
-      heading(editing.nil? ? 'Add an expense' ! { 'Change ' ++ editing.what })
-      form(Save) {
-        fields {
-          field(amount, 'Amount in $', 'decimal')
-          field(day, 'Date', 'date')
-          field(what, 'What for', 'text')
-          choice(category, 'Category', Category.values)
+    banner {
+        part {
+            title('Spent in ' ++ month_name(shown))
+            price(total(spent))
+            strong(total(spent) > budget ? { (total(spent) - budget).toString ++ ' over the budget of ' ++ budget.toString } !
+                { (budget - total(spent)).toString ++ ' left of ' ++ budget.toString })
         }
-        if (wrong.text != '') { problem(wrong.text) }
-        buttons {
-          submit(editing.nil? ? 'Add expense' ! 'Save changes')
-          if (!editing.nil?) { button('Cancel', 'cancel') }
+        last := shown < (this_month - 5) ? shown ! this_month
+        if(shown > last) { last = shown }
+        sums := 0.to(5).map { i | Money { cents = 0 } }
+        expenses.values.each { e |
+            i := e.day.month - last + 5
+            if(i >= 0 && (i < 6)) { sums.set!(i, sums.at(i) + e.amount) }
         }
-      }
-
-      heading('Where it went')
-      sums := Category.values.map { c | [c, total(spent.keep { e | e.category == c })] }
-      most := sums.map { s | s.last }.max
-      sums.each { s | meter(only, s.first, s.last, most) }
+        months(month, 0.to(5).map { i | [last - 5 + i, sums.at(i)] }, last - 6)
     }
 
-    part {
-      heading('Expenses')
-      field(search, 'Search', 'search')
-      wanted := search.text.lc
-      list := only.text == '' ? spent ! { spent.keep { e | e.category == only.text } }
-      if (wanted != '') { list = list.keep { e | (e.what ++ ' ' ++ e.category).lc.find(wanted, 0).nil? .>not? } }
-      list = list.sort { a, b | b.day <=> a.day }
-      if (list.size == 0) { note(spent.size == 0 ? 'Nothing yet this month.' ! 'Nothing matches.') }
-      by_day(list).each { some |
-        day_line(some.first.day.name, total(some))
-        some.each { e | item(e.what, e.category, e.amount, e.id, 'edit=' ++ e.id, Delete { id = e.id }) }
-      }
+    columns {
+        part {
+            heading(editing.nil? ? 'Add an expense' ! { 'Change ' ++ editing.what })
+            form(Save) {
+                fields {
+                    field(amount, 'Amount in $', 'decimal')
+                    field(day, 'Date', 'date')
+                    field(what, 'What for', 'text')
+                    choice(category, 'Category', Category.values)
+                }
+                if(wrong.text != '') { problem(wrong.text) }
+                buttons {
+                    submit(editing.nil? ? 'Add expense' ! 'Save changes')
+                    if(!editing.nil?) { button('Cancel', 'cancel') }
+                }
+            }
+
+            heading('Where it went')
+            sums := Category.values.map { c | [c, total(spent.keep { e | e.category == c })] }
+            most := sums.map { s | s.last } .max
+            sums.each { s | meter(only, s.first, s.last, most) }
+        }
+
+        part {
+            heading('Expenses')
+            field(search, 'Search', 'search')
+            wanted := search.text.lc
+            list := only.text == '' ? spent ! { spent.keep { e | e.category == only.text } }
+            if(wanted != '') { list = list.keep { e | (e.what ++ ' ' ++ e.category).lc.find(wanted, 0).nil? .>not? } }
+            list = list.sort { a, b | b.day <=> a.day }
+            if(list.size == 0) { note(spent.size == 0 ? 'Nothing yet this month.' ! 'Nothing matches.') }
+            by_day(list).each { some |
+                day_line(some.first.day.name, total(some))
+                some.each { e | item(e.what, e.category, e.amount, e.id, 'edit=' ++ e.id, Delete { id = e.id }) }
+            }
+        }
     }
-  }
 }

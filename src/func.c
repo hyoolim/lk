@@ -566,7 +566,13 @@ static void bind_arg(lk_obj_t *recv, lk_scope_t *args, lk_sig_t *sig, lk_obj_t *
 
     sig->is_type = type == NULL;
 
-    lk_obj_setslot(sig->isself ? recv : LK_OBJ(args), LK_OBJ(sig->name), type != NULL ? type : sig->check, arg);
+    if (type == NULL)
+        type = sig->check;
+
+    if (sig->isself)
+        lk_obj_setslot(recv, LK_OBJ(sig->name), type, arg);
+    else
+        lk_obj_set_argument(LK_OBJ(args), LK_OBJ(sig->name), type, arg);
 }
 
 // If a case has room for that many arguments, whatever they are
@@ -920,6 +926,14 @@ static lk_obj_t *find_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
     lk_vm_raise_cstr(VM, "Cannot find %s to check argument %s", instr->v, name);
 }
 
+// Something like Date?
+static bool is_maybe_name(lk_instr_t *type) {
+    lk_instr_t *next = type->next;
+
+    return type->type == LK_INSTRTYPE_SCOPEMSG && next != NULL && next->next == NULL &&
+           next->type == LK_INSTRTYPE_APPLYMSG && vec_str_cmp_cstr(VEC(next->v), "_maybe") == 0;
+}
+
 // Reads what follows ':' in a signature, either the name of a type or a plain value. The same goes for what follows
 // '->', where the name is NULL
 static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
@@ -934,12 +948,14 @@ static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
             return find_check(self, instr, name);
 
         // Date? also takes Nil
-    } else if (instr->type == LK_INSTRTYPE_SCOPEMSG && next->next == NULL && next->type == LK_INSTRTYPE_APPLYMSG &&
-               vec_str_cmp_cstr(VEC(next->v), "_maybe") == 0) {
+    } else if (is_maybe_name(instr)) {
         lk_obj_t *check = find_check(self, instr, name), *limit = lk_obj_alloc(VM->t_limit);
 
         LK_LIMIT(limit)->base = lk_obj_add_ref(limit, check);
         return limit;
+
+    } else if (lk_instr_is_call(instr)) {
+        return vec_ptr_shift(VEC(VM->type_calls));
 
         // -1 is read as 1 followed by -
     } else if (instr->type == LK_INSTRTYPE_NUMBER && next->next == NULL && next->type == LK_INSTRTYPE_APPLYMSG &&
@@ -951,14 +967,11 @@ static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
     }
 
     if (name == NULL)
-        lk_vm_raise_cstr(VM,
-                         "What a function gives can only be the name of a type or a plain value. Give others a name "
-                         "first, as in Count := Integer.from(1)");
+        lk_vm_raise_cstr(
+            VM, "What a function gives can only be a type, such as Integer or list_of(Integer), or a plain value");
 
-    lk_vm_raise_cstr(VM,
-                     "Argument %s can only be checked with the name of a type or a plain value. Give others a name "
-                     "first, as in Count := Integer.from(1)",
-                     name);
+    lk_vm_raise_cstr(
+        VM, "Argument %s can only be checked with a type, such as Integer or list_of(Integer), or a plain value", name);
 }
 
 static lk_sig_t *read_sigs(lk_obj_t *self, lk_instr_t *argdef, vec_t *sigs);
@@ -1083,14 +1096,57 @@ static bool has_type_names(lk_instr_t *argdef) {
     return false;
 }
 
+// Adds what a type such as list_of(Integer) gives to the list
+static void run_type_call(lk_scope_t *scope, lk_instr_t *type, lk_list_t **calls) {
+    if (type == NULL || !lk_instr_is_call(type) || is_maybe_name(type))
+        return;
+
+    // The stack keeps the list, and with it the types, while others run
+    if (*calls == NULL)
+        lk_scope_stack_push(scope, LK_OBJ(*calls = lk_list_new(LK_VM(scope))));
+
+    lk_obj_t *check = lk_check_run(scope->scope, type);
+
+    vec_ptr_push(VEC(*calls), lk_obj_add_ref(LK_OBJ(*calls), check));
+}
+
+// Same for all arguments, in the order in which read_sigs gets to them
+static void run_type_calls(lk_scope_t *scope, lk_instr_t *argdef, lk_list_t **calls) {
+    lk_vm_check_stack(LK_VM(scope));
+
+    for (; argdef != NULL; argdef = argdef->next) {
+        if (argdef->type == LK_INSTRTYPE_LIST)
+            run_type_calls(scope, LK_INSTR(argdef->v), calls);
+
+        else if (argdef->type == LK_INSTRTYPE_APPLY && argdef->v != NULL)
+            run_type_call(scope, LK_INSTR(argdef->v)->next, calls);
+    }
+}
+
 // Gets a function for the code, which all start as copies of the one in the instruction
 lk_lfunc_t *lk_lfunc_new_from_code(lk_lfunc_t *code) {
+    if (CHKOPT(code->cf.opts, LK_FUNCOREADY))
+        return LK_LFUNC(lk_obj_clone(LK_OBJ(code)));
+
+    lk_vm_t *vm = LK_VM(code);
+    lk_scope_t *scope = vm->currscope;
+    lk_list_t *calls = NULL;
+
+    // Before there's a function that someone would have to keep
+    if (code->cf.sigdef != NULL)
+        run_type_calls(scope, code->cf.sigdef, &calls);
+
+    if (code->cf.resultdef != NULL)
+        run_type_call(scope, code->cf.resultdef, &calls);
+
+    vm->type_calls = calls;
+
     lk_lfunc_t *self = LK_LFUNC(lk_obj_clone(LK_OBJ(code)));
 
-    if (CHKOPT(code->cf.opts, LK_FUNCOREADY))
-        return self;
-
     lk_lfunc_update_sig(self);
+
+    if (calls != NULL)
+        lk_scope_stack_pop(scope);
 
     if (self->cf.resultdef != NULL || has_type_names(self->cf.sigdef))
         return self;

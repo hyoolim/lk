@@ -245,6 +245,14 @@ bool lk_scope_is_retry(lk_obj_t *func) {
     return LK_OBJ_ISCFUNC(func) && LK_CFUNC(func)->cfunc.lk == retry_scope && LK_FUNC(func)->cf.bound == NULL;
 }
 
+// The world that asked for what's running, also if that's in a function from outside. NULL if there's none
+lk_scope_t *lk_scope_find_world(lk_scope_t *self) {
+    while (self != NULL && self->world == NULL)
+        self = self->caller;
+
+    return self != NULL ? self->world : NULL;
+}
+
 // Where the statement starts that's running
 lk_instr_t *lk_scope_get_start(lk_scope_t *self) {
     lk_instr_t *i = self->current;
@@ -638,12 +646,14 @@ bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *new) {
             lk_vm_raise_cstr(vm, "The item changed while this waited");
 
         lk_obj_check_change(owner);
+        lk_list_check_item(owner, new);
         vec_ptr_set(VEC(owner), CSIZE(key), lk_obj_add_ref(owner, new));
         return true;
     }
 
     if (self->last_read.is_item) {
         lk_obj_check_change(owner);
+        lk_map_check_item(LK_MAP(owner), new);
         lk_map_set(LK_MAP(owner), key, new);
         return true;
     }

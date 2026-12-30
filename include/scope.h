@@ -60,7 +60,8 @@ struct lk_scope {
     bool is_rescue;   // Runs instead of the rest of its receiver, which has the calls that it starts
     bool is_rescued;  // Had an error already, so another one is for whoever called it
     bool is_loose;    // A world whose names with a ? can be anything, for recordings from before that meant something
-    bool has_words;   // Some of the arguments are blocks with a word in front, like else
+    bool has_loose_types; // A world whose lists and maps forget their type, for recordings from before they kept it
+    bool has_words;       // Some of the arguments are blocks with a word in front, like else
 };
 
 // ext map
@@ -78,6 +79,7 @@ void lk_scope_enter(lk_scope_t *self, lk_scope_t *home, lk_func_t *func);
 void lk_scope_stay_in(lk_scope_t *self, lk_scope_t *home);
 bool lk_scope_is_retry(lk_obj_t *func);
 bool lk_scope_is_self(lk_obj_t *func);
+lk_scope_t *lk_scope_find_world(lk_scope_t *self);
 lk_instr_t *lk_scope_get_start(lk_scope_t *self);
 void lk_scope_finish(lk_scope_t *self);
 lk_obj_t *lk_scope_find_hook(lk_scope_t *self, lk_scope_t *args, lk_str_t *hook);

@@ -508,7 +508,7 @@ static READTOKENFUNC(readtoken_op) {
     }
     if (ISNOTCURR(self, WS ALNUM "{}[]();`'\"")) {
         CHARNEXT(self);
-        CHARNEXTUNTIL(self, WS ALNUM "{}[]();`'\".");
+        CHARNEXTUNTIL(self, WS ALNUM "{}[]();,`'\".");
         return OP;
     }
     return NONE;
@@ -743,6 +743,9 @@ static READFUNC(readexpr) {
 static lk_instr_t *getexprs(lk_parser_t *self, tokentype_t separator) {
     lk_instr_t *first, *last, *expr;
 
+    bool was_result = self->is_result;
+
+    self->is_result = false;
     first = last = lk_instr_new_empty(self);
 
     while (readexpr(self)) {
@@ -754,6 +757,7 @@ static lk_instr_t *getexprs(lk_parser_t *self, tokentype_t separator) {
             break;
     }
 
+    self->is_result = was_result;
     return cut_before(first->next);
 }
 
@@ -874,8 +878,14 @@ static READFUNC(readlist) {
 // The type after -> in { n : Number -> Number | ... }
 static void split_maybe(lk_parser_t *self, lk_instr_t *type);
 static lk_instr_t *readresult(lk_parser_t *self) {
+    bool was_result = self->is_result;
+
+    self->is_result = true;
+
     if (!readexpr(self))
         raise_arrow(self);
+
+    self->is_result = was_result;
 
     lk_instr_t *result = vec_ptr_pop(self->words);
 
@@ -908,7 +918,9 @@ static READFUNC(readfunc) {
         return 0;
     else {
         lk_instr_t *first, *last, *expr, *sigdef = NULL, *resultdef = NULL;
-        bool has_sep = false;
+        bool has_sep = false, was_result = self->is_result;
+
+        self->is_result = false;
 
         first = last = lk_instr_new_empty(self);
 
@@ -945,6 +957,7 @@ static READFUNC(readfunc) {
             }
         } while (1);
 
+        self->is_result = was_result;
         first = lk_instr_new_func(self, cut_before(first->next));
         LK_LFUNC(first->v)->cf.sigdef = sigdef;
         LK_LFUNC(first->v)->cf.resultdef = resultdef;
@@ -959,13 +972,38 @@ static READFUNC(readfunc) {
     }
 }
 
+// Whether what was read last is a type, like in x : list_of(Integer)
+static bool is_in_type(lk_parser_t *self) {
+    if (self->is_result)
+        return true;
+
+    for (int i = self->opsize; i < VEC_COUNT(self->ops); i++) {
+        if (vec_str_cmp_cstr(VEC(LK_INSTR(VEC_ATPTR(self->ops, i))->v), ":") == 0)
+            return true;
+    }
+
+    return false;
+}
+
 // msg chain - receiver + receiver
+static lk_instr_t *new_own_message(lk_parser_t *self, const char *name);
 static READFUNC(readop) {
     lk_str_t *tok = getnexttoken(self, OP);
 
     if (tok == NULL)
         return 0;
-    else {
+
+    else if (vec_str_cmp_cstr(VEC(tok), "?") == 0 && is_in_type(self)) {
+        // x : list_of(Integer)? is x : list_of(Integer)._maybe, and with Integer.from(0, 9)? the dot comes first
+        lk_instr_t *maybe = new_own_message(self, ".");
+
+        shiftreduce(self, maybe);
+        vec_ptr_pop(self->ops);
+        maybe->v = LK_OBJ(lk_str_new_from_cstr(VM, "_maybe"));
+        append(vec_ptr_peek(self->words), maybe);
+        return 1;
+
+    } else {
         lk_instr_t *op = lk_instr_new_message(self, tok);
 
         shiftreduce(self, op);
@@ -1369,6 +1407,7 @@ static void start(lk_parser_t *self, const lk_str_t *text) {
     vec_clear(self->comments);
     self->opsize = 0;
     self->isterminated = 0;
+    self->is_result = false;
 
     if (ISCURR(self, "#")) {
         CHARNEXT(self);

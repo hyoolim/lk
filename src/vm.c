@@ -263,6 +263,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_func_type_init(self);
     lk_instr_type_init(self);
     lk_list_type_init(self);
+    lk_hold_type_init(self);
     lk_parser_type_init(self);
     lk_pipe_type_init(self);
     lk_dl_type_init(self);
@@ -787,6 +788,10 @@ static bool is_needed(lk_func_t *func, lk_str_t *name, lk_obj_t *recv, lk_scope_
     if (argc < func->cf.minargc || argc > func->cf.maxargc)
         return false;
 
+    // A list that knows its type checks what it gets
+    if (is_keeping(name) && lk_hold_of(recv) != NULL)
+        return true;
+
     vec_t *sigs = func->cf.sigs;
     lk_sig_t *sig = sigs != NULL && at < VEC_COUNT(sigs) ? VEC_ATPTR(sigs, at) : NULL;
 
@@ -851,19 +856,41 @@ static lk_obj_t *get_done(lk_vm_t *vm, lk_task_t *t) {
     return t->state == LK_TASK_DONE ? t->value : NULL;
 }
 
+// If a list that knows its type gets more than one item at once, or lists that have to fit too
+static bool is_adding_lists(lk_str_t *name, lk_obj_t *recv, int argc) {
+    lk_hold_t *hold = lk_hold_of(recv);
+
+    if (hold == NULL)
+        return false;
+
+    if (vec_str_cmp_cstr(VEC(name), "++=") == 0 || (argc == 3 && vec_str_cmp_cstr(VEC(name), "set!") == 0))
+        return true;
+
+    if (is_keeping(name))
+        for (; hold != NULL; hold = hold->next) {
+            if (lk_check_has_part(hold->item))
+                return true;
+        }
+
+    return false;
+}
+
 // Like JSON.write, or prices : list_of(Number) = ...
 static bool is_looking_inside(lk_str_t *name, lk_obj_t *recv, lk_scope_t *args) {
     if (args == NULL || !VEC_ISINIT(&args->stack))
         return false;
 
+    if (is_adding_lists(name, recv, VEC_COUNT(&args->stack)))
+        return true;
+
     if (VEC_COUNT(&args->stack) == 2 && vec_str_cmp_cstr(VEC(name), "=") == 0) {
         struct lk_slot *slot = lk_obj_getslot(recv, VEC_ATPTR(&args->stack, 0));
-        return slot != NULL && lk_check_has_items(slot->check);
+        return slot != NULL && lk_check_has_part(slot->check);
     }
 
     return vec_str_cmp_cstr(VEC(name), "_write") == 0 ||
            (VEC_COUNT(&args->stack) == 3 && vec_str_cmp_cstr(VEC(name), ":=") == 0 &&
-            lk_check_has_items(VEC_ATPTR(&args->stack, 1)));
+            lk_check_has_part(VEC_ATPTR(&args->stack, 1)));
 }
 
 // If a call in a list has to be done as well, since C looks at all of it at once
@@ -876,7 +903,7 @@ static bool is_needed_inside(lk_func_t *func, lk_str_t *name, lk_obj_t *recv, lk
     vec_t *sigs = func->cf.sigs;
     lk_sig_t *sig = sigs != NULL && at < VEC_COUNT(sigs) ? VEC_ATPTR(sigs, at) : NULL;
 
-    if (sig != NULL && lk_check_has_items(sig->check))
+    if ((sig != NULL && lk_check_has_part(sig->check)) || is_adding_lists(name, recv, VEC_COUNT(&args->stack)))
         return true;
 
     return LK_OBJ_ISCFUNC(LK_OBJ(func)) && is_looking_inside(name, recv, args);
@@ -1603,6 +1630,8 @@ static lk_scope_t *send_to(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_o
 
                 if (slotv != NIL && !lk_check_fits(slotv, slot->check))
                     lk_vm_raise_cstr(vm, "%s", lk_check_explain(vm, msgn, "", NULL, slot->check, slotv));
+
+                lk_obj_keep_type(r, slot, slotv);
 
                 if (args == NULL) {
                     vm->currscope = self;

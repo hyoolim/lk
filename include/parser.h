@@ -20,6 +20,7 @@ struct lk_parser {
     int column;
     int opsize;
     bool isterminated;
+    bool is_result;  // Right behind ->, where a ? belongs to the type
     bool is_lenient; // Leaves a } without a { to whoever asked for the code
 };
 struct lk_prec {

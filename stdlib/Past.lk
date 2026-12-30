@@ -71,7 +71,7 @@ Past.extend {
     .of := { recording, language |
         steps := recording.steps.keep { s | s.kind != 'end' }
         last := recording.steps.last
-        origin := .source(recording.program, recording.code, recording.seed, recording.access, steps, language, recording.loose?)
+        origin := .source(recording.program, recording.code, recording.seed, recording.access, steps, language, recording.loose)
         Past.new(origin, PastPlan {
             code = recording.code, known = steps.size - 1, stop = steps.size - 1
             until = last.kind == 'end' ? { last.time } ! Nil
@@ -80,8 +80,8 @@ Past.extend {
     }
 
     # Returns a function for the past of a session that's still going on
-    .origin := { program, code, seed, web, steps, language, loose? |
-        source := .source(program, code, seed, web.nil? ? Nil ! { web.access }, steps, language, loose?)
+    .origin := { program, code, seed, web, steps, language, loose |
+        source := .source(program, code, seed, web.nil? ? Nil ! { web.access }, steps, language, loose)
         up_to := { count, time, before? | Past.new(source, Past.plan_up_to(PastPlan { code = code, known = 0, stop = 0 }, count, time, before?)) }
         SCOPE
     }
@@ -95,7 +95,7 @@ Past.extend {
 
     # What all the pasts that come from one session share. The list of
     # steps can still grow
-    .source := { program, code, seed, access, steps, language, loose? |
+    .source := { program, code, seed, access, steps, language, loose |
         cache := Map.new
         runs := 0
         depth := 0
@@ -616,7 +616,7 @@ Past.extend {
         }
         begin := { |
             do_part(0, 'step') { |
-                session = Replay.start(source.seed, start.time, plan.code, @print, source._retrieve('language'), web, changes, source.loose?)
+                session = Replay.start(source.seed, start.time, plan.code, @print, source._retrieve('language'), web, changes, source.loose)
             }
         }
         do_step := { i |

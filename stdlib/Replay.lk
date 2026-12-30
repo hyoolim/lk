@@ -23,10 +23,11 @@ Replay.extend {
     .start += { seed, time, code, out, language, web | .start(seed, time, code, out, language, web, Nil) }
 
     # What if some of it was different? See Past.changes
-    .start += { seed, time, code, out, language, web, changes | .start(seed, time, code, out, language, web, changes, False) }
+    .start += { seed, time, code, out, language, web, changes | .start(seed, time, code, out, language, web, changes, Nil) }
 
-    # In code from older recordings a name with ? can have any value
-    .start += { seed : Integer, time : Number, code : String, out : Function, language : Function, web : Scope?, changes : Scope?, loose? : Boolean |
+    # Code from older recordings can be 'names', where a name with ? can have
+    # any value, or 'types', where lists forget their type. See loose in parse
+    .start += { seed : Integer, time : Number, code : String, out : Function, language : Function, web : Scope?, changes : Scope?, loose : String? |
         handlers := Map.new
 
         # The same for actions, by the name of their type
@@ -158,7 +159,7 @@ Replay.extend {
                 count := history.size - 1
                 if(changes.nil?) {
                     if(origin.size == 0) {
-                        origin.push!(Past.origin('The program', first_code, seed, web, history, language, loose?))
+                        origin.push!(Past.origin('The program', first_code, seed, web, history, language, loose))
                     }
                     origin.at(0).up_to(count, time, ticking?)
                 } else {
@@ -636,7 +637,7 @@ Replay.extend {
             last_id := number_from(0)
             rescue { e | number_from(last_id); raise(e) }
             unsent := web.nil? ? Nil ! { Replay.unsent_web(web.access) }
-            result := Replay.start(seed, start_time, text, { t | Nil }, @language, unsent, with_changes, loose?)
+            result := Replay.start(seed, start_time, text, { t | Nil }, @language, unsent, with_changes, loose)
             number_from(last_id)
             result
         }
@@ -732,7 +733,12 @@ Replay.extend {
         # the same line, so the lines in errors stay right
         all.import(first_word())
         first_finish := [finish.at(0)]
-        make_world := { | world := Scope.sealed(all, Core); if(loose?) { Mirror.of(world).loosen }; world }
+        make_world := { |
+            world := Scope.sealed(all, Core)
+            if(loose.nil?.not?) { Mirror.of(world).loosen_types }
+            if(loose == 'names') { Mirror.of(world).loosen }
+            world
+        }
         run_program := { | Link.parse('_begin(SCOPE); ' ++ code).in(make_world()) }
         start { run_program() }
         starts = CodeChange.starts(doing.asks.map { a | a })
@@ -882,9 +888,9 @@ Replay.extend {
     # Text of a recording. Every line starts with what it is, except for
     # the code, requests and replies, which are indented.
     .header := { program, code, seed | .header(program, code, seed, Nil) }
-    .header += { program, code, seed, access | .header(program, code, seed, access, False) }
-    .header += { program, code, seed, access, loose? : Boolean |
-        'gibo 5' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose? ? { 'loose names' ++ Newline } ! '') ++
+    .header += { program, code, seed, access | .header(program, code, seed, access, Nil) }
+    .header += { program, code, seed, access, loose : String? |
+        'gibo 6' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
             (if(access.nil?) {
                 ''
             } else {
@@ -943,7 +949,11 @@ Replay.extend {
         code := []
         steps := []
         in_code := False
-        loose? := False
+
+        # What the code can still do because it's older. 'types' is for lists
+        # and maps that don't remember the type of their field or variable,
+        # and 'names' for that and names with ? that can have any value
+        loose := Nil
         sites := []
         secrets := []
 
@@ -962,7 +972,10 @@ Replay.extend {
         read += { kind : 'gibo', rest | }
         read += { kind : 'program', rest | program = rest }
         read += { kind : 'seed', rest | seed = rest.toInteger }
-        read += { kind : 'loose', rest | loose? = True }
+        read += { kind : 'loose', rest |
+            if(['types', 'names'].has?(rest).not?) { damaged() }
+            loose = rest
+        }
         read += { kind : 'code', rest |
             if(rest.size == 0) {
                 in_code = True
@@ -1002,7 +1015,7 @@ Replay.extend {
 
         lines := text % Newline
         lines.pop!
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Link can read')
         }
         lines.each { line |
@@ -1029,7 +1042,8 @@ Replay.extend {
 
         # Renewing the code doesn't change this, so it's saved with a line for
         # it
-        if(.version(text) < 4) { loose? = True }
+        if(.version(text) < 4) { loose = 'names' }
+        if(.version(text) < 6 && (loose.nil?)) { loose = 'types' }
         SCOPE
     }
 
@@ -1039,7 +1053,7 @@ Replay.extend {
     # now, but also looser than := and =, and @x was a list with x. Up to a
     # gibo 4 && and || always ran both sides
     .version := { recording : String -> Integer |
-        (1.to(4).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 5
+        (1.to(5).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 6
     }
     .renew_code := { code, recording |
         version := .version(recording)
@@ -1198,7 +1212,7 @@ Replay.extend {
             refused? := False
             error := Replay.attempt { |
                 if(step.kind == 'start') {
-                    session = Replay.start(recording.seed, step.time, code, @print, @language, web, Nil, recording.loose?)
+                    session = Replay.start(recording.seed, step.time, code, @print, @language, web, Nil, recording.loose)
                 } else {
                     session.wait(step.time)
                 }

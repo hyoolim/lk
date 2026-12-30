@@ -1328,7 +1328,6 @@ Check.extend {
             look_all(c.body, c.place, at)
             if(!c.gives.nil?) {
                 look_type(c.gives, c.place.parent)
-                named_type(c.gives, 'What a function gives can only be')
                 if(round > 1) {
                     if(question?(c._retrieve('called'))) { check_answer(c.called, c.gives, c.place.parent, c.line, ' has to give a Boolean') }
                     check_gives(c)
@@ -1390,7 +1389,6 @@ Check.extend {
             params.each { p |
                 if(!p.type.nil?) {
                     look_type(p.type, place)
-                    named_type(p.type, 'Argument ' ++ p.name ++ ' can only be checked with')
                     if(!p.name.nil?) { check_answer(p.name, p.type, place, p.type.line) }
                 }
                 if(!p.parts.nil?) { look_params(p.parts, place) }
@@ -1398,17 +1396,12 @@ Check.extend {
         }
         look_type := { c, place |
             code := c.kind == 'dot' && (c.name == '_maybe') ? { c.on } ! c
+
+            # A call that makes one, like list_of(Integer)
+            if(code.args.nil?.not?) { look(code, place, Nil); return(Nil) }
             if(code.kind == 'bare') { look_name(code, place, Nil) }
         }
 
-        # Only a variable can have something like list_of(Number) after its :
-        named_type := { c, start |
-            code := c.kind == 'dot' && (c.name == '_maybe') ? { c.on } ! c
-            is_call? := code.kind == 'dot' || (code.kind == 'bare' && (!code.args.nil?))
-            if(is_call? && (literal(code).nil?)) {
-                report(c.line, start ++ ' the name of a type. Give others a name first, as in Count := Integer.from(1)')
-            }
-        }
         look_bare := { c, place, at |
             name := c.name
             args := c.args
@@ -1825,7 +1818,6 @@ Check.extend {
                 field? := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
                 if(field? && (s.args.nil? ? False ! { s.args.size > 1 })) {
                     look_type(s.args.at(1), block.place)
-                    named_type(s.args.at(1), 'Field ' ++ s.args.at(0).value ++ ' can only have')
                     check_answer(s.args.at(0).value, s.args.at(1), block.place, s.line)
                     if(s.args.size == 3) {
                         look(s.args.at(2), block.place, Nil)

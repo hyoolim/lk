@@ -163,6 +163,14 @@ static lk_scope_t *go_on(lk_vm_t *vm, lk_task_t *t) {
     if (check != NULL && on->value != vm->t_nil && !lk_check_fits(on->value, check))
         lk_vm_raise_cstr(vm, "%s", lk_check_explain(vm, t->name, "", NULL, check, on->value));
 
+    // The variable that it was read from, see lk_task_pause_read
+    if (check != NULL && LK_OBJ_ISLIMIT(check)) {
+        struct lk_slot *slot = lk_obj_getslot(scope->last_read.owner, scope->last_read.key);
+
+        if (slot != NULL)
+            lk_obj_keep_type(scope->last_read.owner, slot, on->value);
+    }
+
     lk_scope_stack_push(scope, on->value);
     return scope;
 }

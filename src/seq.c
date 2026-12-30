@@ -67,7 +67,10 @@ static void concatB_gl_gl(lk_obj_t *self, lk_scope_t *local) {
         lk_vm_raise_cstr(VM, "Cannot add %s to %s", lk_check_describe(ARG(0)), lk_check_describe(self));
 
     if (LK_OBJ_ISTYPE(self, VM->t_list)) {
-        VEC_EACH_PTR(VEC(ARG(0)), i, v, lk_obj_add_ref(self, v));
+        VEC_EACH_PTR(VEC(ARG(0)), i, v, {
+            lk_list_check_item(self, v);
+            lk_obj_add_ref(self, v);
+        });
     }
 
     vec_concat(VEC(self), VEC(ARG(0)));

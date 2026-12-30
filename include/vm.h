@@ -2,6 +2,7 @@
 #define LK_VM_H
 
 // generic lib for handling common types of data
+#include "made.h"
 #include "types.h"
 #include <setjmp.h>
 
@@ -26,11 +27,13 @@ struct lk_vm {
     struct lk_task *task;      // What's running, or NULL if nothing had to wait yet
     struct lk_task *wait_on;   // Set by a function in C that has to wait
     lk_scope_t *go_on;         // Set by a function in C for code in Link that takes over from it
+    lk_list_t *type_calls;     // What types like list_of(Integer) gave for the function that's being made, or NULL
     struct lk_task *eval_wait; // For the next loop in C to wait for first
     vec_t tasks, ready;        // Everything that isn't done, and what can go on
     long switches;             // How often another one went on
     long call_limit;           // Which call is one too many, or 0. Code that never ends makes calls all the time
     bool has_calls;            // Any was started with ~
+    bool has_loose_types;      // Any world has them, see lk_hold_is_off
     bool is_switching;         // Set by a function in C to let the next one go on
     char *stack_start;         // Of the C stack
     size_t stack_limit;        // How much of it can be used
@@ -72,6 +75,7 @@ struct lk_vm {
     lk_obj_t *t_instr;                                        // instr
     lk_obj_t *t_list;                                         // list
     lk_obj_t *t_map;                                          // map
+    lk_obj_t *t_hold;                                         // hold
     lk_obj_t *t_mirror;                                       // mirror
     lk_obj_t *t_obj;                                          // obj
     lk_obj_t *t_link;                                         // parsed code
@@ -99,6 +103,9 @@ struct lk_vm {
     // Names that were used lately, by their hash. The same name in many places shares its characters, and comparing
     // those is quick
     vec_t names[LK_VM_NAMES];
+
+    // Types that functions made, by where and from what, see made.c
+    lk_obj_t *made[LK_MADE_BUCKETS];
 
     // statistics
     struct {

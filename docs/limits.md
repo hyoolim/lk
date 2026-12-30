@@ -12,6 +12,9 @@ Link is in early development and changes often. This is what's missing or surpri
 - **A multi-line comment can't be the first thing in a file**, since a first line with `#` is skipped.
 - **`count(3)` runs `count` before it fails, if that takes no arguments.** The 3 could be for an item of what it gives.
 - **`break` only works in `loop`.**
+- **Only sleeping and web requests let calls that were started with `~` take turns.** Reading a file, a line or what a command prints holds up all of them.
+- **`total = total + load(x)` can undo what another call did to `total` while `load` waited.** `+=` raises an error then.
+- **Waiting for two records that are being made at the same time can fail**, if the values of both have to wait. The error says to put the value in a variable first.
 - There are no default arguments, no `super`, no `finally`, and no way to write a map. Only arguments can take a list apart, so there's no `[a, b] := list`.
 - Syntax errors only show up when the program gets to them. [`lk check`](check.md) reports them all before that.
 
@@ -30,7 +33,7 @@ Link is in early development and changes often. This is what's missing or surpri
 
 - **Unfinished methods:** `Vector` can't be filled.
 - JSON is read and written all at once, always on one line, with the names of a map in alphabetical order.
-- Web requests can't be stopped, send files, or keep a connection open. There's no web server. A reply can have up to 32 MB, and is there all at once.
+- Web requests can't send files, or keep a connection open. There's no web server. A reply can have up to 32 MB, and is there all at once.
 - Records can't be the key of a map, or in a `Set`.
 - Times don't know time zones, and dates are only read and written like `2026-12-31`.
 - A recorded program can't read files.
@@ -42,7 +45,7 @@ Link is in early development and changes often. This is what's missing or surpri
 ## Speed
 
 - The interpreter walks through the code directly. There's no compiler.
-- Everything runs in one thread. `VirtualMachine.fork` starts another process.
+- Everything runs in one thread, also calls that were started with [`~`](language.md#doing-more-than-one-thing-at-once). They only take turns when one waits. `VirtualMachine.fork` starts another process.
 
 ## Safety
 

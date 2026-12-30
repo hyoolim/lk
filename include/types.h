@@ -89,6 +89,7 @@ typedef void lk_cfuncfunc_t(lk_obj_t *self, lk_scope_t *local);
 #define LK_INSTROEND (1 << 1)
 #define LK_INSTROHASWORDS (1 << 2)
 #define LK_INSTROISGET (1 << 3) // @hello instead of hello
+#define LK_INSTROSTART (1 << 4)
 #define LK_LIMIT(obj) ((lk_limit_t *)(obj))
 #define LK_LIST(obj) ((lk_list_t *)(obj))
 #define LK_VEC(obj) ((lk_list_t *)(obj))

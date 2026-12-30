@@ -10,7 +10,7 @@ Format := Object.with { }
 Format.extend {
     step := 4
     line_end := "\n\r".toCharacterSet
-    # Also ~, which is going to be a third way to call something
+    # The three ways to call something
     dots := ['.', '@', '~']
     loose_dots := ['.>', '@>', '~>']
 

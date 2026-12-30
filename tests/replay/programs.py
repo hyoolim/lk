@@ -6,6 +6,15 @@ from model import Block, Maker, Place
 CLICKS = ['a', 'b', 'c', 'd']
 
 
+# The names that a statement makes in the scope that it's in
+def defined(e):
+    if e[0] in ('define', 'function', 'thing'):
+        return [e[1]]
+    if e[0] == 'maker':
+        return [e[1], 'make_' + e[1]]
+    return []
+
+
 class Maker2(Maker):
     def __init__(self, r, has_web, has_past, is_old):
         super().__init__(r)
@@ -131,6 +140,29 @@ class Maker2(Maker):
         e = ('value', self.r.randrange(4)) if self.r.random() < 0.7 else self.number(p, 0)
         return ('fetch', e, b)
 
+    def finished(self, body, types):
+        for e in body:
+            if e[0] in ('on', 'every') and not hasattr(e[2], 'is_finished'):
+                e[2].is_finished = True
+                self.without_block(e[2])
+        return Program(body, types)
+
+    # What a block at the end does with a reply can also come right after the fetch, which waits then. It means the
+    # same as long as nothing else can tell where the block started
+    def without_block(self, b):
+        fetch = b.body[-1] if b.body else ()
+
+        if self.is_old or fetch[:1] != ('fetch',) or fetch[2].result or self.r.random() < 0.3:
+            return
+
+        more = fetch[2]
+        mine, theirs = (sum((defined(e) for e in x.body), []) for x in (b, more))
+
+        if set(mine + b.params + ['r']) & set(theirs) or any(e[0] == 'rescue' for e in b.body + more.body) or 'r' in mine:
+            return
+
+        b.body[-1], b.last, b.result = ('fetch_here', fetch[1], more), ('value', None), None
+
     def program(self):
         self.count, self.things_made = 0, []
         p = Place(None)
@@ -170,7 +202,7 @@ class Maker2(Maker):
             ask[2].body.append(self.fetch(p, 2))
             body[:] = [e for e in body if e[:2] != ask[:2]] + [ask]
         self.top = p
-        return Program(body, {'Add': {'n': None, 's': 3}, 'Buy': {'n': 1, 'm': 5}})
+        return self.finished(body, {'Add': {'n': None, 's': 3}, 'Buy': {'n': 1, 'm': 5}})
 
     # Something has another name now
     def rule(self, body):
@@ -229,4 +261,4 @@ class Maker2(Maker):
                 body.append(self.promise(self.top))
             elif e[0] in ('on', 'every', 'promise'):
                 del body[i]
-        return Program(body, types)
+        return self.finished(body, types)

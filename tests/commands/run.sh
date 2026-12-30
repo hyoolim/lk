@@ -71,6 +71,22 @@ check 'replay an edit' 0 replay edit.gibo
 cmp -s live out || fail 'replay an edit: printed something else'
 has '$23' out
 
+# Clicks that wait for something in the middle, also when one is refused meanwhile
+cat >kettle.lk <<'EOF'
+cups := 0
+hot := 0
+boil := { n | sleep(0.2); hot += n; n }
+on('tea') { a := ~boil(1); b := ~boil(2); cups += 1; writeLine('tea ', a + b, ' ', cups, ' ', hot) }
+on('flood') { ~boil(100); cups += 10 }
+always('no flood') { cups < 5 }
+EOF
+{ echo tea; echo flood; echo tea; sleep 0.5; echo tea; sleep 0.5; } | "$lk" -l "$lib" record kettle.lk >live 2>err || fail 'record waiting'
+name='record waiting'
+has 'Refused flood: no flood' err
+has 'tea 3 3 9' live
+check 'replay waiting' 0 replay kettle.gibo
+cmp -s live out || fail 'replay waiting: printed something else'
+
 # Actions are typed as their name and JSON
 cat >notes.lk <<'EOF'
 Note := action { text : String, size : Integer = 1 }

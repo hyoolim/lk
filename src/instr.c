@@ -85,7 +85,7 @@ lk_instr_t *lk_instr_get_only_arg(lk_instr_t *self) {
     case LK_INSTRTYPE_CHAR:
         return arg;
     case LK_INSTRTYPE_SCOPEMSG:
-        return arg->opts & (LK_INSTROHASMSGARGS | LK_INSTROISGET) ? NULL : arg;
+        return arg->opts & (LK_INSTROHASMSGARGS | LK_INSTROISGET | LK_INSTROSTART) ? NULL : arg;
     default:
         return NULL;
     }
@@ -118,7 +118,11 @@ static bool read_is_simple(lk_instr_t *self, lk_instr_t *end) {
         case LK_INSTRTYPE_SCOPEMSG:
         case LK_INSTRTYPE_SELFMSG:
         case LK_INSTRTYPE_APPLYMSG:
-            if (CHKOPT(i->opts, LK_INSTROISGET) ||
+            // One like @hello, which only reads a variable
+            if (i->type == LK_INSTRTYPE_SCOPEMSG && (i->opts & ~LK_INSTROEND) == LK_INSTROISGET)
+                break;
+
+            if (i->opts & (LK_INSTROISGET | LK_INSTROSTART) ||
                 (lk_instr_get_name_kind(i) != LK_NAMEKIND_OTHER && i->name_kind != LK_NAMEKIND_AT))
                 return false;
 

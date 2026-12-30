@@ -188,6 +188,9 @@ Check.extend {
     is_somewhere := { name |
         if (everywhere.nil?) {
             everywhere = Map.new
+
+            # Such as done? and cancel of a call that was started
+            Function._slots.each { n | everywhere.set!(n, True) }
             [Global, Core].each { scope |
                 m := Mirror.of(scope)
                 m.names.each { n |

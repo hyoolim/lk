@@ -13,7 +13,8 @@ struct lk_scope {
         LK_SCOPETYPE_LIST,
         LK_SCOPETYPE_RETURN,
         LK_SCOPETYPE_RETRY,
-        LK_SCOPETYPE_ITEM
+        LK_SCOPETYPE_ITEM,
+        LK_SCOPETYPE_DO
     } type;
     vec_t stack;
     lk_scope_t *parent;
@@ -35,13 +36,19 @@ struct lk_scope {
         lk_obj_t *owner;    // Object with the slot, or a list or map
         lk_obj_t *key;      // Name of the slot, or where the item is
         lk_instr_t *update; // The += right after it, or NULL if something else comes next
+        lk_obj_t *value;    // What it was
+        long switches;      // How often others had run by then
         bool is_call;       // From an at written in Link, whose arguments are the key
         bool is_item;       // From a list or map, not from a slot of it
     } last_read;            // Where the last value came from, which is what += writes back to
     lk_map_t *given;        // Values that the program's own definitions get instead, or NULL
     int argc;
+    int do_depth;     // How many do blocks this is inside of
     bool is_finished; // Returned, and only still here because something kept it
     bool is_bare;     // Called by name alone, like x and not s.x, so the lookup climbed to enclosing scopes
+    bool has_started; // Calls that it may still have to wait for
+    bool is_rescue;   // Runs instead of the rest of its receiver, which has the calls that it starts
+    bool is_rescued;  // Had an error already, so another one is for whoever called it
     bool has_words;   // Some of the arguments are blocks with a word in front, like else
 };
 
@@ -75,7 +82,8 @@ static inline void lk_scope_set_last_call(lk_scope_t *self, lk_obj_t *owner, lk_
         lk_scope_keep_last_call(self, owner, name, args);
 }
 
-static inline void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key, bool is_item) {
+static inline void
+lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key, lk_obj_t *value, bool is_item) {
     // Not using lk_obj_add_ref, since a scope that it touches is never recycled. The owner can only be
     // a scope that's still running, or one that was pushed on the stack and so is already excluded
     self->last_read.owner = owner;
@@ -83,6 +91,11 @@ static inline void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_
     self->last_read.update = lk_scope_is_update(self->next) ? self->next : NULL;
     self->last_read.is_call = false;
     self->last_read.is_item = is_item;
+
+    if (self->last_read.update != NULL) {
+        self->last_read.value = value;
+        self->last_read.switches = LK_VM(self)->switches;
+    }
 }
 
 static inline void lk_scope_stack_push(lk_scope_t *self, lk_obj_t *v) {

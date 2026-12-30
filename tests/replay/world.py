@@ -239,6 +239,8 @@ class Session(model.Machine):
         if number in self.early:
             self.here.append(number)
 
+    do_fetch_here = do_fetch
+
     def do_reply(self, s):
         return s.names['r'].fields['body']
 
@@ -390,11 +392,11 @@ class Session(model.Machine):
             name, text = step.name.split('=', 1)
             self.call(self.handlers[name], [text], name)
 
-    def call(self, function, args, name, this=None):
+    def call(self, function, args, name, this=None, rescues=None):
         # A block that doesn't need what happened
         if name == 'do' and not function.cases[0].params:
             args = []
-        return super().call(function, args, name, this)
+        return super().call(function, args, name, this, rescues)
 
     def skip(self, step, counts):
         self.wait(step.time)
@@ -640,6 +642,9 @@ class Writer2(Writer):
             return f'every({r[0]}) {self.block(r[1], d)}'
         if kind == 'fetch':
             return f'fetch("{SITE}" ++ {self.code(r[0], d)}.toString) {self.block(r[1], d)}'
+        if kind == 'fetch_here':
+            lines = [f'r := fetch("{SITE}" ++ {self.code(r[0], d)}.toString)'] + [self.code(e, d) for e in r[1].body + [r[1].last]]
+            return ('\n' + '    ' * d).join(lines)
         if kind == 'reply':
             return 'r.body'
         if kind == 'formerly':

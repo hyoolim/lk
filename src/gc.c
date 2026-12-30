@@ -1,4 +1,5 @@
 #include "lib.h"
+#include "task.h"
 #define PREFETCH_DISTANCE 6
 
 // ext map - types
@@ -94,6 +95,7 @@ static void mark_all(lk_gc_t *self) {
     mark(LK_OBJ(vm->global));
     mark(LK_OBJ(vm->currscope));
     mark(LK_OBJ(vm->currinstr));
+    lk_task_mark_all(vm, mark);
 
     for (struct lk_rsrcchain *rsrc = vm->rsrc; rsrc != NULL; rsrc = rsrc->prev)
         mark(LK_OBJ(rsrc->rsrc));
@@ -132,6 +134,7 @@ static void free_unmarked(struct lk_gc_list *self) {
 // in between, so nothing else has to tell when it does
 void lk_gc_collect(lk_gc_t *self) {
     mark_all(self);
+    lk_task_forget_unmarked(LK_VM(self));
 
     // Freeing an object reads its view, so views go last
     free_unmarked(&self->values);

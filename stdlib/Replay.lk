@@ -73,6 +73,9 @@ Replay.extend {
         generator := RandomNumberGenerator.new
         generator.init!(seed)
 
+        # Something to wait for, which is there once finish! gives it a value
+        new_later := VirtualMachine._retrieve('new later')
+
         words := { |
             on := { name : String, action : Function |
                 changed := changes.nil? ? Nil ! { changes.actions.at(name) }
@@ -112,6 +115,16 @@ Replay.extend {
                 while(n >= limit) { n = (generator.nextFloat * limit).floor }
                 n
             }
+
+            # Waits without holding up anything else. It follows from the
+            # times of the steps, like every
+            sleep := { seconds : Number |
+                later := new_later()
+                mine := [Nil]
+                mine.set!(0, Replay.timer(time, seconds, { | timers = timers.reject { t | t ~= mine.at(0) }; later.finish!(Nil) }))
+                timers.push!(mine.at(0))
+                later.wait
+            }
             write := { args... -> Nil | print_out(args.map { v | v.toString } .>join); Nil }
             writeLine := { args... -> Nil | write(*args, Newline) }
 
@@ -140,6 +153,8 @@ Replay.extend {
             secret := { name : String | web.access.secret(name) }
             fetch := { url : String, action : Function | send(Web.Request { url = url }, action) }
             fetch += { request : Request, action : Function | send(request, action) }
+            fetch += { url : String | fetch(Web.Request { url = url }) }
+            fetch += { request : Request | later := new_later(); send(request, { r | later.finish!(r) }); later.wait }
             SCOPE
         }
         send := { request, action |
@@ -180,7 +195,17 @@ Replay.extend {
             web.access.learn(number, asked.at(key).at(1), reply)
             asked.set!(key, Nil)
             generator.init!(seed + (number * 1000003))
-            action(reply)
+            start { action(reply) }
+        }
+
+        # Runs what a step does, until all of it is done or waits for a
+        # later step. Nobody else goes on in between
+        group := Object.new
+        start := { action : Function |
+            start_in := VirtualMachine._retrieve('start in')
+            run_one := VirtualMachine._retrieve('run one of')
+            start_in(group, @action)
+            while(run_one(group)) { }
         }
         give_early := { |
             while(here.size > 0) {
@@ -443,7 +468,7 @@ Replay.extend {
                 generator.init!(seed - ticks)
                 action := next.action.at(0)
                 is_ticking = True
-                action()
+                start { action() }
                 give_early()
                 check_promises()
                 is_ticking = False
@@ -461,11 +486,11 @@ Replay.extend {
             generator.init!(seed + clicks)
             if (has?(name)) {
                 action := handlers.at(name).at(0)
-                action()
+                start { action() }
             } else {
                 parts := Replay.split(name)
                 action := handlers.at(parts.at(0)).at(0)
-                action(parts.at(1))
+                start { action(parts.at(1)) }
             }
             done()
         }
@@ -479,7 +504,7 @@ Replay.extend {
             clicks += 1
             generator.init!(seed + clicks)
             value := read_action(text)
-            Replay.call_rule(doers.at(Replay.word(text)).at(0), value)
+            start { Replay.call_rule(doers.at(Replay.word(text)).at(0), value) }
             done()
         }
 
@@ -513,7 +538,7 @@ Replay.extend {
                 begin('run', s.name, s.time)
                 generator.init!(seed + clicks)
                 action := Replay.move_into(program, block.at(0))
-                action()
+                start { action() }
                 done()
             }
             clicks = before
@@ -567,7 +592,7 @@ Replay.extend {
             begin('run', line, at)
             clicks += 1
             generator.init!(seed + clicks)
-            Link.parse(line).in(program)
+            start { Link.parse(line).in(program) }
             done()
         }
         end := { at | wait(at); done() }
@@ -626,7 +651,7 @@ Replay.extend {
                 generator.init!(seed)
                 forget_start := restart.at(0)
                 forget_start()
-                run_program()
+                start { run_program() }
                 time = now_time
                 CodeChange.carry_over(plan, variables, parts, session)
 
@@ -688,7 +713,7 @@ Replay.extend {
         all.import(first_word())
         first_finish := [finish.at(0)]
         run_program := { | Link.parse('_begin(SCOPE); ' ++ code).in(Scope.sealed(all, Core)) }
-        run_program()
+        start { run_program() }
         starts = CodeChange.starts(doing.asks.map { a | a })
         starts.remember(handlers, timers, doers)
 

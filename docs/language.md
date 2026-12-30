@@ -11,6 +11,7 @@
 - [Conditions](#conditions)
 - [Loops](#loops)
 - [Errors](#errors)
+- [Doing more than one thing at once](#doing-more-than-one-thing-at-once)
 - [Objects](#objects)
 - [Missing names](#missing-names)
 - [Files and libraries](#files-and-libraries)
@@ -106,14 +107,14 @@ From the ones that bind tightest to the loosest:
 | Operators | Meaning |
 | --- | --- |
 | `@` | Gets a method [without calling it](#functions-as-values): `object@name` |
-| `.` | Calls a method |
+| `.` `~` | Calls a method, or [starts the call without waiting](#doing-more-than-one-thing-at-once) |
 | `**` | Power, or repeat for strings and lists |
 | `*` `/` `//` `%` | Multiply, divide, divide and round down, remainder |
 | `+` `-` `++` | Add, subtract, join strings or lists |
 | `==` `!=` `~=` `<` `>` `<=` `>=` `<=>` | Compare |
 | `&&` `\|\|` `\|\|\|` | And, or, and "if it's `Nil`" |
 | `?` then `!` | Then and else |
-| `.>` `@>` | The same as `.` and `@`, for [everything before them](#calling-methods) |
+| `.>` `@>` `~>` | The same as `.`, `@` and `~`, for [everything before them](#calling-methods) |
 | `:=` `=` `+=` `-=` `*=` `/=` `//=` `%=` `++=` | Define and change |
 
 `&&` and `||` have the same strength. Operators go from left to right, except for `**`, so `2 ** 3 ** 2` is `2 ** 9`. A `-` in front of a number belongs to it: `-3 ** 2` is 9.
@@ -434,6 +435,96 @@ look := { name |
 look('tea')         # => 'found'
 look('milk')        # => 'nothing called milk'
 ```
+
+## Doing more than one thing at once
+
+A dot calls something and waits until it's done. A `~` starts the same call and goes on, so others can run while it waits for something, such as a reply from the web:
+
+```link
+load := { name | VirtualMachine.sleep(0.1); 'hot ' ++ name }
+tea := ~load('tea')
+cake := ~load('cake')
+tea ++ ' and ' ++ cake              # => 'hot tea and hot cake'
+```
+
+Both are loaded at the same time, so this takes 0.1 seconds and not 0.2.
+
+`tea` is the value, as if `load` had been called with a dot. Whatever reads the name waits until the call is done. So do conditions, operators, texts and types, and so does a call that has no name yet, like the ones in a list:
+
+```link
+all := ['tea', 'cake', 'pie'].map { name | ~load(name) }
+all.at(2).size                      # => 7
+all.join(', ')                      # => 'hot tea, hot cake, hot pie'
+```
+
+| Written as | What it does |
+| --- | --- |
+| `~load(x)` | Starts what `load(x)` calls |
+| `shop~load(x)` | Starts what `shop.load(x)` calls |
+| `1 + 2 ~>toString` | Like `.>`, for everything before it |
+| `@tea.done?` | `True` if there's nothing left to wait for |
+| `@tea.cancel` | Stops it, and what it started. Waiting for it is an error from then on |
+
+`@tea` is the call itself instead of its value. That goes for fields too, as in `order@tea.done?`.
+
+- A call runs right away until it has to wait. Others only get a turn when something waits, so nothing changes in the middle of `total = total + 1`.
+- `VirtualMachine.sleep`, `Web.fetch`, and `sleep` and `fetch` in a [recorded program](record-and-replay.md) let others go on. Everything else, such as reading a file or a line, holds up the whole program.
+- The `~` goes right in front of what it starts: `shop~load(x)`, not `~shop.load(x)`, which is an error.
+- `~x` for a plain value is that value. Only a function around it can start something that repeats, such as `while`.
+
+### Arguments that aren't there yet
+
+A function starts once its arguments are there, also those that it doesn't use. So nothing changes between its lines just because an argument took a while:
+
+```link
+prices := []
+add := { list, price | list.set!(list.size, price) }
+add(prices, ~load('soup'))
+prices                              # => ['hot soup']
+```
+
+To get the call itself, a function says `@` and the name somewhere in its code. Then it starts without waiting:
+
+```link
+within := { seconds, call |
+    VirtualMachine.sleep(seconds)
+    @call.done? ? call ! { @call.cancel; 'too late' }
+}
+within(0.01, ~load('stew'))         # => 'too late'
+```
+
+`push!`, `:=`, `=` and others that only keep something take the call as it is.
+
+### What a function started
+
+A function waits for everything that it started before it ends. So nothing goes on without anyone knowing, and no error gets lost:
+
+```link
+print_all := { names |
+    names.each { name | ~load(name) }
+    'done'
+}
+print_all(['tea', 'cake'])          # => 'done', after both are
+```
+
+- An error comes up where the value is read, and can be [rescued](#errors) there. If nobody reads it, it comes up at the end of the function that started the call.
+- When a function ends with an error, what it started is cancelled.
+- `return` can't leave a function from inside of a call that it started.
+- If two calls wait for each other, that's an error too.
+
+### Changes during a wait
+
+`+=` and the others notice when something else changed the name while the right side waited:
+
+```link
+total := 0
+ask := { price | VirtualMachine.sleep(0.01); price }
+buy := { price | total += ask(price) }
+both := { | ~buy(3); ~buy(4); total }
+both()                              # Error: total changed while this waited
+```
+
+Get the value first, as in `value := ask(price)`, and then add it. `total = total + ask(price)` has the same problem, but nothing notices that one.
 
 ## Objects
 

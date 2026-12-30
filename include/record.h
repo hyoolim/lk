@@ -51,6 +51,7 @@ noreturn void lk_record_raise_no_field(lk_obj_t *self, lk_str_t *name);
 // info
 bool lk_check_fits(lk_obj_t *v, lk_obj_t *check);
 bool lk_check_is_type(lk_obj_t *v);
+bool lk_check_has_items(lk_obj_t *check);
 int lk_check_distance(lk_obj_t *check);
 lk_str_t *lk_check_describe(lk_obj_t *v);
 lk_str_t *lk_check_explain_result(lk_vm_t *vm, lk_str_t *name, lk_obj_t *check, lk_obj_t *v);

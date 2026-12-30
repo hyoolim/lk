@@ -26,6 +26,8 @@ static void alloc_parser(lk_obj_t *self, lk_obj_t *parent) {
     // prec map
     setprec(PARSER, "@", 100000, LK_PREC_ASSOC_LEFT); // misc
     setprec(PARSER, ".", 90000, LK_PREC_ASSOC_LEFT);
+    setprec(PARSER, "~", 90000, LK_PREC_ASSOC_LEFT);
+    setprec(PARSER, "~>", -10000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, ":", 80000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "**", 75000, LK_PREC_ASSOC_RIGHT); // arith
     setprec(PARSER, "*", 70000, LK_PREC_ASSOC_LEFT);
@@ -294,7 +296,11 @@ static lk_prec_t *shiftreduce(lk_parser_t *self, lk_instr_t *op) {
             if (arg->type == LK_INSTRTYPE_SCOPEMSG) {
                 bool is_get = CHKOPT(arg->opts, LK_INSTROISGET);
 
-                if (vec_str_cmp_cstr(topstr, ".") == 0 || vec_str_cmp_cstr(topstr, ".>") == 0) {
+                if (vec_str_cmp_cstr(topstr, ".") == 0 || vec_str_cmp_cstr(topstr, ".>") == 0 ||
+                    vec_str_cmp_cstr(topstr, "~") == 0 || vec_str_cmp_cstr(topstr, "~>") == 0) {
+                    if (vec_str_get(topstr, 0) == '~')
+                        SETOPT(top->opts, LK_INSTROSTART);
+
                     if (is_get)
                         lk_vm_raise_cstr(VM, "A dot needs a name after it");
 
@@ -959,7 +965,7 @@ static READFUNC(readunaryop) {
 
             self->opsize = VEC_COUNT(self->ops);
 
-            while (!self->isterminated && (is_next(self, OP, ".") || is_next(self, OP, "@")))
+            while (!self->isterminated && (is_next(self, OP, ".") || is_next(self, OP, "@") || is_next(self, OP, "~")))
                 readop(self);
 
             shiftreduce(self, NULL);
@@ -967,6 +973,25 @@ static READFUNC(readunaryop) {
         }
 
         lk_instr_t *arg = vec_ptr_peek(self->words);
+
+        // ~name() starts what name() calls
+        if (vec_str_cmp_cstr(VEC(tok), "~") == 0) {
+            if (arg->type != LK_INSTRTYPE_SCOPEMSG)
+                lk_vm_raise_cstr(VM, "A ~ needs a name after it");
+
+            // This would start what the name stands for, and then wait for it to call the rest
+            if (arg->next == NULL && is_next(self, OP, ".")) {
+                lk_vm_raise_cstr(
+                    VM,
+                    "A ~ in front only starts %s. To start what comes after the dot, write ~ in place of it, "
+                    "as in %s~name",
+                    LK_STRING(arg->v),
+                    LK_STRING(arg->v));
+            }
+
+            SETOPT(arg->opts, LK_INSTROSTART);
+            return 1;
+        }
 
         // /arg[] -> /arg[]
         if (vec_str_cmp_cstr(VEC(tok), ".") == 0) {

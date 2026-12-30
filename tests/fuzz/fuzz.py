@@ -31,6 +31,7 @@ RECEIVERS = {
     "env": ["Environment"],
     "f": ["{ x | x }", "[]@at", "Function.new"],
     "file": ["File.new", "File.new('/')", "STDIN"],
+    "func": ["{ x | x }", "[~nap(1)]@at"],
     "gfunc": ["({ x | x } + { x, y | y })", "GenericFunction.new"],
     "gl": ["'abc'", "[1, 2]", "Vector.new.insert!(0, 3).insert!(1, -5)"],
     "json": ["JSON"],
@@ -44,13 +45,14 @@ RECEIVERS = {
     "scope": ["SCOPE"],
     "sig": ["Signature.new", "{ x | x }.signature.at(0)"],
     "str": ["'abc'", "''"],
+    "task": ["VirtualMachine._retrieve('new later')()"],
     "vec": ["Vector.new", "Vector.new.insert!(0, 3).insert!(1, -5)"],
 }
 ARGUMENTS = [
     "-1", "0", "3", "1.5", "99999", "-2147483648", "9223372036854775807", "''", "'abc'", "0ca", "[]", "[1, 'a']",
     "Nil", "True", "Map.new", "{ x | x }", "{ 1 }", "Object.new", "Object", "File.new('x')", "'a-z'.toCharacterSet",
     "Object.new.do { ._type = List }", "Object.new.do { ._type = String }", "Object.new.do { ._type = Integer }",
-    "SCOPE", "String", "Integer", "Error.new", "Vector.new.insert!(0, 99)",
+    "SCOPE", "String", "Integer", "Error.new", "Vector.new.insert!(0, 99)", "~nap(3)", "~nap('abc')", "[~nap(1)]",
 ]  # fmt: skip
 
 # These change files, never end, or go somewhere else
@@ -60,7 +62,7 @@ REGISTRATION = r'lk_obj_set_cfunc_\w+\(\s*(?:vm->t_)?(\w+),\s*"([^"]+)",\s*\w+((
 PIECES = [
     b"{", b"}", b"(", b")", b"[", b"]", b"|", b"---", b";", b"'", b'"', b"\\", b"`", b"#*", b"*#", b"#", b":", b":=",
     b"=", b"?", b"!", b".", b"...", b"0c", b"0x", b"1e", b"\n", b"\r", b"\0", b"\xc3\xa9", b"->", b".>", b"@>", b"@", b"==", b"-",
-    b'"{', b'}"', b"{ [", b"] |", b"if", b"else",
+    b'"{', b'}"', b"{ [", b"] |", b"if", b"else", b"~", b"~>",
 ]  # fmt: skip
 
 
@@ -143,12 +145,15 @@ def list_calls():
     if seen != set(RECEIVERS):
         sys.exit(f"Found no methods of {', '.join(sorted(set(RECEIVERS) - seen))}")
 
+    # Some also get a value that isn't there yet, or get used through a name with a call in it
+    calls += [(f"~nap({receiver})", call) for receiver, call in random.sample(calls, len(calls) // 10)]
+    calls += [(receiver, "@" + call) for receiver, call in calls if receiver.startswith("~")]
     random.shuffle(calls)
     return calls
 
 
 def write_calls(steps):
-    return "".join(
+    return "nap := { v | VirtualMachine.sleep(0); v }\n" + "".join(
         f"f{i} := {{ | rescue {{ e | Nil }}; x := {receiver}; {call}; x.toCode; x.size; GarbageCollector.collect! }}\n"
         f"STDERR.write('@@{i}' ++ Newline)\nf{i}()\n"
         for i, (receiver, call) in enumerate(steps)

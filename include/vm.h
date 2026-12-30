@@ -19,9 +19,18 @@ struct lk_vm {
         struct lk_rescue *prev;
         lk_scope_t *scope; // What started this part of the evaluation
         struct lk_rsrcchain *rsrc;
+        struct lk_task *task; // What was running before this
     } *rescue;
-    char *stack_start;  // Of the C stack
-    size_t stack_limit; // How much of it can be used
+    struct lk_task *task;      // What's running, or NULL if nothing had to wait yet
+    struct lk_task *wait_on;   // Set by a function in C that has to wait
+    lk_scope_t *go_on;         // Set by a function in C for code in Link that takes over from it
+    struct lk_task *eval_wait; // For the next loop in C to wait for first
+    vec_t tasks, ready;        // Everything that isn't done, and what can go on
+    long switches;             // How often another one went on
+    bool has_calls;            // Any was started with ~
+    bool is_switching;         // Set by a function in C to let the next one go on
+    char *stack_start;         // Of the C stack
+    size_t stack_limit;        // How much of it can be used
     lk_instr_t *currinstr;
     lk_scope_t *currscope;
     lk_obj_t *lasterr;
@@ -63,7 +72,8 @@ struct lk_vm {
     lk_obj_t *t_socket;                                       // socket
     lk_obj_t *t_str;                                          // str
     lk_obj_t *t_view;                                         // view
-    lk_obj_t *t_vm;                                           // vm
+    lk_obj_t *t_task;
+    lk_obj_t *t_vm; // vm
 
     // freq used strs
     lk_str_t *str_type;
@@ -107,6 +117,7 @@ bool lk_vm_call_set(lk_vm_t *self, lk_obj_t *recv, lk_list_t *key, lk_obj_t *v);
 void lk_vm_do_eval_func(lk_vm_t *vm);
 noreturn void lk_vm_raise_cstr(lk_vm_t *self, const char *message, ...);
 noreturn void lk_vm_raise_errno(lk_vm_t *self);
+noreturn void lk_vm_raise_from(lk_vm_t *self, lk_obj_t *err, lk_scope_t *scope);
 noreturn void lk_vm_raise_err(lk_vm_t *self, lk_obj_t *err);
 noreturn void lk_vm_exit(lk_vm_t *self);
 noreturn void lk_vm_abort(lk_vm_t *self, lk_obj_t *err);

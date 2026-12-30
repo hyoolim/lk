@@ -7,6 +7,7 @@
 #include "parser.h"
 #include "record.h"
 #include "str.h"
+#include "task.h"
 #define SCOPE (LK_SCOPE(self))
 #define SCOPESTACK (&SCOPE->stack)
 
@@ -30,8 +31,12 @@ static LK_OBJ_DEFMARKFUNC(mark_scope) {
     mark(SCOPE->result);
     mark(SCOPE->last_read.owner);
     mark(SCOPE->last_read.key);
+    mark(SCOPE->last_read.value);
     mark(LK_OBJ(SCOPE->last_read.update));
     mark(LK_OBJ(SCOPE->given));
+
+    if (SCOPE->has_started)
+        lk_task_mark_started(SCOPE, mark);
 }
 
 static void free_scope(lk_obj_t *self) {
@@ -148,6 +153,9 @@ static void retry_scope(lk_obj_t *self, lk_scope_t *local) {
     if (caller == NULL || caller->current == NULL)
         lk_vm_raise_cstr(VM, "Cannot retry without a call to go back to");
 
+    if (caller->first == NULL)
+        lk_vm_raise_cstr(VM, "Cannot start something that repeats, like while, with ~. Start a function around it");
+
     // The caller is the one that starts over, so it can't be on the outside
     if (SCOPE->world != NULL && SCOPE->world != caller->world)
         lk_vm_raise_cstr(VM, "Cannot retry something outside of this world");
@@ -217,18 +225,41 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
 
     lk_obj_t *result = local->argc > 0 ? lk_scope_stack_peek(local) : NIL;
 
-    if (f->result != NULL && !lk_func_is_match(result, f->result))
+    if (f->result != NULL && lk_task_of(result) == NULL && !lk_func_is_match(result, f->result))
         lk_func_raise_result(f->result, f->returnto, result);
 
     // That was about the function, and a block that this leaves has nothing to do with it
     SCOPE->result = NULL;
+    lk_scope_t *owner = f;
+
     f = f->returnto;
 
     // The start of a value or of do { ... } has nothing to go back to, and going on from there would run
     // the rest of the program inside of it
     for (lk_scope_t *i = SCOPE; i != f; i = i->returnto) {
-        if (i == NULL)
+        // What a call that was started returns to has no code
+        if (i != NULL && i->returnto == NULL && i->first == NULL && i->type == LK_SCOPETYPE_RETURN)
+            lk_vm_raise_cstr(VM, "Cannot return from a function in a call that it started with ~");
+
+        if (i == NULL || i->type == LK_SCOPETYPE_DO)
             lk_vm_raise_cstr(VM, "Cannot return from inside of a value in a record or a do block");
+    }
+
+    // It still has to wait for what it started, so it ends by itself
+    if (owner->has_started && owner != SCOPE) {
+        lk_obj_t *v = local->argc > 0 ? lk_scope_stack_peek(local) : NIL;
+
+        SCOPE->next = NULL;
+        SCOPE->returnto = owner;
+        SCOPE->type = LK_SCOPETYPE_RETRY;
+        drop_unfinished(SCOPE, local);
+        owner->next = NULL;
+
+        if (VEC_ISINIT(&owner->stack))
+            vec_clear(&owner->stack);
+
+        lk_scope_stack_push(owner, v);
+        DONE;
     }
 
     SCOPE->next = NULL;
@@ -377,7 +408,7 @@ lk_scope_t *lk_scope_new_world(lk_vm_t *vm) {
 }
 
 static void clear_last_read(lk_scope_t *self) {
-    self->last_read.owner = self->last_read.key = NULL;
+    self->last_read.owner = self->last_read.key = self->last_read.value = NULL;
     self->last_read.update = NULL;
     self->last_read.is_call = self->last_read.is_item = false;
 }
@@ -420,6 +451,8 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     self->func = NULL;
     self->current = NULL;
     self->argc = 0;
+    self->has_started = self->is_rescue = self->is_rescued = false;
+    self->do_depth = parent != NULL ? parent->do_depth : 0;
     self->self = parent != NULL ? parent->self : NULL;
     self->caller = self->returnto = parent;
     return self;
@@ -498,6 +531,16 @@ bool lk_scope_is_reserved(lk_str_t *name) {
            (vec_str_cmp_cstr(VEC(name), "SCOPE") == 0 || vec_str_cmp_cstr(VEC(name), "SELF") == 0);
 }
 
+// Whether something else is there now than what was read. The same number again does no harm
+static bool is_changed(lk_scope_t *self, lk_obj_t *now) {
+    lk_vm_t *vm = LK_VM(self);
+    lk_obj_t *before = lk_task_get_value(self->last_read.value);
+
+    now = lk_task_get_value(now);
+    return now != before &&
+           !(LK_OBJ_ISTYPE(now, vm->t_num) && LK_OBJ_ISTYPE(before, vm->t_num) && CNUMBER(now) == CNUMBER(before));
+}
+
 // For the value that += read. Returns false if that didn't come straight from a slot, list or map, like in 1 += 2
 bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *new) {
     lk_vm_t *vm = LK_VM(self);
@@ -506,6 +549,8 @@ bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *new) {
     // Something else can come after it, like 5 += 1
     if (self->last_read.update == NULL || self->current == NULL || self->current->prev != self->last_read.update)
         return false;
+
+    bool is_raced = vm->switches != self->last_read.switches && self->last_read.value != NULL;
 
     if (self->last_read.is_call) {
         clear_last_read(self);
@@ -523,6 +568,9 @@ bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *new) {
         if (vec_ptr_get(VEC(owner), CSIZE(key)) == NULL)
             lk_vm_raise_cstr(vm, "Cannot change an item that isn't there anymore");
 
+        if (is_raced && is_changed(self, vec_ptr_get(VEC(owner), CSIZE(key))))
+            lk_vm_raise_cstr(vm, "The item changed while this waited");
+
         lk_obj_check_change(owner);
         vec_ptr_set(VEC(owner), CSIZE(key), lk_obj_add_ref(owner, new));
         return true;
@@ -538,6 +586,9 @@ bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *new) {
 
     if (slot == NULL)
         return false;
+
+    if (is_raced && is_changed(self, lk_obj_get_value_from_slot(owner, slot)))
+        lk_vm_raise_cstr(vm, "%s changed while this waited", key);
 
     if (lk_obj_is_frozen(owner))
         lk_vm_raise_cstr(vm, "Cannot change %s, which is frozen", key);

@@ -1,5 +1,6 @@
 // Reads and writes JSON as in RFC 8259. The rest of it is in stdlib/Init.lk
 #include "lib.h"
+#include "task.h"
 #include <math.h>
 #include <string.h>
 
@@ -824,6 +825,8 @@ static void write_other(struct converter *self, vec_t *to, lk_obj_t *v, struct p
 
 static void write_value(struct converter *self, vec_t *to, lk_obj_t *v, struct place *place, int depth) {
     lk_vm_t *vm = self->vm;
+
+    v = lk_task_get_value(v);
 
     if (depth > MAX_DEPTH)
         lk_vm_raise_cstr(vm, "Cannot write JSON with so many lists and maps inside of each other");

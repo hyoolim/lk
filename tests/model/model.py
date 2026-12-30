@@ -11,6 +11,7 @@ import random
 import subprocess
 import sys
 import tempfile
+import threading
 
 MAX_STEPS = 4000
 
@@ -41,10 +42,18 @@ class Break(Exception):
     pass
 
 
+# Ends the thread of a call that was cancelled
+class Cancelled(BaseException):
+    pass
+
+
 class Scope:
     def __init__(self, parent, this, is_named):
         self.names, self.parent, self.this, self.is_named, self.rescue = {}, parent, this, is_named, None
-        self.block = None
+        self.block, self.is_over = None, False
+
+        # The one that this runs a rescue for
+        self.rescues = None
 
     def find(self, name):
         while self is not None and name not in self.names:
@@ -55,6 +64,16 @@ class Scope:
 class Function:
     def __init__(self, block, scope, is_named=False):
         self.cases, self.scope, self.is_named = [block], scope, is_named
+
+
+# A call that was started with ~. Each one has a thread, but only one of them ever goes on at a time
+class Call:
+    def __init__(self, owner):
+        self.owner, self.state, self.value, self.on = owner, 'waits', None, None
+        self.turn, self.scopes = threading.Semaphore(0), []
+
+        # It waits for something that can never happen, like two that wait for each other
+        self.is_stuck = False
 
 
 class Thing:
@@ -118,7 +137,149 @@ class Machine:
     def __init__(self):
         self.steps, self.said = 0, []
 
-    def call(self, function, args, name, this=None):
+        # All that aren't done, the ones that can go on, and the ones that sleep. Sleeping takes no time here, so
+        # whoever sleeps first wakes up first
+        self.now = Call(None)
+        self.calls, self.ready, self.asleep, self.switches = [self.now], [], [], 0
+
+    # Calls that were started
+
+    # Lets the next one go on, and comes back when it's this one's turn again
+    def switch(self):
+        me = self.now
+        self.wake_next()
+        self.take_turn(me)
+
+    def wake_next(self):
+        if not self.ready and not self.asleep:
+            self.calls[0].is_stuck = True
+            self.ready.append(self.calls[0])
+        if not self.ready:
+            sleeper = self.asleep.pop(0)
+            sleeper.on = None
+            self.ready.append(sleeper)
+        self.ready.pop(0).turn.release()
+
+    def take_turn(self, me):
+        me.turn.acquire()
+        if me.state == 'cancelled':
+            raise Cancelled
+        self.now, me.on = me, None
+        self.switches += 1
+        if me.is_stuck:
+            me.is_stuck = False
+            raise LinkError(OTHER)
+        if isinstance(self.stop, BaseException):
+            raise self.stop
+
+    # For a mistake that ends everything, like a program that takes too long
+    stop = None
+
+    def do_nap(self, s):
+        self.asleep.append(self.now)
+        self.switch()
+
+    def do_start(self, s, name, args):
+        function, args = s.find(name).names[name], self.values(self.args(args, s))
+        owner = s
+
+        while not owner.is_named:
+            owner = owner.parent
+
+        call, caller = Call(None if owner.is_over else owner), self.now
+
+        def go():
+            try:
+                self.take_turn(call)
+                try:
+                    end = 'done', self.call_word(function, args, name)
+                except LinkError as error:
+                    end = 'failed', error
+                self.settle(call, *end)
+                self.wake_next()
+            except Cancelled:
+                pass
+            except BaseException as error:
+                self.stop = error
+                self.calls[0].turn.release()
+
+        self.calls.append(call)
+        self.ready.insert(0, caller)
+        threading.Thread(target=go, daemon=True).start()
+        call.turn.release()
+        self.take_turn(caller)
+        return call
+
+    # An error stays until someone sees it
+    def settle(self, call, state, value):
+        call.state, call.value = state, value
+
+        if state != 'failed':
+            self.calls.remove(call)
+
+        self.ready.extend(c for c in self.calls if c.on is call and c.state == 'waits')
+
+    # What a call gives, after waiting for it
+    def finished(self, v):
+        if not isinstance(v, Call):
+            return v
+
+        if v is self.now:
+            raise LinkError(OTHER)
+        if v.state == 'waits':
+            self.now.on = v
+            self.switch()
+
+        if v.state == 'cancelled':
+            raise LinkError(OTHER)
+        if v.state == 'failed':
+            if v in self.calls:
+                self.calls.remove(v)
+            raise v.value
+        return v.value
+
+    def values(self, items):
+        return [self.finished(v) for v in items]
+
+    # Before a function ends
+    def wait_for_started(self, scope):
+        while True:
+            mine = [c for c in self.calls if c.owner is scope]
+
+            for c in mine:
+                if c.state == 'failed':
+                    self.calls.remove(c)
+                    raise c.value
+
+            if not mine:
+                return
+
+            self.now.on = mine[0]
+            self.switch()
+
+    def cancel_started(self, scope):
+        while True:
+            c = next((c for c in self.calls if c.owner is scope), None)
+
+            if c is None:
+                return
+            if c.state == 'failed':
+                self.calls.remove(c)
+                continue
+            if c in self.asleep:
+                self.asleep.remove(c)
+            if c in self.ready:
+                self.ready.remove(c)
+
+            self.settle(c, 'cancelled', None)
+            c.turn.release()
+
+            for inside in reversed(c.scopes):
+                self.cancel_started(inside)
+
+    # Everything else
+
+    def call(self, function, args, name, this=None, rescues=None):
         found = [c for c in function.cases if c.fits(args)]
 
         if not found:
@@ -132,6 +293,7 @@ class Machine:
                 best = case
 
         scope = Scope(function.scope, function.scope.this if this is None else this, function.is_named)
+        scope.rescues = rescues
 
         for p, a in zip(best.params, args):
             if isinstance(p, str):
@@ -163,21 +325,56 @@ class Machine:
 
     def run(self, block, scope):
         scope.block = block
+        inside = self.now.scopes
+        inside.append(scope)
 
         try:
-            try:
-                return self.held_to(block, self.run_body(block, scope))
-            except LinkError as error:
-                if scope.rescue is None:
-                    raise
+            return self.run_to_end(block, scope)
+        except LinkError:
+            self.cancel_started(scope)
+            raise
+        finally:
+            scope.is_over = True
+            inside.remove(scope)
 
-                # What it gives is what the function gives, so it's held to the same
-                rescue = scope.rescue
-                rescue = Block(rescue.params, rescue.rest, rescue.body, rescue.last, rescue.result or block.result)
-                return self.call(Function(rescue, scope), [error], 'rescue')
+    # Both ways to end wait for what it started, and that can still raise an error
+    def run_to_result(self, block, scope):
+        try:
+            value = self.run_body(block, scope)
         except Return as result:
             if result.scope is not scope:
                 raise
+            self.wait_for_started(scope)
+            return result.value
+
+        self.wait_for_started(scope)
+
+        if scope.rescues:
+            self.wait_for_started(scope.rescues)
+
+        return self.held_to(block, value)
+
+    def run_to_end(self, block, scope):
+        try:
+            return self.run_to_result(block, scope)
+        except LinkError as e:
+            error = e
+            self.cancel_started(scope)
+
+            if scope.rescue is None:
+                raise
+
+            # What it gives is what the function gives, so it's held to the same
+            rescue = scope.rescue
+            rescue = Block(rescue.params, rescue.rest, rescue.body, rescue.last, rescue.result or block.result)
+
+        # What it starts belongs to the function
+        try:
+            return self.call(Function(rescue, scope), [error], 'rescue', rescues=scope)
+        except Return as result:
+            if result.scope is not scope:
+                raise
+            self.wait_for_started(scope)
             return result.value
 
     def run_body(self, block, scope):
@@ -222,7 +419,11 @@ class Machine:
         if found is None:
             raise LinkError(OTHER)
 
-        return found.names[name]
+        return self.finished(found.names[name])
+
+    # Without waiting for it
+    def value_of(self, v):
+        return v.value if isinstance(v, Call) and v.state == 'done' else v
 
     def do_define(self, s, name, e):
         value = self.do(e, s)
@@ -240,7 +441,14 @@ class Machine:
 
     def do_add(self, s, name, e):
         found = s.find(name)
-        value = self.number(found.names[name]) + self.number(self.do(e, s))
+        switches = self.switches
+        before = self.finished(found.names[name])
+        value = self.finished(self.do(e, s))
+        value = self.number(before) + self.number(value)
+
+        if self.switches != switches and self.value_of(found.names[name]) != before:
+            raise LinkError(OTHER)
+
         found.names[name] = value
         return value
 
@@ -251,6 +459,7 @@ class Machine:
 
     def do_sum(self, s, sign, a, b):
         a, b = self.do(a, s), self.do(b, s)
+        a, b = self.finished(a), self.finished(b)
 
         if sign == '==':
             return a == b
@@ -274,24 +483,24 @@ class Machine:
         return function
 
     def do_call(self, s, name, args):
-        return self.call_word(s.find(name).names[name], self.args(args, s), name)
+        return self.call_word(s.find(name).names[name], self.values(self.args(args, s)), name)
 
     def do_call_value(self, s, block, args):
-        return self.call(Function(block, s), self.args(args, s), 'the function')
+        return self.call(Function(block, s), self.values(self.args(args, s)), 'the function')
 
     def do_with_name(self, s, name, args, other):
-        args = self.args(args, s) + [s.find(other).names[other]]
+        args = self.values(self.args(args, s)) + [s.find(other).names[other]]
         return self.call(s.find(name).names[name], args, name)
 
     def do_with_block(self, s, name, args, block):
-        args = self.args(args, s) + [Function(block, s)]
+        args = self.values(self.args(args, s)) + [Function(block, s)]
         return self.call(s.find(name).names[name], args, name)
 
     def do_text(self, s, parts):
         return ''.join(e if isinstance(e, str) else text(self.do(e, s)) for e in parts)
 
     def do_say(self, s, e):
-        value = self.do(e, s)
+        value = self.finished(self.do(e, s))
         self.said.append(text(value))
         return value
 
@@ -323,7 +532,13 @@ class Machine:
         while not home.is_named:
             home = home.parent
 
-        raise Return(home, self.held_to(home.block, value))
+        value = self.held_to(home.block, value)
+
+        # A call can't end the function that started it
+        if home not in self.now.scopes:
+            raise LinkError(OTHER)
+
+        raise Return(home, value)
 
     def do_leave(self, s):
         raise Leave(s)
@@ -480,6 +695,10 @@ class Writer:
             return f'{r[0]}.push!({self.code(r[1], d)})'
         if kind == 'missing':
             return f'{self.code(r[0], d)}.zork'
+        if kind == 'start':
+            return f'~{r[0]}({self.args(r[1], d)})'
+        if kind == 'nap':
+            return 'nap()'
         if kind == 'maker':
             return f'make_{r[0]} := {{ n | {{ | n += {r[2]} }} }}\n{"    " * d}{r[0]} := make_{r[0]}({self.code(r[1], d)})'
         return kind
@@ -499,6 +718,9 @@ class Place:
 class Maker:
     # For recordings from before there were result types, @hello and calls of blocks
     is_old = False
+
+    # Whether calls can start with ~
+    can_start = False
 
     def __init__(self, r):
         self.r, self.count = r, 0
@@ -524,8 +746,12 @@ class Maker:
             return ('value', r.randrange(10))
         if k < 5:
             return ('get', r.choice(p.numbers))
-        if k < 8:
+        if k < 8 and not (k == 6 and self.can_start):
             return ('sum', r.choice('+-*'), self.number(p, d - 1), self.number(p, d - 1))
+        if self.can_start and k in (6, 8) and r.random() < 0.3:
+            e = self.start(p, d - 1)
+            if e:
+                return ('say', e) if k == 8 else ('sum', '+', e, self.number(p, d - 1))
         if k == 8:
             return ('say', self.number(p, d - 1))
         if k == 9:
@@ -641,6 +867,11 @@ class Maker:
         r, k = self.r, self.r.randrange(20)
         free = [n for n in p.numbers if n not in p.frozen]
 
+        if self.can_start and r.random() < 0.3:
+            found = self.concurrent(p, d, free)
+            if found:
+                return found
+
         if k < 3:
             e = self.number(p, d)
             name = self.name('x', p, p.numbers)
@@ -678,6 +909,36 @@ class Maker:
         if k == 18:
             return [self.taker(p, d)]
         return [('choose', self.test(p, d - 1), self.block(p, d - 1), None)]
+
+    # Starts a call, or lets the others go on
+    def concurrent(self, p, d, free):
+        r, k = self.r, self.r.randrange(8)
+
+        if k < 2:
+            return [('nap',)]
+        if k == 2 and free:
+            return [('add', r.choice(free), self.number(p, d - 1))]
+
+        e = self.start(p, d - 1)
+
+        if e is None:
+            return None
+        if k < 5:
+            name = self.name('x', p, p.numbers)
+            p.numbers.append(name)
+            return [('define', name, e)]
+        if k == 5 and free:
+            return [('set', r.choice(free), e)]
+        return [e]
+
+    def start(self, p, d):
+        plain = [f for f in p.functions if not f[2]]
+
+        if not plain:
+            return None
+
+        name, sizes, _ = self.r.choice(plain)
+        return ('start', name, self.args(p, d, self.r.choice(sizes)))
 
     def taker(self, p, d):
         self.count += 1
@@ -784,6 +1045,7 @@ def make(seed):
 
     while True:
         maker = Maker(r)
+        maker.can_start = r.random() < 0.5
         block = maker.block(None, 4, (), 7, None, True)
         machine = Machine()
 
@@ -807,6 +1069,7 @@ code := { v |
 }
 say := { v | writeLine(code(v)); v }
 about := { e | OURS.has?(e.message) ? { e.message } ! { 'an error' } }
+nap := { | VirtualMachine.sleep(0) }
 run := { main |
     rescue { e | writeLine('stopped ', about(e)) }
     given := main()

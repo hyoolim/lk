@@ -1,4 +1,5 @@
 #include "lib.h"
+#include "task.h"
 #include <stdarg.h>
 
 // pointer tagging: lowest bit of parent ptr used as multi-parent flag
@@ -178,11 +179,17 @@ static void do_obj_f(lk_obj_t *self, lk_scope_t *local) {
     fr->first = fr->next = lf->first;
     fr->receiver = fr->self = self;
     fr->func = LK_OBJ(lf);
-    fr->returnto = NULL;
+    fr->type = LK_SCOPETYPE_DO;
+
+    // Without an end it would use up all the memory
+    if (++fr->do_depth > 10000)
+        lk_vm_raise_cstr(VM, "Too many things inside of each other");
+
+    fr->returnto = local->returnto;
     fr->parent = lf->scope;
     fr->world = lf->scope->world;
-    lk_vm_do_eval_func(VM);
-    RETURN(self);
+    lk_obj_add_ref(LK_OBJ(fr), self);
+    VM->go_on = fr;
 }
 
 static void import_obj_obj(lk_obj_t *self, lk_scope_t *local) {
@@ -550,7 +557,9 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
         v = vm->t_nil;
 
     // A variable is Nil until it gets a value, but every field of a record has one
-    if ((v == vm->t_nil && !LK_OBJ_ISINSTANCE(self)) || lk_check_fits(v, slot->check)) {
+    if ((v == vm->t_nil && !LK_OBJ_ISINSTANCE(self)) || lk_check_fits(v, slot->check) ||
+        // The name checks it when it's read
+        (vm->has_calls && !LK_OBJ_ISINSTANCE(self) && lk_task_of(v) != NULL)) {
         lk_obj_add_ref(self, v);
 
         // Other values are read every time, but this one says where to look next

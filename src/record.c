@@ -1,4 +1,5 @@
 #include "lib.h"
+#include "task.h"
 #include <string.h>
 #define SHAPE(v) (LK_RECORD(v)->shape)
 #define LIMIT(v) (LK_LIMIT(v))
@@ -112,6 +113,9 @@ static void add_value(vec_t *text, lk_obj_t *v) {
     if (v == vm->t_nil || v == vm->t_true || v == vm->t_false) {
         add_str(text, get_name(v));
 
+    } else if (lk_task_of(v) != NULL) {
+        add_cstr(text, "a call that was started with ~");
+
     } else if (LK_OBJ_OWNSVIEW(v) && !LK_OBJ_ISINSTANCE(v)) {
         add_cstr(text, "the type ");
         add_str(text, get_name(v));
@@ -182,16 +186,29 @@ static void add_check(vec_t *text, lk_obj_t *check) {
     }
 }
 
+// If it's one like list_of(Number)
+bool lk_check_has_items(lk_obj_t *check) {
+    return check != NULL && LK_OBJ_ISLIMIT(check) &&
+           (LIMIT(check)->item != NULL || lk_check_has_items(LIMIT(check)->base));
+}
+
 // Returns the first value in a list or map that isn't what the others have to be, or NULL
 static lk_obj_t *find_misfit(lk_obj_t *v, lk_obj_t *item) {
     if (LK_OBJ_ISTYPE(v, LK_VM(v)->t_list)) {
-        VEC_EACH_PTR(VEC(v), i, one, if (!lk_check_fits(one, item)) return one);
+        VEC_EACH_PTR(VEC(v), i, one, {
+            lk_obj_t *value = lk_task_get_value(LK_OBJ(one));
+
+            if (!lk_check_fits(value, item))
+                return value;
+        });
         return NULL;
     }
 
     HT_EACH(QPHASH(v), i, {
-        if (!lk_check_fits(HT_ITEM_VALUE(lk_obj_t *, i), item))
-            return HT_ITEM_VALUE(lk_obj_t *, i);
+        lk_obj_t *value = lk_task_get_value(HT_ITEM_VALUE(lk_obj_t *, i));
+
+        if (!lk_check_fits(value, item))
+            return value;
     });
 
     return NULL;
@@ -766,6 +783,47 @@ static lk_obj_t *get_value(lk_vm_t *vm, lk_lfunc_t *block, lk_instr_t *first) {
     return lk_scope_stack_peek(frame);
 }
 
+// A field with a type needs the value, and also what's in it for one like list_of(Number)
+static lk_task_t *find_started(struct lk_field *field, lk_obj_t *v) {
+    lk_vm_t *vm = LK_VM(v);
+
+    if (!vm->has_calls || field->check == vm->t_obj)
+        return NULL;
+
+    if (lk_task_of(v) != NULL)
+        return lk_task_of(v);
+
+    return lk_check_has_items(field->check) ? lk_task_find_inside(v) : NULL;
+}
+
+static lk_obj_t *wait_for(lk_vm_t *vm, lk_lfunc_t *block, lk_task_t *on) {
+    lk_scope_t *frame = lk_scope_new(vm);
+
+    frame->first = block->first;
+    frame->next = NULL;
+    frame->type = LK_SCOPETYPE_APPLY;
+    frame->scope = block->scope;
+    frame->self = block->scope->self;
+    frame->receiver = block->scope->receiver;
+    frame->returnto = NULL;
+    frame->parent = block->scope;
+    frame->world = block->scope->world;
+    vm->eval_wait = on;
+    lk_vm_do_eval_func(vm);
+    return lk_scope_stack_peek(frame);
+}
+
+static lk_obj_t *wait_for_all(lk_vm_t *vm, lk_lfunc_t *block, struct lk_field *field, lk_obj_t *v) {
+    for (lk_task_t *on; (on = find_started(field, v)) != NULL;) {
+        lk_obj_t *value = wait_for(vm, block, on);
+
+        if (on == lk_task_of(v))
+            v = value;
+    }
+
+    return v;
+}
+
 static void check_value(lk_obj_t *type, struct lk_field *field, lk_obj_t *v, lk_scope_t *at, lk_instr_t *instr) {
     if (!lk_check_fits(v, field->check))
         raise_at(at, instr, lk_check_explain(LK_VM(type), field->name, " of ", get_name(type), field->check, v));
@@ -795,8 +853,22 @@ static void fill(lk_obj_t *self, lk_obj_t *type, lk_lfunc_t *block, lk_scope_t *
 
         lk_obj_t *v = get_value(VM, block, name->next);
 
-        check_value(type, field, v, at, i);
+        if (find_started(field, v) == NULL)
+            check_value(type, field, v, at, i);
+
         set_field(self, field, v);
+    }
+
+    // All of them have started by now
+    for (lk_instr_t *i = block->first; VM->has_calls && i != NULL; i = i->next->next) {
+        struct lk_field *field = get_field(type, LK_INSTR(i->next->v)->v);
+        lk_obj_t *v = lk_obj_get_value_from_slot(self, lk_obj_getslot(self, LK_OBJ(field->name)));
+
+        if (find_started(field, v) != NULL) {
+            v = wait_for_all(VM, block, field, v);
+            check_value(type, field, v, at, i);
+            set_field(self, field, v);
+        }
     }
 }
 
@@ -813,6 +885,9 @@ static void finish(lk_obj_t *self, lk_obj_t *type, lk_scope_t *local, lk_str_t *
 
         if (field->first != NULL) {
             lk_obj_t *v = get_value(VM, shape->block, field->first);
+
+            if (find_started(field, v) != NULL)
+                v = wait_for_all(VM, shape->block, field, v);
 
             check_value(type, field, v, local->caller, field->first);
             set_field(self, field, v);

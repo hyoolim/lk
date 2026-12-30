@@ -555,7 +555,7 @@ It has `open('r')` or `open('w')`, `read`, `readUntil`, `readAll`, `write`, `flu
 | `exit([status])` | Ends the program |
 | `system(command, args...)` | Runs a command, waits for it and returns its exit status. When a signal ends it, that's 128 plus the signal, like in a shell |
 | `system2(command)` | Runs a shell command and returns the first line it prints |
-| `sleep(seconds)` | |
+| `sleep(seconds)` | Waits, and lets [others go on](language.md#doing-more-than-one-thing-at-once) |
 | `fork { ... }` | Runs the block in a new process, and returns the id of that process |
 | `wait` | Waits for one of those to end |
 
@@ -596,7 +596,7 @@ Web.fetch(Web.Request {
 })
 ```
 
-`Web.fetch` waits for the reply, at most 30 seconds. It follows up to 5 redirects.
+`Web.fetch` waits for the reply, at most 30 seconds. With `Web~fetch(...)` the program goes on in the meantime, and [more than one](language.md#doing-more-than-one-thing-at-once) can be on their way. It follows up to 5 redirects.
 
 | `Request` has | |
 | --- | --- |

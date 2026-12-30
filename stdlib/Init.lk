@@ -100,7 +100,7 @@ Map.extend {
     .'==' += { other -> Boolean | False }
 
     # Returns the default if there's nothing under the key.
-    .at += { key, default | .has?(key) ? { .at(key) } ! { default } }
+    .at += { key, default | .has?(key) ? { .at(key) } ! { @default } }
 
     # Iterates over all the items and calls the block with the key and
     # the value, in the order in which the keys were added. Leaves out
@@ -112,17 +112,17 @@ Map.extend {
     .update! := { key, default, using | .set!(key, using(.at(key, default))); SELF }
 
     # Adds everything from the other map.
-    .add_all! := { other : Map | other.each { k, v | .set!(k, v) }; SELF }
+    .add_all! := { other : Map | other.each { k, v | .set!(k, @v) }; SELF }
 
     # Returns a map with only, or without, the items that match.
-    .keep := { matchUsing -> Map | kept := Map.new; .each { k, v | if (matchUsing(k, v)) { kept.set!(k, v) } }; kept }
-    .reject := { matchUsing -> Map | .keep { k, v | matchUsing(k, v) .>not? } }
+    .keep := { matchUsing -> Map | kept := Map.new; .each { k, v | if (matchUsing(k, @v)) { kept.set!(k, @v) } }; kept }
+    .reject := { matchUsing -> Map | .keep { k, v | matchUsing(k, @v) .>not? } }
 
     # Returns a list of what the block returns.
-    .map := { using -> List | list := [ ]; .each { k, v | list.push!(using(k, v)) }; list }
+    .map := { using -> List | list := [ ]; .each { k, v | list.push!(using(k, @v)) }; list }
 
     # Returns a list of lists with a key and its value.
-    .pairs := { -> List | .map { k, v | [k, v] } }
+    .pairs := { -> List | .map { k, v | [k, @v] } }
 }
 
 # Enumerable < Able
@@ -137,7 +137,7 @@ Enumerable.extend {
     .all? += {
         matchUsing : Function -> Boolean
         ---
-        .each { v | matchUsing(v) .>not? ? return(False) }
+        .each { v | matchUsing(@v) .>not? ? return(False) }
         True
     }
 
@@ -150,7 +150,7 @@ Enumerable.extend {
     .any? += {
         matchUsing : Function -> Boolean
         ---
-        .each { v | matchUsing(v) ? return(True) }
+        .each { v | matchUsing(@v) ? return(True) }
         False
     }
 
@@ -163,21 +163,21 @@ Enumerable.extend {
     .find += {
         matchUsing : Function
         ---
-        .each { v | matchUsing(v) ? return(v) }
+        .each { v | matchUsing(@v) ? return(@v) }
         Nil
     }
 
     # Returns how many items are equal to matchValue argument, or
     # return true via matchUsing argument.
     .count := { matchValue -> Integer | .count { v | matchValue == v } }
-    .count += { matchUsing : Function -> Integer | n := 0; .each { v | if (matchUsing(v)) { n += 1 } }; n }
+    .count += { matchUsing : Function -> Integer | n := 0; .each { v | if (matchUsing(@v)) { n += 1 } }; n }
 
     # Returns a map of lists, with what the block returns as the key.
     .group := { using -> Map |
         groups := Map.new
         .each { v |
-            key := using(v)
-            groups.has?(key) ? { groups.at(key).push!(v) } ! { groups.set!(key, [v]) }
+            key := using(@v)
+            groups.has?(key) ? { groups.at(key).push!(@v) } ! { groups.set!(key, [@v]) }
         }
         groups
     }
@@ -193,11 +193,11 @@ Enumerable.extend {
     .keep += {
         matchUsing : Function -> List
         ---
-        .reduce([ ]) { a, v | matchUsing(v) ? a.push!(v) ! a }
+        .reduce([ ]) { a, v | matchUsing(@v) ? a.push!(@v) ! a }
     }
 
     # Returns a list of items that are returned from using argument.
-    .map := { using -> List | .reduce([ ]) { a, v | a.push!(using(v)) } }
+    .map := { using -> List | .reduce([ ]) { a, v | a.push!(using(@v)) } }
 
     # Returns the maximum value, using the <=> operator for comparison.
     .max := { | .max { x, y | x <=> y } }
@@ -214,17 +214,17 @@ Enumerable.extend {
         best := Nil
         value := Nil
         .each { v |
-            its := using(v)
+            its := using(@v)
             if (first?) {
                 first? = False
-                best = v
+                best = @v
                 value = its
             } else if (better?(its <=> value)) {
-                best = v
+                best = @v
                 value = its
             }
         }
-        best
+        @best
     }
 
     # Returns the average of the numbers, or Nil if there are none.
@@ -252,15 +252,15 @@ Enumerable.extend {
         .each { value |
             if (first?) {
                 first? = False
-                result = value
+                result = @value
             } else {
-                result = using(result, value)
+                result = using(@result, @value)
             }
         }
-        result
+        @result
     }
     .reduce += { initialValue, using |
-        .each { v | initialValue = using(initialValue, v) }
+        .each { v | initialValue = using(@initialValue, @v) }
         initialValue
     }
 
@@ -273,7 +273,7 @@ Enumerable.extend {
     .reject += {
         matchUsing : Function -> List
         ---
-        .reduce([ ]) { a, v | matchUsing(v) ? a ! a.push!(v) }
+        .reduce([ ]) { a, v | matchUsing(@v) ? a ! a.push!(@v) }
     }
 
     # Returns a sorted list of items.
@@ -281,14 +281,14 @@ Enumerable.extend {
 
     # Returns a list sorted by what the block returns for each item,
     # which it's only asked for once.
-    .sort_by := { using -> List | .map { v | [using(v), v] } .sort! { a, b | a.at(0) <=> b.at(0) } .map! { p | p.at(1) } }
+    .sort_by := { using -> List | .map { v | [using(@v), @v] } .sort! { a, b | a.at(0) <=> b.at(0) } .map! { p | p.at(1) } }
 
     # Returns the total of the items, or of what the block returns.
     .sum := { | total := 0; .each { v | total = total + v }; total }
-    .sum += { using | total := 0; .each { v | total = total + using(v) }; total }
+    .sum += { using | total := 0; .each { v | total = total + using(@v) }; total }
 
     # Returns a list of all the items.
-    .toList := { -> List | .reduce([ ]) { a, v | a.push!(v) } }
+    .toList := { -> List | .reduce([ ]) { a, v | a.push!(@v) } }
 
     # Returns a list without the items that are equal to an earlier one.
     .unique := { -> List |
@@ -405,7 +405,7 @@ Sequence.extend {
         }
     }
     .'==' += { to -> Boolean | False }
-    .fill! := { do | .each { i, v | .set!(i, do) }; SELF }
+    .fill! := { do | .each { i, v | .set!(i, @do) }; SELF }
 
     # Returns the first item in the list, or a list of the first ones.
     .first := { | .at(0) }
@@ -418,7 +418,7 @@ Sequence.extend {
     # Returns where the first item is that's equal to matchValue
     # argument, or that returns true via matchUsing. Nil if there's none.
     .position := { matchValue | .position { v | matchValue == v } }
-    .position += { matchUsing : Function | .each { i, v | if (matchUsing(v)) { return(i) } }; Nil }
+    .position += { matchUsing : Function | .each { i, v | if (matchUsing(@v)) { return(i) } }; Nil }
 
     # Returns an item, or everything in another order. The block gets a
     # limit and returns a number below it, as in
@@ -434,14 +434,14 @@ Sequence.extend {
 
     # Replaces each item in the list with the value returned from
     # running using argument.
-    .map! := { using | .each { i, v | .set!(i, using(v)) }; SELF }
+    .map! := { using | .each { i, v | .set!(i, using(@v)) }; SELF }
     .offset := { args... | .clone.offset!(*args) }
 
     # Removes the last item in the list and returns it.
-    .pop! := { | value := .at(-1); .limit!(-1); value }
+    .pop! := { | value := .at(-1); .limit!(-1); @value }
 
     # Inserts the value argument to the end of the list.
-    .push! := { value | .set!(.size, value); SELF }
+    .push! := { value | .set!(.size, @value); SELF }
     .'**' := { size : Integer |
         if (size < 0) { raise('Cannot repeat something less than 0 times') }
         size == 0 ? return(.clone.clear!)
@@ -495,7 +495,7 @@ Sequence.extend {
     .toBoolean := { -> Boolean | .size != 0 }
 
     # Inserts the value argument before the first item in the list.
-    .unshift! := { value | .insert!(0, value); SELF }
+    .unshift! := { value | .insert!(0, @value); SELF }
 
     # Alias for slice slot.
     .at += ._retrieve('slice')

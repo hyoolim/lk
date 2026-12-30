@@ -53,6 +53,7 @@ The program runs in a [sealed world](scopes.md#sealed-worlds) with `Core` and th
 | `formerly(name) { ... }` | What a step in an older recording is now. See [When actions change](#when-actions-change) |
 | `every(seconds) { ... }` | What to do again and again |
 | `always(name) { ... }`, `never`, `eventually` | [What has to be true](#rules-that-always-hold) after every step |
+| `sleep(seconds)` | Waits, and lets [others go on](language.md#doing-more-than-one-thing-at-once). Clicks can come in the meantime |
 | `now` | When the current step happened, in seconds. It doesn't change during a step |
 | `random(limit)` | A whole number from 0 up to, but not including, the limit |
 | `write(...)`, `writeLine(...)` | Print |
@@ -174,7 +175,7 @@ A recorded program can't use the web unless you name the sites it may reach:
 lk record --web api.example.com shop.lk
 ```
 
-It gets `fetch` then. The reply comes later, so what to do with it goes in a block:
+It gets `fetch` then. The reply comes later. Either the code waits for it, or what to do with it goes in a block:
 
 ```
 on('rates') {
@@ -182,12 +183,21 @@ on('rates') {
         writeLine(reply.ok? ? reply.body ! 'No rates today')
     }
 }
+
+on('both') {
+    euro := ~fetch('https://api.example.com/euro')
+    yen := ~fetch('https://api.example.com/yen')
+    writeLine(euro.body, ' ', yen.body)
+}
 ```
+
+The [`~`](language.md#doing-more-than-one-thing-at-once) starts the second request without waiting for the first.
 
 | Word | What it does |
 | --- | --- |
+| `fetch(address)` | Asks for an address, waits, and gives the reply. Other clicks can come in the meantime |
 | `fetch(address) { reply \| ... }` | Asks for an address, and runs the block when the reply is there. `now` and `random` in the block belong to the reply |
-| `fetch(Request { ... }) { reply \| ... }` | The same with a method, headers or a body. [Web](library.md#web) lists what a `Request` and a `Reply` have |
+| `fetch(Request { ... })` | Both also work with a method, headers or a body. [Web](library.md#web) lists what a `Request` and a `Reply` have |
 | `secret('NAME')` | A [Secret](library.md#secret), which stands for a password or token |
 
 The block also runs if something goes wrong, with what it was in `reply.problem`. Replies run in the order in which they arrive, which can be another one than that of the requests. Requests can't be made while drawing, in an `after` or `page`.

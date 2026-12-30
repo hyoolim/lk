@@ -67,4 +67,16 @@ test('and in its place', reply.body.find('"authorization": "{secret:KEY}"', 0).n
 fails('another site', 'may not reach https://example.com') { shop.fetch('https://example.com/') }
 filled := shop.fill(Web.Request { url = 'SITE/', method = 'POST', headers = [['Content-Type', 'application/json']], body = '{"key":"' ++ key ++ '"}' })
 test('a secret in JSON', filled.body, '{"key":"test\\"value"}')
+# More than one at once
+arrived := []
+load := { name, seconds | body := Web.fetch("SITE/slow?name={name}&seconds={seconds}").body; arrived.push!(body); body }
+late := ~load('late', 0.4)
+early := ~load('early', 0.1)
+test('started right away', arrived, [])
+test('both replies', [late, early], ['late', 'early'])
+test('in the order in which they arrive', arrived, ['early', 'late'])
+gone := ~load('gone', 0.2)
+@gone.cancel
+load('after', 0.3)
+test('cancelled', arrived.last(2), ['late', 'after'])
 writeLine('Web: Ran ', Tester.count, ' tests')

@@ -485,7 +485,12 @@ Web.extend {
         carrier := Web.carrier(access)
         carrier.send(number, Web.copy(request))
         replies := []
-        while(replies.size == 0) { replies = carrier.wait(60, False) }
+
+        # Others that were started with ~ go on in between
+        while(replies.size == 0) {
+            replies = carrier.wait(0, False)
+            if(replies.size == 0) { VirtualMachine.sleep(0.005) }
+        }
         replies.at(0).at(1)
     }
     .everything := { |

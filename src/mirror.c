@@ -86,11 +86,11 @@ static void get_mirror_str(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void names_mirror(lk_obj_t *self, lk_scope_t *local) {
-    ht_t *slots = check_mirror(self)->scope->o.slots;
+    lk_slots_t *slots = check_mirror(self)->scope->o.slots;
     lk_list_t *names = lk_list_new(VM);
 
     if (slots != NULL)
-        HT_EACH(slots, i, vec_ptr_push(VEC(names), lk_obj_clone(LK_OBJ(i->key))););
+        LK_SLOTS_EACH(slots, name, slot, vec_ptr_push(VEC(names), lk_obj_clone(name)));
 
     RETURN(names);
 }
@@ -131,9 +131,9 @@ static void give_mirror_map(lk_obj_t *self, lk_scope_t *local) {
     RETURN(self);
 }
 
-static ht_t *get_table(lk_scope_t *scope) {
+static lk_slots_t *get_slots(lk_scope_t *scope) {
     if (scope->o.slots == NULL) {
-        scope->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
+        scope->o.slots = lk_slots_alloc(LK_VM(scope));
         scope->o.slots->is_frozen = lk_obj_is_frozen(LK_OBJ(scope));
     }
 
@@ -152,12 +152,12 @@ static lk_scope_t *check_other(lk_obj_t *self, lk_obj_t *other) {
 
 // Has this scope use the variables of the other one from here on. What was in it is gone
 static void share_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
-    ht_t *shared = ht_retain(get_table(check_other(self, ARG(0))));
+    lk_slots_t *shared = lk_slots_retain(get_slots(check_other(self, ARG(0))));
 
     VM->lookup_version++;
 
     if (MIRROR->scope->o.slots != NULL)
-        ht_free(MIRROR->scope->o.slots);
+        lk_slots_free(MIRROR->scope->o.slots);
 
     MIRROR->scope->o.slots = shared;
     RETURN(self);
@@ -165,13 +165,10 @@ static void share_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
 
 // The scopes stay who they are, also for everything that shares their variables
 static void swap_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
-    ht_t *mine = get_table(check_other(self, ARG(0))), *other = get_table(MIRROR->scope);
-    struct ht_data *data = mine->data;
+    lk_slots_t *other = get_slots(check_other(self, ARG(0)));
 
     VM->lookup_version++;
-    mine->data = other->data;
-    other->data = data;
-
+    lk_slots_swap(get_slots(MIRROR->scope), other);
     RETURN(self);
 }
 
@@ -226,7 +223,7 @@ static void place_mirror_f(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void shares_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
-    ht_t *slots = check_mirror(self)->scope->o.slots;
+    lk_slots_t *slots = check_mirror(self)->scope->o.slots;
     RETURN(LK_OBJ(MIRROR->scope) == ARG(0) || (slots != NULL && slots == ARG(0)->o.slots) ? TRUE : FALSE);
 }
 
@@ -371,7 +368,7 @@ static lk_func_t *move_func(lk_func_t *func, lk_scope_t *scope, bool is_in_front
         lk_scope_t *front = LK_SCOPE(lk_obj_alloc(LK_OBJ(vm->t_scope)));
 
         // Share the variables instead of changing the parent, so the words keep looking where they did
-        front->o.slots = ht_retain(get_table(scope));
+        front->o.slots = lk_slots_retain(get_slots(scope));
         front->type = LK_SCOPETYPE_RETURN;
         front->scope = front;
         front->receiver = LK_OBJ(front);

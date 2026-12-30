@@ -6,7 +6,7 @@
 
 // ext map - types
 static void set_field(lk_obj_t *self, struct lk_field *field, lk_obj_t *v) {
-    struct lk_slot *slot = LK_SLOT(ht_set(self->o.slots, field->name));
+    struct lk_slot *slot = lk_slots_set(self->o.slots, LK_VM(self), LK_OBJ(field->name));
 
     slot->typeandoption = LK_SLOTTYPE_LKOBJ;
     slot->check = field->check;
@@ -14,7 +14,7 @@ static void set_field(lk_obj_t *self, struct lk_field *field, lk_obj_t *v) {
 }
 
 static void alloc_record(lk_obj_t *self, lk_obj_t *source) {
-    self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
+    self->o.slots = lk_slots_alloc(LK_VM(self));
 
     // Types share this function, but only what's copied from a record has anything to copy
     if (LK_OBJ_ISINSTANCE(source))
@@ -620,10 +620,10 @@ void lk_record_close(lk_obj_t *type) {
     shape->is_closed = true;
     lk_obj_freeze(type);
 
-    HT_EACH(type->o.slots, i, {
-        lk_obj_t *v = lk_obj_get_value_from_slot(type, LK_SLOT(HT_ITEM_VALUEPTR(i)));
+    LK_SLOTS_EACH(type->o.slots, name, slot, {
+        lk_obj_t *v = lk_obj_get_value_from_slot(type, slot);
 
-        lk_obj_freeze(LK_OBJ(i->key));
+        lk_obj_freeze(name);
 
         if (LK_OBJ_ISFUNC(v))
             lk_func_freeze(LK_FUNC(v));
@@ -685,7 +685,7 @@ static void type_f(lk_obj_t *self, lk_scope_t *local) {
     lk_scope_stack_push(local, type);
 
     if (type->o.slots == NULL)
-        type->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
+        type->o.slots = lk_slots_alloc(LK_VM(type));
 
     struct lk_shape *shape = SHAPE(type) = mem_alloc(sizeof(struct lk_shape));
 
@@ -1039,7 +1039,7 @@ static void with_record_f(lk_obj_t *self, lk_scope_t *local) {
 static void become_record_obj(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_t *other = ARG(0);
     lk_view_t *view = self->o.view;
-    ht_t *slots = self->o.slots;
+    lk_slots_t *slots = self->o.slots;
     bool is_frozen = lk_obj_is_frozen(self);
 
     check_instance(self);

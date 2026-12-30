@@ -29,5 +29,42 @@ Tester.new('slot').do {
     error := { | rescue { e | e.message }; obj.size = 'x' }
     .test('@name with a type checks it', error(), "size must be an Integer, not 'x'")
 
+    # In the order that they were added in
+    .test('_slots keeps the order', Object.with { .b := 1; .a := 2; .c := 3 } ._slots.reject { n | n == '_type' }, ['b', 'a', 'c'])
+
+    # Objects that start the same share where their fields are, until one gets
+    # another
+    pairs := 1.to(3).map { i | Object.with { .x := i; .y := i * 2 } }
+    pairs.at(1).extend { .z := 'z' }
+    pairs.at(2).extend { .x = 'x' }
+    get := { p | [p.x, p.y] }
+    .test('fields after one got another', pairs.map { p | get(p) }, [[1, 2], [2, 4], ['x', 6]])
+    .test('only one got it', [pairs.at(1).z, pairs.at(0)._retrieve('z')], ['z', Nil])
+
+    # Variables with the same name in other places
+    find := { first |
+        if(first) { a := 1 }
+        b := 2
+        { | b }()
+    }
+    .test('variables of a block', [find(True), find(False), find(True)], [2, 2, 2])
+    hide := { n |
+        x := 'outside'
+        1.to(3).map { i |
+            here := SCOPE
+            if(i == n) { here._set_slot('x', 'inside') }
+            x
+        }
+    }
+    .test('a name that comes later hides the one outside', [hide(0), hide(2)], [
+        ['outside', 'outside', 'outside'],
+        ['outside', 'inside', 'outside'],
+    ])
+
+    # Too many names to share
+    names := 1.to(60).map { i | 'n' ++ i.toString }
+    big := Object.new
+    names.each { n | big._set_slot(n, n) }
+    .test('many slots', names.all? { n | big._retrieve(n) == n } && (big._slots.reject { n | n == '_type' } == names), True)
     .finish
 }

@@ -38,6 +38,9 @@ struct lk_vm {
     lk_scope_t *errscope; // Where that was raised
     lk_obj_t *reported;   // The error that ends the program, while _rescue in the library prints it
     lk_gc_t *gc;
+    lk_layout_t *no_layout; // The one without any names
+    lk_layout_t *layouts;   // The others that are shared
+    int layout_count;       // How many
     lk_scope_t *global;
     lk_scope_t *core; // Basics that are safe for any program, and where global continues
     bool is_types_frozen;

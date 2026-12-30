@@ -30,6 +30,8 @@ typedef struct lk_limit lk_limit_t;
 typedef struct lk_rand lk_rand_t;
 typedef struct lk_record lk_record_t;
 typedef struct lk_scope lk_scope_t;
+typedef struct lk_layout lk_layout_t;
+typedef struct lk_slots lk_slots_t;
 typedef struct lk_seq lk_seq_t;
 typedef struct lk_seq lk_str_t;
 typedef struct lk_vec lk_vec_t;
@@ -42,7 +44,7 @@ typedef LK_OBJ_DEFMARKFUNC(lk_viewmarkfunc_t);
 typedef void lk_viewfreefunc_t(lk_obj_t *self);
 typedef struct lk_view lk_view_t;
 struct lk_common {
-    ht_t *slots;
+    lk_slots_t *slots;
     lk_vm_t *vm;
     lk_view_t *view;
     struct {

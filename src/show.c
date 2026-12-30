@@ -43,7 +43,7 @@ static bool add_scope(struct show *self, lk_scope_t *scope, int depth) {
     scope = scope->scope != NULL ? scope->scope : scope;
 
     if (scope->o.slots != NULL)
-        HT_EACH(scope->o.slots, i, vec_ptr_push(names, (void *)i->key););
+        LK_SLOTS_EACH(scope->o.slots, name, slot, vec_ptr_push(names, name));
 
     sort_strs(names);
     add_cstr(self, "{ ");

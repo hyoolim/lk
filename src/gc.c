@@ -74,10 +74,13 @@ static void mark_inside(lk_obj_t *self) {
     mark(LK_OBJ(self->o.view));
 
     if (self->o.slots != NULL) {
-        HT_EACH(self->o.slots, i, {
-            struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(i));
+        lk_layout_t *layout = self->o.slots->layout;
 
-            mark(LK_OBJ(i->key));
+        LK_SLOTS_EACH(self->o.slots, name, slot, {
+            // The others are in mark_all
+            if (layout->is_own)
+                mark(name);
+
             mark(slot->check);
             mark(lk_obj_get_value_from_slot(self, slot));
         });
@@ -92,6 +95,10 @@ static void mark_all(lk_gc_t *self) {
 
     // Scopes that the next calls would use again go away with the rest
     vm->spare = vm->currscope->child = NULL;
+
+    // Each has one name more than the layout that it's made from
+    for (lk_layout_t *layout = vm->layouts; layout != NULL; layout = layout->next)
+        mark(layout->names[layout->count - 1].name);
 
     mark(vm->t_obj);
     mark(LK_OBJ(self));

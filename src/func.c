@@ -512,6 +512,27 @@ bool lk_sig_is_match(lk_sig_t *self, lk_obj_t *arg) {
     return true;
 }
 
+// Most of the time, the argument gets a new variable in a new scope, and the last call had the same ones
+static bool bind_quickly(lk_scope_t *args, lk_sig_t *sig, lk_obj_t *arg) {
+    lk_slots_t *slots = args->o.slots;
+    lk_layout_t *more = slots != NULL ? slots->layout->last_more : NULL;
+
+    if (more == NULL || !more->is_last_plain || slots->is_frozen || slots->is_watched)
+        return false;
+
+    int at = slots->layout->count;
+    vec_t *name = VEC(more->names[at].name), *other = VEC(sig->name);
+
+    // The arguments fit already, but a plain value isn't what the variable is checked for
+    if (name->first != other->first || VEC_COUNT(name) != VEC_COUNT(other) || at == slots->capacity ||
+        (sig->check != NULL && (!sig->is_type || sig->check == LK_VM(args)->t_answer)))
+        return false;
+
+    slots->items[at] = (struct lk_slot){.check = sig->check, .value.lkobj = lk_obj_add_ref(LK_OBJ(args), arg)};
+    slots->layout = more;
+    return true;
+}
+
 static void bind_arg(lk_obj_t *recv, lk_scope_t *args, lk_sig_t *sig, lk_obj_t *arg) {
     if (sig->parts != NULL) {
         lk_vm_t *vm = LK_VM(args);
@@ -530,8 +551,13 @@ static void bind_arg(lk_obj_t *recv, lk_scope_t *args, lk_sig_t *sig, lk_obj_t *
     if (sig->name == NULL)
         return;
 
+    if (!sig->isself && bind_quickly(args, sig, arg))
+        return;
+
     // A value only decides which function to call, so n in { n : 0 | ... } can still change to any number
     lk_obj_t *type = sig->check != NULL ? get_value_type(sig->check) : NULL;
+
+    sig->is_type = type == NULL;
 
     lk_obj_setslot(sig->isself ? recv : LK_OBJ(args), LK_OBJ(sig->name), type != NULL ? type : sig->check, arg);
 }

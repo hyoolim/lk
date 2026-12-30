@@ -35,7 +35,7 @@ static lk_obj_t *define(lk_obj_t *self, lk_scope_t *local, lk_obj_t *k, lk_obj_t
     if (LK_OBJ_ISSCOPE(self) && lk_scope_is_reserved(LK_STRING(k)))
         lk_vm_raise_cstr(VM, "Cannot define %s, which is reserved", k);
 
-    if (self->o.slots != NULL && ht_get(self->o.slots, k) != NULL) {
+    if (self->o.slots != NULL && lk_obj_getslot(self, k) != NULL) {
         lk_vm_raise_cstr(VM, "Cannot redefine %s", k);
     }
 
@@ -134,7 +134,7 @@ static void Dslots_obj(lk_obj_t *self, lk_scope_t *local) {
 
     if (self->o.slots != NULL) {
         // The slots still need their own names
-        HT_EACH(self->o.slots, i, vec_ptr_push(VEC(slots), lk_obj_clone(LK_OBJ(i->key))););
+        LK_SLOTS_EACH(self->o.slots, name, slot, vec_ptr_push(VEC(slots), lk_obj_clone(name)));
     }
     RETURN(slots);
 }
@@ -206,8 +206,8 @@ static void import_obj_obj(lk_obj_t *self, lk_scope_t *local) {
 // Fields made in C are places in the data of an object
 static bool has_cfields(lk_obj_t *self) {
     if (self->o.slots != NULL) {
-        HT_EACH(self->o.slots, i, {
-            if (LK_SLOT_GETTYPE(LK_SLOT(HT_ITEM_VALUEPTR(i))) == LK_SLOTTYPE_CFIELDLKOBJ)
+        LK_SLOTS_EACH(self->o.slots, name, slot, {
+            if (LK_SLOT_GETTYPE(slot) == LK_SLOTTYPE_CFIELDLKOBJ)
                 return true;
         });
     }
@@ -226,11 +226,11 @@ static void as_obj_obj(lk_obj_t *self, lk_scope_t *local) {
         lk_vm_raise_cstr(VM, "Cannot use %s as %s", lk_check_describe(self), lk_check_describe(ARG(0)));
 
     if (result->o.slots != NULL) {
-        ht_free(result->o.slots);
+        lk_slots_free(result->o.slots);
         result->o.slots = NULL;
     }
     if (self->o.slots != NULL)
-        result->o.slots = ht_retain(self->o.slots);
+        result->o.slots = lk_slots_retain(self->o.slots);
 
     RETURN(result);
 }
@@ -386,7 +386,7 @@ void lk_obj_just_free(lk_obj_t *self) {
     if (tag->free_func != NULL)
         tag->free_func(self);
     if (self->o.slots != NULL)
-        ht_free(self->o.slots);
+        lk_slots_free(self->o.slots);
     mem_free(self);
 }
 
@@ -415,7 +415,7 @@ void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from) {
     check_watched(self);
 
     if (self->o.slots == NULL)
-        self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
+        self->o.slots = lk_slots_alloc(VM);
 
     // A record can have one without setting it
     if (LK_OBJ_ISSCOPE(self) && !LK_OBJ_ISSCOPE(from))
@@ -424,12 +424,12 @@ void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from) {
     struct lk_slot *type = LK_OBJ_ISSCOPE(self) ? NULL : lk_obj_getslot(from, LK_OBJ(VM->str_lktype));
     bool is_data_missing = lacks_data_of(self, from);
 
-    HT_EACH(from->o.slots, i, {
-        struct lk_slot slot = *LK_SLOT(HT_ITEM_VALUEPTR(i));
+    LK_SLOTS_EACH(from->o.slots, name, at, {
+        struct lk_slot slot = *at;
         lk_obj_t *v = lk_obj_get_value_from_slot(from, &slot);
 
         // It would only hide the type that self already has
-        if (LK_SLOT(HT_ITEM_VALUEPTR(i)) == type && lacks_data_of(self, v))
+        if (at == type && lacks_data_of(self, v))
             continue;
 
         // Fields made in C are places in the data of an object
@@ -439,7 +439,7 @@ void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from) {
         }
 
         lk_obj_add_ref(self, v);
-        *LK_SLOT(ht_set(self->o.slots, i->key)) = slot;
+        *lk_slots_set(self->o.slots, VM, name) = slot;
     });
 }
 
@@ -516,9 +516,9 @@ struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_
         check_watched(self);
 
         if (self->o.slots == NULL) {
-            self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
+            self->o.slots = lk_slots_alloc(VM);
         }
-        slot = LK_SLOT(ht_set(self->o.slots, k));
+        slot = lk_slots_set(self->o.slots, LK_VM(self), LK_OBJ(k));
         slot->check = check;
 
         if (first == '_' &&
@@ -587,9 +587,9 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
     } else {
         lk_str_t *name = vm->str_type, *owner = NULL;
 
-        HT_EACH(self->o.slots, i, {
-            if (LK_SLOT(HT_ITEM_VALUEPTR(i)) == slot)
-                name = LK_STRING(i->key);
+        LK_SLOTS_EACH(self->o.slots, key, at, {
+            if (at == slot)
+                name = LK_STRING(key);
         });
 
         if (LK_OBJ_ISINSTANCE(self))
@@ -825,7 +825,8 @@ void lk_obj_set_cfunc_result(lk_obj_t *self, lk_obj_t *result, ...) {
 // The slot can be shared by 'as' or changed by hand. C reads the data of whatever is a List, so a type
 // that needs data which self doesn't have isn't its type. Everything that asks for a type relies on this
 static lk_obj_t *get_type_slot(lk_obj_t *self) {
-    struct lk_slot *slot = lk_obj_getslot(self, LK_OBJ(VM->str_lktype));
+    lk_slots_t *slots = self->o.slots;
+    struct lk_slot *slot = slots != NULL && slots->layout->type_at >= 0 ? &slots->items[slots->layout->type_at] : NULL;
     lk_obj_t *type = slot != NULL ? lk_obj_get_value_from_slot(self, slot) : NULL;
 
     return type != NULL && type != VM->t_nil && !lacks_data_of(self, type) ? type : NULL;
@@ -916,30 +917,14 @@ int lk_obj_isa(lk_obj_t *self, lk_obj_t *t) {
 }
 
 struct lk_slot *lk_obj_getslot(lk_obj_t *self, lk_obj_t *k) {
-    ht_t *slots = self->o.slots;
-    ht_item_t *item;
+    lk_slots_t *slots = self->o.slots;
 
-    if (slots == NULL || (item = ht_get(slots, k)) == NULL)
-        return NULL;
-    return LK_SLOT(HT_ITEM_VALUEPTR(item));
+    return slots != NULL && slots->layout->count > 0 ? lk_slots_get(slots, k, lk_obj_hash_code(k)) : NULL;
 }
 
 // Names from the code share their characters, and most are right where they belong
 struct lk_slot *lk_obj_get_slot_hashed(lk_obj_t *self, lk_obj_t *k, uint32_t hash) {
-    struct ht_data *data = self->o.slots != NULL ? self->o.slots->data : NULL;
-
-    if (data == NULL || !(data->filter & ht_filter_bit(hash)))
-        return NULL;
-
-    ht_item_t *item = HT_ITEM_AT(data, hash & (uint32_t)(data->capacity - 1));
-
-    if (item->key == NULL)
-        return NULL;
-
-    if (item->hash != hash || VEC(item->key)->first != VEC(k)->first || VEC_COUNT(VEC(item->key)) != VEC_COUNT(VEC(k)))
-        item = ht_find(self->o.slots, k, hash);
-
-    return item != NULL ? LK_SLOT(HT_ITEM_VALUEPTR(item)) : NULL;
+    return self->o.slots != NULL ? lk_slots_get(self->o.slots, k, hash) : NULL;
 }
 
 // Makes lookup_version go up when it's gone, or when it changes where lookups end
@@ -973,7 +958,20 @@ struct lk_slot *lk_obj_find_cached(lk_obj_t *self, lk_instr_t *msg, lk_obj_t **o
 
     // What it has itself is different for each
     if (self->o.slots != NULL) {
-        struct lk_slot *slot = lk_obj_get_slot_hashed(self, msg->v, lk_instr_get_name_hash(msg));
+        lk_layout_t *layout = self->o.slots->layout;
+        int index = msg->own_index;
+
+        if (msg->own != layout) {
+            index = lk_layout_find(layout, msg->v, lk_instr_get_name_hash(msg));
+
+            // One that isn't shared can change
+            if (!layout->is_own) {
+                msg->own = layout;
+                msg->own_index = index;
+            }
+        }
+
+        struct lk_slot *slot = index >= 0 ? &self->o.slots->items[index] : NULL;
 
         if (slot != NULL) {
             *owner = self;

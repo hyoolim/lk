@@ -38,7 +38,7 @@ Everything has these.
 | `toString`, `toCode` | Text to show, and text that looks like code |
 | `_CLASS` | The name of its type |
 | `_id` | A number for this object, counted from 1 in the order they're asked for |
-| `_slots` | The names of its own slots |
+| `_slots` | The names of its own slots, in the order that they were added in |
 | `_retrieve(name)` | A slot of this object or its parents, without calling it. `Nil` if there's none |
 
 ## Boolean and Nil

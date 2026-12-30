@@ -13,6 +13,8 @@ struct lk_cache {
     unsigned int version;
 };
 
+#define LK_PLACE_DEPTH 4
+
 struct lk_instr {
     struct lk_common o;
     enum lk_instrtype_t {
@@ -40,6 +42,17 @@ struct lk_instr {
     lk_str_t *word; // In front of a block, like else in if (x) { ... } else { ... }. NULL for others
     uint8_t opts;
     struct lk_cache cache; // Only for messages
+
+    // Where the name was the last time for scopes with the same layouts. Depth is 0 if that isn't known, and otherwise
+    // how many scopes it took
+    struct {
+        lk_layout_t *at[LK_PLACE_DEPTH];
+        uint8_t depth;
+        bool is_outside; // In none of them, so it's in what every scope has
+        int16_t index;
+    } place;
+    lk_layout_t *own; // Same for what an object has itself, at own_index, or -1 if it doesn't
+    int own_index;
 
     // Only for the arguments of something like if, see find_relay in vm.c
     struct {

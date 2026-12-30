@@ -1,6 +1,6 @@
 # Millions of instructions that each program takes, see speed.py
-calls 372.4
-collections 836.6
-parse 417.9
-playground 4423.7
-replay 681.7
+calls 356.6
+collections 781.3
+parse 418.4
+playground 4112.4
+replay 615.8

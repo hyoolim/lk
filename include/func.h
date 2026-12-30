@@ -87,6 +87,7 @@ struct lk_sig {
     lk_list_t *parts; // For an argument like [name, sum], what each item is. NULL for others
     lk_sig_t *rest;   // Gets the items after those
     bool isself;
+    bool is_type;              // Known to be no plain value
     struct lk_typecache cache; // For the check
 };
 

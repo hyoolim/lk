@@ -1,0 +1,235 @@
+#include "slots.h"
+#include "gc.h"
+#include "lib.h"
+
+enum {
+    // With more names, an object gets a layout of its own. Every shared one has all of its names, so this keeps them
+    // small
+    MAX_SHARED_NAMES = 24,
+
+    // Same for names that a program makes up while it runs, which could be different every time
+    MAX_MORE = 256,
+    MAX_SHARED = 20000
+};
+
+// Not using mem_alloc for layouts, so that byte_count only has what the program uses
+static void *check(void *block) {
+    if (block == NULL)
+        ERR("Unable to allocate mem!");
+
+    return block;
+}
+
+// new
+static void free_layout(lk_layout_t *self) {
+    free(self->names);
+    free(self->table);
+    free(self->more);
+    free(self);
+}
+
+static void set_table(lk_layout_t *self, int at) {
+    int i = (int)(self->names[at].hash & (uint32_t)self->mask);
+
+    while (self->table[i] >= 0)
+        i = (i + 1) & self->mask;
+
+    self->table[i] = at;
+}
+
+// Has room for the names twice, so that most are right where they belong
+static void make_table(lk_layout_t *self) {
+    int length = 4;
+
+    while (length < self->count * 2)
+        length *= 2;
+
+    self->mask = length - 1;
+    self->table = check(realloc(self->table, sizeof(int) * (size_t)length));
+
+    for (int i = 0; i < length; i++)
+        self->table[i] = -1;
+
+    for (int at = 0; at < self->count; at++)
+        set_table(self, at);
+}
+
+static void add_name(lk_layout_t *self, lk_vm_t *vm, lk_obj_t *name, uint32_t hash) {
+    uint32_t first = vec_str_get(VEC(name), 0);
+
+    // Something as small as possible for those that never change
+    if (!self->is_own || (self->count & (self->count - 1)) == 0) {
+        int capacity = self->is_own && self->count > 0 ? self->count * 2 : self->count + 1;
+
+        self->names = check(realloc(self->names, sizeof(struct lk_layout_name) * (size_t)capacity));
+    }
+
+    if (vm->str_lktype != NULL && lk_obj_key_cmp(vm->str_lktype, name) == 0)
+        self->type_at = self->count;
+
+    self->names[self->count++] = (struct lk_layout_name){name, hash};
+    self->filter |= lk_layout_filter_bit(hash);
+    self->is_last_plain = first != '_' && (first < 'A' || first > 'Z');
+}
+
+static lk_layout_t *copy_with(lk_layout_t *self, lk_vm_t *vm, lk_obj_t *name, uint32_t hash, bool is_own) {
+    lk_layout_t *result = check(calloc(1, sizeof(lk_layout_t)));
+    int capacity = 1;
+
+    while (capacity < self->count)
+        capacity *= 2;
+
+    result->names = check(malloc(sizeof(struct lk_layout_name) * (size_t)capacity));
+    result->count = self->count;
+    result->type_at = self->type_at;
+    result->filter = self->filter;
+    result->is_own = is_own;
+
+    for (int i = 0; i < self->count; i++)
+        result->names[i] = self->names[i];
+
+    add_name(result, vm, name, hash);
+    make_table(result);
+
+    if (!is_own) {
+        result->next = vm->layouts;
+        vm->layouts = result;
+        vm->layout_count++;
+    }
+
+    return result;
+}
+
+void lk_layout_init_all(lk_vm_t *vm) {
+    vm->no_layout = check(calloc(1, sizeof(lk_layout_t)));
+    vm->no_layout->type_at = -1;
+    make_table(vm->no_layout);
+}
+
+void lk_layout_free_all(lk_vm_t *vm) {
+    while (vm->layouts != NULL) {
+        lk_layout_t *next = vm->layouts->next;
+
+        free_layout(vm->layouts);
+        vm->layouts = next;
+    }
+
+    free_layout(vm->no_layout);
+}
+
+lk_slots_t *lk_slots_alloc(lk_vm_t *vm) {
+    lk_slots_t *self = mem_alloc(sizeof(lk_slots_t));
+
+    self->layout = vm->no_layout;
+    self->items = self->first_items;
+    self->capacity = sizeof(self->first_items) / sizeof(self->first_items[0]);
+    self->refc = 1;
+    return self;
+}
+
+void lk_slots_free(lk_slots_t *self) {
+    if (--self->refc > 0)
+        return;
+
+    if (self->layout->is_own)
+        free_layout(self->layout);
+
+    if (self->items != self->first_items)
+        mem_free(self->items);
+
+    mem_free(self);
+}
+
+lk_slots_t *lk_slots_retain(lk_slots_t *self) {
+    self->refc++;
+    return self;
+}
+
+// update
+void lk_slots_clear(lk_slots_t *self, lk_vm_t *vm) {
+    if (self->layout->is_own)
+        free_layout(self->layout);
+
+    self->layout = vm->no_layout;
+}
+
+// Finds or makes the shared layout that also has the name, or returns NULL if there are too many
+static lk_layout_t *get_more(lk_layout_t *self, lk_vm_t *vm, lk_obj_t *name, uint32_t hash) {
+    if (self->last_more != NULL && lk_layout_has_name_at(self->last_more, self->count, name, hash))
+        return self->last_more;
+
+    for (int i = 0; i < self->more_count; i++) {
+        if (lk_layout_has_name_at(self->more[i], self->count, name, hash))
+            return self->last_more = self->more[i];
+    }
+
+    if (self->count >= MAX_SHARED_NAMES || self->more_count >= MAX_MORE || vm->layout_count >= MAX_SHARED)
+        return NULL;
+
+    if ((self->more_count & (self->more_count - 1)) == 0) {
+        size_t capacity = self->more_count > 0 ? (size_t)self->more_count * 2 : 1;
+
+        self->more = check(realloc(self->more, sizeof(lk_layout_t *) * capacity));
+    }
+
+    self->last_more = self->more[self->more_count++] = copy_with(self, vm, name, hash, false);
+    return self->last_more;
+}
+
+static void set_capacity(lk_slots_t *self, int capacity) {
+    struct lk_slot *items = mem_alloc(sizeof(struct lk_slot) * (size_t)capacity);
+
+    memcpy(items, self->items, sizeof(struct lk_slot) * (size_t)self->layout->count);
+
+    if (self->items != self->first_items)
+        mem_free(self->items);
+
+    self->items = items;
+    self->capacity = capacity;
+}
+
+// Returns the slot for the name, which is a new one with only zeros if there was none
+struct lk_slot *lk_slots_set(lk_slots_t *self, lk_vm_t *vm, lk_obj_t *name) {
+    uint32_t hash = lk_obj_hash_code(name);
+    lk_layout_t *layout = self->layout;
+    int at = lk_layout_find(layout, name, hash);
+
+    if (at >= 0)
+        return &self->items[at];
+
+    at = layout->count;
+
+    if (at == self->capacity)
+        set_capacity(self, self->capacity * 2);
+
+    if (layout->is_own) {
+        add_name(layout, vm, name, hash);
+
+        if (layout->count * 2 > layout->mask + 1)
+            make_table(layout);
+        else
+            set_table(layout, at);
+
+    } else {
+        lk_layout_t *more = get_more(layout, vm, name, hash);
+
+        self->layout = more != NULL ? more : copy_with(layout, vm, name, hash, true);
+    }
+
+    self->items[at] = (struct lk_slot){0};
+    return &self->items[at];
+}
+
+// What's in one is in the other from here on. Whether they're frozen or watched stays
+void lk_slots_swap(lk_slots_t *self, lk_slots_t *other) {
+    lk_slots_t old = *self;
+
+    self->layout = other->layout;
+    self->capacity = other->capacity;
+    self->items = other->items == other->first_items ? self->first_items : other->items;
+    memcpy(self->first_items, other->first_items, sizeof(self->first_items));
+    other->layout = old.layout;
+    other->capacity = old.capacity;
+    other->items = old.items == self->first_items ? other->first_items : old.items;
+    memcpy(other->first_items, old.first_items, sizeof(other->first_items));
+}

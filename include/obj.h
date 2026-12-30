@@ -1,5 +1,6 @@
 #ifndef LK_OBJ_H
 #define LK_OBJ_H
+#include "slots.h"
 #include "types.h"
 
 // type
@@ -14,16 +15,6 @@ struct lk_typecache {
 };
 struct lk_obj {
     struct lk_common o;
-};
-enum lk_slottype { LK_SLOTTYPE_LKOBJ, LK_SLOTTYPE_CFIELDLKOBJ };
-enum lk_slotoption { LK_SLOTOPTION_READONLY = 1 << 4, LK_SLOTOPTION_AUTOSEND = 1 << 5 };
-struct lk_slot {
-    enum lk_slottype typeandoption;
-    lk_obj_t *check;
-    union {
-        lk_obj_t *lkobj;
-        size_t coffset;
-    } value;
 };
 #define LK_SLOT(v) ((struct lk_slot *)(v))
 #define LK_SLOT_TYPEMASK ((1 << 4) - 1)

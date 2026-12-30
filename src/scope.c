@@ -326,16 +326,16 @@ static void add_words(lk_scope_t *world, lk_obj_t *words) {
     if (words->o.slots == NULL)
         return;
 
-    HT_EACH(words->o.slots, i, {
-        if (!is_word(vm, i->key))
+    LK_SLOTS_EACH(words->o.slots, name, slot, {
+        if (!is_word(vm, name))
             continue;
 
-        lk_obj_t *v = lk_obj_get_value_from_slot(words, LK_SLOT(HT_ITEM_VALUEPTR(i)));
-        *LK_SLOT(ht_set(world->o.slots, i->key)) = *LK_SLOT(HT_ITEM_VALUEPTR(i));
+        lk_obj_t *v = lk_obj_get_value_from_slot(words, slot);
+        *lk_slots_set(world->o.slots, vm, name) = *slot;
         lk_obj_add_ref(LK_OBJ(world), v);
 
         // Worlds share these, so none of them can leave something on them for the others
-        lk_obj_freeze(LK_OBJ(i->key));
+        lk_obj_freeze(name);
 
         if (LK_OBJ_ISFUNC(v))
             lk_func_freeze(LK_FUNC(v));
@@ -401,7 +401,7 @@ lk_scope_t *lk_scope_new_world(lk_vm_t *vm) {
     lk_scope_t *self = LK_SCOPE(lk_obj_alloc(vm->t_scope));
 
     lk_vm_freeze_types(vm);
-    self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
+    self->o.slots = lk_slots_alloc(vm);
     self->type = LK_SCOPETYPE_RETURN;
     self->scope = self->world = self;
     self->receiver = LK_OBJ(self);
@@ -435,7 +435,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
         self->o.mark.id = 0;
 
         if (self->o.slots != NULL) {
-            ht_clear(self->o.slots);
+            lk_slots_clear(self->o.slots, vm);
         }
 
     } else {

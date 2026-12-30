@@ -233,6 +233,7 @@ lk_vm_t *lk_vm_new(void) {
 
     self->stack_start = __builtin_frame_address(0);
     self->lookup_version = 1;
+    lk_layout_init_all(self);
     self->stack_limit = get_stack_limit();
 
     // must be loaded before other primitive types
@@ -336,6 +337,7 @@ void lk_vm_free(lk_vm_t *self) {
 
     vec_fin(&self->tasks);
     vec_fin(&self->ready);
+    lk_layout_free_all(self);
     mem_free(self);
 }
 
@@ -351,11 +353,10 @@ static void freeze_type(lk_obj_t *type) {
     lk_obj_freeze(type);
 
     if (type->o.slots != NULL) {
-        HT_EACH(type->o.slots, i, {
-            struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(i));
+        LK_SLOTS_EACH(type->o.slots, name, slot, {
             lk_obj_t *v = lk_obj_get_value_from_slot(type, slot);
 
-            lk_obj_freeze(LK_OBJ(i->key));
+            lk_obj_freeze(name);
 
             if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY))
                 freeze_type(v);
@@ -383,9 +384,7 @@ void lk_vm_freeze_types(lk_vm_t *self) {
 
     self->is_types_frozen = true;
 
-    HT_EACH(self->global->o.slots, i, {
-        struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(i));
-
+    LK_SLOTS_EACH(self->global->o.slots, name, slot, {
         if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY))
             freeze_type(lk_obj_get_value_from_slot(LK_OBJ(self->global), slot));
     });
@@ -912,19 +911,70 @@ static lk_scope_t *start_call(lk_vm_t *vm,
 }
 
 // Looks in the scope and everything around it, and then in what every scope has
-static inline struct lk_slot *find_variable(lk_scope_t *scope, lk_instr_t *msg, lk_obj_t **owner) {
+static struct lk_slot *find_place(lk_scope_t *scope, lk_instr_t *msg, lk_obj_t **owner) {
     uint32_t hash = lk_instr_get_name_hash(msg);
+    lk_layout_t *root = LK_VM(scope)->no_layout;
+    bool is_known = true;
 
-    for (; scope->parent != NULL; scope = scope->parent) {
-        struct lk_slot *slot = lk_obj_get_slot_hashed(LK_OBJ(scope), msg->v, hash);
+    msg->place.depth = 0;
 
-        if (slot != NULL) {
+    for (int depth = 0; scope->parent != NULL; scope = scope->parent, depth++) {
+        lk_slots_t *slots = scope->o.slots;
+        lk_layout_t *layout = slots != NULL ? slots->layout : root;
+        int at = lk_layout_find(layout, msg->v, hash);
+
+        if (depth < LK_PLACE_DEPTH)
+            msg->place.at[depth] = layout;
+
+        if (at >= 0) {
+            // One that isn't shared can change
+            if (is_known && depth < LK_PLACE_DEPTH && !layout->is_own) {
+                msg->place.depth = depth + 1;
+                msg->place.index = at;
+                msg->place.is_outside = false;
+            }
+
             *owner = LK_OBJ(scope);
-            return slot;
+            return &slots->items[at];
+        }
+
+        is_known = is_known && !layout->is_own;
+
+        if (scope->parent->parent == NULL && is_known && depth < LK_PLACE_DEPTH) {
+            msg->place.depth = depth + 1;
+            msg->place.is_outside = true;
         }
     }
 
     return lk_obj_find_cached(LK_OBJ(scope), msg, owner);
+}
+
+static inline struct lk_slot *find_variable(lk_scope_t *scope, lk_instr_t *msg, lk_obj_t **owner) {
+    int depth = msg->place.depth;
+    lk_scope_t *at = scope;
+
+    if (depth > 0) {
+        lk_layout_t *root = LK_VM(scope)->no_layout;
+
+        for (int i = 0;; i++, at = at->parent) {
+            lk_slots_t *slots = at->o.slots;
+
+            if (at->parent == NULL || (slots != NULL ? slots->layout : root) != msg->place.at[i])
+                break;
+
+            if (i + 1 < depth)
+                continue;
+
+            if (msg->place.is_outside)
+                return at->parent->parent == NULL ? lk_obj_find_cached(LK_OBJ(at->parent), msg, owner)
+                                                  : find_place(scope, msg, owner);
+
+            *owner = LK_OBJ(at);
+            return &slots->items[msg->place.index];
+        }
+    }
+
+    return find_place(scope, msg, owner);
 }
 
 static inline bool is_plain_num(lk_vm_t *vm, lk_obj_t *v) {
@@ -1507,12 +1557,11 @@ static lk_scope_t *send_to(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_o
         lk_lookup_init(&lookup, recv, true, is_bare);
 
         for (r = recv; r != NULL; r = lk_lookup_next(&lookup)) {
-            ht_item_t *si = r->o.slots != NULL ? ht_get_hashed(r->o.slots, msgn, hash) : NULL;
+            struct lk_slot *slot = r->o.slots != NULL ? lk_slots_get(r->o.slots, LK_OBJ(msgn), hash) : NULL;
 
-            if (si == NULL)
+            if (slot == NULL)
                 continue;
 
-            struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(si));
             lk_obj_t *slotv = lk_obj_get_value_from_slot(recv, slot);
 
             // Reading a name that has a call waits, and so does giving it arguments. @ gets it as it is
@@ -1937,11 +1986,11 @@ struct lk_call {
     lk_func_t *func;
     lk_obj_t *args[8]; // As many as lk_lfunc_read_relay allows
     int argc;
-    lk_scope_t *work; // Has the variables, if there are any, and the values in between
-    ht_t *slots;      // Same variables, while the scopes are being made
-    lk_instr_t *step; // The statement that it's at
-    bool is_block;    // From something like if
-    bool is_real;     // The scope is there for everyone
+    lk_scope_t *work;  // Has the variables, if there are any, and the values in between
+    lk_slots_t *slots; // Same variables, while the scopes are being made
+    lk_instr_t *step;  // The statement that it's at
+    bool is_block;     // From something like if
+    bool is_real;      // The scope is there for everyone
 };
 
 enum { LK_CALL_DEPTH = 64 };
@@ -2008,7 +2057,7 @@ static lk_scope_t *make_scope(lk_vm_t *vm, struct lk_call *call) {
     assert(result != NULL);
 
     if (result->o.slots != NULL)
-        ht_free(result->o.slots);
+        lk_slots_free(result->o.slots);
 
     result->o.slots = call->slots;
     return result;

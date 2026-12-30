@@ -237,5 +237,16 @@ got := { a, b | Past.effect(Past.seen(a), Past.seen(b)).words }
 .test('a list got more', [got([], [1]), got([1], [1, 'b', 2]), got([1], [2, 1])], ['got 1', "got 'b', 2", 'became [2, 1]'])
 .test('a list with other text', got(['a'], ["a', 'b", 'c']), "became ['a', 'b', 'c']")
 .test('a list with a set', got([Set.new([1])], [Set.new([1]), 5]), 'got 5')
+# What formerly leaves out is left out in the past of the program too
+adds := Replay.header('a.lk', "n := 0\nAdd := action \{ x : Integer }\non(Add) \{ a | n += a.x }\non('look') \{ writeLine(n) }\n", 1) ++
+    "start 1\ndo 2 Add \{\"x\":3}\nclick 3 look\n> 3\nend 4\n"
+printed_now := { text |
+    all := []
+    r := Replay.parse(adds)
+    [Replay.again(r, 'a.lk', text, { t | all.push!(t); Nil }) { s | Nil }, all.join]
+}
+dropping := "n := 0\nAdd := action \{ x : Integer }\nformerly('Add') \{ [] }\non('look') \{ write(past.n) }\non(Add) \{ a | "
+.test('a step that is left out', printed_now(dropping ++ 'n += a.x }'), [Nil, '0'])
+.test('a step that is left out and would fail', printed_now(dropping ++ "raise('no') }"), [Nil, '0'])
 .finish
 }

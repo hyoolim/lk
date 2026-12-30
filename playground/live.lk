@@ -170,7 +170,7 @@ Global.Live := { folder, saved |
             }
         }
     }
-    do_step := { world, s | if (s.is_skipped) { world.skip(s) } else { check(world, s); world.step(s) } }
+    do_step := { world, s | if (s.is_skipped) { world.drop(s) } else { check(world, s); world.step(s) } }
     check := { world, s |
         if (s.kind == 'do' && (world.knows_action?(s.name) .>not?)) {
             raise(Replay.unknown_action('The program', world, s.name))

@@ -631,7 +631,8 @@ Past.extend {
                     # What a step that's left out would be only matters for its name
                     problem := is_skipped ? { Replay.attempt { now_is.set!(0, session.carry(s, recorded)) } } ! { now_is.set!(0, session.carry(s, recorded)); Nil }
                     if (s.kind == 'code') { recorded = Replay.whole_lines(s.block) }
-                    is_left_out := now_is.at(0).nil?
+                    was_dropped := s.is_skipped && (s.kind != 'code') && (s.refused.nil?)
+                    is_left_out := now_is.at(0).nil? || was_dropped
                     if (!is_left_out) { if (!(now_is.at(0) ~= s)) { s = now_is.at(0); carried.push!([i, s]) } }
                     is_gone := is_left_out ? False ! { s.kind == 'click' ? { session.knows?(s.name) .>not? } ! { s.kind == 'do' ? { session.knows_action?(s.name) .>not? } ! False } }
                     if (is_gone) { missed.push!(i) }

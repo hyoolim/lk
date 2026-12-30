@@ -496,6 +496,11 @@ Replay.extend {
             done()
         }
 
+        # A step that formerly leaves out. The code can go back to before it
+        # with past, and it's still left out there. One that was only refused
+        # is tried again
+        drop := { s | skip(s); history.last.refused = Nil }
+
         # A step that wasn't there before. It has random numbers of its
         # own, so all others keep theirs. With a block that's what it does
         extra := { s, number, block |
@@ -1157,7 +1162,13 @@ Replay.extend {
                 if (is_gone.not? && (step.kind == 'do')) { is_unknown = (session.knows_action?(step.name) .>not?) }
                 is_refused = is_gone || is_unknown || (step.refused.nil?) ? False ! { refuses?(i) }
                 if (!is_unknown) {
-                    is_gone || is_refused || (step.kind == 'code' && (is_same.not?)) ? { session.skip(step) } ! { session.step(step) }
+                    if (is_gone) {
+                        session.drop(step)
+                    } else if (is_refused || (step.kind == 'code' && (is_same.not?))) {
+                        session.skip(step)
+                    } else {
+                        session.step(step)
+                    }
                 }
             }
             if (is_unknown) {

@@ -260,6 +260,10 @@ class Machine:
             self.switch()
 
     def cancel_started(self, scope):
+        # What a rescue starts belongs to the function
+        if scope.rescues:
+            self.cancel_started(scope.rescues)
+
         while True:
             c = next((c for c in self.calls if c.owner is scope), None)
 

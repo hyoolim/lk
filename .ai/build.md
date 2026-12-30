@@ -23,6 +23,8 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 Code that runs more than once becomes compact steps (`src/exec.h`), and everything else is done by `run` in `src/vm.c`. Both have to do the same, so a change to one often needs one to the other. `MADI_RUNS` says how often a statement runs before it becomes steps, 2 if it isn't set. The `asan` tests use `MADI_RUNS=0`, so that everything does. To find out which of the two a mistake is in, compare that with `MADI_RUNS=1000000000`.
 
+`tests/steps/steps.py` runs random programs with steps from the start, after two runs, and never, and all three have to print the same. The programs are mostly loops and conditions that get other kinds of values as they go on. The tests run 300 of them, and `make steps SEED=2 COUNT=3000` runs others. After a change to the interpreter, run a few thousand with `PRESET=release`. When a new kind of code gets steps of its own, add it to the programs.
+
 `make speed` checks that Madi didn't get slower. It counts the instructions that some programs take, with valgrind, so it gives the same numbers every time. CI runs it too, and fails if one takes over 10% more than `tests/speed/expected.txt` says. If that's worth it, or if something got faster, run `make speed UPDATE=1` on Ubuntu and commit the new numbers.
 
 `make compare-python` times the same small programs in Madi and in Python. Madi should be about as fast as languages like that, so look at it when working on speed. It isn't one of the tests, since seconds depend on the computer.

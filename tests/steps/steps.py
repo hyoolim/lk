@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""Runs random programs in three ways, and checks that all of them print the same.
+
+Code that runs more than once becomes compact steps, and everything else is done by run in src/vm.c. MADI_RUNS says how
+often a statement runs before it becomes steps, so each program runs with steps from the start, after two runs as
+always, and never.
+
+The programs are mostly loops and conditions in small functions, which get other kinds of values as they go on. So what
+was simple at first, like the != of a number, needs a call later. tests/model/model.py knows what a program should
+print, but it only knows a part of Madi. These programs can use anything, since nothing here has to know what's right.
+
+Usage: steps.py path/to/madi path/to/stdlib [seed] [count]
+"""
+import concurrent.futures
+import os
+import random
+import subprocess
+import sys
+import tempfile
+
+WAYS = {'steps from the start': '0', 'steps after two runs': '2', 'no steps': '1000000000'}
+SECONDS = 20
+
+START = """
+say := { v | writeLine(v.toCode); v }
+O := type { x : Integer }
+O.extend {
+    .get := { | .x + 1 }
+    .add! := { by | .x += by; SELF }
+    .big? := { | .x > 4 }
+    .'+' := { other : Integer | O { x = .x + other } }
+    .'<' := { other : Integer | .x < other }
+    .'==' := { other : O | .x == other.x }
+    .at := { i : Integer | i < 3 ? { .x + i } }
+}
+a := 1
+b := 2
+c := 7
+d : Integer = 3
+text := 'hello'
+list := [3, 1, 4]
+o := O { x = 5 }
+keep := { | a }
+"""
+
+# Everything that a function can get
+MIXED = [
+    '1', '3', '-2', '0', '2.5', '4611686018427387903', "'x'", "'hello'", "'hello'.at(1)", 'Nil', 'True', 'False', '[1, 2]', '[]', 'o',
+    'list', '{ | 2 }',
+]
+
+# Variables that aren't numbers at first
+KINDS = ['text', 'list', 'm']
+
+
+class Program:
+    def __init__(self, seed):
+        self.random = random.Random(seed)
+        self.loops = 0
+
+    def chance(self, part):
+        return self.random.random() < part
+
+    def one(self, items):
+        return self.random.choice(items)
+
+    def value(self, depth, names):
+        k = self.random.random()
+
+        # Mostly numbers, since an error ends the function
+        if depth <= 0 or k < .28:
+            return self.one(names if k % .1 < .012 else [n for n in names if n not in KINDS])
+        if k < .45:
+            return str(self.random.randint(-3, 9))
+        if k < .47:
+            return self.one(MIXED)
+        if k < .7:
+            # A list times a big number would take all of the memory
+            if self.chance(.15):
+                return f'({self.value(depth - 1, names)} * {self.random.randint(-2, 9)})'
+
+            return f'({self.value(depth - 1, names)} {self.one(["+", "-", "%", "//", "/"])} {self.value(depth - 1, names)})'
+        if k < .8:
+            return f'({self.one(["text", "list", "list", "o"])}.at({self.value(depth - 1, names)}) ||| {self.one(names)})'
+        if k < .85:
+            return self.one(['list.size', 'text.size', 'o.x', 'o.get', 'list.at(1)', f'{self.one(names)}.size'])
+        if k < .95:
+            return f'{self.one(["f0", "f1", "f2"])}({self.value(depth - 1, names)})'
+        if k < .97:
+            return f'({self.value(depth - 1, names)} ||| {self.value(depth - 1, names)})'
+
+        yes, no = self.value(depth - 1, names), self.value(depth - 1, names)
+        return f'({self.test(depth - 1, names)} ? {{ {yes} }} ! {{ {no} }})'
+
+    # What's around && and || matters, so there are many without parentheses
+    def test(self, depth, names):
+        k = self.random.random()
+
+        if depth > 0 and k < .35:
+            return f'{self.test(depth - 1, names)} {self.one(["&&", "&&", "||"])} {self.test(depth - 1, names)}'
+        if depth > 0 and k < .4:
+            return f'({self.test(depth - 1, names)}).not?'
+        if k < .45:
+            return self.one(['True', 'False', 'o.big?', f'{self.one(names)}.nil?', f'{self.one(names)} == {self.one(MIXED)}'])
+        if k < .5:
+            return f'{self.one(["text", "list"])}.at({self.value(0, names)}) != {self.one(["Nil", *names, *MIXED])}'
+
+        return f'{self.value(depth, names)} {self.one(["<", ">", "<=", ">=", "==", "!=", "!="])} {self.value(depth, names)}'
+
+    def statement(self, depth, names, indent):
+        pad, k = '    ' * indent, self.random.random()
+
+        if k < .22:
+            changing = [n for n in names if n[0] != 'i' and n not in KINDS]
+            return f'{pad}{self.one(changing)} {self.one(["+=", "-=", "=", "="])} {self.value(1, names)}', []
+        # Some hide a variable from further out, which the code before it has seen already
+        if k < .28:
+            name = self.one(['a', 'b', 'c', *(f'v{i}' for i in range(5))])
+            kind = self.one([':=', ':=', ':=', ': Integer ='])
+            return f'{pad}{name} {kind} {self.value(2, names)}', [name]
+        if k < .33:
+            return f'{pad}say({self.value(2, names)})', []
+        # A list in itself would never be done printing, so only numbers go into one
+        if k < .42:
+            return pad + self.one([
+                f'o.x += {self.value(1, names)}',
+                f'o.add!({self.value(1, names)})',
+                f'o = O {{ x = {self.value(1, names)} }}',
+                f'list(0) = {self.value(1, names)} * 1',
+                f'list = {self.one(["[1, 2, 3]", "[Nil, 2.5, 'x', o]"])}',
+                f'if(list.size < 9) {{ list.push!({self.value(1, names)} * 1) }}',
+                f"if(text.size < 20) {{ text ++= {self.one(['text', repr('z')])} }}",
+            ]), []
+        if k < .47:
+            return pad + self.one(['return(a)', 'leave', "raise('oops')", 'break', f'return({self.value(1, names)})']), []
+        if k < .475:
+            return pad + self.change(names), []
+        if k < .49:
+            return f'{pad}rescue {{ e | say(e.message); {self.value(1, names)} }}', []
+        if depth <= 0:
+            return pad + self.value(2, names), []
+        if k < .67:
+            code = f'{pad}if({self.test(2, names)}) {self.block(depth - 1, names, indent)}'
+
+            if self.chance(.3):
+                code += f' else if({self.test(1, names)}) {self.block(depth - 1, names, indent)}'
+            if self.chance(.5):
+                code += f' else {self.block(depth - 1, names, indent)}'
+
+            return code, []
+        if k < .9:
+            return self.loop(depth, names, indent), []
+        if k < .95:
+            return f'{pad}list.each {{ e | {self.value(2, names + ["e"])}; {self.statement(0, names + ["e"], 0)[0]} }}', []
+
+        return f'{pad}{self.random.randint(1, 5)}.times {{ t | {self.statement(0, names + ["t"], 0)[0]} }}', []
+
+    # Something that was found before is different from now on
+    def change(self, names):
+        return self.one([
+            f'{self.one(["f0", "f1", "f2"])} = {{ n | n - {self.one(["n", "a", "b"])} }}',
+            f'O.get = {{ | .x + {self.value(0, names)} }}',
+            'O.big? = { | .x > 2 }',
+            "O.'==' = { other : O | say('same?'); False }",
+            f'O.extra := {self.value(1, names)}',
+            f"f{self.random.randint(0, 2)} += {{ n : String | n.size }}",
+            '_on_assign := { name, value | say(name); value }',
+            f'say(O {{ x = if(a == {self.value(1, names)}) {{ return(a) }} else {{ {self.value(1, names)} }} }})',
+            f'keep = {{ | {self.one(names)} += 1 }}',
+            'say(keep())',
+        ])
+
+    # Goes on for a while at most, whatever the rest of the condition says
+    def loop(self, depth, names, indent):
+        pad, name = '    ' * indent, f'i{self.loops}'
+        self.loops += 1
+        names = names + [name]
+        tests = [f'{name} < {self.random.randint(1, 9)}']
+
+        if self.chance(.65):
+            tests.append(self.one([self.test(1, names), f'text.at({name}) != {self.one(names + MIXED)}', f'list.at({name}) != Nil']))
+
+        if self.chance(.2):
+            tests.append(self.test(1, names))
+
+        test = ' && '.join(f'({t})' if '||' in t else t for t in tests)
+
+        # Often nothing but the counting, which is a loop that's done in one go
+        lines = [f'{name} += 1'] if self.chance(.3) else None
+        body = self.block(depth - 1, names, indent, f'{name} += 1') if lines is None else f'{{ {lines[0]} }}'
+        return f'{pad}{name} := 0\n{pad}while({test}) {body}\n{pad}say({name})'
+
+    def block(self, depth, names, indent, first=None):
+        lines, names = [f'{"    " * (indent + 1)}{first}'] if first else [], list(names)
+
+        for _ in range(self.random.randint(1, 3)):
+            code, more = self.statement(depth, names, indent + 1)
+            lines.append(code)
+            names += more
+
+        return '{\n' + '\n'.join(lines) + '\n' + '    ' * indent + '}'
+
+    def function(self, name, kind, depth, calls):
+        names = ['n', 'n', 'm', 'a', 'b', 'c', 'text', 'list']
+        lines = []
+
+        for _ in range(self.random.randint(1, 4)):
+            code, more = self.statement(depth, names, 1)
+            lines.append(code)
+            names += more
+
+        return f'{name} {kind} {{ {self.one(["n", "n", "n : Integer"])}, m... |\n' + '\n'.join(lines) + '\n}'
+
+    def write(self):
+        parts = [START]
+
+        # These call each other, and stop at some point
+        parts.append('left := 0')
+
+        for i in range(3):
+            parts.append(
+                f'f{i} := {{ n | if(left <= 0) {{ return(n) }}; left -= 1; {self.value(2, ["n", "a", "b"])} }}'
+            )
+
+        runs = [f'run{i}' for i in range(self.random.randint(1, 3))]
+
+        for name in runs:
+            parts.append(self.function(name, ':=', 3, runs))
+
+        # The same functions get more and more kinds of values
+        for name in runs:
+            first = [self.one(MIXED[:4]) for _ in range(self.random.randint(0, 5))]
+            values = first + [self.one(MIXED) for _ in range(self.random.randint(1, 5))]
+            parts.append(
+                f'[{", ".join(values)}].each {{ v |\n    rescue {{ e | say(e.message) }}\n    left = 9\n    say({name}(v))\n}}'
+            )
+
+            if self.chance(.3):
+                parts.append(self.one([self.change(['a', 'b', 'c']), self.change(['a', 'b', 'c']), 'a = 2.5', 'b = Nil']))
+
+        parts.append('say([a, b, c, d, text, list, o.x])')
+
+        # And without a rescue, so that the trace has to be the same too
+        parts.append(f'left = 9\nsay({self.one(runs)}({self.one(MIXED)}))')
+        return '\n'.join(parts) + '\n'
+
+
+def run(madi, stdlib, path, runs):
+    try:
+        ran = subprocess.run(
+            [madi, '-l', stdlib, path],
+            capture_output=True,
+            timeout=SECONDS,
+            env={**os.environ, 'MADI_RUNS': runs},
+        )
+    except subprocess.TimeoutExpired:
+        return None
+
+    return ran.returncode, ran.stdout.decode(errors='replace'), ran.stderr.decode(errors='replace')
+
+
+def first_difference(one, other):
+    if one is None or other is None:
+        return 'one of them took too long'
+
+    for a, b in zip(one, other):
+        if a == b:
+            continue
+        if isinstance(a, int):
+            continue
+
+        a, b = a.split('\n') + ['nothing more'], b.split('\n') + ['nothing more']
+        at = next(i for i, (x, y) in enumerate(zip(a, b)) if x != y)
+        return f'line {at + 1} is\n    {a[at][:200]}\nand not\n    {b[at][:200]}'
+
+    return f'it ended with {one[0]} and not {other[0]}'
+
+
+def try_program(madi, stdlib, folder, seed):
+    path = os.path.join(folder, f'{seed}.madi')
+
+    with open(path, 'w') as file:
+        file.write(Program(seed).write())
+
+    results = {way: run(madi, stdlib, path, runs) for way, runs in WAYS.items()}
+    expected = results['no steps']
+    problems = [
+        f'With {way}, {first_difference(result, expected)}' for way, result in results.items() if result != expected
+    ]
+
+    # A crash is wrong, even if it's the same every time
+    if not problems and expected and (expected[0] < 0 or 'AddressSanitizer' in expected[2]):
+        problems = [f'It crashed: {expected[2][-600:]}']
+
+    return seed, path, problems, bool(expected) and expected[0] == 0
+
+
+def main():
+    madi, stdlib = sys.argv[1:3]
+    first, count = (int(a) for a in (sys.argv[3:] + ['1', '300'][len(sys.argv) - 3:]))
+    failed, done = 0, 0
+
+    with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        for seed, path, problems, is_done in pool.map(
+            lambda seed: try_program(madi, stdlib, folder, seed), range(first, first + count)
+        ):
+            done += is_done
+
+            if not problems:
+                continue
+
+            failed += 1
+
+            if failed <= 5:
+                kept = os.path.join(tempfile.gettempdir(), f'steps-{seed}.madi')
+                os.replace(path, kept)
+                print(f'FAILED: program {seed}, which is now at {kept}')
+                print('\n'.join(problems) + '\n')
+
+    if failed:
+        sys.exit(f'{failed} of {count} programs with seed {first} did different things')
+
+    print(f'Steps: {count} programs with seed {first} did the same in {len(WAYS)} ways, and {done} had no error at the end')
+
+
+if __name__ == '__main__':
+    main()

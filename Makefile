@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model replay tries fuzz gc speed compare-python standard validators copy-css format install stdlib clean
+.PHONY: all build test model steps replay tries fuzz gc speed compare-python standard validators copy-css format install stdlib clean
 
 all: build
 
@@ -15,6 +15,10 @@ test:
 # Compares random programs with a model of Madi, which also runs in the tests. SEED=2 COUNT=5000 tries more of them
 model:
 	python3 tests/model/model.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),400)
+
+# Runs random programs with compact steps, without them, and changing halfway, which also runs in the tests
+steps:
+	python3 tests/steps/steps.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),400)
 
 # Compares replays and other pasts of random programs with what should happen, which also runs in the tests
 replay:

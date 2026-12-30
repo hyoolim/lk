@@ -3,3 +3,6 @@
 
 # The C prefix lk_ became madi_
 93776811c717fc823222878a5864051255fbd0e8
+
+# The names in the C code follow the rules in .ai/code.md
+a837526d696becb7e0cd47dc0855b4da412abf6d

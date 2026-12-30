@@ -2634,8 +2634,7 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
             self->current = apply;
             self->next = apply->next;
 
-            if (args->first == NULL)
-                vm->current_instr = apply;
+            vm->current_instr = apply;
 
             // Values have math that's quicker than calling anything
             bool is_found = found != NULL && !vm->has_calls && madi_instr_get_name_kind(msg) == MADI_NAME_KIND_OTHER &&
@@ -3089,6 +3088,8 @@ static madi_scope_t *end_scope(madi_vm_t *vm, madi_scope_t *ended) {
         return self;
 
     case MADI_SCOPE_TYPE_APPLY:
+        // A mistake from here on is in the call, not in whatever its arguments called last
+        vm->current_instr = self->current;
         return send(vm, self, ended);
 
     // Can have more if there's a list with a * after the sign

@@ -160,6 +160,12 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/model/model.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
     )
 
+    # The same programs with compact steps, without them, and changing halfway
+    add_test(
+        NAME steps
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/steps/steps.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+    )
+
     # Like the model, for recordings, replays and pasts
     add_test(
         NAME replay

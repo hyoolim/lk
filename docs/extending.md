@@ -35,7 +35,7 @@ The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format`
 
 `Check.madi` has `madi check`. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
 
-There's no compiler and no bytecode. `if`, `while` and the others are functions in `Init.madi`.
+Code that runs more than once is turned into compact steps, which are much faster. That's in `exec.h`. They only do what's common and simple, and leave everything else to `vm.c`. `if`, `while` and the others are functions in `Init.madi`.
 
 ## Objects in C
 
@@ -111,6 +111,7 @@ build/debug/madi -l stdlib tests/lang/list.madi
 | `tests/lang/` | The language and library, in Madi |
 | `tests/unit/` | `src/rt/`, in C |
 | `tests/commands/` | `madi check`, `madi record` and `madi replay` |
+| `tests/steps/` | Random programs that run in both ways that Madi has, which have to do the same. See `make steps` |
 | `tests/web/` | Web requests, with a small server in Python on the same computer |
 | `tests/playground/` | The Madi side of the playground |
 | `tests/examples/` | The programs in `extra/`, and the recordings in `examples/`. After changing one of those on purpose, [`record.madi`](../tests/examples/record.madi) makes a new recording with the same clicks |

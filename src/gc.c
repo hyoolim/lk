@@ -8,7 +8,7 @@ void madi_gc_type_init(madi_vm_t *vm) {
 
     // Everything after these two is added when it's made
     vm->gc = gc;
-    gc->max_newvalues = MADI_GC_MIN_NEWVALUES;
+    gc->max_new_values = MADI_GC_MIN_NEW_VALUES;
     madi_gc_add(gc, vm->t_obj);
     madi_gc_add(gc, MADI_OBJ(gc));
 }
@@ -40,7 +40,7 @@ static void prefetch(struct madi_gc_list *self, size_t at) {
 }
 
 void madi_gc_add(madi_gc_t *self, madi_obj_t *v) {
-    self->newvalues++;
+    self->new_values++;
     add(&self->values, v);
 }
 
@@ -55,11 +55,11 @@ madi_obj_t *madi_obj_add_ref(madi_obj_t *self, madi_obj_t *v) {
 }
 
 void madi_gc_pause(madi_gc_t *self) {
-    self->isrunning = 0;
+    self->is_running = 0;
 }
 
 void madi_gc_resume(madi_gc_t *self) {
-    self->isrunning = 1;
+    self->is_running = 1;
 }
 
 static void mark(madi_obj_t *self) {
@@ -67,7 +67,7 @@ static void mark(madi_obj_t *self) {
         return;
 
     self->o.mark.is_marked = true;
-    add(&MADI_VM(self)->gc->pending, self);
+    add(&MADI_VM_OF(self)->gc->pending, self);
 }
 
 static void mark_inside(madi_obj_t *self) {
@@ -83,10 +83,10 @@ static void mark_inside(madi_obj_t *self) {
 
             mark(slot->check);
 
-            if (MADI_SLOT_GETTYPE(slot) == MADI_SLOTTYPE_CFIELDLKOBJ)
+            if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_CFIELD)
                 mark(madi_obj_get_value_from_slot(self, slot));
-            else if (!IS_DIRECT(slot->value.lkobj))
-                mark(slot->value.lkobj);
+            else if (!MADI_IS_DIRECT(slot->value.obj))
+                mark(slot->value.obj);
         });
     }
 
@@ -95,10 +95,10 @@ static void mark_inside(madi_obj_t *self) {
 }
 
 static void mark_all(madi_gc_t *self) {
-    madi_vm_t *vm = MADI_VM(self);
+    madi_vm_t *vm = MADI_VM_OF(self);
 
     // Scopes that the next calls would use again go away with the rest
-    vm->spare = vm->currscope->child = NULL;
+    vm->spare = vm->current_scope->child = NULL;
 
     // Each has one name more than the layout that it's made from
     for (madi_layout_t *layout = vm->layouts; layout != NULL; layout = layout->next)
@@ -108,12 +108,12 @@ static void mark_all(madi_gc_t *self) {
     mark(vm->t_hold);
     mark(MADI_OBJ(self));
     mark(MADI_OBJ(vm->global));
-    mark(MADI_OBJ(vm->currscope));
-    mark(MADI_OBJ(vm->currinstr));
+    mark(MADI_OBJ(vm->current_scope));
+    mark(MADI_OBJ(vm->current_instr));
     madi_task_mark_all(vm, mark);
     madi_vm_mark_exec(vm, mark);
 
-    for (struct madi_rsrcchain *rsrc = vm->rsrc; rsrc != NULL; rsrc = rsrc->prev)
+    for (struct madi_rsrc_chain *rsrc = vm->rsrc; rsrc != NULL; rsrc = rsrc->prev)
         mark(MADI_OBJ(rsrc->rsrc));
 
     // A list, since a chain of objects can be longer than the stack is deep. In the order that they were found,
@@ -150,18 +150,18 @@ static void free_unmarked(struct madi_gc_list *self) {
 // in between, so nothing else has to tell when it does
 void madi_gc_collect(madi_gc_t *self) {
     mark_all(self);
-    madi_task_forget_unmarked(MADI_VM(self));
+    madi_task_forget_unmarked(MADI_VM_OF(self));
 
     // Freeing an object reads its view, so views go last
     free_unmarked(&self->values);
     free_unmarked(&self->views);
 
     // It takes as long as there are objects in use, so waiting for as many new ones keeps the cost of each steady
-    self->max_newvalues = self->values.length > MADI_GC_MIN_NEWVALUES ? self->values.length : MADI_GC_MIN_NEWVALUES;
+    self->max_new_values = self->values.length > MADI_GC_MIN_NEW_VALUES ? self->values.length : MADI_GC_MIN_NEW_VALUES;
 }
 
 void madi_gc_free_all(madi_gc_t *self) {
-    madi_vm_t *vm = MADI_VM(self);
+    madi_vm_t *vm = MADI_VM_OF(self);
 
     // Freeing self takes its lists with it
     struct madi_gc_list values = self->values, views = self->views;
@@ -198,7 +198,7 @@ void madi_gc_stress(madi_gc_t *self) {
 
 // Cleans up before the next instruction, since C code can still be using what's not marked
 void madi_gc_ask(madi_gc_t *self) {
-    self->newvalues = self->max_newvalues + 1;
+    self->new_values = self->max_new_values + 1;
 }
 
 // info
@@ -207,11 +207,11 @@ size_t madi_gc_count(madi_gc_t *self) {
 }
 
 static madi_num_t *object_count_gc(madi_gc_t *self) {
-    return madi_num_new_from_int(VM, (int64_t)madi_gc_count(self));
+    return madi_num_new_from_int(MADI_VM, (int64_t)madi_gc_count(self));
 }
 
 static madi_num_t *byte_count_gc(madi_gc_t *self) {
-    return madi_num_new_from_int(VM, (int64_t)mem_alloc_used());
+    return madi_num_new_from_int(MADI_VM, (int64_t)mem_alloc_used());
 }
 
 // bind all c funcs to madi equiv

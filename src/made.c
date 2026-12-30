@@ -13,7 +13,7 @@ static madi_scope_t *find_home(madi_scope_t *scope) {
         if (scope->unbound != NULL)
             return NULL;
 
-        if (CHKOPT(MADI_FUNC(scope->func)->cf.opts, MADI_FUNCOASSIGNED))
+        if (MADI_HAS_OPTION(MADI_FUNC(scope->func)->cf.opts, MADI_FUNC_IS_ASSIGNED))
             return scope;
     }
 
@@ -21,28 +21,28 @@ static madi_scope_t *find_home(madi_scope_t *scope) {
 }
 
 static bool is_definition(madi_instr_t *instr) {
-    return instr->type == MADI_INSTRTYPE_SCOPEMSG && madi_instr_get_name_kind(instr) == MADI_NAMEKIND_DEFINE &&
-           instr->next != NULL && instr->next->type == MADI_INSTRTYPE_APPLY && instr->next->v != NULL;
+    return instr->type == MADI_INSTR_TYPE_SCOPE_MSG && madi_instr_get_name_kind(instr) == MADI_NAME_KIND_DEFINE &&
+           instr->next != NULL && instr->next->type == MADI_INSTR_TYPE_APPLY && instr->next->v != NULL;
 }
 
 // Adds all names in the code, and those that it defines. They can be the same
 static void add_names(madi_instr_t *instr, vec_t *names, vec_t *own) {
     if (instr != NULL)
-        madi_vm_check_stack(MADI_VM(instr));
+        madi_vm_check_stack(MADI_VM_OF(instr));
 
     for (; instr != NULL && VEC_COUNT(names) <= MAX_NAMES; instr = instr->next) {
         if (is_definition(instr))
             vec_ptr_push(own, MADI_INSTR(instr->next->v)->v);
 
-        else if (instr->type == MADI_INSTRTYPE_SCOPEMSG)
+        else if (instr->type == MADI_INSTR_TYPE_SCOPE_MSG)
             vec_ptr_push(names, instr->v);
 
-        if (instr->type == MADI_INSTRTYPE_APPLY || instr->type == MADI_INSTRTYPE_LIST)
+        if (instr->type == MADI_INSTR_TYPE_APPLY || instr->type == MADI_INSTR_TYPE_LIST)
             add_names(MADI_INSTR(instr->v), names, own);
 
-        else if (instr->type == MADI_INSTRTYPE_FUNC) {
-            add_names(MADI_LFUNC(instr->v)->cf.sigdef, names, own);
-            add_names(MADI_LFUNC(instr->v)->cf.resultdef, names, own);
+        else if (instr->type == MADI_INSTR_TYPE_FUNC) {
+            add_names(MADI_LFUNC(instr->v)->cf.sig_def, names, own);
+            add_names(MADI_LFUNC(instr->v)->cf.result_def, names, own);
             add_names(MADI_LFUNC(instr->v)->first, names, own);
         }
     }
@@ -52,7 +52,7 @@ static void add_names(madi_instr_t *instr, vec_t *names, vec_t *own) {
 // Stack := stack_of(Integer), but it isn't about that one
 static madi_obj_t *find_value(madi_scope_t *scope, madi_scope_t *home, madi_obj_t *name, vec_t *own) {
     for (;; scope = scope->parent) {
-        struct madi_slot *slot = madi_obj_getslot(MADI_OBJ(scope), name);
+        struct madi_slot *slot = madi_obj_get_slot(MADI_OBJ(scope), name);
 
         if (slot != NULL)
             return madi_obj_get_value_from_slot(MADI_OBJ(scope), slot);
@@ -61,7 +61,7 @@ static madi_obj_t *find_value(madi_scope_t *scope, madi_scope_t *home, madi_obj_
             break;
     }
 
-    VEC_EACH_PTR(own, i, one, if (VEC_EQ(VEC(MADI_OBJ(one)), VEC(name))) return NULL);
+    VEC_EACH_PTR(own, i, one, if (VEC_EQ(MADI_SEQ_DATA(MADI_OBJ(one)), MADI_SEQ_DATA(name))) return NULL);
 
     madi_obj_t *owner = NULL;
     struct madi_slot *slot =
@@ -80,7 +80,7 @@ static bool add_values(struct madi_made *self, madi_scope_t *scope, madi_scope_t
 
         vec_ptr_push(self->values, v);
 
-        if (v != NULL && MADI_OBJ_ISDECLARED(v))
+        if (v != NULL && MADI_OBJ_IS_DECLARED(v))
             self->hash = self->hash * 31 + (uint32_t)((uintptr_t)v >> 4);
     });
     vec_ptr_push(self->values, home->self);
@@ -99,7 +99,7 @@ static uint32_t hash_pointer(const void *v) {
 
 // Describes a call of type, or gives NULL if it's not in a function
 struct madi_made *madi_made_read(madi_scope_t *local, madi_lfunc_t *block) {
-    madi_vm_t *vm = MADI_VM(local);
+    madi_vm_t *vm = MADI_VM_OF(local);
     madi_scope_t *scope = local->caller->scope, *home = scope != NULL ? find_home(scope) : NULL,
                  *block_home = find_home(block->scope);
 
@@ -137,7 +137,7 @@ void madi_made_mark(struct madi_made *self, void (*mark)(madi_obj_t *)) {
 }
 
 void madi_made_add(struct madi_made *self, madi_obj_t *type) {
-    madi_obj_t **bucket = &MADI_VM(type)->made[self->hash % MADI_MADE_BUCKETS];
+    madi_obj_t **bucket = &MADI_VM_OF(type)->made[self->hash % MADI_MADE_BUCKETS];
 
     self->type = type;
     self->next = *bucket;
@@ -156,7 +156,7 @@ void madi_made_free(struct madi_made *self) {
         if (self->prev != NULL)
             MADE(self->prev)->next = self->next;
         else
-            MADI_VM(self->type)->made[self->hash % MADI_MADE_BUCKETS] = self->next;
+            MADI_VM_OF(self->type)->made[self->hash % MADI_MADE_BUCKETS] = self->next;
 
         if (self->next != NULL)
             MADE(self->next)->prev = self->prev;
@@ -187,7 +187,7 @@ static bool is_same_value(struct madi_made *self, madi_obj_t *a, struct madi_mad
         return false;
 
     // One that's defined in there is new every time, but has the same code
-    if (MADI_OBJ_ISLFUNC(a) && MADI_OBJ_ISLFUNC(b) && madi_task_of(a) == NULL && madi_task_of(b) == NULL &&
+    if (MADI_OBJ_IS_LFUNC(a) && MADI_OBJ_IS_LFUNC(b) && madi_task_of(a) == NULL && madi_task_of(b) == NULL &&
         MADI_LFUNC(a)->first == MADI_LFUNC(b)->first) {
         int depth = get_depth(MADI_LFUNC(a)->scope, self->scope);
         return depth >= 0 && depth == get_depth(MADI_LFUNC(b)->scope, other->scope) &&
@@ -203,7 +203,7 @@ static bool is_same(struct madi_made *self, struct madi_made *other) {
         return false;
 
     VEC_EACH_PTR(self->values, i, v, {
-        if (!is_same_value(self, v, other, VEC_ATPTR(other->values, i)))
+        if (!is_same_value(self, v, other, VEC_AT_PTR(other->values, i)))
             return false;
     });
     return true;
@@ -211,7 +211,7 @@ static bool is_same(struct madi_made *self, struct madi_made *other) {
 
 // Returns the type that the same call made before, or NULL
 madi_obj_t *madi_made_find(struct madi_made *self) {
-    madi_vm_t *vm = MADI_VM(self->scope);
+    madi_vm_t *vm = MADI_VM_OF(self->scope);
 
     for (madi_obj_t *i = vm->made[self->hash % MADI_MADE_BUCKETS]; i != NULL; i = MADE(i)->next) {
         if (MADE(i)->is_ready && is_same(self, MADE(i))) {
@@ -229,20 +229,20 @@ bool madi_made_is_same_code(madi_obj_t *a, madi_obj_t *b) {
     if (a == b)
         return true;
 
-    if (MADI_OBJ_ISGFUNC(a) && MADI_OBJ_ISGFUNC(b)) {
+    if (MADI_OBJ_IS_GFUNC(a) && MADI_OBJ_IS_GFUNC(b)) {
         vec_t *cases = MADI_GFUNC(a)->funcs, *others = MADI_GFUNC(b)->funcs;
 
         if (VEC_COUNT(cases) != VEC_COUNT(others))
             return false;
 
         VEC_EACH_PTR(cases, i, one, {
-            if (!madi_made_is_same_code(one, VEC_ATPTR(others, i)))
+            if (!madi_made_is_same_code(one, VEC_AT_PTR(others, i)))
                 return false;
         });
         return true;
     }
 
-    if (!MADI_OBJ_ISLFUNC(a) || !MADI_OBJ_ISLFUNC(b) || MADI_LFUNC(a)->first != MADI_LFUNC(b)->first)
+    if (!MADI_OBJ_IS_LFUNC(a) || !MADI_OBJ_IS_LFUNC(b) || MADI_LFUNC(a)->first != MADI_LFUNC(b)->first)
         return false;
 
     madi_scope_t *scope = MADI_LFUNC(a)->scope, *other_scope = MADI_LFUNC(b)->scope;
@@ -258,13 +258,13 @@ bool madi_made_is_same_code(madi_obj_t *a, madi_obj_t *b) {
 
     vec_t *names = vec_ptr_alloc(), *own = vec_ptr_alloc();
 
-    add_names(MADI_LFUNC(a)->cf.sigdef, names, own);
+    add_names(MADI_LFUNC(a)->cf.sig_def, names, own);
     add_names(MADI_LFUNC(a)->first, names, own);
 
     bool is_same = VEC_COUNT(names) <= MAX_NAMES;
 
     for (int i = 0; is_same && i < VEC_COUNT(names); i++) {
-        madi_obj_t *name = VEC_ATPTR(names, i);
+        madi_obj_t *name = VEC_AT_PTR(names, i);
 
         is_same = is_same_value(
             &self, find_value(scope, self.home, name, own), &other, find_value(other_scope, other.home, name, own));
@@ -276,7 +276,7 @@ bool madi_made_is_same_code(madi_obj_t *a, madi_obj_t *b) {
 }
 
 static struct madi_made *get_made(madi_obj_t *type) {
-    return MADI_OBJ_ISDECLARED(type) ? MADE(type) : NULL;
+    return MADI_OBJ_IS_DECLARED(type) ? MADE(type) : NULL;
 }
 
 // The function that made the type goes on after that, and may add methods to it. They're already there the next time
@@ -297,5 +297,5 @@ bool madi_made_is_done(madi_obj_t *type, madi_instr_t *place) {
 bool madi_made_keeps_name(madi_obj_t *type) {
     struct madi_made *self = get_made(type);
 
-    return self != NULL && self->is_shared && madi_obj_getslot(type, MADI_OBJ(MADI_VM(type)->str_type)) != NULL;
+    return self != NULL && self->is_shared && madi_obj_get_slot(type, MADI_OBJ(MADI_VM_OF(type)->str_class)) != NULL;
 }

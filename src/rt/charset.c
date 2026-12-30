@@ -306,7 +306,7 @@ int charset_has(const charset_t *self, uint32_t achar) {
 }
 
 // str representation of the str
-vec_t *charset_tostr(const charset_t *self) {
+vec_t *charset_to_str(const charset_t *self) {
     vec_t *str = vec_str_alloc();
     uint32_t from, to;
     uint32_t *curr = CHARSET_DATA(self), *last = curr + self->size;

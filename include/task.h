@@ -7,10 +7,10 @@ typedef struct madi_task madi_task_t;
 struct madi_task {
     struct madi_common o;
     enum { MADI_TASK_PENDING, MADI_TASK_DONE, MADI_TASK_FAILED, MADI_TASK_CANCELLED } state;
-    madi_scope_t *scope;    // Where it goes on, or NULL if it isn't a call
-    madi_scope_t *args;     // For a message that waits for what it's sent to, or to be sent again
-    madi_scope_t *errscope; // Where the error came from
-    madi_scope_t *owner;    // The function that started it, which doesn't end before this does
+    madi_scope_t *scope;     // Where it goes on, or NULL if it isn't a call
+    madi_scope_t *args;      // For a message that waits for what it's sent to, or to be sent again
+    madi_scope_t *err_scope; // Where the error came from
+    madi_scope_t *owner;     // The function that started it, which doesn't end before this does
     madi_task_t *waits_for;
     madi_obj_t *value;        // Or the error
     madi_obj_t *check;        // What a variable can have, for a call that waits for its value, or NULL
@@ -24,7 +24,7 @@ struct madi_task {
     bool is_awaited; // Others may wait for it
 };
 #define MADI_TASK(v) ((madi_task_t *)(v))
-#define MADI_OBJ_ISTASK(v) (MADI_OBJ(v)->o.view->type == MADI_VM(MADI_OBJ(v))->t_task)
+#define MADI_OBJ_IS_TASK(v) (MADI_OBJ(v)->o.view->type == MADI_VM_OF(MADI_OBJ(v))->t_task)
 
 void madi_task_type_init(madi_vm_t *vm);
 void madi_task_lib_init(madi_vm_t *vm);

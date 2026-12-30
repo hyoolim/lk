@@ -11,8 +11,8 @@ static void start(const char *code) {
 
     madi_list_t *paths = madi_list_new(vm);
 
-    vec_ptr_insert(VEC(paths), 0, madi_str_new_from_cstr(vm, "/stdlib"));
-    madi_object_set(MADI_OBJ(vm->t_dl), "paths", MADI_OBJ(paths));
+    vec_ptr_insert(MADI_SEQ_DATA(paths), 0, madi_str_new_from_cstr(vm, "/stdlib"));
+    madi_obj_set_by_cstr(MADI_OBJ(vm->t_dl), "paths", MADI_OBJ(paths));
     madi_vm_eval_basics(vm, "/stdlib/Init.madi");
     madi_gc_resume(vm->gc);
     madi_vm_eval_str(vm, code);

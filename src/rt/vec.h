@@ -56,7 +56,7 @@ void vec_set_range(vec_t *self, int start, int end, vec_t *other);
 void vec_slice(vec_t *self, int offset, int limit);
 
 #define VEC_AT(self, i) ((self)->first + (ptrdiff_t)(self)->buf->item_size * (i))
-#define VEC_ATPTR(self, i) (*(void **)VEC_AT(self, (i)))
+#define VEC_AT_PTR(self, i) (*(void **)VEC_AT(self, (i)))
 #define VEC_COUNT(self) ((self)->length)
 #define VEC_EACH(self, i, v, block) \
     do { \
@@ -70,14 +70,14 @@ void vec_slice(vec_t *self, int offset, int limit);
     } while (0)
 #define VEC_EACH_PTR(self, i, v, block) VEC_EACH(self, i, v, v = *(void **)v; block);
 #define VEC_EQ(self, other) (VEC_COUNT(self) != VEC_COUNT(other) ? 0 : vec_cmp((self), (other)) == 0)
-#define VEC_ISINIT(self) ((self)->buf != NULL)
+#define VEC_IS_INIT(self) ((self)->buf != NULL)
 int vec_cmp(const vec_t *self, const vec_t *other);
 int vec_find_vec(const vec_t *self, const vec_t *pattern, int offset);
 void *vec_get(const vec_t *self, int at);
 int vec_hc(const vec_t *self);
 void vec_swap(vec_t *self, int a, int b);
 // False if not all of it was written
-bool vec_print_tostream(const vec_t *self, FILE *stream);
+bool vec_print_to_stream(const vec_t *self, FILE *stream);
 
 #pragma endregion
 #pragma region string
@@ -95,7 +95,7 @@ uint32_t vec_str_remove(vec_t *self, int at);
 void vec_str_set(vec_t *self, int at, uint32_t value);
 
 uint32_t vec_str_peek(vec_t *self);
-const char *vec_str_tocstr(vec_t *self);
+const char *vec_str_to_cstr(vec_t *self);
 int vec_str_cmp_cstr(const vec_t *self, const char *other);
 int vec_str_find(const vec_t *self, uint32_t pattern, int offset);
 uint32_t vec_str_get(const vec_t *self, int at);

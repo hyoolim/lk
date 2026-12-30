@@ -3,13 +3,13 @@
 // ext map - types
 //
 static void alloc_f(madi_obj_t *self, madi_obj_t *parent) {
-    MADI_FUNC(self)->cf.sigdef = MADI_FUNC(parent)->cf.sigdef;
-    MADI_FUNC(self)->cf.resultdef = MADI_FUNC(parent)->cf.resultdef;
+    MADI_FUNC(self)->cf.sig_def = MADI_FUNC(parent)->cf.sig_def;
+    MADI_FUNC(self)->cf.result_def = MADI_FUNC(parent)->cf.result_def;
     MADI_FUNC(self)->cf.result = MADI_FUNC(parent)->cf.result;
     MADI_FUNC(self)->cf.bound = MADI_FUNC(parent)->cf.bound;
     MADI_FUNC(self)->cf.origin = MADI_FUNC(parent)->cf.origin;
-    MADI_FUNC(self)->cf.minargc = MADI_FUNC(parent)->cf.minargc;
-    MADI_FUNC(self)->cf.maxargc = MADI_FUNC(parent)->cf.maxargc;
+    MADI_FUNC(self)->cf.min_argc = MADI_FUNC(parent)->cf.min_argc;
+    MADI_FUNC(self)->cf.max_argc = MADI_FUNC(parent)->cf.max_argc;
 
     if (MADI_FUNC(parent)->cf.sigs != NULL)
         MADI_FUNC(self)->cf.sigs = vec_clone(MADI_FUNC(parent)->cf.sigs);
@@ -17,9 +17,9 @@ static void alloc_f(madi_obj_t *self, madi_obj_t *parent) {
     MADI_FUNC(self)->cf.opts = MADI_FUNC(parent)->cf.opts;
 }
 
-static MADI_OBJ_DEFMARKFUNC(mark_f) {
-    mark(MADI_OBJ(MADI_FUNC(self)->cf.sigdef));
-    mark(MADI_OBJ(MADI_FUNC(self)->cf.resultdef));
+static MADI_OBJ_DEF_MARK_FUNC(mark_f) {
+    mark(MADI_OBJ(MADI_FUNC(self)->cf.sig_def));
+    mark(MADI_OBJ(MADI_FUNC(self)->cf.result_def));
     mark(MADI_FUNC(self)->cf.result);
     mark(MADI_FUNC(self)->cf.bound);
     mark(MADI_OBJ(MADI_FUNC(self)->cf.origin));
@@ -51,7 +51,7 @@ static void alloc_gf(madi_obj_t *self, madi_obj_t *parent) {
     MADI_GFUNC(self)->funcs = vec_clone(MADI_GFUNC(parent)->funcs);
 }
 
-static MADI_OBJ_DEFMARKFUNC(mark_gf) {
+static MADI_OBJ_DEF_MARK_FUNC(mark_gf) {
     mark_f(self, mark);
     VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, v, mark(v));
 }
@@ -71,7 +71,7 @@ static void alloc_lf(madi_obj_t *self, madi_obj_t *parent) {
     MADI_LFUNC(self)->is_relay_known = MADI_LFUNC(parent)->is_relay_known;
 }
 
-static MADI_OBJ_DEFMARKFUNC(mark_lf) {
+static MADI_OBJ_DEF_MARK_FUNC(mark_lf) {
     mark_f(self, mark);
     mark(MADI_OBJ(MADI_LFUNC(self)->scope));
     mark(MADI_OBJ(MADI_LFUNC(self)->first));
@@ -83,10 +83,10 @@ static void alloc_sig(madi_obj_t *self, madi_obj_t *parent) {
     MADI_SIG(self)->check = MADI_SIG(parent)->check;
     MADI_SIG(self)->parts = MADI_SIG(parent)->parts;
     MADI_SIG(self)->rest = MADI_SIG(parent)->rest;
-    MADI_SIG(self)->isself = MADI_SIG(parent)->isself;
+    MADI_SIG(self)->is_self = MADI_SIG(parent)->is_self;
 }
 
-static MADI_OBJ_DEFMARKFUNC(mark_sig) {
+static MADI_OBJ_DEF_MARK_FUNC(mark_sig) {
     mark(MADI_OBJ(MADI_SIG(self)->name));
     mark(MADI_OBJ(MADI_SIG(self)->check));
     mark(MADI_OBJ(MADI_SIG(self)->parts));
@@ -96,19 +96,19 @@ static MADI_OBJ_DEFMARKFUNC(mark_sig) {
 void madi_func_type_init(madi_vm_t *vm) {
     //
     vm->t_func = madi_obj_alloc_type(vm->t_obj, sizeof(madi_func_t));
-    vm->t_func->o.view->kinds |= MADI_VIEWKIND_FUNC;
+    vm->t_func->o.view->kinds |= MADI_VIEW_KIND_FUNC;
     madi_obj_set_alloc_func(vm->t_func, alloc_f);
     madi_obj_set_mark_func(vm->t_func, mark_f);
     madi_obj_set_free_func(vm->t_func, free_f);
 
     //
     vm->t_cfunc = madi_obj_alloc_type(vm->t_func, sizeof(madi_cfunc_t));
-    vm->t_cfunc->o.view->kinds |= MADI_VIEWKIND_CFUNC;
+    vm->t_cfunc->o.view->kinds |= MADI_VIEW_KIND_CFUNC;
     madi_obj_set_alloc_func(vm->t_cfunc, alloc_cf);
 
     //
     vm->t_gfunc = madi_obj_alloc_type(vm->t_func, sizeof(madi_gfunc_t));
-    vm->t_gfunc->o.view->kinds |= MADI_VIEWKIND_GFUNC;
+    vm->t_gfunc->o.view->kinds |= MADI_VIEW_KIND_GFUNC;
     MADI_GFUNC(vm->t_gfunc)->funcs = vec_alloc(sizeof(madi_func_t *), 4);
     madi_obj_set_alloc_func(vm->t_gfunc, alloc_gf);
     madi_obj_set_mark_func(vm->t_gfunc, mark_gf);
@@ -116,7 +116,7 @@ void madi_func_type_init(madi_vm_t *vm) {
 
     //
     vm->t_lfunc = madi_obj_alloc_type(vm->t_func, sizeof(madi_lfunc_t));
-    vm->t_lfunc->o.view->kinds |= MADI_VIEWKIND_LFUNC;
+    vm->t_lfunc->o.view->kinds |= MADI_VIEW_KIND_LFUNC;
     madi_obj_set_alloc_func(vm->t_lfunc, alloc_lf);
     madi_obj_set_mark_func(vm->t_lfunc, mark_lf);
 
@@ -128,16 +128,16 @@ void madi_func_type_init(madi_vm_t *vm) {
 
 // ext map - funcs
 static void add_f_f(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_func_combine(MADI_FUNC(self), MADI_FUNC(ARG(0))));
+    MADI_RETURN(madi_func_combine(MADI_FUNC(self), MADI_FUNC(MADI_ARG(0))));
 }
 
 static void addB_f_f(madi_obj_t *self, madi_scope_t *local) {
-    madi_gfunc_t *new = madi_func_combine(MADI_FUNC(self), MADI_FUNC(ARG(0)));
+    madi_gfunc_t *new = madi_func_combine(MADI_FUNC(self), MADI_FUNC(MADI_ARG(0)));
 
     if (!madi_scope_replace_last_read(local->caller, MADI_OBJ(new)))
-        madi_vm_raise_cstr(VM, "Cannot add to the function without a slot");
+        madi_vm_raise_cstr(MADI_VM, "Cannot add to the function without a slot");
 
-    RETURN(new);
+    MADI_RETURN(new);
 }
 
 // rex@bark is a new one every time, but it's still the same as another rex@bark
@@ -145,13 +145,13 @@ static bool is_same(madi_func_t *self, madi_func_t *other) {
     if (self == other)
         return true;
 
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(self)) && MADI_OBJ_ISGFUNC(MADI_OBJ(other))) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self)) && MADI_OBJ_IS_GFUNC(MADI_OBJ(other))) {
         vec_t *mine = MADI_GFUNC(self)->funcs, *others = MADI_GFUNC(other)->funcs;
 
         if (VEC_COUNT(mine) != VEC_COUNT(others))
             return false;
 
-        VEC_EACH_PTR(mine, i, f, if (!is_same(f, VEC_ATPTR(others, i))) return false);
+        VEC_EACH_PTR(mine, i, f, if (!is_same(f, VEC_AT_PTR(others, i))) return false);
         return true;
     }
 
@@ -159,56 +159,56 @@ static bool is_same(madi_func_t *self, madi_func_t *other) {
 }
 
 static void eq_f_f(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(is_same(MADI_FUNC(self), MADI_FUNC(ARG(0))) ? TRUE : FALSE);
+    MADI_RETURN(is_same(MADI_FUNC(self), MADI_FUNC(MADI_ARG(0))) ? MADI_TRUE : MADI_FALSE);
 }
 
 static void minimum_argument_size_f(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new_from_int(VM, MADI_FUNC(self)->cf.minargc));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, MADI_FUNC(self)->cf.min_argc));
 }
 
 static void maximum_argument_size_f(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new_from_int(VM, MADI_FUNC(self)->cf.maxargc));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, MADI_FUNC(self)->cf.max_argc));
 }
 
 static void signature_f(madi_obj_t *self, madi_scope_t *local) {
     vec_t *sigs = MADI_FUNC(self)->cf.sigs;
-    RETURN(sigs != NULL ? madi_list_new_from_darray(VM, sigs) : madi_list_new(VM));
+    MADI_RETURN(sigs != NULL ? madi_list_new_from_darray(MADI_VM, sigs) : madi_list_new(MADI_VM));
 }
 
 static void last_argument_f(madi_obj_t *self, madi_scope_t *local) {
     madi_sig_t *last = MADI_FUNC(self)->cf.rest;
-    RETURN(last != NULL ? MADI_OBJ(last) : NIL);
+    MADI_RETURN(last != NULL ? MADI_OBJ(last) : MADI_NIL);
 }
 
 // Object if it can be anything, like the check of an argument
 static void result_f(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *result = MADI_FUNC(self)->cf.result;
 
-    if (result != NULL && !MADI_OBJ_OWNSVIEW(result) && MADI_OBJ_ISTYPE(result, VM->t_str))
+    if (result != NULL && !MADI_OBJ_OWNS_VIEW(result) && MADI_OBJ_IS_TYPE(result, MADI_VM->t_str))
         result = madi_obj_clone(result);
 
-    RETURN(result != NULL ? result : VM->t_obj);
+    MADI_RETURN(result != NULL ? result : MADI_VM->t_obj);
 }
 
 static void functions_gf(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_list_new_from_darray(VM, MADI_GFUNC(self)->funcs));
+    MADI_RETURN(madi_list_new_from_darray(MADI_VM, MADI_GFUNC(self)->funcs));
 }
 
 static void name_sig(madi_obj_t *self, madi_scope_t *local) {
     madi_str_t *name = MADI_SIG(self)->name;
 
     // The function still needs its own
-    RETURN(name != NULL ? MADI_STRING(madi_obj_clone(MADI_OBJ(name))) : madi_str_new_from_cstr(VM, "_"));
+    MADI_RETURN(name != NULL ? MADI_STR(madi_obj_clone(MADI_OBJ(name))) : madi_str_new_from_cstr(MADI_VM, "_"));
 }
 
 static void check_sig(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *type = MADI_SIG(self)->check;
 
     // Plain strings can change, and the function still needs its own
-    if (type != NULL && !MADI_OBJ_OWNSVIEW(type) && MADI_OBJ_ISTYPE(type, VM->t_str))
+    if (type != NULL && !MADI_OBJ_OWNS_VIEW(type) && MADI_OBJ_IS_TYPE(type, MADI_VM->t_str))
         type = madi_obj_clone(type);
 
-    RETURN(type != NULL ? type : VM->t_obj);
+    MADI_RETURN(type != NULL ? type : MADI_VM->t_obj);
 }
 
 void madi_func_lib_init(madi_vm_t *vm) {
@@ -250,13 +250,13 @@ void madi_func_lib_init(madi_vm_t *vm) {
 }
 
 // new
-madi_cfunc_t *madi_cfunc_new(madi_vm_t *vm, madi_cfunc_madi_t *cfunc, int minargc, int maxargc) {
+madi_cfunc_t *madi_cfunc_new(madi_vm_t *vm, madi_cfunc_madi_t *cfunc, int min_argc, int max_argc) {
     madi_cfunc_t *self = MADI_CFUNC(madi_obj_alloc(vm->t_cfunc));
     self->cfunc.madi = cfunc;
-    self->cf.minargc = minargc;
-    self->cf.maxargc = maxargc;
+    self->cf.min_argc = min_argc;
+    self->cf.max_argc = max_argc;
 
-    self->cf.sigs = vec_ptr_alloc_with_capacity(minargc);
+    self->cf.sigs = vec_ptr_alloc_with_capacity(min_argc);
     return self;
 }
 
@@ -264,7 +264,7 @@ madi_lfunc_t *madi_lfunc_new(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *f
     madi_lfunc_t *self = MADI_LFUNC(madi_obj_alloc(vm->t_lfunc));
     self->scope = scope;
     self->first = first;
-    self->cf.maxargc = INT_MAX;
+    self->cf.max_argc = INT_MAX;
     return self;
 }
 
@@ -294,7 +294,7 @@ void madi_func_freeze(madi_func_t *self) {
     if (self->cf.rest != NULL)
         madi_obj_freeze(MADI_OBJ(self->cf.rest));
 
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(self)))
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self)))
         VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, f, madi_func_freeze(f));
 }
 
@@ -304,7 +304,7 @@ madi_func_t *madi_func_bind(madi_func_t *self, madi_obj_t *recv) {
 
     result->cf.doc = self->cf.doc;
 
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(self))) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self))) {
         vec_t *funcs = MADI_GFUNC(result)->funcs;
 
         VEC_EACH_PTR(funcs, i, f, vec_ptr_set(funcs, i, madi_func_bind(f, recv)));
@@ -326,7 +326,7 @@ static int get_distance(madi_sig_t *sig) {
 
     if (sig->parts != NULL) {
         distance += sig->rest == NULL ? 2 : 1;
-        VEC_EACH_PTR(VEC(sig->parts), i, part, distance += get_distance(part));
+        VEC_EACH_PTR(MADI_SEQ_DATA(sig->parts), i, part, distance += get_distance(part));
     }
 
     return distance;
@@ -342,41 +342,41 @@ static int get_total_distance(madi_func_t *self) {
 }
 
 // For what runs the code itself instead of calling the function
-madi_lfunc_t *madi_func_check_link(madi_obj_t *self) {
-    if (!MADI_OBJ_ISLFUNC(self) || MADI_LFUNC(self)->scope == NULL)
-        madi_vm_raise_cstr(VM, "Only a function written in Madi can run here");
+madi_lfunc_t *madi_func_check_madi_code(madi_obj_t *self) {
+    if (!MADI_OBJ_IS_LFUNC(self) || MADI_LFUNC(self)->scope == NULL)
+        madi_vm_raise_cstr(MADI_VM, "Only a function written in Madi can run here");
 
     return MADI_LFUNC(self);
 }
 
 // The types themselves can be copied into functions that have no code
 static bool has_code(madi_func_t *self) {
-    if (MADI_OBJ_ISCFUNC(MADI_OBJ(self)))
+    if (MADI_OBJ_IS_CFUNC(MADI_OBJ(self)))
         return MADI_CFUNC(self)->cfunc.madi != NULL;
 
-    return MADI_OBJ_ISLFUNC(MADI_OBJ(self)) && MADI_LFUNC(self)->scope != NULL;
+    return MADI_OBJ_IS_LFUNC(MADI_OBJ(self)) && MADI_LFUNC(self)->scope != NULL;
 }
 
 // If any of it is written in Madi
-bool madi_func_is_link(madi_func_t *self) {
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(self))) {
-        VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, f, if (madi_func_is_link(f)) return true);
+bool madi_func_has_madi_code(madi_func_t *self) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self))) {
+        VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, f, if (madi_func_has_madi_code(f)) return true);
         return false;
     }
 
-    return MADI_OBJ_ISLFUNC(MADI_OBJ(self));
+    return MADI_OBJ_IS_LFUNC(MADI_OBJ(self));
 }
 
 // Returns the same function, but one that has to give True or False, and can only change what it made. Other names for
 // the old one still have that
 madi_func_t *madi_func_make_answer(madi_func_t *self) {
-    madi_vm_t *vm = MADI_VM(self);
+    madi_vm_t *vm = MADI_VM_OF(self);
     madi_obj_t *result = self->cf.result;
 
     bool is_answer = result != NULL && (result == vm->t_bool || result == vm->t_true || result == vm->t_false);
 
     // One in C doesn't change anything if it says that
-    if (is_answer && (MADI_OBJ_ISCFUNC(MADI_OBJ(self)) || CHKOPT(self->cf.opts, MADI_FUNCOASKING)))
+    if (is_answer && (MADI_OBJ_IS_CFUNC(MADI_OBJ(self)) || MADI_HAS_OPTION(self->cf.opts, MADI_FUNC_IS_ASKING)))
         return self;
 
     if (result != NULL && !is_answer)
@@ -384,7 +384,7 @@ madi_func_t *madi_func_make_answer(madi_func_t *self) {
                            "A name that ends with ? needs a function that gives a Boolean, not %s",
                            madi_check_describe_check(result));
 
-    if (MADI_OBJ_ISCFUNC(MADI_OBJ(self)))
+    if (MADI_OBJ_IS_CFUNC(MADI_OBJ(self)))
         madi_vm_raise_cstr(vm,
                            "A name that ends with ? needs a function that gives a Boolean, which this one doesn't say");
 
@@ -392,7 +392,7 @@ madi_func_t *madi_func_make_answer(madi_func_t *self) {
 
     answer->cf.doc = self->cf.doc;
 
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(self))) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self))) {
         VEC_EACH_PTR(MADI_GFUNC(answer)->funcs, i, f, {
             madi_func_t *one = madi_func_make_answer(f);
 
@@ -405,37 +405,37 @@ madi_func_t *madi_func_make_answer(madi_func_t *self) {
     if (!is_answer)
         answer->cf.result = vm->t_bool;
 
-    SETOPT(answer->cf.opts, MADI_FUNCOASKING);
+    MADI_SET_OPTION(answer->cf.opts, MADI_FUNC_IS_ASKING);
 
     // It may only have been fast because it could give anything
-    if (MADI_OBJ_ISLFUNC(MADI_OBJ(answer)))
+    if (MADI_OBJ_IS_LFUNC(MADI_OBJ(answer)))
         MADI_LFUNC(answer)->is_relay_known = false;
 
     return answer;
 }
 
 madi_gfunc_t *madi_func_combine(madi_func_t *self, madi_func_t *other) {
-    madi_vm_t *vm = MADI_VM(self);
+    madi_vm_t *vm = MADI_VM_OF(self);
     int other_dist = get_total_distance(other);
 
     // Combine into a new function so other names for the old one keep their cases
     madi_gfunc_t *result = madi_gfunc_new(vm);
     vec_t *funcs = result->funcs;
 
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(self)))
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self)))
         vec_concat(funcs, MADI_GFUNC(self)->funcs);
 
     else
         vec_ptr_push(funcs, self);
 
-    if (CHKOPT(self->cf.opts, MADI_FUNCOASSIGNED))
-        SETOPT(result->cf.opts, MADI_FUNCOASSIGNED);
+    if (MADI_HAS_OPTION(self->cf.opts, MADI_FUNC_IS_ASSIGNED))
+        MADI_SET_OPTION(result->cf.opts, MADI_FUNC_IS_ASSIGNED);
 
     int func_c = VEC_COUNT(funcs);
     int func_i;
 
     for (func_i = 0; func_i < func_c; func_i++) {
-        if (other_dist >= get_total_distance(VEC_ATPTR(funcs, func_i)))
+        if (other_dist >= get_total_distance(VEC_AT_PTR(funcs, func_i)))
             break;
     }
 
@@ -449,45 +449,45 @@ madi_gfunc_t *madi_func_combine(madi_func_t *self, madi_func_t *other) {
 
 // Returns the built-in type of a plain value such as 0, or NULL if check is something to inherit from
 static madi_obj_t *get_value_type(madi_obj_t *check) {
-    madi_vm_t *vm = MADI_VM(check);
+    madi_vm_t *vm = MADI_VM_OF(check);
     madi_obj_t *type = check->o.view->type;
 
     // 0 matches 0.0 too
-    if (!MADI_OBJ_OWNSVIEW(check) && (type == vm->t_int || type == vm->t_float))
+    if (!MADI_OBJ_OWNS_VIEW(check) && (type == vm->t_int || type == vm->t_float))
         type = vm->t_num;
 
-    if (MADI_OBJ_OWNSVIEW(check) || (type != vm->t_num && type != vm->t_char && type != vm->t_str))
+    if (MADI_OBJ_OWNS_VIEW(check) || (type != vm->t_num && type != vm->t_char && type != vm->t_str))
         return NULL;
 
     // Made with 'new', so it's a type like Meters := Number.new
-    return madi_obj_getslot(check, MADI_OBJ(vm->str_lktype)) == NULL ? type : NULL;
+    return madi_obj_get_slot(check, MADI_OBJ(vm->str_type)) == NULL ? type : NULL;
 }
 
 bool madi_func_is_match(madi_obj_t *arg, madi_obj_t *check) {
     if (madi_check_fits(arg, check))
         return true;
 
-    madi_vm_t *vm = MADI_VM(check);
+    madi_vm_t *vm = MADI_VM_OF(check);
     madi_obj_t *type = get_value_type(check);
 
-    if (type == NULL || !MADI_OBJ_ISTYPE(arg, type))
+    if (type == NULL || !MADI_OBJ_IS_TYPE(arg, type))
         return false;
     if (type == vm->t_num)
-        return num_cmp(MADI_NUMBER(arg)->data, MADI_NUMBER(check)->data) == 0;
+        return num_cmp(MADI_NUM(arg)->data, MADI_NUM(check)->data) == 0;
     if (type == vm->t_char)
-        return CHAR(arg) == CHAR(check);
+        return MADI_CHAR_DATA(arg) == MADI_CHAR_DATA(check);
 
-    return VEC_EQ(VEC(arg), VEC(check));
+    return VEC_EQ(MADI_SEQ_DATA(arg), MADI_SEQ_DATA(check));
 }
 
 // The items of a list for an argument like [name, sum], or NULL if it's something else
 static vec_t *get_items(madi_obj_t *arg) {
-    madi_vm_t *vm = MADI_VM(arg);
-    return MADI_OBJ_ISTYPE(arg, vm->t_list) && madi_obj_has_data_of(arg, vm->t_list) ? VEC(arg) : NULL;
+    madi_vm_t *vm = MADI_VM_OF(arg);
+    return MADI_OBJ_IS_TYPE(arg, vm->t_list) && madi_obj_has_data_of(arg, vm->t_list) ? MADI_SEQ_DATA(arg) : NULL;
 }
 
 static bool has_right_size(madi_sig_t *self, vec_t *items) {
-    int size = VEC_COUNT(VEC(self->parts));
+    int size = VEC_COUNT(MADI_SEQ_DATA(self->parts));
     return self->rest != NULL ? VEC_COUNT(items) >= size : VEC_COUNT(items) == size;
 }
 
@@ -495,15 +495,15 @@ bool madi_sig_is_match(madi_sig_t *self, madi_obj_t *arg) {
     madi_obj_t *check = self->check;
 
     // True and False, which is what most functions with cases for values look for
-    if (check != NULL && arg->o.view == VM->t_bool->o.view && check->o.view == arg->o.view && check != VM->t_bool &&
-        arg != VM->t_bool)
+    if (check != NULL && arg->o.view == MADI_VM->t_bool->o.view && check->o.view == arg->o.view &&
+        check != MADI_VM->t_bool && arg != MADI_VM->t_bool)
         return arg == check && self->parts == NULL;
 
     // Either it's of that type, or what isn't has to be equal to a value
-    if (check != NULL && check != VM->t_obj) {
-        bool is_known = !MADI_OBJ_ISLIMIT(check) && arg != check;
+    if (check != NULL && check != MADI_VM->t_obj) {
+        bool is_known = !MADI_OBJ_IS_LIMIT(check) && arg != check;
 
-        if (!(is_known && madi_obj_isa_cached(arg, check, &self->cache)) &&
+        if (!(is_known && madi_obj_is_a_cached(arg, check, &self->cache)) &&
             ((is_known && get_value_type(check) == NULL) || !madi_func_is_match(arg, check)))
             return false;
     }
@@ -516,7 +516,7 @@ bool madi_sig_is_match(madi_sig_t *self, madi_obj_t *arg) {
     if (items == NULL || !has_right_size(self, items))
         return false;
 
-    VEC_EACH_PTR(VEC(self->parts), i, part, if (!madi_sig_is_match(part, VEC_ATPTR(items, i))) return false);
+    VEC_EACH_PTR(MADI_SEQ_DATA(self->parts), i, part, if (!madi_sig_is_match(part, VEC_AT_PTR(items, i))) return false);
     return true;
 }
 
@@ -534,29 +534,29 @@ static bool bind_quickly(madi_scope_t *args, madi_sig_t *sig, madi_obj_t *arg) {
         return false;
 
     int at = slots->layout->count;
-    vec_t *name = VEC(more->names[at].name), *other = VEC(sig->name);
+    vec_t *name = MADI_SEQ_DATA(more->names[at].name), *other = MADI_SEQ_DATA(sig->name);
 
     // The arguments fit already, but a plain value isn't what the variable is checked for
     if (name->first != other->first || VEC_COUNT(name) != VEC_COUNT(other) || at == slots->capacity ||
-        (sig->check != NULL && (!sig->is_type || sig->check == MADI_VM(args)->t_answer)))
+        (sig->check != NULL && (!sig->is_type || sig->check == MADI_VM_OF(args)->t_answer)))
         return false;
 
-    slots->items[at] = (struct madi_slot){.check = sig->check, .value.lkobj = madi_obj_add_ref(MADI_OBJ(args), arg)};
+    slots->items[at] = (struct madi_slot){.check = sig->check, .value.obj = madi_obj_add_ref(MADI_OBJ(args), arg)};
     slots->layout = more;
     return true;
 }
 
 static void bind_arg(madi_obj_t *recv, madi_scope_t *args, madi_sig_t *sig, madi_obj_t *arg) {
     if (sig->parts != NULL) {
-        madi_vm_t *vm = MADI_VM(args);
+        madi_vm_t *vm = MADI_VM_OF(args);
         vec_t *items = get_items(arg);
 
-        VEC_EACH_PTR(VEC(sig->parts), i, part, bind_arg(recv, args, part, VEC_ATPTR(items, i)));
+        VEC_EACH_PTR(MADI_SEQ_DATA(sig->parts), i, part, bind_arg(recv, args, part, VEC_AT_PTR(items, i)));
 
         if (sig->rest != NULL) {
-            madi_list_t *rest = VEC_ISINIT(items) ? madi_list_new_from_darray(vm, items) : madi_list_new(vm);
+            madi_list_t *rest = VEC_IS_INIT(items) ? madi_list_new_from_darray(vm, items) : madi_list_new(vm);
 
-            vec_offset(VEC(rest), VEC_COUNT(VEC(sig->parts)));
+            vec_offset(MADI_SEQ_DATA(rest), VEC_COUNT(MADI_SEQ_DATA(sig->parts)));
             bind_arg(recv, args, sig->rest, MADI_OBJ(rest));
         }
     }
@@ -564,7 +564,7 @@ static void bind_arg(madi_obj_t *recv, madi_scope_t *args, madi_sig_t *sig, madi
     if (sig->name == NULL)
         return;
 
-    if (!sig->isself && bind_quickly(args, sig, arg))
+    if (!sig->is_self && bind_quickly(args, sig, arg))
         return;
 
     // A value only decides which function to call, so n in { n : 0 | ... } can still change to any number
@@ -575,20 +575,20 @@ static void bind_arg(madi_obj_t *recv, madi_scope_t *args, madi_sig_t *sig, madi
     if (type == NULL)
         type = sig->check;
 
-    if (sig->isself)
-        madi_obj_setslot(recv, MADI_OBJ(sig->name), type, arg);
+    if (sig->is_self)
+        madi_obj_set_slot(recv, MADI_OBJ(sig->name), type, arg);
     else
         madi_obj_set_argument(MADI_OBJ(args), MADI_OBJ(sig->name), type, arg);
 }
 
 // If a case has room for that many arguments, whatever they are
 bool madi_func_takes(madi_func_t *self, int count) {
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(self))) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self))) {
         VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, f, if (madi_func_takes(f, count)) return true);
         return false;
     }
 
-    return self->cf.minargc <= count && count <= self->cf.maxargc;
+    return self->cf.min_argc <= count && count <= self->cf.max_argc;
 }
 
 // The last of the arguments with a word in front, or NULL if there are none
@@ -606,9 +606,9 @@ static bool has_words(madi_func_t *self, madi_scope_t *args) {
     int argi = VEC_COUNT(&args->stack) - 1, sigc = self->cf.sigs != NULL ? VEC_COUNT(self->cf.sigs) : 0;
 
     for (madi_instr_t *i = get_last_word(args); i != NULL && i->word != NULL; i = i->prev, argi--) {
-        madi_sig_t *sig = argi < sigc ? VEC_ATPTR(self->cf.sigs, argi) : NULL;
+        madi_sig_t *sig = argi < sigc ? VEC_AT_PTR(self->cf.sigs, argi) : NULL;
 
-        if (sig == NULL || sig->name == NULL || !VEC_EQ(VEC(sig->name), VEC(i->word)))
+        if (sig == NULL || sig->name == NULL || !VEC_EQ(MADI_SEQ_DATA(sig->name), MADI_SEQ_DATA(i->word)))
             return false;
     }
 
@@ -618,19 +618,19 @@ static bool has_words(madi_func_t *self, madi_scope_t *args) {
 static bool is_case(madi_func_t *self, madi_scope_t *args) {
     int argc = VEC_COUNT(&args->stack), sigc = self->cf.sigs != NULL ? VEC_COUNT(self->cf.sigs) : 0;
 
-    if (argc < self->cf.minargc || argc > self->cf.maxargc || !has_code(self))
+    if (argc < self->cf.min_argc || argc > self->cf.max_argc || !has_code(self))
         return false;
 
-    madi_vm_t *vm = VM;
+    madi_vm_t *vm = MADI_VM;
 
     for (int i = 0; i < sigc; i++) {
-        madi_sig_t *sig = VEC_ATPTR(self->cf.sigs, i);
+        madi_sig_t *sig = VEC_AT_PTR(self->cf.sigs, i);
 
         // Most take anything
         if (sig == NULL || (sig->parts == NULL && (sig->check == NULL || sig->check == vm->t_obj)))
             continue;
 
-        if (!madi_sig_is_match(sig, VEC_ATPTR(&args->stack, i)))
+        if (!madi_sig_is_match(sig, VEC_AT_PTR(&args->stack, i)))
             return false;
     }
 
@@ -639,7 +639,7 @@ static bool is_case(madi_func_t *self, madi_scope_t *args) {
 
 // Returns the case that takes the arguments, or NULL. This doesn't change anything yet
 madi_func_t *madi_func_find_case(madi_func_t *self, madi_scope_t *args) {
-    if (!MADI_OBJ_ISGFUNC(MADI_OBJ(self)))
+    if (!MADI_OBJ_IS_GFUNC(MADI_OBJ(self)))
         return is_case(self, args) ? self : NULL;
 
     VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, f, if (is_case(f, args)) return f);
@@ -654,21 +654,22 @@ void madi_func_bind_args(madi_func_t *self, madi_scope_t *args, madi_obj_t *recv
     madi_sig_t *rest = self->cf.rest;
 
     // Functions in C find them on the stack
-    if (MADI_OBJ_ISCFUNC(MADI_OBJ(self)))
+    if (MADI_OBJ_IS_CFUNC(MADI_OBJ(self)))
         return;
 
     for (int i = 0; i < sigc; i++) {
-        madi_sig_t *sig = VEC_ATPTR(self->cf.sigs, i);
+        madi_sig_t *sig = VEC_AT_PTR(self->cf.sigs, i);
 
         if (sig != NULL)
-            bind_arg(owner, args, sig, VEC_ATPTR(stack, i));
+            bind_arg(owner, args, sig, VEC_AT_PTR(stack, i));
     }
 
     if (rest != NULL && rest->name != NULL) {
-        madi_obj_t *items = MADI_OBJ(VEC_ISINIT(stack) ? madi_list_new_from_darray(VM, stack) : madi_list_new(VM));
+        madi_obj_t *items =
+            MADI_OBJ(VEC_IS_INIT(stack) ? madi_list_new_from_darray(MADI_VM, stack) : madi_list_new(MADI_VM));
 
-        vec_offset(VEC(items), sigc);
-        madi_obj_setslot(rest->isself ? owner : MADI_OBJ(args), MADI_OBJ(rest->name), rest->check, items);
+        vec_offset(MADI_SEQ_DATA(items), sigc);
+        madi_obj_set_slot(rest->is_self ? owner : MADI_OBJ(args), MADI_OBJ(rest->name), rest->check, items);
     }
 }
 
@@ -691,7 +692,7 @@ bool madi_func_only_names_args(madi_func_t *self) {
         VEC_EACH_PTR(self->cf.sigs, i, v, {
             madi_sig_t *sig = v;
 
-            if (sig == NULL || sig->name == NULL || sig->isself || sig->parts != NULL)
+            if (sig == NULL || sig->name == NULL || sig->is_self || sig->parts != NULL)
                 return false;
         });
     }
@@ -719,13 +720,13 @@ void madi_lfunc_read_relay(madi_lfunc_t *self) {
         return;
     }
 
-    if (apply == NULL || msg->type != MADI_INSTRTYPE_SCOPEMSG || msg->opts != MADI_INSTROHASMSGARGS ||
-        apply->type != MADI_INSTRTYPE_APPLY || apply->v != NULL || CHKOPT(apply->opts, MADI_INSTROHASWORDS))
+    if (apply == NULL || msg->type != MADI_INSTR_TYPE_SCOPE_MSG || msg->opts != MADI_INSTR_HAS_MSG_ARGS ||
+        apply->type != MADI_INSTR_TYPE_APPLY || apply->v != NULL || MADI_HAS_OPTION(apply->opts, MADI_INSTR_HAS_WORDS))
         return;
 
     if (rest != NULL &&
-        (rest->type != MADI_INSTRTYPE_SCOPEMSG || rest->opts & (MADI_INSTROHASMSGARGS | MADI_INSTROISGET) ||
-         rest->next != NULL || vec_str_cmp_cstr(VEC(rest->v), "retry") != 0))
+        (rest->type != MADI_INSTR_TYPE_SCOPE_MSG || rest->opts & (MADI_INSTR_HAS_MSG_ARGS | MADI_INSTR_IS_GET) ||
+         rest->next != NULL || vec_str_cmp_cstr(MADI_SEQ_DATA(rest->v), "retry") != 0))
         return;
 
     int found = MADI_RELAY_NONE;
@@ -733,10 +734,10 @@ void madi_lfunc_read_relay(madi_lfunc_t *self) {
     VEC_EACH_PTR(self->cf.sigs, i, v, {
         madi_sig_t *sig = v;
 
-        if (rest != NULL && VEC_EQ(VEC(sig->name), VEC(rest->v)))
+        if (rest != NULL && VEC_EQ(MADI_SEQ_DATA(sig->name), MADI_SEQ_DATA(rest->v)))
             return;
 
-        if (VEC_EQ(VEC(sig->name), VEC(msg->v)))
+        if (VEC_EQ(MADI_SEQ_DATA(sig->name), MADI_SEQ_DATA(msg->v)))
             found = i;
     });
 
@@ -752,13 +753,13 @@ static void add_cstr(vec_t *text, const char *more) {
 // An argument the way it's written, without the types
 static void add_sig(vec_t *text, madi_sig_t *sig) {
     if (sig->parts == NULL) {
-        vec_concat(text, VEC(sig->name));
+        vec_concat(text, MADI_SEQ_DATA(sig->name));
         return;
     }
 
     add_cstr(text, "[");
 
-    VEC_EACH_PTR(VEC(sig->parts), i, part, {
+    VEC_EACH_PTR(MADI_SEQ_DATA(sig->parts), i, part, {
         if (i > 0)
             add_cstr(text, ", ");
 
@@ -766,7 +767,7 @@ static void add_sig(vec_t *text, madi_sig_t *sig) {
     });
 
     if (sig->rest != NULL) {
-        if (VEC_COUNT(VEC(sig->parts)) > 0)
+        if (VEC_COUNT(MADI_SEQ_DATA(sig->parts)) > 0)
             add_cstr(text, ", ");
 
         add_sig(text, sig->rest);
@@ -793,10 +794,10 @@ static madi_sig_t *find_misfit(madi_sig_t *sig, madi_obj_t **arg) {
         if (items == NULL || !has_right_size(sig, items))
             break;
 
-        VEC_EACH_PTR(VEC(sig->parts), i, part, {
-            if (!madi_sig_is_match(part, VEC_ATPTR(items, i))) {
+        VEC_EACH_PTR(MADI_SEQ_DATA(sig->parts), i, part, {
+            if (!madi_sig_is_match(part, VEC_AT_PTR(items, i))) {
                 wrong = part;
-                *arg = VEC_ATPTR(items, i);
+                *arg = VEC_AT_PTR(items, i);
                 break;
             }
         });
@@ -816,7 +817,7 @@ static noreturn void raise_misfit(madi_vm_t *vm, madi_sig_t *sig, madi_obj_t *ar
 
     madi_str_t *title = madi_str_new(vm);
 
-    add_sig(VEC(title), sig);
+    add_sig(MADI_SEQ_DATA(title), sig);
 
     if (sig->parts == NULL || get_items(arg) == NULL)
         madi_vm_raise_cstr(vm, "%s", madi_check_explain(vm, title, " in ", name, sig->check, arg));
@@ -824,23 +825,24 @@ static noreturn void raise_misfit(madi_vm_t *vm, madi_sig_t *sig, madi_obj_t *ar
     madi_str_t *counts = madi_str_new(vm);
 
     if (sig->rest != NULL)
-        add_cstr(VEC(counts), "at least ");
+        add_cstr(MADI_SEQ_DATA(counts), "at least ");
 
-    add_count(VEC(counts), VEC_COUNT(VEC(sig->parts)));
-    add_cstr(VEC(counts), ", not ");
-    add_count(VEC(counts), VEC_COUNT(get_items(arg)));
+    add_count(MADI_SEQ_DATA(counts), VEC_COUNT(MADI_SEQ_DATA(sig->parts)));
+    add_cstr(MADI_SEQ_DATA(counts), ", not ");
+    add_count(MADI_SEQ_DATA(counts), VEC_COUNT(get_items(arg)));
     madi_vm_raise_cstr(vm, "%s in %s must be a List with %s", title, name, counts);
 }
 
 // Adds the name that a case has for an argument, unless it's there already
 static void add_name(madi_list_t *names, madi_func_t *func, int argi) {
-    madi_sig_t *sig = func->cf.sigs != NULL && argi < VEC_COUNT(func->cf.sigs) ? VEC_ATPTR(func->cf.sigs, argi) : NULL;
+    madi_sig_t *sig = func->cf.sigs != NULL && argi < VEC_COUNT(func->cf.sigs) ? VEC_AT_PTR(func->cf.sigs, argi) : NULL;
 
     if (sig == NULL || sig->name == NULL)
         return;
 
-    VEC_EACH_PTR(VEC(names), i, name, if (VEC_EQ(VEC(MADI_STRING(name)), VEC(sig->name))) return);
-    vec_ptr_push(VEC(names), sig->name);
+    VEC_EACH_PTR(
+        MADI_SEQ_DATA(names), i, name, if (VEC_EQ(MADI_SEQ_DATA(MADI_STR(name)), MADI_SEQ_DATA(sig->name))) return);
+    vec_ptr_push(MADI_SEQ_DATA(names), sig->name);
 }
 
 // Says so if there's a word that none of the cases has there
@@ -848,33 +850,36 @@ static void check_words(madi_func_t *self, madi_scope_t *args, madi_str_t *name)
     int argi = VEC_COUNT(&args->stack) - 1;
 
     for (madi_instr_t *i = get_last_word(args); i != NULL && i->word != NULL; i = i->prev, argi--) {
-        madi_list_t *names = madi_list_new(VM);
+        madi_list_t *names = madi_list_new(MADI_VM);
         bool is_there = false;
 
-        if (MADI_OBJ_ISGFUNC(MADI_OBJ(self))) {
+        if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self))) {
             VEC_EACH_PTR(MADI_GFUNC(self)->funcs, at, func, add_name(names, func, argi));
 
         } else {
             add_name(names, self, argi);
         }
 
-        VEC_EACH_PTR(VEC(names), at, other, is_there = is_there || VEC_EQ(VEC(MADI_STRING(other)), VEC(i->word)));
+        VEC_EACH_PTR(MADI_SEQ_DATA(names),
+                     at,
+                     other,
+                     is_there = is_there || VEC_EQ(MADI_SEQ_DATA(MADI_STR(other)), MADI_SEQ_DATA(i->word)));
 
         if (is_there)
             continue;
 
-        if (VEC_COUNT(VEC(names)) == 0)
-            madi_vm_raise_cstr(VM, "%s has no %s", name, i->word);
+        if (VEC_COUNT(MADI_SEQ_DATA(names)) == 0)
+            madi_vm_raise_cstr(MADI_VM, "%s has no %s", name, i->word);
 
-        madi_str_t *choices = madi_str_new(VM);
+        madi_str_t *choices = madi_str_new(MADI_VM);
 
-        VEC_EACH_PTR(VEC(names), at, other, {
+        VEC_EACH_PTR(MADI_SEQ_DATA(names), at, other, {
             if (at > 0)
-                add_cstr(VEC(choices), " or ");
+                add_cstr(MADI_SEQ_DATA(choices), " or ");
 
-            vec_concat(VEC(choices), VEC(MADI_STRING(other)));
+            vec_concat(MADI_SEQ_DATA(choices), MADI_SEQ_DATA(MADI_STR(other)));
         });
-        madi_vm_raise_cstr(VM, "%s has no %s there, only %s", name, i->word, choices);
+        madi_vm_raise_cstr(MADI_VM, "%s has no %s there, only %s", name, i->word, choices);
     }
 }
 
@@ -884,31 +889,31 @@ void madi_func_raise_mismatch(madi_func_t *self, madi_scope_t *args, madi_str_t 
 
     check_words(self, args, name);
 
-    if (MADI_OBJ_ISLFUNC(MADI_OBJ(self)) && has_code(self) && sigs != NULL && self->cf.minargc <= VEC_COUNT(stack) &&
-        VEC_COUNT(stack) <= self->cf.maxargc) {
+    if (MADI_OBJ_IS_LFUNC(MADI_OBJ(self)) && has_code(self) && sigs != NULL && self->cf.min_argc <= VEC_COUNT(stack) &&
+        VEC_COUNT(stack) <= self->cf.max_argc) {
         VEC_EACH_PTR(sigs, i, v, {
             madi_sig_t *sig = v;
-            madi_obj_t *arg = VEC_ATPTR(stack, i);
+            madi_obj_t *arg = VEC_AT_PTR(stack, i);
 
             if (!madi_sig_is_match(sig, arg))
-                raise_misfit(VM, sig, arg, name);
+                raise_misfit(MADI_VM, sig, arg, name);
         });
     }
 
-    madi_vm_raise_cstr(VM, "No case of %s takes these arguments", name);
+    madi_vm_raise_cstr(MADI_VM, "No case of %s takes these arguments", name);
 }
 
 // Says that a function gave something else than what's after its ->. The caller is where it was called
 void madi_func_raise_result(madi_obj_t *check, madi_scope_t *caller, madi_obj_t *result) {
-    madi_vm_t *vm = MADI_VM(check);
+    madi_vm_t *vm = MADI_VM_OF(check);
     madi_instr_t *at = caller != NULL ? caller->current : NULL;
 
-    if (at != NULL && at->type == MADI_INSTRTYPE_APPLY)
+    if (at != NULL && at->type == MADI_INSTR_TYPE_APPLY)
         at = at->prev;
 
-    bool has_name = at != NULL && (at->type == MADI_INSTRTYPE_APPLYMSG || at->type == MADI_INSTRTYPE_SCOPEMSG ||
-                                   at->type == MADI_INSTRTYPE_SELFMSG);
-    madi_str_t *name = has_name ? MADI_STRING(at->v) : madi_str_new_from_cstr(vm, "The function");
+    bool has_name = at != NULL && (at->type == MADI_INSTR_TYPE_APPLY_MSG || at->type == MADI_INSTR_TYPE_SCOPE_MSG ||
+                                   at->type == MADI_INSTR_TYPE_SELF_MSG);
+    madi_str_t *name = has_name ? MADI_STR(at->v) : madi_str_new_from_cstr(vm, "The function");
 
     madi_vm_raise_cstr(vm, "%s", madi_check_explain_result(vm, name, check, result));
 }
@@ -917,7 +922,7 @@ void madi_func_raise_result(madi_obj_t *check, madi_scope_t *caller, madi_obj_t 
 void madi_func_set_basic(madi_obj_t *type, const char *name, enum madi_basic basic, bool is_update) {
     madi_cfunc_t *func = MADI_CFUNC(madi_obj_get_value_by_cstr(type, name));
 
-    assert(MADI_OBJ_ISCFUNC(MADI_OBJ(func)));
+    assert(MADI_OBJ_IS_CFUNC(MADI_OBJ(func)));
     func->basic = basic;
     func->is_update = is_update;
 }
@@ -929,17 +934,17 @@ static madi_obj_t *find_check(madi_obj_t *self, madi_instr_t *instr, madi_str_t 
         return madi_obj_get_value_from_slot(self, slot);
 
     if (name == NULL)
-        madi_vm_raise_cstr(VM, "Cannot find %s, which the function should give", instr->v);
+        madi_vm_raise_cstr(MADI_VM, "Cannot find %s, which the function should give", instr->v);
 
-    madi_vm_raise_cstr(VM, "Cannot find %s to check argument %s", instr->v, name);
+    madi_vm_raise_cstr(MADI_VM, "Cannot find %s to check argument %s", instr->v, name);
 }
 
 // Something like Date?
 static bool is_maybe_name(madi_instr_t *type) {
     madi_instr_t *next = type->next;
 
-    return type->type == MADI_INSTRTYPE_SCOPEMSG && next != NULL && next->next == NULL &&
-           next->type == MADI_INSTRTYPE_APPLYMSG && vec_str_cmp_cstr(VEC(next->v), "_maybe") == 0;
+    return type->type == MADI_INSTR_TYPE_SCOPE_MSG && next != NULL && next->next == NULL &&
+           next->type == MADI_INSTR_TYPE_APPLY_MSG && vec_str_cmp_cstr(MADI_SEQ_DATA(next->v), "_maybe") == 0;
 }
 
 // Reads what follows ':' in a signature, either the name of a type or a plain value. The same goes for what follows
@@ -948,38 +953,40 @@ static madi_obj_t *get_check(madi_obj_t *self, madi_instr_t *instr, madi_str_t *
     madi_instr_t *next = instr->next;
 
     if (next == NULL) {
-        if (instr->type == MADI_INSTRTYPE_NUMBER || instr->type == MADI_INSTRTYPE_CHAR ||
-            instr->type == MADI_INSTRTYPE_STRING)
+        if (instr->type == MADI_INSTR_TYPE_NUM || instr->type == MADI_INSTR_TYPE_CHAR ||
+            instr->type == MADI_INSTR_TYPE_STR)
             return instr->v;
 
-        if (instr->type == MADI_INSTRTYPE_SCOPEMSG && !CHKOPT(instr->opts, MADI_INSTROISGET))
+        if (instr->type == MADI_INSTR_TYPE_SCOPE_MSG && !MADI_HAS_OPTION(instr->opts, MADI_INSTR_IS_GET))
             return find_check(self, instr, name);
 
         // Date? also takes Nil
     } else if (is_maybe_name(instr)) {
-        madi_obj_t *check = find_check(self, instr, name), *limit = madi_obj_alloc(VM->t_limit);
+        madi_obj_t *check = find_check(self, instr, name), *limit = madi_obj_alloc(MADI_VM->t_limit);
 
         MADI_LIMIT(limit)->base = madi_obj_add_ref(limit, check);
         return limit;
 
     } else if (madi_instr_is_call(instr)) {
-        return vec_ptr_shift(VEC(VM->type_calls));
+        return vec_ptr_shift(MADI_SEQ_DATA(MADI_VM->type_calls));
 
         // -1 is read as 1 followed by -
-    } else if (instr->type == MADI_INSTRTYPE_NUMBER && next->next == NULL && next->type == MADI_INSTRTYPE_APPLYMSG &&
-               vec_str_cmp_cstr(VEC(next->v), "-") == 0) {
+    } else if (instr->type == MADI_INSTR_TYPE_NUM && next->next == NULL && next->type == MADI_INSTR_TYPE_APPLY_MSG &&
+               vec_str_cmp_cstr(MADI_SEQ_DATA(next->v), "-") == 0) {
         num_t num;
 
-        num_multiply(MADI_NUMBER(instr->v)->data, num_from_int(-1), &num);
-        return MADI_OBJ(madi_num_new(VM, num));
+        num_multiply(MADI_NUM(instr->v)->data, num_from_int(-1), &num);
+        return MADI_OBJ(madi_num_new(MADI_VM, num));
     }
 
     if (name == NULL)
         madi_vm_raise_cstr(
-            VM, "What a function gives can only be a type, such as Integer or list_of(Integer), or a plain value");
+            MADI_VM, "What a function gives can only be a type, such as Integer or list_of(Integer), or a plain value");
 
     madi_vm_raise_cstr(
-        VM, "Argument %s can only be checked with a type, such as Integer or list_of(Integer), or a plain value", name);
+        MADI_VM,
+        "Argument %s can only be checked with a type, such as Integer or list_of(Integer), or a plain value",
+        name);
 }
 
 static madi_sig_t *read_sigs(madi_obj_t *self, madi_instr_t *argdef, vec_t *sigs);
@@ -987,37 +994,37 @@ static madi_sig_t *read_sigs(madi_obj_t *self, madi_instr_t *argdef, vec_t *sigs
 // Reads one argument, and returns where it ends
 static madi_instr_t *read_sig(madi_obj_t *self, madi_instr_t *argdef, madi_sig_t **sig) {
     // [name, sum] takes a list with two items
-    if (argdef->type == MADI_INSTRTYPE_LIST) {
-        madi_list_t *parts = madi_list_new(VM);
+    if (argdef->type == MADI_INSTR_TYPE_LIST) {
+        madi_list_t *parts = madi_list_new(MADI_VM);
 
-        *sig = madi_sig_new(VM, NULL, VM->t_list);
+        *sig = madi_sig_new(MADI_VM, NULL, MADI_VM->t_list);
         (*sig)->parts = parts;
-        (*sig)->rest = read_sigs(self, MADI_INSTR(argdef->v), VEC(parts));
+        (*sig)->rest = read_sigs(self, MADI_INSTR(argdef->v), MADI_SEQ_DATA(parts));
         return argdef;
     }
 
-    bool isself = argdef->type == MADI_INSTRTYPE_SELFMSG;
+    bool is_self = argdef->type == MADI_INSTR_TYPE_SELF_MSG;
 
-    if (!isself && (argdef->type != MADI_INSTRTYPE_SCOPEMSG || CHKOPT(argdef->opts, MADI_INSTROISGET)))
-        madi_vm_raise_cstr(VM, "An argument needs a name");
+    if (!is_self && (argdef->type != MADI_INSTR_TYPE_SCOPE_MSG || MADI_HAS_OPTION(argdef->opts, MADI_INSTR_IS_GET)))
+        madi_vm_raise_cstr(MADI_VM, "An argument needs a name");
 
-    madi_str_t *name = MADI_STRING(argdef->v);
-    madi_obj_t *type = VM->t_obj;
+    madi_str_t *name = MADI_STR(argdef->v);
+    madi_obj_t *type = MADI_VM->t_obj;
 
-    if (vec_str_cmp_cstr(VEC(name), ":") == 0) {
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), ":") == 0) {
         argdef = argdef->next;
 
-        if (argdef == NULL || argdef->type != MADI_INSTRTYPE_APPLY)
-            madi_vm_raise_cstr(VM, "An argument needs a type or a value after :");
+        if (argdef == NULL || argdef->type != MADI_INSTR_TYPE_APPLY)
+            madi_vm_raise_cstr(MADI_VM, "An argument needs a type or a value after :");
 
         madi_instr_t *typeinstr = MADI_INSTR(argdef->v);
 
-        name = MADI_STRING(typeinstr->v);
+        name = MADI_STR(typeinstr->v);
         type = get_check(self, typeinstr->next, name);
     }
 
-    *sig = madi_sig_new(VM, name, madi_check_for_name(VM->currscope, name, type));
-    (*sig)->isself = isself;
+    *sig = madi_sig_new(MADI_VM, name, madi_check_for_name(MADI_VM->current_scope, name, type));
+    (*sig)->is_self = is_self;
     return argdef;
 }
 
@@ -1025,7 +1032,7 @@ static madi_instr_t *read_sig(madi_obj_t *self, madi_instr_t *argdef, madi_sig_t
 static madi_sig_t *read_sigs(madi_obj_t *self, madi_instr_t *argdef, vec_t *sigs) {
     madi_sig_t *rest = NULL;
 
-    madi_vm_check_stack(VM);
+    madi_vm_check_stack(MADI_VM);
 
     for (; argdef != NULL; argdef = argdef->next) {
         madi_sig_t *sig;
@@ -1033,19 +1040,19 @@ static madi_sig_t *read_sigs(madi_obj_t *self, madi_instr_t *argdef, vec_t *sigs
         argdef = read_sig(self, argdef, &sig);
 
         if (rest != NULL) {
-            madi_str_t *title = madi_str_new(VM);
+            madi_str_t *title = madi_str_new(MADI_VM);
 
-            add_sig(VEC(title), sig);
-            madi_vm_raise_cstr(VM, "Cannot have the argument %s after one that takes the rest", title);
+            add_sig(MADI_SEQ_DATA(title), sig);
+            madi_vm_raise_cstr(MADI_VM, "Cannot have the argument %s after one that takes the rest", title);
         }
 
         madi_str_t *name = sig->name;
 
-        if (name != NULL && VEC_COUNT(VEC(name)) > 3 && vec_str_get(VEC(name), -1) == '.' &&
-            vec_str_get(VEC(name), -2) == '.' && vec_str_get(VEC(name), -3) == '.') {
-            sig->name = name = MADI_STRING(madi_obj_clone(MADI_OBJ(name)));
-            vec_limit(VEC(name), -3);
-            madi_check_for_name(VM->currscope, name, VM->t_list);
+        if (name != NULL && VEC_COUNT(MADI_SEQ_DATA(name)) > 3 && vec_str_get(MADI_SEQ_DATA(name), -1) == '.' &&
+            vec_str_get(MADI_SEQ_DATA(name), -2) == '.' && vec_str_get(MADI_SEQ_DATA(name), -3) == '.') {
+            sig->name = name = MADI_STR(madi_obj_clone(MADI_OBJ(name)));
+            vec_limit(MADI_SEQ_DATA(name), -3);
+            madi_check_for_name(MADI_VM->current_scope, name, MADI_VM->t_list);
             rest = sig;
 
         } else {
@@ -1062,11 +1069,11 @@ static bool has_name(madi_sig_t *self, madi_sig_t *sig) {
         return false;
 
     if (self->parts != NULL) {
-        VEC_EACH_PTR(VEC(self->parts), i, part, if (has_name(part, sig)) return true);
+        VEC_EACH_PTR(MADI_SEQ_DATA(self->parts), i, part, if (has_name(part, sig)) return true);
         return has_name(self->rest, sig);
     }
 
-    return self->isself == sig->isself && VEC_EQ(VEC(self->name), VEC(sig->name));
+    return self->is_self == sig->is_self && VEC_EQ(MADI_SEQ_DATA(self->name), MADI_SEQ_DATA(sig->name));
 }
 
 // Only the last one would get its value. That's fine for _, which says that nobody needs it
@@ -1075,12 +1082,12 @@ static void check_unique(madi_lfunc_t *self, madi_sig_t *sig) {
         return;
 
     if (sig->parts != NULL) {
-        VEC_EACH_PTR(VEC(sig->parts), i, part, check_unique(self, part));
+        VEC_EACH_PTR(MADI_SEQ_DATA(sig->parts), i, part, check_unique(self, part));
         check_unique(self, sig->rest);
         return;
     }
 
-    if (vec_str_cmp_cstr(VEC(sig->name), "_") == 0)
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(sig->name), "_") == 0)
         return;
 
     bool is_there = has_name(self->cf.rest, sig);
@@ -1088,16 +1095,16 @@ static void check_unique(madi_lfunc_t *self, madi_sig_t *sig) {
     VEC_EACH_PTR(self->cf.sigs, i, other, is_there = is_there || has_name(other, sig));
 
     if (is_there)
-        madi_vm_raise_cstr(VM, "Cannot have two arguments named %s", sig->name);
+        madi_vm_raise_cstr(MADI_VM, "Cannot have two arguments named %s", sig->name);
 }
 
 // Whether the arguments are the same wherever the code runs, which they aren't with the name of a type
 static bool has_type_names(madi_instr_t *argdef) {
     for (; argdef != NULL; argdef = argdef->next) {
-        if (argdef->type != MADI_INSTRTYPE_SCOPEMSG && argdef->type != MADI_INSTRTYPE_SELFMSG)
+        if (argdef->type != MADI_INSTR_TYPE_SCOPE_MSG && argdef->type != MADI_INSTR_TYPE_SELF_MSG)
             return true;
 
-        if (vec_str_cmp_cstr(VEC(argdef->v), ":") == 0)
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(argdef->v), ":") == 0)
             return true;
     }
 
@@ -1111,41 +1118,41 @@ static void run_type_call(madi_scope_t *scope, madi_instr_t *type, madi_list_t *
 
     // The stack keeps the list, and with it the types, while others run
     if (*calls == NULL)
-        madi_scope_stack_push(scope, MADI_OBJ(*calls = madi_list_new(MADI_VM(scope))));
+        madi_scope_stack_push(scope, MADI_OBJ(*calls = madi_list_new(MADI_VM_OF(scope))));
 
     madi_obj_t *check = madi_check_run(scope->scope, type);
 
-    vec_ptr_push(VEC(*calls), madi_obj_add_ref(MADI_OBJ(*calls), check));
+    vec_ptr_push(MADI_SEQ_DATA(*calls), madi_obj_add_ref(MADI_OBJ(*calls), check));
 }
 
 // Same for all arguments, in the order in which read_sigs gets to them
 static void run_type_calls(madi_scope_t *scope, madi_instr_t *argdef, madi_list_t **calls) {
-    madi_vm_check_stack(MADI_VM(scope));
+    madi_vm_check_stack(MADI_VM_OF(scope));
 
     for (; argdef != NULL; argdef = argdef->next) {
-        if (argdef->type == MADI_INSTRTYPE_LIST)
+        if (argdef->type == MADI_INSTR_TYPE_LIST)
             run_type_calls(scope, MADI_INSTR(argdef->v), calls);
 
-        else if (argdef->type == MADI_INSTRTYPE_APPLY && argdef->v != NULL)
+        else if (argdef->type == MADI_INSTR_TYPE_APPLY && argdef->v != NULL)
             run_type_call(scope, MADI_INSTR(argdef->v)->next, calls);
     }
 }
 
 // Gets a function for the code, which all start as copies of the one in the instruction
 madi_lfunc_t *madi_lfunc_new_from_code(madi_lfunc_t *code) {
-    if (CHKOPT(code->cf.opts, MADI_FUNCOREADY))
+    if (MADI_HAS_OPTION(code->cf.opts, MADI_FUNC_IS_READY))
         return MADI_LFUNC(madi_obj_clone(MADI_OBJ(code)));
 
-    madi_vm_t *vm = MADI_VM(code);
-    madi_scope_t *scope = vm->currscope;
+    madi_vm_t *vm = MADI_VM_OF(code);
+    madi_scope_t *scope = vm->current_scope;
     madi_list_t *calls = NULL;
 
     // Before there's a function that someone would have to keep
-    if (code->cf.sigdef != NULL)
-        run_type_calls(scope, code->cf.sigdef, &calls);
+    if (code->cf.sig_def != NULL)
+        run_type_calls(scope, code->cf.sig_def, &calls);
 
-    if (code->cf.resultdef != NULL)
-        run_type_call(scope, code->cf.resultdef, &calls);
+    if (code->cf.result_def != NULL)
+        run_type_call(scope, code->cf.result_def, &calls);
 
     vm->type_calls = calls;
 
@@ -1156,25 +1163,25 @@ madi_lfunc_t *madi_lfunc_new_from_code(madi_lfunc_t *code) {
     if (calls != NULL)
         madi_scope_stack_pop(scope);
 
-    if (self->cf.resultdef != NULL || has_type_names(self->cf.sigdef))
+    if (self->cf.result_def != NULL || has_type_names(self->cf.sig_def))
         return self;
 
     if (self->cf.sigs != NULL)
         code->cf.sigs = vec_clone(self->cf.sigs);
 
     code->cf.rest = self->cf.rest;
-    code->cf.minargc = self->cf.minargc;
-    code->cf.maxargc = self->cf.maxargc;
-    SETOPT(code->cf.opts, MADI_FUNCOREADY);
+    code->cf.min_argc = self->cf.min_argc;
+    code->cf.max_argc = self->cf.max_argc;
+    MADI_SET_OPTION(code->cf.opts, MADI_FUNC_IS_READY);
     madi_lfunc_read_relay(code);
     return self;
 }
 
 void madi_lfunc_update_sig(madi_lfunc_t *self) {
-    madi_instr_t *argdef = self->cf.sigdef;
+    madi_instr_t *argdef = self->cf.sig_def;
 
-    if (argdef != NULL && argdef->type == MADI_INSTRTYPE_STRING) {
-        self->cf.doc = MADI_STRING(argdef->v);
+    if (argdef != NULL && argdef->type == MADI_INSTR_TYPE_STR) {
+        self->cf.doc = MADI_STR(argdef->v);
         argdef = argdef->next;
     }
 
@@ -1182,13 +1189,13 @@ void madi_lfunc_update_sig(madi_lfunc_t *self) {
         if (self->cf.sigs == NULL)
             self->cf.sigs = vec_ptr_alloc();
 
-        self->cf.rest = read_sigs(MADI_OBJ(VM->currscope), argdef, self->cf.sigs);
+        self->cf.rest = read_sigs(MADI_OBJ(MADI_VM->current_scope), argdef, self->cf.sigs);
         VEC_EACH_PTR(self->cf.sigs, i, sig, check_unique(self, sig));
     }
 
-    if (self->cf.resultdef != NULL)
-        self->cf.result = get_check(MADI_OBJ(VM->currscope), self->cf.resultdef, NULL);
+    if (self->cf.result_def != NULL)
+        self->cf.result = get_check(MADI_OBJ(MADI_VM->current_scope), self->cf.result_def, NULL);
 
-    self->cf.minargc = self->cf.sigs != NULL ? VEC_COUNT(self->cf.sigs) : 0;
-    self->cf.maxargc = self->cf.rest != NULL ? INT_MAX : self->cf.minargc;
+    self->cf.min_argc = self->cf.sigs != NULL ? VEC_COUNT(self->cf.sigs) : 0;
+    self->cf.max_argc = self->cf.rest != NULL ? INT_MAX : self->cf.min_argc;
 }

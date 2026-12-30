@@ -6,11 +6,11 @@
 // type
 struct madi_func {
     struct madi_common o;
-    struct madi_commonfunc {
-        madi_instr_t *sigdef;
-        madi_instr_t *resultdef; // The code of what's after ->
-        int minargc;
-        int maxargc;
+    struct madi_common_func {
+        madi_instr_t *sig_def;
+        madi_instr_t *result_def; // The code of what's after ->
+        int min_argc;
+        int max_argc;
         vec_t *sigs;
         madi_sig_t *rest;
         madi_obj_t *result;  // What it has to give, or NULL for anything
@@ -40,7 +40,7 @@ enum madi_basic {
 };
 struct madi_cfunc {
     struct madi_common o;
-    struct madi_commonfunc cf;
+    struct madi_common_func cf;
     enum madi_basic basic;
     bool is_update;     // For += instead of +
     bool is_leaf;       // Only uses its arguments, see is_leaf in obj.c
@@ -64,7 +64,7 @@ struct madi_cfunc {
 };
 struct madi_gfunc {
     struct madi_common o;
-    struct madi_commonfunc cf;
+    struct madi_common_func cf;
     vec_t *funcs;
 };
 #define MADI_RELAY_NONE (-1)
@@ -72,7 +72,7 @@ struct madi_gfunc {
 
 struct madi_lfunc {
     struct madi_common o;
-    struct madi_commonfunc cf;
+    struct madi_common_func cf;
     madi_scope_t *scope;
     madi_instr_t *first;
     madi_instr_t *steps; // See get_steps in vm.c
@@ -90,9 +90,9 @@ struct madi_sig {
     madi_obj_t *check;
     madi_list_t *parts; // For an argument like [name, sum], what each item is. NULL for others
     madi_sig_t *rest;   // Gets the items after those
-    bool isself;
-    bool is_type;                // Known to be no plain value
-    struct madi_typecache cache; // For the check
+    bool is_self;
+    bool is_type;                 // Known to be no plain value
+    struct madi_type_cache cache; // For the check
 };
 
 // ext map
@@ -100,17 +100,17 @@ void madi_func_type_init(madi_vm_t *vm);
 void madi_func_lib_init(madi_vm_t *vm);
 
 // new
-madi_cfunc_t *madi_cfunc_new(madi_vm_t *vm, madi_cfuncfunc_t *func, int minargc, int maxargc);
+madi_cfunc_t *madi_cfunc_new(madi_vm_t *vm, madi_cfunc_madi_t *func, int min_argc, int max_argc);
 madi_lfunc_t *madi_lfunc_new(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *first);
 madi_gfunc_t *madi_gfunc_new(madi_vm_t *vm);
 madi_sig_t *madi_sig_new(madi_vm_t *vm, madi_str_t *name, madi_obj_t *type);
 
 // update
 void madi_func_freeze(madi_func_t *self);
-madi_lfunc_t *madi_func_check_link(madi_obj_t *self);
+madi_lfunc_t *madi_func_check_madi_code(madi_obj_t *self);
 madi_gfunc_t *madi_func_combine(madi_func_t *self, madi_func_t *other);
 madi_func_t *madi_func_bind(madi_func_t *self, madi_obj_t *recv);
-bool madi_func_is_link(madi_func_t *self);
+bool madi_func_has_madi_code(madi_func_t *self);
 madi_func_t *madi_func_make_answer(madi_func_t *self);
 noreturn void madi_func_raise_result(madi_obj_t *check, madi_scope_t *caller, madi_obj_t *result);
 bool madi_func_takes(madi_func_t *self, int count);

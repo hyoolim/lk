@@ -6,10 +6,16 @@ void madi_mysql_init(
     madi_mysql_t *self, madi_str_t *host, madi_str_t *user, madi_str_t *pw, madi_str_t *db, madi_num_t *port) {
     self->conn = mysql_init(NULL);
     self->nconn = 1;
-    if (mysql_real_connect(
-            self->conn, CSTRING(host), CSTRING(user), CSTRING(pw), CSTRING(db), CNUMBER(port), NULL, 0) == NULL) {
-        madi_vm_raisecstr(
-            VM, "Unable to connect to the database: %s", madi_str_new_fromcstr(VM, mysql_error(self->conn)));
+    if (mysql_real_connect(self->conn,
+                           MADI_STR_TO_CSTR(host),
+                           MADI_STR_TO_CSTR(user),
+                           MADI_STR_TO_CSTR(pw),
+                           MADI_STR_TO_CSTR(db),
+                           MADI_NUM_TO_DOUBLE(port),
+                           NULL,
+                           0) == NULL) {
+        madi_vm_raise_cstr(
+            MADI_VM, "Unable to connect to the database: %s", madi_str_new_from_cstr(MADI_VM, mysql_error(self->conn)));
     }
 }
 
@@ -29,7 +35,8 @@ madi_obj_t *madi_mysql_fetch(madi_mysql_t *self) {
                 self->nfields = mysql_num_fields(self->result);
             }
         } else {
-            madi_vm_raisecstr(VM, "Unable to execute query: %s", madi_str_new_fromcstr(VM, mysql_error(self->conn)));
+            madi_vm_raise_cstr(
+                MADI_VM, "Unable to execute query: %s", madi_str_new_from_cstr(MADI_VM, mysql_error(self->conn)));
         }
     }
     if (self->result != NULL) {
@@ -37,9 +44,9 @@ madi_obj_t *madi_mysql_fetch(madi_mysql_t *self) {
         if (fields != NULL) {
             unsigned int i;
             unsigned long *lengths = mysql_fetch_lengths(self->result);
-            madi_list_t *row = madi_list_new(VM);
+            madi_list_t *row = madi_list_new(MADI_VM);
             for (i = 0; i < self->nfields; i++) {
-                darray_ptr_push(DARRAY(row), madi_str_new_fromdata(VM, fields[i], lengths[i]));
+                darray_ptr_push(DARRAY(row), madi_str_new_from_data(MADI_VM, fields[i], lengths[i]));
             }
             return MADI_OBJ(row);
         } else {
@@ -47,7 +54,7 @@ madi_obj_t *madi_mysql_fetch(madi_mysql_t *self) {
             self->result = NULL;
         }
     }
-    return NIL;
+    return MADI_NIL;
 }
 
 /* bind all c funcs to madi equiv */
@@ -55,10 +62,10 @@ static void alloc_mysql(madi_obj_t *self, madi_obj_t *parent) {
     MADI_MYSQL(self)->conn = MADI_MYSQL(parent)->conn;
     MADI_MYSQL(self)->nconn++;
     if (MADI_MYSQL(self)->query != NULL) {
-        MADI_MYSQL(self)->query = MADI_STRING(madi_obj_clone(MADI_OBJ(MADI_MYSQL(parent)->query)));
+        MADI_MYSQL(self)->query = MADI_STR(madi_obj_clone(MADI_OBJ(MADI_MYSQL(parent)->query)));
     }
 }
-static MADI_OBJ_DEFMARKFUNC(mark_mysql) {
+static MADI_OBJ_DEF_MARK_FUNC(mark_mysql) {
     mark(MADI_OBJ(MADI_MYSQL(self)->query));
 }
 static void free_mysql(madi_obj_t *self) {
@@ -73,10 +80,10 @@ static void free_mysql(madi_obj_t *self) {
 }
 void madi_mysql_libinit(madi_vm_t *vm) {
     madi_obj_t *obj = vm->t_obj, *str = vm->t_str, *num = vm->t_num;
-    madi_obj_t *mysql = madi_obj_alloc_withsize(obj, sizeof(madi_mysql_t));
-    madi_obj_setallocfunc(mysql, alloc_mysql);
-    madi_obj_setmarkfunc(mysql, mark_mysql);
-    madi_obj_setfreefunc(mysql, free_mysql);
+    madi_obj_t *mysql = madi_obj_alloc_type(obj, sizeof(madi_mysql_t));
+    madi_obj_set_alloc_func(mysql, alloc_mysql);
+    madi_obj_set_mark_func(mysql, mark_mysql);
+    madi_obj_set_free_func(mysql, free_mysql);
     madi_global_set("MySQL", mysql);
 
     /* new */

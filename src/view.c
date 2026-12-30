@@ -1,6 +1,6 @@
 #include "lib.h"
 
-static MADI_OBJ_DEFMARKFUNC(mark_view) {
+static MADI_OBJ_DEF_MARK_FUNC(mark_view) {
     madi_view_t *tag = MADI_VIEW(self);
 
     if ((ptrdiff_t)(tag->parent) & 1) {

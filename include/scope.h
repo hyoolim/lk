@@ -8,15 +8,15 @@
 // type
 struct madi_scope {
     struct madi_common o;
-    enum madi_scopetype_t {
-        MADI_SCOPETYPE_APPLY = 1,
-        MADI_SCOPETYPE_LIST,
-        MADI_SCOPETYPE_RETURN,
-        MADI_SCOPETYPE_RETRY,
-        MADI_SCOPETYPE_ITEM,
-        MADI_SCOPETYPE_DO,
-        MADI_SCOPETYPE_RIGHT, // Of && and the ones like it
-        MADI_SCOPETYPE_FIELD  // Of a record, see leave_exec
+    enum madi_scope_type {
+        MADI_SCOPE_TYPE_APPLY = 1,
+        MADI_SCOPE_TYPE_LIST,
+        MADI_SCOPE_TYPE_RETURN,
+        MADI_SCOPE_TYPE_RETRY,
+        MADI_SCOPE_TYPE_ITEM,
+        MADI_SCOPE_TYPE_DO,
+        MADI_SCOPE_TYPE_RIGHT, // Of && and the ones like it
+        MADI_SCOPE_TYPE_FIELD  // Of a record, see leave_exec
     } type;
     vec_t stack;
     madi_scope_t *parent;
@@ -26,7 +26,7 @@ struct madi_scope {
     madi_obj_t *self;
     madi_scope_t *caller;
     madi_scope_t *child;
-    madi_scope_t *returnto;
+    madi_scope_t *return_to;
     madi_instr_t *first;
     madi_instr_t *next;
     madi_instr_t *current;
@@ -94,8 +94,8 @@ madi_list_t *madi_scope_stack_to_list(madi_scope_t *self);
 
 // One of +=, -= and so on
 static inline bool madi_scope_is_update(madi_instr_t *instr) {
-    return instr != NULL && instr->type == MADI_INSTRTYPE_APPLYMSG &&
-           madi_instr_get_name_kind(instr) >= MADI_NAMEKIND_ADD;
+    return instr != NULL && instr->type == MADI_INSTR_TYPE_APPLY_MSG &&
+           madi_instr_get_name_kind(instr) >= MADI_NAME_KIND_ADD;
 }
 
 static inline void
@@ -116,14 +116,14 @@ madi_scope_set_last_read(madi_scope_t *self, madi_obj_t *owner, madi_obj_t *key,
 
     if (self->last_read.update != NULL) {
         self->last_read.value = value;
-        self->last_read.switches = MADI_VM(self)->switches;
+        self->last_read.switches = MADI_VM_OF(self)->switches;
     }
 }
 
 static inline void madi_scope_stack_push(madi_scope_t *self, madi_obj_t *v) {
     assert(v != NULL);
 
-    if (!VEC_ISINIT(&self->stack))
+    if (!VEC_IS_INIT(&self->stack))
         vec_ptr_init(&self->stack);
 
     // Same as madi_obj_add_ref
@@ -132,15 +132,15 @@ static inline void madi_scope_stack_push(madi_scope_t *self, madi_obj_t *v) {
 }
 
 static inline madi_obj_t *madi_scope_stack_pop(madi_scope_t *self) {
-    assert(VEC_ISINIT(&self->stack));
+    assert(VEC_IS_INIT(&self->stack));
     assert(VEC_COUNT(&self->stack) > 0);
     return vec_ptr_pop(&self->stack);
 }
 
 static inline madi_obj_t *madi_scope_stack_peek(madi_scope_t *self) {
-    if (!VEC_ISINIT(&self->stack) || VEC_COUNT(&self->stack) < 1)
-        return MADI_VM(self)->t_nil;
+    if (!VEC_IS_INIT(&self->stack) || VEC_COUNT(&self->stack) < 1)
+        return MADI_VM_OF(self)->t_nil;
 
-    return VEC_ATPTR(&self->stack, VEC_COUNT(&self->stack) - 1);
+    return VEC_AT_PTR(&self->stack, VEC_COUNT(&self->stack) - 1);
 }
 #endif

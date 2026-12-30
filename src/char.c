@@ -2,7 +2,7 @@
 
 // type
 static void alloc_ch(madi_obj_t *self, madi_obj_t *parent) {
-    CHAR(self) = CHAR(parent);
+    MADI_CHAR_DATA(self) = MADI_CHAR_DATA(parent);
 }
 
 void madi_char_type_init(madi_vm_t *vm) {
@@ -13,7 +13,7 @@ void madi_char_type_init(madi_vm_t *vm) {
 // new
 madi_char_t *madi_char_new(madi_vm_t *vm, uint32_t data) {
     madi_char_t *self = MADI_CHAR(madi_obj_alloc(vm->t_char));
-    CHAR(self) = data;
+    MADI_CHAR_DATA(self) = data;
     return self;
 }
 
@@ -21,61 +21,62 @@ madi_char_t *madi_char_new(madi_vm_t *vm, uint32_t data) {
 // Same as numbers, characters can be shared by many slots
 static madi_obj_t *replace_char(madi_obj_t *self, madi_scope_t *local, madi_obj_t *new) {
     if (!madi_scope_replace_last_read(local->caller, new))
-        madi_vm_raise_cstr(VM, "Cannot change a value that isn't in a variable, a field, a list or a map");
+        madi_vm_raise_cstr(MADI_VM, "Cannot change a value that isn't in a variable, a field, a list or a map");
 
     return new;
 }
 
 static madi_obj_t *move_char(madi_obj_t *self, int64_t by) {
-    int64_t data = CHAR(self) + by;
+    int64_t data = MADI_CHAR_DATA(self) + by;
 
     if (data > TEXT_LAST)
-        madi_vm_raise_cstr(VM, "Will overflow");
+        madi_vm_raise_cstr(MADI_VM, "Will overflow");
 
     if (data < 0)
-        madi_vm_raise_cstr(VM, "Will underflow");
+        madi_vm_raise_cstr(MADI_VM, "Will underflow");
 
     if (!text_is_char(data))
-        madi_vm_raise_cstr(VM, "There's no such character");
+        madi_vm_raise_cstr(MADI_VM, "There's no such character");
 
     madi_obj_t *new = madi_obj_clone(self);
 
-    CHAR(new) = (uint32_t)data;
+    MADI_CHAR_DATA(new) = (uint32_t)data;
     return new;
 }
 
 static void add_ch_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(move_char(self, CSIZE(ARG(0))));
+    MADI_RETURN(move_char(self, MADI_NUM_TO_INDEX(MADI_ARG(0))));
 }
 
 static void subtract_ch_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(move_char(self, -(int64_t)CSIZE(ARG(0))));
+    MADI_RETURN(move_char(self, -(int64_t)MADI_NUM_TO_INDEX(MADI_ARG(0))));
 }
 
 static void addB_ch_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(replace_char(self, local, move_char(self, CSIZE(ARG(0)))));
+    MADI_RETURN(replace_char(self, local, move_char(self, MADI_NUM_TO_INDEX(MADI_ARG(0)))));
 }
 
 static void subtractB_ch_ch(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(replace_char(self, local, move_char(self, -(int64_t)CHAR(ARG(0)))));
+    MADI_RETURN(replace_char(self, local, move_char(self, -(int64_t)MADI_CHAR_DATA(MADI_ARG(0)))));
 }
 
 static void subtractB_ch_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(replace_char(self, local, move_char(self, -(int64_t)CSIZE(ARG(0)))));
+    MADI_RETURN(replace_char(self, local, move_char(self, -(int64_t)MADI_NUM_TO_INDEX(MADI_ARG(0)))));
 }
 
 // info
 static void subtract_ch_ch(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new_from_int(VM, (int64_t)CHAR(self) - CHAR(ARG(0))));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, (int64_t)MADI_CHAR_DATA(self) - MADI_CHAR_DATA(MADI_ARG(0))));
 }
 
 madi_num_t *madi_char_compare_char(madi_obj_t *self, madi_char_t *other) {
-    return madi_num_new_from_int(VM, (CHAR(self) > CHAR(other)) - (CHAR(self) < CHAR(other)));
+    return madi_num_new_from_int(
+        MADI_VM, (MADI_CHAR_DATA(self) > MADI_CHAR_DATA(other)) - (MADI_CHAR_DATA(self) < MADI_CHAR_DATA(other)));
 }
 
 madi_str_t *madi_char_to_str(madi_obj_t *self) {
-    madi_str_t *str = madi_str_new(VM);
-    text_push(VEC(str), CHAR(self));
+    madi_str_t *str = madi_str_new(MADI_VM);
+    text_push(MADI_SEQ_DATA(str), MADI_CHAR_DATA(self));
     return str;
 }
 

@@ -34,5 +34,5 @@ int charset_has(const charset_t *self, uint32_t achar);
 #include "vec.h"
 void charset_add_darray(charset_t *self, vec_t *str);
 void charset_subtract_darray(charset_t *self, vec_t *str);
-vec_t *charset_tostr(const charset_t *self);
+vec_t *charset_to_str(const charset_t *self);
 #endif

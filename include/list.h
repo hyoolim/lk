@@ -1,5 +1,5 @@
-#ifndef MADI_VEC_H
-#define MADI_VEC_H
+#ifndef MADI_LIST_H
+#define MADI_LIST_H
 #include "types.h"
 
 // type
@@ -11,12 +11,12 @@ madi_list_t *madi_list_new(madi_vm_t *vm);
 madi_list_t *madi_list_new_from_darray(madi_vm_t *vm, vec_t *from);
 
 // update
-void madi_list_insert_num_obj(madi_list_t *self, madi_num_t *index, madi_obj_t *value);
-void madi_list_remove_num(madi_list_t *self, madi_num_t *index);
-void madi_list_set_num_obj(madi_list_t *self, madi_num_t *index, madi_obj_t *value);
-void madi_list_set_num_num_list(madi_list_t *self, madi_num_t *from, madi_num_t *to, madi_list_t *list);
+void madi_list_insert(madi_list_t *self, madi_num_t *index, madi_obj_t *value);
+void madi_list_remove(madi_list_t *self, madi_num_t *index);
+void madi_list_set(madi_list_t *self, madi_num_t *index, madi_obj_t *value);
+void madi_list_set_range(madi_list_t *self, madi_num_t *from, madi_num_t *to, madi_list_t *list);
 
 // info
-madi_obj_t *madi_list_at_num(madi_list_t *self, madi_num_t *index);
+madi_obj_t *madi_list_at(madi_list_t *self, madi_num_t *index);
 void madi_list_flatten(madi_obj_t *self, madi_scope_t *local);
 #endif

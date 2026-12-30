@@ -7,26 +7,26 @@
 // type
 void madi_str_type_init(madi_vm_t *vm) {
     vm->t_str = madi_obj_alloc_type(vm->t_seq, sizeof(madi_seq_t));
-    vec_fin(VEC(vm->t_str));
-    vec_init(VEC(vm->t_str), sizeof(uint8_t), 16);
+    vec_fin(MADI_SEQ_DATA(vm->t_str));
+    vec_init(MADI_SEQ_DATA(vm->t_str), sizeof(uint8_t), 16);
 }
 
 // new
 madi_str_t *madi_str_new(madi_vm_t *vm) {
-    return MADI_STRING(madi_obj_alloc(vm->t_str));
+    return MADI_STR(madi_obj_alloc(vm->t_str));
 }
 
 madi_str_t *madi_str_new_from_darray(madi_vm_t *vm, vec_t *list) {
-    madi_str_t *self = MADI_STRING(madi_obj_alloc(vm->t_str));
+    madi_str_t *self = MADI_STR(madi_obj_alloc(vm->t_str));
 
-    vec_assign(VEC(self), list);
+    vec_assign(MADI_SEQ_DATA(self), list);
     return self;
 }
 
 // Frees the vector, and returns Nil for a read that found nothing
 madi_str_t *madi_str_new_from_read(madi_vm_t *vm, vec_t *read) {
     if (read == NULL)
-        return MADI_STRING(vm->t_nil);
+        return MADI_STR(vm->t_nil);
 
     madi_str_t *self = madi_str_new_from_darray(vm, read);
     vec_free(read);
@@ -50,19 +50,19 @@ madi_str_t *madi_str_new_from_cstr(madi_vm_t *vm, const char *cstr) {
 madi_str_t *madi_str_share_name(madi_str_t *self) {
     enum { LONGEST = 32 };
 
-    if (VEC_COUNT(VEC(self)) > LONGEST)
+    if (VEC_COUNT(MADI_SEQ_DATA(self)) > LONGEST)
         return self;
 
-    vec_t *name = &VM->names[madi_obj_hash_code(self) % MADI_VM_NAMES];
+    vec_t *name = &MADI_VM->names[madi_obj_hash_code(self) % MADI_VM_NAMES];
 
-    if (!VEC_ISINIT(name)) {
-        vec_copy(name, VEC(self));
+    if (!VEC_IS_INIT(name)) {
+        vec_copy(name, MADI_SEQ_DATA(self));
 
-    } else if (VEC_COUNT(name) == VEC_COUNT(VEC(self)) && vec_cmp(name, VEC(self)) == 0) {
-        vec_assign(VEC(self), name);
+    } else if (VEC_COUNT(name) == VEC_COUNT(MADI_SEQ_DATA(self)) && vec_cmp(name, MADI_SEQ_DATA(self)) == 0) {
+        vec_assign(MADI_SEQ_DATA(self), name);
 
     } else {
-        vec_assign(name, VEC(self));
+        vec_assign(name, MADI_SEQ_DATA(self));
     }
 
     return self;
@@ -71,51 +71,52 @@ madi_str_t *madi_str_share_name(madi_str_t *self) {
 // update
 // The parts between other, or Nil if either isn't an ordinary text
 static void split_str_str(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_t *other = ARG(0);
+    madi_obj_t *other = MADI_ARG(0);
 
-    if (self->o.slots != NULL || self->o.view != VM->t_str->o.view || other->o.view != VM->t_str->o.view ||
-        VEC_COUNT(VEC(other)) == 0)
-        RETURN(NIL);
+    if (self->o.slots != NULL || self->o.view != MADI_VM->t_str->o.view || other->o.view != MADI_VM->t_str->o.view ||
+        VEC_COUNT(MADI_SEQ_DATA(other)) == 0)
+        MADI_RETURN(MADI_NIL);
 
     // So that the parts know if every character is one byte
-    text_length(VEC(self));
-    madi_list_t *parts = madi_list_new(VM);
+    text_length(MADI_SEQ_DATA(self));
+    madi_list_t *parts = madi_list_new(MADI_VM);
 
-    for (int from = 0, to; from >= 0; from = to < 0 ? -1 : to + VEC_COUNT(VEC(other))) {
+    for (int from = 0, to; from >= 0; from = to < 0 ? -1 : to + VEC_COUNT(MADI_SEQ_DATA(other))) {
         madi_obj_t *part = madi_obj_clone(self);
 
-        to = from < VEC_COUNT(VEC(self)) ? text_find_byte(VEC(self), VEC(other), from) : -1;
-        text_slice_bytes(VEC(part), from, (to < 0 ? VEC_COUNT(VEC(self)) : to) - from);
-        vec_ptr_push(RAW_VEC(parts), part);
+        to = from < VEC_COUNT(MADI_SEQ_DATA(self)) ? text_find_byte(MADI_SEQ_DATA(self), MADI_SEQ_DATA(other), from)
+                                                   : -1;
+        text_slice_bytes(MADI_SEQ_DATA(part), from, (to < 0 ? VEC_COUNT(MADI_SEQ_DATA(self)) : to) - from);
+        vec_ptr_push(MADI_SEQ_RAW_DATA(parts), part);
     }
 
-    RETURN(parts);
+    MADI_RETURN(parts);
 }
 
 void madi_str_add_char(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_check_change(self);
-    text_push(VEC(self), CHAR(ARG(0)));
-    RETURN(self);
+    text_push(MADI_SEQ_DATA(self), MADI_CHAR_DATA(MADI_ARG(0)));
+    MADI_RETURN(self);
 }
 
-void madi_str_set_at_char(madi_str_t *self, madi_num_t *at, madi_char_t *replacement) {
+void madi_str_set(madi_str_t *self, madi_num_t *at, madi_char_t *replacement) {
     madi_obj_check_change(MADI_OBJ(self));
 
-    if (CSIZE(at) < -text_length(VEC(self)))
-        madi_vm_raise_cstr(VM, "Cannot change a character before the start of the text");
+    if (MADI_NUM_TO_INDEX(at) < -text_length(MADI_SEQ_DATA(self)))
+        madi_vm_raise_cstr(MADI_VM, "Cannot change a character before the start of the text");
 
-    text_set(VEC(self), CSIZE(at), CHAR(replacement));
+    text_set(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(at), MADI_CHAR_DATA(replacement));
 }
 
-void madi_str_set_range_str(madi_str_t *self, madi_num_t *from, madi_num_t *to, madi_str_t *replacement) {
+void madi_str_set_range(madi_str_t *self, madi_num_t *from, madi_num_t *to, madi_str_t *replacement) {
     madi_obj_check_change(MADI_OBJ(self));
-    madi_seq_check_range(MADI_OBJ(self), CSIZE(from), CSIZE(to));
-    text_set_range(VEC(self), CSIZE(from), CSIZE(to), VEC(replacement));
+    madi_seq_check_range(MADI_OBJ(self), MADI_NUM_TO_INDEX(from), MADI_NUM_TO_INDEX(to));
+    text_set_range(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(from), MADI_NUM_TO_INDEX(to), MADI_SEQ_DATA(replacement));
 }
 
 // Only changes the letters from A to Z, or from a to z
 static void change_case(madi_str_t *self, uint32_t first, uint32_t last, int by) {
-    vec_t *data = VEC(self);
+    vec_t *data = MADI_SEQ_DATA(self);
 
     madi_obj_check_change(MADI_OBJ(self));
 
@@ -128,17 +129,17 @@ static void change_case(madi_str_t *self, uint32_t first, uint32_t last, int by)
 }
 
 static void lcB_str(madi_obj_t *self, madi_scope_t *local) {
-    change_case(MADI_STRING(self), 'A', 'Z', 'a' - 'A');
-    RETURN(self);
+    change_case(MADI_STR(self), 'A', 'Z', 'a' - 'A');
+    MADI_RETURN(self);
 }
 
 static void ucB_str(madi_obj_t *self, madi_scope_t *local) {
-    change_case(MADI_STRING(self), 'a', 'z', 'A' - 'a');
-    RETURN(self);
+    change_case(MADI_STR(self), 'a', 'z', 'A' - 'a');
+    MADI_RETURN(self);
 }
 
 void madi_str_unescape(madi_str_t *self) {
-    vec_t *data = VEC(self);
+    vec_t *data = MADI_SEQ_DATA(self);
     int i;
     uint32_t c;
 
@@ -165,65 +166,66 @@ void madi_str_unescape(madi_str_t *self) {
 madi_obj_t *madi_str_at(madi_str_t *self, madi_num_t *at) {
     uint32_t c;
 
-    return text_get(VEC(self), CSIZE(at), &c) ? MADI_OBJ(madi_char_new(VM, c)) : NIL;
+    return text_get(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(at), &c) ? MADI_OBJ(madi_char_new(MADI_VM, c)) : MADI_NIL;
 }
 
-madi_obj_t *madi_str_find_char_starting(madi_str_t *self, madi_char_t *pattern, madi_num_t *starting) {
-    int i = text_find_char(VEC(self), CHAR(pattern), CSIZE(starting));
-    return i >= 0 ? MADI_OBJ(madi_num_new_from_int(VM, i)) : NIL;
+madi_obj_t *madi_str_find_char(madi_str_t *self, madi_char_t *pattern, madi_num_t *starting) {
+    int i = text_find_char(MADI_SEQ_DATA(self), MADI_CHAR_DATA(pattern), MADI_NUM_TO_INDEX(starting));
+    return i >= 0 ? MADI_OBJ(madi_num_new_from_int(MADI_VM, i)) : MADI_NIL;
 }
 
-madi_obj_t *madi_str_find_charset_starting(madi_str_t *self, madi_charset_t *pattern, madi_num_t *starting) {
-    int i = text_find_charset(VEC(self), CHARSET(pattern), CSIZE(starting));
-    return i >= 0 ? MADI_OBJ(madi_num_new_from_int(VM, i)) : NIL;
+madi_obj_t *madi_str_find_charset(madi_str_t *self, madi_charset_t *pattern, madi_num_t *starting) {
+    int i = text_find_charset(MADI_SEQ_DATA(self), MADI_CHARSET_DATA(pattern), MADI_NUM_TO_INDEX(starting));
+    return i >= 0 ? MADI_OBJ(madi_num_new_from_int(MADI_VM, i)) : MADI_NIL;
 }
 
-madi_obj_t *madi_str_find_str_starting(madi_str_t *self, madi_str_t *pattern, madi_num_t *starting) {
-    int i = text_find(VEC(self), VEC(pattern), CSIZE(starting));
-    return i >= 0 ? MADI_OBJ(madi_num_new_from_int(VM, i)) : NIL;
+madi_obj_t *madi_str_find(madi_str_t *self, madi_str_t *pattern, madi_num_t *starting) {
+    int i = text_find(MADI_SEQ_DATA(self), MADI_SEQ_DATA(pattern), MADI_NUM_TO_INDEX(starting));
+    return i >= 0 ? MADI_OBJ(madi_num_new_from_int(MADI_VM, i)) : MADI_NIL;
 }
 
 // For what isn't text, or has to be written in a certain way
 static void bytes_str(madi_obj_t *self, madi_scope_t *local) {
-    madi_list_t *result = madi_list_new(VM);
+    madi_list_t *result = madi_list_new(MADI_VM);
 
     // Keeps it while the numbers are made
     madi_scope_stack_push(local, MADI_OBJ(result));
-    VEC_EACH(VEC(self), i, v, {
-        vec_ptr_push(VEC(result),
-                     madi_obj_add_ref(MADI_OBJ(result), MADI_OBJ(madi_num_new_from_int(VM, *(uint8_t *)v))));
+    VEC_EACH(MADI_SEQ_DATA(self), i, v, {
+        vec_ptr_push(MADI_SEQ_DATA(result),
+                     madi_obj_add_ref(MADI_OBJ(result), MADI_OBJ(madi_num_new_from_int(MADI_VM, *(uint8_t *)v))));
     });
-    RETURN(result);
+    MADI_RETURN(result);
 }
 
 static void from_bytes_str_list(madi_obj_t *self, madi_scope_t *local) {
-    madi_str_t *result = madi_str_new(VM);
+    madi_str_t *result = madi_str_new(MADI_VM);
 
-    VEC_EACH_PTR(VEC(ARG(0)), i, v, {
-        if (!MADI_OBJ_ISTYPE(MADI_OBJ(v), VM->t_int) || MADI_NUMBER(v)->data.i < 0 ||
-            MADI_NUMBER(v)->data.i > UINT8_MAX)
-            madi_vm_raise_cstr(VM, "A byte is a whole number from 0 to 255, not %s", madi_check_describe(MADI_OBJ(v)));
+    VEC_EACH_PTR(MADI_SEQ_DATA(MADI_ARG(0)), i, v, {
+        if (!MADI_OBJ_IS_TYPE(MADI_OBJ(v), MADI_VM->t_int) || MADI_NUM(v)->data.i < 0 ||
+            MADI_NUM(v)->data.i > UINT8_MAX)
+            madi_vm_raise_cstr(
+                MADI_VM, "A byte is a whole number from 0 to 255, not %s", madi_check_describe(MADI_OBJ(v)));
 
-        vec_str_push(VEC(result), (uint32_t)MADI_NUMBER(v)->data.i);
+        vec_str_push(MADI_SEQ_DATA(result), (uint32_t)MADI_NUM(v)->data.i);
     });
-    RETURN(result);
+    MADI_RETURN(result);
 }
 
 madi_charset_t *madi_str_to_charset(madi_str_t *self) {
-    madi_charset_t *charset = madi_charset_new(VM);
+    madi_charset_t *charset = madi_charset_new(MADI_VM);
 
-    charset_add_darray(CHARSET(charset), VEC(self));
+    charset_add_darray(MADI_CHARSET_DATA(charset), MADI_SEQ_DATA(self));
     return charset;
 }
 
 madi_obj_t *madi_str_to_num(madi_str_t *self) {
     madi_num_t *num = madi_num_new_from_str(self);
-    return num != NULL ? MADI_OBJ(num) : NIL;
+    return num != NULL ? MADI_OBJ(num) : MADI_NIL;
 }
 
 madi_obj_t *madi_str_to_int(madi_str_t *self) {
     madi_num_t *num = madi_num_new_from_str(self);
-    return num != NULL && num->data.type == NUM_TYPE_INT ? MADI_OBJ(num) : NIL;
+    return num != NULL && num->data.type == NUM_TYPE_INT ? MADI_OBJ(num) : MADI_NIL;
 }
 
 // bind all c funcs to madi equiv
@@ -237,8 +239,8 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(str, "lc!", lcB_str, NULL);
     madi_obj_set_cfunc_madi(str, "uc!", ucB_str, NULL);
     madi_obj_set_cfunc_madi(str, "++=", madi_str_add_char, ch, NULL);
-    madi_obj_set_cfunc_cvoid(str, "set!", madi_str_set_at_char, num, ch, NULL);
-    madi_obj_set_cfunc_cvoid(str, "set!", madi_str_set_range_str, num, num, str, NULL);
+    madi_obj_set_cfunc_cvoid(str, "set!", madi_str_set, num, ch, NULL);
+    madi_obj_set_cfunc_cvoid(str, "set!", madi_str_set_range, num, num, str, NULL);
 
     // info
     madi_obj_set_cfunc_creturn(str, "at", madi_str_at, num, NULL);
@@ -246,9 +248,9 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(str, "_split", split_str_str, str, NULL);
     madi_obj_set_cfunc_madi(str, "bytes", bytes_str, NULL);
     madi_obj_set_cfunc_madi(str, "from_bytes", from_bytes_str_list, vm->t_list, NULL);
-    madi_obj_set_cfunc_creturn(str, "find", madi_str_find_char_starting, ch, num, NULL);
-    madi_obj_set_cfunc_creturn(str, "find", madi_str_find_charset_starting, charset, num, NULL);
-    madi_obj_set_cfunc_creturn(str, "find", madi_str_find_str_starting, str, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "find", madi_str_find_char, ch, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "find", madi_str_find_charset, charset, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "find", madi_str_find, str, num, NULL);
     madi_obj_set_cfunc_creturn(str, "toCharacterSet", madi_str_to_charset, NULL);
     madi_obj_set_cfunc_creturn(str, "toInteger", madi_str_to_int, NULL);
     madi_obj_set_cfunc_creturn(str, "toNumber", madi_str_to_num, NULL);

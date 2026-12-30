@@ -46,16 +46,18 @@ A C function that Madi can call gets the object and a scope with the arguments:
 ```c
 static void add_extex(madi_obj_t *self, madi_scope_t *local) {
     ...
-    RETURN(madi_num_new(VM, sum));
+    MADI_RETURN(madi_num_new(MADI_VM, sum));
 }
 ```
 
 | Macro or function | What it does |
 | --- | --- |
-| `ARG(0)` | The first argument. Its type has been checked already |
-| `RETURN(value)` | Returns a value |
-| `VM`, `NIL`, `TRUE`, `FALSE` | |
-| `madi_vm_raise_cstr(VM, "...")` | Raises an error. It doesn't return |
+| `MADI_ARG(0)` | The first argument. Its type has been checked already |
+| `MADI_RETURN(value)` | Returns a value |
+| `MADI_VM`, `MADI_NIL`, `MADI_TRUE`, `MADI_FALSE` | |
+| `MADI_STR(object)`, `MADI_LIST(object)` and so on | Says which type an object is, without checking it |
+| `MADI_STR_TO_CSTR(value)`, `MADI_NUM_TO_DOUBLE(value)` | Turns a value into one for C |
+| `madi_vm_raise_cstr(MADI_VM, "...")` | Raises an error. It doesn't return |
 | `madi_obj_alloc_type(parent, size)` | Makes a new type |
 | `madi_obj_set_cfunc_madi(type, "name", function, argument types..., NULL)` | Adds a method. Using the same name again adds a case |
 | `madi_obj_set_cfunc_result(type, result, "name"..., NULL)` | Says what the methods with these names give, for [`madi check`](check.md). A debug build stops if it isn't true |

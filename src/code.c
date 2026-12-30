@@ -3,7 +3,7 @@
 #define CODE(v) (MADI_CODE(v))
 
 // ext map - types
-static MADI_OBJ_DEFMARKFUNC(mark_code) {
+static MADI_OBJ_DEF_MARK_FUNC(mark_code) {
     mark(MADI_OBJ(CODE(self)->kind));
     mark(MADI_OBJ(CODE(self)->line));
     mark(CODE(self)->on);
@@ -24,7 +24,7 @@ void madi_code_type_init(madi_vm_t *vm) {
 
 // new
 static madi_code_t *new_code(madi_instr_t *from, const char *kind) {
-    madi_vm_t *vm = MADI_VM(from);
+    madi_vm_t *vm = MADI_VM_OF(from);
     madi_code_t *self = CODE(madi_obj_alloc(vm->t_code));
 
     self->kind = madi_str_new_from_cstr(vm, kind);
@@ -35,16 +35,17 @@ static madi_code_t *new_code(madi_instr_t *from, const char *kind) {
 static madi_list_t *read_all(madi_vm_t *vm, madi_instr_t *instr);
 
 static madi_list_t *read_args(madi_instr_t *apply) {
-    return read_all(MADI_VM(apply), MADI_INSTR(apply->v));
+    return read_all(MADI_VM_OF(apply), MADI_INSTR(apply->v));
 }
 
 static madi_code_t *new_call(madi_instr_t *instr, const char *kind, madi_obj_t *on) {
     madi_code_t *self = new_code(instr, kind);
 
     self->on = on;
-    self->name = MADI_STRING(instr->v);
+    self->name = MADI_STR(instr->v);
 
-    if (CHKOPT(instr->opts, MADI_INSTROHASMSGARGS) && instr->next != NULL && instr->next->type == MADI_INSTRTYPE_APPLY)
+    if (MADI_HAS_OPTION(instr->opts, MADI_INSTR_HAS_MSG_ARGS) && instr->next != NULL &&
+        instr->next->type == MADI_INSTR_TYPE_APPLY)
         self->args = read_args(instr->next);
 
     return self;
@@ -60,47 +61,47 @@ static madi_list_t *read_all(madi_vm_t *vm, madi_instr_t *instr) {
         bool is_start = true;
 
         switch (instr->type) {
-        case MADI_INSTRTYPE_NUMBER:
+        case MADI_INSTR_TYPE_NUM:
             code = new_code(instr, "number");
             code->value = instr->v;
             break;
-        case MADI_INSTRTYPE_STRING:
+        case MADI_INSTR_TYPE_STR:
             code = new_code(instr, "text");
             code->value = instr->v;
             break;
-        case MADI_INSTRTYPE_CHAR:
+        case MADI_INSTR_TYPE_CHAR:
             code = new_code(instr, "character");
             code->value = instr->v;
             break;
-        case MADI_INSTRTYPE_LIST:
+        case MADI_INSTR_TYPE_LIST:
             code = new_code(instr, "list");
             code->args = read_args(instr);
             break;
-        case MADI_INSTRTYPE_FUNC:
+        case MADI_INSTR_TYPE_FUNC:
             code = new_code(instr, "function");
             code->func = MADI_LFUNC(instr->v);
-            code->params = read_all(vm, MADI_LFUNC(instr->v)->cf.sigdef);
+            code->params = read_all(vm, MADI_LFUNC(instr->v)->cf.sig_def);
             code->body = read_all(vm, MADI_LFUNC(instr->v)->first);
-            code->result = vec_ptr_get(VEC(read_all(vm, MADI_LFUNC(instr->v)->cf.resultdef)), 0);
+            code->result = vec_ptr_get(MADI_SEQ_DATA(read_all(vm, MADI_LFUNC(instr->v)->cf.result_def)), 0);
             code->word = instr->word;
             break;
-        case MADI_INSTRTYPE_SCOPEMSG:
-            code = new_call(instr, CHKOPT(instr->opts, MADI_INSTROISGET) ? "get" : "bare", NULL);
+        case MADI_INSTR_TYPE_SCOPE_MSG:
+            code = new_call(instr, MADI_HAS_OPTION(instr->opts, MADI_INSTR_IS_GET) ? "get" : "bare", NULL);
             break;
-        case MADI_INSTRTYPE_SELFMSG:
+        case MADI_INSTR_TYPE_SELF_MSG:
             code = new_call(instr, "self", NULL);
             break;
-        case MADI_INSTRTYPE_APPLYMSG:
+        case MADI_INSTR_TYPE_APPLY_MSG:
             code = new_call(instr, "dot", MADI_OBJ(last));
             is_start = false;
             break;
-        case MADI_INSTRTYPE_SLOTMSG:
+        case MADI_INSTR_TYPE_SLOT_MSG:
             code = new_call(instr, "slot", MADI_OBJ(last));
             is_start = false;
             break;
-        case MADI_INSTRTYPE_APPLY:
+        case MADI_INSTR_TYPE_APPLY:
             // The arguments of a call were read with it
-            if (instr->prev != NULL && CHKOPT(instr->prev->opts, MADI_INSTROHASMSGARGS))
+            if (instr->prev != NULL && MADI_HAS_OPTION(instr->prev->opts, MADI_INSTR_HAS_MSG_ARGS))
                 continue;
 
             code = new_code(instr, "value");
@@ -112,11 +113,11 @@ static madi_list_t *read_all(madi_vm_t *vm, madi_instr_t *instr) {
             continue;
         }
 
-        if (is_start || VEC_COUNT(VEC(result)) == 0)
-            vec_ptr_push(VEC(result), MADI_OBJ(code));
+        if (is_start || VEC_COUNT(MADI_SEQ_DATA(result)) == 0)
+            vec_ptr_push(MADI_SEQ_DATA(result), MADI_OBJ(code));
 
         else
-            vec_ptr_set(VEC(result), -1, MADI_OBJ(code));
+            vec_ptr_set(MADI_SEQ_DATA(result), -1, MADI_OBJ(code));
 
         last = code;
     }
@@ -140,11 +141,11 @@ static madi_list_t *read_parts(madi_vm_t *vm, madi_parser_t *parser, const madi_
 // Gives a list with what was read, the line of the first mistake in how it's written, and what that is. Unlike parse
 // this doesn't stop with an error, since it's for programs that look at other programs
 static void read_text(madi_obj_t *self, madi_scope_t *local, read_t *read) {
-    madi_vm_t *vm = VM;
+    madi_vm_t *vm = MADI_VM;
     madi_parser_t *parser = madi_parser_new(vm);
     madi_list_t *result = madi_list_new(vm);
-    struct madi_rsrcchain rsrc = {.isstr = true, .rsrc = madi_str_new_from_cstr(vm, "(read)"), .prev = vm->rsrc};
-    struct madi_rescue rescue = {.prev = vm->rescue, .rsrc = vm->rsrc, .scope = vm->currscope};
+    struct madi_rsrc_chain rsrc = {.is_str = true, .rsrc = madi_str_new_from_cstr(vm, "(read)"), .prev = vm->rsrc};
+    struct madi_rescue rescue = {.prev = vm->rescue, .rsrc = vm->rsrc, .scope = vm->current_scope};
 
     // Says itself where it stopped
     parser->is_lenient = true;
@@ -155,30 +156,34 @@ static void read_text(madi_obj_t *self, madi_scope_t *local, read_t *read) {
     vm->rsrc = &rsrc;
 
     if (setjmp(rescue.buf)) {
-        vec_ptr_push(VEC(result), MADI_OBJ(madi_list_new(vm)));
-        vec_ptr_push(VEC(result), MADI_OBJ(madi_num_new_from_int(vm, parser->line)));
-        vec_ptr_push(VEC(result), madi_obj_get_value_by_cstr(vm->lasterr, "message"));
+        vec_ptr_push(MADI_SEQ_DATA(result), MADI_OBJ(madi_list_new(vm)));
+        vec_ptr_push(MADI_SEQ_DATA(result), MADI_OBJ(madi_num_new_from_int(vm, parser->line)));
+        vec_ptr_push(MADI_SEQ_DATA(result), madi_obj_get_value_by_cstr(vm->last_err, "message"));
 
     } else {
-        madi_list_t *all = read(vm, parser, MADI_STRING(ARG(0)));
+        madi_list_t *all = read(vm, parser, MADI_STR(MADI_ARG(0)));
         madi_str_t *rest = madi_parser_get_rest(parser);
 
-        vec_ptr_push(VEC(result), MADI_OBJ(all));
-        vec_ptr_push(VEC(result), MADI_OBJ(madi_num_new_from_int(vm, parser->line)));
-        vec_ptr_push(VEC(result), rest != NULL ? MADI_OBJ(rest) : NIL);
+        vec_ptr_push(MADI_SEQ_DATA(result), MADI_OBJ(all));
+        vec_ptr_push(MADI_SEQ_DATA(result), MADI_OBJ(madi_num_new_from_int(vm, parser->line)));
+        vec_ptr_push(MADI_SEQ_DATA(result), rest != NULL ? MADI_OBJ(rest) : MADI_NIL);
     }
 
     vm->rescue = rescue.prev;
     vm->rsrc = rsrc.prev;
-    RETURN(result);
+    MADI_RETURN(result);
 }
 
 // Whether the function gives True for the values. It only sees the names in the scope
 static void try_code_scope_list_num(madi_obj_t *self, madi_scope_t *local) {
-    if (CODE(self)->func == NULL || MADI_OBJ(ARG(0)) == VM->t_scope)
-        madi_vm_raise_cstr(VM, "Only a function can run, and it needs a scope");
+    if (CODE(self)->func == NULL || MADI_OBJ(MADI_ARG(0)) == MADI_VM->t_scope)
+        madi_vm_raise_cstr(MADI_VM, "Only a function can run, and it needs a scope");
 
-    RETURN(madi_check_try(CODE(self)->func, MADI_SCOPE(ARG(0)), VEC(ARG(1)), CNUMBER(ARG(2))) ? TRUE : FALSE);
+    MADI_RETURN(
+        madi_check_try(
+            CODE(self)->func, MADI_SCOPE(MADI_ARG(0)), MADI_SEQ_DATA(MADI_ARG(1)), MADI_NUM_TO_DOUBLE(MADI_ARG(2)))
+            ? MADI_TRUE
+            : MADI_FALSE);
 }
 
 static void read_link_str(madi_obj_t *self, madi_scope_t *local) {
@@ -192,67 +197,67 @@ static void read_parts_str(madi_obj_t *self, madi_scope_t *local) {
 
 // Gives the names from needs(Web, File) as a list, or NULL if the code is something else
 madi_list_t *madi_code_read_needs(madi_instr_t *first) {
-    madi_vm_t *vm = MADI_VM(first);
+    madi_vm_t *vm = MADI_VM_OF(first);
 
-    if (first->type != MADI_INSTRTYPE_SCOPEMSG || vec_str_cmp_cstr(VEC(first->v), "needs") != 0 ||
-        !CHKOPT(first->opts, MADI_INSTROHASMSGARGS) || first->next == NULL ||
-        first->next->type != MADI_INSTRTYPE_APPLY || first->next->next == NULL ||
-        first->next->next->type != MADI_INSTRTYPE_MORE)
+    if (first->type != MADI_INSTR_TYPE_SCOPE_MSG || vec_str_cmp_cstr(MADI_SEQ_DATA(first->v), "needs") != 0 ||
+        !MADI_HAS_OPTION(first->opts, MADI_INSTR_HAS_MSG_ARGS) || first->next == NULL ||
+        first->next->type != MADI_INSTR_TYPE_APPLY || first->next->next == NULL ||
+        first->next->next->type != MADI_INSTR_TYPE_MORE)
         return NULL;
 
     madi_list_t *names = madi_list_new(vm);
 
-    VEC_EACH_PTR(VEC(read_args(first->next)), i, arg, {
-        if (vec_str_cmp_cstr(VEC(CODE(arg)->kind), "bare") != 0 || CODE(arg)->args != NULL) {
-            vm->currinstr = first;
+    VEC_EACH_PTR(MADI_SEQ_DATA(read_args(first->next)), i, arg, {
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(CODE(arg)->kind), "bare") != 0 || CODE(arg)->args != NULL) {
+            vm->current_instr = first;
             madi_vm_raise_cstr(vm, "needs takes the names of what a file uses, as in needs(Web, File)");
         }
 
-        vec_ptr_push(VEC(names), madi_obj_clone(MADI_OBJ(CODE(arg)->name)));
+        vec_ptr_push(MADI_SEQ_DATA(names), madi_obj_clone(MADI_OBJ(CODE(arg)->name)));
     });
     return names;
 }
 
 // Only reads the first statement of a file, to know what it needs before it runs
 static void needs_link_str(madi_obj_t *self, madi_scope_t *local) {
-    madi_vm_t *vm = VM;
-    FILE *stream = fopen(CSTRING(ARG(0)), "r");
+    madi_vm_t *vm = MADI_VM;
+    FILE *stream = fopen(MADI_STR_TO_CSTR(MADI_ARG(0)), "r");
 
     if (stream == NULL)
-        madi_vm_raise_cstr(vm, "Cannot open file named %s", ARG(0));
+        madi_vm_raise_cstr(vm, "Cannot open file named %s", MADI_ARG(0));
 
     vec_t *text = vec_str_alloc_from_file(stream);
 
     fclose(stream);
 
     if (text == NULL)
-        madi_vm_raise_cstr(vm, "Cannot read from file named %s", ARG(0));
+        madi_vm_raise_cstr(vm, "Cannot read from file named %s", MADI_ARG(0));
 
     madi_parser_t *parser = madi_parser_new(vm);
     madi_str_t *code = madi_str_new_from_read(vm, text);
-    struct madi_rsrcchain rsrc = {.isstr = false, .rsrc = MADI_STRING(ARG(0)), .prev = vm->rsrc};
+    struct madi_rsrc_chain rsrc = {.is_str = false, .rsrc = MADI_STR(MADI_ARG(0)), .prev = vm->rsrc};
 
     madi_scope_stack_push(local, MADI_OBJ(parser));
     madi_scope_stack_push(local, MADI_OBJ(code));
     vm->rsrc = &rsrc;
 
     // Where a mistake in there is
-    vm->currinstr = madi_parser_parse(parser, code);
+    vm->current_instr = madi_parser_parse(parser, code);
 
-    madi_instr_t *first = madi_parser_getmore(parser);
+    madi_instr_t *first = madi_parser_get_more(parser);
     madi_list_t *names = first != NULL ? madi_code_read_needs(first) : NULL;
 
     vm->rsrc = rsrc.prev;
-    RETURN(names != NULL ? names : madi_list_new(vm));
+    MADI_RETURN(names != NULL ? names : madi_list_new(vm));
 }
 
 void madi_code_lib_init(madi_vm_t *vm) {
     madi_obj_t *code = vm->t_code;
 
-    madi_obj_set_cfunc_madi(vm->t_link, "_read", read_link_str, vm->t_str, NULL);
-    madi_obj_set_cfunc_madi(vm->t_link, "_needs", needs_link_str, vm->t_str, NULL);
-    madi_obj_set_cfunc_madi(vm->t_link, "_parts", read_parts_str, vm->t_str, NULL);
-    madi_object_set(vm->t_link, "Code", code);
+    madi_obj_set_cfunc_madi(vm->t_madi, "_read", read_link_str, vm->t_str, NULL);
+    madi_obj_set_cfunc_madi(vm->t_madi, "_needs", needs_link_str, vm->t_str, NULL);
+    madi_obj_set_cfunc_madi(vm->t_madi, "_parts", read_parts_str, vm->t_str, NULL);
+    madi_obj_set_by_cstr(vm->t_madi, "Code", code);
     madi_obj_set_cfunc_madi(code, "_try", try_code_scope_list_num, vm->t_scope, vm->t_list, vm->t_int, NULL);
     madi_obj_set_cfield(code, "kind", vm->t_str, offsetof(madi_code_t, kind));
     madi_obj_set_cfield(code, "line", vm->t_int, offsetof(madi_code_t, line));

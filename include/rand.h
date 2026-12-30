@@ -1,5 +1,5 @@
-#ifndef MADI_RANDOM_H
-#define MADI_RANDOM_H
+#ifndef MADI_RAND_H
+#define MADI_RAND_H
 #include "types.h"
 
 // type
@@ -7,7 +7,7 @@ struct madi_rand {
     struct madi_common o;
     madi_num_t *seed;
     int mti;
-    unsigned long mt[MADI_RANDOM_N];
+    unsigned long mt[MADI_RAND_N];
 };
 
 // ext map

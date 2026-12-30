@@ -36,7 +36,7 @@ RECEIVERS = {
     "gfunc": ["({ x | x } + { x, y | y })", "GenericFunction.new"],
     "gl": ["'abc'", "[1, 2]", "Vector.new.insert!(0, 3).insert!(1, -5)"],
     "json": ["JSON"],
-    "link": ["Madi"],
+    "madi": ["Madi"],
     "list": ["[1, 2, 3]", "[]"],
     "map": ["Map.new", "Map.new([[1, 2]])"],
     "mirror": ["Mirror.of(SCOPE)", "Mirror"],

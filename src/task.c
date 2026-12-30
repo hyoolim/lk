@@ -7,11 +7,11 @@
 #define TASKS (&vm->tasks)
 #define READY (&vm->ready)
 
-static MADI_OBJ_DEFMARKFUNC(mark_task) {
+static MADI_OBJ_DEF_MARK_FUNC(mark_task) {
     mark(MADI_OBJ(TASK->scope));
     mark(MADI_OBJ(TASK->args));
     mark(MADI_OBJ(TASK->owner));
-    mark(MADI_OBJ(TASK->errscope));
+    mark(MADI_OBJ(TASK->err_scope));
     mark(MADI_OBJ(TASK->waits_for));
     mark(TASK->value);
     mark(TASK->check);
@@ -20,7 +20,7 @@ static MADI_OBJ_DEFMARKFUNC(mark_task) {
 
     // Those that wait for it can still go on
     if (TASK->is_awaited) {
-        madi_vm_t *vm = VM;
+        madi_vm_t *vm = MADI_VM;
         VEC_EACH_PTR(TASKS, i, v, if (MADI_TASK(v)->waits_for == TASK) mark(MADI_OBJ(v)));
     }
 }
@@ -50,7 +50,7 @@ void madi_task_mark_all(madi_vm_t *vm, void (*mark)(madi_obj_t *)) {
 }
 
 void madi_task_mark_started(madi_scope_t *owner, void (*mark)(madi_obj_t *)) {
-    madi_vm_t *vm = MADI_VM(owner);
+    madi_vm_t *vm = MADI_VM_OF(owner);
     VEC_EACH_PTR(TASKS, i, v, if (MADI_TASK(v)->owner == owner) mark(MADI_OBJ(v)));
 }
 
@@ -137,8 +137,8 @@ static madi_scope_t *go_on(madi_vm_t *vm, madi_task_t *t) {
 
     vm->switches++;
     vm->task = t;
-    vm->currscope = scope;
-    vm->currinstr = scope->current;
+    vm->current_scope = scope;
+    vm->current_instr = scope->current;
     t->waits_for = NULL;
     t->args = NULL;
     t->check = NULL;
@@ -159,15 +159,15 @@ static madi_scope_t *go_on(madi_vm_t *vm, madi_task_t *t) {
 
     if (on->state == MADI_TASK_FAILED) {
         drop(TASKS, on);
-        madi_vm_raise_from(vm, on->value, on->errscope);
+        madi_vm_raise_from(vm, on->value, on->err_scope);
     }
 
     if (check != NULL && on->value != vm->t_nil && !madi_check_fits(on->value, check))
         madi_vm_raise_cstr(vm, "%s", madi_check_explain(vm, t->name, "", NULL, check, on->value));
 
     // The variable that it was read from, see madi_task_pause_read
-    if (check != NULL && MADI_OBJ_ISLIMIT(check)) {
-        struct madi_slot *slot = madi_obj_getslot(scope->last_read.owner, scope->last_read.key);
+    if (check != NULL && MADI_OBJ_IS_LIMIT(check)) {
+        struct madi_slot *slot = madi_obj_get_slot(scope->last_read.owner, scope->last_read.key);
 
         if (slot != NULL)
             madi_obj_keep_type(scope->last_read.owner, slot, on->value);
@@ -218,8 +218,8 @@ static madi_scope_t *next(madi_vm_t *vm) {
 
         if (t->is_main && t->loop == vm->rescue && t->state == MADI_TASK_PENDING) {
             vm->task = t;
-            vm->currscope = t->scope;
-            vm->currinstr = t->scope->current;
+            vm->current_scope = t->scope;
+            vm->current_instr = t->scope->current;
             t->waits_for = NULL;
             t->args = NULL;
             t->is_ending = false;
@@ -247,7 +247,7 @@ madi_obj_t *madi_task_to_func(madi_vm_t *vm, madi_task_t *t) {
 }
 
 madi_task_t *madi_task_of(madi_obj_t *v) {
-    if (!MADI_OBJ_ISCFUNC(v) || MADI_FUNC(v)->cf.bound == NULL || !MADI_OBJ_ISTASK(MADI_FUNC(v)->cf.bound))
+    if (!MADI_OBJ_IS_CFUNC(v) || MADI_FUNC(v)->cf.bound == NULL || !MADI_OBJ_IS_TASK(MADI_FUNC(v)->cf.bound))
         return NULL;
 
     return MADI_TASK(MADI_FUNC(v)->cf.bound);
@@ -271,23 +271,24 @@ static madi_task_t *find_inside(madi_obj_t *v, int depth, int *left) {
     if ((found = madi_task_of(v)) != NULL)
         return found->state == MADI_TASK_DONE ? find_inside(found->value, depth + 1, left) : found;
 
-    vm = MADI_VM(v);
-    *left -= MADI_OBJ_ISTYPE(v, vm->t_list) || MADI_OBJ_ISTYPE(v, vm->t_map) || MADI_OBJ_ISINSTANCE(v);
+    vm = MADI_VM_OF(v);
+    *left -= MADI_OBJ_IS_TYPE(v, vm->t_list) || MADI_OBJ_IS_TYPE(v, vm->t_map) || MADI_OBJ_IS_INSTANCE(v);
 
-    if (MADI_OBJ_ISTYPE(v, vm->t_list) && VEC_ISINIT(VEC(v))) {
-        VEC_EACH_PTR(VEC(v), i, one, if ((found = find_inside(MADI_OBJ(one), depth + 1, left)) != NULL) return found;);
+    if (MADI_OBJ_IS_TYPE(v, vm->t_list) && VEC_IS_INIT(MADI_SEQ_DATA(v))) {
+        VEC_EACH_PTR(
+            MADI_SEQ_DATA(v), i, one, if ((found = find_inside(MADI_OBJ(one), depth + 1, left)) != NULL) return found;);
 
-    } else if (MADI_OBJ_ISTYPE(v, vm->t_map)) {
-        HT_EACH(QPHASH(v), i, {
+    } else if (MADI_OBJ_IS_TYPE(v, vm->t_map)) {
+        HT_EACH(MADI_MAP_DATA(v), i, {
             if ((found = find_inside(HT_ITEM_VALUE(madi_obj_t *, i), depth + 1, left)) != NULL)
                 return found;
         });
 
-    } else if (MADI_OBJ_ISINSTANCE(v)) {
+    } else if (MADI_OBJ_IS_INSTANCE(v)) {
         struct madi_shape *shape = MADI_RECORD(madi_obj_parent(v))->shape;
 
         for (int i = 0; i < shape->field_count; i++) {
-            struct madi_slot *slot = madi_obj_getslot(v, MADI_OBJ(shape->fields[i].name));
+            struct madi_slot *slot = madi_obj_get_slot(v, MADI_OBJ(shape->fields[i].name));
 
             if (slot != NULL && (found = find_inside(madi_obj_get_value_from_slot(v, slot), depth + 1, left)) != NULL)
                 return found;
@@ -340,7 +341,7 @@ madi_task_pause_read(madi_vm_t *vm, madi_scope_t *self, madi_obj_t *check, madi_
 static madi_scope_t *find_owner(madi_scope_t *self) {
     madi_scope_t *f = self->scope;
 
-    while (f != NULL && f->func != NULL && !CHKOPT(MADI_FUNC(f->func)->cf.opts, MADI_FUNCOASSIGNED))
+    while (f != NULL && f->func != NULL && !MADI_HAS_OPTION(MADI_FUNC(f->func)->cf.opts, MADI_FUNC_IS_ASSIGNED))
         f = f->parent;
 
     return f == NULL || f->is_finished ? NULL : f;
@@ -353,17 +354,17 @@ static madi_task_t *start(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args,
     // What the call returns to, which has nothing to run
     madi_scope_t *base = MADI_SCOPE(madi_obj_alloc(vm->t_scope));
 
-    base->type = MADI_SCOPETYPE_RETURN;
+    base->type = MADI_SCOPE_TYPE_RETURN;
     base->scope = base;
     base->receiver = MADI_OBJ(base);
     base->caller = self;
     madi_scope_stay_in(base, self);
     base->current = self->current;
     base->world = self->world;
-    args->caller = args->returnto = base;
+    args->caller = args->return_to = base;
 
     // The next call would use it again otherwise
-    for (madi_scope_t *s = self; s != NULL; s = s->returnto) {
+    for (madi_scope_t *s = self; s != NULL; s = s->return_to) {
         if (s->child == args)
             s->child = NULL;
     }
@@ -408,8 +409,8 @@ madi_scope_t *madi_task_end(madi_vm_t *vm, madi_scope_t *ended) {
 
 madi_scope_t *madi_task_fail(madi_vm_t *vm) {
     vm->task->scope = NULL;
-    vm->task->errscope = vm->errscope;
-    settle(vm, vm->task, MADI_TASK_FAILED, vm->lasterr);
+    vm->task->err_scope = vm->err_scope;
+    settle(vm, vm->task, MADI_TASK_FAILED, vm->last_err);
     return next(vm);
 }
 
@@ -436,7 +437,7 @@ static void cancel(madi_vm_t *vm, madi_task_t *t) {
     t->scope = NULL;
     settle(vm, t, MADI_TASK_CANCELLED, NULL);
 
-    for (; scope != NULL; scope = scope->returnto)
+    for (; scope != NULL; scope = scope->return_to)
         madi_task_cancel_started(vm, scope);
 }
 
@@ -479,8 +480,8 @@ madi_scope_t *madi_task_wait_for_started(madi_vm_t *vm, madi_scope_t *ended) {
 
         if (t->state == MADI_TASK_FAILED) {
             drop(TASKS, t);
-            vm->currscope = ended;
-            madi_vm_raise_from(vm, t->value, t->errscope);
+            vm->current_scope = ended;
+            madi_vm_raise_from(vm, t->value, t->err_scope);
         }
 
         if (t->state == MADI_TASK_PENDING && left == NULL)
@@ -504,16 +505,16 @@ madi_scope_t *madi_task_wait_for_started(madi_vm_t *vm, madi_scope_t *ended) {
 // ext map - funcs
 static void wait_task(madi_obj_t *self, madi_scope_t *local) {
     if (TASK->state == MADI_TASK_DONE)
-        RETURN(TASK->value);
+        MADI_RETURN(TASK->value);
 
-    VM->wait_on = TASK;
+    MADI_VM->wait_on = TASK;
 }
 
 static madi_obj_t *check_started(madi_obj_t *self) {
     madi_task_t *t = madi_task_of(self);
 
     if (t == NULL)
-        madi_vm_raise_cstr(VM, "Only a call that was started with ~ has that");
+        madi_vm_raise_cstr(MADI_VM, "Only a call that was started with ~ has that");
 
     return MADI_OBJ(t);
 }
@@ -521,32 +522,32 @@ static madi_obj_t *check_started(madi_obj_t *self) {
 static void cancel_f(madi_obj_t *self, madi_scope_t *local) {
     madi_task_t *t = MADI_TASK(check_started(self));
 
-    if (t == VM->task || t->is_main)
-        madi_vm_raise_cstr(VM, "Cannot cancel the call that's running");
+    if (t == MADI_VM->task || t->is_main)
+        madi_vm_raise_cstr(MADI_VM, "Cannot cancel the call that's running");
 
-    cancel(VM, t);
-    RETURN(self);
+    cancel(MADI_VM, t);
+    MADI_RETURN(self);
 }
 
 static void doneP_f(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(MADI_TASK(check_started(self))->state != MADI_TASK_PENDING ? VM->t_true : VM->t_false);
+    MADI_RETURN(MADI_TASK(check_started(self))->state != MADI_TASK_PENDING ? MADI_VM->t_true : MADI_VM->t_false);
 }
 
 static void finish_task_obj(madi_obj_t *self, madi_scope_t *local) {
     if (TASK->state == MADI_TASK_PENDING)
-        settle(VM, TASK, MADI_TASK_DONE, ARG(0));
+        settle(MADI_VM, TASK, MADI_TASK_DONE, MADI_ARG(0));
 
-    RETURN(self);
+    MADI_RETURN(self);
 }
 
 // Goes on with one call of the group, and gives True. Without one that can go on, gives False
 static void run_vm_obj(madi_obj_t *self, madi_scope_t *local) {
-    madi_vm_t *vm = VM;
+    madi_vm_t *vm = MADI_VM;
 
     for (int i = 0; i < VEC_COUNT(READY); i++) {
         madi_task_t *t = MADI_TASK(vec_ptr_get(READY, i));
 
-        if (t->group != ARG(0) || !can_run(vm, t))
+        if (t->group != MADI_ARG(0) || !can_run(vm, t))
             continue;
 
         // Right behind it, so that nothing else gets in between
@@ -564,22 +565,22 @@ static void run_vm_obj(madi_obj_t *self, madi_scope_t *local) {
     for (int i = 0; i < VEC_COUNT(TASKS); i++) {
         madi_task_t *t = MADI_TASK(vec_ptr_get(TASKS, i));
 
-        if (t->state == MADI_TASK_FAILED && t->owner == NULL && t->group == ARG(0)) {
+        if (t->state == MADI_TASK_FAILED && t->owner == NULL && t->group == MADI_ARG(0)) {
             drop(TASKS, t);
-            madi_vm_raise_from(vm, t->value, t->errscope);
+            madi_vm_raise_from(vm, t->value, t->err_scope);
         }
     }
 
-    RETURN(vm->t_false);
+    MADI_RETURN(vm->t_false);
 }
 
 // Starts a function that nobody waits for, in the group
 static void start_in_vm_obj_f(madi_obj_t *self, madi_scope_t *local) {
-    madi_vm_t *vm = VM;
-    madi_lfunc_t *code = madi_func_check_link(ARG(1));
+    madi_vm_t *vm = MADI_VM;
+    madi_lfunc_t *code = madi_func_check_madi_code(MADI_ARG(1));
     madi_scope_t *caller = local->caller, *args = madi_scope_new(vm);
 
-    args->type = MADI_SCOPETYPE_RETURN;
+    args->type = MADI_SCOPE_TYPE_RETURN;
     args->scope = args;
     args->func = MADI_OBJ(code);
     args->receiver = MADI_OBJ(args);
@@ -590,7 +591,7 @@ static void start_in_vm_obj_f(madi_obj_t *self, madi_scope_t *local) {
     args->result = code->cf.result;
     madi_scope_enter(args, code->scope, MADI_FUNC(code));
 
-    madi_task_t *t = start(vm, caller, args, ARG(0));
+    madi_task_t *t = start(vm, caller, args, MADI_ARG(0));
 
     t->scope = args;
     vec_ptr_insert(READY, 0, t);
@@ -598,20 +599,20 @@ static void start_in_vm_obj_f(madi_obj_t *self, madi_scope_t *local) {
 }
 
 static void new_later_vm(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(new_task(VM));
+    MADI_RETURN(new_task(MADI_VM));
 }
 
 // Like the one before, but it's there by itself after a while
 static void new_timer_vm_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_task_new_timer(VM, fmin(fmax(CNUMBER(ARG(0)), 0), INT32_MAX)));
+    MADI_RETURN(madi_task_new_timer(MADI_VM, fmin(fmax(MADI_NUM_TO_DOUBLE(MADI_ARG(0)), 0), INT32_MAX)));
 }
 
 // The call belongs to the function that asks, as if that had started it
 static void take_over_vm_obj_str(madi_obj_t *self, madi_scope_t *local) {
-    madi_task_t *t = madi_task_of(ARG(0));
+    madi_task_t *t = madi_task_of(MADI_ARG(0));
 
     if (t == NULL)
-        madi_vm_raise_cstr(VM, "%s needs a call that was started with ~, as in ~load()", ARG(1));
+        madi_vm_raise_cstr(MADI_VM, "%s needs a call that was started with ~, as in ~load()", MADI_ARG(1));
 
     t->owner = find_owner(local->caller);
 
@@ -620,7 +621,7 @@ static void take_over_vm_obj_str(madi_obj_t *self, madi_scope_t *local) {
         madi_obj_add_ref(MADI_OBJ(t), MADI_OBJ(t->owner));
     }
 
-    RETURN(ARG(0));
+    MADI_RETURN(MADI_ARG(0));
 }
 
 void madi_task_lib_init(madi_vm_t *vm) {

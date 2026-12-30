@@ -13,19 +13,19 @@ struct madi_view {
     madi_obj_t *native_parent;
     vec_t *ancestors;
     unsigned int ancestors_version; // Outdated when behind madi_vm.parents_version
-    madi_viewallocfunc_t *alloc_func;
-    madi_viewmarkfunc_t *mark_func;
-    madi_viewfreefunc_t *free_func;
+    madi_view_alloc_func_t *alloc_func;
+    madi_view_mark_func_t *mark_func;
+    madi_view_free_func_t *free_func;
 };
-enum madi_viewkind {
-    MADI_VIEWKIND_SCOPE = 1 << 0,
-    MADI_VIEWKIND_FUNC = 1 << 1,
-    MADI_VIEWKIND_CFUNC = 1 << 2,
-    MADI_VIEWKIND_GFUNC = 1 << 3,
-    MADI_VIEWKIND_LFUNC = 1 << 4,
-    MADI_VIEWKIND_INSTR = 1 << 5,
-    MADI_VIEWKIND_RECORD = 1 << 6,
-    MADI_VIEWKIND_LIMIT = 1 << 7
+enum madi_view_kind {
+    MADI_VIEW_KIND_SCOPE = 1 << 0,
+    MADI_VIEW_KIND_FUNC = 1 << 1,
+    MADI_VIEW_KIND_CFUNC = 1 << 2,
+    MADI_VIEW_KIND_GFUNC = 1 << 3,
+    MADI_VIEW_KIND_LFUNC = 1 << 4,
+    MADI_VIEW_KIND_INSTR = 1 << 5,
+    MADI_VIEW_KIND_RECORD = 1 << 6,
+    MADI_VIEW_KIND_LIMIT = 1 << 7
 };
 #define MADI_VIEW(obj) ((madi_view_t *)(obj))
 

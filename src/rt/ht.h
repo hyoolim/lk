@@ -59,15 +59,15 @@ static inline ht_item_t *ht_get_hashed(const ht_t *self, const void *key, uint32
 }
 
 // default hash and keycmp
-int ht_keycmp(const void *self, const void *other);
+int ht_key_cmp(const void *self, const void *other);
 uint32_t ht_hash(const void *key);
 
 // item pointer math
 #define HT_ITEM_ADD(data, item, delta) ((ht_item_t *)((char *)(item) + HT_ITEM_SIZE(data) * (delta)))
 #define HT_ITEM_AT(data, index) HT_ITEM_ADD(data, &(data)->items, index)
 #define HT_ITEM_SIZE(data) (sizeof(ht_item_t) + (data)->value_length)
-#define HT_ITEM_VALUE(type, item) (*(type *)HT_ITEM_VALUEPTR(item))
-#define HT_ITEM_VALUEPTR(item) ((void *)((char *)(item) + sizeof(ht_item_t)))
+#define HT_ITEM_VALUE(type, item) (*(type *)HT_ITEM_VALUE_PTR(item))
+#define HT_ITEM_VALUE_PTR(item) ((void *)((char *)(item) + sizeof(ht_item_t)))
 
 // iterate over all live entries (key != NULL)
 #define HT_EACH(self, item, block) \

@@ -1,5 +1,5 @@
-#ifndef MADI_VECTOR_H
-#define MADI_VECTOR_H
+#ifndef MADI_VEC_H
+#define MADI_VEC_H
 #include "types.h"
 
 // ext map

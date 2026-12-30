@@ -3,14 +3,14 @@
 #include "types.h"
 
 // type
-enum madi_slottype { MADI_SLOTTYPE_LKOBJ, MADI_SLOTTYPE_CFIELDLKOBJ };
-enum madi_slotoption { MADI_SLOTOPTION_READONLY = 1 << 4, MADI_SLOTOPTION_AUTOSEND = 1 << 5 };
+enum madi_slot_type { MADI_SLOT_TYPE_OBJ, MADI_SLOT_TYPE_CFIELD };
+enum madi_slot_option { MADI_SLOT_OPTION_READONLY = 1 << 4, MADI_SLOT_OPTION_AUTOSEND = 1 << 5 };
 struct madi_slot {
-    enum madi_slottype typeandoption;
+    enum madi_slot_type type_and_option;
     madi_obj_t *check;
     union {
-        madi_obj_t *lkobj;
-        size_t coffset;
+        madi_obj_t *obj;
+        size_t field_offset;
     } value;
 };
 

@@ -19,7 +19,7 @@ static void add_cstr(struct show *self, const char *s) {
 }
 
 static void add_str(struct show *self, madi_obj_t *s) {
-    vec_concat(self->text, VEC(s));
+    vec_concat(self->text, MADI_SEQ_DATA(s));
 }
 
 // Without what has a parent of its own, like Meters := Number.new, since that can have another toString
@@ -28,7 +28,7 @@ static bool is_plain(madi_obj_t *v, madi_obj_t *type) {
 }
 
 static int compare_str(const void *a, const void *b) {
-    return vec_cmp(VEC(*(madi_obj_t *const *)a), VEC(*(madi_obj_t *const *)b));
+    return vec_cmp(MADI_SEQ_DATA(*(madi_obj_t *const *)a), MADI_SEQ_DATA(*(madi_obj_t *const *)b));
 }
 
 static void sort_strs(vec_t *strs) {
@@ -36,7 +36,7 @@ static void sort_strs(vec_t *strs) {
 }
 
 static bool add_scope(struct show *self, madi_scope_t *scope, int depth) {
-    madi_vm_t *vm = MADI_VM(scope);
+    madi_vm_t *vm = MADI_VM_OF(scope);
     vec_t *names = vec_ptr_alloc();
     bool is_shown = true;
 
@@ -49,8 +49,8 @@ static bool add_scope(struct show *self, madi_scope_t *scope, int depth) {
     add_cstr(self, "{ ");
 
     for (int i = 0; i < VEC_COUNT(names) && is_shown; i++) {
-        madi_obj_t *name = VEC_ATPTR(names, i);
-        struct madi_slot *slot = madi_obj_getslot(MADI_OBJ(scope), name);
+        madi_obj_t *name = VEC_AT_PTR(names, i);
+        struct madi_slot *slot = madi_obj_get_slot(MADI_OBJ(scope), name);
 
         add_cstr(self, i > 0 ? ", " : "");
         add_str(self, name);
@@ -65,8 +65,8 @@ static bool add_scope(struct show *self, madi_scope_t *scope, int depth) {
 }
 
 static bool add_map(struct show *self, madi_obj_t *map, int depth) {
-    madi_vm_t *vm = MADI_VM(map);
-    vec_t *keys = VEC(madi_map_keys(MADI_MAP(map)));
+    madi_vm_t *vm = MADI_VM_OF(map);
+    vec_t *keys = MADI_SEQ_DATA(madi_map_keys(MADI_MAP(map)));
     bool is_text = true;
 
     VEC_EACH_PTR(keys, i, k, is_text = is_text && is_plain(k, vm->t_str));
@@ -77,7 +77,7 @@ static bool add_map(struct show *self, madi_obj_t *map, int depth) {
     add_cstr(self, "{ ");
 
     for (int i = 0; i < VEC_COUNT(keys); i++) {
-        madi_obj_t *key = VEC_ATPTR(keys, i);
+        madi_obj_t *key = VEC_AT_PTR(keys, i);
 
         add_cstr(self, i > 0 ? ", " : "");
 
@@ -98,11 +98,11 @@ static bool add_map(struct show *self, madi_obj_t *map, int depth) {
 }
 
 static bool add_record(struct show *self, madi_obj_t *record, int depth) {
-    madi_vm_t *vm = MADI_VM(record);
+    madi_vm_t *vm = MADI_VM_OF(record);
     madi_obj_t *type = madi_obj_parent(record);
-    struct madi_slot *name = madi_obj_find_slot(type, MADI_OBJ(vm->str_type), false, NULL);
+    struct madi_slot *name = madi_obj_find_slot(type, MADI_OBJ(vm->str_class), false, NULL);
 
-    if (!MADI_OBJ_ISDECLARED(type) || name == NULL)
+    if (!MADI_OBJ_IS_DECLARED(type) || name == NULL)
         return false;
 
     struct madi_shape *shape = MADI_RECORD(type)->shape;
@@ -111,7 +111,7 @@ static bool add_record(struct show *self, madi_obj_t *record, int depth) {
     add_cstr(self, " { ");
 
     for (int i = 0; i < shape->field_count; i++) {
-        struct madi_slot *slot = madi_obj_getslot(record, MADI_OBJ(shape->fields[i].name));
+        struct madi_slot *slot = madi_obj_get_slot(record, MADI_OBJ(shape->fields[i].name));
 
         if (slot == NULL)
             return false;
@@ -130,16 +130,16 @@ static bool add_record(struct show *self, madi_obj_t *record, int depth) {
 
 // Returns false for something that it can't show
 static bool add_value(struct show *self, madi_obj_t *v, int depth) {
-    madi_vm_t *vm = MADI_VM(v);
+    madi_vm_t *vm = MADI_VM_OF(v);
 
     if (depth > MAX_DEPTH) {
         add_cstr(self, "...");
 
-    } else if (MADI_OBJ_ISFUNC(v)) {
+    } else if (MADI_OBJ_IS_FUNC(v)) {
         add_cstr(self, "a function");
         return !self->is_data;
 
-    } else if (MADI_OBJ_ISSCOPE(v)) {
+    } else if (MADI_OBJ_IS_SCOPE(v)) {
         return !self->is_data && v != vm->t_scope && add_scope(self, MADI_SCOPE(v), depth);
 
     } else if (v == vm->t_nil || v == vm->t_true || v == vm->t_false) {
@@ -153,19 +153,19 @@ static bool add_value(struct show *self, madi_obj_t *v, int depth) {
     } else if (is_plain(v, vm->t_int) || is_plain(v, vm->t_float)) {
         char cstr[NUM_CSTR_SIZE];
 
-        num_to_cstr(MADI_NUMBER(v)->data, cstr);
+        num_to_cstr(MADI_NUM(v)->data, cstr);
         add_cstr(self, cstr);
 
     } else if (is_plain(v, vm->t_char)) {
-        text_push(self->text, CHAR(v));
+        text_push(self->text, MADI_CHAR_DATA(v));
 
     } else if (is_plain(v, vm->t_list)) {
         add_cstr(self, "[");
 
-        for (int i = 0; i < VEC_COUNT(VEC(v)); i++) {
+        for (int i = 0; i < VEC_COUNT(MADI_SEQ_DATA(v)); i++) {
             add_cstr(self, i > 0 ? ", " : "");
 
-            if (!add_value(self, VEC_ATPTR(VEC(v), i), depth + 1))
+            if (!add_value(self, VEC_AT_PTR(MADI_SEQ_DATA(v), i), depth + 1))
                 return false;
         }
 
@@ -174,7 +174,7 @@ static bool add_value(struct show *self, madi_obj_t *v, int depth) {
     } else if (is_plain(v, vm->t_map)) {
         return add_map(self, v, depth);
 
-    } else if (MADI_OBJ_ISINSTANCE(v)) {
+    } else if (MADI_OBJ_IS_INSTANCE(v)) {
         return add_record(self, v, depth);
 
     } else {
@@ -186,13 +186,13 @@ static bool add_value(struct show *self, madi_obj_t *v, int depth) {
 
 // ext map - funcs
 static void show(madi_obj_t *self, madi_scope_t *local, int depth, bool is_data) {
-    madi_str_t *result = madi_str_new(VM);
-    struct show show = {.text = VEC(result), .is_data = is_data};
-    RETURN(add_value(&show, ARG(0), depth) ? MADI_OBJ(result) : NIL);
+    madi_str_t *result = madi_str_new(MADI_VM);
+    struct show show = {.text = MADI_SEQ_DATA(result), .is_data = is_data};
+    MADI_RETURN(add_value(&show, MADI_ARG(0), depth) ? MADI_OBJ(result) : MADI_NIL);
 }
 
 static void show_vm_obj_num(madi_obj_t *self, madi_scope_t *local) {
-    show(self, local, CSIZE(ARG(1)), false);
+    show(self, local, MADI_NUM_TO_INDEX(MADI_ARG(1)), false);
 }
 
 static void show_data_vm_obj(madi_obj_t *self, madi_scope_t *local) {
@@ -201,16 +201,16 @@ static void show_data_vm_obj(madi_obj_t *self, madi_scope_t *local) {
 
 // The items of a list, each with its size in front. So one that starts like another has the same items first
 static void show_items_vm_list(madi_obj_t *self, madi_scope_t *local) {
-    madi_str_t *result = madi_str_new(VM), *item = madi_str_new(VM);
-    struct show show_all = {.text = VEC(result)}, show_item = {.text = VEC(item)};
+    madi_str_t *result = madi_str_new(MADI_VM), *item = madi_str_new(MADI_VM);
+    struct show show_all = {.text = MADI_SEQ_DATA(result)}, show_item = {.text = MADI_SEQ_DATA(item)};
 
-    for (int i = 0; i < VEC_COUNT(VEC(ARG(0))); i++) {
+    for (int i = 0; i < VEC_COUNT(MADI_SEQ_DATA(MADI_ARG(0))); i++) {
         char size[NUM_CSTR_SIZE];
 
         vec_clear(show_item.text);
 
-        if (!add_value(&show_item, VEC_ATPTR(VEC(ARG(0)), i), 0)) {
-            RETURN(NIL);
+        if (!add_value(&show_item, VEC_AT_PTR(MADI_SEQ_DATA(MADI_ARG(0)), i), 0)) {
+            MADI_RETURN(MADI_NIL);
         }
 
         num_to_cstr(num_from_int(text_length(show_item.text)), size);
@@ -219,7 +219,7 @@ static void show_items_vm_list(madi_obj_t *self, madi_scope_t *local) {
         vec_concat(show_all.text, show_item.text);
     }
 
-    RETURN(result);
+    MADI_RETURN(result);
 }
 
 // bind all c funcs to madi equiv

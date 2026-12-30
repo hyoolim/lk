@@ -7,19 +7,19 @@ struct madi_parser {
     struct madi_common o;
     const madi_str_t *text;
     const char *err;
-    ht_t *binaryops;
+    ht_t *binary_ops;
     ht_t *precs;
-    vec_t *tokentypes;
-    vec_t *tokenvalues;
+    vec_t *token_types;
+    vec_t *token_values;
     vec_t *words;
     vec_t *ops;
     vec_t *comments;
     madi_list_t *parts; // Everything that was read, if that's wanted. See keep_part
-    int textpos;
+    int text_at;
     int line;
     int column;
-    int opsize;
-    bool isterminated;
+    int ops_length;
+    bool is_terminated;
     bool is_result;  // Right behind ->, where a ? belongs to the type
     bool is_lenient; // Leaves a } without a { to whoever asked for the code
     bool is_start;   // Nothing was read yet, and code can start with what it needs
@@ -27,7 +27,7 @@ struct madi_parser {
 struct madi_prec {
     struct madi_common o;
     int level;
-    enum madi_precassoc_t { MADI_PREC_ASSOC_LEFT = 1, MADI_PREC_ASSOC_RIGHT, MADI_PREC_ASSOC_NON } assoc;
+    enum madi_prec_assoc { MADI_PREC_ASSOC_LEFT = 1, MADI_PREC_ASSOC_RIGHT, MADI_PREC_ASSOC_NON } assoc;
 };
 
 // ext map
@@ -40,6 +40,6 @@ madi_parser_t *madi_parser_new(madi_vm_t *vm);
 // eval
 madi_instr_t *madi_parser_parse(madi_parser_t *self, const madi_str_t *text);
 madi_instr_t *madi_parser_parse_all(madi_parser_t *self, const madi_str_t *text);
-madi_instr_t *madi_parser_getmore(madi_parser_t *self);
+madi_instr_t *madi_parser_get_more(madi_parser_t *self);
 madi_str_t *madi_parser_get_rest(madi_parser_t *self);
 #endif

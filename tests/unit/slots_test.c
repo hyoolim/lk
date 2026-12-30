@@ -17,12 +17,12 @@ static struct madi_slot *find(madi_slots_t *self, const char *start, int i) {
 }
 
 static void add(madi_slots_t *self, const char *start, int i) {
-    madi_slots_set(self, vm, name_new(start, i))->value.lkobj = MADI_OBJ(madi_num_new_from_int(vm, i));
+    madi_slots_set(self, vm, name_new(start, i))->value.obj = MADI_OBJ(madi_num_new_from_int(vm, i));
 }
 
 static bool has(madi_slots_t *self, const char *start, int i) {
     struct madi_slot *slot = find(self, start, i);
-    return slot != NULL && MADI_NUMBER(slot->value.lkobj)->data.i == i;
+    return slot != NULL && MADI_NUM(slot->value.obj)->data.i == i;
 }
 
 TEST finds_every_name(int count) {
@@ -44,7 +44,7 @@ TEST finds_every_name(int count) {
 
     MADI_SLOTS_EACH(self, name, slot, {
         ASSERT_EQ(0, madi_obj_key_cmp(name, name_new("n", at)));
-        ASSERT_EQ(at, MADI_NUMBER(slot->value.lkobj)->data.i);
+        ASSERT_EQ(at, MADI_NUM(slot->value.obj)->data.i);
         at++;
     });
 

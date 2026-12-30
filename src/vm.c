@@ -43,14 +43,14 @@ void madi_vm_type_init(madi_vm_t *vm) {
 // ext map - funcs
 static void exit_vm(madi_obj_t *self, madi_scope_t *local) {
     (void)local;
-    madi_vm_exit(VM);
-    DONE;
+    madi_vm_exit(MADI_VM);
+    MADI_DONE;
 }
 
 static void exit_vm_num(madi_obj_t *self, madi_scope_t *local) {
-    int status = CSIZE(ARG(0));
+    int status = MADI_NUM_TO_INDEX(MADI_ARG(0));
 
-    madi_vm_free(VM);
+    madi_vm_free(MADI_VM);
     exit(status);
 }
 
@@ -60,30 +60,30 @@ static void fork_vm(madi_obj_t *self, madi_scope_t *local) {
     pid_t child = fork();
 
     if (child == -1)
-        madi_vm_raise_errno(VM);
+        madi_vm_raise_errno(MADI_VM);
 
-    RETURN(madi_num_new_from_int(VM, (int)child));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, (int)child));
 }
 
 static void sleep_vm_num(madi_obj_t *self, madi_scope_t *local) {
-    double seconds = CNUMBER(ARG(0));
+    double seconds = MADI_NUM_TO_DOUBLE(MADI_ARG(0));
 
     // Also true for something that isn't a number
     if (!(seconds >= 0))
-        madi_vm_raise_cstr(VM, "Cannot sleep for less than nothing");
+        madi_vm_raise_cstr(MADI_VM, "Cannot sleep for less than nothing");
 
     // That's 68 years, and fits everywhere
     if (seconds > INT32_MAX)
         seconds = INT32_MAX;
 
-    VM->wait_on = madi_task_new_timer(VM, seconds);
+    MADI_VM->wait_on = madi_task_new_timer(MADI_VM, seconds);
 }
 
 static void seconds_since_epoch_vm(madi_obj_t *self, madi_scope_t *local) {
     struct timeval now;
 
     gettimeofday(&now, NULL);
-    RETURN(madi_num_new_from_double(VM, (double)now.tv_sec + now.tv_usec / 1000000.0));
+    MADI_RETURN(madi_num_new_from_double(MADI_VM, (double)now.tv_sec + now.tv_usec / 1000000.0));
 }
 
 static void seconds_west_of_utc_vm(madi_obj_t *self, madi_scope_t *local) {
@@ -101,40 +101,40 @@ static void seconds_west_of_utc_vm(madi_obj_t *self, madi_scope_t *local) {
     // Local time can be a day behind or ahead
     offset += (long)(l.tm_year != gm.tm_year ? l.tm_year - gm.tm_year : l.tm_yday - gm.tm_yday) * 86400;
 
-    RETURN(madi_num_new_from_int(VM, offset));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, offset));
 }
 
 static void system_vm(madi_obj_t *self, madi_scope_t *local) {
     if (local->argc == 0)
-        madi_vm_raise_cstr(VM, "Cannot run a command without a name");
+        madi_vm_raise_cstr(MADI_VM, "Cannot run a command without a name");
 
     for (int i = 0; i < local->argc; i++) {
-        if (!MADI_OBJ_ISTYPE(ARG(i), VM->t_str))
-            madi_vm_raise_cstr(VM, "A command and its arguments have to be text");
+        if (!MADI_OBJ_IS_TYPE(MADI_ARG(i), MADI_VM->t_str))
+            madi_vm_raise_cstr(MADI_VM, "A command and its arguments have to be text");
     }
 
     pid_t child = fork();
 
     if (child == -1)
-        madi_vm_raise_errno(VM);
+        madi_vm_raise_errno(MADI_VM);
 
     if (child > 0) {
         int status;
 
         while (waitpid(child, &status, 0) == -1) {
             if (errno != EINTR)
-                madi_vm_raise_errno(VM);
+                madi_vm_raise_errno(MADI_VM);
         }
 
         // The same number as in a shell when something killed the command
-        RETURN(madi_num_new_from_int(VM, WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status)));
+        MADI_RETURN(madi_num_new_from_int(MADI_VM, WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status)));
 
     } else {
         int c = local->argc;
         char **args = (char **)mem_alloc(sizeof(char *) * (c + 1));
 
         for (int i = 0; i < c; i++) {
-            args[i] = (char *)vec_str_tocstr(VEC(ARG(i)));
+            args[i] = (char *)vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(i)));
         }
 
         execvp(args[0], args);
@@ -146,7 +146,7 @@ static void system_vm(madi_obj_t *self, madi_scope_t *local) {
 }
 
 static void system2_vm_str(madi_obj_t *self, madi_scope_t *local) {
-    FILE *out = popen(vec_str_tocstr(VEC(ARG(0))), "r");
+    FILE *out = popen(vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(0))), "r");
 
     if (out != NULL) {
         char ret[4096];
@@ -154,63 +154,63 @@ static void system2_vm_str(madi_obj_t *self, madi_scope_t *local) {
         pclose(out);
 
         if (line != NULL)
-            RETURN(madi_str_new_from_cstr(VM, line));
+            MADI_RETURN(madi_str_new_from_cstr(MADI_VM, line));
     }
 
-    RETURN(NIL);
+    MADI_RETURN(MADI_NIL);
 }
 
 // Numbers objects from here on, and returns where it was. A program that runs inside of another one starts
 // from 0 like it did on its own, and the other one goes on as if nothing happened
 static void number_from_vm_num(madi_obj_t *self, madi_scope_t *local) {
-    uint32_t last = VM->last_id;
+    uint32_t last = MADI_VM->last_id;
 
-    VM->last_id = (uint32_t)CSIZE(ARG(0));
-    RETURN(madi_num_new_from_int(VM, last));
+    MADI_VM->last_id = (uint32_t)MADI_NUM_TO_INDEX(MADI_ARG(0));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, last));
 }
 
 // Raises an error once a program has made about that many more objects, for one that may never end. 0 is no limit.
 // Returns whether that happened since the last time, which the program could have rescued
 static void object_limit_vm_num(madi_obj_t *self, madi_scope_t *local) {
-    bool was_reached = VM->was_limit_reached;
+    bool was_reached = MADI_VM->was_limit_reached;
 
-    VM->was_limit_reached = false;
-    VM->object_limit = CSIZE(ARG(0));
+    MADI_VM->was_limit_reached = false;
+    MADI_VM->object_limit = MADI_NUM_TO_INDEX(MADI_ARG(0));
 
     // Compact steps count with numbers that aren't objects, so with a limit there are none, see enter_exec
-    if (VM->object_limit != 0)
-        madi_vm_leave_exec(VM);
+    if (MADI_VM->object_limit != 0)
+        madi_vm_leave_exec(MADI_VM);
 
-    RETURN(was_reached ? TRUE : FALSE);
+    MADI_RETURN(was_reached ? MADI_TRUE : MADI_FALSE);
 }
 
 // How many there were since the start, which says how much was done. It only changes every few thousand
 static void objects_made_vm(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new_from_int(VM, VM->objects_made));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, MADI_VM->objects_made));
 }
 
 // Tells objects apart without giving them a number, which the program would see
 static void address_of_vm_obj(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new_from_double(VM, (double)(uintptr_t)ARG(0)));
+    MADI_RETURN(madi_num_new_from_double(MADI_VM, (double)(uintptr_t)MADI_ARG(0)));
 }
 
 // For the && of every object and the ones like it. An object can still have its own, which gets both sides
 static void stop_early_vm_str(madi_obj_t *self, madi_scope_t *local) {
-    struct madi_slot *slot = madi_obj_getslot(VM->t_obj, ARG(0));
-    madi_obj_t *func = slot != NULL ? madi_obj_get_value_from_slot(VM->t_obj, slot) : NULL;
+    struct madi_slot *slot = madi_obj_get_slot(MADI_VM->t_obj, MADI_ARG(0));
+    madi_obj_t *func = slot != NULL ? madi_obj_get_value_from_slot(MADI_VM->t_obj, slot) : NULL;
 
-    if (func == NULL || !MADI_OBJ_ISLFUNC(func) || madi_obj_is_frozen(func))
-        madi_vm_raise_cstr(VM, "Only a sign in the library can stop early");
+    if (func == NULL || !MADI_OBJ_IS_LFUNC(func) || madi_obj_is_frozen(func))
+        madi_vm_raise_cstr(MADI_VM, "Only a sign in the library can stop early");
 
-    SETOPT(MADI_FUNC(func)->cf.opts, MADI_FUNCOSTOPSEARLY);
-    RETURN(self);
+    MADI_SET_OPTION(MADI_FUNC(func)->cf.opts, MADI_FUNC_STOPS_EARLY);
+    MADI_RETURN(self);
 }
 
 static void wait_vm(madi_obj_t *self, madi_scope_t *local) {
     int status;
     pid_t child = wait(&status);
 
-    RETURN(madi_num_new_from_int(VM, (int)child));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, (int)child));
 }
 
 void madi_vm_lib_init(madi_vm_t *vm) {
@@ -296,28 +296,29 @@ madi_vm_t *madi_vm_new(void) {
 
     // init rest of the fields in vm
     self->global = MADI_SCOPE(madi_obj_alloc(self->t_scope));
-    self->currscope = self->global;
+    self->current_scope = self->global;
     self->core = MADI_SCOPE(madi_obj_alloc(self->t_scope));
     self->core->scope = self->core;
     self->core->receiver = MADI_OBJ(self->core);
     self->global->parent = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(self->global), MADI_OBJ(self->core)));
     madi_global_set(".str.class",
-                    MADI_OBJ(self->str_type = madi_str_share_name(madi_str_new_from_cstr(self, "_CLASS"))));
+                    MADI_OBJ(self->str_class = madi_str_share_name(madi_str_new_from_cstr(self, "_CLASS"))));
     madi_global_set(".str.forward",
                     MADI_OBJ(self->str_forward = madi_str_share_name(madi_str_new_from_cstr(self, "_forward"))));
     madi_global_set(".str.rescue",
                     MADI_OBJ(self->str_rescue = madi_str_share_name(madi_str_new_from_cstr(self, "_rescue"))));
     madi_global_set(".str.on assign",
-                    MADI_OBJ(self->str_onassign = madi_str_share_name(madi_str_new_from_cstr(self, "_on_assign"))));
+                    MADI_OBJ(self->str_on_assign = madi_str_share_name(madi_str_new_from_cstr(self, "_on_assign"))));
     madi_global_set(".str.on define",
-                    MADI_OBJ(self->str_ondefine = madi_str_share_name(madi_str_new_from_cstr(self, "_on_define"))));
-    madi_global_set(".str.nil?", MADI_OBJ(self->str_nilP = madi_str_share_name(madi_str_new_from_cstr(self, "nil?"))));
+                    MADI_OBJ(self->str_on_define = madi_str_share_name(madi_str_new_from_cstr(self, "_on_define"))));
+    madi_global_set(".str.nil?",
+                    MADI_OBJ(self->str_is_nil = madi_str_share_name(madi_str_new_from_cstr(self, "nil?"))));
     madi_global_set(".str.to boolean",
                     MADI_OBJ(self->str_to_boolean = madi_str_share_name(madi_str_new_from_cstr(self, "toBoolean"))));
     madi_global_set(".str.at", MADI_OBJ(self->str_at = madi_str_share_name(madi_str_new_from_cstr(self, "at"))));
-    madi_global_set(".str.slash", MADI_OBJ(self->str_filesep = madi_str_share_name(madi_str_new_from_cstr(self, "/"))));
-    madi_global_set(".str.lktype",
-                    MADI_OBJ(self->str_lktype = madi_str_share_name(madi_str_new_from_cstr(self, "_type"))));
+    madi_global_set(".str.slash",
+                    MADI_OBJ(self->str_file_separator = madi_str_share_name(madi_str_new_from_cstr(self, "/"))));
+    madi_global_set(".str.type", MADI_OBJ(self->str_type = madi_str_share_name(madi_str_new_from_cstr(self, "_type"))));
 
     // attach all funcs to primitive types
     madi_bool_lib_init(self);
@@ -362,7 +363,7 @@ void madi_vm_free(madi_vm_t *self) {
     madi_gc_free_all(self->gc);
 
     for (int i = 0; i < MADI_VM_NAMES; i++) {
-        if (VEC_ISINIT(&self->names[i]))
+        if (VEC_IS_INIT(&self->names[i]))
             vec_fin(&self->names[i]);
     }
 
@@ -375,11 +376,11 @@ void madi_vm_free(madi_vm_t *self) {
 
 // update
 static void freeze_type(madi_obj_t *type) {
-    madi_vm_t *vm = MADI_VM(type);
+    madi_vm_t *vm = MADI_VM_OF(type);
 
     // Host code can keep its own lists and maps next to the types
-    if (madi_obj_is_frozen(type) || (MADI_OBJ_ISSCOPE(type) && type != MADI_OBJ(vm->core) && type != vm->t_scope) ||
-        (!MADI_OBJ_OWNSVIEW(type) && (MADI_OBJ_ISTYPE(type, vm->t_list) || MADI_OBJ_ISTYPE(type, vm->t_map))))
+    if (madi_obj_is_frozen(type) || (MADI_OBJ_IS_SCOPE(type) && type != MADI_OBJ(vm->core) && type != vm->t_scope) ||
+        (!MADI_OBJ_OWNS_VIEW(type) && (MADI_OBJ_IS_TYPE(type, vm->t_list) || MADI_OBJ_IS_TYPE(type, vm->t_map))))
         return;
 
     madi_obj_freeze(type);
@@ -390,18 +391,18 @@ static void freeze_type(madi_obj_t *type) {
 
             madi_obj_freeze(name);
 
-            if (MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_READONLY))
+            if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
                 freeze_type(v);
 
-            else if (MADI_OBJ_ISFUNC(v))
+            else if (MADI_OBJ_IS_FUNC(v))
                 madi_func_freeze(MADI_FUNC(v));
 
-            else if (MADI_OBJ_ISTYPE(v, vm->t_str))
+            else if (MADI_OBJ_IS_TYPE(v, vm->t_str))
                 madi_obj_freeze(v);
         });
     }
 
-    if (MADI_OBJ_OWNSVIEW(type) && MADI_OBJ_HASPARENTS(type)) {
+    if (MADI_OBJ_OWNS_VIEW(type) && MADI_OBJ_HAS_PARENTS(type)) {
         VEC_EACH_PTR(MADI_OBJ_PARENTS(type), i, parent, freeze_type(parent));
 
     } else if (madi_obj_parent(type) != NULL) {
@@ -417,17 +418,17 @@ void madi_vm_freeze_types(madi_vm_t *self) {
     self->is_types_frozen = true;
 
     MADI_SLOTS_EACH(self->global->o.slots, name, slot, {
-        if (MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_READONLY))
+        if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
             freeze_type(madi_obj_get_value_from_slot(MADI_OBJ(self->global), slot));
     });
 }
 
 // Goes to everything that freeze_type does
 static void mark_library_type(madi_obj_t *type) {
-    madi_vm_t *vm = MADI_VM(type);
+    madi_vm_t *vm = MADI_VM_OF(type);
 
-    if (type->o.made == 0 || (MADI_OBJ_ISSCOPE(type) && type != MADI_OBJ(vm->core) && type != vm->t_scope) ||
-        (!MADI_OBJ_OWNSVIEW(type) && (MADI_OBJ_ISTYPE(type, vm->t_list) || MADI_OBJ_ISTYPE(type, vm->t_map))))
+    if (type->o.made == 0 || (MADI_OBJ_IS_SCOPE(type) && type != MADI_OBJ(vm->core) && type != vm->t_scope) ||
+        (!MADI_OBJ_OWNS_VIEW(type) && (MADI_OBJ_IS_TYPE(type, vm->t_list) || MADI_OBJ_IS_TYPE(type, vm->t_map))))
         return;
 
     type->o.made = 0;
@@ -436,15 +437,15 @@ static void mark_library_type(madi_obj_t *type) {
         MADI_SLOTS_EACH(type->o.slots, name, slot, {
             madi_obj_t *v = madi_obj_get_value_from_slot(type, slot);
 
-            if (MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_READONLY))
+            if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
                 mark_library_type(v);
 
-            else if (MADI_OBJ_ISFUNC(v) || MADI_OBJ_ISTYPE(v, vm->t_str))
+            else if (MADI_OBJ_IS_FUNC(v) || MADI_OBJ_IS_TYPE(v, vm->t_str))
                 v->o.made = 0;
         });
     }
 
-    if (MADI_OBJ_OWNSVIEW(type) && MADI_OBJ_HASPARENTS(type)) {
+    if (MADI_OBJ_OWNS_VIEW(type) && MADI_OBJ_HAS_PARENTS(type)) {
         VEC_EACH_PTR(MADI_OBJ_PARENTS(type), i, parent, mark_library_type(parent));
 
     } else if (madi_obj_parent(type) != NULL) {
@@ -457,27 +458,28 @@ void madi_vm_mark_library(madi_vm_t *self) {
     MADI_SLOTS_EACH(self->global->o.slots, name, slot, {
         madi_obj_t *v = madi_obj_get_value_from_slot(MADI_OBJ(self->global), slot);
 
-        if (MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_READONLY))
+        if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
             mark_library_type(v);
 
-        else if (MADI_OBJ_ISFUNC(v))
+        else if (MADI_OBJ_IS_FUNC(v))
             v->o.made = 0;
     });
 }
 
 // eval
 static void set_name(madi_instr_t *instr, const char *name) {
-    instr->v = madi_obj_add_ref(MADI_OBJ(instr), MADI_OBJ(madi_str_new_from_cstr(MADI_VM(instr), name)));
+    instr->v = madi_obj_add_ref(MADI_OBJ(instr), MADI_OBJ(madi_str_new_from_cstr(MADI_VM_OF(instr), name)));
 }
 
 // The first line of a file can say what it needs, which isn't something to run. Whoever loaded the file looked at that
 // already, unless it became a part of another one with include
 static madi_instr_t *read_more(madi_scope_t *self, madi_parser_t *parser) {
-    madi_instr_t *first = madi_parser_getmore(parser);
-    madi_vm_t *vm = MADI_VM(self);
+    madi_instr_t *first = madi_parser_get_more(parser);
+    madi_vm_t *vm = MADI_VM_OF(self);
     madi_obj_t *owner = NULL;
 
-    if (first == NULL || first->type != MADI_INSTRTYPE_SCOPEMSG || vec_str_cmp_cstr(VEC(first->v), "needs") != 0) {
+    if (first == NULL || first->type != MADI_INSTR_TYPE_SCOPE_MSG ||
+        vec_str_cmp_cstr(MADI_SEQ_DATA(first->v), "needs") != 0) {
         parser->is_start = false;
         return first;
     }
@@ -494,22 +496,22 @@ static madi_instr_t *read_more(madi_scope_t *self, madi_parser_t *parser) {
 
     // Before anything looks for the names
     if (!parser->is_start) {
-        vm->currinstr = first;
+        vm->current_instr = first;
         madi_vm_raise_cstr(vm, "needs has to be the first thing in a file");
     }
 
     parser->is_start = false;
 
     if (self->world != NULL) {
-        VEC_EACH_PTR(VEC(needs), i, name, {
+        VEC_EACH_PTR(MADI_SEQ_DATA(needs), i, name, {
             if (madi_obj_find_slot(MADI_OBJ(self->scope), name, true, &owner) == NULL) {
-                vm->currinstr = first;
+                vm->current_instr = first;
                 madi_vm_raise_cstr(
                     vm, "This needs %s, so whatever includes it has to ask for that with needs too", name);
             }
         });
 
-        while (first->type != MADI_INSTRTYPE_MORE)
+        while (first->type != MADI_INSTR_TYPE_MORE)
             first = first->next;
 
         return first;
@@ -520,11 +522,11 @@ static madi_instr_t *read_more(madi_scope_t *self, madi_parser_t *parser) {
     set_name(first, "_load_needs");
 
     for (madi_instr_t *arg = MADI_INSTR(first->next->v); arg != NULL; arg = arg->next) {
-        if (arg->type != MADI_INSTRTYPE_SCOPEMSG)
+        if (arg->type != MADI_INSTR_TYPE_SCOPE_MSG)
             continue;
 
         if (madi_obj_find_slot(MADI_OBJ(self->scope), arg->v, true, &owner) == NULL)
-            arg->type = MADI_INSTRTYPE_STRING;
+            arg->type = MADI_INSTR_TYPE_STR;
         else
             set_name(arg, "Nil");
     }
@@ -546,7 +548,7 @@ static madi_scope_t *eval(madi_vm_t *self, madi_str_t *code, madi_scope_t *world
 
     madi_obj_add_ref(MADI_OBJ(fr), MADI_OBJ(fr->parent));
     fr->first = fr->next = func;
-    fr->returnto = NULL;
+    fr->return_to = NULL;
 
     // It sees nothing of who loaded it
     if (world != NULL) {
@@ -574,32 +576,32 @@ static madi_scope_t *eval_file(madi_vm_t *self, const char *file, const char *ba
 
     if (base != NULL && file[0] != '/') {
         madi_str_t *root = madi_str_new_from_cstr(self, base);
-        int pslen = VEC_COUNT(VEC(self->str_filesep));
-        int pos = vec_find_vec(VEC(root), VEC(self->str_filesep), 0);
+        int pslen = VEC_COUNT(MADI_SEQ_DATA(self->str_file_separator));
+        int pos = vec_find_vec(MADI_SEQ_DATA(root), MADI_SEQ_DATA(self->str_file_separator), 0);
 
         if (pos >= 0) {
             madi_str_t *orig = filename;
 
-            root = madi_str_new_from_darray(self, VEC(root));
+            root = madi_str_new_from_darray(self, MADI_SEQ_DATA(root));
             pos += pslen;
 
-            for (int i; (i = vec_find_vec(VEC(root), VEC(self->str_filesep), pos)) > 0;)
+            for (int i; (i = vec_find_vec(MADI_SEQ_DATA(root), MADI_SEQ_DATA(self->str_file_separator), pos)) > 0;)
                 pos = i + pslen;
 
-            vec_slice(VEC(root), 0, pos);
-            vec_resize_item(VEC(root), VEC(orig));
-            vec_concat(VEC(root), VEC(orig));
+            vec_slice(MADI_SEQ_DATA(root), 0, pos);
+            vec_resize_item(MADI_SEQ_DATA(root), MADI_SEQ_DATA(orig));
+            vec_concat(MADI_SEQ_DATA(root), MADI_SEQ_DATA(orig));
             filename = root;
         }
     }
 
     {
         madi_scope_t *fr;
-        struct madi_rsrcchain rsrc;
+        struct madi_rsrc_chain rsrc;
         FILE *stream;
-        const char *cfilename = vec_str_tocstr(VEC(filename));
+        const char *cfilename = vec_str_to_cstr(MADI_SEQ_DATA(filename));
 
-        rsrc.isstr = 0;
+        rsrc.is_str = 0;
         rsrc.rsrc = filename;
         rsrc.prev = self->rsrc;
         self->rsrc = &rsrc;
@@ -646,9 +648,9 @@ void madi_vm_eval_basics(madi_vm_t *self, const char *file) {
 
 madi_scope_t *madi_vm_eval_str(madi_vm_t *self, const char *code) {
     madi_scope_t *fr;
-    struct madi_rsrcchain rsrc;
+    struct madi_rsrc_chain rsrc;
 
-    rsrc.isstr = 1;
+    rsrc.is_str = 1;
     rsrc.rsrc = madi_str_new_from_cstr(self, code);
     rsrc.prev = self->rsrc;
     self->rsrc = &rsrc;
@@ -667,7 +669,7 @@ static void call_cfunc(madi_vm_t *vm, madi_scope_t *self, madi_cfunc_t *cf, madi
     if (cf->native != NULL && !madi_obj_has_data_of(recv, cf->native))
         madi_vm_raise_cstr(vm, "%s doesn't have the data that this needs", madi_check_describe(recv));
 
-#define A(i) MADI_OBJ(VEC_ATPTR(&args->stack, (i)))
+#define A(i) MADI_OBJ(VEC_AT_PTR(&args->stack, (i)))
 
     if (cf->cc == MADI_CFUNC_CC_CVOID) {
         switch (argc) {
@@ -693,7 +695,7 @@ static void call_cfunc(madi_vm_t *vm, madi_scope_t *self, madi_cfunc_t *cf, madi
             BUG("cc void not supported");
         }
 
-        madi_scope_stack_push(args->returnto, recv);
+        madi_scope_stack_push(args->return_to, recv);
 
     } else if (cf->cc == MADI_CFUNC_CC_CRETURN) {
         madi_obj_t *result;
@@ -721,35 +723,35 @@ static void call_cfunc(madi_vm_t *vm, madi_scope_t *self, madi_cfunc_t *cf, madi
             BUG("cc return not supported");
         }
 
-        if (cf->cfunc.r1 == (madi_cfunc_r1_t *)madi_list_at_num || cf->cfunc.r1 == (madi_cfunc_r1_t *)madi_map_at)
-            madi_scope_set_last_read(args->returnto, recv, A(0), result, true);
+        if (cf->cfunc.r1 == (madi_cfunc_r1_t *)madi_list_at || cf->cfunc.r1 == (madi_cfunc_r1_t *)madi_map_at)
+            madi_scope_set_last_read(args->return_to, recv, A(0), result, true);
 
-        madi_scope_stack_push(args->returnto, result);
+        madi_scope_stack_push(args->return_to, result);
 
     } else {
         cf->cfunc.madi(recv, args);
     }
 
 #undef A
-    vm->currscope = self;
+    vm->current_scope = self;
 }
 
 // Starts a call, whose arguments are on the stack of args. Returns the scope that goes on: the new one for code in
 // Madi, and the one that made the call for a function in C, which is done by then
 static inline madi_scope_t *call_func(madi_vm_t *vm, madi_scope_t *self, madi_func_t *func, madi_scope_t *args) {
-    args->argc = VEC_ISINIT(&args->stack) ? VEC_COUNT(&args->stack) : 0;
+    args->argc = VEC_IS_INIT(&args->stack) ? VEC_COUNT(&args->stack) : 0;
 
     if (func->cf.bound != NULL)
         args->receiver = func->cf.bound;
 
-    if (MADI_OBJ_ISCFUNC(MADI_OBJ(func))) {
+    if (MADI_OBJ_IS_CFUNC(MADI_OBJ(func))) {
         call_cfunc(vm, self, MADI_CFUNC(func), args);
 
         if (vm->go_on != NULL) {
             madi_scope_t *next = vm->go_on;
 
             vm->go_on = NULL;
-            return vm->currscope = next;
+            return vm->current_scope = next;
         }
 
         if (vm->is_switching) {
@@ -773,7 +775,7 @@ static inline madi_scope_t *call_func(madi_vm_t *vm, madi_scope_t *self, madi_fu
 
     args->parent = code->scope;
     args->world = code->scope->world;
-    args->self = MADI_OBJ_ISSCOPE(args->receiver) ? code->scope->self : args->receiver;
+    args->self = MADI_OBJ_IS_SCOPE(args->receiver) ? code->scope->self : args->receiver;
     args->first = args->next = code->first;
     args->result = code->cf.result;
     madi_scope_enter(args, code->scope, func);
@@ -782,15 +784,15 @@ static inline madi_scope_t *call_func(madi_vm_t *vm, madi_scope_t *self, madi_fu
 
 // Returns the name of the function that can stand in for the message, or NULL
 static madi_str_t *get_hook(madi_vm_t *vm, madi_instr_t *msg, madi_scope_t *args) {
-    int length = VEC_COUNT(VEC(msg->v));
-    enum madi_namekind kind = madi_instr_get_name_kind(msg);
+    int length = VEC_COUNT(MADI_SEQ_DATA(msg->v));
+    enum madi_name_kind kind = madi_instr_get_name_kind(msg);
 
-    if (kind == MADI_NAMEKIND_ASSIGN)
-        return vm->str_onassign;
+    if (kind == MADI_NAME_KIND_ASSIGN)
+        return vm->str_on_assign;
 
     // With a type, which := only has if there are three
-    if (kind == MADI_NAMEKIND_DEFINE && VEC_COUNT(&args->stack) == length + 1)
-        return vm->str_ondefine;
+    if (kind == MADI_NAME_KIND_DEFINE && VEC_COUNT(&args->stack) == length + 1)
+        return vm->str_on_define;
 
     return NULL;
 }
@@ -803,18 +805,18 @@ void madi_vm_check_stack(madi_vm_t *self) {
 }
 
 static void check_stack_for_call(madi_vm_t *vm) {
-    madi_scope_t *volatile inside = vm->currscope; // Errors jump out of here
+    madi_scope_t *volatile inside = vm->current_scope; // Errors jump out of here
 
     // The call that got here is where to look for a rescue
-    vm->currscope = inside->caller;
+    vm->current_scope = inside->caller;
     madi_vm_check_stack(vm);
-    vm->currscope = inside;
+    vm->current_scope = inside;
 }
 
 // Unlike madi_vm_raise_err this keeps where the error came from
 static noreturn void raise_again(madi_vm_t *self) {
     if (self->rescue == NULL)
-        madi_vm_abort(self, self->lasterr);
+        madi_vm_abort(self, self->last_err);
 
     longjmp(self->rescue->buf, 1);
 }
@@ -823,16 +825,16 @@ static noreturn void raise_again(madi_vm_t *self) {
 static bool is_called_without_arguments(madi_scope_t *self, struct madi_slot *slot) {
     madi_instr_t *next = self->next;
 
-    return MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_AUTOSEND) &&
-           (next == NULL || next->type != MADI_INSTRTYPE_APPLYMSG ||
-            madi_instr_get_name_kind(next) != MADI_NAMEKIND_ADD);
+    return MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND) &&
+           (next == NULL || next->type != MADI_INSTR_TYPE_APPLY_MSG ||
+            madi_instr_get_name_kind(next) != MADI_NAME_KIND_ADD);
 }
 
 // For math with something built in that's clearly no number. The += of x + 1 is called on a copy of x, so
 // this leaves out the =
 static void raise_not_a_number(madi_vm_t *vm, madi_obj_t *recv, madi_str_t *name) {
     static const char *const signs[] = {"+", "-", "*", "/", "//"};
-    bool is_joined = MADI_OBJ_ISTYPE(recv, vm->t_str) || MADI_OBJ_ISTYPE(recv, vm->t_list);
+    bool is_joined = MADI_OBJ_IS_TYPE(recv, vm->t_str) || MADI_OBJ_IS_TYPE(recv, vm->t_list);
     bool is_known = is_joined || recv == vm->t_nil || recv == vm->t_true || recv == vm->t_false;
 
     if (!is_known)
@@ -843,7 +845,7 @@ static void raise_not_a_number(madi_vm_t *vm, madi_obj_t *recv, madi_str_t *name
 
         snprintf(step, sizeof(step), "%s=", signs[i]);
 
-        if (vec_str_cmp_cstr(VEC(name), signs[i]) != 0 && vec_str_cmp_cstr(VEC(name), step) != 0)
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), signs[i]) != 0 && vec_str_cmp_cstr(MADI_SEQ_DATA(name), step) != 0)
             continue;
 
         madi_str_t *sign = madi_str_new_from_cstr(vm, signs[i]);
@@ -857,7 +859,7 @@ static void raise_not_a_number(madi_vm_t *vm, madi_obj_t *recv, madi_str_t *name
 }
 
 static noreturn void raise_not_found(madi_vm_t *vm, madi_obj_t *recv, madi_str_t *name, bool is_bare) {
-    if (MADI_OBJ_ISINSTANCE(recv))
+    if (MADI_OBJ_IS_INSTANCE(recv))
         madi_record_raise_no_field(recv, name);
 
     raise_not_a_number(vm, recv, name);
@@ -876,7 +878,7 @@ static madi_scope_t *call_value(madi_vm_t *vm, madi_scope_t *self, madi_obj_t *f
     if (match == NULL)
         madi_func_raise_mismatch(MADI_FUNC(func), args, madi_str_new_from_cstr(vm, "the function"));
 
-    args->type = MADI_SCOPETYPE_RETURN;
+    args->type = MADI_SCOPE_TYPE_RETURN;
     args->scope = args;
     args->receiver = recv;
     args->func = func;
@@ -888,27 +890,27 @@ static madi_scope_t *call_value(madi_vm_t *vm, madi_scope_t *self, madi_obj_t *f
 // cart.items(1) is an item of what items gives, if that takes no arguments. Whoever asks doesn't need to know whether
 // items is a list or a function. A block isn't an item, and nothing with a ! is only there to give something
 static bool is_item_of_result(madi_func_t *func, madi_scope_t *args, madi_str_t *name) {
-    uint32_t first = vec_str_get(VEC(name), 0);
+    uint32_t first = vec_str_get(MADI_SEQ_DATA(name), 0);
 
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(func)) || func->cf.maxargc != 0 || !VEC_ISINIT(&args->stack) ||
-        VEC_COUNT(&args->stack) == 0 || vec_str_get(VEC(name), -1) == '!' ||
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(func)) || func->cf.max_argc != 0 || !VEC_IS_INIT(&args->stack) ||
+        VEC_COUNT(&args->stack) == 0 || vec_str_get(MADI_SEQ_DATA(name), -1) == '!' ||
         !(first == '_' || (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z')))
         return false;
 
-    VEC_EACH_PTR(&args->stack, i, arg, if (MADI_OBJ_ISFUNC(MADI_OBJ(arg))) return false);
+    VEC_EACH_PTR(&args->stack, i, arg, if (MADI_OBJ_IS_FUNC(MADI_OBJ(arg))) return false);
     return true;
 }
 
 // The arguments wait for what the call gives
 static madi_scope_t *call_for_item(
     madi_vm_t *vm, madi_scope_t *self, madi_obj_t *recv, madi_func_t *func, madi_scope_t *args, bool is_bare) {
-    args->type = MADI_SCOPETYPE_ITEM;
-    vm->currscope = args;
+    args->type = MADI_SCOPE_TYPE_ITEM;
+    vm->current_scope = args;
 
     madi_scope_t *call = madi_scope_new(vm);
 
     // Whoever asks for the caller wants the one with the name. C gives its result to the caller too
-    if (!MADI_OBJ_ISCFUNC(MADI_OBJ(func)))
+    if (!MADI_OBJ_IS_CFUNC(MADI_OBJ(func)))
         call->caller = self;
 
     call->receiver = recv;
@@ -920,7 +922,7 @@ static madi_scope_t *call_for_item(
 static madi_scope_t *send(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args);
 
 static bool has_call(madi_scope_t *args) {
-    if (args != NULL && VEC_ISINIT(&args->stack))
+    if (args != NULL && VEC_IS_INIT(&args->stack))
         VEC_EACH_PTR(&args->stack, i, v, if (madi_task_of(MADI_OBJ(v)) != NULL) return true);
 
     return false;
@@ -928,7 +930,7 @@ static bool has_call(madi_scope_t *args) {
 
 static bool is_one_of(madi_str_t *name, const char **names) {
     for (; *names != NULL; names++) {
-        if (vec_str_cmp_cstr(VEC(name), *names) == 0)
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), *names) == 0)
             return true;
     }
 
@@ -950,15 +952,15 @@ static bool is_keeping(madi_str_t *name) {
 // If the code has @name anywhere
 static bool gets_name(madi_instr_t *instr, madi_str_t *name) {
     for (; instr != NULL; instr = instr->next) {
-        if (instr->type == MADI_INSTRTYPE_SCOPEMSG && CHKOPT(instr->opts, MADI_INSTROISGET) &&
-            VEC_EQ(VEC(instr->v), VEC(name)))
+        if (instr->type == MADI_INSTR_TYPE_SCOPE_MSG && MADI_HAS_OPTION(instr->opts, MADI_INSTR_IS_GET) &&
+            VEC_EQ(MADI_SEQ_DATA(instr->v), MADI_SEQ_DATA(name)))
             return true;
 
-        if ((instr->type == MADI_INSTRTYPE_APPLY || instr->type == MADI_INSTRTYPE_LIST) &&
+        if ((instr->type == MADI_INSTR_TYPE_APPLY || instr->type == MADI_INSTR_TYPE_LIST) &&
             gets_name(MADI_INSTR(instr->v), name))
             return true;
 
-        if (instr->type == MADI_INSTRTYPE_FUNC && gets_name(MADI_LFUNC(instr->v)->first, name))
+        if (instr->type == MADI_INSTR_TYPE_FUNC && gets_name(MADI_LFUNC(instr->v)->first, name))
             return true;
     }
 
@@ -968,15 +970,15 @@ static bool gets_name(madi_instr_t *instr, madi_str_t *name) {
 // If the argument at that place has to be there before the call. Any case with a type there needs it to pick one, and C
 // needs it unless it only keeps it. Without a type, a function in Madi gets the call as it is
 static bool is_needed(madi_func_t *func, madi_str_t *name, madi_obj_t *recv, madi_scope_t *args, int at) {
-    madi_vm_t *vm = MADI_VM(args);
+    madi_vm_t *vm = MADI_VM_OF(args);
     int argc = VEC_COUNT(&args->stack);
 
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(func))) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(func))) {
         VEC_EACH_PTR(MADI_GFUNC(func)->funcs, i, f, if (is_needed(f, name, recv, args, at)) return true);
         return false;
     }
 
-    if (argc < func->cf.minargc || argc > func->cf.maxargc)
+    if (argc < func->cf.min_argc || argc > func->cf.max_argc)
         return false;
 
     // A list that knows its type checks what it gets
@@ -984,23 +986,23 @@ static bool is_needed(madi_func_t *func, madi_str_t *name, madi_obj_t *recv, mad
         return true;
 
     vec_t *sigs = func->cf.sigs;
-    madi_sig_t *sig = sigs != NULL && at < VEC_COUNT(sigs) ? VEC_ATPTR(sigs, at) : NULL;
+    madi_sig_t *sig = sigs != NULL && at < VEC_COUNT(sigs) ? VEC_AT_PTR(sigs, at) : NULL;
 
     if (sig != NULL && (sig->parts != NULL || (sig->check != NULL && sig->check != vm->t_obj)))
         return true;
 
     // Code that never asks for the call itself would wait in the middle, where others could change things. A name like
     // args... has a list
-    if (!MADI_OBJ_ISCFUNC(MADI_OBJ(func)))
+    if (!MADI_OBJ_IS_CFUNC(MADI_OBJ(func)))
         return sig != NULL && sig->name != NULL && !gets_name(MADI_LFUNC(func)->first, sig->name);
 
     // The key of a map
-    if (!is_keeping(name) || (vec_str_cmp_cstr(VEC(name), "set!") == 0 && at < argc - 1))
+    if (!is_keeping(name) || (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "set!") == 0 && at < argc - 1))
         return true;
 
     // A field of a record is a value, and a name waits and checks when it's read
-    if (vec_str_cmp_cstr(VEC(name), "=") == 0 && at == 1 && MADI_OBJ_ISINSTANCE(recv)) {
-        struct madi_slot *slot = madi_obj_getslot(recv, VEC_ATPTR(&args->stack, 0));
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "=") == 0 && at == 1 && MADI_OBJ_IS_INSTANCE(recv)) {
+        struct madi_slot *slot = madi_obj_get_slot(recv, VEC_AT_PTR(&args->stack, 0));
         return slot != NULL && slot->check != vm->t_obj;
     }
 
@@ -1010,7 +1012,7 @@ static bool is_needed(madi_func_t *func, madi_str_t *name, madi_obj_t *recv, mad
 static madi_scope_t *send_later(
     madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv, madi_instr_t *msg, madi_task_t *on) {
     if (on->state == MADI_TASK_FAILED)
-        madi_vm_raise_from(vm, on->value, on->errscope);
+        madi_vm_raise_from(vm, on->value, on->err_scope);
 
     madi_scope_stack_push(self, recv);
 
@@ -1020,17 +1022,17 @@ static madi_scope_t *send_later(
     // Without arguments there's nothing to keep, but it still has to be sent again
     if (args == NULL) {
         args = madi_scope_new(vm);
-        args->type = MADI_SCOPETYPE_LIST;
+        args->type = MADI_SCOPE_TYPE_LIST;
     }
 
     return madi_task_pause(vm, self, args, on);
 }
 
 madi_scope_t *madi_vm_send_again(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args) {
-    if (args->type == MADI_SCOPETYPE_LIST)
+    if (args->type == MADI_SCOPE_TYPE_LIST)
         return send(vm, self, NULL);
 
-    vm->currscope = args;
+    vm->current_scope = args;
     return send(vm, self, args);
 }
 
@@ -1041,7 +1043,7 @@ static madi_obj_t *get_done(madi_vm_t *vm, madi_task_t *t) {
 
     if (t->state == MADI_TASK_FAILED) {
         madi_task_see(vm, t);
-        madi_vm_raise_from(vm, t->value, t->errscope);
+        madi_vm_raise_from(vm, t->value, t->err_scope);
     }
 
     return t->state == MADI_TASK_DONE ? t->value : NULL;
@@ -1054,7 +1056,8 @@ static bool is_adding_lists(madi_str_t *name, madi_obj_t *recv, int argc) {
     if (hold == NULL)
         return false;
 
-    if (vec_str_cmp_cstr(VEC(name), "++=") == 0 || (argc == 3 && vec_str_cmp_cstr(VEC(name), "set!") == 0))
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "++=") == 0 ||
+        (argc == 3 && vec_str_cmp_cstr(MADI_SEQ_DATA(name), "set!") == 0))
         return true;
 
     if (is_keeping(name))
@@ -1068,42 +1071,42 @@ static bool is_adding_lists(madi_str_t *name, madi_obj_t *recv, int argc) {
 
 // Like JSON.write, or prices : list_of(Number) = ...
 static bool is_looking_inside(madi_str_t *name, madi_obj_t *recv, madi_scope_t *args) {
-    if (args == NULL || !VEC_ISINIT(&args->stack))
+    if (args == NULL || !VEC_IS_INIT(&args->stack))
         return false;
 
     if (is_adding_lists(name, recv, VEC_COUNT(&args->stack)))
         return true;
 
-    if (VEC_COUNT(&args->stack) == 2 && vec_str_cmp_cstr(VEC(name), "=") == 0) {
-        struct madi_slot *slot = madi_obj_getslot(recv, VEC_ATPTR(&args->stack, 0));
+    if (VEC_COUNT(&args->stack) == 2 && vec_str_cmp_cstr(MADI_SEQ_DATA(name), "=") == 0) {
+        struct madi_slot *slot = madi_obj_get_slot(recv, VEC_AT_PTR(&args->stack, 0));
         return slot != NULL && madi_check_has_part(slot->check);
     }
 
-    return vec_str_cmp_cstr(VEC(name), "_write") == 0 ||
-           (VEC_COUNT(&args->stack) == 3 && vec_str_cmp_cstr(VEC(name), ":=") == 0 &&
-            madi_check_has_part(VEC_ATPTR(&args->stack, 1)));
+    return vec_str_cmp_cstr(MADI_SEQ_DATA(name), "_write") == 0 ||
+           (VEC_COUNT(&args->stack) == 3 && vec_str_cmp_cstr(MADI_SEQ_DATA(name), ":=") == 0 &&
+            madi_check_has_part(VEC_AT_PTR(&args->stack, 1)));
 }
 
 // If a call in a list has to be done as well, since C looks at all of it at once
 static bool is_needed_inside(madi_func_t *func, madi_str_t *name, madi_obj_t *recv, madi_scope_t *args, int at) {
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(func))) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(func))) {
         VEC_EACH_PTR(MADI_GFUNC(func)->funcs, i, f, if (is_needed_inside(f, name, recv, args, at)) return true);
         return false;
     }
 
     vec_t *sigs = func->cf.sigs;
-    madi_sig_t *sig = sigs != NULL && at < VEC_COUNT(sigs) ? VEC_ATPTR(sigs, at) : NULL;
+    madi_sig_t *sig = sigs != NULL && at < VEC_COUNT(sigs) ? VEC_AT_PTR(sigs, at) : NULL;
 
     if ((sig != NULL && madi_check_has_part(sig->check)) || is_adding_lists(name, recv, VEC_COUNT(&args->stack)))
         return true;
 
-    return MADI_OBJ_ISCFUNC(MADI_OBJ(func)) && is_looking_inside(name, recv, args);
+    return MADI_OBJ_IS_CFUNC(MADI_OBJ(func)) && is_looking_inside(name, recv, args);
 }
 
 // Puts in the values of the arguments that have to be there. Returns the first one to wait for, or NULL
 static madi_task_t *
 put_in_values(madi_vm_t *vm, madi_func_t *func, madi_str_t *name, madi_obj_t *recv, madi_scope_t *args) {
-    if (!VEC_ISINIT(&args->stack))
+    if (!VEC_IS_INIT(&args->stack))
         return NULL;
 
     VEC_EACH_PTR(&args->stack, i, v, {
@@ -1122,7 +1125,7 @@ put_in_values(madi_vm_t *vm, madi_func_t *func, madi_str_t *name, madi_obj_t *re
         if (!is_needed_inside(func, name, recv, args, i))
             continue;
 
-        t = madi_task_find_inside(VEC_ATPTR(&args->stack, i));
+        t = madi_task_find_inside(VEC_AT_PTR(&args->stack, i));
 
         if (t != NULL && get_done(vm, t) == NULL)
             return t;
@@ -1138,7 +1141,7 @@ static madi_scope_t *start_call(madi_vm_t *vm,
                                 madi_func_t *func,
                                 madi_str_t *name,
                                 bool is_bare) {
-    args->type = MADI_SCOPETYPE_RETURN;
+    args->type = MADI_SCOPE_TYPE_RETURN;
     args->scope = args;
     args->receiver = recv;
     args->func = slotv;
@@ -1149,7 +1152,7 @@ static madi_scope_t *start_call(madi_vm_t *vm,
 
 // Looks in the scope and everything around it, and then in what every scope has
 static struct madi_slot *find_place(madi_scope_t *scope, madi_instr_t *msg, madi_obj_t **owner) {
-    madi_vm_t *vm = MADI_VM(scope);
+    madi_vm_t *vm = MADI_VM_OF(scope);
     uint32_t hash = madi_instr_get_name_hash(msg);
     madi_layout_t *root = vm->no_layout;
 
@@ -1192,14 +1195,14 @@ static inline struct madi_slot *find_variable(madi_scope_t *scope, madi_instr_t 
     madi_scope_t *at = scope;
 
     if (depth > 0) {
-        madi_layout_t *root = MADI_VM(scope)->no_layout;
+        madi_layout_t *root = MADI_VM_OF(scope)->no_layout;
 
         for (int i = 0;; i++, at = at->parent) {
             madi_slots_t *slots = at->o.slots;
             madi_layout_t *layout = slots != NULL ? slots->layout : root;
 
             if (at->parent == NULL || layout != msg->place.at[i] ||
-                (layout->is_own && msg->place.version != MADI_VM(scope)->lookup_version))
+                (layout->is_own && msg->place.version != MADI_VM_OF(scope)->lookup_version))
                 break;
 
             if (i + 1 < depth)
@@ -1236,29 +1239,29 @@ static madi_instr_t *get_steps(madi_lfunc_t *func) {
     if (func->is_steps_known)
         return func->steps;
 
-    madi_sig_t *sig = func->cf.maxargc == 1 && func->cf.minargc == 1 ? VEC_ATPTR(func->cf.sigs, 0) : NULL;
+    madi_sig_t *sig = func->cf.max_argc == 1 && func->cf.min_argc == 1 ? VEC_AT_PTR(func->cf.sigs, 0) : NULL;
     madi_instr_t *self = func->first, *first = self != NULL ? self->next : NULL;
     madi_instr_t *arg = first != NULL ? madi_instr_get_only_arg(first) : NULL,
                  *second = arg != NULL ? first->next->next : NULL;
 
     func->is_steps_known = true;
 
-    if (second == NULL || second->type != MADI_INSTRTYPE_APPLYMSG || first->type != MADI_INSTRTYPE_APPLYMSG ||
-        self->type != MADI_INSTRTYPE_SCOPEMSG || self->opts & (MADI_INSTROHASMSGARGS | MADI_INSTROISGET) ||
-        vec_str_cmp_cstr(VEC(self->v), "SELF") != 0)
+    if (second == NULL || second->type != MADI_INSTR_TYPE_APPLY_MSG || first->type != MADI_INSTR_TYPE_APPLY_MSG ||
+        self->type != MADI_INSTR_TYPE_SCOPE_MSG || self->opts & (MADI_INSTR_HAS_MSG_ARGS | MADI_INSTR_IS_GET) ||
+        vec_str_cmp_cstr(MADI_SEQ_DATA(self->v), "SELF") != 0)
         return NULL;
 
-    if (sig == NULL || sig->name == NULL || sig->isself || sig->parts != NULL || arg->type != MADI_INSTRTYPE_SCOPEMSG ||
-        !VEC_EQ(VEC(arg->v), VEC(sig->name)))
+    if (sig == NULL || sig->name == NULL || sig->is_self || sig->parts != NULL ||
+        arg->type != MADI_INSTR_TYPE_SCOPE_MSG || !VEC_EQ(MADI_SEQ_DATA(arg->v), MADI_SEQ_DATA(sig->name)))
         return NULL;
 
-    if (CHKOPT(second->opts, MADI_INSTROHASMSGARGS)) {
+    if (MADI_HAS_OPTION(second->opts, MADI_INSTR_HAS_MSG_ARGS)) {
         madi_instr_t *number = madi_instr_get_only_arg(second);
 
-        if (number == NULL || number->type != MADI_INSTRTYPE_NUMBER || second->next->next != NULL)
+        if (number == NULL || number->type != MADI_INSTR_TYPE_NUM || second->next->next != NULL)
             return NULL;
 
-    } else if (second->next != NULL || vec_str_cmp_cstr(VEC(second->v), "not?") != 0) {
+    } else if (second->next != NULL || vec_str_cmp_cstr(MADI_SEQ_DATA(second->v), "not?") != 0) {
         return NULL;
     }
 
@@ -1271,12 +1274,12 @@ static inline madi_obj_t *get_basic(madi_obj_t *self, madi_instr_t *msg) {
     struct madi_slot *slot = madi_obj_find_cached(self, msg, &owner);
     madi_obj_t *func = slot != NULL ? madi_obj_get_value_from_slot(self, slot) : NULL;
 
-    if (func == NULL || !MADI_OBJ_ISCALLABLE(func))
+    if (func == NULL || !MADI_OBJ_IS_CALLABLE(func))
         return NULL;
 
     // The first one is the most specific, so it's the one that takes something of the same type
-    if (MADI_OBJ_ISGFUNC(func))
-        func = VEC_ATPTR(MADI_GFUNC(func)->funcs, 0);
+    if (MADI_OBJ_IS_GFUNC(func))
+        func = VEC_AT_PTR(MADI_GFUNC(func)->funcs, 0);
 
     return MADI_FUNC(func)->cf.bound == NULL ? func : NULL;
 }
@@ -1291,8 +1294,8 @@ calc(madi_vm_t *vm, enum madi_basic op, madi_obj_t *left, madi_obj_t *right, num
             return false;
 
         if (op == MADI_BASIC_AT && right->o.view == vm->t_int->o.view) {
-            int64_t at = MADI_NUMBER(right)->data.i;
-            int length = madi_seq_size(RAW_VEC(left));
+            int64_t at = MADI_NUM(right)->data.i;
+            int length = madi_seq_size(MADI_SEQ_RAW_DATA(left));
 
             if (at < INT_MIN || at > INT_MAX)
                 return false;
@@ -1304,12 +1307,12 @@ calc(madi_vm_t *vm, enum madi_basic op, madi_obj_t *left, madi_obj_t *right, num
                 *res = vm->t_nil;
 
             else if (view == vm->t_list->o.view)
-                *res = madi_list_at_num(MADI_LIST(left), MADI_NUMBER(right));
+                *res = madi_list_at(MADI_LIST(left), MADI_NUM(right));
 
             else {
                 uint32_t c = 0;
 
-                text_get(VEC(left), (int)at, &c);
+                text_get(MADI_SEQ_DATA(left), (int)at, &c);
                 *res = MADI_OBJ(madi_char_new(vm, c));
             }
 
@@ -1320,13 +1323,15 @@ calc(madi_vm_t *vm, enum madi_basic op, madi_obj_t *left, madi_obj_t *right, num
             return false;
 
         if (op == MADI_BASIC_CMP) {
-            int cmp = view == vm->t_str->o.view ? vec_cmp(VEC(left), VEC(right)) : (int)CHAR(left) - (int)CHAR(right);
+            int cmp = view == vm->t_str->o.view ? vec_cmp(MADI_SEQ_DATA(left), MADI_SEQ_DATA(right))
+                                                : (int)MADI_CHAR_DATA(left) - (int)MADI_CHAR_DATA(right);
 
             *num = num_from_int((cmp > 0) - (cmp < 0));
             return true;
         }
 
-        bool is_equal = view == vm->t_str->o.view ? VEC_EQ(VEC(left), VEC(right)) : CHAR(left) == CHAR(right);
+        bool is_equal = view == vm->t_str->o.view ? VEC_EQ(MADI_SEQ_DATA(left), MADI_SEQ_DATA(right))
+                                                  : MADI_CHAR_DATA(left) == MADI_CHAR_DATA(right);
 
         *res = is_equal ? vm->t_true : vm->t_false;
         return true;
@@ -1335,7 +1340,7 @@ calc(madi_vm_t *vm, enum madi_basic op, madi_obj_t *left, madi_obj_t *right, num
     if (!is_plain_num(vm, right))
         return false;
 
-    num_t a = MADI_NUMBER(left)->data, b = MADI_NUMBER(right)->data;
+    num_t a = MADI_NUM(left)->data, b = MADI_NUM(right)->data;
 
     switch (op) {
     case MADI_BASIC_ADD:
@@ -1381,14 +1386,14 @@ static bool update_quickly(madi_scope_t *self, madi_instr_t *msg, madi_obj_t *v)
     if (self->last_read.update != msg || self->last_read.is_call || self->last_read.is_item)
         return false;
 
-    struct madi_slot *slot = madi_obj_getslot(place, self->last_read.key);
+    struct madi_slot *slot = madi_obj_get_slot(place, self->last_read.key);
 
     if (slot == NULL || madi_obj_is_frozen(place) || madi_obj_is_out_of_reach(place) ||
-        MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_READONLY) || !madi_check_fits(v, slot->check))
+        MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY) || !madi_check_fits(v, slot->check))
         return false;
 
     // Another call may have changed it while the right side waited
-    if (self->last_read.switches != MADI_VM(self)->switches &&
+    if (self->last_read.switches != MADI_VM_OF(self)->switches &&
         madi_task_get_value(madi_obj_get_value_from_slot(place, slot)) != madi_task_get_value(self->last_read.value))
         return false;
 
@@ -1403,12 +1408,12 @@ static bool do_step(
     madi_obj_t *func = get_basic(left, msg);
 
     // Like == inside of !=, which is again one of these for texts
-    if (func != NULL && MADI_OBJ_ISLFUNC(func) && depth < 2) {
+    if (func != NULL && MADI_OBJ_IS_LFUNC(func) && depth < 2) {
         *result = do_steps(vm, MADI_LFUNC(func), left, right, depth + 1);
         return *result != NULL;
     }
 
-    return func != NULL && MADI_OBJ_ISCFUNC(func) && !MADI_CFUNC(func)->is_update &&
+    return func != NULL && MADI_OBJ_IS_CFUNC(func) && !MADI_CFUNC(func)->is_update &&
            calc(vm, MADI_CFUNC(func)->basic, left, right, num, result);
 }
 
@@ -1418,16 +1423,16 @@ static madi_obj_t *do_steps(madi_vm_t *vm, madi_lfunc_t *func, madi_obj_t *left,
     num_t num;
 
     // Something else can be called with the same name inside, since the caller already said that it's a plain value
-    if (first == NULL || !madi_sig_is_match(VEC_ATPTR(func->cf.sigs, 0), right) ||
+    if (first == NULL || !madi_sig_is_match(VEC_AT_PTR(func->cf.sigs, 0), right) ||
         !do_step(vm, first, left, right, &num, &result, depth))
         return NULL;
 
-    if (CHKOPT(second->opts, MADI_INSTROHASMSGARGS)) {
+    if (MADI_HAS_OPTION(second->opts, MADI_INSTR_HAS_MSG_ARGS)) {
         // Only the numbers from <=> are compared to one
         if (result != NULL)
             return NULL;
 
-        madi_num_t between = {.o = MADI_NUMBER(MADI_INSTR(second->next->v)->v)->o, .data = num};
+        madi_num_t between = {.o = MADI_NUM(MADI_INSTR(second->next->v)->v)->o, .data = num};
 
         between.o.view = (num.type == NUM_TYPE_INT ? vm->t_int : vm->t_float)->o.view;
 
@@ -1458,10 +1463,10 @@ static madi_obj_t *do_basic(
     if (func == NULL || madi_scope_is_update(next))
         return NULL;
 
-    if (MADI_OBJ_ISLFUNC(func))
+    if (MADI_OBJ_IS_LFUNC(func))
         return do_steps(vm, MADI_LFUNC(func), left, right, 0);
 
-    if (!MADI_OBJ_ISCFUNC(func) || !calc(vm, MADI_CFUNC(func)->basic, left, right, &num, &result))
+    if (!MADI_OBJ_IS_CFUNC(func) || !calc(vm, MADI_CFUNC(func)->basic, left, right, &num, &result))
         return NULL;
 
     if (result == NULL)
@@ -1480,7 +1485,7 @@ static madi_obj_t *do_basic(
 static bool do_basic_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *msg) {
     madi_instr_t *arg = madi_instr_get_only_arg(msg), *apply = msg->next;
 
-    if (arg == NULL || !VEC_ISINIT(&self->stack) || VEC_COUNT(&self->stack) == 0)
+    if (arg == NULL || !VEC_IS_INIT(&self->stack) || VEC_COUNT(&self->stack) == 0)
         return false;
 
     madi_obj_t *left = madi_scope_stack_peek(self), *right = arg->v;
@@ -1488,7 +1493,7 @@ static bool do_basic_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *ms
     if (!is_plain(vm, left))
         return false;
 
-    if (arg->type == MADI_INSTRTYPE_SCOPEMSG) {
+    if (arg->type == MADI_INSTR_TYPE_SCOPE_MSG) {
         madi_obj_t *owner;
         struct madi_slot *slot = find_variable(self->scope, arg, &owner);
 
@@ -1504,7 +1509,7 @@ static bool do_basic_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *ms
         return false;
 
     // Where the call would have left it
-    vm->currinstr = arg;
+    vm->current_instr = arg;
     self->current = apply;
     self->next = apply->next;
     madi_scope_stack_pop(self);
@@ -1530,8 +1535,8 @@ static madi_scope_t *start_relay(madi_vm_t *vm,
 
     // Like if when it's false. Nobody can tell that this call was never made
     if (func->relay == MADI_RELAY_EMPTY && !madi_scope_is_update(self->next)) {
-        vm->currscope = self;
-        madi_scope_stack_push(self, NIL);
+        vm->current_scope = self;
+        madi_scope_stack_push(self, MADI_NIL);
         return self;
     }
 
@@ -1542,7 +1547,7 @@ static madi_scope_t *start_relay(madi_vm_t *vm,
     }
 
     madi_instr_t *apply = func->first->next, *retry = apply->next;
-    madi_obj_t *block = VEC_ATPTR(&args->stack, func->relay), *owner;
+    madi_obj_t *block = VEC_AT_PTR(&args->stack, func->relay), *owner;
     madi_func_t *found = NULL;
 
     if (retry != NULL) {
@@ -1553,25 +1558,25 @@ static madi_scope_t *start_relay(madi_vm_t *vm,
             return NULL;
     }
 
-    if (MADI_OBJ_ISCALLABLE(block)) {
+    if (MADI_OBJ_IS_CALLABLE(block)) {
         madi_scope_t *call = madi_scope_new(vm);
 
         found = madi_func_find_case(MADI_FUNC(block), call);
 
-        if (found == NULL || !MADI_OBJ_ISLFUNC(MADI_OBJ(found))) {
-            vm->currscope = args;
+        if (found == NULL || !MADI_OBJ_IS_LFUNC(MADI_OBJ(found))) {
+            vm->current_scope = args;
             return NULL;
         }
     }
 
     start_call(vm, self, args, recv, slotv, MADI_FUNC(func), name, is_bare);
     args->unbound = func;
-    args->current = vm->currinstr = apply;
+    args->current = vm->current_instr = apply;
     args->next = NULL;
 
     // Once the block is done, whoever made the call starts over
     if (retry != NULL) {
-        args->type = MADI_SCOPETYPE_RETRY;
+        args->type = MADI_SCOPE_TYPE_RETRY;
         self->next = madi_scope_get_start(self);
     }
 
@@ -1585,13 +1590,13 @@ static madi_scope_t *start_relay(madi_vm_t *vm,
     call->world = args->world;
     call->self = args->self;
     madi_func_bind_args(found, call, MADI_OBJ(args));
-    return start_call(vm, args, call, MADI_OBJ(args), block, found, MADI_STRING(func->first->v), true);
+    return start_call(vm, args, call, MADI_OBJ(args), block, found, MADI_STR(func->first->v), true);
 }
 
 static bool is_size(madi_vm_t *vm, madi_obj_t *recv, struct madi_slot *slot) {
     madi_obj_t *func = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : NULL;
 
-    return func != NULL && MADI_OBJ_ISCFUNC(func) && MADI_CFUNC(func)->basic == MADI_BASIC_SIZE &&
+    return func != NULL && MADI_OBJ_IS_CFUNC(func) && MADI_CFUNC(func)->basic == MADI_BASIC_SIZE &&
            MADI_FUNC(func)->cf.bound == NULL && is_plain(vm, recv);
 }
 
@@ -1603,11 +1608,11 @@ static inline madi_obj_t *read_at_once(madi_obj_t *recv, struct madi_slot *slot)
     if (v != NULL && madi_task_of(v) != NULL)
         return NULL;
 
-    if (v == NULL || !MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_AUTOSEND) || !MADI_OBJ_ISCALLABLE(v))
+    if (v == NULL || !MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND) || !MADI_OBJ_IS_CALLABLE(v))
         return v;
 
-    if (MADI_OBJ_ISSCOPE(recv) && madi_scope_is_self(v))
-        return MADI_SCOPE(recv)->self != NULL ? MADI_SCOPE(recv)->self : MADI_VM(recv)->t_nil;
+    if (MADI_OBJ_IS_SCOPE(recv) && madi_scope_is_self(v))
+        return MADI_SCOPE(recv)->self != NULL ? MADI_SCOPE(recv)->self : MADI_VM_OF(recv)->t_nil;
 
     return NULL;
 }
@@ -1618,18 +1623,18 @@ static bool is_setting_variable(madi_scope_t *self, madi_instr_t *msg) {
     struct madi_slot *slot = find_variable(self, msg, &owner);
     madi_obj_t *func = slot != NULL ? madi_obj_get_value_from_slot(MADI_OBJ(self), slot) : NULL;
 
-    if (func == NULL || !MADI_OBJ_ISCALLABLE(func) || MADI_FUNC(func)->cf.bound != NULL)
+    if (func == NULL || !MADI_OBJ_IS_CALLABLE(func) || MADI_FUNC(func)->cf.bound != NULL)
         return false;
 
-    if (MADI_OBJ_ISCFUNC(func))
+    if (MADI_OBJ_IS_CFUNC(func))
         return MADI_CFUNC(func)->basic == MADI_BASIC_ASSIGN;
 
-    if (!MADI_OBJ_ISGFUNC(func) || VEC_COUNT(MADI_GFUNC(func)->funcs) != 2)
+    if (!MADI_OBJ_IS_GFUNC(func) || VEC_COUNT(MADI_GFUNC(func)->funcs) != 2)
         return false;
 
     // The other one also takes a type
     VEC_EACH_PTR(MADI_GFUNC(func)->funcs, i, f, {
-        if (MADI_OBJ_ISCFUNC(MADI_OBJ(f)) && MADI_CFUNC(f)->basic == MADI_BASIC_DEFINE)
+        if (MADI_OBJ_IS_CFUNC(MADI_OBJ(f)) && MADI_CFUNC(f)->basic == MADI_BASIC_DEFINE)
             return true;
     });
     return false;
@@ -1637,38 +1642,38 @@ static bool is_setting_variable(madi_scope_t *self, madi_instr_t *msg) {
 
 // Whether an _on_assign could want to know about name = value. New variables only have hooks if they come with a type
 static inline bool has_hook(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *msg, madi_instr_t *name) {
-    if (!vm->has_hooks || msg->name_kind != MADI_NAMEKIND_ASSIGN)
+    if (!vm->has_hooks || msg->name_kind != MADI_NAME_KIND_ASSIGN)
         return false;
 
     madi_obj_t *owner;
 
     return find_variable(self, name, &owner) == NULL ||
-           (MADI_OBJ_ISSCOPE(owner) && madi_obj_getslot(owner, MADI_OBJ(vm->str_onassign)) != NULL);
+           (MADI_OBJ_IS_SCOPE(owner) && madi_obj_get_slot(owner, MADI_OBJ(vm->str_on_assign)) != NULL);
 }
 
 // Defines or changes a variable. Returns false without having done anything if there's more to it, or an error
 static bool set_variable(
     madi_vm_t *vm, madi_scope_t *self, madi_instr_t *msg, madi_instr_t *name, madi_obj_t *v, madi_str_t *comment) {
-    if ((MADI_OBJ_ISFUNC(v) && msg->name_kind != MADI_NAMEKIND_DEFINE) || !is_setting_variable(self, msg))
+    if ((MADI_OBJ_IS_FUNC(v) && msg->name_kind != MADI_NAME_KIND_DEFINE) || !is_setting_variable(self, msg))
         return false;
 
-    if (msg->name_kind == MADI_NAMEKIND_DEFINE) {
-        uint32_t first = vec_str_get(VEC(name->v), 0);
+    if (msg->name_kind == MADI_NAME_KIND_DEFINE) {
+        uint32_t first = vec_str_get(MADI_SEQ_DATA(name->v), 0);
 
         // Those with a big first letter are different, and also include the ones that are reserved
-        if (self->given != NULL || VEC_COUNT(VEC(msg->v)) != 2 || ('A' <= first && first <= 'Z') || first == '_' ||
-            madi_obj_is_frozen(MADI_OBJ(self)) || madi_obj_is_out_of_reach(MADI_OBJ(self)) ||
+        if (self->given != NULL || VEC_COUNT(MADI_SEQ_DATA(msg->v)) != 2 || ('A' <= first && first <= 'Z') ||
+            first == '_' || madi_obj_is_frozen(MADI_OBJ(self)) || madi_obj_is_out_of_reach(MADI_OBJ(self)) ||
             madi_obj_get_slot_hashed(MADI_OBJ(self), name->v, madi_instr_get_name_hash(name)) != NULL)
             return false;
 
-        bool is_question = vec_str_get(VEC(name->v), -1) == '?';
+        bool is_question = vec_str_get(MADI_SEQ_DATA(name->v), -1) == '?';
 
         if (is_question && ((v != vm->t_true && v != vm->t_false) || (self->world != NULL && self->world->is_loose)))
             return false;
 
-        struct madi_slot *slot = madi_obj_setslot(MADI_OBJ(self), name->v, is_question ? vm->t_answer : vm->t_obj, v);
+        struct madi_slot *slot = madi_obj_set_slot(MADI_OBJ(self), name->v, is_question ? vm->t_answer : vm->t_obj, v);
 
-        if (MADI_OBJ_ISFUNC(v))
+        if (MADI_OBJ_IS_FUNC(v))
             madi_obj_name_func(slot, v, comment);
 
         return true;
@@ -1677,8 +1682,8 @@ static bool set_variable(
     madi_obj_t *owner;
     struct madi_slot *slot = find_variable(self, name, &owner);
 
-    if (slot == NULL || v == NIL || madi_obj_is_frozen(owner) || madi_obj_is_out_of_reach(owner) ||
-        MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_READONLY) || !madi_check_fits(v, slot->check))
+    if (slot == NULL || v == MADI_NIL || madi_obj_is_frozen(owner) || madi_obj_is_out_of_reach(owner) ||
+        MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY) || !madi_check_fits(v, slot->check))
         return false;
 
     madi_obj_set_value_on_slot(owner, slot, v);
@@ -1694,7 +1699,7 @@ static madi_scope_t *start_found(madi_vm_t *vm,
                                  madi_func_t *func,
                                  madi_str_t *name,
                                  bool is_bare) {
-    madi_scope_t *next = MADI_OBJ_ISLFUNC(MADI_OBJ(func))
+    madi_scope_t *next = MADI_OBJ_IS_LFUNC(MADI_OBJ(func))
                              ? start_relay(vm, self, args, recv, slotv, MADI_LFUNC(func), name, is_bare)
                              : NULL;
 
@@ -1710,15 +1715,15 @@ static madi_scope_t *start_found(madi_vm_t *vm,
 static madi_scope_t *
 send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv, madi_instr_t *msg) {
     madi_obj_t *r;
-    madi_str_t *msgn = msg != NULL ? MADI_STRING(msg->v) : vm->str_at, *hook;
+    madi_str_t *msgn = msg != NULL ? MADI_STR(msg->v) : vm->str_at, *hook;
 
-    if (msg != NULL && msg->type == MADI_INSTRTYPE_SLOTMSG) {
+    if (msg != NULL && msg->type == MADI_INSTR_TYPE_SLOT_MSG) {
         struct madi_slot *slot = madi_obj_find_slot(recv, MADI_OBJ(msgn), false, NULL);
 
-        madi_obj_t *value = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : NIL;
+        madi_obj_t *value = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : MADI_NIL;
 
         // What a scope has are functions that know where they belong, and others need to be told
-        if (MADI_OBJ_ISCALLABLE(value) && !MADI_OBJ_ISSCOPE(recv))
+        if (MADI_OBJ_IS_CALLABLE(value) && !MADI_OBJ_IS_SCOPE(recv))
             value = MADI_OBJ(madi_func_bind(MADI_FUNC(value), recv));
 
         madi_scope_stack_push(self, value);
@@ -1726,10 +1731,10 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
     }
 
     madi_str_t *name = msgn;
-    bool is_start = msg != NULL && CHKOPT(msg->opts, MADI_INSTROSTART);
+    bool is_start = msg != NULL && MADI_HAS_OPTION(msg->opts, MADI_INSTR_IS_START);
 
     // Anything but its own words is for the value
-    if (vm->has_calls && msg != NULL && msg->type == MADI_INSTRTYPE_APPLYMSG && madi_task_of(recv) != NULL &&
+    if (vm->has_calls && msg != NULL && msg->type == MADI_INSTR_TYPE_APPLY_MSG && madi_task_of(recv) != NULL &&
         !is_plain_word(msgn)) {
         madi_obj_t *value = get_done(vm, madi_task_of(recv));
 
@@ -1740,7 +1745,7 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
     }
 
     madi_obj_t *to = recv;
-    bool is_bare = msg != NULL && msg->type == MADI_INSTRTYPE_SCOPEMSG;
+    bool is_bare = msg != NULL && msg->type == MADI_INSTR_TYPE_SCOPE_MSG;
 
     // x = 1 and x : Number go to whoever wants to know about them instead
     if (vm->has_hooks && is_bare && args != NULL && (hook = get_hook(vm, msg, args)) != NULL &&
@@ -1751,46 +1756,46 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
     }
 
     // Most variables only change here
-    if (is_bare && args != NULL && VEC_ISINIT(&args->stack) && VEC_COUNT(&args->stack) == 2 &&
-        (madi_instr_get_name_kind(msg) == MADI_NAMEKIND_DEFINE || msg->name_kind == MADI_NAMEKIND_ASSIGN) &&
-        args->first != NULL && args->first->type == MADI_INSTRTYPE_STRING && !args->has_words && !is_start &&
+    if (is_bare && args != NULL && VEC_IS_INIT(&args->stack) && VEC_COUNT(&args->stack) == 2 &&
+        (madi_instr_get_name_kind(msg) == MADI_NAME_KIND_DEFINE || msg->name_kind == MADI_NAME_KIND_ASSIGN) &&
+        args->first != NULL && args->first->type == MADI_INSTR_TYPE_STR && !args->has_words && !is_start &&
         !madi_scope_is_update(self->next)) {
         madi_obj_t *v = madi_scope_stack_peek(args);
 
         if (madi_task_of(v) == NULL && !(vm->has_calls && is_looking_inside(msgn, recv, args)) &&
             set_variable(vm, MADI_SCOPE(recv), msg, args->first, v, msg->comment)) {
-            vm->currscope = self;
+            vm->current_scope = self;
             madi_scope_stack_push(self, v);
             return self;
         }
     }
 
-    if (vm->has_calls && msg == NULL && args != NULL && MADI_OBJ_ISCALLABLE(recv)) {
+    if (vm->has_calls && msg == NULL && args != NULL && MADI_OBJ_IS_CALLABLE(recv)) {
         madi_task_t *on = put_in_values(vm, MADI_FUNC(recv), vm->str_at, recv, args);
 
         if (on != NULL)
             return send_later(vm, self, args, to, msg, on);
     }
 
-    if (msg == NULL && MADI_OBJ_ISCALLABLE(recv))
+    if (msg == NULL && MADI_OBJ_IS_CALLABLE(recv))
         return call_value(vm, self, recv, args);
 
-    bool is_get = msg != NULL && CHKOPT(msg->opts, MADI_INSTROISGET);
+    bool is_get = msg != NULL && MADI_HAS_OPTION(msg->opts, MADI_INSTR_IS_GET);
 
-    if (args != NULL && !is_bare && !is_start && msg != NULL && is_plain(vm, recv) && VEC_ISINIT(&args->stack) &&
+    if (args != NULL && !is_bare && !is_start && msg != NULL && is_plain(vm, recv) && VEC_IS_INIT(&args->stack) &&
         VEC_COUNT(&args->stack) == 1 && !args->has_words) {
         madi_obj_t *arg = madi_scope_stack_peek(args),
                    *result = is_plain(vm, arg) ? do_basic(vm, self, msg, self->next, recv, arg) : NULL;
 
         if (result != NULL) {
-            vm->currscope = self;
+            vm->current_scope = self;
             madi_scope_stack_push(self, result);
             return self;
         }
     }
 
     // Most of the time the first one that's found is it. Nothing changes if it isn't, and all of them get a turn below
-    if (msg != NULL && msgn == MADI_STRING(msg->v) && !is_start &&
+    if (msg != NULL && msgn == MADI_STR(msg->v) && !is_start &&
         !(vm->has_calls && (has_call(args) || is_looking_inside(msgn, recv, args)))) {
         struct madi_slot *slot =
             is_bare ? find_variable(MADI_SCOPE(recv), msg, &r) : madi_obj_find_cached(recv, msg, &r);
@@ -1799,10 +1804,11 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
         if (vm->has_calls && slotv != NULL && madi_task_of(slotv) != NULL) {
             // It may have to wait
 
-        } else if (slotv != NULL && MADI_OBJ_ISCALLABLE(slotv) &&
+        } else if (slotv != NULL && MADI_OBJ_IS_CALLABLE(slotv) &&
                    (args != NULL || (!is_get && is_called_without_arguments(self, slot)))) {
             if (args == NULL && is_size(vm, recv, slot) && !madi_scope_is_update(self->next)) {
-                madi_scope_stack_push(self, MADI_OBJ(madi_num_new_from_int(vm, madi_seq_size(RAW_VEC(recv)))));
+                madi_scope_stack_push(self,
+                                      MADI_OBJ(madi_num_new_from_int(vm, madi_seq_size(MADI_SEQ_RAW_DATA(recv)))));
                 return self;
             }
 
@@ -1847,7 +1853,7 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
 
             // Reading a name that has a call waits, and so does giving it arguments. @ gets it as it is
             if (vm->has_calls && madi_task_of(slotv) != NULL && !is_get && !is_start &&
-                (args == NULL || (VEC_ISINIT(&args->stack) && VEC_COUNT(&args->stack) > 0))) {
+                (args == NULL || (VEC_IS_INIT(&args->stack) && VEC_COUNT(&args->stack) > 0))) {
                 madi_task_t *t = madi_task_of(slotv);
 
                 madi_obj_t *call = slotv;
@@ -1855,7 +1861,7 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
                 slotv = get_done(vm, t);
 
                 if (slotv == NULL && args == NULL) {
-                    vm->currscope = self;
+                    vm->current_scope = self;
                     madi_scope_set_last_read(self, r, MADI_OBJ(msgn), call, false);
                     return madi_task_pause_read(vm, self, slot->check, msgn, t);
                 }
@@ -1863,20 +1869,20 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
                 if (slotv == NULL)
                     return send_later(vm, self, args, to, msg, t);
 
-                if (slotv != NIL && !madi_check_fits(slotv, slot->check))
+                if (slotv != MADI_NIL && !madi_check_fits(slotv, slot->check))
                     madi_vm_raise_cstr(vm, "%s", madi_check_explain(vm, msgn, "", NULL, slot->check, slotv));
 
                 madi_obj_keep_type(r, slot, slotv);
 
                 if (args == NULL) {
-                    vm->currscope = self;
+                    vm->current_scope = self;
                     madi_scope_set_last_read(self, r, MADI_OBJ(msgn), slotv, false);
                     madi_scope_stack_push(self, slotv);
                     return self;
                 }
             }
 
-            if (MADI_OBJ_ISCALLABLE(slotv) && (args != NULL || (!is_get && is_called_without_arguments(self, slot)))) {
+            if (MADI_OBJ_IS_CALLABLE(slotv) && (args != NULL || (!is_get && is_called_without_arguments(self, slot)))) {
                 if (args == NULL)
                     args = madi_scope_new(vm);
 
@@ -1892,15 +1898,15 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
                 if (func == NULL) {
                     if (mismatch == NULL) {
                         mismatch = slotv;
-                        is_word = MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_AUTOSEND);
+                        is_word = MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
                     }
 
                     continue;
                 }
 
                 // Every object has an init! that does nothing. It would hide that the one of the type needs more
-                if (mismatch != NULL && r == vm->t_obj && madi_func_is_link(MADI_FUNC(mismatch)) &&
-                    vec_str_cmp_cstr(VEC(msgn), "init!") == 0)
+                if (mismatch != NULL && r == vm->t_obj && madi_func_has_madi_code(MADI_FUNC(mismatch)) &&
+                    vec_str_cmp_cstr(MADI_SEQ_DATA(msgn), "init!") == 0)
                     break;
 
                 return start_call(
@@ -1908,16 +1914,16 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
             }
 
             // x(1) is x.at(1) if x isn't a function
-            if (args != NULL && VEC_ISINIT(&args->stack) && VEC_COUNT(&args->stack) > 0) {
+            if (args != NULL && VEC_IS_INIT(&args->stack) && VEC_COUNT(&args->stack) > 0) {
                 item = slotv;
                 break;
             }
 
             // Leave the scope that was made for the arguments, since nothing gets called
-            vm->currscope = self;
+            vm->current_scope = self;
 
             // = doesn't change it for everyone either
-            if (!is_bare && r != recv && !MADI_OBJ_ISFUNC(slotv) && madi_scope_is_update(self->next))
+            if (!is_bare && r != recv && !MADI_OBJ_IS_FUNC(slotv) && madi_scope_is_update(self->next))
                 madi_vm_raise_cstr(vm, "Cannot assign to undefined slot %s", msgn);
 
             madi_scope_set_last_read(self, r, MADI_OBJ(msgn), slotv, false);
@@ -1939,7 +1945,7 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
         if (mismatch != NULL)
             madi_func_raise_mismatch(MADI_FUNC(mismatch), args, msgn);
 
-        if (VEC_EQ(VEC(msgn), VEC(vm->str_forward)))
+        if (VEC_EQ(MADI_SEQ_DATA(msgn), MADI_SEQ_DATA(vm->str_forward)))
             raise_not_found(vm, recv, name, is_bare);
 
         // That one is there to be called, also for @x
@@ -1952,7 +1958,7 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
 static madi_scope_t *send(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args) {
     madi_obj_t *recv = madi_scope_stack_pop(self);
 
-    if (!MADI_OBJ_ISINSTR(recv))
+    if (!MADI_OBJ_IS_INSTR(recv))
         return send_to(vm, self, args, recv, NULL);
 
     madi_instr_t *msg = MADI_INSTR(recv);
@@ -1963,9 +1969,9 @@ static madi_scope_t *send(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args)
 static madi_list_t *take_list(madi_vm_t *vm, madi_scope_t *self, int start) {
     madi_list_t *list = madi_list_new(vm);
 
-    if (VEC_ISINIT(&self->stack)) {
+    if (VEC_IS_INIT(&self->stack)) {
         for (int i = start; i < VEC_COUNT(&self->stack); i++)
-            vec_ptr_push(VEC(list), VEC_ATPTR(&self->stack, i));
+            vec_ptr_push(MADI_SEQ_DATA(list), VEC_AT_PTR(&self->stack, i));
 
         vec_limit(&self->stack, start);
     }
@@ -1978,10 +1984,10 @@ static madi_scope_t *start_args(madi_vm_t *vm, madi_scope_t *self, madi_instr_t 
     madi_scope_t *args = madi_scope_new(vm);
 
     args->first = args->next = MADI_INSTR(instr->v);
-    args->type = instr->type == MADI_INSTRTYPE_APPLY ? MADI_SCOPETYPE_APPLY : MADI_SCOPETYPE_LIST;
+    args->type = instr->type == MADI_INSTR_TYPE_APPLY ? MADI_SCOPE_TYPE_APPLY : MADI_SCOPE_TYPE_LIST;
     args->scope = self->scope;
     args->receiver = self->receiver;
-    args->has_words = CHKOPT(instr->opts, MADI_INSTROHASWORDS);
+    args->has_words = MADI_HAS_OPTION(instr->opts, MADI_INSTR_HAS_WORDS);
     return args;
 }
 
@@ -1994,9 +2000,9 @@ static madi_obj_t *make_func(madi_scope_t *self, madi_instr_t *instr) {
     madi_obj_add_ref(MADI_OBJ(func), MADI_OBJ(self->receiver));
 
     // The code stays the same, so once is enough
-    if (!CHKOPT(MADI_FUNC(instr->v)->cf.opts, MADI_FUNCOCHECKED)) {
+    if (!MADI_HAS_OPTION(MADI_FUNC(instr->v)->cf.opts, MADI_FUNC_IS_CHECKED)) {
         madi_record_check_func(func);
-        SETOPT(MADI_FUNC(instr->v)->cf.opts, MADI_FUNCOCHECKED);
+        MADI_SET_OPTION(MADI_FUNC(instr->v)->cf.opts, MADI_FUNC_IS_CHECKED);
     }
 
     return MADI_OBJ(func);
@@ -2008,7 +2014,7 @@ static madi_obj_t *get_at_once(madi_scope_t *scope, madi_instr_t *msg) {
     struct madi_slot *slot = find_variable(scope, msg, &owner);
     madi_obj_t *v = slot != NULL ? madi_obj_get_value_from_slot(MADI_OBJ(scope), slot) : NULL;
 
-    return v != NULL && (!MADI_OBJ_ISCALLABLE(v) || madi_task_of(v) != NULL) ? v : NULL;
+    return v != NULL && (!MADI_OBJ_IS_CALLABLE(v) || madi_task_of(v) != NULL) ? v : NULL;
 }
 
 enum madi_decision {
@@ -2018,38 +2024,38 @@ enum madi_decision {
     MADI_DECISION_OWN    // The left side has a method of its own for the sign, which gets both like any other
 };
 
-static inline enum madi_decision decide_by(enum madi_namekind kind, bool is_yes) {
-    return is_yes == (kind == MADI_NAMEKIND_AND) ? MADI_DECISION_RIGHT : MADI_DECISION_LEFT;
+static inline enum madi_decision decide_by(enum madi_name_kind kind, bool is_yes) {
+    return is_yes == (kind == MADI_NAME_KIND_AND) ? MADI_DECISION_RIGHT : MADI_DECISION_LEFT;
 }
 
 // What && has to do after its left side, and the same for || and |||. The slot is for MADI_DECISION_ASK
 static enum madi_decision decide(madi_vm_t *vm, madi_instr_t *msg, madi_obj_t *left, struct madi_slot **slot) {
-    enum madi_namekind kind = madi_instr_get_name_kind(msg);
+    enum madi_name_kind kind = madi_instr_get_name_kind(msg);
     madi_obj_t *owner;
     struct madi_slot *sign = madi_obj_find_cached(left, msg, &owner);
     madi_obj_t *func = sign != NULL ? madi_obj_get_value_from_slot(left, sign) : NULL;
 
-    if (func == NULL || !MADI_OBJ_ISLFUNC(func) || !CHKOPT(MADI_FUNC(func)->cf.opts, MADI_FUNCOSTOPSEARLY))
+    if (func == NULL || !MADI_OBJ_IS_LFUNC(func) || !MADI_HAS_OPTION(MADI_FUNC(func)->cf.opts, MADI_FUNC_STOPS_EARLY))
         return MADI_DECISION_OWN;
 
     if (left == vm->t_true || left == vm->t_false)
-        return kind == MADI_NAMEKIND_NIL_OR ? MADI_DECISION_LEFT : decide_by(kind, left == vm->t_true);
+        return kind == MADI_NAME_KIND_NIL_OR ? MADI_DECISION_LEFT : decide_by(kind, left == vm->t_true);
 
     // For ||| the question is whether it isn't Nil
-    madi_str_t *question = kind == MADI_NAMEKIND_NIL_OR ? vm->str_nilP : vm->str_to_boolean;
+    madi_str_t *question = kind == MADI_NAME_KIND_NIL_OR ? vm->str_is_nil : vm->str_to_boolean;
 
     *slot = madi_obj_find_slot(left, MADI_OBJ(question), false, NULL);
     madi_obj_t *answer = *slot != NULL ? madi_obj_get_value_from_slot(left, *slot) : NULL;
 
     if (answer == vm->t_true || answer == vm->t_false)
-        return decide_by(kind, (answer == vm->t_true) != (kind == MADI_NAMEKIND_NIL_OR));
+        return decide_by(kind, (answer == vm->t_true) != (kind == MADI_NAME_KIND_NIL_OR));
 
     return MADI_DECISION_ASK;
 }
 
 // What it gives if the right side doesn't run
 static inline madi_obj_t *get_left(madi_vm_t *vm, madi_instr_t *msg, madi_obj_t *left) {
-    return msg->name_kind == MADI_NAMEKIND_AND ? vm->t_false : left;
+    return msg->name_kind == MADI_NAME_KIND_AND ? vm->t_false : left;
 }
 
 enum madi_borrow { MADI_BORROW_NOTHING, MADI_BORROW_BLOCKS, MADI_BORROW_VALUES };
@@ -2076,7 +2082,7 @@ static bool is_waiting(madi_scope_t *self, madi_obj_t *recv, int argc) {
 // Reads a name, or calls a function that only works something out. Its arguments are on top of the stack of self, and
 // stay there. Returns NULL if it could change something, and then nothing happened yet
 static madi_obj_t *call_purely(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *msg, madi_obj_t *recv, int argc) {
-    bool is_bare = msg->type == MADI_INSTRTYPE_SCOPEMSG;
+    bool is_bare = msg->type == MADI_INSTR_TYPE_SCOPE_MSG;
     madi_obj_t *owner;
     struct madi_slot *slot =
         is_bare ? find_variable(MADI_SCOPE(recv), msg, &owner) : madi_obj_find_cached(recv, msg, &owner);
@@ -2084,9 +2090,10 @@ static madi_obj_t *call_purely(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
     if (slot == NULL || (vm->has_calls && is_waiting(self, recv, argc)))
         return NULL;
 
-    if (!CHKOPT(msg->opts, MADI_INSTROHASMSGARGS)) {
-        madi_obj_t *v = is_size(vm, recv, slot) ? MADI_OBJ(madi_num_new_from_int(vm, madi_seq_size(RAW_VEC(recv))))
-                                                : read_at_once(recv, slot);
+    if (!MADI_HAS_OPTION(msg->opts, MADI_INSTR_HAS_MSG_ARGS)) {
+        madi_obj_t *v = is_size(vm, recv, slot)
+                            ? MADI_OBJ(madi_num_new_from_int(vm, madi_seq_size(MADI_SEQ_RAW_DATA(recv))))
+                            : read_at_once(recv, slot);
 
         if (v != NULL)
             return v;
@@ -2094,24 +2101,24 @@ static madi_obj_t *call_purely(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
 
     madi_obj_t *slotv = madi_obj_get_value_from_slot(recv, slot), *result = NULL;
 
-    if (MADI_OBJ_ISCFUNC(slotv) || !MADI_OBJ_ISCALLABLE(slotv) || vm->depth >= MADI_PURE_DEPTH)
+    if (MADI_OBJ_IS_CFUNC(slotv) || !MADI_OBJ_IS_CALLABLE(slotv) || vm->depth >= MADI_PURE_DEPTH)
         return NULL;
 
     madi_scope_t *args = madi_scope_new(vm);
 
-    for (int i = VEC_ISINIT(&self->stack) ? VEC_COUNT(&self->stack) - argc : 0; argc > 0; i++, argc--)
-        madi_scope_stack_push(args, VEC_ATPTR(&self->stack, i));
+    for (int i = VEC_IS_INIT(&self->stack) ? VEC_COUNT(&self->stack) - argc : 0; argc > 0; i++, argc--)
+        madi_scope_stack_push(args, VEC_AT_PTR(&self->stack, i));
 
     madi_func_t *func = madi_func_find_case(MADI_FUNC(slotv), args);
     madi_instr_t *first =
-        func != NULL && MADI_OBJ_ISLFUNC(MADI_OBJ(func)) && func->cf.bound == NULL ? MADI_LFUNC(func)->first : NULL;
+        func != NULL && MADI_OBJ_IS_LFUNC(MADI_OBJ(func)) && func->cf.bound == NULL ? MADI_LFUNC(func)->first : NULL;
 
     if (!madi_instr_read_is_simple_block(first) || !first->block.is_pure || !madi_func_only_names_args(func)) {
-        vm->currscope = self;
+        vm->current_scope = self;
         return NULL;
     }
 
-    args->type = MADI_SCOPETYPE_RETURN;
+    args->type = MADI_SCOPE_TYPE_RETURN;
     args->scope = args;
     args->receiver = recv;
     args->func = slotv;
@@ -2124,7 +2131,7 @@ static madi_obj_t *call_purely(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
         result = madi_scope_stack_peek(args);
 
     vm->depth--;
-    vm->currscope = self;
+    vm->current_scope = self;
 
     if (result != NULL && args->result != NULL && !madi_func_is_match(result, args->result))
         return NULL;
@@ -2144,17 +2151,17 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
     for (madi_instr_t *i = first; i != end; i = i->next) {
         madi_obj_t *result = NULL;
 
-        vm->currinstr = self->current = i;
+        vm->current_instr = self->current = i;
 
         switch (i->type) {
-        case MADI_INSTRTYPE_FUNC:
-            result = borrow == MADI_BORROW_BLOCKS && CHKOPT(MADI_FUNC(i->v)->cf.opts, MADI_FUNCOCHECKED)
+        case MADI_INSTR_TYPE_FUNC:
+            result = borrow == MADI_BORROW_BLOCKS && MADI_HAS_OPTION(MADI_FUNC(i->v)->cf.opts, MADI_FUNC_IS_CHECKED)
                          ? i->v
                          : make_func(self, i);
             break;
 
-        case MADI_INSTRTYPE_LIST: {
-            int start = VEC_ISINIT(&self->stack) ? VEC_COUNT(&self->stack) : 0;
+        case MADI_INSTR_TYPE_LIST: {
+            int start = VEC_IS_INIT(&self->stack) ? VEC_COUNT(&self->stack) : 0;
 
             if (!do_at_once(vm, self, MADI_INSTR(i->v), NULL, MADI_BORROW_NOTHING))
                 return false;
@@ -2163,22 +2170,22 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
             break;
         }
 
-        case MADI_INSTRTYPE_SCOPEMSG:
-        case MADI_INSTRTYPE_SELFMSG:
-        case MADI_INSTRTYPE_APPLYMSG: {
+        case MADI_INSTR_TYPE_SCOPE_MSG:
+        case MADI_INSTR_TYPE_SELF_MSG:
+        case MADI_INSTR_TYPE_APPLY_MSG: {
             madi_instr_t *msg = i;
-            madi_obj_t *recv = msg->type == MADI_INSTRTYPE_SCOPEMSG   ? MADI_OBJ(self->scope)
-                               : msg->type == MADI_INSTRTYPE_APPLYMSG ? madi_scope_stack_peek(self)
-                               : self->self != NULL                   ? self->self
-                                                                      : NIL;
+            madi_obj_t *recv = msg->type == MADI_INSTR_TYPE_SCOPE_MSG   ? MADI_OBJ(self->scope)
+                               : msg->type == MADI_INSTR_TYPE_APPLY_MSG ? madi_scope_stack_peek(self)
+                               : self->self != NULL                     ? self->self
+                                                                        : MADI_NIL;
             int argc = 0;
 
-            if (CHKOPT(msg->opts, MADI_INSTROISGET)) {
+            if (MADI_HAS_OPTION(msg->opts, MADI_INSTR_IS_GET)) {
                 result = get_at_once(self->scope, msg);
                 break;
             }
 
-            if (CHKOPT(msg->opts, MADI_INSTROHASMSGARGS) && msg->type == MADI_INSTRTYPE_APPLYMSG &&
+            if (MADI_HAS_OPTION(msg->opts, MADI_INSTR_HAS_MSG_ARGS) && msg->type == MADI_INSTR_TYPE_APPLY_MSG &&
                 madi_instr_is_logic(msg)) {
                 struct madi_slot *slot;
                 enum madi_decision decision =
@@ -2209,8 +2216,8 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
                 }
             }
 
-            if (CHKOPT(msg->opts, MADI_INSTROHASMSGARGS)) {
-                int length = VEC_ISINIT(&self->stack) ? VEC_COUNT(&self->stack) : 0;
+            if (MADI_HAS_OPTION(msg->opts, MADI_INSTR_HAS_MSG_ARGS)) {
+                int length = VEC_IS_INIT(&self->stack) ? VEC_COUNT(&self->stack) : 0;
 
                 self->current = i = msg->next;
 
@@ -2218,7 +2225,7 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
                     return false;
 
                 self->current = i;
-                argc = VEC_ISINIT(&self->stack) ? VEC_COUNT(&self->stack) - length : 0;
+                argc = VEC_IS_INIT(&self->stack) ? VEC_COUNT(&self->stack) - length : 0;
 
                 if (argc == 1 && is_plain(vm, recv) && is_plain(vm, madi_scope_stack_peek(self)))
                     result = do_basic(vm, self, msg, NULL, recv, madi_scope_stack_peek(self));
@@ -2227,7 +2234,7 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
             if (result == NULL)
                 result = call_purely(vm, self, msg, recv, argc);
 
-            for (argc += msg->type == MADI_INSTRTYPE_APPLYMSG; argc > 0; argc--)
+            for (argc += msg->type == MADI_INSTR_TYPE_APPLY_MSG; argc > 0; argc--)
                 madi_scope_stack_pop(self);
 
             break;
@@ -2284,12 +2291,12 @@ enum { MADI_CALL_DEPTH = 64 };
 
 // Makes functions for the blocks of a call that do_at_once left alone
 static void make_blocks(madi_scope_t *args, madi_instr_t *apply) {
-    if (!apply->has_blocks || !VEC_ISINIT(&args->stack))
+    if (!apply->has_blocks || !VEC_IS_INIT(&args->stack))
         return;
 
     VEC_EACH_PTR(&args->stack, at, v, {
         for (madi_instr_t *i = MADI_INSTR(apply->v); i != NULL; i = i->next) {
-            if (i->type == MADI_INSTRTYPE_FUNC && i->v == MADI_OBJ(v))
+            if (i->type == MADI_INSTR_TYPE_FUNC && i->v == MADI_OBJ(v))
                 vec_ptr_set(&args->stack, at, madi_obj_add_ref(MADI_OBJ(args), make_func(args, i)));
         }
     });
@@ -2305,12 +2312,12 @@ static void keep_slots(struct madi_call *call) {
 // Makes the scopes that the call and those around it would have had by now, and returns its own
 static madi_scope_t *make_scope(madi_vm_t *vm, struct madi_call *call) {
     if (call->is_real)
-        return vm->currscope = call->work;
+        return vm->current_scope = call->work;
 
     madi_scope_t *self = call->outer != NULL ? make_scope(vm, call->outer) : call->self, *result;
     madi_instr_t *apply = call->msg->next;
 
-    vm->currscope = self;
+    vm->current_scope = self;
     self->current = apply;
     self->next = apply->next;
 
@@ -2329,17 +2336,17 @@ static madi_scope_t *make_scope(madi_vm_t *vm, struct madi_call *call) {
                              MADI_OBJ(self->scope),
                              call->slotv,
                              MADI_LFUNC(call->func),
-                             MADI_STRING(call->msg->v),
-                             call->msg->type == MADI_INSTRTYPE_SCOPEMSG);
+                             MADI_STR(call->msg->v),
+                             call->msg->type == MADI_INSTR_TYPE_SCOPE_MSG);
     else
         result = start_call(vm,
                             self,
                             args,
-                            call->msg->type == MADI_INSTRTYPE_SCOPEMSG ? MADI_OBJ(self->scope) : call->recv,
+                            call->msg->type == MADI_INSTR_TYPE_SCOPE_MSG ? MADI_OBJ(self->scope) : call->recv,
                             call->slotv,
                             call->func,
-                            MADI_STRING(call->msg->v),
-                            call->msg->type == MADI_INSTRTYPE_SCOPEMSG);
+                            MADI_STR(call->msg->v),
+                            call->msg->type == MADI_INSTR_TYPE_SCOPE_MSG);
 
     assert(result != NULL);
 
@@ -2378,15 +2385,15 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
 static madi_obj_t *do_update(madi_vm_t *vm, madi_scope_t *work, madi_instr_t *name) {
     madi_instr_t *msg = name->next;
     madi_obj_t *owner = NULL, *result = NULL;
-    madi_obj_t *recv = name->type == MADI_INSTRTYPE_SCOPEMSG ? MADI_OBJ(work->scope)
-                       : work->self != NULL                  ? work->self
-                                                             : vm->t_nil;
-    struct madi_slot *slot = name->type == MADI_INSTRTYPE_SCOPEMSG ? find_variable(work->scope, name, &owner)
-                                                                   : madi_obj_find_cached(recv, name, &owner);
+    madi_obj_t *recv = name->type == MADI_INSTR_TYPE_SCOPE_MSG ? MADI_OBJ(work->scope)
+                       : work->self != NULL                    ? work->self
+                                                               : vm->t_nil;
+    struct madi_slot *slot = name->type == MADI_INSTR_TYPE_SCOPE_MSG ? find_variable(work->scope, name, &owner)
+                                                                     : madi_obj_find_cached(recv, name, &owner);
     num_t num;
 
-    if (slot == NULL || (name->type == MADI_INSTRTYPE_SELFMSG && owner != recv) ||
-        MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_READONLY) || madi_obj_is_frozen(owner) ||
+    if (slot == NULL || (name->type == MADI_INSTR_TYPE_SELF_MSG && owner != recv) ||
+        MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY) || madi_obj_is_frozen(owner) ||
         madi_obj_is_out_of_reach(owner))
         return NULL;
 
@@ -2398,7 +2405,7 @@ static madi_obj_t *do_update(madi_vm_t *vm, madi_scope_t *work, madi_instr_t *na
 
     madi_obj_t *right = madi_scope_stack_peek(work), *func = is_plain(vm, right) ? get_basic(left, msg) : NULL;
 
-    if (func == NULL || !MADI_OBJ_ISCFUNC(func) || !MADI_CFUNC(func)->is_update ||
+    if (func == NULL || !MADI_OBJ_IS_CFUNC(func) || !MADI_CFUNC(func)->is_update ||
         !calc(vm, MADI_CFUNC(func)->basic, left, right, &num, &result) || result != NULL)
         return NULL;
 
@@ -2415,18 +2422,18 @@ static madi_obj_t *do_update(madi_vm_t *vm, madi_scope_t *work, madi_instr_t *na
 static enum madi_progress
 run_steps(madi_vm_t *vm, struct madi_call *call, madi_instr_t *first, madi_scope_t **left, madi_obj_t **result) {
     madi_scope_t *work = call->work;
-    int start = VEC_ISINIT(&work->stack) ? VEC_COUNT(&work->stack) : 0;
+    int start = VEC_IS_INIT(&work->stack) ? VEC_COUNT(&work->stack) : 0;
 
     for (madi_instr_t *i = first, *end; i != NULL; i = end) {
         madi_obj_t *v = NULL;
 
         end = madi_instr_get_step_end(i);
         call->step = i;
-        vm->currscope = work;
+        vm->current_scope = work;
 
-        if (CHKOPT(i->opts, MADI_INSTROHASMSGARGS) && i->next->next == end) {
-            if (i->type == MADI_INSTRTYPE_SCOPEMSG &&
-                (i->name_kind == MADI_NAMEKIND_ASSIGN || i->name_kind == MADI_NAMEKIND_DEFINE)) {
+        if (MADI_HAS_OPTION(i->opts, MADI_INSTR_HAS_MSG_ARGS) && i->next->next == end) {
+            if (i->type == MADI_INSTR_TYPE_SCOPE_MSG &&
+                (i->name_kind == MADI_NAME_KIND_ASSIGN || i->name_kind == MADI_NAME_KIND_DEFINE)) {
                 madi_instr_t *name = MADI_INSTR(i->next->v);
 
                 if (do_at_once(vm, work, name->next, NULL, MADI_BORROW_NOTHING) &&
@@ -2435,9 +2442,9 @@ run_steps(madi_vm_t *vm, struct madi_call *call, madi_instr_t *first, madi_scope
                     v = madi_scope_stack_peek(work);
 
             } else {
-                madi_obj_t *recv = i->type == MADI_INSTRTYPE_SCOPEMSG ? MADI_OBJ(work->scope)
-                                   : work->self != NULL               ? work->self
-                                                                      : vm->t_nil;
+                madi_obj_t *recv = i->type == MADI_INSTR_TYPE_SCOPE_MSG ? MADI_OBJ(work->scope)
+                                   : work->self != NULL                 ? work->self
+                                                                        : vm->t_nil;
 
                 // For whoever asks the scope
                 work->current = i->next;
@@ -2452,18 +2459,18 @@ run_steps(madi_vm_t *vm, struct madi_call *call, madi_instr_t *first, madi_scope
                 if (progress == MADI_PROGRESS_NONE)
                     v = NULL;
 
-                vm->currscope = work;
+                vm->current_scope = work;
             }
 
-        } else if (i->next != end && i->next->type == MADI_INSTRTYPE_APPLYMSG &&
-                   i->next->name_kind >= MADI_NAMEKIND_ADD) {
+        } else if (i->next != end && i->next->type == MADI_INSTR_TYPE_APPLY_MSG &&
+                   i->next->name_kind >= MADI_NAME_KIND_ADD) {
             v = do_update(vm, work, i);
 
         } else if (do_at_once(vm, work, i, end, MADI_BORROW_NOTHING)) {
             v = madi_scope_stack_peek(work);
         }
 
-        if (VEC_ISINIT(&work->stack))
+        if (VEC_IS_INIT(&work->stack))
             vec_limit(&work->stack, start);
 
         if (v == NULL) {
@@ -2480,7 +2487,7 @@ run_steps(madi_vm_t *vm, struct madi_call *call, madi_instr_t *first, madi_scope
 // Whether it's a block that do_at_once left alone
 static bool is_borrowed(madi_instr_t *apply, madi_obj_t *v) {
     for (madi_instr_t *i = MADI_INSTR(apply->v); i != NULL; i = i->next) {
-        if (i->type == MADI_INSTRTYPE_FUNC && i->v == v)
+        if (i->type == MADI_INSTR_TYPE_FUNC && i->v == v)
             return true;
     }
 
@@ -2489,10 +2496,10 @@ static bool is_borrowed(madi_instr_t *apply, madi_obj_t *v) {
 
 // Whether the function in the slot is one like if and while, that only calls one of its arguments or nothing
 static madi_func_t *find_relay(madi_vm_t *vm, madi_scope_t *args, madi_instr_t *apply, madi_obj_t *slotv) {
-    if (slotv == NULL || !MADI_OBJ_ISCALLABLE(slotv) || !apply->has_blocks)
+    if (slotv == NULL || !MADI_OBJ_IS_CALLABLE(slotv) || !apply->has_blocks)
         return NULL;
 
-    madi_obj_t *first = VEC_ATPTR(&args->stack, 0);
+    madi_obj_t *first = VEC_AT_PTR(&args->stack, 0);
     madi_func_t *func = NULL;
     bool is_bool = first == vm->t_true || first == vm->t_false, is_fresh = apply->relay.version == vm->lookup_version;
 
@@ -2503,7 +2510,7 @@ static madi_func_t *find_relay(madi_vm_t *vm, madi_scope_t *args, madi_instr_t *
     if (func == NULL) {
         func = madi_func_find_case(MADI_FUNC(slotv), args);
 
-        if (func == NULL || !MADI_OBJ_ISLFUNC(MADI_OBJ(func)) || func->cf.bound != NULL)
+        if (func == NULL || !MADI_OBJ_IS_LFUNC(MADI_OBJ(func)) || func->cf.bound != NULL)
             return NULL;
 
         if (!MADI_LFUNC(func)->is_relay_known)
@@ -2540,7 +2547,7 @@ static madi_func_t *find_relay(madi_vm_t *vm, madi_scope_t *args, madi_instr_t *
 }
 
 static bool is_worth_trying(madi_func_t *func) {
-    return MADI_OBJ_ISLFUNC(MADI_OBJ(func)) && func->cf.bound == NULL &&
+    return MADI_OBJ_IS_LFUNC(MADI_OBJ(func)) && func->cf.bound == NULL &&
            madi_instr_read_is_simple_block(MADI_LFUNC(func)->first);
 }
 
@@ -2554,8 +2561,8 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
                                        madi_scope_t **left,
                                        madi_obj_t **result) {
     madi_instr_t *apply = msg->next, *code = NULL;
-    bool is_bare = msg->type == MADI_INSTRTYPE_SCOPEMSG,
-         is_hooked = is_bare && vm->has_hooks && madi_instr_get_name_kind(msg) >= MADI_NAMEKIND_ASSIGN;
+    bool is_bare = msg->type == MADI_INSTR_TYPE_SCOPE_MSG,
+         is_hooked = is_bare && vm->has_hooks && madi_instr_get_name_kind(msg) >= MADI_NAME_KIND_ASSIGN;
     struct madi_call call = {
         .outer = outer, .depth = outer != NULL ? outer->depth + 1 : 0, .self = self, .msg = msg, .recv = recv};
 
@@ -2575,10 +2582,10 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
                                            : madi_obj_find_cached(recv, msg, &owner);
 
         call.slotv = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : NULL;
-        call.argc = VEC_ISINIT(&args->stack) ? VEC_COUNT(&args->stack) : 0;
+        call.argc = VEC_IS_INIT(&args->stack) ? VEC_COUNT(&args->stack) : 0;
 
         // Calls that are started, and what has to wait for one, always go the usual way
-        if (CHKOPT(msg->opts, MADI_INSTROSTART) || (vm->has_calls && is_waiting(args, recv, call.argc)))
+        if (MADI_HAS_OPTION(msg->opts, MADI_INSTR_IS_START) || (vm->has_calls && is_waiting(args, recv, call.argc)))
             call.slotv = NULL;
 
         // What to call if none of the code runs here
@@ -2595,10 +2602,10 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
                 return MADI_PROGRESS_DONE;
             }
 
-            madi_obj_t *chosen = VEC_ATPTR(&args->stack, relay->relay);
+            madi_obj_t *chosen = VEC_AT_PTR(&args->stack, relay->relay);
 
-            if (is_borrowed(apply, chosen) && MADI_FUNC(chosen)->cf.sigdef == NULL &&
-                MADI_FUNC(chosen)->cf.resultdef == NULL && madi_instr_read_is_simple_block(MADI_LFUNC(chosen)->first))
+            if (is_borrowed(apply, chosen) && MADI_FUNC(chosen)->cf.sig_def == NULL &&
+                MADI_FUNC(chosen)->cf.result_def == NULL && madi_instr_read_is_simple_block(MADI_LFUNC(chosen)->first))
                 code = MADI_LFUNC(chosen)->first;
             else
                 code = NULL;
@@ -2608,8 +2615,8 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
         } else {
             code = NULL;
 
-            if (call.slotv != NULL && MADI_OBJ_ISCALLABLE(call.slotv) &&
-                (outer == NULL || (!apply->has_blocks && !MADI_OBJ_ISCFUNC(call.slotv))))
+            if (call.slotv != NULL && MADI_OBJ_IS_CALLABLE(call.slotv) &&
+                (outer == NULL || (!apply->has_blocks && !MADI_OBJ_IS_CFUNC(call.slotv))))
                 call.func = found = madi_func_find_case(MADI_FUNC(call.slotv), args);
 
             if (found != NULL && call.argc <= 8 && is_worth_trying(found) &&
@@ -2628,13 +2635,13 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
             self->next = apply->next;
 
             if (args->first == NULL)
-                vm->currinstr = apply;
+                vm->current_instr = apply;
 
             // Values have math that's quicker than calling anything
-            bool is_found = found != NULL && !vm->has_calls && madi_instr_get_name_kind(msg) == MADI_NAMEKIND_OTHER &&
+            bool is_found = found != NULL && !vm->has_calls && madi_instr_get_name_kind(msg) == MADI_NAME_KIND_OTHER &&
                             !(call.argc == 1 && !is_bare && is_plain(vm, recv));
 
-            *left = is_found ? start_found(vm, self, args, recv, call.slotv, found, MADI_STRING(msg->v), is_bare)
+            *left = is_found ? start_found(vm, self, args, recv, call.slotv, found, MADI_STR(msg->v), is_bare)
                              : send_to(vm, self, args, recv, msg);
             return MADI_PROGRESS_LEFT;
         }
@@ -2653,7 +2660,7 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
         } else {
             make_blocks(args, apply);
 
-            if (VEC_ISINIT(&args->stack))
+            if (VEC_IS_INIT(&args->stack))
                 VEC_EACH_PTR(&args->stack, i, v, call.args[i] = v);
 
             call.is_real = outer == NULL || outer->is_real;
@@ -2661,7 +2668,7 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
             self->current = apply;
             self->next = apply->next;
             madi_func_bind_args(call.func, args, recv);
-            start_call(vm, self, args, recv, call.slotv, call.func, MADI_STRING(msg->v), is_bare);
+            start_call(vm, self, args, recv, call.slotv, call.func, MADI_STR(msg->v), is_bare);
         }
 
         if (run_steps(vm, &call, code, left, result) == MADI_PROGRESS_LEFT) {
@@ -2676,14 +2683,14 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
         if (code->block.misses > 0)
             code->block.misses--;
 
-        vm->currscope = self;
+        vm->current_scope = self;
 
         if (!call.is_block) {
             // The usual way raises the error
             if (args->result != NULL && !madi_func_is_match(*result, args->result)) {
                 madi_scope_stack_push(args, *result);
                 args->next = NULL;
-                *left = vm->currscope = args;
+                *left = vm->current_scope = args;
                 return MADI_PROGRESS_LEFT;
             }
 
@@ -2699,7 +2706,7 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
 
         madi_instr_t *start = outer == NULL ? madi_scope_get_start(self) : msg;
 
-        if (start != msg || vm->gc->newvalues > vm->gc->max_newvalues) {
+        if (start != msg || vm->gc->new_values > vm->gc->max_new_values) {
             if (outer != NULL)
                 return MADI_PROGRESS_NONE;
 
@@ -2714,7 +2721,7 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
 static madi_scope_t *send_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *msg, madi_obj_t *recv) {
     madi_instr_t *apply = msg->next;
 
-    if (apply == NULL || apply->type != MADI_INSTRTYPE_APPLY || !is_simple(apply))
+    if (apply == NULL || apply->type != MADI_INSTR_TYPE_APPLY || !is_simple(apply))
         return NULL;
 
     madi_scope_t *left;
@@ -2724,30 +2731,30 @@ static madi_scope_t *send_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_
     if (is_stacked)
         recv = madi_scope_stack_pop(self);
 
-    if (msg->type == MADI_INSTRTYPE_SCOPEMSG && !madi_scope_is_update(apply->next) &&
-        (madi_instr_get_name_kind(msg) == MADI_NAMEKIND_DEFINE || msg->name_kind == MADI_NAMEKIND_ASSIGN)) {
+    if (msg->type == MADI_INSTR_TYPE_SCOPE_MSG && !madi_scope_is_update(apply->next) &&
+        (madi_instr_get_name_kind(msg) == MADI_NAME_KIND_DEFINE || msg->name_kind == MADI_NAME_KIND_ASSIGN)) {
         madi_instr_t *first = MADI_INSTR(apply->v);
 
-        if (first != NULL && first->type == MADI_INSTRTYPE_STRING && !apply->has_blocks) {
+        if (first != NULL && first->type == MADI_INSTR_TYPE_STR && !apply->has_blocks) {
             madi_scope_t *args = start_args(vm, self, apply);
 
-            if (do_at_once(vm, args, first->next, NULL, MADI_BORROW_NOTHING) && VEC_ISINIT(&args->stack) &&
+            if (do_at_once(vm, args, first->next, NULL, MADI_BORROW_NOTHING) && VEC_IS_INIT(&args->stack) &&
                 VEC_COUNT(&args->stack) == 1 && !has_hook(vm, self->scope, msg, first) &&
                 set_variable(vm, self->scope, msg, first, madi_scope_stack_peek(args), msg->comment)) {
-                vm->currscope = self;
+                vm->current_scope = self;
                 self->current = apply;
                 self->next = apply->next;
                 madi_scope_stack_push(self, madi_scope_stack_peek(args));
                 return self;
             }
 
-            vm->currscope = self;
+            vm->current_scope = self;
         }
     }
 
     switch (call_at_once(vm, self, NULL, msg, recv, &left, &result)) {
     case MADI_PROGRESS_DONE:
-        vm->currscope = self;
+        vm->current_scope = self;
         self->current = apply;
         self->next = apply->next;
         madi_scope_stack_push(self, result);
@@ -2757,8 +2764,8 @@ static madi_scope_t *send_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_
         return left;
 
     default:
-        vm->currscope = self;
-        vm->currinstr = msg;
+        vm->current_scope = self;
+        vm->current_instr = msg;
         miss(apply);
 
         if (is_stacked)
@@ -2770,18 +2777,18 @@ static madi_scope_t *send_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_
 
 // Returns the scope that goes on after an error, or NULL if nothing rescues it here
 static madi_scope_t *find_rescue(madi_vm_t *vm) {
-    madi_scope_t *from = vm->currscope;
+    madi_scope_t *from = vm->current_scope;
 
     // This would recycle a call that led to the error, and the report still needs its arguments
     from->child = NULL;
 
     madi_scope_t *args = madi_scope_new(vm);
 
-    args->caller = vm->errscope != NULL ? vm->errscope : from;
-    madi_scope_stack_push(args, MADI_OBJ(vm->lasterr));
+    args->caller = vm->err_scope != NULL ? vm->err_scope : from;
+    madi_scope_stack_push(args, MADI_OBJ(vm->last_err));
 
-    for (madi_scope_t *scope = from; scope != NULL; scope = scope->returnto) {
-        struct madi_slot *slot = madi_obj_getslot(MADI_OBJ(scope), MADI_OBJ(vm->str_rescue));
+    for (madi_scope_t *scope = from; scope != NULL; scope = scope->return_to) {
+        struct madi_slot *slot = madi_obj_get_slot(MADI_OBJ(scope), MADI_OBJ(vm->str_rescue));
 
         // It ends here either way
         madi_task_cancel_started(vm, scope);
@@ -2791,7 +2798,7 @@ static madi_scope_t *find_rescue(madi_vm_t *vm) {
 
         madi_obj_t *rescue = madi_obj_get_value_from_slot(MADI_OBJ(scope), slot);
 
-        if (!MADI_OBJ_ISFUNC(slot->check) || !MADI_OBJ_ISCALLABLE(rescue))
+        if (!MADI_OBJ_IS_FUNC(slot->check) || !MADI_OBJ_IS_CALLABLE(rescue))
             continue;
 
         madi_func_t *func = madi_func_match(MADI_FUNC(rescue), args, args->self);
@@ -2802,7 +2809,7 @@ static madi_scope_t *find_rescue(madi_vm_t *vm) {
             func = madi_func_match(MADI_FUNC(rescue), args, args->self);
 
             if (func == NULL)
-                madi_scope_stack_push(args, MADI_OBJ(vm->lasterr));
+                madi_scope_stack_push(args, MADI_OBJ(vm->last_err));
         }
 
         if (func == NULL)
@@ -2810,11 +2817,11 @@ static madi_scope_t *find_rescue(madi_vm_t *vm) {
 
         // What it gives is what the call with the rescue gives
         args->receiver = MADI_OBJ(scope);
-        args->returnto = scope->returnto;
+        args->return_to = scope->return_to;
         args->func = rescue;
         args->is_rescue = scope->is_rescued = true;
 
-        if (!MADI_OBJ_ISCFUNC(MADI_OBJ(func))) {
+        if (!MADI_OBJ_IS_CFUNC(MADI_OBJ(func))) {
             call_func(vm, scope, func, args);
 
             if (args->result == NULL)
@@ -2828,11 +2835,11 @@ static madi_scope_t *find_rescue(madi_vm_t *vm) {
 
         result->first = scope->first;
         result->next = NULL;
-        result->returnto = scope->returnto;
+        result->return_to = scope->return_to;
         result->result = scope->result;
         result->caller = args->caller;
-        args->caller = args->returnto = result;
-        vm->currscope = args;
+        args->caller = args->return_to = result;
+        vm->current_scope = args;
         return call_func(vm, result, func, args);
     }
 
@@ -2864,10 +2871,10 @@ static madi_scope_t *do_logic(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *m
         if (top != vm->t_true && top != vm->t_false)
             madi_vm_raise_cstr(vm,
                                "%s must give True or False, not %s",
-                               msg->name_kind == MADI_NAMEKIND_NIL_OR ? vm->str_nilP : vm->str_to_boolean,
+                               msg->name_kind == MADI_NAME_KIND_NIL_OR ? vm->str_is_nil : vm->str_to_boolean,
                                madi_check_describe(top));
 
-        decision = decide_by(msg->name_kind, (top == vm->t_true) != (msg->name_kind == MADI_NAMEKIND_NIL_OR));
+        decision = decide_by(msg->name_kind, (top == vm->t_true) != (msg->name_kind == MADI_NAME_KIND_NIL_OR));
 
     } else {
         madi_scope_stack_push(self, top);
@@ -2880,13 +2887,13 @@ static madi_scope_t *do_logic(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *m
     madi_obj_t *left = madi_scope_stack_peek(self);
 
     if (decision == MADI_DECISION_ASK) {
-        madi_str_t *question = msg->name_kind == MADI_NAMEKIND_NIL_OR ? vm->str_nilP : vm->str_to_boolean;
-        madi_obj_t *slotv = slot != NULL ? madi_obj_get_value_from_slot(left, slot) : NIL;
+        madi_str_t *question = msg->name_kind == MADI_NAME_KIND_NIL_OR ? vm->str_is_nil : vm->str_to_boolean;
+        madi_obj_t *slotv = slot != NULL ? madi_obj_get_value_from_slot(left, slot) : MADI_NIL;
 
         self->asked = self->next = msg;
 
         // Not a function, so it's a wrong answer
-        if (!MADI_OBJ_ISCALLABLE(slotv) || madi_task_of(slotv) != NULL) {
+        if (!MADI_OBJ_IS_CALLABLE(slotv) || madi_task_of(slotv) != NULL) {
             madi_scope_stack_push(self, slotv);
             return self;
         }
@@ -2911,21 +2918,21 @@ static madi_scope_t *do_logic(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *m
 
     madi_scope_t *right = start_args(vm, self, apply);
 
-    right->type = MADI_SCOPETYPE_RIGHT;
+    right->type = MADI_SCOPE_TYPE_RIGHT;
 
     if (is_simple(apply)) {
         if (do_at_once(vm, right, right->first, NULL, MADI_BORROW_NOTHING) && VEC_COUNT(&right->stack) == 1) {
             madi_scope_stack_push(self, madi_scope_stack_peek(right));
-            vm->currscope = self;
+            vm->current_scope = self;
             return self;
         }
 
         miss(apply);
-        vm->currscope = right;
-        vm->currinstr = apply;
+        vm->current_scope = right;
+        vm->current_instr = apply;
         right->current = NULL;
 
-        if (VEC_ISINIT(&right->stack))
+        if (VEC_IS_INIT(&right->stack))
             vec_clear(&right->stack);
     }
 
@@ -2934,26 +2941,26 @@ static madi_scope_t *do_logic(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *m
 
 // Runs one instruction, and returns the scope that goes on
 static madi_scope_t *run_instr(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *instr) {
-    vm->stat.totalinstrs++;
-    vm->currinstr = self->current = instr;
+    vm->stat.total_instrs++;
+    vm->current_instr = self->current = instr;
     self->next = instr->next;
 
     switch (instr->type) {
     // Messages wait on the stack for their arguments
-    case MADI_INSTRTYPE_SELFMSG:
-    case MADI_INSTRTYPE_SCOPEMSG:
-    case MADI_INSTRTYPE_SLOTMSG:
-    case MADI_INSTRTYPE_APPLYMSG: {
-        bool has_args = CHKOPT(instr->opts, MADI_INSTROHASMSGARGS);
+    case MADI_INSTR_TYPE_SELF_MSG:
+    case MADI_INSTR_TYPE_SCOPE_MSG:
+    case MADI_INSTR_TYPE_SLOT_MSG:
+    case MADI_INSTR_TYPE_APPLY_MSG: {
+        bool has_args = MADI_HAS_OPTION(instr->opts, MADI_INSTR_HAS_MSG_ARGS);
         madi_obj_t *recv = NULL;
 
-        if (instr->type == MADI_INSTRTYPE_SELFMSG)
-            recv = self->self != NULL ? self->self : NIL;
+        if (instr->type == MADI_INSTR_TYPE_SELF_MSG)
+            recv = self->self != NULL ? self->self : MADI_NIL;
 
-        else if (instr->type == MADI_INSTRTYPE_SCOPEMSG)
+        else if (instr->type == MADI_INSTR_TYPE_SCOPE_MSG)
             recv = MADI_OBJ(self->scope);
 
-        else if (has_args && instr->type == MADI_INSTRTYPE_APPLYMSG) {
+        else if (has_args && instr->type == MADI_INSTR_TYPE_APPLY_MSG) {
             madi_scope_t *next = madi_instr_is_logic(instr) ? do_logic(vm, self, instr) : NULL;
 
             if (next != NULL)
@@ -2966,7 +2973,7 @@ static madi_scope_t *run_instr(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
         if (!has_args)
             return send_to(vm, self, NULL, recv != NULL ? recv : madi_scope_stack_pop(self), instr);
 
-        madi_scope_t *next = instr->type != MADI_INSTRTYPE_SLOTMSG ? send_at_once(vm, self, instr, recv) : NULL;
+        madi_scope_t *next = instr->type != MADI_INSTR_TYPE_SLOT_MSG ? send_at_once(vm, self, instr, recv) : NULL;
 
         if (next != NULL)
             return next;
@@ -2978,19 +2985,19 @@ static madi_scope_t *run_instr(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
         return self;
     }
 
-    case MADI_INSTRTYPE_APPLY:
-    case MADI_INSTRTYPE_LIST: {
+    case MADI_INSTR_TYPE_APPLY:
+    case MADI_INSTR_TYPE_LIST: {
         madi_scope_t *items = start_args(vm, self, instr);
 
-        if (instr->type == MADI_INSTRTYPE_LIST && is_simple(instr)) {
+        if (instr->type == MADI_INSTR_TYPE_LIST && is_simple(instr)) {
             if (do_at_once(vm, items, items->first, NULL, MADI_BORROW_NOTHING)) {
                 madi_scope_stack_push(self, MADI_OBJ(madi_scope_stack_to_list(items)));
-                vm->currscope = self;
+                vm->current_scope = self;
                 return self;
             }
 
             miss(instr);
-            vm->currinstr = instr;
+            vm->current_instr = instr;
             items->current = NULL;
             vec_clear(&items->stack);
         }
@@ -2999,18 +3006,18 @@ static madi_scope_t *run_instr(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
     }
 
     // "literals" are actually generators
-    case MADI_INSTRTYPE_NUMBER:
-    case MADI_INSTRTYPE_STRING:
-    case MADI_INSTRTYPE_CHAR:
+    case MADI_INSTR_TYPE_NUM:
+    case MADI_INSTR_TYPE_STR:
+    case MADI_INSTR_TYPE_CHAR:
         madi_scope_stack_push(self, madi_obj_clone(instr->v));
         return self;
 
-    case MADI_INSTRTYPE_FUNC:
+    case MADI_INSTR_TYPE_FUNC:
         madi_scope_stack_push(self, make_func(self, instr));
         return self;
 
     // Read more instructions from the parser
-    case MADI_INSTRTYPE_MORE:
+    case MADI_INSTR_TYPE_MORE:
         self->next = read_more(self, MADI_PARSER(instr->v));
         return self;
 
@@ -3022,30 +3029,30 @@ static madi_scope_t *run_instr(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
 static noreturn void raise_result(madi_scope_t *ended, madi_obj_t *result) {
     // The mistake is in the function, not in whatever it called last
     if (ended->current != NULL)
-        MADI_VM(ended)->currinstr = ended->current;
+        MADI_VM_OF(ended)->current_instr = ended->current;
 
-    madi_func_raise_result(ended->result, ended->returnto, result);
+    madi_func_raise_result(ended->result, ended->return_to, result);
 }
 
 // Hands what a scope made to the one that it returns to, and returns the scope that goes on
 static madi_scope_t *end_scope(madi_vm_t *vm, madi_scope_t *ended) {
-    madi_scope_t *self = ended->returnto;
+    madi_scope_t *self = ended->return_to;
 
     switch (ended->type) {
-    case MADI_SCOPETYPE_RETURN: {
+    case MADI_SCOPE_TYPE_RETURN: {
         madi_scope_t *other = ended->has_started || ended->is_rescue ? madi_task_wait_for_started(vm, ended) : NULL;
 
         if (other != NULL)
             return other;
 
         // Without any code, all that's on the stack are the arguments
-        madi_obj_t *result = ended->first != NULL ? madi_scope_stack_peek(ended) : NIL;
+        madi_obj_t *result = ended->first != NULL ? madi_scope_stack_peek(ended) : MADI_NIL;
 
         // With a type, what it gives has to be there
         if (vm->has_calls && ended->result != NULL && madi_task_of(result) != NULL) {
             madi_task_t *t = madi_task_of(result);
 
-            vm->currscope = ended;
+            vm->current_scope = ended;
             result = get_done(vm, t);
 
             if (result == NULL)
@@ -3058,64 +3065,64 @@ static madi_scope_t *end_scope(madi_vm_t *vm, madi_scope_t *ended) {
             raise_result(ended, result);
 
         madi_scope_stack_push(self, result);
-        vm->currscope = self;
+        vm->current_scope = self;
         madi_scope_finish(ended);
         return self;
     }
 
     // It's for what it does to the object, and not for what it gives
-    case MADI_SCOPETYPE_DO:
+    case MADI_SCOPE_TYPE_DO:
         madi_scope_stack_push(self, ended->receiver);
-        vm->currscope = self;
+        vm->current_scope = self;
         madi_scope_finish(ended);
         return self;
 
     // The caller starts over, so there's no value for it yet
-    case MADI_SCOPETYPE_RETRY:
-        vm->currscope = self;
+    case MADI_SCOPE_TYPE_RETRY:
+        vm->current_scope = self;
         madi_scope_finish(ended);
         return self;
 
-    case MADI_SCOPETYPE_LIST:
+    case MADI_SCOPE_TYPE_LIST:
         madi_scope_stack_push(self, MADI_OBJ(madi_scope_stack_to_list(ended)));
-        vm->currscope = self;
+        vm->current_scope = self;
         return self;
 
-    case MADI_SCOPETYPE_APPLY:
+    case MADI_SCOPE_TYPE_APPLY:
         return send(vm, self, ended);
 
     // Can have more if there's a list with a * after the sign
-    case MADI_SCOPETYPE_RIGHT:
-        if (!VEC_ISINIT(&ended->stack) || VEC_COUNT(&ended->stack) != 1)
+    case MADI_SCOPE_TYPE_RIGHT:
+        if (!VEC_IS_INIT(&ended->stack) || VEC_COUNT(&ended->stack) != 1)
             madi_vm_raise_cstr(vm, "%s needs one value after it", self->current->prev->v);
 
         madi_scope_stack_push(self, madi_scope_stack_peek(ended));
-        vm->currscope = self;
+        vm->current_scope = self;
         return self;
 
     // Some of the fields before it are done, and the rest happens in C
-    case MADI_SCOPETYPE_FIELD: {
+    case MADI_SCOPE_TYPE_FIELD: {
         madi_scope_t *local = self;
 
-        self = local->returnto;
-        vm->currscope = local;
+        self = local->return_to;
+        vm->current_scope = local;
         madi_scope_stack_push(self, madi_record_end_value(local, ended->first, madi_scope_stack_peek(ended)));
-        vm->currscope = self;
+        vm->current_scope = self;
         madi_scope_finish(local);
         return self;
     }
 
     // The call that gives what to take the item from is done
-    case MADI_SCOPETYPE_ITEM: {
+    case MADI_SCOPE_TYPE_ITEM: {
         madi_obj_t *from = madi_scope_stack_pop(ended);
 
-        if (!MADI_OBJ_ISCALLABLE(from) && madi_obj_find_slot(from, MADI_OBJ(vm->str_at), false, NULL) == NULL)
+        if (!MADI_OBJ_IS_CALLABLE(from) && madi_obj_find_slot(from, MADI_OBJ(vm->str_at), false, NULL) == NULL)
             madi_vm_raise_cstr(vm,
                                "%s takes no arguments, and what it gives has no items: %s",
                                madi_instr_message(MADI_OBJ(self->current)),
                                madi_check_describe(from));
 
-        ended->type = MADI_SCOPETYPE_APPLY;
+        ended->type = MADI_SCOPE_TYPE_APPLY;
         madi_scope_stack_push(self, from);
         return send(vm, self, ended);
     }
@@ -3136,36 +3143,36 @@ static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {
         madi_gc_stress(gc);
 #endif
 
-        if (gc->newvalues > gc->max_newvalues) {
+        if (gc->new_values > gc->max_new_values) {
             // The next one is close, for code that rescues this
-            if (vm->call_limit != 0 && vm->stat.totalscopes >= vm->call_limit) {
-                vm->call_limit = vm->stat.totalscopes + 100;
+            if (vm->call_limit != 0 && vm->stat.total_scopes >= vm->call_limit) {
+                vm->call_limit = vm->stat.total_scopes + 100;
                 madi_vm_raise_cstr(vm, "This takes too long");
             }
 
-            if (gc->isrunning && gc->holds == 0)
+            if (gc->is_running && gc->holds == 0)
                 madi_gc_collect(gc);
 
             // What's held back is still collected right after
             if (gc->holds == 0) {
-                vm->objects_made += (int64_t)gc->newvalues;
+                vm->objects_made += (int64_t)gc->new_values;
 
                 // Counted here, since this doesn't happen often. That makes it free for everything else
                 if (vm->object_limit > 0) {
-                    if (vm->object_limit <= gc->newvalues) {
-                        gc->newvalues = 0;
+                    if (vm->object_limit <= gc->new_values) {
+                        gc->new_values = 0;
 
                         // Saying where it was needs some too, and it can happen again if the program rescues this
                         vm->object_limit = 1000000;
                         vm->was_limit_reached = true;
-                        vm->currscope = self;
+                        vm->current_scope = self;
                         madi_vm_raise_cstr(vm, "This took too long");
                     }
 
-                    vm->object_limit -= gc->newvalues;
+                    vm->object_limit -= gc->new_values;
                 }
 
-                gc->newvalues = 0;
+                gc->new_values = 0;
             }
         }
 
@@ -3181,7 +3188,7 @@ static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {
 
             self = next;
 
-        } else if (self->returnto != NULL)
+        } else if (self->return_to != NULL)
             self = end_scope(vm, self);
         else {
             madi_scope_t *other = madi_task_wait_for_started(vm, self);
@@ -3200,11 +3207,11 @@ static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {
 
 void madi_vm_do_eval_func(madi_vm_t *vm) {
     if (vm->exec != NULL)
-        leave_for_other(vm->exec, vm->currscope);
+        leave_for_other(vm->exec, vm->current_scope);
 
     check_stack_for_call(vm);
 
-    madi_scope_t *self = vm->currscope;
+    madi_scope_t *self = vm->current_scope;
     struct madi_rescue rescue;
 
     rescue.prev = vm->rescue;
@@ -3236,7 +3243,7 @@ void madi_vm_do_eval_func(madi_vm_t *vm) {
             vm->rsrc = vm->rescue != NULL ? vm->rescue->rsrc : NULL;
 
             // Keep looking from the call that got here, like the one to do in x.do { raise(y) }
-            vm->currscope = rescue.scope;
+            vm->current_scope = rescue.scope;
             raise_again(vm);
         }
     }
@@ -3254,19 +3261,19 @@ void madi_vm_do_eval_func(madi_vm_t *vm) {
     vm->rescue = rescue.prev;
 
     // A rescue can end in a scope that's further in, so its caller isn't always the one that got here
-    vm->currscope = rescue.scope;
+    vm->current_scope = rescue.scope;
     madi_scope_finish(self);
 }
 
 // Calls set! of an object with where the item is and its new value. Returns false if there's none that takes those
 bool madi_vm_call_set(madi_vm_t *self, madi_obj_t *recv, madi_list_t *key, madi_obj_t *v) {
-    madi_scope_t *local = self->currscope;
+    madi_scope_t *local = self->current_scope;
 
     // Has nothing to run. This only takes what set! gives, also if that comes from a return in a block
     madi_scope_t *result = madi_scope_new(self);
 
     result->first = result->next = NULL;
-    result->returnto = NULL;
+    result->return_to = NULL;
 
     // The caller still gives this to the program, even if set! doesn't keep it
     madi_scope_stack_push(result, v);
@@ -3276,15 +3283,15 @@ bool madi_vm_call_set(madi_vm_t *self, madi_obj_t *recv, madi_list_t *key, madi_
     struct madi_lookup lookup;
     madi_func_t *func = NULL;
 
-    VEC_EACH_PTR(VEC(key), i, item, madi_scope_stack_push(args, item));
+    VEC_EACH_PTR(MADI_SEQ_DATA(key), i, item, madi_scope_stack_push(args, item));
     madi_scope_stack_push(args, v);
     madi_lookup_init(&lookup, recv, true, false);
 
     for (madi_obj_t *at = recv; at != NULL && func == NULL; at = madi_lookup_next(&lookup)) {
-        struct madi_slot *slot = madi_obj_getslot(at, name);
+        struct madi_slot *slot = madi_obj_get_slot(at, name);
         madi_obj_t *slotv = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : NULL;
 
-        if (slotv != NULL && MADI_OBJ_ISCALLABLE(slotv)) {
+        if (slotv != NULL && MADI_OBJ_IS_CALLABLE(slotv)) {
             args->func = slotv;
             func = madi_func_match(MADI_FUNC(slotv), args, recv);
         }
@@ -3300,7 +3307,7 @@ bool madi_vm_call_set(madi_vm_t *self, madi_obj_t *recv, madi_list_t *key, madi_
         }
     }
 
-    self->currscope = local;
+    self->current_scope = local;
     return func != NULL;
 }
 
@@ -3308,11 +3315,11 @@ void madi_vm_raise_cstr(madi_vm_t *self, const char *message, ...) {
     madi_vm_leave_exec(self);
 
     madi_obj_t *err = madi_obj_alloc(self->t_err);
-    madi_str_t *msg = MADI_STRING(madi_obj_alloc(self->t_str));
+    madi_str_t *msg = MADI_STR(madi_obj_alloc(self->t_str));
     va_list ap;
 
-    if (self->currinstr != NULL)
-        madi_obj_set_slot_by_cstr(err, "instr", NULL, MADI_OBJ(self->currinstr));
+    if (self->current_instr != NULL)
+        madi_obj_set_slot_by_cstr(err, "instr", NULL, MADI_OBJ(self->current_instr));
 
     va_start(ap, message);
 
@@ -3321,11 +3328,11 @@ void madi_vm_raise_cstr(madi_vm_t *self, const char *message, ...) {
             message++;
             switch (*message) {
             case 's':
-                vec_concat(VEC(msg), VEC(va_arg(ap, madi_str_t *)));
+                vec_concat(MADI_SEQ_DATA(msg), MADI_SEQ_DATA(va_arg(ap, madi_str_t *)));
                 break;
             }
         } else {
-            vec_str_push(VEC(msg), *message);
+            vec_str_push(MADI_SEQ_DATA(msg), *message);
         }
     }
 
@@ -3343,15 +3350,15 @@ void madi_vm_raise_errno(madi_vm_t *self) {
 
 // For an error from a call that was started with ~, which keeps where it came from
 void madi_vm_raise_from(madi_vm_t *self, madi_obj_t *err, madi_scope_t *scope) {
-    self->lasterr = err;
-    self->errscope = scope;
+    self->last_err = err;
+    self->err_scope = scope;
     raise_again(self);
 }
 
 void madi_vm_raise_err(madi_vm_t *self, madi_obj_t *err) {
     madi_vm_leave_exec(self);
-    self->lasterr = err;
-    self->errscope = self->currscope;
+    self->last_err = err;
+    self->err_scope = self->current_scope;
     raise_again(self);
 }
 
@@ -3362,23 +3369,23 @@ void madi_vm_exit(madi_vm_t *self) {
 
 // Lets the library print the error, which can show the calls that led to it
 static bool report(madi_vm_t *self, madi_obj_t *err) {
-    struct madi_slot *slot = madi_obj_getslot(MADI_OBJ(self->global), MADI_OBJ(self->str_rescue));
+    struct madi_slot *slot = madi_obj_get_slot(MADI_OBJ(self->global), MADI_OBJ(self->str_rescue));
     madi_obj_t *rescue = slot != NULL ? madi_obj_get_value_from_slot(MADI_OBJ(self->global), slot) : NULL;
     madi_func_t *func;
     madi_scope_t *args;
 
-    if (rescue == NULL || !MADI_OBJ_ISFUNC(rescue) || self->errscope == NULL)
+    if (rescue == NULL || !MADI_OBJ_IS_FUNC(rescue) || self->err_scope == NULL)
         return false;
 
     self->reported = err;
-    self->currscope = self->errscope;
-    self->currscope->child = NULL;
+    self->current_scope = self->err_scope;
+    self->current_scope->child = NULL;
     args = madi_scope_new(self);
     args->limit = args->promise = 0;
     madi_scope_stack_push(args, err);
     func = madi_func_match(MADI_FUNC(rescue), args, args->self);
 
-    if (func == NULL || !MADI_OBJ_ISLFUNC(MADI_OBJ(func)))
+    if (func == NULL || !MADI_OBJ_IS_LFUNC(MADI_OBJ(func)))
         return false;
 
     // Programs can't see this part, since it can be about the code of whoever runs them
@@ -3386,14 +3393,14 @@ static bool report(madi_vm_t *self, madi_obj_t *err) {
 
     fflush(stdout);
 
-    if (instr != NULL && MADI_OBJ_ISINSTR(instr) && MADI_INSTR(instr)->rsrc != NULL) {
-        vec_print_tostream(VEC(MADI_INSTR(instr)->rsrc), stderr);
+    if (instr != NULL && MADI_OBJ_IS_INSTR(instr) && MADI_INSTR(instr)->rsrc != NULL) {
+        vec_print_to_stream(MADI_SEQ_DATA(MADI_INSTR(instr)->rsrc), stderr);
         fprintf(stderr, ":%i: ", MADI_INSTR(instr)->line);
     }
 
     args->func = rescue;
     call_func(self, args, func, args);
-    args->returnto = NULL;
+    args->return_to = NULL;
     madi_vm_do_eval_func(self);
     return true;
 }
@@ -3410,14 +3417,14 @@ void madi_vm_abort(madi_vm_t *self, madi_obj_t *err) {
     }
 
     if (err != NULL) {
-        struct madi_slot *slot = madi_obj_get_slot_from_any(err, MADI_OBJ(self->str_type));
-        madi_str_t *type = MADI_STRING(madi_obj_get_value_from_slot(err, slot));
+        struct madi_slot *slot = madi_obj_get_slot_from_any(err, MADI_OBJ(self->str_class));
+        madi_str_t *type = MADI_STR(madi_obj_get_value_from_slot(err, slot));
         madi_obj_t *instr_obj = madi_obj_get_value_by_cstr(err, "instr");
         madi_instr_t *expr = (instr_obj != NULL && instr_obj != self->t_nil) ? MADI_INSTR(instr_obj) : NULL;
         madi_obj_t *msg_obj = madi_obj_get_value_by_cstr(err, "message");
         int i = 0;
 
-        vec_print_tostream(VEC(type), stdout);
+        vec_print_to_stream(MADI_SEQ_DATA(type), stdout);
 
         if (expr == NULL) {
             fprintf(stdout, "\n* rsrc: (no instr)");
@@ -3425,7 +3432,7 @@ void madi_vm_abort(madi_vm_t *self, madi_obj_t *err) {
         } else {
             fprintf(stdout, "\n* rsrc: ");
             if (expr->rsrc != NULL)
-                vec_print_tostream(VEC(expr->rsrc), stdout);
+                vec_print_to_stream(MADI_SEQ_DATA(expr->rsrc), stdout);
             else
                 fprintf(stdout, "(null)");
             fprintf(stdout, "\n* line: %i", expr->line);
@@ -3441,9 +3448,9 @@ void madi_vm_abort(madi_vm_t *self, madi_obj_t *err) {
 
         fprintf(stdout, "\n* text: ");
         if (msg_obj != NULL && msg_obj != self->t_nil)
-            vec_print_tostream(
-                VEC(MADI_OBJ_ISTYPE(msg_obj, self->t_str) ? MADI_STRING(msg_obj) : madi_check_describe(msg_obj)),
-                stdout);
+            vec_print_to_stream(MADI_SEQ_DATA(MADI_OBJ_IS_TYPE(msg_obj, self->t_str) ? MADI_STR(msg_obj)
+                                                                                     : madi_check_describe(msg_obj)),
+                                stdout);
         printf("\n");
 
     } else {

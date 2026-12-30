@@ -13,13 +13,13 @@ static size_t count_after(madi_vm_t *vm, const char *code, int times) {
 
 TEST eval_leaves_nothing(const char *code) {
     madi_vm_t *vm = madi_vm_new();
-    madi_scope_t *scope = vm->currscope;
+    madi_scope_t *scope = vm->current_scope;
 
     madi_gc_resume(vm->gc);
     size_t before = count_after(vm, code, 3);
     size_t after = count_after(vm, code, 50);
 
-    ASSERT_EQ(scope, vm->currscope);
+    ASSERT_EQ(scope, vm->current_scope);
     ASSERT_EQ(before, after);
     madi_vm_free(vm);
     PASS();

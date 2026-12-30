@@ -36,14 +36,14 @@ typedef struct madi_layout madi_layout_t;
 typedef struct madi_slots madi_slots_t;
 typedef struct madi_seq madi_seq_t;
 typedef struct madi_seq madi_str_t;
-typedef struct madi_vec madi_vec_t;
 typedef struct madi_vm madi_vm_t;
 
 // common data for all madi objs
-typedef void madi_viewallocfunc_t(madi_obj_t *self, madi_obj_t *parent);
-#define MADI_OBJ_DEFMARKFUNC(name) void name(madi_obj_t *self, void (*mark)(madi_obj_t * self))
-typedef MADI_OBJ_DEFMARKFUNC(madi_viewmarkfunc_t);
-typedef void madi_viewfreefunc_t(madi_obj_t *self);
+typedef void madi_view_alloc_func_t(madi_obj_t *self, madi_obj_t *parent);
+#define MADI_OBJ_DEF_MARK_FUNC(name) void name(madi_obj_t *self, void (*mark)(madi_obj_t * self))
+typedef MADI_OBJ_DEF_MARK_FUNC(madi_view_mark_func_t);
+typedef void madi_view_free_func_t(madi_obj_t *self);
+typedef struct madi_vec madi_vec_t;
 typedef struct madi_view madi_view_t;
 struct madi_common {
     madi_slots_t *slots;
@@ -62,18 +62,17 @@ struct madi_common {
 };
 
 // An object, a whole number with the lowest bit set, or a character with only the second one. The compact steps use
-// these, and lists, variables and fields can have them inside. VEC and madi_obj_get_value_from_slot turn them into
-// objects, so nothing else has to know
+// these, and lists, variables and fields can have them inside. MADI_SEQ_DATA and madi_obj_get_value_from_slot turn them
+// into objects, so nothing else has to know
 typedef uintptr_t val_t;
-#define IS_INT(v) (((val_t)(v)) & 1)
-#define IS_CHAR(v) (((val_t)(v) & 3) == 2)
-#define IS_DIRECT(v) (((val_t)(v) & 3) != 0) // Not an object
-#define TO_CHAR(v) ((uint32_t)((val_t)(v) >> 2))
-#define FROM_CHAR(c) (((val_t)(c) << 2) | 2)
-#define TO_INT(v) ((intptr_t)(v) >> 1)
-#define FROM_INT(i) (((val_t)(i) << 1) | 1)
-#define FITS_INT(i) ((i) >= INTPTR_MIN / 2 && (i) <= INTPTR_MAX / 2)
-#define OBJ(v) ((madi_obj_t *)(v))
+#define MADI_IS_INT(v) (((val_t)(v)) & 1)
+#define MADI_IS_CHAR(v) (((val_t)(v) & 3) == 2)
+#define MADI_IS_DIRECT(v) (((val_t)(v) & 3) != 0) // Not an object
+#define MADI_TO_CHAR(v) ((uint32_t)((val_t)(v) >> 2))
+#define MADI_FROM_CHAR(c) (((val_t)(c) << 2) | 2)
+#define MADI_TO_INT(v) ((intptr_t)(v) >> 1)
+#define MADI_FROM_INT(i) (((val_t)(i) << 1) | 1)
+#define MADI_FITS_INT(i) ((i) >= INTPTR_MIN / 2 && (i) <= INTPTR_MAX / 2)
 
 // used by ext - can't be in lib.h due to bootstrapping issues
 typedef void madi_cfunc_madi_t(madi_obj_t *self, madi_scope_t *local);
@@ -101,17 +100,16 @@ typedef void madi_cfunc_v5_t(madi_obj_t *self,
                              madi_obj_t *a2type,
                              madi_obj_t *a3type,
                              madi_obj_t *a4type);
-typedef void madi_cfuncfunc_t(madi_obj_t *self, madi_scope_t *local);
 
 #define MADI_CHAR(obj) ((madi_char_t *)(obj))
 #define MADI_CHARSET(obj) ((madi_charset_t *)(obj))
 #define MADI_CODE(obj) ((madi_code_t *)(obj))
 #define MADI_FUNC(obj) ((madi_func_t *)(obj))
-#define MADI_FUNCOASSIGNED (1 << 1)
-#define MADI_FUNCOCHECKED (1 << 2)
-#define MADI_FUNCOREADY (1 << 3)      // Copies have the same arguments, so nothing has to be read again
-#define MADI_FUNCOSTOPSEARLY (1 << 4) // The && of every object and the ones like it, see decide in vm.c
-#define MADI_FUNCOASKING (1 << 5)     // Its name ends with ?, so it can only change what it made
+#define MADI_FUNC_IS_ASSIGNED (1 << 1)
+#define MADI_FUNC_IS_CHECKED (1 << 2)
+#define MADI_FUNC_IS_READY (1 << 3)    // Copies have the same arguments, so nothing has to be read again
+#define MADI_FUNC_STOPS_EARLY (1 << 4) // The && of every object and the ones like it, see decide in vm.c
+#define MADI_FUNC_IS_ASKING (1 << 5)   // Its name ends with ?, so it can only change what it made
 #define MADI_CFUNC(obj) ((madi_cfunc_t *)(obj))
 #define MADI_GFUNC(obj) ((madi_gfunc_t *)(obj))
 #define MADI_LFUNC(obj) ((madi_lfunc_t *)(obj))
@@ -119,26 +117,25 @@ typedef void madi_cfuncfunc_t(madi_obj_t *self, madi_scope_t *local);
 #define MADI_GC(obj) ((madi_gc_t *)(obj))
 #define MADI_HOLD(obj) ((madi_hold_t *)(obj))
 #define MADI_INSTR(obj) ((madi_instr_t *)(obj))
-#define MADI_INSTROHASMSGARGS (1 << 0)
-#define MADI_INSTROEND (1 << 1)
-#define MADI_INSTROHASWORDS (1 << 2)
-#define MADI_INSTROISGET (1 << 3) // @hello instead of hello
-#define MADI_INSTROSTART (1 << 4)
+#define MADI_INSTR_HAS_MSG_ARGS (1 << 0)
+#define MADI_INSTR_IS_END (1 << 1)
+#define MADI_INSTR_HAS_WORDS (1 << 2)
+#define MADI_INSTR_IS_GET (1 << 3) // @hello instead of hello
+#define MADI_INSTR_IS_START (1 << 4)
 #define MADI_LIMIT(obj) ((madi_limit_t *)(obj))
 #define MADI_LIST(obj) ((madi_list_t *)(obj))
-#define MADI_VEC(obj) ((madi_list_t *)(obj))
 #define MADI_MAP(obj) ((madi_map_t *)(obj))
 #define MADI_MIRROR(obj) ((madi_mirror_t *)(obj))
-#define MADI_NUMBER(obj) ((madi_num_t *)(obj))
+#define MADI_NUM(obj) ((madi_num_t *)(obj))
 #define MADI_OBJ(obj) ((madi_obj_t *)(obj))
 #define MADI_PARSER(obj) ((madi_parser_t *)(obj))
 #define MADI_PREC(obj) ((madi_prec_t *)(obj))
-#define MADI_RANDOM(obj) ((madi_rand_t *)(obj))
-#define MADI_RANDOM_N 624
+#define MADI_RAND(obj) ((madi_rand_t *)(obj))
+#define MADI_RAND_N 624
 #define MADI_RECORD(obj) ((madi_record_t *)(obj))
 #define MADI_SCOPE(obj) ((madi_scope_t *)(obj))
 #define MADI_SEQ(obj) ((madi_seq_t *)(obj))
-#define MADI_STRING(obj) ((madi_str_t *)(obj))
-#define MADI_VECTOR(obj) ((madi_vec_t *)(obj))
-#define MADI_VM(obj) ((obj)->o.vm)
+#define MADI_STR(obj) ((madi_str_t *)(obj))
+#define MADI_VEC(obj) ((madi_vec_t *)(obj))
+#define MADI_VM_OF(obj) ((obj)->o.vm)
 #endif

@@ -622,10 +622,10 @@ TEST vec_eq_macro(void) {
 TEST vec_isinit_macro(void) {
     vec_t v;
     memset(&v, 0, sizeof(v));
-    ASSERT(!VEC_ISINIT(&v));
+    ASSERT(!VEC_IS_INIT(&v));
 
     vec_init(&v, sizeof(uint8_t), 8);
-    ASSERT(VEC_ISINIT(&v));
+    ASSERT(VEC_IS_INIT(&v));
 
     vec_fin(&v);
     PASS();
@@ -807,7 +807,7 @@ TEST str_cmp_cstr(void) {
 
 TEST str_tocstr(void) {
     vec_t *v = vec_str_alloc_from_cstr("hello");
-    const char *cs = vec_str_tocstr(v);
+    const char *cs = vec_str_to_cstr(v);
 
     ASSERT_EQ(0, strcmp(cs, "hello"));
     ASSERT_EQ(5, VEC_COUNT(v)); // Length unchanged after null termination

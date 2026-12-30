@@ -12,8 +12,8 @@
 #define SCOPESTACK (&SCOPE->stack)
 
 // ext map - types
-static MADI_OBJ_DEFMARKFUNC(mark_scope) {
-    if (VEC_ISINIT(SCOPESTACK))
+static MADI_OBJ_DEF_MARK_FUNC(mark_scope) {
+    if (VEC_IS_INIT(SCOPESTACK))
         VEC_EACH_PTR(SCOPESTACK, i, v, mark(v));
     mark(MADI_OBJ(SCOPE->parent));
     mark(MADI_OBJ(SCOPE->scope));
@@ -22,7 +22,7 @@ static MADI_OBJ_DEFMARKFUNC(mark_scope) {
     mark(MADI_OBJ(SCOPE->self));
     mark(MADI_OBJ(SCOPE->caller));
     mark(MADI_OBJ(SCOPE->child));
-    mark(MADI_OBJ(SCOPE->returnto));
+    mark(MADI_OBJ(SCOPE->return_to));
     mark(MADI_OBJ(SCOPE->first));
     mark(MADI_OBJ(SCOPE->next));
     mark(MADI_OBJ(SCOPE->current));
@@ -41,13 +41,13 @@ static MADI_OBJ_DEFMARKFUNC(mark_scope) {
 }
 
 static void free_scope(madi_obj_t *self) {
-    if (VEC_ISINIT(SCOPESTACK))
+    if (VEC_IS_INIT(SCOPESTACK))
         vec_fin(SCOPESTACK);
 }
 
 void madi_scope_type_init(madi_vm_t *vm) {
     vm->t_scope = madi_obj_alloc_type(vm->t_obj, sizeof(madi_scope_t));
-    vm->t_scope->o.view->kinds |= MADI_VIEWKIND_SCOPE;
+    vm->t_scope->o.view->kinds |= MADI_VIEW_KIND_SCOPE;
     madi_obj_set_mark_func(vm->t_scope, mark_scope);
     madi_obj_set_free_func(vm->t_scope, free_scope);
 }
@@ -56,18 +56,18 @@ void madi_scope_type_init(madi_vm_t *vm) {
 static void DassignB_scope_str_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *owner = self;
     struct madi_slot *slot =
-        local->is_bare ? madi_obj_find_slot(self, ARG(0), true, &owner) : madi_obj_getslot(self, ARG(0));
+        local->is_bare ? madi_obj_find_slot(self, MADI_ARG(0), true, &owner) : madi_obj_get_slot(self, MADI_ARG(0));
 
-    RETURN(madi_obj_assign(owner, slot, MADI_STRING(ARG(0)), ARG(1)));
+    MADI_RETURN(madi_obj_assign(owner, slot, MADI_STR(MADI_ARG(0)), MADI_ARG(1)));
 }
 
 static void include(madi_obj_t *self, madi_str_t *file, const char *base) {
     // A part of the library is loaded when something needs it for the first time, wherever that is
-    if (VM->currscope->origin != MADI_ORIGIN_PROGRAM)
-        VM->currscope->limit = VM->currscope->promise = 0;
+    if (MADI_VM->current_scope->origin != MADI_ORIGIN_PROGRAM)
+        MADI_VM->current_scope->limit = MADI_VM->current_scope->promise = 0;
 
     madi_obj_check_change(self);
-    madi_scope_t *fr = madi_vm_eval_file(VM, vec_str_tocstr(VEC(file)), base);
+    madi_scope_t *fr = madi_vm_eval_file(MADI_VM, vec_str_to_cstr(MADI_SEQ_DATA(file)), base);
 
     if (fr != NULL)
         madi_obj_copy_slots(self, MADI_OBJ(fr));
@@ -75,100 +75,102 @@ static void include(madi_obj_t *self, madi_str_t *file, const char *base) {
 
 // Files are found next to the one that's running
 static const char *get_base(madi_vm_t *vm) {
-    return vm->rsrc != NULL && !vm->rsrc->isstr ? vec_str_tocstr(VEC(vm->rsrc->rsrc)) : NULL;
+    return vm->rsrc != NULL && !vm->rsrc->is_str ? vec_str_to_cstr(MADI_SEQ_DATA(vm->rsrc->rsrc)) : NULL;
 }
 
 static void include_scope_str(madi_obj_t *self, madi_scope_t *local) {
-    include(self, MADI_STRING(ARG(0)), get_base(VM));
-    RETURN(self);
+    include(self, MADI_STR(MADI_ARG(0)), get_base(MADI_VM));
+    MADI_RETURN(self);
 }
 
 static void include_scope_str_str(madi_obj_t *self, madi_scope_t *local) {
-    include(self, MADI_STRING(ARG(0)), vec_str_tocstr(VEC(ARG(1))));
-    RETURN(self);
+    include(self, MADI_STR(MADI_ARG(0)), vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(1))));
+    MADI_RETURN(self);
 }
 
 // For f(1, return(2)) and [1, leave], where the call or the list isn't finished yet. Gives up on it
 static void drop_unfinished(madi_scope_t *self, madi_scope_t *local) {
-    madi_scope_t *args = local->returnto;
+    madi_scope_t *args = local->return_to;
 
     if (args == self || args->scope != self)
         return;
 
     args->next = NULL;
-    args->returnto = self;
-    args->type = MADI_SCOPETYPE_RETRY;
+    args->return_to = self;
+    args->type = MADI_SCOPE_TYPE_RETRY;
 
     // It has what the call is made on. Without a value on top, that would be what the function gives
     vec_clear(&self->stack);
-    madi_scope_stack_push(self, MADI_VM(self)->t_nil);
+    madi_scope_stack_push(self, MADI_VM_OF(self)->t_nil);
 }
 
 static void leave_scope(madi_obj_t *self, madi_scope_t *local) {
     SCOPE->next = NULL;
     drop_unfinished(SCOPE, local);
-    RETURN(NIL);
+    MADI_RETURN(MADI_NIL);
 }
 
 static void raise_scope_err(madi_obj_t *self, madi_scope_t *local) {
-    madi_vm_raise_err(VM, ARG(0));
+    madi_vm_raise_err(MADI_VM, MADI_ARG(0));
 }
 
 static void raise_scope_str(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_t *err = madi_err_new(VM, VM->t_err, NULL);
+    madi_obj_t *err = madi_err_new(MADI_VM, MADI_VM->t_err, NULL);
 
-    madi_obj_set_slot_by_cstr(err, "message", NULL, ARG(0));
-    madi_vm_raise_err(VM, err);
+    madi_obj_set_slot_by_cstr(err, "message", NULL, MADI_ARG(0));
+    madi_vm_raise_err(MADI_VM, err);
 }
 
 static void redo_scope(madi_obj_t *self, madi_scope_t *local) {
     // The code of a file is read bit by bit, and what ran is gone
     if (SCOPE->func == NULL)
-        madi_vm_raise_cstr(VM, "Cannot redo without a block to start over");
+        madi_vm_raise_cstr(MADI_VM, "Cannot redo without a block to start over");
 
-    if (VEC_ISINIT(SCOPESTACK))
+    if (VEC_IS_INIT(SCOPESTACK))
         vec_clear(SCOPESTACK);
 
     drop_unfinished(SCOPE, local);
     SCOPE->next = SCOPE->first;
-    DONE;
+    MADI_DONE;
 }
 
 static void rescue_scope_f(madi_obj_t *self, madi_scope_t *local) {
-    if (!madi_func_takes(MADI_FUNC(ARG(0)), 0) && !madi_func_takes(MADI_FUNC(ARG(0)), 1))
-        madi_vm_raise_cstr(VM, "A rescue takes the error or nothing");
+    if (!madi_func_takes(MADI_FUNC(MADI_ARG(0)), 0) && !madi_func_takes(MADI_FUNC(MADI_ARG(0)), 1))
+        madi_vm_raise_cstr(MADI_VM, "A rescue takes the error or nothing");
 
-    RETURN(madi_obj_get_value_from_slot(self, madi_obj_setslot(self, MADI_OBJ(VM->str_rescue), VM->t_func, ARG(0))));
+    MADI_RETURN(madi_obj_get_value_from_slot(
+        self, madi_obj_set_slot(self, MADI_OBJ(MADI_VM->str_rescue), MADI_VM->t_func, MADI_ARG(0))));
 }
 
 static void RESOURCE_scope(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(VM->rsrc != NULL && !VM->rsrc->isstr ? MADI_OBJ(VM->rsrc->rsrc) : NIL);
+    MADI_RETURN(MADI_VM->rsrc != NULL && !MADI_VM->rsrc->is_str ? MADI_OBJ(MADI_VM->rsrc->rsrc) : MADI_NIL);
 }
 
 static void retry_scope(madi_obj_t *self, madi_scope_t *local) {
     madi_scope_t *caller = SCOPE->caller;
 
     if (caller == NULL || caller->current == NULL)
-        madi_vm_raise_cstr(VM, "Cannot retry without a call to go back to");
+        madi_vm_raise_cstr(MADI_VM, "Cannot retry without a call to go back to");
 
     if (caller->first == NULL)
-        madi_vm_raise_cstr(VM, "Cannot start something that repeats, like while, with ~. Start a function around it");
+        madi_vm_raise_cstr(MADI_VM,
+                           "Cannot start something that repeats, like while, with ~. Start a function around it");
 
     // The caller is the one that starts over, so it can't be on the outside
     if (SCOPE->world != NULL && SCOPE->world != caller->world)
-        madi_vm_raise_cstr(VM, "Cannot retry something outside of this world");
+        madi_vm_raise_cstr(MADI_VM, "Cannot retry something outside of this world");
 
     // Its code is going to use them this time
     madi_scope_bind(caller);
 
     SCOPE->next = NULL;
-    SCOPE->returnto = caller;
+    SCOPE->return_to = caller;
     caller->next = madi_scope_get_start(caller);
 
     // The caller gets its value from the last try, and keeping one for each would fill up its stack
-    SCOPE->type = MADI_SCOPETYPE_RETRY;
+    SCOPE->type = MADI_SCOPE_TYPE_RETRY;
     drop_unfinished(SCOPE, local);
-    DONE;
+    MADI_DONE;
 }
 
 // For code that can change the same things as the code around it
@@ -181,14 +183,14 @@ void madi_scope_stay_in(madi_scope_t *self, madi_scope_t *home) {
 
 // From here on, this can only change what it makes itself
 void madi_scope_ask(madi_scope_t *self) {
-    self->limit = self->promise = self->o.made = ++MADI_VM(self)->moment;
+    self->limit = self->promise = self->o.made = ++MADI_VM_OF(self)->moment;
     self->is_condition = false;
 }
 
 // Decides what a call can change. Until then the scope has what its caller can
 void madi_scope_enter(madi_scope_t *self, madi_scope_t *home, madi_func_t *func) {
     // A block is part of the function that it's written in, whoever calls it
-    if (!CHKOPT(func->cf.opts, MADI_FUNCOASSIGNED | MADI_FUNCOASKING)) {
+    if (!MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_ASSIGNED | MADI_FUNC_IS_ASKING)) {
         madi_scope_stay_in(self, home);
         return;
     }
@@ -201,15 +203,15 @@ void madi_scope_enter(madi_scope_t *self, madi_scope_t *home, madi_func_t *func)
     if (self->origin != MADI_ORIGIN_PROGRAM)
         return;
 
-    if (CHKOPT(func->cf.opts, MADI_FUNCOASKING)) {
+    if (MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_ASKING)) {
         madi_scope_ask(self);
 
         // The list for an argument like args... was made for this call
         if (func->cf.rest != NULL) {
-            struct madi_slot *rest = madi_obj_getslot(MADI_OBJ(self), MADI_OBJ(func->cf.rest->name));
+            struct madi_slot *rest = madi_obj_get_slot(MADI_OBJ(self), MADI_OBJ(func->cf.rest->name));
 
             if (rest != NULL)
-                madi_obj_get_value_from_slot(MADI_OBJ(self), rest)->o.made = MADI_VM(self)->moment;
+                madi_obj_get_value_from_slot(MADI_OBJ(self), rest)->o.made = MADI_VM_OF(self)->moment;
         }
     }
 
@@ -239,7 +241,7 @@ void madi_scope_bind(madi_scope_t *self) {
 }
 
 bool madi_scope_is_retry(madi_obj_t *func) {
-    return MADI_OBJ_ISCFUNC(func) && MADI_CFUNC(func)->cfunc.madi == retry_scope && MADI_FUNC(func)->cf.bound == NULL;
+    return MADI_OBJ_IS_CFUNC(func) && MADI_CFUNC(func)->cfunc.madi == retry_scope && MADI_FUNC(func)->cf.bound == NULL;
 }
 
 // The world that asked for what's running, also if that's in a function from outside. NULL if there's none
@@ -254,7 +256,7 @@ madi_scope_t *madi_scope_find_world(madi_scope_t *self) {
 madi_instr_t *madi_scope_get_start(madi_scope_t *self) {
     madi_instr_t *i = self->current;
 
-    while (i->prev != NULL && !(i->prev->opts & MADI_INSTROEND))
+    while (i->prev != NULL && !(i->prev->opts & MADI_INSTR_IS_END))
         i = i->prev;
 
     return i;
@@ -262,81 +264,81 @@ madi_instr_t *madi_scope_get_start(madi_scope_t *self) {
 
 static void return_scope(madi_obj_t *self, madi_scope_t *local) {
     if (local->argc > 1)
-        madi_vm_raise_cstr(VM, "Cannot return more than one value, use a list for that");
+        madi_vm_raise_cstr(MADI_VM, "Cannot return more than one value, use a list for that");
 
     madi_scope_t *f = SCOPE;
 
     for (;; f = f->parent) {
         if (f == NULL || f->func == NULL)
-            madi_vm_raise_cstr(VM, "Cannot return without a function to leave");
-        if (CHKOPT(MADI_FUNC(f->func)->cf.opts, MADI_FUNCOASSIGNED))
+            madi_vm_raise_cstr(MADI_VM, "Cannot return without a function to leave");
+        if (MADI_HAS_OPTION(MADI_FUNC(f->func)->cf.opts, MADI_FUNC_IS_ASSIGNED))
             break;
     }
 
     assert(f != NULL);
 
     if (f->is_finished)
-        madi_vm_raise_cstr(VM, "Cannot return from a function that has already returned");
+        madi_vm_raise_cstr(MADI_VM, "Cannot return from a function that has already returned");
 
-    madi_obj_t *result = local->argc > 0 ? madi_scope_stack_peek(local) : NIL;
+    madi_obj_t *result = local->argc > 0 ? madi_scope_stack_peek(local) : MADI_NIL;
 
     if (f->result != NULL && madi_task_of(result) == NULL && !madi_func_is_match(result, f->result))
-        madi_func_raise_result(f->result, f->returnto, result);
+        madi_func_raise_result(f->result, f->return_to, result);
 
     // That was about the function, and a block that this leaves has nothing to do with it
     SCOPE->result = NULL;
     madi_scope_t *owner = f;
 
-    f = f->returnto;
+    f = f->return_to;
 
     // The start of a value or of do { ... } has nothing to go back to, and going on from there would run
     // the rest of the program inside of it
-    for (madi_scope_t *i = SCOPE; i != f; i = i->returnto) {
+    for (madi_scope_t *i = SCOPE; i != f; i = i->return_to) {
         // What a call that was started returns to has no code
-        if (i != NULL && i->returnto == NULL && i->first == NULL && i->type == MADI_SCOPETYPE_RETURN)
-            madi_vm_raise_cstr(VM, "Cannot return from a function in a call that it started with ~");
+        if (i != NULL && i->return_to == NULL && i->first == NULL && i->type == MADI_SCOPE_TYPE_RETURN)
+            madi_vm_raise_cstr(MADI_VM, "Cannot return from a function in a call that it started with ~");
 
-        if (i == NULL || i->type == MADI_SCOPETYPE_DO || i->type == MADI_SCOPETYPE_FIELD)
-            madi_vm_raise_cstr(VM, "Cannot return from inside of a value in a record or a do block");
+        if (i == NULL || i->type == MADI_SCOPE_TYPE_DO || i->type == MADI_SCOPE_TYPE_FIELD)
+            madi_vm_raise_cstr(MADI_VM, "Cannot return from inside of a value in a record or a do block");
     }
 
     // It still has to wait for what it started, so it ends by itself
     if (owner->has_started && owner != SCOPE) {
-        madi_obj_t *v = local->argc > 0 ? madi_scope_stack_peek(local) : NIL;
+        madi_obj_t *v = local->argc > 0 ? madi_scope_stack_peek(local) : MADI_NIL;
 
         SCOPE->next = NULL;
-        SCOPE->returnto = owner;
-        SCOPE->type = MADI_SCOPETYPE_RETRY;
+        SCOPE->return_to = owner;
+        SCOPE->type = MADI_SCOPE_TYPE_RETRY;
         drop_unfinished(SCOPE, local);
         owner->next = NULL;
 
-        if (VEC_ISINIT(&owner->stack))
+        if (VEC_IS_INIT(&owner->stack))
             vec_clear(&owner->stack);
 
         madi_scope_stack_push(owner, v);
-        DONE;
+        MADI_DONE;
     }
 
     SCOPE->next = NULL;
-    SCOPE->returnto = f;
+    SCOPE->return_to = f;
     drop_unfinished(SCOPE, local);
 
     madi_scope_stack_push(SCOPE, result);
 
-    DONE;
+    MADI_DONE;
 }
 
 // Only _forward calls this, so the mistake is in whoever called that
 static void check_known_str_bool(madi_obj_t *self, madi_scope_t *local) {
-    if (ARG(1) == VM->t_true)
-        DONE;
+    if (MADI_ARG(1) == MADI_VM->t_true)
+        MADI_DONE;
 
     madi_scope_t *frame = local->caller->caller;
 
     if (frame != NULL && frame->current != NULL)
-        VM->currinstr = frame->current;
+        MADI_VM->current_instr = frame->current;
 
-    madi_vm_raise_cstr(VM, "Unknown word %s", MADI_STRING(ARG(0)));
+    madi_vm_raise_cstr(MADI_VM, "Unknown word %s", MADI_STR(MADI_ARG(0)));
 }
 
 // Others can't ask for these with a dot, since they would show where a scope came from. Neither can whoever gets one as
@@ -344,33 +346,35 @@ static void check_known_str_bool(madi_obj_t *self, madi_scope_t *local) {
 static void check_bare(madi_scope_t *local, const char *name) {
     madi_instr_t *at = local->caller != NULL ? local->caller->current : NULL;
 
-    if (!local->is_bare || at == NULL || at->type != MADI_INSTRTYPE_SCOPEMSG || vec_str_cmp_cstr(VEC(at->v), name) != 0)
-        madi_vm_raise_cstr(MADI_VM(local), "Cannot find slot named %s", madi_str_new_from_cstr(MADI_VM(local), name));
+    if (!local->is_bare || at == NULL || at->type != MADI_INSTR_TYPE_SCOPE_MSG ||
+        vec_str_cmp_cstr(MADI_SEQ_DATA(at->v), name) != 0)
+        madi_vm_raise_cstr(
+            MADI_VM_OF(local), "Cannot find slot named %s", madi_str_new_from_cstr(MADI_VM_OF(local), name));
 }
 
 static void SCOPE_scope(madi_obj_t *self, madi_scope_t *local) {
     check_bare(local, "SCOPE");
-    RETURN(self);
+    MADI_RETURN(self);
 }
 
 static void SELF_scope(madi_obj_t *self, madi_scope_t *local) {
     check_bare(local, "SELF");
-    RETURN(MADI_SCOPE(self)->self != NULL ? MADI_OBJ(MADI_SCOPE(self)->self) : NIL);
+    MADI_RETURN(MADI_SCOPE(self)->self != NULL ? MADI_OBJ(MADI_SCOPE(self)->self) : MADI_NIL);
 }
 
 bool madi_scope_is_return(madi_obj_t *func) {
-    return MADI_OBJ_ISCFUNC(func) && MADI_CFUNC(func)->cfunc.madi == return_scope && MADI_FUNC(func)->cf.bound == NULL;
+    return MADI_OBJ_IS_CFUNC(func) && MADI_CFUNC(func)->cfunc.madi == return_scope && MADI_FUNC(func)->cf.bound == NULL;
 }
 
 bool madi_scope_is_self(madi_obj_t *func) {
-    return MADI_OBJ_ISCFUNC(func) && MADI_CFUNC(func)->cfunc.madi == SELF_scope && MADI_FUNC(func)->cf.bound == NULL;
+    return MADI_OBJ_IS_CFUNC(func) && MADI_CFUNC(func)->cfunc.madi == SELF_scope && MADI_FUNC(func)->cf.bound == NULL;
 }
 
 static bool is_word(madi_vm_t *vm, const void *name) {
-    madi_str_t *hidden[] = {vm->str_type, vm->str_lktype, vm->str_rescue};
+    madi_str_t *hidden[] = {vm->str_class, vm->str_type, vm->str_rescue};
 
     for (size_t i = 0; i < sizeof(hidden) / sizeof(hidden[0]); i++) {
-        if (VEC_EQ(VEC(name), VEC(hidden[i])))
+        if (VEC_EQ(MADI_SEQ_DATA(name), MADI_SEQ_DATA(hidden[i])))
             return false;
     }
 
@@ -381,7 +385,7 @@ static bool is_word(madi_vm_t *vm, const void *name) {
 // }. These aren't frozen, since whoever made them still wants to use them. Leaves out what's in the other scope, which
 // comes later, and what's Nil in there
 static void add_file_words(madi_scope_t *world, madi_obj_t *words, madi_scope_t *except) {
-    madi_vm_t *vm = MADI_VM(world);
+    madi_vm_t *vm = MADI_VM_OF(world);
     madi_obj_t *parent = madi_obj_parent(words);
 
     if (words == vm->t_scope || words == vm->t_obj)
@@ -394,7 +398,7 @@ static void add_file_words(madi_scope_t *world, madi_obj_t *words, madi_scope_t 
         return;
 
     MADI_SLOTS_EACH(words->o.slots, name, slot, {
-        if (!is_word(vm, name) || (except != NULL && madi_obj_getslot(MADI_OBJ(except), name) != NULL))
+        if (!is_word(vm, name) || (except != NULL && madi_obj_get_slot(MADI_OBJ(except), name) != NULL))
             continue;
 
         madi_obj_t *v = madi_obj_get_value_from_slot(words, slot);
@@ -410,7 +414,7 @@ static void add_file_words(madi_scope_t *world, madi_obj_t *words, madi_scope_t 
 
 // Copies the words instead of pointing to where they came from, so there's nothing to follow back
 static void add_words(madi_scope_t *world, madi_obj_t *words) {
-    madi_vm_t *vm = MADI_VM(world);
+    madi_vm_t *vm = MADI_VM_OF(world);
 
     if (words->o.slots == NULL)
         return;
@@ -426,47 +430,47 @@ static void add_words(madi_scope_t *world, madi_obj_t *words) {
         // Worlds share these, so none of them can leave something on them for the others
         madi_obj_freeze(name);
 
-        if (MADI_OBJ_ISFUNC(v))
+        if (MADI_OBJ_IS_FUNC(v))
             madi_func_freeze(MADI_FUNC(v));
 
-        else if (MADI_OBJ_ISDECLARED(v))
+        else if (MADI_OBJ_IS_DECLARED(v))
             madi_record_close(v);
 
-        else if (MADI_OBJ_ISLIMIT(v))
+        else if (MADI_OBJ_IS_LIMIT(v))
             madi_obj_freeze(v);
     });
 }
 
 static void sealed_scope_scope(madi_obj_t *self, madi_scope_t *local) {
-    madi_scope_t *world = madi_scope_new_world(VM);
+    madi_scope_t *world = madi_scope_new_world(MADI_VM);
 
-    add_words(world, ARG(0));
-    RETURN(world);
+    add_words(world, MADI_ARG(0));
+    MADI_RETURN(world);
 }
 
 static void sealed_scope_scope_scope(madi_obj_t *self, madi_scope_t *local) {
-    madi_scope_t *world = madi_scope_new_world(VM);
+    madi_scope_t *world = madi_scope_new_world(MADI_VM);
 
     // Words replace basics with the same name
-    add_words(world, ARG(1));
-    add_words(world, ARG(0));
-    RETURN(world);
+    add_words(world, MADI_ARG(1));
+    add_words(world, MADI_ARG(0));
+    MADI_RETURN(world);
 }
 
 // What a file can use: the basics, and words that are added to them or replace them. A word that's Nil is taken away
 static void for_file_scope_obj_scope(madi_obj_t *self, madi_scope_t *local) {
-    madi_scope_t *world = madi_scope_new_file_world(VM);
+    madi_scope_t *world = madi_scope_new_file_world(MADI_VM);
 
-    add_file_words(world, ARG(0), MADI_SCOPE(ARG(1)));
-    add_file_words(world, ARG(1), NULL);
-    RETURN(world);
+    add_file_words(world, MADI_ARG(0), MADI_SCOPE(MADI_ARG(1)));
+    add_file_words(world, MADI_ARG(1), NULL);
+    MADI_RETURN(world);
 }
 
 static void load_scope_str_scope(madi_obj_t *self, madi_scope_t *local) {
-    if (!MADI_SCOPE(ARG(1))->is_file)
-        madi_vm_raise_cstr(VM, "Only what _for_file made can be around a file");
+    if (!MADI_SCOPE(MADI_ARG(1))->is_file)
+        madi_vm_raise_cstr(MADI_VM, "Only what _for_file made can be around a file");
 
-    RETURN(madi_vm_eval_file_in(VM, vec_str_tocstr(VEC(ARG(0))), MADI_SCOPE(ARG(1))));
+    MADI_RETURN(madi_vm_eval_file_in(MADI_VM, vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(0))), MADI_SCOPE(MADI_ARG(1))));
 }
 
 void madi_scope_lib_init(madi_vm_t *vm) {
@@ -505,7 +509,7 @@ static madi_scope_t *new_world(madi_vm_t *vm) {
     madi_scope_t *self = MADI_SCOPE(madi_obj_alloc(vm->t_scope));
 
     self->o.slots = madi_slots_alloc(vm);
-    self->type = MADI_SCOPETYPE_RETURN;
+    self->type = MADI_SCOPE_TYPE_RETURN;
     self->scope = self->world = self;
     self->receiver = MADI_OBJ(self);
     return self;
@@ -534,7 +538,7 @@ static void clear_last_read(madi_scope_t *self) {
 
 // create a new scope based on the current one set in vm
 madi_scope_t *madi_scope_new(madi_vm_t *vm) {
-    madi_scope_t *parent = vm->currscope;
+    madi_scope_t *parent = vm->current_scope;
     madi_scope_t *self;
 
     if ((parent->child == NULL || parent->child->o.mark.isref) && vm->spare != NULL &&
@@ -545,7 +549,7 @@ madi_scope_t *madi_scope_new(madi_vm_t *vm) {
 
     // optimization to reduce the num of scopes created
     if (parent->child != NULL && parent->child->o.mark.isref == 0) {
-        vm->stat.recycledscopes++;
+        vm->stat.recycled_scopes++;
         self = parent->child;
         self->parent = parent;
         vec_clear(&self->stack);
@@ -563,11 +567,11 @@ madi_scope_t *madi_scope_new(madi_vm_t *vm) {
     }
 
     // init scope struct
-    if (++vm->stat.totalscopes == vm->call_limit)
+    if (++vm->stat.total_scopes == vm->call_limit)
         madi_gc_ask(vm->gc);
 
-    vm->currscope = self;
-    self->type = MADI_SCOPETYPE_RETURN;
+    vm->current_scope = self;
+    self->type = MADI_SCOPE_TYPE_RETURN;
     self->scope = self;
     self->world = parent->world;
     self->receiver = MADI_OBJ(self);
@@ -584,7 +588,7 @@ madi_scope_t *madi_scope_new(madi_vm_t *vm) {
     self->has_started = self->is_rescue = self->is_rescued = false;
     self->do_depth = parent != NULL ? parent->do_depth : 0;
     self->self = parent != NULL ? parent->self : NULL;
-    self->caller = self->returnto = parent;
+    self->caller = self->return_to = parent;
     return self;
 }
 
@@ -595,15 +599,15 @@ void madi_scope_finish(madi_scope_t *self) {
     if (!self->o.mark.isref)
         return;
 
-    madi_scope_t *returnto = self->returnto;
-    madi_vm_t *vm = VM;
+    madi_scope_t *return_to = self->return_to;
+    madi_vm_t *vm = MADI_VM;
 
     // What it made its own calls with is still good, also if this one has to stay
     if (vm->spare == NULL && self->child != NULL && !self->child->o.mark.isref)
         vm->spare = self->child;
 
     self->is_finished = true;
-    self->caller = self->returnto = self->child = NULL;
+    self->caller = self->return_to = self->child = NULL;
     clear_last_read(self);
 
     // A call by name alone was made on the scope of whoever made it
@@ -611,7 +615,7 @@ void madi_scope_finish(madi_scope_t *self) {
         self->receiver = MADI_OBJ(self);
 
     // Without anyone to return to, C is still going to take the result from here
-    if (returnto != NULL && VEC_ISINIT(&self->stack))
+    if (return_to != NULL && VEC_IS_INIT(&self->stack))
         vec_clear(&self->stack);
 }
 
@@ -619,14 +623,14 @@ void madi_scope_finish(madi_scope_t *self) {
 // for names that aren't defined anywhere. Returns NULL if there's none for this name.
 // The same goes for _on_define and x : Number, but for every name
 madi_obj_t *madi_scope_find_hook(madi_scope_t *self, madi_scope_t *args, madi_str_t *hook) {
-    madi_vm_t *vm = MADI_VM(self);
+    madi_vm_t *vm = MADI_VM_OF(self);
     madi_obj_t *name = MADI_OBJ(hook), *owner = NULL;
 
-    if (hook == vm->str_ondefine ||
+    if (hook == vm->str_on_define ||
         madi_obj_find_slot(MADI_OBJ(self), vec_ptr_get(&args->stack, 0), true, &owner) == NULL)
         madi_obj_find_slot(MADI_OBJ(self), name, true, &owner);
 
-    struct madi_slot *slot = owner != NULL && MADI_OBJ_ISSCOPE(owner) ? madi_obj_getslot(owner, name) : NULL;
+    struct madi_slot *slot = owner != NULL && MADI_OBJ_IS_SCOPE(owner) ? madi_obj_get_slot(owner, name) : NULL;
 
     if (slot == NULL)
         return NULL;
@@ -643,8 +647,8 @@ madi_obj_t *madi_scope_find_hook(madi_scope_t *self, madi_scope_t *args, madi_st
 // For p(0) += 1, when at of p isn't the one of a list or a map. The arguments are kept to call set! with them
 // The name is NULL if a function was called that didn't come from a slot
 void madi_scope_keep_last_call(madi_scope_t *self, madi_obj_t *owner, madi_str_t *name, madi_scope_t *args) {
-    if (name == NULL || !VEC_ISINIT(&args->stack) || VEC_COUNT(&args->stack) == 0 ||
-        vec_str_cmp_cstr(VEC(name), "at") != 0) {
+    if (name == NULL || !VEC_IS_INIT(&args->stack) || VEC_COUNT(&args->stack) == 0 ||
+        vec_str_cmp_cstr(MADI_SEQ_DATA(name), "at") != 0) {
         // Not the one from the last time that this ran
         if (self->last_read.update != NULL)
             clear_last_read(self);
@@ -652,9 +656,9 @@ void madi_scope_keep_last_call(madi_scope_t *self, madi_obj_t *owner, madi_str_t
         return;
     }
 
-    madi_obj_t *key = MADI_OBJ(madi_list_new(MADI_VM(self)));
+    madi_obj_t *key = MADI_OBJ(madi_list_new(MADI_VM_OF(self)));
 
-    VEC_EACH_PTR(&args->stack, i, v, vec_ptr_push(VEC(key), madi_obj_add_ref(key, v)));
+    VEC_EACH_PTR(&args->stack, i, v, vec_ptr_push(MADI_SEQ_DATA(key), madi_obj_add_ref(key, v)));
     self->last_read.owner = madi_obj_add_ref(MADI_OBJ(self), owner);
     self->last_read.key = madi_obj_add_ref(MADI_OBJ(self), key);
     self->last_read.update = self->next;
@@ -663,23 +667,23 @@ void madi_scope_keep_last_call(madi_scope_t *self, madi_obj_t *owner, madi_str_t
 }
 
 bool madi_scope_is_reserved(madi_str_t *name) {
-    return vec_str_get(VEC(name), 0) == 'S' &&
-           (vec_str_cmp_cstr(VEC(name), "SCOPE") == 0 || vec_str_cmp_cstr(VEC(name), "SELF") == 0);
+    return vec_str_get(MADI_SEQ_DATA(name), 0) == 'S' &&
+           (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "SCOPE") == 0 || vec_str_cmp_cstr(MADI_SEQ_DATA(name), "SELF") == 0);
 }
 
 // Whether something else is there now than what was read. The same number again does no harm
 static bool is_changed(madi_scope_t *self, madi_obj_t *now) {
-    madi_vm_t *vm = MADI_VM(self);
+    madi_vm_t *vm = MADI_VM_OF(self);
     madi_obj_t *before = madi_task_get_value(self->last_read.value);
 
     now = madi_task_get_value(now);
-    return now != before &&
-           !(MADI_OBJ_ISTYPE(now, vm->t_num) && MADI_OBJ_ISTYPE(before, vm->t_num) && CNUMBER(now) == CNUMBER(before));
+    return now != before && !(MADI_OBJ_IS_TYPE(now, vm->t_num) && MADI_OBJ_IS_TYPE(before, vm->t_num) &&
+                              MADI_NUM_TO_DOUBLE(now) == MADI_NUM_TO_DOUBLE(before));
 }
 
 // For the value that += read. Returns false if that didn't come straight from a slot, list or map, like in 1 += 2
 bool madi_scope_replace_last_read(madi_scope_t *self, madi_obj_t *new) {
-    madi_vm_t *vm = MADI_VM(self);
+    madi_vm_t *vm = MADI_VM_OF(self);
     madi_obj_t *owner = self->last_read.owner, *key = self->last_read.key;
 
     // Something else can come after it, like 5 += 1
@@ -701,16 +705,16 @@ bool madi_scope_replace_last_read(madi_scope_t *self, madi_obj_t *new) {
     }
 
     // Evaluating the arguments may have moved or changed what was read, or taken items out of the list
-    if (self->last_read.is_item && MADI_OBJ_ISTYPE(owner, vm->t_list)) {
-        if (vec_ptr_get(VEC(owner), CSIZE(key)) == NULL)
+    if (self->last_read.is_item && MADI_OBJ_IS_TYPE(owner, vm->t_list)) {
+        if (vec_ptr_get(MADI_SEQ_DATA(owner), MADI_NUM_TO_INDEX(key)) == NULL)
             madi_vm_raise_cstr(vm, "Cannot change an item that isn't there anymore");
 
-        if (is_raced && is_changed(self, vec_ptr_get(VEC(owner), CSIZE(key))))
+        if (is_raced && is_changed(self, vec_ptr_get(MADI_SEQ_DATA(owner), MADI_NUM_TO_INDEX(key))))
             madi_vm_raise_cstr(vm, "The item changed while this waited");
 
         madi_obj_check_change(owner);
         madi_list_check_item(owner, new);
-        vec_ptr_set(VEC(owner), CSIZE(key), madi_obj_add_ref(owner, new));
+        vec_ptr_set(MADI_SEQ_DATA(owner), MADI_NUM_TO_INDEX(key), madi_obj_add_ref(owner, new));
         return true;
     }
 
@@ -721,7 +725,7 @@ bool madi_scope_replace_last_read(madi_scope_t *self, madi_obj_t *new) {
         return true;
     }
 
-    struct madi_slot *slot = madi_obj_getslot(owner, key);
+    struct madi_slot *slot = madi_obj_get_slot(owner, key);
 
     if (slot == NULL)
         return false;
@@ -733,19 +737,19 @@ bool madi_scope_replace_last_read(madi_scope_t *self, madi_obj_t *new) {
         madi_vm_raise_cstr(vm, "Cannot change %s, which is frozen", key);
 
     // Constants can only gain overloads
-    if (MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_READONLY) && !MADI_OBJ_ISFUNC(new))
+    if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY) && !MADI_OBJ_IS_FUNC(new))
         madi_vm_raise_cstr(vm, "Cannot assign to readonly slot %s", key);
 
-    madi_obj_check_reach(owner, MADI_STRING(key));
+    madi_obj_check_reach(owner, MADI_STR(key));
 
     madi_obj_set_value_on_slot(owner, slot, new);
     return true;
 }
 
 madi_list_t *madi_scope_stack_to_list(madi_scope_t *self) {
-    madi_list_t *stack = madi_list_new(MADI_VM(self));
+    madi_list_t *stack = madi_list_new(MADI_VM_OF(self));
 
-    if (VEC_ISINIT(&self->stack))
-        vec_assign(VEC(stack), &self->stack);
+    if (VEC_IS_INIT(&self->stack))
+        vec_assign(MADI_SEQ_DATA(stack), &self->stack);
     return stack;
 }

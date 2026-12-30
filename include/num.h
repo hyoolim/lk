@@ -1,5 +1,5 @@
-#ifndef MADI_NUMBER_H
-#define MADI_NUMBER_H
+#ifndef MADI_NUM_H
+#define MADI_NUM_H
 #include "types.h"
 
 // type

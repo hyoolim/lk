@@ -13,18 +13,18 @@ struct madi_gc {
     struct madi_gc_list values; // Everything except views
     struct madi_gc_list views;
     struct madi_gc_list pending; // Marked, but what's inside isn't yet
-    size_t newvalues;
-    size_t max_newvalues; // How many to allow before collecting again
-    uint8_t isrunning;
+    size_t new_values;
+    size_t max_new_values; // How many to allow before collecting again
+    uint8_t is_running;
     int holds; // How many checks are running code while C still uses what isn't marked
 };
 
 // A few MB at most. Going through the standard library takes longer than making this many. Builds that look for
 // mistakes do it more often
 #ifdef MADI_GC_STRESS
-#define MADI_GC_MIN_NEWVALUES 5000
+#define MADI_GC_MIN_NEW_VALUES 5000
 #else
-#define MADI_GC_MIN_NEWVALUES 40000
+#define MADI_GC_MIN_NEW_VALUES 40000
 #endif
 
 // init

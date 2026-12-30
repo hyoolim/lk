@@ -32,8 +32,8 @@ static bool lacks_data_of(madi_obj_t *self, madi_obj_t *type) {
 
 // A function in a slot gets called by its name, and return leaves it
 void madi_obj_name_func(struct madi_slot *slot, madi_obj_t *func, madi_str_t *comment) {
-    MADI_SLOT_SETOPTION(slot, MADI_SLOTOPTION_AUTOSEND);
-    SETOPT(MADI_FUNC(func)->cf.opts, MADI_FUNCOASSIGNED);
+    MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
+    MADI_SET_OPTION(MADI_FUNC(func)->cf.opts, MADI_FUNC_IS_ASSIGNED);
 
     if (!madi_obj_is_frozen(func))
         MADI_FUNC(func)->cf.doc = comment;
@@ -41,203 +41,207 @@ void madi_obj_name_func(struct madi_slot *slot, madi_obj_t *func, madi_str_t *co
 
 // ext map - funcs
 static madi_obj_t *define(madi_obj_t *self, madi_scope_t *local, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v) {
-    if (MADI_OBJ_ISSCOPE(self) && madi_scope_is_reserved(MADI_STRING(k)))
-        madi_vm_raise_cstr(VM, "Cannot define %s, which is reserved", k);
+    if (MADI_OBJ_IS_SCOPE(self) && madi_scope_is_reserved(MADI_STR(k)))
+        madi_vm_raise_cstr(MADI_VM, "Cannot define %s, which is reserved", k);
 
     bool is_done = madi_made_is_done(self, local->caller->current);
 
-    if (self->o.slots != NULL && madi_obj_getslot(self, k) != NULL) {
+    if (self->o.slots != NULL && madi_obj_get_slot(self, k) != NULL) {
         if (is_done)
-            return madi_obj_get_value_from_slot(self, madi_obj_getslot(self, k));
+            return madi_obj_get_value_from_slot(self, madi_obj_get_slot(self, k));
 
-        madi_vm_raise_cstr(VM, "Cannot redefine %s", k);
+        madi_vm_raise_cstr(MADI_VM, "Cannot redefine %s", k);
     }
 
     // Someone may want to know what the program does with another value
-    if (MADI_OBJ_ISSCOPE(self) && MADI_SCOPE(self)->given != NULL) {
+    if (MADI_OBJ_IS_SCOPE(self) && MADI_SCOPE(self)->given != NULL) {
         madi_obj_t *given = madi_map_get(MADI_SCOPE(self)->given, k);
 
         if (given != NULL)
             v = given;
     }
 
-    check = madi_check_for_name(local, MADI_STRING(k), check);
+    check = madi_check_for_name(local, MADI_STR(k), check);
 
-    struct madi_slot *slot = madi_obj_setslot(self, k, check, v);
+    struct madi_slot *slot = madi_obj_set_slot(self, k, check, v);
 
     v = madi_obj_get_value_from_slot(self, slot);
 
-    if (MADI_OBJ_ISFUNC(v))
+    if (MADI_OBJ_IS_FUNC(v))
         madi_obj_name_func(slot, v, local->caller->current->prev->comment);
 
     return v;
 }
 
 static void Ddefine_obj_str_obj(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(define(self, local, ARG(0), ARG(1), NIL));
+    MADI_RETURN(define(self, local, MADI_ARG(0), MADI_ARG(1), MADI_NIL));
 }
 
 static void Ddefine_and_assignB_obj_str_obj(madi_obj_t *self, madi_scope_t *local) {
-    if (ARG(1) == NIL && madi_check_for_name(local, MADI_STRING(ARG(0)), VM->t_obj) == VM->t_answer)
-        madi_vm_raise_cstr(VM, "%s", madi_check_explain(VM, MADI_STRING(ARG(0)), "", NULL, VM->t_answer, NIL));
+    if (MADI_ARG(1) == MADI_NIL &&
+        madi_check_for_name(local, MADI_STR(MADI_ARG(0)), MADI_VM->t_obj) == MADI_VM->t_answer)
+        madi_vm_raise_cstr(
+            MADI_VM, "%s", madi_check_explain(MADI_VM, MADI_STR(MADI_ARG(0)), "", NULL, MADI_VM->t_answer, MADI_NIL));
 
-    RETURN(define(self, local, ARG(0), VM->t_obj, ARG(1)));
+    MADI_RETURN(define(self, local, MADI_ARG(0), MADI_VM->t_obj, MADI_ARG(1)));
 }
 
 static void Ddefine_and_assignB_obj_str_obj_obj(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(define(self, local, ARG(0), ARG(1), ARG(2)));
+    MADI_RETURN(define(self, local, MADI_ARG(0), MADI_ARG(1), MADI_ARG(2)));
 }
 
 // x : Integer = Nil
 static void Ddeclare_and_assignB_obj_str_obj_obj(madi_obj_t *self, madi_scope_t *local) {
-    if (ARG(2) == NIL && !madi_check_fits(NIL, ARG(1)))
-        madi_vm_raise_cstr(VM, "%s", madi_check_explain(VM, MADI_STRING(ARG(0)), "", NULL, ARG(1), NIL));
+    if (MADI_ARG(2) == MADI_NIL && !madi_check_fits(MADI_NIL, MADI_ARG(1)))
+        madi_vm_raise_cstr(
+            MADI_VM, "%s", madi_check_explain(MADI_VM, MADI_STR(MADI_ARG(0)), "", NULL, MADI_ARG(1), MADI_NIL));
 
-    GOTO(Ddefine_and_assignB_obj_str_obj_obj);
+    MADI_GOTO(Ddefine_and_assignB_obj_str_obj_obj);
 }
 
 static void DassignB_obj_str_obj(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_obj_assign(self, madi_obj_getslot(self, ARG(0)), MADI_STRING(ARG(0)), ARG(1)));
+    MADI_RETURN(madi_obj_assign(self, madi_obj_get_slot(self, MADI_ARG(0)), MADI_STR(MADI_ARG(0)), MADI_ARG(1)));
 }
 
 static void Did_obj(madi_obj_t *self, madi_scope_t *local) {
     // Counted instead of using the address, so that a program gives the same numbers every time
     if (self->o.mark.id == 0) {
-        if (VM->last_id == UINT32_MAX)
-            madi_vm_raise_cstr(VM, "Too many objects were numbered");
+        if (MADI_VM->last_id == UINT32_MAX)
+            madi_vm_raise_cstr(MADI_VM, "Too many objects were numbered");
 
-        self->o.mark.id = ++VM->last_id;
+        self->o.mark.id = ++MADI_VM->last_id;
     }
 
-    RETURN(madi_num_new_from_int(VM, self->o.mark.id));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, self->o.mark.id));
 }
 
 static void eq_obj_obj(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(self == ARG(0) ? TRUE : FALSE);
+    MADI_RETURN(self == MADI_ARG(0) ? MADI_TRUE : MADI_FALSE);
 }
 
 static void Dretrieve_obj_str(madi_obj_t *self, madi_scope_t *local) {
-    struct madi_slot *slot = madi_obj_find_slot(self, ARG(0), local->is_bare, NULL);
+    struct madi_slot *slot = madi_obj_find_slot(self, MADI_ARG(0), local->is_bare, NULL);
 
     if (slot != NULL)
-        RETURN(madi_obj_get_value_from_slot(self, slot));
+        MADI_RETURN(madi_obj_get_value_from_slot(self, slot));
     else
-        RETURN(NIL);
+        MADI_RETURN(MADI_NIL);
 }
 
 // For names that are only known while running, such as the fields in JSON
 static void Dset_slot_obj_str_obj(madi_obj_t *self, madi_scope_t *local) {
-    if (MADI_OBJ_ISINSTANCE(self))
-        madi_vm_raise_cstr(VM, "Cannot change which fields a record has");
+    if (MADI_OBJ_IS_INSTANCE(self))
+        madi_vm_raise_cstr(MADI_VM, "Cannot change which fields a record has");
 
-    madi_obj_setslot(self, madi_obj_clone(ARG(0)), VM->t_obj, ARG(1));
-    RETURN(ARG(1));
+    madi_obj_set_slot(self, madi_obj_clone(MADI_ARG(0)), MADI_VM->t_obj, MADI_ARG(1));
+    MADI_RETURN(MADI_ARG(1));
 }
 
 static void Dself_obj(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(self);
+    MADI_RETURN(self);
 }
 
 static void Dslots_obj(madi_obj_t *self, madi_scope_t *local) {
-    madi_list_t *slots = madi_list_new(VM);
+    madi_list_t *slots = madi_list_new(MADI_VM);
 
     if (self->o.slots != NULL) {
         // The slots still need their own names
-        MADI_SLOTS_EACH(self->o.slots, name, slot, vec_ptr_push(VEC(slots), madi_obj_clone(name)));
+        MADI_SLOTS_EACH(self->o.slots, name, slot, vec_ptr_push(MADI_SEQ_DATA(slots), madi_obj_clone(name)));
     }
-    RETURN(slots);
+    MADI_RETURN(slots);
 }
 
 static void alloc_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *result = madi_obj_alloc(self);
 
     // Nothing can refuse the first name of a new object, unless it's a record
-    if (result->o.slots == NULL && !MADI_OBJ_ISRECORD(result) && !MADI_OBJ_ISSCOPE(result)) {
-        result->o.slots = madi_slots_alloc(VM);
-        *madi_slots_set(result->o.slots, VM, MADI_OBJ(VM->str_lktype)) =
-            (struct madi_slot){.check = VM->t_obj, .value.lkobj = madi_obj_add_ref(result, self)};
+    if (result->o.slots == NULL && !MADI_OBJ_IS_RECORD(result) && !MADI_OBJ_IS_SCOPE(result)) {
+        result->o.slots = madi_slots_alloc(MADI_VM);
+        *madi_slots_set(result->o.slots, MADI_VM, MADI_OBJ(MADI_VM->str_type)) =
+            (struct madi_slot){.check = MADI_VM->t_obj, .value.obj = madi_obj_add_ref(result, self)};
 
     } else {
-        madi_obj_setslot(result, MADI_OBJ(VM->str_lktype), VM->t_obj, self);
+        madi_obj_set_slot(result, MADI_OBJ(MADI_VM->str_type), MADI_VM->t_obj, self);
     }
 
-    RETURN(result);
+    MADI_RETURN(result);
 }
 
 // Records only have the fields of their type
 static void check_open(madi_obj_t *self) {
-    if (MADI_OBJ_ISINSTANCE(self))
-        madi_vm_raise_cstr(VM, "Cannot change which fields a record has");
+    if (MADI_OBJ_IS_INSTANCE(self))
+        madi_vm_raise_cstr(MADI_VM, "Cannot change which fields a record has");
 }
 
 static void also_obj_obj(madi_obj_t *self, madi_scope_t *local) {
     check_open(self);
 
     if (!madi_made_is_done(self, local->caller->current))
-        madi_obj_extend(self, ARG(0));
+        madi_obj_extend(self, MADI_ARG(0));
 
-    RETURN(self);
+    MADI_RETURN(self);
 }
 
 static void ancestor_obj_obj(madi_obj_t *self, madi_scope_t *local) {
-    bool is_type = MADI_OBJ_ISLIMIT(ARG(0)) ? madi_check_fits(self, ARG(0)) : MADI_OBJ_ISTYPE(self, ARG(0));
-    RETURN(is_type ? VM->t_true : VM->t_false);
+    bool is_type =
+        MADI_OBJ_IS_LIMIT(MADI_ARG(0)) ? madi_check_fits(self, MADI_ARG(0)) : MADI_OBJ_IS_TYPE(self, MADI_ARG(0));
+    MADI_RETURN(is_type ? MADI_VM->t_true : MADI_VM->t_false);
 }
 
 static void ancestors_obj(madi_obj_t *self, madi_scope_t *local) {
     vec_t *ancestors = get_ancestors(self);
 
     if (ancestors != NULL) {
-        RETURN(madi_list_new_from_darray(VM, ancestors));
+        MADI_RETURN(madi_list_new_from_darray(MADI_VM, ancestors));
 
     } else {
-        madi_vm_raise_cstr(VM, "Cannot put the parents in order");
+        madi_vm_raise_cstr(MADI_VM, "Cannot put the parents in order");
     }
 }
 
 static void clone_obj(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_obj_clone(self));
+    MADI_RETURN(madi_obj_clone(self));
 }
 
 static void do_obj_f(madi_obj_t *self, madi_scope_t *local);
 static void extend_obj_f(madi_obj_t *self, madi_scope_t *local) {
-    if (madi_made_is_done(self, madi_func_check_link(ARG(0))->first))
-        RETURN(self);
+    if (madi_made_is_done(self, madi_func_check_madi_code(MADI_ARG(0))->first))
+        MADI_RETURN(self);
 
-    GOTO(do_obj_f);
+    MADI_GOTO(do_obj_f);
 }
 
 static void do_obj_f(madi_obj_t *self, madi_scope_t *local) {
-    madi_lfunc_t *lf = madi_func_check_link(ARG(0));
-    madi_scope_t *fr = madi_scope_new(VM);
+    madi_lfunc_t *lf = madi_func_check_madi_code(MADI_ARG(0));
+    madi_scope_t *fr = madi_scope_new(MADI_VM);
     fr->first = fr->next = lf->first;
     fr->receiver = fr->self = self;
     fr->func = MADI_OBJ(lf);
-    fr->type = MADI_SCOPETYPE_DO;
+    fr->type = MADI_SCOPE_TYPE_DO;
 
     // Without an end it would use up all the memory
     if (++fr->do_depth > 10000)
-        madi_vm_raise_cstr(VM, "Too many things inside of each other");
+        madi_vm_raise_cstr(MADI_VM, "Too many things inside of each other");
 
-    fr->returnto = local->returnto;
+    fr->return_to = local->return_to;
     fr->parent = lf->scope;
     fr->world = lf->scope->world;
     madi_scope_stay_in(fr, lf->scope);
     madi_obj_add_ref(MADI_OBJ(fr), self);
-    VM->go_on = fr;
+    MADI_VM->go_on = fr;
 }
 
 static void import_obj_obj(madi_obj_t *self, madi_scope_t *local) {
     check_open(self);
-    madi_obj_copy_slots(self, ARG(0));
-    RETURN(self);
+    madi_obj_copy_slots(self, MADI_ARG(0));
+    MADI_RETURN(self);
 }
 
 // Fields made in C are places in the data of an object
 static bool has_cfields(madi_obj_t *self) {
     if (self->o.slots != NULL) {
         MADI_SLOTS_EACH(self->o.slots, name, slot, {
-            if (MADI_SLOT_GETTYPE(slot) == MADI_SLOTTYPE_CFIELDLKOBJ)
+            if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_CFIELD)
                 return true;
         });
     }
@@ -246,14 +250,14 @@ static bool has_cfields(madi_obj_t *self) {
 }
 
 static void as_obj_obj(madi_obj_t *self, madi_scope_t *local) {
-    if (MADI_OBJ_ISRECORD(self) || MADI_OBJ_ISRECORD(ARG(0)))
-        madi_vm_raise_cstr(VM, "A record cannot become another type");
+    if (MADI_OBJ_IS_RECORD(self) || MADI_OBJ_IS_RECORD(MADI_ARG(0)))
+        madi_vm_raise_cstr(MADI_VM, "A record cannot become another type");
 
-    madi_obj_t *result = madi_obj_alloc(ARG(0));
+    madi_obj_t *result = madi_obj_alloc(MADI_ARG(0));
 
     // The slots are shared, so they have to work for both
     if (lacks_data_of(result, self) && has_cfields(self))
-        madi_vm_raise_cstr(VM, "Cannot use %s as %s", madi_check_describe(self), madi_check_describe(ARG(0)));
+        madi_vm_raise_cstr(MADI_VM, "Cannot use %s as %s", madi_check_describe(self), madi_check_describe(MADI_ARG(0)));
 
     if (result->o.slots != NULL) {
         madi_slots_free(result->o.slots);
@@ -265,33 +269,33 @@ static void as_obj_obj(madi_obj_t *self, madi_scope_t *local) {
     // Changing one of them changes both
     result->o.made = self->o.made;
 
-    RETURN(result);
+    MADI_RETURN(result);
 }
 
 static void parents_obj(madi_obj_t *self, madi_scope_t *local) {
-    if (MADI_OBJ_OWNSVIEW(self) && MADI_OBJ_HASPARENTS(self)) {
-        RETURN(madi_list_new_from_darray(VM, MADI_OBJ_PARENTS(self)));
+    if (MADI_OBJ_OWNS_VIEW(self) && MADI_OBJ_HAS_PARENTS(self)) {
+        MADI_RETURN(madi_list_new_from_darray(MADI_VM, MADI_OBJ_PARENTS(self)));
 
     } else {
-        madi_list_t *ret = madi_list_new(VM);
+        madi_list_t *ret = madi_list_new(MADI_VM);
         madi_obj_t *parent = madi_obj_parent(self);
 
         if (parent != NULL)
-            vec_ptr_push(VEC(ret), parent);
+            vec_ptr_push(MADI_SEQ_DATA(ret), parent);
 
-        RETURN(ret);
+        MADI_RETURN(ret);
     }
 }
 
 static void parent_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *parent = madi_obj_parent(self);
-    RETURN(parent != NULL ? parent : NIL);
+    MADI_RETURN(parent != NULL ? parent : MADI_NIL);
 }
 
 static void with_obj_f(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *result = madi_obj_alloc(self);
 
-    madi_obj_setslot(result, MADI_OBJ(VM->str_lktype), VM->t_obj, self);
+    madi_obj_set_slot(result, MADI_OBJ(MADI_VM->str_type), MADI_VM->t_obj, self);
     do_obj_f(madi_obj_add_ref(MADI_OBJ(local), result), local);
 }
 
@@ -346,7 +350,7 @@ static madi_view_t *view_new(madi_view_t *proto, madi_vm_t *vm) {
 }
 
 madi_obj_t *madi_obj_alloc_type(madi_obj_t *parent, size_t s) {
-    madi_vm_t *vm = MADI_VM(parent);
+    madi_vm_t *vm = MADI_VM_OF(parent);
     madi_obj_t *self = mem_alloc(s);
     madi_view_t *tag = view_new(parent->o.view, vm);
 
@@ -370,7 +374,7 @@ madi_obj_t *madi_obj_alloc_type(madi_obj_t *parent, size_t s) {
 
 // Data is copied from source, which can be the parent or one of its instances
 static madi_obj_t *alloc_from(madi_obj_t *parent, madi_obj_t *source) {
-    madi_vm_t *vm = MADI_VM(parent);
+    madi_vm_t *vm = MADI_VM_OF(parent);
     madi_obj_t *self = mem_alloc(parent->o.view->size);
 
     self->o.vm = vm;
@@ -388,7 +392,7 @@ static madi_obj_t *alloc_from(madi_obj_t *parent, madi_obj_t *source) {
 
 // For a type that only has slots to fill in
 madi_obj_t *madi_obj_alloc_with(madi_obj_t *parent, madi_slots_t *slots) {
-    madi_vm_t *vm = MADI_VM(parent);
+    madi_vm_t *vm = MADI_VM_OF(parent);
     madi_obj_t *self = mem_alloc(parent->o.view->size);
 
     self->o.vm = vm;
@@ -405,15 +409,15 @@ madi_obj_t *madi_obj_alloc(madi_obj_t *parent) {
 
 madi_obj_t *madi_obj_clone(madi_obj_t *self) {
     // Most values are just their data
-    if (self->o.slots == NULL && !MADI_OBJ_OWNSVIEW(self))
+    if (self->o.slots == NULL && !MADI_OBJ_OWNS_VIEW(self))
         return alloc_from(self->o.view->type, self);
 
     madi_obj_t *view_type = self->o.view->type;
-    madi_obj_t *type = MADI_OBJ_ISSCOPE(self) ? NULL : get_type_slot(self);
-    madi_obj_t *result = alloc_from(MADI_OBJ_OWNSVIEW(self) ? madi_obj_parent(self) : view_type, self);
+    madi_obj_t *type = MADI_OBJ_IS_SCOPE(self) ? NULL : get_type_slot(self);
+    madi_obj_t *result = alloc_from(MADI_OBJ_OWNS_VIEW(self) ? madi_obj_parent(self) : view_type, self);
 
     if (type != NULL)
-        madi_obj_setslot(result, MADI_OBJ(VM->str_lktype), VM->t_obj, type);
+        madi_obj_set_slot(result, MADI_OBJ(MADI_VM->str_type), MADI_VM->t_obj, type);
 
     return result;
 }
@@ -421,7 +425,7 @@ madi_obj_t *madi_obj_clone(madi_obj_t *self) {
 // Has to come before anything that changes where lookups end
 static void check_watched(madi_obj_t *self) {
     if (self->o.mark.is_watched || (self->o.slots != NULL && self->o.slots->is_watched))
-        VM->lookup_version++;
+        MADI_VM->lookup_version++;
 }
 
 void madi_obj_just_free(madi_obj_t *self) {
@@ -429,13 +433,13 @@ void madi_obj_just_free(madi_obj_t *self) {
 
     // Something else could be made in the same place
     if (self->o.mark.is_watched)
-        VM->lookup_version++;
+        MADI_VM->lookup_version++;
 
     if (tag->free_func != NULL)
         tag->free_func(self);
     if (self->o.slots != NULL) {
         if (self->o.slots->layout->is_watched)
-            VM->lookup_version++;
+            MADI_VM->lookup_version++;
 
         madi_slots_free(self->o.slots);
     }
@@ -444,19 +448,19 @@ void madi_obj_just_free(madi_obj_t *self) {
 }
 
 // update - tag
-#define MADI_OBJ_IMPLVIEWSETTER(t, field) \
-    MADI_OBJ_DEFVIEWSETTER(t, field) { \
+#define MADI_OBJ_IMPL_VIEW_SETTER(t, field) \
+    MADI_OBJ_DEF_VIEW_SETTER(t, field) { \
         if (self->o.view->type != self) { \
-            self->o.view = view_new(self->o.view, MADI_VM(self)); \
+            self->o.view = view_new(self->o.view, MADI_VM_OF(self)); \
             self->o.view->type = self; \
         } \
         self->o.view->field = field; \
     } \
-    MADI_OBJ_DEFVIEWSETTER(t, field)
+    MADI_OBJ_DEF_VIEW_SETTER(t, field)
 
-MADI_OBJ_IMPLVIEWSETTER(madi_viewallocfunc_t *, alloc_func);
-MADI_OBJ_IMPLVIEWSETTER(madi_viewmarkfunc_t *, mark_func);
-MADI_OBJ_IMPLVIEWSETTER(madi_viewfreefunc_t *, free_func);
+MADI_OBJ_IMPL_VIEW_SETTER(madi_view_alloc_func_t *, alloc_func);
+MADI_OBJ_IMPL_VIEW_SETTER(madi_view_mark_func_t *, mark_func);
+MADI_OBJ_IMPL_VIEW_SETTER(madi_view_free_func_t *, free_func);
 
 // update
 void madi_obj_copy_slots(madi_obj_t *self, madi_obj_t *from) {
@@ -468,13 +472,13 @@ void madi_obj_copy_slots(madi_obj_t *self, madi_obj_t *from) {
     check_watched(self);
 
     if (self->o.slots == NULL)
-        self->o.slots = madi_slots_alloc(VM);
+        self->o.slots = madi_slots_alloc(MADI_VM);
 
     // A record can have one without setting it
-    if (MADI_OBJ_ISSCOPE(self) && !MADI_OBJ_ISSCOPE(from))
-        VM->has_hooks = true;
+    if (MADI_OBJ_IS_SCOPE(self) && !MADI_OBJ_IS_SCOPE(from))
+        MADI_VM->has_hooks = true;
 
-    struct madi_slot *type = MADI_OBJ_ISSCOPE(self) ? NULL : madi_obj_getslot(from, MADI_OBJ(VM->str_lktype));
+    struct madi_slot *type = MADI_OBJ_IS_SCOPE(self) ? NULL : madi_obj_get_slot(from, MADI_OBJ(MADI_VM->str_type));
     bool is_data_missing = lacks_data_of(self, from);
 
     MADI_SLOTS_EACH(from->o.slots, name, at, {
@@ -486,13 +490,13 @@ void madi_obj_copy_slots(madi_obj_t *self, madi_obj_t *from) {
             continue;
 
         // Fields made in C are places in the data of an object
-        if (is_data_missing && MADI_SLOT_GETTYPE(&slot) == MADI_SLOTTYPE_CFIELDLKOBJ) {
-            MADI_SLOT_SETTYPE(&slot, MADI_SLOTTYPE_LKOBJ);
-            slot.value.lkobj = v;
+        if (is_data_missing && MADI_SLOT_GET_TYPE(&slot) == MADI_SLOT_TYPE_CFIELD) {
+            MADI_SLOT_SET_TYPE(&slot, MADI_SLOT_TYPE_OBJ);
+            slot.value.obj = v;
         }
 
         madi_obj_add_ref(self, v);
-        *madi_slots_set(self->o.slots, VM, name) = slot;
+        *madi_slots_set(self->o.slots, MADI_VM, name) = slot;
     });
 }
 
@@ -510,7 +514,7 @@ bool madi_obj_is_frozen(madi_obj_t *self) {
 
 void madi_obj_check_change(madi_obj_t *self) {
     if (madi_obj_is_frozen(self))
-        madi_vm_raise_cstr(VM, "Cannot change something frozen");
+        madi_vm_raise_cstr(MADI_VM, "Cannot change something frozen");
 
     madi_obj_check_reach(self, NULL);
 }
@@ -519,12 +523,13 @@ void madi_obj_check_change(madi_obj_t *self) {
 // Has nothing of its own, except for the name that it gets from a definition like Newline := '\n'
 bool madi_obj_is_only_named(madi_obj_t *self) {
     return self->o.slots == NULL ||
-           (self->o.slots->layout->count == 1 && madi_obj_getslot(self, MADI_OBJ(VM->str_type)) != NULL);
+           (self->o.slots->layout->count == 1 && madi_obj_get_slot(self, MADI_OBJ(MADI_VM->str_class)) != NULL);
 }
 
 bool madi_obj_is_out_of_reach(madi_obj_t *self) {
     // There's no scope yet while the first types are made
-    return VM->currscope != NULL && self->o.made < (VM->exec != NULL ? VM->exec_limit : VM->currscope->limit);
+    return MADI_VM->current_scope != NULL &&
+           self->o.made < (MADI_VM->exec != NULL ? MADI_VM->exec_limit : MADI_VM->current_scope->limit);
 }
 
 // The name is the one of the slot that changes, or NULL
@@ -533,17 +538,18 @@ void madi_obj_check_reach(madi_obj_t *self, madi_str_t *name) {
         return;
 
     // The scope that runs says why, and compact steps go on without one
-    madi_vm_leave_exec(VM);
+    madi_vm_leave_exec(MADI_VM);
 
-    const char *reason = VM->currscope->is_condition ? "the condition of a type can only change what it made"
+    const char *reason = MADI_VM->current_scope->is_condition ? "the condition of a type can only change what it made"
                          // Outside of those and functions with a ?, that's the only thing with a limit
-                         : VM->currscope->limit == 1 ? "a file cannot change what other files use too"
-                                                     : "a function whose name ends with ? can only change what it made";
+                         : MADI_VM->current_scope->limit == 1
+                             ? "a file cannot change what other files use too"
+                             : "a function whose name ends with ? can only change what it made";
 
     if (name == NULL)
-        name = madi_str_new_from_cstr(VM, "something older");
+        name = madi_str_new_from_cstr(MADI_VM, "something older");
 
-    madi_vm_raise_cstr(VM, "Cannot change %s here, since %s", name, madi_str_new_from_cstr(VM, reason));
+    madi_vm_raise_cstr(MADI_VM, "Cannot change %s here, since %s", name, madi_str_new_from_cstr(MADI_VM, reason));
 }
 
 void madi_obj_extend(madi_obj_t *self, madi_obj_t *parent) {
@@ -552,13 +558,13 @@ void madi_obj_extend(madi_obj_t *self, madi_obj_t *parent) {
 
     madi_obj_check_change(self);
 
-    if (parent == self || madi_obj_isa(parent, self))
-        madi_vm_raise_cstr(VM, "Cannot have itself as a parent");
+    if (parent == self || madi_obj_is_a(parent, self))
+        madi_vm_raise_cstr(MADI_VM, "Cannot have itself as a parent");
 
     if (lacks_data_of(self, parent))
-        madi_vm_raise_cstr(VM, "Cannot add %s to %s", madi_check_describe(parent), madi_check_describe(self));
+        madi_vm_raise_cstr(MADI_VM, "Cannot add %s to %s", madi_check_describe(parent), madi_check_describe(self));
 
-    if (MADI_OBJ_OWNSVIEW(self) && MADI_OBJ_HASPARENTS(self)) {
+    if (MADI_OBJ_OWNS_VIEW(self) && MADI_OBJ_HAS_PARENTS(self)) {
         parents = vec_clone(MADI_OBJ_PARENTS(self));
 
     } else {
@@ -570,81 +576,83 @@ void madi_obj_extend(madi_obj_t *self, madi_obj_t *parent) {
     }
 
     // Instances share views, so always detach before changing
-    self->o.view = view_new(self->o.view, MADI_VM(self));
+    self->o.view = view_new(self->o.view, MADI_VM_OF(self));
     self->o.view->type = self;
     self->o.view->parent =
         MADI_OBJ((ptrdiff_t)parents | 1); // Lowest bit = multi-parent flag; requires 2-byte alignment
     vec_ptr_unshift(parents, parent);
-    VM->parents_version++;
-    VM->lookup_version++;
+    MADI_VM->parents_version++;
+    MADI_VM->lookup_version++;
 
     if (!madi_obj_calc_ancestors(self)) {
         self->o.view = old_view;
-        madi_vm_raise_cstr(VM, "Cannot add a parent that orders its own parents in another way");
+        madi_vm_raise_cstr(MADI_VM, "Cannot add a parent that orders its own parents in another way");
     }
 }
 
 static void set_value(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v, bool is_kept);
 
 static struct madi_slot *set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v, bool is_kept) {
-    struct madi_slot *slot = madi_obj_getslot(self, k);
+    struct madi_slot *slot = madi_obj_get_slot(self, k);
 
-    if (slot == NULL && MADI_OBJ_ISINSTANCE(self))
-        madi_record_raise_no_field(self, MADI_STRING(k));
+    if (slot == NULL && MADI_OBJ_IS_INSTANCE(self))
+        madi_record_raise_no_field(self, MADI_STR(k));
 
-    if (MADI_OBJ_ISDECLARED(self) && MADI_RECORD(self)->shape->is_closed)
-        madi_vm_raise_cstr(VM, "Cannot add %s to a type that's already in use", k);
+    if (MADI_OBJ_IS_DECLARED(self) && MADI_RECORD(self)->shape->is_closed)
+        madi_vm_raise_cstr(MADI_VM, "Cannot add %s to a type that's already in use", k);
 
     if (madi_obj_is_frozen(self))
         madi_vm_raise_cstr(
-            VM, slot != NULL ? "Cannot change %s, which is frozen" : "Cannot define %s in something frozen", k);
+            MADI_VM, slot != NULL ? "Cannot change %s, which is frozen" : "Cannot define %s in something frozen", k);
 
     // Something can get a name without being any different
-    if (k != MADI_OBJ(VM->str_type))
-        madi_obj_check_reach(self, MADI_STRING(k));
+    if (k != MADI_OBJ(MADI_VM->str_class))
+        madi_obj_check_reach(self, MADI_STR(k));
 
     if (slot == NULL) {
-        uint32_t first = vec_str_get(VEC(k), 0);
+        uint32_t first = vec_str_get(MADI_SEQ_DATA(k), 0);
 
         check_watched(self);
 
         if (self->o.slots == NULL) {
-            self->o.slots = madi_slots_alloc(VM);
+            self->o.slots = madi_slots_alloc(MADI_VM);
         }
-        slot = madi_slots_set(self->o.slots, MADI_VM(self), MADI_OBJ(k));
+        slot = madi_slots_set(self->o.slots, MADI_VM_OF(self), MADI_OBJ(k));
 
-        if (MADI_OBJ_ISSCOPE(self) && self != VM->t_scope && VM->core != NULL && self != MADI_OBJ(VM->core))
-            VM->shadows |= madi_vm_name_bit(k);
+        if (MADI_OBJ_IS_SCOPE(self) && self != MADI_VM->t_scope && MADI_VM->core != NULL &&
+            self != MADI_OBJ(MADI_VM->core))
+            MADI_VM->shadows |= madi_vm_name_bit(k);
 
         slot->check = check;
 
-        if (first == '_' &&
-            (vec_str_cmp_cstr(VEC(k), "_on_assign") == 0 || vec_str_cmp_cstr(VEC(k), "_on_define") == 0))
-            VM->has_hooks = true;
+        if (first == '_' && (vec_str_cmp_cstr(MADI_SEQ_DATA(k), "_on_assign") == 0 ||
+                             vec_str_cmp_cstr(MADI_SEQ_DATA(k), "_on_define") == 0))
+            MADI_VM->has_hooks = true;
 
         // In case the value doesn't fit
-        slot->value.lkobj = MADI_VM(self)->t_nil;
+        slot->value.obj = MADI_VM_OF(self)->t_nil;
 
         if ('A' <= first && first <= 'Z') {
-            MADI_SLOT_SETOPTION(slot, MADI_SLOTOPTION_READONLY);
+            MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_READONLY);
 
             // What's frozen keeps the name that it has
-            if (!madi_obj_is_frozen(v) && !MADI_OBJ_ISINSTANCE(v) && !madi_made_keeps_name(v)) {
-                madi_obj_setslot(v, MADI_OBJ(MADI_VM(self)->str_type), MADI_OBJ(MADI_VM(self)->t_str), MADI_OBJ(k));
+            if (!madi_obj_is_frozen(v) && !MADI_OBJ_IS_INSTANCE(v) && !madi_made_keeps_name(v)) {
+                madi_obj_set_slot(
+                    v, MADI_OBJ(MADI_VM_OF(self)->str_class), MADI_OBJ(MADI_VM_OF(self)->t_str), MADI_OBJ(k));
 
                 // The slot has the same text as its name, and wouldn't be found anymore if that changed
                 madi_obj_freeze(k);
             }
 
             // An object that names itself got another slot, which can move this one
-            slot = madi_obj_getslot(self, k);
+            slot = madi_obj_get_slot(self, k);
         }
     }
     set_value(self, slot, v, is_kept);
     return slot;
 }
 
-struct madi_slot *madi_obj_setslot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v) {
+struct madi_slot *madi_obj_set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v) {
     return set_slot(self, k, check, v, true);
 }
 
@@ -654,13 +662,13 @@ void madi_obj_set_argument(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, m
 }
 
 struct madi_slot *madi_obj_set_slot_by_cstr(madi_obj_t *self, const char *k, madi_obj_t *check, madi_obj_t *v) {
-    madi_vm_t *vm = MADI_VM(self);
-    return madi_obj_setslot(
+    madi_vm_t *vm = MADI_VM_OF(self);
+    return madi_obj_set_slot(
         self, MADI_OBJ(madi_str_share_name(madi_str_new_from_cstr(vm, k))), check != NULL ? check : vm->t_obj, v);
 }
 
 madi_obj_t *madi_obj_get_value_by_cstr(madi_obj_t *self, const char *k) {
-    struct madi_slot *slot = madi_obj_get_slot_from_any(self, MADI_OBJ(madi_str_new_from_cstr(MADI_VM(self), k)));
+    struct madi_slot *slot = madi_obj_get_slot_from_any(self, MADI_OBJ(madi_str_new_from_cstr(MADI_VM_OF(self), k)));
 
     return slot != NULL ? madi_obj_get_value_from_slot(self, slot) : NULL;
 }
@@ -668,42 +676,42 @@ madi_obj_t *madi_obj_get_value_by_cstr(madi_obj_t *self, const char *k) {
 static madi_str_t *get_slot_name(madi_obj_t *self, struct madi_slot *slot) {
     MADI_SLOTS_EACH(self->o.slots, key, at, {
         if (at == slot)
-            return MADI_STRING(key);
+            return MADI_STR(key);
     });
 
-    return VM->str_type;
+    return MADI_VM->str_class;
 }
 
 // Lists and maps remember the type of the variable or field that they're in
 void madi_obj_keep_type(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v) {
-    if (!MADI_OBJ_ISLIMIT(slot->check) || !madi_check_has_part(slot->check) || madi_task_of(v) != NULL)
+    if (!MADI_OBJ_IS_LIMIT(slot->check) || !madi_check_has_part(slot->check) || madi_task_of(v) != NULL)
         return;
 
     madi_str_t *name = get_slot_name(self, slot);
 
-    if (MADI_OBJ_ISINSTANCE(self))
+    if (MADI_OBJ_IS_INSTANCE(self))
         madi_record_keep(self, slot->check, name, v);
 
-    else if (!madi_hold_is_off(VM, MADI_OBJ_ISSCOPE(self) ? MADI_SCOPE(self)->world : NULL))
+    else if (!madi_hold_is_off(MADI_VM, MADI_OBJ_IS_SCOPE(self) ? MADI_SCOPE(self)->world : NULL))
         madi_hold_keep(v, slot->check, name, NULL, NULL);
 }
 
 static void set_value(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v, bool is_kept) {
-    madi_vm_t *vm = MADI_VM(self);
+    madi_vm_t *vm = MADI_VM_OF(self);
 
     if (v == NULL)
         v = vm->t_nil;
 
     // A variable is Nil until it gets a value, but every field of a record has one
-    if ((v == vm->t_nil && !MADI_OBJ_ISINSTANCE(self)) || madi_check_fits(v, slot->check) ||
+    if ((v == vm->t_nil && !MADI_OBJ_IS_INSTANCE(self)) || madi_check_fits(v, slot->check) ||
         // The name checks it when it's read
-        (vm->has_calls && !MADI_OBJ_ISINSTANCE(self) && madi_task_of(v) != NULL)) {
+        (vm->has_calls && !MADI_OBJ_IS_INSTANCE(self) && madi_task_of(v) != NULL)) {
         // One that was started with ~ is about what it gives
-        if (slot->check == vm->t_answer && MADI_OBJ_ISFUNC(v) && madi_task_of(v) == NULL)
+        if (slot->check == vm->t_answer && MADI_OBJ_IS_FUNC(v) && madi_task_of(v) == NULL)
             v = MADI_OBJ(madi_func_make_answer(MADI_FUNC(v)));
 
         // Nothing has changed yet if one of them breaks
-        if (MADI_OBJ_ISINSTANCE(self))
+        if (MADI_OBJ_IS_INSTANCE(self))
             madi_record_check_rules(self, slot, v, NULL);
 
         madi_obj_add_ref(self, v);
@@ -711,28 +719,28 @@ static void set_value(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v, b
         // Other values are read every time, but this one says where to look next. The compact steps also remember what
         // methods do
         if (self->o.slots != NULL && self->o.slots->is_watched &&
-            ((MADI_OBJ_ISFUNC(v) &&
-              (!MADI_OBJ_ISSCOPE(self) || self == MADI_OBJ(vm->t_scope) || self == MADI_OBJ(vm->core))) ||
-             slot == madi_obj_getslot(self, MADI_OBJ(vm->str_lktype))))
+            ((MADI_OBJ_IS_FUNC(v) &&
+              (!MADI_OBJ_IS_SCOPE(self) || self == MADI_OBJ(vm->t_scope) || self == MADI_OBJ(vm->core))) ||
+             slot == madi_obj_get_slot(self, MADI_OBJ(vm->str_type))))
             vm->lookup_version++;
 
-        if (MADI_SLOT_GETTYPE(slot) == MADI_SLOTTYPE_CFIELDLKOBJ) {
+        if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_CFIELD) {
             if (v == vm->t_nil)
                 v = NULL;
-            *(madi_obj_t **)((ptrdiff_t)self + slot->value.coffset) = v;
+            *(madi_obj_t **)((ptrdiff_t)self + slot->value.field_offset) = v;
 
         } else {
-            slot->value.lkobj = v;
+            slot->value.obj = v;
         }
 
-        if (is_kept && MADI_OBJ_ISLIMIT(slot->check))
+        if (is_kept && MADI_OBJ_IS_LIMIT(slot->check))
             madi_obj_keep_type(self, slot, v);
 
     } else {
         madi_str_t *name = get_slot_name(self, slot), *owner = NULL;
 
-        if (MADI_OBJ_ISINSTANCE(self))
-            owner = MADI_STRING(madi_obj_get_value_by_cstr(madi_obj_parent(self), "_CLASS"));
+        if (MADI_OBJ_IS_INSTANCE(self))
+            owner = MADI_STR(madi_obj_get_value_by_cstr(madi_obj_parent(self), "_CLASS"));
 
         madi_vm_raise_cstr(vm, "%s", madi_check_explain(vm, name, " of ", owner, slot->check, v));
     }
@@ -744,36 +752,36 @@ void madi_obj_set_value_on_slot(madi_obj_t *self, struct madi_slot *slot, madi_o
 
 // A variable is Nil until it gets a value, but it can only go back to that if its type has a ?
 static void check_nil(madi_obj_t *self, struct madi_slot *slot, madi_str_t *k) {
-    if (!MADI_OBJ_ISINSTANCE(self) && MADI_SLOT_GETTYPE(slot) != MADI_SLOTTYPE_CFIELDLKOBJ &&
-        !madi_check_fits(NIL, slot->check))
-        madi_vm_raise_cstr(VM, "%s", madi_check_explain(VM, k, "", NULL, slot->check, NIL));
+    if (!MADI_OBJ_IS_INSTANCE(self) && MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_CFIELD &&
+        !madi_check_fits(MADI_NIL, slot->check))
+        madi_vm_raise_cstr(MADI_VM, "%s", madi_check_explain(MADI_VM, k, "", NULL, slot->check, MADI_NIL));
 }
 
 madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t *k, madi_obj_t *v) {
-    if (slot == NULL && MADI_OBJ_ISINSTANCE(self))
+    if (slot == NULL && MADI_OBJ_IS_INSTANCE(self))
         madi_record_raise_no_field(self, k);
 
     if (slot == NULL)
-        madi_vm_raise_cstr(VM, "Cannot assign to undefined slot %s", k);
+        madi_vm_raise_cstr(MADI_VM, "Cannot assign to undefined slot %s", k);
 
     if (madi_obj_is_frozen(self))
-        madi_vm_raise_cstr(VM, "Cannot change %s, which is frozen", k);
+        madi_vm_raise_cstr(MADI_VM, "Cannot change %s, which is frozen", k);
 
-    if (MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_READONLY))
-        madi_vm_raise_cstr(VM, "Cannot assign to readonly slot %s", k);
+    if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
+        madi_vm_raise_cstr(MADI_VM, "Cannot assign to readonly slot %s", k);
 
     madi_obj_check_reach(self, k);
 
-    if (v == NIL)
+    if (v == MADI_NIL)
         check_nil(self, slot, k);
 
     madi_obj_set_value_on_slot(self, slot, v);
     v = madi_obj_get_value_from_slot(self, slot);
 
     // A function in a field is a value like any other, and only runs when it's called
-    if (MADI_OBJ_ISFUNC(v) && !MADI_OBJ_ISINSTANCE(self)) {
-        MADI_SLOT_SETOPTION(slot, MADI_SLOTOPTION_AUTOSEND);
-        SETOPT(MADI_FUNC(v)->cf.opts, MADI_FUNCOASSIGNED);
+    if (MADI_OBJ_IS_FUNC(v) && !MADI_OBJ_IS_INSTANCE(self)) {
+        MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
+        MADI_SET_OPTION(MADI_FUNC(v)->cf.opts, MADI_FUNC_IS_ASSIGNED);
     }
 
     return v;
@@ -781,11 +789,11 @@ madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t
 
 static vec_t *get_ancestors(madi_obj_t *self) {
     // A list on a shared view belongs to the type, not to self
-    if (!MADI_OBJ_OWNSVIEW(self) || self->o.view->ancestors == NULL ||
-        self->o.view->ancestors_version != VM->parents_version)
+    if (!MADI_OBJ_OWNS_VIEW(self) || self->o.view->ancestors == NULL ||
+        self->o.view->ancestors_version != MADI_VM->parents_version)
         madi_obj_calc_ancestors(self);
 
-    return MADI_OBJ_OWNSVIEW(self) ? self->o.view->ancestors : NULL;
+    return MADI_OBJ_OWNS_VIEW(self) ? self->o.view->ancestors : NULL;
 }
 
 int madi_obj_calc_ancestors(madi_obj_t *self) {
@@ -793,7 +801,7 @@ int madi_obj_calc_ancestors(madi_obj_t *self) {
     vec_t *il, *pars, *newancs = vec_ptr_alloc(), *ol = vec_ptr_alloc();
     int candi, j, k, olc, ilc;
 
-    if (MADI_OBJ_OWNSVIEW(self) && MADI_OBJ_HASPARENTS(self)) {
+    if (MADI_OBJ_OWNS_VIEW(self) && MADI_OBJ_HAS_PARENTS(self)) {
         pars = vec_clone(MADI_OBJ_PARENTS(self));
 
     } else {
@@ -808,7 +816,7 @@ int madi_obj_calc_ancestors(madi_obj_t *self) {
     vec_ptr_push(ol, il);
 
     for (candi = 0; candi < VEC_COUNT(pars); candi++) {
-        vec_t *parancs = get_ancestors(VEC_ATPTR(pars, candi));
+        vec_t *parancs = get_ancestors(VEC_AT_PTR(pars, candi));
 
         if (parancs == NULL)
             return 0;
@@ -820,17 +828,17 @@ int madi_obj_calc_ancestors(madi_obj_t *self) {
 
 startover:
     for (candi = 0, olc = VEC_COUNT(ol); candi < olc; candi++) {
-        il = VEC_ATPTR(ol, candi);
+        il = VEC_AT_PTR(ol, candi);
 
         if (VEC_COUNT(il) < 1)
             continue;
-        cand = VEC_ATPTR(il, 0);
+        cand = VEC_AT_PTR(il, 0);
 
         for (j = 0; j < olc; j++) {
-            il = VEC_ATPTR(ol, j);
+            il = VEC_AT_PTR(ol, j);
 
             for (k = 1, ilc = VEC_COUNT(il); k < ilc; k++) {
-                if (cand == VEC_ATPTR(il, k)) {
+                if (cand == VEC_AT_PTR(il, k)) {
                     cand = NULL;
                     goto nextcandidate;
                 }
@@ -840,7 +848,7 @@ startover:
         vec_ptr_push(newancs, cand);
 
         for (j = 0; j < olc; j++) {
-            il = VEC_ATPTR(ol, j);
+            il = VEC_AT_PTR(ol, j);
 
             for (k = 0, ilc = VEC_COUNT(il); k < ilc; k++) {
                 if (cand == vec_ptr_get(il, k))
@@ -852,7 +860,7 @@ startover:
     nextcandidate:;
     }
     for (j = 0; j < VEC_COUNT(ol); j++)
-        vec_free(VEC_ATPTR(ol, j));
+        vec_free(VEC_AT_PTR(ol, j));
     vec_free(ol);
 
     if (cand == NULL) {
@@ -861,8 +869,8 @@ startover:
 
     } else {
         // Detach before storing ancestors, since instances share views
-        if (!MADI_OBJ_OWNSVIEW(self)) {
-            self->o.view = view_new(self->o.view, MADI_VM(self));
+        if (!MADI_OBJ_OWNS_VIEW(self)) {
+            self->o.view = view_new(self->o.view, MADI_VM_OF(self));
             self->o.view->type = self;
             self->o.view->parent = parent;
         }
@@ -872,7 +880,7 @@ startover:
         if (oldancs != NULL)
             vec_free(oldancs);
         self->o.view->ancestors = newancs;
-        self->o.view->ancestors_version = VM->parents_version;
+        self->o.view->ancestors_version = MADI_VM->parents_version;
         return 1;
     }
 }
@@ -893,7 +901,7 @@ static bool is_one_of(const char *name, ...) {
 // Whether a function only looks at its arguments and gives a result, so that the compact steps can call it without
 // making a scope for it. Those of plain values do, except for ones like += that write to where the value came from
 static bool is_leaf(madi_obj_t *type, const char *name) {
-    madi_vm_t *vm = MADI_VM(type);
+    madi_vm_t *vm = MADI_VM_OF(type);
 
     if (type == vm->t_obj)
         return is_one_of(
@@ -924,8 +932,8 @@ static bool is_leaf(madi_obj_t *type, const char *name) {
     return !is_update && !is_splat;
 }
 
-static madi_cfunc_t *madi_obj_setcfunc(madi_obj_t *self, const char *name, madi_cfunc_madi_t *cfunc, va_list *args) {
-    madi_vm_t *vm = MADI_VM(self);
+static madi_cfunc_t *add_cfunc(madi_obj_t *self, const char *name, madi_cfunc_madi_t *cfunc, va_list *args) {
+    madi_vm_t *vm = MADI_VM_OF(self);
     madi_str_t *nameobj = madi_str_share_name(madi_str_new_from_cstr(vm, name));
     madi_cfunc_t *cfuncobj = madi_cfunc_new(vm, cfunc, 0, 0);
 
@@ -934,20 +942,20 @@ static madi_cfunc_t *madi_obj_setcfunc(madi_obj_t *self, const char *name, madi_
 
     cfuncobj->is_leaf = is_leaf(self, name);
 
-    struct madi_slot *slot = madi_obj_getslot(self, MADI_OBJ(nameobj));
+    struct madi_slot *slot = madi_obj_get_slot(self, MADI_OBJ(nameobj));
 
     if (slot != NULL) {
         madi_obj_t *old = madi_obj_get_value_from_slot(self, slot);
 
-        if (MADI_OBJ_ISFUNC(old)) {
+        if (MADI_OBJ_IS_FUNC(old)) {
             old = MADI_OBJ(madi_func_combine(MADI_FUNC(old), MADI_FUNC(cfuncobj)));
         }
         madi_obj_set_value_on_slot(self, slot, old);
 
     } else {
-        slot = madi_obj_setslot(self, MADI_OBJ(nameobj), vm->t_func, MADI_OBJ(cfuncobj));
+        slot = madi_obj_set_slot(self, MADI_OBJ(nameobj), vm->t_func, MADI_OBJ(cfuncobj));
     }
-    MADI_SLOT_SETOPTION(slot, MADI_SLOTOPTION_AUTOSEND);
+    MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
 
     if (madi_check_for_name(vm->core, nameobj, vm->t_obj) == vm->t_answer)
         cfuncobj->cf.result = madi_obj_add_ref(MADI_OBJ(cfuncobj), vm->t_bool);
@@ -956,11 +964,11 @@ static madi_cfunc_t *madi_obj_setcfunc(madi_obj_t *self, const char *name, madi_
         madi_obj_t *arg = va_arg(*args, madi_obj_t *);
 
         if (arg == NULL) {
-            cfuncobj->cf.minargc = cfuncobj->cf.maxargc = i;
+            cfuncobj->cf.min_argc = cfuncobj->cf.max_argc = i;
             break;
         }
         if (arg == (madi_obj_t *)-1) {
-            cfuncobj->cf.maxargc = INT_MAX;
+            cfuncobj->cf.max_argc = INT_MAX;
             break;
         }
         vec_ptr_set(cfuncobj->cf.sigs, i, madi_sig_new(vm, NULL, arg));
@@ -971,21 +979,21 @@ static madi_cfunc_t *madi_obj_setcfunc(madi_obj_t *self, const char *name, madi_
 void madi_obj_set_cfunc_madi(madi_obj_t *self, const char *name, madi_cfunc_madi_t *cfunc, ...) {
     va_list args;
     va_start(args, cfunc);
-    madi_obj_setcfunc(self, name, cfunc, &args);
+    add_cfunc(self, name, cfunc, &args);
     va_end(args);
 }
 
 void madi_obj_set_cfunc_creturn(madi_obj_t *self, const char *name, ...) {
     va_list args;
     va_start(args, name);
-    madi_obj_setcfunc(self, name, va_arg(args, madi_cfunc_madi_t *), &args)->cc = MADI_CFUNC_CC_CRETURN;
+    add_cfunc(self, name, va_arg(args, madi_cfunc_madi_t *), &args)->cc = MADI_CFUNC_CC_CRETURN;
     va_end(args);
 }
 
 void madi_obj_set_cfunc_cvoid(madi_obj_t *self, const char *name, ...) {
     va_list args;
     va_start(args, name);
-    madi_obj_setcfunc(self, name, va_arg(args, madi_cfunc_madi_t *), &args)->cc = MADI_CFUNC_CC_CVOID;
+    add_cfunc(self, name, va_arg(args, madi_cfunc_madi_t *), &args)->cc = MADI_CFUNC_CC_CVOID;
     va_end(args);
 }
 
@@ -998,13 +1006,13 @@ void madi_obj_set_cfunc_result(madi_obj_t *self, madi_obj_t *result, ...) {
     va_start(names, result);
 
     while ((name = va_arg(names, const char *)) != NULL) {
-        struct madi_slot *slot = madi_obj_getslot(self, MADI_OBJ(madi_str_new_from_cstr(VM, name)));
+        struct madi_slot *slot = madi_obj_get_slot(self, MADI_OBJ(madi_str_new_from_cstr(MADI_VM, name)));
         madi_func_t *func = slot != NULL ? MADI_FUNC(madi_obj_get_value_from_slot(self, slot)) : NULL;
 
         if (func == NULL)
             BUG("Only a method that's there can say what it gives");
 
-        if (MADI_OBJ_ISGFUNC(MADI_OBJ(func))) {
+        if (MADI_OBJ_IS_GFUNC(MADI_OBJ(func))) {
             VEC_EACH_PTR(MADI_GFUNC(func)->funcs, i, f, MADI_FUNC(f)->cf.result = madi_obj_add_ref(f, result));
 
         } else {
@@ -1024,7 +1032,7 @@ static madi_obj_t *get_type_slot(madi_obj_t *self) {
         slots != NULL && slots->layout->type_at >= 0 ? &slots->items[slots->layout->type_at] : NULL;
     madi_obj_t *type = slot != NULL ? madi_obj_get_value_from_slot(self, slot) : NULL;
 
-    return type != NULL && type != VM->t_nil && !lacks_data_of(self, type) ? type : NULL;
+    return type != NULL && type != MADI_VM->t_nil && !lacks_data_of(self, type) ? type : NULL;
 }
 
 // Instances share a view with the native type that they're made from, so the view alone can't tell
@@ -1032,15 +1040,15 @@ static madi_obj_t *get_type_slot(madi_obj_t *self) {
 madi_obj_t *madi_obj_parent(madi_obj_t *self) {
     madi_obj_t *type;
 
-    if (MADI_OBJ_OWNSVIEW(self)) {
-        if (MADI_OBJ_HASPARENTS(self))
+    if (MADI_OBJ_OWNS_VIEW(self)) {
+        if (MADI_OBJ_HAS_PARENTS(self))
             return VEC_COUNT(MADI_OBJ_PARENTS(self)) > 0 ? vec_ptr_get(MADI_OBJ_PARENTS(self), -1) : NULL;
 
         return self->o.view->parent;
     }
 
     // Slots on a scope are variables, which are free to be named _type
-    if (!MADI_OBJ_ISSCOPE(self) && (type = get_type_slot(self)) != NULL)
+    if (!MADI_OBJ_IS_SCOPE(self) && (type = get_type_slot(self)) != NULL)
         return type;
 
     return self->o.view->type;
@@ -1053,7 +1061,7 @@ static madi_obj_t *get_foreign_view_type(madi_obj_t *self) {
 
     if (view_type == NULL || view_type == self || (type = get_type_slot(self)) == NULL)
         return NULL;
-    if (type->o.view == self->o.view || madi_obj_isa(type, view_type))
+    if (type->o.view == self->o.view || madi_obj_is_a(type, view_type))
         return NULL;
 
     return view_type;
@@ -1074,10 +1082,10 @@ madi_obj_t *madi_lookup_next(struct madi_lookup *self) {
         if (++self->ancestor_at >= VEC_COUNT(self->ancestors))
             return NULL;
 
-        return VEC_ATPTR(self->ancestors, self->ancestor_at);
+        return VEC_AT_PTR(self->ancestors, self->ancestor_at);
     }
 
-    if (MADI_OBJ_ISSCOPE(at)) {
+    if (MADI_OBJ_IS_SCOPE(at)) {
         if (self->is_climbing && MADI_SCOPE(at)->parent != NULL)
             return self->at = MADI_OBJ(MADI_SCOPE(at)->parent);
 
@@ -1089,13 +1097,13 @@ madi_obj_t *madi_lookup_next(struct madi_lookup *self) {
             return view_type;
     }
 
-    if (MADI_OBJ_OWNSVIEW(at) && MADI_OBJ_HASPARENTS(at) && (self->ancestors = get_ancestors(at)) != NULL)
+    if (MADI_OBJ_OWNS_VIEW(at) && MADI_OBJ_HAS_PARENTS(at) && (self->ancestors = get_ancestors(at)) != NULL)
         return madi_lookup_next(self);
 
     return self->at = madi_obj_parent(at);
 }
 
-int madi_obj_isa(madi_obj_t *self, madi_obj_t *t) {
+int madi_obj_is_a(madi_obj_t *self, madi_obj_t *t) {
     struct madi_lookup lookup;
     int dist = 1;
 
@@ -1108,10 +1116,10 @@ int madi_obj_isa(madi_obj_t *self, madi_obj_t *t) {
 
     madi_obj_t *view_type = get_foreign_view_type(self);
 
-    return view_type != NULL ? madi_obj_isa(view_type, t) : 0;
+    return view_type != NULL ? madi_obj_is_a(view_type, t) : 0;
 }
 
-struct madi_slot *madi_obj_getslot(madi_obj_t *self, madi_obj_t *k) {
+struct madi_slot *madi_obj_get_slot(madi_obj_t *self, madi_obj_t *k) {
     madi_slots_t *slots = self->o.slots;
 
     return slots != NULL && slots->layout->count > 0 ? madi_slots_get(slots, k, madi_obj_hash_code(k)) : NULL;
@@ -1138,7 +1146,7 @@ void madi_obj_watch_all(madi_obj_t *self) {
 
     for (madi_obj_t *i = self; i != NULL; i = madi_lookup_next(&lookup)) {
         // Others with the same view only have the rest in common
-        if (i != self || MADI_OBJ_OWNSVIEW(self))
+        if (i != self || MADI_OBJ_OWNS_VIEW(self))
             madi_obj_watch(i);
     }
 
@@ -1148,7 +1156,7 @@ void madi_obj_watch_all(madi_obj_t *self) {
 // Same as madi_obj_find_slot without climbing, but remembers where it was found
 struct madi_slot *madi_obj_find_cached(madi_obj_t *self, madi_instr_t *msg, madi_obj_t **owner) {
     struct madi_cache *cache = &msg->cache;
-    madi_vm_t *vm = VM;
+    madi_vm_t *vm = MADI_VM;
     madi_obj_t *type = NULL;
 
     // What it has itself is different for each
@@ -1173,7 +1181,7 @@ struct madi_slot *madi_obj_find_cached(madi_obj_t *self, madi_instr_t *msg, madi
             return slot;
         }
 
-        if (!MADI_OBJ_OWNSVIEW(self) && !MADI_OBJ_ISSCOPE(self))
+        if (!MADI_OBJ_OWNS_VIEW(self) && !MADI_OBJ_IS_SCOPE(self))
             type = get_type_slot(self);
     }
 
@@ -1189,7 +1197,7 @@ struct madi_slot *madi_obj_find_cached(madi_obj_t *self, madi_instr_t *msg, madi
     madi_lookup_init(&lookup, self, true, false);
 
     while (slot == NULL && (at = madi_lookup_next(&lookup)) != NULL)
-        slot = madi_obj_getslot(at, msg->v);
+        slot = madi_obj_get_slot(at, msg->v);
 
     if (slot == NULL)
         return NULL;
@@ -1202,21 +1210,21 @@ struct madi_slot *madi_obj_find_cached(madi_obj_t *self, madi_instr_t *msg, madi
     return slot;
 }
 
-// Same as madi_obj_isa for something other than the type itself
-bool madi_obj_isa_cached(madi_obj_t *self, madi_obj_t *t, struct madi_typecache *cache) {
+// Same as madi_obj_is_a for something other than the type itself
+bool madi_obj_is_a_cached(madi_obj_t *self, madi_obj_t *t, struct madi_type_cache *cache) {
     madi_obj_t *type =
-        self->o.slots != NULL && !MADI_OBJ_OWNSVIEW(self) && !MADI_OBJ_ISSCOPE(self) ? get_type_slot(self) : NULL;
+        self->o.slots != NULL && !MADI_OBJ_OWNS_VIEW(self) && !MADI_OBJ_IS_SCOPE(self) ? get_type_slot(self) : NULL;
 
-    if (cache->version == VM->lookup_version && cache->view == self->o.view && cache->type == type)
+    if (cache->version == MADI_VM->lookup_version && cache->view == self->o.view && cache->type == type)
         return cache->is_type;
 
-    bool is_type = madi_obj_isa(self, t) != 0;
+    bool is_type = madi_obj_is_a(self, t) != 0;
 
     madi_obj_watch_all(self);
 
     // The types can be the same while what was asked for is one of the things that share the view
-    if (!MADI_OBJ_OWNSVIEW(self))
-        *cache = (struct madi_typecache){self->o.view, type, VM->lookup_version, is_type};
+    if (!MADI_OBJ_OWNS_VIEW(self))
+        *cache = (struct madi_type_cache){self->o.view, type, MADI_VM->lookup_version, is_type};
 
     return is_type;
 }
@@ -1231,7 +1239,7 @@ struct madi_slot *madi_obj_find_slot(madi_obj_t *self, madi_obj_t *k, bool is_cl
     madi_lookup_init(&lookup, self, false, is_climbing);
 
     for (madi_obj_t *o = self; o != NULL; o = madi_lookup_next(&lookup)) {
-        struct madi_slot *slot = madi_obj_getslot(o, k);
+        struct madi_slot *slot = madi_obj_get_slot(o, k);
 
         if (slot != NULL) {
             if (owner != NULL)
@@ -1246,18 +1254,19 @@ struct madi_slot *madi_obj_find_slot(madi_obj_t *self, madi_obj_t *k, bool is_cl
 
 // For fields made in C, which are places in the data of an object
 madi_obj_t *madi_obj_get_cfield(madi_obj_t *self, struct madi_slot *slot) {
-    madi_obj_t *v = *(madi_obj_t **)((ptrdiff_t)self + slot->value.coffset);
+    madi_obj_t *v = *(madi_obj_t **)((ptrdiff_t)self + slot->value.field_offset);
 
-    return v != NULL ? v : VM->t_nil;
+    return v != NULL ? v : MADI_VM->t_nil;
 }
 
 uint32_t madi_obj_hash_code(const void *k) {
-    return (uint32_t)vec_hc(VEC(k));
+    return (uint32_t)vec_hc(MADI_SEQ_DATA(k));
 }
 
 int madi_obj_key_cmp(const void *self, const void *other) {
-    if (VEC(self)->first == VEC(other)->first && VEC_COUNT(VEC(self)) == VEC_COUNT(VEC(other)))
+    if (MADI_SEQ_DATA(self)->first == MADI_SEQ_DATA(other)->first &&
+        VEC_COUNT(MADI_SEQ_DATA(self)) == VEC_COUNT(MADI_SEQ_DATA(other)))
         return 0;
 
-    return !VEC_EQ(VEC(self), VEC(other));
+    return !VEC_EQ(MADI_SEQ_DATA(self), MADI_SEQ_DATA(other));
 }

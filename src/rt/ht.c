@@ -29,7 +29,7 @@ static void ht_data_insert(struct ht_data *data, const void *key, uint32_t hash,
     to_place->dib = 0;
     to_place->hash = hash;
     if (data->value_length > 0)
-        memcpy(HT_ITEM_VALUEPTR(to_place), value, data->value_length);
+        memcpy(HT_ITEM_VALUE_PTR(to_place), value, data->value_length);
 
     int slot = (int)(hash & (uint32_t)(cap - 1));
 
@@ -66,7 +66,7 @@ static void ht_resize(ht_t *self, int cap) {
         item = (ht_item_t *)((char *)item + item_size);
 
         if (item->key != NULL)
-            ht_data_insert(newdata, item->key, item->hash, HT_ITEM_VALUEPTR(item));
+            ht_data_insert(newdata, item->key, item->hash, HT_ITEM_VALUE_PTR(item));
     }
 
     mem_free(olddata);
@@ -175,7 +175,7 @@ void *ht_set(ht_t *self, const void *key) {
         home->key = key;
         home->hash = hash;
         data->length++;
-        return HT_ITEM_VALUEPTR(home);
+        return HT_ITEM_VALUE_PTR(home);
     }
 
     _Alignas(ht_item_t) char buf[item_size]; // item currently being placed
@@ -186,7 +186,7 @@ void *ht_set(ht_t *self, const void *key) {
     to_place->dib = 0;
     to_place->hash = hash;
     if (data->value_length > 0)
-        memset(HT_ITEM_VALUEPTR(to_place), 0, data->value_length);
+        memset(HT_ITEM_VALUE_PTR(to_place), 0, data->value_length);
 
     for (;;) {
         ht_item_t *cur = HT_ITEM_AT(data, slot);
@@ -195,15 +195,15 @@ void *ht_set(ht_t *self, const void *key) {
             memcpy(cur, to_place, item_size);
             use(data, slot);
             data->length++;
-            return result != NULL ? result : HT_ITEM_VALUEPTR(cur);
+            return result != NULL ? result : HT_ITEM_VALUE_PTR(cur);
         }
 
         if (result == NULL && cur->hash == hash && data->cmp_func(cur->key, key) == 0)
-            return HT_ITEM_VALUEPTR(cur);
+            return HT_ITEM_VALUE_PTR(cur);
 
         if (cur->dib < to_place->dib) {
             if (result == NULL)
-                result = HT_ITEM_VALUEPTR(cur);
+                result = HT_ITEM_VALUE_PTR(cur);
             memcpy(tmp, cur, item_size);
             memcpy(cur, to_place, item_size);
             memcpy(buf, tmp, item_size);
@@ -261,6 +261,6 @@ uint32_t ht_hash(const void *key) {
     return (uint32_t)(((uint64_t)(uintptr_t)key * 0x9e3779b97f4a7c15u) >> 32);
 }
 
-int ht_keycmp(const void *self, const void *other) {
+int ht_key_cmp(const void *self, const void *other) {
     return self != other;
 }

@@ -23,7 +23,7 @@ void madi_pipe_close(madi_obj_t *self) {
         int status = pclose(fd);
 
         if (status == -1)
-            madi_vm_raise_errno(VM);
+            madi_vm_raise_errno(MADI_VM);
 
         if (status != 0) {
             char how[40];
@@ -34,7 +34,7 @@ void madi_pipe_close(madi_obj_t *self) {
             else
                 snprintf(how, sizeof(how), "failed with status %i", WEXITSTATUS(status));
 
-            madi_vm_raise_cstr(VM, "The command of the pipe %s", madi_str_new_from_cstr(VM, how));
+            madi_vm_raise_cstr(MADI_VM, "The command of the pipe %s", madi_str_new_from_cstr(MADI_VM, how));
         }
     }
 }
@@ -43,7 +43,7 @@ void madi_pipe_flush(madi_obj_t *self) {
     FILE *stream = madi_file_get_stream(self);
 
     if (stream != NULL && fflush(stream) != 0)
-        madi_vm_raise_errno(VM);
+        madi_vm_raise_errno(MADI_VM);
 }
 
 void madi_pipe_init(madi_obj_t *self, madi_str_t *cmd) {
@@ -54,27 +54,27 @@ void madi_pipe_open(madi_obj_t *self, madi_str_t *mode) {
     madi_obj_t *cmd = madi_obj_get_value_by_cstr(self, "cmd");
     FILE *fd;
 
-    if (cmd == NULL || !MADI_OBJ_ISTYPE(cmd, VM->t_str))
-        madi_vm_raise_cstr(VM, "Cannot open a pipe without a command");
+    if (cmd == NULL || !MADI_OBJ_IS_TYPE(cmd, MADI_VM->t_str))
+        madi_vm_raise_cstr(MADI_VM, "Cannot open a pipe without a command");
 
     if (madi_file_get_stream(self) != NULL)
-        madi_vm_raise_cstr(VM, "Cannot open something that's already open");
+        madi_vm_raise_cstr(MADI_VM, "Cannot open something that's already open");
 
-    fd = popen(CSTRING(cmd), CSTRING(mode));
+    fd = popen(MADI_STR_TO_CSTR(cmd), MADI_STR_TO_CSTR(mode));
 
     if (fd == NULL)
-        madi_vm_raise_errno(VM);
+        madi_vm_raise_errno(MADI_VM);
 
-    madi_obj_set_slot_by_cstr(self, "fd", NULL, MADI_OBJ(madi_cptr_new(VM, fd, close_pipe_fd)));
+    madi_obj_set_slot_by_cstr(self, "fd", NULL, MADI_OBJ(madi_cptr_new(MADI_VM, fd, close_pipe_fd)));
 }
 
-void madi_pipe_write_str(madi_obj_t *self, madi_str_t *text) {
-    if (!vec_print_tostream(VEC(text), madi_file_check_stream(self)))
-        madi_vm_raise_errno(VM);
+void madi_pipe_write(madi_obj_t *self, madi_str_t *text) {
+    if (!vec_print_to_stream(MADI_SEQ_DATA(text), madi_file_check_stream(self)))
+        madi_vm_raise_errno(MADI_VM);
 }
 
 // info
-madi_str_t *madi_pipe_read_num(madi_obj_t *self, madi_num_t *length) {
+madi_str_t *madi_pipe_read(madi_obj_t *self, madi_num_t *length) {
     return madi_file_check_read(
         self, text_alloc_from_file_with_length(madi_file_check_stream(self), madi_file_check_length(length)));
 }
@@ -89,11 +89,13 @@ madi_str_t *madi_pipe_read_all(madi_obj_t *self) {
 }
 
 madi_str_t *madi_pipe_read_until_char(madi_obj_t *self, madi_char_t *until) {
-    return madi_file_check_read(self, text_alloc_from_file_until_char(madi_file_check_stream(self), CHAR(until)));
+    return madi_file_check_read(self,
+                                text_alloc_from_file_until_char(madi_file_check_stream(self), MADI_CHAR_DATA(until)));
 }
 
 madi_str_t *madi_pipe_read_until_charset(madi_obj_t *self, madi_charset_t *until) {
-    return madi_file_check_read(self, text_alloc_from_file_until_charset(madi_file_check_stream(self), CHARSET(until)));
+    return madi_file_check_read(
+        self, text_alloc_from_file_until_charset(madi_file_check_stream(self), MADI_CHARSET_DATA(until)));
 }
 
 // bind all c funcs to madi equiv
@@ -107,10 +109,10 @@ void madi_pipe_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_cvoid(pipe, "flush!", madi_pipe_flush, NULL);
     madi_obj_set_cfunc_cvoid(pipe, "init!", madi_pipe_init, str, NULL);
     madi_obj_set_cfunc_cvoid(pipe, "open", madi_pipe_open, str, NULL);
-    madi_obj_set_cfunc_cvoid(pipe, "write", madi_pipe_write_str, str, NULL);
+    madi_obj_set_cfunc_cvoid(pipe, "write", madi_pipe_write, str, NULL);
 
     // info
-    madi_obj_set_cfunc_creturn(pipe, "read", madi_pipe_read_num, num, NULL);
+    madi_obj_set_cfunc_creturn(pipe, "read", madi_pipe_read, num, NULL);
     madi_obj_set_cfunc_creturn(pipe, "readAll", madi_pipe_read_all, NULL);
     madi_obj_set_cfunc_creturn(pipe, "readBytes", read_bytes_pipe, num, NULL);
     madi_obj_set_cfunc_creturn(pipe, "readUntil", madi_pipe_read_until_char, ch, NULL);

@@ -1,7 +1,7 @@
 #include "lib.h"
 
 // ext map - types
-static MADI_OBJ_DEFMARKFUNC(mark_instr) {
+static MADI_OBJ_DEF_MARK_FUNC(mark_instr) {
     madi_unit_mark(MADI_INSTR(self)->unit, mark);
     madi_unit_mark(MADI_INSTR(self)->unit_real, mark);
     mark(MADI_OBJ(MADI_INSTR(self)->prev));
@@ -23,7 +23,7 @@ static void free_instr(madi_obj_t *self) {
 
 void madi_instr_type_init(madi_vm_t *vm) {
     vm->t_instr = madi_obj_alloc_type(vm->t_obj, sizeof(madi_instr_t));
-    vm->t_instr->o.view->kinds |= MADI_VIEWKIND_INSTR;
+    vm->t_instr->o.view->kinds |= MADI_VIEW_KIND_INSTR;
     madi_obj_set_mark_func(vm->t_instr, mark_instr);
     madi_obj_set_free_func(vm->t_instr, free_instr);
 }
@@ -34,56 +34,56 @@ madi_str_t *madi_instr_message(madi_obj_t *self) {
 
     do {
         switch (instr->type) {
-        case MADI_INSTRTYPE_APPLYMSG:
-        case MADI_INSTRTYPE_SCOPEMSG:
-        case MADI_INSTRTYPE_SELFMSG:
-        case MADI_INSTRTYPE_SLOTMSG:
-            return MADI_STRING(instr->v);
+        case MADI_INSTR_TYPE_APPLY_MSG:
+        case MADI_INSTR_TYPE_SCOPE_MSG:
+        case MADI_INSTR_TYPE_SELF_MSG:
+        case MADI_INSTR_TYPE_SLOT_MSG:
+            return MADI_STR(instr->v);
         default:
             instr = instr->prev;
         }
     } while (instr != NULL);
-    return MADI_STRING(NIL);
+    return MADI_STR(MADI_NIL);
 }
 
 // Errors point to the code that failed, so only a mirror can show what it says
 void madi_instr_lib_init(madi_vm_t *vm) {
     madi_obj_t *instr = vm->t_instr;
-    madi_object_set(vm->t_vm, "Instruction", instr);
+    madi_obj_set_by_cstr(vm->t_vm, "Instruction", instr);
 }
 
-enum madi_namekind madi_instr_read_name_kind(madi_instr_t *self) {
-    vec_t *name = VEC(self->v);
+enum madi_name_kind madi_instr_read_name_kind(madi_instr_t *self) {
+    vec_t *name = MADI_SEQ_DATA(self->v);
     int length = VEC_COUNT(name);
     uint32_t first = vec_str_get(name, 0), last = vec_str_get(name, -1);
 
     self->name_hash = madi_obj_hash_code(self->v);
-    self->name_kind = MADI_NAMEKIND_OTHER;
+    self->name_kind = MADI_NAME_KIND_OTHER;
 
     if (vec_str_cmp_cstr(name, "at") == 0)
-        self->name_kind = MADI_NAMEKIND_AT;
+        self->name_kind = MADI_NAME_KIND_AT;
 
     else if (vec_str_cmp_cstr(name, "&&") == 0)
-        self->name_kind = MADI_NAMEKIND_AND;
+        self->name_kind = MADI_NAME_KIND_AND;
 
     else if (vec_str_cmp_cstr(name, "||") == 0)
-        self->name_kind = MADI_NAMEKIND_OR;
+        self->name_kind = MADI_NAME_KIND_OR;
 
     else if (vec_str_cmp_cstr(name, "|||") == 0)
-        self->name_kind = MADI_NAMEKIND_NIL_OR;
+        self->name_kind = MADI_NAME_KIND_NIL_OR;
 
     else if (vec_str_cmp_cstr(name, "=") == 0)
-        self->name_kind = MADI_NAMEKIND_ASSIGN;
+        self->name_kind = MADI_NAME_KIND_ASSIGN;
 
     else if (vec_str_cmp_cstr(name, ":") == 0 || vec_str_cmp_cstr(name, ":=") == 0)
-        self->name_kind = MADI_NAMEKIND_DEFINE;
+        self->name_kind = MADI_NAME_KIND_DEFINE;
 
     else if (vec_str_cmp_cstr(name, "+=") == 0)
-        self->name_kind = MADI_NAMEKIND_ADD;
+        self->name_kind = MADI_NAME_KIND_ADD;
 
     // But not one that compares
     else if (length > 1 && last == '=' && first != '=' && first != '!' && first != '<' && first != '>' && first != '~')
-        self->name_kind = MADI_NAMEKIND_UPDATE;
+        self->name_kind = MADI_NAME_KIND_UPDATE;
 
     return self->name_kind;
 }
@@ -93,7 +93,7 @@ madi_instr_t *madi_instr_copy(madi_instr_t *first, madi_instr_t *end) {
     madi_instr_t *result = NULL, *last = NULL;
 
     for (madi_instr_t *i = first; i != end; i = i->next) {
-        madi_instr_t *copy = MADI_INSTR(madi_obj_alloc(MADI_VM(first)->t_instr));
+        madi_instr_t *copy = MADI_INSTR(madi_obj_alloc(MADI_VM_OF(first)->t_instr));
 
         copy->type = i->type;
         copy->rsrc = i->rsrc;
@@ -119,7 +119,7 @@ madi_instr_t *madi_instr_copy(madi_instr_t *first, madi_instr_t *end) {
 madi_instr_t *madi_instr_get_call_end(madi_instr_t *self) {
     madi_instr_t *i = self->next;
 
-    while (i != NULL && (i->type == MADI_INSTRTYPE_APPLY || i->type == MADI_INSTRTYPE_APPLYMSG))
+    while (i != NULL && (i->type == MADI_INSTR_TYPE_APPLY || i->type == MADI_INSTR_TYPE_APPLY_MSG))
         i = i->next;
 
     return i;
@@ -127,7 +127,8 @@ madi_instr_t *madi_instr_get_call_end(madi_instr_t *self) {
 
 // Something like list_of(Integer) or Integer.from(0, 9), and not only a name
 bool madi_instr_is_call(madi_instr_t *self) {
-    return self->type == MADI_INSTRTYPE_SCOPEMSG && !CHKOPT(self->opts, MADI_INSTROISGET | MADI_INSTROSTART) &&
+    return self->type == MADI_INSTR_TYPE_SCOPE_MSG &&
+           !MADI_HAS_OPTION(self->opts, MADI_INSTR_IS_GET | MADI_INSTR_IS_START) &&
            madi_instr_get_call_end(self) != self->next;
 }
 
@@ -135,17 +136,18 @@ bool madi_instr_is_call(madi_instr_t *self) {
 madi_instr_t *madi_instr_get_only_arg(madi_instr_t *self) {
     madi_instr_t *apply = self->next, *arg;
 
-    if (!CHKOPT(self->opts, MADI_INSTROHASMSGARGS) || apply == NULL || apply->type != MADI_INSTRTYPE_APPLY ||
-        apply->opts & MADI_INSTROHASWORDS || (arg = MADI_INSTR(apply->v)) == NULL || arg->next != NULL)
+    if (!MADI_HAS_OPTION(self->opts, MADI_INSTR_HAS_MSG_ARGS) || apply == NULL ||
+        apply->type != MADI_INSTR_TYPE_APPLY || apply->opts & MADI_INSTR_HAS_WORDS ||
+        (arg = MADI_INSTR(apply->v)) == NULL || arg->next != NULL)
         return NULL;
 
     switch (arg->type) {
-    case MADI_INSTRTYPE_NUMBER:
-    case MADI_INSTRTYPE_STRING:
-    case MADI_INSTRTYPE_CHAR:
+    case MADI_INSTR_TYPE_NUM:
+    case MADI_INSTR_TYPE_STR:
+    case MADI_INSTR_TYPE_CHAR:
         return arg;
-    case MADI_INSTRTYPE_SCOPEMSG:
-        return arg->opts & (MADI_INSTROHASMSGARGS | MADI_INSTROISGET | MADI_INSTROSTART) ? NULL : arg;
+    case MADI_INSTR_TYPE_SCOPE_MSG:
+        return arg->opts & (MADI_INSTR_HAS_MSG_ARGS | MADI_INSTR_IS_GET | MADI_INSTR_IS_START) ? NULL : arg;
     default:
         return NULL;
     }
@@ -159,38 +161,38 @@ static bool read_is_simple(madi_instr_t *self, madi_instr_t *end) {
 
     for (madi_instr_t *i = MADI_INSTR(self->v); i != end; i = i->next) {
         switch (i->type) {
-        case MADI_INSTRTYPE_NUMBER:
-        case MADI_INSTRTYPE_STRING:
-        case MADI_INSTRTYPE_CHAR:
+        case MADI_INSTR_TYPE_NUM:
+        case MADI_INSTR_TYPE_STR:
+        case MADI_INSTR_TYPE_CHAR:
             break;
 
-        case MADI_INSTRTYPE_FUNC:
+        case MADI_INSTR_TYPE_FUNC:
             self->has_blocks = true;
             break;
 
-        case MADI_INSTRTYPE_LIST:
+        case MADI_INSTR_TYPE_LIST:
             if (!madi_instr_read_is_simple(i))
                 return false;
 
             self->has_blocks |= i->has_blocks;
             break;
 
-        case MADI_INSTRTYPE_SCOPEMSG:
-        case MADI_INSTRTYPE_SELFMSG:
-        case MADI_INSTRTYPE_APPLYMSG:
+        case MADI_INSTR_TYPE_SCOPE_MSG:
+        case MADI_INSTR_TYPE_SELF_MSG:
+        case MADI_INSTR_TYPE_APPLY_MSG:
             // One like @hello, which only reads a variable
-            if (i->type == MADI_INSTRTYPE_SCOPEMSG && (i->opts & ~MADI_INSTROEND) == MADI_INSTROISGET)
+            if (i->type == MADI_INSTR_TYPE_SCOPE_MSG && (i->opts & ~MADI_INSTR_IS_END) == MADI_INSTR_IS_GET)
                 break;
 
-            if (i->opts & (MADI_INSTROISGET | MADI_INSTROSTART) ||
-                (madi_instr_get_name_kind(i) != MADI_NAMEKIND_OTHER && i->name_kind != MADI_NAMEKIND_AT &&
+            if (i->opts & (MADI_INSTR_IS_GET | MADI_INSTR_IS_START) ||
+                (madi_instr_get_name_kind(i) != MADI_NAME_KIND_OTHER && i->name_kind != MADI_NAME_KIND_AT &&
                  !madi_instr_is_logic(i)))
                 return false;
 
-            if (CHKOPT(i->opts, MADI_INSTROHASMSGARGS)) {
+            if (MADI_HAS_OPTION(i->opts, MADI_INSTR_HAS_MSG_ARGS)) {
                 i = i->next;
 
-                if (i == NULL || i->type != MADI_INSTRTYPE_APPLY || CHKOPT(i->opts, MADI_INSTROHASWORDS) ||
+                if (i == NULL || i->type != MADI_INSTR_TYPE_APPLY || MADI_HAS_OPTION(i->opts, MADI_INSTR_HAS_WORDS) ||
                     !madi_instr_read_is_simple(i))
                     return false;
 
@@ -214,7 +216,7 @@ bool madi_instr_read_is_simple(madi_instr_t *self) {
 
 // Returns what comes after the statement, or NULL if it's the last one
 madi_instr_t *madi_instr_get_step_end(madi_instr_t *self) {
-    while (self->next != NULL && !CHKOPT(self->opts, MADI_INSTROEND))
+    while (self->next != NULL && !MADI_HAS_OPTION(self->opts, MADI_INSTR_IS_END))
         self = self->next;
 
     return self->next;
@@ -223,28 +225,29 @@ madi_instr_t *madi_instr_get_step_end(madi_instr_t *self) {
 static bool is_simple_call(madi_instr_t *first, madi_instr_t *msg, madi_instr_t *end) {
     madi_instr_t *apply = msg->next, *arg;
 
-    if (apply == NULL || apply->type != MADI_INSTRTYPE_APPLY || apply->next != end || !madi_instr_read_is_simple(apply))
+    if (apply == NULL || apply->type != MADI_INSTR_TYPE_APPLY || apply->next != end ||
+        !madi_instr_read_is_simple(apply))
         return false;
 
-    enum madi_namekind kind = madi_instr_get_name_kind(msg);
+    enum madi_name_kind kind = madi_instr_get_name_kind(msg);
 
     // Sets a variable
-    if (msg->type == MADI_INSTRTYPE_SCOPEMSG && (kind == MADI_NAMEKIND_ASSIGN || kind == MADI_NAMEKIND_DEFINE)) {
-        first->block.has_definitions |= kind == MADI_NAMEKIND_DEFINE;
+    if (msg->type == MADI_INSTR_TYPE_SCOPE_MSG && (kind == MADI_NAME_KIND_ASSIGN || kind == MADI_NAME_KIND_DEFINE)) {
+        first->block.has_definitions |= kind == MADI_NAME_KIND_DEFINE;
         return !apply->has_blocks && MADI_INSTR(apply->v) != NULL &&
-               MADI_INSTR(apply->v)->type == MADI_INSTRTYPE_STRING && MADI_INSTR(apply->v)->next != NULL;
+               MADI_INSTR(apply->v)->type == MADI_INSTR_TYPE_STR && MADI_INSTR(apply->v)->next != NULL;
     }
 
-    if (kind != MADI_NAMEKIND_OTHER && kind != MADI_NAMEKIND_AT)
+    if (kind != MADI_NAME_KIND_OTHER && kind != MADI_NAME_KIND_AT)
         return false;
 
     for (arg = MADI_INSTR(apply->v); arg != NULL; arg = arg->next) {
-        if (arg->type == MADI_INSTRTYPE_FUNC &&
-            (MADI_FUNC(arg->v)->cf.sigdef != NULL || MADI_FUNC(arg->v)->cf.resultdef != NULL ||
+        if (arg->type == MADI_INSTR_TYPE_FUNC &&
+            (MADI_FUNC(arg->v)->cf.sig_def != NULL || MADI_FUNC(arg->v)->cf.result_def != NULL ||
              !madi_instr_read_is_simple_block(MADI_LFUNC(arg->v)->first)))
             return false;
 
-        if ((arg->type == MADI_INSTRTYPE_LIST || arg->type == MADI_INSTRTYPE_APPLY) && arg->has_blocks)
+        if ((arg->type == MADI_INSTR_TYPE_LIST || arg->type == MADI_INSTR_TYPE_APPLY) && arg->has_blocks)
             return false;
     }
 
@@ -265,24 +268,25 @@ bool madi_instr_read_is_simple_block(madi_instr_t *first) {
 
     for (madi_instr_t *i = first, *end; i != NULL; i = end) {
         madi_instr_t *update = i->next;
-        bool is_name = i->type == MADI_INSTRTYPE_SCOPEMSG || i->type == MADI_INSTRTYPE_SELFMSG;
+        bool is_name = i->type == MADI_INSTR_TYPE_SCOPE_MSG || i->type == MADI_INSTR_TYPE_SELF_MSG;
 
         end = madi_instr_get_step_end(i);
 
-        if (is_name && i->opts == MADI_INSTROHASMSGARGS && update != NULL && update->next == end) {
+        if (is_name && i->opts == MADI_INSTR_HAS_MSG_ARGS && update != NULL && update->next == end) {
             if (!is_simple_call(first, i, end))
                 return false;
 
-            first->block.is_pure &= !update->has_blocks && i->name_kind == MADI_NAMEKIND_OTHER;
+            first->block.is_pure &= !update->has_blocks && i->name_kind == MADI_NAME_KIND_OTHER;
 
-        } else if (is_name && i->opts == 0 && update != end && update->type == MADI_INSTRTYPE_APPLYMSG &&
-                   madi_instr_get_name_kind(update) >= MADI_NAMEKIND_ADD) {
+        } else if (is_name && i->opts == 0 && update != end && update->type == MADI_INSTR_TYPE_APPLY_MSG &&
+                   madi_instr_get_name_kind(update) >= MADI_NAME_KIND_ADD) {
             madi_instr_t *apply = update->next;
 
             first->block.is_pure = false;
 
-            if (!CHKOPT(update->opts, MADI_INSTROHASMSGARGS) || apply == end || apply->type != MADI_INSTRTYPE_APPLY ||
-                apply->next != end || apply->v == NULL || !madi_instr_read_is_simple(apply) || apply->has_blocks)
+            if (!MADI_HAS_OPTION(update->opts, MADI_INSTR_HAS_MSG_ARGS) || apply == end ||
+                apply->type != MADI_INSTR_TYPE_APPLY || apply->next != end || apply->v == NULL ||
+                !madi_instr_read_is_simple(apply) || apply->has_blocks)
                 return false;
 
         } else {
@@ -298,8 +302,8 @@ bool madi_instr_read_is_simple_block(madi_instr_t *first) {
 }
 
 // new
-static madi_instr_t *instr_new(madi_parser_t *parser, enum madi_instrtype_t type) {
-    madi_vm_t *vm = MADI_VM(parser);
+static madi_instr_t *instr_new(madi_parser_t *parser, enum madi_instr_type type) {
+    madi_vm_t *vm = MADI_VM_OF(parser);
     madi_instr_t *self = MADI_INSTR(madi_obj_alloc(vm->t_instr));
     self->type = type;
     self->next = NULL;
@@ -310,58 +314,58 @@ static madi_instr_t *instr_new(madi_parser_t *parser, enum madi_instrtype_t type
 }
 
 madi_instr_t *madi_instr_new(madi_parser_t *parser) {
-    return instr_new(parser, MADI_INSTRTYPE_NONE);
+    return instr_new(parser, MADI_INSTR_TYPE_NONE);
 }
 
 madi_instr_t *madi_instr_new_more(madi_parser_t *parser) {
-    madi_instr_t *new = instr_new(parser, MADI_INSTRTYPE_MORE);
+    madi_instr_t *new = instr_new(parser, MADI_INSTR_TYPE_MORE);
     new->v = MADI_OBJ(parser);
     return new;
 }
 
 madi_instr_t *madi_instr_new_func(madi_parser_t *parser, madi_instr_t *first) {
-    madi_instr_t *new = instr_new(parser, MADI_INSTRTYPE_FUNC);
-    new->v = MADI_OBJ(madi_lfunc_new(MADI_VM(parser), NULL, first));
+    madi_instr_t *new = instr_new(parser, MADI_INSTR_TYPE_FUNC);
+    new->v = MADI_OBJ(madi_lfunc_new(MADI_VM_OF(parser), NULL, first));
     return new;
 }
 
 madi_instr_t *madi_instr_new_arglist(madi_parser_t *parser, madi_instr_t *func) {
-    madi_instr_t *new = instr_new(parser, MADI_INSTRTYPE_APPLY);
+    madi_instr_t *new = instr_new(parser, MADI_INSTR_TYPE_APPLY);
     new->v = MADI_OBJ(func);
     return new;
 }
 
 madi_instr_t *madi_instr_new_str(madi_parser_t *parser, madi_str_t *s) {
-    madi_instr_t *new = instr_new(parser, MADI_INSTRTYPE_STRING);
+    madi_instr_t *new = instr_new(parser, MADI_INSTR_TYPE_STR);
     new->v = MADI_OBJ(madi_str_share_name(s));
     return new;
 }
 
 madi_instr_t *madi_instr_new_number(madi_parser_t *parser, num_t num) {
-    madi_instr_t *new = instr_new(parser, MADI_INSTRTYPE_NUMBER);
-    new->v = MADI_OBJ(madi_num_new(MADI_VM(parser), num));
+    madi_instr_t *new = instr_new(parser, MADI_INSTR_TYPE_NUM);
+    new->v = MADI_OBJ(madi_num_new(MADI_VM_OF(parser), num));
     return new;
 }
 
 madi_instr_t *madi_instr_new_char(madi_parser_t *parser, uint32_t c) {
-    madi_instr_t *new = instr_new(parser, MADI_INSTRTYPE_CHAR);
-    new->v = MADI_OBJ(madi_char_new(MADI_VM(parser), c));
+    madi_instr_t *new = instr_new(parser, MADI_INSTR_TYPE_CHAR);
+    new->v = MADI_OBJ(madi_char_new(MADI_VM_OF(parser), c));
     return new;
 }
 
 madi_instr_t *madi_instr_new_empty(madi_parser_t *parser) {
-    return instr_new(parser, MADI_INSTRTYPE_NONE);
+    return instr_new(parser, MADI_INSTR_TYPE_NONE);
 }
 
 madi_instr_t *madi_instr_new_message(madi_parser_t *parser, madi_str_t *name) {
-    madi_instr_t *new = instr_new(parser, MADI_INSTRTYPE_APPLYMSG);
+    madi_instr_t *new = instr_new(parser, MADI_INSTR_TYPE_APPLY_MSG);
     new->v = MADI_OBJ(madi_str_share_name(name));
     {
         vec_t *cs = parser->comments;
         madi_str_t *c = vec_ptr_remove(cs, 0);
 
         while (cs->length > 0) {
-            vec_concat(VEC(c), VEC(vec_ptr_remove(cs, 0)));
+            vec_concat(MADI_SEQ_DATA(c), MADI_SEQ_DATA(vec_ptr_remove(cs, 0)));
         }
         new->comment = c;
     }
@@ -369,7 +373,7 @@ madi_instr_t *madi_instr_new_message(madi_parser_t *parser, madi_str_t *name) {
 }
 
 madi_instr_t *madi_instr_new_scope_message(madi_parser_t *parser, madi_str_t *name) {
-    madi_instr_t *new = instr_new(parser, MADI_INSTRTYPE_SCOPEMSG);
+    madi_instr_t *new = instr_new(parser, MADI_INSTR_TYPE_SCOPE_MSG);
     new->v = MADI_OBJ(madi_str_share_name(name));
     return new;
 }
@@ -380,65 +384,65 @@ void madi_instr_print(madi_instr_t *self) {
         return;
 
     switch (self->type) {
-    case MADI_INSTRTYPE_FUNC:
+    case MADI_INSTR_TYPE_FUNC:
         printf("{");
         madi_instr_print(MADI_LFUNC(self->v)->first);
         printf("}");
         break;
-    case MADI_INSTRTYPE_APPLY:
+    case MADI_INSTR_TYPE_APPLY:
         printf("@[");
         madi_instr_print(MADI_INSTR(self->v));
         printf("]");
         break;
-    case MADI_INSTRTYPE_LIST:
+    case MADI_INSTR_TYPE_LIST:
         printf("[");
         madi_instr_print(MADI_INSTR(self->v));
         printf("]");
         break;
-    case MADI_INSTRTYPE_STRING:
+    case MADI_INSTR_TYPE_STR:
         printf("'");
-        vec_print_tostream(VEC(self->v), stdout);
+        vec_print_to_stream(MADI_SEQ_DATA(self->v), stdout);
         printf("'");
         break;
-    case MADI_INSTRTYPE_NUMBER: {
+    case MADI_INSTR_TYPE_NUM: {
         char cstr[NUM_CSTR_SIZE];
 
-        num_to_cstr(MADI_NUMBER(self->v)->data, cstr);
+        num_to_cstr(MADI_NUM(self->v)->data, cstr);
         printf("%s", cstr);
         break;
     }
-    case MADI_INSTRTYPE_CHAR:
-        vec_print_tostream(VEC(madi_char_to_str(self->v)), stdout);
+    case MADI_INSTR_TYPE_CHAR:
+        vec_print_to_stream(MADI_SEQ_DATA(madi_char_to_str(self->v)), stdout);
         break;
-    case MADI_INSTRTYPE_APPLYMSG:
+    case MADI_INSTR_TYPE_APPLY_MSG:
         printf(".");
-        vec_print_tostream(VEC(self->v), stdout);
+        vec_print_to_stream(MADI_SEQ_DATA(self->v), stdout);
 
-        if (!(self->opts & MADI_INSTROHASMSGARGS))
+        if (!(self->opts & MADI_INSTR_HAS_MSG_ARGS))
             printf("[]");
         break;
-    case MADI_INSTRTYPE_SCOPEMSG:
-        if (CHKOPT(self->opts, MADI_INSTROISGET))
+    case MADI_INSTR_TYPE_SCOPE_MSG:
+        if (MADI_HAS_OPTION(self->opts, MADI_INSTR_IS_GET))
             printf("@");
 
-        vec_print_tostream(VEC(self->v), stdout);
+        vec_print_to_stream(MADI_SEQ_DATA(self->v), stdout);
 
-        if (!(self->opts & MADI_INSTROHASMSGARGS))
+        if (!(self->opts & MADI_INSTR_HAS_MSG_ARGS))
             printf("[]");
         break;
-    case MADI_INSTRTYPE_SELFMSG:
+    case MADI_INSTR_TYPE_SELF_MSG:
         printf(".");
-        vec_print_tostream(VEC(self->v), stdout);
+        vec_print_to_stream(MADI_SEQ_DATA(self->v), stdout);
 
-        if (!(self->opts & MADI_INSTROHASMSGARGS))
+        if (!(self->opts & MADI_INSTR_HAS_MSG_ARGS))
             printf("[]");
         break;
-    case MADI_INSTRTYPE_SLOTMSG:
+    case MADI_INSTR_TYPE_SLOT_MSG:
         printf("@");
-        vec_print_tostream(VEC(self->v), stdout);
+        vec_print_to_stream(MADI_SEQ_DATA(self->v), stdout);
         printf("[]");
         break;
-    case MADI_INSTRTYPE_MORE:
+    case MADI_INSTR_TYPE_MORE:
         break;
     default:
         printf("?%i", (int)self->type);
@@ -447,9 +451,9 @@ void madi_instr_print(madi_instr_t *self) {
 
     if (self->comment != NULL) {
         printf(" #*");
-        vec_print_tostream(VEC(self->comment), stdout);
+        vec_print_to_stream(MADI_SEQ_DATA(self->comment), stdout);
         printf(" *#");
     }
-    printf(self->opts & MADI_INSTROEND ? "; " : " ");
+    printf(self->opts & MADI_INSTR_IS_END ? "; " : " ");
     madi_instr_print(self->next);
 }

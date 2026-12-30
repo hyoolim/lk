@@ -3,15 +3,15 @@
 
 // ext map - funcs
 static void at_env_str(madi_obj_t *self, madi_scope_t *local) {
-    const char *k = vec_str_tocstr(VEC(ARG(0)));
+    const char *k = vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(0)));
     const char *v = getenv(k);
-    RETURN(v != NULL ? MADI_OBJ(madi_str_new_from_cstr(VM, v)) : NIL);
+    MADI_RETURN(v != NULL ? MADI_OBJ(madi_str_new_from_cstr(MADI_VM, v)) : MADI_NIL);
 }
 
 extern char **environ;
 
 static void keys_env(madi_obj_t *self, madi_scope_t *local) {
-    madi_list_t *keys = madi_list_new(VM);
+    madi_list_t *keys = madi_list_new(MADI_VM);
 
     for (int i = 0; environ[i] != NULL; i++) {
         const char *v = environ[i];
@@ -19,9 +19,9 @@ static void keys_env(madi_obj_t *self, madi_scope_t *local) {
 
         for (j = 0; v[j] != '\0' && v[j] != '='; j++) {
         }
-        vec_ptr_push(VEC(keys), madi_str_new_from_data(VM, v, j));
+        vec_ptr_push(MADI_SEQ_DATA(keys), madi_str_new_from_data(MADI_VM, v, j));
     }
-    RETURN(keys);
+    MADI_RETURN(keys);
 }
 
 void madi_env_ext_init(madi_vm_t *vm) {

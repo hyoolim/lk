@@ -12,11 +12,11 @@ static uint32_t hash_always_zero(const void *key) {
 }
 
 static ht_t *new_colliding_map(void) {
-    return ht_alloc(sizeof(int), hash_always_zero, ht_keycmp);
+    return ht_alloc(sizeof(int), hash_always_zero, ht_key_cmp);
 }
 
 static ht_t *new_int_map(void) {
-    return ht_alloc(sizeof(int), ht_hash, ht_keycmp);
+    return ht_alloc(sizeof(int), ht_hash, ht_key_cmp);
 }
 
 static void set_int(ht_t *ht, const void *key, int val) {
@@ -25,7 +25,7 @@ static void set_int(ht_t *ht, const void *key, int val) {
 
 static int *get_int(ht_t *ht, const void *key) {
     ht_item_t *item = ht_get(ht, key);
-    return item ? HT_ITEM_VALUEPTR(item) : NULL;
+    return item ? HT_ITEM_VALUE_PTR(item) : NULL;
 }
 
 #pragma region map
@@ -240,7 +240,7 @@ TEST resize_then_get_missing(void) {
 
 TEST set_mode_membership(void) {
     // value_length=0 — keys only, no values
-    ht_t *ht = ht_alloc(0, ht_hash, ht_keycmp);
+    ht_t *ht = ht_alloc(0, ht_hash, ht_key_cmp);
 
     ht_set(ht, K(1));
     ht_set(ht, K(2));
@@ -393,7 +393,7 @@ TEST free_retained_keeps_data(void) {
 TEST init_fin(void) {
     // Embedded (stack/struct) use via ht_init / ht_fin
     ht_t ht;
-    ht_init(&ht, sizeof(int), ht_hash, ht_keycmp);
+    ht_init(&ht, sizeof(int), ht_hash, ht_key_cmp);
     set_int(&ht, K(1), 42);
     ASSERT_EQ(42, *get_int(&ht, K(1)));
     ht_fin(&ht);

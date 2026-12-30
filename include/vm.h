@@ -12,16 +12,16 @@ enum { MADI_VM_NAMES = 1024 };
 struct madi_unit;
 
 struct madi_vm {
-    struct madi_rsrcchain {
-        bool isstr;
+    struct madi_rsrc_chain {
+        bool is_str;
         madi_str_t *rsrc;
-        struct madi_rsrcchain *prev;
+        struct madi_rsrc_chain *prev;
     } *rsrc;
     struct madi_rescue {
         jmp_buf buf;
         struct madi_rescue *prev;
         madi_scope_t *scope; // What started this part of the evaluation
-        struct madi_rsrcchain *rsrc;
+        struct madi_rsrc_chain *rsrc;
         struct madi_task *task;  // What was running before this
         int gc_holds;            // Those that an error leaves behind are over
         long call_limit;         // Same
@@ -44,12 +44,12 @@ struct madi_vm {
     struct madi_exec_home *exec_home;
     uint64_t exec_limit;  // Same as the limit of the scope that runs, while exec isn't NULL
     unsigned int shadows; // Which of the names in madi_vm_name_bit some scope has
-    madi_instr_t *currinstr;
-    madi_scope_t *currscope;
+    madi_instr_t *current_instr;
+    madi_scope_t *current_scope;
     madi_scope_t *spare; // One that's done, with those inside of it, for the next call that needs a new one. Or NULL
-    madi_obj_t *lasterr;
-    madi_scope_t *errscope; // Where that was raised
-    madi_obj_t *reported;   // The error that ends the program, while _rescue in the library prints it
+    madi_obj_t *last_err;
+    madi_scope_t *err_scope; // Where that was raised
+    madi_obj_t *reported;    // The error that ends the program, while _rescue in the library prints it
     madi_gc_t *gc;
     madi_layout_t *no_layout; // The one without any names
     madi_layout_t *layouts;   // The others that are shared
@@ -89,7 +89,7 @@ struct madi_vm {
     madi_obj_t *t_hold;                                         // hold
     madi_obj_t *t_mirror;                                       // mirror
     madi_obj_t *t_obj;                                          // obj
-    madi_obj_t *t_link;                                         // parsed code
+    madi_obj_t *t_madi;                                         // parsed code
     madi_obj_t *t_parser, *t_prec;                              // parser
     madi_obj_t *t_pipe;                                         // pipe
     madi_obj_t *t_record, *t_limit, *t_answer;                  // record
@@ -100,16 +100,16 @@ struct madi_vm {
     madi_obj_t *t_vm; // vm
 
     // freq used strs
-    madi_str_t *str_type;
+    madi_str_t *str_class;
     madi_str_t *str_forward;
     madi_str_t *str_rescue;
-    madi_str_t *str_onassign;
-    madi_str_t *str_ondefine;
+    madi_str_t *str_on_assign;
+    madi_str_t *str_on_define;
     madi_str_t *str_at;
-    madi_str_t *str_nilP;
+    madi_str_t *str_is_nil;
     madi_str_t *str_to_boolean;
-    madi_str_t *str_filesep;
-    madi_str_t *str_lktype;
+    madi_str_t *str_file_separator;
+    madi_str_t *str_type;
 
     // Names that were used lately, by their hash. The same name in many places shares its characters, and comparing
     // those is quick
@@ -120,9 +120,9 @@ struct madi_vm {
 
     // statistics
     struct {
-        long totalinstrs;
-        long totalscopes;
-        long recycledscopes;
+        long total_instrs;
+        long total_scopes;
+        long recycled_scopes;
     } stat;
 };
 

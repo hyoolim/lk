@@ -6,25 +6,25 @@ static void alloc_extex(madi_obj_t *self, madi_obj_t *parent) {
     MADI_EXTEX(self)->y = MADI_EXTEX(parent)->y;
 }
 
-static MADI_OBJ_DEFMARKFUNC(mark_extex) {
+static MADI_OBJ_DEF_MARK_FUNC(mark_extex) {
     mark(MADI_OBJ(MADI_EXTEX(self)->x));
     mark(MADI_OBJ(MADI_EXTEX(self)->y));
 }
 
 // ext map - funcs
 static void init_extex_num_num(madi_obj_t *self, madi_scope_t *local) {
-    MADI_EXTEX(self)->x = MADI_NUMBER(madi_obj_add_ref(self, ARG(0)));
-    MADI_EXTEX(self)->y = MADI_NUMBER(madi_obj_add_ref(self, ARG(1)));
-    RETURN(self);
+    MADI_EXTEX(self)->x = MADI_NUM(madi_obj_add_ref(self, MADI_ARG(0)));
+    MADI_EXTEX(self)->y = MADI_NUM(madi_obj_add_ref(self, MADI_ARG(1)));
+    MADI_RETURN(self);
 }
 
 static void add_extex(madi_obj_t *self, madi_scope_t *local) {
     num_t sum;
 
     if (!num_add(MADI_EXTEX(self)->x->data, MADI_EXTEX(self)->y->data, &sum))
-        madi_vm_raise_cstr(VM, "Result is too big for an Integer");
+        madi_vm_raise_cstr(MADI_VM, "Result is too big for an Integer");
 
-    RETURN(madi_num_new(VM, sum));
+    MADI_RETURN(madi_num_new(MADI_VM, sum));
 }
 
 void madi_extex_libinit(madi_vm_t *vm) {

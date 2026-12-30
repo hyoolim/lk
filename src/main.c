@@ -9,14 +9,14 @@ int main(int argc, const char **argv) {
     madi_str_t *script, *initfile = madi_str_new_from_cstr(vm, "Init.madi");
 
     // options for vm
-    madi_object_set(MADI_OBJ(vm->t_dl), "paths", MADI_OBJ(libpaths));
-    vec_ptr_insert(VEC(libpaths), 0, madi_str_new_from_cstr(vm, MADI_INSTALL_PATH "/lib/madi"));
+    madi_obj_set_by_cstr(MADI_OBJ(vm->t_dl), "paths", MADI_OBJ(libpaths));
+    vec_ptr_insert(MADI_SEQ_DATA(libpaths), 0, madi_str_new_from_cstr(vm, MADI_INSTALL_PATH "/lib/madi"));
 
     // Extensions are next to the executable until they're installed. A name without a path was found in PATH
     const char *slash = strrchr(argv[0], '/');
 
     if (slash != NULL)
-        madi_object_set(
+        madi_obj_set_by_cstr(
             MADI_OBJ(vm->t_dl), "home", MADI_OBJ(madi_str_new_from_data(vm, argv[0], (int)(slash - argv[0]))));
 
     for (; i < argc; i++) {
@@ -27,7 +27,7 @@ int main(int argc, const char **argv) {
             switch (argv[i][1]) {
             case 'l':
                 if (++i < argc) {
-                    vec_ptr_insert(VEC(libpaths), 0, madi_str_new_from_cstr(vm, argv[i]));
+                    vec_ptr_insert(MADI_SEQ_DATA(libpaths), 0, madi_str_new_from_cstr(vm, argv[i]));
 
                 } else {
                     fprintf(stderr, "%s: -l requires an argument\n", argv[0]);
@@ -70,35 +70,35 @@ int main(int argc, const char **argv) {
     madi_global_set("args", MADI_OBJ(args));
 
     for (; i < argc; i++) {
-        vec_ptr_push(VEC(args), madi_str_new_from_cstr(vm, argv[i]));
+        vec_ptr_push(MADI_SEQ_DATA(args), madi_str_new_from_cstr(vm, argv[i]));
     }
 
     // load the initial lib
     VEC_EACH_PTR(
-        VEC(libpaths),
+        MADI_SEQ_DATA(libpaths),
         i,
         path,
-        madi_str_t *init = madi_file_to_absolute(vm, MADI_STRING(madi_obj_clone(MADI_OBJ(path))));
-        vec_concat(VEC(init), VEC(vm->str_filesep));
-        vec_concat(VEC(init), VEC(initfile));
-        if (access(CSTRING(init), F_OK) == 0) {
-            madi_vm_eval_basics(vm, vec_str_tocstr(VEC(init)));
+        madi_str_t *init = madi_file_to_absolute(vm, MADI_STR(madi_obj_clone(MADI_OBJ(path))));
+        vec_concat(MADI_SEQ_DATA(init), MADI_SEQ_DATA(vm->str_file_separator));
+        vec_concat(MADI_SEQ_DATA(init), MADI_SEQ_DATA(initfile));
+        if (access(MADI_STR_TO_CSTR(init), F_OK) == 0) {
+            madi_vm_eval_basics(vm, vec_str_to_cstr(MADI_SEQ_DATA(init)));
 
             if (command != NULL) {
-                script = madi_str_new_from_darray(vm, VEC(path));
-                vec_concat(VEC(script), VEC(madi_str_new_from_cstr(vm, "/commands/")));
-                vec_concat(VEC(script), VEC(madi_str_new_from_cstr(vm, command)));
-                vec_concat(VEC(script), VEC(madi_str_new_from_cstr(vm, ".madi")));
+                script = madi_str_new_from_darray(vm, MADI_SEQ_DATA(path));
+                vec_concat(MADI_SEQ_DATA(script), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, "/commands/")));
+                vec_concat(MADI_SEQ_DATA(script), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, command)));
+                vec_concat(MADI_SEQ_DATA(script), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, ".madi")));
             }
             break;
         });
 
     // The library is done, so what fails from here on is not in there
-    vm->currinstr = NULL;
+    vm->current_instr = NULL;
 
     // run the script
     madi_gc_resume(vm->gc);
-    madi_vm_eval_file(vm, vec_str_tocstr(VEC(script)), "");
+    madi_vm_eval_file(vm, vec_str_to_cstr(MADI_SEQ_DATA(script)), "");
     madi_vm_free(vm);
     mem_free_recycled();
     return EXIT_SUCCESS;

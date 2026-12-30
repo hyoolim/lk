@@ -24,11 +24,11 @@ madi_cptr_t *madi_cptr_new(madi_vm_t *vm, void *ptr, madi_cptr_free_func_t *free
 
 // madi methods
 static void Dnull_q_cptr(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(MADI_CPTR(self)->ptr == NULL ? TRUE : FALSE);
+    MADI_RETURN(MADI_CPTR(self)->ptr == NULL ? MADI_TRUE : MADI_FALSE);
 }
 
 static void Daddress_cptr(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new_from_int(VM, (int64_t)(uintptr_t)MADI_CPTR(self)->ptr));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, (int64_t)(uintptr_t)MADI_CPTR(self)->ptr));
 }
 
 // bind all c funcs to madi equiv

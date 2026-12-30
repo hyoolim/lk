@@ -37,31 +37,31 @@
 #include "vm.h"
 
 // ext shortcuts
-#define ARG(i) (assert(local != NULL && 0 <= (i) && (i) < local->argc), MADI_OBJ(VEC_ATPTR(&local->stack, (i))))
-#define DONE return
-#define RETURN(v) \
+#define MADI_ARG(i) (assert(local != NULL && 0 <= (i) && (i) < local->argc), MADI_OBJ(VEC_AT_PTR(&local->stack, (i))))
+#define MADI_DONE return
+#define MADI_RETURN(v) \
     do { \
         madi_obj_t *_r = MADI_OBJ(v); \
         assert(_r != NULL); \
         madi_scope_stack_push(local->caller, _r); \
-        DONE; \
+        MADI_DONE; \
     } while (0)
-#define GOTO(name) (name(self, local))
+#define MADI_GOTO(name) (name(self, local))
 
-#define CHAR(v) (MADI_CHAR(v)->data)
-#define CHARSET(v) (&MADI_CHARSET(v)->data)
-#define CNUMBER(v) num_to_double(MADI_NUMBER(v)->data)
-#define CSIZE(v) madi_num_to_index(MADI_NUMBER(v))
-#define CSTRING(v) (vec_str_tocstr(VEC(v)))
-#define VEC(v) (madi_seq_get_data(MADI_OBJ(v)))
-#define RAW_VEC(v) (&MADI_SEQ(v)->data) // Its items can be whole numbers without an object
-#define FALSE (VM->t_false)
-#define NIL (VM->t_nil)
-#define QPHASH(v) (&MADI_MAP(v)->data)
-#define TRUE (VM->t_true)
-#define VM (MADI_VM(self))
+#define MADI_CHAR_DATA(v) (MADI_CHAR(v)->data)
+#define MADI_CHARSET_DATA(v) (&MADI_CHARSET(v)->data)
+#define MADI_NUM_TO_DOUBLE(v) num_to_double(MADI_NUM(v)->data)
+#define MADI_NUM_TO_INDEX(v) madi_num_to_index(MADI_NUM(v))
+#define MADI_STR_TO_CSTR(v) (vec_str_to_cstr(MADI_SEQ_DATA(v)))
+#define MADI_SEQ_DATA(v) (madi_seq_get_data(MADI_OBJ(v)))
+#define MADI_SEQ_RAW_DATA(v) (&MADI_SEQ(v)->data) // Its items can be whole numbers without an object
+#define MADI_FALSE (MADI_VM->t_false)
+#define MADI_NIL (MADI_VM->t_nil)
+#define MADI_MAP_DATA(v) (&MADI_MAP(v)->data)
+#define MADI_TRUE (MADI_VM->t_true)
+#define MADI_VM (MADI_VM_OF(self))
 
-#define CHKOPT(v, o) ((v) & (o))
-#define SETOPT(v, o) ((v) |= (o))
-#define CLROPT(v, o) ((v) &= ~(o))
+#define MADI_HAS_OPTION(v, o) ((v) & (o))
+#define MADI_SET_OPTION(v, o) ((v) |= (o))
+#define MADI_CLEAR_OPTION(v, o) ((v) &= ~(o))
 #endif

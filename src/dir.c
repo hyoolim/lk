@@ -13,10 +13,10 @@ void madi_dir_type_init(madi_vm_t *vm) {
 static madi_str_t *get_path(madi_obj_t *self) {
     madi_obj_t *path = madi_obj_get_value_by_cstr(self, "path");
 
-    if (path == NULL || !MADI_OBJ_ISTYPE(path, VM->t_str))
-        madi_vm_raise_cstr(VM, "Cannot use a directory without a path");
+    if (path == NULL || !MADI_OBJ_IS_TYPE(path, MADI_VM->t_str))
+        madi_vm_raise_cstr(MADI_VM, "Cannot use a directory without a path");
 
-    return MADI_STRING(path);
+    return MADI_STR(path);
 }
 
 // update
@@ -24,24 +24,24 @@ void madi_dir_create(madi_obj_t *self) {
     madi_str_t *path = get_path(self);
     struct stat info;
 
-    if (mkdir(CSTRING(path), S_IRWXU | S_IRWXG | S_IRWXO) == 0)
+    if (mkdir(MADI_STR_TO_CSTR(path), S_IRWXU | S_IRWXG | S_IRWXO) == 0)
         return;
 
     int mkdir_errno = errno;
 
     // It's fine if it's already there
-    if (mkdir_errno == EEXIST && stat(CSTRING(path), &info) == 0 && S_ISDIR(info.st_mode))
+    if (mkdir_errno == EEXIST && stat(MADI_STR_TO_CSTR(path), &info) == 0 && S_ISDIR(info.st_mode))
         return;
 
     errno = mkdir_errno;
-    madi_vm_raise_errno(VM);
+    madi_vm_raise_errno(MADI_VM);
 }
 
 void madi_dir_work(madi_obj_t *self) {
     madi_str_t *path = get_path(self);
 
-    if (chdir(CSTRING(path)) != 0) {
-        madi_vm_raise_errno(VM);
+    if (chdir(MADI_STR_TO_CSTR(path)) != 0) {
+        madi_vm_raise_errno(MADI_VM);
     }
 }
 
@@ -49,13 +49,13 @@ void madi_dir_work(madi_obj_t *self) {
 // What's in there, as text
 madi_list_t *madi_dir_names(madi_obj_t *self) {
     madi_str_t *path = get_path(self);
-    madi_list_t *names = madi_list_new(VM);
-    DIR *dd = opendir(CSTRING(path));
+    madi_list_t *names = madi_list_new(MADI_VM);
+    DIR *dd = opendir(MADI_STR_TO_CSTR(path));
     struct dirent *entry;
 
     // Only one that doesn't exist looks empty
     if (dd == NULL && errno != ENOENT)
-        madi_vm_raise_errno(VM);
+        madi_vm_raise_errno(MADI_VM);
 
     while (dd != NULL) {
         errno = 0;
@@ -67,12 +67,12 @@ madi_list_t *madi_dir_names(madi_obj_t *self) {
 
             if (read_errno != 0) {
                 errno = read_errno;
-                madi_vm_raise_errno(VM);
+                madi_vm_raise_errno(MADI_VM);
             }
             break;
 
         } else if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
-            vec_ptr_push(VEC(names), madi_str_new_from_cstr(VM, entry->d_name));
+            vec_ptr_push(MADI_SEQ_DATA(names), madi_str_new_from_cstr(MADI_VM, entry->d_name));
         }
     }
 

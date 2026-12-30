@@ -100,9 +100,9 @@ madi_str_t *madi_check_explain_result(madi_vm_t *vm, madi_str_t *name, madi_obj_
 madi_str_t *madi_check_explain(
     madi_vm_t *vm, madi_str_t *name, const char *of, madi_str_t *owner, madi_obj_t *check, madi_obj_t *v);
 madi_str_t *madi_check_explain_hold(madi_hold_t *hold, madi_obj_t *v);
-#define MADI_OBJ_ISRECORD(self) (((self)->o.view->kinds & MADI_VIEWKIND_RECORD) != 0)
-#define MADI_OBJ_ISDECLARED(self) (MADI_OBJ_ISRECORD(self) && MADI_RECORD(self)->shape != NULL)
-#define MADI_OBJ_ISINSTANCE(self) \
-    (MADI_OBJ_ISRECORD(self) && MADI_RECORD(self)->shape == NULL && MADI_OBJ(self) != MADI_VM(self)->t_record)
-#define MADI_OBJ_ISLIMIT(self) (((self)->o.view->kinds & MADI_VIEWKIND_LIMIT) != 0)
+#define MADI_OBJ_IS_RECORD(self) (((self)->o.view->kinds & MADI_VIEW_KIND_RECORD) != 0)
+#define MADI_OBJ_IS_DECLARED(self) (MADI_OBJ_IS_RECORD(self) && MADI_RECORD(self)->shape != NULL)
+#define MADI_OBJ_IS_INSTANCE(self) \
+    (MADI_OBJ_IS_RECORD(self) && MADI_RECORD(self)->shape == NULL && MADI_OBJ(self) != MADI_VM_OF(self)->t_record)
+#define MADI_OBJ_IS_LIMIT(self) (((self)->o.view->kinds & MADI_VIEW_KIND_LIMIT) != 0)
 #endif

@@ -503,7 +503,7 @@ int vec_hc(const vec_t *self) {
     return hc;
 }
 
-bool vec_print_tostream(const vec_t *self, FILE *stream) {
+bool vec_print_to_stream(const vec_t *self, FILE *stream) {
     size_t length = (size_t)self->length;
 
     return length == 0 || fwrite(self->first, self->buf->item_size, length, stream) == length;
@@ -657,7 +657,7 @@ uint32_t vec_str_peek(vec_t *self) {
     return vec_str_get((self), (self)->length - 1);
 }
 
-const char *vec_str_tocstr(vec_t *self) {
+const char *vec_str_to_cstr(vec_t *self) {
     int chars = self->chars;
 
     vec_str_set(self, self->length, '\0');

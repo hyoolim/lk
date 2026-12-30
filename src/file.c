@@ -22,23 +22,23 @@ void madi_file_type_init(madi_vm_t *vm) {
 FILE *madi_file_get_stream(madi_obj_t *self) {
     madi_obj_t *fd = madi_obj_get_value_by_cstr(self, "fd");
 
-    return fd != NULL && MADI_OBJ_ISTYPE(fd, VM->t_cptr) ? MADI_CPTR(fd)->ptr : NULL;
+    return fd != NULL && MADI_OBJ_IS_TYPE(fd, MADI_VM->t_cptr) ? MADI_CPTR(fd)->ptr : NULL;
 }
 
 FILE *madi_file_check_stream(madi_obj_t *self) {
     FILE *stream = madi_file_get_stream(self);
 
     if (stream == NULL)
-        madi_vm_raise_cstr(VM, "Cannot use something that isn't open");
+        madi_vm_raise_cstr(MADI_VM, "Cannot use something that isn't open");
 
     return stream;
 }
 
 int madi_file_check_length(madi_num_t *length) {
-    int count = CSIZE(length);
+    int count = MADI_NUM_TO_INDEX(length);
 
     if (count < 0)
-        madi_vm_raise_cstr(MADI_VM(length), "Cannot read less than nothing");
+        madi_vm_raise_cstr(MADI_VM_OF(length), "Cannot read less than nothing");
 
     return count;
 }
@@ -56,37 +56,37 @@ madi_str_t *madi_file_check_read(madi_obj_t *self, vec_t *read) {
             vec_free(read);
 
         errno = err;
-        madi_vm_raise_errno(VM);
+        madi_vm_raise_errno(MADI_VM);
     }
 
-    return madi_str_new_from_read(VM, read);
+    return madi_str_new_from_read(MADI_VM, read);
 }
 
 static madi_str_t *get_path(madi_obj_t *self) {
     madi_obj_t *path = madi_obj_get_value_by_cstr(self, "path");
 
-    if (path == NULL || !MADI_OBJ_ISTYPE(path, VM->t_str))
-        madi_vm_raise_cstr(VM, "Cannot use a file without a path");
+    if (path == NULL || !MADI_OBJ_IS_TYPE(path, MADI_VM->t_str))
+        madi_vm_raise_cstr(MADI_VM, "Cannot use a file without a path");
 
-    return MADI_STRING(path);
+    return MADI_STR(path);
 }
 
 // Returns the path from the root of the disk
 madi_str_t *madi_file_to_absolute(madi_vm_t *vm, madi_str_t *path) {
     char buf[1000];
 
-    if (vec_str_get(VEC(path), 0) == '/' || getcwd(buf, sizeof(buf)) == NULL)
+    if (vec_str_get(MADI_SEQ_DATA(path), 0) == '/' || getcwd(buf, sizeof(buf)) == NULL)
         return path;
 
     madi_str_t *result = madi_str_new_from_cstr(vm, buf);
 
-    vec_concat(VEC(result), VEC(vm->str_filesep));
-    vec_concat(VEC(result), VEC(path));
+    vec_concat(MADI_SEQ_DATA(result), MADI_SEQ_DATA(vm->str_file_separator));
+    vec_concat(MADI_SEQ_DATA(result), MADI_SEQ_DATA(path));
     return result;
 }
 
 static void absolute_file_str(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_file_to_absolute(VM, MADI_STRING(ARG(0))));
+    MADI_RETURN(madi_file_to_absolute(MADI_VM, MADI_STR(MADI_ARG(0))));
 }
 
 // update
@@ -98,29 +98,29 @@ void madi_file_close(madi_obj_t *self) {
         MADI_CPTR(madi_obj_get_value_by_cstr(self, "fd"))->ptr = NULL;
 
         if (fclose(fd) != 0)
-            madi_vm_raise_errno(VM);
+            madi_vm_raise_errno(MADI_VM);
     }
 }
 
 void madi_file_delete(madi_obj_t *self) {
     madi_str_t *path = get_path(self);
 
-    if (remove(CSTRING(path)) != 0)
-        madi_vm_raise_errno(VM);
+    if (remove(MADI_STR_TO_CSTR(path)) != 0)
+        madi_vm_raise_errno(MADI_VM);
 }
 
 void madi_file_flush(madi_obj_t *self) {
     FILE *stream = madi_file_get_stream(self);
 
     if (stream != NULL && fflush(stream) != 0)
-        madi_vm_raise_errno(VM);
+        madi_vm_raise_errno(MADI_VM);
 }
 
-void madi_file_move_str(madi_obj_t *self, madi_str_t *dest) {
+void madi_file_move(madi_obj_t *self, madi_str_t *dest) {
     madi_str_t *path = get_path(self);
 
-    if (rename(CSTRING(path), CSTRING(dest)) != 0)
-        madi_vm_raise_errno(VM);
+    if (rename(MADI_STR_TO_CSTR(path), MADI_STR_TO_CSTR(dest)) != 0)
+        madi_vm_raise_errno(MADI_VM);
 }
 
 void madi_file_open(madi_obj_t *self, madi_str_t *mode) {
@@ -128,26 +128,26 @@ void madi_file_open(madi_obj_t *self, madi_str_t *mode) {
     FILE *fd;
 
     if (madi_file_get_stream(self) != NULL)
-        madi_vm_raise_cstr(VM, "Cannot open something that's already open");
+        madi_vm_raise_cstr(MADI_VM, "Cannot open something that's already open");
 
-    fd = fopen(CSTRING(path), CSTRING(mode));
+    fd = fopen(MADI_STR_TO_CSTR(path), MADI_STR_TO_CSTR(mode));
 
     if (fd == NULL)
-        madi_vm_raise_cstr(VM, "Cannot open %s: %s", path, madi_str_new_from_cstr(VM, strerror(errno)));
+        madi_vm_raise_cstr(MADI_VM, "Cannot open %s: %s", path, madi_str_new_from_cstr(MADI_VM, strerror(errno)));
 
-    madi_obj_set_slot_by_cstr(self, "fd", NULL, MADI_OBJ(madi_cptr_new(VM, fd, close_fd)));
+    madi_obj_set_slot_by_cstr(self, "fd", NULL, MADI_OBJ(madi_cptr_new(MADI_VM, fd, close_fd)));
 }
 
-void madi_file_write_str(madi_obj_t *self, madi_str_t *text) {
+void madi_file_write(madi_obj_t *self, madi_str_t *text) {
     FILE *stream = madi_file_check_stream(self);
 
-    if (!vec_print_tostream(VEC(text), stream)) {
+    if (!vec_print_to_stream(MADI_SEQ_DATA(text), stream)) {
         int err = errno;
 
         // Reading would take it for its own mistake
         clearerr(stream);
         errno = err;
-        madi_vm_raise_errno(VM);
+        madi_vm_raise_errno(MADI_VM);
     }
 }
 
@@ -156,22 +156,22 @@ madi_bool_t *madi_file_is_directory(madi_obj_t *self) {
     madi_str_t *path = get_path(self);
     struct stat info;
 
-    return stat(CSTRING(path), &info) == 0 && S_ISDIR(info.st_mode) ? TRUE : FALSE;
+    return stat(MADI_STR_TO_CSTR(path), &info) == 0 && S_ISDIR(info.st_mode) ? MADI_TRUE : MADI_FALSE;
 }
 
 madi_bool_t *madi_file_is_executable(madi_obj_t *self) {
     madi_str_t *path = get_path(self);
 
-    return access(CSTRING(path), X_OK) == 0 ? TRUE : FALSE;
+    return access(MADI_STR_TO_CSTR(path), X_OK) == 0 ? MADI_TRUE : MADI_FALSE;
 }
 
-madi_bool_t *madi_file_is_exists(madi_obj_t *self) {
+madi_bool_t *madi_file_exists(madi_obj_t *self) {
     madi_str_t *path = get_path(self);
 
-    return access(CSTRING(path), F_OK) == 0 ? TRUE : FALSE;
+    return access(MADI_STR_TO_CSTR(path), F_OK) == 0 ? MADI_TRUE : MADI_FALSE;
 }
 
-madi_str_t *madi_file_read_num(madi_obj_t *self, madi_num_t *length) {
+madi_str_t *madi_file_read(madi_obj_t *self, madi_num_t *length) {
     return madi_file_check_read(
         self, text_alloc_from_file_with_length(madi_file_check_stream(self), madi_file_check_length(length)));
 }
@@ -187,42 +187,44 @@ madi_str_t *madi_file_read_all(madi_obj_t *self) {
     struct stat info;
 
     // Linux opens a directory like a file, and says that it's as long as it gets
-    if (MADI_OBJ(text) == NIL) {
+    if (MADI_OBJ(text) == MADI_NIL) {
         errno = fstat(fileno(stream), &info) == 0 && S_ISDIR(info.st_mode) ? EISDIR : EFBIG;
-        madi_vm_raise_errno(VM);
+        madi_vm_raise_errno(MADI_VM);
     }
 
     return text;
 }
 
 madi_str_t *madi_file_read_until_char(madi_obj_t *self, madi_char_t *until) {
-    return madi_file_check_read(self, text_alloc_from_file_until_char(madi_file_check_stream(self), CHAR(until)));
+    return madi_file_check_read(self,
+                                text_alloc_from_file_until_char(madi_file_check_stream(self), MADI_CHAR_DATA(until)));
 }
 
 madi_str_t *madi_file_read_until_charset(madi_obj_t *self, madi_charset_t *until) {
-    return madi_file_check_read(self, text_alloc_from_file_until_charset(madi_file_check_stream(self), CHARSET(until)));
+    return madi_file_check_read(
+        self, text_alloc_from_file_until_charset(madi_file_check_stream(self), MADI_CHARSET_DATA(until)));
 }
 
 madi_bool_t *madi_file_is_readable(madi_obj_t *self) {
     madi_str_t *path = get_path(self);
 
-    return access(CSTRING(path), R_OK) == 0 ? TRUE : FALSE;
+    return access(MADI_STR_TO_CSTR(path), R_OK) == 0 ? MADI_TRUE : MADI_FALSE;
 }
 
 madi_num_t *madi_file_size(madi_obj_t *self) {
     madi_str_t *path = get_path(self);
     struct stat info;
 
-    if (stat(CSTRING(path), &info) != 0)
-        madi_vm_raise_errno(VM);
+    if (stat(MADI_STR_TO_CSTR(path), &info) != 0)
+        madi_vm_raise_errno(MADI_VM);
 
-    return madi_num_new_from_int(VM, (int64_t)info.st_size);
+    return madi_num_new_from_int(MADI_VM, (int64_t)info.st_size);
 }
 
 madi_bool_t *madi_file_is_writable(madi_obj_t *self) {
     madi_str_t *path = get_path(self);
 
-    return access(CSTRING(path), W_OK) == 0 ? TRUE : FALSE;
+    return access(MADI_STR_TO_CSTR(path), W_OK) == 0 ? MADI_TRUE : MADI_FALSE;
 }
 
 // bind all c funcs to madi equiv
@@ -237,15 +239,15 @@ void madi_file_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_cvoid(file, "close!", madi_file_close, NULL);
     madi_obj_set_cfunc_cvoid(file, "delete!", madi_file_delete, NULL);
     madi_obj_set_cfunc_cvoid(file, "flush!", madi_file_flush, NULL);
-    madi_obj_set_cfunc_cvoid(file, "move!", madi_file_move_str, str, NULL);
+    madi_obj_set_cfunc_cvoid(file, "move!", madi_file_move, str, NULL);
     madi_obj_set_cfunc_cvoid(file, "open", madi_file_open, str, NULL);
-    madi_obj_set_cfunc_cvoid(file, "write", madi_file_write_str, str, NULL);
+    madi_obj_set_cfunc_cvoid(file, "write", madi_file_write, str, NULL);
 
     // info
     madi_obj_set_cfunc_creturn(file, "directory?", madi_file_is_directory, NULL);
     madi_obj_set_cfunc_creturn(file, "executable?", madi_file_is_executable, NULL);
-    madi_obj_set_cfunc_creturn(file, "exists?", madi_file_is_exists, NULL);
-    madi_obj_set_cfunc_creturn(file, "read", madi_file_read_num, num, NULL);
+    madi_obj_set_cfunc_creturn(file, "exists?", madi_file_exists, NULL);
+    madi_obj_set_cfunc_creturn(file, "read", madi_file_read, num, NULL);
     madi_obj_set_cfunc_creturn(file, "readAll", madi_file_read_all, NULL);
     madi_obj_set_cfunc_creturn(file, "readBytes", read_bytes_file, num, NULL);
     madi_obj_set_cfunc_creturn(file, "readUntil", madi_file_read_until_char, ch, NULL);

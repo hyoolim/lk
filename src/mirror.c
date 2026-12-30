@@ -2,7 +2,7 @@
 #define MIRROR (MADI_MIRROR(self))
 
 // ext map - types
-static MADI_OBJ_DEFMARKFUNC(mark_mirror) {
+static MADI_OBJ_DEF_MARK_FUNC(mark_mirror) {
     mark(MADI_OBJ(MIRROR->scope));
     mark(MADI_OBJ(MIRROR->frame));
     mark(MADI_OBJ(MIRROR->world));
@@ -36,7 +36,7 @@ madi_mirror_t *madi_mirror_new(madi_vm_t *vm, madi_scope_t *frame, madi_scope_t 
 // ext map - funcs
 static madi_mirror_t *check_mirror(madi_obj_t *self) {
     if (MIRROR->scope == NULL)
-        madi_vm_raise_cstr(VM, "Mirror has nothing to show without a scope, like in Mirror.of(SCOPE)");
+        madi_vm_raise_cstr(MADI_VM, "Mirror has nothing to show without a scope, like in Mirror.of(SCOPE)");
 
     return MIRROR;
 }
@@ -49,11 +49,11 @@ static bool is_visible(madi_mirror_t *self, madi_scope_t *scope) {
 
 static void check_visible(madi_mirror_t *self, madi_scope_t *scope) {
     if (!is_visible(self, scope))
-        madi_vm_raise_cstr(MADI_VM(self), "Cannot change how a scope outside of this world works");
+        madi_vm_raise_cstr(MADI_VM_OF(self), "Cannot change how a scope outside of this world works");
 }
 
 static madi_obj_t *mirror_or_nil(madi_mirror_t *self, madi_scope_t *frame) {
-    madi_vm_t *vm = MADI_VM(self);
+    madi_vm_t *vm = MADI_VM_OF(self);
 
     if (frame == NULL || !is_visible(self, self->frame) || !is_visible(self, frame))
         return vm->t_nil;
@@ -63,62 +63,62 @@ static madi_obj_t *mirror_or_nil(madi_mirror_t *self, madi_scope_t *frame) {
 
 // Finds which world is asking. Functions on Mirror and Madi ask for whoever called them
 static madi_scope_t *get_asking_world(madi_scope_t *local) {
-    madi_vm_t *vm = MADI_VM(local);
+    madi_vm_t *vm = MADI_VM_OF(local);
     madi_scope_t *frame = local->caller;
 
     while (frame->world == NULL && frame->caller != NULL && frame->self != NULL &&
-           (MADI_OBJ_ISTYPE(frame->self, vm->t_mirror) || MADI_OBJ_ISTYPE(frame->self, vm->t_link)))
+           (MADI_OBJ_IS_TYPE(frame->self, vm->t_mirror) || MADI_OBJ_IS_TYPE(frame->self, vm->t_madi)))
         frame = frame->caller;
 
     return frame->world;
 }
 
 static void of_mirror_scope(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_mirror_new(VM, MADI_SCOPE(ARG(0)), get_asking_world(local)));
+    MADI_RETURN(madi_mirror_new(MADI_VM, MADI_SCOPE(MADI_ARG(0)), get_asking_world(local)));
 }
 
 // Variables
 static void get_mirror_str(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *scope = MADI_OBJ(check_mirror(self)->scope);
-    struct madi_slot *slot = madi_obj_getslot(scope, ARG(0));
+    struct madi_slot *slot = madi_obj_get_slot(scope, MADI_ARG(0));
 
-    RETURN(slot != NULL ? madi_obj_get_value_from_slot(scope, slot) : NIL);
+    MADI_RETURN(slot != NULL ? madi_obj_get_value_from_slot(scope, slot) : MADI_NIL);
 }
 
 static void names_mirror(madi_obj_t *self, madi_scope_t *local) {
     madi_slots_t *slots = check_mirror(self)->scope->o.slots;
-    madi_list_t *names = madi_list_new(VM);
+    madi_list_t *names = madi_list_new(MADI_VM);
 
     if (slots != NULL)
-        MADI_SLOTS_EACH(slots, name, slot, vec_ptr_push(VEC(names), madi_obj_clone(name)));
+        MADI_SLOTS_EACH(slots, name, slot, vec_ptr_push(MADI_SEQ_DATA(names), madi_obj_clone(name)));
 
-    RETURN(names);
+    MADI_RETURN(names);
 }
 
 static void set_mirror_str_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *scope = MADI_OBJ(check_mirror(self)->scope);
 
-    RETURN(madi_obj_assign(scope, madi_obj_getslot(scope, ARG(0)), MADI_STRING(ARG(0)), ARG(1)));
+    MADI_RETURN(madi_obj_assign(scope, madi_obj_get_slot(scope, MADI_ARG(0)), MADI_STR(MADI_ARG(0)), MADI_ARG(1)));
 }
 
 // Like :=, for a name that's only known while the program runs
 static void define_mirror_str_obj(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_t *scope = MADI_OBJ(check_mirror(self)->scope), *k = madi_obj_clone(ARG(0)), *v = ARG(1);
+    madi_obj_t *scope = MADI_OBJ(check_mirror(self)->scope), *k = madi_obj_clone(MADI_ARG(0)), *v = MADI_ARG(1);
 
-    if (madi_scope_is_reserved(MADI_STRING(k)))
-        madi_vm_raise_cstr(VM, "Cannot define %s, which is reserved", k);
+    if (madi_scope_is_reserved(MADI_STR(k)))
+        madi_vm_raise_cstr(MADI_VM, "Cannot define %s, which is reserved", k);
 
-    if (madi_obj_getslot(scope, k) != NULL)
-        madi_vm_raise_cstr(VM, "Cannot redefine %s", k);
+    if (madi_obj_get_slot(scope, k) != NULL)
+        madi_vm_raise_cstr(MADI_VM, "Cannot redefine %s", k);
 
-    struct madi_slot *slot = madi_obj_setslot(scope, k, VM->t_obj, v);
+    struct madi_slot *slot = madi_obj_set_slot(scope, k, MADI_VM->t_obj, v);
 
-    if (MADI_OBJ_ISFUNC(v)) {
-        MADI_SLOT_SETOPTION(slot, MADI_SLOTOPTION_AUTOSEND);
-        SETOPT(MADI_FUNC(v)->cf.opts, MADI_FUNCOASSIGNED);
+    if (MADI_OBJ_IS_FUNC(v)) {
+        MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
+        MADI_SET_OPTION(MADI_FUNC(v)->cf.opts, MADI_FUNC_IS_ASSIGNED);
     }
 
-    RETURN(v);
+    MADI_RETURN(v);
 }
 
 // Has definitions in this scope use the values in the map instead of their own
@@ -127,13 +127,13 @@ static void give_mirror_map(madi_obj_t *self, madi_scope_t *local) {
 
     check_visible(MIRROR, scope);
     madi_obj_check_change(MADI_OBJ(scope));
-    scope->given = MADI_MAP(madi_obj_add_ref(MADI_OBJ(scope), ARG(0)));
-    RETURN(self);
+    scope->given = MADI_MAP(madi_obj_add_ref(MADI_OBJ(scope), MADI_ARG(0)));
+    MADI_RETURN(self);
 }
 
 static madi_slots_t *get_slots(madi_scope_t *scope) {
     if (scope->o.slots == NULL) {
-        scope->o.slots = madi_slots_alloc(MADI_VM(scope));
+        scope->o.slots = madi_slots_alloc(MADI_VM_OF(scope));
         scope->o.slots->is_frozen = madi_obj_is_frozen(MADI_OBJ(scope));
     }
 
@@ -158,87 +158,89 @@ static void keep_older(madi_scope_t *self, madi_scope_t *other) {
 
 // Has this scope use the variables of the other one from here on. What was in it is gone
 static void share_mirror_scope(madi_obj_t *self, madi_scope_t *local) {
-    madi_slots_t *shared = madi_slots_retain(get_slots(check_other(self, ARG(0))));
+    madi_slots_t *shared = madi_slots_retain(get_slots(check_other(self, MADI_ARG(0))));
 
-    VM->lookup_version++;
+    MADI_VM->lookup_version++;
 
     if (MIRROR->scope->o.slots != NULL)
         madi_slots_free(MIRROR->scope->o.slots);
 
     MIRROR->scope->o.slots = shared;
-    keep_older(MIRROR->scope, MADI_SCOPE(ARG(0)));
-    RETURN(self);
+    keep_older(MIRROR->scope, MADI_SCOPE(MADI_ARG(0)));
+    MADI_RETURN(self);
 }
 
 // The scopes stay who they are, also for everything that shares their variables
 static void swap_mirror_scope(madi_obj_t *self, madi_scope_t *local) {
-    madi_slots_t *other = get_slots(check_other(self, ARG(0)));
+    madi_slots_t *other = get_slots(check_other(self, MADI_ARG(0)));
 
-    VM->lookup_version++;
+    MADI_VM->lookup_version++;
     madi_slots_swap(get_slots(MIRROR->scope), other);
-    keep_older(MIRROR->scope, MADI_SCOPE(ARG(0)));
-    keep_older(MADI_SCOPE(ARG(0)), MIRROR->scope);
-    RETURN(self);
+    keep_older(MIRROR->scope, MADI_SCOPE(MADI_ARG(0)));
+    keep_older(MADI_SCOPE(MADI_ARG(0)), MIRROR->scope);
+    MADI_RETURN(self);
 }
 
 // Like =, but also for a constant
 static void put_mirror_str_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *scope = MADI_OBJ(check_mirror(self)->scope);
-    struct madi_slot *slot = madi_obj_getslot(scope, ARG(0));
+    struct madi_slot *slot = madi_obj_get_slot(scope, MADI_ARG(0));
 
     check_visible(MIRROR, MIRROR->scope);
 
     if (slot == NULL)
-        madi_vm_raise_cstr(VM, "Cannot find slot named %s", ARG(0));
+        madi_vm_raise_cstr(MADI_VM, "Cannot find slot named %s", MADI_ARG(0));
 
     madi_obj_check_change(scope);
-    madi_obj_set_value_on_slot(scope, slot, ARG(1));
-    RETURN(ARG(1));
+    madi_obj_set_value_on_slot(scope, slot, MADI_ARG(1));
+    MADI_RETURN(MADI_ARG(1));
 }
 
 // The scope that a function was made in, or Nil
 static void home_mirror_f(madi_obj_t *self, madi_scope_t *local) {
-    madi_scope_t *scope = MADI_OBJ_ISLFUNC(ARG(0)) ? MADI_LFUNC(ARG(0))->scope : NULL;
+    madi_scope_t *scope = MADI_OBJ_IS_LFUNC(MADI_ARG(0)) ? MADI_LFUNC(MADI_ARG(0))->scope : NULL;
 
     (void)self;
-    RETURN(scope != NULL && get_asking_world(local) == NULL ? MADI_OBJ(scope) : NIL);
+    MADI_RETURN(scope != NULL && get_asking_world(local) == NULL ? MADI_OBJ(scope) : MADI_NIL);
 }
 
 // The object that a function from rex@bark remembers, or Nil
 static void bound_mirror_f(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_t *bound = MADI_FUNC(ARG(0))->cf.bound;
+    madi_obj_t *bound = MADI_FUNC(MADI_ARG(0))->cf.bound;
 
     (void)self;
-    RETURN(bound != NULL && get_asking_world(local) == NULL ? bound : NIL);
+    MADI_RETURN(bound != NULL && get_asking_world(local) == NULL ? bound : MADI_NIL);
 }
 
 // The scope itself, which only the host can have
 static void scope_mirror(madi_obj_t *self, madi_scope_t *local) {
     madi_scope_t *scope = check_mirror(self)->scope;
-    RETURN(MIRROR->world == NULL && get_asking_world(local) == NULL ? MADI_OBJ(scope) : NIL);
+    MADI_RETURN(MIRROR->world == NULL && get_asking_world(local) == NULL ? MADI_OBJ(scope) : MADI_NIL);
 }
 
 // Where the code of a function starts, which tells it from the others in the same program
 static void place_mirror_f(madi_obj_t *self, madi_scope_t *local) {
-    madi_instr_t *first = MADI_OBJ_ISLFUNC(ARG(0)) ? MADI_LFUNC(ARG(0))->first : NULL;
-    madi_list_t *place = madi_list_new(VM);
+    madi_instr_t *first = MADI_OBJ_IS_LFUNC(MADI_ARG(0)) ? MADI_LFUNC(MADI_ARG(0))->first : NULL;
+    madi_list_t *place = madi_list_new(MADI_VM);
 
     if (first != NULL) {
-        vec_ptr_push(VEC(place), MADI_OBJ(madi_num_new_from_int(VM, first->line)));
-        vec_ptr_push(VEC(place), MADI_OBJ(madi_num_new_from_int(VM, first->column)));
+        vec_ptr_push(MADI_SEQ_DATA(place), MADI_OBJ(madi_num_new_from_int(MADI_VM, first->line)));
+        vec_ptr_push(MADI_SEQ_DATA(place), MADI_OBJ(madi_num_new_from_int(MADI_VM, first->column)));
     }
 
-    RETURN(place);
+    MADI_RETURN(place);
 }
 
 static void shares_mirror_scope(madi_obj_t *self, madi_scope_t *local) {
     madi_slots_t *slots = check_mirror(self)->scope->o.slots;
-    RETURN(MADI_OBJ(MIRROR->scope) == ARG(0) || (slots != NULL && slots == ARG(0)->o.slots) ? TRUE : FALSE);
+    MADI_RETURN(MADI_OBJ(MIRROR->scope) == MADI_ARG(0) || (slots != NULL && slots == MADI_ARG(0)->o.slots)
+                    ? MADI_TRUE
+                    : MADI_FALSE);
 }
 
 // Where names are looked up next
 static void parent_mirror(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(mirror_or_nil(MIRROR, check_mirror(self)->scope->parent));
+    MADI_RETURN(mirror_or_nil(MIRROR, check_mirror(self)->scope->parent));
 }
 
 static void set_parent(madi_obj_t *self, madi_scope_t *parent) {
@@ -252,7 +254,7 @@ static void set_parent(madi_obj_t *self, madi_scope_t *parent) {
 
     for (madi_scope_t *s = parent; s != NULL; s = s->parent) {
         if (s == scope)
-            madi_vm_raise_cstr(VM, "Cannot make a scope its own ancestor");
+            madi_vm_raise_cstr(MADI_VM, "Cannot make a scope its own ancestor");
     }
 
     if (parent != NULL)
@@ -263,24 +265,24 @@ static void set_parent(madi_obj_t *self, madi_scope_t *parent) {
 
 // Runs for 'mirror.parent = scope', since that's the only part of a mirror that can be assigned
 static void assign_mirror_str_obj(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_t *parent = ARG(1);
+    madi_obj_t *parent = MADI_ARG(1);
 
-    if (vec_str_cmp_cstr(VEC(ARG(0)), "parent") != 0)
-        madi_vm_raise_cstr(VM, "Cannot assign to %s on a mirror", MADI_STRING(ARG(0)));
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(MADI_ARG(0)), "parent") != 0)
+        madi_vm_raise_cstr(MADI_VM, "Cannot assign to %s on a mirror", MADI_STR(MADI_ARG(0)));
 
-    if (MADI_OBJ_ISTYPE(parent, VM->t_mirror))
+    if (MADI_OBJ_IS_TYPE(parent, MADI_VM->t_mirror))
         set_parent(self, check_mirror(parent)->scope);
 
-    else if (MADI_OBJ_ISSCOPE(parent))
+    else if (MADI_OBJ_IS_SCOPE(parent))
         set_parent(self, MADI_SCOPE(parent));
 
-    else if (parent == NIL)
+    else if (parent == MADI_NIL)
         set_parent(self, NULL);
 
     else
-        madi_vm_raise_cstr(VM, "Only a scope can be a parent");
+        madi_vm_raise_cstr(MADI_VM, "Only a scope can be a parent");
 
-    RETURN(parent);
+    MADI_RETURN(parent);
 }
 
 // Freezing is permanent and only covers the scope itself, not the values in it
@@ -288,38 +290,38 @@ static void freeze_mirror(madi_obj_t *self, madi_scope_t *local) {
     check_visible(check_mirror(self), MIRROR->scope);
     madi_obj_check_reach(MADI_OBJ(MIRROR->scope), NULL);
     madi_obj_freeze(MADI_OBJ(MIRROR->scope));
-    RETURN(self);
+    MADI_RETURN(self);
 }
 
 static void is_frozen_mirror(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_obj_is_frozen(MADI_OBJ(check_mirror(self)->scope)) ? TRUE : FALSE);
+    MADI_RETURN(madi_obj_is_frozen(MADI_OBJ(check_mirror(self)->scope)) ? MADI_TRUE : MADI_FALSE);
 }
 
 // The call in progress
 static void args_mirror(madi_obj_t *self, madi_scope_t *local) {
     madi_scope_t *frame = check_mirror(self)->frame;
-    madi_list_t *args = madi_list_new(VM);
+    madi_list_t *args = madi_list_new(MADI_VM);
 
-    if (is_visible(MIRROR, frame) && VEC_ISINIT(&frame->stack)) {
-        vec_assign(VEC(args), &frame->stack);
-        vec_limit(VEC(args), frame->argc);
+    if (is_visible(MIRROR, frame) && VEC_IS_INIT(&frame->stack)) {
+        vec_assign(MADI_SEQ_DATA(args), &frame->stack);
+        vec_limit(MADI_SEQ_DATA(args), frame->argc);
     }
 
-    RETURN(args);
+    MADI_RETURN(args);
 }
 
 static void caller_mirror(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(mirror_or_nil(MIRROR, check_mirror(self)->frame->caller));
+    MADI_RETURN(mirror_or_nil(MIRROR, check_mirror(self)->frame->caller));
 }
 
 static void function_mirror(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *func = check_mirror(self)->frame->func;
-    RETURN(func != NULL && is_visible(MIRROR, MIRROR->frame) ? func : NIL);
+    MADI_RETURN(func != NULL && is_visible(MIRROR, MIRROR->frame) ? func : MADI_NIL);
 }
 
 static void receiver_mirror(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *receiver = check_mirror(self)->frame->receiver;
-    RETURN(receiver != NULL && is_visible(MIRROR, MIRROR->frame) ? receiver : NIL);
+    MADI_RETURN(receiver != NULL && is_visible(MIRROR, MIRROR->frame) ? receiver : MADI_NIL);
 }
 
 // Where the code is
@@ -330,20 +332,20 @@ static madi_instr_t *get_current(madi_obj_t *self) {
 
 static void file_mirror(madi_obj_t *self, madi_scope_t *local) {
     madi_instr_t *current = get_current(self);
-    RETURN(current != NULL && current->rsrc != NULL ? madi_obj_clone(MADI_OBJ(current->rsrc)) : NIL);
+    MADI_RETURN(current != NULL && current->rsrc != NULL ? madi_obj_clone(MADI_OBJ(current->rsrc)) : MADI_NIL);
 }
 
 static void line_mirror(madi_obj_t *self, madi_scope_t *local) {
     madi_instr_t *current = get_current(self);
-    RETURN(current != NULL ? MADI_OBJ(madi_num_new_from_int(VM, current->line)) : NIL);
+    MADI_RETURN(current != NULL ? MADI_OBJ(madi_num_new_from_int(MADI_VM, current->line)) : MADI_NIL);
 }
 
 static void message_mirror(madi_obj_t *self, madi_scope_t *local) {
     madi_instr_t *current = get_current(self);
-    madi_obj_t *message = current != NULL ? MADI_OBJ(madi_instr_message(MADI_OBJ(current))) : NIL;
+    madi_obj_t *message = current != NULL ? MADI_OBJ(madi_instr_message(MADI_OBJ(current))) : MADI_NIL;
 
     // The code still needs its own
-    RETURN(message != NIL ? madi_obj_clone(message) : NIL);
+    MADI_RETURN(message != MADI_NIL ? madi_obj_clone(message) : MADI_NIL);
 }
 
 // Shows the error where the code in that scope is, for a mistake that was made there and only found later
@@ -351,16 +353,16 @@ static void raise_mirror_str(madi_obj_t *self, madi_scope_t *local) {
     madi_instr_t *current = get_current(self);
 
     if (current != NULL)
-        VM->currinstr = current;
+        MADI_VM->current_instr = current;
 
-    madi_vm_raise_cstr(VM, "%s", ARG(0));
+    madi_vm_raise_cstr(MADI_VM, "%s", MADI_ARG(0));
 }
 
 // Functions
 static madi_func_t *move_func(madi_func_t *func, madi_scope_t *scope, bool is_in_front) {
-    madi_vm_t *vm = MADI_VM(func);
+    madi_vm_t *vm = MADI_VM_OF(func);
 
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(func))) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(func))) {
         madi_gfunc_t *result = MADI_GFUNC(madi_obj_clone(MADI_OBJ(func)));
 
         VEC_EACH_PTR(result->funcs,
@@ -372,7 +374,7 @@ static madi_func_t *move_func(madi_func_t *func, madi_scope_t *scope, bool is_in
         return MADI_FUNC(result);
     }
 
-    madi_lfunc_t *result = MADI_LFUNC(madi_obj_clone(MADI_OBJ(madi_func_check_link(MADI_OBJ(func)))));
+    madi_lfunc_t *result = MADI_LFUNC(madi_obj_clone(MADI_OBJ(madi_func_check_madi_code(MADI_OBJ(func)))));
 
     if (is_in_front) {
         madi_scope_t *home = result->scope;
@@ -380,7 +382,7 @@ static madi_func_t *move_func(madi_func_t *func, madi_scope_t *scope, bool is_in
 
         // Share the variables instead of changing the parent, so the words keep looking where they did
         front->o.slots = madi_slots_retain(get_slots(scope));
-        front->type = MADI_SCOPETYPE_RETURN;
+        front->type = MADI_SCOPE_TYPE_RETURN;
         front->scope = front;
         front->receiver = MADI_OBJ(front);
         front->parent = home;
@@ -391,7 +393,7 @@ static madi_func_t *move_func(madi_func_t *func, madi_scope_t *scope, bool is_in
         // So that return leaves the function that the code was written in
         front->self = home->self;
         front->func = home->func;
-        front->returnto = home->returnto;
+        front->return_to = home->return_to;
         front->result = home->result;
         front->is_finished = home->is_finished;
         scope = front;
@@ -406,16 +408,16 @@ static void check_function(madi_func_t *func, madi_scope_t *world, bool is_in_fr
     if (world == NULL)
         return;
 
-    if (MADI_OBJ_ISGFUNC(MADI_OBJ(func))) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(func))) {
         VEC_EACH_PTR(MADI_GFUNC(func)->funcs, i, f, check_function(f, world, is_in_front));
         return;
     }
 
-    madi_scope_t *home = MADI_OBJ_ISLFUNC(MADI_OBJ(func)) ? MADI_LFUNC(func)->scope : NULL;
+    madi_scope_t *home = MADI_OBJ_IS_LFUNC(MADI_OBJ(func)) ? MADI_LFUNC(func)->scope : NULL;
 
     // Parsed code isn't in any scope yet, so it's in an empty world of its own
     if (home != NULL && home->world != world && (is_in_front || home->world == NULL || home->world != home))
-        madi_vm_raise_cstr(MADI_VM(func),
+        madi_vm_raise_cstr(MADI_VM_OF(func),
                            world->is_file
                                ? "Mirror cannot move a function from outside of this file. For that, load the "
                                  "file with include instead of require, or use Language"
@@ -426,18 +428,18 @@ static void move_in_mirror_f_scope(madi_obj_t *self, madi_scope_t *local) {
     (void)self;
     madi_scope_t *world = get_asking_world(local);
 
-    check_function(MADI_FUNC(ARG(0)), world, false);
+    check_function(MADI_FUNC(MADI_ARG(0)), world, false);
 
-    if (world != NULL && MADI_SCOPE(ARG(1))->world != world)
-        madi_vm_raise_cstr(VM, "Cannot move a function outside of this world");
+    if (world != NULL && MADI_SCOPE(MADI_ARG(1))->world != world)
+        madi_vm_raise_cstr(MADI_VM, "Cannot move a function outside of this world");
 
-    RETURN(move_func(MADI_FUNC(ARG(0)), MADI_SCOPE(ARG(1)), false));
+    MADI_RETURN(move_func(MADI_FUNC(MADI_ARG(0)), MADI_SCOPE(MADI_ARG(1)), false));
 }
 
 static void move_with_mirror_f_scope(madi_obj_t *self, madi_scope_t *local) {
     (void)self;
-    check_function(MADI_FUNC(ARG(0)), get_asking_world(local), true);
-    RETURN(move_func(MADI_FUNC(ARG(0)), MADI_SCOPE(ARG(1)), true));
+    check_function(MADI_FUNC(MADI_ARG(0)), get_asking_world(local), true);
+    MADI_RETURN(move_func(MADI_FUNC(MADI_ARG(0)), MADI_SCOPE(MADI_ARG(1)), true));
 }
 
 // The code of a function on its own, which runs without its arguments
@@ -448,10 +450,10 @@ static void loosen_mirror(madi_obj_t *self, madi_scope_t *local) {
     check_visible(MIRROR, scope);
 
     if (scope->world != scope)
-        madi_vm_raise_cstr(VM, "Only a sealed world can have names that mean something else");
+        madi_vm_raise_cstr(MADI_VM, "Only a sealed world can have names that mean something else");
 
     scope->is_loose = true;
-    RETURN(self);
+    MADI_RETURN(self);
 }
 
 // For code from before lists and maps remembered the type of the variable or field that they're in
@@ -461,22 +463,22 @@ static void loosen_types_mirror(madi_obj_t *self, madi_scope_t *local) {
     check_visible(MIRROR, scope);
 
     if (scope->world != scope)
-        madi_vm_raise_cstr(VM, "Only a sealed world can have lists that forget their type");
+        madi_vm_raise_cstr(MADI_VM, "Only a sealed world can have lists that forget their type");
 
-    scope->has_loose_types = VM->has_loose_types = true;
-    RETURN(self);
+    scope->has_loose_types = MADI_VM->has_loose_types = true;
+    MADI_RETURN(self);
 }
 
 static void body_mirror_f(madi_obj_t *self, madi_scope_t *local) {
-    madi_lfunc_t *func = madi_func_check_link(ARG(0));
+    madi_lfunc_t *func = madi_func_check_madi_code(MADI_ARG(0));
 
     (void)self;
     check_function(MADI_FUNC(func), get_asking_world(local), false);
 
-    madi_lfunc_t *result = madi_lfunc_new(VM, func->scope, func->first);
+    madi_lfunc_t *result = madi_lfunc_new(MADI_VM, func->scope, func->first);
 
     madi_obj_add_ref(MADI_OBJ(result), MADI_OBJ(func->scope));
-    RETURN(result);
+    MADI_RETURN(result);
 }
 
 void madi_mirror_lib_init(madi_vm_t *vm) {

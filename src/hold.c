@@ -3,7 +3,7 @@
 #include "task.h"
 
 // ext map - types
-static MADI_OBJ_DEFMARKFUNC(mark_hold) {
+static MADI_OBJ_DEF_MARK_FUNC(mark_hold) {
     mark(MADI_HOLD(self)->item);
     mark(MADI_OBJ(MADI_HOLD(self)->name));
     mark(MADI_HOLD(self)->owner);
@@ -18,17 +18,17 @@ void madi_hold_type_init(madi_vm_t *vm) {
 
 // Which part of the type is about what's in the list or map, or NULL if there's none
 static madi_obj_t *find_part(madi_obj_t *v, madi_obj_t *check) {
-    while (MADI_OBJ_ISLIMIT(check)) {
+    while (MADI_OBJ_IS_LIMIT(check)) {
         madi_limit_t *limit = MADI_LIMIT(check);
 
         if (limit->item != NULL)
-            return v != limit->holder && MADI_OBJ_ISTYPE(v, limit->holder) ? check : NULL;
+            return v != limit->holder && MADI_OBJ_IS_TYPE(v, limit->holder) ? check : NULL;
 
         if (limit->values != NULL) {
             madi_obj_t *found = NULL;
 
             // An empty list could be any of list_of(Integer) and list_of(String), so it stays as it is
-            VEC_EACH_PTR(VEC(limit->values), i, one, {
+            VEC_EACH_PTR(MADI_SEQ_DATA(limit->values), i, one, {
                 if (!madi_check_fits(v, one))
                     continue;
 
@@ -95,9 +95,9 @@ static void keep(madi_obj_t *v, madi_obj_t *check, struct place *place) {
     if (part == NULL)
         return;
 
-    madi_vm_t *vm = MADI_VM(v);
+    madi_vm_t *vm = MADI_VM_OF(v);
     madi_obj_t *item = MADI_LIMIT(part)->item;
-    bool is_list = MADI_OBJ_ISTYPE(v, vm->t_list);
+    bool is_list = MADI_OBJ_IS_TYPE(v, vm->t_list);
     madi_hold_t **at = is_list ? &((struct madi_held_list *)v)->hold : &MADI_MAP(v)->hold;
 
     for (madi_hold_t *i = *at; i != NULL; i = i->next) {
@@ -116,10 +116,10 @@ static void keep(madi_obj_t *v, madi_obj_t *check, struct place *place) {
         return;
 
     if (is_list) {
-        VEC_EACH_PTR(VEC(v), i, one, keep_inside(hold, one));
+        VEC_EACH_PTR(MADI_SEQ_DATA(v), i, one, keep_inside(hold, one));
 
     } else {
-        HT_EACH(QPHASH(v), i, keep_inside(hold, HT_ITEM_VALUE(madi_obj_t *, i)));
+        HT_EACH(MADI_MAP_DATA(v), i, keep_inside(hold, HT_ITEM_VALUE(madi_obj_t *, i)));
     }
 }
 
@@ -136,7 +136,7 @@ void madi_hold_check_item(madi_hold_t *self, madi_obj_t *v) {
 
     for (madi_hold_t *i = self; i != NULL; i = i->next) {
         if (!madi_check_fits(v, i->item))
-            madi_vm_raise_cstr(MADI_VM(self), "%s", madi_check_explain_hold(i, v));
+            madi_vm_raise_cstr(MADI_VM_OF(self), "%s", madi_check_explain_hold(i, v));
     }
 
     for (madi_hold_t *i = self; i != NULL; i = i->next) {
@@ -147,7 +147,7 @@ void madi_hold_check_item(madi_hold_t *self, madi_obj_t *v) {
 
 // What a list or map can hold, or NULL for anything
 madi_hold_t *madi_hold_of(madi_obj_t *v) {
-    madi_vm_t *vm = MADI_VM(v);
+    madi_vm_t *vm = MADI_VM_OF(v);
 
     if (madi_obj_has_data_of(v, vm->t_list))
         return madi_list_get_hold(v);
@@ -176,6 +176,6 @@ bool madi_hold_is_off(madi_vm_t *vm, madi_scope_t *world) {
     if (world != NULL && world->has_loose_types)
         return true;
 
-    world = madi_scope_find_world(vm->currscope);
+    world = madi_scope_find_world(vm->current_scope);
     return world != NULL && world->has_loose_types;
 }

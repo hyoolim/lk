@@ -10,24 +10,24 @@ void madi_dl_type_init(madi_vm_t *vm) {
 }
 
 // new
-void madi_dl_init_with_path_and_func(madi_obj_t *self, madi_str_t *path, madi_str_t *funcname) {
+void madi_dl_init_with_path_and_func(madi_obj_t *self, madi_str_t *path, madi_str_t *func_name) {
     union {
         void *p;
         void (*f)(madi_vm_t *vm);
     } func;
-    void *dl = dlopen(vec_str_tocstr(VEC(path)), RTLD_NOW);
+    void *dl = dlopen(vec_str_to_cstr(MADI_SEQ_DATA(path)), RTLD_NOW);
 
     if (dl == NULL)
-        madi_vm_raise_cstr(VM, "Cannot load a library: %s", madi_str_new_from_cstr(VM, dlerror()));
+        madi_vm_raise_cstr(MADI_VM, "Cannot load a library: %s", madi_str_new_from_cstr(MADI_VM, dlerror()));
 
     // The types it adds outlive this object, so it's never closed
-    madi_obj_set_slot_by_cstr(self, "dl", NULL, MADI_OBJ(madi_cptr_new(VM, dl, NULL)));
-    func.p = dlsym(dl, vec_str_tocstr(VEC(funcname)));
+    madi_obj_set_slot_by_cstr(self, "dl", NULL, MADI_OBJ(madi_cptr_new(MADI_VM, dl, NULL)));
+    func.p = dlsym(dl, vec_str_to_cstr(MADI_SEQ_DATA(func_name)));
 
     if (func.p == NULL)
-        madi_vm_raise_cstr(VM, "Cannot find %s in the library %s", funcname, path);
+        madi_vm_raise_cstr(MADI_VM, "Cannot find %s in the library %s", func_name, path);
 
-    func.f(VM);
+    func.f(MADI_VM);
 }
 
 // bind all c funcs to madi equiv
@@ -40,22 +40,22 @@ void madi_dl_lib_init(madi_vm_t *vm) {
 }
 
 // update
-void madi_object_set(madi_obj_t *parent, const char *k, madi_obj_t *v) {
-    madi_vm_t *vm = MADI_VM(parent);
+void madi_obj_set_by_cstr(madi_obj_t *parent, const char *k, madi_obj_t *v) {
+    madi_vm_t *vm = MADI_VM_OF(parent);
     madi_str_t *k_kc = madi_str_new_from_cstr(vm, k);
-    madi_obj_setslot(parent, MADI_OBJ(k_kc), vm->t_obj, v);
+    madi_obj_set_slot(parent, MADI_OBJ(k_kc), vm->t_obj, v);
 }
 
 void madi_global_set(const char *k, madi_obj_t *v) {
-    madi_object_set(MADI_OBJ(MADI_VM(v)->global), k, v);
+    madi_obj_set_by_cstr(MADI_OBJ(MADI_VM_OF(v)->global), k, v);
 }
 
 void madi_obj_set_cfield(madi_obj_t *self, const char *k, madi_obj_t *t, size_t offset) {
-    madi_vm_t *vm = MADI_VM(self);
+    madi_vm_t *vm = MADI_VM_OF(self);
     madi_str_t *k_kc = madi_str_new_from_cstr(vm, k);
-    struct madi_slot *slot = madi_obj_setslot(MADI_OBJ(self), MADI_OBJ(k_kc), t, vm->t_nil);
+    struct madi_slot *slot = madi_obj_set_slot(MADI_OBJ(self), MADI_OBJ(k_kc), t, vm->t_nil);
     assert(offset >=
            sizeof(struct madi_common)); // cfield offsets are relative to madi_obj_t*, so must clear madi_common
-    MADI_SLOT_SETTYPE(slot, MADI_SLOTTYPE_CFIELDLKOBJ);
-    slot->value.coffset = offset;
+    MADI_SLOT_SET_TYPE(slot, MADI_SLOT_TYPE_CFIELD);
+    slot->value.field_offset = offset;
 }

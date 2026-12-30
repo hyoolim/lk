@@ -55,7 +55,7 @@ static void make_table(madi_layout_t *self) {
 }
 
 static void add_name(madi_layout_t *self, madi_vm_t *vm, madi_obj_t *name, uint32_t hash) {
-    uint32_t first = vec_str_get(VEC(name), 0);
+    uint32_t first = vec_str_get(MADI_SEQ_DATA(name), 0);
 
     // Something as small as possible for those that never change
     if (!self->is_own || (self->count & (self->count - 1)) == 0) {
@@ -64,7 +64,7 @@ static void add_name(madi_layout_t *self, madi_vm_t *vm, madi_obj_t *name, uint3
         self->names = check(realloc(self->names, sizeof(struct madi_layout_name) * (size_t)capacity));
     }
 
-    if (vm->str_lktype != NULL && madi_obj_key_cmp(vm->str_lktype, name) == 0)
+    if (vm->str_type != NULL && madi_obj_key_cmp(vm->str_type, name) == 0)
         self->type_at = self->count;
 
     self->names[self->count++] = (struct madi_layout_name){name, hash};

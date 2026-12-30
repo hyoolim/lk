@@ -17,20 +17,20 @@ struct madi_cache {
 
 struct madi_instr {
     struct madi_common o;
-    enum madi_instrtype_t {
-        MADI_INSTRTYPE_NONE = 0,
-        MADI_INSTRTYPE_FUNC = 1,
-        MADI_INSTRTYPE_APPLY,
-        MADI_INSTRTYPE_LIST,
-        MADI_INSTRTYPE_GROUP,
-        MADI_INSTRTYPE_STRING,
-        MADI_INSTRTYPE_CHAR,
-        MADI_INSTRTYPE_NUMBER,
-        MADI_INSTRTYPE_APPLYMSG,
-        MADI_INSTRTYPE_SCOPEMSG,
-        MADI_INSTRTYPE_SELFMSG,
-        MADI_INSTRTYPE_SLOTMSG,
-        MADI_INSTRTYPE_MORE
+    enum madi_instr_type {
+        MADI_INSTR_TYPE_NONE = 0,
+        MADI_INSTR_TYPE_FUNC = 1,
+        MADI_INSTR_TYPE_APPLY,
+        MADI_INSTR_TYPE_LIST,
+        MADI_INSTR_TYPE_GROUP,
+        MADI_INSTR_TYPE_STR,
+        MADI_INSTR_TYPE_CHAR,
+        MADI_INSTR_TYPE_NUM,
+        MADI_INSTR_TYPE_APPLY_MSG,
+        MADI_INSTR_TYPE_SCOPE_MSG,
+        MADI_INSTR_TYPE_SELF_MSG,
+        MADI_INSTR_TYPE_SLOT_MSG,
+        MADI_INSTR_TYPE_MORE
     } type;
     madi_instr_t *prev;
     madi_instr_t *next;
@@ -63,17 +63,17 @@ struct madi_instr {
     } relay;
 
     // What the name of a message means to the interpreter, found out the first time that it runs
-    enum madi_namekind {
-        MADI_NAMEKIND_UNKNOWN,
-        MADI_NAMEKIND_OTHER,
-        MADI_NAMEKIND_AT,
-        MADI_NAMEKIND_AND,    // &&
-        MADI_NAMEKIND_OR,     // ||
-        MADI_NAMEKIND_NIL_OR, // |||
-        MADI_NAMEKIND_ASSIGN, // =
-        MADI_NAMEKIND_DEFINE, // : and :=
-        MADI_NAMEKIND_ADD,    // +=
-        MADI_NAMEKIND_UPDATE  // -= and the others like that
+    enum madi_name_kind {
+        MADI_NAME_KIND_UNKNOWN,
+        MADI_NAME_KIND_OTHER,
+        MADI_NAME_KIND_AT,
+        MADI_NAME_KIND_AND,    // &&
+        MADI_NAME_KIND_OR,     // ||
+        MADI_NAME_KIND_NIL_OR, // |||
+        MADI_NAME_KIND_ASSIGN, // =
+        MADI_NAME_KIND_DEFINE, // : and :=
+        MADI_NAME_KIND_ADD,    // +=
+        MADI_NAME_KIND_UPDATE  // -= and the others like that
     } name_kind;
     uint32_t name_hash; // Known once name_kind is
 
@@ -113,10 +113,10 @@ madi_instr_t *madi_instr_new_scope_message(madi_parser_t *parser, madi_str_t *na
 madi_instr_t *madi_instr_copy(madi_instr_t *first, madi_instr_t *end);
 
 // info
-enum madi_namekind madi_instr_read_name_kind(madi_instr_t *self);
+enum madi_name_kind madi_instr_read_name_kind(madi_instr_t *self);
 
-static inline enum madi_namekind madi_instr_get_name_kind(madi_instr_t *self) {
-    return self->name_kind != MADI_NAMEKIND_UNKNOWN ? self->name_kind : madi_instr_read_name_kind(self);
+static inline enum madi_name_kind madi_instr_get_name_kind(madi_instr_t *self) {
+    return self->name_kind != MADI_NAME_KIND_UNKNOWN ? self->name_kind : madi_instr_read_name_kind(self);
 }
 
 static inline uint32_t madi_instr_get_name_hash(madi_instr_t *self) {
@@ -126,9 +126,9 @@ static inline uint32_t madi_instr_get_name_hash(madi_instr_t *self) {
 
 // Whether the right side is only worked out if it's needed
 static inline bool madi_instr_is_logic(madi_instr_t *self) {
-    enum madi_namekind kind = madi_instr_get_name_kind(self);
+    enum madi_name_kind kind = madi_instr_get_name_kind(self);
 
-    return kind >= MADI_NAMEKIND_AND && kind <= MADI_NAMEKIND_NIL_OR;
+    return kind >= MADI_NAME_KIND_AND && kind <= MADI_NAME_KIND_NIL_OR;
 }
 
 bool madi_instr_read_is_simple(madi_instr_t *self);

@@ -114,7 +114,7 @@ static struct carrier *get_carrier(madi_obj_t *self) {
 }
 
 static char *copy_bytes(madi_obj_t *string, size_t *length) {
-    vec_t *from = VEC(string);
+    vec_t *from = MADI_SEQ_DATA(string);
     char *result = malloc(VEC_COUNT(from) + 1);
 
     if (result == NULL)
@@ -140,9 +140,9 @@ static struct curl_slist *add_header(struct curl_slist *headers, const char *lin
 static void send_web(madi_obj_t *self, madi_scope_t *local) {
     struct carrier *carrier = get_carrier(self);
 
-    VEC_EACH_PTR(VEC(ARG(3)), i, v, {
-        if (!MADI_OBJ_ISTYPE(MADI_OBJ(v), VM->t_str))
-            madi_vm_raise_cstr(VM, "A header must be a String");
+    VEC_EACH_PTR(MADI_SEQ_DATA(MADI_ARG(3)), i, v, {
+        if (!MADI_OBJ_IS_TYPE(MADI_OBJ(v), MADI_VM->t_str))
+            madi_vm_raise_cstr(MADI_VM, "A header must be a String");
     });
 
     struct transfer *t = calloc(1, sizeof(struct transfer));
@@ -151,9 +151,9 @@ static void send_web(madi_obj_t *self, madi_scope_t *local) {
         BUG("Out of memory");
 
     size_t length;
-    char *method = copy_bytes(ARG(1), &length), *url = copy_bytes(ARG(2), &length);
+    char *method = copy_bytes(MADI_ARG(1), &length), *url = copy_bytes(MADI_ARG(2), &length);
 
-    t->id = MADI_NUMBER(ARG(0))->data.i;
+    t->id = MADI_NUM(MADI_ARG(0))->data.i;
     t->next = carrier->first;
     carrier->first = t;
     curl_easy_setopt(t->easy, CURLOPT_PRIVATE, t);
@@ -178,7 +178,7 @@ static void send_web(madi_obj_t *self, madi_scope_t *local) {
     curl_easy_setopt(t->easy, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
 #endif
 
-    char *body = copy_bytes(ARG(4), &length);
+    char *body = copy_bytes(MADI_ARG(4), &length);
 
     if (strcmp(method, "HEAD") == 0) {
         curl_easy_setopt(t->easy, CURLOPT_NOBODY, 1L);
@@ -195,7 +195,7 @@ static void send_web(madi_obj_t *self, madi_scope_t *local) {
 
     // Otherwise a longer body waits for the server to say that it wants it
     t->headers = add_header(t->headers, "Expect:");
-    VEC_EACH_PTR(VEC(ARG(3)), i, v, {
+    VEC_EACH_PTR(MADI_SEQ_DATA(MADI_ARG(3)), i, v, {
         char *line = copy_bytes(v, &length);
 
         t->headers = add_header(t->headers, line);
@@ -207,7 +207,7 @@ static void send_web(madi_obj_t *self, madi_scope_t *local) {
     if (curl_multi_add_handle(carrier->multi, t->easy) != CURLM_OK)
         BUG("Cannot start a request");
 
-    RETURN(self);
+    MADI_RETURN(self);
 }
 
 static madi_obj_t *new_str(madi_vm_t *vm, struct bytes *from) {
@@ -215,7 +215,7 @@ static madi_obj_t *new_str(madi_vm_t *vm, struct bytes *from) {
 }
 
 static void push(madi_list_t *list, madi_obj_t *v) {
-    vec_ptr_push(VEC(list), madi_obj_add_ref(MADI_OBJ(list), v));
+    vec_ptr_push(MADI_SEQ_DATA(list), madi_obj_add_ref(MADI_OBJ(list), v));
 }
 
 // An id, what went wrong or Nil, status, where it redirects to or Nil, headers as text, and the body
@@ -242,9 +242,9 @@ static madi_list_t *new_result(madi_vm_t *vm, struct transfer *t, CURLcode code)
 // over. Returns what has arrived, in that order
 static void wait_web(madi_obj_t *self, madi_scope_t *local) {
     struct carrier *carrier = get_carrier(self);
-    madi_list_t *results = madi_list_new(VM);
+    madi_list_t *results = madi_list_new(MADI_VM);
     struct curl_waitfd input = {.fd = STDIN_FILENO, .events = CURL_WAIT_POLLIN};
-    double seconds = CNUMBER(ARG(0));
+    double seconds = MADI_NUM_TO_DOUBLE(MADI_ARG(0));
     int running = 0, left = 0;
     CURLMsg *message;
 
@@ -255,7 +255,7 @@ static void wait_web(madi_obj_t *self, madi_scope_t *local) {
 
     // Running is 0 for what's done already, and there's no reason to wait then
     if ((message = curl_multi_info_read(carrier->multi, &left)) == NULL) {
-        curl_multi_poll(carrier->multi, &input, ARG(1) == TRUE ? 1 : 0, (int)(seconds * 1000), NULL);
+        curl_multi_poll(carrier->multi, &input, MADI_ARG(1) == MADI_TRUE ? 1 : 0, (int)(seconds * 1000), NULL);
         curl_multi_perform(carrier->multi, &running);
         message = curl_multi_info_read(carrier->multi, &left);
     }
@@ -264,25 +264,25 @@ static void wait_web(madi_obj_t *self, madi_scope_t *local) {
         struct transfer *t;
 
         curl_easy_getinfo(message->easy_handle, CURLINFO_PRIVATE, &t);
-        push(results, MADI_OBJ(new_result(VM, t, message->data.result)));
+        push(results, MADI_OBJ(new_result(MADI_VM, t, message->data.result)));
         free_transfer(carrier, t);
         message = curl_multi_info_read(carrier->multi, &left);
     }
 
-    RETURN(results);
+    MADI_RETURN(results);
 }
 
 // Whether reading a line wouldn't have to wait
 static void has_input_web(madi_obj_t *self, madi_scope_t *local) {
     struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
 
-    RETURN(poll(&input, 1, 0) > 0 ? TRUE : FALSE);
+    MADI_RETURN(poll(&input, 1, 0) > 0 ? MADI_TRUE : MADI_FALSE);
 }
 
 // Otherwise a second line that's already here would be in a buffer, where poll doesn't see it
 static void watch_input_web(madi_obj_t *self, madi_scope_t *local) {
     setvbuf(stdin, NULL, _IONBF, 0);
-    RETURN(self);
+    MADI_RETURN(self);
 }
 
 void madi_web_libinit(madi_vm_t *vm) {

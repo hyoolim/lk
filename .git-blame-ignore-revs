@@ -1,0 +1,5 @@
+# Commits that only changed names. GitHub leaves them out of blame by itself. For git on your computer, run
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# The C prefix lk_ became madi_
+93776811c717fc823222878a5864051255fbd0e8

@@ -3,16 +3,16 @@
 
 // ext map - types
 static void alloc_num(madi_obj_t *self, madi_obj_t *parent) {
-    MADI_NUMBER(self)->data = MADI_NUMBER(parent)->data;
+    MADI_NUM(self)->data = MADI_NUM(parent)->data;
 }
 
 void madi_num_type_init(madi_vm_t *vm) {
     vm->t_num = madi_obj_alloc_type(vm->t_obj, sizeof(madi_num_t));
-    MADI_NUMBER(vm->t_num)->data = num_from_int(0);
+    MADI_NUM(vm->t_num)->data = num_from_int(0);
     madi_obj_set_alloc_func(vm->t_num, alloc_num);
     vm->t_int = madi_obj_alloc_type(vm->t_num, sizeof(madi_num_t));
     vm->t_float = madi_obj_alloc_type(vm->t_num, sizeof(madi_num_t));
-    MADI_NUMBER(vm->t_float)->data = num_from_double(0.0);
+    MADI_NUM(vm->t_float)->data = num_from_double(0.0);
 }
 
 // new
@@ -40,9 +40,9 @@ madi_num_t *madi_num_new_from_int(madi_vm_t *vm, int64_t i) {
 
 // For a slot or an item that has only the number or character
 madi_obj_t *madi_obj_new_from_direct(madi_obj_t *owner, madi_obj_t *v) {
-    madi_vm_t *vm = MADI_VM(owner);
-    madi_obj_t *result =
-        IS_INT(v) ? MADI_OBJ(madi_num_new_from_int(vm, TO_INT(v))) : MADI_OBJ(madi_char_new(vm, TO_CHAR(v)));
+    madi_vm_t *vm = MADI_VM_OF(owner);
+    madi_obj_t *result = MADI_IS_INT(v) ? MADI_OBJ(madi_num_new_from_int(vm, MADI_TO_INT(v)))
+                                        : MADI_OBJ(madi_char_new(vm, MADI_TO_CHAR(v)));
 
     result->o.mark.isref = true;
     return result;
@@ -54,10 +54,10 @@ madi_num_t *madi_num_new_from_double(madi_vm_t *vm, double d) {
 
 // NULL if it's not a number
 madi_num_t *madi_num_new_from_str(madi_str_t *str) {
-    madi_vm_t *vm = MADI_VM(str);
+    madi_vm_t *vm = MADI_VM_OF(str);
     num_t num;
 
-    switch (num_new(VEC(str), &num)) {
+    switch (num_new(MADI_SEQ_DATA(str), &num)) {
     case NUM_TYPE_INVALID:
         return NULL;
     case NUM_TYPE_TOO_BIG:
@@ -72,36 +72,36 @@ static madi_str_t *to_str(madi_num_t *self) {
     char cstr[NUM_CSTR_SIZE];
 
     num_to_cstr(self->data, cstr);
-    return madi_str_new_from_cstr(MADI_VM(self), cstr);
+    return madi_str_new_from_cstr(MADI_VM_OF(self), cstr);
 }
 
 // For positions, sizes and counts
 int madi_num_to_index(madi_num_t *self) {
     if (self->data.type != NUM_TYPE_INT)
         madi_vm_raise_cstr(
-            MADI_VM(self), "Expected an Integer but got %s, use // to divide into whole numbers", to_str(self));
+            MADI_VM_OF(self), "Expected an Integer but got %s, use // to divide into whole numbers", to_str(self));
 
     if (self->data.i < INT_MIN || self->data.i > INT_MAX)
-        madi_vm_raise_cstr(MADI_VM(self), "%s is too big for a position or a count", to_str(self));
+        madi_vm_raise_cstr(MADI_VM_OF(self), "%s is too big for a position or a count", to_str(self));
 
     return (int)self->data.i;
 }
 
 // ext map - funcs
-#define NUM(v) (MADI_NUMBER(v)->data)
+#define NUM(v) (MADI_NUM(v)->data)
 
 static num_t calc(bool (*math)(num_t, num_t, num_t *), madi_obj_t *self, madi_obj_t *other) {
     num_t res;
 
     if (!math(NUM(self), NUM(other), &res))
-        madi_vm_raise_cstr(VM, "Result is too big for an Integer");
+        madi_vm_raise_cstr(MADI_VM, "Result is too big for an Integer");
 
     return res;
 }
 
 static num_t calc_divide(bool (*math)(num_t, num_t, num_t *), madi_obj_t *self, madi_obj_t *other) {
     if (num_to_double(NUM(other)) == 0)
-        madi_vm_raise_cstr(VM, "Cannot divide by zero");
+        madi_vm_raise_cstr(MADI_VM, "Cannot divide by zero");
 
     return calc(math, self, other);
 }
@@ -110,12 +110,12 @@ static num_t calc_divide(bool (*math)(num_t, num_t, num_t *), madi_obj_t *self, 
 static madi_obj_t *replace_num(madi_obj_t *self, madi_scope_t *local, num_t num) {
     madi_obj_t *type = self->o.view->type, *new;
 
-    if (type == VM->t_int || type == VM->t_float)
-        new = MADI_OBJ(madi_num_new(VM, num));
+    if (type == MADI_VM->t_int || type == MADI_VM->t_float)
+        new = MADI_OBJ(madi_num_new(MADI_VM, num));
 
     // Number itself has no value, and a copy of it has no place for one
-    else if (self == VM->t_num)
-        madi_vm_raise_cstr(VM, "Cannot assign to readonly slot Number");
+    else if (self == MADI_VM->t_num)
+        madi_vm_raise_cstr(MADI_VM, "Cannot assign to readonly slot Number");
 
     else {
         // Something like Meters := Number.new stays what it is
@@ -124,18 +124,18 @@ static madi_obj_t *replace_num(madi_obj_t *self, madi_scope_t *local, num_t num)
     }
 
     if (!madi_scope_replace_last_read(local->caller, new))
-        madi_vm_raise_cstr(VM, "Cannot change a value that isn't in a variable, a field, a list or a map");
+        madi_vm_raise_cstr(MADI_VM, "Cannot change a value that isn't in a variable, a field, a list or a map");
 
     return new;
 }
 
 #define DEFINE_MATH(name, calc, math) \
     static void name##_num_num(madi_obj_t *self, madi_scope_t *local) { \
-        RETURN(madi_num_new(VM, calc(math, self, ARG(0)))); \
+        MADI_RETURN(madi_num_new(MADI_VM, calc(math, self, MADI_ARG(0)))); \
     } \
 \
     static void name##B_num_num(madi_obj_t *self, madi_scope_t *local) { \
-        RETURN(replace_num(self, local, calc(math, self, ARG(0)))); \
+        MADI_RETURN(replace_num(self, local, calc(math, self, MADI_ARG(0)))); \
     }
 
 DEFINE_MATH(add, calc, num_add)
@@ -147,15 +147,16 @@ DEFINE_MATH(mod, calc_divide, num_mod)
 
 // Not a number for something like the square root of -1, and infinite for the logarithm of 0
 static madi_num_t *check_result(madi_obj_t *self, const char *name, double res) {
-    if (isnan(res) || (isinf(res) && isfinite(CNUMBER(self))))
-        madi_vm_raise_cstr(VM, "There is no %s of %s", madi_str_new_from_cstr(VM, name), to_str(MADI_NUMBER(self)));
+    if (isnan(res) || (isinf(res) && isfinite(MADI_NUM_TO_DOUBLE(self))))
+        madi_vm_raise_cstr(
+            MADI_VM, "There is no %s of %s", madi_str_new_from_cstr(MADI_VM, name), to_str(MADI_NUM(self)));
 
-    return madi_num_new_from_double(VM, res);
+    return madi_num_new_from_double(MADI_VM, res);
 }
 
 #define DEFINE_FUNC(name, func, text) \
     static void name##_num(madi_obj_t *self, madi_scope_t *local) { \
-        RETURN(check_result(self, text, func(CNUMBER(self)))); \
+        MADI_RETURN(check_result(self, text, func(MADI_NUM_TO_DOUBLE(self)))); \
     }
 
 DEFINE_FUNC(sqrt, sqrt, "square root")
@@ -169,31 +170,31 @@ DEFINE_FUNC(acos, acos, "arccosine")
 DEFINE_FUNC(atan, atan, "arctangent")
 
 static void atan2_num_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new_from_double(VM, atan2(CNUMBER(self), CNUMBER(ARG(0)))));
+    MADI_RETURN(madi_num_new_from_double(MADI_VM, atan2(MADI_NUM_TO_DOUBLE(self), MADI_NUM_TO_DOUBLE(MADI_ARG(0)))));
 }
 
 // Exact for whole numbers, unless the exponent is negative
 static void power_num_num(madi_obj_t *self, madi_scope_t *local) {
-    num_t base = NUM(self), exponent = NUM(ARG(0)), res = num_from_int(1);
+    num_t base = NUM(self), exponent = NUM(MADI_ARG(0)), res = num_from_int(1);
 
     if (num_to_double(base) == 0 && num_to_double(exponent) < 0)
-        madi_vm_raise_cstr(VM, "Cannot divide by zero");
+        madi_vm_raise_cstr(MADI_VM, "Cannot divide by zero");
 
     if (base.type != NUM_TYPE_INT || exponent.type != NUM_TYPE_INT || exponent.i < 0) {
         double power = pow(num_to_double(base), num_to_double(exponent));
 
         if (isnan(power))
-            madi_vm_raise_cstr(VM, "There is no %s ** %s", to_str(MADI_NUMBER(self)), to_str(MADI_NUMBER(ARG(0))));
+            madi_vm_raise_cstr(MADI_VM, "There is no %s ** %s", to_str(MADI_NUM(self)), to_str(MADI_NUM(MADI_ARG(0))));
 
-        RETURN(madi_num_new_from_double(VM, power));
+        MADI_RETURN(madi_num_new_from_double(MADI_VM, power));
     }
 
     for (int64_t left = exponent.i; left > 0; left /= 2) {
         if ((left % 2 == 1 && !num_multiply(res, base, &res)) || (left > 1 && !num_multiply(base, base, &base)))
-            madi_vm_raise_cstr(VM, "Result is too big for an Integer");
+            madi_vm_raise_cstr(MADI_VM, "Result is too big for an Integer");
     }
 
-    RETURN(madi_num_new(VM, res));
+    MADI_RETURN(madi_num_new(MADI_VM, res));
 }
 
 static void negate_num(madi_obj_t *self, madi_scope_t *local) {
@@ -203,91 +204,91 @@ static void negate_num(madi_obj_t *self, madi_scope_t *local) {
         num.d = -num.d;
 
     else if (!num_subtract(num_from_int(0), num, &num))
-        madi_vm_raise_cstr(VM, "Result is too big for an Integer");
+        madi_vm_raise_cstr(MADI_VM, "Result is too big for an Integer");
 
-    RETURN(madi_num_new(VM, num));
+    MADI_RETURN(madi_num_new(MADI_VM, num));
 }
 
 static void abs_num(madi_obj_t *self, madi_scope_t *local) {
     num_t num = NUM(self);
 
     if (num.type == NUM_TYPE_DOUBLE)
-        RETURN(madi_num_new_from_double(VM, fabs(num.d)));
+        MADI_RETURN(madi_num_new_from_double(MADI_VM, fabs(num.d)));
 
     if (num.i < 0)
         negate_num(self, local);
     else
-        RETURN(madi_num_new(VM, num));
+        MADI_RETURN(madi_num_new(MADI_VM, num));
 }
 
 static num_t to_int(double (*to_whole)(double), madi_obj_t *self) {
     num_t num = NUM(self);
 
     if (num.type == NUM_TYPE_DOUBLE && !num_to_int(to_whole(num.d), &num))
-        madi_vm_raise_cstr(VM, "%s is too big for an Integer", to_str(MADI_NUMBER(self)));
+        madi_vm_raise_cstr(MADI_VM, "%s is too big for an Integer", to_str(MADI_NUM(self)));
 
     return num;
 }
 
 static void ceil_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new(VM, to_int(ceil, self)));
+    MADI_RETURN(madi_num_new(MADI_VM, to_int(ceil, self)));
 }
 
 static void floor_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new(VM, to_int(floor, self)));
+    MADI_RETURN(madi_num_new(MADI_VM, to_int(floor, self)));
 }
 
 static void round_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new(VM, to_int(round, self)));
+    MADI_RETURN(madi_num_new(MADI_VM, to_int(round, self)));
 }
 
 // Nil if either is not a number
 static void cmp_num_num(madi_obj_t *self, madi_scope_t *local) {
-    int cmp = num_cmp(NUM(self), NUM(ARG(0)));
-    RETURN(cmp != NUM_UNORDERED ? MADI_OBJ(madi_num_new_from_int(VM, cmp)) : NIL);
+    int cmp = num_cmp(NUM(self), NUM(MADI_ARG(0)));
+    MADI_RETURN(cmp != NUM_UNORDERED ? MADI_OBJ(madi_num_new_from_int(MADI_VM, cmp)) : MADI_NIL);
 }
 
 static void eq_num_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(num_cmp(NUM(self), NUM(ARG(0))) == 0 ? TRUE : FALSE);
+    MADI_RETURN(num_cmp(NUM(self), NUM(MADI_ARG(0))) == 0 ? MADI_TRUE : MADI_FALSE);
 }
 
 static void gt_num_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(num_cmp(NUM(self), NUM(ARG(0))) == 1 ? TRUE : FALSE);
+    MADI_RETURN(num_cmp(NUM(self), NUM(MADI_ARG(0))) == 1 ? MADI_TRUE : MADI_FALSE);
 }
 
 static void lt_num_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(num_cmp(NUM(self), NUM(ARG(0))) == -1 ? TRUE : FALSE);
+    MADI_RETURN(num_cmp(NUM(self), NUM(MADI_ARG(0))) == -1 ? MADI_TRUE : MADI_FALSE);
 }
 
 static void finiteQuestion_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(isfinite(CNUMBER(self)) ? TRUE : FALSE);
+    MADI_RETURN(isfinite(MADI_NUM_TO_DOUBLE(self)) ? MADI_TRUE : MADI_FALSE);
 }
 
 static void infQuestion_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(isinf(CNUMBER(self)) ? TRUE : FALSE);
+    MADI_RETURN(isinf(MADI_NUM_TO_DOUBLE(self)) ? MADI_TRUE : MADI_FALSE);
 }
 
 static void integerQuestion_num(madi_obj_t *self, madi_scope_t *local) {
     double i;
-    RETURN(modf(CNUMBER(self), &i) == 0.0 ? TRUE : FALSE);
+    MADI_RETURN(modf(MADI_NUM_TO_DOUBLE(self), &i) == 0.0 ? MADI_TRUE : MADI_FALSE);
 }
 
 static void to_str_num(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(to_str(MADI_NUMBER(self)));
+    MADI_RETURN(to_str(MADI_NUM(self)));
 }
 
 static void to_str_num_num_num(madi_obj_t *self, madi_scope_t *local) {
     enum { MOST = 10000 };
-    int width = CSIZE(ARG(0)), decimals = CSIZE(ARG(1));
+    int width = MADI_NUM_TO_INDEX(MADI_ARG(0)), decimals = MADI_NUM_TO_INDEX(MADI_ARG(1));
 
     if (decimals < 0)
-        madi_vm_raise_cstr(VM, "Cannot write less than no decimals");
+        madi_vm_raise_cstr(MADI_VM, "Cannot write less than no decimals");
 
     if (width < -MOST || width > MOST || decimals > MOST)
-        madi_vm_raise_cstr(VM, "Cannot write a number that wide");
+        madi_vm_raise_cstr(MADI_VM, "Cannot write a number that wide");
 
     // printf takes the even one of two that are equally near, but round goes away from 0
-    double number = CNUMBER(self), shift = pow(10, decimals), shifted = number * shift;
+    double number = MADI_NUM_TO_DOUBLE(self), shift = pow(10, decimals), shifted = number * shift;
 
     if (fabs(shifted) < 1LL << 53)
         number = round(shifted) / shift;
@@ -295,7 +296,7 @@ static void to_str_num_num_num(madi_obj_t *self, madi_scope_t *local) {
     // The largest number has 309 digits, and then there's the sign, the dot and the end
     char cstr[2 * MOST + 312];
     int length = snprintf(cstr, sizeof(cstr), "%*.*f", width, decimals, number);
-    RETURN(madi_str_new_from_data(VM, cstr, length));
+    MADI_RETURN(madi_str_new_from_data(MADI_VM, cstr, length));
 }
 
 void madi_num_lib_init(madi_vm_t *vm) {

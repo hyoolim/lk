@@ -17,8 +17,8 @@ void madi_err_lib_init(madi_vm_t *vm) {
 madi_obj_t *madi_err_new(madi_vm_t *vm, madi_obj_t *parent, const char *message) {
     madi_obj_t *self = madi_obj_alloc(parent);
 
-    if (vm->currinstr != NULL)
-        madi_obj_set_slot_by_cstr(self, "instr", NULL, MADI_OBJ(vm->currinstr));
+    if (vm->current_instr != NULL)
+        madi_obj_set_slot_by_cstr(self, "instr", NULL, MADI_OBJ(vm->current_instr));
 
     if (message != NULL)
         madi_obj_set_slot_by_cstr(self, "message", NULL, MADI_OBJ(madi_str_new_from_cstr(vm, message)));

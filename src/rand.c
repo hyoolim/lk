@@ -17,28 +17,28 @@ static void alloc_rand(madi_obj_t *self, madi_obj_t *parent) {
 
     gettimeofday(&tv, 0);
     seed = (int)(tv.tv_sec ^ tv.tv_usec ^ n++);
-    MADI_RANDOM(self)->seed = madi_num_new_from_int(MADI_VM(self), seed);
-    init_genrand(MADI_RANDOM(self), seed);
+    MADI_RAND(self)->seed = madi_num_new_from_int(MADI_VM_OF(self), seed);
+    init_genrand(MADI_RAND(self), seed);
 }
 
-static MADI_OBJ_DEFMARKFUNC(mark_rand) {
-    mark(MADI_OBJ(MADI_RANDOM(self)->seed));
+static MADI_OBJ_DEF_MARK_FUNC(mark_rand) {
+    mark(MADI_OBJ(MADI_RAND(self)->seed));
 }
 
 static void init_rand_num(madi_obj_t *self, madi_scope_t *local) {
-    madi_num_t *seed = MADI_NUMBER(ARG(0));
+    madi_num_t *seed = MADI_NUM(MADI_ARG(0));
 
-    MADI_RANDOM(self)->seed = seed;
-    init_genrand(MADI_RANDOM(self), (unsigned long)seed->data.i);
-    RETURN(self);
+    MADI_RAND(self)->seed = seed;
+    init_genrand(MADI_RAND(self), (unsigned long)seed->data.i);
+    MADI_RETURN(self);
 }
 
 static void nextFloat_rand(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new_from_double(VM, genrand_real1(MADI_RANDOM(self))));
+    MADI_RETURN(madi_num_new_from_double(MADI_VM, genrand_real1(MADI_RAND(self))));
 }
 
 static void nextInteger_rand(madi_obj_t *self, madi_scope_t *local) {
-    RETURN(madi_num_new_from_int(VM, (int)genrand_int32(MADI_RANDOM(self))));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, (int)genrand_int32(MADI_RAND(self))));
 }
 
 void madi_rand_ext_init(madi_vm_t *vm) {
@@ -99,7 +99,7 @@ void madi_rand_ext_init(madi_vm_t *vm) {
 */
 
 // Period parameters
-#define N MADI_RANDOM_N
+#define N MADI_RAND_N
 #define M 397
 #define MATRIX_A 0x9908b0dfUL   // constant vec a
 #define UPPER_MASK 0x80000000UL // most significant w-r bits

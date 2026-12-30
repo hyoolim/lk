@@ -179,7 +179,7 @@ TEST broken_text_keeps_its_bytes(void) {
         // Reading it in parts gives all of it, and never more characters than asked for
         FILE *file = tmpfile();
         ASSERT(file != NULL);
-        vec_print_tostream(text, file);
+        vec_print_to_stream(text, file);
         rewind(file);
         vec_clear(again);
 

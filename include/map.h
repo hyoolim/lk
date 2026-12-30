@@ -26,7 +26,7 @@ madi_map_t *madi_map_new(madi_vm_t *vm);
 // update
 void madi_map_clear(madi_map_t *self);
 void madi_map_set(madi_map_t *self, madi_obj_t *k, madi_obj_t *v);
-void madi_map_set_obj_obj(madi_map_t *self, madi_obj_t *key, madi_obj_t *value);
+void madi_map_set_checked(madi_map_t *self, madi_obj_t *key, madi_obj_t *value);
 madi_obj_t *madi_map_remove(madi_map_t *self, madi_obj_t *key);
 
 // info

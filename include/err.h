@@ -1,5 +1,5 @@
-#ifndef MADI_ERROR_H
-#define MADI_ERROR_H
+#ifndef MADI_ERR_H
+#define MADI_ERR_H
 #include "types.h"
 
 // init

@@ -1,6 +1,10 @@
 # What can be Nil. What was declared with ? can be, so using it as if it can't
-# is wrong until something in front of it has looked. It's a part of
-# Check.madi.
+# is wrong until something in front of it has looked. It's a part of Check.madi.
+#
+# After a mistake the value counts as looked at, since the program only gets
+# further if it wasn't Nil. So what's reported and what's known can't be apart
+# here, but only report_nil does both. The rest either answers a question or
+# keeps track of what was looked at.
 
 nil_name? := { name | has(program.nil_names, name) }
 
@@ -90,11 +94,6 @@ declared_nil? := { c, place, steps |
     }
     args.nil? && d.values.size == 1 && declared_nil?(d.values.at(0).at(0), d.values.at(0).at(1), steps + 1)
 }
-report_nil := { c, line, message |
-    report(line, name_of_value(c) ++ ' can be Nil, ' ++ message)
-    remember(c)
-}
-
 # A block can have variables with the same names as outside. One that
 # runs later finds what's in there by then
 entering := { c, later? |
@@ -105,24 +104,6 @@ entering := { c, later? |
                 root := t.before('.').before('(')
                 f := if(root != '') { find(c.place, root) }
                 f.nil? ? False ! { f.kind == 'def' && f.def.changed? }
-            }
-        }
-    }
-}
-
-# An argument that can be Nil, but none of the cases takes that
-check_nil_args := { name, cases, args, place, line |
-    args.each { i, arg |
-        if(can_be_nil?(arg, place)) {
-            tried := args.clone
-            tried.set!(i, Nothing.new(line))
-            problems := cases.map { k | problem_with(k, name, tried, place) }
-            if(!problems.any? { p | p.nil? }) {
-                shown := name_of_value(arg)
-                report(line, cases.size == 1 ? { problems.at(0).replace(', not Nil', '') ++ ', but ' ++ shown ++ ' can be Nil' } ! {
-                    name ++ ' has no case for Nil, which ' ++ shown ++ ' can be'
-                })
-                remember(arg)
             }
         }
     }
@@ -239,21 +220,53 @@ look_sides := { sides, args, place, look_one |
     program.checked = ends.size == 0 ? before ! { ends.offset(1).reduce(ends.at(0)) { all, one | all.keep { t | one.has?(t) } } }
 }
 
-# Whether a value that can be Nil goes somewhere that doesn't take it
+# Using it again after this isn't another mistake
+report_nil := { c, line, message |
+    report(line, message)
+    remember(c)
+}
+
+# What's wrong with a value that goes somewhere Nil doesn't, or Nil
 nil_misfit := { value, place, type_code, type_place |
     if(!can_be_nil?(value, place)) { return(Nil) }
     problem := misfit(Nothing.new(value.line), place, type_code, type_place)
-    if(problem.nil?) { return(Nil) }
-    remember(value)
-    problem.replace(', not Nil', '') ++ ', but ' ++ name_of_value(value) ++ ' can be Nil'
+    problem.nil? ? Nil ! { but_nil(problem, value) }
 }
-misfit_or_nil := {
+but_nil := { problem, value | problem.replace(', not Nil', '') ++ ', but ' ++ name_of_value(value) ++ ' can be Nil' }
+
+# Reports a value that doesn't fit the type, or that can be Nil when the type
+# can't. The block makes the message out of what's wrong
+check_fit := {
     value
     place
     type_code
     type_place
     maybe?
+    line
+    message
     ---
     problem := misfit(value, place, type_code, type_place, maybe?)
-    problem.nil? && !maybe? && program.round > 1 ? { nil_misfit(value, place, type_code, type_place) } ! problem
+    if(!problem.nil?) {
+        report(line, message(problem))
+    } else if(!maybe? && program.round > 1) {
+        problem = nil_misfit(value, place, type_code, type_place)
+        if(!problem.nil?) { report_nil(value, line, message(problem)) }
+    }
+}
+
+# What's wrong if one of the arguments is Nil, or Nil if a case takes that
+nil_arg_problem := { name, cases, args, i, place, line |
+    tried := args.clone
+    tried.set!(i, Nothing.new(line))
+    problems := cases.map { k | problem_with(k, name, tried, place) }
+    if(problems.any? { p | p.nil? }) { return(Nil) }
+    cases.size == 1 ? { but_nil(problems.at(0), args.at(i)) } ! {
+        name ++ ' has no case for Nil, which ' ++ name_of_value(args.at(i)) ++ ' can be'
+    }
+}
+check_nil_args := { name, cases, args, place, line |
+    args.each { i, arg |
+        problem := can_be_nil?(arg, place) ? { nil_arg_problem(name, cases, args, i, place, line) } ! Nil
+        if(!problem.nil?) { report_nil(arg, line, problem) }
+    }
 }

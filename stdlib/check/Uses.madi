@@ -89,8 +89,7 @@ check_given := { c, value, place |
         }
         return(Nil)
     }
-    problem := misfit_or_nil(value, place, c.gives, c.place.parent, False)
-    if(!problem.nil?) { report(value.line, name_of_code(c) ++ ' must give ' ++ problem) }
+    check_fit(value, place, c.gives, c.place.parent, False, value.line) { problem | name_of_code(c) ++ ' must give ' ++ problem }
 }
 
 # A return in a block leaves the function that has a name, so one in
@@ -227,8 +226,7 @@ look_define := { c, place, at |
 # Whether a value is one that the variable or field can have
 check_value := { value, type_code, place, what, line |
     if(program.round == 1) { return(Nil) }
-    problem := misfit_or_nil(value, place, type_code, place, False)
-    if(!problem.nil?) { report(line, what ++ ' must be ' ++ problem) }
+    check_fit(value, place, type_code, place, False, line) { problem | what ++ ' must be ' ++ problem }
 }
 
 # Whether a name with ? gets something that's neither True nor False
@@ -394,7 +392,7 @@ check_condition := { c, on, place |
 }
 check_boolean := { code, type, where, hint, line, place |
     if(type.nil?) {
-        if(can_be_nil?(code, place)) { report_nil(code, line, "and what's " ++ where ++ ' must be True or False' ++ hint) }
+        if(can_be_nil?(code, place)) { report_nil(code, line, name_of_value(code) ++ " can be Nil, and what's " ++ where ++ ' must be True or False' ++ hint) }
         return(Nil)
     }
     what := Nil
@@ -418,7 +416,7 @@ look_change := { c, on, place |
     check_question(name, value, place, c.line)
     if(on.nil?) {
         if(c.name == '=') { check_changeable(name, c.line) }
-        if(can_be_nil?(c.on, place)) { report_nil(c.on, c.line, 'which has no ' ++ name) }
+        if(can_be_nil?(c.on, place)) { report_nil(c.on, c.line, name_of_value(c.on) ++ ' can be Nil, which has no ' ++ name) }
         return(Nil)
     }
     if(on.kind == 'record') {
@@ -430,8 +428,9 @@ look_change := { c, on, place |
                 report(c.line, name_of(on.of) ++ ' only sees ' ++ name ++ '. To change it, the view needs changes(' ++ field.path ++ ')')
                 return(Nil)
             }
-            problem := misfit_or_nil(value, place, field.type, field._retrieve('place') ||| on.of.place, field.maybe?)
-            if(!problem.nil?) { report(c.line, name ++ ' of ' ++ name_of(on.of) ++ ' must be ' ++ problem) }
+            check_fit(value, place, field.type, field._retrieve('place') ||| on.of.place, field.maybe?, c.line) { problem |
+                name ++ ' of ' ++ name_of(on.of) ++ ' must be ' ++ problem
+            }
         }
         return(Nil)
     }
@@ -476,9 +475,9 @@ check_member := { c, on, name, place |
         if(program.slots.has?(name) || !can_be_nil?(c.on, place)) { return(Nil) }
         sign := step?(name) ? { name.limit(name.size - 1) } ! name
         if(has(numbers_only, sign) && !c.args.nil?) {
-            report_nil(c.on, c.line, 'and ' ++ sign ++ ' is for numbers')
+            report_nil(c.on, c.line, name_of_value(c.on) ++ ' can be Nil, and ' ++ sign ++ ' is for numbers')
         } else if(!has_slot?(Nil, name)) {
-            report_nil(c.on, c.line, 'which has no ' ++ name)
+            report_nil(c.on, c.line, name_of_value(c.on) ++ ' can be Nil, which has no ' ++ name)
         }
         return(Nil)
     }
@@ -490,10 +489,7 @@ check_member := { c, on, name, place |
         if(count_of(c.args) == 1) {
             if(can_be_nil?(c.args.at(0), place)) {
                 problem = operator_problem(WithNil.new(c.line), on, name, place)
-                if(!problem.nil?) {
-                    report(c.line, problem.replace(', not Nil', '') ++ ', but ' ++ name_of_value(c.args.at(0)) ++ ' can be Nil')
-                    remember(c.args.at(0))
-                }
+                if(!problem.nil?) { report_nil(c.args.at(0), c.line, but_nil(problem, c.args.at(0))) }
             }
         }
         if(has_slot?(on.of, name) || (shape?(on.of) ? { on.of._fields.has?(name) } ! False)) {
@@ -560,8 +556,9 @@ look_fields := { c, shape, own?, place, at, new? |
             given.set!(name, s.args.at(1))
             if(own?) {
                 field := fields.at(name)
-                problem := misfit_or_nil(s.args.at(1), block.place, field.type, shape.place, field.maybe?)
-                if(!problem.nil?) { report(s.line, name ++ ' of ' ++ title ++ ' must be ' ++ problem) }
+                check_fit(s.args.at(1), block.place, field.type, shape.place, field.maybe?, s.line) { problem |
+                    name ++ ' of ' ++ title ++ ' must be ' ++ problem
+                }
             }
         } else {
             names := fields.keys

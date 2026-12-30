@@ -232,8 +232,9 @@ follow_fields := { shape, block |
         if(field.nil?) { program.ended? = True; return(Nil) }
         follow(s.args.at(1), block.place)
         if(program.ended? || program.caught.size > 0) { return(Nil) }
-        problem := misfit_or_nil(s.args.at(1), block.place, field.type, shape.place, field.maybe?)
-        if(!problem.nil?) { report(s.line, field.name ++ ' of ' ++ name_of(shape) ++ ' must be ' ++ problem) }
+        check_fit(s.args.at(1), block.place, field.type, shape.place, field.maybe?, s.line) { problem |
+            field.name ++ ' of ' ++ name_of(shape) ++ ' must be ' ++ problem
+        }
     }
 }
 follow_dot := { c, place |

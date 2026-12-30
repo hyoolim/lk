@@ -15,7 +15,7 @@
 | `src/rt/` | Parts that know nothing about Madi: hash tables, arrays, numbers, character sets and memory |
 | `stdlib/` | The part of the library that's written in Madi. `init.madi` is loaded first |
 | `stdlib/check/` | `madi check`, which is a module. `check.madi` says what's in each file |
-| `stdlib/commands/` | The programs behind `madi check`, `madi record` and `madi replay` |
+| `stdlib/commands/` | The programs behind `madi check`, `madi record`, `madi test` and the others |
 | `playground/` | See [Playground](playground.md) |
 | `examples/` | Programs that can be recorded, each with a recording |
 | `extra/` | More example programs and an example extension |
@@ -111,7 +111,7 @@ build/debug/madi -l stdlib tests/lang/list.madi
 | --- | --- |
 | `tests/lang/` | The language and library, in Madi |
 | `tests/unit/` | `src/rt/`, in C |
-| `tests/commands/` | `madi check`, `madi record` and `madi replay` |
+| `tests/commands/` | `madi check`, `madi record`, `madi test` and the others |
 | `tests/steps/` | Random programs that run in both ways that Madi has, which have to do the same. See `make steps` |
 | `tests/web/` | Web requests, with a small server in Python on the same computer |
 | `tests/playground/` | The Madi side of the playground |

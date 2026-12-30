@@ -338,7 +338,7 @@ pretend := { | fetch := { address | { | body := '4'; SCOPE }() }; SCOPE }()
 shop := use('shop') { Web = pretend }     # For a test
 ```
 
-`madi app/` runs a folder with a `main.madi` as one program. `shop/prices_test.madi` is a program that also sees the private names of `shop`. `HERE` is the folder of the file.
+`madi app/` runs a folder with a `main.madi` as one program. `shop/prices_test.madi` is a program that also sees the private names of `shop`, and fails with `raise`. `madi test` runs all tests in this folder and the ones inside. `HERE` is the folder of the file.
 
 Before you rewrite a module that's in use, `madi record --module shop program.madi` saves every call and answer of it to `shop.gibo`. Afterwards `madi compare shop.gibo` does the same calls with the changed one, prints each difference such as `price('tea')  4  →  4.5`, and ends with exit status 1 if there are any.
 

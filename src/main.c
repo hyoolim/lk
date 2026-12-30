@@ -19,6 +19,9 @@ int main(int argc, const char **argv) {
     madi_obj_set_by_cstr(MADI_OBJ(vm->t_dl), "paths", MADI_OBJ(libpaths));
     vec_ptr_insert(MADI_SEQ_DATA(libpaths), 0, madi_str_new_from_cstr(vm, MADI_INSTALL_PATH "/lib/madi"));
 
+    // For madi test, which starts this again for each test
+    madi_obj_set_by_cstr(MADI_OBJ(vm->t_dl), "program", MADI_OBJ(madi_str_new_from_cstr(vm, argv[0])));
+
     // Extensions are next to the executable until they're installed. A name without a path was found in PATH
     const char *slash = strrchr(argv[0], '/');
 
@@ -63,7 +66,7 @@ int main(int argc, const char **argv) {
     }
 
     // Commands are scripts in the standard library. Use ./record to run a file with the same name
-    const char *commands[] = {"check", "compare", "format", "guide", "record", "replay", "try"}, *command = NULL;
+    const char *commands[] = {"check", "compare", "format", "guide", "record", "replay", "test", "try"}, *command = NULL;
 
     for (size_t c = 0; c < sizeof(commands) / sizeof(commands[0]); c++) {
         if (strcmp(argv[i], commands[c]) == 0)

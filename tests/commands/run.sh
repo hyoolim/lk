@@ -466,6 +466,36 @@ has 'script file is required' err
 name='no directory after -l'
 has '-l requires an argument' err
 
+# All tests in a folder, each as a program of its own
+mkdir -p tested/_tax tested/.old "tested/it's"
+echo 'rate := { | 2 }' >tested/_tax/rate.madi
+echo 'if(rate() != 2) { raise("no") }; readLine; writeLine("quiet")' >tested/_tax/rate_test.madi
+echo 'raise("hidden")' >tested/.old/a_test.madi
+echo 'writeLine("fine")' >"tested/it's/a_test.madi"
+ln -s .. tested/_tax/up
+check 'all tests pass' 0 test tested
+[ "$(cat out)" = "ok      tested/_tax/rate_test.madi
+ok      tested/it's/a_test.madi
+All 2 tests passed" ] || fail 'all tests pass: printed something else'
+rm tested/_tax/up
+echo 'writeLine("before"); raise("Too much")' >tested/b_test.madi
+echo 'VirtualMachine.exit(3)' >tested/c_test.madi
+check 'a test fails' 1 test tested/
+has 'failed  tested/b_test.madi' out
+has '    before' out
+has 'Too much' out
+has '    It failed with status 3' out
+has '2 of 4 tests failed' out
+check 'one test' 0 test tested/_tax/rate_test.madi
+has 'It passed' out
+(cd tested/_tax && "$madi" -l "$lib" test) >out 2>err || fail 'tests in this folder'
+grep -qx 'ok      rate_test.madi' out || fail 'tests in this folder: printed something else'
+check 'no tests' 1 test tested/.old/..x
+has 'There is no tested/.old/..x' err
+mkdir empty
+check 'an empty folder' 1 test empty
+has 'There are no tests in empty' err
+
 # The plain report shows the code itself
 printf 'x := [1, 0cb, "c", { y | y.do(2) }] # note\nx.zork(1, [2.5])@at\n' >plain.madi
 "$madi" plain.madi >out 2>err && fail 'plain report'

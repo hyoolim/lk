@@ -733,6 +733,16 @@ $ madi shop/prices_test.madi
 Prices are fine
 ```
 
+`madi test` runs all tests in a folder and in the folders in there, or in the one that you're in if you name none:
+
+```console
+$ madi test shop/
+ok      shop/prices_test.madi
+It passed
+```
+
+Each test is a program of its own, so one that fails doesn't stop the others. What it printed is only shown if it failed, and then `madi test` ends with exit status 1.
+
 To see what a new version of a module does differently, without writing a test, [record what it goes through](record-and-replay.md#one-module).
 
 ### What a file may use

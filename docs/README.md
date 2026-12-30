@@ -12,6 +12,7 @@ These pages describe Madi as it works today. The results shown in the examples w
 | [Standard library](library.md) | Every built-in type and its methods |
 | [Small languages](languages.md) | Making a language with its own words, rules and errors |
 | [Finding mistakes](check.md) | `madi check`, which reports mistakes without running the program |
+| [Tests](language.md#tests) | `madi test`, which runs all tests in a folder |
 | [Trying at random](try.md) | `madi try`, which looks for clicks, replies and values that break a rule |
 | [Formatting](format.md) | `madi format`, which writes code in one style |
 | [HTML](html.md) | Making pages that are checked against the HTML standard, and adding elements of your own |

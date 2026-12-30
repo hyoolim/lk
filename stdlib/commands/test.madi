@@ -1,0 +1,58 @@
+# Runs all tests in the folders, and in the folders in there. Each one is a program of its own,
+# so one that fails or ends early doesn't stop the others
+quote := { text : String -> String | "'" ++ text.replace("'", "'\\''") ++ "'" }
+
+# Links can lead back to a folder that was there already
+seen := Map.new
+tests_in := { path : String -> List |
+    real := File._real(path)
+    if(seen.has?(real)) { return([]) }
+    seen.set!(real, True)
+    if(!File.new(path).directory?) { return([path]) }
+    prefix := path == '.' ? '' ! { path.endsWith('/') ? path ! { path ++ '/' } }
+    tests := []
+    Directory.new(path)._names.sort.each { name |
+        inside := prefix ++ name
+        if(!name.startsWith('.') && (name.endsWith('_test.madi') || (File.new(inside).directory?))) {
+            tests ++= tests_in(inside)
+        }
+    }
+    tests
+}
+
+# What it printed, and Nil or what went wrong. There's nobody to answer questions
+run := { test : String -> List |
+    libraries := DynamicLibrary.paths.reverse.map { p | '-l ' ++ quote(p) ++ ' ' } .join
+
+    # A name that starts with a - would be an option
+    file := test.startsWith('-') ? { './' ++ test } ! test
+    pipe := Pipe.new(quote(DynamicLibrary.program) ++ ' ' ++ libraries ++ quote(file) ++ ' 2>&1 </dev/null')
+    pipe.open('r')
+    printed := pipe.readAll
+    problem := { | rescue { e | e.message }; pipe.close!; Nil }()
+    [printed, problem]
+}
+
+if(args.any? { a | a.startsWith('-') }) { Replay.stop('Usage: madi test [folder or file ...]') }
+paths := args.size == 0 ? { ['.'] } ! args
+paths.each { path | if(!File.new(path).exists?) { Replay.stop('There is no ' ++ path) } }
+tests := []
+paths.each { path | tests ++= tests_in(path) }
+if(tests.size == 0) { Replay.stop('There are no tests in ' ++ paths.join(', ') ++ '. Their names end with _test.madi') }
+
+failed := 0
+tests.each { test |
+    result := run(test)
+    problem := result.at(1)
+    writeLine(problem.nil? ? 'ok      ' ! 'failed  ', test)
+    if(!problem.nil?) {
+        failed += 1
+        text := result.at(0).trimRight
+        if(text == '') { text = problem.replace('The command of the pipe', 'It') }
+        (text % "\n").each { line | writeLine('    ', line) }
+    }
+    STDOUT.flush!
+}
+many := tests.size == 1 ? '1 test' ! { tests.size.toString ++ ' tests' }
+writeLine(failed == 0 ? { tests.size == 1 ? 'It passed' ! { 'All ' ++ many ++ ' passed' } } ! { "{failed} of {many} failed" })
+if(failed > 0) { VirtualMachine.exit(1) }

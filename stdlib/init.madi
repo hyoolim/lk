@@ -1790,6 +1790,9 @@ way_to := { from, to |
 # The folder that runs as a program, or Nil
 program_folder := Nil
 
+# The module of the test that runs, which can be a private one
+tested_module := Nil
+
 # Whether two maps have the same things. Numbers are new ones each time
 same_things? := { a, b |
     a.size == b.size && a.keys.all? { k |
@@ -1864,7 +1867,7 @@ new_load := {
         name := last_part(path)
         key := real_path(path)
         owner := Madi._private_to(key, real_path(folder_of(caller.file ||| '')))
-        if(!owner.nil?) { fail(name, ' is private to ', last_part(owner)) }
+        if(!owner.nil? && (key != tested_module)) { fail(name, ' is private to ', last_part(owner)) }
 
         if(!outside.nil?) {
             if(!watcher.part?(key)) { return(outside(caller, asked_path, instead, { | load_from(caller, path, instead, name, key, files) })) }
@@ -2019,7 +2022,8 @@ Global._run_as := { kind : String, path : String |
         VirtualMachine.exit(1)
     }
     if(!main? && (files_in(folder).size > 0)) {
-        _load(path, Global, Global.use(real_path(folder)))
+        tested_module = real_path(folder)
+        _load(path, Global, Global.use(tested_module))
         return(Nil)
     }
     program_folder = real_path(folder)

@@ -32,6 +32,47 @@ there? := \{ path | File.new(path).exists? }
     .test('nor what is around the call', error { require(file('c.madi', 'secret')) }, 'Unknown word secret')
     .test('nor SELF', require(file('d.madi', 'f := { | SELF }')).f, Nil)
     .test('nor its caller', require(file('e.madi', 'needs(Mirror); f := { | [Mirror.of(SCOPE).caller, Mirror.of(SCOPE).parent.parent.parent] }')).f, [Nil, Nil])
+
+    # Mirror has to be asked for, and even then it only reaches the file itself
+    .test('no Mirror without asking', error { require(file('u.madi', 'f := { | Mirror.of(SCOPE).caller }')).f },
+        'Unknown word Mirror. If u.madi may use it, start that with needs(Mirror)')
+    double := "double! := \{ name | there := Mirror.of(SCOPE).caller; there.set(name, there.get(name) * 2) }"
+    mirrors := file('v.madi', "needs(Mirror)
+{double}
+caller := \{ | Mirror.of(SCOPE).caller }
+own := \{ | total := 21; double!('total'); total }
+names := \{ scope | Mirror.of(scope).names }
+around := \{ scope | m := Mirror.of(scope); [m.parent, m.caller, m.function, m.receiver, m.line, m.scope] }
+of_function := \{ f | [Mirror.home(f), Mirror.bound(f)] }
+swap := \{ scope | Mirror.of(scope).swap(SCOPE) }
+put := \{ scope | Mirror.of(scope).put('total', 5) }
+freeze := \{ scope | Mirror.of(scope).freeze }
+move := \{ scope | Mirror.of(scope).parent = SCOPE }
+body := \{ block | Mirror.body(block) }
+inside := \{ block | Mirror.in(block, SCOPE) }
+card := \{ block | words := \{ | padding := 16; SCOPE }(); Mirror.with(block, words); words.padding }
+own_card := \{ | roomy := 24; card \{ padding = roomy } }
+")
+    m := require(mirrors)
+    total := 4
+    .test('it changes its own callers', m.own, 42)
+    .test('not the ones outside', [m.caller, error { m.double!('total') }, total], [Nil, 'Nil has no get', 4])
+    given := { | total := 1; SCOPE }()
+    .test('a given scope shows its variables', m.names(given), ['total'])
+    .test('but nothing around it', m.around(given), [Nil, Nil, Nil, Nil, Nil, Nil])
+    .test('nor around a function', m.of_function({ | total }), [Nil, Nil])
+    outside := 'Cannot change how a scope outside of this world works'
+    .test('nor can it change how that works', [error { m.swap(given) }, error { m.put(given) }, error { m.freeze(given) }, error { m.move(given) }],
+        [outside, outside, outside, outside])
+    not_moved := 'Mirror cannot move a function from outside of this file. For that, load the file with include instead of require, or use Language'
+    .test('nor move a block', [error { m.card { padding = total } }, error { m.inside { total } }, error { m.body { total } }], [not_moved, not_moved, not_moved])
+    .test('it can move its own', m.own_card, 24)
+    .test('included files can move any', { | include(mirrors); card { padding = 9 } }(), 9)
+    menu := require(file('w.madi', "needs(Language)
+Menu := Language.new \{ menu := word \{ has(some(dish)) }; dish := word \{ name : String | price : Number } }
+read := \{ block | Menu.tree(block) }
+"))
+    .test('small languages work through Language', menu.read { dish('Soup') { price = total } } .all('dish').at(0).price, 4)
     CSS
     .test('libraries can still be loaded', 5.percent.nil?, False)
     .test('functions can be asked for', require(file('f.madi', 'needs(random, sleep); f := { | sleep(0); random(1) }')).f, 0)

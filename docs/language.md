@@ -685,7 +685,7 @@ quiet := Core.with { .writeLine := { args... | Nil } }
 ```
 
 - **A file can only pass on what it has.** If `shop.madi` loads `net.madi`, and that needs `Web`, then `shop.madi` has to ask for `Web` too. `net.madi` gets the same `Web` as `shop.madi`, also a pretend one.
-- **It sees nothing of who loaded it.** Pass it what it needs, as in `shop.open(prices)`.
+- **It sees nothing of who loaded it,** also with [`needs(Mirror)`](scopes.md#which-files-can-use-it). Pass it what it needs, as in `shop.open(prices)`.
 - **It can't change what others use too,** such as adding a method to `List`. The program can, and a file that it runs with `include`.
 - **What you hand it, it can use.** A function that writes a file still does that when `shop.madi` calls it, and [an object brings its type](scopes.md#sealed-worlds).
 

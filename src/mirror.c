@@ -414,7 +414,10 @@ static void check_function(lk_func_t *func, lk_scope_t *world, bool is_in_front)
 
     // Parsed code isn't in any scope yet, so it's in an empty world of its own
     if (home != NULL && home->world != world && (is_in_front || home->world == NULL || home->world != home))
-        lk_vm_raise_cstr(LK_VM(func), "Cannot move a function from outside of this world");
+        lk_vm_raise_cstr(LK_VM(func),
+                         world->is_file ? "Mirror cannot move a function from outside of this file. For that, load the "
+                                          "file with include instead of require, or use Language"
+                                        : "Cannot move a function from outside of this world");
 }
 
 static void move_in_mirror_f_scope(lk_obj_t *self, lk_scope_t *local) {

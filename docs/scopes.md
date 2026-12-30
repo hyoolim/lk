@@ -101,6 +101,16 @@ double!('total')
 total               # => 42
 ```
 
+### Which files can use it
+
+Nobody has to look for functions like `double!` in a file that they load with `require`:
+
+- **The file has to ask**, with [`needs(Mirror)`](language.md#what-a-file-may-use). Without that, it has no `Mirror` at all.
+- **It still only reaches itself.** For a call from outside of the file, `caller` is `Nil`. It can use the variables of a scope that it's given, as it can without `Mirror`, but not see where that scope is from, swap its variables or freeze it.
+- **It can't move blocks from outside**, since it could then give the names in them another meaning. So `Mirror.with(body, words)` only works for blocks of the same file.
+
+The program that you start gets everything, and so do the files that it runs with `include`. To keep a small language in a file of its own, make it with [`Language`](languages.md), which also works with `require`, or load the file with `include`.
+
 ## Running blocks in other scopes
 
 `Mirror.with(block, scope)` runs a block with the names in the scope in front of everything the block already sees. A small language of your own can start like this. For one that also checks what's written in it, see [Small languages](languages.md):

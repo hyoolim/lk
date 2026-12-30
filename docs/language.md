@@ -82,7 +82,7 @@ Limit := 10
 Limit = 11          # Error: Cannot assign to readonly slot Limit
 ```
 
-Names have letters, digits and `_`, and can end with `!`, `?` or `=`. By habit, `!` marks a method that changes its object, and `?` one that answers yes or no. So `list.sort` returns a sorted copy and `list.sort!` sorts the list itself.
+Names have letters, digits and `_`, and can end with `!`, `?` or `=`. `!` marks a method that changes its object, and `?` one that [answers yes or no and changes nothing](types.md#names-with-). So `list.sort` returns a sorted copy and `list.sort!` sorts the list itself.
 
 `SCOPE` and `SELF` are reserved.
 

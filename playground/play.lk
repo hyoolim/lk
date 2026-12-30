@@ -634,7 +634,7 @@ play := { kept, args |
         }
         counts := Map.new
         if(!alike?) { other.each { l | counts.set!(l, (counts.at(l) ||| 0) + 1) } }
-        there? := { i, l |
+        use_up! := { i, l |
             if(alike?) {
                 l == other.at(i)
             } else {
@@ -646,7 +646,7 @@ play := { kept, args |
         i := -1
         lines.map { l |
             i += 1
-            l.startsWith("text\t") && (l.size > 5) ? { there?(i, l) ? l ! { l ++ "\t" ++ how } } ! l
+            l.startsWith("text\t") && (l.size > 5) ? { use_up!(i, l) ? l ! { l ++ "\t" ++ how } } ! l
         }
     }
 

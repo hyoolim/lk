@@ -13,7 +13,7 @@ static void start(const char *code) {
 
     vec_ptr_insert(VEC(paths), 0, lk_str_new_from_cstr(vm, "/stdlib"));
     lk_object_set(LK_OBJ(vm->t_dl), "paths", LK_OBJ(paths));
-    lk_vm_eval_file(vm, "/stdlib/Init.lk", "");
+    lk_vm_eval_basics(vm, "/stdlib/Init.lk");
     lk_gc_resume(vm->gc);
     lk_vm_eval_str(vm, code);
 }

@@ -193,6 +193,7 @@ static void do_obj_f(lk_obj_t *self, lk_scope_t *local) {
     fr->returnto = local->returnto;
     fr->parent = lf->scope;
     fr->world = lf->scope->world;
+    lk_scope_stay_in(fr, lf->scope);
     lk_obj_add_ref(LK_OBJ(fr), self);
     VM->go_on = fr;
 }
@@ -231,6 +232,9 @@ static void as_obj_obj(lk_obj_t *self, lk_scope_t *local) {
     }
     if (self->o.slots != NULL)
         result->o.slots = lk_slots_retain(self->o.slots);
+
+    // Changing one of them changes both
+    result->o.made = self->o.made;
 
     RETURN(result);
 }
@@ -323,6 +327,7 @@ lk_obj_t *lk_obj_alloc_type(lk_obj_t *parent, size_t s) {
     tag->size = s;
     tag->type = self;
     self->o.vm = vm;
+    self->o.made = vm->moment;
     self->o.view = tag;
 
     if (tag->alloc_func != NULL)
@@ -340,6 +345,7 @@ static lk_obj_t *alloc_from(lk_obj_t *parent, lk_obj_t *source) {
     lk_obj_t *self = mem_alloc(parent->o.view->size);
 
     self->o.vm = vm;
+    self->o.made = vm->moment;
     self->o.view = parent->o.view;
 
     if (parent->o.view->alloc_func != NULL)
@@ -458,6 +464,27 @@ bool lk_obj_is_frozen(lk_obj_t *self) {
 void lk_obj_check_change(lk_obj_t *self) {
     if (lk_obj_is_frozen(self))
         lk_vm_raise_cstr(VM, "Cannot change something frozen");
+
+    lk_obj_check_reach(self, NULL);
+}
+
+// If the code that runs is part of a function whose name ends with ?, and this was already there when that was called
+bool lk_obj_is_out_of_reach(lk_obj_t *self) {
+    // There's no scope yet while the first types are made
+    return VM->currscope != NULL && self->o.made < VM->currscope->limit;
+}
+
+// The name is the one of the slot that changes, or NULL
+void lk_obj_check_reach(lk_obj_t *self, lk_str_t *name) {
+    if (!lk_obj_is_out_of_reach(self))
+        return;
+
+    if (name != NULL)
+        lk_vm_raise_cstr(
+            VM, "Cannot change %s here, since a function whose name ends with ? can only change what it made", name);
+
+    lk_vm_raise_cstr(
+        VM, "Cannot change something older here, since a function whose name ends with ? can only change what it made");
 }
 
 void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
@@ -509,6 +536,10 @@ struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_
     if (lk_obj_is_frozen(self))
         lk_vm_raise_cstr(
             VM, slot != NULL ? "Cannot change %s, which is frozen" : "Cannot define %s in something frozen", k);
+
+    // Something can get a name without being any different
+    if (k != LK_OBJ(VM->str_type))
+        lk_obj_check_reach(self, LK_STRING(k));
 
     if (slot == NULL) {
         uint32_t first = vec_str_get(VEC(k), 0);
@@ -618,6 +649,8 @@ lk_obj_t *lk_obj_assign(lk_obj_t *self, struct lk_slot *slot, lk_str_t *k, lk_ob
 
     if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY))
         lk_vm_raise_cstr(VM, "Cannot assign to readonly slot %s", k);
+
+    lk_obj_check_reach(self, k);
 
     if (v == NIL)
         check_nil(self, slot, k);

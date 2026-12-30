@@ -366,15 +366,19 @@ bool lk_func_is_link(lk_func_t *self) {
     return LK_OBJ_ISLFUNC(LK_OBJ(self));
 }
 
-// Returns the same function, but one that has to give True or False. Other names for the old one still have that
+// Returns the same function, but one that has to give True or False, and can only change what it made. Other names for
+// the old one still have that
 lk_func_t *lk_func_make_answer(lk_func_t *self) {
     lk_vm_t *vm = LK_VM(self);
     lk_obj_t *result = self->cf.result;
 
-    if (result == vm->t_bool || (result != NULL && (result == vm->t_true || result == vm->t_false)))
+    bool is_answer = result != NULL && (result == vm->t_bool || result == vm->t_true || result == vm->t_false);
+
+    // One in C doesn't change anything if it says that
+    if (is_answer && (LK_OBJ_ISCFUNC(LK_OBJ(self)) || CHKOPT(self->cf.opts, LK_FUNCOASKING)))
         return self;
 
-    if (result != NULL)
+    if (result != NULL && !is_answer)
         lk_vm_raise_cstr(vm,
                          "A name that ends with ? needs a function that gives a Boolean, not %s",
                          lk_check_describe_check(result));
@@ -397,7 +401,10 @@ lk_func_t *lk_func_make_answer(lk_func_t *self) {
         return answer;
     }
 
-    answer->cf.result = vm->t_bool;
+    if (!is_answer)
+        answer->cf.result = vm->t_bool;
+
+    SETOPT(answer->cf.opts, LK_FUNCOASKING);
 
     // It may only have been fast because it could give anything
     if (LK_OBJ_ISLFUNC(LK_OBJ(answer)))

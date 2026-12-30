@@ -95,6 +95,27 @@ is_open := False            # is_open is always True or False, so its name has t
 - A function that does something and says whether it worked ends with `!` instead, such as `skip!`.
 - Fields of a `type` and names with a big first letter can do without.
 
+### They change nothing
+
+Asking a question should be safe. So a function whose name ends with `?` can only change what it made itself:
+
+```link
+items := [3, 1]
+sorted? := { list | list.sort == list }       # Fine, since sort gives a new list
+empty_now? := { list | list.clear!; True }
+empty_now?(items)                             # Error: Cannot change something older here, since a function
+                                              #   whose name ends with ? can only change what it made
+```
+
+- Everything that was there before the call stays as it was: variables, lists, objects, records and the arguments. This is checked while the program runs, so it also goes for all functions that it calls, however far inside.
+- What it makes can change, such as its own variables, or a list that it fills and looks at.
+- A block belongs to the function that it's written in. In `list.any? { v | n += 1; v > 5 }`, `any?` may call the block, and the block changes `n` for whoever wrote it. With a name of its own, as in `ask?(@count_up)`, a function has to keep the promise of `ask?`.
+- Printing, random numbers and files aren't objects, so those are allowed. The library can also keep something for next time.
+- A function that saves its answer for next time changes something, so its name has to end with `!`, such as `look_up!`.
+- Two things get past it. A block that was kept earlier, such as in a list of handlers, can still change what its own code can. And while the function [waits](language.md#calls-that-go-on-by-themselves), it can change what other calls make in the meantime.
+
+A `!` at the end is weaker. `lk check` [reports](check.md#what-it-finds) a method that changes its own object without one, but nothing checks it while the program runs.
+
 ## Records
 
 `type` declares which fields something has. A default goes after `=`:

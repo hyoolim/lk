@@ -282,7 +282,7 @@ HTML.extend {
         .get := { name | .values.at(name) }
         .set_to? := { name, value | .has?(name) ? { .get(name).toString == value } ! False }
         .count := { tag | .counts.at(tag) ||| 0 }
-        .add := { node |
+        .add! := { node |
             .children.push!(node)
             .parts.push!(node)
             .counts.set!(node.tag, .count(node.tag) + 1)
@@ -1286,7 +1286,7 @@ HTML.extend {
                 close(node)
             }
             parent.opening = Nil
-            parent.add(node)
+            parent.add!(node)
             Nil
         }
         close := { node |
@@ -1339,7 +1339,7 @@ HTML.extend {
                     part.apart? = part.tag == 'template' || here.apart?
                     check_order(here, part.tag, part.tag)
                     check_place(part)
-                    here.add(part)
+                    here.add!(part)
                 }
             }
 

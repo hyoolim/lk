@@ -29,7 +29,7 @@ It ends with exit status 1 if there are mistakes, and 0 if there are none, so it
 
 ## What it finds
 
-The errors are the ones that running the program would give, in code that may only run much later. Only names without a `?` run fine as they are.
+Almost all of these are errors that running the program would give, in code that may only run much later. Only names without a `?` or `!` run fine as they are.
 
 | | For example |
 | --- | --- |
@@ -37,6 +37,7 @@ The errors are the ones that running the program would give, in code that may on
 | Syntax | Brackets that aren't closed, with the line where they were opened, and mistakes in the [values of a text](language.md#values-in-text) |
 | Names with `?` | A value that's [neither `True` nor `False`](types.md#names-with-), or a function that gives something else |
 | Names without `?` | A variable, an argument or a function that's [always `True` or `False`](types.md#names-with-) |
+| Names without `!` | A method that surely changes its own object, as in `.rename := { n \| .name = n }`. It works, but its name should be `rename!` |
 | Results | A function that gives something else than the [type after its `->`](types.md#results) |
 | Arguments | Too many or too few, a value that doesn't fit a declared type, or a wrong [word between blocks](language.md#words-between-blocks). Also a list with too few or too many items for `{ [name, sum] \| ... }` |
 | Records | A missing or misspelled field, or a value that doesn't fit |

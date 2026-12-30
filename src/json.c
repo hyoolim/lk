@@ -508,6 +508,7 @@ static lk_obj_t *call(struct converter *self, lk_obj_t *receiver, lk_obj_t *hook
     args->receiver = args->self = receiver;
     args->func = hook;
     args->parent = code->scope;
+    lk_scope_enter(args, code->scope, func);
     args->world = code->scope->world;
     lk_obj_add_ref(LK_OBJ(args), LK_OBJ(code->scope));
 

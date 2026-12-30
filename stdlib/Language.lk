@@ -244,7 +244,7 @@ Language.extend {
         }
 
         # Starts with everything that another word has
-        .take_from := { other |
+        .take_from! := { other |
             .args = other.args.clone
             other.settings.values.each { s | .settings.set!(s.name, Setting.new(SELF, s.name, s.kind, s.needed?, s.default)) }
             .amounts = other.amounts.clone
@@ -444,7 +444,7 @@ Language.extend {
         fill_word := { word |
             if(word.ready?) { return(Nil) }
             word.ready? = True
-            if(!word.base.nil?) { fill_word(word.base); word.take_from(word.base) }
+            if(!word.base.nil?) { fill_word(word.base); word.take_from!(word.base) }
             current = word
             word.blocks.each { b | read_word(word, b) }
             current = Nil

@@ -2,7 +2,7 @@ LibraryBuilder := Object.with {
     .init! := { path |
         .libDir := Directory.new(path)
     }
-    .build := {
+    .build! := {
 
         # set up
         .libDir.work!

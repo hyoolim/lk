@@ -1,7 +1,7 @@
 Toggle := Object.with {
     .init! := { start? : Boolean | .on? := start? }
     .value := { | .on? }
-    .activate := { | .on? = .on?.not?; SELF }
+    .activate! := { | .on? = .on?.not?; SELF }
 }
 NthToggle := Toggle.with {
     .init! := { start? : Boolean, maxCounter : Integer |
@@ -9,7 +9,7 @@ NthToggle := Toggle.with {
         .countMax := maxCounter
         .counter := 0
     }
-    .activate := { |
+    .activate! := { |
         .counter = .counter + 1
         .counter >= .countMax ? { .on? = .on?.not?; .counter = 0 }
         SELF
@@ -18,11 +18,11 @@ NthToggle := Toggle.with {
 
 n := 40000
 toggle := Toggle.new(True)
-1.to(5).each { i | writeLine(toggle.activate.value ? 'true' ! 'false') }
+1.to(5).each { i | writeLine(toggle.activate!.value ? 'true' ! 'false') }
 1.to(n).each { i | toggle = Toggle.new(True) }
 
 writeLine()
 
 ntoggle := NthToggle.new(True, 3)
-1.to(8).each { i | writeLine(ntoggle.activate.value ? 'true' ! 'false') }
+1.to(8).each { i | writeLine(ntoggle.activate!.value ? 'true' ! 'false') }
 1.to(n).each { i | ntoggle = NthToggle.new(True, 3) }

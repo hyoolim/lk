@@ -817,6 +817,7 @@ static lk_obj_t *get_value(lk_vm_t *vm, lk_lfunc_t *block, lk_instr_t *first) {
     frame->returnto = NULL;
     frame->parent = block->scope;
     frame->world = block->scope->world;
+    lk_scope_stay_in(frame, block->scope);
     lk_vm_do_eval_func(vm);
     return lk_scope_stack_peek(frame);
 }
@@ -846,6 +847,7 @@ static lk_obj_t *wait_for(lk_vm_t *vm, lk_lfunc_t *block, lk_task_t *on) {
     frame->returnto = NULL;
     frame->parent = block->scope;
     frame->world = block->scope->world;
+    lk_scope_stay_in(frame, block->scope);
     vm->eval_wait = on;
     lk_vm_do_eval_func(vm);
     return lk_scope_stack_peek(frame);
@@ -1044,6 +1046,8 @@ static void become_record_obj(lk_obj_t *self, lk_scope_t *local) {
 
     check_instance(self);
     check_instance(other);
+    lk_obj_check_reach(self, NULL);
+    lk_obj_check_reach(other, NULL);
     VM->lookup_version++;
     self->o.view = other->o.view;
     self->o.slots = other->o.slots;

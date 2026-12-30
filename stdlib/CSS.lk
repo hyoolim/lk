@@ -1278,11 +1278,11 @@ css.extend {
         .copy := { |
             other := Block.new(.mark, .wrap)
             other.element = .element
-            .names.each { n | other.set(n, .values.at(n)) }
+            .names.each { n | other.set!(n, .values.at(n)) }
             .inner.each { b | other.inner.push!(b.copy) }
             other
         }
-        .set := { name, text |
+        .set! := { name, text |
             if(.names.has?(name)) { .names = .names.reject(name) }
             .names.push!(name)
             .values.set!(name, text)
@@ -1373,7 +1373,7 @@ css.extend {
             }
             given.set!(name, True)
             longhands_of(name).each { l | if(here.names.has?(l)) { here.names = here.names.reject(l) } }
-            here.set(name, text)
+            here.set!(name, text)
             Nil
         }
 
@@ -1487,7 +1487,7 @@ css.extend {
         merge := { into, from |
             from.names.each { n |
                 longhands_of(n).each { l | if(into.names.has?(l)) { into.names = into.names.reject(l) } }
-                into.set(n, from.values.at(n))
+                into.set!(n, from.values.at(n))
             }
             from.inner.each { b |
                 found := into.inner.find { o | o.mark == b.mark && (o.wrap == b.wrap) }

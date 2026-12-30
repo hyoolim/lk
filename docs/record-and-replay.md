@@ -301,9 +301,9 @@ end 1798505322.508681
 
 | Line | Meaning |
 | --- | --- |
-| `gibo 5` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `.>` was `->` and took a `:=` before it too, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-), so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do |
+| `gibo 5` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `.>` was `->` and took a `:=` before it too, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do |
 | `program`, `seed` | The name of the program, and where its random numbers start |
-| `loose names` | Names with a `?` can have any value, like in a `gibo 3` |
+| `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3` |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
 | `code` | The program follows, indented by four spaces |

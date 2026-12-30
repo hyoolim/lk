@@ -78,7 +78,7 @@ int main(int argc, const char **argv) {
         vec_concat(VEC(init), VEC(vm->str_filesep));
         vec_concat(VEC(init), VEC(initfile));
         if (access(CSTRING(init), F_OK) == 0) {
-            lk_vm_eval_file(vm, vec_str_tocstr(VEC(init)), "");
+            lk_vm_eval_basics(vm, vec_str_tocstr(VEC(init)));
 
             if (command != NULL) {
                 script = lk_str_new_from_darray(vm, VEC(path));

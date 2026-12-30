@@ -150,6 +150,12 @@ static lk_scope_t *check_other(lk_obj_t *self, lk_obj_t *other) {
     return scope;
 }
 
+// Its variables are at least as old as the ones that it got
+static void keep_older(lk_scope_t *self, lk_scope_t *other) {
+    if (other->o.made < self->o.made)
+        self->o.made = other->o.made;
+}
+
 // Has this scope use the variables of the other one from here on. What was in it is gone
 static void share_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
     lk_slots_t *shared = lk_slots_retain(get_slots(check_other(self, ARG(0))));
@@ -160,6 +166,7 @@ static void share_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
         lk_slots_free(MIRROR->scope->o.slots);
 
     MIRROR->scope->o.slots = shared;
+    keep_older(MIRROR->scope, LK_SCOPE(ARG(0)));
     RETURN(self);
 }
 
@@ -169,6 +176,8 @@ static void swap_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
 
     VM->lookup_version++;
     lk_slots_swap(get_slots(MIRROR->scope), other);
+    keep_older(MIRROR->scope, LK_SCOPE(ARG(0)));
+    keep_older(LK_SCOPE(ARG(0)), MIRROR->scope);
     RETURN(self);
 }
 
@@ -277,6 +286,7 @@ static void assign_mirror_str_obj(lk_obj_t *self, lk_scope_t *local) {
 // Freezing is permanent and only covers the scope itself, not the values in it
 static void freeze_mirror(lk_obj_t *self, lk_scope_t *local) {
     check_visible(check_mirror(self), MIRROR->scope);
+    lk_obj_check_reach(LK_OBJ(MIRROR->scope), NULL);
     lk_obj_freeze(LK_OBJ(MIRROR->scope));
     RETURN(self);
 }
@@ -374,6 +384,8 @@ static lk_func_t *move_func(lk_func_t *func, lk_scope_t *scope, bool is_in_front
         front->receiver = LK_OBJ(front);
         front->parent = home;
         front->world = home->world;
+        front->o.made = scope->o.made;
+        lk_scope_stay_in(front, home);
 
         // So that return leaves the function that the code was written in
         front->self = home->self;

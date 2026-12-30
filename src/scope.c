@@ -61,6 +61,10 @@ static void DassignB_scope_str_obj(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void include(lk_obj_t *self, lk_str_t *file, const char *base) {
+    // A part of the library is loaded when something needs it for the first time, wherever that is
+    if (VM->currscope->origin != LK_ORIGIN_PROGRAM)
+        VM->currscope->limit = VM->currscope->promise = 0;
+
     lk_obj_check_change(self);
     lk_scope_t *fr = lk_vm_eval_file(VM, vec_str_tocstr(VEC(file)), base);
 
@@ -172,6 +176,49 @@ static void retry_scope(lk_obj_t *self, lk_scope_t *local) {
     SCOPE->type = LK_SCOPETYPE_RETRY;
     drop_unfinished(SCOPE, local);
     DONE;
+}
+
+// For code that can change the same things as the code around it
+void lk_scope_stay_in(lk_scope_t *self, lk_scope_t *home) {
+    self->limit = home->limit;
+    self->promise = home->promise;
+    self->origin = home->origin;
+}
+
+// From here on, this can only change what it makes itself
+void lk_scope_ask(lk_scope_t *self) {
+    self->limit = self->promise = self->o.made = ++LK_VM(self)->moment;
+}
+
+// Decides what a call can change. Until then the scope has what its caller can
+void lk_scope_enter(lk_scope_t *self, lk_scope_t *home, lk_func_t *func) {
+    // A block is part of the function that it's written in, whoever calls it
+    if (!CHKOPT(func->cf.opts, LK_FUNCOASSIGNED | LK_FUNCOASKING)) {
+        lk_scope_stay_in(self, home);
+        return;
+    }
+
+    self->origin = home->origin;
+
+    if (self->origin == LK_ORIGIN_LIBRARY)
+        self->limit = 0;
+
+    if (self->origin != LK_ORIGIN_PROGRAM)
+        return;
+
+    if (CHKOPT(func->cf.opts, LK_FUNCOASKING)) {
+        lk_scope_ask(self);
+
+        // The list for an argument like args... was made for this call
+        if (func->cf.rest != NULL) {
+            struct lk_slot *rest = lk_obj_getslot(LK_OBJ(self), LK_OBJ(func->cf.rest->name));
+
+            if (rest != NULL)
+                lk_obj_get_value_from_slot(LK_OBJ(self), rest)->o.made = LK_VM(self)->moment;
+        }
+    }
+
+    self->limit = self->promise;
 }
 
 // For a call that skipped it, see start_relay
@@ -433,6 +480,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
         vec_clear(&self->stack);
         clear_last_read(self);
         self->o.mark.id = 0;
+        self->o.made = vm->moment;
 
         if (self->o.slots != NULL) {
             lk_slots_clear(self->o.slots, vm);
@@ -453,6 +501,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     self->has_words = false;
     self->unbound = NULL;
     self->result = NULL;
+    lk_scope_stay_in(self, parent);
 
     // Until it's a call, this is only for arguments
     self->func = NULL;
@@ -609,6 +658,8 @@ bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *new) {
     // Constants can only gain overloads
     if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) && !LK_OBJ_ISFUNC(new))
         lk_vm_raise_cstr(vm, "Cannot assign to readonly slot %s", key);
+
+    lk_obj_check_reach(owner, LK_STRING(key));
 
     lk_obj_set_value_on_slot(owner, slot, new);
     return true;

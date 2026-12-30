@@ -122,6 +122,11 @@ on('show') \{ write(items.map \{ i | i.toString } .>join(' ')) }
     .test('a recording with other names with ?', again(loose), Nil)
     .test('its past with those', Replay.past(loose).with { now? = 7 } .printed, '141')
     .test('not in a new one', again(loose.replace('gibo 3', 'gibo 4')).has?('now? must be a Boolean, not 5'), True)
+    changing := "gibo 3\nprogram a.lk\nseed 1\ncode\n    n := 0\n    more? := \{ n += 1; True }\n    on('x') \{ more?(); write(n) }\nstart 1\nclick 2 x\n| 1\nend 3\n"
+    .test('one that changes something', again(changing), Nil)
+    .test('that is an error in a new one', again(changing.replace('gibo 3', 'gibo 5')).has?('Cannot change n here'), True)
+    printing := "gibo 5\nprogram a.lk\nseed 1\ncode\n    fine? := \{ write('a', random(5) < 9); True }\n    on('x') \{ fine?() }\nstart 1\nclick 2 x\n| aTrue\nend 3\n"
+    .test('printing is fine', again(printing), Nil)
     .test('saved again', Replay.header('a.lk', '1', 42, Nil, Replay.parse(loose).loose?).lines.at(3), 'loose names')
     .test('and read again', again(loose.replace('gibo 3', 'gibo 5').replace('seed 1', "seed 1\nloose names")), Nil)
 

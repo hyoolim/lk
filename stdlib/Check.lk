@@ -385,6 +385,9 @@ Check.extend {
         slot_values := Map.new
         methods := []
         extra_words := Map.new
+
+        # Methods whose names promise that they don't change their object
+        quiet_methods := []
         roots := []
         libraries := Map.new
 
@@ -581,6 +584,16 @@ Check.extend {
             slot_values.at(name).push!([value, place])
         }
 
+        # A hook such as _on_assign has the name that it needs
+        add_quiet_method := { name, value |
+            if(!(value.nil? || outside?)) {
+                last := name.at(-1)
+                if(value.kind == 'function' && name?(name) && (name.at(0) != 0c_) && (last != 0c!) && (last != 0c=)) {
+                    quiet_methods.push!([name, value, file])
+                }
+            }
+        }
+
         # Names that are only text in the program
         kind_of := { c | if(!c.nil?) { c.kind } }
         collect_names := { c, name, args |
@@ -617,6 +630,7 @@ Check.extend {
             if(c.kind != 'bare') {
                 add_slot(name, value)
                 add_slot_value(name, value, place)
+                add_quiet_method(name, value)
                 methods.push!([name, place, c.line, args.size == 3 || (c.name == ':') ? { args.at(1) } ! Nil, file])
                 if(c.kind == 'dot') {
                     if(c.on.kind == 'bare') {
@@ -658,7 +672,7 @@ Check.extend {
                 needs_answer(on.name, value)
             }
             if(on.kind == 'bare') { changes.push!([place, on.name, value, '+=']) }
-            if(on.kind == 'self' || (on.kind == 'dot')) { add_slot(on.name, value); add_slot_value(on.name, value, place) }
+            if(on.kind == 'self' || (on.kind == 'dot')) { add_slot(on.name, value); add_slot_value(on.name, value, place); add_quiet_method(on.name, value) }
         }
 
         # Finding names
@@ -2684,6 +2698,66 @@ Check.extend {
             }
         }
 
+        # What in a method changes its own object, or Nil. Only looks into
+        # blocks that surely have the same SELF
+        find_change := { list |
+            list.each { c |
+                found := change_in(c)
+                if(!found.nil?) { return(found) }
+            }
+            Nil
+        }
+        change_in := { c |
+            name := c.name
+            args := c.args
+            if(c.kind == 'number' || (c.kind == 'text') || (c.kind == 'character') || (c.kind == 'function')) { return(Nil) }
+            if(!c.on.nil?) {
+                found := change_in(c.on)
+                if(!found.nil?) { return(found) }
+            }
+            change? := if(name.nil?) {
+                False
+            } else if(c.kind == 'self') {
+                name == '=' || (name == ':=') || (changing?(name))
+            } else if(c.kind == 'dot') {
+                if(c.on.kind == 'self' && c.on.args.nil?) {
+                    step?(name) && (args.nil?.not?) || (changing?(name) && (field?(c.on.name)))
+                } else {
+                    False
+                }
+            } else {
+                False
+            }
+            if(change?) { return(c) }
+            if(args.nil?) { return(Nil) }
+            args.each { v |
+                found := if(v.kind != 'function') { change_in(v) } else if(runs_plain.has?(name ||| '')) { find_change(v.body) }
+                if(!found.nil?) { return(found) }
+            }
+            Nil
+        }
+        changing? := { name | name.size > 1 && (name.at(-1) == 0c!) && (name?(name)) }
+
+        # One like += or ++=
+        step? := { name | name.size > 1 && (name.at(-1) == 0c=) && (name?(name).not?) && (compares.has?(name).not?) && (name != '~=') && (name != ':=') }
+
+        # What a method gives can be new, but a field is part of the object
+        field? := { name |
+            values := (slots.at(name) ||| []).map { v | v.at(0) } .keep { v | v.nil?.not? }
+            values.size > 0 && (values.all? { v | v.kind != 'function' })
+        }
+        check_quiet_methods := { |
+            quiet_methods.each { [name, code, at] |
+                c := find_change(code.body)
+                if(!c.nil?) {
+                    file = at
+                    report(c.line, name.at(-1) == 0c? ? { name ++ ' changes its object, which it cannot do with a ? at the end of its name' } ! {
+                        name ++ ' changes its object, so its name has to end with !, as in ' ++ name ++ '!'
+                    })
+                }
+            }
+        }
+
         # Puts it all together
         outside? = True
         others.each { o |
@@ -2755,6 +2829,7 @@ Check.extend {
             }
         }
         check_names(all_places.offset(places_from))
+        check_quiet_methods()
         mistakes.sort! { x, y | x.file == y.file ? { x.line <=> y.line } ! { x.file <=> y.file } }
     }
 

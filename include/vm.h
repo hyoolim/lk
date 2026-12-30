@@ -44,6 +44,8 @@ struct lk_vm {
     lk_scope_t *global;
     lk_scope_t *core; // Basics that are safe for any program, and where global continues
     bool is_types_frozen;
+    uint64_t moment;              // Goes up whenever a function starts that can only change what it made
+    bool is_loading;              // The basics of the library are being read
     uint32_t last_id;             // Of the objects that were asked for one
     unsigned int parents_version; // Goes up whenever any object gets a new parent
     bool has_hooks;               // If anything ever had an _on_assign or _on_define
@@ -116,6 +118,7 @@ void lk_vm_freeze_types(lk_vm_t *self);
 
 // eval
 lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base);
+void lk_vm_eval_basics(lk_vm_t *self, const char *file);
 lk_scope_t *lk_vm_eval_str(lk_vm_t *self, const char *code);
 // Raises when what's inside of something else goes so deep that the C stack would run out
 void lk_vm_check_stack(lk_vm_t *self);

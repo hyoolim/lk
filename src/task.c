@@ -344,6 +344,7 @@ static lk_task_t *start(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_obj_
     base->scope = base;
     base->receiver = LK_OBJ(base);
     base->caller = self;
+    lk_scope_stay_in(base, self);
     base->current = self->current;
     base->world = self->world;
     args->caller = args->returnto = base;
@@ -574,6 +575,7 @@ static void start_in_vm_obj_f(lk_obj_t *self, lk_scope_t *local) {
     args->self = code->scope->self;
     args->first = args->next = code->first;
     args->result = code->cf.result;
+    lk_scope_enter(args, code->scope, LK_FUNC(code));
 
     lk_task_t *t = start(vm, caller, args, ARG(0));
 

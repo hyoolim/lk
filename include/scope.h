@@ -44,6 +44,13 @@ struct lk_scope {
         bool is_item;       // From a list or map, not from a slot of it
     } last_read;            // Where the last value came from, which is what += writes back to
     lk_map_t *given;        // Values that the program's own definitions get instead, or NULL
+    uint64_t limit;         // Code in here can only change what was made at this moment or later, or anything if it's 0
+    uint64_t promise;       // The limit that functions of the program get from here, which goes on through the library
+    enum lk_origin {
+        LK_ORIGIN_PROGRAM,
+        LK_ORIGIN_BASICS, // Init.lk, whose functions have the limit of whoever calls them, like the ones in C
+        LK_ORIGIN_LIBRARY // Everything that it loads, which keeps things for itself, such as answers for next time
+    } origin;             // Where the code is from
     int argc;
     int do_depth;     // How many do blocks this is inside of
     bool is_finished; // Returned, and only still here because something kept it
@@ -65,6 +72,9 @@ lk_scope_t *lk_scope_new_world(lk_vm_t *vm);
 
 // update
 void lk_scope_bind(lk_scope_t *self);
+void lk_scope_ask(lk_scope_t *self);
+void lk_scope_enter(lk_scope_t *self, lk_scope_t *home, lk_func_t *func);
+void lk_scope_stay_in(lk_scope_t *self, lk_scope_t *home);
 bool lk_scope_is_retry(lk_obj_t *func);
 bool lk_scope_is_self(lk_obj_t *func);
 lk_instr_t *lk_scope_get_start(lk_scope_t *self);

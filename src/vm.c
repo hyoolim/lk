@@ -404,6 +404,16 @@ static lk_scope_t *eval(lk_vm_t *self, lk_str_t *code) {
     lk_obj_add_ref(LK_OBJ(fr), LK_OBJ(fr->parent));
     fr->first = fr->next = func;
     fr->returnto = NULL;
+
+    if (self->is_loading)
+        fr->origin = LK_ORIGIN_BASICS;
+
+    // What the basics load can't depend on who needed it first
+    else if (fr->origin != LK_ORIGIN_PROGRAM) {
+        fr->origin = LK_ORIGIN_LIBRARY;
+        fr->limit = fr->promise = 0;
+    }
+
     lk_vm_do_eval_func(self);
     return fr;
 }
@@ -464,6 +474,13 @@ lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base) {
             lk_vm_raise_cstr(self, "Cannot open file named %s", filename);
         }
     }
+}
+
+// For Init.lk
+void lk_vm_eval_basics(lk_vm_t *self, const char *file) {
+    self->is_loading = true;
+    lk_vm_eval_file(self, file, "");
+    self->is_loading = false;
 }
 
 lk_scope_t *lk_vm_eval_str(lk_vm_t *self, const char *code) {
@@ -598,6 +615,7 @@ static inline lk_scope_t *call_func(lk_vm_t *vm, lk_scope_t *self, lk_func_t *fu
     args->self = LK_OBJ_ISSCOPE(args->receiver) ? code->scope->self : args->receiver;
     args->first = args->next = code->first;
     args->result = code->cf.result;
+    lk_scope_enter(args, code->scope, func);
     return args;
 }
 
@@ -1135,8 +1153,8 @@ static bool update_quickly(lk_scope_t *self, lk_instr_t *msg, lk_obj_t *v) {
 
     struct lk_slot *slot = lk_obj_getslot(place, self->last_read.key);
 
-    if (slot == NULL || lk_obj_is_frozen(place) || LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) ||
-        !lk_check_fits(v, slot->check))
+    if (slot == NULL || lk_obj_is_frozen(place) || lk_obj_is_out_of_reach(place) ||
+        LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) || !lk_check_fits(v, slot->check))
         return false;
 
     // Another call may have changed it while the right side waited
@@ -1390,6 +1408,7 @@ static bool set_variable(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_inst
         // Those with a big first letter are different, and also include the ones that are reserved
         if (self->given != NULL || VEC_COUNT(VEC(msg->v)) != 2 || ('A' <= first && first <= 'Z') || first == '_' ||
             vec_str_get(VEC(name->v), -1) == '?' || lk_obj_is_frozen(LK_OBJ(self)) ||
+            lk_obj_is_out_of_reach(LK_OBJ(self)) ||
             lk_obj_get_slot_hashed(LK_OBJ(self), name->v, lk_instr_get_name_hash(name)) != NULL)
             return false;
 
@@ -1400,8 +1419,8 @@ static bool set_variable(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_inst
     lk_obj_t *owner;
     struct lk_slot *slot = find_variable(self, name, &owner);
 
-    if (slot == NULL || v == NIL || lk_obj_is_frozen(owner) || LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) ||
-        !lk_check_fits(v, slot->check))
+    if (slot == NULL || v == NIL || lk_obj_is_frozen(owner) || lk_obj_is_out_of_reach(owner) ||
+        LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) || !lk_check_fits(v, slot->check))
         return false;
 
     lk_obj_set_value_on_slot(owner, slot, v);
@@ -2099,7 +2118,7 @@ static lk_obj_t *do_update(lk_vm_t *vm, lk_scope_t *work, lk_instr_t *name) {
     num_t num;
 
     if (slot == NULL || (name->type == LK_INSTRTYPE_SELFMSG && owner != recv) ||
-        LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) || lk_obj_is_frozen(owner))
+        LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) || lk_obj_is_frozen(owner) || lk_obj_is_out_of_reach(owner))
         return NULL;
 
     lk_obj_t *left = lk_obj_get_value_from_slot(owner, slot);
@@ -3014,6 +3033,7 @@ static bool report(lk_vm_t *self, lk_obj_t *err) {
     self->currscope = self->errscope;
     self->currscope->child = NULL;
     args = lk_scope_new(self);
+    args->limit = args->promise = 0;
     lk_scope_stack_push(args, err);
     func = lk_func_match(LK_FUNC(rescue), args, args->self);
 

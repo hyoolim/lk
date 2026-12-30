@@ -54,6 +54,7 @@ struct lk_common {
         bool is_watched; // Same, for what a lookup went through that code remembers, see lk_obj_find_cached
         uint32_t id;     // Same, set once something asks for it
     } mark;
+    uint64_t made; // What lk_vm.moment was then
 };
 
 // used by ext - can't be in lib.h due to bootstrapping issues
@@ -82,6 +83,7 @@ typedef void lk_cfuncfunc_t(lk_obj_t *self, lk_scope_t *local);
 #define LK_FUNCOCHECKED (1 << 2)
 #define LK_FUNCOREADY (1 << 3)      // Copies have the same arguments, so nothing has to be read again
 #define LK_FUNCOSTOPSEARLY (1 << 4) // The && of every object and the ones like it, see decide in vm.c
+#define LK_FUNCOASKING (1 << 5)     // Its name ends with ?, so it can only change what it made
 #define LK_CFUNC(obj) ((lk_cfunc_t *)(obj))
 #define LK_GFUNC(obj) ((lk_gfunc_t *)(obj))
 #define LK_LFUNC(obj) ((lk_lfunc_t *)(obj))

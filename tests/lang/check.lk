@@ -134,6 +134,21 @@ Tester.new('Check').do {
     .test('misspelled in a block', one('[[1, 2]].each { [left, right] | writeLine(left, rigth) }'), 'Unknown word rigth. Did you mean right?')
     .test('unknown type of an item', one('f := { [a : Zork] | a }'), 'Unknown word Zork')
 
+    # Methods that change their object
+    dog := { method | check('Dog := Object.with {\n    .init! := { .name, .toys | .age := 1; .friends := [] }\n    ' ++ method ++ '\n}') }
+    needs_mark := { name | ['3: ' ++ name ++ ' changes its object, so its name has to end with !, as in ' ++ name ++ '!'] }
+    .test('sets a field', dog('.call := { n | .name = n }'), needs_mark('call'))
+    .test('counts', dog('.older := { | .age += 1 }'), needs_mark('older'))
+    .test('changes what is in a field', dog('.add := { t | .friends.push!(t) }'), needs_mark('add'))
+    .test('in a condition', dog('.grow := { n | n > 1 ? { .age = n } }'), needs_mark('grow'))
+    .test('in a loop', dog('.grow := { l | l.each { n | .age = n } }'), needs_mark('grow'))
+    .test('through another method', dog('.call! := { n | .name = n }; .shout := { | .call!("REX") }'), needs_mark('shout'))
+    .test('another case', check('Dog := Object.with { .sit := { | 1 } }\nDog.sit += { n | .n := n }'), ['2: sit changes its object, so its name has to end with !, as in sit!'])
+    .test('with a ?', dog('.old? := { | .age = 9; True }'), ['3: old? changes its object, which it cannot do with a ? at the end of its name'])
+    .test('with a !', dog('.call! := { n | .name = n }'), [])
+    .test('changes something else', dog('.twin := { | Dog.new.do { .name = "twin" } }; .sorted := { | .all.sort! }; .all := { | .toys.clone }'), [])
+    .test('only looks', dog('.same? := { o | .age == o.age && (.name >= o.name) && (.toys ~= o.toys) }'), [])
+
     # HTML
     .test('page', check("HTML.part \{ ul \{ li('a') }; a \{ href = '/'; text('b') } }"), [])
     .test('wrong place', one("HTML.part \{ span \{ div('a') } }"), 'Cannot put div in span, which only takes phrasing content')

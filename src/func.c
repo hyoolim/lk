@@ -576,10 +576,16 @@ static bool is_case(lk_func_t *self, lk_scope_t *args) {
     if (argc < self->cf.minargc || argc > self->cf.maxargc || !has_code(self))
         return false;
 
+    lk_vm_t *vm = VM;
+
     for (int i = 0; i < sigc; i++) {
         lk_sig_t *sig = VEC_ATPTR(self->cf.sigs, i);
 
-        if (sig != NULL && !lk_sig_is_match(sig, VEC_ATPTR(&args->stack, i)))
+        // Most take anything
+        if (sig == NULL || (sig->parts == NULL && (sig->check == NULL || sig->check == vm->t_obj)))
+            continue;
+
+        if (!lk_sig_is_match(sig, VEC_ATPTR(&args->stack, i)))
             return false;
     }
 

@@ -1272,6 +1272,95 @@ static bool is_size(lk_vm_t *vm, lk_obj_t *recv, struct lk_slot *slot) {
            LK_FUNC(func)->cf.bound == NULL && is_plain(vm, recv);
 }
 
+// Returns what a name stands for, or NULL if it has to be called first
+static inline lk_obj_t *read_at_once(lk_obj_t *recv, struct lk_slot *slot) {
+    lk_obj_t *v = slot != NULL ? lk_obj_get_value_from_slot(recv, slot) : NULL;
+
+    // One that was started may have to wait
+    if (v != NULL && lk_task_of(v) != NULL)
+        return NULL;
+
+    if (v == NULL || !LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_AUTOSEND) || !LK_OBJ_ISCALLABLE(v))
+        return v;
+
+    if (LK_OBJ_ISSCOPE(recv) && lk_scope_is_self(v))
+        return LK_SCOPE(recv)->self != NULL ? LK_SCOPE(recv)->self : LK_VM(recv)->t_nil;
+
+    return NULL;
+}
+
+// Returns true if the message is still what := or = does in every scope
+static bool is_setting_variable(lk_scope_t *self, lk_instr_t *msg) {
+    lk_obj_t *owner;
+    struct lk_slot *slot = find_variable(self, msg, &owner);
+    lk_obj_t *func = slot != NULL ? lk_obj_get_value_from_slot(LK_OBJ(self), slot) : NULL;
+
+    if (func == NULL || !LK_OBJ_ISCALLABLE(func) || LK_FUNC(func)->cf.bound != NULL)
+        return false;
+
+    if (LK_OBJ_ISCFUNC(func))
+        return LK_CFUNC(func)->basic == LK_BASIC_ASSIGN;
+
+    if (!LK_OBJ_ISGFUNC(func) || VEC_COUNT(LK_GFUNC(func)->funcs) != 2)
+        return false;
+
+    // The other one also takes a type
+    VEC_EACH_PTR(LK_GFUNC(func)->funcs, i, f, {
+        if (LK_OBJ_ISCFUNC(LK_OBJ(f)) && LK_CFUNC(f)->basic == LK_BASIC_DEFINE)
+            return true;
+    });
+    return false;
+}
+
+// Defines or changes a variable. Returns false without having done anything if there's more to it, or an error
+static bool set_variable(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_instr_t *name, lk_obj_t *v) {
+    // Functions get their comments, and know their names
+    if (LK_OBJ_ISFUNC(v) || !is_setting_variable(self, msg))
+        return false;
+
+    if (msg->name_kind == LK_NAMEKIND_DEFINE) {
+        uint32_t first = vec_str_get(VEC(name->v), 0);
+
+        // Those with a big first letter are different, and also include the ones that are reserved
+        if (self->given != NULL || VEC_COUNT(VEC(msg->v)) != 2 || ('A' <= first && first <= 'Z') || first == '_' ||
+            vec_str_get(VEC(name->v), -1) == '?' || lk_obj_is_frozen(LK_OBJ(self)) ||
+            lk_obj_get_slot_hashed(LK_OBJ(self), name->v, lk_instr_get_name_hash(name)) != NULL)
+            return false;
+
+        lk_obj_setslot(LK_OBJ(self), name->v, vm->t_obj, v);
+        return true;
+    }
+
+    lk_obj_t *owner;
+    struct lk_slot *slot = find_variable(self, name, &owner);
+
+    if (slot == NULL || v == NIL || lk_obj_is_frozen(owner) || LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) ||
+        !lk_check_fits(v, slot->check))
+        return false;
+
+    lk_obj_set_value_on_slot(owner, slot, v);
+    return true;
+}
+
+// Once it's known what a message with arguments calls. Its function isn't one that waits for others to be done
+static lk_scope_t *start_found(lk_vm_t *vm,
+                               lk_scope_t *self,
+                               lk_scope_t *args,
+                               lk_obj_t *recv,
+                               lk_obj_t *slotv,
+                               lk_func_t *func,
+                               lk_str_t *name,
+                               bool is_bare) {
+    lk_scope_t *next =
+        LK_OBJ_ISLFUNC(LK_OBJ(func)) ? start_relay(vm, self, args, recv, slotv, LK_LFUNC(func), name, is_bare) : NULL;
+
+    if (next != NULL)
+        return next;
+
+    lk_func_bind_args(func, args, recv);
+    return start_call(vm, self, args, recv, slotv, func, name, is_bare);
+}
+
 // Finds the slot for the message, and calls or reads what's in it. The arguments are on the stack of args, which is
 // NULL if there are none, and msg is NULL if the arguments are for recv itself. Returns the scope that goes on
 static lk_scope_t *send_to(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_obj_t *recv, lk_instr_t *msg) {
@@ -1316,6 +1405,21 @@ static lk_scope_t *send_to(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_o
         is_bare = false;
     }
 
+    // Most variables only change here
+    if (is_bare && args != NULL && !vm->has_hooks && VEC_ISINIT(&args->stack) && VEC_COUNT(&args->stack) == 2 &&
+        (lk_instr_get_name_kind(msg) == LK_NAMEKIND_DEFINE || msg->name_kind == LK_NAMEKIND_ASSIGN) &&
+        args->first != NULL && args->first->type == LK_INSTRTYPE_STRING && !args->has_words && !is_start &&
+        !lk_scope_is_update(self->next)) {
+        lk_obj_t *v = lk_scope_stack_peek(args);
+
+        if (lk_task_of(v) == NULL && !(vm->has_calls && is_looking_inside(msgn, recv, args)) &&
+            set_variable(vm, LK_SCOPE(recv), msg, args->first, v)) {
+            vm->currscope = self;
+            lk_scope_stack_push(self, v);
+            return self;
+        }
+    }
+
     if (vm->has_calls && msg == NULL && args != NULL && LK_OBJ_ISCALLABLE(recv)) {
         lk_task_t *on = put_in_values(vm, LK_FUNC(recv), vm->str_at, recv, args);
 
@@ -1356,22 +1460,19 @@ static lk_scope_t *send_to(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_o
                 return self;
             }
 
+            // Like SELF
+            if (args == NULL && is_bare && !lk_scope_is_update(self->next) && (r = read_at_once(recv, slot)) != NULL) {
+                lk_scope_stack_push(self, r);
+                return self;
+            }
+
             if (args == NULL)
                 args = lk_scope_new(vm);
 
             lk_func_t *func = lk_func_find_case(LK_FUNC(slotv), args);
 
-            if (func != NULL) {
-                lk_scope_t *next = LK_OBJ_ISLFUNC(LK_OBJ(func))
-                                       ? start_relay(vm, self, args, recv, slotv, LK_LFUNC(func), msgn, is_bare)
-                                       : NULL;
-
-                if (next != NULL)
-                    return next;
-
-                lk_func_bind_args(func, args, recv);
-                return start_call(vm, self, args, recv, slotv, func, msgn, is_bare);
-            }
+            if (func != NULL)
+                return start_found(vm, self, args, recv, slotv, func, msgn, is_bare);
 
         } else if (slotv != NULL && is_bare && args == NULL) {
             lk_scope_set_last_read(self, r, LK_OBJ(msgn), slotv, false);
@@ -1551,23 +1652,6 @@ static lk_obj_t *make_func(lk_scope_t *self, lk_instr_t *instr) {
     }
 
     return LK_OBJ(func);
-}
-
-// Returns what a name stands for, or NULL if it has to be called first
-static inline lk_obj_t *read_at_once(lk_obj_t *recv, struct lk_slot *slot) {
-    lk_obj_t *v = slot != NULL ? lk_obj_get_value_from_slot(recv, slot) : NULL;
-
-    // One that was started may have to wait
-    if (v != NULL && lk_task_of(v) != NULL)
-        return NULL;
-
-    if (v == NULL || !LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_AUTOSEND) || !LK_OBJ_ISCALLABLE(v))
-        return v;
-
-    if (LK_OBJ_ISSCOPE(recv) && lk_scope_is_self(v))
-        return LK_SCOPE(recv)->self != NULL ? LK_SCOPE(recv)->self : LK_VM(recv)->t_nil;
-
-    return NULL;
 }
 
 // Same for a name with @ in front. Functions have more to them, but not calls that were started
@@ -1751,59 +1835,6 @@ static void miss(lk_instr_t *self) {
 
     if (self->misses >= 64)
         self->simplicity = LK_SIMPLICITY_OTHER;
-}
-
-// Returns true if the message is still what := or = does in every scope
-static bool is_setting_variable(lk_scope_t *self, lk_instr_t *msg) {
-    lk_obj_t *owner;
-    struct lk_slot *slot = find_variable(self, msg, &owner);
-    lk_obj_t *func = slot != NULL ? lk_obj_get_value_from_slot(LK_OBJ(self), slot) : NULL;
-
-    if (func == NULL || !LK_OBJ_ISCALLABLE(func) || LK_FUNC(func)->cf.bound != NULL)
-        return false;
-
-    if (LK_OBJ_ISCFUNC(func))
-        return LK_CFUNC(func)->basic == LK_BASIC_ASSIGN;
-
-    if (!LK_OBJ_ISGFUNC(func) || VEC_COUNT(LK_GFUNC(func)->funcs) != 2)
-        return false;
-
-    // The other one also takes a type
-    VEC_EACH_PTR(LK_GFUNC(func)->funcs, i, f, {
-        if (LK_OBJ_ISCFUNC(LK_OBJ(f)) && LK_CFUNC(f)->basic == LK_BASIC_DEFINE)
-            return true;
-    });
-    return false;
-}
-
-// Defines or changes a variable. Returns false without having done anything if there's more to it, or an error
-static bool set_variable(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_instr_t *name, lk_obj_t *v) {
-    // Functions get their comments, and know their names
-    if (LK_OBJ_ISFUNC(v) || !is_setting_variable(self, msg))
-        return false;
-
-    if (msg->name_kind == LK_NAMEKIND_DEFINE) {
-        uint32_t first = vec_str_get(VEC(name->v), 0);
-
-        // Those with a big first letter are different, and also include the ones that are reserved
-        if (self->given != NULL || VEC_COUNT(VEC(msg->v)) != 2 || ('A' <= first && first <= 'Z') || first == '_' ||
-            vec_str_get(VEC(name->v), -1) == '?' || lk_obj_is_frozen(LK_OBJ(self)) ||
-            lk_obj_get_slot_hashed(LK_OBJ(self), name->v, lk_instr_get_name_hash(name)) != NULL)
-            return false;
-
-        lk_obj_setslot(LK_OBJ(self), name->v, vm->t_obj, v);
-        return true;
-    }
-
-    lk_obj_t *owner;
-    struct lk_slot *slot = find_variable(self, name, &owner);
-
-    if (slot == NULL || v == NIL || lk_obj_is_frozen(owner) || LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) ||
-        !lk_check_fits(v, slot->check))
-        return false;
-
-    lk_obj_set_value_on_slot(owner, slot, v);
-    return true;
 }
 
 // A call that runs in run_steps. A function has its scope right away. A block that something like if calls only gets
@@ -2117,6 +2148,9 @@ static enum lk_progress call_at_once(lk_vm_t *vm,
         if (CHKOPT(msg->opts, LK_INSTROSTART) || (vm->has_calls && is_waiting(args, recv, call.argc)))
             call.slotv = NULL;
 
+        // What to call if none of the code runs here
+        lk_func_t *found = NULL;
+
         call.func = find_relay(vm, args, apply, call.slotv);
         call.is_block = call.func != NULL;
 
@@ -2136,14 +2170,18 @@ static enum lk_progress call_at_once(lk_vm_t *vm,
             else
                 code = NULL;
 
-        } else if (call.slotv != NULL && LK_OBJ_ISCALLABLE(call.slotv) && call.argc <= 8 &&
-                   !LK_OBJ_ISCFUNC(call.slotv) && (outer == NULL || !apply->has_blocks) &&
-                   (call.func = lk_func_find_case(LK_FUNC(call.slotv), args)) != NULL && is_worth_trying(call.func) &&
-                   (call.func->cf.result == NULL || outer == NULL)) {
-            code = LK_LFUNC(call.func)->first;
+            found = call.func;
 
         } else {
             code = NULL;
+
+            if (call.slotv != NULL && LK_OBJ_ISCALLABLE(call.slotv) &&
+                (outer == NULL || (!apply->has_blocks && !LK_OBJ_ISCFUNC(call.slotv))))
+                call.func = found = lk_func_find_case(LK_FUNC(call.slotv), args);
+
+            if (found != NULL && call.argc <= 8 && is_worth_trying(found) &&
+                (found->cf.result == NULL || outer == NULL))
+                code = LK_LFUNC(found)->first;
         }
 
         if (code == NULL) {
@@ -2159,7 +2197,12 @@ static enum lk_progress call_at_once(lk_vm_t *vm,
             if (args->first == NULL)
                 vm->currinstr = apply;
 
-            *left = send_to(vm, self, args, recv, msg);
+            // Values have math that's quicker than calling anything
+            bool is_found = found != NULL && !vm->has_calls && lk_instr_get_name_kind(msg) == LK_NAMEKIND_OTHER &&
+                            !(call.argc == 1 && !is_bare && is_plain(vm, recv));
+
+            *left = is_found ? start_found(vm, self, args, recv, call.slotv, found, LK_STRING(msg->v), is_bare)
+                             : send_to(vm, self, args, recv, msg);
             return LK_PROGRESS_LEFT;
         }
 

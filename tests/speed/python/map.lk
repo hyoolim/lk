@@ -1,0 +1,8 @@
+m := Map.new
+i := 0
+while(i < 200000) {
+    k := (i % 1000).toString
+    m.set!(k, m.at(k, 0) + 1)
+    i = i + 1
+}
+writeLine(m.size)

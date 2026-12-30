@@ -90,6 +90,9 @@ static void mark_inside(lk_obj_t *self) {
 static void mark_all(lk_gc_t *self) {
     lk_vm_t *vm = LK_VM(self);
 
+    // Scopes that the next calls would use again go away with the rest
+    vm->spare = vm->currscope->child = NULL;
+
     mark(vm->t_obj);
     mark(LK_OBJ(self));
     mark(LK_OBJ(vm->global));

@@ -418,6 +418,12 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     lk_scope_t *parent = vm->currscope;
     lk_scope_t *self;
 
+    if ((parent->child == NULL || parent->child->o.mark.isref) && vm->spare != NULL &&
+        vm->spare->o.view == parent->o.view) {
+        parent->child = vm->spare;
+        vm->spare = NULL;
+    }
+
     // optimization to reduce the num of scopes created
     if (parent->child != NULL && parent->child->o.mark.isref == 0) {
         vm->stat.recycledscopes++;
@@ -466,6 +472,11 @@ void lk_scope_finish(lk_scope_t *self) {
         return;
 
     lk_scope_t *returnto = self->returnto;
+    lk_vm_t *vm = VM;
+
+    // What it made its own calls with is still good, also if this one has to stay
+    if (vm->spare == NULL && self->child != NULL && !self->child->o.mark.isref)
+        vm->spare = self->child;
 
     self->is_finished = true;
     self->caller = self->returnto = self->child = NULL;

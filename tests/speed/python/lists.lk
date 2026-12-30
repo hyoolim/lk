@@ -1,0 +1,7 @@
+numbers := []
+i := 0
+while(i < 200000) {
+    numbers.push!(i)
+    i = i + 1
+}
+writeLine(numbers.map { v | v * 2 } .keep { v | v % 3 == 0 } .size)

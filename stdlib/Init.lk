@@ -193,11 +193,13 @@ Enumerable.extend {
     .keep += {
         matchUsing : Function -> List
         ---
-        .reduce([]) { a, v | matchUsing(@v) ? a.push!(@v) ! a }
+        kept := []
+        .each { v | if(matchUsing(@v)) { kept.push!(@v) } }
+        kept
     }
 
     # Returns a list of items that are returned from using argument.
-    .map := { using -> List | .reduce([]) { a, v | a.push!(using(@v)) } }
+    .map := { using -> List | list := []; .each { v | list.push!(using(@v)) }; list }
 
     # Returns the maximum value, using the <=> operator for comparison.
     .max := { | .max { x, y | x <=> y } }
@@ -273,7 +275,9 @@ Enumerable.extend {
     .reject += {
         matchUsing : Function -> List
         ---
-        .reduce([]) { a, v | matchUsing(@v) ? a ! a.push!(@v) }
+        kept := []
+        .each { v | if(!matchUsing(@v)) { kept.push!(@v) } }
+        kept
     }
 
     # Returns a sorted list of items.
@@ -288,7 +292,7 @@ Enumerable.extend {
     .sum += { using | total := 0; .each { v | total = total + using(@v) }; total }
 
     # Returns a list of all the items.
-    .toList := { -> List | .reduce([]) { a, v | a.push!(@v) } }
+    .toList := { -> List | list := []; .each { v | list.push!(@v) }; list }
 
     # Returns a list without the items that are equal to an earlier one.
     .unique := { -> List |

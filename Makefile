@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model replay fuzz gc speed standard validators copy-css format install stdlib clean
+.PHONY: all build test model replay fuzz gc speed compare-python standard validators copy-css format install stdlib clean
 
 all: build
 
@@ -32,6 +32,11 @@ gc:
 speed:
 	$(MAKE) build PRESET=release
 	python3 tests/speed/speed.py build/release/lk stdlib playground $(if $(UPDATE),--update)
+
+# Times the same programs in Link and in Python
+compare-python:
+	$(MAKE) build PRESET=release
+	python3 tests/speed/python/compare.py build/release/lk stdlib
 
 # Compares the rules of HTML and CSS with their standards, which it downloads. It isn't a test, since those can change on any day
 standard:

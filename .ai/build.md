@@ -19,6 +19,8 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 `make speed` checks that Link didn't get slower. It counts the instructions that some programs take, with valgrind, so it gives the same numbers every time. CI runs it too, and fails if one takes over 10% more than `tests/speed/expected.txt` says. If that's worth it, or if something got faster, run `make speed UPDATE=1` on Ubuntu and commit the new numbers.
 
+`make compare-python` times the same small programs in Link and in Python. Link should be about as fast as languages like that, so look at it when working on speed. It isn't one of the tests, since seconds depend on the computer.
+
 `make standard` compares the rules in `HTMLRules.lk` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
 
 `make standard` also compares the rules of CSS with the standards of the W3C, and `MORE=1` lists what those have and Link doesn't. Most of that is too new for browsers.

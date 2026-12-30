@@ -33,6 +33,7 @@ struct lk_vm {
     size_t stack_limit;        // How much of it can be used
     lk_instr_t *currinstr;
     lk_scope_t *currscope;
+    lk_scope_t *spare; // One that's done, with those inside of it, for the next call that needs a new one. Or NULL
     lk_obj_t *lasterr;
     lk_scope_t *errscope; // Where that was raised
     lk_obj_t *reported;   // The error that ends the program, while _rescue in the library prints it

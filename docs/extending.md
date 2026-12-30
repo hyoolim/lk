@@ -35,7 +35,7 @@ The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format`
 
 `Check.madi` has `madi check`. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
 
-Code that runs more than once is turned into compact steps, which are much faster. That's in `exec.h`. They only do what's common and simple, and leave everything else to `vm.c`. `if`, `while` and the others are functions in `Init.madi`.
+Code that runs more than once is turned into compact steps, which are much faster. `steps.h` makes them and `exec.h` runs them. They only do what's common and simple, and leave everything else to `vm.c`. `if`, `while` and the others are functions in `Init.madi`.
 
 ## Objects in C
 

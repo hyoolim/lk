@@ -79,7 +79,7 @@ struct madi_lfunc {
     bool is_steps_known;
     bool is_relay_known;
     bool is_retrying;             // A relay that also ends with retry
-    madi_layout_t *fields_before; // Names that an object had before arguments like .x, see add_fields in exec.h
+    madi_layout_t *fields_before; // Names that an object had before arguments like .x, see add_fields in quick.h
     madi_layout_t *fields_after;  // Same with the names of those
     uint8_t any;                  // 1 if its arguments can be anything, 2 if not
     int8_t relay; // Which argument it calls if that's all it does, like if and while do, or MADI_RELAY_*

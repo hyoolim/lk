@@ -58,8 +58,9 @@ enum op_code {
 
 struct op {
     uint8_t code;
-    uint8_t kind; // See get_kind
-    bool is_open; // The last argument has any number of them
+    uint8_t kind;     // See read_kind
+    bool has_doubles; // If it's the same for decimals
+    bool is_open;     // The last argument has any number of them
     bool is_retrying, is_self, is_at, is_size;
     bool is_method;       // Something that only a call can do, for a plain value
     uint8_t orders[2];    // What a sign like == says about two characters and two texts, see get_order
@@ -183,7 +184,7 @@ struct lk_exec_home {
     val_t *stack;
     struct frame *frames;
     lk_scope_t *args; // What functions in C get. The one that it returns to gets the result
-    lk_num_t *one;
+    lk_num_t *one, *half;
     int needed;     // How often a statement runs before it's worth it
     bool is_before; // If it left before an instruction, which has to run before steps are tried again
     bool is_unsure; // If which case takes the arguments depends on a condition, which could run other code
@@ -1420,6 +1421,7 @@ static void make_home(lk_vm_t *vm) {
     home->needed = needed != NULL ? atoi(needed) : 2;
     home->args = new_args(vm);
     home->one = lk_num_new_from_int(vm, 1);
+    home->half = lk_num_new_from_double(vm, 0.5);
 }
 
 static void free_home(struct lk_exec_home *home) {
@@ -1460,6 +1462,7 @@ void lk_vm_mark_exec(lk_vm_t *vm, void (*mark)(lk_obj_t *)) {
 
     mark(LK_OBJ(vm->exec_home->args));
     mark(LK_OBJ(vm->exec_home->one));
+    mark(LK_OBJ(vm->exec_home->half));
 
     if (x == NULL)
         return;
@@ -1488,7 +1491,10 @@ enum { KIND_NOT = 32, KIND_UPDATE = 64 };
 
 // What the sign does with two whole numbers
 static uint8_t read_kind(lk_vm_t *vm, struct op *o) {
-    lk_obj_t *func = get_basic(LK_OBJ(vm->exec_home->one), o->look), *owner;
+    lk_obj_t *func = get_basic(LK_OBJ(vm->exec_home->one), o->look), *owner, *half = LK_OBJ(vm->exec_home->half);
+
+    // Most of the time a sign is the same for all numbers, but a program can change that for one kind of them
+    bool has_doubles = get_basic(half, o->look) == func;
 
     o->kind = LK_BASIC_NONE;
 
@@ -1507,9 +1513,12 @@ static uint8_t read_kind(lk_vm_t *vm, struct op *o) {
             if (inner != NULL && LK_OBJ_ISCFUNC(inner) && !LK_CFUNC(inner)->is_update && slot != NULL &&
                 lk_obj_get_value_from_slot(owner, slot) == vm->t_false)
                 o->kind = LK_CFUNC(inner)->basic | KIND_NOT;
+
+            has_doubles = has_doubles && lk_sig_is_match(sig, half) && get_basic(half, first) == inner;
         }
     }
 
+    o->has_doubles = o->kind != LK_BASIC_NONE && has_doubles;
     o->version = vm->lookup_version;
     return o->kind;
 }
@@ -1587,10 +1596,61 @@ static inline val_t unbox(lk_vm_t *vm, val_t v) {
     return !IS_DIRECT(v) && is_int(vm, OBJ(v)) ? FROM_INT(LK_NUMBER(OBJ(v))->data.i) : v;
 }
 
-static bool do_unboxed(lk_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *res) {
+static inline bool is_double(lk_vm_t *vm, val_t v) {
+    return !IS_DIRECT(v) && OBJ(v)->o.view == vm->t_float->o.view && OBJ(v)->o.slots == NULL;
+}
+
+// Same with a decimal on at least one side
+static bool do_doubles(lk_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *res) {
+    if (is_double(vm, a) ? !IS_INT(b) && !is_double(vm, b) : !IS_INT(a) || !is_double(vm, b))
+        return false;
+
+    num_t x = IS_INT(a) ? num_from_int(TO_INT(a)) : LK_NUMBER(OBJ(a))->data;
+    num_t y = IS_INT(b) ? num_from_int(TO_INT(b)) : LK_NUMBER(OBJ(b))->data;
+    double left = num_to_double(x), right = num_to_double(y), result;
+
+#define ANSWER(v) (*res = (val_t)((v) ? vm->t_true : vm->t_false), true)
+    switch (kind) {
+    case LK_BASIC_ADD:
+        result = left + right;
+        break;
+    case LK_BASIC_SUBTRACT:
+        result = left - right;
+        break;
+    case LK_BASIC_MULTIPLY:
+        result = left * right;
+        break;
+    case LK_BASIC_DIVIDE:
+        if (right == 0)
+            return false;
+
+        result = left / right;
+        break;
+    case LK_BASIC_EQ:
+        return ANSWER(num_cmp(x, y) == 0);
+    case LK_BASIC_LT:
+        return ANSWER(num_cmp(x, y) == -1);
+    case LK_BASIC_GT:
+        return ANSWER(num_cmp(x, y) == 1);
+    case LK_BASIC_EQ | KIND_NOT:
+        return ANSWER(num_cmp(x, y) != 0);
+    case LK_BASIC_LT | KIND_NOT:
+        return ANSWER(num_cmp(x, y) != -1);
+    case LK_BASIC_GT | KIND_NOT:
+        return ANSWER(num_cmp(x, y) != 1);
+    default:
+        return false;
+    }
+#undef ANSWER
+
+    *res = (val_t)lk_num_new_from_double(vm, result);
+    return true;
+}
+
+static bool do_unboxed(lk_vm_t *vm, struct op *o, uint8_t kind, val_t a, val_t b, val_t *res) {
     a = unbox(vm, a);
     b = unbox(vm, b);
-    return IS_INT(a) && IS_INT(b) && do_ints(vm, kind, a, b, res);
+    return IS_INT(a) && IS_INT(b) ? do_ints(vm, kind, a, b, res) : o->has_doubles && do_doubles(vm, kind, a, b, res);
 }
 
 static inline val_t from_num(lk_vm_t *vm, num_t n) {
@@ -2485,6 +2545,15 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             NEXT;
 
         case OP_CLONE:
+            // Math doesn't need its own copy of the number
+            if (o[1].code == OP_BIN && o[1].version == vm->lookup_version && o[1].has_doubles &&
+                is_double(vm, (val_t)o->msg->v) && do_doubles(vm, o[1].kind, sp[-1], (val_t)o->msg->v, &v)) {
+                sp[-1] = v;
+                o += 2;
+                COLLECT;
+                continue;
+            }
+
             // Nothing can see the copy of what's only compared
             if (o[1].code == OP_BIN && !IS_DIRECT(sp[-1]) && do_order(vm, &o[1], sp[-1], (val_t)o->msg->v, &v)) {
                 sp[-1] = v;
@@ -2815,6 +2884,12 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 NEXT;
             }
 
+            if (o->has_doubles && do_doubles(vm, o->kind, sp[-2], sp[-1], &v)) {
+                sp--;
+                sp[-1] = v;
+                NEXT;
+            }
+
             if (!IS_DIRECT(sp[-2]) && OBJ(sp[-2])->o.view == vm->t_list->o.view &&
                 get_item(vm, o, OBJ(sp[-2]), sp[-1], &v)) {
                 sp--;
@@ -2844,7 +2919,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 o->found_version == vm->lookup_version) {
                 // What follows calls it
 
-            } else if ((o->kind != LK_BASIC_NONE && do_unboxed(vm, o->kind, sp[-2], sp[-1], &v)) ||
+            } else if ((o->kind != LK_BASIC_NONE && do_unboxed(vm, o, o->kind, sp[-2], sp[-1], &v)) ||
                        do_plain(vm, o, &sp[-2], &sp[-1], false, &v)) {
                 sp--;
                 sp[-1] = v;
@@ -3307,7 +3382,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 if (o->version != vm->lookup_version)
                     read_kind(vm, o);
 
-                if (!(o->kind & KIND_UPDATE && do_unboxed(vm, o->kind & ~KIND_UPDATE, sp[-2], sp[-1], &v)) &&
+                if (!(o->kind & KIND_UPDATE && do_unboxed(vm, o, o->kind & ~KIND_UPDATE, sp[-2], sp[-1], &v)) &&
                     !do_plain(vm, o, &sp[-2], &sp[-1], true, &v)) {
                     if (!add_to_text(vm, o, sp[-2], sp[-1]))
                         LEAVE(STATE_SENDING);
@@ -3387,7 +3462,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             if (o->version != vm->lookup_version)
                 read_kind(vm, o);
 
-            if (!(o->kind & KIND_UPDATE && do_unboxed(vm, o->kind & ~KIND_UPDATE, sp[-2], sp[-1], &v)) &&
+            if (!(o->kind & KIND_UPDATE && do_unboxed(vm, o, o->kind & ~KIND_UPDATE, sp[-2], sp[-1], &v)) &&
                 !do_plain(vm, o, &sp[-2], &sp[-1], true, &v)) {
                 if (!add_to_text(vm, o, sp[-2], sp[-1]))
                     LEAVE(STATE_SENDING);

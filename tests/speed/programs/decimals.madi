@@ -1,0 +1,17 @@
+# Something that moves around a point, in small steps
+move := { steps |
+    x := 0.0
+    y := 1.0
+    right := 1.0
+    up := 0.0
+    steps.times {
+        far := x * x + y * y
+        right -= x / far * 0.001
+        up -= y / far * 0.001
+        x += right * 0.001
+        y += up * 0.001
+        if(x > 0.5) { x = x - 0.5 }
+    }
+    x + y
+}
+writeLine(move(20000))

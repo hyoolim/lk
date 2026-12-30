@@ -132,8 +132,8 @@ Some more of what's in it:
 There are no downloads yet, so you build it yourself, on Linux or macOS. You need a C compiler, CMake and Ninja. Web requests also need the development files of libcurl.
 
 ```sh
-git clone https://github.com/hyoolim/lk.git
-cd lk
+git clone https://github.com/hyoolim/madi.git
+cd madi
 make PRESET=release
 sudo cmake --install build/release    # puts madi into /usr/local
 ```
@@ -149,7 +149,7 @@ Then start with [Getting started](docs/getting-started.md), or see [all of the d
 - **It's small.** There's no package manager, and the only editor support is colors for Vim and TextMate.
 - **Sealed worlds haven't been reviewed by security experts**, so don't rely on them alone for code from strangers.
 
-[Known limits](docs/limits.md) lists what's missing or surprising. If you find something else, please [open an issue](https://github.com/hyoolim/lk/issues).
+[Known limits](docs/limits.md) lists what's missing or surprising. If you find something else, please [open an issue](https://github.com/hyoolim/madi/issues).
 
 ## License
 

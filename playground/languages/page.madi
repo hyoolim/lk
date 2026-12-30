@@ -1,6 +1,5 @@
 # The page language: every word that a page can use, in Madi
-HTML
-CSS
+needs(HTML, CSS, Mirror)
 Drawing.can_skip? = True
 language := { host |
     views := []

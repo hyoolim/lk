@@ -98,6 +98,52 @@ Tester.new('Check').do {
     .test('ends in a block that it gets', fine("f := \{ x, block | block(x); x * 2 }\ng := \{ | f('a') \{ v | return(v) } }\ng()"), [])
     .test('Nil from a call for a type with ?', check("give := \{ v | v }\nf := \{ x : String? | x }\nf(give(Nil))"), [])
 
+    # What a type with ? says can be Nil
+    item := "Item := type \{ name : String, note : String? = Nil, count : Integer? = Nil }\nhalf := \{ n : Number | n / 2 }\n"
+    in_item := { code | check(item ++ 'f := { i : Item | ' ++ code ++ ' }') }
+    one_in_item := { code | found := in_item(code); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
+    .test('method of what can be Nil', one_in_item('i.note.size'), 'i.note can be Nil, which has no size')
+    .test('math with what can be Nil', one_in_item('i.count + 1'), 'i.count can be Nil, and + is for numbers')
+    .test('on the right', one_in_item("'a' ++ i.note"), '++ takes a String, but i.note can be Nil')
+    .test('argument', one_in_item('half(i.count)'), 'n in half must be a Number, but i.count can be Nil')
+    .test('no case for Nil', one(item ++ "half += \{ s : String | s }\nf := \{ i : Item | half(i.count) }"), 'half has no case for Nil, which i.count can be')
+    .test('field', one_in_item('Item { name = i.note }'), 'name of Item must be a String, but i.note can be Nil')
+    .test('changed field', one_in_item('i.name = i.note'), 'name of Item must be a String, but i.note can be Nil')
+    .test('variable', one_in_item('s : String = i.note'), 's must be a String, but i.note can be Nil')
+    .test('result', one(item ++ 'f := { i : Item -> String | i.note }'), 'f must give a String, but i.note can be Nil')
+    .test('early result', one(item ++ "f := \{ i : Item -> String | if(i.count.nil?) \{ return(i.note) }; 'a' }"), 'f must give a String, but i.note can be Nil')
+    .test('what a function gives can be Nil', one("find_it := \{ n -> String? | n == 1 ? 'a' ! Nil }\nx := find_it(1)\nx.size"), 'x can be Nil, which has no size')
+    .test('a variable with ?', one("y : Integer? = Nil\nf := \{ | y += 1 }"), 'y can be Nil, and + is for numbers')
+    .test('a slot with ?', one("Cat := Object.with \{ .tail : String? = Nil; .wag := \{ | .tail.size } }"), '.tail can be Nil, which has no size')
+    .test('the other side', one_in_item('i.note.nil? ? i.note.size ! 0'), 'i.note can be Nil, which has no size')
+    .test('after a condition that goes on', one_in_item("if(i.note.nil?) \{ writeLine('no') }; i.note.size"), 'i.note can be Nil, which has no size')
+    .test('from a call', one(item ++ "f := \{ i | i.note.size }\nf(Item \{ name = 'a' })"), 'f can break with an Item. On line 3, i.note can be Nil, which has no size')
+    .test('surely Nil', [one('Nil + 1'), one('[].at(0) * 2')], ['+ is for numbers, not Nil', '* is for numbers, not Nil'])
+    .test('looked at', [
+        'if(!i.note.nil?) { i.note.size }'
+        "(i.note ||| '').size"
+        'i.note.nil? ? 0 ! { i.note.size }'
+        'if(i.note.nil?) { return(0) }; i.note.size'
+        "i.note.nil? ? raise('no'); i.note.size"
+        'i.note ||| return(0); i.note.size'
+        '!i.note.nil? && i.note.size > 1; 0'
+        'i.note.nil? || i.note.size > 1; 0'
+        'if(i.note.nil? || i.count.nil?) { 0 } else { i.note.size + i.count }'
+        'known? := !i.note.nil?; if(known?) { i.note.size }'
+        'if(i.note.is?(String)) { i.note.size }'
+        'i.note == Nil ? 0 ! { i.note.size }'
+        "i.note = 'x'; i.note.size"
+        "n := i.note; if(n.nil?) \{ n = 'x' }; n.size"
+        'if(i.note.nil?) { return(0) }; [1].map { v | i.note.size }'
+        'while(i.count.nil?) { i.count = 5 }; i.count + 1'
+    ].reject { code | in_item(code).size == 0 }, [])
+    .test('looked at by a function', in_item("empty? := \{ s | s.nil? || s == '' }; if(!empty?(i.note)) \{ i.note.size }"), [])
+    .test('a function that never comes back', in_item('fail := { t | raise(t) }; i.note.nil? ? fail(1); i.note.size'), [])
+    .test('looked at before it is given', check(item ++ "f := \{ i : Item -> String | if(i.note.nil?) \{ 'no' } else \{ i.note } }\ng := \{ i : Item -> String | if(!i.note.nil?) \{ return(i.note) }; 'no' }"), [])
+    .test('changed later', one("s : String? = 'a'\nif(!s.nil?) \{ s = Nil; s.size }"), 's can be Nil, which has no size')
+    .test('fine with Nil', in_item("i.note.toCode; i.note == 'a'; [i.note]; \"\{i.note}\"; Item \{ name = 'a', note = i.note }"), [])
+    .test('only the library may give Nil', check('l := [1, 2]\nl.at(0) + 1'), [])
+
     # Forgotten cases
     stages := 'Browsing := type { items : Integer }\nPaying := type { total : Number }\nStage := one_of(Browsing, Paying)\nshow := { b : Browsing | b.items }\n'
     .test('forgotten case', check(stages ++ 'view := { s : Stage | show(s) }'), ['5: show has no case for Paying, which s can be'])
@@ -274,6 +320,15 @@ Tester.new('Check').do {
     .test('fields of any record', check(bee ++ "move := \{ b | b.with \{ x = 1 } }"), [])
     .test('misspelled field of any record', one(bee ++ "move := \{ b | b.with \{ zork = 1 } }"), 'Cannot assign to zork, which is not defined')
     .test('body of an object', one("Dog := Object.with \{ .bark := \{ | zork = 1 } }"), 'Cannot assign to zork, which is not defined. Use zork := to make it')
+
+    # A line that only loads a library
+    loads := ' on a line of its own only loads it. Start the file with needs('
+    .test('library on its own', one("HTML\nx := HTML.words"), 'HTML' ++ loads ++ 'HTML) instead')
+    .test('more of them', check("HTML\nCSS\nm := Mirror\nCSS.words\nHTML.words"), ['1: HTML' ++ loads ++ 'Mirror, CSS, HTML) instead', '2: CSS' ++ loads ++ 'Mirror, CSS, HTML) instead'])
+    .test('library that nothing uses', one("x := 1\nHTML"), 'HTML on a line of its own only loads it, and nothing else here uses it')
+    .test('library that needs has', one("needs(HTML)\nHTML\nHTML.words"), 'HTML does nothing on a line of its own, since needs loads it already')
+    .test('something else with that name', check("HTML := 5\nHTML"), [])
+    .test('value of a function', check("words := \{ | HTML }\nwords()"), [])
 
     # Problems that HTML can tell without a page
     .test('problem of an element', HTML.problem('span', 'div'), 'Cannot put div in span, which only takes phrasing content')

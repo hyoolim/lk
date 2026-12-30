@@ -91,6 +91,13 @@ read := \{ block | Menu.tree(block) }
     .test('not a file', error { require(folder.path ++ '/not-there.madi') } .>has?('Cannot open file named'), True)
     .test('it can be read as a program', { | include(shop); there?(shop) }(), True)
 
+    # A program and what it includes have everything, and this loads it early
+    loaded? := { name | Global._retrieve(name).nil?.not? }
+    before := loaded?('Guide')
+    include(file('early.madi', 'needs(now, Guide, random, shop)'))
+    .test('it loads the libraries', [before, loaded?('Guide')], [False, True])
+    .test('not one that is not there', error { include(file('typo.madi', 'needs(Giude)')) }, 'There is no Giude to ask for')
+
     # Something else instead
     printed := []
     log := { args... | printed.push!(args.join); Nil }

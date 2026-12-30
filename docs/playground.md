@@ -151,7 +151,7 @@ The page only accepts a short list of tags and attributes, since a recording may
 
 ## Adding a language
 
-1. Write `playground/languages/name.madi`. It defines `language := { host | ... }`, which returns a scope with the words. [Adding words](record-and-replay.md#adding-words) lists what the host has.
+1. Write `playground/languages/name.madi`. It starts with [what it needs](language.md#what-a-file-may-use), such as `needs(HTML, Mirror)`, and defines `language := { host | ... }`, which returns a scope with the words. [Adding words](record-and-replay.md#adding-words) lists what the host has.
 2. Write `playground/examples/name.gibo` with the line `program name.madi`, a `seed`, the `code`, and at least a `start`.
 3. If the language remembers what the program said when it started, forget that in `host.restart { ... }`. Otherwise it's there twice when code changes in the middle.
 4. Add its styles to `playground/play-looks.madi`.

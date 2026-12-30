@@ -155,7 +155,7 @@ chai.tags.push!(5)                          # Error: tags of Tea can only hold a
 Tea { name = 'Chai' }                       # Error: Tea needs price
 ```
 
-Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `list_of(Tea)`, `map_of(Integer)`, and `String?`, which can be `Nil`. All of them can come right after a `:` or `->`. A list or map in a field or variable remembers its type and checks what goes in. A new one made from it, as with `map` or `++`, doesn't.
+Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `list_of(Tea)`, `map_of(Integer)`, and `String?`, which can be `Nil`. Look at such a value before you use it, as in `(t.note ||| '').size` or `if(!t.note.nil?) { ... }`, or `madi check` reports it. All of them can come right after a `:` or `->`. A list or map in a field or variable remembers its type and checks what goes in. A new one made from it, as with `map` or `++`, doesn't.
 
 For a type that works for any other one, write a function. The same arguments give the same type:
 
@@ -319,7 +319,7 @@ pretend := { | fetch := { address | { | body := '4'; SCOPE }() }; SCOPE }()
 prices := require('prices.madi') { Web = pretend }     # For a test
 ```
 
-`writeLine`, `List`, `JSON` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. A file sees no variables of the program that loads it, so pass them to its functions.
+`writeLine`, `List`, `JSON` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A file sees no variables of the program that loads it, so pass them to its functions.
 
 ## A whole program
 

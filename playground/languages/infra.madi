@@ -1,6 +1,6 @@
 # The configuration language. This is all of its rules. What a day does to
 # the servers comes after it, and then what everything looks like.
-HTML
+needs(HTML, Language, Mirror)
 Region := one_of('us-east-1', 'us-west-2', 'eu-west-1')
 Size := one_of('small', 'medium', 'large')
 Count := Integer.from(1, 100)

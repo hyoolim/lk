@@ -1,6 +1,6 @@
 # Words for an app with a form, a list and totals. It has what a page
 # needs to keep and show. What it looks like is in looks.madi.
-HTML
+needs(HTML, Mirror, OneOf, Replay)
 language := { host |
     draw := Draw(host)
     views := []

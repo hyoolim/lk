@@ -37,7 +37,7 @@ Everything has these.
 | `toBoolean` | Whether it counts as true |
 | `toString`, `toCode` | Text to show, and text that looks like code |
 | `_CLASS` | The name of its type |
-| `_id` | A number for this object, counted from 1 in the order they're asked for. Integers get copied, so the same one can have different ids |
+| `_id` | A number for this object, counted from 1 in the order they're asked for. Integers and characters get copied, so the same one can have different ids |
 | `_slots` | The names of its own slots, in the order that they were added in |
 | `_retrieve(name)` | A slot of this object or its parents, without calling it. `Nil` if there's none |
 

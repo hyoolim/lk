@@ -1607,6 +1607,16 @@ new_require := { basics, get, name_of_file |
     }
 }
 Global.require := new_require(Core, @from_library, Nil)
+
+# A program and what it includes can use everything, so this only loads what
+# its needs asks for. Gets Nil for what's there already
+Global._load_needs := { names... |
+    caller := Mirror.of(SCOPE).caller
+    names.each { name |
+        if(!name.nil?) { if(from_library(name).nil?) { caller.raise('There is no ' ++ name ++ ' to ask for') } }
+    }
+    Nil
+}
 Global.needs := { args... | Mirror.of(SCOPE).caller.raise('needs has to be the first thing in a file') }
 
 # From here on the right side of these only runs if it's needed

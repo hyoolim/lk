@@ -97,15 +97,16 @@ int lk_obj_key_cmp(const void *self, const void *other);
 #define LK_OBJ_ISCALLABLE(self) (LK_OBJ_ISFUNC(self) && (self)->o.view->type != (lk_obj_t *)(self))
 #define LK_OBJ_ISINSTR(self) (((self)->o.view->kinds & LK_VIEWKIND_INSTR) != 0)
 
-lk_obj_t *lk_obj_new_from_int(lk_obj_t *owner, lk_obj_t *v);
+void lk_obj_name_func(struct lk_slot *slot, lk_obj_t *func, lk_str_t *comment);
+lk_obj_t *lk_obj_new_from_direct(lk_obj_t *owner, lk_obj_t *v);
 lk_obj_t *lk_obj_get_cfield(lk_obj_t *self, struct lk_slot *slot);
 
 static inline lk_obj_t *lk_obj_get_value_from_slot(lk_obj_t *self, struct lk_slot *slot) {
     if (LK_SLOT_GETTYPE(slot) == LK_SLOTTYPE_CFIELDLKOBJ)
         return lk_obj_get_cfield(self, slot);
 
-    if (IS_INT(slot->value.lkobj))
-        return slot->value.lkobj = lk_obj_new_from_int(self, slot->value.lkobj);
+    if (IS_DIRECT(slot->value.lkobj))
+        return slot->value.lkobj = lk_obj_new_from_direct(self, slot->value.lkobj);
 
     return slot->value.lkobj;
 }

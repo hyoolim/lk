@@ -30,6 +30,15 @@ static bool lacks_data_of(lk_obj_t *self, lk_obj_t *type) {
     return has_data(type) && !lk_obj_has_data_of(self, type->o.view->native);
 }
 
+// A function in a slot gets called by its name, and return leaves it
+void lk_obj_name_func(struct lk_slot *slot, lk_obj_t *func, lk_str_t *comment) {
+    LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_AUTOSEND);
+    SETOPT(LK_FUNC(func)->cf.opts, LK_FUNCOASSIGNED);
+
+    if (!lk_obj_is_frozen(func))
+        LK_FUNC(func)->cf.doc = comment;
+}
+
 // ext map - funcs
 static lk_obj_t *define(lk_obj_t *self, lk_scope_t *local, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v) {
     if (LK_OBJ_ISSCOPE(self) && lk_scope_is_reserved(LK_STRING(k)))
@@ -58,13 +67,8 @@ static lk_obj_t *define(lk_obj_t *self, lk_scope_t *local, lk_obj_t *k, lk_obj_t
 
     v = lk_obj_get_value_from_slot(self, slot);
 
-    if (LK_OBJ_ISFUNC(v)) {
-        LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_AUTOSEND);
-        SETOPT(LK_FUNC(v)->cf.opts, LK_FUNCOASSIGNED);
-
-        if (!lk_obj_is_frozen(v))
-            LK_FUNC(v)->cf.doc = local->caller->current->prev->comment;
-    }
+    if (LK_OBJ_ISFUNC(v))
+        lk_obj_name_func(slot, v, local->caller->current->prev->comment);
 
     return v;
 }
@@ -852,18 +856,40 @@ startover:
     }
 }
 
+static bool is_one_of(const char *name, ...) {
+    va_list args;
+    bool is_found = false;
+
+    va_start(args, name);
+
+    for (const char *i; !is_found && (i = va_arg(args, const char *)) != NULL;)
+        is_found = strcmp(name, i) == 0;
+
+    va_end(args);
+    return is_found;
+}
+
 // Whether a function only looks at its arguments and gives a result, so that the compact steps can call it without
 // making a scope for it. Those of plain values do, except for ones like += that write to where the value came from
 static bool is_leaf(lk_obj_t *type, const char *name) {
     lk_vm_t *vm = LK_VM(type);
 
     if (type == vm->t_obj)
-        return strcmp(name, "alloc") == 0 || strcmp(name, "clone") == 0 || strcmp(name, "==") == 0 ||
-               strcmp(name, "=") == 0 || strcmp(name, "is?") == 0;
+        return is_one_of(
+            name, "alloc", "clone", "==", "=", "is?", "_id", "_retrieve", "_slots", "ancestors", "parent", NULL);
 
     // Library functions ask how many arguments a block takes
-    if (type == vm->t_func)
-        return strcmp(name, "minimum_argument_size") == 0 || strcmp(name, "maximum_argument_size") == 0;
+    if (type == vm->t_func || type == vm->t_gfunc || type == vm->t_sig)
+        return is_one_of(name,
+                         "minimum_argument_size",
+                         "maximum_argument_size",
+                         "result",
+                         "signature",
+                         "last_argument",
+                         "functions",
+                         "name",
+                         "check",
+                         NULL);
 
     if (type != vm->t_num && type != vm->t_str && type != vm->t_seq && type != vm->t_list && type != vm->t_map &&
         type != vm->t_char)

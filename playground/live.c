@@ -28,7 +28,7 @@ EMSCRIPTEN_KEEPALIVE void live_send(void) {
 
 // For the other Madi that a page has, which only checks what's being edited
 EMSCRIPTEN_KEEPALIVE void check_start(void) {
-    start("HTML; Check; include('/playground/warnings.madi'); Global.App := Warnings('/playground/languages')");
+    start("needs(HTML, Check); include('/playground/warnings.madi'); Global.App := Warnings('/playground/languages')");
 }
 
 EMSCRIPTEN_KEEPALIVE void check_run(void) {
@@ -38,7 +38,7 @@ EMSCRIPTEN_KEEPALIVE void check_run(void) {
 // HTML takes longer to load than most programs take to run, and so does reading the rules of a property for the first
 // time. So this uses the ones that a page is likely to have
 EMSCRIPTEN_KEEPALIVE void play_start(void) {
-    start("HTML; CSS; Language; CSS.inline { background = hsl(0, 0.percent, 0.percent); color = 'white'; "
+    start("needs(HTML, CSS, Language); CSS.inline { background = hsl(0, 0.percent, 0.percent); color = 'white'; "
           "border = [1.px, 'solid', 'white']; border_radius = 1.px; padding = 1.px; margin = 1.px; font_size = 1.px; "
           "opacity = 1; flex = 1; gap = 1.px; align_content = 'start' }; include('/playground/play.madi')");
 }

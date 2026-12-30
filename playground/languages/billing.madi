@@ -1,5 +1,6 @@
 # The billing language: a page with a calendar and a bill on it. All other
 # words are the ones of the page language.
+needs(HTML, Mirror)
 make_page := { | include('page.madi'); @language }
 page_language := make_page()
 Bill := type { day : Integer, what : String, amount : Number }

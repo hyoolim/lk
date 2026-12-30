@@ -102,8 +102,10 @@ Tester.new('View').do {
     e.as(Logo).alt = 'E'
     .test('clone', [e.as(Logo).alt, b.as(Logo).alt], ['E', 'B'])
     only := { block | error(block).has?('only shows a part of the Article') }
-    .test('not of a view', [only { logo.with { alt = 'x' } }, only { logo.clone }, only { logo.as(Card) }], [True, True, True])
-    .test('nor saved', error { JSON.save(logo) } .has?('only shows a part'), True)
+    .test('not of a view', [only { logo.with { alt = 'x' } }, only { logo.clone }], [True, True])
+    .test('back to the record', [logo.as(Article).toCode == a.toCode, logo.as(Card).image], [True, 'cup.png'])
+    .test('saving a view saves everything', JSON.save(logo), JSON.save(a))
+    .test('same data of a view', logo.same_data?(a), True)
 
     # A method has no data, so it can be called like a field that the view doesn't show
     Contact := type { first : String, last : String, name : String = 'stored' }
@@ -128,9 +130,9 @@ Tester.new('View').do {
     .test('the same code twice is no clash', twice(), 2)
 
     # What a view can't be
-    .test('not a view', error { a.as(Person) }, "as needs a view, which the type Person isn't. One is made with Article.view \{ ... }")
+    .test('not a view', error { a.as(Person) }, "The Article has no name, so it can't be seen as Person")
     Address := Person.view { street : String = '' }
-    .test('of something else', error { a.as(Address) }, 'Address is a view of Person, not of Article')
+    .test('of something else', error { a.as(Address) }, "The Article has no name, so it can't be seen as Person")
     .test('has it already', error { Article.view { title : String = '' } } .has?('title'), True)
     .test('no default', error { Article.view { q : String } } .has?('q'), True)
     .test('sees a typo', error { Article.view { sees(titel) } } .has?('titel'), True)
@@ -141,6 +143,65 @@ Tester.new('View').do {
     }(), 'q')
     .test('made by itself', error { Logo { image = 'x' } } .has?('Logo'), True)
     .test('of a view', error { Logo.view { z : Integer = 1 } } .has?('Logo'), True)
+
+    # Types that don't know each other. The data belongs to none of them
+    Human := type { first : String, last : String, tags : list_of(String) = [] }
+    Human.extend { .name := { | .first ++ ' ' ++ .last } }
+    Worker := type { first : String, id : Integer?, team : String = 'none', always('has a name') { first.size > 0 } }
+    Badge := Worker.view { sees(first); color : String = 'red' }
+    eve := Human { first = 'Eve', last = 'Lee' }
+    worker := eve.as(Worker)
+    worker.first = 'Ada'
+    worker.id = 7
+    .test('another type', [eve.name, eve.as(Worker).id, worker.team], ['Ada Lee', 7, 'none'])
+    .test('the same object as before', [worker.same_object?(eve), worker.as(Human) == eve], [True, True])
+    .test('equal to one that was made', worker == Worker { first = 'Ada', id = 7 }, True)
+    .test('a view of another type', eve.as(Badge).toCode, "Badge \{ first = 'Ada', color = 'red' }")
+    .test('all is saved', JSON.save(worker), '{"first":"Ada","last":"Lee","tags":[],"color":"red","id":7,"team":"none"}')
+    .test('its rules', error { worker.first = '' }, "Worker breaks the rule 'has a name' with first = ''")
+    .test('nothing changed', eve.first, 'Ada')
+    .test('something is missing', error { eve.as(type { salary : Integer }) } .startsWith("The Human has no salary, so it can't be seen as"), True)
+    .test('another kind of value', error { eve.as(type { first : Integer }) } .has?("must be an Integer, not 'Ada'"), True)
+    .test('no fields', error { eve.as(5) }, "as needs a type with fields or a view, which 5 isn't")
+    Open := type { size : Object }
+    Small := type { size : Integer }
+    box := Open { size = 5 }
+    small := box.as(Small)
+    box.size = 'big'
+    .test('the data may change', error { small.size }, "size of Small must be an Integer, not 'big'")
+    box.size = 6
+    .test('and fit again', small.size, 6)
+    ids := []
+    0.to(9).each { n | [worker, Worker { first = 'x', id = n }].each { w | w.id = w.id + 1; ids.push!(w.id) } }
+    .test('in a loop', ids.last(4), [16, 9, 17, 10])
+
+    # One tomato, and nobody owns it
+    Fruit := type { seeds : Integer, weight : Float }
+    Vegetable := type { goes_with : String = 'basil', weight : Float }
+    Product := type { weight : Float, per_kilo : Float = 4.0 }
+    Product.extend { .price := { | .weight * .per_kilo } }
+    [Fruit { seeds = 120, weight = 0.5 }, JSON.read('{"seeds": 120, "weight": 0.5}')].each { tomato |
+        .test('a tomato', [tomato.as(Fruit).seeds, tomato.as(Vegetable).goes_with, tomato.as(Product).price], [120, 'basil', 2.0])
+        tomato.as(Vegetable).weight = 0.25
+        .test('is lighter for everyone', [tomato.as(Fruit).weight, tomato.as(Product).price], [0.25, 1.0])
+    }
+
+    # Data that was never made as anything
+    data := JSON.read('{"first":"Mo","last":"Poe","more":1}')
+    mo := data.as(Human)
+    .test('a map', mo.name, 'Mo Poe')
+    mo.first = 'Mia'
+    data.set!('last', 'Moe')
+    .test('is what both look at', [data.at('first'), mo.name, data.as(Worker).id], ['Mia', 'Mia Moe', Nil])
+    .test('an optional field is not added', data.has?('id'), False)
+    data.as(Worker).id = 3
+    .test('until it has a value', data.at('id'), 3)
+    mo.tags.push!('new')
+    .test('a default is added', data.at('tags'), ['new'])
+    .test('a map that does not fit', error { Map.new.as(Human) }, "The Map has no first, so it can't be seen as Human")
+    data.remove!('first')
+    .test('a name that is gone', error { mo.first }, 'The Map has no first anymore')
+    .test('not Map itself', error { Map.as(Human) } .startsWith('Only a record or a map'), True)
 
     # Programs that are recorded
     program := "Article := type \{ title : String }
@@ -163,5 +224,17 @@ on('look') \{ writeLine(tea.title, ' ', logo.alt, ' ', tea.as(Logo).alt) }
     recording := Replay.header('a.madi', program, 1) ++ "start 100\nclick 101 name\n| cup\nclick 102 look\n| Tea cup cup\nend 103\n"
     past := Replay.past(recording)
     .test('past', [past.logo.alt, past.at(0).logo.alt], ['cup', 'none'])
+    program = "Human := type \{ first : String }
+Worker := type \{ first : String, id : Integer? }
+eve := Human \{ first = 'Eve' }
+data := Map.new([['first', 'Mo']])
+worker := eve.as(Worker)
+mo := data.as(Worker)
+on('name') \{ worker.id = 5; mo.id = 6 }
+on('look') \{ writeLine(eve.as(Worker).id, ' ', worker.id, ' ', data.as(Worker).id, ' ', mo.id) }
+"
+    other = program.replace('id : Integer?', 'id : Integer?, big : Integer = 1')
+    .test('played with other types', play(['look', 'name', 'look']), 'Nil Nil Nil Nil, 5 5 6 6')
+    .test('other code keeps those too', play(['name', [other], 'look', 'name', 'look']), '5 5 6 6, 5 5 6 6')
     .finish
 }

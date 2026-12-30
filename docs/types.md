@@ -13,6 +13,7 @@ Types in Madi are optional, and are checked while the program runs. There are fo
 - [Any condition with where](#any-condition-with-where)
 - [Rules between fields](#rules-between-fields)
 - [Views](#views)
+- [The same data as another type](#the-same-data-as-another-type)
 - [Lists and maps](#lists-and-maps)
 - [Types made by functions](#types-made-by-functions)
 - [Reading from text](#reading-from-text)
@@ -348,11 +349,51 @@ tea.as(Cover)               # Error: image is added by Logo (
 
 - A view can have methods of its own with `extend`, and functions can have a case for it, as in `show += { logo : Logo | ... }`.
 - `tea == other` compares the fields of the type, and `tea.same_data?(other)` also what views added. Two views are equal if they show the same.
-- `logo.same_object?(tea)` is `True`, since there's only one record.
+- `logo.same_object?(tea)` is `True`, since there's only one record. `logo.as(Article)` gives that back.
 - `with` and `clone` copy what views added too. A view has neither, so use the record.
 - Rules can only be about fields that the view adds. They're checked for every change, also through another view.
-- `JSON.write` writes the fields of the type, or of the view that it gets. [`JSON.save`](library.md#json) writes everything.
+- `JSON.write` writes the fields of the type, or of the view that it gets. [`JSON.save`](library.md#json) writes everything, also when it gets a view.
 - A view of a view isn't possible. Use `changes(Logo.image)` in another view of the type.
+
+## The same data as another type
+
+A type only says how to look at data, so `as` also takes types that don't know each other. `first` is the same in both of these, and each can make something else from it:
+
+```madi
+Person := type { first : String, last : String }
+Person.extend { .name := { | .first ++ ' ' ++ .last } }
+Employee := type { first : String, id : Integer? }
+
+ada := Person { first = 'Ada', last = 'Lovelace' }
+worker := ada.as(Employee)
+worker.id = 7
+worker.first = 'Augusta'
+
+ada.name                    # => 'Augusta Lovelace'
+ada.as(Employee).id         # => 7
+```
+
+The data has to fit. Fields that it doesn't have get their default, or `Nil` for a type with `?`:
+
+```madi
+ada.as(type { salary : Integer })       # Error: The Person has no salary, so it can't be seen as
+```
+
+It works for a map too, such as what `JSON.read` gives. The map stays the data:
+
+```madi
+data := JSON.read('{"first": "Mo", "last": "Poe"}')
+mo := data.as(Person)
+mo.first = 'Mia'
+data.at('first')            # => 'Mia'
+data.set!('last', 'Moe')
+mo.name                     # => 'Mia Moe'
+```
+
+- The same name means the same data here too, so what's there has to fit both types. If `id` is a number in one and a text in the other, `as` is an error. That's no clash in the program, since other data may fit.
+- A change goes by the type that it's made through, and by the type that the record was made as. Any other type finds out when it reads something that doesn't fit anymore, which is an error.
+- A default that a map doesn't have is added to the map.
+- `as` doesn't look inside. A field with a type like `Person` needs a `Person`, and not a map that could be one. `JSON.read(text, Person)` makes all of them.
 
 ## Lists and maps
 

@@ -44,8 +44,11 @@ struct madi_record {
     struct madi_shape *shape;
 
     // Has the fields that views added to a record, or is NULL. All fields of a record have different names, so this is
-    // one map with the ones that the record has itself. A view has no data, and this is the record that it shows
+    // one map with the ones that the record has itself. A lens has no data, and this is the record or map that it shows
     madi_obj_t *more;
+
+    // Whether it shows the data of another record or map, as a view or as another type
+    bool is_lens;
 };
 
 // Accepts fewer values than a type does, like Date?, one_of('a', 'b') or list_of(Date)
@@ -124,8 +127,6 @@ madi_str_t *madi_check_explain_hold(madi_hold_t *hold, madi_obj_t *v);
 #define MADI_OBJ_IS_DECLARED(self) (MADI_OBJ_IS_RECORD(self) && MADI_RECORD(self)->shape != NULL)
 #define MADI_OBJ_IS_INSTANCE(self) \
     (MADI_OBJ_IS_RECORD(self) && MADI_RECORD(self)->shape == NULL && MADI_OBJ(self) != MADI_VM_OF(self)->t_record)
-#define MADI_OBJ_IS_LENS(self) \
-    (MADI_OBJ_IS_INSTANCE(self) && MADI_OBJ_IS_DECLARED(madi_obj_parent(self)) && \
-     MADI_RECORD(madi_obj_parent(self))->shape->base != NULL)
+#define MADI_OBJ_IS_LENS(self) (MADI_OBJ_IS_RECORD(self) && MADI_RECORD(self)->is_lens)
 #define MADI_OBJ_IS_LIMIT(self) (((self)->o.view->kinds & MADI_VIEW_KIND_LIMIT) != 0)
 #endif

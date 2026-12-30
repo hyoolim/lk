@@ -823,11 +823,13 @@ Record.extend {
     # Returns true if everything that belongs to both is equal, also what
     # views added.
     .same_data? := { other -> Boolean |
-        if(!._whole.nil?) { raise(._CLASS ++ ' only shows a part, so ask what it is a view of') }
         Record._same_data?(SELF, other)
     }
     ._same_data? := { a, b |
         if(a.nil? || b.nil?) { return(a.nil? && b.nil?) }
+        whole := { v | v.is?(Record) && !v._type? ? { v._whole ||| v } ! { v } }
+        a = whole(a)
+        b = whole(b)
         same? := { x, y | Record._same_data?([x].at(0), [y].at(0)) }
         if(a.is?(List) && b.is?(List)) {
             if(a.size != b.size) { return(False) }

@@ -8,6 +8,7 @@
 #define LIMIT(v) (MADI_LIMIT(v))
 
 static struct madi_field *get_field(madi_obj_t *type, madi_obj_t *name);
+static madi_obj_t *get_slot_name(madi_obj_t *self, struct madi_slot *slot);
 static madi_obj_t *find_adder(madi_obj_t *type, madi_obj_t *name, madi_obj_t *left_out);
 static bool has_name(madi_instr_t *instr, madi_str_t *name);
 
@@ -1799,9 +1800,31 @@ bool madi_record_has_rules(madi_obj_t *self) {
     return MADI_OBJ_IS_INSTANCE(self) && SHAPE(madi_obj_parent(self))->rule_count > 0;
 }
 
-// Self has the fields, which for a view is what has all that views added
-static void
-check_rules(madi_obj_t *self, madi_obj_t *type, struct madi_slot *changed, madi_obj_t *v, madi_str_t *place) {
+// What the data has by that name, or NULL. More is what's added to it, which can be NULL
+static struct madi_slot *find_data(madi_obj_t *whole, madi_obj_t *more, madi_obj_t *name, madi_obj_t **v) {
+    madi_obj_t *owner = whole;
+    struct madi_slot *slot = NULL;
+
+    if (!MADI_OBJ_IS_RECORD(whole))
+        *v = madi_map_get(MADI_MAP(whole), name);
+
+    else if ((slot = madi_obj_get_slot(whole, name)) != NULL)
+        *v = madi_obj_get_value_from_slot(whole, slot);
+
+    else
+        *v = NULL;
+
+    if (*v == NULL && more != NULL && (slot = madi_obj_get_slot(more, name)) != NULL) {
+        owner = more;
+        *v = madi_obj_get_value_from_slot(owner, slot);
+    }
+
+    return slot;
+}
+
+// Checks what a record, or a map that's seen as one, would be like with another value for the field with that name
+static void check_rules(
+    madi_obj_t *self, madi_obj_t *more, madi_obj_t *type, madi_str_t *changed, madi_obj_t *v, madi_str_t *place) {
     struct madi_shape *shape = SHAPE(type);
 
     for (int i = 0; i < shape->rule_count; i++) {
@@ -1816,12 +1839,16 @@ check_rules(madi_obj_t *self, madi_obj_t *type, struct madi_slot *changed, madi_
                 continue;
 
             madi_obj_t *name = MADI_OBJ(shape->fields[j].name);
-            struct madi_slot *field = madi_obj_get_slot(self, name),
-                             *slot = madi_slots_set(args->o.slots, MADI_VM, name);
+            madi_obj_t *now = v;
+
+            if (shape->fields[j].name != changed)
+                find_data(self, more, name, &now);
+
+            struct madi_slot *slot = madi_slots_set(args->o.slots, MADI_VM, name);
 
             slot->type_and_option = MADI_SLOT_TYPE_OBJ;
             slot->check = MADI_VM->t_obj;
-            slot->value.obj = field == changed ? v : madi_obj_get_value_from_slot(self, field);
+            slot->value.obj = now != NULL ? now : MADI_NIL;
             MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_READONLY);
         }
 
@@ -1833,7 +1860,10 @@ check_rules(madi_obj_t *self, madi_obj_t *type, struct madi_slot *changed, madi_
 }
 
 void madi_record_check_rules(madi_obj_t *self, struct madi_slot *changed, madi_obj_t *v, madi_str_t *place) {
-    check_rules(self, madi_obj_parent(self), changed, v, place);
+    madi_obj_t *type = madi_obj_parent(self);
+    struct madi_field *field = changed != NULL ? get_field(type, get_slot_name(self, changed)) : NULL;
+
+    check_rules(self, NULL, type, field != NULL ? field->name : NULL, v, place);
 }
 
 // Its lists and maps remember their types once it's sure that there's no error in the record
@@ -2260,6 +2290,11 @@ static void check_instance(madi_obj_t *self) {
         madi_vm_raise_cstr(MADI_VM, "Only a record can do this, and %s is a type", get_name(self));
 }
 
+// The name of the type of a record, or Map
+static madi_str_t *get_kind(madi_obj_t *data) {
+    return MADI_OBJ_IS_RECORD(data) ? get_name(madi_obj_parent(data)) : madi_str_new_from_cstr(MADI_VM_OF(data), "Map");
+}
+
 static void check_not_lens(madi_obj_t *self) {
     if (MADI_OBJ_IS_LENS(self)) {
         madi_obj_t *view = madi_obj_parent(self);
@@ -2267,8 +2302,8 @@ static void check_not_lens(madi_obj_t *self) {
         madi_vm_raise_cstr(MADI_VM,
                            "%s only shows a part of the %s, so it can't do this. Use the %s itself",
                            get_name(view),
-                           get_name(SHAPE(view)->base),
-                           get_name(SHAPE(view)->base));
+                           get_kind(MADI_RECORD(self)->more),
+                           get_kind(MADI_RECORD(self)->more));
     }
 }
 
@@ -2404,31 +2439,31 @@ static madi_obj_t *get_slot_name(madi_obj_t *self, struct madi_slot *slot) {
     return self->o.slots->layout->names[slot - self->o.slots->items].name;
 }
 
-// Where the record has the field that a view shows
-static struct madi_slot *find_linked(madi_obj_t *self, madi_obj_t *name, madi_obj_t **owner) {
-    madi_obj_t *whole = MADI_RECORD(self)->more, *more = MADI_RECORD(whole)->more;
-    struct madi_slot *slot = madi_obj_get_slot(whole, name);
-
-    *owner = whole;
-
-    if (slot == NULL && more != NULL) {
-        *owner = more;
-        slot = madi_obj_get_slot(more, name);
-    }
-
-    if (slot == NULL)
-        madi_vm_raise_cstr(MADI_VM, "The %s has no %s anymore", get_name(madi_obj_parent(whole)), MADI_STR(name));
-
-    return slot;
+static noreturn void raise_misfit(madi_obj_t *type, struct madi_field *field, madi_obj_t *v) {
+    madi_vm_raise_cstr(MADI_VM_OF(type),
+                       "%s",
+                       madi_check_explain(MADI_VM_OF(type), field->name, " of ", get_name(type), field->check, v));
 }
 
 madi_obj_t *madi_record_get_link(madi_obj_t *self, struct madi_slot *slot) {
-    madi_obj_t *name = get_slot_name(self, slot), *owner;
-    struct madi_slot *linked = find_linked(self, name, &owner);
-    madi_obj_t *v = madi_obj_get_value_from_slot(owner, linked);
+    madi_obj_t *name = get_slot_name(self, slot), *view = madi_obj_parent(self), *whole = MADI_RECORD(self)->more, *v;
+    madi_obj_t *more = MADI_OBJ_IS_RECORD(whole) ? MADI_RECORD(whole)->more : NULL;
+    struct madi_slot *linked = find_data(whole, more, name, &v);
+
+    // Only a map can lose a name, or a record in a program that got other code
+    if (v == NULL) {
+        if (!madi_check_fits(MADI_NIL, slot->check))
+            madi_vm_raise_cstr(MADI_VM, "The %s has no %s anymore", get_kind(whole), MADI_STR(name));
+
+        v = MADI_NIL;
+    }
+
+    // Whoever changes the data only has to know their own type
+    if ((linked == NULL || linked->check != slot->check) && !madi_check_fits(v, slot->check))
+        raise_misfit(view, get_field(view, name), v);
 
     if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
-        v = copy_seen(madi_obj_parent(self), MADI_STR(name), v, 0);
+        v = copy_seen(view, MADI_STR(name), v, 0);
 
     // Keeps a copy as long as whoever reads it needs it
     return slot->value.obj = madi_obj_add_ref(self, v);
@@ -2448,90 +2483,106 @@ void madi_record_raise_seen(madi_obj_t *self, madi_obj_t *name) {
                        MADI_STR(name));
 }
 
-// Sets a field through a view, so the change is in the record and in all other views. The rules are the ones of what
-// adds the field
+// Sets a field through a lens, so the change is in the data and everyone sees it. The rules are the ones of what adds
+// the field, and if that's another type than the one of the record, also the ones of that
 void madi_record_set_link(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v) {
-    madi_obj_t *name = get_slot_name(self, slot), *view = madi_obj_parent(self), *owner;
+    madi_obj_t *name = get_slot_name(self, slot), *view = madi_obj_parent(self), *whole = MADI_RECORD(self)->more, *was;
+    madi_obj_t *more = MADI_OBJ_IS_RECORD(whole) ? MADI_RECORD(whole)->more : NULL;
 
     if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
         madi_record_raise_seen(self, name);
 
-    struct madi_slot *linked = find_linked(self, name, &owner);
+    struct madi_slot *linked = find_data(whole, more, name, &was);
     struct madi_field *field = get_field(view, name);
 
-    if (madi_obj_is_frozen(MADI_RECORD(self)->more))
+    if (madi_obj_is_frozen(whole))
         madi_vm_raise_cstr(MADI_VM, "Cannot change %s, which is frozen", MADI_STR(name));
-
-    if (owner == MADI_RECORD(self)->more) {
-        madi_obj_set_value_on_slot(owner, linked, v);
-        return;
-    }
 
     if (field->use != MADI_USE_ADDS) {
         view = field->from;
         field = get_field(view, name);
     }
 
-    if (!madi_check_fits(v, field->check))
-        madi_vm_raise_cstr(
-            MADI_VM, "%s", madi_check_explain(MADI_VM, field->name, " of ", get_name(view), field->check, v));
+    bool is_own = linked != NULL && madi_obj_get_slot(whole, name) == linked;
 
-    check_rules(owner, view, linked, v, NULL);
-    linked->value.obj = madi_obj_add_ref(owner, v);
-    linked->type_and_option = MADI_SLOT_TYPE_OBJ;
-    keep_in(view, field, v);
+    // The record checks its own fields
+    if (!is_own || view != madi_obj_parent(whole)) {
+        if (!madi_check_fits(v, field->check))
+            raise_misfit(view, field, v);
+
+        check_rules(whole, more, view, field->name, v, NULL);
+    }
+
+    if (is_own) {
+        madi_obj_set_value_on_slot(whole, linked, v);
+
+    } else if (linked != NULL) {
+        linked->value.obj = madi_obj_add_ref(more, v);
+        linked->type_and_option = MADI_SLOT_TYPE_OBJ;
+
+    } else if (!MADI_OBJ_IS_RECORD(whole)) {
+        madi_map_set_checked(MADI_MAP(whole), madi_obj_clone(name), v);
+
+    } else {
+        madi_vm_raise_cstr(MADI_VM, "The %s has no %s anymore", get_kind(whole), MADI_STR(name));
+    }
+
+    if (!is_own || view != madi_obj_parent(whole))
+        keep_in(view, field, v);
 }
 
-// Uses the defaults for what the view adds and the record doesn't have yet
+// Uses the defaults for what a view or another type has and the data doesn't. What's there has to fit
 static void add_missing(madi_obj_t *whole, madi_obj_t *view, madi_scope_t *local) {
     madi_vm_t *vm = MADI_VM_OF(whole);
     struct madi_shape *shape = SHAPE(view);
-    madi_obj_t *more = MADI_RECORD(whole)->more, *result;
-    bool is_all = true;
+    bool is_record = MADI_OBJ_IS_RECORD(whole), is_changed = false;
 
-    for (int i = 0; i < shape->field_count; i++) {
-        struct madi_field *field = &shape->fields[i];
-        struct madi_slot *slot =
-            field->use == MADI_USE_ADDS && more != NULL ? madi_obj_get_slot(more, MADI_OBJ(field->name)) : NULL;
-
-        if (field->use == MADI_USE_ADDS && (slot == NULL || slot->check != field->check))
-            is_all = false;
-    }
-
-    if (is_all)
+    if (is_record && madi_obj_parent(whole) == view)
         return;
 
-    // If there's an error, the record stays as it was
-    if (more != NULL) {
-        result = copy_more(more);
-
-    } else {
-        result = madi_obj_alloc(vm->t_obj);
-        result->o.slots = madi_slots_alloc(vm);
-    }
-
-    madi_scope_stack_push(local, result);
+    // If there's an error, the data stays as it was
+    madi_obj_t *more = is_record ? MADI_RECORD(whole)->more : NULL, *result = more;
 
     for (int i = 0; i < shape->field_count; i++) {
         struct madi_field *field = &shape->fields[i];
-        struct madi_slot *slot = madi_obj_get_slot(result, MADI_OBJ(field->name));
+        madi_obj_t *name = MADI_OBJ(field->name), *v;
         int options = 0;
-        madi_obj_t *v;
 
-        if (field->use != MADI_USE_ADDS || (slot != NULL && slot->check == field->check))
+        if (field->use != MADI_USE_ADDS)
             continue;
 
-        if (slot != NULL) {
-            v = madi_obj_get_value_from_slot(result, slot);
+        struct madi_slot *slot = find_data(whole, result, name, &v);
 
-            // Also after a change to the code of a program that runs, which can have another type now
-            if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_RAW))
+        if (slot != NULL && slot->check == field->check)
+            continue;
+
+        bool is_raw = slot != NULL && MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_RAW);
+
+        // What the data has itself keeps the type that it has there
+        if (v != NULL && !is_raw && (!is_record || madi_obj_get_slot(whole, name) != NULL)) {
+            check_value(view, field, v, local->caller, NULL);
+            continue;
+        }
+
+        // Also after a change to the code of a program that runs, which can have another type now
+        if (v != NULL) {
+            if (is_raw)
                 v = madi_json_convert(local, field->name, field->check, v);
             else
                 check_value(view, field, v, local->caller, NULL);
 
+            options = slot->type_and_option & (int)MADI_SLOT_OPTION_DEFAULT;
+
         } else {
             uint64_t start = vm->moment;
+
+            if (field->first == NULL && !madi_check_fits(vm->t_nil, field->check))
+                madi_vm_raise_cstr(
+                    vm, "The %s has no %s, so it can't be seen as %s", get_kind(whole), field->name, get_name(view));
+
+            // There's no other place for it than the map, which is fine without it
+            if (field->first == NULL && !is_record)
+                continue;
 
             v = field->first != NULL ? get_value(shape->block, field->first) : vm->t_nil;
 
@@ -2546,46 +2597,87 @@ static void add_missing(madi_obj_t *whole, madi_obj_t *view, madi_scope_t *local
                 v->o.made = whole->o.made;
         }
 
-        slot = madi_slots_set(result->o.slots, vm, MADI_OBJ(field->name));
+        if (!is_changed) {
+            if (more != NULL) {
+                result = copy_more(more);
+
+            } else {
+                result = madi_obj_alloc(vm->t_obj);
+                result->o.slots = madi_slots_alloc(vm);
+            }
+
+            madi_scope_stack_push(local, result);
+            is_changed = true;
+        }
+
+        slot = madi_slots_set(result->o.slots, vm, name);
         slot->type_and_option = MADI_SLOT_TYPE_OBJ | options;
         slot->check = field->check;
         slot->value.obj = madi_obj_add_ref(result, v);
     }
 
-    check_rules(result, view, NULL, NULL, NULL);
+    // Everything was already asked when the record was first seen as this, and only views change what they add
+    if (!is_changed && is_record && madi_obj_parent(whole) == shape->base)
+        return;
+
+    check_rules(whole, result, view, NULL, NULL, NULL);
 
     for (int i = 0; i < shape->field_count; i++) {
         struct madi_field *field = &shape->fields[i];
+        madi_obj_t *v;
 
-        if (field->use == MADI_USE_ADDS)
-            keep_in(
-                view, field, madi_obj_get_value_from_slot(result, madi_obj_get_slot(result, MADI_OBJ(field->name))));
+        if (field->use != MADI_USE_ADDS)
+            continue;
+
+        find_data(whole, result, MADI_OBJ(field->name), &v);
+
+        if (v != NULL)
+            keep_in(view, field, v);
     }
 
-    MADI_RECORD(whole)->more = madi_obj_add_ref(whole, result);
+    if (!is_changed)
+        return;
+
+    if (is_record)
+        MADI_RECORD(whole)->more = madi_obj_add_ref(whole, result);
+
+    else
+        MADI_SLOTS_EACH(result->o.slots, name, slot, {
+            madi_map_set_checked(MADI_MAP(whole), madi_obj_clone(name), madi_obj_get_value_from_slot(result, slot));
+        });
+
     madi_scope_stack_pop(local);
 }
 
+// Sees a record, or a map with text as its keys, as a view or as any other type. All of them have the same data
 static void as_record_obj(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_t *view = MADI_ARG(0), *type = madi_obj_parent(self);
+    madi_obj_t *view = MADI_ARG(0), *whole = madi_record_get_whole(self);
 
-    check_instance(self);
-    check_not_lens(self);
+    if (MADI_OBJ_IS_RECORD(whole))
+        check_instance(whole);
 
-    if (!MADI_OBJ_IS_DECLARED(view) || SHAPE(view)->base == NULL)
-        madi_vm_raise_cstr(MADI_VM,
-                           "as needs a view, which %s isn't. One is made with %s.view { ... }",
-                           madi_check_describe(view),
-                           get_name(type));
+    else if (whole == MADI_VM->t_map || !madi_obj_has_data_of(whole, MADI_VM->t_map))
+        madi_vm_raise_cstr(MADI_VM, "Only a record or a map with values can be seen as something else");
+
+    if (!MADI_OBJ_IS_DECLARED(view))
+        madi_vm_raise_cstr(MADI_VM, "as needs a type with fields or a view, which %s isn't", madi_check_describe(view));
+
+    if (MADI_OBJ_IS_RECORD(whole) && madi_obj_parent(whole) == view)
+        MADI_RETURN(whole);
 
     struct madi_shape *shape = SHAPE(view);
 
-    if (shape->base != type)
-        madi_vm_raise_cstr(
-            MADI_VM, "%s is a view of %s, not of %s", get_name(view), get_name(shape->base), get_name(type));
-
     madi_record_close(view);
-    check_clashes(view);
+
+    if (shape->base != NULL) {
+        check_clashes(view);
+
+        // What the view is of has to fit too
+        if (!MADI_OBJ_IS_RECORD(whole) || madi_obj_parent(whole) != shape->base) {
+            madi_record_close(shape->base);
+            add_missing(whole, shape->base, local);
+        }
+    }
 
     for (int i = 0; i < shape->field_count; i++) {
         struct madi_field *field = &shape->fields[i];
@@ -2593,20 +2685,21 @@ static void as_record_obj(madi_obj_t *self, madi_scope_t *local) {
         if (field->use == MADI_USE_SEES && !is_seeable(field->check))
             raise_not_seeable(view, field->name, madi_check_describe_check(field->check));
 
-        if (field->use != MADI_USE_ADDS && field->from != type) {
+        if (field->use != MADI_USE_ADDS && field->from != shape->base) {
             madi_record_close(field->from);
             check_clashes(field->from);
-            add_missing(self, field->from, local);
+            add_missing(whole, field->from, local);
         }
     }
 
-    add_missing(self, view, local);
+    add_missing(whole, view, local);
     madi_obj_t *result = madi_obj_alloc(view);
 
-    MADI_RECORD(result)->more = madi_obj_add_ref(result, self);
+    MADI_RECORD(result)->is_lens = true;
+    MADI_RECORD(result)->more = madi_obj_add_ref(result, whole);
 
     // It's about something that was already there
-    result->o.made = self->o.made;
+    result->o.made = whole->o.made;
 
     for (int i = 0; i < shape->field_count; i++) {
         struct madi_field *field = &shape->fields[i];
@@ -2921,6 +3014,7 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(record, "with", with_record_f, f, NULL);
     madi_obj_set_cfunc_madi(record, "view", view_record_f, f, NULL);
     madi_obj_set_cfunc_madi(record, "as", as_record_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(vm->t_map, "as", as_record_obj, obj, NULL);
     madi_obj_set_cfunc_madi(record, "_added", added_record, NULL);
     madi_obj_set_cfunc_madi(record, "_take_added", take_added_record_obj_map, record, vm->t_map, NULL);
     madi_obj_set_cfunc_madi(record, "_whole", whole_record, NULL);

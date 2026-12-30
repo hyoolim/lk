@@ -1447,7 +1447,7 @@ Check.extend {
             if(name == 'as' && count_of(args) == 1 && !slots.has?('as')) {
                 view := type_of(args.at(0), place)
                 if(view.nil?) { return(Nil) }
-                return(view.kind == 'type' && !view_of(view.of).nil? ? { Known.new('record', view.of) } ! Nil)
+                return(view.kind == 'type' ? { Known.new('record', view.of) } ! Nil)
             }
             if(compares.has?(name) && (slots.has?(name).not?) && (args.nil?.not?)) { return(a(Boolean)) }
             if(['&&', '||', '&&*', '||*'].has?(name) && !args.nil?) {

@@ -815,13 +815,6 @@ static void write_added(struct converter *self, vec_t *to, madi_obj_t *v, struct
 static void write_record(struct converter *self, vec_t *to, madi_obj_t *v, struct place *outer, int depth) {
     struct madi_shape *shape = MADI_RECORD(madi_obj_parent(v))->shape;
 
-    if (self->is_whole && MADI_OBJ_IS_LENS(v))
-        madi_vm_raise_cstr(
-            self->vm,
-            "%s only shows a part, so JSON.save can't save it. Save what it's a view of, or use JSON.write "
-            "for the part",
-            madi_check_describe(v));
-
     vec_str_push(to, '{');
 
     for (int i = 0; i < shape->field_count; i++) {
@@ -868,6 +861,10 @@ static void write_value(struct converter *self, vec_t *to, madi_obj_t *v, struct
     madi_vm_t *vm = self->vm;
 
     v = madi_task_get_value(v);
+
+    // Saving something through a view saves everything
+    if (self->is_whole)
+        v = madi_record_get_whole(v);
 
     if (depth > MAX_DEPTH)
         madi_vm_raise_cstr(vm, "Cannot write JSON with so many lists and maps inside of each other");

@@ -192,9 +192,7 @@ CodeChange.extend {
             again(value._whole)
             type := types.find { t | t.at(0).same_object?(value.parent) }
             whole := changes.find { c | c.at(0)._whole.nil? && c.at(0).same_object?(value) }
-            if(!type.nil? && !whole.nil?) {
-                if(type.at(1)._view_of.same_object?(whole.at(1).parent)) { changes.push!([value, whole.at(1).as(type.at(1))]) }
-            }
+            if(!type.nil?) { changes.push!([value, (whole.nil? ? { value._whole } ! { whole.at(1) }).as(type.at(1))]) }
             return(Nil)
         }
         if(!new?(value)) { return(Nil) }

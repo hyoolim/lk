@@ -193,7 +193,7 @@ page.as(Logo).alt                           # => 'A cup'
 JSON.save(page)                             # => '{"title":"Tea","alt":"A cup"}'
 ```
 
-`JSON.load(text, Page)` reads that back. `JSON.write(page)` leaves out what views added.
+`JSON.load(text, Page)` reads that back. `JSON.write(page)` leaves out what views added. `as` also takes any other type, on a record or a map, if the data fits: `person.as(Employee)`.
 
 Give a type methods with `extend`, before the first record of it is made. Functions with declared arguments work at any time, and are the usual way:
 

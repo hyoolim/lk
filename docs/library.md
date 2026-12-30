@@ -320,6 +320,7 @@ board.at([2, 3])                    # => 'rook'
 | --- | --- |
 | `Map.new(pairs)` | A map from a list of lists with a key and a value |
 | `at(key[, default])`, `set!(key, value)` | `at` gives `Nil` or the default if there's nothing |
+| `as(type)` | The map seen as [a type with fields](types.md#the-same-data-as-another-type). A change to one is a change to the other |
 | `has?(key)`, `remove!(key)` | `remove!` returns what was there |
 | `update!(key, default) { v \| }` | Replaces a value with what the block returns for it, starting with the default |
 | `add_all!(map)` | Adds everything from another map |
@@ -454,7 +455,7 @@ JSON.load(JSON.save(tea), Article).as(Logo).alt     # => 'A cup'
 JSON.save(JSON.load('{"title":"Tea","views":7}', Article))      # => '{"title":"Tea","views":7}'
 ```
 
-- Names that the type doesn't have stay with the record. A view that adds such a name checks its value when it's first used.
+- Names that the type doesn't have stay with the record. A view or [another type](types.md#the-same-data-as-another-type) that has such a name checks its value when it's first used.
 - Defaults that nobody changed are left out if they're `Nil`, empty, a number, `True` or `False`.
 - A misspelled optional field stays there under its wrong name, since it could belong to a view that isn't loaded.
 

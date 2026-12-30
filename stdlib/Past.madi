@@ -814,7 +814,7 @@ Past.extend {
         } else if(.instance?(value, Map)) {
             value.values.all? { v | Past.plain?(v) }
         } else if(.record?(value)) {
-            value._fields.all? { n | Past.plain?(value._retrieve(n)) }
+            value._whole.nil? && value._fields.all? { n | Past.plain?(value._retrieve(n)) } && value._added.values.all? { v | Past.plain?(v) }
         } else {
             False
         }
@@ -845,7 +845,7 @@ Past.extend {
     .copy_record := { value |
         fields := Map.new
         value._fields.each { n | fields.set!(n, Past.copy(value._retrieve(n))) }
-        value.parent._fill(fields)
+        value.parent._fill(fields)._take_added(value, Past.copy_map(value._added))
     }
 
     # A value as text. Leaves out numbers of objects and functions, which
@@ -875,7 +875,8 @@ Past.extend {
         } else if(.instance?(value, Map)) {
             '{ ' ++ (.sorted_keys(value).map { k | (k.is?(String) ? k ! { inside(k) }) ++ ' = ' ++ inside(value.at(k)) } .join(', ')) ++ ' }'
         } else if(.record?(value)) {
-            value.parent._CLASS ++ ' { ' ++ fields(value._fields) { n | value._retrieve(n) } ++ ' }'
+            added := value._added
+            value.parent._CLASS ++ ' { ' ++ fields(value._fields ++ added.keys) { n | added.has?(n) ? { added.at(n) } ! { value._retrieve(n) } } ++ ' }'
         } else if(.instance?(value, Set)) {
             'Set.new(' ++ Past.show(value.toList, depth) ++ ')'
         } else if(.plain?(value)) {

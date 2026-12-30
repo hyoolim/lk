@@ -284,6 +284,9 @@ static madi_task_t *find_inside(madi_obj_t *v, int depth, int *left) {
                 return found;
         });
 
+    } else if (MADI_OBJ_IS_LENS(v)) {
+        return find_inside(madi_record_get_whole(v), depth + 1, left);
+
     } else if (MADI_OBJ_IS_INSTANCE(v)) {
         struct madi_shape *shape = MADI_RECORD(madi_obj_parent(v))->shape;
 
@@ -293,6 +296,14 @@ static madi_task_t *find_inside(madi_obj_t *v, int depth, int *left) {
             if (slot != NULL && (found = find_inside(madi_obj_get_value_from_slot(v, slot), depth + 1, left)) != NULL)
                 return found;
         }
+
+        madi_obj_t *more = MADI_RECORD(v)->more;
+
+        if (more != NULL)
+            MADI_SLOTS_EACH(more->o.slots, name, slot, {
+                if ((found = find_inside(madi_obj_get_value_from_slot(more, slot), depth + 1, left)) != NULL)
+                    return found;
+            });
     }
 
     return NULL;

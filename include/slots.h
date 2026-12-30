@@ -3,8 +3,19 @@
 #include "types.h"
 
 // type
-enum madi_slot_type { MADI_SLOT_TYPE_OBJ, MADI_SLOT_TYPE_CFIELD };
-enum madi_slot_option { MADI_SLOT_OPTION_READONLY = 1 << 4, MADI_SLOT_OPTION_AUTOSEND = 1 << 5 };
+enum madi_slot_type {
+    MADI_SLOT_TYPE_OBJ,
+    MADI_SLOT_TYPE_CFIELD,
+    MADI_SLOT_TYPE_LINK // A field of a view. The value is in the record, and this only has what was read last
+};
+enum madi_slot_option {
+    MADI_SLOT_OPTION_READONLY = 1 << 4,
+    MADI_SLOT_OPTION_AUTOSEND = 1 << 5,
+
+    // Only for what views add to a record
+    MADI_SLOT_OPTION_DEFAULT = 1 << 6, // Nobody has set it yet
+    MADI_SLOT_OPTION_RAW = 1 << 7      // From JSON, and no view has asked for it yet
+};
 struct madi_slot {
     enum madi_slot_type type_and_option;
     madi_obj_t *check;

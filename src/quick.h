@@ -298,7 +298,7 @@ static inline bool do_order(madi_vm_t *vm, struct op *o, val_t a, val_t b, val_t
 
 // Reads a variable or field that isn't a function. Numbers and characters are copied unless something gets sent to it
 static inline val_t read_slot(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, bool is_recv) {
-    if (MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_CFIELD && !is_recv) {
+    if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ && !is_recv) {
         if (MADI_IS_DIRECT(slot->value.obj))
             return (val_t)slot->value.obj;
 
@@ -318,7 +318,7 @@ static inline struct madi_slot *find_near(struct op *o, madi_instr_t *look, madi
 
     struct madi_slot *slot = &slots->items[o->near_at];
 
-    return MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_CFIELD ? slot : NULL;
+    return MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ ? slot : NULL;
 }
 
 static __attribute__((noinline)) struct madi_slot *
@@ -359,11 +359,11 @@ static inline bool is_answer(madi_vm_t *vm, val_t v) {
 
 // Changes a variable or field. Returns false if there's more to it
 static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_t *v) {
-    if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY) || !is_changeable(vm, owner) ||
-        (MADI_OBJ_IS_RECORD(owner) && madi_record_has_rules(owner)))
+    if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY) || MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_LINK ||
+        !is_changeable(vm, owner) || (MADI_OBJ_IS_RECORD(owner) && madi_record_has_rules(owner)))
         return false;
 
-    if (MADI_IS_DIRECT(*v) && MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_CFIELD &&
+    if (MADI_IS_DIRECT(*v) && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ &&
         (slot->check == vm->t_obj || is_direct_match(vm, *v, slot->check))) {
         slot->value.obj = MADI_OBJ(*v);
         return true;
@@ -371,7 +371,7 @@ static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_
 
     box(vm, v);
 
-    if (slot->check == vm->t_answer && is_answer(vm, *v) && MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_CFIELD &&
+    if (slot->check == vm->t_answer && is_answer(vm, *v) && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ &&
         !owner->o.slots->is_watched) {
         slot->value.obj = MADI_OBJ(*v);
         return true;
@@ -382,7 +382,7 @@ static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_
         return false;
 
     // Same as setting it, if nothing has to know about it
-    if (slot->check == vm->t_obj && MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_CFIELD && !owner->o.slots->is_watched)
+    if (slot->check == vm->t_obj && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ && !owner->o.slots->is_watched)
         slot->value.obj = madi_obj_add_ref(owner, MADI_OBJ(*v));
     else
         madi_obj_set_value_on_slot(owner, slot, MADI_OBJ(*v));

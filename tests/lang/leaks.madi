@@ -80,7 +80,8 @@ Tester.new('Leaks').do {
     check('object') { o := Object.new; o.do { .x := 1 }; o.extend { .y := 2 }; o.clone; o.x }
     check('type') { T := Object.with { .init! := { .a | }; .b := { | .a } }; T.new(1).b }
     check('also') { o := Object.new; o.also(Object.new); o.ancestors; o.parents }
-    check('as') { o := Object.new; o.do { .x := 1 }; o.as(Error) }
+    check('_as') { o := Object.new; o.do { .x := 1 }; o._as(Error) }
+    check('view') { T := type { a : Integer }; V := T.view { sees(a); b : list_of(Integer) = [1] }; v := T { a = 1 } .as(V); v.b.push!(v.a); JSON.save(T { a = 1 }) }
     check('id') { Object.new._id }
     check('closure') { f := { x | { | x } }; g := f(1); g() }
     check('counter') { c := { | n := 0; { | n += 1 } }; k := c(); k(); k() }

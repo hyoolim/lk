@@ -90,7 +90,7 @@ Tester.new('Promise').do {
     rex := Dog.new('rex')
     .test('its object', [says { rex.renamed? }, rex.name], [not_here('name'), 'rex'])
     .test('a new object', rex.same?, True)
-    .test('the same slots', says { { twin? := { rex.as(Object).name = 'y'; True }; twin?() }() }, not_here('name'))
+    .test('the same slots', says { { twin? := { rex._as(Object).name = 'y'; True }; twin?() }() }, not_here('name'))
 
     .finish
 }

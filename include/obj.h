@@ -102,11 +102,11 @@ int madi_obj_key_cmp(const void *self, const void *other);
 
 void madi_obj_name_func(struct madi_slot *slot, madi_obj_t *func, madi_str_t *comment);
 madi_obj_t *madi_obj_new_from_direct(madi_obj_t *owner, madi_obj_t *v);
-madi_obj_t *madi_obj_get_cfield(madi_obj_t *self, struct madi_slot *slot);
+madi_obj_t *madi_obj_get_indirect(madi_obj_t *self, struct madi_slot *slot);
 
 static inline madi_obj_t *madi_obj_get_value_from_slot(madi_obj_t *self, struct madi_slot *slot) {
-    if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_CFIELD)
-        return madi_obj_get_cfield(self, slot);
+    if (MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_OBJ)
+        return madi_obj_get_indirect(self, slot);
 
     if (MADI_IS_DIRECT(slot->value.obj))
         return slot->value.obj = madi_obj_new_from_direct(self, slot->value.obj);

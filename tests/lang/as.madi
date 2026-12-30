@@ -1,10 +1,12 @@
 include('tester.madi')
-Tester.new('as').do {
+
+# Up to a gibo 10 this was as, and it's only there for those recordings now
+Tester.new('_as').do {
     Dog := Object.new
     Cat := Object.new
     dog := Dog.new
     dog.name := 'Rex'
-    cat := dog.as(Cat)
+    cat := dog._as(Cat)
     .test('as returns different object', dog == cat, False)
     .test('shared slot visible from as()', cat.name, 'Rex')
     dog.name = 'Max'
@@ -17,7 +19,7 @@ Tester.new('as').do {
     Many := List.new
     many := Many.new
     many.name := 'all'
-    o := many.as(Object)
+    o := many._as(Object)
     .test('no data for the type', [o.name, o.is?(Many), o.is?(List), o.parent == Object], ['all', False, False, True])
     .test('not used as a list', error { [3] ++ o }, "No case of ++= takes these arguments")
     .test('still a list', [many.is?(Many), many.size], [True, 0])
@@ -27,9 +29,9 @@ Tester.new('as').do {
     .test('no fields by hand', o._retrieve('doc').nil?, True)
     o._type = 'text'
     .test('type that is not a type', [o.is?(String), o.is?(Object)], [False, True])
-    .test('no data for the fields', error { Function.as(Object) }, 'Cannot use the type Function as the type Object')
-    .test('no data is needed', [1, 2].as(Object).is?(List), False)
-    .test('has the data', Many.new.as(List).size, 0)
+    .test('no data for the fields', error { Function._as(Object) }, 'Cannot use the type Function as the type Object')
+    .test('no data is needed', [1, 2]._as(Object).is?(List), False)
+    .test('has the data', Many.new._as(List).size, 0)
     o = Object.new
     o.import(Function)
     .test('fields made in C become plain ones', o._retrieve('doc'), Function@doc)

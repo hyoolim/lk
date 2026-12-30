@@ -123,7 +123,7 @@ b(2)'), 3)
     .test('do needs code: built-in function', run("5.do(@raise)"), runMadi)
     .test('do needs code: many cases', run("f := \{ a | 1 }; f += \{ a, b | 2 }; 5.do(@f)"), runMadi)
     .test('do needs code: empty function', run("5.do(@greet.parent.alloc)"), runMadi)
-    .test('calling an empty function', run("x := 5.as(@greet.parent); x()"), 'No case of x takes these arguments')
+    .test('calling an empty function', run("x := 5._as(@greet.parent); x()"), 'No case of x takes these arguments')
 
     shared := makeWords()
     again := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(shared, Core)) }

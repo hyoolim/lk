@@ -104,6 +104,8 @@ static void DassignB_obj_str_obj(madi_obj_t *self, madi_scope_t *local) {
 }
 
 static void Did_obj(madi_obj_t *self, madi_scope_t *local) {
+    self = madi_record_get_whole(self);
+
     // Counted instead of using the address, so that a program gives the same numbers every time
     if (self->o.mark.id == 0) {
         if (MADI_VM->last_id == UINT32_MAX)
@@ -117,6 +119,11 @@ static void Did_obj(madi_obj_t *self, madi_scope_t *local) {
 
 static void eq_obj_obj(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self == MADI_ARG(0) ? MADI_TRUE : MADI_FALSE);
+}
+
+// A view shows the same object
+static void is_same_obj_obj(madi_obj_t *self, madi_scope_t *local) {
+    MADI_RETURN(madi_record_get_whole(self) == madi_record_get_whole(MADI_ARG(0)) ? MADI_TRUE : MADI_FALSE);
 }
 
 static void Dretrieve_obj_str(madi_obj_t *self, madi_scope_t *local) {
@@ -249,7 +256,8 @@ static bool has_cfields(madi_obj_t *self) {
     return false;
 }
 
-static void as_obj_obj(madi_obj_t *self, madi_scope_t *local) {
+// Older recordings have as for all objects. It gave another object with the same slots
+static void Das_obj_obj(madi_obj_t *self, madi_scope_t *local) {
     if (MADI_OBJ_IS_RECORD(self) || MADI_OBJ_IS_RECORD(MADI_ARG(0)))
         madi_vm_raise_cstr(MADI_VM, "A record cannot become another type");
 
@@ -310,12 +318,12 @@ void madi_obj_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(obj, "=", DassignB_obj_str_obj, str, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_id", Did_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "==", eq_obj_obj, obj, NULL);
-    madi_obj_set_cfunc_madi(obj, "same_object?", eq_obj_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(obj, "same_object?", is_same_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_retrieve", Dretrieve_obj_str, str, NULL);
     madi_obj_set_cfunc_madi(obj, "_set_slot", Dset_slot_obj_str_obj, str, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_slots", Dslots_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "alloc", alloc_obj, NULL);
-    madi_obj_set_cfunc_madi(obj, "as", as_obj_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(obj, "_as", Das_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "also", also_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "ancestor?", ancestor_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "ancestors", ancestors_obj, NULL);
@@ -489,6 +497,11 @@ void madi_obj_copy_slots(madi_obj_t *self, madi_obj_t *from) {
         // It would only hide the type that self already has
         if (at == type && lacks_data_of(self, v))
             continue;
+
+        if (MADI_SLOT_GET_TYPE(&slot) == MADI_SLOT_TYPE_LINK) {
+            slot.type_and_option = MADI_SLOT_TYPE_OBJ;
+            slot.value.obj = v;
+        }
 
         // Fields made in C are places in the data of an object
         if (is_data_missing && MADI_SLOT_GET_TYPE(&slot) == MADI_SLOT_TYPE_CFIELD) {
@@ -703,6 +716,11 @@ static void set_value(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v, b
     if (v == NULL)
         v = vm->t_nil;
 
+    if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_LINK) {
+        madi_record_set_link(self, slot, v);
+        return;
+    }
+
     // A variable is Nil until it gets a value, but every field of a record has one
     if ((v == vm->t_nil && !MADI_OBJ_IS_INSTANCE(self)) || madi_check_fits(v, slot->check) ||
         // The name checks it when it's read
@@ -767,6 +785,9 @@ madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t
 
     if (madi_obj_is_frozen(self))
         madi_vm_raise_cstr(MADI_VM, "Cannot change %s, which is frozen", k);
+
+    if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_LINK && MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
+        madi_record_raise_seen(self, MADI_OBJ(k));
 
     if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
         madi_vm_raise_cstr(MADI_VM, "Cannot assign to readonly slot %s", k);
@@ -1264,8 +1285,11 @@ struct madi_slot *madi_obj_find_slot(madi_obj_t *self, madi_obj_t *k, bool is_cl
     return NULL;
 }
 
-// For fields made in C, which are places in the data of an object
-madi_obj_t *madi_obj_get_cfield(madi_obj_t *self, struct madi_slot *slot) {
+// Fields made in C are places in the data of an object, and those of a view are in the record that it shows
+madi_obj_t *madi_obj_get_indirect(madi_obj_t *self, struct madi_slot *slot) {
+    if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_LINK)
+        return madi_record_get_link(self, slot);
+
     madi_obj_t *v = *(madi_obj_t **)((ptrdiff_t)self + slot->value.field_offset);
 
     return v != NULL ? v : MADI_VM->t_nil;

@@ -1,0 +1,167 @@
+include('tester.madi')
+
+Person := type { name : String, email : String }
+Article := type { title : String, tags : list_of(String) = [], author : Person? }
+Logo := Article.view {
+    changes(title)
+    image : String?
+    alt : String = ''
+    sizes : list_of(Integer) = []
+    always('has a text for its image') { image.nil? || alt.size > 0 }
+}
+Logo.extend { .caption := { | .title ++ ' (' ++ .alt ++ ')' } }
+Card := Article.view {
+    sees(title, tags)
+    changes(Logo.image)
+    size : Integer = 1
+}
+
+# Views of the same data
+Tester.new('View').do {
+    error := { block | rescue { e | e.message }; block(); 'no error' }
+    tea := { | Article { title = 'Tea', tags = ['hot'] } }
+
+    # One map under all of them
+    a := tea()
+    logo := a.as(Logo)
+    .test('has the fields of the record', logo.title, 'Tea')
+    logo.title = 'Green tea'
+    .test('a change is in the record', a.title, 'Green tea')
+    a.title = 'Black tea'
+    .test('and the other way around', logo.title, 'Black tea')
+    .test('defaults', [logo.image, logo.alt, logo.sizes], [Nil, '', []])
+    logo.alt = 'A cup'
+    logo.image = 'tea.png'
+    .test('stays with the record', [a.as(Logo).alt, a.as(Card).image], ['A cup', 'tea.png'])
+    .test('methods', logo.caption, 'Black tea (A cup)')
+    a.as(Card).image = 'cup.png'
+    .test('through another view', logo.image, 'cup.png')
+    logo.sizes.push!(5)
+    .test('a list', a.as(Logo).sizes, [5])
+    .test('only through a view', error { a.image }, 'Article has no image, but its view Logo has. To use it, write as(Logo)')
+    card := a.as(Card)
+    card.size += 4
+    card.size *= 2
+    .test('operators', a.as(Card).size, 10)
+    logo.do { .alt = 'Cup' }
+    .test('from inside', a.as(Logo).alt, 'Cup')
+
+    # What a view may do
+    .test('types', error { card.size = 'x' }, "size of Card must be an Integer, not 'x'")
+    .test('types in a list', error { logo.sizes.push!('x') } .has?('Integer'), True)
+    .test('rules', error { logo.alt = '' }, "Logo breaks the rule 'has a text for its image' with image = 'cup.png', alt = ''")
+    .test('rules through another view', error { tea().as(Card).image = 'x' }, "Logo breaks the rule 'has a text for its image' with image = 'x', alt = ''")
+    .test('a rule that broke changes nothing', logo.alt, 'Cup')
+    .test('only sees', error { card.title = 'x' }, 'Card only sees title. To change it, the view needs changes(title)')
+    .test('only sees a list', error { card.tags.push!('x') } .has?('Cannot change'), True)
+    .test('only sees a text', error { card.title.push!(0cx) } .has?('Cannot change'), True)
+    a.tags.push!('sweet')
+    .test('sees what changed', card.tags, ['hot', 'sweet'])
+    .test('no other fields', error { logo.tags }, 'Logo has no tags. Article has, and to use it the view needs sees(tags)')
+
+    # The same record
+    .test('same object', [logo.same_object?(a), a.as(Logo).same_object?(card), logo.same_object?(tea())], [True, True, False])
+    .test('equal', [a.as(Logo) == logo, logo == tea().as(Logo), a == tea()], [True, False, False])
+    .test('prints what it shows', card.toCode, "Card \{ title = 'Black tea', tags = ('hot'; 'sweet'), image = 'cup.png', size = 10 }")
+
+    # Functions pick by the view
+    kind := { x : Article | 'article' }
+    kind += { x : Logo | 'logo' }
+    .test('cases', [kind(a), kind(logo)], ['article', 'logo'])
+    has_logo? := { x : Article | !x.as(Logo).image.nil? }
+    .test('a question may look', [has_logo?(tea()), has_logo?(a)], [False, True])
+    sneaky? := { x : Article | x.as(Logo).alt = 'q'; True }
+    .test('but not change', error { sneaky?(a) } .startsWith('Cannot change alt here'), True)
+    hidden? := { x : Article | x.as(Logo).sizes.push!(1); True }
+    .test('not a new list either', error { hidden?(tea()) } .startsWith('Cannot change'), True)
+
+    # Saving
+    b := tea()
+    b.as(Logo).alt = 'B'
+    .test('save', JSON.save(b), '{"title":"Tea","tags":["hot"],"author":null,"alt":"B"}')
+    .test('write has the fields of the type', JSON.write(b), '{"title":"Tea","tags":["hot"],"author":null}')
+    .test('write a view', JSON.write(b.as(Card)), '{"title":"Tea","tags":["hot"],"image":null,"size":1}')
+    c := JSON.load(JSON.save(b), Article)
+    .test('load', c.as(Logo).alt, 'B')
+    .test('the same data', [b.same_data?(c), b.same_data?(tea()), b == tea()], [True, False, True])
+    c.as(Card)
+    .test('looking changes nothing', [b.same_data?(c), JSON.save(b) == JSON.save(c)], [True, True])
+    more := '{"title":"a","tags":[],"author":null,"aa":2,"zz":{"b":[1]}}'
+    .test('names that no view knows stay', JSON.save(JSON.load(more, Article)), more)
+    .test('but not with read', JSON.save(JSON.read(more, Article)), '{"title":"a","tags":[],"author":null}')
+    odd := JSON.load('{"title":"a","image":5}', Article)
+    .test('a type that does not fit', error { odd.as(Logo) }, 'image in the JSON must be a String, not 5')
+    .test('keeps it', JSON.save(odd).has?('"image":5'), True)
+    .test('in a list', JSON.load(JSON.save([b]), list_of(Article)).at(0).as(Logo).alt, 'B')
+
+    # Copies
+    d := b.with { title = 'D' }
+    d.as(Logo).alt = 'D'
+    .test('with', [d.as(Logo).alt, b.as(Logo).alt], ['D', 'B'])
+    e := b.clone
+    e.as(Logo).alt = 'E'
+    .test('clone', [e.as(Logo).alt, b.as(Logo).alt], ['E', 'B'])
+    only := { block | error(block).has?('only shows a part of the Article') }
+    .test('not of a view', [only { logo.with { alt = 'x' } }, only { logo.clone }, only { logo.as(Card) }], [True, True, True])
+    .test('nor saved', error { JSON.save(logo) } .has?('only shows a part'), True)
+
+    # A method has no data, so it can be called like a field that the view doesn't show
+    Contact := type { first : String, last : String, name : String = 'stored' }
+    Known := Contact.view { sees(first, last) }
+    Known.extend { .name := { | .first ++ ' ' ++ .last } }
+    ada := Contact { first = 'Ada', last = 'Lovelace' }
+    .test('a method like a field', [ada.as(Known).name, ada.name], ['Ada Lovelace', 'stored'])
+
+    # What's saved has no type in it, so another one can read it and keeps the rest
+    Employee := type { first : String, id : Integer? }
+    hired := JSON.load(JSON.save(ada), Employee)
+    hired.id = 7
+    .test('saved data as another type', JSON.load(JSON.save(hired), Contact), ada)
+
+    # Names that clash
+    Cover := Article.view { image : String? }
+    clash := error { a.as(Cover) }
+    .test('clash', clash.startsWith('image is added by Logo ('), True)
+    .test('how to fix it', clash.has?("If it's the same data, one of them has to say so, as in changes(Logo.image)"), True)
+    .test('others still work', a.as(Logo).image, 'cup.png')
+    twice := { | Thing := type { x : Integer = 1 }; make := { | Thing.view { y : Integer = 2 } }; make(); Thing { } .as(make()).y }
+    .test('the same code twice is no clash', twice(), 2)
+
+    # What a view can't be
+    .test('not a view', error { a.as(Person) }, "as needs a view, which the type Person isn't. One is made with Article.view \{ ... }")
+    Address := Person.view { street : String = '' }
+    .test('of something else', error { a.as(Address) }, 'Address is a view of Person, not of Article')
+    .test('has it already', error { Article.view { title : String = '' } } .has?('title'), True)
+    .test('no default', error { Article.view { q : String } } .has?('q'), True)
+    .test('sees a typo', error { Article.view { sees(titel) } } .has?('titel'), True)
+    .test('sees a record', error { a.as(Article.view { sees(author) }) } .has?('author'), True)
+    .test('changes a record', { |
+        a.as(Article.view { changes(author) }).author = Person { name = 'q', email = 'e' }
+        a.author.name
+    }(), 'q')
+    .test('made by itself', error { Logo { image = 'x' } } .has?('Logo'), True)
+    .test('of a view', error { Logo.view { z : Integer = 1 } } .has?('Logo'), True)
+
+    # Programs that are recorded
+    program := "Article := type \{ title : String }
+Logo := Article.view \{ alt : String = 'none' }
+tea := Article \{ title = 'Tea' }
+logo := tea.as(Logo)
+on('name') \{ logo.alt = 'cup'; writeLine(tea.as(Logo).alt) }
+on('look') \{ writeLine(tea.title, ' ', logo.alt, ' ', tea.as(Logo).alt) }
+"
+    play := { steps |
+        out := []
+        s := Replay.start(1, 100, program) { t | out.push!(t); Nil }
+        steps.each { i, x | x.is?(List) ? { s.change(x.at(0), 101 + i) } ! { s.click(x, 101 + i) } }
+        out.join.trim.replace(Newline, ', ')
+    }
+    .test('played', play(['look', 'name', 'look']), 'Tea none none, cup, Tea cup cup')
+    other := program.replace("alt : String = 'none'", "alt : String = 'no'; big : Integer = 1")
+    .test('other code keeps what views added', play(['name', [other], 'look']), 'cup, Tea cup cup')
+    .test('other code before it changed', play(['look', [other], 'look']), 'Tea none none, Tea no no')
+    recording := Replay.header('a.madi', program, 1) ++ "start 100\nclick 101 name\n| cup\nclick 102 look\n| Tea cup cup\nend 103\n"
+    past := Replay.past(recording)
+    .test('past', [past.logo.alt, past.at(0).logo.alt], ['cup', 'none'])
+    .finish
+}

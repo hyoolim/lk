@@ -181,6 +181,20 @@ Stay { guest = 'jo', first = 1, last = 2 }  # Error: guest of Stay must be a Str
 Stay { guest = 'joe', first = 5, last = 2 } # Error: Stay breaks the rule 'ends after it starts'
 ```
 
+`view` adds fields to a type from another part of the program. All views show the same data, so a name means the same everywhere, and other views say `sees` or `changes` to use it:
+
+```madi
+Page := type { title : String }
+Logo := Page.view { sees(title); alt : String = '' }
+Card := Page.view { changes(title, Logo.alt); size : Integer = 1 }
+page := Page { title = 'Tea' }
+page.as(Card).alt = 'A cup'
+page.as(Logo).alt                           # => 'A cup'
+JSON.save(page)                             # => '{"title":"Tea","alt":"A cup"}'
+```
+
+`JSON.load(text, Page)` reads that back. `JSON.write(page)` leaves out what views added.
+
 Give a type methods with `extend`, before the first record of it is made. Functions with declared arguments work at any time, and are the usual way:
 
 ```madi

@@ -693,6 +693,36 @@ OldCode.extend {
         replace(code, changes)
     }
 
+    # Up to a gibo 10 every object had as, which gave another object with the
+    # same slots. It's only there for older recordings now, as _as. Code that
+    # has an as of its own stays as it is
+    .hide_as := { code : String -> String |
+        rescue { | code }
+        if(!code.has?('as')) { return(code) }
+        reader := .reader(code, True)
+        changes := []
+        in_text := []
+        last := ''
+        loop {
+            if(reader.at >= code.size) { break }
+            from := reader.at
+            kind := reader.next
+            if(kind.nil?) { break }
+            text := code.at(from, reader.at - from)
+            if(text == 'as') {
+                if(last != '@' && (reader.at >= code.size || code.at(reader.at, 1) != '(')) { return(code) }
+                changes.push!([from, reader.at, '_as'])
+            }
+            if(kind == 'open' || kind == 'text') { in_text.push!(kind == 'text') }
+            if(kind == 'close') {
+                if(in_text.size == 0) { break }
+                if(!(in_text.last && reader.go_to_value!)) { in_text.pop! }
+            }
+            last = text
+        }
+        replace(code, changes)
+    }
+
     # Puts texts in place of parts of the code, as [from, to, text]
     replace := { code, changes |
         parts := []

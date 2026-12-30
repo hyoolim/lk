@@ -114,7 +114,9 @@ CodeChange.extend {
         session.waiting.each { a | look(a) }
 
         # All of them can be made before the first one changes
-        changes.each { c | c.at(0)._become(c.at(1)) }
+        views := changes.reject { c | c.at(0)._whole.nil? }
+        changes.each { c | if(c.at(0)._whole.nil?) { c.at(0)._become(c.at(1)) } }
+        views.each { c | c.at(0)._become(c.at(0)._whole.as(c.at(1).parent)) }
         plan.moved.each { n | if(names.has?(n)) { now.put(n, *[old.get(n)]) } }
 
         session.starts.remember(session.handlers, session.timers, session.doers)
@@ -183,7 +185,19 @@ CodeChange.extend {
             if(!m.parent.nil?) { again(m.parent.scope) }
             return(Nil)
         }
-        if(.type?(value) || (value._CLASS == 'Limit') || (new?(value).not?)) { return(Nil) }
+        if(.type?(value) || (value._CLASS == 'Limit')) { return(Nil) }
+
+        # A view is the same object as its record
+        if(value.is?(Record) && !value._whole.nil?) {
+            again(value._whole)
+            type := types.find { t | t.at(0).same_object?(value.parent) }
+            whole := changes.find { c | c.at(0)._whole.nil? && c.at(0).same_object?(value) }
+            if(!type.nil? && !whole.nil?) {
+                if(type.at(1)._view_of.same_object?(whole.at(1).parent)) { changes.push!([value, whole.at(1).as(type.at(1))]) }
+            }
+            return(Nil)
+        }
+        if(!new?(value)) { return(Nil) }
         if(value.is?(List)) { value.each { v | again(v) }; return(Nil) }
         if(value.is?(Map)) { value.values.each { v | again(v) }; return(Nil) }
         if(value.is?(Record)) {
@@ -192,9 +206,10 @@ CodeChange.extend {
                 names := value._fields
                 fields := Map.new
                 type.at(1)._fields.each { n | if(names.has?(n)) { fields.set!(n, *[value._retrieve(n)]) } }
-                changes.push!([value, type.at(1)._fill(fields)])
+                changes.push!([value, type.at(1)._fill(fields)._take_added(value, value._added)])
             }
             value._fields.each { n | again(value._retrieve(n)) }
+            value._added.values.each { v | again(v) }
             return(Nil)
         }
         .own_slots(value).each { n | again(value._retrieve(n)) }
@@ -218,6 +233,8 @@ CodeChange.extend {
         if(CodeChange.type?(value) || (value._CLASS == 'Limit')) { return('a type') }
         if(!value._retrieve('_parts').nil?) { return(value.toString) }
 
+        if(value.is?(Record) && !value._whole.nil?) { return(value.parent._CLASS ++ ' of ' ++ inside(value._whole)) }
+
         # A list can be in itself
         if(.seen?(value, seen)) { return('again') }
         seen.push!(value)
@@ -226,7 +243,7 @@ CodeChange.extend {
         } else if(value.is?(Map)) {
             '{' ++ (value.keys.map { k | inside(k) ++ '=' ++ inside(value.at(k)) } .join(',')) ++ '}'
         } else if(value.is?(Record)) {
-            value.parent._CLASS ++ '{' ++ fields(value._fields) { n | value._retrieve(n) } ++ '}'
+            value.parent._CLASS ++ '{' ++ fields(value._fields) { n | value._retrieve(n) } ++ '}' ++ (value._added.size == 0 ? '' ! { inside(value._added) })
         } else {
             value._CLASS ++ '{' ++ fields(CodeChange.own_slots(value)) { n | value._retrieve(n) } ++ '}'
         }

@@ -12,6 +12,7 @@ Types in Madi are optional, and are checked while the program runs. There are fo
 - [Ranges](#ranges)
 - [Any condition with where](#any-condition-with-where)
 - [Rules between fields](#rules-between-fields)
+- [Views](#views)
 - [Lists and maps](#lists-and-maps)
 - [Types made by functions](#types-made-by-functions)
 - [Reading from text](#reading-from-text)
@@ -287,6 +288,71 @@ trip = trip.with { start = 20, end = 22 }
 - A type can have many rules. The error is about the first one that breaks.
 - What changes inside of a field, as in `team.names.push!('a')`, doesn't ask the rules again. The list still checks [the type of its items](#lists-and-maps).
 - A recorded program has an [`always`](record-and-replay.md#rules-that-always-hold) too. That one is about the whole program, is checked after every step, and is named after what went wrong. This one is named after what's right.
+
+## Views
+
+Different parts of a program often need different things from the same record. A page shows a logo for an article, and a search counts how often it was found, but `Article` shouldn't have to know about either. A view adds fields to a type from the outside:
+
+```madi
+Article := type { title : String, tags : list_of(String) = [] }
+
+Logo := Article.view {
+    changes(title)
+    image : String?
+    alt : String = ''
+    always('has a text for its image') { image.nil? || alt.size > 0 }
+}
+Card := Article.view {
+    sees(title, tags)
+    changes(Logo.image)
+    size : Integer = 1
+}
+
+tea := Article { title = 'Tea' }
+logo := tea.as(Logo)
+logo.alt = 'A cup'
+logo.image = 'tea.png'
+logo.title = 'Green tea'
+
+tea.title                   # => 'Green tea'
+tea.as(Logo).alt            # => 'A cup'
+tea.as(Card).image          # => 'tea.png'
+```
+
+There's only one set of data, and the type and all of its views look at that. So a change through a view is a change to the record, and everyone else sees it. Nothing has to be copied back.
+
+The same name always means the same data. Each field is added in one place, and every other view says that it uses it:
+
+| | |
+| --- | --- |
+| `size : Integer = 1` | Adds a field. It needs a default or a `?`, since there can be records without it |
+| `sees(title, tags)` | Shows fields that the type has, but can't change them. Works for numbers, texts, `True` and `False`, and lists and maps of them |
+| `changes(title)` | Shows them and can change them |
+| `sees(Logo.image)`, `changes(Logo.image)` | The same for what another view adds |
+
+```madi
+card := tea.as(Card)
+card.title = 'Coffee'       # Error: Card only sees title. To change it, the view needs changes(title)
+card.size = 'big'           # Error: size of Card must be an Integer, not 'big'
+logo.alt = ''               # Error: Logo breaks the rule 'has a text for its image' with image = 'tea.png', alt = ''
+logo.tags                   # Error: Logo has no tags. Article has, and to use it the view needs sees(tags)
+tea.alt                     # Error: Article has no alt, but its view Logo has. To use it, write as(Logo)
+```
+
+If two views add the same name, that's an error as soon as the second one is used, which says where both are. If they mean the same data, one of them has to say `changes(Logo.image)`. If not, one needs another name:
+
+```madi
+Cover := Article.view { image : String? }
+tea.as(Cover)               # Error: image is added by Logo (
+```
+
+- A view can have methods of its own with `extend`, and functions can have a case for it, as in `show += { logo : Logo | ... }`.
+- `tea == other` compares the fields of the type, and `tea.same_data?(other)` also what views added. Two views are equal if they show the same.
+- `logo.same_object?(tea)` is `True`, since there's only one record.
+- `with` and `clone` copy what views added too. A view has neither, so use the record.
+- Rules can only be about fields that the view adds. They're checked for every change, also through another view.
+- `JSON.write` writes the fields of the type, or of the view that it gets. [`JSON.save`](library.md#json) writes everything.
+- A view of a view isn't possible. Use `changes(Logo.image)` in another view of the type.
 
 ## Lists and maps
 

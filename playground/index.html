@@ -195,7 +195,7 @@ const lastCode=gibo=>{const at=gibo.split(/^code [\d.]+\n/m);return at.length<2?
 // The configuration was only a list once. If you never did anything with it you get the new day
 const is_old_list=(k,s)=>k==='infra'&&hash(s.code??codeOf(s.gibo))===3527990502&&/^run \S+ web\.disk = 500$/m.test(s.gibo)&&(s.gibo.match(/^(run|click|do|code) /gm)||[]).length===1;
 // Some only differ in how old recordings read them, so the same code in a new one stays
-const is_new=(k,s)=>s.gibo.startsWith('gibo 10\n')&&(s.code??codeOf(s.gibo)).trimEnd()===codeOf(EXAMPLES[k].gibo).trimEnd();
+const is_new=(k,s)=>s.gibo.startsWith('gibo 11\n')&&(s.code??codeOf(s.gibo)).trimEnd()===codeOf(EXAMPLES[k].gibo).trimEnd();
 const renew_code=(k,s)=>is_old_list(k,s)?fresh(k):!is_new(k,s)&&EARLIER.includes(hash(s.code??codeOf(s.gibo)))?{...s,code:codeOf(EXAMPLES[k].gibo),change:'renew\n'+s.change}:s;
 // The opening isn't saved, so it always starts with what went wrong. Its times are moved here, and
 // what it looks like is made when the page is built, so it's there before Madi is

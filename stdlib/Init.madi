@@ -820,6 +820,31 @@ Record.extend {
         True
     }
 
+    # Returns true if everything that belongs to both is equal, also what
+    # views added.
+    .same_data? := { other -> Boolean |
+        if(!._whole.nil?) { raise(._CLASS ++ ' only shows a part, so ask what it is a view of') }
+        Record._same_data?(SELF, other)
+    }
+    ._same_data? := { a, b |
+        if(a.nil? || b.nil?) { return(a.nil? && b.nil?) }
+        same? := { x, y | Record._same_data?([x].at(0), [y].at(0)) }
+        if(a.is?(List) && b.is?(List)) {
+            if(a.size != b.size) { return(False) }
+            a.each { i, v | if(!same?(v, b.at(i))) { return(False) } }
+            return(True)
+        }
+        if(a.is?(Map) && b.is?(Map)) {
+            if(a.size != b.size) { return(False) }
+            a.each { k, v | if(!b.has?(k) || !same?(v, b.at(k))) { return(False) } }
+            return(True)
+        }
+        if(!(a.is?(Record) && b.is?(Record)) || a._type? || b._type?) { return(a == b) }
+        if(!a.parent._same?(b.parent)) { return(False) }
+        a._fields.each { n | if(!same?(a._retrieve(n), b._retrieve(n))) { return(False) } }
+        same?(a._added, b._added)
+    }
+
     # A type can bring its own, and then the ones with = follow from it.
     .'+' := { other | ._no_operator('+', other) }
     .'-' := { other | ._no_operator('-', other) }
@@ -1395,6 +1420,20 @@ JSON.extend {
         place := []
         rescue { e | JSON._raise_at(e, place) }
         ._write(value, place)
+    }
+
+    # Same as write and read, but for everything that belongs to a record,
+    # also what views added to it. Names that the type doesn't have stay
+    # there for a view that knows them.
+    .save := { value -> String |
+        place := []
+        rescue { e | JSON._raise_at(e, place) }
+        ._save(value, place)
+    }
+    .load := { text : String, type |
+        place := []
+        rescue { e | JSON._raise_at(e, place) }
+        ._load(text, type, place)
     }
     ._raise_at := { e, place |
         if(place.size > 0 && (e._retrieve('field').nil?)) { e.field := place.at(0) }

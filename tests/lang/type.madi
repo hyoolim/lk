@@ -60,7 +60,7 @@ Tester.new('Type').do {
     .test('+=', attempt { | bee.y += 0.5; bee.y = [1] }, 'y of Player must be a Number, not a List')
     .test('also', attempt { | bee.also(Comparable) }, 'Cannot change which fields a record has')
     .test('import', attempt { | bee.import(Object.new) }, 'Cannot change which fields a record has')
-    .test('as', attempt { | Object.new.as(Player) }, 'A record cannot become another type')
+    .test('as', attempt { | Object.new._as(Player) }, 'A record cannot become another type')
     .test('nothing changed', bee.toString, 'Player { x = 1.5, y = 165.5 }')
 
     # Copies

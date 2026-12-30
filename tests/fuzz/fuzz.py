@@ -43,6 +43,12 @@ RECEIVERS = {
     "num": ["5", "-1", "0", "2.5", "9223372036854775807"],
     "obj": ["Object.new", "[1]", "Object.new.do { ._type = Function }", "String"],
     "pipe": ["Pipe.new"],
+    "record": [
+        "{ | type { a : Integer = 1 } }()",
+        "{ | T := type { a : Integer = 1 }; T { } }()",
+        "{ | T := type { a : Integer = 1 }; T.view { changes(a); b : list_of(String) = [] } }()",
+        "{ | T := type { a : Integer = 1 }; V := T.view { sees(a); b : list_of(String) = [] }; T { } .as(V) }()",
+    ],
     "scope": ["SCOPE"],
     "sig": ["Signature.new", "{ x | x }.signature.at(0)"],
     "str": ["'abc'", "''", "'aé마😀'", "String.from_bytes([97, 195, 225, 128])"],

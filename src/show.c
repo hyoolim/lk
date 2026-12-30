@@ -97,12 +97,32 @@ static bool add_map(struct show *self, madi_obj_t *map, int depth) {
     return true;
 }
 
+// What views added to a record
+static bool add_added(struct show *self, madi_obj_t *record, bool is_first, int depth) {
+    vec_t *names = madi_record_get_added(record);
+    madi_obj_t *more = MADI_RECORD(record)->more;
+    bool is_shown = true;
+
+    for (int i = 0; i < VEC_COUNT(names) && is_shown; i++) {
+        madi_obj_t *name = VEC_AT_PTR(names, i);
+
+        add_cstr(self, i == 0 && is_first ? "" : ", ");
+        add_str(self, name);
+        add_cstr(self, " = ");
+        is_shown = add_value(self, madi_obj_get_value_from_slot(more, madi_obj_get_slot(more, name)), depth + 1);
+    }
+
+    vec_free(names);
+    return is_shown;
+}
+
 static bool add_record(struct show *self, madi_obj_t *record, int depth) {
     madi_vm_t *vm = MADI_VM_OF(record);
     madi_obj_t *type = madi_obj_parent(record);
     struct madi_slot *name = madi_obj_find_slot(type, MADI_OBJ(vm->str_class), false, NULL);
 
-    if (!MADI_OBJ_IS_DECLARED(type) || name == NULL)
+    // A copy of a view would show another record
+    if (!MADI_OBJ_IS_DECLARED(type) || name == NULL || (self->is_data && MADI_OBJ_IS_LENS(record)))
         return false;
 
     struct madi_shape *shape = MADI_RECORD(type)->shape;
@@ -123,6 +143,9 @@ static bool add_record(struct show *self, madi_obj_t *record, int depth) {
         if (!add_value(self, madi_obj_get_value_from_slot(record, slot), depth + 1))
             return false;
     }
+
+    if (!add_added(self, record, shape->field_count == 0, depth))
+        return false;
 
     add_cstr(self, " }");
     return true;

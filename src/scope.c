@@ -736,6 +736,9 @@ bool madi_scope_replace_last_read(madi_scope_t *self, madi_obj_t *new) {
     if (madi_obj_is_frozen(owner))
         madi_vm_raise_cstr(vm, "Cannot change %s, which is frozen", key);
 
+    if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_LINK && MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
+        madi_record_raise_seen(owner, key);
+
     // Constants can only gain overloads
     if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY) && !MADI_OBJ_IS_FUNC(new))
         madi_vm_raise_cstr(vm, "Cannot assign to readonly slot %s", key);

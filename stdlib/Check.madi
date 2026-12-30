@@ -1338,21 +1338,69 @@ Check.extend {
                 block.gives := Answer.new(block.line, True)
             }
         }
+        # Whether it's sees(title) or changes(Logo.image) in a view
+        use? := { c |
+            if(c.kind != 'bare' || c.args.nil? || !['sees', 'changes'].has?(c.name)) { return(False) }
+            c.args.size > 0 && c.args.all? { v | (v.kind == 'bare' || v.kind == 'dot') && v.args.nil? }
+        }
+        view? := { c | c.kind == 'dot' && c.name == 'view' && !c.args.nil? && c.args.size == 1 && c.args.at(0).kind == 'function' }
+
+        # The type that has the fields which a view uses, or Nil
+        used_type := { v, base, place |
+            if(v.kind == 'bare') { return(base) }
+            type := type_of(v.on, place)
+            type.nil? || type.kind != 'type' ? Nil ! { type.of }
+        }
+
+        # What Article.view { ... } gives
+        type_of_view := { c, base, place |
+            if(c._retrieve('shape').nil?) {
+                block := c.args.at(0)
+                fields := Map.new
+                block.body.keep { s | use?(s) } .each { s |
+                    s.args.each { v |
+                        from := used_type(v, base, place)
+                        field := from.nil? ? Nil ! { from.fields.at(v.name) }
+                        if(field.nil?) { return(Nil) }
+                        used := Field.new(field.name, field.type, field.maybe?, False)
+                        used.place := field._retrieve('place') ||| from.place
+                        used.first := Nil
+                        used.path := v.kind == 'bare' ? v.name ! { v.on.name ++ '.' ++ v.name }
+                        used.seen := s.name == 'sees'
+                        fields.set!(v.name, used)
+                    }
+                }
+                own := fields_of(block.body.reject { s | rule?(s) || use?(s) })
+                if(own.nil?) { return(Nil) }
+                own.each { n, f | fields.set!(n, f) }
+                c.shape := Shape.new(Nil, fields, block.place)
+                c.shape.view_of := base
+            }
+            Known.new('type', c.shape)
+        }
+        view_of := { shape | shape._retrieve('view_of') }
+
+        # The fields in the code of a type, or Nil if there's something else
+        fields_of := { body |
+            fields := Map.new
+            body.each { s |
+                field? := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
+                if(!(field? ? { s.args.size > 1 } ! False)) { return(Nil) }
+                name := s.args.at(0).value
+                type := s.args.at(1)
+                maybe? := type.kind == 'dot' && (type.name == '_maybe')
+                field := Field.new(name, maybe? ? { type.on } ! type, maybe?, !(maybe? || (s.args.size == 3)))
+                field.first := if(s.args.size == 3) { s.args.at(2) }
+                fields.set!(name, field)
+            }
+            fields
+        }
         type_of_shape := { c, place |
             if(c.args.nil?) { return(Nil) }
             if(!(c.args.size == 1 && (c.args.at(0).kind == 'function'))) { return(Nil) }
             if(c._retrieve('shape').nil?) {
-                fields := Map.new
-                c.args.at(0).body.reject { s | rule?(s) } .each { s |
-                    field? := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
-                    if(!(field? ? { s.args.size > 1 } ! False)) { return(Nil) }
-                    name := s.args.at(0).value
-                    type := s.args.at(1)
-                    maybe? := type.kind == 'dot' && (type.name == '_maybe')
-                    field := Field.new(name, maybe? ? { type.on } ! type, maybe?, !(maybe? || (s.args.size == 3)))
-                    field.first := if(s.args.size == 3) { s.args.at(2) }
-                    fields.set!(name, field)
-                }
+                fields := fields_of(c.args.at(0).body.reject { s | rule?(s) })
+                if(fields.nil?) { return(Nil) }
                 c.shape := Shape.new(Nil, fields, c.args.at(0).place)
                 c.shape.rules = c.args.at(0).body.keep { s | rule?(s) }
             }
@@ -1393,6 +1441,14 @@ Check.extend {
             empty? := c.on.kind == 'list' ? { c.on.args.size == 0 } ! False
             if(empty? && ['at', 'first', 'last', 'max', 'min'].has?(name) && !slots.has?(name) && count_of(args) == (name == 'at' ? 1 ! 0)) { return(a(Nil)) }
             on := type_of(c.on, place)
+            if(view?(c) && !slots.has?('view') && !on.nil?) {
+                if(on.kind == 'type') { return(view_of(on.of).nil? ? { type_of_view(c, on.of, place) } ! Nil) }
+            }
+            if(name == 'as' && count_of(args) == 1 && !slots.has?('as')) {
+                view := type_of(args.at(0), place)
+                if(view.nil?) { return(Nil) }
+                return(view.kind == 'type' && !view_of(view.of).nil? ? { Known.new('record', view.of) } ! Nil)
+            }
             if(compares.has?(name) && (slots.has?(name).not?) && (args.nil?.not?)) { return(a(Boolean)) }
             if(['&&', '||', '&&*', '||*'].has?(name) && !args.nil?) {
                 if(slots.has?(name) || args.size != 1) { return(Nil) }
@@ -1445,7 +1501,7 @@ Check.extend {
                 field := on.of.fields.at(name)
                 if(field.nil? || (args.nil?.not?)) { return(Nil) }
                 if(field.maybe?) { return(Nil) }
-                type := type_of(field.type, on.of.place)
+                type := type_of(field.type, field._retrieve('place') ||| on.of.place)
                 return(type.nil? ? Nil ! { instance_of(type) })
             }
             if(kind == 'type' && (name == 'read')) { return(Known.new('record', on.of)) }
@@ -2259,6 +2315,7 @@ Check.extend {
             function? := args.size > 0 ? { args.last.kind == 'function' } ! False
             if(function? && (on.nil?.not?)) {
                 kind := on.kind
+                if(view?(c) && kind == 'type') { look_view(c, on.of, place); return(Nil) }
                 if(name == 'with' && (kind == 'record')) { look_fields(c, on.of, True, place, at, False); return(Nil) }
                 if(kind == 'a' && (name == 'with')) {
                     if(shape?(on.of)) {
@@ -2281,6 +2338,11 @@ Check.extend {
                 }
                 if(kind == 'style' && (name == 'with')) { look_css(c, place, at); return(Nil) }
                 if(kind == 'language') { if(!on.of.nil?) { look_language(c, on.of, place, at); return(Nil) } }
+            }
+
+            # Of a type that isn't certain
+            if(view?(c) && !slots.has?('view') && on.nil?) {
+                if(args.at(0).body.any? { s | use?(s) || rule?(s) }) { look_view(c, Nil, place); return(Nil) }
             }
             look_args(c, place, at, on)
         }
@@ -2321,7 +2383,11 @@ Check.extend {
                 if(field.nil?) {
                     report(c.line, no_field(on.of, name))
                 } else {
-                    problem := misfit_or_nil(value, place, field.type, on.of.place, field.maybe?)
+                    if(field._retrieve('seen') == True) {
+                        report(c.line, name_of(on.of) ++ ' only sees ' ++ name ++ '. To change it, the view needs changes(' ++ field.path ++ ')')
+                        return(Nil)
+                    }
+                    problem := misfit_or_nil(value, place, field.type, field._retrieve('place') ||| on.of.place, field.maybe?)
                     if(!problem.nil?) { report(c.line, name ++ ' of ' ++ name_of(on.of) ++ ' must be ' ++ problem) }
                 }
                 return(Nil)
@@ -2456,6 +2522,17 @@ Check.extend {
         look_fields := { c, shape, own?, place, at, new? |
             block := c.args.size == 1 ? { c.args.at(0) } ! c
             if(block.kind != 'function') { look_args(c, place, at, Nil); return(Nil) }
+            of := own? ? view_of(shape) ! Nil
+            if(!of.nil?) {
+                name := name_of(shape)
+                if(new?) {
+                    report(c.line, name ++ ' is a view of ' ++ name_of(of) ++ ", so it can't be made by itself. Write as(" ++ name ++ ') after the ' ++ name_of(of))
+                } else {
+                    report(c.line, name ++ ' only shows a part of the ' ++ name_of(of) ++ ", so it can't do this. Use the " ++ name_of(of) ++ ' itself')
+                }
+                block.body.each { s | if(!s.args.nil?) { look(s.args.last, block.place, Nil) } }
+                return(Nil)
+            }
             given := Map.new
             title := own? ? { name_of(shape) } ! { shape._CLASS }
             fields := own? ? { shape.fields } ! { set_of(shape._fields) }
@@ -2507,9 +2584,24 @@ Check.extend {
                     (!c.args.nil? && names_it?(c.args, name))
             }
         }
+        look_view := { c, base, place |
+            block := c.args.at(0)
+            block.body.each { s |
+                if(use?(s)) {
+                    s.args.each { v |
+                        if(v.kind == 'dot') { look(v.on, place, Nil) }
+                        from := used_type(v, base, place)
+                        if(!from.nil? && !from.fields.has?(v.name)) { report(s.line, no_field(from, v.name)) }
+                    }
+                } else if(s.kind == 'bare' && ['sees', 'changes'].has?(s.name)) {
+                    report(s.line, s.name ++ ' takes names of fields, as in ' ++ s.name ++ '(title) or ' ++ s.name ++ '(Logo.image)')
+                }
+            }
+            look_shape(block)
+        }
         look_shape := { block |
             block.place.shape? = True
-            block.body.each { s |
+            block.body.reject { s | s.kind == 'bare' && ['sees', 'changes'].has?(s.name) && !s.args.nil? } .each { s |
                 field? := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
                 if(field? && (s.args.nil? ? False ! { s.args.size > 1 })) {
                     look_type(s.args.at(1), block.place)

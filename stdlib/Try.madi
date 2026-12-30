@@ -275,6 +275,7 @@ Try.extend {
                         v.toList.first(20).each { one | add(one, depth + 1) }
                     } else if(Past.record?(v) && (v.is?(Secret).not?)) {
                         v._fields.each { n | box := [v._retrieve(n)]; add(@box.at(0), depth + 1) }
+                        v._added.values.first(20).each { one | add(@one, depth + 1) }
                     }
                 }
             }
@@ -348,8 +349,15 @@ Try.extend {
         } else if(Past.instance?(kind, Record) ? { kind._type? } ! False) {
             .fitting(c, kind) {
                 fields := Map.new
-                kind._fields.each { name | fields.set!(name, inner(kind._field_type(name))) }
-                kind._fill(fields)
+                of := kind._view_of
+                if(of.nil?) {
+                    kind._fields.each { name | fields.set!(name, inner(kind._field_type(name))) }
+                    kind._fill(fields)
+                } else {
+                    whole := inner(of)
+                    kind._fields.each { name | if(!of._fields.has?(name)) { fields.set!(name, inner(kind._field_type(name))) } }
+                    whole._take_added(whole, fields).as(kind)
+                }
             }
         } else if(Past.plain?(kind) && ([True, False].any? { b | kind.same_object?(b) } || (kind.toString != kind._CLASS))) {
             Past.copy(kind)

@@ -940,7 +940,7 @@ Replay.extend {
         access
         loose : String?
         ---
-        'gibo 10' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
+        'gibo 11' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
             (if(access.nil?) {
                 ''
             } else {
@@ -1065,7 +1065,7 @@ Replay.extend {
 
         lines := text % Newline
         lines.pop!
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Madi can read')
         }
         lines.each { line |
@@ -1108,9 +1108,9 @@ Replay.extend {
     # with x. Up to a gibo 4 && and || always ran both sides. Up to a gibo 6
     # .> was a dot for everything before it, up to := and =, and $x was
     # x.toString. Up to a gibo 8 a ~= b was a.same_object?(b). Up to
-    # a gibo 9 everything had toBoolean
+    # a gibo 9 everything had toBoolean, and up to a gibo 10 everything had as
     .version := { recording : String -> Integer |
-        (1.to(9).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 10
+        (1.to(10).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 11
     }
     .renew_code := { code, recording |
         version := .version(recording)
@@ -1119,7 +1119,8 @@ Replay.extend {
         if(version < 5) { code = OldCode.run_both_sides(code) }
         if(version < 7) { code = OldCode.renew_dots(OldCode.renew_dollars(code), False) }
         if(version < 9) { code = OldCode.renew_same(code) }
-        version < 10 ? { OldCode.hide_to_boolean(code) } ! { code }
+        if(version < 10) { code = OldCode.hide_to_boolean(code) }
+        version < 11 ? { OldCode.hide_as(code) } ! { code }
     }
 
     # Returns the text up to the first space.

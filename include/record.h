@@ -4,6 +4,12 @@
 
 // type
 struct madi_field {
+    enum madi_use {
+        MADI_USE_ADDS,
+        MADI_USE_SEES,
+        MADI_USE_CHANGES
+    } use;            // Views can also use fields that they don't add
+    madi_obj_t *from; // What adds the field if it's only used, which is a type or another view of it
     madi_str_t *name;
     madi_obj_t *check;   // What a value has to be, or NULL until it's looked up
     madi_instr_t *type;  // Where the type is named
@@ -28,11 +34,18 @@ struct madi_shape {
     madi_lfunc_t *block;    // What's between the braces of the declaration
     vec_t *pending;         // Code that uses names it doesn't have yet, checked when it closes
     struct madi_made *made; // How a function made it, or NULL
+    madi_obj_t *base;       // What it's a view of, or NULL
+    vec_t *views;           // The views of this type, or NULL
+    bool is_ready;          // A view that was used, so no name in it clashes
     bool is_closed;         // No more methods, set once something is made from it
 };
 struct madi_record {
     struct madi_common o;
     struct madi_shape *shape;
+
+    // Has the fields that views added to a record, or is NULL. All fields of a record have different names, so this is
+    // one map with the ones that the record has itself. A view has no data, and this is the record that it shows
+    madi_obj_t *more;
 };
 
 // Accepts fewer values than a type does, like Date?, one_of('a', 'b') or list_of(Date)
@@ -76,13 +89,20 @@ madi_obj_t *madi_record_end_value(madi_scope_t *local, madi_instr_t *first, madi
 
 // update
 void madi_record_keep(madi_obj_t *self, madi_obj_t *check, madi_str_t *name, madi_obj_t *v);
+void madi_record_set_link(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v);
+void madi_record_add_raw(madi_obj_t *self, madi_obj_t *name, madi_obj_t *v);
 void madi_record_close(madi_obj_t *type);
 void madi_record_check_func(madi_lfunc_t *func);
 bool madi_record_has_rules(madi_obj_t *self);
 void madi_record_check_rules(madi_obj_t *self, struct madi_slot *changed, madi_obj_t *v, madi_str_t *place);
 noreturn void madi_record_raise_no_field(madi_obj_t *self, madi_str_t *name);
+noreturn void madi_record_raise_seen(madi_obj_t *self, madi_obj_t *name);
 
 // info
+madi_obj_t *madi_record_get_link(madi_obj_t *self, struct madi_slot *slot);
+madi_obj_t *madi_record_get_whole(madi_obj_t *self);
+vec_t *madi_record_get_added(madi_obj_t *self);
+bool madi_record_has_field(madi_obj_t *type, madi_obj_t *name);
 bool madi_check_fits(madi_obj_t *v, madi_obj_t *check); // Runs code in Madi if the type has a condition
 bool madi_limit_is_simple(madi_obj_t *check);
 bool madi_check_try(madi_lfunc_t *code, madi_scope_t *scope, vec_t *values, int calls);
@@ -104,5 +124,8 @@ madi_str_t *madi_check_explain_hold(madi_hold_t *hold, madi_obj_t *v);
 #define MADI_OBJ_IS_DECLARED(self) (MADI_OBJ_IS_RECORD(self) && MADI_RECORD(self)->shape != NULL)
 #define MADI_OBJ_IS_INSTANCE(self) \
     (MADI_OBJ_IS_RECORD(self) && MADI_RECORD(self)->shape == NULL && MADI_OBJ(self) != MADI_VM_OF(self)->t_record)
+#define MADI_OBJ_IS_LENS(self) \
+    (MADI_OBJ_IS_INSTANCE(self) && MADI_OBJ_IS_DECLARED(madi_obj_parent(self)) && \
+     MADI_RECORD(madi_obj_parent(self))->shape->base != NULL)
 #define MADI_OBJ_IS_LIMIT(self) (((self)->o.view->kinds & MADI_VIEW_KIND_LIMIT) != 0)
 #endif

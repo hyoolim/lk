@@ -27,7 +27,6 @@ Everything has these.
 | `alloc` | Like `new`, without calling `init!` |
 | `also(other)` | Adds another parent |
 | `import(other)` | Copies the slots of another object, but not its data or that it's a type like `List` |
-| `as(type)` | The same slots, seen as another type. A list seen as an `Object` isn't a list anymore, since it leaves the items behind |
 | `is?(type)`, `ancestor?(type)` | Whether this comes from the type |
 | `parent`, `parents`, `ancestors` | Where it comes from |
 | `==`, `!=` | Equality. Compares identity unless the type has its own |
@@ -435,6 +434,29 @@ Prices := list_of(Money)
 JSON.read('["4.50", "2"]', Prices).at(0).cents      # => 450
 JSON.write([Money { cents = 200 }])                 # => '["2.00"]'
 ```
+
+### With what views added
+
+`JSON.write` and `JSON.read` are for others, and only have the fields of the type. To store a record and get it back, use `JSON.save` and `JSON.load`, which also have what its [views](types.md#views) added:
+
+```madi
+Article := type { title : String }
+Logo := Article.view { alt : String = '' }
+
+tea := Article { title = 'Tea' }
+tea.as(Logo).alt = 'A cup'
+
+JSON.write(tea)                     # => '{"title":"Tea"}'
+JSON.save(tea)                      # => '{"title":"Tea","alt":"A cup"}'
+JSON.load(JSON.save(tea), Article).as(Logo).alt     # => 'A cup'
+
+# Nothing here knows views, and it still comes out again
+JSON.save(JSON.load('{"title":"Tea","views":7}', Article))      # => '{"title":"Tea","views":7}'
+```
+
+- Names that the type doesn't have stay with the record. A view that adds such a name checks its value when it's first used.
+- Defaults that nobody changed are left out if they're `Nil`, empty, a number, `True` or `False`.
+- A misspelled optional field stays there under its wrong name, since it could belong to a view that isn't loaded.
 
 ### Good to know
 

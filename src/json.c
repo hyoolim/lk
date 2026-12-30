@@ -368,6 +368,7 @@ struct converter {
     madi_scope_t *local;
     madi_str_t *hook;   // The name from_json or to_json
     madi_list_t *place; // Where the value for an error is gets added to this
+    bool is_whole;      // Also what views added to records, see JSON.save
 };
 
 // Where a value is, from the inside out. One without a name or key is an item of a list
@@ -546,6 +547,25 @@ static madi_obj_t *convert_map(struct converter *self, madi_obj_t *v, madi_obj_t
     return madi_scope_stack_pop(self->local);
 }
 
+static int compare_names(const void *a, const void *b);
+
+// What the type doesn't have can be from a view, also from one that this program doesn't know
+static void keep_others(struct converter *self, madi_obj_t *v, madi_obj_t *type, madi_obj_t *result) {
+    madi_list_t *names = madi_map_keys(MADI_MAP(v));
+
+    madi_scope_stack_push(self->local, MADI_OBJ(names));
+
+    if (VEC_COUNT(MADI_SEQ_DATA(names)) > 1)
+        qsort(
+            MADI_SEQ_DATA(names)->first, (size_t)VEC_COUNT(MADI_SEQ_DATA(names)), sizeof(madi_obj_t *), compare_names);
+
+    VEC_EACH_PTR(MADI_SEQ_DATA(names), i, name, {
+        if (!madi_record_has_field(type, name))
+            madi_record_add_raw(result, name, madi_map_get(MADI_MAP(v), name));
+    });
+    madi_scope_stack_pop(self->local);
+}
+
 // Services add new fields over time, so the ones that aren't declared are left out
 static madi_obj_t *convert_record(struct converter *self, madi_obj_t *v, madi_obj_t *type, struct place *outer) {
     madi_map_t *values = madi_map_new(self->vm);
@@ -565,6 +585,9 @@ static madi_obj_t *convert_record(struct converter *self, madi_obj_t *v, madi_ob
 
     set_place(self, outer);
     madi_obj_t *result = madi_record_new_from_map(type, values, self->local, get_place(self, outer));
+
+    if (self->is_whole)
+        keep_others(self, v, type, result);
 
     vec_clear(MADI_SEQ_DATA(self->place));
     madi_scope_stack_pop(self->local);
@@ -764,8 +787,40 @@ static void write_map(struct converter *self, vec_t *to, madi_obj_t *v, struct p
     madi_scope_stack_pop(self->local);
 }
 
+static void write_added(struct converter *self, vec_t *to, madi_obj_t *v, struct place *outer, int depth) {
+    vec_t *names = madi_record_get_added(v);
+    bool is_first = MADI_RECORD(madi_obj_parent(v))->shape->field_count == 0;
+
+    VEC_EACH_PTR(names, i, name, {
+        madi_obj_t *more = MADI_RECORD(v)->more;
+        struct madi_slot *slot = madi_obj_get_slot(more, name);
+        struct place place = {.outer = outer};
+
+        place.field = MADI_STR(name);
+
+        if (slot == NULL)
+            continue;
+
+        if (!is_first)
+            vec_str_push(to, ',');
+
+        is_first = false;
+        write_string(self, to, MADI_STR(name), &place);
+        vec_str_push(to, ':');
+        write_value(self, to, madi_obj_get_value_from_slot(more, slot), &place, depth);
+    });
+    vec_free(names);
+}
+
 static void write_record(struct converter *self, vec_t *to, madi_obj_t *v, struct place *outer, int depth) {
     struct madi_shape *shape = MADI_RECORD(madi_obj_parent(v))->shape;
+
+    if (self->is_whole && MADI_OBJ_IS_LENS(v))
+        madi_vm_raise_cstr(
+            self->vm,
+            "%s only shows a part, so JSON.save can't save it. Save what it's a view of, or use JSON.write "
+            "for the part",
+            madi_check_describe(v));
 
     vec_str_push(to, '{');
 
@@ -780,6 +835,9 @@ static void write_record(struct converter *self, vec_t *to, madi_obj_t *v, struc
         vec_str_push(to, ':');
         write_value(self, to, madi_obj_get_value_from_slot(v, madi_obj_get_slot(v, MADI_OBJ(name))), &place, depth);
     }
+
+    if (self->is_whole)
+        write_added(self, to, v, outer, depth);
 
     vec_str_push(to, '}');
 }
@@ -866,24 +924,60 @@ static void read_json_str(madi_obj_t *self, madi_scope_t *local) {
 }
 
 // The list gets the place of a value that's wrong
-static void read_json_str_obj_list(madi_obj_t *self, madi_scope_t *local) {
+static void read_as(madi_obj_t *self, madi_scope_t *local, bool is_whole) {
     if (!madi_check_is_type(MADI_ARG(1)))
         madi_vm_raise_cstr(MADI_VM, "JSON.read needs a type, not %s", madi_check_describe(MADI_ARG(1)));
 
     struct converter converter = new_converter(MADI_VM, local, "from_json", MADI_ARG(2));
+
+    converter.is_whole = is_whole;
     madi_obj_t *v = read_text(MADI_STR(MADI_ARG(0)), NULL);
 
     madi_scope_stack_push(local, v);
     MADI_RETURN(convert(&converter, v, MADI_ARG(1), NULL));
 }
 
-static void write_json_obj_list(madi_obj_t *self, madi_scope_t *local) {
+static void read_json_str_obj_list(madi_obj_t *self, madi_scope_t *local) {
+    read_as(self, local, false);
+}
+
+static void load_json_str_obj_list(madi_obj_t *self, madi_scope_t *local) {
+    read_as(self, local, true);
+}
+
+// For a value from JSON whose type wasn't known until now
+madi_obj_t *madi_json_convert(madi_scope_t *local, madi_str_t *name, madi_obj_t *check, madi_obj_t *v) {
+    madi_vm_t *vm = MADI_VM_OF(local);
+    madi_list_t *places = madi_list_new(vm);
+
+    madi_scope_stack_push(local, MADI_OBJ(places));
+    struct converter converter = new_converter(vm, local, "from_json", MADI_OBJ(places));
+    struct place place = {.field = name};
+
+    converter.is_whole = true;
+    madi_obj_t *result = convert(&converter, v, check, &place);
+
+    madi_scope_stack_pop(local);
+    madi_scope_stack_pop(local);
+    return result;
+}
+
+static void write_as(madi_obj_t *self, madi_scope_t *local, bool is_whole) {
     struct converter converter = new_converter(MADI_VM, local, "to_json", MADI_ARG(1));
     madi_str_t *result = madi_str_new(MADI_VM);
 
+    converter.is_whole = is_whole;
     madi_scope_stack_push(local, MADI_OBJ(result));
     write_value(&converter, MADI_SEQ_DATA(result), MADI_ARG(0), NULL, 0);
     MADI_RETURN(result);
+}
+
+static void write_json_obj_list(madi_obj_t *self, madi_scope_t *local) {
+    write_as(self, local, false);
+}
+
+static void save_json_obj_list(madi_obj_t *self, madi_scope_t *local) {
+    write_as(self, local, true);
 }
 
 // Returns the start, end and value of every string, one after the other
@@ -915,5 +1009,7 @@ void madi_json_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(json, "read", read_json_str, str, NULL);
     madi_obj_set_cfunc_madi(json, "_read", read_json_str_obj_list, str, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_write", write_json_obj_list, obj, list, NULL);
+    madi_obj_set_cfunc_madi(json, "_load", load_json_str_obj_list, str, obj, list, NULL);
+    madi_obj_set_cfunc_madi(json, "_save", save_json_obj_list, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_strings", strings_json_str, str, NULL);
 }

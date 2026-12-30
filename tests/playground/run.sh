@@ -266,7 +266,7 @@ go := { change, want, is_edited |
     save('change', change)
     save('want', want)
     writeLine("asked\t", want)
-    Play.run(['app/languages', 'old.gibo', 'change', 'new.gibo', 'code.madi', 'what', is_edited ? 'edited' ! '', 'want'])
+    Play.run([args.at(0) ++ '/app/languages', 'old.gibo', 'change', 'new.gibo', 'code.madi', 'what', is_edited ? 'edited' ! '', 'want'])
     save('old.gibo', Replay.read_file('new.gibo'))
 }
 go('', 'pages 0 1', False)
@@ -298,7 +298,7 @@ printf 'pages 3\n' >want
 grep -q '^text	seen 4' out || { echo 'FAILED: a drawing that counts missed some'; cat out; exit 1; }
 
 cp "$playground/examples/page.gibo" old.gibo
-"$madi" -l "$lib" many.madi >out 2>&1
+"$madi" -l "$lib" many.madi "$dir" >out 2>&1
 asked=$(grep -c '^asked' out)
 [ "$asked" = 13 ] || { echo 'FAILED: one Madi for many runs stopped'; cat out; exit 1; }
 one_run() {
@@ -350,7 +350,7 @@ looks looks
 cp looks-made.madi app/
 cat >live.madi <<END
 include('app/live.madi')
-live := Live('app', 'saved')
+live := Live('$dir/app', 'saved')
 args.each { path | live.send(path) }
 END
 {

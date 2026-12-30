@@ -661,7 +661,7 @@ shapes := require('shapes.madi')      # runs the file, and returns its scope
 area := shapes.circle(5)
 ```
 
-Both look next to the file that they're in. A second argument is the path of another file to look next to.
+Both look next to the file that they're in, also in a function that another file calls. A second argument is the path of another file to look next to.
 
 ### What a file may use
 

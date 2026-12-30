@@ -1596,6 +1596,12 @@ from_library := { name |
     found.at(0).nil? ? Nil ! found
 }
 
+# Who calls require. In files.map(@require), that's not what's in here
+who_asks := { at |
+    while(at.file == this_file && !at.caller.nil?) { at = at.caller }
+    at
+}
+
 # Returns the require for a file or the program, which can only pass on
 # what it has itself. Get returns that for a name, in a list, or Nil
 new_require := { basics, get, name_of_file |
@@ -1654,17 +1660,17 @@ new_require := { basics, get, name_of_file |
         }])
         _load(path, _for_file(core, words))
     }
-    { path : String | caller := Mirror.of(SCOPE).caller; load(caller, path, caller.file, Map.new) } + { path : String, near : String |
-        load(Mirror.of(SCOPE).caller, path, near, Map.new)
+    { path : String | caller := who_asks(Mirror.of(SCOPE).caller); load(caller, path, caller.file, Map.new) } + { path : String, near : String |
+        load(who_asks(Mirror.of(SCOPE).caller), path, near, Map.new)
     } + { path : String, instead : Function |
-        caller := Mirror.of(SCOPE).caller
+        caller := who_asks(Mirror.of(SCOPE).caller)
         load(caller, path, caller.file, Madi._settings(@instead))
     } + {
         path : String
         near : String
         instead : Function
         ---
-        load(Mirror.of(SCOPE).caller, path, near, Madi._settings(@instead))
+        load(who_asks(Mirror.of(SCOPE).caller), path, near, Madi._settings(@instead))
     }
 }
 Global.require := new_require(Core, @from_library, Nil)

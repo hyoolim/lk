@@ -40,6 +40,20 @@ Tester.new('Include').do {
     .test('include from a directory', from_there, 5)
     .test('require from a directory', require('there.madi', folder.path ++ '/').from_there, 5)
     .test('require with the directory in the name', require(folder.path ++ '/there.madi').from_there, 5)
+
+    # A function looks next to the file that it's in, whoever calls it. It isn't next to included.madi here
+    File.new(folder.path ++ '/later.madi').do {
+        .open('w')
+        .writeLine("f := \{ | include('there.madi'); from_there }")
+        .writeLine("g := \{ | ['there.madi'].map(@require).at(0).from_there }")
+        .writeLine("h := \{ | ['there.madi'].each(@include) }")
+        .close!
+    }
+    later := require('later.madi', folder.path ++ '/')
+    .test('include in a function that runs later', later.f(), 5)
+    .test('require passed to a method', later.g(), 5)
+    .test('include passed to a method', { | rescue { e | e.message }; later.h(); 'found' }(), 'found')
+    File.new(folder.path ++ '/later.madi').delete!
     File.new(folder.path ++ '/there.madi').delete!
     File.new(folder.path).delete!
     .finish

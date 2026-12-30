@@ -73,9 +73,28 @@ static void include(madi_obj_t *self, madi_str_t *file, const char *base) {
         madi_obj_copy_slots(self, MADI_OBJ(fr));
 }
 
-// Files are found next to the one that's running
+// Files are found next to the one that the call is in, also in a function that runs after its file ended. Code that
+// isn't from a file looks in the working directory
 static const char *get_base(madi_vm_t *vm) {
-    return vm->rsrc != NULL && !vm->rsrc->is_str ? vec_str_to_cstr(MADI_SEQ_DATA(vm->rsrc->rsrc)) : NULL;
+    struct madi_rsrc_chain *running = vm->rsrc;
+    madi_scope_t *scope = vm->current_scope;
+    madi_instr_t *call = vm->current_instr;
+
+    if (running == NULL)
+        return NULL;
+
+    // In files.each(@include), it's Init.madi that calls it
+    while (scope != NULL && scope->origin == MADI_ORIGIN_BASICS && scope->caller != NULL) {
+        scope = scope->caller;
+        call = scope->current;
+    }
+
+    madi_str_t *file = call != NULL && call->rsrc != NULL ? call->rsrc : running->rsrc;
+
+    if (running->is_str && file == running->rsrc)
+        return NULL;
+
+    return vec_str_to_cstr(MADI_SEQ_DATA(file));
 }
 
 static void include_scope_str(madi_obj_t *self, madi_scope_t *local) {

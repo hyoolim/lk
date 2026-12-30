@@ -17,11 +17,14 @@ struct ht_data {
     int capacity; // always a power of 2
     int value_length;
     int length;
+    uint64_t used;   // Has a bit for every item, but only if there are at most HT_MAX_USED of them
     uint64_t filter; // Has a bit for every key, so that most tables without a key say so at once
     ht_hash_func_t *hash_func;
     ht_cmp_func_t *cmp_func;
     ht_item_t items; // placeholder for the first item
 };
+
+#define HT_MAX_USED 64
 
 typedef struct ht {
     struct ht_data *data;
@@ -75,6 +78,8 @@ uint32_t ht_hash(const void *key);
         item = (ht_item_t *)((char *)item - _isize); \
         for (_i = 0; _i < _data->capacity; _i++) { \
             item = (ht_item_t *)((char *)item + _isize); \
+            if (_data->capacity <= HT_MAX_USED && _data->used >> _i == 0) \
+                break; \
             if (item->key == NULL) \
                 continue; \
             { block; } \

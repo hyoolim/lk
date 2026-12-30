@@ -56,6 +56,7 @@ lk_scope_t *lk_scope_new_world(lk_vm_t *vm);
 // update
 void lk_scope_bind(lk_scope_t *self);
 bool lk_scope_is_retry(lk_obj_t *func);
+bool lk_scope_is_self(lk_obj_t *func);
 lk_instr_t *lk_scope_get_start(lk_scope_t *self);
 void lk_scope_finish(lk_scope_t *self);
 lk_obj_t *lk_scope_find_hook(lk_scope_t *self, lk_scope_t *args, lk_str_t *hook);

@@ -12,6 +12,10 @@ static struct ht_data *ht_data_alloc(int value_length, int cap, ht_hash_func_t *
     return self;
 }
 
+static inline void use(struct ht_data *self, int slot) {
+    self->used |= (uint64_t)1 << (slot % HT_MAX_USED);
+}
+
 // Insert key+value into data using Robin Hood linear probing.
 // Assumes key is not already present — used only during resize.
 static void ht_data_insert(struct ht_data *data, const void *key, uint32_t hash, const void *value) {
@@ -36,6 +40,7 @@ static void ht_data_insert(struct ht_data *data, const void *key, uint32_t hash,
 
         if (cur->key == NULL) {
             memcpy(cur, to_place, item_size);
+            use(data, slot);
             data->length++;
             return;
         }
@@ -105,7 +110,17 @@ void ht_clear(ht_t *self) {
 
     data->length = 0;
     data->filter = 0;
-    memset(&data->items, 0x0, HT_ITEM_SIZE(data) * data->capacity);
+
+    if (data->capacity > HT_MAX_USED) {
+        memset(&data->items, 0x0, HT_ITEM_SIZE(data) * data->capacity);
+
+    } else {
+        // Most tables only have a few items
+        for (uint64_t left = data->used; left != 0; left &= left - 1)
+            memset(HT_ITEM_AT(data, __builtin_ctzll(left)), 0, HT_ITEM_SIZE(data));
+    }
+
+    data->used = 0;
 }
 
 int ht_length(ht_t *self) {
@@ -156,6 +171,7 @@ void *ht_set(ht_t *self, const void *key) {
 
     // Most tables are small, so there's nothing to move out of the way. What's empty is all zeros
     if (home->key == NULL) {
+        use(data, slot);
         home->key = key;
         home->hash = hash;
         data->length++;
@@ -177,6 +193,7 @@ void *ht_set(ht_t *self, const void *key) {
 
         if (cur->key == NULL) {
             memcpy(cur, to_place, item_size);
+            use(data, slot);
             data->length++;
             return result != NULL ? result : HT_ITEM_VALUEPTR(cur);
         }
@@ -228,6 +245,7 @@ void ht_unset(ht_t *self, const void *key) {
 
         if (next_item->key == NULL || next_item->dib == 0) {
             memset(HT_ITEM_AT(data, slot), 0, item_size);
+            data->used &= ~((uint64_t)1 << (slot % HT_MAX_USED));
             break;
         }
 

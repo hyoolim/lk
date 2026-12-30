@@ -33,6 +33,8 @@ struct lk_vm {
     bool is_types_frozen;
     uint32_t last_id;             // Of the objects that were asked for one
     unsigned int parents_version; // Goes up whenever any object gets a new parent
+    bool has_hooks;               // If anything ever had an _on_assign or _on_define
+    int depth;                    // How many calls are inside of each other in call_purely
     unsigned int lookup_version;  // Goes up whenever something changes that a remembered lookup went through
 
     // freq used primitive types

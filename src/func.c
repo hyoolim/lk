@@ -446,11 +446,19 @@ static bool has_right_size(lk_sig_t *self, vec_t *items) {
 bool lk_sig_is_match(lk_sig_t *self, lk_obj_t *arg) {
     lk_obj_t *check = self->check;
 
+    // True and False, which is what most functions with cases for values look for
+    if (check != NULL && arg->o.view == VM->t_bool->o.view && check->o.view == arg->o.view && check != VM->t_bool &&
+        arg != VM->t_bool)
+        return arg == check && self->parts == NULL;
+
     // Either it's of that type, or what isn't has to be equal to a value
-    if (check != NULL && check != VM->t_obj &&
-        (LK_OBJ_ISLIMIT(check) || arg == check || !lk_obj_isa_cached(arg, check, &self->cache)) &&
-        !lk_func_is_match(arg, check))
-        return false;
+    if (check != NULL && check != VM->t_obj) {
+        bool is_known = !LK_OBJ_ISLIMIT(check) && arg != check;
+
+        if (!(is_known && lk_obj_isa_cached(arg, check, &self->cache)) &&
+            ((is_known && get_value_type(check) == NULL) || !lk_func_is_match(arg, check)))
+            return false;
+    }
 
     if (self->parts == NULL)
         return true;
@@ -583,6 +591,23 @@ lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {
     return found;
 }
 
+// Whether binding the arguments does nothing else, like changing self
+bool lk_func_only_names_args(lk_func_t *self) {
+    if (self->cf.rest != NULL)
+        return false;
+
+    if (self->cf.sigs != NULL) {
+        VEC_EACH_PTR(self->cf.sigs, i, v, {
+            lk_sig_t *sig = v;
+
+            if (sig == NULL || sig->name == NULL || sig->isself || sig->parts != NULL)
+                return false;
+        });
+    }
+
+    return true;
+}
+
 // Finds out whether the code is only something like block() or block(); retry, or nothing at all
 void lk_lfunc_read_relay(lk_lfunc_t *self) {
     lk_instr_t *msg = self->first, *apply = msg != NULL ? msg->next : NULL, *rest = apply != NULL ? apply->next : NULL;
@@ -594,13 +619,8 @@ void lk_lfunc_read_relay(lk_lfunc_t *self) {
     if (self->cf.sigs == NULL || self->cf.rest != NULL || self->cf.result != NULL || VEC_COUNT(self->cf.sigs) > 8)
         return;
 
-    // Binding the arguments later is only the same if it does nothing else, like changing self
-    VEC_EACH_PTR(self->cf.sigs, i, v, {
-        lk_sig_t *sig = v;
-
-        if (sig == NULL || sig->name == NULL || sig->isself || sig->parts != NULL)
-            return;
-    });
+    if (!lk_func_only_names_args(LK_FUNC(self)))
+        return;
 
     if (msg == NULL) {
         self->relay = LK_RELAY_EMPTY;

@@ -12,6 +12,7 @@ struct lk_cache {
     struct lk_slot *slot;
     unsigned int version;
 };
+
 struct lk_instr {
     struct lk_common o;
     enum lk_instrtype_t {
@@ -40,6 +41,13 @@ struct lk_instr {
     uint8_t opts;
     struct lk_cache cache; // Only for messages
 
+    // Only for the arguments of something like if, see find_relay in vm.c
+    struct {
+        lk_obj_t *slotv;
+        lk_func_t *funcs[2]; // For False and True
+        unsigned int version;
+    } relay;
+
     // What the name of a message means to the interpreter, found out the first time that it runs
     enum lk_namekind {
         LK_NAMEKIND_UNKNOWN,
@@ -50,6 +58,20 @@ struct lk_instr {
         LK_NAMEKIND_ADD,    // +=
         LK_NAMEKIND_UPDATE  // -= and the others like that
     } name_kind;
+    uint32_t name_hash; // Known once name_kind is
+
+    // Whether what's in an argument list or a list can be worked out all at once, see do_at_once in vm.c
+    enum lk_simplicity { LK_SIMPLICITY_UNKNOWN, LK_SIMPLICITY_SIMPLE, LK_SIMPLICITY_OTHER } simplicity;
+    uint8_t misses;  // Goes up when it looked simple but wasn't
+    bool has_blocks; // Somewhere inside, known once simplicity is
+
+    // Only for the first one of a block, see lk_instr_read_is_simple_block
+    struct {
+        enum lk_simplicity simplicity;
+        uint8_t misses;
+        bool has_definitions;
+        bool is_pure; // Changes nothing, unless something that it calls does
+    } block;
 };
 
 // ext map
@@ -75,6 +97,15 @@ static inline enum lk_namekind lk_instr_get_name_kind(lk_instr_t *self) {
     return self->name_kind != LK_NAMEKIND_UNKNOWN ? self->name_kind : lk_instr_read_name_kind(self);
 }
 
+static inline uint32_t lk_instr_get_name_hash(lk_instr_t *self) {
+    lk_instr_get_name_kind(self);
+    return self->name_hash;
+}
+
+bool lk_instr_read_is_simple(lk_instr_t *self);
+bool lk_instr_read_is_simple_block(lk_instr_t *first);
+lk_instr_t *lk_instr_get_step_end(lk_instr_t *self);
+lk_instr_t *lk_instr_get_only_arg(lk_instr_t *self);
 void lk_instr_print(lk_instr_t *);
 lk_str_t *lk_instr_message(lk_obj_t *self);
 #endif

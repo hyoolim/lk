@@ -256,6 +256,7 @@ void lk_obj_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(obj, ".", Dself_obj, NULL);
     lk_obj_set_cfunc_lk(obj, ":", Ddefine_obj_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(obj, ":=", Ddefine_and_assignB_obj_str_obj, str, obj, NULL);
+    lk_func_set_basic(obj, ":=", LK_BASIC_DEFINE, false);
     lk_obj_set_cfunc_lk(obj, ":=", Ddeclare_and_assignB_obj_str_obj_obj, str, obj, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "=", DassignB_obj_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "_id", Did_obj, NULL);
@@ -404,6 +405,10 @@ void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from) {
     if (self->o.slots == NULL)
         self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
 
+    // A record can have one without setting it
+    if (LK_OBJ_ISSCOPE(self) && !LK_OBJ_ISSCOPE(from))
+        VM->has_hooks = true;
+
     struct lk_slot *type = LK_OBJ_ISSCOPE(self) ? NULL : lk_obj_getslot(from, LK_OBJ(VM->str_lktype));
     bool is_data_missing = lacks_data_of(self, from);
 
@@ -503,6 +508,10 @@ struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_
         }
         slot = LK_SLOT(ht_set(self->o.slots, k));
         slot->check = check;
+
+        if (first == '_' &&
+            (vec_str_cmp_cstr(VEC(k), "_on_assign") == 0 || vec_str_cmp_cstr(VEC(k), "_on_define") == 0))
+            VM->has_hooks = true;
 
         // In case the value doesn't fit
         slot->value.lkobj = LK_VM(self)->t_nil;
@@ -894,7 +903,26 @@ struct lk_slot *lk_obj_getslot(lk_obj_t *self, lk_obj_t *k) {
     return LK_SLOT(HT_ITEM_VALUEPTR(item));
 }
 
-static void watch(lk_obj_t *self) {
+// Names from the code share their characters, and most are right where they belong
+struct lk_slot *lk_obj_get_slot_hashed(lk_obj_t *self, lk_obj_t *k, uint32_t hash) {
+    struct ht_data *data = self->o.slots != NULL ? self->o.slots->data : NULL;
+
+    if (data == NULL || !(data->filter & ht_filter_bit(hash)))
+        return NULL;
+
+    ht_item_t *item = HT_ITEM_AT(data, hash & (uint32_t)(data->capacity - 1));
+
+    if (item->key == NULL)
+        return NULL;
+
+    if (item->hash != hash || VEC(item->key)->first != VEC(k)->first || VEC_COUNT(VEC(item->key)) != VEC_COUNT(VEC(k)))
+        item = ht_find(self->o.slots, k, hash);
+
+    return item != NULL ? LK_SLOT(HT_ITEM_VALUEPTR(item)) : NULL;
+}
+
+// Makes lookup_version go up when it's gone, or when it changes where lookups end
+void lk_obj_watch(lk_obj_t *self) {
     self->o.mark.is_watched = true;
 
     if (self->o.slots != NULL)
@@ -910,20 +938,21 @@ static void watch_all(lk_obj_t *self) {
     for (lk_obj_t *i = self; i != NULL; i = lk_lookup_next(&lookup)) {
         // Others with the same view only have the rest in common
         if (i != self || LK_OBJ_OWNSVIEW(self))
-            watch(i);
+            lk_obj_watch(i);
     }
 
-    watch(LK_OBJ(self->o.view));
+    lk_obj_watch(LK_OBJ(self->o.view));
 }
 
 // Same as lk_obj_find_slot without climbing, but remembers where it was found
-struct lk_slot *lk_obj_find_cached(lk_obj_t *self, lk_obj_t *k, struct lk_cache *cache, lk_obj_t **owner) {
+struct lk_slot *lk_obj_find_cached(lk_obj_t *self, lk_instr_t *msg, lk_obj_t **owner) {
+    struct lk_cache *cache = &msg->cache;
     lk_vm_t *vm = VM;
     lk_obj_t *type = NULL;
 
     // What it has itself is different for each
     if (self->o.slots != NULL) {
-        struct lk_slot *slot = lk_obj_getslot(self, k);
+        struct lk_slot *slot = lk_obj_get_slot_hashed(self, msg->v, lk_instr_get_name_hash(msg));
 
         if (slot != NULL) {
             *owner = self;
@@ -946,7 +975,7 @@ struct lk_slot *lk_obj_find_cached(lk_obj_t *self, lk_obj_t *k, struct lk_cache 
     lk_lookup_init(&lookup, self, true, false);
 
     while (slot == NULL && (at = lk_lookup_next(&lookup)) != NULL)
-        slot = lk_obj_getslot(at, k);
+        slot = lk_obj_getslot(at, msg->v);
 
     if (slot == NULL)
         return NULL;
@@ -1001,14 +1030,11 @@ struct lk_slot *lk_obj_find_slot(lk_obj_t *self, lk_obj_t *k, bool is_climbing, 
     return NULL;
 }
 
-lk_obj_t *lk_obj_get_value_from_slot(lk_obj_t *self, struct lk_slot *slot) {
-    if (LK_SLOT_GETTYPE(slot) == LK_SLOTTYPE_CFIELDLKOBJ) {
-        lk_obj_t *v = *(lk_obj_t **)((ptrdiff_t)self + slot->value.coffset);
-        return v != NULL ? v : LK_VM(self)->t_nil;
+// For fields made in C, which are places in the data of an object
+lk_obj_t *lk_obj_get_cfield(lk_obj_t *self, struct lk_slot *slot) {
+    lk_obj_t *v = *(lk_obj_t **)((ptrdiff_t)self + slot->value.coffset);
 
-    } else {
-        return slot->value.lkobj;
-    }
+    return v != NULL ? v : VM->t_nil;
 }
 
 uint32_t lk_obj_hash_code(const void *k) {

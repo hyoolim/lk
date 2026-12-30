@@ -272,6 +272,10 @@ static void SELF_scope(lk_obj_t *self, lk_scope_t *local) {
     RETURN(LK_SCOPE(self)->self != NULL ? LK_OBJ(LK_SCOPE(self)->self) : NIL);
 }
 
+bool lk_scope_is_self(lk_obj_t *func) {
+    return LK_OBJ_ISCFUNC(func) && LK_CFUNC(func)->cfunc.lk == SELF_scope && LK_FUNC(func)->cf.bound == NULL;
+}
+
 static bool is_word(lk_vm_t *vm, const void *name) {
     lk_str_t *hidden[] = {vm->str_type, vm->str_lktype, vm->str_rescue};
 
@@ -335,6 +339,7 @@ void lk_scope_lib_init(lk_vm_t *vm) {
     // Every scope has these, even in a sealed world
     lk_global_set("Scope", scope);
     lk_obj_set_cfunc_lk(scope, "=", DassignB_scope_str_obj, str, obj, NULL);
+    lk_func_set_basic(scope, "=", LK_BASIC_ASSIGN, false);
     lk_obj_set_cfunc_lk(scope, "sealed", sealed_scope_scope, scope, NULL);
     lk_obj_set_cfunc_lk(scope, "sealed", sealed_scope_scope_scope, scope, scope, NULL);
     lk_obj_set_cfunc_lk(scope, "SCOPE", SCOPE_scope, NULL);
@@ -410,6 +415,11 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     self->has_words = false;
     self->unbound = NULL;
     self->result = NULL;
+
+    // Until it's a call, this is only for arguments
+    self->func = NULL;
+    self->current = NULL;
+    self->argc = 0;
     self->self = parent != NULL ? parent->self : NULL;
     self->caller = self->returnto = parent;
     return self;

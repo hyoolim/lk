@@ -54,6 +54,7 @@ void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent);
 struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v);
 struct lk_slot *lk_obj_set_slot_by_cstr(lk_obj_t *self, const char *k, lk_obj_t *check, lk_obj_t *v);
 lk_obj_t *lk_obj_get_value_by_cstr(lk_obj_t *self, const char *k);
+void lk_obj_watch(lk_obj_t *self);
 void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from);
 void lk_obj_freeze(lk_obj_t *self);
 bool lk_obj_is_frozen(lk_obj_t *self);
@@ -82,10 +83,10 @@ lk_obj_t *lk_obj_parent(lk_obj_t *self);
 int lk_obj_isa(lk_obj_t *self, lk_obj_t *t);
 bool lk_obj_isa_cached(lk_obj_t *self, lk_obj_t *t, struct lk_typecache *cache);
 struct lk_slot *lk_obj_getslot(lk_obj_t *self, lk_obj_t *k);
-struct lk_slot *lk_obj_find_cached(lk_obj_t *self, lk_obj_t *k, struct lk_cache *cache, lk_obj_t **owner);
+struct lk_slot *lk_obj_find_cached(lk_obj_t *self, lk_instr_t *msg, lk_obj_t **owner);
+struct lk_slot *lk_obj_get_slot_hashed(lk_obj_t *self, lk_obj_t *k, uint32_t hash);
 struct lk_slot *lk_obj_get_slot_from_any(lk_obj_t *self, lk_obj_t *k);
 struct lk_slot *lk_obj_find_slot(lk_obj_t *self, lk_obj_t *k, bool is_climbing, lk_obj_t **owner);
-lk_obj_t *lk_obj_get_value_from_slot(lk_obj_t *self, struct lk_slot *slot);
 uint32_t lk_obj_hash_code(const void *k);
 int lk_obj_key_cmp(const void *self, const void *other);
 #define LK_OBJ_ISTYPE(self, t) \
@@ -100,4 +101,10 @@ int lk_obj_key_cmp(const void *self, const void *other);
 #define LK_OBJ_ISLFUNC(self) (((self)->o.view->kinds & LK_VIEWKIND_LFUNC) != 0)
 #define LK_OBJ_ISCALLABLE(self) (LK_OBJ_ISFUNC(self) && (self)->o.view->type != (lk_obj_t *)(self))
 #define LK_OBJ_ISINSTR(self) (((self)->o.view->kinds & LK_VIEWKIND_INSTR) != 0)
+
+lk_obj_t *lk_obj_get_cfield(lk_obj_t *self, struct lk_slot *slot);
+
+static inline lk_obj_t *lk_obj_get_value_from_slot(lk_obj_t *self, struct lk_slot *slot) {
+    return LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ ? slot->value.lkobj : lk_obj_get_cfield(self, slot);
+}
 #endif

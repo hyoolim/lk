@@ -49,6 +49,7 @@ enum lk_namekind lk_instr_read_name_kind(lk_instr_t *self) {
     int length = VEC_COUNT(name);
     uint32_t first = vec_str_get(name, 0), last = vec_str_get(name, -1);
 
+    self->name_hash = lk_obj_hash_code(self->v);
     self->name_kind = LK_NAMEKIND_OTHER;
 
     if (vec_str_cmp_cstr(name, "at") == 0)
@@ -68,6 +69,167 @@ enum lk_namekind lk_instr_read_name_kind(lk_instr_t *self) {
         self->name_kind = LK_NAMEKIND_UPDATE;
 
     return self->name_kind;
+}
+
+// Returns the value or word that's the only argument, or NULL if there's more to it
+lk_instr_t *lk_instr_get_only_arg(lk_instr_t *self) {
+    lk_instr_t *apply = self->next, *arg;
+
+    if (!CHKOPT(self->opts, LK_INSTROHASMSGARGS) || apply == NULL || apply->type != LK_INSTRTYPE_APPLY ||
+        apply->opts & LK_INSTROHASWORDS || (arg = LK_INSTR(apply->v)) == NULL || arg->next != NULL)
+        return NULL;
+
+    switch (arg->type) {
+    case LK_INSTRTYPE_NUMBER:
+    case LK_INSTRTYPE_STRING:
+    case LK_INSTRTYPE_CHAR:
+        return arg;
+    case LK_INSTRTYPE_SCOPEMSG:
+        return arg->opts & (LK_INSTROHASMSGARGS | LK_INSTROISGET) ? NULL : arg;
+    default:
+        return NULL;
+    }
+}
+
+// Whether it only has values, variables, blocks and messages that could turn out to be fields or simple math. Finding
+// out what those are changes nothing, so it can stop at any time and do it the long way
+static bool read_is_simple(lk_instr_t *self, lk_instr_t *end) {
+    self->simplicity = LK_SIMPLICITY_OTHER;
+    self->has_blocks = false;
+
+    for (lk_instr_t *i = LK_INSTR(self->v); i != end; i = i->next) {
+        switch (i->type) {
+        case LK_INSTRTYPE_NUMBER:
+        case LK_INSTRTYPE_STRING:
+        case LK_INSTRTYPE_CHAR:
+            break;
+
+        case LK_INSTRTYPE_FUNC:
+            self->has_blocks = true;
+            break;
+
+        case LK_INSTRTYPE_LIST:
+            if (!lk_instr_read_is_simple(i))
+                return false;
+
+            self->has_blocks |= i->has_blocks;
+            break;
+
+        case LK_INSTRTYPE_SCOPEMSG:
+        case LK_INSTRTYPE_SELFMSG:
+        case LK_INSTRTYPE_APPLYMSG:
+            if (CHKOPT(i->opts, LK_INSTROISGET) ||
+                (lk_instr_get_name_kind(i) != LK_NAMEKIND_OTHER && i->name_kind != LK_NAMEKIND_AT))
+                return false;
+
+            if (CHKOPT(i->opts, LK_INSTROHASMSGARGS)) {
+                i = i->next;
+
+                if (i == NULL || i->type != LK_INSTRTYPE_APPLY || CHKOPT(i->opts, LK_INSTROHASWORDS) ||
+                    !lk_instr_read_is_simple(i))
+                    return false;
+
+                self->has_blocks |= i->has_blocks;
+            }
+
+            break;
+
+        default:
+            return false;
+        }
+    }
+
+    self->simplicity = LK_SIMPLICITY_SIMPLE;
+    return true;
+}
+
+bool lk_instr_read_is_simple(lk_instr_t *self) {
+    return read_is_simple(self, NULL);
+}
+
+// Returns what comes after the statement, or NULL if it's the last one
+lk_instr_t *lk_instr_get_step_end(lk_instr_t *self) {
+    while (self->next != NULL && !CHKOPT(self->opts, LK_INSTROEND))
+        self = self->next;
+
+    return self->next;
+}
+
+static bool is_simple_call(lk_instr_t *first, lk_instr_t *msg, lk_instr_t *end) {
+    lk_instr_t *apply = msg->next, *arg;
+
+    if (apply == NULL || apply->type != LK_INSTRTYPE_APPLY || apply->next != end || !lk_instr_read_is_simple(apply))
+        return false;
+
+    enum lk_namekind kind = lk_instr_get_name_kind(msg);
+
+    // Sets a variable
+    if (msg->type == LK_INSTRTYPE_SCOPEMSG && (kind == LK_NAMEKIND_ASSIGN || kind == LK_NAMEKIND_DEFINE)) {
+        first->block.has_definitions |= kind == LK_NAMEKIND_DEFINE;
+        return !apply->has_blocks && LK_INSTR(apply->v) != NULL && LK_INSTR(apply->v)->type == LK_INSTRTYPE_STRING &&
+               LK_INSTR(apply->v)->next != NULL;
+    }
+
+    if (kind != LK_NAMEKIND_OTHER && kind != LK_NAMEKIND_AT)
+        return false;
+
+    for (arg = LK_INSTR(apply->v); arg != NULL; arg = arg->next) {
+        if (arg->type == LK_INSTRTYPE_FUNC &&
+            (LK_FUNC(arg->v)->cf.sigdef != NULL || LK_FUNC(arg->v)->cf.resultdef != NULL ||
+             !lk_instr_read_is_simple_block(LK_LFUNC(arg->v)->first)))
+            return false;
+
+        if ((arg->type == LK_INSTRTYPE_LIST || arg->type == LK_INSTRTYPE_APPLY) && arg->has_blocks)
+            return false;
+    }
+
+    return true;
+}
+
+// Whether every statement in a block or function is one that run_steps in vm.c knows, so that they can run without
+// going through the loop for each of their instructions
+bool lk_instr_read_is_simple_block(lk_instr_t *first) {
+    if (first == NULL)
+        return false;
+
+    if (first->block.simplicity != LK_SIMPLICITY_UNKNOWN)
+        return first->block.simplicity == LK_SIMPLICITY_SIMPLE;
+
+    first->block.simplicity = LK_SIMPLICITY_OTHER;
+    first->block.is_pure = true;
+
+    for (lk_instr_t *i = first, *end; i != NULL; i = end) {
+        lk_instr_t *update = i->next;
+        bool is_name = i->type == LK_INSTRTYPE_SCOPEMSG || i->type == LK_INSTRTYPE_SELFMSG;
+
+        end = lk_instr_get_step_end(i);
+
+        if (is_name && i->opts == LK_INSTROHASMSGARGS && update != NULL && update->next == end) {
+            if (!is_simple_call(first, i, end))
+                return false;
+
+            first->block.is_pure &= !update->has_blocks && i->name_kind == LK_NAMEKIND_OTHER;
+
+        } else if (is_name && i->opts == 0 && update != end && update->type == LK_INSTRTYPE_APPLYMSG &&
+                   lk_instr_get_name_kind(update) >= LK_NAMEKIND_ADD) {
+            lk_instr_t *apply = update->next;
+
+            first->block.is_pure = false;
+
+            if (!CHKOPT(update->opts, LK_INSTROHASMSGARGS) || apply == end || apply->type != LK_INSTRTYPE_APPLY ||
+                apply->next != end || apply->v == NULL || !lk_instr_read_is_simple(apply) || apply->has_blocks)
+                return false;
+
+        } else {
+            lk_instr_t statement = {.v = LK_OBJ(i)};
+
+            if (!read_is_simple(&statement, end) || statement.has_blocks)
+                return false;
+        }
+    }
+
+    first->block.simplicity = LK_SIMPLICITY_SIMPLE;
+    return true;
 }
 
 // new

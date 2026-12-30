@@ -34,7 +34,9 @@ enum lk_basic {
     LK_BASIC_GT,
     LK_BASIC_CMP,
     LK_BASIC_AT,
-    LK_BASIC_SIZE
+    LK_BASIC_SIZE,
+    LK_BASIC_DEFINE, // Two of these, but only for variables
+    LK_BASIC_ASSIGN
 };
 struct lk_cfunc {
     struct lk_common o;
@@ -108,6 +110,7 @@ noreturn void lk_func_raise_result(lk_obj_t *check, lk_scope_t *caller, lk_obj_t
 bool lk_func_takes(lk_func_t *self, int count);
 void lk_lfunc_read_relay(lk_lfunc_t *self);
 lk_func_t *lk_func_find_case(lk_func_t *self, lk_scope_t *args);
+bool lk_func_only_names_args(lk_func_t *self);
 void lk_func_bind_args(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv);
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv);
 void lk_lfunc_update_sig(lk_lfunc_t *self);

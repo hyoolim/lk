@@ -124,6 +124,35 @@ hits := 0
 twice(1 == 1) { hits += 1 }
 twice(1 == 2) { hits += 1 }
 .test('one like if', [hits, twice(False) { 1 }], [2, Nil])
+
+# Simple blocks run without a scope, until something in them needs one
+log := []
+i = 0
+while(i < 4) { i += 1; twofold := i * 2; if (i == 3) { log.push!(twofold) }; last := twofold }
+.test('halfway through a block', [log, i], [[6], 4])
+.test('what it defined is gone', again { last }, 'Unknown word last')
+.test('a block in a block', { i := 0; out := []; while(i < 3) { i += 1; j := 0; while(j < 2) { j += 1; out.push!(i * j) } }; out }(), [1, 2, 2, 4, 3, 6])
+kept := []
+i = 0
+while(i < 3) { i += 1; own := i; kept.push!({ | own }) }
+.test('each round has its own', kept.map { f | f() }, [1, 2, 3])
+fails := { n | i := 0; while(True) { i += 1; if (i == n) { i += 'x' } } }
+.test('an error far inside', again { fails(3) }, 'No case of += takes these arguments')
+half := { n | done := 0; again { while(True) { done += 1; if (done == n) { missing } } }; done }
+.test('nothing runs twice', half(5), 5)
+gives := { n | if (n > 1) { n += 1; n * 2 } }
+.test('what a block gives', [gives(1), gives(2)], [Nil, 6])
+typed := { n -> Integer | m := n; m * 2 }
+.test('what a function has to give', [typed(4), again { typed(1.5) }], [8, 'typed must give an Integer, not 3.0'])
+add_one := { n | n + 1 }
+.test('small functions', [add_one(1), add_one(add_one(2.5)), again { add_one(Nil) }], [2, 4.5, 'Nil has no +='])
+add_one = { n | n + 100 }
+.test('a small function changes', add_one(1), 101)
+deep := { n | n < 1 ? { 0 } ! { deep(n - 1) } }
+.test('deep calls', deep(300), 0)
+chain := { n | if (n > 0) { chain(n - 1) } }
+.test('deep blocks', chain(300), Nil)
+.test('a part of a list is its own', { l := [1, 2, 3, 4, 5, 6]; part := l.slice(1, 2); part(0) = 9; [l, part] }(), [[1, 2, 3, 4, 5, 6], [9, 3]])
 keep := { v, block | block() }
 .test('arguments from inside', keep(5) { 6 }, 6)
 .finish

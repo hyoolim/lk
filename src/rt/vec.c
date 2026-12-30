@@ -352,6 +352,19 @@ void vec_set_range(vec_t *self, int start, int end, vec_t *other) {
 void vec_slice(vec_t *self, int offset, int limit) {
     vec_offset(self, offset);
     vec_limit(self, limit);
+
+    struct vec_buf *old = self->buf;
+
+    // A small part of a big one that others use would make them copy all of it for their next change
+    if (old->ref_count > 1 && self->length < old->used / 2) {
+        size_t size = (size_t)old->item_size * self->length;
+
+        self->buf = vec_buf_alloc(old->item_size, self->length > 0 ? self->length : 1);
+        self->buf->used = self->length;
+        memcpy(self->buf->items, self->first, size);
+        self->first = self->buf->items;
+        vec_buf_free(old);
+    }
 }
 
 // Both have to be inside

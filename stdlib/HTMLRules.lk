@@ -90,12 +90,11 @@ HTML.describe {
         has(alt, src, srcset, sizes, crossorigin, usemap, ismap, controls, width, height, referrerpolicy)
         has(decoding, loading, fetchpriority)
         needs(src, srcset)
-        sizes.needs(srcset)
         needs(alt, "Use alt = '' if it's only there for looks")
     }
-    iframe { is(flow, phrasing); has(src, srcdoc, name, sandbox, allow, allowfullscreen, width, height, referrerpolicy, loading) }
+    iframe { is(flow, phrasing); has(src, srcdoc, name = frame, sandbox, allow, allowfullscreen, width, height, referrerpolicy, loading) }
     embed { is(flow, phrasing, void); has(src, type = mime, width, height); needs(src) }
-    object { is(flow, phrasing); takes(transparent); has(data, type = mime, name, form, width, height); needs(data) }
+    object { is(flow, phrasing); takes(transparent); has(data, type = mime, name = frame, form, width, height); needs(data) }
     all(video, audio) {
         is(flow, phrasing, media)
         takes(directly(source, track), transparent)
@@ -104,12 +103,12 @@ HTML.describe {
         has(src, crossorigin, preload, autoplay, loading, loop, muted, controls)
     }
     video { has(poster, playsinline, width, height) }
-    track { is(void); has(default, kind, label, src, srclang); needs(src) }
+    track { is(void); has(default, kind, label = filled, src, srclang); needs(src) }
     map { is(flow, phrasing); takes(transparent); has(name); needs(name) }
     area {
         is(flow, phrasing, void)
-        has(alt, coords, shape, href, target, download, ping, rel, referrerpolicy)
-        all(target, download, ping, rel, referrerpolicy, alt).needs(href)
+        has(alt, coords, shape, href, target, download, ping, rel, referrerpolicy, hreflang, type = mime)
+        all(target, download, ping, rel, referrerpolicy, hreflang, type, alt).needs(href)
         href.needs(alt)
     }
 
@@ -132,7 +131,8 @@ HTML.describe {
         is(flow)
         takes(flow)
         never(form)
-        has(accept_charset = ['utf-8'], action, autocomplete = ['on', 'off'], enctype, method, name, novalidate, rel, target)
+        has(accept_charset = ['utf-8'], action, autocomplete = ['on', 'off'], enctype, method, name = filled, novalidate)
+        has(rel, target)
     }
     label { is(flow, phrasing); takes(phrasing); never(label); has(for) }
     input {
@@ -142,7 +142,7 @@ HTML.describe {
         numbers := ['number', 'range']
         buttons := ['submit', 'image', 'reset', 'button']
         has(type = [['hidden'], typed, dates, numbers, ['color', 'checkbox', 'radio', 'file'], buttons].flatten)
-        has(disabled, form, name, value)
+        has(disabled, form, name = control, value)
 
         # These only go with some types
         with_type(['file'], accept)
@@ -167,13 +167,13 @@ HTML.describe {
         takes(phrasing)
         never(interactive, tabindex)
         has(command, commandfor, disabled, form, formaction, formenctype, formmethod, formnovalidate, formtarget)
-        has(name, popovertarget, popovertargetaction, type = ['submit', 'reset', 'button'], value)
+        has(name = control, popovertarget, popovertargetaction, type = ['submit', 'reset', 'button'], value)
     }
     select {
         is(flow, phrasing)
         takes(directly(button), option, optgroup, hr, script, template, noscript, div)
         in_order(maybe(button), others)
-        has(autocomplete, disabled, form, multiple, name, required, size)
+        has(autocomplete, disabled, form, multiple, name = control, required, size)
     }
     selectedcontent { }
     datalist { is(flow, phrasing); takes(phrasing, option, script, template) }
@@ -186,9 +186,10 @@ HTML.describe {
     textarea {
         is(flow, phrasing)
         takes(text)
-        has(autocomplete, cols, dirname, disabled, form, maxlength, minlength, name, placeholder, readonly, required, rows, wrap)
+        has(autocomplete, cols, dirname, disabled, form, maxlength, minlength, name = control, placeholder)
+        has(readonly, required, rows, wrap)
     }
-    output { is(flow, phrasing); takes(phrasing); has(for = ids, form, name) }
+    output { is(flow, phrasing); takes(phrasing); has(for = ids, form, name = control) }
     progress { is(flow, phrasing); takes(phrasing); never(progress); has(value = number, max = number) }
     meter {
         is(flow, phrasing)
@@ -197,11 +198,11 @@ HTML.describe {
         has(value = number, min = number, max = number, low, high, optimum)
         needs(value)
     }
-    fieldset { is(flow); takes(legend, flow); in_order(maybe(legend), others); has(disabled, form, name) }
+    fieldset { is(flow); takes(legend, flow); in_order(maybe(legend), others); has(disabled, form, name = control) }
     legend { takes(phrasing, heading) }
 
     # What opens and closes, and scripts
-    details { is(flow); takes(summary, flow); in_order(maybe(summary), others); has(name, open) }
+    details { is(flow); takes(summary, flow); in_order(maybe(summary), others); has(name = filled, open) }
     summary { takes(phrasing, heading) }
     dialog { is(flow); takes(flow); has(open, closedby) }
     script {
@@ -238,7 +239,17 @@ HTML.describe {
     are(reference, aria_activedescendant, commandfor, for, form, list, popovertarget)
     are(ids, aria_controls, aria_describedby, aria_details, aria_errormessage, aria_flowto, aria_labelledby, aria_owns)
     are(ids, headers, itemref)
-    are(words, accesskey, blocking, class, itemprop, itemtype, ping, rel)
+    are(words, class)
+    are(links, rel)
+    are(filled, dirname)
+    are(target, formtarget, target)
+    are(command, command)
+    are(srcset, imagesrcset, srcset)
+    are(names, itemprop)
+    are(types, itemtype)
+    are(keys, accesskey)
+    are(pings, ping)
+    are(blocks, blocking)
     are(permissions, sandbox)
     are(autofill, autocomplete)
     are(['', 'on', 'off'], autocorrect)

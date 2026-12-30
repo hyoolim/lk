@@ -1,0 +1,7 @@
+# Writes the rules of HTML for compare.mjs, one element or attribute per line
+write_kinds := { tag, kinds | kinds.each { name, kind | writeLine('attribute | ', tag, ' | ', name, ' | ', kind) } }
+HTML.rules.at('elements').each { tag, rule |
+    writeLine('element | ', tag, ' | ', rule.at('takes').join(' '), ' | ', rule.at('is').join(' '), ' | ', rule.at('void'))
+    write_kinds(tag, rule.at('has'))
+}
+write_kinds('', HTML.rules.at('every'))

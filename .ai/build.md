@@ -25,4 +25,6 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 `stdlib/css-from-mdn.lk` has the rules of CSS as MDN writes them. Never change it by hand. `make copy-css` writes it again from the newest version, or from the one in `VERSION`, and `git diff` shows what's new. What Link leaves out or does differently is at the top of `stdlib/CSS.lk`, with the reasons. If a new rule makes one of those useless, loading `CSS.lk` raises an error that says which. New properties get a word unless they're in `leave_out`.
 
+`make validators PRESET=release` makes random pages and compares what Link says about them with [html-validate](https://html-validate.org) and [markuplint](https://markuplint.dev). It needs Node, and isn't one of the tests either. `SEED=2 COUNT=20000` tries others. When they disagree, look it up in the standard. If Link is right, add it to `tests/standard/validators/known.mjs` with the reason.
+
 To run a file: `./build/debug/lk -l stdlib <file.lk>` (`-l stdlib` loads the standard library)

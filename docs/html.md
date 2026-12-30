@@ -69,7 +69,7 @@ HTML.part { img { src = 'a.png' } } # Error: img needs alt. Use alt = '' if it's
 | What can't be anywhere inside | `a` in `a`, `form` in `form`, headings in `address` |
 | Order and number | `thead` before `tbody`, one `title`, `dd` after `dt` |
 | Attributes of each element, and which ones it needs | `href` on `a`, `alt` on `img` |
-| Values | Numbers, addresses without spaces, and lists of allowed values |
+| Values | Numbers, addresses without spaces, lists of allowed values, `srcset`, and which `rel` goes on which element |
 | Attributes that depend on others | `placeholder` only on some types of `input` |
 | Ids | Used once. In a whole page, `for`, `list`, `form` and others also have to point to something |
 
@@ -148,7 +148,7 @@ Arguments of a block inside of the page are fine, as in `labels.each { label | p
 ## What's not checked
 
 - `svg` and `math` aren't there, since they have standards of their own.
-- Scripts, CSS that's written as text, dates in `datetime`, languages and most of what addresses can be.
+- Scripts, CSS that's written as text, dates in `datetime`, languages, hashes in `integrity`, `allow` of `iframe` and most of what addresses can be.
 - Which `role` and `aria-` attributes fit an element. Only their names are checked.
 - If the rows and columns of a table add up.
 - What's in a `template`, since it can go anywhere.
@@ -165,8 +165,8 @@ HTML.problem('img', ['src'])           # => "img needs alt. Use alt = '' if it's
 
 [`lk check`](check.md) uses these to find mistakes in a program without running it.
 
-`alt` is always needed for `img`, although the standard has a few exceptions.
+`alt` is always needed for `img`, although the standard has a few exceptions. A `script` with `src` has to be empty, although the standard allows comments in it.
 
 A page takes a bit under a millisecond for each element. [Parts to use again](#parts-to-use-again) take less.
 
-The tests in `tests/lang/html-conformance.lk` compare which elements can be in each other with the answers of the [W3C checker](https://validator.w3.org/nu/).
+The tests in `tests/lang/html-conformance.lk` compare which elements can be in each other with the answers of the [W3C checker](https://validator.w3.org/nu/). `make standard` and `make validators` compare the rules with the standard's own tables, and with two other validators on random pages.

@@ -83,6 +83,15 @@ def read_standard(source):
                 'attributes': {item.rstrip('*') for item in items_of(attributes)} - {'globals'},
             }
 
+    # The table can leave out attributes that the section of the element has
+    for tag, element in elements.items():
+        found = re.search(rf'<dfn element><code>{tag}</code></dfn>', source)
+        section = source[found.end():source.index('</dl>', found.end())] if found else ''
+        listed = re.search(r'>Content attributes</span>:</dt>(.*?)<dt>', section, re.S)
+
+        if listed:
+            element['attributes'] |= set(re.findall(r'<dd><code data-x="[^"]*">([^<]*)</code>', listed[1]))
+
     # Values by element and attribute, where '' is for every element
     values = {}
     rows = table_after(source, '<table id="attributes-1">', 4)

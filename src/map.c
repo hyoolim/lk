@@ -125,7 +125,6 @@ static void alloc_map(lk_obj_t *self, lk_obj_t *parent) {
 
 static LK_OBJ_DEFMARKFUNC(mark_map) {
     HT_EACH(QPHASH(self), i, mark(LK_OBJ(i->key)); mark(HT_ITEM_VALUE(lk_obj_t *, i)););
-    mark(LK_OBJ(LK_MAP(self)->hold));
 }
 
 static void free_map(lk_obj_t *self) {
@@ -168,7 +167,6 @@ void lk_map_set(lk_map_t *self, lk_obj_t *k, lk_obj_t *v) {
 void lk_map_set_obj_obj(lk_map_t *self, lk_obj_t *key, lk_obj_t *value) {
     lk_obj_check_change(LK_OBJ(self));
     check_key(key);
-    lk_map_check_item(self, value);
     lk_map_set(self, key, value);
 }
 

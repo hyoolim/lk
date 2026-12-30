@@ -4,17 +4,6 @@
 #define SHAPE(v) (LK_RECORD(v)->shape)
 #define LIMIT(v) (LK_LIMIT(v))
 
-static struct lk_field *get_field(lk_obj_t *type, lk_obj_t *name);
-
-// Lists and maps in a field remember what its type says about what's in them
-void lk_record_keep(lk_obj_t *self, lk_obj_t *check, lk_str_t *name, lk_obj_t *v) {
-    lk_obj_t *type = lk_obj_parent(self);
-    struct lk_field *field = get_field(type, LK_OBJ(name));
-
-    if (field != NULL && !lk_hold_is_off(LK_VM(self), SHAPE(type)->block->scope->world))
-        lk_hold_keep(v, check, field->name, type, &field->hold);
-}
-
 // ext map - types
 static void set_field(lk_obj_t *self, struct lk_field *field, lk_obj_t *v) {
     struct lk_slot *slot = lk_slots_set(self->o.slots, LK_VM(self), LK_OBJ(field->name));
@@ -42,9 +31,7 @@ static LK_OBJ_DEFMARKFUNC(mark_record) {
         mark(LK_OBJ(shape->fields[i].name));
         mark(shape->fields[i].check);
         mark(LK_OBJ(shape->fields[i].type));
-        mark(LK_OBJ(shape->fields[i].call));
         mark(LK_OBJ(shape->fields[i].first));
-        mark(LK_OBJ(shape->fields[i].hold));
     }
 
     for (int i = 0; i < shape->rule_count; i++) {
@@ -53,10 +40,6 @@ static LK_OBJ_DEFMARKFUNC(mark_record) {
     }
 
     mark(LK_OBJ(shape->block));
-
-    if (shape->made != NULL)
-        lk_made_mark(shape->made, mark);
-
     VEC_EACH_PTR(shape->pending, i, v, mark(v));
 }
 
@@ -71,9 +54,6 @@ static void free_record(lk_obj_t *self) {
 
     if (shape->rules != NULL)
         mem_free(shape->rules);
-
-    if (shape->made != NULL)
-        lk_made_free(shape->made);
 
     vec_free(shape->pending);
     mem_free(shape);
@@ -230,6 +210,13 @@ static void add_check(vec_t *text, lk_obj_t *check) {
     }
 }
 
+// If it's one like list_of(Number)
+bool lk_check_has_items(lk_obj_t *check) {
+    return check != NULL && LK_OBJ_ISLIMIT(check) &&
+           (LIMIT(check)->item != NULL || lk_check_has_items(LIMIT(check)->base) ||
+            lk_check_has_items(LIMIT(check)->holder));
+}
+
 lk_str_t *lk_check_describe_check(lk_obj_t *check) {
     lk_str_t *result = lk_str_new(LK_VM(check));
 
@@ -321,19 +308,6 @@ lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t
 // Like "total must give a Number, not 'high'"
 lk_str_t *lk_check_explain_result(lk_vm_t *vm, lk_str_t *name, lk_obj_t *check, lk_obj_t *v) {
     return explain(vm, name, NULL, NULL, " must give ", check, v);
-}
-
-// Like "scores of Team can only hold an Integer, not 'high'"
-lk_str_t *lk_check_explain_hold(lk_hold_t *hold, lk_obj_t *v) {
-    lk_vm_t *vm = LK_VM(hold);
-    lk_str_t *name = lk_str_new(vm);
-
-    if (hold->is_inside)
-        add_cstr(VEC(name), "What's in ");
-
-    add_str(VEC(name), hold->name);
-    return explain(
-        vm, name, " of ", hold->owner != NULL ? get_name(hold->owner) : NULL, " can only hold ", hold->item, v);
 }
 
 // Shows the error at the line of the code that's wrong instead of the one that's running
@@ -469,7 +443,7 @@ bool lk_check_fits(lk_obj_t *v, lk_obj_t *check) {
         // The type itself has nothing in it, and isn't a list or map to use
         if (LIMIT(check)->item != NULL)
             return v != LIMIT(check)->holder && LK_OBJ_ISTYPE(v, LIMIT(check)->holder) &&
-                   (lk_hold_has_only(lk_hold_of(v), LIMIT(check)->item) || find_misfit(v, LIMIT(check)->item) == NULL);
+                   find_misfit(v, LIMIT(check)->item) == NULL;
 
         if (LIMIT(check)->holder == NULL || !lk_check_fits(v, LIMIT(check)->holder))
             return false;
@@ -483,164 +457,6 @@ bool lk_check_fits(lk_obj_t *v, lk_obj_t *check) {
 
     // A record is needed where its type is named, and not the type itself
     return LK_OBJ_ISTYPE(v, check) && !(v == check && LK_OBJ_ISDECLARED(v));
-}
-
-// Whether some of it is about what's in a list or map
-bool lk_check_has_part(lk_obj_t *check) {
-    if (check == NULL || !LK_OBJ_ISLIMIT(check))
-        return false;
-
-    if (LIMIT(check)->item != NULL)
-        return true;
-
-    if (LIMIT(check)->values != NULL) {
-        VEC_EACH_PTR(VEC(LIMIT(check)->values), i, one, if (lk_check_has_part(one)) return true);
-        return false;
-    }
-
-    return lk_check_has_part(LIMIT(check)->base) || lk_check_has_part(LIMIT(check)->holder);
-}
-
-// More than the name that it gets from a variable with a big first letter
-static bool has_methods(lk_obj_t *self) {
-    if (self->o.slots != NULL)
-        LK_SLOTS_EACH(self->o.slots, name, slot, {
-            if (!VEC_EQ(VEC(name), VEC(VM->str_type)) && !VEC_EQ(VEC(name), VEC(VM->str_lktype)))
-                return true;
-        });
-
-    return false;
-}
-
-static bool is_same_or_none(lk_obj_t *a, lk_obj_t *b) {
-    return a == b || (a != NULL && b != NULL && lk_check_is_same(a, b));
-}
-
-// Whether both are the same, or types that were made from the same things, such as list_of(Integer) and
-// list_of(Integer). Those with methods of their own are only the same as themselves
-bool lk_check_is_same(lk_obj_t *a, lk_obj_t *b) {
-    lk_vm_t *vm = LK_VM(a);
-
-    if (a == b)
-        return true;
-
-    if (!LK_OBJ_ISLIMIT(a) || !LK_OBJ_ISLIMIT(b)) {
-        if (LK_OBJ_OWNSVIEW(a) || LK_OBJ_OWNSVIEW(b) || a->o.view != b->o.view || a->o.slots != NULL ||
-            b->o.slots != NULL)
-            return false;
-
-        if (a->o.view == vm->t_int->o.view || a->o.view == vm->t_float->o.view)
-            return num_cmp(LK_NUMBER(a)->data, LK_NUMBER(b)->data) == 0;
-
-        if (a->o.view == vm->t_char->o.view)
-            return CHAR(a) == CHAR(b);
-
-        return a->o.view == vm->t_str->o.view && VEC_EQ(VEC(a), VEC(b));
-    }
-
-    lk_limit_t *x = LIMIT(a), *y = LIMIT(b);
-
-    if (a == vm->t_answer || b == vm->t_answer || a == vm->t_limit || b == vm->t_limit || has_methods(a) ||
-        has_methods(b))
-        return false;
-
-    if ((x->condition == NULL) != (y->condition == NULL) ||
-        (x->condition != NULL && !lk_made_is_same_code(LK_OBJ(x->condition), LK_OBJ(y->condition))))
-        return false;
-
-    if ((x->values == NULL) != (y->values == NULL) || (x->phrase == NULL) != (y->phrase == NULL) ||
-        (x->phrase != NULL && !VEC_EQ(VEC(x->phrase), VEC(y->phrase))))
-        return false;
-
-    if (x->values != NULL) {
-        if (VEC_COUNT(VEC(x->values)) != VEC_COUNT(VEC(y->values)))
-            return false;
-
-        VEC_EACH_PTR(VEC(x->values), i, one, {
-            if (!lk_check_is_same(one, VEC_ATPTR(VEC(y->values), i)))
-                return false;
-        });
-    }
-
-    return is_same_or_none(x->base, y->base) && is_same_or_none(x->holder, y->holder) &&
-           is_same_or_none(x->item, y->item) && is_same_or_none(x->low, y->low) && is_same_or_none(x->high, y->high);
-}
-
-// Whether what fits a always fits b as well, which is only true if that's certain
-bool lk_check_is_within(lk_obj_t *a, lk_obj_t *b) {
-    lk_vm_t *vm = LK_VM(a);
-
-    if (b == vm->t_obj || lk_check_is_same(a, b))
-        return true;
-
-    if (a == vm->t_answer || b == vm->t_answer)
-        return false;
-
-    if (LK_OBJ_ISLIMIT(a) && LIMIT(a)->base != NULL)
-        return LK_OBJ_ISLIMIT(b) && LIMIT(b)->base != NULL && lk_check_is_within(LIMIT(a)->base, b);
-
-    if (LK_OBJ_ISLIMIT(a) && LIMIT(a)->values != NULL) {
-        VEC_EACH_PTR(VEC(LIMIT(a)->values), i, one, {
-            if (lk_check_is_type(one) ? !lk_check_is_within(one, b) : !lk_check_fits(one, b))
-                return false;
-        });
-        return true;
-    }
-
-    if (LK_OBJ_ISLIMIT(a) && LIMIT(a)->condition != NULL && lk_check_is_within(LIMIT(a)->holder, b))
-        return true;
-
-    if (LK_OBJ_ISLIMIT(b)) {
-        lk_limit_t *limit = LIMIT(b);
-
-        if (limit->base != NULL)
-            return lk_check_is_within(a, limit->base);
-
-        // Nothing else is known to fit a condition than what has the same one
-        if (limit->condition != NULL)
-            return false;
-
-        if (limit->values != NULL) {
-            VEC_EACH_PTR(VEC(limit->values), i, one, if (lk_check_is_within(a, one)) return true);
-            return false;
-        }
-
-        if (!LK_OBJ_ISLIMIT(a) || limit->holder == NULL || LIMIT(a)->holder == NULL)
-            return false;
-
-        if (limit->item != NULL)
-            return LIMIT(a)->item != NULL && LIMIT(a)->holder == limit->holder &&
-                   lk_check_is_within(LIMIT(a)->item, limit->item);
-
-        return LIMIT(a)->item == NULL && lk_check_is_within(LIMIT(a)->holder, limit->holder) &&
-               (limit->low == NULL ||
-                (LIMIT(a)->low != NULL && num_cmp(LK_NUMBER(LIMIT(a)->low)->data, LK_NUMBER(limit->low)->data) >= 0)) &&
-               (limit->high == NULL || (LIMIT(a)->high != NULL &&
-                                        num_cmp(LK_NUMBER(LIMIT(a)->high)->data, LK_NUMBER(limit->high)->data) <= 0));
-    }
-
-    // List itself isn't a list to use
-    if (LK_OBJ_ISLIMIT(a))
-        return LIMIT(a)->holder != NULL && lk_check_is_within(LIMIT(a)->holder, b);
-
-    return lk_check_is_type(a) && lk_check_is_type(b) && LK_OBJ_ISTYPE(a, b);
-}
-
-// Whether a value that fits always will. Text can change in place, so that it isn't one of the choices anymore
-bool lk_check_is_lasting(lk_obj_t *check) {
-    if (!LK_OBJ_ISLIMIT(check))
-        return true;
-
-    if (LIMIT(check)->values != NULL || LIMIT(check)->condition != NULL || check == LK_VM(check)->t_answer)
-        return false;
-
-    if (LIMIT(check)->base != NULL)
-        return lk_check_is_lasting(LIMIT(check)->base);
-
-    if (LIMIT(check)->item != NULL)
-        return lk_check_is_lasting(LIMIT(check)->item);
-
-    return LIMIT(check)->holder != NULL && lk_check_is_lasting(LIMIT(check)->holder);
 }
 
 static bool is_question(lk_str_t *name) {
@@ -896,42 +712,7 @@ void lk_record_check_func(lk_lfunc_t *func) {
         check_sigs(func, func->cf.sigs);
 }
 
-// Runs code as if it was in the scope, and returns its value
-static lk_obj_t *run_in(lk_scope_t *scope, lk_instr_t *first) {
-    lk_vm_t *vm = LK_VM(scope);
-    lk_scope_t *frame = lk_scope_new(vm);
-
-    frame->first = frame->next = first;
-    frame->type = LK_SCOPETYPE_APPLY;
-    frame->scope = scope;
-    frame->self = scope->self;
-    frame->receiver = scope->receiver;
-    frame->returnto = NULL;
-    frame->parent = scope;
-    frame->world = scope->world;
-    lk_scope_stay_in(frame, scope);
-    lk_vm_do_eval_func(vm);
-    return lk_scope_stack_peek(frame);
-}
-
 // Declaring
-// Returns the first name that nothing has yet, or NULL
-static lk_instr_t *find_missing(lk_scope_t *scope, lk_instr_t *instr) {
-    for (; instr != NULL; instr = instr->next) {
-        if (instr->type == LK_INSTRTYPE_SCOPEMSG && lk_obj_find_slot(LK_OBJ(scope), instr->v, true, NULL) == NULL)
-            return instr;
-
-        if ((instr->type == LK_INSTRTYPE_APPLY || instr->type == LK_INSTRTYPE_LIST) && instr->v != NULL) {
-            lk_instr_t *found = find_missing(scope, LK_INSTR(instr->v));
-
-            if (found != NULL)
-                return found;
-        }
-    }
-
-    return NULL;
-}
-
 static lk_str_t *explain_not_type(lk_obj_t *type, struct lk_field *field, bool is_missing) {
     lk_str_t *result = lk_str_new(LK_VM(type));
     vec_t *text = VEC(result);
@@ -939,25 +720,9 @@ static lk_str_t *explain_not_type(lk_obj_t *type, struct lk_field *field, bool i
     add_str(text, field->name);
     add_cstr(text, " needs a type, ");
     add_cstr(text, is_missing ? "and there's no " : "which isn't what ");
-    lk_instr_t *missing =
-        is_missing && field->call != NULL ? find_missing(SHAPE(type)->block->scope, field->call) : field->type;
-
-    add_str(text, LK_STRING(missing->v));
+    add_str(text, LK_STRING(field->type->v));
     add_cstr(text, is_missing ? "" : " is");
     return result;
-}
-
-// Runs the code of a type such as list_of(Integer)
-lk_obj_t *lk_check_run(lk_scope_t *scope, lk_instr_t *first) {
-    lk_obj_t *check = run_in(scope, first);
-
-    if (!lk_check_is_type(check))
-        lk_vm_raise_cstr(LK_VM(scope),
-                         "After : and -> there has to be a type, and %s gives %s",
-                         LK_STRING(first->v),
-                         lk_check_describe(check));
-
-    return check;
 }
 
 // Returns false if there's nothing with the name yet, as for a type that's in its own field
@@ -968,22 +733,13 @@ static bool find_check(lk_obj_t *type, struct lk_field *field, lk_scope_t *at) {
     if (field->check != NULL)
         return true;
 
-    lk_obj_t *owner = NULL, *check;
+    lk_obj_t *owner = NULL;
+    struct lk_slot *slot = lk_obj_find_slot(LK_OBJ(scope), field->type->v, true, &owner);
 
-    if (field->call != NULL) {
-        if (find_missing(scope, field->call) != NULL)
-            return false;
+    if (slot == NULL)
+        return false;
 
-        check = lk_check_run(scope, field->call);
-
-    } else {
-        struct lk_slot *slot = lk_obj_find_slot(LK_OBJ(scope), field->type->v, true, &owner);
-
-        if (slot == NULL)
-            return false;
-
-        check = lk_obj_get_value_from_slot(owner, slot);
-    }
+    lk_obj_t *check = lk_obj_get_value_from_slot(owner, slot);
 
     if (!lk_check_is_type(check))
         raise_at(at, field->type, explain_not_type(type, field, false));
@@ -1057,23 +813,22 @@ static struct lk_field read_field(lk_scope_t *local, lk_instr_t *instr) {
 
     lk_instr_t *rest = field.type->next;
 
-    if (lk_instr_is_call(field.type)) {
-        rest = lk_instr_get_call_end(field.type);
-        lk_instr_t *last = field.type;
-
-        while (last->next != rest)
-            last = last->next;
-
-        // The ? goes with the field, which can be left out then
-        field.is_optional = last->type == LK_INSTRTYPE_APPLYMSG && vec_str_cmp_cstr(VEC(last->v), "_maybe") == 0;
-        last = field.is_optional ? last : rest;
-
-        if (last != field.type->next)
-            field.call = lk_instr_copy(field.type, last);
+    if (rest != NULL && rest->type == LK_INSTRTYPE_APPLYMSG && vec_str_cmp_cstr(VEC(rest->v), "_maybe") == 0) {
+        field.is_optional = true;
+        rest = rest->next;
     }
 
-    if ((rest != NULL) != has_default ||
-        (rest != NULL && (rest->type == LK_INSTRTYPE_APPLYMSG || rest->type == LK_INSTRTYPE_APPLY)))
+    // Like in x : Number.from(0) or x : list_of(Number)
+    if (rest != NULL && (rest->type == LK_INSTRTYPE_APPLYMSG || rest->type == LK_INSTRTYPE_APPLY)) {
+        lk_str_t *message = lk_str_new_from_cstr(LK_VM(local), "Field ");
+
+        add_str(VEC(message), field.name);
+        add_cstr(VEC(message),
+                 " can only have the name of a type. Give others a name first, as in Count := Integer.from(1)");
+        raise_at(local->caller, instr, message);
+    }
+
+    if ((rest != NULL) != has_default)
         raise_not_fields(local, instr);
 
     if (c < 'a' || c > 'z')
@@ -1114,17 +869,6 @@ static struct lk_rule read_rule(lk_scope_t *local, lk_obj_t *type, lk_instr_t *i
 // ext map - funcs
 static void type_f(lk_obj_t *self, lk_scope_t *local) {
     lk_lfunc_t *block = lk_func_check_link(ARG(0));
-    struct lk_made *made = lk_made_read(local, block);
-
-    if (made != NULL) {
-        lk_obj_t *found = lk_made_find(made);
-
-        if (found != NULL) {
-            lk_made_free(made);
-            RETURN(found);
-        }
-    }
-
     lk_obj_t *type = lk_obj_alloc_type(VM->t_record, sizeof(lk_record_t));
     int count = 0, rule_count = 0;
 
@@ -1146,10 +890,6 @@ static void type_f(lk_obj_t *self, lk_scope_t *local) {
     shape->rules = rule_count > 0 ? mem_alloc(sizeof(struct lk_rule) * rule_count) : NULL;
     shape->block = LK_LFUNC(lk_obj_add_ref(type, LK_OBJ(block)));
 
-    // From here on it's freed together with the type, also after an error
-    if (made != NULL)
-        lk_made_add(made, type);
-
     if (block->cf.sigdef != NULL)
         raise_not_fields(local, block->cf.sigdef);
 
@@ -1168,9 +908,6 @@ static void type_f(lk_obj_t *self, lk_scope_t *local) {
         shape->fields[shape->field_count++] = field;
         find_check(type, &shape->fields[shape->field_count - 1], local->caller);
     }
-
-    if (made != NULL)
-        made->is_ready = true;
 
     RETURN(type);
 }
@@ -1293,13 +1030,25 @@ static void called_obj_str(lk_obj_t *self, lk_scope_t *local) {
 }
 
 // Making records
-static lk_obj_t *get_value(lk_lfunc_t *block, lk_instr_t *first) {
+static lk_obj_t *get_value(lk_vm_t *vm, lk_lfunc_t *block, lk_instr_t *first) {
     if (first->next == NULL &&
         (first->type == LK_INSTRTYPE_NUMBER || first->type == LK_INSTRTYPE_STRING || first->type == LK_INSTRTYPE_CHAR))
         return lk_obj_clone(first->v);
 
     // Runs around the record instead of inside of it, so that x = x takes the x from around it
-    return run_in(block->scope, first);
+    lk_scope_t *frame = lk_scope_new(vm);
+
+    frame->first = frame->next = first;
+    frame->type = LK_SCOPETYPE_APPLY;
+    frame->scope = block->scope;
+    frame->self = block->scope->self;
+    frame->receiver = block->scope->receiver;
+    frame->returnto = NULL;
+    frame->parent = block->scope;
+    frame->world = block->scope->world;
+    lk_scope_stay_in(frame, block->scope);
+    lk_vm_do_eval_func(vm);
+    return lk_scope_stack_peek(frame);
 }
 
 // A field with a type needs the value, and also what's in it for one like list_of(Number)
@@ -1312,7 +1061,7 @@ static lk_task_t *find_started(struct lk_field *field, lk_obj_t *v) {
     if (lk_task_of(v) != NULL)
         return lk_task_of(v);
 
-    return lk_check_has_part(field->check) ? lk_task_find_inside(v) : NULL;
+    return lk_check_has_items(field->check) ? lk_task_find_inside(v) : NULL;
 }
 
 static lk_obj_t *wait_for(lk_vm_t *vm, lk_lfunc_t *block, lk_task_t *on) {
@@ -1371,7 +1120,7 @@ static void fill(lk_obj_t *self, lk_obj_t *type, lk_lfunc_t *block, lk_scope_t *
                 lk_vm_raise_cstr(VM, "%s is given twice", LK_STRING(name->v));
         }
 
-        lk_obj_t *v = get_value(block, name->next);
+        lk_obj_t *v = get_value(VM, block, name->next);
 
         if (find_started(field, v) == NULL)
             check_value(type, field, v, at, i);
@@ -1472,17 +1221,33 @@ void lk_record_check_rules(lk_obj_t *self, struct lk_slot *changed, lk_obj_t *v,
     }
 }
 
-// Its lists and maps remember their types once it's sure that there's no error in the record
-static void keep_fields(lk_obj_t *self, lk_obj_t *type) {
-    for (int i = 0; i < SHAPE(type)->field_count; i++) {
-        struct lk_field *field = &SHAPE(type)->fields[i];
+// Reads a block such as { Web = pretend; File = Nil } as a map with lists that have the value
+static void settings_link_f(lk_obj_t *self, lk_scope_t *local) {
+    lk_lfunc_t *block = lk_func_check_link(ARG(0));
+    lk_map_t *result = lk_map_new(VM);
 
-        if (LK_OBJ_ISLIMIT(field->check) && lk_check_has_part(field->check))
-            lk_record_keep(self,
-                           field->check,
-                           field->name,
-                           lk_obj_get_value_from_slot(self, lk_obj_getslot(self, LK_OBJ(field->name))));
+    (void)self;
+    lk_scope_stack_push(local, LK_OBJ(result));
+
+    for (lk_instr_t *i = block->first; i != NULL; i = i->next->next) {
+        if (block->cf.sigdef != NULL || i->type != LK_INSTRTYPE_SCOPEMSG || vec_str_cmp_cstr(VEC(i->v), "=") != 0 ||
+            i->next == NULL || i->next->type != LK_INSTRTYPE_APPLY || LK_INSTR(i->next->v)->next == NULL)
+            raise_at(local->caller,
+                     i,
+                     lk_str_new_from_cstr(VM, "What a file gets instead is given by name, such as { Web = pretend }"));
+
+        lk_instr_t *name = LK_INSTR(i->next->v);
+
+        if (lk_map_get(result, name->v) != NULL)
+            raise_at(local->caller, i, lk_str_new_from_cstr(VM, "This is given twice"));
+
+        lk_list_t *item = lk_list_new(VM);
+
+        lk_map_set(result, name->v, LK_OBJ(item));
+        vec_ptr_push(VEC(item), lk_obj_add_ref(LK_OBJ(item), get_value(VM, block, name->next)));
     }
+
+    RETURN(result);
 }
 
 // Uses the defaults for what's left. The place is added to the error if something is missing, or NULL
@@ -1497,7 +1262,7 @@ static void finish(lk_obj_t *self, lk_obj_t *type, lk_scope_t *local, lk_str_t *
             continue;
 
         if (field->first != NULL) {
-            lk_obj_t *v = get_value(shape->block, field->first);
+            lk_obj_t *v = get_value(VM, shape->block, field->first);
 
             if (find_started(field, v) != NULL)
                 v = wait_for_all(VM, shape->block, field, v);
@@ -1535,7 +1300,6 @@ static void finish(lk_obj_t *self, lk_obj_t *type, lk_scope_t *local, lk_str_t *
     }
 
     lk_record_check_rules(self, NULL, NULL, place);
-    keep_fields(self, type);
 }
 
 static lk_obj_t *new_record(lk_obj_t *type, lk_scope_t *local) {
@@ -1612,7 +1376,6 @@ static void with_record_f(lk_obj_t *self, lk_scope_t *local) {
 
     // Only now, since changing one field after the other could break them halfway
     lk_record_check_rules(result, NULL, NULL, NULL);
-    keep_fields(result, lk_obj_parent(self));
     RETURN(result);
 }
 
@@ -1718,11 +1481,6 @@ static void values_limit(lk_obj_t *self, lk_scope_t *local) {
     RETURN(values);
 }
 
-// Older recordings are from when only the same one was equal
-static void eq_limit_obj(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(self == ARG(0) || (!lk_hold_is_off(VM, local->world) && lk_check_is_same(self, ARG(0))) ? TRUE : FALSE);
-}
-
 // What a value has to be, in words
 static void phrase_obj(lk_obj_t *self, lk_scope_t *local) {
     lk_str_t *result = lk_str_new(VM);
@@ -1765,6 +1523,7 @@ void lk_record_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(vm->t_num, "from", from_num_num, vm->t_num, vm->t_num, NULL);
     lk_obj_set_cfunc_lk(obj, "?", choose_obj, (lk_obj_t *)-1);
 
+    lk_obj_set_cfunc_lk(vm->t_link, "_settings", settings_link_f, f, NULL);
     lk_global_set("Record", record);
     lk_obj_set_cfunc_lk(record, "at", at_record, (lk_obj_t *)-1);
     lk_obj_set_cfunc_lk(record, "alloc", alloc_record_, NULL);
@@ -1782,8 +1541,6 @@ void lk_record_lib_init(lk_vm_t *vm) {
     LIMIT(vm->t_answer)->holder = vm->t_bool;
     lk_obj_freeze(vm->t_answer);
     lk_global_set(".answer", vm->t_answer);
-    lk_obj_set_cfunc_lk(limit, "==", eq_limit_obj, obj, NULL);
-    lk_obj_set_cfunc_result(limit, vm->t_bool, "==", NULL);
     lk_obj_set_cfunc_lk(limit, "_base", base_limit, NULL);
     lk_obj_set_cfunc_lk(limit, "_holder", holder_limit, NULL);
     lk_obj_set_cfunc_lk(limit, "_item", item_limit, NULL);

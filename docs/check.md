@@ -40,6 +40,7 @@ Almost all of these are errors that running the program would give, in code that
 | Names without `!` | A method that surely changes its own object, as in `.rename := { n \| .name = n }`. It works, but its name should be `rename!` |
 | Results | A function that gives something else than the [type after its `->`](types.md#results) |
 | Arguments | Too many or too few, a value that doesn't fit a declared type, or a wrong [word between blocks](language.md#words-between-blocks). Also a list with too few or too many items for `{ [name, sum] \| ... }` |
+| Files | One that's loaded with `require` and uses something [without asking for it](language.md#what-a-file-may-use), or asks for more than it uses |
 | Records | A missing or misspelled field, or a value that doesn't fit |
 | Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition that isn't `True` or `False` |
 | Conditions | Values that are written out and don't fit [`where` or `always`](#conditions) |
@@ -57,6 +58,16 @@ show := { b | writeLine(b.yy) }           # Only found if nothing at all has the
 size := { list -> Integer | list.size }
 size([1]) ++ ' items'                     # Found, since that's no text
 ```
+
+### What a file needs
+
+For a file that uses something without asking, it gives the whole line to put at the top:
+
+```
+shop.lk:12: shop.lk uses File without asking for it. Start it with needs(Web, File)
+```
+
+That's for files with a `needs` line, and for the ones that a program loads with `require`.
 
 ### Forgotten cases
 

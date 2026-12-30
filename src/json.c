@@ -623,7 +623,7 @@ static bool is_converted(struct converter *self, lk_obj_t *check) {
     lk_obj_t *holder = LK_LIMIT(check)->holder;
 
     return is_converted(self, holder) || find_hook(self, holder) != NULL || LK_OBJ_ISDECLARED(holder) ||
-           holder == self->vm->t_float || lk_check_has_part(holder);
+           holder == self->vm->t_float || lk_check_has_items(holder);
 }
 
 static lk_obj_t *convert(struct converter *self, lk_obj_t *v, lk_obj_t *check, struct place *place) {

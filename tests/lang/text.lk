@@ -55,7 +55,7 @@ Tester.new('Values in text').do {
     .test('without an end', wrong('"{name} '), 'Cannot find " to close str')
     .test('unknown', wrong('"{nme}"'), 'Unknown word nme')
     .test('as a name', wrong('."{name}" := 1'), 'A dot needs a name after it')
-    .test('as a type', wrong('{ a : "{name}" | 1 }'), 'Argument a can only be checked with a type, such as Integer or list_of(Integer), or a plain value')
+    .test('as a type', wrong('{ a : "{name}" | 1 }'), 'Argument a can only be checked with the name of a type or a plain value. Give others a name first, as in Count := Integer.from(1)')
     line_of := { code | Link._read(code).at(1) }
     .test('the line of a mistake', line_of('1\n2\n"{}"\n'), 3)
     .test('lines after a text', line_of('"{1\n}\n{2}"\n(1'), 4)

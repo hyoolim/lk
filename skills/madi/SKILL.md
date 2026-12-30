@@ -142,7 +142,7 @@ Use `type` for data. Its fields are checked when it's made and when they change:
 
 ```madi
 Price := Number.from(0)
-Tea := type { name : String, price : Price, note : String?, tags : list_of(String) = [] }
+Tea := type { name : String, price : Price, note : String?, tags : List = [] }
 chai := Tea { name = 'Chai', price = 5 }
 chai.price += 1
 chai.price                                  # => 6
@@ -150,19 +150,10 @@ chai.note                                   # => Nil
 chai.with { price = 9 } .price              # => 9
 chai.pirce                                  # Error: Tea has no pirce. Did you mean price?
 chai.price = -1                             # Error: price of Tea must be a Number from 0, not -1
-chai.tags.push!(5)                          # Error: tags of Tea can only hold a String, not 5
 Tea { name = 'Chai' }                       # Error: Tea needs price
 ```
 
-Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `list_of(Tea)`, `map_of(Integer)`, and `String?`, which can be `Nil`. All of them can come right after a `:` or `->`. A list or map in a field or variable remembers its type and checks what goes in. A new one made from it, as with `map` or `++`, doesn't.
-
-For a type that works for any other one, write a function. The same arguments give the same type:
-
-```madi
-pair_of := { item | type { left : item, right : item } }
-Point := pair_of(Integer)
-Point { left = 1, right = 'x' }             # Error: right of Point must be an Integer, not 'x'
-```
+Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `list_of(Tea)`, `map_of(Integer)`, and `String?`, which can be `Nil`. In fields and arguments, only a name can come after the `:`. So write `Teas := list_of(Tea)` first, and then `teas : Teas`.
 
 `where` adds any condition to a type, and `always` a rule between the fields of one. Say what's right, since that's in the error:
 
@@ -253,7 +244,7 @@ by_size.at(3)                               # => ['bee', 'ant']
 - **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`.
 - **Outside:** `args.at(0)` for the first argument, `readLine`, which gives `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
 
-The time in seconds is `clock()` after `clock := VirtualMachine._retrieve('seconds since epoch')`.
+`now` is the time in seconds, `random(6)` a whole number from 0 to 5, and `sleep(100.ms)` waits.
 
 What isn't there is `Nil`, as with `at`, `find`, and `max` of an empty list. `toInteger` and `toNumber` give `Nil` for text that's no number, and `Integer.read` and `Number.read` raise an error.
 
@@ -300,6 +291,25 @@ within(1.ms, ~load('tea'))                  # Error: Took longer than 1ms
 `race` gives the first one that's done and cancels the others, and `within` gives up after a while. Lengths of time are `200.ms`, `3.s`, `5.min`, `1.h` and `2.d`.
 
 There's no `await`. A function waits for everything that it started before it ends. An error comes up where the value is read. To handle it for each call, put the `rescue` in the function that's started.
+
+## More than one file
+
+`include('shapes.madi')` runs a file as if it was written there. `require` gives its scope, and the file can only use the basics and what it asks for in its first line:
+
+```
+# prices.madi
+needs(Web)
+tea_price := { | Web.fetch('https://example.com/tea').body.toNumber }
+```
+
+```
+prices := require('prices.madi')
+prices.tea_price
+pretend := { | fetch := { address | { | body := '4'; SCOPE }() }; SCOPE }()
+prices := require('prices.madi') { Web = pretend }     # For a test
+```
+
+`writeLine`, `List`, `JSON` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. A file sees no variables of the program that loads it, so pass them to its functions.
 
 ## A whole program
 

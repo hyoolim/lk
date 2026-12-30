@@ -22,4 +22,7 @@ struct lk_code {
 // ext map
 void lk_code_type_init(lk_vm_t *vm);
 void lk_code_lib_init(lk_vm_t *vm);
+
+// info
+lk_list_t *lk_code_read_needs(lk_instr_t *first);
 #endif

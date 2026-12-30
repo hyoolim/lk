@@ -93,12 +93,12 @@ on('show') \{ write(items.map \{ i | i.toString } .>join(' ')) }
         '| {a} {a}"{\\{"{a}{a}"\nrun 3 write("{a}")\n| {a}\ncode 4\n    a := 6\n    on(\'x\') { write("{", a, "}") }\nclick 5 x\n| {6}\nend 6\n'
     again := { text | r := Replay.parse(text); Replay.again(r, 'a.lk', r.code, { t | Nil }) { s | Nil } }
     .test('an older recording', again(old), Nil)
-    .test('does something else as a new one', again(old.replace('gibo 1', 'gibo 6')).has?('The same code did something else this time'), True)
+    .test('does something else as a new one', again(old.replace('gibo 1', 'gibo 5')).has?('The same code did something else this time'), True)
     renewed := Replay.parse(old)
     .test('its code now', renewed.code.lines.last, 'on(\'x\') { write("\\{a} \\{a}\\"\\{\\\\\\{", q, \'{a}\', 0c") }')
     .test('its past', Replay.past(old).a, 6)
     .test('code that it cannot read stays', Replay.renew_code('"{a}" "', 'gibo 1\n'), '"{a}" "')
-    .test('a new recording says so', Replay.header('a.lk', '1', 42).startsWith('gibo 6\n'), True)
+    .test('a new recording says so', Replay.header('a.lk', '1', 42).startsWith('gibo 5\n'), True)
 
     # In those a -> was a method on everything before it, @x a list, and f { }(0) took an item of what f gives
     renew := { text | Replay.renew_code(text, 'gibo 2\n') }
@@ -112,7 +112,7 @@ on('show') \{ write(items.map \{ i | i.toString } .>join(' ')) }
     .test('and from the start if it stops in the middle', renew("x ->f 'a"), "x ->f 'a")
     .test('text stays', renew("x := 'a ->b' # ->c"), "x := 'a ->b' # ->c")
     .test('values in a text', renew('"{a ++ b ->size}"'), '"{a ++ b .>size}"')
-    .test('code that is not old stays', Replay.renew_code('{ -> Number | 1 }', 'gibo 6\n'), '{ -> Number | 1 }')
+    .test('code that is not old stays', Replay.renew_code('{ -> Number | 1 }', 'gibo 5\n'), '{ -> Number | 1 }')
     before := "gibo 2\nprogram a.lk\nseed 1\ncode\n    x := 5\n    on('x') \{ write(x * 2 ->toString) }\nstart 1\nclick 2 x\n| 10\ncode 3\n    x := 6\n    on('x') \{ write(x * 2 ->toString) }\nclick 4 x\n| 12\nend 5\n"
     .test('a recording with ->', again(before), Nil)
     .test('its past with ->', Replay.past(before).x, 6)
@@ -124,10 +124,10 @@ on('show') \{ write(items.map \{ i | i.toString } .>join(' ')) }
     .test('not in a new one', again(loose.replace('gibo 3', 'gibo 4')).has?('now? must be a Boolean, not 5'), True)
     changing := "gibo 3\nprogram a.lk\nseed 1\ncode\n    n := 0\n    more? := \{ n += 1; True }\n    on('x') \{ more?(); write(n) }\nstart 1\nclick 2 x\n| 1\nend 3\n"
     .test('one that changes something', again(changing), Nil)
-    .test('that is an error in a new one', again(changing.replace('gibo 3', 'gibo 6')).has?('Cannot change n here'), True)
+    .test('that is an error in a new one', again(changing.replace('gibo 3', 'gibo 5')).has?('Cannot change n here'), True)
     printing := "gibo 5\nprogram a.lk\nseed 1\ncode\n    fine? := \{ write('a', random(5) < 9); True }\n    on('x') \{ fine?() }\nstart 1\nclick 2 x\n| aTrue\nend 3\n"
     .test('printing is fine', again(printing), Nil)
-    .test('saved again', Replay.header('a.lk', '1', 42, Nil, Replay.parse(loose).loose).lines.at(3), 'loose names')
+    .test('saved again', Replay.header('a.lk', '1', 42, Nil, Replay.parse(loose).loose?).lines.at(3), 'loose names')
     .test('and read again', again(loose.replace('gibo 3', 'gibo 5').replace('seed 1', "seed 1\nloose names")), Nil)
 
     # In those && and || always ran both sides, and were equally tight
@@ -137,20 +137,10 @@ on('show') \{ write(items.map \{ i | i.toString } .>join(' ')) }
     .test('and in a text', both('"{a && b}||{ {| c || d }() } ||" && e'), '"{a &&* b}||{ {| c ||* d }() } ||" &&* e')
     .test('text and names stay', both(".'&&' := '||' # &&"), ".'&&' := '||' # &&")
     .test('it was one more change to older code', Replay.renew_code('@x && y ->f', 'gibo 2\n'), 'x.toList &&* y .>f')
-    .test('newer code runs one side', Replay.renew_code('a && b', 'gibo 6\n'), 'a && b')
+    .test('newer code runs one side', Replay.renew_code('a && b', 'gibo 5\n'), 'a && b')
     before = "gibo 4\nprogram a.lk\nseed 1\ncode\n    say := \{ v | write(v, ' '); v }\n    on('x') \{ say(True) || say(True) && say(False) }\nstart 1\nclick 2 x\n| True True False \nrun 3 say(False) && say(5)\n| False 5 \nend 5\n"
     .test('a recording with both sides', again(before), Nil)
-    .test('a new one does something else', again(before.replace('gibo 4', 'gibo 6')).has?('The same code did something else this time'), True)
-
-    # Up to a gibo 5 lists in a field or variable with a type took anything later, and every call made another type
-    old = "gibo 5\nprogram a.lk\nseed 1\ncode\n    Ages := list_of(Integer)\n    ages : Ages := [1]\n    box_of := \{ Item | Box := type \{ item : Item } }\n    on('x') \{ ages.push!('a'); write(ages.join('-'), box_of(Ages) == box_of(Ages)) }\nstart 1\nclick 2 x\n| 1-aFalse\nend 3\n"
-    .test('a recording with other things in lists', again(old), Nil)
-    .test('its past with those', Replay.past(old).with { ages = [2] } .printed, '2-aFalse')
-    .test('that is an error in a new one too', again(old.replace('gibo 5', 'gibo 6')).has?("ages can only hold an Integer, not 'a'"), True)
-    .test('it is saved with that', Replay.header('a.lk', '1', 42, Nil, Replay.parse(old).loose).lines.at(3), 'loose types')
-    .test('and read with it', again(old.replace('gibo 5', 'gibo 6').replace('seed 1', "seed 1\nloose types")), Nil)
-    .test('even older ones too', again(old.replace('gibo 5', 'gibo 3')), Nil)
-    .test('only those two', load(old.replace('seed 1', "seed 1\nloose lists")), 'Cannot read line 4 of the recording')
+    .test('a new one does something else', again(before.replace('gibo 4', 'gibo 5')).has?('The same code did something else this time'), True)
 
     # Timers
     session := Nil

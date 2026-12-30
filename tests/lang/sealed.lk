@@ -63,11 +63,17 @@ b(2)'), 3)
     .test('files are still found after code that cannot be read', attempt { | RESOURCE } .>endsWith('sealed.lk'), True)
 
     # 1. Built-in functions
-    ['include', 'require', 'read', 'readLine', 'write', 'writeLine', 'RESOURCE', 'File', 'STDOUT', 'Global', 'Mirror', 'Scope',
+    ['include', 'require', 'read', 'readLine', 'now', 'random', 'sleep', 'needs', 'RESOURCE', 'File', 'STDOUT', 'Global', 'Mirror', 'Scope',
         'Link', 'VirtualMachine', 'DynamicLibrary', 'Environment', 'ENV', 'Pipe', 'Socket', 'Directory', 'GarbageCollector'].each { name |
             .test('way out #1: ' ++ name, run(name), 'Unknown word ' ++ name)
             .test('way out #1: SCOPE.' ++ name, run('SCOPE.' ++ name), 'Cannot find slot named ' ++ name)
         }
+
+    # Printing is in Core, and can be something else
+    printed := []
+    printing := { | write := { args... | printed.push!(args); Nil }; SCOPE }
+    Link.parse("write('hi', 1)").in(Scope.sealed(printing(), Core))
+    .test('printing goes where the words say', printed, [['hi', 1]])
 
     # 2. The caller
     .test('way out #2: bare', run('_caller'), 'Unknown word _caller')

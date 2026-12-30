@@ -114,7 +114,8 @@ Tester.new('Check').do {
     .test('fields of a record that nobody knows', check("P := type \{ age : Integer }\n[P \{ age = 1 }].map \{ p | p.with \{ age = p.age + 1 } }"), [])
     .test('a field nobody has', one("P := type \{ age : Integer }\nf := \{ p | p.with \{ agge = 2 } }"), 'Cannot assign to agge, which is not defined')
     .test('names from other languages', ['null', '[1].length', '[1].filter \{ v | v }', 'print(1)'].map { code | one(code).after('Did you mean ') }, ['Nil?', 'size?', 'keep?', 'writeLine?'])
-    .test('a type without a name', check('f := \{ n : Integer.from(1) | n }\nT := type \{ n : list_of(T) }'), [])
+    .test('a type without a name', [one('f := \{ n : Integer.from(1) | n }'), one('T := type \{ n : list_of(T) }')],
+        ['Argument n can only be checked with the name of a type. Give others a name first, as in Count := Integer.from(1)', 'Field n can only have the name of a type. Give others a name first, as in Count := Integer.from(1)'])
     .test('moved words', check('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { hue = 2 }'), [])
     .test('moved words nobody has', one('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { writeLine(heu) }'), 'Unknown word heu. Did you mean hue?')
 
@@ -128,7 +129,6 @@ Tester.new('Check').do {
 
     # Lists taken apart
     show := 'show := { [name, sum : Number], more... | "{name} {sum} {more.size}" }\n'
-    .test('a type that a call makes', one('f := { a : list_of(Integr)? | a }'), 'Unknown word Integr. Did you mean Integer?')
     .test('two items', check(show ++ "show(['a', 1])\nshow(['a', 2], 3)\nx := ['a']\nshow(x)\nshow([*x, 1])"), [])
     .test('too few items', one(show ++ "show(['a'])"), '[name, sum] in show must be a List with 2 items, not 1 item')
     .test('type of an item', one(show ++ "show(['a', 'b'])"), "sum in show must be a Number, not 'b'")

@@ -133,14 +133,6 @@ static void redo_scope(lk_obj_t *self, lk_scope_t *local) {
     DONE;
 }
 
-static void require_scope_str(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_vm_eval_file(VM, vec_str_tocstr(VEC(ARG(0))), get_base(VM)));
-}
-
-static void require_scope_str_str(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_vm_eval_file(VM, vec_str_tocstr(VEC(ARG(0))), vec_str_tocstr(VEC(ARG(1)))));
-}
-
 static void rescue_scope_f(lk_obj_t *self, lk_scope_t *local) {
     if (!lk_func_takes(LK_FUNC(ARG(0)), 0) && !lk_func_takes(LK_FUNC(ARG(0)), 1))
         lk_vm_raise_cstr(VM, "A rescue takes the error or nothing");
@@ -221,6 +213,10 @@ void lk_scope_enter(lk_scope_t *self, lk_scope_t *home, lk_func_t *func) {
     }
 
     self->limit = self->promise;
+
+    // Also when whoever loaded the file calls it
+    if (self->limit == 0 && home->world != NULL && home->world->is_file)
+        self->limit = 1;
 }
 
 // For a call that skipped it, see start_relay
@@ -243,14 +239,6 @@ void lk_scope_bind(lk_scope_t *self) {
 
 bool lk_scope_is_retry(lk_obj_t *func) {
     return LK_OBJ_ISCFUNC(func) && LK_CFUNC(func)->cfunc.lk == retry_scope && LK_FUNC(func)->cf.bound == NULL;
-}
-
-// The world that asked for what's running, also if that's in a function from outside. NULL if there's none
-lk_scope_t *lk_scope_find_world(lk_scope_t *self) {
-    while (self != NULL && self->world == NULL)
-        self = self->caller;
-
-    return self != NULL ? self->world : NULL;
 }
 
 // Where the statement starts that's running
@@ -376,6 +364,37 @@ static bool is_word(lk_vm_t *vm, const void *name) {
     return true;
 }
 
+// Same as add_words for the world of a file, but also takes what the words come from, like the Core in Core.with { ...
+// }. These aren't frozen, since whoever made them still wants to use them. Leaves out what's in the other scope, which
+// comes later, and what's Nil in there
+static void add_file_words(lk_scope_t *world, lk_obj_t *words, lk_scope_t *except) {
+    lk_vm_t *vm = LK_VM(world);
+    lk_obj_t *parent = lk_obj_parent(words);
+
+    if (words == vm->t_scope || words == vm->t_obj)
+        return;
+
+    if (parent != NULL)
+        add_file_words(world, parent, except);
+
+    if (words->o.slots == NULL)
+        return;
+
+    LK_SLOTS_EACH(words->o.slots, name, slot, {
+        if (!is_word(vm, name) || (except != NULL && lk_obj_getslot(LK_OBJ(except), name) != NULL))
+            continue;
+
+        lk_obj_t *v = lk_obj_get_value_from_slot(words, slot);
+
+        if (except == NULL && v == vm->t_nil && words != LK_OBJ(vm->core))
+            continue;
+
+        *lk_slots_set(world->o.slots, vm, name) = *slot;
+        lk_obj_add_ref(LK_OBJ(world), v);
+        lk_obj_freeze(name);
+    });
+}
+
 // Copies the words instead of pointing to where they came from, so there's nothing to follow back
 static void add_words(lk_scope_t *world, lk_obj_t *words) {
     lk_vm_t *vm = LK_VM(world);
@@ -421,6 +440,22 @@ static void sealed_scope_scope_scope(lk_obj_t *self, lk_scope_t *local) {
     RETURN(world);
 }
 
+// What a file can use: the basics, and words that are added to them or replace them. A word that's Nil is taken away
+static void for_file_scope_obj_scope(lk_obj_t *self, lk_scope_t *local) {
+    lk_scope_t *world = lk_scope_new_file_world(VM);
+
+    add_file_words(world, ARG(0), LK_SCOPE(ARG(1)));
+    add_file_words(world, ARG(1), NULL);
+    RETURN(world);
+}
+
+static void load_scope_str_scope(lk_obj_t *self, lk_scope_t *local) {
+    if (!LK_SCOPE(ARG(1))->is_file)
+        lk_vm_raise_cstr(VM, "Only what _for_file made can be around a file");
+
+    RETURN(lk_vm_eval_file_in(VM, vec_str_tocstr(VEC(ARG(0))), LK_SCOPE(ARG(1))));
+}
+
 void lk_scope_lib_init(lk_vm_t *vm) {
     lk_obj_t *scope = vm->t_scope, *obj = vm->t_obj, *str = vm->t_str, *err = vm->t_err, *f = vm->t_func;
     lk_obj_t *core = LK_OBJ(vm->core), *global = LK_OBJ(vm->global);
@@ -431,6 +466,8 @@ void lk_scope_lib_init(lk_vm_t *vm) {
     lk_func_set_basic(scope, "=", LK_BASIC_ASSIGN, false);
     lk_obj_set_cfunc_lk(scope, "sealed", sealed_scope_scope, scope, NULL);
     lk_obj_set_cfunc_lk(scope, "sealed", sealed_scope_scope_scope, scope, scope, NULL);
+    lk_obj_set_cfunc_lk(global, "_for_file", for_file_scope_obj_scope, obj, scope, NULL);
+    lk_obj_set_cfunc_lk(global, "_load", load_scope_str_scope, str, scope, NULL);
     lk_obj_set_cfunc_lk(scope, "SCOPE", SCOPE_scope, NULL);
     lk_obj_set_cfunc_lk(scope, "SELF", SELF_scope, NULL);
 
@@ -447,21 +484,32 @@ void lk_scope_lib_init(lk_vm_t *vm) {
     // These reach outside of the program
     lk_obj_set_cfunc_lk(global, "include", include_scope_str, str, NULL);
     lk_obj_set_cfunc_lk(global, "include", include_scope_str_str, str, str, NULL);
-    lk_obj_set_cfunc_lk(global, "require", require_scope_str, str, NULL);
-    lk_obj_set_cfunc_lk(global, "require", require_scope_str_str, str, str, NULL);
     lk_obj_set_cfunc_lk(global, "RESOURCE", RESOURCE_scope, NULL);
     lk_obj_set_cfunc_lk(global, "_check_known", check_known_str_bool, str, vm->t_bool, NULL);
 }
 
-// Nothing is around it, so code inside can only use what's added to it
-lk_scope_t *lk_scope_new_world(lk_vm_t *vm) {
+static lk_scope_t *new_world(lk_vm_t *vm) {
     lk_scope_t *self = LK_SCOPE(lk_obj_alloc(vm->t_scope));
 
-    lk_vm_freeze_types(vm);
     self->o.slots = lk_slots_alloc(vm);
     self->type = LK_SCOPETYPE_RETURN;
     self->scope = self->world = self;
     self->receiver = LK_OBJ(self);
+    return self;
+}
+
+// Nothing is around it, so code inside can only use what's added to it
+lk_scope_t *lk_scope_new_world(lk_vm_t *vm) {
+    lk_vm_freeze_types(vm);
+    return new_world(vm);
+}
+
+// Doesn't freeze the types, since a program that uses other files can still extend them. Only the files can't
+lk_scope_t *lk_scope_new_file_world(lk_vm_t *vm) {
+    lk_vm_mark_library(vm);
+    lk_scope_t *self = new_world(vm);
+
+    self->is_file = true;
     return self;
 }
 
@@ -646,14 +694,12 @@ bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *new) {
             lk_vm_raise_cstr(vm, "The item changed while this waited");
 
         lk_obj_check_change(owner);
-        lk_list_check_item(owner, new);
         vec_ptr_set(VEC(owner), CSIZE(key), lk_obj_add_ref(owner, new));
         return true;
     }
 
     if (self->last_read.is_item) {
         lk_obj_check_change(owner);
-        lk_map_check_item(LK_MAP(owner), new);
         lk_map_set(LK_MAP(owner), key, new);
         return true;
     }

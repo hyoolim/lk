@@ -106,8 +106,6 @@ lk_instr_t *lk_instr_new_char(lk_parser_t *parser, uint32_t c);
 lk_instr_t *lk_instr_new_message(lk_parser_t *parser, lk_str_t *name);
 lk_instr_t *lk_instr_new_scope_message(lk_parser_t *parser, lk_str_t *name);
 
-lk_instr_t *lk_instr_copy(lk_instr_t *first, lk_instr_t *end);
-
 // info
 enum lk_namekind lk_instr_read_name_kind(lk_instr_t *self);
 
@@ -130,8 +128,6 @@ static inline bool lk_instr_is_logic(lk_instr_t *self) {
 bool lk_instr_read_is_simple(lk_instr_t *self);
 bool lk_instr_read_is_simple_block(lk_instr_t *first);
 lk_instr_t *lk_instr_get_step_end(lk_instr_t *self);
-bool lk_instr_is_call(lk_instr_t *self);
-lk_instr_t *lk_instr_get_call_end(lk_instr_t *self);
 lk_instr_t *lk_instr_get_only_arg(lk_instr_t *self);
 void lk_instr_print(lk_instr_t *);
 lk_str_t *lk_instr_message(lk_obj_t *self);

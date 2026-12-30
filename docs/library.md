@@ -506,7 +506,7 @@ It has `date`, `hour`, `minute`, `second`, `clock`, `seconds` and `offset`. `+` 
 | `readLine` | One line that's typed, including its new line. `Nil` at the end |
 | `read(size)` | That many characters |
 
-These use the files `STDIN` and `STDOUT`. For errors there's `STDERR`, as in `STDERR.writeLine('oops')`.
+`write` and `writeLine` are in `Core`. These use the files `STDIN` and `STDOUT`. For errors there's `STDERR`, as in `STDERR.writeLine('oops')`.
 
 ## File
 
@@ -594,7 +594,14 @@ The other is `'seconds west of utc'`. In spite of the name, it's how far local t
 
 ## Random numbers
 
-The same seed always gives the same numbers:
+`random(limit)` is a whole number from 0 up to, but not including, the limit, as in a [recorded program](record-and-replay.md#words-in-a-recorded-program). There's also `now`, which is the time in seconds, and `sleep(time)`, which takes a [length of time](#duration) or a number of seconds.
+
+```link
+random(6) < 6                       # => True
+Time.at(now).date.year > 2020       # => True
+```
+
+For numbers that can come again, use a generator. The same seed always gives the same numbers:
 
 ```link
 one := RandomNumberGenerator.new(7)

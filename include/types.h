@@ -18,7 +18,6 @@ typedef struct lk_gfunc lk_gfunc_t;
 typedef struct lk_lfunc lk_lfunc_t;
 typedef struct lk_sig lk_sig_t;
 typedef struct lk_gc lk_gc_t;
-typedef struct lk_hold lk_hold_t;
 typedef struct lk_instr lk_instr_t;
 typedef struct lk_seq lk_list_t;
 typedef struct lk_map lk_map_t;
@@ -90,7 +89,6 @@ typedef void lk_cfuncfunc_t(lk_obj_t *self, lk_scope_t *local);
 #define LK_LFUNC(obj) ((lk_lfunc_t *)(obj))
 #define LK_SIG(obj) ((lk_sig_t *)(obj))
 #define LK_GC(obj) ((lk_gc_t *)(obj))
-#define LK_HOLD(obj) ((lk_hold_t *)(obj))
 #define LK_INSTR(obj) ((lk_instr_t *)(obj))
 #define LK_INSTROHASMSGARGS (1 << 0)
 #define LK_INSTROEND (1 << 1)

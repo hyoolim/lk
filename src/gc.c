@@ -101,7 +101,6 @@ static void mark_all(lk_gc_t *self) {
         mark(layout->names[layout->count - 1].name);
 
     mark(vm->t_obj);
-    mark(vm->t_hold);
     mark(LK_OBJ(self));
     mark(LK_OBJ(vm->global));
     mark(LK_OBJ(vm->currscope));

@@ -588,7 +588,7 @@ play := { kept, args |
     made := kept.last_result(old_text, was)
     if(made.nil? || (change_text.size > 0)) {
         same? := True
-        result := [Replay.header(name, recording.code, recording.seed, Nil, recording.loose)]
+        result := [Replay.header(name, recording.code, recording.seed, Nil, recording.loose?)]
         steps.each { i, s |
             result.push!(Replay.step_text(s))
             if(was.problem.nil?) {

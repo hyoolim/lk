@@ -3,11 +3,10 @@
 // type
 static LK_OBJ_DEFMARKFUNC(mark_list) {
     VEC_EACH_PTR(VEC(self), i, v, mark(v));
-    mark(LK_OBJ(lk_list_get_hold(self)));
 }
 
 void lk_list_type_init(lk_vm_t *vm) {
-    vm->t_list = lk_obj_alloc_type(vm->t_seq, sizeof(struct lk_held_list));
+    vm->t_list = lk_obj_alloc_type(vm->t_seq, sizeof(lk_seq_t));
     vec_fin(VEC(vm->t_list));
     vec_init(VEC(vm->t_list), sizeof(lk_obj_t *), 16);
     lk_obj_set_mark_func(vm->t_list, mark_list);
@@ -35,9 +34,6 @@ static int reach(lk_list_t *self, lk_num_t *index) {
     if (at < 0)
         return at + length;
 
-    if (length < at)
-        lk_list_check_item(LK_OBJ(self), NIL);
-
     while (VEC_COUNT(VEC(self)) < at)
         vec_ptr_push(VEC(self), NIL);
 
@@ -46,7 +42,6 @@ static int reach(lk_list_t *self, lk_num_t *index) {
 
 void lk_list_insert_num_obj(lk_list_t *self, lk_num_t *index, lk_obj_t *value) {
     lk_obj_check_change(LK_OBJ(self));
-    lk_list_check_item(LK_OBJ(self), value);
     vec_ptr_insert(VEC(self), reach(self, index), lk_obj_add_ref(LK_OBJ(self), value));
 }
 
@@ -60,17 +55,13 @@ void lk_list_remove_num(lk_list_t *self, lk_num_t *index) {
 
 void lk_list_set_num_obj(lk_list_t *self, lk_num_t *index, lk_obj_t *value) {
     lk_obj_check_change(LK_OBJ(self));
-    lk_list_check_item(LK_OBJ(self), value);
     vec_ptr_set(VEC(self), reach(self, index), lk_obj_add_ref(LK_OBJ(self), value));
 }
 
 void lk_list_set_num_num_list(lk_list_t *self, lk_num_t *from, lk_num_t *to, lk_list_t *list) {
     lk_obj_check_change(LK_OBJ(self));
     lk_seq_check_range(LK_OBJ(self), CSIZE(from), CSIZE(to));
-    VEC_EACH_PTR(VEC(list), i, v, {
-        lk_list_check_item(LK_OBJ(self), v);
-        lk_obj_add_ref(LK_OBJ(self), v);
-    });
+    VEC_EACH_PTR(VEC(list), i, v, lk_obj_add_ref(LK_OBJ(self), v));
     vec_set_range(VEC(self), CSIZE(from), CSIZE(to), VEC(list));
 }
 

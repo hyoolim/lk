@@ -80,49 +80,6 @@ enum lk_namekind lk_instr_read_name_kind(lk_instr_t *self) {
     return self->name_kind;
 }
 
-// Copies the code up to the end, which isn't part of it. The end is NULL for all of it
-lk_instr_t *lk_instr_copy(lk_instr_t *first, lk_instr_t *end) {
-    lk_instr_t *result = NULL, *last = NULL;
-
-    for (lk_instr_t *i = first; i != end; i = i->next) {
-        lk_instr_t *copy = LK_INSTR(lk_obj_alloc(LK_VM(first)->t_instr));
-
-        copy->type = i->type;
-        copy->rsrc = i->rsrc;
-        copy->line = i->line;
-        copy->column = i->column;
-        copy->v = i->v;
-        copy->word = i->word;
-        copy->opts = i->opts;
-        copy->prev = last;
-
-        if (last != NULL)
-            last->next = copy;
-        else
-            result = copy;
-
-        last = copy;
-    }
-
-    return result;
-}
-
-// What comes after a value and everything that's called on it, or NULL
-lk_instr_t *lk_instr_get_call_end(lk_instr_t *self) {
-    lk_instr_t *i = self->next;
-
-    while (i != NULL && (i->type == LK_INSTRTYPE_APPLY || i->type == LK_INSTRTYPE_APPLYMSG))
-        i = i->next;
-
-    return i;
-}
-
-// Something like list_of(Integer) or Integer.from(0, 9), and not only a name
-bool lk_instr_is_call(lk_instr_t *self) {
-    return self->type == LK_INSTRTYPE_SCOPEMSG && !CHKOPT(self->opts, LK_INSTROISGET | LK_INSTROSTART) &&
-           lk_instr_get_call_end(self) != self->next;
-}
-
 // Returns the value or word that's the only argument, or NULL if there's more to it
 lk_instr_t *lk_instr_get_only_arg(lk_instr_t *self) {
     lk_instr_t *apply = self->next, *arg;

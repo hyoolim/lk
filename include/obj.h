@@ -43,7 +43,6 @@ LK_OBJ_DEFVIEWSETTER(lk_viewfreefunc_t *, free_func);
 // update
 void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent);
 struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v);
-void lk_obj_set_argument(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v);
 struct lk_slot *lk_obj_set_slot_by_cstr(lk_obj_t *self, const char *k, lk_obj_t *check, lk_obj_t *v);
 lk_obj_t *lk_obj_get_value_by_cstr(lk_obj_t *self, const char *k);
 void lk_obj_watch(lk_obj_t *self);
@@ -54,7 +53,6 @@ void lk_obj_check_change(lk_obj_t *self);
 bool lk_obj_is_out_of_reach(lk_obj_t *self);
 void lk_obj_check_reach(lk_obj_t *self, lk_str_t *name);
 void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v);
-void lk_obj_keep_type(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v);
 lk_obj_t *lk_obj_assign(lk_obj_t *self, struct lk_slot *slot, lk_str_t *k, lk_obj_t *v);
 int lk_obj_calc_ancestors(lk_obj_t *self);
 void lk_obj_set_cfunc_lk(lk_obj_t *self, const char *name, lk_cfunc_lk_t *cfunc, ...);

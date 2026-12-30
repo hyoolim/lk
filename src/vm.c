@@ -2,6 +2,7 @@
 #include "bool.h"
 #include "char.h"
 #include "charset.h"
+#include "code.h"
 #include "dir.h"
 #include "env.h"
 #include "err.h"
@@ -263,7 +264,6 @@ lk_vm_t *lk_vm_new(void) {
     lk_func_type_init(self);
     lk_instr_type_init(self);
     lk_list_type_init(self);
-    lk_hold_type_init(self);
     lk_parser_type_init(self);
     lk_pipe_type_init(self);
     lk_dl_type_init(self);
@@ -391,10 +391,100 @@ void lk_vm_freeze_types(lk_vm_t *self) {
     });
 }
 
+// Goes to everything that freeze_type does
+static void mark_library_type(lk_obj_t *type) {
+    lk_vm_t *vm = LK_VM(type);
+
+    if (type->o.made == 0 || (LK_OBJ_ISSCOPE(type) && type != LK_OBJ(vm->core) && type != vm->t_scope) ||
+        (!LK_OBJ_OWNSVIEW(type) && (LK_OBJ_ISTYPE(type, vm->t_list) || LK_OBJ_ISTYPE(type, vm->t_map))))
+        return;
+
+    type->o.made = 0;
+
+    if (type->o.slots != NULL) {
+        LK_SLOTS_EACH(type->o.slots, name, slot, {
+            lk_obj_t *v = lk_obj_get_value_from_slot(type, slot);
+
+            if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY))
+                mark_library_type(v);
+
+            else if (LK_OBJ_ISFUNC(v) || LK_OBJ_ISTYPE(v, vm->t_str))
+                v->o.made = 0;
+        });
+    }
+
+    if (LK_OBJ_OWNSVIEW(type) && LK_OBJ_HASPARENTS(type)) {
+        VEC_EACH_PTR(LK_OBJ_PARENTS(type), i, parent, mark_library_type(parent));
+
+    } else if (lk_obj_parent(type) != NULL) {
+        mark_library_type(lk_obj_parent(type));
+    }
+}
+
+// Parts of the library that were loaded later belong to everyone too, so files can't change them
+void lk_vm_mark_library(lk_vm_t *self) {
+    LK_SLOTS_EACH(self->global->o.slots, name, slot, {
+        lk_obj_t *v = lk_obj_get_value_from_slot(LK_OBJ(self->global), slot);
+
+        if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY))
+            mark_library_type(v);
+
+        else if (LK_OBJ_ISFUNC(v))
+            v->o.made = 0;
+    });
+}
+
 // eval
-static lk_scope_t *eval(lk_vm_t *self, lk_str_t *code) {
+// The first line of a file can say what it needs, which isn't something to run. Whoever loaded the file looked at that
+// already, unless it became a part of another one with include
+static lk_instr_t *read_more(lk_scope_t *self, lk_parser_t *parser) {
+    lk_instr_t *first = lk_parser_getmore(parser);
+    lk_vm_t *vm = LK_VM(self);
+    lk_obj_t *owner = NULL;
+
+    if (first == NULL || first->type != LK_INSTRTYPE_SCOPEMSG || vec_str_cmp_cstr(VEC(first->v), "needs") != 0) {
+        parser->is_file = false;
+        return first;
+    }
+
+    lk_obj_find_slot(LK_OBJ(self->scope), first->v, true, &owner);
+    lk_list_t *needs = NULL;
+
+    // A program can have a function with that name
+    if (owner == LK_OBJ(vm->global) || owner == LK_OBJ(self->world))
+        needs = lk_code_read_needs(first);
+
+    if (needs == NULL)
+        return first;
+
+    // Before anything looks for the names
+    if (!parser->is_file) {
+        vm->currinstr = first;
+        lk_vm_raise_cstr(vm, "needs has to be the first thing in a file");
+    }
+
+    parser->is_file = false;
+
+    if (self->world != NULL) {
+        VEC_EACH_PTR(VEC(needs), i, name, {
+            if (lk_obj_find_slot(LK_OBJ(self->scope), name, true, &owner) == NULL) {
+                vm->currinstr = first;
+                lk_vm_raise_cstr(vm, "This needs %s, so whatever includes it has to ask for that with needs too", name);
+            }
+        });
+    }
+
+    while (first->type != LK_INSTRTYPE_MORE)
+        first = first->next;
+
+    return first;
+}
+
+static lk_scope_t *eval(lk_vm_t *self, lk_str_t *code, lk_scope_t *world) {
     lk_parser_t *p = lk_parser_new(self);
     lk_instr_t *func = lk_parser_parse(p, code);
+
+    p->is_file = !self->rsrc->isstr;
     lk_scope_t *fr = lk_scope_new(self);
 
     // Functions in the code keep its scope, so what's around it can't be the call to include, which is
@@ -406,7 +496,15 @@ static lk_scope_t *eval(lk_vm_t *self, lk_str_t *code) {
     fr->first = fr->next = func;
     fr->returnto = NULL;
 
-    if (self->is_loading)
+    // It sees nothing of who loaded it
+    if (world != NULL) {
+        fr->parent = fr->world = LK_SCOPE(lk_obj_add_ref(LK_OBJ(fr), LK_OBJ(world)));
+        fr->self = NULL;
+        fr->origin = LK_ORIGIN_PROGRAM;
+        fr->limit = fr->promise > 0 ? fr->promise : 1;
+    }
+
+    else if (self->is_loading)
         fr->origin = LK_ORIGIN_BASICS;
 
     // What the basics load can't depend on who needed it first
@@ -419,7 +517,7 @@ static lk_scope_t *eval(lk_vm_t *self, lk_str_t *code) {
     return fr;
 }
 
-lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base) {
+static lk_scope_t *eval_file(lk_vm_t *self, const char *file, const char *base, lk_scope_t *world) {
     lk_str_t *filename = lk_str_new_from_cstr(self, file);
 
     if (base != NULL && file[0] != '/') {
@@ -461,7 +559,7 @@ lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base) {
             fclose(stream);
 
             if (src != NULL) {
-                fr = eval(self, lk_str_new_from_read(self, src));
+                fr = eval(self, lk_str_new_from_read(self, src), world);
                 self->rsrc = self->rsrc->prev;
                 return fr;
 
@@ -477,11 +575,21 @@ lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base) {
     }
 }
 
+lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base) {
+    return eval_file(self, file, base, NULL);
+}
+
+// The world is all that the code in the file can use
+lk_scope_t *lk_vm_eval_file_in(lk_vm_t *self, const char *file, lk_scope_t *world) {
+    return eval_file(self, file, NULL, world);
+}
+
 // For Init.lk
 void lk_vm_eval_basics(lk_vm_t *self, const char *file) {
     self->is_loading = true;
     lk_vm_eval_file(self, file, "");
     self->is_loading = false;
+    self->moment = 1;
 }
 
 lk_scope_t *lk_vm_eval_str(lk_vm_t *self, const char *code) {
@@ -492,7 +600,7 @@ lk_scope_t *lk_vm_eval_str(lk_vm_t *self, const char *code) {
     rsrc.rsrc = lk_str_new_from_cstr(self, code);
     rsrc.prev = self->rsrc;
     self->rsrc = &rsrc;
-    fr = eval(self, rsrc.rsrc);
+    fr = eval(self, rsrc.rsrc, NULL);
     self->rsrc = self->rsrc->prev;
     return fr;
 }
@@ -788,10 +896,6 @@ static bool is_needed(lk_func_t *func, lk_str_t *name, lk_obj_t *recv, lk_scope_
     if (argc < func->cf.minargc || argc > func->cf.maxargc)
         return false;
 
-    // A list that knows its type checks what it gets
-    if (is_keeping(name) && lk_hold_of(recv) != NULL)
-        return true;
-
     vec_t *sigs = func->cf.sigs;
     lk_sig_t *sig = sigs != NULL && at < VEC_COUNT(sigs) ? VEC_ATPTR(sigs, at) : NULL;
 
@@ -856,41 +960,19 @@ static lk_obj_t *get_done(lk_vm_t *vm, lk_task_t *t) {
     return t->state == LK_TASK_DONE ? t->value : NULL;
 }
 
-// If a list that knows its type gets more than one item at once, or lists that have to fit too
-static bool is_adding_lists(lk_str_t *name, lk_obj_t *recv, int argc) {
-    lk_hold_t *hold = lk_hold_of(recv);
-
-    if (hold == NULL)
-        return false;
-
-    if (vec_str_cmp_cstr(VEC(name), "++=") == 0 || (argc == 3 && vec_str_cmp_cstr(VEC(name), "set!") == 0))
-        return true;
-
-    if (is_keeping(name))
-        for (; hold != NULL; hold = hold->next) {
-            if (lk_check_has_part(hold->item))
-                return true;
-        }
-
-    return false;
-}
-
 // Like JSON.write, or prices : list_of(Number) = ...
 static bool is_looking_inside(lk_str_t *name, lk_obj_t *recv, lk_scope_t *args) {
     if (args == NULL || !VEC_ISINIT(&args->stack))
         return false;
 
-    if (is_adding_lists(name, recv, VEC_COUNT(&args->stack)))
-        return true;
-
     if (VEC_COUNT(&args->stack) == 2 && vec_str_cmp_cstr(VEC(name), "=") == 0) {
         struct lk_slot *slot = lk_obj_getslot(recv, VEC_ATPTR(&args->stack, 0));
-        return slot != NULL && lk_check_has_part(slot->check);
+        return slot != NULL && lk_check_has_items(slot->check);
     }
 
     return vec_str_cmp_cstr(VEC(name), "_write") == 0 ||
            (VEC_COUNT(&args->stack) == 3 && vec_str_cmp_cstr(VEC(name), ":=") == 0 &&
-            lk_check_has_part(VEC_ATPTR(&args->stack, 1)));
+            lk_check_has_items(VEC_ATPTR(&args->stack, 1)));
 }
 
 // If a call in a list has to be done as well, since C looks at all of it at once
@@ -903,7 +985,7 @@ static bool is_needed_inside(lk_func_t *func, lk_str_t *name, lk_obj_t *recv, lk
     vec_t *sigs = func->cf.sigs;
     lk_sig_t *sig = sigs != NULL && at < VEC_COUNT(sigs) ? VEC_ATPTR(sigs, at) : NULL;
 
-    if ((sig != NULL && lk_check_has_part(sig->check)) || is_adding_lists(name, recv, VEC_COUNT(&args->stack)))
+    if (sig != NULL && lk_check_has_items(sig->check))
         return true;
 
     return LK_OBJ_ISCFUNC(LK_OBJ(func)) && is_looking_inside(name, recv, args);
@@ -1630,8 +1712,6 @@ static lk_scope_t *send_to(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_o
 
                 if (slotv != NIL && !lk_check_fits(slotv, slot->check))
                     lk_vm_raise_cstr(vm, "%s", lk_check_explain(vm, msgn, "", NULL, slot->check, slotv));
-
-                lk_obj_keep_type(r, slot, slotv);
 
                 if (args == NULL) {
                     vm->currscope = self;
@@ -2762,7 +2842,7 @@ static lk_scope_t *run_instr(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *instr) {
 
     // Read more instructions from the parser
     case LK_INSTRTYPE_MORE:
-        self->next = lk_parser_getmore(LK_PARSER(instr->v));
+        self->next = read_more(self, LK_PARSER(instr->v));
         return self;
 
     default:

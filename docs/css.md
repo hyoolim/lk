@@ -60,7 +60,7 @@ Units can be added and multiplied. The browser works out what Link can't:
 1.px + 1.s                  # Error: calc cannot mix a length and a time in calc(1px + 1s)
 ```
 
-Numbers get their other units when `CSS` is used for the first time. If there are [sealed worlds](scopes.md#sealed-worlds), that has to be before the first one.
+Numbers get their other units when `CSS` is used for the first time. If there are [sealed worlds](scopes.md#sealed-worlds), that has to be before the first one. Files that are loaded with `require` don't matter for this.
 
 ## What gets checked
 

@@ -2,7 +2,6 @@
 #define LK_VM_H
 
 // generic lib for handling common types of data
-#include "made.h"
 #include "types.h"
 #include <setjmp.h>
 
@@ -27,13 +26,11 @@ struct lk_vm {
     struct lk_task *task;      // What's running, or NULL if nothing had to wait yet
     struct lk_task *wait_on;   // Set by a function in C that has to wait
     lk_scope_t *go_on;         // Set by a function in C for code in Link that takes over from it
-    lk_list_t *type_calls;     // What types like list_of(Integer) gave for the function that's being made, or NULL
     struct lk_task *eval_wait; // For the next loop in C to wait for first
     vec_t tasks, ready;        // Everything that isn't done, and what can go on
     long switches;             // How often another one went on
     long call_limit;           // Which call is one too many, or 0. Code that never ends makes calls all the time
     bool has_calls;            // Any was started with ~
-    bool has_loose_types;      // Any world has them, see lk_hold_is_off
     bool is_switching;         // Set by a function in C to let the next one go on
     char *stack_start;         // Of the C stack
     size_t stack_limit;        // How much of it can be used
@@ -50,7 +47,8 @@ struct lk_vm {
     lk_scope_t *global;
     lk_scope_t *core; // Basics that are safe for any program, and where global continues
     bool is_types_frozen;
-    uint64_t moment;              // Goes up whenever a function starts that can only change what it made
+    uint64_t moment;              // Goes up whenever a function starts that can only change what it made. The library
+                                  // is from moment 0, and programs start at 1
     bool is_loading;              // The basics of the library are being read
     uint32_t last_id;             // Of the objects that were asked for one
     unsigned int parents_version; // Goes up whenever any object gets a new parent
@@ -75,7 +73,6 @@ struct lk_vm {
     lk_obj_t *t_instr;                                        // instr
     lk_obj_t *t_list;                                         // list
     lk_obj_t *t_map;                                          // map
-    lk_obj_t *t_hold;                                         // hold
     lk_obj_t *t_mirror;                                       // mirror
     lk_obj_t *t_obj;                                          // obj
     lk_obj_t *t_link;                                         // parsed code
@@ -104,9 +101,6 @@ struct lk_vm {
     // those is quick
     vec_t names[LK_VM_NAMES];
 
-    // Types that functions made, by where and from what, see made.c
-    lk_obj_t *made[LK_MADE_BUCKETS];
-
     // statistics
     struct {
         long totalinstrs;
@@ -125,9 +119,11 @@ void lk_vm_free(lk_vm_t *self);
 
 // update
 void lk_vm_freeze_types(lk_vm_t *self);
+void lk_vm_mark_library(lk_vm_t *self);
 
 // eval
 lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base);
+lk_scope_t *lk_vm_eval_file_in(lk_vm_t *self, const char *file, lk_scope_t *world);
 void lk_vm_eval_basics(lk_vm_t *self, const char *file);
 lk_scope_t *lk_vm_eval_str(lk_vm_t *self, const char *code);
 // Raises when what's inside of something else goes so deep that the C stack would run out

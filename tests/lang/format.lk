@@ -53,8 +53,6 @@ Tester.new('Format').do {
     .test('only a comment', formatted('# a  '), "# a\n")
     .test('comments next to each other', formatted("a # 1\nabc    # 2\n\nabcdef # 3"), "a   # 1\nabc # 2\n\nabcdef # 3\n")
     .test('a long comment', formatted("\{\na\n#* b\n     c\n\n   d *#\n}"), "\{\n    a\n    #* b\n         c\n\n       d *#\n}\n")
-    .test('? after a type', formatted('f:={a:list_of(Integer) ? ,b -> map_of(Integer)? |1}\nx : b(1) ? =Nil'), "f := \{ a : list_of(Integer)?, b -> map_of(Integer)? | 1 }\nx : b(1)? = Nil\n")
-    .test('? for a choice', formatted('x : T = f(1)?2 ! 3'), "x : T = f(1) ? 2 ! 3\n")
     .test('a line for the shell', formatted("#!/usr/bin/env  lk '\na"), "#!/usr/bin/env  lk '\na\n")
     .test('a long comment at the start', formatted("\n#* a\nb *#\nc"), "\n#* a\nb *#\nc\n")
     .test('a long comment after a space', formatted(" #* a *# b"), "\n#* a *# b\n")

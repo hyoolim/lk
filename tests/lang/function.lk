@@ -19,8 +19,8 @@ Tester.new('Function').do {
     .test('no last one', [@few.last_argument, @few.maximum_argument_size], [Nil, 2])
     .test('unknown type', parsed('{ a : Zork | 1 }'), 'Cannot find Zork to check argument a')
     .test('unknown type with ?', parsed('{ a : Zork? | 1 }'), 'Cannot find Zork to check argument a')
-    plain := 'Argument a can only be checked with a type, such as Integer or list_of(Integer), or a plain value'
-    .test('code as a type', [parsed('{ a : (1 + 2) | 1 }'), parsed('{ a : list_of(Number) | 1 }')], [plain, 'no error'])
+    plain := 'Argument a can only be checked with the name of a type or a plain value. Give others a name first, as in Count := Integer.from(1)'
+    .test('code as a type', [parsed('{ a : (1 + 2) | 1 }'), parsed('{ a : list_of(Number) | 1 }')], [plain, plain])
     value := { a : -1 | 'minus' }
     value += { a : 'x' | 'x' }
     value += { a : 0cx | 'character' }

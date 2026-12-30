@@ -35,12 +35,7 @@ static lk_obj_t *define(lk_obj_t *self, lk_scope_t *local, lk_obj_t *k, lk_obj_t
     if (LK_OBJ_ISSCOPE(self) && lk_scope_is_reserved(LK_STRING(k)))
         lk_vm_raise_cstr(VM, "Cannot define %s, which is reserved", k);
 
-    bool is_done = lk_made_is_done(self, local->caller->current);
-
     if (self->o.slots != NULL && lk_obj_getslot(self, k) != NULL) {
-        if (is_done)
-            return lk_obj_get_value_from_slot(self, lk_obj_getslot(self, k));
-
         lk_vm_raise_cstr(VM, "Cannot redefine %s", k);
     }
 
@@ -159,10 +154,7 @@ static void check_open(lk_obj_t *self) {
 
 static void also_obj_obj(lk_obj_t *self, lk_scope_t *local) {
     check_open(self);
-
-    if (!lk_made_is_done(self, local->caller->current))
-        lk_obj_extend(self, ARG(0));
-
+    lk_obj_extend(self, ARG(0));
     RETURN(self);
 }
 
@@ -184,14 +176,6 @@ static void ancestors_obj(lk_obj_t *self, lk_scope_t *local) {
 
 static void clone_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_obj_clone(self));
-}
-
-static void do_obj_f(lk_obj_t *self, lk_scope_t *local);
-static void extend_obj_f(lk_obj_t *self, lk_scope_t *local) {
-    if (lk_made_is_done(self, lk_func_check_link(ARG(0))->first))
-        RETURN(self);
-
-    GOTO(do_obj_f);
 }
 
 static void do_obj_f(lk_obj_t *self, lk_scope_t *local) {
@@ -303,7 +287,7 @@ void lk_obj_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(obj, "ancestors", ancestors_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "clone", clone_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "do", do_obj_f, f, NULL);
-    lk_obj_set_cfunc_lk(obj, "extend", extend_obj_f, f, NULL);
+    lk_obj_set_cfunc_lk(obj, "extend", do_obj_f, f, NULL);
     lk_obj_set_cfunc_lk(obj, "import", import_obj_obj, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "is?", ancestor_obj_obj, obj, NULL);
     lk_obj_set_cfunc_lk(obj, "parents", parents_obj, NULL);
@@ -496,6 +480,8 @@ void lk_obj_check_reach(lk_obj_t *self, lk_str_t *name) {
         return;
 
     const char *reason = VM->currscope->is_condition ? "the condition of a type can only change what it made"
+                         // Outside of those and functions with a ?, that's the only thing with a limit
+                         : VM->currscope->limit == 1 ? "a file cannot change what other files use too"
                                                      : "a function whose name ends with ? can only change what it made";
 
     if (name == NULL)
@@ -541,9 +527,7 @@ void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
     }
 }
 
-static void set_value(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v, bool is_kept);
-
-static struct lk_slot *set_slot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v, bool is_kept) {
+struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v) {
     struct lk_slot *slot = lk_obj_getslot(self, k);
 
     if (slot == NULL && LK_OBJ_ISINSTANCE(self))
@@ -582,24 +566,19 @@ static struct lk_slot *set_slot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk
             LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_READONLY);
 
             // What's frozen keeps the name that it has
-            if (!lk_obj_is_frozen(v) && !LK_OBJ_ISINSTANCE(v) && !lk_made_keeps_name(v))
+            if (!lk_obj_is_frozen(v) && !LK_OBJ_ISINSTANCE(v)) {
                 lk_obj_setslot(v, LK_OBJ(LK_VM(self)->str_type), LK_OBJ(LK_VM(self)->t_str), LK_OBJ(k));
+
+                // The slot has the same text as its name, and wouldn't be found anymore if that changed
+                lk_obj_freeze(k);
+            }
 
             // An object that names itself got another slot, which can move this one
             slot = lk_obj_getslot(self, k);
         }
     }
-    set_value(self, slot, v, is_kept);
+    lk_obj_set_value_on_slot(self, slot, v);
     return slot;
-}
-
-struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v) {
-    return set_slot(self, k, check, v, true);
-}
-
-// A list is only checked when it's an argument, and forgets nothing that it could hold before
-void lk_obj_set_argument(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v) {
-    set_slot(self, k, check, v, false);
 }
 
 struct lk_slot *lk_obj_set_slot_by_cstr(lk_obj_t *self, const char *k, lk_obj_t *check, lk_obj_t *v) {
@@ -614,30 +593,7 @@ lk_obj_t *lk_obj_get_value_by_cstr(lk_obj_t *self, const char *k) {
     return slot != NULL ? lk_obj_get_value_from_slot(self, slot) : NULL;
 }
 
-static lk_str_t *get_slot_name(lk_obj_t *self, struct lk_slot *slot) {
-    LK_SLOTS_EACH(self->o.slots, key, at, {
-        if (at == slot)
-            return LK_STRING(key);
-    });
-
-    return VM->str_type;
-}
-
-// Lists and maps remember the type of the variable or field that they're in
-void lk_obj_keep_type(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v) {
-    if (!LK_OBJ_ISLIMIT(slot->check) || !lk_check_has_part(slot->check) || lk_task_of(v) != NULL)
-        return;
-
-    lk_str_t *name = get_slot_name(self, slot);
-
-    if (LK_OBJ_ISINSTANCE(self))
-        lk_record_keep(self, slot->check, name, v);
-
-    else if (!lk_hold_is_off(VM, LK_OBJ_ISSCOPE(self) ? LK_SCOPE(self)->world : NULL))
-        lk_hold_keep(v, slot->check, name, NULL, NULL);
-}
-
-static void set_value(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v, bool is_kept) {
+void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v) {
     lk_vm_t *vm = LK_VM(self);
 
     if (v == NULL)
@@ -670,21 +626,19 @@ static void set_value(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v, bool is
             slot->value.lkobj = v;
         }
 
-        if (is_kept && LK_OBJ_ISLIMIT(slot->check))
-            lk_obj_keep_type(self, slot, v);
-
     } else {
-        lk_str_t *name = get_slot_name(self, slot), *owner = NULL;
+        lk_str_t *name = vm->str_type, *owner = NULL;
+
+        LK_SLOTS_EACH(self->o.slots, key, at, {
+            if (at == slot)
+                name = LK_STRING(key);
+        });
 
         if (LK_OBJ_ISINSTANCE(self))
             owner = LK_STRING(lk_obj_get_value_by_cstr(lk_obj_parent(self), "_CLASS"));
 
         lk_vm_raise_cstr(vm, "%s", lk_check_explain(vm, name, " of ", owner, slot->check, v));
     }
-}
-
-void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v) {
-    set_value(self, slot, v, true);
 }
 
 // A variable is Nil until it gets a value, but it can only go back to that if its type has a ?

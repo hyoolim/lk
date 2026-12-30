@@ -52,7 +52,7 @@ Tester.new('Results').do {
     .test('-> without a type', read('{ -> | 1 }').nil?, False)
     .test('-> outside of a function', read('a -> b').startsWith('-> says what a function gives'), True)
     .test('unknown type', catch { { -> Zork | 1 } }, 'Cannot find Zork, which the function should give')
-    .test('something worked out', catch { { -> 1 + 2 | 1 } }, 'What a function gives can only be a type, such as Integer or list_of(Integer), or a plain value')
+    .test('something worked out', catch { { -> 1 + 2 | 1 } }, 'What a function gives can only be the name of a type or a plain value. Give others a name first, as in Count := Integer.from(1)')
     .test('return without parentheses', read('{ x | return x }'), 'return needs parentheses around the value, as in return(x)')
     .test('two values on a line', [read('{ x | x 5 }'), read('x 5')].unique, ['5 has to be on a new line, or have a sign or a ; before it'])
     .test('an item in brackets', [read('x[0]'), read('f(x[0])'), read('{ x | x[0] }')].unique, ['[ ] only makes lists. To take an item, write list.at(0) or list(0)'])

@@ -85,6 +85,16 @@ big?(4)                     # Error: big? must give a Boolean, not 8
 - Names that are only known while a program runs, such as the ones in JSON, can have anything.
 - [`lk check`](check.md) finds most of these mistakes before the program runs.
 
+It's also the other way around. `lk check` wants a `?` on every name that's always `True` or `False`, without an `is_`:
+
+```link
+is_open := False            # is_open is always True or False, so its name has to end with ?, as in open?
+```
+
+- That's only for names it's sure about. The program still runs without the `?`.
+- A function that does something and says whether it worked ends with `!` instead, such as `skip!`.
+- Fields of a `type` and names with a big first letter can do without.
+
 ## Records
 
 `type` declares which fields something has. A default goes after `=`:

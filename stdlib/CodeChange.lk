@@ -47,12 +47,12 @@ CodeChange.extend {
         base_names := base.own_names
         next_names := next.own_names
         session.own_names.each { n |
-            is_new := base_names.has?(n).not?
-            start := is_new ? '' ! { CodeChange.state_of(base, n) }
-            if(is_new || (CodeChange.state_of(session, n) != start)) {
+            new? := base_names.has?(n).not?
+            start := new? ? '' ! { CodeChange.state_of(base, n) }
+            if(new? || (CodeChange.state_of(session, n) != start)) {
                 moved.push!(n)
                 if(next_names.has?(n) && (m.get(n).is?(Function) .>not?)) {
-                    if(!(is_new || (CodeChange.state_of(next, n) == start))) { kept.push!(n) }
+                    if(!(new? || (CodeChange.state_of(next, n) == start))) { kept.push!(n) }
                 }
             }
         }
@@ -120,11 +120,11 @@ CodeChange.extend {
         session.starts.remember(session.handlers, session.timers, session.doers)
         keep := { old_ones, at_start, with_state, new_ones |
             old_ones.keys.each { n |
-                is_from_start := CodeChange.same?(at_start.at(n), old_ones.at(n))
-                is_given := session.changes.nil? ? False ! { session.changes.actions.at(n).nil?.not? }
-                is_there := new_ones.at(n).nil?.not?
-                is_kept := is_from_start ? { with_state.has?(n) && (is_given.not?) && is_there } ! { is_given.not? || (is_there.not?) }
-                if(is_kept) { new_ones.set!(n, old_ones.at(n)) }
+                from_start? := CodeChange.same?(at_start.at(n), old_ones.at(n))
+                given? := session.changes.nil? ? False ! { session.changes.actions.at(n).nil?.not? }
+                there? := new_ones.at(n).nil?.not?
+                kept? := from_start? ? { with_state.has?(n) && (given?.not?) && there? } ! { given?.not? || (there?.not?) }
+                if(kept?) { new_ones.set!(n, old_ones.at(n)) }
             }
         }
         keep(old_handlers, old_starts.handlers, plan.handlers, session.handlers)
@@ -168,7 +168,7 @@ CodeChange.extend {
             return(Nil)
         }
         again := { v | CodeChange.find_records(v, homes, types, seen, changes) }
-        is_new := { v | key := address_of(v); if(seen.has?(key)) { False } else { seen.set!(key, True); True } }
+        new? := { v | key := address_of(v); if(seen.has?(key)) { False } else { seen.set!(key, True); True } }
         if(value.is?(Function)) {
             home := Mirror.home(value)
             if(!home.nil?) { again(home) }
@@ -178,12 +178,12 @@ CodeChange.extend {
         }
         if(value.is?(Scope)) {
             m := Mirror.of(value)
-            if(homes.any? { h | m.shares?(h) } || (is_new(value).not?)) { return(Nil) }
+            if(homes.any? { h | m.shares?(h) } || (new?(value).not?)) { return(Nil) }
             m.names.each { n | again(m.get(n)) }
             if(!m.parent.nil?) { again(m.parent.scope) }
             return(Nil)
         }
-        if(.type?(value) || (value._CLASS == 'Limit') || (is_new(value).not?)) { return(Nil) }
+        if(.type?(value) || (value._CLASS == 'Limit') || (new?(value).not?)) { return(Nil) }
         if(value.is?(List)) { value.each { v | again(v) }; return(Nil) }
         if(value.is?(Map)) { value.values.each { v | again(v) }; return(Nil) }
         if(value.is?(Record)) {

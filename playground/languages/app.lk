@@ -4,7 +4,7 @@ HTML
 language := { host |
     draw := Draw(host)
     views := []
-    is_shown := Drawing.is_shown
+    shown? := Drawing.shown?
 
     attempt_read := { kind, made |
         rescue { e |
@@ -279,7 +279,7 @@ language := { host |
     # What the page looks like follows from what the program knows, so
     # only the last step has to be drawn
     host.after { |
-        if(is_shown && (Drawing.is_last)) {
+        if(shown? && (Drawing.last?)) {
             draw.write(HTML.tree { views.each { v | Mirror.with(v.at(0), pageWords()) } })
             if(made.size > 1000) { made = Map.new }
         }

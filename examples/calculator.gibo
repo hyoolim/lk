@@ -40,13 +40,13 @@ code
     parse := { tokens |
         at := 0
         peek := { | tokens.at(at) }
-        skip := { t | tokens.at(at) == t ? { at += 1; True } ! False }
-        need := { t | skip(t) ? Nil ! { raise('Expected {} but got {}'.format(t, peek() ||| 'nothing')) } }
+        skip! := { t | tokens.at(at) == t ? { at += 1; True } ! False }
+        need := { t | skip!(t) ? Nil ! { raise('Expected {} but got {}'.format(t, peek() ||| 'nothing')) } }
         arguments := { |
             list := []
-            skip(')') ? { list } ! {
+            skip!(')') ? { list } ! {
                 list.push!(sum())
-                while(skip(',')) { list.push!(sum()) }
+                while(skip!(',')) { list.push!(sum()) }
                 need(')')
                 list
             }
@@ -59,7 +59,7 @@ code
             t == '(' ? { inner := [sum()]; need(')'); return(inner.at(0)) }
             t == '-' ? { inner := [power()]; return({ given | f := inner.at(0); -(f(given)) }) }
             t.at(0).letter? .>not? ? { raise('{} cannot be here'.format(t)) }
-            skip('(') ? {
+            skip!('(') ? {
                 list := arguments()
                 return({ given |
                     names.has?(t) ? Nil ! { raise('There is no function ' ++ t) }

@@ -1,7 +1,7 @@
 # The page language: every word that a page can use, in Link
 HTML
 CSS
-Drawing.can_skip = True
+Drawing.can_skip? = True
 language := { host |
     views := []
     draw := Draw(host)

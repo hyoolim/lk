@@ -84,7 +84,7 @@ Tester.new('Check').do {
     .test('case added later', check(stages ++ 'view := { s : Stage | show(s) }\nif(True) { show += { p : Paying | 1 } }'), [])
     .test('choice handled by its type', check(stages ++ 'both := { s : Stage | s }\nview := { s : Stage | both(s) }'), [])
     .test('looked at before', check(stages ++ 'view := { s : Stage | s.is?(Browsing) ? { show(s) } }'), [])
-    .test('looked at with a name', check(stages ++ 'view := { s : Stage | is_open := s.is?(Browsing); is_open ? { show(s) } }'), [])
+    .test('looked at with a name', check(stages ++ 'view := { s : Stage | open? := s.is?(Browsing); open? ? { show(s) } }'), [])
     .test('set before', check(stages ++ 's : Stage = Paying { total = 1 }\nf := { | s = Browsing { items = 1 }; show(s) }'), [])
     .test('never changes', check(stages ++ 's : Stage = Browsing { items = 1 }\nshow(s)'), [])
     .test('choices from elsewhere', check("names := ['a', 'b']\nLetter := one_of(names)\nf := \{ l : 'a' | 1 }\ng := \{ l : Letter | f(l) }"), [])
@@ -101,6 +101,14 @@ Tester.new('Check').do {
         ['1: on? must be a Boolean, not 5', '2: up? has to be a Boolean, since its name ends with ?'])
     .test('it is known', check("f := \{ up? | up? ++ 'a' }"), ['1: Boolean has no ++. Did you mean +?'])
     .test('names with ? that fit', check("f? := \{ x | x == 1 }\ng? := @f?\non? : Boolean = f?(1)\non? = [1].any? \{ v | f?(v) }\nh := \{ test? | test?(1) ? 1 ! 2 }\nh(@f?)\nh \{ x | x > 1 }\nk? := \{ x : True | x }"), [])
+
+    needs := { name, better | name ++ ' is always True or False, so its name has to end with ?, as in ' ++ better }
+    .test('no ? on a variable', check("is_open := False\nis_open = True"), ['1: ' ++ needs('is_open', 'open?')])
+    .test('no ? on a function', check("f := \{ x | x == 1 }\ng := \{ x | if (x) \{ return(True) }; False }\nh := \{ x -> Boolean | x }"),
+        ['1: ' ++ needs('f', 'f?'), '2: ' ++ needs('g', 'g?'), '3: ' ++ needs('h', 'h?')])
+    .test('no ? on an argument', check("f := \{ up : Boolean | 1 }"), ['1: ' ++ needs('up', 'up?')])
+    .test('no ? in an object', check("a := Object.with \{ .size := \{ | 5 }; .is_full := \{ | .size > 5 } }"), ['1: ' ++ needs('is_full', 'full?')])
+    .test('fine without ?', check("a := Nil\na = True\nf := \{ x | if (x) \{ return(True) } }\ng! := \{ | True }\nT := type \{ done : Boolean }\nLoud := True\nh := \{ | a = False }\nk := \{ | rescue \{ | Nil }; True }\no := Object.with \{ .x := False }\no.x = 5\nn := []\nset := \{ | a = True }\ngo := \{ | set() }\nagain := \{ n | n == 0 ? \{ again(1) } ! \{ go() } }"), [])
 
     .test('from outside', check("x : Number = File.new('a').read.toNumber"), [])
     .test('moved words', check('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { hue = 2 }'), [])

@@ -80,7 +80,7 @@ Drawing a page takes about ten times as long as doing a step. So the page asks f
 
 First it's the moment on the screen, then the steps after it, and the notes at the end. Link also remembers the drawings from the last run, and uses them again if the code and every step up to there are the same.
 
-A language can only leave out drawings if it sets `Drawing.can_skip = True`, and `page.lk` does. If the program changes a variable of its own while it's being drawn, Link notices and draws every page. The bee game and the two days have all their moments in one drawing, so they always draw.
+A language can only leave out drawings if it sets `Drawing.can_skip? = True`, and `page.lk` does. If the program changes a variable of its own while it's being drawn, Link notices and draws every page. The bee game and the two days have all their moments in one drawing, so they always draw.
 
 On a page, long waits between two steps are shortened, since nothing happens in them. Pressing a button takes over from the moment that you see, and Undo brings the steps back that this replaced. If someone's device is set to reduce motion, the loop starts paused.
 
@@ -132,7 +132,7 @@ There, `data-click` is the `click` below, and `data_line` says which line of the
 
 The page only accepts a short list of tags and attributes, since a recording may be from someone else. A new kind of element has to be added there too.
 
-`Drawing.is_last` says if this is the last step, so a language can skip drawings that nobody will see.
+`Drawing.last?` says if this is the last step, so a language can skip drawings that nobody will see.
 
 ## Adding a language
 

@@ -97,16 +97,16 @@ Global.Draw := { host |
 
 # Says if the program is being drawn for the last time, and if one that
 # starts now is on the screen. A past that a program looks at isn't.
-# Drawings are printed, unless are_kept is True. Then they're in lines. With
-# can_skip a language says that it only draws from what the program knows,
+# Drawings are printed, unless are_kept? is True. Then they're in lines. With
+# can_skip? a language says that it only draws from what the program knows,
 # so a drawing that nobody asked for can be left out.
 make_drawing := { |
-    is_last := False
-    is_shown := True
-    can_skip := False
+    last? := False
+    shown? := True
+    can_skip? := False
     lines := []
-    are_kept := False
-    write := { host, text | if(are_kept) { lines.push!(text) } else { host.print(text) }; Nil }
+    are_kept? := False
+    write := { host, text | if(are_kept?) { lines.push!(text) } else { host.print(text) }; Nil }
     SCOPE
 }
 Global.Drawing := make_drawing()

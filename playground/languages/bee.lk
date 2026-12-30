@@ -69,7 +69,7 @@ language := { host |
     # One drawing has the whole flight, so the ones before it aren't needed
     host.after { |
         if(hero.nil?) { raise('The game needs a player') }
-        if(Drawing.is_last) { draw_flight() }
+        if(Drawing.last?) { draw_flight() }
     }
 
     # Other code has other walls, but the flight goes on where it was

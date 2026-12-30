@@ -1,7 +1,7 @@
 # A coffee shop with a line. People come at random, and every one of
 # them has a function that says what happens when the coffee is ready.
 # Clicks: open, close, hire, rush=5, report
-is_open := False
+open? := False
 baristas := 1
 waiting := []
 making := []
@@ -25,7 +25,7 @@ arrive := { |
 next_guest := 0
 
 every(1) {
-    is_open && (now >= next_guest) ? {
+    open? && (now >= next_guest) ? {
         arrive()
         next_guest = now + some_time(3)
     }
@@ -37,8 +37,8 @@ every(1) {
         making.push!([now + drinks.at(order.at(0)), order.at(1)])
     }
 }
-on('open') { is_open = True; next_guest = now }
-on('close') { is_open = False }
+on('open') { open? = True; next_guest = now }
+on('close') { open? = False }
 on('hire') { baristas += 1 }
 on('rush') { text | Integer.read(text).times { arrive() } }
 on('report') {

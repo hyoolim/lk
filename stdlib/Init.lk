@@ -740,7 +740,7 @@ Set.extend {
     .add_all! := { items -> Set | items.each { v | .add!(v) }; SELF }
 
     # Returns whether it was there.
-    .remove! := { v -> Boolean | had := ._items.has?(v); ._items.remove!(v); had }
+    .remove! := { v -> Boolean | had? := ._items.has?(v); ._items.remove!(v); had? }
     .clear! := { -> Set | ._items.clear!; SELF }
     .clone := { -> Set | Set.new(SELF) }
     .size := { -> Integer | ._items.size }
@@ -1354,7 +1354,7 @@ Global._rescue : Function = { e |
 # Loads the library with the name, or raises an error if there's none
 Global._forward := { args... |
     libName := Mirror.of(SCOPE).caller.message
-    is_loaded := DynamicLibrary.paths.any? { path |
+    loaded? := DynamicLibrary.paths.any? { path |
         libDir := Directory.new(path)
         lkFile := libDir.fileNamed(libName ++ '.lk')
         if(lkFile.exists?) {
@@ -1366,7 +1366,7 @@ Global._forward := { args... |
         }
         Global._retrieve(libName).nil?.not?
     }
-    _check_known(libName, is_loaded)
+    _check_known(libName, loaded?)
     library := Global._retrieve(libName)
     args.size == 0 ? { library } ! { library(*args) }
 }

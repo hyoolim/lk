@@ -120,8 +120,8 @@ Global.Live := { folder, saved |
         last := list.size - 1
         0.to(last).each { i |
             s := list.at(i)
-            Drawing.is_last = i == last
-            Drawing.is_shown = i == 0
+            Drawing.last? = i == last
+            Drawing.shown? = i == 0
             error := Replay.attempt {
                 if(i == 0) {
                     world = Replay.start(recording.seed, s.time, text, @print, @make_language, web, Nil, recording.loose?)
@@ -134,7 +134,7 @@ Global.Live := { folder, saved |
             if(!web.nil?) {
                 if(!web.missing.nil?) { raise(Replay.not_saved('The program', web.missing, web.saved_web)) }
             }
-            Drawing.is_shown = False
+            Drawing.shown? = False
             if(!error.nil?) {
                 raise(i == 0 ? error ! { error ++ ', at step ' ++ i.toString ++ ' of ' ++ last.toString ++ ': ' ++ s.name })
             }
@@ -152,11 +152,11 @@ Global.Live := { folder, saved |
     translate := { world, s, from |
         world.wait(s.time)
         now_is := world.carry(s, from)
-        is_skipped := now_is.nil?
-        if(!is_skipped) { s = now_is }
-        s.is_skipped = is_skipped
+        skipped? := now_is.nil?
+        if(!skipped?) { s = now_is }
+        s.skipped? = skipped?
         s.made_with = Nil
-        if(s.kind != 'click' || is_skipped || (world.knows?(s.name))) {
+        if(s.kind != 'click' || skipped? || (world.knows?(s.name))) {
             s
         } else {
             meaning := Mirror.of(world.all).get('_meaning')
@@ -170,7 +170,7 @@ Global.Live := { folder, saved |
             }
         }
     }
-    do_step := { world, s | if(s.is_skipped) { world.drop(s) } else { check(world, s); world.step(s) } }
+    do_step := { world, s | if(s.skipped?) { world.drop(s) } else { check(world, s); world.step(s) } }
     check := { world, s |
         if(s.kind == 'do' && (world.knows_action?(s.name) .>not?)) {
             raise(Replay.unknown_action('The program', world, s.name))
@@ -200,7 +200,7 @@ Global.Live := { folder, saved |
         }
     }
     perform := { s |
-        Drawing.is_last = True
+        Drawing.last? = True
         s = translate(session, s, code)
         doing = s
         do_step(session, s)
@@ -281,9 +281,9 @@ Global.Live := { folder, saved |
             list.remove!(i)
             list = list.reject { s |
                 if(s.kind == 'reply') {
-                    is_gone := gone.has?(number_of(s))
-                    if(is_gone) { s.asks.each { a | gone.push!(a.number) } }
-                    is_gone
+                    gone? := gone.has?(number_of(s))
+                    if(gone?) { s.asks.each { a | gone.push!(a.number) } }
+                    gone?
                 } else {
                     False
                 }

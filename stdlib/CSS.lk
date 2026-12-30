@@ -320,7 +320,7 @@ css.extend {
        string     "a"
        function   rgb(...)  with its name and the parts inside
        mark       , or /    and a few others *#
-    Part := Object.with { .init! := { .kind, .text, .at, .after_space |
+    Part := Object.with { .init! := { .kind, .text, .at, .after_space? |
         .value := Nil
         .unit := Nil
         .name := Nil
@@ -361,16 +361,16 @@ css.extend {
         if(at < text.size) { if(signs.has?(text.at(at))) { at += 1 } }
         start := at
         at = end_of(text, not_digits, at)
-        has_digits := at > start
+        has_digits? := at > start
         if(at + 1 < text.size) {
             if(text.at(at) == 0c.) {
                 if(digits.has?(text.at(at + 1))) {
                     at = end_of(text, not_digits, at + 1)
-                    has_digits = True
+                    has_digits? = True
                 }
             }
         }
-        if(!has_digits) { return(Nil) }
+        if(!has_digits?) { return(Nil) }
         if(at + 1 < text.size) {
             if(text.at(at) == 0ce || (text.at(at) == 0cE)) {
                 e := signs.has?(text.at(at + 1)) ? { at + 2 } ! { at + 1 }
@@ -386,18 +386,18 @@ css.extend {
         # Goes on to the ) of a function, or to the end
         read_until := { closing, start |
             parts := Parts.new(text.size)
-            after_space := True
+            after_space? := True
             add := { kind, from, to |
-                p := Part.new(kind, text.at(from, to - from), from, after_space)
+                p := Part.new(kind, text.at(from, to - from), from, after_space?)
                 parts.list.push!(p)
                 at = to
-                after_space = False
+                after_space? = False
                 p
             }
             loop {
                 next := text.find(not_spaces, at)
                 if(next.nil?) { at = text.size; break }
-                if(next > at) { after_space = True }
+                if(next > at) { after_space? = True }
                 at = next
                 c := text.at(at)
                 if(c == 0c)) {
@@ -427,8 +427,8 @@ css.extend {
                                 wrong_part('cannot have ' ++ c.toString ++ ' in it')
                             }
                         } else {
-                            is_function := last < text.size ? { text.at(last) == 0c( } ! False
-                            if(is_function) {
+                            function? := last < text.size ? { text.at(last) == 0c( } ! False
+                            if(function?) {
                                 p := add('function', at, last + 1)
                                 p.name = p.text.at(0, p.text.size - 1).lc
                                 p.name == 'url' ? { read_url(p) } ! { finish_function(p) }
@@ -465,8 +465,8 @@ css.extend {
         # An address doesn't need quotes
         read_url := { p |
             first := text.find(not_spaces, at)
-            is_quoted := first.nil? ? False ! { text.at(first) == 0c" || (text.at(first) == 0c') }
-            if(is_quoted) {
+            quoted? := first.nil? ? False ! { text.at(first) == 0c" || (text.at(first) == 0c') }
+            if(quoted?) {
                 finish_function(p)
             } else {
                 to := text.find(')', at)
@@ -541,8 +541,8 @@ css.extend {
             if(at >= parts.size) { wrong_part('needs a number at the end of ' ++ part.text) }
             p := parts.get(at)
             kind := kind_of_number(p)
-            is_constant := p.kind == 'word' ? { ['e', 'pi', 'infinity', '-infinity', 'nan'].has?(p.text.lc) } ! False
-            if(is_constant) { kind = 'number' }
+            constant? := p.kind == 'word' ? { ['e', 'pi', 'infinity', '-infinity', 'nan'].has?(p.text.lc) } ! False
+            if(constant?) { kind = 'number' }
             if(kind.nil?) {
                 wrong_part('cannot have ' ++ p.text ++ ' in ' ++ where ++ '(). It takes numbers and lengths')
             }
@@ -568,8 +568,8 @@ css.extend {
             while(parts.is_mark(at, '+') || (parts.is_mark(at, '-'))) {
                 sign := parts.get(at)
                 at += 1
-                is_spaced := at < parts.size ? { sign.after_space && parts.get(at).after_space } ! True
-                if(!is_spaced) { wrong_part('needs a space on both sides of ' ++ sign.text ++ ' in ' ++ part.text) }
+                spaced? := at < parts.size ? { sign.after_space? && parts.get(at).after_space? } ! True
+                if(!spaced?) { wrong_part('needs a space on both sides of ' ++ sign.text ++ ' in ' ++ part.text) }
                 kind = join_kinds(kind, product())
             }
             kind
@@ -604,18 +604,18 @@ css.extend {
 
     # What was expected at the last place that anything got to, which is
     # only looked for once it's clear that there's a mistake
-    is_noting := False
+    noting? := False
     last_place := -1
     expected := []
     expected_words := []
     note := { what, place |
-        if(is_noting) {
+        if(noting?) {
             if(place > last_place) { last_place = place; expected = []; expected_words = [] }
             if(place == last_place) { if(!expected.has?(what)) { expected.push!(what) } }
         }
     }
     note_words := { words, place |
-        if(is_noting) {
+        if(noting?) {
             if(place > last_place) { last_place = place; expected = []; expected_words = [] }
             if(place == last_place) { expected_words = expected_words ++ words }
         }
@@ -642,7 +642,7 @@ css.extend {
                 p := parts.get(from)
                 if(p.kind == 'word') { if(has(.set, p.text) || (has(.set, p.text.lc))) { return([from + 1]) } }
             }
-            if(is_noting) { note_words(.words, parts.place(from)) }
+            if(noting?) { note_words(.words, parts.place(from)) }
             []
         }
     }
@@ -652,7 +652,7 @@ css.extend {
             if(parts.is_mark(from, .text)) {
                 [from + 1]
             } else {
-                if(is_noting) { note("'" ++ .text ++ "'", parts.place(from)) }
+                if(noting?) { note("'" ++ .text ++ "'", parts.place(from)) }
                 []
             }
         }
@@ -667,7 +667,7 @@ css.extend {
             } else if(is_edge) {
                 [from]
             } else {
-                if(is_noting) { note('a comma', parts.place(from)) }
+                if(noting?) { note('a comma', parts.place(from)) }
                 []
             }
         }
@@ -683,7 +683,7 @@ css.extend {
                     }
                 }
             }
-            if(is_noting) { note(word_for(.name) ++ '()', parts.place(from)) }
+            if(noting?) { note(word_for(.name) ++ '()', parts.place(from)) }
             []
         }
     }
@@ -719,9 +719,9 @@ css.extend {
             needs_all := .needs_all
             total := .rules.size
             try := { left, at |
-                is_enough := needs_all ? { left.all? { rule | rule.ends(parts, at).has?(at) } } ! { left.size < total }
-                if(is_enough) { add_end(places, at) }
-                if(at < parts.size || is_noting) {
+                enough? := needs_all ? { left.all? { rule | rule.ends(parts, at).has?(at) } } ! { left.size < total }
+                if(enough?) { add_end(places, at) }
+                if(at < parts.size || noting?) {
                     left.each { i, rule |
                         rule.ends(parts, at).each { e |
                             if(e > at) {
@@ -738,7 +738,7 @@ css.extend {
         }
     }
     Repeated := Rule.with {
-        .init! := { .rule, .least, .most, .has_commas | }
+        .init! := { .rule, .least, .most, .has_commas? | }
         .ends := { parts, from |
             if(.most == 1) {
                 ends := .rule.ends(parts, from).reject(from)
@@ -753,11 +753,11 @@ css.extend {
                 next := []
                 now.each { p |
                     start := p
-                    if(.has_commas && (count > 0)) {
+                    if(.has_commas? && (count > 0)) {
                         if(parts.is_mark(p, ',')) {
                             start = p + 1
                         } else {
-                            if(is_noting) { note('a comma', parts.place(p)) }
+                            if(noting?) { note('a comma', parts.place(p)) }
                             start = Nil
                         }
                     }
@@ -791,9 +791,9 @@ css.extend {
 
             # Most of the time it's another function
             if(!.key.nil?) {
-                is_same := from < parts.size ? { p := parts.get(from); p.kind == 'function' ? { p.name == .key } ! False } ! False
-                if(!is_same) {
-                    if(is_noting) { note(word_for(.function) ++ '()', parts.place(from)) }
+                same? := from < parts.size ? { p := parts.get(from); p.kind == 'function' ? { p.name == .key } ! False } ! False
+                if(!same?) {
+                    if(noting?) { note(word_for(.function) ++ '()', parts.place(from)) }
                     return([])
                 }
             }
@@ -802,14 +802,14 @@ css.extend {
                 if(from < parts.size) {
                     if(check(parts.get(from))) {
                         p := parts.get(from)
-                        if(is_in_range(p, .range)) { return([from + 1]) }
+                        if(in_range?(p, .range)) { return([from + 1]) }
                     }
                 }
-                if(is_noting) { note((descriptions.at(name) ||| name) ++ say_range(.range), parts.place(from)) }
+                if(noting?) { note((descriptions.at(name) ||| name) ++ say_range(.range), parts.place(from)) }
                 return([])
             }
             rule := rule_of(name)
-            is_noting && (has(descriptions, name)) ? { .describe(rule, parts, from) } ! { rule.ends(parts, from) }
+            noting? && (has(descriptions, name)) ? { .describe(rule, parts, from) } ! { rule.ends(parts, from) }
         }
 
         # If it's wrong from the start, one name says it better than
@@ -847,16 +847,16 @@ css.extend {
     }
 
     # Only numbers that are written down have a value to compare
-    is_in_range := { part, range |
+    in_range? := { part, range |
         if(range.nil? || (part.value.nil?)) { return(True) }
         ends := ranges.at(range)
         if(ends.nil?) {
             ends = (range % ',').map { e | if(!e.endsWith('∞')) { e.replace('s', '').toNumber } }
             ranges.set!(range, ends)
         }
-        is_low := ends.at(0).nil? ? False ! { part.value < ends.at(0) }
-        is_high := ends.at(1).nil? ? False ! { part.value > ends.at(1) }
-        is_low || is_high .>not?
+        low? := ends.at(0).nil? ? False ! { part.value < ends.at(0) }
+        high? := ends.at(1).nil? ? False ! { part.value > ends.at(1) }
+        low? || high? .>not?
     }
     ranges := Map.new
 
@@ -864,26 +864,26 @@ css.extend {
     simple := Map.new
     is_kind := { part, kind | (part.kind == 'word' ? Nil ! { kind_of_number(part) }) == kind }
     is_zero := { part | part.kind == 'number' ? { part.value == 0 } ! False }
-    is_one_of := { part, kinds |
+    one_of? := { part, kinds |
         if(part.kind == 'word' || (part.kind == 'string') || (part.kind == 'mark')) { return(False) }
         if(part.name == 'env') { return(True) }
         kind := kind_of_number(part)
         kind.nil? ? False ! { kinds.has?(kind) }
     }
-    ['number', 'percentage', 'angle', 'time', 'resolution', 'flex'].each { name | simple.set!(name, { p | is_one_of(p, [name]) }) }
-    simple.set!('length', { p | is_zero(p) || (is_one_of(p, ['length'])) })
+    ['number', 'percentage', 'angle', 'time', 'resolution', 'flex'].each { name | simple.set!(name, { p | one_of?(p, [name]) }) }
+    simple.set!('length', { p | is_zero(p) || (one_of?(p, ['length'])) })
     simple.set!('zero', @is_zero)
-    simple.set!('length-percentage', { p | is_zero(p) || (is_one_of(p, ['length', 'percentage', 'length-percentage'])) })
-    simple.set!('angle-percentage', { p | is_one_of(p, ['angle', 'percentage', 'angle-percentage']) })
+    simple.set!('length-percentage', { p | is_zero(p) || (one_of?(p, ['length', 'percentage', 'length-percentage'])) })
+    simple.set!('angle-percentage', { p | one_of?(p, ['angle', 'percentage', 'angle-percentage']) })
     simple.set!('x', simple.at('number'))
     simple.set!('y', simple.at('number'))
-    simple.set!('integer', { p | is_one_of(p, ['number']) ? { p.value.nil? ? True ! { p.text.find('.', 0).nil? } } ! False })
+    simple.set!('integer', { p | one_of?(p, ['number']) ? { p.value.nil? ? True ! { p.text.find('.', 0).nil? } } ! False })
     simple.set!('string', { p | p.kind == 'string' })
     simple.set!('url', { p | p.kind == 'function' ? { p.name == 'url' } ! False })
     simple.set!('custom-ident', { p | p.kind == 'word' ? { has(everywhere, p.text.lc) || (p.text.lc == 'default') .>not? } ! False })
     simple.set!('grid-name', { p |
-        is_name := simple.at('custom-ident')
-        is_name(p) ? { ['auto', 'span'].has?(p.text.lc).not? } ! False
+        name? := simple.at('custom-ident')
+        name?(p) ? { ['auto', 'span'].has?(p.text.lc).not? } ! False
     })
     simple.set!('dashed-ident', { p | p.kind == 'word' ? { p.text.startsWith('--') } ! False })
     simple.set!('declaration-value', { p | True })
@@ -952,7 +952,7 @@ css.extend {
         }
         repeated := { |
             rule := single()
-            has_commas := False
+            has_commas? := False
             loop {
                 if(place >= pieces.size) { break }
                 mark := pieces.at(place)
@@ -966,10 +966,10 @@ css.extend {
                 } else if(mark == '!') {
                     rule = NotEmpty.new(rule)
                 } else if(mark == '#') {
-                    if(next_one.startsWith('{')) { has_commas = True } else { rule = Repeated.new(rule, 1, -1, True) }
+                    if(next_one.startsWith('{')) { has_commas? = True } else { rule = Repeated.new(rule, 1, -1, True) }
                 } else if(mark.startsWith('{')) {
                     counts := (mark.at(1, mark.size - 2) % ',').map { n | n.size == 0 ? -1 ! { n.toInteger } }
-                    rule = Repeated.new(rule, counts.at(0), counts.last, has_commas)
+                    rule = Repeated.new(rule, counts.at(0), counts.last, has_commas?)
                 } else {
                     break
                 }
@@ -1045,7 +1045,7 @@ css.extend {
         problem
     }
     look_for_problem := { name, rule_name, text |
-        rescue { e : Problem | is_noting = False; name ++ ' ' ++ e.message }
+        rescue { e : Problem | noting? = False; name ++ ' ' ++ e.message }
         text = text.trim
         if(text.lc.endsWith('!important')) { text = text.at(0, text.size - 10).trim }
         if(text.size == 0) { return(name ++ ' cannot be empty') }
@@ -1062,13 +1062,13 @@ css.extend {
         if(ends.has?(parts.size)) { return(Nil) }
 
         # Once more, to find out why
-        is_noting = True
+        noting? = True
         last_place = -1
         expected = []
         expected_words = []
         similar_words = []
         rule.ends(parts, 0)
-        is_noting = False
+        noting? = False
 
         # All of it can be fine up to something that's too much
         ends.each { e | if(parts.place(e) > last_place) {
@@ -1094,9 +1094,9 @@ css.extend {
         if(!similar.nil?) { return(message ++ '. Did you mean ' ++ similar ++ '?') }
 
         # The most common one of all
-        is_number := part.nil? ? False ! { part.kind == 'number' }
+        number? := part.nil? ? False ! { part.kind == 'number' }
         lengths := expected.keep { e | e.startsWith('a length') }
-        if(is_number && (lengths.size > 0) && (expected.any? { e | e.startsWith('a number') } .not?)) {
+        if(number? && (lengths.size > 0) && (expected.any? { e | e.startsWith('a number') } .not?)) {
             if(part.value != 0) { return(message ++ ' without a unit. Use ' ++ part.text ++ '.px or another one') }
         }
         choices := expected ++ expected_words.sort
@@ -1209,8 +1209,8 @@ css.extend {
         if(value.is?(String) || (value.is?(Number))) { return(value.toString) }
         if(value.is?(List)) {
             if(value.size == 0) { fail(name ++ ' cannot be an empty list') }
-            has_lists := value.any? { v | v.is?(List) }
-            return(value.map { v | to_text(name, v) } .join(has_lists ? ', ' ! ' '))
+            has_lists? := value.any? { v | v.is?(List) }
+            return(value.map { v | to_text(name, v) } .join(has_lists? ? ', ' ! ' '))
         }
         fail(name ++ ' cannot be ' ++ (value.nil? ? 'Nil' ! { value.is?(Boolean) || (value.is?(Function)) ? { value.toString } ! { 'a ' ++ value._CLASS } }))
     }
@@ -1273,7 +1273,7 @@ css.extend {
             .element := Nil
 
             # Only for properties, like the style attribute
-            .is_bare := False
+            .bare? := False
         }
         .copy := { |
             other := Block.new(.mark, .wrap)
@@ -1354,8 +1354,8 @@ css.extend {
             # Which number it is only matters for the range
             key := unit.nil? ? Nil ! { name ++ ' ' ++ unit ++ (value.amount < 0 ? '-' ! { value.amount == 0 ? '0' ! '+' }) }
             if(unit.nil?) { text = to_text(word, value) } else { text = value.text }
-            is_known := key.nil? ? False ! { memory.knows(key) }
-            if(!is_known) {
+            known? := key.nil? ? False ! { memory.knows(key) }
+            if(!known?) {
                 problem := find_problem(word, "'" ++ name ++ "'", text)
                 if(!problem.nil?) { fail(problem) }
                 if(!key.nil?) { memory.remember(key) }
@@ -1395,7 +1395,7 @@ css.extend {
             if(!body.is?(Function)) {
                 fail(word ++ ' needs a block. If it should be a variable, it needs another name here')
             }
-            if(here.is_bare) { fail('Cannot use ' ++ word ++ ' here, since this is only about the element itself') }
+            if(here.bare?) { fail('Cannot use ' ++ word ++ ' here, since this is only about the element itself') }
             is_element := mark.nil? ? False ! { mark.startsWith('&::') }
 
             # Browsers drop these without a word, except for this one
@@ -1457,7 +1457,7 @@ css.extend {
                 if(!(style.is?(Value) && (style._retrieve('block').nil?.not?))) {
                     fail('add needs a style, not ' ++ style.toCode)
                 }
-                if(here.is_bare && (style.block.inner.size > 0)) {
+                if(here.bare? && (style.block.inner.size > 0)) {
                     fail('Cannot add a style with parts such as hover here, since this is only about the element itself')
                 }
                 merge(here, style.block)
@@ -1481,8 +1481,8 @@ css.extend {
             SCOPE
         }
         screen_size := { word, size |
-            is_length := size.is?(Length) ? { unit_of(size).nil?.not? } ! False
-            is_length ? { size.text } ! { fail(word ++ ' needs a size such as 600.px, not ' ++ size.toCode) }
+            length? := size.is?(Length) ? { unit_of(size).nil?.not? } ! False
+            length? ? { size.text } ! { fail(word ++ ' needs a size such as 600.px, not ' ++ size.toCode) }
         }
         merge := { into, from |
             from.names.each { n |
@@ -1503,7 +1503,7 @@ css.extend {
         words := make_words()
         .words := { | words }
         mirror := Mirror.of(words)
-        is_word := { word | mirror.get(word).nil?.not? }
+        word? := { word | mirror.get(word).nil?.not? }
         kind_of_function.keys.each { name |
             word := word_for(name)
             mirror.define(word, { args... |
@@ -1537,7 +1537,7 @@ css.extend {
         # the same name around the style
         property_rules.keys.each { name |
             word := word_for(name)
-            if(!is_word(word)) {
+            if(!word?(word)) {
                 mirror.define(word, { | variable(Mirror.of(SCOPE).caller, word) { | fail(word ++ ' is a property here, so it can only be set, such as ' ++ word ++ " = 'inherit'. If it should be a variable, it needs another name here") } })
             }
         }
@@ -1588,7 +1588,7 @@ css.extend {
         # depends on data
         .inline := { body : Function |
             block := Block.new(Nil, Nil)
-            block.is_bare = True
+            block.bare? = True
             fill(block, among(body)).declarations
         }
 
@@ -1599,7 +1599,7 @@ css.extend {
                 if(block.inner.any? { b | b.mark == mark }) { fail(word ++ ' is given twice') }
                 inner := Block.new(mark, Nil)
                 block.inner.push!(inner)
-                inner.is_bare = True
+                inner.bare? = True
                 fill(inner, among(body))
                 Nil
             }
@@ -1607,8 +1607,8 @@ css.extend {
                 from := { body | step('from', '0%', body) }
                 to := { body | step('to', '100%', body) }
                 at := { when, body |
-                    is_percentage := when.is?(Percentage) ? { unit_of(when).nil?.not? } ! False
-                    if(!is_percentage) { fail('at needs a percentage such as 50.percent, not ' ++ when.toCode) }
+                    percentage? := when.is?(Percentage) ? { unit_of(when).nil?.not? } ! False
+                    if(!percentage?) { fail('at needs a percentage such as 50.percent, not ' ++ when.toCode) }
                     step('at', when.text, body)
                 }
                 SCOPE

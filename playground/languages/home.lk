@@ -27,10 +27,10 @@ language := { host |
     changed_at := -3
     pass := { |
         cold := outside_at(hour_now())
-        is_open := hour_now() < room.window_until
-        moments.push!([room.inside, cold, is_heating, room.is_home, is_open])
+        open? := hour_now() < room.window_until
+        moments.push!([room.inside, cold, is_heating, room.is_home, open?])
         costs.push!(costs.last + (is_heating ? 0.12 ! 0))
-        room.inside += (is_heating ? 0.75 ! 0) - ((room.inside - cold) * (is_open ? 0.04 ! 0.012))
+        room.inside += (is_heating ? 0.75 ! 0) - ((room.inside - cold) * (open? ? 0.04 ! 0.012))
     }
 
     # Tells where something stays the same, as [value, from, until]
@@ -122,7 +122,7 @@ language := { host |
 
     # One drawing has the whole day, so the ones before it aren't needed
     host.after { |
-        if(Drawing.is_last) {
+        if(Drawing.last?) {
             if(room.nil? || (outdoors.size < 2)) { raise('The home needs house and outside') }
             if(moments.size == 0) { pass() }
             last := moments.size - 1

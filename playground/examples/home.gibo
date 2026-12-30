@@ -14,9 +14,9 @@ code
     outside(1, -1, -2, 3, 8, 9, 5, 3, 1)
     
     heat_when {
-      is_night := hour < (up - early) || (hour >= bed)
+      night? := hour < (up - early) || (hour >= bed)
       by_day := room.is_home ? warm ! away
-      room.inside < (is_night ? night ! by_day)
+      room.inside < (night? ? night ! by_day)
     }
     
     # What can happen
@@ -25,8 +25,8 @@ code
     on('Open a window') { open_window(1) }
     
     never('Cold at home') {
-      is_up := hour > up && (hour < bed)
-      is_up && room.is_home && (room.inside < 19)
+      up? := hour > up && (hour < bed)
+      up? && room.is_home && (room.inside < 19)
     }
     never('More than $4.60 a day') { cost > 4.6 }
 start 0

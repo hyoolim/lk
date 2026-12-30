@@ -132,17 +132,17 @@ Language.extend {
                 at := 0
                 while(at < words.size ? { ['needs', 'not'].has?(words.at(at)).not? } ! False) { at += 1 }
                 names := at == 0 ? [] ! { words.limit(at) }
-                is_ban := words.at(at) == 'not'
-                rest := words.offset(at < words.size ? { at + (is_ban ? 2 ! 1) } ! at)
-                is_fine := rest.size > 0 && (is_ban.not? || (names.size > 0 && (words.at(at + 1) == 'with')))
-                if(!is_fine) {
+                ban? := words.at(at) == 'not'
+                rest := words.offset(at < words.size ? { at + (ban? ? 2 ! 1) } ! at)
+                fine? := rest.size > 0 && (ban?.not? || (names.size > 0 && (words.at(at + 1) == 'with')))
+                if(!fine?) {
                     raise("Cannot read the rule '" ++ part.trim ++ "'. It can be 'needs a or b', 'a needs b' or 'a not with b'")
                 }
-                Condition.new(names, is_ban, rest.reject('or'), hint)
+                Condition.new(names, ban?, rest.reject('or'), hint)
             }
         }
         Condition := Object.with {
-            .init! := { .names, .is_ban, .others, .hint | .is_always := .names.size == 0 }
+            .init! := { .names, .ban?, .others, .hint | .always? := .names.size == 0 }
         }
 
         # Gives the first thing that's wrong, or Nil. The map has a value
@@ -151,11 +151,11 @@ Language.extend {
             conditions.each { c |
                 others := c.others
                 has_other := others.size == 1 ? { has(values, others.at(0)) } ! { others.any? { o | has(values, o) } }
-                if(c.is_always) {
+                if(c.always?) {
                     if(!has_other) { return(tag ++ ' needs ' ++ join_all(c.others, 'or') ++ c.hint) }
-                } else if(has_other == c.is_ban) {
+                } else if(has_other == c.ban?) {
                     c.names.each { n | if(has(values, n)) {
-                        return(if(c.is_ban) {
+                        return(if(c.ban?) {
                             tag ++ ' can have either ' ++ n ++ ' or ' ++ c.others.find { o | has(values, o) } ++ ', not both' ++ c.hint
                         } else {
                             n ++ ' of ' ++ tag ++ ' needs ' ++ join_all(c.others, 'or') ++ c.hint
@@ -189,16 +189,16 @@ Language.extend {
         problem ++ or_similar(value, choices_of(setting.kind))
     }
     # Types such as String? and what one_of and list_of make
-    is_limit := { kind | kind._retrieve('_base').nil?.not? }
+    limit? := { kind | kind._retrieve('_base').nil?.not? }
     choices_of := { kind |
-        if(!is_limit(kind)) { return([]) }
+        if(!limit?(kind)) { return([]) }
         kind._base.nil? ? { kind.values.keep { v | v.is?(String) } } ! { choices_of(kind._base) }
     }
 
     # Which word a type is about the name of, or Nil. It can be anywhere
     # in it, such as in list_of(name_of(server)).
     target_of := { kind |
-        if(!is_limit(kind)) { return(Nil) }
+        if(!limit?(kind)) { return(Nil) }
         if(kind._retrieve('names').nil?) {
             inside := kind._base ||| kind._item
             if(!inside.nil?) { target_of(inside) }
@@ -231,7 +231,7 @@ Language.extend {
     Word := Object.with {
         .init! := { .base, .blocks, .line |
             .tag := Nil
-            .is_ready := False
+            .ready? := False
             .args := []
             .settings := Map.new
             .amounts := []
@@ -255,9 +255,9 @@ Language.extend {
             .unique = other.unique.clone
             .checks = other.checks.clone
         }
-        .has_block := { | .takes.size > 0 || (.settings.size > .args.size) }
-        .usage := { | .args.size == 0 ? { .tag ++ (.has_block ? ' { ... }' ! '') } ! { .tag ++ '(' ++ .args.join(', ') ++ ')' } }
-        ._add_condition := { settings, is_ban, others |
+        .has_block? := { | .takes.size > 0 || (.settings.size > .args.size) }
+        .usage := { | .args.size == 0 ? { .tag ++ (.has_block? ? ' { ... }' ! '') } ! { .tag ++ '(' ++ .args.join(', ') ++ ')' } }
+        ._add_condition := { settings, ban?, others |
             hint := ''
             if(others.size > 1) {
                 if(others.last.is?(String)) {
@@ -267,7 +267,7 @@ Language.extend {
             }
             if(others.size == 0) { fail('A rule needs a setting that it is about') }
             others.each { o | check_setting(SELF, o) }
-            .conditions.push!(Condition.new(settings.map { s | s.name }, is_ban, others.map { o | o.name }, hint))
+            .conditions.push!(Condition.new(settings.map { s | s.name }, ban?, others.map { o | o.name }, hint))
             Nil
         }
         .toString := { | 'the word' ++ (.tag.nil? ? '' ! { ' ' ++ .tag }) }
@@ -442,8 +442,8 @@ Language.extend {
         }
         if(all.size == 0) { fail('A language needs at least one word, such as menu := word { ... }') }
         fill_word := { word |
-            if(word.is_ready) { return(Nil) }
-            word.is_ready = True
+            if(word.ready?) { return(Nil) }
+            word.ready? = True
             if(!word.base.nil?) { fill_word(word.base); word.take_from(word.base) }
             current = word
             word.blocks.each { b | read_word(word, b) }
@@ -476,8 +476,8 @@ Language.extend {
             if(!sample._retrieve(name).nil?) {
                 fail(name ++ ' cannot be the name of a setting, since everything in a tree already has it')
             }
-            is_optional := is_limit(kind) ? { kind._base.nil?.not? } ! False
-            setting := Setting.new(word, name.clone, kind, is_needed && is_optional.not?, Nil)
+            optional? := limit?(kind) ? { kind._base.nil?.not? } ! False
+            setting := Setting.new(word, name.clone, kind, is_needed && optional?.not?, Nil)
             defaults.each { d | if(!d.nil?) {
                 problem := find_problem(setting, word.tag, d)
                 if(problem.nil?) { setting.default = d; setting.is_needed = False } else { fail(problem) }
@@ -501,13 +501,13 @@ Language.extend {
         }
         declared_names = Map.new
         run(Mirror.move_with(Mirror.body(block), settings))
-        is_after_optional := False
+        after_optional? := False
         word.args.each { a |
             is_needed := word.settings.at(a).is_needed
-            if(is_needed && is_after_optional) {
+            if(is_needed && after_optional?) {
                 fail(a ++ ' of ' ++ word.tag ++ ' has to come before what can be left out')
             }
-            is_after_optional = is_needed.not?
+            after_optional? = is_needed.not?
         }
     }
     # A new language, which can start with everything that another one has.
@@ -584,7 +584,7 @@ Language.extend {
             parent := here
             if(!parent._opening.nil?) { fail('Cannot leave ' ++ parent._opening ++ ' with return') }
             blocks := []
-            if(word.has_block && (args.size > 0)) {
+            if(word.has_block? && (args.size > 0)) {
                 if(args.last.is?(Function)) {
                     blocks = [args.last]
                     args = args.limit(args.size - 1)

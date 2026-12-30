@@ -42,7 +42,7 @@ PastPlan := type {
     trying : Integer? = Nil
 
     # Whether the recording got to its end, which is drawn too
-    has_end : Boolean = False
+    has_end? : Boolean = False
 }
 Past.extend {
 
@@ -75,7 +75,7 @@ Past.extend {
         Past.new(origin, PastPlan {
             code = recording.code, known = steps.size - 1, stop = steps.size - 1
             until = last.kind == 'end' ? { last.time } ! Nil
-            has_end = last.kind == 'end'
+            has_end? = last.kind == 'end'
         })
     }
 
@@ -87,7 +87,7 @@ Past.extend {
     }
     .plan_up_to := { plan, count, time, is_before |
         plan.with {
-            known = count; stop = count; until = time; is_before = is_before; has_end = False; trying = Nil
+            known = count; stop = count; until = time; is_before = is_before; has_end? = False; trying = Nil
             edits = plan.edits.size == 0 ? { plan.edits } ! { plan.edits.keep { e | e.at(0) <= count } }
             added = plan.added.size == 0 ? { plan.added } ! { plan.added.keep { a | a.at(0) <= count } }
         }
@@ -154,7 +154,7 @@ Past.extend {
             if(!count.between?(0, plan.stop)) {
                 raise('There are ' ++ plan.stop.toString ++ ' steps, so there is no step ' ++ count.toString)
             }
-            make(plan.with { stop = count; until = Nil; is_before = False; has_end = False; edits = plan.edits.keep { e | e.at(0) <= count } })
+            make(plan.with { stop = count; until = Nil; is_before = False; has_end? = False; edits = plan.edits.keep { e | e.at(0) <= count } })
         }
         result.as_of := { time : Number | make(Past.plan_as_of(source, plan, time)) }
 
@@ -260,7 +260,7 @@ Past.extend {
             plan.edits.each { e | if(e.at(0) == i) { result.apply(e) } }
             if(i < number && (i <= plan.stop)) {
                 s := steps.at(i)
-                if(s.kind == 'code' && (result.is_fixed.not?) && (s.is_skipped.not?) && (plan.skipped.has?(i).not?)) {
+                if(s.kind == 'code' && (result.is_fixed.not?) && (s.skipped?.not?) && (plan.skipped.has?(i).not?)) {
                     result.code = Replay.whole_lines(s.block)
                 }
             }
@@ -311,7 +311,7 @@ Past.extend {
         # Starts the program without any clicks, to know its variables
         before := .code_at(source, plan, number)
         start := plan.with {
-            known = 0; stop = 0; until = Nil; is_before = False; has_end = False; edits = []; added = []; skipped = []
+            known = 0; stop = 0; until = Nil; is_before = False; has_end? = False; edits = []; added = []; skipped = []
             code = before.code; values = before.values; actions = before.actions
         }
         first := .outcome(source, start)
@@ -414,7 +414,7 @@ Past.extend {
     }
     .check_click := { source, plan, number, kind, name |
         done := .outcome(source, plan.with {
-            stop = number - 1; until = Nil; has_end = False; is_before = False; edits = plan.edits.keep { e | e.at(0) < number }
+            stop = number - 1; until = Nil; has_end? = False; is_before = False; edits = plan.edits.keep { e | e.at(0) < number }
         })
         of := { names, actions | SCOPE }
         known := of(done.clicks, done.doers)
@@ -435,7 +435,7 @@ Past.extend {
             }
         }
         skipped := plan.skipped.map { n | n }
-        found := False
+        found? := False
         steps := .carried_steps(source, plan)
         before := .steps(source, plan)
         if(plan.stop != 0) {
@@ -444,18 +444,18 @@ Past.extend {
                 if(which.is?(Number) && (i == which) && (s.kind == 'reply')) {
                     raise('Step ' ++ i.toString ++ ' is an Answer, so it cannot be left out by itself. Leave out the step that asked for it')
                 }
-                fits := if(which.is?(Number)) {
+                fits? := if(which.is?(Number)) {
                     i == which && (s.kind != 'reply')
                 } else {
                     Replay.named?(s, name) || (Replay.named?(before.at(i), name))
                 }
-                if(fits) {
-                    found = True
+                if(fits?) {
+                    found? = True
                     if(!skipped.has?(i)) { skipped.push!(i) }
                 }
             }
         }
-        if(!found) {
+        if(!found?) {
             raise('There was no ' ++ (which.is?(Number) ? 'step ' ! { which.is?(String) ? 'click ' ! '' }) ++ name.toCode.replace("'", which.is?(String) ? "'" ! ''))
         }
         plan.with { skipped = skipped.sort }
@@ -471,7 +471,7 @@ Past.extend {
         while(count < plan.stop ? { steps.at(count + 1).time <= time } ! False) { count += 1 }
         plan.with {
             stop = count; until = time; is_before = plan.is_before && (time == end)
-            has_end = plan.has_end && (time == end)
+            has_end? = plan.has_end? && (time == end)
             edits = plan.edits.keep { e | e.at(0) <= count || (time == end) }
         }
     }
@@ -482,7 +482,7 @@ Past.extend {
         edits := plan.edits.map { e | [e.at(0).toString, list(e.at(2)), list(e.at(3)), e.at(1).nil? ? '' ! { e.at(1).size.toString ++ ':' ++ e.at(1) }].join(' / ') }
         [
             edits.join(' // '), plan.added.map { a | a.at(0).toString ++ ':' ++ a.at(3) } .>join(' // '), plan.is_fixed
-            plan.known, plan.stop, plan.until.nil? ? 'none' ! { plan.until }, plan.is_before, plan.has_end
+            plan.known, plan.stop, plan.until.nil? ? 'none' ! { plan.until }, plan.is_before, plan.has_end?
             plan.trying.nil? ? 'none' ! { plan.trying }
             plan.skipped.map { n | n.toString } .>join(','), list(plan.values), list(plan.actions)
             plan.suppose.size == 0 ? '' ! { plan.suppose.at(0).at(1) }, plan.code
@@ -625,21 +625,21 @@ Past.extend {
                 extra := plan.added.size == 0 ? Nil ! { plan.added.find { a | a.at(0) == i } }
                 do_part(i, 'timers') { | session.wait(s.time); edit(i) }
                 do_part(i, 'step') { |
-                    is_skipped := plan.skipped.has?(i)
+                    skipped? := plan.skipped.has?(i)
                     now_is := [s]
 
                     # What a step that's left out would be only matters for its name
-                    problem := is_skipped ? { Replay.attempt { now_is.set!(0, session.carry(s, recorded)) } } ! { now_is.set!(0, session.carry(s, recorded)); Nil }
+                    problem := skipped? ? { Replay.attempt { now_is.set!(0, session.carry(s, recorded)) } } ! { now_is.set!(0, session.carry(s, recorded)); Nil }
                     if(s.kind == 'code') { recorded = Replay.whole_lines(s.block) }
-                    was_dropped := s.is_skipped && (s.kind != 'code') && (s.refused.nil?)
-                    is_left_out := now_is.at(0).nil? || was_dropped
-                    if(!is_left_out) { if(!(now_is.at(0) ~= s)) { s = now_is.at(0); carried.push!([i, s]) } }
-                    is_gone := is_left_out ? False ! { s.kind == 'click' ? { session.knows?(s.name) .>not? } ! { s.kind == 'do' ? { session.knows_action?(s.name) .>not? } ! False } }
-                    if(is_gone) { missed.push!(i) }
+                    was_dropped? := s.skipped? && (s.kind != 'code') && (s.refused.nil?)
+                    left_out? := now_is.at(0).nil? || was_dropped?
+                    if(!left_out?) { if(!(now_is.at(0) ~= s)) { s = now_is.at(0); carried.push!([i, s]) } }
+                    gone? := left_out? ? False ! { s.kind == 'click' ? { session.knows?(s.name) .>not? } ! { s.kind == 'do' ? { session.knows_action?(s.name) .>not? } ! False } }
+                    if(gone?) { missed.push!(i) }
 
                     # What was refused may be fine with this code
-                    is_refused := is_gone || is_left_out || is_skipped || (s.refused.nil?) || (plan.trying == i) ? False ! { Past.refused_at?(source, plan, i) }
-                    if(is_gone || is_left_out || is_skipped || is_refused || (s.kind == 'code' && (now.is_fixed || s.is_skipped))) {
+                    refused? := gone? || left_out? || skipped? || (s.refused.nil?) || (plan.trying == i) ? False ! { Past.refused_at?(source, plan, i) }
+                    if(gone? || left_out? || skipped? || refused? || (s.kind == 'code' && (now.is_fixed || s.skipped?))) {
                         session.skip(s, extra.nil?)
                     } else if(extra.nil?) {
                         session.step(s)
@@ -654,7 +654,7 @@ Past.extend {
                 do_part(plan.stop + 1, 'timers') { |
                     if(!plan.until.nil?) { session.wait(plan.until, plan.is_before) }
                     edit(plan.stop + 1)
-                    if(plan.has_end || (plan.edits.any? { e | e.at(0) > plan.stop })) { session.draw }
+                    if(plan.has_end? || (plan.edits.any? { e | e.at(0) > plan.stop })) { session.draw }
                 }
             }
         }
@@ -676,7 +676,7 @@ Past.extend {
     # up to there run apart from everything else to find out
     .refused_at? := { source, plan, i |
         done := .outcome(source, plan.with {
-            stop = i; until = Nil; is_before = False; has_end = False; trying = i; edits = plan.edits.keep { e | e.at(0) <= i }
+            stop = i; until = Nil; is_before = False; has_end? = False; trying = i; edits = plan.edits.keep { e | e.at(0) <= i }
         })
         done.error.nil? && (done.broken.any? { b | b.step == i && (b.how == 'step') })
     }
@@ -685,7 +685,7 @@ Past.extend {
     # The rules that broke, with words for where that was
     .broken := { source, plan, done |
         result := done.broken.map { b | Past.broken_rule(b.rule, b.step, b.time, Past.where(source, plan, b.step, b.how)) }
-        if(plan.has_end && (.problem(source, plan, done).nil?)) {
+        if(plan.has_end? && (.problem(source, plan, done).nil?)) {
             done.pending.each { n | result.push!(Past.broken_rule(n, plan.stop + 1, plan.until, Nil)) }
         }
         result
@@ -772,8 +772,8 @@ Past.extend {
         if(!done.error.nil?) {
             .stopped_text(source, plan, done)
         } else {
-            is_last := done.step == plan.stop && (done.part == 'step') && (plan.until.nil?) || (done.step > plan.stop)
-            if(!(done.gap.nil? || is_last)) {
+            last? := done.step == plan.stop && (done.part == 'step') && (plan.until.nil?) || (done.step > plan.stop)
+            if(!(done.gap.nil? || last?)) {
                 'After ' ++ .where(source, plan, done.step, done.part) ++ ' nobody knows, since it asks for ' ++ Web.request_line(done.gap) ++
                     ', and there is no saved reply for that'
             }
@@ -894,15 +894,15 @@ Past.extend {
     .compare := { source, plan, other_source, other_plan |
         added := { p | p.added.keep { a | a.at(0) <= p.stop } .>size }
         count := plan.stop - added(plan)
-        same_steps := count == (other_plan.stop - added(other_plan))
-        if(same_steps && (source ~= other_source .>not?)) {
+        same_steps? := count == (other_plan.stop - added(other_plan))
+        if(same_steps? && (source ~= other_source .>not?)) {
             0.to(count).each { i |
                 if(Replay.step_text(source.steps.at(i)) != Replay.step_text(other_source.steps.at(i))) {
-                    same_steps = False
+                    same_steps? = False
                 }
             }
         }
-        if(!same_steps) { raise('These two do not have the same steps, so there is nothing to compare them by') }
+        if(!same_steps?) { raise('These two do not have the same steps, so there is nothing to compare them by') }
         .compare_traces(source, plan, .trace(source, plan), other_source, other_plan, .trace(other_source, other_plan))
     }
     .compare_traces := { source, plan, mine, other_source, other_plan, theirs |
@@ -974,8 +974,8 @@ Past.extend {
                 m.names.each { n |
                     if(!(m.get(n).is?(Function) || (Past.type?(m.get(n))))) {
                         before := last.at(n)
-                        is_same := before.nil? ? False ! { before.text == Past.show(m.get(n)) }
-                        if(!is_same) { before = Past.seen(m.get(n)) }
+                        same? := before.nil? ? False ! { before.text == Past.show(m.get(n)) }
+                        if(!same?) { before = Past.seen(m.get(n)) }
                         values.set!(n, before)
                     }
                 }
@@ -1066,8 +1066,8 @@ Past.extend {
         now := mine.at(i)
         other := theirs.at(j)
         changes := []
-        is_other := { name | b := other.values.at(name); b.nil? ? False ! { b.text != now.values.at(name).text } }
-        now.values.keys.keep { name | is_other(name) } .sort.each { name |
+        other? := { name | b := other.values.at(name); b.nil? ? False ! { b.text != now.values.at(name).text } }
+        now.values.keys.keep { name | other?(name) } .sort.each { name |
             a := now.values.at(name)
             b := other.values.at(name)
 
@@ -1081,8 +1081,8 @@ Past.extend {
             }
         }
         if(!(changes.size == 0 && (now.printed == other.printed))) {
-            is_change := now.part == 'timers' && (plan.edits.any? { e | e.at(0) == now.step } || (given.any? { g | g.at(0) == now.id }))
-            Past.step_difference(now.step, Past.where(source, plan, now.step, is_change ? 'change' ! { now.part }), changes, now.printed, other.printed)
+            change? := now.part == 'timers' && (plan.edits.any? { e | e.at(0) == now.step } || (given.any? { g | g.at(0) == now.id }))
+            Past.step_difference(now.step, Past.where(source, plan, now.step, change? ? 'change' ! { now.part }), changes, now.printed, other.printed)
         }
     }
     .change := { name, now, before |

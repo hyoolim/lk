@@ -49,12 +49,12 @@ Web.extend {
         parts := host % ':'
         name := parts.at(0)
         port := parts.size == 2 ? { parts.at(1) } ! ''
-        is_plain := name.size > 0 && (Web.only?(name, 'a-z0-9.-')) && (parts.size <= 2) &&
+        plain? := name.size > 0 && (Web.only?(name, 'a-z0-9.-')) && (parts.size <= 2) &&
             (parts.size == 1 || (port.size.between?(1, 5) && (Web.only?(port, '0-9'))))
-        if(!(is_plain && (Web.only?(url, '!-[]-~')))) { raise("Cannot read the address '" ++ url ++ "'") }
+        if(!(plain? && (Web.only?(url, '!-[]-~')))) { raise("Cannot read the address '" ++ url ++ "'") }
         scheme := lower.at(0, start)
-        is_usual := port == (start == 8 ? '443' ! '80')
-        scheme ++ (is_usual ? { name } ! { host })
+        usual? := port == (start == 8 ? '443' ! '80')
+        scheme ++ (usual? ? { name } ! { host })
     }
     .only? := { text, allowed | text.size == 0 ? True ! { allowed.toCharacterSet.has?(text) } }
 
@@ -278,9 +278,9 @@ Web.extend {
         fill := { request |
             check_secrets(request, Web.site(request.url))
             put := { text | held.each { s | text = text.replace(mark(s), s.value) }; text }
-            is_json := { r | r.headers.any? { h | h.at(0).lc == 'content-type' && (h.at(1).lc.find('json', 0).nil? .>not?) } }
+            json? := { r | r.headers.any? { h | h.at(0).lc == 'content-type' && (h.at(1).lc.find('json', 0).nil? .>not?) } }
             put_body := { r |
-                if(!is_json(r)) {
+                if(!json?(r)) {
                     put(r.body)
                 } else {
                     text := r.body
@@ -447,12 +447,12 @@ Web.extend {
             request := asked.request
             headers := request.headers
             if(site != Web.site(request.url)) { headers = headers.reject { h | Web.Private.has?(h.at(0).lc) } }
-            is_new := status == 303 && (request.method != 'HEAD') || (status < 303 && (request.method == 'POST'))
-            if(is_new) { headers = headers.reject { h | h.at(0).lc.startsWith('content-') } }
+            new? := status == 303 && (request.method != 'HEAD') || (status < 303 && (request.method == 'POST'))
+            if(new?) { headers = headers.reject { h | h.at(0).lc.startsWith('content-') } }
             start(asked.number, Web.Request {
                 url = url, headers = headers
-                method = is_new ? 'GET' ! { request.method }
-                body = is_new ? '' ! { request.body }
+                method = new? ? 'GET' ! { request.method }
+                body = new? ? '' ! { request.body }
                 expects = request.expects
             }, asked.redirects + 1)
             Nil

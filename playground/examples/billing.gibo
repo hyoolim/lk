@@ -25,12 +25,12 @@ code
     }
     
     on(Buy) { b |
-      is_same := plan == b.plan
-      days := is_same ? { today - bills.last.day } ! 99
+      same? := plan == b.plan
+      days := same? ? { today - bills.last.day } ! 99
       if (days >= same_click) {
         # What's left of the old plan counts for the new
         left := paid_until - today
-        unused := is_same || (plan == '') ? 0 ! { price(plan) * left / 30 }
+        unused := same? || (plan == '') ? 0 ! { price(plan) * left / 30 }
         plan = b.plan
         bill(plan, price(plan) - unused)
         paid_until = today + 30

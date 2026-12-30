@@ -33,17 +33,17 @@ OldCode.extend {
     cannot_read := { | raise('This code cannot be read') }
 
     # Goes through the code one part at a time. After next, at is where that
-    # part ends, and is_line_over says whether a line ended in it
+    # part ends, and line_over? says whether a line ended in it
     .reader := { code, has_values |
         size := code.size
         at := 0
-        is_line_over := False
+        line_over? := False
         find := { what, from | code.find(what, from) ||| size }
-        is_in := { set, from | from < size ? { set.has?(code.at(from)) } ! False }
+        in? := { set, from | from < size ? { set.has?(code.at(from)) } ! False }
 
         # Goes to the end of a text in double quotes, or to the next value
         # in it. Returns whether there's one
-        go_to_value := { -> Boolean |
+        go_to_value! := { -> Boolean |
             ends := has_values ? double_with_values ! double
             loop {
                 at = find(ends, at)
@@ -71,11 +71,11 @@ OldCode.extend {
                 at = find(not_letter, at + 2)
             } else {
                 at = find(not_digit, at)
-                if(code.at(at) == 0c. && (is_in(first_digit, at + 1))) { at = find(not_digit, at + 1) }
+                if(code.at(at) == 0c. && (in?(first_digit, at + 1))) { at = find(not_digit, at + 1) }
                 if(code.at(at) == 0ce) {
                     from := at + 1
                     if(code.at(from) == 0c- || (code.at(from) == 0c+)) { from += 1 }
-                    if(is_in(first_digit, from)) { at = find(first_digit.negate, from) }
+                    if(in?(first_digit, from)) { at = find(first_digit.negate, from) }
                 }
             }
         }
@@ -85,14 +85,14 @@ OldCode.extend {
         next := { |
             c := code.at(at)
             from := at
-            is_line_over = False
+            line_over? = False
             if(!not_blank.has?(c)) {
                 at = find(not_blank, at)
-                is_line_over = new_line.has?(c) || (find(new_line, from) < at)
+                line_over? = new_line.has?(c) || (find(new_line, from) < at)
                 'space'
             } else if(first_letter.has?(c)) {
                 at = find(not_letter, at)
-                if(is_in(word_end, at)) { at += 1 }
+                if(in?(word_end, at)) { at += 1 }
                 if(code.at(at) == 0c. && (code.at(at, 3) == '...')) { at += 3 }
                 'value'
             } else if(c == 0c#) {
@@ -100,7 +100,7 @@ OldCode.extend {
                     go_past_comment()
                 } else {
                     at = find(new_line, at)
-                    is_line_over = True
+                    line_over? = True
                 }
                 'space'
             } else if(first_digit.has?(c)) {
@@ -118,7 +118,7 @@ OldCode.extend {
                 'value'
             } else if(c == 0c") {
                 at += 1
-                go_to_value() ? 'text' ! 'value'
+                go_to_value!() ? 'text' ! 'value'
             } else if(c == 0c`) {
                 at = find(name_end, at + 1)
                 'value'
@@ -206,8 +206,8 @@ OldCode.extend {
                 }
             }
         }
-        needs_value := True
-        is_after_block := False
+        needs_value? := True
+        after_block? := False
         last_end := 0
         loop {
             if(reader.at >= code.size) { break }
@@ -215,31 +215,31 @@ OldCode.extend {
             kind := reader.next
             if(kind.nil?) { break }
             if(kind == 'space') {
-                if(reader.is_line_over && (!needs_value)) { in.restart }
+                if(reader.line_over? && (!needs_value?)) { in.restart }
             } else {
                 sign := code.at(from)
-                if(sign == 0c( && is_after_block && (!needs_value) && (!in.start.nil?)) {
+                if(sign == 0c( && after_block? && (!needs_value?) && (!in.start.nil?)) {
                     change(from, 2, '.at', 0)
                 }
-                is_after_block = sign == 0c} && (!in.is_text)
+                after_block? = sign == 0c} && (!in.is_text)
                 if(kind == 'next') {
                     in.restart
-                    needs_value = True
+                    needs_value? = True
                 } else if(kind == 'close') {
                     if(outside.size == 0) { break }
-                    if(in.is_text ? { reader.go_to_value } ! False) {
+                    if(in.is_text ? { reader.go_to_value! } ! False) {
                         in.restart
-                        needs_value = True
+                        needs_value? = True
                     } else {
                         in = outside.pop!
-                        needs_value = False
+                        needs_value? = False
                         end_value()
                     }
                     last_end = reader.at
                 } else {
                     if(in.start.nil?) { in.start = from }
-                    was_needed := needs_value
-                    needs_value = False
+                    was_needed? := needs_value?
+                    needs_value? = False
                     if(kind == 'arrow') {
                         if(in.has_assign) {
                             change(in.start, 3, '(', 0)
@@ -247,23 +247,23 @@ OldCode.extend {
                             in.has_assign = False
                         }
                         change(from, 4, '.', 1)
-                        needs_value = True
+                        needs_value? = True
                     } else if(kind == 'sign') {
                         text := code.at(from, reader.at - from)
-                        if(was_needed && (text == '@')) {
+                        if(was_needed? && (text == '@')) {
                             change(from, 4, '', 1)
                             in.makes_list = True
                         } else if(text.endsWith(0c=) && (!compares.has?(text))) {
                             in.has_assign = True
                         }
-                        needs_value = True
+                        needs_value? = True
                     }
                     last_end = reader.at
                     if(kind == 'open' || (kind == 'text')) {
                         outside.push!(in)
                         in = nesting(kind == 'text')
-                        needs_value = True
-                    } else if(!needs_value) {
+                        needs_value? = True
+                    } else if(!needs_value?) {
                         end_value()
                     }
                 }

@@ -1,17 +1,17 @@
 Toggle := Object.with {
-    .init! := { startState : Boolean | .bool := startState }
-    .value := { | .bool }
-    .activate := { | .bool = .bool.not?; SELF }
+    .init! := { start? : Boolean | .on? := start? }
+    .value := { | .on? }
+    .activate := { | .on? = .on?.not?; SELF }
 }
 NthToggle := Toggle.with {
-    .init! := { startState : Boolean, maxCounter : Integer |
-        .bool := startState
+    .init! := { start? : Boolean, maxCounter : Integer |
+        .on? := start?
         .countMax := maxCounter
         .counter := 0
     }
     .activate := { |
         .counter = .counter + 1
-        .counter >= .countMax ? { .bool = .bool.not?; .counter = 0 }
+        .counter >= .countMax ? { .on? = .on?.not?; .counter = 0 }
         SELF
     }
 }

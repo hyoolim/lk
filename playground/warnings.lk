@@ -14,9 +14,9 @@ Global.Warnings := { folder |
     clean := { text | text.replace('\t', ' ').replace(Newline, ' ') }
     of := { path, program |
         words := folder ++ '/' ++ program
-        is_known := program.find('/', 0).nil? && (File.new(words).exists?)
+        known? := program.find('/', 0).nil? && (File.new(words).exists?)
         Replay.attempt {
-            if(is_known) {
+            if(known?) {
                 Check.program(path, Replay.read_file(path), words, []).each { m |
                     if(m.file == path) { writeLine('warning\t', m.line, '\t', clean(m.text)) }
                 }

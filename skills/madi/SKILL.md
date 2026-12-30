@@ -319,7 +319,7 @@ pretend := { | fetch := { address | { | body := '4'; SCOPE }() }; SCOPE }()
 prices := require('prices.madi') { Web = pretend }     # For a test
 ```
 
-`writeLine`, `List`, `JSON` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. A file sees no variables of the program that loads it, so pass them to its functions.
+`writeLine`, `List`, `JSON` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A file sees no variables of the program that loads it, so pass them to its functions.
 
 ## A whole program
 

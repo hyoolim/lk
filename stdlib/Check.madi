@@ -485,6 +485,11 @@ Check.extend {
         roots := []
         libraries := Map.new
 
+        # What each file asks for in its first line, and what it uses that
+        # isn't in Core
+        asked := Map.new
+        used := Map.new
+
         # Reading files, which can include others
         read_code := { at, code, parent, content |
             before := file
@@ -494,6 +499,7 @@ Check.extend {
             if(needs?(first)) {
                 code = code.offset(1)
                 names := first.args.map { v | v.name }
+                asked.set!(at, names)
                 if(parent.nil? || (!outside? && (at == path))) {
                     place.needs = names
                     place.needs_line = first.line
@@ -1964,11 +1970,22 @@ Check.extend {
         # The same name on its own
         Callee := Object.with { .init! := { c | .kind := 'bare'; .name := c.name; .args := Nil; .line := c.line } }
 
+        # What a file would have to ask for
+        add_use := { name |
+            if(!in_basics?(name) && built_in?(name, False)) {
+                if(!used.has?(file)) { used.set!(file, []) }
+                if(!used.at(file).has?(name)) { used.at(file).push!(name) }
+            }
+        }
+
         # Whether the name means anything
         look_name := { c, place, at |
             name := c.name
             f := find(place, name)
             if(round == 1) { return(f) }
+
+            # A line that only loads it isn't a use, see check_loading
+            if(!(c ~= statement && c.args.nil?)) { if(f.kind == 'missing' ? { f.certain? } ! { f.kind == 'live' && f.sure? }) { add_use(name) } }
             if(f.kind == 'missing') {
                 if(f.certain? && (!f.place.missing.has?(name))) { f.place.missing.set!(name, [file, c.line]) }
                 return(f)
@@ -2014,6 +2031,9 @@ Check.extend {
             }
             if(args.size == 3 || (c.name == ':=')) {
                 look(args.last, place, at)
+
+                # The right side of CSS := CSS is the one from outside
+                if(round > 1 && args.last.kind == 'bare' && args.last.args.nil?) { if(args.last.name == args.at(0).value) { add_use(args.last.name) } }
 
                 # Nil in a definition of a language says that it can be left out
                 left_out? := place.more.nil?.not? && (args.last.kind == 'bare') ? { args.last.name == 'Nil' } ! False
@@ -3910,6 +3930,26 @@ Check.extend {
             unused.each { n | report(place.needs_line, 'needs asks for ' ++ n ++ ', which nothing here uses') }
         }
 
+        # Some write the name of a library on a line of its own to load it,
+        # which looks like it does nothing. Gives the whole line for the top
+        check_loading := { at, code, place |
+            file = at
+            header := asked.at(at) ||| []
+            code.each { c |
+                if(c.kind == 'bare' && c.args.nil? && library?(c.name) && (find(place, c.name).kind == 'live')) {
+                    name := c.name
+                    uses := used.at(at) ||| []
+                    report(c.line, name ++ if(header.has?(name)) {
+                        ' does nothing on a line of its own, since needs loads it already'
+                    } else if(uses.has?(name)) {
+                        ' on a line of its own only loads it. Start the file with needs(' ++ (header ++ uses.reject { n | header.has?(n) }).join(', ') ++ ') instead'
+                    } else {
+                        ' on a line of its own only loads it, and nothing else here uses it'
+                    })
+                }
+            }
+        }
+
         # Puts it all together
         outside? = True
         others.each { o |
@@ -4011,7 +4051,10 @@ Check.extend {
                 report(c.at(1), c.at(2))
             }
         }
-        roots.offset(main_from).each { r | check_needs(r.at(0), r.at(2)) }
+        roots.offset(main_from).each { r |
+            check_needs(r.at(0), r.at(2))
+            check_loading(r.at(0), r.at(1), r.at(2))
+        }
         check_names(all_places.offset(places_from))
         check_quiet_methods()
         mistakes.sort! { x, y | x.file == y.file ? { x.line <=> y.line } ! { x.file <=> y.file } }

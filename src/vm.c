@@ -463,6 +463,10 @@ void lk_vm_mark_library(lk_vm_t *self) {
 }
 
 // eval
+static void set_name(lk_instr_t *instr, const char *name) {
+    instr->v = lk_obj_add_ref(LK_OBJ(instr), LK_OBJ(lk_str_new_from_cstr(LK_VM(instr), name)));
+}
+
 // The first line of a file can say what it needs, which isn't something to run. Whoever loaded the file looked at that
 // already, unless it became a part of another one with include
 static lk_instr_t *read_more(lk_scope_t *self, lk_parser_t *parser) {
@@ -471,7 +475,7 @@ static lk_instr_t *read_more(lk_scope_t *self, lk_parser_t *parser) {
     lk_obj_t *owner = NULL;
 
     if (first == NULL || first->type != LK_INSTRTYPE_SCOPEMSG || vec_str_cmp_cstr(VEC(first->v), "needs") != 0) {
-        parser->is_file = false;
+        parser->is_start = false;
         return first;
     }
 
@@ -486,12 +490,12 @@ static lk_instr_t *read_more(lk_scope_t *self, lk_parser_t *parser) {
         return first;
 
     // Before anything looks for the names
-    if (!parser->is_file) {
+    if (!parser->is_start) {
         vm->currinstr = first;
         lk_vm_raise_cstr(vm, "needs has to be the first thing in a file");
     }
 
-    parser->is_file = false;
+    parser->is_start = false;
 
     if (self->world != NULL) {
         VEC_EACH_PTR(VEC(needs), i, name, {
@@ -500,10 +504,26 @@ static lk_instr_t *read_more(lk_scope_t *self, lk_parser_t *parser) {
                 lk_vm_raise_cstr(vm, "This needs %s, so whatever includes it has to ask for that with needs too", name);
             }
         });
+
+        while (first->type != LK_INSTRTYPE_MORE)
+            first = first->next;
+
+        return first;
     }
 
-    while (first->type != LK_INSTRTYPE_MORE)
-        first = first->next;
+    // Programs and what they include can use everything, but libraries that nobody used yet still have to be loaded.
+    // Runs _load_needs('Web', Nil) instead, with Nil for what's there already
+    set_name(first, "_load_needs");
+
+    for (lk_instr_t *arg = LK_INSTR(first->next->v); arg != NULL; arg = arg->next) {
+        if (arg->type != LK_INSTRTYPE_SCOPEMSG)
+            continue;
+
+        if (lk_obj_find_slot(LK_OBJ(self->scope), arg->v, true, &owner) == NULL)
+            arg->type = LK_INSTRTYPE_STRING;
+        else
+            set_name(arg, "Nil");
+    }
 
     return first;
 }
@@ -512,7 +532,7 @@ static lk_scope_t *eval(lk_vm_t *self, lk_str_t *code, lk_scope_t *world) {
     lk_parser_t *p = lk_parser_new(self);
     lk_instr_t *func = lk_parser_parse(p, code);
 
-    p->is_file = !self->rsrc->isstr;
+    p->is_start = true;
     lk_scope_t *fr = lk_scope_new(self);
 
     // Functions in the code keep its scope, so what's around it can't be the call to include, which is

@@ -689,7 +689,7 @@ quiet := Core.with { .writeLine := { args... | Nil } }
 - **It can't change what others use too,** such as adding a method to `List`. The program can, and a file that it runs with `include`.
 - **What you hand it, it can use.** A function that writes a file still does that when `shop.madi` calls it, and [an object brings its type](scopes.md#sealed-worlds).
 
-`include` runs a file as if it was written there, so it has the same names. If the included file says what it needs, those have to be around already.
+`include` runs a file as if it was written there, so it has the same names. If the included file says what it needs, those have to be around already. In a program everything is, so there `needs` only loads the libraries in it right away. It can't stop an included file from using more, but `madi check` with that file finds it.
 
 This shows what a file reaches, and catches mistakes. Don't rely on it alone for [code from strangers](limits.md).
 

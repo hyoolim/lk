@@ -1,5 +1,6 @@
 # The flying game language. The program has the rules, and this has the
 # words it's written with and what everything looks like.
+needs(Mirror)
 language := { host |
     Player := type { x : Number, y : Number }
     draw := Draw(host)

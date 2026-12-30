@@ -109,6 +109,12 @@ shop.madi:12: shop.madi uses File without asking for it. Start it with needs(Web
 
 That's for files with a `needs` line, and for the ones that a program loads with `require`.
 
+Using a library loads it, so some write its name on a line of its own at the top. That looks as if it did nothing, so it suggests a `needs` line there too:
+
+```
+page.madi:1: HTML on a line of its own only loads it. Start the file with needs(HTML, Mirror) instead
+```
+
 ### Forgotten cases
 
 If something is declared with [`one_of`](types.md#choices-with-one_of), a function that gets it needs a case for each of the choices:

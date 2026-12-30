@@ -1,5 +1,6 @@
 # The home language. The program has the rules for the heating, and this has
 # how a house gets warm and cold, and what a day in it looks like.
+needs(Mirror)
 Room := type { inside : Number, is_home : Boolean, window_until : Number }
 language := { host |
     draw := Draw(host)

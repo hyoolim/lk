@@ -321,6 +321,15 @@ Tester.new('Check').do {
     .test('misspelled field of any record', one(bee ++ "move := \{ b | b.with \{ zork = 1 } }"), 'Cannot assign to zork, which is not defined')
     .test('body of an object', one("Dog := Object.with \{ .bark := \{ | zork = 1 } }"), 'Cannot assign to zork, which is not defined. Use zork := to make it')
 
+    # A line that only loads a library
+    loads := ' on a line of its own only loads it. Start the file with needs('
+    .test('library on its own', one("HTML\nx := HTML.words"), 'HTML' ++ loads ++ 'HTML) instead')
+    .test('more of them', check("HTML\nCSS\nm := Mirror\nCSS.words\nHTML.words"), ['1: HTML' ++ loads ++ 'Mirror, CSS, HTML) instead', '2: CSS' ++ loads ++ 'Mirror, CSS, HTML) instead'])
+    .test('library that nothing uses', one("x := 1\nHTML"), 'HTML on a line of its own only loads it, and nothing else here uses it')
+    .test('library that needs has', one("needs(HTML)\nHTML\nHTML.words"), 'HTML does nothing on a line of its own, since needs loads it already')
+    .test('something else with that name', check("HTML := 5\nHTML"), [])
+    .test('value of a function', check("words := \{ | HTML }\nwords()"), [])
+
     # Problems that HTML can tell without a page
     .test('problem of an element', HTML.problem('span', 'div'), 'Cannot put div in span, which only takes phrasing content')
     .test('no problem', HTML.problem('div', 'span'), Nil)

@@ -2,18 +2,17 @@ gibo 6
 program page.madi
 seed 1
 code
-    # Turn Pay off after the first press
-    pay_once? := False
+    charges := []
+    
+    # When the Pay button is off
+    off? := { | False }
     
     Pick := action { seat : String }
     Pay := action { }
     Refresh := action { }
     
     seat := ''
-    charges := []
     done? := False
-    
-    off? := { | pay_once? && (charges.size > 0) }
     
     on(Pick) { p | seat = p.seat }
     on(Pay) {
@@ -22,6 +21,7 @@ code
     on(Refresh) { done? = charges.size > 0 }
     
     never('Charged twice') { charges.size > 1 }
+    eventually('Paid') { charges.size > 0 }
     
     poster := CSS.inline {
       background = '#0f4c5c'

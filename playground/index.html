@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Madi live playground</title>
-<meta name="claude:search" content="An interactive playground for the Madi programming language, running its real interpreter in the browser. It opens with someone who was charged twice: go back to the click, change one word in the code, and the same clicks come out right. Then use a small shop page, watch a day of traffic run against a server config, bill a customer, heat a house or play a flying game. Drag numbers in the code while it plays. White page with ultramarine accents, a code editor and a filmstrip of moments. Similar to a time travel debugging demo.">
+<meta name="claude:search" content="An interactive playground for the Madi programming language, running its real interpreter in the browser. It opens with someone who was charged twice: go back to the click, change one line of code, and the same clicks come out right. Then use a small shop page, watch a day of traffic run against a server config, bill a customer, heat a house or play a flying game. Drag numbers in the code while it plays. White page with ultramarine accents, a code editor and a filmstrip of moments. Similar to a time travel debugging demo.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 @@FONTS@@
@@ -87,16 +87,13 @@ a{color:var(--blue)}
 .opening .hello{display:block}.opening .hello p{margin-bottom:0;max-width:62ch}.hello .skip{float:right;margin:0 0 8px 16px;color:var(--blue)}
 #guide{background:#1d2bd8;color:#fff;border-radius:8px;padding:16px 20px;margin:18px 0 0;min-height:84px}#guide>div{display:none;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
 [data-at="1"] #guide1,[data-at="2"] #guide2,[data-at="3"] #guide3{display:flex}
-#guide p{margin:0;flex:1 1 24em;max-width:66ch}#guide b{display:block;font-size:19px;line-height:1.3}#guide code{font-weight:500;background:#fff3;padding:1px 6px;border-radius:4px}
+#guide p{margin:0;flex:1 1 24em;max-width:66ch}#guide p>b{display:block;font-size:19px;line-height:1.3}#guide code{font-weight:500;background:#fff3;padding:1px 6px;border-radius:4px}
 #guide .ui{background:none;border-color:#fff9;color:#fff}#guide .ui:hover{border-color:#fff}#guide .main{background:#fff;color:#1d2bd8;border-color:#fff;font-weight:600}#guide :focus-visible{outline-color:#fff}
-.opening .ed{height:462px}.n.flip{cursor:pointer}[data-at="1"] .just{background:none;box-shadow:none;color:inherit}.opening .stage{min-height:0}
-.opening[data-at="2"] .ln[data-l="2"]{background:#ffe45c;color:#14110f}.opening[data-at="2"] .ln[data-l="2"] .n{position:relative;display:inline-block;height:22px;padding:0 5px;margin-left:-5px;border:0;border-radius:4px;background:#1d2bd8;color:#fff;animation:nudge 1.6s ease-in-out infinite}
-.opening[data-at="2"] .ln[data-l="2"] .n::before{content:'';position:absolute;inset:-14px -60px -14px -14px}.opening[data-at="2"] .ln[data-l="2"] .n::after{content:'← tap';position:absolute;left:100%;margin-left:8px;color:#14110f;font:600 14px/22px Inter,sans-serif;white-space:nowrap}
-@keyframes nudge{50%{transform:translateX(5px)}}
+.opening .ed{height:462px}[data-at="1"] .just{background:none;box-shadow:none;color:inherit}.opening .stage{min-height:0}.opening .code:has(#warnings:not([hidden])) #msg{display:none}
+.opening[data-at="2"] #src{background:linear-gradient(light-dark(#ffe45c,#554a08) 0 0) 0 var(--mark,0)/100% 22px no-repeat}.n.flip{cursor:text;position:relative;color:inherit;border:0;border-radius:3px}.opening[data-at="2"] .n.flip{box-shadow:0 0 0 2px var(--blue)}.n.flip:hover{background:none}.n.flip::before{content:'';position:absolute;inset:-12px -20px}
 .opening #more{display:block;max-width:1440px;margin:auto;padding:28px max(16px,3vw) 48px}#more h2{font-size:26px}#more p{margin:16px 0 0}
-@media(max-width:860px){.opening .ed{height:140px}[data-at="1"] .code{display:none}#guide{padding:14px 16px}#guide b{font-size:18px}.opening #bench{margin-top:12px;gap:14px}.opening .hello{display:flex;flex-direction:column}.hello .skip{order:9;margin:4px 0 0;align-self:flex-start}
-.opening .stage{padding:8px}[data-at="2"] .hello>:not(#guide),[data-at="3"] .hello>:not(#guide){display:none}[data-at="2"] #guide,[data-at="3"] #guide{margin-top:0}[data-at="3"] #guide .ui{padding:0 10px}.opening #guide .bar{gap:6px}.opening[data-at="3"] .ed{height:72px}.opening header{padding-top:16px}}
-@media(prefers-reduced-motion:reduce){.opening .ln .n{animation:none!important}}
+@media(max-width:860px){.opening .ed{height:140px}[data-at="1"] .code{display:none}#guide{padding:14px 16px}#guide p>b{font-size:18px}.opening #bench{margin-top:12px;gap:14px}.opening .hello{display:flex;flex-direction:column}.hello .skip{order:9;margin:4px 0 0;align-self:flex-start}
+.opening .stage{padding:8px}[data-at="2"] .hello>:not(#guide),[data-at="3"] .hello>:not(#guide){display:none}[data-at="2"] #guide,[data-at="3"] #guide{margin-top:0}[data-at="3"] #guide .ui{padding:0 10px}.opening #guide .bar{gap:6px}.opening[data-at="3"] .ed{height:116px}.opening header{padding-top:16px}}
 @@LOOKS@@
 </style></head><body>
 <header>
@@ -106,8 +103,8 @@ a{color:var(--blue)}
 <p>This ticket shop is written in Madi, a programming language that remembers what people did. Mia bought one $40 ticket, and was charged $80.</p>
 <div id="guide" aria-live="polite">
 <div id="guide1"><p><b>Something went wrong here.</b>Everything Mia pressed was recorded, with the code from then.</p><button class="ui main" id="rewind" type="button">Go back to the click that caused it</button></div>
-<div id="guide2"><p><b>The page was slow, so Mia pressed Pay again.</b><span id="todo">The button still worked, so it charged her again. In the code, tap <code>False</code> to turn Pay off after the first press.</span></p><button class="ui" id="fix" type="button">Change it for me</button></div>
-<div id="guide3"><p><b>The same clicks, and now one charge.</b>Madi replayed what Mia did with your code. This time Pay was off when she pressed it again.</p><div class="bar"><button class="ui main" id="enter" type="button">Open the playground</button><button class="ui" id="link" type="button">Copy link</button><button class="ui" id="again" type="button">Start over</button></div></div>
+<div id="guide2"><p><b>The page was slow, so Mia pressed Pay again.</b><span id="todo">Pay should be off once she’s charged. In the marked line, replace <code>False</code> with <code>charges.size &gt; 0</code>.</span></p><button class="ui" id="fix" type="button">Type it for me</button></div>
+<div id="guide3"><p><b>The same clicks, and now one charge.</b>Madi replayed what Mia did with your code. This time, Pay was off when she pressed it again.</p><div class="bar"><button class="ui main" id="enter" type="button">Open the playground</button><button class="ui" id="link" type="button">Copy link</button><button class="ui" id="again" type="button">Start over</button></div></div>
 </div>
 </div>
 <div class="tool">
@@ -120,7 +117,7 @@ a{color:var(--blue)}
 <div id="bench">
 <section class="code" aria-label="Code">
 <div class="tabs" role="tablist" id="tabs"></div>
-<div class="ed" id="madi"><div class="sheet"><pre id="hl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Madi program"></textarea></div></div>
+<div class="ed" id="madi"><div class="sheet"><pre id="hl" aria-hidden="true"></pre><textarea id="src" autocorrect="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Madi program"></textarea></div></div>
 <pre id="words" hidden tabindex="0"></pre>
 <div id="recording" hidden>
 <div class="bar"><button class="ui" id="copy" type="button">Copy</button><button class="ui" id="save" type="button" hidden>Download</button><input type="file" id="file" accept=".gibo,.txt,text/plain"><label class="ui" for="file">Open a file</label><button class="ui" id="open" type="button">Replay this text</button></div>
@@ -241,7 +238,9 @@ const run=async()=>{if(!url||busy)return;busy=true;
   catch(e){say('Madi could not start here: '+(e.message||e),1);break}}
  busy=held=false;land=''};
 const changed=()=>{const s=state[kind];s.version=(s.version||0)+1;run()};
-const edit=code=>{if(code===text())return;state[kind].code=code;if(rests){rests=false;playing=true}paint();changed();still()};
+const edit=code=>{if(code===text())return;state[kind].code=code;if(rests){rests=false;playing=true}paint();if(kind!==STORY)return changed();
+ // Someone who is typing in the opening isn't done yet, so it waits a moment
+ clearTimeout(typing);typing=setTimeout(()=>{changed();still()},700)};let typing=0;
 
 // Reads what Madi printed. Lines that draw are explained in draw.madi, and the others in play.madi
 const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],broken:[],breaks:[],pending:[],end:'',error:null};let open=[],steps=[],which;
@@ -408,15 +407,15 @@ const look_over=()=>{const code=state[kind].code,key=kind+'\n'+code;if(watched==
 // Editor with numbers that can be dragged
 // Until Madi is there, this is the code in the recording
 const text=()=>state[kind].code??lastCode(state[kind].gibo);
-const paint=bad=>{let at=0;$('hl').replaceChildren(...text().split('\n').map((l,i)=>{const d=el('span','ln'+(bad===i+1?' err':''));d.dataset.l=i+1;
+const LINE=/^off\? :=/,LINE_AT=/^off\? :=/m,paint=bad=>{let at=0;if(kind===STORY)$('src').style.setProperty('--mark',14+22*text().split('\n').findIndex(l=>LINE.test(l))+'px');$('hl').replaceChildren(...text().split('\n').map((l,i)=>{const d=el('span','ln'+(bad===i+1?' err':''));d.dataset.l=i+1;
   for(const m of l.matchAll(/(#.*)|('(?:[^'\\]|\\.)*')|([A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([^])/g)){const s=el('span',m[1]?'c':m[2]?'s':m[4]?'n':'',m[0]);if(m[4])s.dataset.p=at+m.index;
    // The word to change in the opening
-   const is_flip=kind===STORY&&i===1&&/^(True|False)$/.test(m[3]);if(is_flip)s.className='n flip';d.append(m[1]||m[2]||m[4]||is_flip?s:m[0])}
+   const is_flip=kind===STORY&&LINE.test(l)&&m[3]==='False';if(is_flip)s.className='n flip';d.append(m[1]||m[2]||m[4]||is_flip?s:m[0])}
   at+=l.length+1;return d}));if($('src').value!==text())$('src').value=text();$('src').readOnly=state[kind].code==null;$('roll').hidden=!/\brandom\b/.test(text());mark_lines();look_over()};
 $('src').oninput=()=>edit($('src').value);
 $('src').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const a=e.target,s=a.selectionStart,indent=/^ */.exec(a.value.slice(a.value.lastIndexOf('\n',s-1)+1,s))[0];a.setRangeText('\n'+indent,s,a.selectionEnd,'end');edit(a.value)};
 $('hl').onpointerdown=e=>{const n=e.target.closest('.n');if(!n||n.matches('.flip'))return;e.preventDefault();const v=n.textContent;drag={x:e.clientX,p:+n.dataset.p,size:v.length,v:+v,digits:v.split('.')[1]?.length||0,moved:false}};
-$('hl').onclick=e=>{const n=e.target.closest('.flip');if(n)edit(text().replace(/^(pay_once\? := )\w+/m,'$1'+(n.textContent==='True'?'False':'True')))};
+$('hl').onclick=e=>{if(e.target.closest('.flip'))select_word()};
 addEventListener('pointermove',e=>{if(!drag)return;const by=e.clientX-drag.x;drag.moved||=Math.abs(by)>2;if(!drag.moved)return;
  const v=Math.max(0,drag.v+Math.round(by/5)*(drag.v>=100?2:1)/10**drag.digits).toFixed(drag.digits),t=text();
  if(v!==t.substr(drag.p,drag.size)){edit(t.slice(0,drag.p)+v+t.slice(drag.p+drag.size));drag.size=v.length}});
@@ -433,12 +432,15 @@ const pick=t=>{tab=t;tabs('tabs',{madi:'Madi',words:'How the words are made',rec
 // The opening: something went wrong, you go back to the click that did it, change the code, and see
 // the same clicks come out right
 let part=0,back_to=0;const cause=()=>Math.max(0,times.findIndex((t,i)=>broken_at(i).length));
-const tell=n=>{if(part===n)return;const is_focused=$('guide').contains(document.activeElement);part=document.body.dataset.at=n;if(is_focused)$(['rewind','fix','enter'][n-1]).focus({preventScroll:true});if($('guide').getBoundingClientRect().top<0)$('guide').scrollIntoView({behavior:calm?'auto':'smooth'})};
+const tell=n=>{if(part===n)return;const is_focused=$('guide').contains(document.activeElement);part=document.body.dataset.at=n;if(is_focused)$(['rewind','fix','enter'][n-1]).focus({preventScroll:true});if($('guide').getBoundingClientRect().top<0)$('guide').scrollIntoView({behavior:calm?'auto':'smooth'});if(n===2&&matchMedia('(pointer:fine)').matches)select_word()};
 const found=()=>{if(kind===STORY&&part===1&&!playing&&now_at()===cause())tell(2)};
-const look_at_story=r=>{if(drag||r.error)return;const is_right=r.was&&!r.broken.some(b=>b);if(is_right&&part!==3){tell(3);picked=null;playing=!calm}else if(!is_right&&part===3)tell(2)};
+const look_at_story=r=>{if(drag||r.error)return;const is_paid=!r.pending.length,is_right=r.was&&is_paid&&!r.broken.some(b=>b);$('todo').innerHTML=is_paid?TODO:'Now Mia can’t pay at all. Pay should only be off <b>after</b> she’s charged, so try <code>charges.size &gt; 0</code>.';if(is_right&&part!==3){tell(3);picked=null;playing=!calm}else if(!is_right&&part===3)tell(2)};
 $('rewind').onclick=()=>{const from=moment,to=times[cause()]+.46,began=performance.now(),mine=++back_to;playing=rests=false;picked=null;
  const move=time=>{if(mine!==back_to||kind!==STORY||part!==1||playing)return;const u=calm?1:Math.min(1,Math.max(0,(time-began)/1200));moment=from+(to-from)*u*u*(3-2*u);place();u<1?requestAnimationFrame(move):found()};move(began)};
-$('fix').onclick=()=>edit(text().replace(/^pay_once\? := .*/m,'pay_once? := True'));
+// The word to replace, which is selected where there's a real keyboard
+const NEW='charges.size > 0',select_word=()=>{const at=text().search(/^off\? := \{ \| False/m),e=$('src');if(at<0)return;e.focus({preventScroll:true});e.setSelectionRange(at+12,at+17)};
+$('fix').onclick=()=>{const old=text(),at=old.search(LINE_AT);if(at<0)return;const end=(old+'\n').indexOf('\n',at),make=n=>old.slice(0,at)+'off? := { | '+NEW.slice(0,n)+' }'+old.slice(end);
+ let n=calm?NEW.length:0;const type=before=>{if(kind!==STORY||part!==2||text()!==before)return;edit(make(n));if(n++<NEW.length)setTimeout(type,45,text())};type(old)};
 // Someone can be faster than the download
 const TODO=$('todo').innerHTML,still=()=>{if(kind===STORY&&!url&&state[kind].version)$('todo').textContent=wait};
 $('again').onclick=()=>go(STORY);$('enter').onclick=$('skip').onclick=()=>{go('page');scrollTo(0,0)};
@@ -446,7 +448,7 @@ $('again').onclick=()=>go(STORY);$('enter').onclick=$('skip').onclick=()=>{go('p
 $('link').onclick=async()=>{const at=(window.claude?'https://hyoolim.github.io/madi/':location.href.split('#')[0])+HASH;try{await navigator.clipboard.writeText(at);$('link').textContent='Copied'}catch{$('link').textContent=at}};
 const from_hash=()=>location.hash===HASH?STORY:ABOUT[location.hash.slice(1)]?location.hash.slice(1):'';
 addEventListener('hashchange',()=>{const k=from_hash();if(k&&k!==kind)go(k)});
-const go=k=>{const is_story=k===STORY;if(is_story){state[k]=story();part=0;$('todo').innerHTML=TODO;$('link').textContent='Copy link'}document.body.classList.toggle('opening',is_story);$('stage').inert=is_story;$('who').textContent=is_story?'What Mia did':'What you did';
+const go=k=>{const is_story=k===STORY;if(is_story){state[k]=story();part=0;clearTimeout(typing);$('todo').innerHTML=TODO;$('link').textContent='Copy link'}document.body.classList.toggle('opening',is_story);$('stage').inert=is_story;$('who').textContent=is_story?'What Mia did':'What you did';
  if(location.hash&&from_hash()!==k)try{history.replaceState(null,'',is_story?HASH:location.pathname+location.search)}catch{}
  kind=k;shown=picked=null;times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;$('log').replaceChildren();$('ticks').replaceChildren();$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
  if(!url&&!is_story)$('stage').append(el('p','wait',wait));

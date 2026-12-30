@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Madi live playground</title>
-<meta name="claude:search" content="An interactive playground for the Madi programming language, running its real interpreter in the browser. It opens with someone who was charged twice: go back to the click, change a number, and the same clicks come out right. Then use a small shop page, watch a day of traffic run against a server config, bill a customer, heat a house or play a flying game. Drag numbers in the code while it plays. White page with ultramarine accents, a code editor and a filmstrip of moments. Similar to a time travel debugging demo.">
+<meta name="claude:search" content="An interactive playground for the Madi programming language, running its real interpreter in the browser. It opens with someone who was charged twice: go back to the click, change one word in the code, and the same clicks come out right. Then use a small shop page, watch a day of traffic run against a server config, bill a customer, heat a house or play a flying game. Drag numbers in the code while it plays. White page with ultramarine accents, a code editor and a filmstrip of moments. Similar to a time travel debugging demo.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 @@FONTS@@
@@ -89,9 +89,9 @@ a{color:var(--blue)}
 [data-at="1"] #guide1,[data-at="2"] #guide2,[data-at="3"] #guide3{display:flex}
 #guide p{margin:0;flex:1 1 24em;max-width:66ch}#guide b{display:block;font-size:19px;line-height:1.3}#guide code{font-weight:500;background:#fff3;padding:1px 6px;border-radius:4px}
 #guide .ui{background:none;border-color:#fff9;color:#fff}#guide .ui:hover{border-color:#fff}#guide .main{background:#fff;color:#1d2bd8;border-color:#fff;font-weight:600}#guide :focus-visible{outline-color:#fff}
-.opening .ed{height:462px}[data-at="1"] .just{background:none;box-shadow:none;color:inherit}.opening .stage{min-height:0}
+.opening .ed{height:462px}.n.flip{cursor:pointer}[data-at="1"] .just{background:none;box-shadow:none;color:inherit}.opening .stage{min-height:0}
 .opening[data-at="2"] .ln[data-l="2"]{background:#ffe45c;color:#14110f}.opening[data-at="2"] .ln[data-l="2"] .n{position:relative;display:inline-block;height:22px;padding:0 5px;margin-left:-5px;border:0;border-radius:4px;background:#1d2bd8;color:#fff;animation:nudge 1.6s ease-in-out infinite}
-.opening[data-at="2"] .ln[data-l="2"] .n::before{content:'';position:absolute;inset:-14px -40px -14px -14px}.opening[data-at="2"] .ln[data-l="2"] .n::after{content:'drag →';position:absolute;left:100%;margin-left:8px;color:#14110f;font:600 14px/22px Inter,sans-serif;white-space:nowrap}
+.opening[data-at="2"] .ln[data-l="2"] .n::before{content:'';position:absolute;inset:-14px -60px -14px -14px}.opening[data-at="2"] .ln[data-l="2"] .n::after{content:'← tap';position:absolute;left:100%;margin-left:8px;color:#14110f;font:600 14px/22px Inter,sans-serif;white-space:nowrap}
 @keyframes nudge{50%{transform:translateX(5px)}}
 .opening #more{display:block;max-width:1440px;margin:auto;padding:28px max(16px,3vw) 48px}#more h2{font-size:26px}#more p{margin:16px 0 0}
 @media(max-width:860px){.opening .ed{height:140px}[data-at="1"] .code{display:none}#guide{padding:14px 16px}#guide b{font-size:18px}.opening #bench{margin-top:12px;gap:14px}.opening .hello{display:flex;flex-direction:column}.hello .skip{order:9;margin:4px 0 0;align-self:flex-start}
@@ -106,8 +106,8 @@ a{color:var(--blue)}
 <p>This ticket shop is written in Madi, a programming language that remembers what people did. Mia bought one $40 ticket, and was charged $80.</p>
 <div id="guide" aria-live="polite">
 <div id="guide1"><p><b>Something went wrong here.</b>Everything Mia pressed was recorded, with the code from then.</p><button class="ui main" id="rewind" type="button">Go back to the click that caused it</button></div>
-<div id="guide2"><p><b>The page was slow, so Mia pressed Pay again.</b><span id="todo">It charged her again. In the code, drag the <code>0</code> up to <code>2</code>, and Pay waits 2 seconds.</span></p><button class="ui" id="fix" type="button">Change it for me</button></div>
-<div id="guide3"><p><b>The same clicks, and now one charge.</b>Mia didn’t have to press anything again. Madi replayed what she did with your code.</p><div class="bar"><button class="ui main" id="enter" type="button">Open the playground</button><button class="ui" id="link" type="button">Copy link</button><button class="ui" id="again" type="button">Start over</button></div></div>
+<div id="guide2"><p><b>The page was slow, so Mia pressed Pay again.</b><span id="todo">The button still worked, so it charged her again. In the code, tap <code>False</code> to turn Pay off after the first press.</span></p><button class="ui" id="fix" type="button">Change it for me</button></div>
+<div id="guide3"><p><b>The same clicks, and now one charge.</b>Madi replayed what Mia did with your code. This time Pay was off when she pressed it again.</p><div class="bar"><button class="ui main" id="enter" type="button">Open the playground</button><button class="ui" id="link" type="button">Copy link</button><button class="ui" id="again" type="button">Start over</button></div></div>
 </div>
 </div>
 <div class="tool">
@@ -409,11 +409,14 @@ const look_over=()=>{const code=state[kind].code,key=kind+'\n'+code;if(watched==
 // Until Madi is there, this is the code in the recording
 const text=()=>state[kind].code??lastCode(state[kind].gibo);
 const paint=bad=>{let at=0;$('hl').replaceChildren(...text().split('\n').map((l,i)=>{const d=el('span','ln'+(bad===i+1?' err':''));d.dataset.l=i+1;
-  for(const m of l.matchAll(/(#.*)|('(?:[^'\\]|\\.)*')|([A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([^])/g)){const s=el('span',m[1]?'c':m[2]?'s':m[4]?'n':'',m[0]);if(m[4])s.dataset.p=at+m.index;d.append(m[1]||m[2]||m[4]?s:m[0])}
+  for(const m of l.matchAll(/(#.*)|('(?:[^'\\]|\\.)*')|([A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([^])/g)){const s=el('span',m[1]?'c':m[2]?'s':m[4]?'n':'',m[0]);if(m[4])s.dataset.p=at+m.index;
+   // The word to change in the opening
+   const is_flip=kind===STORY&&i===1&&/^(True|False)$/.test(m[3]);if(is_flip)s.className='n flip';d.append(m[1]||m[2]||m[4]||is_flip?s:m[0])}
   at+=l.length+1;return d}));if($('src').value!==text())$('src').value=text();$('src').readOnly=state[kind].code==null;$('roll').hidden=!/\brandom\b/.test(text());mark_lines();look_over()};
 $('src').oninput=()=>edit($('src').value);
 $('src').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const a=e.target,s=a.selectionStart,indent=/^ */.exec(a.value.slice(a.value.lastIndexOf('\n',s-1)+1,s))[0];a.setRangeText('\n'+indent,s,a.selectionEnd,'end');edit(a.value)};
-$('hl').onpointerdown=e=>{const n=e.target.closest('.n');if(!n)return;e.preventDefault();const v=n.textContent;drag={x:e.clientX,p:+n.dataset.p,size:v.length,v:+v,digits:v.split('.')[1]?.length||0,moved:false}};
+$('hl').onpointerdown=e=>{const n=e.target.closest('.n');if(!n||n.matches('.flip'))return;e.preventDefault();const v=n.textContent;drag={x:e.clientX,p:+n.dataset.p,size:v.length,v:+v,digits:v.split('.')[1]?.length||0,moved:false}};
+$('hl').onclick=e=>{const n=e.target.closest('.flip');if(n)edit(text().replace(/^(pay_once\? := )\w+/m,'$1'+(n.textContent==='True'?'False':'True')))};
 addEventListener('pointermove',e=>{if(!drag)return;const by=e.clientX-drag.x;drag.moved||=Math.abs(by)>2;if(!drag.moved)return;
  const v=Math.max(0,drag.v+Math.round(by/5)*(drag.v>=100?2:1)/10**drag.digits).toFixed(drag.digits),t=text();
  if(v!==t.substr(drag.p,drag.size)){edit(t.slice(0,drag.p)+v+t.slice(drag.p+drag.size));drag.size=v.length}});
@@ -435,7 +438,7 @@ const found=()=>{if(kind===STORY&&part===1&&!playing&&now_at()===cause())tell(2)
 const look_at_story=r=>{if(drag||r.error)return;const is_right=r.was&&!r.broken.some(b=>b);if(is_right&&part!==3){tell(3);picked=null;playing=!calm}else if(!is_right&&part===3)tell(2)};
 $('rewind').onclick=()=>{const from=moment,to=times[cause()]+.46,began=performance.now(),mine=++back_to;playing=rests=false;picked=null;
  const move=time=>{if(mine!==back_to||kind!==STORY||part!==1||playing)return;const u=calm?1:Math.min(1,Math.max(0,(time-began)/1200));moment=from+(to-from)*u*u*(3-2*u);place();u<1?requestAnimationFrame(move):found()};move(began)};
-$('fix').onclick=()=>edit(text().replace(/^pause := .*/m,'pause := 2'));
+$('fix').onclick=()=>edit(text().replace(/^pay_once\? := .*/m,'pay_once? := True'));
 // Someone can be faster than the download
 const TODO=$('todo').innerHTML,still=()=>{if(kind===STORY&&!url&&state[kind].version)$('todo').textContent=wait};
 $('again').onclick=()=>go(STORY);$('enter').onclick=$('skip').onclick=()=>{go('page');scrollTo(0,0)};

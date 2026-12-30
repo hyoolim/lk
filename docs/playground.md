@@ -25,12 +25,13 @@ GitHub does the same after every push to `main`, and publishes the playground at
 
 ## The opening
 
-Someone who is new here lands on something that already went wrong: Mia bought one ticket and paid twice. One button goes back to the click that caused it. There, the page asks for one change, `pause := 2`, and then her same clicks come out right.
+Someone who is new here lands on something that already went wrong: Mia bought one ticket and paid twice. One button goes back to the click that caused it. There, the page asks for one change, `pay_once? := True`, which turns the button off after the first press, and then her same clicks come out right.
 
 It's an ordinary recording, `playground/examples/twice.gibo`, that uses the words of `page.madi`. The page shows less around it and says what to do, in three parts. A part ends when Madi says that the rule `never('Charged twice')` breaks at the step on the screen, and no longer breaks. So any change that fixes it counts.
 
 - `build.sh` runs it once and puts what Madi printed into the page. So it's on the screen before Madi has loaded.
-- The page marks line 2 of the program as the one to change.
+- The page marks line 2 of the program as the one to change. A press on its `False` makes it `True`.
+- Replaying does the action again, even if its button is off. So `on(Pay)` has to check that too, and not only the button.
 - It isn't saved, and always starts from the beginning. Whoever has used the other examples before lands on those, with their own work. "Paid twice", next to the examples, opens it again.
 - [`#paid-twice`](https://hyoolim.github.io/madi/#paid-twice) after the address opens it for everyone, and an example's name, such as `#billing`, opens that one.
 

@@ -246,10 +246,10 @@ replay '' 'broken	.*	More than \$4.60 a day' edited
 
 # The opening charges twice, and doesn't with the change that it asks for
 name=twice
-other 's/^pause := 0/pause := 2/'
+other 's/^pay_once? := False/pay_once? := True/'
 replay '' 'broken	3	Charged twice' edited
 replay '' 'note	No longer broken: Charged twice' edited
-[ "$(sed -n 2p code.madi)" = 'pause := 2' ] || { echo 'FAILED: the page marks line 2 of the opening'; exit 1; }
+[ "$(sed -n 2p code.madi)" = 'pay_once? := True' ] || { echo 'FAILED: the page marks line 2 of the opening'; exit 1; }
 sed '1,/^run	now/d' out | grep -q '^broken' && { echo 'FAILED: the opening still charges twice'; exit 1; }
 name=page
 

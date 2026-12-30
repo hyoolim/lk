@@ -8,7 +8,7 @@ lk format --check shop.lk     # only prints the names of files that aren't in th
 ```
 
 ```link
-if(total>budget){
+if (total>budget){
   writeLine( 'Over by ',total-budget )
 }
 ```
@@ -16,7 +16,7 @@ if(total>budget){
 becomes
 
 ```link
-if (total > budget) {
+if(total > budget) {
     writeLine('Over by ', total - budget)
 }
 ```
@@ -26,7 +26,7 @@ There are no settings. The style is new and still being worked out, so it can ch
 ## What it does
 
 - **In front of a line** it puts 4 spaces for each bracket around it. Brackets that start in the same line count once. When an expression goes on in more lines, those are 4 spaces further to the right.
-- **Between words and signs** it puts one space, except inside `(` and `[`, around `.` and `@`, before `,` and `;`, and after a sign in front of a value, as in `-5`.
+- **Between words and signs** it puts one space, except inside `(` and `[`, before the `(` of a call, also in `if(x)` and `while(x)`, around `.` and `@`, before `,` and `;`, and after a sign in front of a value, as in `-5`.
 - **After a block** it puts a space before a dot, as in `list.map { v | v * 2 } .last`.
 - **Empty lines** are kept, but only one after another. There are none at the start and end of a block, except before a comment.
 - **Comments after code** start at the same place in lines that follow each other. What's in a comment stays.

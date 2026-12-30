@@ -49,7 +49,7 @@ Format.extend {
     parts_of := { code -> List |
         found := Link._parts(code)
         problem := found.at(2)
-        if (!problem.nil?) {
+        if(!problem.nil?) {
             raise(Problem.new(found.at(1), problem.size > 3 ? problem ! { "There's a {problem} too many" }))
         }
         found.at(0)
@@ -70,17 +70,17 @@ Format.extend {
         # Whether code can't end here, such as after a sign
         needs_value := True
         found.each { [kind, text] |
-            if (kind == 'space') {
+            if(kind == 'space') {
                 lines := lines_of(text)
                 breaks += lines.size - 1
                 column = lines.last.size
             } else {
-                if (breaks > 0) { is_line_over = True }
+                if(breaks > 0) { is_line_over = True }
                 is_new := is_line_over && (!needs_value)
-                if (kind == 'comment') {
+                if(kind == 'comment') {
                     parts.push!(Part { kind = kind, text = text.trimRight, breaks = breaks, column = column, is_new = is_new })
                 } else {
-                    if (kind == 'close') { if (in_text.pop!) { kind = 'end' } }
+                    if(kind == 'close') { if(in_text.pop!) { kind = 'end' } }
                     part := Part {
                         kind = kind
                         text = text
@@ -90,7 +90,7 @@ Format.extend {
                         is_unary = kind == 'sign' && (needs_value || is_new)
                     }
                     parts.push!(part)
-                    if (opens(part)) { in_text.push!(kind != 'open') }
+                    if(opens(part)) { in_text.push!(kind != 'open') }
                     needs_value = opens(part) || ['sign', 'arrow', 'bar', 'next'].has?(kind)
                     is_line_over = False
                 }
@@ -105,23 +105,23 @@ Format.extend {
     has_space := { before, part -> Boolean |
         # A ` name goes on until a space or a bracket
         is_symbol := before.text.startsWith(0c`)
-        if (is_comment(before) || (is_comment(part))) { return(True) }
-        if (part.kind == 'end' || (part.kind == 'more')) { return(False) }
-        if (part.kind == 'next') { return(is_symbol && (part.text == ',')) }
-        if (opens(before) && (before.kind != 'open' || (before.text != '{'))) { return(False) }
-        if (part.kind == 'close') { return(part.text == '}') }
-        if (before.kind == 'sign') {
-            if (dots.has?(before.text) || (loose_dots.has?(before.text))) { return(False) }
+        if(is_comment(before) || (is_comment(part))) { return(True) }
+        if(part.kind == 'end' || (part.kind == 'more')) { return(False) }
+        if(part.kind == 'next') { return(is_symbol && (part.text == ',')) }
+        if(opens(before) && (before.kind != 'open' || (before.text != '{'))) { return(False) }
+        if(part.kind == 'close') { return(part.text == '}') }
+        if(before.kind == 'sign') {
+            if(dots.has?(before.text) || (loose_dots.has?(before.text))) { return(False) }
 
             # Two signs without a space would be one
             return(!before.is_unary || (part.kind == 'sign' && (part.text != '.')))
         }
-        if (part.kind == 'sign' && (!part.is_unary) && (dots.has?(part.text))) {
+        if(part.kind == 'sign' && (!part.is_unary) && (dots.has?(part.text))) {
             return(before.text == '}' || (is_symbol && (part.text != '.')))
         }
-        if (part.text == '(') {
-            is_call := ['value', 'word', 'close', 'more'].has?(before.kind)
-            return(!is_call || (before.kind == 'word' && (before.text == 'if')))
+        if(part.text == '(') {
+            # Calls have none, and if is one like any other
+            return(!['value', 'word', 'close', 'more'].has?(before.kind))
         }
         True
     }
@@ -129,7 +129,7 @@ Format.extend {
     # Empty lines at the start and end of a block go away, except before a
     # comment
     keeps_empty_line := { before, part -> Boolean |
-        if (closes(part)) { return(False) }
+        if(closes(part)) { return(False) }
         opens(before) || (before.kind == 'bar') ? { is_comment(part) } ! True
     }
 
@@ -158,41 +158,41 @@ Format.extend {
         parts.each { part |
             starts_line := before.nil? || (part.breaks > 0)
             closed := in
-            if (closes(part)) {
+            if(closes(part)) {
                 in = outside.pop!
-            } else if (part.is_new) {
+            } else if(part.is_new) {
                 in.has_code = False
             }
             text := part.text
-            if (starts_line) {
-                if (!before.nil?) {
+            if(starts_line) {
+                if(!before.nil?) {
                     lines.push!([line, note])
-                    if (part.breaks > 1 && (keeps_empty_line(before, part))) { lines.push!(['', Nil]) }
+                    if(part.breaks > 1 && (keeps_empty_line(before, part))) { lines.push!(['', Nil]) }
                 }
                 margin = closes(part) ? { closed.margin } ! { in.inner + (in.has_code && in.started_line ? step ! 0) }
                 line = ' ' ** margin
                 note = Nil
-                if (is_long_comment(part)) { text = move(text, margin - part.column) }
+                if(is_long_comment(part)) { text = move(text, margin - part.column) }
             }
-            if (is_comment(part) && (!is_long_comment(part)) && (!starts_line)) {
+            if(is_comment(part) && (!is_long_comment(part)) && (!starts_line)) {
                 note = text
             } else {
-                if (!starts_line) { if (has_space(before, part)) { line ++= ' ' } }
+                if(!starts_line) { if(has_space(before, part)) { line ++= ' ' } }
                 line ++= text
             }
-            if (part.kind == 'next' || (part.kind == 'bar')) {
+            if(part.kind == 'next' || (part.kind == 'bar')) {
                 in.has_code = False
-            } else if (!is_comment(part) && (!in.has_code) && (!closes(part))) {
+            } else if(!is_comment(part) && (!in.has_code) && (!closes(part))) {
                 in.has_code = True
                 in.started_line = starts_line
             }
-            if (opens(part)) {
+            if(opens(part)) {
                 outside.push!(in)
                 in = Inside { margin = margin, inner = margin + step }
             }
             before = part
         }
-        if (!before.nil?) { lines.push!([line, note]) }
+        if(!before.nil?) { lines.push!([line, note]) }
         lines
     }
 
@@ -216,12 +216,12 @@ Format.extend {
             end := at
             most := 0
             loop {
-                if (end >= lines.size) { break }
-                if (lines.at(end).at(1).nil?) { break }
+                if(end >= lines.size) { break }
+                if(lines.at(end).at(1).nil?) { break }
                 most = most.max(width(lines.at(end)))
                 end += 1
             }
-            if (end == at) { done.push!(lines.at(at).at(0)); end += 1 } else {
+            if(end == at) { done.push!(lines.at(at).at(0)); end += 1 } else {
                 at.to(end - 1).each { i |
                     line := lines.at(i)
                     done.push!(line.at(0) ++ ' ' ** (most - width(line) + 1) ++ line.at(1))
@@ -239,10 +239,10 @@ Format.extend {
         kept := []
         is_line_over := False
         parts.each { [kind, text] |
-            if (kind == 'space') {
-                if (!text.find(line_end).nil?) { is_line_over = True }
+            if(kind == 'space') {
+                if(!text.find(line_end).nil?) { is_line_over = True }
             } else {
-                if (is_line_over && (kept.size > 0)) { kept.push!('') }
+                if(is_line_over && (kept.size > 0)) { kept.push!('') }
                 kept.push!(kind == 'comment' ? { lines_of(text).map { l | l.trim } .join("\n") } ! text)
                 is_line_over = False
             }
@@ -255,28 +255,28 @@ Format.extend {
     .code := { code : String -> String |
         found := parts_of(code)
         parts := read(found)
-        if (parts.size == 0) { return('') }
+        if(parts.size == 0) { return('') }
         text := join_notes(write(parts)).join("\n") ++ "\n"
 
         # A first line with a # isn't code, so a #* that wasn't there can't
         # get there either
-        if (is_long_comment(parts.at(0)) && (code.at(0) != 0c#)) { text = "\n" ++ text }
-        if (meaning(parts_of(text)) != meaning(found)) { raise('Formatting would change what this code means') }
+        if(is_long_comment(parts.at(0)) && (code.at(0) != 0c#)) { text = "\n" ++ text }
+        if(meaning(parts_of(text)) != meaning(found)) { raise('Formatting would change what this code means') }
         text
     }
 
     .command := { args |
         is_check := args.has?('--check')
         paths := args.reject('--check')
-        if (paths.size == 0 || (paths.any? { p | p.startsWith('-') })) { Replay.stop('Usage: lk format [--check] program.lk ...') }
+        if(paths.size == 0 || (paths.any? { p | p.startsWith('-') })) { Replay.stop('Usage: lk format [--check] program.lk ...') }
         has_failed := False
         paths.each { path |
             once {
                 rescue { e : Problem | STDERR.writeLine("{path}:{e.line}: {e.message}"); has_failed = True }
                 code := Replay.read_file(path)
                 new := .code(code)
-                if (new != code) {
-                    if (is_check) {
+                if(new != code) {
+                    if(is_check) {
                         has_failed = True
                     } else {
                         file := File.new(path)
@@ -288,6 +288,6 @@ Format.extend {
                 }
             }
         }
-        if (has_failed) { VirtualMachine.exit(1) }
+        if(has_failed) { VirtualMachine.exit(1) }
     }
 }

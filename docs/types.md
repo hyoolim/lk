@@ -33,6 +33,8 @@ greet(Nil)          # => 'hello'
 greet('Hyoo')       # => 'hello Hyoo'
 ```
 
+[`madi check`](check.md#values-that-can-be-nil) reports code that uses such a value without looking first.
+
 Any object can be used as a type, including ones made with `Object.with`. Types also decide which [case](language.md#cases) of a function is called.
 
 The items of a list that's [taken apart](language.md#functions) can have types too, as in `{ [name : String, sum : Number] | ... }`.

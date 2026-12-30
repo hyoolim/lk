@@ -29,7 +29,7 @@ It ends with exit status 1 if there are mistakes, and 0 if there are none, so it
 
 ## What it finds
 
-Almost all of these are errors that running the program would give, in code that may only run much later. Only names without a `?` or `!` run fine as they are.
+It reports what surely breaks when the program gets there, which may only be much later, or what goes against a type that you wrote. Only names without a `?` or `!` run fine as they are.
 
 | | For example |
 | --- | --- |
@@ -41,6 +41,7 @@ Almost all of these are errors that running the program would give, in code that
 | Results | A function that gives something else than the [type after its `->`](types.md#results) |
 | Arguments | Too many or too few, a value that doesn't fit a declared type, or a wrong [word between blocks](language.md#words-between-blocks). Also a list with too few or too many items for `{ [name, sum] \| ... }` |
 | Calls | A value that a function [without types](#functions-without-types) can't work with |
+| `Nil` | A value [declared with `?`](#values-that-can-be-nil) that's used as if it can't be `Nil`, and anything that surely is `Nil` |
 | Files | One that's loaded with `require` and uses something [without asking for it](language.md#what-a-file-may-use), or asks for more than it uses |
 | Records | A missing or misspelled field, or a value that doesn't fit |
 | Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition that isn't `True` or `False` |
@@ -78,6 +79,25 @@ This only covers what surely runs:
 - It stops where the function may have ended, such as after a `return` in a block or a call that can raise an error, and doesn't go on with an argument once something may have changed it.
 - Blocks aren't followed, as in `list.each { v | v * w }`, since they may never run.
 - Neither are methods of objects, calls that more than one case may fit, and more than 5 calls inside each other.
+
+### Values that can be Nil
+
+A type that ends with `?` says that there may be nothing. Then the program has to look before it uses the value, even if today there always is one:
+
+```
+Item := type { name : String, note : String? }
+show := { i : Item | i.note.size }                          # i.note can be Nil, which has no size
+label := { i : Item -> String | i.note }                    # label must give a String, but i.note can be Nil
+
+show := { i : Item | (i.note ||| '').size }                 # These are all fine
+show := { i : Item | i.note.nil? ? 0 ! { i.note.size } }
+show := { i : Item | if(i.note.nil?) { return(0) }; i.note.size }
+```
+
+- It goes for variables, arguments, fields and slots with such a type, and for what a function gives after `-> String?`. If there's always a value, leave out the `?`.
+- Any condition with the value in it counts as looking, also in a function of your own such as `blank?(i.note)`. So does giving it a new value.
+- Only the first use is reported, since the ones after it are never reached with `Nil`.
+- What the library may give, such as `list.at(0)`, isn't reported, since you often know that it's there.
 
 ### What a file needs
 
@@ -125,7 +145,7 @@ That's the only code of a program that `madi check` runs. It can't reach files o
 
 ## What it can't know
 
-It only reports what's certainly wrong, so no mistakes found doesn't mean that there are none. These are left for when the program runs:
+It only reports what surely breaks or goes against a type, so no mistakes found doesn't mean that there are none. These are left for when the program runs:
 
 - Values that come from outside, such as a file, a reply or what someone typed.
 - Anything that depends on a value, such as dividing by zero or a position that isn't in a list.

@@ -198,6 +198,7 @@ Replay.extend {
             Nil
         }
         ask := { request, action |
+            if(web.nil?) { raise('Nothing here can reach the web') }
             number := web.send(request)
             key := number.toString
             made := Replay.asked_for(number, request)

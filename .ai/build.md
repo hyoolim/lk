@@ -9,6 +9,8 @@ Tests live in `tests/` as `.madi` files, run via ctest with the `debug` and `asa
 
 A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all of its tests ran.
 
+`tests/shell.madi` has what test scripts in Madi share, such as running commands. The big checks stay in Python, so that a mistake in Madi can't hide itself.
+
 `tests/model/model.py` writes random programs and compares what they print with a small model of Madi in Python. It says what calls, blocks, variables, `return`, `leave`, `rescue`, loops and methods should do without looking at the C code. The tests run 400 programs, and `make model SEED=2 COUNT=5000` runs others. If Madi changes on purpose, the model has to change too.
 
 `tests/replay/replay.py` does the same for [record and replay](../docs/record-and-replay.md). It makes random sessions, works out from the start what should happen, and compares that with recording, replaying, and changed pasts of them (`at`, `with`, `without`, `add`, `formerly` and so on). `make replay SEED=2 COUNT=2000` runs others, and `SEED=2000016 COUNT=1` only the program with that number. After a change to `Replay.madi`, `Past.madi` or `CodeChange.madi`, run a few thousand with `PRESET=release`.

@@ -1,0 +1,95 @@
+# Makes stdlib/css-from-mdn.madi, which has the rules of CSS as MDN wrote them down.
+# Usage: madi copy_css.madi path/to/stdlib [version]
+#
+# Without a version it takes the newest release. Nothing in that file is changed by hand or in here,
+# so its diff shows what's new at MDN. What we do differently is in CSS.madi, with the reasons.
+include('../shell.madi')
+
+Releases := 'https://registry.npmjs.org/mdn-data/latest'
+
+download := { address : String |
+    reply := Web.fetch(address)
+    if(!reply.ok?) { fail("Cannot download {address}: {reply.problem ||| reply.status}") }
+    JSON.read(reply.body)
+}
+download_rules := { version : String, name : String -> Map |
+    download("https://raw.githubusercontent.com/mdn/data/v{version}/css/{name}.json")
+}
+
+# The names between < and > in a rule, as lists with whether it's a property and the name. <'top'> is a property, and
+# <color> and <rgb()> are types
+after_name := 'A-Za-z0-9\-'.toCharacterSet.negate
+references := { rule : String -> List |
+    found := []
+    (rule % '<').offset(1).keep { part | part.has?('>') } .each { part |
+        property? := part.startsWith("'")
+        text := property? ? part.slice(1, part.size - 1) ! part
+        end := text.find(after_name)
+        name := text.slice(0, end)
+        if(text.slice(end, text.size - end).startsWith('()')) { name = name ++ '()' }
+        if(end > 0) { found.push!([property?, name]) }
+    }
+    found
+}
+
+# The names of the standard properties and of all that their rules use
+find_names := { properties : Map, types : Map -> List |
+    found := Set.new
+    found_types := Set.new
+    left := properties.keys.keep { name |
+        properties.at(name).at('status') == 'standard' && !name.startsWith('-')
+    } .map { name | [True, name] }
+    while(left.size > 0) {
+        next := left.pop!
+        property? := next.at(0)
+        name := next.at(1)
+        seen := property? ? found ! found_types
+        source := property? ? properties ! types
+
+        # Some types only have prose, such as length
+        if(!seen.has?(name) && source.has?(name)) {
+            seen.add!(name)
+            left ++= references(source.at(name).at('syntax'))
+        }
+    }
+    [found.toList.sort, found_types.toList.sort]
+}
+
+# Rows with a name and a rule, as a string in Madi
+table := { rows : List -> String |
+    lines := rows.map { [name, rule] | "    {name} = {rule.words.join(' ')}" }
+    if(lines.any? { line | line.has?('\\') }) {
+        fail('There is a backslash in the rules now, so this script needs a change')
+    }
+    "'\n" ++ lines.join(Newline).replace("'", "\\'") ++ "\n'"
+}
+
+version := args.at(1) ||| { download(Releases).at('version') }()
+properties := download_rules(version, 'properties')
+types := download_rules(version, 'syntaxes')
+all_names := find_names(properties, types)
+names := all_names.at(0)
+type_names := all_names.at(1)
+longhands := names.keep { name | properties.at(name).at('computed').is?(List) }
+property_table := table(names.map { name | [name, properties.at(name).at('syntax')] })
+type_table := table(type_names.map { name | [name, types.at(name).at('syntax')] })
+longhand_table := table(longhands.map { name | [name, properties.at(name).at('computed').join(' ')] })
+write_file(args.at(0) ++ '/css-from-mdn.madi', "# Made by tests/standard/copy_css.madi, so don't change it by hand. Run
+# make copy-css for a newer version, and see CSS.madi for what Madi does
+# differently.
+#
+# It's from version {version} of https://github.com/mdn/data, which is in
+# the public domain (CC0). The rules are written like in the standards, see
+# https://developer.mozilla.org/docs/Web/CSS/Value_definition_syntax.
+version := '{version}'
+
+# What each property can be
+properties := {property_table}
+
+# What the names between < and > stand for
+types := {type_table}
+
+# Properties that also set others
+shorthands := {longhand_table}
+")
+writeLine("Copied {names.size} properties and {type_names.size} types from version {version}")

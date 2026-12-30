@@ -144,6 +144,13 @@ foreach(test_file ${LK_TESTS})
     endif()
 endforeach()
 
+# The examples in the documentation and in the skill for AI models
+file(GLOB PAGES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/docs/*.md" "${CMAKE_SOURCE_DIR}/skills/*/SKILL.md")
+add_test(
+    NAME docs
+    COMMAND madi -l ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/tests/docs/run.madi $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib ${PAGES}
+)
+
 # Random programs, compared with a model of Madi in Python
 find_package(Python3 COMPONENTS Interpreter)
 
@@ -151,13 +158,6 @@ if(Python3_FOUND)
     add_test(
         NAME model
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/model/model.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
-    )
-
-    # The examples in the documentation and in the skill for AI models
-    file(GLOB PAGES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/docs/*.md" "${CMAKE_SOURCE_DIR}/skills/*/SKILL.md")
-    add_test(
-        NAME docs
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/docs/run.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib ${PAGES}
     )
 
     # Like the model, for recordings, replays and pasts

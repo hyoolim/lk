@@ -35,21 +35,21 @@ gc:
 # Checks that nothing got slower, by counting instructions. Needs valgrind. UPDATE=1 expects the new counts from now on
 speed:
 	$(MAKE) build PRESET=release
-	python3 tests/speed/speed.py build/release/madi stdlib playground $(if $(UPDATE),--update)
+	build/release/madi -l stdlib tests/speed/speed.madi build/release/madi stdlib playground $(if $(UPDATE),--update)
 
 # Times the same programs in Madi and in Python
 compare-python:
 	$(MAKE) build PRESET=release
-	python3 tests/speed/python/compare.py build/release/madi stdlib
+	build/release/madi -l stdlib tests/speed/python/compare.madi build/release/madi stdlib
 
 # Compares the rules of HTML and CSS with their standards, which it downloads. It isn't a test, since those can change on any day
 standard:
 	python3 tests/standard/compare.py build/$(PRESET)/madi stdlib $(SOURCE)
 	python3 tests/standard/compare_css.py build/$(PRESET)/madi stdlib $(if $(MORE),--more)
 
-# Copies the rules of CSS from MDN again, from its newest version or the one in VERSION
+# Copies the rules of CSS from MDN again, from its newest version or the one in VERSION. Needs a build with libcurl
 copy-css:
-	python3 tests/standard/copy_css.py stdlib $(VERSION)
+	build/$(PRESET)/madi -l stdlib tests/standard/copy_css.madi stdlib $(VERSION)
 
 # Compares Madi with two validators of HTML on random pages. Needs Node, and the first time it downloads the validators
 validators:

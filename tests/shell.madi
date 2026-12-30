@@ -1,0 +1,53 @@
+# Runs commands and handles files, for the scripts that test Madi. Load it with include
+
+# Text as one word of a shell command
+quote := { text : String -> String | "'" ++ text.replace("'", "'\\''") ++ "'" }
+
+# What a command printed, and whether it ended with exit status 0
+Result := type { printed : String, worked? : Boolean }
+
+# Starts a command and goes on. The function that it gives waits for the end, and gives the result
+start_command := { command : String -> Function |
+    pipe := Pipe.new(command)
+    pipe.open('r')
+    { |
+        printed := pipe.readAll
+        Result { printed = printed, worked? = { | rescue { e | False }; pipe.close!; True }() }
+    }
+}
+run_command := { command : String -> Result | start_command(command)() }
+
+# Ends the program with exit status 1
+fail := { message | STDERR.writeLine(message); VirtualMachine.exit(1) }
+
+read_file := { path : String -> String |
+    file := File.new(path)
+    file.open('r')
+    text := file.readAll
+    file.close!
+    text
+}
+write_file := { path : String, text : String |
+    file := File.new(path)
+    file.open('w')
+    file.write(text)
+    file.close!
+}
+
+# From the start of the disk, so that it also works in another folder
+absolute_path := { path : String -> String | File.new(path).path }
+folder_of := { path : String -> String | path.slice(0, path.size - (path % '/').last.size - 1) }
+
+# The names of the .madi files in a folder, in order and without the .madi
+programs_in := { folder : String -> List |
+    Directory.new(folder).filesWithExtension('.madi').map { file | file.name.slice(0, file.name.size - 5) } .sort
+}
+
+# Gives a new folder to a function, and deletes it at the end, also after an error
+with_folder := { block |
+    folder := run_command('mktemp -d').printed.trim
+    result := { | rescue { e | delete_folder(folder); raise(e) }; block(folder) }()
+    delete_folder(folder)
+    result
+}
+delete_folder := { folder : String | VirtualMachine.system('rm', '-rf', folder) }

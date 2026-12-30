@@ -1,0 +1,91 @@
+# Runs the examples in the documentation and in the skill, so that changes to Madi don't leave them behind.
+#
+# Usage: madi run.madi path/to/madi path/to/stdlib page.md...
+#
+# - A block of Madi shows the value of a line after # =>, and its error after # Error:. examples.madi runs these
+# - One with a name, as in ```madi shop.madi, is a whole program, and a ```console block after it has commands and what
+#   they print
+include('../shell.madi')
+
+Block := type { kind : String, name : String, lines : list_of(String) }
+Command := type { line : String, expected : String }
+
+# What's between ``` and ```
+read_blocks := { text : String -> List |
+    blocks := []
+    open := Nil
+    text.lines.each { line |
+        if(!open.nil?) {
+            if(line == '```') { blocks.push!(open); open = Nil } else { open.lines.push!(line) }
+        } else if(line.startsWith('```')) {
+            words := line.slice(3, line.size - 3) % ' '
+            open = Block { kind = words.at(0), name = words.at(1) ||| '', lines = [] }
+        }
+    }
+    if(!open.nil?) { raise("A block of {open.kind} doesn't end") }
+    blocks
+}
+
+# A line with $ is a command, and the ones after it are what that prints
+read_commands := { block : Block -> List |
+    commands := []
+    block.lines.each { line |
+        if(line.startsWith('$ ')) {
+            commands.push!(Command { line = line.slice(2, line.size - 2), expected = '' })
+        } else if(commands.size > 0) {
+            commands.last.expected = commands.last.expected ++ line ++ Newline
+        }
+    }
+    commands
+}
+
+# Gives the commands that printed something else
+run_programs := { page : String -> List |
+    with_folder { folder |
+        failed := []
+
+        # So that the commands work like installed ones
+        bin := folder ++ '/bin'
+        Directory.new(bin).create!
+        write_file(bin ++ '/madi', "#!/bin/sh\nexec {quote(madi)} -l {quote(stdlib)} \"$@\"\n")
+        VirtualMachine.system('chmod', '+x', bin ++ '/madi')
+        setup := "cd {quote(folder)} && PATH={quote(bin)}:$PATH exec sh -c "
+
+        read_blocks(read_file(page)).each { block |
+            if(block.kind == 'madi' && (block.name != '')) {
+                write_file(folder ++ '/' ++ block.name, block.lines.map { line | line ++ Newline } .join)
+            } else if(block.kind == 'console') {
+                read_commands(block).each { command |
+                    line := command.line ++ (command.line.has?('2>') ? '' ! ' 2>/dev/null')
+
+                    # Some are meant to fail, so only what they print counts
+                    printed := run_command("{setup}{quote(line)} </dev/null").printed
+                    if(printed != command.expected) {
+                        failed.push!(
+                            "{page}: $ {command.line}\n--- printed\n{printed}--- and not\n{command.expected}"
+                        )
+                    }
+                }
+            }
+        }
+        failed
+    }
+}
+
+madi := absolute_path(args.at(0))
+stdlib := absolute_path(args.at(1))
+pages := args.offset(2).map(@absolute_path)
+examples := folder_of(absolute_path(RESOURCE)) ++ '/examples.madi'
+if(pages.size == 0) { fail('There are no pages to check') }
+
+# The examples write files, and the pages can run next to each other
+failed := with_folder { folder |
+    running := pages.map { page |
+        words := [madi, '-l', stdlib, examples, page].map(@quote).join(' ')
+        start_command("cd {quote(folder)} && {words} 2>&1")
+    }
+    running.map { finish | finish() } .reject { result | result.worked? } .map { result | result.printed }
+}
+pages.each { page | failed ++= run_programs(page) }
+if(failed.size > 0) { fail(failed.join(Newline)) }
+writeLine("The examples in {pages.size} pages are right")

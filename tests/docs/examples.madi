@@ -1,4 +1,4 @@
-# Runs the examples in a page, and compares them with what's written after # => and # Error:. See run.py
+# Runs the examples in a page, and compares them with what's written after # => and # Error:. See run.madi
 failed := 0
 count := 0
 

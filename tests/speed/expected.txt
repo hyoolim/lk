@@ -1,4 +1,4 @@
-# Millions of instructions that each program takes, see speed.py
+# Millions of instructions that each program takes, see speed.madi
 calls 89.5
 collections 228.5
 parse 322.4

@@ -1336,21 +1336,30 @@ static bool update_quickly(lk_scope_t *self, lk_instr_t *msg, lk_obj_t *v) {
     return true;
 }
 
-static bool do_step(lk_vm_t *vm, lk_instr_t *msg, lk_obj_t *left, lk_obj_t *right, num_t *num, lk_obj_t **result) {
+static lk_obj_t *do_steps(lk_vm_t *vm, lk_lfunc_t *func, lk_obj_t *left, lk_obj_t *right, int depth);
+
+static bool
+do_step(lk_vm_t *vm, lk_instr_t *msg, lk_obj_t *left, lk_obj_t *right, num_t *num, lk_obj_t **result, int depth) {
     lk_obj_t *func = get_basic(left, msg);
+
+    // Like == inside of !=, which is again one of these for texts
+    if (func != NULL && LK_OBJ_ISLFUNC(func) && depth < 2) {
+        *result = do_steps(vm, LK_LFUNC(func), left, right, depth + 1);
+        return *result != NULL;
+    }
 
     return func != NULL && LK_OBJ_ISCFUNC(func) && !LK_CFUNC(func)->is_update &&
            calc(vm, LK_CFUNC(func)->basic, left, right, num, result);
 }
 
-static lk_obj_t *do_steps(lk_vm_t *vm, lk_lfunc_t *func, lk_obj_t *left, lk_obj_t *right) {
+static lk_obj_t *do_steps(lk_vm_t *vm, lk_lfunc_t *func, lk_obj_t *left, lk_obj_t *right, int depth) {
     lk_instr_t *first = get_steps(func), *second = first != NULL ? first->next->next : NULL;
     lk_obj_t *result = NULL, *owner;
     num_t num;
 
     // Something else can be called with the same name inside, since the caller already said that it's a plain value
     if (first == NULL || !lk_sig_is_match(VEC_ATPTR(func->cf.sigs, 0), right) ||
-        !do_step(vm, first, left, right, &num, &result))
+        !do_step(vm, first, left, right, &num, &result, depth))
         return NULL;
 
     if (CHKOPT(second->opts, LK_INSTROHASMSGARGS)) {
@@ -1362,7 +1371,7 @@ static lk_obj_t *do_steps(lk_vm_t *vm, lk_lfunc_t *func, lk_obj_t *left, lk_obj_
 
         between.o.view = (num.type == NUM_TYPE_INT ? vm->t_int : vm->t_float)->o.view;
 
-        if (!do_step(vm, second, LK_OBJ(&between), LK_INSTR(second->next->v)->v, &num, &result))
+        if (!do_step(vm, second, LK_OBJ(&between), LK_INSTR(second->next->v)->v, &num, &result, depth))
             return NULL;
 
     } else {
@@ -1390,7 +1399,7 @@ do_basic(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_instr_t *next, lk_ob
         return NULL;
 
     if (LK_OBJ_ISLFUNC(func))
-        return do_steps(vm, LK_LFUNC(func), left, right);
+        return do_steps(vm, LK_LFUNC(func), left, right, 0);
 
     if (!LK_OBJ_ISCFUNC(func) || !calc(vm, LK_CFUNC(func)->basic, left, right, &num, &result))
         return NULL;

@@ -58,6 +58,8 @@ Tester.new('String').do {
     .test('push!, pop!, shift! and unshift!', { t := text.clone; [t.push!(0c끝).size, t.pop!, t.shift!, t.unshift!(0c가)] }(), [6, 0c끝, 0c마, '가디é😀!'])
     .test('find', [text.find('é'), text.find(0c😀), text.find('!', 2), text.find('é', -2), text.find('가-힣'.toCharacterSet.negate)], [2, 3, 4, Nil, 2])
     .test('split', '가, 나, 다' % ', ', ['가', '나', '다'])
+    .test('split at the ends', [',a,,' % ',', '' % ',', 'aaa' % 'aa'], [['', 'a', '', ''], [''], ['', 'a']])
+    .test('trimmed on the right', [' 가 \t\n'.trimRight, ' \n'.trimRight, ''.trimRight, 'a b'.trimRight], [' 가', '', '', 'a b'])
     .test('width', ['마디'.justifyRight(4), '마디'.justifyLeft(3), '마' ** 3], ['  마디', '마디 ', '마마마'])
     .test('characters #3', [0c가 + 1, 0c나 > 0c가, 0c각 - 0c가, 0c\é, 0c마.toString], [0c각, True, 1, 0cé, '마'])
     .test('a character that is none', error { 0c가 + 11172 + 100 }, "There's no such character")

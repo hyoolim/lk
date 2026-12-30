@@ -858,8 +858,12 @@ static bool is_leaf(lk_obj_t *type, const char *name) {
     lk_vm_t *vm = LK_VM(type);
 
     if (type == vm->t_obj)
-        return strcmp(name, "alloc") == 0 || strcmp(name, "==") == 0 || strcmp(name, "=") == 0 ||
-               strcmp(name, "is?") == 0;
+        return strcmp(name, "alloc") == 0 || strcmp(name, "clone") == 0 || strcmp(name, "==") == 0 ||
+               strcmp(name, "=") == 0 || strcmp(name, "is?") == 0;
+
+    // Library functions ask how many arguments a block takes
+    if (type == vm->t_func)
+        return strcmp(name, "minimum_argument_size") == 0 || strcmp(name, "maximum_argument_size") == 0;
 
     if (type != vm->t_num && type != vm->t_str && type != vm->t_seq && type != vm->t_list && type != vm->t_map &&
         type != vm->t_char)

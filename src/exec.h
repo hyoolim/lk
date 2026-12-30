@@ -53,7 +53,10 @@ struct op {
     uint8_t kind; // See get_kind
     bool is_open; // The last argument has any number of them
     bool is_retrying, is_self, is_at, is_size;
-    bool is_method;   // Something that only a call can do, for a plain value
+    bool is_method;       // Something that only a call can do, for a plain value
+    uint8_t orders[2];    // What a sign like == says about two characters and two texts, see get_order
+    uint8_t decisions[2]; // Same for && and what comes after False and True
+    unsigned int order_version;
     bool is_recv;     // Something gets sent to it next
     unsigned int bit; // Of the name
     lk_view_t *view;  // Of the plain value that slot was found for
@@ -1443,7 +1446,7 @@ static bool do_plain(lk_vm_t *vm, struct op *o, val_t *a, val_t *b, bool is_upda
         return false;
 
     if (LK_OBJ_ISLFUNC(func)) {
-        *res = is_update ? 0 : (val_t)do_steps(vm, LK_LFUNC(func), left, right);
+        *res = is_update ? 0 : (val_t)do_steps(vm, LK_LFUNC(func), left, right, 0);
         return *res != 0;
     }
 
@@ -1452,6 +1455,66 @@ static bool do_plain(lk_vm_t *vm, struct op *o, val_t *a, val_t *b, bool is_upda
         return false;
 
     *res = result != NULL ? (val_t)result : from_num(vm, num);
+    return true;
+}
+
+// Whether something with this view can still fit other types than most others with it. That's so for the types
+// themselves, and for what has a type in its slots
+static inline bool is_special(lk_obj_t *v) {
+    return LK_OBJ_OWNSVIEW(v) || (v->o.slots != NULL && v->o.slots->layout->type_at >= 0);
+}
+
+enum { ORDER_KNOWN = 8, ORDER_IS_BOOLEAN = 16 };
+
+// Most signs for characters and texts are written in Madi, and only say which of the two comes first. This finds out
+// what they say when the left one is less, the same and more, which are the lowest three bits. Returns 0 if it's
+// something else
+static int get_order(lk_vm_t *vm, struct op *o, bool is_text) {
+    if (o->order_version != vm->lookup_version)
+        o->orders[0] = o->orders[1] = 0;
+
+    if (o->orders[is_text] == 0) {
+        // Two that come after each other
+        lk_obj_t *samples[2] = {is_text ? LK_OBJ(lk_str_new_from_cstr(vm, "a")) : LK_OBJ(lk_char_new(vm, 'a')),
+                                is_text ? LK_OBJ(lk_str_new_from_cstr(vm, "b")) : LK_OBJ(lk_char_new(vm, 'b'))};
+        int order = ORDER_KNOWN | ORDER_IS_BOOLEAN;
+
+        for (int i = 0; i < 3; i++) {
+            val_t a = (val_t)samples[i == 2], b = (val_t)samples[i == 0], res;
+
+            if (!do_plain(vm, o, &a, &b, false, &res) || (res != (val_t)vm->t_true && res != (val_t)vm->t_false)) {
+                order = ORDER_KNOWN;
+                break;
+            }
+
+            order |= (res == (val_t)vm->t_true) << i;
+        }
+
+        o->orders[is_text] = (uint8_t)order;
+        o->order_version = vm->lookup_version;
+    }
+
+    return o->orders[is_text] & ORDER_IS_BOOLEAN ? o->orders[is_text] : 0;
+}
+
+static inline val_t get_answer(lk_vm_t *vm, int order, int cmp) {
+    return (val_t)(order >> ((cmp > 0) - (cmp < 0) + 1) & 1 ? vm->t_true : vm->t_false);
+}
+
+// Compares two characters or two texts
+static inline bool do_order(lk_vm_t *vm, struct op *o, lk_obj_t *a, lk_obj_t *b, val_t *res) {
+    bool is_text = a->o.view == vm->t_str->o.view;
+
+    // Only the left one gets asked, so what else the right one has doesn't matter, such as the name of a constant
+    if (a->o.view != b->o.view || !(is_text || a->o.view == vm->t_char->o.view) || a->o.slots != NULL || is_special(b))
+        return false;
+
+    int order = get_order(vm, o, is_text);
+
+    if (order == 0)
+        return false;
+
+    *res = get_answer(vm, order, is_text ? vec_cmp(VEC(a), VEC(b)) : (CHAR(a) > CHAR(b)) - (CHAR(a) < CHAR(b)));
     return true;
 }
 
@@ -1488,6 +1551,10 @@ static inline bool is_changeable(lk_vm_t *vm, lk_obj_t *o) {
     return !o->o.mark.is_frozen && (o->o.slots == NULL || !o->o.slots->is_frozen) && o->o.made >= vm->exec_limit;
 }
 
+static inline bool is_answer(lk_vm_t *vm, val_t v) {
+    return v == (val_t)vm->t_true || v == (val_t)vm->t_false;
+}
+
 // Changes a variable or field. Returns false if there's more to it
 static bool store(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot, val_t *v) {
     if (vm->has_hooks || LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) || !is_changeable(vm, owner) ||
@@ -1501,6 +1568,12 @@ static bool store(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot, val_t *v) 
     }
 
     box(vm, v);
+
+    if (slot->check == vm->t_answer && is_answer(vm, *v) && LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ &&
+        !owner->o.slots->is_watched) {
+        slot->value.lkobj = OBJ(*v);
+        return true;
+    }
 
     if (LK_OBJ_ISFUNC(OBJ(*v)) || (slot->check != NULL && LK_OBJ_ISLIMIT(slot->check)) ||
         (slot->check != vm->t_obj && !lk_check_fits(OBJ(*v), slot->check)))
@@ -1757,7 +1830,7 @@ static inline bool was_picked(lk_vm_t *vm, struct op *o, lk_obj_t *slotv, val_t 
         return false;
 
     for (int i = 0; i < argc; i++) {
-        if (o->picked.types[i] != get_type(vm, args[i]) || (!IS_INT(args[i]) && OBJ(args[i])->o.slots != NULL))
+        if (o->picked.types[i] != get_type(vm, args[i]) || (!IS_INT(args[i]) && is_special(OBJ(args[i]))))
             return false;
     }
 
@@ -1770,7 +1843,7 @@ static void remember_pick(lk_vm_t *vm, struct op *o, lk_obj_t *slotv, lk_func_t 
         return;
 
     for (int i = 0; i < argc; i++) {
-        if (!IS_INT(args[i]) && (OBJ(args[i])->o.slots != NULL || LK_OBJ_OWNSVIEW(OBJ(args[i]))))
+        if (!IS_INT(args[i]) && is_special(OBJ(args[i])))
             return;
     }
 
@@ -1803,6 +1876,51 @@ static inline bool push_at_once(lk_vm_t *vm, lk_lfunc_t *code, struct lk_unit *u
 
     vec_ptr_push(RAW_VEC(recv), to_item(recv, *arg));
     return true;
+}
+
+// Same for a character of a text. Goes on after the sign if the next steps only compare it to one that's in the code
+static inline struct op *get_char(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val_t at, val_t *res) {
+    lk_obj_t *owner;
+
+    if (recv->o.view != vm->t_str->o.view || recv->o.slots != NULL)
+        return NULL;
+
+    if (o->view != recv->o.view || o->found_version != vm->lookup_version) {
+        find_slot(vm, o, recv, &owner);
+
+        lk_obj_t *func = get_basic(recv, o->look);
+
+        o->is_at = func != NULL && LK_OBJ_ISCFUNC(func) && LK_CFUNC(func)->basic == LK_BASIC_AT;
+    }
+
+    vec_t *text = RAW_VEC(recv);
+    intptr_t i = TO_INT(at);
+
+    if (!o->is_at || i < 0 || i >= text->length)
+        return NULL;
+
+    uint32_t c = *(uint8_t *)VEC_AT(text, i);
+
+    // A byte is only a character if none of the others need more than one
+    if (c >= 0x80 || text_length(text) != text->length) {
+        if (!text_get(text, (int)i, &c))
+            return NULL;
+    }
+
+    if (o[1].code == OP_CLONE && o[2].code == OP_BIN && o[1].msg->v->o.view == vm->t_char->o.view &&
+        o[1].msg->v->o.slots == NULL) {
+        int order = get_order(vm, &o[2], false);
+
+        if (order != 0) {
+            uint32_t other = CHAR(o[1].msg->v);
+
+            *res = get_answer(vm, order, (c > other) - (c < other));
+            return o + 3;
+        }
+    }
+
+    *res = (val_t)lk_char_new(vm, c);
+    return o + 1;
 }
 
 // If it's what at gives for a list, which goes without a call
@@ -2045,6 +2163,13 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             NEXT;
 
         case OP_CLONE:
+            // Nothing can see the copy of what's only compared
+            if (o[1].code == OP_BIN && !IS_INT(sp[-1]) && do_order(vm, &o[1], OBJ(sp[-1]), o->msg->v, &v)) {
+                sp[-1] = v;
+                o += 2;
+                continue;
+            }
+
             *sp++ = (val_t)lk_obj_clone(o->msg->v);
             NEXT;
 
@@ -2274,10 +2399,24 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 NEXT;
             }
 
-            if (!IS_INT(sp[-2]) && IS_INT(sp[-1]) && get_item(vm, o, OBJ(sp[-2]), sp[-1], &v)) {
+            if (!IS_INT(sp[-2]) && OBJ(sp[-2])->o.view == vm->t_list->o.view && get_item(vm, o, OBJ(sp[-2]), sp[-1], &v)) {
                 sp--;
                 sp[-1] = v;
                 NEXT;
+            }
+
+            if (!IS_INT(sp[-2])) {
+                struct op *next = IS_INT(sp[-1]) ? get_char(vm, o, OBJ(sp[-2]), sp[-1], &v)
+                                  : do_order(vm, o, OBJ(sp[-2]), OBJ(sp[-1]), &v) ? o + 1
+                                                                                  : NULL;
+
+                if (next != NULL) {
+                    sp--;
+                    sp[-1] = v;
+                    o = next;
+                    COLLECT;
+                    continue;
+                }
             }
 
             // Such as push!, if it was one the last time
@@ -2692,6 +2831,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 LEAVE(STATE_SENDING);
 
             if (check != NULL && check != vm->t_obj && !(IS_INT(v) && check == vm->t_num) &&
+                !(check == vm->t_answer && is_answer(vm, v)) &&
                 (LK_OBJ_ISLIMIT(check) || !lk_check_fits(box(vm, &v), check)))
                 LEAVE(STATE_SENDING);
 
@@ -2762,7 +2902,24 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         case OP_LOGIC: {
             struct lk_slot *question;
             lk_obj_t *left = box(vm, &sp[-1]);
-            enum lk_decision decision = decide(vm, o->look, left, &question);
+            enum lk_decision decision;
+
+            if (left == vm->t_true || left == vm->t_false) {
+                bool is_true = left == vm->t_true;
+
+                if (o->version != vm->lookup_version || o->decisions[is_true] == 0) {
+                    if (o->version != vm->lookup_version)
+                        o->decisions[!is_true] = 0;
+
+                    o->decisions[is_true] = (uint8_t)(decide(vm, o->look, left, &question) + 1);
+                    o->version = vm->lookup_version;
+                }
+
+                decision = (enum lk_decision)(o->decisions[is_true] - 1);
+
+            } else {
+                decision = decide(vm, o->look, left, &question);
+            }
 
             if (decision == LK_DECISION_LEFT) {
                 sp[-1] = (val_t)get_left(vm, o->look, left);

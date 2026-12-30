@@ -1,0 +1,67 @@
+# Reads JSON a character at a time, as in a parser that someone would write. JSON.read is much faster, since it's in C
+parts := 0.to(1499).map { i |
+    '{"id": ' ++ i.toString ++ ', "name": "item \\"' ++ (i * 7919 % 1000).toString ++ '\\"", "price": ' ++ (i % 50).toString ++
+        '.25, "tags": ["red", "large"], "open": true, "more": null}'
+}
+text := '[' ++ parts.join(",\n ") ++ ']'
+Space := ' '.at(0)
+pos := 0
+size := text.size
+skip! := { |
+    while(pos < size && (text.at(pos) == Space || text.at(pos) == 0c\n)) { pos += 1 }
+}
+word := { |
+    pos += 1
+    from := pos
+    escaped? := False
+    while(text.at(pos) != 0c") {
+        if(text.at(pos) == 0c\\) { pos += 1; escaped? = True }
+        pos += 1
+    }
+    s := text.slice(from, pos - from)
+    pos += 1
+    escaped? ? s.replace('\\"', '"') ! s
+}
+number := { |
+    from := pos
+    dot? := False
+    while(pos < size && ',]} '.has?(text.at(pos)) == False) {
+        if(text.at(pos) == 0c.) { dot? = True }
+        pos += 1
+    }
+    s := text.slice(from, pos - from)
+    dot? ? Float.read(s) ! Integer.read(s)
+}
+value := { |
+    skip!
+    c := text.at(pos)
+    if(c == 0c") { word } else if(c == 0c{) {
+        m := Map.new
+        pos += 1
+        skip!
+        while(text.at(pos) != 0c}) {
+            skip!
+            k := word
+            skip!
+            pos += 1
+            m(k) = value
+            skip!
+            if(text.at(pos) == 0c,) { pos += 1 }
+        }
+        pos += 1
+        m
+    } else if(c == 0c[) {
+        l := []
+        pos += 1
+        skip!
+        while(text.at(pos) != 0c]) {
+            l.push!(value)
+            skip!
+            if(text.at(pos) == 0c,) { pos += 1 }
+        }
+        pos += 1
+        l
+    } else if(c == 0ct) { pos += 4; True } else if(c == 0cf) { pos += 5; False } else if(c == 0cn) { pos += 4; Nil } else { number }
+}
+items := value
+writeLine(size, ' ', items.size, ' ', items.at(7).at('name'), ' ', items.map { item | item.at('id') } .sum)

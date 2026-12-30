@@ -922,8 +922,15 @@ String.extend {
 
     # Returns a list of strings separated by the delim argument.
     .'%' := { delim -> List |
-        a := []
-        .each(delim, Float.infinity) { v | a.push!(v) }
+        a := []; pos := 0; dl := delim.size
+        if(dl == 0) { raise('Cannot split by empty text') }
+        e := .find(delim, 0)
+        while(!e.nil?) {
+            a.push!(.slice(pos, e - pos))
+            pos = e + dl
+            e = .find(delim, pos)
+        }
+        a.push!(.offset(pos))
         a
     }
     .each := { delim, block | .each(delim, Float.infinity, block) }
@@ -1032,13 +1039,10 @@ String.extend {
 
     # Removes all the whitespaces from end of the string.
     .trimRight! := {
-        1.to(.size).each { i |
-            if(!whitespaces.has?(.at(.size - i))) {
-                .limit!(.size - i + 1)
-                return(SELF)
-            }
-        }
-        .limit!(0)
+        end := .size
+        while(end > 0 && whitespaces.has?(.at(end - 1))) { end -= 1 }
+        .limit!(end)
+        SELF
     }
     .uc := { args... -> String | .clone.uc!(*args) }
     .unshift! := { value : Character | .set!(0, 0, value.toString); SELF }

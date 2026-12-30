@@ -218,5 +218,25 @@ Tester.new('Cached').do {
     second.x = 10
     .test('fields', [spots.map { s | s.x + s.y }, second.x, second.y], [[3, 6, 9, 12], 10, 4])
     .test('a field is one object', spots.at(3).x._id == spots.at(3).x._id, True)
+
+    # Comparing characters and texts goes without a call too
+    String.extend { .past? := { other | (SELF <=> other) > 0 }; .far? := { other | (SELF <=> other) > 1 } }
+    Character.extend { .past? := { other | (SELF <=> other) > 0 }; .far? := { other | (SELF <=> other) > 1 } }
+    Letter := 'o'.at(0)
+    letters := 'a,ö한o'
+    looks := { t, i | [t.at(i) == 0ca, t.at(i) != 0c,, t.at(i) < 0ch, t.at(i) == Letter, 0cö >= t.at(i)] }
+    all_looks := { t | l := []; i := 0; while(i < t.size) { l.push!(looks(t, i)); i += 1 }; l }
+    .test('comparing characters', all_looks(letters), [
+        [True, True, True, False, True]
+        [False, False, True, False, True]
+        [False, True, False, False, True]
+        [False, True, False, False, False]
+        [False, True, False, True, True]
+    ])
+    .test('positions outside', again { [letters.at(-1), letters.at(9), letters.at(9) == 0ca] }, [0co, Nil, False])
+    .test('own comparisons', again { [0cd.past?(0ca), 0cd.far?(0ca), 'd'.past?('a'), 'd'.far?('a')] }, [True, False, True, False])
+    .test('comparing texts', again { ['a' < 'b', 'b' <= 'a', 'ab' == 'ab', 'ab' != 'a', 'ab' > 'a', 'a' == 0ca] }, [True, False, True, True, True, False])
+    .test('text with a character', { s := 'ab'; l := []; 3.times { i | l.push!(s.at(0) == 0ca); s.set!(0, 0cö) }; l }(), [True, False, False])
+    .test('any of both', { l := []; i := 0; while(i < 5) { l.push!(letters.at(i) == 0ca || (letters.at(i) == Letter && (i > 2))); i += 1 }; l }(), [True, False, False, False, True])
     .finish
 }

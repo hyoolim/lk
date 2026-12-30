@@ -1,0 +1,293 @@
+# Writes Link code in the one style that all of it has, see lk format.
+#
+# Whoever writes the code chooses where lines end and where empty lines
+# go. This does the rest: the spaces in front of a line and between the
+# words and signs. It uses the parts that Link itself read, so it also
+# copes with signs that a program made up. What comes out is read again,
+# and has to have the same parts with lines ending in the same places.
+# So it means the same.
+Format := Object.with { }
+Format.extend {
+    step := 4
+    line_end := "\n\r".toCharacterSet
+    # Also ~, which is going to be a third way to call something
+    dots := ['.', '@', '~']
+    loose_dots := ['.>', '@>', '~>']
+
+    # Code that can't be read
+    Problem := Error.with { .init! := { .line, .message | } }
+
+    # A word, sign, text, bracket or comment
+    Part := type {
+
+        # One of value, word, sign, arrow, bar, next, open, close and
+        # comment. "{a} or {b}" is a text, a, an end, more, b, an end and
+        # more
+        kind : String
+        text : String
+
+        # How many lines ended since the part before it
+        breaks : Integer
+
+        # How many characters are in front of it, if it's the first one
+        # in its line
+        column : Integer
+
+        # Whether the code before it was done when its line ended
+        is_new : Boolean = False
+
+        # Whether it's a sign in front of a value, like the - in -5
+        is_unary : Boolean = False
+    }
+    is_comment := { part | part.kind == 'comment' }
+    is_long_comment := { part | is_comment(part) && (part.text.startsWith('#*')) }
+    opens := { part | part.kind == 'open' || (part.kind == 'text') || (part.kind == 'more' && (part.text.endsWith('{'))) }
+    closes := { part | part.kind == 'close' || (part.kind == 'end') }
+    lines_of := { text | text.replace("\r\n", "\n").replace("\r", "\n") % "\n" }
+
+    # Gives all parts of the code, as lists with a kind and a text
+    parts_of := { code -> List |
+        found := Link._parts(code)
+        problem := found.at(2)
+        if (!problem.nil?) {
+            raise(Problem.new(found.at(1), problem.size > 3 ? problem ! { "There's a {problem} too many" }))
+        }
+        found.at(0)
+    }
+
+    # Gives all parts except for spaces
+    read := { found -> List |
+        parts := []
+        breaks := 0
+        column := 0
+
+        # Whether each bracket around this place is a { in a text
+        in_text := []
+
+        # Whether a line ended since the last code
+        is_line_over := False
+
+        # Whether code can't end here, such as after a sign
+        needs_value := True
+        found.each { [kind, text] |
+            if (kind == 'space') {
+                lines := lines_of(text)
+                breaks += lines.size - 1
+                column = lines.last.size
+            } else {
+                if (breaks > 0) { is_line_over = True }
+                is_new := is_line_over && (!needs_value)
+                if (kind == 'comment') {
+                    parts.push!(Part { kind = kind, text = text.trimRight, breaks = breaks, column = column, is_new = is_new })
+                } else {
+                    if (kind == 'close') { if (in_text.pop!) { kind = 'end' } }
+                    part := Part {
+                        kind = kind
+                        text = text
+                        breaks = breaks
+                        column = column
+                        is_new = is_new
+                        is_unary = kind == 'sign' && (needs_value || is_new)
+                    }
+                    parts.push!(part)
+                    if (opens(part)) { in_text.push!(kind != 'open') }
+                    needs_value = opens(part) || ['sign', 'arrow', 'bar', 'next'].has?(kind)
+                    is_line_over = False
+                }
+                breaks = 0
+                column = 0
+            }
+        }
+        parts
+    }
+
+    # Whether there's a space between two parts in the same line
+    has_space := { before, part -> Boolean |
+        # A ` name goes on until a space or a bracket
+        is_symbol := before.text.startsWith(0c`)
+        if (is_comment(before) || (is_comment(part))) { return(True) }
+        if (part.kind == 'end' || (part.kind == 'more')) { return(False) }
+        if (part.kind == 'next') { return(is_symbol && (part.text == ',')) }
+        if (opens(before) && (before.kind != 'open' || (before.text != '{'))) { return(False) }
+        if (part.kind == 'close') { return(part.text == '}') }
+        if (before.kind == 'sign') {
+            if (dots.has?(before.text) || (loose_dots.has?(before.text))) { return(False) }
+
+            # Two signs without a space would be one
+            return(!before.is_unary || (part.kind == 'sign' && (part.text != '.')))
+        }
+        if (part.kind == 'sign' && (!part.is_unary) && (dots.has?(part.text))) {
+            return(before.text == '}' || (is_symbol && (part.text != '.')))
+        }
+        if (part.text == '(') {
+            is_call := ['value', 'word', 'close', 'more'].has?(before.kind)
+            return(!is_call || (before.kind == 'word' && (before.text == 'if')))
+        }
+        True
+    }
+
+    # Empty lines at the start and end of a block go away, except before a
+    # comment
+    keeps_empty_line := { before, part -> Boolean |
+        if (closes(part)) { return(False) }
+        opens(before) || (before.kind == 'bar') ? { is_comment(part) } ! True
+    }
+
+    # What's between two brackets. The line with the first one starts after
+    # margin spaces, and the ones inside after inner
+    Inside := type {
+        margin : Integer
+        inner : Integer
+
+        # Whether there's code that isn't done yet, and whether that
+        # started its line. Then the lines after its first one are further
+        # to the right
+        has_code : Boolean = False
+        started_line : Boolean = False
+    }
+
+    # Lines are lists of the code and the comment after it, which can be Nil
+    write := { parts -> List |
+        lines := []
+        line := ''
+        note := Nil
+        margin := 0
+        outside := []
+        in := Inside { margin = 0, inner = 0 }
+        before := Nil
+        parts.each { part |
+            starts_line := before.nil? || (part.breaks > 0)
+            closed := in
+            if (closes(part)) {
+                in = outside.pop!
+            } else if (part.is_new) {
+                in.has_code = False
+            }
+            text := part.text
+            if (starts_line) {
+                if (!before.nil?) {
+                    lines.push!([line, note])
+                    if (part.breaks > 1 && (keeps_empty_line(before, part))) { lines.push!(['', Nil]) }
+                }
+                margin = closes(part) ? { closed.margin } ! { in.inner + (in.has_code && in.started_line ? step ! 0) }
+                line = ' ' ** margin
+                note = Nil
+                if (is_long_comment(part)) { text = move(text, margin - part.column) }
+            }
+            if (is_comment(part) && (!is_long_comment(part)) && (!starts_line)) {
+                note = text
+            } else {
+                if (!starts_line) { if (has_space(before, part)) { line ++= ' ' } }
+                line ++= text
+            }
+            if (part.kind == 'next' || (part.kind == 'bar')) {
+                in.has_code = False
+            } else if (!is_comment(part) && (!in.has_code) && (!closes(part))) {
+                in.has_code = True
+                in.started_line = starts_line
+            }
+            if (opens(part)) {
+                outside.push!(in)
+                in = Inside { margin = margin, inner = margin + step }
+            }
+            before = part
+        }
+        if (!before.nil?) { lines.push!([line, note]) }
+        lines
+    }
+
+    # Moves all lines of a comment except for the first as far as that one
+    move := { comment, by |
+        lines := lines_of(comment)
+        rest := lines.offset(1).map { l |
+            text := l.trim
+            text.size == 0 ? '' ! { ' ' ** (l.size - l.trimLeft.size + by .>max(0)) ++ text }
+        }
+        ([lines.at(0).trimRight] ++ rest).join("\n")
+    }
+
+    # Comments after code start at the same place in lines that follow each
+    # other
+    join_notes := { lines -> List |
+        width := { line | (line.at(0) % "\n").last.size }
+        done := []
+        at := 0
+        while(at < lines.size) {
+            end := at
+            most := 0
+            loop {
+                if (end >= lines.size) { break }
+                if (lines.at(end).at(1).nil?) { break }
+                most = most.max(width(lines.at(end)))
+                end += 1
+            }
+            if (end == at) { done.push!(lines.at(at).at(0)); end += 1 } else {
+                at.to(end - 1).each { i |
+                    line := lines.at(i)
+                    done.push!(line.at(0) ++ ' ' ** (most - width(line) + 1) ++ line.at(1))
+                }
+            }
+            at = end
+        }
+        done
+    }
+
+    # What may not change: all words, signs and texts, and between which of
+    # them a line ends. This doesn't use what read makes of them, so that a
+    # mistake in there shows
+    meaning := { parts -> List |
+        kept := []
+        is_line_over := False
+        parts.each { [kind, text] |
+            if (kind == 'space') {
+                if (!text.find(line_end).nil?) { is_line_over = True }
+            } else {
+                if (is_line_over && (kept.size > 0)) { kept.push!('') }
+                kept.push!(kind == 'comment' ? { lines_of(text).map { l | l.trim } .join("\n") } ! text)
+                is_line_over = False
+            }
+        }
+        kept
+    }
+
+    # Gives the code in this style. Raises an error with the line if it can't
+    # be read
+    .code := { code : String -> String |
+        found := parts_of(code)
+        parts := read(found)
+        if (parts.size == 0) { return('') }
+        text := join_notes(write(parts)).join("\n") ++ "\n"
+
+        # A first line with a # isn't code, so a #* that wasn't there can't
+        # get there either
+        if (is_long_comment(parts.at(0)) && (code.at(0) != 0c#)) { text = "\n" ++ text }
+        if (meaning(parts_of(text)) != meaning(found)) { raise('Formatting would change what this code means') }
+        text
+    }
+
+    .command := { args |
+        is_check := args.has?('--check')
+        paths := args.reject('--check')
+        if (paths.size == 0 || (paths.any? { p | p.startsWith('-') })) { Replay.stop('Usage: lk format [--check] program.lk ...') }
+        has_failed := False
+        paths.each { path |
+            once {
+                rescue { e : Problem | STDERR.writeLine("{path}:{e.line}: {e.message}"); has_failed = True }
+                code := Replay.read_file(path)
+                new := .code(code)
+                if (new != code) {
+                    if (is_check) {
+                        has_failed = True
+                    } else {
+                        file := File.new(path)
+                        file.open('w')
+                        file.write(new)
+                        file.close!
+                    }
+                    writeLine(path)
+                }
+            }
+        }
+        if (has_failed) { VirtualMachine.exit(1) }
+    }
+}

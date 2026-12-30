@@ -14,6 +14,7 @@ struct lk_parser {
     vec_t *words;
     vec_t *ops;
     vec_t *comments;
+    lk_list_t *parts; // Everything that was read, if that's wanted. See keep_part
     int textpos;
     int line;
     int column;

@@ -360,4 +360,19 @@ has True out
 printf 'rescue(Object@is?)\nwriteLine("before")\nraise("x")\nwriteLine("after")\n' >c.lk
 check 'a rescue in C' 0 c.lk
 [ "$(cat out)" = before ] || fail 'a rescue in C: went on'
+# Formatting. A file that's fine isn't written, and one that can't be read stays
+printf 'x:=1\nwriteLine( x )\n' >ugly.lk
+check 'check the format' 1 format --check ugly.lk
+has ugly.lk out
+grep -q 'x:=1' ugly.lk || fail 'check the format: changed the file'
+check format 0 format ugly.lk
+printf 'x := 1\nwriteLine(x)\n' | cmp -s - ugly.lk || fail 'format: wrong result'
+check 'check it again' 0 format --check ugly.lk
+[ -s out ] && fail 'check it again: printed something'
+printf 'x:=1\nf(\n' >open.lk
+check 'format broken code' 1 format open.lk ugly.lk
+has 'open.lk:2: Cannot find ) to close group' err
+grep -q 'x:=1' open.lk || fail 'format broken code: changed the file'
+check 'format nothing' 1 format
+has 'Usage: lk format' err
 echo 'Commands: all passed'

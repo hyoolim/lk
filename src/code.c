@@ -123,9 +123,21 @@ static lk_list_t *read_all(lk_vm_t *vm, lk_instr_t *instr) {
 }
 
 // ext map - funcs
-// Gives a list with the code, the line of the first mistake in how it's written, and what that is. Unlike parse
+typedef lk_list_t *read_t(lk_vm_t *vm, lk_parser_t *parser, const lk_str_t *text);
+
+static lk_list_t *read_code(lk_vm_t *vm, lk_parser_t *parser, const lk_str_t *text) {
+    return read_all(vm, lk_parser_parse_all(parser, text));
+}
+
+static lk_list_t *read_parts(lk_vm_t *vm, lk_parser_t *parser, const lk_str_t *text) {
+    parser->parts = lk_list_new(vm);
+    lk_parser_parse_all(parser, text);
+    return parser->parts;
+}
+
+// Gives a list with what was read, the line of the first mistake in how it's written, and what that is. Unlike parse
 // this doesn't stop with an error, since it's for programs that look at other programs
-static void read_link_str(lk_obj_t *self, lk_scope_t *local) {
+static void read_text(lk_obj_t *self, lk_scope_t *local, read_t *read) {
     lk_vm_t *vm = VM;
     lk_parser_t *parser = lk_parser_new(vm);
     lk_list_t *result = lk_list_new(vm);
@@ -146,10 +158,10 @@ static void read_link_str(lk_obj_t *self, lk_scope_t *local) {
         vec_ptr_push(VEC(result), lk_obj_get_value_by_cstr(vm->lasterr, "message"));
 
     } else {
-        lk_instr_t *first = lk_parser_parse_all(parser, LK_STRING(ARG(0)));
+        lk_list_t *all = read(vm, parser, LK_STRING(ARG(0)));
         lk_str_t *rest = lk_parser_get_rest(parser);
 
-        vec_ptr_push(VEC(result), LK_OBJ(read_all(vm, first)));
+        vec_ptr_push(VEC(result), LK_OBJ(all));
         vec_ptr_push(VEC(result), LK_OBJ(lk_num_new_from_int(vm, parser->line)));
         vec_ptr_push(VEC(result), rest != NULL ? LK_OBJ(rest) : NIL);
     }
@@ -159,10 +171,20 @@ static void read_link_str(lk_obj_t *self, lk_scope_t *local) {
     RETURN(result);
 }
 
+static void read_link_str(lk_obj_t *self, lk_scope_t *local) {
+    read_text(self, local, read_code);
+}
+
+// With each part as a list of its kind and its text, also comments and spaces
+static void read_parts_str(lk_obj_t *self, lk_scope_t *local) {
+    read_text(self, local, read_parts);
+}
+
 void lk_code_lib_init(lk_vm_t *vm) {
     lk_obj_t *code = vm->t_code;
 
     lk_obj_set_cfunc_lk(vm->t_link, "_read", read_link_str, vm->t_str, NULL);
+    lk_obj_set_cfunc_lk(vm->t_link, "_parts", read_parts_str, vm->t_str, NULL);
     lk_object_set(vm->t_link, "Code", code);
     lk_obj_set_cfield(code, "kind", vm->t_str, offsetof(lk_code_t, kind));
     lk_obj_set_cfield(code, "line", vm->t_int, offsetof(lk_code_t, line));

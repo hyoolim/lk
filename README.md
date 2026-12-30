@@ -371,6 +371,12 @@ lk check shop.lk             # shop.lk:5: Unknown word totl. Did you mean total?
 
 It finds misspelled names, brackets that aren't closed, and values that don't fit a declared type, along with elements in the wrong place, misspelled CSS and wrong settings in a small language. What depends on data still waits until the program runs. See [Finding mistakes](docs/check.md).
 
+`lk format` writes code in one style: the spaces in front of lines and between words and signs. Where lines end is up to you. See [Formatting](docs/format.md).
+
+```sh
+lk format shop.lk
+```
+
 ### Conditionals
 
 `?` and `!` choose between two values, and `if` and `else` between blocks:

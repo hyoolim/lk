@@ -57,6 +57,7 @@ static void alloc_parser(lk_obj_t *self, lk_obj_t *parent) {
 
 static LK_OBJ_DEFMARKFUNC(mark_parser) {
     mark(LK_OBJ(PARSER->text));
+    mark(LK_OBJ(PARSER->parts));
 
     if (PARSER->binaryops != NULL) {
         HT_EACH(PARSER->binaryops, item, mark(LK_OBJ(item->key)); mark(HT_ITEM_VALUE(lk_obj_t *, item)););
@@ -619,6 +620,38 @@ static READTOKENFUNC(readtoken_num) {
     return NONE;
 }
 
+static const char *part_kinds[] = {
+    [TERMINATOR] = "next",
+    [WORD] = "word",
+    [OP] = "sign",
+    [CHAR] = "value",
+    [NUMBER] = "value",
+    [STRING] = "value",
+    [TEXT_PART] = "text",
+    [COMMENT] = "comment",
+    [RESULT] = "arrow",
+    [WS2] = "space",
+    [FUNC_BEGIN] = "open",
+    [FUNC_SEP] = "bar",
+    [FUNC_END] = "close",
+    [VEC_BEGIN] = "open",
+    [VEC_END] = "close",
+    [GROUP_BEGIN] = "open",
+    [GROUP_END] = "close",
+};
+
+// For programs that change how code is written. All the parts together are the same text again
+static void keep_part(lk_parser_t *self, const char *kind, int start) {
+    if (self->parts == NULL)
+        return;
+
+    lk_list_t *part = lk_list_new(VM);
+
+    vec_ptr_push(VEC(self->parts), LK_OBJ(part));
+    vec_ptr_push(VEC(part), LK_OBJ(lk_str_new_from_cstr(VM, kind)));
+    vec_ptr_push(VEC(part), LK_OBJ(lk_str_new_from_data(VM, VEC(self->text)->first + start, self->textpos - start)));
+}
+
 static void readtoken(lk_parser_t *self) {
     int lastpos = self->textpos;
     tokentype_t type = NONE;
@@ -641,6 +674,7 @@ static void readtoken(lk_parser_t *self) {
 
         vec_ptr_push(self->tokentypes, (void *)type);
         vec_ptr_push(self->tokenvalues, tok);
+        keep_part(self, part_kinds[type], lastpos);
     }
 }
 
@@ -1075,6 +1109,7 @@ static READFUNC(readtext) {
         int start = self->textpos;
 
         type = read_to_value(self);
+        keep_part(self, "more", start);
         tok = lk_str_new_from_data(VM, VEC(self->text)->first + start, self->textpos - start - 1);
         lk_str_unescape(tok);
 
@@ -1239,6 +1274,7 @@ static void start(lk_parser_t *self, const lk_str_t *text) {
     if (ISCURR(self, "#")) {
         CHARNEXT(self);
         CHARNEXTUNTIL(self, NEWLINE);
+        keep_part(self, "comment", 0);
     }
 }
 

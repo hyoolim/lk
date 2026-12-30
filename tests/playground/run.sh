@@ -420,7 +420,7 @@ cmp -s saved first || { echo 'FAILED: opening it again changed the recording'; e
 
 # Newer code can come with a recording, and with one to merge. Its rules
 # only go for what was made with the older code
-sed "s/^  amount : Money/  sum : Money/; s/e\\.amount/e.sum/g; s/^amount := input('amount'/sum := input('sum'/; s/\\[amount, /[sum, /; s/ amount\\.set/ sum.set/; s/field(amount/field(sum/" \
+sed "s/^\( *\)amount : Money/\1sum : Money/; s/e\\.amount/e.sum/g; s/^amount := input('amount'/sum := input('sum'/; s/\\[amount, /[sum, /; s/ amount\\.set/ sum.set/; s/field(amount/field(sum/" \
     "$playground/examples/expenses.lk" >newer
 echo "formerly('Save') { old | old.sum := old.amount; Save }" >>newer
 { echo "open $(($(wc -l <newer)))"; cat newer first; } >open_newer

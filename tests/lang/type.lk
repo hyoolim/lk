@@ -189,6 +189,7 @@ Tester.new('Type').do {
     only := 'A type can only have fields such as x : Number or x : Number = 0'
     .test('no type', attempt { type { x := 1 } }, only)
     .test('other code', attempt { type { writeLine('x') } }, only)
+    .test('a type without a name', [attempt { type { x : Number.from(0) } }, attempt { type { x : list_of(Number), y : Number } }].unique, ['Field x can only have the name of a type. Give others a name first, as in Count := Integer.from(1)'])
     .test('twice', attempt { type { x : Number, x : Number } }, 'The type has two fields named x')
     .test('large letter', attempt { type { X : Number } }, 'The name of a field starts with a small letter')
     .test('not a type', attempt { type { x : bee } }, "x needs a type, which isn't what bee is")

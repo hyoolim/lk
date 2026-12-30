@@ -133,7 +133,7 @@ void lk_file_open(lk_obj_t *self, lk_str_t *mode) {
     fd = fopen(CSTRING(path), CSTRING(mode));
 
     if (fd == NULL)
-        lk_vm_raise_errno(VM);
+        lk_vm_raise_cstr(VM, "Cannot open %s: %s", path, lk_str_new_from_cstr(VM, strerror(errno)));
 
     lk_obj_set_slot_by_cstr(self, "fd", NULL, LK_OBJ(lk_cptr_new(VM, fd, close_fd)));
 }

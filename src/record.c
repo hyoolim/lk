@@ -818,8 +818,17 @@ static struct lk_field read_field(lk_scope_t *local, lk_instr_t *instr) {
         rest = rest->next;
     }
 
-    if ((rest != NULL) != has_default ||
-        (rest != NULL && (rest->type == LK_INSTRTYPE_APPLYMSG || rest->type == LK_INSTRTYPE_APPLY)))
+    // Like in x : Number.from(0) or x : list_of(Number)
+    if (rest != NULL && (rest->type == LK_INSTRTYPE_APPLYMSG || rest->type == LK_INSTRTYPE_APPLY)) {
+        lk_str_t *message = lk_str_new_from_cstr(LK_VM(local), "Field ");
+
+        add_str(VEC(message), field.name);
+        add_cstr(VEC(message),
+                 " can only have the name of a type. Give others a name first, as in Count := Integer.from(1)");
+        raise_at(local->caller, instr, message);
+    }
+
+    if ((rest != NULL) != has_default)
         raise_not_fields(local, instr);
 
     if (c < 'a' || c > 'z')

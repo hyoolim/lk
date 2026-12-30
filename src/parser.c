@@ -770,10 +770,61 @@ static noreturn void raise_arrow(lk_parser_t *self) {
         "before it, write .>");
 }
 
-// It used to be what .> is now, so this can be older code
-static void check_arrow(lk_parser_t *self) {
+// The arrow used to be what .> is now, so this can be older code
+static void check_slips(lk_parser_t *self) {
     if (getnexttoken(self, RESULT) != NULL)
         raise_arrow(self);
+
+    // Like in list[0]
+    if (getnexttoken(self, VEC_BEGIN) != NULL)
+        lk_vm_raise_cstr(VM, "[ ] only makes lists. To take an item, write list.at(0) or list(0)");
+}
+
+// Like in { x | return x }, where the x would be a value of its own that nobody asked for
+static noreturn void raise_not_ended(lk_parser_t *self, lk_instr_t *last) {
+    static const char *hints[][2] = {
+        {"return", "return needs parentheses around the value, as in return(x)"},
+        {"raise", "raise needs parentheses around the message, as in raise('no tea left')"},
+        {"if", "if needs parentheses around the condition, as in if(x > 5) { ... }"},
+        {"while", "while needs parentheses around the condition, as in while(x > 5) { ... }"},
+        {"for",
+         "There is no for. To go over a list, write list.each { v | ... }, or 1.to(9).each { n | ... } for numbers"},
+        {"def", "There is no def. To make a function, write add := { a, b | a + b }"},
+        {"function", "There is no word function. To make one, write add := { a, b | a + b }"},
+        {"func", "There is no func. To make a function, write add := { a, b | a + b }"},
+        {"fn", "There is no fn. To make a function, write add := { a, b | a + b }"},
+        {"let", "There is no let. To make a variable, write x := 5"},
+        {"var", "There is no var. To make a variable, write x := 5"},
+        {"const", "There is no const. To make a name that can't change, write Limit := 5"},
+        {"class",
+         "There is no class. For data write Tea := type { name : String }, or else Dog := Object.with { ... }"},
+        {"struct", "There is no struct. To say which fields something has, write Tea := type { name : String }"},
+        {"import", "There is no import. To run another file, write include('other.lk')"},
+        {"not", "There is no not. Write !x"},
+    };
+    lk_str_t *rest = lk_parser_get_rest(self);
+
+    // The not in x := not y
+    while (last->type == LK_INSTRTYPE_APPLY && last->v != NULL)
+        last = get_last(LK_INSTR(last->v));
+
+    if (last->type == LK_INSTRTYPE_SCOPEMSG) {
+        for (size_t i = 0; i < sizeof(hints) / sizeof(hints[0]); i++) {
+            if (vec_str_cmp_cstr(VEC(last->v), hints[i][0]) == 0)
+                lk_vm_raise_cstr(VM, hints[i][1]);
+        }
+    }
+
+    if (rest == NULL)
+        lk_vm_raise_cstr(VM, "Cannot find the end of an expression");
+
+    if (vec_str_cmp_cstr(VEC(rest), "and") == 0)
+        lk_vm_raise_cstr(VM, "There is no and. Write &&");
+
+    if (vec_str_cmp_cstr(VEC(rest), "or") == 0)
+        lk_vm_raise_cstr(VM, "There is no or. Write ||");
+
+    lk_vm_raise_cstr(VM, "%s has to be on a new line, or have a sign or a ; before it", rest);
 }
 
 // ( expr1, expr2, expr3, ... )
@@ -792,7 +843,7 @@ static READFUNC(readgroup) {
         if (getnexttoken(self, GROUP_END) != NULL)
             return 1;
 
-        check_arrow(self);
+        check_slips(self);
         go_to_start(self, line);
         lk_vm_raise_cstr(VM, "Cannot find ) to close group");
     }
@@ -814,7 +865,7 @@ static READFUNC(readlist) {
         if (getnexttoken(self, VEC_END) != NULL)
             return 1;
 
-        check_arrow(self);
+        check_slips(self);
         go_to_start(self, line);
         lk_vm_raise_cstr(VM, "Cannot find ] to close list");
     }
@@ -833,6 +884,19 @@ static lk_instr_t *readresult(lk_parser_t *self) {
 
     split_maybe(self, result);
     return result;
+}
+
+// Whether an expression in a function can end here. The others say what's wrong by themselves
+static bool is_end(lk_parser_t *self) {
+    if (VEC_COUNT(self->tokentypes) < 1)
+        readtoken(self);
+
+    if (VEC_COUNT(self->tokentypes) < 1)
+        return true;
+
+    tokentype_t type = (tokentype_t)(intptr_t)vec_ptr_get(self->tokentypes, 0);
+
+    return type == FUNC_SEP || type == FUNC_END || type == RESULT || type == GROUP_END || type == VEC_END;
 }
 
 // { expr1; expr2; expr3; ... }
@@ -868,7 +932,12 @@ static READFUNC(readfunc) {
                 expr = vec_ptr_pop(self->words);
                 link_next(last, expr);
                 last = get_last(expr);
-                (void)(self->isterminated || getnexttoken(self, TERMINATOR));
+
+                if (!self->isterminated && getnexttoken(self, TERMINATOR) == NULL && !is_end(self)) {
+                    check_slips(self);
+                    raise_not_ended(self, last);
+                }
+
                 continue;
 
             } else {
@@ -884,7 +953,7 @@ static READFUNC(readfunc) {
         if (getnexttoken(self, FUNC_END) != NULL)
             return 1;
 
-        check_arrow(self);
+        check_slips(self);
         go_to_start(self, line);
         lk_vm_raise_cstr(VM, "Cannot find } to close function");
     }
@@ -1104,7 +1173,7 @@ static lk_instr_t *read_value(lk_parser_t *self, int line) {
 
     lk_instr_t *value = vec_ptr_pop(self->words), *last = get_last(value);
 
-    check_arrow(self);
+    check_slips(self);
 
     // On its own a text is a mistake, since "{" ++ x ++ "}" has " ++ x ++ " between { and }
     if (getnexttoken(self, FUNC_END) == NULL || is_definition(value) ||
@@ -1347,6 +1416,9 @@ lk_instr_t *lk_parser_getmore(lk_parser_t *self) {
 
     if (readexpr(self)) {
         first = vec_ptr_pop(self->words);
+
+        lk_instr_t *last = get_last(first);
+
         append(first, lk_instr_new_more(self));
         first = applymacros(self, first);
 
@@ -1361,11 +1433,11 @@ lk_instr_t *lk_parser_getmore(lk_parser_t *self) {
         if (!ISINSIDE(self) && VEC_COUNT(self->tokentypes) == 0)
             goto done;
 
-        check_arrow(self);
-        lk_vm_raise_cstr(VM, "Cannot find terminator after expression");
+        check_slips(self);
+        raise_not_ended(self, last);
     }
 
-    check_arrow(self);
+    check_slips(self);
 
     if (!self->is_lenient) {
         lk_str_t *rest = lk_parser_get_rest(self);

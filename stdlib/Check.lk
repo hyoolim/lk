@@ -263,8 +263,48 @@ Check.extend {
     # Words for mistakes
     plural := { n, word | n.toString ++ ' ' ++ word ++ (n == 1 ? '' ! 's') }
     with_a := { name | ('AEIOU'.has?(name.at(0)) ? 'an ' ! 'a ') ++ name }
+
+    # What people write who know other languages
+    in_link := Map.new([
+        ['size', ['length', 'len', 'count', 'getSize']]
+        ['at', ['get', 'charAt', 'item']]
+        ['set!', ['set', 'put', 'update']]
+        ['push!', ['append', 'push', 'add', 'push_back']]
+        ['add!', ['add', 'append', 'push']]
+        ['remove!', ['delete', 'del', 'removeAt', 'erase']]
+        ['clear!', ['empty', 'removeAll']]
+        ['keep', ['filter', 'select', 'where']]
+        ['reduce', ['fold', 'foldl', 'inject', 'aggregate']]
+        ['each', ['forEach', 'for_each', 'foreach']]
+        ['has?', ['contains', 'includes', 'include?', 'has', 'some', 'member?', 'in']]
+        ['any?', ['some', 'any']]
+        ['all?', ['every', 'all']]
+        ['position', ['indexOf', 'index', 'findIndex', 'index_of', 'find_index']]
+        ['pairs', ['items', 'entries']]
+        ['sort_by', ['sortBy', 'sorted']]
+        ['group', ['groupBy', 'group_by']]
+        ['unique', ['uniq', 'distinct']]
+        ['limit', ['take']]
+        ['offset', ['drop', 'skip']]
+        ['slice', ['substring', 'substr', 'sublist']]
+        ['trim', ['strip']]
+        ['uc', ['upper', 'toUpperCase', 'upcase', 'uppercase', 'to_upper']]
+        ['lc', ['lower', 'toLowerCase', 'downcase', 'lowercase', 'to_lower']]
+        ['toString', ['to_s', 'str', 'to_string', 'String']]
+        ['toInteger', ['to_i', 'to_int', 'toInt']]
+        ['%', ['split']]
+        ['Nil', ['null', 'nil', 'None', 'undefined', 'NULL']]
+        ['writeLine', ['print', 'println', 'puts', 'printf', 'console', 'echo']]
+        ['readLine', ['input', 'gets']]
+        ['raise', ['throw', 'panic', 'error']]
+        ['rescue', ['catch', 'except', 'try']]
+        ['include', ['import', 'load', 'use']]
+        ['SELF', ['this', 'self']]
+        ['Map', ['Dict', 'dict', 'HashMap', 'Hash', 'Dictionary']]
+    ])
     similar := { name, names |
-        found := nearest(name, names)
+        meant := in_link.pairs.find { p | p.at(1).has?(name) && names.has?(p.at(0)) }
+        found := meant.nil? ? { nearest(name, names) } ! { meant.at(0) }
         found.nil? ? '' ! { '. Did you mean ' ++ found ++ '?' }
     }
 
@@ -1288,6 +1328,7 @@ Check.extend {
             look_all(c.body, c.place, at)
             if(!c.gives.nil?) {
                 look_type(c.gives, c.place.parent)
+                named_type(c.gives, 'What a function gives can only be')
                 if(round > 1) {
                     if(question?(c._retrieve('called'))) { check_answer(c.called, c.gives, c.place.parent, c.line, ' has to give a Boolean') }
                     check_gives(c)
@@ -1349,6 +1390,7 @@ Check.extend {
             params.each { p |
                 if(!p.type.nil?) {
                     look_type(p.type, place)
+                    named_type(p.type, 'Argument ' ++ p.name ++ ' can only be checked with')
                     if(!p.name.nil?) { check_answer(p.name, p.type, place, p.type.line) }
                 }
                 if(!p.parts.nil?) { look_params(p.parts, place) }
@@ -1357,6 +1399,15 @@ Check.extend {
         look_type := { c, place |
             code := c.kind == 'dot' && (c.name == '_maybe') ? { c.on } ! c
             if(code.kind == 'bare') { look_name(code, place, Nil) }
+        }
+
+        # Only a variable can have something like list_of(Number) after its :
+        named_type := { c, start |
+            code := c.kind == 'dot' && (c.name == '_maybe') ? { c.on } ! c
+            is_call? := code.kind == 'dot' || (code.kind == 'bare' && (!code.args.nil?))
+            if(is_call? && (literal(code).nil?)) {
+                report(c.line, start ++ ' the name of a type. Give others a name first, as in Count := Integer.from(1)')
+            }
         }
         look_bare := { c, place, at |
             name := c.name
@@ -1774,6 +1825,7 @@ Check.extend {
                 field? := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
                 if(field? && (s.args.nil? ? False ! { s.args.size > 1 })) {
                     look_type(s.args.at(1), block.place)
+                    named_type(s.args.at(1), 'Field ' ++ s.args.at(0).value ++ ' can only have')
                     check_answer(s.args.at(0).value, s.args.at(1), block.place, s.line)
                     if(s.args.size == 3) {
                         look(s.args.at(2), block.place, Nil)
@@ -2384,9 +2436,8 @@ Check.extend {
 
             # Language.new puts its own words in front of a definition
             if(name == 'new' && (on.nil?.not?)) { if(on.kind == 'the' && (on.of ~= Language)) { return('open') } }
-            if(mirror? || (openers.has?(name))) {
-                return(name == 'with' && has_movers?.not? && has_words?.not? && (libraries.keys.size == 0) && mirror?.not? ? 'stored' ! 'open')
-            }
+            # What's = in the block of a with can be a field, if it isn't known what it's called on
+            if(mirror? || (openers.has?(name))) { return('open') }
             if(slots.has?(name)) {
                 worst := 'plain'
                 slots.at(name).each { v |

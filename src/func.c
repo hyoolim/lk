@@ -951,9 +951,14 @@ static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
     }
 
     if (name == NULL)
-        lk_vm_raise_cstr(VM, "What a function gives can only be the name of a type or a plain value");
+        lk_vm_raise_cstr(VM,
+                         "What a function gives can only be the name of a type or a plain value. Give others a name "
+                         "first, as in Count := Integer.from(1)");
 
-    lk_vm_raise_cstr(VM, "Argument %s can only be checked with the name of a type or a plain value", name);
+    lk_vm_raise_cstr(VM,
+                     "Argument %s can only be checked with the name of a type or a plain value. Give others a name "
+                     "first, as in Count := Integer.from(1)",
+                     name);
 }
 
 static lk_sig_t *read_sigs(lk_obj_t *self, lk_instr_t *argdef, vec_t *sigs);

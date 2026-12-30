@@ -18,6 +18,6 @@ aFile.close!
 aFile.delete!
 
 once {
-    rescue { e | writeLine('Cannot open non-existent-file.lk: ', e) }
+    rescue { e | writeLine('Not there: ', (e.message % ': ').last) }
     File.new('non-existent-file.lk').open('r')
 }

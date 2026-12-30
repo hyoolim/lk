@@ -37,7 +37,7 @@ check csv '' '"this ""is a"" test",yeah!,baby'
 check datetime '' 'c date == b date: True'
 check echo 'hello\nq\n' 'hello'
 check error '' '## after 3'
-check file '' 'Cannot open non-existent-file.lk: No such file or directory'
+check file '' 'Not there: No such file or directory'
 check fork '' 'child: 3'
 check string '' "('nows'; ''; 'the'; 'time')"
 check table '' 'True True True False '

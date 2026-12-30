@@ -111,6 +111,11 @@ Tester.new('Check').do {
     .test('fine without ?', check("a := Nil\na = True\nf := \{ x | if (x) \{ return(True) } }\ng! := \{ | True }\nT := type \{ done : Boolean }\nLoud := True\nh := \{ | a = False }\nk := \{ | rescue \{ | Nil }; True }\no := Object.with \{ .x := False }\no.x = 5\nn := []\nset := \{ | a = True }\ngo := \{ | set() }\nagain := \{ n | n == 0 ? \{ again(1) } ! \{ go() } }"), [])
 
     .test('from outside', check("x : Number = File.new('a').read.toNumber"), [])
+    .test('fields of a record that nobody knows', check("P := type \{ age : Integer }\n[P \{ age = 1 }].map \{ p | p.with \{ age = p.age + 1 } }"), [])
+    .test('a field nobody has', one("P := type \{ age : Integer }\nf := \{ p | p.with \{ agge = 2 } }"), 'Cannot assign to agge, which is not defined')
+    .test('names from other languages', ['null', '[1].length', '[1].filter \{ v | v }', 'print(1)'].map { code | one(code).after('Did you mean ') }, ['Nil?', 'size?', 'keep?', 'writeLine?'])
+    .test('a type without a name', [one('f := \{ n : Integer.from(1) | n }'), one('T := type \{ n : list_of(T) }')],
+        ['Argument n can only be checked with the name of a type. Give others a name first, as in Count := Integer.from(1)', 'Field n can only have the name of a type. Give others a name first, as in Count := Integer.from(1)'])
     .test('moved words', check('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { hue = 2 }'), [])
     .test('moved words nobody has', one('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { writeLine(heu) }'), 'Unknown word heu. Did you mean hue?')
 

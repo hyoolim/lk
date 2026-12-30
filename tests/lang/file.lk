@@ -17,8 +17,8 @@ Tester.new('File').do {
     .test('size of nothing', error { f.size }, none)
     .test('delete nothing', error { f.delete! }, none)
     .test('move nothing', error { f.move!(path ++ '2') }, none)
-    .test('read nothing', error { f.open('r') }, none)
-    .test('unknown mode', error { f.open('q') }, 'Invalid argument')
+    .test('read nothing', error { f.open('r') }, "Cannot open {path}: {none}")
+    .test('unknown mode', error { f.open('q') }, "Cannot open {path}: Invalid argument")
 
     # Write and read
     f.open('w')

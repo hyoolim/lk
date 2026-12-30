@@ -1,23 +1,23 @@
-#ifndef LK_NUMBER_H
-#define LK_NUMBER_H
+#ifndef MADI_NUMBER_H
+#define MADI_NUMBER_H
 #include "types.h"
 
 // type
-struct lk_num {
-    struct lk_common o;
+struct madi_num {
+    struct madi_common o;
     num_t data;
 };
 
 // ext map
-void lk_num_type_init(lk_vm_t *vm);
-void lk_num_lib_init(lk_vm_t *vm);
+void madi_num_type_init(madi_vm_t *vm);
+void madi_num_lib_init(madi_vm_t *vm);
 
 // new
-lk_num_t *lk_num_new(lk_vm_t *vm, num_t num);
-lk_num_t *lk_num_new_from_int(lk_vm_t *vm, int64_t i);
-lk_num_t *lk_num_new_from_double(lk_vm_t *vm, double d);
-lk_num_t *lk_num_new_from_str(lk_str_t *str);
+madi_num_t *madi_num_new(madi_vm_t *vm, num_t num);
+madi_num_t *madi_num_new_from_int(madi_vm_t *vm, int64_t i);
+madi_num_t *madi_num_new_from_double(madi_vm_t *vm, double d);
+madi_num_t *madi_num_new_from_str(madi_str_t *str);
 
 // info
-int lk_num_to_index(lk_num_t *self);
+int madi_num_to_index(madi_num_t *self);
 #endif

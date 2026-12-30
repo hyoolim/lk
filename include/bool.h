@@ -1,8 +1,8 @@
-#ifndef LK_BOOL_H
-#define LK_BOOL_H
+#ifndef MADI_BOOL_H
+#define MADI_BOOL_H
 #include "types.h"
 
 // init
-void lk_bool_type_init(lk_vm_t *vm);
-void lk_bool_lib_init(lk_vm_t *vm);
+void madi_bool_type_init(madi_vm_t *vm);
+void madi_bool_lib_init(madi_vm_t *vm);
 #endif

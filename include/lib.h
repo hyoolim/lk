@@ -1,5 +1,5 @@
-#ifndef LK_LIB_H
-#define LK_LIB_H
+#ifndef MADI_LIB_H
+#define MADI_LIB_H
 #include "bool.h"
 #include "char.h"
 #include "charset.h"
@@ -37,29 +37,29 @@
 #include "vm.h"
 
 // ext shortcuts
-#define ARG(i) (assert(local != NULL && 0 <= (i) && (i) < local->argc), LK_OBJ(VEC_ATPTR(&local->stack, (i))))
+#define ARG(i) (assert(local != NULL && 0 <= (i) && (i) < local->argc), MADI_OBJ(VEC_ATPTR(&local->stack, (i))))
 #define DONE return
 #define RETURN(v) \
     do { \
-        lk_obj_t *_r = LK_OBJ(v); \
+        madi_obj_t *_r = MADI_OBJ(v); \
         assert(_r != NULL); \
-        lk_scope_stack_push(local->caller, _r); \
+        madi_scope_stack_push(local->caller, _r); \
         DONE; \
     } while (0)
 #define GOTO(name) (name(self, local))
 
-#define CHAR(v) (LK_CHAR(v)->data)
-#define CHARSET(v) (&LK_CHARSET(v)->data)
-#define CNUMBER(v) num_to_double(LK_NUMBER(v)->data)
-#define CSIZE(v) lk_num_to_index(LK_NUMBER(v))
+#define CHAR(v) (MADI_CHAR(v)->data)
+#define CHARSET(v) (&MADI_CHARSET(v)->data)
+#define CNUMBER(v) num_to_double(MADI_NUMBER(v)->data)
+#define CSIZE(v) madi_num_to_index(MADI_NUMBER(v))
 #define CSTRING(v) (vec_str_tocstr(VEC(v)))
-#define VEC(v) (lk_seq_get_data(LK_OBJ(v)))
-#define RAW_VEC(v) (&LK_SEQ(v)->data) // Its items can be whole numbers without an object
+#define VEC(v) (madi_seq_get_data(MADI_OBJ(v)))
+#define RAW_VEC(v) (&MADI_SEQ(v)->data) // Its items can be whole numbers without an object
 #define FALSE (VM->t_false)
 #define NIL (VM->t_nil)
-#define QPHASH(v) (&LK_MAP(v)->data)
+#define QPHASH(v) (&MADI_MAP(v)->data)
 #define TRUE (VM->t_true)
-#define VM (LK_VM(self))
+#define VM (MADI_VM(self))
 
 #define CHKOPT(v, o) ((v) & (o))
 #define SETOPT(v, o) ((v) |= (o))

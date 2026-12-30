@@ -1,21 +1,21 @@
-#ifndef LK_PIPE_H
-#define LK_PIPE_H
+#ifndef MADI_PIPE_H
+#define MADI_PIPE_H
 #include "types.h"
 
 // init
-void lk_pipe_type_init(lk_vm_t *vm);
-void lk_pipe_lib_init(lk_vm_t *vm);
+void madi_pipe_type_init(madi_vm_t *vm);
+void madi_pipe_lib_init(madi_vm_t *vm);
 
 // update
-void lk_pipe_close(lk_obj_t *self);
-void lk_pipe_flush(lk_obj_t *self);
-void lk_pipe_init(lk_obj_t *self, lk_str_t *cmd);
-void lk_pipe_open(lk_obj_t *self, lk_str_t *mode);
-void lk_pipe_write_str(lk_obj_t *self, lk_str_t *text);
+void madi_pipe_close(madi_obj_t *self);
+void madi_pipe_flush(madi_obj_t *self);
+void madi_pipe_init(madi_obj_t *self, madi_str_t *cmd);
+void madi_pipe_open(madi_obj_t *self, madi_str_t *mode);
+void madi_pipe_write_str(madi_obj_t *self, madi_str_t *text);
 
 // info
-lk_str_t *lk_pipe_read_num(lk_obj_t *self, lk_num_t *length);
-lk_str_t *lk_pipe_read_all(lk_obj_t *self);
-lk_str_t *lk_pipe_read_until_char(lk_obj_t *self, lk_char_t *until);
-lk_str_t *lk_pipe_read_until_charset(lk_obj_t *self, lk_charset_t *until);
+madi_str_t *madi_pipe_read_num(madi_obj_t *self, madi_num_t *length);
+madi_str_t *madi_pipe_read_all(madi_obj_t *self);
+madi_str_t *madi_pipe_read_until_char(madi_obj_t *self, madi_char_t *until);
+madi_str_t *madi_pipe_read_until_charset(madi_obj_t *self, madi_charset_t *until);
 #endif

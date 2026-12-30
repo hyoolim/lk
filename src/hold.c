@@ -3,33 +3,33 @@
 #include "task.h"
 
 // ext map - types
-static LK_OBJ_DEFMARKFUNC(mark_hold) {
-    mark(LK_HOLD(self)->item);
-    mark(LK_OBJ(LK_HOLD(self)->name));
-    mark(LK_HOLD(self)->owner);
-    mark(LK_OBJ(LK_HOLD(self)->next));
-    mark(LK_OBJ(LK_HOLD(self)->inside));
+static MADI_OBJ_DEFMARKFUNC(mark_hold) {
+    mark(MADI_HOLD(self)->item);
+    mark(MADI_OBJ(MADI_HOLD(self)->name));
+    mark(MADI_HOLD(self)->owner);
+    mark(MADI_OBJ(MADI_HOLD(self)->next));
+    mark(MADI_OBJ(MADI_HOLD(self)->inside));
 }
 
-void lk_hold_type_init(lk_vm_t *vm) {
-    vm->t_hold = lk_obj_alloc_type(vm->t_obj, sizeof(lk_hold_t));
-    lk_obj_set_mark_func(vm->t_hold, mark_hold);
+void madi_hold_type_init(madi_vm_t *vm) {
+    vm->t_hold = madi_obj_alloc_type(vm->t_obj, sizeof(madi_hold_t));
+    madi_obj_set_mark_func(vm->t_hold, mark_hold);
 }
 
 // Which part of the type is about what's in the list or map, or NULL if there's none
-static lk_obj_t *find_part(lk_obj_t *v, lk_obj_t *check) {
-    while (LK_OBJ_ISLIMIT(check)) {
-        lk_limit_t *limit = LK_LIMIT(check);
+static madi_obj_t *find_part(madi_obj_t *v, madi_obj_t *check) {
+    while (MADI_OBJ_ISLIMIT(check)) {
+        madi_limit_t *limit = MADI_LIMIT(check);
 
         if (limit->item != NULL)
-            return v != limit->holder && LK_OBJ_ISTYPE(v, limit->holder) ? check : NULL;
+            return v != limit->holder && MADI_OBJ_ISTYPE(v, limit->holder) ? check : NULL;
 
         if (limit->values != NULL) {
-            lk_obj_t *found = NULL;
+            madi_obj_t *found = NULL;
 
             // An empty list could be any of list_of(Integer) and list_of(String), so it stays as it is
             VEC_EACH_PTR(VEC(limit->values), i, one, {
-                if (!lk_check_fits(v, one))
+                if (!madi_check_fits(v, one))
                     continue;
 
                 if (found != NULL)
@@ -55,19 +55,19 @@ static lk_obj_t *find_part(lk_obj_t *v, lk_obj_t *check) {
 }
 
 struct place {
-    lk_str_t *name;
-    lk_obj_t *owner;
+    madi_str_t *name;
+    madi_obj_t *owner;
     bool is_inside;
-    lk_hold_t **shared; // Where the one for other lists in the same place is, or NULL
+    madi_hold_t **shared; // Where the one for other lists in the same place is, or NULL
 };
 
-static lk_hold_t *get_hold(lk_vm_t *vm, struct place *place, lk_obj_t *item, lk_hold_t *next) {
-    lk_hold_t *shared = place->shared != NULL ? *place->shared : NULL;
+static madi_hold_t *get_hold(madi_vm_t *vm, struct place *place, madi_obj_t *item, madi_hold_t *next) {
+    madi_hold_t *shared = place->shared != NULL ? *place->shared : NULL;
 
     if (shared != NULL && shared->item == item && next == NULL)
         return shared;
 
-    lk_hold_t *self = LK_HOLD(lk_obj_alloc(vm->t_hold));
+    madi_hold_t *self = MADI_HOLD(madi_obj_alloc(vm->t_hold));
 
     self->item = item;
     self->name = place->name;
@@ -81,87 +81,87 @@ static lk_hold_t *get_hold(lk_vm_t *vm, struct place *place, lk_obj_t *item, lk_
     return self;
 }
 
-static void keep(lk_obj_t *v, lk_obj_t *check, struct place *place);
+static void keep(madi_obj_t *v, madi_obj_t *check, struct place *place);
 
-static void keep_inside(lk_hold_t *self, lk_obj_t *v) {
+static void keep_inside(madi_hold_t *self, madi_obj_t *v) {
     struct place place = {.name = self->name, .owner = self->owner, .is_inside = true, .shared = &self->inside};
 
-    keep(lk_task_get_value(v), self->item, &place);
+    keep(madi_task_get_value(v), self->item, &place);
 }
 
-static void keep(lk_obj_t *v, lk_obj_t *check, struct place *place) {
-    lk_obj_t *part = find_part(v, check);
+static void keep(madi_obj_t *v, madi_obj_t *check, struct place *place) {
+    madi_obj_t *part = find_part(v, check);
 
     if (part == NULL)
         return;
 
-    lk_vm_t *vm = LK_VM(v);
-    lk_obj_t *item = LK_LIMIT(part)->item;
-    bool is_list = LK_OBJ_ISTYPE(v, vm->t_list);
-    lk_hold_t **at = is_list ? &((struct lk_held_list *)v)->hold : &LK_MAP(v)->hold;
+    madi_vm_t *vm = MADI_VM(v);
+    madi_obj_t *item = MADI_LIMIT(part)->item;
+    bool is_list = MADI_OBJ_ISTYPE(v, vm->t_list);
+    madi_hold_t **at = is_list ? &((struct madi_held_list *)v)->hold : &MADI_MAP(v)->hold;
 
-    for (lk_hold_t *i = *at; i != NULL; i = i->next) {
-        if (lk_check_is_within(i->item, item))
+    for (madi_hold_t *i = *at; i != NULL; i = i->next) {
+        if (madi_check_is_within(i->item, item))
             return;
     }
 
     // What's frozen can't get anything else, but the lists in it can. In a function whose name ends with ?, that's also
     // so for everything older, which it has to leave as it was
-    lk_hold_t *hold = get_hold(vm, place, item, *at);
+    madi_hold_t *hold = get_hold(vm, place, item, *at);
 
-    if (!lk_obj_is_frozen(v) && !lk_obj_is_out_of_reach(v))
+    if (!madi_obj_is_frozen(v) && !madi_obj_is_out_of_reach(v))
         *at = hold;
 
-    if (!lk_check_has_part(item))
+    if (!madi_check_has_part(item))
         return;
 
     if (is_list) {
         VEC_EACH_PTR(VEC(v), i, one, keep_inside(hold, one));
 
     } else {
-        HT_EACH(QPHASH(v), i, keep_inside(hold, HT_ITEM_VALUE(lk_obj_t *, i)));
+        HT_EACH(QPHASH(v), i, keep_inside(hold, HT_ITEM_VALUE(madi_obj_t *, i)));
     }
 }
 
 // For what was put in a variable or field with a type, and fits it. The lists and maps in it that the type says
 // something about check what they get from here on
-void lk_hold_keep(lk_obj_t *v, lk_obj_t *check, lk_str_t *name, lk_obj_t *owner, lk_hold_t **shared) {
+void madi_hold_keep(madi_obj_t *v, madi_obj_t *check, madi_str_t *name, madi_obj_t *owner, madi_hold_t **shared) {
     struct place place = {.name = name, .owner = owner, .shared = shared};
 
     keep(v, check, &place);
 }
 
-void lk_hold_check_item(lk_hold_t *self, lk_obj_t *v) {
-    v = lk_task_get_value(v);
+void madi_hold_check_item(madi_hold_t *self, madi_obj_t *v) {
+    v = madi_task_get_value(v);
 
-    for (lk_hold_t *i = self; i != NULL; i = i->next) {
-        if (!lk_check_fits(v, i->item))
-            lk_vm_raise_cstr(LK_VM(self), "%s", lk_check_explain_hold(i, v));
+    for (madi_hold_t *i = self; i != NULL; i = i->next) {
+        if (!madi_check_fits(v, i->item))
+            madi_vm_raise_cstr(MADI_VM(self), "%s", madi_check_explain_hold(i, v));
     }
 
-    for (lk_hold_t *i = self; i != NULL; i = i->next) {
-        if (lk_check_has_part(i->item))
+    for (madi_hold_t *i = self; i != NULL; i = i->next) {
+        if (madi_check_has_part(i->item))
             keep_inside(i, v);
     }
 }
 
 // What a list or map can hold, or NULL for anything
-lk_hold_t *lk_hold_of(lk_obj_t *v) {
-    lk_vm_t *vm = LK_VM(v);
+madi_hold_t *madi_hold_of(madi_obj_t *v) {
+    madi_vm_t *vm = MADI_VM(v);
 
-    if (lk_obj_has_data_of(v, vm->t_list))
-        return lk_list_get_hold(v);
+    if (madi_obj_has_data_of(v, vm->t_list))
+        return madi_list_get_hold(v);
 
-    return lk_obj_has_data_of(v, vm->t_map) ? LK_MAP(v)->hold : NULL;
+    return madi_obj_has_data_of(v, vm->t_map) ? MADI_MAP(v)->hold : NULL;
 }
 
 // If that's certain without looking at everything
-bool lk_hold_has_only(lk_hold_t *self, lk_obj_t *item) {
-    if (self == NULL || !lk_check_is_lasting(item))
+bool madi_hold_has_only(madi_hold_t *self, madi_obj_t *item) {
+    if (self == NULL || !madi_check_is_lasting(item))
         return false;
 
-    for (lk_hold_t *i = self; i != NULL; i = i->next) {
-        if (lk_check_is_within(i->item, item))
+    for (madi_hold_t *i = self; i != NULL; i = i->next) {
+        if (madi_check_is_within(i->item, item))
             return true;
     }
 
@@ -169,13 +169,13 @@ bool lk_hold_has_only(lk_hold_t *self, lk_obj_t *item) {
 }
 
 // Older recordings are from when lists forgot their type. The world is the one that the variable or type is from
-bool lk_hold_is_off(lk_vm_t *vm, lk_scope_t *world) {
+bool madi_hold_is_off(madi_vm_t *vm, madi_scope_t *world) {
     if (!vm->has_loose_types)
         return false;
 
     if (world != NULL && world->has_loose_types)
         return true;
 
-    world = lk_scope_find_world(vm->currscope);
+    world = madi_scope_find_world(vm->currscope);
     return world != NULL && world->has_loose_types;
 }

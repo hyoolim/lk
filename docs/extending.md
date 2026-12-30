@@ -39,14 +39,14 @@ There's no compiler and no bytecode. `if`, `while` and the others are functions 
 
 ## Objects in C
 
-Every object starts with the same header, so a struct for a new type has `struct lk_common o` as its first member. An object has slots, which are its own names and values, and a parent.
+Every object starts with the same header, so a struct for a new type has `struct madi_common o` as its first member. An object has slots, which are its own names and values, and a parent.
 
 A C function that Madi can call gets the object and a scope with the arguments:
 
 ```c
-static void add_extex(lk_obj_t *self, lk_scope_t *local) {
+static void add_extex(madi_obj_t *self, madi_scope_t *local) {
     ...
-    RETURN(lk_num_new(VM, sum));
+    RETURN(madi_num_new(VM, sum));
 }
 ```
 
@@ -55,26 +55,26 @@ static void add_extex(lk_obj_t *self, lk_scope_t *local) {
 | `ARG(0)` | The first argument. Its type has been checked already |
 | `RETURN(value)` | Returns a value |
 | `VM`, `NIL`, `TRUE`, `FALSE` | |
-| `lk_vm_raise_cstr(VM, "...")` | Raises an error. It doesn't return |
-| `lk_obj_alloc_type(parent, size)` | Makes a new type |
-| `lk_obj_set_cfunc_lk(type, "name", function, argument types..., NULL)` | Adds a method. Using the same name again adds a case |
-| `lk_obj_set_cfunc_result(type, result, "name"..., NULL)` | Says what the methods with these names give, for [`madi check`](check.md). A debug build stops if it isn't true |
-| `lk_obj_set_cfield(type, "name", type, offset)` | Shows a member of the struct as a slot |
-| `lk_global_set("Name", object)` | Makes a name for everyone |
-| `lk_obj_add_ref(self, value)` | Says that `self` now holds `value`, and returns it. Needed when a struct keeps an object that a program gave it. It could be a scope, and those are used again when nothing keeps them |
+| `madi_vm_raise_cstr(VM, "...")` | Raises an error. It doesn't return |
+| `madi_obj_alloc_type(parent, size)` | Makes a new type |
+| `madi_obj_set_cfunc_madi(type, "name", function, argument types..., NULL)` | Adds a method. Using the same name again adds a case |
+| `madi_obj_set_cfunc_result(type, result, "name"..., NULL)` | Says what the methods with these names give, for [`madi check`](check.md). A debug build stops if it isn't true |
+| `madi_obj_set_cfield(type, "name", type, offset)` | Shows a member of the struct as a slot |
+| `madi_global_set("Name", object)` | Makes a name for everyone |
+| `madi_obj_add_ref(self, value)` | Says that `self` now holds `value`, and returns it. Needed when a struct keeps an object that a program gave it. It could be a scope, and those are used again when nothing keeps them |
 
-A type that keeps objects in its struct also needs a mark function, set with `lk_obj_set_mark_func`, so that they aren't freed. `lk_obj_set_alloc_func` sets what happens for a new object, and `lk_obj_set_free_func` cleans up.
+A type that keeps objects in its struct also needs a mark function, set with `madi_obj_set_mark_func`, so that they aren't freed. `madi_obj_set_alloc_func` sets what happens for a new object, and `madi_obj_set_free_func` cleans up.
 
 ## Writing an extension
 
 An extension is a shared library with one function that adds its types. [`extra/ext`](../extra/ext) is a complete one:
 
 ```c
-void lk_extex_libinit(lk_vm_t *vm) {
-    lk_obj_t *extex = lk_obj_alloc_type(vm->t_obj, sizeof(lk_extex_t));
+void madi_extex_libinit(madi_vm_t *vm) {
+    madi_obj_t *extex = madi_obj_alloc_type(vm->t_obj, sizeof(madi_extex_t));
     ...
-    lk_global_set("ExtensionExample", extex);
-    lk_obj_set_cfunc_lk(extex, "add", add_extex, NULL);
+    madi_global_set("ExtensionExample", extex);
+    madi_obj_set_cfunc_madi(extex, "add", add_extex, NULL);
 }
 ```
 
@@ -87,7 +87,7 @@ make
 The Madi side loads it and names the function to call:
 
 ```
-DynamicLibrary.new(directory ++ '+build/liblk-extex.so', 'lk_extex_libinit')
+DynamicLibrary.new(directory ++ '+build/libmadi-extex.so', 'madi_extex_libinit')
 e := ExtensionExample.new(1, 2)
 writeLine(e.add)
 ```

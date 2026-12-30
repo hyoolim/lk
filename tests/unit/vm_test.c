@@ -3,25 +3,25 @@
 #include "greatest.h"
 
 // Programs that keep Madi running, like the page of the tracker, run code from C over and over
-static size_t count_after(lk_vm_t *vm, const char *code, int times) {
+static size_t count_after(madi_vm_t *vm, const char *code, int times) {
     for (int i = 0; i < times; i++)
-        lk_vm_eval_str(vm, code);
+        madi_vm_eval_str(vm, code);
 
-    lk_gc_collect(vm->gc);
-    return lk_gc_count(vm->gc);
+    madi_gc_collect(vm->gc);
+    return madi_gc_count(vm->gc);
 }
 
 TEST eval_leaves_nothing(const char *code) {
-    lk_vm_t *vm = lk_vm_new();
-    lk_scope_t *scope = vm->currscope;
+    madi_vm_t *vm = madi_vm_new();
+    madi_scope_t *scope = vm->currscope;
 
-    lk_gc_resume(vm->gc);
+    madi_gc_resume(vm->gc);
     size_t before = count_after(vm, code, 3);
     size_t after = count_after(vm, code, 50);
 
     ASSERT_EQ(scope, vm->currscope);
     ASSERT_EQ(before, after);
-    lk_vm_free(vm);
+    madi_vm_free(vm);
     PASS();
 }
 

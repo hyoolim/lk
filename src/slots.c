@@ -21,14 +21,14 @@ static void *check(void *block) {
 }
 
 // new
-static void free_layout(lk_layout_t *self) {
+static void free_layout(madi_layout_t *self) {
     free(self->names);
     free(self->table);
     free(self->more);
     free(self);
 }
 
-static void set_table(lk_layout_t *self, int at) {
+static void set_table(madi_layout_t *self, int at) {
     int i = (int)(self->names[at].hash & (uint32_t)self->mask);
 
     while (self->table[i] >= 0)
@@ -38,7 +38,7 @@ static void set_table(lk_layout_t *self, int at) {
 }
 
 // Has room for the names twice, so that most are right where they belong
-static void make_table(lk_layout_t *self) {
+static void make_table(madi_layout_t *self) {
     int length = 4;
 
     while (length < self->count * 2)
@@ -54,32 +54,32 @@ static void make_table(lk_layout_t *self) {
         set_table(self, at);
 }
 
-static void add_name(lk_layout_t *self, lk_vm_t *vm, lk_obj_t *name, uint32_t hash) {
+static void add_name(madi_layout_t *self, madi_vm_t *vm, madi_obj_t *name, uint32_t hash) {
     uint32_t first = vec_str_get(VEC(name), 0);
 
     // Something as small as possible for those that never change
     if (!self->is_own || (self->count & (self->count - 1)) == 0) {
         int capacity = self->is_own && self->count > 0 ? self->count * 2 : self->count + 1;
 
-        self->names = check(realloc(self->names, sizeof(struct lk_layout_name) * (size_t)capacity));
+        self->names = check(realloc(self->names, sizeof(struct madi_layout_name) * (size_t)capacity));
     }
 
-    if (vm->str_lktype != NULL && lk_obj_key_cmp(vm->str_lktype, name) == 0)
+    if (vm->str_lktype != NULL && madi_obj_key_cmp(vm->str_lktype, name) == 0)
         self->type_at = self->count;
 
-    self->names[self->count++] = (struct lk_layout_name){name, hash};
-    self->filter |= lk_layout_filter_bit(hash);
+    self->names[self->count++] = (struct madi_layout_name){name, hash};
+    self->filter |= madi_layout_filter_bit(hash);
     self->is_last_plain = first != '_' && (first < 'A' || first > 'Z');
 }
 
-static lk_layout_t *copy_with(lk_layout_t *self, lk_vm_t *vm, lk_obj_t *name, uint32_t hash, bool is_own) {
-    lk_layout_t *result = check(calloc(1, sizeof(lk_layout_t)));
+static madi_layout_t *copy_with(madi_layout_t *self, madi_vm_t *vm, madi_obj_t *name, uint32_t hash, bool is_own) {
+    madi_layout_t *result = check(calloc(1, sizeof(madi_layout_t)));
     int capacity = 1;
 
     while (capacity < self->count)
         capacity *= 2;
 
-    result->names = check(malloc(sizeof(struct lk_layout_name) * (size_t)capacity));
+    result->names = check(malloc(sizeof(struct madi_layout_name) * (size_t)capacity));
     result->count = self->count;
     result->type_at = self->type_at;
     result->filter = self->filter;
@@ -100,15 +100,15 @@ static lk_layout_t *copy_with(lk_layout_t *self, lk_vm_t *vm, lk_obj_t *name, ui
     return result;
 }
 
-void lk_layout_init_all(lk_vm_t *vm) {
-    vm->no_layout = check(calloc(1, sizeof(lk_layout_t)));
+void madi_layout_init_all(madi_vm_t *vm) {
+    vm->no_layout = check(calloc(1, sizeof(madi_layout_t)));
     vm->no_layout->type_at = -1;
     make_table(vm->no_layout);
 }
 
-void lk_layout_free_all(lk_vm_t *vm) {
+void madi_layout_free_all(madi_vm_t *vm) {
     while (vm->layouts != NULL) {
-        lk_layout_t *next = vm->layouts->next;
+        madi_layout_t *next = vm->layouts->next;
 
         free_layout(vm->layouts);
         vm->layouts = next;
@@ -117,8 +117,8 @@ void lk_layout_free_all(lk_vm_t *vm) {
     free_layout(vm->no_layout);
 }
 
-static lk_slots_t *alloc_with(lk_layout_t *layout, int capacity) {
-    lk_slots_t *self = mem_alloc(sizeof(lk_slots_t) + sizeof(struct lk_slot) * (size_t)capacity);
+static madi_slots_t *alloc_with(madi_layout_t *layout, int capacity) {
+    madi_slots_t *self = mem_alloc(sizeof(madi_slots_t) + sizeof(struct madi_slot) * (size_t)capacity);
 
     self->layout = layout;
     self->items = self->first_items;
@@ -127,21 +127,21 @@ static lk_slots_t *alloc_with(lk_layout_t *layout, int capacity) {
     return self;
 }
 
-lk_slots_t *lk_slots_alloc(lk_vm_t *vm) {
+madi_slots_t *madi_slots_alloc(madi_vm_t *vm) {
     return alloc_with(vm->no_layout, 4);
 }
 
 // With the same names and values, and no room for more. The layout has to be one that's shared
-lk_slots_t *lk_slots_alloc_from(lk_slots_t *from) {
+madi_slots_t *madi_slots_alloc_from(madi_slots_t *from) {
     assert(!from->layout->is_own);
 
-    lk_slots_t *self = alloc_with(from->layout, from->layout->count);
+    madi_slots_t *self = alloc_with(from->layout, from->layout->count);
 
-    memcpy(self->items, from->items, sizeof(struct lk_slot) * (size_t)from->layout->count);
+    memcpy(self->items, from->items, sizeof(struct madi_slot) * (size_t)from->layout->count);
     return self;
 }
 
-void lk_slots_free(lk_slots_t *self) {
+void madi_slots_free(madi_slots_t *self) {
     if (--self->refc > 0)
         return;
 
@@ -154,18 +154,18 @@ void lk_slots_free(lk_slots_t *self) {
     mem_free(self);
 }
 
-lk_slots_t *lk_slots_retain(lk_slots_t *self) {
+madi_slots_t *madi_slots_retain(madi_slots_t *self) {
     self->refc++;
     return self;
 }
 
 // info
-bool lk_layout_is_name_at(lk_layout_t *self, int at, lk_obj_t *name) {
-    return at < self->count && lk_layout_has_name_at(self, at, name, lk_obj_hash_code(name));
+bool madi_layout_is_name_at(madi_layout_t *self, int at, madi_obj_t *name) {
+    return at < self->count && madi_layout_has_name_at(self, at, name, madi_obj_hash_code(name));
 }
 
 // update
-void lk_slots_clear(lk_slots_t *self, lk_vm_t *vm) {
+void madi_slots_clear(madi_slots_t *self, madi_vm_t *vm) {
     if (self->layout->is_watched)
         vm->lookup_version++;
 
@@ -176,12 +176,12 @@ void lk_slots_clear(lk_slots_t *self, lk_vm_t *vm) {
 }
 
 // Finds or makes the shared layout that also has the name, or returns NULL if there are too many
-static lk_layout_t *get_more(lk_layout_t *self, lk_vm_t *vm, lk_obj_t *name, uint32_t hash) {
-    if (self->last_more != NULL && lk_layout_has_name_at(self->last_more, self->count, name, hash))
+static madi_layout_t *get_more(madi_layout_t *self, madi_vm_t *vm, madi_obj_t *name, uint32_t hash) {
+    if (self->last_more != NULL && madi_layout_has_name_at(self->last_more, self->count, name, hash))
         return self->last_more;
 
     for (int i = 0; i < self->more_count; i++) {
-        if (lk_layout_has_name_at(self->more[i], self->count, name, hash))
+        if (madi_layout_has_name_at(self->more[i], self->count, name, hash))
             return self->last_more = self->more[i];
     }
 
@@ -191,17 +191,17 @@ static lk_layout_t *get_more(lk_layout_t *self, lk_vm_t *vm, lk_obj_t *name, uin
     if ((self->more_count & (self->more_count - 1)) == 0) {
         size_t capacity = self->more_count > 0 ? (size_t)self->more_count * 2 : 1;
 
-        self->more = check(realloc(self->more, sizeof(lk_layout_t *) * capacity));
+        self->more = check(realloc(self->more, sizeof(madi_layout_t *) * capacity));
     }
 
     self->last_more = self->more[self->more_count++] = copy_with(self, vm, name, hash, false);
     return self->last_more;
 }
 
-static void set_capacity(lk_slots_t *self, int capacity) {
-    struct lk_slot *items = mem_alloc(sizeof(struct lk_slot) * (size_t)capacity);
+static void set_capacity(madi_slots_t *self, int capacity) {
+    struct madi_slot *items = mem_alloc(sizeof(struct madi_slot) * (size_t)capacity);
 
-    memcpy(items, self->items, sizeof(struct lk_slot) * (size_t)self->layout->count);
+    memcpy(items, self->items, sizeof(struct madi_slot) * (size_t)self->layout->count);
 
     if (self->items != self->first_items)
         mem_free(self->items);
@@ -211,10 +211,10 @@ static void set_capacity(lk_slots_t *self, int capacity) {
 }
 
 // Returns the slot for the name, which is a new one with only zeros if there was none
-struct lk_slot *lk_slots_set(lk_slots_t *self, lk_vm_t *vm, lk_obj_t *name) {
-    uint32_t hash = lk_obj_hash_code(name);
-    lk_layout_t *layout = self->layout;
-    int at = lk_layout_find(layout, name, hash);
+struct madi_slot *madi_slots_set(madi_slots_t *self, madi_vm_t *vm, madi_obj_t *name) {
+    uint32_t hash = madi_obj_hash_code(name);
+    madi_layout_t *layout = self->layout;
+    int at = madi_layout_find(layout, name, hash);
 
     if (at >= 0)
         return &self->items[at];
@@ -236,17 +236,17 @@ struct lk_slot *lk_slots_set(lk_slots_t *self, lk_vm_t *vm, lk_obj_t *name) {
             set_table(layout, at);
 
     } else {
-        lk_layout_t *more = get_more(layout, vm, name, hash);
+        madi_layout_t *more = get_more(layout, vm, name, hash);
 
         self->layout = more != NULL ? more : copy_with(layout, vm, name, hash, true);
     }
 
-    self->items[at] = (struct lk_slot){0};
+    self->items[at] = (struct madi_slot){0};
     return &self->items[at];
 }
 
 // What's in one is in the other from here on. Whether they're frozen or watched stays
-void lk_slots_swap(lk_slots_t *self, lk_slots_t *other) {
+void madi_slots_swap(madi_slots_t *self, madi_slots_t *other) {
     // Those that are right here would have to be copied
     if (self->items == self->first_items)
         set_capacity(self, self->capacity);
@@ -254,7 +254,7 @@ void lk_slots_swap(lk_slots_t *self, lk_slots_t *other) {
     if (other->items == other->first_items)
         set_capacity(other, other->capacity);
 
-    lk_slots_t old = *self;
+    madi_slots_t old = *self;
 
     self->layout = other->layout;
     self->capacity = other->capacity;

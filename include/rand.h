@@ -1,15 +1,15 @@
-#ifndef LK_RANDOM_H
-#define LK_RANDOM_H
+#ifndef MADI_RANDOM_H
+#define MADI_RANDOM_H
 #include "types.h"
 
 // type
-struct lk_rand {
-    struct lk_common o;
-    lk_num_t *seed;
+struct madi_rand {
+    struct madi_common o;
+    madi_num_t *seed;
     int mti;
-    unsigned long mt[LK_RANDOM_N];
+    unsigned long mt[MADI_RANDOM_N];
 };
 
 // ext map
-void lk_rand_ext_init(lk_vm_t *vm);
+void madi_rand_ext_init(madi_vm_t *vm);
 #endif

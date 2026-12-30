@@ -1,11 +1,11 @@
-#ifndef LK_PARSER_H
-#define LK_PARSER_H
+#ifndef MADI_PARSER_H
+#define MADI_PARSER_H
 #include "types.h"
 
 // type
-struct lk_parser {
-    struct lk_common o;
-    const lk_str_t *text;
+struct madi_parser {
+    struct madi_common o;
+    const madi_str_t *text;
     const char *err;
     ht_t *binaryops;
     ht_t *precs;
@@ -14,7 +14,7 @@ struct lk_parser {
     vec_t *words;
     vec_t *ops;
     vec_t *comments;
-    lk_list_t *parts; // Everything that was read, if that's wanted. See keep_part
+    madi_list_t *parts; // Everything that was read, if that's wanted. See keep_part
     int textpos;
     int line;
     int column;
@@ -24,22 +24,22 @@ struct lk_parser {
     bool is_lenient; // Leaves a } without a { to whoever asked for the code
     bool is_start;   // Nothing was read yet, and code can start with what it needs
 };
-struct lk_prec {
-    struct lk_common o;
+struct madi_prec {
+    struct madi_common o;
     int level;
-    enum lk_precassoc_t { LK_PREC_ASSOC_LEFT = 1, LK_PREC_ASSOC_RIGHT, LK_PREC_ASSOC_NON } assoc;
+    enum madi_precassoc_t { MADI_PREC_ASSOC_LEFT = 1, MADI_PREC_ASSOC_RIGHT, MADI_PREC_ASSOC_NON } assoc;
 };
 
 // ext map
-void lk_parser_type_init(lk_vm_t *vm);
-void lk_parser_lib_init(lk_vm_t *vm);
+void madi_parser_type_init(madi_vm_t *vm);
+void madi_parser_lib_init(madi_vm_t *vm);
 
 // new
-lk_parser_t *lk_parser_new(lk_vm_t *vm);
+madi_parser_t *madi_parser_new(madi_vm_t *vm);
 
 // eval
-lk_instr_t *lk_parser_parse(lk_parser_t *self, const lk_str_t *text);
-lk_instr_t *lk_parser_parse_all(lk_parser_t *self, const lk_str_t *text);
-lk_instr_t *lk_parser_getmore(lk_parser_t *self);
-lk_str_t *lk_parser_get_rest(lk_parser_t *self);
+madi_instr_t *madi_parser_parse(madi_parser_t *self, const madi_str_t *text);
+madi_instr_t *madi_parser_parse_all(madi_parser_t *self, const madi_str_t *text);
+madi_instr_t *madi_parser_getmore(madi_parser_t *self);
+madi_str_t *madi_parser_get_rest(madi_parser_t *self);
 #endif

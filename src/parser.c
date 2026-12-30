@@ -1,22 +1,22 @@
 #include "parser.h"
 #include "lib.h"
 #include "str.h"
-#define PARSER (LK_PARSER(self))
+#define PARSER (MADI_PARSER(self))
 
 // ext map - types
-static void setprec(lk_parser_t *self, const char *op, int level, enum lk_precassoc_t assoc) {
-    lk_vm_t *vm = LK_VM(self);
-    lk_prec_t *prec = LK_PREC(lk_obj_alloc(vm->t_prec));
+static void setprec(madi_parser_t *self, const char *op, int level, enum madi_precassoc_t assoc) {
+    madi_vm_t *vm = MADI_VM(self);
+    madi_prec_t *prec = MADI_PREC(madi_obj_alloc(vm->t_prec));
 
     prec->level = level;
     prec->assoc = assoc;
-    *(lk_prec_t **)ht_set(self->precs, lk_str_new_from_cstr(vm, op)) = prec;
+    *(madi_prec_t **)ht_set(self->precs, madi_str_new_from_cstr(vm, op)) = prec;
 }
 
-static void alloc_parser(lk_obj_t *self, lk_obj_t *parent) {
+static void alloc_parser(madi_obj_t *self, madi_obj_t *parent) {
     (void)parent;
-    PARSER->binaryops = ht_alloc(sizeof(lk_prec_t *), lk_obj_hash_code, lk_obj_key_cmp);
-    PARSER->precs = ht_alloc(sizeof(lk_prec_t *), lk_obj_hash_code, lk_obj_key_cmp);
+    PARSER->binaryops = ht_alloc(sizeof(madi_prec_t *), madi_obj_hash_code, madi_obj_key_cmp);
+    PARSER->precs = ht_alloc(sizeof(madi_prec_t *), madi_obj_hash_code, madi_obj_key_cmp);
     PARSER->tokentypes = vec_ptr_alloc();
     PARSER->tokenvalues = vec_ptr_alloc();
     PARSER->words = vec_ptr_alloc();
@@ -24,53 +24,53 @@ static void alloc_parser(lk_obj_t *self, lk_obj_t *parent) {
     PARSER->comments = vec_ptr_alloc();
 
     // prec map
-    setprec(PARSER, "@", 100000, LK_PREC_ASSOC_LEFT); // misc
-    setprec(PARSER, ".", 90000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "~", 90000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "~>", -10000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, ":", 80000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "**", 75000, LK_PREC_ASSOC_RIGHT); // arith
-    setprec(PARSER, "*", 70000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "/", 70000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "//", 70000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "%", 70000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "+", 60000, LK_PREC_ASSOC_LEFT); // add/concat/sub
-    setprec(PARSER, "++", 60000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "-", 60000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "$", 55000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "==", 50000, LK_PREC_ASSOC_NON); // comparison
-    setprec(PARSER, "!=", 50000, LK_PREC_ASSOC_NON);
-    setprec(PARSER, "~=", 50000, LK_PREC_ASSOC_NON);
-    setprec(PARSER, "<", 50000, LK_PREC_ASSOC_NON);
-    setprec(PARSER, ">", 50000, LK_PREC_ASSOC_NON);
-    setprec(PARSER, "<=", 50000, LK_PREC_ASSOC_NON);
-    setprec(PARSER, ">=", 50000, LK_PREC_ASSOC_NON);
-    setprec(PARSER, "<=>", 50000, LK_PREC_ASSOC_NON);
-    setprec(PARSER, "&&", 45000, LK_PREC_ASSOC_LEFT); // logical
-    setprec(PARSER, "||", 40000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "|||", 40000, LK_PREC_ASSOC_LEFT);
+    setprec(PARSER, "@", 100000, MADI_PREC_ASSOC_LEFT); // misc
+    setprec(PARSER, ".", 90000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "~", 90000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "~>", -10000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, ":", 80000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "**", 75000, MADI_PREC_ASSOC_RIGHT); // arith
+    setprec(PARSER, "*", 70000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "/", 70000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "//", 70000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "%", 70000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "+", 60000, MADI_PREC_ASSOC_LEFT); // add/concat/sub
+    setprec(PARSER, "++", 60000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "-", 60000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "$", 55000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "==", 50000, MADI_PREC_ASSOC_NON); // comparison
+    setprec(PARSER, "!=", 50000, MADI_PREC_ASSOC_NON);
+    setprec(PARSER, "~=", 50000, MADI_PREC_ASSOC_NON);
+    setprec(PARSER, "<", 50000, MADI_PREC_ASSOC_NON);
+    setprec(PARSER, ">", 50000, MADI_PREC_ASSOC_NON);
+    setprec(PARSER, "<=", 50000, MADI_PREC_ASSOC_NON);
+    setprec(PARSER, ">=", 50000, MADI_PREC_ASSOC_NON);
+    setprec(PARSER, "<=>", 50000, MADI_PREC_ASSOC_NON);
+    setprec(PARSER, "&&", 45000, MADI_PREC_ASSOC_LEFT); // logical
+    setprec(PARSER, "||", 40000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "|||", 40000, MADI_PREC_ASSOC_LEFT);
 
     // What these were in old recordings, see OldCode.madi
-    setprec(PARSER, "&&*", 40000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "||*", 40000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "|||*", 40000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "?", 20000, LK_PREC_ASSOC_RIGHT); // flow
-    setprec(PARSER, "!", 19999, LK_PREC_ASSOC_RIGHT);
+    setprec(PARSER, "&&*", 40000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "||*", 40000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "|||*", 40000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "?", 20000, MADI_PREC_ASSOC_RIGHT); // flow
+    setprec(PARSER, "!", 19999, MADI_PREC_ASSOC_RIGHT);
 
     // Below everything that makes a value, and above := and =, which take whatever it gives
-    setprec(PARSER, ".>", 15000, LK_PREC_ASSOC_LEFT);
-    setprec(PARSER, "@>", 15000, LK_PREC_ASSOC_LEFT);
+    setprec(PARSER, ".>", 15000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "@>", 15000, MADI_PREC_ASSOC_LEFT);
 }
 
-static LK_OBJ_DEFMARKFUNC(mark_parser) {
-    mark(LK_OBJ(PARSER->text));
-    mark(LK_OBJ(PARSER->parts));
+static MADI_OBJ_DEFMARKFUNC(mark_parser) {
+    mark(MADI_OBJ(PARSER->text));
+    mark(MADI_OBJ(PARSER->parts));
 
     if (PARSER->binaryops != NULL) {
-        HT_EACH(PARSER->binaryops, item, mark(LK_OBJ(item->key)); mark(HT_ITEM_VALUE(lk_obj_t *, item)););
+        HT_EACH(PARSER->binaryops, item, mark(MADI_OBJ(item->key)); mark(HT_ITEM_VALUE(madi_obj_t *, item)););
     }
     if (PARSER->precs != NULL) {
-        HT_EACH(PARSER->precs, item, mark(LK_OBJ(item->key)); mark(HT_ITEM_VALUE(lk_obj_t *, item)););
+        HT_EACH(PARSER->precs, item, mark(MADI_OBJ(item->key)); mark(HT_ITEM_VALUE(madi_obj_t *, item)););
     }
     if (PARSER->tokenvalues != NULL) {
         VEC_EACH_PTR(PARSER->tokenvalues, i, v, mark(v));
@@ -86,7 +86,7 @@ static LK_OBJ_DEFMARKFUNC(mark_parser) {
     }
 }
 
-static void free_parser(lk_obj_t *self) {
+static void free_parser(madi_obj_t *self) {
     if (PARSER->binaryops != NULL)
         ht_free(PARSER->binaryops);
     if (PARSER->precs != NULL)
@@ -103,46 +103,46 @@ static void free_parser(lk_obj_t *self) {
         vec_free(PARSER->comments);
 }
 
-void lk_parser_type_init(lk_vm_t *vm) {
-    lk_obj_t *obj = vm->t_obj;
+void madi_parser_type_init(madi_vm_t *vm) {
+    madi_obj_t *obj = vm->t_obj;
 
-    vm->t_prec = lk_obj_alloc_type(obj, sizeof(lk_prec_t));
-    vm->t_link = lk_obj_alloc_type(obj, sizeof(lk_obj_t));
-    vm->t_parser = lk_obj_alloc_type(obj, sizeof(lk_parser_t));
-    lk_obj_set_alloc_func(vm->t_parser, alloc_parser);
-    lk_obj_set_mark_func(vm->t_parser, mark_parser);
-    lk_obj_set_free_func(vm->t_parser, free_parser);
+    vm->t_prec = madi_obj_alloc_type(obj, sizeof(madi_prec_t));
+    vm->t_link = madi_obj_alloc_type(obj, sizeof(madi_obj_t));
+    vm->t_parser = madi_obj_alloc_type(obj, sizeof(madi_parser_t));
+    madi_obj_set_alloc_func(vm->t_parser, alloc_parser);
+    madi_obj_set_mark_func(vm->t_parser, mark_parser);
+    madi_obj_set_free_func(vm->t_parser, free_parser);
 }
 
 // ext map - funcs
-static void parse_link_str(lk_obj_t *self, lk_scope_t *local) {
-    lk_obj_t *result = lk_obj_alloc(VM->t_link);
-    struct lk_rsrcchain rsrc = {.isstr = true, .rsrc = lk_str_new_from_cstr(VM, "(parsed)"), .prev = VM->rsrc};
+static void parse_link_str(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *result = madi_obj_alloc(VM->t_link);
+    struct madi_rsrcchain rsrc = {.isstr = true, .rsrc = madi_str_new_from_cstr(VM, "(parsed)"), .prev = VM->rsrc};
 
     VM->rsrc = &rsrc;
-    lk_instr_t *first = lk_parser_parse_all(lk_parser_new(VM), LK_STRING(ARG(0)));
+    madi_instr_t *first = madi_parser_parse_all(madi_parser_new(VM), MADI_STRING(ARG(0)));
     VM->rsrc = rsrc.prev;
 
     // Until it's put in a scope, it can't use any names
-    lk_lfunc_t *code = lk_lfunc_new(VM, lk_scope_new_world(VM), first);
+    madi_lfunc_t *code = madi_lfunc_new(VM, madi_scope_new_world(VM), first);
 
-    SETOPT(code->cf.opts, LK_FUNCOASSIGNED);
-    lk_obj_set_slot_by_cstr(result, "code", VM->t_func, LK_OBJ(code));
+    SETOPT(code->cf.opts, MADI_FUNCOASSIGNED);
+    madi_obj_set_slot_by_cstr(result, "code", VM->t_func, MADI_OBJ(code));
     RETURN(result);
 }
 
-void lk_parser_lib_init(lk_vm_t *vm) {
+void madi_parser_lib_init(madi_vm_t *vm) {
     // What it was called before, which goes first since the last name is the one that it says
-    lk_global_set("Link", vm->t_link);
-    lk_global_set("Madi", vm->t_link);
-    lk_obj_set_cfunc_lk(vm->t_link, "parse", parse_link_str, vm->t_str, NULL);
-    lk_object_set(vm->t_vm, "Precedence", vm->t_prec);
-    lk_object_set(vm->t_vm, "Parser", vm->t_parser);
+    madi_global_set("Link", vm->t_link);
+    madi_global_set("Madi", vm->t_link);
+    madi_obj_set_cfunc_madi(vm->t_link, "parse", parse_link_str, vm->t_str, NULL);
+    madi_object_set(vm->t_vm, "Precedence", vm->t_prec);
+    madi_object_set(vm->t_vm, "Parser", vm->t_parser);
 }
 
 // new
-lk_parser_t *lk_parser_new(lk_vm_t *vm) {
-    return LK_PARSER(lk_obj_alloc(vm->t_parser));
+madi_parser_t *madi_parser_new(madi_vm_t *vm) {
+    return MADI_PARSER(madi_obj_alloc(vm->t_parser));
 }
 
 // eval
@@ -169,8 +169,8 @@ typedef enum tokentype_t {
 
 // parse helpers
 // helper func parent
-#define READTOKENFUNC(name) tokentype_t name(lk_parser_t *self)
-#define READFUNC(name) int name(lk_parser_t *self)
+#define READTOKENFUNC(name) tokentype_t name(madi_parser_t *self)
+#define READFUNC(name) int name(madi_parser_t *self)
 typedef READFUNC(readfunc_t);
 
 // common calc on text
@@ -204,57 +204,57 @@ typedef READFUNC(readfunc_t);
 // Instructions are in a list that's linked both ways. These are the only ones that change the links
 
 // Next can be NULL to end the list there
-static void link_next(lk_instr_t *self, lk_instr_t *next) {
+static void link_next(madi_instr_t *self, madi_instr_t *next) {
     self->next = next;
 
     if (next != NULL)
         next->prev = self;
 }
 
-static lk_instr_t *get_last(lk_instr_t *self) {
+static madi_instr_t *get_last(madi_instr_t *self) {
     while (self->next != NULL)
         self = self->next;
 
     return self;
 }
 
-static void append(lk_instr_t *self, lk_instr_t *more) {
+static void append(madi_instr_t *self, madi_instr_t *more) {
     link_next(get_last(self), more);
 }
 
 // Makes it the start of a list, and returns it. It can be NULL for an empty one
-static lk_instr_t *cut_before(lk_instr_t *self) {
+static madi_instr_t *cut_before(madi_instr_t *self) {
     if (self != NULL)
         self->prev = NULL;
 
     return self;
 }
 
-static lk_str_t *getbinaryop(lk_parser_t *self, lk_str_t *op) {
+static madi_str_t *getbinaryop(madi_parser_t *self, madi_str_t *op) {
     ht_item_t *item = ht_get(self->binaryops, op);
-    return item != NULL ? HT_ITEM_VALUE(lk_str_t *, item) : op;
+    return item != NULL ? HT_ITEM_VALUE(madi_str_t *, item) : op;
 }
 
-static lk_prec_t *getprec(lk_parser_t *self, lk_instr_t *op) {
+static madi_prec_t *getprec(madi_parser_t *self, madi_instr_t *op) {
     ht_item_t *item = ht_get(self->precs, op->v);
-    return item != NULL ? HT_ITEM_VALUE(lk_prec_t *, item) : NULL;
+    return item != NULL ? HT_ITEM_VALUE(madi_prec_t *, item) : NULL;
 }
 
-static lk_prec_t *shiftreduce(lk_parser_t *self, lk_instr_t *op) {
-    lk_prec_t *curr = op != NULL ? getprec(self, op) : NULL;
+static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
+    madi_prec_t *curr = op != NULL ? getprec(self, op) : NULL;
 
     // reduce - NULL reduces everything
     while (VEC_COUNT(self->ops) > self->opsize) {
         int is_break = 1;
-        lk_instr_t *top = vec_ptr_peek(self->ops);
+        madi_instr_t *top = vec_ptr_peek(self->ops);
         vec_t *topstr = VEC(top->v);
-        lk_prec_t *prev = getprec(self, top);
+        madi_prec_t *prev = getprec(self, top);
 
         if (op == NULL)
             is_break = 0;
         else {
             int curr_level, prev_level;
-            enum lk_precassoc_t assoc;
+            enum madi_precassoc_t assoc;
 
             if (curr != NULL)
                 curr_level = curr->level;
@@ -272,51 +272,51 @@ static lk_prec_t *shiftreduce(lk_parser_t *self, lk_instr_t *op) {
             } else {
                 if (vec_str_get(topstr, -1) == '=') {
                     prev_level = 10000;
-                    assoc = LK_PREC_ASSOC_RIGHT;
+                    assoc = MADI_PREC_ASSOC_RIGHT;
 
                 } else {
                     prev_level = 30000;
-                    assoc = LK_PREC_ASSOC_LEFT;
+                    assoc = MADI_PREC_ASSOC_LEFT;
                 }
             }
             if (prev_level > curr_level)
                 is_break = 0;
             else if (prev_level == curr_level) {
-                if (assoc == LK_PREC_ASSOC_LEFT)
+                if (assoc == MADI_PREC_ASSOC_LEFT)
                     is_break = 0;
-                else if (assoc == LK_PREC_ASSOC_NON) {
-                    lk_vm_raise_cstr(VM, "Cannot chain non-associative operators");
+                else if (assoc == MADI_PREC_ASSOC_NON) {
+                    madi_vm_raise_cstr(VM, "Cannot chain non-associative operators");
                 }
             }
         }
         if (is_break)
             break;
         else {
-            lk_instr_t *arg = vec_ptr_pop(self->words);
-            lk_instr_t *recv = vec_ptr_peek(self->words);
+            madi_instr_t *arg = vec_ptr_pop(self->words);
+            madi_instr_t *recv = vec_ptr_peek(self->words);
 
             vec_ptr_pop(self->ops);
-            top->v = LK_OBJ(getbinaryop(self, LK_STRING(top->v)));
+            top->v = MADI_OBJ(getbinaryop(self, MADI_STRING(top->v)));
             topstr = VEC(top->v);
 
             // . / .> / @ / @> force RHS identifier as literal key
-            if (arg->type == LK_INSTRTYPE_SCOPEMSG) {
-                bool is_get = CHKOPT(arg->opts, LK_INSTROISGET);
+            if (arg->type == MADI_INSTRTYPE_SCOPEMSG) {
+                bool is_get = CHKOPT(arg->opts, MADI_INSTROISGET);
 
                 if (vec_str_cmp_cstr(topstr, ".") == 0 || vec_str_cmp_cstr(topstr, ".>") == 0 ||
                     vec_str_cmp_cstr(topstr, "~") == 0 || vec_str_cmp_cstr(topstr, "~>") == 0) {
                     if (vec_str_get(topstr, 0) == '~')
-                        SETOPT(top->opts, LK_INSTROSTART);
+                        SETOPT(top->opts, MADI_INSTROSTART);
 
                     if (is_get)
-                        lk_vm_raise_cstr(VM, "A dot needs a name after it");
+                        madi_vm_raise_cstr(VM, "A dot needs a name after it");
 
-                    top->type = LK_INSTRTYPE_APPLYMSG;
+                    top->type = MADI_INSTRTYPE_APPLYMSG;
                     top->v = arg->v;
-                    top->opts &= ~LK_INSTROHASMSGARGS;
+                    top->opts &= ~MADI_INSTROHASMSGARGS;
 
-                    if (arg->opts & LK_INSTROHASMSGARGS)
-                        SETOPT(top->opts, LK_INSTROHASMSGARGS);
+                    if (arg->opts & MADI_INSTROHASMSGARGS)
+                        SETOPT(top->opts, MADI_INSTROHASMSGARGS);
 
                     if (arg->next != NULL)
                         link_next(top, arg->next);
@@ -325,11 +325,11 @@ static lk_prec_t *shiftreduce(lk_parser_t *self, lk_instr_t *op) {
 
                 } else if (vec_str_cmp_cstr(topstr, "@") == 0 || vec_str_cmp_cstr(topstr, "@>") == 0) {
                     if (is_get)
-                        lk_vm_raise_cstr(VM, "%s needs a name after it", LK_STRING(top->v));
+                        madi_vm_raise_cstr(VM, "%s needs a name after it", MADI_STRING(top->v));
 
-                    top->type = LK_INSTRTYPE_SLOTMSG;
+                    top->type = MADI_INSTRTYPE_SLOTMSG;
                     top->v = arg->v;
-                    top->opts &= ~LK_INSTROHASMSGARGS;
+                    top->opts &= ~MADI_INSTROHASMSGARGS;
 
                     // In rex@bark(2) that calls what rex@bark is
                     if (arg->next != NULL)
@@ -340,13 +340,13 @@ static lk_prec_t *shiftreduce(lk_parser_t *self, lk_instr_t *op) {
             }
 
             if (vec_str_cmp_cstr(topstr, "@") == 0 || vec_str_cmp_cstr(topstr, "@>") == 0)
-                lk_vm_raise_cstr(VM, "%s needs a name after it", LK_STRING(top->v));
+                madi_vm_raise_cstr(VM, "%s needs a name after it", MADI_STRING(top->v));
 
             // rec ? arg -> rec ? { arg }
-            if (arg->type != LK_INSTRTYPE_FUNC && vec_str_cmp_cstr(topstr, "?") == 0) {
-                arg = lk_instr_new_func(self, arg);
+            if (arg->type != MADI_INSTRTYPE_FUNC && vec_str_cmp_cstr(topstr, "?") == 0) {
+                arg = madi_instr_new_func(self, arg);
             }
-            arg = lk_instr_new_arglist(self, arg);
+            arg = madi_instr_new_arglist(self, arg);
 
             // Errors show this line, and the arguments can end much later
             arg->line = top->line;
@@ -394,7 +394,7 @@ static READTOKENFUNC(readtoken_misc) {
 }
 
 // whitespace
-static void incline(lk_parser_t *self) {
+static void incline(madi_parser_t *self) {
     if (CHARCURR(self) == '\r') {
         if (CHARNEXT(self) != '\n')
             CHARPREV(self);
@@ -450,7 +450,7 @@ static READTOKENFUNC(readtoken_comment) {
                 }
             }
 
-            lk_vm_raise_cstr(VM, "Cannot find *# to close multi-line comment");
+            madi_vm_raise_cstr(VM, "Cannot find *# to close multi-line comment");
 
         } else {
             CHARNEXTUNTIL(self, NEWLINE);
@@ -536,7 +536,7 @@ static READTOKENFUNC(read_to_value) {
             CHARNEXT(self);
     }
 
-    lk_vm_raise_cstr(VM, "Cannot find \" to close str");
+    madi_vm_raise_cstr(VM, "Cannot find \" to close str");
 }
 
 // str - 'hello world' or "hello {name}"
@@ -562,7 +562,7 @@ static READTOKENFUNC(readtoken_str) {
                 CHARNEXT(self);
                 continue;
             default:
-                lk_vm_raise_cstr(VM, "Cannot find ' to close str");
+                madi_vm_raise_cstr(VM, "Cannot find ' to close str");
             }
         }
 
@@ -664,18 +664,19 @@ static const char *part_kinds[] = {
 };
 
 // For programs that change how code is written. All the parts together are the same text again
-static void keep_part(lk_parser_t *self, const char *kind, int start) {
+static void keep_part(madi_parser_t *self, const char *kind, int start) {
     if (self->parts == NULL)
         return;
 
-    lk_list_t *part = lk_list_new(VM);
+    madi_list_t *part = madi_list_new(VM);
 
-    vec_ptr_push(VEC(self->parts), LK_OBJ(part));
-    vec_ptr_push(VEC(part), LK_OBJ(lk_str_new_from_cstr(VM, kind)));
-    vec_ptr_push(VEC(part), LK_OBJ(lk_str_new_from_data(VM, VEC(self->text)->first + start, self->textpos - start)));
+    vec_ptr_push(VEC(self->parts), MADI_OBJ(part));
+    vec_ptr_push(VEC(part), MADI_OBJ(madi_str_new_from_cstr(VM, kind)));
+    vec_ptr_push(VEC(part),
+                 MADI_OBJ(madi_str_new_from_data(VM, VEC(self->text)->first + start, self->textpos - start)));
 }
 
-static void readtoken(lk_parser_t *self) {
+static void readtoken(madi_parser_t *self) {
     int lastpos = self->textpos;
     tokentype_t type = NONE;
 
@@ -684,10 +685,10 @@ static void readtoken(lk_parser_t *self) {
         (type = readtoken_op(self)) != NONE || (type = readtoken_str(self)) != NONE ||
         (type = readtoken_num(self)) != NONE) {
         if (self->textpos > VEC_COUNT(VEC(self->text)))
-            lk_vm_raise_cstr(VM, "Code ends in the middle of something");
+            madi_vm_raise_cstr(VM, "Code ends in the middle of something");
 
         // Has its own copy, since a slice would keep all of the code, and names are looked up by what's in them
-        lk_str_t *tok = lk_str_new_from_data(VM, VEC(self->text)->first + lastpos, self->textpos - lastpos);
+        madi_str_t *tok = madi_str_new_from_data(VM, VEC(self->text)->first + lastpos, self->textpos - lastpos);
 
         if (type == OP && (vec_str_cmp_cstr(VEC(tok), "---") == 0 || vec_str_cmp_cstr(VEC(tok), "|") == 0))
             type = FUNC_SEP;
@@ -701,7 +702,7 @@ static void readtoken(lk_parser_t *self) {
     }
 }
 
-static lk_str_t *getnexttoken(lk_parser_t *self, tokentype_t type) {
+static madi_str_t *getnexttoken(madi_parser_t *self, tokentype_t type) {
     vec_t *tt = self->tokentypes;
 
     if (VEC_COUNT(tt) < 1)
@@ -716,7 +717,7 @@ static lk_str_t *getnexttoken(lk_parser_t *self, tokentype_t type) {
 
 // whitespace
 static READFUNC(readpad) {
-    lk_str_t *tok;
+    madi_str_t *tok;
 
     if (getnexttoken(self, WS2) != NULL)
         return 1;
@@ -741,7 +742,7 @@ static READFUNC(readexpr) {
             if (!readmessage(self))
                 break;
         shiftreduce(self, NULL);
-        get_last(vec_ptr_peek(self->words))->opts |= LK_INSTROEND;
+        get_last(vec_ptr_peek(self->words))->opts |= MADI_INSTROEND;
         self->opsize = old_opsize;
         return 1;
 
@@ -752,13 +753,13 @@ static READFUNC(readexpr) {
 }
 
 // receiver - part 1
-static lk_instr_t *getexprs(lk_parser_t *self, tokentype_t separator) {
-    lk_instr_t *first, *last, *expr;
+static madi_instr_t *getexprs(madi_parser_t *self, tokentype_t separator) {
+    madi_instr_t *first, *last, *expr;
 
     bool was_result = self->is_result;
 
     self->is_result = false;
-    first = last = lk_instr_new_empty(self);
+    first = last = madi_instr_new_empty(self);
 
     while (readexpr(self)) {
         expr = vec_ptr_pop(self->words);
@@ -774,30 +775,30 @@ static lk_instr_t *getexprs(lk_parser_t *self, tokentype_t separator) {
 }
 
 // When the end is missing, the start says more about where the mistake is
-static void go_to_start(lk_parser_t *self, int line) {
+static void go_to_start(madi_parser_t *self, int line) {
     if (!ISINSIDE(self))
         self->line = line;
 }
 
-static noreturn void raise_arrow(lk_parser_t *self) {
-    lk_vm_raise_cstr(
+static noreturn void raise_arrow(madi_parser_t *self) {
+    madi_vm_raise_cstr(
         VM,
         "-> says what a function gives, as in { n : Number -> Number | n }. To call a method on everything "
         "before it, write .>");
 }
 
 // The arrow used to be what .> is now, so this can be older code
-static void check_slips(lk_parser_t *self) {
+static void check_slips(madi_parser_t *self) {
     if (getnexttoken(self, RESULT) != NULL)
         raise_arrow(self);
 
     // Like in list[0]
     if (getnexttoken(self, VEC_BEGIN) != NULL)
-        lk_vm_raise_cstr(VM, "[ ] only makes lists. To take an item, write list.at(0) or list(0)");
+        madi_vm_raise_cstr(VM, "[ ] only makes lists. To take an item, write list.at(0) or list(0)");
 }
 
 // Like in { x | return x }, where the x would be a value of its own that nobody asked for
-static noreturn void raise_not_ended(lk_parser_t *self, lk_instr_t *last) {
+static noreturn void raise_not_ended(madi_parser_t *self, madi_instr_t *last) {
     static const char *hints[][2] = {
         {"return", "return needs parentheses around the value, as in return(x)"},
         {"raise", "raise needs parentheses around the message, as in raise('no tea left')"},
@@ -818,29 +819,29 @@ static noreturn void raise_not_ended(lk_parser_t *self, lk_instr_t *last) {
         {"import", "There is no import. To run another file, write include('other.madi')"},
         {"not", "There is no not. Write !x"},
     };
-    lk_str_t *rest = lk_parser_get_rest(self);
+    madi_str_t *rest = madi_parser_get_rest(self);
 
     // The not in x := not y
-    while (last->type == LK_INSTRTYPE_APPLY && last->v != NULL)
-        last = get_last(LK_INSTR(last->v));
+    while (last->type == MADI_INSTRTYPE_APPLY && last->v != NULL)
+        last = get_last(MADI_INSTR(last->v));
 
-    if (last->type == LK_INSTRTYPE_SCOPEMSG) {
+    if (last->type == MADI_INSTRTYPE_SCOPEMSG) {
         for (size_t i = 0; i < sizeof(hints) / sizeof(hints[0]); i++) {
             if (vec_str_cmp_cstr(VEC(last->v), hints[i][0]) == 0)
-                lk_vm_raise_cstr(VM, hints[i][1]);
+                madi_vm_raise_cstr(VM, hints[i][1]);
         }
     }
 
     if (rest == NULL)
-        lk_vm_raise_cstr(VM, "Cannot find the end of an expression");
+        madi_vm_raise_cstr(VM, "Cannot find the end of an expression");
 
     if (vec_str_cmp_cstr(VEC(rest), "and") == 0)
-        lk_vm_raise_cstr(VM, "There is no and. Write &&");
+        madi_vm_raise_cstr(VM, "There is no and. Write &&");
 
     if (vec_str_cmp_cstr(VEC(rest), "or") == 0)
-        lk_vm_raise_cstr(VM, "There is no or. Write ||");
+        madi_vm_raise_cstr(VM, "There is no or. Write ||");
 
-    lk_vm_raise_cstr(VM, "%s has to be on a new line, or have a sign or a ; before it", rest);
+    madi_vm_raise_cstr(VM, "%s has to be on a new line, or have a sign or a ; before it", rest);
 }
 
 // ( expr1, expr2, expr3, ... )
@@ -850,10 +851,10 @@ static READFUNC(readgroup) {
     if (getnexttoken(self, GROUP_BEGIN) == NULL)
         return 0;
     else {
-        lk_instr_t *list = lk_instr_new(self);
+        madi_instr_t *list = madi_instr_new(self);
 
-        list->type = LK_INSTRTYPE_GROUP;
-        list->v = LK_OBJ(getexprs(self, TERMINATOR));
+        list->type = MADI_INSTRTYPE_GROUP;
+        list->v = MADI_OBJ(getexprs(self, TERMINATOR));
         vec_ptr_push(self->words, list);
 
         if (getnexttoken(self, GROUP_END) != NULL)
@@ -861,7 +862,7 @@ static READFUNC(readgroup) {
 
         check_slips(self);
         go_to_start(self, line);
-        lk_vm_raise_cstr(VM, "Cannot find ) to close group");
+        madi_vm_raise_cstr(VM, "Cannot find ) to close group");
     }
 }
 
@@ -872,10 +873,10 @@ static READFUNC(readlist) {
     if (getnexttoken(self, VEC_BEGIN) == NULL)
         return 0;
     else {
-        lk_instr_t *list = lk_instr_new(self);
+        madi_instr_t *list = madi_instr_new(self);
 
-        list->type = LK_INSTRTYPE_LIST;
-        list->v = LK_OBJ(getexprs(self, TERMINATOR));
+        list->type = MADI_INSTRTYPE_LIST;
+        list->v = MADI_OBJ(getexprs(self, TERMINATOR));
         vec_ptr_push(self->words, list);
 
         if (getnexttoken(self, VEC_END) != NULL)
@@ -883,13 +884,13 @@ static READFUNC(readlist) {
 
         check_slips(self);
         go_to_start(self, line);
-        lk_vm_raise_cstr(VM, "Cannot find ] to close list");
+        madi_vm_raise_cstr(VM, "Cannot find ] to close list");
     }
 }
 
 // The type after -> in { n : Number -> Number | ... }
-static void split_maybe(lk_parser_t *self, lk_instr_t *type);
-static lk_instr_t *readresult(lk_parser_t *self) {
+static void split_maybe(madi_parser_t *self, madi_instr_t *type);
+static madi_instr_t *readresult(madi_parser_t *self) {
     bool was_result = self->is_result;
 
     self->is_result = true;
@@ -899,7 +900,7 @@ static lk_instr_t *readresult(lk_parser_t *self) {
 
     self->is_result = was_result;
 
-    lk_instr_t *result = vec_ptr_pop(self->words);
+    madi_instr_t *result = vec_ptr_pop(self->words);
 
     while (readpad(self)) {
     }
@@ -909,7 +910,7 @@ static lk_instr_t *readresult(lk_parser_t *self) {
 }
 
 // Whether an expression in a function can end here. The others say what's wrong by themselves
-static bool is_end(lk_parser_t *self) {
+static bool is_end(madi_parser_t *self) {
     if (VEC_COUNT(self->tokentypes) < 1)
         readtoken(self);
 
@@ -922,19 +923,19 @@ static bool is_end(lk_parser_t *self) {
 }
 
 // { expr1; expr2; expr3; ... }
-static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it);
+static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it);
 static READFUNC(readfunc) {
     int line = self->line;
 
     if (getnexttoken(self, FUNC_BEGIN) == NULL)
         return 0;
     else {
-        lk_instr_t *first, *last, *expr, *sigdef = NULL, *resultdef = NULL;
+        madi_instr_t *first, *last, *expr, *sigdef = NULL, *resultdef = NULL;
         bool has_sep = false, was_result = self->is_result;
 
         self->is_result = false;
 
-        first = last = lk_instr_new_empty(self);
+        first = last = madi_instr_new_empty(self);
 
         do {
             while (readpad(self)) {
@@ -970,9 +971,9 @@ static READFUNC(readfunc) {
         } while (1);
 
         self->is_result = was_result;
-        first = lk_instr_new_func(self, cut_before(first->next));
-        LK_LFUNC(first->v)->cf.sigdef = sigdef;
-        LK_LFUNC(first->v)->cf.resultdef = resultdef;
+        first = madi_instr_new_func(self, cut_before(first->next));
+        MADI_LFUNC(first->v)->cf.sigdef = sigdef;
+        MADI_LFUNC(first->v)->cf.resultdef = resultdef;
         vec_ptr_push(self->words, first);
 
         if (getnexttoken(self, FUNC_END) != NULL)
@@ -980,17 +981,17 @@ static READFUNC(readfunc) {
 
         check_slips(self);
         go_to_start(self, line);
-        lk_vm_raise_cstr(VM, "Cannot find } to close function");
+        madi_vm_raise_cstr(VM, "Cannot find } to close function");
     }
 }
 
 // Whether what was read last is a type, like in x : list_of(Integer)
-static bool is_in_type(lk_parser_t *self) {
+static bool is_in_type(madi_parser_t *self) {
     if (self->is_result)
         return true;
 
     for (int i = self->opsize; i < VEC_COUNT(self->ops); i++) {
-        if (vec_str_cmp_cstr(VEC(LK_INSTR(VEC_ATPTR(self->ops, i))->v), ":") == 0)
+        if (vec_str_cmp_cstr(VEC(MADI_INSTR(VEC_ATPTR(self->ops, i))->v), ":") == 0)
             return true;
     }
 
@@ -998,33 +999,33 @@ static bool is_in_type(lk_parser_t *self) {
 }
 
 // msg chain - receiver + receiver
-static lk_instr_t *new_own_message(lk_parser_t *self, const char *name);
+static madi_instr_t *new_own_message(madi_parser_t *self, const char *name);
 static READFUNC(readop) {
-    lk_str_t *tok = getnexttoken(self, OP);
+    madi_str_t *tok = getnexttoken(self, OP);
 
     if (tok == NULL)
         return 0;
 
     else if (vec_str_cmp_cstr(VEC(tok), "?") == 0 && is_in_type(self)) {
         // x : list_of(Integer)? is x : list_of(Integer)._maybe, and with Integer.from(0, 9)? the dot comes first
-        lk_instr_t *maybe = new_own_message(self, ".");
+        madi_instr_t *maybe = new_own_message(self, ".");
 
         shiftreduce(self, maybe);
         vec_ptr_pop(self->ops);
-        maybe->v = LK_OBJ(lk_str_new_from_cstr(VM, "_maybe"));
+        maybe->v = MADI_OBJ(madi_str_new_from_cstr(VM, "_maybe"));
         append(vec_ptr_peek(self->words), maybe);
         return 1;
 
     } else {
-        lk_instr_t *op = lk_instr_new_message(self, tok);
+        madi_instr_t *op = madi_instr_new_message(self, tok);
 
         shiftreduce(self, op);
 
         if (!readobj(self)) {
-            lk_vm_raise_cstr(VM, "Cannot find expression after binary operator");
+            madi_vm_raise_cstr(VM, "Cannot find expression after binary operator");
 
         } else {
-            SETOPT(op->opts, LK_INSTROHASMSGARGS);
+            SETOPT(op->opts, MADI_INSTROHASMSGARGS);
             return 1;
         }
     }
@@ -1042,45 +1043,45 @@ static READFUNC(readmessage) {
 // receiver - part 2
 static READFUNC(readmsg) {
     // msg[], msg {}, msg[] {}, ...
-    lk_str_t *tok = getnexttoken(self, WORD);
+    madi_str_t *tok = getnexttoken(self, WORD);
 
     if (tok == NULL)
         return 0;
-    vec_ptr_push(self->words, lk_instr_new_scope_message(self, tok));
+    vec_ptr_push(self->words, madi_instr_new_scope_message(self, tok));
     return 1;
 }
 
-static bool is_next(lk_parser_t *self, tokentype_t type, const char *text) {
+static bool is_next(madi_parser_t *self, tokentype_t type, const char *text) {
     if (VEC_COUNT(self->tokentypes) < 1)
         readtoken(self);
 
     return VEC_COUNT(self->tokentypes) > 0 && (tokentype_t)(intptr_t)vec_ptr_get(self->tokentypes, 0) == type &&
-           vec_str_cmp_cstr(VEC(LK_OBJ(vec_ptr_get(self->tokenvalues, 0))), text) == 0;
+           vec_str_cmp_cstr(VEC(MADI_OBJ(vec_ptr_get(self->tokenvalues, 0))), text) == 0;
 }
 
 static READFUNC(readunaryop) {
     // + receiver
-    lk_str_t *tok = getnexttoken(self, OP);
+    madi_str_t *tok = getnexttoken(self, OP);
 
     if (tok == NULL)
         return 0;
 
     // @hello is what's under the name, without calling it
     if (vec_str_cmp_cstr(VEC(tok), "@") == 0) {
-        lk_str_t *name = getnexttoken(self, WORD);
+        madi_str_t *name = getnexttoken(self, WORD);
 
         if (name == NULL)
-            lk_vm_raise_cstr(VM, "@ needs a name after it, as in @hello. To make a list, write [x]");
+            madi_vm_raise_cstr(VM, "@ needs a name after it, as in @hello. To make a list, write [x]");
 
-        lk_instr_t *get = lk_instr_new_scope_message(self, name);
+        madi_instr_t *get = madi_instr_new_scope_message(self, name);
 
-        SETOPT(get->opts, LK_INSTROISGET);
+        SETOPT(get->opts, MADI_INSTROISGET);
         vec_ptr_push(self->words, get);
         return 1;
     }
 
     if (!readobj(self)) {
-        lk_vm_raise_cstr(VM, "Cannot find expression after unary operator");
+        madi_vm_raise_cstr(VM, "Cannot find expression after unary operator");
 
     } else {
         // !x.y is !(x.y)
@@ -1096,108 +1097,108 @@ static READFUNC(readunaryop) {
             self->opsize = old_opsize;
         }
 
-        lk_instr_t *arg = vec_ptr_peek(self->words);
+        madi_instr_t *arg = vec_ptr_peek(self->words);
 
         // ~name() starts what name() calls
         if (vec_str_cmp_cstr(VEC(tok), "~") == 0) {
-            if (arg->type != LK_INSTRTYPE_SCOPEMSG)
-                lk_vm_raise_cstr(VM, "A ~ needs a name after it");
+            if (arg->type != MADI_INSTRTYPE_SCOPEMSG)
+                madi_vm_raise_cstr(VM, "A ~ needs a name after it");
 
             // This would start what the name stands for, and then wait for it to call the rest
             if (arg->next == NULL && is_next(self, OP, ".")) {
-                lk_vm_raise_cstr(
+                madi_vm_raise_cstr(
                     VM,
                     "A ~ in front only starts %s. To start what comes after the dot, write ~ in place of it, "
                     "as in %s~name",
-                    LK_STRING(arg->v),
-                    LK_STRING(arg->v));
+                    MADI_STRING(arg->v),
+                    MADI_STRING(arg->v));
             }
 
-            SETOPT(arg->opts, LK_INSTROSTART);
+            SETOPT(arg->opts, MADI_INSTROSTART);
             return 1;
         }
 
         // /arg[] -> /arg[]
         if (vec_str_cmp_cstr(VEC(tok), ".") == 0) {
             // Like in 1..3 and ."{name}"
-            if (arg->v == NULL || !LK_OBJ_ISTYPE(arg->v, VM->t_str) ||
-                (arg->type == LK_INSTRTYPE_STRING && arg->next != NULL && arg->next->type == LK_INSTRTYPE_APPLYMSG))
-                lk_vm_raise_cstr(VM, "A dot needs a name after it");
+            if (arg->v == NULL || !MADI_OBJ_ISTYPE(arg->v, VM->t_str) ||
+                (arg->type == MADI_INSTRTYPE_STRING && arg->next != NULL && arg->next->type == MADI_INSTRTYPE_APPLYMSG))
+                madi_vm_raise_cstr(VM, "A dot needs a name after it");
 
-            arg->type = LK_INSTRTYPE_SELFMSG;
+            arg->type = MADI_INSTRTYPE_SELFMSG;
 
             // +arg[] -> arg[] /+[]
 
         } else {
-            append(arg, lk_instr_new_message(self, tok));
+            append(arg, madi_instr_new_message(self, tok));
         }
         return 1;
     }
 }
 
 static READFUNC(readchar) {
-    lk_str_t *tok = getnexttoken(self, CHAR);
+    madi_str_t *tok = getnexttoken(self, CHAR);
 
     if (tok == NULL)
         return 0;
     else {
         uint32_t c = 0;
 
-        lk_str_unescape(tok);
+        madi_str_unescape(tok);
         text_get(VEC(tok), 2, &c);
-        vec_ptr_push(self->words, lk_instr_new_char(self, c));
+        vec_ptr_push(self->words, madi_instr_new_char(self, c));
         return 1;
     }
 }
 
 static READFUNC(readnum) {
-    lk_str_t *tok = getnexttoken(self, NUMBER);
+    madi_str_t *tok = getnexttoken(self, NUMBER);
 
     if (tok == NULL)
         return 0;
     else {
-        lk_num_t *num = lk_num_new_from_str(tok);
+        madi_num_t *num = madi_num_new_from_str(tok);
 
         if (num == NULL)
-            lk_vm_raise_cstr(VM, "%s is not a number", tok);
+            madi_vm_raise_cstr(VM, "%s is not a number", tok);
 
-        vec_ptr_push(self->words, lk_instr_new_number(self, num->data));
+        vec_ptr_push(self->words, madi_instr_new_number(self, num->data));
         return 1;
     }
 }
 
 static READFUNC(readstr) {
-    lk_str_t *tok = getnexttoken(self, STRING);
+    madi_str_t *tok = getnexttoken(self, STRING);
 
     if (tok == NULL)
         return 0;
     else {
         vec_slice(VEC(tok), 1, -1);
-        lk_str_unescape(tok);
-        vec_ptr_push(self->words, lk_instr_new_str(self, tok));
+        madi_str_unescape(tok);
+        vec_ptr_push(self->words, madi_instr_new_str(self, tok));
         return 1;
     }
 }
 
 // Not from the start, since that would take the comment of another message
-static lk_instr_t *new_own_message(lk_parser_t *self, const char *name) {
-    lk_instr_t *message = lk_instr_new_scope_message(self, lk_str_new_from_cstr(VM, name));
+static madi_instr_t *new_own_message(madi_parser_t *self, const char *name) {
+    madi_instr_t *message = madi_instr_new_scope_message(self, madi_str_new_from_cstr(VM, name));
 
-    message->type = LK_INSTRTYPE_APPLYMSG;
+    message->type = MADI_INSTRTYPE_APPLYMSG;
     return message;
 }
 
-static void add_to_text(lk_parser_t *self, lk_instr_t *text, lk_instr_t *more) {
-    lk_instr_t *join = new_own_message(self, "++");
+static void add_to_text(madi_parser_t *self, madi_instr_t *text, madi_instr_t *more) {
+    madi_instr_t *join = new_own_message(self, "++");
 
-    SETOPT(join->opts, LK_INSTROHASMSGARGS);
-    link_next(join, lk_instr_new_arglist(self, more));
+    SETOPT(join->opts, MADI_INSTROHASMSGARGS);
+    link_next(join, madi_instr_new_arglist(self, more));
     append(text, join);
 }
 
-static bool is_definition(lk_instr_t *self) {
+static bool is_definition(madi_instr_t *self) {
     for (; self != NULL; self = self->next) {
-        if (self->type == LK_INSTRTYPE_APPLYMSG &&
+        if (self->type == MADI_INSTRTYPE_APPLYMSG &&
             (vec_str_cmp_cstr(VEC(self->v), ":") == 0 || vec_str_cmp_cstr(VEC(self->v), ":=") == 0 ||
              vec_str_cmp_cstr(VEC(self->v), "=") == 0))
             return true;
@@ -1207,35 +1208,35 @@ static bool is_definition(lk_instr_t *self) {
 }
 
 // The part of a text from { to }
-static lk_instr_t *read_value(lk_parser_t *self, int line) {
+static madi_instr_t *read_value(madi_parser_t *self, int line) {
     static const char *message = "Text in double quotes needs a value between { and }. Write \\{ for a plain {";
 
     while (readpad(self)) {
     }
 
     // Like in "{\"name\": 1}"
-    lk_str_t *next = vec_ptr_get(self->tokenvalues, 0);
+    madi_str_t *next = vec_ptr_get(self->tokenvalues, 0);
 
     if (next != NULL && vec_str_get(VEC(next), 0) == '\\')
-        lk_vm_raise_cstr(VM, message);
+        madi_vm_raise_cstr(VM, message);
 
     if (!readexpr(self)) {
         go_to_start(self, line);
-        lk_vm_raise_cstr(VM, message);
+        madi_vm_raise_cstr(VM, message);
     }
 
-    lk_instr_t *value = vec_ptr_pop(self->words), *last = get_last(value);
+    madi_instr_t *value = vec_ptr_pop(self->words), *last = get_last(value);
 
     check_slips(self);
 
     // On its own a text is a mistake, since "{" ++ x ++ "}" has " ++ x ++ " between { and }
     if (getnexttoken(self, FUNC_END) == NULL || is_definition(value) ||
-        (value == last && value->type == LK_INSTRTYPE_STRING)) {
+        (value == last && value->type == MADI_INSTRTYPE_STRING)) {
         go_to_start(self, line);
-        lk_vm_raise_cstr(VM, message);
+        madi_vm_raise_cstr(VM, message);
     }
 
-    CLROPT(last->opts, LK_INSTROEND);
+    CLROPT(last->opts, MADI_INSTROEND);
     link_next(last, new_own_message(self, "toString"));
     return value;
 }
@@ -1243,15 +1244,15 @@ static lk_instr_t *read_value(lk_parser_t *self, int line) {
 // "{name}: {sum}" is the same as '' ++ name.toString ++ ': ' ++ sum.toString
 static READFUNC(readtext) {
     int line = self->line;
-    lk_str_t *tok = getnexttoken(self, TEXT_PART);
+    madi_str_t *tok = getnexttoken(self, TEXT_PART);
 
     if (tok == NULL)
         return 0;
 
     vec_slice(VEC(tok), 1, -1);
-    lk_str_unescape(tok);
+    madi_str_unescape(tok);
 
-    lk_instr_t *text = lk_instr_new_str(self, tok);
+    madi_instr_t *text = madi_instr_new_str(self, tok);
     tokentype_t type;
 
     do {
@@ -1262,11 +1263,11 @@ static READFUNC(readtext) {
 
         type = read_to_value(self);
         keep_part(self, "more", start);
-        tok = lk_str_new_from_data(VM, VEC(self->text)->first + start, self->textpos - start - 1);
-        lk_str_unescape(tok);
+        tok = madi_str_new_from_data(VM, VEC(self->text)->first + start, self->textpos - start - 1);
+        madi_str_unescape(tok);
 
         if (VEC_COUNT(VEC(tok)) > 0)
-            add_to_text(self, text, lk_instr_new_str(self, tok));
+            add_to_text(self, text, madi_instr_new_str(self, tok));
     } while (type == TEXT_PART);
 
     self->isterminated = 0;
@@ -1276,36 +1277,36 @@ static READFUNC(readtext) {
 
 // The words after a call with a block, and what follows each, like in if (x) { ... } else if (y) { ... }. Anyone can
 // name an argument after a word, so which ones a function has is only known when it's called
-static void readwords(lk_parser_t *self, lk_instr_t *args) {
+static void readwords(madi_parser_t *self, madi_instr_t *args) {
     for (;;) {
         while (readpad(self)) {
         }
 
         // On another line it's a call of its own
-        lk_str_t *word = self->isterminated ? NULL : getnexttoken(self, WORD);
+        madi_str_t *word = self->isterminated ? NULL : getnexttoken(self, WORD);
 
         if (word == NULL)
             return;
 
-        lk_instr_t *block = readobj(self) ? vec_ptr_pop(self->words) : NULL;
-        lk_instr_t *last = block != NULL ? get_last(block) : NULL;
+        madi_instr_t *block = readobj(self) ? vec_ptr_pop(self->words) : NULL;
+        madi_instr_t *last = block != NULL ? get_last(block) : NULL;
 
         // The other call only runs if it's needed
-        if (last != NULL && last->type == LK_INSTRTYPE_APPLY && last->v != NULL &&
-            get_last(LK_INSTR(last->v))->type == LK_INSTRTYPE_FUNC)
-            block = last = lk_instr_new_func(self, block);
+        if (last != NULL && last->type == MADI_INSTRTYPE_APPLY && last->v != NULL &&
+            get_last(MADI_INSTR(last->v))->type == MADI_INSTRTYPE_FUNC)
+            block = last = madi_instr_new_func(self, block);
 
-        if (last == NULL || block != last || last->type != LK_INSTRTYPE_FUNC)
-            lk_vm_raise_cstr(VM, "%s needs a block after it", word);
+        if (last == NULL || block != last || last->type != MADI_INSTRTYPE_FUNC)
+            madi_vm_raise_cstr(VM, "%s needs a block after it", word);
 
         block->word = word;
-        append(LK_INSTR(args->v), block);
-        SETOPT(args->opts, LK_INSTROHASWORDS);
+        append(MADI_INSTR(args->v), block);
+        SETOPT(args->opts, MADI_INSTROHASWORDS);
     }
 }
 
 static READFUNC(readobj) {
-    lk_vm_check_stack(VM);
+    madi_vm_check_stack(VM);
 
     while (readpad(self)) {
     }
@@ -1315,28 +1316,28 @@ static READFUNC(readobj) {
     if (readchar(self) || readnum(self) || readstr(self) || readtext(self) || readgroup(self) || readlist(self) ||
         readfunc(self) || readmsg(self) || readunaryop(self)) {
         if (VEC_COUNT(self->words) > 0) {
-            lk_instr_t *o = LK_INSTR(vec_ptr_peek(self->words));
+            madi_instr_t *o = MADI_INSTR(vec_ptr_peek(self->words));
 
-            if (o->type == LK_INSTRTYPE_GROUP) {
-                o = LK_INSTR(LK_INSTR(vec_ptr_pop(self->words))->v);
+            if (o->type == MADI_INSTRTYPE_GROUP) {
+                o = MADI_INSTR(MADI_INSTR(vec_ptr_pop(self->words))->v);
 
                 if (o == NULL) {
-                    lk_vm_raise_cstr(VM, "Group must contain at least one expression");
+                    madi_vm_raise_cstr(VM, "Group must contain at least one expression");
 
                 } else {
-                    lk_instr_t *l = o;
+                    madi_instr_t *l = o;
 
                     while (l->next != NULL) {
-                        if (l->opts & LK_INSTROEND)
+                        if (l->opts & MADI_INSTROEND)
                             break;
                         l = l->next;
                     }
                     if (l->next != NULL) {
-                        lk_vm_raise_cstr(VM, "Group cannot contain more than one expression");
+                        madi_vm_raise_cstr(VM, "Group cannot contain more than one expression");
 
                     } else {
                         // The expression around the group may go on after it
-                        CLROPT(l->opts, LK_INSTROEND);
+                        CLROPT(l->opts, MADI_INSTROEND);
                         vec_ptr_push(self->words, o);
                     }
                 }
@@ -1348,7 +1349,7 @@ static READFUNC(readobj) {
             }
 
             if (!self->isterminated) {
-                lk_instr_t *args;
+                madi_instr_t *args;
                 bool has_block = false;
 
                 if (!readgroup(self))
@@ -1360,39 +1361,39 @@ static READFUNC(readobj) {
                 }
 
                 if (!self->isterminated && readfunc(self)) {
-                    lk_instr_t *f = vec_ptr_pop(self->words);
+                    madi_instr_t *f = vec_ptr_pop(self->words);
 
                     has_block = true;
 
                     if (args == NULL)
-                        args = lk_instr_new_arglist(self, f);
+                        args = madi_instr_new_arglist(self, f);
 
                     else if (args->v == NULL)
-                        args->v = LK_OBJ(f);
+                        args->v = MADI_OBJ(f);
 
                     else
-                        append(LK_INSTR(args->v), f);
+                        append(MADI_INSTR(args->v), f);
                 }
 
                 if (args != NULL) {
-                    lk_instr_t *obj = get_last(vec_ptr_peek(self->words));
+                    madi_instr_t *obj = get_last(vec_ptr_peek(self->words));
 
-                    args->type = LK_INSTRTYPE_APPLY;
+                    args->type = MADI_INSTRTYPE_APPLY;
                     args->line = obj->line;
                     link_next(obj, args);
 
-                    if (obj->type == LK_INSTRTYPE_SCOPEMSG && !CHKOPT(obj->opts, LK_INSTROISGET))
-                        obj->opts |= LK_INSTROHASMSGARGS;
+                    if (obj->type == MADI_INSTRTYPE_SCOPEMSG && !CHKOPT(obj->opts, MADI_INSTROISGET))
+                        obj->opts |= MADI_INSTROHASMSGARGS;
 
                     if (has_block) {
                         readwords(self, args);
 
                         // It isn't clear whether these would be for the block or for what the call gives
                         if (!self->isterminated && getnexttoken(self, GROUP_BEGIN) != NULL)
-                            lk_vm_raise_cstr(VM,
-                                             "( can't come after a block that's given to a call. To take an item "
-                                             "of what the call gives, write .at(0). To call the block, put it "
-                                             "in parentheses");
+                            madi_vm_raise_cstr(VM,
+                                               "( can't come after a block that's given to a call. To take an item "
+                                               "of what the call gives, write .at(0). To call the block, put it "
+                                               "in parentheses");
                     }
 
                 } else {
@@ -1409,7 +1410,7 @@ static READFUNC(readobj) {
 }
 
 // real parse
-static void start(lk_parser_t *self, const lk_str_t *text) {
+static void start(madi_parser_t *self, const madi_str_t *text) {
     self->text = text;
     self->err = NULL;
     self->textpos = 0;
@@ -1431,18 +1432,18 @@ static void start(lk_parser_t *self, const lk_str_t *text) {
     }
 }
 
-lk_instr_t *lk_parser_parse(lk_parser_t *self, const lk_str_t *text) {
+madi_instr_t *madi_parser_parse(madi_parser_t *self, const madi_str_t *text) {
     start(self, text);
-    return lk_instr_new_more(self);
+    return madi_instr_new_more(self);
 }
 
 // Reads everything now, so that the result can run many times
-lk_instr_t *lk_parser_parse_all(lk_parser_t *self, const lk_str_t *text) {
-    lk_instr_t *first = NULL, *last = NULL, *instr;
+madi_instr_t *madi_parser_parse_all(madi_parser_t *self, const madi_str_t *text) {
+    madi_instr_t *first = NULL, *last = NULL, *instr;
 
-    lk_parser_parse(self, text);
+    madi_parser_parse(self, text);
 
-    while ((instr = lk_parser_getmore(self)) != NULL) {
+    while ((instr = madi_parser_getmore(self)) != NULL) {
         if (last == NULL)
             first = instr;
 
@@ -1450,7 +1451,7 @@ lk_instr_t *lk_parser_parse_all(lk_parser_t *self, const lk_str_t *text) {
             link_next(last, instr);
 
         // Each part ends by asking for more
-        while (instr->type != LK_INSTRTYPE_MORE)
+        while (instr->type != MADI_INSTRTYPE_MORE)
             instr = instr->next;
 
         last = instr->prev;
@@ -1461,19 +1462,19 @@ lk_instr_t *lk_parser_parse_all(lk_parser_t *self, const lk_str_t *text) {
 }
 
 // What it stopped at instead of the end, such as a } without a {. Nothing after that runs. NULL if there's none
-lk_str_t *lk_parser_get_rest(lk_parser_t *self) {
+madi_str_t *madi_parser_get_rest(madi_parser_t *self) {
     return VEC_COUNT(self->tokenvalues) > 0 ? vec_ptr_get(self->tokenvalues, 0) : NULL;
 }
 
-lk_instr_t *lk_parser_getmore(lk_parser_t *self) {
-    lk_instr_t *first = NULL;
+madi_instr_t *madi_parser_getmore(madi_parser_t *self) {
+    madi_instr_t *first = NULL;
 
     if (readexpr(self)) {
         first = vec_ptr_pop(self->words);
 
-        lk_instr_t *last = get_last(first);
+        madi_instr_t *last = get_last(first);
 
-        append(first, lk_instr_new_more(self));
+        append(first, madi_instr_new_more(self));
         first = applymacros(self, first);
 
         if (self->isterminated)
@@ -1494,11 +1495,11 @@ lk_instr_t *lk_parser_getmore(lk_parser_t *self) {
     check_slips(self);
 
     if (!self->is_lenient) {
-        lk_str_t *rest = lk_parser_get_rest(self);
+        madi_str_t *rest = madi_parser_get_rest(self);
 
         // What comes after it would never run
         if (rest != NULL)
-            lk_vm_raise_cstr(VM, "There's a %s too many", rest);
+            madi_vm_raise_cstr(VM, "There's a %s too many", rest);
     }
 done:
     assert(VEC_COUNT(self->words) == 0);
@@ -1507,8 +1508,8 @@ done:
 }
 
 // name : Date? -> name : Date._maybe
-static void split_maybe(lk_parser_t *self, lk_instr_t *type) {
-    if (type->type != LK_INSTRTYPE_SCOPEMSG || type->next != NULL || CHKOPT(type->opts, LK_INSTROISGET))
+static void split_maybe(madi_parser_t *self, madi_instr_t *type) {
+    if (type->type != MADI_INSTRTYPE_SCOPEMSG || type->next != NULL || CHKOPT(type->opts, MADI_INSTROISGET))
         return;
 
     vec_t *name = VEC(type->v);
@@ -1517,118 +1518,118 @@ static void split_maybe(lk_parser_t *self, lk_instr_t *type) {
     if (first < 'A' || 'Z' < first || vec_str_get(name, -1) != '?')
         return;
 
-    lk_instr_t *maybe = new_own_message(self, "_maybe");
+    madi_instr_t *maybe = new_own_message(self, "_maybe");
 
-    type->v = LK_OBJ(lk_str_new_from_darray(VM, name));
+    type->v = MADI_OBJ(madi_str_new_from_darray(VM, name));
     vec_limit(VEC(type->v), -1);
     maybe->line = type->line;
     link_next(type, maybe);
 }
 
-static bool has_args(lk_instr_t *self) {
-    return self != NULL && self->type == LK_INSTRTYPE_APPLY && self->v != NULL;
+static bool has_args(madi_instr_t *self) {
+    return self != NULL && self->type == MADI_INSTRTYPE_APPLY && self->v != NULL;
 }
 
 // x := 1 -> := @['x' 1 ], and the same for x = 1, x : Integer, .x = 1, y.x = 1 and y@x = 1
-static void move_name(lk_instr_t *sign) {
-    lk_instr_t *name = sign->prev, *args = sign->next, *more = args->next;
+static void move_name(madi_instr_t *sign) {
+    madi_instr_t *name = sign->prev, *args = sign->next, *more = args->next;
 
     // With y@x the sign is a message for y, and the others are found where the name would be
-    sign->type = name->type == LK_INSTRTYPE_SLOTMSG ? LK_INSTRTYPE_APPLYMSG : name->type;
+    sign->type = name->type == MADI_INSTRTYPE_SLOTMSG ? MADI_INSTRTYPE_APPLYMSG : name->type;
 
     if (name->prev != NULL)
         link_next(name->prev, sign);
     else
         cut_before(sign);
 
-    cut_before(name)->type = LK_INSTRTYPE_STRING;
-    link_next(name, LK_INSTR(args->v));
-    args->v = LK_OBJ(name);
+    cut_before(name)->type = MADI_INSTRTYPE_STRING;
+    link_next(name, MADI_INSTR(args->v));
+    args->v = MADI_OBJ(name);
 
     // x : Integer = 1 -> := @['x' Integer 1 ]
-    if (more != NULL && more->type == LK_INSTRTYPE_APPLYMSG && has_args(more->next) &&
+    if (more != NULL && more->type == MADI_INSTRTYPE_APPLYMSG && has_args(more->next) &&
         (vec_str_cmp_cstr(VEC(more->v), "=") == 0 || vec_str_cmp_cstr(VEC(more->v), ":=") == 0)) {
-        lk_instr_t *all = more->next;
+        madi_instr_t *all = more->next;
 
-        append(name, LK_INSTR(all->v));
-        all->v = LK_OBJ(name);
-        sign->v = LK_OBJ(lk_str_new_from_cstr(LK_VM(sign), ":="));
+        append(name, MADI_INSTR(all->v));
+        all->v = MADI_OBJ(name);
+        sign->v = MADI_OBJ(madi_str_new_from_cstr(MADI_VM(sign), ":="));
         link_next(sign, all);
     }
 }
 
-static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
-    lk_instr_t *first = it;
+static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it) {
+    madi_instr_t *first = it;
 
-    lk_vm_check_stack(VM);
+    madi_vm_check_stack(VM);
 
     for (; it != NULL; it = it->next) {
-        if (it->type == LK_INSTRTYPE_FUNC) {
-            LK_LFUNC(it->v)->cf.sigdef = applymacros(self, LK_LFUNC(it->v)->cf.sigdef);
-            LK_LFUNC(it->v)->first = applymacros(self, LK_LFUNC(it->v)->first);
+        if (it->type == MADI_INSTRTYPE_FUNC) {
+            MADI_LFUNC(it->v)->cf.sigdef = applymacros(self, MADI_LFUNC(it->v)->cf.sigdef);
+            MADI_LFUNC(it->v)->first = applymacros(self, MADI_LFUNC(it->v)->first);
 
-        } else if (it->type == LK_INSTRTYPE_APPLY || it->type == LK_INSTRTYPE_LIST) {
-            it->v = LK_OBJ(applymacros(self, LK_INSTR(it->v)));
+        } else if (it->type == MADI_INSTRTYPE_APPLY || it->type == MADI_INSTRTYPE_LIST) {
+            it->v = MADI_OBJ(applymacros(self, MADI_INSTR(it->v)));
 
-        } else if (it->type == LK_INSTRTYPE_APPLYMSG &&
+        } else if (it->type == MADI_INSTRTYPE_APPLYMSG &&
                    (vec_str_cmp_cstr(VEC(it->v), ":") == 0 || vec_str_cmp_cstr(VEC(it->v), "=") == 0 ||
                     vec_str_cmp_cstr(VEC(it->v), ":=") == 0)) {
-            lk_instr_t *name = it->prev, *args = it->next;
+            madi_instr_t *name = it->prev, *args = it->next;
 
             if (vec_str_cmp_cstr(VEC(it->v), ":") == 0 && args != NULL && args->v != NULL)
-                split_maybe(self, LK_INSTR(args->v));
+                split_maybe(self, MADI_INSTR(args->v));
 
             // It can be read as a sign too, such as =x
             if (name == NULL || !has_args(args))
-                lk_vm_raise_cstr(VM, "%s needs a name before it and a value after it", it->v);
+                madi_vm_raise_cstr(VM, "%s needs a name before it and a value after it", it->v);
 
-            if (name->type == LK_INSTRTYPE_SCOPEMSG && CHKOPT(name->opts, LK_INSTROISGET))
-                lk_vm_raise_cstr(VM, "@%s only gets the value. To change it, leave out the @", name->v);
+            if (name->type == MADI_INSTRTYPE_SCOPEMSG && CHKOPT(name->opts, MADI_INSTROISGET))
+                madi_vm_raise_cstr(VM, "@%s only gets the value. To change it, leave out the @", name->v);
 
-            if (name->type == LK_INSTRTYPE_SELFMSG || name->type == LK_INSTRTYPE_SCOPEMSG ||
-                name->type == LK_INSTRTYPE_APPLYMSG || name->type == LK_INSTRTYPE_SLOTMSG) {
+            if (name->type == MADI_INSTRTYPE_SELFMSG || name->type == MADI_INSTRTYPE_SCOPEMSG ||
+                name->type == MADI_INSTRTYPE_APPLYMSG || name->type == MADI_INSTRTYPE_SLOTMSG) {
                 if (name == first)
                     first = it;
 
                 move_name(it);
 
-            } else if (name->type == LK_INSTRTYPE_APPLY) {
+            } else if (name->type == MADI_INSTRTYPE_APPLY) {
                 // list @[1 ] /= @[2 ] -> list[] /@= @[1 2 ]
-                lk_instr_t *atargs = name;
+                madi_instr_t *atargs = name;
 
                 if (atargs->v == NULL || atargs->prev == NULL)
-                    lk_vm_raise_cstr(VM, "Cannot assign to a call without arguments");
+                    madi_vm_raise_cstr(VM, "Cannot assign to a call without arguments");
 
                 name = name->prev;
-                name->opts &= ~LK_INSTROHASMSGARGS;
+                name->opts &= ~MADI_INSTROHASMSGARGS;
                 link_next(name, it);
-                it->v = LK_OBJ(lk_str_new_from_cstr(LK_VM(it), "set!"));
-                append(LK_INSTR(atargs->v), LK_INSTR(args->v));
+                it->v = MADI_OBJ(madi_str_new_from_cstr(MADI_VM(it), "set!"));
+                append(MADI_INSTR(atargs->v), MADI_INSTR(args->v));
                 args->v = atargs->v;
             }
 
-        } else if (it->type == LK_INSTRTYPE_APPLYMSG && CHKOPT(it->opts, LK_INSTROHASMSGARGS) &&
+        } else if (it->type == MADI_INSTRTYPE_APPLYMSG && CHKOPT(it->opts, MADI_INSTROHASMSGARGS) &&
                    vec_str_cmp_cstr(VEC(it->v), "!") == 0) {
             // 1 /? @[2 ]  /! @[3 ]   -> 1 /? @[2 3 ]
             // op  add(a) it  args(b) ->   op  args
-            lk_instr_t *args = it->next;
+            madi_instr_t *args = it->next;
 
             if (has_args(args)) {
-                lk_instr_t *add = it->prev;
+                madi_instr_t *add = it->prev;
 
                 if (has_args(add) && add->prev != NULL) {
-                    lk_instr_t *op = add->prev;
-                    lk_instr_t *a = LK_INSTR(add->v), *b = applymacros(self, LK_INSTR(args->v));
+                    madi_instr_t *op = add->prev;
+                    madi_instr_t *a = MADI_INSTR(add->v), *b = applymacros(self, MADI_INSTR(args->v));
 
                     args->line = add->line;
                     link_next(op, args);
 
                     // convert b to func if op is ? for short-circuiting
-                    if (b->type != LK_INSTRTYPE_FUNC && vec_str_cmp_cstr(VEC(op->v), "?") == 0) {
-                        b = lk_instr_new_func(self, b);
+                    if (b->type != MADI_INSTRTYPE_FUNC && vec_str_cmp_cstr(VEC(op->v), "?") == 0) {
+                        b = madi_instr_new_func(self, b);
                     }
 
-                    args->v = LK_OBJ(a);
+                    args->v = MADI_OBJ(a);
                     append(a, b);
 
                     // Both sides are done, and doing the first one again would change x.y = 1 twice

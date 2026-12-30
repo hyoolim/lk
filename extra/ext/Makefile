@@ -12,7 +12,7 @@ dflags   := -std=c11 -M $(iflags)
 sources	 := $(wildcard *.c)
 objects	 := $(addprefix +build/,$(patsubst %.c,%.o,$(sources)))
 depends  := $(patsubst %.o,%.d,$(objects))
-libname	 := +build/liblk-extex.so
+libname	 := +build/libmadi-extex.so
 
 ## what it uses from madi is only found when it's loaded.
 ifeq ($(shell uname),Darwin)

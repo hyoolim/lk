@@ -58,7 +58,7 @@ ARGUMENTS = [
 
 # These change files, never end, or go somewhere else
 SKIPPED = {"delete!", "move!", "leave", "redo", "retry", "sleep"}
-REGISTRATION = r'lk_obj_set_cfunc_\w+\(\s*(?:vm->t_)?(\w+),\s*"([^"]+)",\s*\w+((?:,\s*[^,;]+?)*),\s*NULL\)'
+REGISTRATION = r'madi_obj_set_cfunc_\w+\(\s*(?:vm->t_)?(\w+),\s*"([^"]+)",\s*\w+((?:,\s*[^,;]+?)*),\s*NULL\)'
 
 PIECES = [
     b"{", b"}", b"(", b")", b"[", b"]", b"|", b"---", b";", b"'", b'"', b"\\", b"`", b"#*", b"*#", b"#", b":", b":=",

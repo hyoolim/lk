@@ -4,12 +4,12 @@
 #include <time.h>
 
 // private func - see below for real impl
-static void init_genrand(lk_rand_t *self, unsigned long s);
-static unsigned long genrand_int32(lk_rand_t *self);
-static double genrand_real1(lk_rand_t *self);
+static void init_genrand(madi_rand_t *self, unsigned long s);
+static unsigned long genrand_int32(madi_rand_t *self);
+static double genrand_real1(madi_rand_t *self);
 
 // ext map
-static void alloc_rand(lk_obj_t *self, lk_obj_t *parent) {
+static void alloc_rand(madi_obj_t *self, madi_obj_t *parent) {
     (void)parent;
     static int n = 0;
     struct timeval tv;
@@ -17,42 +17,42 @@ static void alloc_rand(lk_obj_t *self, lk_obj_t *parent) {
 
     gettimeofday(&tv, 0);
     seed = (int)(tv.tv_sec ^ tv.tv_usec ^ n++);
-    LK_RANDOM(self)->seed = lk_num_new_from_int(LK_VM(self), seed);
-    init_genrand(LK_RANDOM(self), seed);
+    MADI_RANDOM(self)->seed = madi_num_new_from_int(MADI_VM(self), seed);
+    init_genrand(MADI_RANDOM(self), seed);
 }
 
-static LK_OBJ_DEFMARKFUNC(mark_rand) {
-    mark(LK_OBJ(LK_RANDOM(self)->seed));
+static MADI_OBJ_DEFMARKFUNC(mark_rand) {
+    mark(MADI_OBJ(MADI_RANDOM(self)->seed));
 }
 
-static void init_rand_num(lk_obj_t *self, lk_scope_t *local) {
-    lk_num_t *seed = LK_NUMBER(ARG(0));
+static void init_rand_num(madi_obj_t *self, madi_scope_t *local) {
+    madi_num_t *seed = MADI_NUMBER(ARG(0));
 
-    LK_RANDOM(self)->seed = seed;
-    init_genrand(LK_RANDOM(self), (unsigned long)seed->data.i);
+    MADI_RANDOM(self)->seed = seed;
+    init_genrand(MADI_RANDOM(self), (unsigned long)seed->data.i);
     RETURN(self);
 }
 
-static void nextFloat_rand(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new_from_double(VM, genrand_real1(LK_RANDOM(self))));
+static void nextFloat_rand(madi_obj_t *self, madi_scope_t *local) {
+    RETURN(madi_num_new_from_double(VM, genrand_real1(MADI_RANDOM(self))));
 }
 
-static void nextInteger_rand(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new_from_int(VM, (int)genrand_int32(LK_RANDOM(self))));
+static void nextInteger_rand(madi_obj_t *self, madi_scope_t *local) {
+    RETURN(madi_num_new_from_int(VM, (int)genrand_int32(MADI_RANDOM(self))));
 }
 
-void lk_rand_ext_init(lk_vm_t *vm) {
-    lk_obj_t *integer = vm->t_int;
-    lk_obj_t *rand = lk_obj_alloc_type(vm->t_obj, sizeof(lk_rand_t));
+void madi_rand_ext_init(madi_vm_t *vm) {
+    madi_obj_t *integer = vm->t_int;
+    madi_obj_t *rand = madi_obj_alloc_type(vm->t_obj, sizeof(madi_rand_t));
 
-    lk_obj_set_alloc_func(rand, alloc_rand);
-    lk_obj_set_mark_func(rand, mark_rand);
+    madi_obj_set_alloc_func(rand, alloc_rand);
+    madi_obj_set_mark_func(rand, mark_rand);
     alloc_rand(rand, NULL);
-    lk_global_set("RandomNumberGenerator", rand);
-    lk_obj_set_cfunc_lk(rand, "init!", init_rand_num, integer, NULL);
-    lk_obj_set_cfunc_lk(rand, "nextFloat", nextFloat_rand, NULL);
-    lk_obj_set_cfunc_lk(rand, "nextInteger", nextInteger_rand, NULL);
-    lk_obj_set_cfield(rand, "seed", integer, offsetof(lk_rand_t, seed));
+    madi_global_set("RandomNumberGenerator", rand);
+    madi_obj_set_cfunc_madi(rand, "init!", init_rand_num, integer, NULL);
+    madi_obj_set_cfunc_madi(rand, "nextFloat", nextFloat_rand, NULL);
+    madi_obj_set_cfunc_madi(rand, "nextInteger", nextInteger_rand, NULL);
+    madi_obj_set_cfield(rand, "seed", integer, offsetof(madi_rand_t, seed));
 }
 
 // modified and cut so that mult rand gen are possible
@@ -99,7 +99,7 @@ void lk_rand_ext_init(lk_vm_t *vm) {
 */
 
 // Period parameters
-#define N LK_RANDOM_N
+#define N MADI_RANDOM_N
 #define M 397
 #define MATRIX_A 0x9908b0dfUL   // constant vec a
 #define UPPER_MASK 0x80000000UL // most significant w-r bits
@@ -110,7 +110,7 @@ void lk_rand_ext_init(lk_vm_t *vm) {
 #define mti self->mti
 
 // initializes mt[N] with a seed
-static void init_genrand(lk_rand_t *self, unsigned long s) {
+static void init_genrand(madi_rand_t *self, unsigned long s) {
     mt[0] = s & 0xffffffffUL;
 
     for (mti = 1; mti < N; mti++) {
@@ -127,7 +127,7 @@ static void init_genrand(lk_rand_t *self, unsigned long s) {
 }
 
 // generates a rand num on [0,0xffffffff]-interval
-static unsigned long genrand_int32(lk_rand_t *self) {
+static unsigned long genrand_int32(madi_rand_t *self) {
     unsigned long y;
     static unsigned long mag01[2] = {0x0UL, MATRIX_A};
 
@@ -167,7 +167,7 @@ static unsigned long genrand_int32(lk_rand_t *self) {
 }
 
 // generates a rand num on [0,1]-real-interval
-static double genrand_real1(lk_rand_t *self) {
+static double genrand_real1(madi_rand_t *self) {
     return (double)genrand_int32(self) * (1.0 / 4294967295.0);
 
     // divided by 2^32-1

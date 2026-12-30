@@ -10,7 +10,7 @@
 // steps never have to be complete, but whatever they do has to be the same as what run does, and they have to find out
 // whether they can do something before they change anything.
 //
-// LK_RUNS says how often a statement runs before it's turned into steps. The tests of the asan build use 0
+// MADI_RUNS says how often a statement runs before it's turned into steps. The tests of the asan build use 0
 
 enum op_code {
     OP_LEAVE,    // Lets the loop go on from msg
@@ -66,39 +66,39 @@ struct op {
     uint8_t orders[2];    // What a sign like == says about two characters and two texts, see get_order
     uint8_t decisions[2]; // Same for && and what comes after False and True
     unsigned int order_version;
-    bool is_recv;      // Something gets sent to it next
-    unsigned int bit;  // Of the name
-    lk_layout_t *near; // Of the scope, if that's where the variable was the last time
+    bool is_recv;        // Something gets sent to it next
+    unsigned int bit;    // Of the name
+    madi_layout_t *near; // Of the scope, if that's where the variable was the last time
     int near_at;
-    lk_view_t *view; // Of the plain value that slot was found for
+    madi_view_t *view; // Of the plain value that slot was found for
     unsigned int found_version;
-    struct lk_slot *slot;
+    struct madi_slot *slot;
 
     // What was found out for the kind of step that it is
     union {
         // What ++= does for these two
         struct {
-            lk_obj_t *concat;
-            lk_view_t *more;
+            madi_obj_t *concat;
+            madi_view_t *more;
         };
 
         // What ? is for False and True
         struct {
-            lk_obj_t *slotv;
-            lk_lfunc_t *func;
+            madi_obj_t *slotv;
+            madi_lfunc_t *func;
         } choice[2];
 
         // Which case took arguments of these types the last time
         struct {
-            lk_obj_t *slotv;
-            lk_func_t *func;
-            lk_view_t *types[3];
+            madi_obj_t *slotv;
+            madi_func_t *func;
+            madi_view_t *types[3];
             unsigned int version;
             int argc; // Different every time with a *
         } picked;
     };
 
-    struct lk_maker *maker; // Of a record
+    struct madi_maker *maker; // Of a record
 
     int16_t ctx;  // Where msg is
     int16_t args; // For its arguments
@@ -106,16 +106,16 @@ struct op {
     int target[2], block[2];
     unsigned int version;
     val_t k;
-    lk_instr_t *msg;
-    lk_instr_t *look, *name; // Copies that remember where something was
+    madi_instr_t *msg;
+    madi_instr_t *look, *name; // Copies that remember where something was
 };
 
 struct ctx {
     enum { CTX_BODY, CTX_ARGS, CTX_LIST, CTX_RIGHT, CTX_BLOCK, CTX_FIELD } type;
     int parent;
     int height; // How many values were there when it started
-    lk_instr_t *msg, *apply;
-    lk_instr_t *read; // What += changes, or the = of a field
+    madi_instr_t *msg, *apply;
+    madi_instr_t *read; // What += changes, or the = of a field
     bool has_name, has_splat;
     bool has_scope;
     int block; // Which of them
@@ -123,17 +123,17 @@ struct ctx {
 };
 
 struct reg {
-    lk_obj_t *name;
+    madi_obj_t *name;
     int ctx;
     int param; // Or -1
 };
 
 struct start {
-    lk_instr_t *instr;
+    madi_instr_t *instr;
     int op;
 };
 
-struct lk_unit {
+struct madi_unit {
     struct op *ops;
     struct ctx *ctxs;
     struct reg *regs;
@@ -147,51 +147,51 @@ struct lk_unit {
 };
 
 struct frame {
-    struct lk_unit *unit;
+    struct madi_unit *unit;
     struct op *pc;
-    val_t *base;       // The registers, and then the values in between
-    val_t *ret;        // Where the result goes
-    lk_scope_t *scope; // The one of the call, or NULL if it has registers instead
-    lk_scope_t *cur;   // The innermost one, or the one around the code
-    lk_scope_t *near;  // To make others from
-    lk_obj_t *self, *recv;
-    lk_obj_t *func;
-    lk_lfunc_t *code;
-    lk_instr_t *msg;
+    val_t *base;         // The registers, and then the values in between
+    val_t *ret;          // Where the result goes
+    madi_scope_t *scope; // The one of the call, or NULL if it has registers instead
+    madi_scope_t *cur;   // The innermost one, or the one around the code
+    madi_scope_t *near;  // To make others from
+    madi_obj_t *self, *recv;
+    madi_obj_t *func;
+    madi_lfunc_t *code;
+    madi_instr_t *msg;
     int argc;
     uint64_t limit, promise, made; // Same as in its scope
-    enum lk_origin origin;
+    enum madi_origin origin;
     bool is_condition;
 };
 
 enum state { STATE_BEFORE, STATE_SENDING, STATE_BLOCKS, STATE_CALLED };
 
-struct lk_exec {
-    lk_vm_t *vm;
+struct madi_exec {
+    madi_vm_t *vm;
     struct frame *f, *frames, *frames_end;
     val_t *stack, *sp, *stack_end;
     enum state state;
-    lk_obj_t *recv, *func; // Of a function in C that runs
+    madi_obj_t *recv, *func; // Of a function in C that runs
     int argc;
-    lk_scope_t *entry;
-    lk_scope_t *left; // Set when the loop has to go on
+    madi_scope_t *entry;
+    madi_scope_t *left; // Set when the loop has to go on
 };
 
 enum { EXEC_STACK = 1 << 17, EXEC_FRAMES = 1 << 13 };
 
 // What stays from one run to the next. Each virtual machine has its own
-struct lk_exec_home {
+struct madi_exec_home {
     val_t *stack;
     struct frame *frames;
-    lk_scope_t *args; // What functions in C get. The one that it returns to gets the result
-    lk_num_t *one, *half;
+    madi_scope_t *args; // What functions in C get. The one that it returns to gets the result
+    madi_num_t *one, *half;
     int needed;     // How often a statement runs before it's worth it
     bool is_before; // If it left before an instruction, which has to run before steps are tried again
     bool is_unsure; // If which case takes the arguments depends on a condition, which could run other code
 };
 
 // These are only looked up again if something changed, or if some scope has one of its own
-unsigned int lk_vm_name_bit(lk_obj_t *name) {
+unsigned int madi_vm_name_bit(madi_obj_t *name) {
     static const char *names[] = {"if", "while", "=", ":=", "return", "SELF", NULL};
 
     if (VEC_COUNT(VEC(name)) > 6 || VEC_COUNT(VEC(name)) == 0)
@@ -221,24 +221,25 @@ unsigned int lk_vm_name_bit(lk_obj_t *name) {
 // ---- Making them
 
 struct comp {
-    lk_vm_t *vm;
-    lk_scope_t *scope;
-    struct lk_unit *u;
+    madi_vm_t *vm;
+    madi_scope_t *scope;
+    struct madi_unit *u;
     int h;
     bool is_dead;
 };
 
 // Everything but math, which is the same for a copy
-static bool is_sent(lk_instr_t *i) {
-    lk_instr_t *next = i->next;
+static bool is_sent(madi_instr_t *i) {
+    madi_instr_t *next = i->next;
 
-    if (next == NULL || CHKOPT(i->opts, LK_INSTROEND) || next->type != LK_INSTRTYPE_APPLYMSG)
+    if (next == NULL || CHKOPT(i->opts, MADI_INSTROEND) || next->type != MADI_INSTRTYPE_APPLYMSG)
         return false;
 
-    enum lk_namekind kind = lk_instr_get_name_kind(next);
+    enum madi_namekind kind = madi_instr_get_name_kind(next);
     uint32_t first = vec_str_get(VEC(next->v), 0);
 
-    return kind == LK_NAMEKIND_DEFINE || kind == LK_NAMEKIND_ASSIGN || first == '_' || (first >= 'a' && first <= 'z');
+    return kind == MADI_NAMEKIND_DEFINE || kind == MADI_NAMEKIND_ASSIGN || first == '_' ||
+           (first >= 'a' && first <= 'z');
 }
 
 static void *resize(void *old, size_t size) {
@@ -250,8 +251,8 @@ static void *resize(void *old, size_t size) {
     return new;
 }
 
-static int add_op(struct comp *c, enum op_code code, int ctx, lk_instr_t *msg) {
-    struct lk_unit *u = c->u;
+static int add_op(struct comp *c, enum op_code code, int ctx, madi_instr_t *msg) {
+    struct madi_unit *u = c->u;
 
     if ((u->op_count & (u->op_count - 1)) == 0)
         u->ops = resize(u->ops, sizeof(struct op) * (u->op_count ? u->op_count * 2 : 1));
@@ -262,7 +263,7 @@ static int add_op(struct comp *c, enum op_code code, int ctx, lk_instr_t *msg) {
                     .args = -1,
                     .msg = msg,
                     .is_recv = msg != NULL && is_sent(msg),
-                    .bit = msg != NULL && msg->type == LK_INSTRTYPE_SCOPEMSG ? lk_vm_name_bit(msg->v) : 0};
+                    .bit = msg != NULL && msg->type == MADI_INSTRTYPE_SCOPEMSG ? madi_vm_name_bit(msg->v) : 0};
 
     if (c->h + 2 > u->max)
         u->max = c->h + 2;
@@ -270,8 +271,8 @@ static int add_op(struct comp *c, enum op_code code, int ctx, lk_instr_t *msg) {
     return u->op_count++;
 }
 
-static int add_ctx(struct comp *c, int type, int parent, lk_instr_t *msg, lk_instr_t *apply) {
-    struct lk_unit *u = c->u;
+static int add_ctx(struct comp *c, int type, int parent, madi_instr_t *msg, madi_instr_t *apply) {
+    struct madi_unit *u = c->u;
 
     u->ctxs = resize(u->ctxs, sizeof(struct ctx) * (u->ctx_count + 1));
     u->ctxs[u->ctx_count] = (struct ctx){
@@ -279,8 +280,8 @@ static int add_ctx(struct comp *c, int type, int parent, lk_instr_t *msg, lk_ins
     return u->ctx_count++;
 }
 
-static int add_reg(struct comp *c, lk_obj_t *name, int ctx, int param) {
-    struct lk_unit *u = c->u;
+static int add_reg(struct comp *c, madi_obj_t *name, int ctx, int param) {
+    struct madi_unit *u = c->u;
 
     u->regs = resize(u->regs, sizeof(struct reg) * (u->reg_count + 1));
     u->regs[u->reg_count] = (struct reg){.name = name, .ctx = ctx, .param = param};
@@ -288,7 +289,7 @@ static int add_reg(struct comp *c, lk_obj_t *name, int ctx, int param) {
 }
 
 // Looks from the inside out, starting after the register given
-static int find_reg(struct lk_unit *u, int ctx, lk_obj_t *name, int after) {
+static int find_reg(struct madi_unit *u, int ctx, madi_obj_t *name, int after) {
     bool is_on = after < 0;
 
     for (; ctx >= 0; ctx = u->ctxs[ctx].parent) {
@@ -309,10 +310,10 @@ static int find_reg(struct lk_unit *u, int ctx, lk_obj_t *name, int after) {
     return -1;
 }
 
-static lk_instr_t *copy_look(lk_instr_t *msg) {
-    lk_instr_t *copy = resize(NULL, sizeof(lk_instr_t));
+static madi_instr_t *copy_look(madi_instr_t *msg) {
+    madi_instr_t *copy = resize(NULL, sizeof(madi_instr_t));
 
-    lk_instr_get_name_kind(msg);
+    madi_instr_get_name_kind(msg);
     *copy = *msg;
     copy->place.depth = 0;
     copy->cache.version = 0;
@@ -320,45 +321,45 @@ static lk_instr_t *copy_look(lk_instr_t *msg) {
     return copy;
 }
 
-static bool is_name(lk_obj_t *name, const char *s) {
+static bool is_name(madi_obj_t *name, const char *s) {
     return vec_str_cmp_cstr(VEC(name), s) == 0;
 }
 
-static bool is_relay_func(lk_obj_t *f) {
-    if (LK_OBJ_ISGFUNC(f)) {
-        VEC_EACH_PTR(LK_GFUNC(f)->funcs, i, v, if (!is_relay_func(LK_OBJ(v))) return false);
+static bool is_relay_func(madi_obj_t *f) {
+    if (MADI_OBJ_ISGFUNC(f)) {
+        VEC_EACH_PTR(MADI_GFUNC(f)->funcs, i, v, if (!is_relay_func(MADI_OBJ(v))) return false);
         return true;
     }
 
-    if (!LK_OBJ_ISLFUNC(f) || LK_FUNC(f)->cf.bound != NULL)
+    if (!MADI_OBJ_ISLFUNC(f) || MADI_FUNC(f)->cf.bound != NULL)
         return false;
 
-    if (!LK_LFUNC(f)->is_relay_known)
-        lk_lfunc_read_relay(LK_LFUNC(f));
+    if (!MADI_LFUNC(f)->is_relay_known)
+        madi_lfunc_read_relay(MADI_LFUNC(f));
 
-    return LK_LFUNC(f)->relay != LK_RELAY_NONE;
+    return MADI_LFUNC(f)->relay != MADI_RELAY_NONE;
 }
 
 // Something like if (x) { ... } whose blocks can run in place
-static bool is_relay_site(struct comp *c, lk_instr_t *msg, lk_instr_t *start) {
-    if (msg->type != LK_INSTRTYPE_SCOPEMSG || msg->opts & (LK_INSTROSTART | LK_INSTROISGET) || msg != start)
+static bool is_relay_site(struct comp *c, madi_instr_t *msg, madi_instr_t *start) {
+    if (msg->type != MADI_INSTRTYPE_SCOPEMSG || msg->opts & (MADI_INSTROSTART | MADI_INSTROISGET) || msg != start)
         return false;
 
-    lk_instr_t *i = LK_INSTR(msg->next->v);
+    madi_instr_t *i = MADI_INSTR(msg->next->v);
     int blocks = 0;
 
-    if (i == NULL || i->type == LK_INSTRTYPE_FUNC)
+    if (i == NULL || i->type == MADI_INSTRTYPE_FUNC)
         return false;
 
     for (; i != NULL; i = i->next) {
-        if (i->type != LK_INSTRTYPE_FUNC) {
+        if (i->type != MADI_INSTRTYPE_FUNC) {
             if (blocks > 0)
                 return false;
 
             continue;
         }
 
-        lk_func_t *f = LK_FUNC(i->v);
+        madi_func_t *f = MADI_FUNC(i->v);
 
         if (f->cf.sigdef != NULL || f->cf.resultdef != NULL || ++blocks > 2)
             return false;
@@ -367,109 +368,110 @@ static bool is_relay_site(struct comp *c, lk_instr_t *msg, lk_instr_t *start) {
     if (blocks == 0)
         return false;
 
-    lk_obj_t *owner;
-    lk_instr_t *look = copy_look(msg);
-    struct lk_slot *slot = find_variable(c->scope, look, &owner);
+    madi_obj_t *owner;
+    madi_instr_t *look = copy_look(msg);
+    struct madi_slot *slot = find_variable(c->scope, look, &owner);
 
     free(look);
-    return slot != NULL && is_relay_func(lk_obj_get_value_from_slot(owner, slot));
+    return slot != NULL && is_relay_func(madi_obj_get_value_from_slot(owner, slot));
 }
 
 // Something like Point { x = 1; y = 2 }
-static bool is_record_site(struct comp *c, lk_instr_t *msg) {
-    if (msg->type != LK_INSTRTYPE_SCOPEMSG || msg->opts != LK_INSTROHASMSGARGS ||
-        msg->next->type != LK_INSTRTYPE_APPLY || CHKOPT(msg->next->opts, LK_INSTROHASWORDS) ||
-        lk_scope_is_update(msg->next->next))
+static bool is_record_site(struct comp *c, madi_instr_t *msg) {
+    if (msg->type != MADI_INSTRTYPE_SCOPEMSG || msg->opts != MADI_INSTROHASMSGARGS ||
+        msg->next->type != MADI_INSTRTYPE_APPLY || CHKOPT(msg->next->opts, MADI_INSTROHASWORDS) ||
+        madi_scope_is_update(msg->next->next))
         return false;
 
-    lk_instr_t *arg = LK_INSTR(msg->next->v);
+    madi_instr_t *arg = MADI_INSTR(msg->next->v);
 
-    if (arg == NULL || arg->next != NULL || arg->type != LK_INSTRTYPE_FUNC || !lk_record_is_code(LK_LFUNC(arg->v)))
+    if (arg == NULL || arg->next != NULL || arg->type != MADI_INSTRTYPE_FUNC ||
+        !madi_record_is_code(MADI_LFUNC(arg->v)))
         return false;
 
-    lk_obj_t *owner;
-    lk_instr_t *look = copy_look(msg);
-    struct lk_slot *slot = find_variable(c->scope, look, &owner);
+    madi_obj_t *owner;
+    madi_instr_t *look = copy_look(msg);
+    struct madi_slot *slot = find_variable(c->scope, look, &owner);
 
     free(look);
-    return slot != NULL && LK_OBJ_ISDECLARED(lk_obj_get_value_from_slot(owner, slot));
+    return slot != NULL && MADI_OBJ_ISDECLARED(madi_obj_get_value_from_slot(owner, slot));
 }
 
 // Something like x ? { ... } ! { ... }, where the parser made blocks of other values too
-static bool is_choice_site(lk_instr_t *msg) {
-    if (msg->type != LK_INSTRTYPE_APPLYMSG || msg->opts != LK_INSTROHASMSGARGS || !is_name(msg->v, "?") ||
-        msg->next->type != LK_INSTRTYPE_APPLY || CHKOPT(msg->next->opts, LK_INSTROHASWORDS))
+static bool is_choice_site(madi_instr_t *msg) {
+    if (msg->type != MADI_INSTRTYPE_APPLYMSG || msg->opts != MADI_INSTROHASMSGARGS || !is_name(msg->v, "?") ||
+        msg->next->type != MADI_INSTRTYPE_APPLY || CHKOPT(msg->next->opts, MADI_INSTROHASWORDS))
         return false;
 
     int blocks = 0;
 
-    for (lk_instr_t *i = LK_INSTR(msg->next->v); i != NULL; i = i->next) {
-        if (i->type != LK_INSTRTYPE_FUNC || LK_FUNC(i->v)->cf.sigdef != NULL || LK_FUNC(i->v)->cf.resultdef != NULL ||
-            ++blocks > 2)
+    for (madi_instr_t *i = MADI_INSTR(msg->next->v); i != NULL; i = i->next) {
+        if (i->type != MADI_INSTRTYPE_FUNC || MADI_FUNC(i->v)->cf.sigdef != NULL ||
+            MADI_FUNC(i->v)->cf.resultdef != NULL || ++blocks > 2)
             return false;
     }
 
     return blocks > 0;
 }
 
-static bool needs_scope(struct comp *c, lk_instr_t *first) {
-    lk_instr_t *start = first;
+static bool needs_scope(struct comp *c, madi_instr_t *first) {
+    madi_instr_t *start = first;
 
-    for (lk_instr_t *i = first; i != NULL; i = i->next) {
-        if (i->prev != NULL && CHKOPT(i->prev->opts, LK_INSTROEND))
+    for (madi_instr_t *i = first; i != NULL; i = i->next) {
+        if (i->prev != NULL && CHKOPT(i->prev->opts, MADI_INSTROEND))
             start = i;
 
         switch (i->type) {
-        case LK_INSTRTYPE_FUNC:
-        case LK_INSTRTYPE_MORE:
+        case MADI_INSTRTYPE_FUNC:
+        case MADI_INSTRTYPE_MORE:
             return true;
 
-        case LK_INSTRTYPE_LIST:
-        case LK_INSTRTYPE_APPLY:
-            if (needs_scope(c, LK_INSTR(i->v)))
+        case MADI_INSTRTYPE_LIST:
+        case MADI_INSTRTYPE_APPLY:
+            if (needs_scope(c, MADI_INSTR(i->v)))
                 return true;
 
             break;
 
-        case LK_INSTRTYPE_APPLYMSG:
-            if (!CHKOPT(i->opts, LK_INSTROHASMSGARGS) || !is_choice_site(i))
+        case MADI_INSTRTYPE_APPLYMSG:
+            if (!CHKOPT(i->opts, MADI_INSTROHASMSGARGS) || !is_choice_site(i))
                 break;
 
-            for (lk_instr_t *j = LK_INSTR(i->next->v); j != NULL; j = j->next) {
-                if (needs_scope(c, LK_LFUNC(j->v)->first))
+            for (madi_instr_t *j = MADI_INSTR(i->next->v); j != NULL; j = j->next) {
+                if (needs_scope(c, MADI_LFUNC(j->v)->first))
                     return true;
             }
 
             i = i->next;
             break;
 
-        case LK_INSTRTYPE_SCOPEMSG: {
-            enum lk_namekind kind = lk_instr_get_name_kind(i);
+        case MADI_INSTRTYPE_SCOPEMSG: {
+            enum madi_namekind kind = madi_instr_get_name_kind(i);
 
-            if (i->opts & LK_INSTROSTART || is_name(i->v, "SCOPE") || is_name(i->v, "include") ||
+            if (i->opts & MADI_INSTROSTART || is_name(i->v, "SCOPE") || is_name(i->v, "include") ||
                 is_name(i->v, "rescue") || is_name(i->v, "redo"))
                 return true;
 
-            if (!CHKOPT(i->opts, LK_INSTROHASMSGARGS))
+            if (!CHKOPT(i->opts, MADI_INSTROHASMSGARGS))
                 break;
 
-            if (kind == LK_NAMEKIND_DEFINE) {
-                lk_instr_t *name = LK_INSTR(i->next->v);
-                uint32_t c0 = name != NULL && name->type == LK_INSTRTYPE_STRING ? vec_str_get(VEC(name->v), 0) : '_';
+            if (kind == MADI_NAMEKIND_DEFINE) {
+                madi_instr_t *name = MADI_INSTR(i->next->v);
+                uint32_t c0 = name != NULL && name->type == MADI_INSTRTYPE_STRING ? vec_str_get(VEC(name->v), 0) : '_';
 
                 if (is_name(i->v, ":") || c0 == '_' || ('A' <= c0 && c0 <= 'Z'))
                     return true;
 
                 // With a type
-                for (lk_instr_t *j = name->next->next; j != NULL; j = j->next) {
-                    if (j->type != LK_INSTRTYPE_APPLYMSG && j->type != LK_INSTRTYPE_APPLY)
+                for (madi_instr_t *j = name->next->next; j != NULL; j = j->next) {
+                    if (j->type != MADI_INSTRTYPE_APPLYMSG && j->type != MADI_INSTRTYPE_APPLY)
                         return true;
                 }
             }
 
             if (is_record_site(c, i)) {
-                for (lk_instr_t *j = LK_LFUNC(LK_INSTR(i->next->v)->v)->first; j != NULL; j = j->next->next) {
-                    if (needs_scope(c, LK_INSTR(j->next->v)->next))
+                for (madi_instr_t *j = MADI_LFUNC(MADI_INSTR(i->next->v)->v)->first; j != NULL; j = j->next->next) {
+                    if (needs_scope(c, MADI_INSTR(j->next->v)->next))
                         return true;
                 }
 
@@ -478,10 +480,11 @@ static bool needs_scope(struct comp *c, lk_instr_t *first) {
             }
 
             if (is_relay_site(c, i, start)) {
-                for (lk_instr_t *j = LK_INSTR(i->next->v); j != NULL; j = j->next) {
-                    if (j->type == LK_INSTRTYPE_FUNC ? needs_scope(c, LK_LFUNC(j->v)->first)
-                        : j->type == LK_INSTRTYPE_APPLY || j->type == LK_INSTRTYPE_LIST ? needs_scope(c, LK_INSTR(j->v))
-                                                                                        : false)
+                for (madi_instr_t *j = MADI_INSTR(i->next->v); j != NULL; j = j->next) {
+                    if (j->type == MADI_INSTRTYPE_FUNC ? needs_scope(c, MADI_LFUNC(j->v)->first)
+                        : j->type == MADI_INSTRTYPE_APPLY || j->type == MADI_INSTRTYPE_LIST
+                            ? needs_scope(c, MADI_INSTR(j->v))
+                            : false)
                         return true;
                 }
 
@@ -499,15 +502,15 @@ static bool needs_scope(struct comp *c, lk_instr_t *first) {
     return false;
 }
 
-static bool comp_values(struct comp *c, int ctx, lk_instr_t *first);
-static void comp_body(struct comp *c, int ctx, lk_instr_t *first, bool is_single);
+static bool comp_values(struct comp *c, int ctx, madi_instr_t *first);
+static void comp_body(struct comp *c, int ctx, madi_instr_t *first, bool is_single);
 
-static int comp_die(struct comp *c, int ctx, lk_instr_t *i) {
+static int comp_die(struct comp *c, int ctx, madi_instr_t *i) {
     c->is_dead = true;
     return add_op(c, OP_LEAVE, ctx, i);
 }
 
-static void comp_name(struct comp *c, int ctx, lk_instr_t *i) {
+static void comp_name(struct comp *c, int ctx, madi_instr_t *i) {
     int r = find_reg(c->u, ctx, i->v, -1);
     int at = add_op(c, r >= 0 ? OP_REG : OP_NAME, ctx, i);
 
@@ -516,21 +519,21 @@ static void comp_name(struct comp *c, int ctx, lk_instr_t *i) {
     c->h++;
 }
 
-static bool comp_relay(struct comp *c, int ctx, lk_instr_t *msg, int start_op, int start_h) {
-    lk_instr_t *apply = msg->next, *i;
-    struct lk_unit *u = c->u;
+static bool comp_relay(struct comp *c, int ctx, madi_instr_t *msg, int start_op, int start_h) {
+    madi_instr_t *apply = msg->next, *i;
+    struct madi_unit *u = c->u;
     int args = add_ctx(c, CTX_ARGS, ctx, msg, apply), h = c->h, count = 0, blocks = 0, ends[2];
-    lk_instr_t *rest = LK_INSTR(apply->v), *last = rest;
-    bool is_choice = msg->type == LK_INSTRTYPE_APPLYMSG;
+    madi_instr_t *rest = MADI_INSTR(apply->v), *last = rest;
+    bool is_choice = msg->type == MADI_INSTRTYPE_APPLYMSG;
 
     if (!is_choice) {
-        while (last->next->type != LK_INSTRTYPE_FUNC)
+        while (last->next->type != MADI_INSTRTYPE_FUNC)
             last = last->next;
 
         // The arguments before the blocks
         rest = last->next;
         last->next = NULL;
-        comp_values(c, args, LK_INSTR(apply->v));
+        comp_values(c, args, MADI_INSTR(apply->v));
         last->next = rest;
 
         if (c->is_dead)
@@ -553,7 +556,7 @@ static bool comp_relay(struct comp *c, int ctx, lk_instr_t *msg, int start_op, i
     u->ops[relay].target[0] = u->ops[relay].target[1] = -1;
 
     for (i = rest; i != NULL; i = i->next, count++) {
-        lk_instr_t *first = LK_LFUNC(i->v)->first;
+        madi_instr_t *first = MADI_LFUNC(i->v)->first;
 
         if (first == NULL)
             continue;
@@ -568,15 +571,15 @@ static bool comp_relay(struct comp *c, int ctx, lk_instr_t *msg, int start_op, i
         // them too
         bool has_scope = u->has_scope && needs_scope(c, first);
 
-        for (lk_instr_t *j = first; j != NULL; j = j->next) {
-            if (j->type == LK_INSTRTYPE_SCOPEMSG && lk_instr_get_name_kind(j) == LK_NAMEKIND_DEFINE &&
-                CHKOPT(j->opts, LK_INSTROHASMSGARGS)) {
+        for (madi_instr_t *j = first; j != NULL; j = j->next) {
+            if (j->type == MADI_INSTRTYPE_SCOPEMSG && madi_instr_get_name_kind(j) == MADI_NAMEKIND_DEFINE &&
+                CHKOPT(j->opts, MADI_INSTROHASMSGARGS)) {
                 if (has_scope)
                     u->ctxs[block].has_scope = true;
 
-                else if (find_reg(u, block, LK_INSTR(j->next->v)->v, -1) < 0 ||
-                         u->regs[find_reg(u, block, LK_INSTR(j->next->v)->v, -1)].ctx != block)
-                    add_reg(c, LK_INSTR(j->next->v)->v, block, -1);
+                else if (find_reg(u, block, MADI_INSTR(j->next->v)->v, -1) < 0 ||
+                         u->regs[find_reg(u, block, MADI_INSTR(j->next->v)->v, -1)].ctx != block)
+                    add_reg(c, MADI_INSTR(j->next->v)->v, block, -1);
             }
         }
 
@@ -602,24 +605,24 @@ static bool comp_relay(struct comp *c, int ctx, lk_instr_t *msg, int start_op, i
 }
 
 // The values stay on the stack until there's a record for them
-static bool comp_record(struct comp *c, int ctx, lk_instr_t *msg) {
-    struct lk_unit *u = c->u;
+static bool comp_record(struct comp *c, int ctx, madi_instr_t *msg) {
+    struct madi_unit *u = c->u;
     int h = c->h, record = add_op(c, OP_RECORD, ctx, msg), count = 0;
 
     u->has_records = true;
 
     u->ops[record].look = copy_look(msg);
-    u->ops[record].maker = resize(NULL, sizeof(struct lk_maker));
-    *u->ops[record].maker = (struct lk_maker){0};
+    u->ops[record].maker = resize(NULL, sizeof(struct madi_maker));
+    *u->ops[record].maker = (struct madi_maker){0};
     c->h++;
 
-    for (lk_instr_t *i = LK_LFUNC(LK_INSTR(msg->next->v)->v)->first; i != NULL; i = i->next->next, count++) {
+    for (madi_instr_t *i = MADI_LFUNC(MADI_INSTR(msg->next->v)->v)->first; i != NULL; i = i->next->next, count++) {
         int field = add_ctx(c, CTX_FIELD, ctx, msg, msg->next);
 
         u->ctxs[field].read = i;
         u->ctxs[field].block = count;
 
-        if (!comp_values(c, field, LK_INSTR(i->next->v)->next))
+        if (!comp_values(c, field, MADI_INSTR(i->next->v)->next))
             return false;
 
         if (c->h != h + count + 2) {
@@ -643,42 +646,42 @@ static bool comp_record(struct comp *c, int ctx, lk_instr_t *msg) {
 }
 
 // Every value of an argument list, or one statement of a body, up to the end. Returns false if it can't go on
-static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_statement) {
-    struct lk_unit *u = c->u;
+static bool comp_run(struct comp *c, int ctx, madi_instr_t *first, bool is_statement) {
+    struct madi_unit *u = c->u;
     int start_op = u->op_count, start_h = c->h;
-    lk_instr_t *start = first;
+    madi_instr_t *start = first;
 
-    for (lk_instr_t *i = first; i != NULL; i = i->next) {
-        bool has_args = CHKOPT(i->opts, LK_INSTROHASMSGARGS);
+    for (madi_instr_t *i = first; i != NULL; i = i->next) {
+        bool has_args = CHKOPT(i->opts, MADI_INSTROHASMSGARGS);
 
-        if (i != first && CHKOPT(i->prev->opts, LK_INSTROEND)) {
+        if (i != first && CHKOPT(i->prev->opts, MADI_INSTROEND)) {
             start = i;
             start_op = u->op_count;
             start_h = c->h;
         }
 
         // What += changes has to be known by then
-        lk_instr_t *after = has_args ? i->next->next : i->next;
-        bool is_msg = i->type >= LK_INSTRTYPE_APPLYMSG && i->type <= LK_INSTRTYPE_SLOTMSG;
+        madi_instr_t *after = has_args ? i->next->next : i->next;
+        bool is_msg = i->type >= MADI_INSTRTYPE_APPLYMSG && i->type <= MADI_INSTRTYPE_SLOTMSG;
 
-        if (is_msg && has_args && (i->next == NULL || i->next->type != LK_INSTRTYPE_APPLY)) {
+        if (is_msg && has_args && (i->next == NULL || i->next->type != MADI_INSTRTYPE_APPLY)) {
             comp_die(c, ctx, i);
             return false;
         }
 
-        if (is_msg && lk_scope_is_update(after)) {
-            lk_instr_t *arg = after->next;
+        if (is_msg && madi_scope_is_update(after)) {
+            madi_instr_t *arg = after->next;
 
-            if (has_args || i->type == LK_INSTRTYPE_APPLYMSG || i->type == LK_INSTRTYPE_SLOTMSG ||
-                i->opts & (LK_INSTROSTART | LK_INSTROISGET) || !CHKOPT(after->opts, LK_INSTROHASMSGARGS) ||
-                after->opts & LK_INSTROSTART || CHKOPT(arg->opts, LK_INSTROHASWORDS)) {
+            if (has_args || i->type == MADI_INSTRTYPE_APPLYMSG || i->type == MADI_INSTRTYPE_SLOTMSG ||
+                i->opts & (MADI_INSTROSTART | MADI_INSTROISGET) || !CHKOPT(after->opts, MADI_INSTROHASMSGARGS) ||
+                after->opts & MADI_INSTROSTART || CHKOPT(arg->opts, MADI_INSTROHASWORDS)) {
                 comp_die(c, ctx, i);
                 return false;
             }
 
             int r = -1;
 
-            if (i->type == LK_INSTRTYPE_SCOPEMSG) {
+            if (i->type == MADI_INSTRTYPE_SCOPEMSG) {
                 comp_name(c, ctx, i);
                 r = u->ops[u->op_count - 1].a;
 
@@ -694,7 +697,7 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
 
             u->ctxs[args].read = i;
 
-            if (!comp_values(c, args, LK_INSTR(arg->v)))
+            if (!comp_values(c, args, MADI_INSTR(arg->v)))
                 return false;
 
             if (c->h != h + 1) {
@@ -703,9 +706,9 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
             }
 
             int at = add_op(c,
-                            i->type == LK_INSTRTYPE_SELFMSG ? OP_UPDFIELD
-                            : r >= 0                        ? OP_UPDREG
-                                                            : OP_UPDNAME,
+                            i->type == MADI_INSTRTYPE_SELFMSG ? OP_UPDFIELD
+                            : r >= 0                          ? OP_UPDREG
+                                                              : OP_UPDNAME,
                             ctx,
                             after);
 
@@ -719,19 +722,19 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
         }
 
         switch (i->type) {
-        case LK_INSTRTYPE_NUMBER:
-            if (LK_NUMBER(i->v)->data.type == NUM_TYPE_INT && FITS_INT(LK_NUMBER(i->v)->data.i) &&
+        case MADI_INSTRTYPE_NUMBER:
+            if (MADI_NUMBER(i->v)->data.type == NUM_TYPE_INT && FITS_INT(MADI_NUMBER(i->v)->data.i) &&
                 i->v->o.slots == NULL) {
                 add_op(c, OP_INT, ctx, i);
-                u->ops[u->op_count - 1].k = FROM_INT(LK_NUMBER(i->v)->data.i);
+                u->ops[u->op_count - 1].k = FROM_INT(MADI_NUMBER(i->v)->data.i);
                 c->h++;
                 break;
             }
 
             // Falls through
-        case LK_INSTRTYPE_STRING:
-        case LK_INSTRTYPE_CHAR:
-            if (i->type == LK_INSTRTYPE_CHAR && i->v->o.slots == NULL) {
+        case MADI_INSTRTYPE_STRING:
+        case MADI_INSTRTYPE_CHAR:
+            if (i->type == MADI_INSTRTYPE_CHAR && i->v->o.slots == NULL) {
                 add_op(c, OP_CHAR, ctx, i);
                 u->ops[u->op_count - 1].k = FROM_CHAR(CHAR(i->v));
                 c->h++;
@@ -742,17 +745,17 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
             c->h++;
             break;
 
-        case LK_INSTRTYPE_FUNC:
+        case MADI_INSTRTYPE_FUNC:
             add_op(c, OP_FUNC, ctx, i);
             c->h++;
             break;
 
-        case LK_INSTRTYPE_LIST: {
+        case MADI_INSTRTYPE_LIST: {
             int list = add_ctx(c, CTX_LIST, ctx, NULL, i), h = c->h;
 
             u->ctxs[list].has_splat = true;
 
-            if (!comp_values(c, list, LK_INSTR(i->v)))
+            if (!comp_values(c, list, MADI_INSTR(i->v)))
                 return false;
 
             int at = add_op(c, OP_LIST, ctx, i);
@@ -762,20 +765,20 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
             break;
         }
 
-        case LK_INSTRTYPE_SCOPEMSG:
-        case LK_INSTRTYPE_SELFMSG:
-        case LK_INSTRTYPE_APPLYMSG: {
-            if (CHKOPT(i->opts, LK_INSTROSTART) ||
-                (CHKOPT(i->opts, LK_INSTROISGET) && (has_args || i->type != LK_INSTRTYPE_SCOPEMSG))) {
+        case MADI_INSTRTYPE_SCOPEMSG:
+        case MADI_INSTRTYPE_SELFMSG:
+        case MADI_INSTRTYPE_APPLYMSG: {
+            if (CHKOPT(i->opts, MADI_INSTROSTART) ||
+                (CHKOPT(i->opts, MADI_INSTROISGET) && (has_args || i->type != MADI_INSTRTYPE_SCOPEMSG))) {
                 comp_die(c, ctx, i);
                 return false;
             }
 
             if (!has_args) {
-                if (i->type == LK_INSTRTYPE_SCOPEMSG) {
+                if (i->type == MADI_INSTRTYPE_SCOPEMSG) {
                     comp_name(c, ctx, i);
 
-                } else if (i->type == LK_INSTRTYPE_SELFMSG) {
+                } else if (i->type == MADI_INSTRTYPE_SELFMSG) {
                     add_op(c, OP_FIELD, ctx, i);
                     u->ops[u->op_count - 1].look = copy_look(i);
                     c->h++;
@@ -798,10 +801,10 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
                 break;
             }
 
-            lk_instr_t *apply = i->next, *arg = LK_INSTR(apply->v);
-            enum lk_namekind kind = lk_instr_get_name_kind(i);
+            madi_instr_t *apply = i->next, *arg = MADI_INSTR(apply->v);
+            enum madi_namekind kind = madi_instr_get_name_kind(i);
 
-            if (i->type == LK_INSTRTYPE_APPLYMSG && lk_instr_is_logic(i)) {
+            if (i->type == MADI_INSTRTYPE_APPLYMSG && madi_instr_is_logic(i)) {
                 int at = add_op(c, OP_LOGIC, ctx, i);
 
                 u->ops[at].look = copy_look(i);
@@ -824,8 +827,8 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
                 break;
             }
 
-            if (i->type == LK_INSTRTYPE_SCOPEMSG && (kind == LK_NAMEKIND_DEFINE || kind == LK_NAMEKIND_ASSIGN) &&
-                arg != NULL && arg->type == LK_INSTRTYPE_STRING && !CHKOPT(apply->opts, LK_INSTROHASWORDS)) {
+            if (i->type == MADI_INSTRTYPE_SCOPEMSG && (kind == MADI_NAMEKIND_DEFINE || kind == MADI_NAMEKIND_ASSIGN) &&
+                arg != NULL && arg->type == MADI_INSTRTYPE_STRING && !CHKOPT(apply->opts, MADI_INSTROHASWORDS)) {
                 int args = add_ctx(c, CTX_ARGS, ctx, i, apply), h = c->h;
 
                 u->ctxs[args].has_name = true;
@@ -835,10 +838,10 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
 
                 int r = find_reg(u, ctx, arg->v, -1);
                 int at = add_op(c,
-                                c->h != h + 1                ? OP_SENDSLOW
-                                : r < 0                      ? OP_SETNAME
-                                : kind == LK_NAMEKIND_DEFINE ? OP_DEFREG
-                                                             : OP_SETREG,
+                                c->h != h + 1                  ? OP_SENDSLOW
+                                : r < 0                        ? OP_SETNAME
+                                : kind == MADI_NAMEKIND_DEFINE ? OP_DEFREG
+                                                               : OP_SETREG,
                                 ctx,
                                 i);
 
@@ -877,11 +880,11 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
             bool is_open = u->op_count > 0 && u->ops[u->op_count - 1].code == OP_SPLAT;
             int argc = c->h - h, code = OP_CALL;
 
-            if (CHKOPT(apply->opts, LK_INSTROHASWORDS))
+            if (CHKOPT(apply->opts, MADI_INSTROHASWORDS))
                 code = OP_SENDSLOW;
-            else if (i->type == LK_INSTRTYPE_SCOPEMSG)
+            else if (i->type == MADI_INSTRTYPE_SCOPEMSG)
                 code = is_name(i->v, "return") && argc <= 1 && !is_open ? OP_RETURN : OP_CALLNAME;
-            else if (i->type == LK_INSTRTYPE_SELFMSG)
+            else if (i->type == MADI_INSTRTYPE_SELFMSG)
                 code = OP_CALLSELF;
             else if (argc == 1 && !is_open)
                 code = OP_BIN;
@@ -896,7 +899,7 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
             if (code == OP_CALLNAME)
                 u->ops[at].b = find_reg(u, ctx, i->v, -1);
 
-            c->h = h + (i->type != LK_INSTRTYPE_APPLYMSG);
+            c->h = h + (i->type != MADI_INSTRTYPE_APPLYMSG);
             i = apply;
             break;
         }
@@ -907,23 +910,23 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
         }
 
     next:
-        if (is_statement && CHKOPT(i->opts, LK_INSTROEND))
+        if (is_statement && CHKOPT(i->opts, MADI_INSTROEND))
             break;
     }
 
     return true;
 }
 
-static bool comp_values(struct comp *c, int ctx, lk_instr_t *first) {
+static bool comp_values(struct comp *c, int ctx, madi_instr_t *first) {
     return comp_run(c, ctx, first, false);
 }
 
-static void comp_body(struct comp *c, int ctx, lk_instr_t *first, bool is_single) {
-    struct lk_unit *u = c->u;
+static void comp_body(struct comp *c, int ctx, madi_instr_t *first, bool is_single) {
+    struct madi_unit *u = c->u;
     int h = c->h;
 
-    for (lk_instr_t *i = first; i != NULL;) {
-        lk_instr_t *end = lk_instr_get_step_end(i);
+    for (madi_instr_t *i = first; i != NULL;) {
+        madi_instr_t *end = madi_instr_get_step_end(i);
 
         if (i != first) {
             c->h = h + 1;
@@ -938,7 +941,7 @@ static void comp_body(struct comp *c, int ctx, lk_instr_t *first, bool is_single
         c->h = h;
         c->is_dead = false;
 
-        if (i->type == LK_INSTRTYPE_MORE)
+        if (i->type == MADI_INSTRTYPE_MORE)
             comp_die(c, ctx, i);
 
         else if (comp_run(c, ctx, i, true) && c->h != h + 1)
@@ -956,24 +959,24 @@ static void comp_body(struct comp *c, int ctx, lk_instr_t *first, bool is_single
     }
 }
 
-static bool changes(lk_instr_t *i, lk_obj_t *name) {
+static bool changes(madi_instr_t *i, madi_obj_t *name) {
     for (; i != NULL; i = i->next) {
-        lk_instr_t *inside = i->type == LK_INSTRTYPE_FUNC                                    ? LK_LFUNC(i->v)->first
-                             : i->type == LK_INSTRTYPE_APPLY || i->type == LK_INSTRTYPE_LIST ? LK_INSTR(i->v)
-                                                                                             : NULL;
+        madi_instr_t *inside = i->type == MADI_INSTRTYPE_FUNC ? MADI_LFUNC(i->v)->first
+                               : i->type == MADI_INSTRTYPE_APPLY || i->type == MADI_INSTRTYPE_LIST ? MADI_INSTR(i->v)
+                                                                                                   : NULL;
 
         if (changes(inside, name))
             return true;
 
-        if (i->type != LK_INSTRTYPE_SCOPEMSG)
+        if (i->type != MADI_INSTRTYPE_SCOPEMSG)
             continue;
 
-        if (lk_scope_is_update(i->next) && VEC_EQ(VEC(i->v), VEC(name)))
+        if (madi_scope_is_update(i->next) && VEC_EQ(VEC(i->v), VEC(name)))
             return true;
 
-        lk_instr_t *arg = CHKOPT(i->opts, LK_INSTROHASMSGARGS) ? LK_INSTR(i->next->v) : NULL;
+        madi_instr_t *arg = CHKOPT(i->opts, MADI_INSTROHASMSGARGS) ? MADI_INSTR(i->next->v) : NULL;
 
-        if (arg != NULL && lk_instr_get_name_kind(i) == LK_NAMEKIND_ASSIGN && arg->type == LK_INSTRTYPE_STRING &&
+        if (arg != NULL && madi_instr_get_name_kind(i) == MADI_NAMEKIND_ASSIGN && arg->type == MADI_INSTRTYPE_STRING &&
             VEC_EQ(VEC(arg->v), VEC(name)))
             return true;
     }
@@ -981,10 +984,10 @@ static bool changes(lk_instr_t *i, lk_obj_t *name) {
     return false;
 }
 
-static struct lk_unit *
-make_unit(lk_vm_t *vm, lk_scope_t *scope, lk_instr_t *first, lk_lfunc_t *code, bool has_scope, bool is_single) {
-    struct lk_unit *u = resize(NULL, sizeof(struct lk_unit));
-    memset(u, 0, sizeof(struct lk_unit));
+static struct madi_unit *
+make_unit(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *first, madi_lfunc_t *code, bool has_scope, bool is_single) {
+    struct madi_unit *u = resize(NULL, sizeof(struct madi_unit));
+    memset(u, 0, sizeof(struct madi_unit));
     struct comp c = {.vm = vm, .scope = scope, .u = u};
     vec_t *sigs = code != NULL ? code->cf.sigs : NULL;
     int sigc = sigs != NULL ? VEC_COUNT(sigs) : 0;
@@ -992,7 +995,7 @@ make_unit(lk_vm_t *vm, lk_scope_t *scope, lk_instr_t *first, lk_lfunc_t *code, b
     u->has_scope = has_scope;
 
     for (int i = 0; i < sigc; i++) {
-        lk_sig_t *sig = VEC_ATPTR(sigs, i);
+        madi_sig_t *sig = VEC_ATPTR(sigs, i);
 
         // A hook has to be somewhere that it's found
         if (sig == NULL || sig->name == NULL || sig->parts != NULL || VEC_EQ(VEC(sig->name), VEC(vm->str_onassign)))
@@ -1010,15 +1013,15 @@ make_unit(lk_vm_t *vm, lk_scope_t *scope, lk_instr_t *first, lk_lfunc_t *code, b
     add_ctx(&c, CTX_BODY, -1, NULL, NULL);
 
     if (!u->has_scope) {
-        lk_obj_t *none = LK_OBJ(vm->str_filesep);
+        madi_obj_t *none = MADI_OBJ(vm->str_filesep);
 
         for (int i = 0; i < sigc; i++) {
-            lk_sig_t *sig = VEC_ATPTR(sigs, i);
-            add_reg(&c, sig->isself ? none : LK_OBJ(sig->name), 0, i);
+            madi_sig_t *sig = VEC_ATPTR(sigs, i);
+            add_reg(&c, sig->isself ? none : MADI_OBJ(sig->name), 0, i);
         }
 
         if (code != NULL && code->cf.rest != NULL)
-            add_reg(&c, LK_OBJ(code->cf.rest->name), 0, sigc);
+            add_reg(&c, MADI_OBJ(code->cf.rest->name), 0, sigc);
 
         u->param_count = u->reg_count;
 
@@ -1034,10 +1037,10 @@ make_unit(lk_vm_t *vm, lk_scope_t *scope, lk_instr_t *first, lk_lfunc_t *code, b
             u->ops[at].b = i;
         }
 
-        for (lk_instr_t *j = first; j != NULL; j = j->next) {
-            if (j->type == LK_INSTRTYPE_SCOPEMSG && lk_instr_get_name_kind(j) == LK_NAMEKIND_DEFINE &&
-                CHKOPT(j->opts, LK_INSTROHASMSGARGS) && find_reg(u, 0, LK_INSTR(j->next->v)->v, -1) < 0)
-                add_reg(&c, LK_INSTR(j->next->v)->v, 0, -1);
+        for (madi_instr_t *j = first; j != NULL; j = j->next) {
+            if (j->type == MADI_INSTRTYPE_SCOPEMSG && madi_instr_get_name_kind(j) == MADI_NAMEKIND_DEFINE &&
+                CHKOPT(j->opts, MADI_INSTROHASMSGARGS) && find_reg(u, 0, MADI_INSTR(j->next->v)->v, -1) < 0)
+                add_reg(&c, MADI_INSTR(j->next->v)->v, 0, -1);
         }
     }
 
@@ -1089,53 +1092,54 @@ make_unit(lk_vm_t *vm, lk_scope_t *scope, lk_instr_t *first, lk_lfunc_t *code, b
 
 // ---- Going back to the loop
 
-static lk_obj_t *box(lk_vm_t *vm, val_t *v) {
+static madi_obj_t *box(madi_vm_t *vm, val_t *v) {
     if (IS_INT(*v))
-        *v = (val_t)lk_num_new_from_int(vm, TO_INT(*v));
+        *v = (val_t)madi_num_new_from_int(vm, TO_INT(*v));
     else if (IS_CHAR(*v))
-        *v = (val_t)lk_char_new(vm, TO_CHAR(*v));
+        *v = (val_t)madi_char_new(vm, TO_CHAR(*v));
 
     return OBJ(*v);
 }
 
-static void push_vals(lk_vm_t *vm, lk_scope_t *to, val_t *from, val_t *end) {
+static void push_vals(madi_vm_t *vm, madi_scope_t *to, val_t *from, val_t *end) {
     for (; from < end; from++)
-        lk_scope_stack_push(to, box(vm, from));
+        madi_scope_stack_push(to, box(vm, from));
 }
 
-static void define_regs(lk_vm_t *vm, struct frame *f, lk_scope_t *to, int ctx) {
-    struct lk_unit *u = f->unit;
+static void define_regs(madi_vm_t *vm, struct frame *f, madi_scope_t *to, int ctx) {
+    struct madi_unit *u = f->unit;
 
     for (int i = 0; i < u->reg_count; i++) {
         struct reg *r = &u->regs[i];
 
-        if (r->ctx != ctx || r->name == LK_OBJ(vm->str_filesep) || (r->param >= 0 && f->base[i] == 0))
+        if (r->ctx != ctx || r->name == MADI_OBJ(vm->str_filesep) || (r->param >= 0 && f->base[i] == 0))
             continue;
 
         vec_t *sigs = f->code != NULL ? f->code->cf.sigs : NULL;
 
         if (r->param >= 0 && sigs != NULL && r->param < VEC_COUNT(sigs)) {
-            lk_sig_t *sig = VEC_ATPTR(sigs, r->param);
+            madi_sig_t *sig = VEC_ATPTR(sigs, r->param);
 
-            lk_obj_setslot(LK_OBJ(to), r->name, lk_sig_get_check(sig), box(vm, &f->base[i]));
+            madi_obj_setslot(MADI_OBJ(to), r->name, madi_sig_get_check(sig), box(vm, &f->base[i]));
 
         } else if (r->param >= 0) {
-            lk_obj_setslot(LK_OBJ(to), r->name, f->code->cf.rest->check, box(vm, &f->base[i]));
+            madi_obj_setslot(MADI_OBJ(to), r->name, f->code->cf.rest->check, box(vm, &f->base[i]));
 
         } else if (f->base[i] != 0) {
-            lk_obj_setslot(
-                LK_OBJ(to), r->name, lk_check_for_name(to, LK_STRING(r->name), vm->t_obj), box(vm, &f->base[i]));
+            madi_obj_setslot(
+                MADI_OBJ(to), r->name, madi_check_for_name(to, MADI_STRING(r->name), vm->t_obj), box(vm, &f->base[i]));
         }
     }
 }
 
-static lk_scope_t *new_from(lk_vm_t *vm, lk_scope_t *from) {
+static madi_scope_t *new_from(madi_vm_t *vm, madi_scope_t *from) {
     from->child = NULL;
     vm->currscope = from;
-    return lk_scope_new(vm);
+    return madi_scope_new(vm);
 }
 
-static lk_scope_t *make_ctx(lk_vm_t *vm, struct frame *f, lk_scope_t *root, int at, val_t *end, lk_scope_t **cur) {
+static madi_scope_t *
+make_ctx(madi_vm_t *vm, struct frame *f, madi_scope_t *root, int at, val_t *end, madi_scope_t **cur) {
     struct ctx *x = &f->unit->ctxs[at];
     val_t *ops = f->base + f->unit->reg_count, *start = ops + x->height;
 
@@ -1144,49 +1148,49 @@ static lk_scope_t *make_ctx(lk_vm_t *vm, struct frame *f, lk_scope_t *root, int 
         return root;
     }
 
-    lk_scope_t *mine = NULL;
+    madi_scope_t *mine = NULL;
 
     if (x->has_scope) {
         mine = *cur;
         *cur = mine->parent;
     }
 
-    lk_scope_t *p = make_ctx(vm,
-                             f,
-                             root,
-                             x->parent,
-                             x->type == CTX_BLOCK   ? start - 2
-                             : x->type == CTX_FIELD ? start - x->block - 1
-                                                    : start,
-                             cur);
+    madi_scope_t *p = make_ctx(vm,
+                               f,
+                               root,
+                               x->parent,
+                               x->type == CTX_BLOCK   ? start - 2
+                               : x->type == CTX_FIELD ? start - x->block - 1
+                                                      : start,
+                               cur);
 
     if (x->type == CTX_BLOCK) {
-        lk_scope_t *q = p->returnto;
-        lk_obj_t *slotv = OBJ(start[-1]);
-        lk_func_t *func = LK_FUNC(start[-2]);
+        madi_scope_t *q = p->returnto;
+        madi_obj_t *slotv = OBJ(start[-1]);
+        madi_func_t *func = MADI_FUNC(start[-2]);
 
-        lk_scope_stack_pop(q); // The message
+        madi_scope_stack_pop(q); // The message
 
-        bool is_bare = x->msg->type == LK_INSTRTYPE_SCOPEMSG;
-        lk_obj_t *recv = lk_scope_stack_pop(q);
+        bool is_bare = x->msg->type == MADI_INSTRTYPE_SCOPEMSG;
+        madi_obj_t *recv = madi_scope_stack_pop(q);
 
-        for (lk_instr_t *i = LK_INSTR(x->apply->v); i != NULL; i = i->next) {
+        for (madi_instr_t *i = MADI_INSTR(x->apply->v); i != NULL; i = i->next) {
             vm->currscope = p;
 
-            if (i->type == LK_INSTRTYPE_FUNC)
-                lk_scope_stack_push(p, make_func(p, i));
+            if (i->type == MADI_INSTRTYPE_FUNC)
+                madi_scope_stack_push(p, make_func(p, i));
         }
 
         p->next = NULL;
         p->child = NULL;
         vm->currscope = p;
 
-        lk_scope_t *b = start_relay(vm, q, p, recv, slotv, LK_LFUNC(func), LK_STRING(x->msg->v), is_bare);
+        madi_scope_t *b = start_relay(vm, q, p, recv, slotv, MADI_LFUNC(func), MADI_STRING(x->msg->v), is_bare);
 
         assert(b != NULL);
 
         if (mine != NULL) {
-            struct lk_common o = mine->o;
+            struct madi_common o = mine->o;
             vec_t stack = mine->stack;
 
             *mine = *b;
@@ -1210,24 +1214,24 @@ static lk_scope_t *make_ctx(lk_vm_t *vm, struct frame *f, lk_scope_t *root, int 
 
     if (x->type == CTX_ARGS) {
         if (x->read != NULL) {
-            lk_obj_t *owner = NULL;
-            lk_obj_t *from = x->read->type == LK_INSTRTYPE_SCOPEMSG ? LK_OBJ(p->scope)
-                             : p->self != NULL                      ? p->self
-                                                                    : vm->t_nil;
+            madi_obj_t *owner = NULL;
+            madi_obj_t *from = x->read->type == MADI_INSTRTYPE_SCOPEMSG ? MADI_OBJ(p->scope)
+                               : p->self != NULL                        ? p->self
+                                                                        : vm->t_nil;
 
-            lk_obj_find_slot(from, x->read->v, x->read->type == LK_INSTRTYPE_SCOPEMSG, &owner);
+            madi_obj_find_slot(from, x->read->v, x->read->type == MADI_INSTRTYPE_SCOPEMSG, &owner);
             p->next = x->msg;
-            lk_scope_set_last_read(p, owner, x->read->v, lk_scope_stack_peek(p), false);
+            madi_scope_set_last_read(p, owner, x->read->v, madi_scope_stack_peek(p), false);
             p->next = x->apply->next;
         }
 
-        if (x->msg->type == LK_INSTRTYPE_SCOPEMSG)
-            lk_scope_stack_push(p, LK_OBJ(p->scope));
+        if (x->msg->type == MADI_INSTRTYPE_SCOPEMSG)
+            madi_scope_stack_push(p, MADI_OBJ(p->scope));
 
-        else if (x->msg->type == LK_INSTRTYPE_SELFMSG)
-            lk_scope_stack_push(p, p->self != NULL ? p->self : vm->t_nil);
+        else if (x->msg->type == MADI_INSTRTYPE_SELFMSG)
+            madi_scope_stack_push(p, p->self != NULL ? p->self : vm->t_nil);
 
-        lk_scope_stack_push(p, LK_OBJ(x->msg));
+        madi_scope_stack_push(p, MADI_OBJ(x->msg));
     }
 
     p->child = NULL;
@@ -1235,46 +1239,46 @@ static lk_scope_t *make_ctx(lk_vm_t *vm, struct frame *f, lk_scope_t *root, int 
 
     // The fields before it are in the record already
     if (x->type == CTX_FIELD) {
-        lk_obj_t *type = OBJ(start[-x->block - 1]), *record = lk_obj_alloc(type), *owner;
-        lk_scope_t *call = lk_scope_new(vm);
-        struct lk_slot *at = lk_obj_find_slot(type, LK_OBJ(vm->str_at), false, &owner);
+        madi_obj_t *type = OBJ(start[-x->block - 1]), *record = madi_obj_alloc(type), *owner;
+        madi_scope_t *call = madi_scope_new(vm);
+        struct madi_slot *at = madi_obj_find_slot(type, MADI_OBJ(vm->str_at), false, &owner);
 
-        lk_scope_stack_push(call, make_func(p, LK_INSTR(x->apply->v)));
+        madi_scope_stack_push(call, make_func(p, MADI_INSTR(x->apply->v)));
         call->receiver = type;
-        call->func = lk_obj_get_value_from_slot(owner, at);
+        call->func = madi_obj_get_value_from_slot(owner, at);
         call->argc = 1;
         call->is_bare = false;
 
-        lk_scope_t *value = lk_record_start_value(call, record, LK_INSTR(x->read->next->v)->next);
-        lk_instr_t *i = LK_LFUNC(LK_INSTR(x->apply->v)->v)->first;
+        madi_scope_t *value = madi_record_start_value(call, record, MADI_INSTR(x->read->next->v)->next);
+        madi_instr_t *i = MADI_LFUNC(MADI_INSTR(x->apply->v)->v)->first;
 
         for (int j = 0; j < x->block; j++, i = i->next->next)
-            lk_record_set(record, LK_INSTR(i->next->v)->v, box(vm, &start[j - x->block]));
+            madi_record_set(record, MADI_INSTR(i->next->v)->v, box(vm, &start[j - x->block]));
 
         push_vals(vm, value, start, end);
         return value;
     }
 
-    lk_scope_t *a = start_args(vm, p, x->apply);
+    madi_scope_t *a = start_args(vm, p, x->apply);
 
     if (x->type == CTX_RIGHT)
-        a->type = LK_SCOPETYPE_RIGHT;
+        a->type = MADI_SCOPETYPE_RIGHT;
 
     if (x->has_name)
-        lk_scope_stack_push(a, lk_obj_clone(LK_INSTR(x->apply->v)->v));
+        madi_scope_stack_push(a, madi_obj_clone(MADI_INSTR(x->apply->v)->v));
 
     push_vals(vm, a, start, end);
     return a;
 }
 
 // Makes the scope of a call that only had registers, or links the one that it has
-static lk_scope_t *make_root(lk_vm_t *vm, struct frame *f, lk_scope_t *prev) {
+static madi_scope_t *make_root(madi_vm_t *vm, struct frame *f, madi_scope_t *prev) {
     if (f->func == NULL)
         return f->scope;
 
-    lk_scope_t *s = f->scope;
+    madi_scope_t *s = f->scope;
     bool is_bare = f->recv == NULL;
-    lk_obj_t *recv = is_bare ? LK_OBJ(prev->scope) : f->recv;
+    madi_obj_t *recv = is_bare ? MADI_OBJ(prev->scope) : f->recv;
 
     if (s == NULL) {
         s = new_from(vm, prev);
@@ -1282,10 +1286,10 @@ static lk_scope_t *make_root(lk_vm_t *vm, struct frame *f, lk_scope_t *prev) {
         for (int i = 0; i < f->argc; i++) {
             if (f->code->cf.rest != NULL && i >= f->unit->param_count - 1) {
                 vec_t *rest = VEC(OBJ(f->base[f->unit->param_count - 1]));
-                lk_scope_stack_push(s, VEC_ATPTR(rest, i - (f->unit->param_count - 1)));
+                madi_scope_stack_push(s, VEC_ATPTR(rest, i - (f->unit->param_count - 1)));
 
             } else {
-                lk_scope_stack_push(s, box(vm, &f->base[i]));
+                madi_scope_stack_push(s, box(vm, &f->base[i]));
             }
         }
 
@@ -1297,10 +1301,10 @@ static lk_scope_t *make_root(lk_vm_t *vm, struct frame *f, lk_scope_t *prev) {
 
     s->caller = s->returnto = prev;
 
-    struct lk_instr *next = prev->next;
+    struct madi_instr *next = prev->next;
 
     vm->currscope = s;
-    start_call(vm, prev, s, recv, f->func, LK_FUNC(f->code), LK_STRING(f->msg->v), is_bare);
+    start_call(vm, prev, s, recv, f->func, MADI_FUNC(f->code), MADI_STRING(f->msg->v), is_bare);
     prev->next = next;
     s->limit = f->limit;
     s->promise = f->promise;
@@ -1314,21 +1318,21 @@ static lk_scope_t *make_root(lk_vm_t *vm, struct frame *f, lk_scope_t *prev) {
     return s;
 }
 
-static lk_instr_t *get_last(lk_instr_t *i) {
+static madi_instr_t *get_last(madi_instr_t *i) {
     while (i != NULL && i->next != NULL)
         i = i->next;
 
     return i;
 }
 
-void lk_unit_free(struct lk_unit *u) {
+void madi_unit_free(struct madi_unit *u) {
     if (u == NULL)
         return;
 
     for (int i = 0; i < u->op_count; i++) {
         free(u->ops[i].look);
         free(u->ops[i].name);
-        lk_maker_free(u->ops[i].maker);
+        madi_maker_free(u->ops[i].maker);
     }
 
     free(u->ops);
@@ -1338,18 +1342,18 @@ void lk_unit_free(struct lk_unit *u) {
     free(u);
 }
 
-void lk_unit_mark(struct lk_unit *u, void (*mark)(lk_obj_t *)) {
+void madi_unit_mark(struct madi_unit *u, void (*mark)(madi_obj_t *)) {
     for (int i = 0; u != NULL && i < u->reg_count; i++)
         mark(u->regs[i].name);
 
     for (int i = 0; u != NULL && i < u->op_count; i++)
-        lk_maker_mark(u->ops[i].maker, mark);
+        madi_maker_mark(u->ops[i].maker, mark);
 }
 
 // Makes the scopes that everything would have had by now, and returns the one that goes on
-static lk_scope_t *leave_exec(struct lk_exec *x) {
-    lk_vm_t *vm = x->vm;
-    lk_scope_t *s = x->entry;
+static madi_scope_t *leave_exec(struct madi_exec *x) {
+    madi_vm_t *vm = x->vm;
+    madi_scope_t *s = x->entry;
 
     vm->exec = NULL;
     vm->exec_home->is_before = x->state == STATE_BEFORE;
@@ -1357,7 +1361,7 @@ static lk_scope_t *leave_exec(struct lk_exec *x) {
     for (struct frame *f = x->frames; f <= x->f; f++) {
         struct op *o = f->pc;
         bool is_last = f == x->f;
-        lk_scope_t *root = make_root(vm, f, s), *cur = f->cur;
+        madi_scope_t *root = make_root(vm, f, s), *cur = f->cur;
         val_t *end = is_last ? x->sp : f[1].ret;
 
         if (is_last && x->state != STATE_CALLED) {
@@ -1366,10 +1370,10 @@ static lk_scope_t *leave_exec(struct lk_exec *x) {
             s->next = is_sending ? NULL : o->msg;
 
             if (x->state == STATE_SENDING)
-                s->current = get_last(LK_INSTR(o->msg->next->v));
+                s->current = get_last(MADI_INSTR(o->msg->next->v));
 
             if (x->state == STATE_BLOCKS) {
-                for (s->next = LK_INSTR(o->msg->next->v); s->next->type != LK_INSTRTYPE_FUNC;)
+                for (s->next = MADI_INSTR(o->msg->next->v); s->next->type != MADI_INSTRTYPE_FUNC;)
                     s->next = s->next->next;
             }
 
@@ -1382,7 +1386,7 @@ static lk_scope_t *leave_exec(struct lk_exec *x) {
         }
 
         if (is_last)
-            end -= x->argc + (o->msg->type == LK_INSTRTYPE_APPLYMSG);
+            end -= x->argc + (o->msg->type == MADI_INSTRTYPE_APPLYMSG);
 
         s = make_ctx(vm, f, root, o->ctx, end, &cur);
         vm->currinstr = s->current = o->args >= 0 ? o->msg->next : o->msg;
@@ -1391,14 +1395,14 @@ static lk_scope_t *leave_exec(struct lk_exec *x) {
         if (!is_last)
             continue;
 
-        lk_scope_t *a = new_from(vm, s);
+        madi_scope_t *a = new_from(vm, s);
 
         push_vals(vm, a, x->sp - x->argc, x->sp);
         a->func = x->func;
         a->receiver = x->recv;
         a->argc = x->argc;
-        a->is_bare = o->msg->type == LK_INSTRTYPE_SCOPEMSG;
-        a->current = o->args >= 0 ? get_last(LK_INSTR(o->msg->next->v)) : NULL;
+        a->is_bare = o->msg->type == MADI_INSTRTYPE_SCOPEMSG;
+        a->current = o->args >= 0 ? get_last(MADI_INSTR(o->msg->next->v)) : NULL;
         s = a;
     }
 
@@ -1406,37 +1410,37 @@ static lk_scope_t *leave_exec(struct lk_exec *x) {
     return vm->currscope = s;
 }
 
-static lk_scope_t *new_args(lk_vm_t *vm) {
-    lk_scope_t *args = LK_SCOPE(lk_obj_alloc(vm->t_scope));
+static madi_scope_t *new_args(madi_vm_t *vm) {
+    madi_scope_t *args = MADI_SCOPE(madi_obj_alloc(vm->t_scope));
 
     args->scope = args;
-    args->returnto = args->caller = LK_SCOPE(lk_obj_alloc(vm->t_scope));
+    args->returnto = args->caller = MADI_SCOPE(madi_obj_alloc(vm->t_scope));
     return args;
 }
 
-static void make_home(lk_vm_t *vm) {
-    struct lk_exec_home *home = vm->exec_home = mem_alloc(sizeof(struct lk_exec_home));
-    const char *needed = getenv("LK_RUNS");
+static void make_home(madi_vm_t *vm) {
+    struct madi_exec_home *home = vm->exec_home = mem_alloc(sizeof(struct madi_exec_home));
+    const char *needed = getenv("MADI_RUNS");
 
     home->needed = needed != NULL ? atoi(needed) : 2;
     home->args = new_args(vm);
-    home->one = lk_num_new_from_int(vm, 1);
-    home->half = lk_num_new_from_double(vm, 0.5);
+    home->one = madi_num_new_from_int(vm, 1);
+    home->half = madi_num_new_from_double(vm, 0.5);
 }
 
-static void free_home(struct lk_exec_home *home) {
+static void free_home(struct madi_exec_home *home) {
     free(home->stack);
     free(home->frames);
     mem_free(home);
 }
 
 // For when C code that a step called runs other code, starting with the scope
-static void leave_for_other(struct lk_exec *x, lk_scope_t *scope) {
-    struct lk_exec_home *home = x->vm->exec_home;
-    lk_scope_t *near = x->f->near, *left = leave_exec(x), *args = new_args(x->vm);
+static void leave_for_other(struct madi_exec *x, madi_scope_t *scope) {
+    struct madi_exec_home *home = x->vm->exec_home;
+    madi_scope_t *near = x->f->near, *left = leave_exec(x), *args = new_args(x->vm);
 
     // C made these from the scope that was the last one by then
-    for (lk_scope_t *i = scope; i != NULL; i = i->caller) {
+    for (madi_scope_t *i = scope; i != NULL; i = i->caller) {
         if (i->returnto == near)
             i->returnto = left;
 
@@ -1452,17 +1456,17 @@ static void leave_for_other(struct lk_exec *x, lk_scope_t *scope) {
     x->vm->currscope = scope;
 }
 
-void lk_vm_leave_exec(lk_vm_t *vm) {
+void madi_vm_leave_exec(madi_vm_t *vm) {
     if (vm->exec != NULL)
         leave_exec(vm->exec);
 }
 
-void lk_vm_mark_exec(lk_vm_t *vm, void (*mark)(lk_obj_t *)) {
-    struct lk_exec *x = vm->exec;
+void madi_vm_mark_exec(madi_vm_t *vm, void (*mark)(madi_obj_t *)) {
+    struct madi_exec *x = vm->exec;
 
-    mark(LK_OBJ(vm->exec_home->args));
-    mark(LK_OBJ(vm->exec_home->one));
-    mark(LK_OBJ(vm->exec_home->half));
+    mark(MADI_OBJ(vm->exec_home->args));
+    mark(MADI_OBJ(vm->exec_home->one));
+    mark(MADI_OBJ(vm->exec_home->half));
 
     if (x == NULL)
         return;
@@ -1472,16 +1476,16 @@ void lk_vm_mark_exec(lk_vm_t *vm, void (*mark)(lk_obj_t *)) {
             mark(OBJ(*v));
     }
 
-    mark(LK_OBJ(x->entry));
+    mark(MADI_OBJ(x->entry));
 
     for (struct frame *f = x->frames; f <= x->f; f++) {
-        mark(LK_OBJ(f->scope));
-        mark(LK_OBJ(f->cur));
-        mark(LK_OBJ(f->near));
+        mark(MADI_OBJ(f->scope));
+        mark(MADI_OBJ(f->cur));
+        mark(MADI_OBJ(f->near));
         mark(f->self);
         mark(f->recv);
         mark(f->func);
-        mark(LK_OBJ(f->code));
+        mark(MADI_OBJ(f->code));
     }
 }
 
@@ -1490,79 +1494,79 @@ void lk_vm_mark_exec(lk_vm_t *vm, void (*mark)(lk_obj_t *)) {
 enum { KIND_NOT = 32, KIND_UPDATE = 64 };
 
 // What the sign does with two whole numbers
-static uint8_t read_kind(lk_vm_t *vm, struct op *o) {
-    lk_obj_t *func = get_basic(LK_OBJ(vm->exec_home->one), o->look), *owner, *half = LK_OBJ(vm->exec_home->half);
+static uint8_t read_kind(madi_vm_t *vm, struct op *o) {
+    madi_obj_t *func = get_basic(MADI_OBJ(vm->exec_home->one), o->look), *owner, *half = MADI_OBJ(vm->exec_home->half);
 
     // Most of the time a sign is the same for all numbers, but a program can change that for one kind of them
     bool has_doubles = get_basic(half, o->look) == func;
 
-    o->kind = LK_BASIC_NONE;
+    o->kind = MADI_BASIC_NONE;
 
-    if (func != NULL && LK_OBJ_ISCFUNC(func)) {
-        o->kind = LK_CFUNC(func)->basic | (LK_CFUNC(func)->is_update ? KIND_UPDATE : 0);
+    if (func != NULL && MADI_OBJ_ISCFUNC(func)) {
+        o->kind = MADI_CFUNC(func)->basic | (MADI_CFUNC(func)->is_update ? KIND_UPDATE : 0);
 
-    } else if (func != NULL && LK_OBJ_ISLFUNC(func)) {
-        lk_instr_t *first = get_steps(LK_LFUNC(func)), *second = first != NULL ? first->next->next : NULL;
-        lk_sig_t *sig = first != NULL ? VEC_ATPTR(LK_FUNC(func)->cf.sigs, 0) : NULL;
+    } else if (func != NULL && MADI_OBJ_ISLFUNC(func)) {
+        madi_instr_t *first = get_steps(MADI_LFUNC(func)), *second = first != NULL ? first->next->next : NULL;
+        madi_sig_t *sig = first != NULL ? VEC_ATPTR(MADI_FUNC(func)->cf.sigs, 0) : NULL;
 
-        if (first != NULL && !CHKOPT(second->opts, LK_INSTROHASMSGARGS) &&
-            lk_sig_is_match(sig, LK_OBJ(vm->exec_home->one))) {
-            lk_obj_t *inner = get_basic(LK_OBJ(vm->exec_home->one), first);
-            struct lk_slot *slot = lk_obj_find_cached(vm->t_true, second, &owner);
+        if (first != NULL && !CHKOPT(second->opts, MADI_INSTROHASMSGARGS) &&
+            madi_sig_is_match(sig, MADI_OBJ(vm->exec_home->one))) {
+            madi_obj_t *inner = get_basic(MADI_OBJ(vm->exec_home->one), first);
+            struct madi_slot *slot = madi_obj_find_cached(vm->t_true, second, &owner);
 
-            if (inner != NULL && LK_OBJ_ISCFUNC(inner) && !LK_CFUNC(inner)->is_update && slot != NULL &&
-                lk_obj_get_value_from_slot(owner, slot) == vm->t_false)
-                o->kind = LK_CFUNC(inner)->basic | KIND_NOT;
+            if (inner != NULL && MADI_OBJ_ISCFUNC(inner) && !MADI_CFUNC(inner)->is_update && slot != NULL &&
+                madi_obj_get_value_from_slot(owner, slot) == vm->t_false)
+                o->kind = MADI_CFUNC(inner)->basic | KIND_NOT;
 
-            has_doubles = has_doubles && lk_sig_is_match(sig, half) && get_basic(half, first) == inner;
+            has_doubles = has_doubles && madi_sig_is_match(sig, half) && get_basic(half, first) == inner;
         }
     }
 
-    o->has_doubles = o->kind != LK_BASIC_NONE && has_doubles;
+    o->has_doubles = o->kind != MADI_BASIC_NONE && has_doubles;
     o->version = vm->lookup_version;
     return o->kind;
 }
 
-static inline bool do_ints(lk_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *res) {
+static inline bool do_ints(madi_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *res) {
     intptr_t r, x = (intptr_t)a, y = (intptr_t)b;
 
 #define ANSWER(v) (*res = (val_t)((v) ? vm->t_true : vm->t_false), true)
     switch (kind) {
-    case LK_BASIC_ADD:
+    case MADI_BASIC_ADD:
         return !__builtin_add_overflow(x, y - 1, (intptr_t *)res);
-    case LK_BASIC_SUBTRACT:
+    case MADI_BASIC_SUBTRACT:
         return !__builtin_sub_overflow(x, y - 1, (intptr_t *)res);
-    case LK_BASIC_MULTIPLY:
+    case MADI_BASIC_MULTIPLY:
         if (__builtin_mul_overflow(x - 1, y >> 1, &r))
             return false;
 
         *res = (val_t)r | 1;
         return true;
-    case LK_BASIC_MOD:
+    case MADI_BASIC_MOD:
         if (y <= 1 || x < 0)
             return false;
 
         *res = FROM_INT(TO_INT(a) % TO_INT(b));
         return true;
-    case LK_BASIC_FLOOR_DIVIDE:
+    case MADI_BASIC_FLOOR_DIVIDE:
         if (y <= 1 || x < 0)
             return false;
 
         *res = FROM_INT(TO_INT(a) / TO_INT(b));
         return true;
-    case LK_BASIC_EQ:
+    case MADI_BASIC_EQ:
         return ANSWER(x == y);
-    case LK_BASIC_LT:
+    case MADI_BASIC_LT:
         return ANSWER(x < y);
-    case LK_BASIC_GT:
+    case MADI_BASIC_GT:
         return ANSWER(x > y);
-    case LK_BASIC_EQ | KIND_NOT:
+    case MADI_BASIC_EQ | KIND_NOT:
         return ANSWER(x != y);
-    case LK_BASIC_LT | KIND_NOT:
+    case MADI_BASIC_LT | KIND_NOT:
         return ANSWER(x >= y);
-    case LK_BASIC_GT | KIND_NOT:
+    case MADI_BASIC_GT | KIND_NOT:
         return ANSWER(x <= y);
-    case LK_BASIC_CMP:
+    case MADI_BASIC_CMP:
         *res = FROM_INT((x > y) - (x < y));
         return true;
     default:
@@ -1571,14 +1575,15 @@ static inline bool do_ints(lk_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *r
 #undef ANSWER
 }
 
-static inline bool is_int(lk_vm_t *vm, lk_obj_t *v) {
-    return v->o.view == vm->t_int->o.view && v->o.slots == NULL && v->o.mark.id == 0 && FITS_INT(LK_NUMBER(v)->data.i);
+static inline bool is_int(madi_vm_t *vm, madi_obj_t *v) {
+    return v->o.view == vm->t_int->o.view && v->o.slots == NULL && v->o.mark.id == 0 &&
+           FITS_INT(MADI_NUMBER(v)->data.i);
 }
 
 // The number or character itself, if there's no need for the object
-static inline val_t get_direct(lk_vm_t *vm, lk_obj_t *v) {
+static inline val_t get_direct(madi_vm_t *vm, madi_obj_t *v) {
     if (is_int(vm, v))
-        return FROM_INT(LK_NUMBER(v)->data.i);
+        return FROM_INT(MADI_NUMBER(v)->data.i);
 
     if (v->o.view == vm->t_char->o.view && v->o.slots == NULL && v->o.mark.id == 0)
         return FROM_CHAR(CHAR(v));
@@ -1587,96 +1592,96 @@ static inline val_t get_direct(lk_vm_t *vm, lk_obj_t *v) {
 }
 
 // Whether a type takes it, without asking the type
-static inline bool is_direct_match(lk_vm_t *vm, val_t v, lk_obj_t *type) {
+static inline bool is_direct_match(madi_vm_t *vm, val_t v, madi_obj_t *type) {
     return IS_INT(v) ? type == vm->t_num || type == vm->t_int : IS_CHAR(v) && type == vm->t_char;
 }
 
 // The number itself, which is the same for math
-static inline val_t unbox(lk_vm_t *vm, val_t v) {
-    return !IS_DIRECT(v) && is_int(vm, OBJ(v)) ? FROM_INT(LK_NUMBER(OBJ(v))->data.i) : v;
+static inline val_t unbox(madi_vm_t *vm, val_t v) {
+    return !IS_DIRECT(v) && is_int(vm, OBJ(v)) ? FROM_INT(MADI_NUMBER(OBJ(v))->data.i) : v;
 }
 
-static inline bool is_double(lk_vm_t *vm, val_t v) {
+static inline bool is_double(madi_vm_t *vm, val_t v) {
     return !IS_DIRECT(v) && OBJ(v)->o.view == vm->t_float->o.view && OBJ(v)->o.slots == NULL;
 }
 
 // Same with a decimal on at least one side
-static bool do_doubles(lk_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *res) {
+static bool do_doubles(madi_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *res) {
     if (is_double(vm, a) ? !IS_INT(b) && !is_double(vm, b) : !IS_INT(a) || !is_double(vm, b))
         return false;
 
-    num_t x = IS_INT(a) ? num_from_int(TO_INT(a)) : LK_NUMBER(OBJ(a))->data;
-    num_t y = IS_INT(b) ? num_from_int(TO_INT(b)) : LK_NUMBER(OBJ(b))->data;
+    num_t x = IS_INT(a) ? num_from_int(TO_INT(a)) : MADI_NUMBER(OBJ(a))->data;
+    num_t y = IS_INT(b) ? num_from_int(TO_INT(b)) : MADI_NUMBER(OBJ(b))->data;
     double left = num_to_double(x), right = num_to_double(y), result;
 
 #define ANSWER(v) (*res = (val_t)((v) ? vm->t_true : vm->t_false), true)
     switch (kind) {
-    case LK_BASIC_ADD:
+    case MADI_BASIC_ADD:
         result = left + right;
         break;
-    case LK_BASIC_SUBTRACT:
+    case MADI_BASIC_SUBTRACT:
         result = left - right;
         break;
-    case LK_BASIC_MULTIPLY:
+    case MADI_BASIC_MULTIPLY:
         result = left * right;
         break;
-    case LK_BASIC_DIVIDE:
+    case MADI_BASIC_DIVIDE:
         if (right == 0)
             return false;
 
         result = left / right;
         break;
-    case LK_BASIC_EQ:
+    case MADI_BASIC_EQ:
         return ANSWER(num_cmp(x, y) == 0);
-    case LK_BASIC_LT:
+    case MADI_BASIC_LT:
         return ANSWER(num_cmp(x, y) == -1);
-    case LK_BASIC_GT:
+    case MADI_BASIC_GT:
         return ANSWER(num_cmp(x, y) == 1);
-    case LK_BASIC_EQ | KIND_NOT:
+    case MADI_BASIC_EQ | KIND_NOT:
         return ANSWER(num_cmp(x, y) != 0);
-    case LK_BASIC_LT | KIND_NOT:
+    case MADI_BASIC_LT | KIND_NOT:
         return ANSWER(num_cmp(x, y) != -1);
-    case LK_BASIC_GT | KIND_NOT:
+    case MADI_BASIC_GT | KIND_NOT:
         return ANSWER(num_cmp(x, y) != 1);
     default:
         return false;
     }
 #undef ANSWER
 
-    *res = (val_t)lk_num_new_from_double(vm, result);
+    *res = (val_t)madi_num_new_from_double(vm, result);
     return true;
 }
 
-static bool do_unboxed(lk_vm_t *vm, struct op *o, uint8_t kind, val_t a, val_t b, val_t *res) {
+static bool do_unboxed(madi_vm_t *vm, struct op *o, uint8_t kind, val_t a, val_t b, val_t *res) {
     a = unbox(vm, a);
     b = unbox(vm, b);
     return IS_INT(a) && IS_INT(b) ? do_ints(vm, kind, a, b, res) : o->has_doubles && do_doubles(vm, kind, a, b, res);
 }
 
-static inline val_t from_num(lk_vm_t *vm, num_t n) {
-    return n.type == NUM_TYPE_INT && FITS_INT(n.i) ? FROM_INT(n.i) : (val_t)lk_num_new(vm, n);
+static inline val_t from_num(madi_vm_t *vm, num_t n) {
+    return n.type == NUM_TYPE_INT && FITS_INT(n.i) ? FROM_INT(n.i) : (val_t)madi_num_new(vm, n);
 }
 
 // Same as do_basic, for anything plain
-static bool do_plain(lk_vm_t *vm, struct op *o, val_t *a, val_t *b, bool is_update, val_t *res) {
-    lk_obj_t *left = box(vm, a), *right = box(vm, b), *result = NULL;
+static bool do_plain(madi_vm_t *vm, struct op *o, val_t *a, val_t *b, bool is_update, val_t *res) {
+    madi_obj_t *left = box(vm, a), *right = box(vm, b), *result = NULL;
 
     if (!is_plain(vm, left) || !is_plain(vm, right))
         return false;
 
-    lk_obj_t *func = get_basic(left, o->look);
+    madi_obj_t *func = get_basic(left, o->look);
     num_t num;
 
     if (func == NULL)
         return false;
 
-    if (LK_OBJ_ISLFUNC(func)) {
-        *res = is_update ? 0 : (val_t)do_steps(vm, LK_LFUNC(func), left, right, 0);
+    if (MADI_OBJ_ISLFUNC(func)) {
+        *res = is_update ? 0 : (val_t)do_steps(vm, MADI_LFUNC(func), left, right, 0);
         return *res != 0;
     }
 
-    if (!LK_OBJ_ISCFUNC(func) || LK_CFUNC(func)->is_update != is_update ||
-        !calc(vm, LK_CFUNC(func)->basic, left, right, &num, &result))
+    if (!MADI_OBJ_ISCFUNC(func) || MADI_CFUNC(func)->is_update != is_update ||
+        !calc(vm, MADI_CFUNC(func)->basic, left, right, &num, &result))
         return false;
 
     *res = result != NULL ? (val_t)result : from_num(vm, num);
@@ -1685,8 +1690,8 @@ static bool do_plain(lk_vm_t *vm, struct op *o, val_t *a, val_t *b, bool is_upda
 
 // Whether something with this view can still fit other types than most others with it. That's so for the types
 // themselves, and for what has a type in its slots
-static inline bool is_special(lk_obj_t *v) {
-    return LK_OBJ_OWNSVIEW(v) || (v->o.slots != NULL && v->o.slots->layout->type_at >= 0);
+static inline bool is_special(madi_obj_t *v) {
+    return MADI_OBJ_OWNSVIEW(v) || (v->o.slots != NULL && v->o.slots->layout->type_at >= 0);
 }
 
 enum { ORDER_KNOWN = 8, ORDER_IS_BOOLEAN = 16 };
@@ -1694,14 +1699,15 @@ enum { ORDER_KNOWN = 8, ORDER_IS_BOOLEAN = 16 };
 // Most signs for characters and texts are written in Madi, and only say which of the two comes first. This finds out
 // what they say when the left one is less, the same and more, which are the lowest three bits. Returns 0 if it's
 // something else
-static int get_order(lk_vm_t *vm, struct op *o, bool is_text) {
+static int get_order(madi_vm_t *vm, struct op *o, bool is_text) {
     if (o->order_version != vm->lookup_version)
         o->orders[0] = o->orders[1] = 0;
 
     if (o->orders[is_text] == 0) {
         // Two that come after each other
-        lk_obj_t *samples[2] = {is_text ? LK_OBJ(lk_str_new_from_cstr(vm, "a")) : LK_OBJ(lk_char_new(vm, 'a')),
-                                is_text ? LK_OBJ(lk_str_new_from_cstr(vm, "b")) : LK_OBJ(lk_char_new(vm, 'b'))};
+        madi_obj_t *samples[2] = {
+            is_text ? MADI_OBJ(madi_str_new_from_cstr(vm, "a")) : MADI_OBJ(madi_char_new(vm, 'a')),
+            is_text ? MADI_OBJ(madi_str_new_from_cstr(vm, "b")) : MADI_OBJ(madi_char_new(vm, 'b'))};
         int order = ORDER_KNOWN | ORDER_IS_BOOLEAN;
 
         for (int i = 0; i < 3; i++) {
@@ -1722,12 +1728,12 @@ static int get_order(lk_vm_t *vm, struct op *o, bool is_text) {
     return o->orders[is_text] & ORDER_IS_BOOLEAN ? o->orders[is_text] : 0;
 }
 
-static inline val_t get_answer(lk_vm_t *vm, int order, int cmp) {
+static inline val_t get_answer(madi_vm_t *vm, int order, int cmp) {
     return (val_t)(order >> ((cmp > 0) - (cmp < 0) + 1) & 1 ? vm->t_true : vm->t_false);
 }
 
 // Gives the code of a character
-static inline bool get_code(lk_vm_t *vm, val_t v, uint32_t *c) {
+static inline bool get_code(madi_vm_t *vm, val_t v, uint32_t *c) {
     if (IS_CHAR(v)) {
         *c = TO_CHAR(v);
         return true;
@@ -1741,7 +1747,7 @@ static inline bool get_code(lk_vm_t *vm, val_t v, uint32_t *c) {
 }
 
 // Compares two characters or two texts
-static inline bool do_order(lk_vm_t *vm, struct op *o, val_t a, val_t b, val_t *res) {
+static inline bool do_order(madi_vm_t *vm, struct op *o, val_t a, val_t b, val_t *res) {
     bool is_text = !IS_DIRECT(a) && OBJ(a)->o.view == vm->t_str->o.view;
     int order, cmp;
 
@@ -1768,33 +1774,33 @@ static inline bool do_order(lk_vm_t *vm, struct op *o, val_t a, val_t b, val_t *
 }
 
 // Reads a variable or field that isn't a function. Numbers and characters are copied unless something gets sent to it
-static inline val_t read_slot(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot, bool is_recv) {
-    if (LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ && !is_recv) {
+static inline val_t read_slot(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, bool is_recv) {
+    if (MADI_SLOT_GETTYPE(slot) != MADI_SLOTTYPE_CFIELDLKOBJ && !is_recv) {
         if (IS_DIRECT(slot->value.lkobj))
             return (val_t)slot->value.lkobj;
 
         return get_direct(vm, slot->value.lkobj);
     }
 
-    return (val_t)lk_obj_get_value_from_slot(owner, slot);
+    return (val_t)madi_obj_get_value_from_slot(owner, slot);
 }
 
 // Where the variable is, if it's in the scope itself and was there the last time
-static inline struct lk_slot *find_near(struct op *o, lk_instr_t *look, lk_scope_t *scope) {
-    lk_slots_t *slots = scope->o.slots;
+static inline struct madi_slot *find_near(struct op *o, madi_instr_t *look, madi_scope_t *scope) {
+    madi_slots_t *slots = scope->o.slots;
 
     if (slots == NULL || slots->layout != o->near ||
-        (o->near->is_own && !lk_layout_is_name_at(o->near, o->near_at, look->v)))
+        (o->near->is_own && !madi_layout_is_name_at(o->near, o->near_at, look->v)))
         return NULL;
 
-    struct lk_slot *slot = &slots->items[o->near_at];
+    struct madi_slot *slot = &slots->items[o->near_at];
 
-    return LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ ? slot : NULL;
+    return MADI_SLOT_GETTYPE(slot) != MADI_SLOTTYPE_CFIELDLKOBJ ? slot : NULL;
 }
 
-static __attribute__((noinline)) struct lk_slot *
-find_far(struct op *o, lk_instr_t *look, lk_scope_t *scope, lk_obj_t **owner) {
-    struct lk_slot *slot = find_variable(scope, look, owner);
+static __attribute__((noinline)) struct madi_slot *
+find_far(struct op *o, madi_instr_t *look, madi_scope_t *scope, madi_obj_t **owner) {
+    struct madi_slot *slot = find_variable(scope, look, owner);
 
     if (look->place.depth == 1 && !look->place.is_outside) {
         o->near = look->place.at[0];
@@ -1804,37 +1810,37 @@ find_far(struct op *o, lk_instr_t *look, lk_scope_t *scope, lk_obj_t **owner) {
     return slot;
 }
 
-static inline lk_obj_t *to_slot(lk_obj_t *owner, val_t v) {
-    return IS_DIRECT(v) ? OBJ(v) : lk_obj_add_ref(owner, OBJ(v));
+static inline madi_obj_t *to_slot(madi_obj_t *owner, val_t v) {
+    return IS_DIRECT(v) ? OBJ(v) : madi_obj_add_ref(owner, OBJ(v));
 }
 
-static inline lk_obj_t *to_item(lk_obj_t *list, val_t v) {
+static inline madi_obj_t *to_item(madi_obj_t *list, val_t v) {
     if (!IS_DIRECT(v))
-        return lk_obj_add_ref(list, OBJ(v));
+        return madi_obj_add_ref(list, OBJ(v));
 
     if (list->o.mark.no_direct)
-        return lk_obj_new_from_direct(list, OBJ(v));
+        return madi_obj_new_from_direct(list, OBJ(v));
 
     list->o.mark.has_direct = true;
     return OBJ(v);
 }
 
 // If it's not frozen or out of reach
-static inline bool is_changeable(lk_vm_t *vm, lk_obj_t *o) {
+static inline bool is_changeable(madi_vm_t *vm, madi_obj_t *o) {
     return !o->o.mark.is_frozen && (o->o.slots == NULL || !o->o.slots->is_frozen) && o->o.made >= vm->exec_limit;
 }
 
-static inline bool is_answer(lk_vm_t *vm, val_t v) {
+static inline bool is_answer(madi_vm_t *vm, val_t v) {
     return v == (val_t)vm->t_true || v == (val_t)vm->t_false;
 }
 
 // Changes a variable or field. Returns false if there's more to it
-static bool store(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot, val_t *v) {
-    if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) || !is_changeable(vm, owner) ||
-        (LK_OBJ_ISRECORD(owner) && lk_record_has_rules(owner)))
+static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_t *v) {
+    if (MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_READONLY) || !is_changeable(vm, owner) ||
+        (MADI_OBJ_ISRECORD(owner) && madi_record_has_rules(owner)))
         return false;
 
-    if (IS_DIRECT(*v) && LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ &&
+    if (IS_DIRECT(*v) && MADI_SLOT_GETTYPE(slot) != MADI_SLOTTYPE_CFIELDLKOBJ &&
         (slot->check == vm->t_obj || is_direct_match(vm, *v, slot->check))) {
         slot->value.lkobj = OBJ(*v);
         return true;
@@ -1842,36 +1848,36 @@ static bool store(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot, val_t *v) 
 
     box(vm, v);
 
-    if (slot->check == vm->t_answer && is_answer(vm, *v) && LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ &&
+    if (slot->check == vm->t_answer && is_answer(vm, *v) && MADI_SLOT_GETTYPE(slot) != MADI_SLOTTYPE_CFIELDLKOBJ &&
         !owner->o.slots->is_watched) {
         slot->value.lkobj = OBJ(*v);
         return true;
     }
 
-    if (LK_OBJ_ISFUNC(OBJ(*v)) || (slot->check != NULL && LK_OBJ_ISLIMIT(slot->check)) ||
-        (slot->check != vm->t_obj && !lk_check_fits(OBJ(*v), slot->check)))
+    if (MADI_OBJ_ISFUNC(OBJ(*v)) || (slot->check != NULL && MADI_OBJ_ISLIMIT(slot->check)) ||
+        (slot->check != vm->t_obj && !madi_check_fits(OBJ(*v), slot->check)))
         return false;
 
     // Same as setting it, if nothing has to know about it
-    if (slot->check == vm->t_obj && LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ && !owner->o.slots->is_watched)
-        slot->value.lkobj = lk_obj_add_ref(owner, OBJ(*v));
+    if (slot->check == vm->t_obj && MADI_SLOT_GETTYPE(slot) != MADI_SLOTTYPE_CFIELDLKOBJ && !owner->o.slots->is_watched)
+        slot->value.lkobj = madi_obj_add_ref(owner, OBJ(*v));
     else
-        lk_obj_set_value_on_slot(owner, slot, OBJ(*v));
+        madi_obj_set_value_on_slot(owner, slot, OBJ(*v));
 
     return true;
 }
 
 // Whether do_plain could do it
-static bool is_maybe_basic(lk_obj_t *func) {
-    if (LK_OBJ_ISLFUNC(func))
-        return get_steps(LK_LFUNC(func)) != NULL;
+static bool is_maybe_basic(madi_obj_t *func) {
+    if (MADI_OBJ_ISLFUNC(func))
+        return get_steps(MADI_LFUNC(func)) != NULL;
 
-    return !LK_OBJ_ISCFUNC(func) || LK_CFUNC(func)->basic != LK_BASIC_NONE;
+    return !MADI_OBJ_ISCFUNC(func) || MADI_CFUNC(func)->basic != MADI_BASIC_NONE;
 }
 
-static inline struct lk_slot *find_slot(lk_vm_t *vm, struct op *o, lk_obj_t *recv, lk_obj_t **owner) {
+static inline struct madi_slot *find_slot(madi_vm_t *vm, struct op *o, madi_obj_t *recv, madi_obj_t **owner) {
     if (recv->o.slots != NULL) {
-        lk_instr_t *look = o->look;
+        madi_instr_t *look = o->look;
 
         // Most of the time it's a field that was in the same place before
         if (look->own == recv->o.slots->layout && look->own_index >= 0) {
@@ -1880,21 +1886,21 @@ static inline struct lk_slot *find_slot(lk_vm_t *vm, struct op *o, lk_obj_t *rec
         }
 
         // Or something that its type has. Anything the layout says is the same for all objects that have it
-        lk_layout_t *layout = recv->o.slots->layout;
+        madi_layout_t *layout = recv->o.slots->layout;
 
         if (look->own == layout && layout->type_at >= 0) {
-            struct lk_cache *cache = &look->cache;
-            struct lk_slot *type = &recv->o.slots->items[layout->type_at];
+            struct madi_cache *cache = &look->cache;
+            struct madi_slot *type = &recv->o.slots->items[layout->type_at];
 
             if (cache->version == vm->lookup_version && cache->view == recv->o.view && cache->type != NULL &&
-                cache->type == type->value.lkobj && LK_SLOT_GETTYPE(type) == LK_SLOTTYPE_LKOBJ &&
-                !LK_OBJ_OWNSVIEW(recv)) {
+                cache->type == type->value.lkobj && MADI_SLOT_GETTYPE(type) == MADI_SLOTTYPE_LKOBJ &&
+                !MADI_OBJ_OWNSVIEW(recv)) {
                 *owner = cache->owner;
                 return cache->slot;
             }
         }
 
-        return lk_obj_find_cached(recv, look, owner);
+        return madi_obj_find_cached(recv, look, owner);
     }
 
     if (o->view == recv->o.view && o->found_version == vm->lookup_version) {
@@ -1902,18 +1908,18 @@ static inline struct lk_slot *find_slot(lk_vm_t *vm, struct op *o, lk_obj_t *rec
         return o->slot;
     }
 
-    struct lk_slot *slot = lk_obj_find_cached(recv, o->look, owner);
+    struct madi_slot *slot = madi_obj_find_cached(recv, o->look, owner);
 
     o->view = recv->o.view;
     o->slot = slot;
     o->found_version = vm->lookup_version;
     o->is_size = o->is_at = false;
-    o->is_method = slot == NULL || !is_maybe_basic(lk_obj_get_value_from_slot(*owner, slot));
+    o->is_method = slot == NULL || !is_maybe_basic(madi_obj_get_value_from_slot(*owner, slot));
     o->picked.slotv = NULL;
     return slot;
 }
 
-static bool takes_anything(lk_vm_t *vm, lk_lfunc_t *func) {
+static bool takes_anything(madi_vm_t *vm, madi_lfunc_t *func) {
     vec_t *sigs = func->cf.sigs;
 
     func->any = 2;
@@ -1922,7 +1928,7 @@ static bool takes_anything(lk_vm_t *vm, lk_lfunc_t *func) {
         return false;
 
     for (int i = 0; sigs != NULL && i < VEC_COUNT(sigs); i++) {
-        lk_sig_t *sig = VEC_ATPTR(sigs, i);
+        madi_sig_t *sig = VEC_ATPTR(sigs, i);
 
         if (sig == NULL || sig->parts != NULL || (sig->check != NULL && sig->check != vm->t_obj))
             return false;
@@ -1933,13 +1939,13 @@ static bool takes_anything(lk_vm_t *vm, lk_lfunc_t *func) {
 }
 
 // Whether matching it can't run code. A function for a name with ? gets wrapped, so that it's checked too
-static bool is_simple_sig(lk_vm_t *vm, lk_sig_t *sig) {
-    if (sig->check != NULL && LK_OBJ_ISLIMIT(sig->check) && !lk_limit_is_simple(sig->check))
+static bool is_simple_sig(madi_vm_t *vm, madi_sig_t *sig) {
+    if (sig->check != NULL && MADI_OBJ_ISLIMIT(sig->check) && !madi_limit_is_simple(sig->check))
         return false;
 
     if (sig->parts != NULL)
         VEC_EACH_PTR(VEC(sig->parts), i, part, {
-            if (LK_SIG(part)->check == vm->t_answer || !is_simple_sig(vm, part))
+            if (MADI_SIG(part)->check == vm->t_answer || !is_simple_sig(vm, part))
                 return false;
         });
 
@@ -1948,20 +1954,20 @@ static bool is_simple_sig(lk_vm_t *vm, lk_sig_t *sig) {
 
 static bool is_limit_free(vec_t *sigs, int argc, bool can_be_simple) {
     for (int i = 0; sigs != NULL && i < VEC_COUNT(sigs) && i < argc; i++) {
-        lk_sig_t *sig = VEC_ATPTR(sigs, i);
+        madi_sig_t *sig = VEC_ATPTR(sigs, i);
 
-        if (sig != NULL && sig->check != NULL && LK_OBJ_ISLIMIT(sig->check) &&
-            !(can_be_simple && lk_limit_is_simple(sig->check)))
+        if (sig != NULL && sig->check != NULL && MADI_OBJ_ISLIMIT(sig->check) &&
+            !(can_be_simple && madi_limit_is_simple(sig->check)))
             return false;
     }
 
     return true;
 }
 
-static lk_func_t *pick_any(lk_vm_t *vm, lk_func_t *func, val_t *args, int argc) {
-    if (LK_OBJ_ISGFUNC(LK_OBJ(func))) {
-        VEC_EACH_PTR(LK_GFUNC(func)->funcs, i, f, {
-            lk_func_t *found = pick_any(vm, LK_FUNC(f), args, argc);
+static madi_func_t *pick_any(madi_vm_t *vm, madi_func_t *func, val_t *args, int argc) {
+    if (MADI_OBJ_ISGFUNC(MADI_OBJ(func))) {
+        VEC_EACH_PTR(MADI_GFUNC(func)->funcs, i, f, {
+            madi_func_t *found = pick_any(vm, MADI_FUNC(f), args, argc);
 
             if (found != NULL || vm->exec_home->is_unsure)
                 return found;
@@ -1970,13 +1976,13 @@ static lk_func_t *pick_any(lk_vm_t *vm, lk_func_t *func, val_t *args, int argc) 
     }
 
     if (argc < func->cf.minargc || argc > func->cf.maxargc ||
-        (LK_OBJ_ISLFUNC(LK_OBJ(func)) && LK_LFUNC(func)->scope == NULL))
+        (MADI_OBJ_ISLFUNC(MADI_OBJ(func)) && MADI_LFUNC(func)->scope == NULL))
         return NULL;
 
     vec_t *sigs = func->cf.sigs;
 
     for (int i = 0; sigs != NULL && i < VEC_COUNT(sigs); i++) {
-        lk_sig_t *sig = VEC_ATPTR(sigs, i);
+        madi_sig_t *sig = VEC_ATPTR(sigs, i);
 
         if (sig == NULL || (sig->parts == NULL && (sig->check == NULL || sig->check == vm->t_obj)))
             continue;
@@ -1989,7 +1995,7 @@ static lk_func_t *pick_any(lk_vm_t *vm, lk_func_t *func, val_t *args, int argc) 
             return NULL;
         }
 
-        if (!lk_sig_is_match(sig, box(vm, &args[i])))
+        if (!madi_sig_is_match(sig, box(vm, &args[i])))
             return NULL;
     }
 
@@ -1997,54 +2003,54 @@ static lk_func_t *pick_any(lk_vm_t *vm, lk_func_t *func, val_t *args, int argc) 
 }
 
 // Returns the case that takes the arguments, or NULL if there's none or if it can't be said without running code
-static lk_func_t *pick(lk_vm_t *vm, lk_func_t *func, val_t *args, int argc) {
+static madi_func_t *pick(madi_vm_t *vm, madi_func_t *func, val_t *args, int argc) {
     vm->exec_home->is_unsure = false;
     return pick_any(vm, func, args, argc);
 }
 
-static bool is_free_of_limits(lk_obj_t *func) {
-    if (LK_OBJ_ISGFUNC(func)) {
-        VEC_EACH_PTR(LK_GFUNC(func)->funcs, i, f, if (!is_free_of_limits(f)) return false);
+static bool is_free_of_limits(madi_obj_t *func) {
+    if (MADI_OBJ_ISGFUNC(func)) {
+        VEC_EACH_PTR(MADI_GFUNC(func)->funcs, i, f, if (!is_free_of_limits(f)) return false);
         return true;
     }
 
-    return is_limit_free(LK_FUNC(func)->cf.sigs, INT32_MAX, false);
+    return is_limit_free(MADI_FUNC(func)->cf.sigs, INT32_MAX, false);
 }
 
 // Such as text ++= 'more', which changes the text itself
-static bool add_to_text(lk_vm_t *vm, struct op *o, val_t to, val_t more) {
+static bool add_to_text(madi_vm_t *vm, struct op *o, val_t to, val_t more) {
     if (IS_DIRECT(to) || IS_INT(more) || OBJ(to)->o.slots != NULL ||
         (OBJ(to)->o.view != vm->t_str->o.view && OBJ(to)->o.view != vm->t_list->o.view))
         return false;
 
-    lk_obj_t *other = box(vm, &more);
+    madi_obj_t *other = box(vm, &more);
 
-    if (!lk_obj_is_only_named(other) || (other->o.view != OBJ(to)->o.view && (other->o.view != vm->t_char->o.view ||
-                                                                              OBJ(to)->o.view == vm->t_list->o.view)))
+    if (!madi_obj_is_only_named(other) || (other->o.view != OBJ(to)->o.view && (other->o.view != vm->t_char->o.view ||
+                                                                                OBJ(to)->o.view == vm->t_list->o.view)))
         return false;
 
     if (o->concat == NULL || o->found_version != vm->lookup_version || o->view != OBJ(to)->o.view ||
         o->more != other->o.view || other->o.slots != NULL) {
-        struct lk_lookup lookup;
-        lk_obj_t *found = NULL, *name = o->look->v;
+        struct madi_lookup lookup;
+        madi_obj_t *found = NULL, *name = o->look->v;
 
-        lk_lookup_init(&lookup, OBJ(to), true, false);
+        madi_lookup_init(&lookup, OBJ(to), true, false);
 
-        for (lk_obj_t *at = OBJ(to); at != NULL && found == NULL; at = lk_lookup_next(&lookup)) {
-            struct lk_slot *slot = lk_obj_getslot(at, name);
-            lk_obj_t *func = slot != NULL ? lk_obj_get_value_from_slot(OBJ(to), slot) : NULL;
+        for (madi_obj_t *at = OBJ(to); at != NULL && found == NULL; at = madi_lookup_next(&lookup)) {
+            struct madi_slot *slot = madi_obj_getslot(at, name);
+            madi_obj_t *func = slot != NULL ? madi_obj_get_value_from_slot(OBJ(to), slot) : NULL;
 
             if (func == NULL)
                 continue;
 
-            if (!LK_OBJ_ISCALLABLE(func))
+            if (!MADI_OBJ_ISCALLABLE(func))
                 return false;
 
             // Whether one takes it could depend on what's in the text
             if (!is_free_of_limits(func))
                 return false;
 
-            found = LK_OBJ(pick(vm, LK_FUNC(func), &more, 1));
+            found = MADI_OBJ(pick(vm, MADI_FUNC(func), &more, 1));
         }
 
         // So that a new case or method makes the version go up
@@ -2057,33 +2063,33 @@ static bool add_to_text(lk_vm_t *vm, struct op *o, val_t to, val_t more) {
         o->found_version = vm->lookup_version;
     }
 
-    return lk_seq_concat(OBJ(to), o->concat, other);
+    return madi_seq_concat(OBJ(to), o->concat, other);
 }
 
 // Remembers which case of ? is for the value, if that only calls one of the blocks or nothing
-static bool find_choice(lk_vm_t *vm, struct op *o, lk_obj_t *v, bool is_true) {
-    lk_obj_t *owner, *slotv = get_basic(v, o->look);
+static bool find_choice(madi_vm_t *vm, struct op *o, madi_obj_t *v, bool is_true) {
+    madi_obj_t *owner, *slotv = get_basic(v, o->look);
     val_t blocks[2];
     int count = 0;
 
     if (slotv == NULL)
         return false;
 
-    for (lk_instr_t *i = LK_INSTR(o->msg->next->v); i != NULL; i = i->next)
+    for (madi_instr_t *i = MADI_INSTR(o->msg->next->v); i != NULL; i = i->next)
         blocks[count++] = (val_t)i->v;
 
     // The one with all cases
-    slotv = lk_obj_get_value_from_slot(v, lk_obj_find_cached(v, o->look, &owner));
+    slotv = madi_obj_get_value_from_slot(v, madi_obj_find_cached(v, o->look, &owner));
 
-    lk_func_t *func = pick(vm, LK_FUNC(slotv), blocks, count);
+    madi_func_t *func = pick(vm, MADI_FUNC(slotv), blocks, count);
 
-    if (func == NULL || !LK_OBJ_ISLFUNC(LK_OBJ(func)) || func->cf.bound != NULL)
+    if (func == NULL || !MADI_OBJ_ISLFUNC(MADI_OBJ(func)) || func->cf.bound != NULL)
         return false;
 
-    if (!LK_LFUNC(func)->is_relay_known)
-        lk_lfunc_read_relay(LK_LFUNC(func));
+    if (!MADI_LFUNC(func)->is_relay_known)
+        madi_lfunc_read_relay(MADI_LFUNC(func));
 
-    if (LK_LFUNC(func)->relay == LK_RELAY_NONE || LK_LFUNC(func)->is_retrying)
+    if (MADI_LFUNC(func)->relay == MADI_RELAY_NONE || MADI_LFUNC(func)->is_retrying)
         return false;
 
     if (o->version != vm->lookup_version)
@@ -2091,38 +2097,38 @@ static bool find_choice(lk_vm_t *vm, struct op *o, lk_obj_t *v, bool is_true) {
 
     o->version = vm->lookup_version;
     o->choice[is_true].slotv = slotv;
-    o->choice[is_true].func = LK_LFUNC(func);
+    o->choice[is_true].func = MADI_LFUNC(func);
     return true;
 }
 
 // Whether only the types of the arguments decide which case takes them, and not what they are
-static bool is_by_type(lk_vm_t *vm, lk_func_t *func) {
-    if (LK_OBJ_ISGFUNC(LK_OBJ(func))) {
-        VEC_EACH_PTR(LK_GFUNC(func)->funcs, i, f, if (!is_by_type(vm, LK_FUNC(f))) return false);
+static bool is_by_type(madi_vm_t *vm, madi_func_t *func) {
+    if (MADI_OBJ_ISGFUNC(MADI_OBJ(func))) {
+        VEC_EACH_PTR(MADI_GFUNC(func)->funcs, i, f, if (!is_by_type(vm, MADI_FUNC(f))) return false);
         return true;
     }
 
     vec_t *sigs = func->cf.sigs;
 
     for (int i = 0; sigs != NULL && i < VEC_COUNT(sigs); i++) {
-        lk_sig_t *sig = VEC_ATPTR(sigs, i);
+        madi_sig_t *sig = VEC_ATPTR(sigs, i);
 
         if (sig == NULL || sig->check == NULL)
             continue;
 
-        if (sig->parts != NULL || LK_OBJ_ISLIMIT(sig->check) || sig->check == vm->t_true || sig->check == vm->t_false ||
-            lk_sig_get_check(sig) != sig->check)
+        if (sig->parts != NULL || MADI_OBJ_ISLIMIT(sig->check) || sig->check == vm->t_true ||
+            sig->check == vm->t_false || madi_sig_get_check(sig) != sig->check)
             return false;
     }
 
     return func->cf.bound == NULL;
 }
 
-static inline lk_view_t *get_type(lk_vm_t *vm, val_t v) {
+static inline madi_view_t *get_type(madi_vm_t *vm, val_t v) {
     return IS_INT(v) ? vm->t_int->o.view : IS_CHAR(v) ? vm->t_char->o.view : OBJ(v)->o.view;
 }
 
-static inline bool was_picked(lk_vm_t *vm, struct op *o, lk_obj_t *slotv, val_t *args, int argc) {
+static inline bool was_picked(madi_vm_t *vm, struct op *o, madi_obj_t *slotv, val_t *args, int argc) {
     if (o->picked.slotv != slotv || o->picked.argc != argc || o->picked.version != vm->lookup_version)
         return false;
 
@@ -2135,8 +2141,8 @@ static inline bool was_picked(lk_vm_t *vm, struct op *o, lk_obj_t *slotv, val_t 
 }
 
 // Only for methods of a type, since lookup_version doesn't go up when a variable gets another function
-static void remember_pick(lk_vm_t *vm, struct op *o, lk_obj_t *slotv, lk_func_t *func, val_t *args, int argc) {
-    if (argc > 3 || !is_by_type(vm, LK_FUNC(slotv)))
+static void remember_pick(madi_vm_t *vm, struct op *o, madi_obj_t *slotv, madi_func_t *func, val_t *args, int argc) {
+    if (argc > 3 || !is_by_type(vm, MADI_FUNC(slotv)))
         return;
 
     for (int i = 0; i < argc; i++) {
@@ -2154,11 +2160,11 @@ static void remember_pick(lk_vm_t *vm, struct op *o, lk_obj_t *slotv, lk_func_t 
 }
 
 // Adds to a list without a call, if the steps of push! did nothing else the last time
-static inline bool push_at_once(lk_vm_t *vm, lk_lfunc_t *code, struct lk_unit *u, lk_obj_t *recv, val_t *arg) {
+static inline bool push_at_once(madi_vm_t *vm, madi_lfunc_t *code, struct madi_unit *u, madi_obj_t *recv, val_t *arg) {
     struct op *size = u->ops, *set = u->ops + 2, *self = u->ops + 4;
 
     if (recv == NULL || recv->o.view != vm->t_list->o.view || recv->o.slots != NULL || !is_changeable(vm, recv) ||
-        lk_list_get_hold(recv) != NULL || code->scope->origin != LK_ORIGIN_BASICS)
+        madi_list_get_hold(recv) != NULL || code->scope->origin != MADI_ORIGIN_BASICS)
         return false;
 
     if (!size->is_size || size->view != recv->o.view || size->found_version != vm->lookup_version || !self->is_self ||
@@ -2166,8 +2172,8 @@ static inline bool push_at_once(lk_vm_t *vm, lk_lfunc_t *code, struct lk_unit *u
         return false;
 
     if (set->picked.slotv == NULL || set->picked.version != vm->lookup_version || set->view != recv->o.view ||
-        set->found_version != vm->lookup_version || set->picked.argc != 2 || !LK_OBJ_ISCFUNC(set->picked.func) ||
-        LK_CFUNC(set->picked.func)->cfunc.v2 != (lk_cfunc_v2_t *)lk_list_set_num_obj ||
+        set->found_version != vm->lookup_version || set->picked.argc != 2 || !MADI_OBJ_ISCFUNC(set->picked.func) ||
+        MADI_CFUNC(set->picked.func)->cfunc.v2 != (madi_cfunc_v2_t *)madi_list_set_num_obj ||
         set->picked.types[1] != get_type(vm, *arg) || (!IS_DIRECT(*arg) && OBJ(*arg)->o.slots != NULL))
         return false;
 
@@ -2177,29 +2183,30 @@ static inline bool push_at_once(lk_vm_t *vm, lk_lfunc_t *code, struct lk_unit *u
 
 // Looks further up when the first function with the name doesn't take the arguments, such as the - of numbers when
 // there are none, which only Object has
-static lk_func_t *pick_further(lk_vm_t *vm, struct op *o, lk_obj_t *recv, lk_obj_t **slotv, val_t *args, int argc) {
-    struct lk_lookup lookup;
-    uint32_t hash = lk_obj_hash_code(o->look->v);
-    lk_func_t *found = NULL;
+static madi_func_t *
+pick_further(madi_vm_t *vm, struct op *o, madi_obj_t *recv, madi_obj_t **slotv, val_t *args, int argc) {
+    struct madi_lookup lookup;
+    uint32_t hash = madi_obj_hash_code(o->look->v);
+    madi_func_t *found = NULL;
 
     // Those of a type can say more about what's missing
-    if (vm->exec_home->is_unsure || LK_OBJ_ISSCOPE(recv) || is_name(o->look->v, "init!"))
+    if (vm->exec_home->is_unsure || MADI_OBJ_ISSCOPE(recv) || is_name(o->look->v, "init!"))
         return NULL;
 
-    lk_lookup_init(&lookup, recv, true, false);
+    madi_lookup_init(&lookup, recv, true, false);
 
-    for (lk_obj_t *at = recv; at != NULL && found == NULL; at = lk_lookup_next(&lookup)) {
-        struct lk_slot *slot = at->o.slots != NULL ? lk_slots_get(at->o.slots, o->look->v, hash) : NULL;
+    for (madi_obj_t *at = recv; at != NULL && found == NULL; at = madi_lookup_next(&lookup)) {
+        struct madi_slot *slot = at->o.slots != NULL ? madi_slots_get(at->o.slots, o->look->v, hash) : NULL;
 
         if (slot == NULL)
             continue;
 
-        lk_obj_t *func = lk_obj_get_value_from_slot(recv, slot);
+        madi_obj_t *func = madi_obj_get_value_from_slot(recv, slot);
 
-        if (!LK_OBJ_ISCALLABLE(func))
+        if (!MADI_OBJ_ISCALLABLE(func))
             return NULL;
 
-        found = pick(vm, LK_FUNC(func), args, argc);
+        found = pick(vm, MADI_FUNC(func), args, argc);
 
         if (vm->exec_home->is_unsure)
             return NULL;
@@ -2211,8 +2218,8 @@ static lk_func_t *pick_further(lk_vm_t *vm, struct op *o, lk_obj_t *recv, lk_obj
 }
 
 // Same for a character of a text. Goes on after the sign if the next steps only compare it to one that's in the code
-static inline struct op *get_char(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val_t at, val_t *res) {
-    lk_obj_t *owner;
+static inline struct op *get_char(madi_vm_t *vm, struct op *o, madi_obj_t *recv, val_t at, val_t *res) {
+    madi_obj_t *owner;
 
     if (recv->o.view != vm->t_str->o.view || recv->o.slots != NULL)
         return NULL;
@@ -2220,9 +2227,9 @@ static inline struct op *get_char(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val
     if (o->view != recv->o.view || o->found_version != vm->lookup_version) {
         find_slot(vm, o, recv, &owner);
 
-        lk_obj_t *func = get_basic(recv, o->look);
+        madi_obj_t *func = get_basic(recv, o->look);
 
-        o->is_at = func != NULL && LK_OBJ_ISCFUNC(func) && LK_CFUNC(func)->basic == LK_BASIC_AT;
+        o->is_at = func != NULL && MADI_OBJ_ISCFUNC(func) && MADI_CFUNC(func)->basic == MADI_BASIC_AT;
     }
 
     vec_t *text = RAW_VEC(recv);
@@ -2268,11 +2275,11 @@ static bool is_in_field(struct frame *f, struct op *o) {
     return false;
 }
 
-static struct frame *find_home_frame(lk_vm_t *vm, struct frame *frames, struct frame *f, val_t *v) {
-    lk_scope_t *at = f->scope != NULL ? f->scope : f->code->scope;
+static struct frame *find_home_frame(madi_vm_t *vm, struct frame *frames, struct frame *f, val_t *v) {
+    madi_scope_t *at = f->scope != NULL ? f->scope : f->code->scope;
 
     // Blocks with a scope of their own have no function here
-    while (at != NULL && (at->func == NULL || !CHKOPT(LK_FUNC(at->func)->cf.opts, LK_FUNCOASSIGNED)))
+    while (at != NULL && (at->func == NULL || !CHKOPT(MADI_FUNC(at->func)->cf.opts, MADI_FUNCOASSIGNED)))
         at = at->parent;
 
     if (at == NULL || at->is_finished || at->has_started || at->unbound != NULL)
@@ -2286,7 +2293,7 @@ static struct frame *find_home_frame(lk_vm_t *vm, struct frame *frames, struct f
         if (i->scope != at)
             continue;
 
-        if (at->result != NULL && (LK_OBJ_ISLIMIT(at->result) || !lk_func_is_match(box(vm, v), at->result)))
+        if (at->result != NULL && (MADI_OBJ_ISLIMIT(at->result) || !madi_func_is_match(box(vm, v), at->result)))
             return NULL;
 
         return i;
@@ -2296,8 +2303,8 @@ static struct frame *find_home_frame(lk_vm_t *vm, struct frame *frames, struct f
 }
 
 // If it's what at gives for a list, which goes without a call
-static inline bool get_item(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val_t at, val_t *res) {
-    lk_obj_t *owner;
+static inline bool get_item(madi_vm_t *vm, struct op *o, madi_obj_t *recv, val_t at, val_t *res) {
+    madi_obj_t *owner;
 
     if (!IS_INT(at) || recv->o.view != vm->t_list->o.view || recv->o.slots != NULL)
         return false;
@@ -2305,9 +2312,9 @@ static inline bool get_item(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val_t at,
     if (o->view != recv->o.view || o->found_version != vm->lookup_version) {
         find_slot(vm, o, recv, &owner);
 
-        lk_obj_t *func = get_basic(recv, o->look);
+        madi_obj_t *func = get_basic(recv, o->look);
 
-        o->is_at = func != NULL && LK_OBJ_ISCFUNC(func) && LK_CFUNC(func)->basic == LK_BASIC_AT;
+        o->is_at = func != NULL && MADI_OBJ_ISCFUNC(func) && MADI_CFUNC(func)->basic == MADI_BASIC_AT;
     }
 
     intptr_t i = TO_INT(at);
@@ -2315,12 +2322,12 @@ static inline bool get_item(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val_t at,
     if (!o->is_at || i < 0 || i > INT32_MAX)
         return false;
 
-    lk_obj_t *v = i < VEC_COUNT(RAW_VEC(recv)) ? VEC_ATPTR(RAW_VEC(recv), i) : vm->t_nil;
+    madi_obj_t *v = i < VEC_COUNT(RAW_VEC(recv)) ? VEC_ATPTR(RAW_VEC(recv), i) : vm->t_nil;
 
     if (IS_DIRECT(v)) {
         // Something gets sent to it, which could also ask which object it is
         if (o->is_recv)
-            vec_ptr_set(RAW_VEC(recv), (int)i, v = lk_obj_new_from_direct(recv, v));
+            vec_ptr_set(RAW_VEC(recv), (int)i, v = madi_obj_new_from_direct(recv, v));
 
         *res = (val_t)v;
         return true;
@@ -2330,35 +2337,35 @@ static inline bool get_item(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val_t at,
     return true;
 }
 
-static bool can_set(lk_obj_t *o, lk_obj_t *name, lk_obj_t *v) {
-    if (lk_obj_is_frozen(o) || lk_obj_is_out_of_reach(o) || LK_OBJ_ISDECLARED(o))
+static bool can_set(madi_obj_t *o, madi_obj_t *name, madi_obj_t *v) {
+    if (madi_obj_is_frozen(o) || madi_obj_is_out_of_reach(o) || MADI_OBJ_ISDECLARED(o))
         return false;
 
-    struct lk_slot *slot = lk_obj_getslot(o, name);
+    struct madi_slot *slot = madi_obj_getslot(o, name);
 
     if (slot == NULL)
-        return !LK_OBJ_ISINSTANCE(o);
+        return !MADI_OBJ_ISINSTANCE(o);
 
-    return !LK_OBJ_ISLIMIT(slot->check) && lk_check_fits(v, slot->check);
+    return !MADI_OBJ_ISLIMIT(slot->check) && madi_check_fits(v, slot->check);
 }
 
 // Gives a new object all of its fields at once, if the last one that the function ran for had the same names before
-static inline bool add_fields(lk_vm_t *vm, lk_lfunc_t *code, lk_obj_t *recv, val_t *args) {
-    lk_slots_t *slots = recv->o.slots;
+static inline bool add_fields(madi_vm_t *vm, madi_lfunc_t *code, madi_obj_t *recv, val_t *args) {
+    madi_slots_t *slots = recv->o.slots;
 
     if (slots == NULL || code->fields_before != slots->layout || slots->capacity < code->fields_after->count ||
         slots->is_frozen || slots->is_watched || slots->refc > 1 || recv->o.mark.is_frozen || recv->o.mark.is_watched ||
-        lk_obj_is_out_of_reach(recv) || LK_OBJ_ISRECORD(recv) || LK_OBJ_ISSCOPE(recv))
+        madi_obj_is_out_of_reach(recv) || MADI_OBJ_ISRECORD(recv) || MADI_OBJ_ISSCOPE(recv))
         return false;
 
     vec_t *sigs = code->cf.sigs;
-    struct lk_slot *slot = slots->items + slots->layout->count;
+    struct madi_slot *slot = slots->items + slots->layout->count;
 
     for (int i = 0; i < VEC_COUNT(sigs); i++) {
-        if (!((lk_sig_t *)VEC_ATPTR(sigs, i))->isself)
+        if (!((madi_sig_t *)VEC_ATPTR(sigs, i))->isself)
             continue;
 
-        *slot++ = (struct lk_slot){.check = vm->t_obj, .value.lkobj = to_slot(recv, args[i])};
+        *slot++ = (struct madi_slot){.check = vm->t_obj, .value.lkobj = to_slot(recv, args[i])};
     }
 
     slots->layout = code->fields_after;
@@ -2366,7 +2373,7 @@ static inline bool add_fields(lk_vm_t *vm, lk_lfunc_t *code, lk_obj_t *recv, val
 }
 
 // For arguments like .x. Returns false without having changed anything if there's more to them
-static bool set_fields(lk_vm_t *vm, lk_lfunc_t *code, lk_obj_t *recv, val_t *args) {
+static bool set_fields(madi_vm_t *vm, madi_lfunc_t *code, madi_obj_t *recv, val_t *args) {
     vec_t *sigs = code->cf.sigs;
 
     if (sigs == NULL)
@@ -2375,34 +2382,36 @@ static bool set_fields(lk_vm_t *vm, lk_lfunc_t *code, lk_obj_t *recv, val_t *arg
     if (add_fields(vm, code, recv, args))
         return true;
 
-    lk_layout_t *before = recv->o.slots != NULL ? recv->o.slots->layout : NULL;
+    madi_layout_t *before = recv->o.slots != NULL ? recv->o.slots->layout : NULL;
     bool is_simple = true;
     int added = 0;
 
     for (int i = 0; i < VEC_COUNT(sigs); i++) {
-        lk_sig_t *sig = VEC_ATPTR(sigs, i);
+        madi_sig_t *sig = VEC_ATPTR(sigs, i);
 
-        if (sig == NULL || sig->parts != NULL || (sig->isself && !can_set(recv, LK_OBJ(sig->name), box(vm, &args[i]))))
+        if (sig == NULL || sig->parts != NULL ||
+            (sig->isself && !can_set(recv, MADI_OBJ(sig->name), box(vm, &args[i]))))
             return false;
     }
 
     for (int i = 0; i < VEC_COUNT(sigs); i++) {
-        lk_sig_t *sig = VEC_ATPTR(sigs, i);
+        madi_sig_t *sig = VEC_ATPTR(sigs, i);
 
         if (sig->isself)
-            lk_obj_setslot(recv, LK_OBJ(sig->name), lk_sig_get_check(sig), OBJ(args[i]));
+            madi_obj_setslot(recv, MADI_OBJ(sig->name), madi_sig_get_check(sig), OBJ(args[i]));
 
         if (sig->isself) {
             uint32_t first = vec_str_get(VEC(sig->name), 0);
 
             added++;
-            is_simple = is_simple && first != '_' && (first < 'A' || first > 'Z') && lk_sig_get_check(sig) == vm->t_obj;
+            is_simple =
+                is_simple && first != '_' && (first < 'A' || first > 'Z') && madi_sig_get_check(sig) == vm->t_obj;
         }
     }
 
     // If all of them were new, the next object can get them at once
     if (is_simple && added > 0 && before != NULL && !before->is_own && !recv->o.slots->layout->is_own &&
-        recv->o.slots->layout->count == before->count + added && !LK_OBJ_ISSCOPE(recv) && !LK_OBJ_ISRECORD(recv)) {
+        recv->o.slots->layout->count == before->count + added && !MADI_OBJ_ISSCOPE(recv) && !MADI_OBJ_ISRECORD(recv)) {
         code->fields_before = before;
         code->fields_after = recv->o.slots->layout;
     }
@@ -2410,7 +2419,7 @@ static bool set_fields(lk_vm_t *vm, lk_lfunc_t *code, lk_obj_t *recv, val_t *arg
     return true;
 }
 
-static lk_scope_t *leave_with(struct lk_exec *x, struct frame *f, struct op *pc, val_t *sp, enum state state) {
+static madi_scope_t *leave_with(struct madi_exec *x, struct frame *f, struct op *pc, val_t *sp, enum state state) {
     f->pc = pc;
     x->f = f;
     x->sp = sp;
@@ -2418,26 +2427,27 @@ static lk_scope_t *leave_with(struct lk_exec *x, struct frame *f, struct op *pc,
     return leave_exec(x);
 }
 
-// Same as lk_scope_enter, for one without a scope
-static inline void enter_frame(lk_vm_t *vm, struct frame *from, struct frame *to, lk_scope_t *home, lk_func_t *func) {
+// Same as madi_scope_enter, for one without a scope
+static inline void
+enter_frame(madi_vm_t *vm, struct frame *from, struct frame *to, madi_scope_t *home, madi_func_t *func) {
     to->made = vm->moment;
     to->origin = home->origin;
 
-    if (!CHKOPT(func->cf.opts, LK_FUNCOASSIGNED | LK_FUNCOASKING)) {
+    if (!CHKOPT(func->cf.opts, MADI_FUNCOASSIGNED | MADI_FUNCOASKING)) {
         to->limit = home->limit;
         to->promise = home->promise;
         to->is_condition = home->is_condition;
         return;
     }
 
-    to->limit = to->origin == LK_ORIGIN_LIBRARY ? 0 : from->limit;
+    to->limit = to->origin == MADI_ORIGIN_LIBRARY ? 0 : from->limit;
     to->promise = from->promise;
     to->is_condition = from->is_condition;
 
-    if (to->origin != LK_ORIGIN_PROGRAM)
+    if (to->origin != MADI_ORIGIN_PROGRAM)
         return;
 
-    if (CHKOPT(func->cf.opts, LK_FUNCOASKING)) {
+    if (CHKOPT(func->cf.opts, MADI_FUNCOASKING)) {
         to->promise = to->made = ++vm->moment;
         to->is_condition = false;
     }
@@ -2450,25 +2460,25 @@ static inline void enter_frame(lk_vm_t *vm, struct frame *from, struct frame *to
     }
 }
 
-static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, int start) {
-    struct lk_exec_home *home = vm->exec_home;
+static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *unit, int start) {
+    struct madi_exec_home *home = vm->exec_home;
 
     if (home->stack == NULL) {
         home->stack = resize(NULL, sizeof(val_t) * EXEC_STACK);
         home->frames = resize(NULL, sizeof(struct frame) * EXEC_FRAMES);
     }
 
-    struct lk_exec x = {.vm = vm, .frames = home->frames, .stack = home->stack, .entry = entry};
+    struct madi_exec x = {.vm = vm, .frames = home->frames, .stack = home->stack, .entry = entry};
     struct frame *f = x.frames, *frames_end = f + EXEC_FRAMES - 2;
     val_t *sp = x.stack + unit->reg_count, *stack_end = x.stack + EXEC_STACK;
     struct op *o = unit->ops + start;
-    lk_gc_t *gc = vm->gc;
-    lk_scope_t *args_scope = home->args;
-    lk_obj_t *recv, *slotv, *owner;
-    lk_func_t *func;
-    struct lk_slot *slot;
+    madi_gc_t *gc = vm->gc;
+    madi_scope_t *args_scope = home->args;
+    madi_obj_t *recv, *slotv, *owner;
+    madi_func_t *func;
+    struct madi_slot *slot;
     val_t v, *regs;
-    lk_lfunc_t *relay;
+    madi_lfunc_t *relay;
     bool is_true;
     int argc, at;
 
@@ -2509,7 +2519,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         SYNC(STATE_BEFORE); \
         vm->currscope = f->near; \
         if (gc->isrunning) \
-            lk_gc_collect(gc); \
+            madi_gc_collect(gc); \
         vm->objects_made += (int64_t)gc->newvalues; \
         gc->newvalues = 0; \
     }
@@ -2561,31 +2571,31 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 continue;
             }
 
-            *sp++ = (val_t)lk_obj_clone(o->msg->v);
+            *sp++ = (val_t)madi_obj_clone(o->msg->v);
             NEXT;
 
         case OP_FUNC: {
-            lk_lfunc_t *code;
+            madi_lfunc_t *code;
 
             // Its types can be calls such as list_of(Integer)
-            if (!CHKOPT(LK_FUNC(o->msg->v)->cf.opts, LK_FUNCOREADY) &&
-                (LK_FUNC(o->msg->v)->cf.sigdef != NULL || LK_FUNC(o->msg->v)->cf.resultdef != NULL))
+            if (!CHKOPT(MADI_FUNC(o->msg->v)->cf.opts, MADI_FUNCOREADY) &&
+                (MADI_FUNC(o->msg->v)->cf.sigdef != NULL || MADI_FUNC(o->msg->v)->cf.resultdef != NULL))
                 LEAVE(STATE_BEFORE);
 
             SYNC(STATE_BEFORE);
             vm->currscope = f->cur;
-            code = lk_lfunc_new_from_code(LK_LFUNC(o->msg->v));
+            code = madi_lfunc_new_from_code(MADI_LFUNC(o->msg->v));
 
             if (x.left != NULL) {
                 home->args = args_scope;
                 return x.left;
             }
 
-            code->scope = LK_SCOPE(lk_obj_add_ref(LK_OBJ(code), LK_OBJ(f->cur)));
+            code->scope = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(code), MADI_OBJ(f->cur)));
 
-            if (!CHKOPT(LK_FUNC(o->msg->v)->cf.opts, LK_FUNCOCHECKED)) {
-                lk_record_check_func(code);
-                SETOPT(LK_FUNC(o->msg->v)->cf.opts, LK_FUNCOCHECKED);
+            if (!CHKOPT(MADI_FUNC(o->msg->v)->cf.opts, MADI_FUNCOCHECKED)) {
+                madi_record_check_func(code);
+                SETOPT(MADI_FUNC(o->msg->v)->cf.opts, MADI_FUNCOCHECKED);
 
                 if (x.left != NULL) {
                     home->args = args_scope;
@@ -2653,7 +2663,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             goto name;
 
         case OP_NAMES_BIN: {
-            struct lk_slot *left = find_near(o, o->look, f->cur), *right = find_near(&o[1], o[1].look, f->cur);
+            struct madi_slot *left = find_near(o, o->look, f->cur), *right = find_near(&o[1], o[1].look, f->cur);
 
             if (left == NULL || right == NULL || o[2].version != vm->lookup_version)
                 goto name;
@@ -2704,7 +2714,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             if (slot != NULL && IS_INT(slot->value.lkobj) && o[2].version == vm->lookup_version &&
                 o[2].kind & KIND_UPDATE &&
                 do_ints(vm, o[2].kind & ~KIND_UPDATE, (val_t)slot->value.lkobj, o[1].k, &v) &&
-                (slot = find_near(&o[2], o[2].name, f->cur)) != NULL && store(vm, LK_OBJ(f->cur), slot, &v)) {
+                (slot = find_near(&o[2], o[2].name, f->cur)) != NULL && store(vm, MADI_OBJ(f->cur), slot, &v)) {
                 if (o[3].code == OP_POP) {
                     o += 4;
                     continue;
@@ -2734,7 +2744,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         case OP_NAME:
         name:
             slot = find_near(o, o->look, f->cur);
-            owner = LK_OBJ(f->cur);
+            owner = MADI_OBJ(f->cur);
 
             if (slot != NULL) {
                 if (IS_DIRECT(slot->value.lkobj) && !o->is_recv) {
@@ -2758,8 +2768,8 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         found:
             v = read_slot(vm, owner, slot, o->is_recv);
 
-            if (IS_DIRECT(v) || !LK_OBJ_ISCALLABLE(OBJ(v)) || CHKOPT(o->msg->opts, LK_INSTROISGET) ||
-                !LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_AUTOSEND)) {
+            if (IS_DIRECT(v) || !MADI_OBJ_ISCALLABLE(OBJ(v)) || CHKOPT(o->msg->opts, MADI_INSTROISGET) ||
+                !MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_AUTOSEND)) {
                 *sp++ = v;
                 NEXT;
             }
@@ -2769,7 +2779,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             if (o->is_open)
                 LEAVE(STATE_BEFORE);
 
-            if (lk_scope_is_self(slotv)) {
+            if (madi_scope_is_self(slotv)) {
                 o->is_self = true;
                 o->version = vm->lookup_version;
                 *sp++ = f->self != NULL ? (val_t)f->self : (val_t)vm->t_nil;
@@ -2785,7 +2795,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             if (o->is_size && o->view == recv->o.view && o->found_version == vm->lookup_version &&
                 recv->o.slots == NULL) {
 
-                *sp++ = FROM_INT(lk_seq_size(RAW_VEC(recv)));
+                *sp++ = FROM_INT(madi_seq_size(RAW_VEC(recv)));
                 NEXT;
             }
 
@@ -2796,7 +2806,8 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             v = read_slot(vm, recv, slot, o->is_recv);
 
-            if (IS_DIRECT(v) || !LK_OBJ_ISCALLABLE(OBJ(v)) || !LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_AUTOSEND)) {
+            if (IS_DIRECT(v) || !MADI_OBJ_ISCALLABLE(OBJ(v)) ||
+                !MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_AUTOSEND)) {
                 *sp++ = v;
                 NEXT;
             }
@@ -2808,7 +2819,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             if (is_size(vm, recv, slot)) {
                 o->is_size = recv->o.slots == NULL;
-                *sp++ = FROM_INT(lk_seq_size(RAW_VEC(recv)));
+                *sp++ = FROM_INT(madi_seq_size(RAW_VEC(recv)));
                 NEXT;
             }
 
@@ -2819,7 +2830,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             recv = box(vm, &sp[-1]);
             if (o->is_size && o->view == recv->o.view && o->found_version == vm->lookup_version &&
                 recv->o.slots == NULL) {
-                sp[-1] = FROM_INT(lk_seq_size(RAW_VEC(recv)));
+                sp[-1] = FROM_INT(madi_seq_size(RAW_VEC(recv)));
                 NEXT;
             }
 
@@ -2830,7 +2841,8 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             v = read_slot(vm, recv, slot, o->is_recv);
 
-            if (IS_DIRECT(v) || !LK_OBJ_ISCALLABLE(OBJ(v)) || !LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_AUTOSEND)) {
+            if (IS_DIRECT(v) || !MADI_OBJ_ISCALLABLE(OBJ(v)) ||
+                !MADI_SLOT_CHECKOPTION(slot, MADI_SLOTOPTION_AUTOSEND)) {
                 sp[-1] = v;
                 NEXT;
             }
@@ -2839,7 +2851,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             if (is_size(vm, recv, slot)) {
                 o->is_size = recv->o.slots == NULL;
-                sp[-1] = FROM_INT(lk_seq_size(RAW_VEC(recv)));
+                sp[-1] = FROM_INT(madi_seq_size(RAW_VEC(recv)));
                 NEXT;
             }
 
@@ -2849,11 +2861,12 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         case OP_SPLAT:
             recv = box(vm, &sp[-1]);
             slot = find_slot(vm, o, recv, &owner);
-            slotv = slot != NULL ? lk_obj_get_value_from_slot(recv, slot) : NULL;
+            slotv = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : NULL;
 
-            if (slotv == NULL || !LK_OBJ_ISCFUNC(slotv) ||
-                LK_CFUNC(slotv)->cfunc.lk != (lk_cfunc_lk_t *)lk_list_flatten || LK_FUNC(slotv)->cf.bound != NULL ||
-                !lk_obj_has_data_of(recv, vm->t_list) || VEC_COUNT(RAW_VEC(recv)) > 1000)
+            if (slotv == NULL || !MADI_OBJ_ISCFUNC(slotv) ||
+                MADI_CFUNC(slotv)->cfunc.madi != (madi_cfunc_madi_t *)madi_list_flatten ||
+                MADI_FUNC(slotv)->cf.bound != NULL || !madi_obj_has_data_of(recv, vm->t_list) ||
+                VEC_COUNT(RAW_VEC(recv)) > 1000)
                 LEAVE(STATE_BEFORE);
 
             sp--;
@@ -2865,10 +2878,10 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
         case OP_LIST: {
             val_t *from = f->base + f->unit->reg_count + o->a;
-            lk_list_t *list = lk_list_new(vm);
+            madi_list_t *list = madi_list_new(vm);
 
             for (val_t *i = from; i < sp; i++)
-                vec_ptr_push(RAW_VEC(list), to_item(LK_OBJ(list), *i));
+                vec_ptr_push(RAW_VEC(list), to_item(MADI_OBJ(list), *i));
 
             sp = from;
             *sp++ = (val_t)list;
@@ -2919,7 +2932,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 o->found_version == vm->lookup_version) {
                 // What follows calls it
 
-            } else if ((o->kind != LK_BASIC_NONE && do_unboxed(vm, o, o->kind, sp[-2], sp[-1], &v)) ||
+            } else if ((o->kind != MADI_BASIC_NONE && do_unboxed(vm, o, o->kind, sp[-2], sp[-1], &v)) ||
                        do_plain(vm, o, &sp[-2], &sp[-1], false, &v)) {
                 sp--;
                 sp[-1] = v;
@@ -2955,7 +2968,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
         case OP_RECORD:
             slot = find_near(o, o->look, f->cur);
-            owner = LK_OBJ(f->cur);
+            owner = MADI_OBJ(f->cur);
 
             if (slot == NULL)
                 slot = find_far(o, o->look, f->cur, &owner);
@@ -2963,40 +2976,40 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             if (slot == NULL || vm->has_calls)
                 LEAVE(STATE_BEFORE);
 
-            slotv = lk_obj_get_value_from_slot(owner, slot);
+            slotv = madi_obj_get_value_from_slot(owner, slot);
 
             if ((o->maker->type != slotv || o->maker->version != vm->lookup_version) &&
-                !lk_maker_update(o->maker, slotv, LK_LFUNC(LK_INSTR(o->msg->next->v)->v)))
+                !madi_maker_update(o->maker, slotv, MADI_LFUNC(MADI_INSTR(o->msg->next->v)->v)))
                 LEAVE(STATE_BEFORE);
 
             *sp++ = (val_t)slotv;
             NEXT;
 
         case OP_GIVE: {
-            struct lk_maker *maker = f->unit->ops[o->b].maker;
+            struct madi_maker *maker = f->unit->ops[o->b].maker;
 
             // Something in the value can have changed it
             if (maker->type != OBJ(sp[-o->a - 2]) || maker->version != vm->lookup_version || vm->has_calls)
                 LEAVE(STATE_SENDING);
 
-            lk_obj_t *check = maker->slots->items[o->a].check;
+            madi_obj_t *check = maker->slots->items[o->a].check;
 
-            if (check != vm->t_obj && !is_direct_match(vm, sp[-1], check) && !lk_check_fits(box(vm, &sp[-1]), check))
+            if (check != vm->t_obj && !is_direct_match(vm, sp[-1], check) && !madi_check_fits(box(vm, &sp[-1]), check))
                 LEAVE(STATE_SENDING);
 
             NEXT;
         }
 
         case OP_MAKE: {
-            struct lk_maker *maker = f->unit->ops[o->b].maker;
-            lk_obj_t *record = lk_maker_make(maker);
+            struct madi_maker *maker = f->unit->ops[o->b].maker;
+            madi_obj_t *record = madi_maker_make(maker);
 
             sp -= o->a;
 
             for (int i = 0; i < o->a; i++)
                 record->o.slots->items[i].value.lkobj = to_slot(record, sp[i]);
 
-            lk_maker_finish(maker, record);
+            madi_maker_finish(maker, record);
             sp[-1] = (val_t)record;
             COLLECT;
             NEXT;
@@ -3015,7 +3028,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 if (r >= 0) {
                     slotv = box(vm, &regs[r]);
 
-                    if (!LK_OBJ_ISCALLABLE(slotv))
+                    if (!MADI_OBJ_ISCALLABLE(slotv))
                         LEAVE(STATE_SENDING);
 
                     goto call;
@@ -3029,9 +3042,9 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             if (slot == NULL)
                 LEAVE(STATE_SENDING);
 
-            slotv = lk_obj_get_value_from_slot(recv != NULL ? recv : owner, slot);
+            slotv = madi_obj_get_value_from_slot(recv != NULL ? recv : owner, slot);
 
-            if (!LK_OBJ_ISCALLABLE(slotv))
+            if (!MADI_OBJ_ISCALLABLE(slotv))
                 LEAVE(STATE_SENDING);
 
         // The arguments are on the stack, and before them what it's for. That's NULL for a name alone
@@ -3039,14 +3052,14 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             enum state slow = o->args >= 0 ? STATE_SENDING : STATE_BEFORE;
             val_t *args = sp - argc;
 
-            func = LK_FUNC(slotv);
+            func = MADI_FUNC(slotv);
 
-            if (argc == 0 && LK_OBJ_ISCFUNC(slotv) && func->cf.minargc == 0 && func->cf.bound == NULL) {
+            if (argc == 0 && MADI_OBJ_ISCFUNC(slotv) && func->cf.minargc == 0 && func->cf.bound == NULL) {
                 // There's nothing to check
 
-            } else if (!LK_OBJ_ISLFUNC(slotv) || argc < func->cf.minargc || argc > func->cf.maxargc ||
-                       !(LK_LFUNC(slotv)->any == 1 ||
-                         (LK_LFUNC(slotv)->any == 0 && takes_anything(vm, LK_LFUNC(slotv))))) {
+            } else if (!MADI_OBJ_ISLFUNC(slotv) || argc < func->cf.minargc || argc > func->cf.maxargc ||
+                       !(MADI_LFUNC(slotv)->any == 1 ||
+                         (MADI_LFUNC(slotv)->any == 0 && takes_anything(vm, MADI_LFUNC(slotv))))) {
                 if (was_picked(vm, o, slotv, args, argc)) {
                     func = o->picked.func;
 
@@ -3062,33 +3075,34 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                         LEAVE(slow);
 
                     if (!is_further && recv != NULL &&
-                        (recv->o.slots == NULL || (owner != recv && !LK_OBJ_ISSCOPE(recv))) && !LK_OBJ_OWNSVIEW(recv))
+                        (recv->o.slots == NULL || (owner != recv && !MADI_OBJ_ISSCOPE(recv))) &&
+                        !MADI_OBJ_OWNSVIEW(recv))
                         remember_pick(vm, o, slotv, func, args, argc);
                 }
             }
 
-            if (LK_OBJ_ISCFUNC(LK_OBJ(func))) {
-                lk_cfunc_t *cf = LK_CFUNC(func);
-                lk_obj_t *result = NULL;
+            if (MADI_OBJ_ISCFUNC(MADI_OBJ(func))) {
+                madi_cfunc_t *cf = MADI_CFUNC(func);
+                madi_obj_t *result = NULL;
 
-                if (recv == NULL || (cf->native != NULL && !lk_obj_has_data_of(recv, cf->native)) ||
-                    (cf->cc == LK_CFUNC_CC_LK && !cf->is_leaf &&
-                     !(cf->basic == LK_BASIC_DEFINE && !LK_OBJ_ISSCOPE(recv))) ||
+                if (recv == NULL || (cf->native != NULL && !madi_obj_has_data_of(recv, cf->native)) ||
+                    (cf->cc == MADI_CFUNC_CC_MADI && !cf->is_leaf &&
+                     !(cf->basic == MADI_BASIC_DEFINE && !MADI_OBJ_ISSCOPE(recv))) ||
                     argc > 5)
                     LEAVE(slow);
 
                 // Without making a number for where it is
-                if (argc == 2 && cf->cfunc.v2 == (lk_cfunc_v2_t *)lk_list_set_num_obj && IS_INT(args[0]) &&
+                if (argc == 2 && cf->cfunc.v2 == (madi_cfunc_v2_t *)madi_list_set_num_obj && IS_INT(args[0]) &&
                     TO_INT(args[0]) >= 0 && TO_INT(args[0]) <= VEC_COUNT(RAW_VEC(recv)) && is_changeable(vm, recv) &&
-                    lk_list_get_hold(recv) == NULL) {
-                    lk_obj_t *item = to_item(recv, args[1]);
+                    madi_list_get_hold(recv) == NULL) {
+                    madi_obj_t *item = to_item(recv, args[1]);
 
                     if (TO_INT(args[0]) == VEC_COUNT(RAW_VEC(recv)))
                         vec_ptr_push(RAW_VEC(recv), item);
                     else
                         vec_ptr_set(RAW_VEC(recv), (int)TO_INT(args[0]), item);
 
-                    sp = args - (o->msg->type == LK_INSTRTYPE_APPLYMSG);
+                    sp = args - (o->msg->type == MADI_INSTRTYPE_APPLYMSG);
                     *sp++ = (val_t)recv;
                     COLLECT;
                     NEXT;
@@ -3111,15 +3125,15 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
      : argc == 4 ? cf->cfunc.p##4(recv, A(0), A(1), A(2), A(3)) \
                  : cf->cfunc.p##5(recv, A(0), A(1), A(2), A(3), A(4)))
 
-                if (cf->cc == LK_CFUNC_CC_CRETURN) {
+                if (cf->cc == MADI_CFUNC_CC_CRETURN) {
                     result = CALL_WITH(r);
 
-                } else if (cf->cc == LK_CFUNC_CC_CVOID) {
+                } else if (cf->cc == MADI_CFUNC_CC_CVOID) {
                     CALL_WITH(v);
                     result = recv;
 
                 } else {
-                    lk_scope_t *local = args_scope, *sink = local->caller;
+                    madi_scope_t *local = args_scope, *sink = local->caller;
 
                     vec_clear(&local->stack);
 
@@ -3127,15 +3141,15 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                         vec_clear(&sink->stack);
 
                     for (int i = 0; i < argc; i++)
-                        lk_scope_stack_push(local, A(i));
+                        madi_scope_stack_push(local, A(i));
 
                     // Definitions know where they are in the code, for their comments
                     sink->current = o->args >= 0 ? o->msg->next : o->msg;
                     local->receiver = recv;
                     local->argc = argc;
                     local->is_bare = false;
-                    cf->cfunc.lk(recv, local);
-                    result = lk_scope_stack_peek(sink);
+                    cf->cfunc.madi(recv, local);
+                    result = madi_scope_stack_peek(sink);
 
                     // Nothing should stay because of these
                     vec_clear(&local->stack);
@@ -3148,41 +3162,41 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
                 if (x.left != NULL) {
                     home->args = args_scope;
-                    lk_scope_t *to = x.left->returnto;
+                    madi_scope_t *to = x.left->returnto;
 
-                    lk_scope_stack_push(to, result);
+                    madi_scope_stack_push(to, result);
                     return vm->currscope = to;
                 }
 
-                sp = args - (o->msg->type == LK_INSTRTYPE_APPLYMSG);
+                sp = args - (o->msg->type == MADI_INSTRTYPE_APPLYMSG);
                 *sp++ = result == NULL ? (val_t)vm->t_nil : (val_t)result;
                 COLLECT;
                 NEXT;
             }
 
             // Such as Function.new, which does nothing
-            if (!LK_OBJ_ISLFUNC(LK_OBJ(func)))
+            if (!MADI_OBJ_ISLFUNC(MADI_OBJ(func)))
                 LEAVE(slow);
 
-            lk_lfunc_t *code = LK_LFUNC(func);
+            madi_lfunc_t *code = MADI_LFUNC(func);
 
             if (code->first == NULL) {
                 if (recv == NULL || code->cf.rest != NULL || code->cf.result != NULL ||
                     !set_fields(vm, code, recv, args))
                     LEAVE(slow);
 
-                sp = args - (o->msg->type == LK_INSTRTYPE_APPLYMSG);
+                sp = args - (o->msg->type == MADI_INSTRTYPE_APPLYMSG);
                 *sp++ = (val_t)vm->t_nil;
                 NEXT;
             }
 
-            struct lk_unit *u = code->first->unit;
+            struct madi_unit *u = code->first->unit;
 
             if (u == NULL)
                 u = code->first->unit = make_unit(vm, code->scope, code->first, code, false, false);
 
             if (u->is_push && argc == 1 && push_at_once(vm, code, u, recv, args)) {
-                sp = args - (o->msg->type == LK_INSTRTYPE_APPLYMSG);
+                sp = args - (o->msg->type == MADI_INSTRTYPE_APPLYMSG);
                 *sp++ = (val_t)recv;
                 COLLECT;
                 NEXT;
@@ -3199,34 +3213,34 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             struct frame *g = f + 1;
 
             g->unit = u;
-            g->ret = args - (o->msg->type == LK_INSTRTYPE_APPLYMSG);
+            g->ret = args - (o->msg->type == MADI_INSTRTYPE_APPLYMSG);
             g->base = args;
             g->func = slotv;
             g->code = code;
             g->msg = o->msg;
             g->recv = recv;
             g->argc = argc;
-            g->self = recv == NULL || LK_OBJ_ISSCOPE(recv) ? code->scope->self : recv;
+            g->self = recv == NULL || MADI_OBJ_ISSCOPE(recv) ? code->scope->self : recv;
             g->near = f->near;
 
             if (u->has_scope) {
-                lk_scope_t *s;
+                madi_scope_t *s;
 
                 vm->currscope = f->near;
-                s = lk_scope_new(vm);
+                s = madi_scope_new(vm);
 
                 for (int i = 0; i < argc; i++)
-                    lk_scope_stack_push(s, box(vm, &args[i]));
+                    madi_scope_stack_push(s, box(vm, &args[i]));
 
                 s->argc = argc;
                 s->func = slotv;
-                s->receiver = recv != NULL ? recv : LK_OBJ(f->near);
+                s->receiver = recv != NULL ? recv : MADI_OBJ(f->near);
                 s->is_bare = recv == NULL;
                 x.recv = recv;
                 x.func = slotv;
                 x.argc = argc;
                 SYNC(STATE_CALLED);
-                lk_func_bind_args(func, s, s->receiver);
+                madi_func_bind_args(func, s, s->receiver);
 
                 if (x.left != NULL)
                     BUG("left while binding");
@@ -3235,7 +3249,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 s->promise = f->promise;
                 s->origin = f->origin;
                 s->is_condition = f->is_condition;
-                lk_scope_enter(s, code->scope, func);
+                madi_scope_enter(s, code->scope, func);
                 s->parent = code->scope;
                 s->world = code->scope->world;
                 s->self = g->self;
@@ -3262,12 +3276,12 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 int sigc = u->param_count;
 
                 if (code->cf.rest != NULL) {
-                    lk_list_t *rest = lk_list_new(vm);
+                    madi_list_t *rest = madi_list_new(vm);
 
                     sigc--;
 
                     for (int i = sigc; i < argc; i++)
-                        vec_ptr_push(RAW_VEC(rest), to_item(LK_OBJ(rest), args[i]));
+                        vec_ptr_push(RAW_VEC(rest), to_item(MADI_OBJ(rest), args[i]));
 
                     args[sigc++] = (val_t)rest;
                 }
@@ -3289,11 +3303,11 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         case OP_RETURN:
             slot = find_variable(f->cur, o->look, &owner);
 
-            if (slot == NULL || !lk_scope_is_return(lk_obj_get_value_from_slot(owner, slot)) || f->func == NULL ||
+            if (slot == NULL || !madi_scope_is_return(madi_obj_get_value_from_slot(owner, slot)) || f->func == NULL ||
                 is_in_field(f, o))
                 LEAVE(STATE_SENDING);
 
-            if (!CHKOPT(LK_FUNC(f->func)->cf.opts, LK_FUNCOASSIGNED)) {
+            if (!CHKOPT(MADI_FUNC(f->func)->cf.opts, MADI_FUNCOASSIGNED)) {
                 v = o->a == 0 ? (val_t)vm->t_nil : sp[-1];
 
                 struct frame *home = find_home_frame(vm, x.frames, f, &v);
@@ -3323,7 +3337,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             if (f == x.frames) {
             end_entry:
                 box(vm, &sp[-1]);
-                lk_scope_stack_push(entry, OBJ(sp[-1]));
+                madi_scope_stack_push(entry, OBJ(sp[-1]));
                 entry->next = NULL;
                 vm->exec = NULL;
                 vm->exec_home->is_before = false;
@@ -3331,9 +3345,9 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             }
 
             if (f->code->cf.result != NULL) {
-                lk_obj_t *check = f->code->cf.result;
+                madi_obj_t *check = f->code->cf.result;
 
-                if (LK_OBJ_ISLIMIT(check) || !lk_func_is_match(box(vm, &sp[-1]), check)) {
+                if (MADI_OBJ_ISLIMIT(check) || !madi_func_is_match(box(vm, &sp[-1]), check)) {
                     if (o->code == OP_RETURN) {
                         if (o->a == 0)
                             sp--;
@@ -3349,7 +3363,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
         end_frame:
             if (f->scope != NULL)
-                lk_scope_finish(f->scope);
+                madi_scope_finish(f->scope);
 
             sp = f->ret;
             *sp++ = v;
@@ -3362,7 +3376,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         case OP_DEFREG:
             v = sp[-1];
 
-            if (regs[o->a] != 0 || (!IS_DIRECT(v) && LK_OBJ_ISFUNC(OBJ(v))))
+            if (regs[o->a] != 0 || (!IS_DIRECT(v) && MADI_OBJ_ISFUNC(OBJ(v))))
                 LEAVE(STATE_SENDING);
 
             if (vec_str_get(VEC(o->name->v), -1) == '?' && v != (val_t)vm->t_true && v != (val_t)vm->t_false)
@@ -3402,7 +3416,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 goto set_name;
             }
 
-            lk_obj_t *check = vm->t_obj;
+            madi_obj_t *check = vm->t_obj;
             int param = f->unit->regs[r].param;
 
             if (vec_str_get(VEC(o->name->v), -1) == '?')
@@ -3410,15 +3424,15 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             else if (param >= 0)
                 check = f->code->cf.sigs != NULL && param < VEC_COUNT(f->code->cf.sigs)
-                            ? lk_sig_get_check(VEC_ATPTR(f->code->cf.sigs, param))
+                            ? madi_sig_get_check(VEC_ATPTR(f->code->cf.sigs, param))
                             : f->code->cf.rest->check;
 
-            if (!IS_DIRECT(v) && LK_OBJ_ISFUNC(OBJ(v)))
+            if (!IS_DIRECT(v) && MADI_OBJ_ISFUNC(OBJ(v)))
                 LEAVE(STATE_SENDING);
 
             if (check != NULL && check != vm->t_obj && !is_direct_match(vm, v, check) &&
                 !(check == vm->t_answer && is_answer(vm, v)) &&
-                (LK_OBJ_ISLIMIT(check) || !lk_check_fits(box(vm, &v), check)))
+                (MADI_OBJ_ISLIMIT(check) || !madi_check_fits(box(vm, &v), check)))
                 LEAVE(STATE_SENDING);
 
             regs[r] = v;
@@ -3432,7 +3446,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
         case OP_SETNAME:
         set_name:
-            if (o->name != NULL && o->look->name_kind == LK_NAMEKIND_ASSIGN && sp[-1] != (val_t)vm->t_nil) {
+            if (o->name != NULL && o->look->name_kind == MADI_NAMEKIND_ASSIGN && sp[-1] != (val_t)vm->t_nil) {
                 if (!KNOWN(o)) {
                     if (!is_setting_variable(f->cur, o->look))
                         LEAVE(STATE_SENDING);
@@ -3474,10 +3488,10 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         update_name: {
             if (o->code == OP_UPDFIELD) {
                 owner = f->self != NULL ? f->self : vm->t_nil;
-                slot = lk_obj_getslot(owner, o->name->v);
+                slot = madi_obj_getslot(owner, o->name->v);
             } else {
                 slot = find_near(o, o->name, f->cur);
-                owner = LK_OBJ(f->cur);
+                owner = MADI_OBJ(f->cur);
 
                 if (slot == NULL)
                     slot = find_far(o, o->name, f->cur, &owner);
@@ -3492,9 +3506,9 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         }
 
         case OP_LOGIC: {
-            struct lk_slot *question;
-            lk_obj_t *left = IS_DIRECT(sp[-1]) ? box(vm, &sp[-1]) : OBJ(sp[-1]);
-            enum lk_decision decision;
+            struct madi_slot *question;
+            madi_obj_t *left = IS_DIRECT(sp[-1]) ? box(vm, &sp[-1]) : OBJ(sp[-1]);
+            enum madi_decision decision;
 
             if (left == vm->t_true || left == vm->t_false) {
                 bool is_true = left == vm->t_true;
@@ -3507,19 +3521,19 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                     o->version = vm->lookup_version;
                 }
 
-                decision = (enum lk_decision)(o->decisions[is_true] - 1);
+                decision = (enum madi_decision)(o->decisions[is_true] - 1);
 
             } else {
                 decision = decide(vm, o->look, left, &question);
             }
 
-            if (decision == LK_DECISION_LEFT) {
+            if (decision == MADI_DECISION_LEFT) {
                 sp[-1] = (val_t)get_left(vm, o->look, left);
                 o = f->unit->ops + o->target[0];
                 continue;
             }
 
-            if (decision != LK_DECISION_RIGHT)
+            if (decision != MADI_DECISION_RIGHT)
                 LEAVE(STATE_BEFORE);
 
             sp--;
@@ -3527,7 +3541,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         }
 
         case OP_RELAY: {
-            lk_instr_t *apply = o->msg->next;
+            madi_instr_t *apply = o->msg->next;
             is_true = sp[-1] == (val_t)vm->t_true;
 
             if (KNOWN(o)) {
@@ -3535,7 +3549,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             } else {
                 slot = find_variable(f->cur, o->look, &owner);
-                slotv = slot != NULL ? lk_obj_get_value_from_slot(owner, slot) : NULL;
+                slotv = slot != NULL ? madi_obj_get_value_from_slot(owner, slot) : NULL;
             }
 
             if (slotv == NULL || !(is_true || sp[-1] == (val_t)vm->t_false))
@@ -3543,19 +3557,19 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             if (apply->relay.version != vm->lookup_version || apply->relay.slotv != slotv ||
                 apply->relay.funcs[is_true] == NULL) {
-                lk_scope_t *args = args_scope;
+                madi_scope_t *args = args_scope;
 
                 vec_clear(&args->stack);
-                lk_scope_stack_push(args, OBJ(sp[-1]));
+                madi_scope_stack_push(args, OBJ(sp[-1]));
 
-                for (lk_instr_t *i = LK_INSTR(apply->v); i != NULL; i = i->next) {
-                    if (i->type == LK_INSTRTYPE_FUNC)
-                        lk_scope_stack_push(args, i->v);
+                for (madi_instr_t *i = MADI_INSTR(apply->v); i != NULL; i = i->next) {
+                    if (i->type == MADI_INSTRTYPE_FUNC)
+                        madi_scope_stack_push(args, i->v);
                 }
 
                 apply->has_blocks = true;
-                args->first = LK_INSTR(apply->v);
-                args->has_words = CHKOPT(apply->opts, LK_INSTROHASWORDS);
+                args->first = MADI_INSTR(apply->v);
+                args->has_words = CHKOPT(apply->opts, MADI_INSTROHASWORDS);
                 func = find_relay(vm, args, apply, slotv);
                 args->has_words = false;
 
@@ -3568,9 +3582,9 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             o->version = vm->lookup_version;
 
-            relay = LK_LFUNC(apply->relay.funcs[is_true]);
+            relay = MADI_LFUNC(apply->relay.funcs[is_true]);
 
-            if (relay->relay == LK_RELAY_EMPTY) {
+            if (relay->relay == MADI_RELAY_EMPTY) {
                 sp[-1] = (val_t)vm->t_nil;
                 o = f->unit->ops + o->b;
                 continue;
@@ -3595,7 +3609,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             if (block->has_scope) {
                 vm->currscope = f->cur;
-                f->cur = f->near = lk_scope_new(vm);
+                f->cur = f->near = madi_scope_new(vm);
                 f->cur->func = NULL;
             }
 
@@ -3619,7 +3633,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             relay = o->choice[is_true].func;
             slotv = o->choice[is_true].slotv;
 
-            if (relay->relay == LK_RELAY_EMPTY) {
+            if (relay->relay == MADI_RELAY_EMPTY) {
                 sp[-1] = (val_t)vm->t_nil;
                 o = f->unit->ops + o->b;
                 continue;
@@ -3633,10 +3647,10 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             struct op *relay = f->unit->ops + o->a;
 
             if (f->unit->ctxs[o->ctx].has_scope) {
-                lk_scope_t *b = f->cur;
+                madi_scope_t *b = f->cur;
 
                 f->cur = f->near = b->parent;
-                lk_scope_finish(b);
+                madi_scope_finish(b);
             }
 
             if (relay->is_retrying) {
@@ -3659,9 +3673,9 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 }
 
 // Starts at a statement if it ran before. Returns the scope that goes on, or NULL
-static inline lk_scope_t *enter_exec(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *instr) {
-    if ((instr->prev != NULL && !CHKOPT(instr->prev->opts, LK_INSTROEND)) || vm->has_calls || vm->gc->holds != 0 ||
-        vm->call_limit != 0 || vm->object_limit != 0 || instr->type == LK_INSTRTYPE_MORE)
+static inline madi_scope_t *enter_exec(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *instr) {
+    if ((instr->prev != NULL && !CHKOPT(instr->prev->opts, MADI_INSTROEND)) || vm->has_calls || vm->gc->holds != 0 ||
+        vm->call_limit != 0 || vm->object_limit != 0 || instr->type == MADI_INSTRTYPE_MORE)
         return NULL;
 
     if (instr->runs < vm->exec_home->needed) {
@@ -3669,13 +3683,13 @@ static inline lk_scope_t *enter_exec(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *
         return NULL;
     }
 
-    if (self->scope != self || self->asked != NULL || self->type != LK_SCOPETYPE_RETURN || self->is_rescue ||
+    if (self->scope != self || self->asked != NULL || self->type != MADI_SCOPETYPE_RETURN || self->is_rescue ||
         self->has_started || self->first == NULL)
         return NULL;
 
     bool is_single = self->func == NULL;
-    lk_instr_t *first = is_single ? instr : self->first;
-    struct lk_unit *u = first->unit_real;
+    madi_instr_t *first = is_single ? instr : self->first;
+    struct madi_unit *u = first->unit_real;
 
     if (u == NULL)
         u = first->unit_real = make_unit(vm, self, first, NULL, true, is_single);
@@ -3687,7 +3701,7 @@ static inline lk_scope_t *enter_exec(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *
         if (u->ops[u->starts[i].op].code == OP_LEAVE)
             return NULL;
 
-        lk_scope_bind(self);
+        madi_scope_bind(self);
         return exec(vm, self, u, u->starts[i].op);
     }
 

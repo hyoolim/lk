@@ -1,52 +1,53 @@
-#ifndef LK_TASK_H
-#define LK_TASK_H
+#ifndef MADI_TASK_H
+#define MADI_TASK_H
 #include "vm.h"
 
 // A call that was started with ~, or something else to wait for, such as a timer
-typedef struct lk_task lk_task_t;
-struct lk_task {
-    struct lk_common o;
-    enum { LK_TASK_PENDING, LK_TASK_DONE, LK_TASK_FAILED, LK_TASK_CANCELLED } state;
-    lk_scope_t *scope;    // Where it goes on, or NULL if it isn't a call
-    lk_scope_t *args;     // For a message that waits for what it's sent to, or to be sent again
-    lk_scope_t *errscope; // Where the error came from
-    lk_scope_t *owner;    // The function that started it, which doesn't end before this does
-    lk_task_t *waits_for;
-    lk_obj_t *value;        // Or the error
-    lk_obj_t *check;        // What a variable can have, for a call that waits for its value, or NULL
-    lk_str_t *name;         // Of that variable
-    struct lk_rescue *loop; // With C code in the middle of it, only this loop can go on with it
-    lk_obj_t *group;        // The session that runs it step by step, or NULL
+typedef struct madi_task madi_task_t;
+struct madi_task {
+    struct madi_common o;
+    enum { MADI_TASK_PENDING, MADI_TASK_DONE, MADI_TASK_FAILED, MADI_TASK_CANCELLED } state;
+    madi_scope_t *scope;    // Where it goes on, or NULL if it isn't a call
+    madi_scope_t *args;     // For a message that waits for what it's sent to, or to be sent again
+    madi_scope_t *errscope; // Where the error came from
+    madi_scope_t *owner;    // The function that started it, which doesn't end before this does
+    madi_task_t *waits_for;
+    madi_obj_t *value;        // Or the error
+    madi_obj_t *check;        // What a variable can have, for a call that waits for its value, or NULL
+    madi_str_t *name;         // Of that variable
+    struct madi_rescue *loop; // With C code in the middle of it, only this loop can go on with it
+    madi_obj_t *group;        // The session that runs it step by step, or NULL
     double due;
     bool is_timer;
     bool is_main;    // The code that a loop is for, not started with ~
     bool is_ending;  // Waits for the calls that it started
     bool is_awaited; // Others may wait for it
 };
-#define LK_TASK(v) ((lk_task_t *)(v))
-#define LK_OBJ_ISTASK(v) (LK_OBJ(v)->o.view->type == LK_VM(LK_OBJ(v))->t_task)
+#define MADI_TASK(v) ((madi_task_t *)(v))
+#define MADI_OBJ_ISTASK(v) (MADI_OBJ(v)->o.view->type == MADI_VM(MADI_OBJ(v))->t_task)
 
-void lk_task_type_init(lk_vm_t *vm);
-void lk_task_lib_init(lk_vm_t *vm);
-void lk_task_mark_all(lk_vm_t *vm, void (*mark)(lk_obj_t *));
-void lk_task_mark_started(lk_scope_t *owner, void (*mark)(lk_obj_t *));
-void lk_task_forget_unmarked(lk_vm_t *vm);
-lk_task_t *lk_task_new_timer(lk_vm_t *vm, double seconds);
-lk_task_t *lk_task_new_done(lk_vm_t *vm, lk_obj_t *value);
-lk_scope_t *lk_task_start(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args);
-lk_obj_t *lk_task_to_func(lk_vm_t *vm, lk_task_t *t);
-lk_task_t *lk_task_of(lk_obj_t *v);
-void lk_task_see(lk_vm_t *vm, lk_task_t *t);
-lk_obj_t *lk_task_get_value(lk_obj_t *v);
-lk_task_t *lk_task_find_inside(lk_obj_t *v);
-lk_scope_t *lk_task_next(lk_vm_t *vm);
-lk_scope_t *lk_task_pause(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_task_t *on);
-lk_scope_t *lk_task_pause_read(lk_vm_t *vm, lk_scope_t *self, lk_obj_t *check, lk_str_t *name, lk_task_t *on);
-lk_scope_t *lk_task_end(lk_vm_t *vm, lk_scope_t *ended);
-lk_scope_t *lk_task_fail(lk_vm_t *vm);
-lk_scope_t *lk_task_wait_for_started(lk_vm_t *vm, lk_scope_t *ended);
+void madi_task_type_init(madi_vm_t *vm);
+void madi_task_lib_init(madi_vm_t *vm);
+void madi_task_mark_all(madi_vm_t *vm, void (*mark)(madi_obj_t *));
+void madi_task_mark_started(madi_scope_t *owner, void (*mark)(madi_obj_t *));
+void madi_task_forget_unmarked(madi_vm_t *vm);
+madi_task_t *madi_task_new_timer(madi_vm_t *vm, double seconds);
+madi_task_t *madi_task_new_done(madi_vm_t *vm, madi_obj_t *value);
+madi_scope_t *madi_task_start(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args);
+madi_obj_t *madi_task_to_func(madi_vm_t *vm, madi_task_t *t);
+madi_task_t *madi_task_of(madi_obj_t *v);
+void madi_task_see(madi_vm_t *vm, madi_task_t *t);
+madi_obj_t *madi_task_get_value(madi_obj_t *v);
+madi_task_t *madi_task_find_inside(madi_obj_t *v);
+madi_scope_t *madi_task_next(madi_vm_t *vm);
+madi_scope_t *madi_task_pause(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_task_t *on);
+madi_scope_t *
+madi_task_pause_read(madi_vm_t *vm, madi_scope_t *self, madi_obj_t *check, madi_str_t *name, madi_task_t *on);
+madi_scope_t *madi_task_end(madi_vm_t *vm, madi_scope_t *ended);
+madi_scope_t *madi_task_fail(madi_vm_t *vm);
+madi_scope_t *madi_task_wait_for_started(madi_vm_t *vm, madi_scope_t *ended);
 // The loop ends, and what was running before it goes on
-void lk_task_leave(lk_vm_t *vm);
-void lk_task_cancel_started(lk_vm_t *vm, lk_scope_t *scope);
-lk_scope_t *lk_vm_send_again(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args);
+void madi_task_leave(madi_vm_t *vm);
+void madi_task_cancel_started(madi_vm_t *vm, madi_scope_t *scope);
+madi_scope_t *madi_vm_send_again(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args);
 #endif

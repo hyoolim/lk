@@ -2,138 +2,139 @@
 #include <math.h>
 
 // ext map - types
-static void alloc_num(lk_obj_t *self, lk_obj_t *parent) {
-    LK_NUMBER(self)->data = LK_NUMBER(parent)->data;
+static void alloc_num(madi_obj_t *self, madi_obj_t *parent) {
+    MADI_NUMBER(self)->data = MADI_NUMBER(parent)->data;
 }
 
-void lk_num_type_init(lk_vm_t *vm) {
-    vm->t_num = lk_obj_alloc_type(vm->t_obj, sizeof(lk_num_t));
-    LK_NUMBER(vm->t_num)->data = num_from_int(0);
-    lk_obj_set_alloc_func(vm->t_num, alloc_num);
-    vm->t_int = lk_obj_alloc_type(vm->t_num, sizeof(lk_num_t));
-    vm->t_float = lk_obj_alloc_type(vm->t_num, sizeof(lk_num_t));
-    LK_NUMBER(vm->t_float)->data = num_from_double(0.0);
+void madi_num_type_init(madi_vm_t *vm) {
+    vm->t_num = madi_obj_alloc_type(vm->t_obj, sizeof(madi_num_t));
+    MADI_NUMBER(vm->t_num)->data = num_from_int(0);
+    madi_obj_set_alloc_func(vm->t_num, alloc_num);
+    vm->t_int = madi_obj_alloc_type(vm->t_num, sizeof(madi_num_t));
+    vm->t_float = madi_obj_alloc_type(vm->t_num, sizeof(madi_num_t));
+    MADI_NUMBER(vm->t_float)->data = num_from_double(0.0);
 }
 
 // new
-lk_num_t *lk_num_new(lk_vm_t *vm, num_t num) {
-    // Same as lk_obj_alloc, but these are made all the time
-    lk_num_t *self = mem_alloc(sizeof(lk_num_t));
+madi_num_t *madi_num_new(madi_vm_t *vm, num_t num) {
+    // Same as madi_obj_alloc, but these are made all the time
+    madi_num_t *self = mem_alloc(sizeof(madi_num_t));
 
     self->o.vm = vm;
     self->o.view = (num.type == NUM_TYPE_INT ? vm->t_int : vm->t_float)->o.view;
     self->data = num;
-    lk_gc_add(vm->gc, LK_OBJ(self));
+    madi_gc_add(vm->gc, MADI_OBJ(self));
     return self;
 }
 
-lk_num_t *lk_num_new_from_int(lk_vm_t *vm, int64_t i) {
-    lk_num_t *self = mem_alloc(sizeof(lk_num_t));
+madi_num_t *madi_num_new_from_int(madi_vm_t *vm, int64_t i) {
+    madi_num_t *self = mem_alloc(sizeof(madi_num_t));
 
     self->o.vm = vm;
     self->o.view = vm->t_int->o.view;
     self->data.type = NUM_TYPE_INT;
     self->data.i = i;
-    lk_gc_add(vm->gc, LK_OBJ(self));
+    madi_gc_add(vm->gc, MADI_OBJ(self));
     return self;
 }
 
 // For a slot or an item that has only the number or character
-lk_obj_t *lk_obj_new_from_direct(lk_obj_t *owner, lk_obj_t *v) {
-    lk_vm_t *vm = LK_VM(owner);
-    lk_obj_t *result = IS_INT(v) ? LK_OBJ(lk_num_new_from_int(vm, TO_INT(v))) : LK_OBJ(lk_char_new(vm, TO_CHAR(v)));
+madi_obj_t *madi_obj_new_from_direct(madi_obj_t *owner, madi_obj_t *v) {
+    madi_vm_t *vm = MADI_VM(owner);
+    madi_obj_t *result =
+        IS_INT(v) ? MADI_OBJ(madi_num_new_from_int(vm, TO_INT(v))) : MADI_OBJ(madi_char_new(vm, TO_CHAR(v)));
 
     result->o.mark.isref = true;
     return result;
 }
 
-lk_num_t *lk_num_new_from_double(lk_vm_t *vm, double d) {
-    return lk_num_new(vm, num_from_double(d));
+madi_num_t *madi_num_new_from_double(madi_vm_t *vm, double d) {
+    return madi_num_new(vm, num_from_double(d));
 }
 
 // NULL if it's not a number
-lk_num_t *lk_num_new_from_str(lk_str_t *str) {
-    lk_vm_t *vm = LK_VM(str);
+madi_num_t *madi_num_new_from_str(madi_str_t *str) {
+    madi_vm_t *vm = MADI_VM(str);
     num_t num;
 
     switch (num_new(VEC(str), &num)) {
     case NUM_TYPE_INVALID:
         return NULL;
     case NUM_TYPE_TOO_BIG:
-        lk_vm_raise_cstr(vm, "%s is too big for a number", str);
+        madi_vm_raise_cstr(vm, "%s is too big for a number", str);
     default:
-        return lk_num_new(vm, num);
+        return madi_num_new(vm, num);
     }
 }
 
 // info
-static lk_str_t *to_str(lk_num_t *self) {
+static madi_str_t *to_str(madi_num_t *self) {
     char cstr[NUM_CSTR_SIZE];
 
     num_to_cstr(self->data, cstr);
-    return lk_str_new_from_cstr(LK_VM(self), cstr);
+    return madi_str_new_from_cstr(MADI_VM(self), cstr);
 }
 
 // For positions, sizes and counts
-int lk_num_to_index(lk_num_t *self) {
+int madi_num_to_index(madi_num_t *self) {
     if (self->data.type != NUM_TYPE_INT)
-        lk_vm_raise_cstr(
-            LK_VM(self), "Expected an Integer but got %s, use // to divide into whole numbers", to_str(self));
+        madi_vm_raise_cstr(
+            MADI_VM(self), "Expected an Integer but got %s, use // to divide into whole numbers", to_str(self));
 
     if (self->data.i < INT_MIN || self->data.i > INT_MAX)
-        lk_vm_raise_cstr(LK_VM(self), "%s is too big for a position or a count", to_str(self));
+        madi_vm_raise_cstr(MADI_VM(self), "%s is too big for a position or a count", to_str(self));
 
     return (int)self->data.i;
 }
 
 // ext map - funcs
-#define NUM(v) (LK_NUMBER(v)->data)
+#define NUM(v) (MADI_NUMBER(v)->data)
 
-static num_t calc(bool (*math)(num_t, num_t, num_t *), lk_obj_t *self, lk_obj_t *other) {
+static num_t calc(bool (*math)(num_t, num_t, num_t *), madi_obj_t *self, madi_obj_t *other) {
     num_t res;
 
     if (!math(NUM(self), NUM(other), &res))
-        lk_vm_raise_cstr(VM, "Result is too big for an Integer");
+        madi_vm_raise_cstr(VM, "Result is too big for an Integer");
 
     return res;
 }
 
-static num_t calc_divide(bool (*math)(num_t, num_t, num_t *), lk_obj_t *self, lk_obj_t *other) {
+static num_t calc_divide(bool (*math)(num_t, num_t, num_t *), madi_obj_t *self, madi_obj_t *other) {
     if (num_to_double(NUM(other)) == 0)
-        lk_vm_raise_cstr(VM, "Cannot divide by zero");
+        madi_vm_raise_cstr(VM, "Cannot divide by zero");
 
     return calc(math, self, other);
 }
 
 // Numbers can be shared by many slots, so make a new one instead of changing it for all of them
-static lk_obj_t *replace_num(lk_obj_t *self, lk_scope_t *local, num_t num) {
-    lk_obj_t *type = self->o.view->type, *new;
+static madi_obj_t *replace_num(madi_obj_t *self, madi_scope_t *local, num_t num) {
+    madi_obj_t *type = self->o.view->type, *new;
 
     if (type == VM->t_int || type == VM->t_float)
-        new = LK_OBJ(lk_num_new(VM, num));
+        new = MADI_OBJ(madi_num_new(VM, num));
 
     // Number itself has no value, and a copy of it has no place for one
     else if (self == VM->t_num)
-        lk_vm_raise_cstr(VM, "Cannot assign to readonly slot Number");
+        madi_vm_raise_cstr(VM, "Cannot assign to readonly slot Number");
 
     else {
         // Something like Meters := Number.new stays what it is
-        new = lk_obj_clone(self);
+        new = madi_obj_clone(self);
         NUM(new) = num;
     }
 
-    if (!lk_scope_replace_last_read(local->caller, new))
-        lk_vm_raise_cstr(VM, "Cannot change a value that isn't in a variable, a field, a list or a map");
+    if (!madi_scope_replace_last_read(local->caller, new))
+        madi_vm_raise_cstr(VM, "Cannot change a value that isn't in a variable, a field, a list or a map");
 
     return new;
 }
 
 #define DEFINE_MATH(name, calc, math) \
-    static void name##_num_num(lk_obj_t *self, lk_scope_t *local) { \
-        RETURN(lk_num_new(VM, calc(math, self, ARG(0)))); \
+    static void name##_num_num(madi_obj_t *self, madi_scope_t *local) { \
+        RETURN(madi_num_new(VM, calc(math, self, ARG(0)))); \
     } \
 \
-    static void name##B_num_num(lk_obj_t *self, lk_scope_t *local) { \
+    static void name##B_num_num(madi_obj_t *self, madi_scope_t *local) { \
         RETURN(replace_num(self, local, calc(math, self, ARG(0)))); \
     }
 
@@ -145,15 +146,15 @@ DEFINE_MATH(floorDivide, calc_divide, num_floor_divide)
 DEFINE_MATH(mod, calc_divide, num_mod)
 
 // Not a number for something like the square root of -1, and infinite for the logarithm of 0
-static lk_num_t *check_result(lk_obj_t *self, const char *name, double res) {
+static madi_num_t *check_result(madi_obj_t *self, const char *name, double res) {
     if (isnan(res) || (isinf(res) && isfinite(CNUMBER(self))))
-        lk_vm_raise_cstr(VM, "There is no %s of %s", lk_str_new_from_cstr(VM, name), to_str(LK_NUMBER(self)));
+        madi_vm_raise_cstr(VM, "There is no %s of %s", madi_str_new_from_cstr(VM, name), to_str(MADI_NUMBER(self)));
 
-    return lk_num_new_from_double(VM, res);
+    return madi_num_new_from_double(VM, res);
 }
 
 #define DEFINE_FUNC(name, func, text) \
-    static void name##_num(lk_obj_t *self, lk_scope_t *local) { \
+    static void name##_num(madi_obj_t *self, madi_scope_t *local) { \
         RETURN(check_result(self, text, func(CNUMBER(self)))); \
     }
 
@@ -167,123 +168,123 @@ DEFINE_FUNC(asin, asin, "arcsine")
 DEFINE_FUNC(acos, acos, "arccosine")
 DEFINE_FUNC(atan, atan, "arctangent")
 
-static void atan2_num_num(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new_from_double(VM, atan2(CNUMBER(self), CNUMBER(ARG(0)))));
+static void atan2_num_num(madi_obj_t *self, madi_scope_t *local) {
+    RETURN(madi_num_new_from_double(VM, atan2(CNUMBER(self), CNUMBER(ARG(0)))));
 }
 
 // Exact for whole numbers, unless the exponent is negative
-static void power_num_num(lk_obj_t *self, lk_scope_t *local) {
+static void power_num_num(madi_obj_t *self, madi_scope_t *local) {
     num_t base = NUM(self), exponent = NUM(ARG(0)), res = num_from_int(1);
 
     if (num_to_double(base) == 0 && num_to_double(exponent) < 0)
-        lk_vm_raise_cstr(VM, "Cannot divide by zero");
+        madi_vm_raise_cstr(VM, "Cannot divide by zero");
 
     if (base.type != NUM_TYPE_INT || exponent.type != NUM_TYPE_INT || exponent.i < 0) {
         double power = pow(num_to_double(base), num_to_double(exponent));
 
         if (isnan(power))
-            lk_vm_raise_cstr(VM, "There is no %s ** %s", to_str(LK_NUMBER(self)), to_str(LK_NUMBER(ARG(0))));
+            madi_vm_raise_cstr(VM, "There is no %s ** %s", to_str(MADI_NUMBER(self)), to_str(MADI_NUMBER(ARG(0))));
 
-        RETURN(lk_num_new_from_double(VM, power));
+        RETURN(madi_num_new_from_double(VM, power));
     }
 
     for (int64_t left = exponent.i; left > 0; left /= 2) {
         if ((left % 2 == 1 && !num_multiply(res, base, &res)) || (left > 1 && !num_multiply(base, base, &base)))
-            lk_vm_raise_cstr(VM, "Result is too big for an Integer");
+            madi_vm_raise_cstr(VM, "Result is too big for an Integer");
     }
 
-    RETURN(lk_num_new(VM, res));
+    RETURN(madi_num_new(VM, res));
 }
 
-static void negate_num(lk_obj_t *self, lk_scope_t *local) {
+static void negate_num(madi_obj_t *self, madi_scope_t *local) {
     num_t num = NUM(self);
 
     if (num.type == NUM_TYPE_DOUBLE)
         num.d = -num.d;
 
     else if (!num_subtract(num_from_int(0), num, &num))
-        lk_vm_raise_cstr(VM, "Result is too big for an Integer");
+        madi_vm_raise_cstr(VM, "Result is too big for an Integer");
 
-    RETURN(lk_num_new(VM, num));
+    RETURN(madi_num_new(VM, num));
 }
 
-static void abs_num(lk_obj_t *self, lk_scope_t *local) {
+static void abs_num(madi_obj_t *self, madi_scope_t *local) {
     num_t num = NUM(self);
 
     if (num.type == NUM_TYPE_DOUBLE)
-        RETURN(lk_num_new_from_double(VM, fabs(num.d)));
+        RETURN(madi_num_new_from_double(VM, fabs(num.d)));
 
     if (num.i < 0)
         negate_num(self, local);
     else
-        RETURN(lk_num_new(VM, num));
+        RETURN(madi_num_new(VM, num));
 }
 
-static num_t to_int(double (*to_whole)(double), lk_obj_t *self) {
+static num_t to_int(double (*to_whole)(double), madi_obj_t *self) {
     num_t num = NUM(self);
 
     if (num.type == NUM_TYPE_DOUBLE && !num_to_int(to_whole(num.d), &num))
-        lk_vm_raise_cstr(VM, "%s is too big for an Integer", to_str(LK_NUMBER(self)));
+        madi_vm_raise_cstr(VM, "%s is too big for an Integer", to_str(MADI_NUMBER(self)));
 
     return num;
 }
 
-static void ceil_num(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new(VM, to_int(ceil, self)));
+static void ceil_num(madi_obj_t *self, madi_scope_t *local) {
+    RETURN(madi_num_new(VM, to_int(ceil, self)));
 }
 
-static void floor_num(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new(VM, to_int(floor, self)));
+static void floor_num(madi_obj_t *self, madi_scope_t *local) {
+    RETURN(madi_num_new(VM, to_int(floor, self)));
 }
 
-static void round_num(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new(VM, to_int(round, self)));
+static void round_num(madi_obj_t *self, madi_scope_t *local) {
+    RETURN(madi_num_new(VM, to_int(round, self)));
 }
 
 // Nil if either is not a number
-static void cmp_num_num(lk_obj_t *self, lk_scope_t *local) {
+static void cmp_num_num(madi_obj_t *self, madi_scope_t *local) {
     int cmp = num_cmp(NUM(self), NUM(ARG(0)));
-    RETURN(cmp != NUM_UNORDERED ? LK_OBJ(lk_num_new_from_int(VM, cmp)) : NIL);
+    RETURN(cmp != NUM_UNORDERED ? MADI_OBJ(madi_num_new_from_int(VM, cmp)) : NIL);
 }
 
-static void eq_num_num(lk_obj_t *self, lk_scope_t *local) {
+static void eq_num_num(madi_obj_t *self, madi_scope_t *local) {
     RETURN(num_cmp(NUM(self), NUM(ARG(0))) == 0 ? TRUE : FALSE);
 }
 
-static void gt_num_num(lk_obj_t *self, lk_scope_t *local) {
+static void gt_num_num(madi_obj_t *self, madi_scope_t *local) {
     RETURN(num_cmp(NUM(self), NUM(ARG(0))) == 1 ? TRUE : FALSE);
 }
 
-static void lt_num_num(lk_obj_t *self, lk_scope_t *local) {
+static void lt_num_num(madi_obj_t *self, madi_scope_t *local) {
     RETURN(num_cmp(NUM(self), NUM(ARG(0))) == -1 ? TRUE : FALSE);
 }
 
-static void finiteQuestion_num(lk_obj_t *self, lk_scope_t *local) {
+static void finiteQuestion_num(madi_obj_t *self, madi_scope_t *local) {
     RETURN(isfinite(CNUMBER(self)) ? TRUE : FALSE);
 }
 
-static void infQuestion_num(lk_obj_t *self, lk_scope_t *local) {
+static void infQuestion_num(madi_obj_t *self, madi_scope_t *local) {
     RETURN(isinf(CNUMBER(self)) ? TRUE : FALSE);
 }
 
-static void integerQuestion_num(lk_obj_t *self, lk_scope_t *local) {
+static void integerQuestion_num(madi_obj_t *self, madi_scope_t *local) {
     double i;
     RETURN(modf(CNUMBER(self), &i) == 0.0 ? TRUE : FALSE);
 }
 
-static void to_str_num(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(to_str(LK_NUMBER(self)));
+static void to_str_num(madi_obj_t *self, madi_scope_t *local) {
+    RETURN(to_str(MADI_NUMBER(self)));
 }
 
-static void to_str_num_num_num(lk_obj_t *self, lk_scope_t *local) {
+static void to_str_num_num_num(madi_obj_t *self, madi_scope_t *local) {
     enum { MOST = 10000 };
     int width = CSIZE(ARG(0)), decimals = CSIZE(ARG(1));
 
     if (decimals < 0)
-        lk_vm_raise_cstr(VM, "Cannot write less than no decimals");
+        madi_vm_raise_cstr(VM, "Cannot write less than no decimals");
 
     if (width < -MOST || width > MOST || decimals > MOST)
-        lk_vm_raise_cstr(VM, "Cannot write a number that wide");
+        madi_vm_raise_cstr(VM, "Cannot write a number that wide");
 
     // printf takes the even one of two that are equally near, but round goes away from 0
     double number = CNUMBER(self), shift = pow(10, decimals), shifted = number * shift;
@@ -294,97 +295,97 @@ static void to_str_num_num_num(lk_obj_t *self, lk_scope_t *local) {
     // The largest number has 309 digits, and then there's the sign, the dot and the end
     char cstr[2 * MOST + 312];
     int length = snprintf(cstr, sizeof(cstr), "%*.*f", width, decimals, number);
-    RETURN(lk_str_new_from_data(VM, cstr, length));
+    RETURN(madi_str_new_from_data(VM, cstr, length));
 }
 
-void lk_num_lib_init(lk_vm_t *vm) {
-    lk_obj_t *num = vm->t_num;
-    lk_global_set("Number", num);
-    lk_global_set("Integer", vm->t_int);
-    lk_global_set("Float", vm->t_float);
-    lk_obj_set_slot_by_cstr(vm->t_float, "infinity", NULL, LK_OBJ(lk_num_new_from_double(vm, INFINITY)));
-    lk_obj_set_slot_by_cstr(num, "pi", NULL, LK_OBJ(lk_num_new_from_double(vm, 3.14159265358979323846)));
-    lk_obj_set_cfunc_lk(num, "abs", abs_num, NULL);
-    lk_obj_set_cfunc_lk(num, "acos", acos_num, NULL);
-    lk_obj_set_cfunc_lk(num, "asin", asin_num, NULL);
-    lk_obj_set_cfunc_lk(num, "atan", atan_num, NULL);
-    lk_obj_set_cfunc_lk(num, "atan2", atan2_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "cos", cos_num, NULL);
-    lk_obj_set_cfunc_lk(num, "exp", exp_num, NULL);
-    lk_obj_set_cfunc_lk(num, "log", log_num, NULL);
-    lk_obj_set_cfunc_lk(num, "sin", sin_num, NULL);
-    lk_obj_set_cfunc_lk(num, "sqrt", sqrt_num, NULL);
-    lk_obj_set_cfunc_lk(num, "tan", tan_num, NULL);
-    lk_obj_set_cfunc_lk(num, "**", power_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "+", add_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "+=", addB_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "ceil", ceil_num, NULL);
-    lk_obj_set_cfunc_lk(num, "<=>", cmp_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "/", divide_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "/=", divideB_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "==", eq_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "finite?", finiteQuestion_num, NULL);
-    lk_obj_set_cfunc_lk(num, "floor", floor_num, NULL);
-    lk_obj_set_cfunc_lk(num, "//", floorDivide_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "//=", floorDivideB_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, ">", gt_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "inf?", infQuestion_num, NULL);
-    lk_obj_set_cfunc_lk(num, "integer?", integerQuestion_num, NULL);
-    lk_obj_set_cfunc_lk(num, "<", lt_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "%", mod_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "%=", modB_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "*", multiply_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "*=", multiplyB_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "negate", negate_num, NULL);
-    lk_obj_set_cfunc_lk(num, "round", round_num, NULL);
-    lk_obj_set_cfunc_lk(num, "-", subtract_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "-=", subtractB_num_num, num, NULL);
-    lk_obj_set_cfunc_lk(num, "toString", to_str_num, NULL);
-    lk_obj_set_cfunc_lk(num, "toString", to_str_num_num_num, num, num, NULL);
+void madi_num_lib_init(madi_vm_t *vm) {
+    madi_obj_t *num = vm->t_num;
+    madi_global_set("Number", num);
+    madi_global_set("Integer", vm->t_int);
+    madi_global_set("Float", vm->t_float);
+    madi_obj_set_slot_by_cstr(vm->t_float, "infinity", NULL, MADI_OBJ(madi_num_new_from_double(vm, INFINITY)));
+    madi_obj_set_slot_by_cstr(num, "pi", NULL, MADI_OBJ(madi_num_new_from_double(vm, 3.14159265358979323846)));
+    madi_obj_set_cfunc_madi(num, "abs", abs_num, NULL);
+    madi_obj_set_cfunc_madi(num, "acos", acos_num, NULL);
+    madi_obj_set_cfunc_madi(num, "asin", asin_num, NULL);
+    madi_obj_set_cfunc_madi(num, "atan", atan_num, NULL);
+    madi_obj_set_cfunc_madi(num, "atan2", atan2_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "cos", cos_num, NULL);
+    madi_obj_set_cfunc_madi(num, "exp", exp_num, NULL);
+    madi_obj_set_cfunc_madi(num, "log", log_num, NULL);
+    madi_obj_set_cfunc_madi(num, "sin", sin_num, NULL);
+    madi_obj_set_cfunc_madi(num, "sqrt", sqrt_num, NULL);
+    madi_obj_set_cfunc_madi(num, "tan", tan_num, NULL);
+    madi_obj_set_cfunc_madi(num, "**", power_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "+", add_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "+=", addB_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "ceil", ceil_num, NULL);
+    madi_obj_set_cfunc_madi(num, "<=>", cmp_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "/", divide_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "/=", divideB_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "==", eq_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "finite?", finiteQuestion_num, NULL);
+    madi_obj_set_cfunc_madi(num, "floor", floor_num, NULL);
+    madi_obj_set_cfunc_madi(num, "//", floorDivide_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "//=", floorDivideB_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, ">", gt_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "inf?", infQuestion_num, NULL);
+    madi_obj_set_cfunc_madi(num, "integer?", integerQuestion_num, NULL);
+    madi_obj_set_cfunc_madi(num, "<", lt_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "%", mod_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "%=", modB_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "*", multiply_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "*=", multiplyB_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "negate", negate_num, NULL);
+    madi_obj_set_cfunc_madi(num, "round", round_num, NULL);
+    madi_obj_set_cfunc_madi(num, "-", subtract_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "-=", subtractB_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "toString", to_str_num, NULL);
+    madi_obj_set_cfunc_madi(num, "toString", to_str_num_num_num, num, num, NULL);
 
     // What the interpreter can do by itself
-    lk_func_set_basic(num, "+", LK_BASIC_ADD, false);
-    lk_func_set_basic(num, "+=", LK_BASIC_ADD, true);
-    lk_func_set_basic(num, "-", LK_BASIC_SUBTRACT, false);
-    lk_func_set_basic(num, "-=", LK_BASIC_SUBTRACT, true);
-    lk_func_set_basic(num, "*", LK_BASIC_MULTIPLY, false);
-    lk_func_set_basic(num, "*=", LK_BASIC_MULTIPLY, true);
-    lk_func_set_basic(num, "/", LK_BASIC_DIVIDE, false);
-    lk_func_set_basic(num, "/=", LK_BASIC_DIVIDE, true);
-    lk_func_set_basic(num, "//", LK_BASIC_FLOOR_DIVIDE, false);
-    lk_func_set_basic(num, "//=", LK_BASIC_FLOOR_DIVIDE, true);
-    lk_func_set_basic(num, "%", LK_BASIC_MOD, false);
-    lk_func_set_basic(num, "%=", LK_BASIC_MOD, true);
-    lk_func_set_basic(num, "==", LK_BASIC_EQ, false);
-    lk_func_set_basic(num, "<", LK_BASIC_LT, false);
-    lk_func_set_basic(num, ">", LK_BASIC_GT, false);
-    lk_func_set_basic(num, "<=>", LK_BASIC_CMP, false);
+    madi_func_set_basic(num, "+", MADI_BASIC_ADD, false);
+    madi_func_set_basic(num, "+=", MADI_BASIC_ADD, true);
+    madi_func_set_basic(num, "-", MADI_BASIC_SUBTRACT, false);
+    madi_func_set_basic(num, "-=", MADI_BASIC_SUBTRACT, true);
+    madi_func_set_basic(num, "*", MADI_BASIC_MULTIPLY, false);
+    madi_func_set_basic(num, "*=", MADI_BASIC_MULTIPLY, true);
+    madi_func_set_basic(num, "/", MADI_BASIC_DIVIDE, false);
+    madi_func_set_basic(num, "/=", MADI_BASIC_DIVIDE, true);
+    madi_func_set_basic(num, "//", MADI_BASIC_FLOOR_DIVIDE, false);
+    madi_func_set_basic(num, "//=", MADI_BASIC_FLOOR_DIVIDE, true);
+    madi_func_set_basic(num, "%", MADI_BASIC_MOD, false);
+    madi_func_set_basic(num, "%=", MADI_BASIC_MOD, true);
+    madi_func_set_basic(num, "==", MADI_BASIC_EQ, false);
+    madi_func_set_basic(num, "<", MADI_BASIC_LT, false);
+    madi_func_set_basic(num, ">", MADI_BASIC_GT, false);
+    madi_func_set_basic(num, "<=>", MADI_BASIC_CMP, false);
 
     // What they give
-    lk_obj_set_cfunc_result(num, vm->t_bool, "==", ">", "<", "finite?", "inf?", "integer?", NULL);
-    lk_obj_set_cfunc_result(num, vm->t_int, "ceil", "floor", NULL);
-    lk_obj_set_cfunc_result(num,
-                            vm->t_num,
-                            "abs",
-                            "acos",
-                            "asin",
-                            "atan",
-                            "atan2",
-                            "cos",
-                            "exp",
-                            "log",
-                            "sin",
-                            "sqrt",
-                            "tan",
-                            "**",
-                            "+",
-                            "/",
-                            "//",
-                            "%",
-                            "*",
-                            "negate",
-                            "round",
-                            "-",
-                            NULL);
-    lk_obj_set_cfunc_result(num, vm->t_str, "toString", NULL);
+    madi_obj_set_cfunc_result(num, vm->t_bool, "==", ">", "<", "finite?", "inf?", "integer?", NULL);
+    madi_obj_set_cfunc_result(num, vm->t_int, "ceil", "floor", NULL);
+    madi_obj_set_cfunc_result(num,
+                              vm->t_num,
+                              "abs",
+                              "acos",
+                              "asin",
+                              "atan",
+                              "atan2",
+                              "cos",
+                              "exp",
+                              "log",
+                              "sin",
+                              "sqrt",
+                              "tan",
+                              "**",
+                              "+",
+                              "/",
+                              "//",
+                              "%",
+                              "*",
+                              "negate",
+                              "round",
+                              "-",
+                              NULL);
+    madi_obj_set_cfunc_result(num, vm->t_str, "toString", NULL);
 }

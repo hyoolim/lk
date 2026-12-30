@@ -1,7 +1,7 @@
-#ifndef LK_SOCKET_H
-#define LK_SOCKET_H
+#ifndef MADI_SOCKET_H
+#define MADI_SOCKET_H
 #include "types.h"
 
 // ext map
-void lk_socket_ext_init(lk_vm_t *vm);
+void madi_socket_ext_init(madi_vm_t *vm);
 #endif

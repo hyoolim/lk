@@ -1,36 +1,36 @@
-#ifndef LK_FILE_H
-#define LK_FILE_H
+#ifndef MADI_FILE_H
+#define MADI_FILE_H
 #include "types.h"
 
 // init
-void lk_file_type_init(lk_vm_t *vm);
-void lk_file_lib_init(lk_vm_t *vm);
+void madi_file_type_init(madi_vm_t *vm);
+void madi_file_lib_init(madi_vm_t *vm);
 
-lk_str_t *lk_file_to_absolute(lk_vm_t *vm, lk_str_t *path);
+madi_str_t *madi_file_to_absolute(madi_vm_t *vm, madi_str_t *path);
 
 // Shared with pipes
-FILE *lk_file_get_stream(lk_obj_t *self);
-FILE *lk_file_check_stream(lk_obj_t *self);
-int lk_file_check_length(lk_num_t *length);
-lk_str_t *lk_file_check_read(lk_obj_t *self, vec_t *read);
+FILE *madi_file_get_stream(madi_obj_t *self);
+FILE *madi_file_check_stream(madi_obj_t *self);
+int madi_file_check_length(madi_num_t *length);
+madi_str_t *madi_file_check_read(madi_obj_t *self, vec_t *read);
 
 // update
-void lk_file_close(lk_obj_t *self);
-void lk_file_delete(lk_obj_t *self);
-void lk_file_flush(lk_obj_t *self);
-void lk_file_move_str(lk_obj_t *self, lk_str_t *dest);
-void lk_file_open(lk_obj_t *self, lk_str_t *mode);
-void lk_file_write_str(lk_obj_t *self, lk_str_t *text);
+void madi_file_close(madi_obj_t *self);
+void madi_file_delete(madi_obj_t *self);
+void madi_file_flush(madi_obj_t *self);
+void madi_file_move_str(madi_obj_t *self, madi_str_t *dest);
+void madi_file_open(madi_obj_t *self, madi_str_t *mode);
+void madi_file_write_str(madi_obj_t *self, madi_str_t *text);
 
 // info
-lk_bool_t *lk_file_is_directory(lk_obj_t *self);
-lk_bool_t *lk_file_is_executable(lk_obj_t *self);
-lk_bool_t *lk_file_is_exists(lk_obj_t *self);
-lk_str_t *lk_file_read_num(lk_obj_t *self, lk_num_t *length);
-lk_str_t *lk_file_read_all(lk_obj_t *self);
-lk_str_t *lk_file_read_until_char(lk_obj_t *self, lk_char_t *until);
-lk_str_t *lk_file_read_until_charset(lk_obj_t *self, lk_charset_t *until);
-lk_bool_t *lk_file_is_readable(lk_obj_t *self);
-lk_num_t *lk_file_size(lk_obj_t *self);
-lk_bool_t *lk_file_is_writable(lk_obj_t *self);
+madi_bool_t *madi_file_is_directory(madi_obj_t *self);
+madi_bool_t *madi_file_is_executable(madi_obj_t *self);
+madi_bool_t *madi_file_is_exists(madi_obj_t *self);
+madi_str_t *madi_file_read_num(madi_obj_t *self, madi_num_t *length);
+madi_str_t *madi_file_read_all(madi_obj_t *self);
+madi_str_t *madi_file_read_until_char(madi_obj_t *self, madi_char_t *until);
+madi_str_t *madi_file_read_until_charset(madi_obj_t *self, madi_charset_t *until);
+madi_bool_t *madi_file_is_readable(madi_obj_t *self);
+madi_num_t *madi_file_size(madi_obj_t *self);
+madi_bool_t *madi_file_is_writable(madi_obj_t *self);
 #endif

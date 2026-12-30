@@ -1,16 +1,16 @@
-#ifndef LK_EXTEX_H
-#define LK_EXTEX_H
+#ifndef MADI_EXTEX_H
+#define MADI_EXTEX_H
 #include "lib.h"
 
 // type
 typedef struct {
-    struct lk_common o;
-    lk_num_t *x;
-    lk_num_t *y;
-} lk_extex_t;
+    struct madi_common o;
+    madi_num_t *x;
+    madi_num_t *y;
+} madi_extex_t;
 
-#define LK_EXTEX(v) ((lk_extex_t *)(v))
+#define MADI_EXTEX(v) ((madi_extex_t *)(v))
 
 // ext map - called when the library is loaded
-void lk_extex_libinit(lk_vm_t *vm);
+void madi_extex_libinit(madi_vm_t *vm);
 #endif

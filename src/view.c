@@ -1,7 +1,7 @@
 #include "lib.h"
 
-static LK_OBJ_DEFMARKFUNC(mark_view) {
-    lk_view_t *tag = LK_VIEW(self);
+static MADI_OBJ_DEFMARKFUNC(mark_view) {
+    madi_view_t *tag = MADI_VIEW(self);
 
     if ((ptrdiff_t)(tag->parent) & 1) {
         vec_t *parents = (vec_t *)((ptrdiff_t)(tag->parent) & ~1);
@@ -17,8 +17,8 @@ static LK_OBJ_DEFMARKFUNC(mark_view) {
         mark(tag->type);
 }
 
-static void free_view(lk_obj_t *self) {
-    lk_view_t *tag = LK_VIEW(self);
+static void free_view(madi_obj_t *self) {
+    madi_view_t *tag = MADI_VIEW(self);
 
     if ((ptrdiff_t)(tag->parent) & 1)
         vec_free((vec_t *)((ptrdiff_t)(tag->parent) & ~1));
@@ -26,22 +26,22 @@ static void free_view(lk_obj_t *self) {
         vec_free(tag->ancestors);
 }
 
-static void retrofit_view(lk_vm_t *vm, lk_view_t *tag) {
+static void retrofit_view(madi_vm_t *vm, madi_view_t *tag) {
     tag->o.vm = vm;
-    tag->o.view = LK_VIEW(vm->t_view);
-    lk_gc_add_view(vm->gc, tag);
+    tag->o.view = MADI_VIEW(vm->t_view);
+    madi_gc_add_view(vm->gc, tag);
 }
 
-void lk_view_type_init(lk_vm_t *vm) {
-    lk_view_t *meta = mem_alloc(sizeof(lk_view_t));
+void madi_view_type_init(madi_vm_t *vm) {
+    madi_view_t *meta = mem_alloc(sizeof(madi_view_t));
 
     meta->o.vm = vm;
     meta->o.view = meta;
-    meta->size = sizeof(lk_view_t);
+    meta->size = sizeof(madi_view_t);
     meta->mark_func = mark_view;
     meta->free_func = free_view;
     meta->parent = vm->t_obj;
-    vm->t_view = LK_OBJ(meta);
+    vm->t_view = MADI_OBJ(meta);
 
     // Never collected, and freed after all others
     meta->o.mark.is_marked = true;

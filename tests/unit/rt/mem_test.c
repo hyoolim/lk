@@ -1,5 +1,5 @@
-#include "greatest.h"
 #include "../../../src/rt/mem.h"
+#include "greatest.h"
 #include <string.h>
 
 // Recycling is turned off in sanitizer builds
@@ -93,7 +93,7 @@ TEST recycler_reuse_zeroed(void) {
     ASSERT_EQ(recycled_before + size, mem_alloc_recycled()); /* Confirm it went to recycler */
 
     size_t recycled_before2 = mem_alloc_recycled();
-    char *p2 = mem_alloc(size); /* Served from recycler */
+    char *p2 = mem_alloc(size);                               /* Served from recycler */
     ASSERT_EQ(recycled_before2 - size, mem_alloc_recycled()); /* Confirm recycler was hit */
 
     for (size_t i = 0; i < size; i++)

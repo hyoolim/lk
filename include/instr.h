@@ -1,93 +1,93 @@
-#ifndef LK_INSTR_H
-#define LK_INSTR_H
+#ifndef MADI_INSTR_H
+#define MADI_INSTR_H
 #include "types.h"
 
 // type
 // Where a message was found the last time, which is the same for everything with the same view and type. Outdated when
-// behind lk_vm.lookup_version
-struct lk_cache {
-    lk_view_t *view;
-    lk_obj_t *type; // In the _type slot, or NULL without one
-    lk_obj_t *owner;
-    struct lk_slot *slot;
+// behind madi_vm.lookup_version
+struct madi_cache {
+    madi_view_t *view;
+    madi_obj_t *type; // In the _type slot, or NULL without one
+    madi_obj_t *owner;
+    struct madi_slot *slot;
     unsigned int version;
 };
 
-#define LK_PLACE_DEPTH 4
+#define MADI_PLACE_DEPTH 4
 
-struct lk_instr {
-    struct lk_common o;
-    enum lk_instrtype_t {
-        LK_INSTRTYPE_NONE = 0,
-        LK_INSTRTYPE_FUNC = 1,
-        LK_INSTRTYPE_APPLY,
-        LK_INSTRTYPE_LIST,
-        LK_INSTRTYPE_GROUP,
-        LK_INSTRTYPE_STRING,
-        LK_INSTRTYPE_CHAR,
-        LK_INSTRTYPE_NUMBER,
-        LK_INSTRTYPE_APPLYMSG,
-        LK_INSTRTYPE_SCOPEMSG,
-        LK_INSTRTYPE_SELFMSG,
-        LK_INSTRTYPE_SLOTMSG,
-        LK_INSTRTYPE_MORE
+struct madi_instr {
+    struct madi_common o;
+    enum madi_instrtype_t {
+        MADI_INSTRTYPE_NONE = 0,
+        MADI_INSTRTYPE_FUNC = 1,
+        MADI_INSTRTYPE_APPLY,
+        MADI_INSTRTYPE_LIST,
+        MADI_INSTRTYPE_GROUP,
+        MADI_INSTRTYPE_STRING,
+        MADI_INSTRTYPE_CHAR,
+        MADI_INSTRTYPE_NUMBER,
+        MADI_INSTRTYPE_APPLYMSG,
+        MADI_INSTRTYPE_SCOPEMSG,
+        MADI_INSTRTYPE_SELFMSG,
+        MADI_INSTRTYPE_SLOTMSG,
+        MADI_INSTRTYPE_MORE
     } type;
-    lk_instr_t *prev;
-    lk_instr_t *next;
-    lk_str_t *rsrc;
+    madi_instr_t *prev;
+    madi_instr_t *next;
+    madi_str_t *rsrc;
     int line;
     int column;
-    lk_obj_t *v;
-    lk_str_t *comment;
-    lk_str_t *word; // In front of a block, like else in if (x) { ... } else { ... }. NULL for others
+    madi_obj_t *v;
+    madi_str_t *comment;
+    madi_str_t *word; // In front of a block, like else in if (x) { ... } else { ... }. NULL for others
     uint8_t opts;
-    struct lk_cache cache; // Only for messages
+    struct madi_cache cache; // Only for messages
 
     // Where the name was the last time for scopes with the same layouts. Depth is 0 if that isn't known, and otherwise
     // how many scopes it took
     struct {
-        lk_layout_t *at[LK_PLACE_DEPTH];
+        madi_layout_t *at[MADI_PLACE_DEPTH];
         uint8_t depth;
         unsigned int version;
         bool is_outside; // In none of them, so it's in what every scope has
         int16_t index;
     } place;
-    lk_layout_t *own; // Same for what an object has itself, at own_index, or -1 if it doesn't
+    madi_layout_t *own; // Same for what an object has itself, at own_index, or -1 if it doesn't
     int own_index;
 
     // Only for the arguments of something like if, see find_relay in vm.c
     struct {
-        lk_obj_t *slotv;
-        lk_func_t *funcs[2]; // For False and True
+        madi_obj_t *slotv;
+        madi_func_t *funcs[2]; // For False and True
         unsigned int version;
     } relay;
 
     // What the name of a message means to the interpreter, found out the first time that it runs
-    enum lk_namekind {
-        LK_NAMEKIND_UNKNOWN,
-        LK_NAMEKIND_OTHER,
-        LK_NAMEKIND_AT,
-        LK_NAMEKIND_AND,    // &&
-        LK_NAMEKIND_OR,     // ||
-        LK_NAMEKIND_NIL_OR, // |||
-        LK_NAMEKIND_ASSIGN, // =
-        LK_NAMEKIND_DEFINE, // : and :=
-        LK_NAMEKIND_ADD,    // +=
-        LK_NAMEKIND_UPDATE  // -= and the others like that
+    enum madi_namekind {
+        MADI_NAMEKIND_UNKNOWN,
+        MADI_NAMEKIND_OTHER,
+        MADI_NAMEKIND_AT,
+        MADI_NAMEKIND_AND,    // &&
+        MADI_NAMEKIND_OR,     // ||
+        MADI_NAMEKIND_NIL_OR, // |||
+        MADI_NAMEKIND_ASSIGN, // =
+        MADI_NAMEKIND_DEFINE, // : and :=
+        MADI_NAMEKIND_ADD,    // +=
+        MADI_NAMEKIND_UPDATE  // -= and the others like that
     } name_kind;
     uint32_t name_hash; // Known once name_kind is
 
     // Whether what's in an argument list or a list can be worked out all at once, see do_at_once in vm.c
-    enum lk_simplicity { LK_SIMPLICITY_UNKNOWN, LK_SIMPLICITY_SIMPLE, LK_SIMPLICITY_OTHER } simplicity;
+    enum madi_simplicity { MADI_SIMPLICITY_UNKNOWN, MADI_SIMPLICITY_SIMPLE, MADI_SIMPLICITY_OTHER } simplicity;
     uint8_t misses;  // Goes up when it looked simple but wasn't
     bool has_blocks; // Somewhere inside, known once simplicity is
 
     int runs; // As the start of a statement
-    struct lk_unit *unit, *unit_real;
+    struct madi_unit *unit, *unit_real;
 
-    // Only for the first one of a block, see lk_instr_read_is_simple_block
+    // Only for the first one of a block, see madi_instr_read_is_simple_block
     struct {
-        enum lk_simplicity simplicity;
+        enum madi_simplicity simplicity;
         uint8_t misses;
         bool has_definitions;
         bool is_pure; // Changes nothing, unless something that it calls does
@@ -95,48 +95,48 @@ struct lk_instr {
 };
 
 // ext map
-void lk_instr_type_init(lk_vm_t *vm);
-void lk_instr_lib_init(lk_vm_t *vm);
+void madi_instr_type_init(madi_vm_t *vm);
+void madi_instr_lib_init(madi_vm_t *vm);
 
 // new
-lk_instr_t *lk_instr_new(lk_parser_t *parser);
-lk_instr_t *lk_instr_new_more(lk_parser_t *parser);
-lk_instr_t *lk_instr_new_func(lk_parser_t *parser, lk_instr_t *first);
-lk_instr_t *lk_instr_new_arglist(lk_parser_t *parser, lk_instr_t *first);
-lk_instr_t *lk_instr_new_str(lk_parser_t *parser, lk_str_t *s);
-lk_instr_t *lk_instr_new_empty(lk_parser_t *parser);
-lk_instr_t *lk_instr_new_number(lk_parser_t *parser, num_t num);
-lk_instr_t *lk_instr_new_char(lk_parser_t *parser, uint32_t c);
-lk_instr_t *lk_instr_new_message(lk_parser_t *parser, lk_str_t *name);
-lk_instr_t *lk_instr_new_scope_message(lk_parser_t *parser, lk_str_t *name);
+madi_instr_t *madi_instr_new(madi_parser_t *parser);
+madi_instr_t *madi_instr_new_more(madi_parser_t *parser);
+madi_instr_t *madi_instr_new_func(madi_parser_t *parser, madi_instr_t *first);
+madi_instr_t *madi_instr_new_arglist(madi_parser_t *parser, madi_instr_t *first);
+madi_instr_t *madi_instr_new_str(madi_parser_t *parser, madi_str_t *s);
+madi_instr_t *madi_instr_new_empty(madi_parser_t *parser);
+madi_instr_t *madi_instr_new_number(madi_parser_t *parser, num_t num);
+madi_instr_t *madi_instr_new_char(madi_parser_t *parser, uint32_t c);
+madi_instr_t *madi_instr_new_message(madi_parser_t *parser, madi_str_t *name);
+madi_instr_t *madi_instr_new_scope_message(madi_parser_t *parser, madi_str_t *name);
 
-lk_instr_t *lk_instr_copy(lk_instr_t *first, lk_instr_t *end);
+madi_instr_t *madi_instr_copy(madi_instr_t *first, madi_instr_t *end);
 
 // info
-enum lk_namekind lk_instr_read_name_kind(lk_instr_t *self);
+enum madi_namekind madi_instr_read_name_kind(madi_instr_t *self);
 
-static inline enum lk_namekind lk_instr_get_name_kind(lk_instr_t *self) {
-    return self->name_kind != LK_NAMEKIND_UNKNOWN ? self->name_kind : lk_instr_read_name_kind(self);
+static inline enum madi_namekind madi_instr_get_name_kind(madi_instr_t *self) {
+    return self->name_kind != MADI_NAMEKIND_UNKNOWN ? self->name_kind : madi_instr_read_name_kind(self);
 }
 
-static inline uint32_t lk_instr_get_name_hash(lk_instr_t *self) {
-    lk_instr_get_name_kind(self);
+static inline uint32_t madi_instr_get_name_hash(madi_instr_t *self) {
+    madi_instr_get_name_kind(self);
     return self->name_hash;
 }
 
 // Whether the right side is only worked out if it's needed
-static inline bool lk_instr_is_logic(lk_instr_t *self) {
-    enum lk_namekind kind = lk_instr_get_name_kind(self);
+static inline bool madi_instr_is_logic(madi_instr_t *self) {
+    enum madi_namekind kind = madi_instr_get_name_kind(self);
 
-    return kind >= LK_NAMEKIND_AND && kind <= LK_NAMEKIND_NIL_OR;
+    return kind >= MADI_NAMEKIND_AND && kind <= MADI_NAMEKIND_NIL_OR;
 }
 
-bool lk_instr_read_is_simple(lk_instr_t *self);
-bool lk_instr_read_is_simple_block(lk_instr_t *first);
-lk_instr_t *lk_instr_get_step_end(lk_instr_t *self);
-bool lk_instr_is_call(lk_instr_t *self);
-lk_instr_t *lk_instr_get_call_end(lk_instr_t *self);
-lk_instr_t *lk_instr_get_only_arg(lk_instr_t *self);
-void lk_instr_print(lk_instr_t *);
-lk_str_t *lk_instr_message(lk_obj_t *self);
+bool madi_instr_read_is_simple(madi_instr_t *self);
+bool madi_instr_read_is_simple_block(madi_instr_t *first);
+madi_instr_t *madi_instr_get_step_end(madi_instr_t *self);
+bool madi_instr_is_call(madi_instr_t *self);
+madi_instr_t *madi_instr_get_call_end(madi_instr_t *self);
+madi_instr_t *madi_instr_get_only_arg(madi_instr_t *self);
+void madi_instr_print(madi_instr_t *);
+madi_str_t *madi_instr_message(madi_obj_t *self);
 #endif

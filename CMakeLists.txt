@@ -13,8 +13,8 @@ endif()
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
-set(LK_INSTALL_PATH "/usr/local" CACHE PATH "Install prefix for madi")
-option(LK_ASAN "Enable AddressSanitizer" OFF)
+set(MADI_INSTALL_PATH "/usr/local" CACHE PATH "Install prefix for madi")
+option(MADI_ASAN "Enable AddressSanitizer" OFF)
 
 add_compile_options(
     -Wall -Wextra -pedantic
@@ -27,7 +27,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_compile_definitions(_DEFAULT_SOURCE)
 endif()
 
-if(LK_ASAN)
+if(MADI_ASAN)
     add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address)
 
@@ -35,7 +35,7 @@ if(LK_ASAN)
     add_compile_definitions(MEM_MAX_RECYCLED=1)
 
     # Lets tests/gc/run.sh collect at bad moments
-    add_compile_definitions(LK_GC_STRESS)
+    add_compile_definitions(MADI_GC_STRESS)
 endif()
 
 # Core library (object library avoids double-compiling for future shared lib use)
@@ -43,21 +43,21 @@ file(GLOB RT_SOURCES CONFIGURE_DEPENDS "src/rt/*.c")
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "src/*.c")
 list(REMOVE_ITEM CORE_SOURCES "${CMAKE_SOURCE_DIR}/src/main.c")
 
-add_library(lkcore OBJECT ${CORE_SOURCES} ${RT_SOURCES})
-target_include_directories(lkcore PUBLIC
+add_library(madicore OBJECT ${CORE_SOURCES} ${RT_SOURCES})
+target_include_directories(madicore PUBLIC
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/src/rt
 )
 
 # Main executable
-add_executable(madi src/main.c $<TARGET_OBJECTS:lkcore>)
+add_executable(madi src/main.c $<TARGET_OBJECTS:madicore>)
 target_include_directories(madi PRIVATE
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/src/rt
 )
-target_compile_definitions(madi PRIVATE LK_INSTALL_PATH="${LK_INSTALL_PATH}")
+target_compile_definitions(madi PRIVATE MADI_INSTALL_PATH="${MADI_INSTALL_PATH}")
 
 # Extensions use functions from the executable that loads them
 set_target_properties(madi PROPERTIES ENABLE_EXPORTS ON)
@@ -104,13 +104,13 @@ install(FILES LICENSE THIRD-PARTY-NOTICES.md DESTINATION share/doc/madi)
 # Tests
 enable_testing()
 
-# C unit tests (tests/unit/**/*.c) — one executable per file, linked against lkcore
+# C unit tests (tests/unit/**/*.c) — one executable per file, linked against madicore
 file(GLOB_RECURSE UNIT_TESTS CONFIGURE_DEPENDS "tests/unit/*.c")
 foreach(test_src ${UNIT_TESTS})
     get_filename_component(test_name ${test_src} NAME_WE)
     file(RELATIVE_PATH test_rel ${CMAKE_SOURCE_DIR}/tests/unit ${test_src})
     string(REGEX REPLACE "\\.c$" "" test_id ${test_rel})
-    add_executable(${test_name} ${test_src} $<TARGET_OBJECTS:lkcore>)
+    add_executable(${test_name} ${test_src} $<TARGET_OBJECTS:madicore>)
     target_include_directories(${test_name} PRIVATE
         ${CMAKE_SOURCE_DIR}/tests/unit
         ${CMAKE_SOURCE_DIR}/include
@@ -124,8 +124,8 @@ foreach(test_src ${UNIT_TESTS})
 endforeach()
 
 # Language tests (tests/lang/*.madi) — run via the interpreter
-file(GLOB_RECURSE LK_TESTS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/lang/*.madi")
-foreach(test_file ${LK_TESTS})
+file(GLOB_RECURSE MADI_TESTS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/lang/*.madi")
+foreach(test_file ${MADI_TESTS})
     get_filename_component(test_name ${test_file} NAME_WE)
     get_filename_component(test_dir ${test_file} DIRECTORY)
     add_test(
@@ -139,8 +139,8 @@ foreach(test_file ${LK_TESTS})
 
     # Usually only what runs more than once becomes compact steps, see src/exec.h. Here everything does, while the debug
     # preset tests going from one to the other
-    if(LK_ASAN)
-        set_tests_properties(lang/${test_name} PROPERTIES ENVIRONMENT LK_RUNS=0)
+    if(MADI_ASAN)
+        set_tests_properties(lang/${test_name} PROPERTIES ENVIRONMENT MADI_RUNS=0)
     endif()
 endforeach()
 
@@ -172,8 +172,8 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/tries.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib 1 10
     )
 
-    if(LK_ASAN)
-        set_tests_properties(model replay tries PROPERTIES ENVIRONMENT LK_RUNS=0)
+    if(MADI_ASAN)
+        set_tests_properties(model replay tries PROPERTIES ENVIRONMENT MADI_RUNS=0)
     endif()
 endif()
 

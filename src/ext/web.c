@@ -29,11 +29,11 @@ struct carrier {
 };
 
 typedef struct {
-    struct lk_common o;
+    struct madi_common o;
     struct carrier *carrier;
-} lk_web_t;
+} madi_web_t;
 
-#define CARRIER(v) (((lk_web_t *)(v))->carrier)
+#define CARRIER(v) (((madi_web_t *)(v))->carrier)
 
 static void free_transfer(struct carrier *carrier, struct transfer *t) {
     for (struct transfer **at = &carrier->first; *at != NULL; at = &(*at)->next) {
@@ -51,7 +51,7 @@ static void free_transfer(struct carrier *carrier, struct transfer *t) {
     free(t);
 }
 
-static void free_web(lk_obj_t *self) {
+static void free_web(madi_obj_t *self) {
     struct carrier *carrier = CARRIER(self);
 
     if (carrier == NULL)
@@ -102,7 +102,7 @@ static size_t on_header(char *data, size_t size, size_t count, void *transfer) {
 }
 
 // ext map - funcs
-static struct carrier *get_carrier(lk_obj_t *self) {
+static struct carrier *get_carrier(madi_obj_t *self) {
     if (CARRIER(self) == NULL) {
         CARRIER(self) = calloc(1, sizeof(struct carrier));
 
@@ -113,7 +113,7 @@ static struct carrier *get_carrier(lk_obj_t *self) {
     return CARRIER(self);
 }
 
-static char *copy_bytes(lk_obj_t *string, size_t *length) {
+static char *copy_bytes(madi_obj_t *string, size_t *length) {
     vec_t *from = VEC(string);
     char *result = malloc(VEC_COUNT(from) + 1);
 
@@ -137,12 +137,12 @@ static struct curl_slist *add_header(struct curl_slist *headers, const char *lin
 }
 
 // Starts a request with an id, method, address, list of headers such as 'accept: text/plain', and a body
-static void send_web(lk_obj_t *self, lk_scope_t *local) {
+static void send_web(madi_obj_t *self, madi_scope_t *local) {
     struct carrier *carrier = get_carrier(self);
 
     VEC_EACH_PTR(VEC(ARG(3)), i, v, {
-        if (!LK_OBJ_ISTYPE(LK_OBJ(v), VM->t_str))
-            lk_vm_raise_cstr(VM, "A header must be a String");
+        if (!MADI_OBJ_ISTYPE(MADI_OBJ(v), VM->t_str))
+            madi_vm_raise_cstr(VM, "A header must be a String");
     });
 
     struct transfer *t = calloc(1, sizeof(struct transfer));
@@ -153,7 +153,7 @@ static void send_web(lk_obj_t *self, lk_scope_t *local) {
     size_t length;
     char *method = copy_bytes(ARG(1), &length), *url = copy_bytes(ARG(2), &length);
 
-    t->id = LK_NUMBER(ARG(0))->data.i;
+    t->id = MADI_NUMBER(ARG(0))->data.i;
     t->next = carrier->first;
     carrier->first = t;
     curl_easy_setopt(t->easy, CURLOPT_PRIVATE, t);
@@ -210,17 +210,17 @@ static void send_web(lk_obj_t *self, lk_scope_t *local) {
     RETURN(self);
 }
 
-static lk_obj_t *new_str(lk_vm_t *vm, struct bytes *from) {
-    return LK_OBJ(lk_str_new_from_data(vm, from->length > 0 ? from->first : "", (int)from->length));
+static madi_obj_t *new_str(madi_vm_t *vm, struct bytes *from) {
+    return MADI_OBJ(madi_str_new_from_data(vm, from->length > 0 ? from->first : "", (int)from->length));
 }
 
-static void push(lk_list_t *list, lk_obj_t *v) {
-    vec_ptr_push(VEC(list), lk_obj_add_ref(LK_OBJ(list), v));
+static void push(madi_list_t *list, madi_obj_t *v) {
+    vec_ptr_push(VEC(list), madi_obj_add_ref(MADI_OBJ(list), v));
 }
 
 // An id, what went wrong or Nil, status, where it redirects to or Nil, headers as text, and the body
-static lk_list_t *new_result(lk_vm_t *vm, struct transfer *t, CURLcode code) {
-    lk_list_t *result = lk_list_new(vm);
+static madi_list_t *new_result(madi_vm_t *vm, struct transfer *t, CURLcode code) {
+    madi_list_t *result = madi_list_new(vm);
     const char *problem = t->is_too_big         ? "The reply is too big"
                           : t->error[0] != '\0' ? t->error
                                                 : curl_easy_strerror(code);
@@ -229,10 +229,10 @@ static lk_list_t *new_result(lk_vm_t *vm, struct transfer *t, CURLcode code) {
 
     curl_easy_getinfo(t->easy, CURLINFO_RESPONSE_CODE, &status);
     curl_easy_getinfo(t->easy, CURLINFO_REDIRECT_URL, &redirect);
-    push(result, LK_OBJ(lk_num_new_from_int(vm, t->id)));
-    push(result, code != CURLE_OK ? LK_OBJ(lk_str_new_from_cstr(vm, problem)) : vm->t_nil);
-    push(result, LK_OBJ(lk_num_new_from_int(vm, status)));
-    push(result, redirect != NULL ? LK_OBJ(lk_str_new_from_cstr(vm, redirect)) : vm->t_nil);
+    push(result, MADI_OBJ(madi_num_new_from_int(vm, t->id)));
+    push(result, code != CURLE_OK ? MADI_OBJ(madi_str_new_from_cstr(vm, problem)) : vm->t_nil);
+    push(result, MADI_OBJ(madi_num_new_from_int(vm, status)));
+    push(result, redirect != NULL ? MADI_OBJ(madi_str_new_from_cstr(vm, redirect)) : vm->t_nil);
     push(result, new_str(vm, &t->head));
     push(result, new_str(vm, &t->body));
     return result;
@@ -240,16 +240,16 @@ static lk_list_t *new_result(lk_vm_t *vm, struct transfer *t, CURLcode code) {
 
 // Waits until something has arrived, there's something to read if the second argument is True, or the seconds are
 // over. Returns what has arrived, in that order
-static void wait_web(lk_obj_t *self, lk_scope_t *local) {
+static void wait_web(madi_obj_t *self, madi_scope_t *local) {
     struct carrier *carrier = get_carrier(self);
-    lk_list_t *results = lk_list_new(VM);
+    madi_list_t *results = madi_list_new(VM);
     struct curl_waitfd input = {.fd = STDIN_FILENO, .events = CURL_WAIT_POLLIN};
     double seconds = CNUMBER(ARG(0));
     int running = 0, left = 0;
     CURLMsg *message;
 
     // Keeps it while others are made
-    lk_scope_stack_push(local, LK_OBJ(results));
+    madi_scope_stack_push(local, MADI_OBJ(results));
 
     curl_multi_perform(carrier->multi, &running);
 
@@ -264,7 +264,7 @@ static void wait_web(lk_obj_t *self, lk_scope_t *local) {
         struct transfer *t;
 
         curl_easy_getinfo(message->easy_handle, CURLINFO_PRIVATE, &t);
-        push(results, LK_OBJ(new_result(VM, t, message->data.result)));
+        push(results, MADI_OBJ(new_result(VM, t, message->data.result)));
         free_transfer(carrier, t);
         message = curl_multi_info_read(carrier->multi, &left);
     }
@@ -273,27 +273,27 @@ static void wait_web(lk_obj_t *self, lk_scope_t *local) {
 }
 
 // Whether reading a line wouldn't have to wait
-static void has_input_web(lk_obj_t *self, lk_scope_t *local) {
+static void has_input_web(madi_obj_t *self, madi_scope_t *local) {
     struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
 
     RETURN(poll(&input, 1, 0) > 0 ? TRUE : FALSE);
 }
 
 // Otherwise a second line that's already here would be in a buffer, where poll doesn't see it
-static void watch_input_web(lk_obj_t *self, lk_scope_t *local) {
+static void watch_input_web(madi_obj_t *self, madi_scope_t *local) {
     setvbuf(stdin, NULL, _IONBF, 0);
     RETURN(self);
 }
 
-void lk_web_libinit(lk_vm_t *vm) {
-    lk_obj_t *web = lk_obj_alloc_type(vm->t_obj, sizeof(lk_web_t));
-    lk_obj_t *str = vm->t_str, *integer = vm->t_int;
+void madi_web_libinit(madi_vm_t *vm) {
+    madi_obj_t *web = madi_obj_alloc_type(vm->t_obj, sizeof(madi_web_t));
+    madi_obj_t *str = vm->t_str, *integer = vm->t_int;
 
     curl_global_init(CURL_GLOBAL_DEFAULT);
-    lk_obj_set_free_func(web, free_web);
-    lk_global_set("WebCarrier", web);
-    lk_obj_set_cfunc_lk(web, "send", send_web, integer, str, str, vm->t_list, str, NULL);
-    lk_obj_set_cfunc_lk(web, "wait", wait_web, vm->t_num, vm->t_bool, NULL);
-    lk_obj_set_cfunc_lk(web, "input?", has_input_web, NULL);
-    lk_obj_set_cfunc_lk(web, "watch_input", watch_input_web, NULL);
+    madi_obj_set_free_func(web, free_web);
+    madi_global_set("WebCarrier", web);
+    madi_obj_set_cfunc_madi(web, "send", send_web, integer, str, str, vm->t_list, str, NULL);
+    madi_obj_set_cfunc_madi(web, "wait", wait_web, vm->t_num, vm->t_bool, NULL);
+    madi_obj_set_cfunc_madi(web, "input?", has_input_web, NULL);
+    madi_obj_set_cfunc_madi(web, "watch_input", watch_input_web, NULL);
 }

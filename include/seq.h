@@ -1,32 +1,32 @@
-#ifndef LK_SEQ_H
-#define LK_SEQ_H
+#ifndef MADI_SEQ_H
+#define MADI_SEQ_H
 #include "types.h"
 
 // type
-struct lk_seq {
-    struct lk_common o;
+struct madi_seq {
+    struct madi_common o;
     vec_t data;
 };
 
 // How many items a list has, or characters a text
-static inline int lk_seq_size(const vec_t *self) {
+static inline int madi_seq_size(const vec_t *self) {
     return self->buf->item_size == sizeof(uint8_t) ? text_length(self) : self->length;
 }
 
 // Its items as objects
-void lk_seq_make_objects(lk_obj_t *self);
-static inline vec_t *lk_seq_get_data(lk_obj_t *self) {
-    if (LK_SEQ(self)->o.mark.has_direct)
-        lk_seq_make_objects(self);
+void madi_seq_make_objects(madi_obj_t *self);
+static inline vec_t *madi_seq_get_data(madi_obj_t *self) {
+    if (MADI_SEQ(self)->o.mark.has_direct)
+        madi_seq_make_objects(self);
 
-    return &LK_SEQ(self)->data;
+    return &MADI_SEQ(self)->data;
 }
 
 // ext map
-void lk_seq_type_init(lk_vm_t *vm);
-void lk_seq_lib_init(lk_vm_t *vm);
+void madi_seq_type_init(madi_vm_t *vm);
+void madi_seq_lib_init(madi_vm_t *vm);
 
 // Raises unless a range can be replaced, which includes what comes right after the end
-void lk_seq_check_range(lk_obj_t *self, int from, int to);
-bool lk_seq_concat(lk_obj_t *self, lk_obj_t *func, lk_obj_t *other);
+void madi_seq_check_range(madi_obj_t *self, int from, int to);
+bool madi_seq_concat(madi_obj_t *self, madi_obj_t *func, madi_obj_t *other);
 #endif

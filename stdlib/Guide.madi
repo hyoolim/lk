@@ -72,7 +72,7 @@ Guide.extend {
         words := args.offset(1).join(' ')
         if(args.size == 0) {
             writeLine(.topics.join(Newline))
-            writeLine("\nlk guide library          prints a topic\nlk guide library Map      prints a section of it\nlk guide sort_by          finds a word in all of them")
+            writeLine("\nmadi guide library          prints a topic\nmadi guide library Map      prints a section of it\nmadi guide sort_by          finds a word in all of them")
         } else if(!paths().has?(args.at(0))) {
             found := .search(args.join(' '))
             if(found.size == 0) { Replay.stop("Nothing has '{args.join(' ')}' in it. The topics are {paths().keys.join(', ')}") }

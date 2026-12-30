@@ -4,18 +4,18 @@
 #include "lib.h"
 #include <emscripten.h>
 
-static lk_vm_t *vm;
+static madi_vm_t *vm;
 
 static void start(const char *code) {
-    vm = lk_vm_new();
+    vm = madi_vm_new();
 
-    lk_list_t *paths = lk_list_new(vm);
+    madi_list_t *paths = madi_list_new(vm);
 
-    vec_ptr_insert(VEC(paths), 0, lk_str_new_from_cstr(vm, "/stdlib"));
-    lk_object_set(LK_OBJ(vm->t_dl), "paths", LK_OBJ(paths));
-    lk_vm_eval_basics(vm, "/stdlib/Init.madi");
-    lk_gc_resume(vm->gc);
-    lk_vm_eval_str(vm, code);
+    vec_ptr_insert(VEC(paths), 0, madi_str_new_from_cstr(vm, "/stdlib"));
+    madi_object_set(MADI_OBJ(vm->t_dl), "paths", MADI_OBJ(paths));
+    madi_vm_eval_basics(vm, "/stdlib/Init.madi");
+    madi_gc_resume(vm->gc);
+    madi_vm_eval_str(vm, code);
 }
 
 EMSCRIPTEN_KEEPALIVE void live_start(void) {
@@ -23,7 +23,7 @@ EMSCRIPTEN_KEEPALIVE void live_start(void) {
 }
 
 EMSCRIPTEN_KEEPALIVE void live_send(void) {
-    lk_vm_eval_str(vm, "App.send('/in')");
+    madi_vm_eval_str(vm, "App.send('/in')");
 }
 
 // For the other Madi that a page has, which only checks what's being edited
@@ -32,7 +32,7 @@ EMSCRIPTEN_KEEPALIVE void check_start(void) {
 }
 
 EMSCRIPTEN_KEEPALIVE void check_run(void) {
-    lk_vm_eval_str(vm, "App.of('/code.madi', Replay.read_file('/program').trim)");
+    madi_vm_eval_str(vm, "App.of('/code.madi', Replay.read_file('/program').trim)");
 }
 
 // HTML takes longer to load than most programs take to run, and so does reading the rules of a property for the first
@@ -45,15 +45,16 @@ EMSCRIPTEN_KEEPALIVE void play_start(void) {
 
 // What it drew stays for the next one, so only what's new has to be done
 EMSCRIPTEN_KEEPALIVE void play_run(int is_edited) {
-    lk_vm_eval_str(vm,
-                   is_edited ? "Play.run(['/playground/languages', '/old.gibo', '/change', '/new.gibo', '/code.madi', "
-                               "'/what', 'edited', '/want'])"
-                             : "Play.run(['/playground/languages', '/old.gibo', '/change', '/new.gibo', '/code.madi', "
-                               "'/what', '', '/want'])");
+    madi_vm_eval_str(vm,
+                     is_edited
+                         ? "Play.run(['/playground/languages', '/old.gibo', '/change', '/new.gibo', '/code.madi', "
+                           "'/what', 'edited', '/want'])"
+                         : "Play.run(['/playground/languages', '/old.gibo', '/change', '/new.gibo', '/code.madi', "
+                           "'/what', '', '/want'])");
 }
 
 // Cleans up while nobody waits. Otherwise it happens in the middle of a later run, and a tap in a game takes twice as
 // long. It starts with the instruction after collect!, so there has to be one
 EMSCRIPTEN_KEEPALIVE void play_rest(void) {
-    lk_vm_eval_str(vm, "GarbageCollector.collect!; Nil");
+    madi_vm_eval_str(vm, "GarbageCollector.collect!; Nil");
 }

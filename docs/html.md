@@ -125,7 +125,7 @@ make := { |
     price := { amount | element('strong', '$' ++ amount.toString) }
     SCOPE
 }
-make = Mirror.move_with(_retrieve('make'), HTML.words)
+make = Mirror.move_with(@make, HTML.words)
 HTML.part { p { Mirror.with({ price(5) }, make()) } }     # => '<p><strong>$5</strong></p>'
 ```
 

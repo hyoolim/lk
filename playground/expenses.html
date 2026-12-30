@@ -63,7 +63,7 @@ const $=id=>document.getElementById(id),KEY='link-expenses-1',now=()=>(Date.now(
 @@WARNINGS@@
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
 const PROGRAM=new DOMParser().parseFromString($('program').textContent,'text/html').documentElement.textContent;
-const recording=(code,steps)=>`gibo 2\nprogram expenses.lk\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
+const recording=(code,steps)=>`gibo 3\nprogram expenses.lk\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
 const zone=()=>`zone=${-new Date().getTimezoneOffset()*60}`;
 
 // Example expenses for the last six months, as if someone had saved them
@@ -160,7 +160,7 @@ $('code').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefaul
 $('original').onclick=()=>{$('code').value=PROGRAM;look_over();setCode(PROGRAM)};
 // Programs from earlier versions of this page, by what the code adds up to. If you never changed the
 // code you get the new one, with everything you entered. If that fails the old one still works
-const EARLIER=[2574256178,1196250803];
+const EARLIER=[2574256178,1196250803,1009930977,2958823247];
 const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
 // Gives how many lines of newer code there are, and those lines with the recording after them. Link
 // needs the code that the steps were made with too, to know which formerly they still have to follow

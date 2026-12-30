@@ -105,7 +105,7 @@ From the ones that bind tightest to the loosest:
 
 | Operators | Meaning |
 | --- | --- |
-| `@` | The value under a name, without calling it: `object@name` |
+| `@` | Gets a method [without calling it](#functions-as-values): `object@name` |
 | `.` | Calls a method |
 | `**` | Power, or repeat for strings and lists |
 | `*` `/` `//` `%` | Multiply, divide, divide and round down, remainder |
@@ -113,8 +113,8 @@ From the ones that bind tightest to the loosest:
 | `==` `!=` `~=` `<` `>` `<=` `>=` `<=>` | Compare |
 | `&&` `\|\|` `\|\|\|` | And, or, and "if it's `Nil`" |
 | `?` then `!` | Then and else |
+| `.>` `@>` | The same as `.` and `@`, for [everything before them](#calling-methods) |
 | `:=` `=` `+=` `-=` `*=` `/=` `//=` `%=` `++=` | Define and change |
-| `->` | Calls a method on everything before it |
 
 `&&` and `||` have the same strength. Operators go from left to right, except for `**`, so `2 ** 3 ** 2` is `2 ** 9`. A `-` in front of a number belongs to it: `-3 ** 2` is 9.
 
@@ -126,7 +126,7 @@ From the ones that bind tightest to the loosest:
 [1, 2] ++ [3]       # => [1, 2, 3]
 3 <=> 5             # => -1
 Nil ||| 5           # => 5
-1 + 2 ->toString    # => '3'
+1 + 2 .>toString    # => '3'
 ```
 
 - `/` always gives a `Float`. `//` and `%` round down, so a remainder is never negative when dividing by a positive number.
@@ -136,12 +136,12 @@ Nil ||| 5           # => 5
 - `~=` is for whether both are the very same object.
 - `++` doesn't convert anything, so use `"It is {5}"` or `'It is ' ++ 5.toString`.
 
-In front of a value, `-` negates, `$` makes a string, `@` makes a list and `!` turns around a condition. `!` includes the methods after the value, so `!name.nil?` is `!(name.nil?)`. For the result of an operator, use parentheses or `->not?`. The other three only take the value itself.
+In front of a value, `-` negates, `$` makes a string and `!` turns around a condition. `!` includes the methods after the value, so `!name.nil?` is `!(name.nil?)`. For the result of an operator, use parentheses or `.>not?`. The other two only take the value itself. In front of a name, `@` gets [what it stands for without calling it](#functions-as-values).
 
 ```link
 $[1, 2]             # => '1 2 '
 (1 == 2).not?       # => True
-1 == 2 ->not?       # => True
+1 == 2 .>not?       # => True
 ```
 
 An operator is a method, so an object can have its own. The name goes in quotes, as in `.'+' := { other | ... }`.
@@ -159,16 +159,20 @@ list                # => [9, 1, 2]
 
 - Without arguments, the parentheses can be left out.
 - Parentheses after a value that isn't a function call its `at`. With `=` they call `set!`.
-- A block after the parentheses is the last argument. If it's the only one, no parentheses are needed: `list.each { v | ... }`.
+- Parentheses after a function that takes no arguments are for what it gives. So `cart.items(0)` is the first item, also if `items` is a function that gives a list. The function runs before that, even if what it gives has no items.
+- A block after the parentheses is the last argument. If it's the only one, no parentheses are needed: `list.each { v | ... }`. What follows is for what the call gives, as in `list.map { v | v * 2 }.last`.
 - `*list` in the arguments passes every item as its own argument.
 
-`->` is a dot that binds loosest, which saves parentheses around a longer expression:
+`.>` is a dot for everything before it, which saves parentheses around a longer expression:
 
 ```link
-list.map { v | v * 2 } ->last       # => 4
+1 + 2 .toString                     # Error, since that's 1 + '2'
+1 + 2 .>toString                    # => '3'
+text := 1 + 2 .>toString
+text                                # => '3'
 ```
 
-That includes `:=` and `=`. In `last := list.map { ... } ->last`, `last` is still the whole list. Use a dot there: `last := list.map { ... } .last`.
+It takes operators and calls, but not `:=` and `=`, so a name gets the end result.
 
 A dot with nothing in front calls a method on the current object, `SELF`. So `.name` is the same as `SELF.name`.
 
@@ -222,15 +226,53 @@ line(['Tea', 4, 5]) # Error: [name, sum] in line must be a List with 2 items, no
 - For an item that you don't need, use `_`. It can be there more than once.
 - This only works for arguments. There's no `[a, b] := list`.
 
-Writing the name of a function calls it. To pass a named function around without calling it, get it with `_retrieve`:
+What comes after `->` says what a function gives, as in `{ n : Number -> Number | n * 2 }`. See [Types](types.md#results).
+
+### Functions as values
+
+A `{ ... }` is a whole function, and a value like `5` or `'tea'`. It can be called where it's written, and so can whatever else gives a function:
+
+```link
+{ x | x * 2 }(4)                  # => 8
+adder := { x | { y | x + y } }
+adder(1)(2)                       # => 3
+```
+
+What you define is a word, and what you're handed is a value. So the name of a function that you defined with `:=` calls it. `@` in front gets the function without calling it:
 
 ```link
 hello := { | 'hi' }
 hello                             # => 'hi'
 run := { f | f() }
-run(_retrieve('hello'))           # => 'hi'
+run(@hello)                       # => 'hi'
 run { | 'from a block' }          # => 'from a block'
 ```
+
+Arguments and the fields of a [record](types.md#records) are values, so they need the parentheses to be called. In `run`, `f` is the function and `f()` calls it.
+
+`object@name` does the same with a method, which remembers its object:
+
+```link
+Dog := Object.with { .init! := { .name | }; .bark := { n | .name ** n } }
+rex := Dog.new('Rex')
+bark := rex@bark
+bark(2)                           # => 'RexRex'
+[1, 2].map(rex@bark)              # => ['Rex', 'RexRex']
+```
+
+- Something that isn't a function is the same with and without `@`.
+- `@name` is an error if there's no such name, and `object@name` is `Nil` if the object and its parents don't have it.
+- `@hello.signature` asks the function itself, since `@` binds tighter than a dot.
+
+A block after a call is a part of that call. Parentheses after it could be for the block or for what the call gives, so they're an error:
+
+```link
+list := [1, 2, 3]
+list.map { v | v * 2 }.at(0)      # => 2
+list.map { v | v * 2 }(0)         # Error: ( can't come after a block that's given to a call. To take an item of what the call gives, write .at(0). To call the block, put it in parentheses
+```
+
+### Variables around a function
 
 A function sees the variables around the place it was written, and keeps them alive:
 
@@ -443,8 +485,8 @@ b.count             # => 0
 | --- | --- |
 | Add slots to an existing object or type | `Dog.extend { .run := { \| 'runs' } }` |
 | Add everything from another type | `Dog.also(Comparable)` |
-| Read a slot without calling it | `rex@name`, which doesn't look at parents |
-| Look through parents too | `rex._retrieve('speak')` |
+| Get a method without calling it | `rex@speak`, which [remembers `rex`](#functions-as-values) |
+| Get it without an object, by a name in a text | `rex._retrieve('speak')` |
 | List the names of its own slots | `rex._slots` |
 | See where it comes from | `rex.parent`, `rex.ancestors` |
 

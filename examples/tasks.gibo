@@ -1,4 +1,4 @@
-gibo 1
+gibo 3
 program tasks.lk
 seed 1
 code
@@ -22,7 +22,7 @@ code
     }
     find := { text |
         number := Integer.read(text)
-        number.between?(1, tasks.size) ->not? ? { raise('There is no task {}'.format(number)) }
+        number.between?(1, tasks.size) .>not? ? { raise('There is no task {}'.format(number)) }
         tasks.at(number - 1)
     }
     
@@ -65,7 +65,7 @@ code
         undos.size == 0 ? 'Nothing to undo' ! {
             undo := undos.pop!
             'Took back: ' ++ undo()
-        } ->do { writeLine(SELF) }
+        } .>do { writeLine(SELF) }
     }
     on('list') {
         writeLine(today.weekday_name, ', ', today)

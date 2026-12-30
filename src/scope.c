@@ -26,6 +26,7 @@ static LK_OBJ_DEFMARKFUNC(mark_scope) {
     mark(LK_OBJ(SCOPE->next));
     mark(LK_OBJ(SCOPE->current));
     mark(LK_OBJ(SCOPE->func));
+    mark(SCOPE->result);
     mark(SCOPE->last_read.owner);
     mark(SCOPE->last_read.key);
     mark(LK_OBJ(SCOPE->last_read.update));
@@ -181,6 +182,13 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
     if (f->is_finished)
         lk_vm_raise_cstr(VM, "Cannot return from a function that has already returned");
 
+    lk_obj_t *result = local->argc > 0 ? lk_scope_stack_peek(local) : NIL;
+
+    if (f->result != NULL && !lk_func_is_match(result, f->result))
+        lk_func_raise_result(f->result, f->returnto, result);
+
+    // That was about the function, and a block that this leaves has nothing to do with it
+    SCOPE->result = NULL;
     f = f->returnto;
 
     // The start of a value or of do { ... } has nothing to go back to, and going on from there would run
@@ -194,7 +202,7 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
     SCOPE->returnto = f;
     drop_unfinished(SCOPE, local);
 
-    lk_scope_stack_push(SCOPE, local->argc > 0 ? lk_scope_stack_peek(local) : NIL);
+    lk_scope_stack_push(SCOPE, result);
 
     DONE;
 }
@@ -212,9 +220,12 @@ static void check_known_str_bool(lk_obj_t *self, lk_scope_t *local) {
     lk_vm_raise_cstr(VM, "Unknown word %s", LK_STRING(ARG(0)));
 }
 
-// Others can't ask for these with a dot, since they would show where a scope came from
+// Others can't ask for these with a dot, since they would show where a scope came from. Neither can whoever gets one as
+// @SCOPE, since that would be about their own scope
 static void check_bare(lk_scope_t *local, const char *name) {
-    if (!local->is_bare)
+    lk_instr_t *at = local->caller != NULL ? local->caller->current : NULL;
+
+    if (!local->is_bare || at == NULL || at->type != LK_INSTRTYPE_SCOPEMSG || vec_str_cmp_cstr(VEC(at->v), name) != 0)
         lk_vm_raise_cstr(LK_VM(local), "Cannot find slot named %s", lk_str_new_from_cstr(LK_VM(local), name));
 }
 
@@ -364,6 +375,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     self->world = parent->world;
     self->receiver = LK_OBJ(self);
     self->has_words = false;
+    self->result = NULL;
     self->self = parent != NULL ? parent->self : NULL;
     self->caller = self->returnto = parent;
     return self;
@@ -464,11 +476,13 @@ bool lk_scope_is_update(lk_instr_t *instr) {
 }
 
 // For p(0) += 1, when at of p isn't the one of a list or a map. The arguments are kept to call set! with them
+// The name is NULL if a function was called that didn't come from a slot
 void lk_scope_set_last_call(lk_scope_t *self, lk_obj_t *owner, lk_str_t *name, lk_scope_t *args) {
     if (!lk_scope_is_update(self->next))
         return;
 
-    if (!VEC_ISINIT(&args->stack) || VEC_COUNT(&args->stack) == 0 || vec_str_cmp_cstr(VEC(name), "at") != 0) {
+    if (name == NULL || !VEC_ISINIT(&args->stack) || VEC_COUNT(&args->stack) == 0 ||
+        vec_str_cmp_cstr(VEC(name), "at") != 0) {
         // Not the one from the last time that this ran
         if (self->last_read.update != NULL)
             clear_last_read(self);

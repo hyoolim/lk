@@ -52,6 +52,26 @@ types := 'Bee := type { x : Number, y : Number = 0 }\n'
 .test('range', one("Port := Integer.from(1, 100)\np : Port = 500"), 'p must be an Integer from 1 to 100, not 500')
 .test('list', one("l : list_of(Integer) = [1, 'a']"), "l must be a List where each is an Integer, not 'a'")
 
+# What functions give
+.test('fits', check("f := \{ n : Number -> Number | n * 2 }\ng := \{ -> Nil | }\nh := \{ x -> Number? | x > 1 ? 5 ! Nil }"), [])
+.test('gives something else', one("f := \{ n -> Number | 'a' }"), "f must give a Number, not 'a'")
+.test('gives nothing', one('f := { -> Number | }'), 'f must give a Number, not Nil')
+.test('one side', one("f := \{ n -> Number | n > 1 ? \{ 'big' } ! \{ 2 } }"), "f must give a Number, not 'big'")
+.test('return', one("f := \{ l -> Number | l.each \{ v | return('x') }; 3 }"), "f must give a Number, not 'x'")
+.test('return of a function in it', check("f := \{ -> Number | g := \{ | return('x') }; g(); 3 }"), [])
+.test('unknown type of a result', one('f := { -> Nmber | 1 }'), 'Unknown word Nmber. Did you mean Number?')
+.test('what a function gives', one("f := \{ x -> String | x }\nf(1) + 2"), '+ is for numbers, not a String. Use ++ to join')
+.test('the case for as many arguments', one("f := \{ x -> Number | x }\nf += \{ a, b -> String | a }\nf(1) + 2\nf(1, 2) + 2"), '+ is for numbers, not a String. Use ++ to join')
+.test('what a built-in method gives', one("[1, 2].join.size ++ 'x'"), '++ joins texts and lists, not numbers. Use + to add')
+.test('the same kind of thing', one("'abc'.reverse + 1"), '+ is for numbers, not a String. Use ++ to join')
+.test('a method of a type', one("Date.new(2020, 1, 2).year ++ 'x'"), '++ joins texts and lists, not numbers. Use + to add')
+.test('a function that is only named', check("f := \{ x | x }\n[1].map(@f)\n@f.signature"), [])
+.test('misspelled after @', one("hello := \{ x | x }\n@helo"), 'Unknown word helo. Did you mean hello?')
+.test('misspelled after x@', one("Cat := Object.with \{ .purr := \{ | 1 } }\nCat@purrr"), 'Nothing has a slot named purrr. Did you mean purr?')
+.test('an item of what a function gives', check("items := \{ | [1, 2] }\nitems(1)"), [])
+.test('no item in what it gives', one("size := \{ -> Number | 3 }\nsize(1)"), 'No case of size takes 1 argument. It looks like size')
+.test('a call of a block', check('writeLine({ x | x * 2 }(4))'), [])
+
 # Forgotten cases
 stages := 'Browsing := type { items : Integer }\nPaying := type { total : Number }\nStage := one_of(Browsing, Paying)\nshow := { b : Browsing | b.items }\n'
 .test('forgotten case', check(stages ++ 'view := { s : Stage | show(s) }'), ['5: show has no case for Paying, which s can be'])

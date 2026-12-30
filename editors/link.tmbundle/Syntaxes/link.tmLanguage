@@ -219,7 +219,7 @@
           <key>name</key>
           <string>keyword.operator.lk</string>
           <key>match</key>
-          <string>-&gt;|\+\+|\*\*|&lt;=&gt;|==|!=|~=|&lt;=|&gt;=|&amp;&amp;|\|\|\||\|\||\.\.\.|\+|-|\*|/|%|\$|!|\?|@|&lt;|&gt;</string>
+          <string>-&gt;|\.&gt;|@&gt;|\+\+|\*\*|&lt;=&gt;|==|!=|~=|&lt;=|&gt;=|&amp;&amp;|\|\|\||\|\||\.\.\.|\+|-|\*|/|%|\$|!|\?|@|&lt;|&gt;</string>
         </dict>
         <dict>
           <key>name</key>

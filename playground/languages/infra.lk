@@ -322,7 +322,7 @@ language := { host |
         found := look_for_changes()
         if (!(host.is_restarting || (is_restarted && (found.size == 0)))) { just_now = found; is_restarted = False }
         if (day.nil?) {
-            draw.write(HTML.tree(_retrieve('show')))
+            draw.write(HTML.tree(@show))
         } else if (Drawing.is_last) {
             if (moment == 0) { pass() }
             draw_day()

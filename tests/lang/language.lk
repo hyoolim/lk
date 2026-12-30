@@ -59,7 +59,7 @@ web := tree.all('server').at(0)
 .test('part that cannot be there', attempt { web.all('dsk') }, 'server cannot have dsk in it. Did you mean disk?')
 
 # Mistakes
-shop := { block | attempt { Shop.tree(_retrieve('block')) } }
+shop := { block | attempt { Shop.tree(@block) } }
 .test('nothing', shop { 5 }, 'shop needs server')
 .test('needed argument', shop { server }, 'server needs name. It looks like server(name)')
 .test('needed setting', shop { server('a') }, 'server needs port, which is an Integer from 1 to 65535')
@@ -167,7 +167,7 @@ Base := Language.new { a := word { has(many(b)) }; b := word { x : Integer? }; c
 .test('word made from another one', [Base.problem('c', 'x', 1), Base.problem('d', 'x', 1), Base.problem('b', 'y', 1)], [Nil, Nil, 'b has no y. It goes in c'])
 
 # Mistakes in the definition
-rules := { block | attempt { Language.new(_retrieve('block')) } }
+rules := { block | attempt { Language.new(@block) } }
 .test('no words', rules { | }, 'A language needs at least one word, such as menu := word { ... }')
 .test('type that is not there', rules { a := word { b : Intger } }, 'Unknown word Intger')
 .test('word that is not there', rules { a := word { has(b) } }, 'Unknown word b')
@@ -217,7 +217,7 @@ language := { host |
     words()
 }
 game := Replay.start(1, 0, "port := 5
-on('more') \{ port += 1; show \{ server('a') \{ port = port } } }", { text | }, _retrieve('language'))
+on('more') \{ port += 1; show \{ server('a') \{ port = port } } }", { text | }, @language)
 game.click('more', 1)
 game.click('more', 1)
 .test('replay', trees.map { t | t.one('server').port }, [6, 7])

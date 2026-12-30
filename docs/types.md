@@ -1,8 +1,9 @@
 # Types
 
-Types in Link are optional, and are checked while the program runs. There are three places for them: arguments, variables, and the fields of a record.
+Types in Link are optional, and are checked while the program runs. There are four places for them: arguments, what a function gives, variables, and the fields of a record.
 
 - [Arguments](#arguments)
+- [Results](#results)
 - [Variables](#variables)
 - [Records](#records)
 - [Methods and operators](#methods-and-operators)
@@ -32,7 +33,23 @@ Any object can be used as a type, including ones made with `Object.with`. Types 
 
 The items of a list that's [taken apart](language.md#functions) can have types too, as in `{ [name : String, sum : Number] | ... }`.
 
-What a function returns can't be declared.
+## Results
+
+What a function gives comes after `->`:
+
+```link
+total := { items : List -> Number | items.sum }
+total([1, 2])       # => 3
+five := { -> Number | 'five' }
+five                # Error: five must give a Number, not 'five'
+```
+
+It can be the same as the type of an argument: a type, one with `?` that also allows `Nil`, or a plain value.
+
+- Every way out is checked, also `return` in a block inside of the function, `leave`, and what a `rescue` gives.
+- Each [case](language.md#cases) has its own, and it doesn't matter for which one is picked.
+- `@total.result` is the type, or `Object` if there's none.
+- [`lk check`](check.md) knows from it what a call gives, and finds a function that gives something else. The methods of the library have such types too.
 
 ## Variables
 

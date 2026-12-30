@@ -5,7 +5,13 @@
 // type
 struct lk_scope {
     struct lk_common o;
-    enum lk_scopetype_t { LK_SCOPETYPE_APPLY = 1, LK_SCOPETYPE_LIST, LK_SCOPETYPE_RETURN, LK_SCOPETYPE_RETRY } type;
+    enum lk_scopetype_t {
+        LK_SCOPETYPE_APPLY = 1,
+        LK_SCOPETYPE_LIST,
+        LK_SCOPETYPE_RETURN,
+        LK_SCOPETYPE_RETRY,
+        LK_SCOPETYPE_ITEM
+    } type;
     vec_t stack;
     lk_scope_t *parent;
     lk_scope_t *scope;
@@ -19,6 +25,7 @@ struct lk_scope {
     lk_instr_t *next;
     lk_instr_t *current;
     lk_obj_t *func;
+    lk_obj_t *result; // What the function has to give, or NULL for anything
     struct {
         lk_obj_t *owner;    // Object with the slot, or a list or map
         lk_obj_t *key;      // Name of the slot, or where the item is

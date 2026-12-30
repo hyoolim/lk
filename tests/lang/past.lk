@@ -100,7 +100,7 @@ own := Replay.past(Replay.header('shop.lk', asking, 42) ++ "start 100\nclick 101
 
 # A language draws at the end, which isn't in what the program itself sees
 drawing := { host | host.after { host.print('.') }; host.none }
-drawn := Replay.past(Replay.header('shop.lk', code, 42) ++ buy, _retrieve('drawing'))
+drawn := Replay.past(Replay.header('shop.lk', code, 42) ++ buy, @drawing)
 .test('looks at all of it', drawn.add { past.total } .printed, '......')
 .test('and it is still drawn', drawn.printed, '.....')
 

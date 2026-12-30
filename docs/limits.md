@@ -10,9 +10,9 @@ Link is in early development and changes often. This is what's missing or surpri
 - **`&&` and `||` always work out both sides.**
 - **Changing an inherited list changes it for everyone, and so does adding a case to an inherited function with `+=`.** Set values in `init!`, see [Objects](language.md#objects).
 - **A multi-line comment can't be the first thing in a file**, since a first line with `#` is skipped.
-- **The result of a call can't be called right away.** Instead of `f(1)(2)`, write `g := f(1)` and `g(2)`.
+- **`count(3)` runs `count` before it fails, if that takes no arguments.** The 3 could be for an item of what it gives.
 - **`break` only works in `loop`.**
-- There are no default arguments, no `super`, no `finally`, no declared return types, and no way to write a map. Only arguments can take a list apart, so there's no `[a, b] := list`.
+- There are no default arguments, no `super`, no `finally`, and no way to write a map. Only arguments can take a list apart, so there's no `[a, b] := list`.
 - Syntax errors only show up when the program gets to them. [`lk check`](check.md) reports them all before that.
 
 ## Comparing

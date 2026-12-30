@@ -19,7 +19,7 @@ on('latte') \{ cart.push!(latte); writeLine(cart.size) }
 on('luck') \{ writeLine(random(1000)) }
 on('time') \{ writeLine(now) }
 "
-lines := { args... | args.map { a | a.toString ++ Newline } ->join }
+lines := { args... | args.map { a | a.toString ++ Newline } .>join }
 .test('clicks', play(shop, ['latte', 'latte']), lines(1, 2))
 .test('changed code gets the same clicks', play("on('latte') \{ write('hot ') }", ['latte', 'latte']), 'hot hot ')
 .test('nothing is shared between runs', play(shop, ['latte']), lines(1))
@@ -33,7 +33,7 @@ lines := { args... | args.map { a | a.toString ++ Newline } ->join }
 .test('random numbers repeat', play(shop, ['luck', 'luck']), play(shop, ['luck', 'luck']))
 once := "on('a') \{ write(random(1000000), ' ') }; on('b') \{ write(random(1000000)) }"
 more := "random(5); on('a') \{ random(5); write(random(1000000), ' ') }; on('b') \{ write(random(1000000)) }"
-last := { code | play(code, ['a', 'b']) % ' ' ->at(1) }
+last := { code | play(code, ['a', 'b']) % ' ' .>at(1) }
 .test('asking for more leaves later clicks alone', last(more), last(once))
 two := play("on('b') \{ write(random(1000000), ' ') }", ['b', 'b']) % ' '
 .test('two clicks differ', two.at(0) == two.at(1), False)
@@ -44,7 +44,7 @@ two := play("on('b') \{ write(random(1000000), ' ') }", ['b', 'b']) % ' '
 basket := { fields | 'Item := type { ' ++ fields ++ " }
 items := []
 on('add') \{ items.push!(Item \{ price = random(1000) }) }
-on('show') \{ write(items.map \{ i | i.toString } ->join(' ')) }
+on('show') \{ write(items.map \{ i | i.toString } .>join(' ')) }
 " }
 clicks := ['add', 'add', 'show']
 .test('records repeat', play(basket('price : Number'), clicks), play(basket('price : Number'), clicks))
@@ -93,12 +93,25 @@ old := 'gibo 1\nprogram a.lk\nseed 1\ncode\n    # "{a}\n    a := 5\n    q := \'"
     '| {a} {a}"{\\{"{a}{a}"\nrun 3 write("{a}")\n| {a}\ncode 4\n    a := 6\n    on(\'x\') { write("{", a, "}") }\nclick 5 x\n| {6}\nend 6\n'
 again := { text | r := Replay.parse(text); Replay.again(r, 'a.lk', r.code, { t | Nil }) { s | Nil } }
 .test('an older recording', again(old), Nil)
-.test('does something else as a new one', again(old.replace('gibo 1', 'gibo 2')).has?('The same code did something else this time'), True)
+.test('does something else as a new one', again(old.replace('gibo 1', 'gibo 3')).has?('The same code did something else this time'), True)
 renewed := Replay.parse(old)
 .test('its code now', renewed.code.lines.last, 'on(\'x\') { write("\\{a} \\{a}\\"\\{\\\\\\{", q, \'{a}\', 0c") }')
 .test('its past', Replay.past(old).a, 6)
 .test('code that it cannot read stays', Replay.renew_code('"{a}" "', 'gibo 1\n'), '"{a}" "')
-.test('a new recording says so', Replay.header('a.lk', '1', 42).startsWith('gibo 2\n'), True)
+.test('a new recording says so', Replay.header('a.lk', '1', 42).startsWith('gibo 3\n'), True)
+
+# In those a -> was a method on everything before it, @x a list, and f { }(0) took an item of what f gives
+renew := { text | Replay.renew_code(text, 'gibo 2\n') }
+.test('a dot after everything', renew('writeLine(1 + 2 ->toString)'), 'writeLine(1 + 2 .>toString)')
+.test('it came after := too', renew('x := 1 + 2 ->toString'), '(x := 1 + 2) .>toString')
+.test('a list of one', renew('x := @y'), 'x := y.toList')
+.test('an item after a block', renew('[1].map { v | v }(0)'), '[1].map { v | v }.at(0)')
+.test('text stays', renew("x := 'a ->b' # ->c"), "x := 'a ->b' # ->c")
+.test('values in a text', renew('"{a ++ b ->size}"'), '"{a ++ b .>size}"')
+.test('code that is not old stays', Replay.renew_code('{ -> Number | 1 }', 'gibo 3\n'), '{ -> Number | 1 }')
+before := "gibo 2\nprogram a.lk\nseed 1\ncode\n    x := 5\n    on('x') \{ write(x * 2 ->toString) }\nstart 1\nclick 2 x\n| 10\ncode 3\n    x := 6\n    on('x') \{ write(x * 2 ->toString) }\nclick 4 x\n| 12\nend 5\n"
+.test('a recording with ->', again(before), Nil)
+.test('its past with ->', Replay.past(before).x, 6)
 
 # Timers
 session := Nil
@@ -135,7 +148,7 @@ page := { host |
     words()
 }
 drawn := []
-session = Replay.start(42, 100, "heading('one'); button('go') \{ heading('two') }", { s | drawn.push!(s) }, _retrieve('page'))
+session = Replay.start(42, 100, "heading('one'); button('go') \{ heading('two') }", { s | drawn.push!(s) }, @page)
 session.click('go', 101)
 .test('language', drawn.join, lines('one', 'two'))
 
@@ -150,7 +163,7 @@ form := { host |
 }
 code := "on('add') \{ id | write(id, ':', value('what'), ' '); clear('what') }; on('a=b') \{ write('exact') }"
 drawn = []
-session = Replay.start(42, 100, code, { s | drawn.push!(s) }, _retrieve('form'))
+session = Replay.start(42, 100, code, { s | drawn.push!(s) }, @form)
 session.enter('what=tea=2', 101)
 session.click('add=7', 102)
 session.click('add=8', 103)

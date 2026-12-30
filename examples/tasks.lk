@@ -18,7 +18,7 @@ show := { task |
 }
 find := { text |
     number := Integer.read(text)
-    number.between?(1, tasks.size) ->not? ? { raise('There is no task {}'.format(number)) }
+    number.between?(1, tasks.size) .>not? ? { raise('There is no task {}'.format(number)) }
     tasks.at(number - 1)
 }
 
@@ -61,7 +61,7 @@ on('undo') {
     undos.size == 0 ? 'Nothing to undo' ! {
         undo := undos.pop!
         'Took back: ' ++ undo()
-    } ->do { writeLine(SELF) }
+    } .>do { writeLine(SELF) }
 }
 on('list') {
     writeLine(today.weekday_name, ', ', today)

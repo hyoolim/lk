@@ -55,6 +55,7 @@ int lk_obj_calc_ancestors(lk_obj_t *self);
 void lk_obj_set_cfunc_lk(lk_obj_t *self, const char *name, lk_cfunc_lk_t *cfunc, ...);
 void lk_obj_set_cfunc_creturn(lk_obj_t *self, const char *name, ...);
 void lk_obj_set_cfunc_cvoid(lk_obj_t *self, const char *name, ...);
+void lk_obj_set_cfunc_result(lk_obj_t *self, lk_obj_t *result, ...);
 
 // info
 // Visits every object that self gets its slots from, nearest first. Climbing a scope visits the scopes

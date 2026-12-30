@@ -5,7 +5,7 @@ attempt := { block | rescue { e | e.message }; block(); 'no error' }
 # What a style with only this in it turns into
 css := { block |
     own := CSS.new
-    own.style(_retrieve('block'))
+    own.style(@block)
     own.text
 }
 

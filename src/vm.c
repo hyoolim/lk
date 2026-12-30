@@ -567,8 +567,14 @@ static void call_cfunc(lk_vm_t *vm, lk_scope_t *self, lk_cfunc_t *cf, lk_scope_t
 static inline lk_scope_t *call_func(lk_vm_t *vm, lk_scope_t *self, lk_func_t *func, lk_scope_t *args) {
     args->argc = VEC_ISINIT(&args->stack) ? VEC_COUNT(&args->stack) : 0;
 
+    if (func->cf.bound != NULL)
+        args->receiver = func->cf.bound;
+
     if (LK_OBJ_ISCFUNC(LK_OBJ(func))) {
         call_cfunc(vm, self, LK_CFUNC(func), args);
+
+        // Always true unless lk_obj_set_cfunc_result says something else than what the function does
+        assert(func->cf.result == NULL || lk_func_is_match(lk_scope_stack_peek(self), func->cf.result));
         return self;
     }
 
@@ -578,6 +584,7 @@ static inline lk_scope_t *call_func(lk_vm_t *vm, lk_scope_t *self, lk_func_t *fu
     args->world = code->scope->world;
     args->self = LK_OBJ_ISSCOPE(args->receiver) ? code->scope->self : args->receiver;
     args->first = args->next = code->first;
+    args->result = code->cf.result;
     return args;
 }
 
@@ -638,6 +645,55 @@ static noreturn void raise_not_found(lk_vm_t *vm, lk_obj_t *recv, lk_str_t *name
     lk_vm_raise_cstr(vm, is_bare ? "Unknown word %s" : "Cannot find slot named %s", name);
 }
 
+// Calls a function that didn't come from a slot, like in { x | x * 2 }(4) and callbacks.at(0)(4)
+static lk_scope_t *call_value(lk_vm_t *vm, lk_scope_t *self, lk_obj_t *func, lk_scope_t *args) {
+    lk_obj_t *recv = LK_OBJ(self->scope);
+    lk_func_t *match = lk_func_match(LK_FUNC(func), args, recv);
+
+    if (match == NULL)
+        lk_func_raise_mismatch(LK_FUNC(func), args, lk_str_new_from_cstr(vm, "the function"));
+
+    args->type = LK_SCOPETYPE_RETURN;
+    args->scope = args;
+    args->receiver = recv;
+    args->func = func;
+    args->is_bare = true;
+    lk_scope_set_last_call(self, recv, NULL, args);
+    return call_func(vm, self, match, args);
+}
+
+// cart.items(1) is an item of what items gives, if that takes no arguments. Whoever asks doesn't need to know whether
+// items is a list or a function. A block isn't an item, and nothing with a ! is only there to give something
+static bool is_item_of_result(lk_func_t *func, lk_scope_t *args, lk_str_t *name) {
+    uint32_t first = vec_str_get(VEC(name), 0);
+
+    if (LK_OBJ_ISGFUNC(LK_OBJ(func)) || func->cf.maxargc != 0 || !VEC_ISINIT(&args->stack) ||
+        VEC_COUNT(&args->stack) == 0 || vec_str_get(VEC(name), -1) == '!' ||
+        !(first == '_' || (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z')))
+        return false;
+
+    VEC_EACH_PTR(&args->stack, i, arg, if (LK_OBJ_ISFUNC(LK_OBJ(arg))) return false);
+    return true;
+}
+
+// The arguments wait for what the call gives
+static lk_scope_t *
+call_for_item(lk_vm_t *vm, lk_scope_t *self, lk_obj_t *recv, lk_func_t *func, lk_scope_t *args, bool is_bare) {
+    args->type = LK_SCOPETYPE_ITEM;
+    vm->currscope = args;
+
+    lk_scope_t *call = lk_scope_new(vm);
+
+    // Whoever asks for the caller wants the one with the name. C gives its result to the caller too
+    if (!LK_OBJ_ISCFUNC(LK_OBJ(func)))
+        call->caller = self;
+
+    call->receiver = recv;
+    call->func = LK_OBJ(func);
+    call->is_bare = is_bare;
+    return call_func(vm, args, func, call);
+}
+
 // Finds the slot for the message on the stack, and calls or reads what's in it. The arguments are on the stack of args,
 // which is NULL if there are none. Returns the scope that goes on
 static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
@@ -652,9 +708,15 @@ static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
     }
 
     if (msg != NULL && msg->type == LK_INSTRTYPE_SLOTMSG) {
-        struct lk_slot *slot = lk_obj_getslot(recv, LK_OBJ(msgn));
+        struct lk_slot *slot = lk_obj_find_slot(recv, LK_OBJ(msgn), false, NULL);
 
-        lk_scope_stack_push(self, slot != NULL ? lk_obj_get_value_from_slot(recv, slot) : NIL);
+        lk_obj_t *value = slot != NULL ? lk_obj_get_value_from_slot(recv, slot) : NIL;
+
+        // What a scope has are functions that know where they belong, and others need to be told
+        if (LK_OBJ_ISCALLABLE(value) && !LK_OBJ_ISSCOPE(recv))
+            value = LK_OBJ(lk_func_bind(LK_FUNC(value), recv));
+
+        lk_scope_stack_push(self, value);
         return self;
     }
 
@@ -669,10 +731,16 @@ static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
         is_bare = false;
     }
 
+    if (msg == NULL && LK_OBJ_ISCALLABLE(recv))
+        return call_value(vm, self, recv, args);
+
+    bool is_get = msg != NULL && CHKOPT(msg->opts, LK_INSTROISGET);
+
     // Another turn looks for at of what was found, or for _forward if nothing was
     for (;;) {
         struct lk_lookup lookup;
         lk_obj_t *mismatch = NULL, *item = NULL;
+        bool is_word = false;
         uint32_t hash = lk_obj_hash_code(msgn);
 
         lk_lookup_init(&lookup, recv, true, is_bare);
@@ -686,15 +754,17 @@ static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
             struct lk_slot *slot = LK_SLOT(HT_ITEM_VALUEPTR(si));
             lk_obj_t *slotv = lk_obj_get_value_from_slot(recv, slot);
 
-            if (LK_OBJ_ISCALLABLE(slotv) && (args != NULL || is_called_without_arguments(self, slot))) {
+            if (LK_OBJ_ISCALLABLE(slotv) && (args != NULL || (!is_get && is_called_without_arguments(self, slot)))) {
                 if (args == NULL)
                     args = lk_scope_new(vm);
 
                 lk_func_t *func = lk_func_match(LK_FUNC(slotv), args, recv);
 
                 if (func == NULL) {
-                    if (mismatch == NULL)
+                    if (mismatch == NULL) {
                         mismatch = slotv;
+                        is_word = LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_AUTOSEND);
+                    }
 
                     continue;
                 }
@@ -738,13 +808,18 @@ static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
             continue;
         }
 
+        if (is_word && is_item_of_result(LK_FUNC(mismatch), args, msgn))
+            return call_for_item(vm, self, recv, LK_FUNC(mismatch), args, is_bare);
+
         if (mismatch != NULL)
             lk_func_raise_mismatch(LK_FUNC(mismatch), args, msgn);
 
         if (VEC_EQ(VEC(msgn), VEC(vm->str_forward)))
             raise_not_found(vm, recv, name, is_bare);
 
+        // That one is there to be called, also for @x
         msgn = vm->str_forward;
+        is_get = false;
     }
 }
 
@@ -789,8 +864,14 @@ static lk_scope_t *find_rescue(lk_vm_t *vm) {
         args->returnto = scope->returnto;
         args->func = rescue;
 
-        if (!LK_OBJ_ISCFUNC(LK_OBJ(func)))
-            return call_func(vm, scope, func, args);
+        if (!LK_OBJ_ISCFUNC(LK_OBJ(func))) {
+            call_func(vm, scope, func, args);
+
+            if (args->result == NULL)
+                args->result = scope->result;
+
+            return args;
+        }
 
         // One in C is done right away. This takes what it gives, and ends without running anything
         lk_scope_t *result = lk_scope_new(vm);
@@ -798,6 +879,7 @@ static lk_scope_t *find_rescue(lk_vm_t *vm) {
         result->first = scope->first;
         result->next = NULL;
         result->returnto = scope->returnto;
+        result->result = scope->result;
         result->caller = args->caller;
         args->caller = args->returnto = result;
         vm->currscope = args;
@@ -876,17 +958,31 @@ static lk_scope_t *run_instr(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *instr) {
     }
 }
 
+static noreturn void raise_result(lk_scope_t *ended, lk_obj_t *result) {
+    // The mistake is in the function, not in whatever it called last
+    if (ended->current != NULL)
+        LK_VM(ended)->currinstr = ended->current;
+
+    lk_func_raise_result(ended->result, ended->returnto, result);
+}
+
 // Hands what a scope made to the one that it returns to, and returns the scope that goes on
 static lk_scope_t *end_scope(lk_vm_t *vm, lk_scope_t *ended) {
     lk_scope_t *self = ended->returnto;
 
     switch (ended->type) {
-    case LK_SCOPETYPE_RETURN:
+    case LK_SCOPETYPE_RETURN: {
         // Without any code, all that's on the stack are the arguments
-        lk_scope_stack_push(self, ended->first != NULL ? lk_scope_stack_peek(ended) : NIL);
+        lk_obj_t *result = ended->first != NULL ? lk_scope_stack_peek(ended) : NIL;
+
+        if (ended->result != NULL && !lk_func_is_match(result, ended->result))
+            raise_result(ended, result);
+
+        lk_scope_stack_push(self, result);
         vm->currscope = self;
         lk_scope_finish(ended);
         return self;
+    }
 
     // The caller starts over, so there's no value for it yet
     case LK_SCOPETYPE_RETRY:
@@ -901,6 +997,21 @@ static lk_scope_t *end_scope(lk_vm_t *vm, lk_scope_t *ended) {
 
     case LK_SCOPETYPE_APPLY:
         return send(vm, self, ended);
+
+    // The call that gives what to take the item from is done
+    case LK_SCOPETYPE_ITEM: {
+        lk_obj_t *from = lk_scope_stack_pop(ended);
+
+        if (!LK_OBJ_ISCALLABLE(from) && lk_obj_find_slot(from, LK_OBJ(vm->str_at), false, NULL) == NULL)
+            lk_vm_raise_cstr(vm,
+                             "%s takes no arguments, and what it gives has no items: %s",
+                             lk_instr_message(LK_OBJ(self->current)),
+                             lk_check_describe(from));
+
+        ended->type = LK_SCOPETYPE_APPLY;
+        lk_scope_stack_push(self, from);
+        return send(vm, self, ended);
+    }
 
     default:
         BUG("Invalid scope type");

@@ -11,12 +11,12 @@ empty := { a, b | }
 error := { block | rescue { e | e.message }; block(); 'no error' }
 parsed := { code | error { Link.parse(code).in(SCOPE) } }
 some := { a, b : Number, c : 5, d... | 1 }
-.test('how many arguments', [_retrieve('some').minimum_argument_size, _retrieve('some').maximum_argument_size > 1000], [3, True])
-.test('their names', _retrieve('some').signature.map { i | i.name }, ['a', 'b', 'c'])
-.test('their checks', [_retrieve('some').signature.at(1).check == Number, _retrieve('some').signature.at(2).check], [True, 5])
-.test('the last one', _retrieve('some').last_argument.name, 'd')
+.test('how many arguments', [@some.minimum_argument_size, @some.maximum_argument_size > 1000], [3, True])
+.test('their names', @some.signature.map { i | i.name }, ['a', 'b', 'c'])
+.test('their checks', [@some.signature.at(1).check == Number, @some.signature.at(2).check], [True, 5])
+.test('the last one', @some.last_argument.name, 'd')
 few := { a, b | 1 }
-.test('no last one', [_retrieve('few').last_argument, _retrieve('few').maximum_argument_size], [Nil, 2])
+.test('no last one', [@few.last_argument, @few.maximum_argument_size], [Nil, 2])
 .test('unknown type', parsed('{ a : Zork | 1 }'), 'Cannot find Zork to check argument a')
 .test('unknown type with ?', parsed('{ a : Zork? | 1 }'), 'Cannot find Zork to check argument a')
 plain := 'Argument a can only be checked with the name of a type or a plain value'
@@ -33,6 +33,6 @@ newer := { a | 1 }
 newer += { b | 3 }
 .test('the last one of the same', newer(0), 3)
 
-.test('a copy of a signature', _retrieve('few').signature.at(0).clone.name, 'a')
+.test('a copy of a signature', @few.signature.at(0).clone.name, 'a')
 .finish
 }

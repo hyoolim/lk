@@ -52,16 +52,16 @@ make_kept := { languages |
 
     Drawing.are_kept = True
     known_languages := Map.new
-    read_language := { path | include(path); _retrieve('language') }
+    read_language := { path | include(path); @language }
     language := { name |
         if (known_languages.at(name).nil?) {
             path := languages ++ '/' ++ name
-            if (name.find('/', 0).nil? ->not? || (File.new(path).exists? ->not?)) {
+            if (name.find('/', 0).nil? .>not? || (File.new(path).exists? .>not?)) {
                 stop('The playground has no words for ' ++ name)
             }
             Drawing.can_skip = False
             read := read_language(path)
-            known_languages.set!(name, [_retrieve('read'), Drawing.can_skip])
+            known_languages.set!(name, [@read, Drawing.can_skip])
         }
         known_languages.at(name)
     }

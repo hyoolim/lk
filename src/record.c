@@ -195,8 +195,8 @@ static lk_obj_t *find_misfit(lk_obj_t *v, lk_obj_t *item) {
     return NULL;
 }
 
-// Like "x of Player must be a Number, not 'high'"
-lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t *owner, lk_obj_t *check, lk_obj_t *v) {
+static lk_str_t *
+explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t *owner, const char *must, lk_obj_t *check, lk_obj_t *v) {
     lk_str_t *result = lk_str_new(vm);
     vec_t *text = VEC(result);
 
@@ -207,7 +207,7 @@ lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t
         add_str(text, owner);
     }
 
-    add_cstr(text, " must be ");
+    add_cstr(text, must);
     add_check(text, check);
     add_cstr(text, ", not ");
     add_value(text, v);
@@ -222,6 +222,16 @@ lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t
     }
 
     return result;
+}
+
+// Like "x of Player must be a Number, not 'high'"
+lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t *owner, lk_obj_t *check, lk_obj_t *v) {
+    return explain(vm, name, of, owner, " must be ", check, v);
+}
+
+// Like "total must give a Number, not 'high'"
+lk_str_t *lk_check_explain_result(lk_vm_t *vm, lk_str_t *name, lk_obj_t *check, lk_obj_t *v) {
+    return explain(vm, name, NULL, NULL, " must give ", check, v);
 }
 
 // Shows the error at the line of the code that's wrong instead of the one that's running

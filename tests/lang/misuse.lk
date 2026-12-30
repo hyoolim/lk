@@ -56,7 +56,7 @@ Z := Object.new.also(X)
 # C reads the data of lists and text, which other objects don't have
 .test('list added to an object', error { Object.new.also([1, 2]) }, 'Cannot add a List to an Object')
 .test('list added to a text', error { 'abc'.also(List) }, "Cannot add the type List to 'abc'")
-size := { o | o.do { .count := Sequence@size }; o.count }
+size := { o | o.do { .count := Sequence._retrieve('size') }; o.count }
 .test('method of a list on an object', error { size(Object.new) }, "an Object doesn't have the data that this needs")
 Stack := List.with { .top := { | .at(-1) } }
 Named := Object.new.do { .name := 'numbers' }

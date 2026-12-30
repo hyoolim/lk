@@ -171,4 +171,7 @@ void lk_str_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_creturn(str, "toCharacterSet", lk_str_to_charset, NULL);
     lk_obj_set_cfunc_creturn(str, "toInteger", lk_str_to_int, NULL);
     lk_obj_set_cfunc_creturn(str, "toNumber", lk_str_to_num, NULL);
+
+    // What they give
+    lk_obj_set_cfunc_result(str, vm->t_charset, "toCharacterSet", NULL);
 }

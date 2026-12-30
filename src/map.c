@@ -259,4 +259,9 @@ void lk_map_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_creturn(map, "size", lk_map_size, NULL);
     lk_obj_set_cfunc_creturn(map, "keys", lk_map_keys, NULL);
     lk_obj_set_cfunc_creturn(map, "values", lk_map_values, NULL);
+
+    // What they give
+    lk_obj_set_cfunc_result(map, vm->t_bool, "has?", NULL);
+    lk_obj_set_cfunc_result(map, vm->t_int, "size", NULL);
+    lk_obj_set_cfunc_result(map, vm->t_list, "keys", "values", NULL);
 }

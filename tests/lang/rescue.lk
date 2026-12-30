@@ -31,7 +31,7 @@ in_operator := { | rescue { e | e.message }; 1 + fails(5) }
 .test('after an operator', in_operator, 'no 5')
 sum := { | 1 + plain.size + 10 }
 .test('a rescued call in the middle of a sum', sum, 17)
-[1, 2, 3].map { v | v == 2 ? plain ! v } ->do { said = SELF }
+[1, 2, 3].map { v | v == 2 ? plain ! v } .>do { said = SELF }
 .test('in map', said, [1, 'saw it', 3])
 
 # Going outwards
@@ -149,20 +149,20 @@ sees := { |
 variable := { | rescue := { e | 'used' }; raise('from inside') }
 number_too := { | rescue := 5; raise('from inside') }
 outside := { f | rescue { e | e.message }; f() }
-.test('a variable named rescue', [outside(_retrieve('variable')), outside(_retrieve('number_too'))], ['from inside', 'from inside'])
+.test('a variable named rescue', [outside(@variable), outside(@number_too)], ['from inside', 'from inside'])
 
 # What rescue sets has this name, and only counts if it was made for functions
 own_name := { | _rescue := { e | 'used' }; raise('from inside') }
 own_number := { | _rescue := 5; raise('from inside') }
 typed := { | _rescue : Function := { e | 'used' }; raise('from inside') }
-.test('_rescue', [outside(_retrieve('own_name')), outside(_retrieve('own_number')), outside(_retrieve('typed'))], ['from inside', 'from inside', 'used'])
+.test('_rescue', [outside(@own_name), outside(@own_number), outside(@typed)], ['from inside', 'from inside', 'used'])
 
 # Functions written in C can rescue too, and the call ends the same way
 in_c := { | rescue(Object@is?); raise('x'); 'went on' }
 .test('a function in C', in_c(), False)
 in_c_deep := { | rescue(Object@is?); [1].each { x | raise('x') }; 'went on' }
 .test('from a block', [in_c_deep(), in_c_deep()], [False, False])
-raises := { | rescue(_retrieve('raise')); raise('x'); 'went on' }
-.test('raise as a rescue', outside(_retrieve('raises')), 'x')
+raises := { | rescue(@raise); raise('x'); 'went on' }
+.test('raise as a rescue', outside(@raises), 'x')
 .finish
 }

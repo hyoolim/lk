@@ -4,6 +4,10 @@
 //
 static void alloc_f(lk_obj_t *self, lk_obj_t *parent) {
     LK_FUNC(self)->cf.sigdef = LK_FUNC(parent)->cf.sigdef;
+    LK_FUNC(self)->cf.resultdef = LK_FUNC(parent)->cf.resultdef;
+    LK_FUNC(self)->cf.result = LK_FUNC(parent)->cf.result;
+    LK_FUNC(self)->cf.bound = LK_FUNC(parent)->cf.bound;
+    LK_FUNC(self)->cf.origin = LK_FUNC(parent)->cf.origin;
     LK_FUNC(self)->cf.minargc = LK_FUNC(parent)->cf.minargc;
     LK_FUNC(self)->cf.maxargc = LK_FUNC(parent)->cf.maxargc;
 
@@ -15,6 +19,10 @@ static void alloc_f(lk_obj_t *self, lk_obj_t *parent) {
 
 static LK_OBJ_DEFMARKFUNC(mark_f) {
     mark(LK_OBJ(LK_FUNC(self)->cf.sigdef));
+    mark(LK_OBJ(LK_FUNC(self)->cf.resultdef));
+    mark(LK_FUNC(self)->cf.result);
+    mark(LK_FUNC(self)->cf.bound);
+    mark(LK_OBJ(LK_FUNC(self)->cf.origin));
 
     if (LK_FUNC(self)->cf.sigs != NULL)
         VEC_EACH_PTR(LK_FUNC(self)->cf.sigs, i, v, mark(v));
@@ -123,6 +131,28 @@ static void addB_f_f(lk_obj_t *self, lk_scope_t *local) {
     RETURN(new);
 }
 
+// rex@bark is a new one every time, but it's still the same as another rex@bark
+static bool is_same(lk_func_t *self, lk_func_t *other) {
+    if (self == other)
+        return true;
+
+    if (LK_OBJ_ISGFUNC(LK_OBJ(self)) && LK_OBJ_ISGFUNC(LK_OBJ(other))) {
+        vec_t *mine = LK_GFUNC(self)->funcs, *others = LK_GFUNC(other)->funcs;
+
+        if (VEC_COUNT(mine) != VEC_COUNT(others))
+            return false;
+
+        VEC_EACH_PTR(mine, i, f, if (!is_same(f, VEC_ATPTR(others, i))) return false);
+        return true;
+    }
+
+    return self->cf.bound != NULL && self->cf.bound == other->cf.bound && self->cf.origin == other->cf.origin;
+}
+
+static void eq_f_f(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(is_same(LK_FUNC(self), LK_FUNC(ARG(0))) ? TRUE : FALSE);
+}
+
 static void minimum_argument_size_f(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_num_new_from_int(VM, LK_FUNC(self)->cf.minargc));
 }
@@ -139,6 +169,16 @@ static void signature_f(lk_obj_t *self, lk_scope_t *local) {
 static void last_argument_f(lk_obj_t *self, lk_scope_t *local) {
     lk_sig_t *last = LK_FUNC(self)->cf.rest;
     RETURN(last != NULL ? LK_OBJ(last) : NIL);
+}
+
+// Object if it can be anything, like the check of an argument
+static void result_f(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_t *result = LK_FUNC(self)->cf.result;
+
+    if (result != NULL && !LK_OBJ_OWNSVIEW(result) && LK_OBJ_ISTYPE(result, VM->t_str))
+        result = lk_obj_clone(result);
+
+    RETURN(result != NULL ? result : VM->t_obj);
 }
 
 static void functions_gf(lk_obj_t *self, lk_scope_t *local) {
@@ -168,10 +208,12 @@ void lk_func_lib_init(lk_vm_t *vm) {
     //
     lk_global_set("Function", vm->t_func);
     lk_obj_set_cfunc_lk(f, "+", add_f_f, f, NULL);
+    lk_obj_set_cfunc_lk(f, "==", eq_f_f, f, NULL);
     lk_obj_set_cfunc_lk(f, "+=", addB_f_f, f, NULL);
     lk_obj_set_cfield(f, "doc", f, offsetof(lk_func_t, cf.doc));
     lk_obj_set_cfunc_lk(f, "minimum_argument_size", minimum_argument_size_f, NULL);
     lk_obj_set_cfunc_lk(f, "maximum_argument_size", maximum_argument_size_f, NULL);
+    lk_obj_set_cfunc_lk(f, "result", result_f, NULL);
     lk_obj_set_cfunc_lk(f, "signature", signature_f, NULL);
     lk_obj_set_cfunc_lk(f, "last_argument", last_argument_f, NULL);
 
@@ -189,6 +231,12 @@ void lk_func_lib_init(lk_vm_t *vm) {
     lk_global_set("Signature", vm->t_sig);
     lk_obj_set_cfunc_lk(sig, "name", name_sig, NULL);
     lk_obj_set_cfunc_lk(sig, "check", check_sig, NULL);
+
+    // What they give
+    lk_obj_set_cfunc_result(f, vm->t_bool, "==", NULL);
+    lk_obj_set_cfunc_result(f, vm->t_int, "minimum_argument_size", "maximum_argument_size", NULL);
+    lk_obj_set_cfunc_result(f, vm->t_list, "signature", NULL);
+    lk_obj_set_cfunc_result(vm->t_gfunc, vm->t_list, "functions", NULL);
 }
 
 // new
@@ -238,6 +286,28 @@ void lk_func_freeze(lk_func_t *self) {
 
     if (LK_OBJ_ISGFUNC(LK_OBJ(self)))
         VEC_EACH_PTR(LK_GFUNC(self)->funcs, i, f, lk_func_freeze(f));
+}
+
+// A copy that always runs for this object, wherever it's called from
+lk_func_t *lk_func_bind(lk_func_t *self, lk_obj_t *recv) {
+    lk_func_t *result = LK_FUNC(lk_obj_clone(LK_OBJ(self)));
+
+    result->cf.doc = self->cf.doc;
+
+    if (LK_OBJ_ISGFUNC(LK_OBJ(self))) {
+        vec_t *funcs = LK_GFUNC(result)->funcs;
+
+        VEC_EACH_PTR(funcs, i, f, vec_ptr_set(funcs, i, lk_func_bind(f, recv)));
+        return result;
+    }
+
+    // Once it has one it keeps it, also as the method of something else
+    if (result->cf.bound == NULL) {
+        result->cf.bound = lk_obj_add_ref(LK_OBJ(result), recv);
+        result->cf.origin = self;
+    }
+
+    return result;
 }
 
 // How specific an argument is. One like [name, sum] is more so than any list, and less if it takes more items
@@ -464,6 +534,7 @@ lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {
     }
 findfunc:
     if (has_code(curr) && curr->cf.minargc <= argc && argc <= curr->cf.maxargc) {
+        lk_obj_t *owner = curr->cf.bound != NULL ? curr->cf.bound : recv;
         int sigc = curr->cf.sigs != NULL ? VEC_COUNT(curr->cf.sigs) : 0;
         sigs = curr->cf.sigs;
 
@@ -484,7 +555,7 @@ findfunc:
             arg = VEC_ATPTR(stack, argi);
 
             if (sig != NULL)
-                bind_arg(recv, args, sig, arg);
+                bind_arg(owner, args, sig, arg);
         }
 
         if (curr->cf.rest != NULL) {
@@ -493,7 +564,7 @@ findfunc:
             if (sig != NULL && sig->name != NULL) {
                 arg = LK_OBJ(VEC_ISINIT(stack) ? lk_list_new_from_darray(vm, stack) : lk_list_new(vm));
                 vec_offset(VEC(arg), argi);
-                lk_obj_setslot(sig->isself ? recv : LK_OBJ(args), LK_OBJ(sig->name), sig->check, arg);
+                lk_obj_setslot(sig->isself ? owner : LK_OBJ(args), LK_OBJ(sig->name), sig->check, arg);
             }
         }
         return curr;
@@ -659,7 +730,35 @@ void lk_func_raise_mismatch(lk_func_t *self, lk_scope_t *args, lk_str_t *name) {
     lk_vm_raise_cstr(VM, "No case of %s takes these arguments", name);
 }
 
-// Reads what follows ':' in a signature, either the name of a type or a plain value
+// Says that a function gave something else than what's after its ->. The caller is where it was called
+void lk_func_raise_result(lk_obj_t *check, lk_scope_t *caller, lk_obj_t *result) {
+    lk_vm_t *vm = LK_VM(check);
+    lk_instr_t *at = caller != NULL ? caller->current : NULL;
+
+    if (at != NULL && at->type == LK_INSTRTYPE_APPLY)
+        at = at->prev;
+
+    bool has_name = at != NULL && (at->type == LK_INSTRTYPE_APPLYMSG || at->type == LK_INSTRTYPE_SCOPEMSG ||
+                                   at->type == LK_INSTRTYPE_SELFMSG);
+    lk_str_t *name = has_name ? LK_STRING(at->v) : lk_str_new_from_cstr(vm, "The function");
+
+    lk_vm_raise_cstr(vm, "%s", lk_check_explain_result(vm, name, check, result));
+}
+
+static lk_obj_t *find_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
+    struct lk_slot *slot = lk_obj_get_slot_from_any(self, instr->v);
+
+    if (slot != NULL)
+        return lk_obj_get_value_from_slot(self, slot);
+
+    if (name == NULL)
+        lk_vm_raise_cstr(VM, "Cannot find %s, which the function should give", instr->v);
+
+    lk_vm_raise_cstr(VM, "Cannot find %s to check argument %s", instr->v, name);
+}
+
+// Reads what follows ':' in a signature, either the name of a type or a plain value. The same goes for what follows
+// '->', where the name is NULL
 static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
     lk_instr_t *next = instr->next;
 
@@ -668,26 +767,15 @@ static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
             instr->type == LK_INSTRTYPE_STRING)
             return instr->v;
 
-        if (instr->type == LK_INSTRTYPE_SCOPEMSG) {
-            struct lk_slot *slot = lk_obj_get_slot_from_any(self, instr->v);
-
-            if (slot == NULL)
-                lk_vm_raise_cstr(VM, "Cannot find %s to check argument %s", instr->v, name);
-
-            return lk_obj_get_value_from_slot(self, slot);
-        }
+        if (instr->type == LK_INSTRTYPE_SCOPEMSG && !CHKOPT(instr->opts, LK_INSTROISGET))
+            return find_check(self, instr, name);
 
         // Date? also takes Nil
     } else if (instr->type == LK_INSTRTYPE_SCOPEMSG && next->next == NULL && next->type == LK_INSTRTYPE_APPLYMSG &&
                vec_str_cmp_cstr(VEC(next->v), "_maybe") == 0) {
-        struct lk_slot *slot = lk_obj_get_slot_from_any(self, instr->v);
+        lk_obj_t *check = find_check(self, instr, name), *limit = lk_obj_alloc(VM->t_limit);
 
-        if (slot == NULL)
-            lk_vm_raise_cstr(VM, "Cannot find %s to check argument %s", instr->v, name);
-
-        lk_obj_t *limit = lk_obj_alloc(VM->t_limit);
-
-        LK_LIMIT(limit)->base = lk_obj_add_ref(limit, lk_obj_get_value_from_slot(self, slot));
+        LK_LIMIT(limit)->base = lk_obj_add_ref(limit, check);
         return limit;
 
         // -1 is read as 1 followed by -
@@ -698,6 +786,9 @@ static lk_obj_t *get_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
         num_multiply(LK_NUMBER(instr->v)->data, num_from_int(-1), &num);
         return LK_OBJ(lk_num_new(VM, num));
     }
+
+    if (name == NULL)
+        lk_vm_raise_cstr(VM, "What a function gives can only be the name of a type or a plain value");
 
     lk_vm_raise_cstr(VM, "Argument %s can only be checked with the name of a type or a plain value", name);
 }
@@ -718,7 +809,7 @@ static lk_instr_t *read_sig(lk_obj_t *self, lk_instr_t *argdef, lk_sig_t **sig) 
 
     bool isself = argdef->type == LK_INSTRTYPE_SELFMSG;
 
-    if (!isself && argdef->type != LK_INSTRTYPE_SCOPEMSG)
+    if (!isself && (argdef->type != LK_INSTRTYPE_SCOPEMSG || CHKOPT(argdef->opts, LK_INSTROISGET)))
         lk_vm_raise_cstr(VM, "An argument needs a name");
 
     lk_str_t *name = LK_STRING(argdef->v);
@@ -825,6 +916,9 @@ void lk_lfunc_update_sig(lk_lfunc_t *self) {
         self->cf.rest = read_sigs(LK_OBJ(VM->currscope), argdef, self->cf.sigs);
         VEC_EACH_PTR(self->cf.sigs, i, sig, check_unique(self, sig));
     }
+
+    if (self->cf.resultdef != NULL)
+        self->cf.result = get_check(LK_OBJ(VM->currscope), self->cf.resultdef, NULL);
 
     self->cf.minargc = self->cf.sigs != NULL ? VEC_COUNT(self->cf.sigs) : 0;
     self->cf.maxargc = self->cf.rest != NULL ? INT_MAX : self->cf.minargc;

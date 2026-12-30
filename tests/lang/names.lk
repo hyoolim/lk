@@ -67,7 +67,7 @@ hidden := { | f := { | 1 }; g := { | f := { | 2 }; f() }; [g(), f()] }
 .test('hidden inside', hidden(), [2, 1])
 
 # In what order things run
-order := { f | l := []; n := { x | l.push!(x); x }; f(_retrieve('n')); l }
+order := { f | l := []; n := { x | l.push!(x); x }; f(@n); l }
 .test('a list', order({ n | [n(1), n(2) + n(3), n(4)] }), [1, 2, 3, 4])
 .test('arguments', order({ n | f := { a, b, c | n(5) }; f(n(1), n(2), n(3)) }), [1, 2, 3, 5])
 .test('the left side first', order({ n | n(1) + (n(2) * n(3)) }), [1, 2, 3])

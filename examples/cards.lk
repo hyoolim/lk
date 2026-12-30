@@ -3,7 +3,7 @@
 Card := type { rank : String, suit : String }
 Card.extend { .toString := { | .rank ++ .suit } }
 ranks := 2.to(10).map { n | n.toString } ++ ['J', 'Q', 'K', 'A']
-new_deck := { | 'cdhs'.map { s | ranks.map { r | Card { rank = r, suit = s.toString } } } ->flatten(1) }
+new_deck := { | 'cdhs'.map { s | ranks.map { r | Card { rank = r, suit = s.toString } } } .>flatten(1) }
 
 deck := []
 yours := []
@@ -19,7 +19,7 @@ deal := { hand |
 # An ace is 11, or 1 if that would be too much
 points := { hand |
     sum := hand.sum { c | c.rank == 'A' ? 11 ! { c.rank.toInteger ||| 10 } }
-    hand.count { c | c.rank == 'A' } ->times { sum > 21 ? { sum -= 10 } }
+    hand.count { c | c.rank == 'A' } .>times { sum > 21 ? { sum -= 10 } }
     sum
 }
 show := { name, hand | writeLine(name.justifyLeft(6), hand.join(' '), ' = ', points(hand)) }

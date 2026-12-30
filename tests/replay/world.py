@@ -618,6 +618,7 @@ def state(session, v, seen=()):
 class Writer2(Writer):
     def __init__(self, is_old=False):
         self.is_old = is_old
+        self.loose_dot = '->' if is_old else '.>'
 
     def code(self, e, d):
         kind, *r = e

@@ -111,7 +111,67 @@ fresh := { flag | flag ? { x := 1 }; rescue { e | 'no x' }; x }
 list := [5, 6, 7]
 .test('at', list(1), 6)
 get := { | list }
-.test('parentheses after a call without arguments', catch { get(1) }, 'No case of get takes these arguments')
+.test('an item of what a function gives', [get(1), get()(1)], [6, 6])
+.test('two items', get(1, 2), [6, 7])
+menu := { | Map.new([['tea', 3], ['milk', 4]]) }
+.test('a value in a map that a function gives', menu('tea'), 3)
+.test('a function gives nothing with items', catch { size := { | 3 }; size(1) }, 'size takes no arguments, and what it gives has no items: 3')
+no_block := { | list }
+.test('a block is no place of an item', catch { no_block { 1 } }, 'No case of no_block takes these arguments')
+many := { | list }
+many += { a, b | a + b }
+.test('only a function with a single case', catch { many(1) }, 'No case of many takes these arguments')
+Cart := Object.with { .items := { | ['tea', 'milk'] }; .one := { n | .items(n) } }
+.test('an item of a method', [Cart.items(1), Cart.one(0)], ['milk', 'tea'])
+
+# Calling a value
+double := { x | x * 2 }
+.test('a function that is written there', [{ x | x * 2 }(4), 1 + { x | x * 2 }(4), { | 5 }()], [8, 9, 5])
+.test('a function that a function gives', { x | { y | x + y } }(4)(5), 9)
+.test('a function in parentheses', (@double)(4), 8)
+.test('a function from a list', [@double](0)(4), 8)
+.test('a function with its own cases', ({ a | 1 } + { a, b | 2 })(5, 6), 2)
+.test('what a block gives to map', [1, 2].map({ x | { y | x + y } }(4)), [5, 6])
+.test('return leaves a function that is called there', { f := { | { | return(1) }(); 2 }; f() }(), 1)
+
+# A block after a call is a part of it
+twice := { v | v * 2 }
+.test('a method after a block', [1, 2, 3].map { v | v * 2 }.at(0), 2)
+.test('all of it in parentheses', ([1, 2, 3].map { v | v * 2 })(0), 2)
+unclear := "( can't come after a block that's given to a call. To take an item of what the call gives, write .at(0). To call the block, put it in parentheses"
+read := { text | Link._read(text).at(2) }
+.test('parentheses after a block', read('[1].map { v | v }(0)'), unclear)
+.test('parentheses after else', read('if (a) { 1 } else { 2 }.b { 3 } (0)'), unclear)
+.test('parentheses on another line', read("[1].each \{ v | v }\n(1 + 2)"), Nil)
+
+# Functions as values, and .> and @> after everything
+.test('@ gives the function', [@double.is?(Function), [1, 2].map(@double)], [True, [2, 4]])
+.test('@ with a method', [@double.maximum_argument_size, @list.size], [1, 3])
+.test('@ of something that is not a function', @list == list, True)
+.test('@ and then a call', @double(4), 8)
+.test('@ finds what is built in', [@while.is?(Function), @Map == Map], [True, True])
+.test('@ of nothing', catch { @dobule }, 'Unknown word dobule')
+.test('@ does not make a list', read('@5'), '@ needs a name after it, as in @hello. To make a list, write [x]')
+.test('@ does not change it', read('@double = 5'), '@double only gets the value. To change it, leave out the @')
+.test('.> takes everything before it', [1 + 2 .>toString, [1, 2] ++ [3] .>size .>toString], ['3', '3'])
+loose := 1 + 2 .>toString
+.test('.> before :=', loose, '3')
+loose = 4 * 2 .>toString
+.test('.> before =', loose, '8')
+.test('-> in old code', read('1 + 2 ->toString').startsWith('-> says what a function gives'), True)
+Dog := Object.with { .name := 'none'; .init! := { .name | }; .bark := { n | .name ** n }; .size := { | 3 } }
+rex := Dog.new('rex')
+bark := rex@bark
+.test('a method remembers its object', [bark(2), rex@bark(1), [1, 2].map(rex@bark)], ['rexrex', 'rex', ['rex', 'rexrex']])
+.test('a method without arguments', [rex@size(), rex@size.is?(Function)], [3, True])
+.test('the same method', [rex@bark == rex@bark, rex@bark == Dog.new('max')@bark, rex@bark == @bark], [True, False, True])
+max := Dog.new('max')
+max.bark := rex@bark
+.test('it stays with the first one', max.bark(1), 'rex')
+.test('@> takes everything before it', { f := 1 + 2 @>toString; f() }(), '3')
+.test('@> without a name', read('1 @>5'), '@> needs a name after it')
+bark += { a, b | 'both' }
+.test('more cases for it', [bark(1), bark(1, 2)], ['rex', 'both'])
 .test('empty parentheses', list(), [5, 6, 7])
 .test('a range', list(1, 2), [6, 7])
 map := Map.new
@@ -155,7 +215,7 @@ hi := { | 'hi' }
 .test('a name calls it', hi, 'hi')
 run := { f | f() }
 .test('_retrieve does not', run(_retrieve('hi')), 'hi')
-same := _retrieve('hi')
+same := @hi
 .test('under another name', same, 'hi')
 keep := Object.new
 keep.f := { x | x + 1 }
@@ -181,8 +241,8 @@ p := Point.new(1, 2) + Point.new(3, 4)
 .test('at', p(1), 6)
 p(1) = 9
 .test('set!', p(1), 9)
-.test('arrow after everything', 1 + 2 ->toString, '3')
-.test('arrow with arguments', [1, 2] ++ [3] ->at(2), 3)
+.test('arrow after everything', 1 + 2 .>toString, '3')
+.test('arrow with arguments', [1, 2] ++ [3] .>at(2), 3)
 .test('a dot binds tighter', 1 + 2.negate, -1)
 .test('power goes from the right', 2 ** 3 ** 2, 512)
 

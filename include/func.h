@@ -7,10 +7,14 @@ struct lk_func {
     struct lk_common o;
     struct lk_commonfunc {
         lk_instr_t *sigdef;
+        lk_instr_t *resultdef; // The code of what's after ->
         int minargc;
         int maxargc;
         vec_t *sigs;
         lk_sig_t *rest;
+        lk_obj_t *result;  // What it has to give, or NULL for anything
+        lk_obj_t *bound;   // The object that rex@bark remembers, or NULL. It's in every case of a function
+        lk_func_t *origin; // What it was before that
         lk_str_t *doc;
         uint8_t opts;
     } cf;
@@ -70,7 +74,9 @@ lk_sig_t *lk_sig_new(lk_vm_t *vm, lk_str_t *name, lk_obj_t *type);
 void lk_func_freeze(lk_func_t *self);
 lk_lfunc_t *lk_func_check_link(lk_obj_t *self);
 lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other);
+lk_func_t *lk_func_bind(lk_func_t *self, lk_obj_t *recv);
 bool lk_func_is_link(lk_func_t *self);
+noreturn void lk_func_raise_result(lk_obj_t *check, lk_scope_t *caller, lk_obj_t *result);
 bool lk_func_takes(lk_func_t *self, int count);
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv);
 void lk_lfunc_update_sig(lk_lfunc_t *self);

@@ -1,6 +1,6 @@
 # The billing language: a page with a calendar and a bill on it. All other
 # words are the ones of the page language.
-make_page := { | include('page.lk'); _retrieve('language') }
+make_page := { | include('page.lk'); @language }
 page_language := make_page()
 Bill := type { day : Integer, what : String, amount : Number }
 language := { host |
@@ -58,7 +58,7 @@ language := { host |
         SCOPE
     }
     words := page_language(host)
-    more := Mirror.move_with(_retrieve('make_words'), HTML.words)
+    more := Mirror.move_with(@make_words, HTML.words)
     made := more()
     ['money', 'calendar', 'statement'].each { n | Mirror.of(words).define(n, Mirror.of(made).get(n)) }
     Mirror.of(words).define('Bill', Bill)

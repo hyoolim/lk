@@ -194,6 +194,14 @@ static void home_mirror_f(lk_obj_t *self, lk_scope_t *local) {
     RETURN(scope != NULL && get_asking_world(local) == NULL ? LK_OBJ(scope) : NIL);
 }
 
+// The object that a function from rex@bark remembers, or Nil
+static void bound_mirror_f(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_t *bound = LK_FUNC(ARG(0))->cf.bound;
+
+    (void)self;
+    RETURN(bound != NULL && get_asking_world(local) == NULL ? bound : NIL);
+}
+
 // The scope itself, which only the host can have
 static void scope_mirror(lk_obj_t *self, lk_scope_t *local) {
     lk_scope_t *scope = check_mirror(self)->scope;
@@ -370,6 +378,7 @@ static lk_func_t *move_func(lk_func_t *func, lk_scope_t *scope, bool is_in_front
         front->self = home->self;
         front->func = home->func;
         front->returnto = home->returnto;
+        front->result = home->result;
         front->is_finished = home->is_finished;
         scope = front;
     }
@@ -434,6 +443,7 @@ void lk_mirror_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(mirror, "=", assign_mirror_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(mirror, "args", args_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "body", body_mirror_f, f, NULL);
+    lk_obj_set_cfunc_lk(mirror, "bound", bound_mirror_f, f, NULL);
     lk_obj_set_cfunc_lk(mirror, "caller", caller_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "define", define_mirror_str_obj, str, obj, NULL);
     lk_obj_set_cfunc_lk(mirror, "file", file_mirror, NULL);

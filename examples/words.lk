@@ -3,7 +3,7 @@
 lines := []
 letters := "a-z'".toCharacterSet
 
-words_in := { line | line.lc.map { c | letters.has?(c) ? c ! ' ' } ->join.words }
+words_in := { line | line.lc.map { c | letters.has?(c) ? c ! ' ' } .>join.words }
 count := { |
     counts := Map.new
     lines.each { line | words_in(line).each { w | counts.update!(w, 0) { n | n + 1 } } }

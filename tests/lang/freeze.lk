@@ -20,7 +20,7 @@ insideOwn := { | greet := 'mine'; greet }
 m.freeze
 .test('frozen?', m.frozen?, True)
 .test('=', attempt { | s.count = 5 }, 'Cannot change count, which is frozen')
-.test('= from inside', attempt { | Mirror.in(_retrieve('inside'), s) }, 'Cannot change greet, which is frozen')
+.test('= from inside', attempt { | Mirror.in(@inside, s) }, 'Cannot change greet, which is frozen')
 .test('+= on a function', attempt { | Mirror.in(_retrieve('insideAdd'), s) }, 'Cannot change greet, which is frozen')
 .test('+= on a value', attempt { | Mirror.in(_retrieve('insideCount'), s) }, 'Cannot change count, which is frozen')
 .test('the functions of the scope cannot change it either', attempt { | s.next }, 'Cannot change count, which is frozen')
@@ -42,7 +42,7 @@ s.items.push!(2)
 .test('with', attempt { | Mirror.with({ | count = 1 }, s) }, 'Cannot change count, which is frozen')
 late := make()
 write := { | Mirror.with({ | Mirror.of(late).freeze; count = 1 }, late) }
-.test('freezing while a block runs', attempt(_retrieve('write')), 'Cannot change count, which is frozen')
+.test('freezing while a block runs', attempt(@write), 'Cannot change count, which is frozen')
 none := { | SCOPE }
 empty := none()
 Mirror.of(empty).freeze

@@ -17,9 +17,11 @@ obj@name := 'Rex'
 obj@name = 'Max'
 .test('@name = assigns to existing', obj@name, 'Max')
 
-f := { 42 }
+f := { | 42 }
 obj@fn := f
 .test('@name returns function ref, does not call', obj@fn == f, True)
+
+.test('@name finds it in a parent', [obj.new@name, dog@toString.is?(Function)], ['Max', True])
 
 # With a type
 obj@limit : Integer = 1

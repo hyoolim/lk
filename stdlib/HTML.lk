@@ -278,7 +278,7 @@ HTML.extend {
             .has_rare := False
             .mains := []
         }
-        .has := { name | .values.at(name).nil? ->not? }
+        .has := { name | .values.at(name).nil? .>not? }
         .get := { name | .values.at(name) }
         .is := { name, value | .has(name) ? { .get(name).toString == value } ! False }
         .count := { tag | .counts.at(tag) ||| 0 }
@@ -447,7 +447,7 @@ HTML.extend {
     # Whether it's inside one with that name, up to a template
     is_inside := { node, tag |
         at := node.parent
-        while(at.nil? ->not?) {
+        while(at.nil? .>not?) {
             if (at.tag == tag) { return(True) }
             at = at.tag == 'template' ? Nil ! { at.parent }
         }
@@ -464,7 +464,7 @@ HTML.extend {
         if (tag == 'caption' && (parent.children.size > 0)) { fail('caption has to come first in table') }
         if (tag == 'main') {
             at := parent
-            while(at.nil? ->not?) {
+            while(at.nil? .>not?) {
                 is_named := at.tag == 'form' && (at.has('aria-label') || (at.has('aria-labelledby')) || (at.has('title')))
                 if (!(['part', 'html', 'body', 'div', 'form'].has?(at.tag) || at.element.is_custom && is_named.not?)) {
                     fail('Cannot put main inside ' ++ (is_named ? 'a form with a name' ! at.tag))
@@ -544,7 +544,7 @@ HTML.extend {
             }
         }
     })
-    is_in_body := { node | ['head', 'template'].has?(node.parent.tag) || (node.parent.tag == 'noscript' && (node.parent.content != 'transparent')) ->not? }
+    is_in_body := { node | ['head', 'template'].has?(node.parent.tag) || (node.parent.tag == 'noscript' && (node.parent.content != 'transparent')) .>not? }
     finish.set!('meta', { node |
         given := ['name', 'http-equiv', 'charset', 'itemprop'].keep { n | node.has(n) }
         if (given.size != 1) { fail('meta needs one of name, http-equiv, charset or itemprop') }
@@ -653,8 +653,8 @@ HTML.extend {
             fail(node.tag ++ ' can have either src or source, not both')
         }
     }
-    finish.set!('video', _retrieve('check_media'))
-    finish.set!('audio', _retrieve('check_media'))
+    finish.set!('video', @check_media)
+    finish.set!('audio', @check_media)
     finish.set!('track', { node |
         if ((node.get('kind') ||| 'subtitles') == 'subtitles') { needs(node, 'srclang', ' for subtitles') }
     })
@@ -821,7 +821,7 @@ HTML.extend {
     }
     digits := CharacterSet.new('0-9')
     checks := Map.new
-    checks.set!('text', _retrieve('to_text'))
+    checks.set!('text', @to_text)
     checks.set!('url', { name, tag, value |
         value = to_text(name, tag, value).trim
         value.find(spaces, 0).nil? ? value ! { fail(name ++ ' of ' ++ tag ++ " cannot have spaces in it, like '" ++ value ++ "'. Write them as %20") }
@@ -872,7 +872,7 @@ HTML.extend {
         text
     }
     check_some := { name, tag, value, is_fine, what |
-        text := check_set(name, tag, value, _retrieve('is_fine'), what)
+        text := check_set(name, tag, value, @is_fine, what)
         if (is_blank(text)) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
         text
     }
@@ -1171,7 +1171,7 @@ HTML.extend {
             at := node
             is_in_item := False
             while(at.nil?.not? && is_in_item.not?) {
-                is_in_item = at.has('itemscope') && (at ~= node ->not?) || (at.has('id') ? { has(referred, at.get('id')) } ! False)
+                is_in_item = at.has('itemscope') && (at ~= node .>not?) || (at.has('id') ? { has(referred, at.get('id')) } ! False)
                 at = at.parent
             }
             if (!is_in_item) {
@@ -1384,13 +1384,13 @@ HTML.extend {
             word := element.tag.replace('-', '_')
             make := { args... | put(element, args, Mirror.of(SCOPE).caller.line) }
             if (element.is_void || element.is_custom) {
-                mirror.define(word, _retrieve('make'))
+                mirror.define(word, @make)
             } else {
                 read := { |
                     at := Mirror.of(SCOPE).caller
                     variable(at, word) { | put(element, [], at.line) }
                 }
-                mirror.define(word, _retrieve('make') + _retrieve('read'))
+                mirror.define(word, @make + @read)
             }
         }
 

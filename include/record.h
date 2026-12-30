@@ -53,6 +53,7 @@ bool lk_check_fits(lk_obj_t *v, lk_obj_t *check);
 bool lk_check_is_type(lk_obj_t *v);
 int lk_check_distance(lk_obj_t *check);
 lk_str_t *lk_check_describe(lk_obj_t *v);
+lk_str_t *lk_check_explain_result(lk_vm_t *vm, lk_str_t *name, lk_obj_t *check, lk_obj_t *v);
 lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t *owner, lk_obj_t *check, lk_obj_t *v);
 #define LK_OBJ_ISRECORD(self) ((self)->o.view->free_func == LK_VM(self)->t_record->o.view->free_func)
 #define LK_OBJ_ISDECLARED(self) (LK_OBJ_ISRECORD(self) && LK_RECORD(self)->shape != NULL)

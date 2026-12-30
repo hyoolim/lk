@@ -128,7 +128,7 @@ language := { host |
         # up is quicker than making it. The values are all that it depends on.
         same := { values, body |
             key := values.map { v | draw.clean(v) } .join('\t')
-            if (made.at(key).nil?) { made.set!(key, draw.keep(tree(_retrieve('body')))) }
+            if (made.at(key).nil?) { made.set!(key, draw.keep(tree(@body))) }
             add(made.at(key))
         }
         banner := { body | div { class = Looks.banner; div { class = Looks.wide; body() } } }
@@ -274,7 +274,7 @@ language := { host |
         }
         SCOPE
     }
-    pageWords := Mirror.move_with(_retrieve('make_words'), HTML.words)
+    pageWords := Mirror.move_with(@make_words, HTML.words)
 
     # What the page looks like follows from what the program knows, so
     # only the last step has to be drawn
@@ -307,7 +307,7 @@ language := { host |
     }
 
     # So does a click in an older recording that's an action now
-    host.fill(_retrieve('from_form'))
+    host.fill(@from_form)
     programWords := { |
         Date := Date
         Money := Money
@@ -319,7 +319,7 @@ language := { host |
         input := { name : String, start |
             text := { |
                 now_is := host.entered(name)
-                now_is.nil? ? { start() ->toString } ! { now_is }
+                now_is.nil? ? { start() .>toString } ! { now_is }
             }
             set := { value | host.enter(name, value) }
             clear := { | host.enter(name, Nil) }
@@ -340,7 +340,7 @@ language := { host |
         wrong_with := { kind | input(kind._CLASS, '') }
 
         # For live.lk
-        _meaning := _retrieve('meaning')
+        _meaning := @meaning
 
         # The browser enters the time zone when the page opens
         today := { |

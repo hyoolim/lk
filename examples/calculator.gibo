@@ -1,4 +1,4 @@
-gibo 1
+gibo 3
 program calculator.lk
 seed 7
 code
@@ -58,7 +58,7 @@ code
             t.is?(Number) ? { return({ given | t }) }
             t == '(' ? { inner := [sum()]; need(')'); return(inner.at(0)) }
             t == '-' ? { inner := [power()]; return({ given | f := inner.at(0); -(f(given)) }) }
-            t.at(0).letter? ->not? ? { raise('{} cannot be here'.format(t)) }
+            t.at(0).letter? .>not? ? { raise('{} cannot be here'.format(t)) }
             skip('(') ? {
                 list := arguments()
                 return({ given |
@@ -79,9 +79,9 @@ code
             }
             left.at(0)
         }
-        power := { | chain(_retrieve('value'), Map.new([['^', { a, b | a ** b }]])) }
-        product := { | chain(_retrieve('power'), Map.new([['*', { a, b | a * b }], ['/', { a, b | a / b }]])) }
-        sum := { | chain(_retrieve('product'), Map.new([['+', { a, b | a + b }], ['-', { a, b | a - b }]])) }
+        power := { | chain(@value, Map.new([['^', { a, b | a ** b }]])) }
+        product := { | chain(@power, Map.new([['*', { a, b | a * b }], ['/', { a, b | a / b }]])) }
+        sum := { | chain(@product, Map.new([['+', { a, b | a + b }], ['-', { a, b | a - b }]])) }
         result := [sum()]
         at < tokens.size ? { raise('{} cannot be here'.format(peek())) }
         result.at(0)
@@ -91,7 +91,7 @@ code
     define := { text |
         name := text.before(':=').trim
         body := [parse(split(text.after(':=')))]
-        name.has?('(') ->not? ? {
+        name.has?('(') .>not? ? {
             f := body.at(0)
             value := f(Map.new)
             names.set!(name, value)

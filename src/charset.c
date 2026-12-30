@@ -91,4 +91,8 @@ void lk_charset_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_creturn(charset, "has?", lk_charset_has_char, ch, NULL);
     lk_obj_set_cfunc_creturn(charset, "has?", lk_charset_has_str, str, NULL);
     lk_obj_set_cfunc_creturn(charset, "toString", lk_charset_to_str, NULL);
+
+    // What they give
+    lk_obj_set_cfunc_result(charset, vm->t_bool, "has?", NULL);
+    lk_obj_set_cfunc_result(charset, vm->t_str, "toString", NULL);
 }

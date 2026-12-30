@@ -22,7 +22,7 @@ Language.extend {
         # Reading a table
         words_in := { text | (text % ' ').reject { w | w.size == 0 } }
         set_of := { list | set := Map.new; list.each { w | set.set!(w, True) }; set }
-        has := { set, name | set.at(name).nil? ->not? }
+        has := { set, name | set.at(name).nil? .>not? }
 
         # Words for errors
         join_all := { list, last |
@@ -100,7 +100,7 @@ Language.extend {
         # with that name, if there's one, as in port = port. The scopes to
         # skip have the words, and the last ones what's built in.
         variable := { at, name, otherwise |
-            while(at.nil? ->not?) {
+            while(at.nil? .>not?) {
                 names := at.names
                 if (names.has?('Object')) { return(otherwise()) }
                 if (names.has?(name) && (names.has?('_on_assign').not?)) {
@@ -303,7 +303,7 @@ Language.extend {
             default := setting.default
             default.is?(String) || (default.is?(List)) ? { default.clone } ! default
         }
-        .has? := { name | ._values.at(name).nil? ->not? }
+        .has? := { name | ._values.at(name).nil? .>not? }
         .all := { tag | check_tag(._word, tag); .parts.keep { p | p.tag == tag } }
         .one := { tag | check_tag(._word, tag); .parts.find { p | p.tag == tag } }
         check_tag := { word, tag |

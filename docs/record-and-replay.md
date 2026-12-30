@@ -274,7 +274,7 @@ With the code from the recording, a replay also checks that every step prints th
 A recording is plain text. It holds the code and everything you did:
 
 ```
-gibo 2
+gibo 3
 program shop.lk
 seed 1365559774
 code
@@ -291,7 +291,7 @@ end 1798505322.508681
 
 | Line | Meaning |
 | --- | --- |
-| `gibo 2` | The version of the format. In code from a `gibo 1`, a `{` in double quotes has no meaning. Those still open and do the same, and get `\{` in their code |
+| `gibo 3` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `.>` was `->` and took a `:=` before it too, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives |
 | `program`, `seed` | The name of the program, and where its random numbers start |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
@@ -424,7 +424,7 @@ printed := []
 out := { text | printed.push!(text); Nil }
 code := "n := 0\non('up') \{ n += 1; writeLine(n) }\nevery(10) \{ writeLine('tick') }"
 
-session := Replay.start(1, 100, code, _retrieve('out'))
+session := Replay.start(1, 100, code, @out)
 session.click('up', 105)
 session.click('up', 112)
 session.end(115)
@@ -465,7 +465,7 @@ make_web := { |
     SCOPE
 }
 code := "fetch('https://example.com/tea') \{ r | writeLine(r.body) }"
-shop := Replay.start(1, 100, code, _retrieve('out'), { host | host.none }, make_web())
+shop := Replay.start(1, 100, code, @out, { host | host.none }, make_web())
 printed.clear!
 shop.reply(1, Web.Reply { status = 200, body = '4.50' }, 101)
 printed.join                # => "4.50\n"
@@ -487,7 +487,7 @@ language := { host |
     words()
 }
 quiet := { text | Nil }
-game := Replay.start(1, 0, "on('goal') \{ win(3) }", _retrieve('quiet'), _retrieve('language'))
+game := Replay.start(1, 0, "on('goal') \{ win(3) }", @quiet, @language)
 game.click('goal', 1)
 shown                       # => [0, 3]
 ```

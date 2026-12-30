@@ -110,11 +110,11 @@ Account := Object.with {
 }
 ```
 
-`->` is a dot that applies to everything before it, which saves parentheses:
+`.>` is a dot that applies to everything before it, which saves parentheses:
 
 ```
-1 + 2 ->toString                   # '3'
-[1, 2, 3].map { v | v * 2 } ->last # 6
+1 + 2 .>toString                   # '3'
+[1, 2, 3].map { v | v * 2 } .>last # 6
 ```
 
 ### Blocks
@@ -127,6 +127,22 @@ double := { x | x * 2 }
 add := { x, y ---
     x + y
 }
+```
+
+A block is a whole function, and a value like any other. What comes after `->` is the type of what it gives:
+
+```
+{ x | x * 2 }(4)                    # 8
+total := { items : List -> Number | items.sum }
+total([1, 2])                       # 3
+```
+
+The name of a function calls it, and `@` gets the function itself:
+
+```
+hello := { | 'hi' }
+hello                               # 'hi'
+@hello                              # the function
 ```
 
 Varargs use `...`:

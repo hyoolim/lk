@@ -280,6 +280,10 @@ void lk_obj_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(obj, "parents", parents_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "parent", parent_obj, NULL);
     lk_obj_set_cfunc_lk(obj, "with", with_obj_f, f, NULL);
+
+    // What they give
+    lk_obj_set_cfunc_result(obj, vm->t_bool, "==", "ancestor?", "is?", NULL);
+    lk_obj_set_cfunc_result(obj, vm->t_list, "ancestors", "parents", "_slots", NULL);
 }
 
 // new
@@ -739,6 +743,32 @@ void lk_obj_set_cfunc_cvoid(lk_obj_t *self, const char *name, ...) {
     va_start(args, name);
     lk_obj_setcfunc(self, name, va_arg(args, lk_cfunc_lk_t *), &args)->cc = LK_CFUNC_CC_CVOID;
     va_end(args);
+}
+
+// Says what the methods with these names give, like the -> of a function in Link. That's for lk check and whoever reads
+// the documentation. Only debug builds check that it's true
+void lk_obj_set_cfunc_result(lk_obj_t *self, lk_obj_t *result, ...) {
+    va_list names;
+    const char *name;
+
+    va_start(names, result);
+
+    while ((name = va_arg(names, const char *)) != NULL) {
+        struct lk_slot *slot = lk_obj_getslot(self, LK_OBJ(lk_str_new_from_cstr(VM, name)));
+        lk_func_t *func = slot != NULL ? LK_FUNC(lk_obj_get_value_from_slot(self, slot)) : NULL;
+
+        if (func == NULL)
+            BUG("Only a method that's there can say what it gives");
+
+        if (LK_OBJ_ISGFUNC(LK_OBJ(func))) {
+            VEC_EACH_PTR(LK_GFUNC(func)->funcs, i, f, LK_FUNC(f)->cf.result = lk_obj_add_ref(f, result));
+
+        } else {
+            func->cf.result = lk_obj_add_ref(LK_OBJ(func), result);
+        }
+    }
+
+    va_end(names);
 }
 
 // info

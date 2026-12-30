@@ -59,8 +59,8 @@ Mirror.of(world).freeze
 .test('a frozen world', attempt { | Link.parse('greet = 1').in(world) }, 'Cannot change greet, which is frozen')
 .test('a frozen world can be covered up', Link.parse('greet := 1; greet').in(world), 1)
 
-.test('code that cannot be read', attempt { | Link.parse('(1') } ->is?(String), True)
-.test('files are still found after code that cannot be read', attempt { | RESOURCE } ->endsWith('sealed.lk'), True)
+.test('code that cannot be read', attempt { | Link.parse('(1') } .>is?(String), True)
+.test('files are still found after code that cannot be read', attempt { | RESOURCE } .>endsWith('sealed.lk'), True)
 
 # 1. Built-in functions
 ['include', 'require', 'read', 'readLine', 'write', 'writeLine', 'RESOURCE', 'File', 'STDOUT', 'Global', 'Mirror', 'Scope',
@@ -81,10 +81,13 @@ Mirror.of(world).freeze
 .test('way out #3: do', run('s := give; r := 0; s.do { rescue { e | r = e.message }; private }; r'), 'Unknown word private')
 .test('variables of a given scope still work', run('s := give; s.padding = 3; s.padding'), 3)
 
+.test('way out #3: SCOPE of someone else', [run('call(@SCOPE)'), run('once(@SCOPE)')], ['Cannot find slot named SCOPE', 'Cannot find slot named SCOPE'])
+.test('way out #3: SELF of someone else', run('call(@SELF)'), 'Cannot find slot named SELF')
+
 # 4. The home of a function
-.test('way out #4: scope', run("_retrieve('greet').scope"), 'Cannot find slot named scope')
-.test('way out #4: _scope', run("_retrieve('greet')._scope"), 'Cannot find slot named _scope')
-.test('way out #4: do', run("_retrieve('greet').do \{ secret }"), 'Unknown word secret')
+.test('way out #4: scope', run("@greet.scope"), 'Cannot find slot named scope')
+.test('way out #4: _scope', run("@greet._scope"), 'Cannot find slot named _scope')
+.test('way out #4: do', run("@greet.do \{ secret }"), 'Unknown word secret')
 
 # 5. Shared types
 .test('way out #5: extend', run('1.parent.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
@@ -95,7 +98,7 @@ Mirror.of(world).freeze
 .test('way out #5: strings in a type', run("True.toString ++= 'x'"), 'Cannot change something frozen')
 .test('way out #5: names', run('SCOPE.parent.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
 .test('way out #5: functions in a type', run("Number._retrieve('succ').bad := 1"), 'Cannot define bad in something frozen')
-.test('way out #5: words', run("_retrieve('greet').bad := 1"), 'Cannot define bad in something frozen')
+.test('way out #5: words', run("@greet.bad := 1"), 'Cannot define bad in something frozen')
 .test('way out #5: Core', run('b := Breaker; b.bad := 1'), 'Cannot define bad in something frozen')
 .test('way out #5: Integer', run('Integer.bad := 1'), 'Cannot define bad in something frozen')
 .test('way out #5: Float', run('1.5.parent.infinity = 1'), 'Cannot change infinity, which is frozen')
@@ -111,18 +114,18 @@ Mirror.of(world).freeze
 .test('what writes gives nothing back', attempt { | write('') }, Nil)
 
 runLink := 'Only a function written in Link can run here'
-.test('do needs code: built-in function', run("5.do(_retrieve('raise'))"), runLink)
-.test('do needs code: many cases', run("f := \{ a | 1 }; f += \{ a, b | 2 }; 5.do(_retrieve('f'))"), runLink)
-.test('do needs code: empty function', run("5.do(_retrieve('greet').parent.alloc)"), runLink)
-.test('calling an empty function', run("x := 5.as(_retrieve('greet').parent); x()"), 'No case of x takes these arguments')
+.test('do needs code: built-in function', run("5.do(@raise)"), runLink)
+.test('do needs code: many cases', run("f := \{ a | 1 }; f += \{ a, b | 2 }; 5.do(@f)"), runLink)
+.test('do needs code: empty function', run("5.do(@greet.parent.alloc)"), runLink)
+.test('calling an empty function', run("x := 5.as(@greet.parent); x()"), 'No case of x takes these arguments')
 
 shared := makeWords()
 again := { code | rescue { e | e.message }; Link.parse(code).in(Scope.sealed(shared, Core)) }
-again("_retrieve('greet').signature.at(0).name.clear!")
+again("@greet.signature.at(0).name.clear!")
 again('SCOPE._slots.each { n | n.clear! }')
 .test('names in a signature are copies', again("greet('x')"), 'host only, x')
-.test('functions with many cases are frozen inside', again("_retrieve('while').functions.at(0).bad := 1"), 'Cannot define bad in something frozen')
-.test('signatures are frozen', again("_retrieve('greet').signature.at(0).bad := 1"), 'Cannot define bad in something frozen')
+.test('functions with many cases are frozen inside', again("@while.functions.at(0).bad := 1"), 'Cannot define bad in something frozen')
+.test('signatures are frozen', again("@greet.signature.at(0).bad := 1"), 'Cannot define bad in something frozen')
 .test('names of slots are copies', again('s := give; s._slots.each { n | n.clear! }; s.padding'), 1)
 
 # A program with a mirror only sees its own world
@@ -153,9 +156,9 @@ outside := 'Cannot change how a scope outside of this world works'
     mirrored('g := give; m := Mirror.of(SCOPE); m.parent = Nil; m.parent = g'), outside)
 .test('mirror: in a given scope', mirrored('Mirror.in({ | private }, give)'), 'Cannot move a function outside of this world')
 moved := 'Cannot move a function from outside of this world'
-.test('mirror: move a word', mirrored("Mirror.in(_retrieve('greet'), SCOPE, 'x')"), moved)
+.test('mirror: move a word', mirrored("Mirror.in(@greet, SCOPE, 'x')"), moved)
 .test('mirror: words in front of a word',
-    mirrored("mine := \{ | secret := 'seen'; SCOPE }; Mirror.with(_retrieve('greet'), mine(), 'x')"), moved)
+    mirrored("mine := \{ | secret := 'seen'; SCOPE }; Mirror.with(@greet, mine(), 'x')"), moved)
 .test('mirror: hidden behind do',
     mirrored('r := 0; g := give; Mirror.do { rescue { e | r = e.message }; .in({ | private }, g) }; r'), 'Cannot move a function outside of this world')
 .test('mirror: called back by the host with Mirror as SELF',

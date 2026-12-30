@@ -170,7 +170,7 @@ digits.negate.has?(0c5)             # => False
 
 ## Function
 
-To use these, get the function through `_retrieve` first, since its name alone calls it.
+To use these, get the function with `@` first, as in `@hello.signature`, since its name alone calls it.
 
 | Method | What it does |
 | --- | --- |
@@ -178,6 +178,7 @@ To use these, get the function through `_retrieve` first, since its name alone c
 | `+=` | Adds cases to the name on the left |
 | `minimum_argument_size`, `maximum_argument_size` | How many arguments it takes |
 | `signature` | A list with the `name` and `check` of each argument |
+| `result` | The type after its [`->`](types.md#results), or `Object` if it can give anything |
 | `last_argument` | The one that collects the rest, or `Nil` |
 | `functions` | Its cases, if it has more than one |
 

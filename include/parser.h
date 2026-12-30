@@ -41,4 +41,5 @@ lk_instr_t *lk_parser_parse_all(lk_parser_t *self, const lk_str_t *text);
 lk_instr_t *lk_parser_getmore(lk_parser_t *self);
 lk_str_t *lk_parser_get_rest(lk_parser_t *self);
 lk_str_t *lk_parser_escape_braces(lk_parser_t *self, const lk_str_t *text);
+lk_str_t *lk_parser_renew_signs(lk_parser_t *self, lk_str_t *text);
 #endif

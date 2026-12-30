@@ -12,6 +12,7 @@ static LK_OBJ_DEFMARKFUNC(mark_code) {
     mark(LK_OBJ(CODE(self)->args));
     mark(LK_OBJ(CODE(self)->params));
     mark(LK_OBJ(CODE(self)->body));
+    mark(CODE(self)->result);
     mark(LK_OBJ(CODE(self)->word));
 }
 
@@ -78,10 +79,11 @@ static lk_list_t *read_all(lk_vm_t *vm, lk_instr_t *instr) {
             code = new_code(instr, "function");
             code->params = read_all(vm, LK_LFUNC(instr->v)->cf.sigdef);
             code->body = read_all(vm, LK_LFUNC(instr->v)->first);
+            code->result = vec_ptr_get(VEC(read_all(vm, LK_LFUNC(instr->v)->cf.resultdef)), 0);
             code->word = instr->word;
             break;
         case LK_INSTRTYPE_SCOPEMSG:
-            code = new_call(instr, "bare", NULL);
+            code = new_call(instr, CHKOPT(instr->opts, LK_INSTROISGET) ? "get" : "bare", NULL);
             break;
         case LK_INSTRTYPE_SELFMSG:
             code = new_call(instr, "self", NULL);
@@ -176,10 +178,18 @@ static void escape_braces_link_str(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_scope_stack_pop(local));
 }
 
+static void renew_signs_link_str(lk_obj_t *self, lk_scope_t *local) {
+    lk_parser_t *parser = lk_parser_new(VM);
+
+    lk_scope_stack_push(local, LK_OBJ(parser));
+    RETURN(lk_parser_renew_signs(parser, LK_STRING(ARG(0))));
+}
+
 void lk_code_lib_init(lk_vm_t *vm) {
     lk_obj_t *code = vm->t_code;
 
     lk_obj_set_cfunc_lk(vm->t_link, "_escape_braces", escape_braces_link_str, vm->t_str, NULL);
+    lk_obj_set_cfunc_lk(vm->t_link, "_renew_signs", renew_signs_link_str, vm->t_str, NULL);
     lk_obj_set_cfunc_lk(vm->t_link, "_read", read_link_str, vm->t_str, NULL);
     lk_object_set(vm->t_link, "Code", code);
     lk_obj_set_cfield(code, "kind", vm->t_str, offsetof(lk_code_t, kind));
@@ -190,5 +200,6 @@ void lk_code_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfield(code, "args", vm->t_list, offsetof(lk_code_t, args));
     lk_obj_set_cfield(code, "params", vm->t_list, offsetof(lk_code_t, params));
     lk_obj_set_cfield(code, "body", vm->t_list, offsetof(lk_code_t, body));
+    lk_obj_set_cfield(code, "gives", vm->t_obj, offsetof(lk_code_t, result));
     lk_obj_set_cfield(code, "word", vm->t_str, offsetof(lk_code_t, word));
 }

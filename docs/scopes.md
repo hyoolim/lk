@@ -159,7 +159,7 @@ declared { a : Integer; b : Integer = 5 }     # => ['a is Integer', 'b starts as
 x := 1
 read_x := { | x }
 other := { | x := 2; SCOPE }
-Mirror.in(_retrieve('read_x'), other())     # => 2
+Mirror.in(@read_x, other())     # => 2
 read_x                                      # => 1
 ```
 

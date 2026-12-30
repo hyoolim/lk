@@ -57,6 +57,7 @@ static void add_extex(lk_obj_t *self, lk_scope_t *local) {
 | `lk_vm_raise_cstr(VM, "...")` | Raises an error. It doesn't return |
 | `lk_obj_alloc_type(parent, size)` | Makes a new type |
 | `lk_obj_set_cfunc_lk(type, "name", function, argument types..., NULL)` | Adds a method. Using the same name again adds a case |
+| `lk_obj_set_cfunc_result(type, result, "name"..., NULL)` | Says what the methods with these names give, for [`lk check`](check.md). A debug build stops if it isn't true |
 | `lk_obj_set_cfield(type, "name", type, offset)` | Shows a member of the struct as a slot |
 | `lk_global_set("Name", object)` | Makes a name for everyone |
 | `lk_obj_add_ref(self, value)` | Says that `self` now holds `value`, and returns it. Needed when a struct keeps an object that a program gave it. It could be a scope, and those are used again when nothing keeps them |

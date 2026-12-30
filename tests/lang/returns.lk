@@ -30,7 +30,7 @@ in_while := { n | i := 0; while(True) { i += 1; i == n ? { return(i * 10) } } }
 in_loop := { n | i := 0; loop { i += 1; i == n ? { return(i * 10) } }; 'never' }
 .test('return in loop', in_loop(3), 30)
 in_do := { | 5.do { return(SELF) }; 'after' }
-.test('return in do', catch(_retrieve('in_do')), 'Cannot return from inside of a value in a record or a do block')
+.test('return in do', catch(@in_do), 'Cannot return from inside of a value in a record or a do block')
 inner := { | { | return(1) }; 2 }
 .test('a block that never runs', inner, 2)
 one := { | two := { | return('inner') }; two(); 'outer' }

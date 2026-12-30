@@ -49,7 +49,10 @@ static void alloc_parser(lk_obj_t *self, lk_obj_t *parent) {
     setprec(PARSER, "|||", 40000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "?", 20000, LK_PREC_ASSOC_RIGHT); // flow
     setprec(PARSER, "!", 19999, LK_PREC_ASSOC_RIGHT);
-    setprec(PARSER, "->", -10000, LK_PREC_ASSOC_LEFT); // misc - low prec
+
+    // Below everything that makes a value, and above := and =, which take whatever it gives
+    setprec(PARSER, ".>", 15000, LK_PREC_ASSOC_LEFT);
+    setprec(PARSER, "@>", 15000, LK_PREC_ASSOC_LEFT);
 }
 
 static LK_OBJ_DEFMARKFUNC(mark_parser) {
@@ -143,6 +146,7 @@ typedef enum tokentype_t {
     STRING,
     TEXT_PART,
     COMMENT,
+    RESULT,
     WS2,
     FUNC_BEGIN,
     FUNC_SEP,
@@ -285,9 +289,14 @@ static lk_prec_t *shiftreduce(lk_parser_t *self, lk_instr_t *op) {
             top->v = LK_OBJ(getbinaryop(self, LK_STRING(top->v)));
             topstr = VEC(top->v);
 
-            // . / -> / @ force RHS identifier as literal key
+            // . / .> / @ / @> force RHS identifier as literal key
             if (arg->type == LK_INSTRTYPE_SCOPEMSG) {
-                if (vec_str_cmp_cstr(topstr, ".") == 0 || vec_str_cmp_cstr(topstr, "->") == 0) {
+                bool is_get = CHKOPT(arg->opts, LK_INSTROISGET);
+
+                if (vec_str_cmp_cstr(topstr, ".") == 0 || vec_str_cmp_cstr(topstr, ".>") == 0) {
+                    if (is_get)
+                        lk_vm_raise_cstr(VM, "A dot needs a name after it");
+
                     top->type = LK_INSTRTYPE_APPLYMSG;
                     top->v = arg->v;
                     top->opts &= ~LK_INSTROHASMSGARGS;
@@ -300,13 +309,24 @@ static lk_prec_t *shiftreduce(lk_parser_t *self, lk_instr_t *op) {
 
                     goto gotarg;
 
-                } else if (vec_str_cmp_cstr(topstr, "@") == 0) {
+                } else if (vec_str_cmp_cstr(topstr, "@") == 0 || vec_str_cmp_cstr(topstr, "@>") == 0) {
+                    if (is_get)
+                        lk_vm_raise_cstr(VM, "%s needs a name after it", LK_STRING(top->v));
+
                     top->type = LK_INSTRTYPE_SLOTMSG;
                     top->v = arg->v;
                     top->opts &= ~LK_INSTROHASMSGARGS;
+
+                    // In rex@bark(2) that calls what rex@bark is
+                    if (arg->next != NULL)
+                        link_next(top, arg->next);
+
                     goto gotarg;
                 }
             }
+
+            if (vec_str_cmp_cstr(topstr, "@") == 0 || vec_str_cmp_cstr(topstr, "@>") == 0)
+                lk_vm_raise_cstr(VM, "%s needs a name after it", LK_STRING(top->v));
 
             // rec ? arg -> rec ? { arg }
             if (arg->type != LK_INSTRTYPE_FUNC && vec_str_cmp_cstr(topstr, "?") == 0) {
@@ -468,6 +488,10 @@ static READTOKENFUNC(readtoken_word) {
 static READTOKENFUNC(readtoken_op) {
     if (ISCURR(self, ".")) {
         CHARNEXT(self);
+
+        if (ISCURR(self, ">"))
+            CHARNEXT(self);
+
         return OP;
     }
     if (ISNOTCURR(self, WS ALNUM "{}[]();`'\"")) {
@@ -611,6 +635,10 @@ static void readtoken(lk_parser_t *self) {
 
         if (type == OP && (vec_str_cmp_cstr(VEC(tok), "---") == 0 || vec_str_cmp_cstr(VEC(tok), "|") == 0))
             type = FUNC_SEP;
+
+        if (type == OP && vec_str_cmp_cstr(VEC(tok), "->") == 0)
+            type = RESULT;
+
         vec_ptr_push(self->tokentypes, (void *)type);
         vec_ptr_push(self->tokenvalues, tok);
     }
@@ -690,6 +718,19 @@ static void go_to_start(lk_parser_t *self, int line) {
         self->line = line;
 }
 
+static noreturn void raise_arrow(lk_parser_t *self) {
+    lk_vm_raise_cstr(
+        VM,
+        "-> says what a function gives, as in { n : Number -> Number | n }. To call a method on everything "
+        "before it, write .>");
+}
+
+// It used to be what .> is now, so this can be older code
+static void check_arrow(lk_parser_t *self) {
+    if (getnexttoken(self, RESULT) != NULL)
+        raise_arrow(self);
+}
+
 // ( expr1, expr2, expr3, ... )
 static READFUNC(readgroup) {
     int line = self->line;
@@ -706,6 +747,7 @@ static READFUNC(readgroup) {
         if (getnexttoken(self, GROUP_END) != NULL)
             return 1;
 
+        check_arrow(self);
         go_to_start(self, line);
         lk_vm_raise_cstr(VM, "Cannot find ) to close group");
     }
@@ -727,9 +769,25 @@ static READFUNC(readlist) {
         if (getnexttoken(self, VEC_END) != NULL)
             return 1;
 
+        check_arrow(self);
         go_to_start(self, line);
         lk_vm_raise_cstr(VM, "Cannot find ] to close list");
     }
+}
+
+// The type after -> in { n : Number -> Number | ... }
+static void split_maybe(lk_parser_t *self, lk_instr_t *type);
+static lk_instr_t *readresult(lk_parser_t *self) {
+    if (!readexpr(self))
+        raise_arrow(self);
+
+    lk_instr_t *result = vec_ptr_pop(self->words);
+
+    while (readpad(self)) {
+    }
+
+    split_maybe(self, result);
+    return result;
 }
 
 // { expr1; expr2; expr3; ... }
@@ -740,7 +798,8 @@ static READFUNC(readfunc) {
     if (getnexttoken(self, FUNC_BEGIN) == NULL)
         return 0;
     else {
-        lk_instr_t *first, *last, *expr, *sigdef = NULL;
+        lk_instr_t *first, *last, *expr, *sigdef = NULL, *resultdef = NULL;
+        bool has_sep = false;
 
         first = last = lk_instr_new_empty(self);
 
@@ -748,10 +807,17 @@ static READFUNC(readfunc) {
             while (readpad(self)) {
             }
 
+            if (!has_sep && resultdef == NULL && getnexttoken(self, RESULT) != NULL)
+                resultdef = readresult(self);
+
             if (getnexttoken(self, FUNC_SEP) != NULL) {
+                has_sep = true;
                 sigdef = cut_before(first->next);
                 last = first;
                 last->next = NULL;
+
+            } else if (resultdef != NULL && !has_sep) {
+                raise_arrow(self);
 
             } else if (readexpr(self)) {
                 expr = vec_ptr_pop(self->words);
@@ -767,11 +833,13 @@ static READFUNC(readfunc) {
 
         first = lk_instr_new_func(self, cut_before(first->next));
         LK_LFUNC(first->v)->cf.sigdef = sigdef;
+        LK_LFUNC(first->v)->cf.resultdef = resultdef;
         vec_ptr_push(self->words, first);
 
         if (getnexttoken(self, FUNC_END) != NULL)
             return 1;
 
+        check_arrow(self);
         go_to_start(self, line);
         lk_vm_raise_cstr(VM, "Cannot find } to close function");
     }
@@ -832,6 +900,20 @@ static READFUNC(readunaryop) {
 
     if (tok == NULL)
         return 0;
+
+    // @hello is what's under the name, without calling it
+    if (vec_str_cmp_cstr(VEC(tok), "@") == 0) {
+        lk_str_t *name = getnexttoken(self, WORD);
+
+        if (name == NULL)
+            lk_vm_raise_cstr(VM, "@ needs a name after it, as in @hello. To make a list, write [x]");
+
+        lk_instr_t *get = lk_instr_new_scope_message(self, name);
+
+        SETOPT(get->opts, LK_INSTROISGET);
+        vec_ptr_push(self->words, get);
+        return 1;
+    }
 
     if (!readobj(self)) {
         lk_vm_raise_cstr(VM, "Cannot find expression after unary operator");
@@ -957,6 +1039,8 @@ static lk_instr_t *read_value(lk_parser_t *self, int line) {
     }
 
     lk_instr_t *value = vec_ptr_pop(self->words), *last = get_last(value);
+
+    check_arrow(self);
 
     // On its own a text is a mistake, since "{" ++ x ++ "}" has " ++ x ++ " between { and }
     if (getnexttoken(self, FUNC_END) == NULL || is_definition(value) ||
@@ -1110,11 +1194,19 @@ static READFUNC(readobj) {
                     args->line = obj->line;
                     link_next(obj, args);
 
-                    if (obj->type == LK_INSTRTYPE_SCOPEMSG)
+                    if (obj->type == LK_INSTRTYPE_SCOPEMSG && !CHKOPT(obj->opts, LK_INSTROISGET))
                         obj->opts |= LK_INSTROHASMSGARGS;
 
-                    if (has_block)
+                    if (has_block) {
                         readwords(self, args);
+
+                        // It isn't clear whether these would be for the block or for what the call gives
+                        if (!self->isterminated && getnexttoken(self, GROUP_BEGIN) != NULL)
+                            lk_vm_raise_cstr(VM,
+                                             "( can't come after a block that's given to a call. To take an item "
+                                             "of what the call gives, write .at(0). To call the block, put it "
+                                             "in parentheses");
+                    }
 
                 } else {
                     break;
@@ -1193,6 +1285,183 @@ lk_str_t *lk_parser_escape_braces(lk_parser_t *self, const lk_str_t *text) {
     return result;
 }
 
+static void add_cstr(vec_t *text, const char *more) {
+    while (*more != '\0')
+        vec_str_push(text, *more++);
+}
+
+// What to add in front of each character when old code is renewed
+struct renewal {
+    int opens;   // How many ( go there
+    bool closes; // Whether a ) goes there
+    bool makes_list;
+    bool takes_item; // Whether .at goes there
+    bool is_gone;
+};
+
+// What's between two brackets while old code is renewed
+struct nesting {
+    int start; // Of the expression, or -1 if there's none yet
+    bool is_text;
+    bool has_assign;
+    bool makes_list; // There was a @ in front of the value
+};
+
+// Goes on after a value, unless a call follows it
+static void end_value(lk_parser_t *self, struct nesting *in, struct renewal *changes) {
+    int at = self->textpos;
+
+    while (at < VEC_COUNT(VEC(self->text)) && CHARIN(CHARAT(self, at), SPACE))
+        at++;
+
+    if (!in->makes_list || (at < VEC_COUNT(VEC(self->text)) && CHARIN(CHARAT(self, at), "({")))
+        return;
+
+    changes[self->textpos].makes_list = true;
+    in->makes_list = false;
+}
+
+// Finds what has another meaning now:
+//
+//   x ->f       is x .>f
+//   y := x ->f  is (y := x) .>f, since the loose dot was looser than := too
+//   @x          is x.toList
+//   f { ... }(0) is f { ... }.at(0), since the parentheses belonged to the whole call
+static void renew_signs(lk_parser_t *self, struct renewal *changes, struct nesting *nestings) {
+    bool needs_value = true, is_after_block = false;
+    int last_end = 0, depth = 0;
+
+    nestings[0] = (struct nesting){.start = -1};
+
+    while (ISINSIDE(self)) {
+        struct nesting *in = &nestings[depth];
+        int from = self->textpos;
+
+        self->isterminated = 0;
+        readtoken(self);
+
+        // The rest can't be read, and stays like it is
+        if (VEC_COUNT(self->tokentypes) == 0)
+            return;
+
+        tokentype_t type = (tokentype_t)(intptr_t)vec_ptr_shift(self->tokentypes);
+        lk_str_t *token = vec_ptr_shift(self->tokenvalues);
+
+        if (type == WS2 || type == COMMENT) {
+            if (self->isterminated && !needs_value)
+                *in = (struct nesting){.start = -1, .is_text = in->is_text};
+
+            continue;
+        }
+
+        if (type == GROUP_BEGIN && is_after_block && !needs_value && in->start >= 0)
+            changes[from].takes_item = true;
+
+        is_after_block = type == FUNC_END && !in->is_text;
+
+        if (type == TERMINATOR || type == FUNC_SEP) {
+            *in = (struct nesting){.start = -1, .is_text = in->is_text};
+            needs_value = true;
+            continue;
+        }
+
+        if (type == FUNC_END || type == VEC_END || type == GROUP_END) {
+            if (depth == 0)
+                return;
+
+            bool goes_on = in->is_text && read_to_value(self) == TEXT_PART;
+
+            if (!goes_on)
+                in = &nestings[--depth];
+
+            needs_value = goes_on;
+            last_end = self->textpos;
+
+            if (goes_on)
+                *in = (struct nesting){.start = -1, .is_text = true};
+            else
+                end_value(self, in, changes);
+
+            continue;
+        }
+
+        if (in->start < 0)
+            in->start = from;
+
+        if (type == RESULT) {
+            if (in->has_assign) {
+                changes[in->start].opens++;
+                changes[last_end].closes = true;
+                in->has_assign = false;
+            }
+
+            changes[from].is_gone = true;
+
+        } else if (type == OP && needs_value && vec_str_cmp_cstr(VEC(token), "@") == 0) {
+            changes[from].is_gone = in->makes_list = true;
+
+        } else if (type == OP && vec_str_get(VEC(token), -1) == '=' && ht_get(self->precs, token) == NULL) {
+            in->has_assign = true;
+        }
+
+        last_end = self->textpos;
+        needs_value = type == RESULT || type == OP;
+
+        if (type == FUNC_BEGIN || type == VEC_BEGIN || type == GROUP_BEGIN || type == TEXT_PART) {
+            nestings[++depth] = (struct nesting){.start = -1, .is_text = type == TEXT_PART};
+            needs_value = true;
+
+        } else if (!needs_value) {
+            end_value(self, in, changes);
+        }
+    }
+}
+
+// Code from before there was .> or @hello, written so that it means the same now. It stays like it is if it can't be
+// read, since it did nothing before either
+lk_str_t *lk_parser_renew_signs(lk_parser_t *self, lk_str_t *text) {
+    int length = VEC_COUNT(VEC(text));
+    struct renewal *changes = mem_alloc(sizeof(struct renewal) * (length + 1));
+    struct nesting *nestings = mem_alloc(sizeof(struct nesting) * (length + 1));
+    struct lk_rescue rescue = {.prev = VM->rescue, .rsrc = VM->rsrc, .scope = VM->currscope};
+    lk_str_t *result = text;
+
+    VM->rescue = &rescue;
+
+    if (!setjmp(rescue.buf)) {
+        start(self, text);
+        renew_signs(self, changes, nestings);
+        result = lk_str_new(VM);
+
+        for (int i = 0; i <= length; i++) {
+            if (changes[i].makes_list)
+                add_cstr(VEC(result), ".toList");
+
+            if (changes[i].closes)
+                add_cstr(VEC(result), ")");
+
+            if (changes[i].takes_item)
+                add_cstr(VEC(result), ".at");
+
+            for (int opened = 0; opened < changes[i].opens; opened++)
+                add_cstr(VEC(result), "(");
+
+            if (i == length)
+                break;
+
+            // The - of -> or the @ of @x
+            if (!changes[i].is_gone)
+                vec_str_push(VEC(result), CHARAT(self, i));
+            else if (CHARAT(self, i) == '-')
+                add_cstr(VEC(result), ".");
+        }
+    }
+
+    VM->rescue = rescue.prev;
+    mem_free(changes);
+    mem_free(nestings);
+    return result;
+}
 // Reads everything now, so that the result can run many times
 lk_instr_t *lk_parser_parse_all(lk_parser_t *self, const lk_str_t *text) {
     lk_instr_t *first = NULL, *last = NULL, *instr;
@@ -1241,9 +1510,13 @@ lk_instr_t *lk_parser_getmore(lk_parser_t *self) {
         if (!ISINSIDE(self) && VEC_COUNT(self->tokentypes) == 0)
             goto done;
 
+        check_arrow(self);
         lk_vm_raise_cstr(VM, "Cannot find terminator after expression");
+    }
 
-    } else if (!self->is_lenient) {
+    check_arrow(self);
+
+    if (!self->is_lenient) {
         lk_str_t *rest = lk_parser_get_rest(self);
 
         // What comes after it would never run
@@ -1258,7 +1531,7 @@ done:
 
 // name : Date? -> name : Date._maybe
 static void split_maybe(lk_parser_t *self, lk_instr_t *type) {
-    if (type->type != LK_INSTRTYPE_SCOPEMSG || type->next != NULL)
+    if (type->type != LK_INSTRTYPE_SCOPEMSG || type->next != NULL || CHKOPT(type->opts, LK_INSTROISGET))
         return;
 
     vec_t *name = VEC(type->v);
@@ -1331,6 +1604,9 @@ static lk_instr_t *applymacros(lk_parser_t *self, lk_instr_t *it) {
             // It can be read as a sign too, such as =x
             if (name == NULL || !has_args(args))
                 lk_vm_raise_cstr(VM, "%s needs a name before it and a value after it", it->v);
+
+            if (name->type == LK_INSTRTYPE_SCOPEMSG && CHKOPT(name->opts, LK_INSTROISGET))
+                lk_vm_raise_cstr(VM, "@%s only gets the value. To change it, leave out the @", name->v);
 
             if (name->type == LK_INSTRTYPE_SELFMSG || name->type == LK_INSTRTYPE_SCOPEMSG ||
                 name->type == LK_INSTRTYPE_APPLYMSG || name->type == LK_INSTRTYPE_SLOTMSG) {

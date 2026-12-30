@@ -316,4 +316,32 @@ void lk_num_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(num, "-=", subtractB_num_num, num, NULL);
     lk_obj_set_cfunc_lk(num, "toString", to_str_num, NULL);
     lk_obj_set_cfunc_lk(num, "toString", to_str_num_num_num, num, num, NULL);
+
+    // What they give
+    lk_obj_set_cfunc_result(num, vm->t_bool, "==", ">", "<", "finite?", "inf?", "integer?", NULL);
+    lk_obj_set_cfunc_result(num, vm->t_int, "ceil", "floor", NULL);
+    lk_obj_set_cfunc_result(num,
+                            vm->t_num,
+                            "abs",
+                            "acos",
+                            "asin",
+                            "atan",
+                            "atan2",
+                            "cos",
+                            "exp",
+                            "log",
+                            "sin",
+                            "sqrt",
+                            "tan",
+                            "**",
+                            "+",
+                            "/",
+                            "//",
+                            "%",
+                            "*",
+                            "negate",
+                            "round",
+                            "-",
+                            NULL);
+    lk_obj_set_cfunc_result(num, vm->t_str, "toString", NULL);
 }

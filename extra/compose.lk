@@ -65,9 +65,9 @@ Compose.output('json') { project |
         maybe := { part, write | part.nil? ? Nil ! { write(part) } }
         map(
             ['image', s.image], ['build', s.build], ['command', s.command], ['restart', s.restart], ['depends_on', s.uses],
-            ['ports', list(s.all('port'), _retrieve('port_text'))],
-            ['volumes', list(s.all('mount'), _retrieve('mount_text'))],
-            ['healthcheck', maybe(s.one('health'), _retrieve('health'))],
+            ['ports', list(s.all('port'), @port_text)],
+            ['volumes', list(s.all('mount'), @mount_text)],
+            ['healthcheck', maybe(s.one('health'), @health)],
             ['deploy', maybe(s.one('limits')) { l | map(['resources', map(['limits', limits(l)])]) }]
         )
     }

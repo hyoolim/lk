@@ -6,7 +6,7 @@
 // A part of a program as something to look at, which nothing runs
 struct lk_code {
     struct lk_common o;
-    lk_str_t *kind;    // number, text, character, list, function, bare, dot, self, slot or value
+    lk_str_t *kind;    // number, text, character, list, function, bare, get, dot, self, slot or value
     lk_num_t *line;    // Where it starts
     lk_obj_t *on;      // What a dot, slot or value is called on
     lk_str_t *name;    // What's called
@@ -14,6 +14,7 @@ struct lk_code {
     lk_list_t *args;   // Of a call with parentheses, or what's in a list
     lk_list_t *params; // What's in front of the | of a function
     lk_list_t *body;   // What's after it
+    lk_obj_t *result;  // The type after -> in front of the |, or NULL
     lk_str_t *word;    // What's in front of it in a call, like else in if (x) { ... } else { ... }
 };
 

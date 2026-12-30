@@ -58,8 +58,8 @@ other := { | x := 2; SCOPE }
 
 add := { a : Number | a + x }
 add += { a : String | a ++ x.toString }
-.test('in passes arguments', Mirror.in(_retrieve('add'), other(), 5), 7)
-.test('in moves every case', Mirror.in(_retrieve('add'), other(), 'x'), 'x2')
+.test('in passes arguments', Mirror.in(@add, other(), 5), 7)
+.test('in moves every case', Mirror.in(@add, other(), 'x'), 'x2')
 
 tryIn := { rescue { e | e.message }; Mirror.in(Object._retrieve('clone'), other()) }
 .test('in needs a function written in Link', tryIn(), 'Only a function written in Link can run here')
@@ -89,7 +89,7 @@ local := { |
     helperWords := { | read := { | note }; SCOPE }
     result := Nil
     run := { | note := 'inside'; result = read }
-    Mirror.with(_retrieve('run'), helperWords())
+    Mirror.with(@run, helperWords())
     result
 }
 .test('words keep looking where they were written', local(), 'block')

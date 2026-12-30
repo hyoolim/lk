@@ -155,7 +155,7 @@ replay 'renew' 'done	same' edited
 # The configuration has rules, and a line that changes it follows them
 name=infra
 cat >list.gibo <<'END'
-gibo 2
+gibo 3
 program infra.lk
 seed 1
 code

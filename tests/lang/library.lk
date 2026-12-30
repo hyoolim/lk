@@ -11,7 +11,7 @@ Tester.new('Library').do {
 .test('!= with another kind', [5 != Nil, [1] != 5, [1, 'a'] != ['a', 1]], [True, True, True])
 
 # Numbers
-.test('**', [2 ** 10, 2 ** -1, 9 ** 0.5, (-3) ** 3, 0 ** 0, (-2) ** 63 ->toString], [1024, 0.5, 3.0, -27, 1, '-9223372036854775808'])
+.test('**', [2 ** 10, 2 ** -1, 9 ** 0.5, (-3) ** 3, 0 ** 0, (-2) ** 63 .>toString], [1024, 0.5, 3.0, -27, 1, '-9223372036854775808'])
 .test('** goes before * and to the right', [2 * 3 ** 2, 2 ** 3 ** 2], [18, 512])
 .test('** too big', error { 10 ** 30 }, 'Result is too big for an Integer')
 .test('** of nothing', error { 0 ** -1 }, 'Cannot divide by zero')

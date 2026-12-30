@@ -151,4 +151,8 @@ void lk_seq_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(gl, "reverse!", reverseB_gl, NULL);
     lk_obj_set_cfunc_lk(gl, "slice!", sliceB_gl_num_num, num, num, NULL);
     lk_obj_set_cfunc_lk(gl, "swap!", swapB_gl_num_num, num, num, NULL);
+
+    // What they give
+    lk_obj_set_cfunc_result(gl, vm->t_bool, "==", NULL);
+    lk_obj_set_cfunc_result(gl, vm->t_int, "<=>", "size", NULL);
 }

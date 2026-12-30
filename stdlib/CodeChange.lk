@@ -51,7 +51,7 @@ CodeChange.extend {
             start := is_new ? '' ! { CodeChange.state_of(base, n) }
             if (is_new || (CodeChange.state_of(session, n) != start)) {
                 moved.push!(n)
-                if (next_names.has?(n) && (m.get(n).is?(Function) ->not?)) {
+                if (next_names.has?(n) && (m.get(n).is?(Function) .>not?)) {
                     if (!(is_new || (CodeChange.state_of(next, n) == start))) { kept.push!(n) }
                 }
             }
@@ -172,6 +172,8 @@ CodeChange.extend {
         if (value.is?(Function)) {
             home := Mirror.home(value)
             if (!home.nil?) { again(home) }
+            if (!value._retrieve('functions').nil?) { value.functions.each { f | again(f) } }
+            again(Mirror.bound(value))
             return(Nil)
         }
         if (value.is?(Scope)) {
@@ -199,14 +201,14 @@ CodeChange.extend {
         Nil
     }
     .seen? := { value, seen | seen.any? { s | s ~= value } }
-    .own_slots := { value | value._slots.reject { n | ['_type', '_CLASS'].has?(n) } ->sort }
+    .own_slots := { value | value._slots.reject { n | ['_type', '_CLASS'].has?(n) } .>sort }
 
     # Everything that a step could have changed in a value, as text. It
     # goes into the variables that a function was made with as well
     .state := { value, homes | .state(value, homes, []) }
     .state += { value, homes, seen |
         inside := { v | CodeChange.state(v, homes, seen) }
-        fields := { names, of | names.map { n | n ++ '=' ++ inside(of(n)) } ->join(',') }
+        fields := { names, of | names.map { n | n ++ '=' ++ inside(of(n)) } .>join(',') }
         if (value.is?(Function)) { return(.state_of_function(value, homes, seen)) }
         if (value.is?(Scope)) { return(.state_of_scope(value, homes, seen)) }
         if (value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(Character))) {
@@ -220,9 +222,9 @@ CodeChange.extend {
         if (.seen?(value, seen)) { return('again') }
         seen.push!(value)
         text := if (value.is?(List)) {
-            '[' ++ (value.map { v | inside(v) } ->join(',')) ++ ']'
+            '[' ++ (value.map { v | inside(v) } .>join(',')) ++ ']'
         } else if (value.is?(Map)) {
-            '{' ++ (value.keys.map { k | inside(k) ++ '=' ++ inside(value.at(k)) } ->join(',')) ++ '}'
+            '{' ++ (value.keys.map { k | inside(k) ++ '=' ++ inside(value.at(k)) } .>join(',')) ++ '}'
         } else if (value.is?(Record)) {
             value.parent._CLASS ++ '{' ++ fields(value._fields) { n | value._retrieve(n) } ++ '}'
         } else {
@@ -234,9 +236,10 @@ CodeChange.extend {
     .state_of_function := { value, homes, seen |
         home := Mirror.home(value)
         if (value._retrieve('functions').nil?) {
-            (Mirror.place(value).map { n | n.toString } ->join(':')) ++ (home.nil? ? '' ! { CodeChange.state_of_scope(home, homes, seen) })
+            (Mirror.place(value).map { n | n.toString } .>join(':')) ++ (home.nil? ? '' ! { CodeChange.state_of_scope(home, homes, seen) }) ++
+                (Mirror.bound(value).nil? ? '' ! { '@' ++ CodeChange.state(Mirror.bound(value), homes, seen) })
         } else {
-            value.functions.map { f | CodeChange.state_of_function(f, homes, seen) } ->join('+')
+            value.functions.map { f | CodeChange.state_of_function(f, homes, seen) } .>join('+')
         }
     }
 
@@ -245,7 +248,7 @@ CodeChange.extend {
         m := Mirror.of(scope)
         if (homes.any? { h | m.shares?(h) } || (.seen?(scope, seen))) { return('') }
         seen.push!(scope)
-        text := '(' ++ (m.names.sort.map { n | n ++ '=' ++ CodeChange.state(m.get(n), homes, seen) } ->join(',')) ++ ')'
+        text := '(' ++ (m.names.sort.map { n | n ++ '=' ++ CodeChange.state(m.get(n), homes, seen) } .>join(',')) ++ ')'
         if (!m.parent.nil?) { text = text ++ CodeChange.state_of_scope(m.parent.scope, homes, seen) }
         seen.pop!
         text

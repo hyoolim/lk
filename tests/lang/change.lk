@@ -2,7 +2,7 @@ include('tester.lk')
 
 # Other code in a program that's already running
 Tester.new('CodeChange').do {
-started := { code, out | Replay.start(1, 100, code, _retrieve('out')) }
+started := { code, out | Replay.start(1, 100, code, @out) }
 
 # Does clicks and changes of the code, a second apart, and returns what it printed
 play := { code, steps |
@@ -54,7 +54,7 @@ last := Nil
 undo := []
 on('add') \{ i := Item \{ p = items.size }; items.push!(i); last = i; undo.push! \{ | items.remove!(items.position(i)) } }
 tell := \{ i : Item | i.toString }
-on('show') \{ writeLine(items.map \{ i | tell(i) } ->join(' '), ' ', last.nil? || (items.size == 0) ? '' ! \{ last ~= items.last }) }
+on('show') \{ writeLine(items.map \{ i | tell(i) } .>join(' '), ' ', last.nil? || (items.size == 0) ? '' ! \{ last ~= items.last }) }
 on('undo') \{ f := [undo.pop!]; g := f.at(0); g() }
 "
 named := basket.replace('p : Number', "p : Number, name : String = 'tea'")
@@ -180,7 +180,7 @@ speaking := { host |
     say := { text | said.push!(text); Nil }
     SCOPE
 }
-session = Replay.start(1, 100, "say('one')\nsay('two')\non('a') \{ say('three') }\n", { t | Nil }, _retrieve('speaking'))
+session = Replay.start(1, 100, "say('one')\nsay('two')\non('a') \{ say('three') }\n", { t | Nil }, @speaking)
 session.click('a', 101)
 .test('said', said, ['one', 'two', 'three'])
 session.change("say('new')\non('a') \{ say('three') }\n", 102)

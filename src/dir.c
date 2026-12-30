@@ -136,4 +136,7 @@ void lk_dir_lib_init(lk_vm_t *vm) {
 
     // info
     lk_obj_set_cfunc_creturn(dir, "items", lk_dir_items, NULL);
+
+    // What they give
+    lk_obj_set_cfunc_result(dir, vm->t_list, "items", NULL);
 }

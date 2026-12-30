@@ -269,4 +269,8 @@ void lk_file_lib_init(lk_vm_t *vm) {
     lk_global_set("STDIN", vm->t_stdin);
     lk_global_set("STDOUT", vm->t_stdout);
     lk_global_set("STDERR", vm->t_stderr);
+
+    // What they give
+    lk_obj_set_cfunc_result(file, vm->t_bool, "directory?", "executable?", "exists?", "readable?", "writable?", NULL);
+    lk_obj_set_cfunc_result(file, vm->t_int, "size", NULL);
 }

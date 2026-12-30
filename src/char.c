@@ -93,4 +93,9 @@ void lk_char_lib_init(lk_vm_t *vm) {
     // info
     lk_obj_set_cfunc_creturn(ch, "<=>", lk_char_compare_char, ch, NULL);
     lk_obj_set_cfunc_creturn(ch, "toString", lk_char_to_str, NULL);
+
+    // What they give
+    lk_obj_set_cfunc_result(ch, vm->t_char, "+", NULL);
+    lk_obj_set_cfunc_result(ch, vm->t_int, "<=>", NULL);
+    lk_obj_set_cfunc_result(ch, vm->t_str, "toString", NULL);
 }

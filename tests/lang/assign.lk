@@ -15,7 +15,7 @@ one += { a | 'uno' }
 
 one = { | 'none' }
 
-.test('= drops cases added by +=', _retrieve('one')._CLASS, 'LinkFunction')
+.test('= drops cases added by +=', @one._CLASS, 'LinkFunction')
 .test('= with a function calls it by name', one, 'none')
 
 one = 5
@@ -43,14 +43,14 @@ trySpeak := { rescue { e | 'no case' }; obj.speak(1) }
 
 shared := { a | 'one' }
 shared += { a, b | 'two' }
-obj.kept := _retrieve('shared')
+obj.kept := @shared
 shared += { a, b, c | 'three' }
 tryKept := { rescue { e | 'no case' }; obj.kept(1, 2, 3) }
 
 .test('+= adds a case to its own name', shared(1, 2, 3), 'three')
 .test('+= leaves other names for the function alone', tryKept(), 'no case')
 
-joined := _retrieve('shared') + { a, b, c, d | 'four' }
+joined := @shared + { a, b, c, d | 'four' }
 tryShared := { rescue { e | 'no case' }; shared(1, 2, 3, 4) }
 
 .test('+ makes a function with both cases', joined(1, 2, 3, 4), 'four')

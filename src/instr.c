@@ -164,6 +164,9 @@ void lk_instr_print(lk_instr_t *self) {
             printf("[]");
         break;
     case LK_INSTRTYPE_SCOPEMSG:
+        if (CHKOPT(self->opts, LK_INSTROISGET))
+            printf("@");
+
         vec_print_tostream(VEC(self->v), stdout);
 
         if (!(self->opts & LK_INSTROHASMSGARGS))

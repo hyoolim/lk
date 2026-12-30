@@ -3,7 +3,7 @@ rescue { e |
     writeLine('Error: ', e)
     frame := Mirror.of(SCOPE).caller
     caller := frame.caller
-    while(caller.line.nil? ->not?) {
+    while(caller.line.nil? .>not?) {
         writeLine('    line ', caller.line, ': ', caller.message, frame.args.toCode)
         frame = caller
         caller = frame.caller

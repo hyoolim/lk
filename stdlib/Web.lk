@@ -113,7 +113,7 @@ Web.extend {
             Web.header_lines(headers) ++ Newline ++ body
         }
     }
-    .header_lines := { headers | (headers.map { h | h.at(0).lc ++ ': ' ++ h.at(1) ++ Newline } ->join) }
+    .header_lines := { headers | (headers.map { h | h.at(0).lc ++ ': ' ++ h.at(1) ++ Newline } .>join) }
     .read_block := { text |
         if (text.size == 0) { return([[], '']) }
         headers := []
@@ -159,7 +159,7 @@ Web.extend {
     # What's inside of a type: what it's a list or map of, or what a type
     # with ? allows besides Nil. Returns Nil for others
     .inside := { kind | if (!kind._retrieve('_item').nil?) { kind._item ||| kind._base } }
-    .fields_of := { kind | kind.is?(Record) && (kind.is?(Secret) ->not?) ? { kind._fields } ! { [] } }
+    .fields_of := { kind | kind.is?(Record) && (kind.is?(Secret) .>not?) ? { kind._fields } ! { [] } }
 
     # Returns true if there can be a Secret in the type.
     .has_secret? := { kind | .has_secret?(kind, []) }
@@ -206,7 +206,7 @@ Web.extend {
     # when a request leaves, and is taken out again of what comes back,
     # so it can't get into a recording.
     .access := { sites, secrets |
-        held := secrets.keep { s | s.value.nil? ->not? }
+        held := secrets.keep { s | s.value.nil? .>not? }
         mark := { s | Secret { name = s.name } .toString }
         secret := { name : String |
             found := secrets.find { s | s.name == name }
@@ -224,14 +224,14 @@ Web.extend {
                 sites_for := request.secrets_for.map { s | Web.site(s) }
                 sites_for.push!(Web.site(request.url))
                 k := 1
-                while(reply.body.find(secrets_named(number, k).toString, 0).nil? ->not?) {
+                while(reply.body.find(secrets_named(number, k).toString, 0).nil? .>not?) {
                     learned.push!([secrets_named(number, k).toString, sites_for])
                     k += 1
                 }
             }
             Nil
         }
-        marks_in := { text | secrets.keep { s | text.find(mark(s), 0).nil? ->not? } }
+        marks_in := { text | secrets.keep { s | text.find(mark(s), 0).nil? .>not? } }
 
         # Raises an error if the program may not send this
         check := { request |
@@ -245,7 +245,7 @@ Web.extend {
             }
             check_secrets(request, site)
             request.headers.each { h |
-                if (Web.Private.has?(h.at(0).lc) && (has_mark?(h.at(1)) ->not?)) {
+                if (Web.Private.has?(h.at(0).lc) && (has_mark?(h.at(1)) .>not?)) {
                     raise('The header ' ++ h.at(0) ++ " would be readable in the recording. Use secret('NAME') for its value")
                 }
             }
@@ -253,13 +253,13 @@ Web.extend {
             if (!query.nil?) {
                 (request.url.offset(query + 1) % '&').each { pair |
                     parts := Replay.split(pair)
-                    if (Web.PrivateFields.has?(parts.at(0).lc) && (parts.at(1).size > 0) && (has_mark?(parts.at(1)) ->not?)) {
+                    if (Web.PrivateFields.has?(parts.at(0).lc) && (parts.at(1).size > 0) && (has_mark?(parts.at(1)) .>not?)) {
                         raise('The ' ++ parts.at(0) ++ " in the address would be readable in the recording. Use secret('NAME') for its value")
                     }
                 }
             }
         }
-        has_mark? := { text | marks_in(text).size > 0 || (learned.any? { l | text.find(l.at(0), 0).nil? ->not? }) }
+        has_mark? := { text | marks_in(text).size > 0 || (learned.any? { l | text.find(l.at(0), 0).nil? .>not? }) }
         check_secrets := { request, site |
             text := Web.request_line(request) ++ Newline ++ Web.request_block(request)
             learned.each { l |
@@ -278,7 +278,7 @@ Web.extend {
         fill := { request |
             check_secrets(request, Web.site(request.url))
             put := { text | held.each { s | text = text.replace(mark(s), s.value) }; text }
-            is_json := { r | r.headers.any? { h | h.at(0).lc == 'content-type' && (h.at(1).lc.find('json', 0).nil? ->not?) } }
+            is_json := { r | r.headers.any? { h | h.at(0).lc == 'content-type' && (h.at(1).lc.find('json', 0).nil? .>not?) } }
             put_body := { r |
                 if (!is_json(r)) {
                     put(r.body)
@@ -382,7 +382,7 @@ Web.extend {
                 n := c - '\t'.at(0) + 9
                 '%' ++ digits.at(n // 16).toString ++ digits.at(n % 16).toString
             }
-        } ->join
+        } .>join
     }
 
     # Sends requests that each have a number, and returns the replies in
@@ -401,7 +401,7 @@ Web.extend {
         start := { number, request, redirects |
             filled := access.fill(request)
             lines := filled.headers.map { h | h.at(1).size == 0 ? { h.at(0) ++ ';' } ! { h.at(0) ++ ': ' ++ h.at(1) } }
-            if (filled.body.size > 0 && (filled.headers.any? { h | h.at(0).lc == 'content-type' } ->not?)) {
+            if (filled.body.size > 0 && (filled.headers.any? { h | h.at(0).lc == 'content-type' } .>not?)) {
                 lines.push!('content-type: text/plain;charset=UTF-8')
             }
 
@@ -428,7 +428,7 @@ Web.extend {
         # Returns a reply, or Nil if it goes on somewhere else
         arrived := { asked, r |
             status := r.at(2)
-            if ([301, 302, 303, 307, 308].has?(status) && (r.at(3).nil? ->not?)) {
+            if ([301, 302, 303, 307, 308].has?(status) && (r.at(3).nil? .>not?)) {
                 follow(asked, status, r.at(3))
             } else {
                 Web.Reply { status = status, headers = Web.read_headers(r.at(4)), body = r.at(5) }
@@ -464,7 +464,7 @@ Web.extend {
     # Cookies can be as good as a password, and browsers don't show them
     # to a program either
     .read_headers := { text |
-        lines := (text.replace('\r', '') % Newline).keep { l | l.find(':', 0).nil? ->not? }
+        lines := (text.replace('\r', '') % Newline).keep { l | l.find(':', 0).nil? .>not? }
         headers := lines.map { l |
             colon := l.find(':', 0)
             [l.at(0, colon).lc.trim, l.offset(colon + 1).trim]

@@ -44,6 +44,7 @@ class Break(Exception):
 class Scope:
     def __init__(self, parent, this, is_named):
         self.names, self.parent, self.this, self.is_named, self.rescue = {}, parent, this, is_named, None
+        self.block = None
 
     def find(self, name):
         while self is not None and name not in self.names:
@@ -74,8 +75,15 @@ class Pattern:
 
 
 class Block:
-    def __init__(self, params, rest, body, last):
-        self.params, self.rest, self.body, self.last = params, rest, body, last
+    # The result is the type after ->, or None for anything
+    def __init__(self, params, rest, body, last, result=None):
+        self.params, self.rest, self.body, self.last, self.result = params, rest, body, last, result
+
+    def gives(self, v):
+        if self.result is None or v is None and self.result.endswith('?'):
+            return True
+        kinds = {'Number': int, 'String': str, 'List': list}
+        return isinstance(v, kinds[self.result.rstrip('?')]) and not isinstance(v, bool)
 
     def fits(self, args):
         if len(args) != len(self.params) and not (self.rest and len(args) > len(self.params)):
@@ -140,24 +148,52 @@ class Machine:
 
         return self.run(best, scope)
 
+    # A function without arguments can stand in for a list, so what it gives gets the arguments
+    def call_word(self, function, args, name, this=None):
+        case = function.cases[0]
+
+        if args and len(function.cases) == 1 and not case.params and not case.rest and not any(isinstance(a, Function) for a in args):
+            given = self.call(function, [], name, this)
+
+            if isinstance(given, list) and len(args) == 1 and args[0] is not None:
+                return given[args[0]] if args[0] < len(given) else None
+            raise LinkError(OTHER)
+
+        return self.call(function, args, name, this)
+
     def run(self, block, scope):
+        scope.block = block
+
         try:
             try:
-                for statement in block.body:
-                    self.do(statement, scope)
-                return self.do(block.last, scope)
+                return self.held_to(block, self.run_body(block, scope))
             except LinkError as error:
                 if scope.rescue is None:
                     raise
-                return self.call(Function(scope.rescue, scope), [error], 'rescue')
+
+                # What it gives is what the function gives, so it's held to the same
+                rescue = scope.rescue
+                rescue = Block(rescue.params, rescue.rest, rescue.body, rescue.last, rescue.result or block.result)
+                return self.call(Function(rescue, scope), [error], 'rescue')
         except Return as result:
             if result.scope is not scope:
                 raise
             return result.value
+
+    def run_body(self, block, scope):
+        try:
+            for statement in block.body:
+                self.do(statement, scope)
+            return self.do(block.last, scope)
         except Leave as left:
             if left.scope is not scope:
                 raise
             return None
+
+    def held_to(self, block, value):
+        if not block.gives(value):
+            raise LinkError(OTHER)
+        return value
 
     def args(self, items, scope):
         out = []
@@ -238,7 +274,14 @@ class Machine:
         return function
 
     def do_call(self, s, name, args):
-        return self.call(s.find(name).names[name], self.args(args, s), name)
+        return self.call_word(s.find(name).names[name], self.args(args, s), name)
+
+    def do_call_value(self, s, block, args):
+        return self.call(Function(block, s), self.args(args, s), 'the function')
+
+    def do_with_name(self, s, name, args, other):
+        args = self.args(args, s) + [s.find(other).names[other]]
+        return self.call(s.find(name).names[name], args, name)
 
     def do_with_block(self, s, name, args, block):
         args = self.args(args, s) + [Function(block, s)]
@@ -280,7 +323,7 @@ class Machine:
         while not home.is_named:
             home = home.parent
 
-        raise Return(home, value)
+        raise Return(home, self.held_to(home.block, value))
 
     def do_leave(self, s):
         raise Leave(s)
@@ -303,7 +346,7 @@ class Machine:
 
     def do_send(self, s, e, name, args):
         thing = self.do(e, s)
-        return self.call(thing.methods[name], self.args(args, s), name, thing)
+        return self.call_word(thing.methods[name], self.args(args, s), name, thing)
 
     def do_field(self, s, e, name):
         return self.do(e, s).fields[name]
@@ -332,6 +375,8 @@ class Machine:
 
 # The same as Link code
 class Writer:
+    loose_dot = '.>'
+
     def block(self, b, depth):
         pad = '    ' * depth
         params = [
@@ -343,7 +388,8 @@ class Writer:
             params.append(b.rest + '...')
 
         lines = [pad + '    ' + self.code(e, depth + 1) for e in b.body + [b.last]]
-        return '{ ' + ', '.join(params) + ' |\n' + '\n'.join(lines) + '\n' + pad + '}'
+        result = f' -> {b.result}' if b.result else ''
+        return '{ ' + ', '.join(params) + result + ' |\n' + '\n'.join(lines) + '\n' + pad + '}'
 
     def args(self, items, depth):
         return ', '.join(('*' if kind == 'spread' else '') + self.code(e, depth) for kind, e in items)
@@ -395,6 +441,12 @@ class Writer:
             return f'{r[0]}{args} {self.block(r[2], d)}'
         if kind == 'say':
             return f'say({self.code(r[0], d)})'
+        if kind == 'call_value':
+            return f'{self.block(r[0], d)}({self.args(r[1], d)})'
+        if kind == 'with_name':
+            return f'{r[0]}({self.args(r[1] + [("one", ("get", "@" + r[2]))], d)})'
+        if kind == 'map' and r[1].body:
+            return f'({self.code(r[0], d)} ++ [] {self.loose_dot}map {self.block(r[1], d)})'
         if kind in ('each', 'map'):
             return f'{self.code(r[0], d)}.{kind} {self.block(r[1], d)}'
         if kind == 'while':
@@ -445,6 +497,9 @@ class Place:
 
 
 class Maker:
+    # For recordings from before there were result types, @hello and calls of blocks
+    is_old = False
+
     def __init__(self, r):
         self.r, self.count = r, 0
 
@@ -463,7 +518,7 @@ class Maker:
 
     def number(self, p, d):
         r = self.r
-        k = r.randrange(17) if d > 0 else r.randrange(4)
+        k = r.randrange(18) if d > 0 else r.randrange(4)
 
         if k < 2 or k < 5 and not p.numbers:
             return ('value', r.randrange(10))
@@ -494,6 +549,10 @@ class Maker:
             return ('add', r.choice(free), ('value', r.randrange(1, 5)))
         if k == 16 and p.takers:
             return ('call', r.choice(p.takers), [('one', self.list(p, d - 1))])
+        if k == 17 and not self.is_old:
+            size = r.randrange(3)
+            b = self.block(p, d - 1, ['number'] * size)
+            return ('call_value', b, self.args(p, d - 1, size))
         return self.number(p, d - 1)
 
     def text(self, p, d):
@@ -519,6 +578,10 @@ class Maker:
         if self.r.random() < 0.02:
             size += 1
 
+        plain = [f[0] for f in p.functions if not f[2] and f[0] != name and 1 in f[1]]
+
+        if takes_block and plain and not self.is_old and self.r.random() < 0.3:
+            return ('with_name', name, self.args(p, d, size), self.r.choice(plain))
         if takes_block:
             return ('with_block', name, self.args(p, d, size), self.block(p, d, ['number']))
         return ('call', name, self.args(p, d, size))
@@ -560,7 +623,9 @@ class Maker:
             body.append(('rescue', self.rescue(p, d)))
         for _ in range(self.r.randrange(3) if size is None else size):
             body.extend(self.statement(p, d))
-        return Block(names, more, body, self.number(p, d) if self.r.random() < 0.95 else self.r.choice((('leave',), ('return', None))))
+        last = self.number(p, d) if self.r.random() < 0.95 else self.r.choice((('leave',), ('return', None)))
+        result = self.r.choice(('Number', 'Number', 'Number?', 'Number?', 'String', 'List')) if is_named and not self.is_old and self.r.random() < 0.3 else None
+        return Block(names, more, body, last, result)
 
     def rescue(self, p, d):
         # What's in the block below isn't there yet when it runs

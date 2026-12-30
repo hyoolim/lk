@@ -407,7 +407,7 @@ css.extend {
                     return(parts)
                 }
                 if (c == 0c" || (c == 0c')) {
-                    read_string(c, _retrieve('add'))
+                    read_string(c, @add)
                 } else if (c == 0c() {
                     p := add('function', at, at + 1)
                     p.name = ''
@@ -417,7 +417,7 @@ css.extend {
                 } else {
                     last := number_end(text, at)
                     if (!last.nil?) {
-                        read_number(last, _retrieve('add'))
+                        read_number(last, @add)
                     } else {
                         last = end_of(text, not_name, at)
                         if (c == 0c- && (last == (at + 1)) || (last == at)) {
@@ -856,7 +856,7 @@ css.extend {
         }
         is_low := ends.at(0).nil? ? False ! { part.value < ends.at(0) }
         is_high := ends.at(1).nil? ? False ! { part.value > ends.at(1) }
-        is_low || is_high ->not?
+        is_low || is_high .>not?
     }
     ranges := Map.new
 
@@ -872,7 +872,7 @@ css.extend {
     }
     ['number', 'percentage', 'angle', 'time', 'resolution', 'flex'].each { name | simple.set!(name, { p | is_one_of(p, [name]) }) }
     simple.set!('length', { p | is_zero(p) || (is_one_of(p, ['length'])) })
-    simple.set!('zero', _retrieve('is_zero'))
+    simple.set!('zero', @is_zero)
     simple.set!('length-percentage', { p | is_zero(p) || (is_one_of(p, ['length', 'percentage', 'length-percentage'])) })
     simple.set!('angle-percentage', { p | is_one_of(p, ['angle', 'percentage', 'angle-percentage']) })
     simple.set!('x', simple.at('number'))
@@ -880,7 +880,7 @@ css.extend {
     simple.set!('integer', { p | is_one_of(p, ['number']) ? { p.value.nil? ? True ! { p.text.find('.', 0).nil? } } ! False })
     simple.set!('string', { p | p.kind == 'string' })
     simple.set!('url', { p | p.kind == 'function' ? { p.name == 'url' } ! False })
-    simple.set!('custom-ident', { p | p.kind == 'word' ? { has(everywhere, p.text.lc) || (p.text.lc == 'default') ->not? } ! False })
+    simple.set!('custom-ident', { p | p.kind == 'word' ? { has(everywhere, p.text.lc) || (p.text.lc == 'default') .>not? } ! False })
     simple.set!('grid-name', { p |
         is_name := simple.at('custom-ident')
         is_name(p) ? { ['auto', 'span'].has?(p.text.lc).not? } ! False
@@ -927,9 +927,9 @@ css.extend {
             while(is_next(mark)) { place += 1; rules.push!(inner()) }
             rules.size == 1 ? { rules.at(0) } ! { make(rules) }
         }
-        choice := { | separated('|', _retrieve('some'), _retrieve('join_choice')) }
-        some := { | separated('||', _retrieve('all'), { rules | AnyOrder.new(rules, False) }) }
-        all := { | separated('&&', _retrieve('row'), { rules | AnyOrder.new(rules, True) }) }
+        choice := { | separated('|', @some, @join_choice) }
+        some := { | separated('||', @all, { rules | AnyOrder.new(rules, False) }) }
+        all := { | separated('&&', @row, { rules | AnyOrder.new(rules, True) }) }
         ending := set_of(['|', '||', '&&', ']', ')'])
         row := { |
             rules := []
@@ -1190,7 +1190,7 @@ css.extend {
     unit_of := { value | value._retrieve('unit') }
     combine := { a, sign, b |
         if (!b.is?(Size)) { fail('Can only add or subtract something with a unit, not ' ++ b.toCode) }
-        if (unit_of(a).nil? ->not? && (unit_of(a) == unit_of(b))) {
+        if (unit_of(a).nil? .>not? && (unit_of(a) == unit_of(b))) {
             return(amount_of(sign == '+' ? { a.amount + b.amount } ! { a.amount - b.amount }, a.unit))
         }
         make_math('calc(' ++ inner_text(a) ++ ' ' ++ sign ++ ' ' ++ inner_text(b) ++ ')')

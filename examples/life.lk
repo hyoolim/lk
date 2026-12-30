@@ -31,7 +31,7 @@ on('show') {
         xs := cells.map { c | c.at(0) }
         ys := cells.map { c | c.at(1) }
         ys.min.to(ys.max).each { y |
-            writeLine(xs.min.to(xs.max).map { x | cells.has?([x, y]) ? '#' ! '.' } ->join)
+            writeLine(xs.min.to(xs.max).map { x | cells.has?([x, y]) ? '#' ! '.' } .>join)
         }
     }
 }

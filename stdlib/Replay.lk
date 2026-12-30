@@ -990,15 +990,8 @@ Replay.extend {
     }
     .renew_code := { code, recording |
         version := .version(recording)
-        if (version < 2) {
-            escape := Link@_escape_braces
-            code = escape(code)
-        }
-        if (version < 3) {
-            renew := Link@_renew_signs
-            code = renew(code)
-        }
-        code
+        if (version < 2) { code = OldCode.escape_braces(code) }
+        version < 3 ? { OldCode.renew_signs(code) } ! { code }
     }
 
     # Returns the text up to the first space.

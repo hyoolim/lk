@@ -159,37 +159,9 @@ static void read_link_str(lk_obj_t *self, lk_scope_t *local) {
     RETURN(result);
 }
 
-// Gives code from before there could be values in double quotes as code that means the same now. It stays like it is
-// if it can't be read, since it did nothing before either
-static void escape_braces_link_str(lk_obj_t *self, lk_scope_t *local) {
-    lk_vm_t *vm = VM;
-    lk_parser_t *parser = lk_parser_new(vm);
-    struct lk_rescue rescue = {.prev = vm->rescue, .rsrc = vm->rsrc, .scope = vm->currscope};
-
-    lk_scope_stack_push(local, LK_OBJ(parser));
-    vm->rescue = &rescue;
-
-    if (setjmp(rescue.buf))
-        lk_scope_stack_push(local, ARG(0));
-    else
-        lk_scope_stack_push(local, LK_OBJ(lk_parser_escape_braces(parser, LK_STRING(ARG(0)))));
-
-    vm->rescue = rescue.prev;
-    RETURN(lk_scope_stack_pop(local));
-}
-
-static void renew_signs_link_str(lk_obj_t *self, lk_scope_t *local) {
-    lk_parser_t *parser = lk_parser_new(VM);
-
-    lk_scope_stack_push(local, LK_OBJ(parser));
-    RETURN(lk_parser_renew_signs(parser, LK_STRING(ARG(0))));
-}
-
 void lk_code_lib_init(lk_vm_t *vm) {
     lk_obj_t *code = vm->t_code;
 
-    lk_obj_set_cfunc_lk(vm->t_link, "_escape_braces", escape_braces_link_str, vm->t_str, NULL);
-    lk_obj_set_cfunc_lk(vm->t_link, "_renew_signs", renew_signs_link_str, vm->t_str, NULL);
     lk_obj_set_cfunc_lk(vm->t_link, "_read", read_link_str, vm->t_str, NULL);
     lk_object_set(vm->t_link, "Code", code);
     lk_obj_set_cfield(code, "kind", vm->t_str, offsetof(lk_code_t, kind));

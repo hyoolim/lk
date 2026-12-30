@@ -20,7 +20,6 @@ struct lk_parser {
     int opsize;
     bool isterminated;
     bool is_lenient; // Leaves a } without a { to whoever asked for the code
-    bool has_plain_braces; // Only while it reads code from before { had a meaning in double quotes
 };
 struct lk_prec {
     struct lk_common o;
@@ -40,6 +39,4 @@ lk_instr_t *lk_parser_parse(lk_parser_t *self, const lk_str_t *text);
 lk_instr_t *lk_parser_parse_all(lk_parser_t *self, const lk_str_t *text);
 lk_instr_t *lk_parser_getmore(lk_parser_t *self);
 lk_str_t *lk_parser_get_rest(lk_parser_t *self);
-lk_str_t *lk_parser_escape_braces(lk_parser_t *self, const lk_str_t *text);
-lk_str_t *lk_parser_renew_signs(lk_parser_t *self, lk_str_t *text);
 #endif

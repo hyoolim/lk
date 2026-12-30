@@ -20,6 +20,7 @@ emcc -O3 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I
     --embed-file "$root/stdlib/Web.lk@/stdlib/Web.lk" \
     --embed-file "$root/stdlib/Past.lk@/stdlib/Past.lk" \
     --embed-file "$root/stdlib/CodeChange.lk@/stdlib/CodeChange.lk" \
+    --embed-file "$root/stdlib/OldCode.lk@/stdlib/OldCode.lk" \
     --embed-file "$root/stdlib/Check.lk@/stdlib/Check.lk" \
     --embed-file "$root/stdlib/CSS.lk@/stdlib/CSS.lk" \
     --embed-file "$root/stdlib/css-from-mdn.lk@/stdlib/css-from-mdn.lk" \

@@ -40,6 +40,7 @@ Almost all of these are errors that running the program would give, in code that
 | Names without `!` | A method that surely changes its own object, as in `.rename := { n \| .name = n }`. It works, but its name should be `rename!` |
 | Results | A function that gives something else than the [type after its `->`](types.md#results) |
 | Arguments | Too many or too few, a value that doesn't fit a declared type, or a wrong [word between blocks](language.md#words-between-blocks). Also a list with too few or too many items for `{ [name, sum] \| ... }` |
+| Calls | A value that a function [without types](#functions-without-types) can't work with |
 | Files | One that's loaded with `require` and uses something [without asking for it](language.md#what-a-file-may-use), or asks for more than it uses |
 | Records | A missing or misspelled field, or a value that doesn't fit |
 | Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition that isn't `True` or `False` |
@@ -54,10 +55,29 @@ It follows values through variables, functions and conditions as far as they're 
 ```
 Bee := type { x : Number, y : Number }
 show := { b : Bee | writeLine(b.yy) }     # Found, since b is a Bee
-show := { b | writeLine(b.yy) }           # Only found if nothing at all has the name yy
+show := { b | writeLine(b.yy) }           # Found if a call gives it a Bee, or if nothing at all has the name yy
 size := { list -> Integer | list.size }
 size([1]) ++ ' items'                     # Found, since that's no text
 ```
+
+### Functions without types
+
+If an argument has no type, each call says what it is. So `madi check` follows the calls into the function:
+
+```
+area := { w, h | w * h }
+area(3, 2)
+area('a', 2)      # area breaks with 'a' and 2. On line 1, * is for numbers, not a String
+```
+
+The mistake is reported for the call, since the others are fine. It also knows what the call gives, so `'Size: ' ++ area(3, 2)` is found too.
+
+This only covers what surely runs:
+
+- A condition on what an argument is, such as `n.nil?` or `n.is?(String)`, picks a side. With any other condition, neither side is followed.
+- It stops where the function may have ended, such as after a `return` in a block or a call that can raise an error, and doesn't go on with an argument once something may have changed it.
+- Blocks aren't followed, as in `list.each { v | v * w }`, since they may never run.
+- Neither are methods of objects, calls that more than one case may fit, and more than 5 calls inside each other.
 
 ### What a file needs
 

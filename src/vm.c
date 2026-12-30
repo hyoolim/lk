@@ -803,9 +803,39 @@ static bool is_called_without_arguments(lk_scope_t *self, struct lk_slot *slot) 
            (next == NULL || next->type != LK_INSTRTYPE_APPLYMSG || lk_instr_get_name_kind(next) != LK_NAMEKIND_ADD);
 }
 
+// For math with something built in that's clearly no number. The += of x + 1 is called on a copy of x, so
+// this leaves out the =
+static void raise_not_a_number(lk_vm_t *vm, lk_obj_t *recv, lk_str_t *name) {
+    static const char *const signs[] = {"+", "-", "*", "/", "//"};
+    bool is_joined = LK_OBJ_ISTYPE(recv, vm->t_str) || LK_OBJ_ISTYPE(recv, vm->t_list);
+    bool is_known = is_joined || recv == vm->t_nil || recv == vm->t_true || recv == vm->t_false;
+
+    if (!is_known)
+        return;
+
+    for (size_t i = 0; i < sizeof(signs) / sizeof(*signs); i++) {
+        char step[4];
+
+        snprintf(step, sizeof(step), "%s=", signs[i]);
+
+        if (vec_str_cmp_cstr(VEC(name), signs[i]) != 0 && vec_str_cmp_cstr(VEC(name), step) != 0)
+            continue;
+
+        lk_str_t *sign = lk_str_new_from_cstr(vm, signs[i]);
+
+        lk_vm_raise_cstr(vm,
+                         is_joined && i == 0 ? "%s is for numbers, not %s. Use ++ to join"
+                                             : "%s is for numbers, not %s",
+                         sign,
+                         lk_check_describe(recv));
+    }
+}
+
 static noreturn void raise_not_found(lk_vm_t *vm, lk_obj_t *recv, lk_str_t *name, bool is_bare) {
     if (LK_OBJ_ISINSTANCE(recv))
         lk_record_raise_no_field(recv, name);
+
+    raise_not_a_number(vm, recv, name);
 
     if (recv == vm->t_nil)
         lk_vm_raise_cstr(vm, "Nil has no %s", name);

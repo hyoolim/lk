@@ -145,7 +145,7 @@ Tester.new('Cached').do {
     typed := { n -> Integer | m := n; m * 2 }
     .test('what a function has to give', [typed(4), again { typed(1.5) }], [8, 'typed must give an Integer, not 3.0'])
     add_one := { n | n + 1 }
-    .test('small functions', [add_one(1), add_one(add_one(2.5)), again { add_one(Nil) }], [2, 4.5, 'Nil has no +='])
+    .test('small functions', [add_one(1), add_one(add_one(2.5)), again { add_one(Nil) }], [2, 4.5, '+ is for numbers, not Nil'])
     add_one = { n | n + 100 }
     .test('a small function changes', add_one(1), 101)
     deep := { n | n < 1 ? { 0 } ! { deep(n - 1) } }

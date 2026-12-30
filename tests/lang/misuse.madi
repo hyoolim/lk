@@ -26,6 +26,11 @@ Tester.new('Misuse').do {
     .test('list on a text', error { 'ab' ++ [1] }, "Cannot add a List to 'ab'")
     .test('list and text', [[1] == 'a', 'a' == [1]], [False, False])
 
+    # Math with something else
+    .test('math with a text', [error { 'a' * 2 }, error { 'a' + 1 }], ["* is for numbers, not 'a'", "+ is for numbers, not 'a'. Use ++ to join"])
+    .test('math with Nil', [error { Nil + 1 }, error { n := Nil; n += 1 }, error { Nil / 2 }], ['+ is for numbers, not Nil', '+ is for numbers, not Nil', '/ is for numbers, not Nil'])
+    .test('math with a list', [error { [1] + 2 }, error { [1] - 2 }], ['+ is for numbers, not a List. Use ++ to join', '- is for numbers, not a List'])
+
     # Files and pipes
     closed := "Cannot use something that isn't open"
     .test('read a closed file', error { File.new('misuse.madi').read(1) }, closed)

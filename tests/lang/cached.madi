@@ -294,5 +294,43 @@ Tester.new('Cached').do {
     .test('types with Nil', again { [maybe(1, True), maybe(Nil, False), { rescue { e | e.message }; maybe('x', True) }()] }, [[1, True], [Nil, False], "x in maybe must be an Integer or Nil, not 'x'"])
     .test('a sign that only Object has', { l := []; 4.times { i | l.push!(-i) }; l }(), [0, -1, -2, -3])
     .test('parts of a list', { l := []; 4.times { i | [[i, 'a']].each { [n, t] | l.push!(t ++ n.toString) } }; l }(), ['a0', 'a1', 'a2', 'a3'])
+
+    # Variables from outside of a function, that change while it runs
+    outer_text := 'abc'
+    outer_pos := 0
+    outer_size := 3
+    outer_end := 'b'.at(0)
+    walk := { |
+        found := 0
+        while(outer_pos < outer_size && outer_text.at(outer_pos) != outer_end) { outer_pos += 1; found += 1 }
+        [found, outer_pos, outer_size - outer_pos]
+    }
+    walk_in := { v, size | outer_text = v; outer_size = size; outer_pos = 0; walk() }
+    .test('variables from outside', again { [walk_in('abc', 3), walk_in('aaaab', 5), walk_in([1, 2, outer_end], 3), walk_in('éab', 2)] }, [[1, 1, 2], [4, 4, 1], [2, 2, 1], [2, 2, 0]])
+
+    # The condition takes a call once there's nothing left, and the loop still goes on
+    walk_past := { | outer_text = 'aa'; outer_size = 9; outer_pos = 0; walk() }
+    walk_only := { | while(outer_pos < 9 && outer_text.at(outer_pos) != outer_end) { outer_pos += 1 }; outer_pos }
+    .test('past the end', again { walk_past() }, [9, 9, 0])
+    .test('several times', { l := []; 6.times { outer_pos = 0; l.push!(walk_only()) }; l }(), [9, 9, 9, 9, 9, 9])
+    outer_pos = 0.5
+    outer_size = 0.75
+    .test('other numbers', { l := []; 4.times { i | l.push!([outer_pos < outer_size, outer_pos += 1, outer_size - outer_pos]) }; l.at(1) }(), [False, 2.5, -1.75])
+
+    # Ones that a function makes later are from outside until then
+    outer_list := [10, 20, 30]
+    outer_at := 1
+    outer_last := 2
+    use_late := { own? |
+        before := outer_list.at(outer_at) + outer_list.at(outer_last)
+        outer_at := own? ? 0 ! outer_at
+        [before, outer_list.at(outer_at)]
+    }
+    .test('made later', again { [use_late(True), use_late(False)] }, [[50, 10], [50, 20]])
+    use_block := { v | if(v > 1) { outer_list := [v, v + 1]; outer_at := 0; outer_list.at(outer_at) } else { outer_list.at(outer_at) } }
+    .test('made in a block', again { [0, 2, 1].map { v | use_block(v) } }, [20, 2, 20])
+    outer_count : Integer := 0
+    add_count := { by | outer_count += 1; outer_count += by; outer_count }
+    .test('with a type', { [add_count(1), add_count(1), add_count(1), { rescue { e | 'refused' }; add_count('x') }(), outer_count] }(), [2, 4, 6, 'refused', 7])
     .finish
 }

@@ -19,13 +19,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, cc: gcc, presets: debug }
-          - { os: ubuntu-latest, cc: gcc, presets: asan }
-          - { os: ubuntu-latest, cc: clang, presets: asan }
-
-          # Both on one, since a run fails if GitHub has no Mac for each of its jobs within 15 minutes
-          - { os: macos-latest, cc: clang, presets: debug and asan }
-    name: ${{ matrix.os }}, ${{ matrix.cc }}, ${{ matrix.presets }}
+          - { os: ubuntu-latest, cc: gcc, preset: debug }
+          - { os: ubuntu-latest, cc: gcc, preset: asan }
+          - { os: ubuntu-latest, cc: clang, preset: asan }
+    name: ${{ matrix.os }}, ${{ matrix.cc }}, ${{ matrix.preset }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -33,19 +30,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Ninja and libcurl
-        run: ${{ runner.os == 'macOS' && 'command -v ninja || brew install ninja' || 'sudo apt-get update && sudo apt-get install -y ninja-build libcurl4-openssl-dev' }}
-      - name: Build and test (debug)
-        if: contains(matrix.presets, 'debug')
-        run: make build test PRESET=debug
-      - name: Build and test (asan)
-        if: ${{ !cancelled() && contains(matrix.presets, 'asan') }}
-        run: make build test PRESET=asan
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libcurl4-openssl-dev
+      - name: Build and test
+        run: make build test PRESET=${{ matrix.preset }}
       - name: Fuzz
-        if: runner.os == 'Linux' && matrix.presets == 'asan'
+        if: matrix.preset == 'asan'
         run: make fuzz PRESET=asan
       - name: Garbage collector
-        if: runner.os == 'Linux' && matrix.presets == 'asan'
+        if: matrix.preset == 'asan'
         run: make gc PRESET=asan
+
+  # Apart from the others, since the website doesn't wait for it. Both presets are on one Mac, since a run
+  # fails if GitHub has none for each of its jobs within 15 minutes
+  mac:
+    name: macos-latest, clang, debug and asan
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: command -v ninja || brew install ninja
+      - name: Build and test (debug)
+        run: make build test PRESET=debug
+      - name: Build and test (asan)
+        if: ${{ !cancelled() }}
+        run: make build test PRESET=asan
 
   # Counts instructions instead of seconds, so a slow computer doesn't matter. The counts are for the
   # compiler of this version of Ubuntu
@@ -94,7 +105,8 @@ jobs:
         with:
           path: site
 
-  # Puts the playground on https://hyoolim.github.io/madi/ once everything else passed
+  # Puts the playground on https://hyoolim.github.io/madi/ once everything passed on Linux.
+  # It doesn't wait for a Mac, since GitHub often has none, and the playground doesn't run on one anyway
   publish:
     name: publish
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

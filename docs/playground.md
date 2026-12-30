@@ -21,7 +21,7 @@ This needs [Emscripten](https://emscripten.org) and Python 3. It writes `index.h
 
 The Madi side can be tested without a browser. `make test` does that, by running `playground/main.madi` and `playground/live.madi` with the normal `madi`.
 
-GitHub does the same after every push to `main`, and publishes the playground at [hyoolim.github.io/madi](https://hyoolim.github.io/madi/) once all tests pass. The expense tracker and the currency rates aren't on that site. `.github/workflows/test.yml` has the steps.
+GitHub does the same after every push to `main`, and publishes the playground at [hyoolim.github.io/madi](https://hyoolim.github.io/madi/) once all tests pass on Linux. The expense tracker and the currency rates aren't on that site. `.github/workflows/test.yml` has the steps.
 
 ## The opening
 

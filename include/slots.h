@@ -72,6 +72,9 @@ static inline bool lk_layout_has_name_at(lk_layout_t *self, int at, lk_obj_t *na
     return n->hash == hash && (n->name == name || lk_obj_key_cmp(n->name, name) == 0);
 }
 
+// Same if there may be nothing there. One that is_own can be where another one was before, with other names
+bool lk_layout_is_name_at(lk_layout_t *self, int at, lk_obj_t *name);
+
 // Returns which slot is for the name, or -1
 static inline int lk_layout_find(lk_layout_t *self, lk_obj_t *name, uint32_t hash) {
     if (!(self->filter & lk_layout_filter_bit(hash)))

@@ -1203,6 +1203,9 @@ static inline struct lk_slot *find_variable(lk_scope_t *scope, lk_instr_t *msg, 
                 return at->parent->parent == NULL ? lk_obj_find_cached(LK_OBJ(at->parent), msg, owner)
                                                   : find_place(scope, msg, owner);
 
+            if (layout->is_own && !lk_layout_is_name_at(layout, msg->place.index, msg->v))
+                break;
+
             *owner = LK_OBJ(at);
             return &slots->items[msg->place.index];
         }
@@ -2413,8 +2416,14 @@ run_steps(lk_vm_t *vm, struct lk_call *call, lk_instr_t *first, lk_scope_t **lef
                 work->current = i->next;
                 work->next = end;
 
-                if (call_at_once(vm, work, call, i, recv, left, &v) == LK_PROGRESS_LEFT)
+                enum lk_progress progress = call_at_once(vm, work, call, i, recv, left, &v);
+
+                if (progress == LK_PROGRESS_LEFT)
                     return LK_PROGRESS_LEFT;
+
+                // A loop that ran a few times can have left something here
+                if (progress == LK_PROGRESS_NONE)
+                    v = NULL;
 
                 vm->currscope = work;
             }

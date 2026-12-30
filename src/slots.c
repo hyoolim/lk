@@ -145,6 +145,11 @@ lk_slots_t *lk_slots_retain(lk_slots_t *self) {
     return self;
 }
 
+// info
+bool lk_layout_is_name_at(lk_layout_t *self, int at, lk_obj_t *name) {
+    return at < self->count && lk_layout_has_name_at(self, at, name, lk_obj_hash_code(name));
+}
+
 // update
 void lk_slots_clear(lk_slots_t *self, lk_vm_t *vm) {
     if (self->layout->is_watched)

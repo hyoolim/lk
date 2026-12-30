@@ -6,7 +6,7 @@ These pages describe Link as it works today. The results shown in the examples w
 | --- | --- |
 | [Getting started](getting-started.md) | Building Link, running a program, and a first tour |
 | [Language](language.md) | Syntax, functions, conditions, loops, errors and objects |
-| [Types](types.md) | Checked arguments and variables, records with `type`, and `one_of` |
+| [Types](types.md) | Checked arguments and variables, records with `type`, `one_of`, and conditions with `where` and `always` |
 | [Scopes](scopes.md) | Scopes as objects, `Mirror`, freezing, and sealed worlds |
 | [Standard library](library.md) | Every built-in type and its methods |
 | [Small languages](languages.md) | Making a language with its own words, rules and errors |

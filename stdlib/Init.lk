@@ -786,6 +786,16 @@ OneOf.extend {
         .values.each { v | if(v.toString == text) { return(v) } }
         raise("'" ++ text ++ "' is not " ++ ._phrase)
     }
+
+    # A record with a condition is read from the same as without it.
+    .read += { texts : Map | ._read_record(texts) }
+    .read += { text_of : Function | ._read_record(text_of) }
+    ._read_record := { texts |
+        kind := ._holder ||| ._base
+        value := kind.read(texts)
+        if(!value.is?(SELF)) { raise(value.toString ++ ' is not ' ++ ._phrase) }
+        value
+    }
     .toString := { -> String | ._phrase }
 }
 

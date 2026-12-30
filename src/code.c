@@ -12,6 +12,7 @@ static LK_OBJ_DEFMARKFUNC(mark_code) {
     mark(LK_OBJ(CODE(self)->args));
     mark(LK_OBJ(CODE(self)->params));
     mark(LK_OBJ(CODE(self)->body));
+    mark(LK_OBJ(CODE(self)->func));
     mark(CODE(self)->result);
     mark(LK_OBJ(CODE(self)->word));
 }
@@ -77,6 +78,7 @@ static lk_list_t *read_all(lk_vm_t *vm, lk_instr_t *instr) {
             break;
         case LK_INSTRTYPE_FUNC:
             code = new_code(instr, "function");
+            code->func = LK_LFUNC(instr->v);
             code->params = read_all(vm, LK_LFUNC(instr->v)->cf.sigdef);
             code->body = read_all(vm, LK_LFUNC(instr->v)->first);
             code->result = vec_ptr_get(VEC(read_all(vm, LK_LFUNC(instr->v)->cf.resultdef)), 0);
@@ -171,6 +173,14 @@ static void read_text(lk_obj_t *self, lk_scope_t *local, read_t *read) {
     RETURN(result);
 }
 
+// Whether the function gives True for the values. It only sees the names in the scope
+static void try_code_scope_list_num(lk_obj_t *self, lk_scope_t *local) {
+    if (CODE(self)->func == NULL || LK_OBJ(ARG(0)) == VM->t_scope)
+        lk_vm_raise_cstr(VM, "Only a function can run, and it needs a scope");
+
+    RETURN(lk_check_try(CODE(self)->func, LK_SCOPE(ARG(0)), VEC(ARG(1)), CNUMBER(ARG(2))) ? TRUE : FALSE);
+}
+
 static void read_link_str(lk_obj_t *self, lk_scope_t *local) {
     read_text(self, local, read_code);
 }
@@ -186,6 +196,7 @@ void lk_code_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(vm->t_link, "_read", read_link_str, vm->t_str, NULL);
     lk_obj_set_cfunc_lk(vm->t_link, "_parts", read_parts_str, vm->t_str, NULL);
     lk_object_set(vm->t_link, "Code", code);
+    lk_obj_set_cfunc_lk(code, "_try", try_code_scope_list_num, vm->t_scope, vm->t_list, vm->t_int, NULL);
     lk_obj_set_cfield(code, "kind", vm->t_str, offsetof(lk_code_t, kind));
     lk_obj_set_cfield(code, "line", vm->t_int, offsetof(lk_code_t, line));
     lk_obj_set_cfield(code, "on", vm->t_obj, offsetof(lk_code_t, on));

@@ -26,6 +26,7 @@ workers = os.cpu_count() or 1
 RECEIVERS = {
     "ch": ["0ca"],
     "charset": ["'a-z'.toCharacterSet", "CharacterSet.new"],
+    "code": ["Link._read('{ x | x > 1 }').at(0).at(0)", "Link.Code"],
     "cptr": ["CPointer.new"],
     "dir": ["Directory.new('/')", "Directory"],
     "env": ["Environment"],
@@ -40,7 +41,7 @@ RECEIVERS = {
     "map": ["Map.new", "Map.new([[1, 2]])"],
     "mirror": ["Mirror.of(SCOPE)", "Mirror"],
     "num": ["5", "-1", "0", "2.5", "9223372036854775807"],
-    "obj": ["Object.new", "[1]", "Object.new.do { ._type = Function }"],
+    "obj": ["Object.new", "[1]", "Object.new.do { ._type = Function }", "String"],
     "pipe": ["Pipe.new"],
     "scope": ["SCOPE"],
     "sig": ["Signature.new", "{ x | x }.signature.at(0)"],

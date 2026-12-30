@@ -20,6 +20,8 @@ struct lk_vm {
         lk_scope_t *scope; // What started this part of the evaluation
         struct lk_rsrcchain *rsrc;
         struct lk_task *task; // What was running before this
+        int gc_holds;         // Those that an error leaves behind are over
+        long call_limit;      // Same
     } *rescue;
     struct lk_task *task;      // What's running, or NULL if nothing had to wait yet
     struct lk_task *wait_on;   // Set by a function in C that has to wait
@@ -27,6 +29,7 @@ struct lk_vm {
     struct lk_task *eval_wait; // For the next loop in C to wait for first
     vec_t tasks, ready;        // Everything that isn't done, and what can go on
     long switches;             // How often another one went on
+    long call_limit;           // Which call is one too many, or 0. Code that never ends makes calls all the time
     bool has_calls;            // Any was started with ~
     bool is_switching;         // Set by a function in C to let the next one go on
     char *stack_start;         // Of the C stack

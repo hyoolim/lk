@@ -10,6 +10,8 @@ Types in Link are optional, and are checked while the program runs. There are fo
 - [Methods and operators](#methods-and-operators)
 - [Choices with one_of](#choices-with-one_of)
 - [Ranges](#ranges)
+- [Any condition with where](#any-condition-with-where)
+- [Rules between fields](#rules-between-fields)
 - [Lists and maps](#lists-and-maps)
 - [Reading from text](#reading-from-text)
 - [Mistakes found early](#mistakes-found-early)
@@ -225,6 +227,63 @@ Test { score = 101 }        # Error: score of Test must be an Integer from 0 to 
 50.is?(Percent)             # => True
 0.is?(Number.from(0.5))     # => False
 ```
+
+## Any condition with where
+
+`where` makes a type from any other one and a condition. The text says what's needed, and is in the errors:
+
+```link
+Username := String.where('3 to 20 letters') { s | s.size.between?(3, 20) }
+
+name : Username := 'jo'     # Error: name must be a String with 3 to 20 letters, not 'jo'
+```
+
+It works everywhere that a type does: arguments, results, variables, fields, [cases](language.md#cases) of a function, `one_of`, `list_of`, [`read`](#reading-from-text) and [JSON](library.md#json).
+
+```link
+greet := { s : String | 'who?' }
+greet += { u : Username | 'hi ' ++ u }
+greet('joe')                # => 'hi joe'
+greet('jo')                 # => 'who?'
+
+Percent := Integer.from(0, 100)
+Even := Percent.where('no remainder') { n | n % 2 == 0 }
+Team := list_of(Username).where('at least one item') { l | l.size > 0 }
+```
+
+- The type comes first, so the condition here is only asked about a `String`.
+- It answers yes or no, so it has to give `True` or `False`, and like a function whose [name ends with `?`](#names-with-) it can only change what it made itself.
+- An error in a condition is an error in the program, and doesn't count as no. It shows the line in the condition.
+- `return` ends the condition.
+- It's asked when a value is put somewhere, and can be asked more than once. A list or text that changes in place later isn't checked again.
+- [`lk check`](check.md#conditions) tries it on values that are written in the program.
+
+## Rules between fields
+
+`always` in a `type` says what has to be true about its fields together:
+
+```link
+Booking := type {
+    start : Integer
+    end : Integer
+    always('ends after it starts') { end >= start }
+}
+
+trip := Booking { start = 5, end = 8 }
+trip.end = 3                # Error: Booking breaks the rule 'ends after it starts' with start = 5, end = 3
+trip.end                    # => 8
+```
+
+It's checked when a record is made, also by `read` and JSON, and when a field changes. A change that breaks a rule doesn't happen. To change several fields at once, use `with`, which only checks the result:
+
+```link
+trip = trip.with { start = 20, end = 22 }
+```
+
+- The names of the fields are variables in the rule. It can't change them, and the same goes for it as for the condition of `where`.
+- A type can have many rules. The error is about the first one that breaks.
+- What changes inside of a field, as in `team.names.push!('a')`, isn't checked.
+- A recorded program has an [`always`](record-and-replay.md#rules-that-always-hold) too. That one is about the whole program, is checked after every step, and is named after what went wrong. This one is named after what's right.
 
 ## Lists and maps
 

@@ -2845,10 +2845,18 @@ static lk_scope_t *run(lk_vm_t *vm, lk_scope_t *self) {
 #endif
 
         if (gc->newvalues > gc->max_newvalues) {
-            if (gc->isrunning)
+            // The next one is close, for code that rescues this
+            if (vm->call_limit != 0 && vm->stat.totalscopes >= vm->call_limit) {
+                vm->call_limit = vm->stat.totalscopes + 100;
+                lk_vm_raise_cstr(vm, "This takes too long");
+            }
+
+            if (gc->isrunning && gc->holds == 0)
                 lk_gc_collect(gc);
 
-            gc->newvalues = 0;
+            // What's held back is still collected right after
+            if (gc->holds == 0)
+                gc->newvalues = 0;
         }
 
         if (self->next != NULL)
@@ -2880,11 +2888,16 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
     rescue.rsrc = vm->rsrc;
     rescue.scope = self->caller;
     rescue.task = vm->task;
+    rescue.gc_holds = vm->gc->holds;
+    rescue.call_limit = vm->call_limit;
     vm->rescue = &rescue;
     vm->task = NULL;
 
     // Errors come back to here
     if (setjmp(rescue.buf)) {
+        vm->gc->holds = rescue.gc_holds;
+        vm->call_limit = rescue.call_limit;
+
         // What failed may have been reading something else, whose place in the chain is gone by now
         vm->rsrc = rescue.rsrc;
         self = find_rescue(vm);

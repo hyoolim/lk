@@ -58,6 +58,10 @@ Check.extend {
         .init! := { .name, .place, .line |
             .values := []
             .type := Nil
+
+            # The code of a type that only a value it starts with has, for
+            # the argument of a condition
+            .first_type := Nil
             .param? := False
             .seen? := False
 
@@ -93,6 +97,8 @@ Check.extend {
     #   items     a type made with list_of or map_of, where of has List or
     #             Map, and the code and place of the type of what's in it
     #   limit     a type made with from, which is in of
+    #   where     a type with a condition, where of has the code and place
+    #             of the type before it, its text and the condition
     #   maybe     a type with ? after it
     #   place     a scope of the program
     #   language  made with Language.new, where of is its Table or Nil
@@ -102,7 +108,7 @@ Check.extend {
 
     # The fields of a record type
     Field := Object.with { .init! := { .name, .type, .maybe?, .needed? | } }
-    Shape := Object.with { .init! := { .name, .fields, .place | } }
+    Shape := Object.with { .init! := { .name, .fields, .place | .rules := [] } }
 
     # A language, and one of its words. Takes is Nil if anything goes in it
     Table := Object.with { .init! := { .words, .top | } }
@@ -831,11 +837,23 @@ Check.extend {
             Known.new('the', v.at(0))
         }
 
+        # Something like trip.with { days = 3 } as another value of trip,
+        # which is the same kind of thing as before
+        stays? := { c, d |
+            if(c.kind != 'dot' || !['with', 'clone'].has?(c.name) || slots.has?(c.name)) { return(False) }
+            c.on.kind == 'bare' && c.on.name == d.name && c.on.args.nil?
+        }
+
         # What a variable is, or what calling it gives if it's a function
         type_of_def := { d, c, args |
             if(!d.type.nil?) {
                 type := type_of(d.type, d.param? ? { d.place.parent } ! { d.place })
                 return(type.nil? || (args.nil?.not?) ? Nil ! { instance_of(type) })
+            }
+            if(!d.first_type.nil?) {
+                if(args.nil?.not? || (changes.any? { ch | ch.at(1) == d.name })) { return(Nil) }
+                type := type_of(d.first_type, d.place.parent)
+                return(type.nil? ? Nil ! { instance_of(type) })
             }
             if(d.dirty? || (has_setters? && has_movers?)) { return(Nil) }
             if(d.busy?) { return(Nil) }
@@ -844,7 +862,7 @@ Check.extend {
                 d.busy? = True
                 found := Nil
                 first? := True
-                d.values.each { v |
+                d.values.reject { v | stays?(v.at(0), d) } .each { v |
                     next := type_of(v.at(0), v.at(1))
                     found = first? ? next ! { join(found, next) }
                     first? = False
@@ -932,23 +950,54 @@ Check.extend {
             }
             if(type.kind == 'items') { return(a(type.of.at(0))) }
             if(type.kind == 'limit') { return(a(limit_base(type.of))) }
+            if(type.kind == 'where') {
+                before := type_of(type.of.at(0), type.of.at(1))
+                return(before.nil? ? Nil ! { instance_of(before) })
+            }
             Nil
         }
         limit_base := { limit | limit._phrase.has?('Integer') ? Integer ! Number }
+
+        # String.where('3 to 20 letters') { s | ... }
+        types := set_of(['type', 'choice', 'items', 'limit', 'where'])
+        type_with_condition? := { c, on, args |
+            if(c.name != 'where' || args.nil? || slots.has?('where')) { return(False) }
+            if(!(args.size == 2 && args.last.kind == 'function')) { return(False) }
+            on.kind == 'the' ? { plain?(on.of) || shape?(on.of) } ! { types.has?(on.kind) }
+        }
+
+        # Whether it's always('ends after it starts') { end >= start } in
+        # a type
+        rule? := { c |
+            if(c.kind != 'bare' || c.args.nil?) { return(False) }
+            c.name == 'always' && c.args.size == 2 && c.args.at(0).kind == 'text' && c.args.at(1).kind == 'function' &&
+                c.args.at(1).takes.size == 0
+        }
+
+        # Both answer yes or no, and a return only ends them
+        ask := { block, kind, text |
+            if(block.gives.nil?) {
+                block.called := 'The ' ++ kind ++ (text.kind == 'text' ? { " '" ++ text.value ++ "'" } ! '')
+                block.gives := Answer.new(block.line, True)
+            }
+        }
         type_of_shape := { c, place |
             if(c.args.nil?) { return(Nil) }
             if(!(c.args.size == 1 && (c.args.at(0).kind == 'function'))) { return(Nil) }
             if(c._retrieve('shape').nil?) {
                 fields := Map.new
-                c.args.at(0).body.each { s |
+                c.args.at(0).body.reject { s | rule?(s) } .each { s |
                     field? := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
                     if(!(field? ? { s.args.size > 1 } ! False)) { return(Nil) }
                     name := s.args.at(0).value
                     type := s.args.at(1)
                     maybe? := type.kind == 'dot' && (type.name == '_maybe')
-                    fields.set!(name, Field.new(name, maybe? ? { type.on } ! type, maybe?, maybe? || (s.args.size == 3) .>not?))
+                    field := Field.new(name, maybe? ? { type.on } ! type, maybe?, maybe? || (s.args.size == 3) .>not?)
+                    field.first := if(s.args.size == 3) { s.args.at(2) }
+                    fields.set!(name, field)
                 }
                 c.shape := Shape.new(Nil, fields, c.args.at(0).place)
+                c.shape.rules = c.args.at(0).body.keep { s | rule?(s) }
             }
             Known.new('type', c.shape)
         }
@@ -989,6 +1038,7 @@ Check.extend {
             if(on.nil?) { return(Nil) }
             kind := on.kind
             if(name == '_maybe') { return(Known.new('maybe', on)) }
+            if(type_with_condition?(c, on, args)) { return(Known.new('where', [c.on, place, args.at(0), args.last])) }
             if(kind == 'the') {
                 if(name == 'new' && (on.of ~= Language)) { return(Known.new('language', read_table(c, place))) }
                 if(name == 'from' && (on.of ~= Integer || (on.of ~= Number))) { return(type_of_range(on.of, args)) }
@@ -1483,6 +1533,17 @@ Check.extend {
                 look(c.on, place, at)
             }
             on := type_of(c.on, place)
+            if(on.nil? ? False ! { type_with_condition?(c, on, args) }) {
+                block := args.last
+                ask(block, 'condition', args.at(0))
+                block.takes.each { p |
+                    if(p.type.nil? && p.parts.nil? && p.self?.not? && p.name.nil?.not?) {
+                        block.place.defs.at(p.name).first_type = c.on
+                    }
+                }
+                look_all(args, place, at)
+                return(Nil)
+            }
             if(!args.nil?) { look_dot_args(c, place, at, on) }
             if(round == 1) { return(Nil) }
             if(name == '?') { check_condition(c, on, place); return(Nil) }
@@ -1666,7 +1727,7 @@ Check.extend {
                 look(s.args.at(1), block.place, lost(at))
                 if(fields.has?(name)) {
                     if(given.has?(name)) { report(s.line, name ++ ' is given twice') }
-                    given.set!(name, True)
+                    given.set!(name, s.args.at(1))
                     if(own?) {
                         field := fields.at(name)
                         problem := misfit(s.args.at(1), block.place, field.type, shape.place, field.maybe?)
@@ -1680,7 +1741,31 @@ Check.extend {
             }
             if(new? && own?) {
                 missing := fields.values.keep { f | f.needed? && (given.has?(f.name).not?) } .map { f | f.name }
-                if(missing.size > 0) { report(c.line, title ++ ' needs ' ++ missing.join(', ')) }
+                if(missing.size > 0) { report(c.line, title ++ ' needs ' ++ missing.join(', ')) } else if(round > 1) { check_rules(c, shape, given) }
+            }
+        }
+
+        # The rules of a type, for the fields whose values are known
+        check_rules := { c, shape, given |
+            values := Map.new
+            shape.fields.each { n, f |
+                code := given.at(n) ||| f.first
+                v := code.nil? ? { f.maybe? ? [Nil] ! Nil } ! { literal(code) }
+                if(!v.nil?) { values.set!(n, *v) }
+            }
+            shape.rules.each { s |
+                if(surely_false?(s.args.at(1), values, [])) {
+                    shown := values.keys.keep { n | names_it?(s.args.at(1).body, n) && !values.at(n).is?(List) }
+                    with := shown.size == 0 ? '' ! { ' with ' ++ shown.map { n | n ++ ' = ' ++ show(values.at(n)) } .join(', ') }
+                    report(c.line, name_of(shape) ++ " breaks the rule '" ++ s.args.at(0).value ++ "'" ++ with)
+                }
+            }
+        }
+        names_it? := { list, name |
+            list.any? { c |
+                named? := (c.kind == 'bare' || c.kind == 'get') && c.name == name
+                named? || (c.kind == 'function' && names_it?(c.body, name)) || (!c.on.nil? && names_it?([c.on], name)) ||
+                    (!c.args.nil? && names_it?(c.args, name))
             }
         }
         look_shape := { block |
@@ -1694,10 +1779,88 @@ Check.extend {
                         look(s.args.at(2), block.place, Nil)
                         check_value(s.args.at(2), s.args.at(1), block.place, s.args.at(0).value, s.line)
                     }
+                } else if(rule?(s)) {
+                    ask(s.args.at(1), 'rule', s.args.at(0))
+                    look(s.args.at(1), block.place, Nil)
+                } else if(s.kind == 'bare' && s.name == 'always') {
+                    report(s.line, "A rule has a text and a block, as in always('x is small') \{ x < 9 }")
                 } else {
                     report(s.line, 'A type can only have fields such as x : Number or x : Number = 0')
                 }
             }
+        }
+
+        # What errors call a type, or Nil if that isn't certain
+        phrase_of := { type |
+            if(type.nil?) { return(Nil) }
+            if(type.kind == 'the') { return(with_a(type.of._CLASS)) }
+            if(type.kind == 'limit') { return(type.of._phrase) }
+            if(type.kind == 'choice' && !type.of.nil?) { return('one of ' ++ type.of.map { o | show(o) } .join(', ')) }
+            if(type.kind == 'items') {
+                item := phrase_of(type_of(type.of.at(1), type.of.at(2)))
+                map? := type.of.at(0) ~= Map
+                return(item.nil? ? Nil ! { (map? ? 'a Map where each value is ' ! 'a List where each is ') ++ item })
+            }
+            if(type.kind != 'where' || type.of.at(2).kind != 'text') { return(Nil) }
+            before := type_of(type.of.at(0), type.of.at(1))
+            phrase := phrase_of(before)
+            if(phrase.nil?) { return(Nil) }
+            between := before.kind == 'where' ? ' and ' ! { ['choice', 'items'].has?(before.kind) ? ', with ' ! ' with ' }
+            phrase ++ between ++ type.of.at(2).value
+        }
+
+        # Runs a condition or a rule for values that are written in the
+        # program. That's only done if it asks for nothing but them, values
+        # that never change and what Core has, and never for long
+        never_tried := set_of(words_in('rescue redo retry leave raise race within now today random shuffle shuffle! sample'))
+        surely_false? := { block, given, values |
+            words := given.nil? ? Nil ! { words_for(block, given) }
+            if(words.nil?) { return(False) }
+            try := { |
+                rescue { | True }
+                scope := { | SCOPE }()
+                m := Mirror.of(scope)
+                words.each { n, v | m.define(n, @v) }
+                block._try(Scope.sealed(scope, Core), values, 20000)
+            }
+            try() .>not?
+        }
+        words_for := { block, given |
+            words := Map.new
+            given.each { n, v | words.set!(n, @v) }
+            fine? := { c, place |
+                if(c.kind == 'function') {
+                    inside := c.place
+                    if(inside.open? || c.takes.any? { p | !p.type.nil? || !p.parts.nil? || p.self? }) { return(False) }
+                    return(c.body.all? { v | fine?(v, inside) })
+                }
+                if(!c.args.nil?) { if(!c.args.all? { v | fine?(v, place) }) { return(False) } }
+                if(!c.on.nil?) { if(!fine?(c.on, place)) { return(False) } }
+                if(has(plain_kinds, c.kind) || c.kind == 'list' || c.kind == 'value') { return(True) }
+                name := c.name
+                if(has(never_tried, name)) { return(False) }
+                if(c.kind == 'dot') { return(!slots.has?(name) && name.at(0) != 0c_) }
+                if(c.kind != 'bare' && c.kind != 'get') { return(False) }
+                if([':=', '=', ':'].has?(name)) { return(True) }
+                f := find(place, name)
+                if(!f.sure?) { return(False) }
+                if(f.kind == 'live') { return(in_core.at(name) == True) }
+                if(f.kind != 'def') { return(False) }
+                if(words.has?(name)) { return(True) }
+                at := place
+                while(at.nil?.not?) {
+                    if(at ~= f.def.place) { return(True) }
+                    if(at ~= block.place) { at = Nil } else { at = at.parent }
+                }
+                d := f.def
+                same? := !d.param? && !d.dirty? && d.type.nil? && d.live.nil? && d.values.size == 1
+                if(!same? || changes.any? { ch | ch.at(1) == name }) { return(False) }
+                v := literal(d.values.at(0).at(0))
+                if(v.nil?) { return(False) }
+                words.set!(name, *v)
+                True
+            }
+            if(fine?(block, block.place.parent)) { words }
         }
 
         # Whether a value can't be what's declared. Gives what it should be
@@ -1721,6 +1884,15 @@ Check.extend {
             type := type_of(code, type_place)
             if(type.nil?) { return(Nil) }
             if(type.kind == 'maybe') { return(Nil) }
+            if(type.kind == 'where') {
+                problem := misfit(value, place, type.of.at(0), type.of.at(1), maybe?)
+                if(!problem.nil? || v.nil? || nil?) { return(problem) }
+                block := type.of.at(3)
+                if(block.takes.size != 1 || !surely_false?(block, Map.new, v)) { return(Nil) }
+                phrase := phrase_of(type)
+                if(phrase.nil?) { return(Nil) }
+                return(phrase ++ (maybe? ? ' or Nil' ! '') ++ (v.at(0).is?(List) ? ", and this one isn't" ! { ', not ' ++ show(v.at(0)) }))
+            }
             is := type_of(value, place)
             if(code.kind == 'answer' && (is.nil?.not?)) {
                 if(is.kind == 'a' && (is.of ~= Function) && code.result?.not?) { return(Nil) }

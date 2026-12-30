@@ -183,11 +183,13 @@ void lk_scope_stay_in(lk_scope_t *self, lk_scope_t *home) {
     self->limit = home->limit;
     self->promise = home->promise;
     self->origin = home->origin;
+    self->is_condition = home->is_condition;
 }
 
 // From here on, this can only change what it makes itself
 void lk_scope_ask(lk_scope_t *self) {
     self->limit = self->promise = self->o.made = ++LK_VM(self)->moment;
+    self->is_condition = false;
 }
 
 // Decides what a call can change. Until then the scope has what its caller can
@@ -492,7 +494,9 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     }
 
     // init scope struct
-    vm->stat.totalscopes++;
+    if (++vm->stat.totalscopes == vm->call_limit)
+        lk_gc_ask(vm->gc);
+
     vm->currscope = self;
     self->type = LK_SCOPETYPE_RETURN;
     self->scope = self;

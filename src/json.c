@@ -615,6 +615,17 @@ static lk_obj_t *convert_record(struct converter *self, lk_obj_t *v, lk_obj_t *t
     return result;
 }
 
+// Whether it's a type with a condition, for something that isn't the same in JSON, such as a record
+static bool is_converted(struct converter *self, lk_obj_t *check) {
+    if (!LK_OBJ_ISLIMIT(check) || LK_LIMIT(check)->condition == NULL)
+        return false;
+
+    lk_obj_t *holder = LK_LIMIT(check)->holder;
+
+    return is_converted(self, holder) || find_hook(self, holder) != NULL || LK_OBJ_ISDECLARED(holder) ||
+           holder == self->vm->t_float || lk_check_has_items(holder);
+}
+
 static lk_obj_t *convert(struct converter *self, lk_obj_t *v, lk_obj_t *check, struct place *place) {
     lk_vm_t *vm = self->vm;
 
@@ -629,6 +640,17 @@ static lk_obj_t *convert(struct converter *self, lk_obj_t *v, lk_obj_t *check, s
 
     if (hook != NULL)
         return convert_with_hook(self, v, check, hook, place);
+
+    if (is_converted(self, check)) {
+        // The condition is about what it becomes. This keeps it while that's asked
+        lk_scope_stack_push(self->local, convert(self, v, LK_LIMIT(check)->holder, place));
+        v = lk_scope_stack_peek(self->local);
+
+        if (!lk_check_fits(v, check))
+            raise_misfit(self, place, check, v);
+
+        return lk_scope_stack_pop(self->local);
+    }
 
     if (LK_OBJ_ISLIMIT(check) && LK_LIMIT(check)->item != NULL && LK_OBJ_ISTYPE(v, LK_LIMIT(check)->holder)) {
         lk_obj_t *item = LK_LIMIT(check)->item;

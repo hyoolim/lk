@@ -16,6 +16,7 @@ struct lk_gc {
     size_t newvalues;
     size_t max_newvalues; // How many to allow before collecting again
     uint8_t isrunning;
+    int holds; // How many checks are running code while C still uses what isn't marked
 };
 
 #define LK_GC_MIN_NEWVALUES 5000

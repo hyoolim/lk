@@ -51,6 +51,7 @@ struct lk_scope {
         LK_ORIGIN_BASICS, // Init.lk, whose functions have the limit of whoever calls them, like the ones in C
         LK_ORIGIN_LIBRARY // Everything that it loads, which keeps things for itself, such as answers for next time
     } origin;             // Where the code is from
+    bool is_condition;    // The limit is from a condition of a type, and not from a name that ends with ?
     int argc;
     int do_depth;     // How many do blocks this is inside of
     bool is_finished; // Returned, and only still here because something kept it

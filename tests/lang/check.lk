@@ -166,6 +166,38 @@ Tester.new('Check').do {
     .test('misspelled value', one("CSS.style \{ display = 'gird' }"), 'display cannot be gird. Did you mean grid?')
     .test('variables are fine', check("tag := CSS.variable('--tag', 'red')\nCSS.style \{ color = 'var(--tag)' }"), [])
 
+    # Conditions of types, which run for values that are written out
+    named := "Least := 3\nName := String.where('3 to 20 letters') \{ s | s.size.between?(Least, 20) }\n"
+    want := 'a String with 3 to 20 letters'
+    .test('value for a condition', check(named ++ "a : Name := 'joe'\nb : Name := 'jo'"), ['4: b must be ' ++ want ++ ", not 'jo'"])
+    .test('argument for a condition', one(named ++ "hi := \{ n : Name? | n }\nhi(Nil)\nhi('jo')"), 'n in hi must be ' ++ want ++ " or Nil, not 'jo'")
+    .test('field for a condition', one(named ++ "User := type \{ name : Name }\nUser \{ name = 'jo' }"), 'name of User must be ' ++ want ++ ", not 'jo'")
+    .test('items for a condition', one(named ++ "Names := list_of(Name)\nhi := \{ n : Names | n }\nhi(['joe', 'jo'])"), 'n in hi must be a List where each is ' ++ want ++ ", not 'jo'")
+    .test('two conditions', one("Even := Integer.from(0, 9).where('no remainder') \{ n | n % 2 == 0 }\nBig := Even.where('more than 4') \{ n | n > 4 }\nx : Big := 4"), 'x must be an Integer from 0 to 9 with no remainder and more than 4, not 4')
+    .test('another type for a condition', one(named ++ 'a : Name := 5'), 'a must be a String, not 5')
+    .test('value that is not written out', check(named ++ "f := \{ s | n : Name := s; n }\nf('jo')"), [])
+    .test('mistake in a condition', one("Name := String.where('x') \{ s | s.sise > 2 }"), 'String has no sise. Did you mean size?')
+    .test('condition without a Boolean', one("Name := String.where('x') \{ s | s.size }"), "The condition 'x' must give a Boolean, not an Integer")
+    odd := { text | check("Odd := Integer.where('x') \{ n | " ++ text ++ " }\na : Odd := 1") }
+    .test('condition that never ends', odd('loop { }; False'), [])
+    .test('condition that calls itself', odd('f := { x | f(x + 1) }; f(1); False'), [])
+    .test('condition that counts forever', odd('i := 0; while(True) { i += 1 }; False'), [])
+    .test('condition with an error', odd('n / 0 > 1 && n.at(9)').any? { m | m.has?('a must be') }, False)
+    .test('condition that reaches outside', odd("File.new('/').exists?.not?"), [])
+    .test('condition with something that changes', check("most := 5\nLow := Integer.where('x') \{ n | n < most }\nmost = 9\na : Low := 7"), [])
+    .test('condition with a function', check("low? := \{ n | n < 5 }\nLow := Integer.where('x') \{ n | low?(n) }\na : Low := 7"), [])
+    .test('return in a condition', odd('if(n == 1) { return(False) }; True'), ["2: a must be an Integer with x, not 1"])
+
+    # Rules between fields
+    booking := "Booking := type \{ start : Integer, end : Integer = 9, always('ends after it starts') \{ end >= start } }\n"
+    .test('rule', check(booking ++ "b := Booking \{ start = 5 }\nb.with \{ start = 20, end = 22 }"), [])
+    .test('rule that breaks', one(booking ++ 'Booking { start = 5, end = 3 }'), "Booking breaks the rule 'ends after it starts' with start = 5, end = 3")
+    .test('rule with a default', one(booking ++ 'Booking { start = 10 }'), "Booking breaks the rule 'ends after it starts' with start = 10, end = 9")
+    .test('rule with something unknown', check(booking ++ 'f := { n | Booking { start = n, end = 3 } }'), [])
+    .test('misspelled in a rule', one("T := type \{ start : Integer, always('x') \{ strt > 1 } }"), 'Unknown word strt. Did you mean start?')
+    .test('rule without a block', one("T := type \{ start : Integer, always('x') }"), "A rule has a text and a block, as in always('x is small') \{ x < 9 }")
+    .test('with in its own variable', check(booking ++ "b := Booking \{ start = 5 }\nf := \{ | b = b.with \{ start = 6 } }\nf()"), [])
+
     # Calls that were started with ~
     load := "load := \{ n -> String | n }\ntea := ~load('tea')\n"
     .test('started calls', check(load ++ 'if (@tea.done?) { @tea.cancel }\nwriteLine(tea.size)\n[1].map { n | ~load(n) } .each { c | @c.done? }\nwriteLine(VirtualMachine~sleep(1), tea~at(0), 1 + 2 ~>toString)'), [])

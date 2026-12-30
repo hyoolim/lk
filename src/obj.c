@@ -479,12 +479,13 @@ void lk_obj_check_reach(lk_obj_t *self, lk_str_t *name) {
     if (!lk_obj_is_out_of_reach(self))
         return;
 
-    if (name != NULL)
-        lk_vm_raise_cstr(
-            VM, "Cannot change %s here, since a function whose name ends with ? can only change what it made", name);
+    const char *reason = VM->currscope->is_condition ? "the condition of a type can only change what it made"
+                                                     : "a function whose name ends with ? can only change what it made";
 
-    lk_vm_raise_cstr(
-        VM, "Cannot change something older here, since a function whose name ends with ? can only change what it made");
+    if (name == NULL)
+        name = lk_str_new_from_cstr(VM, "something older");
+
+    lk_vm_raise_cstr(VM, "Cannot change %s here, since %s", name, lk_str_new_from_cstr(VM, reason));
 }
 
 void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
@@ -599,6 +600,10 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
         // One that was started with ~ is about what it gives
         if (slot->check == vm->t_answer && LK_OBJ_ISFUNC(v) && lk_task_of(v) == NULL)
             v = LK_OBJ(lk_func_make_answer(LK_FUNC(v)));
+
+        // Nothing has changed yet if one of them breaks
+        if (LK_OBJ_ISINSTANCE(self))
+            lk_record_check_rules(self, slot, v, NULL);
 
         lk_obj_add_ref(self, v);
 

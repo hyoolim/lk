@@ -1,6 +1,6 @@
 # Finding mistakes without running
 
-`lk check` reads a program and says what's wrong with it, without running any of it:
+`lk check` reads a program and says what's wrong with it, without running it. Only [conditions](#conditions) are tried:
 
 ```sh
 lk check shop.lk             # one program, or more of them
@@ -42,6 +42,7 @@ Almost all of these are errors that running the program would give, in code that
 | Arguments | Too many or too few, a value that doesn't fit a declared type, or a wrong [word between blocks](language.md#words-between-blocks). Also a list with too few or too many items for `{ [name, sum] \| ... }` |
 | Records | A missing or misspelled field, or a value that doesn't fit |
 | Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition that isn't `True` or `False` |
+| Conditions | Values that are written out and don't fit [`where` or `always`](#conditions) |
 | Forgotten cases | A value that can be one of several types or values, given to a function that doesn't have a case for all of them. See below |
 | [HTML](html.md) | Elements in the wrong place, misspelled elements and attributes, and wrong or missing values |
 | [CSS](css.md) | Misspelled properties and names, and values that don't fit, such as `width = 12` |
@@ -75,6 +76,21 @@ This looks at calls with an argument, variable or field that has such a type. A 
 - one of the cases takes anything, or all of the choices.
 - the code around the call looks at the value, as in `s.is?(Browsing) ? { show(s) }`, or sets it.
 - the choices aren't written in the program, as in `one_of(names)`.
+
+### Conditions
+
+A condition from [`where`](types.md#any-condition-with-where) or [`always`](types.md#rules-between-fields) runs for values that are written in the program:
+
+```link
+Username := String.where('3 to 20 letters') { s | s.size.between?(3, 20) }
+name : Username := 'jo'     # name must be a String with 3 to 20 letters, not 'jo'
+```
+
+That's the only code of a program that `lk check` runs. It can't reach files or the web, and stops if it takes too long. Nothing is reported if the condition:
+
+- uses a function of the program, or a variable that changes.
+- depends on the time or on chance.
+- has an error or takes too long.
 
 ## What it can't know
 

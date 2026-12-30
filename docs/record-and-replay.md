@@ -131,6 +131,7 @@ eventually('order is ready') { order == 'ready' }
 | `never(name) { ... }` | At the same moments | `True` |
 | `eventually(name) { ... }` | At the same moments | `False` every time, once the session has ended |
 
+- An `always` inside of a `type` is [about its fields](types.md#rules-between-fields) instead.
 - Name `always` and `never` after what went wrong, since that's what you'll read. Name `eventually` after what should happen.
 - The block has to give `True` or `False`, and should only look at things. It can't use `past` or `fetch`.
 - A rule breaks at the step where it stops being true. It counts again after it was true in between.

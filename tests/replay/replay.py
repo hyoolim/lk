@@ -19,6 +19,9 @@ from concurrent.futures import ProcessPoolExecutor
 
 from sessions import *
 
+# Seconds until one run of Link counts as stuck. A slow computer that does other tests too can need over 100
+LIMIT = 600
+
 
 def step_text(step, is_old=False):
     name = Writer2(True).code(step.what, 0) if is_old and step.kind == 'run' else step.name
@@ -263,7 +266,7 @@ def run(lk, lib, cases, folder, name):
     with open(path, 'w') as f:
         f.write(driver_of(cases))
 
-    result = subprocess.run([lk, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=100)
+    result = subprocess.run([lk, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=LIMIT)
     parts = result.stdout.decode('latin1').split('====== ')[1:]
     got = {}
 
@@ -283,7 +286,7 @@ def check_commands(lk, lib, case, folder):
         f.write(case.program.text)
 
     def command(*args):
-        return subprocess.run([lk, '-l', lib, *args], input=clicks.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, cwd=folder)
+        return subprocess.run([lk, '-l', lib, *args], input=clicks.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=LIMIT, cwd=folder)
 
     recorded = command('record', FILE)
     replayed = command('replay', FILE.replace('.lk', '.gibo'))

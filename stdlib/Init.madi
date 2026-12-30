@@ -90,7 +90,7 @@ Map.extend {
     # Returns true if both have the same keys with equal values, no
     # matter in which order, false otherwise.
     .'==' := { other : Map -> Boolean |
-        if(SELF ~= other) { return(True) }
+        if(SELF.same_object?(other)) { return(True) }
         if(.size != other.size) { return(False) }
         .each { k, v |
             if(other.has?(k)) { if(other.at(k) != v) { return(False) } } else { return(False) }
@@ -665,7 +665,6 @@ Object.extend {
 
     # Default init function that never does anything.
     .init! := { | }
-    .'~=' := ._retrieve('==')
     .'!=' := { to | (SELF == to).not? }
     .new := { args... | new := .alloc; new.init!(*args); new }
     .nil? := False
@@ -704,7 +703,7 @@ Range.extend {
     # Returns true if both have the same ends and steps, false otherwise.
     .'==' := { other : Range -> Boolean |
         parts := { range | ['from', 'to', 'step'].map { name | range._retrieve(name) } }
-        SELF ~= other ? True ! { parts(SELF) == parts(other) }
+        SELF.same_object?(other) ? True ! { parts(SELF) == parts(other) }
     }
     .'==' += { other -> Boolean | False }
     .init! += { from, to, step |

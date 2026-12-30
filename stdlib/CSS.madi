@@ -946,7 +946,7 @@ css.extend {
             words := []
             others := []
             rules.each { rule | rule.is?(Words) ? { rule.words.each { w | words.push!(w) } } ! { others.push!(rule) } }
-            others = others.reject { rule | rule ~= Nothing }
+            others = others.reject { rule | rule.same_object?(Nothing) }
             if(words.size == 0) { return(OneOfRule.new(others)) }
             others.size == 0 ? { Words.new(words) } ! { OneOfRule.new([Words.new(words)] ++ others) }
         }

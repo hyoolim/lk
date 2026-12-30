@@ -194,7 +194,7 @@ Tester.new('Calls').do {
     }
     cup := Cup.new(3)
     .test('one after another', cup.fill(1).fill(2).drops, [1, 2])
-    .test('SELF', cup.me ~= cup, True)
+    .test('SELF', cup.me.same_object?(cup), True)
     .test('a method calls another one', cup.twice, 6)
     .test('a block inside of a method has its SELF', cup.by(10), [30, 60])
     sum := 0
@@ -202,7 +202,7 @@ Tester.new('Calls').do {
     .test('a block from outside keeps its variables', sum, 3)
     other := Cup.new(5)
     .test('each has its own', [cup.size, other.size, other.drops], [3, 5, []])
-    .test('do gives back the object', cup.do { 5 } ~= cup, True)
+    .test('do gives back the object', cup.do { 5 } .same_object?(cup), True)
     seen := Nil
     cup.do { seen = .size }
     .test('do changes SELF', seen, 3)

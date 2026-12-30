@@ -411,10 +411,10 @@ Format.extend {
     }
 
     # Gives the code in this style. Raises an error with the line if it can't
-    # be read. Older code can have signs that are gone now, such as .> and
-    # $
+    # be read. Older code can have signs that are gone now, such as .>,
+    # $ and ~=
     .code := { code : String -> String |
-        code = OldCode.renew_dots(OldCode.renew_dollars(code), True)
+        code = OldCode.renew_same(OldCode.renew_dots(OldCode.renew_dollars(code), True))
         found := parts_of(code)
         parts := split_arguments(read(found))
         if(parts.size == 0) { return('') }

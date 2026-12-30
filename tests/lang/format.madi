@@ -11,6 +11,7 @@ Tester.new('Format').do {
     .test('! in front', line('! a.b ? ! c ! ! d'), '!a.b ? !c ! !d')
     .test('all of a list', line('f( * rest,1 )'), 'f(*rest, 1)')
     .test('dots', line('a . b @ c ~ d'), 'a.b@c~d')
+    .test('~= from older code', [line('a++b~=c'), line('!(a~=b.c)||d')], ['(a ++ b).same_object?(c)', '!(a.same_object?(b.c)) || d'])
     .test('dots from older code', [line('x:=1+2 .> f'), line('a.b@c .>d'), line('f{1} .>g')], ['x := (1 + 2).f', 'a.b@c.d', 'f { 1 } .g'])
     .test('.>not? from older code', [line('a.b .>not?'), line('a||b .>not?&&c'), line('a .>not?.b'), line('@a.b .>not?')], ['!a.b', '!(a || b) && c', 'a.not?.b', '!(@a.b)'])
     .test('without calling it', line('f( @g,! @h )'), 'f(@g, ! @h)')

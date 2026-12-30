@@ -944,8 +944,18 @@ static bool is_plain_word(madi_str_t *name) {
 
 // What only keeps a value can keep one that isn't there yet
 static bool is_keeping(madi_str_t *name) {
-    static const char *names[] = {
-        ":=", "=", "push!", "insert!", "set!", "unshift!", "return", "finish!", "_set_slot", "~=", "take_over", NULL};
+    static const char *names[] = {":=",
+                                  "=",
+                                  "push!",
+                                  "insert!",
+                                  "set!",
+                                  "unshift!",
+                                  "return",
+                                  "finish!",
+                                  "_set_slot",
+                                  "same_object?",
+                                  "take_over",
+                                  NULL};
     return is_one_of(name, names);
 }
 

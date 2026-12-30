@@ -310,6 +310,7 @@ void madi_obj_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(obj, "=", DassignB_obj_str_obj, str, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_id", Did_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "==", eq_obj_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(obj, "same_object?", eq_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_retrieve", Dretrieve_obj_str, str, NULL);
     madi_obj_set_cfunc_madi(obj, "_set_slot", Dset_slot_obj_str_obj, str, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_slots", Dslots_obj, NULL);
@@ -328,7 +329,7 @@ void madi_obj_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(obj, "with", with_obj_f, f, NULL);
 
     // What they give
-    madi_obj_set_cfunc_result(obj, vm->t_bool, "==", "ancestor?", "is?", NULL);
+    madi_obj_set_cfunc_result(obj, vm->t_bool, "==", "same_object?", "ancestor?", "is?", NULL);
     madi_obj_set_cfunc_result(obj, vm->t_list, "ancestors", "parents", "_slots", NULL);
 }
 
@@ -904,8 +905,19 @@ static bool is_leaf(madi_obj_t *type, const char *name) {
     madi_vm_t *vm = MADI_VM_OF(type);
 
     if (type == vm->t_obj)
-        return is_one_of(
-            name, "alloc", "clone", "==", "=", "is?", "_id", "_retrieve", "_slots", "ancestors", "parent", NULL);
+        return is_one_of(name,
+                         "alloc",
+                         "clone",
+                         "==",
+                         "same_object?",
+                         "=",
+                         "is?",
+                         "_id",
+                         "_retrieve",
+                         "_slots",
+                         "ancestors",
+                         "parent",
+                         NULL);
 
     // Library functions ask how many arguments a block takes
     if (type == vm->t_func || type == vm->t_gfunc || type == vm->t_sig)

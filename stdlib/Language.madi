@@ -273,7 +273,7 @@ Language.extend {
         .toString := { | 'the word' ++ (.tag.nil? ? '' ! { ' ' ++ .tag }) }
     }
     check_setting := { word, setting |
-        if(!(setting.is?(Setting) ? { setting.word ~= word } ! False)) {
+        if(!(setting.is?(Setting) ? { setting.word.same_object?(word) } ! False)) {
             fail('A rule is about settings of the same word, not about ' ++ (setting.nil? ? 'Nil' ! { describe(setting) }))
         }
     }
@@ -348,7 +348,7 @@ Language.extend {
             })
         }
         find_tag := { word |
-            tag := home.size == 0 ? Nil ! { home.at(0).names.find { n | home.at(0).get(n) ~= word } }
+            tag := home.size == 0 ? Nil ! { home.at(0).names.find { n | home.at(0).get(n).same_object?(word) } }
             tag.nil? ? { fail('A word needs a name, as in dish := word { ... }') } ! { tag }
         }
         tags_of := { words, what |
@@ -427,7 +427,7 @@ Language.extend {
                     if(has(rule_names, n)) {
                         fail(n ++ ' cannot be a word, since it already means something in a definition')
                     }
-                    if(made.any? { m | m ~= word }) {
+                    if(made.any? { m | m.same_object?(word) }) {
                         if(!word.tag.nil?) { fail(word.tag ++ ' and ' ++ n ++ ' are the same word') }
                         word.tag = n.clone
                     }
@@ -707,7 +707,7 @@ Language.extend {
         scopes := Map.new
         words.values.each { word |
             needs_argument? := word.args.size > 0 ? { word.settings.at(word.args.at(0)).needed? } ! False
-            if(!(word ~= top)) {
+            if(!(word.same_object?(top))) {
                 mirror.define(word.tag, { args... |
                     at := Mirror.of(SCOPE).caller
                     if(args.size == 0 && needs_argument?) {

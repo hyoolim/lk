@@ -54,13 +54,21 @@ Tester.new('Object').do {
     From.x = 5
     .test('import is a copy', [to.x, to.f], [1, 1])
 
-    # The same object or not. It ends like +=, but doesn't change anything
+    # The same object or not
     Kept := Object.with { .p := [1]; .f := { | Object } }
     kept := Kept.new
-    same := { a, b | a ~= b }
-    .test('~= for a value of the prototype', [kept.p ~= Kept.p, kept.p ~= [1], kept.f ~= Object], [True, False, True])
-    .test('~= often', { l := []; 5.times { l.push!([same(kept, kept), same(kept, Kept), same(Nil, Nil), same(kept, Nil)]) }; l.unique }(), [[True, False, True, False]])
-    Own := Object.with { .'~=' := { other | 'mine' } }
-    .test('~= of its own', same(Own.new, 1), 'mine')
+    same := { a, b | a.same_object?(b) }
+    .test('same_object? for a value of the prototype', [kept.p.same_object?(Kept.p), kept.p.same_object?([1]), kept.f.same_object?(Object)], [True, False, True])
+    .test('same_object? often', { l := []; 5.times { l.push!([same(kept, kept), same(kept, Kept), same(Nil, Nil), same(kept, Nil)]) }; l.unique }(), [[True, False, True, False]])
+    Own := Object.with { .same_object? := { other | other == 1 } }
+    .test('same_object? of its own', same(Own.new, 1), True)
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    Scope_of := { | same? := 5 < 6; SCOPE }
+    place := Scope_of()
+    .test('same_object? for everything', [Nil, True, Number, Global, place, @same].map { v | [v.same_object?(v), v.same_object?(kept)] } .unique, [[True, False]])
+    .test('equal is not the same', [[1].same_object?([1]), 'a'.same_object?('a')], [False, False])
+    later := kept~with { }
+    .test('same_object? for a call that is not done', [later.same_object?(later), later.same_object?(kept)], [True, False])
+    .test('~= is gone', attempt { | Madi.parse("a ~= b") }, 'There is no ~=. To ask if both are the very same object, write a.same_object?(b). madi format changes that in a whole file')
     .finish
 }

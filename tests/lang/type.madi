@@ -138,7 +138,7 @@ Tester.new('Type').do {
     early? := { x | if(x) { return(5) }; True }
     .test('return', attempt { | early?(True) }, 'early? must give a Boolean, not 5')
     .test('without it', early?(False), True)
-    .test('type of the result', @early?.result ~= Boolean, True)
+    .test('type of the result', @early?.result.same_object?(Boolean), True)
     .test('another result', attempt { | f := { | on? := { -> Number | 5 } }; f() }, 'A name that ends with ? needs a function that gives a Boolean, not a Number')
     .test('a function in C', attempt { | f := { | on? := [1]@at }; f() }, "A name that ends with ? needs a function that gives a Boolean, which this one doesn't say")
     .test('one in C that fits', { | on? := [1]@any?; on? { x | x == 1 } }(), True)

@@ -315,33 +315,33 @@ Try.extend {
         inner := { k | Try.value(c, k, known, depth + 1) }
         if(kind.nil? || (kind.is?(Function)) || (kind.is?(Scope))) {
             .cannot(kind)
-        } else if(kind ~= Integer) {
+        } else if(kind.same_object?(Integer)) {
             .whole(c, known)
-        } else if(kind ~= Number) {
+        } else if(kind.same_object?(Number)) {
             c.choose(3) < 2 ? { .whole(c, known) } ! { .fraction(c, known) }
-        } else if(kind ~= Float) {
+        } else if(kind.same_object?(Float)) {
             .fraction(c, known)
-        } else if(kind ~= String) {
+        } else if(kind.same_object?(String)) {
             .text(c, known)
-        } else if(kind ~= Object) {
+        } else if(kind.same_object?(Object)) {
             inner([Integer, String].at(c.choose(2)))
-        } else if(kind ~= Character) {
+        } else if(kind.same_object?(Character)) {
             .Letters.at(c.choose(.Letters.size)).at(0)
-        } else if(kind ~= Boolean) {
+        } else if(kind.same_object?(Boolean)) {
             c.choose(2) == 1
-        } else if(kind ~= List) {
+        } else if(kind.same_object?(List)) {
 
             # Any list has something of one kind in it, so it can be sorted
             item := [Integer, String].at(c.choose(2))
             .several(c, depth) { | inner(item) }
-        } else if(kind ~= Map) {
+        } else if(kind.same_object?(Map)) {
             .map(c, known, Integer, depth)
-        } else if(kind ~= Date) {
+        } else if(kind.same_object?(Date)) {
             days := c.choose([32, 32, 800, 80000].at(c.choose(4)))
             Date { number = Try.Start // 86400 + (c.choose(3) == 2 ? { 0 - days } ! days) }
-        } else if(kind ~= Time) {
+        } else if(kind.same_object?(Time)) {
             Time { seconds = Try.Start + c.choose([61, 86401, 100000001].at(c.choose(3))) }
-        } else if(kind ~= Secret) {
+        } else if(kind.same_object?(Secret)) {
             known.secret()
         } else if(.limit?(kind)) {
             .limited(c, kind, known, depth, @choose, @inner)
@@ -351,7 +351,7 @@ Try.extend {
                 kind._fields.each { name | fields.set!(name, inner(kind._field_type(name))) }
                 kind._fill(fields)
             }
-        } else if(Past.plain?(kind) && ([True, False].any? { b | kind ~= b } || (kind.toString != kind._CLASS))) {
+        } else if(Past.plain?(kind) && ([True, False].any? { b | kind.same_object?(b) } || (kind.toString != kind._CLASS))) {
             Past.copy(kind)
         } else {
             .cannot(kind)
@@ -414,7 +414,7 @@ Try.extend {
 
     # Starts from the number that's nearest to 0
     .between := { c, kind, known, low, high |
-        whole? := kind ~= Integer
+        whole? := kind.same_object?(Integer)
         if(whole?) { low = low.ceil; if(!high.nil?) { high = high.floor } }
         start := low.max(0)
         if(!high.nil?) { start = start.min(high) }
@@ -436,7 +436,7 @@ Try.extend {
         if(!whole?) {
             n += c.choose(4) == 3 ? { c.choose(100) / 100 } ! 0
             if(!high.nil?) { n = n.min(high) }
-            if(kind ~= Float) { n = n / 1 }
+            if(kind.same_object?(Float)) { n = n / 1 }
         }
         n
     }
@@ -1039,7 +1039,7 @@ Try.extend {
 
     # A click only has text on one line, whatever its type is
     .click_text := { c, kind, known |
-        value := kind ~= Object ? { .text(c, known) } ! { .value(c, kind, known) }
+        value := kind.same_object?(Object) ? { .text(c, known) } ! { .value(c, kind, known) }
         value.nil? ? '' ! { value.toString.replace(Newline, ' ') }
     }
 

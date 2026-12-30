@@ -28,6 +28,10 @@ OldCode.extend {
 
     # Signs that compare, and don't change what's before them
     compares := ['==', '!=', '~=', '<=', '>=']
+
+    # Signs that take what's around them before a sign that compares does
+    tight := ['.', '@', '~', ':', '**', '*', '/', '//', '%', '+', '++', '-', '$']
+    dots := ['.', '@', '~']
     logic := ['&&', '||', '|||']
     old_dots := ['.>', '@>', '~>']
     kinds := Map.new([['(', 'open'], ['[', 'open'], ['{', 'open'], [')', 'close'], [']', 'close'], ['}', 'close'],
@@ -582,6 +586,84 @@ OldCode.extend {
         }
         ends.each { at, text | changes.push!([at, at, text]) }
         starts.each { at, text | changes.push!([at, at, text]) }
+        replace(code, changes)
+    }
+
+    # Up to a gibo 8 a ~= b was a.same_object?(b)
+    .renew_same := { code : String -> String |
+        rescue { | code }
+        if(!code.has?('~=')) { return(code) }
+        reader := .reader(code, True)
+        changes := []
+
+        # What's before a sign that compares, and whether it needs
+        # parentheses to get a dot after it. inside? is for after a ~=
+        side := { text? |
+            start := Nil
+            plain? := True
+            inside? := False
+            SCOPE
+        }
+        outside := []
+        in := side(False)
+        last_end := 0
+        end_side := { |
+            if(in.inside?) { changes.push!([last_end, last_end, ')']) }
+            in.start = Nil
+            in.plain? = True
+            in.inside? = False
+        }
+        needs_value? := True
+        after_dot? := False
+        loop {
+            if(reader.at >= code.size) { break }
+            from := reader.at
+            kind := reader.next
+            if(kind.nil?) { break }
+            if(kind == 'space') {
+                if(reader.line_over? && !needs_value?) { end_side() }
+            } else {
+                text := code.at(from, reader.at - from)
+                if(kind == 'next' || kind == 'arrow') {
+                    end_side()
+                    needs_value? = True
+                } else if(kind == 'close') {
+                    end_side()
+                    if(outside.size == 0) { break }
+                    needs_value? = in.text? ? { reader.go_to_value! } ! False
+                    if(!needs_value?) { in = outside.pop! }
+                } else if(kind == 'sign' && !needs_value? && !tight.has?(text)) {
+                    if(text == '~=') {
+                        if(in.start.nil?) { cannot_read() }
+                        if(!in.plain?) { changes.push!([in.start, in.start, '(']) }
+                        end := code.find(not_space, reader.at) ||| reader.at
+                        changes.push!([last_end, end, (in.plain? ? '' ! ')') ++ '.same_object?('])
+                        in.start = Nil
+                        in.plain? = True
+                        in.inside? = True
+                    } else {
+                        end_side()
+                    }
+                    needs_value? = True
+                } else {
+                    if(in.start.nil?) { in.start = from }
+                    if(kind == 'sign') {
+                        if(!dots.has?(text) || (needs_value? && text == '~')) { in.plain? = False }
+                    } else if(after_dot? && text == "'~='") {
+                        changes.push!([from, reader.at, 'same_object?'])
+                    }
+                    needs_value? = kind == 'sign'
+                    if(kind == 'open' || kind == 'text') {
+                        outside.push!(in)
+                        in = side(kind == 'text')
+                        needs_value? = True
+                    }
+                }
+                after_dot? = text == '.'
+                last_end = reader.at
+            }
+        }
+        end_side()
         replace(code, changes)
     }
 

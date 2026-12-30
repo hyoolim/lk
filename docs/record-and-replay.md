@@ -287,7 +287,7 @@ With the code from the recording, a replay also checks that every step prints th
 A recording is plain text. It holds the code and everything you did:
 
 ```
-gibo 8
+gibo 9
 program shop.madi
 seed 1365559774
 code
@@ -304,7 +304,7 @@ end 1798505322.508681
 
 | Line | Meaning |
 | --- | --- |
-| `gibo 8` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `->` was a dot for everything before it, also for a `:=`, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types`. Up to a `gibo 6`, `.>`, `@>` and `~>` were for everything before them, which gets parentheses, and `$x` was `x.toString`. Up to a `gibo 7`, `&&` and `\|\|` [took any value](language.md#operators), so those get the line `loose logic` |
+| `gibo 9` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `->` was a dot for everything before it, also for a `:=`, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types`. Up to a `gibo 6`, `.>`, `@>` and `~>` were for everything before them, which gets parentheses, and `$x` was `x.toString`. Up to a `gibo 7`, `&&` and `\|\|` [took any value](language.md#operators), so those get the line `loose logic`. Up to a `gibo 8`, `a ~= b` was `a.same_object?(b)` |
 | `program`, `seed` | The name of the program, and where its random numbers start |
 | `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3`. It also means `loose types` and `loose logic` |
 | `loose types` | Lists and maps take anything after they were put somewhere, and types from two calls are never equal, like in a `gibo 5`. It also means `loose logic` |

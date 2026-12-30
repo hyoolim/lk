@@ -108,7 +108,7 @@ read := \{ block | Menu.tree(block) }
     quiet := Core.with { .writeLine := { args... | printed.push!('quiet'); Nil } }
     require(shop) { Core = quiet } .add(1)
     .test('all of Core', printed, ['total 3', 'quiet'])
-    .test('Core itself is the same', Core._retrieve('writeLine') ~= quiet._retrieve('writeLine'), False)
+    .test('Core itself is the same', Core._retrieve('writeLine').same_object?(quiet._retrieve('writeLine')), False)
     few := { | write := @log; SCOPE }
     .test('a Core with less in it', error { require(shop) { Core = few() } .add(1) }, 'Unknown word writeLine')
     writeLine_name := 'File'

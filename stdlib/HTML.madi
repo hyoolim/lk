@@ -1177,7 +1177,7 @@ HTML.extend {
             at := node
             in_item? := False
             while(at.nil?.not? && in_item?.not?) {
-                in_item? = at.has?('itemscope') && !(at ~= node) || (at.has?('id') ? { has(referred, at.get('id')) } ! False)
+                in_item? = at.has?('itemscope') && !at.same_object?(node) || (at.has?('id') ? { has(referred, at.get('id')) } ! False)
                 at = at.parent
             }
             if(!in_item?) {

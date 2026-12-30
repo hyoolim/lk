@@ -179,12 +179,12 @@ Check.extend {
         functions.each { i, f |
             type := f.result
             if(!(plain?(type) || (shape?(type)))) { return(Nil) }
-            if(i > 0) { if(!(type ~= found)) { return(Nil) } }
+            if(i > 0) { if(!type.same_object?(found)) { return(Nil) } }
             found = type
         }
         functions.size == 0 ? Nil ! { Known.new('a', found) }
     }
-    compares := set_of(['==', '!=', '~=', '<', '>', '<=', '>='])
+    compares := set_of(['==', '!=', '<', '>', '<=', '>='])
     numbers_only := set_of(['+', '-', '*', '/', '**', '%', '//'])
 
     # The ones where it's clear that something else isn't one of them
@@ -195,7 +195,7 @@ Check.extend {
     plain_ids := Map.new
     plain_types.each { t | plain_ids.set!(t._id, True) }
     plain? := { type | plain_ids.has?(type._id) }
-    shape? := { v | v.is?(Record) ? { v._type? && !(v ~= Record) } ! False }
+    shape? := { v | v.is?(Record) ? { v._type? && !v.same_object?(Record) } ! False }
     count_of := { args | args.nil? ? 0 ! { args.any? { v | spread?(v) } ? Nil ! { args.size } } }
     spread? := { code | code.kind == 'dot' && (code.name == '*') && code.args.nil? }
 
@@ -210,7 +210,7 @@ Check.extend {
             names := Map.new
 
             # These only get some of theirs when they're made
-            if(object ~= Range) { 1.to(2)._slots.each { n | names.set!(n, True) } }
+            if(object.same_object?(Range)) { 1.to(2)._slots.each { n | names.set!(n, True) } }
             ([object] ++ object.ancestors).each { a | a._slots.each { n | names.set!(n, True) } }
             slot_sets.set!(key, names)
         }
@@ -220,9 +220,9 @@ Check.extend {
         if(slots_of(object).has?(name)) { return(True) }
 
         # It may well be one of these
-        if(object ~= Number) {
+        if(object.same_object?(Number)) {
             slots_of(Integer).has?(name) || (slots_of(Float).has?(name))
-        } else if(object ~= Boolean) {
+        } else if(object.same_object?(Boolean)) {
             slots_of(True).has?(name)
         } else {
             False
@@ -431,7 +431,7 @@ Check.extend {
         "{name} is only for what's right before it. For everything, use parentheses, as in (1 + 2).toString. Or else leave out the space"
     }
     dots := ['.', '@', '~']
-    compares_with := ['==', '!=', '~=', '<=', '>=']
+    compares_with := ['==', '!=', '<=', '>=']
     value_end := '_a-zA-Z0-9)]?!'.toCharacterSet + "'\"".toCharacterSet
 
     # Most code has none, and looking for these is much faster than reading it
@@ -927,11 +927,11 @@ Check.extend {
             old := place.defs.at(name)
             if(!old.nil?) {
                 # An argument of a word in a language can get its type there
-                if(old.place ~= place && old.param? && (word_block?(place))) {
+                if(old.place.same_object?(place) && old.param? && (word_block?(place))) {
                     if(args.size > 1) { old.type = args.at(1) }
                     return(Nil)
                 }
-                if(old.place ~= place) {
+                if(old.place.same_object?(place)) {
                     report(c.line, 'Cannot redefine ' ++ name ++ (old.param? ? ', which is an argument' ! { ', which is already on line ' ++ old.line.toString }))
                 }
                 if(!value.nil?) { old.values.push!([value, place]) }
@@ -1163,7 +1163,7 @@ Check.extend {
             }
             known := d.known.at(0)
             if(known.nil?) { return(Nil) }
-            if(known.kind == 'a') { if(known.of ~= Function) { return(result_of(d.values.map { v | v.at(0) }, c, place)) } }
+            if(known.kind == 'a') { if(known.of.same_object?(Function)) { return(result_of(d.values.map { v | v.at(0) }, c, place)) } }
             if(args.nil?) { return(known) }
 
             # Player { x = 1 } makes one
@@ -1244,7 +1244,7 @@ Check.extend {
                     type := type_of(args.at(i), place)
                     d := inside.defs.at(p.name)
                     if(!type.nil? && !d.nil?) {
-                        fits? := type.kind == 'record' || type.kind == 'a' && !(type.of ~= Function)
+                        fits? := type.kind == 'record' || type.kind == 'a' && !type.of.same_object?(Function)
                         if(fits? && d.param?) { found.push!([d, type]) }
                     }
                 }
@@ -1291,11 +1291,11 @@ Check.extend {
             if(one.nil? || (two.nil?)) { return(Nil) }
             if(one.kind != two.kind) { return(Nil) }
             if(one.kind == 'a') {
-                if(one.of ~= two.of) { return(one) }
+                if(one.of.same_object?(two.of)) { return(one) }
                 number? := { t | t.is?(Number) }
                 return(number?(one.of) && (number?(two.of)) ? { a(Number) } ! Nil)
             }
-            one.of ~= two.of ? one ! Nil
+            one.of.same_object?(two.of) ? one ! Nil
         }
 
         # What something with a declared type is
@@ -1400,15 +1400,15 @@ Check.extend {
                 # Something else in there is a mistake, so it says nothing
                 # about the result
                 sides := [on, type_of(args.at(0), place)]
-                return(sides.any? { t | t.nil? ? False ! { t.kind != 'a' || !(t.of ~= Boolean) } } ? Nil ! { a(Boolean) })
+                return(sides.any? { t | t.nil? ? False ! { t.kind != 'a' || !t.of.same_object?(Boolean) } } ? Nil ! { a(Boolean) })
             }
             if(on.nil?) { return(Nil) }
             kind := on.kind
             if(name == '_maybe') { return(Known.new('maybe', on)) }
             if(type_with_condition?(c, on, args)) { return(Known.new('where', [c.on, place, args.at(0), args.last])) }
             if(kind == 'the') {
-                if(name == 'new' && (on.of ~= Language)) { return(Known.new('language', read_table(c, place))) }
-                if(name == 'from' && (on.of ~= Integer || (on.of ~= Number))) { return(type_of_range(on.of, args)) }
+                if(name == 'new' && on.of.same_object?(Language)) { return(Known.new('language', read_table(c, place))) }
+                if(name == 'from' && (on.of.same_object?(Integer) || on.of.same_object?(Number))) { return(type_of_range(on.of, args)) }
                 return(type_of_live(on.of, name, args))
             }
             if(slots.has?(name)) { return(Nil) }
@@ -1426,14 +1426,14 @@ Check.extend {
                             other := type_of(args.at(0), place)
                             if(other.nil?) { return(a(Number)) }
                             if(other.kind == 'a') {
-                                return(a(on.of ~= Integer && (other.of ~= Integer) && (name != '**') ? Integer ! Number))
+                                return(a(on.of.same_object?(Integer) && other.of.same_object?(Integer) && (name != '**') ? Integer ! Number))
                             }
                             return(Nil)
                         }
                     }
                 }
                 if(!(plain?(on.of) && (has_slot?(on.of, name)))) { return(Nil) }
-                if(same_kind.has?(name) && !(on.of ~= Boolean)) { return(on) }
+                if(same_kind.has?(name) && !on.of.same_object?(Boolean)) { return(on) }
                 v := [on.of._retrieve(name)]
                 if(v.at(0).nil?) { return(Nil) }
                 if(v.at(0).is?(Function)) { return(result_of_live(v.at(0), count_of(args))) }
@@ -1466,8 +1466,8 @@ Check.extend {
             }
         }
         type_of_live := { object, name, args |
-            css? := has(libraries, 'CSS') ? { object ~= CSS } ! False
-            html? := has(libraries, 'HTML') ? { object ~= HTML } ! False
+            css? := has(libraries, 'CSS') ? { object.same_object?(CSS) } ! False
+            html? := has(libraries, 'HTML') ? { object.same_object?(HTML) } ! False
             if(name == 'new') {
                 if(css? || html?) { return(Known.new('the', object)) }
                 if(plain?(object) && (slots.has?('new').not?)) { return(a(object)) }
@@ -1764,7 +1764,7 @@ Check.extend {
                     return(first.keep { t | second.has?(t) })
                 }
                 if(name == 'nil?' && args.size == 0) { return(answer ? [] ! { texts_in([c.on]) }) }
-                if(args.size == 1 && (name == '==' || name == '!=' || name == '~=')) {
+                if(args.size == 1 && (name == '==' || name == '!=' || name == 'same_object?')) {
                     same? := answer == (name != '!=')
                     to_nil? := [c.on, args.at(0)].any? { v | v.kind == 'bare' && v.name == 'Nil' }
                     return(same? == to_nil? ? [] ! { texts_in([c.on, args.at(0)]) })
@@ -1933,7 +1933,7 @@ Check.extend {
             if(round == 1 || (question?(name).not?)) { return(Nil) }
             v := literal(type_code)
             type := type_of(type_code, place)
-            wrong? := if(!v.nil?) { !v.at(0).is?(Boolean) } else if(type.nil?) { False } else { type.kind != 'the' || !(type.of ~= Boolean) }
+            wrong? := if(!v.nil?) { !v.at(0).is?(Boolean) } else if(type.nil?) { False } else { type.kind != 'the' || !type.of.same_object?(Boolean) }
             if(wrong?) { report(line, name ++ what ++ ', since its name ends with ?') }
         }
 
@@ -2065,7 +2065,7 @@ Check.extend {
             if(round == 1) { return(f) }
 
             # A line that only loads it isn't a use, see check_loading
-            if(!(c ~= statement && c.args.nil?)) { if(f.kind == 'missing' ? { f.certain? } ! { f.kind == 'live' && f.sure? }) { add_use(name) } }
+            if(!(c.same_object?(statement) && c.args.nil?)) { if(f.kind == 'missing' ? { f.certain? } ! { f.kind == 'live' && f.sure? }) { add_use(name) } }
             if(f.kind == 'missing') {
                 if(f.certain? && (!f.place.missing.has?(name))) { f.place.missing.set!(name, [file, c.line]) }
                 return(f)
@@ -2078,7 +2078,7 @@ Check.extend {
             }
             if(f.kind == 'def' && f.sure?) {
                 d := f.def
-                if(d.seen?.not? && (d.place ~= place) && place.has_redo?.not? && place.free?.not?) {
+                if(d.seen?.not? && d.place.same_object?(place) && place.has_redo?.not? && place.free?.not?) {
                     outer := place.parent.nil? ? { built_in?(name, place.sealed?) ? 'live' ! 'none' } ! { find(place.parent, name).kind }
                     if(outer == 'none') {
                         report(c.line, name ++ ' is used before it is defined on line ' ++ d.line.toString)
@@ -2276,8 +2276,8 @@ Check.extend {
                             }
                         }
                     }
-                    if(has(libraries, 'HTML')) { if(on.of ~= HTML) { look_html(c, place, at); return(Nil) } }
-                    if(has(libraries, 'CSS')) { if(on.of ~= CSS) { look_css(c, place, at); return(Nil) } }
+                    if(has(libraries, 'HTML')) { if(on.of.same_object?(HTML)) { look_html(c, place, at); return(Nil) } }
+                    if(has(libraries, 'CSS')) { if(on.of.same_object?(CSS)) { look_css(c, place, at); return(Nil) } }
                 }
                 if(kind == 'style' && (name == 'with')) { look_css(c, place, at); return(Nil) }
                 if(kind == 'language') { if(!on.of.nil?) { look_language(c, on.of, place, at); return(Nil) } }
@@ -2293,7 +2293,7 @@ Check.extend {
                 return(Nil)
             }
             what := Nil
-            if(type.kind == 'a') { if(!(type.of ~= Boolean)) { what = describe(code, type) } }
+            if(type.kind == 'a') { if(!type.of.same_object?(Boolean)) { what = describe(code, type) } }
             if(type.kind == 'record') { what = 'a record' }
             if(!what.nil?) { report(line, "What's " ++ where ++ ' must be True or False, not ' ++ what ++ hint) }
         }
@@ -2374,7 +2374,7 @@ Check.extend {
             if(!(c.args.size == 1 && (spread?(c.args.at(0)).not?))) { return(Nil) }
             if(on.of.nil? && !joiner?) { return(name ++ ' is for numbers, not Nil') }
             number? := on.of.is?(Number)
-            if(!(number? || (on.of ~= String) || (on.of ~= List))) { return(Nil) }
+            if(!(number? || on.of.same_object?(String) || on.of.same_object?(List))) { return(Nil) }
             if(number? && (name == '++')) { return('++ joins texts and lists, not numbers. Use + to add') }
             if(!(number? || joiner? || (name == '%') || (name == '**'))) {
                 return(name ++ ' is for numbers, not ' ++ with_a(on.of._CLASS) ++ (name == '+' ? '. Use ++ to join' ! ''))
@@ -2384,10 +2384,10 @@ Check.extend {
             if(!(other.kind == 'a' && (plain?(other.of)))) { return(Nil) }
             if(name == '**') { return(Nil) }
             what := number? ? Number ! { on.of }
-            if(other.of.is?(what) || (on.of ~= String && (name == '++' || (name == '%')) && (other.of ~= Character))) {
+            if(other.of.is?(what) || (on.of.same_object?(String) && (name == '++' || (name == '%')) && other.of.same_object?(Character))) {
                 return(Nil)
             }
-            if(on.of ~= List && (name == '%')) { return('% is for numbers and texts, not a List') }
+            if(on.of.same_object?(List) && (name == '%')) { return('% is for numbers and texts, not a List') }
             name ++ ' takes ' ++ with_a(what._CLASS) ++ ', not ' ++ describe(c.args.at(0), other)
         }
         check_member := { c, on, name, place |
@@ -2418,7 +2418,7 @@ Check.extend {
                 }
                 if(has_slot?(on.of, name) || (shape?(on.of) ? { on.of._fields.has?(name) } ! False)) {
                     if(!(c.args.nil? && (shape?(on.of)))) { check_live_call(c, on.of, name, place) }
-                } else if(on.of ~= Nil) {
+                } else if(on.of.same_object?(Nil)) {
                     report(c.line, 'Nil has no ' ++ name)
                 } else {
                     report(c.line, with_a_class(on.of) ++ ' has no ' ++ name ++ similar(name, slots_of(on.of).keys))
@@ -2431,10 +2431,10 @@ Check.extend {
             }
             if(kind == 'the') {
                 if(slots_of(on.of).has?(name) || (slots_of(on.of).has?('_forward'))) {
-                    if(!(slots_of(on.of).has?('_forward') || (on.of ~= Global) || (on.of.is?(Scope)))) {
+                    if(!(slots_of(on.of).has?('_forward') || on.of.same_object?(Global) || (on.of.is?(Scope)))) {
                         check_live_call(c, on.of, name, place)
                     }
-                } else if(!(on.of ~= Global || (on.of.is?(Scope)))) {
+                } else if(!(on.of.same_object?(Global) || (on.of.is?(Scope)))) {
                     report(c.line, on.of._CLASS ++ ' has no ' ++ name ++ similar(name, slots_of(on.of).keys))
                 }
                 return(Nil)
@@ -2537,7 +2537,7 @@ Check.extend {
             if(type.kind == 'choice' && !type.of.nil?) { return('one of ' ++ type.of.map { o | show(o) } .join(', ')) }
             if(type.kind == 'items') {
                 item := phrase_of(type_of(type.of.at(1), type.of.at(2)))
-                map? := type.of.at(0) ~= Map
+                map? := type.of.at(0).same_object?(Map)
                 return(item.nil? ? Nil ! { (map? ? 'a Map where each value is ' ! 'a List where each is ') ++ item })
             }
             if(type.kind != 'where' || type.of.at(2).kind != 'text') { return(Nil) }
@@ -2588,8 +2588,8 @@ Check.extend {
                 if(words.has?(name)) { return(True) }
                 at := place
                 while(at.nil?.not?) {
-                    if(at ~= f.def.place) { return(True) }
-                    if(at ~= block.place) { at = Nil } else { at = at.parent }
+                    if(at.same_object?(f.def.place)) { return(True) }
+                    if(at.same_object?(block.place)) { at = Nil } else { at = at.parent }
                 }
                 d := f.def
                 same? := !d.param? && !d.dirty? && d.type.nil? && d.live.nil? && d.values.size == 1
@@ -2640,7 +2640,7 @@ Check.extend {
             }
             is := type_of(value, place)
             if(code.kind == 'answer' && (is.nil?.not?)) {
-                if(is.kind == 'a' && (is.of ~= Function) && code.result?.not?) { return(Nil) }
+                if(is.kind == 'a' && is.of.same_object?(Function) && code.result?.not?) { return(Nil) }
             }
             if(is.nil? && (v.nil?.not?)) {
                 if(v.at(0).is?(Integer)) {
@@ -2661,7 +2661,7 @@ Check.extend {
                 holder := type.of.at(0)
                 if(is.kind == 'a') {
                     if(plain?(is.of)) {
-                        if(!(is.of ~= holder)) {
+                        if(!is.of.same_object?(holder)) {
                             return(not_that(with_a(holder._CLASS)))
                         }
                     }
@@ -2691,7 +2691,7 @@ Check.extend {
                 return(Nil)
             }
             if(type.kind == 'type') {
-                if(is.kind == 'record') { return(is.of ~= type.of ? Nil ! { not_that(with_a(name_of(type.of))) }) }
+                if(is.kind == 'record') { return(is.of.same_object?(type.of) ? Nil ! { not_that(with_a(name_of(type.of))) }) }
                 if(is.kind == 'a') { if(plain?(is.of)) { return(not_that(with_a(name_of(type.of)))) } }
                 return(Nil)
             }
@@ -3036,7 +3036,7 @@ Check.extend {
             want := type_of(args.at(0), place)
             if(want.nil?) { return(Nil) }
             if(want.kind == 'type') {
-                if(is.kind == 'record') { return(is.of ~= want.of) }
+                if(is.kind == 'record') { return(is.of.same_object?(want.of)) }
                 return(plain?(is.of) ? False ! Nil)
             }
             if(want.kind != 'the') { return(Nil) }
@@ -3105,7 +3105,7 @@ Check.extend {
                 code.kind == 'function' ? { ends_code?(code) } ! { has_args? && !surely_no_function?(type_of(code, v.at(1))) }
             }
         }
-        surely_no_function? := { type | type.nil? ? False ! { type.kind != 'a' || !(type.of ~= Function) } }
+        surely_no_function? := { type | type.nil? ? False ! { type.kind != 'a' || !type.of.same_object?(Function) } }
         ends_code? := { code |
             if(code.ending.nil?) {
                 code.ending = True
@@ -3244,7 +3244,7 @@ Check.extend {
             if(!c.args.nil?) { if(c.args.any? { v | mentions?(v, path) }) { return(True) } }
             c.kind == 'function' ? { c.body.any? { v | mentions?(v, path) } } ! False
         }
-        tests := set_of(['==', '!=', '~=', '<=>', '?', 'if', 'while', 'unless'])
+        tests := set_of(['==', '!=', '<=>', '?', 'if', 'while', 'unless'])
         tested? := { c, path |
             if(c.kind == 'function') { return(c.body.any? { v | tested?(v, path) }) }
             name := c.name
@@ -3295,7 +3295,7 @@ Check.extend {
             if(value.kind != 'list') {
                 is := type_of(value, place)
                 if(is.nil?) { return(Nil) }
-                other? := is.kind == 'record' || (is.kind == 'a' ? { plain?(is.of) && !(is.of ~= List) } ! False)
+                other? := is.kind == 'record' || (is.kind == 'a' ? { plain?(is.of) && !is.of.same_object?(List) } ! False)
                 return(other? ? { explain('a List, not ' ++ describe(value, is)) } ! Nil)
             }
             if(value.args.any? { v | spread?(v) }) { return(Nil) }
@@ -3325,8 +3325,8 @@ Check.extend {
             args := c.args
             if(args.nil?) { args = [] }
             if(args.any? { v | spread?(v) }) { return(Nil) }
-            number? := object ~= Number
-            if(number? || (object ~= Boolean)) { return(Nil) }
+            number? := object.same_object?(Number)
+            if(number? || object.same_object?(Boolean)) { return(Nil) }
             key := object._id.toString ++ name
             if(!live_cases.has?(key)) { live_cases.set!(key, live_cases_of(object, name)) }
             cases := live_cases.at(key)
@@ -3337,7 +3337,7 @@ Check.extend {
         live_cases := Map.new
         live_cases_of := { object, name |
             cases := []
-            ([object] ++ object.ancestors.reject { o | o ~= object }).each { o |
+            ([object] ++ object.ancestors.reject { o | o.same_object?(object) }).each { o |
                 if(o._slots.has?(name)) {
                     v := [o._retrieve(name)]
                     if(v.at(0).nil?) { return([]) }
@@ -3358,7 +3358,7 @@ Check.extend {
             }
             c.args.each { i, v | if(v.kind == 'bare' || (v.kind == 'get')) { open_named(c, i, v, place, on) } }
             definition? := c.kind == 'dot' && (c.name == 'new') && (on.nil?.not?)
-            definition? = definition? ? { on.kind == 'the' && (on.of ~= Language) } ! False
+            definition? = definition? ? { on.kind == 'the' && on.of.same_object?(Language) } ! False
             if(definition?) { read_table(c, place) }
             look_one := { i, v |
                 if(v.kind == 'function') {
@@ -3416,7 +3416,7 @@ Check.extend {
             if(v.name == '_retrieve' && (v.args.nil?.not?)) {
                 return(v.args.at(0).kind == 'text' ? { v.args.at(0).value } ! Nil)
             }
-            mirror? := on.nil? ? False ! { on.kind == 'the' ? { on.of ~= Mirror } ! False }
+            mirror? := on.nil? ? False ! { on.kind == 'the' ? { on.of.same_object?(Mirror) } ! False }
             if(mirror? && (i == 0) && v.args.nil?) { v.name }
         }
         unknown_mode := { | has_movers? || has_words? ? 'open' ! 'stored' }
@@ -3435,11 +3435,11 @@ Check.extend {
             live? := on.nil? ? False ! { on.kind == 'a' ? { has_slot?(on.of, name) } ! False }
             if(live? && (slots.has?(name).not?)) { return('plain') }
             object? := on.nil? ? False ! { on.kind == 'the' ? { ['with', 'extend', 'do'].has?(name) } ! False }
-            mirror? := on.nil? ? False ! { on.kind == 'the' ? { on.of ~= Mirror } ! False }
+            mirror? := on.nil? ? False ! { on.kind == 'the' ? { on.of.same_object?(Mirror) } ! False }
             if(object? && mirror?.not?) { return('stored') }
 
             # Language.new puts its own words in front of a definition
-            if(name == 'new' && (on.nil?.not?)) { if(on.kind == 'the' && (on.of ~= Language)) { return('open') } }
+            if(name == 'new' && (on.nil?.not?)) { if(on.kind == 'the' && on.of.same_object?(Language)) { return('open') } }
             # What's = in the block of a with can be a field, if it isn't known what it's called on
             if(mirror? || (openers.has?(name))) { return('open') }
             if(slots.has?(name)) {
@@ -3680,7 +3680,7 @@ Check.extend {
         }
         may_be_block? := { code, place |
             type := type_of(code, place)
-            type.nil? ? True ! { type.kind == 'a' ? { type.of ~= Function } ! False }
+            type.nil? ? True ! { type.kind == 'a' ? { type.of.same_object?(Function) } ! False }
         }
         look_part := { c, name, args, place, at, language |
             table := language.at(0)
@@ -3843,7 +3843,7 @@ Check.extend {
                 }
             })
         }
-        answer? := { type | type.nil? ? False ! { type.kind == 'a' && (type.of ~= Boolean) } }
+        answer? := { type | type.nil? ? False ! { type.kind == 'a' && type.of.same_object?(Boolean) } }
         gives_answer? := { code |
             if(!code.gives.nil?) { return(answer?(declared_result(code))) }
             if(code.body.size == 0 || (code.body.any? { c | can_leave?(c) })) { return(False) }
@@ -3867,7 +3867,7 @@ Check.extend {
                     False
                 } else if(code.kind != 'function') {
                     False
-                } else if(code.body.size == 0 || (seen.any? { c | c ~= code })) {
+                } else if(code.body.size == 0 || (seen.any? { c | c.same_object?(code) })) {
                     False
                 } else {
                     exits := []
@@ -3928,7 +3928,7 @@ Check.extend {
             places.each { p |
                 if(p.more.nil? && p.shape?.not?) {
                     p.defs.each { n, d |
-                        if(d.place ~= p && (needs_question?(n))) {
+                        if(d.place.same_object?(p) && (needs_question?(n))) {
                             has_answer? := if(!d.type.nil?) {
                                 type := type_of(d.type, d.param? ? { p.parent } ! { p })
                                 type.nil? ? False ! { answer?(instance_of(type)) }
@@ -3942,7 +3942,7 @@ Check.extend {
             }
             methods.each { m |
                 name := m.at(0)
-                if(needs_question?(name) && (places.any? { p | p ~= m.at(1) })) {
+                if(needs_question?(name) && (places.any? { p | p.same_object?(m.at(1)) })) {
                     has_answer? := if(!m.at(3).nil?) {
                         type := type_of(m.at(3), m.at(1))
                         type.nil? ? False ! { answer?(instance_of(type)) }
@@ -3995,7 +3995,7 @@ Check.extend {
         changing? := { name | name.size > 1 && (name.at(-1) == 0c!) && (name?(name)) }
 
         # One like += or ++=
-        step? := { name | name.size > 1 && (name.at(-1) == 0c=) && (name?(name).not?) && (compares.has?(name).not?) && (name != '~=') && (name != ':=') }
+        step? := { name | name.size > 1 && (name.at(-1) == 0c=) && (name?(name).not?) && (compares.has?(name).not?) && (name != ':=') }
 
         # What a method gives can be new, but a field is part of the object
         field? := { name |
@@ -4084,7 +4084,7 @@ Check.extend {
         outside? = False
         main := read_text(path, text, around)
         click? := { s | s.kind == 'bare' && (s.name == 'on' || (s.name == 'every')) && (s.args.nil?.not?) }
-        needs_words? := roots.find { r | r.at(2) ~= main } .at(1).any? { s | click?(s) } && (main.defs.has?('on').not?) && main.open?.not?
+        needs_words? := roots.find { r | r.at(2).same_object?(main) } .at(1).any? { s | click?(s) } && (main.defs.has?('on').not?) && main.open?.not?
         if(needs_words? || (words.nil?.not?)) {
             main.sealed? = True
             given := Mirror.of(Replay.words)
@@ -4105,7 +4105,7 @@ Check.extend {
                 at := change.at(0)
                 while(!at.nil?) {
                     at.changed.push!(d)
-                    at = at ~= d.place ? Nil ! { at.parent }
+                    at = at.same_object?(d.place) ? Nil ! { at.parent }
                 }
                 value := change.at(2)
                 step? := change.at(3) == '=' ? False ! { value.nil? ? True ! { value.kind != 'function' } }

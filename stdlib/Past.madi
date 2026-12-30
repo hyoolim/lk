@@ -649,7 +649,7 @@ Past.extend {
                     if(s.kind == 'code') { recorded = Replay.whole_lines(s.block) }
                     was_dropped? := s.skipped? && (s.kind != 'code') && (s.refused.nil?)
                     left_out? := now_is.at(0).nil? || was_dropped?
-                    if(!left_out?) { if(!(now_is.at(0) ~= s)) { s = now_is.at(0); carried.push!([i, s]) } }
+                    if(!left_out?) { if(!now_is.at(0).same_object?(s)) { s = now_is.at(0); carried.push!([i, s]) } }
                     gone? := left_out? ? False ! { s.kind == 'click' ? { !session.knows?(s.name) } ! { s.kind == 'do' ? { !session.knows_action?(s.name) } ! False } }
                     if(gone?) { missed.push!(i) }
 
@@ -911,7 +911,7 @@ Past.extend {
         added := { p | p.added.keep { a | a.at(0) <= p.stop } .size }
         count := plan.stop - added(plan)
         same_steps? := count == (other_plan.stop - added(other_plan))
-        if(same_steps? && !(source ~= other_source)) {
+        if(same_steps? && !source.same_object?(other_source)) {
             0.to(count).each { i |
                 if(Replay.step_text(source.steps.at(i)) != Replay.step_text(other_source.steps.at(i))) {
                     same_steps? = False

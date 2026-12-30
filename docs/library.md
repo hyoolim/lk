@@ -31,6 +31,7 @@ Everything has these.
 | `is?(type)`, `ancestor?(type)` | Whether this comes from the type |
 | `parent`, `parents`, `ancestors` | Where it comes from |
 | `==`, `!=` | Equality. Compares identity unless the type has its own |
+| `same_object?(other)` | Whether both are the very same object, so that a change to one is a change to the other. Two lists with the same items are equal, but not the same object |
 | `in?(list)` | Whether it's in the list |
 | `nil?` | `True` only for `Nil` |
 | `to(other)` | A [Range](#range) |

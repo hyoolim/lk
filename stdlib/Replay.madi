@@ -147,7 +147,7 @@ Replay.extend {
             sleep := { seconds : Number |
                 later := new_later()
                 mine := [Nil]
-                mine.set!(0, Replay.timer(time, seconds, { | timers = timers.reject { t | t ~= mine.at(0) }; later.finish!(Nil) }))
+                mine.set!(0, Replay.timer(time, seconds, { | timers = timers.reject { t | t.same_object?(mine.at(0)) }; later.finish!(Nil) }))
                 timers.push!(mine.at(0))
                 later.wait
             }
@@ -156,7 +156,7 @@ Replay.extend {
             # Like the one for other programs, but with the time of the steps
             within := { limit : Duration, call |
                 timer := Nil
-                stop := { | timers = timers.reject { t | t ~= timer } }
+                stop := { | timers = timers.reject { t | t.same_object?(timer) } }
                 rescue { e | stop(); raise(e) }
                 result := _within(limit, @call) { |
                     over := new_later()
@@ -805,7 +805,7 @@ Replay.extend {
         }
         if(test.maximum_argument_size == 0) { raise(what ++ ' needs an argument to try values for') }
         test.signature.each { s |
-            if(s.name == '_' || (s.check ~= Object)) {
+            if(s.name == '_' || s.check.same_object?(Object)) {
                 raise(what ++ ' needs a type for ' ++ (s.name == '_' ? 'each argument' ! { s.name }) ++ ', as in { n : Integer | ... }')
             }
         }
@@ -940,7 +940,7 @@ Replay.extend {
         access
         loose : String?
         ---
-        'gibo 8' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
+        'gibo 9' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
             (if(access.nil?) {
                 ''
             } else {
@@ -1065,7 +1065,7 @@ Replay.extend {
 
         lines := text % Newline
         lines.pop!
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Madi can read')
         }
         lines.each { line |
@@ -1082,7 +1082,7 @@ Replay.extend {
         }
         if(program.nil? || seed.nil? || (steps.size == 0)) { raise('The recording is not complete') }
         code = .renew_code(code.map { l | l ++ Newline } .join, text)
-        if(.version(text) < 7) {
+        if(.version(text) < 9) {
             steps.each { s |
                 if(s.kind == 'run') { s.name = Replay.renew_code(s.name, text) }
                 if(s.kind == 'code') { s.lines = Replay.renew_code(s.block, text) % Newline }
@@ -1107,16 +1107,17 @@ Replay.extend {
     # dot for everything before it, also before := and =, and @x was a list
     # with x. Up to a gibo 4 && and || always ran both sides. Up to a gibo 6
     # .> was a dot for everything before it, up to := and =, and $x was
-    # x.toString
+    # x.toString. Up to a gibo 8 a ~= b was a.same_object?(b)
     .version := { recording : String -> Integer |
-        (1.to(7).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 8
+        (1.to(8).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 9
     }
     .renew_code := { code, recording |
         version := .version(recording)
         if(version < 2) { code = OldCode.escape_braces(code) }
         if(version < 3) { code = OldCode.renew_signs(code) }
         if(version < 5) { code = OldCode.run_both_sides(code) }
-        version < 7 ? { OldCode.renew_dots(OldCode.renew_dollars(code), False) } ! { code }
+        if(version < 7) { code = OldCode.renew_dots(OldCode.renew_dollars(code), False) }
+        version < 9 ? { OldCode.renew_same(code) } ! { code }
     }
 
     # Returns the text up to the first space.

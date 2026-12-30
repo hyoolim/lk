@@ -155,7 +155,7 @@ CodeChange.extend {
         session.timers.clear!
         result.each { t | session.timers.push!(t) }
     }
-    .same? := { a, b | a.nil? || (b.nil?) ? False ! { a ~= b } }
+    .same? := { a, b | a.nil? || (b.nil?) ? False ! { a.same_object?(b) } }
     .type? := { value |
         value.nil? || (value.is?(Function)) || (value.is?(Scope)) ? False ! { value.is?(Record) ? { value._type? } ! False }
     }
@@ -187,7 +187,7 @@ CodeChange.extend {
         if(value.is?(List)) { value.each { v | again(v) }; return(Nil) }
         if(value.is?(Map)) { value.values.each { v | again(v) }; return(Nil) }
         if(value.is?(Record)) {
-            type := types.find { t | t.at(0) ~= value.parent }
+            type := types.find { t | t.at(0).same_object?(value.parent) }
             if(!type.nil?) {
                 names := value._fields
                 fields := Map.new
@@ -200,7 +200,7 @@ CodeChange.extend {
         .own_slots(value).each { n | again(value._retrieve(n)) }
         Nil
     }
-    .seen? := { value, seen | seen.any? { s | s ~= value } }
+    .seen? := { value, seen | seen.any? { s | s.same_object?(value) } }
     .own_slots := { value | value._slots.reject { n | ['_type', '_CLASS'].has?(n) } .sort }
 
     # Everything that a step could have changed in a value, as text. It

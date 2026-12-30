@@ -111,7 +111,7 @@ From the ones that bind tightest to the loosest:
 | `**` | Power, or repeat for strings and lists |
 | `*` `/` `//` `%` | Multiply, divide, divide and round down, remainder |
 | `+` `-` `++` | Add, subtract, join strings or lists |
-| `==` `!=` `~=` `<` `>` `<=` `>=` `<=>` | Compare |
+| `==` `!=` `<` `>` `<=` `>=` `<=>` | Compare |
 | `&&` | And, for `True` and `False` |
 | `\|\|` `\|\|\|` | Or, for `True` and `False`, and "if it's `Nil`" for anything |
 | `?` then `!` | Then and else |
@@ -135,7 +135,7 @@ Nil ||| 5           # => 5
 - `&&`, `||` and `|||` only run the right side if they need it, so it can depend on the left side, as in `!name.nil? && name.size > 0`.
 - Both sides of `&&` and `||` have to be `True` or `False`, and so is what they give. The right side is only looked at if it runs. For something else instead of `Nil`, write `name ||| 'nobody'`.
 - Comparisons can't be chained. Write `1 < x && x < 5`.
-- `~=` is for whether both are the very same object.
+- `==` is for whether both are equal. For whether they're the very same object, there's `a.same_object?(b)`.
 - `++` doesn't convert anything, so use `"It is {5}"` or `'It is ' ++ 5.toString`.
 
 In front of a value, `-` negates and `!` turns around a condition. `!` includes the methods after the value, so `!name.nil?` is `!(name.nil?)`. For the result of an operator, use parentheses. The `-` only takes the value itself. In front of a name, `@` gets [what it stands for without calling it](#functions-as-values).

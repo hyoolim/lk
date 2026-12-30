@@ -240,7 +240,7 @@ Tester.new('Check').do {
     .test('with a ?', dog('.old? := { | .age = 9; True }'), ['3: old? changes its object, which it cannot do with a ? at the end of its name'])
     .test('with a !', dog('.call! := { n | .name = n }'), [])
     .test('changes something else', dog('.twin := { | Dog.new.do { .name = "twin" } }; .sorted := { | .all.sort! }; .all := { | .toys.clone }'), [])
-    .test('only looks', dog('.same? := { o | .age == o.age && (.name >= o.name) && (.toys ~= o.toys) }'), [])
+    .test('only looks', dog('.same? := { o | .age == o.age && (.name >= o.name) && (.toys.same_object?(o.toys)) }'), [])
 
     # HTML
     .test('page', check("HTML.part \{ ul \{ li('a') }; a \{ href = '/'; text('b') } }"), [])

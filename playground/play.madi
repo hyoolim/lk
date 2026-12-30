@@ -284,7 +284,7 @@ make_kept := { languages |
     # only asks for more of it
     texts_of := [Nil, []]
     step_texts := { recording, steps |
-        if(!(texts_of.at(0) ~= recording && (texts_of.at(1).size == steps.size))) {
+        if(!(texts_of.at(0).same_object?(recording) && (texts_of.at(1).size == steps.size))) {
             texts_of = [recording, steps.map { s | Replay.step_text(s) }]
         }
         texts_of.at(1)

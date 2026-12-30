@@ -28,7 +28,7 @@ DocsBuilder := Object.with {
         }
     }
     page_of := { of |
-        inherited := of.ancestors.reject { t | t ~= of }
+        inherited := of.ancestors.reject { t | t.same_object?(of) }
         slots := slots_of([of] ++ inherited)
         HTML.page {
             lang = 'en'
@@ -46,7 +46,7 @@ DocsBuilder := Object.with {
                 slots.each { [owner, slot_name] |
                     h3 {
                         id = id_of(slot_name)
-                        if(!(owner ~= of)) { em(owner._CLASS ++ '.') }
+                        if(!owner.same_object?(of)) { em(owner._CLASS ++ '.') }
                         text(slot_name)
                     }
                     cases := cases_of(owner, slot_name)
@@ -90,7 +90,7 @@ DocsBuilder := Object.with {
         texts := []
         if(function.is?(MadiFunction)) {
             function.signature.each { i, s |
-                has_type? := s.check.nil? ? False ! { !(s.check ~= Object) && (s.check._CLASS.nil?.not?) }
+                has_type? := s.check.nil? ? False ! { !s.check.same_object?(Object) && (s.check._CLASS.nil?.not?) }
                 texts.push!((s.name ||| ('a' ++ i.toString)) ++ (has_type? ? { ' : ' ++ s.check._CLASS } ! ''))
             }
         }

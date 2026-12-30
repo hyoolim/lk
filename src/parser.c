@@ -39,7 +39,6 @@ static void alloc_parser(madi_obj_t *self, madi_obj_t *parent) {
     setprec(PARSER, "$", 55000, MADI_PREC_ASSOC_LEFT);
     setprec(PARSER, "==", 50000, MADI_PREC_ASSOC_NON); // comparison
     setprec(PARSER, "!=", 50000, MADI_PREC_ASSOC_NON);
-    setprec(PARSER, "~=", 50000, MADI_PREC_ASSOC_NON);
     setprec(PARSER, "<", 50000, MADI_PREC_ASSOC_NON);
     setprec(PARSER, ">", 50000, MADI_PREC_ASSOC_NON);
     setprec(PARSER, "<=", 50000, MADI_PREC_ASSOC_NON);
@@ -1033,6 +1032,12 @@ static READFUNC(readop) {
         return 1;
 
     } else {
+        // Without a level of its own it would be like +=
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "~=") == 0)
+            madi_vm_raise_cstr(MADI_VM,
+                               "There is no ~=. To ask if both are the very same object, write a.same_object?(b). "
+                               "madi format changes that in a whole file");
+
         madi_instr_t *op = madi_instr_new_message(self, tok);
 
         shiftreduce(self, op);

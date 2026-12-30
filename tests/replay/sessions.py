@@ -218,6 +218,13 @@ class Asker:
         return code
 
     def start(self, plan, code):
+        # What the replies do that the program gets at once is part of that, and with an error there's nothing to change
+        if self.case.has_web and plan.suppose is not None:
+            first = Outcome(self.case, Plan(code, plan.entries[:1], 0, suppose=plan.suppose))
+
+            if first.error:
+                raise MadiError(first.error)
+
         return Session(self.case.seed, plan.entries[0].step.time, code, self.case.has_web and Unsent())
 
     def values(self, plan, number):

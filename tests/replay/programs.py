@@ -1,5 +1,7 @@
 """Makes random programs, and other versions of them"""
-from world import BRACES, Program, quote
+import re
+
+from world import BRACES, Program, Writer2, quote
 from model import Block, Maker, Place
 
 
@@ -160,6 +162,10 @@ class Maker2(Maker):
         mine, theirs = (sum((defined(e) for e in x.body), []) for x in (b, more))
 
         if set(mine + b.params + ['r']) & set(theirs) or any(e[0] == 'rescue' for e in b.body + more.body) or 'r' in mine:
+            return
+
+        # A block from before the fetch would see the variables that come after it
+        if set(re.findall(r'\w+', ' '.join(Writer2().code(e, 0) for e in b.body[:-1]))) & set(theirs):
             return
 
         b.body[-1], b.last, b.result = ('fetch_here', fetch[1], more), ('value', None), None

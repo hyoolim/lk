@@ -479,7 +479,17 @@ class Session(model.Machine):
         web = self.web and Unsent()
         return Session(self.seed, self.start_time, code, web, self.budget)
 
+    # With a mistake in it, the rules are the ones from before too
     def change(self, code, how):
+        before = self.promises, self.standing, list(self.broken)
+
+        try:
+            self.change_to(code, how)
+        except MadiError:
+            self.promises, self.standing, self.broken = before
+            raise
+
+    def change_to(self, code, how):
         base, new = self.fresh(self.code), self.fresh(code)
         moved = []
 

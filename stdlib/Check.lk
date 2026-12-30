@@ -47,6 +47,9 @@ Check.extend {
 
             # The names in it are the fields of a type
             .shape? := False
+
+            # It runs in the program of a past, with the variables of that
+            .past? := False
         }
     }
 
@@ -372,6 +375,9 @@ Check.extend {
         changes := []
         has_movers? := False
 
+        # Whether it can have pasts, which have the names of other programs
+        has_pasts? := False
+
         # Names that = changed in something else, and whether a mirror
         # may have changed any variable
         was_set := Map.new
@@ -558,6 +564,7 @@ Check.extend {
             }
             if(name == 'SCOPE') { place.shared? = True }
             if(name == 'Mirror') { has_movers? = True }
+            if(name == 'Replay' || (name == 'Past') || (name == 'past')) { has_pasts? = True }
             if(name == 'DynamicLibrary') { has_natives? = True }
             if(name == 'include') { include_file(c, place, False) }
             if(name == 'require') { include_file(c, place, True) }
@@ -1333,7 +1340,7 @@ Check.extend {
             if(round == 1) { return(f) }
             if(f.kind == 'none') { report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place))) }
             if(f.kind == 'unknown') {
-                if(f.sure?.not? && (globals.has?(name).not?) && (nowhere?(name))) {
+                if(f.sure?.not? && (globals.has?(name).not?) && (nowhere?(name)) && in_past?(place).not?) {
                     report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place) ++ all_names.keys))
                 }
             }
@@ -1430,7 +1437,7 @@ Check.extend {
             }
             if(f.kind == 'unknown' && (globals.has?(name).not?)) {
                 attribute? := has(libraries, 'HTML') ? { HTML.problem('div', name.replace('_', '-'), Nil).nil? } ! False
-                if(nowhere?(name) && attribute?.not? && (all_names.has?('_on_assign').not?)) {
+                if(nowhere?(name) && attribute?.not? && (all_names.has?('_on_assign').not?) && in_past?(place).not?) {
                     report(c.line, 'Cannot assign to ' ++ name ++ ', which is not defined')
                 }
             }
@@ -1459,7 +1466,7 @@ Check.extend {
             check_anywhere(name, c.line)
         }
         check_anywhere := { name, line |
-            if(nowhere?(name)) {
+            if(nowhere?(name) && has_pasts?.not?) {
                 report(line, 'Nothing has a slot named ' ++ name ++ similar(name, slots.keys ++ everywhere.keys))
             }
         }
@@ -2118,6 +2125,11 @@ Check.extend {
         # Blocks that something gets. Whatever runs a block can give it more
         # names, so that has to be known before the names in it are
         look_args := { c, place, at, on |
+            if(changes_copy?(c, on)) {
+                inside := c.args.at(0).place
+                inside.open? = True
+                inside.past? = has_pasts?
+            }
             c.args.each { i, v | if(v.kind == 'bare' || (v.kind == 'get')) { open_named(c, i, v, place, on) } }
             definition? := c.kind == 'dot' && (c.name == 'new') && (on.nil?.not?)
             definition? = definition? ? { on.kind == 'the' && (on.of ~= Language) } ! False
@@ -2141,6 +2153,23 @@ Check.extend {
                 }
             }
             if(!at.nil?) { if(c.kind == 'bare') { if(find(place, c.name).kind != 'live') { at.whole? = False } } }
+        }
+
+        # x.with { y = 2 } where x can be anything. It sets fields of a record
+        # or variables of a past, which also has add. Only the body of an
+        # object has slots of its own
+        changes_copy? := { c, on |
+            if(!(c.kind == 'dot' && on.nil? && (c.name == 'with' || (c.name == 'add' && has_pasts?)) && (c.args.size == 1))) { return(False) }
+            block := c.args.at(0)
+            block.kind == 'function' ? { block.body.any? { s | s.kind == 'self' && (s.name == ':=') } .not? } ! False
+        }
+        in_past? := { place |
+            p := place
+            while(p.nil?.not?) {
+                if(p.past?) { return(True) }
+                p = p.parent
+            }
+            False
         }
 
         # A function that's passed by its name can also run with more names

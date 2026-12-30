@@ -202,6 +202,16 @@ Tester.new('Check').do {
     .test('misspelled in a recorded block', recorded("fetch('/tea') \{ r | wrte(r) }"), 'Unknown word wrte. Did you mean write?')
     .test('changed recording words', check("on('tea') \{ }\nnow = 5\nwrite += \{ a : Integer, b : Integer | a + b }\nrandom = \{ | 4 }\nrandom() ++ 'a'"), [])
 
+    # A past has the names of another program, and x can be any record
+    run := "run := Replay.open('shop.gibo')\n"
+    .test('variables of a past', check(run ++ "run.with \{ zork = 10 } .zork\nrun.from(2).with \{ zork = 1 }\nrun.at(1).add \{ zork += 1 }"), [])
+    .test('words of a past', check(run ++ "run.with \{ on('tea') \{ zork += random(3) } }"), [])
+    .test('outside of a past', one(run ++ 'zork = 1'), 'Cannot assign to zork, which is not defined. Use zork := to make it')
+    bee := "Bee := type \{ x : Number }\n"
+    .test('fields of any record', check(bee ++ "move := \{ b | b.with \{ x = 1 } }"), [])
+    .test('misspelled field of any record', one(bee ++ "move := \{ b | b.with \{ zork = 1 } }"), 'Cannot assign to zork, which is not defined')
+    .test('body of an object', one("Dog := Object.with \{ .bark := \{ | zork = 1 } }"), 'Cannot assign to zork, which is not defined. Use zork := to make it')
+
     # Problems that HTML can tell without a page
     .test('problem of an element', HTML.problem('span', 'div'), 'Cannot put div in span, which only takes phrasing content')
     .test('no problem', HTML.problem('div', 'span'), Nil)

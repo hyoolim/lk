@@ -104,6 +104,8 @@ install(TARGETS lk DESTINATION bin)
 install(FILES ${CMAKE_BINARY_DIR}/madi DESTINATION bin)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/stdlib/ DESTINATION lib/lk)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/ DESTINATION include/lk)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/docs DESTINATION lib/lk)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/skills DESTINATION lib/lk)
 install(FILES LICENSE THIRD-PARTY-NOTICES.md DESTINATION share/doc/lk)
 
 # Tests
@@ -152,7 +154,14 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/model/model.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib
     )
 
-    # The same for recordings, replays and pasts
+    # The examples in the documentation and in the skill for AI models
+    file(GLOB PAGES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/docs/*.md" "${CMAKE_SOURCE_DIR}/skills/*/SKILL.md")
+    add_test(
+        NAME docs
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/docs/run.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${PAGES}
+    )
+
+    # Like the model, for recordings, replays and pasts
     add_test(
         NAME replay
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/replay.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib 1 60

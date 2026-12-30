@@ -29,6 +29,8 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 `make validators PRESET=release` makes random pages and compares what Link says about them with [html-validate](https://html-validate.org) and [markuplint](https://markuplint.dev). It needs Node, and isn't one of the tests either. `SEED=2 COUNT=20000` tries others. When they disagree, look it up in the standard. If Link is right, add it to `tests/standard/validators/known.mjs` with the reason.
 
+The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is what a line gives, and `# Error:` how its error starts. A block with a name, as in ` ```madi shop.madi `, is a whole program, and the commands in a ` ```console ` block after it have to print what's there. Code that can't run by itself goes in a plain block, without `link` or `madi`.
+
 To run a file: `./build/debug/lk -l stdlib <file.lk>` (`-l stdlib` loads the standard library)
 
 `make format` writes all `.lk` files in one style, see [Formatting](../docs/format.md). Run it after changing any. CI runs `make format CHECK=1`, which fails if a file isn't in that style. It leaves out `stdlib/css-from-mdn.lk`, which is never changed by hand.

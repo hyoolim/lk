@@ -114,7 +114,7 @@ empty_now?(items)                             # Error: Cannot change something o
 - A block belongs to the function that it's written in. In `list.any? { v | n += 1; v > 5 }`, `any?` may call the block, and the block changes `n` for whoever wrote it. With a name of its own, as in `ask?(@count_up)`, a function has to keep the promise of `ask?`.
 - Printing, random numbers and files aren't objects, so those are allowed. The library can also keep something for next time.
 - A function that saves its answer for next time changes something, so its name has to end with `!`, such as `look_up!`.
-- Two things get past it. A block that was kept earlier, such as in a list of handlers, can still change what its own code can. And while the function [waits](language.md#calls-that-go-on-by-themselves), it can change what other calls make in the meantime.
+- Two things get past it. A block that was kept earlier, such as in a list of handlers, can still change what its own code can. And while the function [waits](language.md#doing-more-than-one-thing-at-once), it can change what other calls make in the meantime.
 
 A `!` at the end is weaker. `lk check` [reports](check.md#what-it-finds) a method that changes its own object without one, but nothing checks it while the program runs.
 

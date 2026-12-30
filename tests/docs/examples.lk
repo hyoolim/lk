@@ -1,0 +1,60 @@
+# Runs the examples in a page, and compares them with what's written after # => and # Error:. See run.py
+failed := 0
+count := 0
+
+# The first code that's read freezes the built-in types, so what adds to them comes before that
+CSS
+Number.extend { .double := { | SELF * 2 } }
+extends_number := 'Number.extend { .double := { | SELF * 2 } }'
+
+# Where the last lines ran, so that the next ones see their variables
+here := SCOPE
+keep_scope := { scope | here = scope }
+
+# The value in a list, or the message of the error
+run := { code |
+    rescue { e | e.message }
+    [Link.parse('keep_scope(SCOPE); ' ++ code).in(here)]
+}
+report := { line, code, got |
+    failed += 1
+    writeLine(args.at(0), ':', line, ': ', code.trim, "\n    gives ", got.is?(String) ? 'Error: ' ++ got ! got.at(0).toCode)
+}
+check := { line, code, mark |
+    count += 1
+    wanted := code.after(mark).trim
+    got := run(code)
+    want := mark == '# =>' ? run(wanted) ! wanted
+    fine? := if(mark == '# Error:') {
+        got.is?(String) && got.startsWith(wanted)
+    } else if(got.is?(String)) {
+        False
+    } else {
+        # Some values can't be written as code, such as 15px
+        got.at(0).toCode == wanted || got.toCode == want.toCode
+    }
+    if(!fine?) { report(line, code, got) }
+}
+
+file := File.new(args.at(0))
+file.open('r')
+inside? := False
+code := ''
+file.readAll.lines.each { i, line |
+    if(!inside?) {
+        inside? = line == '```link' || (line == '```madi')
+    } else if(line.startsWith('```')) {
+        inside? = False
+
+        # What comes after the last one that says what it gives
+        got := code.trim.size > 0 ? run(code) ! []
+        if(got.is?(String)) { report(i + 1, code, got) }
+        code = ''
+    } else if(line != extends_number) {
+        code ++= line ++ Newline
+        mark := ['# =>', '# Error:'].find { m | line.has?(m) }
+        if(!mark.nil?) { check(i + 1, code, mark); code = '' }
+    }
+}
+writeLine(count, ' examples in ', args.at(0))
+if(failed > 0) { VirtualMachine.exit(1) }

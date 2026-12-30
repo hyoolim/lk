@@ -1,0 +1,373 @@
+---
+name: madi
+description: Write, check, run and debug programs in Madi, a small programming language that was called Link before, with .madi or .lk files, .gibo recordings and the madi or lk command. Use it before writing or changing any .madi or .lk file, or when madi or lk reports an error.
+---
+
+# Writing Madi
+
+Madi looks a bit like JavaScript or Ruby, and works differently in ways that matter. It was called Link until now, so its documentation often says Link, `lk` and `.lk`. Those still work, and mean the same. Don't guess from other languages. What's here is enough for most programs. For the rest, ask the version that's installed:
+
+```sh
+madi guide                    # the topics
+madi guide library Map        # one section of a topic
+madi guide sort_by            # every section that has the word
+```
+
+In the examples, `# =>` shows the value of a line, and `# Error:` the error it gives.
+
+## How to work
+
+1. **Write what must always hold first**, as types (`Count := Integer.from(0)`) and, in a program with clicks, as rules (`never('charged twice') { ... }`).
+2. **Write the program**, in small functions.
+3. **Run `madi check program.madi`** after every change. It finds misspelled names, wrong arguments, missing cases and syntax errors without running anything, also in code that rarely runs. Fix all of it.
+4. **Run `madi program.madi`**, and compare what it prints with what you expected.
+5. **Run `madi format program.madi`**, which writes it in the usual style.
+
+If something goes wrong in a program with clicks, don't guess. [Record it](#programs-you-can-record-and-replay), fix the code, and replay the same clicks.
+
+## What's different
+
+| You may want to write | In Madi |
+| --- | --- |
+| `x = 5`, `let x = 5` | `x := 5` makes a name, and `x = 6` changes it. Making it twice in one scope is an error |
+| `const LIMIT = 5` | `Limit := 5`. A name with a capital letter can't change |
+| `def add(a, b)`, `(a, b) => a + b` | `add := { a, b \| a + b }` |
+| `return x` | The last value is what a function gives. To leave early, `return(x)` with parentheses |
+| `if x > 5 {` | `if(x > 5) { ... } else if(x > 2) { ... } else { ... }`, with `else` on the same line as the `}` |
+| `x > 5 ? 'a' : 'b'` | `x > 5 ? 'a' ! 'b'` |
+| `for x in list`, `for i in range(3)` | `list.each { x \| ... }`, `3.times { i \| ... }` for 0 to 2, `1.to(3).each { i \| ... }` for 1 to 3 |
+| `continue`, `break` | Leave items out with `reject` or an `if`. `break` only works in `loop { ... }` |
+| `list[0]`, `list[0] = 5` | `list.at(0)` or `list(0)`, and `list(0) = 5` |
+| `{'a': 1}`, `{}` | `Map.new([['a', 1]])`, `Map.new`. Braces always make a function |
+| `true`, `false`, `null` | `True`, `False`, `Nil` |
+| `and`, `or`, `not x` | `&&`, `\|\|`, `!x` |
+| `// comment` | `# comment` |
+| `'a' + 'b'`, `'n: ' + 5` | `'a' ++ 'b'`, `"n: {5}"`. `+` is only for numbers, and `++` doesn't convert anything |
+| `list.length`, `filter`, `contains` | `size`, `keep`, `has?` |
+| `list.push(x)`, `list.append(x)` | `list.push!(x)`. Methods that change their object end with `!` |
+| `print(x)` | `writeLine(x)` |
+| `try { } catch (e) { }` | `rescue { e \| ... }` at the start of a function |
+| `throw`, `raise ValueError('x')` | `raise('x')` |
+| `class` | `type` for data, `Object.with` for the rest |
+| `this.x`, `self.x` | `.x` |
+| `/` for whole numbers | `7 // 2` is 3. `7 / 2` is 3.5, and `6 / 2` is 3.0 |
+
+Things that go wrong most often:
+
+- **A name calls itself.** After `hello := { | 'hi' }`, `hello` is `'hi'`. To pass the function on, write `@hello`.
+- **An argument doesn't.** In `{ f | f() }`, only the parentheses call it.
+- **`{` in double quotes starts a value.** Write `\{` for a plain one, or use single quotes, which never have values in them.
+- **A line can't start with `.` or an operator** to go on with the line before. End the line before with it, or use a variable.
+- **`1 + 2 .toString` is `1 + '2'`.** Use `1 + 2 .>toString`, where `.>` is for everything before it.
+- **After a block, a dot is fine and a parenthesis isn't:** `list.map { v | v * 2 }.at(0)`.
+- **A condition has to be `True` or `False`.** Write `list.size > 0` and `!name.nil?`, not `list` or `name`.
+- **Several names can stand for one list, map or string.** Use `clone` before you change one that someone else has.
+
+## Basics
+
+```madi
+count := 1
+count += 2
+count                                       # => 3
+"{count} teas, {count * 4.5} dollars"       # => '3 teas, 13.5 dollars'
+count > 2 ? 'many' ! 'few'                  # => 'many'
+name := Nil
+name ||| 'nobody'                           # => 'nobody'
+
+size := { n |
+    if(n > 10) { return('big') }
+    if(n > 5) { 'medium' } else { 'small' }
+}
+size(20)                                    # => 'big'
+size(7)                                     # => 'medium'
+
+i := 0
+while(i < 3) { i += 1 }
+loop { i -= 1; i == 0 ? break }
+i                                           # => 0
+```
+
+An expression ends with its line, or with `;`. Only one that's obviously not done goes on, such as after an operator, a comma or an open bracket.
+
+A block sees and changes the variables around it. A variable made inside of a block ends with it, so make it outside if you need it later:
+
+```madi
+total := 0
+[4, 5].each { price | total += price }
+total                                       # => 9
+```
+
+## Functions
+
+```madi
+add := { a, b | a + b }
+add(1, 2)                                   # => 3
+
+# += adds a case. The most specific one that fits is called
+describe := { n : Number | 'a number' }
+describe += { s : String | 'some text' }
+describe += { n : 0 | 'nothing' }
+describe(0)                                 # => 'nothing'
+
+# A value can pick the case too, next to other arguments
+compute := { op : '+', a, b | a + b }
+compute += { op : '-', a, b | a - b }
+compute('-', 5, 2)                          # => 3
+
+# There are no default arguments, so use a case with fewer
+greet := { name | 'Hi ' ++ name }
+greet += { | greet('you') }
+greet                                       # => 'Hi you'
+['Ann', 'Bo'].map(@greet)                   # => ['Hi Ann', 'Hi Bo']
+
+# -> is the type of what it gives, and others... collects the rest
+sum_of := { first : Number, others... -> Number | first + others.sum }
+sum_of(1, 2, 3)                             # => 6
+
+# An argument can take a list apart
+label := { [name, price] | "{name}: {price}" }
+[['Tea', 4], ['Pie', 5]].map(@label)        # => ['Tea: 4', 'Pie: 5']
+
+# The last block goes after the parentheses
+twice := { x, f | f(f(x)) }
+twice(3) { n | n * 2 }                      # => 12
+```
+
+- **Everything that's always `True` or `False` has a name that ends with `?`**: functions, as in `prime? := { n | ... }` and not `is_prime`, and variables, as in `open? := True`. `madi check` reports the ones without it. Nothing else can have a `?`, and such a function can't change anything that was there before.
+- **A name that ends with `!` marks a function that changes something**, such as `list.sort!`. Without it, `list.sort` gives a new list.
+
+## Data
+
+Use `type` for data. Its fields are checked when it's made and when they change:
+
+```madi
+Price := Number.from(0)
+Tea := type { name : String, price : Price, note : String?, tags : List = [] }
+chai := Tea { name = 'Chai', price = 5 }
+chai.price += 1
+chai.price                                  # => 6
+chai.note                                   # => Nil
+chai.with { price = 9 } .price              # => 9
+chai.pirce                                  # Error: Tea has no pirce. Did you mean price?
+chai.price = -1                             # Error: price of Tea must be a Number from 0, not -1
+Tea { name = 'Chai' }                       # Error: Tea needs price
+```
+
+Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `list_of(Tea)`, `map_of(Integer)`, and `String?`, which can be `Nil`. In fields and arguments, only a name can come after the `:`. So write `Teas := list_of(Tea)` first, and then `teas : Teas`.
+
+`where` adds any condition to a type, and `always` a rule between the fields of one. Say what's right, since that's in the error:
+
+```madi
+Username := String.where('3 to 20 letters') { s | s.size.between?(3, 20) }
+Stay := type {
+    guest : Username
+    first : Integer
+    last : Integer
+    always('ends after it starts') { last >= first }
+}
+Stay { guest = 'jo', first = 1, last = 2 }  # Error: guest of Stay must be a String with 3 to 20 letters, not 'jo'
+Stay { guest = 'joe', first = 5, last = 2 } # Error: Stay breaks the rule 'ends after it starts'
+```
+
+Give a type methods with `extend`, before the first record of it is made. Functions with declared arguments work at any time, and are the usual way:
+
+```madi
+Money := type { cents : Integer }
+Money.extend {
+    .'+' := { other : Money | Money { cents = .cents + other.cents } }
+    .toString := { | '$' ++ (.cents / 100).toString(0, 2) }
+}
+"{Money { cents = 450 } + Money { cents = 50 }}"    # => '$5.00'
+
+Circle := type { r : Number }
+Square := type { side : Number }
+area := { c : Circle | 3 * c.r * c.r }
+area += { s : Square | s.side * s.side }
+[Circle { r = 1 }, Square { side = 2 }].map(@area)  # => [3, 4]
+```
+
+For something with its own changing state and behavior, use an object. In its methods, `.name` is its own slot:
+
+```madi
+Counter := Object.with {
+    .init! := { .step | .count := 0 }       # .step as an argument is saved
+    .up! := { | .count += .step }
+}
+c := Counter.new(2)
+c.up!
+c.count                                     # => 2
+```
+
+Set lists and other values in `init!`. In `Object.with` itself they'd be shared by all.
+
+## Lists, maps and text
+
+```madi
+list := [3, 1, 2]
+list.size                                   # => 3
+list.at(-1)                                 # => 2
+list.at(9)                                  # => Nil
+list.sort { a, b | b <=> a }                # => [3, 2, 1]
+list.keep { v | v > 1 }.sum                 # => 5
+list.each { i, v | list(i) = v * 10 }       # Two arguments get the position too
+list.push!(5)                               # => [30, 10, 20, 5]
+list ++ [1]                                 # => [30, 10, 20, 5, 1]
+
+ages := Map.new([['Ann', 31]])
+ages('Bo') = 25
+ages.at('Bo')                               # => 25
+ages.at('Cy', 0)                            # => 0
+ages.has?('Cy')                             # => False
+ages.update!('Bo', 0) { n | n + 1 }
+ages.keys.map { k | "{k} {ages.at(k)}" }    # => ['Ann 31', 'Bo 26']
+ages.pairs.sort_by { [name, age] | age }    # => [['Bo', 26], ['Ann', 31]]
+by_size := ['ox', 'bee', 'ant'].group { w | w.size }    # A map of lists
+by_size.at(3)                               # => ['bee', 'ant']
+
+'a,b' % ','                                 # => ['a', 'b']
+['a', 'b'].join('-')                        # => 'a-b'
+' Tea '.trim.uc                             # => 'TEA'
+'42'.toInteger + 1                          # => 43
+'x'.toInteger                               # => Nil
+'2.5'.toNumber                              # => 2.5
+3.14159.toString(0, 2)                      # => '3.14'
+'7'.justifyRight(3)                         # => '  7'
+0ca == 'a'                                  # => False
+```
+
+- **For all of these:** `map`, `keep`, `reject`, `find`, `any?`, `all?`, `has?`, `count`, `reduce(start) { a, v | ... }`, `sum`, `max`, `min`, `max_by`, `min_by`, `sort`, `sort_by`, `group`, `unique`.
+- **Lists and strings:** `size`, `at`, `first`, `last`, `first(n)`, `slice(start, length)`, `position(value)`, `reverse`, `limit(n)`, `offset(n)`. Lists also have `push!`, `pop!`, `shift!`, `insert!(at, v)`, `remove!(at)`, `flatten`, `zip`, `chunk`.
+- **Maps:** `at`, `set!`, `has?`, `remove!`, `update!`, `keys`, `values`, `pairs`, `size`, and `each`, `map`, `keep` with `{ key, value | ... }`. `Set.new([1, 2])` has `add!`, `remove!` and `has?`.
+- **Strings:** `words`, `lines`, `replace(from, to)`, `find(text)`, `before(text)`, `after(text)`, `startsWith`, `endsWith`, `uc`, `lc`, `cap`, `justifyLeft(n)`.
+- **Characters:** `text.at(0)` and `text.each { c | ... }` give characters, not strings. Write one as `0ca`, compare with that, and use `c.toString` for a string.
+- **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
+- **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`.
+- **Outside:** `args.at(0)` for the first argument, `readLine`, which gives `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
+
+The time in seconds is `clock()` after `clock := VirtualMachine._retrieve('seconds since epoch')`.
+
+What isn't there is `Nil`, as with `at`, `find`, and `max` of an empty list. `toInteger` and `toNumber` give `Nil` for text that's no number, and `Integer.read` and `Number.read` raise an error.
+
+`writeLine(list)` prints the items with spaces. To see what something is, print `value.toCode`.
+
+## Errors
+
+`rescue` comes first in a function, and catches what goes wrong after it in there. What it gives is what the function gives:
+
+```madi
+half := { n : Integer |
+    rescue { e | 'Sorry: ' ++ e.message }
+    if(n % 2 != 0) { raise("{n} is odd") }
+    n // 2
+}
+half(10)                                    # => 5
+half(5)                                     # => 'Sorry: 5 is odd'
+
+# For only one kind of error
+NotFound := Error.with { }
+price_of := { name |
+    rescue { e : NotFound | 0 }
+    name == 'tea' ? 4 ! { raise(NotFound.new(name)) }
+}
+price_of('milk')                            # => 0
+```
+
+To catch errors in the middle of something, put that part in a function of its own, or in `once { rescue { e | ... }; ... }`.
+
+## Doing more than one thing at once
+
+A `~` in place of the dot, or in front of a name, starts a call without waiting for it. The name you give it is the value, and whatever reads it waits:
+
+```madi
+load := { name | VirtualMachine.sleep(10.ms); 'hot ' ++ name }
+tea := ~load('tea')
+cake := ~load('cake')
+"{tea} and {cake}"                          # => 'hot tea and hot cake'
+race(~load('tea'), ~load('cake')).size > 0  # => True
+within(1.s, ~load('tea'))                   # => 'hot tea'
+within(1.ms, ~load('tea'))                  # Error: Took longer than 1ms
+```
+
+`race` gives the first one that's done and cancels the others, and `within` gives up after a while. Lengths of time are `200.ms`, `3.s`, `5.min`, `1.h` and `2.d`.
+
+There's no `await`. A function waits for everything that it started before it ends. An error comes up where the value is read. To handle it for each call, put the `rescue` in the function that's started.
+
+## A whole program
+
+```madi teas.madi
+# Reads orders such as "chai 2", and prints what they cost
+Count := Integer.from(1)
+Order := type { tea : String, count : Count }
+Prices := Map.new([['green', 4], ['chai', 5.5]])
+
+read_order := { line : String -> Order |
+    parts := line.words
+    if(parts.size != 2) { raise("Cannot read '{line}'") }
+    if(!Prices.has?(parts.at(0))) { raise("There is no {parts.at(0)}") }
+    Order { tea = parts.at(0), count = Integer.read(parts.at(1)) }
+}
+cost := { o : Order -> Number | Prices.at(o.tea) * o.count }
+
+orders := []
+['chai 2', 'green 1', 'milk 3', 'chai x'].each { line |
+    rescue { e | writeLine('Skipped: ', e.message) }
+    orders.push!(read_order(line))
+}
+
+orders.sort_by(@cost).each { o |
+    writeLine(o.tea.justifyLeft(8), cost(o).toString(6, 2))
+}
+writeLine('Total: $', orders.sum(@cost))
+```
+
+```console
+$ madi check teas.madi
+No mistakes found in 1 file
+$ madi teas.madi
+Skipped: There is no milk
+Skipped: 'x' is not a whole number
+green     4.00
+chai     11.00
+Total: $15.0
+```
+
+## Programs you can record and replay
+
+A program with `on` is made of clicks. `madi record` saves them with the code, and `madi replay` does the same again, also with changed code. Use it for anything that someone interacts with:
+
+```madi shop.madi
+Order := action { tea : String, count : Integer = 1 }
+stock := 3
+total := 0
+
+on(Order) { o |
+    stock -= o.count
+    total += o.count * 4
+    writeLine("{o.count} {o.tea}, {stock} left")
+}
+on('refund') { total = 0; writeLine('Refunded') }
+
+never('sold more than there is') { stock < 0 }
+```
+
+On the command line a click is a line of input: the name, `name=text` for `on('name') { text | ... }`, or an action with its fields in JSON. A click that breaks a rule is refused and undone:
+
+```console
+$ printf 'Order {"tea": "chai", "count": 2}\nOrder {"tea": "green", "count": 2}\nrefund\n' | madi record shop.madi 2>&1 | grep -v Recording
+2 chai, 1 left
+Refused Order {"tea": "green", "count": 2}: sold more than there is
+Refunded
+Saved shop.gibo
+$ madi replay --rules stop shop.gibo shop.madi
+2 chai, 1 left
+Refunded
+```
+
+- `always(name) { ... }` has to be `True` after every click, `never(name) { ... }` has to be `False`, and `eventually(name) { ... }` has to be `True` at some point. Name `always` and `never` after what went wrong.
+- `madi replay --rules stop` ends with exit status 1 if a rule breaks, so a recording is a test. Without it, broken rules are only marked.
+- These programs only have `on`, `every(3.s) { ... }`, `now`, `random(limit)`, `sleep`, `write`, `writeLine`, the rules, and the basics. They can't use files, `args` or `Web`. With `madi record --web example.com`, they have `fetch(address)`.
+- `madi guide record-and-replay` has more, such as asking a recording what would have happened.
+
+## What isn't there
+
+No default arguments, `super`, `finally`, `switch`, regular expressions, sets or maps in brackets, `[a, b] := list`, packages or interactive prompt. Use cases, a second function, `rescue`, cases with values, `find` and `%`, `Map.new`, and `.at`.

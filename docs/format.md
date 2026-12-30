@@ -7,7 +7,7 @@ lk format shop.lk             # changes the file, and prints its name if that di
 lk format --check shop.lk     # only prints the names of files that aren't in this style
 ```
 
-```link
+```
 if (total>budget){
   writeLine( 'Over by ',total-budget )
 }
@@ -15,7 +15,7 @@ if (total>budget){
 
 becomes
 
-```link
+```
 if(total > budget) {
     writeLine('Over by ', total - budget)
 }

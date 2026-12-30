@@ -37,6 +37,7 @@ The command line is:
 lk [-l folder]... program.lk [arguments...]
 lk [-l folder]... record program.lk
 lk [-l folder]... replay recording.gibo [program.lk]
+lk [-l folder]... guide [topic [section]]
 ```
 
 | Part | Meaning |
@@ -45,7 +46,20 @@ lk [-l folder]... replay recording.gibo [program.lk]
 | `arguments` | What comes after the program, as a list of strings in `args` |
 | `record`, `replay` | See [Record and replay](record-and-replay.md). To run a file with one of these names, use `./record` |
 
+`lk guide` prints this documentation, for the version that's installed. `lk guide library Map` is one section, and `lk guide sort_by` finds a word.
+
 There's no interactive prompt yet. An error that nothing rescues stops the program with exit status 1, and prints the file, the line and the message.
+
+## Write programs with AI
+
+AI models haven't seen Link before. It's called Madi now, and so is the skill. [`skills/madi/SKILL.md`](../skills/madi/SKILL.md) teaches them what they need, and is a skill for Claude Code and other tools that read those. To use it in all of your projects:
+
+```sh
+mkdir -p ~/.claude/skills
+cp -r skills/madi ~/.claude/skills/
+```
+
+With other tools, tell the model to run `lk guide skill` first, which prints the same.
 
 ## A short tour
 

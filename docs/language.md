@@ -169,13 +169,13 @@ list                # => [9, 1, 2]
 `.>` is a dot for everything before it, which saves parentheses around a longer expression:
 
 ```link
-1 + 2 .toString                     # Error, since that's 1 + '2'
+1 + 2 .toString                     # Error: No case of += takes these arguments
 1 + 2 .>toString                    # => '3'
 text := 1 + 2 .>toString
 text                                # => '3'
 ```
 
-It takes operators and calls, but not `:=` and `=`, so a name gets the end result.
+Without the `>`, that's `1 + '2'`. It takes operators and calls, but not `:=` and `=`, so a name gets the end result.
 
 A dot with nothing in front calls a method on the current object, `SELF`. So `.name` is the same as `SELF.name`.
 
@@ -501,9 +501,9 @@ A function waits for everything that it started before it ends. So nothing goes 
 ```link
 print_all := { names |
     names.each { name | ~load(name) }
-    'done'
+    'done'                          # Given once both are loaded
 }
-print_all(['tea', 'cake'])          # => 'done', after both are
+print_all(['tea', 'cake'])          # => 'done'
 ```
 
 - An error comes up where the value is read, and can be [rescued](#errors) there. If nobody reads it, it comes up at the end of the function that started the call.
@@ -569,7 +569,7 @@ What an object has is called a slot, and holds either a value or a function. `=`
 Shared := Object.with { .count := 0 }
 one := Shared.new
 one.count = 5       # Error: Cannot assign to undefined slot count
-one.count += 5      # The same error
+one.count += 5      # Error: Cannot assign to undefined slot count
 ```
 
 Set values that belong to each object in `init!`. This matters even more for lists, since `push!` and others do reach the one of the parent and change it for everyone:

@@ -77,7 +77,7 @@ A `Number` is either an `Integer`, which is exact up to 64 bits, or a `Float`. M
 | `to(until, step)` | A [Range](#range) with steps |
 | `succ` | One more |
 | `between?(min, max)` | Includes both ends |
-| `integer?`, `finite?`, `inf?` | |
+| `integer?`, `finite?`, `inf?` | Whether it's a whole number, one with an end, or infinite, such as what `'inf'.toNumber` gives |
 | `toString([width, decimals])` | With arguments, at least that wide and rounded to that many decimals |
 | `with_commas([decimals])` | Text such as `'1,234.50'` |
 | `toNumber`, `toBoolean` | 0 counts as false |
@@ -147,7 +147,7 @@ A string is a [Sequence](#sequence) of characters, and can change.
 | `justifyLeft(width)`, `justifyRight(width)`, `justifyCenter(width)` | Fills up with spaces |
 | `set!(position, character)` | Changes one character |
 | `set!(start, end, text)` | Replaces from the start up to, but not including, the end |
-| `toInteger`, `toNumber` | The number, or `Nil` if it isn't one |
+| `toInteger`, `toNumber` | The number, or `Nil` if it isn't one. A whole number that doesn't fit in 64 bits is an error |
 | `toCharacterSet` | |
 | `<=>`, `<` and the others | Compare |
 
@@ -483,7 +483,7 @@ A length of time. Any number makes one:
 
 ## Time
 
-A moment. Neither `Time` nor `Date` looks at a clock, so a replay gets the same ones. In a [recorded program](record-and-replay.md#words-in-a-recorded-program), use `Time.at(now)`, and `Time.at(now).date` for today.
+A moment. Neither `Time` nor `Date` looks at a clock, so a replay gets the same ones. In a [recorded program](record-and-replay.md#words-in-a-recorded-program), use `Time.at(now)`, and `Time.at(now).date` for today. In others, the clock is in [VirtualMachine](#virtualmachine).
 
 ```link
 start := Time.at(1798513656)

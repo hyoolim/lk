@@ -6,7 +6,7 @@
 lk check shop.lk             # one program, or more of them
 ```
 
-```link
+```
 # shop.lk
 total := 0
 price := { n : Number | n * 2 }
@@ -50,7 +50,7 @@ Almost all of these are errors that running the program would give, in code that
 
 It follows values through variables, functions and conditions as far as they're certain. It knows what most methods of the library give. A declared type tells it more, and so does one for what a function gives:
 
-```link
+```
 Bee := type { x : Number, y : Number }
 show := { b : Bee | writeLine(b.yy) }     # Found, since b is a Bee
 show := { b | writeLine(b.yy) }           # Only found if nothing at all has the name yy
@@ -83,7 +83,7 @@ A condition from [`where`](types.md#any-condition-with-where) or [`always`](type
 
 ```link
 Username := String.where('3 to 20 letters') { s | s.size.between?(3, 20) }
-name : Username := 'jo'     # name must be a String with 3 to 20 letters, not 'jo'
+name : Username := 'jo'     # Error: name must be a String with 3 to 20 letters, not 'jo'
 ```
 
 That's the only code of a program that `lk check` runs. It can't reach files or the web, and stops if it takes too long. Nothing is reported if the condition:

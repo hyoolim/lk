@@ -1,0 +1,89 @@
+# Prints the documentation, which is about the version that's installed. This is lk guide
+Guide := Object.with { }
+Guide.extend {
+    here := RESOURCE.before('Guide.lk')
+
+    # Next to the library when it's installed, and one folder up in the repository
+    root := [here, here ++ '../'].find { path | File.new(path ++ 'docs').exists? }
+
+    # With the lines up to the next heading
+    Section := type { topic : String, level : Integer, title : String, lines : List }
+    show := { s : Section | s.lines.join(Newline).trim }
+    same? := { a, b | a.lc == b.lc }
+
+    # The level of a heading, or 0
+    level_of := { line |
+        sharps := line.before(' ')
+        line.has?(' ') && sharps.size > 0 && (sharps.all? { c | c == 0c# }) ? sharps.size ! 0
+    }
+    read_sections := { topic |
+        found := []
+        example? := False
+        Replay.read_file(paths().at(topic)).lines.each { line |
+            if(line.startsWith('```')) { example? = !example? }
+            level := example? ? 0 ! level_of(line)
+            if(level > 0) { found.push!(Section { topic = topic, level = level, title = line.after(' '), lines = [] }) }
+            if(found.size > 0) { found.last.lines.push!(line) }
+        }
+        found
+    }
+
+    # Every topic with its file
+    paths := { |
+        found := Map.new
+        if(root.nil?) { Replay.stop('The documentation is not installed') }
+        found.set!('skill', root ++ 'skills/madi/SKILL.md')
+        Directory.new(root ++ 'docs').filesWithExtension('.md').sort_by { f | f.name } .each { file |
+            if(file.name != 'README.md') { found.set!(file.name.before('.md'), file.path) }
+        }
+        found
+    }
+
+    # A section with the smaller ones in it. An exact title wins over a part of one
+    find_section := { sections, title |
+        at := sections.position { s | same?(s.title, title) } ||| (sections.position { s | s.title.lc.has?(title.lc) })
+        at.nil? ? Nil ! {
+            rest := sections.offset(at + 1)
+            size := rest.position { s | s.level <= sections.at(at).level } ||| rest.size
+            sections.slice(at, size + 1).map { s | show(s) } .join("\n\n")
+        }
+    }
+
+    # The lines with a word, under the section that they're in
+    .search := { word |
+        found := []
+        paths().keys.each { topic |
+            read_sections(topic).each { s |
+                lines := s.lines.keep { line | line.lc.has?(word.lc) }
+                if(lines.size > 0) {
+                    found.push!("lk guide {topic} '{s.title}'")
+                    lines.first(3).each { line | found.push!('    ' ++ line.trim) }
+                }
+            }
+        }
+        found
+    }
+    .topics := { |
+        paths().keys.map { topic |
+            topic.justifyLeft(20) ++ (topic == 'skill' ? 'How to write programs, in short. Start here' ! read_sections(topic).at(0).title)
+        }
+    }
+    .command := { args |
+        words := args.offset(1).join(' ')
+        if(args.size == 0) {
+            writeLine(.topics.join(Newline))
+            writeLine("\nlk guide library          prints a topic\nlk guide library Map      prints a section of it\nlk guide sort_by          finds a word in all of them")
+        } else if(!paths().has?(args.at(0))) {
+            found := .search(args.join(' '))
+            if(found.size == 0) { Replay.stop("Nothing has '{args.join(' ')}' in it. The topics are {paths().keys.join(', ')}") }
+            writeLine(found.join(Newline))
+        } else if(args.size == 1) {
+            write(Replay.read_file(paths().at(args.at(0))))
+        } else {
+            sections := read_sections(args.at(0))
+            section := find_section(sections, words)
+            if(section.nil?) { Replay.stop("{args.at(0)} has no '{words}'. It has: {sections.map { s | s.title } .join(', ')}") }
+            writeLine(section)
+        }
+    }
+}

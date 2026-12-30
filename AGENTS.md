@@ -8,3 +8,6 @@ Core stdlib is in `stdlib/`, loaded at runtime via `-l stdlib`. `stdlib/Init.lk`
 
 - For writing code: @.ai/code.md
 - For building and testing: @.ai/build.md
+- For writing programs in Link: `skills/madi/SKILL.md`. Read it before writing any `.lk` file
+
+**Keep the skill up to date.** It teaches AI models to write Link, and only has what's on `main`. When you change the language, the library or a command, update `skills/madi/SKILL.md` and `docs/` in the same commit. The skill has to stay short, so put in what most programs need or what models get wrong, and leave the rest to `docs/`, which `lk guide` prints. If a slip from another language gives a confusing error, make the error better too.

@@ -52,8 +52,7 @@ Tester.new('Boolean').do {
     }
     last := { v | v > 0 && v }
     .test('in a function', [failed { last(0) }, failed { last(0) }, failed { last(3) }], [False, False, "What's after && must be True or False, not 3"])
-    Box := Object.with { .toBoolean := { | ran.push!('box'); True } }
-    .test('toBoolean says nothing', [failed { Box.new && True } != True, ran.has?('box')], [True, False])
+    .test('no toBoolean', failed { 5.toBoolean }, 'Cannot find slot named toBoolean')
 
     # An object can have its own, which gets both sides like any method
     Query := Object.with { .init! := { .text | }; .'&&' := { other | Query.new(.text ++ ' and ' ++ other.text) } }

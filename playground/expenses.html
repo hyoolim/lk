@@ -64,7 +64,7 @@ const $=id=>document.getElementById(id),KEY='link-expenses-1',now=()=>(Date.now(
 @@WARNINGS@@
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
 const PROGRAM=new DOMParser().parseFromString($('program').textContent,'text/html').documentElement.textContent;
-const recording=(code,steps)=>`gibo 9\nprogram expenses.madi\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
+const recording=(code,steps)=>`gibo 10\nprogram expenses.madi\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
 const zone=()=>`zone=${-new Date().getTimezoneOffset()*60}`;
 
 // Example expenses for the last six months, as if someone had saved them
@@ -166,7 +166,7 @@ const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>
 // Gives how many lines of newer code there are, and those lines with the recording after them. Madi
 // needs the code that the steps were made with too, to know which formerly they still have to follow
 // Some only differ in how old recordings read them, so the same code in a new one stays
-const is_new=text=>text.startsWith('gibo 9\n')&&codeOf(text).trimEnd()===PROGRAM.trimEnd();
+const is_new=text=>text.startsWith('gibo 10\n')&&codeOf(text).trimEnd()===PROGRAM.trimEnd();
 const renew=text=>!is_new(text)&&EARLIER.includes(hash(codeOf(text)))?[PROGRAM.trimEnd().split('\n').length,PROGRAM.trimEnd()+'\n'+text]:['',text];
 const open=async(text,is_example)=>{const [lines,newer]=renew(text);let e=await send('open',lines,newer);if(e&&lines)e=await send('open','',text);if(e)say(e,1);else{example_only=is_example;bar()}return e};
 let sure=null;

@@ -155,10 +155,10 @@ replay 'renew' 'done	same' edited
 [ "$(grep -c '^do . Buy {"what":"latte"}' old.gibo)" = 2 ] || { echo 'FAILED: the clicks are not actions'; cat old.gibo; exit 1; }
 
 # Newer code with an older recording is new already, and other code of that time runs both sides of &&
-sed 's/^gibo 9/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 10/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 replay 'renew' 'done	same' edited
 grep -q ' && ' old.gibo && ! grep -q '&&\*' old.gibo code.madi || { echo 'FAILED: newer code was changed like old code'; exit 1; }
-sed 's/^gibo 9/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 10/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 replay '' 'done	same'
 grep -q ' &&\* ' code.madi || { echo 'FAILED: old code runs one side of &&'; exit 1; }
 

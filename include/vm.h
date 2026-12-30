@@ -108,7 +108,7 @@ struct madi_vm {
     madi_str_t *str_on_define;
     madi_str_t *str_at;
     madi_str_t *str_is_nil;
-    madi_str_t *str_to_boolean;
+    madi_str_t *str_to_boolean; // What && asks in old recordings, which called it toBoolean
     madi_str_t *str_file_separator;
     madi_str_t *str_type;
 

@@ -667,6 +667,32 @@ OldCode.extend {
         replace(code, changes)
     }
 
+    # Up to a gibo 9 every object had toBoolean, which && asked. It's only
+    # there for older recordings now, with a name that nobody else uses
+    .hide_to_boolean := { code : String -> String |
+        rescue { | code }
+        if(!code.has?('toBoolean')) { return(code) }
+        reader := .reader(code, True)
+        changes := []
+        in_text := []
+        after_dot? := False
+        loop {
+            if(reader.at >= code.size) { break }
+            from := reader.at
+            kind := reader.next
+            if(kind.nil?) { break }
+            text := code.at(from, reader.at - from)
+            if(text == 'toBoolean' || after_dot? && text == "'toBoolean'") { changes.push!([from, reader.at, '_to_boolean']) }
+            if(kind == 'open' || kind == 'text') { in_text.push!(kind == 'text') }
+            if(kind == 'close') {
+                if(in_text.size == 0) { break }
+                if(!(in_text.last && reader.go_to_value!)) { in_text.pop! }
+            }
+            if(kind != 'space') { after_dot? = text == '.' }
+        }
+        replace(code, changes)
+    }
+
     # Puts texts in place of parts of the code, as [from, to, text]
     replace := { code, changes |
         parts := []

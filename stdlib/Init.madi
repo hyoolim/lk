@@ -8,7 +8,7 @@ Global.Range := Object.with { }
 Boolean.extend {
 
     # Always returns itself.
-    .toBoolean := { | SELF }
+    ._to_boolean := { | SELF }
 
     # Returns true or false.
     .toCode := { | .toString }
@@ -496,7 +496,7 @@ Sequence.extend {
     }
 
     # Returns true if there are any items in the list, false otherwise.
-    .toBoolean := { -> Boolean | .size != 0 }
+    ._to_boolean := { -> Boolean | .size != 0 }
 
     # Inserts the value argument before the first item in the list.
     .unshift! := { value | .insert!(0, @value); SELF }
@@ -570,7 +570,7 @@ List.extend {
 Map.extend {
 
     # Returns true if there are any items in the map, false otherwise.
-    .toBoolean := { -> Boolean | .size != 0 }
+    ._to_boolean := { -> Boolean | .size != 0 }
     .toCode := { -> String | 'Map.new(' ++ .pairs.toCode ++ ')' }
     .toString := { -> String | .toCode }
 }
@@ -578,7 +578,7 @@ Map.extend {
 # N (nil) < Boolean
 Nil.extend {
     .nil? := True
-    .toBoolean := False
+    ._to_boolean := False
     .toCode := { | .toString }
     .toString := 'Nil'
     .clone := { | SELF }
@@ -621,7 +621,7 @@ Number.extend {
         if(number.nil?) { raise("'" ++ text ++ "' is not a number") }
         number
     }
-    .toBoolean := { -> Boolean | SELF != 0 }
+    ._to_boolean := { -> Boolean | SELF != 0 }
     .toCode := { -> String | .toString }
     .toNumber := { -> Number | SELF }
     .also(Comparable)
@@ -674,7 +674,7 @@ Object.extend {
     .'|||*' := { other | SELF ||| other }
     .'-' += { other | .clone() -= other }
     .to := { to -> Range | Range.new(SELF, to) }
-    .toBoolean := True
+    ._to_boolean := True
     .toCode := { -> String | '<<' ++ .toString ++ '>>' }
     .toString := { -> String | ._CLASS ++ '#' ++ ._id.toString }
 }
@@ -753,7 +753,7 @@ Set.extend {
     .size := { -> Integer | ._items.size }
     .each := { block | ._items.keys.each(block) }
     .toList := { -> List | ._items.keys }
-    .toBoolean := { -> Boolean | .size != 0 }
+    ._to_boolean := { -> Boolean | .size != 0 }
     .toCode := { -> String | 'Set.new(' ++ .toList.toCode ++ ')' }
     .toString := { -> String | .toCode }
     .also(Enumerable)

@@ -314,7 +314,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_global_set(".str.nil?",
                     MADI_OBJ(self->str_is_nil = madi_str_share_name(madi_str_new_from_cstr(self, "nil?"))));
     madi_global_set(".str.to boolean",
-                    MADI_OBJ(self->str_to_boolean = madi_str_share_name(madi_str_new_from_cstr(self, "toBoolean"))));
+                    MADI_OBJ(self->str_to_boolean = madi_str_share_name(madi_str_new_from_cstr(self, "_to_boolean"))));
     madi_global_set(".str.at", MADI_OBJ(self->str_at = madi_str_share_name(madi_str_new_from_cstr(self, "at"))));
     madi_global_set(".str.slash",
                     MADI_OBJ(self->str_file_separator = madi_str_share_name(madi_str_new_from_cstr(self, "/"))));
@@ -2919,7 +2919,8 @@ static madi_scope_t *do_logic(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *m
         if (top != vm->t_true && top != vm->t_false)
             madi_vm_raise_cstr(vm,
                                "%s must give True or False, not %s",
-                               msg->name_kind == MADI_NAME_KIND_NIL_OR ? vm->str_is_nil : vm->str_to_boolean,
+                               msg->name_kind == MADI_NAME_KIND_NIL_OR ? vm->str_is_nil
+                                                                       : madi_str_new_from_cstr(vm, "toBoolean"),
                                madi_check_describe(top));
 
         decision = decide_by(msg->name_kind, (top == vm->t_true) != (msg->name_kind == MADI_NAME_KIND_NIL_OR));

@@ -35,7 +35,6 @@ Everything has these.
 | `in?(list)` | Whether it's in the list |
 | `nil?` | `True` only for `Nil` |
 | `to(other)` | A [Range](#range) |
-| `toBoolean` | `False` for `Nil`, `0`, and empty strings, lists and maps, and `True` for anything else |
 | `toString`, `toCode` | Text to show, and text that looks like code |
 | `_CLASS` | The name of its type |
 | `_id` | A number for this object, counted from 1 in the order they're asked for. Integers and characters get copied, so the same one can have different ids |
@@ -44,7 +43,7 @@ Everything has these.
 
 ## Boolean and Nil
 
-`True`, `False` and `Nil`. They have `not?`, `toBoolean` and `toString`. `Nil` doesn't have `not?`.
+`True`, `False` and `Nil`. They have `not?` and `toString`. `Nil` doesn't have `not?`.
 
 `value ||| other` gives `other` if the value is `Nil`.
 
@@ -81,7 +80,6 @@ A `Number` is either an `Integer`, which is exact up to 64 bits, or a `Float`. M
 | `integer?`, `finite?`, `inf?` | Whether it's a whole number, one with an end, or infinite, such as what `'inf'.toNumber` gives |
 | `toString([width, decimals])` | With arguments, at least that wide and rounded to that many decimals |
 | `with_commas([decimals])` | Text such as `'1,234.50'` |
-| `toNumber`, `toBoolean` | `toBoolean` is `False` for 0 |
 | `Integer.read(text)`, `Number.read(text)` | Reads a number, or raises an error |
 
 An `Integer` that doesn't fit in 64 bits is an error, and so is dividing by zero. `Float.infinity` is the largest number there is. Positions and counts have to be `Integer`s, so use `//` to work them out.

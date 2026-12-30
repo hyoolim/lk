@@ -197,7 +197,7 @@ class Outcome:
 def replay_other(case, program):
     steps, budget = case.steps, [MAX_STEPS]
     web = Saved(steps, True) if case.has_web else None
-    s, recorded, done = None, case.program, []
+    s, recorded, done, before = None, case.program, [], []
 
     # The program sees the steps as they are now
     def past(session, change):
@@ -220,8 +220,10 @@ def replay_other(case, program):
                 s.__init__(case.seed, step.time, Code(program), web, budget, case.draws, past)
                 done.append(Entry(step))
             else:
+                s.asks = []
                 s.wait(step.time)
                 now = s.carry(step, recorded)
+                before, s.asks = s.asks, []
                 if now and not s.knows(now):
                     problem = 'nothing listens'
                 elif now is None or step.kind == 'code' or step.refused and Outcome(case, everything).is_refused(i):
@@ -230,6 +232,10 @@ def replay_other(case, program):
                 else:
                     done.append(Entry(replace(now, made_with=program)))
                     s.step(now)
+
+            # What this program asked for, which can be something else than when it was recorded
+            if not problem:
+                done[-1] = replace(done[-1], step=replace(done[-1].step, asks=tuple(before + s.asks)))
         except LinkError:
             problem = 'an error'
 

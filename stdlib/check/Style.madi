@@ -1,89 +1,9 @@
 # Names that end with ? and !, and what a file says that it needs. These look
 # at a program once everything about it is known. It's a part of Check.madi.
-
-# The other way around: what's always True or False needs a ?
-always_answers? := { values |
-    values.size > 0 && (values.all? { v |
-        code := v.at(0)
-        if(code.nil?) {
-            False
-        } else if(code.kind == 'function') {
-            gives_answer?(code)
-        } else {
-            answer?(type_of(code, v.at(1)))
-        }
-    })
-}
-answer? := { type | type.nil? ? False ! { type.kind == 'a' && type.of.same_object?(Boolean) } }
-gives_answer? := { code |
-    if(!code.gives.nil?) { return(answer?(declared_result(code))) }
-    if(code.body.size == 0 || (code.body.any? { c | can_leave?(c) })) { return(False) }
-    exits := []
-    add_exits(code.body.last, code.place, exits)
-    add_returns(code.body, code.place, exits)
-    exits.size > 0 && (exits.all? { x | answer?(type_of(x.at(0), x.at(1))) }) && (exits.any? { x | does?(x.at(0), x.at(1), []) } .not?)
-}
-
-# Whether what a function ends with does something and only happens to
-# give a value: an assignment, or a call of a function that ends with
-# one
-does? := { value, place, seen |
-    if(value.name == '=') { return(True) }
-    if(value.kind != 'bare') { return(False) }
-    f := find(place, value.name)
-    if(f.kind != 'def') { return(False) }
-    f.def.values.any? { v |
-        code := v.at(0)
-        if(code.nil?) {
-            False
-        } else if(code.kind != 'function') {
-            False
-        } else if(code.body.size == 0 || (seen.any? { c | c.same_object?(code) })) {
-            False
-        } else {
-            exits := []
-            add_exits(code.body.last, code.place, exits)
-            exits.any? { x | does?(x.at(0), x.at(1), seen ++ [code]) }
-        }
-    }
-}
-leaving := set_of(['leave', 'rescue', 'redo', 'retry'])
-can_leave? := { c |
-    if(c.kind == 'function') { return(c._retrieve('called').nil? && (c.body.any? { v | can_leave?(v) })) }
-    if(c.kind == 'bare') { if(leaving.has?(c.name)) { return(True) } }
-    if(!c.on.nil?) { if(can_leave?(c.on)) { return(True) } }
-    c.args.nil? ? False ! { c.args.any? { v | can_leave?(v) } }
-}
-
-# Each value that a function can end with. An error doesn't give one
-add_exits := { value, place, exits |
-    if(value.kind == 'bare' && (value.name == 'return' || (value.name == 'raise'))) { return(Nil) }
-    sides := sides_of(value, place)
-    sides.each { s |
-        if(s.kind != 'function') {
-            add_exits(s, place, exits)
-        } else if(s.body.size == 0) {
-            exits.push!([Nothing.new(s.line), s.place])
-        } else {
-            add_exits(s.body.last, s.place, exits)
-        }
-    }
-    if(sides.size == 0) { exits.push!([value, place]) }
-}
-add_returns := { list, place, exits |
-    list.each { v |
-        if(v.kind == 'function') {
-            if(v._retrieve('called').nil?) { add_returns(v.body, v.place, exits) }
-        } else {
-            if(!v.on.nil?) { add_returns([v.on], place, exits) }
-            if(!v.args.nil?) { add_returns(v.args, place, exits) }
-            if(v.kind == 'bare' && (v.name == 'return')) {
-                has_value? := v.args.nil? ? False ! { v.args.size == 1 }
-                if(has_value?) { add_exits(v.args.at(0), place, exits) } else { exits.push!([Nothing.new(v.line), place]) }
-            }
-        }
-    }
-}
+#
+# Each check gets the program and gives a list of mistakes. It only asks what's
+# known, and changes nothing. So none of them has to know about another, and
+# they can run in any order.
 
 # A big first letter is for types and constants
 needs_question? := { name | name?(name) && (!name.at(0).between?(0cA, 0cZ)) && (!['?', '!'].has?(name.at(-1).toString)) }
@@ -91,38 +11,27 @@ better_name := { name |
     short := name.startsWith('is_') && (name.size > 4) ? { name.offset(3) } ! name
     short ++ '?'
 }
-report_name := { name, line, at |
-    program.file = at
-    report(line, name ++ ' is always True or False, so its name has to end with ?, as in ' ++ better_name(name))
-}
-check_names := { places |
+
+# What's always True or False needs a ? at the end of its name
+without_question := { program |
+    found := []
+    add := { name, file, line |
+        found.push!(Mistake.new(file, line, name ++ ' is always True or False, so its name has to end with ?, as in ' ++ better_name(name)))
+    }
+    places := program.own_places
     places.each { p |
-        if(p.more.nil? && p.shape?.not?) {
+        if(p.more.nil? && !p.shape?) {
             p.defs.each { n, d |
-                if(d.place.same_object?(p) && (needs_question?(n))) {
-                    has_answer? := if(!d.type.nil?) {
-                        type := type_of(d.type, d.param? ? { p.parent } ! { p })
-                        type.nil? ? False ! { answer?(instance_of(type)) }
-                    } else {
-                        !d.dirty? && (always_answers?(d.values))
-                    }
-                    if(has_answer?) { report_name(n, d.line, p.file) }
-                }
+                if(d.place.same_object?(p) && needs_question?(n) && always_boolean?(d, p)) { add(n, p.file, d.line) }
             }
         }
     }
-    program.methods.each { m |
-        name := m.at(0)
-        if(needs_question?(name) && (places.any? { p | p.same_object?(m.at(1)) })) {
-            has_answer? := if(!m.at(3).nil?) {
-                type := type_of(m.at(3), m.at(1))
-                type.nil? ? False ! { answer?(instance_of(type)) }
-            } else {
-                always_answers?(program.slot_values.at(name))
-            }
-            if(has_answer?) { report_name(name, m.at(2), m.at(4)) }
+    program.methods.each { [name, place, line, type_code, file] |
+        if(needs_question?(name) && places.any? { p | p.same_object?(place) }) {
+            if(slot_always_boolean?(name, type_code, place)) { add(name, file, line) }
         }
     }
+    found
 }
 
 # What in a method changes its own object, or Nil. Only looks into
@@ -165,65 +74,65 @@ change_in := { c |
 }
 changing? := { name | name.size > 1 && (name.at(-1) == 0c!) && (name?(name)) }
 
-# One like += or ++=
-step? := { name | name.size > 1 && (name.at(-1) == 0c=) && (name?(name).not?) && (compares.has?(name).not?) && (name != ':=') }
-
 # What a method gives can be new, but a field is part of the object
 field? := { name |
     values := (program.slots.at(name) ||| []).map { v | v.at(0) } .keep { v | v.nil?.not? }
     values.size > 0 && (values.all? { v | v.kind != 'function' })
 }
-check_quiet_methods := { |
-    program.quiet_methods.each { [name, code, at] |
+# A method that changes its object needs a ! at the end of its name
+without_bang := { program |
+    found := []
+    program.quiet_methods.each { [name, code, file] |
         c := find_change(code.body)
         if(!c.nil?) {
-            program.file = at
-            report(c.line, name.at(-1) == 0c? ? { name ++ ' changes its object, which it cannot do with a ? at the end of its name' } ! {
+            found.push!(Mistake.new(file, c.line, name.at(-1) == 0c? ? { name ++ ' changes its object, which it cannot do with a ? at the end of its name' } ! {
                 name ++ ' changes its object, so its name has to end with !, as in ' ++ name ++ '!'
-            })
+            }))
         }
     }
+    found
 }
 
-# Whether a file asks for all that it uses, and for nothing else.
-# Says the whole line, so that it can be copied
-check_needs := { at, place |
-    if(place.needs.nil?) { return(Nil) }
-    program.file = at
-    unknown := place.needs.reject { n | in_basics?(n) || (built_in?(n, False)) || (program.globals.has?(n)) }
-    unknown.each { n | report(place.needs_line, 'There is no ' ++ n ++ ' to ask for' ++ similar(n, names_in(program.world))) }
+# A file has to ask for all that it uses, and for nothing else. Says the
+# whole line, so that it can be copied
+wrong_needs := { program | program.own_files.map { [path, code, place] | wrong_needs_in(program, path, place) } .flatten(1) }
+wrong_needs_in := { program, path, place |
+    if(place.needs.nil?) { return([]) }
+    unknown := place.needs.reject { n | in_basics?(n) || built_in?(n, False) || program.globals.has?(n) }
+    found := unknown.map { n |
+        Mistake.new(path, place.needs_line, 'There is no ' ++ n ++ ' to ask for' ++ similar(n, names_in(program.world)))
+    }
 
     # A file that's only known when it runs could need the rest
     sure? := !place.said.any? { t | t.nil? }
-    unused := sure? ? { place.needs.reject { n | unknown.has?(n) || (place.said.any? { t | has_word?(t, n) }) } } ! []
-    missing := place.missing.keys
-    if(missing.size + unused.size == 0) { return(Nil) }
-    names := place.needs.reject { n | unused.has?(n) } ++ missing
-    missing.each { n |
-        first := place.missing.at(n)
-        program.file = first.at(0)
-        report(first.at(1), last_part(at) ++ ' uses ' ++ n ++ ' without asking for it. Start it with needs(' ++ names.join(', ') ++ ')')
+    unused := sure? ? { place.needs.reject { n | unknown.has?(n) || place.said.any? { t | has_word?(t, n) } } } ! []
+    names := place.needs.reject { n | unused.has?(n) } ++ place.missing.keys
+    place.missing.each { n, [file, line] |
+        found.push!(Mistake.new(file, line, last_part(path) ++ ' uses ' ++ n ++ ' without asking for it. Start it with needs(' ++ names.join(', ') ++ ')'))
     }
-    program.file = at
-    unused.each { n | report(place.needs_line, 'needs asks for ' ++ n ++ ', which nothing here uses') }
+    found ++ unused.map { n | Mistake.new(path, place.needs_line, 'needs asks for ' ++ n ++ ', which nothing here uses') }
 }
 
-# Some write the name of a library on a line of its own to load it,
-# which looks like it does nothing. Gives the whole line for the top
-check_loading := { at, code, place |
-    program.file = at
-    header := program.asked.at(at) ||| []
-    code.each { c |
-        if(c.kind == 'bare' && c.args.nil? && library?(c.name) && (find(place, c.name).kind == 'live')) {
-            name := c.name
-            uses := program.used.at(at) ||| []
-            report(c.line, name ++ if(header.has?(name)) {
-                ' does nothing on a line of its own, since needs loads it already'
-            } else if(uses.has?(name)) {
-                ' on a line of its own only loads it. Start the file with needs(' ++ (header ++ uses.reject { n | header.has?(n) }).join(', ') ++ ') instead'
-            } else {
-                ' on a line of its own only loads it, and nothing else here uses it'
-            })
+# Some write the name of a library on a line of its own to load it, which
+# looks like it does nothing. Gives the whole line for the top
+lone_libraries := { program |
+    found := []
+    program.own_files.each { [path, code, place] |
+        header := program.asked.at(path) ||| []
+        uses := program.used.at(path) ||| []
+        code.each { c |
+            if(c.kind == 'bare' && c.args.nil? && library?(c.name) && find(place, c.name).kind == 'live') {
+                name := c.name
+                found.push!(Mistake.new(path, c.line, name ++ if(header.has?(name)) {
+                    ' does nothing on a line of its own, since needs loads it already'
+                } else if(uses.has?(name)) {
+                    ' on a line of its own only loads it. Start the file with needs(' ++ (header ++ uses.reject { n | header.has?(n) }).join(', ') ++ ') instead'
+                } else {
+                    ' on a line of its own only loads it, and nothing else here uses it'
+                }))
+            }
         }
     }
+    found
 }
+style_checks := [@wrong_needs, @lone_libraries, @without_question, @without_bang]

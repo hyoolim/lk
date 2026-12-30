@@ -20,6 +20,10 @@ Program := Object.with {
         .globals := Map.new
         .texts := []
 
+        # Where those of the program itself start, after others that come with it
+        .first_file := 0
+        .first_place := 0
+
         # The place around all files
         .world := Place.new(Nil, Nil)
 
@@ -99,4 +103,6 @@ Program := Object.with {
         .depth := 0
         .ended? := False
     }
+    .own_files := { | .roots.offset(.first_file) }
+    .own_places := { | .all_places.offset(.first_place) }
 }

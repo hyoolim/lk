@@ -701,3 +701,100 @@ describe := { code, type |
     if(type.kind == 'record') { return(with_a(name_of(type.of))) }
     type.of.nil? ? 'Nil' ! { with_a(type.of._CLASS) }
 }
+
+# Whether a name in the place is always True or False
+always_boolean? := { d, place |
+    d.type.nil? ? { !d.dirty? && always_answers?(d.values) } ! { boolean_type?(d.type, d.param? ? { place.parent } ! place) }
+}
+slot_always_boolean? := { name, type_code, place |
+    type_code.nil? ? { always_answers?(program.slot_values.at(name)) } ! { boolean_type?(type_code, place) }
+}
+boolean_type? := { code, place |
+    type := type_of(code, place)
+    type.nil? ? False ! { answer?(instance_of(type)) }
+}
+
+# Whether each of the values is always True or False, also what a function
+# gives
+always_answers? := { values |
+    values.size > 0 && (values.all? { v |
+        code := v.at(0)
+        if(code.nil?) {
+            False
+        } else if(code.kind == 'function') {
+            gives_answer?(code)
+        } else {
+            answer?(type_of(code, v.at(1)))
+        }
+    })
+}
+answer? := { type | type.nil? ? False ! { type.kind == 'a' && type.of.same_object?(Boolean) } }
+gives_answer? := { code |
+    if(!code.gives.nil?) { return(answer?(declared_result(code))) }
+    if(code.body.size == 0 || (code.body.any? { c | can_leave?(c) })) { return(False) }
+    exits := []
+    add_exits(code.body.last, code.place, exits)
+    add_returns(code.body, code.place, exits)
+    exits.size > 0 && (exits.all? { x | answer?(type_of(x.at(0), x.at(1))) }) && (exits.any? { x | does?(x.at(0), x.at(1), []) } .not?)
+}
+
+# Whether what a function ends with does something and only happens to
+# give a value: an assignment, or a call of a function that ends with
+# one
+does? := { value, place, seen |
+    if(value.name == '=') { return(True) }
+    if(value.kind != 'bare') { return(False) }
+    f := find(place, value.name)
+    if(f.kind != 'def') { return(False) }
+    f.def.values.any? { v |
+        code := v.at(0)
+        if(code.nil?) {
+            False
+        } else if(code.kind != 'function') {
+            False
+        } else if(code.body.size == 0 || (seen.any? { c | c.same_object?(code) })) {
+            False
+        } else {
+            exits := []
+            add_exits(code.body.last, code.place, exits)
+            exits.any? { x | does?(x.at(0), x.at(1), seen ++ [code]) }
+        }
+    }
+}
+leaving := set_of(['leave', 'rescue', 'redo', 'retry'])
+can_leave? := { c |
+    if(c.kind == 'function') { return(c._retrieve('called').nil? && (c.body.any? { v | can_leave?(v) })) }
+    if(c.kind == 'bare') { if(leaving.has?(c.name)) { return(True) } }
+    if(!c.on.nil?) { if(can_leave?(c.on)) { return(True) } }
+    c.args.nil? ? False ! { c.args.any? { v | can_leave?(v) } }
+}
+
+# Each value that a function can end with. An error doesn't give one
+add_exits := { value, place, exits |
+    if(value.kind == 'bare' && (value.name == 'return' || (value.name == 'raise'))) { return(Nil) }
+    sides := sides_of(value, place)
+    sides.each { s |
+        if(s.kind != 'function') {
+            add_exits(s, place, exits)
+        } else if(s.body.size == 0) {
+            exits.push!([Nothing.new(s.line), s.place])
+        } else {
+            add_exits(s.body.last, s.place, exits)
+        }
+    }
+    if(sides.size == 0) { exits.push!([value, place]) }
+}
+add_returns := { list, place, exits |
+    list.each { v |
+        if(v.kind == 'function') {
+            if(v._retrieve('called').nil?) { add_returns(v.body, v.place, exits) }
+        } else {
+            if(!v.on.nil?) { add_returns([v.on], place, exits) }
+            if(!v.args.nil?) { add_returns(v.args, place, exits) }
+            if(v.kind == 'bare' && (v.name == 'return')) {
+                has_value? := v.args.nil? ? False ! { v.args.size == 1 }
+                if(has_value?) { add_exits(v.args.at(0), place, exits) } else { exits.push!([Nothing.new(v.line), place]) }
+            }
+        }
+    }
+}

@@ -106,8 +106,8 @@ Check.extend {
                 }
             }
         }
-        main_from := program.roots.size
-        places_from := program.all_places.size
+        program.first_file = program.roots.size
+        program.first_place = program.all_places.size
         program.outside? = False
         main := read_text(path, text, around)
         click? := { s | s.kind == 'bare' && (s.name == 'on' || (s.name == 'every')) && (s.args.nil?.not?) }
@@ -171,7 +171,7 @@ Check.extend {
             [program.world, around].each { p | p.defs.each { n, d | d.seen? = True } }
             program.roots.each { i, r |
                 program.file = r.at(0)
-                if(i >= main_from) {
+                if(i >= program.first_file) {
                     r.at(1).each { c | program.statement = c; look(c, r.at(2), Nil) }
                 }
             }
@@ -185,12 +185,7 @@ Check.extend {
                 report(c.at(1), c.at(2))
             }
         }
-        program.roots.offset(main_from).each { r |
-            check_needs(r.at(0), r.at(2))
-            check_loading(r.at(0), r.at(1), r.at(2))
-        }
-        check_names(program.all_places.offset(places_from))
-        check_quiet_methods()
+        style_checks.each { check | check(program).each { m | program.file = m.file; report(m.line, m.text) } }
         program.mistakes.sort! { x, y | x.file == y.file ? { x.line <=> y.line } ! { x.file <=> y.file } }
     }
 

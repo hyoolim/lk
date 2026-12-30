@@ -69,6 +69,35 @@ lk_str_t *lk_str_share_name(lk_str_t *self) {
 }
 
 // update
+// The parts between other, or Nil if either isn't an ordinary text
+static void split_str_str(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_t *other = ARG(0);
+
+    if (self->o.slots != NULL || self->o.view != VM->t_str->o.view || other->o.view != VM->t_str->o.view ||
+        VEC_COUNT(VEC(other)) == 0)
+        RETURN(NIL);
+
+    // So that the parts know if every character is one byte
+    text_length(VEC(self));
+    lk_list_t *parts = lk_list_new(VM);
+
+    for (int from = 0, to; from >= 0; from = to < 0 ? -1 : to + VEC_COUNT(VEC(other))) {
+        lk_obj_t *part = lk_obj_clone(self);
+
+        to = from < VEC_COUNT(VEC(self)) ? text_find_byte(VEC(self), VEC(other), from) : -1;
+        text_slice_bytes(VEC(part), from, (to < 0 ? VEC_COUNT(VEC(self)) : to) - from);
+        vec_ptr_push(RAW_VEC(parts), part);
+    }
+
+    RETURN(parts);
+}
+
+void lk_str_add_char(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_check_change(self);
+    text_push(VEC(self), CHAR(ARG(0)));
+    RETURN(self);
+}
+
 void lk_str_set_at_char(lk_str_t *self, lk_num_t *at, lk_char_t *replacement) {
     lk_obj_check_change(LK_OBJ(self));
 
@@ -205,12 +234,14 @@ void lk_str_lib_init(lk_vm_t *vm) {
     // update
     lk_obj_set_cfunc_lk(str, "lc!", lcB_str, NULL);
     lk_obj_set_cfunc_lk(str, "uc!", ucB_str, NULL);
+    lk_obj_set_cfunc_lk(str, "++=", lk_str_add_char, ch, NULL);
     lk_obj_set_cfunc_cvoid(str, "set!", lk_str_set_at_char, num, ch, NULL);
     lk_obj_set_cfunc_cvoid(str, "set!", lk_str_set_range_str, num, num, str, NULL);
 
     // info
     lk_obj_set_cfunc_creturn(str, "at", lk_str_at, num, NULL);
     lk_func_set_basic(str, "at", LK_BASIC_AT, false);
+    lk_obj_set_cfunc_lk(str, "_split", split_str_str, str, NULL);
     lk_obj_set_cfunc_lk(str, "bytes", bytes_str, NULL);
     lk_obj_set_cfunc_lk(str, "from_bytes", from_bytes_str_list, vm->t_list, NULL);
     lk_obj_set_cfunc_creturn(str, "find", lk_str_find_char_starting, ch, num, NULL);

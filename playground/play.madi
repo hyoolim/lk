@@ -279,6 +279,27 @@ make_kept := { languages |
     # it doesn't have to be read again. The steps get what they printed
     held := Nil
     hold := { text, recording | held = [text, recording]; Nil }
+
+    # The steps of a recording as text, which stay the same while the page
+    # only asks for more of it
+    texts_of := [Nil, []]
+    step_texts := { recording, steps |
+        if(!(texts_of.at(0) ~= recording && (texts_of.at(1).size == steps.size))) {
+            texts_of = [recording, steps.map { s | Replay.step_text(s) }]
+        }
+        texts_of.at(1)
+    }
+    forget_texts := { | texts_of = [Nil, []]; Nil }
+
+    # What actions are called, see called
+    names := Map.new
+    name_of := { text, make |
+        if(names.at(text).nil?) {
+            if(names.size > 5000) { names.clear! }
+            names.set!(text, make())
+        }
+        names.at(text)
+    }
     parse := { text |
         held? := held.nil? ? False ! { held.at(0) == text }
         held? ? { held.at(1) } ! { Replay.parse(text) }
@@ -357,7 +378,7 @@ play := { kept, args |
     }
 
     # Without this Madi would compare with what came out of other steps
-    unchecked := { | steps.each { s | s.saved = False } }
+    unchecked := { | kept.forget_texts(); steps.each { s | s.saved = False } }
     has_end? := { | steps.last.kind == 'end' }
 
     # How many steps there are between the start and the end
@@ -380,11 +401,14 @@ play := { kept, args |
         } else if(s.kind != 'do') {
             s.name
         } else {
-            kind := Replay.word(s.name)
-            rescue { e | s.name }
-            fields := JSON.read(s.name.offset(kind.size + 1))
-            ([kind] ++ (fields.keys.map { k | v := fields.at(k); v.is?(String) || (v.is?(Number)) ? { v.toString } ! { k } })).join(' ')
+            kept.name_of(s.name) { | read_name(s.name) }
         }
+    }
+    read_name := { name |
+        kind := Replay.word(name)
+        rescue { e | name }
+        fields := JSON.read(name.offset(kind.size + 1))
+        ([kind] ++ (fields.keys.map { k | v := fields.at(k); v.is?(String) || (v.is?(Number)) ? { v.toString } ! { k } })).join(' ')
     }
 
     # The session as a value, how it was or with what's different
@@ -408,9 +432,10 @@ play := { kept, args |
         past := make_past(with_changes)
         new_code? := with_changes && code_changed?()
         parts := [(new_code? && (from == 0) ? code ! { recording.code }) ++ recording.seed.toString]
-        steps.each { i, s |
-            since := new_code? && (from > 0) && (from == i) ? code ! ''
-            parts.push!(since ++ (with_changes && (skipped.has?(i)) ? "out\n" ! '') ++ Replay.step_text(s))
+        parts ++= kept.step_texts(recording, steps)
+        if(with_changes) {
+            skipped.unique.each { i | if(i.between?(0, steps.size - 1)) { parts.set!(i + 1, "out\n" ++ parts.at(i + 1)) } }
+            if(new_code? && from.between?(1, steps.size - 1)) { parts.set!(from + 1, code ++ parts.at(from + 1)) }
         }
         if(new_code? && (from > count())) { parts.push!('end' ++ code) }
         kept.run(past, parts, language.at(1))
@@ -546,12 +571,14 @@ play := { kept, args |
     wrong := Replay.attempt {
         (change_text % Newline).each { line |
             kind := Replay.word(line)
+            kept.forget_texts()
             if(kind.size != 0) { change(kind, line.offset(kind.size + 1)) }
             recording.steps = steps
         }
         tidy()
     }
     if(!wrong.nil?) { stop(wrong) }
+    if(!only_asking?) { kept.forget_texts() }
 
     was := watch(False)
     now := changed?() ? { watch(True) } ! was
@@ -591,9 +618,10 @@ play := { kept, args |
     made := kept.last_result(old_text, was)
     if(made.nil? || (change_text.size > 0)) {
         same? := True
+        step_texts := kept.step_texts(recording, steps)
         result := [Replay.header(name, recording.code, recording.seed, Nil, recording.loose)]
         steps.each { i, s |
-            result.push!(Replay.step_text(s))
+            result.push!(step_texts.at(i))
             if(was.problem.nil?) {
                 if(was.known?(i)) {
                     if(s.saved) { if(only_words(s.output) != was.output(i)) { same? = False } }
@@ -616,11 +644,13 @@ play := { kept, args |
 
     writeLine("program\t", name)
     carried := now.carried()
+    did := []
     steps.each { i, s |
         how := skipped.has?(i) ? 'out' ! { now.missed().has?(i) ? 'missed' ! '' }
         known := i < carried.size && (s.kind != 'end') ? { carried.at(i) } ! s
-        writeLine("did\t", s.kind, "\t", s.time, "\t", called(known), "\t", how, "\t", known.name)
+        did.push!("did\t{s.kind}\t{s.time}\t{called(known)}\t{how}\t{known.name}")
     }
+    writeLine(did.join(Newline))
 
     # Marks the words that aren't in the other drawing. If both have the same
     # parts, only the ones at the same place count. Otherwise a word that's
@@ -659,22 +689,24 @@ play := { kept, args |
     show := { which, run, other |
         writeLine("run\t", which)
         if(run.good != 0) {
+            out := []
             0.to(run.good - 1).each { i |
                 lines := run.page(i)
                 theirs := other.nil? ? Nil ! { page_at(other, i) }
                 if(lines.nil? || (asked.has?(i).not?) || (other.nil?.not? && (theirs.nil?))) {
-                    writeLine("step\t\tlater")
+                    out.push!("step\t\tlater")
                 } else {
                     different? := other.nil? ? False ! { theirs != lines }
-                    writeLine('step', different? ? "\tdifferent" ! '')
+                    out.push!(different? ? "step\tdifferent" ! 'step')
 
                     # Without another version it's about what the step itself changed.
                     # In a game that's what moves
                     shown := different? ? { mark(lines, theirs, 'different') } !
                         { alone? && (i > 0) ? { moving?(lines) ? lines ! { mark(lines, run.page(i - 1), 'new') } } ! lines }
-                    shown.each { l | writeLine(l) }
+                    out ++= shown
                 }
             }
+            writeLine(out.join(Newline))
         }
         run.broken().each { b | writeLine("broken\t", b.step, "\t", b.rule, "\t", b.time) }
         run.pending().each { rule | writeLine("pending\t", rule) }

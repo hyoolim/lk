@@ -516,6 +516,12 @@ void lk_obj_check_change(lk_obj_t *self) {
 }
 
 // If the code that runs is part of a function whose name ends with ?, and this was already there when that was called
+// Has nothing of its own, except for the name that it gets from a definition like Newline := '\n'
+bool lk_obj_is_only_named(lk_obj_t *self) {
+    return self->o.slots == NULL ||
+           (self->o.slots->layout->count == 1 && lk_obj_getslot(self, LK_OBJ(VM->str_type)) != NULL);
+}
+
 bool lk_obj_is_out_of_reach(lk_obj_t *self) {
     // There's no scope yet while the first types are made
     return VM->currscope != NULL && self->o.made < (VM->exec != NULL ? VM->exec_limit : VM->currscope->limit);

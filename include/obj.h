@@ -53,6 +53,7 @@ void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from);
 void lk_obj_freeze(lk_obj_t *self);
 bool lk_obj_is_frozen(lk_obj_t *self);
 void lk_obj_check_change(lk_obj_t *self);
+bool lk_obj_is_only_named(lk_obj_t *self);
 bool lk_obj_is_out_of_reach(lk_obj_t *self);
 void lk_obj_check_reach(lk_obj_t *self, lk_str_t *name);
 void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v);

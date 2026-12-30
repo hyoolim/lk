@@ -75,7 +75,11 @@ struct op {
 
     // What was found out for the kind of step that it is
     union {
-        lk_obj_t *concat; // What ++= does for texts
+        // What ++= does for these two
+        struct {
+            lk_obj_t *concat;
+            lk_view_t *more;
+        };
 
         // What ? is for False and True
         struct {
@@ -1949,11 +1953,18 @@ static bool is_free_of_limits(lk_obj_t *func) {
 
 // Such as text ++= 'more', which changes the text itself
 static bool add_to_text(lk_vm_t *vm, struct op *o, val_t to, val_t more) {
-    if (IS_DIRECT(to) || IS_DIRECT(more) || OBJ(to)->o.view != vm->t_str->o.view || OBJ(to)->o.slots != NULL ||
-        OBJ(more)->o.view != vm->t_str->o.view || OBJ(more)->o.slots != NULL)
+    if (IS_DIRECT(to) || IS_INT(more) || OBJ(to)->o.slots != NULL ||
+        (OBJ(to)->o.view != vm->t_str->o.view && OBJ(to)->o.view != vm->t_list->o.view))
         return false;
 
-    if (o->concat == NULL || o->found_version != vm->lookup_version) {
+    lk_obj_t *other = box(vm, &more);
+
+    if (!lk_obj_is_only_named(other) || (other->o.view != OBJ(to)->o.view && (other->o.view != vm->t_char->o.view ||
+                                                                              OBJ(to)->o.view == vm->t_list->o.view)))
+        return false;
+
+    if (o->concat == NULL || o->found_version != vm->lookup_version || o->view != OBJ(to)->o.view ||
+        o->more != other->o.view || other->o.slots != NULL) {
         struct lk_lookup lookup;
         lk_obj_t *found = NULL, *name = o->look->v;
 
@@ -1981,10 +1992,12 @@ static bool add_to_text(lk_vm_t *vm, struct op *o, val_t to, val_t more) {
             return false;
 
         o->concat = found;
+        o->view = OBJ(to)->o.view;
+        o->more = other->o.slots == NULL ? other->o.view : NULL;
         o->found_version = vm->lookup_version;
     }
 
-    return lk_seq_concat(OBJ(to), o->concat, OBJ(more));
+    return lk_seq_concat(OBJ(to), o->concat, other);
 }
 
 // Remembers which case of ? is for the value, if that only calls one of the blocks or nothing

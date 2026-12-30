@@ -361,5 +361,18 @@ Tester.new('Cached').do {
     .test('with rules', again { [Ordered { a = 2; b = 3 } .b, { rescue { e | 'odd' }; Ordered { a = 1; b = 3 } }(), { rescue { e | 'rule' }; Ordered { a = 4; b = 3 } }()] }, [3, 'odd', 'rule'])
     .test('the same ones', again { [Speck { x = 1 } == Speck { x = 1 }, Speck { x = 1 } == Speck { x = 2 }] }, [True, False])
     .test('changed later', again { s := Speck { x = 1 }; s.x += 5; t := s.with { y = 9 }; [s.x, t.x, t.y, s.y] }, [6, 6, 9, 2])
+
+    # Joining and splitting, and adding to texts and lists
+    Between := ', '
+    add_to := { a, b | a ++= b; a }
+    .test('++=', again { [add_to('a', 'b'), add_to('a', 0cé), add_to('a', Between), add_to([1], [2]), add_to([1], [])] }, ['ab', 'aé', 'a, ', [1, 2], [1]])
+    .test('++= with itself', again { l := [1, 2]; l ++= l; t := 'ab'; t ++= t; [l, t] }, [[1, 2, 1, 2], 'abab'])
+    .test('++= of something else', again { [{ rescue { e | 'list' }; add_to([1], 'a') }(), { rescue { e | 'text' }; add_to('a', [1]) }(), { rescue { e | 'frozen' }; add_to('a'.freeze!, 0cb) }()] }, ['list', 'text', 'frozen'])
+    Kept := type { items : list_of(Integer) }
+    .test('++= of a typed list', again { k := Kept { items = [1] }; add_to(k.items, [2]); { rescue { e | k.items }; add_to(k.items, ['a']); 'added' }() }, [1, 2])
+    .test('join', again { [[1, 0ca, 'b', 2.5, 'é', -3].join('é'), [1, Nil, True].join(Between), [].join(','), [1, 2].join(0c;), ['é', 'ab'].join] }, ['1éaébé2.5ééé-3', '1, Nil, True', '', '1;2', 'éab'])
+    .test('split', again { ['', 'a', ',a,,b,', 'éa,é', '日本,語', ',,'].map { t | t % ',' } }, [[''], ['a'], ['', 'a', '', 'b', ''], ['éa', 'é'], ['日本', '語'], ['', '', '']])
+    .test('split by more', again { ['a, b, é' % Between, 'abcabc' % 'bca', 'aaa' % 'aa', 'a;b' % 0c;] }, [['a', 'b', 'é'], ['a', 'bc'], ['', 'a'], ['a', 'b']])
+    .test('the parts are texts of their own', again { t := 'é1,b2'; p := t % ','; p.at(0).push!(0cx); p.at(1).set!(0, 0cé); [t, p, p.at(1).size, p.at(0).at(-1)] }, ['é1,b2', ['é1x', 'é2'], 2, 0cx])
     .finish
 }

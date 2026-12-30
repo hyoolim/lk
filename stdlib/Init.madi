@@ -552,6 +552,8 @@ List.extend {
     .flatten! := { args... | flat := .flatten(*args); .clear!; SELF ++= flat }
     .join := { -> String | .join('') }
     .join += { delim -> String |
+        joined := ._join(delim)
+        if(!joined.nil?) { return(joined) }
         text := ''
         .each { i, v | if(i > 0) { text ++= delim }; text ++= v.toString }
         text
@@ -910,8 +912,7 @@ Secret.extend {
 String.extend {
 
     # Adds what stands for the secret.
-    .'++=' := { other : Secret | SELF ++= other.toString }
-    .'++=' += { other : Character | SELF ++= other.toString }
+    .'++=' += { other : Secret | SELF ++= other.toString }
 
     # Returns a copy of the String with the
     # first letter capitalized.
@@ -922,6 +923,8 @@ String.extend {
 
     # Returns a list of strings separated by the delim argument.
     .'%' := { delim -> List |
+        split := delim.is?(String) ? ._split(delim) ! Nil
+        if(!split.nil?) { return(split) }
         a := []; pos := 0; dl := delim.size
         if(dl == 0) { raise('Cannot split by empty text') }
         e := .find(delim, 0)

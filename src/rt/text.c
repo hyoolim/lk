@@ -264,22 +264,24 @@ static int get_start(const vec_t *self, int from) {
     return from >= length ? -1 : from <= 0 ? 0 : to_byte(self, from);
 }
 
-int text_find(const vec_t *self, const vec_t *pattern, int from) {
-    int byte = get_start(self, from);
-
-    if (byte < 0)
-        return -1;
-
+int text_find_byte(const vec_t *self, const vec_t *pattern, int byte) {
     // Half of a character can only be found where it's broken in the text too
     while ((byte = vec_find_vec(self, pattern, byte)) >= 0) {
         if (is_start(self, byte) && is_start(self, byte + pattern->length))
-            return from_byte(self, byte);
+            return byte;
 
         if (++byte >= self->length)
             break;
     }
 
     return -1;
+}
+
+int text_find(const vec_t *self, const vec_t *pattern, int from) {
+    int byte = get_start(self, from);
+
+    byte = byte < 0 ? -1 : text_find_byte(self, pattern, byte);
+    return byte < 0 ? -1 : from_byte(self, byte);
 }
 
 int text_find_char(const vec_t *self, uint32_t c, int from) {
@@ -323,6 +325,13 @@ int text_find_charset(const vec_t *self, const charset_t *pattern, int from) {
 
 #pragma endregion
 #pragma region update
+
+void text_slice_bytes(vec_t *self, int from, int length) {
+    bool is_single = self->chars != 0 && IS_SINGLE(self);
+
+    vec_slice(self, from, length);
+    self->chars = is_single ? length : 0;
+}
 
 void text_concat(vec_t *self, vec_t *other) {
     int length = self->length, chars = self->chars, more = other->length;

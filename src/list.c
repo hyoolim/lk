@@ -1,4 +1,5 @@
 #include "lib.h"
+#include "text.h"
 
 // type
 static LK_OBJ_DEFMARKFUNC(mark_list) {
@@ -75,6 +76,36 @@ void lk_list_set_num_num_list(lk_list_t *self, lk_num_t *from, lk_num_t *to, lk_
 }
 
 // info
+static bool add_text(lk_vm_t *vm, vec_t *to, lk_obj_t *v) {
+    if (IS_CHAR(v)) {
+        text_push(to, TO_CHAR(v));
+        return true;
+    }
+
+    if (!IS_DIRECT(v) && !lk_obj_is_only_named(v))
+        return false;
+
+    if (IS_DIRECT(v) || v->o.view == vm->t_int->o.view) {
+        char digits[NUM_CSTR_SIZE];
+
+        num_to_cstr(IS_DIRECT(v) ? num_from_int(TO_INT(v)) : LK_NUMBER(v)->data, digits);
+
+        for (char *c = digits; *c != '\0'; c++)
+            text_push(to, (uint8_t)*c);
+
+        return true;
+    }
+
+    if (v->o.view == vm->t_char->o.view)
+        text_push(to, CHAR(v));
+    else if (v->o.view == vm->t_str->o.view)
+        text_concat(to, VEC(v));
+    else
+        return false;
+
+    return true;
+}
+
 lk_obj_t *lk_list_at_num(lk_list_t *self, lk_num_t *index) {
     int at = CSIZE(index), length = VEC_COUNT(RAW_VEC(self));
     lk_obj_t *value = vec_ptr_get(RAW_VEC(self), at);
@@ -83,6 +114,23 @@ lk_obj_t *lk_list_at_num(lk_list_t *self, lk_num_t *index) {
         vec_ptr_set(RAW_VEC(self), at < 0 ? at + length : at, value = lk_obj_new_from_direct(LK_OBJ(self), value));
 
     return value != NULL ? value : NIL;
+}
+
+// The items as one text, or Nil if they aren't all something that's quick to write
+static void join_list_obj(lk_obj_t *self, lk_scope_t *local) {
+    lk_obj_t *between = ARG(0);
+
+    if (self->o.slots != NULL || self->o.view != VM->t_list->o.view ||
+        (between->o.view != VM->t_str->o.view && between->o.view != VM->t_char->o.view))
+        RETURN(NIL);
+
+    lk_str_t *text = lk_str_new(VM);
+
+    VEC_EACH_PTR(VEC(self), i, v, {
+        if ((i > 0 && !add_text(VM, VEC(text), between)) || !add_text(VM, VEC(text), v))
+            RETURN(NIL);
+    });
+    RETURN(text);
 }
 
 void lk_list_flatten(lk_obj_t *self, lk_scope_t *local) {
@@ -106,5 +154,6 @@ void lk_list_lib_init(lk_vm_t *vm) {
     // info
     lk_obj_set_cfunc_creturn(list, "at", lk_list_at_num, num, NULL);
     lk_func_set_basic(list, "at", LK_BASIC_AT, false);
+    lk_obj_set_cfunc_lk(list, "_join", join_list_obj, obj, NULL);
     lk_obj_set_cfunc_lk(list, "*", lk_list_flatten, NULL);
 }

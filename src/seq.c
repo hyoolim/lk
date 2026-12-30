@@ -1,6 +1,9 @@
 #include "seq.h"
+#include "char.h"
+#include "hold.h"
 #include "lib.h"
 #include "num.h"
+#include "str.h"
 
 // ext map - types
 static void alloc_seq(lk_obj_t *self, lk_obj_t *parent) {
@@ -121,8 +124,16 @@ static void concatB_gl_gl(lk_obj_t *self, lk_scope_t *local) {
 
 // Does the same without a call. Returns false if there's more to it
 bool lk_seq_concat(lk_obj_t *self, lk_obj_t *func, lk_obj_t *other) {
-    if (!LK_OBJ_ISCFUNC(func) || LK_CFUNC(func)->cfunc.lk != concatB_gl_gl || lk_obj_is_frozen(self) ||
-        lk_obj_is_out_of_reach(self) || !is_same_kind(self, other))
+    if (!LK_OBJ_ISCFUNC(func) || lk_obj_is_frozen(self) || lk_obj_is_out_of_reach(self))
+        return false;
+
+    if (LK_CFUNC(func)->cfunc.lk == lk_str_add_char && other->o.view == VM->t_char->o.view && is_text(self)) {
+        text_push(VEC(self), CHAR(other));
+        return true;
+    }
+
+    if (LK_CFUNC(func)->cfunc.lk != concatB_gl_gl || !is_same_kind(self, other) ||
+        (self->o.view == VM->t_list->o.view && lk_list_get_hold(self) != NULL))
         return false;
 
     concat(self, other);

@@ -26,6 +26,7 @@ static inline int text_length(const vec_t *self) {
 
 // Positions of characters from a position of one, or -1
 int text_find(const vec_t *self, const vec_t *pattern, int from);
+int text_find_byte(const vec_t *self, const vec_t *pattern, int byte); // The same with bytes instead of characters
 int text_find_char(const vec_t *self, uint32_t c, int from);
 int text_find_charset(const vec_t *self, const charset_t *pattern, int from);
 
@@ -37,6 +38,7 @@ void text_push(vec_t *self, uint32_t c);
 void text_reverse(vec_t *self);
 void text_set(vec_t *self, int at, uint32_t c);
 void text_set_range(vec_t *self, int start, int end, vec_t *other);
+void text_slice_bytes(vec_t *self, int from, int length); // From where a character starts to where one ends
 void text_slice(vec_t *self, int offset, int limit);
 void text_swap(vec_t *self, int x, int y);
 

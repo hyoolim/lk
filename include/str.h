@@ -15,6 +15,7 @@ lk_str_t *lk_str_new_from_cstr(lk_vm_t *vm, const char *cstr);
 lk_str_t *lk_str_share_name(lk_str_t *self);
 
 // update
+void lk_str_add_char(lk_obj_t *self, lk_scope_t *local);
 void lk_str_set_at_char(lk_str_t *self, lk_num_t *at, lk_char_t *replacement);
 void lk_str_set_range_str(lk_str_t *self, lk_num_t *from, lk_num_t *to, lk_str_t *replacement);
 void lk_str_unescape(lk_str_t *self);

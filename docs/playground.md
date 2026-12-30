@@ -1,6 +1,6 @@
 # Playground
 
-The playground runs Madi in a browser. You press buttons and drag numbers in the code, and everything you did plays again with each change. It's built on [record and replay](record-and-replay.md).
+The [playground](https://hyoolim.github.io/madi/) runs Madi in a browser. You press buttons and drag numbers in the code, and everything you did plays again with each change. It's built on [record and replay](record-and-replay.md).
 
 - [Build it](#build-it)
 - [What's in it](#whats-in-it)
@@ -16,9 +16,11 @@ The playground runs Madi in a browser. You press buttons and drag numbers in the
 playground/build.sh path/to/folder
 ```
 
-This needs [Emscripten](https://emscripten.org) and Python 3. It writes `index.html`, `expenses.html`, `rates.html` with its `web.js`, and `madi.js`, which is the interpreter as WebAssembly. Serve the folder with any web server, such as `python3 -m http.server`.
+This needs [Emscripten](https://emscripten.org) and Python 3. It writes `index.html`, `expenses.html`, `rates.html` with its `web.js`, and `madi.js`, which is the interpreter as WebAssembly. The fonts in `playground/fonts` go into `index.html`. Serve the folder with any web server, such as `python3 -m http.server`.
 
 The Madi side can be tested without a browser. `make test` does that, by running `playground/main.madi` and `playground/live.madi` with the normal `madi`.
+
+GitHub does the same after every push to `main`, and publishes the playground at [hyoolim.github.io/madi](https://hyoolim.github.io/madi/) once all tests pass. The expense tracker and the currency rates aren't on that site. `.github/workflows/test.yml` has the steps.
 
 ## What's in it
 

@@ -3,8 +3,8 @@
 <title>Madi live playground</title>
 <meta name="claude:search" content="An interactive playground for the Madi programming language, running its real interpreter in the browser. Use a small shop page, watch a day of traffic run against a server config, bill a customer, heat a house or play a flying game, and what you did plays in a loop. Drag numbers in the code while it plays, and the new version goes on from the same moment. Recordings can be saved and opened. White page with ultramarine accents, a code editor, a live result and a filmstrip of moments. Similar to a live coding or time travel debugging demo.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
 <style>
+@@FONTS@@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#ecebf2);--soft:light-dark(#5c5f6b,#a5a8b8);--blue:light-dark(#1d2bd8,#98a2ff);--field:light-dark(#eceef2,#181a29);--line:light-dark(#cfd2da,#33374d);--on:light-dark(#fff,#0d0e18);--bad:light-dark(#b3123a,#ff8da5)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -38,6 +38,7 @@ button,input{font:inherit;color:inherit}
 #stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}#stages>div[hidden]{display:none}
 #stages h2{font:600 16px/1.3 Inter,sans-serif;margin:0 0 8px}
 .stage{border:1px solid var(--line);border-radius:8px;padding:18px;min-height:300px;contain:paint}.stage.stale{opacity:.45}
+.wait{margin:0;color:var(--soft)}
 .two #stage{border-color:var(--blue)}
 .diff{text-decoration:underline 3px color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:.16em}
 .just{background:#ffe45c;color:#14110f;border-radius:2px;box-shadow:0 0 0 3px #ffe45c}
@@ -140,6 +141,7 @@ a{color:var(--blue)}
 <div class="need"><b>Words and looks</b><p>page, server, tick and the rest are ordinary Madi. Every example has words of its own, and they’re in “How the words are made”.</p><i class="y">In playground/</i></div>
 <div class="need"><b>Every change starts over</b><p>Madi reruns the program from the start each time, and draws the moment you’re looking at first. That’s fast for short recordings.</p><i>Snapshots later</i></div>
 <div class="need"><b>Not possible yet</b><p>Bare words such as h1 "Hello" or padding 12.px. Madi needs h1('Hello') and padding = 12.px.</p><i>Needs new syntax</i></div></section>
+<p>Madi is on <a href="https://github.com/hyoolim/madi">GitHub</a>, with its documentation and the <a href="https://github.com/hyoolim/madi/blob/main/THIRD-PARTY-NOTICES.md">licenses of the parts that come from others</a>.</p>
 </div>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>{
@@ -170,7 +172,7 @@ const is_old_list=(k,s)=>k==='infra'&&hash(s.code??codeOf(s.gibo))===3527990502&
 const is_new=(k,s)=>s.gibo.startsWith('gibo 6\n')&&(s.code??codeOf(s.gibo)).trimEnd()===codeOf(EXAMPLES[k].gibo).trimEnd();
 const renew_code=(k,s)=>is_old_list(k,s)?fresh(k):!is_new(k,s)&&EARLIER.includes(hash(s.code??codeOf(s.gibo)))?{...s,code:codeOf(EXAMPLES[k].gibo),change:'renew\n'+s.change}:s;
 for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?renew_code(k,{change:'',what:'',...saved[k]}):fresh(k);
-let kind='page',tab='madi',shown=null,moment=0,playing=true,held=false,ended=0;
+let wait='Loading Madi. It runs in your browser, so this takes a moment the first time.',kind='page',tab='madi',shown=null,moment=0,playing=true,held=false,ended=0;
 
 // Madi stays there between runs and remembers what it drew. It's in a worker, so that a loop can't
 // freeze the page, and starts over after a crash
@@ -372,7 +374,8 @@ const look_over=()=>{const code=state[kind].code,key=kind+'\n'+code;if(watched==
  watch(code==null||code.trimEnd()===codeOf(EXAMPLES[kind].gibo).trimEnd()?null:code,kind+'.madi')};
 
 // Editor with numbers that can be dragged
-const text=()=>state[kind].code??'';
+// Until Madi is there, this is the code in the recording
+const text=()=>state[kind].code??lastCode(state[kind].gibo);
 const paint=bad=>{let at=0;$('hl').replaceChildren(...text().split('\n').map((l,i)=>{const d=el('span','ln'+(bad===i+1?' err':''));d.dataset.l=i+1;
   for(const m of l.matchAll(/(#.*)|('(?:[^'\\]|\\.)*')|([A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([^])/g)){const s=el('span',m[1]?'c':m[2]?'s':m[4]?'n':'',m[0]);if(m[4])s.dataset.p=at+m.index;d.append(m[1]||m[2]||m[4]?s:m[0])}
   at+=l.length+1;return d}));if($('src').value!==text())$('src').value=text();$('src').readOnly=state[kind].code==null;$('roll').hidden=!/\brandom\b/.test(text());mark_lines();look_over()};
@@ -392,6 +395,7 @@ const tabs=(id,names,now,to,look)=>$(id).replaceChildren(...Object.keys(names).m
 for(const id of['kinds','tabs'])$(id).onkeydown=e=>{const by={ArrowRight:1,ArrowLeft:-1}[e.key];if(!by)return;const all=$(id).children,i=([...all].indexOf(e.target)+by+all.length)%all.length;all[i].click();all[i].focus()};
 const pick=t=>{tab=t;tabs('tabs',{madi:'Madi',words:'How the words are made',recording:'Recording'},tab,pick);for(const i of['madi','words','recording'])$(i).hidden=i!==tab};
 const go=k=>{kind=k;shown=picked=null;times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;$('log').replaceChildren();$('ticks').replaceChildren();$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
+ if(!url)$('stage').append(el('p','wait',wait));
  tabs('kinds',Object.fromEntries(Object.entries(ABOUT).map(([k,a])=>[k,a[0]])),kind,go,'ui');[,$('line').placeholder,$('hint').textContent]=ABOUT[k];$('line').value='';$('words').textContent=EXAMPLES[k].words;$('gibo').value=state[k].gibo;pick(tab);paint();run()};
 
 // Saving and opening recordings
@@ -402,7 +406,10 @@ $('open').onclick=()=>load($('gibo').value);
 $('file').onchange=async e=>{const f=e.target.files[0];if(f)await load(await f.text());$('file').value=''};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('gibo').value);say('Copied the recording')}catch{$('gibo').select();say('Press Ctrl+C or ⌘C to copy the selected recording')}};
 window.claude?.use?.('downloads').then(d=>{if(!d)return;$('save').hidden=false;$('save').onclick=()=>d.save({filename:kind+'-gibo.txt',data:$('gibo').value}).catch(()=>say('The download did not start. You can copy the recording instead.'))}).catch(()=>{});
+// Anywhere else than on claude.ai, a page can do that itself
+if(!window.claude?.use){$('save').hidden=false;$('save').onclick=()=>{const a=el('a'),at=URL.createObjectURL(new Blob([$('gibo').value],{type:'text/plain'}));a.href=at;a.download=kind+'.gibo';a.click();setTimeout(()=>URL.revokeObjectURL(at),60000)}}
 
 go(ABOUT[location.hash.slice(1)]?location.hash.slice(1):'page');loop(0);
-fetch('madi.js').then(r=>{if(!r.ok)throw Error('madi.js is missing');return r.text()}).then(js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));watch=watchCode(js,$('warnings'),go_to,mark);watched=null;look_over();start();run()}).catch(e=>say('Madi could not start here: '+e.message,1));
+// The browser may keep an older madi.js than this page, so it asks if there's a newer one
+fetch('madi.js',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('madi.js is missing');return r.text()}).then(js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));watch=watchCode(js,$('warnings'),go_to,mark);watched=null;look_over();start();run()}).catch(e=>{wait='Madi could not start here. Loading the page again may help.';$('stage').replaceChildren(el('p','wait',wait));say('Madi could not start here: '+e.message,1)});
 }</script></body></html>

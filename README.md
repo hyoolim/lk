@@ -4,6 +4,8 @@
 
 **Madi** (마디, say "MAH-dee") is Korean for a joint, as in bamboo or a finger, and for a bar of music. A run of a program has joints too, and you can go back to any of them. Its recording is a **gibo** (기보, say "GHEE-boh"): the written record of a Go game, and also music written down.
 
+**[Try it in your browser](https://hyoolim.github.io/madi/)**, without installing anything.
+
 Madi can save everything that reaches a program from outside: clicks, web replies, the time and random numbers. So when something goes wrong, you don't have to guess how to make it happen again. You replay it, fix the code, and replay the same session with the fix.
 
 Madi is new and changes often. It's fun to try, but not ready to depend on yet. It was called Link until the end of 2026. Recordings from then still work, and so do files that end in `.lk`.
@@ -125,7 +127,7 @@ Some more of what's in it:
 - **Files that say what they use.** One that starts with [`needs(Web)`](docs/language.md#what-a-file-may-use) can use the web, but no files. A test can hand it a pretend `Web`.
 - **HTML and CSS that are checked.** A [list inside of a paragraph](docs/html.md) or a [misspelled property](docs/css.md) is an error.
 - **Small languages.** You can [make your own](docs/languages.md), with its own words, rules and errors.
-- **A playground** that [runs in the browser](docs/playground.md). What you did plays again with every change to the code.
+- **A [playground](https://hyoolim.github.io/madi/)** that [runs in the browser](docs/playground.md). What you did plays again with every change to the code.
 
 ## Try it
 

@@ -8,6 +8,14 @@ out=$1
 mkdir -p "$out"
 cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$out"
 
+# Emscripten puts some of its own code into madi.js, and of musl, the C library
+tools=$(em-config EMSCRIPTEN_ROOT)
+for part in Emscripten:LICENSE musl:system/lib/libc/musl/COPYRIGHT; do
+    printf '\n## %s\n\n```text\n' "${part%%:*}"
+    cat "$tools/${part#*:}"
+    printf '```\n'
+done >>"$out/THIRD-PARTY-NOTICES.md"
+
 # Errors in Madi use longjmp, which makes everything slower without -sSUPPORT_LONGJMP=wasm
 emcc -O3 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I"$root/src/rt" \
     "$root"/src/*.c "$root"/src/rt/*.c "$here/live.c" -o "$out/madi.js" \
@@ -50,7 +58,7 @@ JS
 
 # The page holds the examples and languages, so the code tabs can show them
 python3 - "$here" "$out" <<'PY'
-import json, sys
+import base64, json, sys
 from pathlib import Path
 
 here, out = Path(sys.argv[1]), Path(sys.argv[2])
@@ -64,6 +72,18 @@ data = {
 warnings = (here / "warnings.js").read_text().strip()
 page = (here / "index.html").read_text().replace("@@WARNINGS@@", warnings)
 page = page.replace("@@LOOKS@@", (out / "play-looks.css").read_text().strip())
+
+# The fonts are in the page, so it doesn't ask another server for them
+page = page.replace("@@FONTS@@", "\n".join(
+    f"@font-face{{font-family:'{family}';font-weight:{weight};font-display:swap;"
+    f"src:url(data:font/woff2;base64,{base64.b64encode((here / 'fonts' / f'{file}.woff2').read_bytes()).decode()}) format('woff2')}}"
+    for family, weight, file in (
+        ("Inter", "100 900", "inter-latin-wght-normal"),
+        ("Spectral", 500, "spectral-latin-500-normal"),
+        ("Spectral", 600, "spectral-latin-600-normal"),
+        ("IBM Plex Mono", 400, "ibm-plex-mono-latin-400-normal"),
+        ("IBM Plex Mono", 500, "ibm-plex-mono-latin-500-normal"),
+    )))
 page = page.replace("@@DATA@@", json.dumps(data).replace("<", "\\u003c"))
 (out / "index.html").write_text(page)
 

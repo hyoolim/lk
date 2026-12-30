@@ -403,9 +403,9 @@ Sequence.extend {
     .each := { block |
         i := 0
         if(block.minimum_argument_size <= 1) {
-            while(i < .size) { block(.at(i)); i = i.succ }
+            while(i < .size) { block(.at(i)); i += 1 }
         } else {
-            while(i < .size) { block(i, .at(i)); i = i.succ }
+            while(i < .size) { block(i, .at(i)); i += 1 }
         }
     }
     .'==' += { to -> Boolean | False }

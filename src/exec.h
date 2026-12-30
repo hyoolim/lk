@@ -46,6 +46,7 @@ enum op_code {
     OP_LOGIC,
     OP_RIGHTEND,
     OP_RELAY,
+    OP_CHOOSE,
     OP_BLOCKEND,
     OP_RETURN,
     OP_REGINT_BIN, // a register and a number that's in the code
@@ -57,15 +58,33 @@ struct op {
     uint8_t code;
     uint8_t kind; // See get_kind
     bool is_open; // The last argument has any number of them
-    bool is_retrying, is_self, is_at;
+    bool is_retrying, is_self, is_at, is_size;
     bool is_recv;     // Something gets sent to it next
     unsigned int bit; // Of the name
     lk_view_t *view;  // Of the plain value that slot was found for
     unsigned int found_version;
     struct lk_slot *slot;
-    lk_obj_t *concat; // What ++= does for texts
-    int16_t ctx;      // Where msg is
-    int16_t args;     // For its arguments
+
+    // What was found out for the kind of step that it is
+    union {
+        lk_obj_t *concat; // What ++= does for texts
+
+        // What ? is for False and True
+        struct {
+            lk_obj_t *slotv;
+            lk_lfunc_t *func;
+        } choice[2];
+
+        // Which case took arguments of these types the last time
+        struct {
+            lk_obj_t *slotv;
+            lk_func_t *func;
+            lk_view_t *types[3];
+        } picked;
+    };
+
+    int16_t ctx;  // Where msg is
+    int16_t args; // For its arguments
     int a, b;
     int target[2], block[2];
     unsigned int version;
@@ -324,6 +343,23 @@ static bool is_relay_site(struct comp *c, lk_instr_t *msg, lk_instr_t *start) {
     return slot != NULL && is_relay_func(lk_obj_get_value_from_slot(owner, slot));
 }
 
+// Something like x ? { ... } ! { ... }, where the parser made blocks of other values too
+static bool is_choice_site(lk_instr_t *msg) {
+    if (msg->type != LK_INSTRTYPE_APPLYMSG || msg->opts != LK_INSTROHASMSGARGS || !is_name(msg->v, "?") ||
+        msg->next->type != LK_INSTRTYPE_APPLY || CHKOPT(msg->next->opts, LK_INSTROHASWORDS))
+        return false;
+
+    int blocks = 0;
+
+    for (lk_instr_t *i = LK_INSTR(msg->next->v); i != NULL; i = i->next) {
+        if (i->type != LK_INSTRTYPE_FUNC || LK_FUNC(i->v)->cf.sigdef != NULL || LK_FUNC(i->v)->cf.resultdef != NULL ||
+            ++blocks > 2)
+            return false;
+    }
+
+    return blocks > 0;
+}
+
 static bool needs_scope(struct comp *c, lk_instr_t *first) {
     lk_instr_t *start = first;
 
@@ -341,6 +377,18 @@ static bool needs_scope(struct comp *c, lk_instr_t *first) {
             if (needs_scope(c, LK_INSTR(i->v)))
                 return true;
 
+            break;
+
+        case LK_INSTRTYPE_APPLYMSG:
+            if (!CHKOPT(i->opts, LK_INSTROHASMSGARGS) || !is_choice_site(i))
+                break;
+
+            for (lk_instr_t *j = LK_INSTR(i->next->v); j != NULL; j = j->next) {
+                if (needs_scope(c, LK_LFUNC(j->v)->first))
+                    return true;
+            }
+
+            i = i->next;
             break;
 
         case LK_INSTRTYPE_SCOPEMSG: {
@@ -410,27 +458,33 @@ static bool comp_relay(struct comp *c, int ctx, lk_instr_t *msg, int start_op, i
     lk_instr_t *apply = msg->next, *i;
     struct lk_unit *u = c->u;
     int args = add_ctx(c, CTX_ARGS, ctx, msg, apply), h = c->h, count = 0, blocks = 0, ends[2];
-    lk_instr_t *list = LK_INSTR(apply->v), *last = list;
+    lk_instr_t *rest = LK_INSTR(apply->v), *last = rest;
+    bool is_choice = msg->type == LK_INSTRTYPE_APPLYMSG;
 
-    while (last->next->type != LK_INSTRTYPE_FUNC)
-        last = last->next;
+    if (!is_choice) {
+        while (last->next->type != LK_INSTRTYPE_FUNC)
+            last = last->next;
 
-    // The arguments before the blocks
-    lk_instr_t *rest = last->next;
+        // The arguments before the blocks
+        rest = last->next;
+        last->next = NULL;
+        comp_values(c, args, LK_INSTR(apply->v));
+        last->next = rest;
 
-    last->next = NULL;
-    comp_values(c, args, list);
-    last->next = rest;
+        if (c->is_dead)
+            return false;
 
-    if (c->is_dead)
-        return false;
+        if (c->h != h + 1) {
+            c->is_dead = true;
+            return false;
+        }
 
-    if (c->h != h + 1) {
-        c->is_dead = true;
-        return false;
+    } else {
+        // What it's sent to is there already
+        h--;
     }
 
-    int relay = add_op(c, OP_RELAY, ctx, msg);
+    int relay = add_op(c, is_choice ? OP_CHOOSE : OP_RELAY, ctx, msg);
 
     u->ops[relay].args = args;
     u->ops[relay].look = copy_look(msg);
@@ -686,7 +740,7 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
                 break;
             }
 
-            if (is_relay_site(c, i, start)) {
+            if (is_choice_site(i) || is_relay_site(c, i, start)) {
                 if (!comp_relay(c, ctx, i, start_op, start_h))
                     return false;
 
@@ -965,9 +1019,10 @@ static lk_scope_t *make_ctx(lk_vm_t *vm, struct frame *f, lk_scope_t *root, int 
         lk_obj_t *slotv = OBJ(start[-1]);
         lk_func_t *func = LK_FUNC(start[-2]);
 
-        // The message, and the scope that it's for
-        lk_scope_stack_pop(q);
-        lk_scope_stack_pop(q);
+        lk_scope_stack_pop(q); // The message
+
+        bool is_bare = x->msg->type == LK_INSTRTYPE_SCOPEMSG;
+        lk_obj_t *recv = lk_scope_stack_pop(q);
 
         for (lk_instr_t *i = LK_INSTR(x->apply->v); i != NULL; i = i->next) {
             vm->currscope = p;
@@ -980,7 +1035,7 @@ static lk_scope_t *make_ctx(lk_vm_t *vm, struct frame *f, lk_scope_t *root, int 
         p->child = NULL;
         vm->currscope = p;
 
-        lk_scope_t *b = start_relay(vm, q, p, LK_OBJ(q->scope), slotv, LK_LFUNC(func), LK_STRING(x->msg->v), true);
+        lk_scope_t *b = start_relay(vm, q, p, recv, slotv, LK_LFUNC(func), LK_STRING(x->msg->v), is_bare);
 
         assert(b != NULL);
 
@@ -1336,6 +1391,21 @@ static inline bool do_ints(lk_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *r
 #undef ANSWER
 }
 
+static inline bool is_int(lk_vm_t *vm, lk_obj_t *v) {
+    return v->o.view == vm->t_int->o.view && v->o.slots == NULL && v->o.mark.id == 0 && FITS_INT(LK_NUMBER(v)->data.i);
+}
+
+// The number itself, which is the same for math
+static inline val_t unbox(lk_vm_t *vm, val_t v) {
+    return !IS_INT(v) && is_int(vm, OBJ(v)) ? FROM_INT(LK_NUMBER(OBJ(v))->data.i) : v;
+}
+
+static bool do_unboxed(lk_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *res) {
+    a = unbox(vm, a);
+    b = unbox(vm, b);
+    return IS_INT(a) && IS_INT(b) && do_ints(vm, kind, a, b, res);
+}
+
 static inline val_t from_num(lk_vm_t *vm, num_t n) {
     return n.type == NUM_TYPE_INT && FITS_INT(n.i) ? FROM_INT(n.i) : (val_t)lk_num_new(vm, n);
 }
@@ -1364,10 +1434,6 @@ static bool do_plain(lk_vm_t *vm, struct op *o, val_t *a, val_t *b, bool is_upda
 
     *res = result != NULL ? (val_t)result : from_num(vm, num);
     return true;
-}
-
-static inline bool is_int(lk_vm_t *vm, lk_obj_t *v) {
-    return v->o.view == vm->t_int->o.view && v->o.slots == NULL && v->o.mark.id == 0 && FITS_INT(LK_NUMBER(v)->data.i);
 }
 
 // Reads a variable or field that isn't a function. A number is copied unless something gets sent to it
@@ -1424,6 +1490,8 @@ static inline struct lk_slot *find_slot(lk_vm_t *vm, struct op *o, lk_obj_t *rec
     o->view = recv->o.view;
     o->slot = slot;
     o->found_version = vm->lookup_version;
+    o->is_size = o->is_at = false;
+    o->picked.slotv = NULL;
     return slot;
 }
 
@@ -1550,6 +1618,123 @@ static bool add_to_text(lk_vm_t *vm, struct op *o, val_t to, val_t more) {
     return lk_seq_concat(OBJ(to), o->concat, OBJ(more));
 }
 
+// Remembers which case of ? is for the value, if that only calls one of the blocks or nothing
+static bool find_choice(lk_vm_t *vm, struct op *o, lk_obj_t *v, bool is_true) {
+    lk_obj_t *owner, *slotv = get_basic(v, o->look);
+    val_t blocks[2];
+    int count = 0;
+
+    if (slotv == NULL)
+        return false;
+
+    for (lk_instr_t *i = LK_INSTR(o->msg->next->v); i != NULL; i = i->next)
+        blocks[count++] = (val_t)i->v;
+
+    // The one with all cases
+    slotv = lk_obj_get_value_from_slot(v, lk_obj_find_cached(v, o->look, &owner));
+
+    lk_func_t *func = pick(vm, LK_FUNC(slotv), blocks, count);
+
+    if (func == NULL || !LK_OBJ_ISLFUNC(LK_OBJ(func)) || func->cf.bound != NULL)
+        return false;
+
+    if (!LK_LFUNC(func)->is_relay_known)
+        lk_lfunc_read_relay(LK_LFUNC(func));
+
+    if (LK_LFUNC(func)->relay == LK_RELAY_NONE || LK_LFUNC(func)->is_retrying)
+        return false;
+
+    if (o->version != vm->lookup_version)
+        o->choice[!is_true].func = NULL;
+
+    o->version = vm->lookup_version;
+    o->choice[is_true].slotv = slotv;
+    o->choice[is_true].func = LK_LFUNC(func);
+    return true;
+}
+
+// Whether only the types of the arguments decide which case takes them, and not what they are
+static bool is_by_type(lk_vm_t *vm, lk_func_t *func) {
+    if (LK_OBJ_ISGFUNC(LK_OBJ(func))) {
+        VEC_EACH_PTR(LK_GFUNC(func)->funcs, i, f, if (!is_by_type(vm, LK_FUNC(f))) return false);
+        return true;
+    }
+
+    vec_t *sigs = func->cf.sigs;
+
+    for (int i = 0; sigs != NULL && i < VEC_COUNT(sigs); i++) {
+        lk_sig_t *sig = VEC_ATPTR(sigs, i);
+
+        if (sig == NULL || sig->check == NULL)
+            continue;
+
+        if (sig->parts != NULL || LK_OBJ_ISLIMIT(sig->check) || sig->check == vm->t_true || sig->check == vm->t_false ||
+            lk_sig_get_check(sig) != sig->check)
+            return false;
+    }
+
+    return func->cf.bound == NULL;
+}
+
+static inline lk_view_t *get_type(lk_vm_t *vm, val_t v) {
+    return IS_INT(v) ? vm->t_int->o.view : OBJ(v)->o.view;
+}
+
+static inline bool was_picked(lk_vm_t *vm, struct op *o, lk_obj_t *slotv, val_t *args, int argc) {
+    if (o->picked.slotv != slotv || o->found_version != vm->lookup_version)
+        return false;
+
+    for (int i = 0; i < argc; i++) {
+        if (o->picked.types[i] != get_type(vm, args[i]) || (!IS_INT(args[i]) && OBJ(args[i])->o.slots != NULL))
+            return false;
+    }
+
+    return true;
+}
+
+// Only for methods of a type, since lookup_version doesn't go up when a variable gets another function
+static void remember_pick(lk_vm_t *vm, struct op *o, lk_obj_t *slotv, lk_func_t *func, val_t *args, int argc) {
+    if (argc > 3 || !is_by_type(vm, LK_FUNC(slotv)))
+        return;
+
+    for (int i = 0; i < argc; i++) {
+        if (!IS_INT(args[i]) && (OBJ(args[i])->o.slots != NULL || LK_OBJ_OWNSVIEW(OBJ(args[i]))))
+            return;
+    }
+
+    for (int i = 0; i < argc; i++)
+        o->picked.types[i] = get_type(vm, args[i]);
+
+    o->picked.slotv = slotv;
+    o->picked.func = func;
+}
+
+// If it's what at gives for a list, which goes without a call
+static inline bool get_item(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val_t at, val_t *res) {
+    lk_obj_t *owner;
+
+    if (!IS_INT(at) || recv->o.view != vm->t_list->o.view || recv->o.slots != NULL)
+        return false;
+
+    if (o->view != recv->o.view || o->found_version != vm->lookup_version) {
+        find_slot(vm, o, recv, &owner);
+
+        lk_obj_t *func = get_basic(recv, o->look);
+
+        o->is_at = func != NULL && LK_OBJ_ISCFUNC(func) && LK_CFUNC(func)->basic == LK_BASIC_AT;
+    }
+
+    intptr_t i = TO_INT(at);
+
+    if (!o->is_at || i < 0 || i > INT32_MAX)
+        return false;
+
+    lk_obj_t *v = i < VEC_COUNT(VEC(recv)) ? VEC_ATPTR(VEC(recv), i) : vm->t_nil;
+
+    *res = !o->is_recv && is_int(vm, v) ? FROM_INT(LK_NUMBER(v)->data.i) : (val_t)v;
+    return true;
+}
+
 static bool can_set(lk_obj_t *o, lk_obj_t *name, lk_obj_t *v) {
     if (lk_obj_is_frozen(o) || lk_obj_is_out_of_reach(o) || LK_OBJ_ISDECLARED(o))
         return false;
@@ -1644,7 +1829,9 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
     lk_func_t *func;
     struct lk_slot *slot;
     val_t v, *regs;
-    int argc;
+    lk_lfunc_t *relay;
+    bool is_true;
+    int argc, at;
 
     *f = (struct frame){.unit = unit,
                         .base = sp,
@@ -1832,6 +2019,13 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
         case OP_FIELD:
             recv = f->self != NULL ? f->self : vm->t_nil;
+            if (o->is_size && o->view == recv->o.view && o->found_version == vm->lookup_version &&
+                recv->o.slots == NULL) {
+
+                *sp++ = FROM_INT(VEC_COUNT(VEC(recv)));
+                NEXT;
+            }
+
             slot = find_slot(vm, o, recv, &owner);
 
             if (slot == NULL || (o->is_open && owner != recv))
@@ -1850,6 +2044,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 LEAVE(STATE_BEFORE);
 
             if (is_size(vm, recv, slot)) {
+                o->is_size = recv->o.slots == NULL;
                 *sp++ = FROM_INT(VEC_COUNT(VEC(recv)));
                 NEXT;
             }
@@ -1859,6 +2054,12 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
         case OP_SEND0:
             recv = box(vm, &sp[-1]);
+            if (o->is_size && o->view == recv->o.view && o->found_version == vm->lookup_version &&
+                recv->o.slots == NULL) {
+                sp[-1] = FROM_INT(VEC_COUNT(VEC(recv)));
+                NEXT;
+            }
+
             slot = find_slot(vm, o, recv, &owner);
 
             if (slot == NULL)
@@ -1874,6 +2075,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             slotv = OBJ(v);
 
             if (is_size(vm, recv, slot)) {
+                o->is_size = recv->o.slots == NULL;
                 sp[-1] = FROM_INT(VEC_COUNT(VEC(recv)));
                 NEXT;
             }
@@ -1919,28 +2121,14 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 NEXT;
             }
 
-            // An item of a list
-            if (IS_INT(sp[-1]) && !IS_INT(sp[-2]) && OBJ(sp[-2])->o.view == vm->t_list->o.view &&
-                OBJ(sp[-2])->o.slots == NULL) {
-                recv = OBJ(sp[-2]);
-
-                if (o->view != recv->o.view || o->found_version != vm->lookup_version) {
-                    slotv = get_basic(recv, o->look);
-                    o->is_at = slotv != NULL && LK_OBJ_ISCFUNC(slotv) && LK_CFUNC(slotv)->basic == LK_BASIC_AT;
-                    find_slot(vm, o, recv, &owner);
-                }
-
-                intptr_t at = TO_INT(sp[-1]);
-
-                if (o->is_at && at >= 0 && at <= INT32_MAX) {
-                    sp--;
-                    v = at < VEC_COUNT(VEC(recv)) ? (val_t)VEC_ATPTR(VEC(recv), at) : (val_t)vm->t_nil;
-                    sp[-1] = !o->is_recv && is_int(vm, OBJ(v)) ? FROM_INT(LK_NUMBER(OBJ(v))->data.i) : v;
-                    NEXT;
-                }
+            if (!IS_INT(sp[-2]) && get_item(vm, o, OBJ(sp[-2]), sp[-1], &v)) {
+                sp--;
+                sp[-1] = v;
+                NEXT;
             }
 
-            if (do_plain(vm, o, &sp[-2], &sp[-1], false, &v)) {
+            if ((o->kind != LK_BASIC_NONE && do_unboxed(vm, o->kind, sp[-2], sp[-1], &v)) ||
+                do_plain(vm, o, &sp[-2], &sp[-1], false, &v)) {
                 sp--;
                 sp[-1] = v;
                 NEXT;
@@ -1956,6 +2144,10 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         case OP_CALLSELF:
             argc = o->is_open ? (int)(sp - (f->base + f->unit->reg_count + f->unit->ctxs[o->args].height)) : o->a;
             recv = f->self != NULL ? f->self : vm->t_nil;
+
+            if (argc == 1 && get_item(vm, o, recv, sp[-1], &sp[-1]))
+                NEXT;
+
             slot = find_slot(vm, o, recv, &owner);
             goto call_slot;
 
@@ -2000,10 +2192,18 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             if (!LK_OBJ_ISLFUNC(slotv) || argc < func->cf.minargc || argc > func->cf.maxargc ||
                 !(LK_LFUNC(slotv)->any == 1 || (LK_LFUNC(slotv)->any == 0 && takes_anything(vm, LK_LFUNC(slotv))))) {
-                func = pick(vm, func, args, argc);
+                if (was_picked(vm, o, slotv, args, argc)) {
+                    func = o->picked.func;
 
-                if (func == NULL || func->cf.bound != NULL || !is_limit_free(func->cf.sigs, argc))
-                    LEAVE(slow);
+                } else {
+                    func = pick(vm, func, args, argc);
+
+                    if (func == NULL || func->cf.bound != NULL || !is_limit_free(func->cf.sigs, argc))
+                        LEAVE(slow);
+
+                    if (recv != NULL && recv->o.slots == NULL && !LK_OBJ_OWNSVIEW(recv))
+                        remember_pick(vm, o, slotv, func, args, argc);
+                }
             }
 
             if (LK_OBJ_ISCFUNC(LK_OBJ(func))) {
@@ -2282,8 +2482,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 if (o->version != vm->lookup_version)
                     read_kind(vm, o);
 
-                if (!(IS_INT(sp[-1]) && IS_INT(sp[-2]) && o->kind & KIND_UPDATE &&
-                      do_ints(vm, o->kind & ~KIND_UPDATE, sp[-2], sp[-1], &v)) &&
+                if (!(o->kind & KIND_UPDATE && do_unboxed(vm, o->kind & ~KIND_UPDATE, sp[-2], sp[-1], &v)) &&
                     !do_plain(vm, o, &sp[-2], &sp[-1], true, &v)) {
                     if (!add_to_text(vm, o, sp[-2], sp[-1]))
                         LEAVE(STATE_SENDING);
@@ -2360,8 +2559,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             if (o->version != vm->lookup_version)
                 read_kind(vm, o);
 
-            if (!(IS_INT(sp[-1]) && IS_INT(sp[-2]) && o->kind & KIND_UPDATE &&
-                  do_ints(vm, o->kind & ~KIND_UPDATE, sp[-2], sp[-1], &v)) &&
+            if (!(o->kind & KIND_UPDATE && do_unboxed(vm, o->kind & ~KIND_UPDATE, sp[-2], sp[-1], &v)) &&
                 !do_plain(vm, o, &sp[-2], &sp[-1], true, &v)) {
                 if (!add_to_text(vm, o, sp[-2], sp[-1]))
                     LEAVE(STATE_SENDING);
@@ -2406,7 +2604,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
         case OP_RELAY: {
             lk_instr_t *apply = o->msg->next;
-            bool is_true = sp[-1] == (val_t)vm->t_true;
+            is_true = sp[-1] == (val_t)vm->t_true;
 
             if (KNOWN(o)) {
                 slotv = apply->relay.slotv;
@@ -2446,7 +2644,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             o->version = vm->lookup_version;
 
-            lk_lfunc_t *relay = LK_LFUNC(apply->relay.funcs[is_true]);
+            relay = LK_LFUNC(apply->relay.funcs[is_true]);
 
             if (relay->relay == LK_RELAY_EMPTY) {
                 sp[-1] = (val_t)vm->t_nil;
@@ -2454,17 +2652,19 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 continue;
             }
 
-            int to = o->target[relay->relay - 1];
+            at = relay->relay - 1;
 
-            if (to < 0)
+        // One of the blocks runs. The value before it is on the stack
+        start_block:
+            if (o->target[at] < 0)
                 LEAVE(STATE_BLOCKS);
 
             struct op *relay_op = o;
 
             o->is_retrying = relay->is_retrying;
-            o = f->unit->ops + to;
+            o = f->unit->ops + o->target[at];
 
-            struct ctx *block = &f->unit->ctxs[relay_op->block[relay->relay - 1]];
+            struct ctx *block = &f->unit->ctxs[relay_op->block[at]];
 
             *sp++ = (val_t)relay;
             *sp++ = (val_t)slotv;
@@ -2479,6 +2679,30 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 regs[i] = 0;
 
             continue;
+        }
+
+        case OP_CHOOSE: {
+            is_true = sp[-1] == (val_t)vm->t_true;
+
+            if (!is_true && sp[-1] != (val_t)vm->t_false)
+                LEAVE(STATE_BLOCKS);
+
+            if (o->version != vm->lookup_version || o->choice[is_true].func == NULL) {
+                if (!find_choice(vm, o, OBJ(sp[-1]), is_true))
+                    LEAVE(STATE_BLOCKS);
+            }
+
+            relay = o->choice[is_true].func;
+            slotv = o->choice[is_true].slotv;
+
+            if (relay->relay == LK_RELAY_EMPTY) {
+                sp[-1] = (val_t)vm->t_nil;
+                o = f->unit->ops + o->b;
+                continue;
+            }
+
+            at = relay->relay;
+            goto start_block;
         }
 
         case OP_BLOCKEND: {

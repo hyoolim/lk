@@ -17,7 +17,9 @@ from sessions import *
 
 
 def check(madi, lib, seed, folder):
-    text = Case(seed).program.text
+
+    # Old ones have numbers around ||, and stop with an error before there's anything to try
+    text = Case(seed, can_be_old=False).program.text
     outputs = []
 
     for name in ('a', 'b'):

@@ -7,11 +7,11 @@ from programs import Maker2
 
 
 class Case:
-    def __init__(self, seed):
+    def __init__(self, seed, can_be_old=True):
         self.r = r = random.Random(seed)
         self.seed = r.choice((r.randrange(1000), r.randrange(2 ** 31), -r.randrange(2 ** 31)))
         self.has_web, self.draws = r.random() < 0.4, r.random() < 0.3
-        self.is_old = r.random() < 0.3
+        self.is_old = r.random() < 0.3 and can_be_old
         self.refuses = r.random() < 0.6
         self.maker = Maker2(r, self.has_web, r.random() < 0.3, self.is_old)
 

@@ -33,6 +33,10 @@ void lk_seq_type_init(lk_vm_t *vm) {
     lk_obj_set_free_func(vm->t_seq, free_seq);
 }
 
+static bool is_text(lk_obj_t *self) {
+    return VEC(self)->buf->item_size == sizeof(uint8_t);
+}
+
 // What's in a list are pointers, which can't be mixed with the characters of a text
 static bool is_same_kind(lk_obj_t *self, lk_obj_t *other) {
     return VEC(self)->buf->item_size == VEC(other)->buf->item_size &&
@@ -40,7 +44,7 @@ static bool is_same_kind(lk_obj_t *self, lk_obj_t *other) {
 }
 
 void lk_seq_check_range(lk_obj_t *self, int from, int to) {
-    int length = VEC_COUNT(RAW_VEC(self));
+    int length = lk_seq_size(RAW_VEC(self));
 
     if (from < -length || from > length || to < -length)
         lk_vm_raise_cstr(VM, "Cannot change a range that starts or ends outside");
@@ -50,6 +54,21 @@ void lk_seq_check_range(lk_obj_t *self, int from, int to) {
 static void at_gl_vec(lk_obj_t *self, lk_scope_t *local) {
     lk_list_t *ret = LK_VEC(lk_obj_clone(self));
     vec_t *sl = VEC(self), *rl = VEC(ret), *indexes = VEC(ARG(0));
+
+    if (is_text(self)) {
+        lk_str_t *result = lk_str_new(VM);
+
+        VEC_EACH(indexes, i, v, {
+            uint32_t c;
+
+            if (!text_get(sl, *(int *)v, &c))
+                lk_vm_raise_cstr(VM, "Cannot get an item that isn't there");
+
+            text_push(VEC(result), c);
+        });
+
+        RETURN(result);
+    }
 
     VEC_EACH(indexes, i, v, {
         if (vec_get(sl, *(int *)v) == NULL)
@@ -83,7 +102,7 @@ static void concat(lk_obj_t *self, lk_obj_t *other) {
         });
     }
 
-    vec_concat(VEC(self), VEC(other));
+    (is_text(self) ? text_concat : vec_concat)(VEC(self), VEC(other));
 }
 
 static void concatB_gl_gl(lk_obj_t *self, lk_scope_t *local) {
@@ -107,7 +126,7 @@ bool lk_seq_concat(lk_obj_t *self, lk_obj_t *func, lk_obj_t *other) {
 }
 
 static void size_gl(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new_from_int(VM, VEC_COUNT(RAW_VEC(self))));
+    RETURN(lk_num_new_from_int(VM, lk_seq_size(RAW_VEC(self))));
 }
 
 static void eq_gl_gl(lk_obj_t *self, lk_scope_t *local) {
@@ -116,43 +135,43 @@ static void eq_gl_gl(lk_obj_t *self, lk_scope_t *local) {
 
 static void limitB_gl_num(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    int limit = CSIZE(ARG(0)), length = VEC_COUNT(RAW_VEC(self));
+    int limit = CSIZE(ARG(0)), length = lk_seq_size(RAW_VEC(self));
 
     // Leaving out more than there is leaves nothing
-    vec_limit(RAW_VEC(self), limit < -length ? 0 : limit);
+    (is_text(self) ? text_limit : vec_limit)(RAW_VEC(self), limit < -length ? 0 : limit);
     RETURN(self);
 }
 
 static void offsetB_gl_num(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    int offset = CSIZE(ARG(0)), length = VEC_COUNT(RAW_VEC(self));
+    int offset = CSIZE(ARG(0)), length = lk_seq_size(RAW_VEC(self));
 
     // The last ones are all of them if there are fewer
-    vec_offset(RAW_VEC(self), offset < -length ? 0 : offset);
+    (is_text(self) ? text_offset : vec_offset)(RAW_VEC(self), offset < -length ? 0 : offset);
     RETURN(self);
 }
 
 static void restB_gl(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    vec_offset(RAW_VEC(self), 1);
+    (is_text(self) ? text_offset : vec_offset)(RAW_VEC(self), 1);
     RETURN(self);
 }
 
 static void reverseB_gl(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    vec_reverse(VEC(self));
+    (is_text(self) ? text_reverse : vec_reverse)(VEC(self));
     RETURN(self);
 }
 
 static void sliceB_gl_num_num(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    vec_slice(VEC(self), CSIZE(ARG(0)), CSIZE(ARG(1)));
+    (is_text(self) ? text_slice : vec_slice)(VEC(self), CSIZE(ARG(0)), CSIZE(ARG(1)));
     RETURN(self);
 }
 
 static void swapB_gl_num_num(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    int x = CSIZE(ARG(0)), y = CSIZE(ARG(1)), length = VEC_COUNT(RAW_VEC(self));
+    int x = CSIZE(ARG(0)), y = CSIZE(ARG(1)), length = lk_seq_size(RAW_VEC(self));
 
     if (x < 0)
         x += length;
@@ -163,7 +182,7 @@ static void swapB_gl_num_num(lk_obj_t *self, lk_scope_t *local) {
     if (x < 0 || x >= length || y < 0 || y >= length)
         lk_vm_raise_cstr(VM, "Cannot swap an item that isn't there");
 
-    vec_swap(RAW_VEC(self), x, y);
+    (is_text(self) ? text_swap : vec_swap)(RAW_VEC(self), x, y);
     RETURN(self);
 }
 

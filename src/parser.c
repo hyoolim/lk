@@ -592,7 +592,17 @@ static READTOKENFUNC(readtoken_num) {
 
             if (ISCURR(self, "\\"))
                 CHARNEXT(self);
-            CHARNEXT(self);
+
+            if (ISINSIDE(self)) {
+                const uint8_t *first = (const uint8_t *)VEC(self->text)->first;
+                uint32_t c;
+
+                self->textpos += text_read(first + self->textpos, first + VEC_COUNT(VEC(self->text)), &c);
+
+            } else {
+                CHARNEXT(self);
+            }
+
             return CHAR;
 
         } else if (iszero && ISCURR(self, "x")) {
@@ -1131,8 +1141,11 @@ static READFUNC(readchar) {
     if (tok == NULL)
         return 0;
     else {
+        uint32_t c = 0;
+
         lk_str_unescape(tok);
-        vec_ptr_push(self->words, lk_instr_new_char(self, vec_str_get(VEC(tok), 2)));
+        text_get(VEC(tok), 2, &c);
+        vec_ptr_push(self->words, lk_instr_new_char(self, c));
         return 1;
     }
 }

@@ -24,7 +24,9 @@ Madi is in early development and changes often. This is what's missing or surpri
 
 ## Text
 
-- **A character is one byte.** `'Zé'.size` is 3, and a position can fall in the middle of a letter. Upper and lower case only work for a to z. Printing, joining and comparing whole strings is fine.
+- **Something that looks like one letter can be several characters.** A character is a code point of Unicode, so `'마디'.size` is 2, but the family in `'👨‍👩‍👧'` has a size of 5. The same text can also be written in two ways that aren't equal: 마 is one character, or two when ㅁ and ㅏ are kept apart, as in the names of some files from a Mac.
+- Upper and lower case only work for a to z, and so does `letter?`.
+- **Jumping around in a long text with other letters takes longer.** Going through it from either end is fast.
 - `++` doesn't turn numbers into text. Use `"{name}: {sum}"`, `format` or `join`.
 - A value in a text can't have a format like `{sum: 2}`. Use `{sum.toString(0, 2)}`.
 

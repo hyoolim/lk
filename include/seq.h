@@ -8,6 +8,11 @@ struct lk_seq {
     vec_t data;
 };
 
+// How many items a list has, or characters a text
+static inline int lk_seq_size(const vec_t *self) {
+    return self->buf->item_size == sizeof(uint8_t) ? text_length(self) : self->length;
+}
+
 // Its items as objects
 void lk_seq_make_objects(lk_obj_t *self);
 static inline vec_t *lk_seq_get_data(lk_obj_t *self) {

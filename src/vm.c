@@ -1232,7 +1232,7 @@ static inline bool calc(lk_vm_t *vm, enum lk_basic op, lk_obj_t *left, lk_obj_t 
 
         if (op == LK_BASIC_AT && right->o.view == vm->t_int->o.view) {
             int64_t at = LK_NUMBER(right)->data.i;
-            int length = VEC_COUNT(RAW_VEC(left));
+            int length = lk_seq_size(RAW_VEC(left));
 
             if (at < INT_MIN || at > INT_MAX)
                 return false;
@@ -1246,8 +1246,12 @@ static inline bool calc(lk_vm_t *vm, enum lk_basic op, lk_obj_t *left, lk_obj_t 
             else if (view == vm->t_list->o.view)
                 *res = lk_list_at_num(LK_LIST(left), LK_NUMBER(right));
 
-            else
-                *res = LK_OBJ(lk_char_new(vm, *(uint8_t *)VEC_AT(VEC(left), at)));
+            else {
+                uint32_t c = 0;
+
+                text_get(VEC(left), (int)at, &c);
+                *res = LK_OBJ(lk_char_new(vm, c));
+            }
 
             return true;
         }
@@ -1707,7 +1711,7 @@ static lk_scope_t *send_to(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_o
         } else if (slotv != NULL && LK_OBJ_ISCALLABLE(slotv) &&
                    (args != NULL || (!is_get && is_called_without_arguments(self, slot)))) {
             if (args == NULL && is_size(vm, recv, slot) && !lk_scope_is_update(self->next)) {
-                lk_scope_stack_push(self, LK_OBJ(lk_num_new_from_int(vm, VEC_COUNT(RAW_VEC(recv)))));
+                lk_scope_stack_push(self, LK_OBJ(lk_num_new_from_int(vm, lk_seq_size(RAW_VEC(recv)))));
                 return self;
             }
 
@@ -1987,7 +1991,7 @@ static lk_obj_t *call_purely(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_
         return NULL;
 
     if (!CHKOPT(msg->opts, LK_INSTROHASMSGARGS)) {
-        lk_obj_t *v = is_size(vm, recv, slot) ? LK_OBJ(lk_num_new_from_int(vm, VEC_COUNT(RAW_VEC(recv))))
+        lk_obj_t *v = is_size(vm, recv, slot) ? LK_OBJ(lk_num_new_from_int(vm, lk_seq_size(RAW_VEC(recv))))
                                               : read_at_once(recv, slot);
 
         if (v != NULL)

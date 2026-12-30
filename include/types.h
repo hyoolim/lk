@@ -3,6 +3,7 @@
 #include "rt/common.h"
 #include "rt/ht.h"
 #include "rt/num.h"
+#include "rt/text.h"
 #include "rt/vec.h"
 
 // foward decl of all types

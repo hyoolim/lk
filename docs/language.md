@@ -37,7 +37,7 @@ If a file starts with `#`, its whole first line is skipped. That allows `#!/usr/
 | `5`, `1_000`, `0xff` | `Integer`, exact up to 64 bits |
 | `5.0`, `1.5e-7`, `1e3` | `Float` |
 | `'text'`, `"{name}: {sum}"` | `String`. Only double quotes can have [values](#values-in-text) in them. `\n`, `\r` and `\t` have a meaning, and a `\` in front of anything else gives that character |
-| `0ca`, `0c\n` | `Character`, here `a` and a new line |
+| `0ca`, `0c마`, `0c\n` | `Character`, the last one is a new line |
 | `[1, 2, 3]` | `List`. Items can also be separated by `;` or new lines |
 | `{ x \| x + 1 }` | `Function` |
 | `True`, `False`, `Nil` | The two booleans, and no value |

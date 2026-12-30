@@ -158,10 +158,13 @@ static void add_value(vec_t *text, lk_obj_t *v) {
 
         add_cstr(text, "'");
 
-        for (int i = 0; i < VEC_COUNT(data) && i < 40; i++)
-            vec_str_push(text, vec_str_get(data, i));
+        vec_t start;
 
-        add_cstr(text, VEC_COUNT(data) > 40 ? "...'" : "'");
+        vec_copy(&start, data);
+        text_limit(&start, 40);
+        vec_concat(text, &start);
+        add_cstr(text, VEC_COUNT(&start) < VEC_COUNT(data) ? "...'" : "'");
+        vec_fin(&start);
 
     } else if (LK_OBJ_ISTYPE(v, vm->t_num)) {
         char cstr[NUM_CSTR_SIZE];

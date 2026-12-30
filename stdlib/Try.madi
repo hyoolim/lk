@@ -322,7 +322,7 @@ Try.extend {
         } else if(kind ~= Object) {
             inner([Integer, String].at(c.choose(2)))
         } else if(kind ~= Character) {
-            .Letters.at(c.choose(42)).at(0)
+            .Letters.at(c.choose(.Letters.size)).at(0)
         } else if(kind ~= Boolean) {
             c.choose(2) == 1
         } else if(kind ~= List) {

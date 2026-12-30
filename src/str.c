@@ -72,19 +72,16 @@ lk_str_t *lk_str_share_name(lk_str_t *self) {
 void lk_str_set_at_char(lk_str_t *self, lk_num_t *at, lk_char_t *replacement) {
     lk_obj_check_change(LK_OBJ(self));
 
-    if (CSIZE(at) < -VEC_COUNT(VEC(self)))
+    if (CSIZE(at) < -text_length(VEC(self)))
         lk_vm_raise_cstr(VM, "Cannot change a character before the start of the text");
 
-    vec_str_set(VEC(self), CSIZE(at), CHAR(replacement));
+    text_set(VEC(self), CSIZE(at), CHAR(replacement));
 }
 
 void lk_str_set_range_str(lk_str_t *self, lk_num_t *from, lk_num_t *to, lk_str_t *replacement) {
     lk_obj_check_change(LK_OBJ(self));
     lk_seq_check_range(LK_OBJ(self), CSIZE(from), CSIZE(to));
-    vec_t *x = VEC(self), *y = VEC(replacement);
-
-    vec_resize_item(x, y);
-    vec_set_range(x, CSIZE(from), CSIZE(to), y);
+    text_set_range(VEC(self), CSIZE(from), CSIZE(to), VEC(replacement));
 }
 
 // Only changes the letters from A to Z, or from a to z
@@ -137,23 +134,48 @@ void lk_str_unescape(lk_str_t *self) {
 
 // info
 lk_obj_t *lk_str_at(lk_str_t *self, lk_num_t *at) {
-    uint8_t *c = vec_get(VEC(self), CSIZE(at));
-    return c != NULL ? LK_OBJ(lk_char_new(VM, *c)) : NIL;
+    uint32_t c;
+
+    return text_get(VEC(self), CSIZE(at), &c) ? LK_OBJ(lk_char_new(VM, c)) : NIL;
 }
 
 lk_obj_t *lk_str_find_char_starting(lk_str_t *self, lk_char_t *pattern, lk_num_t *starting) {
-    int i = vec_str_find(VEC(self), CHAR(pattern), CSIZE(starting));
+    int i = text_find_char(VEC(self), CHAR(pattern), CSIZE(starting));
     return i >= 0 ? LK_OBJ(lk_num_new_from_int(VM, i)) : NIL;
 }
 
 lk_obj_t *lk_str_find_charset_starting(lk_str_t *self, lk_charset_t *pattern, lk_num_t *starting) {
-    int i = vec_str_find_charset(VEC(self), CHARSET(pattern), CSIZE(starting));
+    int i = text_find_charset(VEC(self), CHARSET(pattern), CSIZE(starting));
     return i >= 0 ? LK_OBJ(lk_num_new_from_int(VM, i)) : NIL;
 }
 
 lk_obj_t *lk_str_find_str_starting(lk_str_t *self, lk_str_t *pattern, lk_num_t *starting) {
-    int i = vec_find_vec(VEC(self), VEC(pattern), CSIZE(starting));
+    int i = text_find(VEC(self), VEC(pattern), CSIZE(starting));
     return i >= 0 ? LK_OBJ(lk_num_new_from_int(VM, i)) : NIL;
+}
+
+// For what isn't text, or has to be written in a certain way
+static void bytes_str(lk_obj_t *self, lk_scope_t *local) {
+    lk_list_t *result = lk_list_new(VM);
+
+    // Keeps it while the numbers are made
+    lk_scope_stack_push(local, LK_OBJ(result));
+    VEC_EACH(VEC(self), i, v, {
+        vec_ptr_push(VEC(result), lk_obj_add_ref(LK_OBJ(result), LK_OBJ(lk_num_new_from_int(VM, *(uint8_t *)v))));
+    });
+    RETURN(result);
+}
+
+static void from_bytes_str_list(lk_obj_t *self, lk_scope_t *local) {
+    lk_str_t *result = lk_str_new(VM);
+
+    VEC_EACH_PTR(VEC(ARG(0)), i, v, {
+        if (!LK_OBJ_ISTYPE(LK_OBJ(v), VM->t_int) || LK_NUMBER(v)->data.i < 0 || LK_NUMBER(v)->data.i > UINT8_MAX)
+            lk_vm_raise_cstr(VM, "A byte is a whole number from 0 to 255, not %s", lk_check_describe(LK_OBJ(v)));
+
+        vec_str_push(VEC(result), (uint32_t)LK_NUMBER(v)->data.i);
+    });
+    RETURN(result);
 }
 
 lk_charset_t *lk_str_to_charset(lk_str_t *self) {
@@ -189,6 +211,8 @@ void lk_str_lib_init(lk_vm_t *vm) {
     // info
     lk_obj_set_cfunc_creturn(str, "at", lk_str_at, num, NULL);
     lk_func_set_basic(str, "at", LK_BASIC_AT, false);
+    lk_obj_set_cfunc_lk(str, "bytes", bytes_str, NULL);
+    lk_obj_set_cfunc_lk(str, "from_bytes", from_bytes_str_list, vm->t_list, NULL);
     lk_obj_set_cfunc_creturn(str, "find", lk_str_find_char_starting, ch, num, NULL);
     lk_obj_set_cfunc_creturn(str, "find", lk_str_find_charset_starting, charset, num, NULL);
     lk_obj_set_cfunc_creturn(str, "find", lk_str_find_str_starting, str, num, NULL);
@@ -198,4 +222,6 @@ void lk_str_lib_init(lk_vm_t *vm) {
 
     // What they give
     lk_obj_set_cfunc_result(str, vm->t_charset, "toCharacterSet", NULL);
+    lk_obj_set_cfunc_result(str, vm->t_list, "bytes", NULL);
+    lk_obj_set_cfunc_result(str, str, "from_bytes", NULL);
 }

@@ -249,7 +249,7 @@ by_size.at(3)                               # => ['bee', 'ant']
 - **Lists and strings:** `size`, `at`, `first`, `last`, `first(n)`, `slice(start, length)`, `position(value)`, `reverse`, `limit(n)`, `offset(n)`. Lists also have `push!`, `pop!`, `shift!`, `insert!(at, v)`, `remove!(at)`, `flatten`, `zip`, `chunk`.
 - **Maps:** `at`, `set!`, `has?`, `remove!`, `update!`, `keys`, `values`, `pairs`, `size`, and `each`, `map`, `keep` with `{ key, value | ... }`. `Set.new([1, 2])` has `add!`, `remove!` and `has?`.
 - **Strings:** `words`, `lines`, `replace(from, to)`, `find(text)`, `before(text)`, `after(text)`, `startsWith`, `endsWith`, `uc`, `lc`, `cap`, `justifyLeft(n)`.
-- **Characters:** `text.at(0)` and `text.each { c | ... }` give characters, not strings. Write one as `0ca`, compare with that, and use `c.toString` for a string.
+- **Characters:** `text.at(0)` and `text.each { c | ... }` give characters, not strings. Write one as `0ca`, compare with that, and use `c.toString` for a string. Sizes and positions count characters, so `'마디'.size` is 2. For bytes there's `text.bytes`.
 - **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
 - **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`.
 - **Outside:** `args.at(0)` for the first argument, `readLine`, which gives `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.

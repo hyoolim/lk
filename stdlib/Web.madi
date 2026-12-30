@@ -375,13 +375,9 @@ Web.extend {
     .encode := { text |
         plain := 'A-Za-z0-9_.~-'.toCharacterSet
         digits := '0123456789ABCDEF'
-        text.map { c |
-            if(plain.has?(c)) {
-                c.toString
-            } else {
-                n := c - '\t'.at(0) + 9
-                '%' ++ digits.at(n // 16).toString ++ digits.at(n % 16).toString
-            }
+        text.bytes.map { n |
+            c := String.from_bytes([n])
+            plain.has?(c) ? c ! { '%' ++ digits.at(n // 16).toString ++ digits.at(n % 16).toString }
         } .>join
     }
 

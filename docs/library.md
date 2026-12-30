@@ -96,13 +96,14 @@ The last digit of `sin`, `log` and similar functions can differ between computer
 
 ## Character
 
-One character, written as `0ca`. It's made of one byte, see [Known limits](limits.md#text).
+One character, written as `0ca` or `0c마`. It's a code point of Unicode, so what looks like one letter can be [more than one](limits.md#text).
 
 ```madi
 0ca < 0cb               # => True
 0cc - 0ca               # => 2
 (0ca + 2).toString      # => 'c'
 0c7.digit?              # => True
+0c가 + 1                # => 0c각
 ```
 
 `digit?`, `letter?` and `space?` ask what kind it is. Letters are a to z and A to Z.
@@ -149,9 +150,22 @@ A string is a [Sequence](#sequence) of characters, and can change.
 | `set!(start, end, text)` | Replaces from the start up to, but not including, the end |
 | `toInteger`, `toNumber` | The number, or `Nil` if it isn't one. A whole number that doesn't fit in 64 bits is an error |
 | `toCharacterSet` | |
+| `bytes`, `String.from_bytes(list)` | A list of whole numbers from 0 to 255, and the other way around |
 | `<=>`, `<` and the others | Compare |
 
 `Newline` is a string with a new line. For the character, write `0c\n`.
+
+Sizes and positions count characters, no matter how many bytes they have. Text is kept in UTF-8:
+
+```madi
+'마디'.size                         # => 2
+'마디'.reverse                      # => '디마'
+'마디'.find('디')                   # => 1
+'é!'.bytes                          # => [195, 169, 33]
+String.from_bytes([195, 169])       # => 'é'
+```
+
+A string can hold any bytes, such as those of a picture. Each one that isn't part of a character counts as one, and stays the same when you take the string apart, join it or write it to a file.
 
 ## CharacterSet
 
@@ -533,10 +547,11 @@ file.exists?                        # => False
 | `write(values...)`, `writeLine(values...)` | |
 | `readAll` | The whole file, no matter how much was read before |
 | `read(size)` | At most that many characters |
+| `readBytes(size)` | At most that many bytes, which can end in the middle of a character |
 | `readUntil(what)` | Up to and including a character, or any in a `CharacterSet` |
 | `flush!`, `close!` | |
 | `move!(path)`, `delete!` | |
-| `path`, `name`, `size` | |
+| `path`, `name`, `size` | The size is in bytes |
 | `exists?`, `directory?`, `readable?`, `writable?`, `executable?` | |
 
 Open a file before reading or writing. Doing either without that is an error, and so is reading from one that's only open for writing.
@@ -566,7 +581,7 @@ pipe.readUntil(0c\n)                # => "hello\n"
 pipe.close!
 ```
 
-It has `open('r')` or `open('w')`, `read`, `readUntil`, `readAll`, `write`, `flush!` and `close!`. `readAll` gives what's left. `close!` waits for the command to end, and raises an error if it failed.
+It has `open('r')` or `open('w')`, `read`, `readBytes`, `readUntil`, `readAll`, `write`, `flush!` and `close!`. `readAll` gives what's left. `close!` waits for the command to end, and raises an error if it failed.
 
 ## Environment
 

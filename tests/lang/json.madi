@@ -12,7 +12,10 @@ Tester.new('JSON').do {
     .test('object', JSON.read('{"a": {"b": [1, 2]}}').at('a').at('b').at(1), 2)
     .test('escapes', JSON.read('"\\"\\\\\\/\\n\\t\\u0041"'), "\"\\/\n\tA")
     .test('characters above ffff', JSON.read('"\\ud83d\\ude00 \\u00e9 \\u20ac"'), '😀 é €')
-    .test('a mark in front of the text', JSON.read('"\\ufeff"') ++ '1' .>toString.size, 4)
+    .test('a mark in front of the text', JSON.read('"\\ufeff"') ++ '1' .>toString.size, 2)
+
+    .test('replace strings after other letters', JSON.replace_strings('{"마": ["é", 1, "b"]}') { t | t == 'b' ? '디' ! t }, '{"마": ["é", 1, "디"]}')
+    .test('column after other letters', attempt { JSON.read('["마디" x]') }, "Cannot read JSON at line 1, column 7: expected , or ]")
 
     # Numbers
     .test('largest', JSON.read('9223372036854775807'), 9223372036854775807)
@@ -35,7 +38,7 @@ Tester.new('JSON').do {
     .test('same name twice', wrong('{"a":1,"a":2}'), 'Cannot read JSON at line 1, column 8: this name is already used in the same object')
     .test('half of a character', wrong('"\\ud83d"'), 'Cannot read JSON at line 1, column 2: this is only half of a character')
     .test('new line in a string', wrong("\"a\nb\"") .>startsWith('Cannot read JSON at line 1, column 3: a new line'), True)
-    .test('not UTF-8', wrong('"' ++ 'é'.at(0, 1) ++ '"'), "Cannot read JSON at line 1, column 2: this isn't UTF-8")
+    .test('not UTF-8', wrong('"' ++ String.from_bytes([195]) ++ '"'), "Cannot read JSON at line 1, column 2: this isn't UTF-8")
     .test('500 inside of each other', same('[' ** 500 ++ (']' ** 500)).size, 1000)
     .test('too many inside of each other', wrong('[' ** 100000), 'Cannot read JSON at line 1, column 513: there are too many lists and objects inside of each other')
 
@@ -46,7 +49,7 @@ Tester.new('JSON').do {
     .test('a function', attempt { JSON.write([1, { x | x }]) }, 'Cannot write a MadiFunction as JSON, at (1)')
     .test('a type', attempt { JSON.write(Map) }, 'Cannot write the type Map as JSON')
     .test('infinity', attempt { JSON.write(Float.infinity) }, 'Cannot write inf as JSON')
-    .test('text that is not UTF-8', attempt { JSON.write('é'.at(0, 1)) }, "Cannot write a String as JSON. It isn't UTF-8")
+    .test('text that is not UTF-8', attempt { JSON.write(String.from_bytes([195])) }, "Cannot write a String as JSON. It isn't UTF-8")
     circle := []
     circle.push!(circle)
     .test('a list in itself', attempt { JSON.write(circle) }, 'Cannot write JSON with so many lists and maps inside of each other')

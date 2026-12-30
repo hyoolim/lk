@@ -15,6 +15,15 @@ struct vec_buf {
     int hash;
     int hash_length;
     const char *hash_first;
+
+    // For the characters of a text from text_first, see text.c. They have a byte where a character starts and its
+    // position, and how many bytes and characters there are up to an end. The bytes are 0 when that isn't known, which
+    // is after every change
+    int place_byte;
+    int place_at;
+    int end_byte;
+    int end_at;
+    const char *text_first;
     char items[]; // inline data
 };
 
@@ -22,6 +31,7 @@ typedef struct vec {
     struct vec_buf *buf;
     char *first;
     int length;
+    int chars; // for text, how many characters it has, or 0 if that isn't known, see text.h
 } vec_t;
 
 vec_t *vec_alloc(int item_size, int capacity);

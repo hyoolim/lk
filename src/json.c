@@ -24,50 +24,6 @@ static bool is_digit(int c) {
     return c >= '0' && c <= '9';
 }
 
-// Returns how many bytes the character has, or 0 if it's not UTF-8
-static int get_char_length(const unsigned char *at, const unsigned char *end) {
-    int length = at[0] < 0x80 ? 1 : at[0] < 0xc2 ? 0 : at[0] < 0xe0 ? 2 : at[0] < 0xf0 ? 3 : at[0] < 0xf5 ? 4 : 0;
-
-    if (length > end - at)
-        return 0;
-
-    for (int i = 1; i < length; i++) {
-        if ((at[i] & 0xc0) != 0x80)
-            return 0;
-    }
-
-    // Written longer than needed, half of a character, or too big
-    if ((at[0] == 0xe0 && at[1] < 0xa0) || (at[0] == 0xed && at[1] > 0x9f) || (at[0] == 0xf0 && at[1] < 0x90) ||
-        (at[0] == 0xf4 && at[1] > 0x8f))
-        return 0;
-
-    return length;
-}
-
-static void add_char(vec_t *text, uint32_t c) {
-    if (c < 0x80) {
-        vec_str_push(text, c);
-        return;
-    }
-
-    if (c < 0x800) {
-        vec_str_push(text, 0xc0 | c >> 6);
-
-    } else {
-        if (c < 0x10000) {
-            vec_str_push(text, 0xe0 | c >> 12);
-
-        } else {
-            vec_str_push(text, 0xf0 | c >> 18);
-            vec_str_push(text, 0x80 | (c >> 12 & 0x3f));
-        }
-
-        vec_str_push(text, 0x80 | (c >> 6 & 0x3f));
-    }
-
-    vec_str_push(text, 0x80 | (c & 0x3f));
-}
-
 // Reading
 // Nothing is freed while this runs, since memory is only cleaned up between the steps of a program
 struct reader {
@@ -85,7 +41,8 @@ static noreturn void raise_unreadable(struct reader *self, const unsigned char *
     int line = 1, column = 1;
 
     for (const unsigned char *c = self->first; c < at; c++) {
-        column++;
+        // The other bytes of a character don't count
+        column += (*c & 0xc0) != 0x80;
 
         if (*c == '\n') {
             line++;
@@ -170,7 +127,7 @@ static void read_escape(struct reader *self, vec_t *to) {
         raise_unreadable(self, start, "this is only half of a character");
     }
 
-    add_char(to, code);
+    text_push(to, code);
 }
 
 static lk_str_t *read_string(struct reader *self) {
@@ -200,7 +157,7 @@ static lk_str_t *read_string(struct reader *self) {
         if (c < ' ')
             raise_unreadable(self, self->at, "a new line, tab or the like has to be written as \\n, \\t or \\u0000");
 
-        int length = get_char_length(self->at, self->end);
+        int length = text_char_size(self->at, self->end);
 
         if (length == 0)
             raise_unreadable(self, self->at, "this isn't UTF-8");
@@ -710,7 +667,7 @@ static void write_string(struct converter *self, vec_t *to, lk_str_t *v, struct 
     vec_str_push(to, '"');
 
     while (at < end) {
-        int length = get_char_length(at, end);
+        int length = text_char_size(at, end);
 
         if (length == 0)
             raise_unwritable(self, place, lk_str_new_from_cstr(vm, "a String"), ". It isn't UTF-8");
@@ -931,6 +888,20 @@ static void strings_json_str(lk_obj_t *self, lk_scope_t *local) {
     lk_list_t *strings = lk_list_new(VM);
 
     read_text(LK_STRING(ARG(0)), strings);
+
+    // Positions of characters instead of bytes. They only go up
+    const uint8_t *first = (const uint8_t *)VEC(ARG(0))->first, *at = first;
+    int position = 0;
+
+    VEC_EACH_PTR(VEC(strings), i, v, {
+        if (i % 3 == 2)
+            continue;
+
+        for (; at - first < CSIZE(v); at++)
+            position += (*at & 0xc0) != 0x80;
+
+        vec_ptr_set(VEC(strings), i, lk_num_new_from_int(VM, position));
+    });
     RETURN(strings);
 }
 

@@ -20,7 +20,7 @@ test('body', get('/slow?name=tea&seconds=0').body, 'tea')
 test('ok', get('/slow?name=tea&seconds=0').ok?, True)
 test('header', get('/echo').header('X-RAW'), '/echo')
 test('no header', get('/echo').header('x-none'), Nil)
-test('bytes stay the same', get('/odd').body.size, 47)
+test('bytes stay the same', get('/odd').body.bytes.size, 47)
 reply := Web.fetch(Web.Request { url = 'SITE/echo?a=1#part', method = 'PUT', body = "one\ntwo", headers = [['Authorization', 'mine']] })
 ['"method": "PUT"', '"path": "/echo?a=1"', '"authorization": "mine"', '"body": "one\\ntwo"', '"type": "text/plain;charset=UTF-8"'].each { part |
     test('sends ' ++ part, reply.body.find(part, 0).nil?, False)

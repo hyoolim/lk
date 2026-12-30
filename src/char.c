@@ -29,12 +29,14 @@ static lk_obj_t *replace_char(lk_obj_t *self, lk_scope_t *local, lk_obj_t *new) 
 static lk_obj_t *move_char(lk_obj_t *self, int64_t by) {
     int64_t data = CHAR(self) + by;
 
-    // Text only has room for one byte each
-    if (data > UINT8_MAX)
+    if (data > TEXT_LAST)
         lk_vm_raise_cstr(VM, "Will overflow");
 
     if (data < 0)
         lk_vm_raise_cstr(VM, "Will underflow");
+
+    if (!text_is_char(data))
+        lk_vm_raise_cstr(VM, "There's no such character");
 
     lk_obj_t *new = lk_obj_clone(self);
 
@@ -73,7 +75,7 @@ lk_num_t *lk_char_compare_char(lk_obj_t *self, lk_char_t *other) {
 
 lk_str_t *lk_char_to_str(lk_obj_t *self) {
     lk_str_t *str = lk_str_new(VM);
-    vec_str_set(VEC(str), 0, CHAR(self));
+    text_push(VEC(str), CHAR(self));
     return str;
 }
 

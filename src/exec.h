@@ -2175,7 +2175,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             if (o->is_size && o->view == recv->o.view && o->found_version == vm->lookup_version &&
                 recv->o.slots == NULL) {
 
-                *sp++ = FROM_INT(VEC_COUNT(RAW_VEC(recv)));
+                *sp++ = FROM_INT(lk_seq_size(RAW_VEC(recv)));
                 NEXT;
             }
 
@@ -2198,7 +2198,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             if (is_size(vm, recv, slot)) {
                 o->is_size = recv->o.slots == NULL;
-                *sp++ = FROM_INT(VEC_COUNT(RAW_VEC(recv)));
+                *sp++ = FROM_INT(lk_seq_size(RAW_VEC(recv)));
                 NEXT;
             }
 
@@ -2209,7 +2209,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             recv = box(vm, &sp[-1]);
             if (o->is_size && o->view == recv->o.view && o->found_version == vm->lookup_version &&
                 recv->o.slots == NULL) {
-                sp[-1] = FROM_INT(VEC_COUNT(RAW_VEC(recv)));
+                sp[-1] = FROM_INT(lk_seq_size(RAW_VEC(recv)));
                 NEXT;
             }
 
@@ -2229,7 +2229,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             if (is_size(vm, recv, slot)) {
                 o->is_size = recv->o.slots == NULL;
-                sp[-1] = FROM_INT(VEC_COUNT(RAW_VEC(recv)));
+                sp[-1] = FROM_INT(lk_seq_size(RAW_VEC(recv)));
                 NEXT;
             }
 

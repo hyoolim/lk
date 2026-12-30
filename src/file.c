@@ -173,6 +173,11 @@ lk_bool_t *lk_file_is_exists(lk_obj_t *self) {
 
 lk_str_t *lk_file_read_num(lk_obj_t *self, lk_num_t *length) {
     return lk_file_check_read(
+        self, text_alloc_from_file_with_length(lk_file_check_stream(self), lk_file_check_length(length)));
+}
+
+static lk_str_t *read_bytes_file(lk_obj_t *self, lk_num_t *length) {
+    return lk_file_check_read(
         self, vec_str_alloc_from_file_with_length(lk_file_check_stream(self), lk_file_check_length(length)));
 }
 
@@ -191,11 +196,11 @@ lk_str_t *lk_file_read_all(lk_obj_t *self) {
 }
 
 lk_str_t *lk_file_read_until_char(lk_obj_t *self, lk_char_t *until) {
-    return lk_file_check_read(self, vec_str_alloc_from_file_until_char(lk_file_check_stream(self), CHAR(until)));
+    return lk_file_check_read(self, text_alloc_from_file_until_char(lk_file_check_stream(self), CHAR(until)));
 }
 
 lk_str_t *lk_file_read_until_charset(lk_obj_t *self, lk_charset_t *until) {
-    return lk_file_check_read(self, vec_str_alloc_from_file_until_charset(lk_file_check_stream(self), CHARSET(until)));
+    return lk_file_check_read(self, text_alloc_from_file_until_charset(lk_file_check_stream(self), CHARSET(until)));
 }
 
 lk_bool_t *lk_file_is_readable(lk_obj_t *self) {
@@ -242,6 +247,7 @@ void lk_file_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_creturn(file, "exists?", lk_file_is_exists, NULL);
     lk_obj_set_cfunc_creturn(file, "read", lk_file_read_num, num, NULL);
     lk_obj_set_cfunc_creturn(file, "readAll", lk_file_read_all, NULL);
+    lk_obj_set_cfunc_creturn(file, "readBytes", read_bytes_file, num, NULL);
     lk_obj_set_cfunc_creturn(file, "readUntil", lk_file_read_until_char, ch, NULL);
     lk_obj_set_cfunc_creturn(file, "readUntil", lk_file_read_until_charset, charset, NULL);
     lk_obj_set_cfunc_creturn(file, "readable?", lk_file_is_readable, NULL);

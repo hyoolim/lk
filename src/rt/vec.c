@@ -21,6 +21,8 @@ static struct vec_buf *vec_buf_alloc(int item_size, int capacity) {
     self->used = 0;
     self->item_size = item_size;
     self->ref_count = 1;
+    self->place_byte = self->end_byte = 0;
+    self->text_first = NULL;
     return self;
 }
 
@@ -46,6 +48,7 @@ void vec_copy(vec_t *self, vec_t *src) {
     (self->buf = src->buf)->ref_count++;
     self->first = src->first;
     self->length = src->length;
+    self->chars = src->chars;
 }
 
 // Same as vec_copy, for a self that already holds a buf
@@ -60,6 +63,7 @@ void vec_init(vec_t *self, int item_size, int capacity) {
     self->buf = vec_buf_alloc(item_size, capacity);
     self->first = self->buf->items;
     self->length = 0;
+    self->chars = 0;
 }
 
 void vec_fin(vec_t *self) {
@@ -113,7 +117,9 @@ static void vec_prepupdate(vec_t *self, int at, int new_length) {
     }
     bd->used = (int)(new_length + (self->first - bd->items));
     bd->hash_length = 0;
+    bd->place_byte = bd->end_byte = 0;
     self->length = new_length;
+    self->chars = 0;
 }
 
 // What used to be there can still be in the buffer
@@ -183,8 +189,11 @@ void vec_insert(vec_t *self, int at, void *value) {
 void vec_limit(vec_t *self, int limit) {
     if (limit < 0)
         limit += self->length;
-    if (limit >= 0 && limit < self->length)
+
+    if (limit >= 0 && limit < self->length) {
         self->length = limit;
+        self->chars = 0;
+    }
 }
 
 void vec_offset(vec_t *self, int offset) {
@@ -192,6 +201,8 @@ void vec_offset(vec_t *self, int offset) {
         offset += self->length;
     if (offset == 0)
         return;
+
+    self->chars = 0;
 
     if (offset < 0 || offset >= self->length)
         self->length = 0;
@@ -267,7 +278,10 @@ void vec_reverse(vec_t *self) {
     } else {
         to = from;
         bd->hash_length = 0;
+        bd->place_byte = bd->end_byte = 0;
     }
+
+    self->chars = 0;
 
     switch (self->buf->item_size) {
     case sizeof(char):
@@ -644,8 +658,11 @@ uint32_t vec_str_peek(vec_t *self) {
 }
 
 const char *vec_str_tocstr(vec_t *self) {
+    int chars = self->chars;
+
     vec_str_set(self, self->length, '\0');
     self->length--;
+    self->chars = chars;
     return self->first;
 }
 

@@ -36,7 +36,50 @@ Tester.new('String').do {
     .test('find', ['abcabc'.find('ca', 0), 'abcabc'.find('ca', 3), 'abc'.find('abcd', 0), 'abc'.find('', 0)], [2, Nil, Nil, 0])
     .test('find a character', ['abcabc'.find(0cb, 0), 'abcabc'.find(0cb, 2), 'abc'.find(0cx, 0)], [1, 4, Nil])
     .test('find some characters', ['ab12'.find('0-9'.toCharacterSet, 0), 'ab'.find('0-9'.toCharacterSet, 0)], [2, Nil])
-    .test('find other letters', ['日abc'.find('bc', 0), 'abc'.find('日', 0), '日本'.find('本', 0)], [4, Nil, 3])
+    .test('find other letters', ['日abc'.find('bc', 0), 'abc'.find('日', 0), '日本'.find('本', 0)], [2, Nil, 1])
+
+    # Characters that have more than one byte
+    text := '마디é😀!'
+    .test('size', [text.size, ''.size, 'Zé'.size], [5, 0, 2])
+    .test('at', [text.at(0), text.at(3), text.at(-1), text.at(-4), text.at(5), text.at(-6)], [0c마, 0c😀, 0c!, 0c디, Nil, Nil])
+    .test('each', text.map { c | c.toString }, ['마', '디', 'é', '😀', '!'])
+    .test('parts', [text.at(1, 2), text.limit(1), text.limit(-2), text.offset(3), text.offset(-1), text.rest], ['디é', '마', '마디é', '😀!', '!', '디é😀!'])
+    .test('parts outside', [text.at(4, 9), text.at(5, 1), text.limit(9), text.offset(9)], ['!', '', text, ''])
+    .test('reverse', text.reverse, '!😀é디마')
+    .test('swap!', text.clone.swap!(0, -1), '!디é😀마')
+    .test('sort', '디a마é'.sort.map { c | c.toString }, ['a', 'é', '디', '마'])
+    .test('at many', text.at(Vector.new.insert!(0, 3).insert!(1, 0)), '😀마')
+    .test('set!', [text.clone.set!(0, 0cx), text.clone.set!(4, 0c디), 'ab'.clone.set!(-1, 0c😀), 'a'.clone.set!(1, 0cé)], ['x디é😀!', '마디é😀디', 'a😀', 'aé'])
+    .test('set! after the end', 'é'.clone.set!(3, 0cé).bytes, [195, 169, 0, 0, 195, 169])
+    .test('set! a range', [text.clone.set!(1, 4, 'x'), text.clone.set!(-1, -1, '끝')], ['마x!', '마디é😀끝!'])
+    itself := '마디'.clone
+    itself.set!(1, 1, itself)
+    .test('set! a range to itself', itself, '마마디디')
+    .test('push!, pop!, shift! and unshift!', { t := text.clone; [t.push!(0c끝).size, t.pop!, t.shift!, t.unshift!(0c가)] }(), [6, 0c끝, 0c마, '가디é😀!'])
+    .test('find', [text.find('é'), text.find(0c😀), text.find('!', 2), text.find('é', -2), text.find('가-힣'.toCharacterSet.negate)], [2, 3, 4, Nil, 2])
+    .test('split', '가, 나, 다' % ', ', ['가', '나', '다'])
+    .test('width', ['마디'.justifyRight(4), '마디'.justifyLeft(3), '마' ** 3], ['  마디', '마디 ', '마마마'])
+    .test('characters #3', [0c가 + 1, 0c나 > 0c가, 0c각 - 0c가, 0c\é, 0c마.toString], [0c각, True, 1, 0cé, '마'])
+    .test('a character that is none', error { 0c가 + 11172 + 100 }, "There's no such character")
+    .test('character sets', ['가-다é'.toCharacterSet.toString, '가-다'.toCharacterSet.has?(0c나), '가-다'.toCharacterSet.has?('나라')], ['é가-다', True, False])
+
+    # Text that gets longer and shorter while someone counts
+    long := ''
+    sizes := 1.to(300).map { i | long ++= i % 3 == 0 ? '마' ! 'a'; long.size }
+    .test('grows', sizes, 1.to(300).toList)
+    .test('from both ends', 0.to(299).all? { i | long.at(i) == ((i + 1) % 3 == 0 ? 0c마 ! 0ca) && (long.at(-1 - i) == long.at(299 - i)) }, True)
+    parts := long.clone
+    .test('shrinks', 1.to(300).all? { i | parts.shift!; parts.size == (300 - i) }, True)
+
+    # Any bytes can be a text, and the ones that aren't UTF-8 count one by one
+    .test('bytes', ['é!'.bytes, ''.bytes], [[195, 169, 33], []])
+    halves := [String.from_bytes([195]), String.from_bytes([169])]
+    .test('halves', [halves.map { h | h.size }, halves.join, halves.join.size, 'é'.find(halves.at(1))], [[1, 1], 'é', 1, Nil])
+    .test('joined halves', { t := 'a' ++ halves.at(0); before := t.size; t ++= halves.at(1); [before, t.size, t] }(), [2, 2, 'aé'])
+    odd := [0, 255, 97, 225, 128, 195, 169, 237, 160, 128, 240, 159, 152]
+    broken := String.from_bytes(odd)
+    .test('broken text', [broken.size, broken.bytes == odd, broken.map { c | c.toString } .join == broken, broken.reverse.reverse == broken], [12, True, True, True])
+    .test('not a byte', [error { String.from_bytes([256]) }, error { String.from_bytes(['a']) }], ['A byte is a whole number from 0 to 255, not 256', "A byte is a whole number from 0 to 255, not 'a'"])
 
     # Change
     .test('a range that gets longer', 'abc'.clone.set!(1, 2, '日x'), 'a日xc')

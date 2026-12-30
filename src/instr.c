@@ -407,7 +407,7 @@ void lk_instr_print(lk_instr_t *self) {
         break;
     }
     case LK_INSTRTYPE_CHAR:
-        printf("%c", CHAR(self->v));
+        vec_print_tostream(VEC(lk_char_to_str(self->v)), stdout);
         break;
     case LK_INSTRTYPE_APPLYMSG:
         printf(".");

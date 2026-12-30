@@ -157,7 +157,7 @@ static bool add_value(struct show *self, lk_obj_t *v, int depth) {
         add_cstr(self, cstr);
 
     } else if (is_plain(v, vm->t_char)) {
-        vec_str_push(self->text, CHAR(v));
+        text_push(self->text, CHAR(v));
 
     } else if (is_plain(v, vm->t_list)) {
         add_cstr(self, "[");
@@ -213,7 +213,7 @@ static void show_items_vm_list(lk_obj_t *self, lk_scope_t *local) {
             RETURN(NIL);
         }
 
-        num_to_cstr(num_from_int(VEC_COUNT(show_item.text)), size);
+        num_to_cstr(num_from_int(text_length(show_item.text)), size);
         add_cstr(&show_all, size);
         add_cstr(&show_all, ":");
         vec_concat(show_all.text, show_item.text);

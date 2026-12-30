@@ -335,7 +335,7 @@ It has everything you typed, so look at it before you share it.
 | The changed code has no `on` for a click. The message lists the ones it has | Bring it back, or record again |
 | The changed code makes a web request that has no saved reply. The message shows it | Record again |
 | The changed code raises an error. The message has the line | Fix it and replay again |
-| The same code did something else | The recording was edited, or it's a bug in Madi. The first line that differs is shown |
+| The same code did something else | The recording was edited, or it's a bug in Madi. The first line that differs is shown. It can also be an older recording with letters such as é or 마. Until the end of December 2026 each of their bytes counted as a character, so a program that asks for sizes or positions in such text does something else now. Give it the code as a file to replay it anyway |
 
 `madi replay` ends with exit status 1 then, so it can be used as a test.
 

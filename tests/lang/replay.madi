@@ -94,6 +94,13 @@ on('show') \{ write(items.map \{ i | i.toString } .>join(' ')) }
     again := { text | r := Replay.parse(text); Replay.again(r, 'a.madi', r.code, { t | Nil }) { s | Nil } }
     .test('an older recording', again(old), Nil)
     .test('does something else as a new one', again(old.replace('gibo 1', 'gibo 6')).has?('The same code did something else this time'), True)
+
+    # Letters with more than one byte had a bigger size once
+    sizes := 'gibo 6\nprogram a.madi\nseed 1\ncode\n    on(\'x\') { write(\'마디\'.size) }\nstart 1\nclick 2 x\n| 6\nend 6\n'
+    counted := 'from before Madi counted them as one character'
+    .test('an older size', again(sizes).has?(counted), True)
+    .test('the size now', again(sizes.replace('| 6', '| 2')), Nil)
+    .test('not without such letters', again(sizes.replace('마디', 'ab')).has?(counted), False)
     renewed := Replay.parse(old)
     .test('its code now', renewed.code.lines.last, 'on(\'x\') { write("\\{a} \\{a}\\"\\{\\\\\\{", q, \'{a}\', 0c") }')
     .test('its past', Replay.past(old).a, 6)

@@ -48,6 +48,23 @@ Tester.new('File').do {
     .test('all of it', f.readAll, 'hi there, you')
     f.close!
 
+    # Reading counts characters, unless it's for bytes
+    f.open('w')
+    f.write('마디é😀!끝', String.from_bytes([225, 128, 97]))
+    f.close!
+    f.open('r')
+    .test('read other letters', [f.read(1), f.read(2), f.readUntil(0c!), f.read(1)], ['마', '디é', '😀!', '끝'])
+    .test('read broken text', [f.read(2).bytes, f.read(5)], [[225, 128], 'a'])
+    .test('size in bytes', f.size, 19)
+    f.close!
+    f.open('r')
+    .test('readBytes', [f.readBytes(4).bytes, f.readBytes(2)], [[235, 167, 136, 235], String.from_bytes([148, 148])])
+    .test('until a letter', [f.readUntil(0c😀), f.readUntil('가-힣'.toCharacterSet), f.readUntil('b'.toCharacterSet).size], ['é😀', '!끝', 3])
+    f.close!
+    f.open('w')
+    f.write('hi there, you')
+    f.close!
+
     # What isn't written must not get lost without anyone noticing
     f.open('r')
     .test('write to one that is only read', error { f.write('x') }, 'Bad file descriptor')

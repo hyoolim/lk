@@ -30,7 +30,7 @@ Tester.new('Surprises').do {
     .test('shift!', [word.shift!, word.clone, word.shift!, word.clone], [0ca, 'b', 0cb, ''])
     .test('unshift!', word.unshift!(0cb).unshift!(0ca), 'ab')
     .test('endsWith', ['ab'.endsWith(''), ''.endsWith(''), 'ab'.endsWith('ab'), 'b'.endsWith('ab'), 'ab'.endsWith('a')], [True, True, True, False, False])
-    .test('the last character', [(0ca + 158).toString.size, error { 0ca + 159 }], [1, 'Will overflow'])
+    .test('the last character', [(0ca + 1114014).toString.bytes, error { 0ca + 1114015 }], [[244, 143, 191, 191], 'Will overflow'])
 
     # Numbers as text
     .test('wide', [5.toString(300, 1).size, 5.toString(0, 300).size], [300, 302])

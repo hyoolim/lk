@@ -1,4 +1,5 @@
 #include "charset.h"
+#include "text.h"
 #define CHARSET_DEFAULT_CAP 8
 
 // pointer tagging: lowest bit of data ptr used as invert flag
@@ -239,15 +240,18 @@ void charset_add_charset(charset_t *self, charset_t *other) {
 }
 
 static void change_by_darray(charset_t *self, vec_t *str, bool is_adding) {
-    int i = 0;
+    const uint8_t *at = (const uint8_t *)str->first, *end = at + str->length;
 
-    while (i < str->length) {
-        uint32_t from = vec_str_get(str, i++), to = from;
+    while (at < end) {
+        uint32_t from, to;
+
+        at += text_read(at, end, &from);
+        to = from;
 
         // A - at the end isn't a range
-        if (i + 1 < str->length && vec_str_get(str, i) == '-') {
-            to = vec_str_get(str, i + 1);
-            i += 2;
+        if (end - at >= 2 && *at == '-') {
+            at++;
+            at += text_read(at, end, &to);
         }
 
         (is_adding ? charset_insert : charset_remove)(self, from, to);
@@ -308,18 +312,18 @@ vec_t *charset_tostr(const charset_t *self) {
     uint32_t *curr = CHARSET_DATA(self), *last = curr + self->size;
 
     if (CHARSET_IS_INVERTED(self))
-        vec_str_set(str, str->length, '^');
+        text_push(str, '^');
 
     for (; curr < last;) {
         from = *curr++;
         to = *curr++;
 
         if (from == to)
-            vec_str_set(str, str->length, from);
+            text_push(str, from);
         else {
-            vec_str_set(str, str->length, from);
-            vec_str_set(str, str->length, '-');
-            vec_str_set(str, str->length, to);
+            text_push(str, from);
+            text_push(str, '-');
+            text_push(str, to);
         }
     }
     return str;

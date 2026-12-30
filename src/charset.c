@@ -58,12 +58,17 @@ lk_bool_t *lk_charset_has_char(lk_obj_t *self, lk_char_t *achar) {
 }
 
 lk_bool_t *lk_charset_has_str(lk_obj_t *self, lk_str_t *str) {
-    vec_t *darray = VEC(str);
-    VEC_EACH(darray, i, v, {
-        (void)v;
-        if (!charset_has(CHARSET(self), vec_str_get(darray, i)))
+    const uint8_t *at = (const uint8_t *)VEC(str)->first, *end = at + VEC_COUNT(VEC(str));
+
+    while (at < end) {
+        uint32_t c;
+
+        at += text_read(at, end, &c);
+
+        if (!charset_has(CHARSET(self), c))
             return FALSE;
-    });
+    }
+
     return TRUE;
 }
 

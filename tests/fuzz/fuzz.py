@@ -24,7 +24,7 @@ workers = os.cpu_count() or 1
 
 # What to call the methods of each type on, by the name that it has where C registers them
 RECEIVERS = {
-    "ch": ["0ca"],
+    "ch": ["0ca", "0c😀"],
     "charset": ["'a-z'.toCharacterSet", "CharacterSet.new"],
     "code": ["Madi._read('{ x | x > 1 }').at(0).at(0)", "Madi.Code"],
     "cptr": ["CPointer.new"],
@@ -45,12 +45,12 @@ RECEIVERS = {
     "pipe": ["Pipe.new"],
     "scope": ["SCOPE"],
     "sig": ["Signature.new", "{ x | x }.signature.at(0)"],
-    "str": ["'abc'", "''"],
+    "str": ["'abc'", "''", "'aé마😀'", "String.from_bytes([97, 195, 225, 128])"],
     "task": ["VirtualMachine._retrieve('new later')()"],
     "vec": ["Vector.new", "Vector.new.insert!(0, 3).insert!(1, -5)"],
 }
 ARGUMENTS = [
-    "-1", "0", "3", "1.5", "99999", "-2147483648", "9223372036854775807", "''", "'abc'", "0ca", "[]", "[1, 'a']",
+    "-1", "0", "3", "1.5", "99999", "-2147483648", "9223372036854775807", "''", "'abc'", "'aé마😀'", "0ca", "0c마", "[]", "[1, 'a']",
     "Nil", "True", "Map.new", "{ x | x }", "{ 1 }", "Object.new", "Object", "File.new('x')", "'a-z'.toCharacterSet",
     "Object.new.do { ._type = List }", "Object.new.do { ._type = String }", "Object.new.do { ._type = Integer }",
     "SCOPE", "String", "Integer", "Error.new", "Vector.new.insert!(0, 99)", "~nap(3)", "~nap('abc')", "[~nap(1)]",

@@ -65,13 +65,13 @@ Replay.extend {
         asked := Map.new
         early := Map.new
         here := []
-        is_finishing := False
+        finishing? := False
 
         # The steps up to now, for past. The one that's running isn't in
         # it, but keeps the requests that are made
         history := []
         doing := Replay.step('start', '', time)
-        is_ticking := False
+        ticking? := False
         origin := []
         generator := RandomNumberGenerator.new
         generator.init!(seed)
@@ -134,7 +134,7 @@ Replay.extend {
             # Everything before this moment, as a value. Drawing isn't a
             # moment of its own, since it happens at other times in a replay
             past := { |
-                if(is_finishing) { raise('Use past in an on or every, and not while drawing or in a rule') }
+                if(finishing?) { raise('Use past in an on or every, and not while drawing or in a rule') }
 
                 # New code starts as if it had always been there
                 if(history.size == 0 || (former.nil?.not?)) { raise('There is no past yet while the program starts') }
@@ -143,9 +143,9 @@ Replay.extend {
                     if(origin.size == 0) {
                         origin.push!(Past.origin('The program', first_code, seed, web, history, language, loose?))
                     }
-                    origin.at(0).up_to(count, time, is_ticking)
+                    origin.at(0).up_to(count, time, ticking?)
                 } else {
-                    changes.past(count, time, is_ticking)
+                    changes.past(count, time, ticking?)
                 }
             }
             SCOPE
@@ -163,7 +163,7 @@ Replay.extend {
         send := { request, action |
 
             # Drawing happens at other times in a replay
-            if(is_finishing) {
+            if(finishing?) {
                 raise('Use fetch at the start, or in an on or every, and not while drawing or in a rule')
             }
             request = Web.with_text(request)
@@ -248,7 +248,7 @@ Replay.extend {
             restart := { block | set_restart(block) }
 
             # Whether that's going on right now, so nothing is printed
-            is_restarting := { | former.nil?.not? }
+            restarting? := { | former.nil?.not? }
 
             # Gives the program another word, or changes it. A variable of
             # the program with that name wins
@@ -409,7 +409,7 @@ Replay.extend {
         # counts again after it was fine in between
         check_promises := { |
             if(promises.size != 0) {
-                is_finishing = True
+                finishing? = True
                 promises.each { p |
                     test := p.test.at(0)
                     result := [test()]
@@ -422,11 +422,11 @@ Replay.extend {
                         standing.set!(p.name, Nil)
                     } else if(standing.at(p.name) != 'broken') {
                         standing.set!(p.name, 'broken')
-                        how := is_ticking ? 'timers' ! { former.nil?.not? && (doing.kind != 'code') ? 'change' ! 'step' }
+                        how := ticking? ? 'timers' ! { former.nil?.not? && (doing.kind != 'code') ? 'change' ! 'step' }
                         broken.push!(Replay.broken_rule(p.name, history.size, how, time))
                     }
                 }
-                is_finishing = False
+                finishing? = False
             }
             Nil
         }
@@ -438,10 +438,10 @@ Replay.extend {
 
         # Runs the block that the language gave to after
         draw := { |
-            is_finishing = True
+            finishing? = True
             block := finish.at(0)
             block()
-            is_finishing = False
+            finishing? = False
             Nil
         }
         begin := { kind, name, at |
@@ -455,12 +455,12 @@ Replay.extend {
         # since the times of the clicks say how many there were.
         wait := { until | wait(until, False) }
 
-        # Leaves out the ones at exactly that time if is_before is True
-        wait += { until, is_before |
+        # Leaves out the ones at exactly that time if before? is True
+        wait += { until, before? |
             next_due := { |
                 next := Replay.next_timer(timers, until)
                 if(!next.nil?) {
-                    if(!(is_before && (next.due == until))) { next }
+                    if(!(before? && (next.due == until))) { next }
                 }
             }
             next := next_due()
@@ -470,11 +470,11 @@ Replay.extend {
                 ticks += 1
                 generator.init!(seed - ticks)
                 action := next.action.at(0)
-                is_ticking = True
+                ticking? = True
                 start { action() }
                 give_early()
                 check_promises()
-                is_ticking = False
+                ticking? = False
                 next = next_due()
             }
             time = until
@@ -672,7 +672,7 @@ Replay.extend {
             }
             former = Nil
             asked_before = Nil
-            is_finishing = False
+            finishing? = False
             time = now_time
             if(!error.nil?) {
                 Mirror.of(parts.at(5)).swap(variables)
@@ -1207,12 +1207,12 @@ Replay.extend {
             if(same? && (step.refused.nil?.not?) && (refused?.not?)) {
                 return(stopped ++ 'This was refused because of ' ++ step.refused.toCode ++ ', and is not anymore. Either the recording was edited, or this is a bug in Link')
             }
-            should_match := same? && (step.saved || (i < last))
-            if(should_match && (printed.join != step.output || (error != step.error) || (made(web) != Replay.show_asks(step)))) {
+            should_match? := same? && (step.saved || (i < last))
+            if(should_match? && (printed.join != step.output || (error != step.error) || (made(web) != Replay.show_asks(step)))) {
                 return(stopped ++ 'The same code did something else this time. Either the recording was edited, or this is a bug in Link' ++ Newline ++
                     Replay.difference(Replay.show_asks(step) ++ Replay.output(step.output, step.error), made(web) ++ Replay.output(printed.join, error)))
             }
-            if(error.nil? .>not? && (should_match .>not?)) { return(stopped ++ program ++ ': ' ++ error) }
+            if(error.nil? .>not? && (should_match? .>not?)) { return(stopped ++ program ++ ': ' ++ error) }
             if(!session.nil?) { after(session, i) }
         }
         Nil
@@ -1500,7 +1500,7 @@ Replay.extend {
         if(args.size < 1 || (args.size > 2) || (options.names.size + options.sites.size + options.files.size > 0)) {
             .stop('Usage: lk replay [--rules mark|stop] recording.gibo [program.lk]')
         }
-        if(options.rules == 'refuse' && (options.has_rules)) {
+        if(options.rules == 'refuse' && (options.has_rules?)) {
             .stop('A replay cannot refuse what already happened. Use --rules mark or stop')
         }
         text := .read_file(args.at(0))
@@ -1555,14 +1555,14 @@ Replay.extend {
         files := []
         paths := []
         rules := 'refuse'
-        has_rules := False
+        has_rules? := False
         i := 0
         while(i < args.size) {
             option? := ['--web', '--secret', '--secrets', '--rules'].has?(args.at(i))
             if(option? && (i + 1 >= args.size)) { Replay.stop(args.at(i) ++ ' needs something after it') }
             if(args.at(i) == '--rules') {
                 rules = args.at(i + 1)
-                has_rules = True
+                has_rules? = True
                 if(!['refuse', 'mark', 'stop'].has?(rules)) { Replay.stop('--rules needs refuse, mark or stop') }
                 i += 2
             } else if(option?) {

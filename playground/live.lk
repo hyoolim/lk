@@ -81,14 +81,14 @@ Global.Live := { folder, saved |
     # again, and only leave after that. If there's just a start, the
     # program runs for the first time
     make_web := { list |
-        is_replay := list.size > 1 || (list.at(0).asks.size > 0)
+        replay? := list.size > 1 || (list.at(0).asks.size > 0)
         missing := Nil
         access := recording.access
         saved_web := Replay.saved_web(steps_of(list, access)) { request |
             missing = missing ||| Web.request_line(request)
             raise('There is no saved reply for ' ++ Web.request_line(request))
         }
-        send := { request | is_replay ? { saved_web.send(request) } ! { ask(request) } }
+        send := { request | replay? ? { saved_web.send(request) } ! { ask(request) } }
         SCOPE
     }
     steps_of := { steps, access | SCOPE }
@@ -141,8 +141,8 @@ Global.Live := { folder, saved |
         }
         stale = []
         if(!web.nil?) {
-            if(web.is_replay) { stale = world.unanswered }
-            web.is_replay = False
+            if(web.replay?) { stale = world.unanswered }
+            web.replay? = False
         }
         world
     }

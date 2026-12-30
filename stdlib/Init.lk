@@ -486,8 +486,8 @@ Sequence.extend {
                 j := middle
                 k := start
                 while(i < left.size) {
-                    is_right := j < end ? { cmp(left.at(i), .at(j)) > 0 } ! False
-                    if(is_right) { .set!(k, .at(j)); j += 1 } else { .set!(k, left.at(i)); i += 1 }
+                    right? := j < end ? { cmp(left.at(i), .at(j)) > 0 } ! False
+                    if(right?) { .set!(k, .at(j)); j += 1 } else { .set!(k, left.at(i)); i += 1 }
                     k += 1
                 }
             }

@@ -274,7 +274,7 @@ HTML.extend {
             .content := .element.content
             .banned := []
             .in_select := False
-            .is_apart := False
+            .apart? := False
             .has_rare? := False
             .mains := []
         }
@@ -328,14 +328,14 @@ HTML.extend {
     }
 
     # The rules in the tables
-    fits := { names, content, node, is_direct |
+    fits := { names, content, node, direct? |
         name := names.at(0)
         if(has(content, name)) { return(True) }
         if(has(content, 'any')) { return(True) }
 
         # The answer stays the same, so it's quicker the next time
         names.each { n | if(has(content, n)) { content.set!(name, True); return(True) } }
-        if(is_direct && (has(content, '^' ++ name))) { return(True) }
+        if(direct? && (has(content, '^' ++ name))) { return(True) }
         has(content, 'transparent') ? { fits(names, content_of(content_through(node)), node.parent ||| node, False) } ! False
     }
 
@@ -427,7 +427,7 @@ HTML.extend {
         if(!parent.nil?) {
             node.banned = parent.banned
             node.in_select = parent.in_select
-            node.is_apart = parent.is_apart
+            node.apart? = parent.apart?
         }
         without := node.element.without
         if(without.size == 0 && (has(changing, tag).not?)) { return(Nil) }
@@ -439,7 +439,7 @@ HTML.extend {
             node.content = 'phrasing'
             without = ['interactive', 'tabindex']
         }
-        if(tag == 'template') { node.banned = []; node.in_select = False; node.is_apart = True }
+        if(tag == 'template') { node.banned = []; node.in_select = False; node.apart? = True }
         if(without.size > 0) { node.banned = node.banned ++ without.map { w | [w, tag] } }
         if(has(choices_in, tag)) { node.in_select = True }
     }
@@ -473,7 +473,7 @@ HTML.extend {
                 if(!at.nil?) { if(at.tag == 'template') { at = Nil } }
             }
         }
-        if(tag == 'area' && (inside?(node, 'map').not?) && node.is_apart.not?) { fail('area has to be inside map') }
+        if(tag == 'area' && (inside?(node, 'map').not?) && node.apart?.not?) { fail('area has to be inside map') }
         if(tag == 'style' && (parent.tag != 'head') && (parent.content != 'link style meta') && (parent.filled > 0)) {
             fail('style has to come first in ' ++ parent.tag)
         }
@@ -876,7 +876,7 @@ HTML.extend {
         if(blank?(text)) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
         text
     }
-    is_web := { text | text.lc.startsWith('http://') || (text.lc.startsWith('https://')) }
+    web? := { text | text.lc.startsWith('http://') || (text.lc.startsWith('https://')) }
     absolute? := { text | at := text.find(':', 1); at.nil? ? False ! { text.find('/', 0).nil? || (at < text.find('/', 0)) } }
 
     # Link types that the standard has, where they can't be. There are
@@ -965,14 +965,14 @@ HTML.extend {
     })
     check_sizes := { node, name, other |
         if(!node.has?(name)) { return(Nil) }
-        has_widths := read_pictures(name, node.tag, node.get(name)).last.endsWith('w')
-        if(has_widths && (node.has?(other).not?) && (node.tag != 'source')) { fail(name ++ ' of ' ++ node.tag ++ ' with widths needs ' ++ other) }
-        if(has_widths.not? && (node.has?(other))) { fail(other ++ ' of ' ++ node.tag ++ ' needs a width for every picture in ' ++ name ++ ', such as 400w') }
+        has_widths? := read_pictures(name, node.tag, node.get(name)).last.endsWith('w')
+        if(has_widths? && (node.has?(other).not?) && (node.tag != 'source')) { fail(name ++ ' of ' ++ node.tag ++ ' with widths needs ' ++ other) }
+        if(has_widths?.not? && (node.has?(other))) { fail(other ++ ' of ' ++ node.tag ++ ' needs a width for every picture in ' ++ name ++ ', such as 400w') }
     }
     checks.set!('names', { name, tag, value | check_some(name, tag, value, { w | True }, '') })
     checks.set!('types', { name, tag, value | check_some(name, tag, value, { w | absolute?(w) }, 'whole addresses, such as https://schema.org/Book') })
     checks.set!('keys', { name, tag, value | check_set(name, tag, value, { w | w.size == 1 }, 'single characters') })
-    checks.set!('pings', { name, tag, value | check_set(name, tag, value, { w | is_web(w) || (absolute?(w).not?) }, 'addresses with http or https') })
+    checks.set!('pings', { name, tag, value | check_set(name, tag, value, { w | web?(w) || (absolute?(w).not?) }, 'addresses with http or https') })
     checks.set!('blocks', { name, tag, value | check_set(name, tag, value, { w | w == 'render' }, 'only render') })
     check_words := { name, tag, value, known |
         words_in(value).each { w |
@@ -1135,7 +1135,7 @@ HTML.extend {
         }
         found
     }
-    check_ids := { nodes, is_whole_page |
+    check_ids := { nodes, whole_page? |
         ids := Map.new
         maps := Map.new
         nodes.each { node |
@@ -1155,7 +1155,7 @@ HTML.extend {
                 maps.set!(name, node)
             }
         }
-        if(is_whole_page) {
+        if(whole_page?) {
             nodes.each { node | node.names.each { name | check_reference(node, name, ids, maps) } }
             check_items(nodes)
         }
@@ -1169,12 +1169,12 @@ HTML.extend {
         nodes.each { node | if(node.has?('itemref')) { words_in(node.get('itemref')).each { id | referred.set!(id, True) } } }
         properties.each { node |
             at := node
-            is_in_item := False
-            while(at.nil?.not? && is_in_item.not?) {
-                is_in_item = at.has?('itemscope') && (at ~= node .>not?) || (at.has?('id') ? { has(referred, at.get('id')) } ! False)
+            in_item? := False
+            while(at.nil?.not? && in_item?.not?) {
+                in_item? = at.has?('itemscope') && (at ~= node .>not?) || (at.has?('id') ? { has(referred, at.get('id')) } ! False)
                 at = at.parent
             }
-            if(!is_in_item) {
+            if(!in_item?) {
                 fail('itemprop of ' ++ node.tag ++ ' on line ' ++ node.line.toString ++ ' needs an itemscope around it')
             }
         }
@@ -1194,7 +1194,7 @@ HTML.extend {
             if(!has(ids, id)) { fail(where ++ " is '" ++ id ++ "', but nothing has that id") }
         }
         target := ids.at(value)
-        must_be := { is_right, what | if(!is_right) { fail(where ++ " is '" ++ value ++ "', which is not " ++ what) } }
+        must_be := { right?, what | if(!right?) { fail(where ++ " is '" ++ value ++ "', which is not " ++ what) } }
         if(name == 'for' && (node.tag == 'label')) {
             must_be(target.element.custom? || (['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].has?(target.tag)) && (target.set_to?('type', 'hidden').not?), 'something that can have a label')
         }
@@ -1297,18 +1297,18 @@ HTML.extend {
             check := finish.at(node.tag)
             if(!finish.at(node.tag).nil?) { check(node) }
         }
-        whole := { element, block, is_page, line |
+        whole := { element, block, page?, line |
             before := here
             here = Nil
             rescue { e | here = before; raise(e) }
             node := Node.new(element, Nil, line)
             set_content(node)
             inside(node, [block])
-            if(is_page) { close(node) }
+            if(page?) { close(node) }
             nodes := find_nodes(node, [node])
-            check_ids(nodes, is_page)
+            check_ids(nodes, page?)
             node.mains = nodes.keep { n | n.tag == 'main' }
-            if(is_page) {
+            if(page?) {
                 if(node.mains.keep { n | n.has?('hidden').not? } .size > 1) {
                     fail('page can only have one main that is not hidden')
                 }
@@ -1336,7 +1336,7 @@ HTML.extend {
                     add_text(part)
                 } else {
                     part.parent = here
-                    part.is_apart = part.tag == 'template' || here.is_apart
+                    part.apart? = part.tag == 'template' || here.apart?
                     check_order(here, part.tag, part.tag)
                     check_place(part)
                     here.add(part)

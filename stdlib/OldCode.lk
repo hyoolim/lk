@@ -34,7 +34,7 @@ OldCode.extend {
 
     # Goes through the code one part at a time. After next, at is where that
     # part ends, and line_over? says whether a line ended in it
-    .reader := { code, has_values |
+    .reader := { code, has_values? |
         size := code.size
         at := 0
         line_over? := False
@@ -44,7 +44,7 @@ OldCode.extend {
         # Goes to the end of a text in double quotes, or to the next value
         # in it. Returns whether there's one
         go_to_value! := { -> Boolean |
-            ends := has_values ? double_with_values ! double
+            ends := has_values? ? double_with_values ! double
             loop {
                 at = find(ends, at)
                 if(at >= size) { cannot_read() }
@@ -184,13 +184,13 @@ OldCode.extend {
         change := { at, order, text, size | changes.push!([at * 5 + order, at, text, size]) }
 
         # What's between two brackets, from the outside to the inside
-        nesting := { is_text |
+        nesting := { text? |
             start := Nil
-            has_assign := False
+            has_assign? := False
 
             # There was a @ in front of the value
             makes_list := False
-            restart := { | start = Nil; has_assign = False; makes_list = False }
+            restart := { | start = Nil; has_assign? = False; makes_list = False }
             SCOPE
         }
         outside := []
@@ -221,13 +221,13 @@ OldCode.extend {
                 if(sign == 0c( && after_block? && (!needs_value?) && (!in.start.nil?)) {
                     change(from, 2, '.at', 0)
                 }
-                after_block? = sign == 0c} && (!in.is_text)
+                after_block? = sign == 0c} && (!in.text?)
                 if(kind == 'next') {
                     in.restart
                     needs_value? = True
                 } else if(kind == 'close') {
                     if(outside.size == 0) { break }
-                    if(in.is_text ? { reader.go_to_value! } ! False) {
+                    if(in.text? ? { reader.go_to_value! } ! False) {
                         in.restart
                         needs_value? = True
                     } else {
@@ -241,10 +241,10 @@ OldCode.extend {
                     was_needed? := needs_value?
                     needs_value? = False
                     if(kind == 'arrow') {
-                        if(in.has_assign) {
+                        if(in.has_assign?) {
                             change(in.start, 3, '(', 0)
                             change(last_end, 1, ')', 0)
-                            in.has_assign = False
+                            in.has_assign? = False
                         }
                         change(from, 4, '.', 1)
                         needs_value? = True
@@ -254,7 +254,7 @@ OldCode.extend {
                             change(from, 4, '', 1)
                             in.makes_list = True
                         } else if(text.endsWith(0c=) && (!compares.has?(text))) {
-                            in.has_assign = True
+                            in.has_assign? = True
                         }
                         needs_value? = True
                     }

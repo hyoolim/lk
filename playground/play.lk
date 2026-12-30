@@ -72,7 +72,7 @@ make_kept := { languages |
     hosts := 0
     drawings := 0
     last_drawing := 0
-    is_wanted := { i | True }
+    wanted? := { i | True }
     pages := Map.new
 
     # Whether drawing leaves the variables of the program alone. If it
@@ -84,7 +84,7 @@ make_kept := { languages |
         steps := recording.steps.map { s | s }
 
         # Drawing a page also says what can be clicked on it
-        is_needed := { i | can_skip?.not? || (i + 1 < steps.size ? { steps.at(i + 1).kind == 'click' } ! False) || (is_wanted(i)) }
+        needed? := { i | can_skip?.not? || (i + 1 < steps.size ? { steps.at(i + 1).kind == 'click' } ! False) || (wanted?(i)) }
         { host |
             session := Mirror.of(host).parent.scope
             variables := { |
@@ -96,10 +96,10 @@ make_kept := { languages |
             after := Mirror.of(host).get('after')
             Mirror.of(host).set('after') { block |
                 after {
-                    if(first? && (host.is_restarting.not?)) {
+                    if(first? && (host.restarting?.not?)) {
                         i := drawings
                         drawings += 1
-                        if(is_needed(i)) {
+                        if(needed?(i)) {
                             Drawing.last? = drawings == last_drawing
                             Drawing.lines = []
                             before := can_skip? ? variables ! Nil
@@ -132,7 +132,7 @@ make_kept := { languages |
         plan := in_past.plan
         known := Map.new
         trace := Nil
-        has_values := False
+        has_values? := False
         problem := Nil
 
         # How many pages there are before it stops
@@ -140,7 +140,7 @@ make_kept := { languages |
         find_missing := { numbers | numbers.reject { i | known.at(i).nil?.not? || (trace.nil? ? False ! { i >= good }) } }
         need := { numbers, with_values |
             missing := find_missing(numbers)
-            if(missing.size > 0 || (trace.nil?) || (with_values && (has_values.not?))) { draw(missing, with_values) }
+            if(missing.size > 0 || (trace.nil?) || (with_values && (has_values?.not?))) { draw(missing, with_values) }
             Nil
         }
 
@@ -148,9 +148,9 @@ make_kept := { languages |
         # asking for a few pages at a time doesn't start over each time
         half_done := Nil
         draw := { missing, with_values |
-            first? := trace.nil? || (with_values && (has_values.not?))
+            first? := trace.nil? || (with_values && (has_values?.not?))
             if(first? || (can_skip?.not?)) {
-                draw_until(start(with_values || has_values), plan.stop + 1, missing, with_values)
+                draw_until(start(with_values || has_values?), plan.stop + 1, missing, with_values)
             } else {
                 sorted := missing.sort
                 ahead := half_done.nil? ? [] ! { sorted.keep { i | i >= half_done.seen.done.next } }
@@ -176,7 +176,7 @@ make_kept := { languages |
             hosts = from.hosts
             drawings = from.drawings
             quiet? = True
-            is_wanted = { i | is_missing.at(i).nil?.not? || (can_skip?.not?) }
+            wanted? = { i | is_missing.at(i).nil?.not? || (can_skip?.not?) }
             pages = Map.new
             half_done = Nil
             from.seen.go(last)
@@ -206,7 +206,7 @@ make_kept := { languages |
                 trace = seen
                 prints = Nil
                 outputs.clear!
-                has_values = with_values || has_values
+                has_values? = with_values || has_values?
             }
         }
         page := { i | if(!(i < 0 || (i >= good))) { known.at(i) } }
@@ -260,12 +260,12 @@ make_kept := { languages |
         }
         SCOPE
     }
-    is_equal := { a, b | a.size == b.size ? { a == b } ! False }
+    equal? := { a, b | a.size == b.size ? { a == b } ! False }
 
     # The runs from last time
     last_runs := []
     run := { past, parts, can_skip? |
-        same := last_runs.find { r | is_equal(r.parts, parts) }
+        same := last_runs.find { r | equal?(r.parts, parts) }
         if(!same.nil?) {
             same
         } else {
@@ -313,10 +313,10 @@ play := { kept, args |
     change_text := Replay.read_file(args.at(2)).trim
     read_wanted := { path |
         pages := []
-        has_notes := False
+        has_notes? := False
         (Replay.read_file(path) % Newline).each { line |
             if(line.startsWith('pages')) { pages = (line % ' ').rest.map { n | n.toInteger } .reject { n | n.nil? } }
-            if(line == 'notes') { has_notes = True }
+            if(line == 'notes') { has_notes? = True }
         }
         SCOPE
     }
@@ -683,8 +683,8 @@ play := { kept, args |
         show('was', was, Nil)
         show('now', now, was)
     }
-    with_notes := wanted.nil? ? True ! { wanted.has_notes }
-    if(changed?() && with_notes) {
+    with_notes? := wanted.nil? ? True ! { wanted.has_notes? }
+    if(changed?() && with_notes?) {
         now.need(all_pages, True)
         was.need(all_pages, True)
 

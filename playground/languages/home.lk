@@ -23,14 +23,14 @@ language := { host |
 
     # The heating makes it warmer, and what's outside gets in, much faster
     # with an open window
-    is_heating := False
+    heating? := False
     changed_at := -3
     pass := { |
         cold := outside_at(hour_now())
         open? := hour_now() < room.window_until
-        moments.push!([room.inside, cold, is_heating, room.is_home, open?])
-        costs.push!(costs.last + (is_heating ? 0.12 ! 0))
-        room.inside += (is_heating ? 0.75 ! 0) - ((room.inside - cold) * (open? ? 0.04 ! 0.012))
+        moments.push!([room.inside, cold, heating?, room.is_home, open?])
+        costs.push!(costs.last + (heating? ? 0.12 ! 0))
+        room.inside += (heating? ? 0.75 ! 0) - ((room.inside - cold) * (open? ? 0.04 ! 0.012))
     }
 
     # Tells where something stays the same, as [value, from, until]
@@ -161,7 +161,7 @@ language := { host |
             step := { |
                 if(moments.size <= 120) {
                     wanted := body()
-                    if(wanted != is_heating && (moments.size - changed_at >= 3)) { is_heating = wanted; changed_at = moments.size }
+                    if(wanted != heating? && (moments.size - changed_at >= 3)) { heating? = wanted; changed_at = moments.size }
                     pass()
                 }
             }

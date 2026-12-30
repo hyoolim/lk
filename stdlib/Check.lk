@@ -72,12 +72,12 @@ Check.extend {
             .live := Nil
         }
     }
-    Param := Object.with { .init! := { .name, .type, .is_self, .is_rest, .parts | } }
+    Param := Object.with { .init! := { .name, .type, .self?, .rest?, .parts | } }
 
     # Stands in for the type of a name that ends with ? and doesn't have one.
     # It's Boolean, but a variable can also be a function that gives one
     Answer := Object.with {
-        .init! := { .line, .is_result | .kind := 'answer'; .name := 'Boolean'; .args := Nil; .on := Nil }
+        .init! := { .line, .result? | .kind := 'answer'; .name := 'Boolean'; .args := Nil; .on := Nil }
     }
 
     # What a value is, as far as that's certain. The kinds are:
@@ -98,7 +98,7 @@ Check.extend {
     Known := Object.with { .init! := { .kind, .of | } }
 
     # The fields of a record type
-    Field := Object.with { .init! := { .name, .type, .maybe?, .is_needed | } }
+    Field := Object.with { .init! := { .name, .type, .maybe?, .needed? | } }
     Shape := Object.with { .init! := { .name, .fields, .place | } }
 
     # A language, and one of its words. Takes is Nil if anything goes in it
@@ -266,12 +266,12 @@ Check.extend {
         if(p.kind == 'list') { return(Param.new(Nil, Nil, False, False, p.args.map { v | read_param(v) })) }
         typed? := p.name == ':' && (p.args.nil?.not?)
         name := typed? ? { p.args.at(0).value } ! { p.name }
-        is_rest := name.nil? ? False ! { name.endsWith('...') }
+        rest? := name.nil? ? False ! { name.endsWith('...') }
         type := typed? ? { p.args.at(1) } ! { question?(name) ? { Answer.new(p.line, False) } ! Nil }
-        Param.new(is_rest ? { name.limit(name.size - 3) } ! { name }, type, p.kind == 'self', is_rest, Nil)
+        Param.new(rest? ? { name.limit(name.size - 3) } ! { name }, type, p.kind == 'self', rest?, Nil)
     }
     show_params := { params |
-        params.map { p | p.parts.nil? ? { p.name ++ (p.is_rest ? '...' ! '') } ! { '[' ++ show_params(p.parts) ++ ']' } } .join(', ')
+        params.map { p | p.parts.nil? ? { p.name ++ (p.rest? ? '...' ! '') } ! { '[' ++ show_params(p.parts) ++ ']' } } .join(', ')
     }
 
     # A value that's written out, in a list, or Nil if it has to be worked out
@@ -342,7 +342,7 @@ Check.extend {
         }
         html_elements.has?(name)
     }
-    is_html_void := { name | html_element?(name) ? { html_elements.at(name).at('void') } ! False }
+    html_void? := { name | html_element?(name) ? { html_elements.at(name).at('void') } ! False }
     language_words := Map.new
     words_of := { language, live |
         if(language_words.at(language).nil?) { language_words.set!(language, set_of(Mirror.of(live.words).names)) }
@@ -421,7 +421,7 @@ Check.extend {
             }
         }
         included := []
-        include_file := { c, place, is_required |
+        include_file := { c, place, required? |
             name := c.args.size > 0 ? { c.args.at(0) } ! c
             if(name.kind == 'text' && (c.args.size == 1)) {
                 found := find_file(name.value)
@@ -433,7 +433,7 @@ Check.extend {
                     included.push!(found)
                     other := read_text(found, read_file(found), place)
                     c.result := other
-                    if(!is_required) {
+                    if(!required?) {
                         other.defs.each { n, d |
                             if(!place.defs.has?(n)) {
                                 place.defs.set!(n, d)
@@ -442,7 +442,7 @@ Check.extend {
                     }
                     if(other.open?) { place.open? = True }
                 }
-            } else if(!is_required) {
+            } else if(!required?) {
                 place.open? = True
             }
         }
@@ -532,7 +532,7 @@ Check.extend {
                 if(!p.parts.nil?) { collect_params(p.parts, inner, line) }
                 if(!p.name.nil?) {
                     all_names.set!(p.name, True)
-                    if(p.is_self) {
+                    if(p.self?) {
                         add_slot(p.name, Nil)
                         add_slot_value(p.name, Nil, inner)
                     } else {
@@ -688,13 +688,13 @@ Check.extend {
                 at = at.parent
             }
             if(globals.has?(name)) { return(Found.new('unknown', Nil, False)) }
-            if(is_built_in(name, sealed?)) { return(Found.new('live', Nil, sure?)) }
+            if(built_in?(name, sealed?)) { return(Found.new('live', Nil, sure?)) }
             if(has_natives?) { return(Found.new('unknown', Nil, False)) }
             Found.new(sure? ? 'none' ! 'unknown', Nil, sure?)
         }
         in_core := Map.new
         in_global := Map.new
-        is_built_in := { name, sealed? |
+        built_in? := { name, sealed? |
             if(in_core.at(name).nil?) {
                 in_core.set!(name, Mirror.of(Core).names.has?(name) || (slots_of(Scope).has?(name)))
             }
@@ -727,7 +727,7 @@ Check.extend {
         # Whether nothing at all has the name, neither in the program nor in
         # the library
         nowhere := Map.new
-        is_nowhere := { name |
+        nowhere? := { name |
             if(nowhere.at(name).nil?) { nowhere.set!(name, missing_everywhere?(name)) }
             nowhere.at(name)
         }
@@ -871,7 +871,7 @@ Check.extend {
             found
         }
         takes_count? := { code, count |
-            least := code.takes.count { p | p.is_rest.not? }
+            least := code.takes.count { p | p.rest?.not? }
             count.nil? ? True ! { count == least || (count > least && (least < code.takes.size)) }
         }
         result_of_body := { code |
@@ -1133,7 +1133,7 @@ Check.extend {
                 word.rules = base.rules ++ []
             }
             block.takes.each { p |
-                if(p.is_rest || p.is_self || (p.name.nil?)) { return(Nil) }
+                if(p.rest? || p.self? || (p.name.nil?)) { return(Nil) }
                 field := Field.new(p.name, p.type, False, True)
                 field.place := block.place
                 word.fields.set!(p.name, field)
@@ -1319,14 +1319,14 @@ Check.extend {
             if(round == 1) { return(f) }
             if(f.kind == 'none') { report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place))) }
             if(f.kind == 'unknown') {
-                if(f.sure?.not? && (globals.has?(name).not?) && (is_nowhere(name))) {
+                if(f.sure?.not? && (globals.has?(name).not?) && (nowhere?(name))) {
                     report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place) ++ all_names.keys))
                 }
             }
             if(f.kind == 'def' && f.sure?) {
                 d := f.def
                 if(d.seen?.not? && (d.place ~= place) && place.has_redo?.not? && place.free?.not?) {
-                    outer := place.parent.nil? ? { is_built_in(name, place.sealed?) ? 'live' ! 'none' } ! { find(place.parent, name).kind }
+                    outer := place.parent.nil? ? { built_in?(name, place.sealed?) ? 'live' ! 'none' } ! { find(place.parent, name).kind }
                     if(outer == 'none') {
                         report(c.line, name ++ ' is used before it is defined on line ' ++ d.line.toString)
                     }
@@ -1416,7 +1416,7 @@ Check.extend {
             }
             if(f.kind == 'unknown' && (globals.has?(name).not?)) {
                 attribute? := has(libraries, 'HTML') ? { HTML.problem('div', name.replace('_', '-'), Nil).nil? } ! False
-                if(is_nowhere(name) && attribute?.not? && (all_names.has?('_on_assign').not?)) {
+                if(nowhere?(name) && attribute?.not? && (all_names.has?('_on_assign').not?)) {
                     report(c.line, 'Cannot assign to ' ++ name ++ ', which is not defined')
                 }
             }
@@ -1445,7 +1445,7 @@ Check.extend {
             check_anywhere(name, c.line)
         }
         check_anywhere := { name, line |
-            if(is_nowhere(name)) {
+            if(nowhere?(name)) {
                 report(line, 'Nothing has a slot named ' ++ name ++ similar(name, slots.keys ++ everywhere.keys))
             }
         }
@@ -1532,8 +1532,8 @@ Check.extend {
         }
 
         # The variable of a scope can be changed like a slot
-        check_changeable := { name, line | if(is_nowhere_but_changed(name)) { check_anywhere(name, line) } }
-        is_nowhere_but_changed := { name | is_nowhere(name) }
+        check_changeable := { name, line | if(nowhere_but_changed?(name)) { check_anywhere(name, line) } }
+        nowhere_but_changed? := { name | nowhere?(name) }
 
         # A scope that something has can be changed from the outside
         mark_shared := { place |
@@ -1567,14 +1567,14 @@ Check.extend {
         # Operators of numbers, texts and lists only go with their own kind
         joiners := set_of(['++', '<', '>', '<=', '>='])
         operator_problem := { c, on, name, place |
-            is_joiner := has(joiners, name)
-            if(!(is_joiner || (numbers_only.has?(name)))) { return(Nil) }
+            joiner? := has(joiners, name)
+            if(!(joiner? || (numbers_only.has?(name)))) { return(Nil) }
             if(c.args.nil?) { return(Nil) }
             if(!(c.args.size == 1 && (spread?(c.args.at(0)).not?))) { return(Nil) }
             number? := on.of.is?(Number)
             if(!(number? || (on.of ~= String) || (on.of ~= List))) { return(Nil) }
             if(number? && (name == '++')) { return('++ joins texts and lists, not numbers. Use + to add') }
-            if(!(number? || is_joiner || (name == '%') || (name == '**'))) {
+            if(!(number? || joiner? || (name == '%') || (name == '**'))) {
                 return(name ++ ' is for numbers, not ' ++ with_a(on.of._CLASS) ++ (name == '+' ? '. Use ++ to join' ! ''))
             }
             other := type_of(c.args.at(0), place)
@@ -1658,7 +1658,7 @@ Check.extend {
                 }
             }
             if(new? && own?) {
-                missing := fields.values.keep { f | f.is_needed && (given.has?(f.name).not?) } .map { f | f.name }
+                missing := fields.values.keep { f | f.needed? && (given.has?(f.name).not?) } .map { f | f.name }
                 if(missing.size > 0) { report(c.line, title ++ ' needs ' ++ missing.join(', ')) }
             }
         }
@@ -1702,7 +1702,7 @@ Check.extend {
             if(type.kind == 'maybe') { return(Nil) }
             is := type_of(value, place)
             if(code.kind == 'answer' && (is.nil?.not?)) {
-                if(is.kind == 'a' && (is.of ~= Function) && code.is_result.not?) { return(Nil) }
+                if(is.kind == 'a' && (is.of ~= Function) && code.result?.not?) { return(Nil) }
             }
             if(is.nil? && (v.nil?.not?)) {
                 if(v.at(0).is?(Integer)) {
@@ -1820,7 +1820,7 @@ Check.extend {
         }
         case_of := { code, name |
             takes := code.takes
-            open? := takes.size > 0 ? { takes.last.is_rest } ! False
+            open? := takes.size > 0 ? { takes.last.rest? } ! False
             count := open? ? { takes.size - 1 } ! { takes.size }
             checks := takes.limit(count).map { p | if(!(p.type.nil? && (p.parts.nil?))) { [p, code.place.parent] } }
             usage := name ++ (takes.size == 0 ? '' ! { '(' ++ show_params(takes) ++ ')' })
@@ -2003,8 +2003,8 @@ Check.extend {
             name := c.name
             args := c.args ||| []
             on := c.on
-            is_test := name.nil? ? False ! { has(tests, name) || (name.size > 1 && (name.at(-1) == 0c?)) }
-            if(is_test) {
+            test? := name.nil? ? False ! { has(tests, name) || (name.size > 1 && (name.at(-1) == 0c?)) }
+            if(test?) {
                 if(!on.nil?) { if(mentions?(on, path)) { return(True) } }
                 if(args.any? { v | v.kind == 'function' ? False ! { mentions?(v, path) } }) { return(True) }
             }
@@ -2052,7 +2052,7 @@ Check.extend {
                 return(other? ? { explain('a List, not ' ++ describe(value, is)) } ! Nil)
             }
             if(value.args.any? { v | spread?(v) }) { return(Nil) }
-            parts := p.parts.reject { q | q.is_rest }
+            parts := p.parts.reject { q | q.rest? }
             has_rest? := parts.size < p.parts.size
             if(!(value.args.size == parts.size || (has_rest? && (value.args.size > parts.size)))) {
                 return(explain('a List with ' ++ (has_rest? ? 'at least ' ! '') ++ plural(parts.size, 'item') ++ ', not ' ++ plural(value.args.size, 'item')))
@@ -2203,7 +2203,7 @@ Check.extend {
             takes := code.takes
             if(i >= takes.size) { return(takes.size == 0 ? 'plain' ! { unknown_mode() }) }
             p := takes.at(i)
-            if(p.is_rest || p.is_self || (p.name.nil?)) { return(unknown_mode()) }
+            if(p.rest? || p.self? || (p.name.nil?)) { return(unknown_mode()) }
             if(code.modes_from != round) { code.modes = Map.new; code.modes_from = round }
             if(!code.modes.has?(p.name)) {
                 code.modes.set!(p.name, 'plain')
@@ -2221,10 +2221,10 @@ Check.extend {
             }
             False
         }
-        mode_in_all := { list, name, place, is_result |
+        mode_in_all := { list, name, place, result? |
             worst := 'plain'
             list.each { i, c |
-                worst = worse(worst, that?(c, name) ? { is_result && (i == (list.size - 1)) ? { unknown_mode() } ! 'plain' } ! { mode_in(c, name, place) })
+                worst = worse(worst, that?(c, name) ? { result? && (i == (list.size - 1)) ? { unknown_mode() } ! 'plain' } ! { mode_in(c, name, place) })
             }
             worst
         }
@@ -2387,7 +2387,7 @@ Check.extend {
                 }
                 return(Nil)
             }
-            if(args.size == 0 && (is_html_void(tag).not?) && (name != 'element')) {
+            if(args.size == 0 && (html_void?(tag).not?) && (name != 'element')) {
                 report(c.line, tag ++ " needs what's in it, such as " ++ tag ++ "('') for nothing")
                 return(Nil)
             }
@@ -2468,7 +2468,7 @@ Check.extend {
         finish_part := { filling, word, line |
             if(filling.whole?) {
                 given := set_of(filling.names)
-                missing := word.fields.values.keep { f | f.is_needed && (given.has?(f.name).not?) } .map { f | f.name }
+                missing := word.fields.values.keep { f | f.needed? && (given.has?(f.name).not?) } .map { f | f.name }
                 if(missing.size > 0) {
                     report(line, word.name ++ ' needs ' ++ join_all(missing, 'and'))
                 } else if(filling.maybe.keys.size == 0) {

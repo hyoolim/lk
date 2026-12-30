@@ -187,7 +187,7 @@ language := { host |
 
     # One that has too much to do for long enough crashes, and then the
     # others have even more to do
-    work := { part, thing, demand, is_blocked |
+    work := { part, thing, demand, blocked? |
         size := thing.get('size')
         each_can := handles.at(size)
         list := machines_of(part, thing.get('count'))
@@ -195,7 +195,7 @@ language := { host |
         up := count_in(list, 'up')
         limit := up * each_can
         load := up == 0 ? 0 ! { demand / limit }
-        done := is_blocked ? 0 ! { demand < limit ? demand ! limit }
+        done := blocked? ? 0 ! { demand < limit ? demand ! limit }
         served.set!(part.name, done)
         thing.set('running', up)
         thing.set('waiting', demand - done)
@@ -208,7 +208,7 @@ language := { host |
         if(demands.size == moment) {
             demands.push!(demand)
             limits.push!(limit)
-            waits.push!(up == 0 || is_blocked ? 'down' ! { demand > done ? 'waiting' ! '' })
+            waits.push!(up == 0 || blocked? ? 'down' ! { demand > done ? 'waiting' ! '' })
         }
         (up + count_in(list, 'starting')) * prices.at(size) / 5
     }
@@ -320,7 +320,7 @@ language := { host |
 
     host.after { |
         found := look_for_changes()
-        if(!(host.is_restarting || (restarted? && (found.size == 0)))) { just_now = found; restarted? = False }
+        if(!(host.restarting? || (restarted? && (found.size == 0)))) { just_now = found; restarted? = False }
         if(day.nil?) {
             draw.write(HTML.tree(@show))
         } else if(Drawing.last?) {

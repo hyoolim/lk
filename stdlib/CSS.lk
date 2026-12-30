@@ -332,7 +332,7 @@ css.extend {
         .size := { | .list.size }
         .get := { i | .list.at(i) }
         .place := { i | i < .list.size ? { .list.at(i).at } ! { .end } }
-        .is_mark := { i, text |
+        .mark? := { i, text |
             if(i < 0 || (i >= .list.size)) {
                 False
             } else {
@@ -501,7 +501,7 @@ css.extend {
     # What a calculation gives, like length. A length and a percentage can
     # be added where both make sense, which is length-percentage.
     math_names := set_of(words_in('calc min max clamp abs round mod rem') ++ [''])
-    is_math := { part | part.kind == 'function' ? { has(math_names, part.name) } ! False }
+    math? := { part | part.kind == 'function' ? { has(math_names, part.name) } ! False }
     mixed_with := { a, b |
         if(a == b) { return(a) }
         if(a == 'percentage') { return(mixed_with(b, a)) }
@@ -522,7 +522,7 @@ css.extend {
             kind_of_unit.at(part.unit)
         } else if(part.kind == 'number' || (part.kind == 'percentage')) {
             part.kind
-        } else if(is_math(part)) {
+        } else if(math?(part)) {
             kind_of_math(part)
         } else if(part.kind == 'function') {
             part.name == 'env' ? 'length' ! Nil
@@ -551,7 +551,7 @@ css.extend {
         }
         product := { |
             kind := value()
-            while(parts.is_mark(at, '*') || (parts.is_mark(at, '/'))) {
+            while(parts.mark?(at, '*') || (parts.mark?(at, '/'))) {
                 sign := parts.get(at).text
                 at += 1
                 other := value()
@@ -565,7 +565,7 @@ css.extend {
         }
         sum := { |
             kind := product()
-            while(parts.is_mark(at, '+') || (parts.is_mark(at, '-'))) {
+            while(parts.mark?(at, '+') || (parts.mark?(at, '-'))) {
                 sign := parts.get(at)
                 at += 1
                 spaced? := at < parts.size ? { sign.after_space? && parts.get(at).after_space? } ! True
@@ -586,7 +586,7 @@ css.extend {
         if(part.name == 'round') { if(parts.get(0).kind == 'word') { at = 2 } }
         kind := sum()
         count := 1
-        while(parts.is_mark(at, ',') && (part.name != 'calc') && (part.name != '')) {
+        while(parts.mark?(at, ',') && (part.name != 'calc') && (part.name != '')) {
             at += 1
             count += 1
             kind = join_kinds(kind, sum())
@@ -649,7 +649,7 @@ css.extend {
     MarkRule := Rule.with {
         .init! := { .text | }
         .ends := { parts, from |
-            if(parts.is_mark(from, .text)) {
+            if(parts.mark?(from, .text)) {
                 [from + 1]
             } else {
                 if(noting?) { note("'" ++ .text ++ "'", parts.place(from)) }
@@ -661,10 +661,10 @@ css.extend {
     # A comma goes away together with what's before or after it
     CommaRule := Rule.with {
         .ends := { parts, from |
-            is_edge := from == 0 || (from == parts.size) || (parts.is_mark(from - 1, ','))
-            if(parts.is_mark(from, ',')) {
-                is_edge || (from + 1 == parts.size) ? [] ! { [from + 1] }
-            } else if(is_edge) {
+            edge? := from == 0 || (from == parts.size) || (parts.mark?(from - 1, ','))
+            if(parts.mark?(from, ',')) {
+                edge? || (from + 1 == parts.size) ? [] ! { [from + 1] }
+            } else if(edge?) {
                 [from]
             } else {
                 if(noting?) { note('a comma', parts.place(from)) }
@@ -713,13 +713,13 @@ css.extend {
 
     # && needs all of them in any order, and || at least one
     AnyOrder := Rule.with {
-        .init! := { .rules, .needs_all | }
+        .init! := { .rules, .needs_all? | }
         .ends := { parts, from |
             places := []
-            needs_all := .needs_all
+            needs_all? := .needs_all?
             total := .rules.size
             try := { left, at |
-                enough? := needs_all ? { left.all? { rule | rule.ends(parts, at).has?(at) } } ! { left.size < total }
+                enough? := needs_all? ? { left.all? { rule | rule.ends(parts, at).has?(at) } } ! { left.size < total }
                 if(enough?) { add_end(places, at) }
                 if(at < parts.size || noting?) {
                     left.each { i, rule |
@@ -754,7 +754,7 @@ css.extend {
                 now.each { p |
                     start := p
                     if(.has_commas? && (count > 0)) {
-                        if(parts.is_mark(p, ',')) {
+                        if(parts.mark?(p, ',')) {
                             start = p + 1
                         } else {
                             if(noting?) { note('a comma', parts.place(p)) }
@@ -862,8 +862,8 @@ css.extend {
 
     # The kinds of values that aren't made of others
     simple := Map.new
-    is_kind := { part, kind | (part.kind == 'word' ? Nil ! { kind_of_number(part) }) == kind }
-    is_zero := { part | part.kind == 'number' ? { part.value == 0 } ! False }
+    kind? := { part, kind | (part.kind == 'word' ? Nil ! { kind_of_number(part) }) == kind }
+    zero? := { part | part.kind == 'number' ? { part.value == 0 } ! False }
     one_of? := { part, kinds |
         if(part.kind == 'word' || (part.kind == 'string') || (part.kind == 'mark')) { return(False) }
         if(part.name == 'env') { return(True) }
@@ -871,9 +871,9 @@ css.extend {
         kind.nil? ? False ! { kinds.has?(kind) }
     }
     ['number', 'percentage', 'angle', 'time', 'resolution', 'flex'].each { name | simple.set!(name, { p | one_of?(p, [name]) }) }
-    simple.set!('length', { p | is_zero(p) || (one_of?(p, ['length'])) })
-    simple.set!('zero', @is_zero)
-    simple.set!('length-percentage', { p | is_zero(p) || (one_of?(p, ['length', 'percentage', 'length-percentage'])) })
+    simple.set!('length', { p | zero?(p) || (one_of?(p, ['length'])) })
+    simple.set!('zero', @zero?)
+    simple.set!('length-percentage', { p | zero?(p) || (one_of?(p, ['length', 'percentage', 'length-percentage'])) })
     simple.set!('angle-percentage', { p | one_of?(p, ['angle', 'percentage', 'angle-percentage']) })
     simple.set!('x', simple.at('number'))
     simple.set!('y', simple.at('number'))
@@ -921,10 +921,10 @@ css.extend {
             }
         }
         place := 0
-        is_next := { piece | place < pieces.size ? { pieces.at(place) == piece } ! False }
+        next? := { piece | place < pieces.size ? { pieces.at(place) == piece } ! False }
         separated := { mark, inner, make |
             rules := [inner()]
-            while(is_next(mark)) { place += 1; rules.push!(inner()) }
+            while(next?(mark)) { place += 1; rules.push!(inner()) }
             rules.size == 1 ? { rules.at(0) } ! { make(rules) }
         }
         choice := { | separated('|', @some, @join_choice) }
@@ -993,7 +993,7 @@ css.extend {
                 space := inner.find(' [', 0)
                 space.nil? ? { Named.new(inner, Nil) } ! { Named.new(inner.at(0, space), inner.at(space + 2, inner.size - space - 3)) }
             } else if(piece.endsWith('(')) {
-                rule := is_next(')') ? { InOrder.new([]) } ! { choice() }
+                rule := next?(')') ? { InOrder.new([]) } ! { choice() }
                 place += 1
                 if(has(left_out, '<' ++ piece ++ ')>')) { return(Nothing) }
                 FunctionRule.new(piece.at(0, piece.size - 1), rule)
@@ -1396,16 +1396,16 @@ css.extend {
                 fail(word ++ ' needs a block. If it should be a variable, it needs another name here')
             }
             if(here.bare?) { fail('Cannot use ' ++ word ++ ' here, since this is only about the element itself') }
-            is_element := mark.nil? ? False ! { mark.startsWith('&::') }
+            element? := mark.nil? ? False ! { mark.startsWith('&::') }
 
             # Browsers drop these without a word, except for this one
-            if(!(mark.nil? || (here.element.nil?) || (here.element == 'file_selector_button' && is_element.not?))) {
-                fail('Cannot use ' ++ word ++ ' inside of ' ++ here.element ++ (is_element ? '' ! { '. Put ' ++ here.element ++ ' inside of ' ++ word }))
+            if(!(mark.nil? || (here.element.nil?) || (here.element == 'file_selector_button' && element?.not?))) {
+                fail('Cannot use ' ++ word ++ ' inside of ' ++ here.element ++ (element? ? '' ! { '. Put ' ++ here.element ++ ' inside of ' ++ word }))
             }
             found := here.inner.find { b | b.mark == mark && (b.wrap == wrap) }
             if(found.nil?) {
                 found = Block.new(mark, wrap)
-                found.element = is_element ? word ! { here.element }
+                found.element = element? ? word ! { here.element }
                 here.inner.push!(found)
             }
             fill(found, body)

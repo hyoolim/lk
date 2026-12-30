@@ -176,7 +176,7 @@ on(Note) { n | all.push!(n) }
     said := []
     restarts := []
     speaking := { host |
-        host.restart { said = []; restarts.push!(host.is_restarting()) }
+        host.restart { said = []; restarts.push!(host.restarting?()) }
         say := { text | said.push!(text); Nil }
         SCOPE
     }
@@ -186,6 +186,6 @@ on(Note) { n | all.push!(n) }
     session.change("say('new')\non('a') \{ say('three') }\n", 102)
     .test('said by the new code', said, ['new'])
     .test('only then', restarts, [True])
-    .test('and not after', session.host.is_restarting(), False)
+    .test('and not after', session.host.restarting?(), False)
     .finish
 }

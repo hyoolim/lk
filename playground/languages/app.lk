@@ -202,17 +202,17 @@ language := { host |
                 rows.each { r |
                     month := r.at(0)
                     cents := r.at(1)
-                    is_here := box.text == month.toString
-                    same(['month', box.name, month, cents, top, is_here]) { element('button') {
-                        class = is_here ? Looks.month_here ! Looks.month
+                    here? := box.text == month.toString
+                    same(['month', box.name, month, cents, top, here?]) { element('button') {
+                        class = here? ? Looks.month_here ! Looks.month
                         type = 'button'
                         data_enter = box.name
                         value = month
-                        aria_pressed = is_here
+                        aria_pressed = here?
                         aria_label = name_of(month) ++ ' ' ++ year_of(month).toString ++ ', ' ++ show_money(cents)
                         span('$' ++ (cents / 100).round.toString) { class = Looks.figure }
                         span {
-                            class = is_here ? Looks.month_bar_here ! Looks.month_bar
+                            class = here? ? Looks.month_bar_here ! Looks.month_bar
                             style = 'height:' ++ (2 + cents * 90 // top).toString ++ 'px'
                         }
                         span(name_of(month).at(0, 3)) { class = Looks.plain }
@@ -226,13 +226,13 @@ language := { host |
             same(['meter', box.name, box.text == name, name, amount, most]) {
                 cents := in_cents(amount)
                 top := in_cents(most)
-                is_here := box.text == name
+                here? := box.text == name
                 element('button') {
-                    class = is_here ? Looks.meter_here ! Looks.meter
+                    class = here? ? Looks.meter_here ! Looks.meter
                     type = 'button'
                     data_enter = box.name
-                    value = is_here ? '' ! name
-                    aria_pressed = is_here
+                    value = here? ? '' ! name
+                    aria_pressed = here?
                     span(name.toString) { class = Looks.plain }
                     span(show_money(cents)) { class = Looks.figure }
                     span {

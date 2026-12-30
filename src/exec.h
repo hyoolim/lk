@@ -11,12 +11,6 @@
 // whether they can do something before they change anything.
 //
 // LK_RUNS says how often a statement runs before it's turned into steps. The tests of the asan build use 0
-typedef uintptr_t val_t; // An object, or a whole number with the lowest bit set
-#define IS_INT(v) ((v) & 1)
-#define TO_INT(v) ((intptr_t)(v) >> 1)
-#define FROM_INT(i) (((val_t)(i) << 1) | 1)
-#define FITS_INT(i) ((i) >= INTPTR_MIN / 2 && (i) <= INTPTR_MAX / 2)
-#define OBJ(v) ((lk_obj_t *)(v))
 
 enum op_code {
     OP_LEAVE,    // Lets the loop go on from msg
@@ -1463,10 +1457,30 @@ static bool do_plain(lk_vm_t *vm, struct op *o, val_t *a, val_t *b, bool is_upda
 
 // Reads a variable or field that isn't a function. A number is copied unless something gets sent to it
 static inline val_t read_slot(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot, bool is_recv) {
-    if (LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ && !is_recv && is_int(vm, slot->value.lkobj))
-        return FROM_INT(LK_NUMBER(slot->value.lkobj)->data.i);
+    if (LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ && !is_recv) {
+        if (IS_INT(slot->value.lkobj))
+            return (val_t)slot->value.lkobj;
+
+        if (is_int(vm, slot->value.lkobj))
+            return FROM_INT(LK_NUMBER(slot->value.lkobj)->data.i);
+    }
 
     return (val_t)lk_obj_get_value_from_slot(owner, slot);
+}
+
+static inline lk_obj_t *to_slot(lk_obj_t *owner, val_t v) {
+    return IS_INT(v) ? OBJ(v) : lk_obj_add_ref(owner, OBJ(v));
+}
+
+static inline lk_obj_t *to_item(lk_obj_t *list, val_t v) {
+    if (!IS_INT(v))
+        return lk_obj_add_ref(list, OBJ(v));
+
+    if (list->o.mark.no_ints)
+        return lk_obj_new_from_int(list, OBJ(v));
+
+    list->o.mark.has_ints = true;
+    return OBJ(v);
 }
 
 // If it's not frozen or out of reach
@@ -1482,17 +1496,7 @@ static bool store(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot, val_t *v) 
 
     if (IS_INT(*v) && LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ &&
         (slot->check == vm->t_obj || slot->check == vm->t_num)) {
-        lk_obj_t *old = slot->value.lkobj;
-
-        if (old->o.mark.is_only && old->o.view == vm->t_int->o.view) {
-            LK_NUMBER(old)->data.i = TO_INT(*v);
-            return true;
-        }
-
-        lk_num_t *n = lk_num_new_from_int(vm, TO_INT(*v));
-
-        n->o.mark.is_only = n->o.mark.isref = true;
-        slot->value.lkobj = LK_OBJ(n);
+        slot->value.lkobj = OBJ(*v);
         return true;
     }
 
@@ -1797,7 +1801,7 @@ static inline bool push_at_once(lk_vm_t *vm, lk_lfunc_t *code, struct lk_unit *u
         set->picked.types[1] != get_type(vm, *arg) || (!IS_INT(*arg) && OBJ(*arg)->o.slots != NULL))
         return false;
 
-    vec_ptr_push(VEC(recv), lk_obj_add_ref(recv, box(vm, arg)));
+    vec_ptr_push(RAW_VEC(recv), to_item(recv, *arg));
     return true;
 }
 
@@ -1821,7 +1825,16 @@ static inline bool get_item(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val_t at,
     if (!o->is_at || i < 0 || i > INT32_MAX)
         return false;
 
-    lk_obj_t *v = i < VEC_COUNT(VEC(recv)) ? VEC_ATPTR(VEC(recv), i) : vm->t_nil;
+    lk_obj_t *v = i < VEC_COUNT(RAW_VEC(recv)) ? VEC_ATPTR(RAW_VEC(recv), i) : vm->t_nil;
+
+    if (IS_INT(v)) {
+        // Something gets sent to it, which could also ask which object it is
+        if (o->is_recv)
+            vec_ptr_set(RAW_VEC(recv), (int)i, v = lk_obj_new_from_int(recv, v));
+
+        *res = (val_t)v;
+        return true;
+    }
 
     *res = !o->is_recv && is_int(vm, v) ? FROM_INT(LK_NUMBER(v)->data.i) : (val_t)v;
     return true;
@@ -1855,7 +1868,7 @@ static inline bool add_fields(lk_vm_t *vm, lk_lfunc_t *code, lk_obj_t *recv, val
         if (!((lk_sig_t *)VEC_ATPTR(sigs, i))->isself)
             continue;
 
-        *slot++ = (struct lk_slot){.check = vm->t_obj, .value.lkobj = lk_obj_add_ref(recv, box(vm, &args[i]))};
+        *slot++ = (struct lk_slot){.check = vm->t_obj, .value.lkobj = to_slot(recv, args[i])};
     }
 
     slots->layout = code->fields_after;
@@ -2162,7 +2175,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             if (o->is_size && o->view == recv->o.view && o->found_version == vm->lookup_version &&
                 recv->o.slots == NULL) {
 
-                *sp++ = FROM_INT(VEC_COUNT(VEC(recv)));
+                *sp++ = FROM_INT(VEC_COUNT(RAW_VEC(recv)));
                 NEXT;
             }
 
@@ -2185,7 +2198,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             if (is_size(vm, recv, slot)) {
                 o->is_size = recv->o.slots == NULL;
-                *sp++ = FROM_INT(VEC_COUNT(VEC(recv)));
+                *sp++ = FROM_INT(VEC_COUNT(RAW_VEC(recv)));
                 NEXT;
             }
 
@@ -2196,7 +2209,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             recv = box(vm, &sp[-1]);
             if (o->is_size && o->view == recv->o.view && o->found_version == vm->lookup_version &&
                 recv->o.slots == NULL) {
-                sp[-1] = FROM_INT(VEC_COUNT(VEC(recv)));
+                sp[-1] = FROM_INT(VEC_COUNT(RAW_VEC(recv)));
                 NEXT;
             }
 
@@ -2216,7 +2229,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             if (is_size(vm, recv, slot)) {
                 o->is_size = recv->o.slots == NULL;
-                sp[-1] = FROM_INT(VEC_COUNT(VEC(recv)));
+                sp[-1] = FROM_INT(VEC_COUNT(RAW_VEC(recv)));
                 NEXT;
             }
 
@@ -2230,13 +2243,13 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             if (slotv == NULL || !LK_OBJ_ISCFUNC(slotv) ||
                 LK_CFUNC(slotv)->cfunc.lk != (lk_cfunc_lk_t *)lk_list_flatten || LK_FUNC(slotv)->cf.bound != NULL ||
-                !lk_obj_has_data_of(recv, vm->t_list) || VEC_COUNT(VEC(recv)) > 1000)
+                !lk_obj_has_data_of(recv, vm->t_list) || VEC_COUNT(RAW_VEC(recv)) > 1000)
                 LEAVE(STATE_BEFORE);
 
             sp--;
 
-            if (VEC_ISINIT(VEC(recv)))
-                VEC_EACH_PTR(VEC(recv), i, item, *sp++ = (val_t)item);
+            if (VEC_ISINIT(RAW_VEC(recv)))
+                VEC_EACH_PTR(RAW_VEC(recv), i, item, *sp++ = (val_t)item);
 
             NEXT;
 
@@ -2245,7 +2258,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             lk_list_t *list = lk_list_new(vm);
 
             for (val_t *i = from; i < sp; i++)
-                vec_ptr_push(VEC(list), lk_obj_add_ref(LK_OBJ(list), box(vm, i)));
+                vec_ptr_push(RAW_VEC(list), to_item(LK_OBJ(list), *i));
 
             sp = from;
             *sp++ = (val_t)list;
@@ -2366,14 +2379,14 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
                 // Without making a number for where it is
                 if (argc == 2 && cf->cfunc.v2 == (lk_cfunc_v2_t *)lk_list_set_num_obj && IS_INT(args[0]) &&
-                    TO_INT(args[0]) >= 0 && TO_INT(args[0]) <= VEC_COUNT(VEC(recv)) && is_changeable(vm, recv) &&
+                    TO_INT(args[0]) >= 0 && TO_INT(args[0]) <= VEC_COUNT(RAW_VEC(recv)) && is_changeable(vm, recv) &&
                     lk_list_get_hold(recv) == NULL) {
-                    lk_obj_t *item = lk_obj_add_ref(recv, box(vm, &args[1]));
+                    lk_obj_t *item = to_item(recv, args[1]);
 
-                    if (TO_INT(args[0]) == VEC_COUNT(VEC(recv)))
-                        vec_ptr_push(VEC(recv), item);
+                    if (TO_INT(args[0]) == VEC_COUNT(RAW_VEC(recv)))
+                        vec_ptr_push(RAW_VEC(recv), item);
                     else
-                        vec_ptr_set(VEC(recv), (int)TO_INT(args[0]), item);
+                        vec_ptr_set(RAW_VEC(recv), (int)TO_INT(args[0]), item);
 
                     sp = args - (o->msg->type == LK_INSTRTYPE_APPLYMSG);
                     *sp++ = (val_t)recv;
@@ -2551,7 +2564,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                     sigc--;
 
                     for (int i = sigc; i < argc; i++)
-                        vec_ptr_push(VEC(rest), lk_obj_add_ref(LK_OBJ(rest), box(vm, &args[i])));
+                        vec_ptr_push(RAW_VEC(rest), to_item(LK_OBJ(rest), args[i]));
 
                     args[sigc++] = (val_t)rest;
                 }

@@ -8,7 +8,22 @@ static void alloc_seq(lk_obj_t *self, lk_obj_t *parent) {
 }
 
 static void free_seq(lk_obj_t *self) {
-    vec_fin(VEC(self));
+    vec_fin(RAW_VEC(self));
+}
+
+// Gives every number in a list an object
+void lk_seq_make_objects(lk_obj_t *self) {
+    vec_t *items = RAW_VEC(self);
+
+    self->o.mark.has_ints = false;
+    self->o.mark.no_ints = true;
+
+    for (int i = 0; i < VEC_COUNT(items); i++) {
+        lk_obj_t *v = VEC_ATPTR(items, i);
+
+        if (IS_INT(v))
+            vec_ptr_set(items, i, lk_obj_new_from_int(self, v));
+    }
 }
 
 void lk_seq_type_init(lk_vm_t *vm) {
@@ -25,7 +40,7 @@ static bool is_same_kind(lk_obj_t *self, lk_obj_t *other) {
 }
 
 void lk_seq_check_range(lk_obj_t *self, int from, int to) {
-    int length = VEC_COUNT(VEC(self));
+    int length = VEC_COUNT(RAW_VEC(self));
 
     if (from < -length || from > length || to < -length)
         lk_vm_raise_cstr(VM, "Cannot change a range that starts or ends outside");
@@ -92,7 +107,7 @@ bool lk_seq_concat(lk_obj_t *self, lk_obj_t *func, lk_obj_t *other) {
 }
 
 static void size_gl(lk_obj_t *self, lk_scope_t *local) {
-    RETURN(lk_num_new_from_int(VM, VEC_COUNT(VEC(self))));
+    RETURN(lk_num_new_from_int(VM, VEC_COUNT(RAW_VEC(self))));
 }
 
 static void eq_gl_gl(lk_obj_t *self, lk_scope_t *local) {
@@ -101,25 +116,25 @@ static void eq_gl_gl(lk_obj_t *self, lk_scope_t *local) {
 
 static void limitB_gl_num(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    int limit = CSIZE(ARG(0)), length = VEC_COUNT(VEC(self));
+    int limit = CSIZE(ARG(0)), length = VEC_COUNT(RAW_VEC(self));
 
     // Leaving out more than there is leaves nothing
-    vec_limit(VEC(self), limit < -length ? 0 : limit);
+    vec_limit(RAW_VEC(self), limit < -length ? 0 : limit);
     RETURN(self);
 }
 
 static void offsetB_gl_num(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    int offset = CSIZE(ARG(0)), length = VEC_COUNT(VEC(self));
+    int offset = CSIZE(ARG(0)), length = VEC_COUNT(RAW_VEC(self));
 
     // The last ones are all of them if there are fewer
-    vec_offset(VEC(self), offset < -length ? 0 : offset);
+    vec_offset(RAW_VEC(self), offset < -length ? 0 : offset);
     RETURN(self);
 }
 
 static void restB_gl(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    vec_offset(VEC(self), 1);
+    vec_offset(RAW_VEC(self), 1);
     RETURN(self);
 }
 
@@ -137,7 +152,7 @@ static void sliceB_gl_num_num(lk_obj_t *self, lk_scope_t *local) {
 
 static void swapB_gl_num_num(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
-    int x = CSIZE(ARG(0)), y = CSIZE(ARG(1)), length = VEC_COUNT(VEC(self));
+    int x = CSIZE(ARG(0)), y = CSIZE(ARG(1)), length = VEC_COUNT(RAW_VEC(self));
 
     if (x < 0)
         x += length;
@@ -148,7 +163,7 @@ static void swapB_gl_num_num(lk_obj_t *self, lk_scope_t *local) {
     if (x < 0 || x >= length || y < 0 || y >= length)
         lk_vm_raise_cstr(VM, "Cannot swap an item that isn't there");
 
-    vec_swap(VEC(self), x, y);
+    vec_swap(RAW_VEC(self), x, y);
     RETURN(self);
 }
 

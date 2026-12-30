@@ -52,12 +52,22 @@ struct lk_common {
         bool is_marked;
         bool isref;      // A scope that something keeps, so the next call can't use it again
         bool is_frozen;  // Not about marking, but takes no extra space here
-        bool is_only;    // A number that nothing but a slot has, so that it can change in place
         bool is_watched; // Same, for what a lookup went through that code remembers, see lk_obj_find_cached
+        bool has_ints;   // A list that can have whole numbers without an object, see val_t
+        bool no_ints;    // One that had to give them objects once, and would have to look at all of its items again
         uint32_t id;     // Same, set once something asks for it
     } mark;
     uint64_t made; // What lk_vm.moment was then
 };
+
+// An object, or a whole number with the lowest bit set. The compact steps use these, and lists, variables and fields
+// can have them inside. VEC and lk_obj_get_value_from_slot turn them into objects, so nothing else has to know
+typedef uintptr_t val_t;
+#define IS_INT(v) (((val_t)(v)) & 1)
+#define TO_INT(v) ((intptr_t)(v) >> 1)
+#define FROM_INT(i) (((val_t)(i) << 1) | 1)
+#define FITS_INT(i) ((i) >= INTPTR_MIN / 2 && (i) <= INTPTR_MAX / 2)
+#define OBJ(v) ((lk_obj_t *)(v))
 
 // used by ext - can't be in lib.h due to bootstrapping issues
 typedef void lk_cfunc_lk_t(lk_obj_t *self, lk_scope_t *local);

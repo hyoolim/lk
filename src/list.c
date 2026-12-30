@@ -2,7 +2,7 @@
 
 // type
 static LK_OBJ_DEFMARKFUNC(mark_list) {
-    VEC_EACH_PTR(VEC(self), i, v, mark(v));
+    VEC_EACH_PTR(RAW_VEC(self), i, v, if (!IS_INT(v)) mark(v));
     mark(LK_OBJ(lk_list_get_hold(self)));
 }
 
@@ -27,7 +27,7 @@ lk_list_t *lk_list_new_from_darray(lk_vm_t *vm, vec_t *from) {
 // update
 // Returns the position from the start, and fills up a list that doesn't reach it yet with Nil
 static int reach(lk_list_t *self, lk_num_t *index) {
-    int at = CSIZE(index), length = VEC_COUNT(VEC(self));
+    int at = CSIZE(index), length = VEC_COUNT(RAW_VEC(self));
 
     if (at < -length)
         lk_vm_raise_cstr(VM, "Cannot change an item before the start of the list");
@@ -38,8 +38,8 @@ static int reach(lk_list_t *self, lk_num_t *index) {
     if (length < at)
         lk_list_check_item(LK_OBJ(self), NIL);
 
-    while (VEC_COUNT(VEC(self)) < at)
-        vec_ptr_push(VEC(self), NIL);
+    while (VEC_COUNT(RAW_VEC(self)) < at)
+        vec_ptr_push(RAW_VEC(self), NIL);
 
     return at;
 }
@@ -61,7 +61,7 @@ void lk_list_remove_num(lk_list_t *self, lk_num_t *index) {
 void lk_list_set_num_obj(lk_list_t *self, lk_num_t *index, lk_obj_t *value) {
     lk_obj_check_change(LK_OBJ(self));
     lk_list_check_item(LK_OBJ(self), value);
-    vec_ptr_set(VEC(self), reach(self, index), lk_obj_add_ref(LK_OBJ(self), value));
+    vec_ptr_set(RAW_VEC(self), reach(self, index), lk_obj_add_ref(LK_OBJ(self), value));
 }
 
 void lk_list_set_num_num_list(lk_list_t *self, lk_num_t *from, lk_num_t *to, lk_list_t *list) {
@@ -76,7 +76,12 @@ void lk_list_set_num_num_list(lk_list_t *self, lk_num_t *from, lk_num_t *to, lk_
 
 // info
 lk_obj_t *lk_list_at_num(lk_list_t *self, lk_num_t *index) {
-    lk_obj_t *value = vec_ptr_get(VEC(self), CSIZE(index));
+    int at = CSIZE(index), length = VEC_COUNT(RAW_VEC(self));
+    lk_obj_t *value = vec_ptr_get(RAW_VEC(self), at);
+
+    if (IS_INT(value))
+        vec_ptr_set(RAW_VEC(self), at < 0 ? at + length : at, value = lk_obj_new_from_int(LK_OBJ(self), value));
+
     return value != NULL ? value : NIL;
 }
 

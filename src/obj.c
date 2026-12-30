@@ -461,8 +461,8 @@ void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from) {
     bool is_data_missing = lacks_data_of(self, from);
 
     LK_SLOTS_EACH(from->o.slots, name, at, {
+        lk_obj_t *v = lk_obj_get_value_from_slot(from, at);
         struct lk_slot slot = *at;
-        lk_obj_t *v = lk_obj_get_value_from_slot(from, &slot);
 
         // It would only hide the type that self already has
         if (at == type && lacks_data_of(self, v))

@@ -38,6 +38,14 @@ lk_num_t *lk_num_new_from_int(lk_vm_t *vm, int64_t i) {
     return self;
 }
 
+// For a slot or an item that has only the number
+lk_obj_t *lk_obj_new_from_int(lk_obj_t *owner, lk_obj_t *v) {
+    lk_obj_t *result = LK_OBJ(lk_num_new_from_int(LK_VM(owner), TO_INT(v)));
+
+    result->o.mark.isref = true;
+    return result;
+}
+
 lk_num_t *lk_num_new_from_double(lk_vm_t *vm, double d) {
     return lk_num_new(vm, num_from_double(d));
 }

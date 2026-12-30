@@ -53,7 +53,8 @@
 #define CNUMBER(v) num_to_double(LK_NUMBER(v)->data)
 #define CSIZE(v) lk_num_to_index(LK_NUMBER(v))
 #define CSTRING(v) (vec_str_tocstr(VEC(v)))
-#define VEC(v) (&LK_SEQ(v)->data)
+#define VEC(v) (lk_seq_get_data(LK_OBJ(v)))
+#define RAW_VEC(v) (&LK_SEQ(v)->data) // Its items can be whole numbers without an object
 #define FALSE (VM->t_false)
 #define NIL (VM->t_nil)
 #define QPHASH(v) (&LK_MAP(v)->data)

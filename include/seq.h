@@ -8,6 +8,15 @@ struct lk_seq {
     vec_t data;
 };
 
+// Its items as objects
+void lk_seq_make_objects(lk_obj_t *self);
+static inline vec_t *lk_seq_get_data(lk_obj_t *self) {
+    if (LK_SEQ(self)->o.mark.has_ints)
+        lk_seq_make_objects(self);
+
+    return &LK_SEQ(self)->data;
+}
+
 // ext map
 void lk_seq_type_init(lk_vm_t *vm);
 void lk_seq_lib_init(lk_vm_t *vm);

@@ -180,5 +180,43 @@ Tester.new('Cached').do {
     sized := { args... | m := Map.new; m.set!(*args); m.size }
     .test('any number of arguments', [sized(1, 2), sized('a', 3), again { sized(1) } .nil?], [1, 1, False])
     .test('whole numbers as text', [0, -1, 10, -9223372036854775807 - 1].map { n | n.toString }, ['0', '-1', '10', '-9223372036854775808'])
+
+    # Whole numbers in lists, variables and fields only get an object once something needs one
+    count_up := { n | l := []; i := 0; while(i < n) { l.push!(i * 3); i += 1 }; l }
+    numbers := count_up(5)
+    .test('the same item is one object', numbers.at(2)._id == numbers.at(2)._id, True)
+    .test('and another one is not', numbers.at(1)._id == numbers.at(2)._id, False)
+    .test('from the end', [numbers.at(-1), numbers.at(-5), numbers.at(-6), numbers.at(5)], [12, 0, Nil, Nil])
+    copy := count_up(4).clone
+    copy.push!(1)
+    copy.set!(0, 'x')
+    .test('a copy', [copy, count_up(4)], [['x', 3, 6, 9, 1], [0, 3, 6, 9]])
+    both := { n | l := count_up(n); m := l.clone; i := 0; while(i < n) { l.set!(i, l.at(i) + 1); i += 1 }; [l, m] }
+    .test('changing one of two', both(3), [[1, 4, 7], [0, 3, 6]])
+    queue := { n | l := []; sum := 0; i := 0; while(i < n) { l.push!(i); l.push!('t'); sum += l.at(0); l.remove!(0); l.remove!(0); i += 1 }; [l, sum] }
+    .test('adding and removing in turns', queue(50), [[], 1225])
+    cut := count_up(6)
+    cut.offset!(1)
+    cut.limit!(4)
+    cut.swap!(0, 3)
+    .test('cutting and swapping', cut, [12, 6, 9, 3])
+    large := { n | l := []; i := 0; while(i < n) { l.push!(4611686018427387900 + i); l.push!(-4611686018427387900 - i); i += 1 }; l }
+    .test('large ones', large(6).offset(8), [4611686018427387904, -4611686018427387904, 4611686018427387905, -4611686018427387905])
+    .test('several lists in one', { l := []; i := 0; while(i < 3) { l.push!([i, [i + 1]]); i += 1 }; l }(), [[0, [1]], [1, [2]], [2, [3]]])
+    .test('sorted, joined and as code', [count_up(4).sort! { a, b | b <=> a }, count_up(3).join('-'), count_up(3).toCode], [[9, 6, 3, 0], '0-3-6', '(0; 3; 6)'])
+    under := Map.new
+    i = 0
+    while(i < 4) { under.set!([i, i + 1], i); i += 1 }
+    .test('as keys of a map', [under.at([2, 3]), under.at([3, 2])], [2, Nil])
+    typed_list := { l : list_of(Integer) := []; i := 0; while(i < 4) { l.push!(i); i += 1 }; [l, l.clone, again { l.push!('x') }] }
+    .test('a list with a type', typed_list().at(0), [0, 1, 2, 3])
+    .test('that refuses the rest', typed_list().at(2), 'l can only hold an Integer, not \'x\'')
+    Spot := Object.with { .init! := { .x, .y | } }
+    spots := [1, 2, 3, 4].map { n | Spot.new(n, n * 2) }
+    second := Object.new
+    second.import(spots.at(1))
+    second.x = 10
+    .test('fields', [spots.map { s | s.x + s.y }, second.x, second.y], [[3, 6, 9, 12], 10, 4])
+    .test('a field is one object', spots.at(3).x._id == spots.at(3).x._id, True)
     .finish
 }

@@ -147,7 +147,16 @@ static void Dslots_obj(lk_obj_t *self, lk_scope_t *local) {
 static void alloc_obj(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_t *result = lk_obj_alloc(self);
 
-    lk_obj_setslot(result, LK_OBJ(VM->str_lktype), VM->t_obj, self);
+    // Nothing can refuse the first name of a new object, unless it's a record
+    if (result->o.slots == NULL && !LK_OBJ_ISRECORD(result) && !LK_OBJ_ISSCOPE(result)) {
+        result->o.slots = lk_slots_alloc(VM);
+        *lk_slots_set(result->o.slots, VM, LK_OBJ(VM->str_lktype)) =
+            (struct lk_slot){.check = VM->t_obj, .value.lkobj = lk_obj_add_ref(result, self)};
+
+    } else {
+        lk_obj_setslot(result, LK_OBJ(VM->str_lktype), VM->t_obj, self);
+    }
+
     RETURN(result);
 }
 
@@ -929,8 +938,8 @@ void lk_obj_set_cfunc_cvoid(lk_obj_t *self, const char *name, ...) {
     va_end(args);
 }
 
-// Says what the methods with these names give, like the -> of a function in Madi. That's for madi check and whoever reads
-// the documentation. Only debug builds check that it's true
+// Says what the methods with these names give, like the -> of a function in Madi. That's for madi check and whoever
+// reads the documentation. Only debug builds check that it's true
 void lk_obj_set_cfunc_result(lk_obj_t *self, lk_obj_t *result, ...) {
     va_list names;
     const char *name;

@@ -78,9 +78,11 @@ struct lk_lfunc {
     lk_instr_t *steps; // See get_steps in vm.c
     bool is_steps_known;
     bool is_relay_known;
-    bool is_retrying; // A relay that also ends with retry
-    uint8_t any;      // 1 if its arguments can be anything, 2 if not
-    int8_t relay;     // Which argument it calls if that's all it does, like if and while do, or LK_RELAY_*
+    bool is_retrying;           // A relay that also ends with retry
+    lk_layout_t *fields_before; // Names that an object had before arguments like .x, see add_fields in exec.h
+    lk_layout_t *fields_after;  // Same with the names of those
+    uint8_t any;                // 1 if its arguments can be anything, 2 if not
+    int8_t relay;               // Which argument it calls if that's all it does, like if and while do, or LK_RELAY_*
 };
 struct lk_sig {
     struct lk_common o;

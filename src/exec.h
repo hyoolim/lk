@@ -1472,13 +1472,42 @@ static bool store(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot, val_t *v) 
         (slot->check != vm->t_obj && !lk_check_fits(OBJ(*v), slot->check)))
         return false;
 
-    lk_obj_set_value_on_slot(owner, slot, OBJ(*v));
+    // Same as setting it, if nothing has to know about it
+    if (slot->check == vm->t_obj && LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ && !owner->o.slots->is_watched)
+        slot->value.lkobj = lk_obj_add_ref(owner, OBJ(*v));
+    else
+        lk_obj_set_value_on_slot(owner, slot, OBJ(*v));
+
     return true;
 }
 
 static inline struct lk_slot *find_slot(lk_vm_t *vm, struct op *o, lk_obj_t *recv, lk_obj_t **owner) {
-    if (recv->o.slots != NULL)
-        return lk_obj_find_cached(recv, o->look, owner);
+    if (recv->o.slots != NULL) {
+        lk_instr_t *look = o->look;
+
+        // Most of the time it's a field that was in the same place before
+        if (look->own == recv->o.slots->layout && look->own_index >= 0) {
+            *owner = recv;
+            return &recv->o.slots->items[look->own_index];
+        }
+
+        // Or something that its type has. Anything the layout says is the same for all objects that have it
+        lk_layout_t *layout = recv->o.slots->layout;
+
+        if (look->own == layout && layout->type_at >= 0) {
+            struct lk_cache *cache = &look->cache;
+            struct lk_slot *type = &recv->o.slots->items[layout->type_at];
+
+            if (cache->version == vm->lookup_version && cache->view == recv->o.view && cache->type != NULL &&
+                cache->type == type->value.lkobj && LK_SLOT_GETTYPE(type) == LK_SLOTTYPE_LKOBJ &&
+                !LK_OBJ_OWNSVIEW(recv)) {
+                *owner = cache->owner;
+                return cache->slot;
+            }
+        }
+
+        return lk_obj_find_cached(recv, look, owner);
+    }
 
     if (o->view == recv->o.view && o->found_version == vm->lookup_version) {
         *owner = NULL;
@@ -1747,12 +1776,42 @@ static bool can_set(lk_obj_t *o, lk_obj_t *name, lk_obj_t *v) {
     return !LK_OBJ_ISLIMIT(slot->check) && lk_check_fits(v, slot->check);
 }
 
+// Gives a new object all of its fields at once, if the last one that the function ran for had the same names before
+static inline bool add_fields(lk_vm_t *vm, lk_lfunc_t *code, lk_obj_t *recv, val_t *args) {
+    lk_slots_t *slots = recv->o.slots;
+
+    if (slots == NULL || code->fields_before != slots->layout || slots->capacity < code->fields_after->count ||
+        slots->is_frozen || slots->is_watched || slots->refc > 1 || recv->o.mark.is_frozen || recv->o.mark.is_watched ||
+        lk_obj_is_out_of_reach(recv) || LK_OBJ_ISRECORD(recv) || LK_OBJ_ISSCOPE(recv))
+        return false;
+
+    vec_t *sigs = code->cf.sigs;
+    struct lk_slot *slot = slots->items + slots->layout->count;
+
+    for (int i = 0; i < VEC_COUNT(sigs); i++) {
+        if (!((lk_sig_t *)VEC_ATPTR(sigs, i))->isself)
+            continue;
+
+        *slot++ = (struct lk_slot){.check = vm->t_obj, .value.lkobj = lk_obj_add_ref(recv, box(vm, &args[i]))};
+    }
+
+    slots->layout = code->fields_after;
+    return true;
+}
+
 // For arguments like .x. Returns false without having changed anything if there's more to them
 static bool set_fields(lk_vm_t *vm, lk_lfunc_t *code, lk_obj_t *recv, val_t *args) {
     vec_t *sigs = code->cf.sigs;
 
     if (sigs == NULL)
         return true;
+
+    if (add_fields(vm, code, recv, args))
+        return true;
+
+    lk_layout_t *before = recv->o.slots != NULL ? recv->o.slots->layout : NULL;
+    bool is_simple = true;
+    int added = 0;
 
     for (int i = 0; i < VEC_COUNT(sigs); i++) {
         lk_sig_t *sig = VEC_ATPTR(sigs, i);
@@ -1766,6 +1825,20 @@ static bool set_fields(lk_vm_t *vm, lk_lfunc_t *code, lk_obj_t *recv, val_t *arg
 
         if (sig->isself)
             lk_obj_setslot(recv, LK_OBJ(sig->name), lk_sig_get_check(sig), OBJ(args[i]));
+
+        if (sig->isself) {
+            uint32_t first = vec_str_get(VEC(sig->name), 0);
+
+            added++;
+            is_simple = is_simple && first != '_' && (first < 'A' || first > 'Z') && lk_sig_get_check(sig) == vm->t_obj;
+        }
+    }
+
+    // If all of them were new, the next object can get them at once
+    if (is_simple && added > 0 && before != NULL && !before->is_own && !recv->o.slots->layout->is_own &&
+        recv->o.slots->layout->count == before->count + added && !LK_OBJ_ISSCOPE(recv) && !LK_OBJ_ISRECORD(recv)) {
+        code->fields_before = before;
+        code->fields_after = recv->o.slots->layout;
     }
 
     return true;
@@ -2190,8 +2263,12 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             func = LK_FUNC(slotv);
 
-            if (!LK_OBJ_ISLFUNC(slotv) || argc < func->cf.minargc || argc > func->cf.maxargc ||
-                !(LK_LFUNC(slotv)->any == 1 || (LK_LFUNC(slotv)->any == 0 && takes_anything(vm, LK_LFUNC(slotv))))) {
+            if (argc == 0 && LK_OBJ_ISCFUNC(slotv) && func->cf.minargc == 0 && func->cf.bound == NULL) {
+                // There's nothing to check
+
+            } else if (!LK_OBJ_ISLFUNC(slotv) || argc < func->cf.minargc || argc > func->cf.maxargc ||
+                       !(LK_LFUNC(slotv)->any == 1 ||
+                         (LK_LFUNC(slotv)->any == 0 && takes_anything(vm, LK_LFUNC(slotv))))) {
                 if (was_picked(vm, o, slotv, args, argc)) {
                     func = o->picked.func;
 

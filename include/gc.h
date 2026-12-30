@@ -19,7 +19,13 @@ struct lk_gc {
     int holds; // How many checks are running code while C still uses what isn't marked
 };
 
+// A few MB at most. Going through the standard library takes longer than making this many. Builds that look for mistakes
+// do it more often
+#ifdef LK_GC_STRESS
 #define LK_GC_MIN_NEWVALUES 5000
+#else
+#define LK_GC_MIN_NEWVALUES 40000
+#endif
 
 // init
 void lk_gc_type_init(lk_vm_t *vm);

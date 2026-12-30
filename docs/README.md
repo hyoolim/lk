@@ -5,6 +5,7 @@ These pages describe Madi as it works today. The results shown in the examples w
 | Page | What's in it |
 | --- | --- |
 | [Getting started](getting-started.md) | Building Madi, running a program, and a first tour |
+| [Why Madi](why.md) | The idea behind it: data first, and types as ways to look at it |
 | [Language](language.md) | Syntax, functions, conditions, loops, errors and objects |
 | [Types](types.md) | Checked arguments and variables, records with `type`, `one_of`, and conditions with `where` and `always` |
 | [Scopes](scopes.md) | Scopes as objects, `Mirror`, freezing, and sealed worlds |

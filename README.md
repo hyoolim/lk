@@ -142,7 +142,7 @@ sudo cmake --install build/release    # puts madi into /usr/local
 
 To try it without installing, use `build/release/madi -l stdlib` instead of `madi`.
 
-Then start with [Getting started](docs/getting-started.md), or see [all of the documentation](docs/README.md).
+Then start with [Getting started](docs/getting-started.md), read [why Madi exists](docs/why.md), or see [all of the documentation](docs/README.md).
 
 ## Where it stands
 

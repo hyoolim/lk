@@ -7,3 +7,4 @@ stdlib/*/*.o
 tmp
 extra/ext/+build
 __pycache__
+node_modules

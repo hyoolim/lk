@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model replay fuzz gc speed standard copy-css install stdlib clean
+.PHONY: all build test model replay fuzz gc speed standard validators copy-css install stdlib clean
 
 all: build
 
@@ -41,6 +41,11 @@ standard:
 # Copies the rules of CSS from MDN again, from its newest version or the one in VERSION
 copy-css:
 	python3 tests/standard/copy_css.py stdlib $(VERSION)
+
+# Compares Link with two validators of HTML on random pages. Needs Node, and the first time it downloads the validators
+validators:
+	cd tests/standard/validators && npm ci --silent
+	node tests/standard/validators/compare.mjs build/$(PRESET)/lk stdlib $(or $(SEED),1) $(or $(COUNT),5000)
 
 stdlib:
 	cmake --build --preset $(PRESET) -t stdlib

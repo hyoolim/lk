@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "html-validate": "11.30.0",
+    "markuplint": "5.11.0"
+  }
+}

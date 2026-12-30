@@ -78,7 +78,7 @@ HTML.extend {
     # an attribute or a kind of value.
     categories := set_of(words_in('flow phrasing metadata heading sectioning media void'))
     contents_known := set_of(words_in('flow phrasing metadata heading sectioning media interactive tabindex text transparent any'))
-    kinds_known := set_of(words_in('text flag url address count size integer number id reference ids words permissions autofill mime script'))
+    kinds_known := set_of(words_in('text flag url address count size integer number id reference ids words links names types keys pings blocks filled control frame target command srcset permissions autofill mime script'))
     global_names := set_of(globals)
     Name := Object.with {
         .init! := { .names | }
@@ -474,7 +474,7 @@ HTML.extend {
             }
         }
         if (tag == 'area' && (is_inside(node, 'map').not?) && node.is_apart.not?) { fail('area has to be inside map') }
-        if (tag == 'style' && (parent.tag != 'head') && (parent.tag != 'noscript') && (parent.filled > 0)) {
+        if (tag == 'style' && (parent.tag != 'head') && (parent.content != 'link style meta') && (parent.filled > 0)) {
             fail('style has to come first in ' ++ parent.tag)
         }
         if (parent.tag == 'figure') {
@@ -533,6 +533,8 @@ HTML.extend {
         }
         needs_rel('as', ['preload', 'modulepreload'])
         needs_rel('imagesrcset', ['preload'])
+        needs_rel('imagesizes', ['preload'])
+        check_sizes(node, 'imagesrcset', 'imagesizes')
         needs_rel('sizes', ['icon', 'apple-touch-icon', 'apple-touch-icon-precomposed'])
         needs_rel('color', ['mask-icon'])
         if (rels.has?('preload')) { needs(node, 'as', ' to preload something') }
@@ -550,6 +552,9 @@ HTML.extend {
             cannot_have(node, ['content'], ' with charset')
         } else {
             needs(node, 'content', '')
+        }
+        if (node.has('media') && (((node.get('name') ||| '').lc) != 'theme-color')) {
+            fail('meta can only have media with name theme-color')
         }
         if (is_in_body(node) && (node.has('itemprop').not?)) { fail('Cannot put meta in the body without itemprop') }
     })
@@ -584,7 +589,22 @@ HTML.extend {
     })
     finish.set!('area', { node |
         shape := node.get('shape') ||| 'rect'
-        shape == 'default' ? { cannot_have(node, ['coords'], ' with shape default') } ! { needs(node, 'coords', '') }
+        if (shape == 'default') { cannot_have(node, ['coords'], ' with shape default'); return(Nil) }
+        needs(node, 'coords', '')
+        text := node.get('coords')
+        numbers := (text % ',').map { n | n.trim }
+        if (numbers.any? { n | is_whole(n).not? }) { fail("coords of area must be whole numbers with commas, like '0,0,40,20', not " ++ text.toCode) }
+        numbers = numbers.map { n | n.toNumber }
+        size := numbers.size
+        if (shape == 'circle' && ((size == 3 ? { numbers.last >= 0 } ! False).not?)) {
+            fail('coords of area with shape circle must be the center and a radius, not ' ++ text.toCode)
+        }
+        if (shape == 'poly' && (size < 6 || (size % 2 != 0))) {
+            fail('coords of area with shape poly must be three or more points, not ' ++ text.toCode)
+        }
+        if (shape == 'rect' && ((size == 4 ? { numbers.at(0) < numbers.at(2) && (numbers.at(1) < numbers.at(3)) } ! False).not?)) {
+            fail('coords of area must be the left, top, right and bottom of a rectangle, not ' ++ text.toCode)
+        }
     })
 
     # Letters stand for what's in it, with x for everything but rt and rp
@@ -618,6 +638,7 @@ HTML.extend {
     finish.set!('time', { node | if (!node.has('datetime')) { has_only_text(node, ' without datetime') } })
     finish.set!('picture', { node | if (node.count('img') == 0) { fail('picture needs img') } })
     finish.set!('source', { node |
+        check_sizes(node, 'srcset', 'sizes')
         if (node.parent.tag == 'picture') {
             needs(node, 'srcset', ' in picture')
             cannot_have(node, ['src'], ' in picture')
@@ -638,7 +659,16 @@ HTML.extend {
         if ((node.get('kind') ||| 'subtitles') == 'subtitles') { needs(node, 'srclang', ' for subtitles') }
     })
     finish.set!('img', { node |
-        if (node.has('ismap') && (is_inside(node, 'a').not?)) { fail('ismap of img needs an a around it') }
+        check_sizes(node, 'srcset', 'sizes')
+        if (node.has('sizes') && (node.has('srcset').not?) && ((node.is('loading', 'lazy') && ((node.get('sizes') ||| '').lc == 'auto')).not?)) {
+            fail('sizes of img needs srcset')
+        }
+        if (node.has('ismap')) {
+            at := node.parent
+            while(at.nil? ? False ! { (at.tag == 'a' && (at.has('href'))).not? }) { at = at.parent }
+            if (at.nil?) { fail('ismap of img needs an a with href around it') }
+        }
+        if (node.has('controls') && ((node.get('alt') ||| '').size == 0)) { fail('controls of img needs an alt that is not empty') }
     })
     finish.set!('map', { node |
         check_word('name', 'map', node.get('name'))
@@ -691,9 +721,11 @@ HTML.extend {
         if (type == 'image' || (type == 'file')) { cannot_have(node, ['value'], ' with type ' ++ type) }
     })
     finish.set!('button', { node |
-        type := node.get('type') ||| 'submit'
-        if (node.has_rare && (type != 'submit')) {
-            cannot_have(node, ['formaction', 'formenctype', 'formmethod', 'formnovalidate', 'formtarget'], ' with type ' ++ type)
+        if (node.has_rare && (node.is('type', 'submit').not?)) {
+            for_submit := ['formaction', 'formenctype', 'formmethod', 'formnovalidate', 'formtarget']
+            if (node.has('type')) { cannot_have(node, for_submit, ' with type ' ++ node.get('type')) }
+            if (node.has('command') || (node.has('commandfor'))) { cannot_have(node, for_submit, ' with a command') }
+            if (node.parent.tag == 'select') { cannot_have(node, for_submit, ' in select') }
         }
     })
     finish.set!('select', { node |
@@ -757,10 +789,14 @@ HTML.extend {
             fail('script cannot have </script or <!-- in it')
         }
         if (node.has('src') && (is_blank(code).not?)) { fail('script can have either src or code, not both') }
-        if (node.is('type', 'module')) {
+        type := node.get('type') ||| ''
+        if (type == 'module') {
             cannot_have(node, ['defer', 'nomodule'], ' with type module')
-        } else {
+            only_with(node, ['integrity', 'blocking', 'fetchpriority'], 'src')
+        } else if (type.size == 0 || (type.lc.endsWith('javascript')) || (type.lc.endsWith('ecmascript'))) {
             only_with(node, ['async', 'defer', 'integrity', 'blocking', 'fetchpriority'], 'src')
+        } else {
+            cannot_have(node, ['src', 'nomodule', 'async', 'defer', 'blocking', 'crossorigin', 'referrerpolicy', 'integrity', 'fetchpriority'], ' with type ' ++ type)
         }
     })
     finish.set!('style', { node |
@@ -822,6 +858,122 @@ HTML.extend {
         value.is?(List) ? { value.map { v | to_text(name, tag, v) } .join(' ') } ! { to_text(name, tag, value) }
     })
     checks.set!('ids', checks.at('words'))
+
+    # Words that can only be there once, where each has to be fine
+    check_set := { name, tag, value, is_fine, what |
+        check := checks.at('words')
+        text := check(name, tag, value)
+        seen := Map.new
+        words_in(text).each { w |
+            if (has(seen, w)) { fail(name ++ ' of ' ++ tag ++ " has '" ++ w ++ "' twice") }
+            if (!is_fine(w)) { fail(name ++ ' of ' ++ tag ++ " cannot have '" ++ w ++ "'. It takes " ++ what) }
+            seen.set!(w, True)
+        }
+        text
+    }
+    check_some := { name, tag, value, is_fine, what |
+        text := check_set(name, tag, value, _retrieve('is_fine'), what)
+        if (is_blank(text)) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+        text
+    }
+    is_web := { text | text.lc.startsWith('http://') || (text.lc.startsWith('https://')) }
+    is_absolute := { text | at := text.find(':', 1); at.nil? ? False ! { text.find('/', 0).nil? || (at < text.find('/', 0)) } }
+
+    # Link types that the standard has, where they can't be. There are
+    # others that it doesn't know, and those are fine.
+    only_link := words_in('canonical dns-prefetch expect icon manifest modulepreload pingback preconnect prefetch preload stylesheet')
+    not_form := words_in('alternate author bookmark privacy-policy tag terms-of-service')
+    misplaced_links := Map.new
+    misplaced_links.set!('link', set_of(words_in('bookmark external nofollow noopener noreferrer opener tag')))
+    misplaced_links.set!('a', set_of(only_link))
+    misplaced_links.set!('area', set_of(only_link))
+    misplaced_links.set!('form', set_of(only_link ++ not_form))
+    checks.set!('links', { name, tag, value |
+        text := check_set(name, tag, value, { w | True }, '')
+        words_in(text.lc).each { w | if (has(misplaced_links.at(tag), w)) { fail(name ++ ' of ' ++ tag ++ " cannot be '" ++ w ++ "'") } }
+        text
+    })
+    checks.set!('filled', { name, tag, value |
+        text := to_text(name, tag, value)
+        if (text.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+        text
+    })
+    checks.set!('control', { name, tag, value |
+        check := checks.at('filled')
+        text := check(name, tag, value)
+        if (text == 'isindex') { fail(name ++ ' of ' ++ tag ++ " cannot be 'isindex', which old browsers treat in another way") }
+        text
+    })
+    checks.set!('frame', { name, tag, value |
+        check := checks.at('filled')
+        text := check(name, tag, value)
+        if (text.startsWith('_')) { fail(name ++ ' of ' ++ tag ++ " cannot start with _, like '" ++ text ++ "'") }
+        text
+    })
+    checks.set!('target', { name, tag, value |
+        check := checks.at('frame')
+        text := to_text(name, tag, value)
+        if (text.startsWith('_') && (['_blank', '_self', '_parent', '_top'].has?(text.lc).not?)) {
+            fail(name ++ ' of ' ++ tag ++ " cannot be '" ++ text ++ "'. With _ it can be _blank, _self, _parent or _top")
+        }
+        text.startsWith('_') ? text ! { check(name, tag, text) }
+    })
+    commands := 'toggle-popover,show-popover,hide-popover,close,request-close,show-modal'
+    checks.set!('command', { name, tag, value |
+        value.toString.startsWith('--') ? { to_text(name, tag, value) } ! { check_choice(name, tag, value, commands) }
+    })
+
+    # Pictures to choose from, such as '/tea.png 400w, /big-tea.png 800w'.
+    # Gives the sizes, which are 1x if there's none.
+    read_pictures := { name, tag, text |
+        sizes := []
+        rest := text.trim
+        while(rest.size > 0) {
+            wrong_picture := { | fail(name ++ ' of ' ++ tag ++ " must be like '/a.png 400w, /b.png 800w' or '/a.png, /b.png 2x', not " ++ text.toCode) }
+            end := rest.find(spaces, 0) ||| rest.size
+            address := rest.at(0, end)
+            rest = rest.offset(end).trim
+            size := '1x'
+            if (address.endsWith(',')) {
+                address = address.limit(address.size - 1)
+            } else {
+                end = rest.find(',', 0) ||| rest.size
+                if (end > 0) { size = rest.at(0, end).trim }
+                rest = rest.offset(end)
+                if (rest.size > 0) {
+                    rest = rest.offset(1).trim
+                    if (rest.size == 0) { wrong_picture() }
+                }
+            }
+            number := size.limit(size.size - 1)
+            is_fine := size.endsWith('w') ? { digits.has?(number) } ! { size.endsWith('x') && (number.toNumber.nil?.not?) }
+            if (address.size == 0 || (address.startsWith(',')) || (address.endsWith(',')) || (is_fine.not?)) { wrong_picture() }
+            if ((number.toNumber ||| 0) <= 0) { wrong_picture() }
+            if (sizes.has?(size)) { fail(name ++ ' of ' ++ tag ++ ' has two pictures for ' ++ size) }
+            sizes.push!(size)
+        }
+        if (sizes.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+        if (sizes.any? { s | s.endsWith('w') } && (sizes.any? { s | s.endsWith('x') })) {
+            fail(name ++ ' of ' ++ tag ++ ' needs a width for every picture, or for none')
+        }
+        sizes
+    }
+    checks.set!('srcset', { name, tag, value |
+        text := to_text(name, tag, value)
+        read_pictures(name, tag, text)
+        text
+    })
+    check_sizes := { node, name, other |
+        if (!node.has(name)) { return(Nil) }
+        has_widths := read_pictures(name, node.tag, node.get(name)).last.endsWith('w')
+        if (has_widths && (node.has(other).not?) && (node.tag != 'source')) { fail(name ++ ' of ' ++ node.tag ++ ' with widths needs ' ++ other) }
+        if (has_widths.not? && (node.has(other))) { fail(other ++ ' of ' ++ node.tag ++ ' needs a width for every picture in ' ++ name ++ ', such as 400w') }
+    }
+    checks.set!('names', { name, tag, value | check_some(name, tag, value, { w | True }, '') })
+    checks.set!('types', { name, tag, value | check_some(name, tag, value, { w | is_absolute(w) }, 'whole addresses, such as https://schema.org/Book') })
+    checks.set!('keys', { name, tag, value | check_set(name, tag, value, { w | w.size == 1 }, 'single characters') })
+    checks.set!('pings', { name, tag, value | check_set(name, tag, value, { w | is_web(w) || (is_absolute(w).not?) }, 'addresses with http or https') })
+    checks.set!('blocks', { name, tag, value | check_set(name, tag, value, { w | w == 'render' }, 'only render') })
     check_words := { name, tag, value, known |
         words_in(value).each { w |
             if (!(has(known, w) || (known.size == autofill.size && (w.startsWith('section-'))))) {
@@ -833,7 +985,15 @@ HTML.extend {
     checks.set!('autofill', { name, tag, value | check_words(name, tag, to_text(name, tag, value), autofill) })
     checks.set!('permissions', { name, tag, value |
         check := checks.at('words')
-        check_words(name, tag, check(name, tag, value), permissions)
+        text := check_words(name, tag, check(name, tag, value), permissions)
+        check_set(name, tag, text, { w | True }, '')
+        given := words_in(text)
+        top := 'allow-top-navigation'
+        not_both := { a, b | if (given.has?(a) && (given.has?(b))) { fail(name ++ ' of ' ++ tag ++ ' can have either ' ++ a ++ ' or ' ++ b ++ ', not both') } }
+        not_both(top, top ++ '-by-user-activation')
+        not_both(top, top ++ '-to-custom-protocols')
+        not_both('allow-popups', top ++ '-to-custom-protocols')
+        text
     })
     checks.set!('mime', { name, tag, value |
         text := to_text(name, tag, value)
@@ -841,7 +1001,7 @@ HTML.extend {
     })
     checks.set!('script', { name, tag, value |
         check := checks.at('mime')
-        ['module', 'importmap', 'speculationrules'].has?(value) ? value ! { check(name, tag, value) }
+        ['', 'module', 'importmap', 'speculationrules'].has?(value) ? value ! { check(name, tag, value) }
     })
     checks.set!('flag', { name, tag, value | value.is?(Boolean) ? value ! { wrong(name, tag, 'True or False', value) } })
     checks.set!('custom', { name, tag, value | value.is?(Boolean) ? value ! { to_text(name, tag, value) } })
@@ -970,7 +1130,8 @@ HTML.extend {
     # Looks for ids that are missing or there twice
     find_nodes := { node, found |
         node.children.each { c |
-            if (!c.is_apart) { found.push!(c); find_nodes(c, found) }
+            found.push!(c)
+            if (c.tag != 'template') { find_nodes(c, found) }
         }
         found
     }
@@ -986,9 +1147,37 @@ HTML.extend {
                 }
                 ids.set!(id, node)
             }
-            if (node.tag == 'map' && (node.has('name'))) { maps.set!(node.get('name'), node) }
+            if (node.tag == 'map' && (node.has('name'))) {
+                name := node.get('name')
+                if (has(maps, name)) {
+                    fail("The map '" ++ name ++ "' on line " ++ node.line.toString ++ ' is already on line ' ++ maps.at(name).line.toString)
+                }
+                maps.set!(name, node)
+            }
         }
-        if (is_whole_page) { nodes.each { node | node.names.each { name | check_reference(node, name, ids, maps) } } }
+        if (is_whole_page) {
+            nodes.each { node | node.names.each { name | check_reference(node, name, ids, maps) } }
+            check_items(nodes)
+        }
+    }
+
+    # An itemprop is about the item around it, or one that has it in itemref
+    check_items := { nodes |
+        properties := nodes.keep { node | node.has('itemprop') }
+        if (properties.size == 0) { return(Nil) }
+        referred := Map.new
+        nodes.each { node | if (node.has('itemref')) { words_in(node.get('itemref')).each { id | referred.set!(id, True) } } }
+        properties.each { node |
+            at := node
+            is_in_item := False
+            while(at.nil?.not? && is_in_item.not?) {
+                is_in_item = at.has('itemscope') && (at ~= node ->not?) || (at.has('id') ? { has(referred, at.get('id')) } ! False)
+                at = at.parent
+            }
+            if (!is_in_item) {
+                fail('itemprop of ' ++ node.tag ++ ' on line ' ++ node.line.toString ++ ' needs an itemscope around it')
+            }
+        }
     }
     reference_kinds := set_of(['reference', 'ids'])
     check_reference := { node, name, ids, maps |

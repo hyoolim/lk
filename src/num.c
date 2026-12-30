@@ -38,9 +38,10 @@ lk_num_t *lk_num_new_from_int(lk_vm_t *vm, int64_t i) {
     return self;
 }
 
-// For a slot or an item that has only the number
-lk_obj_t *lk_obj_new_from_int(lk_obj_t *owner, lk_obj_t *v) {
-    lk_obj_t *result = LK_OBJ(lk_num_new_from_int(LK_VM(owner), TO_INT(v)));
+// For a slot or an item that has only the number or character
+lk_obj_t *lk_obj_new_from_direct(lk_obj_t *owner, lk_obj_t *v) {
+    lk_vm_t *vm = LK_VM(owner);
+    lk_obj_t *result = IS_INT(v) ? LK_OBJ(lk_num_new_from_int(vm, TO_INT(v))) : LK_OBJ(lk_char_new(vm, TO_CHAR(v)));
 
     result->o.mark.isref = true;
     return result;

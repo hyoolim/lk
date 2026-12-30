@@ -85,7 +85,7 @@ static void mark_inside(lk_obj_t *self) {
 
             if (LK_SLOT_GETTYPE(slot) == LK_SLOTTYPE_CFIELDLKOBJ)
                 mark(lk_obj_get_value_from_slot(self, slot));
-            else if (!IS_INT(slot->value.lkobj))
+            else if (!IS_DIRECT(slot->value.lkobj))
                 mark(slot->value.lkobj);
         });
     }

@@ -1,7 +1,7 @@
 # Millions of instructions that each program takes, see speed.madi
-calls 91.0
-collections 158.1
-parse 327.0
-parser 545.5
-playground 2862.0
-replay 441.1
+calls 88.6
+collections 160.5
+parse 327.1
+parser 534.8
+playground 2882.5
+replay 443.7

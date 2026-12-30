@@ -238,5 +238,25 @@ Tester.new('Cached').do {
     .test('comparing texts', again { ['a' < 'b', 'b' <= 'a', 'ab' == 'ab', 'ab' != 'a', 'ab' > 'a', 'a' == 0ca] }, [True, False, True, True, True, False])
     .test('text with a character', { s := 'ab'; l := []; 3.times { i | l.push!(s.at(0) == 0ca); s.set!(0, 0cö) }; l }(), [True, False, False])
     .test('any of both', { l := []; i := 0; while(i < 5) { l.push!(letters.at(i) == 0ca || (letters.at(i) == Letter && (i > 2))); i += 1 }; l }(), [True, False, False, False, True])
+
+    # Characters only get an object once something needs one, same as whole numbers
+    characters := { t | l := []; i := 0; while(i < t.size) { c := t.at(i); l.push!(c); i += 1 }; l }
+    found := characters('ab한b')
+    .test('characters in a list', [found, found.join('-'), found.at(1) == found.at(3), found.at(9)], [[0ca, 0cb, 0c한, 0cb], 'a-b-한-b', True, Nil])
+    .test('the same character is one object', found.at(2)._id == found.at(2)._id, True)
+    .test('moved characters', again { c := 0ca; c += 1; d := c + 1; [c, d, d - c, 0c한 - 1] }, [0cb, 0cc, 1, 0c핛])
+    by_character := { t | m := Map.new; i := 0; while(i < t.size) { m.set!(t.at(i), m.at(t.at(i), 0) + 1); i += 1 }; [m.at(0cb), m.at(0c한), m.at(0cz)] }
+    .test('not a position', again { rescue { e | 'refused' }; [1, 2, 3].at(0ca) }, 'refused')
+    .test('as keys', by_character('ab한b'), [2, 1, Nil])
+    typed_character := { t | c : Character := t.at(0); c = t.at(1); [c, again { rescue { e | e.message }; c = 5 }] }
+    .test('a variable with a type', typed_character('ab').at(0), 0cb)
+    takes_case := { c : Character | 'character' }
+    takes_case += { n : Integer | 'number' }
+    takes_case += { n | 'other' }
+    .test('cases', { l := []; i := 0; while(i < 4) { l.push!([takes_case('abcd'.at(i)), takes_case(i), takes_case('a')]); i += 1 }; l.at(3) }(), ['character', 'number', 'other'])
+    letter_holder := Object.new
+    letter_holder.letter := 0ca
+    .test('in a field', { l := []; 4.times { i | letter_holder.letter = 'wxyz'.at(i); l.push!(letter_holder.letter) }; l }(), [0cw, 0cx, 0cy, 0cz])
+    .test('characters and numbers', again { ['a'.at(0) == 97, 97 == 'a'.at(0), 0ca == Nil, 0ca.toString, 0ca.is?(Character)] }, [False, False, False, 'a', True])
     .finish
 }

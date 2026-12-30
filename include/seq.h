@@ -16,7 +16,7 @@ static inline int lk_seq_size(const vec_t *self) {
 // Its items as objects
 void lk_seq_make_objects(lk_obj_t *self);
 static inline vec_t *lk_seq_get_data(lk_obj_t *self) {
-    if (LK_SEQ(self)->o.mark.has_ints)
+    if (LK_SEQ(self)->o.mark.has_direct)
         lk_seq_make_objects(self);
 
     return &LK_SEQ(self)->data;

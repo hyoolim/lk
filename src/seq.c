@@ -15,14 +15,14 @@ static void free_seq(lk_obj_t *self) {
 void lk_seq_make_objects(lk_obj_t *self) {
     vec_t *items = RAW_VEC(self);
 
-    self->o.mark.has_ints = false;
-    self->o.mark.no_ints = true;
+    self->o.mark.has_direct = false;
+    self->o.mark.no_direct = true;
 
     for (int i = 0; i < VEC_COUNT(items); i++) {
         lk_obj_t *v = VEC_ATPTR(items, i);
 
-        if (IS_INT(v))
-            vec_ptr_set(items, i, lk_obj_new_from_int(self, v));
+        if (IS_DIRECT(v))
+            vec_ptr_set(items, i, lk_obj_new_from_direct(self, v));
     }
 }
 

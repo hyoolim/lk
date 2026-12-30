@@ -2,7 +2,7 @@
 
 // type
 static LK_OBJ_DEFMARKFUNC(mark_list) {
-    VEC_EACH_PTR(RAW_VEC(self), i, v, if (!IS_INT(v)) mark(v));
+    VEC_EACH_PTR(RAW_VEC(self), i, v, if (!IS_DIRECT(v)) mark(v));
     mark(LK_OBJ(lk_list_get_hold(self)));
 }
 
@@ -79,8 +79,8 @@ lk_obj_t *lk_list_at_num(lk_list_t *self, lk_num_t *index) {
     int at = CSIZE(index), length = VEC_COUNT(RAW_VEC(self));
     lk_obj_t *value = vec_ptr_get(RAW_VEC(self), at);
 
-    if (IS_INT(value))
-        vec_ptr_set(RAW_VEC(self), at < 0 ? at + length : at, value = lk_obj_new_from_int(LK_OBJ(self), value));
+    if (IS_DIRECT(value))
+        vec_ptr_set(RAW_VEC(self), at < 0 ? at + length : at, value = lk_obj_new_from_direct(LK_OBJ(self), value));
 
     return value != NULL ? value : NIL;
 }

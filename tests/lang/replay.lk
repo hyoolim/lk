@@ -98,7 +98,7 @@ on('show') \{ write(items.map \{ i | i.toString } .>join(' ')) }
     .test('its code now', renewed.code.lines.last, 'on(\'x\') { write("\\{a} \\{a}\\"\\{\\\\\\{", q, \'{a}\', 0c") }')
     .test('its past', Replay.past(old).a, 6)
     .test('code that it cannot read stays', Replay.renew_code('"{a}" "', 'gibo 1\n'), '"{a}" "')
-    .test('a new recording says so', Replay.header('a.lk', '1', 42).startsWith('gibo 3\n'), True)
+    .test('a new recording says so', Replay.header('a.lk', '1', 42).startsWith('gibo 4\n'), True)
 
     # In those a -> was a method on everything before it, @x a list, and f { }(0) took an item of what f gives
     renew := { text | Replay.renew_code(text, 'gibo 2\n') }
@@ -116,6 +116,13 @@ on('show') \{ write(items.map \{ i | i.toString } .>join(' ')) }
     before := "gibo 2\nprogram a.lk\nseed 1\ncode\n    x := 5\n    on('x') \{ write(x * 2 ->toString) }\nstart 1\nclick 2 x\n| 10\ncode 3\n    x := 6\n    on('x') \{ write(x * 2 ->toString) }\nclick 4 x\n| 12\nend 5\n"
     .test('a recording with ->', again(before), Nil)
     .test('its past with ->', Replay.past(before).x, 6)
+
+    # Up to a gibo 3 a name with ? could have any value
+    loose := "gibo 3\nprogram a.lk\nseed 1\ncode\n    big? := \{ n | n * 2 }\n    now? := 5\n    T := type \{ ok? : Number }\n    on('x') \{ now? = big?(now?); write(now?, T \{ ok? = 1 } .ok?) }\nstart 1\nclick 2 x\n| 101\nend 3\n"
+    .test('a recording with other names with ?', again(loose), Nil)
+    .test('its past with those', Replay.past(loose).with { now? = 7 } .printed, '141')
+    .test('not in a new one', again(loose.replace('gibo 3', 'gibo 4')).has?('now? must be a Boolean, not 5'), True)
+    .test('saved again', Replay.header('a.lk', '1', 42, Nil, Replay.parse(loose).loose?).startsWith('gibo 3\n'), True)
 
     # Timers
     session := Nil

@@ -90,6 +90,18 @@ Tester.new('Check').do {
     .test('choices from elsewhere', check("names := ['a', 'b']\nLetter := one_of(names)\nf := \{ l : 'a' | 1 }\ng := \{ l : Letter | f(l) }"), [])
 
     # Values that only the run knows aren't reported
+    .test('a name with ? that is something else', check("full? := 5\nready? := True\nready? = 'yes'\nempty? := Nil"),
+        ['1: full? must be a Boolean, not 5', "3: ready? must be a Boolean, not 'yes'", '4: empty? must be a Boolean, not Nil'])
+    .test('a function with ?', check("f? := \{ x : Number | x + 1 }\ng? := \{ x | if (x) \{ return(5) }; True }\nh? := \{ x | }\nk? := \{ -> Number | 5 }"),
+        ['1: f? must give a Boolean, not a Number', '2: g? must give a Boolean, not 5', '3: h? must give a Boolean, not Nil', '4: k? has to give a Boolean, since its name ends with ?'])
+    .test('a case of it', check("f? := \{ x : Number | True }\nf? += \{ x : String | 'a' }"), ["2: f? must give a Boolean, not 'a'"])
+    .test('an argument with ?', check("f := \{ on? | on? ? 1 ! 2 }\nf(True)\nf(5)\ng := \{ up? : Number | 1 }"),
+        ['3: on? in f must be a Boolean, not 5', '4: up? has to be a Boolean, since its name ends with ?'])
+    .test('in an object and a record', check("a := Object.with \{ .on? := 5; .off? := \{ | False } }\nb := type \{ up? : Number }"),
+        ['1: on? must be a Boolean, not 5', '2: up? has to be a Boolean, since its name ends with ?'])
+    .test('it is known', check("f := \{ up? | up? ++ 'a' }"), ['1: Boolean has no ++. Did you mean +?'])
+    .test('names with ? that fit', check("f? := \{ x | x == 1 }\ng? := @f?\non? : Boolean = f?(1)\non? = [1].any? \{ v | f?(v) }\nh := \{ test? | test?(1) ? 1 ! 2 }\nh(@f?)\nh \{ x | x > 1 }\nk? := \{ x : True | x }"), [])
+
     .test('from outside', check("x : Number = File.new('a').read.toNumber"), [])
     .test('moved words', check('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { hue = 2 }'), [])
     .test('moved words nobody has', one('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { writeLine(heu) }'), 'Unknown word heu. Did you mean hue?')

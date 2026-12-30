@@ -106,6 +106,7 @@ lk_lfunc_t *lk_func_check_link(lk_obj_t *self);
 lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other);
 lk_func_t *lk_func_bind(lk_func_t *self, lk_obj_t *recv);
 bool lk_func_is_link(lk_func_t *self);
+lk_func_t *lk_func_make_answer(lk_func_t *self);
 noreturn void lk_func_raise_result(lk_obj_t *check, lk_scope_t *caller, lk_obj_t *result);
 bool lk_func_takes(lk_func_t *self, int count);
 void lk_lfunc_read_relay(lk_lfunc_t *self);

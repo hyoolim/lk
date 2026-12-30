@@ -49,6 +49,7 @@ struct lk_scope {
     bool has_started; // Calls that it may still have to wait for
     bool is_rescue;   // Runs instead of the rest of its receiver, which has the calls that it starts
     bool is_rescued;  // Had an error already, so another one is for whoever called it
+    bool is_loose;    // A world whose names with a ? can be anything, for recordings from before that meant something
     bool has_words;   // Some of the arguments are blocks with a word in front, like else
 };
 

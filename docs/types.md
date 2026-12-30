@@ -5,6 +5,7 @@ Types in Link are optional, and are checked while the program runs. There are fo
 - [Arguments](#arguments)
 - [Results](#results)
 - [Variables](#variables)
+- [Names with ?](#names-with-)
 - [Records](#records)
 - [Methods and operators](#methods-and-operators)
 - [Choices with one_of](#choices-with-one_of)
@@ -63,6 +64,26 @@ found               # => 'here'
 ```
 
 `:=` and `=` mean the same after a type. Without the `?`, `Nil` is an error too, but a variable without a value yet, such as `lift : Number`, is `Nil`.
+
+## Names with ?
+
+A name that ends with `?` always means yes or no. It's as if it had the type `Boolean`, so `Nil` doesn't fit either:
+
+```link
+open? := False
+open? = 'yes'               # Error: open? must be a Boolean, not 'yes'
+
+even? := { n | n % 2 == 0 }
+even?(4)                    # => True
+big? := { n | n * 2 }
+big?(4)                     # Error: big? must give a Boolean, not 8
+```
+
+- This is so for variables, arguments, fields, methods, and all cases of a function.
+- A variable or an argument can also be a function, as in `count := { list, test? | ... }`. What it gives is checked then.
+- Another type is an error, also `Boolean?`. Fields need `Boolean` written out, as in `type { done? : Boolean }`.
+- Names that are only known while a program runs, such as the ones in JSON, can have anything.
+- [`lk check`](check.md) finds most of these mistakes before the program runs.
 
 ## Records
 

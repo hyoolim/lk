@@ -82,6 +82,9 @@ void lk_record_type_init(lk_vm_t *vm) {
     vm->t_limit->o.view->kinds |= LK_VIEWKIND_LIMIT;
     lk_obj_set_alloc_func(vm->t_limit, alloc_limit);
     lk_obj_set_mark_func(vm->t_limit, mark_limit);
+
+    // What a name with a ? can have, which is True, False or a function that gives one of them
+    vm->t_answer = lk_obj_alloc(vm->t_limit);
 }
 
 // Text for errors
@@ -192,6 +195,13 @@ bool lk_check_has_items(lk_obj_t *check) {
            (LIMIT(check)->item != NULL || lk_check_has_items(LIMIT(check)->base));
 }
 
+lk_str_t *lk_check_describe_check(lk_obj_t *check) {
+    lk_str_t *result = lk_str_new(LK_VM(check));
+
+    add_check(VEC(result), check);
+    return result;
+}
+
 // Returns the first value in a list or map that isn't what the others have to be, or NULL
 static lk_obj_t *find_misfit(lk_obj_t *v, lk_obj_t *item) {
     if (LK_OBJ_ISTYPE(v, LK_VM(v)->t_list)) {
@@ -267,6 +277,9 @@ static noreturn void raise_at(lk_scope_t *scope, lk_instr_t *instr, lk_str_t *me
 bool lk_check_fits(lk_obj_t *v, lk_obj_t *check) {
     lk_vm_t *vm = LK_VM(v);
 
+    if (check == vm->t_answer)
+        return v == vm->t_true || v == vm->t_false || LK_OBJ_ISFUNC(v);
+
     if (LK_OBJ_ISLIMIT(check)) {
         if (LIMIT(check)->base != NULL)
             return v == vm->t_nil || lk_check_fits(v, LIMIT(check)->base);
@@ -288,6 +301,31 @@ bool lk_check_fits(lk_obj_t *v, lk_obj_t *check) {
 
     // A record is needed where its type is named, and not the type itself
     return LK_OBJ_ISTYPE(v, check) && !(v == check && LK_OBJ_ISDECLARED(v));
+}
+
+static bool is_question(lk_str_t *name) {
+    uint32_t first = vec_str_get(VEC(name), 0);
+    bool is_word = first == '_' || ('a' <= first && first <= 'z') || ('A' <= first && first <= 'Z');
+
+    return is_word && vec_str_get(VEC(name), -1) == '?';
+}
+
+// A name that ends with ? says that it's True or False, so that's what it has to be. Returns the check for one, and
+// what it already was for others
+lk_obj_t *lk_check_for_name(lk_scope_t *local, lk_str_t *name, lk_obj_t *check) {
+    lk_vm_t *vm = LK_VM(local);
+
+    if (!is_question(name) || (local->world != NULL && local->world->is_loose))
+        return check;
+
+    if (check == vm->t_obj)
+        return vm->t_answer;
+
+    if (check != vm->t_bool && check != vm->t_true && check != vm->t_false)
+        lk_vm_raise_cstr(
+            vm, "%s has to be a Boolean and not %s, since its name ends with ?", name, lk_check_describe_check(check));
+
+    return check;
 }
 
 // How specific a check is, which decides the case of a function that's tried first
@@ -555,7 +593,7 @@ static bool find_check(lk_obj_t *type, struct lk_field *field, lk_scope_t *at) {
         check = LK_OBJ(limit);
     }
 
-    field->check = check;
+    field->check = lk_check_for_name(scope, field->name, check);
     return true;
 }
 
@@ -1151,6 +1189,9 @@ void lk_record_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(record, "_replace_read", replace_read_record_obj, obj, NULL);
 
     lk_global_set("OneOf", limit);
+    LIMIT(vm->t_answer)->holder = vm->t_bool;
+    lk_obj_freeze(vm->t_answer);
+    lk_global_set(".answer", vm->t_answer);
     lk_obj_set_cfunc_lk(limit, "_base", base_limit, NULL);
     lk_obj_set_cfunc_lk(limit, "_holder", holder_limit, NULL);
     lk_obj_set_cfunc_lk(limit, "_item", item_limit, NULL);

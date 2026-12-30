@@ -47,6 +47,8 @@ static lk_obj_t *define(lk_obj_t *self, lk_scope_t *local, lk_obj_t *k, lk_obj_t
             v = given;
     }
 
+    check = lk_check_for_name(local, LK_STRING(k), check);
+
     struct lk_slot *slot = lk_obj_setslot(self, k, check, v);
 
     v = lk_obj_get_value_from_slot(self, slot);
@@ -67,6 +69,9 @@ static void Ddefine_obj_str_obj(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void Ddefine_and_assignB_obj_str_obj(lk_obj_t *self, lk_scope_t *local) {
+    if (ARG(1) == NIL && lk_check_for_name(local, LK_STRING(ARG(0)), VM->t_obj) == VM->t_answer)
+        lk_vm_raise_cstr(VM, "%s", lk_check_explain(VM, LK_STRING(ARG(0)), "", NULL, VM->t_answer, NIL));
+
     RETURN(define(self, local, ARG(0), VM->t_obj, ARG(1)));
 }
 
@@ -560,6 +565,10 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
     if ((v == vm->t_nil && !LK_OBJ_ISINSTANCE(self)) || lk_check_fits(v, slot->check) ||
         // The name checks it when it's read
         (vm->has_calls && !LK_OBJ_ISINSTANCE(self) && lk_task_of(v) != NULL)) {
+        // One that was started with ~ is about what it gives
+        if (slot->check == vm->t_answer && LK_OBJ_ISFUNC(v) && lk_task_of(v) == NULL)
+            v = LK_OBJ(lk_func_make_answer(LK_FUNC(v)));
+
         lk_obj_add_ref(self, v);
 
         // Other values are read every time, but this one says where to look next
@@ -745,6 +754,9 @@ static lk_cfunc_t *lk_obj_setcfunc(lk_obj_t *self, const char *name, lk_cfunc_lk
         slot = lk_obj_setslot(self, LK_OBJ(nameobj), vm->t_func, LK_OBJ(cfuncobj));
     }
     LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_AUTOSEND);
+
+    if (lk_check_for_name(vm->core, nameobj, vm->t_obj) == vm->t_answer)
+        cfuncobj->cf.result = lk_obj_add_ref(LK_OBJ(cfuncobj), vm->t_bool);
 
     for (int i = 0;; i++) {
         lk_obj_t *arg = va_arg(*args, lk_obj_t *);

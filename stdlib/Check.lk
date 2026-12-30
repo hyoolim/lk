@@ -71,6 +71,12 @@ Check.extend {
     }
     Param := Object.with { .init! := { .name, .type, .is_self, .is_rest, .parts | } }
 
+    # Stands in for the type of a name that ends with ? and doesn't have one.
+    # It's Boolean, but a variable can also be a function that gives one
+    Answer := Object.with {
+        .init! := { .line, .is_result | .kind := 'answer'; .name := 'Boolean'; .args := Nil; .on := Nil }
+    }
+
     # What a value is, as far as that's certain. The kinds are:
     #
     #   a         something of a built-in type, which is in of
@@ -240,6 +246,8 @@ Check.extend {
     }
     is_name := { name | first := name.at(0); first.letter? || (first == 0c_) }
 
+    is_question := { name -> Boolean | name.nil? ? False ! { name.size > 1 && (name.at(-1) == 0c?) && (is_name(name)) } }
+
     # Words for mistakes
     plural := { n, word | n.toString ++ ' ' ++ word ++ (n == 1 ? '' ! 's') }
     with_a := { name | ('AEIOU'.has?(name.at(0)) ? 'an ' ! 'a ') ++ name }
@@ -256,7 +264,8 @@ Check.extend {
         is_typed := p.name == ':' && (p.args.nil?.not?)
         name := is_typed ? { p.args.at(0).value } ! { p.name }
         is_rest := name.nil? ? False ! { name.endsWith('...') }
-        Param.new(is_rest ? { name.limit(name.size - 3) } ! { name }, is_typed ? { p.args.at(1) } ! Nil, p.kind == 'self', is_rest, Nil)
+        type := is_typed ? { p.args.at(1) } ! { is_question(name) ? { Answer.new(p.line, False) } ! Nil }
+        Param.new(is_rest ? { name.limit(name.size - 3) } ! { name }, type, p.kind == 'self', is_rest, Nil)
     }
     show_params := { params |
         params.map { p | p.parts.nil? ? { p.name ++ (p.is_rest ? '...' ! '') } ! { '[' ++ show_params(p.parts) ++ ']' } } .join(', ')
@@ -446,6 +455,7 @@ Check.extend {
             if(is_naming) {
                 collect_all(args.offset(1), place)
                 target := args.at(0).value
+                needs_answer(target, args.last)
                 if(is_defining) {
                     define(c, target, place)
                 } else if(kind == 'bare') {
@@ -482,6 +492,12 @@ Check.extend {
                     if(c.on.kind == 'bare') { changes.push!([place, c.on.name, Nil, name]) }
                 }
                 if(setters.has?(name)) { has_setters = True }
+            }
+        }
+        # A function whose name ends with ? has to give True or False
+        needs_answer := { name, value |
+            if(is_question(name) && (value.kind == 'function')) {
+                if(value.gives.nil?) { value.gives := Answer.new(value.line, True) }
             }
         }
         is_word_block := { place | place.code.nil? ? False ! { place.code._retrieve('is_word').nil?.not? } }
@@ -607,7 +623,11 @@ Check.extend {
                 return(Nil)
             }
             d := Def.new(name, place, c.line)
-            if(args.size == 3 || (c.name == ':')) { d.type = args.at(1) }
+            if(args.size == 3 || (c.name == ':')) {
+                d.type = args.at(1)
+            } else if(is_question(name) && (value.kind != 'function')) {
+                d.type = Answer.new(c.line, False)
+            }
             if(value.nil?) { d.is_dirty = True } else { d.values.push!([value, place]) }
             c.def := d
             place.defs.set!(name, d)
@@ -615,7 +635,10 @@ Check.extend {
 
         # f += { ... } adds a case, and n += 1 is another value
         collect_more := { on, value, place |
-            if(value.kind == 'function' && (on.name.nil?.not?)) { value.called := on.name }
+            if(value.kind == 'function' && (on.name.nil?.not?)) {
+                value.called := on.name
+                needs_answer(on.name, value)
+            }
             if(on.kind == 'bare') { changes.push!([place, on.name, value, '+=']) }
             if(on.kind == 'self' || (on.kind == 'dot')) { add_slot(on.name, value) }
         }
@@ -721,6 +744,7 @@ Check.extend {
             if(kind == 'list') { return(a(List)) }
             if(kind == 'function') { return(a(Function)) }
             if(kind == 'option') { return(c.is) }
+            if(kind == 'answer') { return(Known.new('the', Boolean)) }
             Nil
         }
 
@@ -742,6 +766,7 @@ Check.extend {
             if(name == 'Nil') { return(a(Nil)) }
             if(name == 'True' || (name == 'False')) { return(a(Boolean)) }
             if(name == 'Newline') { return(a(String)) }
+            if(is_question(name)) { return(a(Boolean)) }
             if(name == 'require') { return(c._retrieve('result').nil? ? Nil ! { Known.new('place', c.result) }) }
             f := find(place, name)
             if(!f.is_sure) { return(Nil) }
@@ -915,7 +940,7 @@ Check.extend {
         type_of_dot := { c, place |
             name := c.name
             args := c.args
-            if(name == 'not?' || (name == '!')) { return(a(Boolean)) }
+            if(name == '!' || (is_question(name))) { return(a(Boolean)) }
             if(name == '?') {
                 if(args.nil?) { return(Nil) }
                 return(args.size == 2 ? { type_of_sides(args, place) } ! Nil)
@@ -1173,8 +1198,21 @@ Check.extend {
             look_all(c.body, c.place, at)
             if(!c.gives.nil?) {
                 look_type(c.gives, c.place.parent)
-                if(round > 1) { check_gives(c) }
+                if(round > 1) {
+                    if(is_question(c._retrieve('called'))) { check_answer(c.called, c.gives, c.place.parent, c.line, ' has to give a Boolean') }
+                    check_gives(c)
+                }
             }
+        }
+
+        # Whether a type goes with a name that ends with ?
+        check_answer := { name, type_code, place, line | check_answer(name, type_code, place, line, ' has to be a Boolean') }
+        check_answer += { name, type_code, place, line, what |
+            if(round == 1 || (is_question(name).not?)) { return(Nil) }
+            v := literal(type_code)
+            type := type_of(type_code, place)
+            is_wrong := if(!v.nil?) { !v.at(0).is?(Boolean) } else if(type.nil?) { False } else { type.kind != 'the' || (type.of ~= Boolean .>not?) }
+            if(is_wrong) { report(line, name ++ what ++ ', since its name ends with ?') }
         }
 
         # Whether a function can give something else than what's after its ->
@@ -1219,7 +1257,10 @@ Check.extend {
         }
         look_params := { params, place |
             params.each { p |
-                if(!p.type.nil?) { look_type(p.type, place) }
+                if(!p.type.nil?) {
+                    look_type(p.type, place)
+                    if(!p.name.nil?) { check_answer(p.name, p.type, place, p.type.line) }
+                }
                 if(!p.parts.nil?) { look_params(p.parts, place) }
             }
         }
@@ -1290,7 +1331,12 @@ Check.extend {
         look_define := { c, place, at |
             args := c.args
             has_type := args.size == 3 || (c.name == ':')
-            if(has_type) { look_type(args.at(1), place) }
+            if(has_type) {
+                look_type(args.at(1), place)
+                check_answer(args.at(0).value, args.at(1), place, c.line)
+            } else {
+                check_question(args.at(0).value, args.last, place, c.line)
+            }
             if(args.size == 3 || (c.name == ':=')) {
                 look(args.last, place, at)
 
@@ -1309,6 +1355,13 @@ Check.extend {
             if(round == 1) { return(Nil) }
             problem := misfit(value, place, type_code, place)
             if(!problem.nil?) { report(line, what ++ ' must be ' ++ problem) }
+        }
+
+        # Whether a name with ? gets something that's neither True nor False
+        check_question := { name, value, place, line |
+            if(is_question(name) && (value.kind != 'function')) {
+                check_value(value, Answer.new(line, False), place, name, line)
+            }
         }
         look_assign := { c, place, at |
             name := c.args.at(0).value
@@ -1329,6 +1382,8 @@ Check.extend {
                 }
                 if(f.is_sure && (d.type.nil?.not?)) {
                     check_value(value, d.type, d.is_param ? { d.place.parent } ! { d.place }, name, c.line)
+                } else if(f.is_sure) {
+                    check_question(name, value, place, c.line)
                 }
                 return(Nil)
             }
@@ -1353,7 +1408,12 @@ Check.extend {
             if(!args.nil?) {
                 if(name == ':=' || (name == ':') || (name == '=') && (args.size > 0)) {
                     has_type := name == ':' || (args.size == 3)
-                    if(has_type) { look_type(args.at(1), place) }
+                    if(has_type) {
+                        look_type(args.at(1), place)
+                        check_answer(args.at(0).value, args.at(1), place, c.line)
+                    } else {
+                        check_question(args.at(0).value, args.last, place, c.line)
+                    }
                     if(args.size == 3 || (name != ':')) {
                         look(args.last, place, at)
                         if(has_type) { check_value(args.last, args.at(1), place, args.at(0).value, c.line) }
@@ -1437,6 +1497,7 @@ Check.extend {
         look_change := { c, on, place |
             name := c.args.at(0).value
             value := c.args.at(1)
+            check_question(name, value, place, c.line)
             if(on.nil?) { if(c.name == '=') { check_changeable(name, c.line) }; return(Nil) }
             if(on.kind == 'record') {
                 field := on.of.fields.at(name)
@@ -1587,6 +1648,7 @@ Check.extend {
                 is_field := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
                 if(is_field && (s.args.nil? ? False ! { s.args.size > 1 })) {
                     look_type(s.args.at(1), block.place)
+                    check_answer(s.args.at(0).value, s.args.at(1), block.place, s.line)
                     if(s.args.size == 3) {
                         look(s.args.at(2), block.place, Nil)
                         check_value(s.args.at(2), s.args.at(1), block.place, s.args.at(0).value, s.line)
@@ -1619,6 +1681,9 @@ Check.extend {
             if(type.nil?) { return(Nil) }
             if(type.kind == 'maybe') { return(Nil) }
             is := type_of(value, place)
+            if(code.kind == 'answer' && (is.nil?.not?)) {
+                if(is.kind == 'a' && (is.of ~= Function) && code.is_result.not?) { return(Nil) }
+            }
             if(is.nil? && (v.nil?.not?)) {
                 if(v.at(0).is?(Integer)) {
                     is = a(Integer)

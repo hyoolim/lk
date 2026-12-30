@@ -23,7 +23,10 @@ Replay.extend {
     .start += { seed, time, code, out, language, web | .start(seed, time, code, out, language, web, Nil) }
 
     # What if some of it was different? See Past.changes
-    .start += { seed : Integer, time : Number, code : String, out : Function, language : Function, web : Scope?, changes : Scope? |
+    .start += { seed, time, code, out, language, web, changes | .start(seed, time, code, out, language, web, changes, False) }
+
+    # In code from older recordings a name with ? can have any value
+    .start += { seed : Integer, time : Number, code : String, out : Function, language : Function, web : Scope?, changes : Scope?, loose? : Boolean |
         handlers := Map.new
 
         # The same for actions, by the name of their type
@@ -138,7 +141,7 @@ Replay.extend {
                 count := history.size - 1
                 if(changes.nil?) {
                     if(origin.size == 0) {
-                        origin.push!(Past.origin('The program', first_code, seed, web, history, language))
+                        origin.push!(Past.origin('The program', first_code, seed, web, history, language, loose?))
                     }
                     origin.at(0).up_to(count, time, is_ticking)
                 } else {
@@ -616,7 +619,7 @@ Replay.extend {
             last_id := number_from(0)
             rescue { e | number_from(last_id); raise(e) }
             unsent := web.nil? ? Nil ! { Replay.unsent_web(web.access) }
-            result := Replay.start(seed, start_time, text, { t | Nil }, @language, unsent, with_changes)
+            result := Replay.start(seed, start_time, text, { t | Nil }, @language, unsent, with_changes, loose?)
             number_from(last_id)
             result
         }
@@ -712,7 +715,8 @@ Replay.extend {
         # the same line, so the lines in errors stay right
         all.import(first_word())
         first_finish := [finish.at(0)]
-        run_program := { | Link.parse('_begin(SCOPE); ' ++ code).in(Scope.sealed(all, Core)) }
+        make_world := { | world := Scope.sealed(all, Core); if(loose?) { Mirror.of(world).loosen }; world }
+        run_program := { | Link.parse('_begin(SCOPE); ' ++ code).in(make_world()) }
         start { run_program() }
         starts = CodeChange.starts(doing.asks.map { a | a })
         starts.remember(handlers, timers, doers)
@@ -861,8 +865,9 @@ Replay.extend {
     # Text of a recording. Every line starts with what it is, except for
     # the code, requests and replies, which are indented.
     .header := { program, code, seed | .header(program, code, seed, Nil) }
-    .header += { program, code, seed, access |
-        'gibo 3' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++
+    .header += { program, code, seed, access | .header(program, code, seed, access, False) }
+    .header += { program, code, seed, access, loose? : Boolean |
+        (loose? ? 'gibo 3' ! 'gibo 4') ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++
             (if(access.nil?) {
                 ''
             } else {
@@ -978,7 +983,7 @@ Replay.extend {
 
         lines := text % Newline
         lines.pop!
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Link can read')
         }
         lines.each { line |
@@ -1002,6 +1007,10 @@ Replay.extend {
             }
         }
         access := sites.size == 0 ? Nil ! { Web.access(sites, secrets) }
+
+        # Renewing the code doesn't change this, so it stays a gibo 3 when
+        # it's saved again
+        loose? := .version(text) < 4
         SCOPE
     }
 
@@ -1010,7 +1019,7 @@ Replay.extend {
     # had no meaning, and gets a \ in front. Up to a gibo 2 -> was what .> is
     # now, but also looser than := and =, and @x was a list with x
     .version := { recording : String -> Integer |
-        (1.to(2).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 3
+        (1.to(3).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 4
     }
     .renew_code := { code, recording |
         version := .version(recording)
@@ -1168,7 +1177,7 @@ Replay.extend {
             is_refused := False
             error := Replay.attempt { |
                 if(step.kind == 'start') {
-                    session = Replay.start(recording.seed, step.time, code, @print, @language, web)
+                    session = Replay.start(recording.seed, step.time, code, @print, @language, web, Nil, recording.loose?)
                 } else {
                     session.wait(step.time)
                 }

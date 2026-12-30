@@ -284,7 +284,7 @@ With the code from the recording, a replay also checks that every step prints th
 A recording is plain text. It holds the code and everything you did:
 
 ```
-gibo 3
+gibo 4
 program shop.lk
 seed 1365559774
 code
@@ -301,7 +301,7 @@ end 1798505322.508681
 
 | Line | Meaning |
 | --- | --- |
-| `gibo 3` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `.>` was `->` and took a `:=` before it too, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives |
+| `gibo 4` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `.>` was `->` and took a `:=` before it too, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-), so those stay a `gibo 3` when they're saved again |
 | `program`, `seed` | The name of the program, and where its random numbers start |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |

@@ -366,6 +366,46 @@ bool lk_func_is_link(lk_func_t *self) {
     return LK_OBJ_ISLFUNC(LK_OBJ(self));
 }
 
+// Returns the same function, but one that has to give True or False. Other names for the old one still have that
+lk_func_t *lk_func_make_answer(lk_func_t *self) {
+    lk_vm_t *vm = LK_VM(self);
+    lk_obj_t *result = self->cf.result;
+
+    if (result == vm->t_bool || (result != NULL && (result == vm->t_true || result == vm->t_false)))
+        return self;
+
+    if (result != NULL)
+        lk_vm_raise_cstr(vm,
+                         "A name that ends with ? needs a function that gives a Boolean, not %s",
+                         lk_check_describe_check(result));
+
+    if (LK_OBJ_ISCFUNC(LK_OBJ(self)))
+        lk_vm_raise_cstr(vm,
+                         "A name that ends with ? needs a function that gives a Boolean, which this one doesn't say");
+
+    lk_func_t *answer = LK_FUNC(lk_obj_clone(LK_OBJ(self)));
+
+    answer->cf.doc = self->cf.doc;
+
+    if (LK_OBJ_ISGFUNC(LK_OBJ(self))) {
+        VEC_EACH_PTR(LK_GFUNC(answer)->funcs, i, f, {
+            lk_func_t *one = lk_func_make_answer(f);
+
+            vec_ptr_set(LK_GFUNC(answer)->funcs, i, lk_obj_add_ref(LK_OBJ(answer), LK_OBJ(one)));
+        });
+
+        return answer;
+    }
+
+    answer->cf.result = vm->t_bool;
+
+    // It may only have been fast because it could give anything
+    if (LK_OBJ_ISLFUNC(LK_OBJ(answer)))
+        LK_LFUNC(answer)->is_relay_known = false;
+
+    return answer;
+}
+
 lk_gfunc_t *lk_func_combine(lk_func_t *self, lk_func_t *other) {
     lk_vm_t *vm = LK_VM(self);
     int other_dist = get_total_distance(other);
@@ -911,7 +951,7 @@ static lk_instr_t *read_sig(lk_obj_t *self, lk_instr_t *argdef, lk_sig_t **sig) 
         type = get_check(self, typeinstr->next, name);
     }
 
-    *sig = lk_sig_new(VM, name, type);
+    *sig = lk_sig_new(VM, name, lk_check_for_name(VM->currscope, name, type));
     (*sig)->isself = isself;
     return argdef;
 }
@@ -940,6 +980,7 @@ static lk_sig_t *read_sigs(lk_obj_t *self, lk_instr_t *argdef, vec_t *sigs) {
             vec_str_get(VEC(name), -2) == '.' && vec_str_get(VEC(name), -3) == '.') {
             sig->name = name = LK_STRING(lk_obj_clone(LK_OBJ(name)));
             vec_limit(VEC(name), -3);
+            lk_check_for_name(VM->currscope, name, VM->t_list);
             rest = sig;
 
         } else {

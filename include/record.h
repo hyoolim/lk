@@ -53,7 +53,9 @@ bool lk_check_fits(lk_obj_t *v, lk_obj_t *check);
 bool lk_check_is_type(lk_obj_t *v);
 bool lk_check_has_items(lk_obj_t *check);
 int lk_check_distance(lk_obj_t *check);
+lk_obj_t *lk_check_for_name(lk_scope_t *local, lk_str_t *name, lk_obj_t *check);
 lk_str_t *lk_check_describe(lk_obj_t *v);
+lk_str_t *lk_check_describe_check(lk_obj_t *check);
 lk_str_t *lk_check_explain_result(lk_vm_t *vm, lk_str_t *name, lk_obj_t *check, lk_obj_t *v);
 lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t *owner, lk_obj_t *check, lk_obj_t *v);
 #define LK_OBJ_ISRECORD(self) (((self)->o.view->kinds & LK_VIEWKIND_RECORD) != 0)

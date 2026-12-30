@@ -427,6 +427,19 @@ static void move_with_mirror_f_scope(lk_obj_t *self, lk_scope_t *local) {
 }
 
 // The code of a function on its own, which runs without its arguments
+// For code from before a ? at the end of a name meant that it's True or False
+static void loosen_mirror(lk_obj_t *self, lk_scope_t *local) {
+    lk_scope_t *scope = check_mirror(self)->scope;
+
+    check_visible(MIRROR, scope);
+
+    if (scope->world != scope)
+        lk_vm_raise_cstr(VM, "Only a sealed world can have names that mean something else");
+
+    scope->is_loose = true;
+    RETURN(self);
+}
+
 static void body_mirror_f(lk_obj_t *self, lk_scope_t *local) {
     lk_lfunc_t *func = lk_func_check_link(ARG(0));
 
@@ -458,6 +471,7 @@ void lk_mirror_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(mirror, "give", give_mirror_map, vm->t_map, NULL);
     lk_obj_set_cfunc_lk(mirror, "home", home_mirror_f, f, NULL);
     lk_obj_set_cfunc_lk(mirror, "line", line_mirror, NULL);
+    lk_obj_set_cfunc_lk(mirror, "loosen", loosen_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "message", message_mirror, NULL);
     lk_obj_set_cfunc_lk(mirror, "move_in", move_in_mirror_f_scope, f, scope, NULL);
     lk_obj_set_cfunc_lk(mirror, "move_with", move_with_mirror_f_scope, f, scope, NULL);

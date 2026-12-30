@@ -111,12 +111,52 @@ Tester.new('Type').do {
     found = bee
     .test('variable with ?', attempt { | found = 5 }, 'found must be a Player or Nil, not 5')
 
+    # Names with ? are True or False
+    up? := True
+    .test('name with ?', attempt { | up? = 5 }, 'up? must be a Boolean, not 5')
+    .test('Nil for one', attempt { | up? = Nil }, 'up? must be a Boolean, not Nil')
+    .test('it stays', up?, True)
+    .test('from the start', attempt { | f := { | on? := 'a' }; f() }, "on? must be a Boolean, not 'a'")
+    .test('Nil from the start', attempt { | f := { | on? := Nil }; f() }, 'on? must be a Boolean, not Nil')
+    .test('another type', attempt { | on? : Number = 5 }, 'on? has to be a Boolean and not a Number, since its name ends with ?')
+    .test('Boolean or Nil', attempt { | on? : Boolean? = Nil }, 'on? has to be a Boolean and not a Boolean or Nil, since its name ends with ?')
+    .test('in a record', attempt { | type { on? : String } }, 'on? has to be a Boolean and not a String, since its name ends with ?')
+    .test('in an object', attempt { | Object.with { .on? := 5 } }, 'on? must be a Boolean, not 5')
+    twice := { n | n * 2 }
+    twice? := @twice
+    .test('function with ?', attempt { | twice?(2) }, 'twice? must give a Boolean, not 4')
+    .test('its other name', twice(2), 4)
+    twice? += { s : String | s == 'a' }
+    .test('another case', twice?('a'), True)
+    .test('the first case still', attempt { | twice?(2) }, 'twice? must give a Boolean, not 4')
+    twice? += { l : List | l }
+    .test('a wrong case', attempt { | twice?([]) }, 'twice? must give a Boolean, not a List')
+    same? := { block | block() }
+    .test('one that only calls a block', attempt { | same? { | 5 } }, 'same? must give a Boolean, not 5')
+    none? := { block | }
+    .test('one that does nothing', attempt { | none?(1) }, 'none? must give a Boolean, not Nil')
+    early? := { x | if(x) { return(5) }; True }
+    .test('return', attempt { | early?(True) }, 'early? must give a Boolean, not 5')
+    .test('without it', early?(False), True)
+    .test('type of the result', @early?.result ~= Boolean, True)
+    .test('another result', attempt { | f := { | on? := { -> Number | 5 } }; f() }, 'A name that ends with ? needs a function that gives a Boolean, not a Number')
+    .test('a function in C', attempt { | f := { | on? := [1]@at }; f() }, "A name that ends with ? needs a function that gives a Boolean, which this one doesn't say")
+    .test('one in C that fits', { | on? := [1]@any?; on? { x | x == 1 } }(), True)
+    pick := { on?, x | on? ? x ! 0 }
+    .test('argument with that name', pick(True, 3), 3)
+    .test('something else for it', attempt { | pick(1, 3) }, 'on? in pick must be a Boolean, not 1')
+    try := { test?, x | test?(x) }
+    .test('function for it', try({ x | x > 1 }, 2), True)
+    .test('that gives something else', attempt { | try(@twice, 2) }, 'test? must give a Boolean, not 4')
+    .test('the others as a list', attempt { | f := { on?... | 1 }; f(1) }, 'on? has to be a Boolean and not a List, since its name ends with ?')
+    .test('names while running', JSON.read('{"on?": 5}').at('on?'), 5)
+
     # Functions
-    hit? := { p : Player, color : Color? | p.x }
-    .test('argument', attempt { | hit?(5, Nil) }, 'p in hit? must be a Player, not 5')
-    .test('argument with ?', attempt { | hit?(bee, 'blue') }, "color in hit? must be one of 'red', 'green' or Nil, not 'blue'")
-    .test('the type is not a record', attempt { | hit?(Player, Nil) }, 'p in hit? must be a Player, not the type Player')
-    .test('Nil for an argument with ?', hit?(bee, Nil), 1.5)
+    hit := { p : Player, color : Color? | p.x }
+    .test('argument', attempt { | hit(5, Nil) }, 'p in hit must be a Player, not 5')
+    .test('argument with ?', attempt { | hit(bee, 'blue') }, "color in hit must be one of 'red', 'green' or Nil, not 'blue'")
+    .test('the type is not a record', attempt { | hit(Player, Nil) }, 'p in hit must be a Player, not the type Player')
+    .test('Nil for an argument with ?', hit(bee, Nil), 1.5)
     meet := { a : Player, b : Player | 'race' }
     meet += { a : Player, b : Point | 'stop' }
     meet += { a : Player?, b | 'maybe' }

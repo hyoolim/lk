@@ -35,6 +35,7 @@ The errors are the ones that running the program would give, in code that may on
 | --- | --- |
 | Names | A misspelled variable or method, one that's used before it's defined, setting something that isn't there, or defining a name twice |
 | Syntax | Brackets that aren't closed, with the line where they were opened, and mistakes in the [values of a text](language.md#values-in-text) |
+| Names with `?` | A value that's [neither `True` nor `False`](types.md#names-with-), or a function that gives something else |
 | Results | A function that gives something else than the [type after its `->`](types.md#results) |
 | Arguments | Too many or too few, a value that doesn't fit a declared type, or a wrong [word between blocks](language.md#words-between-blocks). Also a list with too few or too many items for `{ [name, sum] \| ... }` |
 | Records | A missing or misspelled field, or a value that doesn't fit |

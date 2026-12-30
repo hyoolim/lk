@@ -1787,7 +1787,7 @@ static bool set_variable(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_inst
 
         // Those with a big first letter are different, and also include the ones that are reserved
         if (self->given != NULL || VEC_COUNT(VEC(msg->v)) != 2 || ('A' <= first && first <= 'Z') || first == '_' ||
-            lk_obj_is_frozen(LK_OBJ(self)) ||
+            vec_str_get(VEC(name->v), -1) == '?' || lk_obj_is_frozen(LK_OBJ(self)) ||
             lk_obj_get_slot_hashed(LK_OBJ(self), name->v, lk_instr_get_name_hash(name)) != NULL)
             return false;
 

@@ -31,7 +31,7 @@ The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format`
 4. **`scope.c`** has the scopes. Each call gets one, which holds the arguments and variables and points to the scope around the code, its `parent`.
 5. **`func.c`** has functions and how a case is picked. `record.c` has declared types and the checks for them.
 6. **`task.c`** decides who goes on when a call that was started with [`~`](language.md#doing-more-than-one-thing-at-once) waits, or when one is done. A C function waits by setting `vm->wait_on`, as `sleep` does.
-7. **`gc.c`** frees what nothing refers to anymore. It marks a little at a time.
+7. **`gc.c`** frees what nothing refers to anymore. It marks everything that is still in use in one go, and the program waits until it's done.
 
 `Check.madi` has `madi check`. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
 

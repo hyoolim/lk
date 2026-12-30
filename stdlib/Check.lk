@@ -50,6 +50,14 @@ Check.extend {
 
             # It runs in the program of a past, with the variables of that
             .past? := False
+
+            # For a file that only gets what it asks for: those names, the
+            # others that it uses with the line of the first time, and what
+            # it says. Files that it includes are part of that
+            .needs := Nil
+            .needs_line := 1
+            .missing := Map.new
+            .said := []
         }
     }
 
@@ -444,16 +452,51 @@ Check.extend {
         libraries := Map.new
 
         # Reading files, which can include others
-        read_code := { at, code, parent |
+        read_code := { at, code, parent, content |
             before := file
             file = at
             place := Place.new(Nil, parent)
+            first := code.size > 0 ? { code.at(0) } ! Nil
+            if(needs?(first)) {
+                code = code.offset(1)
+                names := first.args.map { v | v.name }
+                if(parent.nil? || (!outside? && (at == path))) {
+                    place.needs = names
+                    place.needs_line = first.line
+                    place.sealed? = True
+                } else {
+                    file_around(place).nil? ? Nil ! { file_around(place).said.push!(names.join(' ')) }
+                }
+                from := content.find('needs', 0)
+                content = content.offset(content.find(0c), from) ||| content.size)
+            } else if(parent.nil?) {
+                place.needs = []
+                place.sealed? = True
+            }
+            inside := file_around(place)
+            if(!inside.nil?) { inside.said.push!(content) }
             roots.push!([at, code, place])
             all_places.push!(place)
             place.file := file
             collect_all(code, place)
             file = before
             place
+        }
+        needs? := { c |
+            if(c.nil?) { return(False) }
+            if(!(c.kind == 'bare' && (c.name == 'needs') && (c.args.nil?.not?))) { return(False) }
+            c.args.all? { v | v.kind == 'bare' && v.args.nil? }
+        }
+
+        # The file that has to ask for what's used in the place, or Nil for
+        # a program, which gets everything
+        file_around := { place |
+            at := place
+            while(at.nil? .>not?) {
+                if(!at.needs.nil?) { return(at) }
+                at = at.parent
+            }
+            Nil
         }
         read_text := { at, content, parent |
             read := Link._read(content)
@@ -465,7 +508,7 @@ Check.extend {
                 report(read.at(1), token? ? { "Cannot read " ++ message ++ " here, so nothing after it runs" } ! message)
             }
             file = before
-            read_code(at, read.at(0), parent)
+            read_code(at, read.at(0), parent, content)
         }
         find_file := { name |
             if(name.startsWith('/')) {
@@ -475,8 +518,58 @@ Check.extend {
                 file?(next) ? next ! Nil
             }
         }
+        # The places of files that were loaded with require. Nobody else's
+        # names are in there, so it's the same one each time
+        required := Map.new
+        require_file := { c, place |
+            path_is_known? := c.args.size > 0 ? { c.args.at(0).kind == 'text' && (c.args.size == 1 || (c.args.at(1).kind == 'function')) } ! False
+            inside := file_around(place)
+            if(!path_is_known?) { if(!inside.nil?) { inside.said.push!(Nil) }; return(Nil) }
+            found := find_file(c.args.at(0).value)
+            if(found.nil?) { report(c.line, 'Cannot open file named ' ++ c.args.at(0).value); return(Nil) }
+            if(!required.has?(found)) {
+                required.set!(found, [Nil])
+                required.set!(found, [read_text(found, read_file(found), Nil)])
+            }
+            other := required.at(found).at(0)
+            if(other.nil?) { return(Nil) }
+            c.result := other
+            instead := settings_in(c)
+            wants := other.needs
+            instead.each { word, value |
+                if(value.kind == 'bare' && (value.name == 'Nil')) {
+                    if(wants.has?(word)) { report(c.line, last_part(found) ++ ' needs ' ++ word ++ ', so it cannot be Nil') }
+                } else if(word != 'Core' && (!wants.has?(word)) && (!in_basics?(word))) {
+                    report(c.line, last_part(found) ++ " doesn't ask for " ++ word ++ similar(word, wants))
+                }
+            }
+
+            # What a file needs has to come from whoever loads it
+            if(!inside.nil?) {
+                wants.each { word |
+                    if(!instead.has?(word)) {
+                        inside.said.push!(word)
+                        if(!(inside.needs.has?(word) || (in_basics?(word)) || (inside.missing.has?(word)))) {
+                            inside.missing.set!(word, [file, c.line])
+                        }
+                    }
+                }
+            }
+        }
+        settings_in := { c |
+            found := Map.new
+            c.args.each { v |
+                if(v.kind == 'function') {
+                    v.body.each { s | if(s.kind == 'bare' && (s.name == '=') && (count_of(s.args) == 2)) { found.set!(s.args.at(0).value, s.args.at(1)) } }
+                }
+            }
+            found
+        }
+        last_part := { path | path % '/' .>last }
+        file_words := set_of(['Core', 'require', 'include', 'RESOURCE', 'needs'])
+        in_basics? := { word | file_words.has?(word) || (built_in?(word, True)) }
         included := []
-        include_file := { c, place, required? |
+        include_file := { c, place |
             name := c.args.size > 0 ? { c.args.at(0) } ! c
             if(name.kind == 'text' && (c.args.size == 1)) {
                 found := find_file(name.value)
@@ -488,17 +581,17 @@ Check.extend {
                     included.push!(found)
                     other := read_text(found, read_file(found), place)
                     c.result := other
-                    if(!required?) {
-                        other.defs.each { n, d |
-                            if(!place.defs.has?(n)) {
-                                place.defs.set!(n, d)
-                            }
+                    other.defs.each { n, d |
+                        if(!place.defs.has?(n)) {
+                            place.defs.set!(n, d)
                         }
                     }
                     if(other.open?) { place.open? = True }
                 }
-            } else if(!required?) {
+            } else {
                 place.open? = True
+                inside := file_around(place)
+                if(!inside.nil?) { inside.said.push!(Nil) }
             }
         }
 
@@ -532,6 +625,21 @@ Check.extend {
             }
             if(name == 'word' && (kind == 'bare') && (has(libraries, 'Language'))) {
                 args.each { v | if(v.kind == 'function') { v.word? := True } }
+            }
+
+            # What's in front of = in its block belongs to the other file
+            if(name == 'require' && (kind == 'bare')) {
+                args.each { v |
+                    if(v.kind == 'function') {
+                        v.place := place
+                        v.takes := []
+                        settings_in(c).values.each { value | collect(value, place) }
+                    } else {
+                        collect(v, place)
+                    }
+                }
+                if(!c.args.nil?) { require_file(c, place) }
+                return(Nil)
             }
 
             # Other files aren't looked at any further, so names in their
@@ -612,8 +720,7 @@ Check.extend {
             if(name == 'Mirror') { has_movers? = True }
             if(name == 'Replay' || (name == 'Past') || (name == 'past')) { has_pasts? = True }
             if(name == 'DynamicLibrary') { has_natives? = True }
-            if(name == 'include') { include_file(c, place, False) }
-            if(name == 'require') { include_file(c, place, True) }
+            if(name == 'include') { include_file(c, place) }
             if(name == 'HTML' || (name == 'CSS') || (name == 'Language')) { load(name) }
         }
 
@@ -753,6 +860,16 @@ Check.extend {
                 if(at.sealed?) { sealed? = True }
                 if(!at.more.nil?) { if(at.more.has?(name)) { return(Found.new('live', Nil, False)) } }
                 at = at.parent
+            }
+            inside := file_around(place)
+            if(!inside.nil?) {
+                if(inside.needs.has?(name) || (file_words.has?(name))) { return(Found.new('live', Nil, sure?)) }
+                if(!built_in?(name, True) && (built_in?(name, False))) {
+                    found := Found.new('missing', Nil, False)
+                    found.place = inside
+                    found.certain? := sure?
+                    return(found)
+                }
             }
             if(globals.has?(name)) { return(Found.new('unknown', Nil, False)) }
             if(built_in?(name, sealed?)) { return(Found.new('live', Nil, sure?)) }
@@ -1405,6 +1522,12 @@ Check.extend {
         look_bare := { c, place, at |
             name := c.name
             args := c.args
+            if(name == 'require' && (args.nil?.not?)) {
+                look_name(c, place, at)
+                args.each { v | if(v.kind != 'function') { look(v, place, at) } }
+                settings_in(c).values.each { v | look(v, place, at) }
+                return(Nil)
+            }
             if(!args.nil?) {
                 if((name == ':=' || name == ':') && args.size > 0) { look_define(c, place, at); return(Nil) }
                 if(name == '=' && (args.size > 1)) { look_assign(c, place, at); return(Nil) }
@@ -1432,6 +1555,10 @@ Check.extend {
             name := c.name
             f := find(place, name)
             if(round == 1) { return(f) }
+            if(f.kind == 'missing') {
+                if(f.certain? && (!f.place.missing.has?(name))) { f.place.missing.set!(name, [file, c.line]) }
+                return(f)
+            }
             if(f.kind == 'none') { report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place))) }
             if(f.kind == 'unknown') {
                 if(f.sure?.not? && (globals.has?(name).not?) && (nowhere?(name)) && in_past?(place).not?) {
@@ -3002,6 +3129,29 @@ Check.extend {
             }
         }
 
+        # Whether a file asks for all that it uses, and for nothing else.
+        # Says the whole line, so that it can be copied
+        check_needs := { at, place |
+            if(place.needs.nil?) { return(Nil) }
+            file = at
+            unknown := place.needs.reject { n | in_basics?(n) || (built_in?(n, False)) || (globals.has?(n)) }
+            unknown.each { n | report(place.needs_line, 'There is no ' ++ n ++ ' to ask for' ++ similar(n, names_in(world))) }
+
+            # A file that's only known when it runs could need the rest
+            sure? := !place.said.any? { t | t.nil? }
+            unused := sure? ? { place.needs.reject { n | unknown.has?(n) || (place.said.any? { t | has_word?(t, n) }) } } ! []
+            missing := place.missing.keys
+            if(missing.size + unused.size == 0) { return(Nil) }
+            names := place.needs.reject { n | unused.has?(n) } ++ missing
+            missing.each { n |
+                first := place.missing.at(n)
+                file = first.at(0)
+                report(first.at(1), last_part(at) ++ ' uses ' ++ n ++ ' without asking for it. Start it with needs(' ++ names.join(', ') ++ ')')
+            }
+            file = at
+            unused.each { n | report(place.needs_line, 'needs asks for ' ++ n ++ ', which nothing here uses') }
+        }
+
         # Puts it all together
         outside? = True
         others.each { o |
@@ -3072,6 +3222,7 @@ Check.extend {
                 }
             }
         }
+        roots.offset(main_from).each { r | check_needs(r.at(0), r.at(2)) }
         check_names(all_places.offset(places_from))
         check_quiet_methods()
         mistakes.sort! { x, y | x.file == y.file ? { x.line <=> y.line } ! { x.file <=> y.file } }

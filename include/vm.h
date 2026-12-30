@@ -57,7 +57,8 @@ struct lk_vm {
     lk_scope_t *global;
     lk_scope_t *core; // Basics that are safe for any program, and where global continues
     bool is_types_frozen;
-    uint64_t moment;              // Goes up whenever a function starts that can only change what it made
+    uint64_t moment;              // Goes up whenever a function starts that can only change what it made. The library
+                                  // is from moment 0, and programs start at 1
     bool is_loading;              // The basics of the library are being read
     uint32_t last_id;             // Of the objects that were asked for one
     int64_t objects_made;         // Until the garbage collector last ran
@@ -135,6 +136,7 @@ void lk_vm_free(lk_vm_t *self);
 
 // update
 void lk_vm_freeze_types(lk_vm_t *self);
+void lk_vm_mark_library(lk_vm_t *self);
 
 // eval
 
@@ -145,6 +147,7 @@ unsigned int lk_vm_name_bit(lk_obj_t *name);
 void lk_vm_leave_exec(lk_vm_t *vm);
 void lk_vm_mark_exec(lk_vm_t *vm, void (*mark)(lk_obj_t *));
 lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base);
+lk_scope_t *lk_vm_eval_file_in(lk_vm_t *self, const char *file, lk_scope_t *world);
 void lk_vm_eval_basics(lk_vm_t *self, const char *file);
 lk_scope_t *lk_vm_eval_str(lk_vm_t *self, const char *code);
 // Raises when what's inside of something else goes so deep that the C stack would run out

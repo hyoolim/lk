@@ -61,6 +61,7 @@ struct lk_scope {
     bool is_rescued;  // Had an error already, so another one is for whoever called it
     bool is_loose;    // A world whose names with a ? can be anything, for recordings from before that meant something
     bool has_loose_types; // A world whose lists and maps forget their type, for recordings from before they kept it
+    bool is_file;         // The world of a file, which can't change what the library made
     bool has_words;       // Some of the arguments are blocks with a word in front, like else
 };
 
@@ -71,6 +72,7 @@ void lk_scope_lib_init(lk_vm_t *vm);
 // new
 lk_scope_t *lk_scope_new(lk_vm_t *vm);
 lk_scope_t *lk_scope_new_world(lk_vm_t *vm);
+lk_scope_t *lk_scope_new_file_world(lk_vm_t *vm);
 
 // update
 void lk_scope_bind(lk_scope_t *self);

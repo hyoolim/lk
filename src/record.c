@@ -1499,6 +1499,35 @@ static void keep_fields(lk_obj_t *self, lk_obj_t *type) {
     }
 }
 
+// Reads a block such as { Web = pretend; File = Nil } as a map with lists that have the value
+static void settings_link_f(lk_obj_t *self, lk_scope_t *local) {
+    lk_lfunc_t *block = lk_func_check_link(ARG(0));
+    lk_map_t *result = lk_map_new(VM);
+
+    (void)self;
+    lk_scope_stack_push(local, LK_OBJ(result));
+
+    for (lk_instr_t *i = block->first; i != NULL; i = i->next->next) {
+        if (block->cf.sigdef != NULL || i->type != LK_INSTRTYPE_SCOPEMSG || vec_str_cmp_cstr(VEC(i->v), "=") != 0 ||
+            i->next == NULL || i->next->type != LK_INSTRTYPE_APPLY || LK_INSTR(i->next->v)->next == NULL)
+            raise_at(local->caller,
+                     i,
+                     lk_str_new_from_cstr(VM, "What a file gets instead is given by name, such as { Web = pretend }"));
+
+        lk_instr_t *name = LK_INSTR(i->next->v);
+
+        if (lk_map_get(result, name->v) != NULL)
+            raise_at(local->caller, i, lk_str_new_from_cstr(VM, "This is given twice"));
+
+        lk_list_t *item = lk_list_new(VM);
+
+        lk_map_set(result, name->v, LK_OBJ(item));
+        vec_ptr_push(VEC(item), lk_obj_add_ref(LK_OBJ(item), get_value(block, name->next)));
+    }
+
+    RETURN(result);
+}
+
 // Uses the defaults for what's left. The place is added to the error if something is missing, or NULL
 static void finish(lk_obj_t *self, lk_obj_t *type, lk_scope_t *local, lk_str_t *place) {
     struct lk_shape *shape = SHAPE(type);
@@ -1795,6 +1824,7 @@ void lk_record_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(vm->t_num, "from", from_num_num, vm->t_num, vm->t_num, NULL);
     lk_obj_set_cfunc_lk(obj, "?", choose_obj, (lk_obj_t *)-1);
 
+    lk_obj_set_cfunc_lk(vm->t_link, "_settings", settings_link_f, f, NULL);
     lk_global_set("Record", record);
     lk_obj_set_cfunc_lk(record, "at", at_record, (lk_obj_t *)-1);
     lk_obj_set_cfunc_lk(record, "alloc", alloc_record_, NULL);

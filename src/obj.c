@@ -500,7 +500,12 @@ void lk_obj_check_reach(lk_obj_t *self, lk_str_t *name) {
     if (!lk_obj_is_out_of_reach(self))
         return;
 
+    // The scope that runs says why, and compact steps go on without one
+    lk_vm_leave_exec(VM);
+
     const char *reason = VM->currscope->is_condition ? "the condition of a type can only change what it made"
+                         // Outside of those and functions with a ?, that's the only thing with a limit
+                         : VM->currscope->limit == 1 ? "a file cannot change what other files use too"
                                                      : "a function whose name ends with ? can only change what it made";
 
     if (name == NULL)
@@ -591,8 +596,12 @@ static struct lk_slot *set_slot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk
             LK_SLOT_SETOPTION(slot, LK_SLOTOPTION_READONLY);
 
             // What's frozen keeps the name that it has
-            if (!lk_obj_is_frozen(v) && !LK_OBJ_ISINSTANCE(v) && !lk_made_keeps_name(v))
+            if (!lk_obj_is_frozen(v) && !LK_OBJ_ISINSTANCE(v) && !lk_made_keeps_name(v)) {
                 lk_obj_setslot(v, LK_OBJ(LK_VM(self)->str_type), LK_OBJ(LK_VM(self)->t_str), LK_OBJ(k));
+
+                // The slot has the same text as its name, and wouldn't be found anymore if that changed
+                lk_obj_freeze(k);
+            }
 
             // An object that names itself got another slot, which can move this one
             slot = lk_obj_getslot(self, k);

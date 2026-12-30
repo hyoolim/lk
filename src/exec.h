@@ -1619,6 +1619,11 @@ static inline void enter_frame(lk_vm_t *vm, struct frame *from, struct frame *to
     }
 
     to->limit = to->promise;
+
+    // Also when whoever loaded the file calls it
+    if (to->limit == 0 && home->world != NULL && home->world->is_file) {
+        to->limit = 1;
+    }
 }
 
 static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, int start) {

@@ -180,7 +180,7 @@ for(const f of['/new.gibo','/code.madi','/what'])try{FS.unlink(f)}catch{}
 for(const f in e.data)FS.writeFile(f,e.data[f]);
 try{madi.m._play_run('/code.madi' in e.data?1:0)}catch(x){madi=null;if(x?.name!=='ExitStatus')throw x}
 for(const f of['/new.gibo','/code.madi','/what'])try{files[f]=FS.readFile(f,{encoding:'utf8'})}catch{}}catch(x){madi=null;out.push('stopped\\t'+x)}
-postMessage({out,files});if(!madi||madi.m.HEAPU8.length>4e8)next=make()};
+postMessage({out,files});if(!madi||madi.m.HEAPU8.length>4e8)next=make();else try{madi.m._play_rest()}catch{next=make()}};
 next.then(()=>postMessage(0),()=>postMessage(0))`;
 let drag=null,worker,url,ready,busy=false;
 const start=()=>ready=new Promise((ok,no)=>{worker=new Worker(url);worker.onmessage=ok;worker.onerror=()=>no(Error('The worker failed'))});

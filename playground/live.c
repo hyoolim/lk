@@ -1,6 +1,6 @@
 // Lets a page keep Madi running, since main() ends when its script does. The tracker calls live_start() once, and then
 // live_send() after writing a command for live.madi to /in. The playground calls play_start() once, and then play_run()
-// after writing the files that play.madi reads
+// after writing the files that play.madi reads, and play_rest() after showing the answer
 #include "lib.h"
 #include <emscripten.h>
 
@@ -50,4 +50,10 @@ EMSCRIPTEN_KEEPALIVE void play_run(int is_edited) {
                                "'/what', 'edited', '/want'])"
                              : "Play.run(['/playground/languages', '/old.gibo', '/change', '/new.gibo', '/code.madi', "
                                "'/what', '', '/want'])");
+}
+
+// Cleans up while nobody waits. Otherwise it happens in the middle of a later run, and a tap in a game takes twice as
+// long. It starts with the instruction after collect!, so there has to be one
+EMSCRIPTEN_KEEPALIVE void play_rest(void) {
+    lk_vm_eval_str(vm, "GarbageCollector.collect!; Nil");
 }

@@ -51,7 +51,7 @@ In the bee game, the rules are the variables at the top: gravity, lift, speed an
 
 The JavaScript in the page only handles the screen and input. Everything you do becomes a line of text, and Madi decides what it means.
 
-For the playground, every change runs the program again from the start. `playground/play.madi` reads the recording, applies the change and prints what to show. The page starts Madi once and calls `Play.run` for each change. `playground/main.madi` does the same from the command line, and the tests use that. The changes are:
+For the playground, every change runs the program again from the start. `playground/play.madi` reads the recording, applies the change and prints what to show. The page starts Madi once and calls `Play.run` for each change. After each answer it cleans up the memory, so that the next change rarely has to wait for that. `playground/main.madi` does the same from the command line, and the tests use that. The changes are:
 
 | Change | Meaning |
 | --- | --- |

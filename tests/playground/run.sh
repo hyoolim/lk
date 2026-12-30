@@ -243,6 +243,17 @@ replay '' 'note	No longer broken: Cold at home' edited
 sed '1,/^run	now/d' out | grep -q '^broken' && { echo 'FAILED: a warm house breaks a rule'; exit 1; }
 other 's/away := 16/away := 20/'
 replay '' 'broken	.*	More than \$4.60 a day' edited
+
+# The opening charges twice, and doesn't with the change that it asks for
+name=twice
+other "s/^  if (seat != '')/  if (seat != '' \&\& charges.size == 0)/"
+replay '' 'broken	3	Charged twice' edited
+replay '' 'note	No longer broken: Charged twice' edited
+grep -q '&& charges.size == 0) { charges.push!(40) }' code.madi || { echo 'FAILED: the opening has no line to change'; exit 1; }
+grep -q '^pending' out && { echo 'FAILED: Mia cannot pay'; exit 1; }
+sed '1,/^run	now/d' out | grep -q '^broken' && { echo 'FAILED: the opening still charges twice'; exit 1; }
+other "s/^  if (seat != '')/  if (False)/"
+replay '' 'pending	Paid' edited
 name=page
 
 # One Madi that stays there gives the same as a new one every time, also when

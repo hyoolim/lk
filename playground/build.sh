@@ -51,7 +51,19 @@ const check = async name => {
   fs.writeFileSync(`${out}/${name}.css`, m.FS.readFile('/made.css'));
   return JSON.stringify(m.FS.readFile('/made.madi', { encoding: 'utf8' }));
 };
-Promise.all([check('looks'), check('play-looks')]).then(([looks, play]) => {
+// What the opening looks like, so that the page can show it before Madi is there
+const first = async looks => {
+  const printed = [], m = await madi({ print: l => printed.push(l), printErr: l => printed.push('stopped\t' + l) });
+  m.FS.writeFile('/playground/play-looks-made.madi', JSON.parse(looks));
+  m.FS.writeFile('/old.gibo', fs.readFileSync(`${root}/playground/examples/twice.gibo`));
+  m.FS.writeFile('/change', '');
+  m._play_start();
+  m._play_run(0);
+  if (!printed.includes('done\tsame') || !printed.some(l => l.startsWith('broken'))) throw Error(printed.join('\n'));
+  fs.writeFileSync(`${out}/first.json`, JSON.stringify(printed));
+};
+Promise.all([check('looks'), check('play-looks')]).then(async ([looks, play]) => {
+  await first(play);
   fs.appendFileSync(path, `\nvar LOOKS = ${looks};\nvar PLAY_LOOKS = ${play};\n`);
 }).catch(e => { console.error(e.message); process.exitCode = 1; });
 JS
@@ -69,6 +81,7 @@ data = {
     }
     for name in ("page", "infra", "billing", "home", "bee")
 }
+data["twice"] = {"gibo": (here / "examples" / "twice.gibo").read_text(), "first": json.loads((out / "first.json").read_text())}
 warnings = (here / "warnings.js").read_text().strip()
 page = (here / "index.html").read_text().replace("@@WARNINGS@@", warnings)
 page = page.replace("@@LOOKS@@", (out / "play-looks.css").read_text().strip())
@@ -93,6 +106,7 @@ for name in ("expenses", "rates"):
     code = (here / "examples" / f"{name}.madi").read_text()
     (out / f"{name}.html").write_text(page.replace("@@CODE@@", code.replace("&", "&amp;").replace("<", "&lt;")))
 
+(out / "first.json").unlink()
 (out / "looks.css").unlink()
 (out / "play-looks.css").unlink()
 (out / "web.js").write_text((here / "web.js").read_text())

@@ -333,7 +333,7 @@ total([1, 2, 3])    # => 6
 
 The most specific case that fits is used: a value before its type, and a type before what it's made from. `[a, b]` comes before `[a, others...]`, and that before `List`. All arguments count, not just the first. When two are equally specific, the one added last wins.
 
-What follows `:` is the name of a type, a type with `?` that also allows `Nil`, or a number, character or string. [Types](types.md) has more about it.
+What follows `:` is a type such as `Integer` or `list_of(Integer)`, one with `?` that also allows `Nil`, or a number, character or string. [Types](types.md) has more about it.
 
 `+=` only changes the name on its left. `f + g` makes a new function with the cases of both.
 
@@ -653,47 +653,7 @@ shapes := require('shapes.lk')      # runs the file, and returns its scope
 area := shapes.circle(5)
 ```
 
-Both look next to the file that they're in. A second argument is the path of another file to look next to.
-
-### What a file may use
-
-A file that's loaded with `require` only gets the basics in [`Core`](scopes.md#sealed-worlds), such as `List`, `if` and `writeLine`. Whatever else it uses, it asks for at its top. So one line says what the file can reach:
-
-```
-# shop.lk
-needs(Web, now)
-
-prices := { | Web.fetch('https://example.com/prices').body }
-age := { opened | now - opened }
-```
-
-It can ask for anything that isn't in `Core`: objects such as `File`, `Web`, `Environment` or `HTML`, and functions such as `now`, `sleep`, `within`, `random` or `readLine`. Using something else is an error, and [`lk check`](check.md) finds that before the file runs. The program that you start with `lk` gets everything.
-
-Whoever loads the file can give it something else, or `Nil` for nothing:
-
-```
-shop := require('shop.lk')                                  # What it asks for
-shop := require('shop.lk') { Web = pretend_web; now = 5 }   # For a test
-shop := require('shop.lk') { writeLine = @log }             # Also for a word of Core
-shop := require('shop.lk') { Web = Nil }                    # An error, since it needs Web
-```
-
-`{ Core = ... }` replaces all of `Core`. To change only a part of it for many files, make one with `Core.with`:
-
-```link
-quiet := Core.with { .writeLine := { args... | Nil } }
-```
-
-- **A file can only pass on what it has.** If `shop.lk` loads `net.lk`, and that needs `Web`, then `shop.lk` has to ask for `Web` too. `net.lk` gets the same `Web` as `shop.lk`, also a pretend one.
-- **It sees nothing of who loaded it.** Pass it what it needs, as in `shop.open(prices)`.
-- **It can't change what others use too,** such as adding a method to `List`. The program can, and a file that it runs with `include`.
-- **What you hand it, it can use.** A function that writes a file still does that when `shop.lk` calls it, and [an object brings its type](scopes.md#sealed-worlds).
-
-`include` runs a file as if it was written there, so it has the same names. If the included file says what it needs, those have to be around already.
-
-This shows what a file reaches, and catches mistakes. Don't rely on it alone for [code from strangers](limits.md).
-
-### Libraries
+Both look next to the file that's running. A second argument is the path of another file to look next to.
 
 A name that isn't defined is also looked for in the library folders. Using `Replay` loads `Replay.lk` from the standard library. For a folder with that name, every `.lk` file in it except `blueprint.lk` is loaded. A library makes a name for everyone with `Global.Name := ...` or by defining it at the top of its file.
 

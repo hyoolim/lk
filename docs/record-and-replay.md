@@ -286,7 +286,7 @@ With the code from the recording, a replay also checks that every step prints th
 A recording is plain text. It holds the code and everything you did:
 
 ```
-gibo 5
+gibo 6
 program shop.lk
 seed 1365559774
 code
@@ -303,9 +303,10 @@ end 1798505322.508681
 
 | Line | Meaning |
 | --- | --- |
-| `gibo 5` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `.>` was `->` and took a `:=` before it too, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do |
+| `gibo 6` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `.>` was `->` and took a `:=` before it too, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types` |
 | `program`, `seed` | The name of the program, and where its random numbers start |
-| `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3` |
+| `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3`. It also means `loose types` |
+| `loose types` | Lists and maps take anything after they were put somewhere, and types from two calls are never equal, like in a `gibo 5` |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
 | `code` | The program follows, indented by four spaces |

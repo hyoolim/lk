@@ -20,8 +20,8 @@ struct lk_parser {
     int column;
     int opsize;
     bool isterminated;
+    bool is_result;  // Right behind ->, where a ? belongs to the type
     bool is_lenient; // Leaves a } without a { to whoever asked for the code
-    bool is_file;    // Nothing was read yet from a file, which can start with what it needs
 };
 struct lk_prec {
     struct lk_common o;

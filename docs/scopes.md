@@ -213,14 +213,12 @@ world := Scope.sealed(words(), Core)
 
 Link.parse("greet('you')").in(world)     # => 'host only, you'
 Link.parse('secret').in(world)           # Error: Unknown word secret
-Link.parse("File.new('x')").in(world)    # Error: Unknown word File
+Link.parse("writeLine('hi')").in(world)  # Error: Unknown word writeLine
 ```
 
 `greet` still works from where it was written, but the program can't follow it there.
 
-`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `return`, `leave`, `redo`, `retry`, `raise`, `rescue`, `type`, `action`, `one_of`, `list_of`, `map_of`, `race`, `write`, `writeLine`, and the types that don't reach outside, such as `JSON`, `List`, `Map`, `Number` and `Secret`. Files, `Mirror`, `Link` and `include` aren't in it. Leave `Core` out for a world with only your words.
-
-Your words win over the ones in `Core`, so add your own `write` and `writeLine` if the code shouldn't print, or should print somewhere else. `Core.with { .writeLine := { args... | Nil } }` makes another `Core`, for [files](language.md#what-a-file-may-use).
+`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `return`, `leave`, `redo`, `retry`, `raise`, `rescue`, `type`, `action`, `one_of`, `list_of`, `map_of`, `race`, and the types that don't reach outside, such as `JSON`, `List`, `Map`, `Number` and `Secret`. Printing, files, `Mirror`, `Link` and `include` aren't in it. Leave `Core` out for a world with only your words.
 
 What to know when you use one:
 
@@ -229,7 +227,5 @@ What to know when you use one:
 - **An object brings its type.** If a program gets an open `File`, it can open other files. Give it functions instead.
 - **A program can still loop forever** or use a lot of memory. There are no limits on that.
 - **`Mirror` is safe to add as a word.** In a world it only shows the scopes of that world.
-
-Files that are loaded with `require` are in a world like this too, but [ask for more words](language.md#what-a-file-may-use) themselves. Those don't freeze the types for the program, only for the files.
 
 A sealed world is what [record and replay](record-and-replay.md) is built on, and the languages in the [playground](playground.md) are good examples of whole vocabularies.

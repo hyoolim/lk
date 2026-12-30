@@ -190,66 +190,10 @@ static void read_parts_str(lk_obj_t *self, lk_scope_t *local) {
     read_text(self, local, read_parts);
 }
 
-// Gives the names from needs(Web, File) as a list, or NULL if the code is something else
-lk_list_t *lk_code_read_needs(lk_instr_t *first) {
-    lk_vm_t *vm = LK_VM(first);
-
-    if (first->type != LK_INSTRTYPE_SCOPEMSG || vec_str_cmp_cstr(VEC(first->v), "needs") != 0 ||
-        !CHKOPT(first->opts, LK_INSTROHASMSGARGS) || first->next == NULL || first->next->type != LK_INSTRTYPE_APPLY ||
-        first->next->next == NULL || first->next->next->type != LK_INSTRTYPE_MORE)
-        return NULL;
-
-    lk_list_t *names = lk_list_new(vm);
-
-    VEC_EACH_PTR(VEC(read_args(first->next)), i, arg, {
-        if (vec_str_cmp_cstr(VEC(CODE(arg)->kind), "bare") != 0 || CODE(arg)->args != NULL) {
-            vm->currinstr = first;
-            lk_vm_raise_cstr(vm, "needs takes the names of what a file uses, as in needs(Web, File)");
-        }
-
-        vec_ptr_push(VEC(names), lk_obj_clone(LK_OBJ(CODE(arg)->name)));
-    });
-    return names;
-}
-
-// Only reads the first statement of a file, to know what it needs before it runs
-static void needs_link_str(lk_obj_t *self, lk_scope_t *local) {
-    lk_vm_t *vm = VM;
-    FILE *stream = fopen(CSTRING(ARG(0)), "r");
-
-    if (stream == NULL)
-        lk_vm_raise_cstr(vm, "Cannot open file named %s", ARG(0));
-
-    vec_t *text = vec_str_alloc_from_file(stream);
-
-    fclose(stream);
-
-    if (text == NULL)
-        lk_vm_raise_cstr(vm, "Cannot read from file named %s", ARG(0));
-
-    lk_parser_t *parser = lk_parser_new(vm);
-    lk_str_t *code = lk_str_new_from_read(vm, text);
-    struct lk_rsrcchain rsrc = {.isstr = false, .rsrc = LK_STRING(ARG(0)), .prev = vm->rsrc};
-
-    lk_scope_stack_push(local, LK_OBJ(parser));
-    lk_scope_stack_push(local, LK_OBJ(code));
-    vm->rsrc = &rsrc;
-
-    // Where a mistake in there is
-    vm->currinstr = lk_parser_parse(parser, code);
-
-    lk_instr_t *first = lk_parser_getmore(parser);
-    lk_list_t *names = first != NULL ? lk_code_read_needs(first) : NULL;
-
-    vm->rsrc = rsrc.prev;
-    RETURN(names != NULL ? names : lk_list_new(vm));
-}
-
 void lk_code_lib_init(lk_vm_t *vm) {
     lk_obj_t *code = vm->t_code;
 
     lk_obj_set_cfunc_lk(vm->t_link, "_read", read_link_str, vm->t_str, NULL);
-    lk_obj_set_cfunc_lk(vm->t_link, "_needs", needs_link_str, vm->t_str, NULL);
     lk_obj_set_cfunc_lk(vm->t_link, "_parts", read_parts_str, vm->t_str, NULL);
     lk_object_set(vm->t_link, "Code", code);
     lk_obj_set_cfunc_lk(code, "_try", try_code_scope_list_num, vm->t_scope, vm->t_list, vm->t_int, NULL);

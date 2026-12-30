@@ -258,28 +258,6 @@ is "raise.lk:1: Error: oh no\n    @ raise.lk 1: raise('oh no')\n"
 echo 'include("raise.lk")' >include.lk
 check 'an error in another file' 1 include.lk
 is "raise.lk:1: Error: oh no\n    @ raise.lk 1: raise('oh no')\n    @ include.lk 1: include('raise.lk')\n"
-echo 'require("raise.lk")' >require.lk
-check 'an error in a file of its own' 1 require.lk
-is "raise.lk:1: Error: oh no\n    @ raise.lk 1: raise('oh no')\n    @ require.lk 1: require('raise.lk')\n"
-
-# What files ask for
-printf '# Sells tea\nneeds(File, now, Web)\nage := { | now }\nopen := { | Directory.new(File) }\n' >needy.lk
-printf 'needs(now)\nneedy := require("needy.lk") { Web = Nil }\ninclude("more.lk")\n' >middle.lk
-echo 'home := { | Environment.at("HOME") }' >more.lk
-printf 'now := "text"\nmiddle := require("middle.lk") { now = 5; Wbe = 6 }\nwriteLine(now ++ "a", middle.zork)\n' >top.lk
-check 'check what files need' 1 check top.lk
-has 'needy.lk:4: needy.lk uses Directory without asking for it. Start it with needs(File, now, Directory)' out
-has 'needy.lk:2: needs asks for Web, which nothing here uses' out
-has 'middle.lk:2: needy.lk needs Web, so it cannot be Nil' out
-has 'middle.lk:2: middle.lk uses File without asking for it. Start it with needs(now, File, Environment)' out
-has 'more.lk:1: middle.lk uses Environment without asking for it. Start it with needs(now, File, Environment)' out
-has "top.lk:2: middle.lk doesn't ask for Wbe" out
-[ "$(wc -l <out)" = 6 ] || fail 'check what files need: something else'
-check 'a file without the line is a program' 0 check more.lk
-printf 'needs(File)\nf := { path | File.new(path).path }\n' >fine.lk
-printf 'needs(File, random)\ng := { path | require(path).f }\n' >unsure.lk
-check 'files that ask for the right things' 0 check fine.lk unsure.lk
-
 printf 'x := 1\ny := (1\n' >syntax.lk
 check 'a syntax error' 1 syntax.lk
 is 'syntax.lk:2: Error: Cannot find ) to close group\n'

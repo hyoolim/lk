@@ -50,7 +50,7 @@ def output_text(printed, error):
 
 def recording_text(case, with_output=True, is_old=False):
     web = 'web https://x.com\n' if case.has_web else ''
-    text = f'gibo {1 if is_old else 5}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(case.program.old_text if is_old else case.program.text)
+    text = f'gibo {1 if is_old else 6}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(case.program.old_text if is_old else case.program.text)
 
     for step, output in zip(case.steps, case.outputs):
         text += step_text(step, is_old) + (output_text(*output) if with_output else '')
@@ -73,7 +73,7 @@ live := { text, language |
     printed := []
     out := { t | printed.push!(t); Nil }
     session := Nil
-    result := [Replay.header(r.program, r.code, r.seed, r.access, r.loose?)]
+    result := [Replay.header(r.program, r.code, r.seed, r.access, r.loose)]
     make_web := { |
         access := r.access
         count := 0

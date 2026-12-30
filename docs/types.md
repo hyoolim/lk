@@ -13,6 +13,7 @@ Types in Link are optional, and are checked while the program runs. There are fo
 - [Any condition with where](#any-condition-with-where)
 - [Rules between fields](#rules-between-fields)
 - [Lists and maps](#lists-and-maps)
+- [Types made by functions](#types-made-by-functions)
 - [Reading from text](#reading-from-text)
 - [Mistakes found early](#mistakes-found-early)
 
@@ -255,7 +256,7 @@ Team := list_of(Username).where('at least one item') { l | l.size > 0 }
 - It answers yes or no, so it has to give `True` or `False`, and like a function whose [name ends with `?`](#names-with-) it can only change what it made itself.
 - An error in a condition is an error in the program, and doesn't count as no. It shows the line in the condition.
 - `return` ends the condition.
-- It's asked when a value is put somewhere, and can be asked more than once. A list or text that changes in place later isn't checked again.
+- It's asked when a value is put somewhere, and can be asked more than once. A list or text that changes in place later isn't asked again. In a [`list_of(Username)`](#lists-and-maps), each item is asked when it goes in.
 - [`lk check`](check.md#conditions) tries it on values that are written in the program.
 
 ## Rules between fields
@@ -282,23 +283,77 @@ trip = trip.with { start = 20, end = 22 }
 
 - The names of the fields are variables in the rule. It can't change them, and the same goes for it as for the condition of `where`.
 - A type can have many rules. The error is about the first one that breaks.
-- What changes inside of a field, as in `team.names.push!('a')`, isn't checked.
+- What changes inside of a field, as in `team.names.push!('a')`, doesn't ask the rules again. The list still checks [the type of its items](#lists-and-maps).
 - A recorded program has an [`always`](record-and-replay.md#rules-that-always-hold) too. That one is about the whole program, is checked after every step, and is named after what went wrong. This one is named after what's right.
 
 ## Lists and maps
 
-`list_of` and `map_of` make a type for lists and maps where everything has the same type. Give it a name to use it after a `:`
+`list_of` and `map_of` make a type for lists and maps where everything has the same type. Like every type, they can come right after a `:` or `->`, and with a `?`:
 
 ```link
-Scores := list_of(Integer)
-Ages := map_of(Integer)
-Team := type { name : String, scores : Scores = [] }
+Team := type {
+    name : String
+    scores : list_of(Integer) = []
+    ages : map_of(Integer)?
+}
 
-Team { name = 'Bees', scores = [3, 5] } .scores.size    # => 2
+team := Team { name = 'Bees', scores = [3, 5] }
+team.scores.size                            # => 2
 Team { name = 'Bees', scores = [3, 'a'] }   # Error: scores of Team must be a List where each is an Integer, not a List with 'a'
 ```
 
-Everything in the list is looked at when it's put into the field or passed as an argument, which takes longer for longer lists. What's added to the list later, as in `team.scores.push!('a')`, isn't checked.
+A list or map in such a field or variable remembers the type, and checks everything that goes in later:
+
+```link
+team.scores.push!(8)
+team.scores.push!('a')                      # Error: scores of Team can only hold an Integer, not 'a'
+```
+
+- It stays the same list, so this also goes for its other names. After `mine := []; team.scores = mine`, `mine.push!('a')` is an error too, even when it isn't in the field anymore.
+- A list that's in two of them has to fit both.
+- Lists inside of lists remember theirs too, as in `list_of(list_of(Integer))`.
+- Something new made from it, such as with `clone`, `map` or `++`, is an ordinary list again, until it's put somewhere with a type.
+- An argument is checked, but doesn't change the list. So a function can take any list that fits.
+- If a type like `one_of(list_of(Integer), list_of(String))` allows more than one kind, and a list such as `[]` fits several of them, it stays an ordinary one.
+
+Everything in a list is looked at when it's put into a field or passed as an argument, which takes longer for longer lists. One that remembers a type that fits is only looked at once.
+
+`list_of(Integer) == list_of(Integer)` is `True`, and the same for the other types that are made from others, such as `one_of('a', 'b')`. Two conditions are the same if they have the same text and code, and use the same values.
+
+## Types made by functions
+
+Types are values, so a function can take some and make another one:
+
+```link
+pair_of := { item | type { left : item, right : item } }
+Point := pair_of(Integer)
+Point { left = 1, right = 'x' }             # Error: right of Point must be an Integer, not 'x'
+
+add := { p : pair_of(Integer) | p.left + p.right }
+add(Point { left = 1, right = 2 })          # => 3
+```
+
+This is what other languages have generics for. The same arguments give the same type, so `pair_of(Integer) == pair_of(Integer)` is `True`. The function can add methods as well:
+
+```link
+stack_of := { item |
+    Stack := type { items : list_of(item) = [] }
+    Stack.extend {
+        .push! := { x | .items.push!(x); SELF }
+        .top := { | .items.last }
+    }
+    Stack
+}
+Numbers := stack_of(Integer)
+numbers := Numbers { }
+numbers.push!(4) .top                       # => 4
+numbers.push!('a')                          # Error: items of Numbers can only hold an Integer, not 'a'
+```
+
+- It's the same type if every value that the function uses is the same. One that uses something that changes, such as a counter, makes another type every time.
+- It keeps the first name that it got. After `Point := pair_of(Integer); Size := pair_of(Integer)`, both print as `Point`.
+- Only a function that has a name does this. `type` anywhere else makes a new one each time.
+- A block right after a call is an argument, so write `numbers := Numbers { }` with a name, and not `stack_of(Integer) { }`.
 
 ## Reading from text
 

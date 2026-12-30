@@ -38,6 +38,9 @@ Format.extend {
 
         # Whether it's a sign in front of a value, like the - in -5
         unary? : Boolean = False
+
+        # Whether it's the ? right after a type, like in list_of(Integer)?
+        maybe? : Boolean = False
     }
     comment? := { part | part.kind == 'comment' }
     long_comment? := { part | comment?(part) && (part.text.startsWith('#*')) }
@@ -64,6 +67,9 @@ Format.extend {
         # Whether each bracket around this place is a { in a text
         in_text := []
 
+        # The same for whether it's after a : or ->, where a type is
+        in_type := [False]
+
         # Whether a line ended since the last code
         line_over? := False
 
@@ -80,7 +86,13 @@ Format.extend {
                 if(kind == 'comment') {
                     parts.push!(Part { kind = kind, text = text.trimRight, breaks = breaks, column = column, new? = new? })
                 } else {
-                    if(kind == 'close') { if(in_text.pop!) { kind = 'end' } }
+                    if(kind == 'close') {
+                        in_type.pop!
+                        if(in_text.pop!) { kind = 'end' }
+                    }
+                    if(new? || kind == 'next' || kind == 'bar' || (kind == 'sign' && text.endsWith('='))) { in_type.set!(-1, False) }
+                    if(kind == 'arrow' || (kind == 'sign' && text == ':')) { in_type.set!(-1, True) }
+                    maybe? := kind == 'sign' && text == '?' && !needs_value? && in_type.last
                     part := Part {
                         kind = kind
                         text = text
@@ -88,10 +100,14 @@ Format.extend {
                         column = column
                         new? = new?
                         unary? = kind == 'sign' && (needs_value? || new?)
+                        maybe? = maybe?
                     }
                     parts.push!(part)
-                    if(opens(part)) { in_text.push!(kind != 'open') }
-                    needs_value? = opens(part) || ['sign', 'arrow', 'bar', 'next'].has?(kind)
+                    if(opens(part)) {
+                        in_text.push!(kind != 'open')
+                        in_type.push!(False)
+                    }
+                    needs_value? = opens(part) || (!maybe? && ['sign', 'arrow', 'bar', 'next'].has?(kind))
                     line_over? = False
                 }
                 breaks = 0
@@ -106,7 +122,7 @@ Format.extend {
         # A ` name goes on until a space or a bracket
         symbol? := before.text.startsWith(0c`)
         if(comment?(before) || (comment?(part))) { return(True) }
-        if(part.kind == 'end' || (part.kind == 'more')) { return(False) }
+        if(part.kind == 'end' || (part.kind == 'more') || (part.maybe?)) { return(False) }
         if(part.kind == 'next') { return(symbol? && (part.text == ',')) }
         if(opens(before) && (before.kind != 'open' || (before.text != '{'))) { return(False) }
         if(part.kind == 'close') { return(part.text == '}') }

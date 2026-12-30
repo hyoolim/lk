@@ -1061,11 +1061,8 @@ True.extend {
 # Core
 
 # Every program can use what's in here, so nothing should reach
-# outside of the program, except to print, or return a scope.
+# outside of the program or return a scope.
 Core.extend {
-    .write := { args... | STDOUT.write(*args); Nil }
-    .writeLine := { args... | STDOUT.write(*args, Newline); Nil }
-
     .Breaker := Error.new('break only works in a loop')
     .break := { | raise(Breaker) }
 
@@ -1122,21 +1119,8 @@ Core.extend {
 Global.extend {
     .read := { args... | STDIN.read(*args) }
     .readLine := { | STDIN.readUntil(0c\n) }
-
-    # The same words that a recorded program has. There they follow from
-    # the recording, and here they're the real ones
-    .now := { -> Number | VirtualMachine._retrieve('seconds since epoch')() }
-    .sleep := { seconds : Number | VirtualMachine.sleep(seconds); Nil }
-    .sleep += { length | VirtualMachine.sleep(length.seconds); Nil }
-}
-random_numbers := RandomNumberGenerator.new
-Global.random := { limit : Integer -> Integer |
-    if(limit < 1) { raise('random needs a limit of at least 1') }
-
-    # The generator can return exactly 1
-    n := limit
-    while(n >= limit) { n = (random_numbers.nextFloat * limit).floor }
-    n
+    .write := { args... | STDOUT.write(*args); Nil }
+    .writeLine := { args... | STDOUT.write(*args, Newline); Nil }
 }
 
 # Duration
@@ -1463,8 +1447,6 @@ File.extend {
     .writeLine := { args... | .write(*args, Newline) }
 }
 
-this_file := RESOURCE.clone
-
 # Prints an error that nothing rescued, with the calls that led to it. Link prints the file and the line before this,
 # and prints the error by itself if this fails
 Global._rescue : Function = { e |
@@ -1474,9 +1456,8 @@ Global._rescue : Function = { e |
     caller := frame.nil? ? { Nil } ! { frame.caller }
     count := 0
     while(caller.nil?.not?) {
-        # What isn't in a function is the file itself. How this file does what
-        # it's asked for says nothing about the program
-        if(!frame.function.nil? && (caller.file != this_file)) {
+        # What isn't in a function is the file itself
+        if(!frame.function.nil?) {
             count += 1
             if(count <= 20) {
                 args := describe { frame.args.toCode }
@@ -1491,9 +1472,10 @@ Global._rescue : Function = { e |
     if(count > 20) { STDERR.writeLine('    and ', count - 20, ' more') }
 }
 
-# Loads the library with the name, and returns whether there is one
-load_library := { libName |
-    DynamicLibrary.paths.any? { path |
+# Loads the library with the name, or raises an error if there's none
+Global._forward := { args... |
+    libName := Mirror.of(SCOPE).caller.message
+    loaded? := DynamicLibrary.paths.any? { path |
         libDir := Directory.new(path)
         lkFile := libDir.fileNamed(libName ++ '.lk')
         if(lkFile.exists?) {
@@ -1505,101 +1487,10 @@ load_library := { libName |
         }
         Global._retrieve(libName).nil?.not?
     }
-}
-
-# Loads the library with the name, or raises an error if there's none
-Global._forward := { args... |
-    libName := Mirror.of(SCOPE).caller.message
-    _check_known(libName, load_library(libName))
+    _check_known(libName, loaded?)
     library := Global._retrieve(libName)
     args.size == 0 ? { library } ! { library(*args) }
 }
-
-# Files that are loaded with require. Each one runs in a world of its own
-# with Core and what it asks for in its first line, as in needs(Web, File).
-# Whoever loads it can give it something else instead.
-last_part := { path | path % '/' .>last }
-
-# What there is to ask for, in a list since it can be a function. Nil if
-# there's nothing with the name
-from_library := { name |
-    found := [Nil]
-    if(name.at(0) != 0c_ && (name.at(0) != 0c.)) {
-        found = [Global._retrieve(name)]
-        if(found.at(0).nil?) { if(name.at(0).between?(0cA, 0cZ)) { load_library(name); found = [Global._retrieve(name)] } }
-    }
-    found.at(0).nil? ? Nil ! found
-}
-
-# Returns the require for a file or the program, which can only pass on
-# what it has itself. Get returns that for a name, in a list, or Nil
-new_require := { basics, get, name_of_file |
-    load := { caller, path, near, instead |
-        if(!path.startsWith('/')) {
-            parts := near % '/'
-            parts.set!(-1, path)
-            path = parts.join('/')
-        }
-        name := last_part(path)
-        fail := { args... | caller.raise(args.join) }
-        asked := Link._needs(path)
-        core := basics
-        if(instead.has?('Core')) { core = instead.at('Core').at(0); if(core.nil?) { core = { | SCOPE }() } }
-
-        # Words of Core that are something else in there. Files that it
-        # loads get the same ones
-        has_core? := { word | core._retrieve(word).nil?.not? || (Core._retrieve(word).nil?.not?) }
-        others := { | SCOPE }()
-        instead.each { word, value |
-            if(word != 'Core' && (has_core?(word))) {
-                Mirror.of(others).define(word, *value)
-            } else if(word != 'Core' && (!asked.has?(word)) && (value.at(0).nil?.not?)) {
-                fail(name, " doesn't ask for ", word, ', so it cannot get another one')
-            }
-        }
-        core = _for_file(core, others)
-        Mirror.of(core).freeze
-        given := Map.new
-        asked.each { word |
-            if(!(word == 'Core' || (has_core?(word)))) {
-                value := instead.has?(word) ? { instead.at(word) } ! { get(word) }
-                if(value.nil?) {
-                    fail(name, ' needs ', word, name_of_file.nil? || (from_library(word).nil?) ? { ", which doesn't exist" } ! {
-                        ', so ' ++ name_of_file ++ ' has to ask for it too, with needs'
-                    })
-                }
-                if(value.at(0).nil?) { fail(name, ' needs ', word, ', but was not given one') }
-                given.set!(word, value)
-            }
-        }
-        words := { | SCOPE }()
-        define := { word, value | Mirror.of(words).define(word, *value) }
-        given.each(@define)
-        define('Core', [core])
-        define('require', [new_require(core, { word | given.at(word) }, name)])
-        define('include', [Global._retrieve('include')])
-        define('RESOURCE', [path])
-        define('needs', [{ args... | Mirror.of(SCOPE).caller.raise('needs has to be the first thing in a file') }])
-        define('_forward', [{ args... |
-            caller := Mirror.of(SCOPE).caller
-            word := caller.message
-            caller.raise('Unknown word ' ++ word ++ (from_library(word).nil? ? '' ! {
-                '. If ' ++ name ++ ' may use it, start that with needs(' ++ (asked ++ [word]).join(', ') ++ ')'
-            }))
-        }])
-        _load(path, _for_file(core, words))
-    }
-    { path : String | caller := Mirror.of(SCOPE).caller; load(caller, path, caller.file, Map.new) } + { path : String, near : String |
-        load(Mirror.of(SCOPE).caller, path, near, Map.new)
-    } + { path : String, instead : Function |
-        caller := Mirror.of(SCOPE).caller
-        load(caller, path, caller.file, Link._settings(@instead))
-    } + { path : String, near : String, instead : Function |
-        load(Mirror.of(SCOPE).caller, path, near, Link._settings(@instead))
-    }
-}
-Global.require := new_require(Core, @from_library, Nil)
-Global.needs := { args... | Mirror.of(SCOPE).caller.raise('needs has to be the first thing in a file') }
 
 # From here on the right side of these only runs if it's needed
 stop_early := VirtualMachine._retrieve('stop early')

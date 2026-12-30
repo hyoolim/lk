@@ -13,6 +13,7 @@ struct lk_map {
     struct lk_common o;
     ht_t data;
     int64_t next_order; // Counts up with every new key, so that keys stay in the order they were added
+    lk_hold_t *hold;    // What the values can be, or NULL for anything
 };
 
 // ext map

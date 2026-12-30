@@ -3,6 +3,7 @@
 The [playground](https://hyoolim.github.io/madi/) runs Madi in a browser. You press buttons and drag numbers in the code, and everything you did plays again with each change. It's built on [record and replay](record-and-replay.md).
 
 - [Build it](#build-it)
+- [The opening](#the-opening)
 - [What's in it](#whats-in-it)
 - [How it works](#how-it-works)
 - [Drawing](#drawing)
@@ -21,6 +22,17 @@ This needs [Emscripten](https://emscripten.org) and Python 3. It writes `index.h
 The Madi side can be tested without a browser. `make test` does that, by running `playground/main.madi` and `playground/live.madi` with the normal `madi`.
 
 GitHub does the same after every push to `main`, and publishes the playground at [hyoolim.github.io/madi](https://hyoolim.github.io/madi/) once all tests pass. The expense tracker and the currency rates aren't on that site. `.github/workflows/test.yml` has the steps.
+
+## The opening
+
+Someone who is new here lands on something that already went wrong: Mia bought one ticket and paid twice. One button goes back to the click that caused it. There, the page asks for one change, `pause := 2`, and then her same clicks come out right.
+
+It's an ordinary recording, `playground/examples/twice.gibo`, that uses the words of `page.madi`. The page shows less around it and says what to do, in three parts. A part ends when Madi says that the rule `never('Charged twice')` breaks at the step on the screen, and no longer breaks. So any change that fixes it counts.
+
+- `build.sh` runs it once and puts what Madi printed into the page. So it's on the screen before Madi has loaded.
+- The page marks line 2 of the program as the one to change.
+- It isn't saved, and always starts from the beginning. Whoever has used the other examples before lands on those, with their own work. "Paid twice", next to the examples, opens it again.
+- [`#paid-twice`](https://hyoolim.github.io/madi/#paid-twice) after the address opens it for everyone, and an example's name, such as `#billing`, opens that one.
 
 ## What's in it
 

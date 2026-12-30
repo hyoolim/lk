@@ -243,6 +243,14 @@ replay '' 'note	No longer broken: Cold at home' edited
 sed '1,/^run	now/d' out | grep -q '^broken' && { echo 'FAILED: a warm house breaks a rule'; exit 1; }
 other 's/away := 16/away := 20/'
 replay '' 'broken	.*	More than \$4.60 a day' edited
+
+# The opening charges twice, and doesn't with the change that it asks for
+name=twice
+other 's/^pause := 0/pause := 2/'
+replay '' 'broken	3	Charged twice' edited
+replay '' 'note	No longer broken: Charged twice' edited
+[ "$(sed -n 2p code.madi)" = 'pause := 2' ] || { echo 'FAILED: the page marks line 2 of the opening'; exit 1; }
+sed '1,/^run	now/d' out | grep -q '^broken' && { echo 'FAILED: the opening still charges twice'; exit 1; }
 name=page
 
 # One Madi that stays there gives the same as a new one every time, also when

@@ -1,0 +1,80 @@
+gibo 6
+program page.madi
+seed 1
+code
+    # Seconds until Pay works again
+    pause := 0
+    
+    Pick := action { seat : String }
+    Pay := action { }
+    Refresh := action { }
+    
+    seat := ''
+    charges := []
+    paid_at := 0
+    done? := False
+    
+    on(Pick) { p | seat = p.seat }
+    on(Pay) {
+      if (now - paid_at >= pause) {
+        charges.push!(40)
+        paid_at = now
+      }
+    }
+    on(Refresh) { done? = charges.size > 0 }
+    
+    never('Charged twice') { charges.size > 1 }
+    
+    poster := CSS.inline {
+      background = '#0f4c5c'
+      color = 'white'
+      padding = 20.px
+      border_radius = 14.px
+    }
+    bank := CSS.inline {
+      background = '#e3ecee'
+      color = '#10252b'
+      padding = [14.px, 20.px]
+      border_radius = 14.px
+    }
+    coral := CSS.inline { background = '#ff8a65'; color = '#2b0f06' }
+    
+    page {
+      box(CSS.inline { gap = 12.px }) {
+        box(poster) {
+          h1('The Night Owls')
+          p('Tonight at 8. One ticket, $40')
+          if (seat == '') {
+            p('Pick your seat')
+          } else if (done?) {
+            p('Seat ', seat, ' is yours. Enjoy the show!')
+          } else if (charges.size == 0) {
+            p('Seat ', seat)
+          } else {
+            p('Seat ', seat, '. Still working on it…')
+          }
+          row {
+            if (seat == '') {
+              ['B12', 'B13'].each { s |
+                button(s, Pick { seat = s }) { style = coral }
+              }
+            } else if (!done?) {
+              button('Pay $40', Pay {}) { style = coral }
+              if (charges.size > 0) {
+                button('Refresh', Refresh {}) { style = coral }
+              }
+            }
+          }
+        }
+        box(bank) {
+          h1('Mia’s bank: −$', charges.sum)
+          if (charges.size == 0) { p('No charges today') }
+          charges.each { amount | p('The Night Owls  −$', amount) }
+        }
+      }
+    }
+start 0
+do 1.5 Pick {"seat":"B12"}
+do 3.2 Pay {}
+do 4 Pay {}
+do 5.9 Refresh {}

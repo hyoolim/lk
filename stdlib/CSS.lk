@@ -1188,7 +1188,12 @@ css.extend {
         result
     }
     unit_of := { value | value._retrieve('unit') }
+
+    # CSS has no minutes, hours and days
+    size_of_time := { time | ['s', 'ms'].has?(time.unit) ? { amount_of(time.amount, time.unit) } ! { amount_of(time.seconds, 's') } }
     combine := { a, sign, b |
+        if(a.is?(Duration)) { a = size_of_time(a) }
+        if(b.is?(Duration)) { b = size_of_time(b) }
         if(!b.is?(Size)) { fail('Can only add or subtract something with a unit, not ' ++ b.toCode) }
         if(unit_of(a).nil? .>not? && (unit_of(a) == unit_of(b))) {
             return(amount_of(sign == '+' ? { a.amount + b.amount } ! { a.amount - b.amount }, a.unit))
@@ -1206,6 +1211,7 @@ css.extend {
     # spaces between its items, and one of lists has commas.
     to_text := { name, value |
         if(value.is?(Value)) { return(value.text) }
+        if(value.is?(Duration)) { return(size_of_time(value).text) }
         if(value.is?(String) || (value.is?(Number))) { return(value.toString) }
         if(value.is?(List)) {
             if(value.size == 0) { fail(name ++ ' cannot be an empty list') }
@@ -1349,6 +1355,7 @@ css.extend {
             # Leaving one out can depend on something
             if(value.nil?) { return(Nil) }
             text := Nil
+            if(value.is?(Duration)) { value = size_of_time(value) }
             unit := value.is?(Size) ? { unit_of(value) } ! Nil
 
             # Which number it is only matters for the range
@@ -1703,12 +1710,16 @@ css.extend {
             .rad := { | amount_of(SELF, 'rad') }
             .grad := { | amount_of(SELF, 'grad') }
             .turn := { | amount_of(SELF, 'turn') }
-            .s := { | amount_of(SELF, 's') }
-            .ms := { | amount_of(SELF, 'ms') }
             .dpi := { | amount_of(SELF, 'dpi') }
             .dppx := { | amount_of(SELF, 'dppx') }
             .fr := { | amount_of(SELF, 'fr') }
             .percent := { | amount_of(SELF, '%') }
+        }
+
+        # 1.s is there without CSS too. This is for sums with others
+        Duration.extend {
+            .'+' += { other : Size | combine(SELF, '+', other) }
+            .'-' += { other : Size | combine(SELF, '-', other) }
         }
     }
     add_units()

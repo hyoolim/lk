@@ -102,6 +102,7 @@ Replay.extend {
                 timers.push!(Replay.timer(time, seconds, action))
                 Nil
             }
+            every += { length : Duration, action : Function | every(length.seconds, action) }
 
             # What has to be so after every step, what can't ever be, and what
             # has to be so at least once until the end. They only say what's
@@ -127,6 +128,22 @@ Replay.extend {
                 mine.set!(0, Replay.timer(time, seconds, { | timers = timers.reject { t | t ~= mine.at(0) }; later.finish!(Nil) }))
                 timers.push!(mine.at(0))
                 later.wait
+            }
+            sleep += { length : Duration | sleep(length.seconds) }
+
+            # Like the one for other programs, but with the time of the steps
+            within := { limit : Duration, call |
+                timer := Nil
+                stop := { | timers = timers.reject { t | t ~= timer } }
+                rescue { e | stop(); raise(e) }
+                result := _within(limit, @call) { |
+                    over := new_later()
+                    timer = Replay.timer(time, limit.seconds, { | stop(); over.finish!(True) })
+                    timers.push!(timer)
+                    over
+                }
+                stop()
+                result
             }
             write := { args... -> Nil | print_out(args.map { v | v.toString } .>join); Nil }
             writeLine := { args... -> Nil | write(*args, Newline) }

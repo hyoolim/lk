@@ -50,6 +50,8 @@ For a hyphen in the name of a property, write `_`. A value is one of these:
 | `important('red')` | Adds `!important` |
 | `Nil` | Leaves the property out |
 
+Times are the same ones as [everywhere else](library.md#duration), so `1.min` works too and is written as `60s`.
+
 Units can be added and multiplied. The browser works out what Link can't:
 
 ```link
@@ -58,7 +60,7 @@ Units can be added and multiplied. The browser works out what Link can't:
 1.px + 1.s                  # Error: calc cannot mix a length and a time in calc(1px + 1s)
 ```
 
-Numbers get their units when `CSS` is used for the first time. If there are [sealed worlds](scopes.md#sealed-worlds), that has to be before the first one.
+Numbers get their other units when `CSS` is used for the first time. If there are [sealed worlds](scopes.md#sealed-worlds), that has to be before the first one.
 
 ## What gets checked
 

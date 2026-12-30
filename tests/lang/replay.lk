@@ -159,6 +159,14 @@ on('show') \{ write(items.map \{ i | i.toString } .>join(' ')) }
         session.click('a', 102)
     } }
     .test('timers have their own random numbers', ticking(''), ticking('; random(5)'))
+    .test('every with a length of time', timed('every(500.ms) { write(now, " ") }') { | session.end(101.2) }, '100.5 101.0 ')
+    waits := 'load := { name, time | sleep(time); name }\non("a") {\n    rescue { e : TooLate | write(e.message, " at ", now) }\n    write('
+    waiting := { text | timed(waits ++ text ++ ', now)\n}') { | session.click('a', 101); session.end(200) } }
+    .test('in time', waiting('within(3.s, ~load("tea", 2.s))'), 'tea103')
+    .test('too late', waiting('within(3.s, ~load("tea", 5.s))'), 'Took longer than 3s at 104')
+    .test('no timer is left', session.timers.size, 0)
+    .test('race', waiting('race(~load("a", 1.min), ~load("b", 2.s))'), 'b103')
+    .test('within in a race', waiting('race(~within(1.s, ~load("a", 5.s)), ~load("b", 2.s))'), 'b103')
     .test('no time', play('every(0) { 1 }', []), 'every needs more than 0 seconds')
 
     # Code inside a program

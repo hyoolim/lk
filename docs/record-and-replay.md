@@ -51,9 +51,10 @@ The program runs in a [sealed world](scopes.md#sealed-worlds) with `Core` and th
 | `on('name') { text \| ... }` | For a click with text, such as `remove=12`, which passes `'12'` |
 | `on(Type) { value \| ... }` | What to do for an [action](#actions) |
 | `formerly(name) { ... }` | What a step in an older recording is now. See [When actions change](#when-actions-change) |
-| `every(seconds) { ... }` | What to do again and again |
+| `every(time) { ... }` | What to do again and again, as in `every(3.s)`. A number is in seconds |
 | `always(name) { ... }`, `never`, `eventually` | [What has to be true](#rules-that-always-hold) after every step |
-| `sleep(seconds)` | Waits, and lets [others go on](language.md#doing-more-than-one-thing-at-once). Clicks can come in the meantime |
+| `sleep(time)` | Waits, and lets [others go on](language.md#doing-more-than-one-thing-at-once). Clicks can come in the meantime |
+| `within(time, ~call)` | [Gives up](language.md#the-first-one-or-not-too-long) on a call that takes longer, by the times of the steps |
 | `now` | When the current step happened, in seconds. It doesn't change during a step |
 | `random(limit)` | A whole number from 0 up to, but not including, the limit |
 | `write(...)`, `writeLine(...)` | Print |

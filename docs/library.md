@@ -451,11 +451,35 @@ Date.new(2026, 2, 30)               # Error: February 2026 has no day 30
 | `year`, `month`, `day` | |
 | `month_name`, `weekday_name` | In English |
 | `weekday` | From 1 for Monday to 7 for Sunday |
-| `+`, `-` | Moves by days. A date minus a date is the number of days |
+| `+`, `-` | Moves by days, as in `+ 1` or `+ 1.d`. A date minus a date is the number of days |
 | `add_months(n)` | Keeps the day, or takes the last one of a shorter month |
 | `leap_year?`, `days_in_month` | |
 | `number`, `seconds` | Days and seconds since January 1st of 1970 |
 | `<`, `==` and the others, `to` | Compare, and make a [Range](#range) of days |
+
+## Duration
+
+A length of time. Any number makes one:
+
+| Written | |
+| --- | --- |
+| `200.ms` | Thousandths of a second |
+| `3.s` | Seconds |
+| `5.min` | Minutes. `5.min(3)` is still the [smaller number](#comparable) |
+| `1.5.h` | Hours |
+| `2.d` | Days of 24 hours |
+
+```link
+(1.min + 30.s).toString             # => '90s'
+60.s == 1.min                       # => True
+2.h / 30.min                        # => 4.0
+1.5.min.seconds                     # => 90.0
+[3.s, 1.min, 200.ms].max.toString   # => '1min'
+```
+
+`+` and `-` take another one, `*` and `/` a number. A length divided by another says how often it fits. It keeps the unit it was written with, and a sum has the smaller one of both. `amount` and `unit` are its fields.
+
+[`within`](language.md#the-first-one-or-not-too-long) needs one. `sleep` and [`every`](record-and-replay.md#words-in-a-recorded-program) take one or a number of seconds. A `Time` can move by one, and a `Date` too if it's whole days. [CSS](css.md#values) has the same ones.
 
 ## Time
 
@@ -471,7 +495,7 @@ Time.at(1798513656, 32400).hour     # => 12
 
 The first argument is in seconds since the start of 1970. The second one is how many seconds the clocks there are ahead of UTC, and 0 if it's left out. Link doesn't know time zones or when summer time starts.
 
-It has `date`, `hour`, `minute`, `second`, `clock`, `seconds` and `offset`. `+` and `-` move it by seconds, and a time minus a time is the seconds between them.
+It has `date`, `hour`, `minute`, `second`, `clock`, `seconds` and `offset`. `+` and `-` move it by seconds or a [length of time](#duration), and a time minus a time is the seconds between them.
 
 ## Printing and reading
 
@@ -555,7 +579,7 @@ It has `open('r')` or `open('w')`, `read`, `readUntil`, `readAll`, `write`, `flu
 | `exit([status])` | Ends the program |
 | `system(command, args...)` | Runs a command, waits for it and returns its exit status. When a signal ends it, that's 128 plus the signal, like in a shell |
 | `system2(command)` | Runs a shell command and returns the first line it prints |
-| `sleep(seconds)` | Waits, and lets [others go on](language.md#doing-more-than-one-thing-at-once) |
+| `sleep(time)` | Waits for a [length of time](#duration) or a number of seconds, and lets [others go on](language.md#doing-more-than-one-thing-at-once) |
 | `fork { ... }` | Runs the block in a new process, and returns the id of that process |
 | `wait` | Waits for one of those to end |
 

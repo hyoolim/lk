@@ -90,6 +90,18 @@ Tester.new('Library').do {
     t := Time.at(1798513656.5)
     .test('time', [t.toString, t.date.toString, t.hour, t.minute, t.second], ['2026-12-29 03:07:36', '2026-12-29', 3, 7, 36])
     .test('time somewhere else', [Time.at(0, 32400).toString, Time.at(-1).toString], ['1970-01-01 09:00:00', '1969-12-31 23:59:59'])
+    .test('length of time', [200.ms, 3.s, 1.5.min, 2.h, 1.d, -1.s].map { l | l.toString }, ['200ms', '3s', '1.5min', '2h', '1d', '-1s'])
+    .test('its seconds', [200.ms, 3.s, 1.5.min, 2.h, 1.d].map { l | l.seconds }, [0.2, 3, 90.0, 7200, 86400])
+    .test('compare them', [60.s == 1.min, 1.s == 1, 59.s < 1.min, 1.h > 1.d, [3.s, 1.min, 5.ms].max], [True, False, True, False, 1.min])
+    .test('add them', [1.s + 200.ms, 1.min - 30.s, 1.h + 1.h, 2.s * 3, 1.min / 2].map { l | l.toString }, ['1200ms', '30s', '2h', '6s', '0.5min'])
+    .test('how often it fits', 2.min / 30.s, 4.0)
+    .test('code of it', 3.s.toCode, '3.s')
+    .test('smaller number', [5.min(3), 3.min(5), 5.min == 300.s], [3, 3, True])
+    .test('unknown unit', error { Duration { amount = 1, unit = 'week' } } .has?("must be one of 'ms', 's', 'min', 'h', 'd'"), True)
+    .test('move a time', [t + 1.min - t, t - 2.s - t], [60.0, -2.0])
+    .test('move a date', [(d + 1.d).toString, (d - 48.h).toString, error { d + 5.h }], [
+        '2024-03-01', '2024-02-27', 'A date can only move by whole days, not 5h'
+    ])
     .test('time and seconds', [t + 60 - t, t < (t + 1)], [60.0, True])
 
     # Sealed worlds have them, but nothing that looks at a clock

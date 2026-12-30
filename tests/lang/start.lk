@@ -169,6 +169,38 @@ Tester.new('~').do {
     .test('cancel is over at once', { x := ~load('u'); @x.cancel; @x.done? }(), True)
     .test('cancel after it is done', { x := ~nap(5); x; @x.cancel; x }(), 5)
 
+    # The first one that's done
+    .test('race', race(~nap('a', 1.h), ~nap('b', 1.ms)), 'b')
+    .test('race that is over', { f := { | 5 }; race(~nap(1, 1.h), ~f()) }(), 5)
+    .test('race with an error', race(~fail('oven'), ~nap('b', 5.ms)), 'b')
+    .test('race with only errors', error_of { race(~nap(1, 5.ms).nope, ~fail('oven')) } .has?('nope'), True)
+    .test('the first error', { f := { t, text | nap(1, t); raise(text) }; error_of { race(~f(5.ms, 'a'), ~f(1.ms, 'b')) } }(), 'b')
+    .test('race of a list', race(*([3, 1, 2].map { n | ~nap(n, n.ms * 3) })), 1)
+    .test('race cancels the others', { x := ~load('u'); y := ~load('t'); open('t', 4); [race(@x, @y), @x.done?, error_of { x }] }(), [
+        4, True, 'Cannot wait for a call that was cancelled'
+    ])
+    .test('race of nothing', error_of { race() }, 'race needs at least one call')
+    .test('race of values', error_of { race(1, 2) }, 'race needs a call that was started with ~, as in ~load()')
+    .test('race with True and Nil', [race(~nap(False)), race(~nap(Nil)).nil?], [False, True])
+
+    # Not longer than that
+    .test('within', within(1.h, ~nap(5)), 5)
+    .test('within is over at once', { f := { | 5 }; within(1.h, ~f()) }(), 5)
+    .test('too late', error_of { within(1.ms, ~nap(5, 1.h)) }, 'Took longer than 1ms')
+    .test('type of the error', { rescue { e : TooLate | 'late' }; within(1.ms, ~load('u')) }(), 'late')
+    .test('error in time', error_of { within(1.h, ~fail('oven')) }, 'oven')
+    .test('gives a call', { x := ~nap(5); within(1.h, @x) + x }(), 10)
+    .test('gives a list', { x := within(1.h, ~nap([1, 2])); x.size }(), 2)
+    .test('without ~', error_of { within(1.h, nap(5)) }, 'within needs a call that was started with ~, as in ~load()')
+    .test('a function', error_of { within(1.h, { | 5 }) }, 'within needs a call that was started with ~, as in ~load()')
+    .test('no time', error_of { within(0.s, ~nap(5)) }, 'within needs more than 0s')
+    .test('a number', error_of { f := { | 5 }; within(3, ~f()) }, 'limit in within must be a Duration, not 3')
+
+    # They cancel what they were given, also when they get cancelled
+    .test('race in within', error_of { within(1.ms, ~race(~nap(1, 1.h), ~nap(2, 1.h))) }, 'Took longer than 1ms')
+    .test('within in race', race(~within(1.ms, ~nap(1, 1.h)), ~nap(2, 5.ms)), 2)
+    .test('cancelled within', error_of { x := ~within(1.h, ~nap(1, 1.h)); @x.cancel; x }, 'Cannot wait for a call that was cancelled')
+
     # What changes while something waits
     .test('total += tea', { total := 10; x := ~nap(1); y := ~nap(2); total += x; total += y; total }(), 13)
     .test('changed while it waited', {

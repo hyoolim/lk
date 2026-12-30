@@ -1,6 +1,7 @@
 #include "task.h"
 #include "lib.h"
 #include <errno.h>
+#include <math.h>
 #include <time.h>
 #define TASK (LK_TASK(self))
 #define TASKS (&vm->tasks)
@@ -588,6 +589,28 @@ static void new_later_vm(lk_obj_t *self, lk_scope_t *local) {
     RETURN(new_task(VM));
 }
 
+// Like the one before, but it's there by itself after a while
+static void new_timer_vm_num(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(lk_task_new_timer(VM, fmin(fmax(CNUMBER(ARG(0)), 0), INT32_MAX)));
+}
+
+// The call belongs to the function that asks, as if that had started it
+static void take_over_vm_obj_str(lk_obj_t *self, lk_scope_t *local) {
+    lk_task_t *t = lk_task_of(ARG(0));
+
+    if (t == NULL)
+        lk_vm_raise_cstr(VM, "%s needs a call that was started with ~, as in ~load()", ARG(1));
+
+    t->owner = find_owner(local->caller);
+
+    if (t->owner != NULL) {
+        t->owner->has_started = true;
+        lk_obj_add_ref(LK_OBJ(t), LK_OBJ(t->owner));
+    }
+
+    RETURN(ARG(0));
+}
+
 void lk_task_lib_init(lk_vm_t *vm) {
     lk_obj_t *task = vm->t_task, *func = vm->t_func;
 
@@ -598,6 +621,8 @@ void lk_task_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(task, "wait", wait_task, NULL);
     lk_obj_set_cfunc_lk(task, "finish!", finish_task_obj, vm->t_obj, NULL);
     lk_obj_set_cfunc_lk(vm->t_vm, "new later", new_later_vm, NULL);
+    lk_obj_set_cfunc_lk(vm->t_vm, "new timer", new_timer_vm_num, vm->t_num, NULL);
+    lk_obj_set_cfunc_lk(vm->t_vm, "take over", take_over_vm_obj_str, vm->t_obj, vm->t_str, NULL);
     lk_obj_set_cfunc_lk(vm->t_vm, "start in", start_in_vm_obj_f, vm->t_obj, vm->t_func, NULL);
     lk_obj_set_cfunc_lk(vm->t_vm, "run one of", run_vm_obj, vm->t_obj, NULL);
 }

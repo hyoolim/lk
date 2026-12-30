@@ -443,7 +443,7 @@ look('milk')        # => 'nothing called milk'
 A dot calls something and waits until it's done. A `~` starts the same call and goes on, so others can run while it waits for something, such as a reply from the web:
 
 ```link
-load := { name | VirtualMachine.sleep(0.1); 'hot ' ++ name }
+load := { name | VirtualMachine.sleep(100.ms); 'hot ' ++ name }
 tea := ~load('tea')
 cake := ~load('cake')
 tea ++ ' and ' ++ cake              # => 'hot tea and hot cake'
@@ -488,11 +488,8 @@ prices                              # => ['hot soup']
 To get the call itself, a function says `@` and the name somewhere in its code. Then it starts without waiting:
 
 ```link
-within := { seconds, call |
-    VirtualMachine.sleep(seconds)
-    @call.done? ? call ! { @call.cancel; 'too late' }
-}
-within(0.01, ~load('stew'))         # => 'too late'
+look := { call | @call.done? ? call ! 'still cooking' }
+look(~load('stew'))                 # => 'still cooking'
 ```
 
 `push!`, `:=`, `=` and others that only keep something take the call as it is.
@@ -514,13 +511,30 @@ print_all(['tea', 'cake'])          # => 'done', after both are
 - `return` can't leave a function from inside of a call that it started.
 - If two calls wait for each other, that's an error too.
 
+### The first one, or not too long
+
+`race` gives what the first call to finish gives, and cancels the others. `within` gives up on a call that takes too long:
+
+```link
+cook := { name, time | VirtualMachine.sleep(time); 'hot ' ++ name }
+race(~cook('tea', 1.min), ~cook('cake', 10.ms))     # => 'hot cake'
+within(1.s, ~cook('tea', 10.ms))                    # => 'hot tea'
+within(10.ms, ~cook('stew', 1.h))                   # Error: Took longer than 10ms
+```
+
+- The `~` is needed. Without it the call is over before `within` even starts, so that's an error.
+- An error doesn't win a `race` as long as another call can still give something. If all of them fail, it's the error of the first one that did.
+- For calls in a list, write `race(*calls)`.
+- The error of `within` is a `TooLate`, so `rescue { e : TooLate | ... }` only gets that one. If the call has an error of its own in time, it's that.
+- Times such as `10.ms` are described in the [library](library.md#duration).
+
 ### Changes during a wait
 
 `+=` and the others notice when something else changed the name while the right side waited:
 
 ```link
 total := 0
-ask := { price | VirtualMachine.sleep(0.01); price }
+ask := { price | VirtualMachine.sleep(10.ms); price }
 buy := { price | total += ask(price) }
 both := { | ~buy(3); ~buy(4); total }
 both()                              # Error: total changed while this waited

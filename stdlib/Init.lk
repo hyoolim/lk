@@ -1113,6 +1113,43 @@ Global.extend {
     .writeLine := { args... | STDOUT.write(*args, Newline); Nil }
 }
 
+# Duration
+# A length of time, such as 3.s. It keeps the unit that it was written
+# in, but 60.s and 1.min are equal.
+DurationUnit := one_of('ms', 's', 'min', 'h', 'd')
+unit_sizes := Map.new([['ms', 1], ['s', 1000], ['min', 60_000], ['h', 3_600_000], ['d', 86_400_000]])
+Global.Duration := type { amount : Number, unit : DurationUnit }
+Duration.extend {
+
+    # Sums have the smaller unit of both, so that whole numbers stay whole
+    combine := { a, b, block |
+        if(a.unit == b.unit) { return(Duration { amount = block(a.amount, b.amount), unit = a.unit }) }
+        unit := unit_sizes.at(a.unit) < unit_sizes.at(b.unit) ? a.unit ! b.unit
+        amount_in := { v | v.amount * (unit_sizes.at(v.unit) // unit_sizes.at(unit)) }
+        Duration { amount = block(amount_in(a), amount_in(b)), unit = unit }
+    }
+    .seconds := { -> Number | .unit == 'ms' ? { .amount / 1000 } ! { .amount * (unit_sizes.at(.unit) // 1000) } }
+    .'+' := { other : Duration -> Duration | combine(SELF, other) { a, b | a + b } }
+    .'-' := { other : Duration -> Duration | combine(SELF, other) { a, b | a - b } }
+    .'*' := { by : Number -> Duration | Duration { amount = .amount * by, unit = .unit } }
+    .'/' := { by : Number -> Duration | Duration { amount = .amount / by, unit = .unit } }
+    .'/' += { other : Duration -> Number | .seconds / other.seconds }
+    .negate := { -> Duration | SELF * -1 }
+    .'<=>' := { other : Duration -> Integer | .seconds <=> other.seconds }
+    .also(Comparable)
+    .'==' := { other : Duration -> Boolean | .seconds == other.seconds }
+    .'==' += { other -> Boolean | False }
+    .toString := { -> String | ._type? ? 'Duration' ! { .amount.toString ++ .unit } }
+    .toCode := { -> String | ._type? ? 'Duration' ! { .amount.toString ++ '.' ++ .unit } }
+}
+Number.extend {
+    .ms := { -> Duration | Duration { amount = SELF, unit = 'ms' } }
+    .s := { -> Duration | Duration { amount = SELF, unit = 's' } }
+    .min += { -> Duration | Duration { amount = SELF, unit = 'min' } }
+    .h := { -> Duration | Duration { amount = SELF, unit = 'h' } }
+    .d := { -> Duration | Duration { amount = SELF, unit = 'd' } }
+}
+
 # Date
 # A day, without a time. It's counted from January 1st of 1970, so
 # there's no such thing as a wrong one. Nothing here looks at a clock:
@@ -1179,6 +1216,13 @@ Date.extend {
     .'+' := { days : Integer | Date { number = .number + days } }
     .'-' := { days : Integer | Date { number = .number - days } }
     .'-' += { other : Date | .number - other.number }
+    whole_days := { time |
+        days := time / 1.d
+        if(days != days.floor) { raise('A date can only move by whole days, not ' ++ time.toString) }
+        days.floor
+    }
+    .'+' += { time : Duration | SELF + whole_days(time) }
+    .'-' += { time : Duration | SELF - whole_days(time) }
     .succ := { -> Date | SELF + 1 }
 
     # Keeps the day, or takes the last one of a month that's too short.
@@ -1218,6 +1262,8 @@ Time.extend {
     .'+' := { seconds : Number | Time { seconds = .seconds + seconds, offset = .offset } }
     .'-' := { seconds : Number | Time { seconds = .seconds - seconds, offset = .offset } }
     .'-' += { other : Time | .seconds - other.seconds }
+    .'+' += { time : Duration | SELF + time.seconds }
+    .'-' += { time : Duration | SELF - time.seconds }
     .'<=>' := { other : Time | .seconds <=> other.seconds }
     .also(Comparable)
     .'==' := { other : Time -> Boolean | .seconds == other.seconds }
@@ -1230,7 +1276,58 @@ Time.extend {
 
 Core.extend {
     .Date := Date
+    .Duration := Duration
     .Time := Time
+}
+
+# Calls that were started with ~
+new_later := VirtualMachine._retrieve('new later')
+take_over := VirtualMachine._retrieve('take over')
+Core.extend {
+
+    # What the first call to finish gives. The others are cancelled. One
+    # with an error only counts if all of them have one.
+    .race := { calls... |
+        if(calls.size == 0) { raise('race needs at least one call') }
+        calls.each { c | take_over(@c, 'race') }
+        over := new_later()
+        failed := []
+        watch := { i |
+            rescue { e |
+                failed.push!(i)
+                if(failed.size == calls.size) { over.finish!(failed.at(0)) }
+            }
+            call := calls.at(i)
+            call
+            over.finish!(i)
+        }
+        calls.size.times { i | ~watch(i) }
+        first := over.wait
+        calls.each { c | @c.cancel }
+        winner := calls.at(first)
+        winner
+    }
+    .TooLate := Error.with { }
+}
+
+# What the call gives, or an error if it takes longer than that. The
+# block starts a clock, and gives something that's finished once it's
+# too late.
+Global._within := { limit, call, start |
+    take_over(@call, 'within')
+    if(limit.seconds <= 0) { raise('within needs more than ' ++ limit.toString) }
+    over := start()
+    watch := { | rescue { e | over.finish!(False) }; call; over.finish!(False) }
+    ~watch()
+    if(over.wait != False && (@call.done?.not?)) {
+        @call.cancel
+        raise(Core.TooLate.new('Took longer than ' ++ limit.toString))
+    }
+    call
+}
+Global.within := { limit : Duration, call |
+    new_timer := VirtualMachine._retrieve('new timer')
+    _within(limit, @call) { | new_timer(limit.seconds) }
 }
 
 # JSON
@@ -1307,6 +1404,7 @@ Mirror.extend {
 
 # VirtualMachine
 VirtualMachine.extend {
+    .sleep += { time : Duration | .sleep(time.seconds) }
 
     # Runs the block in a new process, and returns the id of that.
     .fork += { block : Function |

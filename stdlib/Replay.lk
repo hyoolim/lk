@@ -1681,6 +1681,7 @@ Replay.extend {
     # earlier recording is never lost.
     .new_file := { path |
         if(path.endsWith('.lk')) { path = path.at(0, path.size - 3) }
+        if(path.endsWith('.madi')) { path = path.at(0, path.size - 5) }
         file := File.new(path ++ '.gibo')
         n := 1
         while(file.exists?) { n += 1; file = File.new(path ++ '-' ++ n.toString ++ '.gibo') }

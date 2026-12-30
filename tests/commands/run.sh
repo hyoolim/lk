@@ -47,6 +47,12 @@ printf 'numbers\nrandom\nobjects\nmaps\ntwo words\nrandom\nfail\nrandom\n' | "$l
 check 'replay an error' 0 replay values.gibo
 cmp -s live out || fail 'replay an error: printed something else'
 
+# Files of the new name, and the command of that name
+cp shop.lk cafe.madi
+printf 'latte\n' | "$(dirname "$lk")/madi" -l "$lib" record cafe.madi >live 2>err || fail 'record a .madi file'
+check 'replay a .madi file' 0 replay cafe.gibo cafe.madi
+cmp -s live out || fail 'replay a .madi file: printed something else'
+
 # Changed code
 sed 's/latte := 5/latte := 9/' shop.lk >dear.lk
 check 'new price' 0 replay shop-linux.gibo dear.lk

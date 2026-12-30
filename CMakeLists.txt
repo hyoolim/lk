@@ -59,6 +59,12 @@ target_include_directories(lk PRIVATE
 )
 target_compile_definitions(lk PRIVATE LK_INSTALL_PATH="${LK_INSTALL_PATH}")
 
+# The language is called Madi now, and lk is its old name. Both run the same program
+add_custom_command(TARGET lk POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E create_symlink lk $<TARGET_FILE_DIR:lk>/madi
+    BYPRODUCTS ${CMAKE_BINARY_DIR}/madi
+)
+
 # Extensions use functions from the executable that loads them
 set_target_properties(lk PROPERTIES ENABLE_EXPORTS ON)
 
@@ -95,6 +101,7 @@ add_custom_target(stdlib
 
 # Install
 install(TARGETS lk DESTINATION bin)
+install(FILES ${CMAKE_BINARY_DIR}/madi DESTINATION bin)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/stdlib/ DESTINATION lib/lk)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/ DESTINATION include/lk)
 install(FILES LICENSE THIRD-PARTY-NOTICES.md DESTINATION share/doc/lk)

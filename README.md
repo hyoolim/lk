@@ -1,14 +1,16 @@
-# Link
+# Madi
 
 **A programming language where you can replay what happened, change the code, and see how it would have gone.**
 
-Link can save everything that reaches a program from outside: clicks, web replies, the time and random numbers. So when something goes wrong, you don't have to guess how to make it happen again. You replay it, fix the code, and replay the same session with the fix.
+**Madi** (마디, say "MAH-dee") is Korean for a joint, as in bamboo or a finger, and for a bar of music. A run of a program has joints too, and you can go back to any of them.
 
-Link is new and changes often. It's fun to try, but not ready to depend on yet.
+Madi can save everything that reaches a program from outside: clicks, web replies, the time and random numbers. So when something goes wrong, you don't have to guess how to make it happen again. You replay it, fix the code, and replay the same session with the fix.
+
+Madi is new and changes often. It's fun to try, but not ready to depend on yet. It was called Link until now, so the documentation still says Link, `lk` and `.lk` in many places. Both names of the command work.
 
 ## See it work
 
-This is a shop, in `shop.lk`:
+This is a shop, in `shop.madi`:
 
 ```
 total := 0
@@ -20,7 +22,7 @@ on('coupon') { total -= 5; writeLine('Total: $', total) }
 **Record** a session. On the command line a click is a word you type, here `tea`, `coupon` and `tea`:
 
 ```console
-$ lk record shop.lk
+$ madi record shop.madi
 Recording to shop.gibo. Type a click and press Enter, or Ctrl-D to stop.
 tea
 Total: $4
@@ -31,9 +33,9 @@ Total: $3
 Saved shop.gibo
 ```
 
-The coupon took the total below zero, so the second tea only cost $3. `shop.gibo` is a text file with the code and the three clicks, and `lk replay shop.gibo` does exactly the same again.
+The coupon took the total below zero, so the second tea only cost $3. `shop.gibo` is a text file with the code and the three clicks, and `madi replay shop.gibo` does exactly the same again.
 
-**Change** the coupon in `shop.lk`, so that it stops at zero:
+**Change** the coupon in `shop.madi`, so that it stops at zero:
 
 ```
 on('coupon') { total = 0.max(total - 5); writeLine('Total: $', total) }
@@ -42,7 +44,7 @@ on('coupon') { total = 0.max(total - 5); writeLine('Total: $', total) }
 **Replay** the same clicks with the new code:
 
 ```console
-$ lk replay shop.gibo shop.lk
+$ madi replay shop.gibo shop.madi
 [tea]
 Total: $4
 [coupon]
@@ -66,7 +68,7 @@ Add this to the first version of the shop, and a replay finds the click that bro
 A rule broke, first at click 2 of 3: 'coupon': the shop owes money
 ```
 
-While you record, a click that breaks a rule is refused and undone. With `lk replay --rules stop`, any old session becomes a test.
+While you record, a click that breaks a rule is refused and undone. With `madi replay --rules stop`, any old session becomes a test.
 
 ### Ask about the past
 
@@ -105,7 +107,7 @@ discount(4, 25)                                  # 3.0
 
 Some more of what's in it:
 
-- **Mistakes found early.** [`lk check`](docs/check.md) reads a program without running it, and says things like `Unknown word totl. Did you mean total?`
+- **Mistakes found early.** [`madi check`](docs/check.md) reads a program without running it, and says things like `Unknown word totl. Did you mean total?`
 - **Sealed worlds.** Code can [run with only the words you give it](docs/scopes.md#sealed-worlds), so it can't open a file unless you let it. Recorded programs run like this.
 - **HTML and CSS that are checked.** A [list inside of a paragraph](docs/html.md) or a [misspelled property](docs/css.md) is an error.
 - **Small languages.** You can [make your own](docs/languages.md), with its own words, rules and errors.
@@ -119,16 +121,16 @@ There are no downloads yet, so you build it yourself, on Linux or macOS. You nee
 git clone https://github.com/hyoolim/lk.git
 cd lk
 make PRESET=release
-sudo cmake --install build/release    # puts lk into /usr/local
+sudo cmake --install build/release    # puts madi into /usr/local
 ```
 
-To try it without installing, use `build/release/lk -l stdlib` instead of `lk`.
+To try it without installing, use `build/release/madi -l stdlib` instead of `madi`.
 
 Then start with [Getting started](docs/getting-started.md), or see [all of the documentation](docs/README.md).
 
 ## Where it stands
 
-- **It will change.** Programs you write today may need changes later. Old recordings still open, since Link updates them.
+- **It will change.** Programs you write today may need changes later. Old recordings still open, since Madi updates them.
 - **It's an interpreter**, written in C. There's no compiler.
 - **It's small.** There's no package manager, and the only editor support is colors for Vim and TextMate.
 - **Sealed worlds haven't been reviewed by security experts**, so don't rely on them alone for code from strangers.

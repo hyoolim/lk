@@ -293,6 +293,10 @@ static madi_scope_t *leave_exec(struct madi_exec *x) {
             else if (o->msg != NULL)
                 s->current = vm->current_instr = o->msg;
 
+            // All of it is done, but what it gives doesn't fit
+            else if (s->first != NULL)
+                s->current = vm->current_instr = get_last(s->first);
+
             break;
         }
 

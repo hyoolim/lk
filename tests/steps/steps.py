@@ -23,6 +23,14 @@ SECONDS = 20
 
 START = """
 say := { v | writeLine(v.toCode); v }
+
+# Also where it happened, which recordings have
+failed := { e |
+    frame := Mirror.of(SCOPE).caller
+    lines := []
+    while(!frame.nil?) { lines.push!(frame.line); frame = frame.caller }
+    say([e.message, lines])
+}
 O := type { x : Integer }
 O.extend {
     .get := { | .x + 1 }
@@ -85,7 +93,7 @@ class Program:
         if k < .85:
             return self.one(['list.size', 'text.size', 'o.x', 'o.get', 'list.at(1)', f'{self.one(names)}.size'])
         if k < .95:
-            return f'{self.one(["f0", "f1", "f2"])}({self.value(depth - 1, names)})'
+            return f'{self.one(["f0", "f1", "f2", "f3"])}({self.value(depth - 1, names)})'
         if k < .97:
             return f'({self.value(depth - 1, names)} ||| {self.value(depth - 1, names)})'
 
@@ -136,7 +144,7 @@ class Program:
         if k < .475:
             return pad + self.change(names), []
         if k < .49:
-            return f'{pad}rescue {{ e | say(e.message); {self.value(1, names)} }}', []
+            return f'{pad}rescue {{ e | failed(e); {self.value(1, names)} }}', []
         if depth <= 0:
             return pad + self.value(2, names), []
         if k < .67:
@@ -209,7 +217,8 @@ class Program:
             lines.append(code)
             names += more
 
-        return f'{name} {kind} {{ {self.one(["n", "n", "n : Integer"])}, m... |\n' + '\n'.join(lines) + '\n}'
+        result = self.one(['', '', '', '', ' -> Integer', ' -> List?'])
+        return f'{name} {kind} {{ {self.one(["n", "n", "n : Integer"])}, m...{result} |\n' + '\n'.join(lines) + '\n}'
 
     def write(self):
         parts = [START]
@@ -222,6 +231,10 @@ class Program:
                 f'f{i} := {{ n | if(left <= 0) {{ return(n) }}; left -= 1; {self.value(2, ["n", "a", "b"])} }}'
             )
 
+        # Mistakes in what these give are found when they're done
+        result, value = self.one(['Integer', 'Number', 'String', 'List', 'Integer?']), self.value(2, ['n', 'a', 'b'])
+        parts.append(f'f3 := {{ n -> {result} |\n    if(left <= 0) {{ return(n) }}\n    left -= 1\n    {value}\n}}')
+
         runs = [f'run{i}' for i in range(self.random.randint(1, 3))]
 
         for name in runs:
@@ -232,7 +245,7 @@ class Program:
             first = [self.one(MIXED[:4]) for _ in range(self.random.randint(0, 5))]
             values = first + [self.one(MIXED) for _ in range(self.random.randint(1, 5))]
             parts.append(
-                f'[{", ".join(values)}].each {{ v |\n    rescue {{ e | say(e.message) }}\n    left = 9\n    say({name}(v))\n}}'
+                f'[{", ".join(values)}].each {{ v |\n    rescue {{ e | failed(e) }}\n    left = 9\n    say({name}(v))\n}}'
             )
 
             if self.chance(.3):

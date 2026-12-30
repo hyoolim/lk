@@ -934,6 +934,11 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 box(vm, &sp[-1]);
                 madi_scope_stack_push(entry, MADI_OBJ(sp[-1]));
                 entry->next = NULL;
+
+                // Where the mistake is if that doesn't fit
+                if (entry->result != NULL && entry->first != NULL)
+                    entry->current = get_last(entry->first);
+
                 vm->exec = NULL;
                 vm->exec_home->is_before = false;
                 return vm->current_scope = entry;

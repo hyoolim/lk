@@ -246,13 +246,13 @@ replay '' 'broken	.*	More than \$4.60 a day' edited
 
 # The opening charges twice, and doesn't with the change that it asks for
 name=twice
-other 's/^off? := { | False }/off? := { | charges.size > 0 }/'
+other "s/^  if (seat != '')/  if (seat != '' \&\& charges.size == 0)/"
 replay '' 'broken	3	Charged twice' edited
 replay '' 'note	No longer broken: Charged twice' edited
-grep -q '^off? := { | charges.size > 0 }' code.madi || { echo 'FAILED: the opening has no line to change'; exit 1; }
+grep -q '&& charges.size == 0) { charges.push!(40) }' code.madi || { echo 'FAILED: the opening has no line to change'; exit 1; }
 grep -q '^pending' out && { echo 'FAILED: Mia cannot pay'; exit 1; }
 sed '1,/^run	now/d' out | grep -q '^broken' && { echo 'FAILED: the opening still charges twice'; exit 1; }
-other 's/^off? := { | False }/off? := { | True }/'
+other "s/^  if (seat != '')/  if (False)/"
 replay '' 'pending	Paid' edited
 name=page
 

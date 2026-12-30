@@ -1,5 +1,6 @@
 #ifndef LK_FUNC_H
 #define LK_FUNC_H
+#include "obj.h"
 #include "types.h"
 
 // type
@@ -19,9 +20,27 @@ struct lk_func {
         uint8_t opts;
     } cf;
 };
+// What do_basic in vm.c can do without calling the function
+enum lk_basic {
+    LK_BASIC_NONE,
+    LK_BASIC_ADD,
+    LK_BASIC_SUBTRACT,
+    LK_BASIC_MULTIPLY,
+    LK_BASIC_DIVIDE,
+    LK_BASIC_FLOOR_DIVIDE,
+    LK_BASIC_MOD,
+    LK_BASIC_EQ,
+    LK_BASIC_LT,
+    LK_BASIC_GT,
+    LK_BASIC_CMP,
+    LK_BASIC_AT,
+    LK_BASIC_SIZE
+};
 struct lk_cfunc {
     struct lk_common o;
     struct lk_commonfunc cf;
+    enum lk_basic basic;
+    bool is_update;   // For += instead of +
     lk_obj_t *native; // The type whose data it reads, or NULL if it runs on anything
     enum { LK_CFUNC_CC_LK, LK_CFUNC_CC_CRETURN, LK_CFUNC_CC_CVOID } cc;
     union {
@@ -45,11 +64,19 @@ struct lk_gfunc {
     struct lk_commonfunc cf;
     vec_t *funcs;
 };
+#define LK_RELAY_NONE (-1)
+#define LK_RELAY_EMPTY (-2) // Does nothing
+
 struct lk_lfunc {
     struct lk_common o;
     struct lk_commonfunc cf;
     lk_scope_t *scope;
     lk_instr_t *first;
+    lk_instr_t *steps; // See get_steps in vm.c
+    bool is_steps_known;
+    bool is_relay_known;
+    bool is_retrying; // A relay that also ends with retry
+    int8_t relay;     // Which argument it calls if that's all it does, like if and while do, or LK_RELAY_*
 };
 struct lk_sig {
     struct lk_common o;
@@ -58,6 +85,7 @@ struct lk_sig {
     lk_list_t *parts; // For an argument like [name, sum], what each item is. NULL for others
     lk_sig_t *rest;   // Gets the items after those
     bool isself;
+    struct lk_typecache cache; // For the check
 };
 
 // ext map
@@ -78,9 +106,14 @@ lk_func_t *lk_func_bind(lk_func_t *self, lk_obj_t *recv);
 bool lk_func_is_link(lk_func_t *self);
 noreturn void lk_func_raise_result(lk_obj_t *check, lk_scope_t *caller, lk_obj_t *result);
 bool lk_func_takes(lk_func_t *self, int count);
+void lk_lfunc_read_relay(lk_lfunc_t *self);
+lk_func_t *lk_func_find_case(lk_func_t *self, lk_scope_t *args);
+void lk_func_bind_args(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv);
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv);
 void lk_lfunc_update_sig(lk_lfunc_t *self);
+lk_lfunc_t *lk_lfunc_new_from_code(lk_lfunc_t *code);
 bool lk_sig_is_match(lk_sig_t *self, lk_obj_t *arg);
 bool lk_func_is_match(lk_obj_t *arg, lk_obj_t *check);
+void lk_func_set_basic(lk_obj_t *type, const char *name, enum lk_basic basic, bool is_update);
 noreturn void lk_func_raise_mismatch(lk_func_t *self, lk_scope_t *args, lk_str_t *name);
 #endif

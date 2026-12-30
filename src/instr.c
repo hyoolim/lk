@@ -16,6 +16,7 @@ static LK_OBJ_DEFMARKFUNC(mark_instr) {
 
 void lk_instr_type_init(lk_vm_t *vm) {
     vm->t_instr = lk_obj_alloc_type(vm->t_obj, sizeof(lk_instr_t));
+    vm->t_instr->o.view->kinds |= LK_VIEWKIND_INSTR;
     lk_obj_set_mark_func(vm->t_instr, mark_instr);
 }
 
@@ -41,6 +42,32 @@ lk_str_t *lk_instr_message(lk_obj_t *self) {
 void lk_instr_lib_init(lk_vm_t *vm) {
     lk_obj_t *instr = vm->t_instr;
     lk_object_set(vm->t_vm, "Instruction", instr);
+}
+
+enum lk_namekind lk_instr_read_name_kind(lk_instr_t *self) {
+    vec_t *name = VEC(self->v);
+    int length = VEC_COUNT(name);
+    uint32_t first = vec_str_get(name, 0), last = vec_str_get(name, -1);
+
+    self->name_kind = LK_NAMEKIND_OTHER;
+
+    if (vec_str_cmp_cstr(name, "at") == 0)
+        self->name_kind = LK_NAMEKIND_AT;
+
+    else if (vec_str_cmp_cstr(name, "=") == 0)
+        self->name_kind = LK_NAMEKIND_ASSIGN;
+
+    else if (vec_str_cmp_cstr(name, ":") == 0 || vec_str_cmp_cstr(name, ":=") == 0)
+        self->name_kind = LK_NAMEKIND_DEFINE;
+
+    else if (vec_str_cmp_cstr(name, "+=") == 0)
+        self->name_kind = LK_NAMEKIND_ADD;
+
+    // But not one that compares
+    else if (length > 1 && last == '=' && first != '=' && first != '!' && first != '<' && first != '>')
+        self->name_kind = LK_NAMEKIND_UPDATE;
+
+    return self->name_kind;
 }
 
 // new
@@ -79,7 +106,7 @@ lk_instr_t *lk_instr_new_arglist(lk_parser_t *parser, lk_instr_t *func) {
 
 lk_instr_t *lk_instr_new_str(lk_parser_t *parser, lk_str_t *s) {
     lk_instr_t *new = instr_new(parser, LK_INSTRTYPE_STRING);
-    new->v = LK_OBJ(s); // lk_str_new_from_darray(LK_VM(parser), s));
+    new->v = LK_OBJ(lk_str_share_name(s));
     return new;
 }
 
@@ -101,7 +128,7 @@ lk_instr_t *lk_instr_new_empty(lk_parser_t *parser) {
 
 lk_instr_t *lk_instr_new_message(lk_parser_t *parser, lk_str_t *name) {
     lk_instr_t *new = instr_new(parser, LK_INSTRTYPE_APPLYMSG);
-    new->v = LK_OBJ(name);
+    new->v = LK_OBJ(lk_str_share_name(name));
     {
         vec_t *cs = parser->comments;
         lk_str_t *c = vec_ptr_remove(cs, 0);
@@ -116,7 +143,7 @@ lk_instr_t *lk_instr_new_message(lk_parser_t *parser, lk_str_t *name) {
 
 lk_instr_t *lk_instr_new_scope_message(lk_parser_t *parser, lk_str_t *name) {
     lk_instr_t *new = instr_new(parser, LK_INSTRTYPE_SCOPEMSG);
-    new->v = LK_OBJ(name);
+    new->v = LK_OBJ(lk_str_share_name(name));
     return new;
 }
 

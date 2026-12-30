@@ -254,6 +254,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_vm_t *self = mem_alloc(sizeof(lk_vm_t));
 
     self->stack_start = __builtin_frame_address(0);
+    self->lookup_version = 1;
     self->stack_limit = get_stack_limit();
 
     // must be loaded before other primitive types
@@ -293,14 +294,17 @@ lk_vm_t *lk_vm_new(void) {
     self->core->scope = self->core;
     self->core->receiver = LK_OBJ(self->core);
     self->global->parent = LK_SCOPE(lk_obj_add_ref(LK_OBJ(self->global), LK_OBJ(self->core)));
-    lk_global_set(".str.class", LK_OBJ(self->str_type = lk_str_new_from_cstr(self, "_CLASS")));
-    lk_global_set(".str.forward", LK_OBJ(self->str_forward = lk_str_new_from_cstr(self, "_forward")));
-    lk_global_set(".str.rescue", LK_OBJ(self->str_rescue = lk_str_new_from_cstr(self, "_rescue")));
-    lk_global_set(".str.on assign", LK_OBJ(self->str_onassign = lk_str_new_from_cstr(self, "_on_assign")));
-    lk_global_set(".str.on define", LK_OBJ(self->str_ondefine = lk_str_new_from_cstr(self, "_on_define")));
-    lk_global_set(".str.at", LK_OBJ(self->str_at = lk_str_new_from_cstr(self, "at")));
-    lk_global_set(".str.slash", LK_OBJ(self->str_filesep = lk_str_new_from_cstr(self, "/")));
-    lk_global_set(".str.lktype", LK_OBJ(self->str_lktype = lk_str_new_from_cstr(self, "_type")));
+    lk_global_set(".str.class", LK_OBJ(self->str_type = lk_str_share_name(lk_str_new_from_cstr(self, "_CLASS"))));
+    lk_global_set(".str.forward",
+                  LK_OBJ(self->str_forward = lk_str_share_name(lk_str_new_from_cstr(self, "_forward"))));
+    lk_global_set(".str.rescue", LK_OBJ(self->str_rescue = lk_str_share_name(lk_str_new_from_cstr(self, "_rescue"))));
+    lk_global_set(".str.on assign",
+                  LK_OBJ(self->str_onassign = lk_str_share_name(lk_str_new_from_cstr(self, "_on_assign"))));
+    lk_global_set(".str.on define",
+                  LK_OBJ(self->str_ondefine = lk_str_share_name(lk_str_new_from_cstr(self, "_on_define"))));
+    lk_global_set(".str.at", LK_OBJ(self->str_at = lk_str_share_name(lk_str_new_from_cstr(self, "at"))));
+    lk_global_set(".str.slash", LK_OBJ(self->str_filesep = lk_str_share_name(lk_str_new_from_cstr(self, "/"))));
+    lk_global_set(".str.lktype", LK_OBJ(self->str_lktype = lk_str_share_name(lk_str_new_from_cstr(self, "_type"))));
 
     // attach all funcs to primitive types
     lk_bool_lib_init(self);
@@ -341,6 +345,12 @@ lk_vm_t *lk_vm_new(void) {
 
 void lk_vm_free(lk_vm_t *self) {
     lk_gc_free_all(self->gc);
+
+    for (int i = 0; i < LK_VM_NAMES; i++) {
+        if (VEC_ISINIT(&self->names[i]))
+            vec_fin(&self->names[i]);
+    }
+
     mem_free(self);
 }
 
@@ -589,15 +599,15 @@ static inline lk_scope_t *call_func(lk_vm_t *vm, lk_scope_t *self, lk_func_t *fu
 }
 
 // Returns the name of the function that can stand in for the message, or NULL
-static lk_str_t *get_hook(lk_vm_t *vm, lk_str_t *msgn, lk_scope_t *args) {
-    int length = VEC_COUNT(VEC(msgn));
+static lk_str_t *get_hook(lk_vm_t *vm, lk_instr_t *msg, lk_scope_t *args) {
+    int length = VEC_COUNT(VEC(msg->v));
+    enum lk_namekind kind = lk_instr_get_name_kind(msg);
 
-    if (length == 1 && vec_str_get(VEC(msgn), 0) == '=')
+    if (kind == LK_NAMEKIND_ASSIGN)
         return vm->str_onassign;
 
     // With a type, which := only has if there are three
-    if (length > 0 && length < 3 && vec_str_get(VEC(msgn), 0) == ':' && VEC_COUNT(&args->stack) == length + 1 &&
-        (length == 1 || vec_str_get(VEC(msgn), 1) == '='))
+    if (kind == LK_NAMEKIND_DEFINE && VEC_COUNT(&args->stack) == length + 1)
         return vm->str_ondefine;
 
     return NULL;
@@ -611,7 +621,7 @@ void lk_vm_check_stack(lk_vm_t *self) {
 }
 
 static void check_stack_for_call(lk_vm_t *vm) {
-    lk_scope_t *inside = vm->currscope;
+    lk_scope_t *volatile inside = vm->currscope; // Errors jump out of here
 
     // The call that got here is where to look for a rescue
     vm->currscope = inside->caller;
@@ -632,7 +642,7 @@ static bool is_called_without_arguments(lk_scope_t *self, struct lk_slot *slot) 
     lk_instr_t *next = self->next;
 
     return LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_AUTOSEND) &&
-           (next == NULL || next->type != LK_INSTRTYPE_APPLYMSG || vec_str_cmp_cstr(VEC(next->v), "+=") != 0);
+           (next == NULL || next->type != LK_INSTRTYPE_APPLYMSG || lk_instr_get_name_kind(next) != LK_NAMEKIND_ADD);
 }
 
 static noreturn void raise_not_found(lk_vm_t *vm, lk_obj_t *recv, lk_str_t *name, bool is_bare) {
@@ -694,18 +704,409 @@ call_for_item(lk_vm_t *vm, lk_scope_t *self, lk_obj_t *recv, lk_func_t *func, lk
     return call_func(vm, args, func, call);
 }
 
-// Finds the slot for the message on the stack, and calls or reads what's in it. The arguments are on the stack of args,
-// which is NULL if there are none. Returns the scope that goes on
-static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
-    lk_obj_t *recv = lk_scope_stack_pop(self), *r;
-    lk_instr_t *msg = NULL;
-    lk_str_t *msgn = vm->str_at, *hook;
+static lk_scope_t *start_call(lk_vm_t *vm,
+                              lk_scope_t *self,
+                              lk_scope_t *args,
+                              lk_obj_t *recv,
+                              lk_obj_t *slotv,
+                              lk_func_t *func,
+                              lk_str_t *name,
+                              bool is_bare) {
+    args->type = LK_SCOPETYPE_RETURN;
+    args->scope = args;
+    args->receiver = recv;
+    args->func = slotv;
+    args->is_bare = is_bare;
+    lk_scope_set_last_call(self, recv, name, args);
+    return call_func(vm, self, func, args);
+}
 
-    if (LK_OBJ_ISINSTR(recv)) {
-        msg = LK_INSTR(recv);
-        msgn = LK_STRING(msg->v);
-        recv = lk_scope_stack_pop(self);
+// Looks in the scope and everything around it, and then in what every scope has
+static inline struct lk_slot *
+find_variable(lk_scope_t *scope, lk_str_t *name, struct lk_cache *cache, lk_obj_t **owner) {
+    uint32_t hash = lk_obj_hash_code(name);
+
+    for (;; scope = scope->parent) {
+        ht_t *slots = scope->o.slots;
+        ht_item_t *item = slots != NULL ? ht_get_hashed(slots, name, hash) : NULL;
+
+        if (item != NULL) {
+            *owner = LK_OBJ(scope);
+            return LK_SLOT(HT_ITEM_VALUEPTR(item));
+        }
+
+        if (scope->parent == NULL)
+            return lk_obj_find_cached(LK_OBJ(scope), LK_OBJ(name), cache, owner);
     }
+}
+
+// Returns the value or word that's the only argument, or NULL if there's more to it
+static inline lk_instr_t *get_only_arg(lk_instr_t *msg) {
+    lk_instr_t *apply = msg->next, *arg;
+
+    if (!CHKOPT(msg->opts, LK_INSTROHASMSGARGS) || apply == NULL || apply->type != LK_INSTRTYPE_APPLY ||
+        apply->opts & LK_INSTROHASWORDS || (arg = LK_INSTR(apply->v)) == NULL || arg->next != NULL)
+        return NULL;
+
+    switch (arg->type) {
+    case LK_INSTRTYPE_NUMBER:
+    case LK_INSTRTYPE_STRING:
+    case LK_INSTRTYPE_CHAR:
+        return arg;
+    case LK_INSTRTYPE_SCOPEMSG:
+        return arg->opts & (LK_INSTROHASMSGARGS | LK_INSTROISGET) ? NULL : arg;
+    default:
+        return NULL;
+    }
+}
+
+static inline bool is_plain_num(lk_vm_t *vm, lk_obj_t *v) {
+    return v->o.view == vm->t_int->o.view || v->o.view == vm->t_float->o.view;
+}
+
+// Values that only have what their type has. The types share their views, but they have slots
+static inline bool is_plain(lk_vm_t *vm, lk_obj_t *v) {
+    return v->o.slots == NULL && (is_plain_num(vm, v) || v->o.view == vm->t_str->o.view ||
+                                  v->o.view == vm->t_list->o.view || v->o.view == vm->t_char->o.view);
+}
+
+// Finds functions that only compare in two steps. That's how <= is written, as { other | SELF > other .>not? }, and <
+// for text, as { other | (SELF <=> other) < 0 }. Returns the first message of the two, or NULL if it does anything else
+static lk_instr_t *get_steps(lk_lfunc_t *func) {
+    if (func->is_steps_known)
+        return func->steps;
+
+    lk_sig_t *sig = func->cf.maxargc == 1 && func->cf.minargc == 1 ? VEC_ATPTR(func->cf.sigs, 0) : NULL;
+    lk_instr_t *self = func->first, *first = self != NULL ? self->next : NULL;
+    lk_instr_t *arg = first != NULL ? get_only_arg(first) : NULL, *second = arg != NULL ? first->next->next : NULL;
+
+    func->is_steps_known = true;
+
+    if (second == NULL || second->type != LK_INSTRTYPE_APPLYMSG || first->type != LK_INSTRTYPE_APPLYMSG ||
+        self->type != LK_INSTRTYPE_SCOPEMSG || self->opts & (LK_INSTROHASMSGARGS | LK_INSTROISGET) ||
+        vec_str_cmp_cstr(VEC(self->v), "SELF") != 0)
+        return NULL;
+
+    if (sig == NULL || sig->name == NULL || sig->isself || sig->parts != NULL || arg->type != LK_INSTRTYPE_SCOPEMSG ||
+        !VEC_EQ(VEC(arg->v), VEC(sig->name)))
+        return NULL;
+
+    if (CHKOPT(second->opts, LK_INSTROHASMSGARGS)) {
+        lk_instr_t *number = get_only_arg(second);
+
+        if (number == NULL || number->type != LK_INSTRTYPE_NUMBER || second->next->next != NULL)
+            return NULL;
+
+    } else if (second->next != NULL || vec_str_cmp_cstr(VEC(second->v), "not?") != 0) {
+        return NULL;
+    }
+
+    return func->steps = first;
+}
+
+// Returns the function that a plain value has for the message, or NULL
+static inline lk_obj_t *get_basic(lk_obj_t *self, lk_instr_t *msg) {
+    lk_obj_t *owner;
+    struct lk_slot *slot = lk_obj_find_cached(self, msg->v, &msg->cache, &owner);
+    lk_obj_t *func = slot != NULL ? lk_obj_get_value_from_slot(self, slot) : NULL;
+
+    if (func == NULL || !LK_OBJ_ISCALLABLE(func))
+        return NULL;
+
+    // The first one is the most specific, so it's the one that takes something of the same type
+    if (LK_OBJ_ISGFUNC(func))
+        func = VEC_ATPTR(LK_GFUNC(func)->funcs, 0);
+
+    return LK_FUNC(func)->cf.bound == NULL ? func : NULL;
+}
+
+// Returns true if it could work it out. The result is either a new number or an object
+static inline bool calc(lk_vm_t *vm, enum lk_basic op, lk_obj_t *left, lk_obj_t *right, num_t *num, lk_obj_t **res) {
+    lk_view_t *view = left->o.view;
+
+    if (!is_plain_num(vm, left)) {
+        if (op == LK_BASIC_NONE)
+            return false;
+
+        if (op == LK_BASIC_AT && right->o.view == vm->t_int->o.view) {
+            int64_t at = LK_NUMBER(right)->data.i;
+            int length = VEC_COUNT(VEC(left));
+
+            if (at < INT_MIN || at > INT_MAX)
+                return false;
+
+            if (at < 0)
+                at += length;
+
+            if (at < 0 || at >= length)
+                *res = vm->t_nil;
+
+            else if (view == vm->t_list->o.view)
+                *res = VEC_ATPTR(VEC(left), at);
+
+            else
+                *res = LK_OBJ(lk_char_new(vm, *(uint8_t *)VEC_AT(VEC(left), at)));
+
+            return true;
+        }
+
+        if ((op != LK_BASIC_EQ && op != LK_BASIC_CMP) || right->o.view != view || view == vm->t_list->o.view)
+            return false;
+
+        if (op == LK_BASIC_CMP) {
+            int cmp = view == vm->t_str->o.view ? vec_cmp(VEC(left), VEC(right)) : (int)CHAR(left) - (int)CHAR(right);
+
+            *num = num_from_int((cmp > 0) - (cmp < 0));
+            return true;
+        }
+
+        bool is_equal = view == vm->t_str->o.view ? VEC_EQ(VEC(left), VEC(right)) : CHAR(left) == CHAR(right);
+
+        *res = is_equal ? vm->t_true : vm->t_false;
+        return true;
+    }
+
+    if (!is_plain_num(vm, right))
+        return false;
+
+    num_t a = LK_NUMBER(left)->data, b = LK_NUMBER(right)->data;
+
+    switch (op) {
+    case LK_BASIC_ADD:
+        return num_add(a, b, num);
+    case LK_BASIC_SUBTRACT:
+        return num_subtract(a, b, num);
+    case LK_BASIC_MULTIPLY:
+        return num_multiply(a, b, num);
+    case LK_BASIC_DIVIDE:
+        return num_to_double(b) != 0 && num_divide(a, b, num);
+    case LK_BASIC_FLOOR_DIVIDE:
+        return num_to_double(b) != 0 && num_floor_divide(a, b, num);
+    case LK_BASIC_MOD:
+        return num_to_double(b) != 0 && num_mod(a, b, num);
+    case LK_BASIC_EQ:
+        *res = num_cmp(a, b) == 0 ? vm->t_true : vm->t_false;
+        return true;
+    case LK_BASIC_LT:
+        *res = num_cmp(a, b) == -1 ? vm->t_true : vm->t_false;
+        return true;
+    case LK_BASIC_GT:
+        *res = num_cmp(a, b) == 1 ? vm->t_true : vm->t_false;
+        return true;
+    case LK_BASIC_CMP: {
+        int cmp = num_cmp(a, b);
+
+        if (cmp == NUM_UNORDERED)
+            *res = vm->t_nil;
+        else
+            *num = num_from_int(cmp);
+
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+// Changes the variable that += read. Returns false if there's something special about it
+static bool update_quickly(lk_scope_t *self, lk_instr_t *msg, lk_obj_t *v) {
+    lk_obj_t *place = self->last_read.owner;
+
+    if (self->last_read.update != msg || self->last_read.is_call || self->last_read.is_item)
+        return false;
+
+    struct lk_slot *slot = lk_obj_getslot(place, self->last_read.key);
+
+    if (slot == NULL || lk_obj_is_frozen(place) || LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) ||
+        !lk_check_fits(v, slot->check))
+        return false;
+
+    lk_obj_set_value_on_slot(place, slot, v);
+    return true;
+}
+
+static bool do_step(lk_vm_t *vm, lk_instr_t *msg, lk_obj_t *left, lk_obj_t *right, num_t *num, lk_obj_t **result) {
+    lk_obj_t *func = get_basic(left, msg);
+
+    return func != NULL && LK_OBJ_ISCFUNC(func) && !LK_CFUNC(func)->is_update &&
+           calc(vm, LK_CFUNC(func)->basic, left, right, num, result);
+}
+
+static lk_obj_t *do_steps(lk_vm_t *vm, lk_lfunc_t *func, lk_obj_t *left, lk_obj_t *right) {
+    lk_instr_t *first = get_steps(func), *second = first != NULL ? first->next->next : NULL;
+    lk_obj_t *result = NULL, *owner;
+    num_t num;
+
+    // Something else can be called with the same name inside, since the caller already said that it's a plain value
+    if (first == NULL || !lk_sig_is_match(VEC_ATPTR(func->cf.sigs, 0), right) ||
+        !do_step(vm, first, left, right, &num, &result))
+        return NULL;
+
+    if (CHKOPT(second->opts, LK_INSTROHASMSGARGS)) {
+        // Only the numbers from <=> are compared to one
+        if (result != NULL)
+            return NULL;
+
+        lk_num_t between = {.o = LK_NUMBER(LK_INSTR(second->next->v)->v)->o, .data = num};
+
+        between.o.view = (num.type == NUM_TYPE_INT ? vm->t_int : vm->t_float)->o.view;
+
+        if (!do_step(vm, second, LK_OBJ(&between), LK_INSTR(second->next->v)->v, &num, &result))
+            return NULL;
+
+    } else {
+        struct lk_slot *slot = result != NULL ? lk_obj_find_cached(result, second->v, &second->cache, &owner) : NULL;
+        result = slot != NULL ? lk_obj_get_value_from_slot(result, slot) : NULL;
+    }
+
+    if ((result != vm->t_true && result != vm->t_false) ||
+        (func->cf.result != NULL && !lk_func_is_match(result, func->cf.result)))
+        return NULL;
+
+    return result;
+}
+
+// Most of what programs do is math and comparing plain values. This returns the same as calling the function, but
+// without making a scope for it. Returns NULL without having changed anything if that has to do it, also for every
+// error
+static lk_obj_t *
+do_basic(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_instr_t *next, lk_obj_t *left, lk_obj_t *right) {
+    lk_obj_t *func = get_basic(left, msg), *result = NULL;
+    num_t num;
+
+    // What comes next can change what this gives, and has to know where it's from
+    if (func == NULL || lk_scope_is_update(next))
+        return NULL;
+
+    if (LK_OBJ_ISLFUNC(func))
+        return do_steps(vm, LK_LFUNC(func), left, right);
+
+    if (!LK_OBJ_ISCFUNC(func) || !calc(vm, LK_CFUNC(func)->basic, left, right, &num, &result))
+        return NULL;
+
+    if (result == NULL)
+        result = LK_OBJ(lk_num_new(vm, num));
+
+    if (LK_CFUNC(func)->is_update && !update_quickly(self, msg, result))
+        return NULL;
+
+    if (LK_CFUNC(func)->basic == LK_BASIC_AT && left->o.view == vm->t_list->o.view)
+        self->last_read.update = NULL;
+
+    return result;
+}
+
+// Same for a message whose argument is right there in the code or in a variable
+static bool do_basic_at_once(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg) {
+    lk_instr_t *arg = get_only_arg(msg), *apply = msg->next;
+
+    if (arg == NULL || !VEC_ISINIT(&self->stack) || VEC_COUNT(&self->stack) == 0)
+        return false;
+
+    lk_obj_t *left = lk_scope_stack_peek(self), *right = arg->v;
+
+    if (!is_plain(vm, left))
+        return false;
+
+    if (arg->type == LK_INSTRTYPE_SCOPEMSG) {
+        lk_obj_t *owner;
+        struct lk_slot *slot = find_variable(self->scope, LK_STRING(arg->v), &arg->cache, &owner);
+
+        right = slot != NULL ? lk_obj_get_value_from_slot(LK_OBJ(self->scope), slot) : NULL;
+
+        if (right == NULL || !is_plain(vm, right))
+            return false;
+    }
+
+    lk_obj_t *result = do_basic(vm, self, msg, apply->next, left, right);
+
+    if (result == NULL)
+        return false;
+
+    // Where the call would have left it
+    vm->currinstr = arg;
+    self->current = apply;
+    self->next = apply->next;
+    lk_scope_stack_pop(self);
+    lk_scope_stack_push(self, result);
+    return true;
+}
+
+// Functions like if and while only call one of their arguments. This starts both calls at once, without looking for
+// what the code of the first one says. Returns NULL without having changed anything if it does something else
+static lk_scope_t *start_relay(lk_vm_t *vm,
+                               lk_scope_t *self,
+                               lk_scope_t *args,
+                               lk_obj_t *recv,
+                               lk_obj_t *slotv,
+                               lk_lfunc_t *func,
+                               lk_str_t *name,
+                               bool is_bare) {
+    if (!func->is_relay_known)
+        lk_lfunc_read_relay(func);
+
+    if (func->relay == LK_RELAY_NONE || func->cf.bound != NULL)
+        return NULL;
+
+    // Like if when it's false
+    if (func->relay == LK_RELAY_EMPTY) {
+        start_call(vm, self, args, recv, slotv, LK_FUNC(func), name, is_bare);
+        args->unbound = func;
+        return args;
+    }
+
+    lk_instr_t *apply = func->first->next, *retry = apply->next;
+    lk_obj_t *block = VEC_ATPTR(&args->stack, func->relay), *owner;
+    lk_func_t *found = NULL;
+
+    if (retry != NULL) {
+        struct lk_slot *slot = find_variable(func->scope, LK_STRING(retry->v), &retry->cache, &owner);
+
+        if (func->scope->world != NULL || self->current == NULL || slot == NULL ||
+            !lk_scope_is_retry(lk_obj_get_value_from_slot(owner, slot)))
+            return NULL;
+    }
+
+    if (LK_OBJ_ISCALLABLE(block)) {
+        lk_scope_t *call = lk_scope_new(vm);
+
+        found = lk_func_find_case(LK_FUNC(block), call);
+
+        if (found == NULL || !LK_OBJ_ISLFUNC(LK_OBJ(found))) {
+            vm->currscope = args;
+            return NULL;
+        }
+    }
+
+    start_call(vm, self, args, recv, slotv, LK_FUNC(func), name, is_bare);
+    args->unbound = func;
+    args->current = vm->currinstr = apply;
+    args->next = NULL;
+
+    // Once the block is done, whoever made the call starts over
+    if (retry != NULL) {
+        args->type = LK_SCOPETYPE_RETRY;
+        self->next = lk_scope_get_start(self);
+    }
+
+    if (found == NULL) {
+        lk_scope_stack_push(args, block);
+        return args;
+    }
+
+    lk_scope_t *call = args->child;
+
+    call->world = args->world;
+    call->self = args->self;
+    lk_func_bind_args(found, call, LK_OBJ(args));
+    return start_call(vm, args, call, LK_OBJ(args), block, found, LK_STRING(func->first->v), true);
+}
+
+// Finds the slot for the message, and calls or reads what's in it. The arguments are on the stack of args, which is
+// NULL if there are none, and msg is NULL if the arguments are for recv itself. Returns the scope that goes on
+static lk_scope_t *send_to(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_obj_t *recv, lk_instr_t *msg) {
+    lk_obj_t *r;
+    lk_str_t *msgn = msg != NULL ? LK_STRING(msg->v) : vm->str_at, *hook;
 
     if (msg != NULL && msg->type == LK_INSTRTYPE_SLOTMSG) {
         struct lk_slot *slot = lk_obj_find_slot(recv, LK_OBJ(msgn), false, NULL);
@@ -724,7 +1125,7 @@ static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
     bool is_bare = msg != NULL && msg->type == LK_INSTRTYPE_SCOPEMSG;
 
     // x = 1 and x : Number go to whoever wants to know about them instead
-    if (is_bare && args != NULL && (hook = get_hook(vm, msgn, args)) != NULL &&
+    if (is_bare && args != NULL && (hook = get_hook(vm, msg, args)) != NULL &&
         (r = lk_scope_find_hook(LK_SCOPE(recv), args, hook)) != NULL) {
         recv = r;
         msgn = hook;
@@ -735,6 +1136,56 @@ static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
         return call_value(vm, self, recv, args);
 
     bool is_get = msg != NULL && CHKOPT(msg->opts, LK_INSTROISGET);
+
+    if (args != NULL && !is_bare && msg != NULL && is_plain(vm, recv) && VEC_ISINIT(&args->stack) &&
+        VEC_COUNT(&args->stack) == 1 && !args->has_words) {
+        lk_obj_t *arg = lk_scope_stack_peek(args),
+                 *result = is_plain(vm, arg) ? do_basic(vm, self, msg, self->next, recv, arg) : NULL;
+
+        if (result != NULL) {
+            vm->currscope = self;
+            lk_scope_stack_push(self, result);
+            return self;
+        }
+    }
+
+    // Most of the time the first one that's found is it. Nothing changes if it isn't, and all of them get a turn below
+    if (msg != NULL && msgn == LK_STRING(msg->v)) {
+        struct lk_slot *slot = is_bare ? find_variable(LK_SCOPE(recv), msgn, &msg->cache, &r)
+                                       : lk_obj_find_cached(recv, LK_OBJ(msgn), &msg->cache, &r);
+        lk_obj_t *slotv = slot != NULL ? lk_obj_get_value_from_slot(recv, slot) : NULL;
+
+        if (slotv != NULL && LK_OBJ_ISCALLABLE(slotv) &&
+            (args != NULL || (!is_get && is_called_without_arguments(self, slot)))) {
+            if (args == NULL && LK_OBJ_ISCFUNC(slotv) && LK_CFUNC(slotv)->basic == LK_BASIC_SIZE &&
+                is_plain(vm, recv) && LK_FUNC(slotv)->cf.bound == NULL && !lk_scope_is_update(self->next)) {
+                lk_scope_stack_push(self, LK_OBJ(lk_num_new_from_int(vm, VEC_COUNT(VEC(recv)))));
+                return self;
+            }
+
+            if (args == NULL)
+                args = lk_scope_new(vm);
+
+            lk_func_t *func = lk_func_find_case(LK_FUNC(slotv), args);
+
+            if (func != NULL) {
+                lk_scope_t *next = LK_OBJ_ISLFUNC(LK_OBJ(func))
+                                       ? start_relay(vm, self, args, recv, slotv, LK_LFUNC(func), msgn, is_bare)
+                                       : NULL;
+
+                if (next != NULL)
+                    return next;
+
+                lk_func_bind_args(func, args, recv);
+                return start_call(vm, self, args, recv, slotv, func, msgn, is_bare);
+            }
+
+        } else if (slotv != NULL && is_bare && args == NULL) {
+            lk_scope_set_last_read(self, r, LK_OBJ(msgn), false);
+            lk_scope_stack_push(self, slotv);
+            return self;
+        }
+    }
 
     // Another turn looks for at of what was found, or for _forward if nothing was
     for (;;) {
@@ -774,13 +1225,7 @@ static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
                     vec_str_cmp_cstr(VEC(msgn), "init!") == 0)
                     break;
 
-                args->type = LK_SCOPETYPE_RETURN;
-                args->scope = args;
-                args->receiver = recv;
-                args->func = slotv;
-                args->is_bare = is_bare;
-                lk_scope_set_last_call(self, recv, msgn, args);
-                return call_func(vm, self, func, args);
+                return start_call(vm, self, args, recv, slotv, func, msgn, is_bare);
             }
 
             // x(1) is x.at(1) if x isn't a function
@@ -821,6 +1266,17 @@ static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
         msgn = vm->str_forward;
         is_get = false;
     }
+}
+
+// Same as send_to, for what's on the stack
+static lk_scope_t *send(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args) {
+    lk_obj_t *recv = lk_scope_stack_pop(self);
+
+    if (!LK_OBJ_ISINSTR(recv))
+        return send_to(vm, self, args, recv, NULL);
+
+    lk_instr_t *msg = LK_INSTR(recv);
+    return send_to(vm, self, args, lk_scope_stack_pop(self), msg);
 }
 
 // Returns the scope that goes on after an error, or NULL if nothing rescues it here
@@ -900,15 +1356,28 @@ static lk_scope_t *run_instr(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *instr) {
     case LK_INSTRTYPE_SELFMSG:
     case LK_INSTRTYPE_SCOPEMSG:
     case LK_INSTRTYPE_SLOTMSG:
-    case LK_INSTRTYPE_APPLYMSG:
+    case LK_INSTRTYPE_APPLYMSG: {
+        bool has_args = CHKOPT(instr->opts, LK_INSTROHASMSGARGS);
+        lk_obj_t *recv = NULL;
+
         if (instr->type == LK_INSTRTYPE_SELFMSG)
-            lk_scope_stack_push(self, self->self != NULL ? self->self : NIL);
+            recv = self->self != NULL ? self->self : NIL;
 
         else if (instr->type == LK_INSTRTYPE_SCOPEMSG)
-            lk_scope_stack_push(self, LK_OBJ(self->scope));
+            recv = LK_OBJ(self->scope);
+
+        else if (has_args && instr->type == LK_INSTRTYPE_APPLYMSG && do_basic_at_once(vm, self, instr))
+            return self;
+
+        if (!has_args)
+            return send_to(vm, self, NULL, recv != NULL ? recv : lk_scope_stack_pop(self), instr);
+
+        if (recv != NULL)
+            lk_scope_stack_push(self, recv);
 
         lk_scope_stack_push(self, LK_OBJ(instr));
-        return instr->opts & LK_INSTROHASMSGARGS ? self : send(vm, self, NULL);
+        return self;
+    }
 
     case LK_INSTRTYPE_APPLY:
     case LK_INSTRTYPE_LIST: {
@@ -931,9 +1400,8 @@ static lk_scope_t *run_instr(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *instr) {
 
     // Functions also need the scope that they're made in for closures to work
     case LK_INSTRTYPE_FUNC: {
-        lk_lfunc_t *clone = LK_LFUNC(lk_obj_clone(instr->v));
+        lk_lfunc_t *clone = lk_lfunc_new_from_code(LK_LFUNC(instr->v));
 
-        lk_lfunc_update_sig(clone);
         lk_obj_add_ref(LK_OBJ(clone), LK_OBJ(self->scope));
         clone->scope = self->scope;
         lk_obj_add_ref(LK_OBJ(clone), LK_OBJ(self->receiver));

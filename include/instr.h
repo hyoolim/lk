@@ -3,6 +3,15 @@
 #include "types.h"
 
 // type
+// Where a message was found the last time, which is the same for everything with the same view and type. Outdated when
+// behind lk_vm.lookup_version
+struct lk_cache {
+    lk_view_t *view;
+    lk_obj_t *type; // In the _type slot, or NULL without one
+    lk_obj_t *owner;
+    struct lk_slot *slot;
+    unsigned int version;
+};
 struct lk_instr {
     struct lk_common o;
     enum lk_instrtype_t {
@@ -29,6 +38,18 @@ struct lk_instr {
     lk_str_t *comment;
     lk_str_t *word; // In front of a block, like else in if (x) { ... } else { ... }. NULL for others
     uint8_t opts;
+    struct lk_cache cache; // Only for messages
+
+    // What the name of a message means to the interpreter, found out the first time that it runs
+    enum lk_namekind {
+        LK_NAMEKIND_UNKNOWN,
+        LK_NAMEKIND_OTHER,
+        LK_NAMEKIND_AT,
+        LK_NAMEKIND_ASSIGN, // =
+        LK_NAMEKIND_DEFINE, // : and :=
+        LK_NAMEKIND_ADD,    // +=
+        LK_NAMEKIND_UPDATE  // -= and the others like that
+    } name_kind;
 };
 
 // ext map
@@ -48,6 +69,12 @@ lk_instr_t *lk_instr_new_message(lk_parser_t *parser, lk_str_t *name);
 lk_instr_t *lk_instr_new_scope_message(lk_parser_t *parser, lk_str_t *name);
 
 // info
+enum lk_namekind lk_instr_read_name_kind(lk_instr_t *self);
+
+static inline enum lk_namekind lk_instr_get_name_kind(lk_instr_t *self) {
+    return self->name_kind != LK_NAMEKIND_UNKNOWN ? self->name_kind : lk_instr_read_name_kind(self);
+}
+
 void lk_instr_print(lk_instr_t *);
 lk_str_t *lk_instr_message(lk_obj_t *self);
 #endif

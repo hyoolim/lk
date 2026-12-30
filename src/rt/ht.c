@@ -29,6 +29,8 @@ static void ht_data_insert(struct ht_data *data, const void *key, uint32_t hash,
 
     int slot = (int)(hash & (uint32_t)(cap - 1));
 
+    data->filter |= ht_filter_bit(hash);
+
     for (;;) {
         ht_item_t *cur = HT_ITEM_AT(data, slot);
 
@@ -70,7 +72,7 @@ ht_t *ht_alloc(int value_length, ht_hash_func_t *hash_func, ht_cmp_func_t *cmp_f
     ht_t *self = mem_alloc(sizeof(ht_t));
     ht_init(self, value_length, hash_func, cmp_func);
     self->refc = 1;
-    self->is_frozen = false;
+    self->is_frozen = self->is_watched = false;
     return self;
 }
 
@@ -102,6 +104,7 @@ void ht_clear(ht_t *self) {
         return;
 
     data->length = 0;
+    data->filter = 0;
     memset(&data->items, 0x0, HT_ITEM_SIZE(data) * data->capacity);
 }
 
@@ -113,7 +116,7 @@ ht_item_t *ht_get(const ht_t *self, const void *key) {
     return self->data->length > 0 ? ht_get_hashed(self, key, self->data->hash_func(key)) : NULL;
 }
 
-ht_item_t *ht_get_hashed(const ht_t *self, const void *key, uint32_t hash) {
+ht_item_t *ht_find(const ht_t *self, const void *key, uint32_t hash) {
     struct ht_data *data = self->data;
     int cap = data->capacity;
     int slot = (int)(hash & (uint32_t)(cap - 1));
@@ -147,6 +150,18 @@ void *ht_set(ht_t *self, const void *key) {
     uint32_t hash = data->hash_func(key);
     int slot = (int)(hash & (uint32_t)(cap - 1));
     void *result = NULL;
+    ht_item_t *home = HT_ITEM_AT(data, slot);
+
+    data->filter |= ht_filter_bit(hash);
+
+    // Most tables are small, so there's nothing to move out of the way. What's empty is all zeros
+    if (home->key == NULL) {
+        home->key = key;
+        home->hash = hash;
+        data->length++;
+        return HT_ITEM_VALUEPTR(home);
+    }
+
     _Alignas(ht_item_t) char buf[item_size]; // item currently being placed
     _Alignas(ht_item_t) char tmp[item_size]; // swap buffer
     ht_item_t *to_place = (ht_item_t *)buf;

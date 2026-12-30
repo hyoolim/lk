@@ -17,6 +17,7 @@ struct ht_data {
     int capacity; // always a power of 2
     int value_length;
     int length;
+    uint64_t filter; // Has a bit for every key, so that most tables without a key say so at once
     ht_hash_func_t *hash_func;
     ht_cmp_func_t *cmp_func;
     ht_item_t items; // placeholder for the first item
@@ -25,7 +26,8 @@ struct ht_data {
 typedef struct ht {
     struct ht_data *data;
     int refc;
-    bool is_frozen; // Only a mark for the owners to check, since many can share a table
+    bool is_frozen;  // Only a mark for the owners to check, since many can share a table
+    bool is_watched; // Same
 } ht_t;
 
 // construction/destruction
@@ -39,9 +41,19 @@ ht_t *ht_retain(ht_t *self);
 void ht_clear(ht_t *self);
 int ht_length(ht_t *self);
 ht_item_t *ht_get(const ht_t *self, const void *key);
-ht_item_t *ht_get_hashed(const ht_t *self, const void *key, uint32_t hash); // For many tables with the same hash_func
+ht_item_t *ht_find(const ht_t *self, const void *key, uint32_t hash);
 void *ht_set(ht_t *self, const void *key);
 void ht_unset(ht_t *self, const void *key);
+
+// Keys with a hash that only differs in a few bits still get different ones. Tables use the low bits of the hash
+static inline uint64_t ht_filter_bit(uint32_t hash) {
+    return (uint64_t)1 << ((hash * 0x9e3779b1u) >> 26);
+}
+
+// For many tables with the same hash_func
+static inline ht_item_t *ht_get_hashed(const ht_t *self, const void *key, uint32_t hash) {
+    return self->data->filter & ht_filter_bit(hash) ? ht_find(self, key, hash) : NULL;
+}
 
 // default hash and keycmp
 int ht_keycmp(const void *self, const void *other);

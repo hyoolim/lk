@@ -91,5 +91,6 @@ void lk_list_lib_init(lk_vm_t *vm) {
 
     // info
     lk_obj_set_cfunc_creturn(list, "at", lk_list_at_num, num, NULL);
+    lk_func_set_basic(list, "at", LK_BASIC_AT, false);
     lk_obj_set_cfunc_lk(list, "*", lk_list_flatten, NULL);
 }

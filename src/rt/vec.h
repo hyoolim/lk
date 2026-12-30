@@ -102,8 +102,6 @@ vec_t *vec_ptr_alloc_with_capacity(int capacity);
 void vec_ptr_init(vec_t *self);
 
 void vec_ptr_insert(vec_t *self, int at, void *value);
-void *vec_ptr_pop(vec_t *self);
-void vec_ptr_push(vec_t *self, void *value);
 void *vec_ptr_remove(vec_t *self, int at);
 void vec_ptr_set(vec_t *self, int at, void *value);
 void *vec_ptr_shift(vec_t *self);
@@ -111,6 +109,32 @@ void vec_ptr_unshift(vec_t *self, void *value);
 
 void *vec_ptr_peek(vec_t *self);
 void *vec_ptr_get(const vec_t *self, int at);
+
+static inline void *vec_ptr_pop(vec_t *self) {
+    // Every call goes through here many times, so skip the general case when nothing shares the buffer
+    if (self->length > 0 && self->buf->ref_count == 1) {
+        self->length--;
+        self->buf->used--;
+        return ((void **)self->first)[self->length];
+    }
+
+    return vec_ptr_remove(self, self->length - 1);
+}
+
+static inline void vec_ptr_push(vec_t *self, void *value) {
+    struct vec_buf *buf = self->buf;
+    void **end = (void **)self->first + self->length;
+
+    // Same as in vec_ptr_pop
+    if (buf->ref_count == 1 && end < (void **)buf->items + buf->capacity) {
+        *end = value;
+        self->length++;
+        buf->used = (int)(end + 1 - (void **)buf->items);
+        return;
+    }
+
+    vec_ptr_set(self, self->length, value);
+}
 
 #pragma endregion
 #endif

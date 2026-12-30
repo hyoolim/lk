@@ -45,6 +45,29 @@ lk_str_t *lk_str_new_from_cstr(lk_vm_t *vm, const char *cstr) {
     return lk_str_new_from_data(vm, cstr, (int)strlen(cstr));
 }
 
+// Has it use the characters of another one that's equal, if there was one lately. Either can still change without the
+// other one noticing, like a copy
+lk_str_t *lk_str_share_name(lk_str_t *self) {
+    enum { LONGEST = 32 };
+
+    if (VEC_COUNT(VEC(self)) > LONGEST)
+        return self;
+
+    vec_t *name = &VM->names[lk_obj_hash_code(self) % LK_VM_NAMES];
+
+    if (!VEC_ISINIT(name)) {
+        vec_copy(name, VEC(self));
+
+    } else if (VEC_COUNT(name) == VEC_COUNT(VEC(self)) && vec_cmp(name, VEC(self)) == 0) {
+        vec_assign(VEC(self), name);
+
+    } else {
+        vec_assign(name, VEC(self));
+    }
+
+    return self;
+}
+
 // update
 void lk_str_set_at_char(lk_str_t *self, lk_num_t *at, lk_char_t *replacement) {
     lk_obj_check_change(LK_OBJ(self));
@@ -165,6 +188,7 @@ void lk_str_lib_init(lk_vm_t *vm) {
 
     // info
     lk_obj_set_cfunc_creturn(str, "at", lk_str_at, num, NULL);
+    lk_func_set_basic(str, "at", LK_BASIC_AT, false);
     lk_obj_set_cfunc_creturn(str, "find", lk_str_find_char_starting, ch, num, NULL);
     lk_obj_set_cfunc_creturn(str, "find", lk_str_find_charset_starting, charset, num, NULL);
     lk_obj_set_cfunc_creturn(str, "find", lk_str_find_str_starting, str, num, NULL);

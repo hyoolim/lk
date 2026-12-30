@@ -1,6 +1,9 @@
 #ifndef LK_SCOPE_H
 #define LK_SCOPE_H
+#include "instr.h"
+#include "obj.h"
 #include "types.h"
+#include "vm.h"
 
 // type
 struct lk_scope {
@@ -25,6 +28,8 @@ struct lk_scope {
     lk_instr_t *next;
     lk_instr_t *current;
     lk_obj_t *func;
+    // The function whose arguments aren't variables here yet, since nothing asked for them, or NULL
+    lk_lfunc_t *unbound;
     lk_obj_t *result; // What the function has to give, or NULL for anything
     struct {
         lk_obj_t *owner;    // Object with the slot, or a list or map
@@ -49,15 +54,57 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm);
 lk_scope_t *lk_scope_new_world(lk_vm_t *vm);
 
 // update
+void lk_scope_bind(lk_scope_t *self);
+bool lk_scope_is_retry(lk_obj_t *func);
+lk_instr_t *lk_scope_get_start(lk_scope_t *self);
 void lk_scope_finish(lk_scope_t *self);
-void lk_scope_stack_push(lk_scope_t *self, lk_obj_t *v);
-lk_obj_t *lk_scope_stack_pop(lk_scope_t *self);
-lk_obj_t *lk_scope_stack_peek(lk_scope_t *self);
 lk_obj_t *lk_scope_find_hook(lk_scope_t *self, lk_scope_t *args, lk_str_t *hook);
-void lk_scope_set_last_call(lk_scope_t *self, lk_obj_t *owner, lk_str_t *name, lk_scope_t *args);
-void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key, bool is_item);
+void lk_scope_keep_last_call(lk_scope_t *self, lk_obj_t *owner, lk_str_t *name, lk_scope_t *args);
 bool lk_scope_is_reserved(lk_str_t *name);
-bool lk_scope_is_update(lk_instr_t *instr);
 bool lk_scope_replace_last_read(lk_scope_t *self, lk_obj_t *new);
 lk_list_t *lk_scope_stack_to_list(lk_scope_t *self);
+
+// One of +=, -= and so on
+static inline bool lk_scope_is_update(lk_instr_t *instr) {
+    return instr != NULL && instr->type == LK_INSTRTYPE_APPLYMSG && lk_instr_get_name_kind(instr) >= LK_NAMEKIND_ADD;
+}
+
+static inline void lk_scope_set_last_call(lk_scope_t *self, lk_obj_t *owner, lk_str_t *name, lk_scope_t *args) {
+    if (lk_scope_is_update(self->next))
+        lk_scope_keep_last_call(self, owner, name, args);
+}
+
+static inline void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key, bool is_item) {
+    // Not using lk_obj_add_ref, since a scope that it touches is never recycled. The owner can only be
+    // a scope that's still running, or one that was pushed on the stack and so is already excluded
+    self->last_read.owner = owner;
+    self->last_read.key = key;
+    self->last_read.update = lk_scope_is_update(self->next) ? self->next : NULL;
+    self->last_read.is_call = false;
+    self->last_read.is_item = is_item;
+}
+
+static inline void lk_scope_stack_push(lk_scope_t *self, lk_obj_t *v) {
+    assert(v != NULL);
+
+    if (!VEC_ISINIT(&self->stack))
+        vec_ptr_init(&self->stack);
+
+    // Same as lk_obj_add_ref
+    v->o.mark.isref = true;
+    vec_ptr_push(&self->stack, v);
+}
+
+static inline lk_obj_t *lk_scope_stack_pop(lk_scope_t *self) {
+    assert(VEC_ISINIT(&self->stack));
+    assert(VEC_COUNT(&self->stack) > 0);
+    return vec_ptr_pop(&self->stack);
+}
+
+static inline lk_obj_t *lk_scope_stack_peek(lk_scope_t *self) {
+    if (!VEC_ISINIT(&self->stack) || VEC_COUNT(&self->stack) < 1)
+        return LK_VM(self)->t_nil;
+
+    return VEC_ATPTR(&self->stack, VEC_COUNT(&self->stack) - 1);
+}
 #endif

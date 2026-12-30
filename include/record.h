@@ -55,9 +55,9 @@ int lk_check_distance(lk_obj_t *check);
 lk_str_t *lk_check_describe(lk_obj_t *v);
 lk_str_t *lk_check_explain_result(lk_vm_t *vm, lk_str_t *name, lk_obj_t *check, lk_obj_t *v);
 lk_str_t *lk_check_explain(lk_vm_t *vm, lk_str_t *name, const char *of, lk_str_t *owner, lk_obj_t *check, lk_obj_t *v);
-#define LK_OBJ_ISRECORD(self) ((self)->o.view->free_func == LK_VM(self)->t_record->o.view->free_func)
+#define LK_OBJ_ISRECORD(self) (((self)->o.view->kinds & LK_VIEWKIND_RECORD) != 0)
 #define LK_OBJ_ISDECLARED(self) (LK_OBJ_ISRECORD(self) && LK_RECORD(self)->shape != NULL)
 #define LK_OBJ_ISINSTANCE(self) \
     (LK_OBJ_ISRECORD(self) && LK_RECORD(self)->shape == NULL && LK_OBJ(self) != LK_VM(self)->t_record)
-#define LK_OBJ_ISLIMIT(self) ((self)->o.view->mark_func == LK_VM(self)->t_limit->o.view->mark_func)
+#define LK_OBJ_ISLIMIT(self) (((self)->o.view->kinds & LK_VIEWKIND_LIMIT) != 0)
 #endif

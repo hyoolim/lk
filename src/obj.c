@@ -30,25 +30,7 @@ static bool lacks_data_of(lk_obj_t *self, lk_obj_t *type) {
 }
 
 // ext map - funcs
-static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *local);
-
-static void Ddefine_obj_str_obj(lk_obj_t *self, lk_scope_t *local) {
-    local->argc++;
-    vec_ptr_push(&local->stack, NIL);
-    GOTO(Ddefine_and_assignB_obj_str_obj_obj);
-}
-
-static void Ddefine_and_assignB_obj_str_obj(lk_obj_t *self, lk_scope_t *local) {
-    local->argc++;
-    vec_ptr_insert(&local->stack, 1, VM->t_obj);
-    GOTO(Ddefine_and_assignB_obj_str_obj_obj);
-}
-
-static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *local) {
-    lk_obj_t *k = ARG(0);
-    lk_obj_t *v = ARG(2);
-    struct lk_slot *slot;
-
+static lk_obj_t *define(lk_obj_t *self, lk_scope_t *local, lk_obj_t *k, lk_obj_t *check, lk_obj_t *v) {
     if (LK_OBJ_ISSCOPE(self) && lk_scope_is_reserved(LK_STRING(k)))
         lk_vm_raise_cstr(VM, "Cannot define %s, which is reserved", k);
 
@@ -64,7 +46,8 @@ static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *loca
             v = given;
     }
 
-    slot = lk_obj_setslot(self, k, ARG(1), v);
+    struct lk_slot *slot = lk_obj_setslot(self, k, check, v);
+
     v = lk_obj_get_value_from_slot(self, slot);
 
     if (LK_OBJ_ISFUNC(v)) {
@@ -74,7 +57,20 @@ static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *loca
         if (!lk_obj_is_frozen(v))
             LK_FUNC(v)->cf.doc = local->caller->current->prev->comment;
     }
-    RETURN(v);
+
+    return v;
+}
+
+static void Ddefine_obj_str_obj(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(define(self, local, ARG(0), ARG(1), NIL));
+}
+
+static void Ddefine_and_assignB_obj_str_obj(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(define(self, local, ARG(0), VM->t_obj, ARG(1)));
+}
+
+static void Ddefine_and_assignB_obj_str_obj_obj(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(define(self, local, ARG(0), ARG(1), ARG(2)));
 }
 
 // x : Integer = Nil
@@ -347,6 +343,10 @@ lk_obj_t *lk_obj_alloc(lk_obj_t *parent) {
 }
 
 lk_obj_t *lk_obj_clone(lk_obj_t *self) {
+    // Most values are just their data
+    if (self->o.slots == NULL && !LK_OBJ_OWNSVIEW(self))
+        return alloc_from(self->o.view->type, self);
+
     lk_obj_t *view_type = self->o.view->type;
     lk_obj_t *type = LK_OBJ_ISSCOPE(self) ? NULL : get_type_slot(self);
     lk_obj_t *result = alloc_from(LK_OBJ_OWNSVIEW(self) ? lk_obj_parent(self) : view_type, self);
@@ -357,8 +357,18 @@ lk_obj_t *lk_obj_clone(lk_obj_t *self) {
     return result;
 }
 
+// Has to come before anything that changes where lookups end
+static void check_watched(lk_obj_t *self) {
+    if (self->o.mark.is_watched || (self->o.slots != NULL && self->o.slots->is_watched))
+        VM->lookup_version++;
+}
+
 void lk_obj_just_free(lk_obj_t *self) {
     lk_view_t *tag = self->o.view;
+
+    // Something else could be made in the same place
+    if (self->o.mark.is_watched)
+        VM->lookup_version++;
 
     if (tag->free_func != NULL)
         tag->free_func(self);
@@ -388,6 +398,8 @@ void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from) {
 
     if (from->o.slots == NULL || from->o.slots == self->o.slots)
         return;
+
+    check_watched(self);
 
     if (self->o.slots == NULL)
         self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
@@ -460,6 +472,7 @@ void lk_obj_extend(lk_obj_t *self, lk_obj_t *parent) {
     self->o.view->parent = LK_OBJ((ptrdiff_t)parents | 1); // Lowest bit = multi-parent flag; requires 2-byte alignment
     vec_ptr_unshift(parents, parent);
     VM->parents_version++;
+    VM->lookup_version++;
 
     if (!lk_obj_calc_ancestors(self)) {
         self->o.view = old_view;
@@ -482,6 +495,8 @@ struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_
 
     if (slot == NULL) {
         uint32_t first = vec_str_get(VEC(k), 0);
+
+        check_watched(self);
 
         if (self->o.slots == NULL) {
             self->o.slots = ht_alloc(sizeof(struct lk_slot), lk_obj_hash_code, lk_obj_key_cmp);
@@ -509,7 +524,8 @@ struct lk_slot *lk_obj_setslot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_
 
 struct lk_slot *lk_obj_set_slot_by_cstr(lk_obj_t *self, const char *k, lk_obj_t *check, lk_obj_t *v) {
     lk_vm_t *vm = LK_VM(self);
-    return lk_obj_setslot(self, LK_OBJ(lk_str_new_from_cstr(vm, k)), check != NULL ? check : vm->t_obj, v);
+    return lk_obj_setslot(
+        self, LK_OBJ(lk_str_share_name(lk_str_new_from_cstr(vm, k))), check != NULL ? check : vm->t_obj, v);
 }
 
 lk_obj_t *lk_obj_get_value_by_cstr(lk_obj_t *self, const char *k) {
@@ -527,6 +543,10 @@ void lk_obj_set_value_on_slot(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v)
     // A variable is Nil until it gets a value, but every field of a record has one
     if ((v == vm->t_nil && !LK_OBJ_ISINSTANCE(self)) || lk_check_fits(v, slot->check)) {
         lk_obj_add_ref(self, v);
+
+        // Other values are read every time, but this one says where to look next
+        if (self->o.slots != NULL && self->o.slots->is_watched && slot == lk_obj_getslot(self, LK_OBJ(vm->str_lktype)))
+            vm->lookup_version++;
 
         if (LK_SLOT_GETTYPE(slot) == LK_SLOTTYPE_CFIELDLKOBJ) {
             if (v == vm->t_nil)
@@ -687,7 +707,7 @@ startover:
 
 static lk_cfunc_t *lk_obj_setcfunc(lk_obj_t *self, const char *name, lk_cfunc_lk_t *cfunc, va_list *args) {
     lk_vm_t *vm = LK_VM(self);
-    lk_str_t *nameobj = lk_str_new_from_cstr(vm, name);
+    lk_str_t *nameobj = lk_str_share_name(lk_str_new_from_cstr(vm, name));
     lk_cfunc_t *cfuncobj = lk_cfunc_new(vm, cfunc, 0, 0);
 
     if (has_data(self))
@@ -874,6 +894,90 @@ struct lk_slot *lk_obj_getslot(lk_obj_t *self, lk_obj_t *k) {
     return LK_SLOT(HT_ITEM_VALUEPTR(item));
 }
 
+static void watch(lk_obj_t *self) {
+    self->o.mark.is_watched = true;
+
+    if (self->o.slots != NULL)
+        self->o.slots->is_watched = true;
+}
+
+// Also goes past where something was found, since that decides what the parents of a type are
+static void watch_all(lk_obj_t *self) {
+    struct lk_lookup lookup;
+
+    lk_lookup_init(&lookup, self, true, false);
+
+    for (lk_obj_t *i = self; i != NULL; i = lk_lookup_next(&lookup)) {
+        // Others with the same view only have the rest in common
+        if (i != self || LK_OBJ_OWNSVIEW(self))
+            watch(i);
+    }
+
+    watch(LK_OBJ(self->o.view));
+}
+
+// Same as lk_obj_find_slot without climbing, but remembers where it was found
+struct lk_slot *lk_obj_find_cached(lk_obj_t *self, lk_obj_t *k, struct lk_cache *cache, lk_obj_t **owner) {
+    lk_vm_t *vm = VM;
+    lk_obj_t *type = NULL;
+
+    // What it has itself is different for each
+    if (self->o.slots != NULL) {
+        struct lk_slot *slot = lk_obj_getslot(self, k);
+
+        if (slot != NULL) {
+            *owner = self;
+            return slot;
+        }
+
+        if (!LK_OBJ_OWNSVIEW(self) && !LK_OBJ_ISSCOPE(self))
+            type = get_type_slot(self);
+    }
+
+    if (cache->version == vm->lookup_version && cache->view == self->o.view && cache->type == type) {
+        *owner = cache->owner;
+        return cache->slot;
+    }
+
+    struct lk_lookup lookup;
+    struct lk_slot *slot = NULL;
+    lk_obj_t *at;
+
+    lk_lookup_init(&lookup, self, true, false);
+
+    while (slot == NULL && (at = lk_lookup_next(&lookup)) != NULL)
+        slot = lk_obj_getslot(at, k);
+
+    if (slot == NULL)
+        return NULL;
+
+    *owner = at;
+    watch_all(self);
+
+    // The view can be a new one by now, if the parents weren't in order yet
+    *cache = (struct lk_cache){self->o.view, type, at, slot, vm->lookup_version};
+    return slot;
+}
+
+// Same as lk_obj_isa for something other than the type itself
+bool lk_obj_isa_cached(lk_obj_t *self, lk_obj_t *t, struct lk_typecache *cache) {
+    lk_obj_t *type =
+        self->o.slots != NULL && !LK_OBJ_OWNSVIEW(self) && !LK_OBJ_ISSCOPE(self) ? get_type_slot(self) : NULL;
+
+    if (cache->version == VM->lookup_version && cache->view == self->o.view && cache->type == type)
+        return cache->is_type;
+
+    bool is_type = lk_obj_isa(self, t) != 0;
+
+    watch_all(self);
+
+    // The types can be the same while what was asked for is one of the things that share the view
+    if (!LK_OBJ_OWNSVIEW(self))
+        *cache = (struct lk_typecache){self->o.view, type, VM->lookup_version, is_type};
+
+    return is_type;
+}
+
 struct lk_slot *lk_obj_get_slot_from_any(lk_obj_t *self, lk_obj_t *k) {
     return lk_obj_find_slot(self, k, true, NULL);
 }
@@ -912,7 +1016,8 @@ uint32_t lk_obj_hash_code(const void *k) {
 }
 
 int lk_obj_key_cmp(const void *self, const void *other) {
-    if (self == other)
+    if (VEC(self)->first == VEC(other)->first && VEC_COUNT(VEC(self)) == VEC_COUNT(VEC(other)))
         return 0;
+
     return !VEC_EQ(VEC(self), VEC(other));
 }

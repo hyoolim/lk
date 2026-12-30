@@ -26,6 +26,7 @@ static LK_OBJ_DEFMARKFUNC(mark_scope) {
     mark(LK_OBJ(SCOPE->next));
     mark(LK_OBJ(SCOPE->current));
     mark(LK_OBJ(SCOPE->func));
+    mark(LK_OBJ(SCOPE->unbound));
     mark(SCOPE->result);
     mark(SCOPE->last_read.owner);
     mark(SCOPE->last_read.key);
@@ -40,6 +41,7 @@ static void free_scope(lk_obj_t *self) {
 
 void lk_scope_type_init(lk_vm_t *vm) {
     vm->t_scope = lk_obj_alloc_type(vm->t_obj, sizeof(lk_scope_t));
+    vm->t_scope->o.view->kinds |= LK_VIEWKIND_SCOPE;
     lk_obj_set_mark_func(vm->t_scope, mark_scope);
     lk_obj_set_free_func(vm->t_scope, free_scope);
 }
@@ -150,18 +152,49 @@ static void retry_scope(lk_obj_t *self, lk_scope_t *local) {
     if (SCOPE->world != NULL && SCOPE->world != caller->world)
         lk_vm_raise_cstr(VM, "Cannot retry something outside of this world");
 
-    lk_instr_t *i = caller->current;
+    // Its code is going to use them this time
+    lk_scope_bind(caller);
 
     SCOPE->next = NULL;
     SCOPE->returnto = caller;
-    while (i->prev != NULL && !(i->prev->opts & LK_INSTROEND))
-        i = i->prev;
-    caller->next = i;
+    caller->next = lk_scope_get_start(caller);
 
     // The caller gets its value from the last try, and keeping one for each would fill up its stack
     SCOPE->type = LK_SCOPETYPE_RETRY;
     drop_unfinished(SCOPE, local);
     DONE;
+}
+
+// For a call that skipped it, see start_relay
+void lk_scope_bind(lk_scope_t *self) {
+    lk_lfunc_t *func = self->unbound;
+
+    if (func == NULL)
+        return;
+
+    vec_t args;
+
+    // What the code gave so far can be on top of them
+    self->unbound = NULL;
+    vec_copy(&args, &self->stack);
+    vec_limit(&self->stack, self->argc);
+    lk_func_bind_args(LK_FUNC(func), self, self->receiver);
+    vec_assign(&self->stack, &args);
+    vec_fin(&args);
+}
+
+bool lk_scope_is_retry(lk_obj_t *func) {
+    return LK_OBJ_ISCFUNC(func) && LK_CFUNC(func)->cfunc.lk == retry_scope && LK_FUNC(func)->cf.bound == NULL;
+}
+
+// Where the statement starts that's running
+lk_instr_t *lk_scope_get_start(lk_scope_t *self) {
+    lk_instr_t *i = self->current;
+
+    while (i->prev != NULL && !(i->prev->opts & LK_INSTROEND))
+        i = i->prev;
+
+    return i;
 }
 
 static void return_scope(lk_obj_t *self, lk_scope_t *local) {
@@ -375,6 +408,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     self->world = parent->world;
     self->receiver = LK_OBJ(self);
     self->has_words = false;
+    self->unbound = NULL;
     self->result = NULL;
     self->self = parent != NULL ? parent->self : NULL;
     self->caller = self->returnto = parent;
@@ -403,30 +437,6 @@ void lk_scope_finish(lk_scope_t *self) {
         vec_clear(&self->stack);
 }
 
-void lk_scope_stack_push(lk_scope_t *self, lk_obj_t *v) {
-    assert(v != NULL);
-    if (!VEC_ISINIT(&self->stack))
-        vec_ptr_init(&self->stack);
-    vec_ptr_push(&self->stack, lk_obj_add_ref(LK_OBJ(self), v));
-}
-
-// update
-lk_obj_t *lk_scope_stack_pop(lk_scope_t *self) {
-    assert(VEC_ISINIT(&self->stack));
-    assert(VEC_COUNT(&self->stack) > 0);
-    return vec_ptr_pop(&self->stack);
-}
-
-lk_obj_t *lk_scope_stack_peek(lk_scope_t *self) {
-    lk_vm_t *vm = LK_VM(self);
-
-    if (!VEC_ISINIT(&self->stack))
-        return vm->t_nil;
-    if (VEC_COUNT(&self->stack) < 1)
-        return vm->t_nil;
-    return vec_ptr_peek(&self->stack);
-}
-
 // A scope with _on_assign gets the name and the value when one of its variables is assigned by name alone, and
 // for names that aren't defined anywhere. Returns NULL if there's none for this name.
 // The same goes for _on_define and x : Number, but for every name
@@ -451,36 +461,9 @@ lk_obj_t *lk_scope_find_hook(lk_scope_t *self, lk_scope_t *args, lk_str_t *hook)
     return owner;
 }
 
-void lk_scope_set_last_read(lk_scope_t *self, lk_obj_t *owner, lk_obj_t *key, bool is_item) {
-    // Not using lk_obj_add_ref, since a scope that it touches is never recycled. The owner can only be
-    // a scope that's still running, or one that was pushed on the stack and so is already excluded
-    self->last_read.owner = owner;
-    self->last_read.key = key;
-    self->last_read.update = lk_scope_is_update(self->next) ? self->next : NULL;
-    self->last_read.is_call = false;
-    self->last_read.is_item = is_item;
-}
-
-// One of +=, -= and so on, but not one that compares
-bool lk_scope_is_update(lk_instr_t *instr) {
-    if (instr == NULL || instr->type != LK_INSTRTYPE_APPLYMSG)
-        return false;
-
-    int length = VEC_COUNT(VEC(instr->v));
-
-    if (length < 2 || vec_str_get(VEC(instr->v), length - 1) != '=')
-        return false;
-
-    uint32_t first = vec_str_get(VEC(instr->v), 0);
-    return first != '=' && first != '!' && first != '<' && first != '>';
-}
-
 // For p(0) += 1, when at of p isn't the one of a list or a map. The arguments are kept to call set! with them
 // The name is NULL if a function was called that didn't come from a slot
-void lk_scope_set_last_call(lk_scope_t *self, lk_obj_t *owner, lk_str_t *name, lk_scope_t *args) {
-    if (!lk_scope_is_update(self->next))
-        return;
-
+void lk_scope_keep_last_call(lk_scope_t *self, lk_obj_t *owner, lk_str_t *name, lk_scope_t *args) {
     if (name == NULL || !VEC_ISINIT(&args->stack) || VEC_COUNT(&args->stack) == 0 ||
         vec_str_cmp_cstr(VEC(name), "at") != 0) {
         // Not the one from the last time that this ran
@@ -501,7 +484,8 @@ void lk_scope_set_last_call(lk_scope_t *self, lk_obj_t *owner, lk_str_t *name, l
 }
 
 bool lk_scope_is_reserved(lk_str_t *name) {
-    return vec_str_cmp_cstr(VEC(name), "SCOPE") == 0 || vec_str_cmp_cstr(VEC(name), "SELF") == 0;
+    return vec_str_get(VEC(name), 0) == 'S' &&
+           (vec_str_cmp_cstr(VEC(name), "SCOPE") == 0 || vec_str_cmp_cstr(VEC(name), "SELF") == 0);
 }
 
 // For the value that += read. Returns false if that didn't come straight from a slot, list or map, like in 1 += 2

@@ -47,9 +47,10 @@ struct lk_common {
     lk_view_t *view;
     struct {
         bool is_marked;
-        bool isref;     // A scope that something keeps, so the next call can't use it again
-        bool is_frozen; // Not about marking, but takes no extra space here
-        uint32_t id;    // Same, set once something asks for it
+        bool isref;      // A scope that something keeps, so the next call can't use it again
+        bool is_frozen;  // Not about marking, but takes no extra space here
+        bool is_watched; // Same, for what a lookup went through that code remembers, see lk_obj_find_cached
+        uint32_t id;     // Same, set once something asks for it
     } mark;
 };
 
@@ -77,6 +78,7 @@ typedef void lk_cfuncfunc_t(lk_obj_t *self, lk_scope_t *local);
 #define LK_FUNC(obj) ((lk_func_t *)(obj))
 #define LK_FUNCOASSIGNED (1 << 1)
 #define LK_FUNCOCHECKED (1 << 2)
+#define LK_FUNCOREADY (1 << 3) // Copies have the same arguments, so nothing has to be read again
 #define LK_CFUNC(obj) ((lk_cfunc_t *)(obj))
 #define LK_GFUNC(obj) ((lk_gfunc_t *)(obj))
 #define LK_LFUNC(obj) ((lk_lfunc_t *)(obj))

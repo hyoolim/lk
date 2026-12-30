@@ -3,6 +3,15 @@
 #include "types.h"
 
 // type
+struct lk_cache;
+
+// Whether something with this view and type is what an argument has to be, like lk_cache
+struct lk_typecache {
+    lk_view_t *view;
+    lk_obj_t *type;
+    unsigned int version;
+    bool is_type;
+};
 struct lk_obj {
     struct lk_common o;
 };
@@ -71,7 +80,9 @@ void lk_lookup_init(struct lk_lookup *self, lk_obj_t *start, bool is_view_first,
 lk_obj_t *lk_lookup_next(struct lk_lookup *self);
 lk_obj_t *lk_obj_parent(lk_obj_t *self);
 int lk_obj_isa(lk_obj_t *self, lk_obj_t *t);
+bool lk_obj_isa_cached(lk_obj_t *self, lk_obj_t *t, struct lk_typecache *cache);
 struct lk_slot *lk_obj_getslot(lk_obj_t *self, lk_obj_t *k);
+struct lk_slot *lk_obj_find_cached(lk_obj_t *self, lk_obj_t *k, struct lk_cache *cache, lk_obj_t **owner);
 struct lk_slot *lk_obj_get_slot_from_any(lk_obj_t *self, lk_obj_t *k);
 struct lk_slot *lk_obj_find_slot(lk_obj_t *self, lk_obj_t *k, bool is_climbing, lk_obj_t **owner);
 lk_obj_t *lk_obj_get_value_from_slot(lk_obj_t *self, struct lk_slot *slot);
@@ -82,12 +93,11 @@ int lk_obj_key_cmp(const void *self, const void *other);
 #define LK_OBJ_OWNSVIEW(self) ((self)->o.view->type == LK_OBJ(self))
 #define LK_OBJ_HASPARENTS(self) ((ptrdiff_t)((self)->o.view->parent) & 1)
 #define LK_OBJ_PARENTS(self) ((vec_t *)((ptrdiff_t)((self)->o.view->parent) & ~1))
-#define LK_OBJ_ISCFUNC(self) ((self)->o.view->alloc_func == LK_VM(self)->t_cfunc->o.view->alloc_func)
-#define LK_OBJ_ISSCOPE(self) ((self)->o.view->free_func == LK_VM(self)->t_scope->o.view->free_func)
-#define LK_OBJ_ISGFUNC(self) ((self)->o.view->free_func == LK_VM(self)->t_gfunc->o.view->free_func)
-#define LK_OBJ_ISFUNC(self) \
-    ((self)->o.view->free_func == LK_VM(self)->t_func->o.view->free_func || LK_OBJ_ISGFUNC(self))
-#define LK_OBJ_ISLFUNC(self) ((self)->o.view->mark_func == LK_VM(self)->t_lfunc->o.view->mark_func)
+#define LK_OBJ_ISCFUNC(self) (((self)->o.view->kinds & LK_VIEWKIND_CFUNC) != 0)
+#define LK_OBJ_ISSCOPE(self) (((self)->o.view->kinds & LK_VIEWKIND_SCOPE) != 0)
+#define LK_OBJ_ISGFUNC(self) (((self)->o.view->kinds & LK_VIEWKIND_GFUNC) != 0)
+#define LK_OBJ_ISFUNC(self) (((self)->o.view->kinds & LK_VIEWKIND_FUNC) != 0)
+#define LK_OBJ_ISLFUNC(self) (((self)->o.view->kinds & LK_VIEWKIND_LFUNC) != 0)
 #define LK_OBJ_ISCALLABLE(self) (LK_OBJ_ISFUNC(self) && (self)->o.view->type != (lk_obj_t *)(self))
-#define LK_OBJ_ISINSTR(self) ((self)->o.view->mark_func == LK_VM(self)->t_instr->o.view->mark_func)
+#define LK_OBJ_ISINSTR(self) (((self)->o.view->kinds & LK_VIEWKIND_INSTR) != 0)
 #endif

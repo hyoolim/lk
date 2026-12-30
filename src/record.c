@@ -72,11 +72,13 @@ static LK_OBJ_DEFMARKFUNC(mark_limit) {
 
 void lk_record_type_init(lk_vm_t *vm) {
     vm->t_record = lk_obj_alloc_type(vm->t_obj, sizeof(lk_record_t));
+    vm->t_record->o.view->kinds |= LK_VIEWKIND_RECORD;
     lk_obj_set_alloc_func(vm->t_record, alloc_record);
     lk_obj_set_mark_func(vm->t_record, mark_record);
     lk_obj_set_free_func(vm->t_record, free_record);
 
     vm->t_limit = lk_obj_alloc_type(vm->t_obj, sizeof(lk_limit_t));
+    vm->t_limit->o.view->kinds |= LK_VIEWKIND_LIMIT;
     lk_obj_set_alloc_func(vm->t_limit, alloc_limit);
     lk_obj_set_mark_func(vm->t_limit, mark_limit);
 }
@@ -929,6 +931,7 @@ static void become_record_obj(lk_obj_t *self, lk_scope_t *local) {
 
     check_instance(self);
     check_instance(other);
+    VM->lookup_version++;
     self->o.view = other->o.view;
     self->o.slots = other->o.slots;
     other->o.view = view;

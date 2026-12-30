@@ -5,6 +5,8 @@
 #include "types.h"
 #include <setjmp.h>
 
+enum { LK_VM_NAMES = 1024 };
+
 // actual def - add header to above #include's on lk_vm_t change
 struct lk_vm {
     struct lk_rsrcchain {
@@ -31,6 +33,7 @@ struct lk_vm {
     bool is_types_frozen;
     uint32_t last_id;             // Of the objects that were asked for one
     unsigned int parents_version; // Goes up whenever any object gets a new parent
+    unsigned int lookup_version;  // Goes up whenever something changes that a remembered lookup went through
 
     // freq used primitive types
     lk_obj_t *t_nil, *t_bool, *t_true, *t_false;              // bool
@@ -69,6 +72,10 @@ struct lk_vm {
     lk_str_t *str_at;
     lk_str_t *str_filesep;
     lk_str_t *str_lktype;
+
+    // Names that were used lately, by their hash. The same name in many places shares its characters, and comparing
+    // those is quick
+    vec_t names[LK_VM_NAMES];
 
     // statistics
     struct {

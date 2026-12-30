@@ -17,8 +17,13 @@ void lk_num_type_init(lk_vm_t *vm) {
 
 // new
 lk_num_t *lk_num_new(lk_vm_t *vm, num_t num) {
-    lk_num_t *self = LK_NUMBER(lk_obj_alloc(num.type == NUM_TYPE_INT ? vm->t_int : vm->t_float));
+    // Same as lk_obj_alloc, but these are made all the time
+    lk_num_t *self = mem_alloc(sizeof(lk_num_t));
+
+    self->o.vm = vm;
+    self->o.view = (num.type == NUM_TYPE_INT ? vm->t_int : vm->t_float)->o.view;
     self->data = num;
+    lk_gc_add(vm->gc, LK_OBJ(self));
     return self;
 }
 
@@ -316,6 +321,24 @@ void lk_num_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(num, "-=", subtractB_num_num, num, NULL);
     lk_obj_set_cfunc_lk(num, "toString", to_str_num, NULL);
     lk_obj_set_cfunc_lk(num, "toString", to_str_num_num_num, num, num, NULL);
+
+    // What the interpreter can do by itself
+    lk_func_set_basic(num, "+", LK_BASIC_ADD, false);
+    lk_func_set_basic(num, "+=", LK_BASIC_ADD, true);
+    lk_func_set_basic(num, "-", LK_BASIC_SUBTRACT, false);
+    lk_func_set_basic(num, "-=", LK_BASIC_SUBTRACT, true);
+    lk_func_set_basic(num, "*", LK_BASIC_MULTIPLY, false);
+    lk_func_set_basic(num, "*=", LK_BASIC_MULTIPLY, true);
+    lk_func_set_basic(num, "/", LK_BASIC_DIVIDE, false);
+    lk_func_set_basic(num, "/=", LK_BASIC_DIVIDE, true);
+    lk_func_set_basic(num, "//", LK_BASIC_FLOOR_DIVIDE, false);
+    lk_func_set_basic(num, "//=", LK_BASIC_FLOOR_DIVIDE, true);
+    lk_func_set_basic(num, "%", LK_BASIC_MOD, false);
+    lk_func_set_basic(num, "%=", LK_BASIC_MOD, true);
+    lk_func_set_basic(num, "==", LK_BASIC_EQ, false);
+    lk_func_set_basic(num, "<", LK_BASIC_LT, false);
+    lk_func_set_basic(num, ">", LK_BASIC_GT, false);
+    lk_func_set_basic(num, "<=>", LK_BASIC_CMP, false);
 
     // What they give
     lk_obj_set_cfunc_result(num, vm->t_bool, "==", ">", "<", "finite?", "inf?", "integer?", NULL);

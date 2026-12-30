@@ -142,9 +142,12 @@ void lk_seq_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(gl, "at", at_gl_vec, vec, NULL);
     lk_obj_set_cfunc_lk(gl, "clear!", clearB_gl, NULL);
     lk_obj_set_cfunc_lk(gl, "<=>", cmp_gl_gl, gl, NULL);
+    lk_func_set_basic(gl, "<=>", LK_BASIC_CMP, false);
     lk_obj_set_cfunc_lk(gl, "++=", concatB_gl_gl, gl, NULL);
     lk_obj_set_cfunc_lk(gl, "size", size_gl, NULL);
+    lk_func_set_basic(gl, "size", LK_BASIC_SIZE, false);
     lk_obj_set_cfunc_lk(gl, "==", eq_gl_gl, gl, NULL);
+    lk_func_set_basic(gl, "==", LK_BASIC_EQ, false);
     lk_obj_set_cfunc_lk(gl, "limit!", limitB_gl_num, num, NULL);
     lk_obj_set_cfunc_lk(gl, "offset!", offsetB_gl_num, num, NULL);
     lk_obj_set_cfunc_lk(gl, "rest!", restB_gl, NULL);

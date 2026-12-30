@@ -40,6 +40,8 @@ static void alloc_cf(lk_obj_t *self, lk_obj_t *parent) {
     alloc_f(self, parent);
     LK_CFUNC(self)->cc = LK_CFUNC(parent)->cc;
     LK_CFUNC(self)->native = LK_CFUNC(parent)->native;
+    LK_CFUNC(self)->basic = LK_CFUNC(parent)->basic;
+    LK_CFUNC(self)->is_update = LK_CFUNC(parent)->is_update;
     LK_CFUNC(self)->cfunc = LK_CFUNC(parent)->cfunc;
 }
 
@@ -64,6 +66,9 @@ static void alloc_lf(lk_obj_t *self, lk_obj_t *parent) {
     alloc_f(self, parent);
     LK_LFUNC(self)->scope = LK_LFUNC(parent)->scope;
     LK_LFUNC(self)->first = LK_LFUNC(parent)->first;
+    LK_LFUNC(self)->relay = LK_LFUNC(parent)->relay;
+    LK_LFUNC(self)->is_retrying = LK_LFUNC(parent)->is_retrying;
+    LK_LFUNC(self)->is_relay_known = LK_LFUNC(parent)->is_relay_known;
 }
 
 static LK_OBJ_DEFMARKFUNC(mark_lf) {
@@ -91,16 +96,19 @@ static LK_OBJ_DEFMARKFUNC(mark_sig) {
 void lk_func_type_init(lk_vm_t *vm) {
     //
     vm->t_func = lk_obj_alloc_type(vm->t_obj, sizeof(lk_func_t));
+    vm->t_func->o.view->kinds |= LK_VIEWKIND_FUNC;
     lk_obj_set_alloc_func(vm->t_func, alloc_f);
     lk_obj_set_mark_func(vm->t_func, mark_f);
     lk_obj_set_free_func(vm->t_func, free_f);
 
     //
     vm->t_cfunc = lk_obj_alloc_type(vm->t_func, sizeof(lk_cfunc_t));
+    vm->t_cfunc->o.view->kinds |= LK_VIEWKIND_CFUNC;
     lk_obj_set_alloc_func(vm->t_cfunc, alloc_cf);
 
     //
     vm->t_gfunc = lk_obj_alloc_type(vm->t_func, sizeof(lk_gfunc_t));
+    vm->t_gfunc->o.view->kinds |= LK_VIEWKIND_GFUNC;
     LK_GFUNC(vm->t_gfunc)->funcs = vec_alloc(sizeof(lk_func_t *), 4);
     lk_obj_set_alloc_func(vm->t_gfunc, alloc_gf);
     lk_obj_set_mark_func(vm->t_gfunc, mark_gf);
@@ -108,6 +116,7 @@ void lk_func_type_init(lk_vm_t *vm) {
 
     //
     vm->t_lfunc = lk_obj_alloc_type(vm->t_func, sizeof(lk_lfunc_t));
+    vm->t_lfunc->o.view->kinds |= LK_VIEWKIND_LFUNC;
     lk_obj_set_alloc_func(vm->t_lfunc, alloc_lf);
     lk_obj_set_mark_func(vm->t_lfunc, mark_lf);
 
@@ -435,7 +444,12 @@ static bool has_right_size(lk_sig_t *self, vec_t *items) {
 }
 
 bool lk_sig_is_match(lk_sig_t *self, lk_obj_t *arg) {
-    if (self->check != NULL && !lk_func_is_match(arg, self->check))
+    lk_obj_t *check = self->check;
+
+    // Either it's of that type, or what isn't has to be equal to a value
+    if (check != NULL && check != VM->t_obj &&
+        (LK_OBJ_ISLIMIT(check) || arg == check || !lk_obj_isa_cached(arg, check, &self->cache)) &&
+        !lk_func_is_match(arg, check))
         return false;
 
     if (self->parts == NULL)
@@ -508,72 +522,113 @@ static bool has_words(lk_func_t *self, lk_scope_t *args) {
     return true;
 }
 
+static bool is_case(lk_func_t *self, lk_scope_t *args) {
+    int argc = VEC_COUNT(&args->stack), sigc = self->cf.sigs != NULL ? VEC_COUNT(self->cf.sigs) : 0;
+
+    if (argc < self->cf.minargc || argc > self->cf.maxargc || !has_code(self))
+        return false;
+
+    for (int i = 0; i < sigc; i++) {
+        lk_sig_t *sig = VEC_ATPTR(self->cf.sigs, i);
+
+        if (sig != NULL && !lk_sig_is_match(sig, VEC_ATPTR(&args->stack, i)))
+            return false;
+    }
+
+    return !args->has_words || has_words(self, args);
+}
+
+// Returns the case that takes the arguments, or NULL. This doesn't change anything yet
+lk_func_t *lk_func_find_case(lk_func_t *self, lk_scope_t *args) {
+    if (!LK_OBJ_ISGFUNC(LK_OBJ(self)))
+        return is_case(self, args) ? self : NULL;
+
+    VEC_EACH_PTR(LK_GFUNC(self)->funcs, i, f, if (is_case(f, args)) return f);
+    return NULL;
+}
+
+// Puts the arguments where the code of the case looks for them
+void lk_func_bind_args(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {
+    vec_t *stack = &args->stack;
+    lk_obj_t *owner = self->cf.bound != NULL ? self->cf.bound : recv;
+    int sigc = self->cf.sigs != NULL ? VEC_COUNT(self->cf.sigs) : 0;
+    lk_sig_t *rest = self->cf.rest;
+
+    // Functions in C find them on the stack
+    if (LK_OBJ_ISCFUNC(LK_OBJ(self)))
+        return;
+
+    for (int i = 0; i < sigc; i++) {
+        lk_sig_t *sig = VEC_ATPTR(self->cf.sigs, i);
+
+        if (sig != NULL)
+            bind_arg(owner, args, sig, VEC_ATPTR(stack, i));
+    }
+
+    if (rest != NULL && rest->name != NULL) {
+        lk_obj_t *items = LK_OBJ(VEC_ISINIT(stack) ? lk_list_new_from_darray(VM, stack) : lk_list_new(VM));
+
+        vec_offset(VEC(items), sigc);
+        lk_obj_setslot(rest->isself ? owner : LK_OBJ(args), LK_OBJ(rest->name), rest->check, items);
+    }
+}
+
+// Every argument is checked before binding any, so that a failed match leaves nothing behind
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv) {
-    lk_vm_t *vm = LK_VM(self);
-    vec_t *funcs, *stack = &args->stack, *sigs;
-    int funci, funcc, argi, argc = VEC_COUNT(stack);
-    lk_func_t *curr;
-    lk_sig_t *sig;
-    lk_obj_t *arg;
+    lk_func_t *found = lk_func_find_case(self, args);
 
-    if (LK_OBJ_ISGFUNC(LK_OBJ(self))) {
-        funcs = LK_GFUNC(self)->funcs;
-        funci = 0;
-        funcc = VEC_COUNT(funcs);
+    if (found != NULL)
+        lk_func_bind_args(found, args, recv);
 
-        if (funcc < 1)
-            return NULL;
+    return found;
+}
 
-        curr = VEC_ATPTR(funcs, funci);
+// Finds out whether the code is only something like block() or block(); retry, or nothing at all
+void lk_lfunc_read_relay(lk_lfunc_t *self) {
+    lk_instr_t *msg = self->first, *apply = msg != NULL ? msg->next : NULL, *rest = apply != NULL ? apply->next : NULL;
 
-    } else {
-        funcs = NULL;
-        funci = 0;
-        funcc = 1;
-        curr = self;
+    self->is_relay_known = true;
+    self->is_retrying = false;
+    self->relay = LK_RELAY_NONE;
+
+    if (self->cf.sigs == NULL || self->cf.rest != NULL || self->cf.result != NULL || VEC_COUNT(self->cf.sigs) > 8)
+        return;
+
+    // Binding the arguments later is only the same if it does nothing else, like changing self
+    VEC_EACH_PTR(self->cf.sigs, i, v, {
+        lk_sig_t *sig = v;
+
+        if (sig == NULL || sig->name == NULL || sig->isself || sig->parts != NULL)
+            return;
+    });
+
+    if (msg == NULL) {
+        self->relay = LK_RELAY_EMPTY;
+        return;
     }
-findfunc:
-    if (has_code(curr) && curr->cf.minargc <= argc && argc <= curr->cf.maxargc) {
-        lk_obj_t *owner = curr->cf.bound != NULL ? curr->cf.bound : recv;
-        int sigc = curr->cf.sigs != NULL ? VEC_COUNT(curr->cf.sigs) : 0;
-        sigs = curr->cf.sigs;
 
-        // Check every argument before binding any, so that a failed match leaves nothing behind
-        for (argi = 0; argi < sigc; argi++) {
-            sig = VEC_ATPTR(sigs, argi);
-            arg = VEC_ATPTR(stack, argi);
+    if (apply == NULL || msg->type != LK_INSTRTYPE_SCOPEMSG || msg->opts != LK_INSTROHASMSGARGS ||
+        apply->type != LK_INSTRTYPE_APPLY || apply->v != NULL || CHKOPT(apply->opts, LK_INSTROHASWORDS))
+        return;
 
-            if (sig != NULL && !lk_sig_is_match(sig, arg))
-                goto nextfunc;
-        }
+    if (rest != NULL && (rest->type != LK_INSTRTYPE_SCOPEMSG || rest->opts & (LK_INSTROHASMSGARGS | LK_INSTROISGET) ||
+                         rest->next != NULL || vec_str_cmp_cstr(VEC(rest->v), "retry") != 0))
+        return;
 
-        if (args->has_words && !has_words(curr, args))
-            goto nextfunc;
+    int found = LK_RELAY_NONE;
 
-        for (argi = 0; argi < sigc; argi++) {
-            sig = VEC_ATPTR(sigs, argi);
-            arg = VEC_ATPTR(stack, argi);
+    VEC_EACH_PTR(self->cf.sigs, i, v, {
+        lk_sig_t *sig = v;
 
-            if (sig != NULL)
-                bind_arg(owner, args, sig, arg);
-        }
+        if (rest != NULL && VEC_EQ(VEC(sig->name), VEC(rest->v)))
+            return;
 
-        if (curr->cf.rest != NULL) {
-            sig = curr->cf.rest;
+        if (VEC_EQ(VEC(sig->name), VEC(msg->v)))
+            found = i;
+    });
 
-            if (sig != NULL && sig->name != NULL) {
-                arg = LK_OBJ(VEC_ISINIT(stack) ? lk_list_new_from_darray(vm, stack) : lk_list_new(vm));
-                vec_offset(VEC(arg), argi);
-                lk_obj_setslot(sig->isself ? owner : LK_OBJ(args), LK_OBJ(sig->name), sig->check, arg);
-            }
-        }
-        return curr;
-    }
-nextfunc:
-    if (++funci >= funcc)
-        return NULL;
-    curr = VEC_ATPTR(funcs, funci);
-    goto findfunc;
+    self->relay = (int8_t)found;
+    self->is_retrying = rest != NULL;
 }
 
 static void add_cstr(vec_t *text, const char *more) {
@@ -745,6 +800,15 @@ void lk_func_raise_result(lk_obj_t *check, lk_scope_t *caller, lk_obj_t *result)
     lk_vm_raise_cstr(vm, "%s", lk_check_explain_result(vm, name, check, result));
 }
 
+// Marks the only case so far of a method
+void lk_func_set_basic(lk_obj_t *type, const char *name, enum lk_basic basic, bool is_update) {
+    lk_cfunc_t *func = LK_CFUNC(lk_obj_get_value_by_cstr(type, name));
+
+    assert(LK_OBJ_ISCFUNC(LK_OBJ(func)));
+    func->basic = basic;
+    func->is_update = is_update;
+}
+
 static lk_obj_t *find_check(lk_obj_t *self, lk_instr_t *instr, lk_str_t *name) {
     struct lk_slot *slot = lk_obj_get_slot_from_any(self, instr->v);
 
@@ -899,6 +963,42 @@ static void check_unique(lk_lfunc_t *self, lk_sig_t *sig) {
 
     if (is_there)
         lk_vm_raise_cstr(VM, "Cannot have two arguments named %s", sig->name);
+}
+
+// Whether the arguments are the same wherever the code runs, which they aren't with the name of a type
+static bool has_type_names(lk_instr_t *argdef) {
+    for (; argdef != NULL; argdef = argdef->next) {
+        if (argdef->type != LK_INSTRTYPE_SCOPEMSG && argdef->type != LK_INSTRTYPE_SELFMSG)
+            return true;
+
+        if (vec_str_cmp_cstr(VEC(argdef->v), ":") == 0)
+            return true;
+    }
+
+    return false;
+}
+
+// Gets a function for the code, which all start as copies of the one in the instruction
+lk_lfunc_t *lk_lfunc_new_from_code(lk_lfunc_t *code) {
+    lk_lfunc_t *self = LK_LFUNC(lk_obj_clone(LK_OBJ(code)));
+
+    if (CHKOPT(code->cf.opts, LK_FUNCOREADY))
+        return self;
+
+    lk_lfunc_update_sig(self);
+
+    if (self->cf.resultdef != NULL || has_type_names(self->cf.sigdef))
+        return self;
+
+    if (self->cf.sigs != NULL)
+        code->cf.sigs = vec_clone(self->cf.sigs);
+
+    code->cf.rest = self->cf.rest;
+    code->cf.minargc = self->cf.minargc;
+    code->cf.maxargc = self->cf.maxargc;
+    SETOPT(code->cf.opts, LK_FUNCOREADY);
+    lk_lfunc_read_relay(code);
+    return self;
 }
 
 void lk_lfunc_update_sig(lk_lfunc_t *self) {

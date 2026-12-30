@@ -20,6 +20,7 @@ lk_mirror_t *lk_mirror_new(lk_vm_t *vm, lk_scope_t *frame, lk_scope_t *world) {
     // Global is the only scope that doesn't point to itself
     self->scope = frame->scope != NULL ? frame->scope : frame;
     self->frame = frame;
+    lk_scope_bind(frame);
     self->world = world;
 
     // Also keeps both from being recycled
@@ -153,6 +154,8 @@ static lk_scope_t *check_other(lk_obj_t *self, lk_obj_t *other) {
 static void share_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
     ht_t *shared = ht_retain(get_table(check_other(self, ARG(0))));
 
+    VM->lookup_version++;
+
     if (MIRROR->scope->o.slots != NULL)
         ht_free(MIRROR->scope->o.slots);
 
@@ -165,6 +168,7 @@ static void swap_mirror_scope(lk_obj_t *self, lk_scope_t *local) {
     ht_t *mine = get_table(check_other(self, ARG(0))), *other = get_table(MIRROR->scope);
     struct ht_data *data = mine->data;
 
+    VM->lookup_version++;
     mine->data = other->data;
     other->data = data;
 

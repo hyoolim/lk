@@ -137,6 +137,7 @@ eventually('order is ready') { order == 'ready' }
 - A rule breaks at the step where it stops being true. It counts again after it was true in between.
 - In a session that's still going on, `eventually` is only "not yet".
 - A second rule with the same name replaces the first.
+- An `always` or `never` with arguments, as in `{ n : Integer | ... }`, is about any values and isn't checked here. That and random clicks are what [`lk try`](try.md) is for.
 
 ### What a broken rule does
 

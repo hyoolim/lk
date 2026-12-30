@@ -173,8 +173,14 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/replay.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib 1 60
     )
 
+    # What lk try finds in random programs has to replay the same
+    add_test(
+        NAME tries
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/tries.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib 1 10
+    )
+
     if(LK_ASAN)
-        set_tests_properties(model replay PROPERTIES ENVIRONMENT LK_RUNS=0)
+        set_tests_properties(model replay tries PROPERTIES ENVIRONMENT LK_RUNS=0)
     endif()
 endif()
 

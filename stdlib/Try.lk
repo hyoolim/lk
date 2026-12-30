@@ -1,0 +1,1121 @@
+# Looks for what breaks a program by trying things at random: clicks,
+# actions, times and replies for a recorded program, and values for a
+# function. What it finds is made as small as it can be.
+#
+# Everything random is a list of numbers, the choices. Values and steps
+# are made from those, and 0 always stands for the simplest one. So to
+# make a broken case smaller, only the numbers have to get smaller or
+# fewer, whatever they stand for. The same numbers always make the same.
+Try := Object.with { }
+Try.extend {
+
+    # How many cases there are, unless you say something else
+    .Count := 300
+
+    # How many smaller cases to try once there's a broken one
+    .Most := 500
+
+    # How many objects a step can make before it takes too long, which is
+    # about a tenth of a second. Unlike time, that's the same on every computer
+    .Limit := 1000000
+    .Slow := 'This took too long'
+
+    # How many all the tries can make together, which is several seconds, and
+    # those that make one broken case smaller. A command with --count has no
+    # limit for the first
+    .Budget := 20000000
+    .SmallerBudget := 10000000
+
+    # And one session, if it isn't to show something again
+    .SessionBudget := 2000000
+    .spent := { | made := VirtualMachine._retrieve('objects made'); made() }
+
+    # When every session starts, which is the start of 2026
+    .Start := 1767225600
+    .Usage := 'Usage: lk try [--seed number] [--count number] [--rules refuse] program.lk [recording.gibo ...]'
+
+    # Choices
+    # next gets how many choices there were before, and a limit. It gives a
+    # number below the limit. They're new ones if random? is True, and
+    # otherwise the same as some from before
+    .choices := { random?, next |
+        made := []
+
+        # Where the choices for each step, item or character are, as [start,
+        # end, level]. Those can be left out as a whole
+        parts := []
+        level := 0
+        choose := { limit : Integer -> Integer | n := next(made.size, limit); made.push!(n); n }
+
+        # The same with something better to choose than any number
+        choose += { limit : Integer, better : Integer? -> Integer |
+            n := random? ? { better ||| next(made.size, limit) } ! { next(made.size, limit) }
+            made.push!(n)
+            n
+        }
+
+        # A number that helps to find something better, and isn't kept
+        any := { limit : Integer -> Integer | next(made.size, limit) }
+        part := { block |
+            start := made.size
+            mine := level
+            level += 1
+            block()
+            level = mine
+            if(made.size > start) { parts.push!([start, made.size, mine]) }
+            Nil
+        }
+        SCOPE
+    }
+    .random_choices := { seed |
+        generator := RandomNumberGenerator.new
+        generator.init!(seed)
+
+        # The generator can return exactly 1
+        .choices(True) { at, limit | (generator.nextFloat * limit).floor.min(limit - 1) }
+    }
+
+    # The ones in the list, and the simplest after its end
+    .same_choices := { list | .choices(False) { at, limit | at < list.size ? { list.at(at).min(limit - 1) } ! 0 } }
+
+    # Whether these are simpler: fewer of them, or a smaller one first
+    .simpler? := { a : List, b : List | a.size == b.size ? { (a <=> b) < 0 } ! { a.size < b.size } }
+
+    # Returns the simplest choices where run still finds the same. run gets
+    # choices and what to look for, and gives a scope with found, a list
+    .smaller := { list, what, run |
+        best := .same_choices(list)
+        if(!run(best, what).found.has?(what)) { return(list) }
+        tried := Map.new
+        spent := .spent
+        try! := { made |
+            key := made.join(' ')
+            if(tried.has?(key) || (tried.size >= Try.Most) || (Try.spent - spent > Try.SmallerBudget)) {
+                False
+            } else {
+                tried.set!(key, True)
+                c := Try.same_choices(made)
+                better? := run(c, what).found.has?(what) && Try.simpler?(c.made, best.made)
+                if(better?) { best = c }
+                better?
+            }
+        }
+        without := { made, part | made.at(0, part.at(0)) ++ made.offset(part.at(1)) }
+
+        # Leaves out steps and items, the last ones first
+        leave_out := { |
+            i := best.parts.size - 1
+            while(i >= 0) {
+                try!(without(best.made, best.parts.at(i)))
+                i = i.min(best.parts.size) - 1
+            }
+        }
+
+        # Two at once, such as a request and its reply
+        leave_out_pairs := { |
+            i := 0
+            while(i < best.parts.size) {
+                j := i + 1
+                while(j < best.parts.size) {
+                    a := best.parts.at(i)
+                    b := best.parts.at(j)
+                    apart? := a.at(2) == 0 && (b.at(2) == 0) && (a.at(1) <= b.at(0))
+                    done? := apart? ? { try!(without(without(best.made, b), a)) } ! False
+                    if(!done?) { j += 1 }
+                }
+                i += 1
+            }
+        }
+
+        # Finds the lowest number that still works in the usual case, where
+        # everything above that does too
+        lower := { |
+            i := 0
+            while(i < best.made.size) {
+                with := { n | made := best.made.clone; made.set!(i, n); made }
+                now := best.made.at(i)
+                low := 0
+                while(low < now.min(12) ? { try!(with(low)).not? } ! False) { low += 1 }
+                if(low == 12) {
+                    high := now
+                    low -= 1
+                    while(high - low > 1) {
+                        middle := low + ((high - low) // 2)
+                        if(try!(with(middle))) { high = middle } else { low = middle }
+                    }
+                }
+                i += 1
+            }
+        }
+
+        # Changes two that are the same in the same way, for what only breaks
+        # with something twice
+        lower_both := { |
+            i := 0
+            while(i < best.parts.size) {
+                a := best.parts.at(i)
+                size := a.at(1) - a.at(0)
+                same := best.made.slice(a.at(0), size)
+                if(same.any? { n | n > 0 }) {
+                    b := best.parts.find { p | p.at(0) >= a.at(1) && (p.at(1) - p.at(0) == size) ? { best.made.slice(p.at(0), size) == same } ! False }
+                    if(!b.nil?) {
+                        with := { part |
+                            made := best.made
+                            made.at(0, a.at(0)) ++ part ++ made.slice(a.at(1), b.at(0) - a.at(1)) ++ part ++ made.offset(b.at(1))
+                        }
+                        better? := try!(with([0]))
+                        k := 0
+                        while(better?.not? && (k < size)) {
+                            low := 0
+                            while(better?.not? && (low < same.at(k).min(12))) {
+                                part := same.clone
+                                part.set!(k, low)
+                                better? = try!(with(part))
+                                low += 1
+                            }
+                            if(better?.not?) { better? = try!(with(same.at(0, k) ++ same.offset(k + 1))) }
+                            k += 1
+                        }
+                    }
+                }
+                i += 1
+            }
+        }
+
+        # Puts the simpler one of two neighbors first
+        swap := { |
+            i := 0
+            while(i < best.parts.size) {
+                a := best.parts.at(i)
+                b := best.parts.find { p | p.at(0) == a.at(1) && (p.at(2) == a.at(2)) }
+                if(!b.nil?) {
+                    made := best.made
+                    first := made.slice(a.at(0), a.at(1) - a.at(0))
+                    second := made.slice(b.at(0), b.at(1) - b.at(0))
+                    if((second <=> first) < 0) { try!(made.at(0, a.at(0)) ++ second ++ first ++ made.offset(b.at(1))) }
+                }
+                i += 1
+            }
+        }
+        before := Nil
+        while(before.nil? ? True ! { before != best.made }) {
+            before = best.made
+            leave_out()
+            lower()
+            leave_out_pairs()
+            lower_both()
+            swap()
+        }
+        best.made
+    }
+
+    # Tries count cases, and returns what it found with the smallest choices
+    # for each, as [what, choices]. tried is how many it got to
+    .find_all := { seed, count, most, budget, run |
+        results := []
+        i := 0
+        spent := 0
+        while(i < count && (results.size < most) && (budget.nil? ? True ! { spent < budget })) {
+            before := .spent
+            c := .random_choices(seed * 100003 + i)
+            keys := run(c, Nil).found
+            spent += .spent - before
+            keys.each { what |
+                if(results.size < most && (results.any? { r | r.at(0) == what } .not?)) {
+                    results.push!([what, Try.smaller(c.made, what, @run)])
+                }
+            }
+            i += 1
+        }
+        tried := i
+        SCOPE
+    }
+
+    # Values
+    # What values can be made from besides choices: texts and numbers that
+    # a program has, since those do more than random ones. secret gives the
+    # next Secret of a reply
+    .known := { get, secret |
+        found := Nil
+        texts := { | if(found.nil?) { found = get() }; found.texts }
+        numbers := { | if(found.nil?) { found = get() }; found.numbers }
+        SCOPE
+    }
+    .nothing_known := { |
+        found := Try.collection()
+        .known({ | found }) { | raise('A Secret can only be in a reply') }
+    }
+    .collection := { |
+        texts := []
+        numbers := []
+
+        seen := Map.new
+        keep := { list, v | if(!seen.has?(v)) { seen.set!(v, True); list.push!(v) } }
+
+        # A call that was started with ~ is a function here, and isn't waited for
+        add := { v, depth |
+            if(@v.is?(Function).not?) {
+                if(v.is?(Scope) || (v.nil?) || (texts.size + numbers.size >= 200)) {
+                    Nil
+                } else if(v.is?(String)) {
+                    if(v.size.between?(1, 60) && (v.has?(Newline).not?)) { keep(texts, v.clone) }
+                } else if(v.is?(Integer)) {
+                    keep(numbers, v)
+                } else if(depth < 5) {
+                    if(v.is?(List)) {
+                        v.first(20).each { one | add(@one, depth + 1) }
+                    } else if(v.is?(Map)) {
+                        v.keys.first(20).each { k | add(k, depth + 1) }
+                        v.values.first(20).each { one | add(@one, depth + 1) }
+                    } else if(v.is?(Set)) {
+                        v.toList.first(20).each { one | add(one, depth + 1) }
+                    } else if(Past.record?(v) && (v.is?(Secret).not?)) {
+                        v._fields.each { n | box := [v._retrieve(n)]; add(@box.at(0), depth + 1) }
+                    }
+                }
+            }
+            Nil
+        }
+        SCOPE
+    }
+
+    # The plain texts and numbers in code
+    .in_code := { code |
+        result := Try.collection()
+        parts := code % "'"
+        parts.each { i, p | if(i % 2 == 1) { result.add(p, 0) } }
+        word := ''
+        end := { |
+            number := word.size > 0 ? { word.at(0).digit? ? { word.replace('_', '').toInteger } ! Nil } ! Nil
+            if(!number.nil?) { result.add(number, 0) }
+            word = ''
+        }
+        code.each { c | if(c.digit? || (c.letter?) || (c == 0c_) || (c == 0c.)) { word ++= c.toString } else { end() } }
+        end()
+        result
+    }
+    .Letters := 'abcdefghijklmnopqrstuvwxyz0123456789ABCXYZ'.toList.map { c | c.toString } ++
+        [' ', '-', '_', '.', ',', ':', '/', '=', "'", '"', '\\', '{', '}', '<', '>', '&', '#', '%', 'é', '日', '😀', "\t", "\n"]
+    .Sizes := [11, 101, 1001, 1000001, 2 ** 53 + 1]
+
+    # Not any bigger, since adding two of those is an error in every program
+    .Huge := [2 ** 31, 2 ** 53, 2 ** 53 - 1]
+
+    # Returns a value of the type, or the value itself if it's a plain one
+    .value := { c, kind, known | .value(c, kind, known, 0) }
+    .value += { c, kind, known, depth |
+        if(depth > 30) { raise('Cannot make values for a type that always has another one of itself in it') }
+
+        # Something that goes on inside of itself has to end
+        choose := { limit | depth > 5 ? 0 ! { c.choose(limit) } }
+        inner := { k | Try.value(c, k, known, depth + 1) }
+        if(kind.nil? || (kind.is?(Function)) || (kind.is?(Scope))) {
+            .cannot(kind)
+        } else if(kind ~= Integer) {
+            .whole(c, known)
+        } else if(kind ~= Number) {
+            c.choose(3) < 2 ? { .whole(c, known) } ! { .fraction(c, known) }
+        } else if(kind ~= Float) {
+            .fraction(c, known)
+        } else if(kind ~= String) {
+            .text(c, known)
+        } else if(kind ~= Object) {
+            inner([Integer, String].at(c.choose(2)))
+        } else if(kind ~= Character) {
+            .Letters.at(c.choose(42)).at(0)
+        } else if(kind ~= Boolean) {
+            c.choose(2) == 1
+        } else if(kind ~= List) {
+
+            # Any list has something of one kind in it, so it can be sorted
+            item := [Integer, String].at(c.choose(2))
+            .several(c, depth) { | inner(item) }
+        } else if(kind ~= Map) {
+            .map(c, known, Integer, depth)
+        } else if(kind ~= Date) {
+            days := c.choose([32, 32, 800, 80000].at(c.choose(4)))
+            Date { number = Try.Start // 86400 + (c.choose(3) == 2 ? { 0 - days } ! days) }
+        } else if(kind ~= Time) {
+            Time { seconds = Try.Start + c.choose([61, 86401, 100000001].at(c.choose(3))) }
+        } else if(kind ~= Secret) {
+            known.secret()
+        } else if(.limit?(kind)) {
+            .limited(c, kind, known, depth, @choose, @inner)
+        } else if(Past.instance?(kind, Record) ? { kind._type? } ! False) {
+            .fitting(c, kind) {
+                fields := Map.new
+                kind._fields.each { name | fields.set!(name, inner(kind._field_type(name))) }
+                kind._fill(fields)
+            }
+        } else if(Past.plain?(kind) && ([True, False].any? { b | kind ~= b } || (kind.toString != kind._CLASS))) {
+            Past.copy(kind)
+        } else {
+            .cannot(kind)
+        }
+    }
+    .limit? := { kind | kind._retrieve('_item').nil?.not? }
+    .cannot := { kind | raise('Cannot make values for ' ++ (kind.nil? ? 'Nil' ! { kind._CLASS }) ++ '. Use a type such as Integer, String or one made with type') }
+
+    # Conditions of types can't be read, so these make values until one fits.
+    # The block for fitting raises an error if its value doesn't
+    NothingFits := Error.with { }
+    .fitting := { c, kind, block |
+        found := []
+        error := Nil
+        left := 100
+        while(found.size == 0 && (left > 0)) {
+            left -= 1
+            c.part { error = Replay.attempt { found.push!(block()) } }
+        }
+        if(found.size == 0) { raise(NothingFits.new(error)) }
+        found.at(0)
+    }
+
+    .narrowed := { c, kind, make |
+        box := [Nil]
+        left := 100
+        while(left > 0) {
+            c.part { box.set!(0, make()) }
+            left = box.at(0).is?(kind) ? -1 ! { left - 1 }
+        }
+        if(left == 0) { raise(NothingFits.new('It must be ' ++ kind._phrase ++ ', and none of 100 was')) }
+        box.at(0)
+    }
+
+    # A type made with one_of, list_of, map_of, from, where or a ?
+    .limited := { c, kind, known, depth, choose, inner |
+        if(!kind._base.nil?) {
+            choose(4) == 0 ? Nil ! { inner(kind._base) }
+        } else if(!kind._item.nil?) {
+            kind._phrase.startsWith('a Map') ? { .map(c, known, kind._item, depth) } ! { .several(c, depth) { | inner(kind._item) } }
+        } else if(kind.values.size > 0) {
+            inner(kind.values.at(c.choose(kind.values.size)))
+        } else {
+
+            # A range can be made from another one
+            low := Nil
+            high := Nil
+            whole := kind
+            conditions? := False
+            while(.limit?(kind) ? { kind._holder.nil?.not? } ! False) {
+                if(!kind._low.nil?) { low = low.nil? ? { kind._low } ! { low.max(kind._low) } }
+                if(!kind._high.nil?) { high = high.nil? ? { kind._high } ! { high.min(kind._high) } }
+                if(kind._low.nil? && (kind._high.nil?)) { conditions? = True }
+                kind = kind._holder
+            }
+            make := { | low.nil? ? { inner(kind) } ! { Try.between(c, kind, known, low, high) } }
+            conditions? ? { .narrowed(c, whole, @make) } ! { make() }
+        }
+    }
+
+    # Starts from the number that's nearest to 0
+    .between := { c, kind, known, low, high |
+        whole? := kind ~= Integer
+        if(whole?) { low = low.ceil; if(!high.nil?) { high = high.floor } }
+        start := low.max(0)
+        if(!high.nil?) { start = start.min(high) }
+        n := if(high.nil?) {
+            low > 0 ? { low + .whole(c, known).abs } ! { .whole(c, known).max(low) }
+        } else {
+            better := Nil
+            if(c.random?) {
+                how := c.any(5)
+                better = how < 3 ? { start + c.any((high - start).floor.min(10) + 1) } ! {
+                    how == 3 ? { low + c.any((high - low).floor + 1) } ! { [high, low].at(c.any(2)) }
+                }
+            }
+            below? := c.choose(2, better.nil? ? Nil ! { better < start ? 1 ! 0 }) == 1 && (low < start)
+            most := (below? ? { start - low } ! { high - start }).ceil
+            far := c.choose(most + 1, better.nil? ? Nil ! { (better - start).abs.floor }).min(below? ? { start - low } ! { high - start })
+            below? ? { start - far } ! { start + far }
+        }
+        if(!whole?) {
+            n += c.choose(4) == 3 ? { c.choose(100) / 100 } ! 0
+            if(!high.nil?) { n = n.min(high) }
+            if(kind ~= Float) { n = n / 1 }
+        }
+        n
+    }
+    .whole := { c, known |
+        result := 0
+        c.part {
+            better := c.random? ? { Try.any_whole(c, known) } ! Nil
+            size := c.choose(Try.Sizes.size, better.nil? ? Nil ! { Try.Sizes.position { limit | better.abs < limit } })
+            n := c.choose(Try.Sizes.at(size), better.nil? ? Nil ! { better.abs })
+            result = c.choose(2, better.nil? ? Nil ! { better < 0 ? 1 ! 0 }) == 1 ? { 0 - n } ! n
+        }
+        result
+    }
+
+    # Mostly small ones, and some that often make a difference
+    .any_whole := { c, known |
+        how := c.any(12)
+        n := if(how < 8) {
+            c.any([11, 11, 11, 101, 101, 1001, 1000001, 2 ** 53].at(how))
+        } else if(how == 8) {
+            Try.Huge.at(c.any(Try.Huge.size))
+        } else {
+
+            # What decides something is often right next to a number in the program
+            known.numbers.size == 0 ? { c.any(11) } ! { known.numbers.at(c.any(known.numbers.size)) + [0, 1, -1].at(c.any(3)) }
+        }
+        if(n.abs >= Try.Sizes.last || (n.is?(Integer).not?)) { n = 0 }
+        c.any(4) == 3 ? { 0 - n } ! n
+    }
+    .fraction := { c, known |
+        how := c.choose(8)
+        if(how == 7) {
+            [0.1, 1e-9, 1e300, -1e300].at(c.choose(4))
+        } else {
+            n := .whole(c, known) / 1
+            how < 3 ? n ! { n + (c.choose(100) / 100) }
+        }
+    }
+
+    .text := { c, known |
+        result := ''
+        c.part {
+            how := c.choose(3, c.random? ? { [0, 0, 1, 2, 2].at(c.any(5)) } ! Nil)
+            result = if(how == 1) {
+                Try.whole(c, known).toString
+            } else if(how == 2 && (known.texts.size > 0)) {
+                known.texts.at(c.choose(known.texts.size)).clone
+            } else {
+                Try.several(c, 0) { | Try.Letters.at(c.choose(Try.Letters.size)) } .join
+            }
+        }
+        result
+    }
+    .several := { c, depth, block |
+        list := []
+        more? := depth < 5
+        while(more?) {
+            c.part {
+                more? = c.choose(6) > 0
+                if(more?) { list.push!(block()) }
+            }
+            if(list.size >= 50) { more? = False }
+        }
+        list
+    }
+    .map := { c, known, item, depth |
+        result := Map.new
+        .several(c, depth) { | [Try.text(c, known), [Try.value(c, item, known, depth + 1)]] } .each { p | result.set!(p.at(0), p.at(1).at(0)) }
+        result
+    }
+
+    # Functions
+    # Raises an error if the block doesn't give True for some values of the
+    # types that its arguments have
+    .always := { name : String, test : Function | .check_all('always', name, 1, .Count, test) }
+
+    # The same, but for a block that must not give True
+    .never := { name : String, test : Function | .check_all('never', name, 1, .Count, test) }
+
+    # Another seed tries other values
+    .always += { name : String, seed : Integer, count : Integer, test : Function | .check_all('always', name, seed, count, test) }
+    .never += { name : String, seed : Integer, count : Integer, test : Function | .check_all('never', name, seed, count, test) }
+    .check_all := { kind, name, seed, count, test |
+        Replay.check_arguments(kind, name, test)
+        known := .nothing_known
+        fit? := False
+        run := { c, what |
+            result := Try.check_values(c, kind, name, test, known) { block | block() }
+            unfit = result.unfit
+            if(unfit.nil?) { fit? = True }
+            result
+        }
+        unfit := Nil
+        found := .find_all(seed, count, 1, Nil, @run).results
+        if(!fit?) { raise(name ++ ': No value fit. ' ++ unfit) }
+        if(found.size != 0) {
+            result := run(.same_choices(found.at(0).at(1)), Nil)
+            raise(name ++ ': ' ++ .show_values(result))
+        }
+        Nil
+    }
+
+    # Like Past.show, but a day looks like one
+    .show := { value |
+        if(Past.instance?(value, List)) {
+            '[' ++ value.map { v | Try.show(v) } .join(', ') ++ ']'
+        } else if(Past.instance?(value, Date) || (Past.instance?(value, Time))) {
+            value.toString
+        } else if(Past.record?(value)) {
+            value.parent._CLASS ++ ' { ' ++ value._fields.map { n | n ++ ' = ' ++ Try.show(value._retrieve(n)) } .join(', ') ++ ' }'
+        } else {
+            Past.show(value)
+        }
+    }
+    .show_values := { result |
+        values := result.values.join(', ')
+        result.error.nil? ? { 'broken with ' ++ values } ! { result.error ++ ', with ' ++ values }
+    }
+
+    # Calls the block with values. inside runs it, for a program that has
+    # its own way to do that
+    .check_values := { c, kind, name, test, known, inside |
+        args := []
+        unfit := Nil
+        {
+            rescue { e : NothingFits | unfit = e.message }
+            test.signature.each { s | args.push!([s.name, [Try.value(c, s.check, known)]]) }
+        }()
+        values := args.map { a | a.at(0) ++ ' = ' ++ Try.show(a.at(1).at(0)) }
+        result := [Nil]
+        error := unfit.nil?.not? ? Nil ! { Try.attempt { inside { | result.set!(0, test(*(args.map { a | a.at(1).at(0) }))) } } }
+        if(unfit.nil? && (error.nil?) && (Past.instance?(result.at(0), Boolean).not?)) {
+            error = kind ++ "('" ++ name ++ "') has to give True or False, not " ++ Past.show(result.at(0))
+        }
+        found := if(!unfit.nil?) {
+            []
+        } else if(!error.nil?) {
+            ['error']
+        } else {
+            result.at(0) == (kind == 'always') ? [] ! ['broken']
+        }
+        SCOPE
+    }
+
+    # Programs
+    # Tries sessions of a recorded program. examples are recordings, whose
+    # texts and replies it uses too. If refuse? is True, a click that breaks
+    # a rule never happened, like in lk record. loose says what
+    # older code can still do, see Replay.start
+    .program := { name, code, seed, count, budget, examples, refuse? | .program(name, code, seed, count, budget, examples, refuse?, Nil) }
+    .program += { name, code, seed, count, budget, examples, refuse?, loose |
+        texts := Try.in_code(code)
+        replies := Map.new
+        examples.each { e |
+            urls := Map.new
+            e.steps.each { s |
+                s.asks.each { a | urls.set!(a.number.toString, a.line) }
+                if(s.kind == 'click') { texts.add(Replay.split(s.name).at(1), 0) }
+                if(s.kind == 'do') { fields := JSON.read(s.name.offset(Replay.word(s.name).size + 1)); texts.add(fields, 0) }
+                if(s.kind == 'reply') {
+                    url := urls.at(Replay.word(s.name))
+                    if(!url.nil?) { replies.update!(url, []) { list | list ++ [Replay.reply_in(s)] } }
+                }
+            }
+        }
+        web? := code.has?('fetch') || (code.has?('secret'))
+        random? := code.has?('random')
+        timed? := ['every', 'sleep', 'now'].any? { word | code.has?(word) }
+        slow := []
+        steps := 0
+        happened := Map.new
+        waited_for := []
+
+        # Names of what no value could be made for, and why
+        never_done := Map.new
+        impossible := []
+        done := Map.new
+        number_from := VirtualMachine._retrieve('number from')
+        run := { c, what |
+            last := number_from(0)
+
+            # One that takes too long is enough, so others get less time
+            limit := what.nil? && (slow.size > 0) ? { Try.Limit // 5 } ! { Try.Limit }
+            result := Try.session(name, code, c, what, refuse?, texts, replies, web?, random?, timed?, loose, impossible, limit)
+            number_from(last)
+            steps += result.count
+            if(slow.size == 0) { result.slow.each { w | slow.push!(w) } }
+            result.happened.each { n | happened.set!(n, True) }
+            result.waited_for.each { n | if(!waited_for.has?(n)) { waited_for.push!(n) } }
+            result.misfits.each { m | never_done.set!(m.at(0), m.at(1)) }
+            result.done.each { n | done.set!(n, True) }
+            result
+        }
+
+        # Rules about values need a program that's just started
+        first := run(.same_choices([]), Nil)
+        if(first.session.nil?) { raise(first.last_error) }
+        impossible = .impossible(first.session, texts, never_done)
+        rules := first.session.promises.keep { p | p.about_values? }
+        values_of := { rule, c |
+            last := number_from(0)
+            session := Try.start(name, code, 1, web?, loose) { t | Nil } .session
+            p := session.promises.find { q | q.name == rule }
+            known := Try.known({ | texts }) { | raise('A Secret can only be in a reply') }
+            result := Try.check_values(c, p.kind, rule, p.test.at(0), known) { block |
+                session.finishing? = True
+                session.start(block)
+            }
+            number_from(last)
+            if(result.unfit.nil?) { done.set!(rule, True) } else { never_done.set!(rule, result.unfit) }
+            result
+        }
+        broken := []
+        rules.each { p |
+            rule := p.name
+            Try.find_all(seed, count, 1, budget) { c, what | values_of(rule, c) } .results.each { f |
+                broken.push!([rule, values_of(rule, Try.same_choices(f.at(1)))])
+            }
+        }
+
+        # What broke, with the session that shows it
+        tried := count
+        clicks? := [first.session.names, first.session.actions, first.session.timers, first.session.unanswered].any? { l | l.size > 0 }
+        found := clicks? ? { all := Try.find_all(seed, count, 20, budget, @run); tried = all.tried; all.results } ! []
+        found = found.map { f | [f.at(0), run(Try.same_choices(f.at(1)), f.at(0))] } .keep { f | f.at(1).found.has?(f.at(0)) }
+
+        # What should happen but never did
+        never := waited_for.reject { n | happened.has?(n) }
+        misfits := never_done.pairs.reject { p | done.has?(p.at(0)) }
+        SCOPE
+    }
+
+    # Starts the program. Nothing is sent, so it may ask any site, and the
+    # recording gets those that it did
+    .start := { name, code, seed, web?, loose, out |
+        asks := []
+        count := 0
+        sites := []
+        secrets := []
+        guard := Web.access(sites, secrets)
+        make_web := { | access := guard; send := { request | count += 1; asks.push!(Replay.request(count, request)); count }; SCOPE }
+        web := web? ? { make_web() } ! Nil
+        check := guard@check
+        guard.check = { request |
+            Web.check(request)
+            site := Web.site(request.url)
+            text := Web.request_line(request) ++ Newline ++ Web.request_block(request)
+
+            # A secret is for the first site that it goes to
+            secrets.each { s | if(s.site.nil? && (text.has?('{secret:' ++ s.name ++ '}'))) { s.site = site } }
+            ([site] ++ (request.secrets_for.map { s | Web.site(s) })).each { s | if(!sites.has?(s)) { sites.push!(s) } }
+            check(request)
+        }
+        guard.secret = { name : String |
+            if(!(secrets.any? { s | s.name == name })) { secrets.push!(Web.secret(name.clone, Nil, Nil)) }
+            Secret { name = name }
+        }
+        session := Nil
+        error := Nil
+
+        # Also to start again, when the numbers of the requests are the same
+        begin := { |
+            count = 0
+            asks.clear!
+            f := VirtualMachine._retrieve('number from')
+            f(0)
+            session = Nil
+            error = Try.attempt { session = Replay.start(seed, Try.Start, code, @out, { host | host.none }, web, Nil, loose) }
+        }
+        begin()
+        header := { |
+            secrets.each { s | if(s.site.nil?) { s.site = sites.size == 0 ? 'https://example.com' ! { sites.at(0) } } }
+            if(secrets.size > 0 && (sites.size == 0)) { sites.push!('https://example.com') }
+            Replay.header(name, code, seed, sites.size == 0 ? Nil ! guard, loose)
+        }
+        SCOPE
+    }
+
+    # One session. If what isn't Nil it stops as soon as that breaks. A step
+    # that ends with another error is taken back, to see what comes after
+    .session := { name, code, c, what, refuse?, texts, replies, web?, random?, timed?, loose, impossible, limit |
+        printed := []
+        quiet? := False
+        run := Try.start(name, code, random? ? { 1 + c.choose(1000) } ! 1, web?, loose) { t | if(!quiet?) { printed.push!(t) }; Nil }
+        session := run.session
+        time := Try.Start
+        found := []
+
+        # The recording, and the same in words
+        lines := []
+        words := []
+        count := 0
+        errors := 0
+        last_error := ''
+        done := []
+
+        # Whether the last step was a reply that could have been anything
+        made_up? := False
+        slow := []
+        misfits := []
+        stop? := False
+        seen := 0
+        note := { key, how |
+            if(!found.has?(key)) { found.push!(key) }
+            if(key == what) { stop? = True }
+            Nil
+        }
+        note_rules := { |
+            session.broken.offset(seen).each { b | note(['rule', b.rule], b.how) }
+            seen = session.broken.size
+        }
+
+        # Does everything again up to here, without what came last
+        take_back := { | take_back(run.session.history) }
+        take_back += { history |
+            quiet? = True
+            run.begin
+            session = run.session
+            history.rest.each { s | s.skipped? ? { session.skip(s) } ! { session.step(s) } }
+            seen = session.broken.size
+            quiet? = False
+        }
+        write := { line, refused, error |
+            lines.push!(line ++ (refused.nil? ? '' ! { 'refused ' ++ refused ++ Newline }) ++ (refused.nil? ? { run.asks.join } ! '') ++ Replay.output(printed.join, error))
+        }
+
+        # If the timers before the last step already did it, the step isn't
+        # needed. The recording ends there instead
+        end_early := { history, at |
+            take_back(history)
+            printed.clear!
+            run.asks.clear!
+            error := Try.attempt { session.end(at) }
+            enough? := if(what.at(0) == 'error') {
+                error.nil? ? False ! { Try.place_of(error) == what.at(1) }
+            } else {
+                session.broken.any? { b | b.rule == what.at(1) }
+            }
+            if(enough?) {
+                lines.pop!
+                words.pop!
+                write(Replay.title('end', '', at), Nil, error)
+                words.push!('wait ' ++ (at - time).toString ++ ' seconds')
+            }
+        }
+
+        # Returns whether the step is there afterwards
+        step! := { line, words_for_it, at, kind, title, block |
+            printed.clear!
+            run.asks.clear!
+            count += 1
+            before := session.history.size
+            error := Try.attempt(limit, block)
+            if(error == Try.Slow) {
+                if(slow.size == 0) { slow.push!(words_for_it) }
+                errors += 1
+                stop? = kind == 'end' || (errors >= 3)
+
+                # It can be over if the program rescued that, but not in a replay
+                if(!stop?) { take_back(session.history.at(0, before)) }
+                False
+            } else if(!error.nil?) {
+                key := ['error', Try.place_of(error)]
+                note(key, 'step')
+                note_rules()
+                errors += 1
+                last_error = error
+                if(stop?) {
+                    write(line, Nil, error)
+                    words.push!(words_for_it)
+                    if(kind != 'end' && (key == what)) { end_early(session.history, at) }
+                } else {
+                    if(errors >= 3) { stop? = True } else { take_back() }
+                }
+                stop? && (key == what)
+            } else {
+                refused := refuse? && (kind != 'reply') && (kind != 'end') ? { session.just_broken } ! []
+                if(refused.size > 0) {
+                    s := Replay.step(kind, title, at)
+                    s.refused = refused.join(', ')
+                    take_back()
+                    printed.clear!
+                    run.asks.clear!
+                    session.skip(s)
+                    write(line, s.refused, Nil)
+                    words.push!(words_for_it ++ ', which is refused')
+                } else {
+                    write(line, Nil, Nil)
+                    words.push!(words_for_it)
+                }
+                note_rules()
+                if(stop? && (kind != 'end') ? { session.just_broken.has?(what.at(1)).not? } ! False) { end_early(session.history.at(0, session.history.size - 1), at) }
+                True
+            }
+        }
+        known := Try.known({ |
+            all := Try.collection()
+            texts.texts.each { t | all.keep(all.texts, t) }
+            texts.numbers.each { n | all.keep(all.numbers, n) }
+            m := Mirror.of(session.program)
+            m.names.sort.each { n | box := [m.get(n)]; all.add(@box.at(0), 0) }
+            all
+        }) { | raise('A Secret can only be in a reply') }
+
+        # Time goes on by a second, unless it could matter
+        next_time := { |
+            how := timed? ? { c.choose(8) } ! 0
+            gap := if(how < 3) {
+                1
+            } else if(how == 3) {
+                0
+            } else if(how < 6) {
+                next := Replay.next_timer(session.timers, Float.infinity)
+                next.nil? ? 1 ! { next.due - time }
+            } else {
+                1 + c.choose(how == 6 ? 60 ! 100000)
+            }
+
+            # A timer that runs often would take forever otherwise
+            session.timers.each { t | gap = gap.min((t.seconds * 100).max(1)) }
+            time + gap.max(0)
+        }
+        when := { at |
+            gap := ((at - time) * 1000).round / 1000
+            text := (gap.floor == gap ? { gap.floor } ! gap).toString
+            gap == 1 ? '' ! { gap == 0 ? 'at the same moment, ' ! { 'after ' ++ text ++ ' seconds, ' } }
+        }
+        options := { |
+            list := []
+            session.names.each { n |
+                Try.cases(session.handlers.at(n).at(0)).each { f |
+                    if(f.maximum_argument_size == 0 && (f.last_argument.nil?)) {
+                        list.push!(['click', n, Nil])
+                    } else if(f.maximum_argument_size < 2) {
+                        if(!impossible.has?(Try.click_name(n, f))) { list.push!(['click', n, [Try.click_type(f)]]) }
+                    }
+                }
+            }
+            session.actions.each { n | if(!impossible.has?('do ' ++ n)) { list.push!(['do', n]) } }
+            session.unanswered.each { n | list.push!(['reply', n]) }
+            list
+        }
+        do_one := { option |
+            kind := option.at(0)
+            rescue { e : NothingFits |
+                misfits.push!([kind == 'reply' ? { Web.request_line(session.asked.at(option.at(1).toString).at(1)) } ! { option.at(1) }, e.message])
+                Nil
+            }
+            at := next_time()
+            made_up? = False
+            if(kind == 'click') {
+                title := option.at(1)
+                if(!option.at(2).nil?) { title = title ++ '=' ++ Try.click_text(c, option.at(2).at(0), known) }
+                if(step!(Replay.title(kind, title, at), when(at) ++ 'click ' ++ title, at, kind, title) { | session.click(title, at) }) {
+                    done.push!(option.at(1))
+                    time = at
+                }
+            } else if(kind == 'do') {
+                fields := Try.fields(c, session.doers.at(option.at(1)).at(1), known)
+                title := option.at(1) ++ ' ' ++ JSON.write(fields)
+                if(step!(Replay.title(kind, title, at), when(at) ++ 'do ' ++ title, at, kind, title) { | session.act(title, at) }) {
+                    done.push!(option.at(1))
+                    time = at
+                }
+            } else {
+                number := option.at(1)
+                request := session.asked.at(number.toString).at(1)
+                reply := Try.reply(c, number, request, replies.at(Web.request_line(request)), known)
+                made_up? = request.expects.nil? && (replies.at(Web.request_line(request)).nil?) && (reply.status == 200)
+                text := when(at) ++ 'reply ' ++ number.toString ++ ' to ' ++ Web.request_line(request) ++ ': ' ++
+                    Web.reply_line(reply) ++ (reply.body.size == 0 ? '' ! { ' ' ++ Past.show(reply.body) })
+                if(step!(Replay.reply(number, reply, at), text, at, kind, '') { | session.reply(number, reply, at) }) { time = at }
+            }
+        }
+        if(session.nil?) {
+            last_error = run.error
+            note(['error', Try.place_of(run.error)], 'step')
+            lines.push!(Replay.title('start', '', time) ++ run.asks.join ++ Replay.output(printed.join, run.error))
+            stop? = True
+        } else {
+            lines.push!(Replay.title('start', '', time) ++ run.asks.join ++ Replay.output(printed.join, Nil))
+            note_rules()
+        }
+        spent := Try.spent
+        more? := True
+        while(stop?.not? && more?) {
+            c.part {
+                list := options()
+                more? = list.size > 0 && (count < 50) && (what.nil?.not? || (Try.spent - spent < Try.SessionBudget)) ? { c.choose(10) > 0 } ! False
+                if(more?) { do_one(list.at(c.choose(list.size))) }
+            }
+        }
+        if(!stop?) {
+            at := timed? ? { next_time() } ! time
+            step!(Replay.title('end', '', at), 'wait ' ++ (at - time).toString ++ ' seconds', at, 'end', '') { | session.end(at) }
+        }
+        ends := session.nil? ? [] ! { session.promises.keep { p | p.kind == 'eventually' } .map { p | p.name } }
+        waited_for := ends
+        open := session.nil? ? [] ! { session.pending }
+        happened := ends.reject { n | open.has?(n) }
+        recording := { | run.header() ++ lines.join }
+        SCOPE
+    }
+
+    # What an error is known by. Its text can have values in it, which are
+    # others in a smaller case
+    .place_of := { error |
+        at := error.find(' (line ')
+        last := at
+        while(!at.nil?) { last = at; at = error.find(' (line ', at + 1) }
+        if(!last.nil?) { return(error.offset(last + 1)) }
+
+        # One about a type ends with the value
+        value := error.find(', not ')
+        value.nil? ? error ! { error.limit(value) }
+    }
+    .cases := { f | f._retrieve('functions').nil? ? { [f] } ! { f.functions } }
+
+    .click_type := { f | f.signature.size == 0 ? String ! { f.signature.at(0).check } }
+
+    # Every session has types of its own, so this says which by its text
+    .click_name := { n, f | 'click ' ++ n ++ ' ' ++ .click_type(f)._phrase }
+
+    # What no value was found for, so that sessions don't lose their time
+    # with it. missed gets the names and why
+    .impossible := { session, texts, missed |
+        known := .known({ | texts }) { | raise('A Secret can only be in a reply') }
+        result := []
+        look := { key, name, make |
+            error := Nil
+            found? := False
+            1.to(3).each { seed |
+                rescue { e : NothingFits | error = e.message }
+                if(!found?) { make(Try.random_choices(seed)); found? = True }
+            }
+            if(!found?) { result.push!(key); missed.set!(name, error) }
+        }
+        session.names.each { n |
+            Try.cases(session.handlers.at(n).at(0)).each { f |
+                if(f.maximum_argument_size == 1) { look(Try.click_name(n, f), n) { c | Try.click_text(c, Try.click_type(f), known) } }
+            }
+        }
+        session.actions.each { n | look('do ' ++ n, n) { c | Try.fields(c, session.doers.at(n).at(1), known) } }
+        result
+    }
+
+    # A click only has text on one line, whatever its type is
+    .click_text := { c, kind, known |
+        value := kind ~= Object ? { .text(c, known) } ! { .value(c, kind, known) }
+        value.nil? ? '' ! { value.toString.replace(Newline, ' ') }
+    }
+
+    # The fields of an action. Some that have a default are left out, which
+    # is worked out when it's done
+    .fields := { c, type, known |
+        .fitting(c, type) {
+            values := Map.new
+            type._fields.each { name |
+                left_out? := type._default?(name) ? { c.choose(3) == 0 } ! False
+                if(!left_out?) { values.set!(name, Try.value(c, type._field_type(name), known)) }
+            }
+            JSON.read(JSON.write(values), type)
+            values
+        }
+    }
+
+    # What a server could say. If the request says what it expects it's JSON
+    # like that, and otherwise what's in the examples or any text
+    .reply := { c, number, request, examples, known |
+        how := c.choose(6)
+        good := if(!request.expects.nil?) {
+            secrets := 0
+            inside := Try.known({ | known }) { |
+                secrets += 1
+                Secret { name = 'reply-' ++ number.toString ++ '-' ++ secrets.toString }
+            }
+            Web.Reply { status = 200, headers = [['content-type', 'application/json']], body = JSON.write(Try.value(c, request.expects, inside)) }
+        } else if(!examples.nil?) {
+            examples.at(c.choose(examples.size))
+        } else {
+            Web.Reply { status = 200, body = c.choose(3) == 0 ? '' ! { Try.text(c, known) } }
+        }
+
+        # These are never simpler, since they take as many choices
+        how == 4 ? { Web.failed('No answer') } ! { how == 5 ? { Web.Reply { status = 500 } } ! good }
+    }
+
+    # Command
+    .command := { args |
+        paths := []
+        seed := RandomNumberGenerator.new.nextInteger.abs % 100000
+        count := .Count
+        budget := .Budget
+        refuse? := False
+        i := 0
+        while(i < args.size) {
+            arg := args.at(i)
+            if(arg.startsWith('--')) {
+                value := i + 1 < args.size ? { args.at(i + 1) } ! ''
+                if(arg == '--rules' && (value == 'refuse')) {
+                    refuse? = True
+                } else if(arg == '--seed' && (value.toInteger.nil?.not?)) {
+                    seed = value.toInteger
+                } else if(arg == '--count' && (value.toInteger.nil?.not?)) {
+                    count = value.toInteger
+                    budget = Nil
+                } else {
+                    Replay.stop(Try.Usage)
+                }
+                i += 2
+            } else {
+                paths.push!(arg)
+                i += 1
+            }
+        }
+        if(paths.size == 0) { Replay.stop(.Usage) }
+        path := paths.at(0)
+        examples := []
+        paths.each { i, p |
+            if(p.endsWith('.gibo')) {
+                error := Replay.attempt { examples.push!(Replay.parse(Replay.read_file(p))) }
+                if(!error.nil?) { Replay.stop(p ++ ': ' ++ error) }
+            } else if(i > 0) {
+                Replay.stop(Try.Usage)
+            }
+        }
+        recorded? := path.endsWith('.gibo')
+        name := recorded? ? { examples.at(0).program } ! { File.new(path).name }
+        code := recorded? ? { examples.at(0).code } ! { Replay.whole_lines(Replay.read_file(path)) }
+        result := Nil
+        error := Replay.attempt { result = Try.program(name, code, seed, count, budget, examples, refuse?, recorded? ? { examples.at(0).loose } ! Nil) }
+        if(!error.nil?) { Replay.stop(name ++ ': ' ++ error) }
+        total := result.found.size + result.broken.size
+        result.broken.each { b |
+            writeLine('Broken rule: ', b.at(0), b.at(1).error.nil? ? '' ! { Newline ++ '    ' ++ b.at(1).error }, Newline, b.at(1).values.map { v | '    ' ++ v ++ Newline } .join)
+        }
+        result.found.each { f |
+            kind := f.at(0).at(0)
+            run := f.at(1)
+            file := Try.save(path, run.recording)
+            writeLine(kind == 'rule' ? { 'Broken rule: ' ++ f.at(0).at(1) } ! { 'Error: ' ++ run.last_error })
+            if(run.words.size == 0) { writeLine('    at the start') }
+            run.words.each { w | writeLine('    ', w) }
+            writeLine('  lk replay ', file, Newline)
+        }
+        STDOUT.flush!
+        tell := { text | STDERR.writeLine(text) }
+        if(result.found.any? { f | f.at(0).at(0) == 'error' && (f.at(1).made_up?) }) {
+            tell('Nobody said what the replies are like, so they were made up. Use expects = Type in the Request, or add a recording that has some')
+        }
+        result.never.each { n | tell('Never happened in any of them: ' ++ n) }
+        result.slow.each { w | tell('Gave up on this, since it took too long: ' ++ w) }
+        result.misfits.each { m | tell('Never tried ' ++ m.at(0) ++ ', since no value fit. ' ++ m.at(1)) }
+        if(!(result.clicks? || (result.rules.size > 0))) { Replay.stop(name ++ ' has nothing to try, such as an on, an every or a rule with arguments') }
+        tell((total == 0 ? 'Nothing broke' ! { total == 1 ? 'Found 1 way to break it' ! { 'Found ' ++ total.toString ++ ' ways to break it' } }) ++
+            ', with ' ++ result.tried.toString ++ ' tries and --seed ' ++ seed.toString)
+        if(total > 0) { VirtualMachine.exit(1) }
+    }
+
+    # Returns the error in the block, or Nil. One that never ends is an error
+    .attempt := { block | .attempt(.Limit, block) }
+    .attempt += { most, block |
+        limit := VirtualMachine._retrieve('object limit')
+        limit(most)
+        error := Replay.attempt(block)
+        limit(0) ? .Slow ! error
+    }
+
+    # Writes the recording next to the program, unless there's one already
+    # that's the same. Returns its path
+    .save := { path, text |
+        base := path.endsWith('.lk') ? { path.limit(path.size - 3) } ! { ['.gibo', '.madi'].any? { e | path.endsWith(e) } ? { path.limit(path.size - 5) } ! path }
+        n := 1
+        name := { | base ++ (n == 1 ? '' ! { '-' ++ n.toString }) ++ '.gibo' }
+        same? := { | file := File.new(name()); file.open('r'); old := file.readAll; file.close!; old == text }
+        while(File.new(name()).exists?) {
+            if(same?()) { return(name()) }
+            n += 1
+        }
+        file := File.new(name())
+        file.open('w')
+        file.write(text)
+        file.close!
+        name()
+    }
+}

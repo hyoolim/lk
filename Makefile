@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model replay fuzz gc speed compare-python standard validators copy-css format install stdlib clean
+.PHONY: all build test model replay tries fuzz gc speed compare-python standard validators copy-css format install stdlib clean
 
 all: build
 
@@ -19,6 +19,10 @@ model:
 # Compares replays and other pasts of random programs with what should happen, which also runs in the tests
 replay:
 	python3 tests/replay/replay.py build/$(PRESET)/lk stdlib $(or $(SEED),1) $(or $(COUNT),400)
+
+# Checks that what lk try finds in random programs replays the same, which also runs in the tests
+tries:
+	python3 tests/replay/tries.py build/$(PRESET)/lk stdlib $(or $(SEED),1) $(or $(COUNT),40)
 
 # Tries to crash it. SEED=2 does something else
 fuzz:

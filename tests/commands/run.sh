@@ -199,6 +199,38 @@ grep -q 'done\|x 1..' live && fail "$name: not refused"
 check 'replay timers before a refused click' 0 replay ticks.gibo
 cmp -s live out || fail "$name: printed something else"
 
+# Random clicks. What breaks a rule is a recording like any other
+cat >sale.lk <<'EOF'
+Rate := type { euro : Integer }
+stock := 2
+on('buy') { stock -= 1; writeLine('left ', stock) }
+on('look') { r := fetch(Request { url = 'https://example.com/rate', expects = Rate }); writeLine(r.body) }
+always('stock ran out') { stock >= 0 }
+double := { n | n * 2 }
+always('double is even') { n : Integer | double(n) % 2 == 0 }
+EOF
+check 'try a program' 1 try --seed 3 --count 40 sale.lk
+printf 'Broken rule: stock ran out\n    click buy\n    click buy\n    click buy\n  lk replay sale.gibo\n\n' | cmp -s - out || fail "$name: something else"
+has 'Found 1 way to break it, with 40 tries and --seed 3' err
+check 'replay what was tried' 1 replay --rules stop sale.gibo
+has "Broken rule at click 3 of 3: 'buy': stock ran out" err
+check 'the same as recorded' 0 replay sale.gibo
+has 'the same as recorded' err
+sed 's/stock -= 1/stock = (stock - 1).max(0)/' sale.lk >fair.lk
+check 'replay it fixed' 0 replay --rules stop sale.gibo fair.lk
+check 'try it again' 1 try --seed 3 --count 40 sale.lk
+[ -f sale-2.gibo ] && fail "$name: saved the same thing twice"
+check 'try it fixed' 0 try --seed 3 --count 40 fair.lk
+has 'Nothing broke' err
+check 'try what is refused' 0 try --rules refuse --seed 3 --count 40 sale.lk
+printf "half := { n | n // 2 }\nalways('less') { n : Integer | half(n) < n }\n" >half.lk
+check 'try values' 1 try --seed 3 half.lk
+printf 'Broken rule: less\n    n = 0\n\n' | cmp -s - out || fail "$name: something else"
+check 'try a missing file' 1 try missing.lk
+has 'Cannot find missing.lk' err
+check 'try nothing' 1 try
+has Usage: err
+
 # A click is saved before it runs, even if Link is killed during it
 printf 'hang\n' | "$lk" -l "$lib" record endless.lk >out 2>err &
 pid=$!

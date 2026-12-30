@@ -628,7 +628,7 @@ Web.fetch(Web.Request {
 | `method` | `'GET'` unless you say otherwise. Also `POST`, `PUT`, `PATCH`, `DELETE` and `HEAD` |
 | `headers` | A list of lists with a name and a value |
 | `body` | A string |
-| `expects`, `secrets_for` | For [secrets in the reply](record-and-replay.md#secrets-in-a-reply). `Web.fetch` can't hide those, but the `fetch` of `Web.access` can |
+| `expects`, `secrets_for` | The type of the JSON in the reply, for [secrets in it](record-and-replay.md#secrets-in-a-reply) and for [`lk try`](try.md#replies). `Web.fetch` can't hide those, but the `fetch` of `Web.access` can |
 
 | `Reply` has | |
 | --- | --- |
@@ -697,6 +697,7 @@ To see whether a program keeps more and more, use `collect!`, which cleans up ri
 | Name | What it is |
 | --- | --- |
 | `Replay` | Runs and records programs, see [Record and replay](record-and-replay.md#from-link) |
+| `Try` | Looks for values that break a function, see [Trying at random](try.md#in-any-other-code) |
 | `Language` | Makes small languages that check themselves, see [Small languages](languages.md) |
 | `HTML` | Makes pages, and checks them against the HTML standard, see [HTML](html.md) |
 | `CSS` | Makes styles, and checks their properties and values, see [CSS](css.md) |

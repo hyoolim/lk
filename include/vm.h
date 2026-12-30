@@ -60,6 +60,9 @@ struct lk_vm {
     uint64_t moment;              // Goes up whenever a function starts that can only change what it made
     bool is_loading;              // The basics of the library are being read
     uint32_t last_id;             // Of the objects that were asked for one
+    int64_t objects_made;         // Until the garbage collector last ran
+    bool was_limit_reached;       // Since the last time that anyone asked
+    size_t object_limit;          // How many more can be made until something took too long, or 0
     unsigned int parents_version; // Goes up whenever any object gets a new parent
     bool has_hooks;               // If anything ever had an _on_assign or _on_define
     int depth;                    // How many calls are inside of each other in call_purely

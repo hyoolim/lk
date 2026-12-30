@@ -44,7 +44,7 @@ lk [-l folder]... guide [topic [section]]
 | --- | --- |
 | `-l folder` | Adds a folder to look for libraries in. The first one with an `Init.lk` provides the standard library |
 | `arguments` | What comes after the program, as a list of strings in `args` |
-| `record`, `replay` | See [Record and replay](record-and-replay.md). To run a file with one of these names, use `./record` |
+| `record`, `replay`, `try` | See [Trying at random](try.md) and [Record and replay](record-and-replay.md). To run a file with one of these names, use `./record` |
 
 `lk guide` prints this documentation, for the version that's installed. `lk guide library Map` is one section, and `lk guide sort_by` finds a word.
 

@@ -168,6 +168,26 @@ static void number_from_vm_num(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_num_new_from_int(VM, last));
 }
 
+// Raises an error once a program has made about that many more objects, for one that may never end. 0 is no limit.
+// Returns whether that happened since the last time, which the program could have rescued
+static void object_limit_vm_num(lk_obj_t *self, lk_scope_t *local) {
+    bool was_reached = VM->was_limit_reached;
+
+    VM->was_limit_reached = false;
+    VM->object_limit = CSIZE(ARG(0));
+
+    // Compact steps count with numbers that aren't objects, so with a limit there are none, see enter_exec
+    if (VM->object_limit != 0)
+        lk_vm_leave_exec(VM);
+
+    RETURN(was_reached ? TRUE : FALSE);
+}
+
+// How many there were since the start, which says how much was done. It only changes every few thousand
+static void objects_made_vm(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(lk_num_new_from_int(VM, VM->objects_made));
+}
+
 // Tells objects apart without giving them a number, which the program would see
 static void address_of_vm_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_num_new_from_double(VM, (double)(uintptr_t)ARG(0)));
@@ -201,6 +221,8 @@ void lk_vm_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(tvm, "exit", exit_vm_num, num, NULL);
     lk_obj_set_cfunc_lk(tvm, "fork", fork_vm, NULL);
     lk_obj_set_cfunc_lk(tvm, "number from", number_from_vm_num, num, NULL);
+    lk_obj_set_cfunc_lk(tvm, "object limit", object_limit_vm_num, num, NULL);
+    lk_obj_set_cfunc_lk(tvm, "objects made", objects_made_vm, NULL);
     lk_obj_set_cfunc_lk(tvm, "sleep", sleep_vm_num, num, NULL);
     lk_obj_set_cfunc_lk(tvm, "seconds since epoch", seconds_since_epoch_vm, NULL);
     lk_obj_set_cfunc_lk(tvm, "seconds west of utc", seconds_west_of_utc_vm, NULL);
@@ -2894,8 +2916,26 @@ static lk_scope_t *run(lk_vm_t *vm, lk_scope_t *self) {
                 lk_gc_collect(gc);
 
             // What's held back is still collected right after
-            if (gc->holds == 0)
+            if (gc->holds == 0) {
+                vm->objects_made += (int64_t)gc->newvalues;
+
+                // Counted here, since this doesn't happen often. That makes it free for everything else
+                if (vm->object_limit > 0) {
+                    if (vm->object_limit <= gc->newvalues) {
+                        gc->newvalues = 0;
+
+                        // Saying where it was needs some too, and it can happen again if the program rescues this
+                        vm->object_limit = 1000000;
+                        vm->was_limit_reached = true;
+                        vm->currscope = self;
+                        lk_vm_raise_cstr(vm, "This took too long");
+                    }
+
+                    vm->object_limit -= gc->newvalues;
+                }
+
                 gc->newvalues = 0;
+            }
         }
 
         if (self->next != NULL) {

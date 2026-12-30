@@ -20,8 +20,9 @@ In the examples, `# =>` shows the value of a line, and `# Error:` the error it g
 1. **Write what must always hold first**, as types (`Count := Integer.from(0)`) and, in a program with clicks, as rules (`never('charged twice') { ... }`).
 2. **Write the program**, in small functions.
 3. **Run `madi check program.madi`** after every change. It finds misspelled names, wrong arguments, missing cases and syntax errors without running anything, also in code that rarely runs. Fix all of it.
-4. **Run `madi program.madi`**, and compare what it prints with what you expected.
-5. **Run `madi format program.madi`**, which writes it in the usual style.
+4. **Run `madi try program.madi`** if it has clicks or rules. It [looks for what breaks them](#let-madi-look-for-mistakes).
+5. **Run `madi program.madi`**, and compare what it prints with what you expected.
+6. **Run `madi format program.madi`**, which writes it in the usual style.
 
 If something goes wrong in a program with clicks, don't guess. [Record it](#programs-you-can-record-and-replay), fix the code, and replay the same clicks.
 
@@ -376,6 +377,24 @@ Refunded
 - `madi replay --rules stop` ends with exit status 1 if a rule breaks, so a recording is a test. Without it, broken rules are only marked.
 - These programs only have `on`, `every(3.s) { ... }`, `now`, `random(limit)`, `sleep`, `write`, `writeLine`, the rules, and the basics. They can't use files, `args` or `Web`. With `madi record --web example.com`, they have `fetch(address)`.
 - `madi guide record-and-replay` has more, such as asking a recording what would have happened.
+
+### Let Madi look for mistakes
+
+`madi try` clicks at random, with other times, replies and values, until a rule breaks or there's an error. It shows the fewest steps that do it, and saves them as a recording:
+
+```console
+$ madi try --seed 1 shop.madi
+Broken rule: sold more than there is
+    do Order {"count":4,"tea":""}
+  lk replay shop-2.gibo
+
+```
+
+- It ends with exit status 1 if it found something. `--count 2000` looks longer, and without `--seed` it looks elsewhere each time.
+- Precise types avoid mistakes that can't happen: `Integer.from(1, 3)` never gets 4.
+- A rule with arguments checks a function with any values: `always('half is less') { n : Integer | n < 1 || half(n) < n }`. Only `madi try` checks those. In other programs, write `Try.always(name) { n : Integer | ... }`.
+- With `--rules refuse` it only finds what gets past the refusing, such as a reply or a timer that breaks a rule.
+- `madi guide try` has more.
 
 ## What isn't there
 

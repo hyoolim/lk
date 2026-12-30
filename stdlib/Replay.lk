@@ -416,6 +416,7 @@ Replay.extend {
         # A second one with the same name takes the place of the first
         promise := { kind, name, test |
             if(name.trim.size == 0 || (name.has?(Newline))) { raise(kind ++ ' needs a name on one line') }
+            if(Replay.about_values?(test)) { Replay.check_arguments(kind, name, test) }
             made := Replay.promise(kind, name.clone, test, history.size == 0 || (former.nil?.not?))
             i := 0
             while(i < promises.size ? { promises.at(i).name != name } ! False) { i += 1 }
@@ -423,27 +424,29 @@ Replay.extend {
             Nil
         }
 
-        # Runs after every step and every timer. A rule that's broken only
-        # counts again after it was fine in between
+        # A rule that's broken only counts again after it was fine in between
+        check_promise := { p |
+            test := p.test.at(0)
+            result := [test()]
+            if(!Past.instance?(result.at(0), Boolean)) {
+                raise(p.kind ++ "('" ++ p.name ++ "') has to give True or False, not " ++ Past.show(result.at(0)))
+            }
+            if(p.kind == 'eventually') {
+                if(result.at(0)) { standing.set!(p.name, 'happened') }
+            } else if(result.at(0) == (p.kind == 'always')) {
+                standing.set!(p.name, Nil)
+            } else if(standing.at(p.name) != 'broken') {
+                standing.set!(p.name, 'broken')
+                how := ticking? ? 'timers' ! { former.nil?.not? && (doing.kind != 'code') ? 'change' ! 'step' }
+                broken.push!(Replay.broken_rule(p.name, history.size, how, time))
+            }
+        }
+
+        # Runs after every step and every timer
         check_promises := { |
             if(promises.size != 0) {
                 finishing? = True
-                promises.each { p |
-                    test := p.test.at(0)
-                    result := [test()]
-                    if(!Past.instance?(result.at(0), Boolean)) {
-                        raise(p.kind ++ "('" ++ p.name ++ "') has to give True or False, not " ++ Past.show(result.at(0)))
-                    }
-                    if(p.kind == 'eventually') {
-                        if(result.at(0)) { standing.set!(p.name, 'happened') }
-                    } else if(result.at(0) == (p.kind == 'always')) {
-                        standing.set!(p.name, Nil)
-                    } else if(standing.at(p.name) != 'broken') {
-                        standing.set!(p.name, 'broken')
-                        how := ticking? ? 'timers' ! { former.nil?.not? && (doing.kind != 'code') ? 'change' ! 'step' }
-                        broken.push!(Replay.broken_rule(p.name, history.size, how, time))
-                    }
-                }
+                promises.each { p | if(!p.about_values?) { check_promise(p) } }
                 finishing? = False
             }
             Nil
@@ -761,10 +764,28 @@ Replay.extend {
         all
     }
 
-    # What always, never or eventually said
+    # What always, never or eventually said. One that has arguments is about
+    # any values, which only lk try can check
     .promise := { kind, name, block, from_start |
         test := [block]
+        about_values? := Replay.about_values?(block)
         SCOPE
+    }
+
+    # Whether a rule is about values, and not about what a program has now
+    .about_values? := { test | test.maximum_argument_size != 0 || (test.last_argument.nil?.not?) }
+    .check_arguments := { kind, name, test |
+        what := kind ++ "('" ++ name ++ "')"
+        if(kind == 'eventually') { raise(what ++ ' cannot have arguments') }
+        if(test._retrieve('functions').nil?.not? || (test.last_argument.nil?.not?)) {
+            raise(what ++ ' needs one block, with a name and a type for each argument')
+        }
+        if(test.maximum_argument_size == 0) { raise(what ++ ' needs an argument to try values for') }
+        test.signature.each { s |
+            if(s.name == '_' || (s.check ~= Object)) {
+                raise(what ++ ' needs a type for ' ++ (s.name == '_' ? 'each argument' ! { s.name }) ++ ', as in { n : Integer | ... }')
+            }
+        }
     }
 
     # A rule that broke, at which step, and how: in the step itself, in the

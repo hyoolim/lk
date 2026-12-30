@@ -13,9 +13,10 @@ Web.extend {
         headers : List = []
         body : String = ''
 
-        # The type of the JSON in the reply. What its Secret fields have
-        # is hidden before the program gets it. Those secrets are for the
-        # site that sent them, and the ones in secrets_for
+        # The type of the JSON in the reply, which lk try makes replies
+        # from. What its Secret fields have is hidden before the program
+        # gets it. Those secrets are for the site that sent them, and the
+        # ones in secrets_for
         expects : Object?
         secrets_for : List = []
     }
@@ -91,9 +92,6 @@ Web.extend {
                 raise('The header ' ++ name ++ ' follows from the request, so leave it out')
             }
         }
-        if(!request.expects.nil?) {
-            if(!Web.has_secret?(request.expects)) { raise('expects is for a type with a Secret in it') }
-        }
         request.secrets_for.each { s |
             if(!s.is?(String)) { raise('The sites in secrets_for must be Strings') }
             Web.site(s)
@@ -160,6 +158,8 @@ Web.extend {
     # with ? allows besides Nil. Returns Nil for others
     .inside := { kind | if(!kind._retrieve('_item').nil?) { kind._item ||| kind._base } }
     .fields_of := { kind | kind.is?(Record) && (kind.is?(Secret) .>not?) ? { kind._fields } ! { [] } }
+
+    .hides? := { request | request.expects.nil? ? False ! { Web.has_secret?(request.expects) } }
 
     # Returns true if there can be a Secret in the type.
     .has_secret? := { kind | .has_secret?(kind, []) }
@@ -310,7 +310,7 @@ Web.extend {
         # If the secrets in it can't be found, nothing of the body is kept
         hide_expected := { number, request, reply |
             text := reply.body
-            if(request.expects.nil? || (text.trim.size == 0)) {
+            if(!Web.hides?(request) || (text.trim.size == 0)) {
                 text
             } else {
                 found := []
@@ -478,7 +478,7 @@ Web.extend {
     .fetch += { request : Record |
         request = Web.with_text(request)
         Web.check(request)
-        if(!request.expects.nil?) { raise('Web.fetch cannot hide secrets. Use Web.access, and its fetch') }
+        if(Web.hides?(request)) { raise('Web.fetch cannot hide secrets. Use Web.access, and its fetch') }
         Web.wait_for(1, request, Web.everything)
     }
     .wait_for := { number, request, access |

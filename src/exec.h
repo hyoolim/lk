@@ -1675,6 +1675,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         vm->currscope = f->near; \
         if (gc->isrunning) \
             lk_gc_collect(gc); \
+        vm->objects_made += (int64_t)gc->newvalues; \
         gc->newvalues = 0; \
     }
 
@@ -2507,7 +2508,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 // Starts at a statement if it ran before. Returns the scope that goes on, or NULL
 static inline lk_scope_t *enter_exec(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *instr) {
     if ((instr->prev != NULL && !CHKOPT(instr->prev->opts, LK_INSTROEND)) || vm->has_calls || vm->gc->holds != 0 ||
-        vm->call_limit != 0 || instr->type == LK_INSTRTYPE_MORE)
+        vm->call_limit != 0 || vm->object_limit != 0 || instr->type == LK_INSTRTYPE_MORE)
         return NULL;
 
     if (instr->runs < vm->exec_home->needed) {

@@ -70,6 +70,19 @@ A rule broke, first at click 2 of 3: 'coupon': the shop owes money
 
 While you record, a click that breaks a rule is refused and undone. With `madi replay --rules stop`, any old session becomes a test.
 
+### Let Madi look for the click
+
+`madi try` does the clicking itself. It tries random clicks, times and web replies until a rule breaks, and saves the shortest session that does it:
+
+```console
+$ madi try shop.madi
+Broken rule: the shop owes money
+    click coupon
+  lk replay shop.gibo
+```
+
+It can try values for a single function too. See [Trying at random](docs/try.md).
+
 ### Ask about the past
 
 A session is also a value that you can ask questions:

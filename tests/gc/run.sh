@@ -17,7 +17,7 @@ trap 'rm -f "$out"' EXIT
 # The ones left out take minutes with this, or count objects themselves
 for test in *.lk; do
     case $test in
-    css*.lk | html-conformance.lk | change.lk | check.lk | leaks.lk | tester.lk | included.lk) continue ;;
+    css*.lk | html-conformance.lk | change.lk | check.lk | leaks.lk | try.lk | tester.lk | included.lk) continue ;;
     esac
 
     for mode in 331 997; do

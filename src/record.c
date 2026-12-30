@@ -1690,6 +1690,13 @@ static void field_type_record_str(lk_obj_t *self, lk_scope_t *local) {
     RETURN(field->check);
 }
 
+// Whether the field can be left out because it has a default
+static void has_default_record_str(lk_obj_t *self, lk_scope_t *local) {
+    struct lk_field *field = get_field(get_declared(self), ARG(0));
+
+    RETURN(field != NULL && field->first != NULL ? TRUE : FALSE);
+}
+
 static void is_type_record(lk_obj_t *self, lk_scope_t *local) {
     RETURN(LK_OBJ_ISINSTANCE(self) ? FALSE : TRUE);
 }
@@ -1716,6 +1723,15 @@ static void base_limit(lk_obj_t *self, lk_scope_t *local) {
 // The type that a range is made from
 static void holder_limit(lk_obj_t *self, lk_scope_t *local) {
     RETURN(LIMIT(self)->holder != NULL && LIMIT(self)->item == NULL ? LIMIT(self)->holder : NIL);
+}
+
+// The ends of a range, or Nil
+static void low_limit(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(LIMIT(self)->low != NULL ? LIMIT(self)->low : NIL);
+}
+
+static void high_limit(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(LIMIT(self)->high != NULL ? LIMIT(self)->high : NIL);
 }
 
 // What's in the lists or maps of list_of and map_of
@@ -1788,6 +1804,7 @@ void lk_record_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(record, "_fill", fill_record_map, vm->t_map, NULL);
     lk_obj_set_cfunc_lk(record, "_fields", fields_record, NULL);
     lk_obj_set_cfunc_lk(record, "_field_type", field_type_record_str, str, NULL);
+    lk_obj_set_cfunc_lk(record, "_default?", has_default_record_str, str, NULL);
     lk_obj_set_cfunc_lk(record, "_type?", is_type_record, NULL);
     lk_obj_set_cfunc_lk(record, "_same?", is_same_record_obj, obj, NULL);
     lk_obj_set_cfunc_lk(record, "_replace_read", replace_read_record_obj, obj, NULL);
@@ -1800,6 +1817,8 @@ void lk_record_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_result(limit, vm->t_bool, "==", NULL);
     lk_obj_set_cfunc_lk(limit, "_base", base_limit, NULL);
     lk_obj_set_cfunc_lk(limit, "_holder", holder_limit, NULL);
+    lk_obj_set_cfunc_lk(limit, "_low", low_limit, NULL);
+    lk_obj_set_cfunc_lk(limit, "_high", high_limit, NULL);
     lk_obj_set_cfunc_lk(limit, "_item", item_limit, NULL);
     lk_obj_set_cfunc_lk(limit, "values", values_limit, NULL);
 }

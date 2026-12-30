@@ -1203,6 +1203,9 @@ static inline struct lk_slot *find_variable(lk_scope_t *scope, lk_instr_t *msg, 
                 return at->parent->parent == NULL ? lk_obj_find_cached(LK_OBJ(at->parent), msg, owner)
                                                   : find_place(scope, msg, owner);
 
+            if (layout->is_own && !lk_layout_is_name_at(layout, msg->place.index, msg->v))
+                break;
+
             *owner = LK_OBJ(at);
             return &slots->items[msg->place.index];
         }

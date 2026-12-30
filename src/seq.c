@@ -39,6 +39,10 @@ static bool is_text(lk_obj_t *self) {
 
 // What's in a list are pointers, which can't be mixed with the characters of a text
 static bool is_same_kind(lk_obj_t *self, lk_obj_t *other) {
+    // Both are texts
+    if (self->o.view == VM->t_str->o.view && other->o.view == self->o.view)
+        return true;
+
     return VEC(self)->buf->item_size == VEC(other)->buf->item_size &&
            LK_OBJ_ISTYPE(self, VM->t_list) == LK_OBJ_ISTYPE(other, VM->t_list);
 }
@@ -95,7 +99,7 @@ static void cmp_gl_gl(lk_obj_t *self, lk_scope_t *local) {
 }
 
 static void concat(lk_obj_t *self, lk_obj_t *other) {
-    if (LK_OBJ_ISTYPE(self, VM->t_list)) {
+    if (self->o.view != VM->t_str->o.view && LK_OBJ_ISTYPE(self, VM->t_list)) {
         VEC_EACH_PTR(VEC(other), i, v, {
             lk_list_check_item(self, v);
             lk_obj_add_ref(self, v);

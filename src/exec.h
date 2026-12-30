@@ -46,7 +46,11 @@ enum op_code {
     OP_RETURN,
     OP_REGINT_BIN, // a register and a number that's in the code
     OP_INT_BIN,    // Same for what's on the stack
-    OP_REG_BIN     // What's on the stack and a register
+    OP_REG_BIN,    // What's on the stack and a register
+    OP_NAMES_BIN,  // Same for variables of a scope, see find_near
+    OP_NAMEINT_BIN,
+    OP_NAMEINT_UPD, // Such as += 1
+    OP_NAME_BIN
 };
 
 struct op {
@@ -58,9 +62,11 @@ struct op {
     uint8_t orders[2];    // What a sign like == says about two characters and two texts, see get_order
     uint8_t decisions[2]; // Same for && and what comes after False and True
     unsigned int order_version;
-    bool is_recv;     // Something gets sent to it next
-    unsigned int bit; // Of the name
-    lk_view_t *view;  // Of the plain value that slot was found for
+    bool is_recv;      // Something gets sent to it next
+    unsigned int bit;  // Of the name
+    lk_layout_t *near; // Of the scope, if that's where the variable was the last time
+    int near_at;
+    lk_view_t *view; // Of the plain value that slot was found for
     unsigned int found_version;
     struct lk_slot *slot;
 
@@ -951,7 +957,17 @@ make_unit(lk_vm_t *vm, lk_scope_t *scope, lk_instr_t *first, lk_lfunc_t *code, b
     for (int i = 0; i + 1 < u->op_count; i++) {
         struct op *o = &u->ops[i];
 
-        if (o->code == OP_INT && o[1].code == OP_BIN) {
+        if (o->code == OP_NAME && i + 2 < u->op_count) {
+            if (o[1].code == OP_NAME && o[2].code == OP_BIN)
+                o->code = OP_NAMES_BIN;
+            else if (o[1].code == OP_INT && o[2].code == OP_BIN)
+                o->code = OP_NAMEINT_BIN;
+            else if (o[1].code == OP_INT && o[2].code == OP_UPDNAME)
+                o->code = OP_NAMEINT_UPD;
+            else if (o[1].code == OP_BIN)
+                o->code = OP_NAME_BIN;
+
+        } else if (o->code == OP_INT && o[1].code == OP_BIN) {
             o[1].k = o->k;
             o->code = OP_INT_BIN;
 
@@ -1578,6 +1594,31 @@ static inline val_t read_slot(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot
     }
 
     return (val_t)lk_obj_get_value_from_slot(owner, slot);
+}
+
+// Where the variable is, if it's in the scope itself and was there the last time
+static inline struct lk_slot *find_near(struct op *o, lk_instr_t *look, lk_scope_t *scope) {
+    lk_slots_t *slots = scope->o.slots;
+
+    if (slots == NULL || slots->layout != o->near ||
+        (o->near->is_own && !lk_layout_is_name_at(o->near, o->near_at, look->v)))
+        return NULL;
+
+    struct lk_slot *slot = &slots->items[o->near_at];
+
+    return LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ ? slot : NULL;
+}
+
+static __attribute__((noinline)) struct lk_slot *
+find_far(struct op *o, lk_instr_t *look, lk_scope_t *scope, lk_obj_t **owner) {
+    struct lk_slot *slot = find_variable(scope, look, owner);
+
+    if (look->place.depth == 1 && !look->place.is_outside) {
+        o->near = look->place.at[0];
+        o->near_at = look->place.index;
+    }
+
+    return slot;
 }
 
 static inline lk_obj_t *to_slot(lk_obj_t *owner, val_t v) {
@@ -2392,18 +2433,112 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 NEXT;
             }
 
+            goto name;
+
+        case OP_NAMES_BIN: {
+            struct lk_slot *left = find_near(o, o->look, f->cur), *right = find_near(&o[1], o[1].look, f->cur);
+
+            if (left == NULL || right == NULL || o[2].version != vm->lookup_version)
+                goto name;
+
+            val_t a = (val_t)left->value.lkobj, b = (val_t)right->value.lkobj;
+
+            if (IS_INT(a)) {
+                if (!IS_INT(b) || !do_ints(vm, o[2].kind, a, b, sp))
+                    goto name;
+
+                sp++;
+                o += 3;
+                continue;
+            }
+
+            if (!IS_INT(b) || IS_CHAR(a))
+                goto name;
+
+            struct op *next = get_char(vm, &o[2], OBJ(a), b, sp);
+
+            if (next == NULL) {
+                if (!get_item(vm, &o[2], OBJ(a), b, sp))
+                    goto name;
+
+                next = o + 3;
+            }
+
+            sp++;
+            o = next;
+            continue;
+        }
+
+        case OP_NAMEINT_BIN:
+            slot = find_near(o, o->look, f->cur);
+
+            if (slot != NULL && IS_INT(slot->value.lkobj) && o[2].version == vm->lookup_version &&
+                do_ints(vm, o[2].kind, (val_t)slot->value.lkobj, o[1].k, sp)) {
+                sp++;
+                o += 3;
+                continue;
+            }
+
+            goto name;
+
+        case OP_NAMEINT_UPD:
+            slot = find_near(o, o->look, f->cur);
+
+            if (slot != NULL && IS_INT(slot->value.lkobj) && o[2].version == vm->lookup_version &&
+                o[2].kind & KIND_UPDATE &&
+                do_ints(vm, o[2].kind & ~KIND_UPDATE, (val_t)slot->value.lkobj, o[1].k, &v) &&
+                (slot = find_near(&o[2], o[2].name, f->cur)) != NULL && store(vm, LK_OBJ(f->cur), slot, &v)) {
+                if (o[3].code == OP_POP) {
+                    o += 4;
+                    continue;
+                }
+
+                *sp++ = v;
+                o += 3;
+                continue;
+            }
+
+            goto name;
+
+        case OP_NAME_BIN:
+            slot = find_near(o, o->look, f->cur);
+
+            if (slot != NULL && IS_DIRECT(slot->value.lkobj) && o[1].version == vm->lookup_version) {
+                v = (val_t)slot->value.lkobj;
+
+                if (IS_INT(v) ? IS_INT(sp[-1]) && do_ints(vm, o[1].kind, sp[-1], v, &sp[-1])
+                              : IS_CHAR(sp[-1]) && do_order(vm, &o[1], sp[-1], v, &sp[-1])) {
+                    o += 2;
+                    continue;
+                }
+            }
+
             // Falls through
         case OP_NAME:
+        name:
+            slot = find_near(o, o->look, f->cur);
+            owner = LK_OBJ(f->cur);
+
+            if (slot != NULL) {
+                if (IS_DIRECT(slot->value.lkobj) && !o->is_recv) {
+                    *sp++ = (val_t)slot->value.lkobj;
+                    NEXT;
+                }
+
+                goto found;
+            }
+
             if (o->is_self && KNOWN(o)) {
                 *sp++ = f->self != NULL ? (val_t)f->self : (val_t)vm->t_nil;
                 NEXT;
             }
 
-            slot = find_variable(f->cur, o->look, &owner);
+            slot = find_far(o, o->look, f->cur, &owner);
 
             if (slot == NULL)
                 LEAVE(STATE_BEFORE);
 
+        found:
             v = read_slot(vm, owner, slot, o->is_recv);
 
             if (IS_DIRECT(v) || !LK_OBJ_ISCALLABLE(OBJ(v)) || CHKOPT(o->msg->opts, LK_INSTROISGET) ||
@@ -3066,7 +3201,11 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 owner = f->self != NULL ? f->self : vm->t_nil;
                 slot = lk_obj_getslot(owner, o->name->v);
             } else {
-                slot = find_variable(f->cur, o->name, &owner);
+                slot = find_near(o, o->name, f->cur);
+                owner = LK_OBJ(f->cur);
+
+                if (slot == NULL)
+                    slot = find_far(o, o->name, f->cur, &owner);
             }
 
             if (slot == NULL || !store(vm, owner, slot, &v))
@@ -3079,7 +3218,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
         case OP_LOGIC: {
             struct lk_slot *question;
-            lk_obj_t *left = box(vm, &sp[-1]);
+            lk_obj_t *left = IS_DIRECT(sp[-1]) ? box(vm, &sp[-1]) : OBJ(sp[-1]);
             enum lk_decision decision;
 
             if (left == vm->t_true || left == vm->t_false) {

@@ -205,7 +205,7 @@ let wait='Loading Madi. It runs in your browser, so this takes a moment the firs
 
 // Madi stays there between runs and remembers what it drew. It's in a worker, so that a loop can't
 // freeze the page, and starts over after a crash
-const runner=`const make=async()=>{const madi={out:[]},print=s=>madi.out.push(s);madi.m=await MadiVM({print,printErr:s=>print('stopped\\t'+s)});madi.m.FS.writeFile('/playground/play-looks-made.madi',PLAY_LOOKS);madi.m._play_start();return madi};let next=make();
+const runner=`const make=async()=>{const madi={out:[]},print=s=>madi.out.push(s);madi.m=await MadiVM({print,printErr:s=>print('stopped\\t'+s)});madi.m.FS.writeFile('/playground/play_looks.madi',PLAY_LOOKS);madi.m._play_start();return madi};let next=make();
 onmessage=async e=>{let out=[],files={},madi;try{madi=await next;const{FS}=madi.m;out=madi.out=[];
 for(const f of['/new.gibo','/code.madi','/what'])try{FS.unlink(f)}catch{}
 for(const f in e.data)FS.writeFile(f,e.data[f]);

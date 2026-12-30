@@ -1,6 +1,11 @@
 # The page language: every word that a page can use, in Madi
-needs(HTML, CSS, Mirror)
-Drawing.can_skip? = True
+needs(CSS, HTML, Mirror, Replay, Scope)
+drawing := use('../draw')
+Draw := drawing@Draw
+Looks := use('../play_looks')
+
+# It only draws from what the program knows, so a drawing that nobody asked for can be left out
+can_skip? := True
 language := { host |
     views := []
     draw := Draw(host)
@@ -30,8 +35,8 @@ language := { host |
             words := parts.reject { t | t.is?(Function) }
             element(tag, string(words), *blocks) { class = look; data_line = at }
         }
-        h1 := { text... | with_text('h3', PlayLooks.heading, line(Mirror.of(SCOPE)), text) }
-        p := { text... | with_text('p', PlayLooks.text, line(Mirror.of(SCOPE)), text) }
+        h1 := { text... | with_text('h3', Looks.heading, line(Mirror.of(SCOPE)), text) }
+        p := { text... | with_text('p', Looks.text, line(Mirror.of(SCOPE)), text) }
 
         # What it does is code of its own, or an action that the program
         # has an on for. The recording has the label of the first kind
@@ -43,7 +48,7 @@ language := { host |
         button += { label, does : Action, more : Function | add_button(label, Replay.action_text(does), line(Mirror.of(SCOPE)), [more]) }
         add_button := { label, does, at, more |
             element('button', label, *more) {
-                class = around.nil? ? PlayLooks.plain_button ! PlayLooks.box_button
+                class = around.nil? ? Looks.plain_button ! Looks.box_button
                 if(around.is?(Scope)) { style = old_button(around) }
                 data_line = at
                 data_click = does
@@ -51,7 +56,7 @@ language := { host |
         }
         row := { body |
             at := line(Mirror.of(SCOPE))
-            div { class = PlayLooks.row; data_line = at; body() }
+            div { class = Looks.row; data_line = at; body() }
         }
 
         # The look is from CSS.inline
@@ -59,7 +64,7 @@ language := { host |
             at := line(Mirror.of(SCOPE))
             before := around
             around = look
-            div { class = PlayLooks.box; style = look.is?(Scope) ? { old_box(look) } ! look; data_line = at; body() }
+            div { class = Looks.box; style = look.is?(Scope) ? { old_box(look) } ! look; data_line = at; body() }
             around = before
         }
         SCOPE

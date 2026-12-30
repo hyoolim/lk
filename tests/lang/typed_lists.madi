@@ -1,0 +1,131 @@
+Tester := use('tester').Tester
+
+Tester.new('Typed lists').do {
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    Ints := list_of(Integer)
+    Numbers := list_of(Number)
+    Rows := list_of(Ints)
+    Ages := map_of(Integer)
+    Team := type { scores : Ints = [], rows : Rows = [], ages : Ages? }
+    Node := type { name : String, children : list_of(Node) = [] }
+
+    # A list in a field or variable remembers the type
+    wrong := "scores of Team can only hold an Integer, not 'a'"
+    team := Team { scores = [1] }
+    team.scores.push!(2)
+    .test('right', team.scores, [1, 2])
+    .test('push!', attempt { team.scores.push!('a') }, wrong)
+    .test('unshift!', attempt { team.scores.unshift!('a') }, wrong)
+    .test('insert!', attempt { team.scores.insert!(1, 'a') }, wrong)
+    .test('set!', attempt { team.scores.set!(0, 'a') }, wrong)
+    .test('=', attempt { team.scores(0) = 'a' }, wrong)
+    .test('+=', attempt { team.scores(0) += 0.5 }, 'scores of Team can only hold an Integer, not 1.5')
+    .test('++=', attempt { team.scores ++= [3, 'a'] }, wrong)
+    .test('map!', attempt { team.scores.map! { x | 'a' } }, wrong)
+    .test('past the end', attempt { team.scores.set!(5, 1) }, 'scores of Team can only hold an Integer, not Nil')
+    .test('nothing went in', team.scores, [1, 2])
+    x : list_of(String) = []
+    .test('a variable', attempt { x.push!(1) }, 'x can only hold a String, not 1')
+    n := Node { name = 'a' }
+    n.children.push!(Node { name = 'b' })
+    .test('its own type', attempt { n.children.push!(5) }, 'children of Node can only hold a Node, not 5')
+
+    # It's still the same list, also under its other names
+    scores := [1]
+    team.scores = scores
+    scores.push!(2)
+    .test('the same list', team.scores, [1, 2])
+    .test('other name', attempt { scores.push!('a') }, wrong)
+    team.scores = []
+    .test('after it left the field', attempt { scores.push!('a') }, wrong)
+
+    # In two places, it has to fit both
+    numbers : Numbers = [1]
+    both : Ints = numbers
+    .test('the tighter one', attempt { numbers.push!(1.5) }, 'both can only hold an Integer, not 1.5')
+    .test('fits both', numbers.push!(2), [1, 2])
+    numbers = [1.5]
+    .test('does not fit', attempt { both = numbers }, 'both must be a List where each is an Integer, not a List with 1.5')
+
+    # Lists in lists
+    row := [1]
+    team.rows.push!(row)
+    .test('an inner list', attempt { row.push!('a') }, "What's in rows of Team can only hold an Integer, not 'a'")
+    .test('another inner list', attempt { team.rows.push!(['a']) }, "rows of Team can only hold a List where each is an Integer, not a List with 'a'")
+    team = Team { rows = [[1], [2]] }
+    .test('one that was there', attempt { team.rows(1).push!('a') }, "What's in rows of Team can only hold an Integer, not 'a'")
+
+    # Maps
+    ages := Map.new
+    team.ages = ages
+    ages.set!('Ann', 1)
+    .test('a map', attempt { ages.set!('Bo', 'x') }, "ages of Team can only hold an Integer, not 'x'")
+    .test('its +=', attempt { ages('Ann') += 0.5 }, 'ages of Team can only hold an Integer, not 1.5')
+    .test('nothing in the map', ages.size, 1)
+
+    # Copies and arguments are ordinary lists
+    .test('clone', team.rows.clone.push!('a').size, 3)
+    .test('map', [1, 2].map { x | x.toString } .push!(1), ['1', '2', 1])
+    .test('++', both ++ ['a'], [1, 2, 'a'])
+    total := { list : Ints | list }
+    plain := [1]
+    .test('an argument', total(plain).push!('a'), [1, 'a'])
+    .test('an argument is still checked', attempt { total(plain) }, "list in total must be a List where each is an Integer, not a List with 'a'")
+
+    # With conditions, each item is asked when it goes in, but not the list as a whole
+    Short := String.where('up to 3 letters') { s | s.size <= 3 }
+    names : list_of(Short) = ['Ann']
+    .test('a condition', attempt { names.push!('Anna') }, "names can only hold a String with up to 3 letters, not 'Anna'")
+    some : Ints.where('at least one item') { l | l.size > 0 } = [1]
+    .test('on the list', attempt { some.push!('a') }, "some can only hold an Integer, not 'a'")
+    some.pop!
+    .test('only asked before', some, [])
+
+    # A record that breaks a rule never had the list
+    Range := type {
+        inside : Ints
+        best : Integer
+        always('best is one of them') { inside.has?(best) }
+    }
+    free := [1]
+    .test('broken rule', attempt { Range { inside = free, best = 2 } }, "Range breaks the rule 'best is one of them' with best = 2")
+    range := Range { inside = [1], best = 1 }
+    .test('broken by a change', attempt { range.inside = free; range.inside = [2] }, "Range breaks the rule 'best is one of them' with best = 1")
+    kept_free := [1]
+    attempt { Range { inside = kept_free, best = 2 } }
+    .test('still free', kept_free.push!('a'), [1, 'a'])
+
+    # An empty list fits both, so it can be either
+    either : one_of(Ints, list_of(String)) = []
+    either.push!(1)
+    .test('more than one type', either.push!('a'), [1, 'a'])
+
+    # A function whose name ends with ? leaves older lists as they were
+    few? := { list | mine : Ints = list; mine.size < 5 }
+    older := [1]
+    .test('in a question', [few?(older), older.push!('a')], [True, [1, 'a']])
+
+    # With values that come later
+    load := { v | VirtualMachine.sleep(0.001); v }
+    late : Ints = []
+    late.push!(~load(1))
+    late ++= [~load(2), 3]
+    .test('later', late, [1, 2, 3])
+    .test('later and wrong', attempt { late.push!(~load('a')) }, "late can only hold an Integer, not 'a'")
+    loaded : Ints = ~load([1])
+    .test('a list that comes later', attempt { loaded.push!('a') }, "loaded can only hold an Integer, not 'a'")
+    rows : Rows = []
+    rows.push!([~load(1)])
+    .test('inside of one', attempt { rows.push!([~load('a')]) }, "rows can only hold a List where each is an Integer, not a List with 'a'")
+    .test('that one is there', rows, [[1]])
+
+    # Many lists, so that memory is cleaned up in between
+    kept := []
+    i := 0
+    while(i < 20000) {
+        i += 1
+        t := Team { scores = [i], rows = [[i]] }
+        i % 1000 == 0 ? { kept.push!(t) }
+    }
+    .test('kept', kept.all? { t | attempt { t.rows(0).push!('a') } == "What's in rows of Team can only hold an Integer, not 'a'" }, True)
+} .finish

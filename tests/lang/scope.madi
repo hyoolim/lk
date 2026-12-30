@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Scope').do {
     mk := { n | inc := { n += 1 }; SCOPE }
     s := mk(5)

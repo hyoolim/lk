@@ -1,8 +1,8 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Check').do {
 
     # What madi check says about a program, with the line in front
-    check := { text | Check.program('test.madi', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.toString ++ ': ' ++ m.text } }
     one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
 
     # Names

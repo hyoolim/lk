@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Leaks').do {
 
     # It adds units to numbers, which it can't do once there's a sealed world
@@ -153,7 +153,7 @@ Tester.new('Leaks').do {
     check('html error') { f := { | rescue { e | e.message }; HTML.part { ul { p { text('x') } } } }; f() }
     check('css same') { CSS.style { padding = 12.px } }
     check('css error') { f := { | rescue { e | e.message }; CSS.style { padding = 'zork' } }; f() }
-    check('include') { f := { | include('included.madi'); 1 }; f() }
+    check('use') { f := { | use('tester').Tester; 1 }; f() }
     check('parse') { w := { | SCOPE }; Madi.parse('1 + 1').in(w()) }
     check('parse error') { f := { | rescue { e | e.message }; Madi.parse('zork(').in(Core) }; f() }
     code := "total := 0

@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Misuse').do {
 
     # Each of these used to crash, hang or end the program without an error to rescue
@@ -38,7 +38,6 @@ Tester.new('Misuse').do {
     .test('open twice', error { f := File.new('misuse.madi'); f.open('r'); f.open('r') }, "Cannot open something that's already open")
     .test('read less than nothing', error { f := File.new('misuse.madi'); f.open('r'); f.read(-1) }, 'Cannot read less than nothing')
     .test('file without a path', error { File.new.exists? }, 'Cannot use a file without a path')
-    .test('include a directory', error { include('/') }, 'Cannot read from file named /')
 
     # Commands. What can't run must not go on with the program a second time
     .test('unknown command', VirtualMachine.system('no-such-command'), 127)

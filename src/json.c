@@ -1,4 +1,4 @@
-// Reads and writes JSON as in RFC 8259. The rest of it is in stdlib/Init.madi
+// Reads and writes JSON as in RFC 8259. The rest of it is in stdlib/init.madi
 #include "lib.h"
 #include "task.h"
 #include <math.h>

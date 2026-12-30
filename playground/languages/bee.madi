@@ -1,6 +1,10 @@
 # The flying game language. The program has the rules, and this has the
 # words it's written with and what everything looks like.
-needs(Mirror)
+needs(CSS, Mirror)
+drawing := use('../draw')
+Draw := drawing@Draw
+Drawing := drawing.Drawing
+Looks := use('../play_looks')
 language := { host |
     Player := type { x : Number, y : Number }
     draw := Draw(host)
@@ -26,24 +30,24 @@ language := { host |
 
     bee := { attributes |
         draw.open(0, 'g', '', *attributes)
-        shape(0, 'ellipse', PlayLooks.bee_body, 'rx', 14, 'ry', 10)
-        shape(0, 'rect', PlayLooks.stripe, 'x', -5, 'y', -9, 'width', 4, 'height', 18)
-        shape(0, 'rect', PlayLooks.stripe, 'x', 3, 'y', -9, 'width', 4, 'height', 18)
-        shape(0, 'circle', PlayLooks.stripe, 'cx', 10, 'cy', 3, 'r', 1.8)
-        shape(0, 'ellipse', PlayLooks.wing, 'cx', -3, 'cy', 12, 'rx', 5, 'ry', 8)
+        shape(0, 'ellipse', Looks.bee_body, 'rx', 14, 'ry', 10)
+        shape(0, 'rect', Looks.stripe, 'x', -5, 'y', -9, 'width', 4, 'height', 18)
+        shape(0, 'rect', Looks.stripe, 'x', 3, 'y', -9, 'width', 4, 'height', 18)
+        shape(0, 'circle', Looks.stripe, 'cx', 10, 'cy', 3, 'r', 1.8)
+        shape(0, 'ellipse', Looks.wing, 'cx', -3, 'cy', 12, 'rx', 5, 'ry', 8)
         draw.close
     }
     hedge := { w |
-        shape(w.line, 'rect', PlayLooks.hedge, 'x', w.x, 'y', w.y, 'width', w.width, 'height', w.height)
+        shape(w.line, 'rect', Looks.hedge, 'x', w.x, 'y', w.y, 'width', w.width, 'height', w.height)
 
         # The end next to the gap is wider
-        shape(w.line, 'rect', PlayLooks.leaves, 'x', w.x - 4, 'y', w.y > 0 ? { w.y } ! { w.height - 14 }, 'width', w.width + 8, 'height', 14)
+        shape(w.line, 'rect', Looks.leaves, 'x', w.x - 4, 'y', w.y > 0 ? { w.y } ! { w.height - 14 }, 'width', w.width + 8, 'height', 14)
     }
 
     draw_flight := { |
         if(places.size == 0) { move() }
         last := places.size - 1
-        draw.open(0, 'svg', PlayLooks.sky, 'viewBox', '0 0 560 330', *(names.size == 0 ? [] ! { ['click', names.at(0)] }))
+        draw.open(0, 'svg', Looks.sky, 'viewBox', '0 0 560 330', *(names.size == 0 ? [] ! { ['click', names.at(0)] }))
 
         # Up is a minus on a screen, so the group turns that around
         draw.open(0, 'g', '', 'transform', 'translate(130 306) scale(1 -1)')
@@ -51,20 +55,20 @@ language := { host |
 
         # Leaves out what the flight never got close to
         walls.each { w | if(w.x < (hero.x + 440)) { hedge(w) } }
-        shape(0, 'polyline', PlayLooks.bee_trail, 'ghost', 1, 'points', places.join(' '))
+        shape(0, 'polyline', Looks.bee_trail, 'ghost', 1, 'points', places.join(' '))
         bee(['ghost', 1] ++ moving(places))
         draw.close
-        shape(0, 'rect', PlayLooks.earth, 'x', -130, 'y', -24, 'width', 560, 'height', 24)
+        shape(0, 'rect', Looks.earth, 'x', -130, 'y', -24, 'width', 560, 'height', 24)
         draw.close
         0.to(scores.size - 1).each { i |
             until := i + 1 < scores.size ? { scores.at(i + 1).at(0) - 1 } ! last
-            draw.leaf(0, 'text', PlayLooks.score, scores.at(i).at(1), 'x', 280, 'y', 42, 'from', scores.at(i).at(0), 'until', until)
+            draw.leaf(0, 'text', Looks.score, scores.at(i).at(1), 'x', 280, 'y', 42, 'from', scores.at(i).at(0), 'until', until)
         }
         if(!ending.nil?) {
-            draw.leaf(0, 'text', PlayLooks.ending, ending, 'x', 280, 'y', 74, 'from', last, 'until', last)
+            draw.leaf(0, 'text', Looks.ending, ending, 'x', 280, 'y', 74, 'from', last, 'until', last)
         }
         draw.close
-        names.each { n | draw.leaf(0, 'button', PlayLooks.flap_button, n, 'click', n) }
+        names.each { n | draw.leaf(0, 'button', Looks.flap_button, n, 'click', n) }
     }
 
     # One drawing has the whole flight, so the ones before it aren't needed

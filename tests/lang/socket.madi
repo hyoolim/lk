@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Socket').do {
     error := { block | rescue { e | e.message }; block(); 'no error' }
     here := IpAddress.new('127.0.0.1')

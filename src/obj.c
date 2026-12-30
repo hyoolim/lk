@@ -1200,8 +1200,9 @@ struct madi_slot *madi_obj_find_cached(madi_obj_t *self, madi_instr_t *msg, madi
         if (msg->own != layout) {
             index = madi_layout_find(layout, msg->v, madi_instr_get_name_hash(msg));
 
-            // One that isn't shared can change
-            if (!layout->is_own) {
+            // One that isn't shared can change. Another scope with the same names can be a module, which has private
+            // ones
+            if (!layout->is_own && !(MADI_OBJ_IS_SCOPE(self) && vec_str_get(MADI_SEQ_DATA(msg->v), 0) == '_')) {
                 msg->own = layout;
                 msg->own_index = index;
             }
@@ -1210,6 +1211,9 @@ struct madi_slot *madi_obj_find_cached(madi_obj_t *self, madi_instr_t *msg, madi
         struct madi_slot *slot = index >= 0 ? &self->o.slots->items[index] : NULL;
 
         if (slot != NULL) {
+            if (MADI_OBJ_IS_SCOPE(self))
+                madi_scope_check_private(self, MADI_STR(msg->v));
+
             *owner = self;
             return slot;
         }

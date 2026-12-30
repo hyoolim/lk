@@ -1,7 +1,7 @@
 # What the page of the playground asks for when someone opens a session, drags a number and lets go
 # Usage: playground.madi folder, which has a copy of the playground in app
 folder := args.at(0)
-include(folder ++ '/app/play.madi')
+Play := use(folder ++ '/app/play') { Mirror = Mirror } .Play
 steps := 12
 
 path := { name | folder ++ '/' ++ name }

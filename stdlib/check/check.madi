@@ -1,0 +1,260 @@
+# Finds mistakes in a program without running it, for madi check.
+#
+# A program can do much that nobody can know before it runs, such as make
+# names out of text. So this only reports what's certain to be wrong when
+# the program gets there, or what goes against a type in it, and says
+# nothing about what it can't follow. A checker that complains about
+# programs that work is of no use.
+#
+# It goes over the code twice. First it notes every name that's defined
+# and changed, and in which scope. Then it looks at what uses them.
+#
+# This file puts the other parts together:
+#
+#   code.madi     what a program is made of, and reading its code
+#   library.madi  what the library has, and names that are close
+#   program.madi  all that's known about the program
+#   names.madi    the first time, which finds what's defined and changed
+#   uses.madi     the second time, which looks at what uses the names
+#   values.madi   what something is, and whether it fits a type
+#   nil.madi      what can be Nil, and where that was looked at
+#   calls.madi    arguments, cases, following a call, and blocks
+#   words.madi    HTML, CSS and languages
+#   style.madi    names with ? and !, and needs
+#
+# They're one module, so all of them share their names. What changes during a
+# check is in the program, so that nothing stays from the last one.
+needs(Directory, File, Language, Madi, Mirror, Replay, STDERR, VirtualMachine)
+tools := Language.tools
+words_in := tools@words_in
+set_of := tools@set_of
+has := tools@has
+join_all := tools@join_all
+nearest := tools@nearest
+folder_of := { path |
+    parts := path % '/'
+    parts.size == 1 ? '.' ! { parts.limit(parts.size - 1).join('/') }
+}
+read_file := { path |
+    file := File.new(path)
+    file.open('r')
+    text := file.readAll
+    file.close!
+    text
+}
+file? := { path | file := File.new(path); file.exists? ? { file.directory?.not? } ! False }
+
+# Words for mistakes
+plural := { n, word | n.toString ++ ' ' ++ word ++ (n == 1 ? '' ! 's') }
+with_a := { name | ('AEIOU'.has?(name.at(0)) ? 'an ' ! 'a ') ++ name }
+
+# What's known about the program that's checked. All of the parts use it,
+# and whatever changes during a check is in there
+program := Nil
+report := { line, message |
+    if(!program.caught.nil?) {
+        if(program.caught.size == 0) { program.caught.push!([program.file, line, message, [program.file, line]]) }
+    } else if(!program.mistakes.any? { m | m.line == line && (m.text == message) && (m.file == program.file) }) {
+        program.mistakes.push!(Mistake.new(program.file, line, message))
+    }
+}
+
+# Gives the mistakes in a program, each with the file and line it is in,
+# and text for each. Words is the path of a file with a language for the
+# playground, or Nil. Others are paths of files to include before it.
+find_mistakes := { path : String, text : String | find_mistakes(path, text, Nil, []) }
+find_mistakes += {
+    path : String
+    text : String
+    words
+    others : List
+    ---
+    around := path.endsWith('_test.madi') ? files_of(folder_of(path)).reject { f | f.endsWith('/main.madi') } ! []
+    look_through(path, around.map { f | [f, read_file(f)] } ++ [[path, text]], words, others)
+}
+
+# The files of a folder are one program, or a module if it has no main.madi
+find_mistakes_in_folder := { path : String |
+    while(path.size > 1 && (path.endsWith('/'))) { path = path.limit(path.size - 1) }
+    found := look_through(path, files_of(path).map { f | [f, read_file(f)] }, Nil, [])
+
+    # Tests see the names of the module, and it doesn't see theirs
+    tests_of(path).each { t | found = found ++ find_mistakes(t, read_file(t)) }
+    (tests_of(path) ++ files_of(path)).each { f |
+        name := last_part(f).before('.madi')
+        if(Madi._module_name(name) != name) { found.push!(Mistake.new(f, 1, wrong_name(name))) }
+    }
+    found
+}
+tests_of := { path |
+    Directory.new(path)._names.keep { n | n.endsWith('_test.madi') && !n.startsWith('.') } .sort.map { n | path ++ '/' ++ n }
+}
+wrong_name := { name | "A file is named like a variable, so {name} would be {Madi._module_name(name)}" }
+files_of := { path |
+    main := path ++ '/main.madi'
+    Madi._files_in(path) ++ (file?(main) ? [main] ! [])
+}
+
+# Files are pairs of a path and its text, which share their names
+look_through := {
+    path
+    files
+    words
+    others
+    ---
+    program = Program.new(path, !words.nil?)
+    program.main_files = files.map { [at, text] | at }
+    program.using.push!(module_key(path))
+    # Puts it all together
+    program.outside? = True
+    others.each { o |
+        read_text(o, read_file(o), program.world).defs.each { n, d | program.world.defs.set!(n, d) }
+    }
+    around := program.world
+    if(!words.nil?) {
+        language := read_text(words, read_file(words), program.world).defs.at('language')
+        around = Place.new(Nil, Nil)
+        around.open? = True
+        if(language.nil?) {
+            report(1, words ++ ' has no language')
+        } else {
+            result := result_of(language.values.map { v | v.at(0) }, Nil, program.world)
+            if(!result.nil?) {
+                if(result.kind == 'place') {
+                    around.open? = False
+                    result.of.defs.each { n, d | around.defs.set!(n, d) }
+                }
+            }
+        }
+    }
+    program.first_file = program.roots.size
+    program.first_place = program.all_places.size
+    program.outside? = False
+    module? := files.size > 0 && (files.last.at(0).endsWith('/main.madi').not?) && (files.last.at(0) != path)
+    main := Nil
+    defs := Map.new
+    files.each { [at, text] | main = read_text(at, text, module? ? Nil ! around, defs) }
+    click? := { s | s.kind == 'bare' && (s.name == 'on' || (s.name == 'every')) && (s.args.nil?.not?) }
+    needs_words? := program.roots.find { r | r.at(2).same_object?(main) } .at(1).any? { s | click?(s) } && (main.defs.has?('on').not?) && main.open?.not?
+    if(needs_words? || (words.nil?.not?)) {
+        main.sealed? = True
+        given := Mirror.of(Replay.words)
+        given.names.each { n |
+            if(!around.defs.has?(n)) {
+                d := Def.new(n, around, 0)
+                d.live = [given.get(n)]
+                around.defs.set!(n, d)
+            }
+        }
+    }
+    program.changes.each { change |
+        f := find(change.at(0), change.at(1))
+        if(f.kind == 'def') {
+            d := f.def
+            if(!f.sure?) { d.dirty? = True }
+            d.changed? = True
+            at := change.at(0)
+            while(!at.nil?) {
+                at.changed.push!(d)
+                at = at.same_object?(d.place) ? Nil ! { at.parent }
+            }
+            value := change.at(2)
+            step? := change.at(3) == '=' ? False ! { value.nil? ? True ! { value.kind != 'function' } }
+            if(step?) {
+                if(change.at(3) != '++=') { d.has_steps? = True }
+            } else {
+                d.values.push!([value, change.at(0)])
+            }
+        }
+    }
+    program.all_places.each { p | mark_shared(p) }
+
+    # A variable with the value of one of those can be Nil too
+    if(program.has_maybes?) {
+        before := -1
+        while(program.nil_names.size != before) {
+            before = program.nil_names.size
+            program.all_places.each { p |
+                p.defs.each { n, d |
+                    if(d.values.size == 1) {
+                        value := d.values.at(0).at(0)
+                        if(['bare', 'dot', 'self'].has?(value.kind)) { if(nil_name?(value.name)) { program.nil_names.set!(n, True) } }
+                    }
+                }
+            }
+        }
+    }
+
+    # Which blocks can have more names isn't clear until all of them
+    # were looked at, so only the second round counts
+    found := program.mistakes.clone
+    [program.mistakes, found].each { list |
+        program.mistakes = list
+        program.round += 1
+        program.all_places.each { p | p.defs.each { n, d | d.seen? = d.param? } }
+        [program.world, around].each { p | p.defs.each { n, d | d.seen? = True } }
+        program.roots.each { i, r |
+            program.file = r.at(0)
+            if(i >= program.first_file) {
+                r.at(1).each { c | program.statement = c; look(c, r.at(2), Nil) }
+            }
+        }
+    }
+
+    # What's wrong for every call was found in the function already
+    in_functions := program.mistakes.map { m | [m.file, m.line] }
+    program.from_calls.each { c |
+        if(!in_functions.has?(c.at(3))) {
+            program.file = c.at(0)
+            report(c.at(1), c.at(2))
+        }
+    }
+    style_checks.each { check | check(program).each { m | program.file = m.file; report(m.line, m.text) } }
+    program.mistakes.sort! { x, y | x.file == y.file ? { x.line <=> y.line } ! { x.file <=> y.file } }
+}
+
+# Usage: madi check [--with file.madi] [--words language.madi] program.madi...
+command := { args |
+    paths := []
+    others := []
+    words := Nil
+    i := 0
+    while(i < args.size) {
+        arg := args.at(i)
+        if(arg == '--with' || (arg == '--words')) {
+            if(i + 1 >= args.size) { Replay.stop(arg ++ ' needs a file after it') }
+            if(arg == '--with') { others.push!(args.at(i + 1)) } else { words = args.at(i + 1) }
+            i += 1
+        } else {
+            paths.push!(arg)
+        }
+        i += 1
+    }
+    if(paths.size == 0) { Replay.stop('Usage: madi check [--with file.madi] [--words language.madi] program.madi ...') }
+    (paths ++ others ++ (words.nil? ? [] ! [words])).each { p |
+        if(!(file?(p) || (paths.has?(p) && File.new(p).directory?))) {
+            Replay.stop('Cannot find ' ++ p)
+        }
+    }
+    seen := Map.new
+    count := 0
+    files := 0
+    paths.each { path |
+        folder? := File.new(path).directory?
+        text := folder? ? '' ! { read_file(path) }
+
+        # A recording has the code that it was made with
+        if(path.endsWith('.gibo')) { text = Replay.parse(text).code }
+        files += folder? ? { files_of(path).size } ! 1
+        (folder? ? { find_mistakes_in_folder(path) } ! { find_mistakes(path, text, words, others) }).each { m |
+            line := m.file ++ ':' ++ m.line.toString ++ ': ' ++ m.text
+            if(!seen.has?(line)) { seen.set!(line, True); count += 1; writeLine(line) }
+        }
+    }
+    if(count == 0) {
+        writeLine('No mistakes found in ' ++ plural(files, 'file'))
+    } else {
+        STDERR.writeLine(plural(count, 'mistake'))
+        VirtualMachine.exit(1)
+    }
+}

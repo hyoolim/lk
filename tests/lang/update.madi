@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Update').do {
     error := { block | rescue { e | e.message }; block(); 'no error' }
     no_place := "Cannot change a value that isn't in a variable, a field, a list or a map"

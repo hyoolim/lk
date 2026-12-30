@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Compares the rules in HTMLRules.madi with the tables at the end of the HTML standard.
+# Compares the rules in html_rules.madi with the tables at the end of the HTML standard.
 # Usage: compare.py path/to/madi path/to/stdlib [path/to/source]
 #
 # It isn't one of the tests, since the standard can change on any day. It lists what's different and

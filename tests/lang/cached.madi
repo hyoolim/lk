@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 
 # Madi remembers where it found things and does easy math without a call. Nobody should notice, also if the program
 # changes something in between, so each of these runs the same code again after changing what it uses

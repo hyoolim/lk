@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('File').do {
     error := { block | rescue { e | e.message }; block(); 'no error' }
     none := 'No such file or directory'

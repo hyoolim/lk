@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Map').do {
     d1 := Map.new.do {
         .set!('x', 10)

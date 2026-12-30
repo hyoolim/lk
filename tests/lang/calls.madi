@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 
 # What the main loop does with calls, arguments and what they give back
 Tester.new('Calls').do {

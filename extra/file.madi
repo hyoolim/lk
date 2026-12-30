@@ -2,7 +2,7 @@
 Directory.new('..').directories.each { dir | writeLine(dir.name) }
 
 # File
-thisFile := File.new(RESOURCE)
+thisFile := File.new(HERE ++ '/file.madi')
 thisFile.open('r')
 write(thisFile.readAll)
 thisFile.close!

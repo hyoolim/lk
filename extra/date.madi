@@ -1,4 +1,5 @@
-include('duration.madi')
+needs(VirtualMachine)
+Duration := use('duration').Duration
 
 # support for the olson database at some later point in time for TZ info.
 

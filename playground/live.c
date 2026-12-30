@@ -13,13 +13,13 @@ static void start(const char *code) {
 
     vec_ptr_insert(MADI_SEQ_DATA(paths), 0, madi_str_new_from_cstr(vm, "/stdlib"));
     madi_obj_set_by_cstr(MADI_OBJ(vm->t_dl), "paths", MADI_OBJ(paths));
-    madi_vm_eval_basics(vm, "/stdlib/Init.madi");
+    madi_vm_eval_basics(vm, "/stdlib/init.madi");
     madi_gc_resume(vm->gc);
     madi_vm_eval_str(vm, code);
 }
 
 EMSCRIPTEN_KEEPALIVE void live_start(void) {
-    start("include('/playground/live.madi'); Global.App := Live('/playground', '/saved')");
+    start("Global.App := use('/playground/live') { Mirror = Mirror } .Live('/playground', '/saved')");
 }
 
 EMSCRIPTEN_KEEPALIVE void live_send(void) {
@@ -28,7 +28,7 @@ EMSCRIPTEN_KEEPALIVE void live_send(void) {
 
 // For the other Madi that a page has, which only checks what's being edited
 EMSCRIPTEN_KEEPALIVE void check_start(void) {
-    start("needs(HTML, Check); include('/playground/warnings.madi'); Global.App := Warnings('/playground/languages')");
+    start("needs(HTML, Check); Global.App := use('/playground/warnings').Warnings('/playground/languages')");
 }
 
 EMSCRIPTEN_KEEPALIVE void check_run(void) {
@@ -40,7 +40,8 @@ EMSCRIPTEN_KEEPALIVE void check_run(void) {
 EMSCRIPTEN_KEEPALIVE void play_start(void) {
     start("needs(HTML, CSS, Language); CSS.inline { background = hsl(0, 0.percent, 0.percent); color = 'white'; "
           "border = [1.px, 'solid', 'white']; border_radius = 1.px; padding = 1.px; margin = 1.px; font_size = 1.px; "
-          "opacity = 1; flex = 1; gap = 1.px; align_content = 'start' }; include('/playground/play.madi')");
+          "opacity = 1; flex = 1; gap = 1.px; align_content = 'start' }; "
+          "Global.Play := use('/playground/play') { Mirror = Mirror } .Play");
 }
 
 // What it drew stays for the next one, so only what's new has to be done

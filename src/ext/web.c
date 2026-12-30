@@ -1,4 +1,4 @@
-// Carries web requests with libcurl. What a program may ask for, redirects and secrets are up to stdlib/Web.madi
+// Carries web requests with libcurl. What a program may ask for, redirects and secrets are up to stdlib/web.madi
 #include "lib.h"
 #include <curl/curl.h>
 #include <poll.h>
@@ -169,7 +169,7 @@ static void send_web(madi_obj_t *self, madi_scope_t *local) {
     curl_easy_setopt(t->easy, CURLOPT_CONNECTTIMEOUT, 10L);
     curl_easy_setopt(t->easy, CURLOPT_TIMEOUT, 30L);
 
-    // Web.madi follows them, since each one may lead to another site
+    // web.madi follows them, since each one may lead to another site
     curl_easy_setopt(t->easy, CURLOPT_FOLLOWLOCATION, 0L);
 
 #if LIBCURL_VERSION_NUM >= 0x075500

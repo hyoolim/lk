@@ -433,7 +433,7 @@ A past runs its steps again to find out, and remembers the answer. A program who
 
 ## From Madi
 
-The commands are written in Madi, in [`stdlib/Replay.madi`](../stdlib/Replay.madi), and a program can use the same parts:
+The commands are written in Madi, in [`stdlib/replay.madi`](../stdlib/replay.madi), and a program can use the same parts:
 
 ```madi
 printed := []

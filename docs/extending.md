@@ -13,8 +13,8 @@
 | `src/`, `include/` | The interpreter. Each type has a file, such as `list.c` and `list.h` |
 | `src/ext/` | Parts that are only loaded when they're used. For now that's `web.c`, which needs libcurl |
 | `src/rt/` | Parts that know nothing about Madi: hash tables, arrays, numbers, character sets and memory |
-| `stdlib/` | The part of the library that's written in Madi. `Init.madi` is loaded first |
-| `stdlib/check/` | The parts of `Check.madi`, which says what each one does |
+| `stdlib/` | The part of the library that's written in Madi. `init.madi` is loaded first |
+| `stdlib/check/` | `madi check`, which is a module. `check.madi` says what's in each file |
 | `stdlib/commands/` | The programs behind `madi check`, `madi record` and `madi replay` |
 | `playground/` | See [Playground](playground.md) |
 | `examples/` | Programs that can be recorded, each with a recording |
@@ -26,7 +26,7 @@ The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format`
 
 ## How a program runs
 
-1. **`main.c`** makes the interpreter, finds the first library folder with an `Init.madi`, runs that, and then your program.
+1. **`main.c`** makes the interpreter, finds the first library folder with an `init.madi`, runs that, and then your program.
 2. **`parser.c`** turns text into a list of instructions, one expression at a time. A program runs while it's being read, so an error in the syntax only shows up when the program gets there. It also rewrites a few forms: `x := 1` becomes a call to `:=` with `'x'` and `1`, and `a ? b ! c` becomes one call to `?` with two blocks.
 3. **`vm.c`** runs the instructions. Nearly all of them send a message to an object. It looks for a slot with that name, picks a case for the arguments, and calls it.
 4. **`scope.c`** has the scopes. Each call gets one, which holds the arguments and variables and points to the scope around the code, its `parent`.
@@ -34,9 +34,9 @@ The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format`
 6. **`task.c`** decides who goes on when a call that was started with [`~`](language.md#doing-more-than-one-thing-at-once) waits, or when one is done. A C function waits by setting `vm->wait_on`, as `sleep` does.
 7. **`gc.c`** frees what nothing refers to anymore. It marks everything that is still in use in one go, and the program waits until it's done.
 
-`Check.madi` has `madi check`, and `stdlib/check/` has its parts. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
+`stdlib/check/` has `madi check`. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
 
-Code that runs more than once is turned into compact steps, which are much faster. `steps.h` makes them and `exec.h` runs them. They only do what's common and simple, and leave everything else to `vm.c`. `if`, `while` and the others are functions in `Init.madi`.
+Code that runs more than once is turned into compact steps, which are much faster. `steps.h` makes them and `exec.h` runs them. They only do what's common and simple, and leave everything else to `vm.c`. `if`, `while` and the others are functions in `init.madi`.
 
 ## Objects in C
 
@@ -90,12 +90,12 @@ make
 The Madi side loads it and names the function to call:
 
 ```
-DynamicLibrary.new(directory ++ '+build/libmadi-extex.so', 'madi_extex_libinit')
+DynamicLibrary.new(HERE ++ '/+build/libmadi-extex.so', 'madi_extex_libinit')
 e := ExtensionExample.new(1, 2)
 writeLine(e.add)
 ```
 
-[`src/ext/web.c`](../src/ext/web.c) is one that keeps memory and connections of its own. CMake builds it next to `madi`, and [`stdlib/Web.madi`](../stdlib/Web.madi) loads it from there or from a library folder.
+[`src/ext/web.c`](../src/ext/web.c) is one that keeps memory and connections of its own. CMake builds it next to `madi`, and [`stdlib/web.madi`](../stdlib/web.madi) loads it from there or from a library folder.
 
 `make stdlib` builds the extensions in `stdlib/` through `LibraryBuilder`. For now that's only MySQL. It needs the MySQL headers and uses linker flags for macOS, so it doesn't work on Linux.
 
@@ -122,7 +122,7 @@ GitHub runs them on Linux and macOS for every push, also with AddressSanitizer.
 A language test looks like this. New files in `tests/lang/` are picked up after `cmake --preset debug`:
 
 ```
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('List').do {
 .test('first', [3, 4].first, 3)
 .finish

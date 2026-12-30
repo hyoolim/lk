@@ -5,7 +5,7 @@
 # - A block of Madi shows the value of a line after # =>, and its error after # Error:. examples.madi runs these
 # - One with a name, as in ```madi shop.madi, is a whole program, and a ```console block after it has commands and what
 #   they print
-include('../shell.madi')
+shell := use('../shell')
 
 Block := type { kind : String, name : String, lines : list_of(String) }
 Command := type { line : String, expected : String }
@@ -41,25 +41,26 @@ read_commands := { block : Block -> List |
 
 # Gives the commands that printed something else
 run_programs := { page : String -> List |
-    with_folder { folder |
+    shell.with_folder { folder |
         failed := []
 
         # So that the commands work like installed ones
         bin := folder ++ '/bin'
         Directory.new(bin).create!
-        write_file(bin ++ '/madi', "#!/bin/sh\nexec {quote(madi)} -l {quote(stdlib)} \"$@\"\n")
+        shell.write_file(bin ++ '/madi', "#!/bin/sh\nexec {shell.quote(madi)} -l {shell.quote(stdlib)} \"$@\"\n")
         VirtualMachine.system('chmod', '+x', bin ++ '/madi')
-        setup := "cd {quote(folder)} && PATH={quote(bin)}:$PATH exec sh -c "
+        setup := "cd {shell.quote(folder)} && PATH={shell.quote(bin)}:$PATH exec sh -c "
 
-        read_blocks(read_file(page)).each { block |
+        read_blocks(shell.read_file(page)).each { block |
             if(block.kind == 'madi' && (block.name != '')) {
-                write_file(folder ++ '/' ++ block.name, block.lines.map { line | line ++ Newline } .join)
+                shell.run_command("mkdir -p {shell.quote(folder ++ '/' ++ block.name)} && rmdir {shell.quote(folder ++ '/' ++ block.name)}")
+                shell.write_file(folder ++ '/' ++ block.name, block.lines.map { line | line ++ Newline } .join)
             } else if(block.kind == 'console') {
                 read_commands(block).each { command |
                     line := command.line ++ (command.line.has?('2>') ? '' ! ' 2>/dev/null')
 
                     # Some are meant to fail, so only what they print counts
-                    printed := run_command("{setup}{quote(line)} </dev/null").printed
+                    printed := shell.run_command("{setup}{shell.quote(line)} </dev/null").printed
                     if(printed != command.expected) {
                         failed.push!(
                             "{page}: $ {command.line}\n--- printed\n{printed}--- and not\n{command.expected}"
@@ -72,20 +73,20 @@ run_programs := { page : String -> List |
     }
 }
 
-madi := absolute_path(args.at(0))
-stdlib := absolute_path(args.at(1))
-pages := args.offset(2).map(@absolute_path)
-examples := folder_of(absolute_path(RESOURCE)) ++ '/examples.madi'
-if(pages.size == 0) { fail('There are no pages to check') }
+madi := shell.absolute_path(args.at(0))
+stdlib := shell.absolute_path(args.at(1))
+pages := args.offset(2).map(shell@absolute_path)
+examples := shell.absolute_path(HERE) ++ '/examples.madi'
+if(pages.size == 0) { shell.fail('There are no pages to check') }
 
 # The examples write files, and the pages can run next to each other
-failed := with_folder { folder |
+failed := shell.with_folder { folder |
     running := pages.map { page |
-        words := [madi, '-l', stdlib, examples, page].map(@quote).join(' ')
-        start_command("cd {quote(folder)} && {words} 2>&1")
+        words := [madi, '-l', stdlib, examples, page].map(shell@quote).join(' ')
+        shell.start_command("cd {shell.quote(folder)} && {words} 2>&1")
     }
     running.map { finish | finish() } .reject { result | result.worked? } .map { result | result.printed }
 }
 pages.each { page | failed ++= run_programs(page) }
-if(failed.size > 0) { fail(failed.join(Newline)) }
+if(failed.size > 0) { shell.fail(failed.join(Newline)) }
 writeLine("The examples in {pages.size} pages are right")

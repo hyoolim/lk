@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 
 # Other code in a program that's already running
 Tester.new('CodeChange').do {

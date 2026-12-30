@@ -1,6 +1,6 @@
 # Standard library
 
-The library is partly built into the interpreter and partly written in Madi, in [`stdlib/Init.madi`](../stdlib/Init.madi).
+The library is partly built into the interpreter and partly written in Madi, in [`stdlib/init.madi`](../stdlib/init.madi).
 
 **Values:** [Object](#object) · [Boolean and Nil](#boolean-and-nil) · [Number](#number) · [Character](#character) · [String](#string) · [CharacterSet](#characterset) · [Function](#function) · [Error](#error)
 
@@ -747,6 +747,6 @@ To see whether a program keeps more and more, use `collect!`, which cleans up ri
 | `CSS` | Makes styles, and checks their properties and values, see [CSS](css.md) |
 | `LibraryBuilder` | Builds extensions, used by `make stdlib` |
 | `DocsBuilder` | `DocsBuilder.new(folder).build` writes a page for each built-in type with its methods and what they take |
-| `MySQL` | A module for MySQL in `stdlib/MySQL`. It has to be built first, and hasn't been checked for these docs |
+| `MySQL` | A module for MySQL in `stdlib/my_sql`. It has to be built first, and hasn't been checked for these docs |
 
 `madi builddocs.madi folder` runs `DocsBuilder` from the repository.

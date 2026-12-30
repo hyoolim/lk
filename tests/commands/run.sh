@@ -280,7 +280,7 @@ echo 'serve := { name | name }' >serve.madi
 check 'check with a file' 0 check --with serve.madi tea.madi
 
 # This also finds a wrong name between its parts
-check 'check the checker' 0 check "$lib/Check.madi"
+check 'check the checker' 0 check "$lib/check"
 check 'check a missing file' 1 check missing.madi
 has 'Cannot find missing.madi' err
 check 'check nothing' 1 check
@@ -297,30 +297,55 @@ echo before | cmp -s - out || fail 'an error: went on'
 echo 'raise("oh no")' >raise.madi
 check 'a raised error' 1 raise.madi
 is "raise.madi:1: Error: oh no\n    @ raise.madi 1: raise('oh no')\n"
-echo 'include("raise.madi")' >include.madi
-check 'an error in another file' 1 include.madi
-is "raise.madi:1: Error: oh no\n    @ raise.madi 1: raise('oh no')\n    @ include.madi 1: include('raise.madi')\n"
-echo 'require("raise.madi")' >require.madi
-check 'an error in a file of its own' 1 require.madi
-is "raise.madi:1: Error: oh no\n    @ raise.madi 1: raise('oh no')\n    @ require.madi 1: require('raise.madi')\n"
+echo 'use("raise")' >other.madi
+check 'an error in another file' 1 other.madi
+is "raise.madi:1: Error: oh no\n    @ raise.madi 1: raise('oh no')\n    @ other.madi 1: use('raise')\n"
 
 # What files ask for
 printf '# Sells tea\nneeds(File, now, Web)\nage := { | now }\nopen := { | Directory.new(File) }\n' >needy.madi
-printf 'needs(now)\nneedy := require("needy.madi") { Web = Nil }\ninclude("more.madi")\n' >middle.madi
+printf 'needs(now)\nneedy := use("needy") { Web = Nil }\nuse("more")\n' >middle.madi
 echo 'home := { | Environment.at("HOME") }' >more.madi
-printf 'now := "text"\nmiddle := require("middle.madi") { now = 5; Wbe = 6 }\nwriteLine(now ++ "a", middle.zork)\n' >top.madi
+printf 'now := "text"\nmiddle := use("middle") { now = 5; Wbe = 6 }\nwriteLine(now ++ "a", middle.zork)\n' >top.madi
 check 'check what files need' 1 check top.madi
 has 'needy.madi:4: needy.madi uses Directory without asking for it. Start it with needs(File, now, Directory)' out
 has 'needy.madi:2: needs asks for Web, which nothing here uses' out
-has 'middle.madi:2: needy.madi needs Web, so it cannot be Nil' out
-has 'middle.madi:2: middle.madi uses File without asking for it. Start it with needs(now, File, Environment)' out
-has 'more.madi:1: middle.madi uses Environment without asking for it. Start it with needs(now, File, Environment)' out
-has "top.madi:2: middle.madi doesn't ask for Wbe" out
-[ "$(wc -l <out)" -eq 6 ] || fail 'check what files need: something else'
+has 'middle.madi:2: needy needs Web, so it cannot be Nil' out
+has 'middle.madi:2: middle.madi uses File without asking for it. Start it with needs(now, File)' out
+has 'more.madi:1: more.madi uses Environment without asking for it. Start it with needs(Environment)' out
+has "top.madi:2: middle doesn't ask for Wbe" out
+has 'top.madi:3: middle has no zork' out
+[ "$(wc -l <out)" -eq 7 ] || fail 'check what files need: something else'
 check 'a file without the line is a program' 0 check more.madi
 printf 'needs(File)\nf := { path | File.new(path).path }\n' >fine.madi
-printf 'needs(File, random)\ng := { path | require(path).f }\n' >unsure.madi
+printf 'needs(File, random)\ng := { path | use(path).f }\n' >unsure.madi
 check 'files that ask for the right things' 0 check fine.madi unsure.madi
+
+# A folder is a program or a module
+mkdir -p store/tax store/_cellar
+printf 'writeLine(price(2), args)\n_cellar := use("_cellar")\n' >store/main.madi
+printf 'tax := use("tax")\n_most := 5\nprice := { n | n + tax.rate }\n' >store/price.madi
+echo 'rate := 1' >store/tax/rate.madi
+echo 'raise("cold")' >store/_cellar/door.madi
+check 'a folder' 1 store/ a b
+has '3a b' out
+is "store/_cellar/door.madi:1: Error: cold\n    @ store/_cellar/door.madi 1: raise('cold')\n    @ store/main.madi 2: use('_cellar')\n"
+check 'a folder without main.madi' 1 store/tax
+is 'Cannot run the folder store/tax, since it has no main.madi\n'
+printf 'if(price(2) != 3 || _most != 5) { raise("wrong") }\nwriteLine("tested")\n' >store/price_test.madi
+check 'a test' 0 store/price_test.madi
+has tested out
+echo 'writeLine(rate)' >store/tax/rate_test.madi
+check 'a test of a module' 0 store/tax/rate_test.madi
+has 1 out
+echo 'x := 1' >store/Big-Tax.madi
+printf 'use("store/_cellar")\nshop := use("store")\nwriteLine(shop._most, shop.nope, shop.price(1))\nuse("store/Big-Tax")\n' >customer.madi
+check 'check a folder' 1 check store customer.madi
+has 'store/Big-Tax.madi:1: A file is named like a variable, so Big-Tax would be big_tax' out
+has 'customer.madi:1: _cellar is private to store' out
+has 'customer.madi:3: _most is private to store' out
+has 'customer.madi:3: store has no nope' out
+has 'customer.madi:4: A file is named like a variable, so Big-Tax would be big_tax' out
+[ "$(wc -l <out)" -eq 5 ] || fail 'check a folder: something else'
 
 printf 'x := 1\ny := (1\n' >syntax.madi
 check 'a syntax error' 1 syntax.madi

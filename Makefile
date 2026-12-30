@@ -62,7 +62,7 @@ validators:
 
 # Writes all Madi code in one style. CHECK=1 only lists the files that aren't in it, and fails if there are any
 format:
-	git ls-files -co --exclude-standard '*.madi' | grep -v css-from-mdn.madi | \
+	git ls-files -co --exclude-standard '*.madi' | grep -v css_from_mdn.madi | \
 		xargs -P $(JOBS) -n 12 build/$(PRESET)/madi -l stdlib format $(if $(CHECK),--check)
 
 stdlib:

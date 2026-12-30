@@ -305,6 +305,7 @@ madi_vm_t *madi_vm_new(void) {
                     MADI_OBJ(self->str_class = madi_str_share_name(madi_str_new_from_cstr(self, "_CLASS"))));
     madi_global_set(".str.forward",
                     MADI_OBJ(self->str_forward = madi_str_share_name(madi_str_new_from_cstr(self, "_forward"))));
+    madi_global_set(".str.late", MADI_OBJ(self->str_late = madi_str_share_name(madi_str_new_from_cstr(self, "_late"))));
     madi_global_set(".str.rescue",
                     MADI_OBJ(self->str_rescue = madi_str_share_name(madi_str_new_from_cstr(self, "_rescue"))));
     madi_global_set(".str.on assign",
@@ -471,8 +472,8 @@ static void set_name(madi_instr_t *instr, const char *name) {
     instr->v = madi_obj_add_ref(MADI_OBJ(instr), MADI_OBJ(madi_str_new_from_cstr(MADI_VM_OF(instr), name)));
 }
 
-// The first line of a file can say what it needs, which isn't something to run. Whoever loaded the file looked at that
-// already, unless it became a part of another one with include
+// The first line of a file can say what it needs, which isn't something to run. For a module, use looked at that
+// already
 static madi_instr_t *read_more(madi_scope_t *self, madi_parser_t *parser) {
     madi_instr_t *first = madi_parser_get_more(parser);
     madi_vm_t *vm = MADI_VM_OF(self);
@@ -488,7 +489,7 @@ static madi_instr_t *read_more(madi_scope_t *self, madi_parser_t *parser) {
     madi_list_t *needs = NULL;
 
     // A program can have a function with that name
-    if (owner == MADI_OBJ(vm->global) || owner == MADI_OBJ(self->world))
+    if (owner == MADI_OBJ(vm->global) || (owner != NULL && MADI_OBJ_IS_SCOPE(owner) && MADI_SCOPE(owner)->is_file))
         needs = madi_code_read_needs(first);
 
     if (needs == NULL)
@@ -503,21 +504,13 @@ static madi_instr_t *read_more(madi_scope_t *self, madi_parser_t *parser) {
     parser->is_start = false;
 
     if (self->world != NULL) {
-        VEC_EACH_PTR(MADI_SEQ_DATA(needs), i, name, {
-            if (madi_obj_find_slot(MADI_OBJ(self->scope), name, true, &owner) == NULL) {
-                vm->current_instr = first;
-                madi_vm_raise_cstr(
-                    vm, "This needs %s, so whatever includes it has to ask for that with needs too", name);
-            }
-        });
-
         while (first->type != MADI_INSTR_TYPE_MORE)
             first = first->next;
 
         return first;
     }
 
-    // Programs and what they include can use everything, but libraries that nobody used yet still have to be loaded.
+    // Programs can use everything, but libraries that nobody used yet still have to be loaded.
     // Runs _load_needs('Web', Nil) instead, with Nil for what's there already
     set_name(first, "_load_needs");
 
@@ -534,14 +527,41 @@ static madi_instr_t *read_more(madi_scope_t *self, madi_parser_t *parser) {
     return first;
 }
 
-static madi_scope_t *eval(madi_vm_t *self, madi_str_t *code, madi_scope_t *world) {
+// Everything that the file defines goes into the module, and only what's around it is its own
+static void add_part(madi_scope_t *fr, madi_scope_t *words, madi_scope_t *module) {
+    madi_vm_t *vm = MADI_VM_OF(fr);
+    bool is_program = MADI_OBJ(words) == MADI_OBJ(vm->global);
+
+    if (fr->o.slots != NULL)
+        madi_slots_free(fr->o.slots);
+
+    // Another call can't have this scope later, since that would clear the variables
+    fr->o.mark.isref = true;
+    fr->o.slots = madi_slots_retain(module->o.slots);
+    vm->lookup_version++;
+
+    // A program can use everything, and a module sees nothing of who loaded it
+    fr->world = is_program ? NULL : MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(fr), MADI_OBJ(module)));
+
+    if (!is_program)
+        words->world = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(words), MADI_OBJ(module)));
+
+    fr->parent = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(fr), MADI_OBJ(words)));
+    fr->self = NULL;
+
+    fr->origin = module->is_library ? MADI_ORIGIN_LIBRARY : MADI_ORIGIN_PROGRAM;
+    fr->promise = 0;
+    fr->limit = is_program || fr->origin == MADI_ORIGIN_LIBRARY ? 0 : 1;
+}
+
+static madi_scope_t *eval(madi_vm_t *self, madi_str_t *code, madi_scope_t *words, madi_scope_t *module) {
     madi_parser_t *p = madi_parser_new(self);
     madi_instr_t *func = madi_parser_parse(p, code);
 
     p->is_start = true;
     madi_scope_t *fr = madi_scope_new(self);
 
-    // Functions in the code keep its scope, so what's around it can't be the call to include, which is
+    // Functions in the code keep its scope, so what's around it can't be the call that loads it, which is
     // recycled for the next call. Use the scope that made the call instead
     if (fr->parent->caller != NULL)
         fr->parent = fr->parent->caller->scope != NULL ? fr->parent->caller->scope : fr->parent->caller;
@@ -550,13 +570,8 @@ static madi_scope_t *eval(madi_vm_t *self, madi_str_t *code, madi_scope_t *world
     fr->first = fr->next = func;
     fr->return_to = NULL;
 
-    // It sees nothing of who loaded it
-    if (world != NULL) {
-        fr->parent = fr->world = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(fr), MADI_OBJ(world)));
-        fr->self = NULL;
-        fr->origin = MADI_ORIGIN_PROGRAM;
-        fr->limit = fr->promise > 0 ? fr->promise : 1;
-    }
+    if (module != NULL)
+        add_part(fr, words, module);
 
     else if (self->is_loading)
         fr->origin = MADI_ORIGIN_BASICS;
@@ -565,13 +580,15 @@ static madi_scope_t *eval(madi_vm_t *self, madi_str_t *code, madi_scope_t *world
     else if (fr->origin != MADI_ORIGIN_PROGRAM) {
         fr->origin = MADI_ORIGIN_LIBRARY;
         fr->limit = fr->promise = 0;
+        fr->parent = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(fr), MADI_OBJ(self->global)));
     }
 
     madi_vm_do_eval_func(self);
     return fr;
 }
 
-static madi_scope_t *eval_file(madi_vm_t *self, const char *file, const char *base, madi_scope_t *world) {
+static madi_scope_t *
+eval_file(madi_vm_t *self, const char *file, const char *base, madi_scope_t *words, madi_scope_t *module) {
     madi_str_t *filename = madi_str_new_from_cstr(self, file);
 
     if (base != NULL && file[0] != '/') {
@@ -613,7 +630,7 @@ static madi_scope_t *eval_file(madi_vm_t *self, const char *file, const char *ba
             fclose(stream);
 
             if (src != NULL) {
-                fr = eval(self, madi_str_new_from_read(self, src), world);
+                fr = eval(self, madi_str_new_from_read(self, src), words, module);
                 self->rsrc = self->rsrc->prev;
                 return fr;
 
@@ -630,15 +647,15 @@ static madi_scope_t *eval_file(madi_vm_t *self, const char *file, const char *ba
 }
 
 madi_scope_t *madi_vm_eval_file(madi_vm_t *self, const char *file, const char *base) {
-    return eval_file(self, file, base, NULL);
+    return eval_file(self, file, base, NULL, NULL);
 }
 
-// The world is all that the code in the file can use
-madi_scope_t *madi_vm_eval_file_in(madi_vm_t *self, const char *file, madi_scope_t *world) {
-    return eval_file(self, file, NULL, world);
+// Runs one of the files of a module. The words are all that it can use from outside
+madi_scope_t *madi_vm_eval_part(madi_vm_t *self, const char *file, madi_scope_t *words, madi_scope_t *module) {
+    return eval_file(self, file, NULL, words, module);
 }
 
-// For Init.madi
+// For init.madi
 void madi_vm_eval_basics(madi_vm_t *self, const char *file) {
     self->is_loading = true;
     madi_vm_eval_file(self, file, "");
@@ -654,7 +671,7 @@ madi_scope_t *madi_vm_eval_str(madi_vm_t *self, const char *code) {
     rsrc.rsrc = madi_str_new_from_cstr(self, code);
     rsrc.prev = self->rsrc;
     self->rsrc = &rsrc;
-    fr = eval(self, rsrc.rsrc, NULL);
+    fr = eval(self, rsrc.rsrc, NULL, NULL);
     self->rsrc = self->rsrc->prev;
     return fr;
 }
@@ -866,6 +883,9 @@ static noreturn void raise_not_found(madi_vm_t *vm, madi_obj_t *recv, madi_str_t
 
     if (recv == vm->t_nil)
         madi_vm_raise_cstr(vm, "Nil has no %s", name);
+
+    if (!is_bare && MADI_OBJ_IS_SCOPE(recv) && MADI_SCOPE(recv)->module != NULL)
+        madi_vm_raise_cstr(vm, "%s has no %s", MADI_SCOPE(recv)->module, name);
 
     madi_vm_raise_cstr(vm, is_bare ? "Unknown word %s" : "Cannot find slot named %s", name);
 }
@@ -1720,6 +1740,42 @@ static madi_scope_t *start_found(madi_vm_t *vm,
     return start_call(vm, self, args, recv, slotv, func, name, is_bare);
 }
 
+// The files of a module can be in any order. While they're loaded, _late in what's around a file runs the one that has
+// the name, and says if it's worth looking again
+bool madi_vm_load_late(madi_vm_t *vm, madi_scope_t *self, madi_str_t *name) {
+    madi_obj_t *owner;
+    struct madi_slot *slot = self->origin != MADI_ORIGIN_BASICS
+                                 ? madi_obj_find_slot(MADI_OBJ(self->scope), MADI_OBJ(vm->str_late), true, &owner)
+                                 : NULL;
+
+    if (slot == NULL)
+        return false;
+
+    madi_scope_t *local = vm->current_scope;
+
+    // Has nothing to run, and only takes the answer
+    madi_scope_t *result = madi_scope_new(vm);
+
+    result->first = result->next = NULL;
+    result->return_to = NULL;
+
+    madi_scope_t *args = madi_scope_new(vm);
+
+    args->func = madi_obj_get_value_from_slot(owner, slot);
+    madi_scope_stack_push(args, MADI_OBJ(name));
+    args->receiver = MADI_OBJ(self->scope);
+
+    madi_func_t *func = madi_func_match(MADI_FUNC(args->func), args, args->receiver);
+
+    if (func != NULL && call_func(vm, result, func, args) == args) {
+        args->caller = self;
+        madi_vm_do_eval_func(vm);
+    }
+
+    vm->current_scope = local;
+    return madi_scope_stack_peek(result) == vm->t_true;
+}
+
 // Finds the slot for the message, and calls or reads what's in it. The arguments are on the stack of args, which is
 // NULL if there are none, and msg is NULL if the arguments are for recv itself. Returns the scope that goes on
 static madi_scope_t *
@@ -1729,6 +1785,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
 
     if (msg != NULL && msg->type == MADI_INSTR_TYPE_SLOT_MSG) {
         struct madi_slot *slot = madi_obj_find_slot(recv, MADI_OBJ(msgn), false, NULL);
+
+        if (slot != NULL && MADI_OBJ_IS_SCOPE(recv))
+            madi_scope_check_private(recv, msgn);
 
         madi_obj_t *value = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : MADI_NIL;
 
@@ -1859,6 +1918,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
             if (slot == NULL)
                 continue;
 
+            if (r == recv && !is_bare && MADI_OBJ_IS_SCOPE(recv))
+                madi_scope_check_private(recv, msgn);
+
             madi_obj_t *slotv = madi_obj_get_value_from_slot(recv, slot);
 
             // Reading a name that has a call waits, and so does giving it arguments. @ gets it as it is
@@ -1957,6 +2019,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
 
         if (VEC_EQ(MADI_SEQ_DATA(msgn), MADI_SEQ_DATA(vm->str_forward)))
             raise_not_found(vm, recv, name, is_bare);
+
+        if (is_bare && madi_vm_load_late(vm, self, msgn))
+            continue;
 
         // That one is there to be called, also for @x
         msgn = vm->str_forward;

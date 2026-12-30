@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Number').do {
     .test('1 + 2', 1 + 2, 3)
     .test('1 + 2 * 3', 1 + 2 * 3, 7)

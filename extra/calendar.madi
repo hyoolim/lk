@@ -1,4 +1,5 @@
-include('date.madi')
+Date := use('date').Date
+Duration := use('duration').Duration
 write('Year? ')
 STDOUT.flush!
 year := readLine.trim.toInteger

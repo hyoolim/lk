@@ -6,14 +6,14 @@
 #   close
 #
 # The parts are separated by tabs. The line is where in the program the
-# element is from. The class is one of looks.madi or play-looks.madi, which are
+# element is from. The class is one of looks.madi or play_looks.madi, which are
 # in the stylesheet of the page. A click attribute says which
 # click pressing it is. An
 # element with frames and seconds moves through a list of places, and
 # one with from and until is only there between those two places. With
 # once it stops at the end instead of starting over. What has ghost is
 # also shown the way it was before a change.
-Global.Draw := { host |
+Draw := { host |
     show := { word, args... |
         line := word.clone
         args.each { a | (line ++= '\t') ++= a.toString }
@@ -97,16 +97,13 @@ Global.Draw := { host |
 
 # Says if the program is being drawn for the last time, and if one that
 # starts now is on the screen. A past that a program looks at isn't.
-# Drawings are printed, unless are_kept? is True. Then they're in lines. With
-# can_skip? a language says that it only draws from what the program knows,
-# so a drawing that nobody asked for can be left out.
+# Drawings are printed, unless are_kept? is True. Then they're in lines.
 make_drawing := { |
     last? := False
     shown? := True
-    can_skip? := False
     lines := []
     are_kept? := False
     write := { host, text | if(are_kept?) { lines.push!(text) } else { host.print(text) }; Nil }
     SCOPE
 }
-Global.Drawing := make_drawing()
+Drawing := make_drawing()

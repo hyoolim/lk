@@ -1,5 +1,5 @@
 # Buffer: reads the first 20 characters of this file
-aFile := File.new(RESOURCE)
+aFile := File.new(HERE ++ '/buffer.madi')
 aFile.open('r')
 writeLine(aFile.read(20).toCode)
 aFile.close!

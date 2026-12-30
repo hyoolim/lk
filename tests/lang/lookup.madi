@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Lookup').do {
 
     # The same code has to find names again after a scope changes

@@ -1,0 +1,125 @@
+Tester := use('tester').Tester
+
+# Writes the files that are used here into a folder of their own
+top := '/tmp/madi-modules-test-' ++ now.toString
+Directory.new(top).create!
+file := { name, text |
+    folder := top
+    parts := name % '/'
+    parts.limit(parts.size - 1).each { part | folder = folder ++ '/' ++ part; if(!File.new(folder).exists?) { Directory.new(folder).create! } }
+    File.new(top ++ '/' ++ name).do { .open('w'); .write(text); .close! }
+}
+at := { name | top ++ '/' ++ name }
+error := { block | rescue { e | e.message.replace(top ++ '/', '') }; block() }
+Tester.new('Modules').do {
+    file('said.madi', "said := []
+hello := \{ | said.push!('hello'); Nil }
+count := \{ limit | i := 0; while(i < limit) \{ i += 1 }; said.push!(i) }
+around := \{ | outside }
+_said_by := 'nobody'
+who := \{ | _said_by }
+")
+    said := use(at('said'))
+    said.hello
+    said.count(3)
+    .test('calls right after it', said.said, ['hello', 3])
+    outside := 'here'
+    .test('it sees nothing of who uses it', error { said.around }, 'Unknown word outside')
+    .test('in arguments', [use(at('said'))].at(0).said, ['hello', 3])
+    .test('the same one each time', use(at('said')).same_object?(said), True)
+    .test('also by another way to it', use(at('../' ++ (top % '/').last ++ '/said')).same_object?(said), True)
+    .test('and with the end of the file', use(at('said.madi')).same_object?(said), True)
+    .test('in a function that ended', { | s := use(at('said')); { | s.said } }()(), ['hello', 3])
+    .test('passed to a method', [at('said')].map(@use).at(0).same_object?(said), True)
+
+    # Private names
+    private := '_said_by is private to said'
+    .test('private', error { said._said_by }, private)
+    .test('private to change', error { said._said_by = 5 }, private)
+    .test('private to call', error { said._said_by() }, private)
+    .test('private to get', error { said@_said_by }, private)
+    .test('private to add to', error { said._said_by ++= 'x' }, private)
+    .test('the module can use it', said.who, 'nobody')
+    warm := { | said._said_by }
+    .test('private once it is warm', 1.to(5).map { i | error { warm() } }, [private, private, private, private, private])
+    .test('a name that is not there', error { said.zork }, 'said has no zork')
+    said.who = 5
+    .test('others can change what is public', said.who, 5)
+
+    # A folder
+    file('shop/prices.madi', "needs(File)
+_prices := Map.new
+_prices.set!('tea', 3)
+price := \{ name | _prices.at(name) + tax(name) }
+there? := \{ path | File.new(path).exists? }
+")
+    file('shop/taxes.madi', "rates := use('tax')
+tax := \{ name | rates.rate * _prices.at(name) }
+known := \{ | _prices.keys }
+where := \{ | HERE }
+files? := \{ | File.new('x').exists? }
+")
+    file('shop/tax/rate.madi', 'rate := 2')
+    file('shop/prices_test.madi', 'only_testing := 1')
+    file('shop/main.madi', "raise('only when it runs')")
+    shop := use(at('shop'))
+    .test('files share their names', shop.price('tea'), 9)
+    .test('private ones too', shop.known, ['tea'])
+    .test('it knows its folder', shop.where, at('shop'))
+    .test('a folder in it is another module', [error { shop.rate }, use(at('shop/tax')).rate], ['shop has no rate', 2])
+    .test('each file asks for its own', [shop.there?(at('shop')), error { shop.files? }],
+        [True, 'Unknown word File. If taxes.madi may use it, start that with needs(File)'])
+    .test('tests are not in it', error { shop.only_testing }, 'shop has no only_testing')
+
+    # Folders that start with _
+    file('shop/_cellar/key.madi', "where := 'under the mat'")
+    file('shop/tax/thief.madi', "key := use('../_cellar').where")
+    .test('a private folder', error { use(at('shop/_cellar')) }, '_cellar is private to shop')
+    .test('what is in the same folder can use it', use(at('shop/tax/thief')).key, 'under the mat')
+
+    # Any order
+    file('order/a.madi', "five := later + 1
+Tea := Drink.with \{ .hot? := True }
+total += 5
+twice := [1, 2].map(@double)
+")
+    file('order/b.madi', "later := 4
+Drink := Object.with \{ .size := 3 }
+total := 1
+double := \{ n | n * 2 }
+")
+    order := use(at('order'))
+    .test('a file can use what comes later', [order.five, order.Tea.size, order.total, order.twice], [5, 3, 6, [2, 4]])
+    file('wait/a.madi', 'x := y + 1')
+    file('wait/b.madi', 'y := x + 1')
+    .test('not when both wait', error { use(at('wait')) }, 'x is in wait/a.madi, which needs something from wait/b.madi first. Two files cannot wait for each other')
+    file('early.madi', "x := y\ny := 1")
+    .test('nor in one file', error { use(at('early')) }, 'y is used before it is defined')
+
+    # Circles
+    file('one.madi', "use('two')")
+    file('two.madi', "use('three')")
+    file('three.madi', "use('one')")
+    file('self.madi', "use('self')")
+    .test('a circle', error { use(at('one')) }, 'Modules cannot use each other in a circle, as in three > one > two > three')
+    .test('itself', error { use(at('self')) }, 'self cannot use itself')
+
+    # What isn't there
+    .test('nothing there', error { use(at('nope')) }, 'There is no module nope, which would be a file nope.madi or a folder nope')
+    file('both.madi', '')
+    file('both/x.madi', '')
+    .test('two with that name', error { use(at('both')) }, 'There is a file both.madi and also a folder both, so one of them needs another name')
+    file('empty/notes.txt', '')
+    .test('an empty folder', error { use(at('empty')) }, 'The folder empty has no .madi files for a module')
+    .test('include', error { include('x') }, "include is now use, as in shop := use('shop'), and then shop.price")
+    .test('require', error { require('x') }, "require is now use, as in shop := use('shop'), and then shop.price")
+    .test('RESOURCE', error { RESOURCE }, 'RESOURCE is gone. HERE is the folder of this file')
+    .test('HERE', File.new(HERE ++ '/modules.madi').exists?, True)
+
+    # Enough calls and garbage to reuse and collect scopes
+    files := 1.to(20).map { i | file('m' ++ i.toString ++ '.madi', "n := {i}\nget := \{ | n }"); use(at('m' ++ i.toString)) }
+    0.to(3000).each { i | files.at(i % 20).get; [i, i.toString] }
+    .test('many files', files.map { f | f.get }, 1.to(20).toList)
+    VirtualMachine.system('rm', '-rf', top)
+    .finish
+}

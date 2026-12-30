@@ -39,29 +39,22 @@
 #   done     same                           or changed, differs, or later if that
 #                                          isn't known yet
 #   stopped  why                            instead of done
-include('draw.madi')
+needs(CSS, File, HTML, Language, Mirror, OneOf, Past, Replay, Scope, VirtualMachine)
+Drawing := use('draw').Drawing
 
 # What stays between two runs, so only what's new has to be done. The page
 # gives everything each time, so it's fine if there's nothing here
 make_kept := { languages |
-
-    # The looks are checked when the page is built, which leaves their names
-    made := languages ++ '/../play-looks-made.madi'
-    read_looks := { | include(File.new(made).exists? ? made ! { languages ++ '/../play-looks.madi' }); SCOPE }
-    Global.PlayLooks := read_looks()
-
     Drawing.are_kept? = True
     known_languages := Map.new
-    read_language := { path | include(path); @language }
     language := { name |
         if(known_languages.at(name).nil?) {
             path := languages ++ '/' ++ name
             if(!name.find('/', 0).nil? || !File.new(path).exists?) {
                 stop('The playground has no words for ' ++ name)
             }
-            Drawing.can_skip? = False
-            read := read_language(path)
-            known_languages.set!(name, [@read, Drawing.can_skip?])
+            words := use(path) { Mirror = Mirror }
+            known_languages.set!(name, [words@language, Mirror.of(words).names.has?('can_skip?')])
         }
         known_languages.at(name)
     }
@@ -801,4 +794,4 @@ play := { kept, args |
     }
     Nil
 }
-Global.Play := make_play()
+Play := make_play()

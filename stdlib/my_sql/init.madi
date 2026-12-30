@@ -1,0 +1,1 @@
+DynamicLibrary.new(HERE ++ '/libmadimysql.so', 'madi_mysql_libinit')

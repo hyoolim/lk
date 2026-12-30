@@ -133,7 +133,7 @@ draw.write(HTML.tree {
 
 There, `data-click` is the `click` below, and `data_line` says which line of the program an element is from. The bee game and the two days draw with SVG, which the builder doesn't have, so they use `draw.open`.
 
-`playground/play-looks.madi` has the styles, made with the [CSS builder](css.md). A misspelled look or property is an error. They're checked when the page is built, the same way as [those of the tracker](#how-it-looks).
+`playground/play_looks.madi` has the styles, made with the [CSS builder](css.md). A misspelled look or property is an error. They're checked when the page is built, the same way as [those of the tracker](#how-it-looks).
 
 `line` is the line in the program that the element is from, or 0. After that come a tag, a class, and pairs of attributes. Some attributes have a meaning of their own:
 
@@ -154,7 +154,7 @@ The page only accepts a short list of tags and attributes, since a recording may
 1. Write `playground/languages/name.madi`. It starts with [what it needs](language.md#what-a-file-may-use), such as `needs(HTML, Mirror)`, and defines `language := { host | ... }`, which returns a scope with the words. [Adding words](record-and-replay.md#adding-words) lists what the host has.
 2. Write `playground/examples/name.gibo` with the line `program name.madi`, a `seed`, the `code`, and at least a `start`.
 3. If the language remembers what the program said when it started, forget that in `host.restart { ... }`. Otherwise it's there twice when code changes in the middle.
-4. Add its styles to `playground/play-looks.madi`.
+4. Add its styles to `playground/play_looks.madi`.
 5. Add the name to the list in `playground/build.sh`, and to `ABOUT` in `playground/index.html`.
 6. Add it to `tests/playground/run.sh`.
 
@@ -246,7 +246,7 @@ The page sends the newer code in front of a recording, as in `open 57` with 57 l
 
 `playground/looks.madi` has the styles, made with the [CSS builder](css.md), and `app.madi` uses them as `class = Looks.banner`. A misspelled look or property is an error.
 
-Checking the styles takes longer than opening the app, so `build.sh` does it once. `make-looks.madi` writes them as a stylesheet, which goes into the page, and as a small Madi file with only the names of the classes, which goes into `madi.js`. Without that file, `live.madi` loads `looks.madi` itself.
+Checking the styles takes longer than opening the app, so `build.sh` does it once. `make_looks.madi` writes them as a stylesheet, which goes into the page, and as a small Madi file with only the names of the classes. That one takes the place of `looks.madi` in the page.
 
 ## Web requests
 

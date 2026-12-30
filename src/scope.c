@@ -18,6 +18,7 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_scope) {
     mark(MADI_OBJ(SCOPE->parent));
     mark(MADI_OBJ(SCOPE->scope));
     mark(MADI_OBJ(SCOPE->world));
+    mark(MADI_OBJ(SCOPE->module));
     mark(MADI_OBJ(SCOPE->receiver));
     mark(MADI_OBJ(SCOPE->self));
     mark(MADI_OBJ(SCOPE->caller));
@@ -55,55 +56,32 @@ void madi_scope_type_init(madi_vm_t *vm) {
 // ext map - funcs
 static void DassignB_scope_str_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *owner = self;
+
+    if (!local->is_bare)
+        madi_scope_check_private(self, MADI_STR(MADI_ARG(0)));
+
     struct madi_slot *slot =
         local->is_bare ? madi_obj_find_slot(self, MADI_ARG(0), true, &owner) : madi_obj_get_slot(self, MADI_ARG(0));
+
+    if (slot == NULL && local->is_bare && madi_vm_load_late(MADI_VM, local->caller, MADI_STR(MADI_ARG(0))))
+        slot = madi_obj_find_slot(self, MADI_ARG(0), true, &owner);
 
     MADI_RETURN(madi_obj_assign(owner, slot, MADI_STR(MADI_ARG(0)), MADI_ARG(1)));
 }
 
-static void include(madi_obj_t *self, madi_str_t *file, const char *base) {
+// Loads a file of the library, which defines things in Global. Only what comes with Madi does this. For all others
+// there's use
+static void include_scope_str(madi_obj_t *self, madi_scope_t *local) {
     // A part of the library is loaded when something needs it for the first time, wherever that is
     if (MADI_VM->current_scope->origin != MADI_ORIGIN_PROGRAM)
         MADI_VM->current_scope->limit = MADI_VM->current_scope->promise = 0;
 
     madi_obj_check_change(self);
-    madi_scope_t *fr = madi_vm_eval_file(MADI_VM, vec_str_to_cstr(MADI_SEQ_DATA(file)), base);
+    madi_scope_t *fr = madi_vm_eval_file(MADI_VM, vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(0))), NULL);
 
     if (fr != NULL)
         madi_obj_copy_slots(self, MADI_OBJ(fr));
-}
 
-// Files are found next to the one that the call is in, also in a function that runs after its file ended. Code that
-// isn't from a file looks in the working directory
-static const char *get_base(madi_vm_t *vm) {
-    struct madi_rsrc_chain *running = vm->rsrc;
-    madi_scope_t *scope = vm->current_scope;
-    madi_instr_t *call = vm->current_instr;
-
-    if (running == NULL)
-        return NULL;
-
-    // In files.each(@include), it's Init.madi that calls it
-    while (scope != NULL && scope->origin == MADI_ORIGIN_BASICS && scope->caller != NULL) {
-        scope = scope->caller;
-        call = scope->current;
-    }
-
-    madi_str_t *file = call != NULL && call->rsrc != NULL ? call->rsrc : running->rsrc;
-
-    if (running->is_str && file == running->rsrc)
-        return NULL;
-
-    return vec_str_to_cstr(MADI_SEQ_DATA(file));
-}
-
-static void include_scope_str(madi_obj_t *self, madi_scope_t *local) {
-    include(self, MADI_STR(MADI_ARG(0)), get_base(MADI_VM));
-    MADI_RETURN(self);
-}
-
-static void include_scope_str_str(madi_obj_t *self, madi_scope_t *local) {
-    include(self, MADI_STR(MADI_ARG(0)), vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(1))));
     MADI_RETURN(self);
 }
 
@@ -159,10 +137,6 @@ static void rescue_scope_f(madi_obj_t *self, madi_scope_t *local) {
 
     MADI_RETURN(madi_obj_get_value_from_slot(
         self, madi_obj_set_slot(self, MADI_OBJ(MADI_VM->str_rescue), MADI_VM->t_func, MADI_ARG(0))));
-}
-
-static void RESOURCE_scope(madi_obj_t *self, madi_scope_t *local) {
-    MADI_RETURN(MADI_VM->rsrc != NULL && !MADI_VM->rsrc->is_str ? MADI_OBJ(MADI_VM->rsrc->rsrc) : MADI_NIL);
 }
 
 static void retry_scope(madi_obj_t *self, madi_scope_t *local) {
@@ -485,11 +459,43 @@ static void for_file_scope_obj_scope(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(world);
 }
 
-static void load_scope_str_scope(madi_obj_t *self, madi_scope_t *local) {
-    if (!MADI_SCOPE(MADI_ARG(1))->is_file)
-        madi_vm_raise_cstr(MADI_VM, "Only what _for_file made can be around a file");
+static void new_module_scope_str_bool_bool(madi_obj_t *self, madi_scope_t *local) {
+    madi_scope_t *module = madi_scope_new_module(MADI_VM, MADI_STR(madi_obj_clone(MADI_ARG(0))));
 
-    MADI_RETURN(madi_vm_eval_file_in(MADI_VM, vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(0))), MADI_SCOPE(MADI_ARG(1))));
+    module->has_mirror = MADI_ARG(1) == MADI_TRUE;
+    module->is_library = MADI_ARG(2) == MADI_TRUE;
+    MADI_RETURN(module);
+}
+
+// Runs a file as a part of the module. The files of a program can use everything, so what's around those is Global
+static void load_scope_str_scope_scope(madi_obj_t *self, madi_scope_t *local) {
+    madi_scope_t *words = MADI_SCOPE(MADI_ARG(1)), *module = MADI_SCOPE(MADI_ARG(2));
+
+    if (module->module == NULL || (!words->is_file && MADI_OBJ(words) != MADI_OBJ(MADI_VM->global)))
+        madi_vm_raise_cstr(MADI_VM, "Only what _for_file made can be around a file of a module");
+
+    madi_vm_eval_part(MADI_VM, vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(0))), words, module);
+    MADI_RETURN(module);
+}
+
+// A module is kept for others too, so who needed it first doesn't limit what the basics do for it. Only works for those
+static void unlimit_scope(madi_obj_t *self, madi_scope_t *local) {
+    (void)self;
+
+    if (local->caller->origin == MADI_ORIGIN_BASICS)
+        local->caller->limit = local->caller->promise = 0;
+
+    MADI_RETURN(MADI_NIL);
+}
+
+// Names that start with _ are only for the module itself, and nothing in it has the scope that others get
+void madi_scope_check_private(madi_obj_t *self, madi_str_t *name) {
+    if (SCOPE->module == NULL || vec_str_get(MADI_SEQ_DATA(name), 0) != '_')
+        return;
+
+    // Compact steps go on without a scope that says where this is
+    madi_vm_leave_exec(MADI_VM);
+    madi_vm_raise_cstr(MADI_VM, "%s is private to %s", name, SCOPE->module);
 }
 
 void madi_scope_lib_init(madi_vm_t *vm) {
@@ -503,7 +509,9 @@ void madi_scope_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(scope, "sealed", sealed_scope_scope, scope, NULL);
     madi_obj_set_cfunc_madi(scope, "sealed", sealed_scope_scope_scope, scope, scope, NULL);
     madi_obj_set_cfunc_madi(global, "_for_file", for_file_scope_obj_scope, obj, scope, NULL);
-    madi_obj_set_cfunc_madi(global, "_load", load_scope_str_scope, str, scope, NULL);
+    madi_obj_set_cfunc_madi(global, "_load", load_scope_str_scope_scope, str, scope, scope, NULL);
+    madi_obj_set_cfunc_madi(global, "_new_module", new_module_scope_str_bool_bool, str, vm->t_bool, vm->t_bool, NULL);
+    madi_obj_set_cfunc_madi(global, "_unlimit", unlimit_scope, NULL);
     madi_obj_set_cfunc_madi(scope, "SCOPE", SCOPE_scope, NULL);
     madi_obj_set_cfunc_madi(scope, "SELF", SELF_scope, NULL);
 
@@ -518,9 +526,7 @@ void madi_scope_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(core, "return", return_scope, (madi_obj_t *)-1);
 
     // These reach outside of the program
-    madi_obj_set_cfunc_madi(global, "include", include_scope_str, str, NULL);
-    madi_obj_set_cfunc_madi(global, "include", include_scope_str_str, str, str, NULL);
-    madi_obj_set_cfunc_madi(global, "RESOURCE", RESOURCE_scope, NULL);
+    madi_obj_set_cfunc_madi(global, "_include", include_scope_str, str, NULL);
     madi_obj_set_cfunc_madi(global, "_check_known", check_known_str_bool, str, vm->t_bool, NULL);
 }
 
@@ -546,6 +552,15 @@ madi_scope_t *madi_scope_new_file_world(madi_vm_t *vm) {
     madi_scope_t *self = new_world(vm);
 
     self->is_file = true;
+    return self;
+}
+
+// What others get from use. Its files have scopes of their own that share its variables, so whoever has this one is
+// outside of the module
+madi_scope_t *madi_scope_new_module(madi_vm_t *vm, madi_str_t *name) {
+    madi_scope_t *self = madi_scope_new_file_world(vm);
+
+    self->module = MADI_STR(madi_obj_add_ref(MADI_OBJ(self), MADI_OBJ(name)));
     return self;
 }
 

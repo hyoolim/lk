@@ -49,7 +49,7 @@ struct madi_scope {
     uint64_t promise; // The limit that functions of the program get from here, which goes on through the library
     enum madi_origin {
         MADI_ORIGIN_PROGRAM,
-        MADI_ORIGIN_BASICS, // Init.madi, whose functions have the limit of whoever calls them, like the ones in C
+        MADI_ORIGIN_BASICS, // init.madi, whose functions have the limit of whoever calls them, like the ones in C
         MADI_ORIGIN_LIBRARY // Everything that it loads, which keeps things for itself, such as answers for next time
     } origin;               // Where the code is from
     bool is_condition;      // The limit is from a condition of a type, and not from a name that ends with ?
@@ -63,7 +63,10 @@ struct madi_scope {
     bool is_loose;    // A world whose names with a ? can be anything, for recordings from before that meant something
     bool has_loose_types; // A world whose lists and maps forget their type, for recordings from before they kept it
     bool has_loose_logic; // A world whose && and || take any value, for recordings from before that was an error
+    bool is_library;      // A module that is a part of the library, which can keep things for itself
+    bool has_mirror;      // A module that a program gave its Mirror, which can look at everything
     bool is_file;         // The world of a file, which can't change what the library made
+    madi_str_t *module;   // Its name, if this is what others get from use. It has the variables of all files in there
     bool has_words;       // Some of the arguments are blocks with a word in front, like else
 };
 
@@ -75,12 +78,14 @@ void madi_scope_lib_init(madi_vm_t *vm);
 madi_scope_t *madi_scope_new(madi_vm_t *vm);
 madi_scope_t *madi_scope_new_world(madi_vm_t *vm);
 madi_scope_t *madi_scope_new_file_world(madi_vm_t *vm);
+madi_scope_t *madi_scope_new_module(madi_vm_t *vm, madi_str_t *name);
 
 // update
 void madi_scope_bind(madi_scope_t *self);
 void madi_scope_ask(madi_scope_t *self);
 void madi_scope_enter(madi_scope_t *self, madi_scope_t *home, madi_func_t *func);
 void madi_scope_stay_in(madi_scope_t *self, madi_scope_t *home);
+void madi_scope_check_private(madi_obj_t *self, madi_str_t *name);
 bool madi_scope_is_retry(madi_obj_t *func);
 bool madi_scope_is_return(madi_obj_t *func);
 bool madi_scope_is_self(madi_obj_t *func);

@@ -6,7 +6,7 @@
 # Madi, Python, Lua and QuickJS only interpret. Node turns what runs often into machine code, so it's in another
 # league, and is there to see how far away that is. It does even better in longer programs, since these end soon
 # after it made that code. All programs are written as someone would in that language.
-include('../../shell.madi')
+shell := use('../../shell')
 
 Runs := 10
 Language := type { name : String, command : String, ending : String }
@@ -17,7 +17,7 @@ Others := [
     Language { name = 'QuickJS', command = 'qjs', ending = '.js' }
     Language { name = 'Node', command = 'node', ending = '.js' }
 ]
-here := folder_of(absolute_path(RESOURCE))
+here := shell.absolute_path(HERE)
 
 # The fewest seconds that it took, and what it printed
 measure := { command : String -> List |
@@ -25,9 +25,9 @@ measure := { command : String -> List |
     printed := ''
     Runs.times { i |
         start := now
-        result := run_command(command)
+        result := shell.run_command(command)
         seconds.push!(now - start)
-        if(!result.worked?) { fail("{command} failed") }
+        if(!result.worked?) { shell.fail("{command} failed") }
         printed = result.printed
     }
     [seconds.min, printed]
@@ -38,19 +38,19 @@ timer := { language : Language -> Function |
     start := measure(language.command ++ ' /dev/null').at(0)
     { name : String |
         path := "{here}/{name}{language.ending}"
-        best := measure("{language.command} {quote(path)}")
+        best := measure("{language.command} {shell.quote(path)}")
         [(best.at(0) - start).max(0.0001) * 1000, best.at(1)]
     }
 }
 
-installed := Others.keep { language | run_command("command -v {language.command.words.at(0)}").worked? }
+installed := Others.keep { language | shell.run_command("command -v {language.command.words.at(0)}").worked? }
 Others.reject { language | installed.has?(language) } .each { language |
     writeLine("Without {language.name}, since {language.command.words.at(0)} isn't installed")
 }
-madi := [absolute_path(args.at(0)), '-l', absolute_path(args.at(1))].map(@quote).join(' ')
+madi := [shell.absolute_path(args.at(0)), '-l', shell.absolute_path(args.at(1))].map(shell@quote).join(' ')
 in_madi := timer(Language { name = 'Madi', command = madi, ending = '.madi' })
 timers := installed.map { language | [language.name, timer(language)] }
-names := args.size > 2 ? args.offset(2) ! programs_in(here).reject { name | name == 'compare' }
+names := args.size > 2 ? args.offset(2) ! shell.programs_in(here).reject { name | name == 'compare' }
 
 writeLine('Milliseconds, and how many times as long Madi takes')
 writeLine(''.justifyLeft(10), 'Madi'.justifyRight(7), installed.map { language | language.name.justifyRight(16) } .join)
@@ -59,7 +59,7 @@ names.each { name |
     columns := timers.map { [other, time] |
         theirs := time(name)
         if(ours.at(1) != theirs.at(1)) {
-            fail("{name} printed {ours.at(1).toCode} in Madi and {theirs.at(1).toCode} in {other}")
+            shell.fail("{name} printed {ours.at(1).toCode} in Madi and {theirs.at(1).toCode} in {other}")
         }
         "{theirs.at(0).toString(8, 0)} {(ours.at(0) / theirs.at(0)).toString(5, 1)}x "
     }

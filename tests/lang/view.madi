@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 
 Person := type { name : String, email : String }
 Article := type { title : String, tags : list_of(String) = [], author : Person? }

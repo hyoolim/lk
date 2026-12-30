@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 
 # Each of these used to do nothing, or something else than what it says, without an error
 Tester.new('Surprises').do {

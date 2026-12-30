@@ -1,5 +1,6 @@
 # What the expense tracker and the currency rates look like. The words in
 # languages/app.madi use these by name.
+needs(CSS)
 looks := CSS.new
 
 # The page has these colors too, for what's around the app

@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('~').do {
     nap := { v, seconds | VirtualMachine.sleep(seconds); v }
     nap += { v | nap(v, 0.001) }

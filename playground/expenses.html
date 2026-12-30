@@ -81,7 +81,7 @@ const example=()=>{
 
 // Madi runs in a worker, so a slow step or an endless loop never blocks typing
 const runner=`const started=MadiVM({print:s=>out.push(s),printErr:s=>out.push('stopped\\t'+s)});let out=[],m;
-onmessage=async e=>{try{if(!m){m=await started;m.FS.writeFile('/playground/looks-made.madi',LOOKS);m._live_start()}out=[];m.FS.writeFile('/in',e.data);m._live_send();let saved;try{saved=m.FS.readFile('/saved',{encoding:'utf8'})}catch{}
+onmessage=async e=>{try{if(!m){m=await started;m.FS.writeFile('/playground/looks.madi',LOOKS);m._live_start()}out=[];m.FS.writeFile('/in',e.data);m._live_send();let saved;try{saved=m.FS.readFile('/saved',{encoding:'utf8'})}catch{}
 postMessage({out,saved})}catch(x){postMessage({out:['stopped\\t'+x],dead:true})}}`;
 let worker,url,queue=[],busy=null,saved='',shown=null,past=null,example_only=false,synced=0;
 const start=()=>{worker=new Worker(url);worker.onmessage=e=>answer(e.data);worker.onerror=e=>answer({out:['stopped\tMadi stopped: '+e.message],dead:true})};

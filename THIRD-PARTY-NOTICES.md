@@ -50,7 +50,7 @@ email: m-mat @ math.sci.hiroshima-u.ac.jp (remove space)
 
 ## HTML standard
 
-The rules in `stdlib/HTMLRules.madi` and `stdlib/HTML.madi` follow the [HTML standard](https://html.spec.whatwg.org), and have some lists of words from it. Parts of the standard that are in source code are under this license:
+The rules in `stdlib/html_rules.madi` and `stdlib/html.madi` follow the [HTML standard](https://html.spec.whatwg.org), and have some lists of words from it. Parts of the standard that are in source code are under this license:
 
 ```text
 Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
@@ -85,7 +85,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## MDN data
 
-The rules of CSS in `stdlib/css-from-mdn.madi` are from [mdn/data](https://github.com/mdn/data), which is in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). It doesn't need a notice.
+The rules of CSS in `stdlib/css_from_mdn.madi` are from [mdn/data](https://github.com/mdn/data), which is in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). It doesn't need a notice.
 
 ## Fonts
 

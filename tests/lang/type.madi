@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 
 # Setup code can put its own types in a world
 Money := type { cents : Integer }

@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Loops').do {
 
     # Repeating used to leave a value behind for each time, which filled up

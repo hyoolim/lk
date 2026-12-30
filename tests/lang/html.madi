@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('HTML').do {
     attempt := { block | rescue { e | e.message }; block(); 'no error' }
 

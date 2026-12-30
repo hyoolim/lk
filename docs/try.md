@@ -106,7 +106,7 @@ Broken rule: biggest is in the list
 - `madi record` and `madi replay` don't check these.
 - If a rule isn't about some values, give `True` for those: `n == 0 || 10 / n < 11`.
 
-`madi try` takes such a file also if it has no `on` at all. It runs like a [recorded program](record-and-replay.md#words-in-a-recorded-program), so it can't `include` others.
+`madi try` takes such a file also if it has no `on` at all. It runs like a [recorded program](record-and-replay.md#words-in-a-recorded-program), so it can't `use` modules.
 
 ## In any other code
 

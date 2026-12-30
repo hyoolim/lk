@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 
 # if and else, and the words that any function can have between its blocks
 Tester.new('If').do {

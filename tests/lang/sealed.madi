@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 
 # Setup code can add to the types until the first world starts
 Number.extend { .px := { | .toString ++ 'px' } }
@@ -60,10 +60,10 @@ b(2)'), 3)
     .test('a frozen world can be covered up', Madi.parse('greet := 1; greet').in(world), 1)
 
     .test('code that cannot be read', attempt { | Madi.parse('(1') } .is?(String), True)
-    .test('files are still found after code that cannot be read', attempt { | RESOURCE } .endsWith('sealed.madi'), True)
+    .test('files are still found after code that cannot be read', attempt { | use('tester').Tester.is?(Object) }, True)
 
     # 1. Built-in functions
-    ['include', 'require', 'read', 'readLine', 'now', 'random', 'sleep', 'needs', 'RESOURCE', 'File', 'STDOUT', 'Global', 'Mirror', 'Scope',
+    ['use', 'HERE', '_include', '_load', 'read', 'readLine', 'now', 'random', 'sleep', 'needs', 'File', 'STDOUT', 'Global', 'Mirror', 'Scope',
         'Madi', 'VirtualMachine', 'DynamicLibrary', 'Environment', 'ENV', 'Pipe', 'Socket', 'Directory', 'GarbageCollector'].each { name |
             .test('way out #1: ' ++ name, run(name), 'Unknown word ' ++ name)
             .test('way out #1: SCOPE.' ++ name, run('SCOPE.' ++ name), 'Cannot find slot named ' ++ name)

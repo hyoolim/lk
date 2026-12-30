@@ -22,7 +22,7 @@ replay() {
 
 # Usage: looks name. Checks the styles first, like build.sh does
 looks() {
-    "$madi" -l "$lib" "$playground/make-looks.madi" "$1.madi" "$1.css" "$1-made.madi" >out 2>&1 && grep -q "^[a-z]* := '" "$1-made.madi" && grep -q '{' "$1.css" || {
+    "$madi" -l "$lib" "$playground/make_looks.madi" "$1.madi" "$1.css" "$1-made.madi" >out 2>&1 && grep -q "^[a-z]* := '" "$1-made.madi" && grep -q '{' "$1.css" || {
         echo "FAILED: $1.madi has a mistake"
         cat out
         exit 1
@@ -53,8 +53,8 @@ in_pieces() {
     [ "$(wc -l <pages0)" -gt 9 ] && cmp -s pages0 "pages$4" || { echo "FAILED: $name in pieces"; diff pages0 "pages$4" | head -20; exit 1; }
 }
 cp -r "$playground" app
-looks play-looks
-cp play-looks-made.madi app/
+looks play_looks
+cp play_looks-made.madi app/play_looks.madi
 
 for name in page infra billing home bee; do
     # As people saved it before files had another ending
@@ -63,7 +63,7 @@ for name in page infra billing home bee; do
     rm -f what
     replay 'now 100' 'done	same'
     replay '' 'done	same'
-    in_stylesheet play-looks "$name"
+    in_stylesheet play_looks "$name"
     sed -n '/^code/,/^start/s/^    //p' old.gibo | sed 's/price = 5,/price = 9,/; s/gravity := 1.0/gravity := 1.1/; s/most = 6/most = 3/; s/pro := 30/pro := 45/; s/away := 16/away := 18/' >changed.madi
     steps=$(grep -c '^\(click\|do\|run\|end\) ' old.gibo)
     [ "$name" = page ] && in_pieces old.gibo changed.madi '' "$steps"
@@ -260,7 +260,7 @@ name=page
 # only some pages are asked for. The words that changed show which page is from
 # before
 cat >many.madi <<'END'
-include('app/play.madi')
+Play := use('app/play') { Mirror = Mirror } .Play
 save := { name, text | file := File.new(name); file.open('w'); file.write(text); file.close! }
 go := { change, want, is_edited |
     save('change', change)
@@ -347,10 +347,9 @@ replay 'clear all' 'done	same' edited
 
 # The expense tracker stays running and gets one command at a time
 looks looks
-cp looks-made.madi app/
+cp looks-made.madi app/looks.madi
 cat >live.madi <<END
-include('app/live.madi')
-live := Live('$dir/app', 'saved')
+live := use('app/live') { Mirror = Mirror } .Live('$dir/app', 'saved')
 args.each { path | live.send(path) }
 END
 {
@@ -521,7 +520,7 @@ live "text	No new rates: rates('EUR') in the JSON must be a Number, not 'half'" 
 warned() {
     want=$1
     printf '%s\n' "$3" >edited.madi
-    echo "include('$playground/warnings.madi'); Warnings('$playground/languages').of('edited.madi', '$2')" >warn.madi
+    echo "use('$playground/warnings').Warnings('$playground/languages').of('edited.madi', '$2')" >warn.madi
     "$madi" -l "$lib" warn.madi >out 2>&1
     [ "$(cat out)" = "$(printf "$want")" ] || { echo "FAILED: warnings for $2"; cat out; exit 1; }
 }
@@ -537,12 +536,11 @@ warned 'warning\t1\tCannot find ) to close group\nchecked' page.madi 'page { h1(
 unmistaken() {
     "$madi" -l "$lib" check "$@" >"$(basename "$last").check" 2>&1 &
 }
-with="--with $playground/draw.madi --with $playground/looks.madi --with $playground/play-looks.madi"
 for last in live main play draw looks warnings; do unmistaken "$playground/$last.madi"; done
-for last in app bee billing home infra page; do unmistaken $with "$playground/languages/$last.madi"; done
+for last in app bee billing home infra page; do unmistaken "$playground/languages/$last.madi"; done
 wait
-for last in expenses.madi rates.madi; do unmistaken $with --words "$playground/languages/app.madi" "$playground/examples/$last"; done
-for last in bee billing home infra page; do unmistaken $with --words "$playground/languages/$last.madi" "$playground/examples/$last.gibo"; done
+for last in expenses.madi rates.madi; do unmistaken --words "$playground/languages/app.madi" "$playground/examples/$last"; done
+for last in bee billing home infra page; do unmistaken --words "$playground/languages/$last.madi" "$playground/examples/$last.gibo"; done
 wait
 for found in *.check; do
     grep -q '^No mistakes found' "$found" || { echo "FAILED: madi check found something in $found"; cat "$found"; exit 1; }

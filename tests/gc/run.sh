@@ -17,7 +17,7 @@ trap 'rm -f "$out"' EXIT
 # The ones left out take minutes with this, or count objects themselves
 for test in *.madi; do
     case $test in
-    css*.madi | html-conformance.madi | change.madi | check.madi | leaks.madi | try.madi | tester.madi | included.madi) continue ;;
+    css*.madi | html_conformance.madi | change.madi | check.madi | leaks.madi | try.madi | tester.madi) continue ;;
     esac
 
     for mode in 331 997; do

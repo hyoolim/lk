@@ -169,4 +169,4 @@ HTML.problem('img', ['src'])           # => "img needs alt. Use alt = '' if it's
 
 A page takes a bit under a millisecond for each element. [Parts to use again](#parts-to-use-again) take less.
 
-The tests in `tests/lang/html-conformance.madi` compare which elements can be in each other with the answers of the [W3C checker](https://validator.w3.org/nu/). `make standard` and `make validators` compare the rules with the standard's own tables, and with two other validators on random pages.
+The tests in `tests/lang/html_conformance.madi` compare which elements can be in each other with the answers of the [W3C checker](https://validator.w3.org/nu/). `make standard` and `make validators` compare the rules with the standard's own tables, and with two other validators on random pages.

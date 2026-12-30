@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('slot').do {
     Dog := Object.new
     dog := Dog.new

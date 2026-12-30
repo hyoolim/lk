@@ -1,5 +1,5 @@
 // Values as text, to see whether they changed. A long session does this for every variable after every step, so it
-// has to be quick. Past.show in stdlib/Past.madi does the same for everything that's not here
+// has to be quick. Past.show in stdlib/past.madi does the same for everything that's not here
 #include "lib.h"
 #include <stdlib.h>
 

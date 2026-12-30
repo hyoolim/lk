@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 
 # Errors: what is rescued, by whom, and where the program goes on
 Tester.new('Rescue').do {
@@ -51,8 +51,8 @@ Tester.new('Rescue').do {
     .test('through new', from_init, 'in init!')
     from_parse := { | rescue { e | e.message }; Madi.parse('(1'); 'missed' }
     .test('through the parser', from_parse, 'Cannot find ) to close group')
-    from_file := { | rescue { e | e.message }; include('not-there.madi'); 'missed' }
-    .test('through include', [from_file.has?('Cannot open file named '), from_file.endsWith('not-there.madi')], [True, True])
+    from_file := { | rescue { e | e.message }; use('not_there'); 'missed' }
+    .test('through use', from_file.after('not_there'), ', which would be a file not_there.madi or a folder not_there')
     .test('all of them again', [from_do(), from_sort(), from_deep(), plain()], ['in do', 'in sort', 'bottom', 'saw it'])
 
     nearest := { | rescue { e | 'far' }; near := { | rescue { e | 'near' }; raise('x') }; [near(), 'on'] }

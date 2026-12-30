@@ -320,22 +320,27 @@ There's no `await`. A function waits for everything that it started before it en
 
 ## More than one file
 
-`include('shapes.madi')` runs a file as if it was written there. `require` gives its scope, and the file can only use the basics and what it asks for in its first line:
+A file or folder next to yours is a module, and `use` gives it. Files in a folder share their names without `use`, and a name that starts with `_` is private to the module. Name files like variables. A file can only use the basics and what it asks for in its first line:
 
 ```
-# prices.madi
+# shop/prices.madi
 needs(Web)
-tea_price := { | Web.fetch('https://example.com/tea').body.toNumber }
+price := { name | _read(Web.fetch('https://example.com/' ++ name).body) }
+
+# shop/reading.madi
+_read := { text | text.toNumber }
 ```
 
 ```
-prices := require('prices.madi')
-prices.tea_price
+shop := use('shop')
+shop.price('tea')
 pretend := { | fetch := { address | { | body := '4'; SCOPE }() }; SCOPE }()
-prices := require('prices.madi') { Web = pretend }     # For a test
+shop := use('shop') { Web = pretend }     # For a test
 ```
 
-`writeLine`, `List`, `JSON` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A file sees no variables of the program that loads it, so pass them to its functions.
+`madi app/` runs a folder with a `main.madi` as one program. `shop/prices_test.madi` is a program that also sees the private names of `shop`. `HERE` is the folder of the file.
+
+`writeLine`, `List`, `JSON` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A module sees no variables of the program that uses it, so pass them to its functions.
 
 ## A whole program
 
@@ -433,4 +438,4 @@ Broken rule: sold more than there is
 
 ## What isn't there
 
-No default arguments, `super`, `finally`, `switch`, regular expressions, sets or maps in brackets, `[a, b] := list`, packages or interactive prompt. Use cases, a second function, `rescue`, cases with values, `find` and `%`, `Map.new`, and `.at`.
+No default arguments, `super`, `finally`, `switch`, regular expressions, sets or maps in brackets, `[a, b] := list`, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, `rescue`, cases with values, `find` and `%`, `Map.new`, `.at`, and `use`.

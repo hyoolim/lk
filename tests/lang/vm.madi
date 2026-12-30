@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('VirtualMachine').do {
     .test('system2', VirtualMachine.system2('echo hi'), "hi\n")
     .finish

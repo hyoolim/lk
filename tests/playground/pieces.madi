@@ -1,6 +1,6 @@
 # Asks for the pages one by one, like the page does, or for all of them at once
 # Usage: pieces.madi playground recording.gibo code.madi edited|'' number of steps or 0
-include(args.at(0) ++ '/play.madi')
+Play := use(args.at(0) ++ '/play') { Mirror = Mirror } .Play
 steps := args.at(4).toInteger
 save := { name, text |
     file := File.new(name)

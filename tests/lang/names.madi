@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 # Where names are found and changed: in the function, around it, in objects, and in what was kept from calls
 Tester.new('Names').do {
     fails := { f | rescue { e | e.message }; f(); 'no error' }

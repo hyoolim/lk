@@ -103,13 +103,13 @@ total               # => 42
 
 ### Which files can use it
 
-Nobody has to look for functions like `double!` in a file that they load with `require`:
+Nobody has to look for functions like `double!` in a module that they use:
 
 - **The file has to ask**, with [`needs(Mirror)`](language.md#what-a-file-may-use). Without that, it has no `Mirror` at all.
-- **It still only reaches itself.** For a call from outside of the file, `caller` is `Nil`. It can use the variables of a scope that it's given, as it can without `Mirror`, but not see where that scope is from, swap its variables or freeze it.
-- **It can't move blocks from outside**, since it could then give the names in them another meaning. So `Mirror.with(body, words)` only works for blocks of the same file.
+- **It still only reaches itself.** For a call from outside of the module, `caller` is `Nil`. It can use the variables of a scope that it's given, as it can without `Mirror`, but not see where that scope is from, swap its variables or freeze it.
+- **It can't move blocks from outside**, since it could then give the names in them another meaning. So `Mirror.with(body, words)` only works for blocks of the same module.
 
-The program that you start gets everything, and so do the files that it runs with `include`. To keep a small language in a file of its own, make it with [`Language`](languages.md), which also works with `require`, or load the file with `include`.
+The program that you start gets everything. To keep a small language in a file of its own, make it with [`Language`](languages.md), which works in a module too. If that isn't enough, the program can hand over all of its `Mirror`, as in `words := use('words') { Mirror = Mirror }`. That module can then look at everything, so only do that with your own.
 
 ## Running blocks in other scopes
 
@@ -228,7 +228,7 @@ Madi.parse("File.new('x')").in(world)    # Error: Unknown word File
 
 `greet` still works from where it was written, but the program can't follow it there.
 
-`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `return`, `leave`, `redo`, `retry`, `raise`, `rescue`, `type`, `action`, `one_of`, `list_of`, `map_of`, `race`, `write`, `writeLine`, and the types that don't reach outside, such as `JSON`, `List`, `Map`, `Number` and `Secret`. Files, `Mirror`, `Madi` and `include` aren't in it. Leave `Core` out for a world with only your words.
+`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `return`, `leave`, `redo`, `retry`, `raise`, `rescue`, `type`, `action`, `one_of`, `list_of`, `map_of`, `race`, `write`, `writeLine`, and the types that don't reach outside, such as `JSON`, `List`, `Map`, `Number` and `Secret`. Files, `Mirror` and `Madi` aren't in it. Leave `Core` out for a world with only your words.
 
 Your words win over the ones in `Core`, so add your own `write` and `writeLine` if the code shouldn't print, or should print somewhere else. `Core.with { .writeLine := { args... | Nil } }` makes another `Core`, for [files](language.md#what-a-file-may-use).
 
@@ -240,6 +240,6 @@ What to know when you use one:
 - **A program can still loop forever** or use a lot of memory. There are no limits on that.
 - **`Mirror` is safe to add as a word.** In a world it only shows the scopes of that world.
 
-Files that are loaded with `require` are in a world like this too, but [ask for more words](language.md#what-a-file-may-use) themselves. Those don't freeze the types for the program, only for the files.
+The files of modules are in a world like this too, but [ask for more words](language.md#what-a-file-may-use) themselves. Those don't freeze the types for the program, only for the files.
 
 A sealed world is what [record and replay](record-and-replay.md) is built on, and the languages in the [playground](playground.md) are good examples of whole vocabularies.

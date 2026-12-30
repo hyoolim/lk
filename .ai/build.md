@@ -13,9 +13,9 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 `tests/model/model.py` writes random programs and compares what they print with a small model of Madi in Python. It says what calls, blocks, variables, `return`, `leave`, `rescue`, loops and methods should do without looking at the C code. The tests run 400 programs, and `make model SEED=2 COUNT=5000` runs others. If Madi changes on purpose, the model has to change too.
 
-`tests/replay/replay.py` does the same for [record and replay](../docs/record-and-replay.md). It makes random sessions, works out from the start what should happen, and compares that with recording, replaying, and changed pasts of them (`at`, `with`, `without`, `add`, `formerly` and so on). `make replay SEED=2 COUNT=2000` runs others, and `SEED=2000016 COUNT=1` only the program with that number. After a change to `Replay.madi`, `Past.madi` or `CodeChange.madi`, run a few thousand with `PRESET=release`.
+`tests/replay/replay.py` does the same for [record and replay](../docs/record-and-replay.md). It makes random sessions, works out from the start what should happen, and compares that with recording, replaying, and changed pasts of them (`at`, `with`, `without`, `add`, `formerly` and so on). `make replay SEED=2 COUNT=2000` runs others, and `SEED=2000016 COUNT=1` only the program with that number. After a change to `replay.madi`, `past.madi` or `code_change.madi`, run a few thousand with `PRESET=release`.
 
-`make tries` runs `madi try` on the same kind of random programs, and checks that every recording it saves replays the same and breaks what it says. After a change to `Try.madi` or `Replay.madi`, run it with `PRESET=release` and other seeds.
+`make tries` runs `madi try` on the same kind of random programs, and checks that every recording it saves replays the same and breaks what it says. After a change to `try.madi` or `replay.madi`, run it with `PRESET=release` and other seeds.
 
 `make fuzz PRESET=asan` calls the methods written in C with odd arguments and parses broken code, to find crashes. CI runs it too. New native types need a line in `RECEIVERS` in `tests/fuzz/fuzz.py`.
 
@@ -29,11 +29,11 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 `make compare` times the same small programs in Madi, Python, Lua, [QuickJS](https://bellard.org/quickjs/) and Node, and leaves out what isn't installed. Python, Lua and QuickJS only interpret, as Madi does, so look at those when working on speed. Madi should be about as fast as Python, and Lua is what to aim for. Node makes machine code, and is only there to see how far away that is. It isn't one of the tests, since seconds depend on the computer.
 
-`make standard` compares the rules in `HTMLRules.madi` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
+`make standard` compares the rules in `html_rules.madi` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
 
 `make standard` also compares the rules of CSS with the standards of the W3C, and `MORE=1` lists what those have and Madi doesn't. Most of that is too new for browsers.
 
-`stdlib/css-from-mdn.madi` has the rules of CSS as MDN writes them. Never change it by hand. `make copy-css` writes it again from the newest version, or from the one in `VERSION`, and `git diff` shows what's new. What Madi leaves out or does differently is at the top of `stdlib/CSS.madi`, with the reasons. If a new rule makes one of those useless, loading `CSS.madi` raises an error that says which. New properties get a word unless they're in `leave_out`.
+`stdlib/css_from_mdn.madi` has the rules of CSS as MDN writes them. Never change it by hand. `make copy-css` writes it again from the newest version, or from the one in `VERSION`, and `git diff` shows what's new. What Madi leaves out or does differently is at the top of `stdlib/css.madi`, with the reasons. If a new rule makes one of those useless, loading `css.madi` raises an error that says which. New properties get a word unless they're in `leave_out`.
 
 `make validators PRESET=release` makes random pages and compares what Madi says about them with [html-validate](https://html-validate.org) and [markuplint](https://markuplint.dev). It needs Node, and isn't one of the tests either. `SEED=2 COUNT=20000` tries others. When they disagree, look it up in the standard. If Madi is right, add it to `tests/standard/validators/known.mjs` with the reason.
 
@@ -41,4 +41,4 @@ The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is wh
 
 To run a file: `./build/debug/madi -l stdlib <file.madi>` (`-l stdlib` loads the standard library)
 
-`make format` writes all `.madi` files in one style, see [Formatting](../docs/format.md). Run it after changing any. CI runs `make format CHECK=1`, which fails if a file isn't in that style. It leaves out `stdlib/css-from-mdn.madi`, which is never changed by hand.
+`make format` writes all `.madi` files in one style, see [Formatting](../docs/format.md). Run it after changing any. CI runs `make format CHECK=1`, which fails if a file isn't in that style. It leaves out `stdlib/css_from_mdn.madi`, which is never changed by hand.

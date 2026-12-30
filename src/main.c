@@ -1,12 +1,19 @@
 #include "lib.h"
+#include <sys/stat.h>
 #include <unistd.h>
+
+static bool ends_with(const char *text, const char *end) {
+    size_t length = strlen(text), end_length = strlen(end);
+
+    return length >= end_length && strcmp(text + length - end_length, end) == 0;
+}
 
 int main(int argc, const char **argv) {
     int i = 1;
     madi_vm_t *vm = madi_vm_new();
     madi_list_t *libpaths = madi_list_new(vm);
     madi_list_t *args = madi_list_new(vm);
-    madi_str_t *script, *initfile = madi_str_new_from_cstr(vm, "Init.madi");
+    madi_str_t *script, *initfile = madi_str_new_from_cstr(vm, "init.madi");
 
     // options for vm
     madi_obj_set_by_cstr(MADI_OBJ(vm->t_dl), "paths", MADI_OBJ(libpaths));
@@ -98,7 +105,20 @@ int main(int argc, const char **argv) {
 
     // run the script
     madi_gc_resume(vm->gc);
-    madi_vm_eval_file(vm, vec_str_to_cstr(MADI_SEQ_DATA(script)), "");
+
+    struct stat info;
+
+    bool is_folder = stat(MADI_STR_TO_CSTR(script), &info) == 0 && S_ISDIR(info.st_mode);
+
+    // All files in a folder are one program, and a test is a part of the one that it's next to
+    if (is_folder || ends_with(MADI_STR_TO_CSTR(script), "_test.madi")) {
+        madi_global_set("_script", MADI_OBJ(script));
+        madi_vm_eval_str(vm, is_folder ? "_run_as('folder', _script)" : "_run_as('test', _script)");
+
+    } else {
+        madi_vm_eval_file(vm, vec_str_to_cstr(MADI_SEQ_DATA(script)), "");
+    }
+
     madi_vm_free(vm);
     mem_free_recycled();
     return EXIT_SUCCESS;

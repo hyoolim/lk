@@ -25,19 +25,11 @@
 # A click can stand for an action. It's saved as that. A step from older
 # code can be something else now too, if the program has a formerly for it.
 # So a recording fits the code that's in it after it's opened.
-include('draw.madi')
-Global.Live := { folder, saved |
-
-    # Checking the styles takes longer than all the rest, so build.sh does
-    # that and leaves the names here
-    read_looks := { |
-        made := folder ++ '/looks-made.madi'
-        include(File.new(made).exists? ? made ! { folder ++ '/looks.madi' })
-        SCOPE
-    }
-    Global.Looks := read_looks()
-    include(folder ++ '/languages/app.madi')
-    make_language := @language
+needs(CSS, File, HTML, Mirror, OneOf, Replay, Web)
+Drawing := use('draw').Drawing
+Live := { folder, saved |
+    words := use(folder ++ '/languages/app') { Mirror = Mirror }
+    make_language := words@language
     recording := Nil
     code := ''
     session := Nil
@@ -181,8 +173,8 @@ Global.Live := { folder, saved |
     }
 
     # Only changes anything if all of the steps work
-    use := { list, text | use(list, text, code) }
-    use += { list, text, from |
+    replay := { list, text | replay(list, text, code) }
+    replay += { list, text, from |
         session = play(list, text, from)
         code = text
         kept(list)
@@ -194,7 +186,7 @@ Global.Live := { folder, saved |
         stale.each { n |
             s := Replay.step('reply', n.toString ++ ' failed The page was closed before the reply came', session.time)
             once {
-                rescue { e | use(read_back(), code); raise(e) }
+                rescue { e | replay(read_back(), code); raise(e) }
                 perform(s)
             }
         }
@@ -230,7 +222,7 @@ Global.Live := { folder, saved |
     command += { kind : 'open', rest, text |
         parts := with_newer(rest, text)
         recording = parts.at(0)
-        use(recording.steps, parts.at(1), recording.code)
+        replay(recording.steps, parts.at(1), recording.code)
         interrupt()
     }
     command += { kind : 'merge', rest, text |
@@ -264,13 +256,13 @@ Global.Live := { folder, saved |
             while(i > 1 && (all.at(i - 1).time > m.time)) { i -= 1 }
             all.insert!(i, m)
         }
-        use(all, parts.at(1), recording.code)
+        replay(all, parts.at(1), recording.code)
         interrupt()
     }
-    command += { kind : 'code', rest, text | use(read_back(), text) }
+    command += { kind : 'code', rest, text | replay(read_back(), text) }
     command += { kind : 'clear', rest, text |
         start := read_back().at(0)
-        use([Replay.step('start', '', start.time)], code)
+        replay([Replay.step('start', '', start.time)], code)
     }
     command += { kind : 'undo', rest, text |
         list := read_back()
@@ -289,7 +281,7 @@ Global.Live := { folder, saved |
                 }
             }
         }
-        use(list, code)
+        replay(list, code)
     }
     command += { kind : 'look', rest, text | play(read_back().at(0, rest.toInteger + 1), code, code) }
     command += { kind : 'do', rest, text |
@@ -309,7 +301,7 @@ Global.Live := { folder, saved |
         }
         error := Replay.attempt { perform(s) }
         if(!error.nil?) {
-            use(read_back(), code)
+            replay(read_back(), code)
             raise(error)
         }
     }

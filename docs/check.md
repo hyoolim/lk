@@ -43,7 +43,7 @@ It reports what surely breaks when the program gets there, which may only be muc
 | Arguments | Too many or too few, a value that doesn't fit a declared type, or a wrong [word between blocks](language.md#words-between-blocks). Also a list with too few or too many items for `{ [name, sum] \| ... }` |
 | Calls | A value that a function [without types](#functions-without-types) can't work with |
 | `Nil` | A value [declared with `?`](#values-that-can-be-nil) that's used as if it can't be `Nil`, and anything that surely is `Nil` |
-| Files | One that's loaded with `require` and uses something [without asking for it](language.md#what-a-file-may-use), or asks for more than it uses |
+| Files | One of a module that uses something [without asking for it](language.md#what-a-file-may-use), or asks for more than it uses. Also a module that isn't there, a private name or folder of another one, modules that use each other in a circle, and [names of files](language.md#names-of-files) with capitals or dashes |
 | Records | A missing or misspelled field, or a value that doesn't fit |
 | [Views](types.md#views) | `sees` or `changes` with a field that isn't there, and changing one that the view only sees |
 | Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition or a side of `&&` or `\|\|` that isn't `True` or `False` |
@@ -109,13 +109,17 @@ For a file that uses something without asking, it gives the whole line to put at
 shop.madi:12: shop.madi uses File without asking for it. Start it with needs(Web, File)
 ```
 
-That's for files with a `needs` line, and for the ones that a program loads with `require`.
+That's for files with a `needs` line, and for the ones of modules.
 
 Using a library loads it, so some write its name on a line of its own at the top. That looks as if it did nothing, so it suggests a `needs` line there too:
 
 ```
 page.madi:1: HTML on a line of its own only loads it. Start the file with needs(HTML, Mirror) instead
 ```
+
+### Folders
+
+`madi check shop/` checks all files in the folder together, since they share their names, and then the tests in there. Without a `main.madi` it's a module, so each file has to ask for what it uses. Checking a program also checks the modules that it uses.
 
 ### Forgotten cases
 
@@ -168,21 +172,20 @@ A program that makes a mistake on purpose, to catch it with `rescue`, gets it re
 
 A program with `on` or `every` is checked as a [recorded program](record-and-replay.md#words-in-a-recorded-program), which only has the words in that list.
 
-`--with` names a file that's included before the program, and what's in it can be used. `--words` names a file with a language for the [playground](playground.md). Mistakes in those files aren't reported, but they are in files that the program itself includes. So this checks the expense tracker:
+`--with` names a file whose names the program can use too. `--words` names a file with a language for the [playground](playground.md). Mistakes in those files aren't reported, but they are in modules that the program uses. So this checks the expense tracker:
 
 ```sh
-madi check --with playground/draw.madi --with playground/looks.madi \
-    --words playground/languages/app.madi playground/examples/expenses.madi
+madi check --words playground/languages/app.madi playground/examples/expenses.madi
 ```
 
 The playground and the expense tracker show the same mistakes as [warnings](playground.md#warnings-while-you-edit) while you edit.
 
 ## From Madi
 
-`Check.program(path, text)` does the same with a text, and gives a list. Each mistake has a `file`, a `line` and a `text`:
+`Check.find_mistakes(path, text)` does the same with a text, and gives a list. Each mistake has a `file`, a `line` and a `text`:
 
 ```madi
-found := Check.program('shop.madi', "total := 5\nwriteLine(totl)")
+found := Check.find_mistakes('shop.madi', "total := 5\nwriteLine(totl)")
 found.size          # => 1
 found.at(0).line    # => 2
 found.at(0).text    # => 'Unknown word totl. Did you mean total?'

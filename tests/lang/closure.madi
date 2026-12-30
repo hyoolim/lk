@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Closure').do {
     maker := { x --- { x += 1 } }
     c1 := maker(0)

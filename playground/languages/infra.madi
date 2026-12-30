@@ -1,6 +1,10 @@
 # The configuration language. This is all of its rules. What a day does to
 # the servers comes after it, and then what everything looks like.
-needs(HTML, Language, Mirror)
+needs(CSS, HTML, Language, Mirror)
+drawing := use('../draw')
+Draw := drawing@Draw
+Drawing := drawing.Drawing
+Looks := use('../play_looks')
 Region := one_of('us-east-1', 'us-west-2', 'eu-west-1')
 Size := one_of('small', 'medium', 'large')
 Count := Integer.from(1, 100)
@@ -257,25 +261,25 @@ language := { host |
             from := i
             while(i + 1 < waits.size ? { waits.at(i + 1) == waits.at(from) } ! False) { i += 1 }
             if(waits.at(from) != '') {
-                shape(0, 'rect', waits.at(from) == 'down' ? PlayLooks.outage ! PlayLooks.queue, 'x', x(from), 'y', 40, 'width', x(i - from + 1), 'height', 94)
-                draw.leaf(0, 'text', PlayLooks.alarm, waits.at(from) == 'down' ? 'The site is down' ! 'Visitors have to wait', 'x', 280, 'y', 24, 'from', from, 'until', i)
+                shape(0, 'rect', waits.at(from) == 'down' ? Looks.outage ! Looks.queue, 'x', x(from), 'y', 40, 'width', x(i - from + 1), 'height', 94)
+                draw.leaf(0, 'text', Looks.alarm, waits.at(from) == 'down' ? 'The site is down' ! 'Visitors have to wait', 'x', 280, 'y', 24, 'from', from, 'until', i)
             }
             i += 1
         }
-        shape(day.line, 'polyline', PlayLooks.visitors, 'points', '0,134 ' ++ line(demands) ++ ' ' ++ x(last).toString ++ ',134')
-        shape(0, 'polyline', PlayLooks.limit, 'ghost', 1, 'points', line(limits))
-        draw.leaf(0, 'text', PlayLooks.small_print, 'visitors, and how many the servers can take', 'x', 0, 'y', 152)
-        shape(0, 'rect', PlayLooks.now, 'x', 0, 'y', 36, 'width', 2, 'height', 98, 'frames', 0.to(last).map { i | x(i).toString ++ ',0' } .join(' '), 'seconds', 0.1)
+        shape(day.line, 'polyline', Looks.visitors, 'points', '0,134 ' ++ line(demands) ++ ' ' ++ x(last).toString ++ ',134')
+        shape(0, 'polyline', Looks.limit, 'ghost', 1, 'points', line(limits))
+        draw.leaf(0, 'text', Looks.small_print, 'visitors, and how many the servers can take', 'x', 0, 'y', 152)
+        shape(0, 'rect', Looks.now, 'x', 0, 'y', 36, 'width', 2, 'height', 98, 'frames', 0.to(last).map { i | x(i).toString ++ ',0' } .join(' '), 'seconds', 0.1)
         0.to(last / 5).each { h |
             until := h * 5 + 4 > last ? last ! { h * 5 + 4 }
             time := (h < 10 ? '0' ! '') ++ h.floor.toString ++ ':00'
-            draw.leaf(0, 'text', PlayLooks.clock, time, 'x', 0, 'y', 24, 'from', h * 5, 'until', until)
-            draw.leaf(0, 'text', PlayLooks.cost, '$' ++ costs.at(until + 1).round.toString, 'x', 560, 'y', 24, 'from', h * 5, 'until', until)
+            draw.leaf(0, 'text', Looks.clock, time, 'x', 0, 'y', 24, 'from', h * 5, 'until', until)
+            draw.leaf(0, 'text', Looks.cost, '$' ++ costs.at(until + 1).round.toString, 'x', 560, 'y', 24, 'from', h * 5, 'until', until)
         }
     }
     row_of := { part, y |
         list := machines.at(part.name)
-        draw.leaf(part.line, 'text', PlayLooks.server_name, part.name, 'x', 0, 'y', y)
+        draw.leaf(part.line, 'text', Looks.server_name, part.name, 'x', 0, 'y', y)
         width := list.size > 8 ? { (560 / list.size).floor } ! 70
         list.each { at, m |
             x := at * width
@@ -291,18 +295,18 @@ language := { host |
                 until := span.at(2) ||| (moment - 1)
                 state := span.at(0)
                 if(state != 'off' && (until >= span.at(1))) {
-                    draw.open(part.line, 'svg', PlayLooks.machine, 'x', x, 'y', y + 10, 'width', width - 8, 'height', 56, 'from', span.at(1), 'until', until)
-                    draw.open(0, 'rect', state == 'down' ? PlayLooks.crashed ! PlayLooks.rack, 'width', width - 8, 'height', 56)
+                    draw.open(part.line, 'svg', Looks.machine, 'x', x, 'y', y + 10, 'width', width - 8, 'height', 56, 'from', span.at(1), 'until', until)
+                    draw.open(0, 'rect', state == 'down' ? Looks.crashed ! Looks.rack, 'width', width - 8, 'height', 56)
                     draw.close
                     if(state == 'up') {
                         fill_up := { look, frames |
                             draw.open(0, 'rect', look, 'width', width - 8, 'height', 56, 'frames', frames, 'seconds', 0.1)
                             draw.close
                         }
-                        fill_up(PlayLooks.load, normal)
-                        if(over?) { fill_up(PlayLooks.overload, too_much) }
+                        fill_up(Looks.load, normal)
+                        if(over?) { fill_up(Looks.overload, too_much) }
                     } else {
-                        draw.leaf(0, 'text', state == 'down' ? PlayLooks.crash_word ! PlayLooks.start_word, state == 'down' ? 'crashed' ! 'starting', 'x', (width - 8) / 2, 'y', 33)
+                        draw.leaf(0, 'text', state == 'down' ? Looks.crash_word ! Looks.start_word, state == 'down' ? 'crashed' ! 'starting', 'x', (width - 8) / 2, 'y', 33)
                     }
                     draw.close
                 }
@@ -311,11 +315,11 @@ language := { host |
     }
     draw_day := { |
         rows := servers()
-        draw.open(0, 'svg', PlayLooks.screen, 'viewBox', '0 0 560 ' ++ (150 + (rows.size * 104)).toString)
+        draw.open(0, 'svg', Looks.screen, 'viewBox', '0 0 560 ' ++ (150 + (rows.size * 104)).toString)
         chart()
         rows.each { i, part | row_of(part, 186 + (i * 104)) }
         draw.close
-        clicks.each { n | draw.leaf(0, 'button', PlayLooks.event_button, n, 'click', n) }
+        clicks.each { n | draw.leaf(0, 'button', Looks.event_button, n, 'click', n) }
     }
 
     host.after { |
@@ -340,8 +344,8 @@ language := { host |
             own? := part.has?(n)
             given? := own? || (given.nil?) || (n == 'uses') || (n == 'open') ? False ! { given.has?(n) }
             words := value.is?(List) ? { value.size == 0 ? 'none' ! { value.join(', ') } } ! { value.toString }
-            span(n) { class = PlayLooks.quiet; data_line = part.line }
-            span(words) { class = new? ? PlayLooks.changed ! PlayLooks.value; data_line = part.line }
+            span(n) { class = Looks.quiet; data_line = part.line }
+            span(words) { class = new? ? Looks.changed ! Looks.value; data_line = part.line }
             span(if(changed?) {
                 'changed while running'
             } else if(own?) {
@@ -351,16 +355,16 @@ language := { host |
             } else {
                 'built in'
             }) {
-                class = own? || changed? ? PlayLooks.own ! PlayLooks.origin
+                class = own? || changed? ? Looks.own ! Looks.origin
                 data_line = given? ? { given.line } ! { part.line }
             }
         }
         all.each { part |
             div {
-                class = PlayLooks.resource
+                class = Looks.resource
                 data_line = part.line
-                p(part.name ++ ' ' ++ part.tag) { class = PlayLooks.name; data_line = part.line }
-                div { class = PlayLooks.values; data_line = part.line; settings_of(part).keep { n | !['most', 'starts_in'].has?(n) || (part.has?(n)) } .each { n | row(part, n) } }
+                p(part.name ++ ' ' ++ part.tag) { class = Looks.name; data_line = part.line }
+                div { class = Looks.values; data_line = part.line; settings_of(part).keep { n | !['most', 'starts_in'].has?(n) || (part.has?(n)) } .each { n | row(part, n) } }
             }
         }
     }

@@ -1,4 +1,5 @@
-# Runs commands and handles files, for the scripts that test Madi. Load it with include
+# Runs commands and handles files, for the scripts that test Madi. shell := use('../shell') gets it
+needs(Pipe, VirtualMachine, File, Directory, STDERR)
 
 # Text as one word of a shell command
 quote := { text : String -> String | "'" ++ text.replace("'", "'\\''") ++ "'" }

@@ -48,7 +48,7 @@ static void alloc_parser(madi_obj_t *self, madi_obj_t *parent) {
     setprec(PARSER, "||", 40000, MADI_PREC_ASSOC_LEFT);
     setprec(PARSER, "|||", 40000, MADI_PREC_ASSOC_LEFT);
 
-    // What these were in old recordings, see OldCode.madi
+    // What these were in old recordings, see old_code.madi
     setprec(PARSER, "&&*", 40000, MADI_PREC_ASSOC_LEFT);
     setprec(PARSER, "||*", 40000, MADI_PREC_ASSOC_LEFT);
     setprec(PARSER, "|||*", 40000, MADI_PREC_ASSOC_LEFT);
@@ -777,7 +777,7 @@ static void go_to_start(madi_parser_t *self, int line) {
         self->line = line;
 }
 
-// These were for everything before them, see OldCode.madi
+// These were for everything before them, see old_code.madi
 static void check_old_dot(madi_parser_t *self, const madi_str_t *tok) {
     static const char *old[] = {".>", "@>", "~>"};
 
@@ -829,7 +829,7 @@ static noreturn void raise_not_ended(madi_parser_t *self, madi_instr_t *last) {
         {"class",
          "There is no class. For data write Tea := type { name : String }, or else Dog := Object.with { ... }"},
         {"struct", "There is no struct. To say which fields something has, write Tea := type { name : String }"},
-        {"import", "There is no import. To run another file, write include('other.madi')"},
+        {"import", "There is no import. For what's in other.madi, write other := use('other')"},
         {"not", "There is no not. Write !x"},
     };
     madi_str_t *rest = madi_parser_get_rest(self);

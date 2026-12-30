@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Format').do {
     formatted := { code | Format.code(code) }
     line := { code | formatted(code).trimRight }

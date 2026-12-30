@@ -1,2 +1,2 @@
 # Going through text a character at a time
-include('../compare/parser.madi')
+use('../compare/parser')

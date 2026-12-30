@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 
 # A session that already happened, as a value
 Tester.new('Past').do {

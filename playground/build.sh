@@ -21,19 +21,18 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -I"$root/include" -I"$root/src" 
     "$root"/src/*.c "$root"/src/rt/*.c "$here/live.c" -o "$out/madi.js" \
     -sSUPPORT_LONGJMP=wasm -sMODULARIZE -sEXPORT_NAME=MadiVM -sSINGLE_FILE -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
     -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sEXPORTED_RUNTIME_METHODS=FS,callMain,HEAPU8 -sENVIRONMENT=web,worker,node \
-    --embed-file "$root/stdlib/Init.madi@/stdlib/Init.madi" \
-    --embed-file "$root/stdlib/Replay.madi@/stdlib/Replay.madi" \
-    --embed-file "$root/stdlib/Language.madi@/stdlib/Language.madi" \
-    --embed-file "$root/stdlib/HTML.madi@/stdlib/HTML.madi" \
-    --embed-file "$root/stdlib/HTMLRules.madi@/stdlib/HTMLRules.madi" \
-    --embed-file "$root/stdlib/Web.madi@/stdlib/Web.madi" \
-    --embed-file "$root/stdlib/Past.madi@/stdlib/Past.madi" \
-    --embed-file "$root/stdlib/CodeChange.madi@/stdlib/CodeChange.madi" \
-    --embed-file "$root/stdlib/OldCode.madi@/stdlib/OldCode.madi" \
-    --embed-file "$root/stdlib/Check.madi@/stdlib/Check.madi" \
+    --embed-file "$root/stdlib/init.madi@/stdlib/init.madi" \
+    --embed-file "$root/stdlib/replay.madi@/stdlib/replay.madi" \
+    --embed-file "$root/stdlib/language.madi@/stdlib/language.madi" \
+    --embed-file "$root/stdlib/html.madi@/stdlib/html.madi" \
+    --embed-file "$root/stdlib/html_rules.madi@/stdlib/html_rules.madi" \
+    --embed-file "$root/stdlib/web.madi@/stdlib/web.madi" \
+    --embed-file "$root/stdlib/past.madi@/stdlib/past.madi" \
+    --embed-file "$root/stdlib/code_change.madi@/stdlib/code_change.madi" \
+    --embed-file "$root/stdlib/old_code.madi@/stdlib/old_code.madi" \
     --embed-file "$root/stdlib/check@/stdlib/check" \
-    --embed-file "$root/stdlib/CSS.madi@/stdlib/CSS.madi" \
-    --embed-file "$root/stdlib/css-from-mdn.madi@/stdlib/css-from-mdn.madi" \
+    --embed-file "$root/stdlib/css.madi@/stdlib/css.madi" \
+    --embed-file "$root/stdlib/css_from_mdn.madi@/stdlib/css_from_mdn.madi" \
     --embed-file "$here/warnings.madi@/playground/warnings.madi" \
     --embed-file "$here/play.madi@/playground/play.madi" \
     --embed-file "$here/live.madi@/playground/live.madi" \
@@ -46,8 +45,8 @@ const fs = require('fs'), [root, out] = process.argv.slice(2), path = require('p
 const madi = require(path);
 const check = async name => {
   const printed = [], m = await madi({ print: l => printed.push(l), printErr: l => printed.push(l) });
-  for (const file of [name, 'make-looks']) m.FS.writeFile(`/${file}.madi`, fs.readFileSync(`${root}/playground/${file}.madi`));
-  try { m.callMain(['-l', '/stdlib', '/make-looks.madi', `/${name}.madi`, '/made.css', '/made.madi']); } catch (e) { if (e?.name !== 'ExitStatus') throw e; }
+  for (const file of [name, 'make_looks']) m.FS.writeFile(`/${file}.madi`, fs.readFileSync(`${root}/playground/${file}.madi`));
+  try { m.callMain(['-l', '/stdlib', '/make_looks.madi', `/${name}.madi`, '/made.css', '/made.madi']); } catch (e) { if (e?.name !== 'ExitStatus') throw e; }
   if (!m.FS.analyzePath('/made.madi').exists) throw Error(printed.join('\n'));
   fs.writeFileSync(`${out}/${name}.css`, m.FS.readFile('/made.css'));
   return JSON.stringify(m.FS.readFile('/made.madi', { encoding: 'utf8' }));
@@ -55,7 +54,7 @@ const check = async name => {
 // What the opening looks like, so that the page can show it before Madi is there
 const first = async looks => {
   const printed = [], m = await madi({ print: l => printed.push(l), printErr: l => printed.push('stopped\t' + l) });
-  m.FS.writeFile('/playground/play-looks-made.madi', JSON.parse(looks));
+  m.FS.writeFile('/playground/play_looks.madi', JSON.parse(looks));
   m.FS.writeFile('/old.gibo', fs.readFileSync(`${root}/playground/examples/twice.gibo`));
   m.FS.writeFile('/change', '');
   m._play_start();
@@ -63,7 +62,7 @@ const first = async looks => {
   if (!printed.includes('done\tsame') || !printed.some(l => l.startsWith('broken'))) throw Error(printed.join('\n'));
   fs.writeFileSync(`${out}/first.json`, JSON.stringify(printed));
 };
-Promise.all([check('looks'), check('play-looks')]).then(async ([looks, play]) => {
+Promise.all([check('looks'), check('play_looks')]).then(async ([looks, play]) => {
   await first(play);
   fs.appendFileSync(path, `\nvar LOOKS = ${looks};\nvar PLAY_LOOKS = ${play};\n`);
 }).catch(e => { console.error(e.message); process.exitCode = 1; });
@@ -85,7 +84,7 @@ data = {
 data["twice"] = {"gibo": (here / "examples" / "twice.gibo").read_text(), "first": json.loads((out / "first.json").read_text())}
 warnings = (here / "warnings.js").read_text().strip()
 page = (here / "index.html").read_text().replace("@@WARNINGS@@", warnings)
-page = page.replace("@@LOOKS@@", (out / "play-looks.css").read_text().strip())
+page = page.replace("@@LOOKS@@", (out / "play_looks.css").read_text().strip())
 
 # The fonts are in the page, so it doesn't ask another server for them
 page = page.replace("@@FONTS@@", "\n".join(
@@ -109,6 +108,6 @@ for name in ("expenses", "rates"):
 
 (out / "first.json").unlink()
 (out / "looks.css").unlink()
-(out / "play-looks.css").unlink()
+(out / "play_looks.css").unlink()
 (out / "web.js").write_text((here / "web.js").read_text())
 PY

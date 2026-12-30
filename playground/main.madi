@@ -2,5 +2,5 @@
 # what's in each file, and what this prints.
 #
 # Usage: madi -l stdlib main.madi languages recording.gibo change.txt result.gibo code.madi what.txt [edited] [want.txt]
-include('play.madi')
+Play := use('play') { Mirror = Mirror } .Play
 Play.run(args.size > 6 ? args ! { args ++ [''] })

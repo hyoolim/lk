@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 
 # A function whose name ends with ? can only change what it made itself
 Tester.new('Promise').do {

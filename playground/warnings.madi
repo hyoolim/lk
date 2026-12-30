@@ -10,14 +10,15 @@
 #
 # Then it prints checked. Nothing is wrong with a program that can't be
 # checked, so then there are no warnings either.
-Global.Warnings := { folder |
+needs(Check, File, Replay)
+Warnings := { folder |
     clean := { text | text.replace('\t', ' ').replace(Newline, ' ') }
     of := { path, program |
         words := folder ++ '/' ++ program
         known? := program.find('/', 0).nil? && (File.new(words).exists?)
         Replay.attempt {
             if(known?) {
-                Check.program(path, Replay.read_file(path), words, []).each { m |
+                Check.find_mistakes(path, Replay.read_file(path), words, []).each { m |
                     if(m.file == path) { writeLine('warning\t', m.line, '\t', clean(m.text)) }
                 }
             }

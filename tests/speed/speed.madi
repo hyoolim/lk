@@ -6,14 +6,14 @@
 #
 # If it's worth it, --update writes the new numbers. Do that after making something faster too, so
 # that it stays that way. They're for gcc on Ubuntu, as in the workflow. Other compilers give others.
-include('../shell.madi')
+shell := use('../shell')
 
 Allowed := 1.10
-here := folder_of(absolute_path(RESOURCE))
+here := shell.absolute_path(HERE)
 expected_file := here ++ '/expected.txt'
-madi := absolute_path(args.at(0))
-stdlib := absolute_path(args.at(1))
-playground := absolute_path(args.at(2))
+madi := shell.absolute_path(args.at(0))
+stdlib := shell.absolute_path(args.at(1))
+playground := shell.absolute_path(args.at(2))
 update? := args.has?('--update')
 
 # Starts a program, and gives a function that waits for its millions of instructions
@@ -24,8 +24,8 @@ start_count := {
     ---
     program := "{here}/programs/{name}.madi"
     counter := 'valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null '
-    words := [madi, '-l', stdlib, program, folder].map(@quote).join(' ')
-    finish := start_command("cd {quote(folder)} && {counter}{words} 2>&1")
+    words := [madi, '-l', stdlib, program, folder].map(shell@quote).join(' ')
+    finish := shell.start_command("cd {shell.quote(folder)} && {counter}{words} 2>&1")
     { |
         result := finish()
         lines := result.printed.lines
@@ -39,26 +39,26 @@ start_count := {
 read_expected := { -> Map |
     expected := Map.new
     if(File.new(expected_file).exists?) {
-        read_file(expected_file).lines.reject { line | line.startsWith('#') } .each { line |
+        shell.read_file(expected_file).lines.reject { line | line.startsWith('#') } .each { line |
             expected.set!(line.words.at(0), line.words.at(1).toNumber)
         }
     }
     expected
 }
 
-if(!run_command('command -v valgrind').worked?) {
-    fail('This needs valgrind, which only works on Linux. GitHub runs it after every push')
+if(!shell.run_command('command -v valgrind').worked?) {
+    shell.fail('This needs valgrind, which only works on Linux. GitHub runs it after every push')
 }
-programs := programs_in(here ++ '/programs')
+programs := shell.programs_in(here ++ '/programs')
 expected := read_expected
 found := Map.new
-with_folder { folder |
+shell.with_folder { folder |
 
     # The looks are made beforehand, like for the page
     app := folder ++ '/app'
-    looks := ['make-looks.madi', 'play-looks.madi', 'play-looks.css', 'play-looks-made.madi']
-    words := ([madi, '-l', stdlib] ++ looks.map { name | "{app}/{name}" }).map(@quote).join(' ')
-    made := run_command("cp -R {quote(playground)} {quote(app)} && {words} 2>&1")
+    looks := ['make_looks.madi', 'play_looks.madi', 'play_looks.css', 'play_looks.madi']
+    words := ([madi, '-l', stdlib] ++ looks.map { name | "{app}/{name}" }).map(shell@quote).join(' ')
+    made := shell.run_command("cp -R {shell.quote(playground)} {shell.quote(app)} && {words} 2>&1")
     if(!made.worked?) { raise("The looks were not made\n{made.printed}") }
     running := programs.map { name | [name, start_count(name, folder)] }
     running.each { [name, finish] | found.set!(name, finish()) }
@@ -77,7 +77,7 @@ programs.each { name |
 }
 if(update?) {
     lines := programs.map { name | "{name} {found.at(name).toString(0, 1)}\n" }
-    write_file(expected_file, "# Millions of instructions that each program takes, see speed.madi\n" ++ lines.join)
+    shell.write_file(expected_file, "# Millions of instructions that each program takes, see speed.madi\n" ++ lines.join)
 } else if(slower.size > 0) {
-    fail("Slower than expected: {slower.join(', ')}. If that is worth it, run make speed UPDATE=1 on Linux")
+    shell.fail("Slower than expected: {slower.join(', ')}. If that is worth it, run make speed UPDATE=1 on Linux")
 }

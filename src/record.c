@@ -2027,8 +2027,7 @@ static madi_obj_t *make_literal(madi_instr_t *first) {
 
 // Names that ask for the call that they're in, which isn't there in steps
 static bool asks_for_call(madi_instr_t *first) {
-    static const char *names[] = {
-        "return", "leave", "redo", "retry", "rescue", "include", "SCOPE", ":", ":=", "=", NULL};
+    static const char *names[] = {"return", "leave", "redo", "retry", "rescue", "SCOPE", ":", ":=", "=", NULL};
 
     for (madi_instr_t *i = first; i != NULL; i = i->next) {
         if (i->type == MADI_INSTR_TYPE_MORE || i->opts & MADI_INSTR_IS_START)

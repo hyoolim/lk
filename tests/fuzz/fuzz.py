@@ -211,7 +211,7 @@ def main():
     jobs = [(calls[i : i + 60], write_calls) for i in range(0, len(calls), 60)]
     sources = []
 
-    for path in sorted(glob.glob(root + "/tests/lang/*.madi")) + [root + "/stdlib/Init.madi"]:
+    for path in sorted(glob.glob(root + "/tests/lang/*.madi")) + [root + "/stdlib/init.madi"]:
         with open(path, "rb") as file:
             sources.append(file.read())
 

@@ -1,1 +1,0 @@
-DynamicLibrary.new(RESOURCE.reverse.at(RESOURCE.reverse.find('/', 0) + 1, RESOURCE.size - 1).reverse ++ '/libmadimysql.so', 'madi_mysql_libinit')

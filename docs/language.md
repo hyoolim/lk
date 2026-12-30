@@ -655,17 +655,87 @@ echo.anything(1, 2) # => 'anything 2'
 
 ## Files and libraries
 
-```
-include('shapes.madi')                # runs the file, and adds its names to this scope
-shapes := require('shapes.madi')      # runs the file, and returns its scope
-area := shapes.circle(5)
+A file or a folder is a module, and `use` gets it:
+
+```madi shop/prices.madi
+_prices := Map.new([['tea', 3], ['cake', 5]])
+price := { name | _prices.at(name) + tax(name) }
 ```
 
-Both look next to the file that they're in, also in a function that another file calls. A second argument is the path of another file to look next to.
+```madi shop/taxes.madi
+tax := { name | name == 'cake' ? 1 ! 0 }
+```
+
+```madi main.madi
+shop := use('shop')
+writeLine(shop.price('cake'))
+```
+
+```console
+$ madi main.madi
+6
+```
+
+- **What you get** is a value like any other, with the variables and functions of the module. Nothing is added to your own names.
+- **The files in a folder share their names.** `prices.madi` can use `tax` without saying where it is. You can move things between files, and nobody outside notices.
+- **A name that starts with `_` is private.** All files of the module can use `_prices`, and `shop._prices` is an error. That's for the names of the module itself, and not for the methods of its objects. [`Mirror.of(shop)`](scopes.md) still sees them.
+- **A folder in a folder is another module.** With `use('tax')` in `shop/taxes.madi`, that's `shop/tax`.
+- **`use` looks next to the file that it's in,** also in a function that runs later. `use('../shop')` works too, and so does a path from the root of the disk.
+- **It runs once.** Everyone who uses a module gets the same one, so they also share what's in its variables.
+- **Modules can't use each other in a circle.** The error says which ones do. Put what both need into a third one.
+
+`HERE` is the folder of the file that it's in, as in `File.new(HERE ++ '/prices.json')`.
+
+### The order of files
+
+Files run by name. If one needs a name that isn't there yet, and another file of the module defines it at its top, then that one runs first. So the order only matters for what files do besides defining names, such as printing. If two files need a value from each other right away, that's an error which names both. Functions can use each other in any order, since they look for a name when they run.
+
+### Names of files
+
+- **They're like names of variables:** `price_list.madi` and not `Price-List.madi`, since it becomes `price_list := use('price_list')`. `madi check` points out others.
+- **`_` in front means private.** Only files in `shop`, or in a folder inside of it, can use `shop/_tax`.
+- **`main.madi`** is where a folder starts when it [runs as a program](#folders-as-programs). `use` leaves it out.
+- **`prices_test.madi`** is a [test](#tests), and `use` leaves it out too.
+- **Not both `shop.madi` and a folder `shop`,** since `use('shop')` couldn't know which one you mean.
+
+### Folders as programs
+
+`madi app/` runs all files in the folder `app` as one program, which share their names. `main.madi` is the last one:
+
+```madi app/report.madi
+report := { names | names.each { name | writeLine('- ', name) } }
+```
+
+```madi app/main.madi
+report(args)
+```
+
+```console
+$ madi app/ tea cake
+- tea
+- cake
+```
+
+`madi app/main.madi` runs only that file.
+
+### Tests
+
+A file whose name ends with `_test.madi` sees all names of the module that it's next to, also the private ones. The module doesn't see the names of the test, so nothing can come to depend on it. It's a program, and an error in it means that something is wrong:
+
+```madi shop/prices_test.madi
+if(price('tea') != 3) { raise('Tea has no tax') }
+if(_prices.size != 2) { raise('There are only two things') }
+writeLine('Prices are fine')
+```
+
+```console
+$ madi shop/prices_test.madi
+Prices are fine
+```
 
 ### What a file may use
 
-A file that's loaded with `require` only gets the basics in [`Core`](scopes.md#sealed-worlds), such as `List`, `if` and `writeLine`. Whatever else it uses, it asks for at its top. So one line says what the file can reach:
+A file of a module only gets the basics in [`Core`](scopes.md#sealed-worlds), such as `List`, `if` and `writeLine`. Whatever else it uses, it asks for in its first line. So one line says what the file can reach:
 
 ```
 # shop.madi
@@ -675,16 +745,18 @@ prices := { | Web.fetch('https://example.com/prices').body }
 age := { opened | now - opened }
 ```
 
-It can ask for anything that isn't in `Core`: objects such as `File`, `Web`, `Environment` or `HTML`, and functions such as `now`, `sleep`, `within`, `random` or `readLine`. Using something else is an error, and [`madi check`](check.md) finds that before the file runs. The program that you start with `madi` gets everything.
+It can ask for anything that isn't in `Core`: objects such as `File`, `Web`, `Environment` or `HTML`, and functions such as `now`, `sleep`, `within`, `random` or `readLine`. Using something else is an error, and [`madi check`](check.md) finds that before the file runs. In a folder each file asks for itself, and what one gets doesn't count for the others. The program that you start with `madi` gets everything.
 
-Whoever loads the file can give it something else, or `Nil` for nothing:
+Whoever uses the module can give it something else, or `Nil` for nothing:
 
 ```
-shop := require('shop.madi')                                  # What it asks for
-shop := require('shop.madi') { Web = pretend_web; now = 5 }   # For a test
-shop := require('shop.madi') { writeLine = @log }             # Also for a word of Core
-shop := require('shop.madi') { Web = Nil }                    # An error, since it needs Web
+shop := use('shop')                                  # What it asks for
+shop := use('shop') { Web = pretend_web; now = 5 }   # For a test
+shop := use('shop') { writeLine = @log }             # Also for a word of Core
+shop := use('shop') { Web = Nil }                    # An error, since it needs Web
 ```
+
+Something else makes another module, with variables of its own. Giving it the same things again gets the same one again.
 
 `{ Core = ... }` replaces all of `Core`. To change only a part of it for many files, make one with `Core.with`:
 
@@ -692,17 +764,15 @@ shop := require('shop.madi') { Web = Nil }                    # An error, since 
 quiet := Core.with { .writeLine := { args... | Nil } }
 ```
 
-- **A file can only pass on what it has.** If `shop.madi` loads `net.madi`, and that needs `Web`, then `shop.madi` has to ask for `Web` too. `net.madi` gets the same `Web` as `shop.madi`, also a pretend one.
-- **It sees nothing of who loaded it,** also with [`needs(Mirror)`](scopes.md#which-files-can-use-it). Pass it what it needs, as in `shop.open(prices)`.
-- **It can't change what others use too,** such as adding a method to `List`. The program can, and a file that it runs with `include`.
+- **A file can only pass on what it has.** If `shop.madi` uses `net.madi`, and that needs `Web`, then `shop.madi` has to ask for `Web` too. `net.madi` gets the same `Web` as `shop.madi`, also a pretend one.
+- **It sees nothing of who uses it,** also with [`needs(Mirror)`](scopes.md#which-files-can-use-it). Pass it what it needs, as in `shop.open(prices)`.
+- **It can't change what others use too,** such as adding a method to `List`. The program can.
 - **What you hand it, it can use.** A function that writes a file still does that when `shop.madi` calls it, and [an object brings its type](scopes.md#sealed-worlds).
 
-`include` runs a file as if it was written there, so it has the same names. If the included file says what it needs, those have to be around already. In a program everything is, so there `needs` only loads the libraries in it right away. It can't stop an included file from using more, but `madi check` with that file finds it.
+In a program, `needs` only loads the libraries in it right away.
 
 This shows what a file reaches, and catches mistakes. Don't rely on it alone for [code from strangers](limits.md).
 
 ### Libraries
 
-A name that isn't defined is also looked for in the library folders. Using `Replay` loads `Replay.madi` from the standard library. For a folder with that name, every `.madi` file in it except `blueprint.madi` is loaded. A library makes a name for everyone with `Global.Name := ...` or by defining it at the top of its file.
-
-`RESOURCE` is the path of the file that's running.
+A name that isn't defined is also looked for in the library folders. Using `Replay` loads `replay.madi` from the standard library, and `CodeChange` is in `code_change.madi`. A library makes a name for everyone with `Global.Name := ...` or by defining it at the top of its file. A folder is a module, so `Check` is what `use` gives for `check/`.

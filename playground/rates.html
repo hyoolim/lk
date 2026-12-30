@@ -73,7 +73,7 @@ $('app').addEventListener('input', e => send(`do\nenter ${now()} ${e.target.data
 $('app').addEventListener('submit', e => { e.preventDefault(); send(`do\nclick ${now()} ${e.target.dataset.click}`); });
 MadiVM({ print: l => out.push(l), printErr: l => out.push(`stopped\t${l}`) }).then(m => {
   madi = m;
-  madi.FS.writeFile('/playground/looks-made.madi', LOOKS);
+  madi.FS.writeFile('/playground/looks.madi', LOOKS);
   madi._live_start();
   send(`open\n${recording}`);
 });

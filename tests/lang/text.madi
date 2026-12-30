@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Values in text').do {
     name := 'Tea'
     sum := 4.5

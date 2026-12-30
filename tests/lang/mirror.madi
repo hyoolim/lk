@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Mirror').do {
     person := { name | greet := { greeting ++ ' ' ++ name }; SCOPE }
     english := { | greeting := 'hello'; SCOPE }

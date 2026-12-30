@@ -1,8 +1,10 @@
 # The billing language: a page with a calendar and a bill on it. All other
 # words are the ones of the page language.
-needs(HTML, Mirror)
-make_page := { | include('page.madi'); @language }
-page_language := make_page()
+needs(CSS, HTML, Mirror, Replay, Scope)
+Looks := use('../play_looks')
+page_words := use('page') { Mirror = Mirror }
+page_language := page_words@language
+can_skip? := page_words.can_skip?
 Bill := type { day : Integer, what : String, amount : Number }
 language := { host |
     make_words := { |
@@ -23,7 +25,7 @@ language := { host |
             ---
             at := Mirror.of(SCOPE).caller.line
             div {
-                class = PlayLooks.calendar
+                class = Looks.calendar
                 data_line = at
                 1.to(days).each { day |
                     on_it := bills.keep { b | b.day == day }
@@ -31,13 +33,13 @@ language := { host |
                     mark := on_it.size == 0 ? '' ! { on_it.any? { b | b.amount < 0 } ? '−' ! { on_it.size > 1 ? on_it.size.toString ! '$' } }
                     span(mark) {
                         class = if(day == today) {
-                            PlayLooks.today
+                            Looks.today
                         } else if(on_it.size > 0) {
-                            PlayLooks.bill_day
+                            Looks.bill_day
                         } else if(day >= first && (day < paid_until)) {
-                            PlayLooks.paid_day
+                            Looks.paid_day
                         } else {
-                            PlayLooks.day
+                            Looks.day
                         }
                     }
                 }
@@ -48,17 +50,17 @@ language := { host |
         statement := { bills : List |
             at := Mirror.of(SCOPE).caller.line
             div {
-                class = PlayLooks.statement
+                class = Looks.statement
                 data_line = at
-                if(bills.size == 0) { span('No bills yet') { class = PlayLooks.quiet } }
+                if(bills.size == 0) { span('No bills yet') { class = Looks.quiet } }
                 bills.each { b |
-                    span('Day ' ++ b.day.toString) { class = PlayLooks.quiet }
+                    span('Day ' ++ b.day.toString) { class = Looks.quiet }
                     span(b.what)
-                    span(money(b.amount)) { class = b.amount < 0 ? PlayLooks.paid_back ! PlayLooks.amount }
+                    span(money(b.amount)) { class = b.amount < 0 ? Looks.paid_back ! Looks.amount }
                 }
-                span('') { class = PlayLooks.sum }
-                span('Together') { class = PlayLooks.sum }
-                span(money(bills.reduce(0) { sum, b | sum + b.amount })) { class = PlayLooks.sum_amount }
+                span('') { class = Looks.sum }
+                span('Together') { class = Looks.sum }
+                span(money(bills.reduce(0) { sum, b | sum + b.amount })) { class = Looks.sum_amount }
             }
         }
         SCOPE

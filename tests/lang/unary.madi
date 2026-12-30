@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Unary Operators').do {
     .test('!', !True, False)
     .test('$ in old code', Madi._read('a := $5').at(2), "There is no $ in front of a value anymore. Write x.toString, or \"\{x}\" for a text with it. madi format changes the old ones in a whole file")

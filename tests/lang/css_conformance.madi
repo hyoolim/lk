@@ -1,0 +1,252 @@
+Tester := use('tester').Tester
+Tester.new('CSS conformance').do {
+
+    # What Chromium 159 says about these values, from asking CSS.supports about
+    # each of them. It's a sample of 27,610 that were compared like this, one
+    # property for each rule. In 68 of those the answers differ, mostly since
+    # another browser has it, or since Chromium is more relaxed than the
+    # standard. Those aren't here.
+    #
+    # The columns are the property, what it can be and what it can't be.
+    wrong := []
+    ('
+        accent-color | auto ~ hsl(120deg 50% 50%) ~ inherit ~ light-dark(#fff,#000) ~ rgba(1,2,3,.5) | 0 ~ 1 2 3 ~ cubic-bezier(2,0,0,0)
+        align-content | baseline ~ center ~ flex-end ~ inherit ~ safe center | -1 ~ rgb(1 2 3) ~ rotate(45deg) scale(2)
+        align-items | first baseline ~ flex-end ~ flex-start ~ normal ~ start | 100% 1px ~ repeat(2,1fr) ~ rotate(45)
+        align-self | anchor-center ~ center ~ end ~ normal ~ stretch | 1px, 2px ~ rgb(1,2,3) ~ rgba(1,2,3,.5)
+        animation | 700 ~ alternate-reverse ~ both ~ calc(2 * 3) ~ capitalize | 1 1 auto ~ ease 1px ~ translate(1px, 2px)
+        animation-composition | accumulate ~ add ~ inherit ~ replace | 100% 1px ~ 1px solid red ~ circle(50%)
+        animation-delay | -1s ~ 200ms ~ inherit | "" ~ 45deg ~ italic 700 16px/1.5 Arial, sans-serif
+        animation-direction | alternate ~ alternate-reverse ~ inherit ~ normal ~ reverse | 1 2 3 ~ calc(1s + 1px) ~ capitalize
+        animation-duration | 200ms ~ auto ~ inherit | #fff ~ steps(4, end) ~ translate(1px, 2px)
+        animation-fill-mode | backwards ~ both ~ forwards ~ inherit ~ none | 1 / 2 ~ [a] 1fr [b] ~ none forwards
+        animation-iteration-count | 1 ~ 2.5 ~ infinite ~ inherit ~ max(1,2) | 1fr ~ 45deg ~ calc(1px + 2px)
+        animation-name | "a" ~ capitalize ~ foo ~ none ~ solid | / 1 ~ 1px, 2px ~ url(a.png)
+        animation-play-state | inherit ~ paused ~ running | 100% 1px ~ 200ms ~ 700
+        animation-timing-function | cubic-bezier(.1,.2,.3,1) ~ ease-in ~ inherit ~ step-end ~ step-start | -5% ~ 2.5 ~ thin
+        appearance | auto ~ menulist ~ radio ~ searchfield ~ textfield | 2.5 ~ 50% 50% ~ url(a.png)
+        aspect-ratio | 0 auto ~ 1 ~ 1500 ~ 700 ~ auto | 1px 2px 3px 4px 5px ~ a b ~ drop-shadow(0 1px 2px red)
+        backdrop-filter | blur(4px) ~ drop-shadow(0 1px 2px red) ~ inherit ~ none ~ url("a b.png") | "A", serif ~ 700 ~ italic 700 16px/1.5 Arial, sans-serif
+        backface-visibility | hidden ~ inherit ~ visible | 1.5rem ~ blur(4px) ~ sans-serif
+        background | 100% 1px ~ calc(1px*2) ~ clamp(1px, 2vw, 3px) ~ linear-gradient(to right, red 10%, blue) ~ rgb(1,2,3) | 2x ~ fade 1s linear infinite ~ flex
+        background-attachment | fixed ~ inherit ~ local ~ scroll | -1 ~ 1.5rem ~ repeat(auto-fit, minmax(100px, 1fr))
+        background-blend-mode | color-burn ~ difference ~ hue ~ inherit ~ lighten | #12 ~ 1px solid red ~ 50% 50%
+        background-clip | border-area ~ border-box ~ content-box ~ padding-box ~ text | 16px Arial ~ 1px 2px red ~ circle(50%)
+        background-color | #fff ~ color-mix(in srgb, red 20%, blue) ~ inherit ~ rgb(1 2 3) ~ rgb(1,2,3) | 1px, ~ calc(2 * 3) ~ center center
+        background-image | linear-gradient(red) ~ linear-gradient(to right, red 10%, blue) ~ radial-gradient(circle at center, red, blue) ~ url("a b.png") ~ url(a.png) | #12 ~ 1px solid red ~ 1px,
+        background-origin | border-box ~ content-box ~ inherit ~ padding-box | --x ~ 1 / 2 ~ 50% 50%
+        background-position | 0% ~ 50% 50% ~ center right ~ right top ~ top | first baseline ~ repeat(2,1fr) ~ span 2
+        background-position-x | -5% ~ 0 ~ 1px, 2px ~ clamp(1px, 2vw, 3px) ~ left 1px | 1px 2px ~ 1px, ~ no-repeat center / cover url(a.png)
+        background-position-y | bottom 1px ~ calc(1px + 2%) ~ center ~ inherit ~ top 1px | 1px/2px ~ cubic-bezier(.1,.2,.3,1) ~ light-dark(#fff,#000)
+        background-repeat | inherit ~ repeat space ~ repeat-x ~ repeat-y ~ round | 2 1 0% ~ linear-gradient(to right, red 10%, blue) ~ span 2
+        background-size | 0 auto ~ 100% 1px ~ 1px 2px ~ 50% ~ calc(1px + 2%) | -1 ~ 1px 2px 3px 4px ~ rotate(45deg) scale(2)
+        block-size | calc(1px + 2px) ~ clamp(1px, 2vw, 3px) ~ fit-content ~ inherit ~ max-content | center ~ circle(50%) ~ sans-serif
+        border | #fff ~ clamp(1px, 2vw, 3px) ~ dashed 1px ~ double ~ hidden 1px | circle(50%) ~ url("a b.png") ~ x mandatory
+        border-block-color | #fff ~ color-mix(in srgb, red 20%, blue) ~ inherit ~ light-dark(#fff,#000) ~ rgb(1 2 3) | 1.5rem ~ max(1,2) ~ radial-gradient(circle at center, red, blue)
+        border-block-end-style | dashed ~ inherit ~ none ~ outset ~ ridge | #12 ~ -5% ~ linear-gradient(red, blue)
+        border-block-end-width | 1.5rem ~ calc(1px*2) ~ medium ~ min(10px, 5vw) ~ thick | #fff ~ 1 / 2 ~ steps(4, end)
+        border-block-style | dashed ~ dotted ~ double ~ inset ~ ridge inset | a b ~ safe center ~ solid 1px
+        border-block-width | 1.5rem ~ 12px ~ clamp(1px, 2vw, 3px) ~ inherit ~ medium | 1px 2px red ~ [a] 1fr [b] ~ url(a.png)
+        border-bottom-left-radius | 0% ~ 100% 1px ~ 50% ~ 50% 50% ~ min(10px, 5vw) | -4px ~ 1 ~ repeat(auto-fit, minmax(100px, 1fr))
+        border-collapse | collapse ~ inherit ~ separate | repeat(2,1fr) ~ safe center ~ underline dotted
+        border-color | color-mix(in srgb, red 20%, blue) ~ hsl(120deg 50% 50%) ~ red ~ rgb(1,2,3) ~ rgba(1,2,3,.5) | 1 ~ capitalize ~ cubic-bezier(.1,.2,.3,1)
+        border-image | 1500 ~ calc(2 * 3) ~ none ~ stretch repeat ~ url(a.png) | 1fr ~ 1px 2px 3px 4px ~ safe center
+        border-image-outset | 12px ~ 1500 ~ 1px 2px 3px 4px ~ calc(1px + 2px) ~ clamp(1px, 2vw, 3px) | "" ~ [a] 1fr [b] ~ none
+        border-image-repeat | inherit ~ repeat round ~ space ~ stretch ~ stretch repeat | 0 auto ~ color-mix(in srgb, red 20%, blue) ~ flex
+        border-image-slice | 50% ~ 50% 50% ~ 700 ~ inherit ~ max(1,2) | -4px ~ 2x ~ left 10px top 20px
+        border-image-source | linear-gradient(red) ~ linear-gradient(red, blue) ~ radial-gradient(circle at center, red, blue) ~ url("a b.png") ~ url(a.png) | 12px ~ minmax(0,1fr) ~ start end
+        border-image-width | 0 ~ 0 auto ~ 1px 2px ~ calc(1px + 2px) ~ calc(2 * 3) | no-repeat center / cover url(a.png) ~ rgb(1,2) ~ rotate(45)
+        border-radius | 1px/2px ~ 50% ~ 50% 50% ~ clamp(1px, 2vw, 3px) ~ inherit | foo ~ rgb(1 2 3) ~ rgb(1,2)
+        border-spacing | 12px ~ calc(1px + 2px) ~ clamp(1px, 2vw, 3px) ~ inherit ~ min(10px, 5vw) | 1 / 2 ~ bold ~ repeat(auto-fit, minmax(100px, 1fr))
+        border-style | dotted ~ double ~ double groove ~ none hidden ~ ridge inset | 16px Arial ~ bold ~ url(a.png)
+        border-width | 1.5rem ~ 12px ~ calc(1px*2) ~ medium 1px ~ medium thick | 16px Arial ~ bold ~ repeat(auto-fit, minmax(100px, 1fr))
+        bottom | -4px ~ 0 ~ 1.5rem ~ 12px ~ min(10px, 5vw) | "a" ~ linear-gradient(red, blue) ~ red
+        box-decoration-break | clone ~ inherit ~ slice | 1 2 3 ~ 12px ~ inline flex
+        box-shadow | 0 1px 2px rgb(0 0 0 / .5), inset 0 0 1px red ~ 1px 2px 3px 4px ~ 1px 2px red ~ inherit ~ none | drop-shadow(0 1px 2px red) ~ no-repeat center / cover url(a.png) ~ pre wrap
+        box-sizing | border-box ~ content-box ~ inherit | calc(1px*2) ~ normal ~ underline dotted
+        break-after | avoid-column ~ avoid-page ~ page ~ right ~ verso | 1px 2px 3px 4px 5px ~ always 1px ~ no-repeat center / cover url(a.png)
+        break-inside | auto ~ avoid ~ avoid-column ~ avoid-page ~ inherit | 2.5 ~ avoid-page avoid-column ~ calc(1px + 2%)
+        caption-side | bottom ~ inherit ~ top | 12px ~ circle(50%) ~ flex
+        clear | inherit ~ inline-end ~ left ~ none ~ right | "a" "b" ~ both inline-start ~ left 10px top 20px
+        clip-path | circle(50%) ~ content-box ~ margin-box ~ padding-box ~ polygon(0 0, 1px 1px, 2px 0) | 45deg ~ hidden visible ~ rgb(1,2)
+        color-scheme | auto ~ dark ~ hidden visible ~ safe center ~ underline dotted | 1px 2px 3px 4px 5px ~ italic 700 16px/1.5 Arial, sans-serif ~ rotate(45)
+        column-count | 1 ~ 1500 ~ calc(2 * 3) ~ inherit ~ max(1,2) | --x ~ 1 / -1 ~ 50%
+        column-fill | auto ~ balance ~ inherit | "a" ~ 1px solid red ~ ease-in
+        column-gap | 0 ~ 0% ~ 1.5rem ~ 12px ~ calc(1px + 2%) | -5% ~ 1 / -1 ~ 2x
+        column-rule | 12px ~ dashed ~ dotted ~ inherit ~ red | 1 / 2 ~ start end ~ thick 1px
+        column-span | all ~ inherit ~ none | 1 1 auto ~ foo ~ repeat(2,1fr)
+        column-width | 1.5rem ~ 12px ~ clamp(1px, 2vw, 3px) ~ inherit ~ min(10px, 5vw) | -1s ~ first baseline ~ grid
+        columns | 1 ~ 12px ~ 700 ~ calc(1px + 2px) ~ max(1,2) | cubic-bezier(.1,.2,.3,1) ~ minmax(0,1fr) ~ span 2
+        contain | inline-size ~ layout ~ layout style ~ none ~ style | "a" "b" ~ -1 ~ calc(2 * 3)
+        container | a b ~ capitalize ~ first baseline ~ inline-size scroll-state ~ normal | 0% ~ 1.5rem ~ rgb(1 2 3)
+        container-name | --x ~ center center ~ inline flex ~ normal ~ x mandatory | 1500 ~ drop-shadow(0 1px 2px red) ~ minmax(0,1fr)
+        container-type | inherit ~ inline-size scroll-state ~ normal ~ scroll-state ~ size | 0 1px 2px rgb(0 0 0 / .5), inset 0 0 1px red ~ clamp(1px,2vw) ~ linear-gradient(red)
+        content | "a" ~ no-close-quote ~ no-open-quote no-close-quote ~ normal ~ radial-gradient(circle at center, red, blue) | 1px 2px red ~ 2 1 0% ~ no-close-quote normal
+        content-visibility | auto ~ hidden ~ inherit ~ visible | 1px 2px red ~ 50% ~ x mandatory
+        counter-increment | a b ~ bold ~ red ~ sans-serif ~ solid | 700 ~ italic 700 16px/1.5 Arial, sans-serif ~ min(10px, 5vw)
+        counter-reset | a b ~ auto ~ capitalize ~ foo ~ solid | linear-gradient(red) ~ max(1,2) ~ no-repeat center / cover url(a.png)
+        cursor | auto ~ inherit ~ none | -4px ~ 16px Arial ~ pre wrap
+        direction | inherit ~ ltr ~ rtl | 0 auto ~ cubic-bezier(2,0,0,0) ~ start end
+        display | block ~ flex ~ inline ~ ruby-text ~ table-cell | 2 1 0% ~ grid ruby ~ url("a b.png")
+        empty-cells | hide ~ inherit ~ show | 1 / 2 ~ color .2s ease ~ radial-gradient(circle at center, red, blue)
+        flex | 12px ~ 1500 ~ 2.5 ~ 700 ~ min(10px, 5vw) | cubic-bezier(.1,.2,.3,1) ~ pre wrap ~ repeat(2,1fr)
+        flex-basis | 0 ~ 1.5rem ~ calc(1px + 2%) ~ calc(1px + 2px) ~ inherit | -1s ~ grid ~ safe center
+        flex-direction | column ~ column-reverse ~ inherit ~ row ~ row-reverse | 50% 50% ~ capitalize ~ pre wrap
+        flex-flow | balance ~ column-reverse ~ column-reverse nowrap ~ row-reverse ~ wrap-reverse | 2 1 0% ~ 700 ~ wrap 1px
+        flex-grow | 1 ~ 1500 ~ 2.5 ~ calc(2 * 3) ~ inherit | 2 1 0% ~ 45deg ~ grid
+        flex-wrap | balance ~ inherit ~ nowrap ~ wrap ~ wrap-reverse balance | 1 ~ min(10px, 5vw) ~ normal
+        float | inherit ~ inline-start ~ left ~ none ~ right | 1px 2px ~ 1px, ~ none 1px
+        font | 0 auto ~ 16px Arial ~ 1px solid red ~ inherit ~ italic 700 16px/1.5 Arial, sans-serif | calc(1px + 2px) ~ rgb(1,2,3) ~ x-large
+        font-family | auto ~ bold ~ center center ~ fantasy ~ start end | 1 / 2 ~ 50% 50% ~ blur(4px)
+        font-feature-settings | inherit ~ normal | 1500 ~ off ~ thin
+        font-kerning | auto ~ inherit ~ none ~ normal | #12 ~ 50% 50% ~ inline flex
+        font-optical-sizing | auto ~ inherit ~ none | 1 2 3 ~ 1.5rem ~ rgba(1,2,3,.5)
+        font-size | 0% ~ calc(1px + 2%) ~ calc(1px + 2px) ~ xx-large ~ xx-small | 200ms ~ repeat(auto-fit, minmax(100px, 1fr)) ~ xxx-large 1px
+        font-size-adjust | 1 ~ 2.5 ~ from-font ~ ic-height from-font ~ none | 1 1 auto ~ cap-height 1px ~ color .2s ease
+        font-style | inherit ~ italic ~ normal ~ oblique | calc(1px*2) ~ capitalize ~ repeat(auto-fit, minmax(100px, 1fr))
+        font-synthesis | inherit ~ none ~ style small-caps ~ weight ~ weight style | 1px 2px 3px 4px ~ 200ms ~ auto
+        font-variant | jis83 ~ no-common-ligatures ~ no-historical-ligatures contextual ~ none ~ normal | blur(4px) ~ cubic-bezier(2,0,0,0) ~ min(10px, 5vw)
+        font-variant-caps | all-small-caps ~ inherit ~ small-caps ~ titling-caps ~ unicase | "a" ~ 1px 2px ~ cubic-bezier(2,0,0,0)
+        font-variant-ligatures | common-ligatures ~ contextual ~ historical-ligatures ~ inherit ~ no-common-ligatures | common-ligatures 1px ~ discretionary-ligatures 1px ~ url(a.png)
+        font-variant-numeric | diagonal-fractions ~ lining-nums ~ oldstyle-nums ~ ordinal ~ slashed-zero | both ~ clamp(1px, 2vw, 3px) ~ light-dark(#fff,#000)
+        font-variation-settings | inherit ~ normal | "" ~ center center ~ red
+        font-weight | 1 ~ 700 ~ calc(2 * 3) ~ inherit ~ lighter | 1px 2px 3px 4px ~ calc(1s + 1px) ~ repeat(auto-fit, minmax(100px, 1fr))
+        gap | 0% ~ 12px ~ 1px 2px ~ calc(1px + 2%) ~ calc(1px + 2px) | --x ~ -5% ~ hsl(120deg 50% 50%)
+        grid | "a" ~ "a" "b" ~ 1px/2px ~ inherit ~ none | -1s ~ minmax(0,1fr) ~ rgba(1,2,3,.5)
+        grid-area | 1 / 2 ~ auto ~ max(1,2) ~ none ~ thin | #fff ~ 100% 1px ~ 1px 2px 3px 4px 5px
+        grid-auto-columns | 1px 2px ~ 1px 2px 3px 4px 5px ~ calc(1px + 2%) ~ max-content 1px ~ min-content 1px | center ~ pre wrap ~ sans-serif
+        grid-auto-flow | column ~ column dense ~ dense ~ inherit ~ row | 1px, 2px ~ 700 ~ italic 700 16px/1.5 Arial, sans-serif
+        grid-column | -1 ~ 1 / 2 ~ capitalize ~ inherit ~ max(1,2) | 1px solid red ~ italic 700 16px/1.5 Arial, sans-serif ~ linear-gradient(red)
+        grid-column-end | 1 ~ 1500 ~ bold ~ red ~ sans-serif | 1.5rem ~ 12px ~ no-repeat center / cover url(a.png)
+        grid-template | "a" ~ "a" "b" ~ 1px/2px ~ inherit ~ none | -4px ~ min-content ~ url("a b.png")
+        grid-template-areas | "a" ~ "a" "b" ~ inherit ~ none | -5% ~ 50% ~ min(10px, 5vw)
+        grid-template-columns | 1.5rem ~ auto ~ calc(1px*2) ~ clamp(1px, 2vw, 3px) ~ repeat(auto-fit, minmax(100px, 1fr)) | 1 2 3 ~ auto-fit ~ cubic-bezier(2,0,0,0)
+        hyphenate-character | "" ~ "a" ~ auto ~ inherit | / 1 ~ 1px 2px ~ circle(50%)
+        hyphens | auto ~ inherit ~ manual ~ none | 16px Arial ~ none 1px ~ translate(1px, 2px)
+        image-rendering | auto ~ crisp-edges ~ inherit ~ pixelated | "A", serif ~ / 1 ~ url("a b.png")
+        inset | -4px ~ -5% ~ 1px 2px 3px 4px ~ calc(1px + 2%) ~ clamp(1px, 2vw, 3px) | 1 ~ no-repeat center / cover url(a.png) ~ safe center
+        inset-block | 1.5rem ~ 100% 1px ~ 1px 2px ~ 50% 50% ~ auto | -1 ~ polygon(0 0, 1px 1px, 2px 0) ~ thin
+        isolation | auto ~ inherit ~ isolate | 0 1px 2px rgb(0 0 0 / .5), inset 0 0 1px red ~ 1 / -1 ~ calc(2 * 3)
+        justify-content | left ~ safe center ~ space-evenly ~ start ~ stretch | 1 / -1 ~ 2 1 0% ~ no-repeat center / cover url(a.png)
+        justify-items | baseline ~ end ~ first baseline ~ legacy ~ start | #fff ~ 1px/2px ~ red
+        justify-self | first baseline ~ last baseline ~ safe center ~ self-start ~ stretch | 1 1 auto ~ drop-shadow(0 1px 2px red) ~ red
+        letter-spacing | 0% ~ 12px ~ calc(1px + 2%) ~ calc(1px + 2px) ~ calc(1px*2) | 1px 2px ~ first baseline ~ hidden visible
+        line-break | anywhere ~ inherit ~ loose ~ normal ~ strict | 1px, 2px ~ inline flex ~ no-repeat center / cover url(a.png)
+        line-height | 1 ~ 12px ~ 1500 ~ calc(1px + 2px) ~ inherit | bold ~ calc(1px+2px) ~ underline dotted
+        list-style | capitalize ~ flex ~ linear-gradient(red) ~ linear-gradient(to right, red 10%, blue) ~ none inside | 200ms ~ calc(1s + 1px) ~ start end
+        list-style-image | inherit ~ linear-gradient(red) ~ linear-gradient(red, blue) ~ url("a b.png") ~ url(a.png) | 100% 1px ~ 1500 ~ no-repeat center / cover url(a.png)
+        list-style-position | inherit ~ inside ~ outside | "" ~ #12 ~ ease-in
+        list-style-type | "" ~ "a" ~ both ~ center ~ normal | 1px/2px ~ calc(1s + 1px) ~ rotate(45)
+        margin | 12px ~ 50% 50% ~ auto ~ calc(1px + 2px) ~ min(10px, 5vw) | calc(1s + 1px) ~ hidden visible ~ max(1,2)
+        margin-block | -5% ~ 0 ~ 50% 50% ~ clamp(1px, 2vw, 3px) ~ min(10px, 5vw) | "" ~ -1 ~ first baseline
+        margin-block-end | -4px ~ 0 ~ 50% ~ calc(1px*2) ~ min(10px, 5vw) | 1px/2px ~ circle(50%) ~ no-repeat center / cover url(a.png)
+        mask | center center ~ center right ~ left center ~ none 1px ~ subtract | "" ~ 1 2 3 ~ capitalize
+        mask-clip | border-box ~ content-box ~ inherit ~ no-clip ~ padding-box | auto ~ clamp(1px,2vw) ~ url(a.png)
+        mask-composite | add ~ exclude ~ inherit ~ intersect ~ subtract | / 1 ~ 1 2 3 ~ capitalize
+        mask-image | inherit ~ linear-gradient(red) ~ none ~ url("a b.png") ~ url(a.png) | 0 ~ 1 ~ 2.5
+        mask-mode | alpha ~ inherit ~ luminance ~ match-source | calc(1px + 2px) ~ rgb(1 2 3) ~ url(a.png)
+        mask-origin | fill-box ~ inherit ~ padding-box ~ stroke-box ~ view-box | 0 1px 2px rgb(0 0 0 / .5), inset 0 0 1px red ~ rgb(1,2) ~ underline dotted
+        mask-position | 50% 50% ~ calc(1px + 2%) ~ center 1px ~ right ~ right top | / 1 ~ linear-gradient(to right, red 10%, blue) ~ underline dotted
+        max-block-size | 12px ~ calc(1px + 2%) ~ calc(1px + 2px) ~ fit-content ~ max-content | 1500 ~ cubic-bezier(.1,.2,.3,1) ~ none 1px
+        mix-blend-mode | color ~ darken ~ inherit ~ lighten ~ luminosity | color-mix(in srgb, red 20%, blue) ~ overlay darken ~ safe center
+        object-fit | contain ~ cover ~ inherit ~ none ~ scale-down | auto ~ cover none ~ thin
+        object-position | calc(1px*2) ~ center ~ center right ~ left 10px top 20px ~ right top | "A", serif ~ 1 1 auto ~ linear-gradient(to right, red 10%, blue)
+        opacity | 1 ~ 1500 ~ 2.5 ~ 50% ~ max(1,2) | 12px ~ 1px solid red ~ calc(1px*2)
+        order | 0 ~ 1 ~ 1500 ~ 700 ~ calc(2 * 3) | minmax(0,1fr) ~ thin ~ url("a b.png")
+        outline | calc(1px*2) ~ medium ~ none ~ rgba(1,2,3,.5) ~ ridge | inline flex ~ pre wrap ~ underline dotted
+        outline-offset | -4px ~ 1.5rem ~ calc(1px + 2px) ~ calc(1px*2) ~ clamp(1px, 2vw, 3px) | 1px 2px ~ red ~ rgba(1,2,3,.5)
+        outline-style | auto ~ dotted ~ inherit ~ none ~ outset | 45deg ~ first baseline ~ safe center
+        overflow | auto ~ clip scroll ~ hidden ~ inherit ~ visible | 1 1 auto ~ 50% ~ [a] 1fr [b]
+        overflow-wrap | anywhere ~ break-word ~ inherit ~ normal | -1 ~ minmax(0,1fr) ~ rotate(45deg) scale(2)
+        overflow-x | auto ~ hidden ~ inherit ~ scroll ~ visible | 1px 2px 3px 4px ~ clip 1px ~ safe center
+        overscroll-behavior | auto ~ contain ~ contain none ~ none ~ none auto | "" ~ 1500 ~ url(a.png)
+        overscroll-behavior-block | auto ~ contain ~ inherit ~ none | 1px, 2px ~ 50% 50% ~ a b
+        padding | 1.5rem ~ 1px 2px ~ 1px 2px 3px 4px ~ calc(1px + 2%) ~ min(10px, 5vw) | rgb(1,2,3) ~ rotate(45deg) scale(2) ~ start end
+        padding-block | 0% ~ 12px ~ calc(1px + 2px) ~ clamp(1px, 2vw, 3px) ~ min(10px, 5vw) | -1 ~ calc(2 * 3) ~ start end
+        padding-block-end | 0 ~ 0% ~ 12px ~ calc(1px + 2%) ~ calc(1px + 2px) | --x ~ 2 1 0% ~ grid
+        perspective | 0 ~ clamp(1px, 2vw, 3px) ~ inherit ~ min(10px, 5vw) ~ none | 1 1 auto ~ cubic-bezier(.1,.2,.3,1) ~ sans-serif
+        place-content | center center ~ first baseline ~ space-around space-evenly ~ space-between ~ space-evenly stretch | #12 ~ 1 / 2 ~ 1.5rem
+        place-items | flex-end ~ self-end ~ self-start ~ start ~ start end | baseline 1px ~ first last ~ url(a.png)
+        place-self | anchor-center ~ end self-start ~ first baseline ~ normal ~ start | 1px/2px ~ calc(1px + 2%) ~ min(10px, 5vw)
+        pointer-events | auto ~ none ~ painted ~ visible ~ visiblePainted | 1500 ~ cubic-bezier(2,0,0,0) ~ rgb(1 2 3)
+        position | absolute ~ fixed ~ inherit ~ relative ~ sticky | 1500 ~ left 10px top 20px ~ safe center
+        print-color-adjust | economy ~ exact ~ inherit | "a" "b" ~ 45deg ~ solid
+        quotes | "a" "b" ~ auto ~ inherit ~ none | "" ~ flex ~ no-repeat center / cover url(a.png)
+        resize | block ~ both ~ horizontal ~ inline ~ vertical | 1px, ~ hidden visible ~ rotate(45deg) scale(2)
+        rotate | 45deg ~ inherit ~ none | "" ~ 0 1px 2px rgb(0 0 0 / .5), inset 0 0 1px red ~ calc(1px+2px)
+        scale | 0 ~ 50% ~ 700 ~ calc(2 * 3) ~ none | italic 700 16px/1.5 Arial, sans-serif ~ repeat(2,1fr) ~ underline dotted
+        scroll-behavior | auto ~ inherit ~ smooth | 1.5rem ~ 1px solid red ~ rgba(1,2,3,.5)
+        scroll-margin | -4px ~ 0 ~ 1.5rem ~ 12px ~ 1px 2px 3px 4px | first baseline ~ light-dark(#fff,#000) ~ start end
+        scroll-padding | 0% ~ 50% 50% ~ auto ~ clamp(1px, 2vw, 3px) ~ min(10px, 5vw) | color .2s ease ~ linear-gradient(to right, red 10%, blue) ~ red
+        scroll-padding-block | 12px ~ 50% ~ calc(1px + 2px) ~ clamp(1px, 2vw, 3px) ~ min(10px, 5vw) | -4px ~ calc(2 * 3) ~ start end
+        scroll-snap-align | center center ~ end ~ none start ~ start ~ start end | 0 auto ~ none 1px ~ repeat(2,1fr)
+        scroll-snap-stop | always ~ inherit ~ normal | -5% ~ circle(50%) ~ pre wrap
+        scroll-snap-type | block ~ inline ~ none ~ x mandatory ~ y | 2x ~ inline both ~ inline flex
+        scrollbar-color | auto ~ inherit | 100% 1px ~ calc(1px + 2px) ~ ease-in
+        scrollbar-gutter | auto ~ inherit ~ stable ~ stable both-edges | 1px 2px 3px 4px ~ 50% ~ linear-gradient(red)
+        scrollbar-width | auto ~ inherit ~ none ~ thin | clamp(1px, 2vw, 3px) ~ no-repeat center / cover url(a.png) ~ repeat(2,1fr)
+        shape-margin | 1.5rem ~ 50% ~ calc(1px + 2px) ~ calc(1px*2) ~ inherit | 1px 2px red ~ cubic-bezier(2,0,0,0) ~ safe center
+        shape-outside | border-box ~ padding-box ~ polygon(0 0, 1px 1px, 2px 0) ~ radial-gradient(circle at center, red, blue) ~ url(a.png) | -1 ~ fade 1s linear infinite ~ rotate(45deg) scale(2)
+        tab-size | 0 ~ 12px ~ calc(1px + 2px) ~ calc(1px*2) ~ inherit | 2x ~ calc(1px + 2%) ~ x mandatory
+        table-layout | auto ~ fixed ~ inherit | --x ~ radial-gradient(circle at center, red, blue) ~ repeat(auto-fit, minmax(100px, 1fr))
+        text-align | end ~ inherit ~ justify ~ right ~ start | blur(4px) ~ calc(1px + 2px) ~ center 1px
+        text-align-last | auto ~ center ~ inherit ~ justify ~ left | 1px, ~ calc(1px*2) ~ circle(50%)
+        text-box | none ~ text ~ trim-both ~ trim-end ~ trim-start | 0 1px 2px rgb(0 0 0 / .5), inset 0 0 1px red ~ flex ~ rotate(45)
+        text-box-edge | auto ~ inherit ~ text | color .2s ease ~ ideographic 1px ~ url("a b.png")
+        text-box-trim | inherit ~ none ~ trim-both ~ trim-end ~ trim-start | 16px Arial ~ linear-gradient(red, blue) ~ rgb(1,2)
+        text-decoration | #fff ~ dashed ~ light-dark(#fff,#000) ~ line-through ~ none | "a" "b" ~ 1 / 2 ~ 1px 2px 3px 4px
+        text-decoration-line | inherit ~ line-through blink ~ overline ~ overline line-through ~ underline | -4px ~ rgb(1,2) ~ thin
+        text-decoration-skip-ink | all ~ auto ~ inherit ~ none | "a" ~ [a] 1fr [b] ~ url(a.png)
+        text-decoration-style | dotted ~ double ~ inherit ~ solid ~ wavy | -1 ~ fade 1s linear infinite ~ hidden visible
+        text-decoration-thickness | -5% ~ 0 ~ 1.5rem ~ 50% ~ calc(1px + 2px) | 1 / -1 ~ 2.5 ~ no-repeat center / cover url(a.png)
+        text-emphasis | circle ~ hsl(120deg 50% 50%) ~ open dot ~ rgb(1 2 3) ~ triangle | calc(1px+2px) ~ circle 1px ~ safe center
+        text-emphasis-position | inherit ~ over ~ under ~ under right | clamp(1px, 2vw, 3px) ~ no-repeat center / cover url(a.png) ~ solid
+        text-emphasis-style | circle ~ double-circle ~ filled ~ open ~ open dot | / 1 ~ inline flex ~ linear-gradient(to right, red 10%, blue)
+        text-indent | calc(1px + 2%) ~ calc(1px + 2px) ~ calc(1px*2) ~ clamp(1px, 2vw, 3px) ~ hanging 1px | 1px 2px red ~ a b ~ rotate(45deg) scale(2)
+        text-justify | auto ~ inherit ~ inter-character ~ inter-word ~ none | -1 ~ 50% 50% ~ rgba(1,2,3,.5)
+        text-orientation | inherit ~ mixed ~ sideways ~ upright | 1px 2px 3px 4px ~ 1px 2px 3px 4px 5px ~ linear-gradient(red)
+        text-overflow | "" ~ "a" ~ clip ~ ellipsis ~ inherit | 45deg ~ center ~ none
+        text-rendering | auto ~ geometricPrecision ~ inherit ~ optimizeLegibility ~ optimizeSpeed | both ~ thin ~ url(a.png)
+        text-shadow | 1px 2px ~ 1px 2px red ~ inherit ~ none | 16px Arial ~ 1px 2px 3px 4px ~ circle(50%)
+        text-transform | capitalize ~ lowercase ~ math-auto ~ none ~ uppercase | -1s ~ 1px, ~ hsl(120deg 50% 50%)
+        text-underline-offset | -4px ~ 0 ~ 12px ~ 50% ~ clamp(1px, 2vw, 3px) | 100% 1px ~ center center ~ url("a b.png")
+        text-underline-position | auto ~ from-font ~ right ~ under ~ under left | 1 2 3 ~ blur(4px) ~ polygon(0 0, 1px 1px, 2px 0)
+        text-wrap | auto ~ inherit ~ pretty ~ stable ~ wrap | 0 1px 2px rgb(0 0 0 / .5), inset 0 0 1px red ~ color-mix(in srgb, red 20%, blue) ~ first baseline
+        text-wrap-mode | inherit ~ nowrap ~ wrap | cubic-bezier(2,0,0,0) ~ light-dark(#fff,#000) ~ pre wrap
+        text-wrap-style | auto ~ balance ~ inherit ~ pretty ~ stable | rotate(45deg) scale(2) ~ steps(4, end) ~ thin
+        touch-action | manipulation ~ pan-down ~ pan-right ~ pan-right pan-y ~ pinch-zoom | 100% 1px ~ 1px 2px 3px 4px ~ underline dotted
+        transform | inherit ~ none ~ rotate(45deg) scale(2) ~ translate(1px, 2px) | "a" "b" ~ 45deg ~ flex
+        transform-box | content-box ~ fill-box ~ inherit ~ stroke-box ~ view-box | 1 1 auto ~ color-mix(in srgb, red 20%, blue) ~ linear-gradient(red)
+        transform-origin | 1px 2px ~ bottom ~ calc(1px*2) ~ left center ~ min(10px, 5vw) | #fff ~ 1 ~ clamp(1px,2vw)
+        transform-style | flat ~ inherit ~ preserve-3d | 0 ~ center ~ repeat(2,1fr)
+        transition | all linear ~ center ~ ease ~ ease-in-out step-start ~ step-end normal | [a] 1fr [b] ~ rotate(45deg) scale(2) ~ underline dotted
+        transition-behavior | allow-discrete ~ inherit ~ normal | 1 / -1 ~ linear-gradient(red) ~ url("a b.png")
+        transition-property | auto ~ capitalize ~ flex ~ red ~ thin | -1 ~ a b ~ rotate(45deg) scale(2)
+        translate | 0 ~ 1px 2px ~ 50% ~ calc(1px + 2%) ~ inherit | 1 / 2 ~ linear-gradient(red) ~ x mandatory
+        unicode-bidi | inherit ~ isolate ~ isolate-override ~ normal ~ plaintext | -1 ~ 45deg ~ italic 700 16px/1.5 Arial, sans-serif
+        user-select | all ~ auto ~ inherit ~ none ~ text | "" ~ safe center ~ text 1px
+        vertical-align | -5% ~ 0 ~ bottom ~ calc(1px*2) ~ sub | light-dark(#fff,#000) ~ solid ~ super 1px
+        view-transition-name | both ~ flex ~ foo ~ sans-serif ~ thin | fade 1s linear infinite ~ inline flex ~ max(1,2)
+        visibility | collapse ~ hidden ~ inherit ~ visible | hidden visible ~ min(10px, 5vw) ~ no-repeat center / cover url(a.png)
+        white-space | collapse ~ normal ~ nowrap ~ pre ~ preserve | #12 ~ collapse 1px ~ nowrap 1px
+        white-space-collapse | break-spaces ~ collapse ~ inherit ~ preserve ~ preserve-breaks | 0 1px 2px rgb(0 0 0 / .5), inset 0 0 1px red ~ bold ~ solid
+        will-change | both ~ contents ~ flex ~ inherit ~ red | contents 1px ~ min(10px, 5vw) ~ underline dotted
+        word-break | auto-phrase ~ break-all ~ break-word ~ inherit ~ normal | center center ~ normal break-all ~ translate(1px, 2px)
+        writing-mode | horizontal-tb ~ inherit ~ sideways-lr ~ sideways-rl ~ vertical-lr | 1.5rem ~ grid ~ hidden visible
+        z-index | -1 ~ 0 ~ 1 ~ inherit ~ max(1,2) | 200ms ~ rotate(45deg) scale(2) ~ steps(4, end)
+' % Newline).each { line |
+        cells := line % ' | '
+        cells.size == 3 ? {
+            name := cells.at(0).trim
+            look := { values, is_fine |
+                (values % ' ~ ').each { value |
+                    CSS.problem(name, value).nil? == is_fine ? Nil ! { wrong.push!(name ++ ': ' ++ value) }
+                }
+            }
+            look(cells.at(1), True)
+            look(cells.at(2), False)
+        }
+    }
+    .test('same answers', wrong.join(Newline), '')
+    .finish
+}

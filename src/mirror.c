@@ -70,7 +70,7 @@ static madi_scope_t *get_asking_world(madi_scope_t *local) {
            (MADI_OBJ_IS_TYPE(frame->self, vm->t_mirror) || MADI_OBJ_IS_TYPE(frame->self, vm->t_madi)))
         frame = frame->caller;
 
-    return frame->world;
+    return frame->world != NULL && frame->world->has_mirror ? NULL : frame->world;
 }
 
 static void of_mirror_scope(madi_obj_t *self, madi_scope_t *local) {
@@ -418,10 +418,9 @@ static void check_function(madi_func_t *func, madi_scope_t *world, bool is_in_fr
     // Parsed code isn't in any scope yet, so it's in an empty world of its own
     if (home != NULL && home->world != world && (is_in_front || home->world == NULL || home->world != home))
         madi_vm_raise_cstr(MADI_VM_OF(func),
-                           world->is_file
-                               ? "Mirror cannot move a function from outside of this file. For that, load the "
-                                 "file with include instead of require, or use Language"
-                               : "Cannot move a function from outside of this world");
+                           world->is_file ? "Mirror cannot move a function from outside of this module. For that, make "
+                                            "the words with Language"
+                                          : "Cannot move a function from outside of this world");
 }
 
 static void move_in_mirror_f_scope(madi_obj_t *self, madi_scope_t *local) {

@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Object').do {
 
     ## .test('repeat(size) #1', 3 ** 3, [ 3, 3, 3 ])

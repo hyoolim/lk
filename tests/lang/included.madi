@@ -1,6 +1,0 @@
-# Used by include.madi
-said := []
-say := { text | said.push!(text) }
-hello := { | say('hello'); Nil }
-count := { limit | i := 0; while(i < limit) { i += 1 }; say(i) }
-around := { | outside }

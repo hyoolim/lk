@@ -103,6 +103,7 @@ struct madi_vm {
     // freq used strs
     madi_str_t *str_class;
     madi_str_t *str_forward;
+    madi_str_t *str_late;
     madi_str_t *str_rescue;
     madi_str_t *str_on_assign;
     madi_str_t *str_on_define;
@@ -148,11 +149,12 @@ unsigned int madi_vm_name_bit(madi_obj_t *name);
 void madi_vm_leave_exec(madi_vm_t *vm);
 void madi_vm_mark_exec(madi_vm_t *vm, void (*mark)(madi_obj_t *));
 madi_scope_t *madi_vm_eval_file(madi_vm_t *self, const char *file, const char *base);
-madi_scope_t *madi_vm_eval_file_in(madi_vm_t *self, const char *file, madi_scope_t *world);
+madi_scope_t *madi_vm_eval_part(madi_vm_t *self, const char *file, madi_scope_t *words, madi_scope_t *module);
 void madi_vm_eval_basics(madi_vm_t *self, const char *file);
 madi_scope_t *madi_vm_eval_str(madi_vm_t *self, const char *code);
 // Raises when what's inside of something else goes so deep that the C stack would run out
 void madi_vm_check_stack(madi_vm_t *self);
+bool madi_vm_load_late(madi_vm_t *vm, madi_scope_t *self, madi_str_t *name);
 bool madi_vm_call_set(madi_vm_t *self, madi_obj_t *recv, madi_list_t *key, madi_obj_t *v);
 void madi_vm_do_eval_func(madi_vm_t *vm);
 noreturn void madi_vm_raise_cstr(madi_vm_t *self, const char *message, ...);

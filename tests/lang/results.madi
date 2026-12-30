@@ -1,4 +1,4 @@
-include('tester.madi')
+Tester := use('tester').Tester
 Tester.new('Results').do {
     catch := { block | rescue { e | e.message }; block() }
 

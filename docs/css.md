@@ -60,7 +60,7 @@ Units can be added and multiplied. The browser works out what Madi can't:
 1.px + 1.s                  # Error: calc cannot mix a length and a time in calc(1px + 1s)
 ```
 
-Numbers get their other units when `CSS` is used for the first time. If there are [sealed worlds](scopes.md#sealed-worlds), that has to be before the first one. Files that are loaded with `require` don't matter for this.
+Numbers get their other units when `CSS` is used for the first time. If there are [sealed worlds](scopes.md#sealed-worlds), that has to be before the first one. Modules don't matter for this.
 
 ## What gets checked
 
@@ -197,7 +197,7 @@ CSS.problem('width', '12px')    # => Nil
 CSS.rules.keys.sort             # => ['counted', 'descriptions', 'everywhere', 'functions', 'left_out', 'properties', 'screens', 'shorthands', 'states', 'types', 'units']
 ```
 
-`HTML.rules` has the rules of HTML, which are written in Madi in `stdlib/HTMLRules.madi`. For each element it says what the element `is`, what it `takes`, what can `never` be in it, which attributes it `has`, and if it's `void`:
+`HTML.rules` has the rules of HTML, which are written in Madi in `stdlib/html_rules.madi`. For each element it says what the element `is`, what it `takes`, what can `never` be in it, which attributes it `has`, and if it's `void`:
 
 ```madi
 HTML.rules.at('elements').at('ul').at('takes')     # => ['li', 'script', 'template']
@@ -215,4 +215,4 @@ A few rules of HTML are code, so `HTML.problem` knows more than this.
 
 Checking takes a few milliseconds for a value that wasn't used before, and a quarter of one after that. So make styles once, outside of what's drawn again and again.
 
-The tests in `tests/lang/css-conformance.madi` compare the answers with those of Chromium.
+The tests in `tests/lang/css_conformance.madi` compare the answers with those of Chromium.

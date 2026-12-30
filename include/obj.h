@@ -31,6 +31,7 @@ void lk_obj_lib_init(lk_vm_t *vm);
 // new
 lk_obj_t *lk_obj_alloc_type(lk_obj_t *parent, size_t s);
 lk_obj_t *lk_obj_alloc(lk_obj_t *parent);
+lk_obj_t *lk_obj_alloc_with(lk_obj_t *parent, lk_slots_t *slots);
 lk_obj_t *lk_obj_clone(lk_obj_t *self);
 void lk_obj_just_free(lk_obj_t *self);
 
@@ -47,6 +48,7 @@ void lk_obj_set_argument(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk_obj_t 
 struct lk_slot *lk_obj_set_slot_by_cstr(lk_obj_t *self, const char *k, lk_obj_t *check, lk_obj_t *v);
 lk_obj_t *lk_obj_get_value_by_cstr(lk_obj_t *self, const char *k);
 void lk_obj_watch(lk_obj_t *self);
+void lk_obj_watch_all(lk_obj_t *self);
 void lk_obj_copy_slots(lk_obj_t *self, lk_obj_t *from);
 void lk_obj_freeze(lk_obj_t *self);
 bool lk_obj_is_frozen(lk_obj_t *self);

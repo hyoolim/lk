@@ -386,6 +386,19 @@ static lk_obj_t *alloc_from(lk_obj_t *parent, lk_obj_t *source) {
     return self;
 }
 
+// For a type that only has slots to fill in
+lk_obj_t *lk_obj_alloc_with(lk_obj_t *parent, lk_slots_t *slots) {
+    lk_vm_t *vm = LK_VM(parent);
+    lk_obj_t *self = mem_alloc(parent->o.view->size);
+
+    self->o.vm = vm;
+    self->o.made = vm->moment;
+    self->o.view = parent->o.view;
+    self->o.slots = slots;
+    lk_gc_add(vm->gc, self);
+    return self;
+}
+
 lk_obj_t *lk_obj_alloc(lk_obj_t *parent) {
     return alloc_from(parent, parent);
 }
@@ -1109,7 +1122,7 @@ void lk_obj_watch(lk_obj_t *self) {
 }
 
 // Also goes past where something was found, since that decides what the parents of a type are
-static void watch_all(lk_obj_t *self) {
+void lk_obj_watch_all(lk_obj_t *self) {
     struct lk_lookup lookup;
 
     lk_lookup_init(&lookup, self, true, false);
@@ -1173,7 +1186,7 @@ struct lk_slot *lk_obj_find_cached(lk_obj_t *self, lk_instr_t *msg, lk_obj_t **o
         return NULL;
 
     *owner = at;
-    watch_all(self);
+    lk_obj_watch_all(self);
 
     // The view can be a new one by now, if the parents weren't in order yet
     *cache = (struct lk_cache){self->o.view, type, at, slot, vm->lookup_version};
@@ -1190,7 +1203,7 @@ bool lk_obj_isa_cached(lk_obj_t *self, lk_obj_t *t, struct lk_typecache *cache) 
 
     bool is_type = lk_obj_isa(self, t) != 0;
 
-    watch_all(self);
+    lk_obj_watch_all(self);
 
     // The types can be the same while what was asked for is one of the things that share the view
     if (!LK_OBJ_OWNSVIEW(self))

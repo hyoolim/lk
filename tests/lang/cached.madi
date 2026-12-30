@@ -332,5 +332,34 @@ Tester.new('Cached').do {
     outer_count : Integer := 0
     add_count := { by | outer_count += 1; outer_count += by; outer_count }
     .test('with a type', { [add_count(1), add_count(1), add_count(1), { rescue { e | 'refused' }; add_count('x') }(), outer_count] }(), [2, 4, 6, 'refused', 7])
+
+    # Records that are made often, where the fields only take what they need
+    Speck := type { x : Integer; y : Integer = 2; name : String = 'here' }
+    Stroke := type { from : Speck; to : Speck; tags : List = []; open? : Boolean = False }
+    order := []
+    noted := { v | order.push!(v); v }
+    .test('records', again { { v | s := Speck { x = v; y = v + 1 }; [s.x, s.y, s.name] }(3) }, [3, 4, 'here'])
+    .test('defaults', again { Speck { x = 1 } .toString }, "Speck \{ x = 1, y = 2, name = 'here' }")
+    .test('in their own order', again { order.clear!; s := Speck { y = noted(1); x = noted(2) }; [order.clone, s.x, s.y] }, [[1, 2], 2, 1])
+    .test('one in another', again { l := Stroke { from = Speck { x = 1 }; to = Speck { x = noted(5); y = 6 } }; [l.from.y, l.to.x, l.to.y, l.open?] }, [2, 5, 6, False])
+    .test('a list for each', { l := []; 4.times { a := Stroke { from = Speck { x = 1 }; to = Speck { x = 2 } }; a.tags.push!(1); l.push!(a.tags.size) }; l }(), [1, 1, 1, 1])
+    .test('says which field', again { Speck { x = 'a' } } .has?('x'), True)
+    .test('without one', again { Speck { y = 1 } } .has?('x'), True)
+    .test('one that is not there', again { Speck { x = 1; z = 1 } } .has?('z'), True)
+    .test('twice', again { Speck { x = 1; x = 2 } } .is?(String), True)
+    .test('a mistake halfway', again { order.clear!; l := { rescue { e | [e.message, order.clone] }; Speck { x = noted(1); y = raise('no') } }(); l }, ['no', [1]])
+    Flags := type { on? : Boolean = True; off : Boolean = False; n : Integer = 1 }
+    .test('True and False', again { f := Flags { n = 2 }; g := Flags { off = True }; [f.on?, f.off, g.on?, g.off, g.n] }, [True, False, True, True, 1])
+    leaves := { v | Speck { x = 1; y = (v > 1 ? { return('left') } ! 5) } .y }
+    leaves_block := { v | Speck { x = [v].map { w | w > 1 ? { return('left') } ! w } .at(0) } .x }
+    .test('cannot leave the function', again { [@leaves, @leaves_block].map { f | [f(1), { rescue { e | e.message.has?('return') }; f(2) }()] } }, [[5, True], [1, True]])
+    waits := { v | VirtualMachine.sleep(0); v }
+    .test('waits halfway', again { l := Stroke { from = Speck { x = 1; y = waits(4) }; to = Speck { x = waits(3) } }; [l.from.x, l.from.y, l.to.x] }, [1, 4, 3])
+    .test('the caller of a field', again { h := { | Mirror.of(SCOPE).caller.nil? }; Speck { x = (h() ? 1 ! 2) } .x }, 2)
+    EvenOnly := Integer.where('even') { v | v % 2 == 0 }
+    Ordered := type { a : EvenOnly; b : Integer; always('a is smaller') { a < b } }
+    .test('with rules', again { [Ordered { a = 2; b = 3 } .b, { rescue { e | 'odd' }; Ordered { a = 1; b = 3 } }(), { rescue { e | 'rule' }; Ordered { a = 4; b = 3 } }()] }, [3, 'odd', 'rule'])
+    .test('the same ones', again { [Speck { x = 1 } == Speck { x = 1 }, Speck { x = 1 } == Speck { x = 2 }] }, [True, False])
+    .test('changed later', again { s := Speck { x = 1 }; s.x += 5; t := s.with { y = 9 }; [s.x, t.x, t.y, s.y] }, [6, 6, 9, 2])
     .finish
 }

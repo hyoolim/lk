@@ -44,11 +44,12 @@ struct lk_slots {
     int refc;
     bool is_frozen;  // Only a mark for the owners to check, since many can share these
     bool is_watched; // Same
-    struct lk_slot first_items[4];
+    struct lk_slot first_items[];
 };
 
 // new
 lk_slots_t *lk_slots_alloc(lk_vm_t *vm);
+lk_slots_t *lk_slots_alloc_from(lk_slots_t *from);
 void lk_slots_free(lk_slots_t *self);
 lk_slots_t *lk_slots_retain(lk_slots_t *self);
 void lk_layout_init_all(lk_vm_t *vm);

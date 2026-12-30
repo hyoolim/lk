@@ -295,7 +295,7 @@ static void return_scope(lk_obj_t *self, lk_scope_t *local) {
         if (i != NULL && i->returnto == NULL && i->first == NULL && i->type == LK_SCOPETYPE_RETURN)
             lk_vm_raise_cstr(VM, "Cannot return from a function in a call that it started with ~");
 
-        if (i == NULL || i->type == LK_SCOPETYPE_DO)
+        if (i == NULL || i->type == LK_SCOPETYPE_DO || i->type == LK_SCOPETYPE_FIELD)
             lk_vm_raise_cstr(VM, "Cannot return from inside of a value in a record or a do block");
     }
 

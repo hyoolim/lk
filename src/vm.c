@@ -3076,6 +3076,18 @@ static lk_scope_t *end_scope(lk_vm_t *vm, lk_scope_t *ended) {
         vm->currscope = self;
         return self;
 
+    // Some of the fields before it are done, and the rest happens in C
+    case LK_SCOPETYPE_FIELD: {
+        lk_scope_t *local = self;
+
+        self = local->returnto;
+        vm->currscope = local;
+        lk_scope_stack_push(self, lk_record_end_value(local, ended->first, lk_scope_stack_peek(ended)));
+        vm->currscope = self;
+        lk_scope_finish(local);
+        return self;
+    }
+
     // The call that gives what to take the item from is done
     case LK_SCOPETYPE_ITEM: {
         lk_obj_t *from = lk_scope_stack_pop(ended);

@@ -1,0 +1,12 @@
+# Records of a type, most of them made with only some of their fields
+Point := type { x : Integer; y : Integer = 0 }
+Item := type { name : String; at : Point; tags : List = []; done? : Boolean = False }
+
+sum := 0
+1.to(20000).each { i |
+    item := Item { name = 'a'; at = Point { x = i } }
+    sum += item.at.x + item.at.y
+}
+moved := 1.to(5000).map { i | Point { x = i; y = i + 1 } }
+moved.each { p | sum += p.y - p.x }
+writeLine(sum)

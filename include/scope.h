@@ -15,7 +15,8 @@ struct lk_scope {
         LK_SCOPETYPE_RETRY,
         LK_SCOPETYPE_ITEM,
         LK_SCOPETYPE_DO,
-        LK_SCOPETYPE_RIGHT // Of && and the ones like it
+        LK_SCOPETYPE_RIGHT, // Of && and the ones like it
+        LK_SCOPETYPE_FIELD  // Of a record, see leave_exec
     } type;
     vec_t stack;
     lk_scope_t *parent;

@@ -50,7 +50,10 @@ enum op_code {
     OP_NAMES_BIN,  // Same for variables of a scope, see find_near
     OP_NAMEINT_BIN,
     OP_NAMEINT_UPD, // Such as += 1
-    OP_NAME_BIN
+    OP_NAME_BIN,
+    OP_RECORD, // The type in something like Point { x = 1; y = 2 }
+    OP_GIVE,   // Checks one of its values
+    OP_MAKE    // Puts them together
 };
 
 struct op {
@@ -90,6 +93,8 @@ struct op {
         } picked;
     };
 
+    struct lk_maker *maker; // Of a record
+
     int16_t ctx;  // Where msg is
     int16_t args; // For its arguments
     int a, b;
@@ -101,11 +106,11 @@ struct op {
 };
 
 struct ctx {
-    enum { CTX_BODY, CTX_ARGS, CTX_LIST, CTX_RIGHT, CTX_BLOCK } type;
+    enum { CTX_BODY, CTX_ARGS, CTX_LIST, CTX_RIGHT, CTX_BLOCK, CTX_FIELD } type;
     int parent;
     int height; // How many values were there when it started
     lk_instr_t *msg, *apply;
-    lk_instr_t *read; // What += changes
+    lk_instr_t *read; // What += changes, or the = of a field
     bool has_name, has_splat;
     bool has_scope;
     int block; // Which of them
@@ -132,6 +137,7 @@ struct lk_unit {
     int param_count;
     bool has_scope;
     bool has_isself;
+    bool has_records;
     bool is_push; // Looks like push! of a list, see push_at_once
 };
 
@@ -364,6 +370,26 @@ static bool is_relay_site(struct comp *c, lk_instr_t *msg, lk_instr_t *start) {
     return slot != NULL && is_relay_func(lk_obj_get_value_from_slot(owner, slot));
 }
 
+// Something like Point { x = 1; y = 2 }
+static bool is_record_site(struct comp *c, lk_instr_t *msg) {
+    if (msg->type != LK_INSTRTYPE_SCOPEMSG || msg->opts != LK_INSTROHASMSGARGS ||
+        msg->next->type != LK_INSTRTYPE_APPLY || CHKOPT(msg->next->opts, LK_INSTROHASWORDS) ||
+        lk_scope_is_update(msg->next->next))
+        return false;
+
+    lk_instr_t *arg = LK_INSTR(msg->next->v);
+
+    if (arg == NULL || arg->next != NULL || arg->type != LK_INSTRTYPE_FUNC || !lk_record_is_code(LK_LFUNC(arg->v)))
+        return false;
+
+    lk_obj_t *owner;
+    lk_instr_t *look = copy_look(msg);
+    struct lk_slot *slot = find_variable(c->scope, look, &owner);
+
+    free(look);
+    return slot != NULL && LK_OBJ_ISDECLARED(lk_obj_get_value_from_slot(owner, slot));
+}
+
 // Something like x ? { ... } ! { ... }, where the parser made blocks of other values too
 static bool is_choice_site(lk_instr_t *msg) {
     if (msg->type != LK_INSTRTYPE_APPLYMSG || msg->opts != LK_INSTROHASMSGARGS || !is_name(msg->v, "?") ||
@@ -434,6 +460,16 @@ static bool needs_scope(struct comp *c, lk_instr_t *first) {
                     if (j->type != LK_INSTRTYPE_APPLYMSG && j->type != LK_INSTRTYPE_APPLY)
                         return true;
                 }
+            }
+
+            if (is_record_site(c, i)) {
+                for (lk_instr_t *j = LK_LFUNC(LK_INSTR(i->next->v)->v)->first; j != NULL; j = j->next->next) {
+                    if (needs_scope(c, LK_INSTR(j->next->v)->next))
+                        return true;
+                }
+
+                i = i->next;
+                break;
             }
 
             if (is_relay_site(c, i, start)) {
@@ -556,6 +592,47 @@ static bool comp_relay(struct comp *c, int ctx, lk_instr_t *msg, int start_op, i
         u->ops[ends[j]].target[0] = u->op_count;
 
     u->ops[relay].b = u->op_count;
+    c->h = h + 1;
+    return true;
+}
+
+// The values stay on the stack until there's a record for them
+static bool comp_record(struct comp *c, int ctx, lk_instr_t *msg) {
+    struct lk_unit *u = c->u;
+    int h = c->h, record = add_op(c, OP_RECORD, ctx, msg), count = 0;
+
+    u->has_records = true;
+
+    u->ops[record].look = copy_look(msg);
+    u->ops[record].maker = resize(NULL, sizeof(struct lk_maker));
+    *u->ops[record].maker = (struct lk_maker){0};
+    c->h++;
+
+    for (lk_instr_t *i = LK_LFUNC(LK_INSTR(msg->next->v)->v)->first; i != NULL; i = i->next->next, count++) {
+        int field = add_ctx(c, CTX_FIELD, ctx, msg, msg->next);
+
+        u->ctxs[field].read = i;
+        u->ctxs[field].block = count;
+
+        if (!comp_values(c, field, LK_INSTR(i->next->v)->next))
+            return false;
+
+        if (c->h != h + count + 2) {
+            comp_die(c, field, NULL);
+            return false;
+        }
+
+        int at = add_op(c, OP_GIVE, field, i);
+
+        u->ops[at].args = field;
+        u->ops[at].a = count;
+        u->ops[at].b = record;
+    }
+
+    int at = add_op(c, OP_MAKE, ctx, msg);
+
+    u->ops[at].a = count;
+    u->ops[at].b = record;
     c->h = h + 1;
     return true;
 }
@@ -771,6 +848,14 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
 
             if (is_choice_site(i) || is_relay_site(c, i, start)) {
                 if (!comp_relay(c, ctx, i, start_op, start_h))
+                    return false;
+
+                i = apply;
+                break;
+            }
+
+            if (find_reg(u, ctx, i->v, -1) < 0 && is_record_site(c, i)) {
+                if (!comp_record(c, ctx, i))
                     return false;
 
                 i = apply;
@@ -1061,7 +1146,14 @@ static lk_scope_t *make_ctx(lk_vm_t *vm, struct frame *f, lk_scope_t *root, int 
         *cur = mine->parent;
     }
 
-    lk_scope_t *p = make_ctx(vm, f, root, x->parent, x->type == CTX_BLOCK ? start - 2 : start, cur);
+    lk_scope_t *p = make_ctx(vm,
+                             f,
+                             root,
+                             x->parent,
+                             x->type == CTX_BLOCK   ? start - 2
+                             : x->type == CTX_FIELD ? start - x->block - 1
+                                                    : start,
+                             cur);
 
     if (x->type == CTX_BLOCK) {
         lk_scope_t *q = p->returnto;
@@ -1136,6 +1228,28 @@ static lk_scope_t *make_ctx(lk_vm_t *vm, struct frame *f, lk_scope_t *root, int 
     p->child = NULL;
     vm->currscope = p;
 
+    // The fields before it are in the record already
+    if (x->type == CTX_FIELD) {
+        lk_obj_t *type = OBJ(start[-x->block - 1]), *record = lk_obj_alloc(type), *owner;
+        lk_scope_t *call = lk_scope_new(vm);
+        struct lk_slot *at = lk_obj_find_slot(type, LK_OBJ(vm->str_at), false, &owner);
+
+        lk_scope_stack_push(call, make_func(p, LK_INSTR(x->apply->v)));
+        call->receiver = type;
+        call->func = lk_obj_get_value_from_slot(owner, at);
+        call->argc = 1;
+        call->is_bare = false;
+
+        lk_scope_t *value = lk_record_start_value(call, record, LK_INSTR(x->read->next->v)->next);
+        lk_instr_t *i = LK_LFUNC(LK_INSTR(x->apply->v)->v)->first;
+
+        for (int j = 0; j < x->block; j++, i = i->next->next)
+            lk_record_set(record, LK_INSTR(i->next->v)->v, box(vm, &start[j - x->block]));
+
+        push_vals(vm, value, start, end);
+        return value;
+    }
+
     lk_scope_t *a = start_args(vm, p, x->apply);
 
     if (x->type == CTX_RIGHT)
@@ -1209,6 +1323,7 @@ void lk_unit_free(struct lk_unit *u) {
     for (int i = 0; i < u->op_count; i++) {
         free(u->ops[i].look);
         free(u->ops[i].name);
+        lk_maker_free(u->ops[i].maker);
     }
 
     free(u->ops);
@@ -1221,6 +1336,9 @@ void lk_unit_free(struct lk_unit *u) {
 void lk_unit_mark(struct lk_unit *u, void (*mark)(lk_obj_t *)) {
     for (int i = 0; u != NULL && i < u->reg_count; i++)
         mark(u->regs[i].name);
+
+    for (int i = 0; u != NULL && i < u->op_count; i++)
+        lk_maker_mark(u->ops[i].maker, mark);
 }
 
 // Makes the scopes that everything would have had by now, and returns the one that goes on
@@ -2065,6 +2183,18 @@ static inline struct op *get_char(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val
 
 // Finds the call that return ends from inside of a block that was given to others, such as each. Returns NULL if it's
 // not one of these, or if the result doesn't fit
+// A return can't leave the value of a field
+static bool is_in_field(struct frame *f, struct op *o) {
+    if (f->unit->has_records) {
+        for (int i = o->ctx; i >= 0; i = f->unit->ctxs[i].parent) {
+            if (f->unit->ctxs[i].type == CTX_FIELD)
+                return true;
+        }
+    }
+
+    return false;
+}
+
 static struct frame *find_home_frame(lk_vm_t *vm, struct frame *frames, struct frame *f, val_t *v) {
     lk_scope_t *at = f->scope != NULL ? f->scope : f->code->scope;
 
@@ -2076,6 +2206,10 @@ static struct frame *find_home_frame(lk_vm_t *vm, struct frame *frames, struct f
         return NULL;
 
     for (struct frame *i = f - 1; i >= frames; i--) {
+        // Where the call is that this one waits for
+        if (is_in_field(i, i->pc))
+            return NULL;
+
         if (i->scope != at)
             continue;
 
@@ -2731,6 +2865,55 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             slot = find_slot(vm, o, recv, &owner);
             goto call_slot;
 
+        case OP_RECORD:
+            slot = find_near(o, o->look, f->cur);
+            owner = LK_OBJ(f->cur);
+
+            if (slot == NULL)
+                slot = find_far(o, o->look, f->cur, &owner);
+
+            if (slot == NULL || vm->has_calls)
+                LEAVE(STATE_BEFORE);
+
+            slotv = lk_obj_get_value_from_slot(owner, slot);
+
+            if ((o->maker->type != slotv || o->maker->version != vm->lookup_version) &&
+                !lk_maker_update(o->maker, slotv, LK_LFUNC(LK_INSTR(o->msg->next->v)->v)))
+                LEAVE(STATE_BEFORE);
+
+            *sp++ = (val_t)slotv;
+            NEXT;
+
+        case OP_GIVE: {
+            struct lk_maker *maker = f->unit->ops[o->b].maker;
+
+            // Something in the value can have changed it
+            if (maker->type != OBJ(sp[-o->a - 2]) || maker->version != vm->lookup_version || vm->has_calls)
+                LEAVE(STATE_SENDING);
+
+            lk_obj_t *check = maker->slots->items[o->a].check;
+
+            if (check != vm->t_obj && !is_direct_match(vm, sp[-1], check) && !lk_check_fits(box(vm, &sp[-1]), check))
+                LEAVE(STATE_SENDING);
+
+            NEXT;
+        }
+
+        case OP_MAKE: {
+            struct lk_maker *maker = f->unit->ops[o->b].maker;
+            lk_obj_t *record = lk_maker_make(maker);
+
+            sp -= o->a;
+
+            for (int i = 0; i < o->a; i++)
+                record->o.slots->items[i].value.lkobj = to_slot(record, sp[i]);
+
+            lk_maker_finish(maker, record);
+            sp[-1] = (val_t)record;
+            COLLECT;
+            NEXT;
+        }
+
         case OP_CALLNAME:
             argc = o->is_open ? (int)(sp - (f->base + f->unit->reg_count + f->unit->ctxs[o->args].height)) : o->a;
             recv = NULL;
@@ -3018,7 +3201,8 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         case OP_RETURN:
             slot = find_variable(f->cur, o->look, &owner);
 
-            if (slot == NULL || !lk_scope_is_return(lk_obj_get_value_from_slot(owner, slot)) || f->func == NULL)
+            if (slot == NULL || !lk_scope_is_return(lk_obj_get_value_from_slot(owner, slot)) || f->func == NULL ||
+                is_in_field(f, o))
                 LEAVE(STATE_SENDING);
 
             if (!CHKOPT(LK_FUNC(f->func)->cf.opts, LK_FUNCOASSIGNED)) {

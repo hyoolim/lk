@@ -3,6 +3,7 @@
 // ext map - types
 static LK_OBJ_DEFMARKFUNC(mark_instr) {
     lk_unit_mark(LK_INSTR(self)->unit, mark);
+    lk_unit_mark(LK_INSTR(self)->unit_real, mark);
     mark(LK_OBJ(LK_INSTR(self)->prev));
     mark(LK_OBJ(LK_INSTR(self)->next));
     mark(LK_OBJ(LK_INSTR(self)->rsrc));

@@ -55,6 +55,25 @@ void lk_record_lib_init(lk_vm_t *vm);
 // new
 lk_obj_t *lk_record_new_from_map(lk_obj_t *type, lk_map_t *values, lk_scope_t *local, lk_str_t *place);
 
+// What the steps for something like Point { x = 1; y = 2 } know about the type, see OP_RECORD in exec.h
+struct lk_maker {
+    lk_obj_t *type;  // NULL if it can't be made this way
+    lk_obj_t *other; // The type that it was tried for, which can be gone
+    unsigned int version;
+    lk_slots_t *slots; // The checks, and values that are the same for all
+    int given;         // How many come first, from the code. The others have a default
+    bool has_parts;    // If lists and maps have to remember what's in them
+};
+bool lk_maker_update(struct lk_maker *self, lk_obj_t *type, lk_lfunc_t *block);
+void lk_maker_free(struct lk_maker *self);
+void lk_maker_mark(struct lk_maker *self, void (*mark)(lk_obj_t *));
+lk_obj_t *lk_maker_make(struct lk_maker *self);
+void lk_maker_finish(struct lk_maker *self, lk_obj_t *record);
+bool lk_record_is_code(lk_lfunc_t *block);
+lk_scope_t *lk_record_start_value(lk_scope_t *local, lk_obj_t *record, lk_instr_t *first);
+void lk_record_set(lk_obj_t *self, lk_obj_t *name, lk_obj_t *v);
+lk_obj_t *lk_record_end_value(lk_scope_t *local, lk_instr_t *first, lk_obj_t *v);
+
 // update
 void lk_record_keep(lk_obj_t *self, lk_obj_t *check, lk_str_t *name, lk_obj_t *v);
 void lk_record_close(lk_obj_t *type);

@@ -117,13 +117,27 @@ void lk_layout_free_all(lk_vm_t *vm) {
     free_layout(vm->no_layout);
 }
 
-lk_slots_t *lk_slots_alloc(lk_vm_t *vm) {
-    lk_slots_t *self = mem_alloc(sizeof(lk_slots_t));
+static lk_slots_t *alloc_with(lk_layout_t *layout, int capacity) {
+    lk_slots_t *self = mem_alloc(sizeof(lk_slots_t) + sizeof(struct lk_slot) * (size_t)capacity);
 
-    self->layout = vm->no_layout;
+    self->layout = layout;
     self->items = self->first_items;
-    self->capacity = sizeof(self->first_items) / sizeof(self->first_items[0]);
+    self->capacity = capacity;
     self->refc = 1;
+    return self;
+}
+
+lk_slots_t *lk_slots_alloc(lk_vm_t *vm) {
+    return alloc_with(vm->no_layout, 4);
+}
+
+// With the same names and values, and no room for more. The layout has to be one that's shared
+lk_slots_t *lk_slots_alloc_from(lk_slots_t *from) {
+    assert(!from->layout->is_own);
+
+    lk_slots_t *self = alloc_with(from->layout, from->layout->count);
+
+    memcpy(self->items, from->items, sizeof(struct lk_slot) * (size_t)from->layout->count);
     return self;
 }
 
@@ -233,14 +247,19 @@ struct lk_slot *lk_slots_set(lk_slots_t *self, lk_vm_t *vm, lk_obj_t *name) {
 
 // What's in one is in the other from here on. Whether they're frozen or watched stays
 void lk_slots_swap(lk_slots_t *self, lk_slots_t *other) {
+    // Those that are right here would have to be copied
+    if (self->items == self->first_items)
+        set_capacity(self, self->capacity);
+
+    if (other->items == other->first_items)
+        set_capacity(other, other->capacity);
+
     lk_slots_t old = *self;
 
     self->layout = other->layout;
     self->capacity = other->capacity;
-    self->items = other->items == other->first_items ? self->first_items : other->items;
-    memcpy(self->first_items, other->first_items, sizeof(self->first_items));
+    self->items = other->items;
     other->layout = old.layout;
     other->capacity = old.capacity;
-    other->items = old.items == self->first_items ? other->first_items : old.items;
-    memcpy(other->first_items, old.first_items, sizeof(other->first_items));
+    other->items = old.items;
 }

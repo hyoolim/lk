@@ -1377,13 +1377,24 @@ static void check_value(lk_obj_t *type, struct lk_field *field, lk_obj_t *v, lk_
         raise_at(at, instr, lk_check_explain(LK_VM(type), field->name, " of ", get_name(type), field->check, v));
 }
 
-static void fill(lk_obj_t *self, lk_obj_t *type, lk_lfunc_t *block, lk_scope_t *local) {
+// Checks and sets the value of one field
+static void
+fill_one(lk_obj_t *self, lk_obj_t *type, struct lk_field *field, lk_obj_t *v, lk_scope_t *at, lk_instr_t *i) {
+    if (find_started(field, v) == NULL)
+        check_value(type, field, v, at, i);
+
+    set_field(self, field, v);
+}
+
+// Starts at the code for a field, which already has a value if there's one
+static void
+fill(lk_obj_t *self, lk_obj_t *type, lk_lfunc_t *block, lk_instr_t *start, lk_obj_t *value, lk_scope_t *local) {
     lk_scope_t *at = local->caller;
 
     if (block->cf.sigdef != NULL)
         lk_vm_raise_cstr(VM, "Fields are given by name, such as x = 1");
 
-    for (lk_instr_t *i = block->first; i != NULL; i = i->next->next) {
+    for (lk_instr_t *i = start; i != NULL; i = i->next->next) {
         if (i->type != LK_INSTRTYPE_SCOPEMSG || vec_str_cmp_cstr(VEC(i->v), "=") != 0 || i->next == NULL ||
             i->next->type != LK_INSTRTYPE_APPLY || LK_INSTR(i->next->v)->next == NULL)
             raise_at(at, i, lk_str_new_from_cstr(VM, "Fields are given by name, such as x = 1"));
@@ -1399,12 +1410,9 @@ static void fill(lk_obj_t *self, lk_obj_t *type, lk_lfunc_t *block, lk_scope_t *
                 lk_vm_raise_cstr(VM, "%s is given twice", LK_STRING(name->v));
         }
 
-        lk_obj_t *v = get_value(block, name->next);
+        lk_obj_t *v = i == start && value != NULL ? value : get_value(block, name->next);
 
-        if (find_started(field, v) == NULL)
-            check_value(type, field, v, at, i);
-
-        set_field(self, field, v);
+        fill_one(self, type, field, v, at, i);
     }
 
     // All of them have started by now
@@ -1622,9 +1630,262 @@ static void at_record(lk_obj_t *self, lk_scope_t *local) {
     lk_lfunc_t *block = lk_func_check_link(ARG(0));
     lk_obj_t *result = new_record(self, local);
 
-    fill(result, self, block, local);
+    fill(result, self, block, block->first, NULL, local);
     finish(result, self, local, NULL);
     RETURN(result);
+}
+
+// Making them in steps, see OP_RECORD in exec.h
+static bool is_literal(lk_instr_t *first) {
+    return first->next == NULL &&
+           (first->type == LK_INSTRTYPE_NUMBER || first->type == LK_INSTRTYPE_STRING ||
+            first->type == LK_INSTRTYPE_CHAR || (first->type == LK_INSTRTYPE_LIST && first->v == NULL));
+}
+
+// The value of code that is_literal
+// True or False, or NULL if it's something else
+static lk_obj_t *get_answer(lk_lfunc_t *block, lk_instr_t *first) {
+    lk_vm_t *vm = LK_VM(first);
+    lk_obj_t *owner;
+
+    if (first->next != NULL || first->type != LK_INSTRTYPE_SCOPEMSG || first->opts != 0)
+        return NULL;
+
+    struct lk_slot *slot = lk_obj_find_slot(LK_OBJ(block->scope), first->v, true, &owner);
+    lk_obj_t *value = slot != NULL ? lk_obj_get_value_from_slot(owner, slot) : NULL;
+
+    return value == vm->t_true || value == vm->t_false ? value : NULL;
+}
+
+static lk_obj_t *make_literal(lk_instr_t *first) {
+    return first->type == LK_INSTRTYPE_LIST ? LK_OBJ(lk_list_new(LK_VM(first))) : lk_obj_clone(first->v);
+}
+
+// Names that ask for the call that they're in, which isn't there in steps
+static bool asks_for_call(lk_instr_t *first) {
+    static const char *names[] = {
+        "return", "leave", "redo", "retry", "rescue", "include", "SCOPE", ":", ":=", "=", NULL};
+
+    for (lk_instr_t *i = first; i != NULL; i = i->next) {
+        if (i->type == LK_INSTRTYPE_MORE || i->opts & LK_INSTROSTART)
+            return true;
+
+        if ((i->type == LK_INSTRTYPE_APPLY || i->type == LK_INSTRTYPE_LIST) && asks_for_call(LK_INSTR(i->v)))
+            return true;
+
+        if (i->type != LK_INSTRTYPE_SCOPEMSG)
+            continue;
+
+        for (int j = 0; names[j] != NULL; j++) {
+            if (vec_str_cmp_cstr(VEC(i->v), names[j]) == 0)
+                return true;
+        }
+    }
+
+    return false;
+}
+
+// Whether it only has something like x = 1; y = 2
+bool lk_record_is_code(lk_lfunc_t *block) {
+    if (block->cf.sigdef != NULL || block->cf.resultdef != NULL || block->first == NULL)
+        return false;
+
+    for (lk_instr_t *i = block->first; i != NULL; i = i->next->next) {
+        if (i->type != LK_INSTRTYPE_SCOPEMSG || i->opts != LK_INSTROHASMSGARGS ||
+            vec_str_cmp_cstr(VEC(i->v), "=") != 0 || i->next == NULL || i->next->type != LK_INSTRTYPE_APPLY ||
+            CHKOPT(i->next->opts, LK_INSTROHASWORDS) || (i->next->next != NULL && !CHKOPT(i->next->opts, LK_INSTROEND)))
+            return false;
+
+        lk_instr_t *name = LK_INSTR(i->next->v);
+
+        if (name == NULL || name->type != LK_INSTRTYPE_STRING || name->next == NULL || asks_for_call(name->next))
+            return false;
+
+        for (lk_instr_t *j = block->first; j != i; j = j->next->next) {
+            if (VEC_EQ(VEC(LK_INSTR(j->next->v)->v), VEC(name->v)))
+                return false;
+        }
+    }
+
+    return true;
+}
+
+// If finding out whether something fits runs no code in Madi
+static bool is_plain_check(lk_obj_t *check) {
+    if (check == NULL)
+        return false;
+
+    if (!LK_OBJ_ISLIMIT(check))
+        return true;
+
+    lk_limit_t *limit = LIMIT(check);
+
+    if (limit->condition != NULL)
+        return false;
+
+    if (limit->values != NULL)
+        VEC_EACH_PTR(VEC(limit->values), i, v, if (!is_plain_check(v)) return false);
+
+    return (limit->base == NULL || is_plain_check(limit->base)) &&
+           (limit->holder == NULL || is_plain_check(limit->holder)) &&
+           (limit->item == NULL || is_plain_check(limit->item));
+}
+
+void lk_maker_free(struct lk_maker *self) {
+    if (self == NULL)
+        return;
+
+    if (self->slots != NULL)
+        lk_slots_free(self->slots);
+
+    free(self);
+}
+
+void lk_maker_mark(struct lk_maker *self, void (*mark)(lk_obj_t *)) {
+    if (self != NULL)
+        mark(self->type);
+}
+
+// Returns false if making one could need anything but the values, such as a rule. The usual way does those
+bool lk_maker_update(struct lk_maker *self, lk_obj_t *type, lk_lfunc_t *block) {
+    lk_vm_t *vm = LK_VM(type);
+    struct lk_shape *shape = LK_OBJ_ISDECLARED(type) ? SHAPE(type) : NULL;
+    lk_obj_t *owner;
+
+    // It couldn't be made for this one the last time either
+    if (self->other == type && self->type == NULL && self->version == vm->lookup_version)
+        return false;
+
+    if (shape == NULL || !shape->is_closed || shape->rule_count > 0 || vm->has_loose_types ||
+        !CHKOPT(LK_FUNC(block)->cf.opts, LK_FUNCOCHECKED))
+        return false;
+
+    struct lk_slot *at = lk_obj_find_slot(type, LK_OBJ(vm->str_at), false, &owner);
+    lk_obj_t *func = at != NULL ? lk_obj_get_value_from_slot(owner, at) : NULL;
+
+    if (func == NULL || !LK_OBJ_ISCFUNC(func) || LK_CFUNC(func)->cfunc.lk != at_record)
+        return false;
+
+    if (self->slots != NULL)
+        lk_slots_free(self->slots);
+
+    self->type = NULL;
+    self->other = type;
+    self->version = vm->lookup_version;
+    self->slots = lk_slots_alloc(vm);
+    self->given = 0;
+    self->has_parts = false;
+
+    // Types that weren't looked up yet will be, so then it's worth trying again
+    for (int i = 0; i < shape->field_count; i++) {
+        if (shape->fields[i].check == NULL) {
+            self->other = NULL;
+            return false;
+        }
+    }
+
+    for (lk_instr_t *i = block->first; i != NULL; i = i->next->next, self->given++) {
+        struct lk_field *field = get_field(type, LK_INSTR(i->next->v)->v);
+
+        if (field == NULL || !is_plain_check(field->check))
+            return false;
+
+        *lk_slots_set(self->slots, vm, LK_OBJ(field->name)) =
+            (struct lk_slot){.typeandoption = LK_SLOTTYPE_LKOBJ, .check = field->check};
+        self->has_parts |= lk_check_has_part(field->check);
+    }
+
+    for (int i = 0; i < shape->field_count; i++) {
+        struct lk_field *field = &shape->fields[i];
+
+        if (lk_slots_get(self->slots, LK_OBJ(field->name), lk_obj_hash_code(LK_OBJ(field->name))) != NULL)
+            continue;
+
+        lk_obj_t *answer = field->first != NULL ? get_answer(shape->block, field->first) : NULL, *first = answer;
+
+        if (field->first != NULL && first == NULL)
+            first = is_literal(field->first) ? make_literal(field->first) : NULL;
+
+        if (field->first != NULL ? first == NULL || !is_plain_check(field->check) || !lk_check_fits(first, field->check)
+                                 : !field->is_optional)
+            return false;
+
+        *lk_slots_set(self->slots, vm, LK_OBJ(field->name)) =
+            (struct lk_slot){.typeandoption = LK_SLOTTYPE_LKOBJ,
+                             .check = field->check,
+                             // What to make it from, or a value that's never copied
+                             .value.lkobj = answer != NULL         ? answer
+                                            : field->first != NULL ? LK_OBJ(field->first)
+                                                                   : vm->t_nil};
+    }
+
+    if (self->slots->layout->is_own)
+        return false;
+
+    lk_obj_watch_all(type);
+    self->type = type;
+    self->version = vm->lookup_version;
+    return true;
+}
+
+// The code still has to put in the values that it gives
+lk_obj_t *lk_maker_make(struct lk_maker *self) {
+    lk_obj_t *result = lk_obj_alloc_with(self->type, lk_slots_alloc_from(self->slots));
+    lk_vm_t *vm = LK_VM(result);
+
+    for (int i = self->given; i < self->slots->layout->count; i++) {
+        struct lk_slot *slot = &result->o.slots->items[i];
+
+        if (slot->value.lkobj != vm->t_nil && slot->value.lkobj != vm->t_true && slot->value.lkobj != vm->t_false)
+            slot->value.lkobj = lk_obj_add_ref(result, make_literal(LK_INSTR(slot->value.lkobj)));
+    }
+
+    return result;
+}
+
+void lk_maker_finish(struct lk_maker *self, lk_obj_t *record) {
+    if (self->has_parts)
+        keep_fields(record, self->type);
+}
+
+// Same as what at_record does, for steps that stop in the middle of a value. The function in local has the code
+lk_scope_t *lk_record_start_value(lk_scope_t *local, lk_obj_t *record, lk_instr_t *first) {
+    lk_vm_t *vm = LK_VM(local);
+    lk_scope_t *scope = LK_LFUNC(LK_OBJ(VEC_ATPTR(&local->stack, 0)))->scope, *frame;
+
+    lk_scope_stack_push(local, record);
+    vm->currscope = local;
+    frame = lk_scope_new(vm);
+    frame->first = first;
+    frame->next = NULL;
+    frame->type = LK_SCOPETYPE_FIELD;
+    frame->scope = scope;
+    frame->self = scope->self;
+    frame->receiver = scope->receiver;
+    frame->parent = scope;
+    frame->world = scope->world;
+    lk_scope_stay_in(frame, scope);
+    return frame;
+}
+
+void lk_record_set(lk_obj_t *self, lk_obj_t *name, lk_obj_t *v) {
+    set_field(self, get_field(lk_obj_parent(self), name), v);
+}
+
+// Goes on after the value, and returns the record
+lk_obj_t *lk_record_end_value(lk_scope_t *local, lk_instr_t *first, lk_obj_t *v) {
+    lk_lfunc_t *block = LK_LFUNC(LK_OBJ(VEC_ATPTR(&local->stack, 0)));
+    lk_obj_t *result = VEC_ATPTR(&local->stack, 1), *type = lk_obj_parent(result);
+    lk_instr_t *i = block->first;
+
+    while (LK_INSTR(i->next->v)->next != first)
+        i = i->next->next;
+
+    lk_scope_stack_push(local, v);
+    lk_scope_stack_push(local, result);
+    fill(result, type, block, i, v, local);
+    finish(result, type, local, NULL);
+    return result;
 }
 
 static void alloc_record_(lk_obj_t *self, lk_scope_t *local) {
@@ -1669,7 +1930,7 @@ static void with_record_f(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_t *result = lk_obj_clone(self);
 
     lk_scope_stack_push(local, result);
-    fill(result, lk_obj_parent(self), block, local);
+    fill(result, lk_obj_parent(self), block, block->first, NULL, local);
 
     // Only now, since changing one field after the other could break them halfway
     lk_record_check_rules(result, NULL, NULL, NULL);

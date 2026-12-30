@@ -278,6 +278,9 @@ check 'check other words' 1 check tea.madi
 check 'check with words' 0 check --words words.madi tea.madi
 echo 'serve := { name | name }' >serve.madi
 check 'check with a file' 0 check --with serve.madi tea.madi
+
+# This also finds a wrong name between its parts
+check 'check the checker' 0 check "$lib/Check.madi"
 check 'check a missing file' 1 check missing.madi
 has 'Cannot find missing.madi' err
 check 'check nothing' 1 check

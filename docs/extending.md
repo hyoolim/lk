@@ -14,6 +14,7 @@
 | `src/ext/` | Parts that are only loaded when they're used. For now that's `web.c`, which needs libcurl |
 | `src/rt/` | Parts that know nothing about Madi: hash tables, arrays, numbers, character sets and memory |
 | `stdlib/` | The part of the library that's written in Madi. `Init.madi` is loaded first |
+| `stdlib/check/` | The parts of `Check.madi`, which says what each one does |
 | `stdlib/commands/` | The programs behind `madi check`, `madi record` and `madi replay` |
 | `playground/` | See [Playground](playground.md) |
 | `examples/` | Programs that can be recorded, each with a recording |
@@ -33,7 +34,7 @@ The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format`
 6. **`task.c`** decides who goes on when a call that was started with [`~`](language.md#doing-more-than-one-thing-at-once) waits, or when one is done. A C function waits by setting `vm->wait_on`, as `sleep` does.
 7. **`gc.c`** frees what nothing refers to anymore. It marks everything that is still in use in one go, and the program waits until it's done.
 
-`Check.madi` has `madi check`. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
+`Check.madi` has `madi check`, and `stdlib/check/` has its parts. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
 
 Code that runs more than once is turned into compact steps, which are much faster. `steps.h` makes them and `exec.h` runs them. They only do what's common and simple, and leave everything else to `vm.c`. `if`, `while` and the others are functions in `Init.madi`.
 

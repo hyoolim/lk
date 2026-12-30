@@ -31,6 +31,7 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -I"$root/include" -I"$root/src" 
     --embed-file "$root/stdlib/CodeChange.madi@/stdlib/CodeChange.madi" \
     --embed-file "$root/stdlib/OldCode.madi@/stdlib/OldCode.madi" \
     --embed-file "$root/stdlib/Check.madi@/stdlib/Check.madi" \
+    --embed-file "$root/stdlib/check@/stdlib/check" \
     --embed-file "$root/stdlib/CSS.madi@/stdlib/CSS.madi" \
     --embed-file "$root/stdlib/css-from-mdn.madi@/stdlib/css-from-mdn.madi" \
     --embed-file "$here/warnings.madi@/playground/warnings.madi" \

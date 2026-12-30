@@ -1,0 +1,796 @@
+# Whether a call fits one of the cases, what's wrong in a function for the
+# arguments that it gets, and what happens to a block. It's a part of
+# Check.madi.
+
+check_call := { c, place |
+    args := c.args
+    if(args.nil?) { args = [] }
+    if(args.any? { v | spread?(v) }) { return(Nil) }
+    cases := []
+
+    # Without one that fits, the search goes on outwards
+    at := place
+    while(!at.nil?) {
+        f := find(at, c.name)
+        if(!f.sure?) { return(Nil) }
+        if(f.kind == 'def') {
+            d := f.def
+            if(d.dirty? || (d.type.nil?.not?) || (d.values.size == 0 && (d.live.nil?))) { return(Nil) }
+            if(d.cases.nil?) {
+                d.cases = d.values.map { v |
+                    if(v.at(0).kind == 'function') { case_of(v.at(0), c.name) } else { return(Nil) }
+                }
+                if(!d.live.nil?) {
+                    if(!d.live.at(0).is?(Function)) { return(Nil) }
+                    given := []
+                    add_live_cases(d.live.at(0), given)
+                    given.each { k | k.usage = usage_of(c.name, k) }
+                    d.cases = given ++ d.cases
+                }
+            }
+            cases = cases ++ d.cases
+            at = f.place.parent
+        } else {
+            if(f.kind == 'live') {
+                found := live_cases_of_name(c.name)
+                if(found.nil?) { return(Nil) }
+                cases = cases ++ found
+            } else if(f.kind != 'none') {
+                return(Nil)
+            }
+            at = Nil
+        }
+    }
+    check_cases(c.name, cases, args, place, c.line)
+}
+case_of := { code, name |
+    takes := code.takes
+    open? := takes.size > 0 ? { takes.last.rest? } ! False
+    count := open? ? { takes.size - 1 } ! { takes.size }
+    checks := takes.limit(count).map { p | if(!(p.type.nil? && (p.parts.nil?))) { [p, code.place.parent] } }
+    usage := name ++ (takes.size == 0 ? '' ! { '(' ++ show_params(takes) ++ ')' })
+    made := Case.new(count, open? ? Nil ! count, checks, usage, takes.limit(count).map { p | p.name })
+    made.code = code
+    if(made.max == 0) { made.gives = code.gives.nil? ? { result_of_body(code) } ! { declared_result(code) } }
+    made
+}
+live_case := { f |
+    max := f.maximum_argument_size
+    made := Case.new(f.minimum_argument_size, max > 1000 ? Nil ! max, f.signature.map { s | [s.check] }, Nil, f.signature.map { s | s.name })
+    made.gives = result_of_live(f, 0)
+    made
+}
+usage_of := { name, k |
+    names := k.names.map { n | n ++ (k.max.nil? && (n == k.names.last) ? '...' ! '') }
+    name ++ (names.size == 0 ? '' ! { '(' ++ names.join(', ') ++ ')' })
+}
+add_live_cases := { value, cases |
+    value.is?(GenericFunction) ? { value.functions.each { f | cases.push!(live_case(f)) } } ! { cases.push!(live_case(value)) }
+}
+live_cases_of_name := { name |
+    cases := []
+    v := live_value(name)
+    if(v.at(0).nil? || (v.at(0).is?(Function).not?)) { return(Nil) }
+    if(slots_of(Scope).has?(name)) { return(Nil) }
+    add_live_cases(v.at(0), cases)
+    cases
+}
+
+# Whether a call fits none of the cases, whatever the values are
+check_cases := { name, cases, args, place, line |
+    if(cases.size == 0) { return(Nil) }
+    if(check_words!(name, cases, args, line) || (for_item?(name, cases, args))) { return(Nil) }
+    fits_count? := { k | fits_words?(k, args) && (k.min <= args.size) && (k.max.nil? ? True ! { args.size <= k.max }) }
+    right_size := cases.keep { k | fits_count?(k) }
+    usages := cases.map { k | k.usage } .reject { u | u.nil? }
+    hint := usages.size == 0 || (usages.size > 4) ? '' ! { '. It looks like ' ++ join_all(usages, 'or') }
+    if(right_size.size == 0) {
+        report(line, 'No case of ' ++ name ++ ' takes ' ++ (args.size == 0 ? 'nothing' ! { plural(args.size, 'argument') }) ++ hint)
+        return(Nil)
+    }
+    problems := right_size.map { k | problem_with(k, name, args, place) }
+    if(problems.any? { p | p.nil? }) {
+        if(problems.count { p | p.nil? } == 1) { follow_call(name, right_size.at(problems.position(Nil)), args, place, line) }
+        check_nil_args(name, right_size, args, place, line)
+        if(program.caught.nil?) { check_choices(name, right_size, args, place, line) }
+        return(Nil)
+    }
+    report(line, if(problems.size == 1 && (cases.size == 1)) {
+        problems.at(0)
+    } else {
+        'No case of ' ++ name ++ ' takes ' ++ join_all(args.map { v | t := type_of(v, place); t.nil? ? 'this' ! { describe(v, t) } }, 'and') ++ hint
+    })
+}
+
+# A call says what the arguments of a function without types are. So
+# this goes through what surely runs in there, in the order it does,
+# and stops where it may have ended. What's wrong is reported for the
+# call, since others can be fine
+follow_call := { name, k, args, place, line |
+    code := k.code
+    if(code.nil? || program.depth > 4 || program.round == 1) { return(Nil) }
+    if(code.busy? || code.place.shared? || code.place.open?) { return(Nil) }
+    given := given_in(code, args, place)
+    if(!given.any? { g | type_of_param(g.at(0)).nil? }) { return(Nil) }
+    key := key_of(code, given)
+    if(!code.calls.has?(key)) {
+        code.calls.set!(key, Nil)
+        before := [program.caught, program.file, program.ended?, program.checked]
+        program.checked = []
+        program.caught = []
+        program.ended? = False
+        program.file = code.place.file
+        code.busy? = True
+        with_given(code, given) { follow_all(code.body, code.place) }
+        code.busy? = False
+        problem := program.caught.first
+        program.caught = before.at(0)
+        program.file = before.at(1)
+        program.ended? = before.at(2)
+        program.checked = before.at(3)
+        code.calls.set!(key, problem)
+    }
+    problem := code.calls.at(key)
+    if(problem.nil?) { return(Nil) }
+    with := join_all(args.map { v | t := type_of(v, place); t.nil? ? 'this' ! { v.kind == 'function' ? 'a function' ! { describe(v, t) } } }, 'and')
+    where := 'line ' ++ problem.at(1).toString ++ (problem.at(0) == program.file ? '' ! { ' of ' ++ last_part(problem.at(0)) })
+    breaks := problem.at(2).has?(' can be') ? ' can break with ' ! ' breaks with '
+    text := name ++ breaks ++ with ++ '. On ' ++ where ++ ', ' ++ problem.at(2)
+    found := [program.file, line, text, problem.at(3)]
+    if(program.caught.nil?) { program.from_calls.push!(found) } else if(program.caught.size == 0) { program.caught.push!(found) }
+}
+type_of_param := { d |
+    type := d.type.nil? ? Nil ! { type_of(d.type, d.place.parent) }
+    type.nil? ? Nil ! { instance_of(type) }
+}
+
+# These do nothing once the code may have ended, or something is wrong
+follow_all := { list, place | list.each { c | follow(c, place) } }
+follow := { c, place |
+    if(program.ended? || program.caught.size > 0) { return(Nil) }
+    kind := c.kind
+    if(has(plain_kinds, kind) || kind == 'get') { return(Nil) }
+    if(kind == 'function') { forget_changed(c, place); return(Nil) }
+    if(kind == 'list') { follow_all(c.args, place); return(Nil) }
+    if(kind == 'bare') { follow_bare(c, place); return(Nil) }
+    if(kind == 'dot') { follow_dot(c, place); return(Nil) }
+    if(kind != 'self') { program.ended? = True; return(Nil) }
+    follow_args(c, place)
+    if(ends_slot?(c.name, c.args)) { program.ended? = True }
+}
+
+# A block may run or not, and at any time
+pass_over := { c, place |
+    forget_changed(c, place)
+    program.checked = program.checked ++ texts_in([c])
+    if(ends?(c, place)) { program.ended? = True }
+}
+follow_args := { c, place |
+    (c.args ||| []).each { v | v.kind == 'function' ? { pass_over(v, place) } ! { follow(v, place) } }
+}
+follow_side := { c, place |
+    if(c.kind != 'function') { follow(c, place) } else if(c.takes.size == 0) { follow_all(c.body, c.place) } else { program.ended? = True }
+}
+
+# The sides of a condition, where the answer is Nil if it isn't known
+follow_sides := { on, answer, sides, place |
+    if(answer.nil?) {
+        program.checked = program.checked ++ texts_in([on])
+        sides.each { s | pass_over(s, place) }
+        return(Nil)
+    }
+    at := answer ? 0 ! 1
+    if(at < sides.size) { follow_side(sides.at(at), place) }
+}
+follow_bare := { c, place |
+    name := c.name
+    args := c.args ||| []
+    if(name == ':' && args.size == 2) { return(Nil) }
+    if((name == ':=' || name == '=' || name == ':') && args.size > 1) { follow_set(c, place); return(Nil) }
+    f := find(place, name)
+    live? := f.kind == 'live'
+    if(!f.sure? || !(live? || f.kind == 'def')) { program.ended? = True; return(Nil) }
+    if(live?) {
+        if(name == 'return' || name == 'raise') { follow_args(c, place) }
+        if(has(enders, name) || name == 'include' || name == 'require') { program.ended? = True; return(Nil) }
+        if(name == 'type' || name == 'action') { return(Nil) }
+        if(name == 'if' && args.size > 1) {
+            follow(args.at(0), place)
+            follow_sides(args.at(0), answer_of(args.at(0), place), args.offset(1), place)
+            return(Nil)
+        }
+        if(name == 'once' && args.size == 1) { follow_side(args.at(0), place); return(Nil) }
+    }
+    if(args.size == 1) {
+        if(args.at(0).kind == 'function') {
+            type := type_of(Callee.new(c), place)
+            if(!type.nil?) { if(type.kind == 'type') { follow_fields(type.of, args.at(0)); return(Nil) } }
+        }
+    }
+    follow_args(c, place)
+    if(program.ended? || program.caught.size > 0) { return(Nil) }
+    check_call(c, place)
+    if(ends_name?(c, place)) { program.ended? = True }
+}
+
+# x := 5, x : Number = 5 and x = 5
+follow_set := { c, place |
+    args := c.args
+    follow(args.last, place)
+    if(program.ended? || program.caught.size > 0) { return(Nil) }
+    if(args.size == 3) { check_value(args.last, args.at(1), place, args.at(0).value, c.line) }
+    if(c.name != '=') { return(Nil) }
+    f := find(place, args.at(0).value)
+    if(f.kind != 'def') { program.ended? = True; return(Nil) }
+    d := f.def
+    if(f.sure? && !d.type.nil?) { check_value(args.last, d.type, d.param? ? { d.place.parent } ! { d.place }, d.name, c.line) }
+    forget(d)
+}
+follow_fields := { shape, block |
+    block.body.each { s |
+        field := if(s.kind == 'bare' && s.name == '=' && count_of(s.args) == 2) { shape.fields.at(s.args.at(0).value) }
+        if(field.nil?) { program.ended? = True; return(Nil) }
+        follow(s.args.at(1), block.place)
+        if(program.ended? || program.caught.size > 0) { return(Nil) }
+        problem := misfit_or_nil(s.args.at(1), block.place, field.type, shape.place, field.maybe?)
+        if(!problem.nil?) { report(s.line, field.name ++ ' of ' ++ name_of(shape) ++ ' must be ' ++ problem) }
+    }
+}
+follow_dot := { c, place |
+    name := c.name
+    args := c.args ||| []
+
+    # Another case for a function, which doesn't call it
+    if(name == '+=' && args.any? { v | v.kind == 'function' || v.kind == 'get' }) { return(Nil) }
+    follow(c.on, place)
+    if(program.ended? || program.caught.size > 0) { return(Nil) }
+    on := type_of(c.on, place)
+    if(!program.slots.has?(name) && args.size > 0) {
+        if(name == '?') {
+            check_condition(c, on, place)
+            if(program.caught.size == 0) { follow_sides(c.on, answer_of(c.on, place), args, place) }
+            return(Nil)
+        }
+
+        # The other side only runs if it's needed
+        if(name == '&&' || name == '||') {
+            check_side(c, c.on, on, 'before ', place)
+            if(program.caught.size > 0) { return(Nil) }
+            answer := answer_of(c.on, place)
+            needed := answer.nil? ? Nil ! { answer == (name == '&&') }
+            follow_sides(c.on, needed, args, place)
+            if(needed == True && !program.ended? && program.caught.size == 0) {
+                check_side(c, args.at(0), type_of(args.at(0), place), 'after ', place)
+            }
+            return(Nil)
+        }
+        if(name == '|||') {
+            follow_sides(c.on, on.nil? ? Nil ! { on.kind == 'a' && on.of.nil? }, args, place)
+            return(Nil)
+        }
+    }
+    if((name == '=' || name == ':=') && args.size > 1) {
+        follow(args.last, place)
+        if(!program.ended? && program.caught.size == 0 && args.at(0).kind == 'text') { look_change(c, on, place) }
+        return(Nil)
+    }
+    if(name == 'with' && args.size == 1 && !on.nil?) {
+        if(on.kind == 'record' && args.at(0).kind == 'function') { follow_fields(on.of, args.at(0)); return(Nil) }
+    }
+    follow_args(c, place)
+    if(program.ended? || program.caught.size > 0) { return(Nil) }
+    check_member(c, on, name, place)
+    if(c.on.kind == 'bare' && step?(name)) {
+        f := find(place, c.on.name)
+        if(f.kind == 'def') { forget(f.def) }
+    }
+    if(ends_slot?(name, c.args)) { program.ended? = True }
+}
+
+# What a condition gives, or Nil if that depends on more than what the
+# arguments are
+answer_of := { c, place |
+    if(c.kind == 'bare' && c.args.nil?) {
+        return(c.name == 'True' ? True ! { c.name == 'False' ? False ! Nil })
+    }
+    if(c.kind != 'dot' || program.slots.has?(c.name ||| '')) { return(Nil) }
+    name := c.name
+    args := c.args ||| []
+    if(args.size == 0 && (name == '!' || name == 'not?')) {
+        answer := answer_of(c.on, place)
+        return(if(!answer.nil?) { !answer })
+    }
+    if(args.size == 1 && (name == '&&' || name == '||')) {
+        one := answer_of(c.on, place)
+        two := answer_of(args.at(0), place)
+        decides? := name == '||'
+        if(one == decides? || two == decides?) { return(decides?) }
+        return(if(!one.nil? && !two.nil?) { !decides? })
+    }
+    is := type_of(c.on, place)
+    if(is.nil?) { return(Nil) }
+    if(!(is.kind == 'record' || is.kind == 'a')) { return(Nil) }
+    nil? := is.kind == 'a' && is.of.nil?
+    if(name == 'nil?' && args.size == 0) { return(nil?) }
+    if(args.size != 1) { return(Nil) }
+    if(name == '==' || name == '!=') {
+        to_nil? := args.at(0).kind == 'bare' && args.at(0).name == 'Nil'
+        return(if(to_nil?) { nil? == (name == '==') })
+    }
+    if(name != 'is?') { return(Nil) }
+    want := type_of(args.at(0), place)
+    if(want.nil?) { return(Nil) }
+    if(want.kind == 'type') {
+        if(is.kind == 'record') { return(is.of.same_object?(want.of)) }
+        return(plain?(is.of) ? False ! Nil)
+    }
+    if(want.kind != 'the') { return(Nil) }
+    if(!plain?(want.of)) { return(Nil) }
+    if(is.kind == 'record') { return(False) }
+    if(is.of.is?(want.of)) { return(True) }
+    want.of.is?(is.of) || !plain?(is.of) ? Nil ! False
+}
+
+# An argument that was changed can be anything from then on
+forget := { d |
+    program.checked = program.checked ++ [d.name]
+    if(!d.given.nil?) {
+        d.given = Nil
+        set_call(d.place, next_call())
+    }
+}
+forget_changed := { c, place |
+    if(c.kind == 'function') { c.place.changed.each { d | forget(d) }; return(Nil) }
+    changed := if(c.name == '=' && c.kind == 'bare' && count_of(c.args) == 2) {
+        c.args.at(0).value
+    } else if(c.kind == 'dot' && c.on.kind == 'bare') {
+        if(step?(c.name)) { c.on.name }
+    }
+    if(!changed.nil?) {
+        f := find(place, changed)
+        if(f.kind == 'def') { forget(f.def) }
+    }
+    if(!c.on.nil?) { forget_changed(c.on, place) }
+    (c.args ||| []).each { v | forget_changed(v, place) }
+}
+
+# Whether code may end more than itself. In a function with a name, a
+# return only ends that one, but an error goes on outside
+enders := set_of(words_in('return leave rescue retry redo break raise exit stop race within cancel'))
+own_enders := set_of(words_in('return leave rescue retry redo'))
+ends? := { c, place | ends?(c, place, False) }
+ends? += { c, place, own? |
+    kind := c.kind
+    if(has(plain_kinds, kind)) { return(False) }
+    if(kind == 'function') {
+
+        # One with a name runs when it's called
+        return(c._retrieve('called').nil? && c.body.any? { v | ends?(v, c.place, own?) })
+    }
+    if(kind == 'value' || kind == 'slot') { return(True) }
+    if(!c.on.nil?) { if(ends?(c.on, place, own?)) { return(True) } }
+    if((c.args ||| []).any? { v | ends?(v, place, own?) }) { return(True) }
+    if(kind == 'list') { return(False) }
+    if(has(enders, c.name)) { return(!own? || !has(own_enders, c.name)) }
+    kind == 'bare' || kind == 'get' ? { ends_name?(c, place) } ! { ends_slot?(c.name, c.args) }
+}
+ends_name? := { c, place |
+    if(has(defining, c.name)) { return(False) }
+    f := find(place, c.name)
+    if(!f.sure?) { return(True) }
+    if(f.kind == 'live') { return(c.name == 'include' || c.name == 'require') }
+    if(f.kind != 'def') { return(True) }
+    d := f.def
+    if(!d.live.nil?) { return(False) }
+    has_args? := count_of(c.args) != 0
+    if(d.param?) { return(has_args? || c.kind == 'get') }
+    if(d.dirty?) { return(True) }
+    d.values.any? { v |
+        code := v.at(0)
+        code.kind == 'function' ? { ends_code?(code) } ! { has_args? && !surely_no_function?(type_of(code, v.at(1))) }
+    }
+}
+surely_no_function? := { type | type.nil? ? False ! { type.kind != 'a' || !type.of.same_object?(Function) } }
+ends_code? := { code |
+    if(code.ending.nil?) {
+        code.ending = True
+        code.ending = code.body.any? { c | ends?(c, code.place, True) }
+    }
+    code.ending
+}
+ends_slot? := { name, args |
+    if(has(enders, name)) { return(True) }
+    (program.slot_values.at(name) ||| []).any? { v |
+        code := v.at(0)
+        code.nil? ? { count_of(args) != 0 } ! { code.kind == 'function' && ends_code?(code) }
+    }
+}
+
+# In items(0) it can be that items gives a list, and that 0 is where to
+# look in it
+without_items := [Number, Boolean, Nil]
+for_item? := { name, cases, args |
+    if(!(cases.size == 1 && (args.size > 0) && (name?(name)))) { return(False) }
+    if(cases.at(0).max != 0 || (args.any? { v | v.kind == 'function' })) { return(False) }
+    gives := cases.at(0).gives
+    gives.nil? || (gives.kind != 'a') ? True ! { !without_items.any? { t | gives.of.is?(t) } }
+}
+
+# In if(x) { ... } else { ... }, else has to be the name of the argument
+word_of := { arg | if(arg.kind == 'function') { arg.word } }
+fits_words? := { k, args |
+    args.each { i, v |
+        word := word_of(v)
+        if(!(word.nil? || (k.names.at(i) == word))) { return(False) }
+    }
+    True
+}
+check_words! := { name, cases, args, line |
+    args.each { i, v |
+        word := word_of(v)
+        names := cases.map { k | k.names.at(i) } .reject { n | n.nil? || (n == '_') } .unique
+        if(!(word.nil? || (names.has?(word)))) {
+            report(line, name ++ ' has no ' ++ word ++ (names.size == 0 ? '' ! { ' there, only ' ++ names.join(' or ') }))
+            return(True)
+        }
+    }
+    False
+}
+
+# What a type made with one_of can be, but none of the cases takes
+check_choices := { name, cases, args, place, line |
+    args.each { i, arg |
+        options := options_of(arg, place)
+        missing := options.reject { o |
+            tried := args.clone
+            tried.set!(i, o)
+            cases.any? { k | problem_with(k, name, tried, place).nil? }
+        }
+        fine? := missing.size == 0 ? True ! { narrowed?(arg, place) }
+        if(!fine?) {
+            report(line, name ++ ' has no case for ' ++ join_all(missing.map { o | name_of_option(o) }, 'or') ++ ', which ' ++ write_path(arg) ++ ' can be')
+        }
+    }
+}
+Option := Object.with { .init! := { .name, .is | .kind := 'option'; .args := Nil } }
+name_of_option := { o | o.kind == 'option' ? { o.name } ! { show(literal(o).at(0)) } }
+write_path := { c | path_of(c).join('.') }
+
+# The parts of a variable or a field of one, such as order.stage, or
+# Nil for anything else
+path_of := { c |
+    if(!c.args.nil?) { return(Nil) }
+    if(c.kind == 'bare') { return([c.name]) }
+    if(c.kind != 'dot') { return(Nil) }
+    on := path_of(c.on)
+    if(!on.nil?) { on ++ [c.name] }
+}
+
+# Each value or type that a variable or field can have, as code. None
+# if they aren't all known
+options_of := { c, place |
+    if(path_of(c).nil?) { return([]) }
+    if(c.kind == 'bare') {
+        f := find(place, c.name)
+        if(!(f.sure? && (f.kind == 'def'))) { return([]) }
+        d := f.def
+        if(d.type.nil?) { return([]) }
+
+        # One that never changes only has the value it starts with
+        if(!(d.param? || d.dirty? || (d.values.size > 1))) { return([]) }
+        return(options_in(d.type, d.param? ? { d.place.parent } ! { d.place }))
+    }
+    on := type_of(c.on, place)
+    if(on.nil?) { return([]) }
+    if(on.kind != 'record') { return([]) }
+    field := on.of.fields.at(c.name)
+    if(field.nil?) { return([]) }
+    field.type.nil? ? [] ! { options_in(field.type, on.of.place) }
+}
+options_in := { code, place |
+    if(code.kind == 'dot' && (code.name == '_maybe')) { code = code.on }
+    type := type_of(code, place)
+    if(type.nil?) { return([]) }
+    if(type.kind != 'choice') { return([]) }
+    if(type.options.nil?) { return([]) }
+    found := []
+    type.options.at(0).each { o |
+        if(literal(o).nil?) {
+            what := type_of(o, type.options.at(1))
+            if(what.nil?) { return([]) }
+            if(what.kind == 'choice') {
+                inner := options_in(o, type.options.at(1))
+                if(inner.size == 0) { return([]) }
+                found = found ++ inner
+            } else {
+                is := instance_of(what)
+                if(is.nil? || (o.kind != 'bare')) { return([]) }
+                found.push!(Option.new(o.name, is))
+            }
+        } else {
+            found.push!(o)
+        }
+    }
+    found
+}
+
+# Whether something around a call looks at the value or sets it, so
+# that it may well be only some of them there
+narrowed? := { arg, place |
+    path := path_of(arg)
+    home := find(place, path.at(0)).place
+    around := home.code.nil? ? { program.statement } ! { home.code }
+    tested?(around, path)
+}
+path? := { c, path | found := path_of(c); found.nil? ? False ! { found == path } }
+mentions? := { c, path |
+    if(path?(c, path)) { return(True) }
+    if(!c.on.nil?) { if(mentions?(c.on, path)) { return(True) } }
+    if(!c.args.nil?) { if(c.args.any? { v | mentions?(v, path) }) { return(True) } }
+    c.kind == 'function' ? { c.body.any? { v | mentions?(v, path) } } ! False
+}
+tests := set_of(['==', '!=', '<=>', '?', 'if', 'while', 'unless'])
+tested? := { c, path |
+    if(c.kind == 'function') { return(c.body.any? { v | tested?(v, path) }) }
+    name := c.name
+    args := c.args ||| []
+    on := c.on
+    test? := name.nil? ? False ! { has(tests, name) || (name.size > 1 && (name.at(-1) == 0c?)) }
+    if(test?) {
+        if(!on.nil?) { if(mentions?(on, path)) { return(True) } }
+        if(args.any? { v | v.kind == 'function' ? False ! { mentions?(v, path) } }) { return(True) }
+    }
+
+    # Changing it, or what it's in
+    if(name == '=' && (args.size > 1)) {
+        if(args.at(0).kind == 'text') {
+            whole := on.nil? ? [] ! { path_of(on) ||| [Nil] }
+            whole = whole ++ [args.at(0).value]
+            if(whole.size <= path.size) { if(path.limit(whole.size) == whole) { return(True) } }
+        }
+    }
+    if(!on.nil?) { if(tested?(on, path)) { return(True) } }
+    args.any? { v | tested?(v, path) }
+}
+problem_with := { k, name, args, place |
+    k.checks.each { i, check |
+        if(i < args.size && (check.nil?.not?)) {
+            if(check.size == 1) {
+                if(live_misfit?(args.at(i), place, check)) {
+                    what := k.usage.nil? ? { name ++ ' takes ' } ! { k.names.at(i) ++ ' in ' ++ name ++ ' must be ' }
+                    return(what ++ with_a(check.at(0)._CLASS) ++ ', not ' ++ describe(args.at(i), type_of(args.at(i), place)))
+                }
+            } else {
+                problem := param_misfit(args.at(i), place, check.at(0), check.at(1), name)
+                if(!problem.nil?) { return(problem) }
+            }
+        }
+    }
+    Nil
+}
+param_misfit := { value, place, p, type_place, name |
+    explain := { problem | show_params([p]) ++ ' in ' ++ name ++ ' must be ' ++ problem }
+    if(p.parts.nil?) {
+        problem := p.type.nil? ? Nil ! { misfit(value, place, p.type, type_place) }
+        return(problem.nil? ? Nil ! { explain(problem) })
+    }
+
+    # [name, sum] only takes a list with as many items
+    if(value.kind != 'list') {
+        is := type_of(value, place)
+        if(is.nil?) { return(Nil) }
+        other? := is.kind == 'record' || (is.kind == 'a' ? { plain?(is.of) && !is.of.same_object?(List) } ! False)
+        return(other? ? { explain('a List, not ' ++ describe(value, is)) } ! Nil)
+    }
+    if(value.args.any? { v | spread?(v) }) { return(Nil) }
+    parts := p.parts.reject { q | q.rest? }
+    has_rest? := parts.size < p.parts.size
+    if(!(value.args.size == parts.size || (has_rest? && (value.args.size > parts.size)))) {
+        return(explain('a List with ' ++ (has_rest? ? 'at least ' ! '') ++ plural(parts.size, 'item') ++ ', not ' ++ plural(value.args.size, 'item')))
+    }
+    parts.each { i, q |
+        problem := param_misfit(value.args.at(i), place, q, type_place, name)
+        if(!problem.nil?) { return(problem) }
+    }
+    Nil
+}
+live_misfit? := { value, place, check |
+    want := check.at(0)
+    is := type_of(value, place)
+    if(is.nil? || (want.nil?)) { return(False) }
+
+    # Some cases are about a plain value, or a type with ?
+    if(!(plain?(want) || (shape?(want)))) { return(False) }
+    if(is.kind == 'record') { return(True) }
+    if(!(is.kind == 'a' ? { plain?(is.of) || (shape?(is.of)) } ! False)) { return(False) }
+    !(is.of.is?(want) || (want.is?(is.of)))
+}
+check_live_call := { c, object, name, place |
+    args := c.args
+    if(args.nil?) { args = [] }
+    if(args.any? { v | spread?(v) }) { return(Nil) }
+    number? := object.same_object?(Number)
+    if(number? || object.same_object?(Boolean)) { return(Nil) }
+    key := object._id.toString ++ name
+    if(!program.live_cases.has?(key)) { program.live_cases.set!(key, live_cases_of(object, name)) }
+    cases := program.live_cases.at(key)
+    if(cases.size != 0) { check_cases(name, cases, args, place, c.line) }
+}
+
+# None if it isn't known what calling it does
+live_cases_of := { object, name |
+    cases := []
+    ([object] ++ object.ancestors.reject { o | o.same_object?(object) }).each { o |
+        if(o._slots.has?(name)) {
+            v := [o._retrieve(name)]
+            if(v.at(0).nil?) { return([]) }
+            if(!v.at(0).is?(Function)) { return([]) }
+            add_live_cases(v.at(0), cases)
+        }
+    }
+    cases
+}
+
+# Blocks that something gets. Whatever runs a block can give it more
+# names, so that has to be known before the names in it are
+look_args := { c, place, at, on |
+    if(changes_copy?(c, on)) {
+        inside := c.args.at(0).place
+        inside.open? = True
+        inside.past? = program.has_pasts?
+    }
+    c.args.each { i, v | if(v.kind == 'bare' || (v.kind == 'get')) { open_named(c, i, v, place, on) } }
+    definition? := c.kind == 'dot' && (c.name == 'new') && (on.nil?.not?)
+    definition? = definition? ? { on.kind == 'the' && on.of.same_object?(Language) } ! False
+    if(definition?) { read_table(c, place) }
+    look_one := { i, v |
+        if(v.kind == 'function') {
+            mode := definition? ? 'stored' ! { mode_of(c, i, place, on) }
+            if(mode == 'open') { v.place.open? = True }
+            if(mode == 'plain') {
+                maybe { | look_function(v, at) }
+            } else if(mode == 'here') {
+                look_function(v, at)
+            } else {
+                look_function(v, lost(at), True)
+            }
+
+            # It could also set something
+            if(!(at.nil? || (mode == 'plain') || (mode == 'here'))) { at.whole? = False }
+        } else {
+            look(v, place, at)
+        }
+    }
+    sides := if(program.round > 1 && program.has_maybes?) { sides_checked(c, place) }
+    if(sides.nil?) { c.args.each(@look_one) } else { look_sides(sides, c.args, place, @look_one) }
+    if(!at.nil?) { if(c.kind == 'bare') { if(find(place, c.name).kind != 'live') { at.whole? = False } } }
+}
+
+# x.with { y = 2 } where x can be anything. It sets fields of a record
+# or variables of a past, which also has add. Only the body of an
+# object has slots of its own
+changes_copy? := { c, on |
+    if(!(c.kind == 'dot' && on.nil? && (c.name == 'with' || (c.name == 'add' && program.has_pasts?)) && (c.args.size == 1))) { return(False) }
+    block := c.args.at(0)
+    block.kind == 'function' ? { block.body.any? { s | s.kind == 'self' && (s.name == ':=') } .not? } ! False
+}
+
+# A function that's passed by its name can also run with more names
+open_named := { c, i, v, place, on |
+    name := name_of_function(c, i, v, on)
+    if(name.nil?) { return(Nil) }
+    f := find(place, name)
+    if(f.kind != 'def') { return(Nil) }
+    if(!f.def.values.any? { x | x.at(0).kind == 'function' }) { return(Nil) }
+    if(mode_of(c, i, place, on) == 'open') {
+        f.def.values.each { x | if(x.at(0).kind == 'function') { x.at(0).place.open? = True } }
+    }
+}
+name_of_function := { c, i, v, on |
+    if(v.kind == 'get') { return(v.name) }
+    if(v.name == '_retrieve' && (v.args.nil?.not?)) {
+        return(v.args.at(0).kind == 'text' ? { v.args.at(0).value } ! Nil)
+    }
+    mirror? := on.nil? ? False ! { on.kind == 'the' ? { on.of.same_object?(Mirror) } ! False }
+    if(mirror? && (i == 0) && v.args.nil?) { v.name }
+}
+unknown_mode := { | program.has_movers? || program.has_words? ? 'open' ! 'stored' }
+mode_of := { c, i, place, on |
+    name := c.name
+    if(c.kind == 'value') { return(unknown_mode()) }
+    if(c.kind == 'bare') {
+        f := find(place, name)
+        if(f.kind == 'live') { return('plain') }
+        if(f.kind != 'def') { return('open') }
+        if(!f.sure?) { return('open') }
+        return(mode_of_def(f.def, i))
+    }
+    if(name == '?' || (name == '!')) { return('plain') }
+    live? := on.nil? ? False ! { on.kind == 'a' ? { has_slot?(on.of, name) } ! False }
+    if(live? && (program.slots.has?(name).not?)) { return('plain') }
+    object? := on.nil? ? False ! { on.kind == 'the' ? { ['with', 'extend', 'do'].has?(name) } ! False }
+    mirror? := on.nil? ? False ! { on.kind == 'the' ? { on.of.same_object?(Mirror) } ! False }
+    if(object? && mirror?.not?) { return('stored') }
+
+    # Language.new puts its own words in front of a definition
+    if(name == 'new' && (on.nil?.not?)) { if(on.kind == 'the' && on.of.same_object?(Language)) { return('open') } }
+    # What's = in the block of a with can be a field, if it isn't known what it's called on
+    if(mirror? || (openers.has?(name))) { return('open') }
+    if(program.slots.has?(name)) {
+        worst := 'plain'
+        program.slots.at(name).each { v |
+            value := v.at(0)
+            mode := value.nil? ? { unknown_mode() } ! { value.kind == 'function' ? { mode_of_param(value, i) } ! { unknown_mode() } }
+            worst = worse(worst, mode)
+        }
+        return(worst)
+    }
+    if(name == 'extend' || (name == 'do')) { return('stored') }
+    somewhere?(name) ? 'plain' ! 'open'
+}
+worse := { one, two |
+    one == 'open' || (two == 'open') ? 'open' ! { one == 'stored' || (two == 'stored') ? 'stored' ! 'plain' }
+}
+mode_of_def := { d, i |
+    if(d.dirty? || (d.values.size == 0 && (d.live.nil?))) { return(unknown_mode()) }
+    worst := 'plain'
+    d.values.each { v |
+        code := v.at(0)
+        worst = worse(worst, code.kind == 'function' ? { mode_of_param(code, i) } ! { unknown_mode() })
+    }
+    worst
+}
+
+# What a function does with the block it gets: run it as it is, keep
+# it for later, or maybe run it with other names
+mode_of_param := { code, i |
+    takes := code.takes
+    if(i >= takes.size) { return(takes.size == 0 ? 'plain' ! { unknown_mode() }) }
+    p := takes.at(i)
+    if(p.rest? || p.self? || (p.name.nil?)) { return(unknown_mode()) }
+    if(code.modes_from != program.round) { code.modes = Map.new; code.modes_from = program.round }
+    if(!code.modes.has?(p.name)) {
+        code.modes.set!(p.name, 'plain')
+        code.modes.set!(p.name, mode_in_all(code.body, p.name, code.place, True))
+    }
+    code.modes.at(p.name)
+}
+that? := { c, name |
+    if(c.kind == 'get') { return(c.name == name) }
+    if(c.kind == 'bare') {
+        if(c.name == name && c.args.nil?) { return(True) }
+        if(c.name == '_retrieve' && (c.args.nil?.not?)) {
+            return(c.args.at(0).kind == 'text' && (c.args.size == 1) ? { c.args.at(0).value == name } ! False)
+        }
+    }
+    False
+}
+mode_in_all := { list, name, place, result? |
+    worst := 'plain'
+    list.each { i, c |
+        worst = worse(worst, that?(c, name) ? { result? && (i == (list.size - 1)) ? { unknown_mode() } ! 'plain' } ! { mode_in(c, name, place) })
+    }
+    worst
+}
+mode_in := { c, name, place |
+    kind := c.kind
+    if(kind == 'number' || (kind == 'text') || (kind == 'character')) { return('plain') }
+    if(kind == 'function') {
+        return(c.place.defs.has?(name) ? 'plain' ! { mode_in_all(c.body, name, c.place, True) })
+    }
+    worst := c.on.nil? || (c.on.nil? ? False ! { that?(c.on, name) }) ? 'plain' ! { mode_in(c.on, name, place) }
+    if(c.args.nil?) { return(worst) }
+    c.args.each { i, v |
+        if(that?(v, name)) {
+            mode := if(kind == 'list' || (defining.has?(c.name ||| ''))) {
+                unknown_mode()
+            } else {
+                mode_of(c, i, place, kind == 'dot' ? { type_of(c.on, place) } ! Nil)
+            }
+            worst = worse(worst, mode)
+        } else {
+            worst = worse(worst, mode_in(v, name, place))
+        }
+    }
+    worst
+}

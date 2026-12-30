@@ -1,0 +1,644 @@
+# Second time over the code: looks at everything that uses a name, and at each
+# value that goes somewhere. It's a part of Check.madi.
+
+maybe := { block |
+    before? := program.sure?
+    program.sure? = False
+    block()
+    program.sure? = before?
+}
+fresh := { block |
+    before? := program.sure?
+    program.sure? = True
+    block()
+    program.sure? = before?
+}
+look_all := { list, place, at | list.each { c | look(c, place, at) } }
+look := { c, place, at |
+    kind := c.kind
+    if(kind == 'bare') { look_bare(c, place, at); return(Nil) }
+    if(kind == 'dot') { look_dot(c, place, at); return(Nil) }
+    if(has(plain_kinds, kind)) { return(Nil) }
+    if(kind == 'self') { look_self(c, place, at); return(Nil) }
+    if(kind == 'get') { look_name(c, place, at); return(Nil) }
+    if(kind == 'slot') { look_slot(c, place, at); return(Nil) }
+    if(kind == 'function') { look_function(c, lost(at)); return(Nil) }
+    if(kind == 'list') { c.args.each { v | look(v, place, at) }; return(Nil) }
+    look(c.on, place, at)
+    if(!c.args.nil?) { look_args(c, place, at, Nil) }
+}
+
+# rex@bark, which gives Nil if there's none
+look_slot := { c, place, at |
+    look(c.on, place, at)
+    if(program.round > 1) { check_anywhere(c.name, c.line) }
+}
+
+# Somewhere that isn't filled in right now
+lost := { at | if(!at.nil?) { Filling.new(at.language, Nil) } }
+look_function := { c, at | look_function(c, at, False) }
+look_function += { c, at, later? |
+    look_params(c.takes, c.place.parent)
+    before := program.checked
+    if(program.round > 1) { entering(c, later?) }
+    look_all(c.body, c.place, at)
+    c.checked = program.checked
+    if(!c.gives.nil?) {
+        look_type(c.gives, c.place.parent)
+        if(program.round > 1) {
+            if(question?(c._retrieve('called'))) { check_answer(c.called, c.gives, c.place.parent, c.line, ' has to give a Boolean') }
+            check_gives(c)
+        }
+    }
+    program.at_end = program.checked
+    program.checked = before
+}
+
+# Whether a type goes with a name that ends with ?
+check_answer := { name, type_code, place, line | check_answer(name, type_code, place, line, ' has to be a Boolean') }
+check_answer += { name, type_code, place, line, what |
+    if(program.round == 1 || (question?(name).not?)) { return(Nil) }
+    v := literal(type_code)
+    type := type_of(type_code, place)
+    wrong? := if(!v.nil?) { !v.at(0).is?(Boolean) } else if(type.nil?) { False } else { type.kind != 'the' || !type.of.same_object?(Boolean) }
+    if(wrong?) { report(line, name ++ what ++ ', since its name ends with ?') }
+}
+
+# Whether a function can give something else than what's after its ->
+check_gives := { c |
+    check_given(c, c.body.size == 0 ? { Nothing.new(c.line) } ! { c.body.last }, c.place)
+    check_returns(c, c.body, c.place)
+}
+name_of_code := { c | name := c._retrieve('called'); name.nil? ? 'The function' ! name }
+check_given := { c, value, place |
+
+    # Each side of a condition is a way out of its own
+    sides := sides_of(value, place)
+    if(sides.size > 0) {
+        before := program.checked
+        known := sides_checked(value, place)
+        sides.each { i, s |
+            if(s.kind == 'function') {
+                program.checked = s._retrieve('checked') ||| program.checked
+                if(s.body.size > 0) { check_given(c, s.body.last, s.place) }
+            } else {
+                if(!known.nil?) { program.checked = known.at(0).at(i + known.at(2)) }
+                check_given(c, s, place)
+            }
+            program.checked = before
+        }
+        return(Nil)
+    }
+    problem := misfit_or_nil(value, place, c.gives, c.place.parent, False)
+    if(!problem.nil?) { report(value.line, name_of_code(c) ++ ' must give ' ++ problem) }
+}
+
+# A return in a block leaves the function that has a name, so one in
+# there with its own name isn't about this one
+check_returns := { c, list, place |
+    list.each { v |
+        if(v.kind == 'function') {
+            if(v._retrieve('called').nil?) { check_returns(c, v.body, v.place) }
+        } else {
+            if(!v.on.nil?) { check_returns(c, [v.on], place) }
+            if(!v.args.nil?) { check_returns(c, v.args, place) }
+            if(v.kind == 'bare' && (v.name == 'return') && (v.args.nil?.not?)) {
+                if(v.args.size == 1 && (find(place, 'return').kind == 'live')) {
+                    before := program.checked
+                    program.checked = v._retrieve('checked') ||| program.checked
+                    check_given(c, v.args.at(0), place)
+                    program.checked = before
+                }
+            }
+        }
+    }
+}
+look_params := { params, place |
+    params.each { p |
+        if(!p.type.nil?) {
+            look_type(p.type, place)
+            if(!p.name.nil?) { check_answer(p.name, p.type, place, p.type.line) }
+        }
+        if(!p.parts.nil?) { look_params(p.parts, place) }
+    }
+}
+look_type := { c, place |
+    code := c.kind == 'dot' && (c.name == '_maybe') ? { c.on } ! c
+
+    # A call that makes one, like list_of(Integer)
+    if(code.args.nil?.not?) { look(code, place, Nil); return(Nil) }
+    if(code.kind == 'bare') { look_name(code, place, Nil) }
+}
+
+look_bare := { c, place, at |
+    name := c.name
+    args := c.args
+    if(name == 'require' && (args.nil?.not?)) {
+        look_name(c, place, at)
+        args.each { v | if(v.kind != 'function') { look(v, place, at) } }
+        settings_in(c).values.each { v | look(v, place, at) }
+        return(Nil)
+    }
+    if(!args.nil?) {
+        if((name == ':=' || name == ':') && args.size > 0) {
+            look_define(c, place, at)
+            if(program.round > 1 && program.has_maybes? && (args.size == 3 || name == ':=')) { set_value('', args.at(0).value, args.last, place, args.size == 3) }
+            return(Nil)
+        }
+        if(name == '=' && (args.size > 1)) {
+            look_assign(c, place, at)
+            if(program.round > 1 && program.has_maybes?) { set_value('', args.at(0).value, args.at(1), place, False) }
+            return(Nil)
+        }
+        if(name == 'return' && program.round > 1 && c._retrieve('checked').nil?) { c.checked := program.checked }
+    }
+    f := look_name(c, place, at)
+    if(f.kind == 'word') { look_word(c, place, at, f); return(Nil) }
+    type := args.nil? || f.sure?.not? ? Nil ! { type_of(Callee.new(c), place) }
+    making? := type.nil? ? False ! { type.kind == 'type' || (type.kind == 'the' ? { shape?(type.of) } ! False) }
+    if(making?) { look_fields(c, type.of, type.kind == 'type', place, at, True); return(Nil) }
+    if((name == 'type' || name == 'action') && f.kind == 'live' && args.nil?.not?) {
+        if(args.size == 1 && (args.at(0).kind == 'function')) {
+            look_shape(args.at(0))
+            return(Nil)
+        }
+    }
+    if(!args.nil?) { look_args(c, place, at, Nil) }
+    if(program.round > 1 && f.sure? && (f.kind == 'def' || (f.kind == 'live'))) { check_call(c, place) }
+}
+
+# The same name on its own
+Callee := Object.with { .init! := { c | .kind := 'bare'; .name := c.name; .args := Nil; .line := c.line } }
+
+# Whether the name means anything
+look_name := { c, place, at |
+    name := c.name
+    f := find(place, name)
+    if(program.round == 1) { return(f) }
+
+    # A line that only loads it isn't a use, see check_loading
+    if(!(c.same_object?(program.statement) && c.args.nil?)) { if(f.kind == 'missing' ? { f.certain? } ! { f.kind == 'live' && f.sure? }) { add_use(name) } }
+    if(f.kind == 'missing') {
+        if(f.certain? && (!f.place.missing.has?(name))) { f.place.missing.set!(name, [program.file, c.line]) }
+        return(f)
+    }
+    if(f.kind == 'none') { report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place))) }
+    if(f.kind == 'unknown') {
+        if(f.sure?.not? && (program.globals.has?(name).not?) && (nowhere?(name)) && in_past?(place).not?) {
+            report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place) ++ program.all_names.keys))
+        }
+    }
+    if(f.kind == 'def' && f.sure?) {
+        d := f.def
+        if(d.seen?.not? && d.place.same_object?(place) && place.has_redo?.not? && place.free?.not?) {
+            outer := place.parent.nil? ? { built_in?(name, place.sealed?) ? 'live' ! 'none' } ! { find(place.parent, name).kind }
+            if(outer == 'none') {
+                report(c.line, name ++ ' is used before it is defined on line ' ++ d.line.toString)
+            }
+        }
+    }
+    f
+}
+look_define := { c, place, at |
+    args := c.args
+    has_type? := args.size == 3 || (c.name == ':')
+    if(has_type?) {
+        look_type(args.at(1), place)
+        check_answer(args.at(0).value, args.at(1), place, c.line)
+    } else {
+        check_question(args.at(0).value, args.last, place, c.line)
+    }
+    if(args.size == 3 || (c.name == ':=')) {
+        look(args.last, place, at)
+
+        # The right side of CSS := CSS is the one from outside
+        if(program.round > 1 && args.last.kind == 'bare' && args.last.args.nil?) { if(args.last.name == args.at(0).value) { add_use(args.last.name) } }
+
+        # Nil in a definition of a language says that it can be left out
+        left_out? := place.more.nil?.not? && (args.last.kind == 'bare') ? { args.last.name == 'Nil' } ! False
+        if(has_type? && left_out?.not?) {
+            check_value(args.last, args.at(1), place, args.at(0).value, c.line)
+        }
+    }
+    d := c._retrieve('def')
+    if(!d.nil?) { d.seen? = True }
+}
+
+# Whether a value is one that the variable or field can have
+check_value := { value, type_code, place, what, line |
+    if(program.round == 1) { return(Nil) }
+    problem := misfit_or_nil(value, place, type_code, place, False)
+    if(!problem.nil?) { report(line, what ++ ' must be ' ++ problem) }
+}
+
+# Whether a name with ? gets something that's neither True nor False
+check_question := { name, value, place, line |
+    if(question?(name) && (value.kind != 'function')) {
+        check_value(value, Answer.new(line, False), place, name, line)
+    }
+}
+look_assign := { c, place, at |
+    name := c.args.at(0).value
+    value := c.args.at(1)
+    look(value, place, at)
+    f := find(place, name)
+    has_language? := False
+    p := place
+    while(!p.nil?) {
+        if(!(p.language.nil? && (p.defs.has?('_on_assign').not?))) { has_language? = True }
+        p = p.parent
+    }
+    if(f.kind == 'def') {
+        d := f.def
+        first := name.at(0)
+        if(f.sure? && first.between?(0cA, 0cZ) && (d.type.nil? || d.param?.not?) && d.param?.not?) {
+            report(c.line, 'Cannot assign to ' ++ name ++ ', since a name with a capital letter stays the same')
+        }
+        if(f.sure? && (d.type.nil?.not?)) {
+            check_value(value, d.type, d.param? ? { d.place.parent } ! { d.place }, name, c.line)
+        } else if(f.sure?) {
+            check_question(name, value, place, c.line)
+        }
+        return(Nil)
+    }
+    if(has_language?) {
+        if(!at.nil?) { if(f.sure?) { set_in(at, name, value, place, c.line) } }
+        return(Nil)
+    }
+    if((f.kind == 'none' || f.kind == 'live') && f.sure?) {
+        near := similar(name, names_in(place).reject { n | n.at(0).between?(0cA, 0cZ) })
+        report(c.line, 'Cannot assign to ' ++ name ++ ', which is not defined' ++ (near == '' ? '. ' ! { near ++ ' ' }) ++ 'Use ' ++ name ++ ' := to make it')
+    }
+    if(f.kind == 'unknown' && (program.globals.has?(name).not?)) {
+        attribute? := has(program.libraries, 'HTML') ? { HTML.problem('div', name.replace('_', '-'), Nil).nil? } ! False
+        if(nowhere?(name) && attribute?.not? && (program.all_names.has?('_on_assign').not?) && in_past?(place).not?) {
+            report(c.line, 'Cannot assign to ' ++ name ++ ', which is not defined')
+        }
+    }
+}
+look_self := { c, place, at |
+    args := c.args
+    name := c.name
+    if(!args.nil?) {
+        if((name == ':=' || name == ':' || name == '=') && args.size > 0) {
+            has_type? := name == ':' || (args.size == 3)
+            if(has_type?) {
+                look_type(args.at(1), place)
+                check_answer(args.at(0).value, args.at(1), place, c.line)
+            } else {
+                check_question(args.at(0).value, args.last, place, c.line)
+            }
+            if(args.size == 3 || (name != ':')) {
+                look(args.last, place, at)
+                if(has_type?) { check_value(args.last, args.at(1), place, args.at(0).value, c.line) }
+            }
+            if(name == '=') { check_anywhere(args.at(0).value, c.line) }
+            if(program.round > 1 && program.has_maybes? && (args.size == 3 || name != ':')) { set_value('.', args.at(0).value, args.last, place, args.size == 3) }
+            return(Nil)
+        }
+        look_args(c, place, at, Nil)
+    }
+    check_anywhere(name, c.line)
+}
+check_anywhere := { name, line |
+    if(nowhere?(name) && program.has_pasts?.not?) {
+        report(line, 'Nothing has a slot named ' ++ name ++ similar(name, program.slots.keys ++ everywhere.keys))
+    }
+}
+
+# x.name and x.name(...)
+look_dot := { c, place, at |
+    name := c.name
+    args := c.args
+    if(name == '+=' && (c.on.kind == 'bare') && (args.nil?.not?)) {
+
+        # The function itself, instead of what it gives
+        look_name(c.on, place, at)
+    } else {
+        look(c.on, place, at)
+    }
+    on := type_of(c.on, place)
+    if(on.nil? ? False ! { type_with_condition?(c, on, args) }) {
+        block := args.last
+        ask(block, 'condition', args.at(0))
+        block.takes.each { p |
+            if(p.type.nil? && p.parts.nil? && p.self?.not? && p.name.nil?.not?) {
+                block.place.defs.at(p.name).first_type = c.on
+            }
+        }
+        look_all(args, place, at)
+        return(Nil)
+    }
+    if(!args.nil?) { look_dot_args(c, place, at, on) }
+    if(program.round == 1) { return(Nil) }
+    if(name == '?') { check_condition(c, on, place); return(Nil) }
+    if((name == '&&' || name == '||') && !args.nil?) {
+        check_side(c, c.on, on, 'before ', place)
+        if(args.size == 1) { check_side(c, args.at(0), type_of(args.at(0), place), 'after ', place) }
+        return(Nil)
+    }
+    if(!args.nil?) {
+        if(name == '=' && (args.size > 1) || (name == ':=')) {
+            if(args.at(0).kind == 'text') {
+                look_change(c, on, place)
+                if(program.has_maybes?) {
+                    text := text_of(c.on)
+                    set_value(text.nil? ? Nil ! { text ++ '.' }, args.at(0).value, args.at(1), place, False)
+                }
+                return(Nil)
+            }
+        }
+    }
+    if(name == '+=' && (args.nil?.not?)) { if(args.any? { v | v.kind == 'function' }) { return(Nil) } }
+    check_member(c, on, name, place)
+}
+look_dot_args := { c, place, at, on |
+    name := c.name
+    args := c.args
+    function? := args.size > 0 ? { args.last.kind == 'function' } ! False
+    if(function? && (on.nil?.not?)) {
+        kind := on.kind
+        if(view?(c) && kind == 'type') { look_view(c, on.of, place); return(Nil) }
+        if(name == 'with' && (kind == 'record')) { look_fields(c, on.of, True, place, at, False); return(Nil) }
+        if(kind == 'a' && (name == 'with')) {
+            if(shape?(on.of)) {
+                look_fields(c, on.of, False, place, at, False)
+                return(Nil)
+            }
+        }
+        if(kind == 'the') {
+            v := has(program.slots, name) || (on.of._retrieve(name).nil?) ? { [Nil] } ! { [on.of._retrieve(name)] }
+            if(!v.at(0).nil?) {
+                if(!v.at(0).is?(Function)) {
+                    if(shape?(v.at(0))) {
+                        look_fields(c, v.at(0), False, place, at, True)
+                        return(Nil)
+                    }
+                }
+            }
+            if(has(program.libraries, 'HTML')) { if(on.of.same_object?(HTML)) { look_html(c, place, at); return(Nil) } }
+            if(has(program.libraries, 'CSS')) { if(on.of.same_object?(CSS)) { look_css(c, place, at); return(Nil) } }
+        }
+        if(kind == 'style' && (name == 'with')) { look_css(c, place, at); return(Nil) }
+        if(kind == 'language') { if(!on.of.nil?) { look_language(c, on.of, place, at); return(Nil) } }
+    }
+
+    # Of a type that isn't certain
+    if(view?(c) && !program.slots.has?('view') && on.nil?) {
+        if(args.at(0).body.any? { s | use?(s) || rule?(s) }) { look_view(c, Nil, place); return(Nil) }
+    }
+    look_args(c, place, at, on)
+}
+check_condition := { c, on, place |
+    if(!program.slots.has?('?')) { check_boolean(c.on, on, 'before ?', '', c.line, place) }
+}
+check_boolean := { code, type, where, hint, line, place |
+    if(type.nil?) {
+        if(can_be_nil?(code, place)) { report_nil(code, line, "and what's " ++ where ++ ' must be True or False' ++ hint) }
+        return(Nil)
+    }
+    what := Nil
+    if(type.kind == 'a') { if(!type.of.same_object?(Boolean)) { what = describe(code, type) } }
+    if(type.kind == 'record') { what = 'a record' }
+    if(!what.nil?) { report(line, "What's " ++ where ++ ' must be True or False, not ' ++ what ++ hint) }
+}
+
+# Both sides of && and ||. An object can have its own, which takes
+# anything
+check_side := { c, side, type, where, place |
+    if(program.slots.has?(c.name) || c.args.size != 1) { return(Nil) }
+    hint := c.name == '||' ? '. To use something else instead of Nil, write |||' ! ''
+    check_boolean(side, type, where ++ c.name, hint, c.line, place)
+}
+
+# x.name = value
+look_change := { c, on, place |
+    name := c.args.at(0).value
+    value := c.args.at(1)
+    check_question(name, value, place, c.line)
+    if(on.nil?) {
+        if(c.name == '=') { check_changeable(name, c.line) }
+        if(can_be_nil?(c.on, place)) { report_nil(c.on, c.line, 'which has no ' ++ name) }
+        return(Nil)
+    }
+    if(on.kind == 'record') {
+        field := on.of.fields.at(name)
+        if(field.nil?) {
+            report(c.line, no_field(on.of, name))
+        } else {
+            if(field._retrieve('seen?') == True) {
+                report(c.line, name_of(on.of) ++ ' only sees ' ++ name ++ '. To change it, the view needs changes(' ++ field.path ++ ')')
+                return(Nil)
+            }
+            problem := misfit_or_nil(value, place, field.type, field._retrieve('place') ||| on.of.place, field.maybe?)
+            if(!problem.nil?) { report(c.line, name ++ ' of ' ++ name_of(on.of) ++ ' must be ' ++ problem) }
+        }
+        return(Nil)
+    }
+    if(c.name == '=') { check_changeable(name, c.line) }
+}
+
+# The variable of a scope can be changed like a slot
+check_changeable := { name, line | if(nowhere_but_changed?(name)) { check_anywhere(name, line) } }
+nowhere_but_changed? := { name | nowhere?(name) }
+
+# A call with Nil in its parentheses
+WithNil := Object.with { .init! := { line | .args := [Nothing.new(line)] } }
+
+# Operators of numbers, texts and lists only go with their own kind
+joiners := set_of(['++', '<', '>', '<=', '>='])
+operator_problem := { c, on, name, place |
+    joiner? := has(joiners, name)
+    if(!(joiner? || (numbers_only.has?(name)))) { return(Nil) }
+    if(c.args.nil?) { return(Nil) }
+    if(!(c.args.size == 1 && (spread?(c.args.at(0)).not?))) { return(Nil) }
+    if(on.of.nil? && !joiner?) { return(name ++ ' is for numbers, not Nil') }
+    number? := on.of.is?(Number)
+    if(!(number? || on.of.same_object?(String) || on.of.same_object?(List))) { return(Nil) }
+    if(number? && (name == '++')) { return('++ joins texts and lists, not numbers. Use + to add') }
+    if(!(number? || joiner? || (name == '%') || (name == '**'))) {
+        return(name ++ ' is for numbers, not ' ++ with_a(on.of._CLASS) ++ (name == '+' ? '. Use ++ to join' ! ''))
+    }
+    other := type_of(c.args.at(0), place)
+    if(other.nil?) { return(Nil) }
+    if(!(other.kind == 'a' && (plain?(other.of)))) { return(Nil) }
+    if(name == '**') { return(Nil) }
+    what := number? ? Number ! { on.of }
+    if(other.of.is?(what) || (on.of.same_object?(String) && (name == '++' || (name == '%')) && other.of.same_object?(Character))) {
+        return(Nil)
+    }
+    if(on.of.same_object?(List) && (name == '%')) { return('% is for numbers and texts, not a List') }
+    name ++ ' takes ' ++ with_a(what._CLASS) ++ ', not ' ++ describe(c.args.at(0), other)
+}
+check_member := { c, on, name, place |
+    if(on.nil?) {
+        check_anywhere(name, c.line)
+        if(program.slots.has?(name) || !can_be_nil?(c.on, place)) { return(Nil) }
+        sign := step?(name) ? { name.limit(name.size - 1) } ! name
+        if(has(numbers_only, sign) && !c.args.nil?) {
+            report_nil(c.on, c.line, 'and ' ++ sign ++ ' is for numbers')
+        } else if(!has_slot?(Nil, name)) {
+            report_nil(c.on, c.line, 'which has no ' ++ name)
+        }
+        return(Nil)
+    }
+    if(program.slots.has?(name)) { return(Nil) }
+    kind := on.kind
+    if(kind == 'a') {
+        problem := operator_problem(c, on, name, place)
+        if(!problem.nil?) { report(c.line, problem); return(Nil) }
+        if(count_of(c.args) == 1) {
+            if(can_be_nil?(c.args.at(0), place)) {
+                problem = operator_problem(WithNil.new(c.line), on, name, place)
+                if(!problem.nil?) {
+                    report(c.line, problem.replace(', not Nil', '') ++ ', but ' ++ name_of_value(c.args.at(0)) ++ ' can be Nil')
+                    remember(c.args.at(0))
+                }
+            }
+        }
+        if(has_slot?(on.of, name) || (shape?(on.of) ? { on.of._fields.has?(name) } ! False)) {
+            if(!(c.args.nil? && (shape?(on.of)))) { check_live_call(c, on.of, name, place) }
+        } else if(on.of.same_object?(Nil)) {
+            report(c.line, 'Nil has no ' ++ name)
+        } else {
+            report(c.line, with_a_class(on.of) ++ ' has no ' ++ name ++ similar(name, slots_of(on.of).keys))
+        }
+        return(Nil)
+    }
+    if(kind == 'record') {
+        if(!(on.of.fields.has?(name) || (has_slot?(Record, name)))) { report(c.line, no_field(on.of, name)) }
+        return(Nil)
+    }
+    if(kind == 'the') {
+        if(slots_of(on.of).has?(name) || (slots_of(on.of).has?('_forward'))) {
+            if(!(slots_of(on.of).has?('_forward') || on.of.same_object?(Global) || (on.of.is?(Scope)))) {
+                check_live_call(c, on.of, name, place)
+            }
+        } else if(!(on.of.same_object?(Global) || (on.of.is?(Scope)))) {
+            report(c.line, on.of._CLASS ++ ' has no ' ++ name ++ similar(name, slots_of(on.of).keys))
+        }
+        return(Nil)
+    }
+    if(kind == 'place') {
+        p := on.of
+        if(!(p.defs.has?(name) || p.open? || (slots_of(Scope).has?(name)) || (program.extra_words.has?(name)) || (p.parent.nil?))) {
+            report(c.line, 'The scope has no ' ++ name ++ similar(name, p.defs.keys))
+        }
+        return(Nil)
+    }
+    if(kind == 'language' || (kind == 'style') || (kind == 'maybe')) { return(Nil) }
+    check_anywhere(name, c.line)
+}
+with_a_class := { type | type._CLASS }
+
+# Player { x = 1 }, and x.with { y = 2 }. A built-in one is a type
+# itself instead of a Shape
+look_fields := { c, shape, own?, place, at, new? |
+    block := c.args.size == 1 ? { c.args.at(0) } ! c
+    if(block.kind != 'function') { look_args(c, place, at, Nil); return(Nil) }
+    of := own? ? view_of(shape) ! Nil
+    if(!of.nil?) {
+        name := name_of(shape)
+        if(new?) {
+            report(c.line, name ++ ' is a view of ' ++ name_of(of) ++ ", so it can't be made by itself. Write as(" ++ name ++ ') after the ' ++ name_of(of))
+        } else {
+            report(c.line, name ++ ' only shows a part of the ' ++ name_of(of) ++ ", so it can't do this. Use the " ++ name_of(of) ++ ' itself')
+        }
+        block.body.each { s | if(!s.args.nil?) { look(s.args.last, block.place, Nil) } }
+        return(Nil)
+    }
+    given := Map.new
+    title := own? ? { name_of(shape) } ! { shape._CLASS }
+    fields := own? ? { shape.fields } ! { set_of(shape._fields) }
+    block.body.each { s |
+        field? := s.kind == 'bare' && (s.name == '=') && (s.args.nil?.not?)
+        if(!field?) { report(s.line, 'Fields are given by name, such as x = 1'); return(Nil) }
+        name := s.args.at(0).value
+        look(s.args.at(1), block.place, lost(at))
+        if(fields.has?(name)) {
+            if(given.has?(name)) { report(s.line, name ++ ' is given twice') }
+            given.set!(name, s.args.at(1))
+            if(own?) {
+                field := fields.at(name)
+                problem := misfit_or_nil(s.args.at(1), block.place, field.type, shape.place, field.maybe?)
+                if(!problem.nil?) { report(s.line, name ++ ' of ' ++ title ++ ' must be ' ++ problem) }
+            }
+        } else {
+            names := fields.keys
+            near := similar(name, names)
+            report(s.line, title ++ ' has no ' ++ name ++ (near.size > 0 ? near ! { names.size == 0 ? '' ! { '. It has ' ++ names.join(', ') } }))
+        }
+    }
+    if(new? && own?) {
+        missing := fields.values.keep { f | f.needed? && (given.has?(f.name).not?) } .map { f | f.name }
+        if(missing.size > 0) { report(c.line, title ++ ' needs ' ++ missing.join(', ')) } else if(program.round > 1) { check_rules(c, shape, given) }
+    }
+}
+
+# The rules of a type, for the fields whose values are known
+check_rules := { c, shape, given |
+    values := Map.new
+    shape.fields.each { n, f |
+        code := given.at(n) ||| f.first
+        v := code.nil? ? { f.maybe? ? [Nil] ! Nil } ! { literal(code) }
+        if(!v.nil?) { values.set!(n, *v) }
+    }
+    shape.rules.each { s |
+        if(surely_false?(s.args.at(1), values, [])) {
+            shown := values.keys.keep { n | names_it?(s.args.at(1).body, n) && !values.at(n).is?(List) }
+            with := shown.size == 0 ? '' ! { ' with ' ++ shown.map { n | n ++ ' = ' ++ show(values.at(n)) } .join(', ') }
+            report(c.line, name_of(shape) ++ " breaks the rule '" ++ s.args.at(0).value ++ "'" ++ with)
+        }
+    }
+}
+names_it? := { list, name |
+    list.any? { c |
+        named? := (c.kind == 'bare' || c.kind == 'get') && c.name == name
+        named? || (c.kind == 'function' && names_it?(c.body, name)) || (!c.on.nil? && names_it?([c.on], name)) ||
+            (!c.args.nil? && names_it?(c.args, name))
+    }
+}
+look_view := { c, base, place |
+    block := c.args.at(0)
+    block.body.each { s |
+        if(use?(s)) {
+            s.args.each { v |
+                if(v.kind == 'dot') { look(v.on, place, Nil) }
+                from := used_type(v, base, place)
+                if(!from.nil? && !from.fields.has?(v.name)) { report(s.line, no_field(from, v.name)) }
+            }
+        } else if(s.kind == 'bare' && ['sees', 'changes'].has?(s.name)) {
+            report(s.line, s.name ++ ' takes names of fields, as in ' ++ s.name ++ '(title) or ' ++ s.name ++ '(Logo.image)')
+        }
+    }
+    look_shape(block)
+}
+look_shape := { block |
+    block.place.shape? = True
+    block.body.reject { s | s.kind == 'bare' && ['sees', 'changes'].has?(s.name) && !s.args.nil? } .each { s |
+        field? := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
+        if(field? && (s.args.nil? ? False ! { s.args.size > 1 })) {
+            look_type(s.args.at(1), block.place)
+            check_answer(s.args.at(0).value, s.args.at(1), block.place, s.line)
+            if(s.args.size == 3) {
+                look(s.args.at(2), block.place, Nil)
+                check_value(s.args.at(2), s.args.at(1), block.place, s.args.at(0).value, s.line)
+            }
+        } else if(rule?(s)) {
+            ask(s.args.at(1), 'rule', s.args.at(0))
+            look(s.args.at(1), block.place, Nil)
+        } else if(s.kind == 'bare' && s.name == 'always') {
+            report(s.line, "A rule has a text and a block, as in always('x is small') \{ x < 9 }")
+        } else {
+            report(s.line, 'A type can only have fields such as x : Number or x : Number = 0')
+        }
+    }
+}
+in_past? := { place |
+    p := place
+    while(p.nil?.not?) {
+        if(p.past?) { return(True) }
+        p = p.parent
+    }
+    False
+}

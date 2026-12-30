@@ -1,0 +1,259 @@
+# What can be Nil. What was declared with ? can be, so using it as if it can't
+# is wrong until something in front of it has looked. It's a part of
+# Check.madi.
+
+nil_name? := { name | has(program.nil_names, name) }
+
+# How messages call a value, and what it's known by. Nil for one that
+# isn't the same each time
+text_of := { c |
+    if(c.kind == 'number' || c.kind == 'text') { return(c.value.toCode) }
+    if(!['bare', 'self', 'dot'].has?(c.kind)) { return(Nil) }
+    if(!name?(c.name)) { return(Nil) }
+    on := c.kind == 'dot' ? { text_of(c.on) } ! { '' }
+    if(on.nil?) { return(Nil) }
+    args := (c.args ||| []).map { v | text_of(v) }
+    if(args.any? { t | t.nil? }) { return(Nil) }
+    on ++ (c.kind == 'bare' ? '' ! '.') ++ c.name ++ (args.size == 0 ? '' ! { '(' ++ args.join(', ') ++ ')' })
+}
+name_of_value := { c | text_of(c) ||| ((c.name ||| 'it') ++ '(...)') }
+remember := { c |
+    text := text_of(c)
+    if(!text.nil?) { program.checked = program.checked ++ [text] }
+}
+
+# Anything can be in there from now on, also in its fields
+forget_value := { text | program.checked = without(program.checked, text) }
+without := { list, text |
+    list.reject { t |
+        t == text || ['.', '('].any? { e | t.startsWith(text ++ e) } || [')', ',', '.'].any? { e | t.has?('(' ++ text ++ e) || t.has?(', ' ++ text ++ e) }
+    }
+}
+
+# Whoever writes the type next to the value says that it can be Nil, so
+# that has to be known. Otherwise it only counts if it surely can
+set_value := { on, name, value, place, declared? |
+    if(on.nil? || program.checked.size == 0 && !nil_name?(name)) { return(Nil) }
+    nil? := !nil_name?(name)
+    if(!nil?) {
+        type := type_of(value, place)
+        nil? = type.nil? ? { declared? && !surely_checked?(value) || can_be_nil?(value, place) } ! { type.kind == 'a' && type.of.nil? }
+    }
+    forget_value(on ++ name)
+    if(!nil?) { program.checked = program.checked ++ [on ++ name] }
+}
+surely_checked? := { c |
+    text := text_of(c)
+    text.nil? ? False ! { program.checked.has?(text) }
+}
+
+# Whether it was declared with ?, and nothing looked at it
+can_be_nil? := { c, place |
+    if(!program.has_maybes? || !['bare', 'self', 'dot'].has?(c.kind)) { return(False) }
+    if(!nil_name?(c.name)) { return(False) }
+    declared_nil?(c, place, 0) && !surely_checked?(c)
+}
+nil_type? := { code, place |
+    if(code.nil?) { return(False) }
+    if(code.kind == 'dot' && code.name == '_maybe') { return(True) }
+    if(!literal(code).nil?) { return(False) }
+    type := type_of(code, place)
+    type.nil? ? False ! { type.kind == 'maybe' }
+}
+declared_nil? := { c, place, steps |
+    args := c.args
+    if(steps > 5) { return(False) }
+    if(c.kind == 'self') {
+        if(!args.nil?) { return(False) }
+        all := program.methods.keep { m | m.at(0) == c.name }
+        return(all.size > 0 && all.all? { m | nil_type?(m.at(3), m.at(1)) })
+    }
+    if(c.kind == 'dot') {
+        if(!args.nil? || program.slots.has?(c.name)) { return(False) }
+        on := type_of(c.on, place)
+        if(on.nil?) { return(False) }
+        if(on.kind != 'record') { return(False) }
+        field := on.of.fields.at(c.name)
+        return(field.nil? ? False ! { field.maybe? || nil_type?(field.type, on.of.place) })
+    }
+    if(c.kind != 'bare') { return(False) }
+    f := find(place, c.name)
+    if(!f.sure? || f.kind != 'def') { return(False) }
+    d := f.def
+    if(!d.live.nil? || !d.given.nil?) { return(False) }
+    if(!d.type.nil?) { return(args.nil? && nil_type?(d.type, d.param? ? { d.place.parent } ! { d.place })) }
+    if(d.dirty? || d.values.size == 0) { return(False) }
+    if(d.values.all? { v | v.at(0).kind == 'function' }) {
+        count := count_of(args)
+        fitting := d.values.keep { v | takes_count?(v.at(0), count) }
+        return(fitting.size > 0 && fitting.all? { v | nil_type?(v.at(0).gives, v.at(0).place.parent) })
+    }
+    args.nil? && d.values.size == 1 && declared_nil?(d.values.at(0).at(0), d.values.at(0).at(1), steps + 1)
+}
+report_nil := { c, line, message |
+    report(line, name_of_value(c) ++ ' can be Nil, ' ++ message)
+    remember(c)
+}
+
+# A block can have variables with the same names as outside. One that
+# runs later finds what's in there by then
+entering := { c, later? |
+    if(program.checked.size > 0) {
+        c.place.defs.keys.each { name | forget_value(name) }
+        if(later? || !c._retrieve('called').nil?) {
+            program.checked = program.checked.reject { t |
+                root := t.before('.').before('(')
+                f := if(root != '') { find(c.place, root) }
+                f.nil? ? False ! { f.kind == 'def' && f.def.changed? }
+            }
+        }
+    }
+}
+
+# An argument that can be Nil, but none of the cases takes that
+check_nil_args := { name, cases, args, place, line |
+    args.each { i, arg |
+        if(can_be_nil?(arg, place)) {
+            tried := args.clone
+            tried.set!(i, Nothing.new(line))
+            problems := cases.map { k | problem_with(k, name, tried, place) }
+            if(!problems.any? { p | p.nil? }) {
+                shown := name_of_value(arg)
+                report(line, cases.size == 1 ? { problems.at(0).replace(', not Nil', '') ++ ', but ' ++ shown ++ ' can be Nil' } ! {
+                    name ++ ' has no case for Nil, which ' ++ shown ++ ' can be'
+                })
+                remember(arg)
+            }
+        }
+    }
+}
+
+# What was looked at if a condition gives the answer
+learn := { c, place, answer |
+    name := c.name
+    args := c.args ||| []
+    if(c.kind == 'bare' && args.size == 0) {
+        f := find(place, name)
+        d := f.def
+        if(f.kind == 'def') {
+            if(d.values.size == 1 && !d.changed?) {
+                value := d.values.at(0).at(0)
+                if(value.kind == 'function') { return(value.body.size == 1 ? { learn(value.body.last, value.place, answer) } ! []) }
+                return(learn(value, d.values.at(0).at(1), answer) ++ (answer && nil_name?(name) ? [name] ! []))
+            }
+        }
+        return(answer && nil_name?(name) ? [name] ! [])
+    }
+    if(c.kind == 'dot') {
+        if(args.size == 0 && (name == '!' || name == 'not?')) { return(learn(c.on, place, !answer)) }
+        if(args.size == 1 && (name == '&&' || name == '||')) {
+            first := learn(c.on, place, answer)
+            if((name == '&&') == answer) { return(first ++ learn(args.at(0), place, answer)) }
+            second := learn(c.on, place, !answer) ++ learn(args.at(0), place, answer)
+            return(first.keep { t | second.has?(t) })
+        }
+        if(name == 'nil?' && args.size == 0) { return(answer ? [] ! { texts_in([c.on]) }) }
+        if(args.size == 1 && (name == '==' || name == '!=' || name == 'same_object?')) {
+            same? := answer == (name != '!=')
+            to_nil? := [c.on, args.at(0)].any? { v | v.kind == 'bare' && v.name == 'Nil' }
+            return(same? == to_nil? ? [] ! { texts_in([c.on, args.at(0)]) })
+        }
+        if(args.size == 1 && name == 'is?') { return(answer ? { texts_in([c.on]) } ! []) }
+    }
+
+    # Something else that may have looked
+    texts_in([c])
+}
+texts_in := { list |
+    found := []
+    list.each { c |
+        if(!c.name.nil?) {
+            text := nil_name?(c.name) ? { text_of(c) } ! Nil
+            if(!text.nil?) { found.push!(text) }
+        }
+        if(c.kind == 'function') { found = found ++ texts_in(c.body) }
+        if(!c.on.nil?) { found = found ++ texts_in([c.on]) }
+        if(!c.args.nil?) { found = found ++ texts_in(c.args) }
+    }
+    found
+}
+
+# What each argument of a condition can count on, and what the code
+# after it can if none of them ran. Nil for any other call
+sides_checked := { c, place |
+    name := c.name
+    args := c.args ||| []
+    if(c.kind == 'dot' && !program.slots.has?(name)) {
+        yes := { | program.checked ++ learn(c.on, place, True) }
+        no := { | program.checked ++ learn(c.on, place, False) }
+        if(name == '?' && args.size == 2) { return([[yes(), no()], Nil, 0]) }
+        if(name == '?' || name == '&&') { return([[yes()], no(), 0]) }
+        if(name == '||') { return([[no()], yes(), 0]) }
+        if(name == '|||') { return([[program.checked], program.checked ++ texts_in([c.on]), 0]) }
+        return(Nil)
+    }
+    if(c.kind != 'bare' || args.size < 2) { return(Nil) }
+    if(!(name == 'if' || name == 'while')) { return(Nil) }
+    if(find(place, name).kind != 'live') { return(Nil) }
+    yes := program.checked ++ learn(args.at(0), place, True)
+    no := program.checked ++ learn(args.at(0), place, False)
+    args.size == 3 ? [[program.checked, yes, no], Nil, 1] ! [[program.checked, yes], no, 1]
+}
+
+# Whether nothing after it runs
+leavers := set_of(words_in('return leave raise break redo retry exit stop'))
+leaves? := { c, place, steps |
+    if(steps > 5) { return(False) }
+    if(c.kind == 'function') { return(c.body.any? { v | leaves?(v, c.place, steps + 1) }) }
+    if(!(c.kind == 'bare' || c.kind == 'dot')) { return(False) }
+    if(has(leavers, c.name)) { return(True) }
+    sides := sides_of(c, place)
+    if(sides.size == 2) { return(sides.all? { s | leaves?(s, place, steps + 1) }) }
+    if(c.kind != 'bare') { return(False) }
+    f := find(place, c.name)
+    if(f.kind != 'def') { return(False) }
+    values := f.def.values
+    values.size > 0 && values.all? { v | v.at(0).kind == 'function' && raises?(v.at(0), steps + 1) }
+}
+raises? := { code, steps |
+    code.body.any? { v |
+        if(!(v.kind == 'bare' || v.kind == 'dot') || has(own_enders, v.name ||| '')) { False } else { leaves?(v, code.place, steps) }
+    }
+}
+
+# Looks at the arguments of a condition, each with what it can count on
+look_sides := { sides, args, place, look_one |
+    before := program.checked
+    ends := []
+    args.each { i, v |
+        program.checked = sides.at(0).at(i)
+        program.at_end = Nil
+        look_one(i, v)
+        if(i >= sides.at(2)) { ends.push!([program.at_end ||| program.checked, v]) }
+    }
+    if(!sides.at(1).nil?) { ends.push!([sides.at(1), Nil]) }
+
+    # Mostly nobody learned anything
+    if(ends.all? { e | e.at(0).size == before.size }) { program.checked = before; return(Nil) }
+    ends = ends.reject { e | e.at(1).nil? ? False ! { leaves?(e.at(1), place, 0) } } .map { e | e.at(0) }
+    program.checked = ends.size == 0 ? before ! { ends.offset(1).reduce(ends.at(0)) { all, one | all.keep { t | one.has?(t) } } }
+}
+
+# Whether a value that can be Nil goes somewhere that doesn't take it
+nil_misfit := { value, place, type_code, type_place |
+    if(!can_be_nil?(value, place)) { return(Nil) }
+    problem := misfit(Nothing.new(value.line), place, type_code, type_place)
+    if(problem.nil?) { return(Nil) }
+    remember(value)
+    problem.replace(', not Nil', '') ++ ', but ' ++ name_of_value(value) ++ ' can be Nil'
+}
+misfit_or_nil := {
+    value
+    place
+    type_code
+    type_place
+    maybe?
+    ---
+    problem := misfit(value, place, type_code, type_place, maybe?)
+    problem.nil? && !maybe? && program.round > 1 ? { nil_misfit(value, place, type_code, type_place) } ! problem
+}

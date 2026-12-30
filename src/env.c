@@ -10,14 +10,6 @@ static void at_env_str(lk_obj_t *self, lk_scope_t *local) {
 
 extern char **environ;
 
-static void size_env(lk_obj_t *self, lk_scope_t *local) {
-    int c = 0;
-
-    for (; environ[c] != NULL; c++) {
-    }
-    RETURN(lk_num_new_from_int(VM, c));
-}
-
 static void keys_env(lk_obj_t *self, lk_scope_t *local) {
     lk_list_t *keys = lk_list_new(VM);
 
@@ -37,6 +29,5 @@ void lk_env_ext_init(lk_vm_t *vm) {
     lk_obj_t *env = lk_obj_alloc_type(obj, sizeof(lk_env_t));
     lk_global_set("Environment", env);
     lk_obj_set_cfunc_lk(env, "at", at_env_str, str, NULL);
-    lk_obj_set_cfunc_lk(env, "size", size_env, NULL);
     lk_obj_set_cfunc_lk(env, "keys", keys_env, NULL);
 }

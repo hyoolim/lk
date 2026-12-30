@@ -1,4 +1,5 @@
 #include "lib.h"
+#include <unistd.h>
 
 int main(int argc, const char **argv) {
     int i = 1;
@@ -6,8 +7,6 @@ int main(int argc, const char **argv) {
     lk_list_t *libpaths = lk_list_new(vm);
     lk_list_t *args = lk_list_new(vm);
     lk_str_t *script, *initfile = lk_str_new_from_cstr(vm, "Init.lk");
-    lk_obj_t *tmp;
-    lk_str_t *tmp_path;
 
     // options for vm
     lk_object_set(LK_OBJ(vm->t_dl), "paths", LK_OBJ(libpaths));
@@ -75,12 +74,11 @@ int main(int argc, const char **argv) {
 
     // load the initial lib
     VEC_EACH_PTR(
-        VEC(libpaths), i, path, tmp = lk_file_new_with_path(vm, LK_STRING(lk_obj_clone(LK_OBJ(path))));
-        tmp_path = LK_STRING(lk_obj_get_value_by_cstr(tmp, "path"));
-        vec_concat(VEC(tmp_path), VEC(vm->str_filesep));
-        vec_concat(VEC(tmp_path), VEC(initfile));
-        if (lk_file_is_exists(tmp) == vm->t_true) {
-            lk_vm_eval_file(vm, vec_str_tocstr(VEC(tmp_path)), "");
+        VEC(libpaths), i, path, lk_str_t *init = lk_file_to_absolute(vm, LK_STRING(lk_obj_clone(LK_OBJ(path))));
+        vec_concat(VEC(init), VEC(vm->str_filesep));
+        vec_concat(VEC(init), VEC(initfile));
+        if (access(CSTRING(init), F_OK) == 0) {
+            lk_vm_eval_file(vm, vec_str_tocstr(VEC(init)), "");
 
             if (command != NULL) {
                 script = lk_str_new_from_darray(vm, VEC(path));

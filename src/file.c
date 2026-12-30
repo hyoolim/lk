@@ -71,38 +71,22 @@ static lk_str_t *get_path(lk_obj_t *self) {
     return LK_STRING(path);
 }
 
-// new
-lk_obj_t *lk_file_new_with_path(lk_vm_t *vm, lk_str_t *path) {
-    lk_obj_t *self = lk_obj_alloc(vm->t_file);
-    lk_file_init(self, path);
-    return self;
+// Returns the path from the root of the disk
+lk_str_t *lk_file_to_absolute(lk_vm_t *vm, lk_str_t *path) {
+    char buf[1000];
+
+    if (vec_str_get(VEC(path), 0) == '/' || getcwd(buf, sizeof(buf)) == NULL)
+        return path;
+
+    lk_str_t *result = lk_str_new_from_cstr(vm, buf);
+
+    vec_concat(VEC(result), VEC(vm->str_filesep));
+    vec_concat(VEC(result), VEC(path));
+    return result;
 }
 
-void lk_file_init(lk_obj_t *self, lk_str_t *path) {
-    lk_str_t *filepath = path;
-    lk_str_t *name;
-    int at = 0, nextat;
-
-    if (vec_str_get(VEC(path), 0) != '/') {
-        char buf[1000];
-
-        if (getcwd(buf, 1000) != NULL) {
-            lk_str_t *abs = lk_str_new_from_cstr(VM, buf);
-            vec_concat(VEC(abs), VEC(VM->str_filesep));
-            vec_concat(VEC(abs), VEC(path));
-            filepath = abs;
-        }
-    }
-
-    while ((nextat = vec_str_find(VEC(filepath), '/', at)) > -1) {
-        at = nextat + 1;
-    }
-
-    name = lk_str_new_from_darray(VM, VEC(filepath));
-    vec_offset(VEC(name), at);
-
-    lk_obj_set_slot_by_cstr(self, "path", NULL, LK_OBJ(filepath));
-    lk_obj_set_slot_by_cstr(self, "name", NULL, LK_OBJ(name));
+static void absolute_file_str(lk_obj_t *self, lk_scope_t *local) {
+    RETURN(lk_file_to_absolute(VM, LK_STRING(ARG(0))));
 }
 
 // update
@@ -242,8 +226,7 @@ void lk_file_lib_init(lk_vm_t *vm) {
 
     lk_global_set("File", file);
 
-    // new
-    lk_obj_set_cfunc_cvoid(file, "init!", lk_file_init, str, NULL);
+    lk_obj_set_cfunc_lk(file, "_absolute", absolute_file_str, str, NULL);
 
     // update
     lk_obj_set_cfunc_cvoid(file, "close!", lk_file_close, NULL);

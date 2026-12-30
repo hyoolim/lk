@@ -6,8 +6,7 @@
 void lk_file_type_init(lk_vm_t *vm);
 void lk_file_lib_init(lk_vm_t *vm);
 
-// new
-lk_obj_t *lk_file_new_with_path(lk_vm_t *vm, lk_str_t *path);
+lk_str_t *lk_file_to_absolute(lk_vm_t *vm, lk_str_t *path);
 
 // Shared with pipes
 FILE *lk_file_get_stream(lk_obj_t *self);
@@ -19,7 +18,6 @@ lk_str_t *lk_file_check_read(lk_obj_t *self, vec_t *read);
 void lk_file_close(lk_obj_t *self);
 void lk_file_delete(lk_obj_t *self);
 void lk_file_flush(lk_obj_t *self);
-void lk_file_init(lk_obj_t *self, lk_str_t *path);
 void lk_file_move_str(lk_obj_t *self, lk_str_t *dest);
 void lk_file_open(lk_obj_t *self, lk_str_t *mode);
 void lk_file_write_str(lk_obj_t *self, lk_str_t *text);

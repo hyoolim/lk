@@ -52,44 +52,15 @@ static void exit_vm_num(lk_obj_t *self, lk_scope_t *local) {
     exit(status);
 }
 
-// What's waiting to be written would be written by both otherwise
-static pid_t flush_and_fork(void) {
-    fflush(NULL);
-    return fork();
-}
-
 static void fork_vm(lk_obj_t *self, lk_scope_t *local) {
-    pid_t child = flush_and_fork();
+    // What's waiting to be written would be written by both otherwise
+    fflush(NULL);
+    pid_t child = fork();
 
     if (child == -1)
         lk_vm_raise_errno(VM);
 
     RETURN(lk_num_new_from_int(VM, (int)child));
-}
-
-static void fork_vm_f(lk_obj_t *self, lk_scope_t *local) {
-    pid_t child = flush_and_fork();
-
-    if (child == -1)
-        lk_vm_raise_errno(VM);
-
-    if (child > 0)
-        RETURN(lk_num_new_from_int(VM, (int)child));
-
-    else {
-        lk_lfunc_t *lf = lk_func_check_link(ARG(0));
-        lk_scope_t *fr = lk_scope_new(VM);
-
-        fr->first = fr->next = lf->first;
-        fr->receiver = fr->self = self;
-        fr->func = LK_OBJ(lf);
-        fr->returnto = NULL;
-        fr->parent = lf->scope;
-        fr->world = lf->scope->world;
-        lk_vm_do_eval_func(VM);
-        lk_vm_exit(VM);
-        DONE;
-    }
 }
 
 static void sleep_vm_num(lk_obj_t *self, lk_scope_t *local) {
@@ -215,14 +186,13 @@ static void wait_vm(lk_obj_t *self, lk_scope_t *local) {
 }
 
 void lk_vm_lib_init(lk_vm_t *vm) {
-    lk_obj_t *tvm = vm->t_vm, *f = vm->t_func, *num = vm->t_num, *str = vm->t_str;
+    lk_obj_t *tvm = vm->t_vm, *num = vm->t_num, *str = vm->t_str;
 
     lk_global_set("VirtualMachine", tvm);
     lk_obj_set_cfunc_lk(tvm, "address of", address_of_vm_obj, vm->t_obj, NULL);
     lk_obj_set_cfunc_lk(tvm, "exit", exit_vm, NULL);
     lk_obj_set_cfunc_lk(tvm, "exit", exit_vm_num, num, NULL);
     lk_obj_set_cfunc_lk(tvm, "fork", fork_vm, NULL);
-    lk_obj_set_cfunc_lk(tvm, "fork", fork_vm_f, f, NULL);
     lk_obj_set_cfunc_lk(tvm, "number from", number_from_vm_num, num, NULL);
     lk_obj_set_cfunc_lk(tvm, "sleep", sleep_vm_num, num, NULL);
     lk_obj_set_cfunc_lk(tvm, "seconds since epoch", seconds_since_epoch_vm, NULL);

@@ -173,9 +173,10 @@ Tester.new('~').do {
     .test('race', race(~nap('a', 1.h), ~nap('b', 1.ms)), 'b')
     .test('race that is over', { f := { | 5 }; race(~nap(1, 1.h), ~f()) }(), 5)
     .test('race with an error', race(~fail('oven'), ~nap('b', 5.ms)), 'b')
-    .test('race with only errors', error_of { race(~nap(1, 5.ms).nope, ~fail('oven')) } .has?('nope'), True)
-    .test('the first error', { f := { t, text | nap(1, t); raise(text) }; error_of { race(~f(5.ms, 'a'), ~f(1.ms, 'b')) } }(), 'b')
-    .test('race of a list', race(*([3, 1, 2].map { n | ~nap(n, n.ms * 3) })), 1)
+    fail_after := { name | raise(load(name)) }
+    .test('race with only errors', { ~later { open('p', 'one') }; error_of { race(~fail_after('p')) } }(), 'one')
+    .test('the first error', { ~later { open('q', 'two'); nap(1); open('p', 'one') }; error_of { race(~fail_after('p'), ~fail_after('q')) } }(), 'two')
+    .test('race of a list', { ~later { open('q', 2) }; race(*(['p', 'q', 'r'].map { n | ~load(n) })) }(), 2)
     .test('race cancels the others', { x := ~load('u'); y := ~load('t'); open('t', 4); [race(@x, @y), @x.done?, error_of { x }] }(), [
         4, True, 'Cannot wait for a call that was cancelled'
     ])

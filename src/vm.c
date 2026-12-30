@@ -189,6 +189,16 @@ static void objects_made_vm(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_num_new_from_int(MADI_VM, MADI_VM->objects_made));
 }
 
+// What object@name is, for a name that's only known while the program runs
+static void method_of_vm_obj_str(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *owner = MADI_ARG(0);
+    struct madi_slot *slot = madi_obj_find_slot(owner, MADI_ARG(1), false, NULL);
+    madi_obj_t *v = slot != NULL ? madi_obj_get_value_from_slot(owner, slot) : MADI_NIL;
+
+    (void)self;
+    MADI_RETURN(MADI_OBJ_IS_FUNC(v) ? MADI_OBJ(madi_func_bind(MADI_FUNC(v), owner)) : v);
+}
+
 // Tells objects apart without giving them a number, which the program would see
 static void address_of_vm_obj(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_num_new_from_double(MADI_VM, (double)(uintptr_t)MADI_ARG(0)));
@@ -221,6 +231,7 @@ void madi_vm_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(tvm, "exit", exit_vm, NULL);
     madi_obj_set_cfunc_madi(tvm, "exit", exit_vm_num, num, NULL);
     madi_obj_set_cfunc_madi(tvm, "fork", fork_vm, NULL);
+    madi_obj_set_cfunc_madi(tvm, "method of", method_of_vm_obj_str, vm->t_obj, vm->t_str, NULL);
     madi_obj_set_cfunc_madi(tvm, "number from", number_from_vm_num, num, NULL);
     madi_obj_set_cfunc_madi(tvm, "object limit", object_limit_vm_num, num, NULL);
     madi_obj_set_cfunc_madi(tvm, "objects made", objects_made_vm, NULL);

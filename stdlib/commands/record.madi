@@ -1,1 +1,8 @@
-Replay.record_command(args)
+# With --module it runs any program, and records one module that it uses
+if(args.at(0) == '--module') {
+    recording := ModuleRecording.start_command(args)
+    recording.folder? ? { Global._run_as('folder', recording.path) } ! { Global._include(recording.path) }
+    recording.finish
+} else {
+    Replay.record_command(args)
+}

@@ -1,0 +1,836 @@
+# Records what goes in and out of one module, and runs another version of it on
+# that. A border stands around the module. Everything from outside that isn't
+# plain data goes in as a stand-in, and the module's own objects and functions
+# come out as one, so all of their calls cross the border. While recording, the
+# border passes them on and writes them down. While comparing, nothing outside
+# is real, and it answers from the recording.
+#
+# A call goes into the module, and an ask is what the module calls outside of
+# it. Both can happen during the other, so they make a tree.
+ModuleRecording := Object.with { }
+ModuleRecording.extend {
+    method_of := VirtualMachine._retrieve('method of')
+    address_of := VirtualMachine._retrieve('address of')
+
+    # Libraries that only work something out. They're the same for everyone, and
+    # a stand-in for HTML could not look into a page. within only looks at a
+    # call that it's given
+    Same := Set.new([
+        'CSS'; 'Check'; 'CodeChange'; 'DocsBuilder'; 'Format'; 'HTML'; 'HTMLRules'; 'Language'
+        'Madi'; 'Mirror'; 'OneOf'; 'Past'; 'Replay'; 'Try'; 'within'
+    ])
+
+    # They only print, so there's no answer to miss
+    Quiet := Set.new(['write', 'writeLine', 'sleep'])
+
+    # Raised in a module that asks what nobody knows, or didn't get an answer
+    Stopped := Error.with { }
+    function? := { v | v.is?(Function) }
+    scope? := { v | function?(v).not? && v.is?(Scope) }
+    type? := { v | v.is?(Record) ? { v._type? } ! { v._CLASS == 'OneOf' } }
+
+    # Has a name in Core, so it's the same type everywhere
+    basic? := { v |
+        name := v._CLASS
+        name.is?(String) && (Core._retrieve(name).nil?.not?) && v.same_object?(Core._retrieve(name))
+    }
+    error_type? := { v | v.is?(Error) && v._slots.has?('_CLASS') }
+
+    # Text as it would be in code
+    quote := { text |
+        "'" ++ text.replace('\\', '\\\\').replace("'", "\\'").replace('\n', '\\n').replace('\r', '\\r').replace('\t', '\\t') ++ "'"
+    }
+    .quote := { text : String | quote(text) }
+
+    # The names that calls can use on an object. Everything has the ones of
+    # Object, and new is what makes the stand-in of a type useful
+    slots_of := { v |
+        v._slots.reject { n | ['_type', '_CLASS', 'init!', '_forward', '='].has?(n) }
+    }
+
+    # Functions with as many arguments as the given one, since each and others
+    # look at that. They hand their arguments to the block in a list
+    with_size := { n, act |
+        n == 0 ? { return({ | act([]) }) }
+        n == 1 ? { return({ a | act([a]) }) }
+        n == 2 ? { return({ a, b | act([a, b]) }) }
+        n == 3 ? { return({ a, b, c | act([a, b, c]) }) }
+        n == 4 ? { return({ a, b, c, d | act([a, b, c, d]) }) }
+        n == 5 ? { return({ a, b, c, d, e | act([a, b, c, d, e]) }) }
+        { args... | act(args) }
+    }
+    any_size := { act | { args... | act(args) } }
+    sizes_of := { f |
+        cases := f._retrieve('functions').nil? ? { [f] } ! { f.functions }
+        cases.map { c | c.last_argument.nil? && c.signature.size < 6 ? { c.signature.size } ! -1 } .unique
+    }
+    with_sizes := { sizes, act |
+        if(sizes.has?(-1) || sizes.size == 0) { return(any_size(@act)) }
+        result := [with_size(sizes.at(0), @act)]
+        sizes.offset(1).each { n | result.set!(0, result.at(0) + with_size(n, @act)) }
+        result.at(0)
+    }
+
+    # What both have in common: values as text, and stand-ins. Calls of a
+    # stand-in go to cross, with the thing that it stands for, the name and the
+    # arguments. A thing is something that isn't plain data, and has a number.
+    # Whatever is outside of the module when it starts has a name instead.
+    .new_border := { cross, told |
+        things := Map.new
+        by_address := Map.new
+
+        # Stand-ins of types that nobody has used by themselves
+        parents := Map.new
+        find := { v | by_address.at(address_of(v)) }
+        add := { thing |
+            things.set!(thing.id, thing)
+            thing.real.each { v | by_address.set!(address_of(v), thing) }
+            thing.stand.each { v | by_address.set!(address_of(v), thing) }
+            thing
+        }
+
+        # inside? is whether it's from the module
+        new_thing := { id, inside?, real, stand |
+            kind := 'an object'
+            text := { | (inside? ? 'made(' ! 'given(') ++ (id.is?(Number) ? { id.toString } ! { quote(id) }) ++ ')' }
+            SCOPE
+        }
+        bare := { |
+            result := Object.with { }
+            result.extend {
+                .'=' := { name : String, v | crossed(SELF, '=', [name, v]) }
+                ._forward := { args... | crossed(SELF, Mirror.of(SCOPE).caller.message, args) }
+                .new := { args... | crossed(SELF, 'new', args) }
+            }
+            result
+        }
+        crossed := { stand, name, args |
+            thing := find(stand)
+            if(thing.nil?) { raise('Cannot record what was made with ' ++ (stand._CLASS ||| 'an object') ++ ' outside of its module') }
+            cross(thing, name, args)
+        }
+        add_names := { result, names |
+            names.each { n | if(n != 'new') { method_of(result, ':=')(n, { args... | crossed(SELF, n, args) }) } }
+            result
+        }
+
+        # Has the types above it as stand-ins too, so is? works
+        object_stand := { v |
+            parent := v.parent
+            own? := !parent.nil? && !parent.same_object?(v) && !parent.same_object?(Object) && !basic?(parent)
+            under := if(own?) {
+                key := address_of(parent)
+                if(!by_address.has?(key)) {
+                    if(!parents.has?(key)) { parents.set!(key, [parent, object_stand(parent)]) }
+                    parents.at(key).at(1)
+                } else {
+                    by_address.at(key).stand.at(0)
+                }
+            } else {
+                bare()
+            }
+            result := under.alloc
+            if(v._slots.has?('_CLASS')) { result._CLASS := v._CLASS }
+            slots_of(v).each { n |
+                there := [v._retrieve(n)]
+                open_type?(there) ? { method_of(result, ':=')(n, there.at(0)) } ! { add_names(result, [n]) }
+            }
+            result
+        }
+
+        # Whether what's in the list is a type, which can be used as it is
+        open_type? := { [v] | !v.nil? && !function?(v) && !scope?(v) && free?(v) }
+        scope_stand := { scope, thing |
+            result := { | SCOPE }()
+            m := Mirror.of(result)
+            of := Mirror.of(scope)
+            of.names.each { n | open_type?([of.get(n)]) ? { m.define(n, of.get(n)) } ! { m.define(n, { args... | cross(thing, n, args) }) } }
+            m.define('=', { name : String, v | cross(thing, '=', [name, v]) })
+            result
+        }
+
+        # A type is only a description, so it can go anywhere
+        free? := { v | type?(v) || error_type?(v) || basic?(v) }
+
+        # Finds or makes the thing for a value
+        thing_of := { v, inside? | find(v) ||| new_for(next_number(inside?), v, inside?) }
+
+        # The same for something with a name
+        name_thing := { name, v, inside? | find(v) ||| new_for(name, v, inside?) }
+        new_for := { id, v, inside? |
+            thing := new_thing(id, inside?, [v], [])
+            if(function?(v)) {
+                thing.kind = 'a function'
+                thing.stand.push!(with_sizes(sizes_of(v)) { args | cross(thing, '()', args) })
+            } else if(scope?(v)) {
+                thing.stand.push!(scope_stand(v, thing))
+            } else {
+                thing.kind = v._CLASS ||| 'an object'
+                made := parents.at(address_of(v))
+                thing.stand.push!(made.nil? ? { object_stand(v) } ! { made.at(1) })
+            }
+            add(thing)
+            told(thing)
+            thing
+        }
+        count := 0
+        next_number := { inside? | count += 1; count }
+        set_next := { block | next_number = block; Nil }
+
+        # The module itself. Others get a scope with the same public names
+        module_stand := { scope, name |
+            thing := new_thing('module', True, [scope], [_new_module(name, True, False)])
+            m := Mirror.of(thing.stand.at(0))
+            Mirror.of(scope).names.each { n |
+                there := [Mirror.of(scope).get(n)]
+                if(n.at(0) != 0c_) {
+                    if(function?(there.at(0))) {
+                        m.define(n, with_sizes(sizes_of(there.at(0))) { args | cross(thing, n, args) })
+                    } else if(open_type?(there)) {
+                        m.define(n, there.at(0))
+                    } else {
+                        m.define(n, { | cross(thing, n, []) })
+                    }
+                }
+            }
+            m.define('=', { name : String, v | cross(thing, '=', [name, v]) })
+            add(thing)
+            thing.stand.at(0)
+        }
+
+        # A value as text that can be read again. Inside? is where it's from
+        write := { v, inside? | write(v, inside?, 0) }
+        write += { v, inside?, depth |
+            if(depth > 60) { raise('Cannot record a value that has itself in it') }
+            more := { x | write(x, inside?, depth + 1) }
+            if(function?(v) || scope?(v)) { return(thing_of(v, inside?).text) }
+            if(v.nil?) { return('Nil') }
+            if(basic?(v)) { return(v.is?(Boolean) ? { v.toString } ! { 'type_of(' ++ quote(v._CLASS) ++ ')' }) }
+            if(v.is?(Boolean) || v.is?(Number)) { return(v.toString) }
+            if(v.is?(String)) { return(quote(v)) }
+            if(v.is?(Character)) { return('character(' ++ quote(v.toString) ++ ')') }
+            if(v.is?(List)) { return('[' ++ v.map { x | more(x) } .join(', ') ++ ']') }
+            if(v.is?(Map)) { return(v.size == 0 ? 'Map.new' ! { 'Map.new([' ++ v.pairs.map { p | more(p) } .join(', ') ++ '])' }) }
+            if(v.is?(Set)) { return('Set.new([' ++ v.toList.map { x | more(x) } .join(', ') ++ '])') }
+            if(free?(v)) { return('type_of(' ++ quote(v._CLASS) ++ ')') }
+            if(v.is?(Secret)) { return('Secret') }
+            if(v.is?(Record)) {
+                name := v.parent._CLASS
+                if(name == 'Duration') { return(v.toCode) }
+                return(name ++ ' { ' ++ v._fields.map { n | n ++ ' = ' ++ more(v._retrieve(n)) } .join('; ') ++ ' }')
+            }
+            if(v.is?(Error)) { return('error(' ++ quote(v.parent._CLASS) ++ ', ' ++ quote(v.message.toString) ++ ')') }
+            thing_of(v, inside?).text
+        }
+
+        # The same with stand-ins instead of things. What has none in it stays
+        # the same object, so that others see when it changes
+        pass := { v, inside? |
+            if(function?(v) || scope?(v)) {
+                thing := thing_of(v, inside?)
+                return(thing.inside? == inside? ? thing.stand.at(0) ! thing.real.at(0))
+            }
+            if(plain?(v)) { return(v) }
+            if(v.is?(List)) { return(v.map { x | pass(x, inside?) }) }
+            if(v.is?(Map)) {
+                result := Map.new
+                v.pairs.each { p | result.set!(p.at(0), pass(p.at(1), inside?)) }
+                return(result)
+            }
+            if(v.is?(Record)) {
+                rescue { e | v }
+                fields := Map.new
+                v._fields.each { n | fields.set!(n, pass(v._retrieve(n), inside?)) }
+                return(v.parent._fill(fields))
+            }
+            thing := thing_of(v, inside?)
+            thing.inside? == inside? ? thing.stand.at(0) ! thing.real.at(0)
+        }
+        plain? := { v |
+            if(function?(v) || scope?(v)) { return(False) }
+            if(v.nil? || basic?(v) || v.is?(Boolean) || v.is?(Number) || v.is?(String) || v.is?(Character) || v.is?(Set)) { return(True) }
+            if(v.is?(List)) { return(v.all? { x | plain?(x) }) }
+            if(v.is?(Map)) { return(v.values.all? { x | plain?(x) }) }
+            if(free?(v) || v.is?(Secret) || v.is?(Error)) { return(True) }
+            v.is?(Record) && v._fields.all? { n | plain?(v._retrieve(n)) }
+        }
+
+        # What the thing really does. A variable gives its value
+        run := { thing, name, args |
+            if(name == '()') { return(thing.real.at(0)(*args)) }
+            of := thing.real.at(0)
+            there := [scope?(of) ? { Mirror.of(of).get(name) } ! { method_of(of, name) }]
+            if(name == '=') {
+                scope?(of) ? { Mirror.of(of).set(args.at(0), args.at(1)) } ! { method_of(of, '=')(*args) }
+                return(args.at(1))
+            }
+            if(there.at(0).nil?) {
+                there? := scope?(of) ? { Mirror.of(of).names.has?(name) } ! { of._slots.has?(name) || !method_of(of, '_forward').nil? }
+                if(!there?) { raise((thing.id == 'module' ? 'The module' ! thing.kind) ++ ' has no ' ++ name) }
+            }
+            if(function?(there.at(0))) { return(there.at(0)(*args)) }
+            args.size == 0 ? there.at(0) ! { there.at(0)(*args) }
+        }
+        SCOPE
+    }
+
+    # The number of the call or ask that this is a part of, or 0. It's in the
+    # scopes that led here, since others can go on while one waits
+    part_of := { at |
+        while(!at.nil?) {
+            n := at.get('_crossing')
+            if(!n.nil?) { return(n) }
+            at = at.caller
+        }
+        0
+    }
+
+    # Records the module at path while the program runs. Say gets each line
+    .record := { path, say |
+        count := 0
+        started? := False
+        target := Madi._real_path(path)
+        border := Nil
+        cross := { thing, name, args |
+            count += 1
+            _crossing := count
+            into? := thing.inside?
+            head := (into? ? 'call ' ! 'ask ') ++ count.toString ++ ' ' ++ part_of(Mirror.of(SCOPE).caller).toString ++ ' '
+            before := border.write(args, !into?)
+            say(head ++ thing.id.toString ++ ' ' ++ name ++ ' ' ++ before)
+            rescue { e |
+                say('error ' ++ _crossing.toString ++ ' ' ++ border.write(e, into?))
+                raise(e)
+            }
+            passed := args.map { a | border.pass(a, !into?) }
+            result := [border.run(thing, name, passed)]
+            text := border.write(result.at(0), into?)
+            after := border.write(args, !into?)
+            if(into? && after != before) { say('left ' ++ _crossing.toString ++ ' ' ++ after) }
+            say('answer ' ++ _crossing.toString ++ ' ' ++ text)
+            border.pass(result.at(0), into?)
+        }
+        told := { thing |
+            if(thing.real.size > 0) {
+                f := thing.real
+                about := function?(f.at(0)) ? { 'function ' ++ sizes_of(f.at(0)).join(' ') } ! {
+                    names := scope?(f.at(0)) ? { Mirror.of(f.at(0)).names } ! { all_names(f.at(0)) }
+                    'object ' ++ thing.kind.replace(' ', '_') ++ ' ' ++ names.join(' ')
+                }
+                say('thing ' ++ thing.id.toString ++ ' ' ++ about)
+            }
+        }
+        all_names := { v |
+            names := []
+            while(!v.nil? && !v.same_object?(Object) && !basic?(v)) {
+                slots_of(v).each { n | if(!names.has?(n)) { names.push!(n) } }
+                v = v.parent
+            }
+            names
+        }
+        border = ModuleRecording.new_border(@cross, @told)
+
+        # For use in init.madi. Once it's recorded, the module is the one that
+        # everyone gets. One that's compared is for nobody else
+        keeps? := True
+        part? := { key | key == target || key.startsWith(target ++ '/') }
+        starts? := { key | key == target && !started? }
+        start := { path, file | started? = True; say('here ' ++ quote(last_folder(file))); Nil }
+        last_folder := { file | parts := file % '/'; parts.size == 1 ? '.' ! { parts.limit(parts.size - 1).join('/') } }
+        here := { folder | folder }
+        crosses? := { word | !Same.has?(word) }
+        recorded_word := { word | Nil }
+        word := { name, value |
+            v := [value.at(0)]
+            if(!function?(v.at(0)) && !scope?(v.at(0)) && (v.at(0).nil? || border.free?(v.at(0)) && type?(v.at(0)) || border.plain?(v.at(0)))) {
+                say('word ' ++ name ++ ' ' ++ border.write(v.at(0), False))
+                v
+            } else {
+                [border.name_thing(name, v.at(0), False).stand.at(0)]
+            }
+        }
+        module := { scope, name | border.module_stand(scope, name) }
+        outside := { load |
+            { caller, path, instead, inside |
+                name := 'use:' ++ path.replace(' ', '%20')
+                real := Map.new
+                instead.each { word, v | real.set!(word, v.map { x | border.pass(x, True) }) }
+                made := [load(caller, path, real)]
+                found := border.find(made.at(0))
+                found.nil? ? { border.name_thing(name, made.at(0), False).stand.at(0) } ! { found.stand.at(0) }
+            }
+        }
+        SCOPE
+    }
+
+    # What goes in and out of the module while the block runs, as text
+    .during := { path, block |
+        lines := ['gibo module 1', 'module ' ++ path]
+        Madi._watch(.record(path) { line | lines.push!(line) })
+        rescue { e | Madi._watch(Nil); raise(e) }
+        block()
+        Madi._watch(Nil)
+        lines.map { l | l ++ Newline } .join
+    }
+
+    # The text of a recording as scopes. Each call has the asks that it made,
+    # and an ask has the calls that others made before it had its answer. root
+    # has what isn't a part of another one
+    .read := { text |
+        lines := text % Newline
+        if(lines.at(0).startsWith('gibo ') && !lines.at(0).startsWith('gibo module')) {
+            raise('This is a recording of a whole program, which madi replay runs again')
+        }
+        if(lines.at(0) != 'gibo module 1') { raise('This is not a recording of a module that this version of Madi can read') }
+        module := ''
+        here := ''
+        things := Map.new
+        words := Map.new
+        new_entry := { kind, number, id, name, args |
+            parts := []
+            answer := Nil
+            error := Nil
+            after := Nil
+            used? := False
+            missing := Nil
+            changes := []
+            SCOPE
+        }
+        root := new_entry('call', 0, 'module', '', '[]')
+        root.answer = ''
+        entries := Map.new
+        entries.set!(0, root)
+        calls := 0
+        number := 0
+        word := { rest | Replay.word(rest) }
+        after_word := { rest | rest.offset(Replay.word(rest).size + 1) }
+        id_of := { t | t.toInteger ||| t }
+        entry_of := { rest | entries.at(word(rest).toInteger) ||| damaged() }
+        damaged := { | raise('Cannot read line ' ++ number.toString ++ ' of the recording') }
+        add := { kind, rest |
+            parts := []
+            4.times { i | parts.push!(word(rest)); rest = after_word(rest) }
+            made := new_entry(kind, parts.at(0).toInteger, id_of(parts.at(2)), parts.at(3), rest)
+            parent := entries.at(parts.at(1).toInteger)
+            if(made.number.nil? || (parent.nil?)) { damaged() }
+            parent.parts.push!(made)
+            entries.set!(made.number, made)
+            if(kind == 'call') { calls += 1 }
+        }
+        lines.offset(1).each { line |
+            number += 1
+            kind := word(line)
+            rest := after_word(line)
+            if(kind == 'module') { module = rest } else if(kind == 'here') { here = rest } else if(kind == 'word') { words.set!(word(rest), after_word(rest)) } else if(kind == 'thing') { things.set!(id_of(word(rest)), after_word(rest) % ' ') } else if(kind == 'call' || kind == 'ask') { add(kind, rest) } else if(kind == 'answer') { e := entry_of(rest); e.answer = after_word(rest) } else if(kind == 'error') { e := entry_of(rest); e.error = after_word(rest) } else if(kind == 'left') { e := entry_of(rest); e.after = after_word(rest) } else if(line.size > 0) { damaged() }
+        }
+        SCOPE
+    }
+
+    # Runs the module at path on what's in the recording. Gives a scope with
+    # the calls that went another way in differences, as [call, [change...]],
+    # where a change is [before, now]
+    .compare := { recording, path |
+        target := Madi._real_path(path)
+        started? := False
+        differences := []
+        skipped := 0
+
+        # Why the first of those couldn't be made
+        reason := Nil
+        types := Map.new
+        real_scope := []
+        cross := { thing, name, args | answer(thing, name, args, part_of(Mirror.of(SCOPE).caller)) }
+        border := ModuleRecording.new_border(@cross, { thing | Nil })
+
+        # Things from the module get the number of the recording once it's clear
+        # which one of those they are
+        made := 0
+        border.set_next { inside? | made -= 1; made }
+        known := { id, inside? | border.things.has?(id) ? { border.things.at(id) } ! { inside? ? Nil ! { from_recording(id) } } }
+        from_recording := { id |
+            about := recording.things.at(id) ||| ['object', 'an_object']
+            thing := border.new_thing(id, False, [], [])
+            if(about.at(0) == 'function') {
+                sizes := about.offset(1).keep { t | t.size > 0 } .map { t | t.toInteger }
+                thing.stand.push!(with_sizes(sizes) { args | cross(thing, '()', args) })
+            } else {
+                thing.stand.push!(border.add_names(border.bare(), about.offset(2).keep { n | n.size > 0 && !Object._slots.has?(n) || n == 'toString' }))
+            }
+            border.add(thing)
+        }
+
+        looking? := False
+        add_types := { stand, scope |
+            real := Mirror.of(scope)
+            real.names.each { n |
+                there := [real.get(n)]
+                if(border.open_type?(there)) {
+                    types.set!(there.at(0)._CLASS, there.at(0))
+                    method_of(stand, '_set_slot')(n, there.at(0))
+                }
+            }
+        }
+
+        # Text of the recording as a value
+        world := { |
+            made := { n |
+                thing := known(n, True)
+                if(thing.nil?) { raise(Stopped.new('there is no ' ++ show('made(' ++ n.toString ++ ')') ++ ' this time')) }
+                thing.real.at(0)
+            }
+            given := { id | known(id, False).stand.at(0) }
+            type_of := { name | find_type(name) ||| raise(Stopped.new('there is no type ' ++ name)) }
+            character := { text | text.at(0) }
+            error := { name, text |
+                kind := name == 'Error' ? Error ! { find_type(name) ||| new_error(name) }
+                result := kind.alloc
+                result.message := text
+                result
+            }
+            _forward := { args... |
+                name := Mirror.of(SCOPE).caller.message
+                fields := args.size == 0 ? { Map.new } ! { Madi._settings(args.at(0)) }
+                values := Map.new
+                fields.each { k, v | values.set!(k, v.at(0)) }
+                (find_type(name) ||| new_type(name, values.keys))._fill(values)
+            }
+            SCOPE
+        }
+        read := { text | Madi.parse(text).in(sealed) }
+        sealed := Nil
+        find_type := { name |
+            if(types.has?(name)) { return(types.at(name)) }
+            basic := Core._retrieve(name)
+            if(!basic.nil?) { return(basic) }
+            real_scope.each { s |
+                m := Mirror.of(s)
+                m.names.each { n |
+                    v := [m.get(n)]
+                    if(!function?(v.at(0)) && !scope?(v.at(0)) && !v.at(0).nil?) {
+                        if(border.free?(v.at(0)) && v.at(0)._CLASS == name) { types.set!(name, v.at(0)) }
+                    }
+                }
+            }
+            types.at(name)
+        }
+
+        # For types that only others know, any field is fine
+        new_type := { name, fields |
+            code := name ++ ' := type { ' ++ fields.map { f | f ++ ' : Object?' } .join('; ') ++ ' }; ' ++ name
+            types.set!(name, Madi.parse(code).in(Scope.sealed({ | SCOPE }(), Core)))
+            types.at(name)
+        }
+        new_error := { name |
+            kind := Error.with { }
+            kind._CLASS := name
+            types.set!(name, kind)
+            kind
+        }
+
+        # Whether text from this time says the same as the recording. What's new
+        # has a number below 0, and is the one that's in its place there
+        same? := { new, old | match(new, old, False) }
+        match := { new, old, bind |
+            a := new % 'made('
+            if(a.size == 1) { return(new == old) }
+            b := old % 'made('
+            if(a.size != b.size || a.at(0) != b.at(0)) { return(False) }
+            pairs := []
+            1.to(a.size - 1).each { i |
+                n := a.at(i).before(')')
+                o := b.at(i).before(')')
+                if(n.nil? || o.nil? || a.at(i).after(')') != b.at(i).after(')')) { return(False) }
+                if(n != o) {
+                    if(!n.startsWith('-') || border.things.has?(o.toInteger)) { return(False) }
+                    pairs.push!([n.toInteger, o.toInteger])
+                }
+            }
+            if(bind) {
+                pairs.each { p |
+                    thing := border.things.at(p.at(0))
+                    if(!border.things.has?(p.at(1))) { thing.id = p.at(1); border.things.set!(p.at(1), thing) }
+                }
+            }
+            True
+        }
+        same! := { new, old | match(new, old, True) }
+
+        # What an ask gets. The same question in the same call comes first
+        answer := { thing, name, args, part |
+            if(looking?) { raise(Stopped.new('This only runs for its types')) }
+            entry := part.is?(Number) ? recording.root ! part
+            text := border.write(args, True)
+            here := entry.parts.keep { p | p.kind == 'ask' && !p.used? && p.name == name && p.id == thing.id }
+            found := here.find { p | same?(text, p.args) }
+            says := { a | show_call(thing.id, name, a) }
+            if(found.nil?) {
+
+                # Something that only does something gives Nil either way
+                found = here.find { p | p.answer == 'Nil' }
+                if(!found.nil?) {
+                    entry.changes.push!([says(found.args), says(text)])
+                } else if(Quiet.has?(thing.id)) {
+                    entry.changes.push!([Nil, says(text)])
+                    return(Nil)
+                } else {
+                    other := borrow(thing.id, name, text, entry)
+                    if(!other.nil?) { return(other.error.nil? ? { read(other.answer) } ! { raise(read(other.error)) }) }
+                    if(entry.missing.nil?) { entry.missing = says(text) }
+                    raise(Stopped.new('The recording has no answer for ' ++ says(text)))
+                }
+            }
+            same!(text, found.args)
+            found.used? = True
+            found.parts.each { c | if(c.kind == 'call') { perform(c) } }
+            if(!found.error.nil?) { raise(read(found.error)) }
+            if(found.answer.nil?) { raise(Stopped.new('This call never got to its end')) }
+            read(found.answer)
+        }
+
+        # An answer from another moment, for a module that asks earlier, later
+        # or more often. What's new each time can't be taken from there
+        asks := recording.entries.values.keep { e | e.kind == 'ask' }
+        borrow := { id, name, text, entry |
+            if(['random', 'readLine', 'read'].has?(id)) { return(Nil) }
+            last := entry.number
+            entry.parts.each { p | last = last.max(p.number) }
+            all := asks.keep { a | a.id == id && a.name == name && a.args == text && !(a.answer.nil? && a.error.nil?) }
+            before := all.keep { a | a.number <= last }
+            before.size > 0 ? { before.last } ! { all.first }
+        }
+
+        # Does one call again
+        perform := { entry |
+            _crossing := entry
+            args := []
+            problem := { | rescue { e | e.message }; thing := entry.id == 'module' ? Nil ! { read('made(' ++ entry.id.toString ++ ')') }; args.push!(read(entry.args)); Nil }()
+            if(!problem.nil?) {
+                skipped += 1
+                reason = reason ||| (show_call(entry.id, entry.name, entry.args) ++ ': ' ++ problem)
+                return(Nil)
+            }
+            thing := border.things.at(entry.id)
+            outcome := { |
+                rescue { e | ['error', border.write(e, True)] }
+                ['answer', border.write([border.run(thing, entry.name, args.at(0))], True)]
+            }()
+            finish(entry, outcome, args.at(0))
+        }
+        finish := { entry, outcome, args |
+            finished? := !(entry.answer.nil? && entry.error.nil?)
+            old := entry.error.nil? ? { '[' ++ (entry.answer ||| '') ++ ']' } ! { entry.error }
+            new := outcome.at(1)
+            kind := entry.error.nil? ? 'answer' ! 'error'
+            tell := { error?, t | error? ? { 'Error: ' ++ show_error(t) } ! { show(t.slice(1, t.size - 2)) } }
+            if(!entry.missing.nil?) {
+                entry.changes.push!([finished? && entry.number > 0 ? { tell(kind == 'error', old) } ! Nil, 'asks for ' ++ entry.missing ++ ', which is not in the recording'])
+            } else if(finished? && !(kind == outcome.at(0) && same!(new, old))) {
+                entry.changes.push!([tell(kind == 'error', old), tell(outcome.at(0) == 'error', new)])
+            }
+            if(finished? && entry.missing.nil?) {
+                after := border.write(args, False)
+                was := entry.after ||| entry.args
+                if(!same!(after, was)) { entry.changes.push!(['leaves ' ++ show(was.slice(1, was.size - 2)), 'leaves ' ++ show(after.slice(1, after.size - 2))]) }
+                entry.parts.each { p |
+                    if(p.kind == 'ask' && !p.used? && (p.answer == 'Nil')) { entry.changes.push!([show_call(p.id, p.name, p.args), Nil]) }
+                }
+            }
+            entry.parts.each { p | if(p.kind == 'ask' && !p.used?) { skipped += p.parts.count { c | c.kind == 'call' } } }
+            if(entry.changes.size > 0) {
+                differences.push!([entry.number == 0 ? 'When it starts' ! { show_call(entry.id, entry.name, entry.args) }, entry.changes])
+            }
+        }
+
+        # Text for people. Numbers of things only say something with their type
+        show := { text |
+            ['made(', 'given('].each { word |
+                parts := text % word
+                result := [parts.at(0)]
+                parts.offset(1).each { part | result.push!(show_thing(word, part.before(')')) ++ part.after(')')) }
+                text = result.join
+            }
+            text
+        }
+        show_thing := { word, id |
+            number := id.toInteger
+            if(number.nil?) { return(id.replace("'", '').replace('use:', '')) }
+            about := recording.things.at(number)
+            thing := border.things.at(number)
+            kind := about.nil? ? { thing.nil? ? 'an object' ! { thing.kind } } ! { about.at(0) == 'function' ? 'a function' ! { about.at(1).replace('_', ' ') } }
+            kind == 'a function' ? '{ ... }' ! { number < 0 ? 'another ' ++ kind ! kind ++ '#' ++ number.toString }
+        }
+        show_error := { text | e := read(text); e.message.toString }
+        show_call := { id, name, args |
+            inner := show(args.slice(1, args.size - 2))
+            of := id == 'module' ? '' ! { id.is?(Number) ? { show_thing(recording.things.has?(id) ? 'given(' ! 'made(', id.toString) } ! { id.replace('use:', '') } }
+            if(name == '=') {
+                pair := read(args)
+                return((of == '' ? '' ! { of ++ '.' }) ++ pair.at(0) ++ ' = ' ++ show(border.write(pair.at(1), True)))
+            }
+            if(name == '()') { return(of ++ '(' ++ inner ++ ')') }
+            (of == '' ? '' ! { of ++ '.' }) ++ name ++ (inner == '' ? '' ! { '(' ++ inner ++ ')' })
+        }
+
+        # For use in init.madi
+        keeps? := False
+        part? := { key | key == target || key.startsWith(target ++ '/') }
+        starts? := { key | key == target && !started? }
+        start := { path, file | started? = True; Nil }
+        here := { folder | read(recording.here) }
+        crosses? := { word | !Same.has?(word) }
+        recorded_word := { word |
+            if(recording.words.has?(word)) { [read(recording.words.at(word))] } else if(recording.things.has?(word)) { [known(word, False).stand.at(0)] }
+        }
+        word := { name, value |
+            if(recording.words.has?(name)) { return([read(recording.words.at(name))]) }
+            v := [value.at(0)]
+            if(!function?(v.at(0)) && !scope?(v.at(0)) && (v.at(0).nil? || type?(v.at(0)))) { return(v) }
+
+            # Only its names and types are used
+            thing := border.name_thing(name, v.at(0), False)
+            v.at(0)._slots.each { n |
+                there := [v.at(0)._retrieve(n)]
+                if(!function?(there.at(0)) && !scope?(there.at(0)) && !there.at(0).nil?) {
+                    if(border.free?(there.at(0)) && !basic?(there.at(0))) { types.set!(there.at(0)._CLASS, there.at(0)) }
+                }
+            }
+            [thing.stand.at(0)]
+        }
+        module := { scope, name | real_scope.push!(scope); border.module_stand(scope, name) }
+        outside := { load |
+            { caller, path, instead, inside |
+                id := 'use:' ++ path.replace(' ', '%20')
+                if(!recording.things.has?(id)) { return(inside()) }
+                stand := known(id, False).stand.at(0)
+
+                # Only its types are used, which a recording doesn't have
+                looking? = True
+                { | rescue { e | }; add_types(stand, inside()) }()
+                looking? = False
+                stand
+            }
+        }
+
+        # Starts the module, and then does everything in the order of the recording
+        run := { |
+            sealed = Scope.sealed(world(), Core)
+            begin := { |
+                _crossing := recording.root
+                rescue { e | e.message.toString }
+                Madi._watch(SCOPE_OF)
+                Global.use(target)
+                Nil
+            }
+            problem := begin()
+            Madi._watch(Nil)
+            if(problem.nil? && !recording.root.missing.nil?) { problem = 'It asks for ' ++ recording.root.missing ++ ', which is not in the recording' }
+            if(!problem.nil?) { raise(path ++ ' cannot start: ' ++ problem) }
+            finish(recording.root, ['answer', '[]'], [])
+            recording.root.parts.each { p | if(p.kind == 'call') { perform(p) } }
+        }
+        SCOPE_OF := SCOPE
+        run()
+        SCOPE
+    }
+
+    # Commands. The program itself is run by stdlib/commands/record.madi, so
+    # that it can do as much as without the recording
+    without_slash := { path | while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }; path }
+    .start_command := { args |
+        if(args.size < 3) { Replay.stop('Usage: madi record --module shop program.madi [arguments...]') }
+        module_path := args.at(1)
+        path := args.at(2)
+        if(!File.new(path).exists?) { Replay.stop('Cannot find ' ++ path) }
+        found := Madi._find_module(without_slash(module_path))
+        if(found.is?(String)) { Replay.stop(found) }
+        module_path = found.at(0)
+        folder? := File.new(path).directory?
+        3.times { args.shift! }
+        file := Replay.new_file(module_path)
+        file.open('w')
+        say := { line | file.write(line, Newline); file.flush! }
+        say('gibo module 1')
+        say('module ' ++ module_path)
+        border := .record(module_path, @say)
+        Madi._watch(border)
+        STDERR.writeLine('Recording ', module_path, ' to ', file.name)
+
+        # Checks that the same module does the same, since not everything can
+        # be recorded
+        finish := { |
+            Madi._watch(Nil)
+            file.close!
+            if(!border.started?) { file.delete!; Replay.stop(path ++ ' never used ' ++ module_path) }
+            STDOUT.flush!
+            recording := ModuleRecording.read(Replay.read_file(file.path))
+            STDERR.writeLine('Saved ', file.name, ' with ', ModuleRecording.count_calls(recording.calls))
+            result := Nil
+            problem := { | rescue { e | e.message }; result = ModuleRecording.compare(recording, module_path); Nil }()
+            if(!problem.nil?) {
+                STDERR.writeLine('It cannot be compared: ', problem)
+            } else if(result.differences.size + result.skipped > 0) {
+                STDERR.writeLine('Not all of it can be compared, since the same module does something else with the recording:')
+                STDERR.writeLine(ModuleRecording.report(result))
+            }
+        }
+        SCOPE
+    }
+    .count_calls := { n | n.toString ++ (n == 1 ? ' call' ! ' calls') }
+    .compare_command := { args |
+        if(args.size < 1 || args.size > 2) { Replay.stop('Usage: madi compare recording.gibo [new_module]') }
+        recording := Nil
+        problem := Replay.attempt { recording = ModuleRecording.read(Replay.read_file(args.at(0))) }
+        if(!problem.nil?) { Replay.stop(args.at(0) ++ ': ' ++ problem) }
+        path := args.at(1) ||| recording.module
+        found := Madi._find_module(without_slash(path))
+        if(found.is?(String)) { Replay.stop(found) }
+        result := Nil
+        problem = { | rescue { e | e.message.toString }; result = ModuleRecording.compare(recording, found.at(0)); Nil }()
+        if(!problem.nil?) { Replay.stop(problem) }
+        calls := ModuleRecording.count_calls(recording.calls)
+        if(result.differences.size > 0) { writeLine(ModuleRecording.report(result)) }
+        if(result.skipped > 0) {
+            STDERR.writeLine(ModuleRecording.count_calls(result.skipped), ' could not be made. The first is ', result.reason ||| 'in a block that was not called')
+        }
+        if(result.differences.size + result.skipped == 0) {
+            STDERR.writeLine('All ', calls, ' give the same')
+        } else {
+            STDERR.writeLine(result.differences.size, ' of ', calls, result.differences.size == 1 ? ' differs' ! ' differ')
+            VirtualMachine.exit(1)
+        }
+    }
+
+    # The differences as text. The same ones are only there once
+    .report := { result |
+        texts := Map.new
+        result.differences.each { d |
+            changes := d.at(1).map { c | ModuleRecording.change(c.at(0), c.at(1)) }
+            text := changes.size == 1 ? { d.at(0) ++ '  ' ++ changes.at(0) } ! { d.at(0) ++ changes.map { c | Newline ++ '    ' ++ c } .join }
+            texts.update!(text, 0) { n | n + 1 }
+        }
+        texts.keys.map { t |
+            n := texts.at(t)
+            lines := t % Newline
+            if(n > 1) { lines.set!(0, lines.at(0) ++ '  (' ++ n.toString ++ ' times)') }
+            lines.join(Newline)
+        } .join(Newline)
+    }
+
+    # Of two long texts only the part that's different, with a bit around it
+    .change := { old, new |
+        if(old.nil?) { return('now ' ++ new) }
+        if(new.nil?) { return('no longer ' ++ old) }
+        if(old.size < 60 && new.size < 60) { return(old ++ '  →  ' ++ new) }
+        least := old.size.min(new.size)
+        a := 0
+        while(a < least && old.at(a) == new.at(a)) { a += 1 }
+        z := 0
+        while(z < least - a && old.at(-1 - z) == new.at(-1 - z)) { z += 1 }
+        cut := { text |
+            from := (a - 20).max(0)
+            to := (text.size - z + 10).min(text.size)
+            (from > 0 ? '...' ! '') ++ text.slice(from, to - from) ++ (to < text.size ? '...' ! '')
+        }
+        cut(old) ++ '  →  ' ++ cut(new)
+    }
+}

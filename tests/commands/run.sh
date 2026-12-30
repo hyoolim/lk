@@ -347,6 +347,38 @@ has 'customer.madi:3: store has no nope' out
 has 'customer.madi:4: A file is named like a variable, so Big-Tax would be big_tax' out
 [ "$(wc -l <out)" -eq 5 ] || fail 'check a folder: something else'
 
+# One module of a program can be recorded, and another version tried on that
+mkdir -p pantry pantry_new
+printf 'needs(File)\nprice := { name | name == "tea" ? 4 ! 5 }\nold? := { path | File.new(path).exists? }\n' >pantry/price.madi
+sed 's/4 !/4.5 !/' pantry/price.madi >pantry_new/price.madi
+printf 'pantry := use("pantry")\nargs.each { a | writeLine(a, " ", pantry.price(a)) }\nwriteLine(pantry.old?("drinks.madi"))\n' >drinks.madi
+check 'a program without recording' 0 drinks.madi tea cake tea
+cp out live
+check 'record a module' 0 record --module pantry drinks.madi tea cake tea
+cmp -s live out || fail "$name: the program did something else"
+has 'Saved pantry.gibo with 4 calls' err
+grep -q 'Not all' err && fail "$name: not the same"
+mv drinks.madi gone.madi
+check 'compare a module with itself' 0 compare pantry.gibo
+has 'All 4 calls give the same' err
+check 'compare a new version' 1 compare pantry.gibo pantry_new/
+printf "price('tea')  4  →  4.5  (2 times)\n" | cmp -s - out || fail "$name: something else"
+has '2 of 4 calls differ' err
+cp gone.madi drinks.madi
+mkdir -p bar && sed 's/"pantry"/"..\/pantry"/' drinks.madi >bar/main.madi
+check 'record a module of a folder' 0 record --module pantry/ bar/ tea
+has 'Saved pantry-2.gibo with 2 calls' err
+check 'replay a module' 1 replay pantry.gibo
+has 'Use madi compare' err
+check 'compare a whole program' 1 compare shop.gibo
+has 'which madi replay runs again' err
+echo 'writeLine(1)' >alone.madi
+check 'record a module that is not used' 1 record --module pantry alone.madi
+has 'alone.madi never used pantry' err
+[ -f pantry-3.gibo ] && fail "$name: left a recording"
+check 'compare nothing' 1 compare
+has Usage: err
+
 printf 'x := 1\ny := (1\n' >syntax.madi
 check 'a syntax error' 1 syntax.madi
 is 'syntax.madi:2: Error: Cannot find ) to close group\n'

@@ -733,6 +733,8 @@ $ madi shop/prices_test.madi
 Prices are fine
 ```
 
+To see what a new version of a module does differently, without writing a test, [record what it goes through](record-and-replay.md#one-module).
+
 ### What a file may use
 
 A file of a module only gets the basics in [`Core`](scopes.md#sealed-worlds), such as `List`, `if` and `writeLine`. Whatever else it uses, it asks for in its first line. So one line says what the file can reach:

@@ -1065,6 +1065,7 @@ Replay.extend {
 
         lines := text % Newline
         lines.pop!
+        if(lines.size > 0 && lines.at(0).startsWith('gibo module')) { raise('This is a recording of a module. Use madi compare') }
         if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Madi can read')
         }

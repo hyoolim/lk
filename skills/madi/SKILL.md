@@ -340,6 +340,8 @@ shop := use('shop') { Web = pretend }     # For a test
 
 `madi app/` runs a folder with a `main.madi` as one program. `shop/prices_test.madi` is a program that also sees the private names of `shop`. `HERE` is the folder of the file.
 
+Before you rewrite a module that's in use, `madi record --module shop program.madi` saves every call and answer of it to `shop.gibo`. Afterwards `madi compare shop.gibo` does the same calls with the changed one, prints each difference such as `price('tea')  4  →  4.5`, and ends with exit status 1 if there are any.
+
 `writeLine`, `List`, `JSON` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A module sees no variables of the program that uses it, so pass them to its functions.
 
 ## A whole program

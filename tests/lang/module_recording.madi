@@ -1,0 +1,124 @@
+Tester := use('tester').Tester
+
+top := '/tmp/madi-module-recording-test-' ++ now.toString
+Directory.new(top).create!
+at := { name | top ++ '/' ++ name }
+file := { name, text |
+    parts := name % '/'
+    folder := top
+    parts.limit(parts.size - 1).each { part | folder = folder ++ '/' ++ part; if(!File.new(folder).exists?) { Directory.new(folder).create! } }
+    File.new(at(name)).do { .open('w'); .write(text); .close! }
+}
+count := 0
+
+# Records the block with a module of that text, and compares it with another
+compare := { old, new, block |
+    count += 1
+    file("m{count}.madi", old)
+    file("n{count}.madi", new)
+    text := ModuleRecording.during(at("m{count}"), { | block(use(at("m{count}"))) })
+    parts := [old, new].map { t |
+        result := ModuleRecording.compare(ModuleRecording.read(text), at("{t.same_object?(old) ? 'm' ! 'n'}{count}"))
+        ModuleRecording.report(result) ++ (result.skipped > 0 ? " skipped {result.skipped} {result.reason}" ! '')
+    }
+
+    # The same module has to do the same
+    parts.at(0) == '' ? { parts.at(1) } ! { 'NOT THE SAME: ' ++ parts.at(0) ++ Newline ++ text }
+}
+Tester.new('Recording a module').do {
+    price := "price := \{ name | name == 'tea' ? 4 ! 5 }"
+    .test('an answer', compare(price, price.replace('4', '4.5')) { shop | shop.price('tea'); shop.price('pie'); shop.price('tea') }, "price('tea')  4  →  4.5  (2 times)")
+    .test('nothing', compare(price, "_a := 4\n" ++ price) { shop | shop.price('tea') }, '')
+    .test('an error', compare(price, "price := \{ name | raise('No ' ++ name) }") { shop | shop.price('tea') }, "price('tea')  4  →  Error: No tea")
+    .test('not an error anymore', compare("price := \{ | raise('Closed') }", 'price := 4') { shop | { | rescue { e | }; shop.price }() }, 'price  Error: Closed  →  4')
+    .test('gone', compare(price, 'x := 1') { shop | shop.price('tea') }, "price('tea')  4  →  Error: The module has no price")
+
+    # Variables
+    counter := "count := 0\nup := \{ | count += 1 }"
+    .test('a variable', compare(counter, counter.replace('+= 1', '+= 2')) { m | m.up; m.count = 7; m.up; m.count }, "up  1  →  2\nup  8  →  9\ncount  8  →  9")
+
+    # Values
+    kinds := "Tea := type \{ name : String, tags : list_of(String) = [] }
+same := \{ v | v }
+make := \{ name | Tea \{ name = name } }
+"
+    Pie := type { size : Number, tea : Object? }
+    values := [Nil, True, 5, 2.5, -3, 'it\'s\n\\ "{', 0ca, 0c\n, [1, [2]], Map.new([['a', [1]], [2, 'b']]), Map.new, Set.new([1, 2]), 3.s, Date.new(2026, 12, 30), Integer, Pie { size = 1 }, Error.new('oh')]
+    .test('any value', compare(kinds, kinds) { m |
+        values.each { v | m.same(v) }
+        m.same(m.make('chai'))
+        m.same([m.make('chai')])
+        m.same(m.Tea { name = 'green', tags = ['hot'] })
+    }, '')
+    .test('a new field', compare(kinds, kinds.replace('= []', "= []; hot : Boolean = True")) { m | m.make('chai') },
+        "make('chai')  Tea \{ name = 'chai'; tags = [] }  →  Tea \{ name = 'chai'; tags = []; hot = True }")
+    .test('a type of someone else', compare("size := \{ pie | pie.size }", "size := \{ pie | pie.size * 2 }") { m | m.size(Pie { size = 3 }) }, 'size(Pie { size = 3; tea = Nil })  3  →  6')
+
+    # Objects and functions
+    cart := "Cart := Object.with \{ .init! := \{ .lines := [] }; .add := \{ v | .lines.push!(v); SELF }; .size := \{ | .lines.size } }
+open := \{ | Cart.new }
+size_of := \{ c : Cart | c.size }
+"
+    .test('its objects', compare(cart, cart.replace('.lines.size', '.lines.size * 10')) { m |
+        c := m.open
+        c.add('tea').add('pie')
+        [c.size, m.size_of(c), c.is?(m.Cart), m.Cart.new.size]
+    }, "Cart#1.size  2  →  20\nsize_of(Cart#1)  2  →  20")
+    each_price := "each_price := \{ f | [4, 5].each \{ i, v | f(v) } }\nmaker := \{ x | \{ y | x + y } }"
+    seen := []
+    .test('a function goes in', compare(each_price, each_price.replace('5', '6')) { m | m.each_price { v | seen.push!(v); Nil } }, 'each_price({ ... })  { ... }(5)  →  { ... }(6)')
+    .test('it really ran', seen, [4, 5])
+    .test('a function comes out', compare(each_price, each_price.replace('x + y', 'x - y')) { m | f := m.maker(5); f(3) }, '{ ... }(3)  8  →  2')
+    .test('leaving in the middle', compare(each_price, each_price) { m | find := { | m.each_price { v | return(v) } }; find() }, '')
+    .test('calls during calls', compare(counter ++ "\nboth := \{ f | up; f(); count }", counter ++ "\nboth := \{ f | up; f(); count * 10 }") { m | m.both { m.up; Nil } }, 'both({ ... })  2  →  20')
+    .test('it changes what it got', compare("fix! := \{ list | list.push!(1); Nil }", "fix! := \{ list | list.push!(2); Nil }") { m | m.fix!([0]) }, 'fix!([0])  leaves [0, 1]  →  leaves [0, 2]')
+    customer := { | name := 'Ann'; greet := { x | x ++ name }; SCOPE }()
+    .test('an object from outside', compare("hi := \{ c | c.greet('Hi ') }", "hi := \{ c | c.greet('Hi ').uc }") { m | m.hi(customer) }, "hi(an object#1)  'Hi Ann'  →  'HI ANN'")
+
+    # What it asks for
+    clock := "needs(now, random)\nlate? := \{ | now > 5 }\ndice := \{ | [random(100), random(100), random(100)] }"
+    .test('time and random numbers', compare(clock, clock) { m | 5.times { m.dice; m.late? } }, '')
+    .test('more of them', compare(clock, clock.replace('[', '[random(100), ').replace('late?', 'late?')) { m | m.dice } .has?('asks for random(100), which is not in the recording'), True)
+    printer := "say := \{ x | writeLine('It is ', x) }"
+    quiet := { block | block }
+    fetcher := "needs(Web)\nrate := \{ | Web.fetch('https://example.com/rate').body.toNumber }\n"
+    asked := 0
+    pretend := { | Request := Web.Request; fetch := { address | asked += 1; Web.Reply { status = 200, body = '4' } }; SCOPE }()
+    rate := { new |
+        count += 1
+        file("w{count}.madi", fetcher)
+        file("v{count}.madi", new)
+        text := ModuleRecording.during(at("w{count}")) { m := use(at("w{count}")) { Web = pretend }; m.rate; m.rate }
+        ModuleRecording.report(ModuleRecording.compare(ModuleRecording.read(text), at("v{count}")))
+    }
+    .test('a reply', rate(fetcher.replace('.toNumber', '.toNumber * 2')), 'rate  4  →  8  (2 times)')
+    .test('nothing is sent again', asked, 2)
+    .test('it asks less often', rate(fetcher.replace("rate := \{ |", "_rate := Nil\nrate := \{ | _rate = _rate ||| \{ _get() }; _rate }\n_get := \{ |")), '')
+    .test('it asks at the start', rate("needs(Web)\nrate := Web.fetch('https://example.com/rate').body.toNumber"), '')
+    .test('it asks for something else', rate(fetcher.replace('/rate', '/new')), "rate  4  →  asks for Web.fetch('https://example.com/new'), which is not in the recording  (2 times)")
+    .test('it needs more', rate("needs(Web, Environment)\nrate := \{ | Environment.at('RATE') }"), "rate  4  →  asks for Environment.at('RATE'), which is not in the recording  (2 times)")
+
+    # More than one call at once
+    slow := "needs(sleep)\nload := \{ name, time | sleep(time); name ++ '!' }"
+    .test('at once', compare(slow, slow.replace('!', '?')) { m | a := m~load('a', 0.02); b := m~load('b', 0.01); [a, b] }, "load('a', 0.02)  'a!'  →  'a?'\nload('b', 0.01)  'b!'  →  'b?'")
+
+    # Other modules
+    file('money.madi', "Money := type \{ cents : Integer }\nmade := 0\nof := \{ n | made += 1; Money \{ cents = n * 100 } }\n_secret := 1")
+    money := use(at('money'))
+    till := "money := use('money')\nprice := \{ n | money.of(n) }\nfree := \{ | money.Money \{ cents = 0 } }"
+    .test('it uses another one', compare(till, till.replace('of(n)', 'of(n + 1)')) { m | m.free; m.price(2) }, "price(2)  Money \{ cents = 200 }  →  asks for money.of(3), which is not in the recording")
+    .test('which is the same one as for others', money.made, 1)
+    file('shop/a.madi', "needs(now)\nrates := use('tax')\nprice := \{ n | n * rates.rate }")
+    file('shop/tax/rate.madi', "needs(now)\nrate := now > 0 ? 2 ! 3")
+    file('shop2/a.madi', "needs(now)\nrates := use('tax')\nprice := \{ n | n * rates.rate }")
+    file('shop2/tax/rate.madi', "needs(now)\nrate := now > 0 ? 5 ! 3")
+    text := ModuleRecording.during(at('shop')) { use(at('shop')).price(1) }
+    .test('a folder in it is a part of it', ModuleRecording.report(ModuleRecording.compare(ModuleRecording.read(text), at('shop2'))), 'price(1)  2  →  5')
+
+    # Bad recordings
+    error := { block | rescue { e | e.message }; block() }
+    .test('not a recording', error { ModuleRecording.read('gibo 11') }, 'This is a recording of a whole program, which madi replay runs again')
+    .test('damaged', error { ModuleRecording.read("gibo module 1\nmodule x\nanswer 5 3") }, 'Cannot read line 2 of the recording')
+    VirtualMachine.system('rm', '-rf', top)
+    .finish
+}

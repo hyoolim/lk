@@ -13,6 +13,7 @@ Madi can save everything that reaches a program from outside, and run it again w
 - [When a replay stops](#when-a-replay-stops)
 - [Changing the code while it runs](#changing-the-code-while-it-runs)
 - [A past as a value](#a-past-as-a-value)
+- [One module](#one-module)
 - [From Madi](#from-madi)
 
 ## From the command line
@@ -430,6 +431,105 @@ run.with_code(code ++ rule).broken              # => []
 Nothing is sent. If changed code asks for a page that has no saved reply, everything after that can't be read until `suppose { request | Web.Reply { ... } }` says what it gets.
 
 A past runs its steps again to find out, and remembers the answer. A program whose `on` looks at its own past does that again in each of them, so with many such clicks it takes long: 30 of them took about 10 seconds in a test.
+
+## One module
+
+A [module](language.md#files-and-libraries) can be recorded by itself, in any program. The program doesn't need `on`, and can use files or the web as always. What goes in and out of the module is saved, and you can try another version of it on that. Here is a shop:
+
+```madi shop.madi
+needs(random)
+
+price := { name | name == 'tea' ? 4 ! 6 }
+pay := { names |
+    if(names.size == 0) { raise('The cart is empty') }
+    writeLine('Paid ', names.sum { n | price(n) })
+    'order-' ++ random(1).toString
+}
+```
+
+```madi day.madi
+shop := use('shop')
+writeLine(shop.price('tea'))
+writeLine(shop.pay(['tea', 'cake']))
+```
+
+This one is for next week:
+
+```madi shop_new.madi
+needs(random)
+
+price := { name | name == 'tea' ? 4.5 ! 6 }
+pay := { names |
+    if(names.size == 0) { raise('The cart is empty') }
+    writeLine('Paid ', names.sum { n | price(n) })
+    'order-' ++ random(1).toString
+}
+```
+
+`madi record --module` runs the program and saves `shop.gibo`. `madi compare` then does the same calls with the new version, and prints where it differs:
+
+```console
+$ madi record --module shop day.madi
+4
+Paid 10
+order-0
+$ madi compare shop.gibo shop_new
+price('tea')  4  →  4.5
+pay(['tea', 'cake'])  writeLine('Paid ', 10)  →  writeLine('Paid ', 10.5)
+```
+
+- **Without a second name, it compares with the module as it is now.** So you can record, change `shop.madi`, and look at what that did.
+- **The rest of the program doesn't run.** Neither does anything outside of the module. What it asked for, such as `Web.fetch`, `now` or a file, gets the answer from the recording. So nothing is sent, written or bought again.
+- **It ends with exit status 1** if something differs, so a recording is a test that nobody had to write.
+- Arguments of the program go after it, as in `madi record --module shop day.madi monday`. It can also be a folder.
+- Results go to the standard output, and how many calls differ to the standard error.
+
+### What counts as different
+
+| | Printed as |
+| --- | --- |
+| Another answer | `price('tea')  4  →  4.5` |
+| An error, or none anymore | `price('milk')  6  →  Error: No milk` |
+| It does something else outside, or calls a block with something else | `writeLine('Paid ', 10)  →  writeLine('Paid ', 10.5)` |
+| It doesn't do that anymore, or does more | `no longer writeLine('Paid ', 10)`, `now writeLine('Hi')` |
+| It leaves an argument in another state | `leaves [1, 2]  →  leaves [2, 1]` |
+| It asks for something that the old one never did | `asks for Web.fetch('https://example.com/new'), which is not in the recording` |
+
+Asking less often, earlier or later is fine, as with a new cache. So are names that start with `_`, since nobody outside sees them.
+
+### What's in the module
+
+- **Folders in its folder are a part of it.** Other modules that it uses are outside, so their answers come from the recording too.
+- **Libraries that only work something out,** such as `HTML` and `CSS`, are the real ones.
+- **Objects and functions stay on their side.** The other one gets a stand-in, so their calls are recorded as well. In the results they have a number, as in `Cart#1.total`.
+
+### What it can't do
+
+After recording, Madi compares the module with itself, and says so if even that differs. These are the reasons:
+
+- **Every call gets what it got then.** If a new price would have made someone buy less, the recording doesn't know that.
+- **Calls that ran [at the same time](language.md#doing-more-than-one-thing-at-once) are done one after another.** `within` uses the real time.
+- **A list or map that both sides keep and change** is only seen when it's in a call.
+- **While recording,** the module's own objects can't be made into other types outside of it with `with`, `+=` doesn't work on their fields or on variables of the module, and functions of the module can't have [words between blocks](language.md#words-between-blocks).
+- Only the first one is recorded if a program uses the module with [other things handed in](language.md#what-a-file-may-use).
+
+**The recording has everything that went in and out,** also what's in a file or a reply, and passwords from `Environment`. Only a `Secret` is left out. Look at it before you share it.
+
+### The recording of a module
+
+It's text too, and starts with `gibo module 1`. Every line starts with what it is:
+
+| Line | Meaning |
+| --- | --- |
+| `module path`, `here folder` | Which module, and its `HERE` |
+| `word name value` | Plain data that it asked for with `needs`, such as `args` |
+| `thing number function sizes`, `thing number object type names` | Something with a stand-in: how many arguments it takes, or what it has |
+| `call number in thing name [arguments]` | A call into the module, or into an object from it. `in` is the number of the ask that it happened during, or 0 |
+| `ask number in thing name [arguments]` | What the module called outside of it, during the call `in` |
+| `left number [arguments]` | What the arguments were after the call, if it changed them |
+| `answer number value`, `error number error` | How it ended |
+
+`ModuleRecording.during(path) { ... }` gives such a text for what a block does with a module. `ModuleRecording.compare(ModuleRecording.read(text), path)` gives the `differences`.
 
 ## From Madi
 

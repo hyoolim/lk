@@ -1810,13 +1810,39 @@ basics_with := { from, changes |
 }
 Loaded := Object.with { .init! := { .basics, .given, .mirror?, .module | } }
 
+# What records what goes in and out of one module, or Nil. It's a border from
+# stdlib/module_recording.madi, which stands between that module and everything
+# else. The folders in a module are on the same side as the module
+watcher := Nil
+Madi._watch := { border | watcher = border }
+
 # Returns the use for a file or the program, which can only pass on what it
 # has itself. Get returns that for a name, in a list, or Nil. Of is the path of
 # the module that the file is in, and mirror? is whether it can look at
 # everything. Only who can do that passes it on, with { Mirror = Mirror }
 new_use := { basics, get, name_of_file, of, mirror? |
+    load := new_load(basics, @get, name_of_file, of, mirror?, Nil)
+    use_with(@load)
+}
+use_with := { load |
+    { path : String | load(who_asks(Mirror.of(SCOPE).caller), path, Map.new) } + { path : String, instead : Function |
+        load(who_asks(Mirror.of(SCOPE).caller), path, Madi._settings(@instead))
+    }
+}
+
+# The same with who asks, and what replaces some words as a map. Outside gets
+# what a module that's watched uses from the other side of its border, or is Nil
+new_load := {
+    basics
+    get
+    name_of_file
+    of
+    mirror?
+    outside
+    ---
     load := { caller, path, instead |
         _unlimit
+        asked_path := path
         if(!path.startsWith('/')) {
             parts := (caller.file ||| '') % '/'
             parts.set!(-1, path)
@@ -1831,6 +1857,14 @@ new_use := { basics, get, name_of_file, of, mirror? |
         key := real_path(path)
         owner := Madi._private_to(key, real_path(folder_of(caller.file ||| '')))
         if(!owner.nil?) { fail(name, ' is private to ', last_part(owner)) }
+
+        if(!outside.nil?) {
+            if(!watcher.part?(key)) { return(outside(caller, asked_path, instead, { | load_from(caller, path, instead, name, key, files) })) }
+        }
+        load_from(caller, path, instead, name, key, files)
+    }
+    load_from := { caller, path, instead, name, key, files |
+        fail := { args... | caller.raise(args.join) }
 
         # Modules can't go round in a circle
         from := of
@@ -1868,7 +1902,7 @@ new_use := { basics, get, name_of_file, of, mirror? |
         asked.each { i, words |
             words.each { word |
                 if(!(in_every_file.has?(word) || has_core?(word) || given.has?(word))) {
-                    value := instead.has?(word) ? { instead.at(word) } ! { get(word) }
+                    value := instead.has?(word) ? { instead.at(word) } ! { get(word) ||| (watcher.nil? ? Nil ! { watcher.recorded_word(word) }) }
                     if(value.nil?) {
                         fail(last_part(files.at(i)), ' needs ', word, name_of_file.nil? || (from_library(word).nil?) ? { ", which doesn't exist" } ! {
                             ', so ' ++ name_of_file ++ ' has to ask for it too, with needs'
@@ -1881,26 +1915,50 @@ new_use := { basics, get, name_of_file, of, mirror? |
         }
         if(!loaded.has?(key)) { loaded.set!(key, []) }
         whole? := library?(key) || mirror? && instead.has?('Mirror') && (instead.at('Mirror').at(0).same_object?(Global._retrieve('Mirror')))
-        found := loaded.at(key).find { l | l.basics.same_object?(inner) && l.mirror? == whole? && same_things?(l.given, given) }
+        watched? := !watcher.nil? && outside.nil? && watcher.starts?(key)
+        found := watched? ? Nil ! { loaded.at(key).find { l | l.basics.same_object?(inner) && l.mirror? == whole? && same_things?(l.given, given) } }
         if(!found.nil?) { return(found.module) }
         result := _new_module(name, whole?, library?(key))
+
+        # What it gets if it's watched. What it uses outside of its folder
+        # still gets the real things, and is the same one as for others
+        its := inner
+        its_given := given
+        its_outside := outside
+        if(watched?) {
+            watcher.start(path, files.at(0))
+            its_given = Map.new
+            given.each { word, value |
+                if(watcher.crosses?(word)) { load_list(word, value); value = watcher.word(word, value) }
+                its_given.set!(word, value)
+            }
+            its_changes := changes.clone
+            ['write', 'writeLine'].each { word |
+                printer := [inner.core._retrieve(word)]
+                if(!printer.at(0).nil?) { its_changes.set!(word, watcher.word(word, printer)) }
+            }
+            its = basics_with(base.from, its_changes)
+            real_load := new_load(inner, { word | given.at(word) }, name, key, whole?, Nil)
+            its_outside = watcher.outside(@real_load)
+        }
 
         # Each file only sees what it asks for itself
         run := { file |
             words := { | SCOPE }()
             define := { word, value | Mirror.of(words).define(word, *value) }
             mine := asked.at(files.position(file))
-            mine.each { word | if(given.has?(word)) { if(given.at(word).size == 1) { define(word, given.at(word)) } } }
-            define('Core', [inner.core])
-            define('use', [new_use(inner, { word | mine.has?(word) ? { given.at(word) } }, last_part(file), key, whole?)])
-            define('HERE', [folder_of(file)])
+            mine.each { word | if(its_given.has?(word)) { if(its_given.at(word).size == 1) { define(word, its_given.at(word)) } } }
+            define('Core', [its.core])
+            its_load := new_load(its, { word | mine.has?(word) ? { its_given.at(word) } }, last_part(file), key, whole?, @its_outside)
+            define('use', [use_with(@its_load)])
+            define('HERE', [watched? ? { watcher.here(folder_of(file)) } ! { folder_of(file) }])
             define('needs', [{ args... | Mirror.of(SCOPE).caller.raise('needs has to be the first thing in a file') }])
             define('_late', [{ word |
                 _unlimit
                 caller := Mirror.of(SCOPE).caller
-                if(mine.has?(word) && (given.has?(word))) {
-                    load_list(word, given.at(word))
-                    Mirror.of(around).define(word, *(given.at(word)))
+                if(mine.has?(word) && (its_given.has?(word))) {
+                    load_list(word, its_given.at(word))
+                    Mirror.of(around).define(word, *(its_given.at(word)))
                     True
                 } else {
                     loader.find(word, caller)
@@ -1915,17 +1973,19 @@ new_use := { basics, get, name_of_file, of, mirror? |
                     '. If ' ++ last_part(file) ++ ' may use it, start that with needs(' ++ (mine ++ [word]).join(', ') ++ ')'
                 }))
             }])
-            around := _for_file(inner.core, words)
+            around := _for_file(its.core, words)
             _load(file, around, result)
         }
         loader := new_loader(files, @run)
         loader.start_all
+        if(watched?) {
+            result = watcher.module(result, name)
+            if(!watcher.keeps?) { return(result) }
+        }
         loaded.at(key).push!(Loaded.new(inner, given, whole?, result))
         result
     }
-    { path : String | load(who_asks(Mirror.of(SCOPE).caller), path, Map.new) } + { path : String, instead : Function |
-        load(who_asks(Mirror.of(SCOPE).caller), path, Madi._settings(@instead))
-    }
+    @load
 }
 
 # Words that Madi had before

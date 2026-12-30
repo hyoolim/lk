@@ -78,6 +78,7 @@ void lk_scope_ask(lk_scope_t *self);
 void lk_scope_enter(lk_scope_t *self, lk_scope_t *home, lk_func_t *func);
 void lk_scope_stay_in(lk_scope_t *self, lk_scope_t *home);
 bool lk_scope_is_retry(lk_obj_t *func);
+bool lk_scope_is_return(lk_obj_t *func);
 bool lk_scope_is_self(lk_obj_t *func);
 lk_scope_t *lk_scope_find_world(lk_scope_t *self);
 lk_instr_t *lk_scope_get_start(lk_scope_t *self);

@@ -82,7 +82,8 @@ static void mark_inside(lk_obj_t *self) {
                 mark(name);
 
             mark(slot->check);
-            mark(lk_obj_get_value_from_slot(self, slot));
+            mark(LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ ? slot->value.lkobj
+                                                                  : lk_obj_get_value_from_slot(self, slot));
         });
     }
 
@@ -107,6 +108,7 @@ static void mark_all(lk_gc_t *self) {
     mark(LK_OBJ(vm->currscope));
     mark(LK_OBJ(vm->currinstr));
     lk_task_mark_all(vm, mark);
+    lk_vm_mark_exec(vm, mark);
 
     for (struct lk_rsrcchain *rsrc = vm->rsrc; rsrc != NULL; rsrc = rsrc->prev)
         mark(LK_OBJ(rsrc->rsrc));

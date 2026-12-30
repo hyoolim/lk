@@ -43,6 +43,7 @@ struct lk_cfunc {
     struct lk_commonfunc cf;
     enum lk_basic basic;
     bool is_update;   // For += instead of +
+    bool is_leaf;     // Only uses its arguments, see is_leaf in obj.c
     lk_obj_t *native; // The type whose data it reads, or NULL if it runs on anything
     enum { LK_CFUNC_CC_LK, LK_CFUNC_CC_CRETURN, LK_CFUNC_CC_CVOID } cc;
     union {
@@ -78,6 +79,7 @@ struct lk_lfunc {
     bool is_steps_known;
     bool is_relay_known;
     bool is_retrying; // A relay that also ends with retry
+    uint8_t any;      // 1 if its arguments can be anything, 2 if not
     int8_t relay;     // Which argument it calls if that's all it does, like if and while do, or LK_RELAY_*
 };
 struct lk_sig {
@@ -117,6 +119,7 @@ void lk_func_bind_args(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv);
 lk_func_t *lk_func_match(lk_func_t *self, lk_scope_t *args, lk_obj_t *recv);
 void lk_lfunc_update_sig(lk_lfunc_t *self);
 lk_lfunc_t *lk_lfunc_new_from_code(lk_lfunc_t *code);
+lk_obj_t *lk_sig_get_check(lk_sig_t *self);
 bool lk_sig_is_match(lk_sig_t *self, lk_obj_t *arg);
 bool lk_func_is_match(lk_obj_t *arg, lk_obj_t *check);
 void lk_func_set_basic(lk_obj_t *type, const char *name, enum lk_basic basic, bool is_update);

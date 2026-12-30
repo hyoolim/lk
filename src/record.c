@@ -340,6 +340,16 @@ lk_str_t *lk_check_explain_hold(lk_hold_t *hold, lk_obj_t *v) {
 static noreturn void raise_at(lk_scope_t *scope, lk_instr_t *instr, lk_str_t *message) {
     lk_vm_t *vm = LK_VM(scope);
 
+    // The scope that runs isn't made until then
+    if (vm->exec != NULL) {
+        bool is_running = scope == vm->currscope;
+
+        lk_vm_leave_exec(vm);
+
+        if (is_running)
+            scope = vm->currscope;
+    }
+
     if (instr != NULL)
         scope->current = vm->currinstr = instr;
 
@@ -1444,6 +1454,10 @@ static noreturn void raise_broken(lk_obj_t *type, struct lk_rule *rule, lk_slots
 
 // Everything about always is from here on, in read_rule, and where this is called. A rule runs like a function that has
 // every field as an argument. So it sees what a changed slot would have, before the record has it
+bool lk_record_has_rules(lk_obj_t *self) {
+    return LK_OBJ_ISINSTANCE(self) && SHAPE(lk_obj_parent(self))->rule_count > 0;
+}
+
 void lk_record_check_rules(lk_obj_t *self, struct lk_slot *changed, lk_obj_t *v, lk_str_t *place) {
     lk_obj_t *type = lk_obj_parent(self);
     struct lk_shape *shape = SHAPE(type);

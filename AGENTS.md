@@ -1,6 +1,6 @@
 # Link Programming Language
 
-Link is a systems language currently in early development. It is dynamically typed and prototype-based today, with class-based OOP and static typing planned. The current implementation is a tree-walking interpreter written in C11. The file extension is `.lk`, the executable is `lk`, and the C identifier prefix is `lk_`.
+Link is a systems language currently in early development. It is dynamically typed and prototype-based today, with class-based OOP and static typing planned. The current implementation is an interpreter written in C11, which walks through the code and turns what runs more than once into compact steps (`src/exec.h`). The file extension is `.lk`, the executable is `lk`, and the C identifier prefix is `lk_`.
 
 Core stdlib is in `stdlib/`, loaded at runtime via `-l stdlib`. `stdlib/Init.lk` is the primary stdlib file.
 

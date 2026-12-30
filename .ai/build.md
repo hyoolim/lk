@@ -17,6 +17,8 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 `make gc PRESET=asan` runs the language tests while the garbage collector works at bad moments, to find objects that are used after they're gone. CI runs it too. To look into one test, set `LK_GC_FULL=97` (collects everything every 97 instructions) and run it with the `asan` build.
 
+Code that runs more than once becomes compact steps (`src/exec.h`), and everything else is done by `run` in `src/vm.c`. Both have to do the same, so a change to one often needs one to the other. `LK_RUNS` says how often a statement runs before it becomes steps, 2 if it isn't set. The `asan` tests use `LK_RUNS=0`, so that everything does. To find out which of the two a mistake is in, compare that with `LK_RUNS=1000000000`.
+
 `make speed` checks that Link didn't get slower. It counts the instructions that some programs take, with valgrind, so it gives the same numbers every time. CI runs it too, and fails if one takes over 10% more than `tests/speed/expected.txt` says. If that's worth it, or if something got faster, run `make speed UPDATE=1` on Ubuntu and commit the new numbers.
 
 `make compare-python` times the same small programs in Link and in Python. Link should be about as fast as languages like that, so look at it when working on speed. It isn't one of the tests, since seconds depend on the computer.

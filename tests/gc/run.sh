@@ -20,12 +20,13 @@ for test in *.lk; do
     css*.lk | html-conformance.lk | change.lk | check.lk | leaks.lk | tester.lk | included.lk) continue ;;
     esac
 
-    for mode in FULL=331 FULL=997; do
+    for mode in 331 997; do
         echo "$mode $test"
     done
 done | xargs -P "$jobs" -L 1 sh -c '
-    if ! text=$(env "LK_GC_$2" ASAN_OPTIONS=detect_leaks=0 "$0" -l "$1" "$3" 2>&1 </dev/null); then
-        echo "FAILED: LK_GC_$2 $3"
+    # Everything becomes compact steps in one of them, see src/exec.h
+    if ! text=$(env "LK_GC_FULL=$2" "LK_RUNS=$(($2 == 331 ? 0 : 2))" ASAN_OPTIONS=detect_leaks=0 "$0" -l "$1" "$3" 2>&1 </dev/null); then
+        echo "FAILED: LK_GC_FULL=$2 $3"
         echo "$text" | grep -E "SUMMARY|text:|^    #[0-6] " | head -12
     fi' "$lk" "$lib" >"$out"
 

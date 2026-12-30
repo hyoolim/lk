@@ -52,6 +52,7 @@ struct lk_common {
         bool is_marked;
         bool isref;      // A scope that something keeps, so the next call can't use it again
         bool is_frozen;  // Not about marking, but takes no extra space here
+        bool is_only;    // A number that nothing but a slot has, so that it can change in place
         bool is_watched; // Same, for what a lookup went through that code remembers, see lk_obj_find_cached
         uint32_t id;     // Same, set once something asks for it
     } mark;

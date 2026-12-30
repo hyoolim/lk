@@ -100,6 +100,10 @@ int lk_obj_key_cmp(const void *self, const void *other);
 lk_obj_t *lk_obj_get_cfield(lk_obj_t *self, struct lk_slot *slot);
 
 static inline lk_obj_t *lk_obj_get_value_from_slot(lk_obj_t *self, struct lk_slot *slot) {
-    return LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ ? slot->value.lkobj : lk_obj_get_cfield(self, slot);
+    if (LK_SLOT_GETTYPE(slot) == LK_SLOTTYPE_CFIELDLKOBJ)
+        return lk_obj_get_cfield(self, slot);
+
+    slot->value.lkobj->o.mark.is_only = false;
+    return slot->value.lkobj;
 }
 #endif

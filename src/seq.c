@@ -60,21 +60,35 @@ static void cmp_gl_gl(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_num_new_from_int(VM, (cmp > 0) - (cmp < 0)));
 }
 
+static void concat(lk_obj_t *self, lk_obj_t *other) {
+    if (LK_OBJ_ISTYPE(self, VM->t_list)) {
+        VEC_EACH_PTR(VEC(other), i, v, {
+            lk_list_check_item(self, v);
+            lk_obj_add_ref(self, v);
+        });
+    }
+
+    vec_concat(VEC(self), VEC(other));
+}
+
 static void concatB_gl_gl(lk_obj_t *self, lk_scope_t *local) {
     lk_obj_check_change(self);
 
     if (!is_same_kind(self, ARG(0)))
         lk_vm_raise_cstr(VM, "Cannot add %s to %s", lk_check_describe(ARG(0)), lk_check_describe(self));
 
-    if (LK_OBJ_ISTYPE(self, VM->t_list)) {
-        VEC_EACH_PTR(VEC(ARG(0)), i, v, {
-            lk_list_check_item(self, v);
-            lk_obj_add_ref(self, v);
-        });
-    }
-
-    vec_concat(VEC(self), VEC(ARG(0)));
+    concat(self, ARG(0));
     RETURN(self);
+}
+
+// Does the same without a call. Returns false if there's more to it
+bool lk_seq_concat(lk_obj_t *self, lk_obj_t *func, lk_obj_t *other) {
+    if (!LK_OBJ_ISCFUNC(func) || LK_CFUNC(func)->cfunc.lk != concatB_gl_gl || lk_obj_is_frozen(self) ||
+        lk_obj_is_out_of_reach(self) || !is_same_kind(self, other))
+        return false;
+
+    concat(self, other);
+    return true;
 }
 
 static void size_gl(lk_obj_t *self, lk_scope_t *local) {

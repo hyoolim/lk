@@ -361,6 +361,10 @@ static void SELF_scope(lk_obj_t *self, lk_scope_t *local) {
     RETURN(LK_SCOPE(self)->self != NULL ? LK_OBJ(LK_SCOPE(self)->self) : NIL);
 }
 
+bool lk_scope_is_return(lk_obj_t *func) {
+    return LK_OBJ_ISCFUNC(func) && LK_CFUNC(func)->cfunc.lk == return_scope && LK_FUNC(func)->cf.bound == NULL;
+}
+
 bool lk_scope_is_self(lk_obj_t *func) {
     return LK_OBJ_ISCFUNC(func) && LK_CFUNC(func)->cfunc.lk == SELF_scope && LK_FUNC(func)->cf.bound == NULL;
 }

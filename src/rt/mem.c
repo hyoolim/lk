@@ -12,6 +12,11 @@ static _Thread_local size_t alloc_recycled = 0;
 // Blocks freed on one thread are not reused by another
 static _Thread_local void *recycled[MEM_MAX_RECYCLED];
 
+enum { CHUNK_SIZE = 32 * 1024 };
+
+static _Thread_local char *chunk, *chunk_end;
+static _Thread_local void *chunks;
+
 static void update_peak(void) {
     if (alloc_used > alloc_peak)
         alloc_peak = alloc_used;
@@ -30,6 +35,32 @@ void *mem_alloc(size_t size) {
         alloc_recycled -= size;
         update_peak();
         return block;
+    }
+
+    if (MEM_MAX_RECYCLED > 1 && size >= sizeof(void *) && size < MEM_MAX_RECYCLED) {
+        size_t needed = (size + sizeof(size_t) + 7) & ~(size_t)7;
+
+        // Many small ones at once
+        if ((size_t)(chunk_end - chunk) < needed) {
+            size_t *more = calloc(1, CHUNK_SIZE);
+
+            if (more == NULL)
+                ERR("Unable to allocate mem!");
+
+            *(void **)more = chunks;
+            chunks = more;
+            chunk = (char *)(more + 1);
+            chunk_end = (char *)more + CHUNK_SIZE;
+        }
+
+        size_t *small = (size_t *)(void *)chunk;
+
+        chunk += needed;
+        *small = size;
+        alloc_total += size;
+        alloc_used += size;
+        update_peak();
+        return small + 1;
     }
 
     size_t *header = calloc(1, size + sizeof(size_t));
@@ -66,6 +97,21 @@ void mem_free(void *block) {
 // Releases the calling thread's recycler — each thread owns its own,
 // so callers on different threads free independent sets of blocks
 void mem_free_recycled(void) {
+    if (MEM_MAX_RECYCLED > 1) {
+        while (chunks != NULL) {
+            void *next = *(void **)chunks;
+            free(chunks);
+            chunks = next;
+        }
+
+        for (int i = 0; i < MEM_MAX_RECYCLED; i++)
+            recycled[i] = NULL;
+
+        alloc_recycled = 0;
+        chunk = chunk_end = NULL;
+        return;
+    }
+
     for (int i = 0; i < MEM_MAX_RECYCLED; i++) {
         void *current = recycled[i];
 
@@ -119,6 +165,14 @@ void *mem_resize(void *old, size_t size) {
         }
 
         update_peak();
+        return block;
+    }
+
+    if (MEM_MAX_RECYCLED > 1 && (old_size < MEM_MAX_RECYCLED || size < MEM_MAX_RECYCLED)) {
+        void *block = mem_alloc(size);
+
+        memcpy(block, old, old_size < size ? old_size : size);
+        mem_free(old);
         return block;
     }
 

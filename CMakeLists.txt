@@ -143,6 +143,12 @@ foreach(test_file ${LK_TESTS})
 
     # So that one that never ends fails. The slowest take over a minute with the asan preset, and longer next to others
     set_tests_properties(lang/${test_name} PROPERTIES TIMEOUT 300)
+
+    # Usually only what runs more than once becomes compact steps, see src/exec.h. Here everything does, while the debug
+    # preset tests going from one to the other
+    if(LK_ASAN)
+        set_tests_properties(lang/${test_name} PROPERTIES ENVIRONMENT LK_RUNS=0)
+    endif()
 endforeach()
 
 # Random programs, compared with a model of Link in Python
@@ -166,6 +172,10 @@ if(Python3_FOUND)
         NAME replay
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/replay.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib 1 60
     )
+
+    if(LK_ASAN)
+        set_tests_properties(model replay PROPERTIES ENVIRONMENT LK_RUNS=0)
+    endif()
 endif()
 
 # Commands (lk record and lk replay)

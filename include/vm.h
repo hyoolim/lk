@@ -9,6 +9,8 @@
 enum { LK_VM_NAMES = 1024 };
 
 // actual def - add header to above #include's on lk_vm_t change
+struct lk_unit;
+
 struct lk_vm {
     struct lk_rsrcchain {
         bool isstr;
@@ -20,9 +22,10 @@ struct lk_vm {
         struct lk_rescue *prev;
         lk_scope_t *scope; // What started this part of the evaluation
         struct lk_rsrcchain *rsrc;
-        struct lk_task *task; // What was running before this
-        int gc_holds;         // Those that an error leaves behind are over
-        long call_limit;      // Same
+        struct lk_task *task;  // What was running before this
+        int gc_holds;          // Those that an error leaves behind are over
+        long call_limit;       // Same
+        lk_scope_t *exec_args; // Same
     } *rescue;
     struct lk_task *task;      // What's running, or NULL if nothing had to wait yet
     struct lk_task *wait_on;   // Set by a function in C that has to wait
@@ -37,6 +40,10 @@ struct lk_vm {
     bool is_switching;         // Set by a function in C to let the next one go on
     char *stack_start;         // Of the C stack
     size_t stack_limit;        // How much of it can be used
+    struct lk_exec *exec;      // Code that runs as compact steps, see exec.h. NULL if other code is running
+    struct lk_exec_home *exec_home;
+    uint64_t exec_limit;  // Same as the limit of the scope that runs, while exec isn't NULL
+    unsigned int shadows; // Which of the names in lk_vm_name_bit some scope has
     lk_instr_t *currinstr;
     lk_scope_t *currscope;
     lk_scope_t *spare; // One that's done, with those inside of it, for the next call that needs a new one. Or NULL
@@ -127,6 +134,13 @@ void lk_vm_free(lk_vm_t *self);
 void lk_vm_freeze_types(lk_vm_t *self);
 
 // eval
+
+// Code as compact steps, see exec.h
+void lk_unit_free(struct lk_unit *u);
+void lk_unit_mark(struct lk_unit *u, void (*mark)(lk_obj_t *));
+unsigned int lk_vm_name_bit(lk_obj_t *name);
+void lk_vm_leave_exec(lk_vm_t *vm);
+void lk_vm_mark_exec(lk_vm_t *vm, void (*mark)(lk_obj_t *));
 lk_scope_t *lk_vm_eval_file(lk_vm_t *self, const char *file, const char *base);
 void lk_vm_eval_basics(lk_vm_t *self, const char *file);
 lk_scope_t *lk_vm_eval_str(lk_vm_t *self, const char *code);

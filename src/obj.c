@@ -407,8 +407,13 @@ void lk_obj_just_free(lk_obj_t *self) {
 
     if (tag->free_func != NULL)
         tag->free_func(self);
-    if (self->o.slots != NULL)
+    if (self->o.slots != NULL) {
+        if (self->o.slots->layout->is_watched)
+            VM->lookup_version++;
+
         lk_slots_free(self->o.slots);
+    }
+
     mem_free(self);
 }
 
@@ -487,7 +492,7 @@ void lk_obj_check_change(lk_obj_t *self) {
 // If the code that runs is part of a function whose name ends with ?, and this was already there when that was called
 bool lk_obj_is_out_of_reach(lk_obj_t *self) {
     // There's no scope yet while the first types are made
-    return VM->currscope != NULL && self->o.made < VM->currscope->limit;
+    return VM->currscope != NULL && self->o.made < (VM->exec != NULL ? VM->exec_limit : VM->currscope->limit);
 }
 
 // The name is the one of the slot that changes, or NULL
@@ -569,6 +574,10 @@ static struct lk_slot *set_slot(lk_obj_t *self, lk_obj_t *k, lk_obj_t *check, lk
             self->o.slots = lk_slots_alloc(VM);
         }
         slot = lk_slots_set(self->o.slots, LK_VM(self), LK_OBJ(k));
+
+        if (LK_OBJ_ISSCOPE(self) && self != VM->t_scope && VM->core != NULL && self != LK_OBJ(VM->core))
+            VM->shadows |= lk_vm_name_bit(k);
+
         slot->check = check;
 
         if (first == '_' &&
@@ -657,8 +666,11 @@ static void set_value(lk_obj_t *self, struct lk_slot *slot, lk_obj_t *v, bool is
 
         lk_obj_add_ref(self, v);
 
-        // Other values are read every time, but this one says where to look next
-        if (self->o.slots != NULL && self->o.slots->is_watched && slot == lk_obj_getslot(self, LK_OBJ(vm->str_lktype)))
+        // Other values are read every time, but this one says where to look next. The compact steps also remember what
+        // methods do
+        if (self->o.slots != NULL && self->o.slots->is_watched &&
+            ((LK_OBJ_ISFUNC(v) && (!LK_OBJ_ISSCOPE(self) || self == LK_OBJ(vm->t_scope) || self == LK_OBJ(vm->core))) ||
+             slot == lk_obj_getslot(self, LK_OBJ(vm->str_lktype))))
             vm->lookup_version++;
 
         if (LK_SLOT_GETTYPE(slot) == LK_SLOTTYPE_CFIELDLKOBJ) {
@@ -822,6 +834,27 @@ startover:
     }
 }
 
+// Whether a function only looks at its arguments and gives a result, so that the compact steps can call it without
+// making a scope for it. Those of plain values do, except for ones like += that write to where the value came from
+static bool is_leaf(lk_obj_t *type, const char *name) {
+    lk_vm_t *vm = LK_VM(type);
+
+    if (type == vm->t_obj)
+        return strcmp(name, "alloc") == 0 || strcmp(name, "==") == 0 || strcmp(name, "=") == 0 ||
+               strcmp(name, "is?") == 0;
+
+    if (type != vm->t_num && type != vm->t_str && type != vm->t_seq && type != vm->t_list && type != vm->t_map &&
+        type != vm->t_char)
+        return false;
+
+    bool is_update = name[strlen(name) - 1] == '=' && strchr("=<>!", name[0]) == NULL;
+
+    // The one that gives every item as an argument
+    bool is_splat = type == vm->t_list && name[0] == '*';
+
+    return !is_update && !is_splat;
+}
+
 static lk_cfunc_t *lk_obj_setcfunc(lk_obj_t *self, const char *name, lk_cfunc_lk_t *cfunc, va_list *args) {
     lk_vm_t *vm = LK_VM(self);
     lk_str_t *nameobj = lk_str_share_name(lk_str_new_from_cstr(vm, name));
@@ -829,6 +862,8 @@ static lk_cfunc_t *lk_obj_setcfunc(lk_obj_t *self, const char *name, lk_cfunc_lk
 
     if (has_data(self))
         cfuncobj->native = self->o.view->native;
+
+    cfuncobj->is_leaf = is_leaf(self, name);
 
     struct lk_slot *slot = lk_obj_getslot(self, LK_OBJ(nameobj));
 

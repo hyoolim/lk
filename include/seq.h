@@ -14,4 +14,5 @@ void lk_seq_lib_init(lk_vm_t *vm);
 
 // Raises unless a range can be replaced, which includes what comes right after the end
 void lk_seq_check_range(lk_obj_t *self, int from, int to);
+bool lk_seq_concat(lk_obj_t *self, lk_obj_t *func, lk_obj_t *other);
 #endif

@@ -27,6 +27,7 @@ struct lk_layout {
     int mask;           // One less than the length of table, which is a power of 2
     int type_at;        // Where the name for the type is, or -1
     bool is_own;        // Only for one object, and changes with it
+    bool is_watched;    // Only for one that is_own. Then lookup_version goes up before it changes
     bool is_last_plain; // If there's nothing special about variables with the last name
     uint64_t filter;    // Has a bit for every name, so that most layouts without a name say so at once
     struct lk_layout_name *names;

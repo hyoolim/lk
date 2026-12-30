@@ -2,6 +2,7 @@
 
 // ext map - types
 static LK_OBJ_DEFMARKFUNC(mark_instr) {
+    lk_unit_mark(LK_INSTR(self)->unit, mark);
     mark(LK_OBJ(LK_INSTR(self)->prev));
     mark(LK_OBJ(LK_INSTR(self)->next));
     mark(LK_OBJ(LK_INSTR(self)->rsrc));
@@ -14,10 +15,16 @@ static LK_OBJ_DEFMARKFUNC(mark_instr) {
         mark(LK_OBJ(LK_INSTR(self)->word));
 }
 
+static void free_instr(lk_obj_t *self) {
+    lk_unit_free(LK_INSTR(self)->unit);
+    lk_unit_free(LK_INSTR(self)->unit_real);
+}
+
 void lk_instr_type_init(lk_vm_t *vm) {
     vm->t_instr = lk_obj_alloc_type(vm->t_obj, sizeof(lk_instr_t));
     vm->t_instr->o.view->kinds |= LK_VIEWKIND_INSTR;
     lk_obj_set_mark_func(vm->t_instr, mark_instr);
+    lk_obj_set_free_func(vm->t_instr, free_instr);
 }
 
 // info

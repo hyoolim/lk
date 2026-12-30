@@ -147,6 +147,9 @@ lk_slots_t *lk_slots_retain(lk_slots_t *self) {
 
 // update
 void lk_slots_clear(lk_slots_t *self, lk_vm_t *vm) {
+    if (self->layout->is_watched)
+        vm->lookup_version++;
+
     if (self->layout->is_own)
         free_layout(self->layout);
 
@@ -203,6 +206,9 @@ struct lk_slot *lk_slots_set(lk_slots_t *self, lk_vm_t *vm, lk_obj_t *name) {
         set_capacity(self, self->capacity * 2);
 
     if (layout->is_own) {
+        if (layout->is_watched)
+            vm->lookup_version++;
+
         add_name(layout, vm, name, hash);
 
         if (layout->count * 2 > layout->mask + 1)

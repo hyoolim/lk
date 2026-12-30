@@ -48,6 +48,7 @@ struct lk_instr {
     struct {
         lk_layout_t *at[LK_PLACE_DEPTH];
         uint8_t depth;
+        unsigned int version;
         bool is_outside; // In none of them, so it's in what every scope has
         int16_t index;
     } place;
@@ -80,6 +81,9 @@ struct lk_instr {
     enum lk_simplicity { LK_SIMPLICITY_UNKNOWN, LK_SIMPLICITY_SIMPLE, LK_SIMPLICITY_OTHER } simplicity;
     uint8_t misses;  // Goes up when it looked simple but wasn't
     bool has_blocks; // Somewhere inside, known once simplicity is
+
+    int runs; // As the start of a statement
+    struct lk_unit *unit, *unit_real;
 
     // Only for the first one of a block, see lk_instr_read_is_simple_block
     struct {

@@ -228,6 +228,9 @@ static size_t get_stack_limit(void) {
 #endif
 }
 
+static void make_home(lk_vm_t *vm);
+static void free_home(struct lk_exec_home *home);
+
 lk_vm_t *lk_vm_new(void) {
     lk_vm_t *self = mem_alloc(sizeof(lk_vm_t));
 
@@ -325,6 +328,7 @@ lk_vm_t *lk_vm_new(void) {
     lk_rand_ext_init(self);
     lk_socket_ext_init(self);
     lk_global_set("Global", LK_OBJ(self->global));
+    make_home(self);
     return self;
 }
 
@@ -338,6 +342,7 @@ void lk_vm_free(lk_vm_t *self) {
 
     vec_fin(&self->tasks);
     vec_fin(&self->ready);
+    free_home(self->exec_home);
     lk_layout_free_all(self);
     mem_free(self);
 }
@@ -957,23 +962,26 @@ static lk_scope_t *start_call(lk_vm_t *vm,
 
 // Looks in the scope and everything around it, and then in what every scope has
 static struct lk_slot *find_place(lk_scope_t *scope, lk_instr_t *msg, lk_obj_t **owner) {
+    lk_vm_t *vm = LK_VM(scope);
     uint32_t hash = lk_instr_get_name_hash(msg);
-    lk_layout_t *root = LK_VM(scope)->no_layout;
-    bool is_known = true;
+    lk_layout_t *root = vm->no_layout;
 
     msg->place.depth = 0;
+    msg->place.version = vm->lookup_version;
 
     for (int depth = 0; scope->parent != NULL; scope = scope->parent, depth++) {
         lk_slots_t *slots = scope->o.slots;
         lk_layout_t *layout = slots != NULL ? slots->layout : root;
         int at = lk_layout_find(layout, msg->v, hash);
 
+        if (layout->is_own)
+            layout->is_watched = true;
+
         if (depth < LK_PLACE_DEPTH)
             msg->place.at[depth] = layout;
 
         if (at >= 0) {
-            // One that isn't shared can change
-            if (is_known && depth < LK_PLACE_DEPTH && !layout->is_own) {
+            if (depth < LK_PLACE_DEPTH) {
                 msg->place.depth = depth + 1;
                 msg->place.index = at;
                 msg->place.is_outside = false;
@@ -983,9 +991,7 @@ static struct lk_slot *find_place(lk_scope_t *scope, lk_instr_t *msg, lk_obj_t *
             return &slots->items[at];
         }
 
-        is_known = is_known && !layout->is_own;
-
-        if (scope->parent->parent == NULL && is_known && depth < LK_PLACE_DEPTH) {
+        if (scope->parent->parent == NULL && depth < LK_PLACE_DEPTH) {
             msg->place.depth = depth + 1;
             msg->place.is_outside = true;
         }
@@ -1003,8 +1009,10 @@ static inline struct lk_slot *find_variable(lk_scope_t *scope, lk_instr_t *msg, 
 
         for (int i = 0;; i++, at = at->parent) {
             lk_slots_t *slots = at->o.slots;
+            lk_layout_t *layout = slots != NULL ? slots->layout : root;
 
-            if (at->parent == NULL || (slots != NULL ? slots->layout : root) != msg->place.at[i])
+            if (at->parent == NULL || layout != msg->place.at[i] ||
+                (layout->is_own && msg->place.version != LK_VM(scope)->lookup_version))
                 break;
 
             if (i + 1 < depth)
@@ -2864,6 +2872,8 @@ static lk_scope_t *end_scope(lk_vm_t *vm, lk_scope_t *ended) {
     }
 }
 
+#include "exec.h"
+
 // Goes on until a scope ends that has nothing to return to, and returns that one
 static lk_scope_t *run(lk_vm_t *vm, lk_scope_t *self) {
     lk_gc_t *gc = vm->gc;
@@ -2888,9 +2898,19 @@ static lk_scope_t *run(lk_vm_t *vm, lk_scope_t *self) {
                 gc->newvalues = 0;
         }
 
-        if (self->next != NULL)
-            self = run_instr(vm, self, self->next);
-        else if (self->returnto != NULL)
+        if (self->next != NULL) {
+            lk_scope_t *next = enter_exec(vm, self, self->next);
+
+            if (next == NULL)
+                next = run_instr(vm, self, self->next);
+
+            // Otherwise it would start at the same one again
+            else if (vm->exec_home->is_before && next->next != NULL)
+                next = run_instr(vm, next, next->next);
+
+            self = next;
+
+        } else if (self->returnto != NULL)
             self = end_scope(vm, self);
         else {
             lk_scope_t *other = lk_task_wait_for_started(vm, self);
@@ -2908,6 +2928,9 @@ static lk_scope_t *run(lk_vm_t *vm, lk_scope_t *self) {
 }
 
 void lk_vm_do_eval_func(lk_vm_t *vm) {
+    if (vm->exec != NULL)
+        leave_for_other(vm->exec, vm->currscope);
+
     check_stack_for_call(vm);
 
     lk_scope_t *self = vm->currscope;
@@ -2918,6 +2941,7 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
     rescue.scope = self->caller;
     rescue.task = vm->task;
     rescue.gc_holds = vm->gc->holds;
+    rescue.exec_args = vm->exec_home->args;
     rescue.call_limit = vm->call_limit;
     vm->rescue = &rescue;
     vm->task = NULL;
@@ -2925,6 +2949,7 @@ void lk_vm_do_eval_func(lk_vm_t *vm) {
     // Errors come back to here
     if (setjmp(rescue.buf)) {
         vm->gc->holds = rescue.gc_holds;
+        vm->exec_home->args = rescue.exec_args;
         vm->call_limit = rescue.call_limit;
 
         // What failed may have been reading something else, whose place in the chain is gone by now
@@ -3009,6 +3034,8 @@ bool lk_vm_call_set(lk_vm_t *self, lk_obj_t *recv, lk_list_t *key, lk_obj_t *v) 
 }
 
 void lk_vm_raise_cstr(lk_vm_t *self, const char *message, ...) {
+    lk_vm_leave_exec(self);
+
     lk_obj_t *err = lk_obj_alloc(self->t_err);
     lk_str_t *msg = LK_STRING(lk_obj_alloc(self->t_str));
     va_list ap;
@@ -3051,6 +3078,7 @@ void lk_vm_raise_from(lk_vm_t *self, lk_obj_t *err, lk_scope_t *scope) {
 }
 
 void lk_vm_raise_err(lk_vm_t *self, lk_obj_t *err) {
+    lk_vm_leave_exec(self);
     self->lasterr = err;
     self->errscope = self->currscope;
     raise_again(self);

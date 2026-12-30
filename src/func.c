@@ -519,6 +519,11 @@ bool lk_sig_is_match(lk_sig_t *self, lk_obj_t *arg) {
     return true;
 }
 
+lk_obj_t *lk_sig_get_check(lk_sig_t *sig) {
+    lk_obj_t *type = sig->check != NULL ? get_value_type(sig->check) : NULL;
+    return type != NULL ? type : sig->check;
+}
+
 // Most of the time, the argument gets a new variable in a new scope, and the last call had the same ones
 static bool bind_quickly(lk_scope_t *args, lk_sig_t *sig, lk_obj_t *arg) {
     lk_slots_t *slots = args->o.slots;

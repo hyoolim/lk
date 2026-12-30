@@ -59,6 +59,7 @@ lk_obj_t *lk_record_new_from_map(lk_obj_t *type, lk_map_t *values, lk_scope_t *l
 void lk_record_keep(lk_obj_t *self, lk_obj_t *check, lk_str_t *name, lk_obj_t *v);
 void lk_record_close(lk_obj_t *type);
 void lk_record_check_func(lk_lfunc_t *func);
+bool lk_record_has_rules(lk_obj_t *self);
 void lk_record_check_rules(lk_obj_t *self, struct lk_slot *changed, lk_obj_t *v, lk_str_t *place);
 noreturn void lk_record_raise_no_field(lk_obj_t *self, lk_str_t *name);
 

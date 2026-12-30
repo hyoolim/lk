@@ -31,12 +31,14 @@ Tester.new('Leaks').do {
     watch := { name, block |
         rescue { e | leaks.push!(name ++ ' failed: ' ++ e.message) }
         n := 0
-        before := Nil
+        sizes := []
         is_done := False
         step := { |
             n += 1
-            n == 5 ? { before = settle() }
-            n == 45 ? { is_done = True; grows?(before, settle()) ? { leaks.push!(name) } }
+
+            # Both from the same place, so that the same calls are going on
+            n % 40 == 5 ? { sizes.push!(settle()) }
+            n == 45 ? { is_done = True; grows?(sizes.at(0), sizes.at(1)) ? { leaks.push!(name) } }
             n < 45
         }
 

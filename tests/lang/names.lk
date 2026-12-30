@@ -96,5 +96,10 @@ Tester.new('Names').do {
     v := 'outside'
     .test('a name is not a field', [v, p.v], ['outside', 5])
 
+    # The name that a type gets is also the one that it's found by
+    Teapot := Object.new
+    renamed := { | rescue { e | e.message }; n := Teapot._CLASS; n ++= 'x' }()
+    .test('the name of a type stays', [renamed, Teapot._CLASS], ['Cannot change something frozen', 'Teapot'])
+    .test('a copy of it can change', Teapot._CLASS ++ 'x', 'Teapotx')
     .finish
 }

@@ -96,6 +96,10 @@ static lk_obj_t *replace_num(lk_obj_t *self, lk_scope_t *local, num_t num) {
     if (type == VM->t_int || type == VM->t_float)
         new = LK_OBJ(lk_num_new(VM, num));
 
+    // Number itself has no value, and a copy of it has no place for one
+    else if (self == VM->t_num)
+        lk_vm_raise_cstr(VM, "Cannot assign to readonly slot Number");
+
     else {
         // Something like Meters := Number.new stays what it is
         new = lk_obj_clone(self);

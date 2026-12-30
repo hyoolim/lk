@@ -428,7 +428,12 @@ Check.extend {
     # and text for each. Words is the path of a file with a language for the
     # playground, or Nil. Others are paths of files to include before it.
     .program := { path : String, text : String | .program(path, text, Nil, []) }
-    .program += { path : String, text : String, words, others : List |
+    .program += {
+        path : String
+        text : String
+        words
+        others : List
+        ---
         mistakes := []
         file := path
 
@@ -1787,7 +1792,13 @@ Check.extend {
             remember(value)
             problem.replace(', not Nil', '') ++ ', but ' ++ name_of_value(value) ++ ' can be Nil'
         }
-        misfit_or_nil := { value, place, type_code, type_place, maybe? |
+        misfit_or_nil := {
+            value
+            place
+            type_code
+            type_place
+            maybe?
+            ---
             problem := misfit(value, place, type_code, type_place, maybe?)
             problem.nil? && !maybe? && round > 1 ? { nil_misfit(value, place, type_code, type_place) } ! problem
         }
@@ -2510,7 +2521,13 @@ Check.extend {
         # Whether a value can't be what's declared. Gives what it should be
         # and what it is, or Nil if it fits or if that isn't known
         misfit := { value, place, type_code, type_place | misfit(value, place, type_code, type_place, False) }
-        misfit += { value, place, type_code, type_place, maybe? |
+        misfit += {
+            value
+            place
+            type_code
+            type_place
+            maybe?
+            ---
             code := type_code
             if(code.kind == 'dot' && (code.name == '_maybe')) { maybe? = True; code = code.on }
             v := literal(value)

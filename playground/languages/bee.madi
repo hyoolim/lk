@@ -82,7 +82,12 @@ language := { host |
             if(hero.nil? || (places.size == 0)) { hero = Player { x = x, y = y } }
             hero
         }
-        wall := { x : Number, y : Number, width : Number, height : Number |
+        wall := {
+            x : Number
+            y : Number
+            width : Number
+            height : Number
+            ---
             line := Mirror.of(SCOPE).caller.line
             walls.push!(SCOPE)
             SCOPE

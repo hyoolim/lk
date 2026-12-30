@@ -1219,7 +1219,12 @@ Date.extend {
     }
     pad := { n, width | text := n.toString; ('0' ** ((width - text.size).max(0))) ++ text }
 
-    .new := { year : Integer, month : Integer, day : Integer -> Date |
+    .new := {
+        year : Integer
+        month : Integer
+        day : Integer
+        -> Date
+        ---
         if(!month.between?(1, 12)) { raise('There is no month ' ++ month.toString) }
         if(!day.between?(1, days_in(year, month))) {
             raise(month_names.at(month - 1) ++ ' ' ++ year.toString ++ ' has no day ' ++ day.toString)
@@ -1290,7 +1295,13 @@ Global.Time := type { seconds : Number, offset : Integer = 0 }
 Time.extend {
     pad := { n | (n < 10 ? '0' ! '') ++ n.toString }
     .at := { seconds : Number -> Time | Time { seconds = seconds } }
-    .at += { seconds : Number, offset : Integer -> Time | Time { seconds = seconds, offset = offset } }
+    .at += {
+        seconds : Number
+        offset : Integer
+        -> Time
+        ---
+        Time { seconds = seconds, offset = offset }
+    }
 
     # Whole seconds on the clock there
     ._local := { -> Integer | (.seconds + .offset).floor }
@@ -1394,7 +1405,11 @@ JSON.extend {
 
     # Returns the text with every string and name replaced by what the
     # block returns for it. The rest stays exactly as it was written.
-    .replace_strings := { text : String, using : Function -> String |
+    .replace_strings := {
+        text : String
+        using : Function
+        -> String
+        ---
         strings := ._strings(text)
         parts := []
         from := 0
@@ -1605,7 +1620,11 @@ new_require := { basics, get, name_of_file |
     } + { path : String, instead : Function |
         caller := Mirror.of(SCOPE).caller
         load(caller, path, caller.file, Madi._settings(@instead))
-    } + { path : String, near : String, instead : Function |
+    } + {
+        path : String
+        near : String
+        instead : Function
+        ---
         load(Mirror.of(SCOPE).caller, path, near, Madi._settings(@instead))
     }
 }

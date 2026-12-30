@@ -1,5 +1,13 @@
 Duration := Object.with {
-    .init! := { .year, .month, .day, .hour, .minute, .second | }
+    .init! := {
+        .year
+        .month
+        .day
+        .hour
+        .minute
+        .second
+        ---
+    }
 
     # Everything as a number of months, days and seconds, since those
     # can't be converted into each other

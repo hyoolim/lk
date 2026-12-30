@@ -15,7 +15,12 @@ language := { host |
 
         # Every day is a square. The ones that someone paid for have a
         # color, and a day with a bill on it has a mark
-        calendar := { days : Integer, today : Integer, paid_until : Integer, bills : List |
+        calendar := {
+            days : Integer
+            today : Integer
+            paid_until : Integer
+            bills : List
+            ---
             at := Mirror.of(SCOPE).caller.line
             div {
                 class = PlayLooks.calendar

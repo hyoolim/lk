@@ -1,14 +1,18 @@
 # Writes Madi code in the one style that all of it has, see madi format.
 #
 # Whoever writes the code chooses where lines end and where empty lines
-# go. This does the rest: the spaces in front of a line and between the
-# words and signs. It uses the parts that Madi itself read, so it also
-# copes with signs that a program made up. What comes out is read again,
-# and has to have the same parts with lines ending in the same places.
-# So it means the same.
+# go, except that long lists of arguments get a line for each. This does
+# the rest: the spaces in front of a line and between the words and signs.
+# It uses the parts that Madi itself read, so it also copes with signs
+# that a program made up. What comes out is read again, and has to have
+# the same parts with lines ending in the same places, except around
+# arguments. So it means the same.
 Format := Object.with { }
 Format.extend {
     step := 4
+
+    # Arguments that need more characters than this get a line for each
+    longest_arguments := 40
     line_end := "\n\r".toCharacterSet
     # The three ways to call something
     dots := ['.', '@', '~']
@@ -142,6 +146,93 @@ Format.extend {
         True
     }
 
+    # How many characters the arguments of a function take in one line,
+    # without comments
+    length_of := { arguments -> Integer |
+        length := 0
+        before := Nil
+        arguments.each { part |
+            if(!comment?(part)) {
+                if(!before.nil?) {
+                    # A line that ended would be a comma
+                    if(part.new? && (part.kind != 'arrow')) { length += 1 }
+                    if(has_space?(before, part)) { length += 1 }
+                }
+                length += part.text.size
+                before = part
+            }
+        }
+        length
+    }
+
+    # A bracket, and what's known about it so far
+    Bracket := type {
+        start : Integer
+        function? : Boolean
+
+        # Whether it's in a text, where all of the code stays in its line
+        in_text? : Boolean
+        has_bar? : Boolean = False
+        split? : Boolean = False
+    }
+
+    # Makes the next part start a line. A comment after code stays there
+    start_line! := { parts, at |
+        while(comment?(parts.at(at)) && (!long_comment?(parts.at(at))) && (parts.at(at).breaks == 0)) { at += 1 }
+        part := parts.at(at)
+        part.breaks = part.breaks.max(1)
+        part.new? = True
+    }
+
+    # Gives each argument a line if they're too long for one, with a ---
+    # after them
+    split_arguments := { parts -> List |
+        dropped := Map.new
+        brackets := []
+        0.to(parts.size - 1).each { i |
+            part := parts.at(i)
+            if(closes?(part)) {
+                if(brackets.pop!.split?) { start_line!(parts, i) }
+            }
+            if(opens(part)) {
+                in_text? := part.kind != 'open' || (brackets.size > 0 && (brackets.last.in_text?))
+                brackets.push!(Bracket { start = i, function? = part.text == '{', in_text? = in_text? })
+            } else if(part.kind == 'bar' && (brackets.size > 0)) {
+                bracket := brackets.last
+                first? := bracket.function? && (!bracket.has_bar?)
+                bracket.has_bar? = True
+                arguments := parts.offset(bracket.start + 1).limit(i - bracket.start - 1)
+                if(first? && (!bracket.in_text?) && (length_of(arguments) > longest_arguments)) {
+                    bracket.split? = True
+                    split!(parts, bracket.start, i, dropped)
+                }
+            }
+        }
+        kept := []
+        0.to(parts.size - 1).each { i | if(!dropped.has?(i)) { kept.push!(parts.at(i)) } }
+        kept
+    }
+
+    # The arguments are between start and bar
+    split! := { parts, start, bar, dropped |
+        start_line!(parts, start + 1)
+        depth := 0
+        (start + 1).to(bar - 1).each { i |
+            part := parts.at(i)
+            if(closes?(part)) { depth -= 1 }
+            if(depth == 0) {
+                if(part.kind == 'next') {
+                    dropped.set!(i, True)
+                    start_line!(parts, i + 1)
+                } else if(part.kind == 'arrow') { start_line!(parts, i) }
+            }
+            if(opens(part)) { depth += 1 }
+        }
+        start_line!(parts, bar)
+        parts.at(bar).text = '---'
+        start_line!(parts, bar + 1)
+    }
+
     # Empty lines at the start and end of a block go away, except before a
     # comment
     keeps_empty_line? := { before, part -> Boolean |
@@ -249,28 +340,82 @@ Format.extend {
     }
 
     # What may not change: all words, signs and texts, and between which of
-    # them a line ends. This doesn't use what read makes of them, so that a
-    # mistake in there shows
+    # them a line ends, which is '' here. What's in brackets is a list in
+    # the list. This doesn't use what read makes of them, so that a mistake
+    # in there shows.
+    #
+    # Arguments can be split by commas or lines, with | or --- after them,
+    # and what's next to them can be on lines of its own. So all of those
+    # come out the same
     meaning := { parts -> List |
         kept := []
+        outside := []
+
+        # Whether what's in this bracket can still be arguments
+        can_have_bar? := False
         line_over? := False
         parts.each { [kind, text] |
             if(kind == 'space') {
                 if(!text.find(line_end).nil?) { line_over? = True }
             } else {
-                if(line_over? && (kept.size > 0)) { kept.push!('') }
-                kept.push!(kind == 'comment' ? { lines_of(text).map { l | l.trim } .join("\n") } ! text)
+                if(line_over? && (kept.size > 0 || (outside.size > 0)) && (!after_bar?(kept))) { kept.push!('') }
                 line_over? = False
+                if(kind == 'close') {
+                    if(text == '}') { while(kept.size > 0 && (kept.last == '')) { kept.pop! } }
+                    inside := kept
+                    before := outside.pop!
+                    kept = before.at(0)
+                    can_have_bar? = before.at(1)
+                    kept.push!(inside)
+                } else if(kind == 'bar' && can_have_bar?) {
+                    kept = join_arguments(kept)
+                    can_have_bar? = False
+                    text = '|'
+                }
+                kept.push!(kind == 'comment' ? { lines_of(text).map { l | l.trim } .join("\n") } ! text)
+                if(kind == 'open' || (kind == 'text') || (kind == 'more' && (text.endsWith('{')))) {
+                    outside.push!([kept, can_have_bar?])
+                    kept = []
+                    can_have_bar? = text == '{'
+                }
             }
         }
         kept
+    }
+    note? := { item | item.is?(String) && (item.startsWith('#')) }
+
+    # Whether there's nothing but comments since the |
+    after_bar? := { kept -> Boolean |
+        at := kept.size - 1
+        while(at >= 0 && (note?(kept.at(at)))) { at -= 1 }
+        at >= 0 && (kept.at(at) == '|')
+    }
+
+    # Puts one comma between arguments, however they were split
+    join_arguments := { items -> List |
+        joined := []
+        split? := False
+        any? := False
+        items.each { item |
+            if(item == '' || (item == ',') || (item == ';')) {
+                split? = True
+            } else if(note?(item)) {
+                joined.push!(item)
+            } else {
+                if(split? && any? && (item != '->')) { joined.push!(',') }
+                split? = False
+                any? = True
+                joined.push!(item)
+            }
+        }
+        joined
     }
 
     # Gives the code in this style. Raises an error with the line if it can't
     # be read
     .code := { code : String -> String |
         found := parts_of(code)
-        parts := read(found)
+        parts := split_arguments(read(found))
         if(parts.size == 0) { return('') }
         text := join_notes(write(parts)).join("\n") ++ "\n"
 

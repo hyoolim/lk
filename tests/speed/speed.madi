@@ -17,7 +17,11 @@ playground := absolute_path(args.at(2))
 update? := args.has?('--update')
 
 # Starts a program, and gives a function that waits for its millions of instructions
-start_count := { name : String, folder : String -> Function |
+start_count := {
+    name : String
+    folder : String
+    -> Function
+    ---
     program := "{here}/programs/{name}.madi"
     counter := 'valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null '
     words := [madi, '-l', stdlib, program, folder].map(@quote).join(' ')

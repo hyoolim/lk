@@ -48,7 +48,11 @@ Try.extend {
         choose := { limit : Integer -> Integer | n := next(made.size, limit); made.push!(n); n }
 
         # The same with something better to choose than any number
-        choose += { limit : Integer, better : Integer? -> Integer |
+        choose += {
+            limit : Integer
+            better : Integer?
+            -> Integer
+            ---
             n := random? ? { better ||| next(made.size, limit) } ! { next(made.size, limit) }
             made.push!(n)
             n
@@ -513,8 +517,22 @@ Try.extend {
     .never := { name : String, test : Function | .check_all('never', name, 1, .Count, test) }
 
     # Another seed tries other values
-    .always += { name : String, seed : Integer, count : Integer, test : Function | .check_all('always', name, seed, count, test) }
-    .never += { name : String, seed : Integer, count : Integer, test : Function | .check_all('never', name, seed, count, test) }
+    .always += {
+        name : String
+        seed : Integer
+        count : Integer
+        test : Function
+        ---
+        .check_all('always', name, seed, count, test)
+    }
+    .never += {
+        name : String
+        seed : Integer
+        count : Integer
+        test : Function
+        ---
+        .check_all('never', name, seed, count, test)
+    }
     .check_all := { kind, name, seed, count, test |
         Replay.check_arguments(kind, name, test)
         known := .nothing_known
@@ -582,8 +600,27 @@ Try.extend {
     # texts and replies it uses too. If refuse? is True, a click that breaks
     # a rule never happened, like in madi record. loose says what
     # older code can still do, see Replay.start
-    .program := { name, code, seed, count, budget, examples, refuse? | .program(name, code, seed, count, budget, examples, refuse?, Nil) }
-    .program += { name, code, seed, count, budget, examples, refuse?, loose |
+    .program := {
+        name
+        code
+        seed
+        count
+        budget
+        examples
+        refuse?
+        ---
+        .program(name, code, seed, count, budget, examples, refuse?, Nil)
+    }
+    .program += {
+        name
+        code
+        seed
+        count
+        budget
+        examples
+        refuse?
+        loose
+        ---
         texts := Try.in_code(code)
         replies := Map.new
         examples.each { e |
@@ -713,7 +750,21 @@ Try.extend {
 
     # One session. If what isn't Nil it stops as soon as that breaks. A step
     # that ends with another error is taken back, to see what comes after
-    .session := { name, code, c, what, refuse?, texts, replies, web?, random?, timed?, loose, impossible, limit |
+    .session := {
+        name
+        code
+        c
+        what
+        refuse?
+        texts
+        replies
+        web?
+        random?
+        timed?
+        loose
+        impossible
+        limit
+        ---
         printed := []
         quiet? := False
         run := Try.start(name, code, random? ? { 1 + c.choose(1000) } ! 1, web?, loose) { t | if(!quiet?) { printed.push!(t) }; Nil }
@@ -780,7 +831,14 @@ Try.extend {
         }
 
         # Returns whether the step is there afterwards
-        step! := { line, words_for_it, at, kind, title, block |
+        step! := {
+            line
+            words_for_it
+            at
+            kind
+            title
+            block
+            ---
             printed.clear!
             run.asks.clear!
             count += 1

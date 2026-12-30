@@ -42,6 +42,22 @@ Tester.new('Format').do {
     .test('a text with many lines', formatted("\{\na = 'b\n  c'\nd\n}"), "\{\n    a = 'b\n  c'\n    d\n}\n")
     .test('a value with many lines', formatted("a = \"b\{[\n1\n]}  c\n  d\""), "a = \"b\{[\n    1\n]}  c\n  d\"\n")
 
+    # Long lists of arguments. a40 is as long as they can be
+    a40 := 'a' ** 37 ++ ', b'
+    split := "\{\n    {'a' ** 38}\n    b\n    ---\n    1\n}\n"
+    .test('as long as it can be', line("\{{a40}|1}"), "\{ {a40} | 1 }")
+    .test('too long', formatted("\{a{a40}|1}"), split)
+    .test('spaces do not count', line("\{{a40.replace(', ', '   ,   ')}   |1}"), "\{ {a40} | 1 }")
+    .test('lines count as commas', formatted("\{\n{'a' ** 38}\nb |\n1}"), split)
+    .test('some lines and some commas', formatted("\{ {'a' ** 38},\nb --- 1\n}"), split)
+    .test('types and the result', formatted("f := \{ account : Account, .amount : Integer, [x, y] -> Number? | x; y }"), "f := \{\n    account : Account\n    .amount : Integer\n    [x, y]\n    -> Number?\n    ---\n    x; y\n}\n")
+    .test('nothing after them', formatted("f(\{ a{a40} | }, 2)"), "f(\{\n    {'a' ** 38}\n    b\n    ---\n}, 2)\n")
+    .test('comments next to them', formatted("\{ a{a40.replace(',', ', # 1\n')} # 2\n# 3\n| # 4\n1 }"), "\{\n    {'a' ** 38} # 1\n    b{' ' ** 38}# 2\n    # 3\n    --- # 4\n    1\n}\n")
+    .test('a function in them', formatted("\{ n : Integer.where('is even') \{ a, b | a }, other | n }"), "\{\n    n : Integer.where('is even') \{ a, b | a }\n    other\n    ---\n    n\n}\n")
+    .test('not in a text', line("\"\{\{ a{a40} | 1 }(1, 2)}\""), "\"\{\{ a{a40} | 1 }(1, 2)}\"")
+    .test('short ones stay', formatted("\{\na\n---\n1\n}"), "\{\n    a\n    ---\n    1\n}\n")
+    .test('it stays split', formatted(split), split)
+
     # Empty lines
     .test('at most one', formatted("\n\na\n\n\n\nb\n\n"), "a\n\nb\n")
     .test('in a block', formatted("a \{ x |\n\nb\n\n}"), "a \{ x |\n    b\n}\n")
@@ -53,7 +69,7 @@ Tester.new('Format').do {
     .test('only a comment', formatted('# a  '), "# a\n")
     .test('comments next to each other', formatted("a # 1\nabc    # 2\n\nabcdef # 3"), "a   # 1\nabc # 2\n\nabcdef # 3\n")
     .test('a long comment', formatted("\{\na\n#* b\n     c\n\n   d *#\n}"), "\{\n    a\n    #* b\n         c\n\n       d *#\n}\n")
-    .test('? after a type', formatted('f:={a:list_of(Integer) ? ,b -> map_of(Integer)? |1}\nx : b(1) ? =Nil'), "f := \{ a : list_of(Integer)?, b -> map_of(Integer)? | 1 }\nx : b(1)? = Nil\n")
+    .test('? after a type', formatted('f:={a:list_of(Text) ? ,b -> map_of(Text)? |1}\nx : b(1) ? =Nil'), "f := \{ a : list_of(Text)?, b -> map_of(Text)? | 1 }\nx : b(1)? = Nil\n")
     .test('? for a choice', formatted('x : T = f(1)?2 ! 3'), "x : T = f(1) ? 2 ! 3\n")
     .test('a line for the shell', formatted("#!/usr/bin/env  madi '\na"), "#!/usr/bin/env  madi '\na\n")
     .test('a long comment at the start', formatted("\n#* a\nb *#\nc"), "\n#* a\nb *#\nc\n")

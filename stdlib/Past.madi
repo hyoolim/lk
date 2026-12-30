@@ -80,7 +80,15 @@ Past.extend {
     }
 
     # Returns a function for the past of a session that's still going on
-    .origin := { program, code, seed, web, steps, language, loose |
+    .origin := {
+        program
+        code
+        seed
+        web
+        steps
+        language
+        loose
+        ---
         source := .source(program, code, seed, web.nil? ? Nil ! { web.access }, steps, language, loose)
         up_to := { count, time, before? | Past.new(source, Past.plan_up_to(PastPlan { code = code, known = 0, stop = 0 }, count, time, before?)) }
         SCOPE
@@ -95,7 +103,15 @@ Past.extend {
 
     # What all the pasts that come from one session share. The list of
     # steps can still grow
-    .source := { program, code, seed, access, steps, language, loose |
+    .source := {
+        program
+        code
+        seed
+        access
+        steps
+        language
+        loose
+        ---
         cache := Map.new
         runs := 0
         depth := 0
@@ -905,7 +921,14 @@ Past.extend {
         if(!same_steps?) { raise('These two do not have the same steps, so there is nothing to compare them by') }
         .compare_traces(source, plan, .trace(source, plan), other_source, other_plan, .trace(other_source, other_plan))
     }
-    .compare_traces := { source, plan, mine, other_source, other_plan, theirs |
+    .compare_traces := {
+        source
+        plan
+        mine
+        other_source
+        other_plan
+        theirs
+        ---
         given := .given_at(plan, mine) ++ .given_at(other_plan, theirs)
 
         # Added steps are only on one side, so they aren't next to each other
@@ -1089,7 +1112,13 @@ Past.extend {
         toString := { | name ++ ' ' ++ now ++ '. Before, it ' ++ before }
         SCOPE
     }
-    .step_difference := { step, where, changes, printed, printed_before |
+    .step_difference := {
+        step
+        where
+        changes
+        printed
+        printed_before
+        ---
         only_printed? := { | changes.size == 0 }
         toString := { |
             where ++ '. ' ++ (if(changes.size > 0) {
@@ -1101,7 +1130,16 @@ Past.extend {
         }
         SCOPE
     }
-    .comparison := { source, plan, mine, other_plan, theirs, given, steps, alone |
+    .comparison := {
+        source
+        plan
+        mine
+        other_plan
+        theirs
+        given
+        steps
+        alone
+        ---
         first := steps.size == 0 ? Nil ! { steps.at(0) }
         problem := mine.problem
         problem_before := theirs.problem

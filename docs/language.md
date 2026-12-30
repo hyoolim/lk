@@ -181,17 +181,22 @@ A dot with nothing in front calls a method on the current object, `SELF`. So `.n
 
 ## Functions
 
-Arguments go in front of `|`. For a function with many lines you can also write `---`, which means the same:
+Arguments go in front of `|`. If there are many, give each a line and write `---` after them, which means the same. [`madi format`](format.md) does that when they get too long:
 
 ```madi
 area := { width, height | width * height }
 area(3, 4)          # => 12
 
-longer := { x ---
-    y := x + 1
-    y * 2
+trip := {
+    kilometers : Number
+    liters : Number
+    price : Number
+    -> Number
+    ---
+    used := kilometers * liters / 100
+    used * price
 }
-longer(1)           # => 4
+trip(200, 6, 2)     # => 24.0
 ```
 
 - The value of the last expression is returned. `return(value)` returns early, also from inside a block such as the one given to `each`. To return several values, return a list.

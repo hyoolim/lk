@@ -56,7 +56,13 @@ HTML.extend {
     }
 
     Element := Object.with {
-        .init! := { .tag, .categories, .content, .without, .own_names |
+        .init! := {
+            .tag
+            .categories
+            .content
+            .without
+            .own_names
+            ---
             .names := [.tag] ++ .categories
             .name_set := set_of(.names)
             .attributes := Map.new

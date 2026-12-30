@@ -28,15 +28,39 @@ There are no settings. The style is new and still being worked out, so it can ch
 - **In front of a line** it puts 4 spaces for each bracket around it. Brackets that start in the same line count once. When an expression goes on in more lines, those are 4 spaces further to the right.
 - **Between words and signs** it puts one space, except inside `(` and `[`, before the `(` of a call, also in `if(x)` and `while(x)`, around `.` and `@`, before `,` and `;`, and after a sign in front of a value, as in `-5`.
 - **After a block** it puts a space before a dot, as in `list.map { v | v * 2 } .last`.
+- **Long lists of arguments** get a line for each, with `---` after them, see [below](#long-lists-of-arguments).
 - **Empty lines** are kept, but only one after another. There are none at the start and end of a block, except before a comment.
 - **Comments after code** start at the same place in lines that follow each other. What's in a comment stays.
 - Spaces at the end of a line go away, and the file ends with a new line.
 
+## Long lists of arguments
+
+If the arguments of a function take more than 40 characters, each gets its own line. So does the type of the result:
+
+```
+book := { a : Account, what : String, amount : Integer -> Entry | a.add!(what, amount) }
+```
+
+becomes
+
+```
+book := {
+    a : Account
+    what : String
+    amount : Integer
+    -> Entry
+    ---
+    a.add!(what, amount)
+}
+```
+
+Only the arguments count, not the rest of the line. Shorter ones stay as they are, so you can also write `---` for those. In a text, as in `"{list.map { v | v }}"`, nothing is split.
+
 ## What it doesn't do
 
-It never joins or splits lines, also not very long ones. Where a line ends has a meaning in Madi, and what reads best depends on the code. It also doesn't change words, signs or what's in a text.
+Except for arguments, it never joins or splits lines, also not very long ones. Where a line ends has a meaning in Madi, and what reads best depends on the code. It also doesn't change words, signs or what's in a text.
 
-So a program means the same after it. `madi format` checks that each time: it reads the result again, and if that has other words and signs, or lines that end somewhere else, it stops with an error and leaves the file alone. Only the line numbers in error messages can change, if empty lines went away.
+So a program means the same after it. `madi format` checks that each time: it reads the result again, and if that has other words and signs, or lines that end somewhere else (except around arguments), it stops with an error and leaves the file alone. Only the line numbers in error messages can change, if arguments were split or empty lines went away.
 
 A file with code that can't be read isn't changed either, and the exit status is 1:
 

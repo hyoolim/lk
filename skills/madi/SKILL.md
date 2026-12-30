@@ -22,7 +22,7 @@ In the examples, `# =>` shows the value of a line, and `# Error:` the error it g
 3. **Run `madi check program.madi`** after every change. It finds misspelled names, wrong arguments, missing cases and syntax errors without running anything, also in code that rarely runs. Fix all of it.
 4. **Run `madi try program.madi`** if it has clicks or rules. It [looks for what breaks them](#let-madi-look-for-mistakes).
 5. **Run `madi program.madi`**, and compare what it prints with what you expected.
-6. **Run `madi format program.madi`**, which writes it in the usual style.
+6. **Run `madi format program.madi`**, which writes it in the usual style. Long lists of arguments get a line for each, and `---` instead of `|` after them.
 
 If something goes wrong in a program with clicks, don't guess. [Record it](#programs-you-can-record-and-replay), fix the code, and replay the same clicks.
 

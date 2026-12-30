@@ -23,11 +23,30 @@ Replay.extend {
     .start += { seed, time, code, out, language, web | .start(seed, time, code, out, language, web, Nil) }
 
     # What if some of it was different? See Past.changes
-    .start += { seed, time, code, out, language, web, changes | .start(seed, time, code, out, language, web, changes, Nil) }
+    .start += {
+        seed
+        time
+        code
+        out
+        language
+        web
+        changes
+        ---
+        .start(seed, time, code, out, language, web, changes, Nil)
+    }
 
     # Code from older recordings can be 'names', where a name with ? can have
     # any value, or 'types', where lists forget their type. See loose in parse
-    .start += { seed : Integer, time : Number, code : String, out : Function, language : Function, web : Scope?, changes : Scope?, loose : String? |
+    .start += {
+        seed : Integer
+        time : Number
+        code : String
+        out : Function
+        language : Function
+        web : Scope?
+        changes : Scope?
+        loose : String?
+        ---
         handlers := Map.new
 
         # The same for actions, by the name of their type
@@ -911,7 +930,13 @@ Replay.extend {
     # the code, requests and replies, which are indented.
     .header := { program, code, seed | .header(program, code, seed, Nil) }
     .header += { program, code, seed, access | .header(program, code, seed, access, Nil) }
-    .header += { program, code, seed, access, loose : String? |
+    .header += {
+        program
+        code
+        seed
+        access
+        loose : String?
+        ---
         'gibo 6' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
             (if(access.nil?) {
                 ''
@@ -1191,12 +1216,27 @@ Replay.extend {
     .again := { recording, program, code, out, before |
         .again(recording, program, code, out, before, { host | host.none })
     }
-    .again += { recording, program, code, out, before, language |
+    .again += {
+        recording
+        program
+        code
+        out
+        before
+        language
+        ---
         .again(recording, program, code, out, before, language, { session, i | Nil })
     }
 
     # Calls after with the session and the number of the step, when it's done
-    .again += { recording, program, code, out, before, language, after |
+    .again += {
+        recording
+        program
+        code
+        out
+        before
+        language
+        after
+        ---
         same? := code == recording.code
         steps := recording.steps
         last := steps.size - 1

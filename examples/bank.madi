@@ -11,13 +11,21 @@ Entry := type { what : String, amount : Integer, note : String = '' }
 account := { name |
     accounts.has?(name) ? { accounts.at(name) } ! { raise('There is no account for ' ++ name) }
 }
-book := { a : Account, what : String, amount : Integer |
+book := {
+    a : Account
+    what : String
+    amount : Integer
+    ---
     entry := Entry { what = what, amount = amount }
     a.balance += amount
     a.history.push!(entry)
     journal.push!(entry)
 }
-take := { a : Account, what : String, amount : Integer |
+take := {
+    a : Account
+    what : String
+    amount : Integer
+    ---
     a.balance < amount ? { raise('{} only has {}'.format(a.name, a.balance)) }
     book(a, what, -amount)
 }

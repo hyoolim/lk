@@ -56,7 +56,15 @@ Date := Object.with {
     }
 
     # init
-    .init! := { .year, .month, .day, .hour, .minute, .second, .tz |
+    .init! := {
+        .year
+        .month
+        .day
+        .hour
+        .minute
+        .second
+        .tz
+        ---
         validDate?(.year, .month, .day) .>not? ? { raise('Date Not Valid') }
         validTime?(.hour, .minute, .second) .>not? ? { raise('Time Not Valid') }
     }
@@ -89,7 +97,15 @@ Date := Object.with {
 
     # Returns a date from numbers that can be too big or small for their
     # unit, such as day 0 for the last day of the month before
-    .normalized := { year, month, day, hour, minute, second, tz |
+    .normalized := {
+        year
+        month
+        day
+        hour
+        minute
+        second
+        tz
+        ---
         seconds := hour * 3600 + (minute * 60) + second
         days := (seconds // 86400).floor
         time := makeTime(seconds - (days * 86400))

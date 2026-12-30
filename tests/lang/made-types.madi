@@ -5,7 +5,13 @@ Tester.new('Made types').do {
     attempt := { block | rescue { e | e.message }; block(); 'no error' }
 
     # Right after : and ->
-    first := { list : list_of(Integer), or : Integer.from(0, 3)? -> Integer.from(0, 5)? | list.size > 0 ? { list(0) } ! or }
+    first := {
+        list : list_of(Integer)
+        or : Integer.from(0, 3)?
+        -> Integer.from(0, 5)?
+        ---
+        list.size > 0 ? { list(0) } ! or
+    }
     .test('arguments', [first([4], 1), first([], 2), first([], Nil)], [4, 2, Nil])
     .test('wrong argument', attempt { first(['a'], 1) }, "list in first must be a List where each is an Integer, not a List with 'a'")
     .test('wrong result', attempt { first([9], 1) }, 'first must give an Integer from 0 to 5 or Nil, not 9')
@@ -62,7 +68,12 @@ Tester.new('Made types').do {
         }
     }
     .test('rules', [ordered(1) == ordered(1), ordered(1) == ordered(2)], [True, False])
-    initial := { s : String.where('one letter') { t | t.size == 1 } -> String | s }
+    initial := {
+        s : String.where('one letter') { t | t.size == 1 }
+        -> String
+        ---
+        s
+    }
     .test('a condition after a :', [initial('a'), attempt { initial('ab') }], ['a', "s in initial must be a String with one letter, not 'ab'"])
 
     # A function that uses something that changes makes another one every time

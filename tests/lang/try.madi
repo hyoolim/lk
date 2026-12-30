@@ -37,7 +37,18 @@ Tester.new('Try').do {
     .test('maps', message { Try.always('x', 1, 40) { m : Ages | m.values.all? { v | v.is?(Integer) } } }, 'fine')
     .test('a type in itself', message { Try.always('x', 1, 40) { n : Node | n.is?(Node) } }, 'fine')
     .test('one of some types', message { Try.always('x', 1, 40) { s : Shape | s.is?(Item) || (s.is?(Node)) } }, 'fine')
-    .test('the others', message { Try.always('x', 1, 40) { a : Float, b : Number, c : Character, d : Date, e : Time, f : List, g : Map, h : Integer? | a.is?(Float) && (d.is?(Date)) && (f.is?(List)) && (f.sort.size == f.size) } }, 'fine')
+    .test('the others', message { Try.always('x', 1, 40) {
+        a : Float
+        b : Number
+        c : Character
+        d : Date
+        e : Time
+        f : List
+        g : Map
+        h : Integer?
+        ---
+        a.is?(Float) && (d.is?(Date)) && (f.is?(List)) && (f.sort.size == f.size)
+    } }, 'fine')
     .test('smallest record', message { Try.always('x', 1, 40) { i : Item | i.count < 30 } }, "x: broken with i = Item \{ what = '', size = 'small', count = 30, note = Nil, day = 2026-01-01 }")
     .test('Nil too', message { Try.always('x', 1, 40) { n : Integer? | n.nil?.not? } }, 'x: broken with n = Nil')
 

@@ -1,0 +1,67 @@
+# Times the same programs in Madi, Python, Lua and JavaScript. Usage: madi compare.madi path/to/madi path/to/stdlib [program...]
+#
+# It isn't one of the tests, since seconds depend on the computer and on what else it does. Each number is the
+# best of a few runs, without the time that it takes to start. Languages that aren't installed are left out.
+#
+# Madi, Python, Lua and QuickJS only interpret. Node turns what runs often into machine code, so it's in another
+# league, and is there to see how far away that is. It does even better in longer programs, since these end soon
+# after it made that code. All programs are written as someone would in that language.
+include('../../shell.madi')
+
+Runs := 10
+Language := type { name : String, command : String, ending : String }
+
+Others := [
+    Language { name = 'Python', command = 'python3 -I', ending = '.py' }
+    Language { name = 'Lua', command = 'lua', ending = '.lua' }
+    Language { name = 'QuickJS', command = 'qjs', ending = '.js' }
+    Language { name = 'Node', command = 'node', ending = '.js' }
+]
+here := folder_of(absolute_path(RESOURCE))
+
+# The fewest seconds that it took, and what it printed
+measure := { command : String -> List |
+    seconds := []
+    printed := ''
+    Runs.times { i |
+        start := now
+        result := run_command(command)
+        seconds.push!(now - start)
+        if(!result.worked?) { fail("{command} failed") }
+        printed = result.printed
+    }
+    [seconds.min, printed]
+}
+
+# Gives a function for the milliseconds of a program and what it printed
+timer := { language : Language -> Function |
+    start := measure(language.command ++ ' /dev/null').at(0)
+    { name : String |
+        path := "{here}/{name}{language.ending}"
+        best := measure("{language.command} {quote(path)}")
+        [(best.at(0) - start).max(0.0001) * 1000, best.at(1)]
+    }
+}
+
+installed := Others.keep { language | run_command("command -v {language.command.words.at(0)}").worked? }
+Others.reject { language | installed.has?(language) } .each { language |
+    writeLine("Without {language.name}, since {language.command.words.at(0)} isn't installed")
+}
+madi := [absolute_path(args.at(0)), '-l', absolute_path(args.at(1))].map(@quote).join(' ')
+in_madi := timer(Language { name = 'Madi', command = madi, ending = '.madi' })
+timers := installed.map { language | [language.name, timer(language)] }
+names := args.size > 2 ? args.offset(2) ! programs_in(here).reject { name | name == 'compare' }
+
+writeLine('Milliseconds, and how many times as long Madi takes')
+writeLine(''.justifyLeft(10), 'Madi'.justifyRight(7), installed.map { language | language.name.justifyRight(16) } .join)
+names.each { name |
+    ours := in_madi(name)
+    columns := timers.map { [other, time] |
+        theirs := time(name)
+        if(ours.at(1) != theirs.at(1)) {
+            fail("{name} printed {ours.at(1).toCode} in Madi and {theirs.at(1).toCode} in {other}")
+        }
+        "{theirs.at(0).toString(8, 0)} {(ours.at(0) / theirs.at(0)).toString(5, 1)}x "
+    }
+    writeLine(name.justifyLeft(10), ours.at(0).toString(7, 0), columns.join)
+}

@@ -27,7 +27,7 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 `make speed` checks that Madi didn't get slower. It counts the instructions that some programs take, with valgrind, so it gives the same numbers every time. CI runs it too, and fails if one takes over 10% more than `tests/speed/expected.txt` says. If that's worth it, or if something got faster, run `make speed UPDATE=1` on Ubuntu and commit the new numbers.
 
-`make compare-python` times the same small programs in Madi and in Python. Madi should be about as fast as languages like that, so look at it when working on speed. It isn't one of the tests, since seconds depend on the computer.
+`make compare` times the same small programs in Madi, Python, Lua, [QuickJS](https://bellard.org/quickjs/) and Node, and leaves out what isn't installed. Python, Lua and QuickJS only interpret, as Madi does, so look at those when working on speed. Madi should be about as fast as Python, and Lua is what to aim for. Node makes machine code, and is only there to see how far away that is. It isn't one of the tests, since seconds depend on the computer.
 
 `make standard` compares the rules in `HTMLRules.madi` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
 

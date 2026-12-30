@@ -1,2 +1,2 @@
 # Going through text a character at a time
-include('../python/parser.madi')
+include('../compare/parser.madi')

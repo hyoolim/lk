@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model steps replay tries fuzz gc speed compare-python standard validators copy-css format install stdlib clean
+.PHONY: all build test model steps replay tries fuzz gc speed compare standard validators copy-css format install stdlib clean
 
 all: build
 
@@ -41,10 +41,10 @@ speed:
 	$(MAKE) build PRESET=release
 	build/release/madi -l stdlib tests/speed/speed.madi build/release/madi stdlib playground $(if $(UPDATE),--update)
 
-# Times the same programs in Madi and in Python
-compare-python:
+# Times the same programs in Madi, Python, Lua and JavaScript, or in those of them that are installed
+compare:
 	$(MAKE) build PRESET=release
-	build/release/madi -l stdlib tests/speed/python/compare.madi build/release/madi stdlib
+	build/release/madi -l stdlib tests/speed/compare/compare.madi build/release/madi stdlib
 
 # Compares the rules of HTML and CSS with their standards, which it downloads. It isn't a test, since those can change on any day
 standard:

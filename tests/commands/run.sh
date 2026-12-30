@@ -313,7 +313,7 @@ has 'middle.madi:2: needy.madi needs Web, so it cannot be Nil' out
 has 'middle.madi:2: middle.madi uses File without asking for it. Start it with needs(now, File, Environment)' out
 has 'more.madi:1: middle.madi uses Environment without asking for it. Start it with needs(now, File, Environment)' out
 has "top.madi:2: middle.madi doesn't ask for Wbe" out
-[ "$(wc -l <out)" = 6 ] || fail 'check what files need: something else'
+[ "$(wc -l <out)" -eq 6 ] || fail 'check what files need: something else'
 check 'a file without the line is a program' 0 check more.madi
 printf 'needs(File)\nf := { path | File.new(path).path }\n' >fine.madi
 printf 'needs(File, random)\ng := { path | require(path).f }\n' >unsure.madi

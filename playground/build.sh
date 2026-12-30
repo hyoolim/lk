@@ -6,6 +6,7 @@ root=$(dirname "$here")
 out=$1
 [ -n "$out" ] || { echo "Usage: build.sh path/to/folder" >&2; exit 1; }
 mkdir -p "$out"
+cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$out"
 
 # Errors in Link use longjmp, which makes everything slower without -sSUPPORT_LONGJMP=wasm
 emcc -O3 -std=gnu11 -w -DLK_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I"$root/src/rt" \

@@ -28,6 +28,8 @@ who := \{ | _said_by }
     .test('in arguments', [use(at('said'))].at(0).said, ['hello', 3])
     .test('the same one each time', use(at('said')).same_object?(said), True)
     .test('also by another way to it', use(at('../' ++ (top % '/').last ++ '/said')).same_object?(said), True)
+    VirtualMachine.system('ln', '-s', top, top ++ '/link')
+    .test('and through a link', use(at('link/said')).same_object?(said), True)
     .test('and with the end of the file', use(at('said.madi')).same_object?(said), True)
     .test('in a function that ended', { | s := use(at('said')); { | s.said } }()(), ['hello', 3])
     .test('passed to a method', [at('said')].map(@use).at(0).same_object?(said), True)

@@ -1,5 +1,6 @@
 #include "lib.h"
 #include <errno.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -87,6 +88,19 @@ madi_str_t *madi_file_to_absolute(madi_vm_t *vm, madi_str_t *path) {
 
 static void absolute_file_str(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_file_to_absolute(MADI_VM, MADI_STR(MADI_ARG(0))));
+}
+
+// The path without any links in it, or Nil if there's nothing. On a Mac, /tmp is one too
+static void real_file_str(madi_obj_t *self, madi_scope_t *local) {
+    char *found = realpath(MADI_STR_TO_CSTR(MADI_ARG(0)), NULL);
+
+    if (found == NULL)
+        MADI_RETURN(MADI_NIL);
+
+    madi_str_t *result = madi_str_new_from_cstr(MADI_VM, found);
+
+    free(found);
+    MADI_RETURN(result);
 }
 
 // update
@@ -234,6 +248,7 @@ void madi_file_lib_init(madi_vm_t *vm) {
     madi_global_set("File", file);
 
     madi_obj_set_cfunc_madi(file, "_absolute", absolute_file_str, str, NULL);
+    madi_obj_set_cfunc_madi(file, "_real", real_file_str, str, NULL);
 
     // update
     madi_obj_set_cfunc_cvoid(file, "close!", madi_file_close, NULL);

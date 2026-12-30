@@ -1619,10 +1619,18 @@ folder_of := { path |
     parts.size == 1 ? '.' ! { parts.limit(parts.size - 1).join('/') }
 }
 
-# The same path for the same place
+# The same path for the same place, also through a link to a folder. The path of
+# a module has no .madi, so its last part may not be there
 real_path := { path |
+    path = File.new(path).path
+    rest := []
+    while(File._real(path).nil? && (path != '/')) {
+        rest.push!(last_part(path))
+        path = folder_of(path)
+        if(path == '') { path = '/' }
+    }
     parts := []
-    (File.new(path).path % '/').each { part |
+    ((File._real(path) ||| '') % '/' ++ rest.reverse).each { part |
         if(part == '..') {
             if(parts.size > 0) { parts.pop! }
         } else if(part != '.' && part != '') {

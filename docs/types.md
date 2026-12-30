@@ -349,10 +349,11 @@ tea.as(Cover)               # Error: image is added by Logo (
 
 - A view can have methods of its own with `extend`, and functions can have a case for it, as in `show += { logo : Logo | ... }`.
 - `tea == other` compares the fields of the type, and `tea.same_data?(other)` also what views added. Two views are equal if they show the same.
-- `logo.same_object?(tea)` is `True`, since there's only one record. `logo.as(Article)` gives that back.
+- `logo.same_object?(tea)` is `True`, since there's only one record.
+- A view never leads back to the record. `logo.as(Article)`, `logo.as(Card)` and `JSON.save(logo)` are errors, so code that only gets a view can't look at the rest.
 - `with` and `clone` copy what views added too. A view has neither, so use the record.
 - Rules can only be about fields that the view adds. They're checked for every change, also through another view.
-- `JSON.write` writes the fields of the type, or of the view that it gets. [`JSON.save`](library.md#json) writes everything, also when it gets a view.
+- `JSON.write` writes the fields of the type, or of the view that it gets. [`JSON.save`](library.md#json) writes everything.
 - A view of a view isn't possible. Use `changes(Logo.image)` in another view of the type.
 
 ## The same data as another type
@@ -393,6 +394,7 @@ mo.name                     # => 'Mia Moe'
 - The same name means the same data here too, so what's there has to fit both types. If `id` is a number in one and a text in the other, `as` is an error. That's no clash in the program, since other data may fit.
 - A change goes by the type that it's made through, and by the type that the record was made as. Any other type finds out when it reads something that doesn't fit anymore, which is an error.
 - A default that a map doesn't have is added to the map.
+- `worker.as(Person)` works too, since a type hides nothing. To give someone only a part, use a [view](#views).
 - `as` doesn't look inside. A field with a type like `Person` needs a `Person`, and not a map that could be one. `JSON.read(text, Person)` makes all of them.
 
 ## Lists and maps

@@ -862,9 +862,16 @@ static void write_value(struct converter *self, vec_t *to, madi_obj_t *v, struct
 
     v = madi_task_get_value(v);
 
-    // Saving something through a view saves everything
-    if (self->is_whole)
+    // Saving something as another type saves everything, but a view may be all that someone should get
+    if (self->is_whole && MADI_OBJ_IS_LENS(v)) {
+        if (MADI_RECORD(madi_obj_parent(v))->shape->base != NULL)
+            madi_vm_raise_cstr(vm,
+                               "%s only shows a part, so JSON.save can't save it. Save the record itself, or use "
+                               "JSON.write for the part",
+                               madi_check_describe(v));
+
         v = madi_record_get_whole(v);
+    }
 
     if (depth > MAX_DEPTH)
         madi_vm_raise_cstr(vm, "Cannot write JSON with so many lists and maps inside of each other");

@@ -103,8 +103,8 @@ Tester.new('View').do {
     .test('clone', [e.as(Logo).alt, b.as(Logo).alt], ['E', 'B'])
     only := { block | error(block).has?('only shows a part of the Article') }
     .test('not of a view', [only { logo.with { alt = 'x' } }, only { logo.clone }], [True, True])
-    .test('back to the record', [logo.as(Article).toCode == a.toCode, logo.as(Card).image], [True, 'cup.png'])
-    .test('saving a view saves everything', JSON.save(logo), JSON.save(a))
+    .test('no way back', [only { logo.as(Article) }, only { logo.as(Card) }], [True, True])
+    .test('nor saved', error { JSON.save(logo) } .has?('only shows a part'), True)
     .test('same data of a view', logo.same_data?(a), True)
 
     # A method has no data, so it can be called like a field that the view doesn't show

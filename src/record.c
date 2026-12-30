@@ -2653,6 +2653,10 @@ static void add_missing(madi_obj_t *whole, madi_obj_t *view, madi_scope_t *local
 static void as_record_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *view = MADI_ARG(0), *whole = madi_record_get_whole(self);
 
+    // Otherwise whoever only gets a view could still see everything
+    if (whole != self && SHAPE(madi_obj_parent(self))->base != NULL)
+        check_not_lens(self);
+
     if (MADI_OBJ_IS_RECORD(whole))
         check_instance(whole);
 

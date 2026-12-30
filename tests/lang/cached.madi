@@ -155,5 +155,30 @@ Tester.new('Cached').do {
     .test('a part of a list is its own', { l := [1, 2, 3, 4, 5, 6]; part := l.slice(1, 2); part(0) = 9; [l, part] }(), [[1, 2, 3, 4, 5, 6], [9, 3]])
     keep := { v, block | block() }
     .test('arguments from inside', keep(5) { 6 }, 6)
+
+    # Adding to lists, and variables of blocks next to functions that need a scope
+    grown := []
+    add? := { x | grown.push!(x) }
+    3.times { i | grown.push!(i) }
+    .test('a promise still counts', [0, 1, 2].map { i | again { add?(i) } } .unique.size, 1)
+    .test('and changed nothing', grown, [0, 1, 2])
+    own_set := []
+    Loud := List.with { .set! := { i, v | own_set.push!([i, v]) } }
+    loud := Loud.new
+    3.times { i | loud.push!(i) }
+    .test('a list with its own set!', [own_set, loud.size], [[[0, 0], [0, 1], [0, 2]], 0])
+    key := { i | l := [0]; m := Map.new; m.set!(l, i); i == 2 ? { m.keys.at(0) } ! { l } }
+    three := [0, 1, 2].map { i | l := key(i); again { l.push!(i); l } }
+    .test('a list that is frozen', three, [[0, 0], [0, 1], 'Cannot change something frozen'])
+    mixed := { n | j := 0; out := []; get := { | n }; while(j < 3) { t := j + n; if(t > 2) { u := t * 2; out.push!(u + get()) }; j += 1 }; out }
+    .test('blocks without a scope of their own', [mixed(1), mixed(2)], [[7], [8, 10]])
+    late := { n | get := { | n }; j := 0; while(True) { v := j * 2; if(v > n) { v.nothing }; get(); j += 1 } }
+    .test('an error in one of those', again { late(5) }, 'Cannot find slot named nothing')
+    Pair := Object.with { .init! := { .x, .y | } }
+    made := [0, 1, 2, 3].map { i | p := Pair.new(i, { | i }); if(i == 2) { p.init!(7, 8) }; p.x }
+    .test('fields that are set at once', made, [0, 1, 7, 3])
+    sized := { args... | m := Map.new; m.set!(*args); m.size }
+    .test('any number of arguments', [sized(1, 2), sized('a', 3), again { sized(1) } .nil?], [1, 1, False])
+    .test('whole numbers as text', [0, -1, 10, -9223372036854775807 - 1].map { n | n.toString }, ['0', '-1', '10', '-9223372036854775808'])
     .finish
 }

@@ -253,7 +253,21 @@ int num_cmp(num_t a, num_t b) {
 // Writes the shortest digits that num_new reads back as the same number, using up to NUM_CSTR_SIZE bytes
 void num_to_cstr(num_t self, char *cstr) {
     if (self.type == NUM_TYPE_INT) {
-        snprintf(cstr, NUM_CSTR_SIZE, "%" PRId64, self.i);
+        // Faster than snprintf, and programs do this a lot
+        char digits[24], *first = digits + sizeof(digits);
+        uint64_t left = self.i < 0 ? 0 - (uint64_t)self.i : (uint64_t)self.i;
+
+        *--first = '\0';
+
+        do {
+            *--first = (char)('0' + left % 10);
+            left /= 10;
+        } while (left > 0);
+
+        if (self.i < 0)
+            *--first = '-';
+
+        strcpy(cstr, first);
         return;
     }
 

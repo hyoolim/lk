@@ -28,7 +28,14 @@ lk_num_t *lk_num_new(lk_vm_t *vm, num_t num) {
 }
 
 lk_num_t *lk_num_new_from_int(lk_vm_t *vm, int64_t i) {
-    return lk_num_new(vm, num_from_int(i));
+    lk_num_t *self = mem_alloc(sizeof(lk_num_t));
+
+    self->o.vm = vm;
+    self->o.view = vm->t_int->o.view;
+    self->data.type = NUM_TYPE_INT;
+    self->data.i = i;
+    lk_gc_add(vm->gc, LK_OBJ(self));
+    return self;
 }
 
 lk_num_t *lk_num_new_from_double(lk_vm_t *vm, double d) {

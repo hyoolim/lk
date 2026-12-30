@@ -59,6 +59,7 @@ struct op {
     uint8_t kind; // See get_kind
     bool is_open; // The last argument has any number of them
     bool is_retrying, is_self, is_at, is_size;
+    bool is_method;   // Something that only a call can do, for a plain value
     bool is_recv;     // Something gets sent to it next
     unsigned int bit; // Of the name
     lk_view_t *view;  // Of the plain value that slot was found for
@@ -80,6 +81,8 @@ struct op {
             lk_obj_t *slotv;
             lk_func_t *func;
             lk_view_t *types[3];
+            unsigned int version;
+            int argc; // Different every time with a *
         } picked;
     };
 
@@ -125,6 +128,7 @@ struct lk_unit {
     int param_count;
     bool has_scope;
     bool has_isself;
+    bool is_push; // Looks like push! of a list, see push_at_once
 };
 
 struct frame {
@@ -175,8 +179,21 @@ struct lk_exec_home {
 unsigned int lk_vm_name_bit(lk_obj_t *name) {
     static const char *names[] = {"if", "while", "=", ":=", "return", "SELF", NULL};
 
-    if (VEC_COUNT(VEC(name)) > 6)
+    if (VEC_COUNT(VEC(name)) > 6 || VEC_COUNT(VEC(name)) == 0)
         return 0;
+
+    // New variables get here, and most names start with something else
+    switch (vec_str_get(VEC(name), 0)) {
+    case 'i':
+    case 'w':
+    case '=':
+    case ':':
+    case 'r':
+    case 'S':
+        break;
+    default:
+        return 0;
+    }
 
     for (int i = 0; names[i] != NULL; i++) {
         if (vec_str_cmp_cstr(VEC(name), names[i]) == 0)
@@ -446,7 +463,7 @@ static int comp_die(struct comp *c, int ctx, lk_instr_t *i) {
 }
 
 static void comp_name(struct comp *c, int ctx, lk_instr_t *i) {
-    int r = c->u->has_scope ? -1 : find_reg(c->u, ctx, i->v, -1);
+    int r = find_reg(c->u, ctx, i->v, -1);
     int at = add_op(c, r >= 0 ? OP_REG : OP_NAME, ctx, i);
 
     c->u->ops[at].a = r;
@@ -502,11 +519,14 @@ static bool comp_relay(struct comp *c, int ctx, lk_instr_t *msg, int start_op, i
 
         u->ctxs[block].block = count;
 
-        // A scope of its own if anything is defined in there
+        // Registers or a scope of its own if anything is defined in there. Blocks inside of one with registers can have
+        // them too
+        bool has_scope = u->has_scope && needs_scope(c, first);
+
         for (lk_instr_t *j = first; j != NULL; j = j->next) {
             if (j->type == LK_INSTRTYPE_SCOPEMSG && lk_instr_get_name_kind(j) == LK_NAMEKIND_DEFINE &&
                 CHKOPT(j->opts, LK_INSTROHASMSGARGS)) {
-                if (u->has_scope)
+                if (has_scope)
                     u->ctxs[block].has_scope = true;
 
                 else if (find_reg(u, block, LK_INSTR(j->next->v)->v, -1) < 0 ||
@@ -720,9 +740,7 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
                 if (!comp_values(c, args, arg->next))
                     return false;
 
-                int r = u->has_scope                 ? -1
-                        : kind == LK_NAMEKIND_DEFINE ? find_reg(u, ctx, arg->v, -1)
-                                                     : find_reg(u, ctx, arg->v, -1);
+                int r = find_reg(u, ctx, arg->v, -1);
                 int at = add_op(c,
                                 c->h != h + 1                ? OP_SENDSLOW
                                 : r < 0                      ? OP_SETNAME
@@ -775,7 +793,7 @@ static bool comp_run(struct comp *c, int ctx, lk_instr_t *first, bool is_stateme
             u->ops[at].look = copy_look(i);
 
             if (code == OP_CALLNAME)
-                u->ops[at].b = u->has_scope ? -1 : find_reg(u, ctx, i->v, -1);
+                u->ops[at].b = find_reg(u, ctx, i->v, -1);
 
             c->h = h + (i->type != LK_INSTRTYPE_APPLYMSG);
             i = apply;
@@ -946,6 +964,13 @@ make_unit(lk_vm_t *vm, lk_scope_t *scope, lk_instr_t *first, lk_lfunc_t *code, b
             o->code = OP_REG_BIN;
         }
     }
+
+    // .set!(.size, @value); SELF
+    struct op *o = u->ops;
+
+    u->is_push = code != NULL && u->op_count == 6 && u->param_count == 1 && !u->has_scope && o[0].code == OP_FIELD &&
+                 o[1].code == OP_REG && o[1].a == 0 && o[2].code == OP_CALLSELF && o[2].a == 2 && o[3].code == OP_POP &&
+                 o[4].code == OP_NAME && o[5].code == OP_END && code->cf.result == NULL;
 
     return u;
 }
@@ -1444,10 +1469,15 @@ static inline val_t read_slot(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot
     return (val_t)lk_obj_get_value_from_slot(owner, slot);
 }
 
+// If it's not frozen or out of reach
+static inline bool is_changeable(lk_vm_t *vm, lk_obj_t *o) {
+    return !o->o.mark.is_frozen && (o->o.slots == NULL || !o->o.slots->is_frozen) && o->o.made >= vm->exec_limit;
+}
+
 // Changes a variable or field. Returns false if there's more to it
 static bool store(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot, val_t *v) {
-    if (vm->has_hooks || LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) || lk_obj_is_frozen(owner) ||
-        lk_obj_is_out_of_reach(owner) || lk_record_has_rules(owner))
+    if (vm->has_hooks || LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) || !is_changeable(vm, owner) ||
+        (LK_OBJ_ISRECORD(owner) && lk_record_has_rules(owner)))
         return false;
 
     if (IS_INT(*v) && LK_SLOT_GETTYPE(slot) != LK_SLOTTYPE_CFIELDLKOBJ &&
@@ -1479,6 +1509,14 @@ static bool store(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot, val_t *v) 
         lk_obj_set_value_on_slot(owner, slot, OBJ(*v));
 
     return true;
+}
+
+// Whether do_plain could do it
+static bool is_maybe_basic(lk_obj_t *func) {
+    if (LK_OBJ_ISLFUNC(func))
+        return get_steps(LK_LFUNC(func)) != NULL;
+
+    return !LK_OBJ_ISCFUNC(func) || LK_CFUNC(func)->basic != LK_BASIC_NONE;
 }
 
 static inline struct lk_slot *find_slot(lk_vm_t *vm, struct op *o, lk_obj_t *recv, lk_obj_t **owner) {
@@ -1520,6 +1558,7 @@ static inline struct lk_slot *find_slot(lk_vm_t *vm, struct op *o, lk_obj_t *rec
     o->slot = slot;
     o->found_version = vm->lookup_version;
     o->is_size = o->is_at = false;
+    o->is_method = slot == NULL || !is_maybe_basic(lk_obj_get_value_from_slot(*owner, slot));
     o->picked.slotv = NULL;
     return slot;
 }
@@ -1710,7 +1749,7 @@ static inline lk_view_t *get_type(lk_vm_t *vm, val_t v) {
 }
 
 static inline bool was_picked(lk_vm_t *vm, struct op *o, lk_obj_t *slotv, val_t *args, int argc) {
-    if (o->picked.slotv != slotv || o->found_version != vm->lookup_version)
+    if (o->picked.slotv != slotv || o->picked.argc != argc || o->picked.version != vm->lookup_version)
         return false;
 
     for (int i = 0; i < argc; i++) {
@@ -1736,6 +1775,30 @@ static void remember_pick(lk_vm_t *vm, struct op *o, lk_obj_t *slotv, lk_func_t 
 
     o->picked.slotv = slotv;
     o->picked.func = func;
+    o->picked.argc = argc;
+    o->picked.version = vm->lookup_version;
+}
+
+// Adds to a list without a call, if the steps of push! did nothing else the last time
+static inline bool push_at_once(lk_vm_t *vm, lk_lfunc_t *code, struct lk_unit *u, lk_obj_t *recv, val_t *arg) {
+    struct op *size = u->ops, *set = u->ops + 2, *self = u->ops + 4;
+
+    if (recv == NULL || recv->o.view != vm->t_list->o.view || recv->o.slots != NULL || !is_changeable(vm, recv) ||
+        lk_list_get_hold(recv) != NULL || code->scope->origin != LK_ORIGIN_BASICS)
+        return false;
+
+    if (!size->is_size || size->view != recv->o.view || size->found_version != vm->lookup_version || !self->is_self ||
+        self->version != vm->lookup_version || (self->bit & vm->shadows) != 0)
+        return false;
+
+    if (set->picked.slotv == NULL || set->picked.version != vm->lookup_version || set->view != recv->o.view ||
+        set->found_version != vm->lookup_version || set->picked.argc != 2 || !LK_OBJ_ISCFUNC(set->picked.func) ||
+        LK_CFUNC(set->picked.func)->cfunc.v2 != (lk_cfunc_v2_t *)lk_list_set_num_obj ||
+        set->picked.types[1] != get_type(vm, *arg) || (!IS_INT(*arg) && OBJ(*arg)->o.slots != NULL))
+        return false;
+
+    vec_ptr_push(VEC(recv), lk_obj_add_ref(recv, box(vm, arg)));
+    return true;
 }
 
 // If it's what at gives for a list, which goes without a call
@@ -1894,7 +1957,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
     struct lk_exec x = {.vm = vm, .frames = home->frames, .stack = home->stack, .entry = entry};
     struct frame *f = x.frames, *frames_end = f + EXEC_FRAMES - 2;
-    val_t *sp = x.stack, *stack_end = sp + EXEC_STACK;
+    val_t *sp = x.stack + unit->reg_count, *stack_end = x.stack + EXEC_STACK;
     struct op *o = unit->ops + start;
     lk_gc_t *gc = vm->gc;
     lk_scope_t *args_scope = home->args;
@@ -1907,8 +1970,8 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
     int argc, at;
 
     *f = (struct frame){.unit = unit,
-                        .base = sp,
-                        .ret = sp,
+                        .base = x.stack,
+                        .ret = x.stack,
                         .scope = entry,
                         .cur = entry,
                         .near = entry,
@@ -1922,8 +1985,12 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
     vm->exec_limit = f->limit;
     x.f = f;
     x.sp = sp;
-    regs = sp;
+    regs = f->base;
     vm->exec = &x;
+
+    // Those of blocks. Something can look at them before the block starts
+    for (int i = 0; i < unit->reg_count; i++)
+        regs[i] = 0;
 
 #define LEAVE(st) return leave_with(&x, f, o, sp, (st))
 #define NEXT \
@@ -2194,14 +2261,19 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 NEXT;
             }
 
-            if (!IS_INT(sp[-2]) && get_item(vm, o, OBJ(sp[-2]), sp[-1], &v)) {
+            if (!IS_INT(sp[-2]) && IS_INT(sp[-1]) && get_item(vm, o, OBJ(sp[-2]), sp[-1], &v)) {
                 sp--;
                 sp[-1] = v;
                 NEXT;
             }
 
-            if ((o->kind != LK_BASIC_NONE && do_unboxed(vm, o->kind, sp[-2], sp[-1], &v)) ||
-                do_plain(vm, o, &sp[-2], &sp[-1], false, &v)) {
+            // Such as push!, if it was one the last time
+            if (o->is_method && !IS_INT(sp[-2]) && o->view == OBJ(sp[-2])->o.view && OBJ(sp[-2])->o.slots == NULL &&
+                o->found_version == vm->lookup_version) {
+                // What follows calls it
+
+            } else if ((o->kind != LK_BASIC_NONE && do_unboxed(vm, o->kind, sp[-2], sp[-1], &v)) ||
+                       do_plain(vm, o, &sp[-2], &sp[-1], false, &v)) {
                 sp--;
                 sp[-1] = v;
                 NEXT;
@@ -2218,7 +2290,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             argc = o->is_open ? (int)(sp - (f->base + f->unit->reg_count + f->unit->ctxs[o->args].height)) : o->a;
             recv = f->self != NULL ? f->self : vm->t_nil;
 
-            if (argc == 1 && get_item(vm, o, recv, sp[-1], &sp[-1]))
+            if (argc == 1 && IS_INT(sp[-1]) && get_item(vm, o, recv, sp[-1], &sp[-1]))
                 NEXT;
 
             slot = find_slot(vm, o, recv, &owner);
@@ -2278,7 +2350,8 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                     if (func == NULL || func->cf.bound != NULL || !is_limit_free(func->cf.sigs, argc))
                         LEAVE(slow);
 
-                    if (recv != NULL && recv->o.slots == NULL && !LK_OBJ_OWNSVIEW(recv))
+                    if (recv != NULL && (recv->o.slots == NULL || (owner != recv && !LK_OBJ_ISSCOPE(recv))) &&
+                        !LK_OBJ_OWNSVIEW(recv))
                         remember_pick(vm, o, slotv, func, args, argc);
                 }
             }
@@ -2293,8 +2366,8 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
                 // Without making a number for where it is
                 if (argc == 2 && cf->cfunc.v2 == (lk_cfunc_v2_t *)lk_list_set_num_obj && IS_INT(args[0]) &&
-                    TO_INT(args[0]) >= 0 && TO_INT(args[0]) <= VEC_COUNT(VEC(recv)) && !lk_obj_is_frozen(recv) &&
-                    !lk_obj_is_out_of_reach(recv) && lk_list_get_hold(recv) == NULL) {
+                    TO_INT(args[0]) >= 0 && TO_INT(args[0]) <= VEC_COUNT(VEC(recv)) && is_changeable(vm, recv) &&
+                    lk_list_get_hold(recv) == NULL) {
                     lk_obj_t *item = lk_obj_add_ref(recv, box(vm, &args[1]));
 
                     if (TO_INT(args[0]) == VEC_COUNT(VEC(recv)))
@@ -2392,6 +2465,13 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             if (u == NULL)
                 u = code->first->unit = make_unit(vm, code->scope, code->first, code, false, false);
 
+            if (u->is_push && argc == 1 && push_at_once(vm, code, u, recv, args)) {
+                sp = args - (o->msg->type == LK_INSTRTYPE_APPLYMSG);
+                *sp++ = (val_t)recv;
+                COLLECT;
+                NEXT;
+            }
+
             if (f == frames_end || args + u->reg_count + u->max + argc + 1100 > stack_end)
                 LEAVE(slow);
 
@@ -2451,7 +2531,12 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 g->origin = s->origin;
                 g->is_condition = s->is_condition;
                 g->made = s->o.made;
-                sp = args;
+
+                // Only blocks have them here
+                for (int i = 0; i < u->reg_count; i++)
+                    args[i] = 0;
+
+                sp = args + u->reg_count;
 
             } else {
                 enter_frame(vm, f, g, code->scope, func);

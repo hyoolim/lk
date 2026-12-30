@@ -31,10 +31,10 @@ static uint32_t hash_key(lk_obj_t *k) {
     lk_vm_t *vm = LK_VM(k);
     uint64_t hash = 0;
 
-    if (LK_OBJ_ISTYPE(k, vm->t_str))
-        return (uint32_t)vec_hc(VEC(k));
+    if (LK_OBJ_ISTYPE(k, vm->t_str)) {
+        hash = (uint32_t)vec_hc(VEC(k));
 
-    if (LK_OBJ_ISTYPE(k, vm->t_num)) {
+    } else if (LK_OBJ_ISTYPE(k, vm->t_num)) {
         num_t num = LK_NUMBER(k)->data, whole;
 
         if (num.type == NUM_TYPE_DOUBLE && num_to_int(num.d, &whole) && (double)whole.i == num.d)
@@ -55,7 +55,7 @@ static uint32_t hash_key(lk_obj_t *k) {
         hash = k == vm->t_true;
     }
 
-    // Spreads numbers that are close to each other over all of the bits
+    // Spreads numbers and texts that are close to each other over all of the bits
     hash = (hash ^ (hash >> 32)) * 0x9e3779b97f4a7c15u;
     return (uint32_t)(hash >> 32);
 }

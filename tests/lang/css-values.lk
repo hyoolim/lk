@@ -1,6 +1,9 @@
 include('tester.lk')
 Tester.new('CSS values').do {
 
+    # Before CSS is there, since nothing can be added to Duration anymore after this
+    time := 1.min
+
     # These are apart from css.lk since every CSS.new takes long with the asan preset
     attempt := { block | rescue { e | e.message }; block(); 'no error' }
 
@@ -36,6 +39,8 @@ Tester.new('CSS values').do {
     .test('things that cannot be added', attempt { 1.px + 1.s }, 'calc cannot mix a length and a time in calc(1px + 1s)')
     .test('sum with a time', attempt { 1.s + 1.px }, 'calc cannot mix a time and a length in calc(1s + 1px)')
     .test('times', css { transition_delay = [1.s, 0.5.s, 20.ms] .>map { t | t * 2 } .>at(1); transition_duration = 1.s + 200.ms }, '.s1{transition-delay:1.0s;transition-duration:1200ms}')
+    .test('a time from before', css { transition_duration = time }, '.s1{transition-duration:60s}')
+    .test('time and a color', attempt { time + CSS.color('red') }, 'Can only add or subtract something with a unit, not red')
     .test('units that CSS lacks', css { transition_duration = 1.5.min }, '.s1{transition-duration:90.0s}')
     .test('time in a function', css { transition_duration = max(1.s, 200.ms) }, '.s1{transition-duration:max(1s, 200ms)}')
     .test('a number without a unit', attempt { 1.px + 1 }, 'Can only add or subtract something with a unit, not 1')

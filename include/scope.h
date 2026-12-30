@@ -14,7 +14,8 @@ struct lk_scope {
         LK_SCOPETYPE_RETURN,
         LK_SCOPETYPE_RETRY,
         LK_SCOPETYPE_ITEM,
-        LK_SCOPETYPE_DO
+        LK_SCOPETYPE_DO,
+        LK_SCOPETYPE_RIGHT // Of && and the ones like it
     } type;
     vec_t stack;
     lk_scope_t *parent;
@@ -28,6 +29,7 @@ struct lk_scope {
     lk_instr_t *first;
     lk_instr_t *next;
     lk_instr_t *current;
+    lk_instr_t *asked; // The && that waits for whether its left side counts as true, or NULL
     lk_obj_t *func;
     // The function whose arguments aren't variables here yet, since nothing asked for them, or NULL
     lk_lfunc_t *unbound;

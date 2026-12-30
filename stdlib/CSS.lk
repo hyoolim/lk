@@ -1521,7 +1521,7 @@ css.extend {
             word := word_for(name)
             mirror.define(word, { which, body |
                 text := which.toString
-                if(!(nth.has?(text) || (text == 'odd') || (text == 'even') && (text.size > 0))) {
+                if(!((nth.has?(text) || text == 'odd' || text == 'even') && text.size > 0)) {
                     fail(word ++ " needs a number, 'odd', 'even' or something like '3n+1', not " ++ which.toCode)
                 }
                 go_into(word, '&:' ++ name ++ '(' ++ text ++ ')', Nil, body)

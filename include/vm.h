@@ -83,6 +83,8 @@ struct lk_vm {
     lk_str_t *str_onassign;
     lk_str_t *str_ondefine;
     lk_str_t *str_at;
+    lk_str_t *str_nilP;
+    lk_str_t *str_to_boolean;
     lk_str_t *str_filesep;
     lk_str_t *str_lktype;
 

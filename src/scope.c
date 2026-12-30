@@ -26,6 +26,7 @@ static LK_OBJ_DEFMARKFUNC(mark_scope) {
     mark(LK_OBJ(SCOPE->first));
     mark(LK_OBJ(SCOPE->next));
     mark(LK_OBJ(SCOPE->current));
+    mark(LK_OBJ(SCOPE->asked));
     mark(LK_OBJ(SCOPE->func));
     mark(LK_OBJ(SCOPE->unbound));
     mark(SCOPE->result);
@@ -456,6 +457,7 @@ lk_scope_t *lk_scope_new(lk_vm_t *vm) {
     // Until it's a call, this is only for arguments
     self->func = NULL;
     self->current = NULL;
+    self->asked = NULL;
     self->argc = 0;
     self->has_started = self->is_rescue = self->is_rescued = false;
     self->do_depth = parent != NULL ? parent->do_depth : 0;

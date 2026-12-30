@@ -21,7 +21,7 @@ Menu := Language.new {
         price : Number.from(0)
         size : one_of('small', 'large') = 'large'
         spicy : Boolean = False
-        check { d | d.spicy && (d.size == 'small') ? 'a spicy dish cannot be small' }
+        check { d | d.spicy && d.size == 'small' ? 'a spicy dish cannot be small' }
     }
 }
 

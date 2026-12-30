@@ -46,7 +46,7 @@ Tester.new('Calls').do {
     .test('only the chosen side runs', order, [1, 2, 4, 7])
     order.clear!
     say(True) || say(False)
-    .test('both sides of || run', order, [True, False])
+    .test('the right side of || only runs if it is needed', order, [True])
     order.clear!
     where := { | order.push!('where'); [0, 0, 0] }
     where(say(1)) = say(2)

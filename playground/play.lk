@@ -336,7 +336,13 @@ play := { kept, args |
     # The recording can have code changes in it, and the last one is the code
     # that was there in the end
     code_of := { | last := steps.keep { s | s.kind == 'code' } .last; last.nil? ? { recording.code } ! { Replay.whole_lines(last.block) } }
-    code := edited? ? { Replay.renew_code(Replay.whole_lines(Replay.read_file(args.at(4))), old_text) } ! { code_of() }
+    code := code_of()
+    if(edited?) {
+        code = Replay.whole_lines(Replay.read_file(args.at(4)))
+
+        # The page only sends newer code with this
+        if(!change_text.startsWith('renew')) { code = Replay.renew_code(code, old_text) }
+    }
     from := 0
     skipped := []
     if(File.new(args.at(5)).exists?) {

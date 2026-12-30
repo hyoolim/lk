@@ -468,6 +468,26 @@ class Machine:
         self.number(b)
         return {'+': lambda: a + b, '-': lambda: a - b, '*': lambda: a * b % 97, '<': lambda: a < b}[sign]()
 
+    # The right side only runs if it's needed, except with a * at the end
+    def do_logic(self, s, sign, a, b):
+        a = self.do(a, s)
+
+        if sign[-1] == '*':
+            b = self.do(b, s)
+            a, b = self.finished(a), self.finished(b)
+        else:
+            a = self.finished(a)
+
+        if sign.startswith('|||'):
+            needs_right = a is None
+        else:
+            needs_right = (a not in (None, False, 0, '', [])) == sign.startswith('&&')
+
+        if needs_right:
+            return b if sign[-1] == '*' else self.do(b, s)
+
+        return False if sign.startswith('&&') else a
+
     def do_choose(self, s, test, yes, no):
         block = yes if self.do(test, s) else no
 
@@ -609,6 +629,29 @@ class Writer:
     def args(self, items, depth):
         return ', '.join(('*' if kind == 'spread' else '') + self.code(e, depth) for kind, e in items)
 
+    # Leaves out all parentheses that aren't needed
+    def logic(self, e, d):
+        def tightness(e):
+            if e[0] == 'sum':
+                return 3
+            if e[0] == 'logic':
+                return 2 if e[1] == '&&' else 1
+            return 4
+
+        sides = []
+
+        for is_right, side in enumerate(e[2:]):
+            if side[0] == 'logic' and tightness(side) >= tightness(e) + is_right:
+                sides.append(self.logic(side, d))
+            else:
+                code = self.code(side, d)
+                sides.append(code[1:-1] if side[0] == 'sum' else code)
+
+        return f'{sides[0]} {self.sign(e[1])} {sides[1]}'
+
+    def sign(self, sign):
+        return sign
+
     def code(self, e, d):
         kind, *r = e
 
@@ -630,6 +673,8 @@ class Writer:
         if kind == 'sum':
             a, b = self.code(r[1], d), self.code(r[2], d)
             return f'(({a} * {b}) % 97)' if r[0] == '*' else f'({a} {r[0]} {b})'
+        if kind == 'logic':
+            return f'({self.logic(e, d)})'
         if kind == 'choose':
             test, yes = self.code(r[0], d), self.block(r[1], d)
 
@@ -740,6 +785,11 @@ class Maker:
 
     def number(self, p, d):
         r = self.r
+
+        # 0 counts as false
+        if d > 0 and r.random() < 0.06:
+            return ('logic', self.sign(('||', '|||')), self.number(p, d - 1), self.number(p, d - 1))
+
         k = r.randrange(18) if d > 0 else r.randrange(4)
 
         if k < 2 or k < 5 and not p.numbers:
@@ -785,7 +835,16 @@ class Maker:
         parts = [self.r.choice(('a', '{', '}', ', ', '{}')) if self.r.random() < 0.5 else self.number(p, d) for _ in range(4)]
         return ('text', parts)
 
+    # Old recordings always ran both sides
+    def sign(self, signs):
+        return self.r.choice(signs) + ('*' if self.is_old or self.r.random() < 0.1 else '')
+
     def test(self, p, d):
+        if d > 0 and self.r.random() < 0.4:
+            sign = self.sign(('&&', '||'))
+            left = self.number if sign[0] == '&' and self.r.random() < 0.2 else self.test
+            return ('logic', sign, left(p, d - 1), self.test(p, d - 1))
+
         return ('sum', self.r.choice(('<', '==')), self.number(p, d), self.number(p, d))
 
     def args(self, p, d, size):

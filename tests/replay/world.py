@@ -622,6 +622,9 @@ class Writer2(Writer):
         self.is_old = is_old
         self.loose_dot = '->' if is_old else '.>'
 
+    def sign(self, sign):
+        return sign.rstrip('*') if self.is_old else sign
+
     def code(self, e, d):
         kind, *r = e
 

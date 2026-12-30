@@ -78,7 +78,8 @@ typedef void lk_cfuncfunc_t(lk_obj_t *self, lk_scope_t *local);
 #define LK_FUNC(obj) ((lk_func_t *)(obj))
 #define LK_FUNCOASSIGNED (1 << 1)
 #define LK_FUNCOCHECKED (1 << 2)
-#define LK_FUNCOREADY (1 << 3) // Copies have the same arguments, so nothing has to be read again
+#define LK_FUNCOREADY (1 << 3)      // Copies have the same arguments, so nothing has to be read again
+#define LK_FUNCOSTOPSEARLY (1 << 4) // The && of every object and the ones like it, see decide in vm.c
 #define LK_CFUNC(obj) ((lk_cfunc_t *)(obj))
 #define LK_GFUNC(obj) ((lk_gfunc_t *)(obj))
 #define LK_LFUNC(obj) ((lk_lfunc_t *)(obj))

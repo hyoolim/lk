@@ -655,9 +655,11 @@ Object.extend {
     .'+' := { | .toNumber }
     .'+' += { other | .clone() += other }
 
-    # Returns other if the receiver evaluates
-    # to true or false otherwise.
+    # Gives other if this counts as true, and False otherwise. After && the
+    # other side only runs if it's needed, see stop early below. With &&* it
+    # always runs, like in old recordings
     .'&&' := { other | .toBoolean ? other ! False }
+    .'&&*' := { other | SELF && other }
     .in? := { list -> Boolean | list.has?(SELF) }
 
     # Default init function that never does anything.
@@ -667,14 +669,15 @@ Object.extend {
     .new := { args... | new := .alloc; new.init!(*args); new }
     .nil? := False
     .'||' := { other | .toBoolean ? SELF ! other }
+    .'||*' := { other | SELF || other }
     .'|||' := { other | .nil? ? other ! SELF }
+    .'|||*' := { other | SELF ||| other }
     .'-' += { other | .clone() -= other }
     .to := { to -> Range | Range.new(SELF, to) }
     .toBoolean := True
     .toCode := { -> String | '<<' ++ .toString ++ '>>' }
     .toString := { -> String | ._CLASS ++ '#' ++ ._id.toString }
 }
-
 # Random
 
 # Range
@@ -1374,3 +1377,9 @@ Global._forward := { args... |
     library := Global._retrieve(libName)
     args.size == 0 ? { library } ! { library(*args) }
 }
+
+# From here on the right side of these only runs if it's needed
+stop_early := VirtualMachine._retrieve('stop early')
+stop_early('&&')
+stop_early('||')
+stop_early('|||')

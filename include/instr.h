@@ -53,6 +53,9 @@ struct lk_instr {
         LK_NAMEKIND_UNKNOWN,
         LK_NAMEKIND_OTHER,
         LK_NAMEKIND_AT,
+        LK_NAMEKIND_AND,    // &&
+        LK_NAMEKIND_OR,     // ||
+        LK_NAMEKIND_NIL_OR, // |||
         LK_NAMEKIND_ASSIGN, // =
         LK_NAMEKIND_DEFINE, // : and :=
         LK_NAMEKIND_ADD,    // +=
@@ -100,6 +103,13 @@ static inline enum lk_namekind lk_instr_get_name_kind(lk_instr_t *self) {
 static inline uint32_t lk_instr_get_name_hash(lk_instr_t *self) {
     lk_instr_get_name_kind(self);
     return self->name_hash;
+}
+
+// Whether the right side is only worked out if it's needed
+static inline bool lk_instr_is_logic(lk_instr_t *self) {
+    enum lk_namekind kind = lk_instr_get_name_kind(self);
+
+    return kind >= LK_NAMEKIND_AND && kind <= LK_NAMEKIND_NIL_OR;
 }
 
 bool lk_instr_read_is_simple(lk_instr_t *self);

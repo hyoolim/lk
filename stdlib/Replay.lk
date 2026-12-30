@@ -867,7 +867,7 @@ Replay.extend {
     .header := { program, code, seed | .header(program, code, seed, Nil) }
     .header += { program, code, seed, access | .header(program, code, seed, access, False) }
     .header += { program, code, seed, access, loose? : Boolean |
-        (loose? ? 'gibo 3' ! 'gibo 4') ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++
+        'gibo 5' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose? ? { 'loose names' ++ Newline } ! '') ++
             (if(access.nil?) {
                 ''
             } else {
@@ -926,6 +926,7 @@ Replay.extend {
         code := []
         steps := []
         in_code := False
+        loose? := False
         sites := []
         secrets := []
 
@@ -944,6 +945,7 @@ Replay.extend {
         read += { kind : 'gibo', rest | }
         read += { kind : 'program', rest | program = rest }
         read += { kind : 'seed', rest | seed = rest.toInteger }
+        read += { kind : 'loose', rest | loose? = True }
         read += { kind : 'code', rest |
             if(rest.size == 0) {
                 in_code = True
@@ -983,7 +985,7 @@ Replay.extend {
 
         lines := text % Newline
         lines.pop!
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Link can read')
         }
         lines.each { line |
@@ -1000,7 +1002,7 @@ Replay.extend {
         }
         if(program.nil? || seed.nil? || (steps.size == 0)) { raise('The recording is not complete') }
         code = .renew_code(code.map { l | l ++ Newline } .join, text)
-        if(.version(text) < 3) {
+        if(.version(text) < 5) {
             steps.each { s |
                 if(s.kind == 'run') { s.name = Replay.renew_code(s.name, text) }
                 if(s.kind == 'code') { s.lines = Replay.renew_code(s.block, text) % Newline }
@@ -1008,23 +1010,25 @@ Replay.extend {
         }
         access := sites.size == 0 ? Nil ! { Web.access(sites, secrets) }
 
-        # Renewing the code doesn't change this, so it stays a gibo 3 when
-        # it's saved again
-        loose? := .version(text) < 4
+        # Renewing the code doesn't change this, so it's saved with a line for
+        # it
+        if(.version(text) < 4) { loose? = True }
         SCOPE
     }
 
     # The code of older recordings is written so that it still does the same.
     # In a gibo 1 double quotes were the same as single ones, so a { in them
     # had no meaning, and gets a \ in front. Up to a gibo 2 -> was what .> is
-    # now, but also looser than := and =, and @x was a list with x
+    # now, but also looser than := and =, and @x was a list with x. Up to a
+    # gibo 4 && and || always ran both sides
     .version := { recording : String -> Integer |
-        (1.to(3).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 4
+        (1.to(4).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 5
     }
     .renew_code := { code, recording |
         version := .version(recording)
         if(version < 2) { code = OldCode.escape_braces(code) }
-        version < 3 ? { OldCode.renew_signs(code) } ! { code }
+        if(version < 3) { code = OldCode.renew_signs(code) }
+        version < 5 ? { OldCode.run_both_sides(code) } ! { code }
     }
 
     # Returns the text up to the first space.

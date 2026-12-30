@@ -112,12 +112,13 @@ From the ones that bind tightest to the loosest:
 | `*` `/` `//` `%` | Multiply, divide, divide and round down, remainder |
 | `+` `-` `++` | Add, subtract, join strings or lists |
 | `==` `!=` `~=` `<` `>` `<=` `>=` `<=>` | Compare |
-| `&&` `\|\|` `\|\|\|` | And, or, and "if it's `Nil`" |
+| `&&` | And |
+| `\|\|` `\|\|\|` | Or, and "if it's `Nil`" |
 | `?` then `!` | Then and else |
 | `.>` `@>` `~>` | The same as `.`, `@` and `~`, for [everything before them](#calling-methods) |
 | `:=` `=` `+=` `-=` `*=` `/=` `//=` `%=` `++=` | Define and change |
 
-`&&` and `||` have the same strength. Operators go from left to right, except for `**`, so `2 ** 3 ** 2` is `2 ** 9`. A `-` in front of a number belongs to it: `-3 ** 2` is 9.
+Operators with the same strength go from left to right, except for `**`, so `2 ** 3 ** 2` is `2 ** 9`. A `-` in front of a number belongs to it: `-3 ** 2` is 9.
 
 ```link
 7 / 2               # => 3.5
@@ -132,8 +133,9 @@ Nil ||| 5           # => 5
 
 - `/` always gives a `Float`. `//` and `%` round down, so a remainder is never negative when dividing by a positive number.
 - `<=>` gives a number below, equal to or above 0.
-- `&&` and `||` return one of the two values. They always work out both sides, so the right side can't depend on the left being true. Use `?` for that.
-- Comparisons can't be chained. Write `1 < x && (x < 5)`.
+- `&&`, `||` and `|||` only run the right side if they need it, so it can depend on the left side, as in `!name.nil? && name.size > 0`.
+- `&&` gives `False` or the right side. `||` and `|||` give one of the two sides.
+- Comparisons can't be chained. Write `1 < x && x < 5`.
 - `~=` is for whether both are the very same object.
 - `++` doesn't convert anything, so use `"It is {5}"` or `'It is ' ++ 5.toString`.
 
@@ -145,7 +147,7 @@ $[1, 2]             # => '1 2 '
 1 == 2 .>not?       # => True
 ```
 
-An operator is a method, so an object can have its own. The name goes in quotes, as in `.'+' := { other | ... }`.
+An operator is a method, so an object can have its own. The name goes in quotes, as in `.'+' := { other | ... }`. If an object has its own `&&`, `||` or `|||`, both sides always run, since the method gets the right one.
 
 ## Calling methods
 

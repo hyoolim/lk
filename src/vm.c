@@ -173,6 +173,18 @@ static void address_of_vm_obj(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_num_new_from_double(VM, (double)(uintptr_t)ARG(0)));
 }
 
+// For the && of every object and the ones like it. An object can still have its own, which gets both sides
+static void stop_early_vm_str(lk_obj_t *self, lk_scope_t *local) {
+    struct lk_slot *slot = lk_obj_getslot(VM->t_obj, ARG(0));
+    lk_obj_t *func = slot != NULL ? lk_obj_get_value_from_slot(VM->t_obj, slot) : NULL;
+
+    if (func == NULL || !LK_OBJ_ISLFUNC(func) || lk_obj_is_frozen(func))
+        lk_vm_raise_cstr(VM, "Only a sign in the library can stop early");
+
+    SETOPT(LK_FUNC(func)->cf.opts, LK_FUNCOSTOPSEARLY);
+    RETURN(self);
+}
+
 static void wait_vm(lk_obj_t *self, lk_scope_t *local) {
     int status;
     pid_t child = wait(&status);
@@ -192,6 +204,7 @@ void lk_vm_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(tvm, "sleep", sleep_vm_num, num, NULL);
     lk_obj_set_cfunc_lk(tvm, "seconds since epoch", seconds_since_epoch_vm, NULL);
     lk_obj_set_cfunc_lk(tvm, "seconds west of utc", seconds_west_of_utc_vm, NULL);
+    lk_obj_set_cfunc_lk(tvm, "stop early", stop_early_vm_str, str, NULL);
     lk_obj_set_cfunc_lk(tvm, "system", system_vm, (lk_obj_t *)-1);
     lk_obj_set_cfunc_lk(tvm, "system2", system2_vm_str, str, NULL);
     lk_obj_set_cfunc_lk(tvm, "wait", wait_vm, NULL);
@@ -268,6 +281,9 @@ lk_vm_t *lk_vm_new(void) {
                   LK_OBJ(self->str_onassign = lk_str_share_name(lk_str_new_from_cstr(self, "_on_assign"))));
     lk_global_set(".str.on define",
                   LK_OBJ(self->str_ondefine = lk_str_share_name(lk_str_new_from_cstr(self, "_on_define"))));
+    lk_global_set(".str.nil?", LK_OBJ(self->str_nilP = lk_str_share_name(lk_str_new_from_cstr(self, "nil?"))));
+    lk_global_set(".str.to boolean",
+                  LK_OBJ(self->str_to_boolean = lk_str_share_name(lk_str_new_from_cstr(self, "toBoolean"))));
     lk_global_set(".str.at", LK_OBJ(self->str_at = lk_str_share_name(lk_str_new_from_cstr(self, "at"))));
     lk_global_set(".str.slash", LK_OBJ(self->str_filesep = lk_str_share_name(lk_str_new_from_cstr(self, "/"))));
     lk_global_set(".str.lktype", LK_OBJ(self->str_lktype = lk_str_share_name(lk_str_new_from_cstr(self, "_type"))));
@@ -1663,6 +1679,47 @@ static lk_obj_t *get_at_once(lk_scope_t *scope, lk_instr_t *msg) {
     return v != NULL && (!LK_OBJ_ISCALLABLE(v) || lk_task_of(v) != NULL) ? v : NULL;
 }
 
+enum lk_decision {
+    LK_DECISION_LEFT,  // It's what the left side says, and the right side doesn't run
+    LK_DECISION_RIGHT, // It's the right side
+    LK_DECISION_ASK,   // A function says whether the left side counts as true
+    LK_DECISION_OWN    // The left side has a method of its own for the sign, which gets both like any other
+};
+
+static inline enum lk_decision decide_by(enum lk_namekind kind, bool is_yes) {
+    return is_yes == (kind == LK_NAMEKIND_AND) ? LK_DECISION_RIGHT : LK_DECISION_LEFT;
+}
+
+// What && has to do after its left side, and the same for || and |||. The slot is for LK_DECISION_ASK
+static enum lk_decision decide(lk_vm_t *vm, lk_instr_t *msg, lk_obj_t *left, struct lk_slot **slot) {
+    enum lk_namekind kind = lk_instr_get_name_kind(msg);
+    lk_obj_t *owner;
+    struct lk_slot *sign = lk_obj_find_cached(left, msg, &owner);
+    lk_obj_t *func = sign != NULL ? lk_obj_get_value_from_slot(left, sign) : NULL;
+
+    if (func == NULL || !LK_OBJ_ISLFUNC(func) || !CHKOPT(LK_FUNC(func)->cf.opts, LK_FUNCOSTOPSEARLY))
+        return LK_DECISION_OWN;
+
+    if (left == vm->t_true || left == vm->t_false)
+        return kind == LK_NAMEKIND_NIL_OR ? LK_DECISION_LEFT : decide_by(kind, left == vm->t_true);
+
+    // For ||| the question is whether it isn't Nil
+    lk_str_t *question = kind == LK_NAMEKIND_NIL_OR ? vm->str_nilP : vm->str_to_boolean;
+
+    *slot = lk_obj_find_slot(left, LK_OBJ(question), false, NULL);
+    lk_obj_t *answer = *slot != NULL ? lk_obj_get_value_from_slot(left, *slot) : NULL;
+
+    if (answer == vm->t_true || answer == vm->t_false)
+        return decide_by(kind, (answer == vm->t_true) != (kind == LK_NAMEKIND_NIL_OR));
+
+    return LK_DECISION_ASK;
+}
+
+// What it gives if the right side doesn't run
+static inline lk_obj_t *get_left(lk_vm_t *vm, lk_instr_t *msg, lk_obj_t *left) {
+    return msg->name_kind == LK_NAMEKIND_AND ? vm->t_false : left;
+}
+
 enum lk_borrow { LK_BORROW_NOTHING, LK_BORROW_BLOCKS, LK_BORROW_VALUES };
 
 static bool do_at_once(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *first, lk_instr_t *end, enum lk_borrow borrow);
@@ -1783,6 +1840,37 @@ static bool do_at_once(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *first, lk_inst
             if (CHKOPT(msg->opts, LK_INSTROISGET)) {
                 result = get_at_once(self->scope, msg);
                 break;
+            }
+
+            if (CHKOPT(msg->opts, LK_INSTROHASMSGARGS) && msg->type == LK_INSTRTYPE_APPLYMSG &&
+                lk_instr_is_logic(msg)) {
+                struct lk_slot *slot;
+                enum lk_decision decision =
+                    vm->has_calls && lk_task_of(recv) != NULL ? LK_DECISION_ASK : decide(vm, msg, recv, &slot);
+
+                if (decision == LK_DECISION_ASK)
+                    return false;
+
+                if (decision != LK_DECISION_OWN) {
+                    int length = VEC_COUNT(&self->stack);
+
+                    self->current = i = msg->next;
+
+                    if (decision == LK_DECISION_LEFT) {
+                        result = get_left(vm, msg, recv);
+
+                    } else {
+                        if (!do_at_once(vm, self, LK_INSTR(i->v), NULL, LK_BORROW_NOTHING) ||
+                            VEC_COUNT(&self->stack) != length + 1)
+                            return false;
+
+                        self->current = i;
+                        result = lk_scope_stack_pop(self);
+                    }
+
+                    lk_scope_stack_pop(self);
+                    break;
+                }
             }
 
             if (CHKOPT(msg->opts, LK_INSTROHASMSGARGS)) {
@@ -2405,6 +2493,99 @@ static lk_scope_t *find_rescue(lk_vm_t *vm) {
     return NULL;
 }
 
+// Runs && and the ones like it, with the left side on the stack. Returns NULL if that one has its own
+static lk_scope_t *do_logic(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg) {
+    lk_instr_t *apply = msg->next;
+    lk_obj_t *answer = NULL;
+    struct lk_slot *slot;
+    enum lk_decision decision;
+
+    if (self->asked == msg)
+        answer = lk_scope_stack_pop(self);
+
+    // Either side of this may be a call that was started. Once it's done, this runs again
+    lk_obj_t *top = answer != NULL ? answer : lk_scope_stack_pop(self);
+    lk_task_t *t = vm->has_calls ? lk_task_of(top) : NULL;
+
+    if (t != NULL && (top = get_done(vm, t)) == NULL) {
+        self->next = msg;
+        return lk_task_pause(vm, self, NULL, t);
+    }
+
+    self->asked = NULL;
+
+    if (answer != NULL) {
+        if (top != vm->t_true && top != vm->t_false)
+            lk_vm_raise_cstr(vm,
+                             "%s must give True or False, not %s",
+                             msg->name_kind == LK_NAMEKIND_NIL_OR ? vm->str_nilP : vm->str_to_boolean,
+                             lk_check_describe(top));
+
+        decision = decide_by(msg->name_kind, (top == vm->t_true) != (msg->name_kind == LK_NAMEKIND_NIL_OR));
+
+    } else {
+        lk_scope_stack_push(self, top);
+        decision = decide(vm, msg, top, &slot);
+    }
+
+    if (decision == LK_DECISION_OWN)
+        return NULL;
+
+    lk_obj_t *left = lk_scope_stack_peek(self);
+
+    if (decision == LK_DECISION_ASK) {
+        lk_str_t *question = msg->name_kind == LK_NAMEKIND_NIL_OR ? vm->str_nilP : vm->str_to_boolean;
+        lk_obj_t *slotv = slot != NULL ? lk_obj_get_value_from_slot(left, slot) : NIL;
+
+        self->asked = self->next = msg;
+
+        // Not a function, so it's a wrong answer
+        if (!LK_OBJ_ISCALLABLE(slotv) || lk_task_of(slotv) != NULL) {
+            lk_scope_stack_push(self, slotv);
+            return self;
+        }
+
+        lk_scope_t *args = lk_scope_new(vm);
+        lk_func_t *func = lk_func_match(LK_FUNC(slotv), args, left);
+
+        if (func == NULL)
+            lk_func_raise_mismatch(LK_FUNC(slotv), args, question);
+
+        return start_call(vm, self, args, left, slotv, func, question, false);
+    }
+
+    self->current = apply;
+    self->next = apply->next;
+    lk_scope_stack_pop(self);
+
+    if (decision == LK_DECISION_LEFT) {
+        lk_scope_stack_push(self, get_left(vm, msg, left));
+        return self;
+    }
+
+    lk_scope_t *right = start_args(vm, self, apply);
+
+    right->type = LK_SCOPETYPE_RIGHT;
+
+    if (is_simple(apply)) {
+        if (do_at_once(vm, right, right->first, NULL, LK_BORROW_NOTHING) && VEC_COUNT(&right->stack) == 1) {
+            lk_scope_stack_push(self, lk_scope_stack_peek(right));
+            vm->currscope = self;
+            return self;
+        }
+
+        miss(apply);
+        vm->currscope = right;
+        vm->currinstr = apply;
+        right->current = NULL;
+
+        if (VEC_ISINIT(&right->stack))
+            vec_clear(&right->stack);
+    }
+
+    return right;
+}
+
 // Runs one instruction, and returns the scope that goes on
 static lk_scope_t *run_instr(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *instr) {
     vm->stat.totalinstrs++;
@@ -2426,8 +2607,15 @@ static lk_scope_t *run_instr(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *instr) {
         else if (instr->type == LK_INSTRTYPE_SCOPEMSG)
             recv = LK_OBJ(self->scope);
 
-        else if (has_args && instr->type == LK_INSTRTYPE_APPLYMSG && do_basic_at_once(vm, self, instr))
-            return self;
+        else if (has_args && instr->type == LK_INSTRTYPE_APPLYMSG) {
+            lk_scope_t *next = lk_instr_is_logic(instr) ? do_logic(vm, self, instr) : NULL;
+
+            if (next != NULL)
+                return next;
+
+            if (do_basic_at_once(vm, self, instr))
+                return self;
+        }
 
         if (!has_args)
             return send_to(vm, self, NULL, recv != NULL ? recv : lk_scope_stack_pop(self), instr);
@@ -2549,6 +2737,15 @@ static lk_scope_t *end_scope(lk_vm_t *vm, lk_scope_t *ended) {
 
     case LK_SCOPETYPE_APPLY:
         return send(vm, self, ended);
+
+    // Can have more if there's a list with a * after the sign
+    case LK_SCOPETYPE_RIGHT:
+        if (!VEC_ISINIT(&ended->stack) || VEC_COUNT(&ended->stack) != 1)
+            lk_vm_raise_cstr(vm, "%s needs one value after it", self->current->prev->v);
+
+        lk_scope_stack_push(self, lk_scope_stack_peek(ended));
+        vm->currscope = self;
+        return self;
 
     // The call that gives what to take the item from is done
     case LK_SCOPETYPE_ITEM: {

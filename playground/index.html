@@ -159,14 +159,16 @@ const fresh=k=>({gibo:EXAMPLES[k].gibo,code:null,change:'now '+now()+'\n',what:'
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
 // Examples from earlier versions of this page, by what their code adds up to. If you never changed
 // the code you get the new one, with everything you did
-const EARLIER=[3632227034,1978435532,2679545776,2055587475,221288287,3613387611,702011366,2911850031];
+const EARLIER=[3632227034,1978435532,2679545776,2055587475,221288287,3613387611,702011366,2911850031,1666576129,3925278343,1024151588,2789284277,920371606,743213182,3378843445];
 const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
 const codeOf=gibo=>(gibo.split('\ncode\n')[1]||'').split('\n').filter(l=>l.startsWith('    ')).map(l=>l.slice(4)).join('\n')+'\n';
 // The code at the end, which can be from a step
 const lastCode=gibo=>{const at=gibo.split(/^code [\d.]+\n/m);return at.length<2?codeOf(gibo):codeOf('\ncode\n'+at.at(-1).split(/^\S/m)[0])};
 // The configuration was only a list once. If you never did anything with it you get the new day
 const is_old_list=(k,s)=>k==='infra'&&hash(s.code??codeOf(s.gibo))===3527990502&&/^run \S+ web\.disk = 500$/m.test(s.gibo)&&(s.gibo.match(/^(run|click|do|code) /gm)||[]).length===1;
-const renew_code=(k,s)=>is_old_list(k,s)?fresh(k):EARLIER.includes(hash(s.code??codeOf(s.gibo)))?{...s,code:codeOf(EXAMPLES[k].gibo),change:'renew\n'+s.change}:s;
+// Some only differ in how old recordings read them, so the same code in a new one stays
+const is_new=(k,s)=>s.gibo.startsWith('gibo 5\n')&&(s.code??codeOf(s.gibo)).trimEnd()===codeOf(EXAMPLES[k].gibo).trimEnd();
+const renew_code=(k,s)=>is_old_list(k,s)?fresh(k):!is_new(k,s)&&EARLIER.includes(hash(s.code??codeOf(s.gibo)))?{...s,code:codeOf(EXAMPLES[k].gibo),change:'renew\n'+s.change}:s;
 for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?renew_code(k,{change:'',what:'',...saved[k]}):fresh(k);
 let kind='page',tab='link',shown=null,moment=0,playing=true,held=false,ended=0;
 

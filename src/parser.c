@@ -46,9 +46,14 @@ static void alloc_parser(lk_obj_t *self, lk_obj_t *parent) {
     setprec(PARSER, "<=", 50000, LK_PREC_ASSOC_NON);
     setprec(PARSER, ">=", 50000, LK_PREC_ASSOC_NON);
     setprec(PARSER, "<=>", 50000, LK_PREC_ASSOC_NON);
-    setprec(PARSER, "&&", 40000, LK_PREC_ASSOC_LEFT); // logical
+    setprec(PARSER, "&&", 45000, LK_PREC_ASSOC_LEFT); // logical
     setprec(PARSER, "||", 40000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "|||", 40000, LK_PREC_ASSOC_LEFT);
+
+    // What these were in old recordings, see OldCode.lk
+    setprec(PARSER, "&&*", 40000, LK_PREC_ASSOC_LEFT);
+    setprec(PARSER, "||*", 40000, LK_PREC_ASSOC_LEFT);
+    setprec(PARSER, "|||*", 40000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "?", 20000, LK_PREC_ASSOC_RIGHT); // flow
     setprec(PARSER, "!", 19999, LK_PREC_ASSOC_RIGHT);
 

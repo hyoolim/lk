@@ -466,7 +466,7 @@ HTML.extend {
             at := parent
             while(at.nil? .>not?) {
                 named? := at.tag == 'form' && (at.has?('aria-label') || (at.has?('aria-labelledby')) || (at.has?('title')))
-                if(!(['part', 'html', 'body', 'div', 'form'].has?(at.tag) || at.element.custom? && named?.not?)) {
+                if(!((['part', 'html', 'body', 'div', 'form'].has?(at.tag) || at.element.custom?) && named?.not?)) {
                     fail('Cannot put main inside ' ++ (named? ? 'a form with a name' ! at.tag))
                 }
                 at = at.parent
@@ -484,7 +484,7 @@ HTML.extend {
         if(tag == 'tr' && (parent.count('tbody') > 0) || (tag == 'tbody' && (parent.count('tr') > 0))) {
             fail('table can have either tbody or tr in it, not both')
         }
-        if(tag == 'title' || (tag == 'base') && (parent.count(tag) > 0)) {
+        if((tag == 'title' || tag == 'base') && parent.count(tag) > 0) {
             fail(parent.tag ++ ' can only have one ' ++ tag)
         }
     }
@@ -1113,7 +1113,7 @@ HTML.extend {
         if(node.element.void?) { return(out) }
 
         # Browsers skip a new line at the start of these
-        if(tag == 'pre' || (tag == 'textarea') && node.has_text_first?) {
+        if((tag == 'pre' || tag == 'textarea') && node.has_text_first?) {
             if(node.parts.at(0).startsWith(Newline)) { out.push!(Newline) }
         }
         write_parts(node, out)
@@ -1196,7 +1196,7 @@ HTML.extend {
         target := ids.at(value)
         must_be := { right?, what | if(!right?) { fail(where ++ " is '" ++ value ++ "', which is not " ++ what) } }
         if(name == 'for' && (node.tag == 'label')) {
-            must_be(target.element.custom? || (['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].has?(target.tag)) && (target.set_to?('type', 'hidden').not?), 'something that can have a label')
+            must_be((target.element.custom? || ['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].has?(target.tag)) && target.set_to?('type', 'hidden').not?, 'something that can have a label')
         }
         if(name == 'form') { must_be(target.tag == 'form', 'a form') }
         if(name == 'list') { must_be(target.tag == 'datalist', 'a datalist') }

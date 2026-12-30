@@ -459,7 +459,7 @@ Check.extend {
             args := c.args
             if(args.nil?) { args = [] }
             defining? := name == ':=' || (name == ':')
-            naming? := defining? || (name == '=') && (args.size > 0) ? { args.at(0).kind == 'text' } ! False
+            naming? := (defining? || name == '=') && args.size > 0 ? { args.at(0).kind == 'text' } ! False
             if(naming?) {
                 collect_all(args.offset(1), place)
                 target := args.at(0).value
@@ -599,7 +599,7 @@ Check.extend {
                     live.at(0)._slots.each { n | add_slot(n, Nil) }
                 }
             }
-            if(name == 'extend' || (name == 'also') && (kind_of(c.on) == 'bare')) {
+            if((name == 'extend' || name == 'also') && kind_of(c.on) == 'bare') {
                 if(c.on.name == 'Global' || (c.on.name == 'Core')) {
                     if(args.at(0).kind == 'function') {
                         args.at(0).body.each { s |
@@ -792,7 +792,7 @@ Check.extend {
             if(f.kind != 'live') { return(Nil) }
             if(name == 'type' || (name == 'action')) { return(type_of_shape(c, place)) }
             if(name == 'one_of') { return(type_of_choice(c, place)) }
-            if(name == 'list_of' || (name == 'map_of') && (args.nil?.not?)) {
+            if((name == 'list_of' || name == 'map_of') && args.nil?.not?) {
                 return(args.size == 1 ? { Known.new('items', [name == 'list_of' ? List ! Map, args.at(0), place]) } ! Nil)
             }
             if(name == 'if' && (args.nil?.not?)) {
@@ -994,7 +994,7 @@ Check.extend {
                         }
                     }
                 }
-                if(on.of ~= Boolean && (name == '&&' || (name == '||'))) {
+                if(on.of ~= Boolean && ['&&', '||', '&&*', '||*'].has?(name)) {
                     if(args.nil?) { return(Nil) }
                     return(join(on, type_of(args.at(0), place)))
                 }
@@ -1084,7 +1084,7 @@ Check.extend {
                     }
                 }
             }
-            if(!(args.size == 1 || (args.size == 2) && (args.last.kind == 'function'))) { return(Nil) }
+            if(!((args.size == 1 || args.size == 2) && args.last.kind == 'function')) { return(Nil) }
             words := Map.new
             top := Nil
             if(args.size == 2) {
@@ -1291,7 +1291,7 @@ Check.extend {
             name := c.name
             args := c.args
             if(!args.nil?) {
-                if(name == ':=' || (name == ':') && (args.size > 0)) { look_define(c, place, at); return(Nil) }
+                if((name == ':=' || name == ':') && args.size > 0) { look_define(c, place, at); return(Nil) }
                 if(name == '=' && (args.size > 1)) { look_assign(c, place, at); return(Nil) }
             }
             f := look_name(c, place, at)
@@ -1299,7 +1299,7 @@ Check.extend {
             type := args.nil? || f.sure?.not? ? Nil ! { type_of(Callee.new(c), place) }
             making? := type.nil? ? False ! { type.kind == 'type' || (type.kind == 'the' ? { shape?(type.of) } ! False) }
             if(making?) { look_fields(c, type.of, type.kind == 'type', place, at, True); return(Nil) }
-            if(name == 'type' || (name == 'action') && (f.kind == 'live') && (args.nil?.not?)) {
+            if((name == 'type' || name == 'action') && f.kind == 'live' && args.nil?.not?) {
                 if(args.size == 1 && (args.at(0).kind == 'function')) {
                     look_shape(args.at(0))
                     return(Nil)
@@ -1410,7 +1410,7 @@ Check.extend {
                 if(!at.nil?) { if(f.sure?) { set_in(at, name, value, place, c.line) } }
                 return(Nil)
             }
-            if(f.kind == 'none' || (f.kind == 'live') && f.sure?) {
+            if((f.kind == 'none' || f.kind == 'live') && f.sure?) {
                 near := similar(name, names_in(place).reject { n | n.at(0).between?(0cA, 0cZ) })
                 report(c.line, 'Cannot assign to ' ++ name ++ ', which is not defined' ++ (near == '' ? '. ' ! { near ++ ' ' }) ++ 'Use ' ++ name ++ ' := to make it')
             }
@@ -1425,7 +1425,7 @@ Check.extend {
             args := c.args
             name := c.name
             if(!args.nil?) {
-                if(name == ':=' || (name == ':') || (name == '=') && (args.size > 0)) {
+                if((name == ':=' || name == ':' || name == '=') && args.size > 0) {
                     has_type? := name == ':' || (args.size == 3)
                     if(has_type?) {
                         look_type(args.at(1), place)

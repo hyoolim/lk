@@ -55,6 +55,15 @@ enum lk_namekind lk_instr_read_name_kind(lk_instr_t *self) {
     if (vec_str_cmp_cstr(name, "at") == 0)
         self->name_kind = LK_NAMEKIND_AT;
 
+    else if (vec_str_cmp_cstr(name, "&&") == 0)
+        self->name_kind = LK_NAMEKIND_AND;
+
+    else if (vec_str_cmp_cstr(name, "||") == 0)
+        self->name_kind = LK_NAMEKIND_OR;
+
+    else if (vec_str_cmp_cstr(name, "|||") == 0)
+        self->name_kind = LK_NAMEKIND_NIL_OR;
+
     else if (vec_str_cmp_cstr(name, "=") == 0)
         self->name_kind = LK_NAMEKIND_ASSIGN;
 
@@ -123,7 +132,8 @@ static bool read_is_simple(lk_instr_t *self, lk_instr_t *end) {
                 break;
 
             if (i->opts & (LK_INSTROISGET | LK_INSTROSTART) ||
-                (lk_instr_get_name_kind(i) != LK_NAMEKIND_OTHER && i->name_kind != LK_NAMEKIND_AT))
+                (lk_instr_get_name_kind(i) != LK_NAMEKIND_OTHER && i->name_kind != LK_NAMEKIND_AT &&
+                 !lk_instr_is_logic(i)))
                 return false;
 
             if (CHKOPT(i->opts, LK_INSTROHASMSGARGS)) {

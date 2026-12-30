@@ -929,7 +929,7 @@ void lk_obj_set_cfunc_cvoid(lk_obj_t *self, const char *name, ...) {
     va_end(args);
 }
 
-// Says what the methods with these names give, like the -> of a function in Link. That's for lk check and whoever reads
+// Says what the methods with these names give, like the -> of a function in Madi. That's for madi check and whoever reads
 // the documentation. Only debug builds check that it's true
 void lk_obj_set_cfunc_result(lk_obj_t *self, lk_obj_t *result, ...) {
     va_list names;

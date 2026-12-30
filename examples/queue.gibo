@@ -1,5 +1,5 @@
 gibo 6
-program queue.lk
+program queue.madi
 seed 8
 code
     # A coffee shop with a line. People come at random, and every one of

@@ -40,7 +40,7 @@ struct lk_scope {
         lk_instr_t *update; // The += right after it, or NULL if something else comes next
         lk_obj_t *value;    // What it was
         long switches;      // How often others had run by then
-        bool is_call;       // From an at written in Link, whose arguments are the key
+        bool is_call;       // From an at written in Madi, whose arguments are the key
         bool is_item;       // From a list or map, not from a slot of it
     } last_read;            // Where the last value came from, which is what += writes back to
     lk_map_t *given;        // Values that the program's own definitions get instead, or NULL
@@ -48,7 +48,7 @@ struct lk_scope {
     uint64_t promise;       // The limit that functions of the program get from here, which goes on through the library
     enum lk_origin {
         LK_ORIGIN_PROGRAM,
-        LK_ORIGIN_BASICS, // Init.lk, whose functions have the limit of whoever calls them, like the ones in C
+        LK_ORIGIN_BASICS, // Init.madi, whose functions have the limit of whoever calls them, like the ones in C
         LK_ORIGIN_LIBRARY // Everything that it loads, which keeps things for itself, such as answers for next time
     } origin;             // Where the code is from
     bool is_condition;    // The limit is from a condition of a type, and not from a name that ends with ?

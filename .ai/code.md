@@ -30,6 +30,6 @@ C11. Style choices worth noting:
 - Write out full words even when the C identifiers are abbreviated (e.g. "vector" not "vec", "character" not "char")
 
 ## Conventions
-- All lk object structs begin with `struct lk_common o` as their first member
+- All madi object structs begin with `struct lk_common o` as their first member
 - Boolean fields use `bool`, not `int` or `uint8_t`
 - Use `#pragma region <name>` / `#pragma endregion` for IDE folding section markers (clang silently ignores them)

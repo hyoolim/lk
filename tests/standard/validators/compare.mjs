@@ -1,8 +1,8 @@
-// Asks Link and two validators about random pages, and lists where they disagree.
-// Usage: compare.mjs path/to/lk path/to/stdlib [seed] [count]
+// Asks Madi and two validators about random pages, and lists where they disagree.
+// Usage: compare.mjs path/to/madi path/to/stdlib [seed] [count]
 //
-// None of the validators is always right, and neither is Link. The standard decides. A page is made
-// as small as it can be while they still disagree, so there's only one thing to look up. If Link is
+// None of the validators is always right, and neither is Madi. The standard decides. A page is made
+// as small as it can be while they still disagree, so there's only one thing to look up. If Madi is
 // wrong, fix it. If a validator is, add what it says to KNOWN with the reason.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { HtmlValidate } from 'html-validate';
 import { MLEngine } from 'markuplint';
 import { KNOWN } from './known.mjs';
 
-const [lk, stdlib, seed = '1', count = '1000'] = process.argv.slice(2);
+const [madi, stdlib, seed = '1', count = '1000'] = process.argv.slice(2);
 const here = dirname(fileURLToPath(import.meta.url));
 
 // The same numbers for the same seed
@@ -27,11 +27,11 @@ const random = () => {
 const chance = (part) => random() < part;
 const pick = (list) => list[Math.floor(random() * list.length)];
 
-// What Link knows, to make pages that are nearly right
+// What Madi knows, to make pages that are nearly right
 const elements = new Map();
 const every = [];
 
-for (const line of execFileSync(lk, ['-l', stdlib, join(here, 'rules.lk')], { encoding: 'utf8' }).split('\n')) {
+for (const line of execFileSync(madi, ['-l', stdlib, join(here, 'rules.madi')], { encoding: 'utf8' }).split('\n')) {
     const [what, tag, ...cells] = line.split('|').map((cell) => cell.trim());
 
     if (what === 'element') {
@@ -113,7 +113,7 @@ const makePage = () => ({
     body: [makeNode(pick(chance(0.95) ? inside('flow') : tags), 3, ['flow'])],
 });
 
-// As HTML and as Link
+// As HTML and as Madi
 const toHtml = (node) => {
     if (typeof node === 'string') {
         return node;
@@ -126,28 +126,28 @@ const toHtml = (node) => {
 };
 const pageToHtml = ({ head, body }) =>
     `<!DOCTYPE html><html lang="en"><head><title>t</title>${head.map(toHtml).join('')}</head><body>${body.map(toHtml).join('')}</body></html>`;
-const toLink = (node) => {
+const toMadi = (node) => {
     if (typeof node === 'string') {
         return `text('${node}')`;
     }
 
     const lines = [...node.attributes].map(([name, value]) => `${name.replaceAll('-', '_')} = ${value === true ? 'True' : `'${value}'`}`);
 
-    return `${node.tag} { | ${[...lines, ...node.children.map(toLink), 'Nil'].join('; ')} }`;
+    return `${node.tag} { | ${[...lines, ...node.children.map(toMadi), 'Nil'].join('; ')} }`;
 };
-const pageToLink = ({ head, body }) =>
-    `HTML.page { lang = 'en'; head { ${["title('t')", ...head.map(toLink)].join('; ')} }; body { ${[...body.map(toLink), 'Nil'].join('; ')} } }`;
+const pageToMadi = ({ head, body }) =>
+    `HTML.page { lang = 'en'; head { ${["title('t')", ...head.map(toMadi)].join('; ')} }; body { ${[...body.map(toMadi), 'Nil'].join('; ')} } }`;
 
 // What each of them says about the pages, which is an empty text if it's fine
-const folder = mkdtempSync(join(tmpdir(), 'lk-'));
-const askLink = (pages) => {
-    const file = join(folder, 'pages.lk');
-    const lines = pages.map((page) => `check { ${pageToLink(page)} }`);
+const folder = mkdtempSync(join(tmpdir(), 'madi-'));
+const askMadi = (pages) => {
+    const file = join(folder, 'pages.madi');
+    const lines = pages.map((page) => `check { ${pageToMadi(page)} }`);
     writeFileSync(file, `check := { block | rescue { e | writeLine('- ', e.message) }; block(); writeLine('+') }\n${lines.join('\n')}\n`);
-    const answers = execFileSync(lk, ['-l', stdlib, file], { encoding: 'utf8', maxBuffer: 1 << 28 }).trimEnd().split('\n');
+    const answers = execFileSync(madi, ['-l', stdlib, file], { encoding: 'utf8', maxBuffer: 1 << 28 }).trimEnd().split('\n');
 
     if (answers.length !== pages.length) {
-        throw new Error(`Link answered ${answers.length} times about ${pages.length} pages`);
+        throw new Error(`Madi answered ${answers.length} times about ${pages.length} pages`);
     }
 
     return answers.map((answer) => answer.slice(2));
@@ -174,7 +174,7 @@ const isKnown = (by, text, html) => KNOWN.some((k) => k.by === by && k.says.test
 const VALIDATORS = { 'html-validate': askHtmlValidate, markuplint: askMarkuplint };
 const seen = new Map();
 const ask = async (pages) => {
-    const answers = askLink(pages);
+    const answers = askMadi(pages);
 
     return Promise.all(pages.map(async (page, i) => {
         const html = pageToHtml(page);
@@ -190,12 +190,12 @@ const ask = async (pages) => {
         let group = '';
 
         if (answers[i] === '' && others.length > 0) {
-            group = `Link allows it, ${others.map(([name]) => name).join(' and ')} not`;
+            group = `Madi allows it, ${others.map(([name]) => name).join(' and ')} not`;
         } else if (answers[i] !== '' && others.length === 0) {
-            group = isKnown('Link', answers[i], html) ? '' : 'Only Link says it is wrong';
+            group = isKnown('Madi', answers[i], html) ? '' : 'Only Madi says it is wrong';
         }
 
-        return { page, html, group, link: answers[i], others };
+        return { page, html, group, madi: answers[i], others };
     }));
 };
 
@@ -274,9 +274,9 @@ while (open.length > 0) {
 
 rmSync(folder, { recursive: true });
 
-for (const { html, group, link, others } of [...seen.values()].sort((a, b) => (a.group < b.group ? -1 : 1))) {
+for (const { html, group, madi, others } of [...seen.values()].sort((a, b) => (a.group < b.group ? -1 : 1))) {
     console.log(`\n${group}\n    ${html.replace(/^.*<title>t<\/title>/, '').replace('</head><body>', ' | ').replace('</body></html>', '')}`);
-    [...(link ? [['Link', [link]]] : []), ...others].forEach(([name, messages]) => messages.forEach((text) => console.log(`    ${name}: ${text}`)));
+    [...(madi ? [['Madi', [madi]]] : []), ...others].forEach(([name, messages]) => messages.forEach((text) => console.log(`    ${name}: ${text}`)));
 }
 
 console.log(`\nCompared ${total} pages. They disagreed about ${first}, for ${seen.size} reasons`);

@@ -57,7 +57,7 @@ class Outcome:
                 self.begin(i, 'step')
                 try:
                     now = s.carry(step, recorded)
-                except LinkError:
+                except MadiError:
                     if not entry.is_skipped:
                         raise
                     now = step
@@ -88,7 +88,7 @@ class Outcome:
                 if plan.has_end or any(n > plan.stop for n, _, _ in plan.edits):
                     s.draw()
                 self.answer()
-        except LinkError as e:
+        except MadiError as e:
             self.error = e.message
         except StopIteration:
             pass
@@ -193,7 +193,7 @@ class Outcome:
             if n not in START_NAMES and not isinstance(v, (Function, Thing)) and is_plain(v))
 
 
-# What lk replay prints with other code, and where it stops if that code doesn't know a click or needs another reply
+# What madi replay prints with other code, and where it stops if that code doesn't know a click or needs another reply
 def replay_other(case, program):
     steps, budget = case.steps, [MAX_STEPS]
     web = Saved(steps, True) if case.has_web else None
@@ -236,7 +236,7 @@ def replay_other(case, program):
             # What this program asked for, which can be something else than when it was recorded
             if not problem:
                 done[-1] = replace(done[-1], step=replace(done[-1].step, asks=tuple(before + s.asks)))
-        except LinkError:
+        except MadiError:
             problem = 'an error'
 
         if step.kind == 'code':

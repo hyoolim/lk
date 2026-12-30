@@ -50,7 +50,7 @@ static void alloc_parser(lk_obj_t *self, lk_obj_t *parent) {
     setprec(PARSER, "||", 40000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "|||", 40000, LK_PREC_ASSOC_LEFT);
 
-    // What these were in old recordings, see OldCode.lk
+    // What these were in old recordings, see OldCode.madi
     setprec(PARSER, "&&*", 40000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "||*", 40000, LK_PREC_ASSOC_LEFT);
     setprec(PARSER, "|||*", 40000, LK_PREC_ASSOC_LEFT);
@@ -132,7 +132,9 @@ static void parse_link_str(lk_obj_t *self, lk_scope_t *local) {
 }
 
 void lk_parser_lib_init(lk_vm_t *vm) {
+    // What it was called before, which goes first since the last name is the one that it says
     lk_global_set("Link", vm->t_link);
+    lk_global_set("Madi", vm->t_link);
     lk_obj_set_cfunc_lk(vm->t_link, "parse", parse_link_str, vm->t_str, NULL);
     lk_object_set(vm->t_vm, "Precedence", vm->t_prec);
     lk_object_set(vm->t_vm, "Parser", vm->t_parser);
@@ -803,7 +805,7 @@ static noreturn void raise_not_ended(lk_parser_t *self, lk_instr_t *last) {
         {"class",
          "There is no class. For data write Tea := type { name : String }, or else Dog := Object.with { ... }"},
         {"struct", "There is no struct. To say which fields something has, write Tea := type { name : String }"},
-        {"import", "There is no import. To run another file, write include('other.lk')"},
+        {"import", "There is no import. To run another file, write include('other.madi')"},
         {"not", "There is no not. Write !x"},
     };
     lk_str_t *rest = lk_parser_get_rest(self);

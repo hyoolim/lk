@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# Makes stdlib/css-from-mdn.lk, which has the rules of CSS as MDN wrote them down.
+# Makes stdlib/css-from-mdn.madi, which has the rules of CSS as MDN wrote them down.
 # Usage: copy_css.py path/to/stdlib [version]
 #
 # Without a version it takes the newest release. Nothing in that file is changed by hand or in here,
-# so its diff shows what's new at MDN. What we do differently is in CSS.lk, with the reasons.
+# so its diff shows what's new at MDN. What we do differently is in CSS.madi, with the reasons.
 import json
 import os
 import re
@@ -63,7 +63,7 @@ def main():
                  if isinstance(properties[name]['computed'], list)]
 
     text = f'''# Made by tests/standard/copy_css.py, so don't change it by hand. Run
-# make copy-css for a newer version, and see CSS.lk for what Link does
+# make copy-css for a newer version, and see CSS.madi for what Madi does
 # differently.
 #
 # It's from version {version} of https://github.com/mdn/data, which is in
@@ -81,7 +81,7 @@ types := {table((name, types[name]['syntax']) for name in type_names)}
 shorthands := {table(longhands)}
 '''
 
-    with open(os.path.join(stdlib, 'css-from-mdn.lk'), 'w', encoding='utf-8') as file:
+    with open(os.path.join(stdlib, 'css-from-mdn.madi'), 'w', encoding='utf-8') as file:
         file.write(text)
 
     print(f'Copied {len(names)} properties and {len(type_names)} types from version {version}')

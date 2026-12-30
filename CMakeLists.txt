@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(lk C)
+project(madi C)
 
 set(CMAKE_C_STANDARD 11)
 
@@ -13,7 +13,7 @@ endif()
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
-set(LK_INSTALL_PATH "/usr/local" CACHE PATH "Install prefix for lk")
+set(LK_INSTALL_PATH "/usr/local" CACHE PATH "Install prefix for madi")
 option(LK_ASAN "Enable AddressSanitizer" OFF)
 
 add_compile_options(
@@ -51,62 +51,55 @@ target_include_directories(lkcore PUBLIC
 )
 
 # Main executable
-add_executable(lk src/main.c $<TARGET_OBJECTS:lkcore>)
-target_include_directories(lk PRIVATE
+add_executable(madi src/main.c $<TARGET_OBJECTS:lkcore>)
+target_include_directories(madi PRIVATE
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/src/rt
 )
-target_compile_definitions(lk PRIVATE LK_INSTALL_PATH="${LK_INSTALL_PATH}")
-
-# The language is called Madi now, and lk is its old name. Both run the same program
-add_custom_command(TARGET lk POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E create_symlink lk $<TARGET_FILE_DIR:lk>/madi
-    BYPRODUCTS ${CMAKE_BINARY_DIR}/madi
-)
+target_compile_definitions(madi PRIVATE LK_INSTALL_PATH="${LK_INSTALL_PATH}")
 
 # Extensions use functions from the executable that loads them
-set_target_properties(lk PROPERTIES ENABLE_EXPORTS ON)
+set_target_properties(madi PROPERTIES ENABLE_EXPORTS ON)
 
 if(CMAKE_SYSTEM_NAME MATCHES "Darwin|Linux")
-    target_link_libraries(lk dl)
+    target_link_libraries(madi dl)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_link_libraries(lk m)
+    target_link_libraries(madi m)
 endif()
 
 # Web requests (src/ext/web.c), which is only loaded by programs that make them
 find_package(CURL)
 if(CURL_FOUND)
-    add_library(lk-web MODULE src/ext/web.c)
-    target_include_directories(lk-web PRIVATE
+    add_library(madi-web MODULE src/ext/web.c)
+    target_include_directories(madi-web PRIVATE
         ${CMAKE_SOURCE_DIR}/include
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/src/rt
     )
-    target_link_libraries(lk-web PRIVATE lk CURL::libcurl)
-    set_target_properties(lk-web PROPERTIES SUFFIX ".so")
-    install(TARGETS lk-web DESTINATION lib/lk)
+    target_link_libraries(madi-web PRIVATE madi CURL::libcurl)
+    set_target_properties(madi-web PROPERTIES SUFFIX ".so")
+    install(TARGETS madi-web DESTINATION lib/madi)
 else()
     message(STATUS "Building without web requests, which need the development files of libcurl")
 endif()
 
-# Build .lk stdlib libraries (equivalent to `make lib`)
+# Build .madi stdlib libraries (equivalent to `make lib`)
 add_custom_target(stdlib
-    COMMAND lk -l ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/buildlibs.lk
-    DEPENDS lk
+    COMMAND madi -l ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/buildlibs.madi
+    DEPENDS madi
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    COMMENT "Building lk stdlib libraries"
+    COMMENT "Building madi stdlib libraries"
 )
 
 # Install
-install(TARGETS lk DESTINATION bin)
-install(FILES ${CMAKE_BINARY_DIR}/madi DESTINATION bin)
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/stdlib/ DESTINATION lib/lk)
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/ DESTINATION include/lk)
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/docs DESTINATION lib/lk)
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/skills DESTINATION lib/lk)
-install(FILES LICENSE THIRD-PARTY-NOTICES.md DESTINATION share/doc/lk)
+install(TARGETS madi DESTINATION bin)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/stdlib/ DESTINATION lib/madi)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/ DESTINATION include/madi)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/docs DESTINATION lib/madi)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/skills DESTINATION lib/madi)
+install(FILES LICENSE THIRD-PARTY-NOTICES.md DESTINATION share/doc/madi)
 
 # Tests
 enable_testing()
@@ -130,14 +123,14 @@ foreach(test_src ${UNIT_TESTS})
     add_test(NAME unit/${test_id} COMMAND ${test_name})
 endforeach()
 
-# Language tests (tests/lang/*.lk) — run via the interpreter
-file(GLOB_RECURSE LK_TESTS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/lang/*.lk")
+# Language tests (tests/lang/*.madi) — run via the interpreter
+file(GLOB_RECURSE LK_TESTS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/lang/*.madi")
 foreach(test_file ${LK_TESTS})
     get_filename_component(test_name ${test_file} NAME_WE)
     get_filename_component(test_dir ${test_file} DIRECTORY)
     add_test(
         NAME lang/${test_name}
-        COMMAND sh ${CMAKE_SOURCE_DIR}/tests/lang/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${test_file}
+        COMMAND sh ${CMAKE_SOURCE_DIR}/tests/lang/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib ${test_file}
         WORKING_DIRECTORY ${test_dir}
     )
 
@@ -151,32 +144,32 @@ foreach(test_file ${LK_TESTS})
     endif()
 endforeach()
 
-# Random programs, compared with a model of Link in Python
+# Random programs, compared with a model of Madi in Python
 find_package(Python3 COMPONENTS Interpreter)
 
 if(Python3_FOUND)
     add_test(
         NAME model
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/model/model.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/model/model.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
     )
 
     # The examples in the documentation and in the skill for AI models
     file(GLOB PAGES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/docs/*.md" "${CMAKE_SOURCE_DIR}/skills/*/SKILL.md")
     add_test(
         NAME docs
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/docs/run.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${PAGES}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/docs/run.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib ${PAGES}
     )
 
     # Like the model, for recordings, replays and pasts
     add_test(
         NAME replay
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/replay.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib 1 60
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/replay.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib 1 60
     )
 
-    # What lk try finds in random programs has to replay the same
+    # What madi try finds in random programs has to replay the same
     add_test(
         NAME tries
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/tries.py $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib 1 10
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/tries.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib 1 10
     )
 
     if(LK_ASAN)
@@ -184,16 +177,16 @@ if(Python3_FOUND)
     endif()
 endif()
 
-# Commands (lk record and lk replay)
+# Commands (madi record and madi replay)
 add_test(
     NAME commands
-    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/commands/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/commands/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
 )
 
 if(CURL_FOUND)
     add_test(
         NAME web
-        COMMAND sh ${CMAKE_SOURCE_DIR}/tests/web/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib
+        COMMAND sh ${CMAKE_SOURCE_DIR}/tests/web/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
     )
 endif()
 
@@ -204,17 +197,17 @@ if(CURL_FOUND)
     set_tests_properties(web PROPERTIES RUN_SERIAL TRUE)
 endif()
 
-# Playground (the Link side of it)
+# Playground (the Madi side of it)
 add_test(
     NAME playground
-    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/playground/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/playground
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/playground/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/playground
 )
 
 # Takes half of the time by itself, so it starts first when tests run next to each other
 set_tests_properties(playground PROPERTIES COST 1000)
 
-# Examples (extra/*.lk and examples/*.lk)
+# Examples (extra/*.madi and examples/*.madi)
 add_test(
     NAME examples
-    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/examples/run.sh $<TARGET_FILE:lk> ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/extra ${CMAKE_SOURCE_DIR}/examples
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/examples/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/extra ${CMAKE_SOURCE_DIR}/examples
 )

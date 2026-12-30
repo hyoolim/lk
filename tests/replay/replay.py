@@ -2,14 +2,14 @@
 """Checks that a replay shows what really would have happened.
 
 Makes random programs and random sessions, and works out what should happen with a small model that's written here. It
-always starts from the beginning and does one step after the other, without looking at how Link does it. Then it asks
-Link in many ways: recording it live, replaying the recording, and going back in it, with other code, without a step,
-with one more and so on, in any order. So a shortcut in Link, such as starting from a saved state, gets caught if it
+always starts from the beginning and does one step after the other, without looking at how Madi does it. Then it asks
+Madi in many ways: recording it live, replaying the recording, and going back in it, with other code, without a step,
+with one more and so on, in any order. So a shortcut in Madi, such as starting from a saved state, gets caught if it
 changes anything.
 
 What programs do inside a step comes from tests/model/model.py.
 
-Usage: replay.py path/to/lk path/to/stdlib [seed] [count]
+Usage: replay.py path/to/madi path/to/stdlib [seed] [count]
 """
 import os
 import subprocess
@@ -19,7 +19,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 from sessions import *
 
-# Seconds until one run of Link counts as stuck. A slow computer that does other tests too can need over 100
+# Seconds until one run of Madi counts as stuck. A slow computer that does other tests too can need over 100
 LIMIT = 600
 
 
@@ -58,7 +58,7 @@ def recording_text(case, with_output=True, is_old=False):
     return text
 
 
-# Asks Link. Each case prints what it finds, and the model says what that should be
+# Asks Madi. Each case prints what it finds, and the model says what that should be
 DRIVER = '''
 plain := { host | host.none }
 drawing := { host | host.after { host.print('# ' ++ host.get('x1').toString ++ Newline) }; host.none }
@@ -67,7 +67,7 @@ code_of := { v |
     v.is?(List) ? { '[' ++ v.map { i | code_of(i) }.join(', ') ++ ']' } ! { v.toCode }
 }
 
-# Does the steps like lk record, and gives the same text
+# Does the steps like madi record, and gives the same text
 live := { text, language |
     r := Replay.parse(text)
     printed := []
@@ -193,7 +193,7 @@ def names_text(names):
     return '[' + ', '.join(quote(n) for n in names) + ']'
 
 
-# The words in the errors of Link may change, and so can the lines
+# The words in the errors of Madi may change, and so can the lines
 def simplify(text):
     lines = []
 
@@ -266,13 +266,13 @@ def expected(case):
     return result
 
 
-def run(lk, lib, cases, folder, name):
-    path = os.path.join(folder, name + '.lk')
+def run(madi, lib, cases, folder, name):
+    path = os.path.join(folder, name + '.madi')
 
     with open(path, 'w') as f:
         f.write(driver_of(cases))
 
-    result = subprocess.run([lk, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=LIMIT)
+    result = subprocess.run([madi, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=LIMIT)
     parts = result.stdout.decode('latin1').split('====== ')[1:]
     got = {}
 
@@ -284,7 +284,7 @@ def run(lk, lib, cases, folder, name):
 
 
 # The real commands, with the real time
-def check_commands(lk, lib, case, folder):
+def check_commands(madi, lib, case, folder):
     folder = tempfile.mkdtemp(dir=folder)
     clicks = ''.join(s.name + '\n' for s in case.steps if s.kind in ('click', 'do'))
 
@@ -292,17 +292,17 @@ def check_commands(lk, lib, case, folder):
         f.write(case.program.text)
 
     def command(*args):
-        return subprocess.run([lk, '-l', lib, *args], input=clicks.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=LIMIT, cwd=folder)
+        return subprocess.run([madi, '-l', lib, *args], input=clicks.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=LIMIT, cwd=folder)
 
     recorded = command('record', FILE)
-    replayed = command('replay', FILE.replace('.lk', '.gibo'))
+    replayed = command('replay', FILE.replace('.madi', '.gibo'))
     problem = replayed.stderr.decode('latin1')[-600:] if replayed.returncode else ''
     return recorded.stdout.decode('latin1') + 'exit 0\n', replayed.stdout.decode('latin1') + problem + f'exit {replayed.returncode}\n'
 
 
-def check(lk, lib, seeds, folder):
+def check(madi, lib, seeds, folder):
     cases = [make(s) for s in seeds]
-    got, result = run(lk, lib, cases, folder, str(seeds[0]))
+    got, result = run(madi, lib, cases, folder, str(seeds[0]))
     problems = []
 
     for i, case in enumerate(cases):
@@ -315,7 +315,7 @@ def check(lk, lib, seeds, folder):
                 problems.append((seeds[i], case, name, should, did))
                 break
     for seed, case in list(zip(seeds, cases))[:3]:
-        recorded, replayed = ('', '') if case.has_web else check_commands(lk, lib, case, folder)
+        recorded, replayed = ('', '') if case.has_web else check_commands(madi, lib, case, folder)
 
         if recorded != replayed:
             problems.append((seed, case, 'commands', recorded, replayed))
@@ -328,7 +328,7 @@ WHAT = {
     'again': 'replaying it',
     'old': 'replaying it as a gibo 1',
     'other': 'replaying it with the code at the end',
-    'commands': 'lk record and lk replay',
+    'commands': 'madi record and madi replay',
     '0': 'its past',
     'last': 'its past, asked again',
 }
@@ -359,7 +359,7 @@ def describe(problem):
 
 
 def main():
-    lk, lib = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+    madi, lib = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
     count = int(sys.argv[4]) if len(sys.argv) > 4 else 200
     sys.setrecursionlimit(10000)
@@ -371,7 +371,7 @@ def main():
         folder = os.environ.get('REPLAY_OUT') or temporary
 
         with ProcessPoolExecutor(os.cpu_count()) as pool:
-            for problems, questions in pool.map(check_group, [(lk, lib, g, folder) for g in groups]):
+            for problems, questions in pool.map(check_group, [(madi, lib, g, folder) for g in groups]):
                 failed += problems
                 asked += questions
 

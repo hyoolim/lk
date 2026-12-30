@@ -13,7 +13,7 @@
 
 ## Pages
 
-```link
+```madi
 page := HTML.page {
     lang = 'en'
     head { title('Tea') }
@@ -28,12 +28,12 @@ page.startsWith('<!DOCTYPE html><html lang="en">')     # => True
 
 `HTML.part` makes a part of a page, without `html`, `head` and `body`. With the name of an element, it makes something that goes in there:
 
-```link
+```madi
 HTML.part { p('Hi') }                                   # => '<p>Hi</p>'
 HTML.part('ul') { li('One') }                           # => '<li>One</li>'
 ```
 
-It's all ordinary Link, so loops, conditions and functions work inside of a page.
+It's all ordinary Madi, so loops, conditions and functions work inside of a page.
 
 ## Text and attributes
 
@@ -45,7 +45,7 @@ It's all ordinary Link, so loops, conditions and functions work inside of a page
 - `Nil` leaves an attribute out.
 - `class`, `rel` and others with many words also take a list.
 
-```link
+```madi
 HTML.part { input { type = 'checkbox'; checked = True; disabled = False } }     # => '<input type="checkbox" checked>'
 ```
 
@@ -53,7 +53,7 @@ HTML.part { input { type = 'checkbox'; checked = True; disabled = False } }     
 
 The error is at the line in your program where the mistake is:
 
-```link
+```madi
 HTML.part { span { div('a') } }     # Error: Cannot put div in span, which only takes phrasing content
 HTML.part { div { li('a') } }       # Error: Cannot put li in div, which only takes flow content. It goes in ol, ul or menu
 HTML.part { a { button('a') } }     # Error: Cannot put button anywhere inside a, since it is interactive
@@ -79,7 +79,7 @@ For styles that are checked too, see [CSS](css.md).
 
 `custom` adds a custom element, which the browser gets as it is. Its name needs a hyphen, and the word for it has `_` there. The list has the attributes it can have. Without one, it can have any:
 
-```link
+```madi
 HTML.custom('date-picker', ['min', 'max'])
 HTML.part { p { date_picker { min = '2026-01-01' } } }  # => '<p><date-picker min="2026-01-01"></date-picker></p>'
 ```
@@ -88,7 +88,7 @@ Give the list if you can. It finds misspelled attributes, and an attribute that 
 
 `shortcut` adds a word that stands for elements there already are. What it makes is checked like everything else:
 
-```link
+```madi
 HTML.shortcut('card') { heading, body |
     section { class = 'card'; h2(heading); body() }
 }
@@ -103,7 +103,7 @@ Both add the word for the whole program. To keep words apart, make your own with
 
 `HTML.tree` checks a part like `HTML.part` does, but gives its elements instead of a string. `add` puts it into a page, as often as you want. It only checks what depends on where it is, so this is quicker than making the part again:
 
-```link
+```madi
 row := HTML.tree { p('Tea') }
 HTML.part { div { add(row); add(row) } }    # => '<div><p>Tea</p><p>Tea</p></div>'
 HTML.part { span { add(row) } }     # Error: Cannot put what HTML.tree gives in span, which only takes phrasing content
@@ -111,7 +111,7 @@ HTML.part { span { add(row) } }     # Error: Cannot put what HTML.tree gives in 
 
 A tree can also be drawn in another way than as a string. Its `parts` are strings and elements. An element has a `tag`, `names` of attributes, `get(name)` for the value of one, the `line` it's from, and `parts` of its own:
 
-```link
+```madi
 row.parts.at(0).tag     # => 'p'
 row.parts.at(0).parts   # => ['Tea']
 ```
@@ -120,7 +120,7 @@ row.parts.at(0).parts   # => ['Tea']
 
 `HTML.words` is a scope with all of the words. With [`Mirror.move_with`](scopes.md) you can write words of your own with them, for a program that doesn't see the ones of HTML itself. The [playground](playground.md) is made like that.
 
-```link
+```madi
 make := { |
     price := { amount | element('strong', '$' ++ amount.toString) }
     SCOPE
@@ -135,7 +135,7 @@ HTML.part { p { Mirror.with({ price(5) }, make()) } }     # => '<p><strong>$5</s
 
 Inside of a page, the names of elements and attributes win over your variables. One on its own that would mean nothing there is still your variable:
 
-```link
+```madi
 title := 'Tea'
 HTML.part { h1(title) }     # => '<h1>Tea</h1>'
 HTML.part { h1(summary) }   # Error: summary needs what's in it, such as summary('') for nothing. If summary should be a variable, it needs another name here
@@ -155,7 +155,7 @@ Arguments of a block inside of the page are fine, as in `labels.each { label | p
 
 `HTML.problem` says what's wrong without making a page, and gives `Nil` if it's fine. What an element is in can be more than one, from the outside in:
 
-```link
+```madi
 HTML.problem('span', 'div')            # => 'Cannot put div in span, which only takes phrasing content'
 HTML.problem('p a', 'button')          # => 'Cannot put button anywhere inside a, since it is interactive'
 HTML.problem('p', 'em')                # => Nil
@@ -163,10 +163,10 @@ HTML.problem('button', 'type', 'big')  # => "type of button must be one of 'subm
 HTML.problem('img', ['src'])           # => "img needs alt. Use alt = '' if it's only there for looks"
 ```
 
-[`lk check`](check.md) uses these to find mistakes in a program without running it.
+[`madi check`](check.md) uses these to find mistakes in a program without running it.
 
 `alt` is always needed for `img`, although the standard has a few exceptions. A `script` with `src` has to be empty, although the standard allows comments in it.
 
 A page takes a bit under a millisecond for each element. [Parts to use again](#parts-to-use-again) take less.
 
-The tests in `tests/lang/html-conformance.lk` compare which elements can be in each other with the answers of the [W3C checker](https://validator.w3.org/nu/). `make standard` and `make validators` compare the rules with the standard's own tables, and with two other validators on random pages.
+The tests in `tests/lang/html-conformance.madi` compare which elements can be in each other with the answers of the [W3C checker](https://validator.w3.org/nu/). `make standard` and `make validators` compare the rules with the standard's own tables, and with two other validators on random pages.

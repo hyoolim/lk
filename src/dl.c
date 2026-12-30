@@ -30,7 +30,7 @@ void lk_dl_init_with_path_and_func(lk_obj_t *self, lk_str_t *path, lk_str_t *fun
     func.f(VM);
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_dl_lib_init(lk_vm_t *vm) {
     lk_obj_t *dl = vm->t_dl, *str = vm->t_str;
     lk_global_set("DynamicLibrary", dl);

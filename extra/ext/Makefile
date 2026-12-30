@@ -14,7 +14,7 @@ objects	 := $(addprefix +build/,$(patsubst %.c,%.o,$(sources)))
 depends  := $(patsubst %.o,%.d,$(objects))
 libname	 := +build/liblk-extex.so
 
-## what it uses from lk is only found when it's loaded.
+## what it uses from madi is only found when it's loaded.
 ifeq ($(shell uname),Darwin)
 ldflags  := -dynamiclib -undefined dynamic_lookup
 else

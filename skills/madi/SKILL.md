@@ -1,11 +1,11 @@
 ---
 name: madi
-description: Write, check, run and debug programs in Madi, a small programming language that was called Link before, with .madi or .lk files, .gibo recordings and the madi or lk command. Use it before writing or changing any .madi or .lk file, or when madi or lk reports an error.
+description: Write, check, run and debug programs in Madi, a small programming language with .madi files, .gibo recordings and the madi command. Use it before writing or changing any .madi file, or when madi reports an error.
 ---
 
 # Writing Madi
 
-Madi looks a bit like JavaScript or Ruby, and works differently in ways that matter. It was called Link until now, so its documentation often says Link, `lk` and `.lk`. Those still work, and mean the same. Don't guess from other languages. What's here is enough for most programs. For the rest, ask the version that's installed:
+Madi looks a bit like JavaScript or Ruby, and works differently in ways that matter. Don't guess from other languages. What's here is enough for most programs. For the rest, ask the version that's installed:
 
 ```sh
 madi guide                    # the topics
@@ -405,7 +405,7 @@ Refunded
 $ madi try --seed 1 shop.madi
 Broken rule: sold more than there is
     do Order {"count":4,"tea":""}
-  lk replay shop-2.gibo
+  madi replay shop-2.gibo
 
 ```
 

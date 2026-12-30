@@ -1,0 +1,357 @@
+# Words for an app with a form, a list and totals. It has what a page
+# needs to keep and show. What it looks like is in looks.madi.
+HTML
+language := { host |
+    draw := Draw(host)
+    views := []
+    shown? := Drawing.shown?
+
+    attempt_read := { kind, made |
+        rescue { e |
+            field := e._retrieve('field')
+
+            # A menu has nothing else to pick, so this is about the code
+            if(field.nil? || (kind._field_type(field ||| kind._fields.at(0)).is?(OneOf))) { raise(e) }
+            e.message
+        }
+        made.push!(kind.read { name | if(!inputs.at(name).nil?) { inputs.at(name).text } })
+        Nil
+    }
+    pad := { n | n < 10 ? { '0' ++ n.toString } ! { n.toString } }
+
+    MonthNames := ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+        'August', 'September', 'October', 'November', 'December']
+    DayNames := ['Thursday', 'Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday']
+
+    # A month is a number too, so the one before is one less
+    name_of := { month | MonthNames.at(month % 12) }
+    year_of := { month | month // 12 }
+
+    # What a program calls Date and Money. A date minus a date is a number
+    # of days, and money is a whole number of cents, so it always adds up.
+    Date := type { number : Integer, month : Integer, text : String, name : String }
+    Date.extend {
+        .'<=>' := { other : Date | .number <=> other.number }
+        .'+' := { days : Integer | make_date(.number + days) }
+        .'-' := { days : Integer | make_date(.number - days) }
+        .'-' += { other : Date | .number - other.number }
+        .read := { text : String |
+            result := read_date(text)
+            if(result.nil?) { raise('Pick a date') }
+            result
+        }
+        .toString := { | .text }
+        .to_json := { | .text }
+        .from_json := { text : String | read_date(text) ||| { raise(text.toCode ++ ' is not a date') } }
+        .also(Comparable)
+    }
+    Money := type { cents : Integer }
+    Money.extend {
+        .'<=>' := { other : Money | .cents <=> other.cents }
+        .'+' := { other : Money | Money { cents = .cents + other.cents } }
+        .'-' := { other : Money | Money { cents = .cents - other.cents } }
+        .read := { text : String |
+            cents := read_money(text)
+            if(cents.nil? || ((cents ||| 0) <= 0)) { raise('Enter an amount, such as 4.50') }
+            Money { cents = cents }
+        }
+        .toString := { | show_money(.cents) }
+        .to_json := { | show_money(.cents).replace('$', '').replace(',', '') }
+        .from_json := { text : String |
+            cents := read_money(text)
+            if(cents.nil?) { raise(text.toCode ++ ' is not an amount') }
+            Money { cents = cents }
+        }
+        .also(Comparable)
+    }
+
+    # Programs from before there was Money use plain numbers
+    in_cents := { amount : Money | amount.cents }
+    in_cents += { amount : Integer | amount }
+
+    # Days are counted from 1970. Years start in March here, so that the
+    # day a leap year adds comes last.
+    make_date := { number |
+        shifted := number + 719468
+        era := shifted // 146097
+        of_era := shifted % 146097
+        year_of_era := (of_era - (of_era // 1460) + (of_era // 36524) - (of_era // 146096)) // 365
+        of_year := of_era - (365 * year_of_era + (year_of_era // 4) - (year_of_era // 100))
+        march := (5 * of_year + 2) // 153
+        day := of_year - ((153 * march + 2) // 5) + 1
+        month_number := (march + 2) % 12
+        year := year_of_era + (era * 400) + (month_number < 2 ? 1 ! 0)
+        month := year * 12 + month_number
+        text := year.toString ++ '-' ++ pad(month_number + 1) ++ '-' ++ pad(day)
+        name := DayNames.at(number % 7) ++ ', ' ++ MonthNames.at(month_number) ++ ' ' ++ day.toString
+        Date { number = number, month = month, text = text, name = name }
+    }
+    day_number := { year, month, day |
+        if(month < 3) { year -= 1 }
+        era := year // 400
+        of_era := year % 400
+        of_year := (153 * ((month + 9) % 12) + 2) // 5 + day - 1
+        era * 146097 + (of_era * 365) + (of_era // 4) - (of_era // 100) + of_year - 719468
+    }
+
+    # Reads 2026-12-29, or returns Nil if there's no such day
+    read_date := { text |
+        parts := (text % '-').map { p | p.toInteger }
+        if(!(parts.size != 3 || (parts.any? { p | p.nil? }))) {
+            result := make_date(day_number(parts.at(0), parts.at(1), parts.at(2)))
+            if(result.text == text) { result }
+        }
+    }
+
+    show_money := { cents |
+        whole := (cents.abs // 100).toString
+        grouped := ''
+        while(whole.size > 3) {
+            grouped = ',' ++ whole.at(whole.size - 3, 3) ++ grouped
+            whole = whole.at(0, whole.size - 3)
+        }
+        [cents < 0 ? '-$' ! '$', whole, grouped, '.', pad(cents.abs % 100)].join
+    }
+    read_money := { text |
+        number := text.replace('$', '').replace(',', '').trim.toNumber
+        if(!number.nil?) { (number * 100).round }
+    }
+
+    # Words inside page { ... }. They're made of the words of HTML, which
+    # checks them. The program doesn't get to see those, since it may use
+    # the same names. Pressing or typing goes to the program by name, so a
+    # button can get another label and still be the same one.
+    made := Map.new
+    make_words := { |
+
+        # Most parts are the same as in an earlier drawing, and looking one
+        # up is quicker than making it. The values are all that it depends on.
+        same := { values, body |
+            key := values.map { v | draw.clean(v) } .join('\t')
+            if(made.at(key).nil?) { made.set!(key, draw.keep(tree(@body))) }
+            add(made.at(key))
+        }
+        banner := { body | div { class = Looks.banner; div { class = Looks.wide; body() } } }
+        columns := { body | div { class = Looks.columns; body() } }
+        part := { body | div { class = Looks.part; body() } }
+        buttons := { body | div { class = Looks.buttons; body() } }
+        title := { words | h1(words.toString) { class = Looks.title } }
+        heading := { words | h2(words.toString) { class = Looks.heading } }
+        note := { words | p(words.toString) { class = Looks.note } }
+        strong := { words | p(words.toString) { class = Looks.strong } }
+        problem := { words | p(words.toString) { class = Looks.problem; role = 'alert' } }
+
+        # Looks like the price on a shelf
+        price := { amount |
+            cents := in_cents(amount)
+            parts := show_money(cents) % '.'
+            sign := cents < 0 ? 2 ! 1
+            div {
+                class = Looks.price
+                role = 'img'
+                aria_label = show_money(cents)
+                span(parts.at(0).at(0, sign)) { class = Looks.price_sign }
+                span(parts.at(0).offset(sign)) { class = Looks.plain }
+                span(parts.at(1)) { class = Looks.price_cents }
+            }
+        }
+
+        # Pressing enter in one of the fields is the same as the button.
+        # With an action, that's made from what's in the fields
+        form := { does, body | element('form') { class = Looks.part; data_click = click_for(does); body() } }
+        fields := { body | div { class = Looks.fields; body() } }
+        field := { box, name, kind |
+            same(['field', box.name, box.text, name, kind]) {
+                label(name.toString) {
+                    class = Looks.field
+                    input {
+                        class = Looks.box
+                        data_enter = box.name
+                        value = box.text
+                        type = kind == 'decimal' ? 'text' ! kind
+                        if(kind == 'decimal') { inputmode = 'decimal'; placeholder = '0.00' }
+                    }
+                }
+            }
+        }
+        choice := { box, name, options |
+            same(['choice', box.name, box.text, name, *options]) {
+                label(name.toString) {
+                    class = Looks.field
+                    select {
+                        class = Looks.box
+                        data_enter = box.name
+                        options.each { o | option(o.toString) { value = o; selected = o.toString == box.text } }
+                    }
+                }
+            }
+        }
+        submit := { name | element('button', name.toString) { class = Looks.main_button; type = 'submit' } }
+        button := { name, does | element('button', name.toString) { class = Looks.button; type = 'button'; data_click = click_for(does) } }
+        set_button := { name, box, to |
+            element('button', name.toString) { class = Looks.step; type = 'button'; data_enter = box.name; value = to }
+        }
+
+        # A row of bars, where pressing one picks that month
+        months := { box, amounts, before |
+            rows := amounts.map { r | [r.at(0), in_cents(r.at(1))] }
+            top := rows.reduce(1) { most, r | r.at(1) > most ? { r.at(1) } ! { most } }
+            div {
+                class = Looks.months
+                set_button('Earlier', box, before)
+                rows.each { r |
+                    month := r.at(0)
+                    cents := r.at(1)
+                    here? := box.text == month.toString
+                    same(['month', box.name, month, cents, top, here?]) { element('button') {
+                        class = here? ? Looks.month_here ! Looks.month
+                        type = 'button'
+                        data_enter = box.name
+                        value = month
+                        aria_pressed = here?
+                        aria_label = name_of(month) ++ ' ' ++ year_of(month).toString ++ ', ' ++ show_money(cents)
+                        span('$' ++ (cents / 100).round.toString) { class = Looks.figure }
+                        span {
+                            class = here? ? Looks.month_bar_here ! Looks.month_bar
+                            style = 'height:' ++ (2 + cents * 90 // top).toString ++ 'px'
+                        }
+                        span(name_of(month).at(0, 3)) { class = Looks.plain }
+                    } }
+                }
+            }
+        }
+
+        # A row with a bar, where pressing it picks it, or lets go of it
+        meter := { box, name, amount, most |
+            same(['meter', box.name, box.text == name, name, amount, most]) {
+                cents := in_cents(amount)
+                top := in_cents(most)
+                here? := box.text == name
+                element('button') {
+                    class = here? ? Looks.meter_here ! Looks.meter
+                    type = 'button'
+                    data_enter = box.name
+                    value = here? ? '' ! name
+                    aria_pressed = here?
+                    span(name.toString) { class = Looks.plain }
+                    span(show_money(cents)) { class = Looks.figure }
+                    span {
+                        class = Looks.meter_line
+                        style = 'width:' ++ (top < 1 ? 0 ! { cents * 100 // top }).toString ++ '%'
+                    }
+                }
+            }
+        }
+        day_line := { name, amount |
+            same(['day', name, amount]) {
+                div {
+                    class = Looks.day
+                    span(name.toString) { class = Looks.plain }
+                    span(show_money(in_cents(amount))) { class = Looks.figure }
+                }
+            }
+        }
+        item := { name, about, amount, id | item(name, about, amount, id, 'edit=' ++ id, 'delete=' ++ id) }
+        item += { name, about, amount, id, edit, delete |
+            edit = click_for(edit)
+            delete = click_for(delete)
+            same(['item', name, about, amount, id, edit, delete]) {
+                act := { word, does |
+                    element('button', word) { class = Looks.small_button; type = 'button'; data_click = does; aria_label = word ++ ' ' ++ name.toString }
+                }
+                div {
+                    class = Looks.item
+                    data_key = id
+                    div {
+                        class = Looks.plain
+                        span(name.toString) { class = Looks.item_words }
+                        span(about.toString) { class = Looks.item_note }
+                    }
+                    span(show_money(in_cents(amount))) { class = Looks.item_figure }
+                    div { class = Looks.item_buttons; act('Edit', edit); act('Delete', delete) }
+                }
+            }
+        }
+        SCOPE
+    }
+    pageWords := Mirror.move_with(@make_words, HTML.words)
+
+    # What the page looks like follows from what the program knows, so
+    # only the last step has to be drawn
+    host.after { |
+        if(shown? && (Drawing.last?)) {
+            draw.write(HTML.tree { views.each { v | Mirror.with(v.at(0), pageWords()) } })
+            if(made.size > 1000) { made = Map.new }
+        }
+    }
+
+    host.restart { | views.clear! }
+
+    inputs := Map.new
+
+    # What the page sends for a button: the name of a click, or an action
+    click_for := { does | does.is?(String) ? does ! { Replay.action_type?(does) ? { does._CLASS } ! { Replay.action_text(does) } } }
+
+    # The action that something pressed stands for, or Nil if it's just a
+    # click. Gives the kind of the step and what's in it. An action by its
+    # name alone is a form, so its fields come from the inputs, and if they
+    # can't be read that's entered instead.
+    meaning := { name |
+        kind := [name.find(' ', 0).nil? ? { host.get(name) } ! Nil]
+        Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { if(name.has?(' {')) { ['do', name] } }
+    }
+    from_form := { kind |
+        made := []
+        wrong := attempt_read(kind, made)
+        wrong.nil? ? { ['do', Replay.action_text(made.at(0))] } ! { ['enter', kind._CLASS ++ '=' ++ wrong] }
+    }
+
+    # So does a click in an older recording that's an action now
+    host.fill(@from_form)
+    programWords := { |
+        Date := Date
+        Money := Money
+        page := { body | views.push!([body]); Nil }
+
+        # Something on the page that can be typed or picked. It has a name
+        # for the recording, and what it is until then, which can be a
+        # block to work it out each time.
+        input := { name : String, start |
+            text := { |
+                now_is := host.entered(name)
+                now_is.nil? ? { start() .>toString } ! { now_is }
+            }
+            set := { value | host.enter(name, value) }
+            clear := { | host.enter(name, Nil) }
+            inputs.set!(name.clone, SCOPE)
+            SCOPE
+        }
+
+        # Makes a record from what's in the inputs that are named like its
+        # fields, and gives it to the block. Returns what's wrong, or Nil.
+        typed := { kind, block |
+            made := []
+            wrong := attempt_read(kind, made)
+            if(wrong.nil?) { block(made.at(0)); Nil } else { wrong }
+        }
+
+        # What's wrong with the fields of a form for an action, which is
+        # something entered too. It's empty until then, and after clear.
+        wrong_with := { kind | input(kind._CLASS, '') }
+
+        # For live.madi
+        _meaning := @meaning
+
+        # The browser enters the time zone when the page opens
+        today := { |
+            zone := host.entered('zone')
+            make_date((host.now + (zone.nil? ? 0 ! { zone.toInteger })).floor // 86400)
+        }
+        date := { text | read_date(text) }
+        month_name := { month | name_of(month) ++ ' ' ++ year_of(month).toString }
+        money := { cents | show_money(cents) }
+        cents := { text | read_money(text) }
+        SCOPE
+    }
+    programWords()
+}

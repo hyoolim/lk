@@ -29,7 +29,7 @@ struct lk_vm {
     } *rescue;
     struct lk_task *task;      // What's running, or NULL if nothing had to wait yet
     struct lk_task *wait_on;   // Set by a function in C that has to wait
-    lk_scope_t *go_on;         // Set by a function in C for code in Link that takes over from it
+    lk_scope_t *go_on;         // Set by a function in C for code in Madi that takes over from it
     lk_list_t *type_calls;     // What types like list_of(Integer) gave for the function that's being made, or NULL
     struct lk_task *eval_wait; // For the next loop in C to wait for first
     vec_t tasks, ready;        // Everything that isn't done, and what can go on

@@ -1,6 +1,6 @@
 # Trying at random
 
-`lk try` looks for what breaks a program. It clicks at random, answers requests in any order, lets time pass and makes up values, until one of your [rules](record-and-replay.md#rules-that-always-hold) doesn't hold. Then it leaves out whatever isn't needed, and shows the fewest steps that still do it.
+`madi try` looks for what breaks a program. It clicks at random, answers requests in any order, lets time pass and makes up values, until one of your [rules](record-and-replay.md#rules-that-always-hold) doesn't hold. Then it leaves out whatever isn't needed, and shows the fewest steps that still do it.
 
 - [Programs](#programs)
 - [What it tries](#what-it-tries)
@@ -12,9 +12,9 @@
 
 ## Programs
 
-This is `cart.lk`, a [recorded program](record-and-replay.md) with a rule:
+This is `cart.madi`, a [recorded program](record-and-replay.md) with a rule:
 
-```link cart.lk
+```madi cart.madi
 Price := type { cents : Integer }
 total := 0
 bought := 0
@@ -31,22 +31,22 @@ on('buy') {
 always('total is what was bought') { total == bought }
 ```
 
-Buying one thing after another works. `lk try` finds what doesn't:
+Buying one thing after another works. `madi try` finds what doesn't:
 
 ```console
-$ lk try cart.lk
+$ madi try cart.madi
 Broken rule: total is what was bought
     click buy
     click buy
     reply 1 to GET https://shop.example.com/tea: 200 '{"cents":1}'
     reply 2 to GET https://shop.example.com/tea: 200 '{"cents":0}'
-  lk replay cart.gibo
+  madi replay cart.gibo
 
 ```
 
 The second click came while the first one still waited, so both added to the same old total.
 
-`cart.gibo` is a recording like any other. `lk replay cart.gibo` does the same every time, and `lk replay --rules stop cart.gibo cart.lk` says whether your fix works, so it can stay as a test. You can also [open it as a past](record-and-replay.md#a-past-as-a-value) and look around.
+`cart.gibo` is a recording like any other. `madi replay cart.gibo` does the same every time, and `madi replay --rules stop cart.gibo cart.madi` says whether your fix works, so it can stay as a test. You can also [open it as a past](record-and-replay.md#a-past-as-a-value) and look around.
 
 An error that nothing rescues counts too, also in a program without rules, since it would end the program.
 
@@ -67,7 +67,7 @@ It also only makes values that fit the [conditions](types.md#any-condition-with-
 
 ## Replies
 
-Nothing is sent, and the program may ask any site. `lk try` doesn't need `--web` or the value of a secret.
+Nothing is sent, and the program may ask any site. `madi try` doesn't need `--web` or the value of a secret.
 
 It makes up the replies. To say what's in one, give the request the type of its JSON:
 
@@ -78,7 +78,7 @@ fetch(Request { url = 'https://api.example.com/rates', expects = Rates })
 Or name some recordings after the program. Their replies are used for the same requests, and their texts for clicks:
 
 ```sh
-lk try shop.lk monday.gibo tuesday.gibo
+madi try shop.madi monday.gibo tuesday.gibo
 ```
 
 Without either, a reply has any text, and a program that reads it as JSON breaks right away. One in three requests fails or gets a status of 500, whatever the type says.
@@ -87,14 +87,14 @@ Without either, a reply has any text, and a program that reads it as JSON breaks
 
 A rule with arguments is about any values of those types, and not about what the program has at the moment:
 
-```link biggest.lk
+```madi biggest.madi
 biggest := { list | list.reduce(0) { a, b | a > b ? a ! b } }
 
 always('biggest is in the list') { list : list_of(Integer) | list.size == 0 || list.has?(biggest(list)) }
 ```
 
 ```console
-$ lk try biggest.lk
+$ madi try biggest.madi
 Broken rule: biggest is in the list
     list = [-1]
 
@@ -103,16 +103,16 @@ Broken rule: biggest is in the list
 - Every argument needs a type.
 - `never` works too, and `eventually` doesn't.
 - The program starts again for each try, so nothing is left from the one before.
-- `lk record` and `lk replay` don't check these.
+- `madi record` and `madi replay` don't check these.
 - If a rule isn't about some values, give `True` for those: `n == 0 || 10 / n < 11`.
 
-`lk try` takes such a file also if it has no `on` at all. It runs like a [recorded program](record-and-replay.md#words-in-a-recorded-program), so it can't `include` others.
+`madi try` takes such a file also if it has no `on` at all. It runs like a [recorded program](record-and-replay.md#words-in-a-recorded-program), so it can't `include` others.
 
 ## In any other code
 
 `Try.always` and `Try.never` do the same anywhere, such as in a test. They raise an error that has the simplest values:
 
-```link
+```madi
 Try.always('reversing twice changes nothing') { list : list_of(Integer) | list.reverse.reverse == list }
 Try.always('small') { n : Integer | n < 50 }        # Error: small: broken with n = 50
 Try.never('two of the same') { list : list_of(Integer) | list.unique.size < list.size }  # Error: two of the same: broken with list = [0, 0]
@@ -125,16 +125,16 @@ Variables that the block changes stay changed for the next try.
 ## The command
 
 ```sh
-lk try shop.lk                          # other tries each time
-lk try --seed 5 --count 2000 shop.lk    # the same 2000 each time
-lk try shop.gibo                        # the program that's in a recording
+madi try shop.madi                          # other tries each time
+madi try --seed 5 --count 2000 shop.madi    # the same 2000 each time
+madi try shop.gibo                          # the program that's in a recording
 ```
 
 | | |
 | --- | --- |
 | `--seed number` | Where the random numbers start. The last line of every run has it, and the same one finds the same again |
 | `--count number` | How many sessions to try, and how many values for each rule about values. Without it, that's up to 300, and fewer if they take long |
-| `--rules refuse` | A click or an action that breaks a rule is [undone](record-and-replay.md#what-a-broken-rule-does), like in `lk record`. So this only finds what gets past that, such as a reply or a timer |
+| `--rules refuse` | A click or an action that breaks a rule is [undone](record-and-replay.md#what-a-broken-rule-does), like in `madi record`. So this only finds what gets past that, such as a reply or a timer |
 
 It ends with exit status 1 if it finds something, and 0 if it doesn't. Each recording is saved next to the program, unless the same one is there already.
 
@@ -148,5 +148,5 @@ It also says:
 - **Nothing broke doesn't mean that nothing can.** It's a few hundred tries.
 - A step that needs many others in the right order is rarely found. Use `--count`.
 - It stops looking behind an error in a timer, since that happens again each time.
-- Languages for the [playground](playground.md) can't be tried yet, only programs with the words of `lk record`.
+- Languages for the [playground](playground.md) can't be tried yet, only programs with the words of `madi record`.
 - Values can't be made for a `Function` or for a type that isn't made with `type`, `one_of`, `list_of`, `map_of`, `from` or `where`.

@@ -77,7 +77,7 @@ lk_str_t *lk_char_to_str(lk_obj_t *self) {
     return str;
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_char_lib_init(lk_vm_t *vm) {
     lk_obj_t *ch = vm->t_char, *num = vm->t_num;
     lk_global_set("Character", ch);

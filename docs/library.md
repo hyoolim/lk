@@ -1,6 +1,6 @@
 # Standard library
 
-The library is partly built into the interpreter and partly written in Link, in [`stdlib/Init.lk`](../stdlib/Init.lk).
+The library is partly built into the interpreter and partly written in Madi, in [`stdlib/Init.madi`](../stdlib/Init.madi).
 
 **Values:** [Object](#object) · [Boolean and Nil](#boolean-and-nil) · [Number](#number) · [Character](#character) · [String](#string) · [CharacterSet](#characterset) · [Function](#function) · [Error](#error)
 
@@ -10,7 +10,7 @@ The library is partly built into the interpreter and partly written in Link, in 
 
 **Outside:** [Printing and reading](#printing-and-reading) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
-`Record`, `one_of`, `list_of`, `map_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Link` and `Core` in [Scopes](scopes.md).
+`Record`, `one_of`, `list_of`, `map_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
 In the tables, `[ ]` around an argument means it can be left out. Many methods come in pairs: `sort` returns a new list and `sort!` changes the list itself.
 
@@ -51,7 +51,7 @@ Everything has these.
 
 A `Number` is either an `Integer`, which is exact up to 64 bits, or a `Float`. Mixing the two gives a `Float`.
 
-```link
+```madi
 7 / 2                   # => 3.5
 7 // 2                  # => 3
 7 % 2                   # => 1
@@ -85,7 +85,7 @@ A `Number` is either an `Integer`, which is exact up to 64 bits, or a `Float`. M
 
 An `Integer` that doesn't fit in 64 bits is an error, and so is dividing by zero. `Float.infinity` is the largest number there is. Positions and counts have to be `Integer`s, so use `//` to work them out.
 
-```link
+```madi
 2 ** 10                 # => 1024
 9.sqrt                  # => 3.0
 (-1).sqrt               # Error: There is no square root of -1
@@ -98,7 +98,7 @@ The last digit of `sin`, `log` and similar functions can differ between computer
 
 One character, written as `0ca`. It's made of one byte, see [Known limits](limits.md#text).
 
-```link
+```madi
 0ca < 0cb               # => True
 0cc - 0ca               # => 2
 (0ca + 2).toString      # => 'c'
@@ -111,7 +111,7 @@ One character, written as `0ca`. It's made of one byte, see [Known limits](limit
 
 A string is a [Sequence](#sequence) of characters, and can change.
 
-```link
+```madi
 'hello'.uc                          # => 'HELLO'
 'hello'.replace('l', 'L')           # => 'heLLo'
 'a,b,c' % ','                       # => ['a', 'b', 'c']
@@ -157,7 +157,7 @@ A string is a [Sequence](#sequence) of characters, and can change.
 
 Made from a string, where `-` is for a range:
 
-```link
+```madi
 digits := '0-9'.toCharacterSet
 digits.has?(0c5)                    # => True
 digits.has?('123')                  # => True
@@ -182,11 +182,11 @@ To use these, get the function with `@` first, as in `@hello.signature`, since i
 | `last_argument` | The one that collects the rest, or `Nil` |
 | `functions` | Its cases, if it has more than one |
 
-`LinkFunction`, `CFunction` and `GenericFunction` are functions written in Link, functions written in C, and functions with many cases.
+`MadiFunction`, `CFunction` and `GenericFunction` are functions written in Madi, functions written in C, and functions with many cases.
 
 ## Error
 
-```link
+```madi
 e := Error.new('no tea left')
 e.message                           # => 'no tea left'
 raise(e)                            # Error: no tea left
@@ -198,7 +198,7 @@ raise(e)                            # Error: no tea left
 
 For everything with an `each`: strings, lists, ranges, and your own types with `.also(Enumerable)`.
 
-```link
+```madi
 [4, 8, 2].keep { v | v > 3 }                    # => [4, 8]
 [4, 8, 2].reduce { a, v | a + v }               # => 14
 [4, 8, 2].sum                                   # => 14
@@ -253,7 +253,7 @@ What `String`, `List` and `Vector` have in common, on top of `Enumerable` and `C
 
 ## List
 
-```link
+```madi
 list := [1, 2, 3]
 list(0)                             # => 1
 list.at(-1)                         # => 3
@@ -281,7 +281,7 @@ list                                # => [2, 9, 3, 4, 6]
 
 Values under keys. A key is a string, a number, a character, `True`, `False`, or a list of those. The keys stay in the order in which they were added.
 
-```link
+```madi
 ages := Map.new
 ages.set!('Ann', 31)
 ages('Bo') = 25
@@ -323,7 +323,7 @@ The map keeps its own copy of a key, so changing a string or list afterwards doe
 
 Values that are only in it once. It takes the same ones as the keys of a [Map](#map), and keeps their order.
 
-```link
+```madi
 cells := Set.new([[0, 1], [1, 1]])
 cells.has?([1, 1])                  # => True
 cells.add!([1, 1]).size             # => 2
@@ -345,7 +345,7 @@ Set.new([1, 2]) == Set.new([2, 1])  # => True
 
 `from.to(until)`, with both ends included. It's `Enumerable`, and works with anything that has `<=>` and `succ`:
 
-```link
+```madi
 1.to(4).toList                      # => [1, 2, 3, 4]
 3.to(1).toList                      # => []
 1.to(3).map { i | i * 10 }          # => [10, 20, 30]
@@ -360,7 +360,7 @@ The step is only for numbers. The other end is included if a step lands on it. T
 
 Needs `<=>`, and gives `==`, `<`, `>`, `<=`, `>=` and `between?(min, max)`.
 
-```link
+```madi
 'cat'.between?('ant', 'dog')        # => True
 ```
 
@@ -368,7 +368,7 @@ Needs `<=>`, and gives `==`, `<`, `>`, `<=`, `>=` and `between?(min, max)`.
 
 `JSON.read` returns what's in a text, and `JSON.write` makes a text:
 
-```link
+```madi
 tea := JSON.read('{"name": "Tea", "prices": [4, 5.5]}')
 tea.at('name')                      # => 'Tea'
 tea.at('prices').at(1)              # => 5.5
@@ -376,7 +376,7 @@ JSON.write(tea)                     # => '{"name":"Tea","prices":[4,5.5]}'
 JSON.read('[1, 2')                  # Error: Cannot read JSON at line 1, column 6: it ends too early
 ```
 
-| JSON | Link |
+| JSON | Madi |
 | --- | --- |
 | `{"a": 1}` | A [Map](#map) |
 | `[1, 2]` | A [List](#list) |
@@ -389,7 +389,7 @@ JSON.read('[1, 2')                  # Error: Cannot read JSON at line 1, column 
 
 With a [type](types.md#records), everything is checked, and the result is a record. For lists and maps there's [`list_of` and `map_of`](types.md#lists-and-maps):
 
-```link
+```madi
 Item := type { name : String, price : Float, note : String? }
 Items := list_of(Item)
 Order := type { id : Integer, items : Items }
@@ -412,7 +412,7 @@ JSON.read('{"id": 7, "items": [{"name": "Tea"}]}', Order)                   # Er
 
 A type with `from_json` gets the plain value and returns what it means. `to_json` does the opposite. This is also the way to read names that can't be fields, such as `_id`:
 
-```link
+```madi
 Money := type { cents : Integer }
 Money.extend {
     .from_json := { text : String | Money { cents = (Number.read(text) * 100).round } }
@@ -436,7 +436,7 @@ JSON.write([Money { cents = 200 }])                 # => '["2.00"]'
 
 A day without a time. It's a [record](types.md#records), so it can be the type of a field, and [JSON](#json) reads and writes it as text.
 
-```link
+```madi
 due := Date.new(2026, 12, 31)
 (due + 1).toString                  # => '2027-01-01'
 due - Date.read('2026-12-25')       # => 6
@@ -469,7 +469,7 @@ A length of time. Any number makes one:
 | `1.5.h` | Hours |
 | `2.d` | Days of 24 hours |
 
-```link
+```madi
 (1.min + 30.s).toString             # => '90s'
 60.s == 1.min                       # => True
 2.h / 30.min                        # => 4.0
@@ -485,7 +485,7 @@ A length of time. Any number makes one:
 
 A moment. Neither `Time` nor `Date` looks at a clock, so a replay gets the same ones. In a [recorded program](record-and-replay.md#words-in-a-recorded-program), use `Time.at(now)`, and `Time.at(now).date` for today. In others, the clock is in [VirtualMachine](#virtualmachine).
 
-```link
+```madi
 start := Time.at(1798513656)
 start.toString                      # => '2026-12-29 03:07:36'
 start.date.weekday_name             # => 'Tuesday'
@@ -493,7 +493,7 @@ start.date.weekday_name             # => 'Tuesday'
 Time.at(1798513656, 32400).hour     # => 12
 ```
 
-The first argument is in seconds since the start of 1970. The second one is how many seconds the clocks there are ahead of UTC, and 0 if it's left out. Link doesn't know time zones or when summer time starts.
+The first argument is in seconds since the start of 1970. The second one is how many seconds the clocks there are ahead of UTC, and 0 if it's left out. Madi doesn't know time zones or when summer time starts.
 
 It has `date`, `hour`, `minute`, `second`, `clock`, `seconds` and `offset`. `+` and `-` move it by seconds or a [length of time](#duration), and a time minus a time is the seconds between them.
 
@@ -510,8 +510,8 @@ It has `date`, `hour`, `minute`, `second`, `clock`, `seconds` and `offset`. `+` 
 
 ## File
 
-```link
-file := File.new('/tmp/link-docs.txt')
+```madi
+file := File.new('/tmp/madi-docs.txt')
 file.open('w')
 file.writeLine('one')
 file.writeLine('two ', 2)
@@ -522,7 +522,7 @@ file.readUntil(0c\n)                # => "one\n"
 file.readAll                        # => "one\ntwo 2\n"
 file.close!
 file.size                           # => 10
-file.name                           # => 'link-docs.txt'
+file.name                           # => 'madi-docs.txt'
 file.delete!
 file.exists?                        # => False
 ```
@@ -559,7 +559,7 @@ A folder that doesn't exist looks empty. One that can't be opened, such as a fil
 
 Runs a shell command and writes to it or reads from it:
 
-```link
+```madi
 pipe := Pipe.new('echo hello')
 pipe.open('r')
 pipe.readUntil(0c\n)                # => "hello\n"
@@ -585,7 +585,7 @@ It has `open('r')` or `open('w')`, `read`, `readUntil`, `readAll`, `write`, `flu
 
 Two names have spaces, so they need `_retrieve`:
 
-```link
+```madi
 clock := VirtualMachine._retrieve('seconds since epoch')
 clock() > 1_700_000_000             # => True
 ```
@@ -596,14 +596,14 @@ The other is `'seconds west of utc'`. In spite of the name, it's how far local t
 
 `random(limit)` is a whole number from 0 up to, but not including, the limit, as in a [recorded program](record-and-replay.md#words-in-a-recorded-program). There's also `now`, which is the time in seconds, and `sleep(time)`, which takes a [length of time](#duration) or a number of seconds.
 
-```link
+```madi
 random(6) < 6                       # => True
 Time.at(now).date.year > 2020       # => True
 ```
 
 For numbers that can come again, use a generator. The same seed always gives the same numbers:
 
-```link
+```madi
 one := RandomNumberGenerator.new(7)
 two := RandomNumberGenerator.new(7)
 one.nextInteger == two.nextInteger  # => True
@@ -635,7 +635,7 @@ Web.fetch(Web.Request {
 | `method` | `'GET'` unless you say otherwise. Also `POST`, `PUT`, `PATCH`, `DELETE` and `HEAD` |
 | `headers` | A list of lists with a name and a value |
 | `body` | A string |
-| `expects`, `secrets_for` | The type of the JSON in the reply, for [secrets in it](record-and-replay.md#secrets-in-a-reply) and for [`lk try`](try.md#replies). `Web.fetch` can't hide those, but the `fetch` of `Web.access` can |
+| `expects`, `secrets_for` | The type of the JSON in the reply, for [secrets in it](record-and-replay.md#secrets-in-a-reply) and for [`madi try`](try.md#replies). `Web.fetch` can't hide those, but the `fetch` of `Web.access` can |
 
 | `Reply` has | |
 | --- | --- |
@@ -647,13 +647,13 @@ Web.fetch(Web.Request {
 
 `Web.encode(text)` writes text the way it has to be in an address.
 
-This uses [libcurl](https://curl.se/libcurl/). If its development files weren't there when Link was built, `Web.fetch` raises an error that says so.
+This uses [libcurl](https://curl.se/libcurl/). If its development files weren't there when Madi was built, `Web.fetch` raises an error that says so.
 
 ## Secret
 
 Stands for a password or token. It only has a name, and whoever sends it off knows the value. So printing it, saving it or putting it into text can't give the value away:
 
-```link
+```madi
 key := Secret { name = 'SHOP_KEY' }
 'Bearer ' ++ key                    # => 'Bearer {secret:SHOP_KEY}'
 
@@ -691,7 +691,7 @@ TCP only. [`extra/socket`](../extra/socket) has a client and a server that work 
 
 ## DynamicLibrary
 
-`DynamicLibrary.new(path, function)` loads an extension in C and calls that function in it, or raises an error if it can't. See [Extending Link](extending.md). `DynamicLibrary.paths` lists the library folders.
+`DynamicLibrary.new(path, function)` loads an extension in C and calls that function in it, or raises an error if it can't. See [Extending Madi](extending.md). `DynamicLibrary.paths` lists the library folders.
 
 ## GarbageCollector
 
@@ -703,7 +703,7 @@ To see whether a program keeps more and more, use `collect!`, which cleans up ri
 
 | Name | What it is |
 | --- | --- |
-| `Replay` | Runs and records programs, see [Record and replay](record-and-replay.md#from-link) |
+| `Replay` | Runs and records programs, see [Record and replay](record-and-replay.md#from-madi) |
 | `Try` | Looks for values that break a function, see [Trying at random](try.md#in-any-other-code) |
 | `Language` | Makes small languages that check themselves, see [Small languages](languages.md) |
 | `HTML` | Makes pages, and checks them against the HTML standard, see [HTML](html.md) |
@@ -712,4 +712,4 @@ To see whether a program keeps more and more, use `collect!`, which cleans up ri
 | `DocsBuilder` | `DocsBuilder.new(folder).build` writes a page for each built-in type with its methods and what they take |
 | `MySQL` | A module for MySQL in `stdlib/MySQL`. It has to be built first, and hasn't been checked for these docs |
 
-`lk builddocs.lk folder` runs `DocsBuilder` from the repository.
+`madi builddocs.madi folder` runs `DocsBuilder` from the repository.

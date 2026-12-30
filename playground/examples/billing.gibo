@@ -1,5 +1,5 @@
 gibo 6
-program billing.lk
+program billing.madi
 seed 1
 code
     # What a month costs, and the rules

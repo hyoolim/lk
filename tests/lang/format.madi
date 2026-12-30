@@ -1,0 +1,66 @@
+include('tester.madi')
+Tester.new('Format').do {
+    formatted := { code | Format.code(code) }
+    line := { code | formatted(code).trimRight }
+    error := { code | rescue { e | "{e.line}: {e.message}" }; Format.code(code) }
+
+    .test('signs', line('x:=1+2 *3'), 'x := 1 + 2 * 3')
+    .test('a sign that a program made up', line('a<+>b  <+>   c'), 'a <+> b <+> c')
+    .test('in front of a value', line('x = - 5 + - - a ++ $ b'), 'x = -5 + - -a ++ $b')
+    .test('! in front', line('! a.b ? ! c ! ! d'), '!a.b ? !c ! !d')
+    .test('all of a list', line('f( * rest,1 )'), 'f(*rest, 1)')
+    .test('dots', line('a . b @ c .> d @> e'), 'a.b@c .>d @>e')
+    .test('without calling it', line('f( @g,! @h )'), 'f(@g, ! @h)')
+    .test('calls', line('f (1 ,2) . g ( ) (3)'), 'f(1, 2).g()(3)')
+    .test('if', line('if (a){b}else if (c){d}'), 'if(a) { b } else if(c) { d }')
+    .test('while', line('while (a) {b}'), 'while(a) { b }')
+    .test('functions', line('{|1}; {x,y|x}; {x ---y}; { }; {|}'), '{ | 1 }; { x, y | x }; { x --- y }; { }; { | }')
+    .test('calling one', line('{ x|x } (4)'), '{ x | x }(4)')
+    .test('types', line('{n:Number->Number?|n}'), '{ n : Number -> Number? | n }')
+    .test('lists', line('[ [ ],[ 1,2 ];3 ]'), '[[], [1, 2]; 3]')
+    .test('a list as an argument', line('{[a,b...]|a}'), '{ [a, b...] | a }')
+    .test('after a block', line('a.map { v | v }.b.c{1}.d'), 'a.map { v | v } .b.c { 1 } .d')
+    .test('names in quotes', line(".'+':=\{o|1}"), ".'+' := \{ o | 1 }")
+    .test('texts', line("'a  b' ++\"c  d\""), "'a  b' ++ \"c  d\"")
+    .test('values in texts', line('"a  { x+1 }  b{ {1} (2)}{"{ y }"++z}"'), '"a  {x + 1}  b{{ 1 }(2)}{"{y}" ++ z}"')
+    .test('characters', line('0c  +0c(+ 0c{'), '0c  + 0c( + 0c{')
+    .test('a name with a `', line('`foo , `bar;`baz.b'), '`foo , `bar; `baz.b')
+    .test('numbers', line('1 .b+1.5e-7+0xff .c'), '1.b + 1.5e-7 + 0xff.c')
+    .test('comments in a line', line('a #*  b *#+c   #d'), 'a #*  b *# + c #d')
+
+    # Where lines start
+    .test('blocks', formatted("a \{ x |\nb \{\n  c\n    }\n}"), "a \{ x |\n    b \{\n        c\n    }\n}\n")
+    .test('two brackets in one line', formatted("f([\n1,\n2\n])"), "f([\n    1,\n    2\n])\n")
+    .test('two brackets in two lines', formatted("f(\n[\n1\n]\n)"), "f(\n    [\n        1\n    ]\n)\n")
+    .test('else', formatted("if (a) \{\nb\n} else \{\nc\n}"), "if(a) \{\n    b\n} else \{\n    c\n}\n")
+    .test('---', formatted("a := \{\nx : Number\n---\nx\n}"), "a := \{\n    x : Number\n    ---\n    x\n}\n")
+    .test('code that goes on', formatted("a = b &&\nc &&\nd\ne"), "a = b &&\n    c &&\n    d\ne\n")
+    .test('with a comment', formatted("a = b &&\n# x\nc\n# y\nd"), "a = b &&\n    # x\n    c\n# y\nd\n")
+    .test('in brackets', formatted("f(a &&\nb,\nc +\nd)"), "f(a &&\n    b,\n    c +\n        d)\n")
+    .test('with a block', formatted("x = a ? \{ 1 } !\n\{\n2\n}\ny"), "x = a ? \{ 1 } !\n    \{\n        2\n    }\ny\n")
+    .test('a minus on a new line', formatted("a\n- b"), "a\n-b\n")
+    .test('a text with many lines', formatted("\{\na = 'b\n  c'\nd\n}"), "\{\n    a = 'b\n  c'\n    d\n}\n")
+    .test('a value with many lines', formatted("a = \"b\{[\n1\n]}  c\n  d\""), "a = \"b\{[\n    1\n]}  c\n  d\"\n")
+
+    # Empty lines
+    .test('at most one', formatted("\n\na\n\n\n\nb\n\n"), "a\n\nb\n")
+    .test('in a block', formatted("a \{ x |\n\nb\n\n}"), "a \{ x |\n    b\n}\n")
+    .test('before a comment', formatted("a \{\n\n# b\nc }"), "a \{\n\n    # b\n    c }\n")
+    .test('nothing', [formatted(''), formatted("  \n\n")], ['', ''])
+    .test('other line ends', formatted("a \r\n\r\nb\rc"), "a\n\nb\nc\n")
+
+    # Comments
+    .test('only a comment', formatted('# a  '), "# a\n")
+    .test('comments next to each other', formatted("a # 1\nabc    # 2\n\nabcdef # 3"), "a   # 1\nabc # 2\n\nabcdef # 3\n")
+    .test('a long comment', formatted("\{\na\n#* b\n     c\n\n   d *#\n}"), "\{\n    a\n    #* b\n         c\n\n       d *#\n}\n")
+    .test('? after a type', formatted('f:={a:list_of(Integer) ? ,b -> map_of(Integer)? |1}\nx : b(1) ? =Nil'), "f := \{ a : list_of(Integer)?, b -> map_of(Integer)? | 1 }\nx : b(1)? = Nil\n")
+    .test('? for a choice', formatted('x : T = f(1)?2 ! 3'), "x : T = f(1) ? 2 ! 3\n")
+    .test('a line for the shell', formatted("#!/usr/bin/env  madi '\na"), "#!/usr/bin/env  madi '\na\n")
+    .test('a long comment at the start', formatted("\n#* a\nb *#\nc"), "\n#* a\nb *#\nc\n")
+    .test('a long comment after a space', formatted(" #* a *# b"), "\n#* a *# b\n")
+
+    # Code that can't be read
+    .test('too many', error("a\n}"), "2: There's a } too many")
+    .test('not closed', error("a\nb(\nc"), '2: Cannot find ) to close group')
+    .finish
+}

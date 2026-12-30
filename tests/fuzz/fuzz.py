@@ -1,10 +1,10 @@
-"""Looks for ways to crash Link, which the other tests don't since they check what works.
+"""Looks for ways to crash Madi, which the other tests don't since they check what works.
 
     calls: calls the methods written in C with odd arguments
     code:  parses pieces of the tests and the standard library with random changes
 
 An error is fine, but not a crash, a report from the sanitizer or something that never ends.
-Usage: fuzz.py path/to/lk path/to/stdlib [seed] [rounds]. The same seed does the same as long as the code is the same.
+Usage: fuzz.py path/to/madi path/to/stdlib [seed] [rounds]. The same seed does the same as long as the code is the same.
 """
 import glob
 import itertools
@@ -16,7 +16,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-lk, lib = (os.path.abspath(path) for path in sys.argv[1:3])
+madi, lib = (os.path.abspath(path) for path in sys.argv[1:3])
 seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
 rounds = int(sys.argv[4]) if len(sys.argv) > 4 else 20
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -26,7 +26,7 @@ workers = os.cpu_count() or 1
 RECEIVERS = {
     "ch": ["0ca"],
     "charset": ["'a-z'.toCharacterSet", "CharacterSet.new"],
-    "code": ["Link._read('{ x | x > 1 }').at(0).at(0)", "Link.Code"],
+    "code": ["Madi._read('{ x | x > 1 }').at(0).at(0)", "Madi.Code"],
     "cptr": ["CPointer.new"],
     "dir": ["Directory.new('/')", "Directory"],
     "env": ["Environment"],
@@ -36,7 +36,7 @@ RECEIVERS = {
     "gfunc": ["({ x | x } + { x, y | y })", "GenericFunction.new"],
     "gl": ["'abc'", "[1, 2]", "Vector.new.insert!(0, 3).insert!(1, -5)"],
     "json": ["JSON"],
-    "link": ["Link"],
+    "link": ["Madi"],
     "list": ["[1, 2, 3]", "[]"],
     "map": ["Map.new", "Map.new([[1, 2]])"],
     "mirror": ["Mirror.of(SCOPE)", "Mirror"],
@@ -78,7 +78,7 @@ def run(directory, name, program):
 
     try:
         done = subprocess.run(
-            [lk, "-l", lib, path], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, cwd=directory, env=env
+            [madi, "-l", lib, path], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, cwd=directory, env=env
         )
         status, err = done.returncode, done.stderr
     except subprocess.TimeoutExpired as late:
@@ -189,8 +189,8 @@ def write_parses(steps):
     f.open('r')
     code := f.readAll
     f.close!
-    Link._read(code)
-    Link.parse(code)
+    Madi._read(code)
+    Madi.parse(code)
 }}
 names := [{names}]
 names.size.times {{ i | STDERR.write('@@' ++ i.toString ++ Newline); parse(names.at(i)) }}
@@ -203,7 +203,7 @@ def main():
     jobs = [(calls[i : i + 60], write_calls) for i in range(0, len(calls), 60)]
     sources = []
 
-    for path in sorted(glob.glob(root + "/tests/lang/*.lk")) + [root + "/stdlib/Init.lk"]:
+    for path in sorted(glob.glob(root + "/tests/lang/*.madi")) + [root + "/stdlib/Init.madi"]:
         with open(path, "rb") as file:
             sources.append(file.read())
 
@@ -218,7 +218,7 @@ def main():
             jobs.append((steps, write_parses))
 
         with ThreadPoolExecutor(workers) as pool:
-            results = pool.map(lambda job: find_crashes(directory, f"{job[0]}.lk", *job[1]), enumerate(jobs))
+            results = pool.map(lambda job: find_crashes(directory, f"{job[0]}.madi", *job[1]), enumerate(jobs))
             crashes = [crash for result in results for crash in result]
 
     print(f"Fuzz: {len(calls)} calls and {rounds * 500} pieces of code with seed {seed}, {len(crashes)} crashed")

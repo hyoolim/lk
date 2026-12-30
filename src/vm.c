@@ -612,7 +612,7 @@ lk_scope_t *lk_vm_eval_file_in(lk_vm_t *self, const char *file, lk_scope_t *worl
     return eval_file(self, file, NULL, world);
 }
 
-// For Init.lk
+// For Init.madi
 void lk_vm_eval_basics(lk_vm_t *self, const char *file) {
     self->is_loading = true;
     lk_vm_eval_file(self, file, "");
@@ -711,7 +711,7 @@ static void call_cfunc(lk_vm_t *vm, lk_scope_t *self, lk_cfunc_t *cf, lk_scope_t
 }
 
 // Starts a call, whose arguments are on the stack of args. Returns the scope that goes on: the new one for code in
-// Link, and the one that made the call for a function in C, which is done by then
+// Madi, and the one that made the call for a function in C, which is done by then
 static inline lk_scope_t *call_func(lk_vm_t *vm, lk_scope_t *self, lk_func_t *func, lk_scope_t *args) {
     args->argc = VEC_ISINIT(&args->stack) ? VEC_COUNT(&args->stack) : 0;
 
@@ -911,7 +911,7 @@ static bool gets_name(lk_instr_t *instr, lk_str_t *name) {
 }
 
 // If the argument at that place has to be there before the call. Any case with a type there needs it to pick one, and C
-// needs it unless it only keeps it. Without a type, a function in Link gets the call as it is
+// needs it unless it only keeps it. Without a type, a function in Madi gets the call as it is
 static bool is_needed(lk_func_t *func, lk_str_t *name, lk_obj_t *recv, lk_scope_t *args, int at) {
     lk_vm_t *vm = LK_VM(args);
     int argc = VEC_COUNT(&args->stack);

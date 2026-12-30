@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Expense tracker in Link</title>
-<meta name="claude:search" content="A personal expense tracker and monthly budget app. Add, edit, search and delete expenses, and see totals by month and by category. It is written in the Link programming language: a panel shows its code, which can be edited while it runs, and everything entered is done again with the new code. Yellow price tag header with large condensed figures.">
+<title>Expense tracker in Madi</title>
+<meta name="claude:search" content="A personal expense tracker and monthly budget app. Add, edit, search and delete expenses, and see totals by month and by category. It is written in the Madi programming language: a panel shows its code, which can be edited while it runs, and everything entered is done again with the new code. Yellow price tag header with large condensed figures.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono&display=swap">
 <style>
-/* Made by playground/looks.lk */
+/* Made by playground/looks.madi */
 @@LOOKS@@
 /* What's around the app */
 :root{color-scheme:light dark;--field:light-dark(#f1f2f4,#222227)}
@@ -46,7 +46,7 @@ button{cursor:pointer}button:hover{filter:brightness(.92)}
 </div>
 <section id="panel" hidden aria-label="How it works">
 <nav role="tablist"><button type="button" role="tab" data-tab="code">Code</button><button type="button" role="tab" data-tab="steps">What you did</button><button type="button" role="tab" data-tab="data">Data</button><button type="button" id="close" aria-label="Close">Close</button></nav>
-<textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The app's code, in Link"></textarea>
+<textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The app's code, in Madi"></textarea>
 <ol id="steps" hidden></ol>
 <textarea id="data" hidden readonly spellcheck="false" aria-label="Everything that is saved"></textarea>
 <p id="msg" role="status"></p>
@@ -55,15 +55,16 @@ button{cursor:pointer}button:hover{filter:brightness(.92)}
 </section>
 <script type="text/plain" id="program">@@CODE@@</script>
 <script>{
-// Link keeps what the app knows and says what the page looks like. This
+// Madi keeps what the app knows and says what the page looks like. This
 // puts it on the screen, passes back what's typed and pressed, and saves
-// the recording. See live.lk and draw.lk. What the app looks like is in
-// looks.lk, which makes the stylesheet when this page is built.
+// the recording. See live.madi and draw.madi. What the app looks like is in
+// looks.madi, which makes the stylesheet when this page is built.
+// The key is from before the language was called Madi, so that nobody loses what they saved
 const $=id=>document.getElementById(id),KEY='link-expenses-1',now=()=>(Date.now()/1000).toFixed(3);
 @@WARNINGS@@
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
 const PROGRAM=new DOMParser().parseFromString($('program').textContent,'text/html').documentElement.textContent;
-const recording=(code,steps)=>`gibo 6\nprogram expenses.lk\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
+const recording=(code,steps)=>`gibo 6\nprogram expenses.madi\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
 const zone=()=>`zone=${-new Date().getTimezoneOffset()*60}`;
 
 // Example expenses for the last six months, as if someone had saved them
@@ -78,12 +79,12 @@ const example=()=>{
   steps.push(`do ${at} Save ${JSON.stringify({id:String(at),amount:price,day:day_text,what,category:kind})}`)});
  return recording(PROGRAM,[...steps,`enter ${now()} ${zone()}`])};
 
-// Link runs in a worker, so a slow step or an endless loop never blocks typing
-const runner=`const started=LinkVM({print:s=>out.push(s),printErr:s=>out.push('stopped\\t'+s)});let out=[],m;
-onmessage=async e=>{try{if(!m){m=await started;m.FS.writeFile('/playground/looks-made.lk',LOOKS);m._live_start()}out=[];m.FS.writeFile('/in',e.data);m._live_send();let saved;try{saved=m.FS.readFile('/saved',{encoding:'utf8'})}catch{}
+// Madi runs in a worker, so a slow step or an endless loop never blocks typing
+const runner=`const started=MadiVM({print:s=>out.push(s),printErr:s=>out.push('stopped\\t'+s)});let out=[],m;
+onmessage=async e=>{try{if(!m){m=await started;m.FS.writeFile('/playground/looks-made.madi',LOOKS);m._live_start()}out=[];m.FS.writeFile('/in',e.data);m._live_send();let saved;try{saved=m.FS.readFile('/saved',{encoding:'utf8'})}catch{}
 postMessage({out,saved})}catch(x){postMessage({out:['stopped\\t'+x],dead:true})}}`;
 let worker,url,queue=[],busy=null,saved='',shown=null,past=null,example_only=false,synced=0;
-const start=()=>{worker=new Worker(url);worker.onmessage=e=>answer(e.data);worker.onerror=e=>answer({out:['stopped\tLink stopped: '+e.message],dead:true})};
+const start=()=>{worker=new Worker(url);worker.onmessage=e=>answer(e.data);worker.onerror=e=>answer({out:['stopped\tMadi stopped: '+e.message],dead:true})};
 const next=()=>{if(busy||!queue.length||!worker)return;busy=queue.shift();
  busy.stop=setTimeout(()=>answer({out:['stopped\tThis ran for too long, so it was stopped'],dead:true}),busy.kind==='do'||busy.kind==='code'?10000:30000);
  worker.postMessage(busy.text)};
@@ -119,7 +120,7 @@ const change=(e,n)=>{if(typeof n==='string'){if(e.data!==n)e.data=n;return}
  children(e,n.children);
  if(n.tag==='select')v.value=n.children.map(o=>valuesOf(o)).find(o=>o.selected!=null)?.value??'';
  if(n.tag==='button'||n.tag==='option')e.value=v.value??'';
- // Leave a box alone while something newer typed in it is on its way to Link
+ // Leave a box alone while something newer typed in it is on its way to Madi
  else if(v.value!=null&&e.value!==v.value&&!queue.some(j=>j.name===v.enter+'='))e.value=v.value};
 const same=(e,n)=>typeof n==='string'?e.nodeType===3:e.nodeType===1&&e.localName===n.tag&&(e.dataset.key??'')===(n.values[0]==='key'?n.values[1]:'');
 const children=(e,list)=>{list.forEach((n,i)=>{let c=e.childNodes[i];
@@ -149,9 +150,9 @@ const look=async i=>{queue=queue.filter(j=>j.kind!=='look');const p=send('look',
 const toggle=open=>{$('panel').hidden=!open;$('look').setAttribute('aria-expanded',open);if(open){if(!$('msg').className)say('Change the code and the app follows, with everything you entered.');panel()}};
 $('look').onclick=()=>toggle($('panel').hidden);$('close').onclick=()=>{toggle(false);$('look').focus()};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;panel()});
-// What Link would say about the code before running it
+// What Madi would say about the code before running it
 let watch=()=>{},watched='';
-const look_over=()=>{const code=$('code').value;if(code!==watched)watch(!code||code.trimEnd()===PROGRAM.trimEnd()?null:code,'app.lk');watched=code};
+const look_over=()=>{const code=$('code').value;if(code!==watched)watch(!code||code.trimEnd()===PROGRAM.trimEnd()?null:code,'app.madi');watched=code};
 const go_to=line=>{const at=$('code').value.split('\n').slice(0,line-1).join('\n').length+(line>1);$('code').focus({preventScroll:true});$('code').setSelectionRange(at,at);$('code').scrollTop=line*21-100};
 const setCode=async code=>{const began=performance.now(),error=await send('code','',code);if(code!==$('code').value)return;
  if(error)say(error+'. The app still runs the code from before.',1);else{const n=steps().length-1;say(`Did all ${n} steps again with this code in ${Math.round(performance.now()-began)} ms`);changed()}};
@@ -162,7 +163,7 @@ $('original').onclick=()=>{$('code').value=PROGRAM;look_over();setCode(PROGRAM)}
 // code you get the new one, with everything you entered. If that fails the old one still works
 const EARLIER=[2574256178,1196250803,1009930977,2958823247,3470905292];
 const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
-// Gives how many lines of newer code there are, and those lines with the recording after them. Link
+// Gives how many lines of newer code there are, and those lines with the recording after them. Madi
 // needs the code that the steps were made with too, to know which formerly they still have to follow
 // Some only differ in how old recordings read them, so the same code in a new one stays
 const is_new=text=>text.startsWith('gibo 6\n')&&codeOf(text).trimEnd()===PROGRAM.trimEnd();
@@ -218,8 +219,8 @@ const awake=()=>{if(!document.hidden&&saved&&past==null&&!example_only){const s=
 document.addEventListener('visibilitychange',awake);
 
 let old=null;try{old=JSON.parse(localStorage.getItem(KEY))}catch{}
-fetch('link.js').then(r=>{if(!r.ok)throw Error('link.js is missing');return r.text()}).then(async js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));watch=watchCode(js,$('warnings'),go_to);start();
+fetch('madi.js').then(r=>{if(!r.ok)throw Error('madi.js is missing');return r.text()}).then(async js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));watch=watchCode(js,$('warnings'),go_to);start();
  synced=old?.synced??+now();has=old?.has||{};mine=old?.mine||[];
  if(old?.saved){if(BEFORE.test(old.saved))try{localStorage.setItem(KEY+'-before-actions',old.saved)}catch{}saved=old.saved;dirty=!!old.dirty;seen=old.seen||0;const e=await open(old.saved,false);if(e){toggle(true);say(e,1)}else awake()}else await open(example(),true);
- connect()}).catch(e=>{$('wait').textContent='Link could not start here: '+e.message});
+ connect()}).catch(e=>{$('wait').textContent='Madi could not start here: '+e.message});
 }</script></body></html>

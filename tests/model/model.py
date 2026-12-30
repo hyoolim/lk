@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Runs random programs, and compares what they print with a small model of Link that's written here.
+"""Runs random programs, and compares what they print with a small model of Madi that's written here.
 
 The model says what calls, blocks, variables, return, leave, loops, errors, methods and cases should do, without
-looking at how Link does it. So it still works when the main loop changes, or when it's written in another language.
+looking at how Madi does it. So it still works when the main loop changes, or when it's written in another language.
 
-Usage: model.py path/to/lk path/to/stdlib [seed] [count]
+Usage: model.py path/to/madi path/to/stdlib [seed] [count]
 """
 import os
 import random
@@ -15,7 +15,7 @@ import threading
 
 MAX_STEPS = 4000
 
-# How an error that Link itself raises is printed. The words in it may change
+# How an error that Madi itself raises is printed. The words in it may change
 OTHER = 'an error'
 
 
@@ -23,7 +23,7 @@ class TooLong(Exception):
     pass
 
 
-class LinkError(Exception):
+class MadiError(Exception):
     def __init__(self, message):
         self.message = message
 
@@ -168,7 +168,7 @@ class Machine:
         self.switches += 1
         if me.is_stuck:
             me.is_stuck = False
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
         if isinstance(self.stop, BaseException):
             raise self.stop
 
@@ -193,7 +193,7 @@ class Machine:
                 self.take_turn(call)
                 try:
                     end = 'done', self.call_word(function, args, name)
-                except LinkError as error:
+                except MadiError as error:
                     end = 'failed', error
                 self.settle(call, *end)
                 self.wake_next()
@@ -225,13 +225,13 @@ class Machine:
             return v
 
         if v is self.now:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
         if v.state == 'waits':
             self.now.on = v
             self.switch()
 
         if v.state == 'cancelled':
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
         if v.state == 'failed':
             if v in self.calls:
                 self.calls.remove(v)
@@ -283,7 +283,7 @@ class Machine:
         found = [c for c in function.cases if c.fits(args)]
 
         if not found:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
 
         # A value is closer than any argument, and then the last one wins
         best = found[0]
@@ -319,7 +319,7 @@ class Machine:
 
             if isinstance(given, list) and len(args) == 1 and args[0] is not None:
                 return given[args[0]] if args[0] < len(given) else None
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
 
         return self.call(function, args, name, this)
 
@@ -330,7 +330,7 @@ class Machine:
 
         try:
             return self.run_to_end(block, scope)
-        except LinkError:
+        except MadiError:
             self.cancel_started(scope)
             raise
         finally:
@@ -357,7 +357,7 @@ class Machine:
     def run_to_end(self, block, scope):
         try:
             return self.run_to_result(block, scope)
-        except LinkError as e:
+        except MadiError as e:
             error = e
             self.cancel_started(scope)
 
@@ -389,7 +389,7 @@ class Machine:
 
     def held_to(self, block, value):
         if not block.gives(value):
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
         return value
 
     def args(self, items, scope):
@@ -417,7 +417,7 @@ class Machine:
         found = s.find(name)
 
         if found is None:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
 
         return self.finished(found.names[name])
 
@@ -429,7 +429,7 @@ class Machine:
         value = self.do(e, s)
 
         if name in s.names:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
 
         s.names[name] = value
         return value
@@ -447,14 +447,14 @@ class Machine:
         value = self.number(before) + self.number(value)
 
         if self.switches != switches and self.value_of(found.names[name]) != before:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
 
         found.names[name] = value
         return value
 
     def number(self, v):
         if v is None:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
         return v
 
     def do_sum(self, s, sign, a, b):
@@ -556,7 +556,7 @@ class Machine:
 
         # A call can't end the function that started it
         if home not in self.now.scopes:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
 
         raise Return(home, value)
 
@@ -564,7 +564,7 @@ class Machine:
         raise Leave(s)
 
     def do_raise(self, s, e):
-        raise LinkError(self.do(e, s))
+        raise MadiError(self.do(e, s))
 
     def do_rescue(self, s, block):
         s.rescue = block
@@ -600,7 +600,7 @@ class Machine:
 
     def do_missing(self, s, e):
         self.do(e, s)
-        raise LinkError(OTHER)
+        raise MadiError(OTHER)
 
     def do_maker(self, s, name, start, step):
         inside = Scope(s, s.this, True)
@@ -608,7 +608,7 @@ class Machine:
         s.names[name] = Function(Block([], None, [], ('add', 'n', ('value', step))), inside)
 
 
-# The same as Link code
+# The same as Madi code
 class Writer:
     loose_dot = '.>'
 
@@ -1112,7 +1112,7 @@ def make(seed):
             top = Function(block, Scope(None, None, False), True)
             try:
                 machine.said.append('gave ' + text(machine.call(top, [], 'main')))
-            except LinkError as error:
+            except MadiError as error:
                 machine.said.append('stopped ' + error.message)
         except (TooLong, RecursionError):
             continue
@@ -1138,7 +1138,7 @@ run := { main |
 
 
 def main():
-    lk, lib = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+    madi, lib = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
     count = int(sys.argv[4]) if len(sys.argv) > 4 else 400
     sys.setrecursionlimit(10000)
@@ -1146,7 +1146,7 @@ def main():
     failed = 0
 
     with tempfile.TemporaryDirectory() as folder:
-        path = os.environ.get('MODEL_OUT') or os.path.join(folder, 'model.lk')
+        path = os.environ.get('MODEL_OUT') or os.path.join(folder, 'model.madi')
 
         # Many in one file, since most of the time goes into starting
         for first in range(0, count, 50):
@@ -1157,7 +1157,7 @@ def main():
                 for i, (code, _) in enumerate(some):
                     f.write(f"writeLine('program {first + i}')\nmain{i} := {code}\nrun(_retrieve('main{i}'))\n")
 
-            result = subprocess.run([lk, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+            result = subprocess.run([madi, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
             parts = result.stdout.decode('latin1').split('program ')[1:]
             printed = {int(p.split('\n')[0]): p.split('\n')[1:-1] for p in parts}
 

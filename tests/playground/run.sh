@@ -1,6 +1,6 @@
 #!/bin/sh
-# Tests the Link side of the playground. Usage: run.sh path/to/lk path/to/stdlib path/to/playground
-lk=$1
+# Tests the Madi side of the playground. Usage: run.sh path/to/madi path/to/stdlib path/to/playground
+madi=$1
 lib=$2
 playground=$3
 here=$(cd "$(dirname "$0")" && pwd)
@@ -11,7 +11,7 @@ cd "$dir" || exit 1
 # Usage: replay change last-line [edited]
 replay() {
     printf '%s\n' "$1" >change
-    "$lk" -l "$lib" "$dir/app/main.lk" "$dir/app/languages" old.gibo change new.gibo code.lk what $3 >out 2>&1
+    "$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what $3 >out 2>&1
     grep -q "^$2" out || {
         echo "FAILED: $name: '$1' has no \"$2\""
         cat out
@@ -22,8 +22,8 @@ replay() {
 
 # Usage: looks name. Checks the styles first, like build.sh does
 looks() {
-    "$lk" -l "$lib" "$playground/make-looks.lk" "$1.lk" "$1.css" "$1-made.lk" >out 2>&1 && grep -q "^[a-z]* := '" "$1-made.lk" && grep -q '{' "$1.css" || {
-        echo "FAILED: $1.lk has a mistake"
+    "$madi" -l "$lib" "$playground/make-looks.madi" "$1.madi" "$1.css" "$1-made.madi" >out 2>&1 && grep -q "^[a-z]* := '" "$1-made.madi" && grep -q '{' "$1.css" || {
+        echo "FAILED: $1.madi has a mistake"
         cat out
         exit 1
     }
@@ -40,7 +40,7 @@ in_stylesheet() {
 in_pieces() {
     for steps in 0 "$4"; do
         rm -f what
-        "$lk" -l "$lib" "$here/pieces.lk" "$dir/app" "$1" "$2" "$3" "$steps" >"pieces$steps" 2>&1
+        "$madi" -l "$lib" "$here/pieces.madi" "$dir/app" "$1" "$2" "$3" "$steps" >"pieces$steps" 2>&1
         awk -F '\t' '
             function done() { if (page != "") { if (page in all && all[page] != text) print "FAILED: page " page " changed"; all[page] = text }; page = "" }
             $1 == "run" { done(); which = $2; i = 0 }
@@ -54,18 +54,20 @@ in_pieces() {
 }
 cp -r "$playground" app
 looks play-looks
-cp play-looks-made.lk app/
+cp play-looks-made.madi app/
 
 for name in page infra billing home bee; do
-    cp "$playground/examples/$name.gibo" old.gibo
+    # As people saved it before files had another ending
+    sed 's/^\(program .*\)\.madi$/\1.lk/' "$playground/examples/$name.gibo" >old.gibo
+    grep -q '^program .*\.lk$' old.gibo || { echo "FAILED: $name has no old name"; exit 1; }
     rm -f what
     replay 'now 100' 'done	same'
     replay '' 'done	same'
     in_stylesheet play-looks "$name"
-    sed -n '/^code/,/^start/s/^    //p' old.gibo | sed 's/price = 5,/price = 9,/; s/gravity := 1.0/gravity := 1.1/; s/most = 6/most = 3/; s/pro := 30/pro := 45/; s/away := 16/away := 18/' >changed.lk
+    sed -n '/^code/,/^start/s/^    //p' old.gibo | sed 's/price = 5,/price = 9,/; s/gravity := 1.0/gravity := 1.1/; s/most = 6/most = 3/; s/pro := 30/pro := 45/; s/away := 16/away := 18/' >changed.madi
     steps=$(grep -c '^\(click\|do\|run\|end\) ' old.gibo)
-    [ "$name" = page ] && in_pieces old.gibo changed.lk '' "$steps"
-    in_pieces old.gibo changed.lk edited "$steps"
+    [ "$name" = page ] && in_pieces old.gibo changed.madi '' "$steps"
+    in_pieces old.gibo changed.madi edited "$steps"
     rm -f what
     case $name in infra | home | bee) grep -q '^text.*new$' out && { echo "FAILED: $name marks what no step changed"; exit 1; } ;; esac
 done
@@ -90,7 +92,7 @@ marked 3 '●●○○ latte $28 '
 
 # Another price from the start, or only from the last step on. What
 # happened stays as it was
-sed 's/price = 5,/price = 9,/' code.lk >edited && mv edited code.lk
+sed 's/price = 5,/price = 9,/' code.madi >edited && mv edited code.madi
 replay '' 'note	In the end total is 36 and was 28' edited
 grep -q '^text	\$36	different' out || { echo 'FAILED: what changed has no mark'; exit 1; }
 grep -q '^    latte := .*price = 5,' old.gibo || { echo 'FAILED: the recording has the new code'; exit 1; }
@@ -107,7 +109,7 @@ cp "$playground/examples/page.gibo" old.gibo
 rm -f what
 replay '' 'done	same'
 grep -q '^broken' out && { echo 'FAILED: a rule broke that is fine'; exit 1; }
-sed "/'beans'/s/stock = 2/stock = 1/" code.lk >edited && mv edited code.lk
+sed "/'beans'/s/stock = 2/stock = 1/" code.madi >edited && mv edited code.madi
 replay '' 'broken	4	Oversold' edited
 [ "$(grep -c '^broken' out)" = 1 ] || { echo 'FAILED: it breaks more than once'; exit 1; }
 grep -q '^note	Broken rule at step 4, Buy beans: Oversold.' out || { echo 'FAILED: no note about the rule'; cat out; exit 1; }
@@ -126,20 +128,20 @@ replay 'click 14 Order {"is":"open"}' 'text	Your cart is empty	new'
 # A button that only the new code has makes that what happened
 cp "$playground/examples/page.gibo" old.gibo
 replay '' 'done	same'
-sed "s/^cart := .*/&\nDouble := action { }\non(Double) { total *= 2 }/" code.lk >edited && mv edited code.lk
+sed "s/^cart := .*/&\nDouble := action { }\non(Double) { total *= 2 }/" code.madi >edited && mv edited code.madi
 replay 'click 12 Double {}' 'done	same' edited
 replay '' 'text	\$78, with \$4 off'
 
 # What you did stays when the new code stops, and all of it can go back
-sed 's/total += item.price/total += itm.price/' code.lk >edited && mv edited code.lk
-replay '' "stopped	page.lk stopped at do 1 of 7: .*Unknown word itm" edited
+sed 's/total += item.price/total += itm.price/' code.madi >edited && mv edited code.madi
+replay '' "stopped	page.madi stopped at do 1 of 7: .*Unknown word itm" edited
 [ "$(grep -c '^do' old.gibo)" = 7 ] || { echo 'FAILED: lost a step'; exit 1; }
 replay 'back' 'done	same' edited
 
 # A session from before there were actions, with newer code
 cat >old.gibo <<'END'
 gibo 1
-program page.lk
+program page.madi
 seed 10
 code
     cart := []
@@ -148,23 +150,23 @@ start 0
 click 1 Add latte
 click 2 Add latte
 END
-sed -n 's/^    //p' "$playground/examples/page.gibo" >code.lk
+sed -n 's/^    //p' "$playground/examples/page.gibo" >code.madi
 replay 'renew' 'done	same' edited
 [ "$(grep -c '^do . Buy {"what":"latte"}' old.gibo)" = 2 ] || { echo 'FAILED: the clicks are not actions'; cat old.gibo; exit 1; }
 
 # Newer code with an older recording is new already, and other code of that time runs both sides of &&
 sed 's/^gibo 6/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 replay 'renew' 'done	same' edited
-grep -q ' && ' old.gibo && ! grep -q '&&\*' old.gibo code.lk || { echo 'FAILED: newer code was changed like old code'; exit 1; }
+grep -q ' && ' old.gibo && ! grep -q '&&\*' old.gibo code.madi || { echo 'FAILED: newer code was changed like old code'; exit 1; }
 sed 's/^gibo 6/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 replay '' 'done	same'
-grep -q ' &&\* ' code.lk || { echo 'FAILED: old code runs one side of &&'; exit 1; }
+grep -q ' &&\* ' code.madi || { echo 'FAILED: old code runs one side of &&'; exit 1; }
 
 # The configuration has rules, and a line that changes it follows them
 name=infra
 cat >list.gibo <<'END'
 gibo 3
-program infra.lk
+program infra.madi
 seed 1
 code
     Env := one_of('prod', 'test')
@@ -199,19 +201,19 @@ replay '' 'text	changed while running'
 replay 'run 5 db.disk = 5' "stopped	.*disk of server must be an Integer from 10 to 4000"
 cp list.gibo old.gibo
 replay '' 'done	same'
-sed "s/'large'/'huge'/" code.lk >edited && mv edited code.lk
+sed "s/'large'/'huge'/" code.madi >edited && mv edited code.madi
 replay '' "stopped	.*size of server must be one of 'small', 'medium', 'large', not 'huge' (line 17)" edited
-sed "s/'huge'/'medium'/" code.lk >edited && mv edited code.lk
+sed "s/'huge'/'medium'/" code.madi >edited && mv edited code.madi
 replay 'from 2' 'text	medium	different' edited
 replay 'back' 'done	same' edited
-printf "gibo 1\nprogram infra.lk\nseed 1\ncode\n    defaults { disk = 40 }\n    web := server('web') { count = 2 }\nstart 0\nrun 1 web.disk = 500\n" >old.gibo
+printf "gibo 1\nprogram infra.madi\nseed 1\ncode\n    defaults { disk = 40 }\n    web := server('web') { count = 2 }\nstart 0\nrun 1 web.disk = 500\n" >old.gibo
 replay '' 'text	changed while running'
 
 # Uses the example with one other word in its code
 other() {
     cp "$playground/examples/$name.gibo" old.gibo
     replay '' 'done	same'
-    sed "$1" code.lk >edited && mv edited code.lk
+    sed "$1" code.madi >edited && mv edited code.madi
 }
 
 # The same day goes down with fewer servers, and nobody waits with more
@@ -243,37 +245,37 @@ other 's/away := 16/away := 20/'
 replay '' 'broken	.*	More than \$4.60 a day' edited
 name=page
 
-# One Link that stays there gives the same as a new one every time, also when
+# One Madi that stays there gives the same as a new one every time, also when
 # only some pages are asked for. The words that changed show which page is from
 # before
-cat >many.lk <<'END'
-include('app/play.lk')
+cat >many.madi <<'END'
+include('app/play.madi')
 save := { name, text | file := File.new(name); file.open('w'); file.write(text); file.close! }
 go := { change, want, is_edited |
     save('change', change)
     save('want', want)
     writeLine("asked\t", want)
-    Play.run(['app/languages', 'old.gibo', 'change', 'new.gibo', 'code.lk', 'what', is_edited ? 'edited' ! '', 'want'])
+    Play.run(['app/languages', 'old.gibo', 'change', 'new.gibo', 'code.madi', 'what', is_edited ? 'edited' ! '', 'want'])
     save('old.gibo', Replay.read_file('new.gibo'))
 }
 go('', 'pages 0 1', False)
-code := Replay.read_file('code.lk')
+code := Replay.read_file('code.madi')
 go('', 'pages 2 3', False)
 go('keep 2\nclick 9 Buy {"what":"latte"}', 'pages -2 -1', False)
 go('click 10 Buy {"what":"latte"}', 'pages -2 -1', False)
-save('code.lk', code.replace('price = 5,', 'price = 9,'))
+save('code.madi', code.replace('price = 5,', 'price = 9,'))
 go('', 'pages 1', True)
 go('', 'notes', True)
 go('from 3', 'pages 3', True)
 go("from 0\nwithout 2", 'pages 3', True)
-save('code.lk', code.replace('page {', 'page { nope'))
+save('code.madi', code.replace('page {', 'page { nope'))
 go('', 'pages 0', True)
-save('code.lk', code)
+save('code.madi', code)
 go('without 2', 'pages 3', True)
-save('code.lk', code.replace("name = 'latte', price = 5, stock = 4", "name = 'latte', price = 5, stock = 2"))
+save('code.madi', code.replace("name = 'latte', price = 5, stock = 4", "name = 'latte', price = 5, stock = 2"))
 go('', 'pages 1', True)
 go('', 'pages 2', True)
-save('code.lk', code)
+save('code.madi', code)
 go('', 'pages 1', True)
 END
 # A page that changes a variable while it's drawn needs every page before it
@@ -281,13 +283,13 @@ sed 's/^    page {/    seen := 0\n    page {\n      seen += 1; p("seen ", seen)/
 rm -f what
 printf 'pages 3\n' >want
 : >change
-"$lk" -l "$lib" "$dir/app/main.lk" "$dir/app/languages" old.gibo change new.gibo code.lk what '' want >out 2>&1
+"$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what '' want >out 2>&1
 grep -q '^text	seen 4' out || { echo 'FAILED: a drawing that counts missed some'; cat out; exit 1; }
 
 cp "$playground/examples/page.gibo" old.gibo
-"$lk" -l "$lib" many.lk >out 2>&1
+"$madi" -l "$lib" many.madi >out 2>&1
 asked=$(grep -c '^asked' out)
-[ "$asked" = 13 ] || { echo 'FAILED: one Link for many runs stopped'; cat out; exit 1; }
+[ "$asked" = 13 ] || { echo 'FAILED: one Madi for many runs stopped'; cat out; exit 1; }
 one_run() {
     awk -v n="$1" '$1 == "asked" { i++; next } i == n' out
 }
@@ -299,7 +301,7 @@ one_run 5 | grep -q '^note' && { echo 'FAILED: notes that nobody asked for'; exi
 one_run 6 | grep -q '^note	In the end total is 27 and was 15' || { echo 'FAILED: no notes'; one_run 6; exit 1; }
 one_run 7 | grep -q '^text	\$19	different' || { echo 'FAILED: wrong page from step 3 on'; one_run 7; exit 1; }
 one_run 8 | grep -q '^text	\$18	different' || { echo 'FAILED: wrong page without step 2'; one_run 8; exit 1; }
-one_run 9 | grep -q '^stopped	page.lk stopped at the start' || { echo 'FAILED: a mistake was not found'; one_run 9; exit 1; }
+one_run 9 | grep -q '^stopped	page.madi stopped at the start' || { echo 'FAILED: a mistake was not found'; one_run 9; exit 1; }
 one_run 10 | grep -q '^text	\$15' || { echo 'FAILED: a mistake stays'; one_run 10; exit 1; }
 for n in 11 12; do
     [ "$(one_run $n | grep -c '^broken	3	Oversold')" = 1 ] || { echo 'FAILED: no broken rule when other pages are asked for'; one_run $n; exit 1; }
@@ -308,16 +310,16 @@ one_run 13 | grep -q '^broken' && { echo 'FAILED: a broken rule stays'; one_run 
 
 # A page can use the elements of HTML, but only where the standard has them
 page() {
-    printf 'gibo 1\nprogram page.lk\nseed 1\ncode\n    section := 5\n    page {\n      %s\n    }\nstart 0\n' "$1" >old.gibo
+    printf 'gibo 1\nprogram page.madi\nseed 1\ncode\n    section := 5\n    page {\n      %s\n    }\nstart 0\n' "$1" >old.gibo
 }
 page "ul { li('One') { style = 'color:red' }; li { em(section) } }"
 replay '' 'open	3	li		style	color:red'
 page "p('Hi ', section) { strong('you') }"
 replay '' 'text	Hi 5'
 page 'title = 5'
-replay '' 'stopped	page.lk stopped at the start: Cannot set title outside of an element (line 3)'
+replay '' 'stopped	page.madi stopped at the start: Cannot set title outside of an element (line 3)'
 page "p { ul { li('One') } }"
-replay '' 'stopped	page.lk stopped at the start: Cannot put ul in p, which only takes phrasing content (line 3)'
+replay '' 'stopped	page.madi stopped at the start: Cannot put ul in p, which only takes phrasing content (line 3)'
 rm -f old.gibo new.gibo
 
 # The same flaps end differently when a rule changes, and a new game has none
@@ -325,7 +327,7 @@ name=bee
 cp "$playground/examples/bee.gibo" old.gibo
 replay '' 'text	Bonk!'
 replay '' 'text	4'
-sed 's/^gravity := 1.0/gravity := 0.8/' code.lk >edited && mv edited code.lk
+sed 's/^gravity := 1.0/gravity := 0.8/' code.madi >edited && mv edited code.madi
 replay '' 'text	Bonk!' edited
 sed -n '/^run	now/,$p' out | grep -q '^text	4' && { echo 'FAILED: the flight is still the same'; exit 1; }
 replay 'from 7' 'text	Bonk!' edited
@@ -334,15 +336,15 @@ replay 'clear all' 'done	same' edited
 
 # The expense tracker stays running and gets one command at a time
 looks looks
-cp looks-made.lk app/
-cat >live.lk <<END
-include('app/live.lk')
+cp looks-made.madi app/
+cat >live.madi <<END
+include('app/live.madi')
 live := Live('app', 'saved')
 args.each { path | live.send(path) }
 END
 {
-    printf 'open\ngibo 1\nprogram expenses.lk\nseed 1\ncode\n'
-    sed 's/^/    /' "$playground/examples/expenses.lk"
+    printf 'open\ngibo 1\nprogram expenses.madi\nseed 1\ncode\n'
+    sed 's/^/    /' "$playground/examples/expenses.madi"
     printf 'start 1798502400\nenter 1798502401 amount=4.35\nenter 1798502402 what=Tea\nclick 1798502403 save\n'
 } >open
 printf 'do\nenter 1798502404 amount=1' >type1
@@ -354,15 +356,15 @@ printf 'do\nclick 1798502408 dance' >unknown
 printf 'undo\n' >undo
 printf 'look 1\n' >look
 printf 'clear\n' >clear
-{ echo code; sed 's/^budget := .*/budget := Money { cents = 5_00 }/' "$playground/examples/expenses.lk"; } >tight
-{ echo code; sed "s/on('edit')/on('change')/" "$playground/examples/expenses.lk"; } >renamed
+{ echo code; sed 's/^budget := .*/budget := Money { cents = 5_00 }/' "$playground/examples/expenses.madi"; } >tight
+{ echo code; sed "s/on('edit')/on('change')/" "$playground/examples/expenses.madi"; } >renamed
 { echo 'merge 1798502403.5'; tail -n +2 open; printf 'enter 1798502410 amount=2\nclick 1798502411 save\n'; } >merge
 
 # Usage: live expected-line files...
 live() {
     expected=$1
     shift
-    "$lk" -l "$lib" live.lk "$@" >out 2>&1
+    "$madi" -l "$lib" live.madi "$@" >out 2>&1
     grep -q "^$expected" out || {
         echo "FAILED: live $* has no \"$expected\""
         tail -5 out
@@ -429,7 +431,7 @@ cmp -s saved first || { echo 'FAILED: opening it again changed the recording'; e
 # Newer code can come with a recording, and with one to merge. Its rules
 # only go for what was made with the older code
 sed "s/^\( *\)amount : Money/\1sum : Money/; s/e\\.amount/e.sum/g; s/^amount := input('amount'/sum := input('sum'/; s/\\[amount, /[sum, /; s/ amount\\.set/ sum.set/; s/field(amount/field(sum/" \
-    "$playground/examples/expenses.lk" >newer
+    "$playground/examples/expenses.madi" >newer
 echo "formerly('Save') { old | old.sum := old.amount; Save }" >>newer
 { echo "open $(($(wc -l <newer)))"; cat newer first; } >open_newer
 live 'text	\$1,795.00 left' open_newer
@@ -443,12 +445,12 @@ live 'text	\$1,795.00 left' again merge_older
 [ "$(grep -c '"amount"' saved)" = 0 ] || { echo 'FAILED: a merge kept an old action'; exit 1; }
 
 # The program can look at how it was, without drawing it all again
-{ echo code; sed "s/^on(Delete) .*/on(Delete) { d | expenses.remove!(d.id); what.set('was ' ++ past.expenses.size.toString) }/" "$playground/examples/expenses.lk"; } >with_past
+{ echo code; sed "s/^on(Delete) .*/on(Delete) { d | expenses.remove!(d.id); what.set('was ' ++ past.expenses.size.toString) }/" "$playground/examples/expenses.madi"; } >with_past
 live 'open.*	value	was 2' open type2 add delete with_past
 
 # Requests of a page. It sends them itself, and does a step with each reply
 program() {
-    printf 'gibo 1\nprogram a.lk\nseed 1\nweb https://example.com\ncode\n'
+    printf 'gibo 1\nprogram a.madi\nseed 1\nweb https://example.com\ncode\n'
     printf "    got := []\n    ask := { p | fetch('https://example.com/' ++ p) { r | got.push!(r.problem ||| r.body) } }\n"
     printf "    ask('first')\n    on('more') { ask('more') }\n    page { got.each { g | note(g) } }\n"
 }
@@ -470,11 +472,11 @@ live 'done' web reply1 more reply2 undo
 grep -q '^reply .* 2 ' saved && { echo 'FAILED: kept the reply of a click that was taken back'; exit 1; }
 
 # Opening it again uses the replies, and says which ones never came
-"$lk" -l "$lib" live.lk web reply1 more reply2 >out 2>&1
+"$madi" -l "$lib" live.madi web reply1 more reply2 >out 2>&1
 { echo open; cat saved; } >again
 live 'text	two' again
 grep -q '^fetch' out && { echo 'FAILED: asked again for what was saved'; exit 1; }
-"$lk" -l "$lib" live.lk web reply1 more >out 2>&1
+"$madi" -l "$lib" live.madi web reply1 more >out 2>&1
 { echo open; cat saved; } >again
 live 'text	The page was closed before the reply came' again
 { echo code; program | sed -n 's/^    //p' | sed "s/ask('more')/ask('less')/"; } >less
@@ -491,8 +493,8 @@ live 'text	other' web reply1 more reply2 merge2
 
 # The currency rates, which come from a server
 {
-    printf 'open\ngibo 1\nprogram rates.lk\nseed 1\nweb https://api.frankfurter.dev\ncode\n'
-    sed 's/^/    /' "$playground/examples/rates.lk"
+    printf 'open\ngibo 1\nprogram rates.madi\nseed 1\nweb https://api.frankfurter.dev\ncode\n'
+    sed 's/^/    /' "$playground/examples/rates.madi"
     echo 'start 100'
 } >rates
 printf 'do\nreply 101 1 200\n    a: b\n    \n    {"amount":1.0,"base":"USD","date":"2026-12-28","rates":{"EUR":0.5,"GBP":0.25,"JPY":150.5,"KRW":1400}}' >answer
@@ -507,31 +509,31 @@ live "text	No new rates: rates('EUR') in the JSON must be a Number, not 'half'" 
 # What the page shows while a program is being edited
 warned() {
     want=$1
-    printf '%s\n' "$3" >edited.lk
-    echo "include('$playground/warnings.lk'); Warnings('$playground/languages').of('edited.lk', '$2')" >warn.lk
-    "$lk" -l "$lib" warn.lk >out 2>&1
+    printf '%s\n' "$3" >edited.madi
+    echo "include('$playground/warnings.madi'); Warnings('$playground/languages').of('edited.madi', '$2')" >warn.madi
+    "$madi" -l "$lib" warn.madi >out 2>&1
     [ "$(cat out)" = "$(printf "$want")" ] || { echo "FAILED: warnings for $2"; cat out; exit 1; }
 }
-warned 'warning\t2\tUnknown word buton. Did you mean button?\nchecked' page.lk "x := 1
+warned 'warning\t2\tUnknown word buton. Did you mean button?\nchecked' page.madi "x := 1
 page { buton('Go') { x += 1 } }"
-warned 'checked' page.lk "page { h1('Hi') }"
-warned 'checked' missing.lk 'totl'
+warned 'checked' page.madi "page { h1('Hi') }"
+warned 'checked' missing.madi 'totl'
 
 # Half of a program isn't a reason to stop
-warned 'warning\t1\tCannot find ) to close group\nchecked' page.lk 'page { h1('
+warned 'warning\t1\tCannot find ) to close group\nchecked' page.madi 'page { h1('
 
-# Nothing here has mistakes, so whatever lk check finds is a false alarm
+# Nothing here has mistakes, so whatever madi check finds is a false alarm
 unmistaken() {
-    "$lk" -l "$lib" check "$@" >"$(basename "$last").check" 2>&1 &
+    "$madi" -l "$lib" check "$@" >"$(basename "$last").check" 2>&1 &
 }
-with="--with $playground/draw.lk --with $playground/looks.lk --with $playground/play-looks.lk"
-for last in live main play draw looks warnings; do unmistaken "$playground/$last.lk"; done
-for last in app bee billing home infra page; do unmistaken $with "$playground/languages/$last.lk"; done
+with="--with $playground/draw.madi --with $playground/looks.madi --with $playground/play-looks.madi"
+for last in live main play draw looks warnings; do unmistaken "$playground/$last.madi"; done
+for last in app bee billing home infra page; do unmistaken $with "$playground/languages/$last.madi"; done
 wait
-for last in expenses.lk rates.lk; do unmistaken $with --words "$playground/languages/app.lk" "$playground/examples/$last"; done
-for last in bee billing home infra page; do unmistaken $with --words "$playground/languages/$last.lk" "$playground/examples/$last.gibo"; done
+for last in expenses.madi rates.madi; do unmistaken $with --words "$playground/languages/app.madi" "$playground/examples/$last"; done
+for last in bee billing home infra page; do unmistaken $with --words "$playground/languages/$last.madi" "$playground/examples/$last.gibo"; done
 wait
 for found in *.check; do
-    grep -q '^No mistakes found' "$found" || { echo "FAILED: lk check found something in $found"; cat "$found"; exit 1; }
+    grep -q '^No mistakes found' "$found" || { echo "FAILED: madi check found something in $found"; cat "$found"; exit 1; }
 done
 echo 'Playground: all passed'

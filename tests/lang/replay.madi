@@ -1,0 +1,235 @@
+include('tester.madi')
+
+Tester.new('Replay').do {
+    play := { code, names |
+        rescue { e | e.message }
+        all := []
+        session := Replay.start(42, 100, code) { s | all.push!(s) }
+        time := 100
+        names.each { n |
+            time += 1
+            session.knows?(n) ? { session.click(n, time) } ! { raise(Replay.unknown('shop.madi', session, n)) }
+        }
+        all.join
+    }
+
+    shop := "latte := 5
+cart := []
+on('latte') \{ cart.push!(latte); writeLine(cart.size) }
+on('luck') \{ writeLine(random(1000)) }
+on('time') \{ writeLine(now) }
+"
+    lines := { args... | args.map { a | a.toString ++ Newline } .>join }
+    .test('clicks', play(shop, ['latte', 'latte']), lines(1, 2))
+    .test('changed code gets the same clicks', play("on('latte') \{ write('hot ') }", ['latte', 'latte']), 'hot hot ')
+    .test('nothing is shared between runs', play(shop, ['latte']), lines(1))
+
+    # Time
+    .test('time is when the click happened', play(shop, ['latte', 'time']), lines(1, 102))
+    .test('time while starting', play('writeLine(now)', []), lines(100))
+    .test('time stands still', play("on('a') \{ t := now; i := 0; while(i < 1000) \{ i += 1 }; write(now == t) }", ['a']), 'True')
+
+    # Random numbers
+    .test('random numbers repeat', play(shop, ['luck', 'luck']), play(shop, ['luck', 'luck']))
+    once := "on('a') \{ write(random(1000000), ' ') }; on('b') \{ write(random(1000000)) }"
+    more := "random(5); on('a') \{ random(5); write(random(1000000), ' ') }; on('b') \{ write(random(1000000)) }"
+    last := { code | play(code, ['a', 'b']) % ' ' .>at(1) }
+    .test('asking for more leaves later clicks alone', last(more), last(once))
+    two := play("on('b') \{ write(random(1000000), ' ') }", ['b', 'b']) % ' '
+    .test('two clicks differ', two.at(0) == two.at(1), False)
+    .test('in range', play('ok := True; i := 0; while(i < 2000) { i += 1; n := random(6); n < 0 || (n > 5) ? { ok = False } }; write(ok)', []), 'True')
+    .test('no range', play('random(0)', []), 'random needs a limit of at least 1')
+
+    # Types
+    basket := { fields | 'Item := type { ' ++ fields ++ " }
+items := []
+on('add') \{ items.push!(Item \{ price = random(1000) }) }
+on('show') \{ write(items.map \{ i | i.toString } .>join(' ')) }
+" }
+    clicks := ['add', 'add', 'show']
+    .test('records repeat', play(basket('price : Number'), clicks), play(basket('price : Number'), clicks))
+    added := play(basket("price : Number, name : String = 'tea'"), clicks)
+    .test('a new field is on every record', added.replace(", name = 'tea'", ''), play(basket('price : Number'), clicks))
+    .test('a new field needs a value', play(basket('price : Number, name : String'), clicks), 'Item needs name')
+
+    # Clicks
+    .test('unknown click', play(shop, ['mocha']), "shop.madi has no on('mocha'). It has: 'latte', 'luck', 'time'")
+    .test('no clicks at all', play('1', ['mocha']), "shop.madi has no on('mocha'). It has: none")
+    .test('the last on wins', play("on('a') \{ write(1) }; on('a') \{ write(2) }", ['a']), '2')
+    .test('on inside a click', play("on('a') \{ on('b') \{ write('b') } }", ['a', 'b']), 'b')
+    .test('errors reach the host', play("on('a') \{ raise('mine') }", ['a']), 'mine')
+
+    # The program can't reach around the recording
+    ['RandomNumberGenerator', 'VirtualMachine', 'STDOUT', 'File', 'Replay', 'handlers', 'generator'].each { name |
+        .test('way out: ' ++ name, play(name, []), 'Unknown word ' ++ name)
+    }
+
+    # Saving and loading
+    saved := Replay.header('shop.madi', shop, 42) ++ 'start 100' ++ Newline ++ 'click 101.25 latte' ++ Newline ++
+        Replay.output("1\n", Nil) ++ 'click 102 add two  lattes' ++ Newline ++ Replay.output("a\n\nb", 'x') ++
+        'click 103 luck' ++ Newline
+    loaded := Replay.parse(saved)
+    .test('code', loaded.code, shop)
+    .test('program', loaded.program, 'shop.madi')
+    .test('seed', loaded.seed, 42)
+    .test('names', loaded.steps.map { s | s.name }, ['', 'latte', 'add two  lattes', 'luck'])
+    .test('kinds', loaded.steps.map { s | s.kind }, ['start', 'click', 'click', 'click'])
+    .test('time', loaded.steps.at(1).time, 101.25)
+    .test('output', loaded.steps.at(1).output, lines(1))
+    .test('output without a last newline', loaded.steps.at(2).output, "a\n\nb")
+    .test('error', loaded.steps.at(2).error, 'x')
+    .test('nothing saved', loaded.steps.at(3).saved, False)
+    attempt := { block | rescue { e | e.message }; block() }
+    load := { text | rescue { e | e.message }; Replay.parse(text); 'loaded' }
+    .test('not a recording', load('hello'), 'This is not a recording that this version of Madi can read')
+    .test('empty', load(''), 'This is not a recording that this version of Madi can read')
+    .test('cut short', load(Replay.header('a.madi', '1', 42)), 'The recording is not complete')
+    .test('bad time', load(saved ++ 'click soon luck' ++ Newline), 'Cannot read line 19 of the recording')
+    .test('bad line', load(saved ++ 'hello' ++ Newline), 'Cannot read line 19 of the recording')
+    .test('nothing before the start', load(Replay.header('a.madi', '1', 42) ++ 'click 1 a' ++ Newline), 'Cannot read line 6 of the recording')
+
+    # In older recordings a { in double quotes has no meaning
+    old := 'gibo 1\nprogram a.madi\nseed 1\ncode\n    # "{a}\n    a := 5\n    q := \'"{a}\'\n    on(\'x\') { write("{a} \\{a}\\"{\\\\{", q, \'{a}\', 0c") }\nstart 1\nclick 2 x\n' ++
+        '| {a} {a}"{\\{"{a}{a}"\nrun 3 write("{a}")\n| {a}\ncode 4\n    a := 6\n    on(\'x\') { write("{", a, "}") }\nclick 5 x\n| {6}\nend 6\n'
+    again := { text | r := Replay.parse(text); Replay.again(r, 'a.madi', r.code, { t | Nil }) { s | Nil } }
+    .test('an older recording', again(old), Nil)
+    .test('does something else as a new one', again(old.replace('gibo 1', 'gibo 6')).has?('The same code did something else this time'), True)
+    renewed := Replay.parse(old)
+    .test('its code now', renewed.code.lines.last, 'on(\'x\') { write("\\{a} \\{a}\\"\\{\\\\\\{", q, \'{a}\', 0c") }')
+    .test('its past', Replay.past(old).a, 6)
+    .test('code that it cannot read stays', Replay.renew_code('"{a}" "', 'gibo 1\n'), '"{a}" "')
+    .test('a new recording says so', Replay.header('a.madi', '1', 42).startsWith('gibo 6\n'), True)
+
+    # In those a -> was a method on everything before it, @x a list, and f { }(0) took an item of what f gives
+    renew := { text | Replay.renew_code(text, 'gibo 2\n') }
+    .test('a dot after everything', renew('writeLine(1 + 2 ->toString)'), 'writeLine(1 + 2 .>toString)')
+    .test('it came after := too', renew('x := 1 + 2 ->toString'), '(x := 1 + 2) .>toString')
+    .test('a list of one', renew('x := @y'), 'x := y.toList')
+    .test('an item after a block', renew('[1].map { v | v }(0)'), '[1].map { v | v }.at(0)')
+    .test('strings in parts', renew('"{f("{@a}") ->b}" ->c'), '"{f("{a.toList}") .>b}" .>c')
+    .test('signs, comments and numbers', renew("a <= b ->c #* -> *# ; 0c- - 1e-5 ->d"), "a <= b .>c #* -> *# ; 0c- - 1e-5 .>d")
+    .test('code that cannot be read stays too', renew("x ->f '"), "x .>f '")
+    .test('and from the start if it stops in the middle', renew("x ->f 'a"), "x ->f 'a")
+    .test('text stays', renew("x := 'a ->b' # ->c"), "x := 'a ->b' # ->c")
+    .test('values in a text', renew('"{a ++ b ->size}"'), '"{a ++ b .>size}"')
+    .test('code that is not old stays', Replay.renew_code('{ -> Number | 1 }', 'gibo 6\n'), '{ -> Number | 1 }')
+    before := "gibo 2\nprogram a.madi\nseed 1\ncode\n    x := 5\n    on('x') \{ write(x * 2 ->toString) }\nstart 1\nclick 2 x\n| 10\ncode 3\n    x := 6\n    on('x') \{ write(x * 2 ->toString) }\nclick 4 x\n| 12\nend 5\n"
+    .test('a recording with ->', again(before), Nil)
+    .test('its past with ->', Replay.past(before).x, 6)
+
+    # Up to a gibo 3 a name with ? could have any value
+    loose := "gibo 3\nprogram a.madi\nseed 1\ncode\n    big? := \{ n | n * 2 }\n    now? := 5\n    T := type \{ ok? : Number }\n    on('x') \{ now? = big?(now?); write(now?, T \{ ok? = 1 } .ok?) }\nstart 1\nclick 2 x\n| 101\nend 3\n"
+    .test('a recording with other names with ?', again(loose), Nil)
+    .test('its past with those', Replay.past(loose).with { now? = 7 } .printed, '141')
+    .test('not in a new one', again(loose.replace('gibo 3', 'gibo 4')).has?('now? must be a Boolean, not 5'), True)
+    changing := "gibo 3\nprogram a.madi\nseed 1\ncode\n    n := 0\n    more? := \{ n += 1; True }\n    on('x') \{ more?(); write(n) }\nstart 1\nclick 2 x\n| 1\nend 3\n"
+    .test('one that changes something', again(changing), Nil)
+    .test('that is an error in a new one', again(changing.replace('gibo 3', 'gibo 6')).has?('Cannot change n here'), True)
+    printing := "gibo 5\nprogram a.madi\nseed 1\ncode\n    fine? := \{ write('a', random(5) < 9); True }\n    on('x') \{ fine?() }\nstart 1\nclick 2 x\n| aTrue\nend 3\n"
+    .test('printing is fine', again(printing), Nil)
+    .test('saved again', Replay.header('a.madi', '1', 42, Nil, Replay.parse(loose).loose).lines.at(3), 'loose names')
+    .test('and read again', again(loose.replace('gibo 3', 'gibo 5').replace('seed 1', "seed 1\nloose names")), Nil)
+
+    # In those && and || always ran both sides, and were equally tight
+    both := { text | Replay.renew_code(text, 'gibo 4\n') }
+    .test('the right side always ran', both('a && b || c'), 'a &&* b ||* c')
+    .test('also after a value that is Nil', both('a ||| (b && [1])'), 'a |||* (b &&* [1])')
+    .test('and in a text', both('"{a && b}||{ {| c || d }() } ||" && e'), '"{a &&* b}||{ {| c ||* d }() } ||" &&* e')
+    .test('text and names stay', both(".'&&' := '||' # &&"), ".'&&' := '||' # &&")
+    .test('it was one more change to older code', Replay.renew_code('@x && y ->f', 'gibo 2\n'), 'x.toList &&* y .>f')
+    .test('newer code runs one side', Replay.renew_code('a && b', 'gibo 6\n'), 'a && b')
+    before = "gibo 4\nprogram a.madi\nseed 1\ncode\n    say := \{ v | write(v, ' '); v }\n    on('x') \{ say(True) || say(True) && say(False) }\nstart 1\nclick 2 x\n| True True False \nrun 3 say(False) && say(5)\n| False 5 \nend 5\n"
+    .test('a recording with both sides', again(before), Nil)
+    .test('a new one does something else', again(before.replace('gibo 4', 'gibo 6')).has?('The same code did something else this time'), True)
+
+    # Up to a gibo 5 lists in a field or variable with a type took anything later, and every call made another type
+    old = "gibo 5\nprogram a.madi\nseed 1\ncode\n    Ages := list_of(Integer)\n    ages : Ages := [1]\n    box_of := \{ Item | Box := type \{ item : Item } }\n    on('x') \{ ages.push!('a'); write(ages.join('-'), box_of(Ages) == box_of(Ages)) }\nstart 1\nclick 2 x\n| 1-aFalse\nend 3\n"
+    .test('a recording with other things in lists', again(old), Nil)
+    .test('its past with those', Replay.past(old).with { ages = [2] } .printed, '2-aFalse')
+    .test('that is an error in a new one too', again(old.replace('gibo 5', 'gibo 6')).has?("ages can only hold an Integer, not 'a'"), True)
+    .test('it is saved with that', Replay.header('a.madi', '1', 42, Nil, Replay.parse(old).loose).lines.at(3), 'loose types')
+    .test('and read with it', again(old.replace('gibo 5', 'gibo 6').replace('seed 1', "seed 1\nloose types")), Nil)
+    .test('even older ones too', again(old.replace('gibo 5', 'gibo 3')), Nil)
+    .test('only those two', load(old.replace('seed 1', "seed 1\nloose lists")), 'Cannot read line 4 of the recording')
+
+    # Timers
+    session := Nil
+    timed := { code, block |
+        all := []
+        session = Replay.start(42, 100, code) { s | all.push!(s) }
+        block()
+        all.join
+    }
+    .test('every', timed('every(0.5) { write(now, " ") }') { | session.end(101.6) }, '100.5 101.0 101.5 ')
+    .test('timers take turns', timed('every(2) { write("a") }; every(3) { write("b") }') { | session.end(106) }, 'abaab')
+    .test('a click comes after the timers before it',
+        timed('n := 0; every(1) { n += 1 }; on("a") { write(n) }') { | session.click('a', 102); session.click('a', 103.9) }, '23')
+    .test('a timer that starts in a click', timed('on("a") { every(1) { write(now, " ") } }') { | session.click('a', 105.5); session.end(108) }, '106.5 107.5 ')
+    ticking := { more | timed('every(1) { write(random(1000000), " ")' ++ more ++ ' }; on("a") { write(random(1000000)) }') { |
+        session.click('a', 102)
+    } }
+    .test('timers have their own random numbers', ticking(''), ticking('; random(5)'))
+    .test('every with a length of time', timed('every(500.ms) { write(now, " ") }') { | session.end(101.2) }, '100.5 101.0 ')
+    waits := 'load := { name, time | sleep(time); name }\non("a") {\n    rescue { e : TooLate | write(e.message, " at ", now) }\n    write('
+    waiting := { text | timed(waits ++ text ++ ', now)\n}') { | session.click('a', 101); session.end(200) } }
+    .test('in time', waiting('within(3.s, ~load("tea", 2.s))'), 'tea103')
+    .test('too late', waiting('within(3.s, ~load("tea", 5.s))'), 'Took longer than 3s at 104')
+    .test('no timer is left', session.timers.size, 0)
+    .test('race', waiting('race(~load("a", 1.min), ~load("b", 2.s))'), 'b103')
+    .test('within in a race', waiting('race(~within(1.s, ~load("a", 5.s)), ~load("b", 2.s))'), 'b103')
+    .test('no time', play('every(0) { 1 }', []), 'every needs more than 0 seconds')
+
+    # Code inside a program
+    .test('run', timed(shop) { | session.run('latte = 9; cart.push!(1)', 101); session.click('latte', 102) }, lines(2))
+    .test('run needs its words', play(shop, []) ++ attempt { | Replay.start(42, 100, shop) { s | } .run('writeLine(File)', 101) }, 'Unknown word File')
+
+    # Languages
+    page := { host |
+        title := ''
+        host.after { | host.print(title ++ Newline) }
+        words := { |
+            heading := { text | title = text; Nil }
+            button := { name, action | host.on(name, action) }
+            SCOPE
+        }
+        words()
+    }
+    drawn := []
+    session = Replay.start(42, 100, "heading('one'); button('go') \{ heading('two') }", { s | drawn.push!(s) }, @page)
+    session.click('go', 101)
+    .test('language', drawn.join, lines('one', 'two'))
+
+    # Entering text, and clicks with an argument
+    form := { host |
+        words := { |
+            value := { name | host.entered(name) }
+            clear := { name | host.enter(name, Nil) }
+            SCOPE
+        }
+        words()
+    }
+    code := "on('add') \{ id | write(id, ':', value('what'), ' '); clear('what') }; on('a=b') \{ write('exact') }"
+    drawn = []
+    session = Replay.start(42, 100, code, { s | drawn.push!(s) }, @form)
+    session.enter('what=tea=2', 101)
+    session.click('add=7', 102)
+    session.click('add=8', 103)
+    session.click('a=b', 104)
+    .test('entered', drawn.join, '7:tea=2 8:Nil exact')
+    .test('unknown with an argument', session.knows?('remove=1'), False)
+    .test('enter in a recording', Replay.parse("gibo 1\nprogram a\nseed 1\ncode\nstart 1\nenter 2 what=a b\n").steps.at(1).name, 'what=a b')
+
+    # A handler that doesn't need the action can leave it out
+    session = Replay.start(1, 100, 'Buy := action { what : String }\nn := 0\non(Buy) { n += 1 }\n', { t | Nil })
+    session.act('Buy {"what":"tea"}', 101)
+    .test('no parameter', session.host.get('n'), 1)
+
+    # Words that a language gives later
+    session = Replay.start(1, 100, "on('a') \{ write(price) }", { s | drawn.push!(s) }, { host | price := 5; SCOPE })
+    drawn = []
+    session.click('a', 101)
+    session.host.define('price', 6)
+    session.click('a', 102)
+    .test('defined words', drawn, ['5', '6'])
+    .finish
+}

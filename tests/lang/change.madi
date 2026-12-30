@@ -1,0 +1,191 @@
+include('tester.madi')
+
+# Other code in a program that's already running
+Tester.new('CodeChange').do {
+    started := { code, out | Replay.start(1, 100, code, @out) }
+
+    # Does clicks and changes of the code, a second apart, and returns what it printed
+    play := { code, steps |
+        out := []
+        s := started(code) { t | out.push!(t); Nil }
+        time := 100
+        steps.each { x |
+            time += 1
+            x.is?(List) ? { s.change(x.at(0), time) } ! { s.click(x, time) }
+        }
+        out.join.trim.replace(Newline, ' ')
+    }
+    fails := { block | rescue { e | e.message }; block(); 'worked' }
+
+    shop := "price := 5
+total := 0
+on('buy') \{ total += price; writeLine(total) }
+"
+    dear := shop.replace('price := 5', 'price := 9')
+    rich := shop.replace('total := 0', 'total := 100')
+    .test('a start that nobody touched is new', play(shop, ['buy', [dear], 'buy']), '5 14')
+    .test('a variable that moved on stays', play(shop, ['buy', [rich], 'buy']), '5 10')
+    .test('before it moves on it does not', play(shop, [[rich], 'buy']), '105')
+    .test('twice', play(shop, ['buy', [dear], [shop], 'buy', [dear], 'buy']), '5 10 19')
+    .test('another on', play(shop, ['buy', [shop.replace('+= price', '-= price')], 'buy']), '5 0')
+    session := started(shop) { t | Nil }
+    session.click('buy', 101)
+    session.change(rich, 102)
+    .test('says what stayed', session.kept, ['total'])
+    session.change("on('buy') \{ 1 }", 103)
+    .test('a name that is gone', session.own_names, [])
+
+    # Nothing is printed again, and what the start does isn't done to old values
+    .test('the start is quiet', play("writeLine('open')
+on('a') \{ write('a') }", [["writeLine('open')
+on('a') \{ write('b') }"], 'a']), 'open b')
+    listed := "l := []
+l.push!('x')
+on('add') \{ l.push!('y') }
+on('show') \{ writeLine(l.join) }
+"
+    .test('a list that moved on', play(listed, ['add', [listed.replace("'x'", "'z'")], 'show']), 'xy')
+    .test('a list that did not', play(listed, [[listed.replace("'x'", "'z'")], 'show']), 'z')
+
+    # Records get the type with the same name, and stay the same for everyone
+    basket := "Item := type \{ p : Number }
+items := []
+last := Nil
+undo := []
+on('add') \{ i := Item \{ p = items.size }; items.push!(i); last = i; undo.push! \{ | items.remove!(items.position(i)) } }
+tell := \{ i : Item | i.toString }
+on('show') \{ writeLine(items.map \{ i | tell(i) } .>join(' '), ' ', last.nil? || (items.size == 0) ? '' ! \{ last ~= items.last }) }
+on('undo') \{ f := [undo.pop!]; g := f.at(0); g() }
+"
+    named := basket.replace('p : Number', "p : Number, name : String = 'tea'")
+    .test('old records get a new field', play(basket, ['add', [named], 'add', 'show']), "Item \{ p = 0, name = 'tea' } Item \{ p = 1, name = 'tea' } True")
+    .test('one record in two places', play(basket, ['add', [named], 'show']), "Item \{ p = 0, name = 'tea' } True")
+    .test('a new field without a value', fails { play(basket, ['add', [basket.replace('p : Number', 'p : Number, q : Number')]]) }, 'Item needs q')
+
+    # Functions with variables of their own
+    counter := "make := \{ | n := 0; \{ | n += 1; n } }
+next := make()
+name := \{ | 'a' }
+on('go') \{ writeLine(next(), name()) }
+on('rename') \{ name = \{ | 'b' } }
+"
+    .test('a function goes on counting', play(counter, ['go', 'go', [counter ++ 'x := 1'], 'go']), '1a 2a 3a')
+    .test('a function that a step put there', play(counter, ['rename', [counter ++ 'x := 1'], 'go']), '1b')
+    .test('a function nobody replaced', play(counter, ['go', [counter.replace("'a'", "'c'")], 'go']), '1a 2c')
+    .test('an on inside an on', play("on('a') \{ on('b') \{ write('b') } }", ['a', ["on('a') \{ }"], 'b']), 'b')
+
+    cases := "f := \{ a | 'one' }
+f += \{ a, b | 'two' }
+on('go') \{ writeLine(f(1), f(1, 2)) }
+"
+    .test('a function with cases', play(cases, ['go', [cases.replace('two', 'both')], 'go']), 'onetwo oneboth')
+
+    # It starts the same way again, so it still has no past then
+    early := "look := \{ | rescue \{ e | 'none' }; past.size }
+seen := look()
+on('x') \{ writeLine(seen) }
+"
+    .test('no past at the start', play(early, ['x', [early ++ Newline], 'x']), 'none none')
+
+    # Timers go on where they were
+    clock := "n := 0
+every(3) \{ n += 1; writeLine(now, ':', n) }
+on('x') \{ }
+"
+    .test('timers', play(clock, ['x', 'x', [clock.replace("':'", "'-'")], 'x', 'x', 'x']), '103:1 106-2')
+    .test('a new timer starts now', play(shop, ['buy', [shop ++ 'every(2) { writeLine(now) }'], 'buy', 'buy', 'buy']), '5 10 104 15 20')
+    ticking := shop ++ 'every(2) { writeLine(now) }'
+    .test('a new timer stays where it was', play(shop, [[ticking], [ticking ++ Newline], [ticking], 'x', 'x', 'x'].map { x | x == 'x' ? 'buy' ! x }), '103 5 105 10 15')
+    .test('a timer that is gone', play(clock, ['x', ["on('x') \{ }"], 'x', 'x', 'x']), '')
+
+    # If it can't start, nothing changes
+    session = started(shop) { t | Nil }
+    session.click('buy', 101)
+    .test('unknown word', fails { | session.change('zork()', 102) }, 'Unknown word zork')
+    .test('knows before', session.problem_with('zork()'), 'Unknown word zork (line 1)')
+    session.click('buy', 103)
+    .test('the old code goes on', session.host.get('total'), 10)
+
+    # Requests from the start aren't sent again
+    sent := []
+    make_web := { |
+        access := Web.access(['https://x.com'], [])
+        send := { r | sent.push!(r.url); sent.size }
+        SCOPE
+    }
+    asks := "got := ''
+fetch('https://x.com/a') \{ r | got = r.body }
+"
+    ask := { code | Replay.start(1, 100, code, { t | Nil }, { host | host.none }, make_web()) }
+    session = ask(asks)
+    session.change(asks.replace('= r.body', "= 'new ' ++ r.body"), 101)
+    .test('asked once', sent.size, 1)
+    session.reply(1, Web.Reply { status = 200, body = 'a' }, 102)
+    .test('the new code gets the reply', session.host.get('got'), 'new a')
+    session.change(asks.replace('com/a', 'com/b'), 103)
+    .test('another request is sent', sent, ['https://x.com/a', 'https://x.com/b'])
+    .test('the first reply still counts', session.host.get('got'), 'new a')
+
+    # Actions
+    notes := 'Note := action { text : String }
+all := []
+on(Note) { n | all.push!(n) }
+'
+    session = started(notes) { t | Nil }
+    session.act('Note {"text":"a"}', 101)
+    session.change(notes.replace('text : String', "text : String, size : Integer = 3"), 102)
+    session.act('Note {"text":"b"}', 103)
+    .test('actions get the new type', session.host.get('all').map { n | n.size }, [3, 3])
+    .test('gone', fails { | session.act('Word {"text":"b"}', 104) }, 'on(Word) is gone')
+
+    session = started("Note := action \{ }\nn := 0\non(Note) \{ a | n += 1; return(1); n += 1 }\n") { t | Nil }
+    session.act('Note {}', 101)
+    .test('return from an action', session.host.get('n'), 1)
+
+    # In a recording
+    text := Replay.header('shop.madi', shop, 1) ++ "start 100\nclick 101 buy\n> 5\n" ++ Replay.code(dear, 102) ++ "click 103 buy\n> 14\nend 104\n"
+    recording := Replay.parse(text)
+    .test('steps', recording.steps.map { s | s.kind }, ['start', 'click', 'code', 'click', 'end'])
+    .test('the code of a step', recording.steps.at(2).block ++ Newline, dear)
+    .test('as text', Replay.step_text(recording.steps.at(2)), Replay.code(dear, 102))
+    printed := []
+    again := { code | printed.clear!; Replay.again(recording, 'shop.madi', code, { t | printed.push!(t); Nil }) { s | } }
+    .test('replay', again(shop), Nil)
+    .test('replay with other code', [again(shop.replace('5', '1')), printed.join], [Nil, "1\n2\n"])
+
+    # The same code again changes nothing, whatever the program does
+    Directory.new('../../examples').filesWithExt('.gibo').each { file |
+        file.open('r')
+        r := Replay.parse(file.readAll)
+        run := { has_changes |
+            out := []
+            s := Nil
+            r.steps.each { x |
+                x.kind == 'start' ? { s = Replay.start(r.seed, x.time, r.code, { t | out.push!(t); Nil }) } ! {
+                    has_changes && (x.kind != 'end') ? { s.wait(x.time); s.change(r.code, x.time) }
+                    error := Replay.attempt { s.step(x) }
+                    error.nil? ? Nil ! { out.push!(error) }
+                }
+            }
+            out.join
+        }
+        .test('the same code in ' ++ file.name, run(True) == run(False), True)
+    }
+
+    # A language that keeps what the code said forgets it before new code
+    said := []
+    restarts := []
+    speaking := { host |
+        host.restart { said = []; restarts.push!(host.restarting?()) }
+        say := { text | said.push!(text); Nil }
+        SCOPE
+    }
+    session = Replay.start(1, 100, "say('one')\nsay('two')\non('a') \{ say('three') }\n", { t | Nil }, @speaking)
+    session.click('a', 101)
+    .test('said', said, ['one', 'two', 'three'])
+    session.change("say('new')\non('a') \{ say('three') }\n", 102)
+    .test('said by the new code', said, ['new'])
+    .test('only then', restarts, [True])
+    .test('and not after', session.host.restarting?(), False)
+    .finish
+}

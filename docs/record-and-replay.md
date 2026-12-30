@@ -1,6 +1,6 @@
 # Record and replay
 
-Link can save everything that reaches a program from outside, and run it again with the same clicks. The code can be different the second time, so you can change a rule and see what the same clicks do now.
+Madi can save everything that reaches a program from outside, and run it again with the same clicks. The code can be different the second time, so you can change a rule and see what the same clicks do now.
 
 - [From the command line](#from-the-command-line)
 - [Words in a recorded program](#words-in-a-recorded-program)
@@ -13,11 +13,11 @@ Link can save everything that reaches a program from outside, and run it again w
 - [When a replay stops](#when-a-replay-stops)
 - [Changing the code while it runs](#changing-the-code-while-it-runs)
 - [A past as a value](#a-past-as-a-value)
-- [From Link](#from-link)
+- [From Madi](#from-madi)
 
 ## From the command line
 
-Here a click is a word you type. This is `shop.lk`:
+Here a click is a word you type. This is `shop.madi`:
 
 ```
 latte := 5
@@ -28,14 +28,14 @@ on('luck')  { total -= random(6); writeLine('$', total) }
 ```
 
 ```sh
-lk record shop.lk            # writes shop.gibo, or shop-2.gibo if that exists
-lk replay shop.gibo          # runs the code in the recording, and checks that it does the same
-lk replay shop.gibo shop.lk  # runs your changed code with the recorded clicks
+madi record shop.madi            # writes shop.gibo, or shop-2.gibo if that exists
+madi replay shop.gibo            # runs the code in the recording, and checks that it does the same
+madi replay shop.gibo shop.madi  # runs your changed code with the recorded clicks
 ```
 
 While recording, type `latte` or `luck` and press Enter. Ctrl-D stops. Each click is saved before it runs, so one that crashes the program is in the recording too.
 
-If you save a change to `shop.lk` while recording, the next click uses it. The change is in the recording as a step of its own. See [Changing the code while it runs](#changing-the-code-while-it-runs).
+If you save a change to `shop.madi` while recording, the next click uses it. The change is in the recording as a step of its own. See [Changing the code while it runs](#changing-the-code-while-it-runs).
 
 What the program prints goes to the standard output. Everything else, such as `[latte]` during a replay, goes to the standard error.
 
@@ -103,9 +103,9 @@ A new field with a default needs nothing. For everything else, `formerly` says o
 - For a click, the block gets the text after `=`.
 - Variables, `now` and `random` have the values of that moment.
 
-This works in `lk replay old.gibo new.lk`, and for `with_code` of a [past](#a-past-as-a-value). The recording itself stays as it was. `run.with_code(text).steps` shows the steps as they are now.
+This works in `madi replay old.gibo new.madi`, and for `with_code` of a [past](#a-past-as-a-value). The recording itself stays as it was. `run.with_code(text).steps` shows the steps as they are now.
 
-**Leave old rules in, and add new ones below them.** A recording has the code it was made with, so Link knows which rules came later. A recording from three versions ago follows three rules, and one from yesterday maybe none. Only the number of rules for each name counts, so you can still correct a rule or point it to a newer type.
+**Leave old rules in, and add new ones below them.** A recording has the code it was made with, so Madi knows which rules came later. A recording from three versions ago follows three rules, and one from yesterday maybe none. Only the number of rules for each name counts, so you can still correct a rule or point it to a newer type.
 
 If a rule can't give an action, the replay stops at that step and says why. It never leaves one out on its own.
 
@@ -137,7 +137,7 @@ eventually('order is ready') { order == 'ready' }
 - A rule breaks at the step where it stops being true. It counts again after it was true in between.
 - In a session that's still going on, `eventually` is only "not yet".
 - A second rule with the same name replaces the first.
-- An `always` or `never` with arguments, as in `{ n : Integer | ... }`, is about any values and isn't checked here. That and random clicks are what [`lk try`](try.md) is for.
+- An `always` or `never` with arguments, as in `{ n : Integer | ... }`, is about any values and isn't checked here. That and random clicks are what [`madi try`](try.md) is for.
 
 ### What a broken rule does
 
@@ -145,14 +145,14 @@ The rule doesn't say that. It depends on how you run the program, with `--rules`
 
 | | |
 | --- | --- |
-| `refuse` | The step is undone, as if nobody had clicked. `lk record` does this unless you say something else |
-| `mark` | Says which rule broke, and goes on. `lk replay` does this unless you say something else |
+| `refuse` | The step is undone, as if nobody had clicked. `madi record` does this unless you say something else |
+| `mark` | Says which rule broke, and goes on. `madi replay` does this unless you say something else |
 | `stop` | Ends with exit status 1. This is for tests, and also counts an `eventually` that didn't happen |
 
 ```sh
-lk replay shop.gibo shop.lk                # Broken rule: stock ran out
+madi replay shop.gibo shop.madi                # Broken rule: stock ran out
                                            # A rule broke, first at click 2 of 4: 'buy': stock ran out
-lk replay --rules stop shop.gibo shop.lk   # stops there
+madi replay --rules stop shop.gibo shop.madi   # stops there
 ```
 
 So after you change the code, a replay shows the first old click that breaks a rule.
@@ -162,11 +162,11 @@ So after you change the code, a replay shows the first old click that breaks a r
 A refused step leaves nothing behind:
 
 - **Requests:** in a program with rules, they wait until the step is over and the rules are checked. Those of a refused step are never sent. The same goes for what it prints.
-- **Everything else:** Link runs the steps before it again, without sending or printing anything. So it takes longer in a long session, but only when something is refused.
+- **Everything else:** Madi runs the steps before it again, without sending or printing anything. So it takes longer in a long session, but only when something is refused.
 
-Only what someone does can be refused. A timer or a [reply](#web-requests) that breaks a rule still counts, and `lk record` says so. The server has already done its part then, and a program that didn't know about it would be wrong. The same goes for an earlier request whose reply is still to come when a later click is refused.
+Only what someone does can be refused. A timer or a [reply](#web-requests) that breaks a rule still counts, and `madi record` says so. The server has already done its part then, and a program that didn't know about it would be wrong. The same goes for an earlier request whose reply is still to come when a later click is refused.
 
-If the start breaks a rule, `lk record` doesn't go on. Neither does it use changed code that breaks one.
+If the start breaks a rule, `madi record` doesn't go on. Neither does it use changed code that breaks one.
 
 A refused click stays in the recording, with the rule below it. A replay tries it again. If the changed code is fine with it, it happens this time.
 
@@ -175,7 +175,7 @@ A refused click stays in the recording, with the rule below it. A replay tries i
 A recorded program can't use the web unless you name the sites it may reach:
 
 ```sh
-lk record --web api.example.com shop.lk
+madi record --web api.example.com shop.madi
 ```
 
 It gets `fetch` then. The reply comes later. Either the code waits for it, or what to do with it goes in a block:
@@ -205,7 +205,7 @@ The [`~`](language.md#doing-more-than-one-thing-at-once) starts the second reque
 
 The block also runs if something goes wrong, with what it was in `reply.problem`. Replies run in the order in which they arrive, which can be another one than that of the requests. Requests can't be made while drawing, in an `after` or `page`.
 
-`--web` can be used more than once. It means `https` on the usual port, unless you write something like `http://localhost:8080`. A request or redirect to any other site is refused. At Ctrl-D, `lk record` waits for the replies that are still on their way, but sends nothing new.
+`--web` can be used more than once. It means `https` on the usual port, unless you write something like `http://localhost:8080`. A request or redirect to any other site is refused. At Ctrl-D, `madi record` waits for the replies that are still on their way, but sends nothing new.
 
 **In a replay, nothing is sent.** A request gets the reply that's in the recording, so nothing is bought twice, and it works without a network.
 
@@ -220,7 +220,7 @@ The block also runs if something goes wrong, with what it was in `reply.problem`
 Put a password or token in the environment, and pass its name:
 
 ```sh
-SHOP_KEY=... lk record --web api.example.com --secret SHOP_KEY shop.lk
+SHOP_KEY=... madi record --web api.example.com --secret SHOP_KEY shop.madi
 ```
 
 ```
@@ -235,7 +235,7 @@ fetch(Request {
 `--secret` says which secrets the program gets. Their values come from the environment or from files, so the same program can run with other ones:
 
 ```sh
-lk record --web api.example.com --secret SHOP_KEY --secrets staging.env shop.lk
+madi record --web api.example.com --secret SHOP_KEY --secrets staging.env shop.madi
 ```
 
 A file has lines such as `SHOP_KEY=value`, and `#` in front of comments. `--secrets` can be used more than once. The last file that has a name wins, and the environment is used for names that aren't in any of them. Keep these files out of git.
@@ -270,7 +270,7 @@ The token is replaced by something like `{secret:reply-1-1}` before the program 
 - If the reply isn't JSON, or a secret in it isn't a text of at least 6 characters, the body can't be checked. It's thrown away then, and `reply.problem` says so.
 - Reading a `Secret` without `expects` is an error, so it's hard to forget.
 
-**What Link can't know is a secret is saved.** That includes a token in a reply without `expects`, a password you type without naming it, and anything private in a reply. Look at a recording before you share it.
+**What Madi can't know is a secret is saved.** That includes a token in a reply without `expects`, a password you type without naming it, and anything private in a reply. Look at a recording before you share it.
 
 ## What makes a replay the same
 
@@ -288,7 +288,7 @@ A recording is plain text. It holds the code and everything you did:
 
 ```
 gibo 6
-program shop.lk
+program shop.madi
 seed 1365559774
 code
     latte := 5
@@ -335,9 +335,9 @@ It has everything you typed, so look at it before you share it.
 | The changed code has no `on` for a click. The message lists the ones it has | Bring it back, or record again |
 | The changed code makes a web request that has no saved reply. The message shows it | Record again |
 | The changed code raises an error. The message has the line | Fix it and replay again |
-| The same code did something else | The recording was edited, or it's a bug in Link. The first line that differs is shown |
+| The same code did something else | The recording was edited, or it's a bug in Madi. The first line that differs is shown |
 
-`lk replay` ends with exit status 1 then, so it can be used as a test.
+`madi replay` ends with exit status 1 then, so it can be used as a test.
 
 ## Changing the code while it runs
 
@@ -359,23 +359,23 @@ So if `price := 5` becomes `price := 9` and `total := 0` becomes `total := 100` 
 - A list that a step added to stays as a whole, also if its start has other items now.
 - If the new code can't start, the old code goes on.
 
-`lk replay shop.gibo` makes the same changes at the same steps. With another file, `lk replay shop.gibo shop.lk`, that one is used from beginning to end, and changes in the recording don't count.
+`madi replay shop.gibo` makes the same changes at the same steps. With another file, `madi replay shop.gibo shop.madi`, that one is used from beginning to end, and changes in the recording don't count.
 
 ## A past as a value
 
 `Replay.open(path)` returns a recorded session as a value, and `Replay.past(text)` does the same for the text of one. In a recorded program, `past` is everything up to the current step. Its variables can be read like on any other object:
 
-```link
+```madi
 code := "price := 5\ntotal := 0\non('buy') \{ total += price }\n"
 steps := "start 100\nclick 101 buy\nclick 102 buy\nclick 103 buy\nend 110\n"
-run := Replay.past(Replay.header('shop.lk', code, 1) ++ steps)
+run := Replay.past(Replay.header('shop.madi', code, 1) ++ steps)
 run.total                                       # => 15
 run.at(1).total                                 # => 5
 ```
 
 You can change the code, what happened, or both. Each change returns a new past, and the old one stays as it is:
 
-```link
+```madi
 run.with { price = 9 } .total                   # => 27
 run.without(2).total                            # => 10
 run.with { price = 9 } .without(2).total        # => 18
@@ -418,7 +418,7 @@ A step that's added moves the numbers of the ones after it, but not their random
 
 `broken.first` is the step to look at when a rule doesn't hold, also with other code:
 
-```link
+```madi
 rule := "always('too much') \{ total < 20 }\n"
 bad := run.with_code(code ++ rule).with { price = 9 }
 bad.broken.first.step                           # => 3
@@ -430,11 +430,11 @@ Nothing is sent. If changed code asks for a page that has no saved reply, everyt
 
 A past runs its steps again to find out, and remembers the answer. A program whose `on` looks at its own past does that again in each of them, so with many such clicks it takes long: 30 of them took about 10 seconds in a test.
 
-## From Link
+## From Madi
 
-The commands are written in Link, in [`stdlib/Replay.lk`](../stdlib/Replay.lk), and a program can use the same parts:
+The commands are written in Madi, in [`stdlib/Replay.madi`](../stdlib/Replay.madi), and a program can use the same parts:
 
-```link
+```madi
 printed := []
 out := { text | printed.push!(text); Nil }
 code := "n := 0\non('up') \{ n += 1; writeLine(n) }\nevery(10) \{ writeLine('tick') }"
@@ -468,11 +468,11 @@ session.has?('down')        # => False
 
 For recordings there's `Replay.parse(text)`, which returns one with `program`, `seed`, `code` and `steps`, and `Replay.again(recording, name, code, out) { step | ... }`, which replays it and returns what stopped it, or `Nil`. The block runs before each step.
 
-### Web requests from Link
+### Web requests from Madi
 
 A sixth argument to `Replay.start` lets the program use `fetch`. It's a scope with `access` and `send`. `send` gets each `Request` and returns a number for it, and the reply goes to the session's `reply` later, with that number:
 
-```link
+```madi
 sent := []
 make_web := { |
     access := Web.access(['https://example.com'], [])
@@ -493,7 +493,7 @@ sent                        # => ['https://example.com/tea']
 
 A fifth argument to `Replay.start`, and a last one to `Replay.again`, gives the program more words. It's a function that gets a scope called the host, and returns a scope with the words:
 
-```link
+```madi
 shown := []
 language := { host |
     score := 0

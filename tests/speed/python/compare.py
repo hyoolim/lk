@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Times the same programs in Link and in Python. Usage: compare.py path/to/lk path/to/stdlib [program...]
+# Times the same programs in Madi and in Python. Usage: compare.py path/to/madi path/to/stdlib [program...]
 #
 # It isn't one of the tests, since seconds depend on the computer and on what else it does. Each number is the
 # best of a few runs, without the time that it takes to start.
@@ -34,20 +34,20 @@ def measure(command, empty):
 
 
 def main():
-    lk, stdlib = (os.path.abspath(path) for path in sys.argv[1:3])
-    names = sys.argv[3:] or sorted(name[:-3] for name in os.listdir(HERE) if name.endswith('.lk'))
-    in_link, in_python = measure([lk, '-l', stdlib], os.devnull), measure([sys.executable, '-I'], os.devnull)
+    madi, stdlib = (os.path.abspath(path) for path in sys.argv[1:3])
+    names = sys.argv[3:] or sorted(name.removesuffix('.madi') for name in os.listdir(HERE) if name.endswith('.madi'))
+    in_madi, in_python = measure([madi, '-l', stdlib], os.devnull), measure([sys.executable, '-I'], os.devnull)
 
-    print(f'{"":10}{"Link":>9}{"Python":>9}')
+    print(f'{"":10}{"Madi":>9}{"Python":>9}')
 
     for name in names:
-        link, printed = in_link(os.path.join(HERE, name + '.lk'))
+        madi, printed = in_madi(os.path.join(HERE, name + '.madi'))
         python, expected = in_python(os.path.join(HERE, name + '.py'))
 
         if printed != expected:
-            sys.exit(f'{name} printed {printed!r} in Link and {expected!r} in Python')
+            sys.exit(f'{name} printed {printed!r} in Madi and {expected!r} in Python')
 
-        print(f'{name:10}{link:6.0f} ms{python:6.0f} ms  {link / python:5.1f} times as long')
+        print(f'{name:10}{madi:6.0f} ms{python:6.0f} ms  {madi / python:5.1f} times as long')
 
 
 if __name__ == '__main__':

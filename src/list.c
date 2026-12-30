@@ -87,7 +87,7 @@ void lk_list_flatten(lk_obj_t *self, lk_scope_t *local) {
     vec_concat(&caller->stack, VEC(self));
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_list_lib_init(lk_vm_t *vm) {
     lk_obj_t *list = vm->t_list, *obj = vm->t_obj, *num = vm->t_num;
     lk_global_set("List", list);

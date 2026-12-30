@@ -1,8 +1,8 @@
-"""Runs the examples in the documentation and in the skill, so that changes to Link don't leave them behind.
+"""Runs the examples in the documentation and in the skill, so that changes to Madi don't leave them behind.
 
-Usage: run.py path/to/lk path/to/stdlib page.md...
+Usage: run.py path/to/madi path/to/stdlib page.md...
 
-- A block of Link shows the value of a line after # =>, and its error after # Error:. examples.lk runs these
+- A block of Madi shows the value of a line after # =>, and its error after # Error:. examples.madi runs these
 - One with a name, as in ```madi shop.madi, is a whole program, and a ```console block after it has commands and what
   they print
 """
@@ -16,25 +16,24 @@ import tempfile
 FENCE = re.compile(r'^```(\S*) ?(\S*)\n(.*?)^```$', re.M | re.S)
 
 
-def run_programs(lk, stdlib, page, text):
+def run_programs(madi, stdlib, page, text):
     """Returns the commands that printed something else"""
     failed = []
 
     with tempfile.TemporaryDirectory() as folder:
-        # So that the commands work like installed ones. Both names are the same program
+        # So that the commands work like installed ones
         commands = os.path.join(folder, 'bin')
         os.mkdir(commands)
 
-        for name in 'madi', 'lk':
-            with open(os.path.join(commands, name), 'w') as file:
-                file.write(f'#!/bin/sh\nexec "{lk}" -l "{stdlib}" "$@"\n')
+        with open(os.path.join(commands, 'madi'), 'w') as file:
+            file.write(f'#!/bin/sh\nexec "{madi}" -l "{stdlib}" "$@"\n')
 
-            os.chmod(os.path.join(commands, name), 0o755)
+        os.chmod(os.path.join(commands, 'madi'), 0o755)
 
         env = dict(os.environ, PATH=commands + os.pathsep + os.environ['PATH'])
 
         for kind, name, code in FENCE.findall(text):
-            if kind in ('link', 'madi') and name:
+            if kind == 'madi' and name:
                 with open(os.path.join(folder, name), 'w') as file:
                     file.write(code)
 
@@ -51,13 +50,13 @@ def run_programs(lk, stdlib, page, text):
 
 
 def main():
-    lk, stdlib, *pages = [os.path.abspath(path) for path in sys.argv[1:]]
+    madi, stdlib, *pages = [os.path.abspath(path) for path in sys.argv[1:]]
     here = os.path.dirname(os.path.abspath(__file__))
     failed = []
 
     # The examples write files, and the pages can run next to each other
     with tempfile.TemporaryDirectory() as folder:
-        running = [(page, subprocess.Popen([lk, '-l', stdlib, os.path.join(here, 'examples.lk'), page], cwd=folder,
+        running = [(page, subprocess.Popen([madi, '-l', stdlib, os.path.join(here, 'examples.madi'), page], cwd=folder,
                                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
                    for page in pages]
 
@@ -69,7 +68,7 @@ def main():
 
     for page in pages:
         with open(page) as file:
-            failed += run_programs(lk, stdlib, page, file.read())
+            failed += run_programs(madi, stdlib, page, file.read())
 
     if failed:
         sys.exit('\n'.join(failed))

@@ -1,6 +1,6 @@
 # Scopes
 
-Running a function makes a scope, which holds its variables. In Link that scope is an object you can keep, look into, change and connect to others.
+Running a function makes a scope, which holds its variables. In Madi that scope is an object you can keep, look into, change and connect to others.
 
 - [A scope is an object](#a-scope-is-an-object)
 - [How names are found](#how-names-are-found)
@@ -14,7 +14,7 @@ Running a function makes a scope, which holds its variables. In Link that scope 
 
 `SCOPE` is the one that's running. It stays alive for as long as something refers to it:
 
-```link
+```madi
 counter := { n | up := { n += 1 }; SCOPE }
 c := counter(5)
 c.up
@@ -28,7 +28,7 @@ c.extra             # => 1
 
 This is a light way to make an object with private parts: only what's in the returned scope can be reached from outside.
 
-```link
+```madi
 account := { |
     balance := 0
     words := { |
@@ -55,7 +55,7 @@ mine.balance        # Error: Cannot find slot named balance
 
 `Mirror.of(scope)` shows how a scope is put together, and can change it. These things are kept apart from the scope so that they don't clash with its variables.
 
-```link
+```madi
 person := { name | greet := { greeting ++ ' ' ++ name }; SCOPE }
 english := { | greeting := 'hello'; SCOPE }
 spanish := { | greeting := 'hola'; SCOPE }
@@ -91,7 +91,7 @@ A mirror of a running scope also knows about the call:
 
 So a function can work on the variables of whoever called it, like `upvar` in Tcl:
 
-```link
+```madi
 double! := { name |
     there := Mirror.of(SCOPE).caller
     there.set(name, there.get(name) * 2)
@@ -105,7 +105,7 @@ total               # => 42
 
 `Mirror.with(block, scope)` runs a block with the names in the scope in front of everything the block already sees. A small language of your own can start like this. For one that also checks what's written in it, see [Small languages](languages.md):
 
-```link
+```madi
 style := { body |
     words := { | padding := 16; hue := 28; SCOPE }
     result := words()
@@ -123,7 +123,7 @@ Here `padding` is a word that only means something inside `style { ... }`, while
 
 If the words have `_on_assign`, it gets the name and the value instead of the variable being changed. It's called for the words, and for names that aren't defined anywhere, so it can decide what `=` means:
 
-```link
+```madi
 fields := { body |
     seen := []
     words := { |
@@ -139,7 +139,7 @@ fields { width = 5; other = 6 }     # => ['width=5', 'other=6']
 
 `_on_define` does the same for `name : Type` and `name : Type = value`. It gets the name and the type, and the value if there is one. Then the variable isn't defined, so the words can decide what a declaration means:
 
-```link
+```madi
 declared := { body |
     seen := []
     words := { |
@@ -155,7 +155,7 @@ declared { a : Integer; b : Integer = 5 }     # => ['a is Integer', 'b starts as
 
 `Mirror.in(block, scope)` runs it as if it was written in the scope, so it sees nothing of where it came from:
 
-```link
+```madi
 x := 1
 read_x := { | x }
 other := { | x := 2; SCOPE }
@@ -165,13 +165,13 @@ read_x                                      # => 1
 
 - More arguments after the scope are passed to the block.
 - `move_in` and `move_with` return the moved function instead of running it.
-- Only functions written in Link can be moved.
+- Only functions written in Madi can be moved.
 
 ## Freezing
 
 Freezing fixes the variables of a scope for good. Nothing can define or replace one, and its parent can't change:
 
-```link
+```madi
 make := { | n := 0; items := [1]; SCOPE }
 s := make()
 Mirror.of(s).freeze
@@ -186,10 +186,10 @@ The values can still change, as the list shows. There's no way to unfreeze.
 
 ## Running text as code
 
-`Link.parse` reads code from a string, and `in` runs it in a scope. The scope decides every name the code can use. The same code can run in many scopes:
+`Madi.parse` reads code from a string, and `in` runs it in a scope. The scope decides every name the code can use. The same code can run in many scopes:
 
-```link
-sum := Link.parse('a + b')
+```madi
+sum := Madi.parse('a + b')
 small := { | a := 1; b := 2; SCOPE }
 large := { | a := 10; b := 20; SCOPE }
 sum.in(small())     # => 3
@@ -202,7 +202,7 @@ This gives the code whatever that scope can reach, including built-in names if t
 
 `Scope.sealed` makes a scope with nothing around it. Code in it can only use the words that you put there:
 
-```link
+```madi
 secret := 'host only'
 
 words := { |
@@ -211,21 +211,21 @@ words := { |
 }
 world := Scope.sealed(words(), Core)
 
-Link.parse("greet('you')").in(world)     # => 'host only, you'
-Link.parse('secret').in(world)           # Error: Unknown word secret
-Link.parse("File.new('x')").in(world)    # Error: Unknown word File
+Madi.parse("greet('you')").in(world)     # => 'host only, you'
+Madi.parse('secret').in(world)           # Error: Unknown word secret
+Madi.parse("File.new('x')").in(world)    # Error: Unknown word File
 ```
 
 `greet` still works from where it was written, but the program can't follow it there.
 
-`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `return`, `leave`, `redo`, `retry`, `raise`, `rescue`, `type`, `action`, `one_of`, `list_of`, `map_of`, `race`, `write`, `writeLine`, and the types that don't reach outside, such as `JSON`, `List`, `Map`, `Number` and `Secret`. Files, `Mirror`, `Link` and `include` aren't in it. Leave `Core` out for a world with only your words.
+`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `return`, `leave`, `redo`, `retry`, `raise`, `rescue`, `type`, `action`, `one_of`, `list_of`, `map_of`, `race`, `write`, `writeLine`, and the types that don't reach outside, such as `JSON`, `List`, `Map`, `Number` and `Secret`. Files, `Mirror`, `Madi` and `include` aren't in it. Leave `Core` out for a world with only your words.
 
 Your words win over the ones in `Core`, so add your own `write` and `writeLine` if the code shouldn't print, or should print somewhere else. `Core.with { .writeLine := { args... | Nil } }` makes another `Core`, for [files](language.md#what-a-file-may-use).
 
 What to know when you use one:
 
 - **Words are copies.** A program can replace a word for itself without changing the original.
-- **Types freeze.** Making the first world freezes the built-in types for the whole program. `Link.parse` makes one too. So extend built-in types before that.
+- **Types freeze.** Making the first world freezes the built-in types for the whole program. `Madi.parse` makes one too. So extend built-in types before that.
 - **An object brings its type.** If a program gets an open `File`, it can open other files. Give it functions instead.
 - **A program can still loop forever** or use a lot of memory. There are no limits on that.
 - **`Mirror` is safe to add as a word.** In a world it only shows the scopes of that world.

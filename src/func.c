@@ -234,7 +234,8 @@ void lk_func_lib_init(lk_vm_t *vm) {
     lk_obj_set_cfunc_lk(vm->t_gfunc, "functions", functions_gf, NULL);
 
     //
-    lk_global_set("LinkFunction", vm->t_lfunc);
+    lk_global_set("LinkFunction", vm->t_lfunc); // Its old name
+    lk_global_set("MadiFunction", vm->t_lfunc);
 
     //
     lk_global_set("Signature", vm->t_sig);
@@ -343,7 +344,7 @@ static int get_total_distance(lk_func_t *self) {
 // For what runs the code itself instead of calling the function
 lk_lfunc_t *lk_func_check_link(lk_obj_t *self) {
     if (!LK_OBJ_ISLFUNC(self) || LK_LFUNC(self)->scope == NULL)
-        lk_vm_raise_cstr(VM, "Only a function written in Link can run here");
+        lk_vm_raise_cstr(VM, "Only a function written in Madi can run here");
 
     return LK_LFUNC(self);
 }
@@ -356,7 +357,7 @@ static bool has_code(lk_func_t *self) {
     return LK_OBJ_ISLFUNC(LK_OBJ(self)) && LK_LFUNC(self)->scope != NULL;
 }
 
-// If any of it is written in Link
+// If any of it is written in Madi
 bool lk_func_is_link(lk_func_t *self) {
     if (LK_OBJ_ISGFUNC(LK_OBJ(self))) {
         VEC_EACH_PTR(LK_GFUNC(self)->funcs, i, f, if (lk_func_is_link(f)) return true);

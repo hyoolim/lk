@@ -1,6 +1,6 @@
 # Types
 
-Types in Link are optional, and are checked while the program runs. There are four places for them: arguments, what a function gives, variables, and the fields of a record.
+Types in Madi are optional, and are checked while the program runs. There are four places for them: arguments, what a function gives, variables, and the fields of a record.
 
 - [Arguments](#arguments)
 - [Results](#results)
@@ -19,7 +19,7 @@ Types in Link are optional, and are checked while the program runs. There are fo
 
 ## Arguments
 
-```link
+```madi
 double := { n : Number | n * 2 }
 double(4)           # => 8
 double('4')         # Error: n in double must be a Number, not '4'
@@ -27,7 +27,7 @@ double('4')         # Error: n in double must be a Number, not '4'
 
 A `?` after the type also allows `Nil`:
 
-```link
+```madi
 greet := { name : String? | name.nil? ? 'hello' ! { 'hello ' ++ name } }
 greet(Nil)          # => 'hello'
 greet('Hyoo')       # => 'hello Hyoo'
@@ -41,7 +41,7 @@ The items of a list that's [taken apart](language.md#functions) can have types t
 
 What a function gives comes after `->`:
 
-```link
+```madi
 total := { items : List -> Number | items.sum }
 total([1, 2])       # => 3
 five := { -> Number | 'five' }
@@ -53,11 +53,11 @@ It can be the same as the type of an argument: a type, one with `?` that also al
 - Every way out is checked, also `return` in a block inside of the function, `leave`, and what a `rescue` gives.
 - Each [case](language.md#cases) has its own, and it doesn't matter for which one is picked.
 - `@total.result` is the type, or `Object` if there's none.
-- [`lk check`](check.md) knows from it what a call gives, and finds a function that gives something else. The methods of the library have such types too.
+- [`madi check`](check.md) knows from it what a call gives, and finds a function that gives something else. The methods of the library have such types too.
 
 ## Variables
 
-```link
+```madi
 lift : Number := 8
 lift = '8'          # Error: lift must be a Number, not '8'
 
@@ -72,7 +72,7 @@ found               # => 'here'
 
 A name that ends with `?` always means yes or no. It's as if it had the type `Boolean`, so `Nil` doesn't fit either:
 
-```link
+```madi
 open? := False
 open? = 'yes'               # Error: open? must be a Boolean, not 'yes'
 
@@ -86,11 +86,11 @@ big?(4)                     # Error: big? must give a Boolean, not 8
 - A variable or an argument can also be a function, as in `count := { list, test? | ... }`. What it gives is checked then.
 - Another type is an error, also `Boolean?`. Fields need `Boolean` written out, as in `type { done? : Boolean }`.
 - Names that are only known while a program runs, such as the ones in JSON, can have anything.
-- [`lk check`](check.md) finds most of these mistakes before the program runs.
+- [`madi check`](check.md) finds most of these mistakes before the program runs.
 
-It's also the other way around. `lk check` wants a `?` on every name that's always `True` or `False`, without an `is_`:
+It's also the other way around. `madi check` wants a `?` on every name that's always `True` or `False`, without an `is_`:
 
-```link
+```madi
 is_open := False            # is_open is always True or False, so its name has to end with ?, as in open?
 ```
 
@@ -102,7 +102,7 @@ is_open := False            # is_open is always True or False, so its name has t
 
 Asking a question should be safe. So a function whose name ends with `?` can only change what it made itself:
 
-```link
+```madi
 items := [3, 1]
 sorted? := { list | list.sort == list }       # Fine, since sort gives a new list
 empty_now? := { list | list.clear!; True }
@@ -117,13 +117,13 @@ empty_now?(items)                             # Error: Cannot change something o
 - A function that saves its answer for next time changes something, so its name has to end with `!`, such as `look_up!`.
 - Two things get past it. A block that was kept earlier, such as in a list of handlers, can still change what its own code can. And while the function [waits](language.md#doing-more-than-one-thing-at-once), it can change what other calls make in the meantime.
 
-A `!` at the end is weaker. `lk check` [reports](check.md#what-it-finds) a method that changes its own object without one, but nothing checks it while the program runs.
+A `!` at the end is weaker. `madi check` [reports](check.md#what-it-finds) a method that changes its own object without one, but nothing checks it while the program runs.
 
 ## Records
 
 `type` declares which fields something has. A default goes after `=`:
 
-```link
+```madi
 Player := type { x : Number, y : Number = 160 }
 
 bee := Player { x = 0 }
@@ -134,7 +134,7 @@ bee.y                       # => 165
 
 Fields are separated by commas or new lines, and always given by name. Everything is checked when a record is made and when a field changes:
 
-```link
+```madi
 Player { y = 1 }            # Error: Player needs x
 Player { x = 1, speed = 1 } # Error: Player has no speed. It has x, y
 Player { x = 'a' }          # Error: x of Player must be a Number, not 'a'
@@ -152,7 +152,7 @@ bee.speed := 1              # Error: Player has no speed. It has x, y
 
 `with` makes a copy with some values changed, and `clone` a copy with the same ones. Two records are equal if they have the same type and equal fields:
 
-```link
+```madi
 higher := bee.with { y = 200 }
 higher                              # => Player { x = 0, y = 200 }
 bee.clone == bee                    # => True
@@ -166,7 +166,7 @@ A function in a field runs when it's called, as in `button.action()`.
 
 The usual way to give a record behavior is a function with a declared argument. Such functions are picked by the types of all their arguments:
 
-```link
+```madi
 Hedge := type { x : Number, low : Number }
 Flower := type { x : Number }
 Bee := type { y : Number }
@@ -181,7 +181,7 @@ hit?(5, Bee { y = 9 })                           # Error: No case of hit? takes 
 
 Operators, printing and reading are methods. Add those with `extend`, before the first record of that type is made:
 
-```link
+```madi
 Money := type { cents : Integer }
 Money.extend {
     .'+' := { other : Money | Money { cents = .cents + other.cents } }
@@ -204,7 +204,7 @@ Money.extend { .half := 1 } # Error: Cannot add half to a type that's already in
 
 `one_of` makes a type from the values that are allowed:
 
-```link
+```madi
 Category := one_of('Groceries', 'Fun')
 Expense := type { what : String, category : Category, note : String? }
 
@@ -215,13 +215,13 @@ Category.values             # => ['Groceries', 'Fun']
 'Fun'.is?(Category)         # => True
 ```
 
-The choices can be types too, as in `Stage := one_of(Browsing, Paying)`. [`lk check`](check.md#forgotten-cases) finds functions that forget one of them.
+The choices can be types too, as in `Stage := one_of(Browsing, Paying)`. [`madi check`](check.md#forgotten-cases) finds functions that forget one of them.
 
 ## Ranges
 
 `from` makes a type from the numbers that are allowed. The second number can be left out:
 
-```link
+```madi
 Percent := Integer.from(0, 100)
 Test := type { score : Percent }
 Test { score = 101 }        # Error: score of Test must be an Integer from 0 to 100, not 101
@@ -233,7 +233,7 @@ Test { score = 101 }        # Error: score of Test must be an Integer from 0 to 
 
 `where` makes a type from any other one and a condition. The text says what's needed, and is in the errors:
 
-```link
+```madi
 Username := String.where('3 to 20 letters') { s | s.size.between?(3, 20) }
 
 name : Username := 'jo'     # Error: name must be a String with 3 to 20 letters, not 'jo'
@@ -241,7 +241,7 @@ name : Username := 'jo'     # Error: name must be a String with 3 to 20 letters,
 
 It works everywhere that a type does: arguments, results, variables, fields, [cases](language.md#cases) of a function, `one_of`, `list_of`, [`read`](#reading-from-text) and [JSON](library.md#json).
 
-```link
+```madi
 greet := { s : String | 'who?' }
 greet += { u : Username | 'hi ' ++ u }
 greet('joe')                # => 'hi joe'
@@ -257,13 +257,13 @@ Team := list_of(Username).where('at least one item') { l | l.size > 0 }
 - An error in a condition is an error in the program, and doesn't count as no. It shows the line in the condition.
 - `return` ends the condition.
 - It's asked when a value is put somewhere, and can be asked more than once. A list or text that changes in place later isn't asked again. In a [`list_of(Username)`](#lists-and-maps), each item is asked when it goes in.
-- [`lk check`](check.md#conditions) tries it on values that are written in the program.
+- [`madi check`](check.md#conditions) tries it on values that are written in the program.
 
 ## Rules between fields
 
 `always` in a `type` says what has to be true about its fields together:
 
-```link
+```madi
 Booking := type {
     start : Integer
     end : Integer
@@ -277,7 +277,7 @@ trip.end                    # => 8
 
 It's checked when a record is made, also by `read` and JSON, and when a field changes. A change that breaks a rule doesn't happen. To change several fields at once, use `with`, which only checks the result:
 
-```link
+```madi
 trip = trip.with { start = 20, end = 22 }
 ```
 
@@ -290,7 +290,7 @@ trip = trip.with { start = 20, end = 22 }
 
 `list_of` and `map_of` make a type for lists and maps where everything has the same type. Like every type, they can come right after a `:` or `->`, and with a `?`:
 
-```link
+```madi
 Team := type {
     name : String
     scores : list_of(Integer) = []
@@ -304,7 +304,7 @@ Team { name = 'Bees', scores = [3, 'a'] }   # Error: scores of Team must be a Li
 
 A list or map in such a field or variable remembers the type, and checks everything that goes in later:
 
-```link
+```madi
 team.scores.push!(8)
 team.scores.push!('a')                      # Error: scores of Team can only hold an Integer, not 'a'
 ```
@@ -324,7 +324,7 @@ Everything in a list is looked at when it's put into a field or passed as an arg
 
 Types are values, so a function can take some and make another one:
 
-```link
+```madi
 pair_of := { item | type { left : item, right : item } }
 Point := pair_of(Integer)
 Point { left = 1, right = 'x' }             # Error: right of Point must be an Integer, not 'x'
@@ -335,7 +335,7 @@ add(Point { left = 1, right = 2 })          # => 3
 
 This is what other languages have generics for. The same arguments give the same type, so `pair_of(Integer) == pair_of(Integer)` is `True`. The function can add methods as well:
 
-```link
+```madi
 stack_of := { item |
     Stack := type { items : list_of(item) = [] }
     Stack.extend {
@@ -359,7 +359,7 @@ numbers.push!('a')                          # Error: items of Numbers can only h
 
 `read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String` and types from `one_of` have it:
 
-```link
+```madi
 Integer.read(' 42 ')        # => 42
 Integer.read('abc')         # Error: 'abc' is not a whole number
 Number.read('4.5')          # => 4.5
@@ -367,7 +367,7 @@ Number.read('4.5')          # => 4.5
 
 A record type reads all of its fields, from a map or from a function that returns the text for a name. Fields without text get their default:
 
-```link
+```madi
 Trip := type { to : String, days : Integer, note : String = 'none' }
 texts := Map.new
 texts.set!('to', 'Seoul')
@@ -379,7 +379,7 @@ Trip.read { name | 'x' }    # Error: 'x' is not a whole number
 
 The error has the name of the field in `field`, so a form can show the message in the right place. Give your own types a `read` to use them as fields here:
 
-```link
+```madi
 Price := type { cents : Integer }
 Price.extend {
     .read := { text : String | Price { cents = (Number.read(text) * 100).round } }
@@ -394,7 +394,7 @@ Item.read { name | '4.35' } # => Item { price = Price { cents = 435 } }
 
 A misspelled field of a declared argument is an error even if the line with the mistake never runs:
 
-```link
+```madi
 Spot := type { x : Number }
 here := Spot { x = 1 }
 f := { s : Spot | False ? { s.xx } }    # Error: Spot has no xx. Did you mean x?
@@ -402,4 +402,4 @@ f := { s : Spot | False ? { s.xx } }    # Error: Spot has no xx. Did you mean x?
 
 The check happens when the program gets to the function. If there are no records of that type yet, it waits for the first one, since the type can still get methods until then.
 
-This covers arguments with a record type. Variables, results of functions and other kinds of types are only checked when the code runs, or before that with [`lk check`](check.md).
+This covers arguments with a record type. Variables, results of functions and other kinds of types are only checked when the code runs, or before that with [`madi check`](check.md).

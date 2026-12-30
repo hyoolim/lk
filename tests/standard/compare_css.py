@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# Compares the rules of CSS.lk with the standards of CSS, as a second opinion on the ones of MDN.
-# Usage: compare_css.py path/to/lk path/to/stdlib [--more] [path/to/css.json]
+# Compares the rules of CSS.madi with the standards of CSS, as a second opinion on the ones of MDN.
+# Usage: compare_css.py path/to/madi path/to/stdlib [--more] [path/to/css.json]
 #
 # The W3C collects the rules of all its standards. They have a lot that no browser does yet, so what
-# Link doesn't take is only listed with --more. What Link takes and the standards don't is most
+# Madi doesn't take is only listed with --more. What Madi takes and the standards don't is most
 # likely a mistake of MDN's or ours, and then this fails. If ours is right, add it to KNOWN with the
 # reason. It compares the words, functions and types that a value can have, but not their order.
 import json
@@ -80,9 +80,9 @@ def parts_of(rule, properties, types, left_out):
     return found - EVERY_PROPERTY
 
 
-def read_ours(lk, stdlib):
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules_css.lk')
-    run = subprocess.run([lk, '-l', stdlib, path], capture_output=True, text=True)
+def read_ours(madi, stdlib):
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules_css.madi')
+    run = subprocess.run([madi, '-l', stdlib, path], capture_output=True, text=True)
 
     if run.returncode != 0:
         sys.exit(run.stdout + run.stderr)
@@ -109,7 +109,7 @@ def read_standards(data):
 
 def main():
     arguments = [one for one in sys.argv[1:] if one != '--more']
-    lk, stdlib = arguments[:2]
+    madi, stdlib = arguments[:2]
 
     if len(arguments) > 2:
         with open(arguments[2], encoding='utf-8') as file:
@@ -118,7 +118,7 @@ def main():
         with urllib.request.urlopen(SOURCE, timeout=60) as reply:
             data = json.load(reply)
 
-    our_properties, our_types, left_out = read_ours(lk, stdlib)
+    our_properties, our_types, left_out = read_ours(madi, stdlib)
     properties, types = read_standards(data)
     found = []
     more = {}
@@ -139,7 +139,7 @@ def main():
     old = [line for line in KNOWN if line not in found]
 
     for line in new:
-        print(f'Link takes it and the standards do not: {line}')
+        print(f'Madi takes it and the standards do not: {line}')
 
     for line in old:
         print(f'No longer different, so it can go from KNOWN: {line}')

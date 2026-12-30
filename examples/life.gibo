@@ -1,5 +1,5 @@
 gibo 6
-program life.lk
+program life.madi
 seed 3
 code
     # Conway's Game of Life. Cells are positions in a set, so the board has

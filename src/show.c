@@ -1,5 +1,5 @@
 // Values as text, to see whether they changed. A long session does this for every variable after every step, so it
-// has to be quick. Past.show in stdlib/Past.lk does the same for everything that's not here
+// has to be quick. Past.show in stdlib/Past.madi does the same for everything that's not here
 #include "lib.h"
 #include <stdlib.h>
 
@@ -222,7 +222,7 @@ static void show_items_vm_list(lk_obj_t *self, lk_scope_t *local) {
     RETURN(result);
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_show_lib_init(lk_vm_t *vm) {
     lk_obj_t *tvm = vm->t_vm, *obj = vm->t_obj;
 

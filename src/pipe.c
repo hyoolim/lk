@@ -91,7 +91,7 @@ lk_str_t *lk_pipe_read_until_charset(lk_obj_t *self, lk_charset_t *until) {
     return lk_file_check_read(self, vec_str_alloc_from_file_until_charset(lk_file_check_stream(self), CHARSET(until)));
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_pipe_lib_init(lk_vm_t *vm) {
     lk_obj_t *pipe = vm->t_pipe, *str = vm->t_str, *num = vm->t_num, *ch = vm->t_char, *charset = vm->t_charset;
 

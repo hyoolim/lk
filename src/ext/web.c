@@ -1,4 +1,4 @@
-// Carries web requests with libcurl. What a program may ask for, redirects and secrets are up to stdlib/Web.lk
+// Carries web requests with libcurl. What a program may ask for, redirects and secrets are up to stdlib/Web.madi
 #include "lib.h"
 #include <curl/curl.h>
 #include <poll.h>
@@ -164,12 +164,12 @@ static void send_web(lk_obj_t *self, lk_scope_t *local) {
     curl_easy_setopt(t->easy, CURLOPT_HEADERFUNCTION, on_header);
     curl_easy_setopt(t->easy, CURLOPT_HEADERDATA, t);
     curl_easy_setopt(t->easy, CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
-    curl_easy_setopt(t->easy, CURLOPT_USERAGENT, "Link");
+    curl_easy_setopt(t->easy, CURLOPT_USERAGENT, "Madi");
     curl_easy_setopt(t->easy, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(t->easy, CURLOPT_CONNECTTIMEOUT, 10L);
     curl_easy_setopt(t->easy, CURLOPT_TIMEOUT, 30L);
 
-    // Web.lk follows them, since each one may lead to another site
+    // Web.madi follows them, since each one may lead to another site
     curl_easy_setopt(t->easy, CURLOPT_FOLLOWLOCATION, 0L);
 
 #if LIBCURL_VERSION_NUM >= 0x075500

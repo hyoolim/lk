@@ -2,7 +2,7 @@
 
 #include "greatest.h"
 
-// Programs that keep Link running, like the page of the tracker, run code from C over and over
+// Programs that keep Madi running, like the page of the tracker, run code from C over and over
 static size_t count_after(lk_vm_t *vm, const char *code, int times) {
     for (int i = 0; i < times; i++)
         lk_vm_eval_str(vm, code);

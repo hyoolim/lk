@@ -243,7 +243,7 @@ lk_list_t *lk_map_values(lk_map_t *self) {
     return to_list(self, false);
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_map_lib_init(lk_vm_t *vm) {
     lk_obj_t *map = vm->t_map, *obj = vm->t_obj;
     lk_global_set("Map", map);

@@ -1,0 +1,159 @@
+include('tester.madi')
+
+# Madi remembers where it found things and does easy math without a call. Nobody should notice, also if the program
+# changes something in between, so each of these runs the same code again after changing what it uses
+Tester.new('Cached').do {
+    again := { code | rescue { e | e.message }; code() }
+
+    # Slots
+    Base := Object.new
+    Base.name := { | 'base' }
+    Middle := Base.new
+    Leaf := Middle.new
+    ask := { x | x.name }
+    .test('from far up', [ask(Leaf), ask(Leaf)], ['base', 'base'])
+    Middle.name := { | 'middle' }
+    .test('a nearer one is new', [ask(Leaf), ask(Base)], ['middle', 'base'])
+    Leaf.name := 'leaf'
+    .test('its own is new', [ask(Leaf), ask(Middle)], ['leaf', 'middle'])
+    Middle.name = { | 'changed' }
+    .test('one changes', [ask(Leaf), ask(Middle)], ['leaf', 'changed'])
+    missing := { x | again { x.later } }
+    .test('not there', [missing(Leaf), missing(Leaf)], ['Cannot find slot named later', 'Cannot find slot named later'])
+    Base.later := 7
+    .test('there now', missing(Leaf), 7)
+    more := { x | again { x.more } }
+    .test('before extend', more(Leaf), 'Cannot find slot named more')
+    Middle.extend { .more := 'more' }
+    .test('after extend', more(Leaf), 'more')
+
+    # Different objects in the same place
+    One := Object.new
+    One.kind := 'one'
+    Two := Object.new
+    Two.kind := 'two'
+    kinds := [One, Two, One.new, Two.new, One].map { x | x.kind }
+    .test('in turns', kinds, ['one', 'two', 'one', 'two', 'one'])
+
+    # Variables
+    outer := 1
+    read := { | outer }
+    .test('outside', [read(), read()], [1, 1])
+    outer = 2
+    .test('outside changes', read(), 2)
+    unknown := { | again { not_yet } }
+    .test('unknown word', unknown(), 'Unknown word not_yet')
+    not_yet := 5
+    .test('known now', unknown(), 5)
+    hide := { flag | if(flag) { outer := 'inner'; outer } else { outer } }
+    .test('hidden inside', [hide(False), hide(True), hide(False)], [2, 'inner', 2])
+
+    # Math
+    add := { a, b | a + b }
+    less := { a, b | a <= b }
+    same := { a, b | a == b }
+    not_same := { a, b | a != b }
+    at := { a, i | a.at(i) }
+    .test('math with all kinds', [add(1, 2), add(1.5, 2)], [3, 3.5])
+    .test('too big', again { add(9223372036854775807, 1) }, 'Result is too big for an Integer')
+    .test('math with something wrong', again { add(1, 'a') }, 'No case of += takes these arguments')
+    .test('divided by nothing', again { x := 0; 1 / x }, 'Cannot divide by zero')
+    .test('comparing', [less(1, 2), less(2, 2), less(3, 2), less('a', 'b'), less('b', 'a')], [True, True, False, True, False])
+    .test('comparing characters', [less(0ca, 0cb), less(0cb, 0ca), same(0ca, 0ca), same(0ca, 0cb)], [True, False, True, False])
+    .test('equal or not', [same('a', 'a'), same('a', 0ca), same(1, 1.0), not_same(1, 2), not_same('a', 'a')], [True, False, True, True, False])
+    .test('comparing different things', again { less(1, 'a') }, again { 1 <= 'a' })
+    .test('at', [at([1, 2], 0), at([1, 2], -1), at([1, 2], 5), at('ab', 1), at('ab', 9)], [1, 2, Nil, 0cb, Nil])
+
+    # Math with a value that isn't only a number
+    seven := 7.new
+    .test('one with a type of its own', add(seven, 1), 8)
+    Money := Integer.new
+    Money.do { .'+' := { other | 'money' } }
+    .test('a method of its own', [add(Money, 1), add(1, 2)], ['money', 3])
+
+    # Changing what the operators do
+    Integer.extend { .'+' += { other : String | 'text' } }
+    .test('a new case', [add(1, 'a'), add(1, 2)], ['text', 3])
+    Integer.extend { .'<=>' += { other : String | 0 } }
+    .test('a new case used by others', [less(1, 2), less(2, 1)], [True, False])
+
+    # Variables with a type
+    total : Integer = 1
+    grow := { by | again { total += by; total } }
+    .test('fits', [grow(1), grow(2)], [2, 4])
+    .test('does not fit', [grow(0.5) == again { total = 4.5 }, total], [True, 4])
+    list := [1, 2, 3]
+    [0, 1, 2].each { i | list(i) += 10 }
+    .test('items', list, [11, 12, 13])
+    make := { | n := 1; up := { | n += 1; n }; SCOPE }
+    frozen := make()
+    up := { | again { frozen.up } }
+    .test('not frozen', up(), 2)
+    Mirror.of(frozen).freeze
+    .test('frozen', [up(), frozen.n], ['Cannot change n, which is frozen', 2])
+
+    # A block of an if that starts it over
+    tries := 0
+    over := { x | if(x) { tries += 1; if(tries == 3) { return('third') }; retry } }
+    .test('retry in a block', over(True), 'third')
+    sum := 0
+    count_down := { n |
+        if(n > 0) {
+            sum += n
+            count_down(n - 1)
+        } else {
+            'done'
+        }
+    }
+    .test('a function that calls itself', [count_down(50), sum], ['done', 1275])
+
+    # Leaving loops from inside of an if
+    find := { items, wanted | items.each { item | if(item == wanted) { return('found') } }; 'not found' }
+    .test('return from far inside', [find([1, 2, 3], 2), find([1, 2, 3], 9)], ['found', 'not found'])
+    seen := []
+    i := 0
+    loop { i += 1; if(i > 4) { break }; seen.push!(i) }
+    .test('break', seen, [1, 2, 3, 4])
+    .test('if gives', [if(False) { 1 }, if(True) { 1 }, if(True) { }], [Nil, 1, Nil])
+    .test('while gives nothing kept', again { j := 0; while(j < 3) { j += 1 }; j }, 3)
+
+    # if and while can be changed too
+    twice := { cond : True, block | block(); block() }
+    twice += { cond, block | }
+    hits := 0
+    twice(1 == 1) { hits += 1 }
+    twice(1 == 2) { hits += 1 }
+    .test('one like if', [hits, twice(False) { 1 }], [2, Nil])
+
+    # Simple blocks run without a scope, until something in them needs one
+    log := []
+    i = 0
+    while(i < 4) { i += 1; twofold := i * 2; if(i == 3) { log.push!(twofold) }; last := twofold }
+    .test('halfway through a block', [log, i], [[6], 4])
+    .test('what it defined is gone', again { last }, 'Unknown word last')
+    .test('a block in a block', { i := 0; out := []; while(i < 3) { i += 1; j := 0; while(j < 2) { j += 1; out.push!(i * j) } }; out }(), [1, 2, 2, 4, 3, 6])
+    kept := []
+    i = 0
+    while(i < 3) { i += 1; own := i; kept.push!({ | own }) }
+    .test('each round has its own', kept.map { f | f() }, [1, 2, 3])
+    fails := { n | i := 0; while(True) { i += 1; if(i == n) { i += 'x' } } }
+    .test('an error far inside', again { fails(3) }, 'No case of += takes these arguments')
+    half := { n | done := 0; again { while(True) { done += 1; if(done == n) { missing } } }; done }
+    .test('nothing runs twice', half(5), 5)
+    gives := { n | if(n > 1) { n += 1; n * 2 } }
+    .test('what a block gives', [gives(1), gives(2)], [Nil, 6])
+    typed := { n -> Integer | m := n; m * 2 }
+    .test('what a function has to give', [typed(4), again { typed(1.5) }], [8, 'typed must give an Integer, not 3.0'])
+    add_one := { n | n + 1 }
+    .test('small functions', [add_one(1), add_one(add_one(2.5)), again { add_one(Nil) }], [2, 4.5, 'Nil has no +='])
+    add_one = { n | n + 100 }
+    .test('a small function changes', add_one(1), 101)
+    deep := { n | n < 1 ? { 0 } ! { deep(n - 1) } }
+    .test('deep calls', deep(300), 0)
+    chain := { n | if(n > 0) { chain(n - 1) } }
+    .test('deep blocks', chain(300), Nil)
+    .test('a part of a list is its own', { l := [1, 2, 3, 4, 5, 6]; part := l.slice(1, 2); part(0) = 9; [l, part] }(), [[1, 2, 3, 4, 5, 6], [9, 3]])
+    keep := { v, block | block() }
+    .test('arguments from inside', keep(5) { 6 }, 6)
+    .finish
+}

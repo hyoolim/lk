@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Checks that whatever lk try finds is really there.
+"""Checks that whatever madi try finds is really there.
 
-Runs lk try on random programs. Each recording that it saves has to replay the same, and break what lk try says it
+Runs madi try on random programs. Each recording that it saves has to replay the same, and break what madi try says it
 breaks. The same seed also has to find the same again.
 
-Usage: tries.py path/to/lk path/to/stdlib [seed] [count]
+Usage: tries.py path/to/madi path/to/stdlib [seed] [count]
 """
 import os
 import re
@@ -16,26 +16,26 @@ from concurrent.futures import ThreadPoolExecutor
 from sessions import *
 
 
-def check(lk, lib, seed, folder):
+def check(madi, lib, seed, folder):
     text = Case(seed).program.text
     outputs = []
 
     for name in ('a', 'b'):
         os.makedirs(f'{folder}/{seed}/{name}')
 
-        with open(f'{folder}/{seed}/{name}/p.lk', 'w') as file:
+        with open(f'{folder}/{seed}/{name}/p.madi', 'w') as file:
             file.write(text)
 
-        run = lambda *args: subprocess.run([lk, '-l', lib, *args], cwd=f'{folder}/{seed}/{name}', capture_output=True, text=True, timeout=600)
-        tried = run('try', '--seed', str(seed), '--count', '15', 'p.lk')
+        run = lambda *args: subprocess.run([madi, '-l', lib, *args], cwd=f'{folder}/{seed}/{name}', capture_output=True, text=True, timeout=600)
+        tried = run('try', '--seed', str(seed), '--count', '15', 'p.madi')
         outputs.append(tried.stdout + tried.stderr)
 
     problem = lambda what: (f'FAILED: program {seed}: {what}\n{outputs[0]}\n{text}', 0)
-    found = re.findall(r'^(Broken rule|Error): (.*(?:\n(?!    |  lk).*)*)\n(?:    .*\n)+  lk replay (.*)$', outputs[0], re.M)
+    found = re.findall(r'^(Broken rule|Error): (.*(?:\n(?!    |  madi).*)*)\n(?:    .*\n)+  madi replay (.*)$', outputs[0], re.M)
 
     if outputs[0] != outputs[1]:
         return problem('the same seed found something else: ' + outputs[1])
-    if len(found) != outputs[0].count('  lk replay ') or tried.returncode != (1 if found else 0) or 'with 15 tries' not in outputs[0]:
+    if len(found) != outputs[0].count('  madi replay ') or tried.returncode != (1 if found else 0) or 'with 15 tries' not in outputs[0]:
         return problem(f'exit status {tried.returncode}')
 
     for kind, what, file in found:
@@ -53,13 +53,13 @@ def check(lk, lib, seed, folder):
 
 
 def main():
-    lk, lib = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+    madi, lib = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
     count = int(sys.argv[4]) if len(sys.argv) > 4 else 40
     sys.setrecursionlimit(10000)
 
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(os.cpu_count()) as pool:
-        results = list(pool.map(lambda i: check(lk, lib, seed * 1000000 + i, folder), range(count)))
+        results = list(pool.map(lambda i: check(madi, lib, seed * 1000000 + i, folder), range(count)))
 
     failed = [problem for problem, _ in results if problem]
 

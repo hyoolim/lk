@@ -1,4 +1,4 @@
-# Extending Link
+# Extending Madi
 
 - [Layout of the repository](#layout-of-the-repository)
 - [How a program runs](#how-a-program-runs)
@@ -12,20 +12,20 @@
 | --- | --- |
 | `src/`, `include/` | The interpreter. Each type has a file, such as `list.c` and `list.h` |
 | `src/ext/` | Parts that are only loaded when they're used. For now that's `web.c`, which needs libcurl |
-| `src/rt/` | Parts that know nothing about Link: hash tables, arrays, numbers, character sets and memory |
-| `stdlib/` | The part of the library that's written in Link. `Init.lk` is loaded first |
-| `stdlib/commands/` | The programs behind `lk check`, `lk record` and `lk replay` |
+| `src/rt/` | Parts that know nothing about Madi: hash tables, arrays, numbers, character sets and memory |
+| `stdlib/` | The part of the library that's written in Madi. `Init.madi` is loaded first |
+| `stdlib/commands/` | The programs behind `madi check`, `madi record` and `madi replay` |
 | `playground/` | See [Playground](playground.md) |
 | `examples/` | Programs that can be recorded, each with a recording |
 | `extra/` | More example programs and an example extension |
-| `editors/` | Syntax highlighting for TextMate. `extra/lk.vim` is for Vim |
+| `editors/` | Syntax highlighting for TextMate. `extra/madi.vim` is for Vim |
 | `tests/` | See [Tests](#tests) |
 
 The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format` has the formatting.
 
 ## How a program runs
 
-1. **`main.c`** makes the interpreter, finds the first library folder with an `Init.lk`, runs that, and then your program.
+1. **`main.c`** makes the interpreter, finds the first library folder with an `Init.madi`, runs that, and then your program.
 2. **`parser.c`** turns text into a list of instructions, one expression at a time. A program runs while it's being read, so an error in the syntax only shows up when the program gets there. It also rewrites a few forms: `x := 1` becomes a call to `:=` with `'x'` and `1`, and `a ? b ! c` becomes one call to `?` with two blocks.
 3. **`vm.c`** runs the instructions. Nearly all of them send a message to an object. It looks for a slot with that name, picks a case for the arguments, and calls it.
 4. **`scope.c`** has the scopes. Each call gets one, which holds the arguments and variables and points to the scope around the code, its `parent`.
@@ -33,15 +33,15 @@ The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format`
 6. **`task.c`** decides who goes on when a call that was started with [`~`](language.md#doing-more-than-one-thing-at-once) waits, or when one is done. A C function waits by setting `vm->wait_on`, as `sleep` does.
 7. **`gc.c`** frees what nothing refers to anymore. It marks a little at a time.
 
-`Check.lk` has `lk check`. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
+`Check.madi` has `madi check`. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
 
-There's no compiler and no bytecode. `if`, `while` and the others are functions in `Init.lk`.
+There's no compiler and no bytecode. `if`, `while` and the others are functions in `Init.madi`.
 
 ## Objects in C
 
 Every object starts with the same header, so a struct for a new type has `struct lk_common o` as its first member. An object has slots, which are its own names and values, and a parent.
 
-A C function that Link can call gets the object and a scope with the arguments:
+A C function that Madi can call gets the object and a scope with the arguments:
 
 ```c
 static void add_extex(lk_obj_t *self, lk_scope_t *local) {
@@ -58,7 +58,7 @@ static void add_extex(lk_obj_t *self, lk_scope_t *local) {
 | `lk_vm_raise_cstr(VM, "...")` | Raises an error. It doesn't return |
 | `lk_obj_alloc_type(parent, size)` | Makes a new type |
 | `lk_obj_set_cfunc_lk(type, "name", function, argument types..., NULL)` | Adds a method. Using the same name again adds a case |
-| `lk_obj_set_cfunc_result(type, result, "name"..., NULL)` | Says what the methods with these names give, for [`lk check`](check.md). A debug build stops if it isn't true |
+| `lk_obj_set_cfunc_result(type, result, "name"..., NULL)` | Says what the methods with these names give, for [`madi check`](check.md). A debug build stops if it isn't true |
 | `lk_obj_set_cfield(type, "name", type, offset)` | Shows a member of the struct as a slot |
 | `lk_global_set("Name", object)` | Makes a name for everyone |
 | `lk_obj_add_ref(self, value)` | Says that `self` now holds `value`, and returns it. Needed when a struct keeps an object that a program gave it. It could be a scope, and those are used again when nothing keeps them |
@@ -81,10 +81,10 @@ void lk_extex_libinit(lk_vm_t *vm) {
 ```sh
 cd extra/ext
 make
-../../build/debug/lk -l ../../stdlib extex.lk    # prints 1 + 2 = 3
+../../build/debug/madi -l ../../stdlib extex.madi    # prints 1 + 2 = 3
 ```
 
-The Link side loads it and names the function to call:
+The Madi side loads it and names the function to call:
 
 ```
 DynamicLibrary.new(directory ++ '+build/liblk-extex.so', 'lk_extex_libinit')
@@ -92,7 +92,7 @@ e := ExtensionExample.new(1, 2)
 writeLine(e.add)
 ```
 
-[`src/ext/web.c`](../src/ext/web.c) is one that keeps memory and connections of its own. CMake builds it next to `lk`, and [`stdlib/Web.lk`](../stdlib/Web.lk) loads it from there or from a library folder.
+[`src/ext/web.c`](../src/ext/web.c) is one that keeps memory and connections of its own. CMake builds it next to `madi`, and [`stdlib/Web.madi`](../stdlib/Web.madi) loads it from there or from a library folder.
 
 `make stdlib` builds the extensions in `stdlib/` through `LibraryBuilder`. For now that's only MySQL. It needs the MySQL headers and uses linker flags for macOS, so it doesn't work on Linux.
 
@@ -101,24 +101,24 @@ writeLine(e.add)
 ```sh
 make test                                # everything
 ctest --preset debug -R lang/list        # one of them
-build/debug/lk -l stdlib tests/lang/list.lk
+build/debug/madi -l stdlib tests/lang/list.madi
 ```
 
 | Folder | What it tests |
 | --- | --- |
-| `tests/lang/` | The language and library, in Link |
+| `tests/lang/` | The language and library, in Madi |
 | `tests/unit/` | `src/rt/`, in C |
-| `tests/commands/` | `lk check`, `lk record` and `lk replay` |
+| `tests/commands/` | `madi check`, `madi record` and `madi replay` |
 | `tests/web/` | Web requests, with a small server in Python on the same computer |
-| `tests/playground/` | The Link side of the playground |
-| `tests/examples/` | The programs in `extra/`, and the recordings in `examples/`. After changing one of those on purpose, [`record.lk`](../tests/examples/record.lk) makes a new recording with the same clicks |
+| `tests/playground/` | The Madi side of the playground |
+| `tests/examples/` | The programs in `extra/`, and the recordings in `examples/`. After changing one of those on purpose, [`record.madi`](../tests/examples/record.madi) makes a new recording with the same clicks |
 
 GitHub runs them on Linux and macOS for every push, also with AddressSanitizer.
 
 A language test looks like this. New files in `tests/lang/` are picked up after `cmake --preset debug`:
 
 ```
-include('tester.lk')
+include('tester.madi')
 Tester.new('List').do {
 .test('first', [3, 4].first, 3)
 .finish

@@ -1,5 +1,5 @@
-// Carries the web requests of a program in a page. Link prints a fetch line for each one, and gets the answer as a
-// reply step, see live.lk. Link has checked what the program may ask for, and the page checks the site once more
+// Carries the web requests of a program in a page. Madi prints a fetch line for each one, and gets the answer as a
+// reply step, see live.madi. Madi has checked what the program may ask for, and the page checks the site once more
 const bytesOf = text => {
   const out = [];
   for (let i = 0; i < text.length; i++) {
@@ -42,7 +42,7 @@ async function askWeb(method, url, block, sites) {
   }
 }
 
-// Returns a function that takes a line of what Link printed, and calls done with what comes after reply and the time
+// Returns a function that takes a line of what Madi printed, and calls done with what comes after reply and the time
 const carryWeb = sites => async (line, done) => {
   const [, number, method, url, block = ''] = line.split('\t');
   done(`${number} ${await askWeb(method, new TextDecoder().decode(bytesOf(url)), block, sites)}`);

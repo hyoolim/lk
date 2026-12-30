@@ -1,5 +1,5 @@
 gibo 6
-program page.lk
+program page.madi
 seed 10
 code
     Item := type { name : String, price : Number, stock : Integer }

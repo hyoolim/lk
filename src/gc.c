@@ -211,7 +211,7 @@ static lk_num_t *byte_count_gc(lk_gc_t *self) {
     return lk_num_new_from_int(VM, (int64_t)mem_alloc_used());
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_gc_lib_init(lk_vm_t *vm) {
     lk_obj_t *gc = LK_OBJ(vm->gc);
     lk_global_set("GarbageCollector", gc);

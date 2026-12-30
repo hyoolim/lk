@@ -1,5 +1,5 @@
 gibo 6
-program calculator.lk
+program calculator.madi
 seed 7
 code
     # A calculator with variables and functions of your own.

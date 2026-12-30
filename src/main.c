@@ -6,11 +6,11 @@ int main(int argc, const char **argv) {
     lk_vm_t *vm = lk_vm_new();
     lk_list_t *libpaths = lk_list_new(vm);
     lk_list_t *args = lk_list_new(vm);
-    lk_str_t *script, *initfile = lk_str_new_from_cstr(vm, "Init.lk");
+    lk_str_t *script, *initfile = lk_str_new_from_cstr(vm, "Init.madi");
 
     // options for vm
     lk_object_set(LK_OBJ(vm->t_dl), "paths", LK_OBJ(libpaths));
-    vec_ptr_insert(VEC(libpaths), 0, lk_str_new_from_cstr(vm, LK_INSTALL_PATH "/lib/lk"));
+    vec_ptr_insert(VEC(libpaths), 0, lk_str_new_from_cstr(vm, LK_INSTALL_PATH "/lib/madi"));
 
     // Extensions are next to the executable until they're installed. A name without a path was found in PATH
     const char *slash = strrchr(argv[0], '/');
@@ -64,7 +64,7 @@ int main(int argc, const char **argv) {
 
     script = lk_str_new_from_cstr(vm, argv[i++]);
 
-    // pass rest of the arguments to lk program
+    // pass rest of the arguments to madi program
     lk_global_set("arguments", LK_OBJ(args));
     lk_global_set("args", LK_OBJ(args));
 
@@ -84,7 +84,7 @@ int main(int argc, const char **argv) {
                 script = lk_str_new_from_darray(vm, VEC(path));
                 vec_concat(VEC(script), VEC(lk_str_new_from_cstr(vm, "/commands/")));
                 vec_concat(VEC(script), VEC(lk_str_new_from_cstr(vm, command)));
-                vec_concat(VEC(script), VEC(lk_str_new_from_cstr(vm, ".lk")));
+                vec_concat(VEC(script), VEC(lk_str_new_from_cstr(vm, ".madi")));
             }
             break;
         });

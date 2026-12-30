@@ -1,5 +1,5 @@
 gibo 6
-program orbit.lk
+program orbit.madi
 seed 6
 code
     # Planets around a sun, moved a little many times each second.

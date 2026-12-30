@@ -1,5 +1,5 @@
 gibo 6
-program cards.lk
+program cards.madi
 seed 9
 code
     # Blackjack against the house.

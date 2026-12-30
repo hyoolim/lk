@@ -1,0 +1,112 @@
+# How a program draws. The page puts these lines on the screen as they
+# are, so what anything looks like is decided in Madi:
+#
+#   open   line  tag  class  name  value...  starts an element
+#   text   words
+#   close
+#
+# The parts are separated by tabs. The line is where in the program the
+# element is from. The class is one of looks.madi or play-looks.madi, which are
+# in the stylesheet of the page. A click attribute says which
+# click pressing it is. An
+# element with frames and seconds moves through a list of places, and
+# one with from and until is only there between those two places. With
+# once it stops at the end instead of starting over. What has ghost is
+# also shown the way it was before a change.
+Global.Draw := { host |
+    show := { word, args... |
+        line := word.clone
+        args.each { a | (line ++= '\t') ++= a.toString }
+        line ++= Newline
+        Drawing.write(host, line)
+    }
+
+    open := { line, tag, name, attributes... | show('open', line, tag, name, *attributes) }
+
+    # Words come from the program, so they may have tabs and new lines
+    clean := { words |
+        words = words.toString
+        if(words.find('\t', 0).nil? && (words.find(Newline, 0).nil?)) {
+            words
+        } else {
+            words.replace('\t', ' ').replace(Newline, ' ')
+        }
+    }
+    text := { words | Drawing.write(host, 'text\t' ++ clean(words) ++ Newline) }
+    close := { | Drawing.write(host, "close\n") }
+    leaf := { line, tag, name, words, attributes... |
+        open(line, tag, name, *attributes)
+        text(words)
+        close()
+    }
+
+    # Draws what HTML.tree gives, so it's all been checked. Here
+    # data-click is click. With data-line it's
+    # from that line, instead of the one that its word is on.
+    write := { node |
+        out := []
+        write_parts(node, out)
+        Drawing.write(host, out.join)
+        Nil
+    }
+    write_parts := { node, out |
+        node.parts.each { part |
+            if(part.is?(String)) {
+                out.push!('text\t').push!(clean(part)).push!(Newline)
+            } else {
+                drawn := part._retrieve('drawn')
+                drawn.nil? ? { write_element(part, out) } ! { out.push!(drawn) }
+            }
+        }
+    }
+    write_element := { part, out |
+        out.push!('open\t').push!((part.get('data-line') ||| part.line).toString).push!('\t').push!(part.tag)
+        out.push!('\t').push!((part.get('class') ||| '').toString)
+        part.names.each { name |
+            if(!(name == 'class' || (name == 'data-line'))) {
+                value := part.get(name)
+                out.push!('\t').push!(short(name)).push!('\t')
+                if(!value.is?(Boolean)) { out.push!(clean(value)) }
+            }
+        }
+        out.push!(Newline)
+
+        # Recordings have these with a text that's empty
+        if(part.parts.size > 0) {
+            write_parts(part, out)
+        } else if(part.content == 'phrasing') {
+            out.push!("text\t\n")
+        }
+        out.push!("close\n")
+    }
+
+    # Remembers the lines of something that's drawn again and again
+    keep := { node |
+        node.parts.each { part | if(!part.is?(String)) { part.drawn := write_element(part, []).join } }
+        node
+    }
+    short_names := Map.new
+    short := { name |
+        if(short_names.at(name).nil?) {
+            short_names.set!(name.clone, name.startsWith('data-') ? { name.offset(5) } ! name)
+        }
+        short_names.at(name)
+    }
+    SCOPE
+}
+
+# Says if the program is being drawn for the last time, and if one that
+# starts now is on the screen. A past that a program looks at isn't.
+# Drawings are printed, unless are_kept? is True. Then they're in lines. With
+# can_skip? a language says that it only draws from what the program knows,
+# so a drawing that nobody asked for can be left out.
+make_drawing := { |
+    last? := False
+    shown? := True
+    can_skip? := False
+    lines := []
+    are_kept? := False
+    write := { host, text | if(are_kept?) { lines.push!(text) } else { host.print(text) }; Nil }
+    SCOPE
+}
+Global.Drawing := make_drawing()

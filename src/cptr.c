@@ -22,7 +22,7 @@ lk_cptr_t *lk_cptr_new(lk_vm_t *vm, void *ptr, lk_cptr_free_func_t *free_func) {
     return self;
 }
 
-// lk methods
+// madi methods
 static void Dnull_q_cptr(lk_obj_t *self, lk_scope_t *local) {
     RETURN(LK_CPTR(self)->ptr == NULL ? TRUE : FALSE);
 }
@@ -31,7 +31,7 @@ static void Daddress_cptr(lk_obj_t *self, lk_scope_t *local) {
     RETURN(lk_num_new_from_int(VM, (int64_t)(uintptr_t)LK_CPTR(self)->ptr));
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_cptr_lib_init(lk_vm_t *vm) {
     lk_obj_t *cptr = vm->t_cptr;
 

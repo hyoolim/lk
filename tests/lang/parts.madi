@@ -1,0 +1,75 @@
+include('tester.madi')
+Tester.new('Lists taken apart').do {
+    error := { block | rescue { e | e.message }; block(); 'no error' }
+
+    show := { [name, sum] | name ++ ' ' ++ sum.toString }
+    .test('two items', show(['Tea', 4]), 'Tea 4')
+    .test('in a block', [['a', 1], ['b', 2]].map { [k, v] | k ** v }, ['a', 'bb'])
+    mixed := { a, [b, c], d... | [a, b, c, d] }
+    .test('next to others', mixed(1, [2, 3], 4), [1, 2, 3, [4]])
+    inner := { [a, [b, [c]]] | [a, b, c] }
+    .test('further in', inner([1, [2, [3]]]), [1, 2, 3])
+    split := { [a, more...] | [a, more] }
+    .test('the rest', [split([1]), split([1, 2, 3])], [[1, []], [1, [2, 3]]])
+    list := [1, 2, 3]
+    take_rest := { [all...] | all.push!(4); all }
+    .test('the rest is a new list', [take_rest(list), list], [[1, 2, 3, 4], [1, 2, 3]])
+    other := { [a, b] --- a + b }
+    .test('with ---', other([1, 2]), 3)
+    swap := { [a, b] | a = b; a }
+    .test('names can change', swap([1, 'x']), 'x')
+    Point := Object.with { .init! := { [.x, .y] | } }
+    .test('names of the object', Point.new([1, 2]).y, 2)
+    seen := []
+    Map.new([['a', 1]]).pairs.each { [k, v] | seen.push!(k ++ v.toString) }
+    .test('pairs', seen, ['a1'])
+
+    # It has to have as many items
+    .test('too few', error { show(['Tea']) }, '[name, sum] in show must be a List with 2 items, not 1 item')
+    .test('too many', error { show(['Tea', 1, 2]) }, '[name, sum] in show must be a List with 2 items, not 3 items')
+    .test('no list', [error { show('ab') }, error { show(Nil) }], ["[name, sum] in show must be a List, not 'ab'", '[name, sum] in show must be a List, not Nil'])
+    first := { [a, more...] | a }
+    .test('not enough for the rest', error { first([]) }, '[a, more...] in first must be a List with at least 1 item, not 0 items')
+    deep := { [a, [b, c]] | c }
+    .test('wrong further in', error { deep([1, [2]]) }, '[b, c] in deep must be a List with 2 items, not 1 item')
+    .test('no such call', error { show(['a', 1], 2) }, 'No case of show takes these arguments')
+    nothing := { [a, b] | 1 }
+    .test('nothing is defined by one that does not fit', error { nothing([1]); a }, '[a, b] in nothing must be a List with 2 items, not 1 item')
+
+    # Types
+    typed := { [name : String, sum : Number?] | sum }
+    .test('types', [typed(['a', 1]), typed(['a', Nil])], [1, Nil])
+    .test('wrong type', error { typed([5, 1]) }, 'name in typed must be a String, not 5')
+
+    # Picking a case
+    total := { [] | 0 }
+    total += { [n, more...] | n + total(more) }
+    .test('until it is empty', total([1, 2, 3]), 6)
+    kind := { [a, b] | 'two' }
+    kind += { l : List | 'list' }
+    kind += { [a, more...] | 'some' }
+    kind += { [a : 0, b] | 'zero and one' }
+    kind += { x | 'other' }
+    kind += { [a] | 'one' }
+    .test('cases', [[1, 2], [], [1, 2, 3], [0, 1], [0, 1, 2], 5, [1]].map { v | kind(v) }, ['two', 'list', 'some', 'zero and one', 'some', 'other', 'one'])
+    .test('no case', error { total(5) }, 'No case of total takes these arguments')
+
+    # What a function says about itself
+    .test('signature', @typed.signature.map { s | [s.name, s.check == List] }, [['_', True]])
+    .test('how many arguments', [@kind.functions.map { f | f.minimum_argument_size } .unique, @first.maximum_argument_size], [[1], 1])
+
+    # Mistakes
+    parsed := { code | error { Madi.parse(code).in(SCOPE) } }
+    .test('something after the rest', [parsed('{ [a..., b] | 1 }'), parsed('{ a..., b | 1 }')], ['Cannot have the argument b after one that takes the rest', 'Cannot have the argument b after one that takes the rest'])
+    .test('one name twice', [parsed('{ [a, a] | 1 }'), parsed('{ a, [b, a...] | 1 }'), parsed('{ [_, _], _ | 1 }')], ['Cannot have two arguments named a', 'Cannot have two arguments named a', 'no error'])
+    .test('no name', parsed('{ [1, a] | 1 }'), 'An argument needs a name')
+    .test('unknown type', parsed('{ [a : Zork] | 1 }'), 'Cannot find Zork to check argument a')
+    .test('a word of a language', error { Language.new { top := word { has(dish) }; dish := word { [a, b] | } } } .has?('dish needs a name for each argument'), True)
+
+    # The fields of a record are checked early here too
+    Bee := type { x : Number }
+    Bee { x = 1 }
+    .test('no such field', parsed('{ [b : Bee, c] | b.zork }'), 'Bee has no zork. It has x')
+    .test('another one with the same name', parsed('{ b : Bee | { [b, c] | b.zork } }'), 'no error')
+    .finish
+}

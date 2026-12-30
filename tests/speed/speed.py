@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Checks that Link didn't get slower. Usage: speed.py path/to/lk path/to/stdlib path/to/playground [--update]
+# Checks that Madi didn't get slower. Usage: speed.py path/to/madi path/to/stdlib path/to/playground [--update]
 #
 # It counts the instructions that the processor does, with valgrind. Seconds depend on the computer and
 # on what else it does, but this gives the same number every time. So a program that needs more of them
@@ -21,9 +21,9 @@ EXPECTED = os.path.join(HERE, 'expected.txt')
 PROGRAMS = os.path.join(HERE, 'programs')
 
 
-def count(lk, stdlib, program, folder):
+def count(madi, stdlib, program, folder):
     command = ['valgrind', '--tool=cachegrind', '--cache-sim=no', '--cachegrind-out-file=/dev/null',
-               lk, '-l', stdlib, os.path.join(PROGRAMS, program + '.lk'), folder]
+               madi, '-l', stdlib, os.path.join(PROGRAMS, program + '.madi'), folder]
     done = subprocess.run(command, capture_output=True, text=True, cwd=folder, timeout=600)
     found = re.search(r'I\s+refs:\s+([\d,]+)', done.stderr)
 
@@ -44,24 +44,24 @@ def read_expected():
 
 
 def main():
-    lk, stdlib, playground = (os.path.abspath(path) for path in sys.argv[1:4])
+    madi, stdlib, playground = (os.path.abspath(path) for path in sys.argv[1:4])
     is_update = '--update' in sys.argv
 
     if shutil.which('valgrind') is None:
         sys.exit('This needs valgrind, which only works on Linux. GitHub runs it after every push')
 
-    programs = sorted(name[:-3] for name in os.listdir(PROGRAMS) if name.endswith('.lk'))
+    programs = sorted(name.removesuffix('.madi') for name in os.listdir(PROGRAMS) if name.endswith('.madi'))
     expected = read_expected()
 
     with tempfile.TemporaryDirectory() as folder:
         # The looks are made beforehand, like for the page
         app = os.path.join(folder, 'app')
         shutil.copytree(playground, app)
-        subprocess.run([lk, '-l', stdlib, f'{app}/make-looks.lk', f'{app}/play-looks.lk', f'{app}/play-looks.css',
-                        f'{app}/play-looks-made.lk'], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([madi, '-l', stdlib, f'{app}/make-looks.madi', f'{app}/play-looks.madi', f'{app}/play-looks.css',
+                        f'{app}/play-looks-made.madi'], check=True, stdout=subprocess.DEVNULL)
 
         with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-            counts = pool.map(lambda name: count(lk, stdlib, name, folder) / 1e6, programs)
+            counts = pool.map(lambda name: count(madi, stdlib, name, folder) / 1e6, programs)
             found = dict(zip(programs, counts))
 
     slower = []

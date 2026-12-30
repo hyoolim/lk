@@ -6,7 +6,7 @@
 
 Madi can save everything that reaches a program from outside: clicks, web replies, the time and random numbers. So when something goes wrong, you don't have to guess how to make it happen again. You replay it, fix the code, and replay the same session with the fix.
 
-Madi is new and changes often. It's fun to try, but not ready to depend on yet. It was called Link until now, so the documentation still says Link, `lk` and `.lk` in many places. Both names of the command work.
+Madi is new and changes often. It's fun to try, but not ready to depend on yet. It was called Link until the end of 2026. Recordings from then still work, and so do files that end in `.lk`.
 
 ## See it work
 
@@ -78,7 +78,7 @@ While you record, a click that breaks a rule is refused and undone. With `madi r
 $ madi try shop.madi
 Broken rule: the shop owes money
     click coupon
-  lk replay shop.gibo
+  madi replay shop.gibo
 ```
 
 It can try values for a single function too. See [Trying at random](docs/try.md).

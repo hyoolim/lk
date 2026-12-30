@@ -1,6 +1,6 @@
 #ifndef LK_MYSQL_H
 #define LK_MYSQL_H
-#include <lk/types.h>
+#include <madi/types.h>
 #include <mysql.h>
 
 /* type */

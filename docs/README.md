@@ -1,30 +1,30 @@
-# Link documentation
+# Madi documentation
 
-These pages describe Link as it works today. The results shown in the examples were checked by running them.
+These pages describe Madi as it works today. The results shown in the examples were checked by running them.
 
 | Page | What's in it |
 | --- | --- |
-| [Getting started](getting-started.md) | Building Link, running a program, and a first tour |
+| [Getting started](getting-started.md) | Building Madi, running a program, and a first tour |
 | [Language](language.md) | Syntax, functions, conditions, loops, errors and objects |
 | [Types](types.md) | Checked arguments and variables, records with `type`, `one_of`, and conditions with `where` and `always` |
 | [Scopes](scopes.md) | Scopes as objects, `Mirror`, freezing, and sealed worlds |
 | [Standard library](library.md) | Every built-in type and its methods |
 | [Small languages](languages.md) | Making a language with its own words, rules and errors |
-| [Finding mistakes](check.md) | `lk check`, which reports mistakes without running the program |
-| [Trying at random](try.md) | `lk try`, which looks for clicks, replies and values that break a rule |
-| [Formatting](format.md) | `lk format`, which writes code in one style |
+| [Finding mistakes](check.md) | `madi check`, which reports mistakes without running the program |
+| [Trying at random](try.md) | `madi try`, which looks for clicks, replies and values that break a rule |
+| [Formatting](format.md) | `madi format`, which writes code in one style |
 | [HTML](html.md) | Making pages that are checked against the HTML standard, and adding elements of your own |
 | [CSS](css.md) | Making styles where a misspelled property, value or class name is an error |
-| [Record and replay](record-and-replay.md) | `lk record`, `lk replay`, the recording format, and using both from Link |
+| [Record and replay](record-and-replay.md) | `madi record`, `madi replay`, the recording format, and using both from Madi |
 | [Playground](playground.md) | The browser playground, the bee game and the expense tracker |
-| [Extending Link](extending.md) | Extensions in C, and how the interpreter is laid out |
+| [Extending Madi](extending.md) | Extensions in C, and how the interpreter is laid out |
 | [Known limits](limits.md) | What's missing or surprising right now |
 
 ## Reading the examples
 
 `# =>` shows the value of a line, and `# Error:` shows the message of the error it raises:
 
-```link
+```madi
 1 + 2          # => 3
 1 / 0          # Error: Cannot divide by zero
 ```

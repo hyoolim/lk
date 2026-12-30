@@ -1,0 +1,127 @@
+include('tester.madi')
+
+# Writes the files that are used here into a folder of their own
+folder := Directory.new('/tmp/madi-needs-test-' ++ now.toString)
+folder.create!
+paths := []
+file := { name, text |
+    path := folder.path ++ '/' ++ name
+    paths.push!(path)
+    File.new(path).do { .open('w'); .write(text); .close! }
+    path
+}
+error := { block | rescue { e | e.message }; block() }
+secret := 'only here'
+Tester.new('Needs').do {
+    shop := file('shop.madi', "# Sells tea
+needs(File, now)
+total := 0
+add := \{ n | total += n; writeLine('total ', total); total }
+time := \{ | now }
+there? := \{ path | File.new(path).exists? }
+")
+
+    # What a file gets
+    s := require(shop)
+    .test('it runs, and gives its scope', s.total, 0)
+    .test('what it asks for is there', [s.time > 5, s.there?(shop)], [True, True])
+    .test('nothing else', error { require(file('a.madi', 'f := { | File }')).f },
+        'Unknown word File. If a.madi may use it, start that with needs(File)')
+    .test('nothing else than it asks for', error { require(file('b.madi', 'needs(File); f := { | Web }')).f },
+        'Unknown word Web. If b.madi may use it, start that with needs(File, Web)')
+    .test('nor what is around the call', error { require(file('c.madi', 'secret')) }, 'Unknown word secret')
+    .test('nor SELF', require(file('d.madi', 'f := { | SELF }')).f, Nil)
+    .test('nor its caller', require(file('e.madi', 'needs(Mirror); f := { | [Mirror.of(SCOPE).caller, Mirror.of(SCOPE).parent.parent.parent] }')).f, [Nil, Nil])
+    CSS
+    .test('libraries can still be loaded', 5.percent.nil?, False)
+    .test('functions can be asked for', require(file('f.madi', 'needs(random, sleep); f := { | sleep(0); random(1) }')).f, 0)
+    .test('also the ones with a clock', require(file('s.madi', "needs(sleep, within); cook := \{ | sleep(1.ms); 'tea' }; f := \{ | within(1.min, ~cook()) }")).f, 'tea')
+    .test('race is a basic one', require(file('t.madi', 'one := { | 1 }; f := { | race(~one()) }')).f, 1)
+    .test('libraries too', require(file('g.madi', "needs(HTML); f := \{ | HTML.problem('div', 'span') }")).f, Nil)
+    .test('basics can be asked for too', require(file('h.madi', 'needs(List, Core, writeLine); x := 1')).x, 1)
+    .test('a file with nothing', Mirror.of(require(file('i.madi', ''))).names, [])
+    .test('only a first line', Mirror.of(require(file('j.madi', 'needs(File)'))).names, [])
+
+    # The line
+    .test('something that is not there', error { require(file('k.madi', 'needs(Zork)')) }, "k.madi needs Zork, which doesn't exist")
+    .test('something hidden', error { require(file('l.madi', 'needs(_forward)')) }, "l.madi needs _forward, which doesn't exist")
+    .test('not a name', error { require(file('m.madi', 'needs(5)')) }, 'needs takes the names of what a file uses, as in needs(Web, File)')
+    .test('not at the start', error { require(file('n.madi', "x := 1\nneeds(File)")) }, 'needs has to be the first thing in a file')
+    .test('not a file', error { require(folder.path ++ '/not-there.madi') } .>has?('Cannot open file named'), True)
+    .test('it can be read as a program', { | include(shop); there?(shop) }(), True)
+
+    # Something else instead
+    printed := []
+    log := { args... | printed.push!(args.join); Nil }
+    other := require(shop) { writeLine = @log; now = 7 }
+    .test('one word of Core', [other.add(3), printed], [3, ['total 3']])
+    .test('what it asks for', other.time, 7)
+    .test('each has its own variables', s.total, 0)
+    quiet := Core.with { .writeLine := { args... | printed.push!('quiet'); Nil } }
+    require(shop) { Core = quiet } .>add(1)
+    .test('all of Core', printed, ['total 3', 'quiet'])
+    .test('Core itself is the same', Core._retrieve('writeLine') ~= quiet._retrieve('writeLine'), False)
+    few := { | write := @log; SCOPE }
+    .test('a Core with less in it', error { require(shop) { Core = few() } .>add(1) }, 'Unknown word writeLine')
+    writeLine_name := 'File'
+    File_there := { | True }
+    pretend := { path | { | exists? := File_there(); SCOPE }() }
+    files := { | new := @pretend; SCOPE }()
+    .test('an object', require(shop) { File = files } .>there?('nowhere'), True)
+    .test('a taken word', error { require(shop) { writeLine = Nil } .>add(1) }, 'Unknown word writeLine')
+    .test('refused', error { require(shop) { File = Nil } }, 'shop.madi needs File, but was not given one')
+    .test('refused without asking', require(shop) { Web = Nil } .>total, 0)
+    .test('misspelled', error { require(shop) { Fiel = 5 } }, "shop.madi doesn't ask for Fiel, so it cannot get another one")
+    .test('not a name in the block', error { require(shop) { 5 } }, 'What a file gets instead is given by name, such as { Web = pretend }')
+    .test('twice', error { require(shop) { now = 1; now = 2 } }, 'This is given twice')
+    now := 9
+    .test('the value is from out here', require(shop) { now = now } .>time, 9)
+
+    # Files that load others
+    file('clock.madi', 'needs(now); time := { | now }; say := { | writeLine(5) }')
+    file('greedy.madi', "require('clock.madi')")
+    file('honest.madi', "needs(now)\nclock := require('clock.madi')\nlater := \{ | require('clock.madi').time }\nswap := \{ | require('clock.madi') \{ now = 3 } .>time }")
+    path := { name | folder.path ++ '/' ++ name }
+    .test('only what it has itself', error { require(path('greedy.madi')) }, 'clock.madi needs now, so greedy.madi has to ask for it too, with needs')
+    honest := require(path('honest.madi')) { now = 4; writeLine = Nil }
+    .test('it passes on what it got', [honest.clock.time, honest.later, honest.swap], [4, 4, 3])
+    .test('also the words of Core', error { honest.clock.say }, 'Unknown word writeLine')
+    .test('Core is what it got too', error { require(file('o.madi', "f := \{ | Core.writeLine('x') }")) { writeLine = Nil } .>f },
+        'Cannot find slot named writeLine')
+    .test('include is part of the file', error { require(file('p.madi', "include('clock.madi')")) },
+        'This needs now, so whatever includes it has to ask for that with needs too')
+    .test('and has the same', require(file('q.madi', "needs(now)\ninclude('clock.madi')")) { now = 6 } .>time, 6)
+
+    # What others use too stays as it is
+    change := { code |
+        ours := 'since a file cannot change what other files use too'
+        message := error { require(file('change.madi', "needs(Web, File, Global, random)\nf := \{ | " ++ code ++ ' }')).f; 'changed' }
+        message.has?(ours) || (message.has?('frozen'))
+    }
+    ['Number.extend { .bad := 1 }', 'List.push!(1)', 'Web.bad := 1', 'Web.Request.extend { .bad := 1 }', 'Global.bad := 1', 'Float.infinity = 1',
+        'if(True) { Float.infinity = 1 }', "True.toString ++= 'x'", 'String.uc = { | 1 }', 'Core.bad := 1', '@random.bad := 1',
+        'File.also(Comparable)', 'STDOUT := Global.STDOUT; STDOUT.bad := 1'].each { code | .test('cannot change: ' ++ code, change(code), True) }
+
+    # Code that ran a few times is run in a faster way, which has to refuse the same
+    warm := require(file('warm.madi', "Dog := List.new\nDog.grow := \{ n | if(n > 90) \{ Float.infinity = n }; n }\ndog := Dog.new")).dog
+    ask_for := { n | warm.grow(n) + 1 }
+    message := error { [1, 2, 3].each { x | i := 0; while(i < 100) { i += 1; ask_for(i) } } }
+    .test('also once it is warm', message.has?('since a file cannot change what other files use too'), True)
+    own := require(file('r.madi', 'Dog := List.new; Dog.legs := 4; d := Dog.new; d.push!(2); all := d.legs + d.size
+add := { list | list.push!(1) }; call := { block | block() }'))
+    .test('its own types can change', own.all, 5)
+    .test('so can what it is given', own.add([5]), [5, 1])
+    Number.extend { .tea := { | .toString ++ ' teas' } }
+    .test('a program can still change types', 5.tea, '5 teas')
+    own.call { Number.extend { .cake := { | .toString ++ ' cakes' } } }
+    .test('also when a file calls it', 5.cake, '5 cakes')
+    grow? := { list | own.add(list); True }
+    .test('a promise goes on through files', error { grow?([1]) } .>has?('a function whose name ends with ?'), True)
+
+    # Words that aren't in a file at all are the same as in a recording
+    .test('random numbers', 1.to(200).all? { i | n := random(3); n >= 0 && (n < 3) }, True)
+    .test('random without a limit', error { random(0) }, 'random needs a limit of at least 1')
+    paths.each { p | f := File.new(p); if(f.exists?) { f.delete! } }
+    File.new(folder.path).delete!
+    .finish
+}

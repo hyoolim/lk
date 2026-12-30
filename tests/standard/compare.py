@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Compares the rules in HTMLRules.lk with the tables at the end of the HTML standard.
-# Usage: compare.py path/to/lk path/to/stdlib [path/to/source]
+# Compares the rules in HTMLRules.madi with the tables at the end of the HTML standard.
+# Usage: compare.py path/to/madi path/to/stdlib [path/to/source]
 #
 # It isn't one of the tests, since the standard can change on any day. It lists what's different and
 # fails if there's anything. Most of the time that's a new element or attribute, and then the rules
@@ -16,7 +16,7 @@ import urllib.request
 SOURCE = 'https://raw.githubusercontent.com/whatwg/html/main/source'
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# Categories that Link has a rule for in its table, and the ones it doesn't need there
+# Categories that Madi has a rule for in its table, and the ones it doesn't need there
 CATEGORIES = {'flow', 'phrasing', 'metadata', 'heading', 'sectioning'}
 OTHER_CATEGORIES = {
     'embedded', 'interactive', 'palpable', 'listed', 'labelable', 'submittable', 'resettable',
@@ -29,20 +29,20 @@ OTHER_STANDARDS = re.compile(r'aria-|role$')
 
 # Differences that are fine, by the text that's printed for them
 KNOWN = {
-    'elements: the standard has math, and Link does not': 'another standard says what is in it',
-    'elements: the standard has svg, and Link does not': 'another standard says what is in it',
-    'embed, attributes: the standard has any, and Link does not': 'finish and find_kind take any',
-    'hgroup, categories: Link has heading, and the standard does not': 'its own section says it is, and this table leaves it out',
-    'iframe: Link says it is not void, and the standard says empty': 'it has an end tag, and takes nothing',
-    'map, children: the standard has area, and Link does not': 'an area is phrasing content',
-    'noscript, children: the standard has varies, and Link does not': 'set_content does that',
-    'noscript, children: Link has transparent, and the standard does not': 'set_content does that',
-    'option, children: the standard has text, and Link does not': 'text is phrasing content',
-    'script, children: the standard has script, data, or script documentation, and Link does not': 'that is text',
-    'script, children: Link has text, and the standard does not': 'that is script, data, or script documentation',
-    'selectedcontent: Link says it is not void, and the standard says empty': 'it has an end tag, and takes nothing',
-    'template: Link says it is not void, and the standard says empty': 'what is in it is not its child',
-    'template, children: Link has any, and the standard does not': 'what is in it is not its child',
+    'elements: the standard has math, and Madi does not': 'another standard says what is in it',
+    'elements: the standard has svg, and Madi does not': 'another standard says what is in it',
+    'embed, attributes: the standard has any, and Madi does not': 'finish and find_kind take any',
+    'hgroup, categories: Madi has heading, and the standard does not': 'its own section says it is, and this table leaves it out',
+    'iframe: Madi says it is not void, and the standard says empty': 'it has an end tag, and takes nothing',
+    'map, children: the standard has area, and Madi does not': 'an area is phrasing content',
+    'noscript, children: the standard has varies, and Madi does not': 'set_content does that',
+    'noscript, children: Madi has transparent, and the standard does not': 'set_content does that',
+    'option, children: the standard has text, and Madi does not': 'text is phrasing content',
+    'script, children: the standard has script, data, or script documentation, and Madi does not': 'that is text',
+    'script, children: Madi has text, and the standard does not': 'that is script, data, or script documentation',
+    'selectedcontent: Madi says it is not void, and the standard says empty': 'it has an end tag, and takes nothing',
+    'template: Madi says it is not void, and the standard says empty': 'what is in it is not its child',
+    'template, children: Madi has any, and the standard does not': 'what is in it is not its child',
 }
 
 
@@ -105,8 +105,8 @@ def read_standard(source):
     return elements, values
 
 
-def read_ours(lk, stdlib):
-    done = subprocess.run([lk, '-l', stdlib, os.path.join(HERE, 'rules.lk')], capture_output=True, text=True)
+def read_ours(madi, stdlib):
+    done = subprocess.run([madi, '-l', stdlib, os.path.join(HERE, 'rules.madi')], capture_output=True, text=True)
 
     if done.returncode != 0:
         sys.exit(done.stdout + done.stderr)
@@ -133,17 +133,17 @@ def read_ours(lk, stdlib):
 
 def compare_sets(where, ours, theirs):
     for name in sorted(theirs - ours):
-        yield f'{where}: the standard has {name}, and Link does not'
+        yield f'{where}: the standard has {name}, and Madi does not'
 
     for name in sorted(ours - theirs):
-        yield f'{where}: Link has {name}, and the standard does not'
+        yield f'{where}: Madi has {name}, and the standard does not'
 
 
 def compare_kinds(where, kind, value):
     is_flag = value.startswith('Boolean attribute')
 
     if is_flag != (kind == 'flag'):
-        yield f'{where}: Link says {kind}, and the standard says {value}'
+        yield f'{where}: Madi says {kind}, and the standard says {value}'
         return
 
     # Only a plain list of values can be compared, as in "on"; "off"; the empty string
@@ -153,7 +153,7 @@ def compare_kinds(where, kind, value):
         theirs = {'' if part == 'the empty string' else part.strip('"') for part in parts}
 
         if set(kind.split(',')) != theirs:
-            yield f'{where}: Link says {kind}, and the standard says {value}'
+            yield f'{where}: Madi says {kind}, and the standard says {value}'
 
 
 def compare(ours, standard):
@@ -177,7 +177,7 @@ def compare(ours, standard):
             children |= {'script', 'template'} if item == 'script-supporting elements' else {item}
 
         if (children == {'empty'}) != our['is_void']:
-            yield f'{tag}: Link says it is {"" if our['is_void'] else "not "}void, and the standard says {"; ".join(their["children"])}'
+            yield f'{tag}: Madi says it is {"" if our['is_void'] else "not "}void, and the standard says {"; ".join(their["children"])}'
 
         yield from compare_sets(f'{tag}, children', our['children'], children - {'empty'})
 
@@ -198,7 +198,7 @@ def compare(ours, standard):
 
 
 def main():
-    lk, stdlib = sys.argv[1:3]
+    madi, stdlib = sys.argv[1:3]
 
     if len(sys.argv) > 3:
         with open(sys.argv[3], encoding='utf-8') as file:
@@ -208,7 +208,7 @@ def main():
             source = reply.read().decode('utf-8')
 
     standard = read_standard(source)
-    found = list(dict.fromkeys(compare(read_ours(lk, stdlib), standard)))
+    found = list(dict.fromkeys(compare(read_ours(madi, stdlib), standard)))
     new = [line for line in found if line not in KNOWN]
     old = [line for line in KNOWN if line not in found]
 

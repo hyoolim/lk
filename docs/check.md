@@ -1,13 +1,13 @@
 # Finding mistakes without running
 
-`lk check` reads a program and says what's wrong with it, without running it. Only [conditions](#conditions) are tried:
+`madi check` reads a program and says what's wrong with it, without running it. Only [conditions](#conditions) are tried:
 
 ```sh
-lk check shop.lk             # one program, or more of them
+madi check shop.madi             # one program, or more of them
 ```
 
 ```
-# shop.lk
+# shop.madi
 total := 0
 price := { n : Number | n * 2 }
 
@@ -16,14 +16,14 @@ on('luck') { total > 100 ? { writeLine('Won ', price('much')) } }
 ```
 
 ```
-shop.lk:5: Unknown word totl. Did you mean total?
-shop.lk:6: n in price must be a Number, not 'much'
+shop.madi:5: Unknown word totl. Did you mean total?
+shop.madi:6: n in price must be a Number, not 'much'
 ```
 
 - [What it finds](#what-it-finds)
 - [What it can't know](#what-it-cant-know)
 - [Words from somewhere else](#words-from-somewhere-else)
-- [From Link](#from-link)
+- [From Madi](#from-madi)
 
 It ends with exit status 1 if there are mistakes, and 0 if there are none, so it can be used in a test. It also takes a [recording](record-and-replay.md), and checks the code in it.
 
@@ -64,7 +64,7 @@ size([1]) ++ ' items'                     # Found, since that's no text
 For a file that uses something without asking, it gives the whole line to put at the top:
 
 ```
-shop.lk:12: shop.lk uses File without asking for it. Start it with needs(Web, File)
+shop.madi:12: shop.madi uses File without asking for it. Start it with needs(Web, File)
 ```
 
 That's for files with a `needs` line, and for the ones that a program loads with `require`.
@@ -73,7 +73,7 @@ That's for files with a `needs` line, and for the ones that a program loads with
 
 If something is declared with [`one_of`](types.md#choices-with-one_of), a function that gets it needs a case for each of the choices:
 
-```link
+```madi
 Browsing := type { items : Integer }
 Paying := type { total : Number }
 Stage := one_of(Browsing, Paying)
@@ -92,12 +92,12 @@ This looks at calls with an argument, variable or field that has such a type. A 
 
 A condition from [`where`](types.md#any-condition-with-where) or [`always`](types.md#rules-between-fields) runs for values that are written in the program:
 
-```link
+```madi
 Username := String.where('3 to 20 letters') { s | s.size.between?(3, 20) }
 name : Username := 'jo'     # Error: name must be a String with 3 to 20 letters, not 'jo'
 ```
 
-That's the only code of a program that `lk check` runs. It can't reach files or the web, and stops if it takes too long. Nothing is reported if the condition:
+That's the only code of a program that `madi check` runs. It can't reach files or the web, and stops if it takes too long. Nothing is reported if the condition:
 
 - uses a function of the program, or a variable that changes.
 - depends on the time or on chance.
@@ -123,21 +123,21 @@ A program with `on` or `every` is checked as a [recorded program](record-and-rep
 `--with` names a file that's included before the program, and what's in it can be used. `--words` names a file with a language for the [playground](playground.md). Mistakes in those files aren't reported, but they are in files that the program itself includes. So this checks the expense tracker:
 
 ```sh
-lk check --with playground/draw.lk --with playground/looks.lk \
-    --words playground/languages/app.lk playground/examples/expenses.lk
+madi check --with playground/draw.madi --with playground/looks.madi \
+    --words playground/languages/app.madi playground/examples/expenses.madi
 ```
 
 The playground and the expense tracker show the same mistakes as [warnings](playground.md#warnings-while-you-edit) while you edit.
 
-## From Link
+## From Madi
 
 `Check.program(path, text)` does the same with a text, and gives a list. Each mistake has a `file`, a `line` and a `text`:
 
-```link
-found := Check.program('shop.lk', "total := 5\nwriteLine(totl)")
+```madi
+found := Check.program('shop.madi', "total := 5\nwriteLine(totl)")
 found.size          # => 1
 found.at(0).line    # => 2
 found.at(0).text    # => 'Unknown word totl. Did you mean total?'
 ```
 
-`Link.Code` is what a program looks like after it's read. `Link._read(text)` gives a list with that, the line where reading stopped, and what was wrong there or `Nil`.
+`Madi.Code` is what a program looks like after it's read. `Madi._read(text)` gives a list with that, the line where reading stopped, and what was wrong there or `Nil`.

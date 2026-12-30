@@ -74,7 +74,7 @@ lk_str_t *lk_charset_to_str(lk_obj_t *self) {
     return lk;
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_charset_lib_init(lk_vm_t *vm) {
     lk_obj_t *charset = vm->t_charset, *ch = vm->t_char, *str = vm->t_str;
     lk_global_set("CharacterSet", charset);

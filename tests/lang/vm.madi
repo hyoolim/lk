@@ -1,0 +1,5 @@
+include('tester.madi')
+Tester.new('VirtualMachine').do {
+    .test('system2', VirtualMachine.system2('echo hi'), "hi\n")
+    .finish
+}

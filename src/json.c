@@ -1,4 +1,4 @@
-// Reads and writes JSON as in RFC 8259. The rest of it is in stdlib/Init.lk
+// Reads and writes JSON as in RFC 8259. The rest of it is in stdlib/Init.madi
 #include "lib.h"
 #include "task.h"
 #include <math.h>
@@ -476,7 +476,7 @@ static lk_str_t *describe_place(struct converter *self, struct place *place) {
     return result;
 }
 
-// Calls a function written in Link and returns what it does, or NULL if it doesn't take the argument
+// Calls a function written in Madi and returns what it does, or NULL if it doesn't take the argument
 static lk_obj_t *call(struct converter *self, lk_obj_t *receiver, lk_obj_t *hook, lk_obj_t *arg) {
     lk_vm_t *vm = self->vm;
 

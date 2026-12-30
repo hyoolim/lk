@@ -18,7 +18,7 @@
 
 ## Styles
 
-```link
+```madi
 card := CSS.style {
     padding = 12.px
     color = '#17171a'
@@ -52,9 +52,9 @@ For a hyphen in the name of a property, write `_`. A value is one of these:
 
 Times are the same ones as [everywhere else](library.md#duration), so `1.min` works too and is written as `60s`.
 
-Units can be added and multiplied. The browser works out what Link can't:
+Units can be added and multiplied. The browser works out what Madi can't:
 
-```link
+```madi
 12.px + 3.px                # => 15px
 (100.percent - 20.px) / 2   # => calc((100% - 20px) / 2)
 1.px + 1.s                  # Error: calc cannot mix a length and a time in calc(1px + 1s)
@@ -66,7 +66,7 @@ Numbers get their other units when `CSS` is used for the first time. If there ar
 
 The error is at the line in your program where the mistake is:
 
-```link
+```madi
 CSS.style { colr = 'red' }              # Error: There is no property colr. Did you mean color?
 CSS.style { width = 12 }                # Error: width cannot be 12 without a unit. Use 12.px or another one
 CSS.style { display = 'gird' }          # Error: display cannot be gird. Did you mean grid?
@@ -81,7 +81,7 @@ CSS.style { padding_left = 1.px; padding = 2.px }   # Error: padding would undo 
 
 A block inside of a style is for a state, for part of the element, or for some screens. They can be in each other:
 
-```link
+```madi
 CSS.style {
     color = 'black'
     hover { color = 'blue' }
@@ -106,7 +106,7 @@ CSS.style {
 
 Colors and sizes that belong together fit in a [record](types.md#records), so each has a type and a name that's checked. Changing one changes every style that uses it:
 
-```link
+```madi
 Color := CSS.Color
 Length := CSS.Length
 Theme := type { ink : Color, paper : Color, gap : Length = 12.px }
@@ -123,7 +123,7 @@ The types are `CSS.Color`, `Length`, `Percentage`, `Size` for a length, a percen
 
 `with` makes another style with some of it changed:
 
-```link
+```madi
 month := CSS.style { font_size = 14.px; opacity = 0.5; hover { opacity = 1 } }
 this_month := month.with { opacity = 1; font_weight = 700 }
 ```
@@ -134,7 +134,7 @@ this_month := month.with { opacity = 1; font_weight = 700 }
 
 A style for every value would add up, so use `CSS.inline` for the `style` attribute of a single element. It only takes properties:
 
-```link
+```madi
 HTML.part { div { style = CSS.inline { width = 30.percent } } }     # => '<div style="width:30%"></div>'
 ```
 
@@ -142,7 +142,7 @@ HTML.part { div { style = CSS.inline { width = 30.percent } } }     # => '<div s
 
 `CSS.element` is for every element with that name, or `'*'` for all of them:
 
-```link
+```madi
 page := CSS.new
 page.element('*') { box_sizing = 'border-box' }
 page.element('button', 'input') { font = 'inherit' }
@@ -153,14 +153,14 @@ page.text   # => '*{box-sizing:border-box}\nbutton,input{font:inherit}'
 
 `keyframes` gives the name for an animation:
 
-```link
+```madi
 spin := CSS.keyframes { from { rotate = 0.deg }; at(50.percent) { opacity = 0.5 }; to { rotate = 360.deg } }
 CSS.style { animation = [spin, 1.s, 'linear', 'infinite'] }
 ```
 
-A theme doesn't need variables of CSS. They're for something outside of Link, such as a script, that reads or changes them. `variable` makes one and gives a value of the same type. In text, `var(--tag)` is checked as what the variable was made with:
+A theme doesn't need variables of CSS. They're for something outside of Madi, such as a script, that reads or changes them. `variable` makes one and gives a value of the same type. In text, `var(--tag)` is checked as what the variable was made with:
 
-```link
+```madi
 tag := CSS.variable('--tag', '#ffd60a')
 CSS.style { background = tag; color = 'var(--tag)' }
 CSS.style { color = 'var(--tga)' }  # Error: color has var(--tga), but CSS.variable never made it. Did you mean --tag?
@@ -171,7 +171,7 @@ CSS.style { width = tag }           # Error: width cannot be #ffd60a. It can be 
 
 CSS is large and still growing, so not all of it is here. `raw` puts something in without checking it:
 
-```link
+```madi
 CSS.style {
     raw('corner-shape', 'squircle')
     raw('& > li + li') { margin_top = 4.px }
@@ -191,15 +191,15 @@ A misspelled property that happens to be the name of a variable around the style
 
 The rules are tables of text, and `CSS.rules` gives them by name. They say what each property can be in the [notation of the standards](https://developer.mozilla.org/docs/Web/CSS/Value_definition_syntax), so a program can read them without running a style. `CSS.problem` uses them on a value, and gives `Nil` if it's fine:
 
-```link
+```madi
 CSS.problem('width', '12')      # => 'width cannot be 12 without a unit. Use 12.px or another one'
 CSS.problem('width', '12px')    # => Nil
 CSS.rules.keys.sort             # => ['counted', 'descriptions', 'everywhere', 'functions', 'left_out', 'properties', 'screens', 'shorthands', 'states', 'types', 'units']
 ```
 
-`HTML.rules` has the rules of HTML, which are written in Link in `stdlib/HTMLRules.lk`. For each element it says what the element `is`, what it `takes`, what can `never` be in it, which attributes it `has`, and if it's `void`:
+`HTML.rules` has the rules of HTML, which are written in Madi in `stdlib/HTMLRules.madi`. For each element it says what the element `is`, what it `takes`, what can `never` be in it, which attributes it `has`, and if it's `void`:
 
-```link
+```madi
 HTML.rules.at('elements').at('ul').at('takes')     # => ['li', 'script', 'template']
 ```
 
@@ -215,4 +215,4 @@ A few rules of HTML are code, so `HTML.problem` knows more than this.
 
 Checking takes a few milliseconds for a value that wasn't used before, and a quarter of one after that. So make styles once, outside of what's drawn again and again.
 
-The tests in `tests/lang/css-conformance.lk` compare the answers with those of Chromium.
+The tests in `tests/lang/css-conformance.madi` compare the answers with those of Chromium.

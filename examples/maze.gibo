@@ -1,5 +1,5 @@
 gibo 6
-program maze.lk
+program maze.madi
 seed 4
 code
     # Digs a random maze, and finds the shortest way through.

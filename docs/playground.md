@@ -1,6 +1,6 @@
 # Playground
 
-The playground runs Link in a browser. You press buttons and drag numbers in the code, and everything you did plays again with each change. It's built on [record and replay](record-and-replay.md).
+The playground runs Madi in a browser. You press buttons and drag numbers in the code, and everything you did plays again with each change. It's built on [record and replay](record-and-replay.md).
 
 - [Build it](#build-it)
 - [What's in it](#whats-in-it)
@@ -16,42 +16,42 @@ The playground runs Link in a browser. You press buttons and drag numbers in the
 playground/build.sh path/to/folder
 ```
 
-This needs [Emscripten](https://emscripten.org) and Python 3. It writes `index.html`, `expenses.html`, `rates.html` with its `web.js`, and `link.js`, which is the interpreter as WebAssembly. Serve the folder with any web server, such as `python3 -m http.server`.
+This needs [Emscripten](https://emscripten.org) and Python 3. It writes `index.html`, `expenses.html`, `rates.html` with its `web.js`, and `madi.js`, which is the interpreter as WebAssembly. Serve the folder with any web server, such as `python3 -m http.server`.
 
-The Link side can be tested without a browser. `make test` does that, by running `playground/main.lk` and `playground/live.lk` with the normal `lk`.
+The Madi side can be tested without a browser. `make test` does that, by running `playground/main.madi` and `playground/live.madi` with the normal `madi`.
 
 ## What's in it
 
-Each kind of program has words of its own, written in Link in `playground/languages`:
+Each kind of program has words of its own, written in Madi in `playground/languages`:
 
 | Example | Language | Its words |
 | --- | --- | --- |
-| Web page | `page.lk` | `page`, `box`, `row`, `h1`, `p`, `button`, [`CSS`](css.md) |
-| Infrastructure | `infra.lk` | `config`, with `defaults`, `server` and `bucket` in it, `visitors`, `rush`, `crash`, `on` |
-| Billing | `billing.lk` | All of `page.lk`, `Bill`, `calendar`, `statement`, `money` |
-| Smart home | `home.lk` | `house`, `outside`, `heat_when`, `open_window`, `hour`, `cost`, `on` |
-| Bee game | `bee.lk` | `player`, `wall`, `tick`, `score`, `over`, `on` |
-| Expense tracker | `app.lk` | See [below](#the-expense-tracker) |
+| Web page | `page.madi` | `page`, `box`, `row`, `h1`, `p`, `button`, [`CSS`](css.md) |
+| Infrastructure | `infra.madi` | `config`, with `defaults`, `server` and `bucket` in it, `visitors`, `rush`, `crash`, `on` |
+| Billing | `billing.madi` | All of `page.madi`, `Bill`, `calendar`, `statement`, `money` |
+| Smart home | `home.madi` | `house`, `outside`, `heat_when`, `open_window`, `hour`, `cost`, `on` |
+| Bee game | `bee.madi` | `player`, `wall`, `tick`, `score`, `over`, `on` |
+| Expense tracker | `app.madi` | See [below](#the-expense-tracker) |
 
-The programs themselves are recordings in `playground/examples`, so they come with clicks to replay. The expense tracker is `expenses.lk`.
+The programs themselves are recordings in `playground/examples`, so they come with clicks to replay. The expense tracker is `expenses.madi`.
 
 The shop has a [rule](record-and-replay.md#rules-that-always-hold), `always('Oversold')`. With `stock = 1` for the beans, the step that breaks it is red in the timeline, and the rest still plays. The playground marks and never refuses, since it shows what would happen.
 
-The shop records what people did, such as `Buy {"what":"latte"}`, with [actions](record-and-replay.md#actions). Every one of its buttons changes something you can see: the stock, the cart, the price, or the color of the page as an order moves along. The configuration is a [language](languages.md), so its rules are the first lines of `infra.lk`.
+The shop records what people did, such as `Buy {"what":"latte"}`, with [actions](record-and-replay.md#actions). Every one of its buttons changes something you can see: the stock, the cart, the price, or the color of the page as an order moves along. The configuration is a [language](languages.md), so its rules are the first lines of `infra.madi`.
 
 Three of the examples ask what would have happened with other rules, and say with [`always` and `never`](record-and-replay.md#rules-that-always-hold) what must not:
 
 - **Infrastructure** plays a day of visitors against the configuration. A `server` starts more machines when it's busy, up to `most`, and they need `starts_in` minutes. One that has too much to do for a while crashes, and then the others have even more to do. Without `visitors` there's no day, and the page lists the settings and where each one came from.
 - **Billing** is two months of one customer. A `Wait` action moves the calendar, so the bills only depend on the steps.
-- **Smart home** is a day in a house. `heat_when` says if it should be warmer. How a house gets warm and cold is in `home.lk`.
+- **Smart home** is a day in a house. `heat_when` says if it should be warmer. How a house gets warm and cold is in `home.madi`.
 
 In the bee game, the rules are the variables at the top: gravity, lift, speed and the gap between the hedges. After you change one, the same flight plays with the new rule, and the path from before stays behind it to compare.
 
 ## How it works
 
-The JavaScript in the page only handles the screen and input. Everything you do becomes a line of text, and Link decides what it means.
+The JavaScript in the page only handles the screen and input. Everything you do becomes a line of text, and Madi decides what it means.
 
-For the playground, every change runs the program again from the start. `playground/play.lk` reads the recording, applies the change and prints what to show. The page starts Link once and calls `Play.run` for each change. `playground/main.lk` does the same from the command line, and the tests use that. The changes are:
+For the playground, every change runs the program again from the start. `playground/play.madi` reads the recording, applies the change and prints what to show. The page starts Madi once and calls `Play.run` for each change. `playground/main.madi` does the same from the command line, and the tests use that. The changes are:
 
 | Change | Meaning |
 | --- | --- |
@@ -78,27 +78,27 @@ Drawing a page takes about ten times as long as doing a step. So the page asks f
 | `pages 0 3 4` | Only draw these steps. `-1` is the last one |
 | `notes` | Draw everything, and say what's different in words |
 
-First it's the moment on the screen, then the steps after it, and the notes at the end. Link also remembers the drawings from the last run, and uses them again if the code and every step up to there are the same.
+First it's the moment on the screen, then the steps after it, and the notes at the end. Madi also remembers the drawings from the last run, and uses them again if the code and every step up to there are the same.
 
-A language can only leave out drawings if it sets `Drawing.can_skip? = True`, and `page.lk` does. If the program changes a variable of its own while it's being drawn, Link notices and draws every page. The bee game and the two days have all their moments in one drawing, so they always draw.
+A language can only leave out drawings if it sets `Drawing.can_skip? = True`, and `page.madi` does. If the program changes a variable of its own while it's being drawn, Madi notices and draws every page. The bee game and the two days have all their moments in one drawing, so they always draw.
 
 On a page, long waits between two steps are shortened, since nothing happens in them. Pressing a button takes over from the moment that you see, and Undo brings the steps back that this replaced. If someone's device is set to reduce motion, the loop starts paused.
 
 ### How it was and how it is now
 
-There are two things you can change about what happened: the code, and which steps there were. The recording stays the way it was, with the code from then. What's different is kept next to it, in `code.lk` and `what.txt`, which has lines such as `from 3` and `without 2 4`.
+There are two things you can change about what happened: the code, and which steps there were. The recording stays the way it was, with the code from then. What's different is kept next to it, in `code.madi` and `what.txt`, which has lines such as `from 3` and `without 2 4`.
 
-Link makes a [past](record-and-replay.md#a-past-as-a-value) of each, runs both, and prints two sets of drawings with a line for every difference. The page puts them side by side. Without a difference there's one run, and the words that a step changed are marked as `new`, which the page shows in yellow. Games don't have that. The top of `play.lk` lists what it prints.
+Madi makes a [past](record-and-replay.md#a-past-as-a-value) of each, runs both, and prints two sets of drawings with a line for every difference. The page puts them side by side. Without a difference there's one run, and the words that a step changed are marked as `new`, which the page shows in yellow. Games don't have that. The top of `play.madi` lists what it prints.
 
 ### Warnings while you edit
 
-Half a second after you stop typing, the page lists what [`lk check`](check.md) finds, and marks those lines. Pressing a warning goes to its line. These are only warnings. The program runs as before, and stops only if it gets to a mistake.
+Half a second after you stop typing, the page lists what [`madi check`](check.md) finds, and marks those lines. Pressing a warning goes to its line. These are only warnings. The program runs as before, and stops only if it gets to a mistake.
 
-The page has a second copy of Link for this, in a worker of its own that starts with the first edit. So checking never slows down or stops the program. `playground/warnings.lk` is what it runs, and `playground/warnings.js` shows the result. The words of the language are taken into account, but mistakes in the language itself aren't shown.
+The page has a second copy of Madi for this, in a worker of its own that starts with the first edit. So checking never slows down or stops the program. `playground/warnings.madi` is what it runs, and `playground/warnings.js` shows the result. The words of the language are taken into account, but mistakes in the language itself aren't shown.
 
 ## Drawing
 
-A language draws by printing lines, which the page puts on the screen. The parts are separated by tabs. `playground/draw.lk` makes them:
+A language draws by printing lines, which the page puts on the screen. The parts are separated by tabs. `playground/draw.madi` makes them:
 
 ```
 draw := Draw(host)
@@ -118,7 +118,7 @@ draw.write(HTML.tree {
 
 There, `data-click` is the `click` below, and `data_line` says which line of the program an element is from. The bee game and the two days draw with SVG, which the builder doesn't have, so they use `draw.open`.
 
-`playground/play-looks.lk` has the styles, made with the [CSS builder](css.md). A misspelled look or property is an error. They're checked when the page is built, the same way as [those of the tracker](#how-it-looks).
+`playground/play-looks.madi` has the styles, made with the [CSS builder](css.md). A misspelled look or property is an error. They're checked when the page is built, the same way as [those of the tracker](#how-it-looks).
 
 `line` is the line in the program that the element is from, or 0. After that come a tag, a class, and pairs of attributes. Some attributes have a meaning of their own:
 
@@ -136,14 +136,14 @@ The page only accepts a short list of tags and attributes, since a recording may
 
 ## Adding a language
 
-1. Write `playground/languages/name.lk`. It defines `language := { host | ... }`, which returns a scope with the words. [Adding words](record-and-replay.md#adding-words) lists what the host has.
-2. Write `playground/examples/name.gibo` with the line `program name.lk`, a `seed`, the `code`, and at least a `start`.
+1. Write `playground/languages/name.madi`. It defines `language := { host | ... }`, which returns a scope with the words. [Adding words](record-and-replay.md#adding-words) lists what the host has.
+2. Write `playground/examples/name.gibo` with the line `program name.madi`, a `seed`, the `code`, and at least a `start`.
 3. If the language remembers what the program said when it started, forget that in `host.restart { ... }`. Otherwise it's there twice when code changes in the middle.
-4. Add its styles to `playground/play-looks.lk`.
+4. Add its styles to `playground/play-looks.madi`.
 5. Add the name to the list in `playground/build.sh`, and to `ABOUT` in `playground/index.html`.
 6. Add it to `tests/playground/run.sh`.
 
-`page.lk` is the best one to start from. Three things it shows:
+`page.madi` is the best one to start from. Three things it shows:
 
 - Its words are written with the ones of HTML around them, by `Mirror.move_with(..., HTML.words)`.
 - `Mirror.with(body, words())` runs a block with extra words, so that `button` only means something inside `page { ... }`.
@@ -166,15 +166,15 @@ A variable of the program wins over an element with the same name. Forms, images
 
 ## The expense tracker
 
-`playground/examples/expenses.lk` is a whole app in about 150 lines: a form, a list, totals per month and category, and a budget. It has its own page, `expenses.html`.
+`playground/examples/expenses.madi` is a whole app in about 150 lines: a form, a list, totals per month and category, and a budget. It has its own page, `expenses.html`.
 
-It's kept apart from the playground because it stays running. Doing everything again for each key you type would get slow, so `playground/live.lk` keeps the program going and gets one command at a time: `open`, `do`, `undo`, `code`, `look`, `clear` and `merge`. The top of that file explains them. A step that breaks a [rule](record-and-replay.md#rules-that-always-hold) is refused, and isn't in the recording.
+It's kept apart from the playground because it stays running. Doing everything again for each key you type would get slow, so `playground/live.madi` keeps the program going and gets one command at a time: `open`, `do`, `undo`, `code`, `look`, `clear` and `merge`. The top of that file explains them. A step that breaks a [rule](record-and-replay.md#rules-that-always-hold) is refused, and isn't in the recording.
 
 The recording is also the saved data. There's no other storage format: opening the app replays it. `merge` adds what was done on one device to what another one saved, by time, and leaves out what's already there.
 
 Two devices can upload at the same moment, and then one replaces what the other just saved. So the page saves which uploads a recording has. A device whose own upload isn't among them adds its steps again.
 
-A program for `app.lk` keeps what it knows in variables, says what someone can do with [actions](record-and-replay.md#actions), changes the variables in `on`, and describes the page from them:
+A program for `app.madi` keeps what it knows in variables, says what someone can do with [actions](record-and-replay.md#actions), changes the variables in `on`, and describes the page from them:
 
 ```
 Add := action { what : String }
@@ -225,22 +225,22 @@ formerly('delete') { id | Delete { id = id } }
 
 A `click 1798502403 save` becomes a `do` step when the recording is opened. `Save` is made from what the inputs had at that moment. Opening the new recording again changes nothing.
 
-The page sends the newer code in front of a recording, as in `open 57` with 57 lines of code. Don't put it into the recording, since Link compares both to know which rules a step still has to follow.
+The page sends the newer code in front of a recording, as in `open 57` with 57 lines of code. Don't put it into the recording, since Madi compares both to know which rules a step still has to follow.
 
 ### How it looks
 
-`playground/looks.lk` has the styles, made with the [CSS builder](css.md), and `app.lk` uses them as `class = Looks.banner`. A misspelled look or property is an error.
+`playground/looks.madi` has the styles, made with the [CSS builder](css.md), and `app.madi` uses them as `class = Looks.banner`. A misspelled look or property is an error.
 
-Checking the styles takes longer than opening the app, so `build.sh` does it once. `make-looks.lk` writes them as a stylesheet, which goes into the page, and as a small Link file with only the names of the classes, which goes into `link.js`. Without that file, `live.lk` loads `looks.lk` itself.
+Checking the styles takes longer than opening the app, so `build.sh` does it once. `make-looks.madi` writes them as a stylesheet, which goes into the page, and as a small Madi file with only the names of the classes, which goes into `madi.js`. Without that file, `live.madi` loads `looks.madi` itself.
 
 ## Web requests
 
-`playground/examples/rates.lk` shows what an amount is in other money, with rates from a server. Its page, `rates.html`, is the smallest one around `live.lk`.
+`playground/examples/rates.madi` shows what an amount is in other money, with rates from a server. Its page, `rates.html`, is the smallest one around `live.madi`.
 
-The program uses the same [`fetch`](record-and-replay.md#web-requests) as with `lk record`. Link prints a `fetch` line for each request, `playground/web.js` sends it with the browser's own `fetch`, and the answer comes back as a `reply` step. Opening a recording again uses the replies in it, and sends nothing.
+The program uses the same [`fetch`](record-and-replay.md#web-requests) as with `madi record`. Madi prints a `fetch` line for each request, `playground/web.js` sends it with the browser's own `fetch`, and the answer comes back as a `reply` step. Opening a recording again uses the replies in it, and sends nothing.
 
 - The recording needs a `web` line for each site, and the page has a list of its own in `SITES`. Both have to allow it.
 - The server has to allow pages from other sites to ask (CORS), or the browser refuses.
 - The place where the page is published has to allow it too. Pages published on claude.ai can't reach other sites, so this one only works on a server of your own.
 - `secret` and `expects` don't work, since a page has no safe place for one.
-- Only pages around `live.lk` can do this, not the examples in `index.html`.
+- Only pages around `live.madi` can do this, not the examples in `index.html`.

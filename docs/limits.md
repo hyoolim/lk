@@ -1,10 +1,10 @@
 # Known limits
 
-Link is in early development and changes often. This is what's missing or surprising as of December 2026. Each item was checked by running it.
+Madi is in early development and changes often. This is what's missing or surprising as of December 2026. Each item was checked by running it.
 
 ## Language
 
-- **A misspelled name is only an error when that line runs.** Fields of arguments with a declared type are checked earlier, when the program gets to the function. [`lk check`](check.md) finds most mistakes without running.
+- **A misspelled name is only an error when that line runs.** Fields of arguments with a declared type are checked earlier, when the program gets to the function. [`madi check`](check.md) finds most mistakes without running.
 - **`if(...)` and `while(...)` don't report a condition that isn't `True` or `False` as clearly as `?` does.**
 - **`else` has to follow the `}` on the same line.** On a line of its own it's `Unknown word else`, since a new line starts a new call. That goes for all [words between blocks](language.md#words-between-blocks).
 - **Changing an inherited list changes it for everyone, and so does adding a case to an inherited function with `+=`.** Set values in `init!`, see [Objects](language.md#objects).
@@ -15,7 +15,7 @@ Link is in early development and changes often. This is what's missing or surpri
 - **`total = total + load(x)` can undo what another call did to `total` while `load` waited.** `+=` raises an error then.
 - **Waiting for two records that are being made at the same time can fail**, if the values of both have to wait. The error says to put the value in a variable first.
 - There are no default arguments, no `super`, no `finally`, and no way to write a map. Only arguments can take a list apart, so there's no `[a, b] := list`.
-- Syntax errors only show up when the program gets to them. [`lk check`](check.md) reports them all before that.
+- Syntax errors only show up when the program gets to them. [`madi check`](check.md) reports them all before that.
 
 ## Comparing
 
@@ -39,7 +39,7 @@ Link is in early development and changes often. This is what's missing or surpri
 - Ranges of characters don't work, since characters have no `succ`.
 - `VirtualMachine.system2` returns only the first line.
 - `make stdlib`, which builds the MySQL module, only has settings for macOS.
-- `lk check` takes about 2 seconds for a file with a thousand lines.
+- `madi check` takes about 2 seconds for a file with a thousand lines.
 
 ## Speed
 
@@ -49,5 +49,5 @@ Link is in early development and changes often. This is what's missing or surpri
 ## Safety
 
 - A sealed world limits what code can reach, not how long it runs or how much memory it takes.
-- A recording has everything a server replied. Only the secrets that `lk record` was told about, and those in a type for `expects`, are taken out.
-- Link hasn't been reviewed by security experts, so don't rely on sealed worlds alone for code from strangers.
+- A recording has everything a server replied. Only the secrets that `madi record` was told about, and those in a type for `expects`, are taken out.
+- Madi hasn't been reviewed by security experts, so don't rely on sealed worlds alone for code from strangers.

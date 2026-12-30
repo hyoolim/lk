@@ -173,7 +173,7 @@ lk_obj_t *lk_str_to_int(lk_str_t *self) {
     return num != NULL && num->data.type == NUM_TYPE_INT ? LK_OBJ(num) : NIL;
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_str_lib_init(lk_vm_t *vm) {
     lk_obj_t *str = vm->t_str, *num = vm->t_num, *charset = vm->t_charset, *ch = vm->t_char;
 

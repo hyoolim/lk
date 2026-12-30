@@ -1,5 +1,5 @@
 gibo 6
-program words.lk
+program words.madi
 seed 5
 code
     # Reads text, and says which words are in it and how often.

@@ -1,19 +1,19 @@
 # Build & Test
 
 CMake with Ninja. Presets: `debug` (default), `release` and `asan` (AddressSanitizer, for catching memory errors and leaks).
-Output: `build/debug/lk` and `build/release/lk`.
+Output: `build/debug/madi` and `build/release/madi`.
 
 **Configure before navigating code.** clangd (LSP) reads `compile_commands.json` from `build/debug/`. Run `cmake --preset debug` (configure only, no compilation) to generate it. Without it, clangd has no include paths and type resolution will be wrong.
 
-Tests live in `tests/` as `.lk` files, run via ctest with the `debug` and `asan` presets, e.g. `make test PRESET=asan`. CI runs both on Linux and macOS.
+Tests live in `tests/` as `.madi` files, run via ctest with the `debug` and `asan` presets, e.g. `make test PRESET=asan`. CI runs both on Linux and macOS.
 
 A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all of its tests ran.
 
-`tests/model/model.py` writes random programs and compares what they print with a small model of Link in Python. It says what calls, blocks, variables, `return`, `leave`, `rescue`, loops and methods should do without looking at the C code. The tests run 400 programs, and `make model SEED=2 COUNT=5000` runs others. If Link changes on purpose, the model has to change too.
+`tests/model/model.py` writes random programs and compares what they print with a small model of Madi in Python. It says what calls, blocks, variables, `return`, `leave`, `rescue`, loops and methods should do without looking at the C code. The tests run 400 programs, and `make model SEED=2 COUNT=5000` runs others. If Madi changes on purpose, the model has to change too.
 
-`tests/replay/replay.py` does the same for [record and replay](../docs/record-and-replay.md). It makes random sessions, works out from the start what should happen, and compares that with recording, replaying, and changed pasts of them (`at`, `with`, `without`, `add`, `formerly` and so on). `make replay SEED=2 COUNT=2000` runs others, and `SEED=2000016 COUNT=1` only the program with that number. After a change to `Replay.lk`, `Past.lk` or `CodeChange.lk`, run a few thousand with `PRESET=release`.
+`tests/replay/replay.py` does the same for [record and replay](../docs/record-and-replay.md). It makes random sessions, works out from the start what should happen, and compares that with recording, replaying, and changed pasts of them (`at`, `with`, `without`, `add`, `formerly` and so on). `make replay SEED=2 COUNT=2000` runs others, and `SEED=2000016 COUNT=1` only the program with that number. After a change to `Replay.madi`, `Past.madi` or `CodeChange.madi`, run a few thousand with `PRESET=release`.
 
-`make tries` runs `lk try` on the same kind of random programs, and checks that every recording it saves replays the same and breaks what it says. After a change to `Try.lk` or `Replay.lk`, run it with `PRESET=release` and other seeds.
+`make tries` runs `madi try` on the same kind of random programs, and checks that every recording it saves replays the same and breaks what it says. After a change to `Try.madi` or `Replay.madi`, run it with `PRESET=release` and other seeds.
 
 `make fuzz PRESET=asan` calls the methods written in C with odd arguments and parses broken code, to find crashes. CI runs it too. New native types need a line in `RECEIVERS` in `tests/fuzz/fuzz.py`.
 
@@ -21,20 +21,20 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 Code that runs more than once becomes compact steps (`src/exec.h`), and everything else is done by `run` in `src/vm.c`. Both have to do the same, so a change to one often needs one to the other. `LK_RUNS` says how often a statement runs before it becomes steps, 2 if it isn't set. The `asan` tests use `LK_RUNS=0`, so that everything does. To find out which of the two a mistake is in, compare that with `LK_RUNS=1000000000`.
 
-`make speed` checks that Link didn't get slower. It counts the instructions that some programs take, with valgrind, so it gives the same numbers every time. CI runs it too, and fails if one takes over 10% more than `tests/speed/expected.txt` says. If that's worth it, or if something got faster, run `make speed UPDATE=1` on Ubuntu and commit the new numbers.
+`make speed` checks that Madi didn't get slower. It counts the instructions that some programs take, with valgrind, so it gives the same numbers every time. CI runs it too, and fails if one takes over 10% more than `tests/speed/expected.txt` says. If that's worth it, or if something got faster, run `make speed UPDATE=1` on Ubuntu and commit the new numbers.
 
-`make compare-python` times the same small programs in Link and in Python. Link should be about as fast as languages like that, so look at it when working on speed. It isn't one of the tests, since seconds depend on the computer.
+`make compare-python` times the same small programs in Madi and in Python. Madi should be about as fast as languages like that, so look at it when working on speed. It isn't one of the tests, since seconds depend on the computer.
 
-`make standard` compares the rules in `HTMLRules.lk` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
+`make standard` compares the rules in `HTMLRules.madi` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
 
-`make standard` also compares the rules of CSS with the standards of the W3C, and `MORE=1` lists what those have and Link doesn't. Most of that is too new for browsers.
+`make standard` also compares the rules of CSS with the standards of the W3C, and `MORE=1` lists what those have and Madi doesn't. Most of that is too new for browsers.
 
-`stdlib/css-from-mdn.lk` has the rules of CSS as MDN writes them. Never change it by hand. `make copy-css` writes it again from the newest version, or from the one in `VERSION`, and `git diff` shows what's new. What Link leaves out or does differently is at the top of `stdlib/CSS.lk`, with the reasons. If a new rule makes one of those useless, loading `CSS.lk` raises an error that says which. New properties get a word unless they're in `leave_out`.
+`stdlib/css-from-mdn.madi` has the rules of CSS as MDN writes them. Never change it by hand. `make copy-css` writes it again from the newest version, or from the one in `VERSION`, and `git diff` shows what's new. What Madi leaves out or does differently is at the top of `stdlib/CSS.madi`, with the reasons. If a new rule makes one of those useless, loading `CSS.madi` raises an error that says which. New properties get a word unless they're in `leave_out`.
 
-`make validators PRESET=release` makes random pages and compares what Link says about them with [html-validate](https://html-validate.org) and [markuplint](https://markuplint.dev). It needs Node, and isn't one of the tests either. `SEED=2 COUNT=20000` tries others. When they disagree, look it up in the standard. If Link is right, add it to `tests/standard/validators/known.mjs` with the reason.
+`make validators PRESET=release` makes random pages and compares what Madi says about them with [html-validate](https://html-validate.org) and [markuplint](https://markuplint.dev). It needs Node, and isn't one of the tests either. `SEED=2 COUNT=20000` tries others. When they disagree, look it up in the standard. If Madi is right, add it to `tests/standard/validators/known.mjs` with the reason.
 
-The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is what a line gives, and `# Error:` how its error starts. A block with a name, as in ` ```madi shop.madi `, is a whole program, and the commands in a ` ```console ` block after it have to print what's there. Code that can't run by itself goes in a plain block, without `link` or `madi`.
+The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is what a line gives, and `# Error:` how its error starts. A block with a name, as in ` ```madi shop.madi `, is a whole program, and the commands in a ` ```console ` block after it have to print what's there. Code that can't run by itself goes in a plain block, without `madi`.
 
-To run a file: `./build/debug/lk -l stdlib <file.lk>` (`-l stdlib` loads the standard library)
+To run a file: `./build/debug/madi -l stdlib <file.madi>` (`-l stdlib` loads the standard library)
 
-`make format` writes all `.lk` files in one style, see [Formatting](../docs/format.md). Run it after changing any. CI runs `make format CHECK=1`, which fails if a file isn't in that style. It leaves out `stdlib/css-from-mdn.lk`, which is never changed by hand.
+`make format` writes all `.madi` files in one style, see [Formatting](../docs/format.md). Run it after changing any. CI runs `make format CHECK=1`, which fails if a file isn't in that style. It leaves out `stdlib/css-from-mdn.madi`, which is never changed by hand.

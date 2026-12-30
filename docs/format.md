@@ -1,10 +1,10 @@
 # Formatting
 
-`lk format` writes programs in one style, so that nobody has to think about it:
+`madi format` writes programs in one style, so that nobody has to think about it:
 
 ```sh
-lk format shop.lk             # changes the file, and prints its name if that did something
-lk format --check shop.lk     # only prints the names of files that aren't in this style
+madi format shop.madi             # changes the file, and prints its name if that did something
+madi format --check shop.madi     # only prints the names of files that aren't in this style
 ```
 
 ```
@@ -34,22 +34,22 @@ There are no settings. The style is new and still being worked out, so it can ch
 
 ## What it doesn't do
 
-It never joins or splits lines, also not very long ones. Where a line ends has a meaning in Link, and what reads best depends on the code. It also doesn't change words, signs or what's in a text.
+It never joins or splits lines, also not very long ones. Where a line ends has a meaning in Madi, and what reads best depends on the code. It also doesn't change words, signs or what's in a text.
 
-So a program means the same after it. `lk format` checks that each time: it reads the result again, and if that has other words and signs, or lines that end somewhere else, it stops with an error and leaves the file alone. Only the line numbers in error messages can change, if empty lines went away.
+So a program means the same after it. `madi format` checks that each time: it reads the result again, and if that has other words and signs, or lines that end somewhere else, it stops with an error and leaves the file alone. Only the line numbers in error messages can change, if empty lines went away.
 
 A file with code that can't be read isn't changed either, and the exit status is 1:
 
 ```
-shop.lk:5: Cannot find } to close function
+shop.madi:5: Cannot find } to close function
 ```
 
 With `--check`, the exit status is also 1 if a file isn't in this style.
 
-## From Link
+## From Madi
 
 `Format.code(text)` gives the code in this style:
 
-```link
+```madi
 Format.code('x:=1+2')       # => "x := 1 + 2\n"
 ```

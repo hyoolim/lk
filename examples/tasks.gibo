@@ -1,5 +1,5 @@
 gibo 6
-program tasks.lk
+program tasks.madi
 seed 1
 code
     # A list of things to do, with dates and a way back.

@@ -8,11 +8,11 @@ from dataclasses import dataclass, replace
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'model'))
 
 import model
-from model import OTHER, Block, Function, LinkError, Scope, Thing, TooLong, Writer
+from model import OTHER, Block, Function, MadiError, Scope, Thing, TooLong, Writer
 
 MAX_STEPS = 6000
 BLOCK = Block([], None, [], ('value', None))
-FILE = 'shop.lk'
+FILE = 'shop.madi'
 
 # What every program starts with, so it can print any value
 START = '''OURS := ['below', 'e0', 'e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8']
@@ -44,7 +44,7 @@ def quote(s):
     return "'" + s.replace('\\', '\\\\').replace("'", "\\'").replace('\n', '\\n') + "'"
 
 
-# The same numbers as the generator in Link, which is a Mersenne Twister
+# The same numbers as the generator in Madi, which is a Mersenne Twister
 class Randoms:
     states = {}
 
@@ -217,7 +217,7 @@ class Session(model.Machine):
         address = SITE + ('Nil' if value is None else str(value))
 
         if self.is_checking:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
 
         if self.asked_before is not None:
             for ask in self.asked_before:
@@ -258,14 +258,14 @@ class Session(model.Machine):
 
     def do_past(self, s, _, change, name):
         if self.past is None or self.history == 0 or self.is_quiet or self.is_checking:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
 
         # Each one starts the program again, and they can ask about theirs too
         self.budget[0] -= 400
         outcome = self.past(self, change)
 
         if outcome.problem() or name not in outcome.session.scope.names:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
 
         return copy(outcome.session.scope.names[name])
 
@@ -364,7 +364,7 @@ class Session(model.Machine):
             self.is_checking = False
 
             if not isinstance(result, bool):
-                raise LinkError(OTHER)
+                raise MadiError(OTHER)
 
             if kind == 'eventually':
                 if result:
@@ -583,7 +583,7 @@ class Saved:
         self.missing.append(address)
 
         if self.raises:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
 
         return -len(self.missing)
 

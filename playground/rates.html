@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Currency rates in Link</title>
+<title>Currency rates in Madi</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-/* Made by playground/looks.lk */
+/* Made by playground/looks.madi */
 @@LOOKS@@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#17171a);--ink:light-dark(#17171a,#f1f1ee);--soft:light-dark(#5b5c63,#a9aab2);--line:light-dark(#d5d6da,#3b3c43);--bad:light-dark(#c1121f,#ff8a80);--text:system-ui,sans-serif;--figures:system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -14,26 +14,26 @@ details{max-width:1120px;margin:0 auto;width:calc(100% - max(32px,8vw))}pre{over
 <div id="app"><p>Starting…</p></div>
 <details><summary>The recording</summary><pre id="data"></pre></details>
 <script type="text/plain" id="program">@@CODE@@</script>
-<script src="link.js"></script>
+<script src="madi.js"></script>
 <script src="web.js"></script>
 <script>{
-// The smallest page around live.lk: it shows what Link draws, and passes back clicks, typing and replies.
+// The smallest page around live.madi: it shows what Madi draws, and passes back clicks, typing and replies.
 // It keeps nothing, so every visit is a new recording
 const $ = id => document.getElementById(id), now = () => (Date.now() / 1000).toFixed(3);
 const SITES = ['https://api.frankfurter.dev'];
 const carry = carryWeb(SITES), TAG = /^(div|span|p|h1|h2|form|label|input|button)$/;
 const code = $('program').textContent.replaceAll('&lt;', '<').replaceAll('&amp;', '&');
-const recording = `gibo 6\nprogram rates.lk\nseed 1\n${SITES.map(s => `web ${s}\n`).join('')}code\n` +
+const recording = `gibo 6\nprogram rates.madi\nseed 1\n${SITES.map(s => `web ${s}\n`).join('')}code\n` +
   code.trimEnd().split('\n').map(l => `    ${l}\n`).join('') + `start ${now()}\n`;
-let out = [], link;
+let out = [], madi;
 
 const send = text => {
   out = [];
-  link.FS.writeFile('/in', text);
-  link._live_send();
+  madi.FS.writeFile('/in', text);
+  madi._live_send();
   const stopped = out.find(l => l.startsWith('stopped\t'));
   if (!stopped) {
-    $('data').textContent = link.FS.readFile('/saved', { encoding: 'utf8' });
+    $('data').textContent = madi.FS.readFile('/saved', { encoding: 'utf8' });
     // Only now is the request in the recording
     for (const l of out) if (l.startsWith('fetch\t')) carry(l, reply => send(`do\nreply ${now()} ${reply}`));
   }
@@ -71,10 +71,10 @@ const draw = () => {
 };
 $('app').addEventListener('input', e => send(`do\nenter ${now()} ${e.target.dataset.enter}=${e.target.value}`));
 $('app').addEventListener('submit', e => { e.preventDefault(); send(`do\nclick ${now()} ${e.target.dataset.click}`); });
-LinkVM({ print: l => out.push(l), printErr: l => out.push(`stopped\t${l}`) }).then(m => {
-  link = m;
-  link.FS.writeFile('/playground/looks-made.lk', LOOKS);
-  link._live_start();
+MadiVM({ print: l => out.push(l), printErr: l => out.push(`stopped\t${l}`) }).then(m => {
+  madi = m;
+  madi.FS.writeFile('/playground/looks-made.madi', LOOKS);
+  madi._live_start();
   send(`open\n${recording}`);
 });
 }</script></body></html>

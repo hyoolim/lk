@@ -1,0 +1,3 @@
+# Usage: madi builddocs.madi folder
+if(args.size != 1) { raise('Usage: madi builddocs.madi folder') }
+DocsBuilder.new(args.at(0)).build

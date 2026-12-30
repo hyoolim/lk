@@ -61,7 +61,7 @@ static lk_obj_t *mirror_or_nil(lk_mirror_t *self, lk_scope_t *frame) {
     return LK_OBJ(lk_mirror_new(vm, frame, self->world));
 }
 
-// Finds which world is asking. Functions on Mirror and Link ask for whoever called them
+// Finds which world is asking. Functions on Mirror and Madi ask for whoever called them
 static lk_scope_t *get_asking_world(lk_scope_t *local) {
     lk_vm_t *vm = LK_VM(local);
     lk_scope_t *frame = local->caller;

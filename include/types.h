@@ -38,7 +38,7 @@ typedef struct lk_seq lk_str_t;
 typedef struct lk_vec lk_vec_t;
 typedef struct lk_vm lk_vm_t;
 
-// common data for all lk objs
+// common data for all madi objs
 typedef void lk_viewallocfunc_t(lk_obj_t *self, lk_obj_t *parent);
 #define LK_OBJ_DEFMARKFUNC(name) void name(lk_obj_t *self, void (*mark)(lk_obj_t * self))
 typedef LK_OBJ_DEFMARKFUNC(lk_viewmarkfunc_t);

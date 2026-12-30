@@ -36,7 +36,7 @@ class Case:
 
         try:
             session = Session(self.seed, time, code, self.has_web and Unsent(), None, self.draws, self.past)
-        except (LinkError, TooLong, RecursionError):
+        except (MadiError, TooLong, RecursionError):
             return False
 
         self.outputs.append((''.join(session.said), None))
@@ -55,7 +55,7 @@ class Case:
 
             try:
                 session.step(step)
-            except LinkError as e:
+            except MadiError as e:
                 error = e.message
             except (TooLong, RecursionError):
                 return False
@@ -68,7 +68,7 @@ class Case:
 
                 try:
                     session.skip(step, True)
-                except LinkError as e:
+                except MadiError as e:
                     error = e.message
                 except (TooLong, RecursionError):
                     return False
@@ -86,7 +86,7 @@ class Case:
         try:
             session.wait(time)
             session.finish()
-        except (LinkError, TooLong, RecursionError):
+        except (MadiError, TooLong, RecursionError):
             return False
 
         self.steps.append(Step('end', '', time, None, tuple(session.asks)))
@@ -125,14 +125,14 @@ class Case:
 
         if kind == 'at':
             if what > plan.stop:
-                raise LinkError(OTHER)
+                raise MadiError(OTHER)
             edits = tuple(e for e in plan.edits if e[0] <= what)
             return replace(plan, stop=what, until=None, is_before=False, has_end=False, edits=edits)
 
         gone = self.about(plan, what, budget)
 
         if not gone:
-            raise LinkError(OTHER)
+            raise MadiError(OTHER)
 
         return replace(plan, entries=tuple(replace(e, is_skipped=True) if i in gone else e for i, e in enumerate(plan.entries)))
 
@@ -159,7 +159,7 @@ class Case:
             try:
                 session.budget[0] = MAX_STEPS
                 session.fresh(Code(program))
-            except (LinkError, TooLong, RecursionError):
+            except (MadiError, TooLong, RecursionError):
                 return None
             return Step('code', '', time, program)
         return self.click(session, time)
@@ -189,7 +189,7 @@ class Case:
 
 
 class Asker:
-    """Makes questions about the past of a case, as Link code and as a plan"""
+    """Makes questions about the past of a case, as Madi code and as a plan"""
     def __init__(self, case):
         self.case, self.r, self.maker = case, case.r, case.maker
         steps = [s for s in case.steps if s.kind != 'end']
@@ -388,7 +388,7 @@ class Asker:
         entries = tuple(replace(e, is_skipped=True) if i in gone else e for i, e in enumerate(plan.entries))
         return f'.without({which})', replace(plan, entries=entries)
 
-    # Goes on from any past that was asked about before, so they share what Link remembers
+    # Goes on from any past that was asked about before, so they share what Madi remembers
     def ask(self):
         i = self.r.randrange(len(self.asked))
         text, plan = self.asked[i]
@@ -403,7 +403,7 @@ class Asker:
                     more = more[0].replace(f'past_{len(self.asked)}.', text + '.'), more[1]
                 text, plan = text + more[0], more[1]
                 outcome = Outcome(self.case, plan)
-            except (LinkError, TooLong, RecursionError):
+            except (MadiError, TooLong, RecursionError):
                 return None
 
         self.asked.append((f'past_{len(self.asked)}', plan))

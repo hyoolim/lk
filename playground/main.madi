@@ -1,0 +1,6 @@
+# Replays a recording for the playground without a browser. play.madi says
+# what's in each file, and what this prints.
+#
+# Usage: madi -l stdlib main.madi languages recording.gibo change.txt result.gibo code.madi what.txt [edited] [want.txt]
+include('play.madi')
+Play.run(args.size > 6 ? args ! { args ++ [''] })

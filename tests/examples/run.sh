@@ -1,11 +1,11 @@
 #!/bin/sh
 # Runs the examples in extra, so that changes to the language don't leave them behind. Then replays the
-# recordings in examples, which has to give the same as when they were made, and runs lk check on both
+# recordings in examples, which has to give the same as when they were made, and runs madi check on both
 # Not here: socket, which needs two programs and a port, and ext, which is built on its own
-# Usage: run.sh path/to/lk path/to/stdlib path/to/extra path/to/examples
+# Usage: run.sh path/to/madi path/to/stdlib path/to/extra path/to/examples
 set -u
 
-lk=$1
+madi=$1
 stdlib=$2
 extra=$3
 examples=$4
@@ -16,7 +16,7 @@ trap 'rm -rf "$dir"' EXIT
 
 # check name input expected: runs an example and looks for a line in what it prints
 check() {
-    if ! printf "$2" | "$lk" -l "$stdlib" "$extra/$1.lk" > "$actual" 2>&1; then
+    if ! printf "$2" | "$madi" -l "$stdlib" "$extra/$1.madi" > "$actual" 2>&1; then
         echo "$1: failed"
         cat "$actual"
         failed=1
@@ -46,15 +46,15 @@ check shootout/fib '' '10946'
 check shootout/objinst '' 'false'
 
 # All at the same time, since none of them needs another
-for program in "$examples"/*.lk; do
-    name=$(basename "$program" .lk)
-    { "$lk" -l "$stdlib" replay "$examples/$name.gibo" "$program" > "$dir/$name.out" 2> "$dir/$name.err" ||
+for program in "$examples"/*.madi; do
+    name=$(basename "$program" .madi)
+    { "$madi" -l "$stdlib" replay "$examples/$name.gibo" "$program" > "$dir/$name.out" 2> "$dir/$name.err" ||
         echo "exit status $?" >> "$dir/$name.err"; } &
 done
 wait
 
-for program in "$examples"/*.lk; do
-    name=$(basename "$program" .lk)
+for program in "$examples"/*.madi; do
+    name=$(basename "$program" .madi)
 
     # Says so only if the program is also the one in the recording
     if ! grep -q 'the same as recorded' "$dir/$name.err" || grep -q '^exit status' "$dir/$name.err"; then
@@ -64,15 +64,15 @@ for program in "$examples"/*.lk; do
     fi
 done
 
-# None of them has mistakes, so whatever lk check finds is a false alarm
-for program in "$examples"/*.lk; do
-    "$lk" -l "$stdlib" check "$program" > "$dir/$(basename "$program").check" 2>&1 &
+# None of them has mistakes, so whatever madi check finds is a false alarm
+for program in "$examples"/*.madi; do
+    "$madi" -l "$stdlib" check "$program" > "$dir/$(basename "$program").check" 2>&1 &
 done
-"$lk" -l "$stdlib" check "$extra"/[d-t]*.lk "$extra"/shootout/*.lk > "$dir/extra.check" 2>&1 &
+"$madi" -l "$stdlib" check "$extra"/[d-t]*.madi "$extra"/shootout/*.madi > "$dir/extra.check" 2>&1 &
 
 # The pages about the library, which take a while
 mkdir "$dir/pages"
-"$lk" -l "$stdlib" "$stdlib/../builddocs.lk" "$dir/pages" > "$dir/pages.out" 2>&1 &
+"$madi" -l "$stdlib" "$stdlib/../builddocs.madi" "$dir/pages" > "$dir/pages.out" 2>&1 &
 wait
 
 if ! grep -q '^Wrote' "$dir/pages.out" || ! grep -q 'id="map"' "$dir/pages/List.html"; then
@@ -83,7 +83,7 @@ fi
 
 for found in "$dir"/*.check; do
     if ! grep -q '^No mistakes found' "$found"; then
-        echo "lk check found something in $(basename "$found" .check)"
+        echo "madi check found something in $(basename "$found" .check)"
         cat "$found"
         failed=1
     fi

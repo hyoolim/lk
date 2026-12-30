@@ -220,7 +220,7 @@ lk_bool_t *lk_file_is_writable(lk_obj_t *self) {
     return access(CSTRING(path), W_OK) == 0 ? TRUE : FALSE;
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_file_lib_init(lk_vm_t *vm) {
     lk_obj_t *file = vm->t_file, *str = vm->t_str, *num = vm->t_num, *ch = vm->t_char, *charset = vm->t_charset;
 

@@ -79,7 +79,7 @@ lk_list_t *lk_dir_names(lk_obj_t *self) {
     return names;
 }
 
-// bind all c funcs to lk equiv
+// bind all c funcs to madi equiv
 void lk_dir_lib_init(lk_vm_t *vm) {
     lk_obj_t *dir = vm->t_dir;
 

@@ -1,5 +1,5 @@
 gibo 6
-program bank.lk
+program bank.madi
 seed 2
 code
     # Accounts that share lists, and a transfer that can fail halfway.

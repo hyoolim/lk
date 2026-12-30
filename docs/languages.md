@@ -1,6 +1,6 @@
 # Small languages
 
-`Language` makes a small language for one kind of thing, such as configuration, a menu or a level of a game. You define which words there are and what goes where. Programs in it are ordinary Link with those words added, and mistakes are errors in terms of that language, at the line where they are.
+`Language` makes a small language for one kind of thing, such as configuration, a menu or a level of a game. You define which words there are and what goes where. Programs in it are ordinary Madi with those words added, and mistakes are errors in terms of that language, at the line where they are.
 
 - [A first one](#a-first-one)
 - [The definition](#the-definition)
@@ -14,7 +14,7 @@
 
 ## A first one
 
-```link
+```madi
 Menu := Language.new {
     menu := word { has(some(dish)) }
     dish := word { name : String |
@@ -37,11 +37,11 @@ Menu.tree { dish('Soup') { price = 4; size = 'big' } }      # Error: size of dis
 Menu.tree { dish('Soup') }                                  # Error: dish needs price, which is a Number from 0
 ```
 
-The bigger example is [`extra/compose.lk`](../extra/compose.lk), which makes files for Docker Compose.
+The bigger example is [`extra/compose.madi`](../extra/compose.madi), which makes files for Docker Compose.
 
 ## The definition
 
-A definition is Link code. Each `name := word { ... }` in it is a word. The first one is what the whole program is in, so a program doesn't write that one. Words can use each other in any order.
+A definition is Madi code. Each `name := word { ... }` in it is a word. The first one is what the whole program is in, so a program doesn't write that one. Words can use each other in any order.
 
 The arguments of a word are in front of the `|`, as in a function. `name : Type` in a word is a setting, the same as a field in a [record](types.md#records):
 
@@ -72,7 +72,7 @@ A text at the end of `needs` or `not_with` is added to its error. An argument th
 
 A mistake in the definition is an error at its line, even if no program uses that word:
 
-```link
+```madi
 Language.new { menu := word { has(dsh) } }                      # Error: Unknown word dsh
 Language.new { menu := word { seats : Integer = 'many' } }      # Error: seats of menu must be an Integer, not 'many'
 ```
@@ -85,7 +85,7 @@ Any [type](types.md): `String`, `Boolean`, one you declared yourself, `one_of('s
 
 `name_of(server)` is the first argument of a `server` somewhere in the same program, before or after this one. Those have to be unique then.
 
-```link
+```madi
 Money := type { cents : Integer }
 Shop := Language.new {
     shop := word { has(many(tea, offer)) }
@@ -100,7 +100,7 @@ Shop.tree { offer { teas = ['Oolong'] } }       # Error: teas of offer on line 1
 
 `Language.new` can start with everything that another language has. New words are added, and one with the same name replaces the old one everywhere. `word(dish)` starts with what `dish` has:
 
-```link
+```madi
 Dinner := Language.new(Menu) {
     drink := word { name : String | }
     menu := word(menu) { has(many(drink)) }
@@ -128,7 +128,7 @@ Dinner.tree { dish('Soup') { price = 4 } }  # Error: price of dish must be a Num
 
 `output` adds a method that makes something out of a tree:
 
-```link
+```madi
 Menu.output('text') { menu |
     menu.all('dish').map { d | d.name ++ ': $' ++ d.price.toString } .join(', ')
 }
@@ -137,7 +137,7 @@ Menu.text { dish('Soup') { price = 4 } }    # => 'Soup: $4'
 
 `shortcut` adds a word that stands for others:
 
-```link
+```madi
 Menu.shortcut('special') { name | dish(name ++ ' of the day') { price = 7 } }
 Menu.text { special('Soup') }               # => 'Soup of the day: $7'
 ```
@@ -156,7 +156,7 @@ What depends on the whole program, such as a name that's used twice, is an error
 
 A word on its own that needs something is about your variable with that name, if you have one. So this works:
 
-```link
+```madi
 price := 5
 Menu.text { dish('Soup') { price = price } }    # => 'Soup: $5'
 ```
@@ -170,7 +170,7 @@ Menu.text { dish('Soup') { price = price } }    # => 'Soup: $5'
 
 `problem` says what's wrong with a value or with a word inside of another one, and gives `Nil` if it's fine.
 
-```link
+```madi
 Menu.problem('dish', 'price', -1)   # => 'price of dish must be a Number from 0, not -1'
 Menu.problem('dish', 'price', 1)    # => Nil
 Menu.problem('dish', 'dish')        # => 'Cannot put dish in dish, which takes nothing. It goes in menu'

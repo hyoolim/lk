@@ -18,7 +18,7 @@
 
 ## Comments and lines
 
-```link
+```madi
 # A comment goes to the end of the line
 a := 1; b := 2      # ; separates expressions on one line
 #* A longer comment
@@ -28,7 +28,7 @@ a + b               # => 3
 
 An expression ends with its line, unless something is still missing, such as after an operator or a comma. A line can't start with an operator or a dot that continues the one before.
 
-If a file starts with `#`, its whole first line is skipped. That allows `#!/usr/bin/env lk`, but it means a file can't start with a `#* ... *#` comment that has many lines.
+If a file starts with `#`, its whole first line is skipped. That allows `#!/usr/bin/env madi`, but it means a file can't start with a `#* ... *#` comment that has many lines.
 
 ## Values
 
@@ -48,7 +48,7 @@ There's no way to write a map, so make one with `Map.new`. See [Standard library
 
 In double quotes, what's between `{` and `}` is code, and its value goes into the text:
 
-```link
+```madi
 name := 'Tea'
 sum := 4
 "{name}: {sum}"                             # => 'Tea: 4'
@@ -66,7 +66,7 @@ sum := 4
 
 `:=` defines a name in the current scope, and `=` changes the nearest one that already exists:
 
-```link
+```madi
 x := 5
 x = 6
 x                   # => 6
@@ -77,7 +77,7 @@ Defining a name twice in the same scope is an error. A function inside can defin
 
 A name that starts with a capital letter can't be changed:
 
-```link
+```madi
 Limit := 10
 Limit = 11          # Error: Cannot assign to readonly slot Limit
 ```
@@ -88,7 +88,7 @@ Names have letters, digits and `_`, and can end with `!`, `?` or `=`. `!` marks 
 
 Several names can refer to the same object, so a change to it shows under all of them. That includes strings:
 
-```link
+```madi
 one := [1]
 two := one
 two.push!(2)
@@ -120,7 +120,7 @@ From the ones that bind tightest to the loosest:
 
 Operators with the same strength go from left to right, except for `**`, so `2 ** 3 ** 2` is `2 ** 9`. A `-` in front of a number belongs to it: `-3 ** 2` is 9.
 
-```link
+```madi
 7 / 2               # => 3.5
 7 // 2              # => 3
 -7 % 3              # => 2
@@ -141,7 +141,7 @@ Nil ||| 5           # => 5
 
 In front of a value, `-` negates, `$` makes a string and `!` turns around a condition. `!` includes the methods after the value, so `!name.nil?` is `!(name.nil?)`. For the result of an operator, use parentheses or `.>not?`. The other two only take the value itself. In front of a name, `@` gets [what it stands for without calling it](#functions-as-values).
 
-```link
+```madi
 $[1, 2]             # => '1 2 '
 (1 == 2).not?       # => True
 1 == 2 .>not?       # => True
@@ -151,7 +151,7 @@ An operator is a method, so an object can have its own. The name goes in quotes,
 
 ## Calling methods
 
-```link
+```madi
 list := [3, 1, 2]
 list.size           # => 3
 list.at(0)          # => 3
@@ -168,7 +168,7 @@ list                # => [9, 1, 2]
 
 `.>` is a dot for everything before it, which saves parentheses around a longer expression:
 
-```link
+```madi
 1 + 2 .toString                     # Error: No case of += takes these arguments
 1 + 2 .>toString                    # => '3'
 text := 1 + 2 .>toString
@@ -183,7 +183,7 @@ A dot with nothing in front calls a method on the current object, `SELF`. So `.n
 
 Arguments go in front of `|`. For a function with many lines you can also write `---`, which means the same:
 
-```link
+```madi
 area := { width, height | width * height }
 area(3, 4)          # => 12
 
@@ -200,7 +200,7 @@ longer(1)           # => 4
 - `name...` as the last argument collects the rest in a list.
 - There are no default arguments. Use a [case](#cases) with fewer arguments instead.
 
-```link
+```madi
 rest := { first, others... | others }
 rest(1, 2, 3)       # => [2, 3]
 
@@ -210,7 +210,7 @@ find_big([1, 2, 3]) # => 2
 
 An argument in `[` and `]` takes a list apart, and gives each item a name:
 
-```link
+```madi
 line := { [name, sum] | "{name}: {sum}" }
 line(['Tea', 4])                                # => 'Tea: 4'
 [['Tea', 4], ['Pie', 5]].map { [name, sum] | sum }   # => [4, 5]
@@ -220,7 +220,7 @@ first([1, 2, 3])                                # => 1
 
 The list has to have as many items as there are names, or at least as many if the last one is like `others...`. A missing item is never `Nil`, and one too many is never dropped:
 
-```link
+```madi
 line(['Tea'])       # Error: [name, sum] in line must be a List with 2 items, not 1 item
 line(['Tea', 4, 5]) # Error: [name, sum] in line must be a List with 2 items, not 3 items
 ```
@@ -235,7 +235,7 @@ What comes after `->` says what a function gives, as in `{ n : Number -> Number 
 
 A `{ ... }` is a whole function, and a value like `5` or `'tea'`. It can be called where it's written, and so can whatever else gives a function:
 
-```link
+```madi
 { x | x * 2 }(4)                  # => 8
 adder := { x | { y | x + y } }
 adder(1)(2)                       # => 3
@@ -243,7 +243,7 @@ adder(1)(2)                       # => 3
 
 What you define is a word, and what you're handed is a value. So the name of a function that you defined with `:=` calls it. `@` in front gets the function without calling it:
 
-```link
+```madi
 hello := { | 'hi' }
 hello                             # => 'hi'
 run := { f | f() }
@@ -255,7 +255,7 @@ Arguments and the fields of a [record](types.md#records) are values, so they nee
 
 `object@name` does the same with a method, which remembers its object:
 
-```link
+```madi
 Dog := Object.with { .init! := { .name | }; .bark := { n | .name ** n } }
 rex := Dog.new('Rex')
 bark := rex@bark
@@ -269,7 +269,7 @@ bark(2)                           # => 'RexRex'
 
 A block after a call is a part of that call. Parentheses after it could be for the block or for what the call gives, so they're an error:
 
-```link
+```madi
 list := [1, 2, 3]
 list.map { v | v * 2 }.at(0)      # => 2
 list.map { v | v * 2 }(0)         # Error: ( can't come after a block that's given to a call. To take an item of what the call gives, write .at(0). To call the block, put it in parentheses
@@ -279,7 +279,7 @@ list.map { v | v * 2 }(0)         # Error: ( can't come after a block that's giv
 
 A function sees the variables around the place it was written, and keeps them alive:
 
-```link
+```madi
 maker := { x | { x += 1 } }
 next := maker(0)
 next                # => 1
@@ -290,7 +290,7 @@ next                # => 2
 
 A call can have more than one block, with a word in front of the others. The word is the name of the argument that gets the block:
 
-```link
+```madi
 either := { ready, first, otherwise | ready ? first() ! otherwise() }
 either(1 > 2) { 'one' } otherwise { 'two' }         # => 'two'
 either(1 > 2, { 'one' }, { 'two' })                 # => 'two'
@@ -306,7 +306,7 @@ either(1 > 2) { 'one' } othrwise { 'two' }          # Error: either has no othrw
 
 A function can have many cases. `+=` adds one, and `=` replaces all of them:
 
-```link
+```madi
 size_of := { side | side * side }
 size_of += { w, h | w * h }
 size_of(3)          # => 9
@@ -317,7 +317,7 @@ size_of(3, 4)       # Error: No case of size_of takes these arguments
 
 Cases differ in how many arguments they take, in the types of those arguments, or in a plain value for one of them:
 
-```link
+```madi
 factorial := { n : 0 | 1 }
 factorial += { n : Number | n * factorial(n - 1) }
 factorial(5)        # => 120
@@ -325,7 +325,7 @@ factorial(5)        # => 120
 
 How many items a list has can pick the case too, since `[...]` only fits a list with the right size:
 
-```link
+```madi
 total := { [] | 0 }
 total += { [n, others...] | n + total(others) }
 total([1, 2, 3])    # => 6
@@ -341,7 +341,7 @@ If a case for these arguments isn't found on an object, its parents are tried to
 
 ## Conditions
 
-```link
+```madi
 x := 15
 x > 10 ? 'big' ! 'small'                    # => 'big'
 
@@ -354,7 +354,7 @@ x < 10 ? 'small' ! { x < 20 ? 'medium' ! 'large' }   # => 'medium'
 
 For longer blocks, there's `if` and `else`:
 
-```link
+```madi
 size := { n |
     if(n > 10) {
         'big'
@@ -375,7 +375,7 @@ size(7)                                     # => 'medium'
 
 ## Loops
 
-```link
+```madi
 i := 0
 while(i < 3) { i += 1 }
 i                                   # => 3
@@ -403,7 +403,7 @@ while += { cond : False, block | }
 
 `raise` stops with an error, and `rescue` says what to do about errors later in the same block:
 
-```link
+```madi
 half := { n |
     rescue { e | 'cannot halve that: ' ++ e.message }
     n % 2 != 0 ? { raise('odd number') }
@@ -422,13 +422,13 @@ half(5)             # => 'cannot halve that: odd number'
 An error that nothing rescues ends the program. It says where it happened, and which calls led there, the last one first:
 
 ```
-shop.lk:3: Error: Cannot find slot named price
-    @ shop.lk 6: total(2)
+shop.madi:3: Error: Cannot find slot named price
+    @ shop.madi 6: total(2)
 ```
 
 To tell errors apart, make a type of error and rescue only that one. Others keep going outwards:
 
-```link
+```madi
 NotFound := Error.with { }
 look := { name |
     rescue { e : NotFound | 'nothing called ' ++ e.message }
@@ -442,7 +442,7 @@ look('milk')        # => 'nothing called milk'
 
 A dot calls something and waits until it's done. A `~` starts the same call and goes on, so others can run while it waits for something, such as a reply from the web:
 
-```link
+```madi
 load := { name | VirtualMachine.sleep(100.ms); 'hot ' ++ name }
 tea := ~load('tea')
 cake := ~load('cake')
@@ -453,7 +453,7 @@ Both are loaded at the same time, so this takes 0.1 seconds and not 0.2.
 
 `tea` is the value, as if `load` had been called with a dot. Whatever reads the name waits until the call is done. So do conditions, operators, texts and types, and so does a call that has no name yet, like the ones in a list:
 
-```link
+```madi
 all := ['tea', 'cake', 'pie'].map { name | ~load(name) }
 all.at(2).size                      # => 7
 all.join(', ')                      # => 'hot tea, hot cake, hot pie'
@@ -478,7 +478,7 @@ all.join(', ')                      # => 'hot tea, hot cake, hot pie'
 
 A function starts once its arguments are there, also those that it doesn't use. So nothing changes between its lines just because an argument took a while:
 
-```link
+```madi
 prices := []
 add := { list, price | list.set!(list.size, price) }
 add(prices, ~load('soup'))
@@ -487,7 +487,7 @@ prices                              # => ['hot soup']
 
 To get the call itself, a function says `@` and the name somewhere in its code. Then it starts without waiting:
 
-```link
+```madi
 look := { call | @call.done? ? call ! 'still cooking' }
 look(~load('stew'))                 # => 'still cooking'
 ```
@@ -498,7 +498,7 @@ look(~load('stew'))                 # => 'still cooking'
 
 A function waits for everything that it started before it ends. So nothing goes on without anyone knowing, and no error gets lost:
 
-```link
+```madi
 print_all := { names |
     names.each { name | ~load(name) }
     'done'                          # Given once both are loaded
@@ -515,7 +515,7 @@ print_all(['tea', 'cake'])          # => 'done'
 
 `race` gives what the first call to finish gives, and cancels the others. `within` gives up on a call that takes too long:
 
-```link
+```madi
 cook := { name, time | VirtualMachine.sleep(time); 'hot ' ++ name }
 race(~cook('tea', 1.min), ~cook('cake', 10.ms))     # => 'hot cake'
 within(1.s, ~cook('tea', 10.ms))                    # => 'hot tea'
@@ -532,7 +532,7 @@ within(10.ms, ~cook('stew', 1.h))                   # Error: Took longer than 10
 
 `+=` and the others notice when something else changed the name while the right side waited:
 
-```link
+```madi
 total := 0
 ask := { price | VirtualMachine.sleep(10.ms); price }
 buy := { price | total += ask(price) }
@@ -544,9 +544,9 @@ Get the value first, as in `value := ask(price)`, and then add it. `total = tota
 
 ## Objects
 
-Link has prototypes instead of classes. Any object can be the parent of others. `with` makes an object from another and fills it in, and `new` makes one and calls `init!`:
+Madi has prototypes instead of classes. Any object can be the parent of others. `with` makes an object from another and fills it in, and `new` makes one and calls `init!`:
 
-```link
+```madi
 Animal := Object.with {
     .init! := { .name : String | }
     .sound := { | '...' }
@@ -565,7 +565,7 @@ An argument with a dot, as in `.name`, is saved on the object.
 
 What an object has is called a slot, and holds either a value or a function. `=` only changes a slot that the object has itself, not one from its parent:
 
-```link
+```madi
 Shared := Object.with { .count := 0 }
 one := Shared.new
 one.count = 5       # Error: Cannot assign to undefined slot count
@@ -574,7 +574,7 @@ one.count += 5      # Error: Cannot assign to undefined slot count
 
 Set values that belong to each object in `init!`. This matters even more for lists, since `push!` and others do reach the one of the parent and change it for everyone:
 
-```link
+```madi
 Counter := Object.with {
     .init! := { | .count := 0 }
     .up := { | .count += 1 }
@@ -601,14 +601,14 @@ There's no `super` to call the method that another one replaced.
 
 Built-in types can be extended the same way:
 
-```link
+```madi
 Number.extend { .double := { | SELF * 2 } }
 21.double           # => 42
 ```
 
 Two mixins come with a lot of methods for one of yours. `Comparable` needs `<=>`, and gives `<`, `>`, `==` and `between?`. `Enumerable` needs `each`, and gives `map`, `sort`, `reduce` and [the rest](library.md#enumerable).
 
-```link
+```madi
 Box := Object.with {
     .init! := { .size | }
     .'<=>' := { other | .size <=> other.size }
@@ -623,23 +623,23 @@ For plain data, use [`type`](types.md#records) instead. It checks the fields.
 
 A method that doesn't exist is an error:
 
-```link
+```madi
 5.nope              # Error: Cannot find slot named nope
 Nil.nope            # Error: Nil has no nope
 ```
 
 So is a misspelled name on its own, at the line where it's used:
 
-```link
+```madi
 total := 5
 totl + 1 # Error: Unknown word totl
 ```
 
-Before that error, Link looks for a library with the name, see [Files and libraries](#files-and-libraries).
+Before that error, Madi looks for a library with the name, see [Files and libraries](#files-and-libraries).
 
 An object can answer for names it doesn't have with `_forward`:
 
-```link
+```madi
 echo := Object.new
 echo._forward := { args... | Mirror.of(SCOPE).caller.message ++ ' ' ++ args.size.toString }
 echo.anything(1, 2) # => 'anything 2'
@@ -648,8 +648,8 @@ echo.anything(1, 2) # => 'anything 2'
 ## Files and libraries
 
 ```
-include('shapes.lk')                # runs the file, and adds its names to this scope
-shapes := require('shapes.lk')      # runs the file, and returns its scope
+include('shapes.madi')                # runs the file, and adds its names to this scope
+shapes := require('shapes.madi')      # runs the file, and returns its scope
 area := shapes.circle(5)
 ```
 
@@ -660,34 +660,34 @@ Both look next to the file that they're in. A second argument is the path of ano
 A file that's loaded with `require` only gets the basics in [`Core`](scopes.md#sealed-worlds), such as `List`, `if` and `writeLine`. Whatever else it uses, it asks for at its top. So one line says what the file can reach:
 
 ```
-# shop.lk
+# shop.madi
 needs(Web, now)
 
 prices := { | Web.fetch('https://example.com/prices').body }
 age := { opened | now - opened }
 ```
 
-It can ask for anything that isn't in `Core`: objects such as `File`, `Web`, `Environment` or `HTML`, and functions such as `now`, `sleep`, `within`, `random` or `readLine`. Using something else is an error, and [`lk check`](check.md) finds that before the file runs. The program that you start with `lk` gets everything.
+It can ask for anything that isn't in `Core`: objects such as `File`, `Web`, `Environment` or `HTML`, and functions such as `now`, `sleep`, `within`, `random` or `readLine`. Using something else is an error, and [`madi check`](check.md) finds that before the file runs. The program that you start with `madi` gets everything.
 
 Whoever loads the file can give it something else, or `Nil` for nothing:
 
 ```
-shop := require('shop.lk')                                  # What it asks for
-shop := require('shop.lk') { Web = pretend_web; now = 5 }   # For a test
-shop := require('shop.lk') { writeLine = @log }             # Also for a word of Core
-shop := require('shop.lk') { Web = Nil }                    # An error, since it needs Web
+shop := require('shop.madi')                                  # What it asks for
+shop := require('shop.madi') { Web = pretend_web; now = 5 }   # For a test
+shop := require('shop.madi') { writeLine = @log }             # Also for a word of Core
+shop := require('shop.madi') { Web = Nil }                    # An error, since it needs Web
 ```
 
 `{ Core = ... }` replaces all of `Core`. To change only a part of it for many files, make one with `Core.with`:
 
-```link
+```madi
 quiet := Core.with { .writeLine := { args... | Nil } }
 ```
 
-- **A file can only pass on what it has.** If `shop.lk` loads `net.lk`, and that needs `Web`, then `shop.lk` has to ask for `Web` too. `net.lk` gets the same `Web` as `shop.lk`, also a pretend one.
+- **A file can only pass on what it has.** If `shop.madi` loads `net.madi`, and that needs `Web`, then `shop.madi` has to ask for `Web` too. `net.madi` gets the same `Web` as `shop.madi`, also a pretend one.
 - **It sees nothing of who loaded it.** Pass it what it needs, as in `shop.open(prices)`.
 - **It can't change what others use too,** such as adding a method to `List`. The program can, and a file that it runs with `include`.
-- **What you hand it, it can use.** A function that writes a file still does that when `shop.lk` calls it, and [an object brings its type](scopes.md#sealed-worlds).
+- **What you hand it, it can use.** A function that writes a file still does that when `shop.madi` calls it, and [an object brings its type](scopes.md#sealed-worlds).
 
 `include` runs a file as if it was written there, so it has the same names. If the included file says what it needs, those have to be around already.
 
@@ -695,6 +695,6 @@ This shows what a file reaches, and catches mistakes. Don't rely on it alone for
 
 ### Libraries
 
-A name that isn't defined is also looked for in the library folders. Using `Replay` loads `Replay.lk` from the standard library. For a folder with that name, every `.lk` file in it except `blueprint.lk` is loaded. A library makes a name for everyone with `Global.Name := ...` or by defining it at the top of its file.
+A name that isn't defined is also looked for in the library folders. Using `Replay` loads `Replay.madi` from the standard library. For a folder with that name, every `.madi` file in it except `blueprint.madi` is loaded. A library makes a name for everyone with `Global.Name := ...` or by defining it at the top of its file.
 
 `RESOURCE` is the path of the file that's running.

@@ -1,0 +1,167 @@
+include('tester.madi')
+
+Tester.new('JSON').do {
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    place_of := { block | rescue { e | e._retrieve('field') }; block(); 'no error' }
+
+    # Reading
+    same := { text | JSON.write(JSON.read(text)) }
+    .test('plain values', JSON.read(' [1, "a", true, false, null, [], {}] ') .>size, 7)
+    .test('types', [JSON.read('1').is?(Integer), JSON.read('1.0').is?(Float), JSON.read('1e2').is?(Float)], [True, True, True])
+    .test('null', JSON.read('null').nil?, True)
+    .test('object', JSON.read('{"a": {"b": [1, 2]}}').at('a').at('b').at(1), 2)
+    .test('escapes', JSON.read('"\\"\\\\\\/\\n\\t\\u0041"'), "\"\\/\n\tA")
+    .test('characters above ffff', JSON.read('"\\ud83d\\ude00 \\u00e9 \\u20ac"'), '😀 é €')
+    .test('a mark in front of the text', JSON.read('"\\ufeff"') ++ '1' .>toString.size, 4)
+
+    # Numbers
+    .test('largest', JSON.read('9223372036854775807'), 9223372036854775807)
+    .test('smallest', JSON.read('-9223372036854775808') + 1, -9223372036854775807)
+    too_big := 'Cannot read JSON at line 1, column 1: this number is too big for an Integer'
+    .test('too big', attempt { JSON.read('9223372036854775808') }, too_big)
+    .test('too small', attempt { JSON.read('-9223372036854775809') }, too_big)
+    .test('too big for a Float', attempt { JSON.read('1e400') }, 'Cannot read JSON at line 1, column 1: this number is too big')
+    .test('0 in front', attempt { JSON.read('[1, 01]') }, "Cannot read JSON at line 1, column 5: a number can't start with 0")
+
+    # Mistakes say where they are, and not what's there
+    wrong := { text | attempt { JSON.read(text) } }
+    .test('nothing', wrong(''), 'Cannot read JSON at line 1, column 1: it ends too early')
+    .test('not complete', wrong('{"a": [1'), 'Cannot read JSON at line 1, column 9: it ends too early')
+    .test('line', wrong("[1,\n 2,\n x]"), 'Cannot read JSON at line 3, column 2: expected a value')
+    .test('comma at the end', wrong('[1,]'), 'Cannot read JSON at line 1, column 4: expected a value')
+    .test('comma left out', wrong('{"a":1 "b":2}'), 'Cannot read JSON at line 1, column 8: expected , or }')
+    .test('single quotes', wrong("\{'a':1}"), 'Cannot read JSON at line 1, column 2: expected a name in double quotes')
+    .test('more after it', wrong('1 2'), 'Cannot read JSON at line 1, column 3: expected nothing after the value')
+    .test('same name twice', wrong('{"a":1,"a":2}'), 'Cannot read JSON at line 1, column 8: this name is already used in the same object')
+    .test('half of a character', wrong('"\\ud83d"'), 'Cannot read JSON at line 1, column 2: this is only half of a character')
+    .test('new line in a string', wrong("\"a\nb\"") .>startsWith('Cannot read JSON at line 1, column 3: a new line'), True)
+    .test('not UTF-8', wrong('"' ++ 'é'.at(0, 1) ++ '"'), "Cannot read JSON at line 1, column 2: this isn't UTF-8")
+    .test('500 inside of each other', same('[' ** 500 ++ (']' ** 500)).size, 1000)
+    .test('too many inside of each other', wrong('[' ** 100000), 'Cannot read JSON at line 1, column 513: there are too many lists and objects inside of each other')
+
+    # Writing
+    .test('sorted names and spaces', same('{"b": 1, "a": [1.0, null, true]}'), '{"a":[1.0,null,true],"b":1}')
+    .test('text', JSON.write("\"\\\n\t/é"), '"\\"\\\\\\n\\t/é"')
+    .test('control characters', same('"\\u0000\\u001f\\b\\f\\r"'), '"\\u0000\\u001f\\b\\f\\r"')
+    .test('a function', attempt { JSON.write([1, { x | x }]) }, 'Cannot write a MadiFunction as JSON, at (1)')
+    .test('a type', attempt { JSON.write(Map) }, 'Cannot write the type Map as JSON')
+    .test('infinity', attempt { JSON.write(Float.infinity) }, 'Cannot write inf as JSON')
+    .test('text that is not UTF-8', attempt { JSON.write('é'.at(0, 1)) }, "Cannot write a String as JSON. It isn't UTF-8")
+    circle := []
+    circle.push!(circle)
+    .test('a list in itself', attempt { JSON.write(circle) }, 'Cannot write JSON with so many lists and maps inside of each other')
+
+    # Declared types
+    Color := one_of('red', 'green')
+    Item := type { name : String, price : Float, color : Color = 'red', note : String? }
+    Items := list_of(Item)
+    Prices := map_of(Number)
+    Order := type { id : Integer, items : Items, rates : Prices? }
+    text := '{"id":7,"new":1,"items":[{"name":"Tea","price":5},{"name":"Milk","price":1.5,"color":"green"}],"rates":{"EUR":0.5}}'
+    order := JSON.read(text, Order)
+    .test('record', [order.id, order.items.size, order.items.at(1).name], [7, 2, 'Milk'])
+    .test('a whole number for a Float', order.items.at(0).price.is?(Float), True)
+    .test('default', order.items.at(0).color, 'red')
+    .test('left out', order.items.at(0).note.nil?, True)
+    .test('map', order.rates.at('EUR'), 0.5)
+    .test('writing a record', JSON.write(order.items.at(1)), '{"name":"Milk","price":1.5,"color":"green","note":null}')
+    .test('there and back', JSON.read(JSON.write(order), Order).items == order.items, True)
+    .test('list at the top', JSON.read('[{"name":"Tea","price":5}]', Items).at(0).name, 'Tea')
+
+    bad := { items | '{"id":7,"items":[{"name":"Tea","price":5},' ++ items ++ ']}' }
+    .test('wrong type', attempt { JSON.read(bad('{"name":"Milk","price":"5"}'), Order) }, "items(1).price in the JSON must be a Float, not '5'")
+    .test('its place', place_of { JSON.read(bad('{"name":"Milk","price":"5"}'), Order) }, 'items(1).price')
+    .test('missing field', attempt { JSON.read(bad('{"price":5}'), Order) }, 'Item needs name at items(1)')
+    .test('missing at the top', attempt { JSON.read('{}', Order) }, 'Order needs id, items')
+    .test('null', attempt { JSON.read(bad('{"name":null,"price":5}'), Order) }, 'items(1).name in the JSON must be a String, not Nil')
+    .test('choice', attempt { JSON.read(bad('{"name":"","price":5,"color":"blue"}'), Order) }, "items(1).color in the JSON must be one of 'red', 'green', not 'blue'")
+    .test('in a map', attempt { JSON.read('{"EUR":"x"}', Prices) }, "('EUR') in the JSON must be a Number, not 'x'")
+    .test('another kind of value', attempt { JSON.read('[]', Order) }, 'The JSON must be an Order, not a List')
+    .test('5.0 is not an Integer', attempt { JSON.read('5.0', Integer) }, 'The JSON must be an Integer, not 5.0')
+    .test('would be rounded', attempt { JSON.read('9007199254740993', Float) }, "The JSON must be a Float, which can't hold 9007199254740993 exactly")
+    .test('not a type', attempt { JSON.read('1', 5) }, 'JSON.read needs a type, not 5')
+    Node := type { name : String, next : Nodes }
+    Nodes := list_of(Node)
+    .test('a type inside of itself', JSON.read('{"name":"a","next":[{"name":"b","next":[]}]}', Node).next.at(0).name, 'b')
+
+    # Types that read and write themselves
+    Money := type { cents : Integer }
+    Money.extend {
+        .from_json := { text : String |
+            text == 'none' ? { [1].each { i | return(Money { cents = 0 }) } }
+            amount := text.toNumber
+            amount.nil? ? { raise('Enter an amount, such as 4.50') }
+            Money { cents = (amount * 100).round }
+        }
+        .to_json := { | (.cents / 100).toString(0, 2) }
+    }
+    Amounts := list_of(Money)
+    Bill := type { total : Money, tip : Money?, prices : Amounts = [] }
+    bill := JSON.read('{"total":"4.50","prices":["1.25","none"]}', Bill)
+    .test('from_json', [bill.total.cents, bill.tip.nil?], [450, True])
+    .test('from_json in a list', bill.prices.map { m | m.cents }, [125, 0])
+    .test('from_json with ?', JSON.read('{"total":"1","tip":"2"}', Bill).tip.cents, 200)
+    .test('to_json', JSON.write(bill), '{"total":"4.50","tip":null,"prices":["1.25","0.00"]}')
+    .test('own error', attempt { JSON.read('{"total":"x"}', Bill) }, 'Enter an amount, such as 4.50')
+    .test('its place', place_of { JSON.read('{"total":"1","prices":["1","x"]}', Bill) }, 'prices(1)')
+    .test('the value stays private', attempt { JSON.read('{"total":12345}', Bill) }, "total in the JSON isn't what from_json of the type Money takes")
+    Broken := type { x : Integer }
+    Broken.extend { .from_json := { v | 5 } }
+    .test('returns something else', attempt { JSON.read('1', Broken) }, 'from_json of the type Broken returned something else')
+    Endless := Object.with { .to_json := { | SELF } }
+    .test('to_json without an end', attempt { JSON.write(Endless.new) }, 'Cannot write JSON with so many lists and maps inside of each other')
+    inside := { | rescue { e | 'rescued' }; JSON.read('["x"]', Amounts); 'no error' }
+    .test('rescue around it', inside(), 'rescued')
+
+    # Many values, so that memory is cleaned up in between
+    Tag := type { name : String }
+    Tag.extend { .from_json := { v : String | Tag { name = v ++ '!' } }; .to_json := { | [.name] } }
+    Tags := list_of(Tag)
+    Row := type { tags : Tags, rest : List = [1, 2].map { x | x * 2 } }
+    Rows := list_of(Row)
+    rows := JSON.read('[' ++ ('{"tags":["a","b"]},' ** 2999) ++ '{"tags":[]}]', Rows)
+    .test('many', rows.size, 3000)
+    .test('all kept', rows.limit(2999).all? { r | r.tags.at(1).name == 'b!' && (r.rest.at(1) == 4) }, True)
+    .test('all written', JSON.write(rows).size, 2999 * 38 + 26)
+
+    # Replacing strings
+    swap := { text | JSON.replace_strings(text) { s | s == 'k/A' ? 'S"' ! s } }
+    .test('replace_strings', swap('{ "a" : ["k\\/\\u0041", 1.50],  "b\\u0041":2 }'), '{ "a" : ["S\\"", 1.50],  "b\\u0041":2 }')
+    .test('nothing to replace', swap(text), text)
+    .test('names too', swap('{"k/A":1}'), '{"S\\"":1}')
+    .test('not a string', attempt { JSON.replace_strings('["a"]') { s | 5 } }, 'The block has to return a String')
+
+    # Worlds
+    run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(Core)) }
+    .test('in a world', run('P := type { x : Number }; Ps := list_of(P); JSON.write(JSON.read(\'[{"x":1}]\', Ps))'), '[{"x":1}]')
+    .test('from_json in a world', run("P := type \{ x : Number }; P.extend \{ .from_json := \{ v | P \{ x = v + 1 } } }; JSON.read('1', P).x"), 2)
+    .test('cannot be changed there', run('JSON.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
+
+    # Parts of characters and numbers
+    json_error := { text | rescue { e | e.message.at(e.message.find(':', 0) + 2, 99) }; JSON.read(text); 'no error' }
+    .test('large and small hex', JSON.read('"\\u00e9\\u00E9\\u004f\\u004F"'), 'ééOO')
+    .test('not hex', [json_error('"\\u00g1"'), json_error('"\\u12"')], ['\\u needs four digits from 0 to f', '\\u needs four digits from 0 to f'])
+    .test('unknown escape', json_error('"\\q"'), "there's no such character after a \\")
+    half := 'this is only half of a character'
+    .test('halves', [json_error('"\\ud83d\\u0041"'), json_error('"\\ude00"'), json_error('"\\ud83dx"')], [half, half, half])
+    .test('numbers', [JSON.read('1e+2'), JSON.read('1E-2'), JSON.read('-0'), JSON.read('-1.5')], [100.0, 0.01, 0, -1.5])
+    .test('not a number', [json_error('-x'), json_error('1.x'), json_error('1ex'), json_error('-')], ['expected a digit', 'expected a digit', 'expected a digit', 'it ends too early'])
+    .test('no :', json_error('{"a" 1}'), 'expected :')
+    .test('no name', json_error('{"a":1,}'), 'expected a name in double quotes')
+    .test('part of a word', [json_error('nul'), json_error('truE')], ['expected a value', 'expected a value'])
+    Hooked := type { a : Number }
+    Hooked.extend { .to_json := { x | 1 } }
+    takes := { | rescue { e | e.message }; JSON.write(Hooked { a = 1 }) }
+    .test('to_json that takes arguments', takes(), "to_json of a Hooked can't take arguments")
+    Plain := type { a : Number }
+    Plain.from_json := 5
+    no_function := { | rescue { e | e.message }; JSON.read('1', Plain) }
+    .test('from_json that is not a function', no_function(), 'from_json must be a function')
+    Shape := Object.with { .init! := { .v | }; .to_json := { | [1, .v] } }
+    .test('to_json of an object', JSON.write(Shape.new(4)), '[1,4]')
+    no_text := { v | rescue { e | e.message }; JSON.write(v) }
+    .test('names that are not text', no_text(Map.new([[1, 2]])), 'Names in JSON have to be text, not 1')
+    .test('an object', no_text(Object.new), 'Cannot write an Object as JSON')
+    .test('empty ones and numbers', JSON.write([[], Map.new, '', 0.0, -1.5, 1e21]), '[[],{},"",0.0,-1.5,1e21]')
+    .finish
+}

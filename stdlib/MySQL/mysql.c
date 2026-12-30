@@ -1,4 +1,4 @@
-#include <lk/lib.h>
+#include <madi/lib.h>
 #include "mysql.h"
 
 /* new */
@@ -47,7 +47,7 @@ lk_obj_t *lk_mysql_fetch(lk_mysql_t *self) {
     return NIL;
 }
 
-/* bind all c funcs to lk equiv */
+/* bind all c funcs to madi equiv */
 static void alloc_mysql(lk_obj_t *self, lk_obj_t *parent) {
     LK_MYSQL(self)->conn = LK_MYSQL(parent)->conn;
     LK_MYSQL(self)->nconn ++;

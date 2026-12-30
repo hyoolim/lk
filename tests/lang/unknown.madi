@@ -1,0 +1,54 @@
+include('tester.madi')
+Tester.new('Unknown').do {
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+
+    .test('a name on its own', attempt { totl }, 'Unknown word totl')
+    .test('with arguments', attempt { totl(1, 2) }, 'Unknown word totl')
+    .test('with a block', attempt { totl { 1 } }, 'Unknown word totl')
+    .test('in arguments', attempt { [1, totl] }, 'Unknown word totl')
+    .test('a method on it', attempt { totl.size }, 'Unknown word totl')
+    .test('in a function', attempt { f := { | totl; 5 }; f() }, 'Unknown word totl')
+    .test('in a method', attempt { o := Object.with { .f := { | totl } }; o.f }, 'Unknown word totl')
+    .test('_retrieve only asks', _retrieve('totl'), Nil)
+    .test('a variable without a value yet', attempt { x : Number; x }, 'no error')
+    .test('libraries are still loaded', Replay.word('one two'), 'one')
+
+    # What's before ?
+    .test('? on a number', attempt { 5 ? 1 ! 2 }, "What's before ? must be True or False, not 5")
+    .test('? on a list', attempt { [1] ? { 1 } }, "What's before ? must be True or False, not a List")
+    .test('? on a string', attempt { 'a' ? 1 ! 2 }, "What's before ? must be True or False, not 'a'")
+    .test('? on Nil', attempt { Nil ? 1 ! 2 }, "What's before ? must be True or False, not Nil")
+    .test('? on a type', attempt { Number ? 1 ! 2 }, "What's before ? must be True or False, not the type Number")
+    Point := type { x : Number }
+    .test('? on a record', attempt { Point { x = 1 } ? 1 ! 2 }, "What's before ? must be True or False, not a Point")
+    .test('neither side runs', attempt { 5 ? { raise('then') } ! { raise('else') } }, "What's before ? must be True or False, not 5")
+    # The error is where the mistake is
+    in_test := { frame | frame.file.endsWith('Init.madi') ? { in_test(frame.caller) } ! { frame.line } }
+    line := { block | rescue { e | in_test(Mirror.of(SCOPE).caller) }; block() }
+    here := line { raise('x') }
+    .test('line of a name', line {
+        1
+        totl
+    } - here, 3)
+    .test('line of a call', line {
+        totl(1,
+            2)
+    } - here, 6)
+    .test('line of ?', line {
+        5 ? {
+            1
+        } ! {
+            2
+        }
+    } - here, 10)
+    .test('line of a call with a block', line {
+        totl {
+            1
+        }
+    } - here, 17)
+
+    .test('? on a condition', [True ? 1 ! 2, False ? 1 ! 2, 1 == 1 ? 1], [1, 2, 1])
+    run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(Core)) }
+    .test('? in a world', run('0 ? 1 ! 2'), "What's before ? must be True or False, not 0")
+    .finish
+}

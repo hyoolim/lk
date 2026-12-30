@@ -1,0 +1,107 @@
+# Describes programs that run together, and turns that into a file for
+# Docker Compose. It's an example of a small language with checks, made
+# with Language. The definition has the rules, and the rest is only about
+# how the result is written down.
+Port := Integer.from(1, 65535)
+Compose := Language.new {
+
+    # The whole file
+    project := word { has(some(service), many(volume)) }
+
+    service := word { name : String |
+        has(many(port, mount), maybe(health), maybe(limits))
+        image : String?
+        build : String?
+        command : list_of(String) = Nil
+        uses : list_of(name_of(service)) = Nil
+        restart : one_of('no', 'always', 'on-failure', 'unless-stopped') = 'unless-stopped'
+        needs(image, build)
+        image.not_with(build)
+        unique(name)
+    }
+
+    # Where a port of this computer goes to
+    port := word { outside : Port, inside : Port |
+        protocol : one_of('tcp', 'udp') = 'tcp'
+        unique(outside)
+    }
+
+    volume := word { name : String | }
+    mount := word { volume, path : String |
+        volume : name_of(volume)
+        read_only : Boolean = False
+        check { m | m.path.startsWith('/') ? Nil ! { 'path of mount has to start with /, not ' ++ m.path.toCode } }
+    }
+
+    health := word { command : String |
+        every : Integer.from(1) = 30
+        retries : Integer.from(1) = 3
+    }
+
+    limits := word {
+        cpus : Number.from(0.01) = Nil
+        memory : Integer.from(6) = Nil
+        needs(cpus, memory)
+    }
+}
+
+# A web server that people can reach, which is what most services are
+Compose.shortcut('website') { name, image_name |
+    service(name) {
+        image = image_name
+        port(80, 80)
+        health('wget -q --spider http://localhost/')
+    }
+}
+
+Compose.output('json') { project |
+    map := { pairs... | Map.new(pairs.reject { p | p.at(1).nil? }) }
+    write_service := { s |
+        port_text := { p | p.outside.toString ++ ':' ++ p.inside.toString ++ '/' ++ p.protocol }
+        mount_text := { m | m.volume ++ ':' ++ m.path ++ (m.read_only ? ':ro' ! '') }
+        health := { h | map(['test', ['CMD-SHELL', h.command]], ['interval', h.every.toString ++ 's'], ['retries', h.retries]) }
+        limits := { l | map(['cpus', l.cpus], ['memory', l.memory.nil? ? Nil ! { l.memory.toString ++ 'm' }]) }
+        list := { parts, write | parts.size == 0 ? Nil ! { parts.map { p | write(p) } } }
+        maybe := { part, write | part.nil? ? Nil ! { write(part) } }
+        map(
+            ['image', s.image], ['build', s.build], ['command', s.command], ['restart', s.restart], ['depends_on', s.uses],
+            ['ports', list(s.all('port'), @port_text)],
+            ['volumes', list(s.all('mount'), @mount_text)],
+            ['healthcheck', maybe(s.one('health'), @health)],
+            ['deploy', maybe(s.one('limits')) { l | map(['resources', map(['limits', limits(l)])]) }]
+        )
+    }
+    services := Map.new
+    project.all('service').each { s | services.set!(s.name, write_service(s)) }
+    volumes := Map.new
+    project.all('volume').each { v | volumes.set!(v.name, Map.new) }
+    JSON.write(map(['services', services], ['volumes', volumes.size == 0 ? Nil ! volumes]))
+}
+
+# A program in the new language. Loops and variables are the ones of Madi
+memory := 512
+writeLine(Compose.json {
+    website('web', 'nginx:1.27')
+    ['orders', 'stock'].each { i, name |
+        service(name) {
+            build = './' ++ name
+            uses = ['db']
+            port(8001 + i, 8000)
+            limits { memory = memory }
+        }
+    }
+    service('db') {
+        image = 'postgres:17'
+        mount('data', '/var/lib/postgresql/data')
+        health('pg_isready') { every = 10 }
+    }
+    volume('data')
+})
+
+# Mistakes are found before there's a file
+attempt := { block | rescue { e | writeLine(e.message) }; block() }
+attempt { Compose.json { service('web') { image = 'nginx'; port(80, 80000) } } }
+attempt { Compose.json { service('web') { image = 'nginx'; uses = ['bd'] }; service('db') { image = 'postgres' } } }
+attempt { Compose.json { service('web') { image = 'nginx'; restart = 'allways' } } }
+attempt { Compose.json { service('web') { image = 'nginx'; volume('data') } } }
+attempt { Compose.json { service('web') { port(80, 80) } } }

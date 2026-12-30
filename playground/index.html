@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Link live playground</title>
-<meta name="claude:search" content="An interactive playground for the Link programming language, running its real interpreter in the browser. Use a small shop page, watch a day of traffic run against a server config, bill a customer, heat a house or play a flying game, and what you did plays in a loop. Drag numbers in the code while it plays, and the new version goes on from the same moment. Recordings can be saved and opened. White page with ultramarine accents, a code editor, a live result and a filmstrip of moments. Similar to a live coding or time travel debugging demo.">
+<title>Madi live playground</title>
+<meta name="claude:search" content="An interactive playground for the Madi programming language, running its real interpreter in the browser. Use a small shop page, watch a day of traffic run against a server config, bill a customer, heat a house or play a flying game, and what you did plays in a loop. Drag numbers in the code while it plays, and the new version goes on from the same moment. Recordings can be saved and opened. White page with ultramarine accents, a code editor, a live result and a filmstrip of moments. Similar to a live coding or time travel debugging demo.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
 <style>
@@ -91,14 +91,14 @@ a{color:var(--blue)}
 <div id="bench">
 <section class="code" aria-label="Code">
 <div class="tabs" role="tablist" id="tabs"></div>
-<div class="ed" id="link"><div class="sheet"><pre id="hl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Link program"></textarea></div></div>
+<div class="ed" id="madi"><div class="sheet"><pre id="hl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Madi program"></textarea></div></div>
 <pre id="words" hidden tabindex="0"></pre>
 <div id="recording" hidden>
 <div class="bar"><button class="ui" id="copy" type="button">Copy</button><button class="ui" id="save" type="button" hidden>Download</button><input type="file" id="file" accept=".gibo,.txt,text/plain"><label class="ui" for="file">Open a file</label><button class="ui" id="open" type="button">Replay this text</button></div>
 <p>A recording holds the code, a seed for the random numbers, and what you did. Lines with &gt; are what came out. Changes are only in it after you keep the new run. Paste another recording here to replay it.</p>
 <textarea id="gibo" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Recording"></textarea>
 </div>
-<div id="msg" role="status">Starting Link…</div>
+<div id="msg" role="status">Starting Madi…</div>
 <ul id="warnings" aria-label="Warnings" aria-live="polite" hidden></ul>
 </section>
 <section aria-label="Result">
@@ -117,29 +117,29 @@ a{color:var(--blue)}
 <ul id="notes" aria-label="What's different" hidden></ul>
 <div class="bar" id="did-bar"><h3 class="k">What you did</h3><button class="ui" id="undo" type="button" hidden>Undo</button></div>
 <div id="log"></div>
-<form id="poke"><input id="line" aria-label="A line of Link to run inside the running program" autocomplete="off" spellcheck="false"><button class="ui">Run inside</button></form>
+<form id="poke"><input id="line" aria-label="A line of Madi to run inside the running program" autocomplete="off" spellcheck="false"><button class="ui">Run inside</button></form>
 <p class="hint" id="hint"></p>
 <div class="bar" style="margin-top:12px"><button class="ui" id="roll" type="button">New random numbers</button><button class="ui" id="reset" type="button">Reset example</button></div>
 </section>
 </div>
 </main>
 <div class="notes">
-<section><h2>A recording is short because Link can work out the rest</h2>
+<section><h2>A recording is short because Madi can work out the rest</h2>
 <p>It saves what you did and when, plus one seed. Time stands still during a click, random numbers come from the seed, and the ticks of a game follow from the times. The program runs in a sealed world, so nothing else from outside can get in.</p>
 <div class="need"><b>Everything you do</b><p>Clicks, jumps and lines you run inside the program are saved in order, each with its time.</p><i class="y">Works</i></div>
 <div class="need"><b>Time and random numbers</b><p>Each click gets its own random numbers from the seed. An edit that asks for one more doesn’t change what later clicks get.</p><i class="y">Works</i></div>
-<div class="need"><b>No side doors</b><p>A program can only use the words of its world. Files, the network and the rest of Link can’t be reached.</p><i class="y">Works</i></div>
+<div class="need"><b>No side doors</b><p>A program can only use the words of its world. Files, the network and the rest of Madi can’t be reached.</p><i class="y">Works</i></div>
 <div class="need"><b>Rules that always hold</b><p>In the shop, always('Oversold') is checked after every step. Drag the stock of the beans down to 1, and the step that breaks it turns red. The rest still plays.</p><i class="y">Works</i></div>
-<div class="need"><b>No accidental differences</b><p>Link checks that the same code gives the same words again, and says so if it doesn’t.</p><i class="y">Works</i></div>
+<div class="need"><b>No accidental differences</b><p>Madi checks that the same code gives the same words again, and says so if it doesn’t.</p><i class="y">Works</i></div>
 <div class="need"><b>Actions, not clicks</b><p>The shop saves “Buy latte”, and not which button that was. So a button can get another name or place, and old recordings still work.</p><i class="y">Works</i></div>
 <div class="need"><b>Code changes in time</b><p>New code can count from the start or from one step on. What the steps before it did stays as it was.</p><i class="y">Works</i></div>
-<div class="need"><b>Actions that must not repeat</b><p>Replaying a purchase must not buy twice. A replay in Link never sends a web request again. The examples here can’t send any.</p><i class="y">In Link</i></div></section>
+<div class="need"><b>Actions that must not repeat</b><p>Replaying a purchase must not buy twice. A replay in Madi never sends a web request again. The examples here can’t send any.</p><i class="y">In Madi</i></div></section>
 <section><h2>What is real</h2>
-<p>This is Link’s own interpreter, compiled for the browser. What a button, a server or a wall looks like is written in Link too. JavaScript is the glue: it puts Link’s drawing on the screen, passes your clicks back and runs the editor.</p>
-<div class="need"><b>Record and replay</b><p>The recording format, sealed worlds, timers, running two versions, and finding what’s different.</p><i class="y">In Link</i></div>
-<div class="need"><b>Words and looks</b><p>page, server, tick and the rest are ordinary Link. Every example has words of its own, and they’re in “How the words are made”.</p><i class="y">In playground/</i></div>
-<div class="need"><b>Every change starts over</b><p>Link reruns the program from the start each time, and draws the moment you’re looking at first. That’s fast for short recordings.</p><i>Snapshots later</i></div>
-<div class="need"><b>Not possible yet</b><p>Bare words such as h1 "Hello" or padding 12.px. Link needs h1('Hello') and padding = 12.px.</p><i>Needs new syntax</i></div></section>
+<p>This is Madi’s own interpreter, compiled for the browser. What a button, a server or a wall looks like is written in Madi too. JavaScript is the glue: it puts Madi’s drawing on the screen, passes your clicks back and runs the editor.</p>
+<div class="need"><b>Record and replay</b><p>The recording format, sealed worlds, timers, running two versions, and finding what’s different.</p><i class="y">In Madi</i></div>
+<div class="need"><b>Words and looks</b><p>page, server, tick and the rest are ordinary Madi. Every example has words of its own, and they’re in “How the words are made”.</p><i class="y">In playground/</i></div>
+<div class="need"><b>Every change starts over</b><p>Madi reruns the program from the start each time, and draws the moment you’re looking at first. That’s fast for short recordings.</p><i>Snapshots later</i></div>
+<div class="need"><b>Not possible yet</b><p>Bare words such as h1 "Hello" or padding 12.px. Madi needs h1('Hello') and padding = 12.px.</p><i>Needs new syntax</i></div></section>
 </div>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>{
@@ -154,7 +154,7 @@ const ABOUT={
 const el=(tag,look,text)=>{const e=document.createElement(tag);if(look)e.className=look;if(text!=null)e.textContent=text;return e};
 const now=()=>(Date.now()/1000).toFixed(3),say=(text,bad)=>{$('msg').textContent=text;$('msg').className=bad?'bad':''};
 
-// For each example: its recording, the code if it was edited, and changes that Link hasn't made yet
+// What's saved keeps its old key, so nobody loses anything. For each example: its recording, the code if it was edited, and changes that Madi hasn't made yet
 const fresh=k=>({gibo:EXAMPLES[k].gibo,code:null,change:'now '+now()+'\n',what:''}),state={};
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
 // Examples from earlier versions of this page, by what their code adds up to. If you never changed
@@ -170,25 +170,25 @@ const is_old_list=(k,s)=>k==='infra'&&hash(s.code??codeOf(s.gibo))===3527990502&
 const is_new=(k,s)=>s.gibo.startsWith('gibo 6\n')&&(s.code??codeOf(s.gibo)).trimEnd()===codeOf(EXAMPLES[k].gibo).trimEnd();
 const renew_code=(k,s)=>is_old_list(k,s)?fresh(k):!is_new(k,s)&&EARLIER.includes(hash(s.code??codeOf(s.gibo)))?{...s,code:codeOf(EXAMPLES[k].gibo),change:'renew\n'+s.change}:s;
 for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?renew_code(k,{change:'',what:'',...saved[k]}):fresh(k);
-let kind='page',tab='link',shown=null,moment=0,playing=true,held=false,ended=0;
+let kind='page',tab='madi',shown=null,moment=0,playing=true,held=false,ended=0;
 
-// Link stays there between runs and remembers what it drew. It's in a worker, so that a loop can't
+// Madi stays there between runs and remembers what it drew. It's in a worker, so that a loop can't
 // freeze the page, and starts over after a crash
-const runner=`const make=async()=>{const link={out:[]},print=s=>link.out.push(s);link.m=await LinkVM({print,printErr:s=>print('stopped\\t'+s)});link.m.FS.writeFile('/playground/play-looks-made.lk',PLAY_LOOKS);link.m._play_start();return link};let next=make();
-onmessage=async e=>{let out=[],files={},link;try{link=await next;const{FS}=link.m;out=link.out=[];
-for(const f of['/new.gibo','/code.lk','/what'])try{FS.unlink(f)}catch{}
+const runner=`const make=async()=>{const madi={out:[]},print=s=>madi.out.push(s);madi.m=await MadiVM({print,printErr:s=>print('stopped\\t'+s)});madi.m.FS.writeFile('/playground/play-looks-made.madi',PLAY_LOOKS);madi.m._play_start();return madi};let next=make();
+onmessage=async e=>{let out=[],files={},madi;try{madi=await next;const{FS}=madi.m;out=madi.out=[];
+for(const f of['/new.gibo','/code.madi','/what'])try{FS.unlink(f)}catch{}
 for(const f in e.data)FS.writeFile(f,e.data[f]);
-try{link.m._play_run('/code.lk' in e.data?1:0)}catch(x){link=null;if(x?.name!=='ExitStatus')throw x}
-for(const f of['/new.gibo','/code.lk','/what'])try{files[f]=FS.readFile(f,{encoding:'utf8'})}catch{}}catch(x){link=null;out.push('stopped\\t'+x)}
-postMessage({out,files});if(!link||link.m.HEAPU8.length>4e8)next=make()};
+try{madi.m._play_run('/code.madi' in e.data?1:0)}catch(x){madi=null;if(x?.name!=='ExitStatus')throw x}
+for(const f of['/new.gibo','/code.madi','/what'])try{files[f]=FS.readFile(f,{encoding:'utf8'})}catch{}}catch(x){madi=null;out.push('stopped\\t'+x)}
+postMessage({out,files});if(!madi||madi.m.HEAPU8.length>4e8)next=make()};
 next.then(()=>postMessage(0),()=>postMessage(0))`;
 let drag=null,worker,url,ready,busy=false;
 const start=()=>ready=new Promise((ok,no)=>{worker=new Worker(url);worker.onmessage=ok;worker.onerror=()=>no(Error('The worker failed'))});
 const ask=files=>new Promise(ok=>{const stop=setTimeout(()=>{worker.terminate();start();ok({out:['stopped\tStopped after 10 seconds. The program may never finish.'],files:{}})},10000);
  worker.onmessage=e=>{clearTimeout(stop);ok(e.data)};worker.postMessage(files)});
-const call=async(s,want)=>{await ready;return ask({'/old.gibo':s.gibo,'/change':s.change,'/what':s.what,'/want':want,...s.code==null?{}:{'/code.lk':s.code}})};
+const call=async(s,want)=>{await ready;return ask({'/old.gibo':s.gibo,'/change':s.change,'/what':s.what,'/want':want,...s.code==null?{}:{'/code.madi':s.code}})};
 
-// Drawing is what takes long, so Link first draws the moment on the screen, then what comes next, and
+// Drawing is what takes long, so Madi first draws the moment on the screen, then what comes next, and
 // says what's different in words at the end. Until something is drawn, the drawing from before is there
 // The last drawing of a game or of a day has every moment in it
 const is_moving=p=>!!p?.children?.some(c=>c.values?.includes('frames')||is_moving(c));
@@ -200,19 +200,19 @@ const run=async()=>{if(!url||busy)return;busy=true;
   // Asking the same twice gives the same, such as when the program can't start
   if(key===before)break;before=key;
   try{const{out,files}=await call(s,want);
-   // Without a new recording Link didn't get to the end, so keep the change for the next run
-   if(files['/new.gibo']&&state[k]===s){s.gibo=files['/new.gibo'];s.change=s.change.slice(change.length);s.what=files['/what'];if(s.code===code)s.code=files['/code.lk']}
+   // Without a new recording Madi didn't get to the end, so keep the change for the next run
+   if(files['/new.gibo']&&state[k]===s){s.gibo=files['/new.gibo'];s.change=s.change.slice(change.length);s.what=files['/what'];if(s.code===code)s.code=files['/code.madi']}
    try{localStorage.setItem(KEY,JSON.stringify({...saved,...state},(k,v)=>/^(version|undo)$/.test(k)?undefined:v))}catch{}
    if(k===kind&&state[k]===s)show(out,performance.now()-began,version,want)}
-  catch(e){say('Link could not start here: '+(e.message||e),1);break}}
+  catch(e){say('Madi could not start here: '+(e.message||e),1);break}}
  busy=held=false;land=''};
 const changed=()=>{const s=state[kind];s.version=(s.version||0)+1;run()};
 const edit=code=>{if(code===text())return;state[kind].code=code;if(rests){rests=false;playing=true}paint();changed()};
 
-// Reads what Link printed. Lines that draw are explained in draw.lk, and the others in play.lk
+// Reads what Madi printed. Lines that draw are explained in draw.madi, and the others in play.madi
 const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],broken:[],breaks:[],pending:[],end:'',error:null};let open=[],steps=[],which;
  for(const l of out){const[word,...p]=l.split('\t');
-  if(word==='program')r.program=p[0].replace('.lk','');
+  if(word==='program')r.program=p[0].replace(/\.(madi|lk)$/,'');
   else if(word==='did')r.did.push({kind:p[0],time:+p[1],name:p[2],how:p[3],text:p[4]});
   else if(word==='run')steps=r.runs[which=p[0]]=[];
   else if(word==='step'){open=[{children:[],different:!!p[0]}];steps.push(p[1]?null:open[0])}
@@ -225,8 +225,8 @@ const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],broken:[],breaks:[
   else if(word==='pending'){if(which==='now')r.pending.push(p[0])}
   else if(word==='note')r.notes.push(p[0]);
   else if(word==='done')r.end=p[0];
-  else if(word==='stopped')r.error??=p.filter(x=>x).join('\n').replace(/^\S+:\d+: \w+: /,'Link stopped: ')}
- if(!r.end&&!r.error)r.error='Link stopped: it gave no reason';
+  else if(word==='stopped')r.error??=p.filter(x=>x).join('\n').replace(/^\S+:\d+: \w+: /,'Madi stopped: ')}
+ if(!r.end&&!r.error)r.error='Madi stopped: it gave no reason';
  r.now=r.runs.now||[];r.was=r.runs.was;return r};
 const show=(out,ms,version,want)=>{const r=parse(out),old=shown,is_more=!!old&&old.version===version,n=r.did.filter(d=>/click|do|run/.test(d.kind)).length;
  r.version=version;r.good=r.now.length;r.was_good=r.was?.length;r.ms=is_more?old.ms:ms;r.marks=+(state[kind].what.match(/^from (\d+)/m)||[,0])[1];
@@ -247,7 +247,7 @@ const broken_at=i=>[...new Set(shown.is_game?shown.breaks.filter(b=>step_at(b)==
 // A timer breaks it at a moment of its own, and that's after the last step before it
 const step_at=b=>Math.max(0,shown.did.findLastIndex(d=>d.kind!=='end'&&d.time<=b.time+.001));
 
-// Puts a drawing on the screen. Only these can come from Link, since a recording may be someone else's
+// Puts a drawing on the screen. Only these can come from Madi, since a recording may be someone else's
 const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h[2-6]|p|span|button|article|aside|blockquote|br|caption|code|dd|del|details|dl|dt|em|figcaption|figure|footer|header|hr|ins|kbd|li|mark|ol|pre|section|small|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|ul)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/;
 const build=n=>{if(typeof n==='string')return n;if(n.words)return el('span',n.how==='new'?'just':'diff',n.words);const svg=SVG.test(n.tag),e=svg?document.createElementNS('http://www.w3.org/2000/svg',n.tag):el(TAG.test(n.tag)?n.tag:'div');
  const own=n.values.indexOf('style'),css=own>=0&&own%2===0?n.values[own+1]:'';if(css&&!/url|image|\\/i.test(css))e.style.cssText=css;if(/^p\d+$/.test(n.look))e.setAttribute('class',n.look);if(+n.line)e.dataset.line=n.line;
@@ -331,7 +331,7 @@ const dial=r=>{aim=here();const from=r.marks,out=r.did.filter(d=>d.how==='out'),
 const turn=change=>{state[kind].change+=change+'\n';changed()};
 $('accept').onclick=()=>act('accept');$('back').onclick=()=>act('back');
 
-// Everything you do is a change to the recording, and Link makes it. After it you see what it did,
+// Everything you do is a change to the recording, and Madi makes it. After it you see what it did,
 // and the loop goes on when you leave the page or change the code
 let land='',rests=false,picked=null,away=0,alive=false;const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const act=change=>{const s=state[kind],{gibo,code,what}=s;if(!s.change)s.undo=[...s.undo||[],{gibo,code,what}].slice(-30);s.change+=change+'\n';changed()};
@@ -343,7 +343,7 @@ const step=(what,name)=>{const m=mover(),i=now_at();if(shown?.error&&(shown.was|
 // A new game waits for the first tap. So does a finished one, but not right away, since you may still be tapping
 const over=()=>once()&&moment>=length()-.001,renew=()=>{moment=0;playing=rests=false;act('clear all')};
 const press=b=>{if(!b||held)return;if(!over()||busy&&!shown)step('click',b.dataset.click);else if(performance.now()-ended>500)renew()};
-// In a game that's running, a press counts when it starts. The game holds still until Link has the answer
+// In a game that's running, a press counts when it starts. The game holds still until Madi has the answer
 // On a page nothing may move between pressing a button and letting go
 let pressing=false;$('stage').onpointerdown=e=>{if(!once())pressing=true;else if(e.button===0)press(e.target.closest('[data-click]'))};
 for(const it of['pointerup','pointercancel'])addEventListener(it,()=>setTimeout(()=>pressing=false));
@@ -363,13 +363,13 @@ let last=0,rest_time=0;const loop=time=>{requestAnimationFrame(loop);const by=Ma
  else if((rest_time+=by)>(mover()?alive?4:GAME_HOLD:HOLD/2)){moment=0;alive=false;rest_time=0}
  place()};
 
-// What Link would say about the code before running it. The marks stay on lines that are still the same
+// What Madi would say about the code before running it. The marks stay on lines that are still the same
 let watch=()=>{},marked=[],watched=null;
 const mark=lines=>{const all=text().split('\n');marked=[];for(const n of lines)marked[n]=all[n-1];mark_lines()};
 const mark_lines=()=>{const all=text().split('\n');for(const l of $('hl').children){const n=l.dataset.l;l.classList.toggle('warn',marked[n]!=null&&marked[n]===all[n-1])}};
-const go_to=line=>{pick('link');const at=text().split('\n').slice(0,line-1).join('\n').length+(line>1);$('src').focus({preventScroll:true});$('src').setSelectionRange(at,at);$('link').scrollTop=line*22-200};
+const go_to=line=>{pick('madi');const at=text().split('\n').slice(0,line-1).join('\n').length+(line>1);$('src').focus({preventScroll:true});$('src').setSelectionRange(at,at);$('madi').scrollTop=line*22-200};
 const look_over=()=>{const code=state[kind].code,key=kind+'\n'+code;if(watched===key)return;if(!watched?.startsWith(kind+'\n'))watch(null);watched=key;
- watch(code==null||code.trimEnd()===codeOf(EXAMPLES[kind].gibo).trimEnd()?null:code,kind+'.lk')};
+ watch(code==null||code.trimEnd()===codeOf(EXAMPLES[kind].gibo).trimEnd()?null:code,kind+'.madi')};
 
 // Editor with numbers that can be dragged
 const text=()=>state[kind].code??'';
@@ -390,13 +390,13 @@ $('stage').onmouseover=e=>hot(e.target.closest('[data-line]')?.dataset.line);$('
 // Tabs
 const tabs=(id,names,now,to,look)=>$(id).replaceChildren(...Object.keys(names).map(k=>{const b=el('button',look,names[k]);b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-selected',k===now);b.tabIndex=k===now?0:-1;b.onclick=()=>to(k);return b}));
 for(const id of['kinds','tabs'])$(id).onkeydown=e=>{const by={ArrowRight:1,ArrowLeft:-1}[e.key];if(!by)return;const all=$(id).children,i=([...all].indexOf(e.target)+by+all.length)%all.length;all[i].click();all[i].focus()};
-const pick=t=>{tab=t;tabs('tabs',{link:'Link',words:'How the words are made',recording:'Recording'},tab,pick);for(const i of['link','words','recording'])$(i).hidden=i!==tab};
+const pick=t=>{tab=t;tabs('tabs',{madi:'Madi',words:'How the words are made',recording:'Recording'},tab,pick);for(const i of['madi','words','recording'])$(i).hidden=i!==tab};
 const go=k=>{kind=k;shown=picked=null;times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;$('log').replaceChildren();$('ticks').replaceChildren();$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
  tabs('kinds',Object.fromEntries(Object.entries(ABOUT).map(([k,a])=>[k,a[0]])),kind,go,'ui');[,$('line').placeholder,$('hint').textContent]=ABOUT[k];$('line').value='';$('words').textContent=EXAMPLES[k].words;$('gibo').value=state[k].gibo;pick(tab);paint();run()};
 
 // Saving and opening recordings
-const load=async gibo=>{if(busy||!url)return say('Link is still running. Try again in a moment.',1);busy=true;const s={gibo,code:null,change:'',what:''},{out,files}=await call(s,'pages 0').finally(()=>busy=false),r=parse(out);
- if(!files['/new.gibo']){say(r.error||'Link could not read this recording',1);return run()}
+const load=async gibo=>{if(busy||!url)return say('Madi is still running. Try again in a moment.',1);busy=true;const s={gibo,code:null,change:'',what:''},{out,files}=await call(s,'pages 0').finally(()=>busy=false),r=parse(out);
+ if(!files['/new.gibo']){say(r.error||'Madi could not read this recording',1);return run()}
  state[r.program]=s;go(r.program)};
 $('open').onclick=()=>load($('gibo').value);
 $('file').onchange=async e=>{const f=e.target.files[0];if(f)await load(await f.text());$('file').value=''};
@@ -404,5 +404,5 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('gibo').va
 window.claude?.use?.('downloads').then(d=>{if(!d)return;$('save').hidden=false;$('save').onclick=()=>d.save({filename:kind+'-gibo.txt',data:$('gibo').value}).catch(()=>say('The download did not start. You can copy the recording instead.'))}).catch(()=>{});
 
 go(ABOUT[location.hash.slice(1)]?location.hash.slice(1):'page');loop(0);
-fetch('link.js').then(r=>{if(!r.ok)throw Error('link.js is missing');return r.text()}).then(js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));watch=watchCode(js,$('warnings'),go_to,mark);watched=null;look_over();start();run()}).catch(e=>say('Link could not start here: '+e.message,1));
+fetch('madi.js').then(r=>{if(!r.ok)throw Error('madi.js is missing');return r.text()}).then(js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));watch=watchCode(js,$('warnings'),go_to,mark);watched=null;look_over();start();run()}).catch(e=>say('Madi could not start here: '+e.message,1));
 }</script></body></html>

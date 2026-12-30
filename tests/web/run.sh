@@ -1,8 +1,8 @@
 #!/bin/sh
 # Tests web requests, and recording and replaying them, with a server on this computer. Needs python3
-# Usage: run.sh path/to/lk path/to/stdlib
+# Usage: run.sh path/to/madi path/to/stdlib
 here=$(cd "$(dirname "$0")" && pwd)
-lk=$1
+madi=$1
 lib=$2
 dir=$(mktemp -d)
 cd "$dir" || exit 1
@@ -18,7 +18,7 @@ until [ -s port ]; do
 done
 site=http://127.0.0.1:$(cat port)
 touch out err log
-sed "s#SITE#$site#g" "$here/rates.lk" >rates.lk
+sed "s#SITE#$site#g" "$here/rates.madi" >rates.madi
 
 fail() {
     echo "FAILED: $name: $1"
@@ -32,7 +32,7 @@ record() {
     input=$2
     shift 2
     rm -f ./*.gibo
-    { printf "$input"; sleep "${pause:-0}"; } | "$lk" -l "$lib" record "$@" rates.lk >out 2>err
+    { printf "$input"; sleep "${pause:-0}"; } | "$madi" -l "$lib" record "$@" rates.madi >out 2>err
     got=$?
 }
 
@@ -41,7 +41,7 @@ replay() {
     name=$1
     want=$2
     shift 2
-    "$lk" -l "$lib" replay "$@" >out 2>err </dev/null
+    "$madi" -l "$lib" replay "$@" >out 2>err </dev/null
     got=$?
     [ "$got" = "$want" ] || fail "exit $got instead of $want"
 }
@@ -61,8 +61,8 @@ requests() {
 
 # Without recording
 name=fetch
-sed "s#SITE#$site#g" "$here/fetch.lk" >fetch.lk
-"$lk" -l "$lib" fetch.lk >out 2>err || fail 'stopped'
+sed "s#SITE#$site#g" "$here/fetch.madi" >fetch.madi
+"$madi" -l "$lib" fetch.madi >out 2>err || fail 'stopped'
 has 'Web: Ran' out
 
 # Replies arrive in another order than the requests, and stay with their own block
@@ -84,7 +84,7 @@ wait_for_replies() {
     done
 }
 
-{ printf 'both\n'; wait_for_replies; printf 'luck\n'; } | "$lk" -l "$lib" record --web "$site" rates.lk >out 2>err || fail stopped
+{ printf 'both\n'; wait_for_replies; printf 'luck\n'; } | "$madi" -l "$lib" record --web "$site" rates.madi >out 2>err || fail stopped
 [ "$(grep -E '^(reply|click)' rates.gibo | cut -d' ' -f1 | tr '\n' ' ')" = 'click reply reply click ' ] || fail 'wrong order'
 
 # A replay does the same and sends nothing. The count would be higher if it did
@@ -110,28 +110,28 @@ has 'Bearer {secret:SHOP_KEY}' live
 has 'authorization: Bearer {secret:SHOP_KEY}' rates.gibo
 
 # Changed code gets the saved replies, or stops when there's none
-sed "s/write(r.body)/write('odd')/; s/'missing '/'gone '/" rates.lk >words.lk
-replay 'changed words' 0 rates.gibo words.lk
+sed "s/write(r.body)/write('odd')/; s/'missing '/'gone '/" rates.madi >words.madi
+replay 'changed words' 0 rates.gibo words.madi
 has 'gone 404' out
-sed "s#/count'#/count?new=1'#" rates.lk >other.lk
-replay 'another request' 1 rates.gibo other.lk
+sed "s#/count'#/count?new=1'#" rates.madi >other.madi
+replay 'another request' 1 rates.gibo other.madi
 has "Replay stopped at click 1 of" err
-has "other.lk asks for GET $site/count?new=1, and there is no saved reply for that. The recording has: GET $site/count," err
-sed "s#^on('count') {#on('count') { rescue { e | 1 }; #; s#/count'#/count?new=1'#" rates.lk >quiet.lk
-replay 'a rescued one' 1 rates.gibo quiet.lk
+has "other.madi asks for GET $site/count?new=1, and there is no saved reply for that. The recording has: GET $site/count," err
+sed "s#^on('count') {#on('count') { rescue { e | 1 }; #; s#/count'#/count?new=1'#" rates.madi >quiet.madi
+replay 'a rescued one' 1 rates.gibo quiet.madi
 has 'there is no saved reply for that' err
-sed "s#^on('luck') {#on('luck') { fetch('SITE/count') { r | 1 }; #; s#SITE#$site#" rates.lk >again.lk
-replay 'one more' 1 rates.gibo again.lk
+sed "s#^on('luck') {#on('luck') { fetch('SITE/count') { r | 1 }; #; s#SITE#$site#" rates.madi >again.madi
+replay 'one more' 1 rates.gibo again.madi
 has 'It asks more often than before' err
-sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('broken') .*#on('broken') { 1 }#" rates.lk >fewer.lk
-replay 'fewer requests' 0 rates.gibo fewer.lk
+sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('broken') .*#on('broken') { 1 }#" rates.madi >fewer.madi
+replay 'fewer requests' 0 rates.gibo fewer.madi
 [ "$(numbers live)" = "$(numbers out)" ] || fail 'other random numbers'
 [ "$(requests)" = "$before" ] || fail 'it contacted the server'
 
 # Asking later than before gets the reply that's already there
 record later 'missing\nluck\n' --web "$site"
-sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('luck') .*#on('luck') { fetch('$site/nope') { r | writeLine('late ', r.status) } }#" rates.lk >late.lk
-replay 'later' 0 rates.gibo late.lk
+sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('luck') .*#on('luck') { fetch('$site/nope') { r | writeLine('late ', r.status) } }#" rates.madi >late.madi
+replay 'later' 0 rates.gibo late.madi
 has 'late 404' out
 
 # What a program can't do
@@ -143,7 +143,7 @@ has 'This program may not reach https://example.org' err
 replay 'not allowed again' 0 rates.gibo
 record 'no web' 'count\n'
 has 'Unknown word fetch' err
-has 'lk record --web example.com' err
+has 'madi record --web example.com' err
 record 'no secret' 'login\n' --web "$site"
 has 'There is no secret named SHOP_KEY' err
 record 'typed secret' 'typed=Bearer abc\n' --web "$site"
@@ -190,7 +190,7 @@ has 'GET /echo from-file' log
 replay 'secret type again' 0 rates.gibo
 
 # Tokens that arrive in a reply. The server writes one of them with escapes
-sed "s#SITE#$site#g" "$here/tokens.lk" >rates.lk
+sed "s#SITE#$site#g" "$here/tokens.madi" >rates.madi
 # A program can only ask for more before the input ends
 pause=1
 record tokens 'login\nlogin\n' --web "$site" --web http://localhost:1
@@ -223,7 +223,7 @@ record 'not JSON' 'broken\nshort\n' --web "$site"
 grep -qF -e 'half-token' -e 'abc' rates.gibo && fail 'the recording has a token'
 
 # A damaged recording
-sed "s#SITE#$site#g" "$here/rates.lk" >rates.lk
+sed "s#SITE#$site#g" "$here/rates.madi" >rates.madi
 record damaged 'count\n' --web "$site"
 sed 's/^ask 1 /ask x /' rates.gibo >bad.gibo
 replay damaged 1 bad.gibo
@@ -232,7 +232,7 @@ sed 's#^> \([0-9]*\)/#> 9\1/#' rates.gibo >edited.gibo
 replay edited 1 edited.gibo
 has 'The same code did something else' err
 # What a refused click asks for is never sent, and the numbers go on without a gap
-cat >rates.lk <<END
+cat >rates.madi <<END
 stock := 1
 price := 5
 on('buy') { stock -= 1; fetch('$site/echo?buy') { r | writeLine('bought') } }

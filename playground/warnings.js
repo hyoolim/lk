@@ -1,13 +1,13 @@
-// Shows what lk check finds while a program is being edited. Pages have this in them, see build.sh.
+// Shows what madi check finds while a program is being edited. Pages have this in them, see build.sh.
 // The check has a worker of its own, which only starts at the first edit. So it never slows down or
 // stops the program, and a check that takes too long is dropped.
 //
 // watch(js, box, go) gives a function that takes the code and the name of the language. js is the text
-// of link.js, box is the element for the list, and go(line) is what pressing one of them does. The
+// of madi.js, box is the element for the list, and go(line) is what pressing one of them does. The
 // function also takes null, for a program that nobody has changed. changed(lines) gets the numbers
 const watchCode=(js,box,go,changed=()=>{})=>{
- const runner=`let out=[],m;const started=LinkVM({print:s=>out.push(s),printErr(){}});
-onmessage=async e=>{if(!m){m=await started;m._check_start()}out=[];m.FS.writeFile('/code.lk',e.data.code);m.FS.writeFile('/program',e.data.program);m._check_run();postMessage(out)}`;
+ const runner=`let out=[],m;const started=MadiVM({print:s=>out.push(s),printErr(){}});
+onmessage=async e=>{if(!m){m=await started;m._check_start()}out=[];m.FS.writeFile('/code.madi',e.data.code);m.FS.writeFile('/program',e.data.program);m._check_run();postMessage(out)}`;
  const url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));
  let worker=null,busy=null,next=null,timer,limit,shown='';
  const show=found=>{const key=JSON.stringify(found);if(key===shown)return;shown=key;box.hidden=!found.length;

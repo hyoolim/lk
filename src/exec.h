@@ -1531,15 +1531,24 @@ static uint8_t read_kind(madi_vm_t *vm, struct op *o) {
     return o->kind;
 }
 
+// The result often goes where one of the two is. So without one nothing changes there, since both are still needed
 static inline bool do_ints(madi_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *res) {
     intptr_t r, x = (intptr_t)a, y = (intptr_t)b;
 
 #define ANSWER(v) (*res = (val_t)((v) ? vm->t_true : vm->t_false), true)
     switch (kind) {
     case MADI_BASIC_ADD:
-        return !__builtin_add_overflow(x, y - 1, (intptr_t *)res);
+        if (__builtin_add_overflow(x, y - 1, &r))
+            return false;
+
+        *res = (val_t)r;
+        return true;
     case MADI_BASIC_SUBTRACT:
-        return !__builtin_sub_overflow(x, y - 1, (intptr_t *)res);
+        if (__builtin_sub_overflow(x, y - 1, &r))
+            return false;
+
+        *res = (val_t)r;
+        return true;
     case MADI_BASIC_MULTIPLY:
         if (__builtin_mul_overflow(x - 1, y >> 1, &r))
             return false;

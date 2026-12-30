@@ -375,6 +375,18 @@ Tester.new('Cached').do {
     .test('split by more', again { ['a, b, é' % Between, 'abcabc' % 'bca', 'aaa' % 'aa', 'a;b' % 0c;] }, [['a', 'b', 'é'], ['a', 'bc'], ['', 'a'], ['a', 'b']])
     .test('the parts are texts of their own', again { t := 'é1,b2'; p := t % ','; p.at(0).push!(0cx); p.at(1).set!(0, 0cé); [t, p, p.at(1).size, p.at(0).at(-1)] }, ['é1,b2', ['é1x', 'é2'], 2, 0cx])
 
+    # Whole numbers that just don't fit where small ones are kept, which has 31 bits in the browser and 63 elsewhere
+    plus := { x, y | x + y }
+    minus := { x, y | x - y }
+    two_more := { x | x += 2; x }
+    one_more := { x | x + 1 }
+    there_and_back := { x | y := x + 2; z := y - 3; z == x - 1 }
+    edges := { m | [plus(m, 1), plus(m, m), minus(-m, 2), minus(-m, m), two_more(m), one_more(m), there_and_back(m), m * 2] }
+    small := edges(1073741823)
+    big := edges(4611686018427387903)
+    .test('more than 31 bits', [small, edges(1073741823)], [[1073741824, 2147483646, -1073741825, -2147483646, 1073741825, 1073741824, True, 2147483646], [1073741824, 2147483646, -1073741825, -2147483646, 1073741825, 1073741824, True, 2147483646]])
+    .test('more than 63 bits', [big, edges(4611686018427387903)], [[4611686018427387904, 9223372036854775806, -4611686018427387905, -9223372036854775806, 4611686018427387905, 4611686018427387904, True, 9223372036854775806], [4611686018427387904, 9223372036854775806, -4611686018427387905, -9223372036854775806, 4611686018427387905, 4611686018427387904, True, 9223372036854775806]])
+
     # Decimals, also together with whole numbers
     all_signs := { a, b | [a + b, a - b, a * b, a / b, a < b, a > b, a <= b, a >= b, a == b, a != b, a <=> b, a // b, a % b] }
     .test('decimals', again { [all_signs(0.5, 2.0), all_signs(3, 1.5), all_signs(1.5, 3)] }, [

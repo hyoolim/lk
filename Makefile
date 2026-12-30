@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model replay fuzz gc speed standard validators copy-css install stdlib clean
+.PHONY: all build test model replay fuzz gc speed standard validators copy-css format install stdlib clean
 
 all: build
 
@@ -46,6 +46,11 @@ copy-css:
 validators:
 	cd tests/standard/validators && npm ci --silent
 	node tests/standard/validators/compare.mjs build/$(PRESET)/lk stdlib $(or $(SEED),1) $(or $(COUNT),5000)
+
+# Writes all Link code in one style. CHECK=1 only lists the files that aren't in it, and fails if there are any
+format:
+	git ls-files -co --exclude-standard '*.lk' | grep -v css-from-mdn.lk | \
+		xargs -P $(JOBS) -n 12 build/$(PRESET)/lk -l stdlib format $(if $(CHECK),--check)
 
 stdlib:
 	cmake --build --preset $(PRESET) -t stdlib

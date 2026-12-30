@@ -29,4 +29,4 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 To run a file: `./build/debug/lk -l stdlib <file.lk>` (`-l stdlib` loads the standard library)
 
-Format changed `.lk` files with `./build/debug/lk -l stdlib format <file.lk>`, see [Formatting](../docs/format.md). Leave out `stdlib/css-from-mdn.lk`, which is never changed by hand.
+`make format` writes all `.lk` files in one style, see [Formatting](../docs/format.md). Run it after changing any. CI runs `make format CHECK=1`, which fails if a file isn't in that style. It leaves out `stdlib/css-from-mdn.lk`, which is never changed by hand.

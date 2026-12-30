@@ -61,3 +61,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ninja-build valgrind
       - name: Speed
         run: make speed
+
+      # Here since this one is already built, and doesn't take long. To fix it, run make format
+      - name: Format
+        if: ${{ !cancelled() }}
+        run: make format CHECK=1 PRESET=release

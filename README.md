@@ -2,7 +2,7 @@
 
 **A programming language where you can replay what happened, change the code, and see how it would have gone.**
 
-**Madi** (마디, say "MAH-dee") is Korean for a joint, as in bamboo or a finger, and for a bar of music. A run of a program has joints too, and you can go back to any of them.
+**Madi** (마디, say "MAH-dee") is Korean for a joint, as in bamboo or a finger, and for a bar of music. A run of a program has joints too, and you can go back to any of them. Its recording is a **gibo** (기보, say "GHEE-boh"): the written record of a Go game, and also music written down.
 
 Madi can save everything that reaches a program from outside: clicks, web replies, the time and random numbers. So when something goes wrong, you don't have to guess how to make it happen again. You replay it, fix the code, and replay the same session with the fix.
 

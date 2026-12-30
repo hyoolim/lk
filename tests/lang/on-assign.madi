@@ -44,5 +44,44 @@ Tester.new('On assign').do {
     Mirror.with({ | inner() }, declaring())
     .test('only for code in the block', plain, 5)
 
+    # In code that runs often, next to variables that have nothing to do with it
+    sums := { |
+        total := 0
+        list := []
+        other = 5
+        6.times { i |
+            seen.clear!
+            step := i + 1
+            step = step * 2
+            total += step
+            color = step
+            total = total - 1
+            size = total
+            list = list ++ [seen.join(' ')]
+        }
+        [total, list.at(0), list.at(5), color]
+    }
+    expected := [36, 'color=2 size=1', 'color=12 size=36', 'blue']
+    other := 0
+    .test('often', { r := []; 4.times { r.push!(Mirror.with(@sums, all)) }; r.unique }(), [expected])
+    .test('often, with a hook around it', { r := []; 4.times { r.push!(run { | total := 1; total += 1; total = total * 2; 3.times { total = total + 1 }; color = total }) }; r.unique }(), ['color=7'])
+    updated := { | 5.times { width += 1 }; width = 1; width }
+    wide := { | width := 0; _on_assign := { name, value | seen.push!(name ++ '=' ++ value.toString) }; SCOPE }
+    .test('+= changes it', { seen.clear!; w := wide(); [Mirror.with(@updated, w), w.width, seen] }(), [5, 5, ['width=1']])
+
+    # Not there from the start
+    later := { _on_assign, n | l := []; 5.times { i | nowhere = i; n = i; l.push!(n) }; l }
+    .test('as an argument', { l := []; 3.times { seen.clear!; later({ name, value | seen.push!(value) }, 0); l.push!(seen.clone) }; l.unique }(), [[0, 0, 1, 1, 2, 2, 3, 3, 4, 4]])
+    added := { |
+        here := SCOPE
+        n := 0
+        l := []
+        6.times { i |
+            if(i == 3) { here._on_assign := { name, value | l.push!(name ++ value.toString) } }
+            n = i
+        }
+        [n, l]
+    }
+    .test('added later', { l := []; 3.times { l.push!(added()) }; l.unique }(), [[2, ['n3', 'n4', 'n5']]])
     .finish
 }

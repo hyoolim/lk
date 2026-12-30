@@ -904,7 +904,8 @@ make_unit(lk_vm_t *vm, lk_scope_t *scope, lk_instr_t *first, lk_lfunc_t *code, b
     for (int i = 0; i < sigc; i++) {
         lk_sig_t *sig = VEC_ATPTR(sigs, i);
 
-        if (sig == NULL || sig->name == NULL || sig->parts != NULL)
+        // A hook has to be somewhere that it's found
+        if (sig == NULL || sig->name == NULL || sig->parts != NULL || VEC_EQ(VEC(sig->name), VEC(vm->str_onassign)))
             u->has_scope = true;
         else if (sig->isself)
             u->has_isself = true;
@@ -1647,7 +1648,7 @@ static inline bool is_answer(lk_vm_t *vm, val_t v) {
 
 // Changes a variable or field. Returns false if there's more to it
 static bool store(lk_vm_t *vm, lk_obj_t *owner, struct lk_slot *slot, val_t *v) {
-    if (vm->has_hooks || LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) || !is_changeable(vm, owner) ||
+    if (LK_SLOT_CHECKOPTION(slot, LK_SLOTOPTION_READONLY) || !is_changeable(vm, owner) ||
         (LK_OBJ_ISRECORD(owner) && lk_record_has_rules(owner)))
         return false;
 
@@ -2801,7 +2802,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
                 if (recv == NULL || (cf->native != NULL && !lk_obj_has_data_of(recv, cf->native)) ||
                     (cf->cc == LK_CFUNC_CC_LK && !cf->is_leaf &&
-                     !(cf->basic == LK_BASIC_DEFINE && !LK_OBJ_ISSCOPE(recv) && !vm->has_hooks)) ||
+                     !(cf->basic == LK_BASIC_DEFINE && !LK_OBJ_ISSCOPE(recv))) ||
                     argc > 5)
                     LEAVE(slow);
 
@@ -3089,7 +3090,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         case OP_DEFREG:
             v = sp[-1];
 
-            if (vm->has_hooks || regs[o->a] != 0 || (!IS_DIRECT(v) && LK_OBJ_ISFUNC(OBJ(v))))
+            if (regs[o->a] != 0 || (!IS_DIRECT(v) && LK_OBJ_ISFUNC(OBJ(v))))
                 LEAVE(STATE_SENDING);
 
             if (vec_str_get(VEC(o->name->v), -1) == '?' && v != (val_t)vm->t_true && v != (val_t)vm->t_false)
@@ -3140,7 +3141,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                             ? lk_sig_get_check(VEC_ATPTR(f->code->cf.sigs, param))
                             : f->code->cf.rest->check;
 
-            if (vm->has_hooks || (!IS_DIRECT(v) && LK_OBJ_ISFUNC(OBJ(v))))
+            if (!IS_DIRECT(v) && LK_OBJ_ISFUNC(OBJ(v)))
                 LEAVE(STATE_SENDING);
 
             if (check != NULL && check != vm->t_obj && !is_direct_match(vm, v, check) &&
@@ -3169,7 +3170,8 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
                 slot = find_variable(f->cur, o->name, &owner);
 
-                if (slot == NULL || !store(vm, owner, slot, &sp[-1]))
+                if (slot == NULL || (vm->has_hooks && has_hook(vm, f->cur, o->look, o->name)) ||
+                    !store(vm, owner, slot, &sp[-1]))
                     LEAVE(STATE_SENDING);
 
                 NEXT;
@@ -3177,7 +3179,8 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             box(vm, &sp[-1]);
 
-            if (vm->has_hooks || !set_variable(vm, f->cur, o->look, o->name, OBJ(sp[-1]), o->msg->comment))
+            if (has_hook(vm, f->cur, o->look, o->name) ||
+                !set_variable(vm, f->cur, o->look, o->name, OBJ(sp[-1]), o->msg->comment))
                 LEAVE(STATE_SENDING);
 
             NEXT;

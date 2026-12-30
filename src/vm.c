@@ -1628,6 +1628,17 @@ static bool is_setting_variable(lk_scope_t *self, lk_instr_t *msg) {
     return false;
 }
 
+// Whether an _on_assign could want to know about name = value. New variables only have hooks if they come with a type
+static inline bool has_hook(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_instr_t *name) {
+    if (!vm->has_hooks || msg->name_kind != LK_NAMEKIND_ASSIGN)
+        return false;
+
+    lk_obj_t *owner;
+
+    return find_variable(self, name, &owner) == NULL ||
+           (LK_OBJ_ISSCOPE(owner) && lk_obj_getslot(owner, LK_OBJ(vm->str_onassign)) != NULL);
+}
+
 // Defines or changes a variable. Returns false without having done anything if there's more to it, or an error
 static bool
 set_variable(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_instr_t *name, lk_obj_t *v, lk_str_t *comment) {
@@ -1731,7 +1742,7 @@ static lk_scope_t *send_to(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_o
     }
 
     // Most variables only change here
-    if (is_bare && args != NULL && !vm->has_hooks && VEC_ISINIT(&args->stack) && VEC_COUNT(&args->stack) == 2 &&
+    if (is_bare && args != NULL && VEC_ISINIT(&args->stack) && VEC_COUNT(&args->stack) == 2 &&
         (lk_instr_get_name_kind(msg) == LK_NAMEKIND_DEFINE || msg->name_kind == LK_NAMEKIND_ASSIGN) &&
         args->first != NULL && args->first->type == LK_INSTRTYPE_STRING && !args->has_words && !is_start &&
         !lk_scope_is_update(self->next)) {
@@ -2402,8 +2413,8 @@ run_steps(lk_vm_t *vm, struct lk_call *call, lk_instr_t *first, lk_scope_t **lef
                 (i->name_kind == LK_NAMEKIND_ASSIGN || i->name_kind == LK_NAMEKIND_DEFINE)) {
                 lk_instr_t *name = LK_INSTR(i->next->v);
 
-                if (!vm->has_hooks && do_at_once(vm, work, name->next, NULL, LK_BORROW_NOTHING) &&
-                    VEC_COUNT(&work->stack) == start + 1 &&
+                if (do_at_once(vm, work, name->next, NULL, LK_BORROW_NOTHING) && VEC_COUNT(&work->stack) == start + 1 &&
+                    !has_hook(vm, work->scope, i, name) &&
                     set_variable(vm, work->scope, i, name, lk_scope_stack_peek(work), i->comment))
                     v = lk_scope_stack_peek(work);
 
@@ -2526,7 +2537,8 @@ static enum lk_progress call_at_once(lk_vm_t *vm,
                                      lk_scope_t **left,
                                      lk_obj_t **result) {
     lk_instr_t *apply = msg->next, *code = NULL;
-    bool is_bare = msg->type == LK_INSTRTYPE_SCOPEMSG, is_hooked = is_bare && vm->has_hooks;
+    bool is_bare = msg->type == LK_INSTRTYPE_SCOPEMSG,
+         is_hooked = is_bare && vm->has_hooks && lk_instr_get_name_kind(msg) >= LK_NAMEKIND_ASSIGN;
     struct lk_call call = {
         .outer = outer, .depth = outer != NULL ? outer->depth + 1 : 0, .self = self, .msg = msg, .recv = recv};
 
@@ -2695,7 +2707,7 @@ static lk_scope_t *send_at_once(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, 
     if (is_stacked)
         recv = lk_scope_stack_pop(self);
 
-    if (msg->type == LK_INSTRTYPE_SCOPEMSG && !vm->has_hooks && !lk_scope_is_update(apply->next) &&
+    if (msg->type == LK_INSTRTYPE_SCOPEMSG && !lk_scope_is_update(apply->next) &&
         (lk_instr_get_name_kind(msg) == LK_NAMEKIND_DEFINE || msg->name_kind == LK_NAMEKIND_ASSIGN)) {
         lk_instr_t *first = LK_INSTR(apply->v);
 
@@ -2703,7 +2715,7 @@ static lk_scope_t *send_at_once(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, 
             lk_scope_t *args = start_args(vm, self, apply);
 
             if (do_at_once(vm, args, first->next, NULL, LK_BORROW_NOTHING) && VEC_ISINIT(&args->stack) &&
-                VEC_COUNT(&args->stack) == 1 &&
+                VEC_COUNT(&args->stack) == 1 && !has_hook(vm, self->scope, msg, first) &&
                 set_variable(vm, self->scope, msg, first, lk_scope_stack_peek(args), msg->comment)) {
                 vm->currscope = self;
                 self->current = apply;

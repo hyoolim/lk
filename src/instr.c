@@ -81,7 +81,7 @@ enum lk_namekind lk_instr_read_name_kind(lk_instr_t *self) {
         self->name_kind = LK_NAMEKIND_ADD;
 
     // But not one that compares
-    else if (length > 1 && last == '=' && first != '=' && first != '!' && first != '<' && first != '>')
+    else if (length > 1 && last == '=' && first != '=' && first != '!' && first != '<' && first != '>' && first != '~')
         self->name_kind = LK_NAMEKIND_UPDATE;
 
     return self->name_kind;

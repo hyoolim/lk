@@ -53,5 +53,14 @@ Tester.new('Object').do {
     .test('import', [to.x, to.f], [1, 1])
     From.x = 5
     .test('import is a copy', [to.x, to.f], [1, 1])
+
+    # The same object or not. It ends like +=, but doesn't change anything
+    Kept := Object.with { .p := [1]; .f := { | Object } }
+    kept := Kept.new
+    same := { a, b | a ~= b }
+    .test('~= for a value of the prototype', [kept.p ~= Kept.p, kept.p ~= [1], kept.f ~= Object], [True, False, True])
+    .test('~= often', { l := []; 5.times { l.push!([same(kept, kept), same(kept, Kept), same(Nil, Nil), same(kept, Nil)]) }; l.unique }(), [[True, False, True, False]])
+    Own := Object.with { .'~=' := { other | 'mine' } }
+    .test('~= of its own', same(Own.new, 1), 'mine')
     .finish
 }

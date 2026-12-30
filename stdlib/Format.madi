@@ -16,7 +16,6 @@ Format.extend {
     line_end := "\n\r".toCharacterSet
     # The three ways to call something
     dots := ['.', '@', '~']
-    loose_dots := ['.>', '@>', '~>']
 
     # Code that can't be read
     Problem := Error.with { .init! := { .line, .message | } }
@@ -131,7 +130,7 @@ Format.extend {
         if(opens(before) && (before.kind != 'open' || (before.text != '{'))) { return(False) }
         if(part.kind == 'close') { return(part.text == '}') }
         if(before.kind == 'sign') {
-            if(dots.has?(before.text) || (loose_dots.has?(before.text))) { return(False) }
+            if(dots.has?(before.text)) { return(False) }
 
             # Two signs without a space would be one
             return(!before.unary? || (part.kind == 'sign' && (part.text != '.')))
@@ -308,7 +307,7 @@ Format.extend {
         lines := lines_of(comment)
         rest := lines.offset(1).map { l |
             text := l.trim
-            text.size == 0 ? '' ! { ' ' ** (l.size - l.trimLeft.size + by .>max(0)) ++ text }
+            text.size == 0 ? '' ! { ' ' ** (l.size - l.trimLeft.size + by).max(0) ++ text }
         }
         ([lines.at(0).trimRight] ++ rest).join("\n")
     }
@@ -412,8 +411,10 @@ Format.extend {
     }
 
     # Gives the code in this style. Raises an error with the line if it can't
-    # be read
+    # be read. Older code can have signs that are gone now, such as .> and
+    # $
     .code := { code : String -> String |
+        code = OldCode.renew_dots(OldCode.renew_dollars(code), True)
         found := parts_of(code)
         parts := split_arguments(read(found))
         if(parts.size == 0) { return('') }

@@ -4,12 +4,15 @@ Tester.new('Format').do {
     line := { code | formatted(code).trimRight }
     error := { code | rescue { e | "{e.line}: {e.message}" }; Format.code(code) }
 
+    .test('$ from older code', [line('a++ $b.c'), line('$a||b .>not?')], ['a ++ b.toString.c', '!(a.toString || b)'])
     .test('signs', line('x:=1+2 *3'), 'x := 1 + 2 * 3')
     .test('a sign that a program made up', line('a<+>b  <+>   c'), 'a <+> b <+> c')
-    .test('in front of a value', line('x = - 5 + - - a ++ $ b'), 'x = -5 + - -a ++ $b')
+    .test('in front of a value', line('x = - 5 + - - a ++ ! b'), 'x = -5 + - -a ++ !b')
     .test('! in front', line('! a.b ? ! c ! ! d'), '!a.b ? !c ! !d')
     .test('all of a list', line('f( * rest,1 )'), 'f(*rest, 1)')
-    .test('dots', line('a . b @ c .> d @> e'), 'a.b@c .>d @>e')
+    .test('dots', line('a . b @ c ~ d'), 'a.b@c~d')
+    .test('dots from older code', [line('x:=1+2 .> f'), line('a.b@c .>d'), line('f{1} .>g')], ['x := (1 + 2).f', 'a.b@c.d', 'f { 1 } .g'])
+    .test('.>not? from older code', [line('a.b .>not?'), line('a||b .>not?&&c'), line('a .>not?.b'), line('@a.b .>not?')], ['!a.b', '!(a || b) && c', 'a.not?.b', '!(@a.b)'])
     .test('without calling it', line('f( @g,! @h )'), 'f(@g, ! @h)')
     .test('calls', line('f (1 ,2) . g ( ) (3)'), 'f(1, 2).g()(3)')
     .test('if', line('if (a){b}else if (c){d}'), 'if(a) { b } else if(c) { d }')

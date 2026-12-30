@@ -195,7 +195,7 @@ Check.extend {
     plain_ids := Map.new
     plain_types.each { t | plain_ids.set!(t._id, True) }
     plain? := { type | plain_ids.has?(type._id) }
-    shape? := { v | v.is?(Record) ? { v._type? && (v ~= Record .>not?) } ! False }
+    shape? := { v | v.is?(Record) ? { v._type? && !(v ~= Record) } ! False }
     count_of := { args | args.nil? ? 0 ! { args.any? { v | spread?(v) } ? Nil ! { args.size } } }
     spread? := { code | code.kind == 'dot' && (code.name == '*') && code.args.nil? }
 
@@ -273,7 +273,7 @@ Check.extend {
     letters := CharacterSet.new('a-zA-Z0-9_')
     has_word? := { text, word |
         at := text.find(word, 0)
-        while(at.nil? .>not?) {
+        while(!at.nil?) {
             end := at + word.size
             start? := at == 0 ? True ! { letters.has?(text.at(at - 1)).not? }
             end? := end >= text.size ? True ! { letters.has?(text.at(end)).not? }
@@ -424,7 +424,71 @@ Check.extend {
         language_words.at(language)
     }
 
-    # Checks a program, and gives a list of what's wrong with a file, line
+    # In 1 + 2 .toString the space looks as if the dot was for all of it. This
+    # calls found with the line and the dot with its name. After a block
+    # there's always a space, so that says nothing
+    far_dot := { name |
+        "{name} is only for what's right before it. For everything, use parentheses, as in (1 + 2).toString. Or else leave out the space"
+    }
+    dots := ['.', '@', '~']
+    compares_with := ['==', '!=', '~=', '<=', '>=']
+    value_end := '_a-zA-Z0-9)]?!'.toCharacterSet + "'\"".toCharacterSet
+
+    # Most code has none, and looking for these is much faster than reading it
+    may_have_far_dot? := { code |
+        dots.any? { d |
+            sign := ' ' ++ d
+            at := code.find(sign, 0)
+            has_one? := False
+            while(!at.nil? && !has_one?) {
+                before := at
+                while(before > 0 && code.at(before) == 0c ) { before -= 1 }
+                has_one? = value_end.has?(code.at(before))
+                at = at + 2 < code.size ? { code.find(sign, at + 2) } ! Nil
+            }
+            has_one?
+        }
+    }
+    find_far_dots := { code, found |
+        if(may_have_far_dot?(code)) {
+            line := 1
+
+            # Whether there is a sign before this in the expression, for each
+            # bracket around this place
+            signs := [False]
+            before := Nil
+            spaced? := False
+            far := Nil
+            Madi._parts(code).at(0).each { [kind, text] |
+                if(!far.nil?) { found(line, far ++ text); far = Nil }
+                needs_value? := before.nil? ? True ! { ['sign', 'arrow', 'bar', 'next', 'open', 'text', 'more'].has?(before.at(0)) }
+                if(kind == 'space' || kind == 'comment') {
+                    ends? := text.has?("
+") || text.has?("
+")
+
+                    # The ? can be the end of a type
+                    if(ends? && !before.nil? && (!needs_value? || before.at(1) == '?')) { signs.set!(-1, False) }
+                    spaced? = !ends?
+                } else {
+                    if(kind == 'sign' && !needs_value?) {
+                        if(dots.has?(text)) {
+                            if(spaced? && signs.last && !['}', '`'].any? { c | before.at(1).startsWith(c) }) { far = text }
+                        } else if(text != ':') {
+                            signs.set!(-1, !text.endsWith('=') || compares_with.has?(text))
+                        }
+                    }
+                    if(kind == 'next' || kind == 'bar') { signs.set!(-1, False) }
+                    if(kind == 'close') { signs.pop! }
+                    if(kind == 'open' || kind == 'text' || (kind == 'more' && text.endsWith('{'))) { signs.push!(False) }
+                    before = [kind, text]
+                    spaced? = False
+                }
+                line += (text % "
+").size - 1
+            }
+        }
+    }
     # and text for each. Words is the path of a file with a language for the
     # playground, or Nil. Others are paths of files to include before it.
     .program := { path : String, text : String | .program(path, text, Nil, []) }
@@ -537,7 +601,7 @@ Check.extend {
         # a program, which gets everything
         file_around := { place |
             at := place
-            while(at.nil? .>not?) {
+            while(!at.nil?) {
                 if(!at.needs.nil?) { return(at) }
                 at = at.parent
             }
@@ -552,6 +616,7 @@ Check.extend {
                 token? := message.size <= 2 || (read.at(0).size > 0)
                 report(read.at(1), token? ? { "Cannot read " ++ message ++ " here, so nothing after it runs" } ! message)
             }
+            if(message.nil?) { find_far_dots(content) { line, name | report(line, far_dot(name)) } }
             file = before
             read_code(at, read.at(0), parent, content)
         }
@@ -610,7 +675,7 @@ Check.extend {
             }
             found
         }
-        last_part := { path | path % '/' .>last }
+        last_part := { path | (path % '/').last }
         file_words := set_of(['Core', 'require', 'include', 'RESOURCE', 'needs'])
         in_basics? := { word | file_words.has?(word) || (built_in?(word, True)) }
         included := []
@@ -772,7 +837,7 @@ Check.extend {
             if(exits.has?(name)) {
                 if(name == 'redo') { place.has_redo? = True }
                 at := place
-                while(at.nil? .>not?) { at.has_exit? = True; at = at.parent }
+                while(!at.nil?) { at.has_exit? = True; at = at.parent }
             }
             if(name == 'SCOPE') { place.shared? = True }
             if(name == 'Mirror') { has_movers? = True }
@@ -900,7 +965,7 @@ Check.extend {
             at := place
             sure? := True
             sealed? := False
-            while(at.nil? .>not?) {
+            while(!at.nil?) {
                 if(at.defs.has?(name)) {
                     d := at.defs.at(name)
 
@@ -1284,7 +1349,7 @@ Check.extend {
                     name := s.args.at(0).value
                     type := s.args.at(1)
                     maybe? := type.kind == 'dot' && (type.name == '_maybe')
-                    field := Field.new(name, maybe? ? { type.on } ! type, maybe?, maybe? || (s.args.size == 3) .>not?)
+                    field := Field.new(name, maybe? ? { type.on } ! type, maybe?, !(maybe? || (s.args.size == 3)))
                     field.first := if(s.args.size == 3) { s.args.at(2) }
                     fields.set!(name, field)
                 }
@@ -1301,7 +1366,7 @@ Check.extend {
             type := values.any? { v | v.nil? } ? { Known.new('choice', Nil) } ! { Known.new('choice', values.map { v | v.at(0) }) }
 
             # A single one could be a variable with the list
-            whole? := (list? || (list.size > 1)) && (list.any? { v | spread?(v) } .>not?)
+            whole? := (list? || (list.size > 1)) && !list.any? { v | spread?(v) }
             type.options := whole? ? { [list, place] } ! Nil
             type
         }
@@ -1364,7 +1429,7 @@ Check.extend {
                     return(join(on, type_of(args.at(0), place)))
                 }
                 if(!(plain?(on.of) && (has_slot?(on.of, name)))) { return(Nil) }
-                if(same_kind.has?(name) && (on.of ~= Boolean .>not?)) { return(on) }
+                if(same_kind.has?(name) && !(on.of ~= Boolean)) { return(on) }
                 v := [on.of._retrieve(name)]
                 if(v.at(0).nil?) { return(Nil) }
                 if(v.at(0).is?(Function)) { return(result_of_live(v.at(0), count_of(args))) }
@@ -1514,7 +1579,7 @@ Check.extend {
                         maybe? := type.kind == 'dot' && (type.name == '_maybe')
                         has_default? := s.args.size == 3
                         nil? := has_default? ? { s.args.at(2).kind == 'bare' && (s.args.at(2).name == 'Nil') } ! False
-                        field := Field.new(s.args.at(0).value, maybe? ? { type.on } ! type, maybe? || nil?, maybe? || has_default? .>not?)
+                        field := Field.new(s.args.at(0).value, maybe? ? { type.on } ! type, maybe? || nil?, !(maybe? || has_default?))
                         field.place := block.place
                         word.fields.set!(field.name, field)
                     } else if(s.name == 'has' || (s.name == 'has_in_order')) {
@@ -1864,7 +1929,7 @@ Check.extend {
             if(round == 1 || (question?(name).not?)) { return(Nil) }
             v := literal(type_code)
             type := type_of(type_code, place)
-            wrong? := if(!v.nil?) { !v.at(0).is?(Boolean) } else if(type.nil?) { False } else { type.kind != 'the' || (type.of ~= Boolean .>not?) }
+            wrong? := if(!v.nil?) { !v.at(0).is?(Boolean) } else if(type.nil?) { False } else { type.kind != 'the' || !(type.of ~= Boolean) }
             if(wrong?) { report(line, name ++ what ++ ', since its name ends with ?') }
         }
 
@@ -2022,7 +2087,7 @@ Check.extend {
             names := []
             at := place
             sealed? := False
-            while(at.nil? .>not?) {
+            while(!at.nil?) {
                 if(at.sealed?) { sealed? = True }
                 at.defs.keys.each { n | names.push!(n) }
                 if(!at.language.nil?) { names = names ++ names_of_language(at.language) }
@@ -2076,7 +2141,7 @@ Check.extend {
             f := find(place, name)
             has_language? := False
             p := place
-            while(p.nil? .>not?) {
+            while(!p.nil?) {
                 if(!(p.language.nil? && (p.defs.has?('_on_assign').not?))) { has_language? = True }
                 p = p.parent
             }
@@ -2478,7 +2543,7 @@ Check.extend {
                 words.each { n, v | m.define(n, @v) }
                 block._try(Scope.sealed(scope, Core), values, 20000)
             }
-            try() .>not?
+            !try()
         }
         words_for := { block, given |
             words := Map.new
@@ -2600,7 +2665,7 @@ Check.extend {
                 }
                 base := limit_base(type.of)
                 if(is.kind == 'a') {
-                    if(plain?(is.of) && (is.of.is?(base) || (base.is?(is.of)) .>not?)) {
+                    if(plain?(is.of) && !(is.of.is?(base) || (base.is?(is.of)))) {
                         return(not_that(with_a(base._CLASS)))
                     }
                 }
@@ -2640,7 +2705,7 @@ Check.extend {
 
             # Without one that fits, the search goes on outwards
             at := place
-            while(at.nil? .>not?) {
+            while(!at.nil?) {
                 f := find(at, c.name)
                 if(!f.sure?) { return(Nil) }
                 if(f.kind == 'def') {
@@ -3038,7 +3103,7 @@ Check.extend {
             if(!(cases.size == 1 && (args.size > 0) && (name?(name)))) { return(False) }
             if(cases.at(0).max != 0 || (args.any? { v | v.kind == 'function' })) { return(False) }
             gives := cases.at(0).gives
-            gives.nil? || (gives.kind != 'a') ? True ! { without_items.any? { t | gives.of.is?(t) } .>not? }
+            gives.nil? || (gives.kind != 'a') ? True ! { !without_items.any? { t | gives.of.is?(t) } }
         }
 
         # In if(x) { ... } else { ... }, else has to be the name of the argument
@@ -3205,7 +3270,7 @@ Check.extend {
             if(value.kind != 'list') {
                 is := type_of(value, place)
                 if(is.nil?) { return(Nil) }
-                other? := is.kind == 'record' || (is.kind == 'a' ? { plain?(is.of) && (is.of ~= List .>not?) } ! False)
+                other? := is.kind == 'record' || (is.kind == 'a' ? { plain?(is.of) && !(is.of ~= List) } ! False)
                 return(other? ? { explain('a List, not ' ++ describe(value, is)) } ! Nil)
             }
             if(value.args.any? { v | spread?(v) }) { return(Nil) }
@@ -3229,7 +3294,7 @@ Check.extend {
             if(!(plain?(want) || (shape?(want)))) { return(False) }
             if(is.kind == 'record') { return(True) }
             if(!(is.kind == 'a' ? { plain?(is.of) || (shape?(is.of)) } ! False)) { return(False) }
-            is.of.is?(want) || (want.is?(is.of)) .>not?
+            !(is.of.is?(want) || (want.is?(is.of)))
         }
         check_live_call := { c, object, name, place |
             args := c.args
@@ -3496,7 +3561,7 @@ Check.extend {
         variable? := { place, name |
             at := place
             past? := False
-            while(at.nil? .>not?) {
+            while(!at.nil?) {
                 if(at.defs.has?(name)) { return(True) }
                 if(at.open?) { return(True) }
                 at = at.parent
@@ -3613,7 +3678,7 @@ Check.extend {
             # Settings can be functions too, so only a block at the end is sure to be one
             clear? := values.any? { v | spread?(v) || (may_be_block?(v, place)) } .not? && (blocks.size < 2)
             if(clear?) {
-                needed := word.params.keep { p | p.type.nil? ? True ! { p.type.kind == 'dot' && (p.type.name == '_maybe') .>not? } }
+                needed := word.params.keep { p | p.type.nil? ? True ! { !(p.type.kind == 'dot' && (p.type.name == '_maybe')) } }
                 usage := word.params.size == 0 ? name ! { name ++ '(' ++ word.params.map { p | p.name } .join(', ') ++ ')' }
                 if(values.size > word.params.size) {
                     report(c.line, name ++ ' has too much in its parentheses. It looks like ' ++ usage)

@@ -116,7 +116,7 @@ page {
             field(search, 'Search', 'search')
             wanted := search.text.lc
             list := only.text == '' ? spent ! { spent.keep { e | e.category == only.text } }
-            if(wanted != '') { list = list.keep { e | (e.what ++ ' ' ++ e.category).lc.find(wanted, 0).nil? .>not? } }
+            if(wanted != '') { list = list.keep { e | !(e.what ++ ' ' ++ e.category).lc.find(wanted, 0).nil? } }
             list = list.sort { a, b | b.day <=> a.day }
             if(list.size == 0) { note(spent.size == 0 ? 'Nothing yet this month.' ! 'Nothing matches.') }
             by_day(list).each { some |

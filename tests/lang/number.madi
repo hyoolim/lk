@@ -67,7 +67,7 @@ Tester.new('Number').do {
     # Limits
     big := 9223372036854775807
     tooBig := 'Result is too big for an Integer'
-    .test('above 2 ** 53', 9007199254740992 + 1 .>toString, '9007199254740993')
+    .test('above 2 ** 53', (9007199254740992 + 1).toString, '9007199254740993')
     .test('exact comparison', 9007199254740993 == 9007199254740992.0, False)
     .test('too big: +', attempt { | big + 1 }, tooBig)
     .test('too big: -', attempt { | -big - 2 }, tooBig)

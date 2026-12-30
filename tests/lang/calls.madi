@@ -144,7 +144,7 @@ Tester.new('Calls').do {
     .test('parentheses after else', read('if (a) { 1 } else { 2 }.b { 3 } (0)'), unclear)
     .test('parentheses on another line', read("[1].each \{ v | v }\n(1 + 2)"), Nil)
 
-    # Functions as values, and .> and @> after everything
+    # Functions as values
     .test('@ gives the function', [@double.is?(Function), [1, 2].map(@double)], [True, [2, 4]])
     .test('@ with a method', [@double.maximum_argument_size, @list.size], [1, 3])
     .test('@ of something that is not a function', @list == list, True)
@@ -153,11 +153,10 @@ Tester.new('Calls').do {
     .test('@ of nothing', catch { @dobule }, 'Unknown word dobule')
     .test('@ does not make a list', read('@5'), '@ needs a name after it, as in @hello. To make a list, write [x]')
     .test('@ does not change it', read('@double = 5'), '@double only gets the value. To change it, leave out the @')
-    .test('.> takes everything before it', [1 + 2 .>toString, [1, 2] ++ [3] .>size .>toString], ['3', '3'])
-    loose := 1 + 2 .>toString
-    .test('.> before :=', loose, '3')
-    loose = 4 * 2 .>toString
-    .test('.> before =', loose, '8')
+    old_dot := { sign | read("1 + 2 {sign}toString") }
+    .test('.> in old code', old_dot('.>'), 'There is no .> anymore. Put parentheses around what comes before it, as in (1 + 2).name. madi format changes that in a whole file')
+    .test('@> and ~> too', ['@>', '~>'].map { s | old_dot(s).startsWith("There is no {s} anymore") }, [True, True])
+    .test('.> in front', read('.>x').startsWith('There is no .> anymore'), True)
     .test('-> in old code', read('1 + 2 ->toString').startsWith('-> says what a function gives'), True)
     Dog := Object.with { .name := 'none'; .init! := { .name | }; .bark := { n | .name ** n }; .size := { | 3 } }
     rex := Dog.new('rex')
@@ -168,8 +167,8 @@ Tester.new('Calls').do {
     max := Dog.new('max')
     max.bark := rex@bark
     .test('it stays with the first one', max.bark(1), 'rex')
-    .test('@> takes everything before it', { f := 1 + 2 @>toString; f() }(), '3')
-    .test('@> without a name', read('1 @>5'), '@> needs a name after it')
+    .test('@ after parentheses', { f := (1 + 2)@toString; f() }(), '3')
+    .test('@ without a name', read('1 @5'), '@ needs a name after it')
     bark += { a, b | 'both' }
     .test('more cases for it', [bark(1), bark(1, 2)], ['rex', 'both'])
     .test('empty parentheses', list(), [5, 6, 7])
@@ -241,8 +240,8 @@ Tester.new('Calls').do {
     .test('at', p(1), 6)
     p(1) = 9
     .test('set!', p(1), 9)
-    .test('arrow after everything', 1 + 2 .>toString, '3')
-    .test('arrow with arguments', [1, 2] ++ [3] .>at(2), 3)
+    .test('a dot after parentheses', (1 + 2).toString, '3')
+    .test('and with arguments', ([1, 2] ++ [3]).at(2), 3)
     .test('a dot binds tighter', 1 + 2.negate, -1)
     .test('power goes from the right', 2 ** 3 ** 2, 512)
 

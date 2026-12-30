@@ -5,7 +5,7 @@ Body := type { name : String, x : Float, y : Float, vx : Float, vy : Float }
 # A year is 2 pi, and the distance from the earth to the sun is 1
 year := 2 * Number.pi
 planet := { name, distance, angle |
-    speed := 1 / distance .>sqrt
+    speed := (1 / distance).sqrt
     Body {
         name = name
         x = distance * angle.cos, y = distance * angle.sin

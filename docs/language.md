@@ -115,7 +115,6 @@ From the ones that bind tightest to the loosest:
 | `&&` | And |
 | `\|\|` `\|\|\|` | Or, and "if it's `Nil`" |
 | `?` then `!` | Then and else |
-| `.>` `@>` `~>` | The same as `.`, `@` and `~`, for [everything before them](#calling-methods) |
 | `:=` `=` `+=` `-=` `*=` `/=` `//=` `%=` `++=` | Define and change |
 
 Operators with the same strength go from left to right, except for `**`, so `2 ** 3 ** 2` is `2 ** 9`. A `-` in front of a number belongs to it: `-3 ** 2` is 9.
@@ -128,7 +127,7 @@ Operators with the same strength go from left to right, except for `**`, so `2 *
 [1, 2] ++ [3]       # => [1, 2, 3]
 3 <=> 5             # => -1
 Nil ||| 5           # => 5
-1 + 2 .>toString    # => '3'
+(1 + 2).toString    # => '3'
 ```
 
 - `/` always gives a `Float`. `//` and `%` round down, so a remainder is never negative when dividing by a positive number.
@@ -139,12 +138,11 @@ Nil ||| 5           # => 5
 - `~=` is for whether both are the very same object.
 - `++` doesn't convert anything, so use `"It is {5}"` or `'It is ' ++ 5.toString`.
 
-In front of a value, `-` negates, `$` makes a string and `!` turns around a condition. `!` includes the methods after the value, so `!name.nil?` is `!(name.nil?)`. For the result of an operator, use parentheses or `.>not?`. The other two only take the value itself. In front of a name, `@` gets [what it stands for without calling it](#functions-as-values).
+In front of a value, `-` negates and `!` turns around a condition. `!` includes the methods after the value, so `!name.nil?` is `!(name.nil?)`. For the result of an operator, use parentheses. The `-` only takes the value itself. In front of a name, `@` gets [what it stands for without calling it](#functions-as-values).
 
 ```madi
-$[1, 2]             # => '1 2 '
+!(1 == 2)           # => True
 (1 == 2).not?       # => True
-1 == 2 .>not?       # => True
 ```
 
 An operator is a method, so an object can have its own. The name goes in quotes, as in `.'+' := { other | ... }`. If an object has its own `&&`, `||` or `|||`, both sides always run, since the method gets the right one.
@@ -166,16 +164,16 @@ list                # => [9, 1, 2]
 - A block after the parentheses is the last argument. If it's the only one, no parentheses are needed: `list.each { v | ... }`. What follows is for what the call gives, as in `list.map { v | v * 2 }.last`.
 - `*list` in the arguments passes every item as its own argument.
 
-`.>` is a dot for everything before it, which saves parentheses around a longer expression:
+A dot is only for what's right before it. For the result of a longer expression, use parentheses:
 
 ```madi
 1 + 2 .toString                     # Error: No case of += takes these arguments
-1 + 2 .>toString                    # => '3'
-text := 1 + 2 .>toString
-text                                # => '3'
+(1 + 2).toString                    # => '3'
 ```
 
-Without the `>`, that's `1 + '2'`. It takes operators and calls, but not `:=` and `=`, so a name gets the end result.
+The first one is `1 + '2'`, also with a space before the dot. [`madi check`](check.md) points that out.
+
+Older code can have `.>`, `@>` and `~>`, which took everything before them. And `$x` was `x.toString`. They're gone, and [`madi format`](format.md) writes what they meant.
 
 A dot with nothing in front calls a method on the current object, `SELF`. So `.name` is the same as `SELF.name`.
 
@@ -468,7 +466,7 @@ all.join(', ')                      # => 'hot tea, hot cake, hot pie'
 | --- | --- |
 | `~load(x)` | Starts what `load(x)` calls |
 | `shop~load(x)` | Starts what `shop.load(x)` calls |
-| `1 + 2 ~>toString` | Like `.>`, for everything before it |
+| `(1 + 2)~toString` | Starts what a method of a longer expression calls |
 | `@tea.done?` | `True` if there's nothing left to wait for |
 | `@tea.cancel` | Stops it, and what it started. Waiting for it is an error from then on |
 

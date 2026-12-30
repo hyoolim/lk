@@ -27,7 +27,6 @@ static void alloc_parser(madi_obj_t *self, madi_obj_t *parent) {
     setprec(PARSER, "@", 100000, MADI_PREC_ASSOC_LEFT); // misc
     setprec(PARSER, ".", 90000, MADI_PREC_ASSOC_LEFT);
     setprec(PARSER, "~", 90000, MADI_PREC_ASSOC_LEFT);
-    setprec(PARSER, "~>", -10000, MADI_PREC_ASSOC_LEFT);
     setprec(PARSER, ":", 80000, MADI_PREC_ASSOC_LEFT);
     setprec(PARSER, "**", 75000, MADI_PREC_ASSOC_RIGHT); // arith
     setprec(PARSER, "*", 70000, MADI_PREC_ASSOC_LEFT);
@@ -56,10 +55,6 @@ static void alloc_parser(madi_obj_t *self, madi_obj_t *parent) {
     setprec(PARSER, "|||*", 40000, MADI_PREC_ASSOC_LEFT);
     setprec(PARSER, "?", 20000, MADI_PREC_ASSOC_RIGHT); // flow
     setprec(PARSER, "!", 19999, MADI_PREC_ASSOC_RIGHT);
-
-    // Below everything that makes a value, and above := and =, which take whatever it gives
-    setprec(PARSER, ".>", 15000, MADI_PREC_ASSOC_LEFT);
-    setprec(PARSER, "@>", 15000, MADI_PREC_ASSOC_LEFT);
 }
 
 static MADI_OBJ_DEF_MARK_FUNC(mark_parser) {
@@ -300,12 +295,11 @@ static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
             top->v = MADI_OBJ(getbinaryop(self, MADI_STR(top->v)));
             topstr = MADI_SEQ_DATA(top->v);
 
-            // . / .> / @ / @> force RHS identifier as literal key
+            // . / ~ / @ force RHS identifier as literal key
             if (arg->type == MADI_INSTR_TYPE_SCOPE_MSG) {
                 bool is_get = MADI_HAS_OPTION(arg->opts, MADI_INSTR_IS_GET);
 
-                if (vec_str_cmp_cstr(topstr, ".") == 0 || vec_str_cmp_cstr(topstr, ".>") == 0 ||
-                    vec_str_cmp_cstr(topstr, "~") == 0 || vec_str_cmp_cstr(topstr, "~>") == 0) {
+                if (vec_str_cmp_cstr(topstr, ".") == 0 || vec_str_cmp_cstr(topstr, "~") == 0) {
                     if (vec_str_get(topstr, 0) == '~')
                         MADI_SET_OPTION(top->opts, MADI_INSTR_IS_START);
 
@@ -324,7 +318,7 @@ static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
 
                     goto gotarg;
 
-                } else if (vec_str_cmp_cstr(topstr, "@") == 0 || vec_str_cmp_cstr(topstr, "@>") == 0) {
+                } else if (vec_str_cmp_cstr(topstr, "@") == 0) {
                     if (is_get)
                         madi_vm_raise_cstr(MADI_VM, "%s needs a name after it", MADI_STR(top->v));
 
@@ -340,7 +334,7 @@ static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
                 }
             }
 
-            if (vec_str_cmp_cstr(topstr, "@") == 0 || vec_str_cmp_cstr(topstr, "@>") == 0)
+            if (vec_str_cmp_cstr(topstr, "@") == 0)
                 madi_vm_raise_cstr(MADI_VM, "%s needs a name after it", MADI_STR(top->v));
 
             // rec ? arg -> rec ? { arg }
@@ -784,14 +778,30 @@ static void go_to_start(madi_parser_t *self, int line) {
         self->line = line;
 }
 
+// These were for everything before them, see OldCode.madi
+static void check_old_dot(madi_parser_t *self, const madi_str_t *tok) {
+    static const char *old[] = {".>", "@>", "~>"};
+
+    for (size_t i = 0; i < sizeof(old) / sizeof(old[0]); i++) {
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), old[i]) == 0) {
+            madi_vm_raise_cstr(
+                MADI_VM,
+                "There is no %s anymore. Put parentheses around what comes before it, as in (1 + 2)%sname. "
+                "madi format changes that in a whole file",
+                tok,
+                madi_str_new_from_data(MADI_VM, MADI_SEQ_DATA(tok)->first, 1));
+        }
+    }
+}
+
 static noreturn void raise_arrow(madi_parser_t *self) {
     madi_vm_raise_cstr(
         MADI_VM,
         "-> says what a function gives, as in { n : Number -> Number | n }. To call a method on everything "
-        "before it, write .>");
+        "before it, use parentheses and a dot, as in (1 + 2).toString");
 }
 
-// The arrow used to be what .> is now, so this can be older code
+// The arrow used to call a method on everything before it, so this can be older code
 static void check_slips(madi_parser_t *self) {
     if (getnexttoken(self, RESULT) != NULL)
         raise_arrow(self);
@@ -1010,7 +1020,9 @@ static READFUNC(readop) {
     if (tok == NULL)
         return 0;
 
-    else if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "?") == 0 && is_in_type(self)) {
+    check_old_dot(self, tok);
+
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "?") == 0 && is_in_type(self)) {
         // x : list_of(Integer)? is x : list_of(Integer)._maybe, and with Integer.from(0, 9)? the dot comes first
         madi_instr_t *maybe = new_own_message(self, ".");
 
@@ -1069,6 +1081,14 @@ static READFUNC(readunaryop) {
 
     if (tok == NULL)
         return 0;
+
+    check_old_dot(self, tok);
+
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "$") == 0)
+        madi_vm_raise_cstr(
+            MADI_VM,
+            "There is no $ in front of a value anymore. Write x.toString, or \"{x}\" for a text with it. "
+            "madi format changes the old ones in a whole file");
 
     // @hello is what's under the name, without calling it
     if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "@") == 0) {

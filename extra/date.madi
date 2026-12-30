@@ -65,8 +65,8 @@ Date := Object.with {
         .second
         .tz
         ---
-        validDate?(.year, .month, .day) .>not? ? { raise('Date Not Valid') }
-        validTime?(.hour, .minute, .second) .>not? ? { raise('Time Not Valid') }
+        !validDate?(.year, .month, .day) ? { raise('Date Not Valid') }
+        !validTime?(.hour, .minute, .second) ? { raise('Time Not Valid') }
     }
     .init! += { year, month, day, hour, minute, second |
         .init!(year, month, day, hour, minute, second, 0)

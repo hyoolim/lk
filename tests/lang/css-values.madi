@@ -38,7 +38,7 @@ Tester.new('CSS values').do {
     .test('negative', (-12.px).toString, '-12px')
     .test('things that cannot be added', attempt { 1.px + 1.s }, 'calc cannot mix a length and a time in calc(1px + 1s)')
     .test('sum with a time', attempt { 1.s + 1.px }, 'calc cannot mix a time and a length in calc(1s + 1px)')
-    .test('times', css { transition_delay = [1.s, 0.5.s, 20.ms] .>map { t | t * 2 } .>at(1); transition_duration = 1.s + 200.ms }, '.s1{transition-delay:1.0s;transition-duration:1200ms}')
+    .test('times', css { transition_delay = [1.s, 0.5.s, 20.ms].map { t | t * 2 } .at(1); transition_duration = 1.s + 200.ms }, '.s1{transition-delay:1.0s;transition-duration:1200ms}')
     .test('a time from before', css { transition_duration = time }, '.s1{transition-duration:60s}')
     .test('time and a color', attempt { time + CSS.color('red') }, 'Can only add or subtract something with a unit, not red')
     .test('units that CSS lacks', css { transition_duration = 1.5.min }, '.s1{transition-duration:90.0s}')

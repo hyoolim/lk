@@ -284,7 +284,7 @@ HTML.extend {
             .has_rare? := False
             .mains := []
         }
-        .has? := { name | .values.at(name).nil? .>not? }
+        .has? := { name | !.values.at(name).nil? }
         .get := { name | .values.at(name) }
         .set_to? := { name, value | .has?(name) ? { .get(name).toString == value } ! False }
         .count := { tag | .counts.at(tag) ||| 0 }
@@ -453,7 +453,7 @@ HTML.extend {
     # Whether it's inside one with that name, up to a template
     inside? := { node, tag |
         at := node.parent
-        while(at.nil? .>not?) {
+        while(!at.nil?) {
             if(at.tag == tag) { return(True) }
             at = at.tag == 'template' ? Nil ! { at.parent }
         }
@@ -470,7 +470,7 @@ HTML.extend {
         if(tag == 'caption' && (parent.children.size > 0)) { fail('caption has to come first in table') }
         if(tag == 'main') {
             at := parent
-            while(at.nil? .>not?) {
+            while(!at.nil?) {
                 named? := at.tag == 'form' && (at.has?('aria-label') || (at.has?('aria-labelledby')) || (at.has?('title')))
                 if(!((['part', 'html', 'body', 'div', 'form'].has?(at.tag) || at.element.custom?) && named?.not?)) {
                     fail('Cannot put main inside ' ++ (named? ? 'a form with a name' ! at.tag))
@@ -550,7 +550,7 @@ HTML.extend {
             }
         }
     })
-    in_body? := { node | ['head', 'template'].has?(node.parent.tag) || (node.parent.tag == 'noscript' && (node.parent.content != 'transparent')) .>not? }
+    in_body? := { node | !(['head', 'template'].has?(node.parent.tag) || (node.parent.tag == 'noscript' && (node.parent.content != 'transparent'))) }
     finish.set!('meta', { node |
         given := ['name', 'http-equiv', 'charset', 'itemprop'].keep { n | node.has?(n) }
         if(given.size != 1) { fail('meta needs one of name, http-equiv, charset or itemprop') }
@@ -1177,7 +1177,7 @@ HTML.extend {
             at := node
             in_item? := False
             while(at.nil?.not? && in_item?.not?) {
-                in_item? = at.has?('itemscope') && (at ~= node .>not?) || (at.has?('id') ? { has(referred, at.get('id')) } ! False)
+                in_item? = at.has?('itemscope') && !(at ~= node) || (at.has?('id') ? { has(referred, at.get('id')) } ! False)
                 at = at.parent
             }
             if(!in_item?) {

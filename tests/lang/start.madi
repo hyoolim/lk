@@ -46,7 +46,7 @@ Tester.new('~').do {
 
     # With @ it's the call itself
     .test('done?', { x := ~load('x'); before := @x.done?; open('x', 3); after := x; [before, after, @x.done?] }(), [False, 3, True])
-    .test('type of a call', ~nap(5) .>is?(Function), False)
+    .test('type of a call', (~nap(5)).is?(Function), False)
     .test('calling it', { x := ~nap(5); @x() + x() }(), 10)
     .test('pass on', { ask := { call | @call.done? }; ask(~load('y')) }(), False)
     .test('a field with @', { b := Object.with { .x := ~load('z') }; b@x.done? }(), False)
@@ -74,7 +74,7 @@ Tester.new('~').do {
     .test('without parentheses', { f := { | nap(5) }; ~f + 1 }(), 6)
     .test('method of a value', 'abc'~size, 3)
     .test('with arguments', [1, 2]~at(0), 1)
-    .test('of everything before it', 1.to(3) ~>toList, [1, 2, 3])
+    .test('of everything before it', ([1] ++ [2])~size, 2)
     .test('in front of a chain', ~nap('abc').size, 3)
     .test('in the wrong place', error_of { Madi.parse('~shop.load(1)') }, 'A ~ in front only starts shop. To start what comes after the dot, write ~ in place of it, as in shop~name')
     .test('unknown word', error_of { x := ~nope(3); x }, 'Unknown word nope')

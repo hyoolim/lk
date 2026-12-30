@@ -1,4 +1,4 @@
-gibo 6
+gibo 7
 program bank.madi
 seed 2
 code
@@ -91,7 +91,7 @@ code
             }
         }
         writeLine('In all ', accounts.values.sum { a | a.balance }, ', paid in ',
-            journal.keep { e | e.what == 'paid in' } .>sum { e | e.amount })
+            journal.keep { e | e.what == 'paid in' } .sum { e | e.amount })
     }
     
     # Nothing rescues this one, so it ends the program

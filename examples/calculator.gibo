@@ -1,4 +1,4 @@
-gibo 6
+gibo 7
 program calculator.madi
 seed 7
 code
@@ -58,7 +58,7 @@ code
             t.is?(Number) ? { return({ given | t }) }
             t == '(' ? { inner := [sum()]; need(')'); return(inner.at(0)) }
             t == '-' ? { inner := [power()]; return({ given | f := inner.at(0); -(f(given)) }) }
-            t.at(0).letter? .>not? ? { raise('{} cannot be here'.format(t)) }
+            !t.at(0).letter? ? { raise('{} cannot be here'.format(t)) }
             skip!('(') ? {
                 list := arguments()
                 return({ given |
@@ -91,7 +91,7 @@ code
     define := { text |
         name := text.before(':=').trim
         body := [parse(split(text.after(':=')))]
-        name.has?('(') .>not? ? {
+        !name.has?('(') ? {
             f := body.at(0)
             value := f(Map.new)
             names.set!(name, value)

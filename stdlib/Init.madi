@@ -60,7 +60,7 @@ Comparable.extend {
 
     # Returns true if it's greater than or equal to the other, using
     # < operator for comparison, false otherwise.
-    .'>=' := { other | SELF < other .>not? }
+    .'>=' := { other | (SELF < other).not? }
 
     # Returns true if it's greater than the other, using <=> operator for
     # comparison, false otherwise.
@@ -68,7 +68,7 @@ Comparable.extend {
 
     # Returns true if it's less than or equal to the other, using
     # > operator for comparison, false otherwise.
-    .'<=' := { other | SELF > other .>not? }
+    .'<=' := { other | (SELF > other).not? }
 
     # Returns true if it's less than the other, using <=> operator for
     # comparison, false otherwise.
@@ -116,7 +116,7 @@ Map.extend {
 
     # Returns a map with only, or without, the items that match.
     .keep := { matchUsing -> Map | kept := Map.new; .each { k, v | if(matchUsing(k, @v)) { kept.set!(k, @v) } }; kept }
-    .reject := { matchUsing -> Map | .keep { k, v | matchUsing(k, @v) .>not? } }
+    .reject := { matchUsing -> Map | .keep { k, v | !matchUsing(k, @v) } }
 
     # Returns a list of what the block returns.
     .map := { using -> List | list := []; .each { k, v | list.push!(using(k, @v)) }; list }
@@ -137,7 +137,7 @@ Enumerable.extend {
     .all? += {
         matchUsing : Function -> Boolean
         ---
-        .each { v | matchUsing(@v) .>not? ? return(False) }
+        .each { v | !matchUsing(@v) ? return(False) }
         True
     }
 
@@ -360,7 +360,7 @@ File.extend {
     .init! += { path : String |
         full := File._absolute(path)
         ._set_slot('path', full)
-        ._set_slot('name', full % '/' .>last)
+        ._set_slot('name', (full % '/').last)
         SELF
     }
 }
@@ -562,7 +562,7 @@ List.extend {
     # Returns lists of two, with an item from each list. Stops at the
     # end of the shorter one.
     .zip := { other : List -> List | 1.to(.size.min(other.size)).map { i | [.at(i - 1), other.at(i - 1)] } }
-    .toCode := { -> String | '(' ++ (.map { x | x.toCode } .>join('; ')) ++ ')' }
+    .toCode := { -> String | '(' ++ (.map { x | x.toCode } .join('; ')) ++ ')' }
     .toList := { -> List | .clone }
 }
 
@@ -652,7 +652,6 @@ Integer.extend {
 # Object
 Object.extend {
     .'!' := { | .not? }
-    .'$' := { | .toString }
     .'-' := { | .negate }
     .'+' := { | .toNumber }
     .'+' += { other | .clone() += other }
@@ -667,7 +666,7 @@ Object.extend {
     # Default init function that never does anything.
     .init! := { | }
     .'~=' := ._retrieve('==')
-    .'!=' := { to | SELF == to .>not? }
+    .'!=' := { to | (SELF == to).not? }
     .new := { args... | new := .alloc; new.init!(*args); new }
     .nil? := False
     .'||' := { other | .toBoolean ? SELF ! other }
@@ -808,8 +807,8 @@ Record.extend {
     # are equal, false otherwise.
     .'==' := { other -> Boolean |
         if(._same?(other)) { return(True) }
-        if(._type? || (other.is?(Record) .>not?)) { return(False) }
-        if(other._type? || (.parent._same?(other.parent) .>not?)) { return(False) }
+        if(._type? || !other.is?(Record)) { return(False) }
+        if(other._type? || !.parent._same?(other.parent)) { return(False) }
         ._fields.each { name |
             mine := [._retrieve(name)]
             theirs := [other._retrieve(name)]
@@ -954,12 +953,12 @@ String.extend {
     .find += { what : String | .find(what, 0) }
     .find += { what : Character | .find(what, 0) }
     .find += { what : CharacterSet | .find(what, 0) }
-    .has? := { what : String -> Boolean | .find(what, 0).nil? .>not? }
-    .has? += { what : Character -> Boolean | .find(what, 0).nil? .>not? }
-    .has? += { what : CharacterSet -> Boolean | .find(what, 0).nil? .>not? }
+    .has? := { what : String -> Boolean | !.find(what, 0).nil? }
+    .has? += { what : Character -> Boolean | !.find(what, 0).nil? }
+    .has? += { what : CharacterSet -> Boolean | !.find(what, 0).nil? }
     .count := { what : String -> Integer |
         if(what.size == 0) { raise('Cannot count empty text') }
-        SELF % what .>size - 1
+        (SELF % what).size - 1
     }
 
     # Returns what's in front of or behind the first separator. Without
@@ -999,7 +998,7 @@ String.extend {
 
     # Returns a copy of the text, like the read of other types.
     .read := { text : String -> String | text.clone }
-    .replace := { from, to -> String | SELF % from .>join(to) }
+    .replace := { from, to -> String | (SELF % from).join(to) }
 
     # Replaces all the occurences of from argument in the string
     # with to argument.
@@ -1025,7 +1024,7 @@ String.extend {
     .words := { -> List |
         words := []
         start := .find(others, 0)
-        while(start.nil? .>not?) {
+        while(!start.nil?) {
             end := .find(whitespaces, start) ||| .size
             words.push!(.slice(start, end - start))
             start = end < .size ? { .find(others, end) } ! Nil
@@ -1544,7 +1543,7 @@ Global._forward := { args... |
 # Files that are loaded with require. Each one runs in a world of its own
 # with Core and what it asks for in its first line, as in needs(Web, File).
 # Whoever loads it can give it something else instead.
-last_part := { path | path % '/' .>last }
+last_part := { path | (path % '/').last }
 
 # What there is to ask for, in a list since it can be a function. Nil if
 # there's nothing with the name

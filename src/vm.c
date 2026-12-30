@@ -1233,7 +1233,7 @@ static inline bool is_plain(madi_vm_t *vm, madi_obj_t *v) {
                                   v->o.view == vm->t_list->o.view || v->o.view == vm->t_char->o.view);
 }
 
-// Finds functions that only compare in two steps. That's how <= is written, as { other | SELF > other .>not? }, and <
+// Finds functions that only compare in two steps. That's how <= is written, as { other | (SELF > other).not? }, and <
 // for text, as { other | (SELF <=> other) < 0 }. Returns the first message of the two, or NULL if it does anything else
 static madi_instr_t *get_steps(madi_lfunc_t *func) {
     if (func->is_steps_known)

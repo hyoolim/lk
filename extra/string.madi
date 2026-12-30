@@ -1,49 +1,49 @@
 # String
 #
 writeLine('--- ** (repetition) ---')
-writeLine('Ho! ' ** 3 .>toCode)
+writeLine(('Ho! ' ** 3).toCode)
 #
 writeLine('--- ++ (concat) ---')
 a := 'hello '
 a ++= 'world'
-writeLine(a .>toCode)
+writeLine(a.toCode)
 #
 writeLine('--- <=> (comparison) ---')
-writeLine('abcdef' <=> 'abcde' .>toCode)
-writeLine('abcdef' <=> 'abcdef' .>toCode)
-writeLine('abcdef' <=> 'abcdefg' .>toCode)
-writeLine('abcdef' <=> 'ABCDEF' .>toCode)
+writeLine(('abcdef' <=> 'abcde').toCode)
+writeLine(('abcdef' <=> 'abcdef').toCode)
+writeLine(('abcdef' <=> 'abcdefg').toCode)
+writeLine(('abcdef' <=> 'ABCDEF').toCode)
 #
 writeLine('--- each ---')
 'hello;world'.each(';') { v | writeLine('<', v, '>') }
 #
 writeLine('--- index ---')
-writeLine('hello'.find('e', 0) .>toCode)
-writeLine('hello'.find('lo', 0) .>toCode)
-writeLine('hello'.find('a', 0) .>toCode)
+writeLine('hello'.find('e', 0).toCode)
+writeLine('hello'.find('lo', 0).toCode)
+writeLine('hello'.find('a', 0).toCode)
 #
 writeLine('--- justifyLeft ---')
-writeLine('hello'.justifyLeft(4) .>toCode)
-writeLine('hello'.justifyLeft(20) .>toCode)
+writeLine('hello'.justifyLeft(4).toCode)
+writeLine('hello'.justifyLeft(20).toCode)
 #
 writeLine('--- justifyCenter ---')
-writeLine('hello'.justifyCenter(4) .>toCode)
-writeLine('hello'.justifyCenter(20) .>toCode)
+writeLine('hello'.justifyCenter(4).toCode)
+writeLine('hello'.justifyCenter(20).toCode)
 #
 writeLine('--- justifyRight ---')
-writeLine('hello'.justifyRight(4) .>toCode)
-writeLine('hello'.justifyRight(20) .>toCode)
+writeLine('hello'.justifyRight(4).toCode)
+writeLine('hello'.justifyRight(20).toCode)
 #
 writeLine('--- set! ---')
-writeLine('hello'.set!(2, 5, 'xyz') .>toCode)
-writeLine('hello'.set!(-4, 3, 'xyz') .>toCode)
-writeLine('hello'.set!(2, 2, 'xyz') .>toCode)
-writeLine('hello'.set!(0, 0, 'xyz') .>toCode)
-writeLine('hello'.set!(0, 5, 'xyz') .>toCode)
+writeLine('hello'.set!(2, 5, 'xyz').toCode)
+writeLine('hello'.set!(-4, 3, 'xyz').toCode)
+writeLine('hello'.set!(2, 2, 'xyz').toCode)
+writeLine('hello'.set!(0, 0, 'xyz').toCode)
+writeLine('hello'.set!(0, 5, 'xyz').toCode)
 #
 writeLine('--- divide ---')
-writeLine('nows  the time' % ' ' .>toCode)
-writeLine('mellow yellow' % 'ello' .>toCode)
+writeLine(('nows  the time' % ' ').toCode)
+writeLine(('mellow yellow' % 'ello').toCode)
 #
 writeLine('--- char.toString --')
 char := 0c0

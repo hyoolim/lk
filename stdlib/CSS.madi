@@ -856,7 +856,7 @@ css.extend {
         }
         low? := ends.at(0).nil? ? False ! { part.value < ends.at(0) }
         high? := ends.at(1).nil? ? False ! { part.value > ends.at(1) }
-        low? || high? .>not?
+        !(low? || high?)
     }
     ranges := Map.new
 
@@ -880,7 +880,7 @@ css.extend {
     simple.set!('integer', { p | one_of?(p, ['number']) ? { p.value.nil? ? True ! { p.text.find('.', 0).nil? } } ! False })
     simple.set!('string', { p | p.kind == 'string' })
     simple.set!('url', { p | p.kind == 'function' ? { p.name == 'url' } ! False })
-    simple.set!('custom-ident', { p | p.kind == 'word' ? { has(everywhere, p.text.lc) || (p.text.lc == 'default') .>not? } ! False })
+    simple.set!('custom-ident', { p | p.kind == 'word' ? { !(has(everywhere, p.text.lc) || (p.text.lc == 'default')) } ! False })
     simple.set!('grid-name', { p |
         name? := simple.at('custom-ident')
         name?(p) ? { ['auto', 'span'].has?(p.text.lc).not? } ! False
@@ -1196,7 +1196,7 @@ css.extend {
         if(a.is?(Duration)) { a = size_of_time(a) }
         if(b.is?(Duration)) { b = size_of_time(b) }
         if(!b.is?(Size)) { fail('Can only add or subtract something with a unit, not ' ++ b.toCode) }
-        if(unit_of(a).nil? .>not? && (unit_of(a) == unit_of(b))) {
+        if(!unit_of(a).nil? && (unit_of(a) == unit_of(b))) {
             return(amount_of(sign == '+' ? { a.amount + b.amount } ! { a.amount - b.amount }, a.unit))
         }
         make_math('calc(' ++ inner_text(a) ++ ' ' ++ sign ++ ' ' ++ inner_text(b) ++ ')')

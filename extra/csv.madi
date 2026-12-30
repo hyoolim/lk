@@ -6,8 +6,8 @@ Enumerable.extend {
                 item.find(special, 0).nil? ? item ! {
                     '"' ++ item.replace('"', '""') ++ '"'
                 }
-            } .>join(',')
-        } .>join(Newline)
+            } .join(',')
+        } .join(Newline)
     }
 }
 writeLine([

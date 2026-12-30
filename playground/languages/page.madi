@@ -5,7 +5,7 @@ language := { host |
     views := []
     draw := Draw(host)
     line := { frame | frame.caller.line }
-    string := { list | list.map { t | t.toString } .>join }
+    string := { list | list.map { t | t.toString } .join }
 
     # Before there was CSS here, a style had only these
     styleWords := { | hue := 28; padding := 16; radius := 8; gap := 10; size := 16; SCOPE }

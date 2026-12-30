@@ -319,7 +319,7 @@ language := { host |
         input := { name : String, start |
             text := { |
                 now_is := host.entered(name)
-                now_is.nil? ? { start() .>toString } ! { now_is }
+                now_is.nil? ? { start().toString } ! { now_is }
             }
             set := { value | host.enter(name, value) }
             clear := { | host.enter(name, Nil) }

@@ -610,8 +610,6 @@ class Machine:
 
 # The same as Madi code
 class Writer:
-    loose_dot = '.>'
-
     def block(self, b, depth):
         pad = '    ' * depth
         params = [
@@ -651,6 +649,10 @@ class Writer:
 
     def sign(self, sign):
         return sign
+
+    # A method of a whole expression
+    def after(self, e, call):
+        return f'({e}).{call}'
 
     def code(self, e, d):
         kind, *r = e
@@ -706,7 +708,7 @@ class Writer:
         if kind == 'with_name':
             return f'{r[0]}({self.args(r[1] + [("one", ("get", "@" + r[2]))], d)})'
         if kind == 'map' and r[1].body:
-            return f'({self.code(r[0], d)} ++ [] {self.loose_dot}map {self.block(r[1], d)})'
+            return '(' + self.after(f'{self.code(r[0], d)} ++ []', f'map {self.block(r[1], d)}') + ')'
         if kind in ('each', 'map'):
             return f'{self.code(r[0], d)}.{kind} {self.block(r[1], d)}'
         if kind == 'while':

@@ -28,7 +28,7 @@ Tester.new('Results').do {
     .test('return', [early(2), catch { early(1) }], [2, "early must give a Number, not 'one'"])
     inner := { x -> Number | [1, 2].each { v | v == x ? { return('in') } }; 3 }
     .test('return in a block', [inner(5), catch { inner(2) }], [3, "inner must give a Number, not 'in'"])
-    .test('a block gives what it wants', { -> Number | ['a', 'b'].map { v | v } .>size }(), 2)
+    .test('a block gives what it wants', { -> Number | ['a', 'b'].map { v | v } .size }(), 2)
     leaves := { -> Number | leave; 5 }
     .test('leave', catch { leaves() }, 'leaves must give a Number, not Nil')
     saved := { -> Number | rescue { e | 7 }; raise('x') }

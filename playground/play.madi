@@ -56,7 +56,7 @@ make_kept := { languages |
     language := { name |
         if(known_languages.at(name).nil?) {
             path := languages ++ '/' ++ name
-            if(name.find('/', 0).nil? .>not? || (File.new(path).exists? .>not?)) {
+            if(!name.find('/', 0).nil? || !File.new(path).exists?) {
                 stop('The playground has no words for ' ++ name)
             }
             Drawing.can_skip? = False

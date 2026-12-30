@@ -31,7 +31,7 @@ Tester.new('Rescue').do {
     .test('after an operator', in_operator, 'no 5')
     sum := { | 1 + plain.size + 10 }
     .test('a rescued call in the middle of a sum', sum, 17)
-    [1, 2, 3].map { v | v == 2 ? plain ! v } .>do { said = SELF }
+    [1, 2, 3].map { v | v == 2 ? plain ! v } .do { said = SELF }
     .test('in map', said, [1, 'saw it', 3])
 
     # Going outwards

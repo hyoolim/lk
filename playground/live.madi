@@ -71,7 +71,7 @@ Global.Live := { folder, saved |
     save := { |
         file := File.new(saved)
         file.open('w')
-        file.write(settled ++ (typed.map { t | title(t) } .>join))
+        file.write(settled ++ (typed.map { t | title(t) } .join))
         file.close!
     }
 
@@ -172,10 +172,10 @@ Global.Live := { folder, saved |
     }
     do_step := { world, s | if(s.skipped?) { world.drop(s) } else { check(world, s); world.step(s) } }
     check := { world, s |
-        if(s.kind == 'do' && (world.knows_action?(s.name) .>not?)) {
+        if(s.kind == 'do' && !world.knows_action?(s.name)) {
             raise(Replay.unknown_action('The program', world, s.name))
         }
-        if(s.kind == 'click' && (world.knows?(s.name) .>not?)) {
+        if(s.kind == 'click' && !world.knows?(s.name)) {
             raise(Replay.unknown('The program', world, Replay.split(s.name).at(0)))
         }
     }
@@ -213,7 +213,7 @@ Global.Live := { folder, saved |
         note(s)
     }
     read_back := { |
-        copy := Replay.parse(settled ++ (typed.map { t | title(t) } .>join))
+        copy := Replay.parse(settled ++ (typed.map { t | title(t) } .join))
         copy.steps
     }
 
@@ -223,7 +223,7 @@ Global.Live := { folder, saved |
         lines := text % Newline
         n := count.toInteger ||| 0
         opened := Replay.parse(n == 0 ? text ! { lines.offset(n).join(Newline) })
-        [opened, n == 0 ? { opened.code } ! { lines.at(0, n).map { l | l ++ Newline } .>join }]
+        [opened, n == 0 ? { opened.code } ! { lines.at(0, n).map { l | l ++ Newline } .join }]
     }
 
     command := { kind, rest, text | raise('Unknown command ' ++ kind) }

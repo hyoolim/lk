@@ -494,15 +494,15 @@ Past.extend {
 
     # Running it
     .key := { plan |
-        list := { items | items.map { v | v.at(0).size.toString ++ ':' ++ v.at(0) ++ '=' ++ v.at(2).size.toString ++ ':' ++ v.at(2) } .>sort .>join(',') }
+        list := { items | items.map { v | v.at(0).size.toString ++ ':' ++ v.at(0) ++ '=' ++ v.at(2).size.toString ++ ':' ++ v.at(2) } .sort.join(',') }
         edits := plan.edits.map { e | [e.at(0).toString, list(e.at(2)), list(e.at(3)), e.at(1).nil? ? '' ! { e.at(1).size.toString ++ ':' ++ e.at(1) }].join(' / ') }
         [
-            edits.join(' // '), plan.added.map { a | a.at(0).toString ++ ':' ++ a.at(3) } .>join(' // '), plan.fixed?
+            edits.join(' // '), plan.added.map { a | a.at(0).toString ++ ':' ++ a.at(3) } .join(' // '), plan.fixed?
             plan.known, plan.stop, plan.until.nil? ? 'none' ! { plan.until }, plan.before?, plan.has_end?
             plan.trying.nil? ? 'none' ! { plan.trying }
-            plan.skipped.map { n | n.toString } .>join(','), list(plan.values), list(plan.actions)
+            plan.skipped.map { n | n.toString } .join(','), list(plan.values), list(plan.actions)
             plan.suppose.size == 0 ? '' ! { plan.suppose.at(0).at(1) }, plan.code
-        ].map { v | v.toString } .>join(' ; ')
+        ].map { v | v.toString } .join(' ; ')
     }
     .outcome := { source, plan |
         key := .key(plan)
@@ -650,7 +650,7 @@ Past.extend {
                     was_dropped? := s.skipped? && (s.kind != 'code') && (s.refused.nil?)
                     left_out? := now_is.at(0).nil? || was_dropped?
                     if(!left_out?) { if(!(now_is.at(0) ~= s)) { s = now_is.at(0); carried.push!([i, s]) } }
-                    gone? := left_out? ? False ! { s.kind == 'click' ? { session.knows?(s.name) .>not? } ! { s.kind == 'do' ? { session.knows_action?(s.name) .>not? } ! False } }
+                    gone? := left_out? ? False ! { s.kind == 'click' ? { !session.knows?(s.name) } ! { s.kind == 'do' ? { !session.knows_action?(s.name) } ! False } }
                     if(gone?) { missed.push!(i) }
 
                     # What was refused may be fine with this code
@@ -666,7 +666,7 @@ Past.extend {
             }
         }
         finish := { |
-            if(!(plan.until.nil? && (plan.edits.any? { e | e.at(0) > plan.stop } .>not?))) {
+            if(!(plan.until.nil? && !plan.edits.any? { e | e.at(0) > plan.stop })) {
                 do_part(plan.stop + 1, 'timers') { |
                     if(!plan.until.nil?) { session.wait(plan.until, plan.before?) }
                     edit(plan.stop + 1)
@@ -860,7 +860,7 @@ Past.extend {
     }
     .show_slowly := { value, depth |
         inside := { v | Past.show(v, depth + 1) }
-        fields := { names, of | names.map { n | n ++ ' = ' ++ inside(of(n)) } .>join(', ') }
+        fields := { names, of | names.map { n | n ++ ' = ' ++ inside(of(n)) } .join(', ') }
         if(depth > 8) {
             '...'
         } else if(value.is?(Function)) {
@@ -871,9 +871,9 @@ Past.extend {
         } else if(value.is?(String)) {
             "'" ++ value ++ "'"
         } else if(.instance?(value, List)) {
-            '[' ++ (value.map { v | inside(v) } .>join(', ')) ++ ']'
+            '[' ++ (value.map { v | inside(v) } .join(', ')) ++ ']'
         } else if(.instance?(value, Map)) {
-            '{ ' ++ (.sorted_keys(value).map { k | (k.is?(String) ? k ! { inside(k) }) ++ ' = ' ++ inside(value.at(k)) } .>join(', ')) ++ ' }'
+            '{ ' ++ (.sorted_keys(value).map { k | (k.is?(String) ? k ! { inside(k) }) ++ ' = ' ++ inside(value.at(k)) } .join(', ')) ++ ' }'
         } else if(.record?(value)) {
             value.parent._CLASS ++ ' { ' ++ fields(value._fields) { n | value._retrieve(n) } ++ ' }'
         } else if(.instance?(value, Set)) {
@@ -908,10 +908,10 @@ Past.extend {
     # what was there when it was done: a step that adds 5 to both totals
     # did the same, however far they are apart.
     .compare := { source, plan, other_source, other_plan |
-        added := { p | p.added.keep { a | a.at(0) <= p.stop } .>size }
+        added := { p | p.added.keep { a | a.at(0) <= p.stop } .size }
         count := plan.stop - added(plan)
         same_steps? := count == (other_plan.stop - added(other_plan))
-        if(same_steps? && (source ~= other_source .>not?)) {
+        if(same_steps? && !(source ~= other_source)) {
             0.to(count).each { i |
                 if(Replay.step_text(source.steps.at(i)) != Replay.step_text(other_source.steps.at(i))) {
                     same_steps? = False
@@ -976,7 +976,7 @@ Past.extend {
             'end'
         } else {
             extra := plan.added.find { a | a.at(0) == step }
-            extra.nil? ? { (step - (plan.added.keep { a | a.at(0) < step } .>size)).toString } ! { 'added ' ++ extra.at(3) }
+            extra.nil? ? { (step - (plan.added.keep { a | a.at(0) < step } .size)).toString } ! { 'added ' ++ extra.at(3) }
         }
     }
     .trace := { source, plan | .trace(source, plan, True) }
@@ -1122,7 +1122,7 @@ Past.extend {
         only_printed? := { | changes.size == 0 }
         toString := { |
             where ++ '. ' ++ (if(changes.size > 0) {
-                changes.map { c | c.toString } .>join('. ')
+                changes.map { c | c.toString } .join('. ')
             } else {
                 line := { text | text.size == 0 ? 'nothing' ! { "'" ++ text.trim ++ "'" } }
                 'It printed ' ++ line(printed) ++ '. Before, it printed ' ++ line(printed_before)
@@ -1196,14 +1196,14 @@ Past.extend {
             c.alone.each { a | lines.push!(a) }
             c.rules.each { r | lines.push!(r) }
             if(!c.first.nil?) { lines.push!('The first difference is at ' ++ c.first.toString) }
-            others := c.steps.size == 0 ? 0 ! { c.steps.rest.reject { s | s.only_printed? } .>size }
+            others := c.steps.size == 0 ? 0 ! { c.steps.rest.reject { s | s.only_printed? } .size }
             only_printed := c.steps.size == 0 ? 0 ! { c.steps.rest.size - others }
             if(others != 0) { lines.push!(others.toString ++ ' more did something else') }
             if(only_printed != 0) {
                 lines.push!(only_printed.toString ++ ' more did the same, but printed something else')
             }
             c.missed.each { n | lines.push!('Nothing listens to ' ++ Past.where(source, c.plan, n, 'step') ++ ' anymore') }
-            if(c.ends.size != 0) { lines.push!('In the end ' ++ (c.ends.map { e | e.toString } .>join('; '))) }
+            if(c.ends.size != 0) { lines.push!('In the end ' ++ (c.ends.map { e | e.toString } .join('; '))) }
             if(!c.problem.nil?) { lines.push!(c.problem) }
             if(!c.problem_before.nil?) { lines.push!('Before: ' ++ c.problem_before) }
         }

@@ -29,6 +29,7 @@ OldCode.extend {
     # Signs that compare, and don't change what's before them
     compares := ['==', '!=', '~=', '<=', '>=']
     logic := ['&&', '||', '|||']
+    old_dots := ['.>', '@>', '~>']
     kinds := Map.new([['(', 'open'], ['[', 'open'], ['{', 'open'], [')', 'close'], [']', 'close'], ['}', 'close'],
         [',', 'next'], [';', 'next'], ['|', 'next'], ['---', 'next'], ['->', 'arrow']])
     cannot_read := { | raise('This code cannot be read') }
@@ -171,7 +172,7 @@ OldCode.extend {
 
     # Finds what had another meaning up to a gibo 2:
     #
-    #   x ->f       is x .>f
+    #   x ->f       is x .>f, which renew_dots changes too
     #   y := x ->f  is (y := x) .>f, since the loose dot was looser than := too
     #   @x          is x.toList
     #   f { ... }(0) is f { ... }.at(0), since the parentheses belonged to the whole call
@@ -201,7 +202,7 @@ OldCode.extend {
         end_value := { |
             if(in.makes_list) {
                 at := code.find(not_space, reader.at)
-                if(at.nil? ? True ! { call.has?(code.at(at)) .>not? }) {
+                if(at.nil? ? True ! { !call.has?(code.at(at)) }) {
                     change(reader.at, 0, '.toList', 0)
                     in.makes_list = False
                 }
@@ -307,6 +308,292 @@ OldCode.extend {
                 if(in_text.last && reader.go_to_value!) { kind = 'text' } else { in_text.pop! }
             }
             if(kind != 'space') { needs_value? = !['value', 'close'].has?(kind) }
+        }
+        parts.push!(code.offset(copied)).join
+    }
+
+    # Up to a gibo 6 there were .>, @> and ~>, for everything before them:
+    #
+    #   a + b .>f        is (a + b).f
+    #   x := a + b .>f   is x := (a + b).f
+    #   x := a ~>f       is (x := a)~f, since that one was looser than := too
+    #   list.map { } .>f is list.map { } .f, which never needed one
+    #
+    # With tidy? it writes !x for x .>not?, for code that someone reads
+    .renew_dots := { code : String, tidy? : Boolean -> String |
+        rescue { | code }
+        if(!old_dots.any? { d | code.has?(d) }) { return(code) }
+        reader := .reader(code, True)
+
+        # What to put in front of a place, and [from, to, text] for the signs
+        starts := Map.new
+        changes := []
+        put := { at, text | starts.set!(at, text ++ (starts.at(at) ||| '')) }
+
+        # What's between two brackets, from the outside to the inside
+        nesting := { text? |
+            # Where the expression starts, and the value after its last :=
+            start := Nil
+            value := Nil
+
+            # Whether that value has signs that are looser than a dot
+            loose? := False
+            has_assign? := False
+
+            # Whether it's in a type, where a ? can come after the value
+            type? := False
+            restart := { | start = Nil; value = Nil; loose? = False; has_assign? = False; type? = False }
+            SCOPE
+        }
+        outside := []
+        in := nesting(False)
+        needs_value? := True
+        last_start := 0
+        last_end := 0
+
+        # Whether what comes next goes on with the value from start on
+        goes_on? := { at |
+            next := code.find(not_space, at)
+            next.nil? ? False ! { '.@~('.has?(code.at(next)) && !['~='].has?(code.at(next, 2)) }
+        }
+        loop {
+            if(reader.at >= code.size) { break }
+            from := reader.at
+            kind := reader.next
+            if(kind.nil?) { break }
+            if(kind == 'space') {
+                if(reader.line_over? && !needs_value?) { in.restart }
+            } else if(kind == 'next') {
+                in.restart
+                needs_value? = True
+            } else if(kind == 'close') {
+                if(outside.size == 0) { break }
+                if(in.text? ? { reader.go_to_value! } ! False) {
+                    in.restart
+                    needs_value? = True
+                } else {
+                    # A text ends with its last quote
+                    last_start = in.text? ? { reader.at - 1 } ! from
+                    in = outside.pop!
+                    needs_value? = False
+                }
+                last_end = reader.at
+            } else {
+                if(in.start.nil?) { in.start = from }
+                if(in.value.nil?) { in.value = from }
+                text := code.at(from, reader.at - from)
+                if(kind == 'arrow') {
+                    in.type? = True
+                    needs_value? = True
+                } else if(kind == 'sign' && old_dots.has?(text) && !needs_value?) {
+                    all? := text == '~>'
+                    if(all?) { in.value = in.start }
+                    wrap? := in.loose? || (all? && in.has_assign?)
+                    not? := tidy? && text == '.>' && code.at(reader.at, 4) == 'not?' && !goes_on?(reader.at + 4)
+                    first := code.at(in.value)
+
+                    # Two signs without a space would be one
+                    if(not? && !wrap? && !first_letter.has?(first) && !'.[(\'"'.has?(first)) { wrap? = True }
+                    if(wrap?) { put(in.value, '(') }
+                    if(not?) {
+                        alone? := in.value == 0 ? True ! { name_end.has?(code.at(in.value - 1)) }
+                        put(in.value, alone? ? '!' ! ' !')
+                        reader.at = reader.at + 4
+                        changes.push!([last_end, reader.at, wrap? ? ')' ! ''])
+                    } else {
+                        # A ` name goes on until a space, and after a block there's one
+                        apart? := !wrap? && ['`', '}'].has?(code.at(last_start).toString)
+                        gap := apart? ? { code.at(last_end, from - last_end) } ! ''
+                        changes.push!([last_end, reader.at, (wrap? ? ')' ! '') ++ gap ++ text.at(0).toString])
+                    }
+                    in.loose? = not?
+                    if(all?) { in.has_assign? = False }
+                    needs_value? = !not?
+                } else if(kind == 'sign') {
+                    if(text == '?' && in.type? && !needs_value?) {
+                        in.loose? = True
+                    } else {
+                        if(text.endsWith(0c=) && !compares.has?(text)) {
+                            in.value = Nil
+                            in.loose? = False
+                            in.type? = False
+                            in.has_assign? = True
+                        } else if(text == ':') {
+                            in.type? = True
+                            in.loose? = True
+                        } else if(needs_value? ? { ['!', '~'].has?(text) } ! { !['.', '@', '~'].has?(text) }) {
+                            in.loose? = True
+                        }
+                        needs_value? = True
+                    }
+                } else {
+                    needs_value? = False
+                }
+                last_start = from
+                last_end = reader.at
+                if(kind == 'open' || kind == 'text') {
+                    outside.push!(in)
+                    in = nesting(kind == 'text')
+                    needs_value? = True
+                }
+            }
+        }
+        starts.each { at, text | changes.push!([at, at, text]) }
+        replace(code, changes)
+    }
+
+    # Up to a gibo 6 $x was x.toString. It took a call with its arguments, but
+    # not what comes after a dot, so $a.b is a.toString.b
+    .renew_dollars := { code : String -> String |
+        rescue { | code }
+        if(!code.has?('$')) { return(code) }
+        reader := .reader(code, True)
+        starts := Map.new
+        ends := Map.new
+        changes := []
+        put := { at, text | starts.set!(at, text ++ (starts.at(at) ||| '')) }
+
+        # What's between two brackets, from the outside to the inside
+        nesting := { text? |
+            # The signs in front of the value, with where each starts and ends
+            signs := []
+            start := Nil
+
+            # Whether it has words between blocks, such as else
+            words? := False
+            restart := { | signs = []; start = Nil; words? = False }
+            SCOPE
+        }
+        outside := []
+        in := nesting(False)
+        needs_value? := True
+
+        # Whether the value goes on after a part of it
+        goes_on? := { block? |
+            at := code.find(not_space, reader.at)
+            next := at.nil? ? Nil ! { code.at(at) }
+            if(next.nil?) {
+                False
+            } else if(call.has?(next)) {
+                True
+            } else if(block? && first_letter.has?(next)) {
+                in.words? = True
+                True
+            } else {
+                in.words? && !block?
+            }
+        }
+
+        # A ! takes the methods after the value too
+        has_method? := { |
+            at := code.find(not_space, reader.at)
+            if(at.nil?) { False } else {
+                '.@~'.has?(code.at(at)) && code.at(at, 2) != '~=' && !old_dots.has?(code.at(at, 2))
+            }
+        }
+
+        dollar? := { sign | sign.at(0) == '$' }
+        end_value := { block? |
+            if(!in.signs.any?(@dollar?)) {
+                in.restart
+            } else if(!goes_on?(block?)) {
+                # The ones after the last ! only take the value
+                inner := []
+                loop {
+                    if(in.signs.size == 0) { break }
+                    if(in.signs.last.at(0) == '!') { break }
+                    inner.push!(in.signs.pop!)
+                }
+                renew(inner)
+                if(!(has_method?() && in.signs.any?(@dollar?))) {
+                    renew(in.signs.reverse)
+                    in.restart
+                }
+            }
+        }
+
+        # Goes through the signs from the value to the outside
+        renew := { signs |
+            start := in.start
+            after := ''
+
+            # Whether the first sign would take what's added after it too,
+            # and whether something was added that a sign wouldn't take
+            takes_more? := False
+            added? := False
+            signs.each { [sign, from, to] |
+                if(sign == '$') {
+                    if(takes_more?) { put(start, '('); after ++= ')' }
+                    after ++= '.toString'
+                    changes.push!([from, code.find(not_blank, to), ''])
+                    takes_more? = False
+                    added? = True
+                } else {
+                    if(added? && sign != '!') { put(start, '('); after ++= ')' }
+                    start = from
+                    takes_more? = sign == '!' || sign == '~'
+                    added? = False
+                }
+            }
+            if(after.size > 0) { ends.set!(reader.at, (ends.at(reader.at) ||| '') ++ after) }
+        }
+        loop {
+            if(reader.at >= code.size) { break }
+            from := reader.at
+            kind := reader.next
+            if(kind.nil?) { break }
+            if(kind == 'space') {
+                if(reader.line_over? && !needs_value?) { in.restart }
+            } else if(kind == 'next' || kind == 'arrow') {
+                in.restart
+                needs_value? = True
+            } else if(kind == 'close') {
+                if(outside.size == 0) { break }
+                if(in.text? ? { reader.go_to_value! } ! False) {
+                    in.restart
+                    needs_value? = True
+                } else {
+                    block? := !in.text? && code.at(from) == 0c}
+                    in = outside.pop!
+                    needs_value? = False
+                    end_value(block?)
+                }
+            } else if(kind == 'sign') {
+                text := code.at(from, reader.at - from)
+
+                # .x and @x are values
+                if(needs_value? && !['.', '@'].has?(text)) {
+                    if(in.start.nil?) { in.signs.push!([text, from, reader.at]) }
+                } else if(needs_value? && in.start.nil?) {
+                    in.start = from
+                }
+                needs_value? = True
+            } else {
+                if(in.start.nil?) { in.start = from }
+                if(kind == 'open' || kind == 'text') {
+                    outside.push!(in)
+                    in = nesting(kind == 'text')
+                    needs_value? = True
+                } else {
+                    needs_value? = False
+                    end_value(False)
+                }
+            }
+        }
+        ends.each { at, text | changes.push!([at, at, text]) }
+        starts.each { at, text | changes.push!([at, at, text]) }
+        replace(code, changes)
+    }
+
+    # Puts texts in place of parts of the code, as [from, to, text]
+    replace := { code, changes |
+        parts := []
+        copied := 0
+
+        # Where one ends and another starts, the one that ends goes first
+        changes.sort_by { c | c.at(0) * 2 + (c.at(0) == c.at(1) ? 1 ! 0) } .each { c |
+            parts.push!(code.at(copied, c.at(0) - copied)).push!(c.at(2))
+            copied = c.at(1)
         }
         parts.push!(code.offset(copied)).join
     }

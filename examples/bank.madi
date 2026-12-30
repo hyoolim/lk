@@ -87,7 +87,7 @@ on('report') {
         }
     }
     writeLine('In all ', accounts.values.sum { a | a.balance }, ', paid in ',
-        journal.keep { e | e.what == 'paid in' } .>sum { e | e.amount })
+        journal.keep { e | e.what == 'paid in' } .sum { e | e.amount })
 }
 
 # Nothing rescues this one, so it ends the program

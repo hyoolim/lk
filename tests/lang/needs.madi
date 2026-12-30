@@ -88,7 +88,7 @@ read := \{ block | Menu.tree(block) }
     .test('something hidden', error { require(file('l.madi', 'needs(_forward)')) }, "l.madi needs _forward, which doesn't exist")
     .test('not a name', error { require(file('m.madi', 'needs(5)')) }, 'needs takes the names of what a file uses, as in needs(Web, File)')
     .test('not at the start', error { require(file('n.madi', "x := 1\nneeds(File)")) }, 'needs has to be the first thing in a file')
-    .test('not a file', error { require(folder.path ++ '/not-there.madi') } .>has?('Cannot open file named'), True)
+    .test('not a file', error { require(folder.path ++ '/not-there.madi') } .has?('Cannot open file named'), True)
     .test('it can be read as a program', { | include(shop); there?(shop) }(), True)
 
     # A program and what it includes have everything, and this loads it early
@@ -106,39 +106,39 @@ read := \{ block | Menu.tree(block) }
     .test('what it asks for', other.time, 7)
     .test('each has its own variables', s.total, 0)
     quiet := Core.with { .writeLine := { args... | printed.push!('quiet'); Nil } }
-    require(shop) { Core = quiet } .>add(1)
+    require(shop) { Core = quiet } .add(1)
     .test('all of Core', printed, ['total 3', 'quiet'])
     .test('Core itself is the same', Core._retrieve('writeLine') ~= quiet._retrieve('writeLine'), False)
     few := { | write := @log; SCOPE }
-    .test('a Core with less in it', error { require(shop) { Core = few() } .>add(1) }, 'Unknown word writeLine')
+    .test('a Core with less in it', error { require(shop) { Core = few() } .add(1) }, 'Unknown word writeLine')
     writeLine_name := 'File'
     File_there := { | True }
     pretend := { path | { | exists? := File_there(); SCOPE }() }
     files := { | new := @pretend; SCOPE }()
-    .test('an object', require(shop) { File = files } .>there?('nowhere'), True)
-    .test('a taken word', error { require(shop) { writeLine = Nil } .>add(1) }, 'Unknown word writeLine')
+    .test('an object', require(shop) { File = files } .there?('nowhere'), True)
+    .test('a taken word', error { require(shop) { writeLine = Nil } .add(1) }, 'Unknown word writeLine')
     .test('refused', error { require(shop) { File = Nil } }, 'shop.madi needs File, but was not given one')
-    .test('refused without asking', require(shop) { Web = Nil } .>total, 0)
+    .test('refused without asking', require(shop) { Web = Nil } .total, 0)
     .test('misspelled', error { require(shop) { Fiel = 5 } }, "shop.madi doesn't ask for Fiel, so it cannot get another one")
     .test('not a name in the block', error { require(shop) { 5 } }, 'What a file gets instead is given by name, such as { Web = pretend }')
     .test('twice', error { require(shop) { now = 1; now = 2 } }, 'This is given twice')
     now := 9
-    .test('the value is from out here', require(shop) { now = now } .>time, 9)
+    .test('the value is from out here', require(shop) { now = now } .time, 9)
 
     # Files that load others
     file('clock.madi', 'needs(now); time := { | now }; say := { | writeLine(5) }')
     file('greedy.madi', "require('clock.madi')")
-    file('honest.madi', "needs(now)\nclock := require('clock.madi')\nlater := \{ | require('clock.madi').time }\nswap := \{ | require('clock.madi') \{ now = 3 } .>time }")
+    file('honest.madi', "needs(now)\nclock := require('clock.madi')\nlater := \{ | require('clock.madi').time }\nswap := \{ | require('clock.madi') \{ now = 3 } .time }")
     path := { name | folder.path ++ '/' ++ name }
     .test('only what it has itself', error { require(path('greedy.madi')) }, 'clock.madi needs now, so greedy.madi has to ask for it too, with needs')
     honest := require(path('honest.madi')) { now = 4; writeLine = Nil }
     .test('it passes on what it got', [honest.clock.time, honest.later, honest.swap], [4, 4, 3])
     .test('also the words of Core', error { honest.clock.say }, 'Unknown word writeLine')
-    .test('Core is what it got too', error { require(file('o.madi', "f := \{ | Core.writeLine('x') }")) { writeLine = Nil } .>f },
+    .test('Core is what it got too', error { require(file('o.madi', "f := \{ | Core.writeLine('x') }")) { writeLine = Nil } .f },
         'Cannot find slot named writeLine')
     .test('include is part of the file', error { require(file('p.madi', "include('clock.madi')")) },
         'This needs now, so whatever includes it has to ask for that with needs too')
-    .test('and has the same', require(file('q.madi', "needs(now)\ninclude('clock.madi')")) { now = 6 } .>time, 6)
+    .test('and has the same', require(file('q.madi', "needs(now)\ninclude('clock.madi')")) { now = 6 } .time, 6)
 
     # What others use too stays as it is
     change := { code |
@@ -164,7 +164,7 @@ add := { list | list.push!(1) }; call := { block | block() }'))
     own.call { Number.extend { .cake := { | .toString ++ ' cakes' } } }
     .test('also when a file calls it', 5.cake, '5 cakes')
     grow? := { list | own.add(list); True }
-    .test('a promise goes on through files', error { grow?([1]) } .>has?('a function whose name ends with ?'), True)
+    .test('a promise goes on through files', error { grow?([1]) } .has?('a function whose name ends with ?'), True)
 
     # Words that aren't in a file at all are the same as in a recording
     .test('random numbers', 1.to(200).all? { i | n := random(3); n >= 0 && (n < 3) }, True)

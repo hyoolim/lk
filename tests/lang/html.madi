@@ -145,7 +145,7 @@ Tester.new('HTML').do {
         SCOPE
     }
     make_own = Mirror.move_with(@make_own, HTML.words)
-    .test('words for others', HTML.part { add(make_own() .>big('a')); Mirror.with({ named('em') }, make_own()) }, '<h1>a</h1><em id="1">x</em>')
+    .test('words for others', HTML.part { add(make_own().big('a')); Mirror.with({ named('em') }, make_own()) }, '<h1>a</h1><em id="1">x</em>')
     .test('element that is not there', attempt { HTML.part { element('blink', 'a') } }, 'There is no element blink')
 
     # Variables

@@ -54,7 +54,7 @@ last := Nil
 undo := []
 on('add') \{ i := Item \{ p = items.size }; items.push!(i); last = i; undo.push! \{ | items.remove!(items.position(i)) } }
 tell := \{ i : Item | i.toString }
-on('show') \{ writeLine(items.map \{ i | tell(i) } .>join(' '), ' ', last.nil? || (items.size == 0) ? '' ! \{ last ~= items.last }) }
+on('show') \{ writeLine(items.map \{ i | tell(i) } .join(' '), ' ', last.nil? || (items.size == 0) ? '' ! \{ last ~= items.last }) }
 on('undo') \{ f := [undo.pop!]; g := f.at(0); g() }
 "
     named := basket.replace('p : Number', "p : Number, name : String = 'tea'")

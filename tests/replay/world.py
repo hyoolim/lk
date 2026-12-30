@@ -620,10 +620,12 @@ def state(session, v, seen=()):
 class Writer2(Writer):
     def __init__(self, is_old=False):
         self.is_old = is_old
-        self.loose_dot = '->' if is_old else '.>'
 
     def sign(self, sign):
         return sign.rstrip('*') if self.is_old else sign
+
+    def after(self, e, call):
+        return f'{e} ->{call}' if self.is_old else super().after(e, call)
 
     def code(self, e, d):
         kind, *r = e

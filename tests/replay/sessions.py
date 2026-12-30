@@ -192,6 +192,11 @@ class Asker:
     """Makes questions about the past of a case, as Madi code and as a plan"""
     def __init__(self, case):
         self.case, self.r, self.maker = case, case.r, case.maker
+
+        # What someone asks about an old recording is new code, so there they're an error too
+        if case.is_old:
+            self.maker.numbers_in_logic = 0
+
         steps = [s for s in case.steps if s.kind != 'end']
         has_end = case.steps[-1].kind == 'end'
         self.first = Plan(Code(case.program), tuple(Entry(s) for s in steps), len(steps) - 1,

@@ -42,6 +42,8 @@ If something goes wrong in a program with clicks, don't guess. [Record it](#prog
 | `{'a': 1}`, `{}` | `Map.new([['a', 1]])`, `Map.new`. Braces always make a function |
 | `true`, `false`, `null` | `True`, `False`, `Nil` |
 | `and`, `or`, `not x` | `&&`, `\|\|`, `!x` |
+| `name \|\| 'nobody'`, `name ?? 'nobody'` | `name \|\|\| 'nobody'` |
+| `ready && start()` | `ready ? { start() }` |
 | `// comment` | `# comment` |
 | `'a' + 'b'`, `'n: ' + 5` | `'a' ++ 'b'`, `"n: {5}"`. `+` is only for numbers, and `++` doesn't convert anything |
 | `list.length`, `filter`, `contains` | `size`, `keep`, `has?` |
@@ -61,7 +63,7 @@ Things that go wrong most often:
 - **A line can't start with `.` or an operator** to go on with the line before. End the line before with it, or use a variable.
 - **`1 + 2 .toString` is `1 + '2'`.** A dot is only for what's right before it, so write `(1 + 2).toString`.
 - **After a block, a dot is fine and a parenthesis isn't:** `list.map { v | v * 2 }.at(0)`.
-- **A condition has to be `True` or `False`.** Write `list.size > 0` and `!name.nil?`, not `list` or `name`.
+- **A condition has to be `True` or `False`,** and so do both sides of `&&` and `||`. Write `list.size > 0` and `!name.nil?`, not `list` or `name`.
 - **Several names can stand for one list, map or string.** Use `clone` before you change one that someone else has.
 
 ## Basics

@@ -69,8 +69,8 @@ class Randoms:
 
 # The code of a program: statements for the model, and the same as text
 class Program:
-    def __init__(self, body, types):
-        self.body, self.types = body, types
+    def __init__(self, body, types, is_old=False):
+        self.body, self.types, self.is_old = body, types, is_old
         self.text, self.old_text = self.write(Writer2()), self.write(Writer2(True))
         self.rules = [e for e in body if e[0] == 'formerly']
 
@@ -134,6 +134,7 @@ class Session(model.Machine):
     def __init__(self, seed, time, code, web=None, budget=None, draws=False, past=None):
         super().__init__()
         self.budget = budget or [MAX_STEPS]
+        self.is_strict = not code.program.is_old
         self.seed, self.time, self.start_time, self.code, self.web = seed, time, time, code, web
         self.handlers, self.timers, self.clicks, self.ticks = {}, [], 0, 0
         self.is_quiet, self.is_checking, self.ids, self.kept = False, False, {}, []

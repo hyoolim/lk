@@ -14,39 +14,46 @@ Tester.new('Boolean').do {
     failed := { block | rescue { e | e.message }; block() }
     x := Nil
     .test('&& stops at what is false', after { ask(False) && ask(5) }, [False, [False]])
-    .test('&& goes on', after { ask(True) && ask(5) }, [5, [True, 5]])
-    .test('|| stops at what is true', after { ask(4) || ask(5) }, [4, [4]])
-    .test('|| goes on', after { ask(0) || ask(5) }, [5, [0, 5]])
+    .test('&& goes on', after { ask(True) && ask(True) }, [True, [True, True]])
+    .test('|| stops at what is true', after { ask(True) || ask(5) }, [True, [True]])
+    .test('|| goes on', after { ask(False) || ask(True) }, [True, [False, True]])
     .test('||| stops unless it is Nil', after { ask(False) ||| ask(5) }, [False, [False]])
     .test('||| goes on', after { ask(Nil) ||| ask(5) }, [5, [Nil, 5]])
     .test('can depend on the left side', !x.nil? && x.size > 0, False)
     .test('&& is tighter than ||', after { ask(True) || ask(True) && ask(False) }, [True, [True]])
-    .test('also on the left', after { ask(False) && ask(1) || ask(2) }, [2, [False, 2]])
+    .test('also on the left', after { ask(False) && ask(1) || ask(True) }, [True, [False, True]])
     y := 3
     .test('comparisons are tighter', 1 < y && y < 5, True)
     .test('no parentheses', y == 1 || y == 3 && y + 1 == 4, True)
     .test('with a * both sides run', after { ask(False) &&* ask(5) }, [False, [False, 5]])
-    .test('and have the same strength', after { ask(True) ||* ask(1) &&* ask(False) }, [False, [True, 1, False]])
+    .test('and have the same strength', after { ask(True) ||* ask(True) &&* ask(False) }, [False, [True, True, False]])
     check := { v | v > 2 || return('small'); 'big' }
     .test('return on the right side', [check(1), check(3)], ['small', 'big'])
-    .test('a name from the right side', { | True && (z := 5); z }(), 5)
+    .test('a name from the right side', { | True && (z := False); z }(), False)
     .test('an error on the right side', failed { True && raise('here') }, 'here')
     .test('more than one value', failed { True && *[1, 2] }, '&& needs one value after it')
-    .test('the result is not a variable', failed { y || 5 += 1 }, "Cannot change a value that isn't in a variable, a field, a list or a map")
+    .test('the result is not a variable', failed { y ||| 5 += 1 }, "Cannot change a value that isn't in a variable, a field, a list or a map")
     n := 0
     while(n < 10 && ask(n) < 4 || n == 4) { n += 1 }
     .test('in while', n, 5)
 
-    # An object says itself if it counts as true
-    Box := Object.with { .init! := { .n | }; .toBoolean := { | ran.push!('box'); .n > 0 } }
-    .test('toBoolean', after { Box.new(0) && ask(1) }, [False, ['box']])
-    .test('toBoolean is only asked once', after { Box.new(1) && ask(1) }, [1, ['box', 1]])
-    .test('for ||', after { (Box.new(1) || ask(1)).n }, [1, ['box']])
-    .test('||| does not ask', after { (Box.new(0) ||| ask(1)).n }, [0, []])
-    Odd := Object.with { .toBoolean := { | 5 } }
-    .test('something else', failed { Odd.new && 1 }, 'toBoolean must give True or False, not 5')
-    Bad := Object.with { .toBoolean := { | raise('no idea') } }
-    .test('an error in it', failed { Bad.new || 1 }, 'no idea')
+    # Both sides have to be True or False. In a loop, since code that ran before does it another way
+    or := '. To use something else instead of Nil, write |||'
+    2.times {
+        .test('0 before &&', failed { ask(0) && True }, "What's before && must be True or False, not 0")
+        .test('Nil before ||', failed { ask(Nil) || True }, "What's before || must be True or False, not Nil" ++ or)
+        .test('text before ||', failed { ask('a') || 'b' }, "What's before || must be True or False, not 'a'" ++ or)
+        .test('a number after &&', failed { ask(True) && ask(5) }, "What's after && must be True or False, not 5")
+        .test('text after ||', failed { ask(False) || 'b' }, "What's after || must be True or False, not 'b'" ++ or)
+        .test('a block after it', failed { ask(True) && { True } }, "What's after && must be True or False, not a MadiFunction")
+        .test('what does not run can be anything', [ask(False) && 5, ask(True) || 5], [False, True])
+        .test('||| takes anything', [ask(0) ||| 5, ask(Nil) ||| 5], [0, 5])
+        .test('with a *', failed { ask(True) &&* ask(5) }, "What's after && must be True or False, not 5")
+    }
+    last := { v | v > 0 && v }
+    .test('in a function', [failed { last(0) }, failed { last(0) }, failed { last(3) }], [False, False, "What's after && must be True or False, not 3"])
+    Box := Object.with { .toBoolean := { | ran.push!('box'); True } }
+    .test('toBoolean says nothing', [failed { Box.new && True } != True, ran.has?('box')], [True, False])
 
     # An object can have its own, which gets both sides like any method
     Query := Object.with { .init! := { .text | }; .'&&' := { other | Query.new(.text ++ ' and ' ++ other.text) } }
@@ -55,8 +62,9 @@ Tester.new('Boolean').do {
     # Calls that were started
     slow := { v | VirtualMachine.sleep(0); ask(v) }
     .test('waits for the left side', after { ~slow(False) && ask(1) }, [False, [False]])
-    .test('and for the right side', after { v := True && ~slow(4); v + 1 }, [5, [4]])
-    Late := Object.with { .toBoolean := { | VirtualMachine.sleep(0); True } }
-    .test('waits in toBoolean', Late.new && 5, 5)
+    .test('and for the right side', after { True && ~slow(True) }, [True, [True]])
+    .test('and says if that is something else', failed { True && ~slow(4) }, "What's after && must be True or False, not 4")
+    .test('also on the left', failed { ~slow(4) || True }, "What's before || must be True or False, not 4" ++ or)
+    .test('||| goes on without waiting', { | v := Nil ||| ~slow(4); v + 1 }(), 5)
     .finish
 }

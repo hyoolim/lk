@@ -1394,6 +1394,14 @@ Check.extend {
             if(empty? && ['at', 'first', 'last', 'max', 'min'].has?(name) && !slots.has?(name) && count_of(args) == (name == 'at' ? 1 ! 0)) { return(a(Nil)) }
             on := type_of(c.on, place)
             if(compares.has?(name) && (slots.has?(name).not?) && (args.nil?.not?)) { return(a(Boolean)) }
+            if(['&&', '||', '&&*', '||*'].has?(name) && !args.nil?) {
+                if(slots.has?(name) || args.size != 1) { return(Nil) }
+
+                # Something else in there is a mistake, so it says nothing
+                # about the result
+                sides := [on, type_of(args.at(0), place)]
+                return(sides.any? { t | t.nil? ? False ! { t.kind != 'a' || !(t.of ~= Boolean) } } ? Nil ! { a(Boolean) })
+            }
             if(on.nil?) { return(Nil) }
             kind := on.kind
             if(name == '_maybe') { return(Known.new('maybe', on)) }
@@ -1423,10 +1431,6 @@ Check.extend {
                             return(Nil)
                         }
                     }
-                }
-                if(on.of ~= Boolean && ['&&', '||', '&&*', '||*'].has?(name)) {
-                    if(args.nil?) { return(Nil) }
-                    return(join(on, type_of(args.at(0), place)))
                 }
                 if(!(plain?(on.of) && (has_slot?(on.of, name)))) { return(Nil) }
                 if(same_kind.has?(name) && !(on.of ~= Boolean)) { return(on) }
@@ -2229,6 +2233,11 @@ Check.extend {
             if(!args.nil?) { look_dot_args(c, place, at, on) }
             if(round == 1) { return(Nil) }
             if(name == '?') { check_condition(c, on, place); return(Nil) }
+            if((name == '&&' || name == '||') && !args.nil?) {
+                check_side(c, c.on, on, 'before ', place)
+                if(args.size == 1) { check_side(c, args.at(0), type_of(args.at(0), place), 'after ', place) }
+                return(Nil)
+            }
             if(!args.nil?) {
                 if(name == '=' && (args.size > 1) || (name == ':=')) {
                     if(args.at(0).kind == 'text') {
@@ -2276,15 +2285,25 @@ Check.extend {
             look_args(c, place, at, on)
         }
         check_condition := { c, on, place |
-            if(slots.has?('?')) { return(Nil) }
-            if(on.nil?) {
-                if(can_be_nil?(c.on, place)) { report_nil(c.on, c.line, "and what's before ? must be True or False") }
+            if(!slots.has?('?')) { check_boolean(c.on, on, 'before ?', '', c.line, place) }
+        }
+        check_boolean := { code, type, where, hint, line, place |
+            if(type.nil?) {
+                if(can_be_nil?(code, place)) { report_nil(code, line, "and what's " ++ where ++ ' must be True or False' ++ hint) }
                 return(Nil)
             }
             what := Nil
-            if(on.kind == 'a') { if(!(on.of ~= Boolean)) { what = describe(c.on, on) } }
-            if(on.kind == 'record') { what = 'a record' }
-            if(!what.nil?) { report(c.line, "What's before ? must be True or False, not " ++ what) }
+            if(type.kind == 'a') { if(!(type.of ~= Boolean)) { what = describe(code, type) } }
+            if(type.kind == 'record') { what = 'a record' }
+            if(!what.nil?) { report(line, "What's " ++ where ++ ' must be True or False, not ' ++ what ++ hint) }
+        }
+
+        # Both sides of && and ||. An object can have its own, which takes
+        # anything
+        check_side := { c, side, type, where, place |
+            if(slots.has?(c.name) || c.args.size != 1) { return(Nil) }
+            hint := c.name == '||' ? '. To use something else instead of Nil, write |||' ! ''
+            check_boolean(side, type, where ++ c.name, hint, c.line, place)
         }
 
         # x.name = value
@@ -2950,8 +2969,14 @@ Check.extend {
 
                 # The other side only runs if it's needed
                 if(name == '&&' || name == '||') {
+                    check_side(c, c.on, on, 'before ', place)
+                    if(caught.size > 0) { return(Nil) }
                     answer := answer_of(c.on, place)
-                    follow_sides(c.on, answer.nil? ? Nil ! { answer == (name == '&&') }, args, place)
+                    needed := answer.nil? ? Nil ! { answer == (name == '&&') }
+                    follow_sides(c.on, needed, args, place)
+                    if(needed == True && !ended? && caught.size == 0) {
+                        check_side(c, args.at(0), type_of(args.at(0), place), 'after ', place)
+                    }
                     return(Nil)
                 }
                 if(name == '|||') {

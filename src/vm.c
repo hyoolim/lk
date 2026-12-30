@@ -2020,7 +2020,8 @@ static madi_obj_t *get_at_once(madi_scope_t *scope, madi_instr_t *msg) {
 enum madi_decision {
     MADI_DECISION_LEFT,  // It's what the left side says, and the right side doesn't run
     MADI_DECISION_RIGHT, // It's the right side
-    MADI_DECISION_ASK,   // A function says whether the left side counts as true
+    MADI_DECISION_ASK,   // A function says whether it's Nil, or if it counts as true in old recordings
+    MADI_DECISION_WRONG, // It isn't True or False
     MADI_DECISION_OWN    // The left side has a method of its own for the sign, which gets both like any other
 };
 
@@ -2028,8 +2029,39 @@ static inline enum madi_decision decide_by(enum madi_name_kind kind, bool is_yes
     return is_yes == (kind == MADI_NAME_KIND_AND) ? MADI_DECISION_RIGHT : MADI_DECISION_LEFT;
 }
 
+// Older recordings are from when && and || took any value. The scope is the one that runs
+static bool is_logic_loose(madi_vm_t *vm, madi_scope_t *scope) {
+    if (!vm->has_loose_logic)
+        return false;
+
+    madi_scope_t *world = madi_scope_find_world(scope);
+
+    return world != NULL && world->has_loose_logic;
+}
+
+// Whether the right side can be the result
+static bool is_right_fine(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *msg, madi_obj_t *right) {
+    return right == vm->t_true || right == vm->t_false || madi_instr_get_name_kind(msg) == MADI_NAME_KIND_NIL_OR ||
+           is_logic_loose(vm, scope);
+}
+
+static noreturn void
+raise_logic(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *msg, const char *side, madi_obj_t *v) {
+    bool is_or = msg->name_kind == MADI_NAME_KIND_OR;
+
+    vm->current_scope = self;
+    vm->current_instr = self->current = msg;
+    madi_vm_raise_cstr(vm,
+                       "What's %s %s must be True or False, not %s%s",
+                       madi_str_new_from_cstr(vm, side),
+                       msg->v,
+                       madi_check_describe(v),
+                       madi_str_new_from_cstr(vm, is_or ? ". To use something else instead of Nil, write |||" : ""));
+}
+
 // What && has to do after its left side, and the same for || and |||. The slot is for MADI_DECISION_ASK
-static enum madi_decision decide(madi_vm_t *vm, madi_instr_t *msg, madi_obj_t *left, struct madi_slot **slot) {
+static enum madi_decision
+decide(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *msg, madi_obj_t *left, struct madi_slot **slot) {
     enum madi_name_kind kind = madi_instr_get_name_kind(msg);
     madi_obj_t *owner;
     struct madi_slot *sign = madi_obj_find_cached(left, msg, &owner);
@@ -2040,6 +2072,9 @@ static enum madi_decision decide(madi_vm_t *vm, madi_instr_t *msg, madi_obj_t *l
 
     if (left == vm->t_true || left == vm->t_false)
         return kind == MADI_NAME_KIND_NIL_OR ? MADI_DECISION_LEFT : decide_by(kind, left == vm->t_true);
+
+    if (kind != MADI_NAME_KIND_NIL_OR && !is_logic_loose(vm, scope))
+        return MADI_DECISION_WRONG;
 
     // For ||| the question is whether it isn't Nil
     madi_str_t *question = kind == MADI_NAME_KIND_NIL_OR ? vm->str_is_nil : vm->str_to_boolean;
@@ -2188,10 +2223,11 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
             if (MADI_HAS_OPTION(msg->opts, MADI_INSTR_HAS_MSG_ARGS) && msg->type == MADI_INSTR_TYPE_APPLY_MSG &&
                 madi_instr_is_logic(msg)) {
                 struct madi_slot *slot;
-                enum madi_decision decision =
-                    vm->has_calls && madi_task_of(recv) != NULL ? MADI_DECISION_ASK : decide(vm, msg, recv, &slot);
+                enum madi_decision decision = vm->has_calls && madi_task_of(recv) != NULL
+                                                  ? MADI_DECISION_ASK
+                                                  : decide(vm, self, msg, recv, &slot);
 
-                if (decision == MADI_DECISION_ASK)
+                if (decision == MADI_DECISION_ASK || decision == MADI_DECISION_WRONG)
                     return false;
 
                 if (decision != MADI_DECISION_OWN) {
@@ -2209,6 +2245,9 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
 
                         self->current = i;
                         result = madi_scope_stack_pop(self);
+
+                        if (!is_right_fine(vm, self, msg, result))
+                            return false;
                     }
 
                     madi_scope_stack_pop(self);
@@ -2877,13 +2916,16 @@ static madi_scope_t *do_logic(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *m
 
     } else {
         madi_scope_stack_push(self, top);
-        decision = decide(vm, msg, top, &slot);
+        decision = decide(vm, self, msg, top, &slot);
     }
 
     if (decision == MADI_DECISION_OWN)
         return NULL;
 
     madi_obj_t *left = madi_scope_stack_peek(self);
+
+    if (decision == MADI_DECISION_WRONG)
+        raise_logic(vm, self, msg, "before", left);
 
     if (decision == MADI_DECISION_ASK) {
         madi_str_t *question = msg->name_kind == MADI_NAME_KIND_NIL_OR ? vm->str_is_nil : vm->str_to_boolean;
@@ -2920,7 +2962,8 @@ static madi_scope_t *do_logic(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *m
     right->type = MADI_SCOPE_TYPE_RIGHT;
 
     if (is_simple(apply)) {
-        if (do_at_once(vm, right, right->first, NULL, MADI_BORROW_NOTHING) && VEC_COUNT(&right->stack) == 1) {
+        if (do_at_once(vm, right, right->first, NULL, MADI_BORROW_NOTHING) && VEC_COUNT(&right->stack) == 1 &&
+            is_right_fine(vm, self, msg, madi_scope_stack_peek(right))) {
             madi_scope_stack_push(self, madi_scope_stack_peek(right));
             vm->current_scope = self;
             return self;
@@ -3093,13 +3136,36 @@ static madi_scope_t *end_scope(madi_vm_t *vm, madi_scope_t *ended) {
         return send(vm, self, ended);
 
     // Can have more if there's a list with a * after the sign
-    case MADI_SCOPE_TYPE_RIGHT:
-        if (!VEC_IS_INIT(&ended->stack) || VEC_COUNT(&ended->stack) != 1)
-            madi_vm_raise_cstr(vm, "%s needs one value after it", self->current->prev->v);
+    case MADI_SCOPE_TYPE_RIGHT: {
+        madi_instr_t *msg = self->current->prev;
 
-        madi_scope_stack_push(self, madi_scope_stack_peek(ended));
+        if (!VEC_IS_INIT(&ended->stack) || VEC_COUNT(&ended->stack) != 1)
+            madi_vm_raise_cstr(vm, "%s needs one value after it", msg->v);
+
+        madi_obj_t *right = madi_scope_stack_peek(ended);
+
+        if (!is_right_fine(vm, self, msg, right)) {
+            madi_task_t *t = vm->has_calls ? madi_task_of(right) : NULL;
+
+            // Once the call is done, what it gave takes its place and this runs again
+            if (t != NULL) {
+                vm->current_scope = ended;
+                right = get_done(vm, t);
+
+                if (right == NULL) {
+                    madi_scope_stack_pop(ended);
+                    return madi_task_pause(vm, ended, NULL, t);
+                }
+            }
+
+            if (!is_right_fine(vm, self, msg, right))
+                raise_logic(vm, self, msg, "after", right);
+        }
+
+        madi_scope_stack_push(self, right);
         vm->current_scope = self;
         return self;
+    }
 
     // Some of the fields before it are done, and the rest happens in C
     case MADI_SCOPE_TYPE_FIELD: {

@@ -1112,14 +1112,14 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                     if (o->version != vm->lookup_version)
                         o->decisions[!is_true] = 0;
 
-                    o->decisions[is_true] = (uint8_t)(decide(vm, o->look, left, &question) + 1);
+                    o->decisions[is_true] = (uint8_t)(decide(vm, f->near, o->look, left, &question) + 1);
                     o->version = vm->lookup_version;
                 }
 
                 decision = (enum madi_decision)(o->decisions[is_true] - 1);
 
             } else {
-                decision = decide(vm, o->look, left, &question);
+                decision = decide(vm, f->near, o->look, left, &question);
             }
 
             if (decision == MADI_DECISION_LEFT) {
@@ -1134,6 +1134,13 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             sp--;
             NEXT;
         }
+
+        case OP_RIGHT_END:
+            // The loop says what's wrong
+            if (sp[-1] != (val_t)vm->t_true && sp[-1] != (val_t)vm->t_false && !is_logic_loose(vm, f->near))
+                LEAVE(STATE_BEFORE);
+
+            NEXT;
 
         case OP_RELAY: {
             madi_instr_t *apply = o->msg->next;

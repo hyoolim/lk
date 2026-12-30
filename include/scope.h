@@ -62,6 +62,7 @@ struct madi_scope {
     bool is_rescued;  // Had an error already, so another one is for whoever called it
     bool is_loose;    // A world whose names with a ? can be anything, for recordings from before that meant something
     bool has_loose_types; // A world whose lists and maps forget their type, for recordings from before they kept it
+    bool has_loose_logic; // A world whose && and || take any value, for recordings from before that was an error
     bool is_file;         // The world of a file, which can't change what the library made
     bool has_words;       // Some of the arguments are blocks with a word in front, like else
 };

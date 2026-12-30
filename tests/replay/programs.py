@@ -19,6 +19,7 @@ class Maker2(Maker):
     def __init__(self, r, has_web, has_past, is_old):
         super().__init__(r)
         self.is_old = is_old
+        self.numbers_in_logic = 1 if is_old else self.numbers_in_logic
         self.has_web, self.has_past, self.things_made = has_web, has_past, []
 
     def in_function(self, p):
@@ -145,7 +146,7 @@ class Maker2(Maker):
             if e[0] in ('on', 'every') and not hasattr(e[2], 'is_finished'):
                 e[2].is_finished = True
                 self.without_block(e[2])
-        return Program(body, types)
+        return Program(body, types, self.is_old)
 
     # What a block at the end does with a reply can also come right after the fetch, which waits then. It means the
     # same as long as nothing else can tell where the block started

@@ -656,10 +656,10 @@ Object.extend {
     .'+' := { | .toNumber }
     .'+' += { other | .clone() += other }
 
-    # Gives other if this counts as true, and False otherwise. After && the
-    # other side only runs if it's needed, see stop early below. With &&* it
-    # always runs, like in old recordings
-    .'&&' := { other | .toBoolean ? other ! False }
+    # These take only True and False. The other side only runs if it's
+    # needed, see stop early below. With &&* it always runs, like in old
+    # recordings
+    .'&&' := { other | SELF && other }
     .'&&*' := { other | SELF && other }
     .in? := { list -> Boolean | list.has?(SELF) }
 
@@ -669,7 +669,7 @@ Object.extend {
     .'!=' := { to | (SELF == to).not? }
     .new := { args... | new := .alloc; new.init!(*args); new }
     .nil? := False
-    .'||' := { other | .toBoolean ? SELF ! other }
+    .'||' := { other | SELF || other }
     .'||*' := { other | SELF || other }
     .'|||' := { other | .nil? ? other ! SELF }
     .'|||*' := { other | SELF ||| other }

@@ -811,6 +811,9 @@ static bool comp_run(struct comp *c, int ctx, madi_instr_t *first, bool is_state
                 } else if (c->h != h + 1) {
                     add_op(c, OP_LEAVE, right, NULL);
                     c->h = h + 1;
+
+                } else if (kind != MADI_NAME_KIND_NIL_OR) {
+                    add_op(c, OP_RIGHT_END, right, NULL);
                 }
 
                 u->ops[at].target[0] = u->op_count;

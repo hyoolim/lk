@@ -45,7 +45,7 @@ It reports what surely breaks when the program gets there, which may only be muc
 | `Nil` | A value [declared with `?`](#values-that-can-be-nil) that's used as if it can't be `Nil`, and anything that surely is `Nil` |
 | Files | One that's loaded with `require` and uses something [without asking for it](language.md#what-a-file-may-use), or asks for more than it uses |
 | Records | A missing or misspelled field, or a value that doesn't fit |
-| Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition that isn't `True` or `False` |
+| Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition or a side of `&&` or `\|\|` that isn't `True` or `False` |
 | Conditions | Values that are written out and don't fit [`where` or `always`](#conditions) |
 | Forgotten cases | A value that can be one of several types or values, given to a function that doesn't have a case for all of them. See below |
 | [HTML](html.md) | Elements in the wrong place, misspelled elements and attributes, and wrong or missing values |

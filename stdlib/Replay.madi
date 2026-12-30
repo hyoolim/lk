@@ -36,7 +36,9 @@ Replay.extend {
     }
 
     # Code from older recordings can be 'names', where a name with ? can have
-    # any value, or 'types', where lists forget their type. See loose in parse
+    # any value, 'types', where lists forget their type, or 'logic', where &&
+    # and || take any value. Each of them can also do what's after it. See
+    # loose in parse
     .start += {
         seed : Integer
         time : Number
@@ -758,7 +760,8 @@ Replay.extend {
         first_finish := [finish.at(0)]
         make_world := { |
             world := Scope.sealed(all, Core)
-            if(loose.nil?.not?) { Mirror.of(world).loosen_types }
+            if(!loose.nil?) { Mirror.of(world).loosen_logic }
+            if(['types', 'names'].has?(loose)) { Mirror.of(world).loosen_types }
             if(loose == 'names') { Mirror.of(world).loosen }
             world
         }
@@ -937,7 +940,7 @@ Replay.extend {
         access
         loose : String?
         ---
-        'gibo 7' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
+        'gibo 8' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
             (if(access.nil?) {
                 ''
             } else {
@@ -1020,7 +1023,7 @@ Replay.extend {
         read += { kind : 'program', rest | program = rest }
         read += { kind : 'seed', rest | seed = rest.toInteger }
         read += { kind : 'loose', rest |
-            if(['types', 'names'].has?(rest).not?) { damaged() }
+            if(['logic', 'types', 'names'].has?(rest).not?) { damaged() }
             loose = rest
         }
         read += { kind : 'code', rest |
@@ -1062,7 +1065,7 @@ Replay.extend {
 
         lines := text % Newline
         lines.pop!
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Madi can read')
         }
         lines.each { line |
@@ -1091,6 +1094,7 @@ Replay.extend {
         # it
         if(.version(text) < 4) { loose = 'names' }
         if(.version(text) < 6 && (loose.nil?)) { loose = 'types' }
+        if(.version(text) < 8 && loose.nil?) { loose = 'logic' }
 
         # Whether every character has only one byte
         plain? := ((0c\t - 9).toString ++ '-' ++ (0c~ + 1).toString).toCharacterSet.has?(text)
@@ -1105,7 +1109,7 @@ Replay.extend {
     # .> was a dot for everything before it, up to := and =, and $x was
     # x.toString
     .version := { recording : String -> Integer |
-        (1.to(6).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 7
+        (1.to(7).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 8
     }
     .renew_code := { code, recording |
         version := .version(recording)

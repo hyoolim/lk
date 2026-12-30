@@ -112,8 +112,8 @@ From the ones that bind tightest to the loosest:
 | `*` `/` `//` `%` | Multiply, divide, divide and round down, remainder |
 | `+` `-` `++` | Add, subtract, join strings or lists |
 | `==` `!=` `~=` `<` `>` `<=` `>=` `<=>` | Compare |
-| `&&` | And |
-| `\|\|` `\|\|\|` | Or, and "if it's `Nil`" |
+| `&&` | And, for `True` and `False` |
+| `\|\|` `\|\|\|` | Or, for `True` and `False`, and "if it's `Nil`" for anything |
 | `?` then `!` | Then and else |
 | `:=` `=` `+=` `-=` `*=` `/=` `//=` `%=` `++=` | Define and change |
 
@@ -133,7 +133,7 @@ Nil ||| 5           # => 5
 - `/` always gives a `Float`. `//` and `%` round down, so a remainder is never negative when dividing by a positive number.
 - `<=>` gives a number below, equal to or above 0.
 - `&&`, `||` and `|||` only run the right side if they need it, so it can depend on the left side, as in `!name.nil? && name.size > 0`.
-- `&&` gives `False` or the right side. `||` and `|||` give one of the two sides.
+- Both sides of `&&` and `||` have to be `True` or `False`, and so is what they give. The right side is only looked at if it runs. For something else instead of `Nil`, write `name ||| 'nobody'`.
 - Comparisons can't be chained. Write `1 < x && x < 5`.
 - `~=` is for whether both are the very same object.
 - `++` doesn't convert anything, so use `"It is {5}"` or `'It is ' ++ 5.toString`.
@@ -374,7 +374,12 @@ size(7)                                     # => 'medium'
 - `else` follows the `}` on the same line, and needs a block or a call with a block after it.
 - `if` is an ordinary function, and `else` is one of the [words between blocks](#words-between-blocks) that any function can have.
 
-`toBoolean` says if a value counts as true: `0`, `Nil`, and empty strings, lists and maps don't. `&&` and `||` use it.
+No other value counts as true or false, so write `list.size > 0` or `!name.nil?`. It's the same for `while`, `?`, `&&` and `||`.
+
+```madi
+0 || 5              # Error: What's before || must be True or False, not 0
+1 < 2 && 'yes'      # Error: What's after && must be True or False, not 'yes'
+```
 
 ## Loops
 

@@ -134,6 +134,8 @@ def text(v):
 
 # What the expressions do. Each is a tuple with its kind first
 class Machine:
+    is_strict = True  # && and || only take True and False. In old recordings they take anything
+
     def __init__(self):
         self.steps, self.said = 0, []
 
@@ -480,11 +482,21 @@ class Machine:
 
         if sign.startswith('|||'):
             needs_right = a is None
+        elif self.is_strict and not isinstance(a, bool):
+            raise MadiError(OTHER)
         else:
             needs_right = (a not in (None, False, 0, '', [])) == sign.startswith('&&')
 
         if needs_right:
-            return b if sign[-1] == '*' else self.do(b, s)
+            b = b if sign[-1] == '*' else self.do(b, s)
+
+            if self.is_strict and not sign.startswith('|||'):
+                b = self.finished(b)
+
+                if not isinstance(b, bool):
+                    raise MadiError(OTHER)
+
+            return b
 
         return False if sign.startswith('&&') else a
 
@@ -765,6 +777,7 @@ class Place:
 class Maker:
     # For recordings from before there were result types, @hello and calls of blocks
     is_old = False
+    numbers_in_logic = 0.1  # They're an error, except in old recordings, where 0 counts as false
 
     # Whether calls can start with ~
     can_start = False
@@ -788,9 +801,9 @@ class Maker:
     def number(self, p, d):
         r = self.r
 
-        # 0 counts as false
         if d > 0 and r.random() < 0.06:
-            return ('logic', self.sign(('||', '|||')), self.number(p, d - 1), self.number(p, d - 1))
+            signs = ('||', '|||') if r.random() < self.numbers_in_logic else ('|||',)
+            return ('logic', self.sign(signs), self.number(p, d - 1), self.number(p, d - 1))
 
         k = r.randrange(18) if d > 0 else r.randrange(4)
 
@@ -844,7 +857,7 @@ class Maker:
     def test(self, p, d):
         if d > 0 and self.r.random() < 0.4:
             sign = self.sign(('&&', '||'))
-            left = self.number if sign[0] == '&' and self.r.random() < 0.2 else self.test
+            left = self.number if sign[0] == '&' and self.r.random() < 0.2 * self.numbers_in_logic else self.test
             return ('logic', sign, left(p, d - 1), self.test(p, d - 1))
 
         return ('sum', self.r.choice(('<', '==')), self.number(p, d), self.number(p, d))

@@ -258,5 +258,41 @@ Tester.new('Cached').do {
     letter_holder.letter := 0ca
     .test('in a field', { l := []; 4.times { i | letter_holder.letter = 'wxyz'.at(i); l.push!(letter_holder.letter) }; l }(), [0cw, 0cx, 0cy, 0cz])
     .test('characters and numbers', again { ['a'.at(0) == 97, 97 == 'a'.at(0), 0ca == Nil, 0ca.toString, 0ca.is?(Character)] }, [False, False, False, 'a', True])
+
+    # return can end a function from inside of blocks that others call, and calls in between are over
+    find_in := { l, w | l.each { v | if(v == w) { return('found ' ++ v.toString) } }; 'none' }
+    find_deep := { l, w | l.each { a | a.each { b | b.each { c | if(c == w) { return([a, b, c]) } } } }; Nil }
+    find_typed := { l -> Integer | l.each { v | if(v != 1) { return(v) } }; 0 }
+    .test('return from a block', again { [find_in([1, 2, 3], 2), find_in([1], 5)] }, ['found 2', 'none'])
+    .test('from several', again { find_deep([[[1, 2], [3]], [[4]]], 3) }, [[[1, 2], [3]], [3], 3])
+    .test('with a type', again { [find_typed([1, 7]), find_typed([1]), { rescue { e | e.message }; find_typed([1, 'x']) }()] }, [7, 0, "find_typed must give an Integer, not 'x'"])
+    left_over := []
+    keep_blocks := { l | l.each { v | left_over.push!({ return(v) }) }; 'made' }
+    .test('after it returned', again { keep_blocks([1, 2]); rescue { e | e.message }; left_over.at(-1)() }, 'Cannot return from a function that has already returned')
+    guarded := { l | rescue { e | 'caught ' ++ e.message }; l.each { v | if(v == 2) { raise('two') }; if(v == 3) { return('three') } }; 'end' }
+    .test('with a rescue', again { [guarded([1, 3]), guarded([1, 2]), guarded([1])] }, ['three', 'caught two', 'end'])
+
+    # Definitions in a function that blocks can hold on to
+    Shape := Object.with {
+        .init! := { .kind, .sure? |
+            .place := Nil
+
+            # Says it
+            .say := { | .kind ++ '!' }
+        }
+    }
+    make_shape := { sure? | s := Shape.new('b', sure?); [s.say, s.place, s.sure?, s._retrieve('say').doc.trim] }
+    .test('fields of an object', again { make_shape(True) }, ['b!', Nil, True, 'Says it'])
+    .test('a name with ?', again { rescue { e | e.message }; make_shape(3) }, 'sure? in make_shape must be a Boolean, not 3')
+    define_all := { l |
+        double := { v | l.each { w | if(w == v) { return(w * 2) } }; 0 - v }
+        long? := l.size > 2
+        [l.map { v | double(v) + (long? ? 100 ! 0) }, double(9)]
+    }
+    .test('functions and answers', again { [define_all([1, 2, 3]), define_all([5])] }, [[[102, 104, 106], -9], [[10], -9]])
+    maybe := { x : Integer?, sure? | [x, sure?] }
+    .test('types with Nil', again { [maybe(1, True), maybe(Nil, False), { rescue { e | e.message }; maybe('x', True) }()] }, [[1, True], [Nil, False], "x in maybe must be an Integer or Nil, not 'x'"])
+    .test('a sign that only Object has', { l := []; 4.times { i | l.push!(-i) }; l }(), [0, -1, -2, -3])
+    .test('parts of a list', { l := []; 4.times { i | [[i, 'a']].each { [n, t] | l.push!(t ++ n.toString) } }; l }(), ['a0', 'a1', 'a2', 'a3'])
     .finish
 }

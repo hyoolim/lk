@@ -65,6 +65,7 @@ noreturn void lk_record_raise_no_field(lk_obj_t *self, lk_str_t *name);
 
 // info
 bool lk_check_fits(lk_obj_t *v, lk_obj_t *check); // Runs code in Madi if the type has a condition
+bool lk_limit_is_simple(lk_obj_t *check);
 bool lk_check_try(lk_lfunc_t *code, lk_scope_t *scope, vec_t *values, int calls);
 bool lk_check_is_type(lk_obj_t *v);
 bool lk_check_has_part(lk_obj_t *check);

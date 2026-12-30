@@ -1708,11 +1708,26 @@ static bool takes_anything(lk_vm_t *vm, lk_lfunc_t *func) {
     return true;
 }
 
-static bool is_limit_free(vec_t *sigs, int argc) {
+// Whether matching it can't run code. A function for a name with ? gets wrapped, so that it's checked too
+static bool is_simple_sig(lk_vm_t *vm, lk_sig_t *sig) {
+    if (sig->check != NULL && LK_OBJ_ISLIMIT(sig->check) && !lk_limit_is_simple(sig->check))
+        return false;
+
+    if (sig->parts != NULL)
+        VEC_EACH_PTR(VEC(sig->parts), i, part, {
+            if (LK_SIG(part)->check == vm->t_answer || !is_simple_sig(vm, part))
+                return false;
+        });
+
+    return true;
+}
+
+static bool is_limit_free(vec_t *sigs, int argc, bool can_be_simple) {
     for (int i = 0; sigs != NULL && i < VEC_COUNT(sigs) && i < argc; i++) {
         lk_sig_t *sig = VEC_ATPTR(sigs, i);
 
-        if (sig != NULL && sig->check != NULL && LK_OBJ_ISLIMIT(sig->check))
+        if (sig != NULL && sig->check != NULL && LK_OBJ_ISLIMIT(sig->check) &&
+            !(can_be_simple && lk_limit_is_simple(sig->check)))
             return false;
     }
 
@@ -1745,7 +1760,7 @@ static lk_func_t *pick_any(lk_vm_t *vm, lk_func_t *func, val_t *args, int argc) 
         if (sig->parts == NULL && is_direct_match(vm, args[i], sig->check))
             continue;
 
-        if (sig->parts != NULL || LK_OBJ_ISLIMIT(sig->check)) {
+        if ((sig->check == vm->t_answer && !is_answer(vm, args[i])) || !is_simple_sig(vm, sig)) {
             vm->exec_home->is_unsure = true;
             return NULL;
         }
@@ -1769,7 +1784,7 @@ static bool is_free_of_limits(lk_obj_t *func) {
         return true;
     }
 
-    return is_limit_free(LK_FUNC(func)->cf.sigs, INT32_MAX);
+    return is_limit_free(LK_FUNC(func)->cf.sigs, INT32_MAX, false);
 }
 
 // Such as text ++= 'more', which changes the text itself
@@ -1927,6 +1942,41 @@ static inline bool push_at_once(lk_vm_t *vm, lk_lfunc_t *code, struct lk_unit *u
     return true;
 }
 
+// Looks further up when the first function with the name doesn't take the arguments, such as the - of numbers when
+// there are none, which only Object has
+static lk_func_t *pick_further(lk_vm_t *vm, struct op *o, lk_obj_t *recv, lk_obj_t **slotv, val_t *args, int argc) {
+    struct lk_lookup lookup;
+    uint32_t hash = lk_obj_hash_code(o->look->v);
+    lk_func_t *found = NULL;
+
+    // Those of a type can say more about what's missing
+    if (vm->exec_home->is_unsure || LK_OBJ_ISSCOPE(recv) || is_name(o->look->v, "init!"))
+        return NULL;
+
+    lk_lookup_init(&lookup, recv, true, false);
+
+    for (lk_obj_t *at = recv; at != NULL && found == NULL; at = lk_lookup_next(&lookup)) {
+        struct lk_slot *slot = at->o.slots != NULL ? lk_slots_get(at->o.slots, o->look->v, hash) : NULL;
+
+        if (slot == NULL)
+            continue;
+
+        lk_obj_t *func = lk_obj_get_value_from_slot(recv, slot);
+
+        if (!LK_OBJ_ISCALLABLE(func))
+            return NULL;
+
+        found = pick(vm, LK_FUNC(func), args, argc);
+
+        if (vm->exec_home->is_unsure)
+            return NULL;
+
+        *slotv = func;
+    }
+
+    return found;
+}
+
 // Same for a character of a text. Goes on after the sign if the next steps only compare it to one that's in the code
 static inline struct op *get_char(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val_t at, val_t *res) {
     lk_obj_t *owner;
@@ -1969,6 +2019,31 @@ static inline struct op *get_char(lk_vm_t *vm, struct op *o, lk_obj_t *recv, val
 
     *res = FROM_CHAR(c);
     return o + 1;
+}
+
+// Finds the call that return ends from inside of a block that was given to others, such as each. Returns NULL if it's
+// not one of these, or if the result doesn't fit
+static struct frame *find_home_frame(lk_vm_t *vm, struct frame *frames, struct frame *f, val_t *v) {
+    lk_scope_t *at = f->scope != NULL ? f->scope : f->code->scope;
+
+    // Blocks with a scope of their own have no function here
+    while (at != NULL && (at->func == NULL || !CHKOPT(LK_FUNC(at->func)->cf.opts, LK_FUNCOASSIGNED)))
+        at = at->parent;
+
+    if (at == NULL || at->is_finished || at->has_started || at->unbound != NULL)
+        return NULL;
+
+    for (struct frame *i = f - 1; i >= frames; i--) {
+        if (i->scope != at)
+            continue;
+
+        if (at->result != NULL && (LK_OBJ_ISLIMIT(at->result) || !lk_func_is_match(box(vm, v), at->result)))
+            return NULL;
+
+        return i;
+    }
+
+    return NULL;
 }
 
 // If it's what at gives for a list, which goes without a call
@@ -2571,11 +2646,16 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 } else {
                     func = pick(vm, func, args, argc);
 
-                    if (func == NULL || func->cf.bound != NULL || !is_limit_free(func->cf.sigs, argc))
+                    bool is_further = func == NULL && recv != NULL;
+
+                    if (is_further)
+                        func = pick_further(vm, o, recv, &slotv, args, argc);
+
+                    if (func == NULL || func->cf.bound != NULL || !is_limit_free(func->cf.sigs, argc, true))
                         LEAVE(slow);
 
-                    if (recv != NULL && (recv->o.slots == NULL || (owner != recv && !LK_OBJ_ISSCOPE(recv))) &&
-                        !LK_OBJ_OWNSVIEW(recv))
+                    if (!is_further && recv != NULL &&
+                        (recv->o.slots == NULL || (owner != recv && !LK_OBJ_ISSCOPE(recv))) && !LK_OBJ_OWNSVIEW(recv))
                         remember_pick(vm, o, slotv, func, args, argc);
                 }
             }
@@ -2585,7 +2665,9 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 lk_obj_t *result = NULL;
 
                 if (recv == NULL || (cf->native != NULL && !lk_obj_has_data_of(recv, cf->native)) ||
-                    (cf->cc == LK_CFUNC_CC_LK && !cf->is_leaf) || argc > 5)
+                    (cf->cc == LK_CFUNC_CC_LK && !cf->is_leaf &&
+                     !(cf->basic == LK_BASIC_DEFINE && !LK_OBJ_ISSCOPE(recv) && !vm->has_hooks)) ||
+                    argc > 5)
                     LEAVE(slow);
 
                 // Without making a number for where it is
@@ -2640,6 +2722,8 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                     for (int i = 0; i < argc; i++)
                         lk_scope_stack_push(local, A(i));
 
+                    // Definitions know where they are in the code, for their comments
+                    sink->current = o->args >= 0 ? o->msg->next : o->msg;
                     local->receiver = recv;
                     local->argc = argc;
                     local->is_bare = false;
@@ -2649,6 +2733,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                     // Nothing should stay because of these
                     vec_clear(&local->stack);
                     local->receiver = NULL;
+                    sink->current = NULL;
 
                     if (VEC_ISINIT(&sink->stack))
                         vec_clear(&sink->stack);
@@ -2797,9 +2882,28 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
         case OP_RETURN:
             slot = find_variable(f->cur, o->look, &owner);
 
-            if (slot == NULL || !lk_scope_is_return(lk_obj_get_value_from_slot(owner, slot)) || f->func == NULL ||
-                !CHKOPT(LK_FUNC(f->func)->cf.opts, LK_FUNCOASSIGNED))
+            if (slot == NULL || !lk_scope_is_return(lk_obj_get_value_from_slot(owner, slot)) || f->func == NULL)
                 LEAVE(STATE_SENDING);
+
+            if (!CHKOPT(LK_FUNC(f->func)->cf.opts, LK_FUNCOASSIGNED)) {
+                v = o->a == 0 ? (val_t)vm->t_nil : sp[-1];
+
+                struct frame *home = find_home_frame(vm, x.frames, f, &v);
+
+                if (home == NULL)
+                    LEAVE(STATE_SENDING);
+
+                // Nothing goes on in the calls in between
+                f = home;
+
+                if (f == x.frames) {
+                    sp = f->base + f->unit->reg_count;
+                    *sp++ = v;
+                    goto end_entry;
+                }
+
+                goto end_frame;
+            }
 
             if (o->a == 0)
                 *sp++ = (val_t)vm->t_nil;
@@ -2809,6 +2913,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
             v = sp[-1];
 
             if (f == x.frames) {
+            end_entry:
                 box(vm, &sp[-1]);
                 lk_scope_stack_push(entry, OBJ(sp[-1]));
                 entry->next = NULL;
@@ -2834,6 +2939,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
                 v = sp[-1];
             }
 
+        end_frame:
             if (f->scope != NULL)
                 lk_scope_finish(f->scope);
 
@@ -2936,7 +3042,7 @@ static lk_scope_t *exec(lk_vm_t *vm, lk_scope_t *entry, struct lk_unit *unit, in
 
             box(vm, &sp[-1]);
 
-            if (vm->has_hooks || !set_variable(vm, f->cur, o->look, o->name, OBJ(sp[-1])))
+            if (vm->has_hooks || !set_variable(vm, f->cur, o->look, o->name, OBJ(sp[-1]), o->msg->comment))
                 LEAVE(STATE_SENDING);
 
             NEXT;

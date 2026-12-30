@@ -1626,9 +1626,9 @@ static bool is_setting_variable(lk_scope_t *self, lk_instr_t *msg) {
 }
 
 // Defines or changes a variable. Returns false without having done anything if there's more to it, or an error
-static bool set_variable(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_instr_t *name, lk_obj_t *v) {
-    // Functions get their comments, and know their names
-    if (LK_OBJ_ISFUNC(v) || !is_setting_variable(self, msg))
+static bool
+set_variable(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_instr_t *name, lk_obj_t *v, lk_str_t *comment) {
+    if ((LK_OBJ_ISFUNC(v) && msg->name_kind != LK_NAMEKIND_DEFINE) || !is_setting_variable(self, msg))
         return false;
 
     if (msg->name_kind == LK_NAMEKIND_DEFINE) {
@@ -1636,12 +1636,20 @@ static bool set_variable(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, lk_inst
 
         // Those with a big first letter are different, and also include the ones that are reserved
         if (self->given != NULL || VEC_COUNT(VEC(msg->v)) != 2 || ('A' <= first && first <= 'Z') || first == '_' ||
-            vec_str_get(VEC(name->v), -1) == '?' || lk_obj_is_frozen(LK_OBJ(self)) ||
-            lk_obj_is_out_of_reach(LK_OBJ(self)) ||
+            lk_obj_is_frozen(LK_OBJ(self)) || lk_obj_is_out_of_reach(LK_OBJ(self)) ||
             lk_obj_get_slot_hashed(LK_OBJ(self), name->v, lk_instr_get_name_hash(name)) != NULL)
             return false;
 
-        lk_obj_setslot(LK_OBJ(self), name->v, vm->t_obj, v);
+        bool is_question = vec_str_get(VEC(name->v), -1) == '?';
+
+        if (is_question && ((v != vm->t_true && v != vm->t_false) || (self->world != NULL && self->world->is_loose)))
+            return false;
+
+        struct lk_slot *slot = lk_obj_setslot(LK_OBJ(self), name->v, is_question ? vm->t_answer : vm->t_obj, v);
+
+        if (LK_OBJ_ISFUNC(v))
+            lk_obj_name_func(slot, v, comment);
+
         return true;
     }
 
@@ -1727,7 +1735,7 @@ static lk_scope_t *send_to(lk_vm_t *vm, lk_scope_t *self, lk_scope_t *args, lk_o
         lk_obj_t *v = lk_scope_stack_peek(args);
 
         if (lk_task_of(v) == NULL && !(vm->has_calls && is_looking_inside(msgn, recv, args)) &&
-            set_variable(vm, LK_SCOPE(recv), msg, args->first, v)) {
+            set_variable(vm, LK_SCOPE(recv), msg, args->first, v, msg->comment)) {
             vm->currscope = self;
             lk_scope_stack_push(self, v);
             return self;
@@ -2393,7 +2401,7 @@ run_steps(lk_vm_t *vm, struct lk_call *call, lk_instr_t *first, lk_scope_t **lef
 
                 if (!vm->has_hooks && do_at_once(vm, work, name->next, NULL, LK_BORROW_NOTHING) &&
                     VEC_COUNT(&work->stack) == start + 1 &&
-                    set_variable(vm, work->scope, i, name, lk_scope_stack_peek(work)))
+                    set_variable(vm, work->scope, i, name, lk_scope_stack_peek(work), i->comment))
                     v = lk_scope_stack_peek(work);
 
             } else {
@@ -2686,7 +2694,8 @@ static lk_scope_t *send_at_once(lk_vm_t *vm, lk_scope_t *self, lk_instr_t *msg, 
             lk_scope_t *args = start_args(vm, self, apply);
 
             if (do_at_once(vm, args, first->next, NULL, LK_BORROW_NOTHING) && VEC_ISINIT(&args->stack) &&
-                VEC_COUNT(&args->stack) == 1 && set_variable(vm, self->scope, msg, first, lk_scope_stack_peek(args))) {
+                VEC_COUNT(&args->stack) == 1 &&
+                set_variable(vm, self->scope, msg, first, lk_scope_stack_peek(args), msg->comment)) {
                 vm->currscope = self;
                 self->current = apply;
                 self->next = apply->next;

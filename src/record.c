@@ -465,6 +465,21 @@ static bool holds_for(lk_limit_t *limit, lk_obj_t *v) {
     return ask_condition(vm, args, func, "condition", limit->phrase);
 }
 
+// Such as Integer?, which can be checked without asking the program
+bool lk_limit_is_simple(lk_obj_t *check) {
+    lk_limit_t *limit = LIMIT(check);
+
+    if (limit->condition != NULL || limit->item != NULL)
+        return false;
+
+    if (limit->values != NULL)
+        VEC_EACH_PTR(
+            VEC(limit->values), i, v, if (LK_OBJ_ISLIMIT((lk_obj_t *)v) && !lk_limit_is_simple(v)) return false);
+
+    return (limit->base == NULL || !LK_OBJ_ISLIMIT(limit->base) || lk_limit_is_simple(limit->base)) &&
+           (limit->holder == NULL || !LK_OBJ_ISLIMIT(limit->holder) || lk_limit_is_simple(limit->holder));
+}
+
 // Checks
 bool lk_check_fits(lk_obj_t *v, lk_obj_t *check) {
     lk_vm_t *vm = LK_VM(v);

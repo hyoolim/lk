@@ -12,7 +12,8 @@ static _Thread_local size_t alloc_recycled = 0;
 // Blocks freed on one thread are not reused by another
 static _Thread_local void *recycled[MEM_MAX_RECYCLED];
 
-enum { CHUNK_SIZE = 32 * 1024 };
+// Big enough to come from the system, which has cleared it already
+enum { CHUNK_SIZE = 256 * 1024 };
 
 static _Thread_local char *chunk, *chunk_end;
 static _Thread_local void *chunks;

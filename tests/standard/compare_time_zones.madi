@@ -1,0 +1,14 @@
+# Reads lines with a time zone and a moment, and prints what Madi says about
+# them. See compare_time_zones.py.
+line := readLine
+while(!line.nil?) {
+    zone := line.words.at(0)
+    seconds := line.words.at(1).toInteger
+    time := Time.at(seconds).in(zone)
+
+    # The same number, as what clocks there show
+    local := Date.new(1970, 1, 1) + (seconds // 86400)
+    clock := Time.at(seconds).clock
+    writeLine(time.offset, ' ', Time.like('{zone}').write(time), ' ', local.at(clock, zone).seconds)
+    line = readLine
+}

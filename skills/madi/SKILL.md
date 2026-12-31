@@ -294,6 +294,7 @@ Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'gr
 - **Prices:** use `Money`, not numbers, since `0.1 + 0.2` isn't `0.3`. See below.
 - **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`.
 - **CSV:** `CSV.read(text, Tea)` gives a record for each row, with the column `Unit price` as `unit_price`, and an error says which line is wrong. `CSV.read(text)` gives maps of strings, `CSV.rows(text)` lists, and `CSV.write(rows)` text. Don't split lines at commas yourself.
+- **Dates and times:** `Date.new(2026, 12, 31)`, `Date.read('2026-12-31')`, `date + 1`, `Time.at(now)`, `Time.read('2026-12-31T09:30:00+09:00')`, `time.iso`, `time.in('Asia/Seoul')`, `date.at('09:30', 'Asia/Seoul')`, and for any other text `Date.like('{day}.{month}.{year}')` with `read` and `write`. `madi guide library Time` has the names of the holes.
 - **Outside:** `args.at(0)` for the first argument, or [options](#a-program-that-runs-once), `readLine` without its new line, `Nil` at the end, `File.read(path)` for all of its text, `File.write(path, text)`, `File.append(path, text)`, `File.new(path).exists?`, `Directory.new(path).files('*.csv')`, `all_files` for the folders inside too, `create!`, `Path.join(folder, name)`, `Command.read(['git', 'log'])` for what a program prints, or `Command.run([...])` for its `status`, `output` and `errors`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
 
 ```madi

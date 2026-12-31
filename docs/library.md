@@ -685,7 +685,10 @@ Date.new(2026, 2, 30)               # Error: February 2026 has no day 30
 | `add_months(n)` | Keeps the day, or takes the last one of a shorter month |
 | `leap_year?`, `days_in_month` | |
 | `number`, `seconds` | Days and seconds since January 1st of 1970 |
+| `at(clock, zone)` | The [Time](#time) when clocks in a time zone show something, as in `due.at('09:30', 'Asia/Seoul')` |
 | `<`, `==` and the others, `to` | Compare, and make a [Range](#range) of days |
+
+For dates that are written in another way, `Date.like` makes a [pattern](#dates-and-times-in-text).
 
 ## Duration
 
@@ -713,19 +716,74 @@ A length of time. Any number makes one:
 
 ## Time
 
-A moment. Neither `Time` nor `Date` looks at a clock, so a replay gets the same ones. In a [recorded program](record-and-replay.md#words-in-a-recorded-program), use `Time.at(now)`, and `Time.at(now).date` for today. In others, the clock is in [VirtualMachine](#virtualmachine).
+A moment. Neither `Time` nor `Date` looks at a clock, so a replay gets the same ones. `Time.at(now)` is the time that it is, and `Time.at(now).date` is today.
 
 ```madi
 start := Time.at(1798513656)
 start.toString                      # => '2026-12-29 03:07:36'
 start.date.weekday_name             # => 'Tuesday'
 (start + 90).clock                  # => '03:09:06'
-Time.at(1798513656, 32400).hour     # => 12
+start.in('Asia/Seoul').toString     # => '2026-12-29 12:07:36'
+Time.read('2026-12-29T12:07:36+09:00') == start     # => True
 ```
 
-The first argument is in seconds since the start of 1970. The second one is how many seconds the clocks there are ahead of UTC, and 0 if it's left out. Madi doesn't know time zones or when summer time starts.
+| Method | What it does |
+| --- | --- |
+| `Time.at(seconds)` | The seconds are those since the start of 1970. A second argument is how many seconds the clocks there are ahead of UTC |
+| `in(zone)` | The same moment on the clocks in a [time zone](#time-zones) |
+| `Time.read(text)`, `Time.read(text, zone)` | Reads text as in ISO 8601. If it doesn't end with `Z` or an offset such as `+09:00`, it needs a time zone |
+| `iso` | Writes such text. [JSON](#json) has it like this too |
+| `date`, `hour`, `minute`, `second` | What calendars and clocks show there |
+| `clock` | Text such as `'09:05:00'` |
+| `seconds`, `offset`, `zone` | Its fields. The zone is `Nil` for a time that only has an offset |
+| `+`, `-` | Moves by seconds or a [length of time](#duration). A time minus a time is the seconds between them |
+| `<`, `==` and the others | Compare the moments, no matter where they are |
 
-It has `date`, `hour`, `minute`, `second`, `clock`, `seconds` and `offset`. `+` and `-` move it by seconds or a [length of time](#duration), and a time minus a time is the seconds between them.
+### Time zones
+
+They have names such as `Asia/Seoul`, `Europe/Berlin` and `UTC`. `Time.zones` lists all of them. Madi brings its own [data](https://www.iana.org/time-zones), so they're the same on every computer. Text such as `+09:00` works as well.
+
+```madi
+tea := Date.new(2026, 3, 7).at('09:00', 'America/New_York')
+tea.iso                             # => '2026-03-07T09:00:00-05:00'
+(tea + 1.d).iso                     # => '2026-03-08T10:00:00-04:00'
+(tea.date + 1).at('09:00', tea.zone).iso    # => '2026-03-08T09:00:00-04:00'
+Time.at(0).in('KST')                # Error: There is no time zone 'KST'
+```
+
+- `1.d` is always 24 hours. For the same time on another day, move the date.
+- When summer time starts, clocks skip an hour. A time in there is as much later, so 2:30 is 3:30. When it ends, an hour is there twice, and it's the first one.
+- JSON keeps the offset, but not the name of the zone. If you need that for later, such as for something that repeats, keep it in a field of its own.
+- `VirtualMachine.time_zone` is the name of the one that this computer has.
+
+### Dates and times in text
+
+`Date.like` and `Time.like` take what the text looks like, with a hole for each part, as other [patterns](#pattern) do:
+
+```madi
+german := Date.like('{day}.{month}.{year}')
+german.read('31.12.2026').toString  # => '2026-12-31'
+german.write(Date.new(2027, 1, 5))  # => '05.01.2027'
+german.read('31.11.2026')           # Error: '31.11.2026' is not like '{day}.{month}.{year}': November 2026 has no day 31
+
+here := Time.like('{short_month} {plain_day}, {plain_hour12}:{minute} {am_pm}', 'America/New_York')
+here.write(Time.at(1798513656))     # => 'Dec 28, 10:07 PM'
+```
+
+They have `read`, `write`, `fits?`, `find`, `all` and `replace`. A time zone after the text says where the clocks are. Without one, reading needs an `{offset}`.
+
+| Hole | |
+| --- | --- |
+| `year`, `short_year` | `2026` and `26`, which is from 1969 to 2068 |
+| `month`, `day` | Two digits |
+| `month_name`, `short_month` | `December`, `Dec` |
+| `weekday_name`, `short_weekday` | `Thursday`, `Thu`. When reading, it has to be the right one |
+| `hour`, `minute`, `second` | Two digits. Those that are missing are 0 |
+| `hour12`, `am_pm` | From `01` to `12`, and `AM` or `PM` |
+| `millisecond` | Three digits |
+| `offset`, `short_offset` | `+09:00`, `+0900`. Reading takes both, and `Z`, `GMT` and `UTC` |
+| `zone` | A short name such as `KST`, only for writing |
+| `plain_month`, `plain_day`, `plain_hour`, `plain_hour12` | Without a zero in front. When reading, that's always fine |
 
 ## Printing and reading
 
@@ -984,6 +1042,7 @@ It has `open('r')` or `open('w')`, `read`, `readBytes`, `readUntil`, `readAll`, 
 | --- | --- |
 | `exit([status])` | Ends the program |
 | `system(command, args...)`, `system2(command)` | Older ways to run a [`Command`](#command). `system2` runs a shell command and returns only the first line it prints |
+| `time_zone` | The name of the [time zone](#time-zones) of this computer |
 | `sleep(time)` | Waits for a [length of time](#duration) or a number of seconds, and lets [others go on](language.md#doing-more-than-one-thing-at-once) |
 | `fork { ... }` | Runs the block in a new process, and returns the id of that process |
 | `wait` | Waits for one of those to end |

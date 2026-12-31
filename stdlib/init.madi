@@ -1332,6 +1332,25 @@ Number.extend {
 # A day, without a time. It's counted from January 1st of 1970, so
 # there's no such thing as a wrong one. Nothing here looks at a clock:
 # Time.at(now).date is today for a program that has now.
+#
+# What Date and Time do with text and time zones is in _time.madi, which is
+# only loaded when something of that is called
+time_part := []
+time_parts := { |
+    if(time_part.size == 0) {
+        _unlimit
+        module := _new_module('_time', True, True)
+        _load(time_file, Global, module)
+        time_part.push!(module)
+    }
+    time_part.at(0)
+}
+Madi._time_zones := { -> String |
+    _unlimit
+    module := _new_module('_time_zones', True, True)
+    _load(time_zones_file, Global, module)
+    module.zones
+}
 Global.Date := type { number : Integer }
 Date.extend {
     names := { text | text % ' ' }
@@ -1408,6 +1427,19 @@ Date.extend {
     .'-' += { time : Duration | SELF - whole_days(time) }
     .succ := { -> Date | SELF + 1 }
 
+    # Returns the Time when clocks in a time zone show something such as
+    # 09:30 on that day.
+    .at := {
+        clock : String
+        zone : String
+        ---
+        time_parts().read_date_at(clock, SELF, zone)
+    }
+
+    # Returns a pattern, which reads and writes dates as text such as
+    # '{day}.{month}.{year}'.
+    .like := { text : String | time_parts().TimePattern.new(Date, text, Nil) }
+
     # Keeps the day, or takes the last one of a month that's too short.
     .add_months := { months : Integer -> Date |
         parts := split(.number)
@@ -1429,8 +1461,8 @@ Date.extend {
 
 # Time
 # A moment, in seconds since the start of 1970, and how many seconds the
-# clocks at some place are ahead of UTC.
-Global.Time := type { seconds : Number, offset : Integer = 0 }
+# clocks at some place are ahead of UTC. With a time zone, that's looked up
+Global.Time := type { seconds : Number, offset : Integer = 0, zone : String? }
 Time.extend {
     pad := { n | (n < 10 ? '0' ! '') ++ n.toString }
     .at := { seconds : Number -> Time | Time { seconds = seconds } }
@@ -1442,14 +1474,50 @@ Time.extend {
         Time { seconds = seconds, offset = offset }
     }
 
+    # Returns the same moment on the clocks in a time zone, such as
+    # 'Asia/Seoul', 'UTC' or '+09:00'.
+    .in := { zone : String -> Time | time_parts().in_zone(.seconds, zone) }
+
+    # Returns the names of all time zones.
+    .zones := { -> List | time_parts().zone_names }
+
+    # Reads text such as 2026-12-31T09:30:00+09:00. Without the end, it has
+    # to know a time zone.
+    .read := { text : String -> Time | time_parts().read_time(text, Nil) }
+    .read += {
+        text : String
+        zone : String
+        -> Time
+        ---
+        time_parts().read_time(text, zone)
+    }
+
+    # Returns text such as 2026-12-31T09:30:00+09:00, which other languages
+    # read as well.
+    .iso := { -> String | time_parts().write_time(SELF) }
+    .from_json := { text : String -> Time | Time.read(text) }
+    .to_json := { -> String | .iso }
+
+    # Returns a pattern, which reads and writes times as text such as
+    # '{day}.{month}.{year} {hour}:{minute}'. With a time zone, it's about
+    # clocks there.
+    .like := { text : String | time_parts().TimePattern.new(Time, text, Nil) }
+    .like += { text : String, zone : String | time_parts().TimePattern.new(Time, text, zone) }
+
     # Whole seconds on the clock there
     ._local := { -> Integer | (.seconds + .offset).floor }
     .date := { -> Date | Date { number = ._local // 86400 } }
     .hour := { -> Integer | ._local % 86400 // 3600 }
     .minute := { -> Integer | ._local % 3600 // 60 }
     .second := { -> Integer | ._local % 60 }
-    .'+' := { seconds : Number | Time { seconds = .seconds + seconds, offset = .offset } }
-    .'-' := { seconds : Number | Time { seconds = .seconds - seconds, offset = .offset } }
+
+    # Summer time can start or end on the way
+    ._move := { by |
+        seconds := .seconds + by
+        .zone.nil? ? { Time { seconds = seconds, offset = .offset } } ! { Time { seconds = seconds } .in(.zone) }
+    }
+    .'+' := { seconds : Number | ._move(seconds) }
+    .'-' := { seconds : Number | ._move(0 - seconds) }
     .'-' += { other : Time | .seconds - other.seconds }
     .'+' += { time : Duration | SELF + time.seconds }
     .'-' += { time : Duration | SELF - time.seconds }
@@ -1663,6 +1731,9 @@ Mirror.extend {
 VirtualMachine.extend {
     .sleep += { time : Duration | .sleep(time.seconds) }
 
+    # The name of the time zone of this computer, such as Asia/Seoul.
+    .time_zone := { -> String | time_parts().own_zone }
+
     # Runs the block in a new process, and returns the id of that.
     .fork += { block : Function |
         child := .fork
@@ -1705,10 +1776,12 @@ this_file := Mirror.of(SCOPE).file.clone
 library_folder := this_file.limit(this_file.size - 'init.madi'.size)
 modules_file := library_folder ++ '_modules.madi'
 csv_file := library_folder ++ '_csv.madi'
+time_file := library_folder ++ '_time.madi'
+time_zones_file := library_folder ++ '_time_zones.madi'
 money_file := library_folder ++ '_money.madi'
 
 # Whether a file is one of those that are always there. Errors in them are about who called them
-Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, money_file].has?(file) }
+Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, money_file, time_file].has?(file) }
 
 # Prints an error that nothing rescued, with the calls that led to it. Madi prints the file and the line before this,
 # and prints the error by itself if this fails

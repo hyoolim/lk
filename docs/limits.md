@@ -38,7 +38,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 - Web requests can't send files, or keep a connection open. There's no web server. A reply can have up to 32 MB, and is there all at once.
 - A [`Decimal`](library.md#decimal) has at most 18 digits. What needs more is an error.
 - Records can't be the key of a map, or in a `Set`.
-- Times don't know time zones, and dates are only read and written like `2026-12-31`.
+- The names of months and days are only there in English. Time zones are those of the version of Madi, since a recording has to replay the same everywhere. A country that changes its clocks needs a new version.
 - A recorded program can't read files.
 - Ranges of characters don't work, since characters have no `succ`.
 - `make stdlib`, which builds the MySQL module, only has settings for macOS.

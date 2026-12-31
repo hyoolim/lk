@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model steps replay tries shorten fuzz gc speed compare standard validators copy-css format editors install stdlib clean
+.PHONY: all build test model steps replay tries shorten fuzz gc speed compare standard validators copy-css copy-time-zones format editors install stdlib clean
 
 all: build
 
@@ -59,6 +59,11 @@ standard:
 copy-css:
 	build/$(PRESET)/madi -l stdlib tests/standard/copy_css.madi stdlib $(VERSION)
 
+# Copies the time zones again, from the newest version of the tz database or the one in VERSION, and compares random moments with Python
+copy-time-zones:
+	python3 tests/standard/copy_time_zones.py stdlib $(VERSION)
+	python3 tests/standard/compare_time_zones.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),40)
+
 # Compares Madi with two validators of HTML on random pages. Needs Node, and the first time it downloads the validators
 validators:
 	cd tests/standard/validators && npm ci --silent
@@ -66,7 +71,7 @@ validators:
 
 # Writes all Madi code in one style. CHECK=1 only lists the files that aren't in it, and fails if there are any
 format:
-	git ls-files -co --exclude-standard '*.madi' | grep -v css_from_mdn.madi | \
+	git ls-files -co --exclude-standard '*.madi' | grep -v -e css_from_mdn.madi -e _time_zones.madi | \
 		xargs -P $(JOBS) -n 12 build/$(PRESET)/madi -l stdlib format $(if $(CHECK),--check)
 
 # Builds the extension for VS Code, and compares its colors with how Madi reads all code here. Needs Node

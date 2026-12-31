@@ -608,7 +608,7 @@ live 'text	two' again
 grep -q '^fetch' out && { echo 'FAILED: asked again for what was saved'; exit 1; }
 "$madi" -l "$lib" live.madi web reply1 more >out 2>&1
 { echo open; cat saved; } >again
-live 'text	The page was closed before the reply came' again
+live 'text	It was closed before the reply came' again
 { echo code; program | sed -n 's/^    //p' | sed "s/ask('more')/ask('less')/"; } >less
 live 'stopped	The program asks for GET https://example.com/less, and there is no saved reply' web reply1 more reply2 less
 { echo code; program | sed -n 's/^    //p' | sed 's/note(g)/strong(g)/'; } >strong

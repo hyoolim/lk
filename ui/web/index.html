@@ -141,6 +141,8 @@ const toast = n => {
   toast_ends = setTimeout(hide, 5000);
 };
 
+// A reply is only for the recording that asked
+let opened = 0;
 const send = command => {
   const lines = madi.ccall('ui_send', 'string', ['string'], [command]).split('\n');
   const stopped = lines.find(l => l.startsWith('stopped\t'))?.slice(8);
@@ -154,8 +156,11 @@ const send = command => {
   if (first) show(first);
   if (first?.toast && !stopped && command.startsWith('do')) toast(first.toast);
 
+  if (!stopped && command.startsWith('open')) opened++;
+
   // Only now is a request in the recording
-  if (!stopped) for (const l of lines) if (l.startsWith('fetch\t')) carry(l, reply => send(`do \nreply ${now()} ${reply}`));
+  const asked = opened;
+  if (!stopped) for (const l of lines) if (l.startsWith('fetch\t')) carry(l, reply => { if (asked === opened) send(`do \nreply ${now()} ${reply}`); });
   say(refused || (stopped ?? ''), true);
   if (command.startsWith('open')) told = '';
   tell_day();

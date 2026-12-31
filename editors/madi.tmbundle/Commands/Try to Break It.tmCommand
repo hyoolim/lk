@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>autoScrollOutput</key>
+	<true/>
+	<key>beforeRunningCommand</key>
+	<string>saveActiveFile</string>
+	<key>command</key>
+	<string>#!/bin/bash
+. "$TM_BUNDLE_SUPPORT/madi.sh"
+need_madi
+cd "$TM_DIRECTORY" || exit
+run_madi try "$TM_FILENAME" 2&gt;&amp;1 &lt;/dev/null
+exit 0
+</string>
+	<key>input</key>
+	<string>none</string>
+	<key>keyEquivalent</key>
+	<string>^@b</string>
+	<key>name</key>
+	<string>Try to Break It</string>
+	<key>outputFormat</key>
+	<string>text</string>
+	<key>outputLocation</key>
+	<string>newWindow</string>
+	<key>scope</key>
+	<string>source.madi</string>
+	<key>uuid</key>
+	<string>9EE88847-EF4D-5B8D-99FF-911F9B4E6C3C</string>
+	<key>version</key>
+	<integer>2</integer>
+</dict>
+</plist>

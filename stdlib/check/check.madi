@@ -17,6 +17,7 @@
 #   names.madi    the first time, which finds what's defined and changed
 #   uses.madi     the second time, which looks at what uses the names
 #   values.madi   what something is, and whether it fits a type
+#   items.madi    what's in lists and maps
 #   nil.madi      what can be Nil, and where that was looked at
 #   calls.madi    arguments, cases, following a call, and blocks
 #   words.madi    HTML, CSS and languages
@@ -86,6 +87,30 @@ find_mistakes_in_folder := { path : String |
     }
     found
 }
+
+# The same for a single file, as an editor needs it. If it uses names that other files of its folder
+# define, it's checked together with those. Gives only what's wrong in this file, since what's in
+# others is shown there
+find_mistakes_in_file := { path : String, text : String |
+    found := find_mistakes(path, text)
+    if(program.unknown.size > 0) {
+        unknown := program.unknown
+        folder := folder_of(path)
+        files := files_of(folder).map { f | last_part(f) == last_part(path) ? { [path, text] } ! { [f, read_file(f)] } }
+        if(files.any? { [f, code] | f != path && names_at_top(code).any? { n | unknown.has?(n) } }) {
+            found = look_through(folder, files, Nil, [])
+        }
+    }
+    found.keep { m | m.file == path }
+}
+
+# What a file defines for the others in its folder
+names_at_top := { code : String |
+    Madi._read(code).at(0).keep { c | c.kind == 'bare' && c.name == ':=' && !c.args.nil? } .map { c |
+        name := c.args.at(0)
+        name.kind == 'text' ? { name.value } ! Nil
+    }
+}
 tests_of := { path |
     Directory.new(path)._names.keep { n | n.endsWith('_test.madi') && !n.startsWith('.') } .sort.map { n | path ++ '/' ++ n }
 }
@@ -134,7 +159,7 @@ look_through := {
     main := Nil
     defs := Map.new
     files.each { [at, text] | main = read_text(at, text, module? ? Nil ! around, defs) }
-    click? := { s | s.kind == 'bare' && (s.name == 'on' || (s.name == 'every')) && (s.args.nil?.not?) }
+    click? := { s | s.kind == 'bare' && ['on', 'every', 'always', 'never', 'eventually'].has?(s.name) && (s.args.nil?.not?) }
     needs_words? := program.roots.find { r | r.at(2).same_object?(main) } .at(1).any? { s | click?(s) } && (main.defs.has?('on').not?) && main.open?.not?
     if(needs_words? || (words.nil?.not?)) {
         main.sealed? = True
@@ -191,6 +216,7 @@ look_through := {
     [program.mistakes, found].each { list |
         program.mistakes = list
         program.round += 1
+        if(program.round == 2) { find_items() }
         program.all_places.each { p | p.defs.each { n, d | d.seen? = d.param? } }
         [program.world, around].each { p | p.defs.each { n, d | d.seen? = True } }
         program.roots.each { i, r |
@@ -214,14 +240,18 @@ look_through := {
 }
 
 # Usage: madi check [--with file.madi] [--words language.madi] program.madi...
+# or madi check --editor file.madi
 command := { args |
     paths := []
     others := []
     words := Nil
+    editor? := False
     i := 0
     while(i < args.size) {
         arg := args.at(i)
-        if(arg == '--with' || (arg == '--words')) {
+        if(arg == '--editor') {
+            editor? = True
+        } else if(arg == '--with' || (arg == '--words')) {
             if(i + 1 >= args.size) { Replay.stop(arg ++ ' needs a file after it') }
             if(arg == '--with') { others.push!(args.at(i + 1)) } else { words = args.at(i + 1) }
             i += 1
@@ -246,7 +276,10 @@ command := { args |
         # A recording has the code that it was made with
         if(path.endsWith('.gibo')) { text = Replay.parse(text).code }
         files += folder? ? { files_of(path).size } ! 1
-        (folder? ? { find_mistakes_in_folder(path) } ! { find_mistakes(path, text, words, others) }).each { m |
+        mistakes := if(folder?) { find_mistakes_in_folder(path) } else if(editor?) { find_mistakes_in_file(path, text) } else {
+            find_mistakes(path, text, words, others)
+        }
+        mistakes.each { m |
             line := m.file ++ ':' ++ m.line.toString ++ ': ' ++ m.text
             if(!seen.has?(line)) { seen.set!(line, True); count += 1; writeLine(line) }
         }

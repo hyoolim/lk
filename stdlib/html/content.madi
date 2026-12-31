@@ -1,0 +1,251 @@
+# What can be in which element. A Node is one that's in a page
+
+# Where text goes is like an element that's in these
+text_names := ['text', 'flow', 'phrasing']
+flow_names := ['flow']
+
+# One element on a page
+Node := Object.with {
+    .init! := { .element, .parent, .line |
+        .tag := .element.tag
+        .values := Map.new
+        .names := []
+        .parts := []
+        .children := []
+        .counts := Map.new
+        .filled := 0
+        .step := 0
+        .opening := Nil
+        .content := .element.content
+        .banned := []
+        .in_select := False
+        .apart? := False
+        .has_rare? := False
+        .mains := []
+    }
+    .has? := { name | !.values.at(name).nil? }
+    .get := { name | .values.at(name) }
+    .set_to? := { name, value | .has?(name) ? { .get(name).toString == value } ! False }
+    .count := { tag | .counts.at(tag) ||| 0 }
+    .add! := { node |
+        .children.push!(node)
+        .parts.push!(node)
+        .counts.set!(node.tag, .count(node.tag) + 1)
+        .filled += 1
+    }
+}
+
+# The attribute for a word, remembered since this is needed all the time
+hyphenated := Map.new
+
+hyphenate := { word |
+    if(hyphenated.at(word).nil?) { hyphenated.set!(word.clone, word.replace('_', '-')) }
+    hyphenated.at(word)
+}
+
+# Words for errors
+show_content := { node |
+    content := node.content
+    if(has(content_of(content), 'transparent')) {
+        content = content_through(node)
+        if(has(content_of(content), 'transparent')) { return(show_content(node.parent)) }
+    }
+    words := words_in(content.replace('^', ''))
+    if(words.size == 0) { return('nothing') }
+    join_all(words.reject('script').reject('template').map { w |
+        w == 'flow' || (w == 'phrasing') || (w == 'metadata') || (w == 'heading') ? { w ++ ' content' } ! w
+    }, 'and')
+}
+
+# Which elements this one can be in, for the ones that aren't in a category
+show_homes := { element |
+    homes := []
+    in_order.each { e |
+        content := content_of(e.content)
+        if(has(content, element.tag) || (has(content, '^' ++ element.tag))) { homes.push!(e.tag) }
+    }
+    if(element.tag == 'selectedcontent') { homes.push!('the button of a select') }
+    join_all(homes, 'or')
+}
+
+explain_misfit := { what, element, node |
+    message := 'Cannot put ' ++ what ++ ' in ' ++ node.tag ++ ', which only takes ' ++ show_content(node)
+    if(element.nil?) { return(message) }
+    element.categories.size == 0 ? { message ++ '. It goes in ' ++ show_homes(element) } ! { message }
+}
+
+# The rules in the tables
+fits := { names, content, node, direct? |
+    name := names.at(0)
+    if(has(content, name)) { return(True) }
+    if(has(content, 'any')) { return(True) }
+
+    # The answer stays the same, so it's quicker the next time
+    names.each { n | if(has(content, n)) { content.set!(name, True); return(True) } }
+    if(direct? && (has(content, '^' ++ name))) { return(True) }
+    has(content, 'transparent') ? { fits(names, content_of(content_through(node)), node.parent ||| node, False) } ! False
+}
+
+# What a transparent element gets from its parent is only the part of
+# it that the element itself is in. So h2 can be in summary, but not
+# in an ins that's in summary.
+content_through := { node |
+    if(node.parent.nil?) { return('flow') }
+    content := content_of(node.parent.content)
+    if(node.element.categories.has?('phrasing')) {
+        ['flow', 'phrasing'].each { part | if(has(content, part)) { return(part) } }
+    }
+    node.parent.content
+}
+
+step_of := { order, tag |
+    order.each { i, step | if(has(step.at(0), tag) || (has(step.at(0), '*'))) { return(i) } }
+    Nil
+}
+
+# Checks what comes after what. Text is an element without a name here.
+check_order := { node, tag, what |
+    order := node.element.order
+    if(order.nil?) { return(Nil) }
+    step := step_of(order, tag)
+    if(step.nil?) { return(Nil) }
+    if(step < node.step) {
+        last := node.children.size > 0 ? { node.children.last.tag } ! 'text'
+        fail('Cannot put ' ++ what ++ ' after ' ++ last ++ ' in ' ++ node.tag)
+    }
+    if(order.at(step).at(1) && (node.count(tag) > 0)) { fail(node.tag ++ ' can only have one ' ++ tag) }
+    node.step = step
+}
+
+# What's not allowed anywhere inside of the elements around this one
+check_banned := { node, banned |
+    banned.each { ban |
+        if(has(node.element.name_set, ban.at(0))) {
+            fail('Cannot put ' ++ node.tag ++ ' anywhere inside ' ++ ban.at(1))
+        }
+    }
+}
+
+# Whether it's interactive can depend on its attributes, so this
+# comes after those are known
+always_interactive := set_of(words_in('button details embed iframe label select textarea'))
+
+interactive? := { node |
+    tag := node.tag
+    if(has(always_interactive, tag)) { return(True) }
+    if(tag == 'a') { return(node.has?('href')) }
+    if(tag == 'audio' || (tag == 'video')) { return(node.has?('controls')) }
+    if(tag == 'img') { return(node.has?('usemap') || (node.has?('controls'))) }
+    if(tag == 'input') { return(node.set_to?('type', 'hidden').not?) }
+    False
+}
+list_box? := { node | node.has?('multiple') || ((node.get('size') ||| '1').toNumber > 1) }
+
+fine_in_canvas? := { node |
+    tag := node.tag
+    if(tag == 'input') {
+        return(['checkbox', 'radio', 'submit', 'image', 'reset', 'button'].has?(node.get('type') ||| 'text'))
+    }
+    if(tag == 'select') { return(list_box?(node)) }
+    if(tag == 'img') { return(node.has?('usemap')) }
+    tag == 'a' || (tag == 'button')
+}
+
+check_interactive := { node, banned |
+    if(banned.size == 0) { return(Nil) }
+    active? := interactive?(node)
+    has_tabindex? := node.has?('tabindex')
+    if(!(active? || has_tabindex?)) { return(Nil) }
+    banned.each { ban |
+        where := ban.at(1)
+        if(has_tabindex? && (ban.at(0) == 'tabindex')) {
+            fail('Cannot put something with a tabindex anywhere inside ' ++ where)
+        }
+        if(active? && (ban.at(0) == 'interactive')) {
+            if(!(where == 'canvas' && (fine_in_canvas?(node)))) {
+                fail('Cannot put ' ++ node.tag ++ ' anywhere inside ' ++ where ++ ', since it is interactive')
+            }
+        }
+    }
+}
+
+# What an element takes can depend on where it is
+choices_in := set_of(['select', 'optgroup', 'option'])
+changing := set_of(['div', 'noscript', 'legend', 'template', 'select', 'optgroup', 'option'])
+
+set_content := { node |
+    parent := node.parent
+    tag := node.tag
+    if(!parent.nil?) {
+        node.banned = parent.banned
+        node.in_select = parent.in_select
+        node.apart? = parent.apart?
+    }
+    without := node.element.without
+    if(without.size == 0 && (has(changing, tag).not?)) { return(Nil) }
+    parent_tag := parent.nil? ? '' ! { parent.tag }
+    if(tag == 'div' && (parent_tag == 'dl')) { node.content = 'dt dd script template' }
+    if(tag == 'div' && node.in_select) { node.content = 'transparent' }
+    if(tag == 'noscript' && (parent_tag == 'head')) { node.content = 'link style meta' }
+    if(tag == 'legend' && (parent_tag == 'optgroup')) {
+        node.content = 'phrasing'
+        without = ['interactive', 'tabindex']
+    }
+    if(tag == 'template') { node.banned = []; node.in_select = False; node.apart? = True }
+    if(without.size > 0) { node.banned = node.banned ++ without.map { w | [w, tag] } }
+    if(has(choices_in, tag)) { node.in_select = True }
+}
+
+# Whether it's inside one with that name, up to a template
+inside? := { node, tag |
+    at := node.parent
+    while(!at.nil?) {
+        if(at.tag == tag) { return(True) }
+        at = at.tag == 'template' ? Nil ! { at.parent }
+    }
+    False
+}
+
+# Rules about where an element is that aren't in the tables
+placed := set_of(words_in('main area style caption tr tbody title base'))
+
+check_place := { node |
+    parent := node.parent
+    tag := node.tag
+    if(!(has(placed, tag) || (parent.tag == 'figure'))) { return(Nil) }
+    if(parent.tag == 'template') { return(Nil) }
+    if(tag == 'caption' && (parent.children.size > 0)) { fail('caption has to come first in table') }
+    if(tag == 'main') {
+        at := parent
+        while(!at.nil?) {
+            named? := at.tag == 'form' && (at.has?('aria-label') || (at.has?('aria-labelledby')) || (at.has?('title')))
+            if(!((['part', 'html', 'body', 'div', 'form'].has?(at.tag) || at.element.custom?) && named?.not?)) {
+                fail('Cannot put main inside ' ++ (named? ? 'a form with a name' ! at.tag))
+            }
+            at = at.parent
+            if(!at.nil?) { if(at.tag == 'template') { at = Nil } }
+        }
+    }
+    if(tag == 'area' && (inside?(node, 'map').not?) && node.apart?.not?) { fail('area has to be inside map') }
+    if(tag == 'style' && (parent.tag != 'head') && (parent.content != 'link style meta') && (parent.filled > 0)) {
+        fail('style has to come first in ' ++ parent.tag)
+    }
+    if(parent.tag == 'figure') {
+        if(tag == 'figcaption' && (parent.count('figcaption') > 0)) { fail('figure can only have one figcaption') }
+        if(tag != 'figcaption') { check_after_caption(parent) }
+    }
+    if(tag == 'tr' && (parent.count('tbody') > 0) || (tag == 'tbody' && (parent.count('tr') > 0))) {
+        fail('table can have either tbody or tr in it, not both')
+    }
+    if((tag == 'title' || tag == 'base') && parent.count(tag) > 0) {
+        fail(parent.tag ++ ' can only have one ' ++ tag)
+    }
+}
+
+check_after_caption := { figure |
+    if(figure.count('figcaption') == 0) { return(Nil) }
+    if(figure.children.at(0).tag != 'figcaption' || figure.has_text_first?) {
+        fail('figcaption has to be first or last in figure')
+    }
+}
+Node.extend { .has_text_first? := { | .parts.size > 0 ? { .parts.at(0).is?(String) } ! False } }

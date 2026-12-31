@@ -122,6 +122,16 @@ double := \{ n | n * 2 }
     files := 1.to(20).map { i | file('m' ++ i.toString ++ '.madi', "n := {i}\nget := \{ | n }"); use(at('m' ++ i.toString)) }
     0.to(3000).each { i | files.at(i % 20).get; [i, i.toString] }
     .test('many files', files.map { f | f.get }, 1.to(20).toList)
+
+    # A library in a folder is the module, or what has its name in there
+    file('lib/tea_shop/tea_shop.madi', "TeaShop := Object.with \{ .price := \{ | _price } }")
+    file('lib/tea_shop/price.madi', "_price := 3\nTeaShop.extend \{ .tax := \{ | 1 } }")
+    file('lib/bean_shop/price.madi', 'price := 4')
+    DynamicLibrary.paths.push!(at('lib'))
+    in_condition? := { | TeaShop.price == 3 }
+    .test('loaded in a condition', in_condition?(), True)
+    .test('library with its name', [TeaShop.tax, TeaShop._retrieve('_price')], [1, Nil])
+    .test('library without', BeanShop.price, 4)
     VirtualMachine.system('rm', '-rf', top)
     .finish
 }

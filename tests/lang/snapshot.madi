@@ -1,0 +1,51 @@
+Tester := use('tester').Tester
+Tester.new('Snapshot').do {
+
+    # What madi record uses to undo a click, see src/snapshot.c
+    new_moment := VirtualMachine._retrieve('new moment')
+    keep_all := VirtualMachine._retrieve('keep')
+    put_back := VirtualMachine._retrieve('put back')
+
+    # Runs the change on something new, and gives what it looks like before the
+    # change, after it, and once it's put back
+    undo := { make, change, look |
+        moment := new_moment()
+        it := make()
+        kept := keep_all(it, moment)
+        seen := [look(it)]
+        change(it)
+        seen.push!(look(it))
+        put_back(kept)
+        seen.push!(look(it))
+
+        # It can be used more than once
+        change(it)
+        put_back(kept)
+        seen.push!(look(it))
+        [seen.at(0) == seen.at(1), seen.at(0) == seen.at(2), seen.at(2) == seen.at(3)]
+    }
+    right := [False, True, True]
+    code := { v | v.toCode }
+    .test('list', undo({ | [1, 'a', [2]] }, { l | l.push!(4); l.at(2).push!(3); l.set!(0, 9) }, @code), right)
+    .test('text', undo({ | ['tea'] }, { l | l.at(0) ++= 's' }, @code), right)
+    .test('map', undo({ | m := Map.new; m.set!('a', 1); m.set!('b', [2]); m }, { m | m.remove!('a'); m.set!('c', 3); m.at('b').clear! }, @code), right)
+    .test('long map', undo({ | m := Map.new; 1.to(100).each { i | m.set!(i, i) }; m }, { m | m.clear!; m.set!(5, 'x') }, @code), right)
+    .test('set of characters', undo({ | ['a-c'.toCharacterSet] }, { l | l.at(0) += 'x' }, { l | l.at(0).toString }), right)
+    make := { | Object.with { .n := 1; .list := [] } }
+    .test('object', undo(@make, { o | o.n = 2; o.list.push!(1); o.more := 5 }, { o | [o.n, o.list.size, o._slots.has?('more')] }), right)
+    counter := { |
+        n := 0
+        add := { | n += 1 }
+        get := { | n }
+        [@add, @get]
+    }
+    .test('variable of a function', undo(@counter, { fs | fs.at(0)() }, { fs | fs.at(1)() }), right)
+    Bee := type { x : Integer }
+    .test('record', undo({ | [Bee { x = 1 }] }, { l | l.set!(0, l.at(0).with { x = 2 }) }, @code), right)
+    .test('inside itself', undo({ | l := [1]; l.push!(l); l }, { l | l.push!(2) }, { l | l.size }), right)
+
+    # Something older isn't part of it, and stays changed
+    old := [1]
+    .test('what was there before', undo({ | [old] }, { l | l.at(0).push!(2) }, { l | old.size }), [False, False, False])
+    .finish
+}

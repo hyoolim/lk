@@ -50,7 +50,7 @@ email: m-mat @ math.sci.hiroshima-u.ac.jp (remove space)
 
 ## HTML standard
 
-The rules in `stdlib/html_rules.madi` and `stdlib/html.madi` follow the [HTML standard](https://html.spec.whatwg.org), and have some lists of words from it. Parts of the standard that are in source code are under this license:
+The rules in `stdlib/html_rules.madi` and `stdlib/html/` follow the [HTML standard](https://html.spec.whatwg.org), and have some lists of words from it. Parts of the standard that are in source code are under this license:
 
 ```text
 Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).

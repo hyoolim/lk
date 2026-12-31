@@ -1,0 +1,188 @@
+# Tries many sessions of a program
+needs(Replay, VirtualMachine, Web)
+Try.extend {
+    # Tries sessions of a recorded program. examples are recordings, whose
+    # texts and replies it uses too. If refuse? is True, a click that breaks
+    # a rule never happened, like in madi record. loose says what
+    # older code can still do, see Replay.start
+    .program := {
+        name
+        code
+        seed
+        count
+        budget
+        examples
+        refuse?
+        ---
+        .program(name, code, seed, count, budget, examples, refuse?, Nil)
+    }
+
+    .program += {
+        name
+        code
+        seed
+        count
+        budget
+        examples
+        refuse?
+        loose
+        ---
+        texts := Try.in_code(code)
+        replies := Map.new
+        examples.each { e |
+            urls := Map.new
+            e.steps.each { s |
+                s.asks.each { a | urls.set!(a.number.toString, a.line) }
+                if(s.kind == 'click') { texts.add(Replay.split(s.name).at(1), 0) }
+                if(s.kind == 'do') { fields := JSON.read(s.name.offset(Replay.word(s.name).size + 1)); texts.add(fields, 0) }
+                if(s.kind == 'reply') {
+                    url := urls.at(Replay.word(s.name))
+                    if(!url.nil?) { replies.update!(url, []) { list | list ++ [Replay.reply_in(s)] } }
+                }
+            }
+        }
+        web? := code.has?('fetch') || (code.has?('secret'))
+        random? := code.has?('random')
+        timed? := ['every', 'sleep', 'now'].any? { word | code.has?(word) }
+        slow := []
+        steps := 0
+        happened := Map.new
+        waited_for := []
+
+        # Names of what no value could be made for, and why
+        never_done := Map.new
+        impossible := []
+        done := Map.new
+        number_from := VirtualMachine._retrieve('number from')
+        run := { c, what |
+            last := number_from(0)
+
+            # One that takes too long is enough, so others get less time
+            limit := what.nil? && (slow.size > 0) ? { Try.Limit // 5 } ! { Try.Limit }
+            result := Try.session(name, code, c, what, refuse?, texts, replies, web?, random?, timed?, loose, impossible, limit)
+            number_from(last)
+            steps += result.count
+            if(slow.size == 0) { result.slow.each { w | slow.push!(w) } }
+            result.happened.each { n | happened.set!(n, True) }
+            result.waited_for.each { n | if(!waited_for.has?(n)) { waited_for.push!(n) } }
+            result.misfits.each { m | never_done.set!(m.at(0), m.at(1)) }
+            result.done.each { n | done.set!(n, True) }
+            result
+        }
+
+        # Rules about values need a program that's just started. If it fails
+        # there with some random numbers, others may be fine, and then the
+        # tries find that too
+        first := run(.same_choices([]), Nil)
+        start_seed := 1
+        while(first.session.nil? && random? && (start_seed < 20)) {
+            first_error := first.last_error
+            first = run(.same_choices([start_seed]), Nil)
+            start_seed += 1
+            if(first.session.nil?) { first.last_error = first_error }
+        }
+        if(first.session.nil?) { raise(first.last_error) }
+        impossible = .impossible(first.session, texts, never_done)
+        rules := first.session.promises.keep { p | p.about_values? }
+        values_of := { rule, c |
+            last := number_from(0)
+            session := Try.start(name, code, start_seed, web?, loose) { t | Nil } .session
+            p := session.promises.find { q | q.name == rule }
+            known := Try.known({ | texts }) { | raise('A Secret can only be in a reply') }
+            result := Try.check_values(c, p.kind, rule, p.test.at(0), known) { block |
+                session.finishing? = True
+                session.start(block)
+            }
+            number_from(last)
+            if(result.unfit.nil?) { done.set!(rule, True) } else { never_done.set!(rule, result.unfit) }
+            result
+        }
+        broken := []
+        rules.each { p |
+            rule := p.name
+            Try.find_all(seed, count, 1, budget) { c, what | values_of(rule, c) } .results.each { f |
+                broken.push!([rule, values_of(rule, Try.same_choices(f.at(1)))])
+            }
+        }
+
+        # What broke, with the session that shows it
+        tried := count
+        clicks? := [first.session.names, first.session.actions, first.session.timers, first.session.unanswered].any? { l | l.size > 0 }
+        found := clicks? ? { all := Try.find_all(seed, count, 20, budget, @run); tried = all.tried; all.results } ! []
+        found = found.map { f | [f.at(0), run(Try.same_choices(f.at(1)), f.at(0))] } .keep { f | f.at(1).found.has?(f.at(0)) }
+
+        # What should happen but never did
+        never := waited_for.reject { n | happened.has?(n) }
+        misfits := never_done.pairs.reject { p | done.has?(p.at(0)) }
+        SCOPE
+    }
+
+    # Starts the program. Nothing is sent, so it may ask any site, and the
+    # recording gets those that it did
+    .start := { name, code, seed, web?, loose, out |
+        asks := []
+        count := 0
+        sites := []
+        secrets := []
+        guard := Web.access(sites, secrets)
+        make_web := { | access := guard; send := { request | count += 1; asks.push!(Replay.request(count, request)); count }; SCOPE }
+        web := web? ? { make_web() } ! Nil
+        check := guard@check
+        guard.check = { request |
+            Web.check(request)
+            site := Web.site(request.url)
+            text := Web.request_line(request) ++ Newline ++ Web.request_block(request)
+
+            # A secret is for the first site that it goes to
+            secrets.each { s | if(s.site.nil? && (text.has?('{secret:' ++ s.name ++ '}'))) { s.site = site } }
+            ([site] ++ (request.secrets_for.map { s | Web.site(s) })).each { s | if(!sites.has?(s)) { sites.push!(s) } }
+            check(request)
+        }
+        guard.secret = { name : String |
+            if(!(secrets.any? { s | s.name == name })) { secrets.push!(Web.secret(name.clone, Nil, Nil)) }
+            Secret { name = name }
+        }
+        session := Nil
+        error := Nil
+
+        # Also to start again, when the numbers of the requests are the same
+        begin := { |
+            count = 0
+            asks.clear!
+            f := VirtualMachine._retrieve('number from')
+            f(0)
+            session = Nil
+            error = Try.attempt { session = Replay.start(seed, Try.Start, code, @out, { host | host.none }, web, Nil, loose) }
+        }
+        begin()
+        header := { |
+            secrets.each { s | if(s.site.nil?) { s.site = sites.size == 0 ? 'https://example.com' ! { sites.at(0) } } }
+            if(secrets.size > 0 && (sites.size == 0)) { sites.push!('https://example.com') }
+            Replay.header(name, code, seed, sites.size == 0 ? Nil ! guard, loose)
+        }
+        SCOPE
+    }
+
+    # What no value was found for, so that sessions don't lose their time
+    # with it. missed gets the names and why
+    .impossible := { session, texts, missed |
+        known := .known({ | texts }) { | raise('A Secret can only be in a reply') }
+        result := []
+        look := { key, name, make |
+            error := Nil
+            found? := False
+            1.to(3).each { seed |
+                rescue { e : NothingFits | error = e.message }
+                if(!found?) { make(Try.random_choices(seed)); found? = True }
+            }
+            if(!found?) { result.push!(key); missed.set!(name, error) }
+        }
+        session.names.each { n |
+            Try.cases(session.handlers.at(n).at(0)).each { f |
+                if(f.maximum_argument_size == 1) { look(Try.click_name(n, f), n) { c | Try.click_text(c, Try.click_type(f), known) } }
+            }
+        }
+        session.actions.each { n | look('do ' ++ n, n) { c | Try.fields(c, session.doers.at(n).at(1), known) } }
+        result
+    }
+}

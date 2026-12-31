@@ -26,7 +26,7 @@ Tester.new('Socket').do {
     file(client.in).close!
     .test('one direction is closed', say(client, conn, 'still here'), 'still here' ++ Newline)
     file(client.out).close!
-    .test('both are closed', file(conn.in).readUntil(0c\n), '')
+    .test('both are closed', file(conn.in).readUntil(0c\n), Nil)
 
     .test('address', here.toString, '127.0.0.1')
     .test('not an address', error { IpAddress.new('zork') }, 'zork is not an IP address')

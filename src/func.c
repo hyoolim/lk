@@ -1006,7 +1006,7 @@ static madi_instr_t *read_sig(madi_obj_t *self, madi_instr_t *argdef, madi_sig_t
     bool is_self = argdef->type == MADI_INSTR_TYPE_SELF_MSG;
 
     if (!is_self && (argdef->type != MADI_INSTR_TYPE_SCOPE_MSG || MADI_HAS_OPTION(argdef->opts, MADI_INSTR_IS_GET)))
-        madi_vm_raise_cstr(MADI_VM, "An argument needs a name");
+        madi_vm_raise_cstr(MADI_VM, "An argument needs a name. A case for one value looks like { x : 1 | ... }");
 
     madi_str_t *name = MADI_STR(argdef->v);
     madi_obj_t *type = MADI_VM->t_obj;

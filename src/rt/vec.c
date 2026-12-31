@@ -577,9 +577,17 @@ vec_t *vec_str_alloc_from_file(FILE *stream) {
     UNTIL(false);
 }
 
+// Whether nothing is left. Someone who types only waits once, since the character stays for whoever reads next
+bool vec_is_stream_at_end(FILE *stream) {
+    int ch = feof(stream) ? EOF : fgetc(stream);
+
+    return ch == EOF || ungetc(ch, stream) == EOF;
+}
+
 vec_t *vec_str_alloc_from_file_until_char(FILE *stream, uint32_t pattern) {
-    if (feof(stream))
+    if (vec_is_stream_at_end(stream))
         return NULL;
+
     UNTIL((uint32_t)ch == pattern);
 }
 
@@ -590,8 +598,9 @@ vec_t *vec_str_alloc_from_file_with_length(FILE *stream, size_t length) {
 }
 
 vec_t *vec_str_alloc_from_file_until_charset(FILE *stream, const charset_t *pattern) {
-    if (feof(stream))
+    if (vec_is_stream_at_end(stream))
         return NULL;
+
     UNTIL(charset_has(pattern, ch));
 }
 

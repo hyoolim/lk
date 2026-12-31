@@ -62,21 +62,29 @@ def recording_text(case, with_output=True, is_old=False):
 DRIVER = '''
 plain := { host | host.none }
 drawing := { host | host.after { host.print('# ' ++ host.get('x1').toString ++ Newline) }; host.none }
+number_from := VirtualMachine._retrieve('number from')
 count_from_1 := { | f := VirtualMachine._retrieve('number from'); f(0); Nil }
 code_of := { v |
     v.is?(List) ? { '[' ++ v.map { i | code_of(i) }.join(', ') ++ ']' } ! { v.toCode }
 }
 
 # Does the steps like madi record, and gives the same text
-live := { text, language |
+live := { text, language | live(text, language, False) }
+
+# With undoes?, every step is done, put back and done again, unless something in the session waits for later
+moment := VirtualMachine._retrieve('new moment')
+keep := VirtualMachine._retrieve('keep')
+put_back := VirtualMachine._retrieve('put back')
+live += { text, language, undoes? |
+    first_moment := moment()
     r := Replay.parse(text)
     printed := []
     out := { t | printed.push!(t); Nil }
     session := Nil
     result := [Replay.header(r.program, r.code, r.seed, r.access, r.loose)]
+    count := 0
     make_web := { |
         access := r.access
-        count := 0
         send := { request | count += 1; asks.push!(Replay.request(count, request)); count }
         SCOPE
     }
@@ -89,7 +97,11 @@ live := { text, language |
             asks.clear!
             s.asks.clear!
             result.push!(Replay.step_text(s))
-            error := Replay.attempt { |
+            requests := count
+            number := number_from(0)
+            number_from(number)
+            kept := undoes? && !session.nil? && (s.kind != 'code') ? { keep(session, first_moment) } ! Nil
+            do_step := { | Replay.attempt { |
                 s.kind == 'start' ? { session = Replay.start(r.seed, s.time, r.code, _retrieve('out'), language, r.access.nil? ? Nil ! { make_web() }, Nil, r.loose) } ! {
                     s.refused.nil?.not? ? { session.skip(s) } ! { s.kind == 'click' ? { session.click(s.name, s.time) } ! {
                         s.kind == 'code' ? {
@@ -99,6 +111,16 @@ live := { text, language |
                         } ! { session.step(s) }
                     } }
                 }
+            } }
+            error := do_step()
+            if(!kept.nil?) {
+                put_back(kept)
+                printed.clear!
+                asks.clear!
+                s.asks.clear!
+                count = requests
+                number_from(number)
+                error = do_step()
             }
             result.push!(asks.join ++ Replay.output(printed.join, error))
             error.nil? ? Nil ! { stopped = True }
@@ -168,6 +190,7 @@ def driver_of(cases):
         plain = recording_text(case, False, case.is_old)
         language = f"_retrieve('{'drawing' if case.draws else 'plain'}')"
         text += f"part{i} := {{ |\nrecording := {quote(plain)}\ntold := live(recording, {language})\nwriteLine('=== live')\nwrite(told)\n"
+        text += f"writeLine('=== undone')\nwrite(live(recording, {language}, True))\n"
         text += "writeLine('=== again')\nwriteLine(again(told, " + language + "))\npast := Replay.past(recording, " + language + ")\n"
         text += f"writeLine('=== 0')\nshow(past, {names_text(case.names)})\n"
 
@@ -257,7 +280,7 @@ def expected(case):
     if case.is_old:
         live = live.replace(f'\nseed {case.seed}\n', f'\nseed {case.seed}\nloose names\n', 1)
 
-    result = {'live': live, 'again': 'the same\n', '0': case.first, 'last': case.first}
+    result = {'live': live, 'undone': live, 'again': 'the same\n', '0': case.first, 'last': case.first}
     if case.is_old and not case.error:
         result['old'] = 'the same\n'
     if case.other:
@@ -325,6 +348,7 @@ def check(madi, lib, seeds, folder):
 
 WHAT = {
     'live': 'doing it live',
+    'undone': 'doing every step, putting it back and doing it again',
     'again': 'replaying it',
     'old': 'replaying it as a gibo 1',
     'other': 'replaying it with the code at the end',

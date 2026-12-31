@@ -1,0 +1,249 @@
+# Reads html_rules.madi, which says what elements there are and what goes where
+needs(Mirror)
+
+# Attributes that every element has
+globals := 'accesskey autocapitalize autocorrect autofocus class contenteditable customelementregistry dir draggable enterkeyhint headingoffset headingreset hidden id inert inputmode is itemid itemprop itemref itemscope itemtype lang nonce popover role slot spellcheck style tabindex title translate writingsuggestions onauxclick onbeforeinput onbeforematch onbeforetoggle onblur oncancel oncanplay oncanplaythrough onchange onclick onclose oncommand oncontextlost oncontextmenu oncontextrestored oncopy oncuechange oncut ondblclick ondrag ondragend ondragenter ondragleave ondragover ondragstart ondrop ondurationchange onemptied onended onerror onfocus onformdata oninput oninvalid onkeydown onkeypress onkeyup onload onloadeddata onloadedmetadata onloadstart onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onpaste onpause onplay onplaying onprogress onratechange onreset onresize onscroll onscrollend onsecuritypolicyviolation onseeked onseeking onselect onslotchange onstalled onsubmit onsuspend ontimeupdate ontoggle onvolumechange onwaiting onwheel aria-activedescendant aria-atomic aria-autocomplete aria-braillelabel aria-brailleroledescription aria-busy aria-checked aria-colcount aria-colindex aria-colindextext aria-colspan aria-controls aria-current aria-describedby aria-description aria-details aria-disabled aria-errormessage aria-expanded aria-flowto aria-haspopup aria-hidden aria-invalid aria-keyshortcuts aria-label aria-labelledby aria-level aria-live aria-modal aria-multiline aria-multiselectable aria-orientation aria-owns aria-placeholder aria-posinset aria-pressed aria-readonly aria-relevant aria-required aria-roledescription aria-rowcount aria-rowindex aria-rowindextext aria-rowspan aria-selected aria-setsize aria-sort aria-valuemax aria-valuemin aria-valuenow aria-valuetext'
+
+# What a form can be filled in with, and what a page in a page can do
+autofill := 'on off shipping billing home work mobile fax pager webauthn name honorific-prefix given-name additional-name family-name honorific-suffix nickname username new-password current-password one-time-code organization-title organization street-address address-line1 address-line2 address-line3 address-level1 address-level2 address-level3 address-level4 country country-name postal-code cc-name cc-given-name cc-additional-name cc-family-name cc-number cc-exp cc-exp-month cc-exp-year cc-csc cc-type transaction-currency transaction-amount language bday bday-day bday-month bday-year sex url photo tel tel-country-code tel-national tel-area-code tel-local tel-local-prefix tel-local-suffix tel-extension email impp'
+permissions := 'allow-downloads allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-top-navigation allow-top-navigation-by-user-activation allow-top-navigation-to-custom-protocols'
+
+# Links that can be in the body
+body_links := 'dns-prefetch modulepreload pingback preconnect prefetch preload stylesheet'
+
+# Names with a hyphen that were taken before there were custom elements
+taken := 'annotation-xml color-profile font-face font-face-src font-face-uri font-face-format font-face-name missing-glyph'
+body_links = set_of(words_in(body_links))
+taken = set_of(words_in(taken))
+autofill = set_of(words_in(autofill))
+permissions = set_of(words_in(permissions))
+globals = words_in(globals)
+
+# What the content of an element means, which many elements share
+contents := Map.new
+
+content_of := { text |
+    if(contents.at(text).nil?) { contents.set!(text, set_of(words_in(text))) }
+    contents.at(text)
+}
+
+Element := Object.with {
+    .init! := {
+        .tag
+        .categories
+        .content
+        .without
+        .own_names
+        ---
+        .names := [.tag] ++ .categories
+        .name_set := set_of(.names)
+        .attributes := Map.new
+        .order := Nil
+        .void? := False
+        .conditions := []
+        .custom? := False
+        .open? := False
+    }
+}
+all_elements := Map.new
+in_order := []
+kind_of := Map.new
+types_of := Map.new
+global_kinds := Map.new
+
+# The words for the rules. Every name that isn't one of these is a
+# Name, and it depends on the rule whether it's an element, a category,
+# an attribute or a kind of value.
+categories := set_of(words_in('flow phrasing metadata heading sectioning media void'))
+contents_known := set_of(words_in('flow phrasing metadata heading sectioning media interactive tabindex text transparent any'))
+kinds_known := set_of(words_in('text flag url address count size integer number id reference ids words links names types keys pings blocks filled control frame target command srcset permissions autofill mime script'))
+global_names := set_of(globals)
+
+Name := Object.with {
+    .init! := { .names | }
+    .needs := { others... | add_condition(.names, False, others); Nil }
+    .not_with := { others... | add_condition(.names, True, others); Nil }
+    .toString := { | .names.join(' ') }
+}
+rule_names := ['is', 'takes', 'directly', 'never', 'maybe', 'in_order', 'has', 'with_type', 'needs', 'are', 'all']
+current := Nil
+checking? := False
+in_element := { what | current.nil? ? { fail(what ++ ' only means something in an element') } ! { current } }
+
+text_of_name := { value |
+    value.is?(Name) ? { value.names.at(0) } ! { fail('This has to be a name, not ' ++ (value.nil? ? 'Nil' ! { value.toCode })) }
+}
+
+check_known := { name, known, what |
+    if(!has(known, name)) { fail('There is no ' ++ what ++ ' ' ++ name ++ or_similar(name, known.keys)) }
+}
+
+check_own := { name |
+    if(!(has(current.attributes, name) || has(global_names, name))) {
+        fail(current.tag ++ ' has no attribute ' ++ name ++ or_similar(name, current.attributes.keys))
+    }
+}
+
+# Names of elements can come before the elements, so those are only
+# checked once everything is known
+read_content := { values |
+    values.map { v |
+        name := text_of_name(v)
+        if(checking? && !has(contents_known, name)) { check_known(name.replace('^', ''), all_elements, 'element or category') }
+        uses.set!(name, True)
+        name
+    }
+}
+uses := Map.new
+kinds_set := Map.new
+
+add_condition := { names, ban?, others |
+    hint := ''
+    if(others.last.is?(String)) { hint = '. ' ++ others.last; others = others.limit(others.size - 1) }
+    others = others.map { o | text_of_name(o) }
+    if(current.tag != 'every') { names.each { n | check_own(n) }; others.each { o | check_own(o) } }
+    current.conditions.push!(Condition.new(names, ban?, others, hint))
+}
+
+read_kind := { kind |
+    if(kind.is?(List)) { return(kind.join(',')) }
+    name := text_of_name(kind)
+    check_known(name, kinds_known, 'kind of value')
+    name
+}
+
+add_element := { tag, block |
+    element := all_elements.at(tag)
+    if(element.nil?) {
+        element = Element.new(tag, [], '', [], [])
+        if(tag != 'every') { all_elements.set!(tag, element); in_order.push!(element) }
+    }
+    if(tag == 'every') { conditions_of_every = element.conditions }
+    current = element
+    run(block)
+    current = Nil
+}
+conditions_of_every := []
+run := { block | block() }
+
+make_rules := { |
+
+    # Without these, they would be something else in here
+    action := Name.new(['action'])
+    as := Name.new(['as'])
+    autofill := Name.new(['autofill'])
+    loop := Name.new(['loop'])
+    permissions := Name.new(['permissions'])
+    type := Name.new(['type'])
+    is := { values... |
+        in_element('is')
+        values.each { v |
+            name := text_of_name(v)
+            check_known(name, categories, 'category')
+            if(name == 'void') { current.void? = True } else { current.categories.push!(name); current.names.push!(name); current.name_set.set!(name, True) }
+        }
+    }
+    takes := { values... | in_element('takes').content = read_content(values.flatten).join(' ') }
+    directly := { values... | values.map { v | Name.new(['^' ++ text_of_name(v)]) } }
+    never := { values... | in_element('never').without = read_content(values) }
+    maybe := { value | [value, True] }
+    in_order := { values... |
+        in_element('in_order').order = values.map { v |
+            v.is?(List) ? {
+                v.last == True ? { [step_set([v.at(0)]), True] } ! { [step_set(v), False] }
+            } ! { [step_set([v]), False] }
+        }
+    }
+    has := { values... |
+        in_element('has')
+        values.each { v |
+            if(v.is?(List)) { add_attribute(v.at(0), v.at(1)) } else { add_attribute(text_of_name(v), Nil) }
+        }
+    }
+    with_type := { types, values... |
+        in_element('with_type')
+        types = set_of(types)
+        values.each { v | add_attribute(text_of_name(v), Nil); types_of.set!(text_of_name(v), types) }
+    }
+    needs := { others... | in_element('needs'); add_condition([], False, others) }
+    are := { kind, values... |
+        kind = read_kind(kind)
+        values.each { v |
+            name := text_of_name(v)
+            if(checking?) { check_known(name, all_attributes, 'attribute') }
+            kind_of.set!(name, kind)
+        }
+    }
+    all := { values... |
+        if(values.last.is?(Function)) {
+            values.limit(values.size - 1).each { v | add_element(text_of_name(v), values.last) }
+        } else {
+            Name.new(values.map { v | text_of_name(v) })
+        }
+    }
+    _on_assign := { name, value | [name.replace('_', '-'), read_kind(value)] }
+
+    # The names of elements aren't in another file of this module, so there's
+    # no need to look for each of them
+    _late := { name | Nil }
+    _forward := { args... |
+        name := Mirror.of(SCOPE).caller.message
+        if(args.size == 0) { return(name_called(name)) }
+        if(!args.at(0).is?(Function)) { fail('There is no rule ' ++ name ++ or_similar(name, rule_names)) }
+        add_element(name, args.at(0))
+    }
+    SCOPE
+}
+all_attributes := Map.new
+made_names := Map.new
+
+name_called := { name |
+    if(made_names.at(name).nil?) { made_names.set!(name.clone, Name.new([name.replace('_', '-')])) }
+    made_names.at(name)
+}
+step_set := { values | set_of(values.map { v | text_of_name(v) == 'others' ? '*' ! { read_content([v]).at(0) } }) }
+
+add_attribute := { name, kind |
+    if(checking?.not? && has(current.attributes, name)) { fail(name ++ ' of ' ++ current.tag ++ ' is there twice') }
+    current.attributes.set!(name, kind ||| 'later')
+    current.own_names.push!(name)
+    all_attributes.set!(name, True)
+}
+
+HTML.extend {
+    .describe := { block |
+        globals.each { g | all_attributes.set!(g, True) }
+        run(Mirror.move_in(block, make_rules()))
+
+        # Something doesn't exist. Reading it again finds out where.
+        if(uses.keys.any? { n | has(contents_known, n).not? && (has(all_elements, n.replace('^', '')).not?) } || (kind_of.keys.any? { n | has(all_attributes, n).not? })) {
+            checking? = True
+            run(Mirror.move_in(block, make_rules()))
+        }
+        in_order.each { e | e.own_names.each { n |
+            if(e.attributes.at(n) == 'later') { e.attributes.set!(n, kind_of.at(n) ||| 'text') }
+        } }
+        globals.each { n | global_kinds.set!(n, kind_of.at(n) ||| 'text') }
+    }
+
+    # For a program that asks what's in html_rules.madi
+    .rules := { |
+        elements := Map.new
+        in_order.each { e |
+            rule := Map.new
+            rule.set!('is', e.categories.clone)
+            rule.set!('takes', words_in(e.content.replace('^', '')))
+            rule.set!('never', e.without.clone)
+            rule.set!('has', e.attributes.clone)
+            rule.set!('void', e.void?)
+            elements.set!(e.tag, rule)
+        }
+        rules := Map.new
+        rules.set!('elements', elements)
+        rules.set!('every', global_kinds.clone)
+        rules
+    }
+}
+
+rules_file := use('../html_rules')
+HTML.describe(rules_file@elements)

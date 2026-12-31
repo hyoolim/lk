@@ -1,0 +1,36 @@
+# Writes elements as text
+
+# Writing it down
+special := CharacterSet.new('&<>"')
+
+escape := { text |
+    if(text.find(special, 0).nil?) { return(text) }
+    text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
+}
+
+write_node := { node, out |
+    tag := node.tag
+    out.push!('<').push!(tag)
+    node.names.each { name |
+        value := node.get(name)
+        out.push!(' ').push!(name)
+        if(!value.is?(Boolean)) { out.push!('="').push!(escape(value)).push!('"') }
+    }
+    out.push!('>')
+    if(node.element.void?) { return(out) }
+
+    # Browsers skip a new line at the start of these
+    if((tag == 'pre' || tag == 'textarea') && node.has_text_first?) {
+        if(node.parts.at(0).startsWith(Newline)) { out.push!(Newline) }
+    }
+    write_parts(node, out)
+    out.push!('</').push!(tag).push!('>')
+}
+
+write_parts := { node, out |
+    raw? := node.tag == 'script' || (node.tag == 'style')
+    node.parts.each { part |
+        part.is?(String) ? { out.push!(raw? ? part ! { escape(part) }) } ! { write_node(part, out) }
+    }
+    out
+}

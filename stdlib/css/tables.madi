@@ -1,0 +1,290 @@
+# All rules for properties and values. They come from css_from_mdn.madi, and
+# this says what Madi leaves out or changes, and why
+
+# The names in a row are in front of the first = and share the rest
+each_row := { table, block |
+    (table % Newline).each { line |
+        at := line.find(' = ', 0)
+        if(!at.nil?) { block(words_in(line.at(0, at)), line.offset(at + 3)) }
+    }
+}
+
+by_name := { table |
+    map := Map.new
+    each_row(table) { names, rest | names.each { n | map.set!(n, rest) } }
+    map
+}
+
+# What MDN has. property_rules only has the ones with a word, but the
+# rules of those can mention the others.
+copied := use('../css_from_mdn')
+
+read_table := { table |
+    map := Map.new
+    (table % Newline).each { line |
+        at := line.find(' = ', 0)
+        if(!at.nil?) { map.set!(line.at(0, at).trim, line.offset(at + 3)) }
+    }
+    map
+}
+all_property_rules := read_table(copied.properties)
+type_rules := read_table(copied.types)
+longhands := read_table(copied.shorthands)
+
+# Properties and types without a word here. raw is there for whoever
+# needs one.
+left_out := Map.new
+leave_out := { names | words_in(names).each { n | left_out.set!(n, True) } }
+
+# They only do something in SVG, and drawings need few of them
+leave_out('alignment-baseline baseline-shift clip-rule color-interpolation color-interpolation-filters cx cy d')
+leave_out('dominant-baseline fill-rule flood-color flood-opacity lighting-color marker marker-end marker-mid')
+leave_out('marker-start mask-type paint-order path-length r rx ry shape-rendering stop-color stop-opacity')
+leave_out('stroke-dashoffset stroke-miterlimit vector-effect x y')
+
+# Few browsers have them so far
+leave_out('animation-trigger baseline-source border-shape caret caret-animation caret-shape column-height')
+leave_out('column-wrap corner-block-end-shape corner-block-start-shape corner-bottom-left-shape')
+leave_out('corner-bottom-right-shape corner-bottom-shape corner-end-end-shape corner-end-start-shape')
+leave_out('corner-inline-end-shape corner-inline-start-shape corner-left-shape corner-right-shape corner-shape')
+leave_out('corner-start-end-shape corner-start-start-shape corner-top-left-shape corner-top-right-shape')
+leave_out('corner-top-shape dynamic-range-limit flex-line-count frame-sizing hanging-punctuation')
+leave_out('initial-letter interactivity interest-delay interest-delay-end interest-delay-start line-clamp')
+leave_out('reading-flow reading-order scroll-axis-lock scroll-marker-group scroll-target-group text-autospace')
+leave_out('text-autospace-size text-decoration-inset text-decoration-skip-spaces text-fit timeline-trigger')
+leave_out('timeline-trigger-activation-range timeline-trigger-activation-range-end')
+leave_out('timeline-trigger-activation-range-start timeline-trigger-active-range')
+leave_out('timeline-trigger-active-range-end timeline-trigger-active-range-start timeline-trigger-name')
+leave_out('timeline-trigger-source trigger-scope view-timeline-inset view-transition-class')
+leave_out('view-transition-group view-transition-scope window-drag')
+
+# They're there, but hardly anyone needs them. Every word is one that a
+# variable around the style can't have, most of all all, page and zoom
+leave_out('all contain-intrinsic-block-size contain-intrinsic-height contain-intrinsic-inline-size')
+leave_out('contain-intrinsic-size contain-intrinsic-width font-language-override font-palette')
+leave_out('font-synthesis-small-caps font-synthesis-style font-synthesis-weight font-variant-alternates')
+leave_out('font-variant-east-asian font-variant-emoji font-variant-position forced-color-adjust')
+leave_out('hyphenate-limit-chars image-orientation mask-border mask-border-mode mask-border-outset')
+leave_out('mask-border-repeat mask-border-slice mask-border-source mask-border-width math-depth math-style')
+leave_out('offset offset-anchor offset-distance offset-path offset-position offset-rotate overflow-anchor')
+leave_out('overflow-block overflow-clip-margin overflow-inline page ruby-align ruby-overhang ruby-position')
+leave_out('text-combine-upright zoom')
+
+# It's another name for overflow-wrap
+leave_out('word-wrap')
+
+# Values that are rare, old or not in every browser
+leave_out('<anchor()> <anchor-size()> <calc-size()> <cross-fade()> <deprecated-system-color> <element()>')
+leave_out('<image()> <paint()> <shape()> <symbols()>')
+
+# Changes the rule of each property, or of a type such as <color>. If
+# that does nothing, then MDN has a new rule and this isn't needed.
+change := { names, how |
+    words_in(names).each { n |
+        table := n.startsWith('<') ? type_rules ! all_property_rules
+        name := n.startsWith('<') ? { n.at(1, n.size - 2) } ! n
+        rule := table.at(name)
+        if(rule.nil?) { raise('MDN has no rule for ' ++ n) }
+        changed := how(rule)
+        if(changed == rule) { raise('The rule for ' ++ n ++ ' is already ' ++ rule) }
+        table.set!(name, changed)
+    }
+}
+
+instead := { name, rule |
+    # It can be over many lines here, but not in CSS.rules
+    rule = (rule % Newline).map { line | line.trim } .join(' ').trim
+    change(name) { old | rule }
+}
+
+without := { names, words |
+    change(names) { rule |
+        words_in(words).each { w | rule = rule.replace(' | ' ++ w, '') }
+        rule
+    }
+}
+
+at_least := { least, names |
+    change(names) { rule |
+        ['number', 'integer', 'length', 'percentage', 'length-percentage', 'flex'].each { kind |
+            rule = rule.replace('<' ++ kind ++ '>', '<' ++ kind ++ ' [' ++ least.toString ++ ',∞]>')
+        }
+        rule
+    }
+}
+
+# A sum of a length and a percentage works for these too. MDN has them
+# as two choices, where each value is only one of them.
+change('line-height text-decoration-thickness text-underline-offset') { rule |
+    rule.replace('<length> | <percentage>', '<length-percentage>')
+}
+change('vertical-align') { rule | rule.replace('<percentage> | <length>', '<length-percentage>') }
+
+# MDN only says it in words that these can't be below 0, or below 1
+at_least(0, 'border-spacing column-gap row-gap flex-grow flex-shrink font-size-adjust line-height perspective')
+at_least(0, 'scroll-padding scroll-padding-block scroll-padding-block-end scroll-padding-block-start')
+at_least(0, 'scroll-padding-bottom scroll-padding-inline scroll-padding-inline-end scroll-padding-inline-start')
+at_least(0, 'scroll-padding-left scroll-padding-right scroll-padding-top shape-margin stroke-width')
+at_least(0, '<dasharray> <fixed-breadth> <inflexible-breadth> <line-width> <single-animation-iteration-count>')
+at_least(0, '<track-breadth> <track-size>')
+at_least(1, 'column-count')
+
+# Percentages are newer than the rules of MDN, and all browsers have them
+instead('letter-spacing', 'normal | <length-percentage>')
+instead('word-spacing', 'normal | <length-percentage>')
+
+# It doesn't have to be a whole number
+instead('tab-size', '<number [0,∞]> | <length [0,∞]>')
+
+# The rule of MDN also takes top 1px, which browsers don't
+instead('transform-origin', '
+    [ <length-percentage> | left | center | right | top | bottom ] |
+    [ [ <length-percentage> | left | center | right ] [ <length-percentage> | top | center | bottom ] |
+    [ left | center | right ] && [ top | center | bottom ] ] <length>?
+')
+
+# A circle can have one percentage and an ellipse two different words,
+# which <radial-size> of gradients can't
+instead('<circle()>', 'circle( [ <radial-extent> | <length-percentage [0,∞]> ]? [ at <position> ]? )')
+instead('<ellipse()>', 'ellipse( [ <radial-extent> | <length-percentage [0,∞]> ]{2}? [ at <position> ]? )')
+
+# There's no line 0, and auto and span aren't names for one
+instead('<grid-line>', '
+    auto | <grid-name> | [ [ <integer [1,∞]> | <integer [-∞,-1]> ] && <grid-name>? ] |
+    [ span && [ <integer [1,∞]> || <grid-name> ] ]
+')
+
+# What it gives depends on the page, so it's not worth reading closely
+instead('<attr()>', 'attr( <declaration-value> )')
+
+# Values that browsers don't have, whatever MDN says
+without('align-items justify-items', 'anchor-center')
+without('background-position-x', 'x-start x-end')
+without('background-position-y', 'y-start y-end')
+without('stroke-linejoin', 'miter-clip arcs')
+without('<display-outside>', 'run-in')
+without('<display-legacy>', 'inline-list-item')
+
+# It used to reset the gaps, and doesn't anymore
+longhands.set!('grid', 'grid-template-rows grid-template-columns grid-template-areas grid-auto-rows grid-auto-columns grid-auto-flow')
+property_rules := Map.new
+all_property_rules.keys.each { n | if(!has(left_out, n)) { property_rules.set!(n, all_property_rules.at(n)) } }
+
+# When a part of a style counts. The word for it has _ for a hyphen.
+states := '
+    active any-link checked default disabled empty enabled first-child first-of-type focus focus-visible focus-within fullscreen hover in-range indeterminate invalid last-child last-of-type link modal only-child only-of-type open optional out-of-range placeholder-shown popover-open read-only read-write required root target user-invalid user-valid valid visited = :
+    after backdrop before details-content file-selector-button first-letter first-line marker placeholder selection = ::
+'
+
+# The same, for the ones that need to know which
+counted := 'nth-child nth-last-child nth-of-type nth-last-of-type'
+
+# The same, for the screen or what someone asked for
+screens := '
+    dark = (prefers-color-scheme:dark)
+    light = (prefers-color-scheme:light)
+    reduced-motion = (prefers-reduced-motion:reduce)
+    more-contrast = (prefers-contrast:more)
+    printing = print
+    can-hover = (hover:hover)
+'
+
+units := '
+    length = px em rem ex ch lh rlh vw vh vmin vmax vi vb svw svh lvw lvh dvw dvh cqw cqh cqi cqb cqmin cqmax cm mm in pt pc q cap ic rex rch rcap ric svi svb svmin svmax lvi lvb lvmin lvmax dvi dvb dvmin dvmax
+    angle = deg rad grad turn
+    time = s ms
+    resolution = dpi dpcm dppx x
+    flex = fr
+'
+
+# Functions that are words too, and what they give
+functions := '
+    Color = rgb rgba hsl hsla hwb lab lch oklab oklch color-mix light-dark
+    Value = minmax repeat fit-content url image-set linear-gradient radial-gradient conic-gradient repeating-linear-gradient repeating-radial-gradient repeating-conic-gradient cubic-bezier steps linear blur brightness contrast drop-shadow grayscale hue-rotate invert saturate sepia translate translateX translateY scale scaleX scaleY rotate skew skewX skewY matrix perspective inset circle ellipse polygon path counter counters env
+    Math = calc min max clamp
+'
+
+# Values that every property can have
+everywhere := 'inherit initial unset revert revert-layer'
+
+# How to say what a value can be, instead of going through all of it
+descriptions := '
+    color = a color
+    length = a length such as 12.px
+    percentage = a percentage such as 50.percent
+    length-percentage = a length such as 12.px or a percentage
+    angle = an angle such as 45.deg
+    angle-percentage = an angle such as 45.deg or a percentage
+    time = a time such as 200.ms
+    resolution = a resolution such as 2.dppx
+    flex = a share such as 1.fr
+    number = a number
+    integer = a whole number
+    zero = 0
+    string = text in quotes of its own
+    url = an address in url()
+    image = an image such as url() or linear_gradient()
+    gradient = a gradient
+    custom-ident = a name
+    grid-name = the name of a line
+    dashed-ident = a name that starts with --
+    easing-function = an easing such as ease-out
+    filter-function = a filter such as blur()
+    transform-function = a transform such as rotate()
+    basic-shape = a shape such as circle()
+    x = a number
+    y = a number
+'
+
+# For a program that reads the rules without running anything
+rules := Map.new
+rules.set!('left_out', left_out.keys.join(' '))
+
+# Some rules mention a property that has no word, such as
+# <'column-height'>. Its rule goes there instead.
+spelled_out := { rule |
+    at := rule.find("<'", 0)
+    if(at.nil?) { return(rule) }
+    end := rule.find("'>", at)
+    name := rule.at(at + 2, end - at - 2)
+    rest := spelled_out(rule.offset(end + 2))
+    inner := has(left_out, name) ? { '[ ' ++ spelled_out(all_property_rules.at(name)) ++ ' ]' } ! { "<'" ++ name ++ "'>" }
+    rule.at(0, at) ++ inner ++ rest
+}
+write_table := { map | map.keys.map { name | name ++ ' = ' ++ spelled_out(map.at(name)) } .join(Newline) }
+rules.set!('states', states)
+rules.set!('counted', counted)
+rules.set!('screens', screens)
+rules.set!('units', units)
+rules.set!('functions', functions)
+rules.set!('everywhere', everywhere)
+rules.set!('descriptions', descriptions)
+
+CSS.extend {
+    .rules := { |
+        copy := Map.new
+        copy.set!('properties', write_table(property_rules))
+        copy.set!('types', write_table(type_rules))
+        copy.set!('shorthands', write_table(longhands))
+        rules.keys.each { name | copy.set!(name, rules.at(name).clone) }
+        copy
+    }
+}
+
+state_marks := by_name(states)
+screen_rules := by_name(screens)
+descriptions = by_name(descriptions)
+everywhere = set_of(words_in(everywhere))
+kind_of_unit := Map.new
+each_row(units) { kinds, names | words_in(names).each { n | kind_of_unit.set!(n, kinds.at(0)) } }
+kind_of_function := Map.new
+each_row(functions) { kinds, names | words_in(names).each { n | kind_of_function.set!(n, kinds.at(0)) } }
+
+# The name for a word, remembered since this is needed all the time
+hyphenated := Map.new
+
+hyphenate := { word |
+    if(hyphenated.at(word).nil?) { hyphenated.set!(word.clone, word.replace('_', '-')) }
+    hyphenated.at(word)
+}
+word_for := { name | name.replace('-', '_') }

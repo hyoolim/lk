@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model steps replay tries fuzz gc speed compare standard validators copy-css format install stdlib clean
+.PHONY: all build test model steps replay tries fuzz gc speed compare standard validators copy-css format editors install stdlib clean
 
 all: build
 
@@ -16,7 +16,7 @@ test:
 model:
 	python3 tests/model/model.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),400)
 
-# Runs random programs with compact steps, without them, and changing halfway, which also runs in the tests
+# Runs random programs with compact steps, without them, changing halfway, and watched, which also runs in the tests
 steps:
 	python3 tests/steps/steps.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),400)
 
@@ -64,6 +64,13 @@ validators:
 format:
 	git ls-files -co --exclude-standard '*.madi' | grep -v css_from_mdn.madi | \
 		xargs -P $(JOBS) -n 12 build/$(PRESET)/madi -l stdlib format $(if $(CHECK),--check)
+
+# Builds the extension for VS Code, and compares its colors with how Madi reads all code here. Needs Node
+editors:
+	cd editors/vscode && npm ci --silent
+	cd editors/vscode && npm run --silent make
+	cd editors/vscode && node test/colors.mjs $(CURDIR)/build/$(PRESET)/madi $(CURDIR)/stdlib
+	cd editors/vscode && npm run --silent package
 
 stdlib:
 	cmake --build --preset $(PRESET) -t stdlib

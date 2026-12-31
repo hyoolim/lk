@@ -43,8 +43,8 @@ struct ScreenView: View {
                 if case .success(let file) = result { madi.open(file) }
             }
         }
-        // Pulling the sheet down is the same as its cancel button
-        .sheet(isPresented: Binding(get: { sheet != nil }, set: { if !$0 { madi.press(sheet?.close) } })) {
+        // Pulling the sheet down is the same as its cancel button. iOS also says that it's gone when the program closed it
+        .sheet(isPresented: Binding(get: { sheet != nil }, set: { if !$0 { madi.press(madi.screen?.all("sheet").first?.close) } })) {
             if let sheet = madi.sheet {
                 SheetView(sheet: sheet)
             }
@@ -148,7 +148,7 @@ struct ItemView: View {
 
                 Text(item.label ?? "")
                     .strikethrough(item.done == true)
-                    .foregroundStyle(item.done == true ? .secondary : .primary)
+                    .foregroundStyle(item.done == true ? Color.secondary : Color.primary)
                 Spacer()
                 Text(item.note ?? "").foregroundStyle(.secondary)
             }

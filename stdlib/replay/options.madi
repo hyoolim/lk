@@ -1,0 +1,86 @@
+# What comes after madi record and madi replay
+needs(Environment, Web)
+Replay.extend {
+    # Reads the options of madi record. The values of secrets come from
+    # files or the environment, so they don't end up in the history of a
+    # shell.
+    .read_options := { args |
+        sites := []
+        names := []
+        files := []
+        paths := []
+        rules := 'refuse'
+        has_rules? := False
+        i := 0
+        while(i < args.size) {
+            option? := ['--web', '--secret', '--secrets', '--rules'].has?(args.at(i))
+            if(option? && (i + 1 >= args.size)) { Replay.stop(args.at(i) ++ ' needs something after it') }
+            if(args.at(i) == '--rules') {
+                rules = args.at(i + 1)
+                has_rules? = True
+                if(!['refuse', 'mark', 'stop'].has?(rules)) { Replay.stop('--rules needs refuse, mark or stop') }
+                i += 2
+            } else if(option?) {
+                (args.at(i) == '--web' ? sites ! { args.at(i) == '--secret' ? names ! files }).push!(args.at(i + 1))
+                i += 2
+            } else {
+                paths.push!(args.at(i))
+                i += 1
+            }
+        }
+        access := Nil
+        error := Replay.attempt { |
+            to_site := { text | Web.site(text.find('://', 0).nil? ? { 'https://' ++ text } ! text) }
+            sites = sites.map { s | to_site(s) }
+            if(sites.size == 0 && (names.size > 0)) { raise('--secret needs a --web to go to') }
+            values := Replay.read_secrets(files)
+            secrets := names.map { n |
+                parts := n % '@'
+                name := parts.at(0)
+                if(parts.size == 1 && (sites.size > 1)) {
+                    raise('Say which site ' ++ name ++ ' is for, such as --secret ' ++ name ++ '@example.com')
+                }
+                site := parts.size == 1 ? { sites.at(0) } ! { to_site(parts.at(1)) }
+                if(!sites.has?(site)) { raise(name ++ ' is for ' ++ site ++ ', which has no --web') }
+                if(!(name.size > 0 && (Web.only?(name, 'A-Za-z0-9_')))) {
+                    raise("Cannot use '" ++ name ++ "' as the name of a secret")
+                }
+                value := values.at(name) ||| Environment.at(name)
+                if(value.nil?) {
+                    raise('There is no value for ' ++ name ++ '. Set it in the environment, or in a file for --secrets')
+                }
+
+                # Hiding a short one would also take out much else
+                if(value.size < 6) { raise(name ++ ' is too short to hide it well. It needs at least 6 characters') }
+                Web.secret(name, site, value.clone)
+            }
+            if(sites.size != 0) { access = Web.access(sites, secrets) }
+        }
+        if(!error.nil?) { Replay.stop(error) }
+        SCOPE
+    }
+
+    # Reads lines such as SHOP_KEY=value. Later files win, so one can
+    # change a few values of another. A file can have more than what the
+    # program gets, since --secret says which ones those are.
+    .read_secrets := { paths |
+        values := Map.new
+        paths.each { path |
+            number := 0
+            (Replay.read_file(path).replace('\r', '') % Newline).each { line |
+                number += 1
+                line = line.trim
+                if(!(line.size == 0 || (line.startsWith('#')))) {
+                    if(line.find('=', 0).nil?) {
+                        raise('Line ' ++ number.toString ++ ' of ' ++ path ++ ' is not like NAME=value')
+                    }
+                    parts := Replay.split(line)
+                    value := parts.at(1).trim
+                    quoted? := value.size > 1 && (['"', "'"].any? { q | value.startsWith(q) && (value.endsWith(q)) })
+                    values.set!(parts.at(0).trim, quoted? ? { value.at(1, value.size - 2) } ! { value })
+                }
+            }
+        }
+        values
+    }
+}

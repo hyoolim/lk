@@ -1,7 +1,7 @@
 # Replays a recording for the playground. The page starts Madi with this
 # after everything you do, and puts what it prints on the screen.
 #
-# Play.run([languages, recording.gibo, change.txt, result.gibo, code.madi, what.txt, edited or '', want.txt])
+# Play.run([languages, recording.gibo, change.txt, result.gibo, code.madi, what.txt, edited or '', want.txt, example.gibo])
 #
 # languages is the folder with the words of each kind of program. The
 # recording is what happened, with the code from then. What's different
@@ -18,7 +18,9 @@
 #               notes           also what's different in words
 #
 # A change is lines such as "click 12.5 Add latte". Afterwards result.gibo,
-# code.madi and what.txt are as they should be the next time.
+# code.madi and what.txt are as they should be the next time. The change
+# "renew" is for something that was saved a while ago. If it's an example
+# whose code nobody changed, it gets the code of example.gibo.
 #
 # It prints these lines, with tabs in between:
 #
@@ -36,11 +38,19 @@
 #                                          there, whichever pages were asked for
 #   pending  rule                           what eventually still waits for
 #   note     text                           what's different between the two
+#   times    still  0 1.7                   when the timeline shows each step,
+#                                          or moving if the pictures move
+#   part     log                            a drawing of something around the
+#                                          program, see around.madi
+#   said     before  after                  what to say about it all, with how
+#                                          long it took in between
 #   done     same                           or changed, differs, or later if that
 #                                          isn't known yet
 #   stopped  why                            instead of done
 needs(CSS, File, HTML, Language, Mirror, OneOf, Past, Replay, Scope, VirtualMachine)
 Drawing := use('draw').Drawing
+Around := use('around')@Around
+Earlier := use('earlier').Earlier
 
 # What stays between two runs, so only what's new has to be done. The page
 # gives everything each time, so it's fine if there's nothing here
@@ -79,7 +89,7 @@ make_kept := { languages |
         # Drawing a page also says what can be clicked on it
         needed? := { i | can_skip?.not? || (i + 1 < steps.size ? { steps.at(i + 1).kind == 'click' } ! False) || (wanted?(i)) }
         { host |
-            session := Mirror.of(host).parent.scope
+            session := Mirror.of(host).parent.scope.session
             variables := { |
                 show_data := VirtualMachine._retrieve('show data')
                 Mirror.of(session.program).names.map { n | show_data(host.get(n)) ||| '' }
@@ -213,6 +223,8 @@ make_kept := { languages |
             trace.done.carried.each { c | list.set!(c.at(0), c.at(1)) }
             list
         }
+        # Only a language that has to draw everything has pictures that move
+        moves? := { | !can_skip? && known.values.any? { lines | moving_lines?(lines) } }
         prints := Nil
         printed := { |
             if(prints.nil?) {
@@ -253,6 +265,7 @@ make_kept := { languages |
         }
         SCOPE
     }
+    moving_lines? := { lines | lines.any? { l | l.has?("\tframes\t") } }
     equal? := { a, b | a.size == b.size ? { a == b } ! False }
 
     # The runs from last time
@@ -272,6 +285,15 @@ make_kept := { languages |
     # it doesn't have to be read again. The steps get what they printed
     held := Nil
     hold := { text, recording | held = [text, recording]; Nil }
+
+    # Whether the pictures of a program move. While it stops there may be none
+    # to look at, so it's what they did before
+    moving := Map.new
+    remember_moves := { name, was, now |
+        found? := [was, now].any? { run | run.moves? }
+        if(found? || (was.problem.nil? && now.problem.nil?)) { moving.set!(name, found?) }
+        Nil
+    }
 
     # The steps of a recording as text, which stay the same while the page
     # only asks for more of it
@@ -354,11 +376,9 @@ play := { kept, args |
     # that was there in the end
     code_of := { | last := steps.keep { s | s.kind == 'code' } .last; last.nil? ? { recording.code } ! { Replay.whole_lines(last.block) } }
     code := code_of()
+    edited_text := edited? ? { Replay.whole_lines(Replay.read_file(args.at(4))) } ! ''
     if(edited?) {
-        code = Replay.whole_lines(Replay.read_file(args.at(4)))
-
-        # The page only sends newer code with this
-        if(!change_text.startsWith('renew')) { code = Replay.renew_code(code, old_text) }
+        code = Replay.renew_code(edited_text, old_text)
     }
     from := 0
     skipped := []
@@ -546,20 +566,40 @@ play := { kept, args |
     change += { kind : 'accept', rest | keep_changes() }
     change += { kind : 'back', rest | code = code_of(); skipped = []; from = 0 }
 
-    # The page has newer code for an example that nobody changed
+    # There may be newer code for an example that nobody changed. If that
+    # doesn't work with what someone did, it stays as it was
     change += { kind : 'renew', rest |
-        before := [steps, recording.code]
-        failed := { | steps = before.at(0); recording.steps = steps; recording.code = before.at(1); code = code_of() }
-        problem := Replay.attempt {
-            keep_changes()
-            seen := watch(False)
-            seen.need([0], False)
-            problem := seen.problem
+        example := Replay.parse(Replay.read_file(args.at(8)))
+        first_code := Earlier.code_of(old_text)
+        old_code := edited? ? edited_text ! first_code
+        newest? := old_text.startsWith('gibo 11' ++ Newline)
+
+        # Earlier pages have saved the newer code next to an old recording
+        newer? := old_code.trim == example.code.trim
+        unchanged? := Earlier.example?(newer? ? first_code ! old_code)
+        if(Earlier.list?(old_code, steps)) {
+            recording = example
+            steps = example.steps
+            code = example.code
+            skipped = []
+            from = 0
+        } else if(unchanged? && !(newest? && first_code.trim == example.code.trim)) {
+            before := [steps, recording.code]
+            code = example.code
+            problem := Replay.attempt {
+                keep_changes()
+                seen := watch(False)
+                seen.need([0], False)
+                problem := seen.problem
+                if(!problem.nil?) { raise(problem) }
+            }
             if(!problem.nil?) {
-                raise(problem)
+                steps = before.at(0)
+                recording.steps = steps
+                recording.code = before.at(1)
+                code = code_of()
             }
         }
-        if(!problem.nil?) { failed() }
     }
     wrong := Replay.attempt {
         (change_text % Newline).each { line |
@@ -638,12 +678,13 @@ play := { kept, args |
     writeLine("program\t", name)
     carried := now.carried()
     did := []
+    did_step := { kind, time, name, how, text | SCOPE }
     steps.each { i, s |
         how := skipped.has?(i) ? 'out' ! { now.missed().has?(i) ? 'missed' ! '' }
         known := i < carried.size && (s.kind != 'end') ? { carried.at(i) } ! s
-        did.push!("did\t{s.kind}\t{s.time}\t{called(known)}\t{how}\t{known.name}")
+        did.push!(did_step(s.kind, s.time, called(known), how, known.name))
     }
-    writeLine(did.join(Newline))
+    writeLine(did.map { d | "did\t{d.kind}\t{d.time}\t{d.name}\t{d.how}\t{d.text}" } .join(Newline))
 
     # Marks the words that aren't in the other drawing. If both have the same
     # parts, only the ones at the same place count. Otherwise a word that's
@@ -678,7 +719,6 @@ play := { kept, args |
 
     # A change from now on is drawn once more after the last step
     page_at := { run, i | run.page(i < run.good ? i ! { run.good - 1 }) }
-    moving? := { lines | lines.any? { l | l.has?("\tframes\t") } }
     show := { which, run, other |
         writeLine("run\t", which)
         if(run.good != 0) {
@@ -695,7 +735,7 @@ play := { kept, args |
                     # Without another version it's about what the step itself changed.
                     # In a game that's what moves
                     shown := different? ? { mark(lines, theirs, 'different') } !
-                        { alone? && (i > 0) ? { moving?(lines) ? lines ! { mark(lines, run.page(i - 1), 'new') } } ! lines }
+                        { alone? && (i > 0) ? { kept.moving_lines?(lines) ? lines ! { mark(lines, run.page(i - 1), 'new') } } ! lines }
                     out ++= shown
                 }
             }
@@ -787,11 +827,10 @@ play := { kept, args |
     # Until all of it was drawn once, it can still turn out to be different
     kept.remember(was, now, made)
     all_known? := all_pages.all? { i | i >= was.good || (was.known?(i)) }
-    if(now.problem.nil?) {
-        writeLine("done\t", changed?() ? 'changed' ! { all_known? ? { made.at(1) ? 'same' ! 'differs' } ! 'later' })
-    } else {
-        stop(now.problem)
-    }
+    end := changed?() ? 'changed' ! { all_known? ? { made.at(1) ? 'same' ! 'differs' } ! 'later' }
+    kept.remember_moves(name, was, now)
+    Around(did, was, now, from, code_changed?(), kept.moving.at(name, False), end)
+    if(now.problem.nil?) { writeLine("done\t", end) } else { stop(now.problem) }
     Nil
 }
 Play := make_play()

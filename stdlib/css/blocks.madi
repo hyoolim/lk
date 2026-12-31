@@ -1,0 +1,57 @@
+# What a style has: properties, and parts such as hover
+
+# Part of a style. It's for everything that the mark selects, such as
+# :hover, or only counts for a wrap, such as @media.
+Block := Object.with {
+    .init! := { .mark, .wrap |
+        .names := []
+        .values := Map.new
+        .inner := []
+
+        # The word for something that isn't a real element, such as before
+        .element := Nil
+
+        # Only for properties, like the style attribute
+        .bare? := False
+    }
+    .copy := { |
+        other := Block.new(.mark, .wrap)
+        other.element = .element
+        .names.each { n | other.set!(n, .values.at(n)) }
+        .inner.each { b | other.inner.push!(b.copy) }
+        other
+    }
+    .set! := { name, text |
+        if(.names.has?(name)) { .names = .names.reject(name) }
+        .names.push!(name)
+        .values.set!(name, text)
+    }
+    .declarations := { | .names.map { n | n ++ ':' ++ .values.at(n) } .join(';') }
+    .write := { selectors, out |
+        if(.names.size > 0) {
+            selectors.each { i, s | if(i > 0) { out.push!(',') }; out.push!(s) }
+            out.push!('{').push!(.declarations).push!('}')
+        }
+        .inner.each { b |
+            if(b.wrap.nil?) {
+                b.write(selectors.map { s | b.mark.replace('&', s) }, out)
+            } else {
+                inside := b.write(selectors, [])
+                if(inside.size > 0) { out.push!(b.wrap).push!('{').push!(inside.join).push!('}') }
+            }
+        }
+        out
+    }
+}
+
+# Everything that a property sets, all the way down
+all_longhands := Map.new
+
+longhands_of := { name |
+    if(all_longhands.at(name).nil?) {
+        found := []
+        words_in(longhands.at(name) ||| '').each { n | found.push!(n); longhands_of(n).each { l | found.push!(l) } }
+        all_longhands.set!(name, found)
+    }
+    all_longhands.at(name)
+}

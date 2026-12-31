@@ -23,7 +23,7 @@ Tester.new('Unknown').do {
     .test('? on a record', attempt { Point { x = 1 } ? 1 ! 2 }, "What's before ? must be True or False, not a Point")
     .test('neither side runs', attempt { 5 ? { raise('then') } ! { raise('else') } }, "What's before ? must be True or False, not 5")
     # The error is where the mistake is
-    in_test := { frame | frame.file.endsWith('init.madi') ? { in_test(frame.caller) } ! { frame.line } }
+    in_test := { frame | Madi._in_library?(frame.file) ? { in_test(frame.caller) } ! { frame.line } }
     line := { block | rescue { e | in_test(Mirror.of(SCOPE).caller) }; block() }
     here := line { raise('x') }
     .test('line of a name', line {

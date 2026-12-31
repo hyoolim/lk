@@ -1,0 +1,68 @@
+# Writes the text of a recording. Every line starts with what it is, except
+# for the code, requests and replies, which are indented.
+needs(Web)
+Replay.extend {
+    # Text of a recording. Every line starts with what it is, except for
+    # the code, requests and replies, which are indented.
+    .header := { program, code, seed | .header(program, code, seed, Nil) }
+    .header += { program, code, seed, access | .header(program, code, seed, access, Nil) }
+
+    .header += {
+        program
+        code
+        seed
+        access
+        loose : String?
+        ---
+        'gibo 11' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
+            (if(access.nil?) {
+                ''
+            } else {
+                (access.sites.map { s | 'web ' ++ s ++ Newline } .join) ++
+                    (access.secrets.map { s | 'secret ' ++ s.name ++ ' ' ++ s.site ++ Newline } .join)
+            }) ++ 'code' ++ Newline ++ .prefix('    ', code)
+    }
+
+    # A request that the step above made, and a reply. The text below
+    # them has the headers, an empty line and the body. All of its lines
+    # are indented, so nothing in it can look like another step.
+    .request := { number, request |
+        'ask ' ++ number.toString ++ ' ' ++ Web.request_line(request) ++ Newline ++ .indent(Web.request_block(request))
+    }
+
+    .reply := { number, reply, time |
+        .title('reply', number.toString ++ ' ' ++ Web.reply_line(reply), time) ++ .indent(Web.reply_block(reply))
+    }
+    .code := { text, time | .title('code', '', time) ++ .prefix('    ', text) }
+    .indent := { text | text.size == 0 ? '' ! { Replay.indent_lines(text) } }
+    .indent_lines := { text | (text % Newline).map { l | '    ' ++ l ++ Newline } .join }
+
+    # Returns the line of a recording that a step starts with.
+    .title := { kind, name, time |
+        kind ++ ' ' ++ time.toString ++ (name.size == 0 ? '' ! { ' ' ++ name }) ++ Newline
+    }
+
+    # A last line that isn't finished has | instead of > in front.
+    .output := { text, error |
+        lines := text % Newline
+        rest := lines.pop!
+        lines.map { l | '> ' ++ l ++ Newline } .join ++ (rest.size == 0 ? '' ! { '| ' ++ rest ++ Newline }) ++
+            (error.nil? ? '' ! { .prefix('! ', error) })
+    }
+
+    .prefix := { prefix, text |
+        lines := text % Newline
+        if(lines.at(-1).size == 0) { lines.pop! }
+        lines.map { l | prefix ++ l ++ Newline } .join
+    }
+
+    # The text of a step in a recording, without what it printed
+    .step_text := { step |
+        .title(step.kind, step.name, step.time) ++ (['reply', 'code'].has?(step.kind) ? { .indent(step.block) } ! '') ++ .show_refused(step) ++ .show_asks(step)
+    }
+    .show_refused := { step | step.refused.nil? ? '' ! { 'refused ' ++ step.refused ++ Newline } }
+
+    .show_asks := { step |
+        step.asks.map { a | 'ask ' ++ a.number.toString ++ ' ' ++ a.line ++ Newline ++ Replay.indent(a.block) } .join
+    }
+}

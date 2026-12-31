@@ -1,6 +1,6 @@
 # What the elements of HTML are, what goes where, and which attributes
 # there are. It follows https://html.spec.whatwg.org as of 16 December
-# 2026. A few rules that depend on more than this are code in html.madi.
+# 2026. A few rules that depend on more than this are code in html/elements.madi.
 #
 #   ul { is(flow); takes(li, script, template) }
 #

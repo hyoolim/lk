@@ -15,9 +15,10 @@ These pages describe Madi as it works today. The results shown in the examples w
 | [Tests](language.md#tests) | `madi test`, which runs all tests in a folder |
 | [Trying at random](try.md) | `madi try`, which looks for clicks, replies and values that break a rule |
 | [Formatting](format.md) | `madi format`, which writes code in one style |
+| [Editors](editors.md) | VS Code and TextMate: colors, snippets, mistakes, formatting, and keys to run and replay |
 | [HTML](html.md) | Making pages that are checked against the HTML standard, and adding elements of your own |
 | [CSS](css.md) | Making styles where a misspelled property, value or class name is an error |
-| [Record and replay](record-and-replay.md) | `madi record`, `madi replay`, `madi compare` for a new version of a module, the recording format, and using both from Madi |
+| [Record and replay](record-and-replay.md) | `madi record`, `madi replay`, `madi compare` for a new version of a module, `madi show` for what each variable was, the recording format, and using both from Madi |
 | [Playground](playground.md) | The browser playground, the bee game and the expense tracker |
 | [Extending Madi](extending.md) | Extensions in C, and how the interpreter is laid out |
 | [Known limits](limits.md) | What's missing or surprising right now |

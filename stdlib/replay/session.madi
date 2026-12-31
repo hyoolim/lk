@@ -1,0 +1,461 @@
+# Runs a program, with everything that happens to it. This is what both
+# recording and replaying do.
+needs(CodeChange, Madi, Mirror, RandomNumberGenerator, Scope, VirtualMachine, Web)
+Replay.extend {
+    # Starts the program and returns a scope with what's needed to
+    # click. The program can only use Core and the words here.
+    #
+    # Time stands still during a click, and each click has its own
+    # random numbers. So a program that asks for more of either than it
+    # did before doesn't change what later clicks get.
+    .start := { seed, time, code, out | .start(seed, time, code, out, { host | host.none }) }
+
+    # A language adds words. It gets a scope with on, every, forget,
+    # stop, after and print, and returns a scope with the words to add.
+    .start += { seed, time, code, out, language | .start(seed, time, code, out, language, Nil) }
+
+    # With web the program can also use fetch, Request and secret. It's a
+    # scope with access, which says what the program may ask for, and
+    # send, which gets each request and returns a number for it. The
+    # reply comes later as a step, since time stands still until then.
+    .start += { seed, time, code, out, language, web | .start(seed, time, code, out, language, web, Nil) }
+
+    # What if some of it was different? See Past.changes
+    .start += {
+        seed
+        time
+        code
+        out
+        language
+        web
+        changes
+        ---
+        .start(seed, time, code, out, language, web, changes, Nil)
+    }
+
+    # Code from older recordings can be 'names', where a name with ? can have
+    # any value, 'types', where lists forget their type, or 'logic', where &&
+    # and || take any value. Each of them can also do what's after it. See
+    # loose in parse
+    .start += {
+        seed : Integer
+        time : Number
+        code : String
+        out : Function
+        language : Function
+        web : Scope?
+        changes : Scope?
+        loose : String?
+        ---
+        session := SCOPE
+        handlers := Map.new
+
+        # The same for actions, by the name of their type
+        doers := Map.new
+
+        # What the names in older recordings mean now, as [name, [block]]
+        rules := []
+        rules_of := Map.new
+        timers := []
+
+        # What always, never and eventually said, and which of those broke or
+        # happened by now. broken has every time that one broke
+        promises := []
+        standing := Map.new
+        broken := []
+        values := Map.new
+        clicks := 0
+        ticks := 0
+        finish := [{ | Nil }]
+        restart := [{ | Nil }]
+        program := Nil
+
+        # What the code did when it started. While other code takes its
+        # place, former is the program that was there
+        start_time := time
+        first_code := code
+        starts := Nil
+        kept := []
+        former := Nil
+        asked_before := Nil
+        print_out := { text | if(former.nil?) { out(text) }; Nil }
+
+        # Blocks for requests that have no reply yet, and replies that
+        # came before the request, which happens when changed code asks
+        # later than it did in the recording
+        asked := Map.new
+        early := Map.new
+        here := []
+        finishing? := False
+
+        # The steps up to now, for past. The one that's running isn't in
+        # it, but keeps the requests that are made
+        history := []
+        doing := Replay.step('start', '', time)
+        ticking? := False
+        origin := []
+        generator := RandomNumberGenerator.new
+        generator.init!(seed)
+
+        # Something to wait for, which is there once finish! gives it a value
+        new_later := VirtualMachine._retrieve('new later')
+
+        send := { request, action |
+
+            # Drawing happens at other times in a replay
+            if(finishing?) {
+                raise('Use fetch at the start, or in an on or every, and not while drawing or in a rule')
+            }
+            request = Web.with_text(request)
+            web.access.check(request)
+            request = Web.copy(request)
+            before := asked_before.nil? ? Nil ! { CodeChange.take_ask(asked_before, request) }
+            if(before.nil?) {
+                ask(request, action)
+            } else {
+                starts.asks.push!(before)
+                key := before.number.toString
+                if(!asked.at(key).nil?) { asked.set!(key, [action, request]) }
+            }
+            Nil
+        }
+
+        ask := { request, action |
+            if(web.nil?) { raise('Nothing here can reach the web') }
+            number := web.send(request)
+            key := number.toString
+            made := Replay.asked_for(number, request)
+            doing.asks.push!(made)
+            if(!asked_before.nil?) { starts.asks.push!(made) }
+            asked.set!(key, [action, request])
+            if(!early.at(key).nil?) { here.push!(number) }
+            Nil
+        }
+
+        # Its random numbers follow from the number of the request, so
+        # clicks get the same ones with or without it
+        give := { number, reply |
+            key := number.toString
+            action := asked.at(key).at(0)
+            web.access.learn(number, asked.at(key).at(1), reply)
+            asked.set!(key, Nil)
+            generator.init!(seed + (number * 1000003))
+            start { action(reply) }
+        }
+
+        # Runs what a step does, until all of it is done or waits for a
+        # later step. Nobody else goes on in between
+        group := Object.new
+
+        start := { action : Function |
+            start_in := VirtualMachine._retrieve('start in')
+            run_one := VirtualMachine._retrieve('run one of')
+            start_in(group, @action)
+            while(run_one(group)) { }
+        }
+
+        give_early := { |
+            while(here.size > 0) {
+                number := here.shift!
+                give(number, early.at(number.toString))
+            }
+        }
+        all := words_for(session)
+        if(!web.nil?) { all.import(web_words_for(session)) }
+        names := { | handlers.keys.sort }
+        actions := { | doers.keys.sort }
+        has? := { name | !handlers.at(name).nil? }
+
+        # A click such as remove=12 calls on('remove') with '12'
+        knows? := { name | has?(name) || has?(Replay.split(name).at(0)) }
+
+        # An action is written as its name and its fields in JSON
+        knows_action? := { text | doers.at(Replay.word(text)).nil?.not? }
+
+        read_action := { text |
+            name := Replay.word(text)
+            if(!knows_action?(text)) { raise('on(' ++ name ++ ') is gone') }
+
+            # Its type may have changed since the on
+            type := [Mirror.of(program).get(name)]
+            JSON.read(text.offset(name.size + 1), Replay.action_type?(type.at(0)) ? { type.at(0) } ! { doers.at(name).at(1) })
+        }
+        filler := [{ kind | JSON.read('{}', kind) }]
+
+        # Turns a step that was recorded with other code into one for this
+        # code, or Nil, see formerly.madi
+        carry := { s, recorded | carry_step(session, s, recorded) }
+
+        done := { |
+            give_early()
+            check_rules(session)
+            draw()
+            history.push!(doing)
+            doing = Replay.step('', '', time)
+            Nil
+        }
+
+        # The rules that the last step broke, and those for eventually that
+        # didn't happen yet
+        just_broken := { | rules_just_broken(session) }
+        pending := { | not_happened(session) }
+
+        # Runs the block that the language gave to after
+        draw := { |
+            finishing? = True
+            block := finish.at(0)
+            block()
+            finishing? = False
+            Nil
+        }
+
+        begin := { kind, name, at |
+            doing.kind = kind
+            doing.name = name.clone
+            doing.time = at
+            doing.made_with = code
+        }
+
+        # Runs the timers that are due. They aren't in the recording,
+        # since the times of the clicks say how many there were.
+        wait := { until | wait(until, False) }
+
+        # Leaves out the ones at exactly that time if before? is True
+        wait += { until, before? |
+            next_due := { |
+                next := Replay.next_timer(timers, until)
+                if(!next.nil?) {
+                    if(!(before? && (next.due == until))) { next }
+                }
+            }
+            next := next_due()
+            while(!next.nil?) {
+                time = next.due
+                next.count += 1
+                ticks += 1
+                generator.init!(seed - ticks)
+                action := next.action.at(0)
+                ticking? = True
+                start { action() }
+                give_early()
+                check_rules(session)
+                ticking? = False
+                next = next_due()
+            }
+            time = until
+        }
+
+        click := { name, at |
+            wait(at)
+            begin('click', name, at)
+
+            # A timer may have changed what the program knows
+            if(!knows?(name)) { raise("on('" ++ name ++ "') is gone") }
+            clicks += 1
+            generator.init!(seed + clicks)
+            if(has?(name)) {
+                action := handlers.at(name).at(0)
+                start { action() }
+            } else {
+                parts := Replay.split(name)
+                action := handlers.at(parts.at(0)).at(0)
+                start { action(parts.at(1)) }
+            }
+            done()
+        }
+
+        # Something that someone did, as a record of a type made with
+        # action or as text
+        act := { what, at |
+            wait(at)
+            text := what.is?(String) ? { what } ! { Replay.action_text(what) }
+            begin('do', text, at)
+            clicks += 1
+            generator.init!(seed + clicks)
+            value := read_action(text)
+            start { Replay.call_rule(doers.at(Replay.word(text)).at(0), value) }
+            done()
+        }
+
+        # A step that doesn't do anything. It still counts, so the ones
+        # after it keep their random numbers
+        skip := { s | skip(s, True) }
+
+        skip += { s, counts |
+            wait(s.time)
+            begin(s.kind, s.name, s.time)
+            doing.skipped? = True
+            doing.refused = s.refused
+            s.lines.each { l | doing.lines.push!(l) }
+            if(counts && (['click', 'do', 'run'].has?(s.kind))) { clicks += 1 }
+            done()
+        }
+
+        # A step that formerly leaves out. The code can go back to before it
+        # with past, and it's still left out there. One that was only refused
+        # is tried again
+        drop := { s | skip(s); history.last.refused = Nil }
+
+        # A step that wasn't there before. It has random numbers of its
+        # own, so all others keep theirs. With a block that's what it does
+        extra := { s, number, block |
+            before := clicks
+            clicks = 1000000 + number
+            if(block.nil?) {
+                step(s)
+            } else {
+                wait(s.time)
+                begin('run', s.name, s.time)
+                generator.init!(seed + clicks)
+                action := Replay.move_into(program, block.at(0))
+                start { action() }
+                done()
+            }
+            clicks = before
+        }
+
+        # Something typed or picked, such as amount=4.50. It has no
+        # random numbers of its own, so entering one name twice in a row
+        # is the same as only entering it the last time.
+        enter := { name, at |
+            wait(at)
+            begin('enter', name, at)
+            parts := Replay.split(name)
+            values.set!(parts.at(0), parts.at(1))
+            done()
+        }
+
+        # A reply to the request with the number. If the program hasn't
+        # asked yet it gets the reply as soon as it does
+        reply := { number, answer, at |
+            wait(at)
+            begin('reply', number.toString ++ ' ' ++ Web.reply_line(answer), at)
+            block := Web.reply_block(answer)
+            if(block.size != 0) { (block % Newline).each { l | doing.lines.push!(l) } }
+            if(asked.at(number.toString).nil?) {
+                early.set!(number.toString, answer)
+            } else {
+                give(number, answer)
+            }
+            done()
+        }
+
+        # The same for a reply that nobody gave, see Past.suppose. It isn't
+        # a step, so what the program sees as its past doesn't have it
+        suppose := { number, answer |
+            if(asked.at(number.toString).nil?) {
+                early.set!(number.toString, answer)
+            } else {
+                give(number, answer)
+            }
+            give_early()
+            check_rules(session)
+            draw()
+        }
+
+        # The numbers of requests that have no reply yet
+        unanswered := { | asked.keys.keep { k | !asked.at(k).nil? } .map { k | k.toInteger } .sort }
+
+        # Runs a line of code inside the program
+        run := { line, at |
+            wait(at)
+            begin('run', line, at)
+            clicks += 1
+            generator.init!(seed + clicks)
+            start { Madi.parse(line).in(program) }
+            done()
+        }
+        end := { at | wait(at); done() }
+
+        # What to do with replies that are still to come
+        waiting := { | asked.values.reject { a | a.nil? } }
+
+        # Goes on with other code. What the steps did stays, see CodeChange
+        change := { text, at |
+            wait(at)
+            begin('code', '', at)
+            text = Replay.whole_lines(text)
+            Replay.code_lines(text).each { l | doing.lines.push!(l) }
+            rework(text, changes)
+            done()
+        }
+
+        # Returns what stops the code from starting, or Nil
+        problem_with := { text | Replay.attempt { start_fresh(session, Replay.whole_lines(text), changes) } }
+
+        # Does the same as change, but isn't a step, see change.madi
+        rework := { text, with_changes | change_code(session, text, with_changes) }
+
+        # Does what a step of a recording says, except for the start
+        step := { s |
+            if(s.kind == 'click') { click(s.name, s.time) }
+            if(s.kind == 'do') { act(s.name, s.time) }
+            if(s.kind == 'enter') { enter(s.name, s.time) }
+            if(s.kind == 'run') { run(s.name, s.time) }
+            if(s.kind == 'code') { change(s.block, s.time) }
+            if(s.kind == 'reply') { reply(Replay.word(s.name).toInteger, Replay.reply_in(s), s.time) }
+            if(s.kind == 'end') { end(s.time) }
+        }
+        host := { | language_words(session) }
+        added := language(host())
+        all.import(added)
+
+        # What a language keeps for itself says nothing about the program
+        language_home := Mirror.of(added).parent.scope
+
+        # Tells where the program keeps its variables before it runs. On
+        # the same line, so the lines in errors stay right
+        all.import(start_word(session))
+        first_finish := [finish.at(0)]
+
+        make_world := { |
+            world := Scope.sealed(all, Core)
+            if(!loose.nil?) { Mirror.of(world).loosen_logic }
+            if(['types', 'names'].has?(loose)) { Mirror.of(world).loosen_types }
+            if(loose == 'names') { Mirror.of(world).loosen }
+            world
+        }
+        run_program := { | Madi.parse('_begin(SCOPE); ' ++ code).in(make_world()) }
+        start { run_program() }
+        starts = CodeChange.starts(doing.asks.map { a | a })
+        starts.remember(handlers, timers, doers)
+
+        # What the program defined
+        own_names := { | Mirror.of(program).names.sort }
+        done()
+        SCOPE
+    }
+
+    # The words that every recorded program gets, as a scope, for madi check.
+    # They're from a program with nothing in it
+    .words := { |
+        no_web := { | SCOPE }
+        session := .start(0, 0, '', { text | Nil }, { host | host.none }, no_web())
+        all := words_for(session)
+        all.import(web_words_for(session))
+        all
+    }
+
+    # Returns the function as if it was written in the program: it sees the
+    # variables of the program first, then its words, such as writeLine
+    # and now, and only then what's around the place it's from
+    .move_into := { program, block | Mirror.move_with(Mirror.move_with(block, Mirror.of(program).parent.scope), program) }
+
+    .timer := { start, seconds, block |
+        count := 0
+        action := [block]
+        due := { | start + (count + 1) * seconds }
+        SCOPE
+    }
+
+    # Returns the timer that's due first, or Nil.
+    .next_timer := { timers, until |
+        next := Nil
+        limit := until
+        timers.each { t |
+            due := t.due
+            if(due < limit || (next.nil? && (due == limit))) { next = t; limit = due }
+        }
+        next
+    }
+}

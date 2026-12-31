@@ -24,7 +24,7 @@ aside{flex:0 0 300px;align-self:start;position:sticky;top:24px;padding:16px;bord
 p{margin:0}form{margin:0}.end{display:flex;gap:8px;margin-top:16px}
 footer{max-width:960px;margin:0 auto;padding:12px 20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--quiet);font-size:14px}
 #said{flex:1 1 200px}#said.bad{color:var(--bad)}
-@media(max-width:700px){#app{display:block}main:has(+aside){padding-bottom:340px}aside{position:fixed;inset:auto 0 0;border-radius:0;border-width:1px 0 0;background:Canvas;padding:16px 20px 24px}}
+@media(max-width:700px){#app{display:block}body:has(aside){padding-bottom:340px}aside{position:fixed;inset:auto 0 0;border-radius:0;border-width:1px 0 0;background:Canvas;padding:16px 20px 24px}}
 </style></head><body>
 <div id="app"><p>Starting…</p></div>
 <footer><span id="said" role="status"></span><button id="save" type="button">Save recording</button><button id="open" type="button">Open recording</button><button id="again" type="button">Start over</button><input id="file" type="file" hidden></footer>

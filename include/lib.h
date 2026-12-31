@@ -29,6 +29,7 @@
 #include "scope.h"
 #include "seq.h"
 #include "show.h"
+#include "snapshot.h"
 #include "socket.h"
 #include "str.h"
 #include "types.h"

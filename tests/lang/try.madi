@@ -91,6 +91,14 @@ Tester.new('Try').do {
     .test('an error', words(look("n := 0\non('up') \{ n += 1; if(n == 2) \{ raise('two') } }")).map { w | w.rest }, [['click up', 'click up']])
     .test('behind an error', words(look("n := 0\non('up') \{ n += 1 }\non('no') \{ raise('no') }\nnever('three') \{ n == 3 }")).any? { w | w == ['three', 'click up', 'click up', 'click up'] }, True)
 
+    # One of these can't start with the first random numbers
+    [0, 1].each { n |
+        shaky := look("if(random(2) == {n}) \{ raise('start') }\non('up') \{ raise('up') }\nalways('small') \{ n : Integer | n < 9 }")
+        .test('a start that fails sometimes ' ++ n.toString, words(shaky).map { w | w.rest } .sort, [[], ['click up']])
+        .test('rules then ' ++ n.toString, shaky.broken.map { b | b.at(0) }, ['small'])
+    }
+    .test('a start that always fails', message { look("random(2)\nraise('start')\non('up') \{ }") }, 'start (line 2)')
+
     # Actions, with what's already in the program
     notes := "Add := action \{ id : String, text : String }\nRemove := action \{ id : String }\nlist := Map.new\ngone := 0\non(Add) \{ a | list.set!(a.id, a.text) }\non(Remove) \{ r | if(list.has?(r.id)) \{ list.remove!(r.id); gone += 1 } }\nnever('gone') \{ gone == 1 }\n"
     .test('actions', words(look(notes)), [['gone', "do Add \{\"id\":\"\",\"text\":\"\"}", "do Remove \{\"id\":\"\"}"]])
@@ -115,6 +123,16 @@ Tester.new('Try').do {
     half := "half := \{ n | n // 2 }\nalways('half is less') \{ n : Integer | half(n) < n }\non('a') \{ 1 }"
     .test('values in a program', look(half).broken.map { b | [b.at(0)] ++ b.at(1).values }, [['half is less', 'n = 0']])
     .test('not in a recording', Replay.past(Replay.header('p.madi', half, 1) ++ "start 1\nclick 2 a\n").broken, [])
+
+    returns := "always('short') \{ list : list_of(Integer) | if(list.size == 0) \{ return(True) }; list.size < 2 }"
+    .test('return in a rule about values', look(returns).broken.map { b | b.at(1).values }, [['list = [0, 0]']])
+
+    # Things that need others before them, by the name that somebody made up
+    open := "Open := action \{ name : String }\nPut := action \{ to : String, cents : Integer.from(1) }\nTake := action \{ from : String, cents : Integer.from(1) }\nClose := action \{ name : String }\nall := Map.new\n"
+    rest := "on(Open) \{ o | if(!all.has?(o.name)) \{ all.set!(o.name, 0) } }\non(Put) \{ p | if(all.has?(p.to)) \{ all.set!(p.to, all.at(p.to) + p.cents) } }\non(Take) \{ t | if(all.has?(t.from)) \{ if(all.at(t.from) >= t.cents) \{ all.set!(t.from, all.at(t.from) - t.cents) } } }\n"
+    end := "lost := False\non(Close) \{ c | if(all.has?(c.name)) \{ if(all.at(c.name) > 0 && all.size > 1) \{ lost = True }; all.remove!(c.name) } }\nnever('lost money') \{ lost }"
+    deep := look(open ++ rest ++ end).found
+    .test('needs four steps', deep.map { f | [f.at(0).at(1), f.at(1).words.size] }, [['lost money', 4]])
 
     # What never ends, and what never happened
     .test('forever', look("on('hang') \{ while(True) \{ 1 } }", False, 3).slow, ['click hang'])

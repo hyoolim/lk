@@ -23,6 +23,7 @@ shop.madi:6: n in price must be a Number, not 'much'
 - [What it finds](#what-it-finds)
 - [What it can't know](#what-it-cant-know)
 - [Words from somewhere else](#words-from-somewhere-else)
+- [In an editor](#in-an-editor)
 - [From Madi](#from-madi)
 
 It ends with exit status 1 if there are mistakes, and 0 if there are none, so it can be used in a test. It also takes a [recording](record-and-replay.md), and checks the code in it.
@@ -62,6 +63,23 @@ show := { b | writeLine(b.yy) }           # Found if a call gives it a Bee, or i
 size := { list -> Integer | list.size }
 size([1]) ++ ' items'                     # Found, since that's no text
 ```
+
+### What's in a list or map
+
+What's in a list or map that a program fills is known too, from everything that puts something there. So it's found when what comes out is used the wrong way:
+
+```
+Item := type { name : String, price : Integer }
+stock := Map.new
+stock.set!('tea', Item { name = 'Tea'; price = 5 })
+stock.at('tea').prise                     # Item has no prise. Did you mean price?
+stock.each { key, item | item.name + 1 }  # Joining text takes ++, not +
+stock.values.map { i | i.price } .max.uc  # Integer has no uc
+```
+
+- If different kinds of things get in there, nothing is reported.
+- Neither is anything if the list goes where it can't be followed: into another variable or list, back from a function, or into a method of an object. A type such as `list_of(Item)` helps there.
+- It goes for the lists and maps of variables. For the fields of a type, `items : list_of(Item)` says it.
 
 ### Functions without types
 
@@ -179,6 +197,10 @@ madi check --words playground/languages/app.madi playground/examples/expenses.ma
 ```
 
 The playground and the expense tracker show the same mistakes as [warnings](playground.md#warnings-while-you-edit) while you edit.
+
+## In an editor
+
+[VS Code and TextMate](editors.md) show the mistakes at their lines.
 
 ## From Madi
 

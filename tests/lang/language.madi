@@ -100,7 +100,7 @@ Tester.new('Language').do {
     .test('they changed', count, 3)
 
     # The same line as the mistake
-    in_test := { frame | frame.file.endsWith('init.madi') || (frame.file.endsWith('stdlib/language.madi')) ? { in_test(frame.caller) } ! { frame.line } }
+    in_test := { frame | Madi._in_library?(frame.file) || (frame.file.endsWith('stdlib/language.madi')) ? { in_test(frame.caller) } ! { frame.line } }
     line := { block | rescue { e | in_test(Mirror.of(SCOPE).caller) }; block() }
     start := line { raise('x') }
     .test('line of a mistake', line { Shop.tree {

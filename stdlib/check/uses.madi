@@ -181,9 +181,13 @@ look_name := { c, place, at |
         if(f.certain? && (!f.place.missing.has?(name))) { f.place.missing.set!(name, [program.file, c.line]) }
         return(f)
     }
-    if(f.kind == 'none') { report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place))) }
+    if(f.kind == 'none') {
+        program.unknown.set!(name, True)
+        report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place)))
+    }
     if(f.kind == 'unknown') {
         if(f.sure?.not? && (program.globals.has?(name).not?) && (nowhere?(name)) && in_past?(place).not?) {
+            program.unknown.set!(name, True)
             report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place) ++ program.all_names.keys))
         }
     }
@@ -264,6 +268,7 @@ look_assign := { c, place, at |
         return(Nil)
     }
     if((f.kind == 'none' || f.kind == 'live') && f.sure?) {
+        program.unknown.set!(name, True)
         near := similar(name, names_in(place).reject { n | n.at(0).between?(0cA, 0cZ) })
         report(c.line, 'Cannot assign to ' ++ name ++ ', which is not defined' ++ (near == '' ? '. ' ! { near ++ ' ' }) ++ 'Use ' ++ name ++ ' := to make it')
     }
@@ -354,6 +359,7 @@ look_dot_args := { c, place, at, on |
     name := c.name
     args := c.args
     function? := args.size > 0 ? { args.last.kind == 'function' } ! False
+    if(function?) { note_block(c) }
     if(function? && (on.nil?.not?)) {
         kind := on.kind
         if(view?(c) && kind == 'type') { look_view(c, on.of, place); return(Nil) }
@@ -503,6 +509,13 @@ check_member := { c, on, name, place |
     }
     if(kind == 'record') {
         if(!(on.of.fields.has?(name) || (has_slot?(Record, name)))) { report(c.line, no_field(on.of, name)) }
+        return(Nil)
+    }
+    if(kind == 'type' && name == 'new') {
+        own := name_of(on.of)
+        report(c.line, own ++ ' is made with its fields by name, such as ' ++ own ++ ' { x = 1 }' ++ (!built_in?(own, False) ? '' ! {
+            '. It hides the ' ++ own ++ ' of the library, so give it another name'
+        }))
         return(Nil)
     }
     if(kind == 'the') {

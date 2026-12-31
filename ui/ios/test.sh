@@ -27,6 +27,9 @@ build build-for-testing
 run_test testShopping
 cp "$(saved)" "$out/iphone.gibo"
 
+# Only what someone did is in the recording, and that's one tap on Cancel
+[ "$(grep -c '^click .* cancel$' "$out/iphone.gibo")" = 1 ] || { echo 'The recording has steps that nobody did' >&2; exit 1; }
+
 # The app opens what was saved last, so this is like opening a recording that someone sent
 xcrun simctl terminate "$phone" "$app" 2>/dev/null || true
 cp "$here/../../tests/ui/web.gibo" "$(saved)"

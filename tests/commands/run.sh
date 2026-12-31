@@ -72,6 +72,33 @@ sed "s/raise('failed on purpose')/write('fixed')/" values.madi >fixed.madi
 check 'fixed error' 0 replay values.gibo fixed.madi
 has fixed out
 
+# What each variable was, for a program and for a step of a recording
+printf 'sum := 0\n[4, 5].each { n | sum += n }\nwriteLine(args.first, sum)\n' >sum.madi
+check 'show a program' 0 show sum.madi x
+[ "$(head -1 out)" = x9 ] || fail 'show a program: what it prints'
+has 'sum = 4 | 9' out
+printf 'x := 3\nraise("mine")\n' >mine.madi
+check 'show an error' 1 show mine.madi
+has 'x = 3' out
+has 'Error: mine (line 2)' out
+check 'show the steps' 0 show shop-linux.gibo
+has '3  click luck' out
+check 'show a step' 0 show shop-linux.gibo 2
+has 'cart = [5] → [5, 5]' out
+check 'show a step with other code' 0 show shop-linux.gibo 2 dear.madi
+has 'cart = [9] → [9, 9]' out
+check 'show a step that is not there' 1 show shop-linux.gibo 9
+has 'There are 3 steps, so there is no step 9' err
+printf "n := 0\nnever('two') { n > 1 }\non('up') { n += 1 }\n" >up.madi
+printf 'up\nup\n' | "$madi" -l "$lib" record up.madi >live 2>err || fail 'record a refused click'
+check 'show the refused click' 0 show up.gibo
+has '2  click up  # Refused: two' out
+check 'show inside the refused click' 0 show up.gibo 2
+has 'n = 1 → 2' out
+has 'Broken rule: two' out
+check 'show nothing' 1 show
+has 'Usage: madi show' err
+
 # The file changes while it's recorded. One that doesn't work isn't used
 cp shop.madi edit.madi
 { echo latte; sleep 1; sed 's/latte := 5/latte := 9/' shop.madi >edit.madi; echo latte; sleep 1; echo 'zork(' >edit.madi; echo latte; } |
@@ -83,6 +110,16 @@ has 'Going on with the old code' err
 check 'replay an edit' 0 replay edit.gibo
 cmp -s live out || fail 'replay an edit: printed something else'
 has '$23' out
+
+# Many refused clicks, which are undone without doing everything before them again
+printf "stock := 3\nseen := []\non('buy') { stock -= 1; seen.push!(stock) }\non('add') { stock += 1; seen.push!('add') }\nalways('stock ran out') { stock >= 0 }\non('show') { writeLine(stock, ' ', seen.size) }\n" >many.madi
+{ i=0; while [ $i -lt 1500 ]; do echo buy; i=$((i + 1)); done; printf 'add\nbuy\nbuy\nshow\n'; } >clicks
+"$madi" -l "$lib" record many.madi <clicks >live 2>err || fail 'refuse many clicks'
+name='refuse many clicks'
+[ "$(cat live)" = '0 5' ] || fail "$name: $(cat live)"
+[ "$(grep -c 'Refused buy: stock ran out' err)" = 1498 ] || fail "$name: how many"
+check 'replay many refused clicks' 0 replay many.gibo
+[ "$(cat out)" = '0 5' ] || fail "$name: $(cat out)"
 
 # Clicks that wait for something in the middle, also when one is refused meanwhile
 cat >kettle.madi <<'EOF'
@@ -280,7 +317,9 @@ echo 'serve := { name | name }' >serve.madi
 check 'check with a file' 0 check --with serve.madi tea.madi
 
 # This also finds a wrong name between its parts
-check 'check the checker' 0 check "$lib/check"
+for part in check replay past try css; do
+    check "check $part" 0 check "$lib/$part"
+done
 check 'check a missing file' 1 check missing.madi
 has 'Cannot find missing.madi' err
 check 'check nothing' 1 check
@@ -548,4 +587,22 @@ has 'open.madi:2: Cannot find ) to close group' err
 grep -q 'x:=1' open.madi || fail 'format broken code: changed the file'
 check 'format nothing' 1 format
 has 'Usage: madi format' err
+
+# For editors. The file is part of its folder if it uses names from there
+name='format what an editor has'
+printf 'x:=1' | "$madi" -l "$lib" format - >out 2>err || fail "$name"
+echo 'x := 1' | cmp -s - out || fail "$name: wrong result"
+printf 'x:=(1' | "$madi" -l "$lib" format - >out 2>err && fail "$name: exit status"
+[ -s out ] && fail "$name: printed broken code"
+mkdir -p rooms
+printf 'chairs := 4\n' >rooms/kitchen.madi
+printf 'seats := { | chairs * 2 }\n' >rooms/hall.madi
+printf 'lamps := { | chairs + lights }\n' >rooms/attic.madi
+check 'check a file alone' 1 check rooms/hall.madi
+check 'check a file of a folder' 0 check --editor rooms/hall.madi
+check 'check a mistake in a file of a folder' 1 check --editor rooms/attic.madi
+[ "$(cat out)" = 'rooms/attic.madi:1: Unknown word lights' ] || fail "$name: something else"
+printf 'open := { | File.new(chairs) }\n' >rooms/door.madi
+check 'check what a file of a folder needs' 1 check --editor rooms/door.madi
+has 'Start it with needs(File)' out
 echo 'Commands: all passed'

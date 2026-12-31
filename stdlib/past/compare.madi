@@ -1,0 +1,265 @@
+# Finds what's different between two pasts, step by step
+needs(Mirror, Replay, VirtualMachine)
+Past.extend {
+    # Comparing. Everything after the first difference tends to differ as
+    # well, such as a total. So this compares what each step did, and not
+    # what was there when it was done: a step that adds 5 to both totals
+    # did the same, however far they are apart.
+    .compare := { source, plan, other_source, other_plan |
+        added := { p | p.added.keep { a | a.at(0) <= p.stop } .size }
+        count := plan.stop - added(plan)
+        same_steps? := count == (other_plan.stop - added(other_plan))
+        if(same_steps? && !source.same_object?(other_source)) {
+            0.to(count).each { i |
+                if(Replay.step_text(source.steps.at(i)) != Replay.step_text(other_source.steps.at(i))) {
+                    same_steps? = False
+                }
+            }
+        }
+        if(!same_steps?) { raise('These two do not have the same steps, so there is nothing to compare them by') }
+        .compare_traces(source, plan, .trace(source, plan), other_source, other_plan, .trace(other_source, other_plan))
+    }
+
+    .compare_traces := {
+        source
+        plan
+        mine
+        other_source
+        other_plan
+        theirs
+        ---
+        given := .given_at(plan, mine) ++ .given_at(other_plan, theirs)
+
+        # Added steps are only on one side, so they aren't next to each other
+        places := Map.new
+        0.to(theirs.frames.size - 1).each { i | places.set!(theirs.frames.at(i).id, i) }
+        differences := []
+        alone := []
+        shared := Map.new
+        0.to(mine.frames.size - 1).each { i |
+            frame := mine.frames.at(i)
+            j := places.at(frame.id)
+            if(j.nil?) {
+                if(frame.added? && (frame.part == 'step')) {
+                    alone.push!('Only here: ' ++ Past.where(source, plan, frame.step, 'step'))
+                }
+            } else {
+                shared.set!(frame.id, True)
+                found := Past.difference(source, plan, mine.frames, theirs.frames, i, j, given)
+                if(!found.nil?) { differences.push!(found) }
+            }
+        }
+        theirs.frames.each { f |
+            if(f.added? && (f.part == 'step') && (shared.at(f.id).nil?)) {
+                alone.push!('Only in the other one: ' ++ Past.where(other_source, other_plan, f.step, 'step'))
+            }
+        }
+        Past.comparison(source, plan, mine, other_plan, theirs, given.map { g | g.at(1) }, differences, alone)
+    }
+
+    # Which variables were changed on purpose, and where. That's no news
+    .given_at := { plan, trace |
+        result := plan.values.map { v | ['start step', v.at(0)] }
+        plan.edits.each { e |
+            frame := trace.frames.find { f | f.step == e.at(0) && (f.part == 'timers') }
+            if(!frame.nil?) { e.at(2).each { v | result.push!([frame.id, v.at(0)]) } }
+        }
+        result
+    }
+
+    # What a step is called in another past of the same session
+    .id_of := { plan, step |
+        if(step == 0) {
+            'start'
+        } else if(step > plan.stop) {
+            'end'
+        } else {
+            extra := plan.added.find { a | a.at(0) == step }
+            extra.nil? ? { (step - (plan.added.keep { a | a.at(0) < step } .size)).toString } ! { 'added ' ++ extra.at(3) }
+        }
+    }
+    .trace := { source, plan | .trace(source, plan, True) }
+
+    # Without values there's only what every step printed
+    .trace += { source, plan, with_values | trace := .start_trace(source, plan, with_values); trace.go(plan.stop + 1); trace }
+
+    # The same, but only as far as go says, like start
+    .start_trace := { source, plan, with_values |
+        frames := []
+
+        # What didn't change since the part before is shared with it
+        last := Map.new
+        see := { step, part, session, printed |
+            values := Map.new
+            if(!(session.nil? || (with_values.not?))) {
+                m := Mirror.of(session.program)
+                m.names.each { n |
+                    if(!(m.get(n).is?(Function) || (Past.type?(m.get(n))))) {
+                        before := last.at(n)
+                        same? := before.nil? ? False ! { before.text == Past.show(m.get(n)) }
+                        if(!same?) { before = Past.seen(m.get(n)) }
+                        values.set!(n, before)
+                    }
+                }
+            }
+            last = values
+            frames.push!(Past.frame(plan, step, part, values, printed))
+        }
+        done := .start(source, plan, @see)
+        problem := Nil
+
+        # Objects are numbered from 0 in every run, and go on from there
+        number_from := VirtualMachine._retrieve('number from')
+        own_id := 0
+        watching := VirtualMachine._retrieve('watching')
+        go := { last |
+            last_id := number_from(own_id)
+            source.depth += 1
+            watched? := watching(False)
+            end := { | own_id = number_from(last_id); source.depth -= 1; watching(watched?) }
+            rescue { e | end(); raise(e) }
+            done.go(last)
+            end()
+            problem = Past.problem(source, plan, done)
+            Nil
+        }
+        SCOPE
+    }
+
+    .frame := { plan, step, part, values, printed |
+        id := Past.id_of(plan, step) ++ ' ' ++ part
+        added? := id.startsWith('added')
+        SCOPE
+    }
+
+    # Returns what a step did differently, or Nil
+    .difference := { source, plan, mine, theirs, i, j, given |
+        now := mine.at(i)
+        other := theirs.at(j)
+        changes := []
+        other? := { name | b := other.values.at(name); b.nil? ? False ! { b.text != now.values.at(name).text } }
+        now.values.keys.keep { name | other?(name) } .sort.each { name |
+            a := now.values.at(name)
+            b := other.values.at(name)
+
+            # What was changed on purpose is no news
+            if(!given.any? { g | g.at(0) == now.id && (g.at(1) == name) }) {
+                before := i == 0 ? Nil ! { mine.at(i - 1).values.at(name) }
+                before_other := j == 0 ? Nil ! { theirs.at(j - 1).values.at(name) }
+                did := Past.effect(before, a)
+                did_other := Past.effect(before_other, b)
+                if(!Past.same_effect?(did, did_other)) { changes.push!(Past.change(name, did.words, did_other.words)) }
+            }
+        }
+        if(!(changes.size == 0 && (now.printed == other.printed))) {
+            change? := now.part == 'timers' && (plan.edits.any? { e | e.at(0) == now.step } || (given.any? { g | g.at(0) == now.id }))
+            Past.step_difference(now.step, Past.where(source, plan, now.step, change? ? 'change' ! { now.part }), changes, now.printed, other.printed)
+        }
+    }
+
+    .change := { name, now, before |
+        toString := { | name ++ ' ' ++ now ++ '. Before, it ' ++ before }
+        SCOPE
+    }
+
+    .step_difference := {
+        step
+        where
+        changes
+        printed
+        printed_before
+        ---
+        only_printed? := { | changes.size == 0 }
+        toString := { |
+            where ++ '. ' ++ (if(changes.size > 0) {
+                changes.map { c | c.toString } .join('. ')
+            } else {
+                line := { text | text.size == 0 ? 'nothing' ! { "'" ++ text.trim ++ "'" } }
+                'It printed ' ++ line(printed) ++ '. Before, it printed ' ++ line(printed_before)
+            })
+        }
+        SCOPE
+    }
+
+    .comparison := {
+        source
+        plan
+        mine
+        other_plan
+        theirs
+        given
+        steps
+        alone
+        ---
+        first := steps.size == 0 ? Nil ! { steps.at(0) }
+        problem := mine.problem
+        problem_before := theirs.problem
+        missed := mine.done.missed.reject { n | theirs.done.missed.has?(n) }
+        broken := .broken(source, plan, mine.done)
+        broken_before := .broken(theirs.source, other_plan, theirs.done)
+        rules := .compare_rules(broken, broken_before)
+        ends := []
+        if(problem.nil? && (problem_before.nil?)) {
+            last := mine.frames.last.values
+            last_other := theirs.frames.last.values
+            last.keys.sort.each { n |
+                if(!(last_other.at(n).nil? || (given.has?(n)))) {
+                    if(last.at(n).text != last_other.at(n).text) {
+                        ends.push!(Past.ending(n, last.at(n).text, last_other.at(n).text))
+                    }
+                }
+            }
+        }
+        same? := { | steps.size == 0 && (problem == problem_before) && (missed.size == 0) && (ends.size == 0) && (alone.size == 0) && (rules.size == 0) }
+        this := SCOPE
+        toString := { | Past.comparison_text(source, this) }
+        this
+    }
+
+    # Where each rule breaks for the first time, if that's different
+    .compare_rules := { now, before |
+        lines := []
+        first := { list, rule | list.find { b | b.rule == rule } }
+        names := []
+        (now ++ before).each { b | if(!names.has?(b.rule)) { names.push!(b.rule) } }
+        names.each { rule |
+            a := first(now, rule)
+            b := first(before, rule)
+            if(a.nil?) {
+                lines.push!('No longer broken: ' ++ rule)
+            } else if(b.nil?) {
+                lines.push!('Broken rule: ' ++ a.toString)
+            } else if(a.step != b.step) {
+                lines.push!('Broken rule: ' ++ a.toString ++ '. Before, it was ' ++ b.toString)
+            }
+        }
+        lines
+    }
+
+    .ending := { name, now, before |
+        toString := { | name ++ ' is ' ++ now ++ ', and was ' ++ before }
+        SCOPE
+    }
+
+    .comparison_text := { source, c |
+        lines := []
+        if(c.same?) {
+            lines.push!('Everything is the same')
+        } else {
+            c.alone.each { a | lines.push!(a) }
+            c.rules.each { r | lines.push!(r) }
+            if(!c.first.nil?) { lines.push!('The first difference is at ' ++ c.first.toString) }
+            others := c.steps.size == 0 ? 0 ! { c.steps.rest.reject { s | s.only_printed? } .size }
+            only_printed := c.steps.size == 0 ? 0 ! { c.steps.rest.size - others }
+            if(others != 0) { lines.push!(others.toString ++ ' more did something else') }
+            if(only_printed != 0) {
+                lines.push!(only_printed.toString ++ ' more did the same, but printed something else')
+            }
+            c.missed.each { n | lines.push!('Nothing listens to ' ++ Past.where(source, c.plan, n, 'step') ++ ' anymore') }
+            if(c.ends.size != 0) { lines.push!('In the end ' ++ (c.ends.map { e | e.toString } .join('; '))) }
+            if(!c.problem.nil?) { lines.push!(c.problem) }
+            if(!c.problem_before.nil?) { lines.push!('Before: ' ++ c.problem_before) }
+        }
+        lines.join(Newline)
+    }
+}

@@ -1,0 +1,321 @@
+# Checks the values of attributes
+
+check_word := { name, tag, value |
+    if(value.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+    if(!value.find(spaces, 0).nil?) {
+        fail(name ++ ' of ' ++ tag ++ " cannot have spaces in it, like '" ++ value ++ "'")
+    }
+}
+
+wrong := { name, tag, what, value |
+    fail(name ++ ' of ' ++ tag ++ ' must be ' ++ what ++ ', not ' ++ (value.nil? ? 'Nil' ! { value.toCode }))
+}
+
+to_text := { name, tag, value |
+    if(value.is?(List) || (value.is?(Boolean)) || (value.is?(Function)) || (value.is?(Map))) {
+        wrong(name, tag, 'text', value)
+    }
+    value.toString.clone
+}
+digits := CharacterSet.new('0-9')
+checks := Map.new
+checks.set!('text', @to_text)
+
+checks.set!('url', { name, tag, value |
+    value = to_text(name, tag, value).trim
+    value.find(spaces, 0).nil? ? value ! { fail(name ++ ' of ' ++ tag ++ " cannot have spaces in it, like '" ++ value ++ "'. Write them as %20") }
+})
+
+checks.set!('address', { name, tag, value |
+    check := checks.at('url')
+    value = check(name, tag, value)
+    if(value.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+    value
+})
+
+whole? := { text |
+    digits_only := text.startsWith('-') ? { text.offset(1) } ! text
+    digits_only.size > 0 && (digits.has?(digits_only))
+}
+
+checks.set!('integer', { name, tag, value |
+    text := to_text(name, tag, value)
+    whole?(text) ? text ! { wrong(name, tag, 'a whole number', value) }
+})
+
+checks.set!('count', { name, tag, value |
+    text := to_text(name, tag, value)
+    whole?(text) && (text.startsWith('-').not?) ? text ! { wrong(name, tag, 'a whole number from 0', value) }
+})
+
+checks.set!('size', { name, tag, value |
+    text := to_text(name, tag, value)
+    whole?(text) && (text.startsWith('-').not?) && ((text.toNumber ||| 0) > 0) ? text ! { wrong(name, tag, 'a whole number from 1', value) }
+})
+
+checks.set!('number', { name, tag, value |
+    text := to_text(name, tag, value)
+    text.toNumber.nil? ? { wrong(name, tag, 'a number', value) } ! text
+})
+checks.set!('id', { name, tag, value | value = to_text(name, tag, value); check_word(name, tag, value); value })
+checks.set!('reference', checks.at('id'))
+
+checks.set!('words', { name, tag, value |
+    value.is?(List) ? { value.map { v | to_text(name, tag, v) } .join(' ') } ! { to_text(name, tag, value) }
+})
+checks.set!('ids', checks.at('words'))
+
+# Words that can only be there once, where each has to be fine
+check_set := { name, tag, value, fine?, what |
+    check := checks.at('words')
+    text := check(name, tag, value)
+    seen := Map.new
+    words_in(text).each { w |
+        if(has(seen, w)) { fail(name ++ ' of ' ++ tag ++ " has '" ++ w ++ "' twice") }
+        if(!fine?(w)) { fail(name ++ ' of ' ++ tag ++ " cannot have '" ++ w ++ "'. It takes " ++ what) }
+        seen.set!(w, True)
+    }
+    text
+}
+
+check_some := { name, tag, value, fine?, what |
+    text := check_set(name, tag, value, @fine?, what)
+    if(blank?(text)) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+    text
+}
+web? := { text | text.lc.startsWith('http://') || (text.lc.startsWith('https://')) }
+absolute? := { text | at := text.find(':', 1); at.nil? ? False ! { text.find('/', 0).nil? || (at < text.find('/', 0)) } }
+
+# Link types that the standard has, where they can't be. There are
+# others that it doesn't know, and those are fine.
+only_link := words_in('canonical dns-prefetch expect icon manifest modulepreload pingback preconnect prefetch preload stylesheet')
+not_form := words_in('alternate author bookmark privacy-policy tag terms-of-service')
+misplaced_links := Map.new
+misplaced_links.set!('link', set_of(words_in('bookmark external nofollow noopener noreferrer opener tag')))
+misplaced_links.set!('a', set_of(only_link))
+misplaced_links.set!('area', set_of(only_link))
+misplaced_links.set!('form', set_of(only_link ++ not_form))
+
+checks.set!('links', { name, tag, value |
+    text := check_set(name, tag, value, { w | True }, '')
+    words_in(text.lc).each { w | if(has(misplaced_links.at(tag), w)) { fail(name ++ ' of ' ++ tag ++ " cannot be '" ++ w ++ "'") } }
+    text
+})
+
+checks.set!('filled', { name, tag, value |
+    text := to_text(name, tag, value)
+    if(text.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+    text
+})
+
+checks.set!('control', { name, tag, value |
+    check := checks.at('filled')
+    text := check(name, tag, value)
+    if(text == 'isindex') { fail(name ++ ' of ' ++ tag ++ " cannot be 'isindex', which old browsers treat in another way") }
+    text
+})
+
+checks.set!('frame', { name, tag, value |
+    check := checks.at('filled')
+    text := check(name, tag, value)
+    if(text.startsWith('_')) { fail(name ++ ' of ' ++ tag ++ " cannot start with _, like '" ++ text ++ "'") }
+    text
+})
+
+checks.set!('target', { name, tag, value |
+    check := checks.at('frame')
+    text := to_text(name, tag, value)
+    if(text.startsWith('_') && (['_blank', '_self', '_parent', '_top'].has?(text.lc).not?)) {
+        fail(name ++ ' of ' ++ tag ++ " cannot be '" ++ text ++ "'. With _ it can be _blank, _self, _parent or _top")
+    }
+    text.startsWith('_') ? text ! { check(name, tag, text) }
+})
+commands := 'toggle-popover,show-popover,hide-popover,close,request-close,show-modal'
+
+checks.set!('command', { name, tag, value |
+    value.toString.startsWith('--') ? { to_text(name, tag, value) } ! { check_choice(name, tag, value, commands) }
+})
+
+# Pictures to choose from, such as '/tea.png 400w, /big-tea.png 800w'.
+# Gives the sizes, which are 1x if there's none.
+read_pictures := { name, tag, text |
+    sizes := []
+    rest := text.trim
+    while(rest.size > 0) {
+        wrong_picture := { | fail(name ++ ' of ' ++ tag ++ " must be like '/a.png 400w, /b.png 800w' or '/a.png, /b.png 2x', not " ++ text.toCode) }
+        end := rest.find(spaces, 0) ||| rest.size
+        address := rest.at(0, end)
+        rest = rest.offset(end).trim
+        size := '1x'
+        if(address.endsWith(',')) {
+            address = address.limit(address.size - 1)
+        } else {
+            end = rest.find(',', 0) ||| rest.size
+            if(end > 0) { size = rest.at(0, end).trim }
+            rest = rest.offset(end)
+            if(rest.size > 0) {
+                rest = rest.offset(1).trim
+                if(rest.size == 0) { wrong_picture() }
+            }
+        }
+        number := size.limit(size.size - 1)
+        fine? := size.endsWith('w') ? { digits.has?(number) } ! { size.endsWith('x') && (number.toNumber.nil?.not?) }
+        if(address.size == 0 || (address.startsWith(',')) || (address.endsWith(',')) || (fine?.not?)) { wrong_picture() }
+        if((number.toNumber ||| 0) <= 0) { wrong_picture() }
+        if(sizes.has?(size)) { fail(name ++ ' of ' ++ tag ++ ' has two pictures for ' ++ size) }
+        sizes.push!(size)
+    }
+    if(sizes.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
+    if(sizes.any? { s | s.endsWith('w') } && (sizes.any? { s | s.endsWith('x') })) {
+        fail(name ++ ' of ' ++ tag ++ ' needs a width for every picture, or for none')
+    }
+    sizes
+}
+
+checks.set!('srcset', { name, tag, value |
+    text := to_text(name, tag, value)
+    read_pictures(name, tag, text)
+    text
+})
+
+check_sizes := { node, name, other |
+    if(!node.has?(name)) { return(Nil) }
+    has_widths? := read_pictures(name, node.tag, node.get(name)).last.endsWith('w')
+    if(has_widths? && (node.has?(other).not?) && (node.tag != 'source')) { fail(name ++ ' of ' ++ node.tag ++ ' with widths needs ' ++ other) }
+    if(has_widths?.not? && (node.has?(other))) { fail(other ++ ' of ' ++ node.tag ++ ' needs a width for every picture in ' ++ name ++ ', such as 400w') }
+}
+checks.set!('names', { name, tag, value | check_some(name, tag, value, { w | True }, '') })
+checks.set!('types', { name, tag, value | check_some(name, tag, value, { w | absolute?(w) }, 'whole addresses, such as https://schema.org/Book') })
+checks.set!('keys', { name, tag, value | check_set(name, tag, value, { w | w.size == 1 }, 'single characters') })
+checks.set!('pings', { name, tag, value | check_set(name, tag, value, { w | web?(w) || (absolute?(w).not?) }, 'addresses with http or https') })
+checks.set!('blocks', { name, tag, value | check_set(name, tag, value, { w | w == 'render' }, 'only render') })
+
+check_words := { name, tag, value, known |
+    words_in(value).each { w |
+        if(!(has(known, w) || (known.size == autofill.size && (w.startsWith('section-'))))) {
+            fail(name ++ ' of ' ++ tag ++ " cannot be '" ++ w ++ "'. It can be " ++ join_all(known.keys.sort, 'or'))
+        }
+    }
+    value
+}
+checks.set!('autofill', { name, tag, value | check_words(name, tag, to_text(name, tag, value), autofill) })
+
+checks.set!('permissions', { name, tag, value |
+    check := checks.at('words')
+    text := check_words(name, tag, check(name, tag, value), permissions)
+    check_set(name, tag, text, { w | True }, '')
+    given := words_in(text)
+    top := 'allow-top-navigation'
+    not_both := { a, b | if(given.has?(a) && (given.has?(b))) { fail(name ++ ' of ' ++ tag ++ ' can have either ' ++ a ++ ' or ' ++ b ++ ', not both') } }
+    not_both(top, top ++ '-by-user-activation')
+    not_both(top, top ++ '-to-custom-protocols')
+    not_both('allow-popups', top ++ '-to-custom-protocols')
+    text
+})
+
+checks.set!('mime', { name, tag, value |
+    text := to_text(name, tag, value)
+    text.find('/', 1).nil? || (text.endsWith('/')) ? { wrong(name, tag, 'like text/css', value) } ! text
+})
+
+checks.set!('script', { name, tag, value |
+    check := checks.at('mime')
+    ['', 'module', 'importmap', 'speculationrules'].has?(value) ? value ! { check(name, tag, value) }
+})
+checks.set!('flag', { name, tag, value | value.is?(Boolean) ? value ! { wrong(name, tag, 'True or False', value) } })
+checks.set!('custom', { name, tag, value | value.is?(Boolean) ? value ! { to_text(name, tag, value) } })
+choices_of := Map.new
+
+check_choice := { name, tag, value, kind |
+    if(choices_of.at(kind).nil?) { choices_of.set!(kind, kind % ',') }
+    choices := choices_of.at(kind)
+    if(value.is?(Boolean)) {
+        text := value.toString.lc
+        if(choices.has?(text)) { return(text) }
+        if(choices.has?('')) { return(value) }
+    } else {
+        text := value.is?(List) ? '' ! { value.toString }
+        if(choices.has?(text)) { return(text) }
+
+        # The one that everybody writes in capitals
+        if(kind == 'utf-8' && (text.lc == kind)) { return(kind) }
+    }
+    wrong(name, tag, (choices.size == 1 ? '' ! 'one of ') ++ choices.map { c | "'" ++ c ++ "'" } .join(', '), value)
+}
+
+# Gives what the attribute has, or False to leave it out
+check_value := { name, tag, value, kind |
+    if(name == 'download' && (value.is?(Boolean))) { return(value) }
+    if(name.startsWith('aria-') && (value.is?(Boolean))) { return(value.toString.lc) }
+    check := checks.at(kind)
+    checks.at(kind).nil? ? { check_choice(name, tag, value, kind) } ! { check(name, tag, value) }
+}
+
+find_kind := { element, name |
+    tag := element.tag
+    kind := element.attributes.at(name) ||| global_kinds.at(name)
+    if(kind.nil?) {
+        if(name.startsWith('data-')) {
+            if(name.size == 5 || (name.lc != name)) { fail(name ++ ' needs a name in small letters after data-') }
+            kind = 'text'
+        }
+        if(element.open? || (tag == 'embed' && (name.lc == name))) { kind = 'custom' }
+    }
+    if(element.custom? && (name == 'is')) { fail('is does not go on custom elements') }
+    if(kind.nil?) {
+        own := element.own_names.map { n | (n % ':').at(0) }
+        fail(tag ++ ' has no attribute ' ++ name ++ '. It has ' ++ (own.size == 0 ? 'only' ! { own.join(', ') ++ ' and' }) ++ ' the ones that every element has')
+    }
+    kind
+}
+
+HTML.extend {
+    # Says what's wrong with an element inside of another one, or gives
+    # Nil. What it's in can be many, from the outside in, such as 'p a'.
+    # This doesn't know about elements from .custom.
+    .problem := { inside : String, name : String |
+        rescue { e | e.message }
+        element := all_elements.at(name)
+        parent := Nil
+        words_in(inside).each { tag |
+            part? := tag == 'part'
+            outer := part? ? { Element.new('part', [], 'flow', [], []) } ! { all_elements.at(tag) }
+            if(outer.nil?) { return(Nil) }
+            parent = Node.new(outer, parent, 0)
+            set_content(parent)
+        }
+        if(element.nil?) { return(Nil) }
+        node := Node.new(element, parent, 0)
+        if(!fits(element.names, content_of(parent.content), parent, True)) {
+            fail(explain_misfit(name, element, parent))
+        }
+        check_banned(node, parent.banned)
+
+        # Its attributes could make it fine in a canvas
+        check_interactive(node, parent.banned.reject { ban | ban.at(1) == 'canvas' })
+        Nil
+    }
+
+    # The same for the value of an attribute, where Nil only looks at the
+    # name, and for only having the attributes in the list
+    .problem += { tag : String, name : String, value |
+        rescue { e | e.message }
+        element := all_elements.at(tag)
+        if(element.nil?) { return(Nil) }
+        kind := find_kind(element, name)
+        if(!value.nil?) { check_value(name, tag, value, kind) }
+        Nil
+    }
+
+    .problem += { tag : String, names : List |
+        element := all_elements.at(tag)
+        if(!element.nil?) { find_broken(element.conditions, tag, set_of(names)) }
+    }
+}
+
+check_custom_name := { name |
+    lower := CharacterSet.new('a-z')
+    if(!(name.size > 0 && (lower.has?((name ++ '-').at(0))) && (name.find('-', 0).nil?.not?) && (has(taken, name).not?) && (name.find(CharacterSet.new(" \n\r\t/><\"'=&A-Z"), 0).nil?))) {
+        fail("'" ++ name ++ "' cannot be the name of an element. It has to start with a small letter and have a hyphen, such as date-picker")
+    }
+}

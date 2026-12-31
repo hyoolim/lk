@@ -5,6 +5,7 @@ drawing := use('../draw')
 Draw := drawing@Draw
 Drawing := drawing.Drawing
 Looks := use('../looks')
+Calendar := use('../calendar').Calendar
 language := { host |
     draw := Draw(host)
     views := []
@@ -73,36 +74,19 @@ language := { host |
     in_cents := { amount : Money | amount.cents }
     in_cents += { amount : Integer | amount }
 
-    # Days are counted from 1970. Years start in March here, so that the
-    # day a leap year adds comes last.
+    # Days are counted from 1970
     make_date := { number |
-        shifted := number + 719468
-        era := shifted // 146097
-        of_era := shifted % 146097
-        year_of_era := (of_era - (of_era // 1460) + (of_era // 36524) - (of_era // 146096)) // 365
-        of_year := of_era - (365 * year_of_era + (year_of_era // 4) - (year_of_era // 100))
-        march := (5 * of_year + 2) // 153
-        day := of_year - ((153 * march + 2) // 5) + 1
-        month_number := (march + 2) % 12
-        year := year_of_era + (era * 400) + (month_number < 2 ? 1 ! 0)
-        month := year * 12 + month_number
-        text := year.toString ++ '-' ++ pad(month_number + 1) ++ '-' ++ pad(day)
-        name := DayNames.at(number % 7) ++ ', ' ++ MonthNames.at(month_number) ++ ' ' ++ day.toString
-        Date { number = number, month = month, text = text, name = name }
-    }
-    day_number := { year, month, day |
-        if(month < 3) { year -= 1 }
-        era := year // 400
-        of_era := year % 400
-        of_year := (153 * ((month + 9) % 12) + 2) // 5 + day - 1
-        era * 146097 + (of_era * 365) + (of_era // 4) - (of_era // 100) + of_year - 719468
+        parts := Calendar.parts_of(number)
+        month_number := parts.at(1) - 1
+        name := DayNames.at(number % 7) ++ ', ' ++ MonthNames.at(month_number) ++ ' ' ++ parts.at(2).toString
+        Date { number = number, month = parts.at(0) * 12 + month_number, text = Calendar.text_of(number), name = name }
     }
 
     # Reads 2026-12-29, or returns Nil if there's no such day
     read_date := { text |
         parts := (text % '-').map { p | p.toInteger }
         if(!(parts.size != 3 || (parts.any? { p | p.nil? }))) {
-            result := make_date(day_number(parts.at(0), parts.at(1), parts.at(2)))
+            result := make_date(Calendar.number_of(parts.at(0), parts.at(1), parts.at(2)))
             if(result.text == text) { result }
         }
     }

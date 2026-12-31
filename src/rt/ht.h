@@ -35,6 +35,7 @@ typedef struct ht {
 
 // construction/destruction
 ht_t *ht_alloc(int value_length, ht_hash_func_t *hash_func, ht_cmp_func_t *cmp_func);
+void ht_copy(ht_t *self, const ht_t *from);
 void ht_fin(ht_t *self);
 void ht_free(ht_t *self);
 void ht_init(ht_t *self, int value_length, ht_hash_func_t *hash_func, ht_cmp_func_t *cmp_func);

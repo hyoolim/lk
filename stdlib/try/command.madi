@@ -1,0 +1,100 @@
+# madi try
+needs(File, RandomNumberGenerator, Replay, STDERR, STDOUT, VirtualMachine)
+Try.extend {
+    .Usage := 'Usage: madi try [--seed number] [--count number] [--rules refuse] program.madi [recording.gibo ...]'
+
+    .command := { args |
+        paths := []
+        seed := RandomNumberGenerator.new.nextInteger.abs % 100000
+        count := .Count
+        budget := .Budget
+        refuse? := False
+        i := 0
+        while(i < args.size) {
+            arg := args.at(i)
+            if(arg.startsWith('--')) {
+                value := i + 1 < args.size ? { args.at(i + 1) } ! ''
+                if(arg == '--rules' && (value == 'refuse')) {
+                    refuse? = True
+                } else if(arg == '--seed' && (value.toInteger.nil?.not?)) {
+                    seed = value.toInteger
+                } else if(arg == '--count' && (value.toInteger.nil?.not?)) {
+                    count = value.toInteger
+                    budget = Nil
+                } else {
+                    Replay.stop(Try.Usage)
+                }
+                i += 2
+            } else {
+                paths.push!(arg)
+                i += 1
+            }
+        }
+        if(paths.size == 0) { Replay.stop(.Usage) }
+        path := paths.at(0)
+        examples := []
+        paths.each { i, p |
+            if(p.endsWith('.gibo')) {
+                error := Replay.attempt { examples.push!(Replay.parse(Replay.read_file(p))) }
+                if(!error.nil?) { Replay.stop(p ++ ': ' ++ error) }
+            } else if(i > 0) {
+                Replay.stop(Try.Usage)
+            }
+        }
+        recorded? := path.endsWith('.gibo')
+        name := recorded? ? { examples.at(0).program } ! { File.new(path).name }
+        code := recorded? ? { examples.at(0).code } ! { Replay.whole_lines(Replay.read_file(path)) }
+        result := Nil
+        error := Replay.attempt { result = Try.program(name, code, seed, count, budget, examples, refuse?, recorded? ? { examples.at(0).loose } ! Nil) }
+        if(!error.nil?) { Replay.stop(name ++ ': ' ++ error) }
+        total := result.found.size + result.broken.size
+        result.broken.each { b |
+            writeLine('Broken rule: ', b.at(0), b.at(1).error.nil? ? '' ! { Newline ++ '    ' ++ b.at(1).error }, Newline, b.at(1).values.map { v | '    ' ++ v ++ Newline } .join)
+        }
+        result.found.each { f |
+            kind := f.at(0).at(0)
+            run := f.at(1)
+            file := Try.save(path, run.recording)
+            writeLine(kind == 'rule' ? { 'Broken rule: ' ++ f.at(0).at(1) } ! { 'Error: ' ++ run.last_error })
+            if(run.words.size == 0) { writeLine('    at the start') }
+            run.words.each { w | writeLine('    ', w) }
+            writeLine('  madi replay ', file, Newline)
+        }
+        STDOUT.flush!
+        tell := { text | STDERR.writeLine(text) }
+        if(result.found.any? { f | f.at(0).at(0) == 'error' && (f.at(1).made_up?) }) {
+            tell('Nobody said what the replies are like, so they were made up. Use expects = Type in the Request, or add a recording that has some')
+        }
+        if(result.found.any? { f | f.at(1).last_error.startsWith('Result is too big') }) {
+            tell("Numbers can be very big here. If that can't happen, say so with a type such as Integer.from(0, 1000000)")
+        }
+        if(result.clicks? && result.rules.size == 0 && result.first.session.promises.size == 0) {
+            tell('This has no rules, so only errors count. Say what must always hold with always and never, see madi guide try')
+        }
+        result.never.each { n | tell('Never happened in any of them: ' ++ n) }
+        result.slow.each { w | tell('Gave up on this, since it took too long: ' ++ w) }
+        result.misfits.each { m | tell('Never tried ' ++ m.at(0) ++ ', since no value fit. ' ++ m.at(1)) }
+        if(!(result.clicks? || (result.rules.size > 0))) { Replay.stop(name ++ ' has nothing to try, such as an on, an every or a rule with arguments') }
+        tell((total == 0 ? 'Nothing broke' ! { total == 1 ? 'Found 1 way to break it' ! { 'Found ' ++ total.toString ++ ' ways to break it' } }) ++
+            ', with ' ++ result.tried.toString ++ ' tries and --seed ' ++ seed.toString)
+        if(total > 0) { VirtualMachine.exit(1) }
+    }
+
+    # Writes the recording next to the program, unless there's one already
+    # that's the same. Returns its path
+    .save := { path, text |
+        base := path.endsWith('.lk') ? { path.limit(path.size - 3) } ! { ['.gibo', '.madi'].any? { e | path.endsWith(e) } ? { path.limit(path.size - 5) } ! path }
+        n := 1
+        name := { | base ++ (n == 1 ? '' ! { '-' ++ n.toString }) ++ '.gibo' }
+        same? := { | file := File.new(name()); file.open('r'); old := file.readAll; file.close!; old == text }
+        while(File.new(name()).exists?) {
+            if(same?()) { return(name()) }
+            n += 1
+        }
+        file := File.new(name())
+        file.open('w')
+        file.write(text)
+        file.close!
+        name()
+    }
+}

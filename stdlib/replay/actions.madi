@@ -1,0 +1,78 @@
+# Clicks and actions as text, the way that a recording has them, and what
+# older ones had
+needs(Scope)
+Replay.extend {
+    # Returns what's before and after the first =
+    .split := { text |
+        at := text.find('=', 0)
+        at.nil? ? { [text, ''] } ! { [text.at(0, at), text.offset(at + 1)] }
+    }
+
+    # Returns what's wrong with a click that the program doesn't know.
+    .unknown := { program, session, name |
+        names := session.names
+        known := names.map { n | "'" ++ n ++ "'" } ++ session.actions
+        program ++ " has no on(" ++ name.toCode ++ "). It has: " ++ (known.size == 0 ? 'none' ! { known.join(', ') })
+    }
+
+    .unknown_action := { program, session, text |
+        .unknown(program, session, 'X').replace("on('X')", 'on(' ++ .word(text) ++ ')')
+    }
+
+    .action_type? := { kind |
+        if(kind.nil? || (kind.is?(Function)) || (kind.is?(Scope))) {
+            False
+        } else if(kind.is?(Record)) {
+            kind._type? && (kind.is?(Action))
+        } else {
+            False
+        }
+    }
+
+    .action_text := { value |
+        if(!(value.is?(Record) && (value.is?(Action)))) {
+            raise('Only something of a type made with action can be done')
+        }
+        value.parent._CLASS ++ ' ' ++ JSON.write(value)
+    }
+
+    # Whether a rule for that name is about the step
+    .named? := { s, name |
+        s.kind == 'do' ? { .word(s.name) == name } ! { s.kind == 'click' && (s.name == name || (.split(s.name).at(0) == name)) }
+    }
+
+    # The fields of an action in a recording, for code that may not have
+    # its type anymore. They're what JSON has: text, numbers and so on
+    .old_fields := { text |
+        fields := JSON.read(text.offset(.word(text).size + 1))
+        old := Object.new
+        fields.keys.each { k | old._set_slot(k, fields.at(k)) }
+        old
+    }
+
+    .fields_text := { old |
+        fields := Map.new
+        old._slots.each { n | if(!['_type', '_CLASS'].has?(n)) { fields.set!(n, old._retrieve(n)) } }
+        JSON.write(fields)
+    }
+
+    # The block may not need what happened. It gets a name here, since
+    # return only leaves a function that has one
+    .call_rule := { block, old |
+        action := block
+        block.maximum_argument_size == 0 ? { action() } ! { action(old) }
+    }
+
+    # The same step with another name
+    .step_like := { s, kind, name |
+        result := .step(kind, name, s.time)
+        s.asks.each { a | result.asks.push!(a) }
+        s.lines.each { l | result.lines.push!(l) }
+        result.output = s.output
+        result.error = s.error
+        result.saved = s.saved
+        result.made_with = s.made_with
+        result.refused = s.refused
+        result
+    }
+}

@@ -1,0 +1,94 @@
+Tester := use('tester').Tester
+
+# What the variables were on each line, see stdlib/what_ran.madi
+Tester.new('WhatRan').do {
+    fails := { block | rescue { e | e.message }; block(); 'worked' }
+    run_of := { code, steps, stop | Replay.past(Replay.header('shop.madi', code, 1) ++ "start 100\n{steps}end {stop}\n") }
+    code := "Add := action \{ cents : Integer }
+cart := []
+charges := []
+on(Add) \{ a | cart.push!(a.cents) }
+on('pay') \{
+    sum := 0
+    cart.each \{ cents |
+        sum += cents
+    }
+    if(sum > 5) \{ charges.push!(sum) }
+}
+never('charged twice') \{ charges.size > 1 }
+"
+    steps := "do 101 Add \{\"cents\": 4}\ndo 102 Add \{\"cents\": 3}\nclick 103 pay\nclick 104 pay\n"
+    run := run_of(code, steps, 110)
+    .test('a step', run.inside(3).toString, " 5  on('pay') \{
+ 6      sum := 0                                 # sum = 0
+ 7      cart.each \{ cents |                      # cart = [4, 3], cents = 4 | 3
+ 8          sum += cents                         # sum = 4 | 7, cents = 4 | 3
+ 9      }
+10      if(sum > 5) \{ charges.push!(sum) }       # sum = 7, charges = [] → [7]
+11  }
+12  never('charged twice') \{ charges.size > 1 }  # charges = [7] => False")
+    .test('an action', run.inside(1).line(4).at(0).values, Map.new([['a', 'Add { cents = 4 }']]))
+    .test('each time through a loop', run.inside(3).line(8).map { r | r.at('sum') }, ['4', '7'])
+    .test('before and after', run.inside(3).line(8).map { r | r.values.at('sum') }, ['0', '4'])
+    .test('only what changed', run.inside(3).line(8).last.changed, Map.new([['sum', '7']]))
+    .test('a rule that broke', run.inside(4).toString.lines.last, 'Broken rule: charged twice')
+    .test('a refused step happens anyway', run_of(code, steps ++ "refused charged twice\n", 110).inside(4).line(10).last.at('charges'), '[7, 7]')
+    .test('other code', run.with_code(code.replace('+=', '-=')).inside(3).line(8).last.at('sum'), '-7')
+    .test('another start', run.with { cart = [9] } .inside(3).line(8).at(0).at('cents'), '9')
+    .test('the start', run.inside(0).line(2).at(0).at('cart'), '[]')
+    .test('a variable that is not there', run.inside(0).line(2).at(0).at('nope'), Nil)
+    .test('no such step', fails { run.inside(5) }, 'There are 4 steps, so there is no step 5')
+    .test('the past stays the same', run.charges, [7, 7])
+
+    # What's around something, by its place in the list
+    ran := run.inside(3).ran
+    inner := ran.find { r | r.line == 8 }
+    .test('inside a call', ran.at(inner.inside).call?, True)
+    .test('inside a statement', ran.at(ran.at(inner.inside).inside).line, 7)
+
+    # Timers are a part of their own
+    ticks := run_of("n := 0\nevery(3) \{ n += 1 }\non('go') \{ n = 0 }\n", "click 107 go\n", 108)
+    .test('timers', ticks.inside(1).toString, "The timers before click 1 of 1: 'go'
+
+2  every(3) \{ n += 1 }  # n = 1 | 2
+
+click 1 of 1: 'go'
+
+3  on('go') \{ n = 0 }  # n = 2 → 0")
+    .test('timers and steps in one list', ticks.inside(1).line(3).last.values, Map.new([['n', '2']]))
+
+    # It ends there, and the lines before it are the ones to look at
+    broken := run_of("on('go') \{\n    n := 4\n    raise('no')\n}\n", "click 101 go\nclick 102 go\n", 103)
+    .test('an error', broken.inside(1).toString, "1  on('go') \{
+2      n := 4  # n = 4
+3      raise('no')
+4  }
+
+Error: shop.madi stopped at click 1 of 2: 'go': no (line 3)")
+    .test('after an error', fails { broken.inside(2) }, "Step 2 never happened. shop.madi stopped at click 1 of 2: 'go': no (line 3)")
+
+    # Running a line inside of the program isn't in its code, but what it calls is
+    typed := run_of("n := 0\nadd := \{ x | n += x }\n", "run 101 q := 7; 2.times \{ i | add(5) }\n", 102)
+    .test('a line that ran inside', typed.inside(1).toString, '2  add := { x | n += x }  # x = 5, n = 5 | 10 => 5 | 10')
+
+    # The program can look at its own past in the middle, which runs it another time
+    own := run_of("n := 1\non('go') \{\n    was := past.at(0).n\n    n += was\n}\n", "click 101 go\n", 102)
+    .test('its own past', own.inside(1).line(3).last.at('was'), '1')
+    .test('only this step', own.inside(1).ran.size, 3)
+
+    # One line for everything that a program can do
+    line_of := { text | run_of(text ++ "\n", '', 101).inside(0).toString.lines.last.after('  # ') }
+    .test('return', line_of('f := { n | n > 3 ? { return(n * 2) }; n }; f(5) + f(1)'), 'n = 5 | 1 => 10 | 1')
+    .test('while', line_of('i := 0; while(i < 3) { i += 1 }'), 'i = 1 | 2 | 3')
+    .test('rescue', line_of("f := \{ | rescue \{ e | 'sorry' }; raise('x') }; f"), "e = Error \{ message = 'x' } => 'sorry'")
+    .test('own slots', line_of('A := Object.with { .init! := { | .n := 1 }; .up! := { | .n = 3 } }; A.new.up!'), '.n = 1 → 3 => 3')
+    .test('text on one line', line_of("t := \"a\\nb'c\""), "t = 'a\\nb\\'c'")
+    .test('an object', line_of('A := Object.with { .init! := { .n | } }; a := A.new(3)'), 'a = A { n = 3 }')
+    .test('a set', line_of('s := Set.new([1, 2])'), 's = Set.new([1, 2])')
+    .test('no functions or types', line_of('f := { 1 }; T := type { n : Integer }; g := @f; x := 5'), 'x = 5')
+    .test('many times', line_of('300.times { i | i }'), 'i = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | … (over 200 times)')
+    .test('some of many times', line_of('12.times { i | i }'), 'i = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | … | 10 | 11')
+    .test('a long value', line_of('l := List.new; 100.times { i | l.push!(i) }; m := l').has?('m = [0, 1, 2'), True)
+    .test('nothing ran', run_of('', "run 101 1\n", 102).inside(1).toString, 'Nothing in the program ran')
+    .finish
+}

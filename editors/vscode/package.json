@@ -1,0 +1,201 @@
+{
+  "name": "madi",
+  "displayName": "Madi",
+  "description": "Colors, snippets, formatting, mistakes at their line, and keys to run, test and replay programs in Madi",
+  "version": "0.1.0",
+  "publisher": "hyoolim",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hyoolim/madi",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Formatters",
+    "Linters"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.gibo"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Colors and snippets work. Checking, formatting and running a program need trust.",
+      "restrictedConfigurations": [
+        "madi.path",
+        "madi.library"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Colors and snippets work. Everything else needs files on a disk."
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "madi",
+        "aliases": [
+          "Madi"
+        ],
+        "extensions": [
+          ".madi"
+        ],
+        "firstLine": "^#!.*\\bmadi\\b",
+        "configuration": "./language.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "madi",
+        "scopeName": "source.madi",
+        "path": "./made/madi.tmLanguage"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "madi",
+        "path": "./made/snippets.json"
+      }
+    ],
+    "configuration": {
+      "title": "Madi",
+      "properties": {
+        "madi.path": {
+          "type": "string",
+          "default": "madi",
+          "scope": "machine-overridable",
+          "markdownDescription": "The `madi` program. Write its whole path if it isn't installed, such as `/Users/me/madi/build/release/madi`."
+        },
+        "madi.library": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The folder of the standard library, for a `madi` that isn't installed, such as `/Users/me/madi/stdlib`."
+        },
+        "madi.check": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show mistakes when a program is opened or saved."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[madi]": {
+        "editor.formatOnSave": true,
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false
+      }
+    },
+    "commands": [
+      {
+        "command": "madi.run",
+        "title": "Run",
+        "category": "Madi",
+        "icon": "$(play)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "madi.replay",
+        "title": "Replay the Last Recording",
+        "category": "Madi",
+        "icon": "$(debug-restart)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "madi.try",
+        "title": "Try to Break It",
+        "category": "Madi",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "madi.test",
+        "title": "Run Tests",
+        "category": "Madi",
+        "enablement": "isWorkspaceTrusted"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "madi.run",
+        "key": "ctrl+alt+r",
+        "when": "editorLangId == madi"
+      },
+      {
+        "command": "madi.replay",
+        "key": "ctrl+alt+p",
+        "when": "editorLangId == madi || resourceExtname == .gibo"
+      },
+      {
+        "command": "madi.try",
+        "key": "ctrl+alt+b",
+        "when": "editorLangId == madi"
+      },
+      {
+        "command": "madi.test",
+        "key": "ctrl+alt+t",
+        "when": "editorLangId == madi"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "madi.run",
+          "when": "resourceLangId == madi",
+          "group": "1_run@1"
+        },
+        {
+          "command": "madi.replay",
+          "when": "resourceLangId == madi || resourceExtname == .gibo",
+          "group": "1_run@2"
+        },
+        {
+          "command": "madi.try",
+          "when": "resourceLangId == madi",
+          "group": "1_run@3"
+        },
+        {
+          "command": "madi.test",
+          "when": "resourceLangId == madi",
+          "group": "1_run@4"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "madi.run",
+          "when": "editorLangId == madi"
+        },
+        {
+          "command": "madi.replay",
+          "when": "editorLangId == madi || resourceExtname == .gibo"
+        },
+        {
+          "command": "madi.try",
+          "when": "editorLangId == madi"
+        },
+        {
+          "command": "madi.test",
+          "when": "editorLangId == madi"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "make": "node make.mjs",
+    "test": "node make.mjs && node test/colors.mjs",
+    "package": "node make.mjs && vsce package --allow-missing-repository --out madi.vsix"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
+  }
+}

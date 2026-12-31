@@ -49,7 +49,7 @@ struct madi_scope {
     uint64_t promise; // The limit that functions of the program get from here, which goes on through the library
     enum madi_origin {
         MADI_ORIGIN_PROGRAM,
-        MADI_ORIGIN_BASICS, // init.madi, whose functions have the limit of whoever calls them, like the ones in C
+        MADI_ORIGIN_BASICS, // init.madi and _modules.madi, whose functions have the limit of whoever calls them
         MADI_ORIGIN_LIBRARY // Everything that it loads, which keeps things for itself, such as answers for next time
     } origin;               // Where the code is from
     bool is_condition;      // The limit is from a condition of a type, and not from a name that ends with ?
@@ -67,7 +67,8 @@ struct madi_scope {
     bool has_mirror;      // A module that a program gave its Mirror, which can look at everything
     bool is_file;         // The world of a file, which can't change what the library made
     madi_str_t *module;   // Its name, if this is what others get from use. It has the variables of all files in there
-    bool has_words;       // Some of the arguments are blocks with a word in front, like else
+    long watched, watched_call; // The events of the statement that runs and of the call, see watch.c
+    bool has_words;             // Some of the arguments are blocks with a word in front, like else
 };
 
 // ext map

@@ -13,13 +13,14 @@
 | `src/`, `include/` | The interpreter. Each type has a file, such as `list.c` and `list.h` |
 | `src/ext/` | Parts that are only loaded when they're used. For now that's `web.c`, which needs libcurl |
 | `src/rt/` | Parts that know nothing about Madi: hash tables, arrays, numbers, character sets and memory |
-| `stdlib/` | The part of the library that's written in Madi. `init.madi` is loaded first |
+| `stdlib/` | The part of the library that's written in Madi. `init.madi` is loaded first, and runs `_modules.madi`, which finds libraries and modules |
 | `stdlib/check/` | `madi check`, which is a module. `check.madi` says what's in each file |
+| `stdlib/replay/`, `past/`, `try/`, `html/`, `css/` | The bigger libraries, which are modules too. The file with the name of the folder says what's in each |
 | `stdlib/commands/` | The programs behind `madi check`, `madi record`, `madi test` and the others |
 | `playground/` | See [Playground](playground.md) |
 | `examples/` | Programs that can be recorded, each with a recording |
 | `extra/` | More example programs and an example extension |
-| `editors/` | Syntax highlighting for TextMate. `extra/madi.vim` is for Vim |
+| `editors/` | See [Editors](editors.md). The colors and snippets in `madi.tmbundle` are also those of the extension for VS Code. `extra/madi.vim` is for Vim |
 | `tests/` | See [Tests](#tests) |
 
 The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format` has the formatting.
@@ -33,6 +34,8 @@ The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format`
 5. **`func.c`** has functions and how a case is picked. `record.c` has declared types and the checks for them.
 6. **`task.c`** decides who goes on when a call that was started with [`~`](language.md#doing-more-than-one-thing-at-once) waits, or when one is done. A C function waits by setting `vm->wait_on`, as `sleep` does.
 7. **`gc.c`** frees what nothing refers to anymore. It marks everything that is still in use in one go, and the program waits until it's done.
+
+`watch.c` keeps what each variable was for `madi show`, which `stdlib/what_ran.madi` turns into text. While it's on, `run` in `vm.c` tells it where statements start and scopes end, and the code it looks at gets no compact steps.
 
 `stdlib/check/` has `madi check`. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
 

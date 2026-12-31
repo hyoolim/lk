@@ -1,0 +1,247 @@
+# A session that already happened, as a value. It's made by running the
+# steps again, so other code or values can take the place of what was
+# there, and two of them can be compared.
+#
+# Nothing done with a past changes it, and it never sends anything. What
+# it can't know it doesn't make up: if the changed program asks for a
+# web page that nobody asked for back then, everything after that can't
+# be read until you say what to suppose.
+#
+# The code and what happened change separately. with and with_code change
+# the code, without and add change the steps, and from says since when.
+#
+#   past.madi     what a past can do
+#   change.madi   other code, and steps that are there or not
+#   run.madi      doing the steps
+#   read.madi     variables of the program, and what can't be known
+#   values.madi   copying, comparing and showing any value
+#   compare.madi  what's different between two of them
+needs(Mirror, WhatRan)
+Past := Object.with { }
+
+# What's different, and which part of the session it is
+PastPlan := type {
+    code : String
+
+    # Pairs of a name and a value or, in a list of its own, a function
+    values : List = []
+    actions : List = []
+
+    # The clicks that are left out, by the number of the step
+    skipped : List = []
+
+    # Other code since a step, as a list of [step, code or Nil, values,
+    # actions], and steps that weren't there, as [number, step, block, id]
+    edits : List = []
+    added : List = []
+
+    # Changes of the code that were recorded don't count after with_code
+    fixed? : Boolean = False
+    suppose : List = []
+
+    # How many steps there were to know from, how many to do, and until
+    # when the timers go on after that
+    known : Integer
+    stop : Integer
+    until : Number?
+    before? : Boolean = False
+
+    # A refused step to do anyway, to see if it still breaks a rule
+    trying : Integer? = Nil
+
+    # Whether the recording got to its end, which is drawn too
+    has_end? : Boolean = False
+}
+Past.extend {
+    # What steps gives, and add can take
+    .Step := type {
+        number : Integer
+        kind : String
+        name : String
+        time : Number
+        text : String = ''
+        left_out : Boolean = False
+    }
+
+    .Step.extend {
+
+        # Whether it's what someone did, or what the world replied
+        .action? := { | ['click', 'do', 'enter', 'run'].has?(.kind) }
+        .answer? := { | .kind == 'reply' }
+    }
+
+    # A program asking about its own past, which has the same question in
+    # it, and so on. This is how many runs one step can need, since
+    # without a limit it could take forever
+    .Most := 2000
+
+    # Returns the past that's in a parsed recording
+    .of := { recording, language |
+        steps := recording.steps.keep { s | s.kind != 'end' }
+        last := recording.steps.last
+        origin := .source(recording.program, recording.code, recording.seed, recording.access, steps, language, recording.loose)
+        Past.new(origin, PastPlan {
+            code = recording.code, known = steps.size - 1, stop = steps.size - 1
+            until = last.kind == 'end' ? { last.time } ! Nil
+            has_end? = last.kind == 'end'
+        })
+    }
+
+    # Returns a function for the past of a session that's still going on
+    .origin := {
+        program
+        code
+        seed
+        web
+        steps
+        language
+        loose
+        ---
+        source := .source(program, code, seed, web.nil? ? Nil ! { web.access }, steps, language, loose)
+        up_to := { count, time, before? | Past.new(source, Past.plan_up_to(PastPlan { code = code, known = 0, stop = 0 }, count, time, before?)) }
+        SCOPE
+    }
+
+    .plan_up_to := { plan, count, time, before? |
+        plan.with {
+            known = count; stop = count; until = time; before? = before?; has_end? = False; trying = Nil
+            edits = plan.edits.size == 0 ? { plan.edits } ! { plan.edits.keep { e | e.at(0) <= count } }
+            added = plan.added.size == 0 ? { plan.added } ! { plan.added.keep { a | a.at(0) <= count } }
+        }
+    }
+
+    # What all the pasts that come from one session share. The list of
+    # steps can still grow
+    .source := {
+        program
+        code
+        seed
+        access
+        steps
+        language
+        loose
+        ---
+        cache := Map.new
+        runs := 0
+        depth := 0
+
+        # Functions can't be compared, so every one is different
+        ids := 0
+        next_id := { | ids += 1; ids.toString }
+        SCOPE
+    }
+
+    .new := { source, plan |
+        result := Object.new
+        title := { | Past.title(source, plan) }
+        make := { p | Past.new(source, p) }
+        outcome := { | Past.outcome(source, plan) }
+
+        read := { name, args |
+            done := outcome()
+            Past.check_readable(source, plan, done, name)
+            Past.read(source, plan, done, name, args)
+        }
+
+        # The same clicks with some variables starting differently, or
+        # with another on
+        result.with := { block : Function | make(Past.changed(source, plan, 0, block)) }
+
+        # The same clicks with other code
+        result.with_code := { text : String | make(Past.with_other_code(plan, 0, text)) }
+
+        # The same, but only since the step with that number. What the
+        # steps before it did stays. One more than there are is from now on
+        result.from := { number : Integer |
+            if(!number.between?(0, plan.stop + 1)) {
+                raise('There are ' ++ plan.stop.toString ++ ' steps, so nothing starts from step ' ++ number.toString)
+            }
+            Past.since(source, plan, number)
+        }
+
+        # With one more step at the end: a click by its name, a block to
+        # run in the program, or a step from another past at its own time
+        result.add := { what | make(Past.adding(source, plan, plan.stop + 1, what)) }
+        result.steps := { | Past.list_of_steps(source, plan) }
+
+        # Variables with another start that kept the value they had
+        result.kept := { | done := outcome(); done.kept.map { n | n } }
+
+        # Leaves out clicks, by name or by number
+        result.without := { which | make(Past.leaving_out(source, plan, which)) }
+
+        # What the variables were on each line of a step, see what_ran.madi
+        result.inside := { number : Integer | WhatRan.in_step(source, plan, number) }
+
+        # What a request gets that has no saved reply. The block gets the
+        # request, and returns a Reply or Nil
+        result.suppose := { block : Function | make(plan.with { suppose = [[block, source.next_id]] }) }
+
+        # How it was after that many steps, or at that time
+        result.at := { count : Integer |
+            if(!count.between?(0, plan.stop)) {
+                raise('There are ' ++ plan.stop.toString ++ ' steps, so there is no step ' ++ count.toString)
+            }
+            make(plan.with { stop = count; until = Nil; before? = False; has_end? = False; edits = plan.edits.keep { e | e.at(0) <= count } })
+        }
+        result.as_of := { time : Number | make(Past.plan_as_of(source, plan, time)) }
+
+        result.get := { name : String | read(name, []) }
+        result._forward := { args... | read(Mirror.of(SCOPE).caller.message, args) }
+        result.names := { | done := outcome(); done.names.clone }
+        result.size := { | plan.stop }
+        result.printed := { | done := outcome(); Past.check_readable(source, plan, done, 'printed'); done.printed.clone }
+
+        # Clicks that the changed program has no on for, by number
+        result.missed := { | done := outcome(); done.missed.map { n | n } }
+
+        # Every time that an always or never broke, and in the end also what
+        # should have happened. The first one is where to look
+        result.broken := { | Past.broken(source, plan, outcome()) }
+
+        # What eventually still waits for
+        result.pending := { | done := outcome(); done.pending.map { n | n } }
+
+        # Returns why it can't be known how it ended, or Nil
+        result.problem := { | Past.problem(source, plan, outcome()) }
+        result.compare := { other |
+            theirs := other._retrieve('_parts')
+            if(theirs.nil?) { raise('A past can only be compared with another past') }
+            theirs = theirs()
+            Past.compare(source, plan, theirs.source, theirs.plan)
+        }
+        parts := SCOPE
+        result._parts := { | parts }
+        result.toString := { | title() }
+        result
+    }
+
+    .since := { source, plan, number |
+        result := Object.new
+        make := { p | Past.new(source, p) }
+        result.with := { block : Function | make(Past.changed(source, plan, number, block)) }
+        result.with_code := { text : String | make(Past.with_other_code(plan, number, text)) }
+        result.add := { what | make(Past.adding(source, plan, number == 0 ? 1 ! number, what)) }
+        result.toString := { | Past.title(source, plan) ++ ', from step ' ++ number.toString }
+        result
+    }
+
+    .title := { source, plan |
+        parts := ['The past of ' ++ source.program]
+        changed := { code, values, actions, since |
+            if(!code.nil?) { parts.push!('with other code' ++ since) }
+            values.each { v | parts.push!('with ' ++ v.at(0) ++ ' = ' ++ Past.show(v.at(1).at(0)) ++ since) }
+            actions.each { v | parts.push!("with another on('" ++ v.at(0) ++ "')" ++ since) }
+        }
+        changed(plan.code == source.code ? Nil ! { plan.code }, plan.values, plan.actions, '')
+        plan.edits.each { e | changed(e.at(1), e.at(2), e.at(3), e.at(0) > plan.stop ? ' from now on' ! { ' from step ' ++ e.at(0).toString }) }
+        plan.added.each { a |
+            if(a.at(0) <= plan.stop) {
+                parts.push!('with ' ++ Past.where(source, plan, a.at(0), 'step') ++ ' added')
+            }
+        }
+        plan.skipped.each { n | parts.push!('without ' ++ Past.where(source, plan, n, 'step')) }
+        parts.push!('after ' ++ plan.stop.toString ++ (plan.stop == 1 ? ' step' ! ' steps'))
+        parts.join(', ')
+    }
+}

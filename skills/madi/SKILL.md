@@ -17,14 +17,24 @@ In the examples, `# =>` shows the value of a line, and `# Error:` the error it g
 
 ## How to work
 
-1. **Write what must always hold first**, as types (`Count := Integer.from(0)`) and, in a program with clicks, as rules (`never('charged twice') { ... }`).
+First decide how it runs:
+
+- **It takes commands, clicks, messages or replies one after another, and remembers something:** an app, a game, a shop, a simulator, anything with state. Write it [with `on` and rules](#programs-you-can-record-and-replay), and run it with `madi record`, which reads the commands from standard input. This is the usual way, since Madi then looks for your mistakes, replays them, and undoes what breaks a rule. Don't write a loop with `readLine` for these.
+- **It runs once and ends:** a script, a converter, a report. Write a plain program, and say what must hold for its functions with [`Try.always`](#let-madi-look-for-mistakes) in a test.
+
+Then:
+
+1. **Write what must always hold first**, as types (`Count := Integer.from(0)`) and [rules](#which-rules-to-write) (`never('charged twice') { ... }`). A description rarely says all of it. Where it's vague, the rules are where you decide, so tell whoever asked what you chose.
 2. **Write the program**, in small functions.
 3. **Run `madi check program.madi`** after every change. It finds misspelled names, wrong arguments, missing cases and syntax errors without running anything, also in code that rarely runs. Fix all of it.
-4. **Run `madi try program.madi`** if it has clicks or rules. It [looks for what breaks them](#let-madi-look-for-mistakes).
-5. **Run `madi program.madi`**, and compare what it prints with what you expected.
-6. **Run `madi format program.madi`**, which writes it in the usual style. Long lists of arguments get a line for each, and `---` instead of `|` after them.
+4. **Run `madi try program.madi`** after every change that works. It [looks for what breaks the rules](#let-madi-look-for-mistakes), in orders that nobody thought of. Fix the program, not the rule, and go on until nothing breaks.
+5. **Run it** with the examples you were given, and compare every line with what you expected. `madi try` can't know what it should print.
+6. **Keep the recordings** that showed a mistake as tests. `madi replay --rules stop bug.gibo program.madi` says whether it's fixed.
+7. **Run `madi format program.madi`**, which writes it in the usual style. Long lists of arguments get a line for each, and `---` instead of `|` after them.
 
-If something goes wrong in a program with clicks, don't guess. [Record it](#programs-you-can-record-and-replay), fix the code, and replay the same clicks.
+If something goes wrong, don't guess, and don't add prints. `madi show program.madi` runs it and prints the code with what each variable was behind every line, such as `# low = 0 | 3` for two times through a loop. For a program with `on`, [record it](#programs-you-can-record-and-replay): `madi show bug.gibo` lists the steps, and `madi show bug.gibo 2` shows the values in the second one. Then fix the code, and replay the same clicks.
+
+**To change a program that's already there**, first save what it does now: `madi record` a session with all of its commands, or `madi record --module` for [a module](#more-than-one-file). Run `madi try` on it before your change too, so you know what was broken already, and add rules for what the code seems to rely on. After the change, `madi replay old.gibo program.madi` shows what's different.
 
 ## What's different
 
@@ -268,7 +278,7 @@ by_size.at(3)                               # => ['bee', 'ant']
 - **Characters:** `text.at(0)` and `text.each { c | ... }` give characters, not strings. Write one as `0ca`, compare with that, and use `c.toString` for a string. Sizes and positions count characters, so `'마디'.size` is 2. For bytes there's `text.bytes`.
 - **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
 - **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`.
-- **Outside:** `args.at(0)` for the first argument, `readLine`, which gives `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
+- **Outside:** `args.at(0)` for the first argument, `readLine` without its new line, `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
 
 `now` is the time in seconds, `random(6)` a whole number from 0 to 5, and `sleep(100.ms)` waits.
 
@@ -344,7 +354,7 @@ Before you rewrite a module that's in use, `madi record --module shop program.ma
 
 `writeLine`, `List`, `JSON` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A module sees no variables of the program that uses it, so pass them to its functions.
 
-## A whole program
+## A program that runs once
 
 ```madi teas.madi
 # Reads orders such as "chai 2", and prints what they cost
@@ -385,7 +395,7 @@ Total: $15.0
 
 ## Programs you can record and replay
 
-A program with `on` is made of clicks. `madi record` saves them with the code, and `madi replay` does the same again, also with changed code. Use it for anything that someone interacts with:
+A program with `on` is made of steps: a click, a command or an action with fields. `madi record` runs it and saves the steps with the code, and `madi replay` does the same again, also with changed code:
 
 ```madi shop.madi
 Order := action { tea : String, count : Integer = 1 }
@@ -402,7 +412,7 @@ on('refund') { total = 0; writeLine('Refunded') }
 never('sold more than there is') { stock < 0 }
 ```
 
-On the command line a click is a line of input: the name, `name=text` for `on('name') { text | ... }`, or an action with its fields in JSON. A click that breaks a rule is refused and undone:
+On the command line a click is a line of input: the name, `name=text` for `on('name') { text | ... }`, or an action with its fields in JSON. A click that breaks a rule is refused and undone. What the program prints goes to standard output, and everything else to standard error:
 
 ```console
 $ printf 'Order {"tea": "chai", "count": 2}\nOrder {"tea": "green", "count": 2}\nrefund\n' | madi record shop.madi 2>&1 | grep -v Recording
@@ -415,23 +425,39 @@ $ madi replay --rules stop shop.gibo shop.madi
 Refunded
 ```
 
-- `always(name) { ... }` has to be `True` after every click, `never(name) { ... }` has to be `False`, and `eventually(name) { ... }` has to be `True` at some point. Name `always` and `never` after what went wrong.
+- `always(name) { ... }` has to be `True` after every click, `never(name) { ... }` has to be `False`, and `eventually(name) { ... }` has to be `True` at some point. The name comes after `Broken rule:`, so say what's wrong or what should be.
 - `madi replay --rules stop` ends with exit status 1 if a rule breaks, so a recording is a test. Without it, broken rules are only marked.
 - These programs only have `on`, `every(3.s) { ... }`, `now`, `random(limit)`, `sleep`, `write`, `writeLine`, the rules, and the basics. They can't use files, `args` or `Web`. With `madi record --web example.com`, they have `fetch(address)`.
+- Code that waits, as with `fetch` or `sleep`, lets other steps run meanwhile. So look at the variables again after it, and don't go on with what you read before. Replies come in any order, or never.
 - `madi guide record-and-replay` has more, such as asking a recording what would have happened.
+
+### Which rules to write
+
+Ask what would be embarrassing, and what has to match:
+
+```
+always('total is what was ordered') { total == orders.sum { o | o.cents } }     # Two ways to know the same
+always('payments are from open accounts') { payments.all? { p | accounts.has?(p.from) } }
+never('two in one seat') { bookings.map { b | b.seat }.unique.size < bookings.size }
+never('paid for something canceled') { orders.any? { o | o.canceled? && o.paid > o.refunded } }
+always('reads what it wrote') { o : Order | read_order(write_order(o)) == o }   # For any values
+```
+
+A rule sees the variables of the program. If it needs something that isn't kept, such as how much came in overall, keep that in a variable only for the rule.
 
 ### Let Madi look for mistakes
 
 `madi try` clicks at random, with other times, replies and values, until a rule breaks or there's an error. It shows the fewest steps that do it, and saves them as a recording:
 
 ```console
-$ madi try --seed 1 shop.madi
+$ madi try --seed 3 shop.madi
 Broken rule: sold more than there is
     do Order {"count":4,"tea":""}
   madi replay shop-2.gibo
 
 ```
 
+- An error that nothing rescues counts too, since it would end the program.
 - It ends with exit status 1 if it found something. `--count 2000` looks longer, and without `--seed` it looks elsewhere each time.
 - Precise types avoid mistakes that can't happen: `Integer.from(1, 3)` never gets 4.
 - A rule with arguments checks a function with any values: `always('half is less') { n : Integer | n < 1 || half(n) < n }`. Only `madi try` checks those. In other programs, write `Try.always(name) { n : Integer | ... }`.

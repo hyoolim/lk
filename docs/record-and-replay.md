@@ -42,6 +42,67 @@ What the program prints goes to the standard output. Everything else, such as `[
 
 The files are named after gibo, the record of a game of baduk.
 
+## What each variable was
+
+`madi show` runs a program and prints the part of it that ran, with the values behind each line. It works for any program, not only for recorded ones:
+
+```madi search.madi
+find := { key : Integer, list : List |
+    low := 0
+    high := list.size - 1
+
+    while(low <= high) {
+        mid := (low + high) // 2
+
+        if(list.at(mid) == key) {
+            return(mid)
+        } else if(list.at(mid) < key) {
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    Nil
+}
+writeLine(find(7, [1, 3, 4, 7, 9]))
+```
+
+```console
+$ madi show search.madi
+3
+ 1  find := { key : Integer, list : List |   # key = 7, list = [1, 3, 4, 7, 9] => 3
+ 2      low := 0                             # low = 0
+ 3      high := list.size - 1                # high = 4, list = [1, 3, 4, 7, 9]
+ 4
+ 5      while(low <= high) {                 # low = 0 | 3, high = 4
+ 6          mid := (low + high) // 2         # mid = 2 | 3, low = 0 | 3, high = 4
+ 7
+ 8          if(list.at(mid) == key) {        # list = [1, 3, 4, 7, 9], mid = 2 | 3, key = 7
+ 9              return(mid)                  # mid = 3
+10          } else if(list.at(mid) < key) {  # list = [1, 3, 4, 7, 9], mid = 2, key = 7
+11              low = mid + 1                # low = 0 → 3, mid = 2
+12          } else {
+13              high = mid - 1
+14          }
+15      }
+16      Nil
+17  }
+```
+
+`low = 0 | 3` has a value for each time that the line ran, so here for each time through the loop. `low = 0 → 3` is a line that changed it. `=> 3` is what came out. Of more than 10 times, the first and the last ones are there.
+
+For a recording, `madi show` lists the steps, with the ones that were refused or broke a rule. With a number, it shows what ran in that step:
+
+```sh
+madi show shop.gibo              # the steps
+madi show shop.gibo 2            # what the second one did
+madi show shop.gibo 2 shop.madi  # what it does with your changed code
+```
+
+A step that's refused is shown too, so you can see why. [`inside`](#a-past-as-a-value) gives the same in Madi.
+
+Only values that are there already are shown, so looking never changes what a program does. See [Known limits](limits.md#what-madi-show-leaves-out) for what it leaves out.
+
 ## Words in a recorded program
 
 The program runs in a [sealed world](scopes.md#sealed-worlds) with `Core` and these words:
@@ -163,7 +224,7 @@ So after you change the code, a replay shows the first old click that breaks a r
 A refused step leaves nothing behind:
 
 - **Requests:** in a program with rules, they wait until the step is over and the rules are checked. Those of a refused step are never sent. The same goes for what it prints.
-- **Everything else:** Madi runs the steps before it again, without sending or printing anything. So it takes longer in a long session, but only when something is refused.
+- **Everything else:** Madi puts it back to how it was. For that it keeps a copy of what changed every 16 steps, and runs the few steps since then again, without sending or printing anything. With `--web`, it runs all the steps before it again, which takes longer in a long session.
 
 Only what someone does can be refused. A timer or a [reply](#web-requests) that breaks a rule still counts, and `madi record` says so. The server has already done its part then, and a program that didn't know about it would be wrong. The same goes for an earlier request whose reply is still to come when a later click is refused.
 
@@ -411,6 +472,7 @@ A step that's added moves the numbers of the ones after it, but not their random
 | `get(name)`, `names` | A variable, for names that a past uses itself, and the names of all of them |
 | `steps`, `size` | The steps, and how many there are. Each has `kind`, `name`, `time`, `action?` and `answer?` |
 | `printed` | What it printed |
+| `inside(number)` | What each variable was while that step ran, see below. 0 is the start |
 | `compare(other)` | What each step did differently |
 | `kept` | Variables with another start that kept their value, since steps had changed them |
 | `missed` | The numbers of clicks that the changed code has no `on` for |
@@ -427,6 +489,17 @@ bad.broken.first.step                           # => 3
 bad.broken.first.toString                       # => "too much, at click 3 of 3: 'buy'"
 run.with_code(code ++ rule).broken              # => []
 ```
+
+`inside` runs a step again and keeps [what each variable was](#what-each-variable-was). Printing it shows the code with the values, and `line(number)` gives every time that something on a line ran:
+
+```madi
+total := run.inside(3).line(3).last
+total.at('price')                               # => '5'
+total.at('total')                               # => '15'
+total.values.at('total')                        # => '10'
+```
+
+These are texts, as the program goes on to change the real values. `values` is before the line, `changed` has what's different after it, and `at` gives the newer of the two. `gave` is what came out, `call?` is `True` for a call of a function or block, and `inside` is the place of what's around it in `run.inside(3).ran`, which has everything in order.
 
 Nothing is sent. If changed code asks for a page that has no saved reply, everything after that can't be read until `suppose { request | Web.Reply { ... } }` says what it gets.
 
@@ -533,7 +606,7 @@ It's text too, and starts with `gibo module 1`. Every line starts with what it i
 
 ## From Madi
 
-The commands are written in Madi, in [`stdlib/replay.madi`](../stdlib/replay.madi), and a program can use the same parts:
+The commands are written in Madi, in [`stdlib/replay/`](../stdlib/replay/replay.madi), and a program can use the same parts:
 
 ```madi
 printed := []

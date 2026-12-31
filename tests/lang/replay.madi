@@ -60,7 +60,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('errors reach the host', play("on('a') \{ raise('mine') }", ['a']), 'mine')
 
     # The program can't reach around the recording
-    ['RandomNumberGenerator', 'VirtualMachine', 'STDOUT', 'File', 'Replay', 'handlers', 'generator'].each { name |
+    ['RandomNumberGenerator', 'VirtualMachine', 'STDOUT', 'File', 'Replay', 'handlers', 'generator', 'session'].each { name |
         .test('way out: ' ++ name, play(name, []), 'Unknown word ' ++ name)
     }
 

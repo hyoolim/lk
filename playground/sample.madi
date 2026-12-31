@@ -1,0 +1,61 @@
+# Example expenses for the tracker, for this month and the five before it, as
+# if someone had saved them.
+needs(Replay)
+Calendar := use('calendar').Calendar
+
+# What there is every month: the day, what it was, its kind and the cents
+Every := [
+    [1, 'Rent share', 'Home', 640_00]
+    [2, 'Weekly shop', 'Groceries', 84_20]
+    [3, 'Bus pass', 'Transport', 62_00]
+    [5, 'Ramen with Jo', 'Eating out', 31_50]
+    [7, 'Farmers market', 'Groceries', 27_75]
+    [9, 'Weekly shop', 'Groceries', 91_35]
+    [11, 'Cinema', 'Fun', 24_00]
+    [13, 'Pharmacy', 'Health', 18_40]
+    [16, 'Weekly shop', 'Groceries', 78_90]
+    [18, 'Train to the coast', 'Transport', 46_00]
+    [19, 'Fish and chips', 'Eating out', 22_80]
+    [22, 'Light bulbs', 'Home', 14_60]
+    [23, 'Weekly shop', 'Groceries', 88_15]
+    [25, 'Coffee beans', 'Groceries', 18_00]
+    [27, 'Board game', 'Fun', 39_95]
+    [28, 'Pizza night', 'Eating out', 36_20]
+]
+
+# The steps up to that time. zone is how many seconds the clocks there are
+# ahead of UTC
+Sample := { time, zone |
+    today := Calendar.parts_of((time + zone).floor // 86400)
+    this_month := today.at(0) * 12 + today.at(1) - 1
+    at := { months_ago, day, hour |
+        month := this_month - months_ago
+        number := Calendar.number_of(month // 12, month % 12 + 1, day)
+        [number * 86400 + (hour * 3600) - zone, Calendar.text_of(number)]
+    }
+    start := at(5, 1, 8).at(0)
+    steps := [Replay.step('start', '', start), Replay.step('enter', "zone={zone}", start)]
+    0.to(5).each { month |
+        months_ago := 5 - month
+        Every.each { i, item |
+            found := at(months_ago, item.at(0), 18)
+            when := found.at(0)
+            cents := item.at(3)
+
+            # Not everything happens every month, or costs the same. The rent does
+            left_out? := i > 0 && (i * 7 + months_ago * 5) % 6 == 0
+            if(when <= time && !left_out?) {
+                price := i == 0 ? cents ! { (cents * (17 + (i * 5 + months_ago * 3) % 7) / 20).round }
+                fields := Map.new([
+                    ['id', when.toString]
+                    ['amount', (price / 100).toString(0, 2)]
+                    ['day', found.at(1)]
+                    ['what', item.at(1)]
+                    ['category', item.at(2)]
+                ])
+                steps.push!(Replay.step('do', 'Save ' ++ JSON.write(fields), when))
+            }
+        }
+    }
+    steps.push!(Replay.step('enter', "zone={zone}", time))
+}

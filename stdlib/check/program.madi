@@ -57,6 +57,10 @@ Program := Object.with {
         # A library in C can add names and methods
         .has_natives? := False
 
+        # Names after a dot, and whether it's still finding out what's in lists
+        .dot_names := Map.new
+        .guessing? := False
+
         # Names that are declared with a type that ends with ?, which are the
         # only ones that can be Nil by their type
         .nil_names := Map.new
@@ -87,6 +91,9 @@ Program := Object.with {
         .in_core := Map.new
         .in_global := Map.new
         .nowhere := Map.new
+
+        # Names that nothing has, which may be from other files of its folder
+        .unknown := Map.new
         .live_cases := Map.new
 
         # Looking at what uses the names is done twice, and this is which one

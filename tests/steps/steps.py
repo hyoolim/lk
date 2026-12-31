@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Runs random programs in three ways, and checks that all of them print the same.
+"""Runs random programs in four ways, and checks that all of them print the same.
 
 Code that runs more than once becomes compact steps, and everything else is done by run in src/vm.c. MADI_RUNS says how
 often a statement runs before it becomes steps, so each program runs with steps from the start, after two runs as
-always, and never.
+always, and never. The last way is while something keeps what each variable was, see src/watch.c, which must not change
+anything either. It stops after some of the program, so it also goes back to steps.
 
 The programs are mostly loops and conditions in small functions, which get other kinds of values as they go on. So what
 was simple at first, like the != of a number, needs a call later. tests/model/model.py knows what a program should
@@ -18,7 +19,8 @@ import subprocess
 import sys
 import tempfile
 
-WAYS = {'steps from the start': '0', 'steps after two runs': '2', 'no steps': '1000000000'}
+WAYS = {'steps from the start': '0', 'steps after two runs': '2', 'no steps': '1000000000', 'someone watching': None}
+WATCH = "start_watching := VirtualMachine._retrieve('watch'); start_watching('{}', {})"
 SECONDS = 20
 
 START = """
@@ -258,18 +260,30 @@ class Program:
         return '\n'.join(parts) + '\n'
 
 
-def run(madi, stdlib, path, runs):
+def run(madi, stdlib, path, runs, seed):
+    if runs is None:
+        with open(path) as file:
+            program = file.read()
+
+        # On its first line, which is empty, so the others keep their numbers
+        assert program.startswith('\n')
+        path = os.path.join(os.path.dirname(path), 'watched', os.path.basename(path))
+
+        with open(path, 'w') as file:
+            file.write(WATCH.format(path, random.Random(seed).choice([50, 1000, 100000])) + program)
+
     try:
         ran = subprocess.run(
             [madi, '-l', stdlib, path],
             capture_output=True,
             timeout=SECONDS,
-            env={**os.environ, 'MADI_RUNS': runs},
+            env={**os.environ, 'MADI_RUNS': runs or '2'},
         )
     except subprocess.TimeoutExpired:
         return None
 
-    return ran.returncode, ran.stdout.decode(errors='replace'), ran.stderr.decode(errors='replace')
+    out, err = (text.decode(errors='replace').replace('/watched/', '/') for text in (ran.stdout, ran.stderr))
+    return ran.returncode, out, err
 
 
 def first_difference(one, other):
@@ -295,7 +309,7 @@ def try_program(madi, stdlib, folder, seed):
     with open(path, 'w') as file:
         file.write(Program(seed).write())
 
-    results = {way: run(madi, stdlib, path, runs) for way, runs in WAYS.items()}
+    results = {way: run(madi, stdlib, path, runs, seed) for way, runs in WAYS.items()}
     expected = results['no steps']
     problems = [
         f'With {way}, {first_difference(result, expected)}' for way, result in results.items() if result != expected
@@ -314,6 +328,8 @@ def main():
     failed, done = 0, 0
 
     with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        os.mkdir(os.path.join(folder, 'watched'))
+
         for seed, path, problems, is_done in pool.map(
             lambda seed: try_program(madi, stdlib, folder, seed), range(first, first + count)
         ):

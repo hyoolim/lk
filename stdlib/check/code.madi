@@ -85,6 +85,15 @@ Def := Object.with {
         # something changes it
         .given := Nil
         .changed? := False
+
+        # For a list or map: what's in it, what the program puts there, the
+        # arguments that it's given to, and whether something else has it.
+        # From says where an argument of a block comes from, see items.madi
+        .item := Nil
+        .puts := []
+        .goes_to := []
+        .lost? := False
+        .from := Nil
     }
 }
 Param := Object.with { .init! := { .name, .type, .self?, .rest?, .parts | } }
@@ -112,7 +121,10 @@ Answer := Object.with {
 #   language  made with Language.new, where of is its Table or Nil
 #   style     what CSS.style gives
 #   other     an object of the program's own
-Known := Object.with { .init! := { .kind, .of | } }
+#
+# The item is what's in a list or map, and it's loose if it can also be Nil,
+# such as something that was looked up
+Known := Object.with { .init! := { .kind, .of | .item := Nil; .loose? := False } }
 
 # The fields of a record type
 Field := Object.with { .init! := { .name, .type, .maybe?, .needed? | } }
@@ -175,10 +187,17 @@ read_param := { p |
     name := typed? ? { p.args.at(0).value } ! { p.name }
     rest? := name.nil? ? False ! { name.endsWith('...') }
     type := typed? ? { p.args.at(1) } ! { question?(name) ? { Answer.new(p.line, False) } ! Nil }
+    if(name.nil?) {
+        what := p.kind == 'number' || p.kind == 'text' ? { ', not ' ++ p.value.toCode } ! ''
+        report(p.line, "An argument needs a name{what}. A case for one value looks like \{ x : 1 | ... }")
+    }
     Param.new(rest? ? { name.limit(name.size - 3) } ! { name }, type, p.kind == 'self', rest?, Nil)
 }
-show_params := { params |
-    params.map { p | p.parts.nil? ? { p.name ++ (p.rest? ? '...' ! '') } ! { '[' ++ show_params(p.parts) ++ ']' } } .join(', ')
+show_params := { params | params.map { p | show_param(p) } .join(', ') }
+show_param := { p |
+    if(!p.parts.nil?) { return('[' ++ show_params(p.parts) ++ ']') }
+    if(p.name.nil?) { return('...') }
+    p.name ++ (p.rest? ? '...' ! '')
 }
 
 # A value that's written out, in a list, or Nil if it has to be worked out

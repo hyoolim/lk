@@ -1,13 +1,14 @@
 // Values as text, to see whether they changed. A long session does this for every variable after every step, so it
-// has to be quick. Past.show in stdlib/past.madi does the same for everything that's not here
+// has to be quick. Past.show in stdlib/past/values.madi does the same for everything that's not here
 #include "lib.h"
 #include <stdlib.h>
 
-enum { MAX_DEPTH = 8 };
+enum { MAX_DEPTH = 8, MAX_OBJ_DEPTH = 3, MAX_READABLE = 100000 };
 
 struct show {
     vec_t *text;
-    bool is_data; // Only what can be copied, and nothing with code or variables of its own
+    bool is_data;     // Only what can be copied, and nothing with code or variables of its own
+    bool is_readable; // On one line for people, with something for every kind of object
 };
 
 static bool add_value(struct show *self, madi_obj_t *v, int depth);
@@ -151,11 +152,75 @@ static bool add_record(struct show *self, madi_obj_t *record, int depth) {
     return true;
 }
 
+// Text on one line, with the quote that ends it marked
+static void add_line(struct show *self, madi_obj_t *s) {
+    const char *text = MADI_STR_TO_CSTR(s);
+
+    for (int i = 0; i < VEC_COUNT(MADI_SEQ_DATA(s)); i++) {
+        if (text[i] == '\n')
+            add_cstr(self, "\\n");
+
+        else {
+            if (text[i] == '\'')
+                add_cstr(self, "\\");
+
+            vec_str_push(self->text, (unsigned char)text[i]);
+        }
+    }
+}
+
+// Any other object, by the name of its type and what it has itself
+static void add_obj(struct show *self, madi_obj_t *v, int depth) {
+    madi_vm_t *vm = MADI_VM_OF(v);
+    struct madi_slot *name = madi_obj_find_slot(v, MADI_OBJ(vm->str_class), false, NULL);
+    madi_obj_t *class = name != NULL ? madi_obj_get_value_from_slot(v, name) : NULL;
+    int count = 0;
+
+    // A Set keeps what's in it as the keys of a map
+    struct madi_slot *items =
+        v->o.slots != NULL ? madi_obj_get_slot(v, MADI_OBJ(madi_str_new_from_cstr(vm, "_items"))) : NULL;
+
+    if (items != NULL && is_plain(madi_obj_get_value_from_slot(v, items), vm->t_map)) {
+        add_cstr(self, "Set.new(");
+        add_value(self, MADI_OBJ(madi_map_keys(MADI_MAP(madi_obj_get_value_from_slot(v, items)))), depth + 1);
+        add_cstr(self, ")");
+        return;
+    }
+
+    if (class != NULL && MADI_OBJ_IS_TYPE(class, vm->t_str))
+        add_str(self, class);
+    else
+        add_cstr(self, "Object");
+
+    if (v->o.slots == NULL || depth > MAX_OBJ_DEPTH || MADI_OBJ_IS_DECLARED(v) || MADI_OBJ_IS_LIMIT(v))
+        return;
+
+    MADI_SLOTS_EACH(v->o.slots, key, slot, {
+        if (MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_OBJ || key == MADI_OBJ(vm->str_type) ||
+            vec_str_get(MADI_SEQ_DATA(key), 0) == '_')
+            continue;
+
+        madi_obj_t *value = madi_obj_get_value_from_slot(v, slot);
+
+        // An error knows which code it's from
+        if (MADI_OBJ_IS_FUNC(value) || MADI_OBJ_IS_INSTR(value))
+            continue;
+
+        add_cstr(self, count++ == 0 ? " { " : ", ");
+        add_str(self, key);
+        add_cstr(self, " = ");
+        add_value(self, value, depth + 1);
+    });
+
+    if (count > 0)
+        add_cstr(self, " }");
+}
+
 // Returns false for something that it can't show
 static bool add_value(struct show *self, madi_obj_t *v, int depth) {
     madi_vm_t *vm = MADI_VM_OF(v);
 
-    if (depth > MAX_DEPTH) {
+    if (depth > MAX_DEPTH || (self->is_readable && VEC_COUNT(self->text) > MAX_READABLE)) {
         add_cstr(self, "...");
 
     } else if (MADI_OBJ_IS_FUNC(v)) {
@@ -170,7 +235,12 @@ static bool add_value(struct show *self, madi_obj_t *v, int depth) {
 
     } else if (is_plain(v, vm->t_str)) {
         add_cstr(self, "'");
-        add_str(self, v);
+
+        if (self->is_readable)
+            add_line(self, v);
+        else
+            add_str(self, v);
+
         add_cstr(self, "'");
 
     } else if (is_plain(v, vm->t_int) || is_plain(v, vm->t_float)) {
@@ -180,6 +250,7 @@ static bool add_value(struct show *self, madi_obj_t *v, int depth) {
         add_cstr(self, cstr);
 
     } else if (is_plain(v, vm->t_char)) {
+        add_cstr(self, self->is_readable ? "0c" : "");
         text_push(self->text, MADI_CHAR_DATA(v));
 
     } else if (is_plain(v, vm->t_list)) {
@@ -197,14 +268,32 @@ static bool add_value(struct show *self, madi_obj_t *v, int depth) {
     } else if (is_plain(v, vm->t_map)) {
         return add_map(self, v, depth);
 
-    } else if (MADI_OBJ_IS_INSTANCE(v)) {
+    } else if (MADI_OBJ_IS_INSTANCE(v) && !(self->is_readable && MADI_OBJ_IS_LENS(v))) {
         return add_record(self, v, depth);
+
+    } else if (self->is_readable) {
+        add_obj(self, v, depth);
 
     } else {
         return false;
     }
 
     return true;
+}
+
+// A value for people who look at what a program did, see watch.c
+madi_str_t *madi_show_readable(madi_obj_t *v) {
+    madi_str_t *result = madi_str_new(MADI_VM_OF(v));
+    struct show show = {.text = MADI_SEQ_DATA(result), .is_readable = true};
+
+    add_value(&show, v, 0);
+    return result;
+}
+
+bool madi_show_is_data(madi_obj_t *v) {
+    struct show show = {.text = MADI_SEQ_DATA(madi_str_new(MADI_VM_OF(v))), .is_data = true};
+
+    return add_value(&show, v, 0);
 }
 
 // ext map - funcs

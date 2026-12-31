@@ -21,6 +21,8 @@ if(total > budget) {
 }
 ```
 
+[Editors](editors.md) can do that whenever you save.
+
 There are no settings. The style is new and still being worked out, so it can change.
 
 ## What it does

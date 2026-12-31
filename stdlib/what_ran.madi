@@ -1,0 +1,355 @@
+# What each variable was, on every line that ran. src/watch.c collects it while a
+# program runs, and this turns it into something to read:
+#
+#   WhatRan.in_step(source, plan, 3)      a step of a past, for its inside(3)
+#   WhatRan.in_program(path, run)         a whole program, for madi show
+#
+# Values are text, since the program goes on to change the real ones.
+WhatRan := Object.with { }
+WhatRan.extend {
+    watch := VirtualMachine._retrieve('watch')
+    watched := VirtualMachine._retrieve('watched')
+
+    # How many calls and statements are kept, how many of the same one, and what of an event is where in it, see src/watch.c
+    Limit := 10000
+    Many := 200
+    Is_call := 0
+    Line := 1
+    Where := 2
+    Inside := 3
+    Before := 4
+    After := 5
+    Gave := 6
+    Is_done := 7
+    Is_named := 8
+
+    # How many values are next to a line. The last few are always there
+    Most := 10
+    Last := 2
+
+    # One time that a statement ran, or a function was called, with the variables
+    # in it. changed has those that are different afterwards, and gave is what
+    # came out if that's plain data
+    Ran := type {
+        line : Integer
+        call? : Boolean
+        values : map_of(String)
+        changed : map_of(String)
+        gave : String? = Nil
+
+        # What's around it, by its place in the list
+        inside : Integer? = Nil
+
+        # An error or a return in the middle of it is the end too
+        finished? : Boolean
+    }
+    .Ran := Ran
+    Ran.extend { .at := { name : String -> String? | .changed.at(name) ||| .values.at(name) } }
+
+    # What ran in one go, with the code that it's in
+    .Part := Object.with {
+        .init! := { .title, .code, watched, .is_run? |
+            .events := watched.at(0)
+            .often := Map.new
+            watched.at(1).each { o | .often.set!(o.at(1), o.at(0)) }
+            .all? := watched.at(2)
+            .ran := .events.map { e | read_event(e) }
+        }
+        .toString := { | annotate(SELF) }
+    }
+
+    # Everything in one step or program
+    .Whole := Object.with {
+        .init! := { .parts, .problem, .broken | .ran := join_parts(.parts) }
+
+        # Every time that something on this line ran
+        .line := { number : Integer | .ran.keep { r | r.line == number } }
+        .toString := { |
+            shown := .parts.map { p | [p.title, p.toString] } .reject { [title, text] | text == '' }
+            texts := shown.map { [title, text] | shown.size > 1 ? { title ++ Newline ++ Newline ++ text } ! text }
+            if(texts.size == 0) { texts.push!('Nothing in the program ran') }
+            if(.broken.size > 0) { texts.push!(.broken.map { r | 'Broken rule: ' ++ r } .join(Newline)) }
+            if(!.problem.nil?) { texts.push!('Error: ' ++ .problem) }
+            texts.join(Newline ++ Newline)
+        }
+    }
+
+    # The places in the list go on from one part to the next
+    join_parts := { parts |
+        all := []
+        parts.each { p |
+            start := all.size
+            p.ran.each { r | all.push!(r.inside.nil? || start == 0 ? r ! { r.with { inside = r.inside + start } }) }
+        }
+        all
+    }
+    each_name := { list, block |
+        i := 0
+        while(i < list.size) { block(list.at(i), list.at(i + 1), list.at(i + 2)); i += 3 }
+    }
+    read_event := { e |
+        read := { list |
+            map := Map.new
+            each_name(list) { name, line, text | if(!text.nil?) { map.set!(name, text) } }
+            map
+        }
+        Ran {
+            line = e.at(Line)
+            call? = e.at(Is_call)
+            values = read(e.at(Before))
+            changed = read(e.at(After))
+            gave = e.at(Gave) == 'Nil' ? Nil ! { e.at(Gave) }
+            inside = e.at(Inside) < 0 ? Nil ! { e.at(Inside) }
+            finished? = e.at(Is_done)
+        }
+    }
+
+    # The part of the program that ran, with the values behind each line
+    annotate := { part |
+        lines := Replay.code_lines(part.code)
+        notes := find_notes(part)
+        chunks := find_chunks(lines).keep { c | c.at(0).to(c.at(1)).any? { n | notes.has?(n) } }
+        widths := notes.keys.map { n | lines.at(n - 1).size } .keep { w | w <= 72 }
+        width := widths.max ||| 0
+        digits := lines.size.toString.size
+        texts := chunks.map { c |
+            c.at(0).to(c.at(1)).map { n |
+                note := notes.at(n, '')
+                code := lines.at(n - 1)
+                text := note == '' ? code ! { code.justifyLeft(width) ++ '  # ' ++ note }
+                (n.toString.justifyRight(digits) ++ '  ' ++ text).trimRight
+            } .join(Newline)
+        }
+
+        # Lines that are next to each other stay that way
+        texts.each { i, t | if(i > 0 && chunks.at(i).at(0) > chunks.at(i - 1).at(1) + 1) { texts.set!(i, Newline ++ t) } }
+        if(!part.all?) { texts.push!(Newline ++ 'The first ' ++ Limit.toString ++ ' statements and calls. There were more') }
+        texts.join(Newline)
+    }
+
+    # The first and the last line of each statement that's in nothing else, by how they're indented
+    find_chunks := { lines |
+        chunks := []
+        lines.each { i, line |
+            if(line.trim.size > 0) {
+                goes_on? := [' ', "\t", '}', ')', ']'].any? { s | line.startsWith(s) }
+                goes_on? && chunks.size > 0 ? { chunks.last.set!(1, i + 1) } ! { chunks.push!([i + 1, i + 1]) }
+            }
+        }
+        chunks
+    }
+
+    # A name on a line and what it was each time, as lists of the text before and after it. The name of what came out is =>
+    Column := Object.with {
+        .init! := { .name, .where, .is_call? | .times := [] }
+
+        # On the same line, a variable is where it changed last, and what came out is from the function and not from inside of it
+        .best? := { | .name == '=>' ? .is_call? ! { .times.any? { t | !t.at(1).nil? } } }
+        .nothing? := { | .name == '=>' && .times.all? { t | ['Nil', '?'].has?(t.at(1)) } }
+
+        # more? is if it ran more often than what's here, so the last ones aren't known
+        .toText := { more? |
+            sign := .name == '=>' ? ' ' ! ' = '
+            if(.times.size == 1) {
+                before := .times.at(0).at(0)
+                after := .times.at(0).at(1)
+                before.nil? || after.nil? ? { .name ++ sign ++ shorten(after ||| before, 60) } ! { .name ++ sign ++ shorten(before, 60) ++ ' → ' ++ shorten(after, 60) }
+            } else {
+                texts := .times.map { t | shorten(t.at(1) ||| t.at(0), 30) }
+                .name ++ sign ++ (texts.unique.size == 1 ? { texts.at(0) } ! { join_some(texts, more?) })
+            }
+        }
+    }
+    shorten := { text, limit | text.size <= limit ? text ! { text.limit(limit - 3) ++ '...' } }
+    join_some := { texts, more? |
+        if(more?) {
+            texts = texts.limit(Most - 1) ++ ['…']
+        } else if(texts.size > Most) { texts = texts.limit(Most - Last) ++ ['…'] ++ texts.offset(texts.size - Last) }
+        texts.join(' | ')
+    }
+
+    # What goes behind each line, by its number
+    find_notes := { part |
+        events := part.events
+        foreign := part.is_run? ? { find_foreign(events) } ! { Map.new }
+        done_inside := find_changes_inside(events)
+        lines := Map.new
+        often := Map.new
+        add := { line, name, where, call?, before, after |
+            columns := lines.at(line)
+            if(columns.nil?) { columns = []; lines.set!(line, columns) }
+            column := columns.find { c | c.name == name && c.where == where }
+            if(column.nil?) { column = Column.new(name, where, call?); columns.push!(column) }
+            column.times.push!([before, after])
+        }
+        events.each { i, e |
+            if(!foreign.has?(i)) {
+                where := e.at(Where)
+                if(part.often.has?(where)) { often.set!(e.at(Line), True) }
+                shown := []
+                changed := Map.new
+                each_name(e.at(After)) { name, line, text | if(!done_inside.at(i, []).has?(name)) { changed.set!(name, [line, text]) } }
+                each_name(e.at(Before)) { name, line, text |
+                    after := changed.has?(name) ? { changed.at(name).at(1) } ! Nil
+                    if(!(text.nil? && after.nil?)) { add(line, name, where, e.at(Is_call), text, after); shown.push!(after ||| text) }
+                }
+
+                # What a block gave is behind its last line, and what's around it says nothing new
+                gave := e.at(Gave)
+                if(e.at(Is_named) && gave.nil?) { gave = '?' }
+                has_news? := e.at(Is_call) ? { e.at(Is_named) } ! { !done_inside.has?(i) && changed.size == 0 && !shown.has?(gave) }
+                if(has_news? && !gave.nil? && (e.at(Is_named) || gave != 'Nil')) { add(e.at(Line), '=>', where, e.at(Is_call), Nil, gave) }
+            }
+        }
+        notes := Map.new
+        lines.each { line, columns |
+            text := join_columns(columns, often.has?(line))
+            notes.set!(line, often.has?(line) ? { text ++ ' (over ' ++ Many.toString ++ ' times)' } ! text)
+        }
+        notes
+    }
+
+    # Every name is only there once
+    join_columns := { columns, more? |
+        kept := []
+        gave := []
+        columns.map { c | c.name } .unique.each { name |
+            same := columns.keep { c | c.name == name && !c.nothing? }
+            if(same.size > 0) { (name == '=>' ? gave ! kept).push!(same.keep { c | c.best? } .last ||| same.at(0)) }
+        }
+        text := ''
+        (kept ++ gave).each { c | text = text ++ (text == '' ? '' ! { c.name == '=>' ? ' ' ! ', ' }) ++ c.toText(more?) }
+        text
+    }
+
+    # Someone can run a line inside of a program. That comes first, and it and its blocks aren't in the code
+    find_foreign := { events |
+        result := Map.new
+        events.each { i, e |
+            around := e.at(Inside)
+            there? := around < 0 ? i == 0 ! { result.has?(around) }
+            if(there? && !e.at(Is_named)) { result.set!(i, True) }
+        }
+        result
+    }
+
+    # The names that the blocks of a statement changed, by the number of the statement. An if or a loop is around those
+    find_changes_inside := { events |
+        result := Map.new
+        events.each { i, e |
+            around := e.at(Inside)
+            names := []
+            each_name(e.at(After)) { name, line, text | names.push!(name) }
+            while(around >= 0) {
+                outer := events.at(around)
+                if(outer.at(Is_call).not?) { result.update!(around, []) { l | l ++ names } }
+
+                # A function with a name is another part of the program
+                around = outer.at(Is_named) ? -1 ! { outer.at(Inside) }
+            }
+        }
+        result
+    }
+
+    # Does the steps of a past up to that one, and looks at what happens there. 0 is the start
+    .in_step := { source, plan, number |
+        if(!number.between?(0, plan.stop)) {
+            raise('There are ' ++ plan.stop.toString ++ ' steps, so there is no step ' ++ number.toString)
+        }
+        steps := Past.carried_steps(source, plan)
+        parts := []
+        see := { step, name, session, printed |
+            if(step == number) {
+                title := (name == 'timers' ? 'The timers before ' ! '') ++ Replay.where(steps.at(step), step, steps.size - 1)
+                code := session.nil? ? { plan.code } ! { session.code }
+                parts.push!(WhatRan.Part.new(title, code, watched(), steps.at(step).kind == 'run' && name == 'step'))
+                watch('(parsed)', Limit)
+            }
+        }
+
+        # A click that was refused happens here, to see why
+        done := Past.start(source, plan.with { trying = number }, @see)
+
+        # A step of its own, like the runs in past.madi
+        number_from := VirtualMachine._retrieve('number from')
+        last_id := number_from(0)
+        source.depth += 1
+        end := { | watched(); number_from(last_id); source.depth -= 1 }
+        rescue { e | end(); raise(e) }
+        done.go(number - 1)
+        watch('(parsed)', Limit)
+        if(done.error.nil? && done.gap.nil?) { done.go(number) }
+        end()
+        problem := Past.problem(source, plan, done)
+        if(!problem.nil? && done.step < number) { raise('Step ' ++ number.toString ++ ' never happened. ' ++ problem) }
+        rules := done.broken.keep { b | b.step == number } .map { b | b.rule } .unique
+        WhatRan.Whole.new(parts, problem, rules)
+    }
+
+    # What happened in that file while run did something. An error ends it, and is the problem then
+    .in_program := { path : String, run : Function |
+        code := Replay.read_file(path)
+        watch(path, Limit)
+        problem := { |
+            rescue { e |
+                line := line_in(path, Mirror.of(SCOPE).caller)
+                (e._retrieve('message') ||| 'break outside of a loop').toString ++ (line.nil? ? '' ! { ' (line ' ++ line.toString ++ ')' })
+            }
+            run(path)
+            Nil
+        }()
+        STDOUT.flush!
+        WhatRan.Whole.new([WhatRan.Part.new(path, code, watched(), False)], problem, [])
+    }
+    line_in := { path, frame |
+        while(!frame.nil?) {
+            if(frame.file == path) { return(frame.line) }
+            frame = frame.caller
+        }
+        Nil
+    }
+    .command := { args, run : Function |
+        path := args.shift!
+        if(path.nil? || path.startsWith('-')) {
+            Replay.stop('Usage: madi show program.madi [arguments...]' ++ Newline ++ '       madi show recording.gibo [step] [program.madi]')
+        }
+        if(!path.endsWith('.gibo')) {
+            if(File.new(path).directory?) { Replay.stop('madi show takes a file, and not a folder') }
+            seen := .in_program(path, @run)
+            writeLine(seen)
+            if(!seen.problem.nil?) { VirtualMachine.exit(1) }
+            return(Nil)
+        }
+        past := Nil
+        problem := Replay.attempt { past = Replay.open(path) }
+        if(!problem.nil?) { Replay.stop(path ++ ': ' ++ problem) }
+        number := args.size == 0 ? Nil ! { args.at(0).toInteger }
+        if(!number.nil?) { args.shift! }
+        if(args.size > 1) { Replay.stop('Usage: madi show recording.gibo [step] [program.madi]') }
+        if(args.size == 1) { past = past.with_code(Replay.read_file(args.at(0))) }
+        number.nil? ? { show_steps(past) } ! {
+            seen := Nil
+            problem = Replay.attempt { seen = past.inside(number) }
+            if(!problem.nil?) { Replay.stop(problem) }
+            writeLine(seen)
+        }
+    }
+
+    # What there is to look at, and where a rule broke
+    show_steps := { past |
+        broken := past.broken
+        digits := past.size.toString.size
+        parts := past._parts
+        steps := Past.steps(parts.source, parts.plan)
+        line := { number, text |
+            rules := broken.keep { b | b.step == number } .map { b | '  # Broken rule: ' ++ b.rule }
+            refused := steps.at(number).refused
+            if(!refused.nil? && Past.refuses?(past, number)) { rules.push!('  # Refused: ' ++ refused) }
+            writeLine(number.toString.justifyRight(digits), '  ', text, rules.join)
+        }
+        line(0, 'the start')
+        past.steps.each { s | line(s.number, s.kind ++ (s.name == '' ? '' ! ' ') ++ s.name) }
+        if(!past.problem.nil?) { writeLine('Error: ', past.problem) }
+    }
+    SCOPE
+}

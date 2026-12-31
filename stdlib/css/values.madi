@@ -1,0 +1,113 @@
+# Values such as 12.px, and functions such as calc
+needs(Global)
+
+Value := Global._AddsToDuration.with {
+    .init! := { .text | }
+    ._after := { sign, time | combine(time, sign, SELF) }
+    .toString := { | .text }
+    .toCode := { | .text }
+    .'==' := { other | other.is?(Value) ? { .text == other.text } ! False }
+}
+
+Size := Value.with {
+    .'+' := { other | combine(SELF, '+', other) }
+    .'-' := { other | combine(SELF, '-', other) }
+    .'*' := { by : Number |
+        unit_of(SELF).nil? ? { make_math('calc(' ++ inner_text(SELF) ++ ' * ' ++ by.toString ++ ')') } ! { amount_of(.amount * by, .unit) }
+    }
+    .'/' := { by : Number |
+        unit_of(SELF).nil? ? { make_math('calc(' ++ inner_text(SELF) ++ ' / ' ++ by.toString ++ ')') } ! { amount_of(.amount / by, .unit) }
+    }
+    .negate := { | SELF * -1 }
+}
+Length := Size.with { }
+Percentage := Size.with { }
+Angle := Size.with { }
+Time := Size.with { }
+Share := Size.with { }
+Color := Value.with { }
+
+CSS.extend {
+    .Value := Value
+    .Size := Size
+    .Length := Length
+    .Percentage := Percentage
+    .Angle := Angle
+    .Time := Time
+    .Color := Color
+}
+
+types_of_kinds := Map.new
+types_of_kinds.set!('length', Length)
+types_of_kinds.set!('percentage', Percentage)
+types_of_kinds.set!('length-percentage', Size)
+types_of_kinds.set!('angle', Angle)
+types_of_kinds.set!('time', Time)
+types_of_kinds.set!('flex', Share)
+
+# A number with a unit. Sums with the same unit are worked out here,
+# and others by the browser.
+amount_of := { value, unit |
+    kind := unit == '%' ? 'percentage' ! { kind_of_unit.at(unit) }
+    result := (types_of_kinds.at(kind) ||| Value).new(value.toString ++ unit)
+    result.amount := value
+    result.unit := unit
+    result
+}
+unit_of := { value | value._retrieve('unit') }
+
+# CSS has no minutes, hours and days
+size_of_time := { time | ['s', 'ms'].has?(time.unit) ? { amount_of(time.amount, time.unit) } ! { amount_of(time.seconds, 's') } }
+
+combine := { a, sign, b |
+    if(a.is?(Duration)) { a = size_of_time(a) }
+    if(b.is?(Duration)) { b = size_of_time(b) }
+    if(!b.is?(Size)) { fail('Can only add or subtract something with a unit, not ' ++ b.toCode) }
+    if(!unit_of(a).nil? && (unit_of(a) == unit_of(b))) {
+        return(amount_of(sign == '+' ? { a.amount + b.amount } ! { a.amount - b.amount }, a.unit))
+    }
+    make_math('calc(' ++ inner_text(a) ++ ' ' ++ sign ++ ' ' ++ inner_text(b) ++ ')')
+}
+inner_text := { value | value.text.startsWith('calc(') ? { value.text.offset(4) } ! { value.text } }
+
+make_math := { text |
+    rescue { e : Problem | fail(text.at(0, text.find('(', 0)) ++ ' ' ++ e.message) }
+    kind := kind_of_number(fill_in(read_parts(text)).get(0))
+    (types_of_kinds.at(kind) ||| Value).new(text)
+}
+
+# Everything that can be the value of a property as text. A list has
+# spaces between its items, and one of lists has commas.
+to_text := { name, value |
+    if(value.is?(Value)) { return(value.text) }
+    if(value.is?(Duration)) { return(size_of_time(value).text) }
+    if(value.is?(String) || (value.is?(Number))) { return(value.toString) }
+    if(value.is?(List)) {
+        if(value.size == 0) { fail(name ++ ' cannot be an empty list') }
+        has_lists? := value.any? { v | v.is?(List) }
+        return(value.map { v | to_text(name, v) } .join(has_lists? ? ', ' ! ' '))
+    }
+    fail(name ++ ' cannot be ' ++ (value.nil? ? 'Nil' ! { value.is?(Boolean) || (value.is?(Function)) ? { value.toString } ! { 'a ' ++ value._CLASS } }))
+}
+
+call := { name, args |
+    word := word_for(name)
+    if(args.size == 0 && (name != 'blur')) {
+        fail(word ++ " needs what goes in it. If it's meant as text, put it in quotes")
+    }
+    kind := kind_of_function.at(name)
+    if(name == 'url') {
+        address := args.at(0).toString
+        if(!address.find(CharacterSet.new('"\\\\\n'), 0).nil?) {
+            fail('url cannot have quotes, a backslash or a new line in it')
+        }
+        return(Value.new('url("' ++ address ++ '")'))
+    }
+    text := name ++ '(' ++ args.map { a | to_text(word, a) } .join(', ') ++ ')'
+    if(kind == 'Math') { return(make_math(text)) }
+    if(has(type_rules, name ++ '()')) {
+        problem := find_problem(word, name ++ '()', text)
+        if(!problem.nil?) { fail(problem.replace(' after ' ++ name ++ '(', ' in ' ++ word ++ '(')) }
+    }
+    kind == 'Color' ? { Color.new(text) } ! { Value.new(text) }
+}

@@ -296,6 +296,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_num_type_init(self);
     madi_scope_type_init(self);
     madi_task_type_init(self);
+    madi_snapshot_type_init(self);
     madi_mirror_type_init(self);
     madi_func_type_init(self);
     madi_instr_type_init(self);
@@ -357,6 +358,8 @@ madi_vm_t *madi_vm_new(void) {
     madi_vm_lib_init(self);
     madi_task_lib_init(self);
     madi_show_lib_init(self);
+    madi_watch_lib_init(self);
+    madi_snapshot_lib_init(self);
     madi_seq_lib_init(self);
     madi_dl_lib_init(self);
     madi_record_lib_init(self);
@@ -584,11 +587,12 @@ static madi_scope_t *eval(madi_vm_t *self, madi_str_t *code, madi_scope_t *words
     if (module != NULL)
         add_part(fr, words, module);
 
-    else if (self->is_loading)
+    // Also _modules.madi, which init.madi runs with names of its own
+    if (self->is_loading)
         fr->origin = MADI_ORIGIN_BASICS;
 
     // What the basics load can't depend on who needed it first
-    else if (fr->origin != MADI_ORIGIN_PROGRAM) {
+    else if (module == NULL && fr->origin != MADI_ORIGIN_PROGRAM) {
         fr->origin = MADI_ORIGIN_LIBRARY;
         fr->limit = fr->promise = 0;
         fr->parent = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(fr), MADI_OBJ(self->global)));
@@ -2234,7 +2238,8 @@ static madi_obj_t *call_purely(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
     madi_instr_t *first =
         func != NULL && MADI_OBJ_IS_LFUNC(MADI_OBJ(func)) && func->cf.bound == NULL ? MADI_LFUNC(func)->first : NULL;
 
-    if (!madi_instr_read_is_simple_block(first) || !first->block.is_pure || !madi_func_only_names_args(func)) {
+    if (!madi_instr_read_is_simple_block(first) || !first->block.is_pure || !madi_func_only_names_args(func) ||
+        (vm->watch.is_on && madi_watch_has_code(vm, first))) {
         vm->current_scope = self;
         return NULL;
     }
@@ -2748,6 +2753,10 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
                 (found->cf.result == NULL || outer == NULL))
                 code = MADI_LFUNC(found)->first;
         }
+
+        // Someone wants to see each of its statements
+        if (vm->watch.is_on && madi_watch_has_code(vm, code))
+            code = NULL;
 
         if (code == NULL) {
             if (outer != NULL)
@@ -3328,6 +3337,14 @@ static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {
 
                 gc->new_values = 0;
             }
+        }
+
+        if (vm->watch.events != NULL && self->scope == self) {
+            if (self->next == NULL)
+                madi_watch_end_scope(self);
+
+            else if (self->next->prev == NULL || MADI_HAS_OPTION(self->next->prev->opts, MADI_INSTR_IS_END))
+                madi_watch_start_statement(self, self->next);
         }
 
         if (self->next != NULL) {

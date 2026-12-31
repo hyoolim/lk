@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>content</key>
+	<string>${1:Name} := ${2:String}.where('${3:what is right}') { ${4:s} | $0 }</string>
+	<key>name</key>
+	<string>Condition on a type</string>
+	<key>scope</key>
+	<string>source.madi</string>
+	<key>tabTrigger</key>
+	<string>where</string>
+	<key>uuid</key>
+	<string>01E1FC15-C1A6-59AF-ABE0-F0DDB34FFC92</string>
+</dict>
+</plist>

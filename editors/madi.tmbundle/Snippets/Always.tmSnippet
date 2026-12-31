@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>content</key>
+	<string>always('${1:what has to be}') { $0 }</string>
+	<key>name</key>
+	<string>Always</string>
+	<key>scope</key>
+	<string>source.madi</string>
+	<key>tabTrigger</key>
+	<string>always</string>
+	<key>uuid</key>
+	<string>053BAD46-B62D-5C96-8321-38D58FBB1BDE</string>
+</dict>
+</plist>

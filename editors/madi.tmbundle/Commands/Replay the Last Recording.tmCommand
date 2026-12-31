@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>autoScrollOutput</key>
+	<true/>
+	<key>beforeRunningCommand</key>
+	<string>saveActiveFile</string>
+	<key>command</key>
+	<string>#!/bin/bash
+. "$TM_BUNDLE_SUPPORT/madi.sh"
+need_madi
+cd "$TM_DIRECTORY" || exit
+recording=$(last_recording)
+
+if [ -z "$recording" ]; then
+    echo "There is no recording of $TM_FILENAME yet. Running it makes one, if it has an on(...)."
+    exit 206
+fi
+
+run_madi replay "$recording" "$TM_FILENAME" 2&gt;&amp;1 &lt;/dev/null
+exit 0
+</string>
+	<key>input</key>
+	<string>none</string>
+	<key>keyEquivalent</key>
+	<string>@R</string>
+	<key>name</key>
+	<string>Replay the Last Recording</string>
+	<key>outputFormat</key>
+	<string>text</string>
+	<key>outputLocation</key>
+	<string>newWindow</string>
+	<key>scope</key>
+	<string>source.madi</string>
+	<key>uuid</key>
+	<string>137B7C34-5D10-5A9C-A018-742C4261D9B3</string>
+	<key>version</key>
+	<integer>2</integer>
+</dict>
+</plist>

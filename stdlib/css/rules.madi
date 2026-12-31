@@ -1,0 +1,432 @@
+# Reads the rules for values, and compares a value with one
+
+say_kind := { kind |
+    if(kind == 'number') { return('a number without a unit') }
+    (descriptions.at(kind) % ' such as').at(0)
+}
+
+# What was expected at the last place that anything got to, which is
+# only looked for once it's clear that there's a mistake
+noting? := False
+last_place := -1
+expected := []
+expected_words := []
+
+note := { what, place |
+    if(noting?) {
+        if(place > last_place) { last_place = place; expected = []; expected_words = [] }
+        if(place == last_place) { if(!expected.has?(what)) { expected.push!(what) } }
+    }
+}
+
+note_words := { words, place |
+    if(noting?) {
+        if(place > last_place) { last_place = place; expected = []; expected_words = [] }
+        if(place == last_place) { expected_words = expected_words ++ words }
+    }
+}
+
+# A rule from the tables is made of these. ends gives every place
+# where it can end when it starts at the part at from.
+add_end := { list, end |
+    list.size == 0 ? { list.push!(end) } ! { if(!list.has?(end)) { list.push!(end) } }
+}
+
+# Most rules end in one place or none, so there's nothing to compare
+add_ends := { list, more |
+    if(more.size == 0) { return(list) }
+    if(list.size == 0) { return(more) }
+    more.each { e | add_end(list, e) }
+    list
+}
+Rule := Object.with { }
+
+Words := Rule.with {
+    .init! := { .words | .set := set_of(.words.map { w | w.lc }) }
+    .ends := { parts, from |
+        if(from < parts.size) {
+            p := parts.get(from)
+            if(p.kind == 'word') { if(has(.set, p.text) || (has(.set, p.text.lc))) { return([from + 1]) } }
+        }
+        if(noting?) { note_words(.words, parts.place(from)) }
+        []
+    }
+}
+
+MarkRule := Rule.with {
+    .init! := { .text | }
+    .ends := { parts, from |
+        if(parts.mark?(from, .text)) {
+            [from + 1]
+        } else {
+            if(noting?) { note("'" ++ .text ++ "'", parts.place(from)) }
+            []
+        }
+    }
+}
+
+# A comma goes away together with what's before or after it
+CommaRule := Rule.with {
+    .ends := { parts, from |
+        edge? := from == 0 || (from == parts.size) || (parts.mark?(from - 1, ','))
+        if(parts.mark?(from, ',')) {
+            edge? || (from + 1 == parts.size) ? [] ! { [from + 1] }
+        } else if(edge?) {
+            [from]
+        } else {
+            if(noting?) { note('a comma', parts.place(from)) }
+            []
+        }
+    }
+}
+
+FunctionRule := Rule.with {
+    .init! := { .name, .rule | .key := .name.lc }
+    .ends := { parts, from |
+        if(from < parts.size) {
+            p := parts.get(from)
+            if(p.kind == 'function') {
+                if(p.name == .key && (p.inside.nil?.not?)) {
+                    return(.rule.ends(p.inside, 0).has?(p.inside.size) ? { [from + 1] } ! [])
+                }
+            }
+        }
+        if(noting?) { note(word_for(.name) ++ '()', parts.place(from)) }
+        []
+    }
+}
+
+# Two rules after each other, and so on
+InOrder := Rule.with {
+    .init! := { .rules | }
+    .ends := { parts, from |
+        places := [from]
+        .rules.each { rule |
+            next := rule.ends(parts, places.at(0))
+            if(places.size > 1) { places.offset(1).each { p | next = add_ends(next, rule.ends(parts, p)) } }
+            if(next.size == 0) { return(next) }
+            places = next
+        }
+        places
+    }
+}
+
+OneOfRule := Rule.with {
+    .init! := { .rules | }
+    .ends := { parts, from |
+        places := []
+        .rules.each { rule | places = add_ends(places, rule.ends(parts, from)) }
+        places
+    }
+}
+
+# && needs all of them in any order, and || at least one
+AnyOrder := Rule.with {
+    .init! := { .rules, .needs_all? | }
+    .ends := { parts, from |
+        places := []
+        needs_all? := .needs_all?
+        total := .rules.size
+        try := { left, at |
+            enough? := needs_all? ? { left.all? { rule | rule.ends(parts, at).has?(at) } } ! { left.size < total }
+            if(enough?) { add_end(places, at) }
+            if(at < parts.size || noting?) {
+                left.each { i, rule |
+                    rule.ends(parts, at).each { e |
+                        if(e > at) {
+                            rest := []
+                            left.each { j, other | if(i != j) { rest.push!(other) } }
+                            try(rest, e)
+                        }
+                    }
+                }
+            }
+        }
+        try(.rules, from)
+        places
+    }
+}
+
+Repeated := Rule.with {
+    .init! := { .rule, .least, .most, .has_commas? | }
+    .ends := { parts, from |
+        if(.most == 1) {
+            ends := .rule.ends(parts, from).reject(from)
+            return(.least == 0 ? { [from] ++ ends } ! ends)
+        }
+        places := []
+        if(.least == 0) { places.push!(from) }
+        now := [from]
+        count := 0
+        loop {
+            if(now.size == 0 || (count == .most)) { break }
+            next := []
+            now.each { p |
+                start := p
+                if(.has_commas? && (count > 0)) {
+                    if(parts.mark?(p, ',')) {
+                        start = p + 1
+                    } else {
+                        if(noting?) { note('a comma', parts.place(p)) }
+                        start = Nil
+                    }
+                }
+                if(!start.nil?) { .rule.ends(parts, start).each { e | if(e > start) { add_end(next, e) } } }
+            }
+            count += 1
+            if(count >= .least) { next.each { e | add_end(places, e) } }
+            now = next
+        }
+        places
+    }
+}
+
+# For what's left out, so it isn't one of the choices in an error either
+Nothing := Rule.with { .ends := { parts, from | [] } }
+
+# [ ... ]! can't be nothing at all
+NotEmpty := Rule.with {
+    .init! := { .rule | }
+    .ends := { parts, from | .rule.ends(parts, from).keep { e | e > from } }
+}
+
+# A name between < and >. What it can be is only read when it's needed.
+Named := Rule.with {
+    .init! := { .name, .range |
+        .function := .name.endsWith('()') ? { .name.at(0, .name.size - 2) } ! Nil
+        .key := .function.nil? ? Nil ! { .function.lc }
+    }
+    .ends := { parts, from |
+        name := .name
+
+        # Most of the time it's another function
+        if(!.key.nil?) {
+            same? := from < parts.size ? { p := parts.get(from); p.kind == 'function' ? { p.name == .key } ! False } ! False
+            if(!same?) {
+                if(noting?) { note(word_for(.function) ++ '()', parts.place(from)) }
+                return([])
+            }
+        }
+        check := simple.at(name)
+        if(!simple.at(name).nil?) {
+            if(from < parts.size) {
+                if(check(parts.get(from))) {
+                    p := parts.get(from)
+                    if(in_range?(p, .range)) { return([from + 1]) }
+                }
+            }
+            if(noting?) { note((descriptions.at(name) ||| name) ++ say_range(.range), parts.place(from)) }
+            return([])
+        }
+        rule := rule_of(name)
+        noting? && (has(descriptions, name)) ? { .describe(rule, parts, from) } ! { rule.ends(parts, from) }
+    }
+
+    # If it's wrong from the start, one name says it better than
+    # everything it could have been
+    .describe := { rule, parts, from |
+        place := last_place
+        before := expected
+        words_before := expected_words
+        last_place = -1
+        ends := rule.ends(parts, from)
+        if(last_place <= parts.place(from)) {
+            words := last_place == -1 ? [] ! { expected_words }
+            last_place = place
+            expected = before
+            expected_words = words_before
+            note(descriptions.at(.name), parts.place(from))
+            similar_words = similar_words ++ words
+        } else if(last_place < place) {
+            last_place = place
+            expected = before
+            expected_words = words_before
+        } else if(last_place == place) {
+            expected = before ++ expected
+            expected_words = words_before ++ expected_words
+        }
+        ends
+    }
+}
+similar_words := []
+
+say_range := { range |
+    if(range.nil?) { return('') }
+    ends := range % ','
+    if(ends.at(0) == '-∞') { return(' up to ' ++ ends.at(1)) }
+    ends.at(1) == '∞' ? { ' of at least ' ++ ends.at(0) } ! { ' from ' ++ ends.at(0) ++ ' to ' ++ ends.at(1) }
+}
+
+# Only numbers that are written down have a value to compare
+in_range? := { part, range |
+    if(range.nil? || (part.value.nil?)) { return(True) }
+    ends := ranges.at(range)
+    if(ends.nil?) {
+        ends = (range % ',').map { e | if(!e.endsWith('∞')) { e.replace('s', '').toNumber } }
+        ranges.set!(range, ends)
+    }
+    low? := ends.at(0).nil? ? False ! { part.value < ends.at(0) }
+    high? := ends.at(1).nil? ? False ! { part.value > ends.at(1) }
+    !(low? || high?)
+}
+ranges := Map.new
+
+# The kinds of values that aren't made of others
+simple := Map.new
+kind? := { part, kind | (part.kind == 'word' ? Nil ! { kind_of_number(part) }) == kind }
+zero? := { part | part.kind == 'number' ? { part.value == 0 } ! False }
+
+one_of? := { part, kinds |
+    if(part.kind == 'word' || (part.kind == 'string') || (part.kind == 'mark')) { return(False) }
+    if(part.name == 'env') { return(True) }
+    kind := kind_of_number(part)
+    kind.nil? ? False ! { kinds.has?(kind) }
+}
+['number', 'percentage', 'angle', 'time', 'resolution', 'flex'].each { name | simple.set!(name, { p | one_of?(p, [name]) }) }
+simple.set!('length', { p | zero?(p) || (one_of?(p, ['length'])) })
+simple.set!('zero', @zero?)
+simple.set!('length-percentage', { p | zero?(p) || (one_of?(p, ['length', 'percentage', 'length-percentage'])) })
+simple.set!('angle-percentage', { p | one_of?(p, ['angle', 'percentage', 'angle-percentage']) })
+simple.set!('x', simple.at('number'))
+simple.set!('y', simple.at('number'))
+simple.set!('integer', { p | one_of?(p, ['number']) ? { p.value.nil? ? True ! { p.text.find('.', 0).nil? } } ! False })
+simple.set!('string', { p | p.kind == 'string' })
+simple.set!('url', { p | p.kind == 'function' ? { p.name == 'url' } ! False })
+simple.set!('custom-ident', { p | p.kind == 'word' ? { !(has(everywhere, p.text.lc) || (p.text.lc == 'default')) } ! False })
+
+simple.set!('grid-name', { p |
+    name? := simple.at('custom-ident')
+    name?(p) ? { ['auto', 'span'].has?(p.text.lc).not? } ! False
+})
+simple.set!('dashed-ident', { p | p.kind == 'word' ? { p.text.startsWith('--') } ! False })
+simple.set!('declaration-value', { p | True })
+
+simple.set!('hex-color', { p |
+    p.kind == 'hash' ? { [4, 5, 7, 9].has?(p.text.size) ? { hex_digits.has?(p.text.offset(1)) } ! False } ! False
+})
+
+# Reads a rule. From the tightest to the loosest, it's one after the
+# other, &&, || and then |.
+read_rule := { text |
+    pieces := []
+    at := 0
+    while(at < text.size) {
+        from := text.find(not_spaces, at) ||| text.size
+        at = from
+        if(from < text.size) {
+            c := text.at(from)
+            to := from + 1
+            if(c == 0c<) {
+                to = text.find('>', from) + 1
+            } else if(c == 0c') {
+                to = text.find("'", from + 1) + 1
+            } else if(c == 0c{) {
+                to = text.find('}', from) + 1
+            } else if(c == 0c& || (c == 0c|)) {
+                if(text.at(from, 2) == '&&' || (text.at(from, 2) == '||')) {
+                    to = from + 2
+                }
+            } else if(in_word.has?(c)) {
+                to = end_of(text, not_in_word, from)
+                if(to < text.size) { if(text.at(to) == 0c() { to += 1 } }
+            }
+            pieces.push!(text.at(from, to - from))
+            at = to
+        }
+    }
+    place := 0
+    next? := { piece | place < pieces.size ? { pieces.at(place) == piece } ! False }
+    separated := { mark, inner, make |
+        rules := [inner()]
+        while(next?(mark)) { place += 1; rules.push!(inner()) }
+        rules.size == 1 ? { rules.at(0) } ! { make(rules) }
+    }
+    choice := { | separated('|', @some, @join_choice) }
+    some := { | separated('||', @all, { rules | AnyOrder.new(rules, False) }) }
+    all := { | separated('&&', @row, { rules | AnyOrder.new(rules, True) }) }
+    ending := set_of(['|', '||', '&&', ']', ')'])
+    row := { |
+        rules := []
+        loop {
+            if(place >= pieces.size) { break }
+            if(has(ending, pieces.at(place))) { break }
+            rules.push!(repeated())
+        }
+        rules.size == 1 ? { rules.at(0) } ! { InOrder.new(rules) }
+    }
+
+    # Most choices are many words, which are found at once
+    join_choice := { rules |
+        words := []
+        others := []
+        rules.each { rule | rule.is?(Words) ? { rule.words.each { w | words.push!(w) } } ! { others.push!(rule) } }
+        others = others.reject { rule | rule.same_object?(Nothing) }
+        if(words.size == 0) { return(OneOfRule.new(others)) }
+        others.size == 0 ? { Words.new(words) } ! { OneOfRule.new([Words.new(words)] ++ others) }
+    }
+    repeated := { |
+        rule := single()
+        has_commas? := False
+        loop {
+            if(place >= pieces.size) { break }
+            mark := pieces.at(place)
+            next_one := place + 1 < pieces.size ? { pieces.at(place + 1) } ! ''
+            if(mark == '?') {
+                rule = Repeated.new(rule, 0, 1, False)
+            } else if(mark == '*') {
+                rule = Repeated.new(rule, 0, -1, False)
+            } else if(mark == '+') {
+                rule = Repeated.new(rule, 1, -1, False)
+            } else if(mark == '!') {
+                rule = NotEmpty.new(rule)
+            } else if(mark == '#') {
+                if(next_one.startsWith('{')) { has_commas? = True } else { rule = Repeated.new(rule, 1, -1, True) }
+            } else if(mark.startsWith('{')) {
+                counts := (mark.at(1, mark.size - 2) % ',').map { n | n.size == 0 ? -1 ! { n.toInteger } }
+                rule = Repeated.new(rule, counts.at(0), counts.last, has_commas?)
+            } else {
+                break
+            }
+            place += 1
+        }
+        rule
+    }
+    single := { |
+        piece := pieces.at(place)
+        place += 1
+        if(piece == '[') {
+            rule := choice()
+            place += 1
+            return(rule)
+        }
+        if(piece == ',') { return(CommaRule.new) }
+        if(piece.startsWith("'")) { return(MarkRule.new(piece.at(1, piece.size - 2))) }
+        if(piece.startsWith('<')) {
+            if(has(left_out, piece)) { return(Nothing) }
+            inner := piece.at(1, piece.size - 2)
+            space := inner.find(' [', 0)
+            space.nil? ? { Named.new(inner, Nil) } ! { Named.new(inner.at(0, space), inner.at(space + 2, inner.size - space - 3)) }
+        } else if(piece.endsWith('(')) {
+            rule := next?(')') ? { InOrder.new([]) } ! { choice() }
+            place += 1
+            if(has(left_out, '<' ++ piece ++ ')>')) { return(Nothing) }
+            FunctionRule.new(piece.at(0, piece.size - 1), rule)
+        } else if(in_word.has?(piece.at(0))) {
+            Words.new([piece])
+        } else {
+            MarkRule.new(piece)
+        }
+    }
+    choice()
+}
+in_word := CharacterSet.new('a-zA-Z0-9-')
+not_in_word := in_word.negate
+read_rules := Map.new
+
+rule_of := { name |
+    if(read_rules.at(name).nil?) {
+        text := name.startsWith("'") ? { all_property_rules.at(name.at(1, name.size - 2)) } ! { type_rules.at(name) }
+        read_rules.set!(name, read_rule(text))
+    }
+    read_rules.at(name)
+}

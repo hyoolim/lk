@@ -1,0 +1,96 @@
+# Turns steps that were recorded with other code into ones for the code of now
+
+# Turns a step that was recorded with other code into one for this
+# code. Returns Nil if nothing is left of it. The recorded code
+# says which rules are newer than the step. The others already
+# happened to it, and doing them again could change it twice.
+#
+# A name that's not known at all follows any rule there is, since
+# the recorded code may not be what the step was made with.
+carry_step := { session, s, recorded |
+    recorded = s.made_with ||| recorded
+
+    # Most of the time no rule is about it
+    if(['click', 'do'].has?(s.kind).not? || (session.rules.any? { r | Replay.named?(s, r.at(0)) } .not?)) {
+        s
+    } else {
+        result := [s]
+        apply := { from |
+            seen := Map.new
+            session.rules.each { r |
+                name := r.at(0)
+                n := (seen.at(name) ||| 0) + 1
+                seen.set!(name, n)
+                if(n > (from.at(name) ||| 0) && (result.at(0).nil?.not?)) {
+                    if(Replay.named?(result.at(0), name)) {
+                        result.set!(0, use_rule(session, name, r.at(1), result.at(0)))
+                    }
+                }
+            }
+        }
+        known? := { |
+            now := result.at(0)
+            now.nil? ? True ! { now.kind == 'click' ? { session.knows?(now.name) } ! { now.kind == 'do' ? { session.knows_action?(now.name) } ! True } }
+        }
+        if(recorded != session.code) { apply(count_rules(session, recorded)) }
+        tries := 0
+        while(tries < session.rules.size && (known?().not?)) { apply(Map.new); tries += 1 }
+        result.at(0)
+    }
+}
+
+# How many rules other code has for each name
+count_rules := { session, text |
+    if(!text.has?('formerly')) {
+        Map.new
+    } else {
+        if(session.rules_of.at(text).nil?) {
+            counts := Map.new
+
+            # Code that can't start anymore says nothing about them
+            Replay.attempt { |
+                start_fresh(session, text, Nil).rules.each { r | counts.set!(r.at(0), (counts.at(r.at(0)) ||| 0) + 1) }
+            }
+            session.rules_of.set!(text, counts)
+        }
+        session.rules_of.at(text)
+    }
+}
+
+# What the block of a rule makes of a step, or nothing
+use_rule := { session, name, block, s |
+    session.wait(s.time)
+    session.generator.init!(session.seed + session.clicks + 1)
+    click? := s.kind == 'click'
+    old := [click? ? { Replay.split(s.name).at(1) } ! { Replay.old_fields(s.name) }]
+    made := [Replay.call_rule(block.at(0), old.at(0))]
+    what := "formerly('" ++ name ++ "')"
+    if(made.at(0).nil?) {
+        raise(what ++ ' gave Nil. It has to give an action, the type of one, another name, or an empty list to leave it out')
+    }
+    if(Replay.action_type?(made.at(0))) {
+        rescue { e | raise(what ++ ': ' ++ e.message) }
+        fill := session.filler.at(0)
+        if(click?) {
+            made.set!(0, fill(made.at(0)))
+        } else {
+            made.set!(0, JSON.read(Replay.fields_text(old.at(0)), made.at(0)))
+        }
+    }
+    value := made.at(0)
+    if(value.is?(List)) {
+        if(value.size != 0) {
+            if(value.size == 2 && (value.all? { v | v.is?(String) })) {
+                Replay.step_like(s, value.at(0), value.at(1))
+            } else {
+                raise(what ++ ' has to give one action')
+            }
+        }
+    } else if(value.is?(String)) {
+        Replay.step_like(s, s.kind, click? ? value ! { value ++ s.name.offset(Replay.word(s.name).size) })
+    } else if(value.is?(Record) && (value.is?(Action))) {
+        Replay.step_like(s, 'do', Replay.action_text(value))
+    } else {
+        raise(what ++ ' has to give an action, the type of one, another name, or an empty list to leave it out')
+    }
+}

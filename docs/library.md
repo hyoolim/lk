@@ -643,6 +643,7 @@ JSON.load(JSON.save(tea), Article).as(Logo).alt     # => 'A cup'
 JSON.save(JSON.load('{"title":"Tea","views":7}', Article))      # => '{"title":"Tea","views":7}'
 ```
 
+- A field that had [another name](types.md#fields-with-another-name) once is found with `formerly`, also by `JSON.read`.
 - Names that the type doesn't have stay with the record. A view or [another type](types.md#the-same-data-as-another-type) that has such a name checks its value when it's first used.
 - Defaults that nobody changed are left out if they're `Nil`, empty, a number, `True` or `False`.
 - A misspelled optional field stays there under its wrong name, since it could belong to a view that isn't loaded.

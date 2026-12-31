@@ -216,7 +216,7 @@ A new field with a default needs nothing. For everything else, `formerly` says o
 | What changed | Rule |
 | --- | --- |
 | `Add` is called `Buy` now | `formerly('Add') { Buy }` |
-| The field `price` is called `cost` | `formerly('Add') { old \| old.cost := old.price; Add }` |
+| The field `price` is called `cost` | `formerly('price') { cost }` [in the action](types.md#fields-with-another-name), or `formerly('Add') { old \| old.cost := old.price; Add }` |
 | Dollars became cents | `formerly('Add') { old \| old.cents := old.dollars * 100; Add }` |
 | A click became an action | `formerly('clear') { Clear }` |
 | A click with text, such as `delete=12`, did too | `formerly('delete') { id \| Delete { id = id } }` |

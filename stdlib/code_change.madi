@@ -228,7 +228,10 @@ CodeChange.extend {
             if(!type.nil?) {
                 names := value._fields
                 fields := Map.new
-                type.at(1)._fields.each { n | if(names.has?(n)) { fields.set!(n, *[value._retrieve(n)]) } }
+                type.at(1)._fields.each { n |
+                    was := type.at(1)._keys(n).find { k | names.has?(k) }
+                    if(!was.nil?) { fields.set!(n, *[value._retrieve(was)]) }
+                }
                 changes.push!([value, type.at(1)._fill(fields)._take_added(value, value._added)])
             }
             value._fields.each { n | again(value._retrieve(n)) }

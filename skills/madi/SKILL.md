@@ -203,6 +203,8 @@ page.as(Logo).alt                           # => 'A cup'
 JSON.save(page)                             # => '{"title":"Tea","alt":"A cup"}'
 ```
 
+If two views use a name for different things, `prefix('seo')` in one stores its `title` as `seo.title`. After renaming a field, `formerly('name') { title }` in the type still reads older data.
+
 `JSON.load(text, Page)` reads that back. `JSON.write(page)` leaves out what views added. `as` also takes any other type, on a record or a map, if the data fits: `person.as(Employee)`.
 
 Give a type methods with `extend`, before the first record of it is made. Functions with declared arguments work at any time, and are the usual way:

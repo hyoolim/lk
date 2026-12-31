@@ -36,13 +36,20 @@ static void set_field(madi_obj_t *self, struct madi_field *field, madi_obj_t *v)
     slot->value.obj = madi_obj_add_ref(self, v);
 }
 
-// Clones of a record have the same as what views added to it
-static madi_obj_t *copy_more(madi_obj_t *more) {
+static bool is_same_text(madi_str_t *a, madi_str_t *b) {
+    return a == b || vec_cmp(MADI_SEQ_DATA(a), MADI_SEQ_DATA(b)) == 0;
+}
+
+// Clones of a record have the same as what views added to it. Leaves out one name, or none if that's NULL
+static madi_obj_t *copy_more(madi_obj_t *more, madi_str_t *left_out) {
     madi_vm_t *vm = MADI_VM_OF(more);
     madi_obj_t *result = madi_obj_alloc(vm->t_obj);
 
     result->o.slots = madi_slots_alloc(vm);
     MADI_SLOTS_EACH(more->o.slots, name, slot, {
+        if (left_out != NULL && is_same_text(MADI_STR(name), left_out))
+            continue;
+
         madi_obj_add_ref(result, madi_obj_get_value_from_slot(more, slot));
         *madi_slots_set(result->o.slots, vm, name) = *slot;
     });
@@ -57,7 +64,7 @@ static void alloc_record(madi_obj_t *self, madi_obj_t *source) {
         madi_obj_copy_slots(self, source);
 
         if (MADI_RECORD(source)->more != NULL)
-            MADI_RECORD(self)->more = copy_more(MADI_RECORD(source)->more);
+            MADI_RECORD(self)->more = copy_more(MADI_RECORD(source)->more, NULL);
     }
 }
 
@@ -77,6 +84,7 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_record) {
     for (int i = 0; i < shape->field_count; i++) {
         mark(shape->fields[i].from);
         mark(MADI_OBJ(shape->fields[i].name));
+        mark(MADI_OBJ(shape->fields[i].key));
         mark(shape->fields[i].check);
         mark(MADI_OBJ(shape->fields[i].type));
         mark(MADI_OBJ(shape->fields[i].call));
@@ -87,6 +95,11 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_record) {
     for (int i = 0; i < shape->rule_count; i++) {
         mark(MADI_OBJ(shape->rules[i].text));
         mark(MADI_OBJ(shape->rules[i].func));
+    }
+
+    for (int i = 0; i < shape->former_count; i++) {
+        mark(MADI_OBJ(shape->formers[i].key));
+        mark(MADI_OBJ(shape->formers[i].name));
     }
 
     mark(MADI_OBJ(shape->block));
@@ -108,6 +121,9 @@ static void free_record(madi_obj_t *self) {
 
     if (shape->rules != NULL)
         mem_free(shape->rules);
+
+    if (shape->formers != NULL)
+        mem_free(shape->formers);
 
     if (shape->made != NULL)
         madi_made_free(shape->made);
@@ -868,6 +884,61 @@ static madi_obj_t *find_adder(madi_obj_t *type, madi_obj_t *name, madi_obj_t *le
     return NULL;
 }
 
+// Names in the data
+// Same as find_adder, for the name in the data
+static madi_obj_t *find_key(madi_obj_t *type, madi_str_t *key, madi_obj_t *left_out, struct madi_field **found) {
+    if (SHAPE(type)->views != NULL)
+        VEC_EACH_PTR(SHAPE(type)->views, i, view, {
+            for (int j = 0; view != left_out && j < SHAPE(view)->field_count; j++) {
+                *found = &SHAPE(view)->fields[j];
+
+                if ((*found)->use == MADI_USE_ADDS && is_same_text((*found)->key, key))
+                    return view;
+            }
+        });
+
+    return NULL;
+}
+
+// Returns one of the older names of a field, or NULL if there are no more
+madi_str_t *madi_record_get_former(madi_obj_t *type, madi_str_t *name, int at) {
+    struct madi_shape *shape = SHAPE(type);
+
+    for (int i = 0; i < shape->former_count; i++) {
+        if (is_same_text(shape->formers[i].name, name) && at-- == 0)
+            return shape->formers[i].key;
+    }
+
+    return NULL;
+}
+
+static bool has_data(madi_obj_t *whole, madi_obj_t *more, madi_str_t *key) {
+    if (!MADI_OBJ_IS_RECORD(whole))
+        return madi_map_get(MADI_MAP(whole), MADI_OBJ(key)) != NULL;
+
+    return madi_obj_get_slot(whole, MADI_OBJ(key)) != NULL ||
+           (more != NULL && madi_obj_get_slot(more, MADI_OBJ(key)) != NULL);
+}
+
+// The name that the data has for a field, which is an older one if that's what is there
+static madi_obj_t *get_key(madi_obj_t *whole, madi_obj_t *more, madi_obj_t *type, struct madi_field *field) {
+    if (field->use != MADI_USE_ADDS) {
+        type = field->from;
+        field = get_field(type, MADI_OBJ(field->name));
+    }
+
+    if (SHAPE(type)->former_count > 0 && !has_data(whole, more, field->key)) {
+        madi_str_t *former;
+
+        for (int i = 0; (former = madi_record_get_former(type, field->name, i)) != NULL; i++) {
+            if (has_data(whole, more, former))
+                return MADI_OBJ(former);
+        }
+    }
+
+    return MADI_OBJ(field->key);
+}
+
 // Counts the letters to add, remove, replace or swap
 static int get_typos(madi_str_t *a, madi_str_t *b) {
     enum { MAX = 32 };
@@ -1362,6 +1433,111 @@ static noreturn void raise_not_use(madi_scope_t *local, madi_instr_t *at) {
         fill_in(MADI_VM_OF(local), "sees and changes take names of fields, as in sees(title) or changes(Logo.image)"));
 }
 
+static bool is_word(madi_instr_t *instr, const char *word) {
+    return instr->type == MADI_INSTR_TYPE_SCOPE_MSG && vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), word) == 0;
+}
+
+// Sets the names in the data. Without a prefix they're the ones of the fields
+static void set_keys(madi_obj_t *type, madi_str_t *prefix) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+
+    for (int i = 0; i < SHAPE(type)->field_count; i++) {
+        struct madi_field *field = &SHAPE(type)->fields[i];
+
+        if (field->use == MADI_USE_ADDS)
+            field->key = prefix == NULL
+                             ? field->name
+                             : MADI_STR(madi_obj_add_ref(
+                                   type, MADI_OBJ(madi_str_share_name(fill_in(vm, "%s.%s", prefix, field->name)))));
+    }
+}
+
+static bool is_prefix(madi_str_t *text) {
+    for (int i = 0; i < VEC_COUNT(MADI_SEQ_DATA(text)); i++) {
+        uint32_t c = vec_str_get(MADI_SEQ_DATA(text), i);
+
+        if (!((c >= 'a' && c <= 'z') || (i > 0 && ((c >= '0' && c <= '9') || c == '_'))))
+            return false;
+    }
+
+    return VEC_COUNT(MADI_SEQ_DATA(text)) > 0;
+}
+
+// Reads prefix('seo')
+static madi_str_t *read_prefix(madi_scope_t *local, madi_obj_t *base, madi_instr_t *instr) {
+    madi_vm_t *vm = MADI_VM_OF(local);
+    madi_instr_t *apply = instr->next;
+    madi_instr_t *text = apply != NULL && apply->type == MADI_INSTR_TYPE_APPLY ? MADI_INSTR(apply->v) : NULL;
+
+    if (base == NULL)
+        raise_at(local->caller, instr, fill_in(vm, "Only a view can have a prefix, as in Article.view { ... }"));
+
+    if (text == NULL || text->type != MADI_INSTR_TYPE_STR || text->next != NULL || !is_prefix(MADI_STR(text->v)))
+        raise_at(local->caller, instr, fill_in(vm, "A prefix is a text with small letters, as in prefix('seo')"));
+
+    return MADI_STR(text->v);
+}
+
+// Reads formerly('name') { first_name }
+static struct madi_former read_former(madi_scope_t *local, madi_obj_t *type, madi_instr_t *instr) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    madi_instr_t *apply = instr->next;
+    madi_instr_t *text = apply != NULL && apply->type == MADI_INSTR_TYPE_APPLY ? MADI_INSTR(apply->v) : NULL;
+    madi_instr_t *block = text != NULL ? text->next : NULL, *now = NULL;
+
+    if (block != NULL && text->type == MADI_INSTR_TYPE_STR && VEC_COUNT(MADI_SEQ_DATA(text->v)) > 0 &&
+        block->type == MADI_INSTR_TYPE_FUNC && block->next == NULL && MADI_FUNC(block->v)->cf.sig_def == NULL)
+        now = MADI_LFUNC(block->v)->first;
+
+    if (now == NULL || now->type != MADI_INSTR_TYPE_SCOPE_MSG || now->next != NULL)
+        raise_at(local->caller,
+                 instr,
+                 fill_in(vm, "In a type, formerly has the old name and the field, as in formerly('name') { title }"));
+
+    return (struct madi_former){
+        .key = MADI_STR(
+            madi_obj_add_ref(type, MADI_OBJ(madi_str_share_name(MADI_STR(madi_obj_clone(MADI_OBJ(text->v))))))),
+        .name = MADI_STR(now->v),
+    };
+}
+
+// The fields can come after what they were formerly
+static void check_formers(madi_scope_t *local, madi_obj_t *type) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    struct madi_shape *shape = SHAPE(type);
+
+    for (int i = 0; i < shape->former_count; i++) {
+        struct madi_former *former = &shape->formers[i];
+        struct madi_field *field = get_field(type, MADI_OBJ(former->name));
+        madi_obj_t *owner =
+            shape->base != NULL && get_field(shape->base, MADI_OBJ(former->key)) != NULL ? shape->base : NULL;
+
+        if (field == NULL || field->use != MADI_USE_ADDS)
+            raise_at(local->caller,
+                     shape->block->first,
+                     fill_in(vm, "%s was formerly %s, but it isn't a field here", former->name, former->key));
+
+        for (int j = 0; j < shape->field_count; j++) {
+            if (shape->fields[j].use == MADI_USE_ADDS && is_same_text(shape->fields[j].key, former->key))
+                owner = type;
+        }
+
+        for (int j = 0; j < i; j++) {
+            if (is_same_text(shape->formers[j].key, former->key))
+                owner = type;
+        }
+
+        if (owner != NULL)
+            raise_at(local->caller,
+                     shape->block->first,
+                     fill_in(vm,
+                             "%s can't be what %s was formerly, since %s has that name for something else",
+                             former->key,
+                             former->name,
+                             owner == type ? madi_str_new_from_cstr(vm, "the type") : get_name(owner)));
+    }
+}
+
 // Returns the view with that name, for a field like Logo.image
 static madi_obj_t *find_view(madi_scope_t *local, madi_obj_t *type, madi_instr_t *instr) {
     madi_obj_t *owner = NULL, *base = SHAPE(type)->base;
@@ -1433,14 +1609,16 @@ static void read_uses(madi_scope_t *local, madi_obj_t *type, madi_instr_t *instr
 }
 
 // Every record can be seen through the view, so it needs a value for what's not there yet
-static void check_added(madi_scope_t *local, madi_obj_t *base, struct madi_field *field, madi_instr_t *instr) {
+static void
+check_added(madi_scope_t *local, madi_obj_t *base, struct madi_field *field, bool has_prefix, madi_instr_t *instr) {
     madi_vm_t *vm = MADI_VM_OF(base);
 
-    if (get_field(base, MADI_OBJ(field->name)) != NULL)
+    if (!has_prefix && get_field(base, MADI_OBJ(field->name)) != NULL)
         raise_at(local->caller,
                  instr,
                  fill_in(vm,
-                         "%s already has %s. Write sees(%s) or changes(%s) to use it",
+                         "%s already has %s. Write sees(%s) or changes(%s) to use it. If it's something else, give the "
+                         "view a prefix, as in prefix('seo')",
                          get_name(base),
                          field->name,
                          field->name,
@@ -1489,11 +1667,16 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base) {
     }
 
     madi_obj_t *type = madi_obj_alloc_type(MADI_VM->t_record, sizeof(madi_record_t));
-    int count = 0, rule_count = 0;
+    int count = 0, rule_count = 0, former_count = 0;
+    madi_str_t *prefix = NULL;
 
     for (madi_instr_t *i = block->first; i != NULL; i = i->next) {
         count++;
         rule_count += is_rule(i);
+        former_count += is_word(i, "formerly");
+
+        if (is_word(i, "prefix"))
+            prefix = read_prefix(local, base, i);
 
         if (base != NULL && is_use(i))
             count += count_uses(i);
@@ -1510,6 +1693,7 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base) {
     shape->pending = vec_ptr_alloc();
     shape->fields = count > 0 ? mem_alloc(sizeof(struct madi_field) * count) : NULL;
     shape->rules = rule_count > 0 ? mem_alloc(sizeof(struct madi_rule) * rule_count) : NULL;
+    shape->formers = former_count > 0 ? mem_alloc(sizeof(struct madi_former) * former_count) : NULL;
     shape->block = MADI_LFUNC(madi_obj_add_ref(type, MADI_OBJ(block)));
 
     shape->base = base != NULL ? madi_obj_add_ref(type, base) : NULL;
@@ -1533,17 +1717,29 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base) {
             continue;
         }
 
+        if (is_word(i, "prefix"))
+            continue;
+
+        if (is_word(i, "formerly")) {
+            shape->formers[shape->former_count] = read_former(local, type, i);
+            shape->former_count++;
+            continue;
+        }
+
         struct madi_field field = read_field(local, i);
 
         if (get_field(type, MADI_OBJ(field.name)) != NULL)
             madi_vm_raise_cstr(MADI_VM, "The type has two fields named %s", field.name);
 
         if (base != NULL)
-            check_added(local, base, &field, i);
+            check_added(local, base, &field, prefix != NULL, i);
 
         shape->fields[shape->field_count++] = field;
         find_check(type, &shape->fields[shape->field_count - 1], local->caller);
     }
+
+    set_keys(type, prefix);
+    check_formers(local, type);
 
     if (made != NULL)
         made->is_ready = true;
@@ -1576,6 +1772,22 @@ static void view_record_f(madi_obj_t *self, madi_scope_t *local) {
                            get_name(self));
 
     make_type(self, local, self);
+}
+
+// For whoever uses two views that they can't change
+static void prefixB_record_str(madi_obj_t *self, madi_scope_t *local) {
+    if (!MADI_OBJ_IS_DECLARED(self) || SHAPE(self)->base == NULL)
+        madi_vm_raise_cstr(MADI_VM, "Only a view can have a prefix, as in Article.view { ... }");
+
+    if (!is_prefix(MADI_STR(MADI_ARG(0))))
+        madi_vm_raise_cstr(MADI_VM, "A prefix is a text with small letters, as in prefix!('seo')");
+
+    if (SHAPE(self)->is_ready)
+        madi_vm_raise_cstr(MADI_VM, "Cannot give %s a prefix after it was used", get_name(self));
+
+    madi_obj_check_reach(self, NULL);
+    set_keys(self, MADI_STR(MADI_ARG(0)));
+    MADI_RETURN(self);
 }
 
 static void maybe_obj(madi_obj_t *self, madi_scope_t *local) {
@@ -1945,7 +2157,7 @@ static void check_rules(
             madi_obj_t *now = v;
 
             if (shape->fields[j].name != changed)
-                find_data(self, more, name, &now);
+                find_data(self, more, get_key(self, more, type, &shape->fields[j]), &now);
 
             struct madi_slot *slot = madi_slots_set(args->o.slots, MADI_VM, name);
 
@@ -2432,14 +2644,24 @@ static void check_clashes(madi_obj_t *view) {
 
     for (int i = 0; i < shape->field_count; i++) {
         madi_str_t *name = shape->fields[i].name;
+        struct madi_field *found = NULL;
         madi_obj_t *other =
-            shape->fields[i].use == MADI_USE_ADDS ? find_adder(shape->base, MADI_OBJ(name), view) : NULL;
+            shape->fields[i].use == MADI_USE_ADDS ? find_key(shape->base, shape->fields[i].key, view, &found) : NULL;
 
         // The same code ran twice
         if (other == NULL || SHAPE(other)->block->first == shape->block->first)
             continue;
 
-        madi_instr_t *here = shape->fields[i].type, *there = get_field(other, MADI_OBJ(name))->type;
+        madi_instr_t *here = shape->fields[i].type, *there = found->type;
+        madi_str_t *prefix = MADI_STR(madi_obj_clone(MADI_OBJ(get_name(view))));
+
+        for (int j = 0; j < VEC_COUNT(MADI_SEQ_DATA(prefix)); j++) {
+            uint32_t c = vec_str_get(MADI_SEQ_DATA(prefix), j);
+
+            if (c >= 'A' && c <= 'Z')
+                vec_str_set(MADI_SEQ_DATA(prefix), j, c - 'A' + 'a');
+        }
+
         char lines[2][16];
 
         snprintf(lines[0], sizeof(lines[0]), "%i", there->line);
@@ -2447,7 +2669,7 @@ static void check_clashes(madi_obj_t *view) {
 
         madi_vm_raise_cstr(MADI_VM_OF(view),
                            "%s is added by %s (%s:%s) and by %s (%s:%s). If it's the same data, one of them has to say "
-                           "so, as in changes(%s.%s). If not, use another name",
+                           "so, as in changes(%s.%s). If not, write prefix('%s') in %s, or %s.prefix!('%s') after it",
                            name,
                            get_name(other),
                            there->rsrc,
@@ -2456,7 +2678,25 @@ static void check_clashes(madi_obj_t *view) {
                            here->rsrc,
                            madi_str_new_from_cstr(MADI_VM_OF(view), lines[1]),
                            get_name(other),
-                           name);
+                           found->name,
+                           prefix,
+                           get_name(view),
+                           get_name(view),
+                           prefix);
+    }
+
+    for (int i = 0; i < shape->former_count; i++) {
+        struct madi_former *former = &shape->formers[i];
+        struct madi_field *found = NULL;
+        madi_obj_t *other = find_key(shape->base, former->key, view, &found);
+
+        if (other != NULL && SHAPE(other)->block->first != shape->block->first)
+            madi_vm_raise_cstr(MADI_VM_OF(view),
+                               "%s of %s was formerly %s, but %s adds that now, so older data could be from either",
+                               former->name,
+                               get_name(view),
+                               former->key,
+                               get_name(other));
     }
 
     shape->is_ready = true;
@@ -2549,7 +2789,7 @@ static noreturn void raise_misfit(madi_obj_t *type, struct madi_field *field, ma
 madi_obj_t *madi_record_get_link(madi_obj_t *self, struct madi_slot *slot) {
     madi_obj_t *name = get_slot_name(self, slot), *view = madi_obj_parent(self), *whole = MADI_RECORD(self)->more, *v;
     madi_obj_t *more = MADI_OBJ_IS_RECORD(whole) ? MADI_RECORD(whole)->more : NULL;
-    struct madi_slot *linked = find_data(whole, more, name, &v);
+    struct madi_slot *linked = find_data(whole, more, get_key(whole, more, view, get_field(view, name)), &v);
 
     // Only a map can lose a name, or a record in a program that got other code
     if (v == NULL) {
@@ -2595,8 +2835,9 @@ void madi_record_set_link(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *
     if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
         madi_record_raise_seen(self, name);
 
-    struct madi_slot *linked = find_data(whole, more, name, &was);
     struct madi_field *field = get_field(view, name);
+    madi_obj_t *key = get_key(whole, more, view, field);
+    struct madi_slot *linked = find_data(whole, more, key, &was);
 
     if (madi_obj_is_frozen(whole))
         madi_vm_raise_cstr(MADI_VM, "Cannot change %s, which is frozen", MADI_STR(name));
@@ -2606,7 +2847,7 @@ void madi_record_set_link(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *
         field = get_field(view, name);
     }
 
-    bool is_own = linked != NULL && madi_obj_get_slot(whole, name) == linked;
+    bool is_own = linked != NULL && madi_obj_get_slot(whole, key) == linked;
 
     // The record checks its own fields
     if (!is_own || view != madi_obj_parent(whole)) {
@@ -2624,7 +2865,7 @@ void madi_record_set_link(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *
         linked->type_and_option = MADI_SLOT_TYPE_OBJ;
 
     } else if (!MADI_OBJ_IS_RECORD(whole)) {
-        madi_map_set_checked(MADI_MAP(whole), madi_obj_clone(name), v);
+        madi_map_set_checked(MADI_MAP(whole), madi_obj_clone(key), v);
 
     } else {
         madi_vm_raise_cstr(MADI_VM, "The %s has no %s anymore", get_kind(whole), MADI_STR(name));
@@ -2648,12 +2889,14 @@ static void add_missing(madi_obj_t *whole, madi_obj_t *view, madi_scope_t *local
 
     for (int i = 0; i < shape->field_count; i++) {
         struct madi_field *field = &shape->fields[i];
-        madi_obj_t *name = MADI_OBJ(field->name), *v;
+        madi_obj_t *name, *v;
+        madi_str_t *moved = NULL;
         int options = 0;
 
         if (field->use != MADI_USE_ADDS)
             continue;
 
+        name = get_key(whole, result, view, field);
         struct madi_slot *slot = find_data(whole, result, name, &v);
 
         if (slot != NULL && slot->check == field->check)
@@ -2675,6 +2918,12 @@ static void add_missing(madi_obj_t *whole, madi_obj_t *view, madi_scope_t *local
                 check_value(view, field, v, local->caller, NULL);
 
             options = slot->type_and_option & (int)MADI_SLOT_OPTION_DEFAULT;
+
+            // Loaded data gets the new name, and is saved with that
+            if (is_raw && name != MADI_OBJ(field->key)) {
+                moved = MADI_STR(name);
+                name = MADI_OBJ(field->key);
+            }
 
         } else {
             uint64_t start = vm->moment;
@@ -2700,14 +2949,17 @@ static void add_missing(madi_obj_t *whole, madi_obj_t *view, madi_scope_t *local
                 v->o.made = whole->o.made;
         }
 
-        if (!is_changed) {
-            if (more != NULL) {
-                result = copy_more(more);
+        if (!is_changed || moved != NULL) {
+            if (result != NULL) {
+                result = copy_more(result, moved);
 
             } else {
                 result = madi_obj_alloc(vm->t_obj);
                 result->o.slots = madi_slots_alloc(vm);
             }
+
+            if (is_changed)
+                madi_scope_stack_pop(local);
 
             madi_scope_stack_push(local, result);
             is_changed = true;
@@ -2732,7 +2984,7 @@ static void add_missing(madi_obj_t *whole, madi_obj_t *view, madi_scope_t *local
         if (field->use != MADI_USE_ADDS)
             continue;
 
-        find_data(whole, result, MADI_OBJ(field->name), &v);
+        find_data(whole, result, get_key(whole, result, view, field), &v);
 
         if (v != NULL)
             keep_in(view, field, v);
@@ -2997,6 +3249,28 @@ static void no_field_record_str(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(explain_no_field(get_declared(self), MADI_STR(MADI_ARG(0))));
 }
 
+// The name that the data has for a field, and before it got that one
+static void keys_record_str(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *type = get_declared(self);
+    struct madi_field *field = get_field(type, MADI_ARG(0));
+    madi_list_t *result = madi_list_new(MADI_VM);
+
+    if (field == NULL)
+        madi_vm_raise_cstr(MADI_VM, "%s", explain_no_field(type, MADI_STR(MADI_ARG(0))));
+
+    if (field->use != MADI_USE_ADDS) {
+        type = field->from;
+        field = get_field(type, MADI_ARG(0));
+    }
+
+    madi_str_t *key = field->key;
+
+    for (int i = 0; key != NULL; key = madi_record_get_former(type, field->name, i++))
+        vec_ptr_push(MADI_SEQ_DATA(result), madi_obj_add_ref(MADI_OBJ(result), madi_obj_clone(MADI_OBJ(key))));
+
+    MADI_RETURN(result);
+}
+
 static void field_type_record_str(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *type = get_declared(self);
 
@@ -3150,6 +3424,8 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(record, "clone", clone_record, NULL);
     madi_obj_set_cfunc_madi(record, "with", with_record_f, f, NULL);
     madi_obj_set_cfunc_madi(record, "view", view_record_f, f, NULL);
+    madi_obj_set_cfunc_madi(record, "prefix!", prefixB_record_str, str, NULL);
+    madi_obj_set_cfunc_madi(record, "_keys", keys_record_str, str, NULL);
     madi_obj_set_cfunc_madi(record, "as", as_record_obj, obj, NULL);
     madi_obj_set_cfunc_madi(vm->t_map, "as", as_record_obj, obj, NULL);
     madi_obj_set_cfunc_madi(record, "_added", added_record, NULL);

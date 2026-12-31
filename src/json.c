@@ -558,6 +558,27 @@ static madi_obj_t *convert_map(struct converter *self, madi_obj_t *v, madi_obj_t
 
 static int compare_names(const void *a, const void *b);
 
+// Returns the value for a field, or NULL. Older data can have it under another name
+static madi_obj_t *find_value(madi_obj_t *v, madi_obj_t *type, madi_str_t *field, madi_str_t **key) {
+    madi_obj_t *result = madi_map_get(MADI_MAP(v), MADI_OBJ(*key = field));
+
+    for (int i = 0; result == NULL && (*key = madi_record_get_former(type, field, i)) != NULL; i++)
+        result = madi_map_get(MADI_MAP(v), MADI_OBJ(*key));
+
+    return result;
+}
+
+static bool is_former(madi_obj_t *type, madi_str_t *field, madi_obj_t *name) {
+    madi_str_t *former;
+
+    for (int i = 0; (former = madi_record_get_former(type, field, i)) != NULL; i++) {
+        if (vec_cmp(MADI_SEQ_DATA(former), MADI_SEQ_DATA(name)) == 0)
+            return true;
+    }
+
+    return false;
+}
+
 // What the type doesn't have can be from a view, also from one that this program doesn't know
 static void keep_others(struct converter *self, madi_obj_t *v, madi_obj_t *type, madi_obj_t *result) {
     madi_list_t *names = madi_map_keys(MADI_MAP(v));
@@ -569,7 +590,12 @@ static void keep_others(struct converter *self, madi_obj_t *v, madi_obj_t *type,
             MADI_SEQ_DATA(names)->first, (size_t)VEC_COUNT(MADI_SEQ_DATA(names)), sizeof(madi_obj_t *), compare_names);
 
     VEC_EACH_PTR(MADI_SEQ_DATA(names), i, name, {
-        if (!madi_record_has_field(type, name))
+        bool is_known = madi_record_has_field(type, name);
+
+        for (int j = 0; j < MADI_RECORD(type)->shape->field_count && !is_known; j++)
+            is_known = is_former(type, MADI_RECORD(type)->shape->fields[j].name, name);
+
+        if (!is_known)
             madi_record_add_raw(result, name, madi_map_get(MADI_MAP(v), name));
     });
     madi_scope_stack_pop(self->local);
@@ -630,8 +656,8 @@ static madi_obj_t *use_field_names(struct converter *self, madi_obj_t *v, madi_o
             madi_obj_t *one = MADI_OBJ(shape->fields[j].name);
 
             // If it's there in two ways, the second is one too many
-            if (is_written_as(shape->fields[j].name, name) && madi_map_get(MADI_MAP(v), one) == NULL &&
-                madi_map_get(result, one) == NULL)
+            if ((is_written_as(shape->fields[j].name, name) || is_former(type, shape->fields[j].name, name)) &&
+                madi_map_get(MADI_MAP(v), one) == NULL && madi_map_get(result, one) == NULL)
                 field = one;
         }
 
@@ -663,8 +689,9 @@ static madi_obj_t *convert_record(struct converter *self, madi_obj_t *v, madi_ob
 
     for (int i = 0; i < shape->field_count; i++) {
         struct madi_field *field = &shape->fields[i];
-        madi_obj_t *one = madi_map_get(MADI_MAP(v), MADI_OBJ(field->name));
-        struct place place = {.outer = outer, .field = field->name};
+        madi_str_t *key;
+        madi_obj_t *one = find_value(v, type, field->name, &key);
+        struct place place = {.outer = outer, .field = one != NULL ? key : field->name};
 
         if (one != NULL)
             madi_map_set(values, MADI_OBJ(field->name), convert(self, one, field->check, &place));

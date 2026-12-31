@@ -309,6 +309,18 @@ rule? := { c |
         c.args.at(1).takes.size == 0
 }
 
+small? := { s | s.size > 0 && s.at(0).between?(0ca, 0cz) && s.all? { l | l.between?(0ca, 0cz) || l.digit? || l == 0c_ } }
+
+# Whether it's prefix('seo') in a view, or formerly('name') { title }
+# in a type
+prefix? := { c | c.kind == 'bare' && c.name == 'prefix' && !c.args.nil? && c.args.size == 1 && c.args.at(0).kind == 'text' && small?(c.args.at(0).value) }
+former? := { c |
+    if(c.kind != 'bare' || c.name != 'formerly' || c.args.nil?) { return(False) }
+    if(!(c.args.size == 2 && c.args.at(0).kind == 'text' && c.args.at(1).kind == 'function')) { return(False) }
+    body := c.args.at(1).body
+    c.args.at(1).takes.size == 0 && body.size == 1 && body.at(0).kind == 'bare' && body.at(0).args.nil?
+}
+
 # Both answer yes or no, and a return only ends them
 ask := { block, kind, text |
     if(block.gives.nil?) {
@@ -348,7 +360,7 @@ type_of_view := { c, base, place |
                 fields.set!(v.name, used)
             }
         }
-        own := fields_of(block.body.reject { s | rule?(s) || use?(s) })
+        own := fields_of(block.body.reject { s | rule?(s) || use?(s) || prefix?(s) || former?(s) })
         if(own.nil?) { return(Nil) }
         own.each { n, f | fields.set!(n, f) }
         c.shape := Shape.new(Nil, fields, block.place)
@@ -379,7 +391,7 @@ type_of_shape := { c, place |
     if(c.args.nil?) { return(Nil) }
     if(!(c.args.size == 1 && (c.args.at(0).kind == 'function'))) { return(Nil) }
     if(c._retrieve('shape').nil?) {
-        fields := fields_of(c.args.at(0).body.reject { s | rule?(s) })
+        fields := fields_of(c.args.at(0).body.reject { s | rule?(s) || former?(s) })
         if(fields.nil?) { return(Nil) }
         c.shape := Shape.new(Nil, fields, c.args.at(0).place)
         c.shape.rules = c.args.at(0).body.keep { s | rule?(s) }

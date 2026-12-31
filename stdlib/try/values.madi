@@ -70,7 +70,10 @@ Try.extend {
                     kind._fill(fields)
                 } else {
                     whole := inner(of)
-                    kind._fields.each { name | if(!of._fields.has?(name)) { fields.set!(name, inner(kind._field_type(name))) } }
+                    kind._fields.each { name |
+                        key := kind._keys(name).first
+                        if(!of._fields.has?(key)) { fields.set!(key, inner(kind._field_type(name))) }
+                    }
                     whole._take_added(whole, fields).as(kind)
                 }
             }

@@ -14,7 +14,9 @@ Types in Madi are optional, and are checked while the program runs. There are fo
 - [Any condition with where](#any-condition-with-where)
 - [Rules between fields](#rules-between-fields)
 - [Views](#views)
+- [A prefix for a view](#a-prefix-for-a-view)
 - [The same data as another type](#the-same-data-as-another-type)
+- [Fields with another name](#fields-with-another-name)
 - [Lists and maps](#lists-and-maps)
 - [Types made by functions](#types-made-by-functions)
 - [Reading from text](#reading-from-text)
@@ -356,7 +358,7 @@ logo.tags                   # Error: Logo has no tags. Article has, and to use i
 tea.alt                     # Error: Article has no alt, but its view Logo has. To use it, write as(Logo)
 ```
 
-If two views add the same name, that's an error as soon as the second one is used, which says where both are. If they mean the same data, one of them has to say `changes(Logo.image)`. If not, one needs another name:
+If two views add the same name, that's an error as soon as the second one is used, which says where both are. If they mean the same data, one of them has to say `changes(Logo.image)`. If not, one of them needs a [prefix](#a-prefix-for-a-view):
 
 ```madi
 Cover := Article.view { image : String? }
@@ -371,6 +373,37 @@ tea.as(Cover)               # Error: image is added by Logo (
 - Rules can only be about fields that the view adds. They're checked for every change, also through another view.
 - `JSON.write` writes the fields of the type, or of the view that it gets. [`JSON.save`](library.md#json) writes everything.
 - A view of a view isn't possible. Use `changes(Logo.image)` in another view of the type.
+
+## A prefix for a view
+
+What a view calls `title` may be something else than the title of the article. With a `prefix` the data has another name for it, and the code of the view stays short:
+
+```madi
+Post := type { title : String }
+Seo := Post.view {
+    prefix('seo')
+    title : String = ''
+}
+
+post := Post { title = 'Tea' }
+post.as(Seo).title = 'Buy the best tea'
+post.title                  # => 'Tea'
+JSON.save(post)             # => '{"title":"Tea","seo.title":"Buy the best tea"}'
+```
+
+It's for everything that the view adds, and not for what it `sees` or `changes`. Others still write `sees(Seo.title)`. Without a prefix, the same name means the same data.
+
+If two views that you can't change have the same name for different things, give one of them a prefix before it's used:
+
+```madi
+Shipping := Post.view { note : String = '' }
+Review := Post.view { note : String = '' }
+
+Review.prefix!('review')
+post.as(Shipping).note = 'Fragile'
+post.as(Review).note = 'Good'
+post.as(Shipping).note      # => 'Fragile'
+```
 
 ## The same data as another type
 
@@ -412,6 +445,38 @@ mo.name                     # => 'Mia Moe'
 - A default that a map doesn't have is added to the map.
 - `worker.as(Person)` works too, since a type hides nothing. To give someone only a part, use a [view](#views).
 - `as` doesn't look inside. A field with a type like `Person` needs a `Person`, and not a map that could be one. `JSON.read(text, Person)` makes all of them.
+
+## Fields with another name
+
+When a field gets another name, `formerly` says what it was called in older data. It's for all types with fields, also for views and actions:
+
+```madi
+Customer := type {
+    full_name : String
+    formerly('name') { full_name }
+}
+
+old := JSON.load('{"name": "Ada"}', Customer)
+old.full_name               # => 'Ada'
+JSON.save(old)              # => '{"full_name":"Ada"}'
+```
+
+A view that gets a prefix later is the same, since the data had the name without it before:
+
+```madi
+Rating := Customer.view {
+    prefix('rating')
+    stars : Integer = 0
+    formerly('stars') { stars }
+}
+JSON.load('{"name": "Ada", "stars": 5}', Customer).as(Rating).stars     # => 5
+```
+
+- `formerly` has the name in the data, so with a prefix it's `formerly('rating.stars') { ... }`. A field can have more than one.
+- If the data has both names, the new one counts, and loading leaves out the old one.
+- A map that's seen as the type with `as` keeps the name that it has.
+- It's only for names. A value still has to fit the type.
+- `prefix!` doesn't do this for you. Data that was saved before it has the names without the prefix.
 
 ## Lists and maps
 

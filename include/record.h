@@ -11,6 +11,7 @@ struct madi_field {
     } use;            // Views can also use fields that they don't add
     madi_obj_t *from; // What adds the field if it's only used, which is a type or another view of it
     madi_str_t *name;
+    madi_str_t *key;     // Its name in the data, which has the prefix of a view. NULL if it's only used
     madi_obj_t *check;   // What a value has to be, or NULL until it's looked up
     madi_instr_t *type;  // Where the type is named
     madi_instr_t *call;  // The code of one like list_of(Date), or NULL for a name
@@ -25,12 +26,20 @@ struct madi_rule {
     madi_func_t *func; // Finds the fields as variables
 };
 
+// Like formerly('name') { first_name }, for data from before the field got another name
+struct madi_former {
+    madi_str_t *key;
+    madi_str_t *name; // The field that it is now
+};
+
 // Only on declared types, not on the records made from them
 struct madi_shape {
     struct madi_field *fields;
     int field_count;
     struct madi_rule *rules; // What has to be true about the fields together
     int rule_count;
+    struct madi_former *formers;
+    int former_count;
     madi_lfunc_t *block;    // What's between the braces of the declaration
     vec_t *pending;         // Code that uses names it doesn't have yet, checked when it closes
     struct madi_made *made; // How a function made it, or NULL
@@ -107,6 +116,7 @@ noreturn void madi_record_raise_seen(madi_obj_t *self, madi_obj_t *name);
 madi_obj_t *madi_record_get_link(madi_obj_t *self, struct madi_slot *slot);
 madi_obj_t *madi_record_get_whole(madi_obj_t *self);
 vec_t *madi_record_get_added(madi_obj_t *self);
+madi_str_t *madi_record_get_former(madi_obj_t *type, madi_str_t *name, int at);
 bool madi_record_has_field(madi_obj_t *type, madi_obj_t *name);
 madi_obj_t *madi_record_get_check(madi_obj_t *type, madi_obj_t *name);
 bool madi_check_fits(madi_obj_t *v, madi_obj_t *check); // Runs code in Madi if the type has a condition

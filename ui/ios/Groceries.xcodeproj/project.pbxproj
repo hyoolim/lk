@@ -136,6 +136,22 @@
 			buildActionMask = 2147483647;
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000021 /* version */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			files = (
+			);
+			name = "Look up the version of Madi";
+			inputPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/version/madi_version.h",
+			);
+			shellPath = /bin/sh;
+			shellScript = "mkdir -p \"$DERIVED_FILE_DIR/version\"\n\"$SRCROOT/../../version.sh\" \"$DERIVED_FILE_DIR/version/madi_version.h\"\n";
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AA0000000000000000000015 /* copy */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -160,6 +176,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = AA0000000000000000000017;
 			buildPhases = (
+				AA0000000000000000000021,
 				AA0000000000000000000011,
 				AA0000000000000000000012,
 				AA0000000000000000000013,
@@ -281,6 +298,7 @@
 					"$(SRCROOT)/../../include",
 					"$(SRCROOT)/../../src",
 					"$(SRCROOT)/../../src/rt",
+					"$(DERIVED_FILE_DIR)/version",
 				);
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -302,6 +320,7 @@
 					"$(SRCROOT)/../../include",
 					"$(SRCROOT)/../../src",
 					"$(SRCROOT)/../../src/rt",
+					"$(DERIVED_FILE_DIR)/version",
 				);
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

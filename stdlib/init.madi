@@ -330,7 +330,16 @@ Enumerable.extend {
 
     # Returns a list sorted by what the block returns for each item,
     # which it's only asked for once.
-    .sort_by := { using -> List | .map { v | [using(@v), @v] } .sort! { a, b | a.at(0) <=> b.at(0) } .map! { p | p.at(1) } }
+    .sort_by := { using -> List |
+        list := []
+        keys := .map { v | list.push!(@v); using(@v) }
+        if(!list._sort_by_keys!(keys)) {
+            pairs := []
+            keys.each { i, k | pairs.push!([@k, @list.at(i)]) }
+            list = pairs.sort! { a, b | a.at(0) <=> b.at(0) } .map! { p | p.at(1) }
+        }
+        list
+    }
 
     # Returns the total of the items, or of what the block returns.
     # It starts with the first one, since that can be Money.
@@ -610,7 +619,10 @@ Sequence.extend {
 
     # Sorts the items using the <=> operator, or the cmp argument, for
     # comparison. Items that compare as equal stay in the same order.
-    .sort! := { | .sort! { x, y | x <=> y } }
+    .sort! := { |
+        done? := .is?(List) ? { ._sort_by_keys!(SELF) } ! False
+        done? ? SELF ! { .sort! { x, y | x <=> y } }
+    }
     .sort! += { cmp : Function | .sort!(cmp, 0, .size) }
 
     # Merges two sorted halves, where end is after the last item.

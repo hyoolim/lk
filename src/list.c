@@ -135,6 +135,86 @@ static void join_list_obj(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(text);
 }
 
+struct sort_item {
+    madi_obj_t *key, *v;
+    int at;
+};
+
+static int cmp_key(madi_obj_t *a, madi_obj_t *b) {
+    if (!MADI_IS_DIRECT(a) && a->o.view == MADI_VM_OF(a)->t_str->o.view)
+        return vec_cmp(MADI_SEQ_DATA(a), MADI_SEQ_DATA(b));
+
+    return num_cmp(MADI_IS_DIRECT(a) ? num_from_int(MADI_TO_INT(a)) : MADI_NUM(a)->data,
+                   MADI_IS_DIRECT(b) ? num_from_int(MADI_TO_INT(b)) : MADI_NUM(b)->data);
+}
+
+// Equal ones stay in the same order
+static int cmp_sort_item(const void *a, const void *b) {
+    const struct sort_item *x = a, *y = b;
+    int cmp = cmp_key(x->key, y->key);
+
+    return cmp != 0 ? cmp : x->at - y->at;
+}
+
+// Whether two of these still compare in the way that they did from the start. The first of several functions is the one
+// that takes something of the same type
+static bool has_own_cmp(madi_obj_t *type) {
+    madi_obj_t *func = madi_obj_get_value_by_cstr(type, "<=>");
+
+    if (func != NULL && MADI_OBJ_IS_GFUNC(func))
+        func = VEC_AT_PTR(MADI_GFUNC(func)->funcs, 0);
+
+    return func != NULL && MADI_OBJ_IS_CFUNC(func) && MADI_CFUNC(func)->basic == MADI_BASIC_CMP;
+}
+
+// Whether all of these are texts or whole numbers, so that nothing else has to run to compare them
+static bool has_plain_keys(madi_vm_t *vm, vec_t *keys) {
+    madi_view_t *view = NULL;
+
+    for (int i = 0; i < VEC_COUNT(keys); i++) {
+        madi_obj_t *v = VEC_AT_PTR(keys, i);
+        madi_view_t *now = MADI_IS_INT(v) ? vm->t_int->o.view : MADI_IS_DIRECT(v) ? NULL : v->o.view;
+
+        if ((now != vm->t_int->o.view && now != vm->t_str->o.view) || (view != NULL && now != view) ||
+            (!MADI_IS_DIRECT(v) && !madi_obj_is_only_named(v)))
+            return false;
+
+        view = now;
+    }
+
+    return view == NULL || has_own_cmp(view == vm->t_str->o.view ? vm->t_str : vm->t_int);
+}
+
+// Sorts by what's at the same place in the other list, or returns False if that needs more than C
+static void sort_by_keysB_list_list(madi_obj_t *self, madi_scope_t *local) {
+    vec_t *items = MADI_SEQ_RAW_DATA(self), *keys = MADI_SEQ_RAW_DATA(MADI_ARG(0));
+    int length = VEC_COUNT(items);
+    bool is_sorted = true;
+
+    if (VEC_COUNT(keys) != length || !has_plain_keys(MADI_VM, keys))
+        MADI_RETURN(MADI_FALSE);
+
+    for (int i = 1; is_sorted && i < length; i++)
+        is_sorted = cmp_key(VEC_AT_PTR(keys, i - 1), VEC_AT_PTR(keys, i)) <= 0;
+
+    if (is_sorted)
+        MADI_RETURN(MADI_TRUE);
+
+    madi_obj_check_change(self);
+    struct sort_item *sorted = mem_alloc(sizeof(struct sort_item) * (size_t)length);
+
+    for (int i = 0; i < length; i++)
+        sorted[i] = (struct sort_item){VEC_AT_PTR(keys, i), VEC_AT_PTR(items, i), i};
+
+    qsort(sorted, (size_t)length, sizeof(struct sort_item), cmp_sort_item);
+
+    for (int i = 0; i < length; i++)
+        vec_ptr_set(items, i, sorted[i].v);
+
+    mem_free(sorted);
+    MADI_RETURN(MADI_TRUE);
+}
+
 void madi_list_flatten(madi_obj_t *self, madi_scope_t *local) {
     madi_scope_t *caller = local->caller;
     if (!VEC_IS_INIT(&caller->stack))
@@ -157,5 +237,6 @@ void madi_list_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(list, "at", madi_list_at, num, NULL);
     madi_func_set_basic(list, "at", MADI_BASIC_AT, false);
     madi_obj_set_cfunc_madi(list, "_join", join_list_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(list, "_sort_by_keys!", sort_by_keysB_list_list, list, NULL);
     madi_obj_set_cfunc_madi(list, "*", madi_list_flatten, NULL);
 }

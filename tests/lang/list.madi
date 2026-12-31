@@ -25,7 +25,17 @@ Tester.new('List').do {
     .test('<=> #1', [[1, 2] <=> [1, 1], [1, 2] <=> [1, 3], [1, 2] <=> [1, 2]], [1, -1, 0])
     .test('<=> #2', [[1] <=> [1, 2], [1, 2] <=> [1], [2] <=> [1, 2], [1] <=> [2, 3], [] <=> [], [] <=> [1]], [-1, 1, 1, -1, 0, -1])
     .test('sort lists', [[2], [1, 2], [1], [], [1, 1]].sort, [[], [1], [1, 1], [1, 2], [2]])
+
+    # Texts and whole numbers are sorted in C, and everything else by comparing
+    .test('sort texts', ['b', '', 'é', 'ab', 'a', 'b'].sort, ['', 'a', 'ab', 'b', 'b', 'é'])
+    .test('sort texts and lists by size', ['ccc', 'a', [1, 2], 'b'].sort_by { v | v.size }, ['a', 'b', [1, 2], 'ccc'])
+    .test('sort decimals', [2.5, 1, -3, 0.5].sort, [-3, 0.5, 1, 2.5])
+    .test('sort big numbers', [2 ** 62, -(2 ** 62), 2 ** 62 - 1].sort, [-(2 ** 62), 2 ** 62 - 1, 2 ** 62])
+    .test('sort_by asks once', { | asked := 0; [3, 1, 2].sort_by { v | asked += 1; v }; asked }(), 3)
+    sorted := [3, 1, 2]
+    .test('sort! gives the same list', sorted.sort!.same_object?(sorted) && (sorted == [1, 2, 3]), True)
     error := { block | rescue { e | e.message }; block(); 'no error' }
+    .test('sort texts and numbers', error { ['a', 1].sort }, 'No case of <=> takes these arguments')
     .test('<=> with text', error { [1] <=> 'a' }, "Cannot compare a List to 'a'")
 
     # Positions

@@ -933,6 +933,15 @@ void madi_func_raise_result(madi_obj_t *check, madi_scope_t *caller, madi_obj_t 
     madi_vm_raise_cstr(vm, "%s", madi_check_explain_result(vm, name, check, result));
 }
 
+// For a function in C that only looks at its arguments, and never runs other code or asks who called it. See is_leaf in
+// obj.c, which knows those of plain values
+void madi_func_set_leaf(madi_obj_t *type, const char *name) {
+    madi_cfunc_t *func = MADI_CFUNC(madi_obj_get_value_by_cstr(type, name));
+
+    assert(MADI_OBJ_IS_CFUNC(MADI_OBJ(func)));
+    func->is_leaf = true;
+}
+
 // Marks the only case so far of a method
 void madi_func_set_basic(madi_obj_t *type, const char *name, enum madi_basic basic, bool is_update) {
     madi_cfunc_t *func = MADI_CFUNC(madi_obj_get_value_by_cstr(type, name));

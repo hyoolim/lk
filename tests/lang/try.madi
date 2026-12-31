@@ -137,6 +137,9 @@ Tester.new('Try').do {
 
     # What never ends, and what never happened
     .test('forever', look("on('hang') \{ while(True) \{ 1 } }", False, 3).slow, ['click hang'])
+    .test('forever with a number', look("on('hang') \{ i := 0; loop \{ i += 1 } }", False, 3).slow, ['click hang'])
+    .test('forever with calls', look("f := \{ n | n < 2 ? n ! \{ f(n - 1) + f(n - 2) } }; on('hang') \{ f(60) }", False, 3).slow, ['click hang'])
+    .test('not forever', look("on('long') \{ i := 0; while(i < 100000) \{ i += 1 } }", False, 3).slow, [])
     .test('rescued', look("on('hang') \{ rescue \{ e | 1 }; while(True) \{ 1 } }", False, 3).slow.size, 1)
     .test('never happened', look("n := 0\non('a') \{ n = 1 }\neventually('a') \{ n == 1 }\neventually('b') \{ n == 2 }").never, ['b'])
     .test('does not start', message { look("raise('no')") }, 'no (line 1)')

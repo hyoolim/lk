@@ -172,6 +172,7 @@ enum { EXEC_STACK = 1 << 17, EXEC_FRAMES = 1 << 13 };
 
 // What stays from one run to the next. Each virtual machine has its own
 struct madi_exec_home {
+    unsigned int turns; // How many loops and calls there were, see count_turn
     val_t *stack;
     struct frame *frames;
     madi_scope_t *args; // What functions in C get. The one that it returns to gets the result

@@ -170,6 +170,8 @@ static void number_from_vm_num(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_num_new_from_int(MADI_VM, last));
 }
 
+static void reset_turns(madi_vm_t *vm);
+
 // Raises an error once a program has made about that many more objects, for one that may never end. 0 is no limit.
 // Returns whether that happened since the last time, which the program could have rescued
 static void object_limit_vm_num(madi_obj_t *self, madi_scope_t *local) {
@@ -177,10 +179,7 @@ static void object_limit_vm_num(madi_obj_t *self, madi_scope_t *local) {
 
     MADI_VM->was_limit_reached = false;
     MADI_VM->object_limit = MADI_NUM_TO_INDEX(MADI_ARG(0));
-
-    // Compact steps count with numbers that aren't objects, so with a limit there are none, see enter_exec
-    if (MADI_VM->object_limit != 0)
-        madi_vm_leave_exec(MADI_VM);
+    reset_turns(MADI_VM);
 
     MADI_RETURN(was_reached ? MADI_TRUE : MADI_FALSE);
 }
@@ -236,6 +235,8 @@ void madi_vm_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(tvm, "number from", number_from_vm_num, num, NULL);
     madi_obj_set_cfunc_madi(tvm, "object limit", object_limit_vm_num, num, NULL);
     madi_obj_set_cfunc_madi(tvm, "objects made", objects_made_vm, NULL);
+    madi_func_set_leaf(tvm, "object limit");
+    madi_func_set_leaf(tvm, "objects made");
     madi_obj_set_cfunc_madi(tvm, "sleep", sleep_vm_num, num, NULL);
     madi_obj_set_cfunc_madi(tvm, "seconds since epoch", seconds_since_epoch_vm, NULL);
     madi_obj_set_cfunc_madi(tvm, "seconds west of utc", seconds_west_of_utc_vm, NULL);

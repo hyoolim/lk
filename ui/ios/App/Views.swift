@@ -319,16 +319,22 @@ struct WaitView: View {
 // Pictures aren't in a recording, and only come from the sites that the app may use
 struct PictureView: View {
     @Environment(Madi.self) private var madi
+    @Environment(\.displayScale) private var scale
     @State private var picture: UIImage?
     let address: String
 
     var body: some View {
         // The picture fills what's there, and doesn't make it bigger
-        Color.secondary.opacity(0.15)
-            .overlay {
-                if let picture { Image(uiImage: picture).resizable().scaledToFill() }
-            }
-            .task(id: address) { picture = await madi.web.picture(at: address) }
+        GeometryReader { place in
+            Color.secondary.opacity(0.15)
+                .overlay {
+                    if let picture { Image(uiImage: picture).resizable().scaledToFill() }
+                }
+                .task(id: "\(place.size) \(address)") {
+                    // It has no size until it's on the screen
+                    if place.size.width > 0 { picture = await madi.web.picture(at: address, for: place.size, scale: scale) }
+                }
+        }
     }
 }
 

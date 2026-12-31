@@ -18,7 +18,10 @@ struct madi_task {
     struct madi_rescue *loop; // With C code in the middle of it, only this loop can go on with it
     madi_obj_t *group;        // The session that runs it step by step, or NULL
     double due;
+    int fd;       // For a timer that also ends when this is ready, or -1
+    short events; // What poll has to say about it
     bool is_timer;
+    bool is_ready;   // The file is, and not only the time over
     bool is_main;    // The code that a loop is for, not started with ~
     bool is_ending;  // Waits for the calls that it started
     bool is_awaited; // Others may wait for it
@@ -32,6 +35,7 @@ void madi_task_mark_all(madi_vm_t *vm, void (*mark)(madi_obj_t *));
 void madi_task_mark_started(madi_scope_t *owner, void (*mark)(madi_obj_t *));
 void madi_task_forget_unmarked(madi_vm_t *vm);
 madi_task_t *madi_task_new_timer(madi_vm_t *vm, double seconds);
+madi_task_t *madi_task_new_watch(madi_vm_t *vm, int fd, short events, double seconds);
 madi_task_t *madi_task_new_done(madi_vm_t *vm, madi_obj_t *value);
 madi_scope_t *madi_task_start(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args);
 madi_obj_t *madi_task_to_func(madi_vm_t *vm, madi_task_t *t);

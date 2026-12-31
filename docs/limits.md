@@ -11,7 +11,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 - **A multi-line comment can't be the first thing in a file**, since a first line with `#` is skipped.
 - **`count(3)` runs `count` before it fails, if that takes no arguments.** The 3 could be for an item of what it gives.
 - **`break` only works in `loop`.**
-- **Only sleeping and web requests let calls that were started with `~` take turns.** Reading a file, a line or what a command prints holds up all of them.
+- **Only sleeping, web requests, `Command` and `accept` of a `Socket` let calls that were started with `~` take turns.** Reading a file, a line, a `Pipe` or from a socket holds up all of them.
 - **`total = total + load(x)` can undo what another call did to `total` while `load` waited.** `+=` raises an error then.
 - **Waiting for two records that are being made at the same time can fail**, if the values of both have to wait. The error says to put the value in a variable first.
 - There are no default arguments, no `super`, no `finally`, and no way to write a map. Only arguments can take a list apart, so there's no `[a, b] := list`.
@@ -41,7 +41,6 @@ Madi is in early development and changes often. This is what's missing or surpri
 - Times don't know time zones, and dates are only read and written like `2026-12-31`.
 - A recorded program can't read files.
 - Ranges of characters don't work, since characters have no `succ`.
-- `VirtualMachine.system2` returns only the first line.
 - `make stdlib`, which builds the MySQL module, only has settings for macOS.
 - `madi check` takes about 2 seconds for a file with a thousand lines.
 

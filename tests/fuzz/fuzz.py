@@ -44,6 +44,7 @@ RECEIVERS = {
     "num": ["5", "-1", "0", "2.5", "9223372036854775807"],
     "obj": ["Object.new", "[1]", "Object.new.do { ._type = Function }", "String"],
     "pipe": ["Pipe.new"],
+    "process": ["VirtualMachine._retrieve('start program')(['true'], '', [], 'abc', 1)", "VirtualMachine._retrieve('start program')(['true'], '', [], '', 0)"],
     "record": [
         "{ | type { a : Integer = 1 } }()",
         "{ | T := type { a : Integer = 1 }; T { } }()",

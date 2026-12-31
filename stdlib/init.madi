@@ -1036,6 +1036,9 @@ Secret.extend {
 }
 
 # Socket
+Socket.extend {
+    .accept := { -> Socket | ._wait; ._accept }
+}
 
 # Stream
 

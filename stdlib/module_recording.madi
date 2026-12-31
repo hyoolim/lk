@@ -17,7 +17,7 @@ ModuleRecording.extend {
     # call that it's given
     Same := Set.new([
         'CSS'; 'Check'; 'CodeChange'; 'DocsBuilder'; 'Format'; 'HTML'; 'HTMLRules'; 'Language'
-        'Madi'; 'Mirror'; 'OneOf'; 'Past'; 'Replay'; 'Try'; 'WhatRan'; 'within'
+        'Madi'; 'Mirror'; 'OneOf'; 'Past'; 'Path'; 'Replay'; 'Try'; 'WhatRan'; 'within'
     ])
 
     # They only print, so there's no answer to miss

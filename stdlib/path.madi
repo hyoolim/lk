@@ -1,15 +1,15 @@
 # Path, which takes paths apart and puts them together. It only works with text and never looks at the disk, so the
 # files don't have to exist.
-no_end := { path | while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }; path }
+Path := Object.with { }
+Path.extend {
+    no_end := { path | while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }; path }
 
-# The name before and after its last dot, which stays with the second part. .profile has no extension
-split := { name |
-    parts := name % '.'
-    ending := parts.size < 2 || (parts.limit(parts.size - 1).join == '') ? '' ! { '.' ++ parts.last }
-    [name.limit(name.size - ending.size), ending]
-}
-
-Path := Object.with {
+    # The name before and after its last dot, which stays with the second part. .profile has no extension
+    split := { name |
+        parts := name % '.'
+        ending := parts.size < 2 || (parts.limit(parts.size - 1).join == '') ? '' ! { '.' ++ parts.last }
+        [name.limit(name.size - ending.size), ending]
+    }
 
     # The parts with one / between them. One that starts with / doesn't
     # start over, as it does in some other languages.

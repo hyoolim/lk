@@ -2,6 +2,7 @@
 #include "lib.h"
 #include <errno.h>
 #include <math.h>
+#include <poll.h>
 #include <time.h>
 #define TASK (MADI_TASK(self))
 #define TASKS (&vm->tasks)
@@ -72,6 +73,7 @@ static double now(void) {
 static madi_task_t *new_task(madi_vm_t *vm) {
     madi_task_t *t = MADI_TASK(madi_obj_alloc(vm->t_task));
     t->state = MADI_TASK_PENDING;
+    t->fd = -1;
     return t;
 }
 
@@ -87,6 +89,15 @@ madi_task_t *madi_task_new_timer(madi_vm_t *vm, double seconds) {
     t->is_timer = true;
     t->due = now() + seconds;
     vec_ptr_push(TASKS, t);
+    return t;
+}
+
+// Done once something can be read from the file, or written to it. Gives True then, or False after so many seconds. The
+// end of the file counts too
+madi_task_t *madi_task_new_watch(madi_vm_t *vm, int fd, short events, double seconds) {
+    madi_task_t *t = madi_task_new_timer(vm, fmin(fmax(seconds, 0), INT32_MAX));
+    t->fd = fd;
+    t->events = events;
     return t;
 }
 
@@ -178,6 +189,75 @@ static madi_scope_t *go_on(madi_vm_t *vm, madi_task_t *t) {
     return scope;
 }
 
+// Waits for the next timer, or for one of the files. Returns the one that's done, or NULL without any
+static madi_task_t *wait_for_timer(madi_vm_t *vm) {
+    for (;;) {
+        madi_task_t *timer = NULL;
+        nfds_t count = 0;
+
+        VEC_EACH_PTR(TASKS, i, v, {
+            if (MADI_TASK(v)->is_timer) {
+                if (timer == NULL || MADI_TASK(v)->due < timer->due)
+                    timer = MADI_TASK(v);
+
+                count += MADI_TASK(v)->fd >= 0;
+            }
+        });
+
+        if (timer == NULL)
+            return NULL;
+
+        double left = fmax(timer->due - now(), 0);
+
+        if (left > 0)
+            fflush(stdout);
+
+        if (count == 0) {
+            struct timespec t = {.tv_sec = (time_t)left};
+            t.tv_nsec = (long)((left - (double)t.tv_sec) * 1e9);
+
+            while (nanosleep(&t, &t) == -1 && errno == EINTR) {
+            }
+
+            return timer;
+        }
+
+        struct pollfd *files = mem_alloc(sizeof(struct pollfd) * count);
+        madi_task_t *ready = NULL;
+        nfds_t at = 0;
+
+        VEC_EACH_PTR(TASKS, i, v, {
+            madi_task_t *t = MADI_TASK(v);
+
+            if (t->is_timer && t->fd >= 0) {
+                files[at].fd = t->fd;
+                files[at].events = t->events;
+                files[at++].revents = 0;
+            }
+        });
+
+        // Up to a day at once, since it takes thousandths of a second in an int. Rounds up, so as not to be too early
+        int found = poll(files, count, (int)ceil(fmin(left, 86400) * 1000));
+
+        at = 0;
+        VEC_EACH_PTR(TASKS, i, v, {
+            madi_task_t *t = MADI_TASK(v);
+
+            if (t->is_timer && t->fd >= 0 && files[at++].revents != 0 && found > 0 && ready == NULL)
+                ready = t;
+        });
+        mem_free(files);
+
+        if (ready != NULL) {
+            ready->is_ready = true;
+            return ready;
+        }
+
+        if (timer->due <= now())
+            return timer;
+    }
+}
+
 static madi_scope_t *next(madi_vm_t *vm) {
     for (;;) {
         for (int i = 0; i < VEC_COUNT(READY); i++) {
@@ -189,28 +269,12 @@ static madi_scope_t *next(madi_vm_t *vm) {
             }
         }
 
-        madi_task_t *timer = NULL;
-
-        VEC_EACH_PTR(TASKS,
-                     i,
-                     v,
-                     if (MADI_TASK(v)->is_timer && (timer == NULL || MADI_TASK(v)->due < timer->due)) timer =
-                         MADI_TASK(v););
+        madi_task_t *timer = wait_for_timer(vm);
 
         if (timer == NULL)
             break;
 
-        double left = timer->due - now();
-
-        if (left > 0) {
-            struct timespec t = {.tv_sec = (time_t)left};
-            t.tv_nsec = (long)((left - (double)t.tv_sec) * 1e9);
-            fflush(stdout);
-            while (nanosleep(&t, &t) == -1 && errno == EINTR) {
-            }
-        }
-
-        settle(vm, timer, MADI_TASK_DONE, vm->t_nil);
+        settle(vm, timer, MADI_TASK_DONE, timer->fd < 0 ? vm->t_nil : timer->is_ready ? vm->t_true : vm->t_false);
     }
 
     // Nothing is left that could wake anyone up

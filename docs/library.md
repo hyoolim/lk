@@ -8,7 +8,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -916,9 +916,54 @@ Path.inside?('notes/../secret.txt', 'notes')    # => False
 | `absolute?(path)` | Whether it starts with `/` |
 | `inside?(path, folder)` | Whether it's somewhere in the folder, also with `..` in it. Ask this before you open a file whose name comes from a stranger. It doesn't know about links |
 
+## Command
+
+Runs other programs. There's no shell in between, so a name with spaces, quotes or a `$` in it is safe:
+
+```madi
+Command.read(['echo', 'green tea'])         # => "green tea\n"
+Command.read(['ls', '/no-such-place'])      # Error: ls failed with status
+
+result := Command.run(['sh', '-c', 'echo out; echo bad >&2; exit 3'])
+result.status                       # => 3
+result.output                       # => "out\n"
+result.errors                       # => "bad\n"
+Command.run(['sleep', '5'], 100.ms) # Error: sleep took longer than 100ms
+```
+
+| Method | What it does |
+| --- | --- |
+| `Command.read(args[, limit])` | What the program prints. If it doesn't end with exit status 0, that's an error with the first line of what it said |
+| `Command.run(args[, limit])` | A `Command.Result` with `status`, `output`, `errors`, and `ok?` for whether the status is 0 |
+| `Command.show(args)` | Lets it read and print where this program does, and gives its status |
+
+The first of `args` is the name of the program. One that isn't there is an error. When a signal ends it, the status is 128 plus the signal, like in a shell. After the `limit`, a [length of time](#duration), it's stopped, and the error is a [`TooLate`](language.md#the-first-one-or-not-too-long).
+
+All three also take a `Command`, which can say more:
+
+```madi
+sort := Command {
+    args = ['sort']
+    input = "pie\ncake\n"
+    environment = Map.new([['LC_ALL', 'C']])
+}
+Command.read(sort)                  # => "cake\npie\n"
+```
+
+| `Command` has | |
+| --- | --- |
+| `args` | |
+| `input` | What it reads. Without one it's at the end right away, so it never waits for someone to type |
+| `folder` | Where it runs. Usually the folder of this program |
+| `environment` | Variables that are only for this one, next to those that it gets anyway |
+| `limit` | How long it may take |
+| `together?` | With `True`, errors are in `output`, in between the rest |
+
+With `Command~run(...)` the program goes on in the meantime, and [more than one](language.md#doing-more-than-one-thing-at-once) can run at once. For what a shell can do, such as `|` and `*`, start one with `['sh', '-c', 'ls | wc -l']`. Never put text from someone else in there.
+
 ## Pipe
 
-Runs a shell command and writes to it or reads from it:
+Runs a shell command, and reads what it prints or writes what it reads while it runs. If you don't need that, [`Command`](#command) is easier and safer.
 
 ```madi
 pipe := Pipe.new('echo hello')
@@ -938,8 +983,7 @@ It has `open('r')` or `open('w')`, `read`, `readBytes`, `readUntil`, `readAll`, 
 | Method | What it does |
 | --- | --- |
 | `exit([status])` | Ends the program |
-| `system(command, args...)` | Runs a command, waits for it and returns its exit status. When a signal ends it, that's 128 plus the signal, like in a shell |
-| `system2(command)` | Runs a shell command and returns the first line it prints |
+| `system(command, args...)`, `system2(command)` | Older ways to run a [`Command`](#command). `system2` runs a shell command and returns only the first line it prints |
 | `sleep(time)` | Waits for a [length of time](#duration) or a number of seconds, and lets [others go on](language.md#doing-more-than-one-thing-at-once) |
 | `fork { ... }` | Runs the block in a new process, and returns the id of that process |
 | `wait` | Waits for one of those to end |

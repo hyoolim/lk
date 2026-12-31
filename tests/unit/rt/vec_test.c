@@ -932,6 +932,233 @@ TEST ptr_insert_remove(void) {
 
 #pragma endregion
 
+#pragma region random
+
+// Compares random changes with the same changes of an array that's too simple to be wrong
+enum { MOST = 600, MAX_ITEM = 24 };
+
+struct model {
+    int items[MOST];
+    int length;
+};
+
+static uint32_t seed = 1;
+
+static int pick(int limit) {
+    seed = seed * 1103515245u + 12345u;
+    return (int)((seed >> 8) % (uint32_t)limit);
+}
+
+// Every byte of an item says which one it is. 0 is for those that nobody set
+static void *to_item(int v) {
+    static char item[MAX_ITEM];
+
+    memset(item, v, sizeof(item));
+    return item;
+}
+
+static vec_t *to_vec(const struct model *model, int item_size) {
+    vec_t *v = vec_alloc(item_size, 1);
+
+    for (int i = 0; i < model->length; i++)
+        vec_set(v, i, to_item(model->items[i]));
+
+    return v;
+}
+
+static bool is_same(const struct model *model, const vec_t *v) {
+    if (model->length != v->length || v->buf->used < v->length || v->buf->used > v->buf->capacity)
+        return false;
+
+    for (int i = 0; i < model->length; i++) {
+        if (memcmp(VEC_AT(v, i), to_item(model->items[i]), v->buf->item_size) != 0)
+            return false;
+    }
+
+    return true;
+}
+
+static void replace(struct model *self, int start, int end, const struct model *with) {
+    struct model old = *self, more = *with;
+
+    memcpy(self->items + start, more.items, sizeof(int) * more.length);
+    memcpy(self->items + start + more.length, old.items + end, sizeof(int) * (old.length - end));
+    self->length = start + more.length + old.length - end;
+}
+
+static void keep(struct model *self, int start, int end) {
+    memmove(self->items, self->items + start, sizeof(int) * (end - start));
+    self->length = end - start;
+}
+
+// Makes one change to both
+static void change(vec_t *v, struct model *model) {
+    struct model more = {.length = 1, .items = {1 + pick(100)}};
+    int length = model->length, start = pick(length + 1), end = start + pick(length - start + 1);
+    int from_end = length > 0 && pick(3) == 0 ? length : 0; // Negative positions count from the end
+
+    switch (pick(12)) {
+    case 0:
+    case 1:
+        vec_set(v, length, to_item(more.items[0]));
+        replace(model, length, length, &more);
+        break;
+    case 2: {
+        // After the end, with empty ones before it
+        int at = length + pick(12);
+
+        vec_set(v, at, to_item(more.items[0]));
+        memset(model->items + length, 0, sizeof(int) * (at - length));
+        model->items[at] = more.items[0];
+        model->length = at + 1;
+        break;
+    }
+    case 3:
+        if (start < length) {
+            vec_set(v, start - from_end, to_item(more.items[0]));
+            model->items[start] = more.items[0];
+        }
+        break;
+    case 4:
+        if (start < length || from_end == 0) {
+            vec_insert(v, start - from_end, to_item(more.items[0]));
+            replace(model, start, start, &more);
+        }
+        break;
+    case 5:
+        if (start < length) {
+            more.length = 0;
+            vec_remove(v, start - from_end);
+            replace(model, start, start + 1, &more);
+        }
+        break;
+    case 6:
+        // Like a queue
+        for (int i = pick(6); i > 0 && model->length > 0; i--) {
+            vec_remove(v, 0);
+            keep(model, 1, model->length);
+        }
+        break;
+    case 7:
+        vec_reverse(v);
+        for (int i = 0; i < length / 2; i++) {
+            int other = model->items[length - 1 - i];
+            model->items[length - 1 - i] = model->items[i];
+            model->items[i] = other;
+        }
+        break;
+    case 8:
+        if (length > 0) {
+            int a = pick(length), b = pick(length), old = model->items[a];
+
+            vec_swap(v, a, b);
+            model->items[a] = model->items[b];
+            model->items[b] = old;
+        }
+        break;
+    case 9:
+        vec_resize(v, end + 5);
+        if (end + 5 > length) {
+            memset(model->items + length, 0, sizeof(int) * (end + 5 - length));
+            model->length = end + 5;
+        }
+        break;
+    case 10:
+        if (pick(2) == 0) {
+            vec_limit(v, end);
+            keep(model, 0, end);
+
+        } else if (pick(2) == 0) {
+            vec_offset(v, start);
+            keep(model, start, length);
+
+        } else {
+            vec_slice(v, start, end - start);
+            keep(model, start, end);
+        }
+        break;
+    default: {
+        // Also with itself
+        bool is_self = pick(4) == 0;
+
+        more.length = pick(6);
+
+        for (int i = 0; i < more.length; i++)
+            more.items[i] = 1 + pick(100);
+
+        if (is_self)
+            more = *model;
+
+        vec_t *with = is_self ? v : to_vec(&more, v->buf->item_size);
+
+        // A long one that takes itself in twice gets too long for the model
+        if (length + more.length < MOST / 2) {
+            if (pick(2) == 0) {
+                vec_concat(v, with);
+                replace(model, length, length, &more);
+
+            } else {
+                vec_set_range(v, start < length ? start - from_end : start, end, with);
+                replace(model, start, end, &more);
+            }
+        }
+
+        if (!is_self)
+            vec_free(with);
+    }
+    }
+}
+
+// Several share their items until one of them changes, which can't show in the others
+TEST random_changes(void) {
+    static const int sizes[] = {sizeof(char), sizeof(short), sizeof(int), sizeof(void *), MAX_ITEM};
+    enum { SHARED = 3 };
+
+    for (int round = 0; round < 3000; round++) {
+        int item_size = sizes[pick(sizeof(sizes) / sizeof(*sizes))];
+        struct model models[SHARED] = {{.length = 0}};
+        vec_t *vecs[SHARED];
+
+        for (int i = 0; i < SHARED; i++)
+            vecs[i] = vec_alloc(item_size, 1 + pick(20));
+
+        for (int step = 0; step < 50; step++) {
+            int at = pick(SHARED), other = pick(SHARED);
+            static char message[80];
+
+            snprintf(message, sizeof(message), "round %d, step %d, items of %d bytes", round, step, item_size);
+
+            if (models[at].length > MOST / 2 || pick(50) == 0) {
+                vec_clear(vecs[at]);
+                models[at].length = 0;
+            }
+
+            if (pick(5) == 0) {
+                vec_assign(vecs[at], vecs[other]);
+                models[at] = models[other];
+            }
+
+            change(vecs[at], &models[at]);
+
+            for (int i = 0; i < SHARED; i++)
+                ASSERTm(message, is_same(&models[i], vecs[i]));
+
+            vec_t *copy = to_vec(&models[at], item_size);
+
+            ASSERTm(message, VEC_EQ(copy, vecs[at]));
+            ASSERT_EQm(message, vec_hc(copy), vec_hc(vecs[at]));
+            vec_free(copy);
+        }
+
+        for (int i = 0; i < SHARED; i++)
+            vec_free(vecs[i]);
+    }
+
+    PASS();
+}
+
+#pragma endregion
+
 SUITE(vec) {
     // vec
     RUN_TEST(init_empty);
@@ -996,6 +1223,8 @@ SUITE(vec) {
     RUN_TEST(ptr_push_pop);
     RUN_TEST(ptr_shift_unshift);
     RUN_TEST(ptr_insert_remove);
+    // random
+    RUN_TEST(random_changes);
 }
 
 GREATEST_MAIN_DEFS();

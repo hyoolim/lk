@@ -1334,6 +1334,7 @@ Core.extend {
     .Sequence := Sequence
     .Set := Set
     .String := String
+    .TOML := TOML
     .True := True
 }
 
@@ -1923,6 +1924,37 @@ CSV.extend {
     .write += { rows : List, columns -> String | csv.write_columns(rows, columns, ._separator) }
 }
 
+# TOML
+# What this does is in _toml.madi, which is only loaded when it's used
+toml_parts := []
+toml := { |
+    if(toml_parts.size == 0) {
+        _unlimit
+        module := _new_module('_toml', True, True)
+        _load(toml_file, Global, module)
+        toml_parts.push!(module)
+    }
+    toml_parts.at(0)
+}
+TOML.extend {
+
+    # Returns a map with what's in the text.
+    .read := { text : String -> Map | toml.read_map(text) }
+
+    # Returns it as the type, or raises an error, also for a name that the
+    # type doesn't have. With a block, that gets the places of those.
+    .read += { text : String, type | toml.read_as(text, type, Nil) }
+    .read += { text : String, type, other : Function |
+        others := []
+        result := toml.read_as(text, type, others)
+        others.each(@other)
+        result
+    }
+
+    # Returns a record or map as text.
+    .write := { value -> String | toml.write(value) }
+}
+
 # Madi
 Madi.extend {
 
@@ -2000,6 +2032,7 @@ this_file := Mirror.of(SCOPE).file.clone
 library_folder := this_file.limit(this_file.size - 'init.madi'.size)
 modules_file := library_folder ++ '_modules.madi'
 csv_file := library_folder ++ '_csv.madi'
+toml_file := library_folder ++ '_toml.madi'
 address_file := library_folder ++ '_address.madi'
 expect_file := library_folder ++ '_expect.madi'
 time_file := library_folder ++ '_time.madi'
@@ -2007,7 +2040,7 @@ time_zones_file := library_folder ++ '_time_zones.madi'
 money_file := library_folder ++ '_money.madi'
 
 # Whether a file is one of those that are always there. Errors in them are about who called them
-Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, money_file, time_file, expect_file, address_file].has?(file) }
+Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, toml_file, money_file, time_file, expect_file, address_file].has?(file) }
 
 # Prints an error that nothing rescued, with the calls that led to it. Madi prints the file and the line before this,
 # and prints the error by itself if this fails

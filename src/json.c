@@ -366,12 +366,14 @@ static madi_obj_t *read_text(madi_str_t *text, madi_list_t *strings) {
 struct converter {
     madi_vm_t *vm;
     madi_scope_t *local;
-    madi_str_t *hook;   // The name from_json or to_json
-    madi_list_t *place; // Where the value for an error is gets added to this
-    bool is_whole;      // Also what views added to records, see JSON.save
-    bool is_pretty;     // On several lines
-    int indent;         // How many lists and maps the line is in
-    const char *source; // What errors call what's read, such as JSON
+    madi_str_t *hook;    // The name from_json or to_json
+    madi_list_t *place;  // Where the value for an error is gets added to this
+    bool is_whole;       // Also what views added to records, see JSON.save
+    bool is_pretty;      // On several lines
+    int indent;          // How many lists and maps the line is in
+    const char *source;  // What errors call what's read, such as JSON
+    bool is_toml;        // From people instead of services, and dates are already there
+    madi_list_t *others; // Gets the places of names in TOML that no type has. Without it, one is an error
 };
 
 // Where a value is, from the inside out. One without a name or key is an item of a list
@@ -573,6 +575,81 @@ static void keep_others(struct converter *self, madi_obj_t *v, madi_obj_t *type,
     madi_scope_stack_pop(self->local);
 }
 
+// People write unit-price for unit_price, and sold for sold?
+static bool is_written_as(madi_str_t *field, madi_obj_t *name) {
+    vec_t *a = MADI_SEQ_DATA(field), *b = MADI_SEQ_DATA(name);
+    int length = VEC_COUNT(b);
+
+    if (length != VEC_COUNT(a) && !(length == VEC_COUNT(a) - 1 && vec_str_get(a, length) == '?'))
+        return false;
+
+    for (int i = 0; i < length; i++) {
+        uint32_t c = vec_str_get(b, i);
+
+        if (vec_str_get(a, i) != (c == '-' ? '_' : c))
+            return false;
+    }
+
+    return true;
+}
+
+// A misspelled setting should be found, instead of doing nothing
+static noreturn void raise_other(struct converter *self, struct place *place, madi_obj_t *type) {
+    struct madi_shape *shape = MADI_RECORD(type)->shape;
+    madi_str_t *fields = madi_str_new_from_cstr(self->vm, shape->field_count == 0 ? "none" : "");
+
+    for (int i = 0; i < shape->field_count; i++) {
+        add_cstr(MADI_SEQ_DATA(fields), i > 0 ? ", " : "");
+        vec_concat(MADI_SEQ_DATA(fields), MADI_SEQ_DATA(shape->fields[i].name));
+    }
+
+    set_place(self, place);
+    madi_vm_raise_cstr(self->vm,
+                       "%s isn't a field of %s, which has %s",
+                       describe_place(self, place),
+                       madi_check_describe(type),
+                       fields);
+}
+
+// Returns a map with the names that the fields have. It's left on the stack
+static madi_obj_t *use_field_names(struct converter *self, madi_obj_t *v, madi_obj_t *type, struct place *outer) {
+    struct madi_shape *shape = MADI_RECORD(type)->shape;
+    madi_map_t *result = madi_map_new(self->vm);
+
+    madi_scope_stack_push(self->local, MADI_OBJ(result));
+    madi_list_t *names = madi_map_keys(MADI_MAP(v));
+
+    madi_scope_stack_push(self->local, MADI_OBJ(names));
+
+    for (int i = 0; i < VEC_COUNT(MADI_SEQ_DATA(names)); i++) {
+        madi_obj_t *name = VEC_AT_PTR(MADI_SEQ_DATA(names), i);
+        madi_obj_t *field = madi_record_has_field(type, name) ? name : NULL;
+        struct place place = {.outer = outer, .field = MADI_STR(name)};
+
+        for (int j = 0; j < shape->field_count && field == NULL; j++) {
+            madi_obj_t *one = MADI_OBJ(shape->fields[j].name);
+
+            // If it's there in two ways, the second is one too many
+            if (is_written_as(shape->fields[j].name, name) && madi_map_get(MADI_MAP(v), one) == NULL &&
+                madi_map_get(result, one) == NULL)
+                field = one;
+        }
+
+        if (field != NULL)
+            madi_map_set(result, field, madi_map_get(MADI_MAP(v), name));
+
+        else if (self->others == NULL)
+            raise_other(self, &place, type);
+
+        else
+            vec_ptr_push(MADI_SEQ_DATA(self->others),
+                         madi_obj_add_ref(MADI_OBJ(self->others), MADI_OBJ(get_place(self, &place))));
+    }
+
+    madi_scope_stack_pop(self->local);
+    return MADI_OBJ(result);
+}
+
 // Services add new fields over time, so the ones that aren't declared are left out
 static madi_obj_t *convert_record(struct converter *self, madi_obj_t *v, madi_obj_t *type, struct place *outer) {
     madi_map_t *values = madi_map_new(self->vm);
@@ -580,6 +657,9 @@ static madi_obj_t *convert_record(struct converter *self, madi_obj_t *v, madi_ob
     madi_record_close(type);
     madi_scope_stack_push(self->local, MADI_OBJ(values));
     struct madi_shape *shape = MADI_RECORD(type)->shape;
+
+    if (self->is_toml)
+        v = use_field_names(self, v, type, outer);
 
     for (int i = 0; i < shape->field_count; i++) {
         struct madi_field *field = &shape->fields[i];
@@ -595,6 +675,9 @@ static madi_obj_t *convert_record(struct converter *self, madi_obj_t *v, madi_ob
 
     if (self->is_whole)
         keep_others(self, v, type, result);
+
+    if (self->is_toml)
+        madi_scope_stack_pop(self->local);
 
     vec_clear(MADI_SEQ_DATA(self->place));
     madi_scope_stack_pop(self->local);
@@ -624,6 +707,10 @@ static madi_obj_t *convert(struct converter *self, madi_obj_t *v, madi_obj_t *ch
     }
 
     madi_obj_t *hook = find_hook(self, check);
+
+    // TOML has dates of its own
+    if (hook != NULL && self->is_toml && MADI_OBJ_IS_RECORD(v) && madi_check_fits(v, check))
+        return v;
 
     if (hook != NULL)
         return convert_with_hook(self, v, check, hook, place);
@@ -1089,6 +1176,20 @@ static void read_row_list_list_obj_list(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(is_record ? convert(&converter, MADI_OBJ(row), type, NULL) : MADI_OBJ(row));
 }
 
+// Makes one of the type from what TOML.read made. The first list gets the place of a value that's wrong. The last
+// argument is a list for names that no type has, or anything else if there can't be any
+static void read_toml_map_obj_list_obj(madi_obj_t *self, madi_scope_t *local) {
+    if (!madi_check_is_type(MADI_ARG(1)))
+        madi_vm_raise_cstr(MADI_VM, "TOML.read needs a type, not %s", madi_check_describe(MADI_ARG(1)));
+
+    struct converter converter = new_converter(MADI_VM, local, "from_json", MADI_ARG(2));
+
+    converter.source = "TOML";
+    converter.is_toml = true;
+    converter.others = MADI_OBJ_IS_TYPE(MADI_ARG(3), MADI_VM->t_list) ? MADI_LIST(MADI_ARG(3)) : NULL;
+    MADI_RETURN(convert(&converter, MADI_ARG(0), MADI_ARG(1), NULL));
+}
+
 static void write_as(madi_obj_t *self, madi_scope_t *local, bool is_whole, bool is_pretty) {
     struct converter converter = new_converter(MADI_VM, local, "to_json", MADI_ARG(1));
     madi_str_t *result = madi_str_new(MADI_VM);
@@ -1141,6 +1242,7 @@ void madi_json_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(json, "read", read_json_str, str, NULL);
     madi_obj_set_cfunc_madi(json, "_read", read_json_str_obj_list, str, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_read_row", read_row_list_list_obj_list, list, list, obj, list, NULL);
+    madi_obj_set_cfunc_madi(json, "_read_toml", read_toml_map_obj_list_obj, vm->t_map, obj, list, obj, NULL);
     madi_obj_set_cfunc_madi(json, "_write", write_json_obj_list, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_load", load_json_str_obj_list, str, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_pretty", pretty_json_obj_list, obj, list, NULL);

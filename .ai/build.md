@@ -37,7 +37,7 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 `make standard` compares the rules in `html_rules.madi` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
 
-`make standard` also compares the rules of CSS with the standards of the W3C, and `MORE=1` lists what those have and Madi doesn't. Most of that is too new for browsers.
+`make standard` also compares the rules of CSS with the standards of the W3C, and `MORE=1` lists what those have and Madi doesn't. Most of that is too new for browsers. It also reads the test files of the TOML project, see `KNOWN` in `tests/standard/compare_toml.py`.
 
 `stdlib/css_from_mdn.madi` has the rules of CSS as MDN writes them. Never change it by hand. `make copy-css` writes it again from the newest version, or from the one in `VERSION`, and `git diff` shows what's new. What Madi leaves out or does differently is at the top of `stdlib/css/tables.madi`, with the reasons. If a new rule makes one of those useless, loading `CSS` raises an error that says which. New properties get a word unless they're in `leave_out`.
 

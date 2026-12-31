@@ -517,7 +517,7 @@ Item := type { price : Price }
 Item.read { name | '4.35' } # => Item { price = Price { cents = 435 } }
 ```
 
-[JSON](library.md#json) and [CSV](library.md#csv) can be read as a type too. For text with several fields in it, such as `chai x2`, there are [patterns](library.md#pattern).
+[JSON](library.md#json), [TOML](library.md#toml) and [CSV](library.md#csv) can be read as a type too. For text with several fields in it, such as `chai x2`, there are [patterns](library.md#pattern).
 
 ## Mistakes found early
 

@@ -1,0 +1,18 @@
+# Reads each file on the command line, and prints a line of JSON with the values
+# and their types, or with the error. compare_toml.py looks at them.
+needs(File, args)
+typed := { value |
+    if(value.is?(Map)) { return(Map.new(value.pairs.map { [name, one] | [name, typed(one)] })) }
+    if(value.is?(List)) { return(value.map { one | typed(one) }) }
+    kind := [String, Boolean, Integer, Float, Date, Time].find { type | value.is?(type) }
+    text := value.is?(Time) ? { value.iso } ! { value.is?(Boolean) ? (value ? 'true' ! 'false') ! value.toString }
+    Map.new([['type', kind.same_object?(String) ? 'String' ! { kind._CLASS }], ['value', text]])
+}
+args.each { path |
+    look := { |
+        rescue { e | Map.new([['error', e.message]]) }
+        value := TOML.read(File.read(path))
+        Map.new([['value', typed(value)], ['same?', TOML.read(TOML.write(value)) == value]])
+    }
+    writeLine(JSON.write(look()))
+}

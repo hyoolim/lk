@@ -1,0 +1,87 @@
+Tester := use('tester').Tester
+
+# make standard also reads the many files that the TOML project has for this
+Tester.new('TOML').do {
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    read := { lines... | TOML.read(lines.join("\n")) }
+    show := { lines... | JSON.write(read(*lines)) }
+
+    # Values
+    .test('values', show("a = 1 # one\n", 'b = -1_000', 'c = 0xfF', 'd = 0o17', 'e = 0b101', 'f = 1.5e3', 'g = true'), '{"a":1,"b":-1000,"c":255,"d":15,"e":5,"f":1500.0,"g":true}')
+    .test('nothing', [TOML.read(''), TOML.read("# only this\r\n\n")], [Map.new, Map.new])
+    .test('infinity', read('a = -inf').at('a'), -Float.infinity)
+    .test('smallest', read('a = -9223372036854775808').at('a'), -9223372036854775807 - 1)
+    .test('strings', show('a = "x\\ty \\u00e9\\x21"', "b = 'C:\\new'", 'c = """', 'one \\', '   two"""""', "d = '''", "it's'''"), '{"a":"x\\ty é!","b":"C:\\\\new","c":"one two\\"\\"","d":"it\'s"}')
+    .test('lists', show('a = [', '  1, # one', '  [2, "x"],', ']', 'b = \{ c.d = 1,', ' e = [], }'), '{"a":[1,[2,"x"]],"b":{"c":{"d":1},"e":[]}}')
+    .test('mark of UTF-8', TOML.read(String.from_bytes([239, 187, 191, 97, 61, 49])).at('a'), 1)
+
+    # Dates
+    dates := read('a = 2026-12-31', 'b = [2026-12-31t09:30Z, 2026-12-31 09:30:05.5+09:00]', 'c = 2026-12-31 09:30', 'd = 09:30:00')
+    .test('date', dates.at('a'), Date.new(2026, 12, 31))
+    .test('times', dates.at('b').map { t | t.iso }, ['2026-12-31T09:30:00Z', '2026-12-31T09:30:05.5+09:00'])
+    .test('text without a place', [dates.at('c'), dates.at('d')], ['2026-12-31T09:30', '09:30:00'])
+
+    # Tables
+    .test('tables', show('[a.b]', 'x = 1', '[a]', 'y.z = 2', '["c d"]', '[a.b.e]'), '{"a":{"b":{"e":{},"x":1},"y":{"z":2}},"c d":{}}')
+    .test('lists of tables', show('[[a]]', 'x = 1', '[a.b]', 'y = 1', '[[a]]', '[[a.c]]'), '{"a":[{"b":{"y":1},"x":1},{"c":[{}]}]}')
+
+    # Mistakes
+    wrong := { lines... | attempt { read(*lines) } .replace('Cannot read TOML at ', '') }
+    .test('no quotes', wrong('a = 1', 'b = yes'), 'line 2, column 5: expected a value. Text needs quotes around it')
+    .test('no quotes after a digit', wrong('b = 5 apples'), 'line 1, column 7: expected the end of the line')
+    .test('twice', wrong('a = 1', 'a = 2'), 'line 2, column 1: this name already has a value')
+    .test('a table twice', wrong('[a]', '[b]', '[a]'), 'line 3, column 2: this table was already made somewhere else')
+    .test('more in a value', wrong('a = \{ }', 'a.b = 1'), "line 2, column 1: this name already has a value, which can't get more inside")
+    .test('a list as a table', wrong('[[a]]', '[a]'), 'line 2, column 2: this is a list, so it needs [[ and ]]')
+    .test('a table as a list', wrong('[a]', '[[a]]'), "line 2, column 3: this table was already made, and isn't a list")
+    .test('no end', [wrong('a = "x', '"'), wrong('a = [1', '')], ['line 1, column 5: this quote has no end', 'line 1, column 5: this [ has no end'])
+    .test('no such day', wrong('a = 2026-02-29'), "line 1, column 5: there's no such date or time. They look like 2026-12-31T09:30:00+09:00")
+    .test('path in double quotes', wrong('a = "C:\\new\\docs"').startsWith("line 1, column 12: there's no such character after a \\"), True)
+    .test('too big', wrong('a = 9223372036854775808'), 'line 1, column 5: this number is too big for an Integer')
+    .test('nan', wrong('a = nan'), "line 1, column 5: Madi has no nan, which isn't a number")
+    .test('other letters', wrong('é = 1'), 'line 1, column 1: a name with other characters than a to z, 0 to 9, _ and - needs quotes')
+    .test('too deep', wrong('a = ' ++ 1.to(300).map { i | '[' } .join), 'line 1, column 205: there are too many lists and tables inside of each other')
+    .test('too deep in names', wrong(1.to(300).map { i | 'a.' } .join ++ 'a = 1').endsWith('there are too many lists and tables inside of each other'), True)
+
+    # With a type
+    Server := type { host : String = 'localhost', port : Integer.from(1, 65535), read_only? : Boolean = False }
+    Settings := type { name : String, start_day : Date?, limit : Decimal?, server : Server, others : list_of(Server) = [] }
+    text := ['name = "shop"', 'start-day = 2026-12-31', 'limit = 4.5', '[server]', 'port = 80', 'read-only = true', '[[others]]', 'port = 81'].join("\n")
+    settings := TOML.read(text, Settings)
+    .test('record', settings, Settings { name = 'shop', start_day = Date.new(2026, 12, 31), limit = 4.5.decimal, server = Server { port = 80, read_only? = True }, others = [Server { port = 81 }] })
+    typed := { lines... | attempt { TOML.read(lines.join("\n"), Server) } }
+    .test('wrong value', typed('port = "80"'), "port in the TOML must be an Integer from 1 to 65535, not '80'")
+    .test('misspelled', typed('prt = 80'), "prt in the TOML isn't a field of the type Server, which has host, port, read_only?")
+    .test('missing', typed('host = "a"'), 'Server needs port')
+    .test('place', attempt { TOML.read("name = \"a\"\n[server]\nport = 1\n[[others]]\nport = 0", Settings) } .startsWith('others(0).port in the TOML must be'), True)
+    field := { | rescue { e | e.field }; TOML.read("name = \"a\"\n[server]\nx = 1", Settings) }
+    .test('field', field(), 'server.x')
+    left := []
+    .test('others are fine', TOML.read("port = 1\nmore = \{ x = 1 }\nz = 1", Server) { name | left.push!(name) } .port, 1)
+    .test('names of others', left, ['more', 'z'])
+    .test('time without a place', attempt { TOML.read('at = 2026-12-31T09:30', type { at : Time }) } .has?("doesn't say where"), True)
+    .test('text is no date', attempt { TOML.read('host = 2026-12-31', Server) }, 'host in the TOML must be a String, not a Date')
+    .test('not a type', attempt { TOML.read('', 5) }, 'TOML.read needs a type, not 5')
+
+    # Writing
+    .test('write', TOML.write(settings), [
+        'name = "shop"', 'start_day = 2026-12-31', 'limit = "4.5"', '', '[server]', 'host = "localhost"', 'port = 80', 'read_only = true', ''
+        '[[others]]', 'host = "localhost"', 'port = 81', 'read_only = false', ''
+    ].join("\n"))
+    .test('there and back', TOML.read(TOML.write(settings), Settings), settings)
+    odd := Map.new([
+        ['a b', 1.5], ['', "x\n\"" ++ String.from_bytes([127])], ['when', Time.read('2026-12-31T09:30:00+09:00')], ['big', 1e300], ['no', -Float.infinity]
+        ['mixed', [1, Map.new([['x', []]]), Map.new]], ['deep', Map.new([['er', Map.new([['é', Map.new]])]])], ['nothing', Nil]
+    ])
+    .test('odd values', TOML.write(odd), [
+        '"a b" = 1.5', '"" = "x\\n\\"\\u007f"', 'when = 2026-12-31T09:30:00+09:00', 'big = 1e300', 'no = -inf'
+        'mixed = [1, \{ x = [] }, {}]', '', '[deep.er."é"]', ''
+    ].join("\n"))
+    odd.remove!('nothing')
+    .test('odd ones back', TOML.read(TOML.write(odd)), odd)
+    .test('not a table', attempt { TOML.write([1]) }, 'TOML is always a table, so TOML.write needs a record or a map, not a List')
+    .test('Nil in a list', attempt { TOML.write(Map.new([['a', [1, Nil]]])) }, 'Cannot write Nil as TOML, at a.1')
+    .test('a function', attempt { TOML.write(Map.new([['a b', { x | x }]])) }, 'Cannot write a function as TOML, at "a b"')
+    .test('a number as a name', attempt { TOML.write(Map.new([[1, 2]])) }, 'Cannot write a map with 1 as a name as TOML')
+    .finish
+}

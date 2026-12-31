@@ -448,7 +448,7 @@ type_of_dot := { c, place |
     if(kind == 'the') {
         if(name == 'new' && on.of.same_object?(Language)) { return(Known.new('language', read_table(c, place))) }
         if(name == 'from' && (on.of.same_object?(Integer) || on.of.same_object?(Number))) { return(type_of_range(on.of, args)) }
-        reads? := ['read', 'load', 'parse'].has?(name) && ['JSON', 'Arguments'].any? { n | live_value(n).at(0).same_object?(on.of) }
+        reads? := ['read', 'load', 'parse'].has?(name) && ['JSON', 'TOML', 'Arguments'].any? { n | live_value(n).at(0).same_object?(on.of) }
         if(reads? && (count_of(args) ||| 0) > 1 && !program.slots.has?(name)) {
             type := type_of(args.at(1), place)
             return(type.nil? || type.kind != 'type' ? Nil ! { Known.new('record', type.of) })

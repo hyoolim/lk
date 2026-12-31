@@ -27,6 +27,7 @@
 #include "socket.h"
 #include "str.h"
 #include "task.h"
+#include "toml.h"
 #include "vec.h"
 #include <errno.h>
 #include <stdarg.h>
@@ -371,6 +372,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_dl_lib_init(self);
     madi_record_lib_init(self);
     madi_csv_lib_init(self);
+    madi_toml_lib_init(self);
     madi_encode_lib_init(self);
     madi_server_lib_init(self);
     madi_json_lib_init(self);

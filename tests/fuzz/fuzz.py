@@ -27,6 +27,7 @@ RECEIVERS = {
     "ch": ["0ca", "0c😀"],
     "charset": ["'a-z'.toCharacterSet", "CharacterSet.new"],
     "csv": ["CSV"],
+    "toml": ["TOML"],
     "hash": ["Hash"],
     "hex": ["Hex"],
     "base64": ["Base64"],

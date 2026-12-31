@@ -37,6 +37,7 @@
 #include "socket.h"
 #include "state.h"
 #include "str.h"
+#include "toml.h"
 #include "types.h"
 #include "vec.h"
 #include "view.h"

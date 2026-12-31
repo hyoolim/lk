@@ -6,9 +6,9 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Address](#address)
+**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Address](#address)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Log](#log) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -687,6 +687,43 @@ teas.map { t | t.name }             # => ['chai', 'mint']
 - Empty lines are left out. A row can have fewer cells than there are names, and the rest is empty then. More is an error, unless those are empty.
 - `Nil` and `''` both become an empty cell, so a `String?` that was `''` comes back as `Nil`.
 - A spreadsheet runs a cell that starts with `=`, `+`, `-` or `@` as a formula. If the text comes from strangers, look for those before you write it.
+
+## TOML
+
+For settings that people write, see [toml.io](https://toml.io). With a [type](types.md#records), `TOML.read` checks everything and makes a record, as [JSON](#json) does:
+
+```madi
+Server := type { port : Integer.from(1, 65535) = 8080, read_only? : Boolean = False }
+Settings := type { name : String, opened : Date?, server : Server = Server { } }
+
+text := [
+    'name = "Tea shop"      # What it says at the top'
+    'opened = 2026-12-31'
+    ''
+    '[server]'
+    'read-only = true'
+].join("\n")
+settings := TOML.read(text, Settings)
+settings.name                       # => 'Tea shop'
+settings.server.read_only?          # => True
+settings.server.port                # => 8080
+
+TOML.read("[server]\nprt = 80", Settings)      # Error: server.prt in the TOML isn't a field of the type Server, which has port, read_only?
+TOML.read('name = Tea', Settings)               # Error: Cannot read TOML at line 1, column 8: expected a value. Text needs quotes around it
+```
+
+| Method | What it does |
+| --- | --- |
+| `TOML.read(text, type)` | A record. A name that the type doesn't have is an error, so that a misspelled setting is found |
+| `TOML.read(text, type) { name \| ... }` | Leaves such names out, and gives where they are to the block |
+| `TOML.read(text)` | A [Map](#map) with all of it |
+| `TOML.write(value)` | The text for a record or a map |
+
+- `read-only` and `read_only` are both for the field `read_only?`, since many programs write names in the first way.
+- A date is a [`Date`](#date), and one with a time and an offset such as `Z` a [`Time`](#time). Without an offset it's nowhere in particular, so it stays text, such as `'2026-12-31T09:30'`. So does a time without a date.
+- `inf` is a `Float`, but Madi has nothing for `nan`, so that's an error.
+- Writing leaves out what's `Nil`, since TOML has no word for that. It doesn't keep comments, so don't write to a file that people write in too.
+- This is TOML 1.1. `make standard` compares it with the tests of the TOML project.
 
 ## Date
 

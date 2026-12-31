@@ -37,7 +37,10 @@ build() {
 run_test() {
     build test-without-building -parallel-testing-enabled NO -resultBundlePath "$out/$1.xcresult" "-only-testing:${name}Tests/${name}Tests/$1" || failed=1
     xcrun xcresulttool export attachments --path "$out/$1.xcresult" --output-path "$out/$1"
-    [ -z "$failed" ] || exit 1
+    [ -z "$failed" ] || {
+        xcrun xcresulttool get test-results summary --path "$out/$1.xcresult" | grep -A20 '"testFailures"' >&2
+        exit 1
+    }
 }
 saved() { echo "$(xcrun simctl get_app_container "$phone" "$app" data)/Library/Application Support/saved.gibo"; }
 

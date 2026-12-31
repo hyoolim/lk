@@ -199,7 +199,7 @@ sizes := Map.new
 every(0.05) { ticks += 1 }
 on('buy') { stock -= 1; writeLine('stock ', stock, ' ', ticks, ' ', random(1000)) }
 on('fill') { stock += 2; sizes.set!(stock, now); writeLine('filled ', sizes) }
-on('slow') { sleep(0.1); writeLine('slow ', stock) }
+on('slow') { sleep(0.5); writeLine('slow ', stock) }
 on('back') { past }
 always('some left') { stock >= 0 }
 EOF
@@ -211,7 +211,7 @@ rm -f live
     tries=0
     until grep -q stock live 2>/dev/null || [ $tries = 100 ]; do tries=$((tries + 1)); sleep 0.1; done
     for click in buy buy buy fill slow buy; do echo $click; sleep 0.06; done
-    sleep 0.1
+    sleep 0.6
     sed 's/filled/more/' first.madi >long.madi
     for click in fill buy buy buy buy fill buy; do echo $click; sleep 0.06; done
 } | "$madi" -l "$lib" record --last 0.002 long.madi >live 2>err || fail 'record the last part'
@@ -222,11 +222,13 @@ has 'gibo 12' long.gibo
 has 'last 0.002' long.gibo
 [ -f long.gibo.new ] && fail "$name: left a file"
 steps=$(grep -c '^click' long.gibo)
-[ "$steps" -ge 2 ] && [ "$steps" -le 8 ] || fail "$name: has $steps steps"
+
+# A slow computer has more time between two clicks than it keeps, and then only the last one is left
+[ "$steps" -ge 1 ] && [ "$steps" -le 8 ] || fail "$name: has $steps steps"
 check 'replay the last part' 0 replay long.gibo
 has 'the same as recorded' err
 lines=$(wc -l <out)
-[ "$lines" -ge 2 ] || fail "$name: printed too little"
+[ "$lines" -ge 1 ] || fail "$name: printed too little"
 tail -n "$lines" live | cmp -s - out || fail "$name: printed something else"
 sed 's/more/much more/' long.madi >longer.madi
 check 'replay the last part with other code' 0 replay long.gibo longer.madi

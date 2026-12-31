@@ -11,32 +11,19 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "io.github.hyoolim.madi"
+        applicationId = "io.github.hyoolim.madi.meals"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "PROGRAM", "\"meals.madi\"")
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-    }
-
-    // Two apps from the same code. Each has a program of its own
-    flavorDimensions += "app"
-    productFlavors {
-        for (name in listOf("groceries", "habits")) {
-            create(name) {
-                dimension = "app"
-                applicationIdSuffix = ".$name"
-                resValue("string", "app_name", name.replaceFirstChar { it.uppercase() })
-                buildConfigField("String", "PROGRAM", "\"$name.madi\"")
-            }
-        }
     }
 
     buildFeatures {
         compose = true
         buildConfig = true
-        resValues = true
     }
 
     compileOptions {
@@ -67,7 +54,7 @@ val packMadi = tasks.register<PackMadi>("packMadi") {
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
 
-    from(root) { include("stdlib/**/*.madi", "playground/*.madi", "playground/languages/*.madi", "ui/*.madi", "ui/languages/*.madi") }
+    from(root) { include("stdlib/**/*.madi", "playground/*.madi", "playground/languages/*.madi", "ui/*.madi", "ui/*.sites", "ui/languages/*.madi") }
 }
 
 androidComponents {

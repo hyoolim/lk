@@ -72,6 +72,33 @@ sed "s/raise('failed on purpose')/write('fixed')/" values.madi >fixed.madi
 check 'fixed error' 0 replay values.gibo fixed.madi
 has fixed out
 
+# What each variable was, for a program and for a step of a recording
+printf 'sum := 0\n[4, 5].each { n | sum += n }\nwriteLine(args.first, sum)\n' >sum.madi
+check 'show a program' 0 show sum.madi x
+[ "$(head -1 out)" = x9 ] || fail 'show a program: what it prints'
+has 'sum = 4 | 9' out
+printf 'x := 3\nraise("mine")\n' >mine.madi
+check 'show an error' 1 show mine.madi
+has 'x = 3' out
+has 'Error: mine (line 2)' out
+check 'show the steps' 0 show shop-linux.gibo
+has '3  click luck' out
+check 'show a step' 0 show shop-linux.gibo 2
+has 'cart = [5] → [5, 5]' out
+check 'show a step with other code' 0 show shop-linux.gibo 2 dear.madi
+has 'cart = [9] → [9, 9]' out
+check 'show a step that is not there' 1 show shop-linux.gibo 9
+has 'There are 3 steps, so there is no step 9' err
+printf "n := 0\nnever('two') { n > 1 }\non('up') { n += 1 }\n" >up.madi
+printf 'up\nup\n' | "$madi" -l "$lib" record up.madi >live 2>err || fail 'record a refused click'
+check 'show the refused click' 0 show up.gibo
+has '2  click up  # Refused: two' out
+check 'show inside the refused click' 0 show up.gibo 2
+has 'n = 1 → 2' out
+has 'Broken rule: two' out
+check 'show nothing' 1 show
+has 'Usage: madi show' err
+
 # The file changes while it's recorded. One that doesn't work isn't used
 cp shop.madi edit.madi
 { echo latte; sleep 1; sed 's/latte := 5/latte := 9/' shop.madi >edit.madi; echo latte; sleep 1; echo 'zork(' >edit.madi; echo latte; } |

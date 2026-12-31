@@ -610,6 +610,7 @@ madi_scope_t *madi_scope_new(madi_vm_t *vm) {
     self->world = parent->world;
     self->receiver = MADI_OBJ(self);
     self->has_words = false;
+    self->watched = 0;
     self->unbound = NULL;
     self->result = NULL;
     madi_scope_stay_in(self, parent);

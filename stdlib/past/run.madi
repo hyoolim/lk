@@ -77,7 +77,9 @@ Past.extend {
         number_from := VirtualMachine._retrieve('number from')
         last_id := number_from(0)
         source.depth += 1
-        end := { | number_from(last_id); source.depth -= 1 }
+        watching := VirtualMachine._retrieve('watching')
+        watched? := watching(False)
+        end := { | number_from(last_id); source.depth -= 1; watching(watched?) }
         rescue { e | end(); raise(e) }
         result := .run(source, plan, Nil)
         end()

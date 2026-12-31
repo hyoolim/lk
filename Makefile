@@ -16,7 +16,7 @@ test:
 model:
 	python3 tests/model/model.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),400)
 
-# Runs random programs with compact steps, without them, and changing halfway, which also runs in the tests
+# Runs random programs with compact steps, without them, changing halfway, and watched, which also runs in the tests
 steps:
 	python3 tests/steps/steps.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),400)
 

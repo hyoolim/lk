@@ -16,7 +16,7 @@
 #   read.madi     variables of the program, and what can't be known
 #   values.madi   copying, comparing and showing any value
 #   compare.madi  what's different between two of them
-needs(Mirror)
+needs(Mirror, WhatRan)
 Past := Object.with { }
 
 # What's different, and which part of the session it is
@@ -169,6 +169,9 @@ Past.extend {
 
         # Leaves out clicks, by name or by number
         result.without := { which | make(Past.leaving_out(source, plan, which)) }
+
+        # What the variables were on each line of a step, see what_ran.madi
+        result.inside := { number : Integer | WhatRan.in_step(source, plan, number) }
 
         # What a request gets that has no saved reply. The block gets the
         # request, and returns a Reply or Nil

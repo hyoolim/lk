@@ -35,6 +35,8 @@ The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format`
 6. **`task.c`** decides who goes on when a call that was started with [`~`](language.md#doing-more-than-one-thing-at-once) waits, or when one is done. A C function waits by setting `vm->wait_on`, as `sleep` does.
 7. **`gc.c`** frees what nothing refers to anymore. It marks everything that is still in use in one go, and the program waits until it's done.
 
+`watch.c` keeps what each variable was for `madi show`, which `stdlib/what_ran.madi` turns into text. While it's on, `run` in `vm.c` tells it where statements start and scopes end, and the code it looks at gets no compact steps.
+
 `stdlib/check/` has `madi check`. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
 
 Code that runs more than once is turned into compact steps, which are much faster. `steps.h` makes them and `exec.h` runs them. They only do what's common and simple, and leave everything else to `vm.c`. `if`, `while` and the others are functions in `init.madi`.

@@ -85,6 +85,17 @@ Broken rule: the shop owes money
 
 It can try values for a single function too. See [Trying at random](docs/try.md).
 
+### See every value
+
+`madi show` prints the code that ran with what each variable was, for a whole program or for one click of a recording:
+
+```console
+$ madi show shop.gibo 2
+4  on('coupon') { total -= 5; writeLine('Total: $', total) }  # total = 4 → -1
+```
+
+[What each variable was](docs/record-and-replay.md#what-each-variable-was) has more.
+
 ### Ask about the past
 
 A session is also a value that you can ask questions:

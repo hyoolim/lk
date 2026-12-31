@@ -111,10 +111,12 @@ Past.extend {
         # Objects are numbered from 0 in every run, and go on from there
         number_from := VirtualMachine._retrieve('number from')
         own_id := 0
+        watching := VirtualMachine._retrieve('watching')
         go := { last |
             last_id := number_from(own_id)
             source.depth += 1
-            end := { | own_id = number_from(last_id); source.depth -= 1 }
+            watched? := watching(False)
+            end := { | own_id = number_from(last_id); source.depth -= 1; watching(watched?) }
             rescue { e | end(); raise(e) }
             done.go(last)
             end()

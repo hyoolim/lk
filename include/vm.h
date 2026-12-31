@@ -4,6 +4,7 @@
 // generic lib for handling common types of data
 #include "made.h"
 #include "types.h"
+#include "watch.h"
 #include <setjmp.h>
 
 enum { MADI_VM_NAMES = 1024 };
@@ -43,8 +44,9 @@ struct madi_vm {
     size_t stack_limit;          // How much of it can be used
     struct madi_exec *exec;      // Code that runs as compact steps, see exec.h. NULL if other code is running
     struct madi_exec_home *exec_home;
-    uint64_t exec_limit;  // Same as the limit of the scope that runs, while exec isn't NULL
-    unsigned int shadows; // Which of the names in madi_vm_name_bit some scope has
+    uint64_t exec_limit;     // Same as the limit of the scope that runs, while exec isn't NULL
+    unsigned int shadows;    // Which of the names in madi_vm_name_bit some scope has
+    struct madi_watch watch; // What the program did, if anyone wants to know
     madi_instr_t *current_instr;
     madi_scope_t *current_scope;
     madi_scope_t *spare; // One that's done, with those inside of it, for the next call that needs a new one. Or NULL

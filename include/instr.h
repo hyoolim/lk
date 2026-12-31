@@ -82,7 +82,9 @@ struct madi_instr {
     uint8_t misses;  // Goes up when it looked simple but wasn't
     bool has_blocks; // Somewhere inside, known once simplicity is
 
-    int runs; // As the start of a statement
+    int runs;           // As the start of a statement
+    long watched_since; // Which time these are for, see watch.c
+    int times_watched, times_called;
     struct madi_unit *unit, *unit_real;
 
     // Only for the first one of a block, see madi_instr_read_is_simple_block

@@ -43,6 +43,15 @@ Madi is in early development and changes often. This is what's missing or surpri
 - `make stdlib`, which builds the MySQL module, only has settings for macOS.
 - `madi check` takes about 2 seconds for a file with a thousand lines.
 
+## What madi show leaves out
+
+- It keeps the first 10,000 statements and calls, and the first 200 times of the same one.
+- A value is cut after 160 characters, and a line has at most 20 variables.
+- It only looks at the file it's given, and not at modules or a folder.
+- A program that calls `VirtualMachine.exit` ends before anything is shown.
+- Recordings from the playground need `CSS` and other words that the command line doesn't have.
+- Slots of objects are only shown where the object itself is in a variable.
+
 ## Speed
 
 - There's no compiler. Code that runs more than once becomes compact steps that the interpreter goes through, and the rest is read directly.

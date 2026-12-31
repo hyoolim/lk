@@ -5,10 +5,15 @@ needs(CodeChange, Mirror, VirtualMachine)
 start_fresh := { session, text, with_changes |
     number_from := VirtualMachine._retrieve('number from')
     last_id := number_from(0)
-    rescue { e | number_from(last_id); raise(e) }
+
+    # Nobody wants to know what happens in this one
+    watching := VirtualMachine._retrieve('watching')
+    watched? := watching(False)
+    rescue { e | number_from(last_id); watching(watched?); raise(e) }
     unsent := session.web.nil? ? Nil ! { Replay.unsent_web(session.web.access) }
     result := Replay.start(session.seed, session.start_time, text, { t | Nil }, session@language, unsent, with_changes, session.loose)
     number_from(last_id)
+    watching(watched?)
     result
 }
 

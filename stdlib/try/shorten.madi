@@ -88,8 +88,9 @@ Try.extend {
         }
         write! := { step, refused, asked, text, error |
             title := Replay.title(step.kind, step.name, step.time)
+            said := (error.nil? && session.history.size > 0 ? { session.history.last } ! { session.doing }).answers
             block := ['reply', 'code', 'visit'].has?(step.kind) ? { Replay.indent(step.block) } ! ''
-            lines.push!(title ++ block ++ (refused.nil? ? '' ! { 'refused ' ++ refused ++ Newline }) ++ asked ++ Replay.output(text, error))
+            lines.push!(title ++ block ++ Replay.show_answers(said) ++ (refused.nil? ? '' ! { 'refused ' ++ refused ++ Newline }) ++ asked ++ Replay.output(text, error))
             if(step.kind != 'start') {
                 words.push!([step, step.time - last_time, refused])
                 left.push!(step)
@@ -103,7 +104,7 @@ Try.extend {
         until := Nil
         go_on? := { step |
             clear()
-            error := Try.attempt(Try.ShortenLimit) { session.wait(step.time) }
+            error := Try.attempt(Try.ShortenLimit) { session.know(step); session.wait(step.time) }
             before := seen
             if(wrong?(error)) {
                 if(done?) {
@@ -207,6 +208,7 @@ Try.extend {
         again.refused = step.refused
         step.lines.each { l | again.lines.push!(l) }
         step.asks.each { a | again.asks.push!(a) }
+        step.answers.each { a | again.answers.push!(a) }
         again
     }
 

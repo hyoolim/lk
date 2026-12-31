@@ -193,7 +193,7 @@ Try.extend {
                 if(f.maximum_argument_size == 1) { look(Try.click_name(n, f), n) { c | Try.click_text(c, Try.click_type(f), known) } }
             }
         }
-        session.routes.each { n | look('visit ' ++ n, n) { c | Try.visit(c, n, session.doers.at(n).at(1), known) } }
+        session.routes.each { n | look('visit ' ++ n, n) { c | Try.visit(c, n, session.doers.at(n).at(1), known, Map.new) } }
         session.actions.each { n | look('do ' ++ n, n) { c | Try.fields(c, session.doers.at(n).at(1), known) } }
         result
     }

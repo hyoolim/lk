@@ -1,6 +1,6 @@
 # What a program does when someone visits its pages: which on is for a request,
 # what's in it, and what goes back. See serve.madi for the server itself
-needs(CSS, HTML, Markdown, Mirror, VirtualMachine, Web)
+needs(CSS, HTML, Markdown, Mirror, Password, VirtualMachine, Web)
 VisitMethod := one_of('GET', 'POST', 'PUT', 'PATCH', 'DELETE')
 form_types := ['application/x-www-form-urlencoded', 'multipart/form-data']
 name_letters := 'A-Za-z0-9_?'.toCharacterSet
@@ -11,6 +11,7 @@ Replay.extend {
     .html_library := { | HTML }
     .css_library := { | CSS }
     .markdown_library := { | Markdown }
+    .password_type := { | Password.Sent }
 
     # CSS adds units to numbers, which a program doesn't see once it's there
     .load_for := { code |
@@ -49,7 +50,11 @@ Replay.extend {
         .body := ''
         .visitor := Nil
         ._parts := Nil
-        .init! := { visit, key |
+
+        # Gives the Password that was sent under a name, see passwords.madi
+        ._password := Nil
+        .init! := { visit, key, password |
+            ._password := @password
             .method := visit.method
             .address := visit.address
             .path := visit.path
@@ -177,7 +182,10 @@ Replay.extend {
         kind._fields.each { name |
             found := visit.all(name)
             wanted := kind._field_type(name)
-            if(found.size > 0 || (parts.form? && kind._default(name).size == 0)) {
+            if(.field_core(wanted).same_object?(Password.Sent)) {
+                text := found.at(0) ||| (parts.json.nil? ? Nil ! { parts.json.at(0).is?(Map) ? { parts.json.at(0).at(name) } ! Nil })
+                if(!(text.nil? || text == '')) { values.set!(name, visit._password(name)) }
+            } else if(found.size > 0 || (parts.form? && kind._default(name).size == 0)) {
                 value := [.read_field(kind, name, wanted, found)]
                 if(value.at(0) != Missing) { values.set!(name, value.at(0)) }
             } else if(!parts.json.nil?) {
@@ -310,6 +318,7 @@ visit_words_for := { session |
         Delete := { path : String | Replay.route('DELETE', path) }
         Reply := Web.Reply
         Upload := Replay.Upload
+        Password := Replay.password_type
 
         # Where the visitor goes next. An address from a visitor can't lead to
         # another site, since fooling people is all that would be good for
@@ -340,6 +349,8 @@ serve_visit := { session, number, visit |
     send := { reply |
         if(session.visiting.has?(number.toString)) {
             session.visiting.remove!(number.toString)
+            session.passwords.remove!(number.toString)
+            session.answers.remove!(number.toString)
             respond := session.respond.at(0)
             respond(number, reply)
         }
@@ -353,7 +364,8 @@ serve_visit := { session, number, visit |
         send(Replay.plain_reply(500, 'Something went wrong here'))
     }
     does := session.doers.at(key)
-    asked := read_or_say { | Replay.Asked.new(visit, key) }
+    password := { name | Replay.sent_password(session, number, name) }
+    asked := read_or_say { | Replay.Asked.new(visit, key, @password) }
     if(asked.is?(Web.Reply)) { return(send(asked)) }
     given := does.at(1).nil? ? { [asked] } ! { [read_or_say { | asked.as(does.at(1)) }] }
     if(given.at(0).is?(Web.Reply)) { return(send(given.at(0))) }

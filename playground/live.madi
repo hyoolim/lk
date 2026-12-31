@@ -149,6 +149,7 @@ Live := { folder, saved |
     # A step that's nothing anymore stays in the recording, where it still
     # counts for the random numbers
     translate := { world, s, from |
+        world.know(s)
         world.wait(s.time)
         now_is := world.carry(s, from)
         skipped? := now_is.nil?

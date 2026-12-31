@@ -173,7 +173,7 @@ Past.extend {
             if(i < all.size) {
                 s := all.at(i)
                 extra := plan.added.size == 0 ? Nil ! { plan.added.find { a | a.at(0) == i } }
-                do_part(i, 'timers') { | session.wait(s.time); edit(i) }
+                do_part(i, 'timers') { | session.know(s); session.wait(s.time); edit(i) }
                 do_part(i, 'step') { |
                     skipped? := plan.skipped.has?(i)
                     now_is := [s]

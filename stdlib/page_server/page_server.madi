@@ -104,6 +104,8 @@ PageServer.extend {
             }
             if(from_elsewhere?(method, @header)) { plain(number, 403, 'This came from another site'); return(Nil) }
             code := session.code.lc
+            sent.clear!
+            keeps? = session.code.has?('Password')
             body := [read_body(r.at(4), headers, @header)]
             if(body.at(0).nil?) { plain(number, 400, 'Cannot read what was sent'); return(Nil) }
             query := target.has?('?') ? { hide_in_form(target.after('?')) } ! Nil
@@ -116,7 +118,7 @@ PageServer.extend {
                 headers = headers.keep { h | h.at(0) == 'content-type' || (!Web.Private.has?(h.at(0)) && ["'", '"'].any? { q | code.has?(q ++ h.at(0) ++ q) }) }
                 body = body.at(0)
                 visitor = who.at(0)
-            }]
+            }, Map.new(sent.pairs)]
         }
 
         # Sends a file from the folder. Gives False if there's none
@@ -168,23 +170,36 @@ PageServer.extend {
         close := { | engine.close }
         terminal? := { | engine.terminal? }
 
-        # Passwords would be in the recording, so the program doesn't get them
-        private? := { name | Web.PrivateFields.has?(name.lc) || name.lc.has?('password') }
-        hide_in_form := { text |
-            parts := text % '&'
-            if(!parts.any? { p | private?((p % '=').first) }) { return(text) }
+        private? := { name | Replay.password_field?(name) }
+
+        # The passwords in the request that's being read. Those stay out of the
+        # recording, and a program with the type Password can ask about them
+        sent := Map.new
+        keeps? := False
+        hide := { name, text |
+            if(text == '') { return('') }
+            if(!sent.has?(name)) { sent.set!(name, text.toString) }
             tell()
-            parts.map { p | name := (p % '=').first; private?(name) ? { name ++ '=' ++ Address.encode(Left_out) } ! p } .join('&')
+            Left_out
+        }
+
+        # A name can be written as in pass%77ord too
+        hide_in_form := { text |
+            pair_of := { p | rescue { e | [(p % '=').first, p.after('=')] }; Address.read_query(p).at(0) ||| ['', ''] }
+            parts := text % '&'
+            pairs := parts.map { p | pair_of(p) }
+            if(!pairs.any? { [name, value] | private?(name) && value != '' }) { return(text) }
+            parts.zip(pairs).map { [p, pair] | name := pair.at(0); value := pair.at(1); private?(name) ? { Address.encode(name) ++ '=' ++ Address.encode(hide(name, value)) } ! p } .join('&')
         }
         hide_in := { value |
             if(value.is?(List)) { return(value.map { v | hide_in(v) }) }
             if(!value.is?(Map)) { return(value) }
             result := Map.new
-            value.keys.each { k | result.set!(k, private?(k) ? { tell(); Left_out } ! { hide_in(value.at(k)) }) }
+            value.keys.each { k | result.set!(k, private?(k) ? { hide(k, value.at(k)) } ! { hide_in(value.at(k)) }) }
             result
         }
         tell := { |
-            if(!told?) {
+            if(!told? && !keeps?) {
                 told? = True
                 say('Left out a password or token that a visitor sent, since a recording would have it')
             }
@@ -204,7 +219,7 @@ PageServer.extend {
             }
             if(kind != 'multipart/form-data') { return(body) }
             pairs := read_parts(body, parameter(given, 'boundary'))
-            JSON.write(pairs.map { [name, value] | [name, private?(name) ? { tell(); Left_out } ! value] })
+            JSON.write(pairs.map { [name, value] | [name, private?(name) ? { hide(name, value) } ! value] })
         }
         SCOPE
     }

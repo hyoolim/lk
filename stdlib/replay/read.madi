@@ -110,6 +110,11 @@ Replay.extend {
             last_step().asks.push!(asked)
             block = asked.lines
         }
+        read += { kind : 'password', rest |
+            answer := Replay.read_answer(rest)
+            if(answer.at(0).toInteger.nil?) { damaged() }
+            last_step().answers.push!(answer)
+        }
         read += { kind : 'refused', rest | s := last_step(); s.refused = rest }
         read += { kind : 'end', rest | last_step(); add(kind, rest) }
         read += { kind : '>', rest | last_step().print(rest ++ Newline) }
@@ -208,6 +213,9 @@ Replay.extend {
         asks := []
         sents := []
         lines := []
+
+        # What the program asked about passwords, see passwords.madi
+        answers := []
 
         # The code that it was recorded with, if that isn't the last one
         # before it in the recording

@@ -95,6 +95,11 @@ Replay.extend {
         # Who visits right now, as the method by the number of the request. respond
         # gets the number and the reply
         visiting := Map.new
+
+        # What asks the passwords that they sent, and what those answered, see
+        # passwords.madi
+        passwords := Map.new
+        answers := Map.new
         respond := [{ number, reply | Nil }]
         rules_of := Map.new
         timers := []
@@ -269,6 +274,7 @@ Replay.extend {
         routes := { | doers.keys.keep { k | Replay.route?(k) } }
         add_route := { key, action, kind |
             changed := changes.nil? ? Nil ! { changes.actions.at(key) }
+            if(code.has?('Password') && !kind.nil?) { Replay.check_password_fields(kind) }
             doers.set!(key, [changed.nil? ? @action ! { Replay.move_into(program, changed.at(0)) }, kind])
         }
         has? := { name | !handlers.at(name).nil? }
@@ -410,11 +416,13 @@ Replay.extend {
         skip := { s | skip(s, True) }
 
         skip += { s, counts |
+            know(s)
             wait(s.time)
             begin(s.kind, s.name, s.time)
             doing.skipped? = True
             doing.refused = s.refused
             s.lines.each { l | doing.lines.push!(l) }
+            s.answers.each { a | doing.answers.push!(a) }
             if(counts && (['click', 'do', 'run', 'visit'].has?(s.kind))) { clicks += 1 }
             done()
         }
@@ -517,8 +525,18 @@ Replay.extend {
         # Does the same as change, but isn't a step, see change.madi
         rework := { text, with_changes | change_code(session, text, with_changes) }
 
+        # What passwords answered in a step of a recording. Timers before it can
+        # ask already, so whoever calls wait by itself has to call this first
+        know := { s |
+            s.answers.each { [number, question, answer] |
+                if(!answers.has?(number)) { answers.set!(number, Map.new) }
+                answers.at(number).set!(question, answer)
+            }
+        }
+
         # Does what a step of a recording says, except for the start
         step := { s |
+            know(s)
             if(s.kind == 'click') { click(s.name, s.time) }
             if(s.kind == 'do') { act(s.name, s.time) }
             if(s.kind == 'visit') { visit(Replay.word(s.name).toInteger, Replay.read_visit_step(s), s.time) }

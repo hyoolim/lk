@@ -550,7 +550,8 @@ on(Get('/orders/{number}'), Wanted) { w | json(orders.at(w.number - 1)) }
 - `r.at(name)` is a text from the path, the query or the form. `r.visitor` is the same text for the same browser.
 - In an element, set attributes with `=` and add text with `text('...')`. A page puts texts in safely.
 - Variables are gone when the server stops. Keep what matters in a [database](#a-database).
-- There are no passwords or cookies of your own yet. `madi guide websites` has the rest, such as uploads and files.
+- **Logins:** a field `password : Password` in the type has `login.password.hash` to keep, and `login.password.matches?(hash)`, which is `False` for `Nil`. Remember who it is with `logged_in.set!(r.visitor, login.name)`. The text of a password can't be read, and is `{left out}` everywhere else.
+- `madi guide websites` has the rest, such as uploads and files. There are no cookies of your own.
 
 ### A database
 

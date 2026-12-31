@@ -26,6 +26,7 @@
 #include "num.h"
 #include "obj.h"
 #include "pack.h"
+#include "password.h"
 #include "parser.h"
 #include "pipe.h"
 #include "rand.h"

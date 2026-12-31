@@ -1,5 +1,5 @@
 # One session, with steps that are made from choices
-needs(Mirror, Past, Replay, Scope, Web)
+needs(Mirror, Password, Past, Replay, Scope, Web)
 Try.extend {
     # One session. If what isn't Nil it stops as soon as that breaks. A step
     # that ends with another error is taken back, to see what comes after
@@ -65,7 +65,7 @@ Try.extend {
             quiet? = False
         }
         write := { line, refused, error |
-            lines.push!(line ++ (refused.nil? ? '' ! { 'refused ' ++ refused ++ Newline }) ++ (refused.nil? ? { run.asks.join } ! '') ++ Replay.output(printed.join, error))
+            lines.push!(line ++ Replay.show_answers(said) ++ (refused.nil? ? '' ! { 'refused ' ++ refused ++ Newline }) ++ (refused.nil? ? { run.asks.join } ! '') ++ Replay.output(printed.join, error))
         }
 
         # If the timers before the last step already did it, the step isn't
@@ -115,6 +115,9 @@ Try.extend {
             session.modules.each { key, module | look(key ++ '.', module) }
         }
 
+        # What the program asked about passwords in the last step
+        said := []
+
         # Returns whether the step is there afterwards
         step! := {
             line
@@ -129,6 +132,7 @@ Try.extend {
             count += 1
             before := session.history.size
             error := Try.attempt(limit, block)
+            said = (error.nil? && session.history.size > 0 ? { session.history.last } ! { session.doing }).answers.map { a | a }
             if(error == Try.Slow) {
                 if(slow.size == 0) { slow.push!(words_for_it) }
                 errors += 1
@@ -167,6 +171,7 @@ Try.extend {
                     s := Replay.step(kind, title, at)
                     if(kind == 'visit') { (Replay.visit_block(visiting) % Newline).each { l | s.lines.push!(l) } }
                     s.refused = refused.join(', ')
+                    s.answers = said
                     take_back()
                     printed.clear!
                     run.asks.clear!
@@ -262,10 +267,14 @@ Try.extend {
                 }
             } else if(kind == 'visit') {
                 key := option.at(1)
-                visiting = Try.visit(c, key, session.doers.at(key).at(1), known)
+                passwords := Map.new
+                visiting = Try.visit(c, key, session.doers.at(key).at(1), known, passwords)
                 visits += 1
                 title := Replay.visit_title(visits, visiting)
-                if(step!(Replay.visit_text(visits, visiting, at), when(at) ++ Replay.visit_words(visiting), at, kind, title) { | session.visit(visits, visiting, at) }) {
+                if(step!(Replay.visit_text(visits, visiting, at), when(at) ++ Replay.visit_words(visiting), at, kind, title) {
+                    session.passwords.set!(visits.toString, Replay.quick_askers(passwords, visits))
+                    session.visit(visits, visiting, at)
+                }) {
                     done.push!(key)
                     if(what.nil?) { look_around(key) }
                     time = at
@@ -333,10 +342,17 @@ Try.extend {
     .broken_key := { rule | rule.startsWith('Error: ') ? { ['error', .place_of(rule)] } ! { ['rule', rule] } }
 
     # A request that fits. With a type most of it is JSON, since that has every
-    # kind of value. Without one it's a form with the names that are in the code
-    .visit := { c, key, kind, known |
+    # kind of value. Without one it's a form with the names that are in the code.
+    # Passwords go into a map, since recordings never have them
+    .visit := { c, key, kind, known, passwords |
         method := key.before(' ')
         fields := kind.nil? ? Map.new ! { Try.fields(c, kind, known) }
+        fields.keys.each { name |
+            if(fields.at(name).is?(Try.MadeUpPassword)) {
+                passwords.set!(name, fields.at(name).text)
+                fields.set!(name, '\{left out}')
+            }
+        }
         path := (key.after(' ') % '/').map { part |
             if(part.startsWith('{')) {
                 name := part.slice(1, part.size - 2)
@@ -403,12 +419,31 @@ Try.extend {
             type._fields.each { name |
                 left_out? := type._default?(name) ? { c.choose(3) == 0 } ! False
                 known.field = name
-                if(!left_out?) { values.set!(name, Try.value(c, type._field_type(name), known)) }
+                if(!left_out?) {
+                    password? := Replay.password_field?(name) && Replay.field_core(type._field_type(name)).same_object?(Replay.password_type)
+                    values.set!(name, password? ? { Try.MadeUpPassword { text = Try.Passwords.at(c.choose(Try.Passwords.size)) } } ! { Try.value(c, type._field_type(name), known) })
+                }
             }
             known.field = Nil
-            JSON.read(JSON.write(values), type)
+            .check_fields(type, values)
             values
         }
+    }
+
+    # A few, so that the right one is sent now and then
+    .Passwords := ['green tea', 'black tea', 'tea', 'as much tea as anyone can drink']
+    .MadeUpPassword := type { text : String }
+
+    # Raises an error if a condition of the type isn't met
+    .check_fields := { type, values |
+        passwords := values.pairs.keep { [name, v] | v.is?(Try.MadeUpPassword) }
+        if(passwords.size == 0) { return(JSON.read(JSON.write(values), type)) }
+        askers := Replay.quick_askers(Map.new(passwords.map { [name, v] | [name, v.text] }), 0)
+        filled := Map.new
+        values.each { name, v |
+            filled.set!(name, askers.has?(name) ? { Password._sent(askers.at(name)) } ! { JSON.read(JSON.write(v), type._field_type(name)) })
+        }
+        type._fill(filled)
     }
 
     # What a server could say. If the request says what it expects it's JSON

@@ -139,6 +139,7 @@ Replay.extend {
                     session = Replay.begin(recording, step.time, code, @print, @language, web, Nil, database)
                     session.respond.set!(0, @respond)
                 } else {
+                    session.know(step)
                     session.wait(step.time)
                 }
                 step = step.kind == 'start' ? step ! { session.carry(step, recorded) }

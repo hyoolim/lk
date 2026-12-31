@@ -20,6 +20,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 
 here = pathlib.Path(__file__).parent
 madi = [os.path.abspath(sys.argv[1]), "-l", os.path.abspath(sys.argv[2])]
@@ -405,6 +406,47 @@ def test_kept():
     same("found", "Broken rule: sold more than there is" in result.stdout, True)
 
 
+def test_passwords():
+    """Nobody can find a password in a recording, and a replay still does the same"""
+    shutil.copy(here / "logins.madi", folder)
+    typed = ["green t\u00e9a", "s3cret&more", "not the one", "short", "in a query", "strange name"]
+
+    for more in [], ["--last", "1"]:
+        shop = Shop("record", *more, program="logins.madi")
+        login = lambda path, name, password: shop.form(path, urllib.parse.urlencode({"name": name, "password": password}))[0]
+        same("too short", login("/sign-up", "ann", "short"), 422)
+        same("no password", login("/sign-up", "ann", ""), 422)
+        same("sign up", login("/sign-up", "ann", typed[0]), 303)
+        same("sign up twice", login("/sign-up", "ann", typed[1]), 409)
+        same("refused by a rule", login("/sign-up", "admin", typed[1]), 409)
+        same("logged in", shop.text("GET", "/")[1], "Hello ann")
+        shop.form("/log-out", "")
+        same("logged out", shop.text("GET", "/")[1], "Hello stranger")
+        same("wrong password", login("/log-in", "ann", typed[2]), 403)
+        same("nobody", login("/log-in", "bob", typed[0]), 403)
+        same("still a stranger", shop.text("GET", "/")[1], "Hello stranger")
+        as_json = {"Content-Type": "application/json"}
+        same("as JSON", shop.text("POST", "/log-in", json.dumps({"name": "ann", "password": typed[0]}), as_json)[0], 303)
+        same("logged in again", shop.text("GET", "/")[1], "Hello ann")
+        same("after waiting", shop.form("/later", "name=ann&password=green+t%C3%A9a"), (200, "yes"))
+        same("in a query", shop.text("GET", "/hidden?password=in+a+query")[1], "{left out}")
+        same("strange name", shop.form("/hidden", "pass%77ord=strange+name")[1], "{left out}")
+        shop.stop()
+        text = recording().read_text()
+
+        for word in typed:
+            for way in word, urllib.parse.quote(word), urllib.parse.quote_plus(word), json.dumps(word)[1:-1]:
+                same(f"{way} in the recording", way in text, False)
+
+        same("replay", "the same as recorded" in replay(recording().name)[1], True)
+
+    # Other code can't ask anything new about them
+    changed = (folder / "logins.madi").read_text().replace("at_least?(8)", "at_least?(9)")
+    (folder / "changed.madi").write_text(changed)
+    result = subprocess.run([*madi, "replay", recording().name, "changed.madi"], cwd=folder, capture_output=True, text=True)
+    same("changed code", "A recording has no passwords" in result.stdout + result.stderr, True)
+
+
 def test_try():
     (folder / "try.madi").write_text(
         """Order := type { count : Integer.from(1, 9) = 1, note : String? }
@@ -437,6 +479,7 @@ shutil.copytree(here / "files", folder / "files")
 (folder / "files" / "big").write_bytes(b"0123456789" * 500000 + b"end")
 test_recording(Shop("record", "--web", site, "--files", "files"))
 test_long(site)
+test_passwords()
 test_try()
 
 if list(pathlib.Path(madi[0]).parent.glob("libmadi-database.so")):

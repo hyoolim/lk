@@ -8,7 +8,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Gzip and Zip](#gzip-and-zip) · [Address](#address)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -921,7 +921,7 @@ Hash.signed?(body, 'another key', header.after('='))    # => False
 | `signed?(text, key, signature)` | Whether the signature is right. It can be hexadecimal or Base64. Check the body as it came, before `JSON.read` |
 | `same?(a, b)` | Whether two texts are the same. It takes as long for a nearly right one, so nobody can find out a token by trying. `==` doesn't |
 
-These are too fast for the passwords of people. Someone who gets a list of such hashes can try billions of passwords a second.
+These are too fast for the passwords of people. Someone who gets a list of such hashes can try billions of passwords a second. [`Password`](#password) is for those.
 
 ## Base64 and Hex
 
@@ -1321,6 +1321,30 @@ Token.uuid.size                     # => 36
 | `bytes(size)` | The bytes themselves |
 
 A [recording of a module](record-and-replay.md#one-module) has the tokens that it got, and anyone can read them there.
+
+## Password
+
+For what people log in with. Keep a hash of it, never the password. Trying one against a hash takes about 20 milliseconds and 19 MB, so nobody can try many:
+
+```madi
+hash := Password.new('green tea').hash
+hash.startsWith('$argon2id$')                   # => True
+Password.new('green tea').matches?(hash)        # => True
+Password.new('black tea').matches?(hash)        # => False
+Password.new('green tea').at_least?(8)          # => True
+Password.new('green tea').toString              # => '\{password}'
+```
+
+| Method | What it does |
+| --- | --- |
+| `Password.new(text)` | Nothing can read the text from it, so printing or saving it by mistake doesn't give it away |
+| `hash` | A text of 97 characters, and another one each time |
+| `matches?(hash)` | Whether it's the password with that hash. For `Nil` it's `False`, and takes as long. So give it `accounts.at(name)` as it is, and nobody can find out which names there are from how long it takes |
+| `at_least?(count)` | Whether it has that many characters |
+
+This is Argon2id with the numbers that OWASP recommends, in the form that other languages use too, so hashes can move between them.
+
+On a website it comes from a form, see [Logins](websites.md#logins).
 
 ## Log
 

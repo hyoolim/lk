@@ -8,6 +8,7 @@ A program can be a website. What it does for each address goes in an `on`, as fo
 - [Forms and types](#forms-and-types)
 - [Uploads](#uploads)
 - [Visitors](#visitors)
+- [Logins](#logins)
 - [Keeping data](#keeping-data)
 - [Files](#files)
 - [When something goes wrong](#when-something-goes-wrong)
@@ -163,6 +164,76 @@ A program that uses it sends a random cookie, which pages can't read. The progra
 
 Forms from other sites are refused with a 403, so that they can't do anything in the name of a visitor.
 
+## Logins
+
+A field with the type [`Password`](library.md#password) can only be asked for its `hash`, and whether it `matches?` one. The program never sees the text, and it's not in the recording. This is `members.madi`:
+
+```madi members.madi
+Login := type { name : String.where('not empty') { s | s.trim != '' }, password : Password }
+accounts := Map.new
+logged_in := Map.new
+
+login_page := { path, message, autocomplete |
+    page {
+        lang = 'en'
+        head { title(message) }
+        body {
+            h1(message)
+            form {
+                method = 'post'
+                action = path
+                label { text('Name '); input { name = 'name'; autocomplete = 'username' } }
+                label { text('Password '); input { type = 'password'; name = 'password'; autocomplete = autocomplete } }
+                button('Go')
+            }
+        }
+    }
+}
+
+on(Get('/')) { r | "Hello {logged_in.at(r.visitor) ||| 'stranger'}" }
+on(Get('/sign-up')) { login_page('/sign-up', 'Sign up', 'new-password') }
+on(Get('/log-in')) { login_page('/log-in', 'Log in', 'current-password') }
+
+on(Post('/sign-up'), Login) { login, r |
+    if(!login.password.at_least?(8)) {
+        login_page('/sign-up', 'The password needs at least 8 characters', 'new-password')
+    } else if(accounts.has?(login.name)) {
+        login_page('/sign-up', 'That name is taken', 'new-password')
+    } else {
+        accounts.set!(login.name, login.password.hash)
+        logged_in.set!(r.visitor, login.name)
+        redirect('/')
+    }
+}
+on(Post('/log-in'), Login) { login, r |
+    if(login.password.matches?(accounts.at(login.name))) {
+        logged_in.set!(r.visitor, login.name)
+        redirect('/')
+    } else {
+        login_page('/log-in', 'Wrong name or password', 'current-password')
+    }
+}
+on(Post('/log-out')) { r | logged_in.remove!(r.visitor); redirect('/') }
+
+always('whoever is logged in has an account') { logged_in.values.all? { name | accounts.has?(name) } }
+```
+
+```console
+$ madi check members.madi
+No mistakes found in 1 file
+$ madi try --seed 1 --count 100 members.madi 2>&1
+Nothing broke, with 100 tries and --seed 1
+```
+
+- Look at `logged_in` in every block that isn't for everyone.
+- Don't say whether the name or the password was wrong. `matches?` takes as long for a name that isn't there.
+- The name of the field needs `password` in it, as in `new_password`. That's how the server knows what to keep secret, before it knows the type.
+- To keep accounts, put the hash into a text column of a [database](#keeping-data).
+- Nothing stops someone from trying many passwords yet, apart from the time that each takes. The server in front can limit how often one computer may ask.
+- Use HTTPS for a real website, see [For others to see](#for-others-to-see). Without it, anyone on the way can read passwords.
+
+A recording has what the program asked about a password, and the answers. The hash is in it too, so keep it as safe as the accounts. Changed code can't ask anything else about an old password, and `madi replay` says so.
+
 ## Keeping data
 
 A shop shouldn't forget its orders when the server stops. With `--database shop.db`, a program has the word `database` for a file with tables, see [its methods](library.md#database) and [what a recording has of it](record-and-replay.md#a-database). This is `kept.madi`:
@@ -273,7 +344,7 @@ sent 2 303
 
 `madi replay teas.gibo` does all of it again without a server, and checks that every reply is the same. `madi replay teas.gibo teas.madi` does it with changed code. And a [past](record-and-replay.md#a-past-as-a-value) can say what the stock was after the third request, or would have been without it.
 
-- **It has what visitors sent**, so keep it as safe as the data itself, and tell them if they're people. Fields with names such as `password` or `token` are `{left out}`, also for the program. Cookies, addresses of computers and headers that the program doesn't name aren't in it.
+- **It has what visitors sent**, so keep it as safe as the data itself, and tell them if they're people. Fields with names such as `password` or `token` are `{left out}`, also for the program, which can ask a [`Password`](#logins) a few things. Cookies, addresses of computers and headers that the program doesn't name aren't in it.
 - `--last 60` keeps only the last hour or two, for a server that runs for long.
 - `madi run` saves nothing, and forgets old steps. So its memory doesn't grow with the number of requests.
 
@@ -285,7 +356,7 @@ For a real website, put a server such as [Caddy](https://caddyserver.com) or ngi
 
 ## What's missing
 
-- Logins with passwords. Madi can't keep passwords safely yet, so it doesn't let a program see them.
+- A limit on how often someone can try to log in.
 - Cookies of your own, and `Secret` fields in a form.
 - HTTPS without another server in front, WebSockets, and replies that come bit by bit.
 - `past.with { on(...) { ... } }` for an address.

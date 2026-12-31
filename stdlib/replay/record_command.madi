@@ -265,6 +265,11 @@ Replay.extend {
             holding? = can_refuse?
             last_request := requests
             error := Replay.attempt(block)
+            answers := Nil
+            if(!session.nil?) {
+                answers = (error.nil? && session.history.size > 0 ? { session.history.last } ! { session.doing }).answers.map { a | a }
+                save(Replay.show_answers(answers))
+            }
             rules := can_refuse? && (error.nil?) ? { session.just_broken } ! []
 
             # An error ends the program, so what the step changed is gone too
@@ -279,6 +284,7 @@ Replay.extend {
                 step.refused = rules.join(', ')
                 save(Replay.show_refused(step))
                 quietly { undo_step() }
+                step.answers = answers
 
                 # Timers before it still count
                 error = Replay.attempt { | session.skip(step); if(!database.nil?) { database.settle } }
@@ -397,10 +403,13 @@ Replay.extend {
                 if(!web.nil?) { if(carrier.count > 0) { seconds = seconds.min(0.01) } }
                 visits := server.wait(seconds, takes_input?, session)
                 if(visits.size > 0) { take_code() }
-                visits.each { [number, visit] |
+                visits.each { [number, visit, texts] |
                     time = Replay.time
                     step := Replay.step('visit', Replay.visit_title(number, visit), time)
-                    run(Replay.visit_text(number, visit, time), { | session.visit(number, visit, time) }, step)
+                    run(Replay.visit_text(number, visit, time), {
+                        if(texts.size > 0) { session.passwords.set!(number.toString, Replay.askers(texts)) }
+                        session.visit(number, visit, time)
+                    }, step)
                 }
                 if(server.stopped?) { return(Nil) }
                 if(server.input?) {

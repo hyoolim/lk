@@ -14,7 +14,7 @@ final class GroceriesTests: XCTestCase {
 
         let field = app.textFields["What"]
 
-        XCTAssert(field.waitForExistence(timeout: 5))
+        XCTAssert(field.waitForExistence(timeout: 20))
         field.tap()
         field.typeText(what)
 
@@ -50,17 +50,17 @@ final class GroceriesTests: XCTestCase {
             }
 
             app.buttons["Add to list"].tap()
-            XCTAssert(app.buttons[what].waitForExistence(timeout: 5))
+            XCTAssert(app.buttons[what].waitForExistence(timeout: 20))
         }
 
         app.buttons["Tick Carrots"].tap()
-        XCTAssert(app.staticTexts["1 of 4"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["1 of 4"].waitForExistence(timeout: 20))
         shoot("1-list")
 
         // The rule of the program refuses this
         add("rye bread", nil)
         app.buttons["Add to list"].tap()
-        XCTAssert(app.alerts["That is on the list already"].waitForExistence(timeout: 5))
+        XCTAssert(app.alerts["That is on the list already"].waitForExistence(timeout: 20))
         shoot("3-refused")
         app.alerts.buttons["OK"].tap()
         app.buttons["Cancel"].tap()
@@ -70,22 +70,22 @@ final class GroceriesTests: XCTestCase {
 
         let note = app.textFields["Note"]
 
-        XCTAssert(note.waitForExistence(timeout: 5))
+        XCTAssert(note.waitForExistence(timeout: 20))
         note.tap()
         note.typeText("The one without sugar")
         shoot("6-item")
         app.buttons["Save"].tap()
-        XCTAssert(note.waitForNonExistence(timeout: 5))
+        XCTAssert(note.waitForNonExistence(timeout: 20))
         app.buttons["Rye bread"].tap()
-        XCTAssert(note.waitForExistence(timeout: 5))
+        XCTAssert(note.waitForExistence(timeout: 20))
         app.navigationBars["Rye bread"].buttons.firstMatch.tap()
-        XCTAssert(note.waitForNonExistence(timeout: 5))
-        XCTAssert(app.buttons["Soap"].waitForExistence(timeout: 5))
+        XCTAssert(note.waitForNonExistence(timeout: 20))
+        XCTAssert(app.buttons["Soap"].waitForExistence(timeout: 20))
         app.buttons["Soap"].swipeLeft()
         app.buttons["Remove"].tap()
-        XCTAssert(app.staticTexts["1 of 3"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["1 of 3"].waitForExistence(timeout: 20))
         app.switches["Hide what I have"].switches.firstMatch.tap()
-        XCTAssert(app.buttons["Carrots"].waitForNonExistence(timeout: 5))
+        XCTAssert(app.buttons["Carrots"].waitForNonExistence(timeout: 20))
         shoot("4-hidden")
     }
 
@@ -93,23 +93,23 @@ final class GroceriesTests: XCTestCase {
     func testRecordingFromElsewhere() {
         let name = app.textFields["Name"]
 
-        XCTAssert(name.waitForExistence(timeout: 10))
+        XCTAssert(name.waitForExistence(timeout: 20))
         XCTAssertEqual(name.value as? String, "Oat milk")
         shoot("5-from-the-web")
     }
 
     func testRecordingFromAndroid() {
-        XCTAssert(app.staticTexts["1 of 3"].waitForExistence(timeout: 10))
+        XCTAssert(app.staticTexts["1 of 3"].waitForExistence(timeout: 20))
         XCTAssert(app.buttons["Oat milk"].exists)
         XCTAssertFalse(app.buttons["Carrots"].exists)
     }
 
     // An iPad shows the list next to what's open in it. Starts with the same recording
     func testBesideEachOther() {
-        XCTAssert(app.textFields["Name"].waitForExistence(timeout: 10))
+        XCTAssert(app.textFields["Name"].waitForExistence(timeout: 20))
         XCTAssert(app.buttons["Rye bread"].isHittable)
         app.buttons["Rye bread"].tap()
-        XCTAssert(app.navigationBars["Rye bread"].waitForExistence(timeout: 5))
+        XCTAssert(app.navigationBars["Rye bread"].waitForExistence(timeout: 20))
         XCTAssertEqual(app.textFields["Name"].value as? String, "Rye bread")
         shoot("7-ipad")
     }

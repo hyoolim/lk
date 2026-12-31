@@ -97,6 +97,12 @@ Past.extend {
         SCOPE
     }
 
+    # The same with only what follow needs
+    .seen_size := { value, text |
+        amount := value.is?(Number) ? value ! { Past.instance?(value, List) || Past.instance?(value, Map) ? { value.size } ! Nil }
+        SCOPE
+    }
+
     # The items of a list, each with its size in front. So one that starts
     # like another has the same items first
     .show_items := { list |

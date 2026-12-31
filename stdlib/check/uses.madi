@@ -612,9 +612,9 @@ look_fields := { c, shape, own?, place, at, new? |
         return(Nil)
     }
     given := Map.new
-    title := own? ? { name_of(shape) } ! { shape._CLASS }
+    title := { | own? ? { name_of(shape) } ! { shape._CLASS } }
     fields := own? ? { shape.fields } ! { set_of(shape._fields) }
-    note(block.start, block.end, title, 'filling', block.place, shape)
+    note(block.start, block.end, noting? ? { title() } ! Nil, 'filling', block.place, shape)
     block.body.each { s |
         field? := s.kind == 'bare' && (s.name == '=') && (s.args.nil?.not?)
         if(!field?) { report(s.line, 'Fields are given by name, such as x = 1'); return(Nil) }
@@ -627,18 +627,18 @@ look_fields := { c, shape, own?, place, at, new? |
             if(own?) {
                 field := fields.at(name)
                 check_fit(s.args.at(1), block.place, field.type, shape.place, field.maybe?, s.line) { problem |
-                    name ++ ' of ' ++ title ++ ' must be ' ++ problem
+                    name ++ ' of ' ++ title() ++ ' must be ' ++ problem
                 }
             }
         } else {
             names := fields.keys
             near := similar(name, names)
-            report(s.line, title ++ ' has no ' ++ name ++ (near.size > 0 ? near ! { names.size == 0 ? '' ! { '. It has ' ++ names.join(', ') } }))
+            report(s.line, title() ++ ' has no ' ++ name ++ (near.size > 0 ? near ! { names.size == 0 ? '' ! { '. It has ' ++ names.join(', ') } }))
         }
     }
     if(new? && own?) {
         missing := fields.values.keep { f | f.needed? && (given.has?(f.name).not?) } .map { f | f.name }
-        if(missing.size > 0) { report(c.line, title ++ ' needs ' ++ missing.join(', ')) } else if(program.round > 1) { check_rules(c, shape, given) }
+        if(missing.size > 0) { report(c.line, title() ++ ' needs ' ++ missing.join(', ')) } else if(program.round > 1) { check_rules(c, shape, given) }
     }
 }
 

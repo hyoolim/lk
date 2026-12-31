@@ -90,5 +90,12 @@ Tester.new('List').do {
     outside := 'Cannot change a range that starts or ends outside'
     .test('ranges that just fit', [[1, 2].set!(-2, -1, [7]), [1, 2].set!(2, 2, [7]), [1, 2].set!(-2, -2, [7]), [1, 2].set!(0, 2, [])], [[7, 2], [1, 2, 7], [7, 1, 2], []])
     .test('ranges that just do not', [error { [1, 2].set!(-3, 1, [7]) }, error { [1, 2].set!(3, 3, [7]) }, error { [1, 2].set!(0, -3, [7]) }], [outside, outside, outside])
+
+    # C looks for texts and whole numbers itself, and leaves the rest to Madi
+    Named := ['a', 'b']
+    .test('has', [Named.has?('b'), Named.has?('c'), [1, 2].has?(2), [1, 2].has?(3), [].has?('a')], [True, False, True, False, False])
+    .test('has something among others', [[1, 'a'].has?('a'), [Nil, 'a'].has?('a'), [1.0].has?(1), [1].has?(1.0), ['a'].has?(Nil), [Nil].has?(Nil)], [True, True, True, True, False, True])
+    Tea := Object.with { .'==' := { other | other == 'tea' } }
+    .test('has something with its own ==', [['milk', 'tea'].has?(Tea.new), ['milk'].has?(Tea.new)], [True, False])
     .finish
 }

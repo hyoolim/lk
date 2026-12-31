@@ -84,18 +84,36 @@ Past.extend {
     .trace += { source, plan, with_values | trace := .start_trace(source, plan, with_values); trace.go(plan.stop + 1); trace }
 
     # The same, but only as far as go says, like start
-    .start_trace := { source, plan, with_values |
+    .start_trace := { source, plan, with_values | .start_trace(source, plan, with_values, Nil) }
+
+    # With the name of a variable it only looks at that one, and names has what else there is
+    .start_trace += { source, plan, with_values, only |
         frames := []
 
         # What didn't change since the part before is shared with it
         last := Map.new
+        names := []
+        code_before := Nil
         see := { step, part, session, printed |
             values := Map.new
             if(!(session.nil? || (with_values.not?))) {
+                note_names? := !only.nil? && !session.code.same_object?(code_before)
+                code_before = session.code
                 look := { scope, title |
+                    if(!only.nil? && !note_names? && !only.startsWith(title)) { return(Nil) }
                     m := Mirror.of(scope)
+                    if(!only.nil?) {
+                        if(note_names?) { Past.note_names(names, m, title) }
+                        n := only.startsWith(title) ? { only.offset(title.size) } ! ''
+                        if(m.names.has?(n) && Past.followed?(m.get(n))) {
+                            before := last.at(only)
+                            text := Past.show(m.get(n))
+                            values.set!(only, before.nil? || before.text != text ? { Past.seen_size(m.get(n), text) } ! before)
+                        }
+                        return(Nil)
+                    }
                     m.names.each { n |
-                        if(!(m.get(n).is?(Function) || (Past.type?(m.get(n))) || Replay.module?(m.get(n)))) {
+                        if(Past.followed?(m.get(n))) {
                             name := title ++ n
                             before := last.at(name)
                             same? := before.nil? ? False ! { before.text == Past.show(m.get(n)) }
@@ -111,6 +129,13 @@ Past.extend {
             }
             last = values
             frames.push!(Past.frame(plan, step, part, values, printed))
+        }
+        note_all_names := { |
+            session := done.session
+            if(!session.nil?) {
+                Past.note_names(names, Mirror.of(session.program), '')
+                session.modules.each { key, module | Past.note_names(names, Mirror.of(module), key.replace('/', '.') ++ '.') }
+            }
         }
         done := .start(source, plan, @see)
         problem := Nil
@@ -131,6 +156,13 @@ Past.extend {
             Nil
         }
         SCOPE
+    }
+
+    # What has a value to look at, unlike a function
+    .followed? := { value | !(value.is?(Function) || Past.type?(value) || Replay.module?(value)) }
+    .note_names := { names, m, title |
+        known := Set.new(names)
+        m.names.each { n | if(Past.followed?(m.get(n)) && !known.has?(title ++ n)) { names.push!(title ++ n) } }
     }
 
     .frame := { plan, step, part, values, printed |

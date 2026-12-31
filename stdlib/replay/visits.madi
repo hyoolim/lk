@@ -377,7 +377,7 @@ read_or_say := { block |
 # An error in a timer or when a reply comes would end the program. One that has
 # pages is there for others too, so it only says so and goes on
 keep_going := { session, block |
-    if(session.routes.size == 0) { return(block()) }
+    if(!session.pages? || session.routes.size == 0) { return(block()) }
     rescue { e |
         line := Replay.line(Mirror.of(SCOPE).caller)
         break_with(session, e, line)

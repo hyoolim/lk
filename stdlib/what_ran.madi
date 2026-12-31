@@ -508,7 +508,9 @@ WhatRan.extend {
             problem := Replay.attempt { moments = past.follow(name) }
             if(!problem.nil?) { Replay.stop(problem) }
         }
-        broken := past.broken
+        by_step := moments.group { m | m.step }
+        its_moments := { number | by_step.at(number, []) }
+        broken_at := past.broken.group { b | b.step }
         digits := past.size.toString.size
         parts := past._parts
         steps := Past.steps(parts.source, parts.plan)
@@ -525,14 +527,14 @@ WhatRan.extend {
             writeLine((number.justifyRight(digits) ++ '  ' ++ title.justifyLeft(width) ++ (name.nil? ? '' ! '  ') ++ value ++ notes).trimRight)
         }
         write_timers := { number |
-            moments.keep { m | m.step == number && m.timers? } .each { m | write_line('', 'timers', value_in(m), '') }
+            its_moments(number).keep { m | m.timers? } .each { m | write_line('', 'timers', value_in(m), '') }
         }
         0.to(past.size).each { number |
             write_timers(number)
-            notes := broken.keep { b | b.step == number } .map { b | '  # Broken rule: ' ++ b.rule }
+            notes := broken_at.at(number, []).map { b | '  # Broken rule: ' ++ b.rule }
             refused := steps.at(number).refused
             if(!refused.nil? && Past.refuses?(past, number)) { notes.push!('  # Refused: ' ++ refused) }
-            m := moments.find { m | m.step == number && !m.timers? }
+            m := its_moments(number).find { m | !m.timers? }
             title := titles.at(number)
             write_line(number.toString, title, m.nil? ? '' ! { value_in(m) }, notes.join)
         }

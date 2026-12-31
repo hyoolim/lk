@@ -151,7 +151,13 @@ Enumerable.extend {
 
     # Returns true if any of the items are equal to matchValue argument,
     # using == operator for comparison, false otherwise.
-    .any? := { matchValue -> Boolean | .any? { v | matchValue == v } }
+    .any? := { matchValue -> Boolean |
+        found := ._quick_has(matchValue)
+        found.nil? ? { .any? { v | matchValue == v } } ! found
+    }
+
+    # Lists can say it faster, or Nil if they can't
+    ._quick_has := { value | Nil }
 
     # Returns true if any of the items return true via matchUsing
     # argument, false otherwise.

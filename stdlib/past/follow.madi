@@ -12,7 +12,12 @@ Past.extend {
         changed? : Boolean = False
     }
     .follow := { source, plan, name |
-        trace := .trace(source, plan)
+        trace := .start_trace(source, plan, True, name)
+        trace.go(plan.stop + 1)
+
+        # The same run also says how it ended, so there's no need for another one
+        key := .key(plan)
+        if(source.depth == 0 && !source.cache.has?(key)) { source.cache.set!(key, .summary(trace.done)) }
         found := .moments(trace.frames, name)
         if(found.size == 0) { raise(.nothing_to_follow(source, trace, name)) }
         found
@@ -35,7 +40,8 @@ Past.extend {
         found
     }
     .nothing_to_follow := { source, trace, name |
-        names := .followed_names(trace.frames)
+        trace.note_all_names
+        names := trace.names
         there? := !trace.done.session.nil? && Mirror.of(trace.done.session.program).names.has?(name)
         reason := there? ? { "{name} is a function or a type, so it has no value to follow" } ! { "{source.program} has no variable {name}" }
         names.size == 0 ? { reason } ! { reason ++ '. It has: ' ++ names.join(', ') }

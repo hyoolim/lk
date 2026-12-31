@@ -156,15 +156,15 @@ static int cmp_sort_item(const void *a, const void *b) {
     return cmp != 0 ? cmp : x->at - y->at;
 }
 
-// Whether two of these still compare in the way that they did from the start. The first of several functions is the one
-// that takes something of the same type
-static bool has_own_cmp(madi_obj_t *type) {
-    madi_obj_t *func = madi_obj_get_value_by_cstr(type, "<=>");
+// Whether a sign still does for two of these what it did from the start. The first of several functions is the one that
+// takes something of the same type
+static bool has_basic(madi_obj_t *type, const char *sign, enum madi_basic basic) {
+    madi_obj_t *func = madi_obj_get_value_by_cstr(type, sign);
 
     if (func != NULL && MADI_OBJ_IS_GFUNC(func))
         func = VEC_AT_PTR(MADI_GFUNC(func)->funcs, 0);
 
-    return func != NULL && MADI_OBJ_IS_CFUNC(func) && MADI_CFUNC(func)->basic == MADI_BASIC_CMP;
+    return func != NULL && MADI_OBJ_IS_CFUNC(func) && MADI_CFUNC(func)->basic == basic;
 }
 
 // Whether all of these are texts or whole numbers, so that nothing else has to run to compare them
@@ -182,7 +182,35 @@ static bool has_plain_keys(madi_vm_t *vm, vec_t *keys) {
         view = now;
     }
 
-    return view == NULL || has_own_cmp(view == vm->t_str->o.view ? vm->t_str : vm->t_int);
+    return view == NULL || has_basic(view == vm->t_str->o.view ? vm->t_str : vm->t_int, "<=>", MADI_BASIC_CMP);
+}
+
+// Gives the view of a text or a whole number, which are quick to compare, or NULL for anything else
+static madi_view_t *find_plain_view(madi_vm_t *vm, madi_obj_t *v) {
+    if (MADI_IS_DIRECT(v))
+        return MADI_IS_INT(v) ? vm->t_int->o.view : NULL;
+
+    return (v->o.view == vm->t_str->o.view || v->o.view == vm->t_int->o.view) && madi_obj_is_only_named(v) ? v->o.view
+                                                                                                           : NULL;
+}
+
+// Whether something is in the list, or Nil if finding out needs more than C
+static void has_list_obj(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *wanted = MADI_ARG(0);
+    madi_view_t *view = find_plain_view(MADI_VM, wanted);
+
+    if (view == NULL || !madi_obj_is_only_named(self) || self->o.view != MADI_VM->t_list->o.view ||
+        !has_basic(view == MADI_VM->t_str->o.view ? MADI_VM->t_str : MADI_VM->t_int, "==", MADI_BASIC_EQ))
+        MADI_RETURN(MADI_NIL);
+
+    VEC_EACH_PTR(MADI_SEQ_RAW_DATA(self), i, v, {
+        if (find_plain_view(MADI_VM, v) != view)
+            MADI_RETURN(MADI_NIL);
+
+        if (cmp_key(wanted, v) == 0)
+            MADI_RETURN(MADI_TRUE);
+    });
+    MADI_RETURN(MADI_FALSE);
 }
 
 // Sorts by what's at the same place in the other list, or returns False if that needs more than C
@@ -237,6 +265,7 @@ void madi_list_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(list, "at", madi_list_at, num, NULL);
     madi_func_set_basic(list, "at", MADI_BASIC_AT, false);
     madi_obj_set_cfunc_madi(list, "_join", join_list_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(list, "_quick_has", has_list_obj, obj, NULL);
     madi_obj_set_cfunc_madi(list, "_sort_by_keys!", sort_by_keysB_list_list, list, NULL);
     madi_obj_set_cfunc_madi(list, "*", madi_list_flatten, NULL);
 }

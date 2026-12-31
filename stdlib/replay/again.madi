@@ -9,18 +9,25 @@ Replay.extend {
     .saved_web := { recording, otherwise |
         access := recording.access
         asks := []
-        recording.steps.each { s | s.asks.each { a | asks.push!(a) } }
         taken := Map.new
+
+        # The requests that are the same, in their order, since a long recording has many
+        same := Map.new
+        recording.steps.each { s |
+            s.asks.each { a |
+                asks.push!(a)
+                key := a.line ++ Newline ++ a.block
+                if(!same.has?(key)) { same.set!(key, []) }
+                same.at(key).push!(a)
+            }
+        }
 
         # What the current step asked for, to compare with the recording
         made := []
         send := { request |
-            line := Web.request_line(request)
-            block := Web.request_block(request)
-            found := asks.find { a |
-                a.line == line && (taken.at(a.number.toString).nil?) ? { a.block == block } ! False
-            }
-            number := found.nil? ? { otherwise(request) } ! { found.number }
+            waiting := same.at(Web.request_line(request) ++ Newline ++ Web.request_block(request), [])
+            while(waiting.size > 0 && taken.has?(waiting.at(0).number.toString)) { waiting.shift! }
+            number := waiting.size == 0 ? { otherwise(request) } ! { waiting.at(0).number }
             taken.set!(number.toString, True)
             made.push!(Replay.request(number, request))
             number

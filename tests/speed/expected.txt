@@ -1,6 +1,6 @@
 # Millions of instructions that each program takes, see speed.madi
 calls 103.5
-collections 162.5
+collections 97.7
 decimals 222.5
 parse 290.3
 parser 473.4

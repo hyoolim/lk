@@ -30,7 +30,7 @@ remember := { c |
 forget_value := { text | program.checked = without(program.checked, text) }
 without := { list, text |
     list.reject { t |
-        t == text || ['.', '('].any? { e | t.startsWith(text ++ e) } || [')', ',', '.'].any? { e | t.has?('(' ++ text ++ e) || t.has?(', ' ++ text ++ e) }
+        t.has?(text) && (t == text || ['.', '('].any? { e | t.startsWith(text ++ e) } || [')', ',', '.'].any? { e | t.has?('(' ++ text ++ e) || t.has?(', ' ++ text ++ e) })
     }
 }
 

@@ -52,6 +52,13 @@ button:disabled{opacity:.4;cursor:default}
 .amount{padding-block:12px 14px!important}.amount>.pair{margin-bottom:8px}
 progress{appearance:none;display:block;width:100%;height:8px;border:0;border-radius:4px;overflow:hidden;background:var(--line)}
 progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--accent);border-radius:4px}progress::-moz-progress-bar{background:var(--accent);border-radius:4px}
+progress:not([value]){background:linear-gradient(90deg,transparent 30%,var(--accent) 50%,transparent 70%) 0 0/200% 100% var(--line);animation:wait 1.4s linear infinite}progress:not([value])::-webkit-progress-bar{background:none}progress:not([value])::-moz-progress-bar{background:none}@keyframes wait{from{background-position:150% 0}to{background-position:-50% 0}}
+.waits{display:flex;align-items:center;gap:16px;color:var(--quiet)}.waits progress{width:96px;flex:none}
+.card>.image{display:block;width:100%;max-height:420px;padding:0;object-fit:cover;background:var(--field)}.thumb{flex:none;width:48px;height:48px;margin-block:8px;border-radius:10px;object-fit:cover;background:var(--line)}
+.slider>input{accent-color:var(--accent);height:32px;padding:0;border:0;background:none}.slider>.pair{margin:0;color:inherit;font-size:16px}
+.card>.more{min-height:0;padding:0;border:0}
+#toast{position:fixed;inset:auto 16px calc(24px + env(safe-area-inset-bottom));width:fit-content;max-width:440px;margin:0 auto;align-items:center;gap:8px;padding:6px 8px 6px 18px;min-height:52px;border:0;border-radius:12px;background:var(--ink);color:var(--ground);box-shadow:0 8px 24px rgb(0 0 0/.25)}#toast:popover-open{display:flex}#toast:not(:has(button)){padding-inline-end:18px}
+#toast button{background:none;color:light-dark(#7fe0bd,#0f6b50);padding:0 12px;font-weight:600}
 .month{padding:8px 12px 12px!important}.month table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:center}.month th{font-size:13px;font-weight:500;color:var(--quiet);padding:6px 0}.month td{padding:2px 0}
 .month>.pair>b{padding-inline-start:4px}.month>.pair button{width:44px;padding:0;background:none;font-size:22px;line-height:1;color:var(--accent)}
 .day{position:relative;width:44px;max-width:100%;padding:0;border-radius:50%;background:none;font-variant-numeric:tabular-nums;font-weight:400}.day.today{color:var(--accent);font-weight:700}.day.marked::after{content:"";position:absolute;left:calc(50% - 3px);bottom:5px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
@@ -74,7 +81,7 @@ footer button{background:none;padding:0 12px;font-weight:400}#said{flex-basis:10
 @media(max-width:800px){
 #app:has(main+main){display:block;max-width:640px}main:has(+main),main+main .close{display:none}main+main{position:static}
 #app{padding:20px 16px 32px}.back{display:block;margin-inline-start:-10px}main+main header{flex-wrap:wrap}main+main h1{flex-basis:100%;font-size:28px}
-body:has(nav){padding-bottom:calc(64px + env(safe-area-inset-bottom))}nav>b{display:none}
+body:has(nav) #toast{bottom:calc(80px + env(safe-area-inset-bottom))}body:has(nav){padding-bottom:calc(64px + env(safe-area-inset-bottom))}nav>b{display:none}
 nav{position:fixed;z-index:2;inset:auto 0 0;margin:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}nav button{flex:1;flex-direction:column;gap:2px;height:52px;padding:0;justify-content:center;font-size:12px}nav button[aria-current]{background:none}
 .ticks span:nth-last-child(even){visibility:hidden}
 dialog{width:100%;max-width:none;margin:auto 0 0;border-radius:18px 18px 0 0}}
@@ -82,15 +89,18 @@ dialog{width:100%;max-width:none;margin:auto 0 0;border-radius:18px 18px 0 0}}
 </style></head><body>
 <div id="app"><p>Starting…</p></div>
 <footer><span id="said" role="status"></span><button id="save" type="button">Save recording</button><button id="open" type="button">Open recording</button><button id="again" type="button">Start over</button><input id="file" type="file" hidden></footer>
+<div id="toast" role="status" popover="manual"></div>
 <script type="text/plain" id="code">@@CODE@@</script>
 <script src="madi.js"></script>
+<script>@@WEB@@</script>
 <script>{
 // Shows a Madi app with the controls of the browser. The app says what there is, see ui/README.md. This gives every
 // word an element, and passes back what's pressed and entered
 const $ = id => document.getElementById(id), KEY = 'madi-ui-@@NAME@@';
 const CODE = new DOMParser().parseFromString($('code').textContent, 'text/html').documentElement.textContent;
+const SITES = '@@SITES@@'.split(' ').filter(Boolean), carry = carryWeb(SITES);
 const now = () => (Date.now() / 1000).toFixed(3);
-const fresh = () => `gibo 11\nprogram @@NAME@@\nseed 1\ncode\n${CODE.trimEnd().split('\n').map(l => `    ${l}\n`).join('')}start ${now()}\n`;
+const fresh = () => `gibo 11\nprogram @@NAME@@\nseed 1\n${SITES.map(s => `web ${s}\n`).join('')}code\n${CODE.trimEnd().split('\n').map(l => `    ${l}\n`).join('')}start ${now()}\n`;
 
 // What was done before is done again with the program of this page, since that may be a newer one
 const renewed = text => fresh().replace(/start .*\n$/, () => text.slice(text.search(/^start /m)));
@@ -103,6 +113,34 @@ const el = (tag, look = '', ...children) => {
 const say = (text, bad) => { $('said').textContent = text; $('said').className = bad ? 'bad' : ''; };
 let madi, saved = '', refused = '';
 
+// Pictures aren't in a recording, and only come from the sites that the app may use
+const picture = (address, label, look) => {
+  const e = el('img', look);
+  e.alt = label;
+  e.loading = 'lazy';
+  if (address && SITES.includes(new URL(address).origin)) e.src = address;
+  return e;
+};
+
+// A short message goes away by itself, unless someone is about to press what's in it
+let toast_ends;
+const toast = n => {
+  const box = $('toast'), hide = () => {
+    if (box.matches(':hover,:focus-within')) toast_ends = setTimeout(hide, 1000);
+    else box.hidePopover();
+  };
+  clearTimeout(toast_ends);
+  if (box.matches(':popover-open')) box.hidePopover();
+  box.replaceChildren(el('span', '', n.words));
+  if (n.label) {
+    const e = button({ label: n.label });
+    e.onclick = () => { box.hidePopover(); step('click', n.does); };
+    box.append(e);
+  }
+  box.showPopover();
+  toast_ends = setTimeout(hide, 5000);
+};
+
 const send = command => {
   const lines = madi.ccall('ui_send', 'string', ['string'], [command]).split('\n');
   const stopped = lines.find(l => l.startsWith('stopped\t'))?.slice(8);
@@ -112,7 +150,12 @@ const send = command => {
   }
   refused = stopped?.startsWith('Refused: ') ? stopped[9].toUpperCase() + stopped.slice(10) : '';
   const last = lines.filter(l => l.startsWith('screen\t')).at(-1);
-  if (last) show(JSON.parse(last.slice(7)));
+  const first = last && JSON.parse(last.slice(7));
+  if (first) show(first);
+  if (first?.toast && !stopped && command.startsWith('do')) toast(first.toast);
+
+  // Only now is a request in the recording
+  if (!stopped) for (const l of lines) if (l.startsWith('fetch\t')) carry(l, reply => send(`do \nreply ${now()} ${reply}`));
   say(refused || (stopped ?? ''), true);
   if (command.startsWith('open')) told = '';
   tell_day();
@@ -155,7 +198,8 @@ const turn = (box, month, by) => { month.setUTCMonth(month.getUTCMonth() + by); 
 const ICONS = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', today: 'M12 3a9 9 0 100 18 9 9 0 000-18M8 12l3 3 5-6',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', chart: 'M5 20v-7M12 20V5M19 20V10', search: 'M11 4a7 7 0 100 14 7 7 0 000-14M16 16l5 5',
-  person: 'M12 4a4 4 0 100 8 4 4 0 000-8M4 21c0-4 3-6 8-6s8 2 8 6', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  person: 'M12 4a4 4 0 100 8 4 4 0 000-8M4 21c0-4 3-6 8-6s8 2 8 6', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', food: 'M7 3v7M4 3v5a3 3 0 006 0V3M7 11v10M17 3c-3 2-3 7-3 10h3zM17 3v18',
+  cart: 'M3 4h2l3 11h10l2.5-8H6M9 19.5h.01M17 19.5h.01',
 };
 const SVG = 'http://www.w3.org/2000/svg';
 const drawing = (box, path) => {
@@ -168,7 +212,12 @@ const drawing = (box, path) => {
 };
 const card = (...children) => el('div', 'card', ...children);
 const words = {
-  section: n => el('section', '', el('h2', '', n.title), card(...all(n))),
+  section: n => {
+    const e = card(...all(n));
+    if (n.more) { const end = el('div', 'more'); end.onmore = press(n.more); e.append(end); }
+    return el('section', '', el('h2', '', n.title), e);
+  },
+  image: n => picture(n.address, n.label, 'image'),
   row: n => el('div', 'row', ...all(n)),
   spacer: () => el('span', 'space'),
   text: n => { const e = el('p', n.kind, n.words); if (n.kind === 'problem') e.setAttribute('role', 'alert'); return e; },
@@ -183,12 +232,22 @@ const words = {
     e.value = n.value;
     e.oninput = event => step('enter', `${n.box}=${event.target.value}`);
 
-    // A date is empty while only a part of it is typed
-    if (n.kind === 'date') {
-      e.type = 'date';
+    // A date or time is empty while only a part of it is typed
+    if (n.kind === 'date' || n.kind === 'time') {
+      e.type = n.kind;
       e.oninput = event => { if (event.target.value) step('enter', `${n.box}=${event.target.value}`); };
     }
     return el('label', 'field', el('span', '', n.label), e);
+  },
+  slider: n => {
+    const e = el('input');
+    e.type = 'range';
+    e.min = n.min;
+    e.max = n.max;
+    e.value = n.value;
+    e.ariaLabel = n.label;
+    e.oninput = event => step('enter', `${n.box}=${event.target.value}`);
+    return el('label', 'field slider', el('span', 'pair', el('span', '', n.label), el('b', '', n.value)), e);
   },
   stepper: n => {
     const by = (sign, more) => {
@@ -228,6 +287,10 @@ const words = {
   },
   progress: n => {
     const e = el('progress');
+    if (n.value == null) {
+      e.setAttribute('aria-label', n.label);
+      return el('div', 'waits', el('span', '', n.label), e);
+    }
     e.setAttribute('max', n.max);
     e.setAttribute('value', n.value);
     e.setAttribute('aria-label', n.label);
@@ -290,6 +353,7 @@ const words = {
       else e.id = about = `item-${n.id}`;
       line.append(e);
     }
+    if (n.image) line.append(picture(n.image, '', 'thumb'));
     const rest = el(does ? 'button' : about ? 'label' : 'div', 'name', ...name);
     if (does) { rest.type = 'button'; rest.onclick = press(does); }
     if (n.selected) rest.setAttribute('aria-current', 'true');
@@ -327,7 +391,7 @@ const all = n => (n.parts ?? []).map(p => words[p.is](p));
 
 // Makes what's there like what it should be. Elements stay, so that typing goes on, also in the middle of a letter that
 // takes several keys, as in Korean
-const HANDLERS = ['onclick', 'oninput', 'onchange', 'onsubmit', 'oncancel'];
+const HANDLERS = ['onclick', 'oninput', 'onchange', 'onsubmit', 'oncancel', 'onmore'];
 const follow = (old, next) => {
   if (old.nodeType !== next.nodeType || old.nodeName !== next.nodeName) return old.replaceWith(next);
   if (old.nodeType === 3) { if (old.data !== next.data) old.data = next.data; return; }
@@ -364,7 +428,12 @@ const show = first => {
   if (before && screens.length !== before && matchMedia('(max-width:800px)').matches) scrollTo(0, screens.length > 1 ? 0 : left_at);
   if (was && screens.length === 1 && was !== title_of(first)) scrollTo(0, 0);
   remember();
+
+  // Looks again each time, since the end can still be in sight with more in the list
+  ends.disconnect();
+  for (const e of document.querySelectorAll('.more')) ends.observe(e);
 };
+const ends = new IntersectionObserver(seen => seen.find(s => s.isIntersecting)?.target.onmore?.(), { rootMargin: '400px' });
 
 // If the program shows today, it has to hear when that's another day, or a device somewhere else
 const here = () => {

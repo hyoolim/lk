@@ -947,6 +947,98 @@ Set.extend {
     .has? := { v -> Boolean | ._items.has?(v) }
 }
 
+# Heap
+# Always knows which value is the smallest, without sorting all of them. What
+# is before what is found out once for each, by the block. The items are lists
+# with what the block returned, a number that counts up, and the value. Each is
+# at most as big as those at twice its position + 1 and + 2
+Global.Heap := Object.with { }
+Heap.extend {
+    .init! := { | ._items := []; ._added := 0; ._using := [] }
+    .init! += { items | .init!; .add_all!(items) }
+
+    # Returns an empty one that goes by what the block returns.
+    .by := { using : Function -> Heap | heap := .new; heap._using.push!(@using); heap }
+
+    # Values that are the same come out in the order in which they were added.
+    .add! := { v -> Heap |
+        key := ._using.size == 0 ? { @v } ! { ._using.at(0)(@v) }
+        item := [@key, ._added, @v]
+        ._added += 1
+        ._items.push!(item)
+        ._rise!(._items.size - 1, item)
+        SELF
+    }
+    .add_all! := { items -> Heap | items.each { v | .add!(@v) }; SELF }
+
+    # Returns the smallest one without removing it, or Nil.
+    .first := { | .size == 0 ? Nil ! { ._items.at(0).at(2) } }
+
+    # Removes the smallest one and returns it, or Nil if it's empty.
+    .pop! := { |
+        items := ._items
+        if(items.size == 0) { return(Nil) }
+        result := items.at(0)
+        item := items.pop!
+        size := items.size
+        if(size > 0) {
+
+            # What was last mostly belongs far down. So the smaller ones move
+            # up all the way, and it rises from there
+            at := 0
+            below := 1
+            while(below < size) {
+                smaller := items.at(below)
+                if(below + 1 < size) {
+                    other := items.at(below + 1)
+                    found := other.at(0) <=> smaller.at(0)
+                    if(found < 0 || (found == 0 && other.at(1) < smaller.at(1))) {
+                        smaller = other
+                        below += 1
+                    }
+                }
+                items.set!(at, smaller)
+                at = below
+                below = (at * 2) + 1
+            }
+            ._rise!(at, item)
+        }
+        result.at(2)
+    }
+    ._rise! := { at, item |
+        items := ._items
+        above := (at - 1) // 2
+        while(at > 0 && ._before?(item, items.at(above))) {
+            items.set!(at, items.at(above))
+            at = above
+            above = (at - 1) // 2
+        }
+        items.set!(at, item)
+    }
+    ._before? := { a, b |
+        found := a.at(0) <=> b.at(0)
+        found == 0 ? { a.at(1) < b.at(1) } ! { found < 0 }
+    }
+    .clear! := { -> Heap | ._items = []; SELF }
+    .clone := { -> Heap |
+        heap := .new
+        heap._items = ._items.clone
+        heap._added = ._added
+        heap._using = ._using
+        heap
+    }
+    .size := { -> Integer | ._items.size }
+
+    # In order, and all of them stay in it.
+    .toList := { -> List |
+        ._items.sort { a, b | ._before?(a, b) ? -1 ! 1 } .map { item | item.at(2) }
+    }
+    .each := { block | .toList.each(@block) }
+    .toCode := { -> String | 'Heap.new(' ++ .toList.toCode ++ ')' }
+    .toString := { -> String | .toCode }
+    .also(Enumerable)
+}
+
 # OneOf
 OneOf.extend {
 
@@ -1317,6 +1409,7 @@ Core.extend {
     .Function := Function
     .Gzip := Gzip
     .Hash := Hash
+    .Heap := Heap
     .Hex := Hex
     .Integer := Integer
     .JSON := JSON

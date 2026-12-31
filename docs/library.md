@@ -4,7 +4,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Values:** [Object](#object) · [Boolean and Nil](#boolean-and-nil) · [Number](#number) · [Decimal](#decimal) · [Money](#money) · [Character](#character) · [String](#string) · [CharacterSet](#characterset) · [Function](#function) · [Error](#error)
 
-**Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Range](#range) · [Comparable](#comparable)
+**Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Heap](#heap) · [Range](#range) · [Comparable](#comparable)
 
 **Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Gzip and Zip](#gzip-and-zip) · [Address](#address)
 
@@ -445,6 +445,31 @@ Set.new([1, 2]) == Set.new([2, 1])  # => True
 | `has?(v)`, `size`, `each`, `toList` | It's `Enumerable` too |
 | `+`, `-`, `shared(other)` | Everything from both, what's not in the other, and what's in both |
 | `inside?(other)` | Whether the other one has everything that's in this one |
+
+## Heap
+
+For what's next: the soonest job, the nearest place, the cheapest offer. It always knows the smallest value, and is much faster than sorting a list again each time something is added.
+
+```madi
+jobs := Heap.by { [name, minute] | minute }
+jobs.add!(['water', 5]).add!(['cups', 2])
+jobs.first                          # => ['cups', 2]
+jobs.add!(['lights', 1])
+jobs.pop!                           # => ['lights', 1]
+jobs.size                           # => 2
+Heap.new([5, 1, 3]).pop!            # => 1
+```
+
+| Method | What it does |
+| --- | --- |
+| `Heap.new([items])` | Goes by the values themselves, with `<=>` |
+| `Heap.by { item \| }` | An empty one that goes by what the block returns, such as a number, a time or a list of those. Return `-number` to get the biggest first |
+| `add!(v)`, `add_all!(items)`, `clear!` | Those that are the same come out in the order in which they were added |
+| `pop!` | Removes the smallest one and returns it, or `Nil` if there's nothing left |
+| `first`, `size` | `first` leaves it in, and is `Nil` if there's nothing |
+| `each`, `toList` | All of them in order, without removing any. It's `Enumerable` too |
+
+The block runs once for each item, when it's added. So if an item changes later, it stays where it was.
 
 ## Range
 

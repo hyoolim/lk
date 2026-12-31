@@ -1,0 +1,179 @@
+# How an Address is taken apart and put together. init.madi has the type, and
+# loads this for the first one.
+#
+# It says no to what programs don't agree on, such as a \ or a name in front of
+# the site, as in https://good.com@bad.com. Whoever checks an address and
+# whoever opens it have to mean the same site.
+Usual_ports := Map.new([['http', 80], ['https', 443], ['ws', 80], ['wss', 443]])
+Scheme := 'a-z0-9+.-'.toCharacterSet
+Host := 'a-z0-9._-'.toCharacterSet
+Host_in_numbers := '0-9a-f:.'.toCharacterSet
+
+# These stay as they are in a path, and in what's behind it
+In_path := 'A-Za-z0-9._~!$&\'()*+,;=:@/%-'.toCharacterSet
+In_rest := 'A-Za-z0-9._~!$&\'()*+,;=:@/%?-'.toCharacterSet
+
+# Up to the space, a backslash and one that deletes
+Never := (0.to(32).toList ++ [92, 127]).map { n | String.from_bytes([n]) } .join.toCharacterSet
+cannot := { text, why | raise("Cannot read the address '{text}': {why}") }
+
+# Writes everything else as in %20
+encode_all := { text, allowed |
+    allowed.has?(text) ? text ! { text.map { c | allowed.has?(c) ? c.toString ! { encode(c.toString) } } .join }
+}
+Hex_digits := '0-9A-Fa-f'.toCharacterSet
+Plain := 'A-Za-z0-9_.~-'.toCharacterSet
+encode := { text : String -> String |
+    text.map { c |
+        Plain.has?(c) ? c.toString ! { c.toString.bytes.map { b | '%' ++ (b < 16 ? '0' ! '') ++ b.to_base(16).uc } .join }
+    } .join
+}
+decode := { text : String -> String |
+    if(!text.has?('%')) { return(text.clone) }
+    parts := text % '%'
+    parts.first ++ (parts.offset(1).map { part |
+        digits := part.limit(2)
+        if(digits.size < 2 || !Hex_digits.has?(digits)) { raise("'{text}' has a % without two hexadecimal digits behind it") }
+        Hex.read(digits) ++ part.offset(2)
+    } .join)
+}
+
+# The names and values behind a ?, which are also what forms send
+read_query := { text : String -> List |
+    (text % '&').reject('').map { part |
+        at := part.find('=')
+        name := at.nil? ? part ! { part.limit(at) }
+        value := at.nil? ? '' ! { part.offset(at + 1) }
+        [name, value].map { t | decode(t.replace('+', ' ')) }
+    }
+}
+write_query := { pairs : List -> String |
+    pairs.map { pair |
+        if(!pair.is?(List) || (pair.is?(List) && pair.size != 2)) { raise("A query has lists with a name and a value, not {pair.toCode}") }
+        pair.map { v | encode(v.toString) } .join('=')
+    } .join('&')
+}
+
+# Takes . and .. out of a path, also if they're written with a %
+clean_path := { path : String -> String |
+    kept := []
+    parts := (path % '/').offset(1)
+    parts.each { i, part |
+        dots := part.lc.replace('%2e', '.')
+        if(dots == '..') {
+            if(kept.size > 0) { kept.pop! }
+        } else if(dots != '.') {
+            kept.push!(part)
+        }
+        if((dots == '.' || dots == '..') && i == parts.size - 1) { kept.push!('') }
+    }
+    '/' ++ kept.join('/')
+}
+read_path := { path, text |
+    path = encode_all(path, In_path)
+    once { rescue { e | cannot(text, e.message) }; decode(path) }
+    clean_path(path == '' ? '/' ! path)
+}
+# The path, the pairs of the query, and what's behind a #
+read_rest := { rest, text |
+    fragment := rest.has?('#') ? { rest.after('#') } ! Nil
+    rest = rest.before('#')
+    query := once { rescue { e | cannot(text, e.message) }; read_query(rest.has?('?') ? rest.after('?') ! '') }
+    [rest.before('?'), query, fragment.nil? ? Nil ! { once { rescue { e | cannot(text, e.message) }; decode(fragment) } }]
+}
+read := { given : String -> Address |
+    text := given.trim
+    check_letters(text)
+    at := text.find('://')
+    scheme := at.nil? ? '' ! { text.limit(at).lc }
+    if(scheme == '' || !scheme.at(0).letter? || !Scheme.has?(scheme)) { cannot(text, 'it has to start with something such as https://') }
+    rest := text.offset(at + 3)
+    end := rest.find('/?#'.toCharacterSet) ||| rest.size
+    place := read_host(rest.limit(end), text)
+    parts := read_rest(rest.offset(end), text)
+    Address {
+        scheme = scheme
+        host = place.at(0)
+        port = place.at(1) == Usual_ports.at(scheme) ? Nil ! { place.at(1) }
+        path = read_path(parts.at(0), text)
+        query = parts.at(1)
+        fragment = parts.at(2)
+    }
+}
+check_letters := { text |
+    if(text.any? { c | Never.has?(c) }) { cannot(text, 'it has a space, a \\ or something that cannot be seen') }
+}
+read_host := { place, text |
+    if(place.has?('@')) { cannot(text, 'it has an @ in front of the site, which is used to fool people') }
+    place = place.lc
+    numbers? := place.startsWith('[')
+    end := numbers? ? { (place.find(']') ||| -1) + 1 } ! { place.find(':') ||| place.size }
+    host := place.limit(end)
+    port := place.offset(end)
+    if(numbers? ? { host.size < 4 || !Host_in_numbers.has?(host.slice(1, host.size - 2)) } ! { host == '' || !Host.has?(host) }) {
+        cannot(text, host == '' ? 'it has no site' ! "'{host}' is not the name of a site. Letters outside of English have to be written as in xn--2z1b52g.com")
+    }
+    if(port == '' || port == ':') { return([host, Nil]) }
+    number := port.startsWith(':') && port.size < 7 && (port.offset(1).all? { c | c.digit? }) ? { port.offset(1).toInteger } ! 0
+    if(!number.between?(1, 65535)) { cannot(text, "'{port}' is not a port") }
+    [host, number]
+}
+
+write := { a : Address -> String |
+
+    # One that was put together by hand can have anything in it
+    if(read_host(a.host, a.host).at(1) != Nil || !a.path.startsWith('/')) { raise("An Address needs a host such as 'example.com' and a path that starts with /") }
+    text := a.site ++ a.path
+    if(a.query.size > 0) { text = text ++ '?' ++ write_query(a.query) }
+    a.fragment.nil? ? text ! { text ++ '#' ++ encode_all(a.fragment.replace('%', '%25'), In_rest) }
+}
+
+# Where a link in the page with that address goes, as in RFC 3986
+follow := { a : Address, link : String -> Address |
+    link = link.trim
+    check_letters(link)
+    colon := link.find(':')
+    first := link.find('/?#'.toCharacterSet) ||| link.size
+    if(!colon.nil?) { if(colon < first) { return(read(link)) } }
+    if(link.startsWith('//')) { return(read(a.scheme ++ ':' ++ link)) }
+    parts := read_rest(link, link)
+    path := parts.at(0)
+    if(path == '') {
+        has_query? := link.startsWith('?')
+        query := has_query? ? parts.at(1) ! a.query
+        return(a.with { query = query; fragment = parts.at(2) })
+    }
+    if(!path.startsWith('/')) { path = (a.path % '/').limit(-1).join('/') ++ '/' ++ path }
+    path = read_path(path, link)
+    a.with { path = path; query = parts.at(1); fragment = parts.at(2) }
+}
+
+# Adds parts to the path. What's in them can't lead anywhere else
+add := { a : Address, parts : List -> Address |
+    path := a.path.endsWith('/') ? a.path.limit(-1) ! a.path
+    parts.each { part |
+        part = part.toString
+        if(part == '' || part == '.' || part == '..') { raise("Cannot add '{part}' to the path of an address") }
+        path = path ++ '/' ++ encode(part)
+    }
+    a.with { path = path }
+}
+set := {
+    a : Address
+    name : String
+    value
+    -> Address
+    ---
+    query := []
+    done? := value.nil?
+    a.query.each { pair |
+        if(pair.at(0) != name) {
+            query.push!(pair)
+        } else if(!done?) {
+            query.push!([name, value.toString])
+            done? = True
+        }
+    }
+    if(!done?) { query.push!([name, value.toString]) }
+    a.with { query = query }
+}

@@ -1286,6 +1286,7 @@ Core.extend {
 
     # Types
     .Able := Able
+    .Base64 := Base64
     .Boolean := Boolean
     .Character := Character
     .CharacterSet := CharacterSet
@@ -1296,6 +1297,8 @@ Core.extend {
     .False := False
     .Float := Float
     .Function := Function
+    .Hash := Hash
+    .Hex := Hex
     .Integer := Integer
     .JSON := JSON
     .List := List
@@ -1744,6 +1747,110 @@ JSON.extend {
     }
 }
 
+# Hash
+# The hashes are made in src/encode.c, as bytes
+Hash.extend {
+
+    # Returns the SHA-256 of a text or bytes, in hexadecimal.
+    .sha256 := { text : String -> String | Hex.write(._sha256(text)) }
+
+    # Returns the HMAC with SHA-256, which only someone with the key can
+    # make.
+    .hmac := {
+        text : String
+        key : String
+        -> String
+        ---
+        Hex.write(._hmac(text, key))
+    }
+    .hmac += { text, key : Secret | raise("Only whoever sends off a Secret knows its value, so Hash can't use {key} as a key") }
+
+    # Whether a signature from someone else is the HMAC of the text. It's
+    # in hexadecimal, or in Base64.
+    .signed? := {
+        text : String
+        key : String
+        signature : String
+        -> Boolean
+        ---
+        right := ._hmac(text, key)
+        found := Hex._read(signature) ||| Base64._read(signature)
+        !found.nil? && .same?(right, found)
+    }
+}
+
+# Hex and Base64
+Hex.extend {
+    .read := { text : String -> String |
+        bytes := ._read(text)
+        if(bytes.nil?) { raise("'{text}' is not hexadecimal, such as 7465610a") }
+        bytes
+    }
+}
+Base64.extend {
+    .read := { text : String -> String |
+        bytes := ._read(text)
+        if(bytes.nil?) { raise("'{text}' is not Base64, such as dGVh") }
+        bytes
+    }
+}
+
+# Address
+# A web address, taken apart. The path is still written as in %20, since a
+# / in one of its parts isn't the same as one between them. How it's read is
+# in _address.madi, which is only loaded when something of that is called
+address_part := []
+address_parts := { |
+    if(address_part.size == 0) {
+        _unlimit
+        module := _new_module('_address', True, True)
+        _load(address_file, Global, module)
+        address_part.push!(module)
+    }
+    address_part.at(0)
+}
+Global.Address := type {
+    scheme : String
+    host : String
+    port : Integer?
+    path : String = '/'
+    query : List = []
+    fragment : String?
+}
+Address.extend {
+
+    # Reads text such as https://example.com/teas?size=2.
+    .read := { text : String -> Address | address_parts().read(text) }
+    .from_json := { text : String -> Address | Address.read(text) }
+    .to_json := { -> String | .toString }
+
+    # Returns the start of it, such as https://example.com.
+    .site := { -> String | .scheme ++ '://' ++ .host ++ (.port.nil? ? '' ! { ':' ++ .port.toString }) }
+
+    # Returns the parts of the path, without the / between them and as they
+    # were before they were written with a %.
+    .parts := { -> List | (.path % '/').reject('').map { part | address_parts().decode(part) } }
+
+    # Returns the first value with that name in the query, or Nil.
+    .at := { name : String | pair := .query.find { p | p.at(0) == name }; pair.nil? ? Nil ! { pair.at(1) } }
+
+    # Returns a copy with another value in the query, or without it for Nil.
+    .set := { name : String, value -> Address | address_parts().set(SELF, name, value) }
+
+    # Returns a copy with more parts at the end of the path.
+    .add := { parts... -> Address | address_parts().add(SELF, parts) }
+
+    # Returns where a link in the page at this address goes.
+    .follow := { link : String -> Address | address_parts().follow(SELF, link) }
+
+    # The part behind the ? as lists with a name and a value, which is also
+    # what forms send.
+    .read_query := { text : String -> List | address_parts().read_query(text) }
+    .write_query := { pairs : List -> String | address_parts().write_query(pairs) }
+    .toString := { -> String | ._type? ? 'Address' ! { address_parts().write(SELF) } }
+}
+Core.extend { .Address := Address }
+
 # CSV
 # What this does is in _csv.madi. Few programs need that, so it's only loaded
 # when something here is called
@@ -1871,13 +1978,14 @@ this_file := Mirror.of(SCOPE).file.clone
 library_folder := this_file.limit(this_file.size - 'init.madi'.size)
 modules_file := library_folder ++ '_modules.madi'
 csv_file := library_folder ++ '_csv.madi'
+address_file := library_folder ++ '_address.madi'
 expect_file := library_folder ++ '_expect.madi'
 time_file := library_folder ++ '_time.madi'
 time_zones_file := library_folder ++ '_time_zones.madi'
 money_file := library_folder ++ '_money.madi'
 
 # Whether a file is one of those that are always there. Errors in them are about who called them
-Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, money_file, time_file, expect_file].has?(file) }
+Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, money_file, time_file, expect_file, address_file].has?(file) }
 
 # Prints an error that nothing rescued, with the calls that led to it. Madi prints the file and the line before this,
 # and prints the error by itself if this fails

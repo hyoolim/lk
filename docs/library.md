@@ -6,9 +6,9 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time)
+**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Address](#address)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Log](#log) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -811,6 +811,77 @@ They have `read`, `write`, `fits?`, `find`, `all` and `replace`. A time zone aft
 | `zone` | A short name such as `KST`, only for writing |
 | `plain_month`, `plain_day`, `plain_hour`, `plain_hour12` | Without a zero in front. When reading, that's always fine |
 
+## Hash
+
+A hash is a short text that stands for a longer one. Whoever changes the long one gets another hash.
+
+```madi
+Hash.sha256('tea')          # => 'a9f74d1ec36ebdeb2da3f6e5868090cd2a2d20b3dcca7b62f60304b1d3d9ef42'
+```
+
+With a key it's a signature, which only someone with the same key can make. Services send one with a webhook, so that you know it's from them:
+
+```madi
+body := '{"action":"opened"}'
+header := 'sha256=' ++ Hash.hmac(body, 'our key')
+Hash.signed?(body, 'our key', header.after('='))        # => True
+Hash.signed?(body, 'another key', header.after('='))    # => False
+```
+
+| Method | What it does |
+| --- | --- |
+| `sha256(text)` | The SHA-256 of the bytes, as 64 hexadecimal digits |
+| `hmac(text, key)` | The HMAC with SHA-256, written the same way |
+| `signed?(text, key, signature)` | Whether the signature is right. It can be hexadecimal or Base64. Check the body as it came, before `JSON.read` |
+| `same?(a, b)` | Whether two texts are the same. It takes as long for a nearly right one, so nobody can find out a token by trying. `==` doesn't |
+
+These are too fast for the passwords of people. Someone who gets a list of such hashes can try billions of passwords a second.
+
+## Base64 and Hex
+
+Bytes as plain letters:
+
+```madi
+Base64.write('마디')                 # => '66eI65SU'
+Base64.read('dGVh')                 # => 'tea'
+Hex.write('tea')                    # => '746561'
+Hex.read('74656')                   # Error: '74656' is not hexadecimal
+```
+
+`Base64.write_url` uses `-` and `_`, and has no `=` at the end, so it can go into a web address. `Base64.read` takes both kinds.
+
+## Address
+
+A web address, taken apart:
+
+```madi
+page := Address.read('https://example.com/teas/green%20tea?size=2#top')
+page.host                           # => 'example.com'
+page.parts                          # => ['teas', 'green tea']
+page.at('size')                     # => '2'
+page.set('size', 5).toString        # => 'https://example.com/teas/green%20tea?size=5#top'
+page.follow('../about').toString    # => 'https://example.com/about'
+
+shop := Address.read('https://example.com/shop')
+shop.add('mint & lime').set('q', 'a+b').toString    # => 'https://example.com/shop/mint%20%26%20lime?q=a%2Bb'
+Address.read('https://example.com@bad.com')         # Error: Cannot read the address 'https://example.com@bad.com'
+```
+
+| Method | What it does |
+| --- | --- |
+| `Address.read(text)` | Letters such as `é` in the path are written as in `%C3%A9`, and `..` is taken out |
+| `scheme`, `host`, `port` | Such as `'https'` and `'example.com'`. The port is `Nil` if it's the usual one |
+| `path`, `parts` | The path as it's written, and a list of its parts as they're meant |
+| `query`, `at(name)` | A list of lists with a name and a value, and the first value with that name, or `Nil` |
+| `fragment` | What's behind the `#`, or `Nil` |
+| `site` | Such as `'https://example.com'` |
+| `add(parts...)` | A copy with more at the end of the path. What's in a part can't lead anywhere else |
+| `set(name, value)` | A copy with that value in the query, or without it for `Nil` |
+| `follow(link)` | Where a link in that page goes |
+| `Address.read_query(text)`, `Address.write_query(pairs)` | Only the part behind the `?`, which is also what forms send |
+
+Addresses that programs read in different ways are an error, such as those with a `\` or a name and an `@` in front of the site. So the site that you check is the one that's asked. `Web.fetch` takes an `Address` too, and JSON has it as text.
+
 ## Printing and reading
 
 | Function | What it does |
@@ -1101,6 +1172,49 @@ one.nextFloat < 1.0                 # => True
 ```
 
 `nextInteger` is any 32-bit number, also below 0. `nextFloat` is from 0 to 1. Without a seed, `new` picks one, which is in `seed`.
+
+## Token
+
+Text that nobody can guess, for logins, links and keys. Never use `random` for those, since whoever sees some of its numbers can work out the next ones.
+
+```madi
+Token.text.size                     # => 43
+Token.digits(6).size                # => 6
+Token.uuid.size                     # => 36
+```
+
+| Method | What it gives |
+| --- | --- |
+| `text` | 32 random bytes as letters, digits, `-` and `_` |
+| `text(size)` | The same with fewer or more bytes, but at least 16 |
+| `digits(count)` | A short code, such as `'052917'`. Only let people try it a few times |
+| `uuid` | Such as `'1b4e28ba-2fa1-41d2-883f-0016d3cca427'` |
+| `bytes(size)` | The bytes themselves |
+
+A [recording of a module](record-and-replay.md#one-module) has the tokens that it got, and anyone can read them there.
+
+## Log
+
+What a program is doing, for whoever looks after it. Each line goes to the standard error:
+
+```madi orders.madi
+Log.info('Order paid') { order = 5, price = 4.usd }
+Log.error('Cannot reach the shop') { problem = Error.new('Timed out') }
+Log.debug('This is not shown')
+```
+
+```console
+$ madi orders.madi 2>&1 | cut -c 26-
+INFO    Order paid order=5 price=$4.00
+ERROR   Cannot reach the shop problem="Timed out"
+```
+
+In front is the time in UTC, such as `2026-12-31T00:30:00.250Z`.
+
+- The levels are `debug`, `info`, `warning` and `error`. `Log.set_level!('debug')` shows all of them, and `Log.set_level!('error')` only errors.
+- `Log.set_json!(True)` writes each line as JSON, for programs that collect them.
+- A [`Secret`](#secret) stays hidden. A message is always one line, so text from a stranger can't pretend to be another one.
+- A [recorded program](record-and-replay.md) has no `Log`. Its recording has more than a log could.
 
 ## Web
 

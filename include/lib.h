@@ -9,6 +9,7 @@
 #include "csv.h"
 #include "dir.h"
 #include "dl.h"
+#include "encode.h"
 #include "env.h"
 #include "err.h"
 #include "file.h"

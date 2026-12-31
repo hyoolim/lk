@@ -1,0 +1,61 @@
+# Says what a program is doing, for whoever looks after it. Each line goes to
+# the standard error, with the time, how much it matters, and fields:
+#
+#   Log.info('Order paid') { order = 5, price = 4.usd }
+#   2026-12-31T00:30:00.250Z INFO    Order paid order=5 price=$4.00
+LogLevel := one_of('debug', 'info', 'warning', 'error')
+Global.Log := Object.with { }
+Log.extend {
+    levels := ['debug', 'info', 'warning', 'error']
+    settings := type { level : LogLevel = 'info', json? : Boolean = False } { }
+    now := VirtualMachine._retrieve('seconds since epoch')
+
+    # Only this level and what matters more is written. It's 'info' if the
+    # program doesn't change it.
+    .level := { -> String | settings.level }
+    .set_level! := { level : LogLevel | settings.level = level; SELF }
+
+    # Whether each line is JSON, for programs that collect them.
+    .json? := { -> Boolean | settings.json? }
+    .set_json! := { json? : Boolean | settings.json? = json?; SELF }
+
+    # What a value looks like in a line. An error is what it says
+    text_of_value := { value | value.is?(Error) ? { value.message.toString } ! { value.toString } }
+
+    # On one line, so that nobody can make up another one
+    in_line := { text | text.any? { c | c < 0c\  || c == 0c" || c == 0c\\ } ? { JSON.write(text) } ! text }
+    in_field := { text | text == '' || text.has?(' ') || text.has?('=') ? { JSON.write(text) } ! { in_line(text) } }
+
+    # Numbers and a few others stay what they are
+    in_json := { value |
+        value.nil? || value.is?(Boolean) || (value.is?(Number) ? { value.finite? } ! False) ? value ! { text_of_value(value) }
+    }
+    time := { | Time.like('{year}-{month}-{day}T{hour}:{minute}:{second}.{millisecond}Z').write(Time.at(now())) }
+    write_line := { level, message, fields |
+        if(settings.json?) {
+            # A name can only be there once
+            taken := ['time', 'level', 'message']
+            pairs := [['time', time()], ['level', level], ['message', message]] ++ fields.map { [name, value] | [taken.has?(name) ? name ++ '_' ! name, in_json(value)] }
+            '{' ++ pairs.map { [name, value] | JSON.write(name) ++ ':' ++ JSON.write(value) } .join(',') ++ '}'
+        } else {
+            more := fields.map { [name, value] | " {name}={in_field(text_of_value(value))}" } .join
+            "{time()} {level.uc.justifyLeft(7)} {in_line(message)}{more}"
+        }
+    }
+    # Each value is in a list, since it can be a function
+    values_in := { fields | Madi._settings(@fields).pairs.map { [name, held] | [name, held.at(0)] } }
+    say := { level, message, fields |
+        if(levels.position(level) >= levels.position(settings.level)) {
+            STDERR.write(write_line(level, message, fields) ++ Newline)
+        }
+        Nil
+    }
+    .debug := { message : String | say('debug', message, []) }
+    .debug += { message : String, fields : Function | say('debug', message, values_in(@fields)) }
+    .info := { message : String | say('info', message, []) }
+    .info += { message : String, fields : Function | say('info', message, values_in(@fields)) }
+    .warning := { message : String | say('warning', message, []) }
+    .warning += { message : String, fields : Function | say('warning', message, values_in(@fields)) }
+    .error := { message : String | say('error', message, []) }
+    .error += { message : String, fields : Function | say('error', message, values_in(@fields)) }
+}

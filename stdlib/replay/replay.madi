@@ -1,0 +1,43 @@
+# Runs programs in a world where everything from the outside goes
+# through a recording, so they can be run again with the same clicks.
+# A recording is saved as a gibo, the record of a game of baduk.
+#
+#   session.madi         a program that runs, with its clicks and timers
+#   words.madi           the words that the program and a language get
+#   actions.madi         clicks and actions as text, and what older ones had
+#   rules.madi           always, never and eventually
+#   formerly.madi        steps that were recorded with other code
+#   change.madi          going on with other code
+#   write.madi           the text of a recording
+#   read.madi            reading that again, also from older versions
+#   again.madi           doing all steps of a recording again
+#   undo.madi            taking the last step back
+#   record_command.madi  madi record
+#   replay_command.madi  madi replay
+#   options.madi         what comes after those two, and secrets
+#   terminal.madi        what they say, and files
+#
+# All of them add to Replay, which is what other files get.
+needs(Mirror)
+Replay := Object.with { }
+Replay.extend {
+    # Calls the block and returns the error in it with the line of the
+    # program that it's from, or Nil.
+    .attempt := { block |
+        rescue { e |
+            line := Replay.line(Mirror.of(SCOPE).caller)
+            message := e._retrieve('message')
+            (message.nil? ? 'break outside of a loop' ! { message.toString }) ++ (line.nil? ? '' ! { ' (line ' ++ line.toString ++ ')' })
+        }
+        block()
+        Nil
+    }
+
+    .line := { frame |
+        while(!frame.nil?) {
+            if(frame.file == '(parsed)') { return(frame.line) }
+            frame = frame.caller
+        }
+        Nil
+    }
+}

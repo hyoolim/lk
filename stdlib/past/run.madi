@@ -1,0 +1,273 @@
+# Does the steps of a past
+needs(Mirror, Replay, VirtualMachine, Web)
+Past.extend {
+    # The steps with the ones that were added
+    .steps := { source, plan |
+        if(plan.added.size == 0) {
+            source.steps
+        } else {
+            all := source.steps.at(0, plan.known + 1 - plan.added.size)
+            plan.added.each { a | all.insert!(a.at(0), a.at(1)) }
+            all
+        }
+    }
+
+    # The same, but as the code that's there now knows them
+    .carried_steps := { source, plan |
+        all := .steps(source, plan)
+        if(plan.fixed? || (plan.edits.any? { e | e.at(1).nil?.not? })) {
+            done := .outcome(source, plan)
+            all = all.map { s | s }
+            done.carried.each { c | all.set!(c.at(0), c.at(1)) }
+        }
+        all
+    }
+
+    .list_of_steps := { source, plan |
+        all := .carried_steps(source, plan)
+        if(plan.stop == 0) {
+            []
+        } else {
+            1.to(plan.stop).map { i |
+                s := all.at(i)
+                Past.Step { number = i; kind = s.kind.clone; name = s.name.clone; time = s.time; text = s.block; left_out = plan.skipped.has?(i) }
+            }
+        }
+    }
+
+    .outcome := { source, plan |
+        key := .key(plan)
+        found := source.cache.at(key)
+        if(found.nil?) {
+            found = .summary(.fresh(source, plan))
+            source.cache.set!(key, found)
+        }
+        found
+    }
+
+    # Only what's needed to read it. A whole session takes much more, and
+    # a program that asks about its past has many of them
+    .summary := { done |
+        error := done.error
+        step := done.step
+        part := done.part
+        gap := done.gap
+        missed := done.missed
+        carried := done.carried
+        kept := done.session.nil? ? [] ! { done.session.kept }
+        printed := done.printed
+        broken := done.broken
+        pending := done.pending
+        names := done.session.nil? ? [] ! { .program_names(done.session) }
+        clicks := done.session.nil? ? [] ! { done.session.names }
+        doers := done.session.nil? ? [] ! { done.session.actions }
+        values := Map.new
+        names.each { n |
+            v := [Mirror.of(done.session.program).get(n)]
+            if(Past.plain?(v.at(0))) { values.set!(n, [Past.copy(v.at(0))]) }
+        }
+        done = Nil
+        SCOPE
+    }
+
+    .fresh := { source, plan |
+        if(source.depth == 0) { source.runs = 0 }
+        source.runs += 1
+        if(source.runs > Past.Most) { raise('This past asks about its own past too many times') }
+        number_from := VirtualMachine._retrieve('number from')
+        last_id := number_from(0)
+        source.depth += 1
+        end := { | number_from(last_id); source.depth -= 1 }
+        rescue { e | end(); raise(e) }
+        result := .run(source, plan, Nil)
+        end()
+        result
+    }
+
+    # Does all the steps. Calls watch after every part of one, if it's there
+    .run := { source, plan, watch | done := .start(source, plan, watch); done.go(plan.stop + 1); done }
+
+    # The same, but only as far as go says, which can be called again to go
+    # on from there. 0 is the start of the program, and one more than there
+    # are steps is what comes after the last one
+    .start := { source, plan, watch |
+        all := .steps(source, plan).at(0, plan.known + 1)
+        start := all.at(0)
+        session := Nil
+        printed := ''
+        print := { text | printed = printed ++ text; Nil }
+        missed := []
+
+        # Steps that are something else with this code, as [number, step],
+        # and the code that the next one was recorded with
+        carried := []
+        recorded := source.code
+
+        # What the rules say, see check_rules in replay/rules.madi
+        broken := { | session.nil? ? [] ! { session.broken } }
+        pending := { | session.nil? ? [] ! { session.pending } }
+
+        # Where it stopped, and why
+        error := Nil
+        step := 0
+        part := 'step'
+
+        # Requests without a saved reply. The first one that nobody says
+        # anything about ends what can be known
+        gaps := []
+        gap := Nil
+        web := if(!source.access.nil?) {
+            recording := Past.recording(source, all)
+            Replay.saved_web(recording) { request | gaps.push!(request); 0 - gaps.size }
+        }
+        answered := 0
+        fill_gaps := { |
+            while(answered < gaps.size && (error.nil?) && (gap.nil?)) {
+                request := gaps.at(answered)
+                answered += 1
+                reply := if(plan.suppose.size != 0) {
+                    ask := plan.suppose.at(0).at(0)
+                    ask(request)
+                }
+                if(reply.nil?) {
+                    gap = request
+                } else {
+                    if(!reply.is?(Web.Reply)) { raise('suppose needs a Web.Reply or Nil, not ' ++ Past.show(reply)) }
+                    if(answered > Past.Most) { raise('The changed program keeps asking for more') }
+                    error = Replay.attempt { session.suppose(-answered, reply) }
+                }
+            }
+        }
+        do_part := { i, name, block |
+            if(error.nil? && (gap.nil?)) {
+                if(source.depth == 1) { source.runs = 0 }
+                step = i
+                part = name
+                printed_before := printed.size
+                error = Replay.attempt(block)
+                fill_gaps()
+                if(!watch.nil?) { watch(i, name, session, printed.offset(printed_before)) }
+            }
+        }
+        now := Past.code_of(plan)
+        changes := Past.changes(source, plan, now)
+        edit := { i |
+            if(plan.edits.size != 0) {
+                plan.edits.each { e |
+                    if(e.at(0) == i) {
+                        part = 'change'
+                        now.apply(e)
+                        session.rework(e.at(1) ||| session.code, Past.changes(source, plan, now))
+                    }
+                }
+            }
+        }
+        begin := { |
+            do_part(0, 'step') { |
+                session = Replay.start(source.seed, start.time, plan.code, @print, source._retrieve('language'), web, changes, source.loose)
+            }
+        }
+        do_step := { i |
+            if(i < all.size) {
+                s := all.at(i)
+                extra := plan.added.size == 0 ? Nil ! { plan.added.find { a | a.at(0) == i } }
+                do_part(i, 'timers') { | session.wait(s.time); edit(i) }
+                do_part(i, 'step') { |
+                    skipped? := plan.skipped.has?(i)
+                    now_is := [s]
+
+                    # What a step that's left out would be only matters for its name
+                    problem := skipped? ? { Replay.attempt { now_is.set!(0, session.carry(s, recorded)) } } ! { now_is.set!(0, session.carry(s, recorded)); Nil }
+                    if(s.kind == 'code') { recorded = Replay.whole_lines(s.block) }
+                    was_dropped? := s.skipped? && (s.kind != 'code') && (s.refused.nil?)
+                    left_out? := now_is.at(0).nil? || was_dropped?
+                    if(!left_out?) { if(!now_is.at(0).same_object?(s)) { s = now_is.at(0); carried.push!([i, s]) } }
+                    gone? := left_out? ? False ! { s.kind == 'click' ? { !session.knows?(s.name) } ! { s.kind == 'do' ? { !session.knows_action?(s.name) } ! False } }
+                    if(gone?) { missed.push!(i) }
+
+                    # What was refused may be fine with this code
+                    refused? := gone? || left_out? || skipped? || (s.refused.nil?) || (plan.trying == i) ? False ! { Past.refused_at?(source, plan, i) }
+                    if(gone? || left_out? || skipped? || refused? || (s.kind == 'code' && (now.fixed? || s.skipped?))) {
+                        session.skip(s, extra.nil?)
+                    } else if(extra.nil?) {
+                        session.step(s)
+                    } else {
+                        session.extra(s, Past.number_of(plan, extra), extra.at(2))
+                    }
+                }
+            }
+        }
+        finish := { |
+            if(!(plan.until.nil? && !plan.edits.any? { e | e.at(0) > plan.stop })) {
+                do_part(plan.stop + 1, 'timers') { |
+                    if(!plan.until.nil?) { session.wait(plan.until, plan.before?) }
+                    edit(plan.stop + 1)
+                    if(plan.has_end? || (plan.edits.any? { e | e.at(0) > plan.stop })) { session.draw }
+                }
+            }
+        }
+
+        # The step that comes next
+        next := 0
+        go := { last |
+            while(next <= last && (next <= plan.stop + 1)) {
+                i := next
+                next += 1
+                i == 0 ? { begin() } ! { i <= plan.stop ? { do_step(i) } ! { finish() } }
+            }
+            Nil
+        }
+        SCOPE
+    }
+
+    # Whether a step that was refused would still break a rule. The steps
+    # up to there run apart from everything else to find out
+    .refused_at? := { source, plan, i |
+        done := .outcome(source, plan.with {
+            stop = i; until = Nil; before? = False; has_end? = False; trying = i; edits = plan.edits.keep { e | e.at(0) <= i }
+        })
+        done.error.nil? && (done.broken.any? { b | b.step == i && (b.how == 'step') })
+    }
+    .refuses? := { past, i | parts := past._parts; .refused_at?(parts.source, parts.plan, i) }
+
+    # The rules that broke, with words for where that was
+    .broken := { source, plan, done |
+        result := done.broken.map { b | Past.broken_rule(b.rule, b.step, b.time, Past.where(source, plan, b.step, b.how)) }
+        if(plan.has_end? && (.problem(source, plan, done).nil?)) {
+            done.pending.each { n | result.push!(Past.broken_rule(n, plan.stop + 1, plan.until, Nil)) }
+        }
+        result
+    }
+
+    .broken_rule := { rule, step, time, where |
+        toString := { | where.nil? ? { 'did not happen: ' ++ rule } ! { rule ++ ', at ' ++ where } }
+        SCOPE
+    }
+
+    # Programs could use the access to secrets from a request that was
+    # never sent, so every run has one of its own, without their values
+    .recording := { source, steps |
+        access := Web.access(source.access.sites, source.access.secrets.map { s | Web.secret(s.name, s.site, Nil) })
+        SCOPE
+    }
+
+    # What Replay.start needs to know about them
+    .changes := { source, plan, now |
+        actions := Map.new
+        given := now.values.map { v | v }
+        now.actions.each { a | actions.set!(a.at(0), a.at(1)) }
+
+        # Functions see the variables of the program before their own.
+        # Lists are copied, since every run can change them
+        apply := { program |
+            values := Map.new
+            given.each { v |
+                value := [v.at(1).at(0)]
+                values.set!(v.at(0), value.at(0).is?(Function) ? { Replay.move_into(program, value.at(0)) } ! { Past.copy(value.at(0)) })
+            }
+            Mirror.of(program).give(values)
+        }
+        past := { count, time, before? | Past.new(source, Past.plan_up_to(plan, count, time, before?)) }
+        SCOPE
+    }
+}

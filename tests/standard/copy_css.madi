@@ -2,7 +2,7 @@
 # Usage: madi copy_css.madi path/to/stdlib [version]
 #
 # Without a version it takes the newest release. Nothing in that file is changed by hand or in here,
-# so its diff shows what's new at MDN. What we do differently is in css.madi, with the reasons.
+# so its diff shows what's new at MDN. What we do differently is in css/tables.madi, with the reasons.
 shell := use('../shell')
 
 Releases := 'https://registry.npmjs.org/mdn-data/latest'
@@ -75,7 +75,7 @@ property_table := table(names.map { name | [name, properties.at(name).at('syntax
 type_table := table(type_names.map { name | [name, types.at(name).at('syntax')] })
 longhand_table := table(longhands.map { name | [name, properties.at(name).at('computed').join(' ')] })
 shell.write_file(args.at(0) ++ '/css_from_mdn.madi', "# Made by tests/standard/copy_css.madi, so don't change it by hand. Run
-# make copy-css for a newer version, and see css.madi for what Madi does
+# make copy-css for a newer version, and see css/tables.madi for what Madi does
 # differently.
 #
 # It's from version {version} of https://github.com/mdn/data, which is in

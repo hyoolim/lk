@@ -1,0 +1,205 @@
+# Reads the text of a recording
+needs(File, OldCode, Past, Web)
+Replay.extend {
+    .reply_in := { step | Web.read_reply(step.name.offset(Replay.word(step.name).size + 1), step.block) }
+
+    # The text of a program with a Newline after every line, and its lines
+    .whole_lines := { text | text.size == 0 || (text.endsWith(Newline)) ? text ! { text ++ Newline } }
+
+    .code_lines := { text |
+        lines := text % Newline
+        if(lines.at(-1).size == 0) { lines.pop! }
+        lines
+    }
+
+    # Reads the text of a recording. The first step is the start of the
+    # program, and the last one may be its end. The others are clicks,
+    # something entered under a name, and lines of code that ran inside
+    # the program.
+    .parse := { text |
+        program := Nil
+        seed := Nil
+        code := []
+        steps := []
+        in_code := False
+
+        # What the code can still do because it's older. 'types' is for lists
+        # and maps that don't remember the type of their field or variable,
+        # and 'names' for that and names with ? that can have any value
+        loose := Nil
+        sites := []
+        secrets := []
+
+        # The lines below a request or reply
+        block := Nil
+        number := 0
+        damaged := { | raise('Cannot read line ' ++ number.toString ++ ' of the recording') }
+        add := { kind, rest |
+            time := Replay.word(rest)
+            if(time.toNumber.nil?) { damaged() }
+            steps.push!(Replay.step(kind, rest.offset(time.size + 1), time.toNumber))
+        }
+        last_step := { | if(steps.size == 0) { damaged() }; steps.at(-1) }
+
+        read := { kind, rest | damaged() }
+        read += { kind : 'gibo', rest | }
+        read += { kind : 'program', rest | program = rest }
+        read += { kind : 'seed', rest | seed = rest.toInteger }
+        read += { kind : 'loose', rest |
+            if(['logic', 'types', 'names'].has?(rest).not?) { damaged() }
+            loose = rest
+        }
+        read += { kind : 'code', rest |
+            if(rest.size == 0) {
+                in_code = True
+            } else {
+                last_step()
+                add(kind, rest)
+                block = steps.at(-1).lines
+            }
+        }
+        read += { kind : 'start', rest | in_code = False; add(kind, rest) }
+        read += { kind : 'click', rest | last_step(); add(kind, rest) }
+        read += { kind : 'do', rest | last_step(); add(kind, rest) }
+        read += { kind : 'enter', rest | last_step(); add(kind, rest) }
+        read += { kind : 'run', rest | last_step(); add(kind, rest) }
+        read += { kind : 'web', rest | sites.push!(rest) }
+        read += { kind : 'secret', rest |
+            name := Replay.word(rest)
+            secrets.push!(Web.secret(name, rest.offset(name.size + 1), Nil))
+        }
+        read += { kind : 'reply', rest |
+            last_step()
+            add(kind, rest)
+            if(Replay.word(steps.at(-1).name).toInteger.nil?) { damaged() }
+            block = steps.at(-1).lines
+        }
+        read += { kind : 'ask', rest |
+            if(Replay.word(rest).toInteger.nil?) { damaged() }
+            asked := Replay.asked(Replay.word(rest).toInteger, rest.offset(Replay.word(rest).size + 1))
+            last_step().asks.push!(asked)
+            block = asked.lines
+        }
+        read += { kind : 'refused', rest | s := last_step(); s.refused = rest }
+        read += { kind : 'end', rest | last_step(); add(kind, rest) }
+        read += { kind : '>', rest | last_step().print(rest ++ Newline) }
+        read += { kind : '|', rest | last_step().print(rest) }
+        read += { kind : '!', rest | last_step().fail(rest) }
+
+        lines := text % Newline
+        lines.pop!
+        if(lines.size > 0 && lines.at(0).startsWith('gibo module')) { raise('This is a recording of a module. Use madi compare') }
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11'].has?(lines.at(0)).not?)) {
+            raise('This is not a recording that this version of Madi can read')
+        }
+        lines.each { line |
+            number += 1
+            if(in_code && (line.startsWith('    '))) {
+                code.push!(line.offset(4))
+            } else if(!block.nil? && (line.startsWith('    '))) {
+                block.push!(line.offset(4))
+            } else {
+                block = Nil
+                kind := Replay.word(line)
+                read(kind, line.offset(kind.size + 1))
+            }
+        }
+        if(program.nil? || seed.nil? || (steps.size == 0)) { raise('The recording is not complete') }
+        code = .renew_code(code.map { l | l ++ Newline } .join, text)
+        if(.version(text) < 10) {
+            steps.each { s |
+                if(s.kind == 'run') { s.name = Replay.renew_code(s.name, text) }
+                if(s.kind == 'code') { s.lines = Replay.renew_code(s.block, text) % Newline }
+            }
+        }
+        access := sites.size == 0 ? Nil ! { Web.access(sites, secrets) }
+
+        # Renewing the code doesn't change this, so it's saved with a line for
+        # it
+        if(.version(text) < 4) { loose = 'names' }
+        if(.version(text) < 6 && (loose.nil?)) { loose = 'types' }
+        if(.version(text) < 8 && loose.nil?) { loose = 'logic' }
+
+        # Whether every character has only one byte
+        plain? := ((0c\t - 9).toString ++ '-' ++ (0c~ + 1).toString).toCharacterSet.has?(text)
+        SCOPE
+    }
+
+    # The code of older recordings is written so that it still does the same.
+    # In a gibo 1 double quotes were the same as single ones, so a { in them
+    # had no meaning, and gets a \ in front. Up to a gibo 2 -> was a
+    # dot for everything before it, also before := and =, and @x was a list
+    # with x. Up to a gibo 4 && and || always ran both sides. Up to a gibo 6
+    # .> was a dot for everything before it, up to := and =, and $x was
+    # x.toString. Up to a gibo 8 a ~= b was a.same_object?(b). Up to
+    # a gibo 9 everything had toBoolean, and up to a gibo 10 everything had as
+    .version := { recording : String -> Integer |
+        (1.to(10).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 11
+    }
+
+    .renew_code := { code, recording |
+        version := .version(recording)
+        if(version < 2) { code = OldCode.escape_braces(code) }
+        if(version < 3) { code = OldCode.renew_signs(code) }
+        if(version < 5) { code = OldCode.run_both_sides(code) }
+        if(version < 7) { code = OldCode.renew_dots(OldCode.renew_dollars(code), False) }
+        if(version < 9) { code = OldCode.renew_same(code) }
+        if(version < 10) { code = OldCode.hide_to_boolean(code) }
+        version < 11 ? { OldCode.hide_as(code) } ! { code }
+    }
+
+    # Returns the text up to the first space.
+    .word := { text |
+        space := text.find(' ', 0)
+        space.nil? ? text ! { text.at(0, space) }
+    }
+
+    # A step without any output may be one that crashed Madi, so saved
+    # says if there's something to compare with.
+    .step := { kind, name, time |
+        output := ''
+        error := Nil
+        saved := False
+
+        # Requests that it made, and what's in a reply
+        asks := []
+        lines := []
+
+        # The code that it was recorded with, if that isn't the last one
+        # before it in the recording
+        made_with := Nil
+        skipped? := False
+
+        # The rule that it would have broken, so it was put back
+        refused := Nil
+        block := { | lines.join(Newline) }
+        print := { text | output = output ++ text; saved = True }
+        fail := { text | error = error.nil? ? text ! { error ++ Newline ++ text }; saved = True }
+        SCOPE
+    }
+
+    .asked := { number, line |
+        lines := []
+        block := { | lines.join(Newline) }
+        SCOPE
+    }
+
+    .asked_for := { number, request |
+        result := .asked(number, Web.request_line(request))
+        block := Web.request_block(request)
+        if(block.size != 0) { (block % Newline).each { l | result.lines.push!(l) } }
+        result
+    }
+
+    # Returns the past that's in a recording, see past/past.madi
+    .open := { path : String |
+        file := File.new(path)
+        if(!file.exists? || (file.directory?)) { raise('Cannot find ' ++ path) }
+        file.open('r')
+        text := file.readAll
+        file.close!
+        .past(text)
+    }
+    .past := { text : String | .past(text, { host | host.none }) }
+    .past += { text : String, language : Function | Past.of(.parse(text), language) }
+}

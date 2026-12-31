@@ -1,0 +1,176 @@
+# The words that a program gets, and those for a language that adds some
+needs(Global, Mirror, Past, Web)
+
+# The words of every program. madi check shows them too, see Replay.words
+words_for := { session |
+    # In a function of its own, since the program must not get the session
+    make := { |
+        on := { name : String, action : Function |
+            changed := session.changes.nil? ? Nil ! { session.changes.actions.at(name) }
+            session.handlers.set!(name.clone, changed.nil? ? [action] ! { [Replay.move_into(session.program, changed.at(0))] })
+            Nil
+        }
+
+        # For a type made with action, which the block gets one of
+        on += { kind : Object, action : Function |
+            if(!Replay.action_type?(kind)) { raise('on needs the name of a click or a type made with action') }
+            changed := session.changes.nil? ? Nil ! { session.changes.actions.at(kind._CLASS) }
+            session.doers.set!(kind._CLASS, changed.nil? ? [action, kind] ! { [Replay.move_into(session.program, changed.at(0)), kind] })
+            Nil
+        }
+
+        # Says what a click or an action in an older recording is now.
+        # The block can get what it had, see formerly.madi
+        formerly := { name : String, block : Function | session.rules.push!([name.clone, [block]]); Nil }
+        every := { seconds : Number, action : Function |
+            if(seconds <= 0) { raise('every needs more than 0 seconds') }
+            session.timers.push!(Replay.timer(session.time, seconds, action))
+            Nil
+        }
+        every += { length : Duration, action : Function | every(length.seconds, action) }
+
+        # What has to be so after every step, what can't ever be, and what
+        # has to be so at least once until the end. They only say what's
+        # wrong. What to do about it is up to whoever runs the program
+        always := { name : String, test : Function | add_rule(session, 'always', name, test) }
+        never := { name : String, test : Function | add_rule(session, 'never', name, test) }
+        eventually := { name : String, test : Function | add_rule(session, 'eventually', name, test) }
+        now := { -> Number | session.time }
+        random := { limit : Integer -> Integer |
+            if(limit < 1) { raise('random needs a limit of at least 1') }
+
+            # The generator can return exactly 1
+            n := limit
+            while(n >= limit) { n = (session.generator.nextFloat * limit).floor }
+            n
+        }
+
+        # Waits without holding up anything else. It follows from the
+        # times of the steps, like every
+        sleep := { seconds : Number |
+            later := session.new_later()
+            mine := [Nil]
+            mine.set!(0, Replay.timer(session.time, seconds, { | session.timers = session.timers.reject { t | t.same_object?(mine.at(0)) }; later.finish!(Nil) }))
+            session.timers.push!(mine.at(0))
+            later.wait
+        }
+        sleep += { length : Duration | sleep(length.seconds) }
+
+        # Like the one for other programs, but with the time of the steps
+        within := { limit : Duration, call |
+            timer := Nil
+            stop := { | session.timers = session.timers.reject { t | t.same_object?(timer) } }
+            rescue { e | stop(); raise(e) }
+            result := Global._within(limit, @call) { |
+                over := session.new_later()
+                timer = Replay.timer(session.time, limit.seconds, { | stop(); over.finish!(True) })
+                session.timers.push!(timer)
+                over
+            }
+            stop()
+            result
+        }
+        write := { args... -> Nil | session.print_out(args.map { v | v.toString } .join); Nil }
+        writeLine := { args... -> Nil | write(*args, Newline) }
+
+        # Everything before this moment, as a value. Drawing isn't a
+        # moment of its own, since it happens at other times in a replay
+        past := { |
+            if(session.finishing?) { raise('Use past in an on or every, and not while drawing or in a rule') }
+
+            # New code starts as if it had always been there
+            if(session.history.size == 0 || (session.former.nil?.not?)) { raise('There is no past yet while the program starts') }
+            count := session.history.size - 1
+            if(session.changes.nil?) {
+                if(session.origin.size == 0) {
+                    session.origin.push!(Past.origin('The program', session.first_code, session.seed, session.web, session.history, session@language, session.loose))
+                }
+                session.origin.at(0).up_to(count, session.time, session.ticking?)
+            } else {
+                session.changes.past(count, session.time, session.ticking?)
+            }
+        }
+        SCOPE
+    }
+    make()
+}
+
+# And if it can use the web
+web_words_for := { session |
+    make := { |
+        Request := Web.Request
+        Reply := Web.Reply
+        secret := { name : String | session.web.access.secret(name) }
+        fetch := { url : String, action : Function | session.send(Web.Request { url = url }, action) }
+        fetch += { request : Request, action : Function | session.send(request, action) }
+        fetch += { url : String | fetch(Web.Request { url = url }) }
+        fetch += { request : Request | later := session.new_later(); session.send(request, { r | later.finish!(r) }); later.wait }
+        SCOPE
+    }
+    make()
+}
+
+# Tells where the program keeps its variables before it runs
+start_word := { session |
+    make := { |
+        _begin := { scope |
+            if(session.program.nil?) {
+                session.program = scope
+                if(!session.former.nil?) { Mirror.of(scope).share(session.former) }
+                if(!session.changes.nil?) { session.changes.apply(scope) }
+            }
+            Nil
+        }
+        SCOPE
+    }
+    make()
+}
+
+# What a language can use to make its words
+language_words := { session |
+    make := { |
+        on := Mirror.of(session.all).get('on')
+        every := Mirror.of(session.all).get('every')
+
+        # Forgets every click that the program had an on for
+        forget := { | session.handlers.clear!; Nil }
+
+        # Ends every timer
+        stop := { | session.timers.clear!; Nil }
+
+        # Calls the block after the start and after every step
+        after := { block | session.finish.set!(0, block); Nil }
+
+        # Calls the block before other code takes the place of the
+        # program, to forget what the code said when it started
+        restart := { block | session.restart.set!(0, block); Nil }
+
+        # Whether that's going on right now, so nothing is printed
+        restarting? := { | session.former.nil?.not? }
+
+        # Gives the program another word, or changes it. A variable of
+        # the program with that name wins
+        define := { name, value |
+            m := Mirror.of(Mirror.of(session.program).parent.scope)
+            if(m.names.has?(name)) { m.set(name, value) } else { m.define(name, value) }
+            Nil
+        }
+        print := { text | session.print_out(text); Nil }
+        now := { -> Number | session.time }
+
+        # Returns what was entered under a name, or Nil
+        entered := { name | session.values.at(name) }
+
+        # Changes it for the program, like clearing a box after a click
+        enter := { name, value | session.values.set!(name.clone, value.nil? ? Nil ! { value.toString }); Nil }
+        get := { name | Mirror.of(session.program).get(name) }
+
+        # Makes an action from its type alone, for a click that had
+        # nothing else. Returns the action or a list with another step,
+        # as its kind and name
+        fill := { block | session.filler.set!(0, block); Nil }
+        none := { | SCOPE }
+        SCOPE
+    }
+    make()
+}

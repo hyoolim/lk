@@ -1,0 +1,203 @@
+# Does the steps of a recording again, and compares what happens
+needs(Past, VirtualMachine, Web)
+Replay.extend {
+    # Stands in for the web in a replay, so nothing is sent. A request
+    # gets the number of the same one in the recording, and with that its
+    # reply. If the program asks the same thing twice, the first one gets
+    # the first reply. Asking for something else calls the block, which
+    # says what to do about it.
+    .saved_web := { recording, otherwise |
+        access := recording.access
+        asks := []
+        recording.steps.each { s | s.asks.each { a | asks.push!(a) } }
+        taken := Map.new
+
+        # What the current step asked for, to compare with the recording
+        made := []
+        send := { request |
+            line := Web.request_line(request)
+            block := Web.request_block(request)
+            found := asks.find { a |
+                a.line == line && (taken.at(a.number.toString).nil?) ? { a.block == block } ! False
+            }
+            number := found.nil? ? { otherwise(request) } ! { found.number }
+            taken.set!(number.toString, True)
+            made.push!(Replay.request(number, request))
+            number
+        }
+        SCOPE
+    }
+
+    # Takes requests from a program that only starts to be looked at
+    .unsent_web := { access |
+        count := 0
+        send := { request | count += 1; count }
+        SCOPE
+    }
+
+    # Runs a recording again, and returns what stopped it, or Nil if it
+    # got to the end. Calls the block before every step. Without other
+    # code it also checks that everything is the same as before.
+    .again := { recording, program, code, out, before |
+        .again(recording, program, code, out, before, { host | host.none })
+    }
+
+    .again += {
+        recording
+        program
+        code
+        out
+        before
+        language
+        ---
+        .again(recording, program, code, out, before, language, { session, i | Nil })
+    }
+
+    # Calls after with the session and the number of the step, when it's done
+    .again += {
+        recording
+        program
+        code
+        out
+        before
+        language
+        after
+        ---
+        same? := code == recording.code
+        steps := recording.steps
+        last := steps.size - 1
+        count := Replay.count(recording)
+        session := Nil
+        printed := []
+        quiet? := False
+        print := { text | if(!quiet?) { printed.push!(text); out(text) } }
+
+        made := { web | web.nil? ? '' ! { web.made.join } }
+
+        # What the steps were recorded with
+        recorded := recording.code
+
+        # The program could rescue an error, so what's missing is kept
+        missing := Nil
+        web := if(!recording.access.nil?) {
+            Replay.saved_web(recording) { request |
+                missing = missing ||| Web.request_line(request)
+                raise('There is no saved reply for ' ++ Web.request_line(request))
+            }
+        }
+
+        # Whether a step that was refused would be refused again. It's done to
+        # find out, and taken back
+        new_moment := VirtualMachine._retrieve('new moment')
+        undoer := Replay.undoer(new_moment(), recording.access)
+        past := Nil
+        refuses? := { i, step |
+            undoer.keep(session)
+            if(undoer.known?) {
+                count := session.history.size
+                quiet? = True
+                problem := Replay.attempt { session.step(step) }
+                breaks? := problem.nil? && (session.just_broken.size > 0)
+                undoer.undo(session, count)
+                quiet? = False
+                return(breaks?)
+            }
+            if(past.nil?) { past = Past.of(recording, language); if(!same?) { past = past.with_code(code) } }
+            Past.refuses?(past, i)
+        }
+
+        0.to(last).each { i |
+            step := steps.at(i)
+            stopped := 'Replay stopped at ' ++ Replay.where(step, i, count) ++ Newline
+            printed.clear!
+            if(!web.nil?) { web.made.clear! }
+            before(step)
+
+            unknown? := False
+            refused? := False
+            error := Replay.attempt { |
+                if(step.kind == 'start') {
+                    session = Replay.start(recording.seed, step.time, code, @print, @language, web, Nil, recording.loose)
+                } else {
+                    session.wait(step.time)
+                }
+                step = step.kind == 'start' ? step ! { session.carry(step, recorded) }
+                gone? := step.nil?
+                if(gone?) { step = steps.at(i) }
+                if(gone?.not? && (step.kind == 'click')) { unknown? = !session.knows?(step.name) }
+                if(gone?.not? && (step.kind == 'do')) { unknown? = !session.knows_action?(step.name) }
+                refused? = gone? || unknown? || (step.refused.nil?) ? False ! { refuses?(i, step) }
+                if(!unknown?) {
+                    if(gone?) {
+                        session.drop(step)
+                    } else if(refused? || (step.kind == 'code' && (same?.not?))) {
+                        session.skip(step)
+                    } else {
+                        session.step(step)
+                    }
+                }
+            }
+            if(unknown?) {
+                return(stopped ++ (step.kind == 'do' ? { Replay.unknown_action(program, session, step.name) } ! { Replay.unknown(program, session, step.name) }))
+            }
+
+            if(step.kind == 'code') { recorded = Replay.whole_lines(step.block) }
+            if(!missing.nil?) { return(stopped ++ Replay.not_saved(program, missing, web)) }
+
+            if(same? && (step.refused.nil?.not?) && (refused?.not?)) {
+                return(stopped ++ 'This was refused because of ' ++ step.refused.toCode ++ ', and is not anymore. Either the recording was edited, or this is a bug in Madi')
+            }
+            should_match? := same? && (step.saved || (i < last))
+            if(should_match? && (printed.join != step.output || (error != step.error) || (made(web) != Replay.show_asks(step)))) {
+
+                # Each of their bytes was a character until December 2026
+                return(stopped ++ 'The same code did something else this time. Either the recording was edited, ' ++
+                    (recording.plain? ? '' ! 'or it has letters such as é and is from before Madi counted them as one character, ') ++
+                    'or this is a bug in Madi' ++ Newline ++
+                    Replay.difference(Replay.show_asks(step) ++ Replay.output(step.output, step.error), made(web) ++ Replay.output(printed.join, error)))
+            }
+            if(!error.nil? && !should_match?) { return(stopped ++ program ++ ': ' ++ error) }
+            if(!session.nil?) { after(session, i) }
+        }
+        Nil
+    }
+
+    # Returns what's wrong with a request that isn't in the recording.
+    .not_saved := { program, line, web |
+        lines := []
+        web.asks.each { a | if(!lines.has?(a.line)) { lines.push!(a.line) } }
+        program ++ ' asks for ' ++ line ++ ', and there is no saved reply for that. ' ++
+            (if(lines.size == 0) {
+                'The recording has no requests'
+            } else if(lines.has?(line)) {
+                'It asks more often than before, or sends something else with it'
+            } else {
+                'The recording has: ' ++ lines.join(', ')
+            }) ++ '. A replay never contacts a server, so record it again to get one'
+    }
+
+    # Returns the first line that's different.
+    .difference := { recorded, replayed |
+        old := recorded % Newline
+        new := replayed % Newline
+        i := 0
+        while(i < old.size && (i < new.size) && (old.at(i) == new.at(i))) { i += 1 }
+        line := { lines | i < lines.size && (lines.at(i).size > 0) ? { lines.at(i) } ! 'nothing' }
+        'Recorded: ' ++ line(old) ++ Newline ++ 'Replayed: ' ++ line(new)
+    }
+
+    # Returns how many steps there are between the start and the end.
+    .count := { recording | recording.steps.keep { s | s.kind != 'start' && (s.kind != 'end') } .size }
+
+    .where := { step, i, count |
+        if(step.kind == 'start') {
+            'the start'
+        } else if(step.kind == 'end') {
+            'the end'
+        } else if(step.kind == 'code') {
+            'code change ' ++ i.toString ++ ' of ' ++ count.toString
+        } else {
+            (step.kind == 'run' ? 'line ' ! { step.kind ++ ' ' }) ++ i.toString ++ ' of ' ++ count.toString ++ ": '" ++ step.name ++ "'"
+        }
+    }
+}

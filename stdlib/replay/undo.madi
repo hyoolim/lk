@@ -1,0 +1,46 @@
+# Takes the last step of a session back
+needs(VirtualMachine)
+Replay.extend {
+    # Takes the last step of a session back. Doing everything before it again
+    # takes longer with every step. So every now and then this keeps what the
+    # session is like, and only what came after that is done again. The moment
+    # is from before the session was made
+    .undoer := { moment, access |
+        keep_all := VirtualMachine._retrieve('keep')
+        put_back := VirtualMachine._retrieve('put back')
+        number_from := VirtualMachine._retrieve('number from')
+        kept := Nil
+        size := 0
+        last_number := 0
+
+        # Before a step that may be taken back
+        keep := { session |
+            if(size == 0 || (session.history.size - size >= 16)) {
+                kept = access.nil? ? { keep_all(session, moment) } ! Nil
+                size = session.history.size
+                last_number = number_from(0)
+                number_from(last_number)
+            }
+            Nil
+        }
+
+        # Leaves only so many steps. Gives False if a part of the session can't
+        # go back, and then nothing has changed
+        undo := { session, count |
+            if(kept.nil?) { return(False) }
+
+            # The first one goes back too, to when it wasn't known yet
+            steps := session.history.at(size, count - size).map { s |
+                again := Replay.step_like(s, s.kind, s.name)
+                again.skipped? = s.skipped?
+                again
+            }
+            put_back(kept)
+            number_from(last_number)
+            steps.each { s | s.skipped? ? { session.skip(s) } ! { session.step(s) } }
+            True
+        }
+        known? := { | !kept.nil? }
+        SCOPE
+    }
+}

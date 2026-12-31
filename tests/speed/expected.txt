@@ -4,6 +4,6 @@ collections 153.2
 decimals 213.8
 parse 338.5
 parser 458.4
-playground 1507.4
+playground 1616.3
 records 174.8
-replay 429.3
+replay 480.6

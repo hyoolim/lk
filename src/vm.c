@@ -586,11 +586,12 @@ static madi_scope_t *eval(madi_vm_t *self, madi_str_t *code, madi_scope_t *words
     if (module != NULL)
         add_part(fr, words, module);
 
-    else if (self->is_loading)
+    // Also _modules.madi, which init.madi runs with names of its own
+    if (self->is_loading)
         fr->origin = MADI_ORIGIN_BASICS;
 
     // What the basics load can't depend on who needed it first
-    else if (fr->origin != MADI_ORIGIN_PROGRAM) {
+    else if (module == NULL && fr->origin != MADI_ORIGIN_PROGRAM) {
         fr->origin = MADI_ORIGIN_LIBRARY;
         fr->limit = fr->promise = 0;
         fr->parent = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(fr), MADI_OBJ(self->global)));

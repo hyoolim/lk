@@ -1,0 +1,80 @@
+# Puts other code in the place of a program that runs
+needs(CodeChange, Mirror, VirtualMachine)
+
+# Starts the code apart from everything else, only to look at it
+start_fresh := { session, text, with_changes |
+    number_from := VirtualMachine._retrieve('number from')
+    last_id := number_from(0)
+    rescue { e | number_from(last_id); raise(e) }
+    unsent := session.web.nil? ? Nil ! { Replay.unsent_web(session.web.access) }
+    result := Replay.start(session.seed, session.start_time, text, { t | Nil }, session@language, unsent, with_changes, session.loose)
+    number_from(last_id)
+    result
+}
+
+# Does the same as change, but isn't a step. Remembers the names
+# with another start that keep the value they have by now
+change_code := { session, text, with_changes |
+    plan := CodeChange.plan(session, start_fresh(session, session.code, session.changes), start_fresh(session, text, with_changes))
+    parts := [session.code, session.changes, session.handlers, session.timers, session.starts, session.program, session.finish.at(0), session.doers, session.rules, session.promises, session.standing, session.broken]
+    now_time := session.time
+    variables := CodeChange.no_variables
+    Mirror.of(session.program).swap(variables)
+    error := Replay.attempt { |
+        session.former = session.program
+        session.program = Nil
+        session.asked_before = session.starts.asks.map { a | a }
+        session.starts = CodeChange.starts([])
+        session.code = text
+        session.changes = with_changes
+        session.handlers = Map.new
+        session.doers = Map.new
+        session.rules = []
+        session.promises = []
+        session.standing = Map.new
+        session.broken = parts.at(11).map { b | b }
+        session.timers = []
+        session.time = session.start_time
+        session.finish.set!(0, session.first_finish.at(0))
+        session.generator.init!(session.seed)
+        forget_start := session.restart.at(0)
+        forget_start()
+        session.start { session.run_program() }
+        session.time = now_time
+        CodeChange.carry_over(plan, variables, parts, session)
+
+        # What broke or happened before stays that way, and a rule
+        # that a step made is still there
+        parts.at(9).each { p |
+            there? := session.promises.any? { q | q.name == p.name }
+            if(!(there? || p.from_start)) { session.promises.push!(p) }
+        }
+        session.promises.each { p | session.standing.set!(p.name, parts.at(10).at(p.name)) }
+        check_rules(session)
+
+        # Drawing can say what there is to click
+        session.draw()
+    }
+    session.former = Nil
+    session.asked_before = Nil
+    session.finishing? = False
+    session.time = now_time
+    if(!error.nil?) {
+        Mirror.of(parts.at(5)).swap(variables)
+        session.code = parts.at(0)
+        session.changes = parts.at(1)
+        session.handlers = parts.at(2)
+        session.timers = parts.at(3)
+        session.starts = parts.at(4)
+        session.program = parts.at(5)
+        session.finish.set!(0, parts.at(6))
+        session.doers = parts.at(7)
+        session.rules = parts.at(8)
+        session.promises = parts.at(9)
+        session.standing = parts.at(10)
+        session.broken = parts.at(11)
+        raise(error)
+    }
+    plan.kept.each { n | if(!session.kept.has?(n)) { session.kept.push!(n) } }
+    Nil
+}

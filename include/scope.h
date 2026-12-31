@@ -49,7 +49,7 @@ struct madi_scope {
     uint64_t promise; // The limit that functions of the program get from here, which goes on through the library
     enum madi_origin {
         MADI_ORIGIN_PROGRAM,
-        MADI_ORIGIN_BASICS, // init.madi, whose functions have the limit of whoever calls them, like the ones in C
+        MADI_ORIGIN_BASICS, // init.madi and _modules.madi, whose functions have the limit of whoever calls them
         MADI_ORIGIN_LIBRARY // Everything that it loads, which keeps things for itself, such as answers for next time
     } origin;               // Where the code is from
     bool is_condition;      // The limit is from a condition of a type, and not from a name that ends with ?

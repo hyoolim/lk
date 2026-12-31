@@ -22,16 +22,17 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -I"$root/include" -I"$root/src" 
     -sSUPPORT_LONGJMP=wasm -sMODULARIZE -sEXPORT_NAME=MadiVM -sSINGLE_FILE -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
     -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sEXPORTED_RUNTIME_METHODS=FS,callMain,HEAPU8 -sENVIRONMENT=web,worker,node \
     --embed-file "$root/stdlib/init.madi@/stdlib/init.madi" \
-    --embed-file "$root/stdlib/replay.madi@/stdlib/replay.madi" \
+    --embed-file "$root/stdlib/_modules.madi@/stdlib/_modules.madi" \
+    --embed-file "$root/stdlib/replay@/stdlib/replay" \
     --embed-file "$root/stdlib/language.madi@/stdlib/language.madi" \
-    --embed-file "$root/stdlib/html.madi@/stdlib/html.madi" \
+    --embed-file "$root/stdlib/html@/stdlib/html" \
     --embed-file "$root/stdlib/html_rules.madi@/stdlib/html_rules.madi" \
     --embed-file "$root/stdlib/web.madi@/stdlib/web.madi" \
-    --embed-file "$root/stdlib/past.madi@/stdlib/past.madi" \
+    --embed-file "$root/stdlib/past@/stdlib/past" \
     --embed-file "$root/stdlib/code_change.madi@/stdlib/code_change.madi" \
     --embed-file "$root/stdlib/old_code.madi@/stdlib/old_code.madi" \
     --embed-file "$root/stdlib/check@/stdlib/check" \
-    --embed-file "$root/stdlib/css.madi@/stdlib/css.madi" \
+    --embed-file "$root/stdlib/css@/stdlib/css" \
     --embed-file "$root/stdlib/css_from_mdn.madi@/stdlib/css_from_mdn.madi" \
     --embed-file "$here/warnings.madi@/playground/warnings.madi" \
     --embed-file "$here/play.madi@/playground/play.madi" \

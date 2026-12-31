@@ -1,0 +1,129 @@
+# Says what's wrong with a value, in words
+
+# Says what's wrong with a value for one of the rules, or gives Nil.
+# Values that were fine are remembered, since a program that draws
+# something again uses the same ones.
+make_memory := { |
+    fine := Map.new
+    count := 0
+    knows := { key | has(fine, key) }
+    remember := { key |
+        count += 1
+        if(count > 5000) { fine = Map.new; count = 0 }
+        fine.set!(key, True)
+    }
+    SCOPE
+}
+memory := make_memory()
+
+# What a variable is can be different for each CSS.new, so what has one
+# is remembered there
+variables := Map.new
+memory_with_variables := make_memory()
+
+find_problem := { name, rule_name, text |
+    key := rule_name ++ ' ' ++ text
+    where := text.find('var(', 0).nil? ? memory ! memory_with_variables
+    if(where.knows(key)) { return(Nil) }
+    problem := look_for_problem(name, rule_name, text)
+    if(problem.nil?) { where.remember(key) }
+    problem
+}
+
+look_for_problem := { name, rule_name, text |
+    rescue { e : Problem | noting? = False; name ++ ' ' ++ e.message }
+    text = text.trim
+    if(text.lc.endsWith('!important')) { text = text.at(0, text.size - 10).trim }
+    if(text.size == 0) { return(name ++ ' cannot be empty') }
+    parts := fill_in(read_parts(text))
+    if(parts.size == 1) {
+        if(parts.get(0).kind == 'word') {
+            if(has(everywhere, parts.get(0).text.lc)) {
+                return(Nil)
+            }
+        }
+    }
+    rule := rule_of(rule_name)
+    ends := rule.ends(parts, 0)
+    if(ends.has?(parts.size)) { return(Nil) }
+
+    # Once more, to find out why
+    noting? = True
+    last_place = -1
+    expected = []
+    expected_words = []
+    similar_words = []
+    rule.ends(parts, 0)
+    noting? = False
+
+    # All of it can be fine up to something that's too much
+    ends.each { e | if(parts.place(e) > last_place) {
+        last_place = parts.place(e)
+        expected = []
+        expected_words = []
+        similar_words = []
+    } }
+    explain(name, text, parts)
+}
+
+explain := { name, text, parts |
+    part := part_at(parts, last_place)
+    what := part.nil? ? '' ! { part.kind == 'word' ? { part.text.lc } ! '' }
+    similar := nearest(what, expected_words ++ similar_words)
+    start := last_place > 0 && (last_place <= text.size) ? { text.at(0, last_place).trim } ! ''
+    message := if(part.nil?) {
+        name ++ ' needs something after ' ++ start
+    } else if(start.size == 0) {
+        name ++ ' cannot be ' ++ part.text
+    } else {
+        name ++ ' cannot have ' ++ part.text ++ ' after ' ++ start
+    }
+    if(!similar.nil?) { return(message ++ '. Did you mean ' ++ similar ++ '?') }
+
+    # The most common one of all
+    number? := part.nil? ? False ! { part.kind == 'number' }
+    lengths := expected.keep { e | e.startsWith('a length') }
+    if(number? && (lengths.size > 0) && (expected.any? { e | e.startsWith('a number') } .not?)) {
+        if(part.value != 0) { return(message ++ ' without a unit. Use ' ++ part.text ++ '.px or another one') }
+    }
+    choices := expected ++ expected_words.sort
+    if(choices.size == 0) { return(message) }
+    seen := []
+    choices.each { c | if(!seen.has?(c)) { seen.push!(c) } }
+    message ++ (start.size == 0 ? '. It can be ' ! '. There it can be ') ++ join_all(seen, 'or')
+}
+
+part_at := { parts, place |
+    parts.list.each { p |
+        if(p.at == place) { return(p) }
+        if(!p.inside.nil?) { if(place > p.at && (place <= p.inside.end)) { return(part_at(p.inside, place)) } }
+    }
+    Nil
+}
+
+# var(--name) is checked as the value of that variable
+fill_in := { parts |
+    if(!parts.list.any? { p | p.inside.nil?.not? }) { return(parts) }
+    filled := []
+    parts.list.each { p |
+        if(p.name == 'var') {
+            if(p.inside.size == 0) { wrong_part('needs the name of a variable in var()') }
+            name := p.inside.get(0).text
+            value := variables.at(name)
+            if(value.nil?) {
+                wrong_part('has var(' ++ name ++ '), but CSS.variable never made it' ++ or_similar(name, variables.keys))
+            }
+            fill_in(read_parts(value)).list.each { v | move_to(v, p.at); filled.push!(v) }
+        } else {
+            if(!p.inside.nil?) { fill_in(p.inside) }
+            filled.push!(p)
+        }
+    }
+    parts.list = filled
+    parts
+}
+
+move_to := { part, place |
+    part.at = place
+    if(!part.inside.nil?) { part.inside.end = place; part.inside.list.each { p | move_to(p, place) } }
+}

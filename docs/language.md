@@ -787,4 +787,4 @@ This shows what a file reaches, and catches mistakes. Don't rely on it alone for
 
 ### Libraries
 
-A name that isn't defined is also looked for in the library folders. Using `Replay` loads `replay.madi` from the standard library, and `CodeChange` is in `code_change.madi`. A library makes a name for everyone with `Global.Name := ...` or by defining it at the top of its file. A folder is a module, so `Check` is what `use` gives for `check/`.
+A name that isn't defined is also looked for in the library folders. Using `Web` loads `web.madi` from the standard library, and `CodeChange` is in `code_change.madi`. A library makes a name for everyone with `Global.Name := ...` or by defining it at the top of its file. A folder is a module, so `Check` is what `use` gives for `check/`. If one of its files defines the name itself, as `replay/` does with `Replay`, then it's only that, and everything else in the folder stays private.

@@ -1,0 +1,269 @@
+# madi record, which runs a program and saves what happens
+needs(File, RandomNumberGenerator, readLine, VirtualMachine, Web)
+Replay.extend {
+    .record_command := { args |
+        options := .read_options(args)
+        if(options.paths.size != 1) {
+            .stop('Usage: madi record [--web site] [--secret NAME[@site]] [--secrets file] [--rules refuse|mark|stop] program.madi')
+        }
+        path := options.paths.at(0)
+        access := options.access
+        code := .read_file(path)
+        if(!code.endsWith(Newline)) { code = code ++ Newline }
+        if(!access.nil?) {
+            if(access.hide(code) != code) {
+                .stop(path ++ " has the value of a secret in it, which would be in the recording. Use secret('NAME') instead")
+            }
+        }
+        program := File.new(path).name
+        seed := RandomNumberGenerator.new.nextInteger.abs
+        file := .new_file(path)
+        file.open('w')
+        save := { text | file.write(text); file.flush! }
+        save(.header(program, code, seed, access))
+
+        terminal := .terminal
+        session := Nil
+        printed := []
+
+        # What a step prints and asks for waits until it's sure that it isn't
+        # refused, since nothing can take that back later
+        holding? := False
+        quiet? := False
+        held := []
+        out := { text | if(!quiet?) { printed.push!(text); if(!holding?) { terminal.write(text) } } }
+
+        # Saves each request before sending it, so there's a trace of it
+        # whatever happens next
+        carrier := access.nil? ? Nil ! { Web.carrier(access) }
+        requests := 0
+        ending? := False
+        send_now := { number, request |
+            save(Replay.request(number, request))
+            if(!ending?) { carrier.send(number, request) }
+            Nil
+        }
+
+        # While steps are done again nothing is sent, and the same requests
+        # get the numbers they had
+        saved_web := Nil
+        send_out := { request |
+            if(quiet?) {
+                saved_web.send(request)
+            } else {
+                requests += 1
+                if(holding?) { held.push!([requests, request]) } else { send_now(requests, request) }
+                requests
+            }
+        }
+        release := { |
+            if(holding?) {
+                holding? = False
+                held.each { h | send_now(h.at(0), h.at(1)) }
+                held.clear!
+                terminal.write(printed.join)
+            }
+            Nil
+        }
+        make_web := { | send := { request | send_out(request) }; SCOPE }
+        web := access.nil? ? Nil ! { make_web() }
+        if(!web.nil?) { web.access := access; carrier.watch_input }
+
+        # Runs the block without printing or sending anything. The numbers of
+        # objects go on from where they were
+        number_from := VirtualMachine._retrieve('number from')
+        quietly := { block |
+            quiet? = True
+            block()
+            quiet? = False
+            Nil
+        }
+
+        # Returns another session that did these steps, which is how things
+        # are put back
+        first_number := number_from(0)
+        new_moment := VirtualMachine._retrieve('new moment')
+        last_moment := 0
+        steps_of := { steps, access | SCOPE }
+        do_again := { steps |
+            saved_web = access.nil? ? Nil ! { Replay.saved_web(steps_of(steps, access)) { request | 0 } }
+            number_from(first_number)
+            last_moment = new_moment()
+            again := Replay.start(seed, session.start_time, code, @out, { host | host.none }, web)
+            steps.rest.each { s | s.skipped? ? { again.skip(s) } ! { again.step(s) } }
+            again
+        }
+
+        # A refused step is undone, see undoer
+        moment := 0
+        undoer := Nil
+        undo_step := { |
+            count := session.history.size - 1
+            if(!undoer.undo(session, count)) {
+                session = do_again(session.history.at(0, count))
+                moment = last_moment
+                undoer = Nil
+            }
+        }
+
+        # Says which rules broke since the last time
+        told := 0
+        tell_rules := { |
+            session.broken.offset(told).each { b |
+                text := 'Broken rule: ' ++ b.rule ++ (b.how == 'timers' ? ', after a timer' ! '')
+                if(options.rules == 'stop') { terminal.stop(text ++ Newline ++ 'Saved ' ++ file.name) }
+                terminal.say(text)
+            }
+            told = session.broken.size
+        }
+
+        # Each step is saved before it runs, since it may crash Madi. One
+        # that someone did can be refused, and then it never happened
+        run := { line, block | run(line, block, Nil) }
+        run += { line, block, step |
+            save(line)
+            printed.clear!
+            can_refuse? := step.nil? ? False ! { options.rules == 'refuse' && (session.promises.size > 0) }
+            if(can_refuse? && undoer.nil?) { undoer = Replay.undoer(moment, access) }
+            if(can_refuse?) { undoer.keep(session) }
+            holding? = can_refuse?
+            last_request := requests
+            error := Replay.attempt(block)
+            rules := can_refuse? && (error.nil?) ? { session.just_broken } ! []
+            if(rules.size > 0) {
+                requests = last_request
+                held.clear!
+                printed.clear!
+                holding? = False
+                step.refused = rules.join(', ')
+                save(Replay.show_refused(step))
+                quietly { undo_step() }
+
+                # Timers before it still count
+                error = Replay.attempt { session.skip(step) }
+            } else {
+                release()
+            }
+            save(Replay.output(printed.join, error))
+            if(!error.nil?) {
+                hint := web.nil? && (error.startsWith('Unknown word fetch') || (error.startsWith('Unknown word secret'))) ?
+                    { Newline ++ 'To let it use the web, name the sites: madi record --web example.com ' ++ path } ! ''
+                terminal.stop(program ++ ': ' ++ error ++ hint ++ Newline ++ 'Saved ' ++ file.name)
+            }
+            if(rules.size > 0) { terminal.say('Refused ' ++ step.name ++ ': ' ++ step.refused) }
+            tell_rules()
+        }
+
+        time := .time
+        terminal.say('Recording to ' ++ file.name ++ '. Type a click and press Enter, or Ctrl-D to stop.')
+        run(.title('start', '', time)) {
+            first_number = number_from(0)
+            moment = new_moment()
+            session = Replay.start(seed, time, code, @out, { host | host.none }, web)
+        }
+
+        # Not an error of the program, since a replay goes on after it
+        if(options.rules == 'refuse' && (session.broken.size > 0)) {
+            terminal.stop(program ++ ': The start already breaks a rule: ' ++ session.broken.at(0).rule ++ Newline ++ 'Saved ' ++ file.name)
+        }
+
+        # Takes the replies that have arrived. Waits for one, or for
+        # something typed if that's True
+        take := { seconds, with_input |
+            carrier.wait(seconds, with_input).each { r |
+                time = Replay.time
+                run(Replay.reply(r.at(0), r.at(1), time)) { session.reply(r.at(0), r.at(1), time) }
+            }
+        }
+
+        # Takes the program again if its file has changed, so one can go on
+        # with other code. If it can't start, the old code goes on
+        last_text := code
+
+        # Returns the rule that the program would break with that code. This
+        # tries it on a second session
+        rule_against := { text, time |
+            if(!(options.rules != 'refuse' || (text.has?('always').not? && (text.has?('never').not?) && (session.promises.size == 0)))) {
+                last_number := number_from(0)
+                result := Nil
+                quietly {
+                    trial := do_again(session.history)
+                    error := Replay.attempt { trial.change(text, time) }
+                    result = error.nil? && (trial.just_broken.size > 0) ? { 'it breaks a rule: ' ++ trial.just_broken.join(', ') } ! error
+                }
+                number_from(last_number)
+                result
+            }
+        }
+        take_code := { |
+            text := File.new(path).exists? ? { Replay.whole_lines(Replay.read_file(path)) } ! last_text
+            if(text != last_text) {
+                last_text = text
+                has_secret? := access.nil? ? False ! { access.hide(text) != text }
+                problem := has_secret? ? 'it has the value of a secret in it' ! { session.problem_with(text) }
+                time = Replay.time
+                problem = problem ||| rule_against(text, time)
+                if(problem.nil?) {
+                    undoer = Nil
+                    run(Replay.code(text, time)) { session.change(text, time) }
+                    terminal.say('Going on with the changed ' ++ program)
+                } else {
+                    terminal.say('Going on with the old code, since the changed one does not work: ' ++ problem)
+                }
+            }
+        }
+        loop {
+            if(!web.nil?) {
+                take(0, False)
+                while(carrier.input?.not?) { take(3600, True) }
+            }
+            line := readLine
+            if(line.nil?) { break }
+            name := line.trim
+            if(!access.nil?) { name = access.hide(name) }
+            take_code()
+            if(name.size != 0) {
+                if(session.knows_action?(name) && (name.has?(' {'))) {
+                    problem := Replay.attempt { session.read_action(name) }
+                    if(!problem.nil?) {
+                        terminal.say(problem)
+                    } else {
+                        time = Replay.time
+                        run(Replay.title('do', name, time), { | session.act(name, time) }, Replay.step('do', name, time))
+                    }
+                } else if(!session.knows?(name)) {
+                    terminal.say(Replay.unknown(program, session, name))
+                } else {
+                    time = Replay.time
+                    run(Replay.title('click', name, time), { | session.click(name, time) }, Replay.step('click', name, time))
+                }
+            }
+        }
+        if(!web.nil?) {
+
+            # Replies can still come, but the program can't ask for more
+            ending? = True
+            if(carrier.count > 0) {
+                terminal.say('Waiting for ' ++ (carrier.count == 1 ? 'a reply' ! { carrier.count.toString ++ ' replies' }))
+            }
+            while(carrier.count > 0) { take(3600, False) }
+        }
+        time = Replay.time
+        run(.title('end', '', time)) { session.end(time) }
+        file.close!
+        session.pending.each { name | terminal.say('Did not happen: ' ++ name) }
+        if(options.rules == 'stop' && (session.pending.size > 0)) { terminal.stop('Saved ' ++ file.name) }
+        terminal.say('Saved ' ++ file.name)
+    }
+
+    # Returns a file next to the program that doesn't exist yet, so an
+    # earlier recording is never lost.
+    .new_file := { path |
+        if(path.endsWith('.lk')) { path = path.at(0, path.size - 3) }
+        if(path.endsWith('.madi')) { path = path.at(0, path.size - 5) }
+        file := File.new(path ++ '.gibo')
+        n := 1
+        while(file.exists?) { n += 1; file = File.new(path ++ '-' ++ n.toString ++ '.gibo') }
+        file
+    }
+}

@@ -1,0 +1,79 @@
+# What has to be there only once in a page, and what points to something else in it
+
+# Looks for ids that are missing or there twice
+find_nodes := { node, found |
+    node.children.each { c |
+        found.push!(c)
+        if(c.tag != 'template') { find_nodes(c, found) }
+    }
+    found
+}
+
+check_ids := { nodes, whole_page? |
+    ids := Map.new
+    maps := Map.new
+    nodes.each { node |
+        if(node.has?('id')) {
+            on_line := ' on line ' ++ node.line.toString
+            id := node.get('id')
+            if(has(ids, id)) {
+                fail("The id '" ++ id ++ "'" ++ on_line ++ ' is already on line ' ++ ids.at(id).line.toString)
+            }
+            ids.set!(id, node)
+        }
+        if(node.tag == 'map' && (node.has?('name'))) {
+            name := node.get('name')
+            if(has(maps, name)) {
+                fail("The map '" ++ name ++ "' on line " ++ node.line.toString ++ ' is already on line ' ++ maps.at(name).line.toString)
+            }
+            maps.set!(name, node)
+        }
+    }
+    if(whole_page?) {
+        nodes.each { node | node.names.each { name | check_reference(node, name, ids, maps) } }
+        check_items(nodes)
+    }
+}
+
+# An itemprop is about the item around it, or one that has it in itemref
+check_items := { nodes |
+    properties := nodes.keep { node | node.has?('itemprop') }
+    if(properties.size == 0) { return(Nil) }
+    referred := Map.new
+    nodes.each { node | if(node.has?('itemref')) { words_in(node.get('itemref')).each { id | referred.set!(id, True) } } }
+    properties.each { node |
+        at := node
+        in_item? := False
+        while(at.nil?.not? && in_item?.not?) {
+            in_item? = at.has?('itemscope') && !at.same_object?(node) || (at.has?('id') ? { has(referred, at.get('id')) } ! False)
+            at = at.parent
+        }
+        if(!in_item?) {
+            fail('itemprop of ' ++ node.tag ++ ' on line ' ++ node.line.toString ++ ' needs an itemscope around it')
+        }
+    }
+}
+reference_kinds := set_of(['reference', 'ids'])
+
+check_reference := { node, name, ids, maps |
+    where := name ++ ' of ' ++ node.tag ++ ' on line ' ++ node.line.toString
+    value := node.get(name)
+    if(name == 'usemap') {
+        if(!(has(maps, value.replace('#', '')) && (value.startsWith('#')))) {
+            fail(where ++ " is '" ++ value ++ "', but there's no map with that name")
+        }
+    }
+    kind := node.element.attributes.at(name) ||| (global_kinds.at(name) ||| 'text')
+    if(!has(reference_kinds, kind)) { return(Nil) }
+    words_in(value).each { id |
+        if(!has(ids, id)) { fail(where ++ " is '" ++ id ++ "', but nothing has that id") }
+    }
+    target := ids.at(value)
+    must_be := { right?, what | if(!right?) { fail(where ++ " is '" ++ value ++ "', which is not " ++ what) } }
+    if(name == 'for' && (node.tag == 'label')) {
+        must_be((target.element.custom? || ['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].has?(target.tag)) && target.set_to?('type', 'hidden').not?, 'something that can have a label')
+    }
+    if(name == 'form') { must_be(target.tag == 'form', 'a form') }
+    if(name == 'list') { must_be(target.tag == 'datalist', 'a datalist') }
+    if(name == 'popovertarget') { must_be(target.has?('popover'), 'a popover') }
+}

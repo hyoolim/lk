@@ -1,0 +1,54 @@
+# Looks for what breaks a program by trying things at random: clicks,
+# actions, times and replies for a recorded program, and values for a
+# function. What it finds is made as small as it can be.
+#
+# Everything random is a list of numbers, the choices. Values and steps
+# are made from those, and 0 always stands for the simplest one. So to
+# make a broken case smaller, only the numbers have to get smaller or
+# fewer, whatever they stand for. The same numbers always make the same.
+#
+#   try.madi      how much it tries
+#   choices.madi  the choices, and making them smaller
+#   known.madi    what to try, from the code and what the program has
+#   values.madi   values of a type
+#   rules.madi    rules about values, with always and never
+#   program.madi  all sessions of a program
+#   session.madi  one of them, with its clicks, actions and replies
+#   command.madi  madi try
+needs(Replay, VirtualMachine)
+Try := Object.with { }
+Try.extend {
+    # How many cases there are, unless you say something else
+    .Count := 300
+
+    # How many smaller cases to try once there's a broken one
+    .Most := 500
+
+    # How many objects a step can make before it takes too long, which is
+    # about a tenth of a second. Unlike time, that's the same on every computer
+    .Limit := 1000000
+    .Slow := 'This took too long'
+
+    # How many all the tries can make together, which is several seconds, and
+    # those that make one broken case smaller. A command with --count has no
+    # limit for the first
+    .Budget := 20000000
+    .SmallerBudget := 10000000
+
+    # And one session, if it isn't to show something again
+    .SessionBudget := 2000000
+    .spent := { | made := VirtualMachine._retrieve('objects made'); made() }
+
+    # When every session starts, which is the start of 2026
+    .Start := 1767225600
+
+    # Returns the error in the block, or Nil. One that never ends is an error
+    .attempt := { block | .attempt(.Limit, block) }
+
+    .attempt += { most, block |
+        limit := VirtualMachine._retrieve('object limit')
+        limit(most)
+        error := Replay.attempt(block)
+        limit(0) ? .Slow ! error
+    }
+}

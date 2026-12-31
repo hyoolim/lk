@@ -1,0 +1,55 @@
+# madi replay, which runs a recording again
+needs(File, VirtualMachine)
+Replay.extend {
+    .replay_command := { args |
+        options := .read_options(args)
+        args = options.paths
+        if(args.size < 1 || (args.size > 2) || (options.names.size + options.sites.size + options.files.size > 0)) {
+            .stop('Usage: madi replay [--rules mark|stop] recording.gibo [program.madi]')
+        }
+        if(options.rules == 'refuse' && (options.has_rules?)) {
+            .stop('A replay cannot refuse what already happened. Use --rules mark or stop')
+        }
+        text := .read_file(args.at(0))
+        recording := Nil
+        error := .attempt { recording = Replay.parse(text) }
+        if(!error.nil?) { .stop(args.at(0) ++ ': ' ++ error) }
+        program := recording.program
+        code := recording.code
+        if(args.size == 2) {
+            program = File.new(args.at(1)).name
+            code = .read_file(args.at(1))
+            if(!code.endsWith(Newline)) { code = code ++ Newline }
+        }
+
+        terminal := .terminal
+        count := .count(recording)
+        broken := []
+        pending := []
+        before := { step |
+            if(['click', 'do', 'run'].has?(step.kind)) { terminal.say('[' ++ step.name ++ ']') }
+            if(step.kind == 'code' && (code == recording.code)) { terminal.say('[changed code]') }
+            if(step.kind == 'reply') { terminal.say('[reply ' ++ step.name ++ ']') }
+        }
+        after := { session, i |
+            pending = session.pending
+            if(!session.history.last.refused.nil?) { terminal.say('Refused: ' ++ session.history.last.refused) }
+            session.broken.offset(broken.size).each { b |
+                b.where := (b.how == 'timers' ? 'the timers before ' ! '') ++ Replay.where(recording.steps.at(i), i, count)
+                broken.push!(b)
+                if(options.rules == 'stop') { terminal.stop('Broken rule at ' ++ b.where ++ ': ' ++ b.rule) }
+                terminal.say('Broken rule: ' ++ b.rule)
+            }
+        }
+        error = .again(recording, program, code, { text | terminal.write(text) }, @before, { host | host.none }, @after)
+        if(!error.nil?) { terminal.stop(error) }
+        has_end? := recording.steps.last.kind == 'end'
+        if(broken.size != 0) {
+            terminal.say((broken.size == 1 ? 'A rule broke' ! { 'Rules broke ' ++ broken.size.toString ++ ' times' }) ++ ', first at ' ++ broken.at(0).where ++ ': ' ++ broken.at(0).rule)
+        }
+        pending.each { name | terminal.say((has_end? ? 'Did not happen: ' ! 'Did not happen yet: ') ++ name) }
+        if(options.rules == 'stop' && has_end? && (pending.size > 0)) { VirtualMachine.exit(1) }
+        terminal.say('Replayed ' ++ count.toString ++ (recording.access.nil? ? ' click' ! ' step') ++ (count == 1 ? '' ! 's') ++
+            (code == recording.code ? ', the same as recorded' ! ' with changed code'))
+    }
+}

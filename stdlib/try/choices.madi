@@ -1,0 +1,249 @@
+# Choices, and the smallest ones that still break something
+needs(RandomNumberGenerator)
+Try.extend {
+    # next gets how many choices there were before, and a limit. It gives a
+    # number below the limit. They're new ones if random? is True, and
+    # otherwise the same as some from before
+    .choices := { random?, next | .choices(random?, next, []) }
+
+    # The first ones can be given, to go on from somewhere
+    .choices += { random?, next, start |
+        made := []
+        given? := { | made.size < start.size }
+
+        # Where the choices for each step, item or character are, as [start,
+        # end, level]. Those can be left out as a whole
+        parts := []
+        level := 0
+        choose := { limit : Integer -> Integer |
+            n := given?() ? { start.at(made.size).min(limit - 1) } ! { next(made.size, limit) }
+            made.push!(n)
+            n
+        }
+
+        # The same with something better to choose than any number
+        choose += {
+            limit : Integer
+            better : Integer?
+            -> Integer
+            ---
+            if(given?() || !random? || better.nil?) { return(choose(limit)) }
+            n := better
+            made.push!(n)
+            n
+        }
+
+        # A number that helps to find something better, and isn't kept
+        any := { limit : Integer -> Integer | next(made.size, limit) }
+        part := { block |
+            start := made.size
+            mine := level
+            level += 1
+            block()
+            level = mine
+            if(made.size > start) { parts.push!([start, made.size, mine]) }
+            Nil
+        }
+        SCOPE
+    }
+
+    .random_choices := { seed | .random_choices(seed, []) }
+    .random_choices += { seed, start |
+        generator := RandomNumberGenerator.new
+        generator.init!(seed)
+
+        # The generator can return exactly 1
+        .choices(True, { at, limit | (generator.nextFloat * limit).floor.min(limit - 1) }, start)
+    }
+
+    # The ones in the list, and the simplest after its end
+    .same_choices := { list | .choices(False) { at, limit | at < list.size ? { list.at(at).min(limit - 1) } ! 0 } }
+
+    # Whether these are simpler: fewer of them, or a smaller one first
+    .simpler? := { a : List, b : List | a.size == b.size ? { (a <=> b) < 0 } ! { a.size < b.size } }
+
+    # Returns the simplest choices where run still finds the same. run gets
+    # choices and what to look for, and gives a scope with found, a list
+    .smaller := { list, what, run |
+        best := .same_choices(list)
+        if(!run(best, what).found.has?(what)) { return(list) }
+        tried := Map.new
+        spent := .spent
+        try! := { made |
+            key := made.join(' ')
+            if(tried.has?(key) || (tried.size >= Try.Most) || (Try.spent - spent > Try.SmallerBudget)) {
+                False
+            } else {
+                tried.set!(key, True)
+                c := Try.same_choices(made)
+                better? := run(c, what).found.has?(what) && Try.simpler?(c.made, best.made)
+                if(better?) { best = c }
+                better?
+            }
+        }
+        without := { made, part | made.at(0, part.at(0)) ++ made.offset(part.at(1)) }
+
+        # Leaves out steps and items, the last ones first
+        leave_out := { |
+            i := best.parts.size - 1
+            while(i >= 0) {
+                try!(without(best.made, best.parts.at(i)))
+                i = i.min(best.parts.size) - 1
+            }
+        }
+
+        # Many steps at once, since most of a long session has nothing to do with it
+        leave_out_many := { |
+            many := best.parts.count { p | p.at(2) == 0 } // 2
+            while(many > 1) {
+                steps := best.parts.keep { p | p.at(2) == 0 }
+                last := steps.size
+                while(last > 0) {
+                    first := (last - many).max(0)
+                    try!(without(best.made, [steps.at(first).at(0), steps.at(last - 1).at(1)]))
+                    last = first
+                }
+                many = many // 2
+            }
+        }
+
+        # Two at once, such as a request and its reply
+        leave_out_pairs := { |
+            i := 0
+            while(i < best.parts.size) {
+                j := i + 1
+                while(j < best.parts.size) {
+                    a := best.parts.at(i)
+                    b := best.parts.at(j)
+                    apart? := a.at(2) == 0 && (b.at(2) == 0) && (a.at(1) <= b.at(0))
+                    done? := apart? ? { try!(without(without(best.made, b), a)) } ! False
+                    if(!done?) { j += 1 }
+                }
+                i += 1
+            }
+        }
+
+        # Finds the lowest number that still works in the usual case, where
+        # everything above that does too
+        lower := { |
+            i := 0
+            while(i < best.made.size) {
+                with := { n | made := best.made.clone; made.set!(i, n); made }
+                now := best.made.at(i)
+                low := 0
+                while(low < now.min(12) ? { try!(with(low)).not? } ! False) { low += 1 }
+                if(low == 12) {
+                    high := now
+                    low -= 1
+                    while(high - low > 1) {
+                        middle := low + ((high - low) // 2)
+                        if(try!(with(middle))) { high = middle } else { low = middle }
+                    }
+                }
+                i += 1
+            }
+        }
+
+        # Changes two that are the same in the same way, for what only breaks
+        # with something twice
+        lower_both := { |
+            i := 0
+            while(i < best.parts.size) {
+                a := best.parts.at(i)
+                size := a.at(1) - a.at(0)
+                same := best.made.slice(a.at(0), size)
+                if(same.any? { n | n > 0 }) {
+                    b := best.parts.find { p | p.at(0) >= a.at(1) && (p.at(1) - p.at(0) == size) ? { best.made.slice(p.at(0), size) == same } ! False }
+                    if(!b.nil?) {
+                        with := { part |
+                            made := best.made
+                            made.at(0, a.at(0)) ++ part ++ made.slice(a.at(1), b.at(0) - a.at(1)) ++ part ++ made.offset(b.at(1))
+                        }
+                        better? := try!(with([0]))
+                        k := 0
+                        while(better?.not? && (k < size)) {
+                            low := 0
+                            while(better?.not? && (low < same.at(k).min(12))) {
+                                part := same.clone
+                                part.set!(k, low)
+                                better? = try!(with(part))
+                                low += 1
+                            }
+                            if(better?.not?) { better? = try!(with(same.at(0, k) ++ same.offset(k + 1))) }
+                            k += 1
+                        }
+                    }
+                }
+                i += 1
+            }
+        }
+
+        # Puts the simpler one of two neighbors first
+        swap := { |
+            i := 0
+            while(i < best.parts.size) {
+                a := best.parts.at(i)
+                b := best.parts.find { p | p.at(0) == a.at(1) && (p.at(2) == a.at(2)) }
+                if(!b.nil?) {
+                    made := best.made
+                    first := made.slice(a.at(0), a.at(1) - a.at(0))
+                    second := made.slice(b.at(0), b.at(1) - b.at(0))
+                    if((second <=> first) < 0) { try!(made.at(0, a.at(0)) ++ second ++ first ++ made.offset(b.at(1))) }
+                }
+                i += 1
+            }
+        }
+        leave_out_many()
+        before := Nil
+        while(before.nil? ? True ! { before != best.made }) {
+            before = best.made
+            leave_out()
+            lower()
+            leave_out_pairs()
+            lower_both()
+            swap()
+        }
+        best.made
+    }
+
+    # Tries count cases, and returns what it found with the smallest choices
+    # for each, as [what, choices]. tried is how many it got to.
+    #
+    # Most of what a program does needs something else before it. So most tries
+    # go on from where an earlier one got to something new, if run says where
+    # that was with news, a list of pairs of what it was and how many choices
+    # it took
+    .find_all := { seed, count, most, budget, run |
+        results := []
+        i := 0
+        spent := 0
+        seen := Map.new
+        starts := []
+        pick := .random_choices(seed)
+        start_for := { i |
+            if(i % 3 == 0 || starts.size == 0) { return([]) }
+            starts.at(pick.any(2) == 0 ? { starts.size - 1 - pick.any(starts.size.min(10)) } ! { pick.any(starts.size) })
+        }
+        while(i < count && (results.size < most) && (budget.nil? ? True ! { spent < budget })) {
+            before := .spent
+            c := .random_choices(seed * 100003 + i, start_for(i))
+            result := run(c, Nil)
+            keys := result.found
+            spent += .spent - before
+            (result._retrieve('news') ||| []).each { n |
+                if(!seen.has?(n.at(0))) {
+                    seen.set!(n.at(0), True)
+                    starts.push!(c.made.limit(n.at(1)))
+                }
+            }
+            keys.each { what |
+                if(results.size < most && (results.any? { r | r.at(0) == what } .not?)) {
+                    results.push!([what, Try.smaller(c.made, what, @run)])
+                }
+            }
+            i += 1
+        }
+        tried := i
+        SCOPE
+    }
+}

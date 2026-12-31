@@ -13,8 +13,9 @@
 | `src/`, `include/` | The interpreter. Each type has a file, such as `list.c` and `list.h` |
 | `src/ext/` | Parts that are only loaded when they're used. For now that's `web.c`, which needs libcurl |
 | `src/rt/` | Parts that know nothing about Madi: hash tables, arrays, numbers, character sets and memory |
-| `stdlib/` | The part of the library that's written in Madi. `init.madi` is loaded first |
+| `stdlib/` | The part of the library that's written in Madi. `init.madi` is loaded first, and runs `_modules.madi`, which finds libraries and modules |
 | `stdlib/check/` | `madi check`, which is a module. `check.madi` says what's in each file |
+| `stdlib/replay/`, `past/`, `try/`, `html/`, `css/` | The bigger libraries, which are modules too. The file with the name of the folder says what's in each |
 | `stdlib/commands/` | The programs behind `madi check`, `madi record`, `madi test` and the others |
 | `playground/` | See [Playground](playground.md) |
 | `examples/` | Programs that can be recorded, each with a recording |

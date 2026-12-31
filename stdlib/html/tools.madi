@@ -1,0 +1,21 @@
+# What the other files need. Most of it comes from Language
+needs(Language)
+
+# What every language needs, such as raising an error where the
+# mistake is in the page
+tools := Language.tools
+words_in := tools@words_in
+set_of := tools@set_of
+has := tools@has
+join_all := tools@join_all
+variable := tools@variable
+find_broken := tools@find_broken
+or_similar := tools@or_similar
+Condition := tools@Condition
+make_fail := tools@fail_outside
+fail := make_fail(HERE)
+
+# Spaces and new lines are fine everywhere
+spaces := CharacterSet.new(' \n\r\t')
+not_spaces := spaces.negate
+blank? := { text | text.find(not_spaces, 0).nil? }

@@ -1,0 +1,64 @@
+# Reads variables of a program that ran, and says when that can't be known
+needs(Mirror, Replay, Web)
+Past.extend {
+    .program_names := { session | session.own_names }
+
+    .no_name := { source, names, name |
+        source.program ++ ' has no ' ++ name ++ '. It has: ' ++ (names.size == 0 ? 'none' ! { names.join(', ') })
+    }
+
+    .read := { source, plan, done, name, args |
+        if(!done.names.has?(name)) { raise(.no_name(source, done.names, name)) }
+        kept := done.values.at(name)
+        if(kept.nil?) {
+
+            # It could change what's in there, so it gets one of its own
+            own := .fresh(source, plan)
+            value := [Mirror.of(own.session.program).get(name)]
+            if(value.at(0).is?(Function) || (args.size > 0)) {
+                f := value.at(0)
+                f(*args)
+            } else {
+                value.at(0)
+            }
+        } else if(args.size == 0) {
+            Past.copy(kept.at(0))
+        } else {
+            f := kept.at(0)
+            f(*args)
+        }
+    }
+
+    .where := { source, plan, i, part |
+        steps := .steps(source, plan)
+        if(i > plan.stop) {
+            part == 'change' ? 'the change at the end' ! 'the end'
+        } else {
+            text := Replay.where(steps.at(i), i, steps.size - 1)
+            part == 'step' ? text ! { 'the ' ++ part ++ ' before ' ++ text }
+        }
+    }
+    .stopped_text := { source, plan, done | source.program ++ ' stopped at ' ++ .where(source, plan, done.step, done.part) ++ ': ' ++ done.error }
+
+    # A request that's never answered only matters for what comes later
+    .problem := { source, plan, done |
+        if(!done.error.nil?) {
+            .stopped_text(source, plan, done)
+        } else {
+            last? := done.step == plan.stop && (done.part == 'step') && (plan.until.nil?) || (done.step > plan.stop)
+            if(!(done.gap.nil? || last?)) {
+                'After ' ++ .where(source, plan, done.step, done.part) ++ ' nobody knows, since it asks for ' ++ Web.request_line(done.gap) ++
+                    ', and there is no saved reply for that'
+            }
+        }
+    }
+
+    .check_readable := { source, plan, done, name |
+        problem := .problem(source, plan, done)
+        if(!problem.nil?) {
+            last := done.error.nil? && (done.part == 'step') ? { done.step } ! { done.step - 1 }
+            raise('Cannot tell what ' ++ name ++ ' is. ' ++ problem ++ (done.error.nil? ? '. Use suppose to say what it gets' ! '') ++
+                (last < 0 ? '' ! { (done.error.nil? ? ', or' ! '. Use') ++ ' at(' ++ last.toString ++ ') for how it was before that' }))
+        }
+    }
+}

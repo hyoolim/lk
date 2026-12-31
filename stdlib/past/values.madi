@@ -1,0 +1,146 @@
+# Copies, compares and shows values of a program, whatever they are
+needs(Mirror, Scope, VirtualMachine)
+Past.extend {
+    # Lists, maps and records are copied with everything in them. Others
+    # can have anything inside, so they come from a run of their own
+    .plain? := { value |
+        if(value.nil? || (value.is?(Number)) || (value.is?(String)) || (value.is?(Boolean)) || (value.is?(Character))) {
+            True
+        } else if(.instance?(value, List)) {
+            value.all? { v | Past.plain?(v) }
+        } else if(.instance?(value, Map)) {
+            value.values.all? { v | Past.plain?(v) }
+        } else if(.record?(value)) {
+            value._whole.nil? && value._fields.all? { n | Past.plain?(value._retrieve(n)) } && value._added.values.all? { v | Past.plain?(v) }
+        } else {
+            False
+        }
+    }
+    .instance? := { value, kind | value.is?(Function) || (value.is?(Scope)) ? False ! { value.is?(kind) } }
+    .record? := { value | .instance?(value, Record) ? { value._type?.not? } ! False }
+
+    .copy := { value |
+        if(value.is?(Function) || (value.is?(Scope)) || (value.nil?)) {
+            value
+        } else if(value.is?(String)) {
+            value.clone
+        } else if(value.is?(List)) {
+            value.map { v | Past.copy(v) }
+        } else if(value.is?(Map)) {
+            .copy_map(value)
+        } else if(.record?(value)) {
+            .copy_record(value)
+        } else {
+            value
+        }
+    }
+    .sorted_keys := { value | value.keys.all? { k | k.is?(String) } ? { value.keys.sort } ! { value.keys } }
+
+    .copy_map := { value |
+        result := Map.new
+        value.keys.each { k | result.set!(k.clone, Past.copy(value.at(k))) }
+        result
+    }
+
+    .copy_record := { value |
+        fields := Map.new
+        value._fields.each { n | fields.set!(n, Past.copy(value._retrieve(n))) }
+        value.parent._fill(fields)._take_added(value, Past.copy_map(value._added))
+    }
+
+    # A value as text. Leaves out numbers of objects and functions, which
+    # say nothing about whether two are the same. Most of it is in
+    # src/show.c, which is much quicker. It returns Nil if there's
+    # something that it doesn't know, like a Set
+    .show := { value | .show(value, 0) }
+
+    .show += { value, depth |
+        quick := VirtualMachine._retrieve('show')
+        text := quick(value, depth)
+        text.nil? ? { .show_slowly(value, depth) } ! text
+    }
+
+    .show_slowly := { value, depth |
+        inside := { v | Past.show(v, depth + 1) }
+        fields := { names, of | names.map { n | n ++ ' = ' ++ inside(of(n)) } .join(', ') }
+        if(depth > 8) {
+            '...'
+        } else if(value.is?(Function)) {
+            'a function'
+        } else if(value.is?(Scope)) {
+            m := Mirror.of(value)
+            '{ ' ++ fields(m.names.sort) { n | m.get(n) } ++ ' }'
+        } else if(value.is?(String)) {
+            "'" ++ value ++ "'"
+        } else if(.instance?(value, List)) {
+            '[' ++ (value.map { v | inside(v) } .join(', ')) ++ ']'
+        } else if(.instance?(value, Map)) {
+            '{ ' ++ (.sorted_keys(value).map { k | (k.is?(String) ? k ! { inside(k) }) ++ ' = ' ++ inside(value.at(k)) } .join(', ')) ++ ' }'
+        } else if(.record?(value)) {
+            added := value._added
+            value.parent._CLASS ++ ' { ' ++ fields(value._fields ++ added.keys) { n | added.has?(n) ? { added.at(n) } ! { value._retrieve(n) } } ++ ' }'
+        } else if(.instance?(value, Set)) {
+            'Set.new(' ++ Past.show(value.toList, depth) ++ ')'
+        } else if(.plain?(value)) {
+            value.toString
+        } else {
+            value._CLASS
+        }
+    }
+    .type? := { value | value.is?(Record) ? { value._type? } ! { value.nil? ? False ! { value._CLASS == 'Limit' } } }
+
+    .seen := { value |
+        text := Past.show(value)
+        number := value.is?(Number) ? value ! Nil
+        items := Past.instance?(value, List) ? { Past.show_items(value) } ! Nil
+        SCOPE
+    }
+
+    # The items of a list, each with its size in front. So one that starts
+    # like another has the same items first
+    .show_items := { list |
+        quick := VirtualMachine._retrieve('show items')
+        text := quick(list)
+        text.nil?.not? ? text ! { list.map { v | text := Past.show(v); text.size.toString ++ ':' ++ text } .join }
+    }
+
+    # What happened to a variable
+    .effect := { before, after |
+        kind := 'became'
+        text := after.text
+        amount := Nil
+        if(!before.nil?) {
+            if(before.text == after.text) {
+                kind = 'stayed the same'
+                text = ''
+            } else {
+                if(!(before.number.nil? || (after.number.nil?))) {
+                    amount = after.number - before.number
+                    kind = amount < 0 ? 'went down by' ! 'went up by'
+                    text = Past.round(amount.abs)
+                }
+                if(!(before.items.nil? || (after.items.nil?))) {
+                    if(after.items.size > before.items.size && (after.items.startsWith(before.items))) {
+                        kind = 'got'
+
+                        # Both are in brackets, and the new ones have a comma in front if there were others
+                        start := before.items.size == 0 ? 1 ! { before.text.size + 1 }
+                        text = after.text.at(start, after.text.size - start - 1)
+                    }
+                }
+            }
+        }
+        words := { | text.size == 0 ? kind ! { kind ++ ' ' ++ text } }
+        SCOPE
+    }
+    .round := { number | n := (number * 1000000000).round / 1000000000; n == n.floor ? { n.floor.toString } ! { n.toString } }
+
+    .same_effect? := { a, b |
+        if(a.amount.nil? || (b.amount.nil?)) {
+            a.words == b.words
+        } else {
+            size := a.amount.abs > b.amount.abs ? { a.amount.abs } ! { b.amount.abs }
+            (a.amount - b.amount).abs <= (size * 0.000000001)
+        }
+    }
+}

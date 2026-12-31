@@ -89,7 +89,7 @@ make_kept := { languages |
         # Drawing a page also says what can be clicked on it
         needed? := { i | can_skip?.not? || (i + 1 < steps.size ? { steps.at(i + 1).kind == 'click' } ! False) || (wanted?(i)) }
         { host |
-            session := Mirror.of(host).parent.scope
+            session := Mirror.of(host).parent.scope.session
             variables := { |
                 show_data := VirtualMachine._retrieve('show data')
                 Mirror.of(session.program).names.map { n | show_data(host.get(n)) ||| '' }

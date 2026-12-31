@@ -533,7 +533,7 @@ It's text too, and starts with `gibo module 1`. Every line starts with what it i
 
 ## From Madi
 
-The commands are written in Madi, in [`stdlib/replay.madi`](../stdlib/replay.madi), and a program can use the same parts:
+The commands are written in Madi, in [`stdlib/replay/`](../stdlib/replay/replay.madi), and a program can use the same parts:
 
 ```madi
 printed := []

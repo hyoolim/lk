@@ -1,0 +1,361 @@
+# One session, with steps that are made from choices
+needs(Mirror, Past, Replay, Scope, Web)
+Try.extend {
+    # One session. If what isn't Nil it stops as soon as that breaks. A step
+    # that ends with another error is taken back, to see what comes after
+    .session := {
+        name
+        code
+        c
+        what
+        refuse?
+        texts
+        replies
+        web?
+        random?
+        timed?
+        loose
+        impossible
+        limit
+        ---
+        printed := []
+        quiet? := False
+        run := Try.start(name, code, random? ? { 1 + c.choose(1000) } ! 1, web?, loose) { t | if(!quiet?) { printed.push!(t) }; Nil }
+        session := run.session
+        time := Try.Start
+        found := []
+
+        # The recording, and the same in words
+        lines := []
+        words := []
+        count := 0
+        errors := 0
+        last_error := ''
+        done := []
+
+        # Whether the last step was a reply that could have been anything
+        made_up? := False
+        slow := []
+        misfits := []
+        stop? := False
+        seen := 0
+        note := { key, how |
+            if(!found.has?(key)) { found.push!(key) }
+            if(key == what) { stop? = True }
+            Nil
+        }
+        note_rules := { |
+            session.broken.offset(seen).each { b | note(['rule', b.rule], b.how) }
+            seen = session.broken.size
+        }
+
+        # Does everything again up to here, without what came last
+        take_back := { | take_back(run.session.history) }
+        take_back += { history |
+            quiet? = True
+            run.begin
+            session = run.session
+            history.rest.each { s | s.skipped? ? { session.skip(s) } ! { session.step(s) } }
+            seen = session.broken.size
+            quiet? = False
+        }
+        write := { line, refused, error |
+            lines.push!(line ++ (refused.nil? ? '' ! { 'refused ' ++ refused ++ Newline }) ++ (refused.nil? ? { run.asks.join } ! '') ++ Replay.output(printed.join, error))
+        }
+
+        # If the timers before the last step already did it, the step isn't
+        # needed. The recording ends there instead
+        end_early := { history, at |
+            take_back(history)
+            printed.clear!
+            run.asks.clear!
+            error := Try.attempt { session.end(at) }
+            enough? := if(what.at(0) == 'error') {
+                error.nil? ? False ! { Try.place_of(error) == what.at(1) }
+            } else {
+                session.broken.any? { b | b.rule == what.at(1) }
+            }
+            if(enough?) {
+                lines.pop!
+                words.pop!
+                write(Replay.title('end', '', at), Nil, error)
+                words.push!('wait ' ++ (at - time).toString ++ ' seconds')
+            }
+        }
+
+        # What was new after a step: something else that it printed, or another
+        # kind of value in a variable. Numbers and texts that came up before
+        # are the same as others
+        news := []
+        look_around := { name |
+            text := printed.join.limit(200)
+            known.used.sort_by { u | 0 - u.at(1).size } .each { u | if(u.at(1).size > 0) { text = text.replace(u.at(1), 'x') } }
+            shape := []
+            digit? := False
+            text.each { ch |
+                if(ch.digit?) { if(!digit?) { shape.push!('0') } } else { shape.push!(ch) }
+                digit? = ch.digit?
+            }
+            tell := { what | news.push!([name ++ ' ' ++ what, c.made.size]) }
+            tell(shape.join.limit(60))
+            m := Mirror.of(session.program)
+            m.names.each { n |
+                box := [m.get(n)]
+                kind := Try.kind_of_value(box)
+                if(!kind.nil?) { tell(n ++ ' ' ++ kind) }
+            }
+        }
+
+        # Returns whether the step is there afterwards
+        step! := {
+            line
+            words_for_it
+            at
+            kind
+            title
+            block
+            ---
+            printed.clear!
+            run.asks.clear!
+            count += 1
+            before := session.history.size
+            error := Try.attempt(limit, block)
+            if(error == Try.Slow) {
+                if(slow.size == 0) { slow.push!(words_for_it) }
+                errors += 1
+                stop? = kind == 'end' || (errors >= 3)
+
+                # It can be over if the program rescued that, but not in a replay
+                if(!stop?) { take_back(session.history.at(0, before)) }
+                False
+            } else if(!error.nil?) {
+                key := ['error', Try.place_of(error)]
+                note(key, 'step')
+                note_rules()
+                errors += 1
+                last_error = error
+                if(stop?) {
+                    write(line, Nil, error)
+                    words.push!(words_for_it)
+                    if(kind != 'end' && (key == what)) { end_early(session.history, at) }
+                } else {
+                    if(errors >= 3) { stop? = True } else { take_back() }
+                }
+                stop? && (key == what)
+            } else {
+                refused := refuse? && (kind != 'reply') && (kind != 'end') ? { session.just_broken } ! []
+                if(refused.size > 0) {
+                    s := Replay.step(kind, title, at)
+                    s.refused = refused.join(', ')
+                    take_back()
+                    printed.clear!
+                    run.asks.clear!
+                    session.skip(s)
+                    write(line, s.refused, Nil)
+                    words.push!(words_for_it ++ ', which is refused')
+                } else {
+                    write(line, Nil, Nil)
+                    words.push!(words_for_it)
+                }
+                note_rules()
+                if(stop? && (kind != 'end') ? { session.just_broken.has?(what.at(1)).not? } ! False) { end_early(session.history.at(0, session.history.size - 1), at) }
+                True
+            }
+        }
+        known := Try.known({ |
+            all := Try.collection()
+            texts.texts.each { t | all.keep(all.texts, t) }
+            texts.numbers.each { n | all.keep(all.numbers, n) }
+            m := Mirror.of(session.program)
+            inside := Try.collection()
+            m.names.sort.each { n | box := [m.get(n)]; inside.add(@box.at(0), 0) }
+            inside.texts.each { t | all.keep(all.texts, t) }
+            inside.numbers.each { n | all.keep(all.numbers, n) }
+            all.mine := inside.texts
+            all
+        }) { | raise('A Secret can only be in a reply') }
+
+        # Time goes on by a second, unless it could matter
+        next_time := { |
+            how := timed? ? { c.choose(8) } ! 0
+            gap := if(how < 3) {
+                1
+            } else if(how == 3) {
+                0
+            } else if(how < 6) {
+                next := Replay.next_timer(session.timers, Float.infinity)
+                next.nil? ? 1 ! { next.due - time }
+            } else {
+                1 + c.choose(how == 6 ? 60 ! 100000)
+            }
+
+            # A timer that runs often would take forever otherwise
+            session.timers.each { t | gap = gap.min((t.seconds * 100).max(1)) }
+            time + gap.max(0)
+        }
+        when := { at |
+            gap := ((at - time) * 1000).round / 1000
+            text := (gap.floor == gap ? { gap.floor } ! gap).toString
+            gap == 1 ? '' ! { gap == 0 ? 'at the same moment, ' ! { 'after ' ++ text ++ ' seconds, ' } }
+        }
+        options := { |
+            list := []
+            session.names.each { n |
+                Try.cases(session.handlers.at(n).at(0)).each { f |
+                    if(f.maximum_argument_size == 0 && (f.last_argument.nil?)) {
+                        list.push!(['click', n, Nil])
+                    } else if(f.maximum_argument_size < 2) {
+                        if(!impossible.has?(Try.click_name(n, f))) { list.push!(['click', n, [Try.click_type(f)]]) }
+                    }
+                }
+            }
+            session.actions.each { n | if(!impossible.has?('do ' ++ n)) { list.push!(['do', n]) } }
+            session.unanswered.each { n | list.push!(['reply', n]) }
+            list
+        }
+        do_one := { option |
+            known.forget()
+            kind := option.at(0)
+            rescue { e : NothingFits |
+                misfits.push!([kind == 'reply' ? { Web.request_line(session.asked.at(option.at(1).toString).at(1)) } ! { option.at(1) }, e.message])
+                Nil
+            }
+            at := next_time()
+            made_up? = False
+            if(kind == 'click') {
+                title := option.at(1)
+                if(!option.at(2).nil?) { title = title ++ '=' ++ Try.click_text(c, option.at(2).at(0), known) }
+                if(step!(Replay.title(kind, title, at), when(at) ++ 'click ' ++ title, at, kind, title) { | session.click(title, at) }) {
+                    done.push!(option.at(1))
+                    if(what.nil?) { look_around(option.at(1)) }
+                    time = at
+                }
+            } else if(kind == 'do') {
+                fields := Try.fields(c, session.doers.at(option.at(1)).at(1), known)
+                title := option.at(1) ++ ' ' ++ JSON.write(fields)
+                if(step!(Replay.title(kind, title, at), when(at) ++ 'do ' ++ title, at, kind, title) { | session.act(title, at) }) {
+                    done.push!(option.at(1))
+                    if(what.nil?) { look_around(option.at(1)) }
+                    known.use(fields)
+                    time = at
+                }
+            } else {
+                number := option.at(1)
+                request := session.asked.at(number.toString).at(1)
+                reply := Try.reply(c, number, request, replies.at(Web.request_line(request)), known)
+                made_up? = request.expects.nil? && (replies.at(Web.request_line(request)).nil?) && (reply.status == 200)
+                text := when(at) ++ 'reply ' ++ number.toString ++ ' to ' ++ Web.request_line(request) ++ ': ' ++
+                    Web.reply_line(reply) ++ (reply.body.size == 0 ? '' ! { ' ' ++ Past.show(reply.body) })
+                if(step!(Replay.reply(number, reply, at), text, at, kind, '') { | session.reply(number, reply, at) }) {
+                    if(what.nil?) { look_around('reply') }
+                    time = at
+                }
+            }
+        }
+        if(session.nil?) {
+            last_error = run.error
+            note(['error', Try.place_of(run.error)], 'step')
+            lines.push!(Replay.title('start', '', time) ++ run.asks.join ++ Replay.output(printed.join, run.error))
+            stop? = True
+        } else {
+            lines.push!(Replay.title('start', '', time) ++ run.asks.join ++ Replay.output(printed.join, Nil))
+            note_rules()
+        }
+        spent := Try.spent
+        more? := True
+
+        # Some mistakes take many steps, and most of them only a few
+        long? := c.random? ? { c.any(2) == 0 } ! False
+        while(stop?.not? && more?) {
+            c.part {
+                list := options()
+                more? = list.size > 0 && (count < 50) && (what.nil?.not? || (Try.spent - spent < Try.SessionBudget)) ? {
+                    c.choose(10, long? ? { c.any(40).min(1) } ! Nil) > 0
+                } ! False
+                if(more?) { do_one(list.at(c.choose(list.size))) }
+            }
+        }
+        if(!stop?) {
+            at := timed? ? { next_time() } ! time
+            step!(Replay.title('end', '', at), 'wait ' ++ (at - time).toString ++ ' seconds', at, 'end', '') { | session.end(at) }
+        }
+        ends := session.nil? ? [] ! { session.promises.keep { p | p.kind == 'eventually' } .map { p | p.name } }
+        waited_for := ends
+        open := session.nil? ? [] ! { session.pending }
+        happened := ends.reject { n | open.has?(n) }
+        recording := { | run.header() ++ lines.join }
+        SCOPE
+    }
+
+    # What kind of value is in the list, such as a map with 2 things in it. Nil
+    # if there's nothing to say about it
+    .kind_of_value := { box |
+        v := box.at(0)
+        if(@v.is?(Function) || v.is?(Scope)) { return(Nil) }
+        if(v.is?(List) || v.is?(Map) || v.is?(Set)) { return('has ' ++ v.size.min(4).toString) }
+        if(v.is?(Integer)) { return((v <=> 0).toString) }
+        if(v.is?(Boolean)) { return(v.toString) }
+        Nil
+    }
+
+    # What an error is known by. Its text can have values in it, which are
+    # others in a smaller case
+    .place_of := { error |
+        at := error.find(' (line ')
+        last := at
+        while(!at.nil?) { last = at; at = error.find(' (line ', at + 1) }
+        if(!last.nil?) { return(error.offset(last + 1)) }
+
+        # One about a type ends with the value
+        value := error.find(', not ')
+        value.nil? ? error ! { error.limit(value) }
+    }
+    .cases := { f | f._retrieve('functions').nil? ? { [f] } ! { f.functions } }
+    .click_type := { f | f.signature.size == 0 ? String ! { f.signature.at(0).check } }
+
+    # Every session has types of its own, so this says which by its text
+    .click_name := { n, f | 'click ' ++ n ++ ' ' ++ .click_type(f)._phrase }
+
+    # A click only has text on one line, whatever its type is
+    .click_text := { c, kind, known |
+        value := kind.same_object?(Object) ? { .text(c, known) } ! { .value(c, kind, known) }
+        value.nil? ? '' ! { value.toString.replace(Newline, ' ') }
+    }
+
+    # The fields of an action. Some that have a default are left out, which
+    # is worked out when it's done
+    .fields := { c, type, known |
+        .fitting(c, type) {
+            values := Map.new
+            type._fields.each { name |
+                left_out? := type._default?(name) ? { c.choose(3) == 0 } ! False
+                known.field = name
+                if(!left_out?) { values.set!(name, Try.value(c, type._field_type(name), known)) }
+            }
+            known.field = Nil
+            JSON.read(JSON.write(values), type)
+            values
+        }
+    }
+
+    # What a server could say. If the request says what it expects it's JSON
+    # like that, and otherwise what's in the examples or any text
+    .reply := { c, number, request, examples, known |
+        how := c.choose(6)
+        good := if(!request.expects.nil?) {
+            secrets := 0
+            inside := Try.known({ | known }) { |
+                secrets += 1
+                Secret { name = 'reply-' ++ number.toString ++ '-' ++ secrets.toString }
+            }
+            Web.Reply { status = 200, headers = [['content-type', 'application/json']], body = JSON.write(Try.value(c, request.expects, inside)) }
+        } else if(!examples.nil?) {
+            examples.at(c.choose(examples.size))
+        } else {
+            Web.Reply { status = 200, body = c.choose(3) == 0 ? '' ! { Try.text(c, known) } }
+        }
+
+        # These are never simpler, since they take as many choices
+        how == 4 ? { Web.failed('No answer') } ! { how == 5 ? { Web.Reply { status = 500 } } ! good }
+    }
+}

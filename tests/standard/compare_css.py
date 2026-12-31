@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Compares the rules of css.madi with the standards of CSS, as a second opinion on the ones of MDN.
+# Compares the rules of stdlib/css with the standards of CSS, as a second opinion on the ones of MDN.
 # Usage: compare_css.py path/to/madi path/to/stdlib [--more] [path/to/css.json]
 #
 # The W3C collects the rules of all its standards. They have a lot that no browser does yet, so what

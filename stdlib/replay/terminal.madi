@@ -1,0 +1,31 @@
+# What the commands say, and reading files
+needs(File, STDERR, STDOUT, VirtualMachine)
+Replay.extend {
+    # What the program prints goes to STDOUT, and everything else to
+    # STDERR on a line of its own.
+    .terminal := { |
+        unfinished := False
+        write := { text |
+            STDOUT.write(text)
+            STDOUT.flush!
+            if(text.size > 0) { unfinished = text.at(-1) != Newline.at(0) }
+        }
+        say := { text |
+            STDERR.writeLine(unfinished ? { Newline ++ text } ! text)
+            unfinished = False
+        }
+        stop := { text | say(text); VirtualMachine.exit(1) }
+        SCOPE
+    }
+    .stop := { message | STDERR.writeLine(message); VirtualMachine.exit(1) }
+    .time := { | clock := VirtualMachine._retrieve('seconds since epoch'); clock() }
+
+    .read_file := { path |
+        file := File.new(path)
+        if(!file.exists? || (file.directory?)) { .stop('Cannot find ' ++ path) }
+        file.open('r')
+        text := file.readAll
+        file.close!
+        text
+    }
+}

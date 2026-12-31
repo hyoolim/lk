@@ -84,7 +84,7 @@ Language.extend {
                 } else if(here.nil?) {
                     True
                 } else {
-                    here == file || (here == this_file) || (here == Madi._init_file)
+                    here == file || here.startsWith(file ++ '/') || (here == this_file) || Madi._in_library?(here)
                 }
             }
             { message |

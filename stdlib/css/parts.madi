@@ -1,0 +1,296 @@
+# Takes the text of a value apart, and works out calc and the like
+
+#* The parts of a value. A function has parts of its own, and so does
+   the group in its parentheses:
+
+   word       auto
+   number     1.5       with its value
+   percentage 50%       the same
+   dimension  12px      the same, with px as its unit
+   hash       #fff
+   string     "a"
+   function   rgb(...)  with its name and the parts inside
+   mark       , or /    and a few others *#
+Part := Object.with { .init! := { .kind, .text, .at, .after_space? |
+    .value := Nil
+    .unit := Nil
+    .name := Nil
+    .inside := Nil
+    .math := Nil
+} }
+
+Parts := Object.with {
+    .init! := { .end | .list := [] }
+    .size := { | .list.size }
+    .get := { i | .list.at(i) }
+    .place := { i | i < .list.size ? { .list.at(i).at } ! { .end } }
+    .mark? := { i, text |
+        if(i < 0 || (i >= .list.size)) {
+            False
+        } else {
+            p := .list.at(i)
+            p.kind == 'mark' ? { p.text == text } ! False
+        }
+    }
+}
+spaces := CharacterSet.new(' \n\r\t')
+not_spaces := spaces.negate
+digits := CharacterSet.new('0-9')
+not_digits := digits.negate
+hex_digits := CharacterSet.new('0-9a-fA-F')
+not_name := CharacterSet.new(' \n\r\t,/()[]{}:;\'"#%!*+=<>&|@.$^~?`\\')
+marks := CharacterSet.new(',/*+=[]-')
+signs := CharacterSet.new('+-')
+
+# Raises one of these when it's not even parts
+Problem := Error.with { }
+wrong_part := { message | raise(Problem.new(message)) }
+end_of := { text, set, from | text.find(set, from) ||| text.size }
+
+# Where a number that starts here ends, or Nil if it's not one
+number_end := { text, from |
+    at := from
+    if(at < text.size) { if(signs.has?(text.at(at))) { at += 1 } }
+    start := at
+    at = end_of(text, not_digits, at)
+    has_digits? := at > start
+    if(at + 1 < text.size) {
+        if(text.at(at) == 0c.) {
+            if(digits.has?(text.at(at + 1))) {
+                at = end_of(text, not_digits, at + 1)
+                has_digits? = True
+            }
+        }
+    }
+    if(!has_digits?) { return(Nil) }
+    if(at + 1 < text.size) {
+        if(text.at(at) == 0ce || (text.at(at) == 0cE)) {
+            e := signs.has?(text.at(at + 1)) ? { at + 2 } ! { at + 1 }
+            last := end_of(text, not_digits, e)
+            if(last > e) { at = last }
+        }
+    }
+    at
+}
+
+read_parts := { text |
+    at := 0
+
+    # Goes on to the ) of a function, or to the end
+    read_until := { closing, start |
+        parts := Parts.new(text.size)
+        after_space? := True
+        add := { kind, from, to |
+            p := Part.new(kind, text.at(from, to - from), from, after_space?)
+            parts.list.push!(p)
+            at = to
+            after_space? = False
+            p
+        }
+        loop {
+            next := text.find(not_spaces, at)
+            if(next.nil?) { at = text.size; break }
+            if(next > at) { after_space? = True }
+            at = next
+            c := text.at(at)
+            if(c == 0c)) {
+                if(!closing) { wrong_part('has a ) without a ( in front') }
+                parts.end = at
+                at += 1
+                return(parts)
+            }
+            if(c == 0c" || (c == 0c')) {
+                read_string(c, @add)
+            } else if(c == 0c() {
+                p := add('function', at, at + 1)
+                p.name = ''
+                finish_function(p)
+            } else if(c == 0c#) {
+                add('hash', at, end_of(text, not_name, at + 1))
+            } else {
+                last := number_end(text, at)
+                if(!last.nil?) {
+                    read_number(last, @add)
+                } else {
+                    last = end_of(text, not_name, at)
+                    if(c == 0c- && (last == (at + 1)) || (last == at)) {
+                        if(marks.has?(c)) {
+                            add('mark', at, at + 1)
+                        } else {
+                            wrong_part('cannot have ' ++ c.toString ++ ' in it')
+                        }
+                    } else {
+                        function? := last < text.size ? { text.at(last) == 0c( } ! False
+                        if(function?) {
+                            p := add('function', at, last + 1)
+                            p.name = p.text.at(0, p.text.size - 1).lc
+                            p.name == 'url' ? { read_url(p) } ! { finish_function(p) }
+                        } else {
+                            add('word', at, last)
+                        }
+                    }
+                }
+            }
+        }
+        if(closing) { wrong_part('needs a ) after ' ++ text.offset(start)) }
+        parts
+    }
+    read_string := { quote, add |
+        to := text.find(quote, at + 1)
+        loop {
+            if(to.nil?) { wrong_part('has a quote without another one at the end') }
+
+            # One that's after a backslash doesn't count, unless that
+            # belongs to another backslash
+            first := to
+            while(text.at(first - 1) == 0c\\) { first -= 1 }
+            if((to - first) % 2 == 1) { to = text.find(quote, to + 1) } else { break }
+        }
+        if(!text.at(at, to - at).find(Newline, 0).nil?) { wrong_part('cannot have a new line in quotes') }
+        add('string', at, to + 1)
+    }
+    finish_function := { p |
+        from := p.at
+        p.inside = read_until(True, from)
+        p.text = text.at(from, at - from)
+    }
+
+    # An address doesn't need quotes
+    read_url := { p |
+        first := text.find(not_spaces, at)
+        quoted? := first.nil? ? False ! { text.at(first) == 0c" || (text.at(first) == 0c') }
+        if(quoted?) {
+            finish_function(p)
+        } else {
+            to := text.find(')', at)
+            if(to.nil?) { wrong_part('needs a ) after ' ++ p.text) }
+            inner := text.at(at, to - at).trim
+            if(!inner.find(CharacterSet.new(' \n\r\t"\'(\\\\'), 0).nil?) {
+                wrong_part('needs quotes around the address in url()')
+            }
+            at = to + 1
+            p.text = text.at(p.at, at - p.at)
+        }
+    }
+    read_number := { last, add |
+        from := at
+        unit_end := last < text.size ? { text.at(last) == 0c% ? { last + 1 } ! { end_of(text, not_name, last) } } ! last
+        unit := text.at(last, unit_end - last).lc
+        kind := unit_end == last ? 'number' ! { unit == '%' ? 'percentage' ! 'dimension' }
+        if(kind == 'dimension' && (has(kind_of_unit, unit).not?)) {
+            wrong_part('has the unknown unit ' ++ unit ++ or_similar(unit, kind_of_unit.keys.reject { u | u.size == 1 }))
+        }
+        p := add(kind, from, unit_end)
+        digits_only := text.at(from, last - from)
+        if(digits_only.startsWith('+')) { digits_only = digits_only.offset(1) }
+        if(digits_only.startsWith('.')) { digits_only = '0' ++ digits_only }
+        if(digits_only.startsWith('-.')) { digits_only = '-0' ++ digits_only.offset(1) }
+        p.value = digits_only.toNumber
+        p.unit = unit
+    }
+    read_until(False, 0)
+}
+
+# What a calculation gives, like length. A length and a percentage can
+# be added where both make sense, which is length-percentage.
+math_names := set_of(words_in('calc min max clamp abs round mod rem') ++ [''])
+math? := { part | part.kind == 'function' ? { has(math_names, part.name) } ! False }
+
+mixed_with := { a, b |
+    if(a == b) { return(a) }
+    if(a == 'percentage') { return(mixed_with(b, a)) }
+    if(a == 'length' || (a == 'length-percentage')) {
+        if(b == 'percentage' || (b == 'length') || (b == 'length-percentage')) {
+            return('length-percentage')
+        }
+    }
+    if(a == 'angle' || (a == 'angle-percentage')) {
+        if(b == 'percentage' || (b == 'angle') || (b == 'angle-percentage')) {
+            return('angle-percentage')
+        }
+    }
+    Nil
+}
+
+kind_of_number := { part |
+    if(part.kind == 'dimension') {
+        kind_of_unit.at(part.unit)
+    } else if(part.kind == 'number' || (part.kind == 'percentage')) {
+        part.kind
+    } else if(math?(part)) {
+        kind_of_math(part)
+    } else if(part.kind == 'function') {
+        part.name == 'env' ? 'length' ! Nil
+    }
+}
+
+kind_of_math := { part |
+    if(part.math.nil?) { part.math = work_out(part) }
+    part.math
+}
+
+work_out := { part |
+    parts := part.inside
+    where := part.name == '' ? 'calc' ! { part.name }
+    at := 0
+    if(parts.size == 0) { wrong_part('needs something in ' ++ where ++ '()') }
+    value := { |
+        if(at >= parts.size) { wrong_part('needs a number at the end of ' ++ part.text) }
+        p := parts.get(at)
+        kind := kind_of_number(p)
+        constant? := p.kind == 'word' ? { ['e', 'pi', 'infinity', '-infinity', 'nan'].has?(p.text.lc) } ! False
+        if(constant?) { kind = 'number' }
+        if(kind.nil?) {
+            wrong_part('cannot have ' ++ p.text ++ ' in ' ++ where ++ '(). It takes numbers and lengths')
+        }
+        at += 1
+        kind
+    }
+    product := { |
+        kind := value()
+        while(parts.mark?(at, '*') || (parts.mark?(at, '/'))) {
+            sign := parts.get(at).text
+            at += 1
+            other := value()
+            if(sign == '/' && (other != 'number')) { wrong_part('can only divide by a number in ' ++ part.text) }
+            if(kind != 'number' && (other != 'number')) {
+                wrong_part('can only multiply with a number in ' ++ part.text)
+            }
+            if(other != 'number') { kind = other }
+        }
+        kind
+    }
+    sum := { |
+        kind := product()
+        while(parts.mark?(at, '+') || (parts.mark?(at, '-'))) {
+            sign := parts.get(at)
+            at += 1
+            spaced? := at < parts.size ? { sign.after_space? && parts.get(at).after_space? } ! True
+            if(!spaced?) { wrong_part('needs a space on both sides of ' ++ sign.text ++ ' in ' ++ part.text) }
+            kind = join_kinds(kind, product())
+        }
+        kind
+    }
+    join_kinds := { a, b |
+        mixed := mixed_with(a, b)
+        if(mixed.nil?) {
+            wrong_part('cannot mix ' ++ say_kind(a) ++ ' and ' ++ say_kind(b) ++ ' in ' ++ part.text)
+        }
+        mixed
+    }
+
+    # Says how to round
+    if(part.name == 'round') { if(parts.get(0).kind == 'word') { at = 2 } }
+    kind := sum()
+    count := 1
+    while(parts.mark?(at, ',') && (part.name != 'calc') && (part.name != '')) {
+        at += 1
+        count += 1
+        kind = join_kinds(kind, sum())
+    }
+    if(at < parts.size) { wrong_part('cannot have ' ++ parts.get(at).text ++ ' there in ' ++ part.text) }
+    if(part.name == 'clamp' && (count != 3)) {
+        wrong_part('needs three values in clamp(), for the least, the usual and the most')
+    }
+    kind
+}

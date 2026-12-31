@@ -1,5 +1,5 @@
 # Made by tests/standard/copy_css.madi, so don't change it by hand. Run
-# make copy-css for a newer version, and see css.madi for what Madi does
+# make copy-css for a newer version, and see css/tables.madi for what Madi does
 # differently.
 #
 # It's from version 2.39.0 of https://github.com/mdn/data, which is in

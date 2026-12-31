@@ -1,6 +1,6 @@
 # Requests to web servers. A program that isn't sealed can use
 # Web.fetch. A recorded one gets words that are limited to the sites and
-# secrets it was given, see Web.access and replay.madi.
+# secrets it was given, see Web.access and replay/words.madi.
 #
 # Everything here is plain Madi, except for the carrier that sends what
 # it's given. That's libcurl, in src/ext/web.c, or the browser's fetch.

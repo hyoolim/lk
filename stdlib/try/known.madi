@@ -1,0 +1,82 @@
+# What's worth trying, since the program has it somewhere
+needs(Past, Scope)
+Try.extend {
+    # What values can be made from besides choices: texts and numbers that
+    # a program has, since those do more than random ones. secret gives the
+    # next Secret of a reply
+    .known := { get, secret |
+        found := Nil
+        texts := { | if(found.nil?) { found = get() }; found.texts }
+        numbers := { | if(found.nil?) { found = get() }; found.numbers }
+
+        # Texts that are in the variables right now, which other actions often
+        # need, and what earlier ones had in each field
+        mine := { | if(found.nil?) { found = get() }; found._retrieve('mine') ||| [] }
+        forget := { | found = Nil }
+        used := []
+        field := Nil
+        use := { fields |
+            fields.each { name, v |
+                if(v.is?(String)) { if(!used.any? { u | u.at(0) == name && u.at(1) == v }) { used.push!([name, v]) } }
+            }
+            Nil
+        }
+        SCOPE
+    }
+
+    .nothing_known := { |
+        found := Try.collection()
+        .known({ | found }) { | raise('A Secret can only be in a reply') }
+    }
+
+    .collection := { |
+        texts := []
+        numbers := []
+
+        seen := Map.new
+        keep := { list, v | if(!seen.has?(v)) { seen.set!(v, True); list.push!(v) } }
+
+        # A call that was started with ~ is a function here, and isn't waited for
+        add := { v, depth |
+            if(@v.is?(Function).not?) {
+                if(v.is?(Scope) || (v.nil?) || (texts.size + numbers.size >= 200)) {
+                    Nil
+                } else if(v.is?(String)) {
+                    if(v.size.between?(1, 60) && (v.has?(Newline).not?)) { keep(texts, v.clone) }
+                } else if(v.is?(Integer)) {
+                    keep(numbers, v)
+                } else if(depth < 5) {
+                    if(v.is?(List)) {
+                        v.first(20).each { one | add(@one, depth + 1) }
+                    } else if(v.is?(Map)) {
+                        v.keys.first(20).each { k | add(k, depth + 1) }
+                        v.values.first(20).each { one | add(@one, depth + 1) }
+                    } else if(v.is?(Set)) {
+                        v.toList.first(20).each { one | add(one, depth + 1) }
+                    } else if(Past.record?(v) && (v.is?(Secret).not?)) {
+                        v._fields.each { n | box := [v._retrieve(n)]; add(@box.at(0), depth + 1) }
+                        v._added.values.first(20).each { one | add(@one, depth + 1) }
+                    }
+                }
+            }
+            Nil
+        }
+        SCOPE
+    }
+
+    # The plain texts and numbers in code
+    .in_code := { code |
+        result := Try.collection()
+        parts := code % "'"
+        parts.each { i, p | if(i % 2 == 1) { result.add(p, 0) } }
+        word := ''
+        end := { |
+            number := word.size > 0 ? { word.at(0).digit? ? { word.replace('_', '').toInteger } ! Nil } ! Nil
+            if(!number.nil?) { result.add(number, 0) }
+            word = ''
+        }
+        code.each { c | if(c.digit? || (c.letter?) || (c == 0c_) || (c == 0c.)) { word ++= c.toString } else { end() } }
+        end()
+        result
+    }
+}

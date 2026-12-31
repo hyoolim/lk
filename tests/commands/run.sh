@@ -121,6 +121,14 @@ name='refuse many clicks'
 check 'replay many refused clicks' 0 replay many.gibo
 [ "$(cat out)" = '0 5' ] || fail "$name: $(cat out)"
 
+# A replay undoes a refused click too, and the timers before it have printed already
+printf "n := 0\nevery(0.1) { writeLine('tick') }\non('up') { n += 1 }\nalways('two') { n < 2 }\n" >beats.madi
+{ echo up; sleep 0.3; echo up; sleep 0.3; echo up; } | "$madi" -l "$lib" record beats.madi >live 2>err || fail 'refuse between timers'
+name='refuse between timers'
+has 'Refused up: two' err
+check 'replay timers and refused clicks' 0 replay beats.gibo
+cmp -s live out || fail "$name: printed something else"
+
 # Clicks that wait for something in the middle, also when one is refused meanwhile
 cat >kettle.madi <<'EOF'
 cups := 0

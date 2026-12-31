@@ -1,6 +1,6 @@
-# Apps for the web and iOS
+# Apps for the web, iOS and Android
 
-This is an experiment. [`groceries.madi`](groceries.madi) is a shopping list and [`habits.madi`](habits.madi) a habit tracker. They say what's on the screen, and not what it looks like. In a browser it has the controls of the browser, and on an iPhone the ones of iOS. Each program is the same file on both, and a [recording](../docs/record-and-replay.md) from one plays on the other.
+This is an experiment. [`groceries.madi`](groceries.madi) is a shopping list and [`habits.madi`](habits.madi) a habit tracker. They say what's on the screen, and not what it looks like. In a browser it has the controls of the browser, on an iPhone the ones of iOS, and on Android the ones of Android. Each program is the same file on all of them, and a [recording](../docs/record-and-replay.md) from one plays on the others.
 
 - [The words](#the-words)
 - [Where the names are from](#where-the-names-are-from)
@@ -24,23 +24,23 @@ screen('Groceries') {
 
 Most words say what something is for, and the device decides where it goes:
 
-| Word | In a browser | On an iPhone |
-| --- | --- | --- |
-| `screen` in another one, such as the details of an item | Next to it, or in its place in a small window. The back button of the browser goes back too | Slides in from the side, and a swipe goes back. On an iPad it's next to it |
-| `button` of the `screen` | Next to the title | In the bar at the top |
-| `tab`, for the parts of an app | At the top, or at the bottom of a small window | At the bottom, and at the top on an iPad |
-| `sheet`, for one task | A dialog in the middle, or at the bottom of a small window | Slides up, and can be pulled down to cancel |
-| `submit` of its `form` | Below the fields | At the top right of a sheet, and below the fields of a screen |
-| `item` with `done` | A round checkbox | A circle, as in Reminders |
-| `item` with `remove` | A button | A swipe |
-| `select` | A select box | A menu |
-| `field` for a `date` | The date field of the browser | The date picker of iOS |
-| `field` for a `number` with `min` and `max` | Buttons for one less and one more | A stepper |
-| `calendar`, a month where days can be marked | A table with buttons | The calendar of iOS |
-| `progress` | A bar | A bar |
-| `chart`, with bars or a line | Drawn by the page, with a table for screen readers | Swift Charts |
-| `button` with `confirm` | A dialog that asks first | An alert that asks first |
-| What a rule refuses | A line in the form | An alert |
+| Word | In a browser | On an iPhone | On Android |
+| --- | --- | --- | --- |
+| `screen` in another one, such as the details of an item | Next to it, or in its place in a small window. The back button of the browser goes back too | Slides in from the side, and a swipe goes back. On an iPad it's next to it | The same, and the back of Android works too. On a tablet it's next to it |
+| `button` of the `screen` | Next to the title | In the bar at the top | The `main` one is above the others at the bottom right, and the rest are in the bar at the top |
+| `tab`, for the parts of an app | At the top, or at the bottom of a small window | At the bottom, and at the top on an iPad | At the bottom, and at the side on a tablet |
+| `sheet`, for one task | A dialog in the middle, or at the bottom of a small window | Slides up, and can be pulled down to cancel | The same |
+| `submit` of its `form` | Below the fields | At the top right of a sheet, and below the fields of a screen | Below the fields, next to Cancel |
+| `item` with `done` | A round checkbox | A circle, as in Reminders | A checkbox |
+| `item` with `remove` | A button | A swipe | A swipe |
+| `select` | A select box | A menu | A menu below the field |
+| `field` for a `date` | The date field of the browser | The date picker of iOS | The date picker of Material |
+| `field` for a `number` with `min` and `max` | Buttons for one less and one more | A stepper | Buttons for one less and one more |
+| `calendar`, a month where days can be marked | A table with buttons | The calendar of iOS | Drawn by the app, since the one of Material can't mark days |
+| `progress` | A bar | A bar | A bar |
+| `chart`, with bars or a line | Drawn by the page, with a table for screen readers | Swift Charts | Drawn by the app, since Android has none |
+| `button` with `confirm` | A dialog that asks first | An alert that asks first | A dialog that asks first |
+| What a rule refuses | A line in the form | An alert | A line in the form, or a message at the bottom |
 
 A screen that's opened from another one is in it, so the program only says what is open. Each device decides how many of them it shows. `close` is what going back does, and `selected` marks the item that's open.
 
@@ -87,6 +87,10 @@ python3 -m http.server -d site
 ```
 
 On an iPhone, which needs a Mac with Xcode: open `ui/ios/Apps.xcodeproj`, pick Groceries or Habits and a simulator and press Run. For a real phone, pick your team under Signing & Capabilities first. `ui/ios/test.sh path/to/new/folder Habits` taps through one on a simulator.
+
+On Android, open `ui/android` in [Android Studio](https://developer.android.com/studio), pick `groceriesDebug` or `habitsDebug` under Build Variants, and press Run. Without it, `cd ui/android && ./gradlew installHabitsDebug` puts one on the phone or emulator that's connected. That needs the Android SDK, and gets the rest by itself. `ui/android/test.sh path/to/new/folder Habits` taps through one, on a phone and in the size of a tablet. It clears what that app had saved.
+
+The controls of Android are the ones of [Material 3](https://m3.material.io) in Jetpack Compose, with the colors that someone picked for their phone. The icons in `ui/android` are [Material Symbols](https://github.com/google/material-design-icons) by Google, under the Apache License 2.0.
 
 `make test` checks the words, and that a recording from each device still does the same.
 

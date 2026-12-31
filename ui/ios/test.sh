@@ -1,5 +1,5 @@
 #!/bin/sh
-# Taps through an app on an iPhone simulator, and then gives it a recording from a browser.
+# Taps through an app on an iPhone simulator, and then gives it recordings from a browser and from Android.
 # Usage: test.sh path/to/new/folder [Groceries or Habits]
 # The folder gets iphone.gibo, which is what was done on the phone, and pictures. If there's an iPad simulator too, that
 # opens the same recording. Needs a Mac with Xcode
@@ -16,7 +16,7 @@ Habits) test=testHabits ;;
 esac
 small=$(echo "$name" | tr '[:upper:]' '[:lower:]')
 app=io.github.hyoolim.madi.$small
-from_web="$here/../../tests/ui/$small-web.gibo"
+recordings="$here/../../tests/ui"
 
 # The last one in the list, which is of the newest iOS that this Mac has. Usage: find_device iPhone
 find_device() {
@@ -45,9 +45,14 @@ if [ "$name" = Groceries ]; then
 fi
 
 # The app opens what was saved last, so this is like opening a recording that someone sent
-xcrun simctl terminate "$phone" "$app" 2>/dev/null || true
-cp "$from_web" "$(saved)"
+give() {
+    xcrun simctl terminate "$phone" "$app" 2>/dev/null || true
+    cp "$recordings/$1" "$(saved)"
+}
+give "$small-web.gibo"
 run_test testRecordingFromElsewhere
+give "$small-android.gibo"
+run_test testRecordingFromAndroid
 
 pad=$(find_device iPad) || { echo 'There is no iPad simulator, so that was not tried'; exit 0; }
 phone=$pad
@@ -55,5 +60,5 @@ xcrun simctl bootstatus "$phone" -b >/dev/null
 build build-for-testing
 xcrun simctl install "$phone" "$out/build/Build/Products/Debug-iphonesimulator/$name.app"
 mkdir -p "$(dirname "$(saved)")"
-cp "$from_web" "$(saved)"
+give "$small-web.gibo"
 run_test testBesideEachOther

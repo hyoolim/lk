@@ -3020,7 +3020,7 @@ static void is_same_record_obj(madi_obj_t *self, madi_scope_t *local) {
 
 // Finishes total += amount for whoever called the function that calls this. Only for the standard library,
 // so that a program can't use it to change a variable of the host
-static void replace_read_record_obj(madi_obj_t *self, madi_scope_t *local) {
+static void replace_read_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_scope_t *function = local->caller;
 
     if (function->world != NULL || function->caller == NULL ||
@@ -3142,7 +3142,8 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(record, "_default?", has_default_record_str, str, NULL);
     madi_obj_set_cfunc_madi(record, "_type?", is_type_record, NULL);
     madi_obj_set_cfunc_madi(record, "_same?", is_same_record_obj, obj, NULL);
-    madi_obj_set_cfunc_madi(record, "_replace_read", replace_read_record_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(record, "_replace_read", replace_read_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(vm->t_num, "_replace_read", replace_read_obj, obj, NULL);
 
     madi_global_set("OneOf", limit);
     LIMIT(vm->t_answer)->holder = vm->t_bool;

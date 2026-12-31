@@ -459,6 +459,11 @@ type_of_dot := { c, place |
                     other := type_of(args.at(0), place)
                     if(other.nil?) { return(a(Number)) }
                     if(other.kind == 'a') {
+                        if(shape?(other.of)) {
+
+                            # A Decimal stays one, and so does Money that's multiplied
+                            return(other.of.same_object?(Decimal) || (other.of.same_object?(Money) && (name == '*')) ? other ! Nil)
+                        }
                         return(a(on.of.same_object?(Integer) && other.of.same_object?(Integer) && (name != '**') ? Integer ! Number))
                     }
                     return(Nil)

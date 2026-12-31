@@ -187,23 +187,23 @@ hit?(5, Bee { y = 9 })                           # Error: No case of hit? takes 
 Operators, printing and reading are methods. Add those with `extend`, before the first record of that type is made:
 
 ```madi
-Money := type { cents : Integer }
-Money.extend {
-    .'+' := { other : Money | Money { cents = .cents + other.cents } }
-    .'<=>' := { other : Money | .cents <=> other.cents }
+Weight := type { grams : Integer }
+Weight.extend {
+    .'+' := { other : Weight | Weight { grams = .grams + other.grams } }
+    .'<=>' := { other : Weight | .grams <=> other.grams }
     .also(Comparable)
-    .toString := { | '$' ++ (.cents / 100).toString(0, 2) }
+    .toString := { | (.grams / 1000).toString(0, 2) ++ ' kg' }
 }
 
-tea := Money { cents = 435 }
-total := tea + Money { cents = 65 }
-total.toString              # => '$5.00'
+tea := Weight { grams = 435 }
+total := tea + Weight { grams = 65 }
+total.toString              # => '0.50 kg'
 tea < total                 # => True
-tea + 5                     # Error: Money has no + that takes Integer
-Money.extend { .half := 1 } # Error: Cannot add half to a type that's already in use
+tea + 5                     # Error: Weight has no + that takes Integer
+Weight.extend { .half := 1 } # Error: Cannot add half to a type that's already in use
 ```
 
-`+=`, `-=`, `*=` and `/=` follow from `+`, `-`, `*` and `/`.
+`+=`, `-=`, `*=` and `/=` follow from `+`, `-`, `*` and `/`. For prices, [`Money`](library.md#money) is there already.
 
 ## Choices with one_of
 
@@ -486,7 +486,7 @@ numbers.push!('a')                          # Error: items of Numbers can only h
 
 ## Reading from text
 
-`read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String`, `Boolean`, `Date` and types from `one_of` have it:
+`read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String`, `Boolean`, `Date`, `Decimal`, `Money` and types from `one_of` have it:
 
 ```madi
 Integer.read(' 42 ')        # => 42

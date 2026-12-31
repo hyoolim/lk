@@ -8,6 +8,9 @@ made_type? := { kind | kind.parent.same_object?(OneOf) }
 # list since it's a function. Nil if the type can't be read. Every
 # record has a read for all of its fields, so that one doesn't count
 reader_for := { kind |
+
+    # Money.in('USD') has its own, and isn't read like the Money in it
+    if(made_type?(kind) && kind._slots.has?('read')) { return([{ text | kind.read(text) }]) }
     inside := made_type?(kind) ? { kind._base ||| kind._holder } ! Nil
     if(!inside.nil?) {
         reader := reader_for(inside)

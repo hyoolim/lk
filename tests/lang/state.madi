@@ -28,6 +28,7 @@ total := 0
 on('buy') \{ total += price; writeLine(total) }
 "
     .test('a variable', same(shop, ['buy', 'buy', 'buy']), '5 10 15')
+    .test('money', same(shop.replace('5', '4.50.usd').replace('total := 0', 'total := 0.usd'), ['buy', 'buy', 'buy']), '$4.50 $9.00 $13.50')
     .test('changed code', same(shop, ['buy', [shop.replace('5', '9')], 'buy']), '5 14')
     .test('and back', same(shop, ['buy', [shop.replace('5', '9')], 'buy', [shop], 'buy']), '5 14 19')
     .test('a record', same("Item := type \{ name : String, price : Number = 3 }

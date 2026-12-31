@@ -2,7 +2,7 @@
 
 The library is partly built into the interpreter and partly written in Madi, in [`stdlib/init.madi`](../stdlib/init.madi).
 
-**Values:** [Object](#object) · [Boolean and Nil](#boolean-and-nil) · [Number](#number) · [Character](#character) · [String](#string) · [CharacterSet](#characterset) · [Function](#function) · [Error](#error)
+**Values:** [Object](#object) · [Boolean and Nil](#boolean-and-nil) · [Number](#number) · [Decimal](#decimal) · [Money](#money) · [Character](#character) · [String](#string) · [CharacterSet](#characterset) · [Function](#function) · [Error](#error)
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Range](#range) · [Comparable](#comparable)
 
@@ -91,6 +91,86 @@ An `Integer` that doesn't fit in 64 bits is an error, and so is dividing by zero
 ```
 
 The last digit of `sin`, `log` and similar functions can differ between computers. Round what you print if a recording has to replay on another one.
+
+## Decimal
+
+A `Float` can't be exactly 0.1, so `0.1 + 0.2` is `0.30000000000000004`. A `Decimal` is the number that's written there. `decimal` makes one from any number:
+
+```madi
+0.1.decimal + 0.2                   # => 0.3.decimal
+0.1 + 0.2 == 0.3                    # => False
+rate := Decimal.read('8.250')
+(rate * 2).toString                 # => '16.5'
+rate == 8.25                        # => True
+10.decimal.divide(3, 2)             # => 3.33.decimal
+10.decimal / 3                      # Error: Dividing a Decimal may never end
+(0.1 + 0.2).decimal                 # Error: 0.30000000000000004 isn't exact
+```
+
+Together with another number, the result is a `Decimal` again. It's never rounded unless you ask for it. One has up to 18 digits, and what needs more is an error.
+
+| Method | What it does |
+| --- | --- |
+| `number.decimal`, `Decimal.read(text)` | A `Float` with more than 15 digits is an error, since it was worked out and isn't exact anymore. Round it first, or write a long one as text |
+| `+` `-` `*` | With a `Decimal` or any number |
+| `divide(by, decimals)` | The nearest one with that many decimals |
+| `round(decimals)` | A half rounds away from 0 |
+| `round`, `floor`, `ceil` | An `Integer` |
+| `<`, `==` and the others, `abs`, `negate`, `sign` | |
+| `toNumber` | An `Integer` or a `Float` |
+| `toString([width, decimals])`, `with_commas([decimals])` | As for a [Number](#number). Without `decimals`, all that it has |
+
+It's a [record](types.md#records), so it can be the type of a field. [JSON](#json) writes it as text, so that nobody reads it as a `Float`, and reads text and numbers.
+
+## Money
+
+An amount of one currency, which is always a whole number of cents, or of whatever its smallest unit is:
+
+```madi
+price := 19.99.usd
+price * 3                           # => 59.97.usd
+(price * 0.0825).toString           # => '$1.65'
+10.usd.split(3)                     # => [3.34.usd, 3.33.usd, 3.33.usd]
+[price, 5.usd].sum                  # => 24.99.usd
+price + 5.eur                       # Error: Cannot add USD and EUR
+price.convert(0.85, 'EUR')          # => 16.99.eur
+Money.new(1234.5, 'SEK').toString   # => 'SEK 1,234.50'
+Money.read('$4.50')                 # => 4.5.usd
+4.505.usd                           # Error: 4.505 is too exact for USD
+```
+
+`usd`, `eur`, `gbp`, `jpy`, `krw`, `inr`, `cny`, `cad`, `aud` and `chf` make it from a number. For others there's `Money.new` with the code of [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217). It knows how many decimals each one has, such as none for `krw`.
+
+| Method | What it does |
+| --- | --- |
+| `Money.new(amount, currency)` | |
+| `Money.read(text[, currency])` | Reads `$4.50`, `4.50 USD` or `USD 4.50`, also with commas as in `1,234.50`. With a currency, `4.50` is enough |
+| `Money.in(currency)` | The type for only that currency |
+| `+`, `-` | With the same currency |
+| `*`, `/` | With a number. Rounds to the nearest cent, and a half away from 0. Money divided by money is how often it fits |
+| `split(count)` | A list of parts that are as equal as possible, and add up to all of it |
+| `convert(rate, currency)` | The rate is what one of this currency costs there |
+| `amount`, `currency`, `units` | A `Decimal`, the code, and the number of cents |
+| `<`, `==` and the others, `abs`, `negate`, `sign` | Comparing two currencies is an error, but `==` is `False` |
+
+A total starts with money too. `[].sum` is 0, so use `reduce` if there may be nothing:
+
+```madi
+cart := []
+total := cart.reduce(0.usd) { sum, price | sum + price }
+total.toString                      # => '$0.00'
+```
+
+If everything has one currency, say so in the type. It then reads amounts without one, from a form or from [JSON](#json), and [`madi try`](try.md) doesn't try others:
+
+```madi
+Dollars := Money.in('USD')
+Item := type { name : String, price : Dollars }
+Item { name = 'Tea', price = 5.eur }        # Error: price of Item must be a Money with USD as its currency
+JSON.read('{"name": "Tea", "price": 4.5}', Item).price      # => 4.5.usd
+```
+
+JSON has it as text such as `4.50 USD`.
 
 ## Character
 
@@ -229,7 +309,7 @@ For everything with an `each`: strings, lists, ranges, and your own types with `
 | `any?`, `has?`, `all?` | Whether any or all of them match |
 | `reduce([start]) { a, v \| }` | Combines the items one by one |
 | `count` | How many match |
-| `sum`, `sum { v \| }` | The total of the items, or of what the block returns. 0 if there are none |
+| `sum`, `sum { v \| }` | The total of the items, or of what the block returns, for anything with a `+`. 0 if there are none |
 | `mean`, `median` | The average and the number in the middle. `Nil` if there are none |
 | `max_by { v \| }`, `min_by { v \| }` | The item with the highest or lowest value from the block |
 | `sort_by { v \| }` | Sorted by what the block returns for each item |
@@ -483,14 +563,14 @@ JSON.read('{"id": 7, "items": [{"name": "Tea"}]}', Order)                   # Er
 A type with `from_json` gets the plain value and returns what it means. `to_json` does the opposite. This is also the way to read names that can't be fields, such as `_id`:
 
 ```madi
-Money := type { cents : Integer }
-Money.extend {
-    .from_json := { text : String | Money { cents = (Number.read(text) * 100).round } }
-    .to_json := { | (.cents / 100).toString(0, 2) }
+Weight := type { grams : Integer }
+Weight.extend {
+    .from_json := { text : String | Weight { grams = (Number.read(text) * 1000).round } }
+    .to_json := { | (.grams / 1000).toString(0, 3) }
 }
-Prices := list_of(Money)
-JSON.read('["4.50", "2"]', Prices).at(0).cents      # => 450
-JSON.write([Money { cents = 200 }])                 # => '["2.00"]'
+Weights := list_of(Weight)
+JSON.read('["4.5", "2"]', Weights).at(0).grams      # => 4500
+JSON.write([Weight { grams = 200 }])                # => '["0.200"]'
 ```
 
 ### With what views added

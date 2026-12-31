@@ -49,6 +49,14 @@ Try.extend {
             Date { number = Try.Start // 86400 + (c.choose(3) == 2 ? { 0 - days } ! days) }
         } else if(kind.same_object?(Time)) {
             Time { seconds = Try.Start + c.choose([61, 86401, 100000001].at(c.choose(3))) }
+        } else if(kind.same_object?(Decimal)) {
+            Decimal { digits = .few_digits(c, known), places = c.choose(4) }
+        } else if(kind.same_object?(Money)) {
+
+            # Mostly the same currency, since others can't be added to it
+            .money(c, known, c.choose(8) == 7 ? 'EUR' ! 'USD')
+        } else if(!.currency_of(kind).nil?) {
+            .money(c, known, .currency_of(kind))
         } else if(kind.same_object?(Secret)) {
             known.secret()
         } else if(.limit?(kind)) {
@@ -72,6 +80,13 @@ Try.extend {
             .cannot(kind)
         }
     }
+    .money := { c, known, currency | Money { units = .few_digits(c, known), currency = currency } }
+
+    # Two of these can be multiplied
+    .few_digits := { c, known | .whole(c, known) % 100_000_000 }
+
+    # For a type such as Money.in('EUR')
+    .currency_of := { kind | .limit?(kind) ? { kind._retrieve('_currency') } ! Nil }
     .limit? := { kind | kind._retrieve('_item').nil?.not? }
     .cannot := { kind | raise('Cannot make values for ' ++ (kind.nil? ? 'Nil' ! { kind._CLASS }) ++ '. Use a type such as Integer, String or one made with type') }
 

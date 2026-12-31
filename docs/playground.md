@@ -237,7 +237,7 @@ page {
 | `input(name, start)` | Something that can be typed or picked. Has `text`, `set` and `clear` |
 | `wrong_with(Action)` | An input with what's wrong in the form for that action. Empty if nothing is |
 | `typed(type) { record \| ... }` | [Reads](types.md#reading-from-text) a record from the inputs named like its fields. Returns what's wrong, or `Nil` |
-| `Date`, `Money`, `today`, `date`, `money`, `cents`, `month_name` | Dates and amounts |
+| `Date`, `Money`, `today`, `date`, `money`, `cents`, `month_name` | Dates and amounts. These are smaller ones than the `Date` and `Money` of the [library](library.md#money), and `cents` is a field of this `Money` |
 | `banner`, `columns`, `part`, `buttons` | Layout, inside `page` |
 | `title`, `heading`, `note`, `strong`, `problem`, `price` | Text |
 | `form`, `fields`, `field`, `choice`, `submit`, `button`, `set_button` | Input |

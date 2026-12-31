@@ -296,8 +296,9 @@ Enumerable.extend {
     .sort_by := { using -> List | .map { v | [using(@v), @v] } .sort! { a, b | a.at(0) <=> b.at(0) } .map! { p | p.at(1) } }
 
     # Returns the total of the items, or of what the block returns.
-    .sum := { | total := 0; .each { v | total = total + v }; total }
-    .sum += { using | total := 0; .each { v | total = total + using(@v) }; total }
+    # It starts with the first one, since that can be Money.
+    .sum := { | total := Nil; .each { v | total = total.nil? ? v ! { total + v } }; total ||| 0 }
+    .sum += { using | total := Nil; .each { v | value := using(@v); total = total.nil? ? value ! { total + value } }; total ||| 0 }
 
     # Returns a list of all the items.
     .toList := { -> List | list := []; .each { v | list.push!(@v) }; list }
@@ -1595,9 +1596,10 @@ this_file := Mirror.of(SCOPE).file.clone
 library_folder := this_file.limit(this_file.size - 'init.madi'.size)
 modules_file := library_folder ++ '_modules.madi'
 csv_file := library_folder ++ '_csv.madi'
+money_file := library_folder ++ '_money.madi'
 
 # Whether a file is one of those that are always there. Errors in them are about who called them
-Madi._in_library? := { file | file == this_file || (file == modules_file) || (file == csv_file) }
+Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, money_file].has?(file) }
 
 # Prints an error that nothing rescued, with the calls that led to it. Madi prints the file and the line before this,
 # and prints the error by itself if this fails
@@ -1624,6 +1626,9 @@ Global._rescue : Function = { e |
     }
     if(count > 20) { STDERR.writeLine('    and ', count - 20, ' more') }
 }
+
+# Has Decimal and Money, which modules can use without asking, so it comes first
+_load(money_file, Global, _new_module('_money', True, True))
 
 # Has use, and finds what's defined in other files
 _load(modules_file, Global, _new_module('_modules', True, True))

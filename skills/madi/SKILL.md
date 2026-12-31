@@ -208,12 +208,12 @@ JSON.save(page)                             # => '{"title":"Tea","alt":"A cup"}'
 Give a type methods with `extend`, before the first record of it is made. Functions with declared arguments work at any time, and are the usual way:
 
 ```madi
-Money := type { cents : Integer }
-Money.extend {
-    .'+' := { other : Money | Money { cents = .cents + other.cents } }
-    .toString := { | '$' ++ (.cents / 100).toString(0, 2) }
+Weight := type { grams : Integer }
+Weight.extend {
+    .'+' := { other : Weight | Weight { grams = .grams + other.grams } }
+    .toString := { | (.grams / 1000).toString(0, 2) ++ ' kg' }
 }
-"{Money { cents = 450 } + Money { cents = 50 }}"    # => '$5.00'
+"{Weight { grams = 450 } + Weight { grams = 50 }}"  # => '0.50 kg'
 
 Circle := type { r : Number }
 Square := type { side : Number }
@@ -291,9 +291,20 @@ Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'gr
 - **Strings:** `words`, `lines`, `replace(from, to)`, `find(text)`, `before(text)`, `after(text)`, `startsWith`, `endsWith`, `uc`, `lc`, `cap`, `justifyLeft(n)`.
 - **Characters:** `text.at(0)` and `text.each { c | ... }` give characters, not strings. Write one as `0ca`, compare with that, and use `c.toString` for a string. Sizes and positions count characters, so `'마디'.size` is 2. For bytes there's `text.bytes`.
 - **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
+- **Prices:** use `Money`, not numbers, since `0.1 + 0.2` isn't `0.3`. See below.
 - **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`.
 - **CSV:** `CSV.read(text, Tea)` gives a record for each row, with the column `Unit price` as `unit_price`, and an error says which line is wrong. `CSV.read(text)` gives maps of strings, `CSV.rows(text)` lists, and `CSV.write(rows)` text. Don't split lines at commas yourself.
 - **Outside:** `args.at(0)` for the first argument, or [options](#a-program-that-runs-once), `readLine` without its new line, `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
+
+```madi
+price := 19.99.usd
+Dollars := Money.in('USD')                  # The type for a field with only that currency
+"{price * 3}, tax {price * 0.0825}"         # => '$59.97, tax $1.65'
+10.usd.split(3)                             # => [3.34.usd, 3.33.usd, 3.33.usd]
+[price].reduce(0.usd) { sum, p | sum + p }  # Money.new(5, 'SEK') makes others
+Money.read('4.50', 'USD').amount            # => 4.5.decimal
+0.1.decimal + 0.2                           # => 0.3.decimal
+```
 
 `now` is the time in seconds, `random(6)` a whole number from 0 to 5, and `sleep(100.ms)` waits.
 

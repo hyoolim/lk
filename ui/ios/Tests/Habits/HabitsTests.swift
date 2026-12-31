@@ -114,6 +114,12 @@ final class HabitsTests: XCTestCase {
         shoot("8-marked")
     }
 
+    func testRecordingFromAndroid() {
+        XCTAssert(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        XCTAssert(app.buttons["Read"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Run"].exists)
+    }
+
     func testBesideEachOther() {
         XCTAssert(app.buttons["Today"].firstMatch.waitForExistence(timeout: 10))
         open(tab: "Today")

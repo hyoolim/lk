@@ -98,6 +98,12 @@ final class GroceriesTests: XCTestCase {
         shoot("5-from-the-web")
     }
 
+    func testRecordingFromAndroid() {
+        XCTAssert(app.staticTexts["1 of 3"].waitForExistence(timeout: 10))
+        XCTAssert(app.buttons["Oat milk"].exists)
+        XCTAssertFalse(app.buttons["Carrots"].exists)
+    }
+
     // An iPad shows the list next to what's open in it. Starts with the same recording
     func testBesideEachOther() {
         XCTAssert(app.textFields["Name"].waitForExistence(timeout: 10))

@@ -17,6 +17,7 @@
 #   names.madi    the first time, which finds what's defined and changed
 #   uses.madi     the second time, which looks at what uses the names
 #   values.madi   what something is, and whether it fits a type
+#   items.madi    what's in lists and maps
 #   nil.madi      what can be Nil, and where that was looked at
 #   calls.madi    arguments, cases, following a call, and blocks
 #   words.madi    HTML, CSS and languages
@@ -191,6 +192,7 @@ look_through := {
     [program.mistakes, found].each { list |
         program.mistakes = list
         program.round += 1
+        if(program.round == 2) { find_items() }
         program.all_places.each { p | p.defs.each { n, d | d.seen? = d.param? } }
         [program.world, around].each { p | p.defs.each { n, d | d.seen? = True } }
         program.roots.each { i, r |

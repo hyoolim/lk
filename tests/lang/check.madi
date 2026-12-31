@@ -102,6 +102,37 @@ Tester.new('Check').do {
     .test('call in a call', one(area ++ "outer := \{ v | area(v, 2) }\nouter('a')"), 'outer breaks with \'a\'. On line 2, area breaks with a String and 2. On line 1, * is for numbers, not a String')
     .test('nobody calls it wrong', check(area ++ 'outer := { v | area(v, 2) }\nouter(1)\nouter(1.5)'), [])
     .test('calls itself', check("fact := \{ n | n <= 1 ? 1 ! \{ n * fact(n - 1) } }\nfact(5)\nfact('5')").size, 1)
+
+    # What's in lists and maps
+    goods := "Item := type \{ name : String; price : Integer }\ntea := Item \{ name = 'Tea'; price = 5 }\n"
+    stock := goods ++ "stock := Map.new\nstock.set!('tea', tea)\n"
+    .test('field of what is in a map', [one(stock ++ "stock.at('tea').prise"), one(stock ++ "stock('tea').prise")], ['Item has no prise. Did you mean price?', 'Item has no prise. Did you mean price?'])
+    .test('found, saved and used', one(stock ++ "x := stock.at('tea')\nx.nil? ? \{ writeLine('none') } ! \{ writeLine(x.prise) }"), 'Item has no prise. Did you mean price?')
+    .test('in a block for a map', one(stock ++ 'stock.each { k, v | writeLine(v.prise) }'), 'Item has no prise. Did you mean price?')
+    .test('after some methods', one(stock ++ 'stock.values.sort_by { v | v.price } .keep { v | v.price > 1 } .first.prise'), 'Item has no prise. Did you mean price?')
+    .test('one item with a change', one(stock ++ "stock.set!('tea', stock.at('tea').with \{ price = 6 })\nstock.at('tea').prise"), 'Item has no prise. Did you mean price?')
+    .test('filled in a function', one(goods ++ "all := []\nadd := \{ i | all.push!(i.with \{ price = 1 }) }\nput := \{ i : Item | all.push!(i) }\nput(tea)\nall.first.name.zork"), 'Nothing has a slot named zork. Did you mean fork?')
+    .test('counting', one("n := Map.new\nn.set!('a', 0)\nn('a') += 1\nn.update!('b', 0) \{ v | v + 1 }\nn.at('a').uc"), 'Integer has no uc')
+    .test('what map gives', one("[1, 2].map \{ v | v * 2 } .each \{ i, v | writeLine(v.uc) }"), 'Integer has no uc')
+    .test('list with a type', one(goods ++ "all : list_of(Item) = []\nall.each \{ i | writeLine(i.prise) }"), 'Item has no prise. Did you mean price?')
+    .test('given to a function', one(goods ++ "all := [tea]\nlast_one := \{ list | list.last.prise }\nlast_one(all)"), 'Nothing has a slot named prise. Did you mean write?')
+
+    # Nobody knows what's in these
+    unknown := { code | check(goods ++ code ++ "\nall.first.price.uc\nall.each \{ v | v.price.uc }") }
+    others := [
+        'all := [tea]; all.push!(5)'
+        "all := [tea, Object.with \{ .price := 'much' }]"
+        "all := [tea]; b := all; b.push!(Object.with \{ .price := 'much' })"
+        "all := [tea]; put := \{ l | l.push!(Object.with \{ .price := 'much' }) }; put(all)"
+        "all := [tea]; get := \{ | all }; get().push!(Object.with \{ .price := 'much' })"
+        "all := [tea]; both := [all, 1]; both.at(0).push!(Object.with \{ .price := 'much' })"
+        "all := [tea]; all.set!(0, 1, [Object.with \{ .price := 'much' }])"
+        "all := [tea]; f := @all; all.map! \{ v | Object.with \{ .price := 'much' } }"
+        "all := [tea]; all = [Object.with \{ .price := 'much' }]"
+    ]
+    .test('other things in there', others.map { code | unknown(code) }, others.map { v | [] })
+    .test('may not be there', check("n := Map.new\nn.set!('a', True)\non := n.at('a')\nwriteLine(on)\nl := []\nx := l.at(0) ||| 'a'\nwriteLine(x.uc)"), [])
+    .test('part of a list', check('l := [1, 2]\nwriteLine(l.at(0.to(1)).size, l(0, 1).size)'), [])
     .test('list taken apart in a call', one("add := \{ [a, b] | a + b }\nadd([1, 'x'])"), 'add breaks with a List. On line 1, + takes a Number, not a String')
     .test('case without a type', check("f := \{ n : Number | n }\nf += \{ s | s.at }\nf(1)\nf(Nil)"), ['4: f breaks with Nil. On line 2, Nil has no at'])
     .test('field from an argument', one(types ++ "make := \{ v | Bee \{ x = v } }\nmake('a')"), "make breaks with 'a'. On line 2, x of Bee must be a Number, not a String")

@@ -354,6 +354,7 @@ look_dot_args := { c, place, at, on |
     name := c.name
     args := c.args
     function? := args.size > 0 ? { args.last.kind == 'function' } ! False
+    if(function?) { note_block(c) }
     if(function? && (on.nil?.not?)) {
         kind := on.kind
         if(view?(c) && kind == 'type') { look_view(c, on.of, place); return(Nil) }

@@ -41,7 +41,7 @@ set_value := { on, name, value, place, declared? |
     nil? := !nil_name?(name)
     if(!nil?) {
         type := type_of(value, place)
-        nil? = type.nil? ? { declared? && !surely_checked?(value) || can_be_nil?(value, place) } ! { type.kind == 'a' && type.of.nil? }
+        nil? = type.nil? || type.loose? ? { declared? && !surely_checked?(value) || can_be_nil?(value, place) } ! { type.kind == 'a' && type.of.nil? }
     }
     forget_value(on ++ name)
     if(!nil?) { program.checked = program.checked ++ [on ++ name] }

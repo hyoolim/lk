@@ -244,7 +244,8 @@ collect := { c, place |
         if(name == '+=') {
             if(args.size == 1) { collect_more(c.on, args.at(0), place) }
         } else if(name.size > 1 && (name.at(-1) == 0c=) && (name?(name).not?) && (compares.has?(name).not?)) {
-            if(c.on.kind == 'bare') { program.changes.push!([place, c.on.name, Nil, name]) }
+            # stock(name) -= 1 changes what's in there
+            if(c.on.kind == 'bare' && c.on.args.nil?) { program.changes.push!([place, c.on.name, Nil, name]) }
         }
         if(setters.has?(name)) { program.has_setters? = True }
     }
@@ -421,7 +422,7 @@ collect_more := { on, value, place |
         needs_answer(on.name, value)
     }
     if(value.kind == 'function') { add_nil_name(on.name, value.gives) }
-    if(on.kind == 'bare') { program.changes.push!([place, on.name, value, '+=']) }
+    if(on.kind == 'bare' && on.args.nil?) { program.changes.push!([place, on.name, value, '+=']) }
     if(on.kind == 'self' || (on.kind == 'dot')) { add_slot(on.name, value); add_slot_value(on.name, value, place); add_quiet_method(on.name, value) }
 }
 # Looks for a name in the place and what's around it

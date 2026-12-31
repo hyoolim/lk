@@ -63,6 +63,23 @@ size := { list -> Integer | list.size }
 size([1]) ++ ' items'                     # Found, since that's no text
 ```
 
+### What's in a list or map
+
+What's in a list or map that a program fills is known too, from everything that puts something there. So it's found when what comes out is used the wrong way:
+
+```
+Item := type { name : String, price : Integer }
+stock := Map.new
+stock.set!('tea', Item { name = 'Tea'; price = 5 })
+stock.at('tea').prise                     # Item has no prise. Did you mean price?
+stock.each { key, item | item.name + 1 }  # Joining text takes ++, not +
+stock.values.map { i | i.price } .max.uc  # Integer has no uc
+```
+
+- If different kinds of things get in there, nothing is reported.
+- Neither is anything if the list goes where it can't be followed: into another variable or list, back from a function, or into a method of an object. A type such as `list_of(Item)` helps there.
+- It goes for the lists and maps of variables. For the fields of a type, `items : list_of(Item)` says it.
+
 ### Functions without types
 
 If an argument has no type, each call says what it is. So `madi check` follows the calls into the function:

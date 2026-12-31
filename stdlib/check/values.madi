@@ -9,11 +9,13 @@ now_in := { place | place.nil? ? program.round ! { place.call ||| program.round 
 type_of := { c, place |
     kind := c.kind
     if(kind == 'get' || (kind == 'value') || (kind == 'slot')) { return(type_of_called(c, kind, place)) }
+    if(kind == 'list') { return(type_of_list(c, place)) }
     if(kind != 'bare' && (kind != 'dot')) { return(type_of_value(c, kind)) }
     if(c._retrieve('known').nil?) { c.known := [Nil, -1] }
     now := now_in(place)
     if(c.known.at(1) == now) { return(c.known.at(0)) }
     found := kind == 'bare' ? { type_of_bare(c, place) } ! { type_of_dot(c, place) }
+    if(nothing?(found) && !program.guessing?) { found = Nil }
     c.known = [found, now]
     found
 }
@@ -21,7 +23,6 @@ type_of_value := { c, kind |
     if(kind == 'number') { return(a(c.value.is?(Integer) ? Integer ! Float)) }
     if(kind == 'text') { return(a(String)) }
     if(kind == 'character') { return(a(Character)) }
-    if(kind == 'list') { return(a(List)) }
     if(kind == 'function') { return(a(Function)) }
     if(kind == 'option') { return(c.is) }
     if(kind == 'answer') { return(Known.new('the', Boolean)) }
@@ -91,6 +92,7 @@ type_of_def := { d, c, args, place |
         type := type_of(d.first_type, d.place.parent)
         return(type.nil? ? Nil ! { instance_of(type) })
     }
+    if(!d.from.nil? && !d.changed?) { return(args.nil? ? { type_from_items(d) } ! Nil) }
     if(d.dirty? || (program.has_setters? && program.has_movers?)) { return(Nil) }
     if(d.busy?) { return(Nil) }
     if(!d.live.nil?) { return(type_of_given(d, args)) }
@@ -108,6 +110,7 @@ type_of_def := { d, c, args, place |
             number? := found.kind == 'a' ? { found.of.is?(Number) } ! False
             found = number? ? { a(Number) } ! Nil
         }
+        if(!found.nil?) { if(holds?(found)) { found = with_item(found, d.item) } }
         d.known = [found, now]
         d.busy? = False
     }
@@ -115,6 +118,9 @@ type_of_def := { d, c, args, place |
     if(known.nil?) { return(Nil) }
     if(known.kind == 'a') { if(known.of.same_object?(Function)) { return(result_of(d.values.map { v | v.at(0) }, c, place)) } }
     if(args.nil?) { return(known) }
+
+    # stock(name) is short for stock.at(name)
+    if(holds?(known)) { found := result_from_items(known, 'at', args, place); return(found.nil? ? Nil ! { found.at(0) }) }
 
     # Player { x = 1 } makes one
     if(known.kind == 'type') {
@@ -196,7 +202,7 @@ add_given := { takes, args, inside, place, found |
             d := inside.defs.at(p.name)
             if(!type.nil? && !d.nil?) {
                 fits? := type.kind == 'record' || type.kind == 'a' && !type.of.same_object?(Function)
-                if(fits? && d.param?) { found.push!([d, type]) }
+                if(fits? && d.param?) { found.push!([d, holds?(type) && !only_reads?(d) ? { with_item(type, Nil) } ! type]) }
             }
         }
     }
@@ -206,8 +212,12 @@ add_given := { takes, args, inside, place, found |
 key_of := { code, given |
     around := now_in(code.place.parent).toString ++ '/' ++ program.round.toString
     given.reduce(around) { text, g |
-        text ++ ' ' ++ g.at(0).name ++ ' ' ++ g.at(1).kind ++ g.at(1).of._id.toString
+        text ++ ' ' ++ g.at(0).name ++ ' ' ++ key_of_type(g.at(1))
     }
+}
+key_of_type := { type |
+    if(type.nil?) { return('?') }
+    type.kind ++ (type.of.nil? ? '' ! { type.of._id.toString }) ++ (type.loose? ? '?' ! '') ++ (type.item.nil? ? '' ! { ' of ' ++ key_of_type(type.item) })
 }
 set_call := { place, call |
     place.call = call
@@ -240,13 +250,15 @@ declared_result := { code |
 # Only if both are the same. Numbers are fine together
 join := { one, two |
     if(one.nil? || (two.nil?)) { return(Nil) }
+    if(nothing?(one)) { return(two) }
+    if(nothing?(two)) { return(one) }
     if(one.kind != two.kind) { return(Nil) }
-    if(one.kind == 'a') {
-        if(one.of.same_object?(two.of)) { return(one) }
-        number? := { t | t.is?(Number) }
-        return(number?(one.of) && (number?(two.of)) ? { a(Number) } ! Nil)
-    }
-    one.of.same_object?(two.of) ? one ! Nil
+    more := two.loose? ? two ! one
+    if(one.of.same_object?(two.of)) { return(holds?(one) ? { with_item(more, join(one.item, two.item)) } ! more) }
+    if(one.kind != 'a' || !one.of.is?(Number) || !two.of.is?(Number)) { return(Nil) }
+    found := a(Number)
+    found.loose? = more.loose?
+    found
 }
 
 # What something with a declared type is
@@ -256,7 +268,10 @@ instance_of := { type |
         of := type.of
         if(plain?(of) || (shape?(of))) { return(a(of)) }
     }
-    if(type.kind == 'items') { return(a(type.of.at(0))) }
+    if(type.kind == 'items') {
+        item := type_of(type.of.at(1), type.of.at(2))
+        return(with_item(a(type.of.at(0)), item.nil? ? Nil ! { instance_of(item) }))
+    }
     if(type.kind == 'limit') { return(a(limit_base(type.of))) }
     if(type.kind == 'where') {
         before := type_of(type.of.at(0), type.of.at(1))
@@ -410,7 +425,10 @@ type_of_dot := { c, place |
         return(sides.any? { t | t.nil? ? False ! { t.kind != 'a' || !t.of.same_object?(Boolean) } } ? Nil ! { a(Boolean) })
     }
     if(on.nil?) { return(Nil) }
+    if(nothing?(on)) { return(on) }
+    if(name == 'to' && !args.nil? && !program.slots.has?('to') && on.kind == 'a') { return(a(Range)) }
     kind := on.kind
+    if(name == '|||' && count_of(args) == 1 && !program.slots.has?(name)) { return(join(surely(on), type_of(args.at(0), place))) }
     if(name == '_maybe') { return(Known.new('maybe', on)) }
     if(type_with_condition?(c, on, args)) { return(Known.new('where', [c.on, place, args.at(0), args.last])) }
     if(kind == 'the') {
@@ -440,6 +458,11 @@ type_of_dot := { c, place |
             }
         }
         if(!(plain?(on.of) && (has_slot?(on.of, name)))) { return(Nil) }
+        if(holds?(on)) {
+            result := result_from_items(on, name, args, place)
+            if(!result.nil?) { return(result.at(0)) }
+            if(has(puts_items, name)) { return(with_item(on, Nil)) }
+        }
         if(same_kind.has?(name) && !on.of.same_object?(Boolean)) { return(on) }
         v := [on.of._retrieve(name)]
         if(v.at(0).nil?) { return(Nil) }
@@ -476,6 +499,9 @@ type_of_live := { object, name, args |
     css? := has(program.libraries, 'CSS') ? { object.same_object?(CSS) } ! False
     html? := has(program.libraries, 'HTML') ? { object.same_object?(HTML) } ! False
     if(name == 'new') {
+        if((object.same_object?(Map) || object.same_object?(List)) && count_of(args ||| []) == 0 && !program.slots.has?('new')) {
+            return(with_item(a(object), nothing_yet))
+        }
         if(css? || html?) { return(Known.new('the', object)) }
         if(plain?(object) && (program.slots.has?('new').not?)) { return(a(object)) }
         if(!shape?(object)) { return(Nil) }
@@ -728,7 +754,7 @@ always_answers? := { values |
         }
     })
 }
-answer? := { type | type.nil? ? False ! { type.kind == 'a' && type.of.same_object?(Boolean) } }
+answer? := { type | type.nil? ? False ! { type.kind == 'a' && !type.loose? && type.of.same_object?(Boolean) } }
 gives_answer? := { code |
     if(!code.gives.nil?) { return(answer?(declared_result(code))) }
     if(code.body.size == 0 || (code.body.any? { c | can_leave?(c) })) { return(False) }

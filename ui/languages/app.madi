@@ -1,0 +1,124 @@
+# Words for an app that works on any kind of device. Most say what is there
+# and what it's for, and each device decides how that looks and where it
+# goes. Only row and space are about places, and are the same everywhere.
+# Each device shows all of it with its own controls, see ui/README.md.
+needs(JSON, Language, Mirror, Replay)
+Drawing := use('../../playground/draw').Drawing
+
+# What pressing something does: the name of a click, an action, or for a
+# form the type of one, which gets what's in the fields
+Does := Object.where('the name of a click or an action') { d |
+    d.is?(String) || (Replay.action_type?(d)) || (d.is?(Action))
+}
+Box := Object.where('something made with input') { b | !b._retrieve('entered_as').nil? }
+App := Language.new {
+    app := word { has(screen) }
+
+    # Where these go is up to the device. A button of the screen itself is
+    # for all of it, and a sheet is for one task, until that's done
+    screen := word { title : String | has(many(group, button), maybe(sheet)) }
+    sheet := word { title : String, close : Does | has(form) }
+
+    # Things that belong together
+    group := word { title : String | has(many(item, row, field, choice, switch, button, text)) }
+    form := word { does : Does | has(many(row, field, choice, switch, text), submit) }
+
+    # Next to each other, on every device. A space takes what's left
+    row := word { has(many(text, button, space)) }
+    space := word { }
+
+    # What can be entered
+    field := word { box : Box, label : String | kind : one_of('text', 'number', 'search') = 'text' }
+    choice := word {
+        box : Box
+        label : String
+        options : List
+        ---
+    }
+    switch := word { box : Box, label : String | }
+
+    # What can be pressed
+    button := word { label : String, does : Does | kind : one_of('plain', 'main', 'danger') = 'plain' }
+    submit := word { label : String | }
+
+    # What can be read. An item can be something to tick off, and to remove
+    text := word { words : String | kind : one_of('plain', 'strong', 'note', 'problem') = 'plain' }
+    item := word { id : String, label : String |
+        note : String = ''
+        done : Boolean?
+        press : Does?
+        remove : Does?
+        done.needs(press)
+    }
+}
+
+language := { host |
+    screens := []
+    inputs := Map.new
+    shown? := Drawing.shown?
+
+    # Devices get JSON, which all of them can read
+    does_text := { does | does.is?(String) ? does ! { Replay.action_type?(does) ? { does._CLASS } ! { Replay.action_text(does) } } }
+    plain := { part |
+        result := Map.new([['is', part.tag]])
+        part._word.settings.keys.each { name |
+            value := part.get(name)
+            if(name == 'box') {
+                result.set!('box', value.entered_as)
+                result.set!('value', value.text)
+            } else if(!value.nil?) {
+                result.set!(name, ['does', 'press', 'remove', 'close'].has?(name) ? { does_text(value) } ! value)
+            }
+        }
+        if(part.parts.size > 0) { result.set!('parts', part.parts.map { p | plain(p) }) }
+        result
+    }
+    host.after { |
+        if(shown? && (Drawing.last?) && (screens.size > 0)) {
+            tree := App.tree { screens.each { s | screen(s.first, Mirror.move_with(s.last, App.words)) } }
+            Drawing.write(host, "screen\t" ++ JSON.write(plain(tree.parts.first)) ++ Newline)
+        }
+    }
+    host.restart { | screens.clear! }
+
+    # An action by its name alone is a form, so its fields come from the
+    # inputs. If they can't be read, what's wrong is entered instead
+    from_form := { kind |
+        rescue { e |
+            if(e._retrieve('field').nil?) { raise(e) }
+            ['enter', kind._CLASS ++ '=' ++ e.message]
+        }
+        ['do', Replay.action_text(kind.read { name | if(!inputs.at(name).nil?) { inputs.at(name).text } })]
+    }
+    meaning := { name |
+        kind := [name.find(' ', 0).nil? ? { host.get(name) } ! Nil]
+        Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { if(name.has?(' {')) { ['do', name] } }
+    }
+    host.fill(@from_form)
+    words := { |
+        screen := { title : String, body : Function | screens.push!([title, body]); Nil }
+
+        # Something that can be entered. It has a name for the recording,
+        # and what it is until then
+        input := { name : String, start |
+            entered_as := name.clone
+            text := { |
+                now_is := host.entered(name)
+                now_is.nil? ? { start().toString } ! { now_is }
+            }
+            on? := { | text() == 'yes' }
+            set := { value | host.enter(name, value) }
+            clear := { | host.enter(name, Nil) }
+            inputs.set!(entered_as, SCOPE)
+            SCOPE
+        }
+
+        # What's wrong with the fields of a form, which is empty until then
+        wrong_with := { kind | input(kind._CLASS, '') }
+
+        # For live.madi
+        _meaning := @meaning
+        SCOPE
+    }
+    words()
+}

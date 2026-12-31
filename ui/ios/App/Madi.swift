@@ -1,0 +1,141 @@
+import SwiftUI
+
+// One word of ui/languages/app.madi, with its settings and what's in it
+struct Part: Decodable {
+    let word: String
+    var id, title, label, note, words, kind, box, value, does, press, remove, close: String?
+    var done: Bool?
+    var options: [String]?
+    var parts: [Part]?
+
+    enum CodingKeys: String, CodingKey {
+        case word = "is"
+        case id, title, label, note, words, kind, box, value, does, press, remove, close, done, options, parts
+    }
+
+    // The same part in the next screen, so that iOS moves things instead of making them again
+    func key(_ at: Int) -> String {
+        "\(word) \(id ?? box ?? title ?? does ?? String(at))"
+    }
+
+    func all(_ word: String) -> [Part] {
+        (parts ?? []).filter { $0.word == word }
+    }
+}
+
+// Runs Madi on a thread of its own, since the main one of a phone has too little stack for deep calls
+final class Runner: Thread {
+    private let work = DispatchSemaphore(value: 0), answered = DispatchSemaphore(value: 0)
+    private let root: String, folder: String
+    private var command = "", answer = ""
+
+    init(root: String, folder: String) {
+        self.root = root
+        self.folder = folder
+        super.init()
+        stackSize = 16 << 20
+        qualityOfService = .userInteractive
+        start()
+    }
+
+    override func main() {
+        ui_start(root, folder)
+
+        while true {
+            work.wait()
+            answer = String(cString: ui_send(command))
+            answered.signal()
+        }
+    }
+
+    // A step takes a few milliseconds, so waiting for it is simpler than showing something that's behind
+    func send(_ text: String) -> String {
+        command = text
+        work.signal()
+        answered.wait()
+        return answer
+    }
+}
+
+@MainActor @Observable
+final class Madi {
+    private(set) var screen: Part?
+
+    // A sheet still shows what was in it while it moves away
+    private(set) var sheet: Part?
+    var problem: String?
+
+    let recording: URL
+    private let runner: Runner, name: String, code: String
+
+    init() {
+        let root = Bundle.main.resourceURL!.appending(path: "madi")
+        let folder = URL.applicationSupportDirectory
+
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        name = Bundle.main.object(forInfoDictionaryKey: "MadiApp") as! String
+        code = (try? String(contentsOf: root.appending(path: "ui/\(name)"), encoding: .utf8)) ?? ""
+        recording = folder.appending(path: "saved.gibo")
+        runner = Runner(root: root.path(percentEncoded: false), folder: folder.path(percentEncoded: false))
+
+        if !open(recording) {
+            startOver()
+        }
+    }
+
+    private var now: String {
+        String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), Date.now.timeIntervalSince1970)
+    }
+
+    func press(_ does: String?) {
+        if let does {
+            withAnimation { _ = send("do \nclick \(now) \(does)\n") }
+        }
+    }
+
+    func enter(_ box: String?, _ value: String) {
+        let line = value.replacing(#/\s/#, with: " ")
+
+        _ = send("do \nenter \(now) \(box ?? "")=\(line)\n")
+    }
+
+    // Does everything in a recording again, from this phone or from anywhere else
+    @discardableResult
+    func open(_ file: URL) -> Bool {
+        let scoped = file.startAccessingSecurityScopedResource()
+
+        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return false }
+
+        return send("open \n\(text)")
+    }
+
+    func startOver() {
+        let lines = code.split(separator: "\n", omittingEmptySubsequences: false).map { "    \($0)\n" }.joined()
+
+        _ = send("open \ngibo 11\nprogram \(name)\nseed 1\ncode\n\(lines)start \(now)\n")
+    }
+
+    private func send(_ command: String) -> Bool {
+        let lines = runner.send(command).split(separator: "\n")
+        let stopped = lines.first { $0.hasPrefix("stopped\t") }?.dropFirst(8)
+
+        if let last = lines.last(where: { $0.hasPrefix("screen\t") }) {
+            do {
+                screen = try JSONDecoder().decode(Part.self, from: Data(last.dropFirst(7).utf8))
+                sheet = screen?.all("sheet").first ?? sheet
+            } catch {
+                problem = "\(error)"
+            }
+        }
+
+        if let stopped {
+            let text = stopped.hasPrefix("Refused: ") ? stopped.dropFirst(9) : stopped
+
+            problem = text.prefix(1).uppercased() + text.dropFirst()
+        }
+
+        return stopped == nil
+    }
+}

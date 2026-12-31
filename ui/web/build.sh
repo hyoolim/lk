@@ -1,0 +1,26 @@
+#!/bin/sh
+# Builds an app for browsers into a folder: build.sh path/to/app.madi path/to/folder. Needs emcc and python3
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$(dirname "$here")")
+app=$1
+out=$2
+[ -n "$out" ] || { echo "Usage: build.sh path/to/app.madi path/to/folder" >&2; exit 1; }
+mkdir -p "$out"
+
+emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I"$root/src/rt" \
+    "$root"/src/*.c "$root"/src/rt/*.c "$root/ui/host.c" -o "$out/madi.js" \
+    -sSUPPORT_LONGJMP=wasm -sMODULARIZE -sEXPORT_NAME=MadiVM -sSINGLE_FILE -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
+    -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sEXPORTED_FUNCTIONS=_main,_ui_start,_ui_send \
+    -sEXPORTED_RUNTIME_METHODS=FS,ccall -sENVIRONMENT=web,node \
+    --embed-file "$root/stdlib@/stdlib" --embed-file "$root/ui/languages@/ui/languages" \
+    --embed-file "$root/playground/live.madi@/playground/live.madi" \
+    --embed-file "$root/playground/draw.madi@/playground/draw.madi"
+
+python3 - "$here/index.html" "$app" "$out/index.html" <<'PY'
+import html, sys
+from pathlib import Path
+
+page, app, out = map(Path, sys.argv[1:])
+out.write_text(page.read_text().replace("@@NAME@@", app.name).replace("@@CODE@@", html.escape(app.read_text(), quote=False)))
+PY

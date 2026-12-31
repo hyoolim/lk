@@ -27,12 +27,26 @@ final class GroceriesTests: XCTestCase {
         field.typeText(what)
 
         if let shelf {
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Shelf'")).firstMatch.tap()
-            app.buttons[shelf].firstMatch.tap()
+            let menu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Shelf'")).firstMatch
+            let choice = app.buttons[shelf].firstMatch
+
+            menu.tap()
+
+            // The keyboard of a simulator can still move the sheet, and then the first tap gets lost
+            if !choice.waitForExistence(timeout: 3) {
+                menu.tap()
+            }
+
+            choice.tap()
         }
     }
 
     func testShopping() {
+        // The app goes on where it was, which can be in a sheet if a test before this failed
+        if app.buttons["Cancel"].exists {
+            app.buttons["Cancel"].tap()
+        }
+
         app.buttons["Recording"].tap()
         app.buttons["Start over"].tap()
 

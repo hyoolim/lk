@@ -147,7 +147,7 @@
 			outputPaths = (
 			);
 			shellPath = /bin/sh;
-			shellScript = "set -e\nroot=\"$SRCROOT/../..\"\nto=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/madi\"\nmkdir -p \"$to\"\ncd \"$root\"\nfind stdlib playground ui -name '*.madi' | cpio -pdmu --quiet \"$to\"\n";
+			shellScript = "set -e\nroot=\"$SRCROOT/../..\"\nto=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/madi\"\nmkdir -p \"$to\"\n# cpio does not write through a link, such as /tmp\nto=$(cd \"$to\" && pwd -P)\ncd \"$root\"\nfind stdlib playground ui -name '*.madi' | cpio -pdmu --quiet \"$to\"\n";
 			buildActionMask = 2147483647;
 			runOnlyForDeploymentPostprocessing = 0;
 		};

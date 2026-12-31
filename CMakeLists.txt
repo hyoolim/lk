@@ -239,13 +239,17 @@ if(CURL_FOUND)
         NAME web
         COMMAND sh ${CMAKE_SOURCE_DIR}/tests/web/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
     )
+    add_test(
+        NAME pages
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/pages/pages.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+    )
 endif()
 
 # These wait for a moment here and there, which goes wrong on a busy computer
 set_tests_properties(commands PROPERTIES RUN_SERIAL TRUE)
 
 if(CURL_FOUND)
-    set_tests_properties(web PROPERTIES RUN_SERIAL TRUE)
+    set_tests_properties(web pages PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 # Playground (the Madi side of it)

@@ -75,6 +75,18 @@ Replay.extend {
         read += { kind : 'start', rest | in_code = False; in_state = False; add(kind, rest) }
         read += { kind : 'click', rest | last_step(); add(kind, rest) }
         read += { kind : 'do', rest | last_step(); add(kind, rest) }
+        read += { kind : 'visit', rest |
+            last_step()
+            add(kind, rest)
+            if(Replay.word(steps.at(-1).name).toInteger.nil?) { damaged() }
+            block = steps.at(-1).lines
+        }
+        read += { kind : 'sent', rest |
+            sent := Replay.asked(0, rest)
+            last_step().sents.push!(sent)
+            block = sent.lines
+        }
+        read += { kind : 'wait', rest | last_step(); add(kind, rest) }
         read += { kind : 'enter', rest | last_step(); add(kind, rest) }
         read += { kind : 'run', rest | last_step(); add(kind, rest) }
         read += { kind : 'web', rest | sites.push!(rest) }
@@ -186,8 +198,10 @@ Replay.extend {
         error := Nil
         saved := False
 
-        # Requests that it made, and what's in a reply
+        # Requests that it made, replies that visitors got, and what's in a
+        # reply or a visit
         asks := []
+        sents := []
         lines := []
 
         # The code that it was recorded with, if that isn't the last one

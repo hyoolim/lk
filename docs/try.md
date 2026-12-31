@@ -57,6 +57,7 @@ An error that nothing rescues counts too, also in a program without rules, since
 | --- | --- |
 | Clicks | Every name with an `on`. With `on('size') { text \| ... }` it also makes up a text. If that has a type, as in `{ size : Size \| ... }`, it's one of those |
 | [Actions](record-and-replay.md#actions) | Every type with an `on`, with fields that fit their types. Fields with a default are sometimes left out |
+| [Requests](websites.md) | For every address with an `on`, with values that fit the type. Parts of a path are texts that the program has seen before, or others |
 | Replies | In any order, at any time, or none at all. See [below](#replies) |
 | Time | If the program has an `every`, a `sleep` or `now`: nothing, a second, just until the next timer, or up to a day |
 

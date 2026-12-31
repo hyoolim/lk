@@ -1,0 +1,79 @@
+# What we spend, as a website. Start it with
+#
+#   madi record examples/expenses.madi
+#
+# and open http://localhost:8000. Everything that someone does there is in the
+# recording, so madi replay does it again
+Category := one_of('Groceries', 'Eating out', 'Transport', 'Home', 'Fun')
+Expense := type {
+    day : Date
+    what : String.where('not empty') { s | s.trim != '' }
+    amount : Money.in('USD').where('more than $0') { m | m.units > 0 }
+    category : Category
+}
+Search := type { category : Category? }
+
+budget := Money.read('$1800')
+none := Money.read('$0')
+expenses := Map.new
+last_id := 0
+spent := none
+
+always('the total is right') { spent == total(expenses.values) }
+total := { list | list.reduce(none) { sum, e | sum + e.amount } }
+
+wide := CSS.style { max_width = 40.rem; margin = '2rem auto'; padding = '0 1rem'; font_family = 'system-ui, sans-serif'; line_height = 1.5 }
+row := CSS.style { display = 'flex'; gap = 1.rem; align_items = 'baseline'; border_bottom = '1px solid #ddd'; padding = '0.5rem 0' }
+grows := CSS.style { flex = 1 }
+quiet := CSS.style { color = '#666' }
+fields := CSS.style { display = 'flex'; flex_wrap = 'wrap'; gap = 0.5.rem; margin = '1.5rem 0' }
+
+# A page with what every page has around it
+whole := { name, content |
+    page {
+        lang = 'en'
+        head { title(name); meta { name = 'viewport'; content = 'width=device-width' }; style(CSS.text) }
+        body { main { class = wide; h1(name); add(content) } }
+    }
+}
+
+on(Get('/'), Search) { search |
+    shown := expenses.pairs.keep { [id, e] | search.category.nil? || e.category == search.category } .sort_by { [id, e] | -e.day.number }
+    whole(search.category ||| 'What we spend', HTML.tree {
+        p { strong(total(shown.map { [id, e] | e }).toString); text(search.category.nil? ? ' of ' ++ budget.toString ! ' of ' ++ spent.toString) }
+        nav { a { href = '/'; text('All') }; Category.values.each { c | text(' · '); a { href = '/?' ++ Address.write_query([['category', c]]); text(c) } } }
+        form {
+            method = 'post'
+            action = '/expenses'
+            class = fields
+            input { type = 'date'; name = 'day'; aria_label = 'Date'; value = Time.at(now, 0).date.toString; required = True }
+            input { type = 'text'; name = 'what'; aria_label = 'What for'; placeholder = 'What for'; required = True }
+            input { type = 'text'; name = 'amount'; aria_label = 'Amount'; placeholder = '4.50'; inputmode = 'decimal'; required = True }
+            select { name = 'category'; aria_label = 'Category'; Category.values.each { c | option(c) } }
+            button('Add')
+        }
+        if(shown.size == 0) { p { class = quiet; text('Nothing yet.') } }
+        shown.each { [id, e] |
+            div {
+                class = row
+                span { class = quiet; text(e.day.toString) }
+                span { class = grows; text(e.what) }
+                span(e.amount.toString)
+                form { method = 'post'; action = '/expenses/' ++ id ++ '/delete'; button('Delete') }
+            }
+        }
+    })
+}
+
+on(Post('/expenses'), Expense) { e |
+    last_id += 1
+    expenses.set!(last_id.toString, e)
+    spent += e.amount
+    redirect('/')
+}
+
+on(Post('/expenses/{id}/delete')) { r |
+    e := expenses.remove!(r.at('id'))
+    if(!e.nil?) { spent -= e.amount }
+    redirect('/')
+}

@@ -1,6 +1,9 @@
 # What always, never and eventually say about a program
 needs(Past)
 Replay.extend {
+    # An error while someone visits is kept like a rule that broke
+    .broken_text := { rule | rule.startsWith('Error: ') ? rule ! { 'Broken rule: ' ++ rule } }
+
     # What always, never or eventually said. One that has arguments is about
     # any values, which only madi try can check
     .promise := { kind, name, block, from_start |

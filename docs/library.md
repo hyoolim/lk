@@ -879,6 +879,7 @@ Address.read('https://example.com@bad.com')         # Error: Cannot read the add
 | `set(name, value)` | A copy with that value in the query, or without it for `Nil` |
 | `follow(link)` | Where a link in that page goes |
 | `Address.read_query(text)`, `Address.write_query(pairs)` | Only the part behind the `?`, which is also what forms send |
+| `Address.encode(text)`, `Address.decode(text)` | One part of a path, such as `'caf%C3%A9'` for `'café'` |
 
 Addresses that programs read in different ways are an error, such as those with a `\` or a name and an `@` in front of the site. So the site that you check is the one that's asked. `Web.fetch` takes an `Address` too, and JSON has it as text.
 

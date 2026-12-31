@@ -33,6 +33,11 @@ Try.extend {
             urls := Map.new
             e.steps.each { s |
                 s.asks.each { a | urls.set!(a.number.toString, a.line) }
+                if(s.kind == 'visit') {
+                    parts := Replay.visit_parts(Replay.read_visit_step(s), 'GET /')
+                    texts.add([parts.query, parts.form].map { l | l.map { p | p.at(1) } }, 0)
+                    if(!parts.json.nil?) { texts.add(parts.json, 0) }
+                }
                 if(s.kind == 'click') { texts.add(Replay.split(s.name).at(1), 0) }
                 if(s.kind == 'do') { fields := JSON.read(s.name.offset(Replay.word(s.name).size + 1)); texts.add(fields, 0) }
                 if(s.kind == 'reply') {
@@ -107,7 +112,7 @@ Try.extend {
 
         # What broke, with the session that shows it
         tried := count
-        clicks? := [first.session.names, first.session.actions, first.session.timers, first.session.unanswered].any? { l | l.size > 0 }
+        clicks? := [first.session.names, first.session.actions, first.session.routes, first.session.timers, first.session.unanswered].any? { l | l.size > 0 }
         found := clicks? ? { all := Try.find_all(seed, count, 20, budget, @run); tried = all.tried; all.results } ! []
         found = found.map { f | [f.at(0), run(Try.same_choices(f.at(1)), f.at(0))] } .keep { f | f.at(1).found.has?(f.at(0)) }
 
@@ -153,6 +158,7 @@ Try.extend {
             f(0)
             session = Nil
             error = Try.attempt { session = Replay.start(seed, Try.Start, code, @out, { host | host.none }, web, Nil, loose) }
+            if(!session.nil?) { session.respond.set!(0, { number, reply | asks.push!(Replay.sent_text(number, reply)); Nil }) }
         }
         begin()
         header := { |
@@ -167,6 +173,7 @@ Try.extend {
     # with it. missed gets the names and why
     .impossible := { session, texts, missed |
         known := .known({ | texts }) { | raise('A Secret can only be in a reply') }
+        known.look_in(session.code)
         result := []
         look := { key, name, make |
             error := Nil
@@ -182,6 +189,7 @@ Try.extend {
                 if(f.maximum_argument_size == 1) { look(Try.click_name(n, f), n) { c | Try.click_text(c, Try.click_type(f), known) } }
             }
         }
+        session.routes.each { n | look('visit ' ++ n, n) { c | Try.visit(c, n, session.doers.at(n).at(1), known) } }
         session.actions.each { n | look('do ' ++ n, n) { c | Try.fields(c, session.doers.at(n).at(1), known) } }
         result
     }

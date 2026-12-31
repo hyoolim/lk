@@ -15,6 +15,15 @@ Try.extend {
         forget := { | found = Nil }
         used := []
         field := Nil
+
+        # What the program asks a request for, see visit in session.madi
+        asked_names := []
+        visitors? := False
+        look_in := { code |
+            visitors? = code.has?('visitor')
+            (code % ".at('").offset(1).each { part | name := part.before("'"); if(name != '' && !asked_names.has?(name)) { asked_names.push!(name) } }
+            Nil
+        }
         use := { fields |
             fields.each { name, v |
                 if(v.is?(String)) { if(!used.any? { u | u.at(0) == name && u.at(1) == v }) { used.push!([name, v]) } }

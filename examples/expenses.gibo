@@ -1,0 +1,190 @@
+gibo 11
+program expenses.madi
+seed 1284021759
+madi 2026-12-31 17cafda changed
+machine Linux x86-64
+code
+    # What we spend, as a website. Start it with
+    #
+    #   madi record examples/expenses.madi
+    #
+    # and open http://localhost:8000. Everything that someone does there is in the
+    # recording, so madi replay does it again
+    Category := one_of('Groceries', 'Eating out', 'Transport', 'Home', 'Fun')
+    Expense := type {
+        day : Date
+        what : String.where('not empty') { s | s.trim != '' }
+        amount : Money.in('USD').where('more than $0') { m | m.units > 0 }
+        category : Category
+    }
+    Search := type { category : Category? }
+    
+    budget := Money.read('$1800')
+    none := Money.read('$0')
+    expenses := Map.new
+    last_id := 0
+    spent := none
+    
+    always('the total is right') { spent == total(expenses.values) }
+    total := { list | list.reduce(none) { sum, e | sum + e.amount } }
+    
+    wide := CSS.style { max_width = 40.rem; margin = '2rem auto'; padding = '0 1rem'; font_family = 'system-ui, sans-serif'; line_height = 1.5 }
+    row := CSS.style { display = 'flex'; gap = 1.rem; align_items = 'baseline'; border_bottom = '1px solid #ddd'; padding = '0.5rem 0' }
+    grows := CSS.style { flex = 1 }
+    quiet := CSS.style { color = '#666' }
+    fields := CSS.style { display = 'flex'; flex_wrap = 'wrap'; gap = 0.5.rem; margin = '1.5rem 0' }
+    
+    # A page with what every page has around it
+    whole := { name, content |
+        page {
+            lang = 'en'
+            head { title(name); meta { name = 'viewport'; content = 'width=device-width' }; style(CSS.text) }
+            body { main { class = wide; h1(name); add(content) } }
+        }
+    }
+    
+    on(Get('/'), Search) { search |
+        shown := expenses.pairs.keep { [id, e] | search.category.nil? || e.category == search.category } .sort_by { [id, e] | -e.day.number }
+        whole(search.category ||| 'What we spend', HTML.tree {
+            p { strong(total(shown.map { [id, e] | e }).toString); text(search.category.nil? ? ' of ' ++ budget.toString ! ' of ' ++ spent.toString) }
+            nav { a { href = '/'; text('All') }; Category.values.each { c | text(' · '); a { href = '/?' ++ Address.write_query([['category', c]]); text(c) } } }
+            form {
+                method = 'post'
+                action = '/expenses'
+                class = fields
+                input { type = 'date'; name = 'day'; aria_label = 'Date'; value = Time.at(now, 0).date.toString; required = True }
+                input { type = 'text'; name = 'what'; aria_label = 'What for'; placeholder = 'What for'; required = True }
+                input { type = 'text'; name = 'amount'; aria_label = 'Amount'; placeholder = '4.50'; inputmode = 'decimal'; required = True }
+                select { name = 'category'; aria_label = 'Category'; Category.values.each { c | option(c) } }
+                button('Add')
+            }
+            if(shown.size == 0) { p { class = quiet; text('Nothing yet.') } }
+            shown.each { [id, e] |
+                div {
+                    class = row
+                    span { class = quiet; text(e.day.toString) }
+                    span { class = grows; text(e.what) }
+                    span(e.amount.toString)
+                    form { method = 'post'; action = '/expenses/' ++ id ++ '/delete'; button('Delete') }
+                }
+            }
+        })
+    }
+    
+    on(Post('/expenses'), Expense) { e |
+        last_id += 1
+        expenses.set!(last_id.toString, e)
+        spent += e.amount
+        redirect('/')
+    }
+    
+    on(Post('/expenses/{id}/delete')) { r |
+        e := expenses.remove!(r.at('id'))
+        if(!e.nil?) { spent -= e.amount }
+        redirect('/')
+    }
+start 1798735053.234561
+visit 1798735054.778933 1 GET /
+sent 1 200
+    content-type: text/html; charset=utf-8
+    
+    <!DOCTYPE html><html lang="en"><head><title>What we spend</title><meta name="viewport" content="width=device-width"><style>.s1{max-width:40rem;margin:2rem auto;padding:0 1rem;font-family:system-ui, sans-serif;line-height:1.5}
+    .s2{display:flex;gap:1rem;align-items:baseline;border-bottom:1px solid #ddd;padding:0.5rem 0}
+    .s3{flex:1}
+    .s4{color:#666}
+    .s5{display:flex;flex-wrap:wrap;gap:0.5rem;margin:1.5rem 0}</style></head><body><main class="s1"><h1>What we spend</h1><p><strong>$0.00</strong> of $1,800.00</p><nav><a href="/">All</a> · <a href="/?category=Groceries">Groceries</a> · <a href="/?category=Eating%20out">Eating out</a> · <a href="/?category=Transport">Transport</a> · <a href="/?category=Home">Home</a> · <a href="/?category=Fun">Fun</a></nav><form method="post" action="/expenses" class="s5"><input type="date" name="day" aria-label="Date" value="2026-12-31" required><input type="text" name="what" aria-label="What for" placeholder="What for" required><input type="text" name="amount" aria-label="Amount" placeholder="4.50" inputmode="decimal" required><select name="category" aria-label="Category"><option>Groceries</option><option>Eating out</option><option>Transport</option><option>Home</option><option>Fun</option></select><button>Add</button></form><p class="s4">Nothing yet.</p></main></body></html>
+visit 1798735054.978376 2 POST /expenses
+    content-type: application/x-www-form-urlencoded
+    
+    day=2026-12-28&what=Tea+%26+cake&amount=4.50&category=Eating+out
+sent 2 303
+    location: /
+    
+    
+visit 1798735054.987285 3 GET /
+sent 3 200
+    content-type: text/html; charset=utf-8
+    
+    <!DOCTYPE html><html lang="en"><head><title>What we spend</title><meta name="viewport" content="width=device-width"><style>.s1{max-width:40rem;margin:2rem auto;padding:0 1rem;font-family:system-ui, sans-serif;line-height:1.5}
+    .s2{display:flex;gap:1rem;align-items:baseline;border-bottom:1px solid #ddd;padding:0.5rem 0}
+    .s3{flex:1}
+    .s4{color:#666}
+    .s5{display:flex;flex-wrap:wrap;gap:0.5rem;margin:1.5rem 0}</style></head><body><main class="s1"><h1>What we spend</h1><p><strong>$4.50</strong> of $1,800.00</p><nav><a href="/">All</a> · <a href="/?category=Groceries">Groceries</a> · <a href="/?category=Eating%20out">Eating out</a> · <a href="/?category=Transport">Transport</a> · <a href="/?category=Home">Home</a> · <a href="/?category=Fun">Fun</a></nav><form method="post" action="/expenses" class="s5"><input type="date" name="day" aria-label="Date" value="2026-12-31" required><input type="text" name="what" aria-label="What for" placeholder="What for" required><input type="text" name="amount" aria-label="Amount" placeholder="4.50" inputmode="decimal" required><select name="category" aria-label="Category"><option>Groceries</option><option>Eating out</option><option>Transport</option><option>Home</option><option>Fun</option></select><button>Add</button></form><div class="s2"><span class="s4">2026-12-28</span><span class="s3">Tea &amp; cake</span><span>$4.50</span><form method="post" action="/expenses/1/delete"><button>Delete</button></form></div></main></body></html>
+visit 1798735055.127398 4 POST /expenses
+    content-type: application/x-www-form-urlencoded
+    
+    day=2026-12-30&what=Train+to+the+sea&amount=%2412&category=Transport
+sent 4 303
+    location: /
+    
+    
+visit 1798735055.132261 5 GET /
+sent 5 200
+    content-type: text/html; charset=utf-8
+    
+    <!DOCTYPE html><html lang="en"><head><title>What we spend</title><meta name="viewport" content="width=device-width"><style>.s1{max-width:40rem;margin:2rem auto;padding:0 1rem;font-family:system-ui, sans-serif;line-height:1.5}
+    .s2{display:flex;gap:1rem;align-items:baseline;border-bottom:1px solid #ddd;padding:0.5rem 0}
+    .s3{flex:1}
+    .s4{color:#666}
+    .s5{display:flex;flex-wrap:wrap;gap:0.5rem;margin:1.5rem 0}</style></head><body><main class="s1"><h1>What we spend</h1><p><strong>$16.50</strong> of $1,800.00</p><nav><a href="/">All</a> · <a href="/?category=Groceries">Groceries</a> · <a href="/?category=Eating%20out">Eating out</a> · <a href="/?category=Transport">Transport</a> · <a href="/?category=Home">Home</a> · <a href="/?category=Fun">Fun</a></nav><form method="post" action="/expenses" class="s5"><input type="date" name="day" aria-label="Date" value="2026-12-31" required><input type="text" name="what" aria-label="What for" placeholder="What for" required><input type="text" name="amount" aria-label="Amount" placeholder="4.50" inputmode="decimal" required><select name="category" aria-label="Category"><option>Groceries</option><option>Eating out</option><option>Transport</option><option>Home</option><option>Fun</option></select><button>Add</button></form><div class="s2"><span class="s4">2026-12-30</span><span class="s3">Train to the sea</span><span>$12.00</span><form method="post" action="/expenses/2/delete"><button>Delete</button></form></div><div class="s2"><span class="s4">2026-12-28</span><span class="s3">Tea &amp; cake</span><span>$4.50</span><form method="post" action="/expenses/1/delete"><button>Delete</button></form></div></main></body></html>
+visit 1798735055.243698 6 POST /expenses
+    content-type: application/x-www-form-urlencoded
+    
+    day=2026-12-29&what=Vegetables&amount=23.80&category=Groceries
+sent 6 303
+    location: /
+    
+    
+visit 1798735055.24869 7 GET /
+sent 7 200
+    content-type: text/html; charset=utf-8
+    
+    <!DOCTYPE html><html lang="en"><head><title>What we spend</title><meta name="viewport" content="width=device-width"><style>.s1{max-width:40rem;margin:2rem auto;padding:0 1rem;font-family:system-ui, sans-serif;line-height:1.5}
+    .s2{display:flex;gap:1rem;align-items:baseline;border-bottom:1px solid #ddd;padding:0.5rem 0}
+    .s3{flex:1}
+    .s4{color:#666}
+    .s5{display:flex;flex-wrap:wrap;gap:0.5rem;margin:1.5rem 0}</style></head><body><main class="s1"><h1>What we spend</h1><p><strong>$40.30</strong> of $1,800.00</p><nav><a href="/">All</a> · <a href="/?category=Groceries">Groceries</a> · <a href="/?category=Eating%20out">Eating out</a> · <a href="/?category=Transport">Transport</a> · <a href="/?category=Home">Home</a> · <a href="/?category=Fun">Fun</a></nav><form method="post" action="/expenses" class="s5"><input type="date" name="day" aria-label="Date" value="2026-12-31" required><input type="text" name="what" aria-label="What for" placeholder="What for" required><input type="text" name="amount" aria-label="Amount" placeholder="4.50" inputmode="decimal" required><select name="category" aria-label="Category"><option>Groceries</option><option>Eating out</option><option>Transport</option><option>Home</option><option>Fun</option></select><button>Add</button></form><div class="s2"><span class="s4">2026-12-30</span><span class="s3">Train to the sea</span><span>$12.00</span><form method="post" action="/expenses/2/delete"><button>Delete</button></form></div><div class="s2"><span class="s4">2026-12-29</span><span class="s3">Vegetables</span><span>$23.80</span><form method="post" action="/expenses/3/delete"><button>Delete</button></form></div><div class="s2"><span class="s4">2026-12-28</span><span class="s3">Tea &amp; cake</span><span>$4.50</span><form method="post" action="/expenses/1/delete"><button>Delete</button></form></div></main></body></html>
+visit 1798735055.361211 8 POST /expenses
+    content-type: application/x-www-form-urlencoded
+    
+    day=2026-12-30&what=Free+sample&amount=0&category=Groceries
+sent 8 422
+    content-type: text/plain; charset=utf-8
+    
+    amount: '0' is not a Money with USD as its currency and more than $0
+visit 1798735055.449876 9 GET /?category=Transport
+sent 9 200
+    content-type: text/html; charset=utf-8
+    
+    <!DOCTYPE html><html lang="en"><head><title>Transport</title><meta name="viewport" content="width=device-width"><style>.s1{max-width:40rem;margin:2rem auto;padding:0 1rem;font-family:system-ui, sans-serif;line-height:1.5}
+    .s2{display:flex;gap:1rem;align-items:baseline;border-bottom:1px solid #ddd;padding:0.5rem 0}
+    .s3{flex:1}
+    .s4{color:#666}
+    .s5{display:flex;flex-wrap:wrap;gap:0.5rem;margin:1.5rem 0}</style></head><body><main class="s1"><h1>Transport</h1><p><strong>$12.00</strong> of $40.30</p><nav><a href="/">All</a> · <a href="/?category=Groceries">Groceries</a> · <a href="/?category=Eating%20out">Eating out</a> · <a href="/?category=Transport">Transport</a> · <a href="/?category=Home">Home</a> · <a href="/?category=Fun">Fun</a></nav><form method="post" action="/expenses" class="s5"><input type="date" name="day" aria-label="Date" value="2026-12-31" required><input type="text" name="what" aria-label="What for" placeholder="What for" required><input type="text" name="amount" aria-label="Amount" placeholder="4.50" inputmode="decimal" required><select name="category" aria-label="Category"><option>Groceries</option><option>Eating out</option><option>Transport</option><option>Home</option><option>Fun</option></select><button>Add</button></form><div class="s2"><span class="s4">2026-12-30</span><span class="s3">Train to the sea</span><span>$12.00</span><form method="post" action="/expenses/2/delete"><button>Delete</button></form></div></main></body></html>
+visit 1798735055.51562 10 GET /
+sent 10 200
+    content-type: text/html; charset=utf-8
+    
+    <!DOCTYPE html><html lang="en"><head><title>What we spend</title><meta name="viewport" content="width=device-width"><style>.s1{max-width:40rem;margin:2rem auto;padding:0 1rem;font-family:system-ui, sans-serif;line-height:1.5}
+    .s2{display:flex;gap:1rem;align-items:baseline;border-bottom:1px solid #ddd;padding:0.5rem 0}
+    .s3{flex:1}
+    .s4{color:#666}
+    .s5{display:flex;flex-wrap:wrap;gap:0.5rem;margin:1.5rem 0}</style></head><body><main class="s1"><h1>What we spend</h1><p><strong>$40.30</strong> of $1,800.00</p><nav><a href="/">All</a> · <a href="/?category=Groceries">Groceries</a> · <a href="/?category=Eating%20out">Eating out</a> · <a href="/?category=Transport">Transport</a> · <a href="/?category=Home">Home</a> · <a href="/?category=Fun">Fun</a></nav><form method="post" action="/expenses" class="s5"><input type="date" name="day" aria-label="Date" value="2026-12-31" required><input type="text" name="what" aria-label="What for" placeholder="What for" required><input type="text" name="amount" aria-label="Amount" placeholder="4.50" inputmode="decimal" required><select name="category" aria-label="Category"><option>Groceries</option><option>Eating out</option><option>Transport</option><option>Home</option><option>Fun</option></select><button>Add</button></form><div class="s2"><span class="s4">2026-12-30</span><span class="s3">Train to the sea</span><span>$12.00</span><form method="post" action="/expenses/2/delete"><button>Delete</button></form></div><div class="s2"><span class="s4">2026-12-29</span><span class="s3">Vegetables</span><span>$23.80</span><form method="post" action="/expenses/3/delete"><button>Delete</button></form></div><div class="s2"><span class="s4">2026-12-28</span><span class="s3">Tea &amp; cake</span><span>$4.50</span><form method="post" action="/expenses/1/delete"><button>Delete</button></form></div></main></body></html>
+visit 1798735055.593307 11 POST /expenses/1/delete
+    content-type: application/x-www-form-urlencoded
+    
+    
+sent 11 303
+    location: /
+    
+    
+visit 1798735055.596732 12 GET /
+sent 12 200
+    content-type: text/html; charset=utf-8
+    
+    <!DOCTYPE html><html lang="en"><head><title>What we spend</title><meta name="viewport" content="width=device-width"><style>.s1{max-width:40rem;margin:2rem auto;padding:0 1rem;font-family:system-ui, sans-serif;line-height:1.5}
+    .s2{display:flex;gap:1rem;align-items:baseline;border-bottom:1px solid #ddd;padding:0.5rem 0}
+    .s3{flex:1}
+    .s4{color:#666}
+    .s5{display:flex;flex-wrap:wrap;gap:0.5rem;margin:1.5rem 0}</style></head><body><main class="s1"><h1>What we spend</h1><p><strong>$35.80</strong> of $1,800.00</p><nav><a href="/">All</a> · <a href="/?category=Groceries">Groceries</a> · <a href="/?category=Eating%20out">Eating out</a> · <a href="/?category=Transport">Transport</a> · <a href="/?category=Home">Home</a> · <a href="/?category=Fun">Fun</a></nav><form method="post" action="/expenses" class="s5"><input type="date" name="day" aria-label="Date" value="2026-12-31" required><input type="text" name="what" aria-label="What for" placeholder="What for" required><input type="text" name="amount" aria-label="Amount" placeholder="4.50" inputmode="decimal" required><select name="category" aria-label="Category"><option>Groceries</option><option>Eating out</option><option>Transport</option><option>Home</option><option>Fun</option></select><button>Add</button></form><div class="s2"><span class="s4">2026-12-30</span><span class="s3">Train to the sea</span><span>$12.00</span><form method="post" action="/expenses/2/delete"><button>Delete</button></form></div><div class="s2"><span class="s4">2026-12-29</span><span class="s3">Vegetables</span><span>$23.80</span><form method="post" action="/expenses/3/delete"><button>Delete</button></form></div></main></body></html>
+end 1798735055.713333

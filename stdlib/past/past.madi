@@ -67,7 +67,7 @@ Past.extend {
     .Step.extend {
 
         # Whether it's what someone did, or what the world replied
-        .action? := { | ['click', 'do', 'enter', 'run'].has?(.kind) }
+        .action? := { | ['click', 'do', 'enter', 'run', 'visit'].has?(.kind) }
         .answer? := { | .kind == 'reply' }
     }
 

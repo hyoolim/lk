@@ -514,6 +514,39 @@ Broken rule: sold more than there is
 - `madi shorten bug.gibo` does the same to a recording where something goes wrong, and saves the few steps that matter as `bug-short.gibo`. Start with it when you get a long one.
 - `madi guide try` has more.
 
+### A website
+
+A program with addresses is a website. `madi run site.madi` serves it at `http://localhost:8000`, and `madi record` saves every request as a step, so rules, `madi replay` and `madi try` work as above:
+
+```madi site.madi
+Order := type { tea : String, count : Integer.from(1, 9) = 1 }
+orders := []
+
+on(Get('/')) {
+    page {
+        lang = 'en'
+        head { title('Orders') }
+        body {
+            ul { orders.each { o | li("{o.count} {o.tea}") } }
+            form {
+                method = 'post'
+                action = '/orders'
+                input { type = 'text'; name = 'tea'; aria_label = 'Tea' }
+                button('Order')
+            }
+        }
+    }
+}
+on(Post('/orders'), Order) { o | orders.push!(o); redirect('/') }     # What doesn't fit the type gets a 422
+Wanted := type { number : Integer.from(1, 9999) }
+on(Get('/orders/{number}'), Wanted) { w | json(orders.at(w.number - 1)) }
+```
+
+- The last value of the block is the reply: `page { ... }`, `redirect(path)`, `json(value)`, a text, `Reply { status = 201 }`, or `Nil` for a 404.
+- `r.at(name)` is a text from the path, the query or the form. `r.visitor` is the same text for the same browser.
+- In an element, set attributes with `=` and add text with `text('...')`. A page puts texts in safely.
+- There are no passwords, cookies of your own, or database yet. `madi guide websites` has the rest, such as uploads and files.
+
 ## What isn't there
 
 No default arguments, `super`, `finally`, `switch`, regular expressions (use `like`), sets or maps in brackets, `[a, b] := list`, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, `rescue`, cases with values, `find` and `%`, `Map.new`, `.at`, and `use`.

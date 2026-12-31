@@ -1,6 +1,6 @@
 # What the library has, for madi check: which names, types and words there
 # are, and what's close to a wrong one.
-needs(CSS, Directory, GenericFunction, Global, HTML, Mirror, Record, Scope)
+needs(CSS, Directory, GenericFunction, Global, HTML, Mirror, Record, Replay, Scope)
 # What these give is the same kind of thing as what they're called on.
 # Everything else says it with -> or madi_obj_set_cfunc_result
 same_kind := set_of(words_in('++ ** abs succ clone cap! clear! fill! lc! limit limit! map! offset offset! push! rest rest! reverse reverse! set! shuffle shuffle! slice slice! sort! swap! trim! uc! unshift!'))
@@ -69,6 +69,10 @@ somewhere? := { name |
                 }
             }
         }
+
+        # What visitors ask for, which only programs with pages get
+        Replay.Asked._slots.each { n | everywhere.set!(n, True) }
+        Replay.Visit._slots.each { n | everywhere.set!(n, True) }
     }
     everywhere.has?(name)
 }

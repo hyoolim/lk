@@ -66,6 +66,7 @@ Replay.extend {
         loose : String?
         saves_state? : Boolean
         ---
+        .load_for(code)
         session := SCOPE
         handlers := Map.new
 
@@ -74,6 +75,11 @@ Replay.extend {
 
         # What the names in older recordings mean now, as [name, [block]]
         rules := []
+
+        # Who visits right now, as the method by the number of the request. respond
+        # gets the number and the reply
+        visiting := Map.new
+        respond := [{ number, reply | Nil }]
         rules_of := Map.new
         timers := []
 
@@ -191,7 +197,7 @@ Replay.extend {
             web.access.learn(number, asked.at(key).at(1), reply)
             asked.set!(key, Nil)
             seed_random(seed + (number * 1000003))
-            start { action(reply) }
+            start { keep_going(session) { | action(reply) } }
         }
 
         # Runs what a step does, until all of it is done or waits for a
@@ -228,9 +234,17 @@ Replay.extend {
             }
         }
         all := words_for(session)
+
+        # These need more of the library, so only programs with pages wait for it
+        if(Replay.pages?(code)) { all.import(visit_words_for(session)) }
         if(!web.nil?) { all.import(web_words_for(session)) }
         names := { | handlers.keys.sort }
-        actions := { | doers.keys.sort }
+        actions := { | doers.keys.reject { k | Replay.route?(k) } .sort }
+        routes := { | doers.keys.keep { k | Replay.route?(k) } }
+        add_route := { key, action, kind |
+            changed := changes.nil? ? Nil ! { changes.actions.at(key) }
+            doers.set!(key, [changed.nil? ? @action ! { Replay.move_into(program, changed.at(0)) }, kind])
+        }
         has? := { name | !handlers.at(name).nil? }
 
         # A click such as remove=12 calls on('remove') with '12'
@@ -265,6 +279,10 @@ Replay.extend {
 
         # The rules that the last step broke, and those for eventually that
         # didn't happen yet
+        break_step := { text |
+            broken.push!(Replay.broken_rule(text, saved_steps + history.size, ticking? ? 'timers' ! 'step', time))
+            Nil
+        }
         just_broken := { | rules_just_broken(session) }
         pending := { | not_happened(session) }
 
@@ -304,7 +322,7 @@ Replay.extend {
                 seed_random(seed - ticks)
                 action := next.action.at(0)
                 ticking? = True
-                start { action() }
+                start { keep_going(session) { | action() } }
                 give_early()
                 check_rules(session)
                 ticking? = False
@@ -347,6 +365,20 @@ Replay.extend {
             done()
         }
 
+        # A request from a visitor, with a number that says which one a reply is
+        # for. The program may only reply in a later step
+        visit := { number, what, at |
+            wait(at)
+            begin('visit', Replay.visit_title(number, what), at)
+            block := Replay.visit_block(what)
+            if(block.size != 0) { (block % Newline).each { l | doing.lines.push!(l) } }
+            clicks += 1
+            seed_random(seed + clicks)
+            visiting.set!(number.toString, what.method)
+            start { serve_visit(session, number, what) }
+            done()
+        }
+
         # A step that doesn't do anything. It still counts, so the ones
         # after it keep their random numbers
         skip := { s | skip(s, True) }
@@ -357,7 +389,7 @@ Replay.extend {
             doing.skipped? = True
             doing.refused = s.refused
             s.lines.each { l | doing.lines.push!(l) }
-            if(counts && (['click', 'do', 'run'].has?(s.kind))) { clicks += 1 }
+            if(counts && (['click', 'do', 'run', 'visit'].has?(s.kind))) { clicks += 1 }
             done()
         }
 
@@ -437,6 +469,9 @@ Replay.extend {
         }
         end := { at | wait(at); done() }
 
+        # Only runs timers, for a visitor who waits for one
+        wait_until := { at | wait(at); begin('wait', '', at); done() }
+
         # What to do with replies that are still to come
         waiting := { | asked.values.reject { a | a.nil? } }
 
@@ -460,6 +495,8 @@ Replay.extend {
         step := { s |
             if(s.kind == 'click') { click(s.name, s.time) }
             if(s.kind == 'do') { act(s.name, s.time) }
+            if(s.kind == 'visit') { visit(Replay.word(s.name).toInteger, Replay.read_visit_step(s), s.time) }
+            if(s.kind == 'wait') { wait_until(s.time) }
             if(s.kind == 'enter') { enter(s.name, s.time) }
             if(s.kind == 'run') { run(s.name, s.time) }
             if(s.kind == 'code') { change(s.block, s.time) }
@@ -530,6 +567,7 @@ Replay.extend {
         session := .start(0, 0, '', { text | Nil }, Replay@no_language, no_web())
         all := words_for(session)
         all.import(web_words_for(session))
+        all.import(visit_words_for(session))
         all
     }
 

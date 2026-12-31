@@ -459,13 +459,13 @@ Web.extend {
 
     # Cookies can be as good as a password, and browsers don't show them
     # to a program either
-    .read_headers := { text |
+    .read_headers := { text | .read_all_headers(text).reject { h | ['set-cookie', 'set-cookie2'].has?(h.at(0)) } }
+    .read_all_headers := { text |
         lines := (text.replace('\r', '') % Newline).keep { l | !l.find(':', 0).nil? }
-        headers := lines.map { l |
+        lines.map { l |
             colon := l.find(':', 0)
             [l.at(0, colon).lc.trim, l.offset(colon + 1).trim]
         }
-        headers.reject { h | ['set-cookie', 'set-cookie2'].has?(h.at(0)) }
     }
 
     # Asks and waits for the reply. Only for programs that can reach

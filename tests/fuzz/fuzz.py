@@ -57,6 +57,7 @@ RECEIVERS = {
         "{ | T := type { a : Integer = 1 }; V := T.view { sees(a); b : list_of(String) = [] }; T { } .as(V) }()",
     ],
     "scope": ["SCOPE"],
+    "server": ["VirtualMachine._retrieve('new server')(0, False)"],
     "sig": ["Signature.new", "{ x | x }.signature.at(0)"],
     "str": ["'abc'", "''", "'aé마😀'", "String.from_bytes([97, 195, 225, 128])"],
     "task": ["VirtualMachine._retrieve('new later')()"],
@@ -71,6 +72,7 @@ ARGUMENTS = [
 
 # These change files, never end, or go somewhere else
 SKIPPED = {"delete!", "_delete", "move!", "leave", "redo", "retry", "sleep"}
+SKIPPED_WITH = {("server", "wait")}  # Nobody visits, so that waits forever
 REGISTRATION = r'madi_obj_set_cfunc_\w+\(\s*(?:vm->t_)?(\w+),\s*"([^"]+)",\s*\w+((?:,\s*[^,;]+?)*),\s*NULL\)'
 
 PIECES = [
@@ -131,7 +133,7 @@ def list_calls():
             source = file.read()
 
         for who, name, types in re.findall(REGISTRATION, source):
-            if who not in RECEIVERS or name in SKIPPED:
+            if who not in RECEIVERS or name in SKIPPED or (who, name) in SKIPPED_WITH:
                 continue
 
             seen.add(who)

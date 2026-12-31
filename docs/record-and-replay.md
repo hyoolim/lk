@@ -470,6 +470,10 @@ end 1798505322.508681
 | `code time` | Other code from there on, indented by four spaces |
 | `ask number method address` | A web request that the step above made. Its headers, an empty line and its body follow, indented by four spaces |
 | `refused name` | The step above broke this rule, so it was undone |
+| `visit time number METHOD address` | A request to a [website](websites.md). Its headers, an empty line and its body follow, indented by four spaces. `visitor` in the headers is who it was |
+| `sent number status` | What the request with that number got, with its headers and body in the same way. A picture only has its size and hash |
+| `wait time` | A visitor waited until then, so timers ran |
+| `refused Error: why` | There was an error in the step above, so it was undone |
 | `reply time number status` | The reply to the request with that number, with its headers and body in the same way |
 | `reply time number failed why` | There was no reply |
 | `end time` | The end |
@@ -725,6 +729,7 @@ session.has?('down')        # => False
 | `problem_with(code)` | Why that code can't start, or `Nil` |
 | `kept` | Variables with another start that kept their value |
 | `reply(number, reply, time)` | The reply to a web request |
+| `visit(number, visit, time)` | A request to a [website](websites.md), as a `Replay.Visit { method = 'GET', address = '/teas' }`. `respond.set!(0, { number, reply \| ... })` says what to do with replies |
 | `unanswered` | The numbers of requests without a reply |
 | `broken`, `just_broken`, `pending` | The [rules](#rules-that-always-hold) that broke so far, those that the last step broke, and what `eventually` waits for. The session itself always goes on |
 | `end(time)`, `wait(time)` | Runs the timers up to then |

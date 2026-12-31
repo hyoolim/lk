@@ -19,5 +19,6 @@ madi record life.madi              # your own clicks
 | [`calculator.madi`](calculator.madi) | Formulas, variables and functions of your own | Functions inside of functions, kept between clicks, and one long loop |
 | [`queue.madi`](queue.madi) | A coffee shop with a line | Random numbers in timers, and functions that wait their turn |
 | [`cards.madi`](cards.madi) | Blackjack | Lists that are replaced and changed in place |
+| [`expenses.madi`](expenses.madi) | What was spent on what, as a [website](../docs/websites.md) | Clicks in a browser, forms with types, and a rule. `madi record expenses.madi` starts it at `http://localhost:8000` |
 
 `make test` replays all of them.

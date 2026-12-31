@@ -1859,6 +1859,10 @@ Address.extend {
     # what forms send.
     .read_query := { text : String -> List | address_parts().read_query(text) }
     .write_query := { pairs : List -> String | address_parts().write_query(pairs) }
+
+    # One part of an address the way it's written there, as in caf%C3%A9.
+    .encode := { text : String -> String | address_parts().encode(text) }
+    .decode := { text : String -> String | address_parts().decode(text) }
     .toString := { -> String | ._type? ? 'Address' ! { address_parts().write(SELF) } }
 }
 Core.extend { .Address := Address }

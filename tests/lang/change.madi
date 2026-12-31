@@ -1,5 +1,8 @@
 Tester := use('tester').Tester
 
+# One of the examples has styles, and their units can't come later
+CSS
+
 # Other code in a program that's already running
 Tester.new('CodeChange').do {
     started := { code, out | Replay.start(1, 100, code, @out) }

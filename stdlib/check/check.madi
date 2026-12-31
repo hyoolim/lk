@@ -198,11 +198,17 @@ look_through := {
         (in_modules? || program.roots.find { r | r.at(2).same_object?(main) } .at(1).any? { s | click?(s) })
     if(needs_words? || (words.nil?.not?)) {
         main.sealed? = True
+        pages? := files.any? { [at, text] | text.has?('page {') || text.has?('page(') } ||
+            program.roots.any? { [at, code, place] | (place.needs ||| []).has?('page') }
+        if(pages?) { load('HTML') }
         given := Mirror.of(Replay.words)
         given.names.each { n |
             if(n != 'use' && !around.defs.has?(n)) {
                 d := Def.new(n, around, 0)
                 d.live = [given.get(n)]
+
+                # These two are functions there, since they take a moment to load
+                if(['HTML', 'CSS'].has?(n) && program.libraries.has?(n)) { d.live = [n == 'HTML' ? { Replay.html_library } ! { Replay.css_library }] }
                 around.defs.set!(n, d)
             }
         }

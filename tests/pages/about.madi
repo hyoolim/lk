@@ -1,0 +1,9 @@
+# A module of shop.madi, with pages of its own
+needs(CSS, Get, on, page)
+visits := 0
+red := CSS.style { color = 'red' }
+on(Get('/about')) {
+    visits += 1
+    page { lang = 'en'; head { title('About'); style(CSS.text) }; body { p { class = red; text(visits.toString) } } }
+}
+on(Get('/about/error')) { visits += 10; Nil.baz }

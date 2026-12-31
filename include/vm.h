@@ -100,6 +100,7 @@ struct madi_vm {
     madi_obj_t *t_parser, *t_prec;                              // parser
     madi_obj_t *t_pipe;                                         // pipe
     madi_obj_t *t_process;                                      // command
+    madi_obj_t *t_server;                                       // server
     madi_obj_t *t_record, *t_limit, *t_answer;                  // record
     madi_obj_t *t_socket;                                       // socket
     madi_obj_t *t_str;                                          // str

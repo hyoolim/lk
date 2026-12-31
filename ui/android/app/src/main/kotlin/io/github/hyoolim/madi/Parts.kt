@@ -43,6 +43,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
@@ -53,11 +54,14 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,7 +110,11 @@ private fun plain(number: Double): String = if (number % 1.0 == 0.0) number.toLo
 fun TextView(part: Part, modifier: Modifier) {
     Text(
         part.text("words") ?: "", modifier,
-        color = if (part.kind == "note") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        color = when (part.kind) {
+            "problem" -> MaterialTheme.colorScheme.error
+            "note" -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurface
+        },
         fontWeight = if (part.kind == "strong") FontWeight.SemiBold else null,
         style = MaterialTheme.typography.bodyLarge,
     )
@@ -234,6 +242,10 @@ fun SliderView(part: Part, modifier: Modifier) {
     val min = (part.number("min") ?: 0.0).toInt()
     val max = (part.number("max") ?: 100.0).toInt()
     val now = part.value.toDoubleOrNull()?.roundToInt() ?: min
+    val state = remember(min, max) { SliderState(now.toFloat(), if (max - min > 10) 0 else max - min - 1, min.toFloat()..max.toFloat()) }
+
+    // The thumb can be between two numbers while someone moves it
+    LaunchedEffect(now) { if (state.value.roundToInt() != now) state.value = now.toFloat() }
 
     Column(modifier) {
         Row(Modifier.clearAndSetSemantics {}) {
@@ -241,10 +253,12 @@ fun SliderView(part: Part, modifier: Modifier) {
             Text(part.value, style = MaterialTheme.typography.titleMedium)
         }
         Slider(
-            now.toFloat(), { if (it.roundToInt() != now) madi.enter(part.text("box"), it.roundToInt().toString()) },
+            state,
+            {
+                state.value = it
+                if (it.roundToInt() != now) madi.enter(part.text("box"), it.roundToInt().toString())
+            },
             Modifier.semantics { contentDescription = part.label },
-            valueRange = min.toFloat()..max.toFloat(),
-            steps = if (max - min > 10) 0 else max - min - 1,
         )
     }
 }
@@ -312,12 +326,19 @@ fun SwitchView(part: Part, modifier: Modifier) {
 
 // The box ticks it off, and the rest of the line opens it. If there's nothing to open, the whole line does the same.
 // Removing is a swipe, as in other lists on a phone
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ItemView(item: Part) {
     val remove = item.text("remove") ?: return LineView(item, Modifier)
-    val madi = LocalMadi.current
+
+    // A list keeps what's saved for each line that was in it. One that comes back would still be swiped away
+    CompositionLocalProvider(LocalSaveableStateRegistry provides null) { SwipedView(item, remove) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipedView(item: Part, remove: String) {
     val state = rememberSwipeToDismissBoxState()
+    val madi = LocalMadi.current
     val scope = rememberCoroutineScope()
 
     SwipeToDismissBox(

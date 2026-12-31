@@ -19,6 +19,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 // What the tests of both apps need. They tap on what someone sees, and test.sh compares the recordings
 abstract class Tapping {
@@ -67,7 +69,16 @@ abstract class Tapping {
         val tests = InstrumentationRegistry.getInstrumentation()
         val folder = File(tests.targetContext.filesDir, "pictures")
 
-        rule.waitForIdle()
+        // What the tests see can be there before it's on the screen
+        val drawn = CountDownLatch(1)
+
+        rule.runOnIdle {
+            rule.activity.window.decorView.run {
+                viewTreeObserver.registerFrameCommitCallback { drawn.countDown() }
+                invalidate()
+            }
+        }
+        drawn.await(5, TimeUnit.SECONDS)
 
         // The keyboard moves by itself, and isn't something that the tests can wait for
         Thread.sleep(700)

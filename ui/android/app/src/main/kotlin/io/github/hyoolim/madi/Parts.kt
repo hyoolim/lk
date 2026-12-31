@@ -160,7 +160,7 @@ private fun StepperView(part: Part, modifier: Modifier, enter: (String) -> Unit)
     val step = { by: Int -> enter((now + by).coerceIn(range).toString()) }
 
     Row(modifier.heightIn(min = 56.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Text(part.label, Modifier.weight(1f).padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
+        Text(part.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         FilledTonalIconButton({ step(-1) }, enabled = now > range.first) {
             Icon(painterResource(R.drawable.remove), "Less: ${part.label}")
         }

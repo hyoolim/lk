@@ -61,7 +61,7 @@ final class GroceriesTests: XCTestCase {
             XCTAssert(app.buttons[what].waitForExistence(timeout: 5))
         }
 
-        app.buttons["Carrots"].tap()
+        app.buttons["Tick Carrots"].tap()
         XCTAssert(app.staticTexts["1 of 4"].waitForExistence(timeout: 5))
         shoot("1-list")
 
@@ -73,6 +73,22 @@ final class GroceriesTests: XCTestCase {
         app.alerts.buttons["OK"].tap()
         app.buttons["Cancel"].tap()
 
+        // The screen of one item, and back again in both ways
+        app.buttons["Oat milk"].tap()
+
+        let note = app.textFields["Note"]
+
+        XCTAssert(note.waitForExistence(timeout: 5))
+        note.tap()
+        note.typeText("The one without sugar")
+        shoot("6-item")
+        app.buttons["Save"].tap()
+        XCTAssert(note.waitForNonExistence(timeout: 5))
+        app.buttons["Rye bread"].tap()
+        XCTAssert(note.waitForExistence(timeout: 5))
+        app.navigationBars["Rye bread"].buttons.firstMatch.tap()
+        XCTAssert(note.waitForNonExistence(timeout: 5))
+        XCTAssert(app.buttons["Soap"].waitForExistence(timeout: 5))
         app.buttons["Soap"].swipeLeft()
         app.buttons["Remove"].tap()
         XCTAssert(app.staticTexts["1 of 3"].waitForExistence(timeout: 5))
@@ -83,13 +99,20 @@ final class GroceriesTests: XCTestCase {
 
     // Starts with whatever recording run.sh gave the app
     func testRecordingFromElsewhere() {
-        let field = app.textFields["What"]
+        let name = app.textFields["Name"]
 
-        XCTAssert(field.waitForExistence(timeout: 10))
-        XCTAssertEqual(field.value as? String, "carrots")
+        XCTAssert(name.waitForExistence(timeout: 10))
+        XCTAssertEqual(name.value as? String, "Oat milk")
         shoot("5-from-the-web")
-        app.buttons["Cancel"].tap()
-        XCTAssert(app.buttons["Oat milk"].waitForExistence(timeout: 5))
-        XCTAssert(app.staticTexts["1 of 3"].exists)
+    }
+
+    // An iPad shows the list next to what's open in it. Starts with the same recording
+    func testBesideEachOther() {
+        XCTAssert(app.textFields["Name"].waitForExistence(timeout: 10))
+        XCTAssert(app.buttons["Rye bread"].isHittable)
+        app.buttons["Rye bread"].tap()
+        XCTAssert(app.navigationBars["Rye bread"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Name"].value as? String, "Rye bread")
+        shoot("7-ipad")
     }
 }

@@ -7,7 +7,49 @@ struct MadiApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ScreenView().environment(madi)
+            AppView().environment(madi)
+        }
+    }
+}
+
+// An iPhone shows one screen at a time. An iPad has room for the first one next to the others
+struct AppView: View {
+    @Environment(Madi.self) private var madi
+    @Environment(\.horizontalSizeClass) private var width
+
+    var body: some View {
+        Group {
+            if width == .regular {
+                NavigationSplitView {
+                    ScreenView(at: 0).navigationSplitViewColumnWidth(min: 320, ideal: 380)
+                } detail: {
+                    if madi.screens.count > 1 {
+                        stack(from: 1)
+                    } else {
+                        ContentUnavailableView("Nothing is open", systemImage: "sidebar.left")
+                    }
+                }
+                .navigationSplitViewStyle(.balanced)
+            } else {
+                stack(from: 0)
+            }
+        }
+        // Pulling the sheet down is the same as its cancel button. iOS also says that it's gone when the program closed it
+        .sheet(isPresented: Binding(get: { madi.sheet != nil }, set: { if !$0 { madi.press(madi.sheet?.close) } })) {
+            if let sheet = madi.latestSheet {
+                SheetView(sheet: sheet)
+            }
+        }
+    }
+
+    // The path has the places of the screens after the first one. When iOS goes back, so does the program
+    private func stack(from first: Int) -> some View {
+        let path = Binding(
+            get: { Array(madi.screens.indices.dropFirst(first + 1)) },
+            set: { madi.goBack(to: first + 1 + $0.count) })
+
+        return NavigationStack(path: path) {
+            ScreenView(at: first).navigationDestination(for: Int.self) { ScreenView(at: $0) }
         }
     }
 }
@@ -15,16 +57,18 @@ struct MadiApp: App {
 struct ScreenView: View {
     @Environment(Madi.self) private var madi
     @State private var isOpening = false
+    let at: Int
 
     var body: some View {
-        let screen = madi.screen, sheet = screen?.all("sheet").first
+        let screen = madi.latest.indices.contains(at) ? madi.latest[at] : nil
 
-        NavigationStack {
-            Form {
-                PartsView(parts: screen?.all("group") ?? [])
-            }
-            .navigationTitle(screen?.title ?? "")
-            .toolbar {
+        Form {
+            PartsView(parts: (screen?.parts ?? []).filter { ["group", "form"].contains($0.word) })
+        }
+        .navigationTitle(screen?.title ?? "")
+        .navigationBarTitleDisplayMode(at == 0 ? .large : .inline)
+        .toolbar {
+            if at == 0 {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu("Recording", systemImage: "ellipsis.circle") {
                         ShareLink("Share recording", item: madi.recording)
@@ -32,22 +76,18 @@ struct ScreenView: View {
                         Button("Start over", systemImage: "arrow.counterclockwise") { madi.startOver() }
                     }
                 }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    ForEach(Array((screen?.all("button") ?? []).enumerated()), id: \.offset) { _, button in
-                        Button(button.label ?? "") { madi.press(button.does) }
-                    }
+            }
+
+            ToolbarItemGroup(placement: .primaryAction) {
+                ForEach(Array((screen?.all("button") ?? []).enumerated()), id: \.offset) { _, button in
+                    Button(button.label ?? "") { madi.press(button.does) }
                 }
             }
-            .problem(isHere: sheet == nil)
-            .fileImporter(isPresented: $isOpening, allowedContentTypes: [.data]) { result in
-                if case .success(let file) = result { madi.open(file) }
-            }
         }
-        // Pulling the sheet down is the same as its cancel button. iOS also says that it's gone when the program closed it
-        .sheet(isPresented: Binding(get: { sheet != nil }, set: { if !$0 { madi.press(madi.screen?.all("sheet").first?.close) } })) {
-            if let sheet = madi.sheet {
-                SheetView(sheet: sheet)
-            }
+        // Only one of what's there can say it
+        .problem(isHere: madi.sheet == nil && at == madi.screens.count - 1)
+        .fileImporter(isPresented: $isOpening, allowedContentTypes: [.data]) { result in
+            if case .success(let file) = result { madi.open(file) }
         }
     }
 }
@@ -104,6 +144,14 @@ struct PartView: View {
         switch part.word {
         case "group":
             Section(part.title ?? "") { PartsView(parts: part.parts ?? []) }
+        case "form":
+            // A sheet has the button at the top, see above
+            Section {
+                PartsView(parts: part.parts ?? []).onSubmit { madi.press(part.does) }
+            }
+            .environment(\.formDoes, part.does)
+        case "submit":
+            SubmitView(label: label)
         case "row":
             HStack { PartsView(parts: part.parts ?? []) }
         case "space":
@@ -115,9 +163,7 @@ struct PartView: View {
         case "button":
             Button(label, role: part.kind == "danger" ? .destructive : nil) { madi.press(part.does) }
         case "field":
-            TextField(label, text: entered)
-                .keyboardType(part.kind == "number" ? .decimalPad : .default)
-                .submitLabel(part.kind == "search" ? .search : .done)
+            FieldView(part: part, text: entered)
         case "choice":
             Picker(label, selection: entered) {
                 ForEach(part.options ?? [], id: \.self) { Text($0) }
@@ -132,29 +178,86 @@ struct PartView: View {
     }
 }
 
+extension EnvironmentValues {
+    // What the form around a button does
+    @Entry var formDoes: String?
+}
+
+struct SubmitView: View {
+    @Environment(Madi.self) private var madi
+    @Environment(\.formDoes) private var does
+    let label: String
+
+    var body: some View {
+        Button(label) { madi.press(does) }.fontWeight(.semibold)
+    }
+}
+
+// An empty field shows its label. One that starts with something needs it next to that, as in Contacts
+struct FieldView: View {
+    let part: Part
+    @Binding var text: String
+
+    var body: some View {
+        LabeledContent(part.label ?? "") {
+            TextField(part.label ?? "", text: $text, prompt: Text(""))
+                .multilineTextAlignment(.trailing)
+                .keyboardType(part.kind == "number" ? .decimalPad : .default)
+                .submitLabel(part.kind == "search" ? .search : .done)
+        }
+    }
+}
+
+// The circle ticks it off, and the rest of the line opens it. If there's nothing to open, the whole line does the same.
 // Removing is a swipe, as in other lists on a phone
 struct ItemView: View {
     @Environment(Madi.self) private var madi
     let item: Part
 
-    var body: some View {
-        Button { madi.press(item.press) } label: {
-            HStack {
-                if let done = item.done {
-                    Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(done ? Color.accentColor : .secondary)
-                        .accessibilityHidden(true)
-                }
+    private var circle: some View {
+        Image(systemName: item.done == true ? "checkmark.circle.fill" : "circle")
+            .imageScale(.large)
+            .foregroundStyle(item.done == true ? Color.accentColor : Color.secondary)
+    }
 
-                Text(item.label ?? "")
-                    .strikethrough(item.done == true)
-                    .foregroundStyle(item.done == true ? Color.secondary : Color.primary)
-                Spacer()
-                Text(item.note ?? "").foregroundStyle(.secondary)
+    var body: some View {
+        HStack(spacing: 12) {
+            if item.done != nil, item.open != nil {
+                Button { madi.press(item.press) } label: { circle }
+                    .accessibilityLabel("Tick \(item.label ?? "")")
+                    .accessibilityAddTraits(item.done == true ? .isSelected : [])
             }
+
+            Button { madi.press(item.open ?? item.press) } label: {
+                HStack {
+                    if item.done != nil, item.open == nil {
+                        circle.accessibilityHidden(true)
+                    }
+
+                    Text(item.label ?? "")
+                        .strikethrough(item.done == true)
+                        .foregroundStyle(item.done == true ? Color.secondary : Color.primary)
+                    Spacer()
+
+                    if let note = item.note, !note.isEmpty {
+                        Text(note).foregroundStyle(Color.secondary)
+                    }
+
+                    if item.open != nil {
+                        Image(systemName: "chevron.forward")
+                            .imageScale(.small)
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .accessibilityAddTraits(item.done == true && item.open == nil ? .isSelected : [])
+            .disabled(item.open == nil && item.press == nil)
         }
-        .disabled(item.press == nil)
-        .accessibilityAddTraits(item.done == true ? .isSelected : [])
+        // Without this, a tap anywhere in the line presses both
+        .buttonStyle(.borderless)
+        .listRowBackground(item.chosen == true ? Color.accentColor.opacity(0.15) : nil)
         .swipeActions {
             if let remove = item.remove {
                 Button("Remove", role: .destructive) { madi.press(remove) }

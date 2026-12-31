@@ -15,8 +15,9 @@ They're in [`languages/app.madi`](languages/app.madi), with everything they can 
 screen('Groceries') {
     button('Add', 'new') { kind = 'main' }
     group('Dairy') {
-        item('1', 'Oat milk') { done = True; press = Tick { id = '1' }; remove = Remove { id = '1' } }
+        item('1', 'Oat milk') { done = True; press = Tick { id = '1' }; open = 'open=1' }
     }
+    if(opened != '') { screen('Oat milk', 'back') { ... } }
 }
 ```
 
@@ -24,14 +25,16 @@ Most words say what something is for, and the device decides where it goes:
 
 | Word | In a browser | On an iPhone |
 | --- | --- | --- |
+| `screen` in another one, such as the details of an item | Next to it, or in its place in a small window. The back button of the browser goes back too | Slides in from the side, and a swipe goes back. On an iPad it's next to it |
 | `button` of the `screen` | Next to the title | In the bar at the top |
-| `sheet`, for one task | Beside the rest, or below it in a small window | Slides up, and can be pulled down to cancel |
-| `submit` of its `form` | Below the fields | At the top right |
-| `item` with `done` | A checkbox | The whole line can be tapped |
+| `sheet`, for one task | A dialog in the middle, or at the bottom of a small window | Slides up, and can be pulled down to cancel |
+| `submit` of its `form` | Below the fields | At the top right of a sheet, and below the fields of a screen |
+| `item` with `done` | A round checkbox | A circle, as in Reminders |
 | `item` with `remove` | A button | A swipe |
-| `switch` | A checkbox | A switch |
 | `choice` | A select box | A menu |
-| What a rule refuses | A line in the sheet | An alert |
+| What a rule refuses | A line in the form | An alert |
+
+A screen that's opened from another one is in it, so the program only says what is open. Each device decides how many of them it shows. `close` is what going back does, and `chosen` marks the item that's open.
 
 `row` and `space` are about places. A row has things next to each other, and a space takes what's left. They mean the same everywhere. The other words are `group`, `field` and `text`.
 
@@ -41,8 +44,8 @@ What can be entered is made with `input('what', '')`, and `wrong_with(Add)` has 
 
 Madi keeps everything that the app knows. [`host.h`](host.h) has the two functions that a device needs. It sends commands to [`playground/live.madi`](../playground/live.madi), and gets lines back:
 
-1. **Show the screen.** It's a line with `screen`, a tab and JSON, where `is` has the word. The last one counts.
-2. **Pass on what someone does.** `click`, the time and what's in `does`, `press`, `remove` or `close`, or `enter`, the time and `box=text`. A switch is `yes` or nothing.
+1. **Show the screen.** It's a line with `screen`, a tab and JSON, where `is` has the word. Screens that are open are in the first one. The last one counts.
+2. **Pass on what someone does.** `click`, the time and what's in `does`, `press`, `open`, `remove` or `close`, or `enter`, the time and `box=text`. A switch is `yes` or nothing.
 3. **Keep the recording**, `saved.gibo`, and open it the next time. There's nothing else to save.
 
 If a line starts with `stopped`, the rest of it is what went wrong, or what a rule refused.
@@ -62,7 +65,7 @@ On an iPhone, which needs a Mac with Xcode: open `ui/ios/Groceries.xcodeproj`, p
 
 ## What isn't there
 
-- More than one screen, long lists, pictures, animation of its own and colors.
+- Tabs, long lists, pictures, animation of its own, and colors that the program picks.
 - Web requests. The playground has them, and a device would have to carry them the same way.
 - An error outside of a step, such as one in Madi itself, closes the app on a phone.
 - Windows. Nothing here has been tried on it.

@@ -3,28 +3,58 @@
 <title>Madi</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{color-scheme:light dark;--line:light-dark(#d5d8dd,#3b3d42);--quiet:light-dark(#5c6068,#a5a9b1);--bad:light-dark(#b3261e,#ff8a80);--accent:light-dark(#1a5fd0,#8ab4ff)}
-*{box-sizing:border-box}
-body{margin:0;font:16px/1.5 system-ui,sans-serif;accent-color:var(--accent)}
-button,input,select{font:inherit}
-button{min-height:36px;padding:0 14px}
-#app{display:flex;gap:32px;max-width:960px;margin:0 auto;padding:24px 20px 40px}
-main{flex:1;min-width:0}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:8px}
-h1{font-size:28px;line-height:1.2;margin:0;margin-right:auto}
-h2{font-size:17px;margin:0 0 4px}
-section{padding:16px 0;border-top:1px solid var(--line)}
-aside{flex:0 0 300px;align-self:start;position:sticky;top:24px;padding:16px;border:1px solid var(--line);border-radius:8px}
-.row{display:flex;gap:12px;align-items:center;min-height:40px}.space{flex:1}
-.field{display:block;margin:12px 0}.field>:is(input,select){display:block;width:100%;min-height:40px;padding:0 10px}
-.check{display:flex;gap:10px;align-items:center;min-height:40px}.check input{width:18px;height:18px;margin:0}
-.item{display:flex;gap:12px;align-items:center;min-height:44px}.item .check{flex:1;min-width:0;overflow-wrap:anywhere}
+:root{--ground:light-dark(#eceeee,#111413);--card:light-dark(#fff,#1c201f);--ink:light-dark(#17201d,#e9eeec);--quiet:light-dark(#5b6763,#9da9a5);--line:light-dark(#dfe4e2,#303634);--field:light-dark(#f4f6f5,#262b29);--accent:light-dark(#0f6b50,#5fd0a8);--on:light-dark(#fff,#08261c);--tint:light-dark(#e2f1eb,#1d3a30);--bad:light-dark(#b3261e,#ff9a90);--badtint:light-dark(#fbeae8,#3a2220)}
+:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--ground);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+p{margin:0}
+#app{flex:1;width:100%;max-width:640px;margin:0 auto;padding:32px 24px 40px}
+#app:has(main+main){max-width:1120px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+main+main{position:sticky;top:32px}
+header{display:flex;gap:12px;align-items:center;min-height:44px;margin-bottom:20px}
+h1{flex:1;font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0;overflow-wrap:anywhere;text-wrap:balance}main+main h1{font-size:24px}
+h2{font-size:15px;font-weight:600;color:var(--quiet);margin:0 0 6px 16px}
+section{margin-bottom:24px}
+.card{background:var(--card);border-radius:14px;overflow:clip;box-shadow:0 1px 2px rgb(0 0 0/.06)}
+.card>*{min-height:52px;padding:4px 16px}.card>*+*{border-top:1px solid var(--line)}
+.card>p,.card>.row,.card>.item{display:flex;align-items:center}
+.row{gap:12px}.space{flex:1}
+button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--field);font-weight:500;cursor:pointer}
+button:hover{background:var(--line)}
+button.main{background:var(--accent);color:var(--on);font-weight:600}button.main:hover{background:color-mix(in oklab,var(--accent),var(--ink) 15%)}
+.danger{color:var(--bad)}button.danger:hover{background:var(--badtint)}
+.card>button{display:block;width:100%;border-radius:0;background:none;text-align:start}.card>button:focus-visible{outline-offset:-2px}.card>button:hover{background:var(--field)}.card>button.danger:hover{background:var(--badtint)}
+.field{display:block;padding-block:10px 12px}.field>span{display:block;font-size:14px;color:var(--quiet);margin-bottom:4px}
+.field>:is(input,select){display:block;width:100%;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background-color:var(--field)}
+.field>select{appearance:none;padding-inline-end:36px;background-image:linear-gradient(45deg,transparent 50%,var(--quiet) 50%),linear-gradient(-45deg,transparent 50%,var(--quiet) 50%);background-size:6px 6px;background-position:right 20px top 19px,right 14px top 19px;background-repeat:no-repeat}
+.switch{display:flex;align-items:center;gap:12px;cursor:pointer}.switch>span{flex:1}
+[type=checkbox]{appearance:none;flex:none;margin:0;cursor:pointer}
+.switch>input{width:46px;height:28px;border-radius:14px;background:light-dark(#b9c2bf,#4a5451);transition:background .15s}
+.switch>input::before{content:"";display:block;width:22px;height:22px;margin:3px;border-radius:50%;background:#fff;transition:translate .15s}
+.switch>input:checked{background:light-dark(#0f6b50,#2f9d78)}.switch>input:checked::before{translate:18px}
+.tick{position:relative;width:24px;height:24px;border:2px solid light-dark(#98a4a0,#67736f);border-radius:50%}
+.tick::before{content:"";position:absolute;inset:-12px}
+.tick:checked{border-color:var(--accent);background:var(--accent)}
+.tick:checked::after{content:"";position:absolute;left:6px;top:2px;width:6px;height:11px;border:solid var(--on);border-width:0 2.5px 2.5px 0;rotate:42deg}
+.item{padding:0 4px 0 16px!important;gap:12px}.item:hover{background:var(--field)}.item.chosen{background:var(--tint)}
+.name{flex:1;align-self:stretch;display:flex;align-items:center;gap:12px;min-height:52px;overflow-wrap:anywhere}
+.name>span:first-child{flex:1}button.name,button.name:hover{padding:0;border-radius:4px;background:none;font-weight:400;text-align:start}
 .done{text-decoration:line-through;color:var(--quiet)}
-.note{color:var(--quiet)}.strong{font-weight:600}.problem,.danger{color:var(--bad)}.main{font-weight:600}
-p{margin:0}form{margin:0}.end{display:flex;gap:8px;margin-top:16px}
-footer{max-width:960px;margin:0 auto;padding:12px 20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--quiet);font-size:14px}
-#said{flex:1 1 200px}#said.bad{color:var(--bad)}
-@media(max-width:700px){#app{display:block}body:has(aside){padding-bottom:340px}aside{position:fixed;inset:auto 0 0;border-radius:0;border-width:1px 0 0;background:Canvas;padding:16px 20px 24px}}
+.remove{width:44px;padding:0;background:none;color:var(--quiet);font-size:20px;line-height:1}.remove:hover{background:var(--badtint);color:var(--bad)}
+.note{color:var(--quiet)}.strong{font-weight:600;font-variant-numeric:tabular-nums}.problem{color:var(--bad)}.card>.problem{background:var(--badtint)}
+.end{display:flex;flex-direction:row-reverse;justify-content:end;gap:10px;margin-top:16px}
+.back,.close{background:none;padding:0 10px}.back{display:none;color:var(--accent)}.close{width:44px;padding:0;font-size:22px;color:var(--quiet)}
+dialog{width:min(440px,calc(100vw - 32px));padding:24px;border:0;border-radius:18px;background:var(--ground);color:var(--ink);box-shadow:0 24px 60px rgb(0 0 0/.3)}
+dialog::backdrop{background:rgb(0 0 0/.4)}dialog>h2{margin:0 0 16px;font-size:20px;color:var(--ink)}
+footer{padding:10px 24px;display:flex;flex-wrap:wrap;gap:2px;align-items:center;justify-content:center;font-size:14px;color:var(--quiet)}
+footer button{background:none;padding:0 12px;font-weight:400}#said{flex-basis:100%;text-align:center}#said.bad{color:var(--bad)}
+@media(max-width:800px){
+#app:has(main+main){display:block;max-width:640px}main:has(+main),main+main .close{display:none}main+main{position:static}
+#app{padding:20px 16px 32px}.back{display:block;margin-inline-start:-10px}main+main header{flex-wrap:wrap}main+main h1{flex-basis:100%;font-size:28px}
+dialog{width:100%;max-width:none;margin:auto 0 0;border-radius:18px 18px 0 0}}
+@media(prefers-reduced-motion:no-preference){dialog[open]{animation:rise .2s ease-out}@keyframes rise{from{translate:0 24px;opacity:0}}}
 </style></head><body>
 <div id="app"><p>Starting…</p></div>
 <footer><span id="said" role="status"></span><button id="save" type="button">Save recording</button><button id="open" type="button">Open recording</button><button id="again" type="button">Start over</button><input id="file" type="file" hidden></footer>
@@ -67,10 +97,12 @@ const button = (n, look = n.kind) => {
   const e = el('button', look, n.label);
   e.type = 'button';
   e.onclick = press(n.does);
+  if (n.about) e.ariaLabel = n.about;
   return e;
 };
+const card = (...children) => el('div', 'card', ...children);
 const words = {
-  group: n => el('section', '', el('h2', '', n.title), ...all(n)),
+  group: n => el('section', '', el('h2', '', n.title), card(...all(n))),
   row: n => el('div', 'row', ...all(n)),
   space: () => el('span', 'space'),
   text: n => { const e = el('p', n.kind, n.words); if (n.kind === 'problem') e.setAttribute('role', 'alert'); return e; },
@@ -83,62 +115,77 @@ const words = {
     e.autocomplete = 'off';
     e.value = n.value;
     e.oninput = event => step('enter', `${n.box}=${event.target.value}`);
-    return el('label', 'field', n.label, e);
+    return el('label', 'field', el('span', '', n.label), e);
   },
   choice: n => {
     const e = el('select', '', ...n.options.map(o => new Option(o, o, false, `${o}` === n.value)));
     e.onchange = event => step('enter', `${n.box}=${event.target.value}`);
-    return el('label', 'field', n.label, e);
+    return el('label', 'field', el('span', '', n.label), e);
   },
   switch: n => {
     const e = el('input');
     e.type = 'checkbox';
+    e.role = 'switch';
     e.checked = n.value === 'yes';
     e.onchange = event => step('enter', `${n.box}=${event.target.checked ? 'yes' : ''}`);
-    return el('label', 'check', e, n.label);
+    return el('label', 'switch', el('span', '', n.label), e);
   },
+  // The box ticks it off, and the rest of the line opens it. If there's nothing to open, the whole line does the same
   item: n => {
-    const name = el('span', n.done ? 'done' : '', n.label), line = el('div', 'item');
-    if (n.done == null) line.append(el('span', 'check', name));
-    else {
-      const e = el('input');
+    const line = el('div', n.chosen ? 'item chosen' : 'item'), does = n.open ?? (n.done == null ? n.press : null);
+    const name = [el('span', n.done ? 'done' : '', n.label), el('span', 'note', n.note)];
+    let about = null;
+    if (n.done != null) {
+      const e = el('input', 'tick');
       e.type = 'checkbox';
       e.checked = n.done;
       e.onchange = press(n.press);
-      line.append(el('label', 'check', e, name));
-    }
-    if (n.note) line.append(el('span', 'note', n.note));
-    if (n.done == null && n.press) line.append(button({ label: 'Open', does: n.press }));
-    if (n.remove) {
-      const e = button({ label: 'Remove', does: n.remove });
-      e.ariaLabel = `Remove ${n.label}`;
+      if (does) e.ariaLabel = n.label;
+      else e.id = about = `item-${n.id}`;
       line.append(e);
     }
+    const rest = el(does ? 'button' : about ? 'label' : 'div', 'name', ...name);
+    if (does) { rest.type = 'button'; rest.onclick = press(does); }
+    if (n.chosen) rest.setAttribute('aria-current', 'true');
+    if (about) rest.htmlFor = about;
+    line.append(rest);
+    if (n.remove) line.append(button({ label: '×', about: `Remove ${n.label}`, does: n.remove }, 'remove'));
     return line;
   },
-  form: n => {
-    const e = el('form', '', ...all(n));
+  // What ends a form is below its fields, and in a sheet that's also where cancel is
+  form: (n, close) => {
+    const end = el('div', 'end', words.submit(n.parts.find(p => p.is === 'submit')));
+    if (close) end.append(button({ label: 'Cancel', does: close }));
+    const parts = n.parts.filter(p => p.is !== 'submit').map(p => words[p.is](p));
+    if (refused && !!close === !!document.querySelector('dialog')) parts.push(words.text({ kind: 'problem', words: refused }));
+    const e = el('form', '', card(...parts), end);
     e.onsubmit = event => { event.preventDefault(); step('click', n.does); };
+    return el('section', '', e);
+  },
+  sheet: n => {
+    const e = el('dialog', '', el('h2', '', n.title), ...n.parts.map(p => words.form(p, n.close)));
+    e.setAttribute('aria-label', n.title);
+    e.oncancel = event => { event.preventDefault(); step('click', n.close); };
     return e;
   },
-  // Next to the rest, so that it can still be used. On a small window it's at the bottom
-  sheet: n => {
-    const e = el('aside', '', el('h2', '', n.title), ...all(n)), cancel = button({ label: 'Cancel', does: n.close });
-    if (refused) e.querySelector('form>.main').before(words.text({ kind: 'problem', words: refused }));
-    e.querySelector('form>.main').replaceWith(el('div', 'end', e.querySelector('form>.main').cloneNode(true), cancel));
-    e.onkeydown = event => { if (event.key === 'Escape') step('click', n.close); };
-    return e;
+  // Going back has two buttons, since a wide window still shows where this came from. The styles show one of them
+  screen: (n, before) => {
+    const parts = n.parts ?? [], top = el('header');
+    if (before) top.append(button({ label: `‹ ${before.title}`, does: n.close }, 'back'));
+    top.append(el('h1', '', n.title), ...parts.filter(p => p.is === 'button').map(p => button(p)));
+    if (before) top.append(button({ label: '×', about: `Close ${n.title}`, does: n.close }, 'close'));
+    return el('main', '', top, ...parts.filter(p => ['group', 'form'].includes(p.is)).map(p => words[p.is](p)));
   },
 };
 const all = n => (n.parts ?? []).map(p => words[p.is](p));
 
 // Makes what's there like what it should be. Elements stay, so that typing goes on, also in the middle of a letter that
 // takes several keys, as in Korean
-const HANDLERS = ['onclick', 'oninput', 'onchange', 'onsubmit', 'onkeydown'];
+const HANDLERS = ['onclick', 'oninput', 'onchange', 'onsubmit', 'oncancel'];
 const follow = (old, next) => {
   if (old.nodeType !== next.nodeType || old.nodeName !== next.nodeName) return old.replaceWith(next);
   if (old.nodeType === 3) { if (old.data !== next.data) old.data = next.data; return; }
-  for (const a of [...old.attributes]) if (!next.hasAttribute(a.name)) old.removeAttribute(a.name);
+  for (const a of [...old.attributes]) if (a.name !== 'open' && !next.hasAttribute(a.name)) old.removeAttribute(a.name);
   for (const a of next.attributes) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
   for (const h of HANDLERS) old[h] = next[h];
   const value = next.value;
@@ -150,14 +197,38 @@ const follow_all = (old, next) => {
   next.forEach((n, i) => old.childNodes[i] ? follow(old.childNodes[i], n) : old.append(n));
   while (old.childNodes.length > next.length) old.lastChild.remove();
 };
-const show = screen => {
-  const had = !!document.querySelector('aside'), parts = screen.parts ?? [], of = is => parts.filter(p => p.is === is);
-  document.title = screen.title;
-  follow_all($('app'), [
-    el('main', '', el('header', '', el('h1', '', screen.title), ...of('button').map(b => button(b))), ...of('group').map(words.group)),
-    ...of('sheet').map(words.sheet)]);
-  if (!had) document.querySelector('aside input')?.focus();
+// The screens that are open, from the first one on. Each is in the one that it was opened from
+const path = screen => screen ? [screen, ...path(screen.parts?.find(p => p.is === 'screen'))] : [];
+let screens = [], left_at = 0;
+const show = first => {
+  const before = screens.length;
+  screens = path(first);
+  const sheet = screens.flatMap(s => s.parts ?? []).findLast(p => p.is === 'sheet');
+  document.title = screens.at(-1).title;
+  if (screens.length > before && before === 1) left_at = scrollY;
+
+  // A wide window has room for two
+  const from = Math.max(0, screens.length - 2);
+  follow_all($('app'), [...screens.slice(from).map((s, i) => words.screen(s, screens[from + i - 1])), ...(sheet ? [words.sheet(sheet)] : [])]);
+  const dialog = document.querySelector('dialog');
+  if (dialog && !dialog.open) dialog.showModal();
+  if (before && screens.length !== before && matchMedia('(max-width:800px)').matches) scrollTo(0, screens.length > 1 ? 0 : left_at);
+  remember();
 };
+
+// The back button of the browser goes back in the app. It has a page for each screen after the first
+let pages = 0, own = 0;
+const remember = () => {
+  const wanted = screens.length - 1, gone = pages - wanted;
+  for (; pages < wanted; pages++) history.pushState(null, '');
+  if (gone > 0) { own++; pages = wanted; history.go(-gone); }
+};
+addEventListener('popstate', () => {
+  if (own) { own--; return; }
+  if (!pages) return;
+  pages--;
+  step('click', screens.at(-1).close);
+});
 
 $('save').onclick = () => {
   const a = el('a');

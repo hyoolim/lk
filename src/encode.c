@@ -2,12 +2,9 @@
 #include "lib.h"
 #include "rt/sha256.h"
 #include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-#ifdef __APPLE__
-#include <sys/random.h>
-#endif
 
 #define BYTES(v) ((const uint8_t *)MADI_SEQ_DATA(v)->first)
 #define SIZE(v) ((size_t)VEC_COUNT(MADI_SEQ_DATA(v)))
@@ -164,7 +161,16 @@ static void read_base64_str(madi_obj_t *self, madi_scope_t *local) {
 }
 #pragma endregion
 
-// Bytes that nobody can guess, from the operating system
+// Bytes that nobody can guess, from the operating system. Phones don't have getentropy, or only newer ones
+static bool fill_random(uint8_t *bytes, size_t size) {
+#if defined(__APPLE__) || defined(__ANDROID__)
+    arc4random_buf(bytes, size);
+    return true;
+#else
+    return getentropy(bytes, size) == 0;
+#endif
+}
+
 static void random_bytes_vm_num(madi_obj_t *self, madi_scope_t *local) {
     enum { MOST_AT_ONCE = 256, MOST = 1 << 20 };
     int left = MADI_NUM_TO_INDEX(MADI_ARG(0));
@@ -178,7 +184,7 @@ static void random_bytes_vm_num(madi_obj_t *self, madi_scope_t *local) {
     while (left > 0) {
         int part = left < MOST_AT_ONCE ? left : MOST_AT_ONCE;
 
-        if (getentropy(bytes, (size_t)part) != 0)
+        if (!fill_random(bytes, (size_t)part))
             madi_vm_raise_cstr(
                 MADI_VM, "Cannot get random bytes: %s", madi_str_new_from_cstr(MADI_VM, strerror(errno)));
 

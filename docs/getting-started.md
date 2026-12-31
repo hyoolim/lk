@@ -1,5 +1,13 @@
 # Getting started
 
+## Without installing anything
+
+The [playground](https://hyoolim.github.io/madi/) runs in your browser.
+
+For the whole of Madi with a terminal and VS Code, [open it in GitHub Codespaces](https://codespaces.new/hyoolim/madi?quickstart=1). That's a computer in the cloud, which you use in your browser. It needs a GitHub account and counts toward its free hours, and takes a few minutes to start the first time. It opens with a [short tour](../tour/README.md), where you find a mistake in a recording and fix it.
+
+The same works on your own computer with Docker and the [Dev Containers](https://code.visualstudio.com/docs/devcontainers/containers) extension of VS Code: open a clone of the repository, choose **Dev Containers: Reopen in Container**, and open `tour/README.md`.
+
 ## Build
 
 You need a C compiler, CMake and Ninja. Madi builds on Linux and macOS. For web requests it also needs the development files of libcurl, which come with macOS. On Ubuntu that's `libcurl4-openssl-dev`.

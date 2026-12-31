@@ -203,6 +203,12 @@ foreach(page ${PAGES})
     )
 endforeach()
 
+# The website with the documentation. Its examples are in the tests above
+add_test(
+    NAME website
+    COMMAND madi -l ${CMAKE_SOURCE_DIR}/stdlib test ${CMAKE_SOURCE_DIR}/website
+)
+
 # Random programs, compared with a model of Madi in Python
 find_package(Python3 COMPONENTS Interpreter)
 
@@ -292,7 +298,7 @@ add_test(
 set_tests_properties(playground PROPERTIES COST 1000)
 
 # These take minutes on a slow computer, so they come next
-set_tests_properties(docs/websites docs/library docs/SKILL replay steps tries shorten lang/try PROPERTIES COST 500)
+set_tests_properties(website docs/websites docs/library docs/SKILL replay steps tries shorten lang/try PROPERTIES COST 500)
 
 # Apps for the web and iOS (the Madi side of them)
 add_test(

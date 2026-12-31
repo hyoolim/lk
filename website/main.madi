@@ -1,0 +1,49 @@
+# Makes the website with the documentation, from the Markdown in docs:
+#
+#   madi website/ path/to/new/folder
+#
+#   pages.madi    which pages there are
+#   reading.madi  what's in a page, and where its links go
+#   colors.madi   colors for code
+#   looks.madi    the styles
+#   drawing.madi  the HTML
+#
+# It runs every example first. If one gives something else than the page says, or a link leads nowhere, it says
+# so and writes nothing
+needs(Arguments, Command, Directory, DynamicLibrary, File, Path, STDERR, VirtualMachine, args)
+Options := type { folder : String, docs : String?, skip_examples? : Boolean = False }
+options := Arguments.read(args, Options, 'Makes the website with the documentation') {
+    folder = 'Where to put it'
+    docs = 'Another folder with Markdown'
+    skip_examples? = "Doesn't run the examples, to look at a change sooner"
+}
+root := Path.clean(HERE ++ '/..')
+docs := options.docs ||| (root ++ '/docs')
+
+# Gives what's wrong with the examples in a page, or Nil
+check_examples := { page : Page -> String? |
+    file := "{docs}/{page.name == 'index' ? 'README' ! page.name}.md"
+    stdlib := File.new(root ++ '/stdlib').path
+    result := Command.run([DynamicLibrary.program, '-l', stdlib, root ++ '/tests/docs/run.madi', DynamicLibrary.program, stdlib, file])
+    result.ok? ? Nil ! { result.errors ++ result.output }
+}
+
+stop := { problem | STDERR.writeLine(problem); VirtualMachine.exit(1) }
+
+# Reads and draws everything while the examples run
+build := { |
+    rescue { e : Problem | stop(e.message) }
+    pages := read_pages(docs)
+    checks := options.skip_examples? ? [] ! { pages.map { page | ~check_examples(page) } }
+    readings := pages.map(@read_page)
+    drawn := readings.map { reading | draw_page(reading, readings, root, !options.skip_examples?) }
+    problems := checks.reject { problem | problem.nil? }
+    if(problems.size > 0) { stop(problems.join(Newline)) }
+
+    Directory.new(options.folder ++ '/fonts').create!
+    pages.each { i, page | File.write("{options.folder}/{page.name}.html", drawn.at(i)) }
+    File.write(options.folder ++ '/docs.css', stylesheet())
+    fonts.each { font | File.new("{root}/playground/fonts/{font.at(2)}").copy!("{options.folder}/fonts/{font.at(2)}") }
+    writeLine("Wrote {pages.size} pages to {options.folder}{options.skip_examples? ? ', without running their examples' ! ''}")
+}
+build()

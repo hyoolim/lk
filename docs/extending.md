@@ -5,6 +5,7 @@
 - [Objects in C](#objects-in-c)
 - [Writing an extension](#writing-an-extension)
 - [Tests](#tests)
+- [The website](#the-website)
 
 ## Layout of the repository
 
@@ -23,6 +24,7 @@
 | `stdlib/server/` | `madi server`, which tells [editors](editors.md) about a program. It gets that from `stdlib/check/notes.madi` |
 | `editors/` | See [Editors](editors.md). The colors and snippets in `madi.tmbundle` are also those of the extension for VS Code. `extra/madi.vim` is for Vim |
 | `tests/` | See [Tests](#tests) |
+| `website/` | See [The website](#the-website) |
 
 The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format` has the formatting.
 
@@ -134,3 +136,20 @@ Tester.new('List').do {
 .finish
 }
 ```
+
+## The website
+
+[hyoolim.github.io/madi/docs](https://hyoolim.github.io/madi/docs/) has these pages. A program in Madi, `website/`, makes them from the Markdown in `docs/`:
+
+```sh
+make docs OUT=path/to/new/folder
+```
+
+Open `index.html` in there. `make docs OUT=path/to/new/folder QUICK=1` leaves out running the examples, to look at a change sooner.
+
+- **Every example runs first.** If one gives something else than the page says, nothing is written.
+- **A link that leads nowhere is an error,** also one to a heading or to a file in the repository.
+- **`docs/README.md` says which pages there are.** Each heading in it is a group in the menu. A page that it doesn't list is an error.
+- **There's no JavaScript.** [`Markdown.tree`](library.md#markdown) reads the text, [`HTML`](html.md) and [`CSS`](css.md) check what comes out, and the colors in the code come from how Madi itself reads it.
+
+GitHub makes the site after every push to `main`, next to the [playground](playground.md).

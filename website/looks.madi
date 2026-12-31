@@ -1,0 +1,149 @@
+# What the pages look like. The colors and fonts are those of the playground
+needs(CSS)
+_looks := CSS.new('d')
+
+_paper := CSS.light_dark('#fff', '#0d0e18')
+_ink := CSS.light_dark('#14110f', '#ecebf2')
+_soft := CSS.light_dark('#5c5f6b', '#a5a8b8')
+_field := CSS.light_dark('#eceef2', '#181a29')
+_line := CSS.light_dark('#cfd2da', '#33374d')
+_blue := CSS.light_dark('#1d2bd8', '#98a2ff')
+_green := CSS.light_dark('#0b6b3a', '#7fdba6')
+_red := CSS.light_dark('#b3123a', '#ff8da5')
+_words := 'Inter, system-ui, sans-serif'
+_titles := 'Spectral, Georgia, serif'
+_mono := '"IBM Plex Mono", ui-monospace, monospace'
+
+# Everything that comes from Markdown has no classes, so this is for elements
+_looks.element('*') { box_sizing = 'border-box' }
+_looks.element('html') { color_scheme = 'light dark'; scroll_padding_top = 24.px }
+_looks.element('body') { margin = 0; background = _paper; color = _ink; font = ['16px/1.65', _words] }
+_looks.element('a') { color = _blue; text_underline_offset = '0.15em' }
+_looks.element('h1') { margin = [0, 0, 16.px]; font = [500, '42px/1.1', _titles]; text_wrap = 'balance' }
+_looks.element('h2') { margin = [52.px, 0, 12.px]; font = [500, '29px/1.2', _titles] }
+_looks.element('h3') { margin = [36.px, 0, 8.px]; font = [600, '18px/1.4', _words] }
+_looks.element('h4') { margin = [28.px, 0, 8.px]; font = [600, '16px/1.4', _words] }
+_looks.element('p', 'ul', 'ol') { margin = [0, 0, 16.px] }
+_looks.element('ul', 'ol') { padding_left = 22.px }
+_looks.element('li') { margin = [6.px, 0] }
+_looks.element('code') { font = ['0.9em', _mono]; overflow_wrap = 'break-word' }
+_looks.element('pre') {
+    margin = [0, 0, 20.px]
+    padding = [14.px, 16.px]
+    overflow_x = 'auto'
+    background = _field
+    border_radius = 8.px
+    font = ['14px/1.6', _mono]
+    tab_size = 4
+    raw('& code') { font_size = 'inherit' }
+}
+_looks.element('table') { width = 100.percent; border_collapse = 'collapse'; font_size = 15.px; line_height = 1.55 }
+_looks.element('th', 'td') { padding = [9.px, 20.px, 9.px, 0]; border_bottom = [1.px, 'solid', _line]; text_align = 'left'; vertical_align = 'top' }
+_looks.element('th') { font_weight = 600; color = _soft }
+
+# The parts of a page
+header_look := _looks.style {
+    display = 'flex'
+    flex_wrap = 'wrap'
+    align_items = 'center'
+    gap = [0, 24.px]
+
+    # In line with the columns below it
+    padding = [12.px, 'max(20px, 3vw, calc((100vw - 1360px) / 2 + 3vw))']
+    border_bottom = [1.px, 'solid', _line]
+}
+brand_look := _looks.style { margin_right = 'auto'; font = [600, '22px/44px', _titles]; color = _ink; text_decoration = 'none' }
+header_link_look := _looks.style { line_height = 44.px; color = _ink; text_decoration = 'none'; hover { text_decoration = 'underline' } }
+columns_look := _looks.style {
+    display = 'grid'
+    grid_template_columns = '210px minmax(0, 1fr) 200px'
+    gap = [0, 'clamp(28px, 4vw, 64px)']
+    max_width = 1360.px
+    margin = [0, 'auto']
+    padding = [0, 'max(20px, 3vw)']
+    below(1180.px) { grid_template_columns = '210px minmax(0, 1fr)' }
+    below(820.px) { grid_template_columns = 'minmax(0, 1fr)' }
+}
+main_look := _looks.style { padding = [44.px, 0, 72.px]; max_width = 780.px; below(820.px) { padding_top = 20.px } }
+
+# Lists of links stay where they are while the page moves
+_beside := _looks.style { position = 'sticky'; top = 0; max_height = '100vh'; overflow_y = 'auto'; padding = [44.px, 0]; font_size = 15.px }
+pages_look := _beside.with { below(820.px) { display = 'none' } }
+parts_look := _beside.with { below(1180.px) { display = 'none' } }
+
+# The same lists on a small screen, which open when they're pressed
+small_look := _looks.style {
+    border_bottom = [1.px, 'solid', _line]
+    raw('& > summary') { cursor = 'pointer'; line_height = 44.px; font_weight = 600 }
+    raw('& > nav') { padding_bottom = 16.px }
+}
+small_pages_look := small_look.with { above(820.px) { display = 'none' } }
+small_parts_look := small_look.with { margin_bottom = 28.px; above(1180.px) { display = 'none' } }
+group_look := _looks.style { margin = [20.px, 0, 4.px]; font_size = 13.px; font_weight = 600; color = _soft; raw('&:first-child') { margin_top = 0 } }
+links_look := _looks.style { margin = 0; padding = 0; list_style = 'none'; raw('& li') { margin = 0 } }
+link_look := _looks.style {
+    display = 'block'
+    padding = [4.px, 0]
+    color = _ink
+    text_decoration = 'none'
+    line_height = 1.45
+    hover { color = _blue; text_decoration = 'underline' }
+    attribute('aria-current', 'page') { color = _blue; font_weight = 600 }
+    below(820.px) { padding = [9.px, 0] }
+}
+skip_look := _looks.style {
+    position = 'absolute'
+    left = -999.px
+    focus_visible { left = 8.px; top = 8.px; padding = [8.px, 12.px]; background = _paper }
+}
+
+# A heading leads to itself, so that its address can be copied
+anchor_look := _looks.style { color = 'inherit'; text_decoration = 'none'; hover { text_decoration = 'underline' } }
+table_look := _looks.style { overflow_x = 'auto'; margin = [0, 0, 20.px]; raw('& td:first-child') { min_width = 150.px } }
+file_look := _looks.style {
+    margin = 0
+    padding = [8.px, 16.px]
+    width = 'fit-content'
+    background = _field
+    border_radius = '8px 8px 0 0'
+    font = ['13px/1.4', _mono]
+    color = _soft
+    raw('& + pre') { border_top_left_radius = 0 }
+}
+foot_look := _looks.style {
+    display = 'flex'
+    flex_wrap = 'wrap'
+    justify_content = 'space-between'
+    gap = [8.px, 24.px]
+    margin_top = 64.px
+    padding_top = 20.px
+    border_top = [1.px, 'solid', _line]
+}
+note_look := _looks.style { margin = [20.px, 0, 0]; font_size = 14.px; color = _soft }
+
+# Code
+comment_look := _looks.style { color = _soft }
+result_look := _looks.style { color = _green; font_weight = 500 }
+error_look := _looks.style { color = _red; font_weight = 500 }
+text_look := _looks.style { color = CSS.light_dark('#8a3b00', '#f0b48a') }
+number_look := _looks.style { color = _blue }
+keyword_look := _looks.style { color = CSS.light_dark('#a3128a', '#f29be0') }
+constant_look := _looks.style { color = CSS.light_dark('#6a35b8', '#c5a6ff') }
+type_look := _looks.style { color = CSS.light_dark('#00625c', '#6fd3c6') }
+name_look := _looks.style { font_weight = 500 }
+prompt_look := _looks.style { font_weight = 500 }
+
+# CSS has no word for @font-face, so these are text. Each is a name, its weights and its file
+fonts := [
+    ['Inter', '100 900', 'inter-latin-wght-normal.woff2']
+    ['Spectral', '500', 'spectral-latin-500-normal.woff2']
+    ['Spectral', '600', 'spectral-latin-600-normal.woff2']
+    ['IBM Plex Mono', '400', 'ibm-plex-mono-latin-400-normal.woff2']
+    ['IBM Plex Mono', '500', 'ibm-plex-mono-latin-500-normal.woff2']
+]
+stylesheet := { -> String |
+    faces := fonts.map { [name, weight, file] |
+        "@font-face\{font-family:'{name}';font-weight:{weight};font-display:swap;src:url(fonts/{file}) format('woff2')}"
+    }
+    faces.join(Newline) ++ Newline ++ _looks.text ++ Newline
+}

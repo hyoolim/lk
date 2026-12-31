@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: pack all build test model steps replay tries shorten database fuzz gc speed compare standard validators copy-css copy-time-zones format editors install stdlib clean
+.PHONY: docs pack all build test model steps replay tries shorten database fuzz gc speed compare standard validators copy-css copy-time-zones format editors install stdlib clean
 
 all: build
 
@@ -19,6 +19,10 @@ model:
 # Runs random programs with compact steps, without them, changing halfway, and watched, which also runs in the tests
 steps:
 	python3 tests/steps/steps.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),400)
+
+# Makes the website with the documentation in OUT, after running its examples. QUICK=1 doesn't run them
+docs:
+	build/$(PRESET)/madi -l stdlib website/ $(or $(OUT),$(error Usage: make docs OUT=path/to/new/folder)) $(if $(QUICK),--skip-examples)
 
 # Compares gzip and zip with Python on random data, which also runs in the tests
 pack:

@@ -1,0 +1,80 @@
+# Takes a page of Markdown apart, and says where its links go on the site
+needs(File, Markdown, Path)
+Heading := type { level : Integer, title : String, id : String }
+
+# A page that's ready to be written. Names has what's after ``` for each piece of code, in the order that they come
+Reading := type { page : Page, parts : List, headings : list_of(Heading), names : list_of(String) }
+Repository := 'https://github.com/hyoolim/madi'
+
+text_in := { node -> String | node.is?(String) ? node ! { node.parts.map(@text_in).join } }
+
+# The same ids as on GitHub, since the links in docs work there too
+_in_id := 'a-z0-9 _'.toCharacterSet + '-'
+id_of := { title : String -> String |
+    title.lc.keep { c | _in_id.has?(c) } .map { c | c == 0c  ? '-' ! c.toString } .join
+}
+
+read_names := { text : String -> List |
+    names := []
+    code? := False
+    text.lines.each { line |
+        if(line.startsWith('```')) {
+            code? = !code?
+            if(code?) { names.push!(line.after('```')) }
+        }
+    }
+    names
+}
+
+read_page := { page : Page -> Reading |
+    parts := Markdown.tree(page.text).parts
+    seen := Map.new
+    headings := []
+    parts.each { part |
+        if(['h1', 'h2', 'h3', 'h4'].has?(part.tag)) {
+            title := text_in(part)
+            id := id_of(title)
+            count := seen.at(id, 0)
+            seen.set!(id, count + 1)
+            headings.push!(Heading { level = part.tag.offset(1).toInteger, title = title, id = count == 0 ? id ! "{id}-{count}" })
+        }
+    }
+    names := read_names(page.text)
+    if(names.size != parts.count { part | part.tag == 'pre' }) {
+        raise(Problem.new("{page.name}.md has code in a list or a quote, or with spaces in front, which the site cannot show yet"))
+    }
+    Reading { page = page, parts = parts, headings = headings, names = names }
+}
+
+# Many pages start with a list of their headings, for GitHub. Here that's next to the page
+own_contents? := { part |
+    part.tag == 'ul' && part.parts.all? { item |
+        inside := item.parts
+        inside.size == 1 && !inside.at(0).is?(String) && inside.at(0).tag == 'a' && inside.at(0).get('href').startsWith('#')
+    }
+}
+
+# Where a link on a page goes on the site. A link that leads nowhere is an error
+address_of := {
+    target : String
+    from : Reading
+    readings : List
+    root : String
+    -> String
+    ---
+    if(target.has?('://')) { return(target) }
+    path := target.has?('#') ? { target.before('#') } ! target
+    id := target.has?('#') ? { target.after('#') } ! ''
+    problem := "{from.page.name}.md has a link to {target}, but there's no"
+    if(path != '' && (!path.endsWith('.md') || path.has?('/'))) {
+        path = Path.clean('docs/' ++ path)
+        place := File.new("{root}/{path}")
+        if(!place.exists?) { raise(Problem.new("{problem} {path}")) }
+        return("{Repository}/{place.directory? ? 'tree' ! 'blob'}/main/{path}")
+    }
+    name := path == '' ? { from.page.name } ! { path == 'README.md' ? 'index' ! { path.before('.md') } }
+    to := readings.find { reading | reading.page.name == name }
+    if(to.nil?) { raise(Problem.new("{problem} such page")) }
+    if(id != '' && !to.headings.any? { heading | heading.id == id }) { raise(Problem.new("{problem} heading like that")) }
+    (path == '' ? '' ! "{name}.html") ++ (id == '' ? '' ! '#' ++ id)
+}

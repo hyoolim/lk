@@ -1,0 +1,74 @@
+# Reads the pages in docs. Its README lists them, and that's also what the site goes by: a table for each group,
+# with a link and what's in the page
+needs(File, Directory, Markdown)
+
+# What someone who writes the docs has to change
+Problem := Error.with { }
+
+# The name is that of the file, without .md
+Page := type { name : text_of('a-z0-9-'), group : String, title : String, summary : String, text : String }
+
+# What search engines and previews show. The first page has the README, whose own words don't say what it is
+Found := Page.view {
+    sees(title)
+    description : String = ''
+    always('fits into a search result') { description.size <= 160 }
+}
+_Row := type { title : String, name : text_of('a-z0-9-'), summary : String }
+_row := _Row.like('| [{title}]({name}.md) | {summary} |')
+
+# Markdown can have comments, such as code that an example needs but nobody has to see
+without_comments := { text : String -> String |
+    code? := False
+    hidden? := False
+    text.lines.reject { line |
+        if(line.startsWith('```') && !hidden?) { code? = !code? }
+        starts? := !code? && line.startsWith('<!--')
+        if(starts?) { hidden? = True }
+        leave_out? := hidden?
+        if(hidden? && line.has?('-->')) { hidden? = False }
+        leave_out?
+    } .join(Newline)
+}
+
+# The words of some Markdown without its signs
+plain := { text : String -> String |
+    words_of := { part | part.is?(String) ? part ! { part.parts.map(@words_of).join } }
+    Markdown.tree(text).parts.map(@words_of).join
+}
+
+# As much of a text as fits, up to the end of a word
+shorten := {
+    text : String
+    longest : Integer
+    -> String
+    ---
+    if(text.size <= longest) { return(text) }
+    words := text.limit(longest - 1).words
+    short := words.limit(words.size - 1).join(' ')
+    (',.:'.has?(short.at(-1)) ? short.limit(short.size - 1) ! short) ++ '…'
+}
+
+read_pages := { folder : String -> List |
+    group := ''
+    front := without_comments(File.read(folder ++ '/README.md'))
+    pages := [Page { name = 'index', group = '', title = 'Madi documentation', summary = 'All pages', text = front }]
+    front.lines.each { line |
+        if(line.startsWith('## ')) { group = line.after('## ') }
+        row := _row.fits?(line) ? { _row.read(line) } ! Nil
+        if(!row.nil?) {
+            text := without_comments(File.read("{folder}/{row.name}.md"))
+            pages.push!(Page { name = row.name, group = group, title = row.title, summary = row.summary, text = text })
+        }
+    }
+    Directory.new(folder).files('*.md').each { file |
+        name := file.name.before('.md')
+        if(name != 'README' && !pages.any? { page | page.name == name }) { raise(Problem.new("docs/README.md doesn't list {file.name}")) }
+    }
+    pages.each { page |
+        page.as(Found).description = page.name == 'index' ? { 'How to write programs in Madi, a language where you can replay what happened, change the code, and see how it would have gone.' } ! {
+            shorten(plain(page.summary).trim, 160)
+        }
+    }
+    pages
+}

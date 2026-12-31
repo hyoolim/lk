@@ -51,6 +51,8 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is what a line gives, and `# Error:` how its error starts. A block with a name, as in ` ```madi shop.madi `, is a whole program, and the commands in a ` ```console ` block after it have to print what's there. Code that can't run by itself goes in a plain block, without `madi`.
 
+`website/` makes the website from `docs/`, see [The website](../docs/extending.md#the-website). `make docs OUT=/tmp/docs PRESET=release` runs all examples and writes it, and CI publishes it with the playground. New pages need a row in `docs/README.md`.
+
 `tour/` is what opens in [GitHub Codespaces](../.devcontainer/devcontainer.json). `tests/examples/run.sh` follows it, so the lines that its README says to write have to work.
 
 `tests/server/server.py` talks to `madi server` as an editor does. After a change to what `madi check` knows, or a new kind of code, see that names in it still have the right place.

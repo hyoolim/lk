@@ -4,7 +4,7 @@
 
 **Madi** (마디, say "MAH-dee") is Korean for a joint, as in bamboo or a finger, and for a bar of music. A run of a program has joints too, and you can go back to any of them. Its recording is a **gibo** (기보, say "GHEE-boh"): the written record of a Go game, and also music written down.
 
-**[Try it in your browser](https://hyoolim.github.io/madi/)**, without installing anything.
+**[Try it in your browser](https://hyoolim.github.io/madi/)**, without installing anything, or [read the documentation](https://hyoolim.github.io/madi/docs/).
 
 Or **[open it in Codespaces](https://codespaces.new/hyoolim/madi?quickstart=1)**, for a terminal and VS Code with a five-minute [tour](tour/README.md). That needs a GitHub account and takes a few minutes to start.
 

@@ -1,0 +1,151 @@
+# Makes the HTML of a page
+needs(HTML, Mirror)
+_site := 'https://hyoolim.github.io/madi'
+
+# Words for the parts of a page. They use those of HTML
+_make_words := { reading, readings, root |
+    headings := reading.headings.clone
+    names := reading.names.clone
+    links_in := { pages |
+        ul {
+            class = links_look
+            pages.each { page |
+                li {
+                    a(page.title) {
+                        class = link_look
+                        href = page.name ++ '.html'
+                        aria_current = page.name == reading.page.name ? 'page' ! Nil
+                    }
+                }
+            }
+        }
+    }
+    all_pages := { |
+        nav {
+            aria_label = 'Pages'
+            pages := readings.map { r | r.page }
+            pages.map { page | page.group } .unique.each { group |
+                if(group != '') { p(group) { class = group_look } }
+                links_in(pages.keep { page | page.group == group })
+            }
+        }
+    }
+    parts_of_page := { |
+        nav {
+            aria_label = 'On this page'
+            ul {
+                class = links_look
+                reading.headings.keep { heading | heading.level == 2 } .each { heading |
+                    li { a(heading.title) { class = link_look; href = '#' ++ heading.id } }
+                }
+            }
+        }
+    }
+    put_all := { parts | parts.each { part | put(part) } }
+    put_code := { node |
+        info := names.shift!
+        words := info.words
+        code_text := text_in(node)
+        if(words.size > 1) { p(words.at(1)) { class = file_look } }
+        colored := if(words.at(0) == 'madi') { color_code(code_text) } else if(words.at(0) == 'console') { color_console(code_text) } else {
+            [Colored { text = code_text, look = Nil }]
+        }
+        pre {
+            # So that the arrow keys can move code that's too wide
+            tabindex = 0
+            code { colored.each { one | one.look.nil? ? { text(one.text) } ! { span(one.text) { class = one.look } } } }
+        }
+    }
+    put := { node |
+        if(node.is?(String)) {
+            text(node)
+        } else if(node.tag == 'pre') {
+            put_code(node)
+        } else if(node.tag == 'table') {
+            div { class = table_look; tabindex = 0; copy(node) }
+        } else if(['h1', 'h2', 'h3', 'h4'].has?(node.tag)) {
+            heading := headings.shift!
+            element(node.tag) { id = heading.id; a { class = anchor_look; href = '#' ++ heading.id; put_all(node.parts) } }
+        } else { copy(node) }
+    }
+    copy := { node |
+        element(node.tag) {
+            node.names.each { name |
+                value := node.get(name)
+                attribute(name, node.tag == 'a' && name == 'href' ? { address_of(value, reading, readings, root) } ! value)
+            }
+            put_all(node.parts)
+        }
+    }
+
+    # The pages before and after this one
+    neighbors := { |
+        at := readings.position { r | r.page.name == reading.page.name }
+        before := at == 0 ? Nil ! { readings.at(at - 1) }
+        after := readings.at(at + 1)
+        nav {
+            class = foot_look
+            aria_label = 'Next pages'
+            before.nil? ? { span('') } ! { a('← ' ++ before.page.title) { rel = 'prev'; href = before.page.name ++ '.html' } }
+            if(!after.nil?) { a(after.page.title ++ ' →') { rel = 'next'; href = after.page.name ++ '.html' } }
+        }
+    }
+    SCOPE
+}
+
+draw_page := {
+    reading : Reading
+    readings : List
+    root : String
+    checked? : Boolean
+    -> String
+    ---
+    words := Mirror.move_with(@_make_words, HTML.words)(reading, readings, root)
+    page := reading.page
+    found := page.as(Found)
+    front? := page.name == 'index'
+    parts? := reading.headings.count { heading | heading.level == 2 } > 1
+    written_in := front? ? 'README' ! page.name
+    HTML.page {
+        lang = 'en'
+        head {
+            meta { charset = 'utf-8' }
+            meta { name = 'viewport'; content = 'width=device-width, initial-scale=1' }
+            title(front? ? found.title ! found.title ++ ' · Madi')
+            meta { name = 'description'; content = found.description }
+            link { rel = 'canonical'; href = "{_site}/docs/{front? ? '' ! page.name ++ '.html'}" }
+            link { rel = 'stylesheet'; href = 'docs.css' }
+        }
+        body {
+            a('Skip to the text') { class = skip_look; href = '#The-text' }
+            header {
+                class = header_look
+                a('Madi') { class = brand_look; href = 'index.html' }
+                a('Playground') { class = header_link_look; href = '../' }
+                a('GitHub') { class = header_link_look; href = Repository }
+            }
+            div {
+                class = columns_look
+                div { class = pages_look; words.all_pages() }
+                details { class = small_pages_look; summary('All pages'); words.all_pages() }
+                main {
+                    id = 'The-text'
+                    class = main_look
+                    reading.parts.each { i, part |
+                        if(!own_contents?(part)) { words.put(part) }
+                        if(i == 0 && parts?) { details { class = small_parts_look; summary('On this page'); words.parts_of_page() } }
+                    }
+                    footer {
+                        words.neighbors()
+                        p {
+                            class = note_look
+                            if(checked?) { text('The examples ran when this page was made, and gave what it says. ') }
+                            a('Change this page') { href = "{Repository}/edit/main/docs/{written_in}.md" }
+                        }
+                    }
+                }
+                if(parts?) { div { class = parts_look; p('On this page') { class = group_look }; words.parts_of_page() } }
+            }
+        }
+    }
+}

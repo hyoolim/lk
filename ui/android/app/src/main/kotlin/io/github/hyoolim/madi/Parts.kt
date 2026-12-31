@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -276,12 +277,15 @@ fun WaitView(label: String, modifier: Modifier) {
 @Composable
 fun PictureView(address: String, label: String?, modifier: Modifier) {
     val madi = LocalMadi.current
-    val picture by produceState<ImageBitmap?>(null, address) { value = madi.web.picture(address) }
 
-    Box(
+    BoxWithConstraints(
         modifier.background(MaterialTheme.colorScheme.surfaceVariant)
             .then(if (label == null) Modifier else Modifier.semantics { contentDescription = label; role = Role.Image }),
     ) {
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val picture by produceState<ImageBitmap?>(null, address, width, height) { value = madi.web.picture(address, width, height) }
+
         picture?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }

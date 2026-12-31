@@ -6,6 +6,8 @@
 
 **[Try it in your browser](https://hyoolim.github.io/madi/)**, without installing anything.
 
+Or **[open it in Codespaces](https://codespaces.new/hyoolim/madi?quickstart=1)**, for a terminal and VS Code with a five-minute [tour](tour/README.md). That needs a GitHub account and takes a few minutes to start.
+
 Madi can save everything that reaches a program from outside: clicks, web replies, the time and random numbers. So when something goes wrong, you don't have to guess how to make it happen again. You replay it, fix the code, and replay the same session with the fix.
 
 Madi is new and changes often. It's fun to try, but not ready to depend on yet. It was called Link until the end of 2026. Recordings from then still work, and so do files that end in `.lk`.

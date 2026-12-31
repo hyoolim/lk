@@ -35,6 +35,8 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -I"$root/include" -I"$root/src" 
     --embed-file "$root/stdlib/css_from_mdn.madi@/stdlib/css_from_mdn.madi" \
     --embed-file "$here/warnings.madi@/playground/warnings.madi" \
     --embed-file "$here/play.madi@/playground/play.madi" \
+    --embed-file "$here/around.madi@/playground/around.madi" \
+    --embed-file "$here/earlier.madi@/playground/earlier.madi" \
     --embed-file "$here/live.madi@/playground/live.madi" \
     --embed-file "$here/draw.madi@/playground/draw.madi" \
     --embed-file "$here/languages@/playground/languages"
@@ -51,16 +53,24 @@ const check = async name => {
   fs.writeFileSync(`${out}/${name}.css`, m.FS.readFile('/made.css'));
   return JSON.stringify(m.FS.readFile('/made.madi', { encoding: 'utf8' }));
 };
-// What the opening looks like, so that the page can show it before Madi is there
+// The code of each example, and what the opening looks like, so that the page can show it before Madi is there
 const first = async looks => {
-  const printed = [], m = await madi({ print: l => printed.push(l), printErr: l => printed.push('stopped\t' + l) });
+  let printed = [];
+  const m = await madi({ print: l => printed.push(l), printErr: l => printed.push('stopped\t' + l) }), made = {};
   m.FS.writeFile('/playground/play_looks.madi', JSON.parse(looks));
-  m.FS.writeFile('/old.gibo', fs.readFileSync(`${root}/playground/examples/twice.gibo`));
-  m.FS.writeFile('/change', '');
   m._play_start();
-  m._play_run(0);
-  if (!printed.includes('done\tsame') || !printed.some(l => l.startsWith('broken'))) throw Error(printed.join('\n'));
-  fs.writeFileSync(`${out}/first.json`, JSON.stringify(printed));
+  for (const name of ['page', 'infra', 'billing', 'home', 'bee', 'twice']) {
+    printed = [];
+    m.FS.writeFile('/old.gibo', fs.readFileSync(`${root}/playground/examples/${name}.gibo`));
+    m.FS.writeFile('/change', '');
+    m.FS.writeFile('/what', '');
+    m._play_run(0);
+    if (!printed.includes('done\tsame')) throw Error(printed.join('\n'));
+    made[name] = { code: m.FS.readFile('/code.madi', { encoding: 'utf8' }) };
+  }
+  if (!printed.some(l => l.startsWith('broken'))) throw Error(printed.join('\n'));
+  made.twice.first = printed;
+  fs.writeFileSync(`${out}/made.json`, JSON.stringify(made));
 };
 Promise.all([check('looks'), check('play_looks')]).then(async ([looks, play]) => {
   await first(play);
@@ -74,14 +84,16 @@ import base64, json, sys
 from pathlib import Path
 
 here, out = Path(sys.argv[1]), Path(sys.argv[2])
+made = json.loads((out / "made.json").read_text())
 data = {
     name: {
+        **made[name],
         "words": (here / "languages" / f"{name}.madi").read_text(),
         "gibo": (here / "examples" / f"{name}.gibo").read_text(),
     }
     for name in ("page", "infra", "billing", "home", "bee")
 }
-data["twice"] = {"gibo": (here / "examples" / "twice.gibo").read_text(), "first": json.loads((out / "first.json").read_text())}
+data["twice"] = {"gibo": (here / "examples" / "twice.gibo").read_text(), **made["twice"]}
 warnings = (here / "warnings.js").read_text().strip()
 page = (here / "index.html").read_text().replace("@@WARNINGS@@", warnings)
 page = page.replace("@@LOOKS@@", (out / "play_looks.css").read_text().strip())
@@ -106,7 +118,7 @@ for name in ("expenses", "rates"):
     code = (here / "examples" / f"{name}.madi").read_text()
     (out / f"{name}.html").write_text(page.replace("@@CODE@@", code.replace("&", "&amp;").replace("<", "&lt;")))
 
-(out / "first.json").unlink()
+(out / "made.json").unlink()
 (out / "looks.css").unlink()
 (out / "play_looks.css").unlink()
 (out / "web.js").write_text((here / "web.js").read_text())

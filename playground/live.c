@@ -49,9 +49,9 @@ EMSCRIPTEN_KEEPALIVE void play_run(int is_edited) {
     madi_vm_eval_str(vm,
                      is_edited
                          ? "Play.run(['/playground/languages', '/old.gibo', '/change', '/new.gibo', '/code.madi', "
-                           "'/what', 'edited', '/want'])"
+                           "'/what', 'edited', '/want', '/example'])"
                          : "Play.run(['/playground/languages', '/old.gibo', '/change', '/new.gibo', '/code.madi', "
-                           "'/what', '', '/want'])");
+                           "'/what', '', '/want', '/example'])");
 }
 
 // Cleans up while nobody waits. Otherwise it happens in the middle of a later run, and a tap in a game takes twice as

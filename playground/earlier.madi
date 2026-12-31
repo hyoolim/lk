@@ -1,0 +1,64 @@
+# Knows the code of the examples from earlier versions of the page, by what
+# it adds up to. Whoever has one of them saved and never changed the code
+# gets the new one, with everything they did.
+Earlier := { |
+    sums := Set.new([
+        3632227034
+        1978435532
+        2679545776
+        2055587475
+        221288287
+        3613387611
+        702011366
+        2911850031
+        1666576129
+        3925278343
+        1024151588
+        2789284277
+        920371606
+        743213182
+        3378843445
+    ])
+
+    # Exclusive or, which Madi has no sign for
+    xor := { a, b |
+        result := 0
+        bit := 1
+        while(a > 0 || b > 0) {
+            if(a % 2 != b % 2) { result += bit }
+            a = a // 2
+            b = b // 2
+            bit *= 2
+        }
+        result
+    }
+
+    # Times 33 and then an exclusive or for each character, in 32 bits. Only
+    # the end of the number changes, so most of it doesn't need the loop
+    sum_of := { code |
+        sum := 5381
+        code.trimRight.each { c |
+            number := c - 0ca + 97
+            most := number < 256 ? 256 ! 2097152
+            sum = sum * 33 % 4294967296
+            sum = sum - sum % most + xor(sum % most, number)
+        }
+        sum
+    }
+    example? := { code | sums.has?(sum_of(code)) }
+
+    # The configuration was only a list once. Whoever never did anything with
+    # it gets the new one, which has a day
+    list? := { code, steps |
+        done := steps.reject { s | ['start', 'end'].has?(s.kind) }
+        done.size == 1 && done.at(0).name == 'web.disk = 500' && sum_of(code) == 3527990502
+    }
+
+    # The code in a recording as it's written there. Replay.parse makes it
+    # work with this version of Madi
+    code_of := { text |
+        lines := (text.after("\ncode\n") ||| '') % Newline
+        lines.keep { l | l.startsWith('    ') } .map { l | l.offset(4) ++ Newline } .join
+    }
+    SCOPE
+}()

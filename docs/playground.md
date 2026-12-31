@@ -66,6 +66,8 @@ In the bee game, the rules are the variables at the top: gravity, lift, speed an
 
 The JavaScript in the page only handles the screen and input. Everything you do becomes a line of text, and Madi decides what it means.
 
+What it says around a program comes from Madi too: a card for each step, the marks and times on the timeline, the words below it, and the choices for what's different. That's in `playground/around.madi`, and changes there need no JavaScript. The page itself handles what has to follow every frame or key: the loop, the pointer that presses buttons, dragging numbers, and the colors in the editor.
+
 For the playground, every change runs the program again from the start. `playground/play.madi` reads the recording, applies the change and prints what to show. The page starts Madi once and calls `Play.run` for each change. After each answer it cleans up the memory, so that the next change rarely has to wait for that. `playground/main.madi` does the same from the command line, and the tests use that. The changes are:
 
 | Change | Meaning |
@@ -80,7 +82,9 @@ For the playground, every change runs the program again from the start. `playgro
 | `clear` | Removes everything you did |
 | `seed n` | Other random numbers |
 | `now time` | Moves the whole recording so that its last step is at this time |
-| `renew` | For an example that nobody edited, takes the newer code of the page |
+| `renew` | For something saved a while ago. An example that nobody edited gets the newer code of the page |
+
+`playground/earlier.madi` knows the code of earlier examples by a number for each. When you change the code of an example, add the number of the code before, or people who have it saved keep the old one. `Earlier.sum_of(code)` gives it.
 
 ### The loop
 
@@ -145,7 +149,7 @@ There, `data-click` is the `click` below, and `data_line` says which line of the
 | `from`, `until` | Only there between those two places |
 | `ghost` | When something is different, also show it the way it was |
 
-The page only accepts a short list of tags and attributes, since a recording may be from someone else. A new kind of element has to be added there too.
+The page only accepts a short list of tags and attributes, since a recording may be from someone else. A new kind of element has to be added there too. What `around.madi` draws comes as a `part`. It can use the classes of the page, and also `step`, which goes to that step, `change`, which does one of the changes above, and `page`, for a small picture of a step.
 
 `Drawing.last?` says if this is the last step, so a language can skip drawings that nobody will see.
 

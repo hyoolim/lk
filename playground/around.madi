@@ -1,0 +1,251 @@
+# What the page shows around the program: a card for each step, the marks on
+# the timeline, what it says about the moment on the screen, and what's
+# different from the recording. The page puts them on the screen like a
+# drawing. play.madi says what it prints.
+#
+#   steps     a kind, time, name and how for each one, as in the did lines
+#   was now   the two runs. Without a difference they're the same
+#   from      the step from which other code counts
+#   other?    whether there's other code
+#   moves?    whether the pictures move, as in a game or a day
+#   end       same, differs, changed, or later if that isn't known yet
+#
+# The page asks for a few pictures at a time, and most of this stays the same
+# in between. So it's only made again if something else happened.
+drawing := use('draw')
+Draw := drawing@Draw
+Drawing := drawing.Drawing
+make_around := { steps, was, now, from, other?, moves? |
+    draw := Draw(Nil)
+    did := steps.reject { d | d.kind == 'end' }
+    last := did.size - 1
+    stopped? := !now.problem.nil?
+    changed? := !now.same_object?(was)
+    out := did.keep { d | d.how == 'out' }
+
+    # A name without the # of a line that does nothing
+    title := { d | d.name.startsWith('# ') ? { d.name.offset(2) } ! { d.name } }
+
+    # The rules that each step broke. Timers after the last step count for
+    # that one. If the pictures move, a timer breaks a rule at a moment of
+    # its own, which is after the last step before it, and both runs are on
+    # the timeline
+    breaks := now.broken()
+    if(moves? && changed?) { breaks = was.broken() ++ breaks }
+    broken := did.map { d | [] }
+    breaks.each { b |
+        i := b.step.min(last)
+        if(moves?) {
+            i = last
+            while(i > 0 && did.at(i).time > b.time + 0.001) { i -= 1 }
+        }
+        if(!broken.at(i).has?(b.rule)) { broken.at(i).push!(b.rule) }
+    }
+
+    # When the timeline shows each step, in seconds. If the pictures move,
+    # that's when it was. On a page nothing happens between two steps, so a
+    # long wait is shortened, and there's always time to see where the
+    # pointer goes
+    longest := did.size > 16 ? 1.1 ! 1.7
+    times := []
+    did.each { i, d |
+        time := moves? ? { d.time - did.at(0).time } ! {
+            i == 0 ? 0 ! { times.at(-1) + (d.time - did.at(i - 1).time).clamp(0.95, longest) }
+        }
+        times.push!((time * 1000).round / 1000)
+    }
+
+    ago := { seconds |
+        amount := seconds < 60 ? { [(seconds * 10).round / 10, ' s'] } ! {
+            seconds < 3600 ? { [(seconds / 60).round, ' min'] } ! { [(seconds / 3600).round, ' h'] }
+        }
+        n := amount.at(0)
+        "{n == n.floor ? { n.floor } ! n}{amount.at(1)} after the start"
+    }
+
+    # What's below the name of a step, and its class. The last one is instead
+    # Different now for a step that looks different
+    note := { i, d |
+        if(stopped? && i == now.good) {
+            ['Stopped here', 'ask bad']
+        } else if(d.how == 'out') {
+            ['Left out', 'ask']
+        } else if(d.how == 'missed') {
+            ['Nothing listens to it', 'ask']
+        } else if(broken.at(i).size > 0) {
+            [broken.at(i).join(', '), 'ask bad']
+        } else {
+            [i == 0 ? '' ! { ago(d.time - did.at(0).time) }, 'ask', 'or different']
+        }
+    }
+    take := { | text := Drawing.lines.join; Drawing.lines = []; text }
+    cut := { | draw.leaf(0, 'span', 'cut', 'New code') }
+    card := { i, d |
+        look := 'fr'
+        if(d.how == 'out') { look ++= ' out' }
+        if(broken.at(i).size > 0) { look ++= ' broke' }
+        if(stopped? && i > now.good) { look ++= ' off' }
+        draw.open(0, 'div', look)
+        draw.open(0, 'button', 'go', 'type', 'button', 'step', i)
+        draw.leaf(0, 'span', 'cap', i == 0 ? 'Start' ! { title(d) })
+        below := note(i, d)
+        start := take()
+        draw.leaf(0, 'span', below.at(1), below.at(0))
+        usual := take()
+
+        # The page puts a small picture of that step in here
+        if(!moves? && i < now.good) {
+            draw.open(0, 'span', 'mini')
+            draw.open(0, 'div', '', 'page', i, 'inert', '')
+            draw.close()
+            draw.close()
+        }
+        draw.close()
+        if(i > 0 && !['code', 'reply'].has?(d.kind)) {
+            put_back? := d.how == 'out'
+            draw.leaf(
+                0
+                'button'
+                'x'
+                put_back? ? '↺' ! '×'
+                'type'
+                'button'
+                'change'
+                "without {i}"
+                'aria-label'
+                (put_back? ? 'Put back ' ! 'Leave out ') ++ d.name
+            )
+        }
+        draw.close()
+        [start, usual, below.size > 2, take()]
+    }
+
+    # The text of each card, in parts, since the second one can still change
+    Drawing.lines = []
+    cards := []
+    did.each { i, d |
+        if(i > 0 && from == i) { cut() }
+        cards.push!(card(i, d))
+    }
+    if(from > last) { cut() }
+    end_of_log := take()
+    draw.leaf(0, 'span', 'ask new', 'Different now')
+    different := take()
+
+    # The page knows how long the timeline is
+    tick := { look, time | draw.leaf(0, 'i', look, '', 'style', "left:calc(8px + (100% - 16px)*min(1,{time}/var(--all)))") }
+    ticks := { |
+        did.each { i, d |
+            tick(
+                !moves? && broken.at(i).size > 0 ? 'broke' ! { d.how == 'out' ? 'gone' ! { i > 0 && from == i ? 'cut-at' ! '' } }
+                times.at(i)
+            )
+        }
+        if(moves?) { breaks.each { b | tick('broke', b.time - did.at(0).time) } }
+    }
+
+    # What it says while that step is on the screen
+    captions := { |
+        did.each { i, d |
+            draw.open(0, 'span', '')
+            draw.text(i == 0 ? 'Start' ! { "{i} of {last}: {title(d)}{d.how == 'out' ? ', left out' ! ''}" })
+            if(broken.at(i).size > 0) { draw.leaf(0, 'b', 'bad', ' · ' ++ broken.at(i).join(', ')) }
+            draw.close()
+        }
+    }
+
+    # Since when the new code counts, and which steps are left out. The page
+    # only shows the choices for the start, for the one that's picked, and for
+    # the step on the screen
+    button := { change, words, attributes... |
+        draw.leaf(0, 'button', 'ui', words, 'type', 'button', 'change', change, *attributes)
+    }
+    dials := { |
+        if(!other? && out.size == 0) {
+            draw.leaf(0, 'p', '', 'Change the code, or press × at a step to leave it out. Then you see both versions.')
+        } else {
+            if(other?) {
+                draw.open(0, 'div', 'bar')
+                draw.leaf(0, 'b', '', 'New code counts')
+                draw.open(0, 'div', 'bar', 'role', 'group', 'aria-label', 'New code counts')
+                0.to(last + 1).each { n |
+                    words := n == 0 ? 'From the start' ! { n > last ? 'From now on' ! "From step {n} on" }
+                    button("from {n}", words, 'at', n, 'aria-pressed', n == from ? 'true' ! 'false')
+                }
+                draw.close()
+                draw.close()
+            }
+            if(out.size > 0) {
+                draw.open(0, 'p', '')
+                draw.leaf(0, 'b', '', 'Left out:')
+                draw.text(' ' ++ out.map { d | d.name } .join(', '))
+                draw.close()
+            }
+            draw.open(0, 'div', 'bar decide')
+            if(stopped?) { button('accept', 'Keep the new run', 'disabled', '') } else { button('accept', 'Keep the new run') }
+            button('back', 'Undo changes')
+            draw.close()
+        }
+    }
+
+    part := { name, describe | describe(); "part\t" ++ name ++ Newline ++ take() }
+    others := part('ticks', @ticks) ++ part('captions', @captions) ++ part('dials', @dials)
+    times_line := "times\t{moves? ? 'moving' ! 'still'}\t{times.join(' ')}"
+    done := did.count { d | ['click', 'do', 'run'].has?(d.kind) }
+    SCOPE
+}
+
+# What it says below the code. The page puts how long it took in between
+Endings := Map.new([
+    ['same', ', and everything came out as recorded']
+    ['differs', '. Some words on the page are different from when you recorded it']
+])
+said := { count, now, changed?, end |
+    [
+        "Replayed {count} {count == 1 ? 'step' ! 'steps'}{changed? ? ' in both versions' ! ''}"
+        Endings.at(end, '') ++ now.pending().map { rule | '. Not yet: ' ++ rule } .join
+    ]
+}
+
+# Whether both runs were drawn there, and look different
+different? := { was, now, i |
+    after := now.page(i)
+    before := after.nil? ? Nil ! { was.page(i.min(was.good - 1)) }
+    !before.nil? && after != before
+}
+last_key := Nil
+last_made := Nil
+Around := {
+    steps
+    was
+    now
+    from
+    other?
+    moves?
+    end
+    ---
+    changed? := !now.same_object?(was)
+    told := { run | run.broken().map { b | "{b.step} {b.rule} {b.time}" } }
+    key := [
+        steps.map { s | "{s.kind} {s.time} {s.name} {s.how}" }
+        [from, other?, moves?, changed?, now.good, now.problem.nil?]
+        told(was)
+        told(now)
+    ]
+    if(last_key != key) {
+        last_made = make_around(steps, was, now, from, other?, moves?)
+        last_key = key
+    }
+    made := last_made
+    writeLine(made.times_line)
+    out := ["part\tlog\n"]
+    made.cards.each { i, c |
+        out.push!(c.at(0))
+        out.push!(changed? && c.at(2) && different?(was, now, i) ? made.different ! c.at(1))
+        out.push!(c.at(3))
+    }
+    out.push!(made.end_of_log)
+    write(out.join, made.others)
+    if(now.problem.nil?) { writeLine("said\t", said(made.done, now, changed?, end).join("\t")) }
+    Nil
+}

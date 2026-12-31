@@ -8,10 +8,10 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cd "$dir" || exit 1
 
-# Usage: replay change last-line [edited]
+# Usage: replay change last-line [edited]. It asks for everything, since there's no file with that name
 replay() {
     printf '%s\n' "$1" >change
-    "$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what $3 >out 2>&1
+    "$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what "$3" everything "$playground/examples/$name.gibo" >out 2>&1
     grep -q "^$2" out || {
         echo "FAILED: $name: '$1' has no \"$2\""
         cat out
@@ -31,10 +31,29 @@ looks() {
 
 # Usage: in_stylesheet stylesheet what least. Every class of an element has a rule
 in_stylesheet() {
-    for class in $(awk -F '\t' '$1 == "open" && $4 != "" { print $4 }' out | sort -u); do
+    for class in $(awk -F '\t' '$1 == "part" { exit } $1 == "open" && $4 != "" { print $4 }' out | sort -u); do
         grep -q "\.$class\([^0-9A-Za-z_-]\|\$\)" "$1.css" || { echo "FAILED: $2 has no style for $class"; exit 1; }
     done
-    awk -F '\t' '$1 == "open" && $4 != "" { n++ } END { exit n < 3 }' out || { echo "FAILED: $2 has no classes"; exit 1; }
+    awk -F '\t' '$1 == "part" { exit } $1 == "open" && $4 != "" { n++ } END { exit n < 3 }' out || { echo "FAILED: $2 has no classes"; exit 1; }
+
+    # What's around the program has classes of the page itself
+    for class in $(awk -F '\t' '$1 == "part" { is_part = 1 } is_part && $1 == "open" { print $4 }' out | sort -u); do
+        grep -q "\.$class\([^0-9A-Za-z_-]\|\$\)" "$playground/index.html" || { echo "FAILED: index.html has no style for $class"; exit 1; }
+    done
+}
+
+# Usage: part name lines. The texts of something around the program, after their class and what pressing them changes
+part() {
+    [ "$(awk -F '\t' -v name="$1" '
+        $1 == "part" { is_it = $2 == name; next }
+        !/^(open|text|close)/ { is_it = 0 }
+        is_it && $1 == "open" { look = $4; for (i = 5; i < NF; i += 2) if ($i == "change") look = look " " $(i + 1); if ($0 ~ /pressed\ttrue/) look = look " on" }
+        is_it && $1 == "text" && $2 != "" { print (look == "" ? "" : look ": ") $2; look = "" }' out)" = "$2" ] || {
+        echo "FAILED: $name has another $1 than:"
+        echo "$2"
+        cat out
+        exit 1
+    }
 }
 # Asking for a few pages at a time gives the same ones as asking for all of them. Usage: in_pieces recording code edited steps
 in_pieces() {
@@ -138,24 +157,91 @@ replay '' "stopped	page.madi stopped at do 1 of 7: .*Unknown word itm" edited
 [ "$(grep -c '^do' old.gibo)" = 7 ] || { echo 'FAILED: lost a step'; exit 1; }
 replay 'back' 'done	same' edited
 
-# A session from before there were actions, with newer code
-cat >old.gibo <<'END'
+# What's around the program: the steps, the timeline, and what's different
+cp "$playground/examples/page.gibo" old.gibo
+rm -f what
+replay 'keep 3' 'times	still	0.0 1.4 3.1$'
+grep -q '^said	Replayed 2 steps	, and everything came out as recorded$' out || { echo 'FAILED: it says something else'; exit 1; }
+part dials 'Change the code, or press × at a step to leave it out. Then you see both versions.'
+sed "/'beans'/s/stock = 2/stock = 0/" code.madi >edited && mv edited code.madi
+replay 'from 2
+without 1' 'said	Replayed 2 steps in both versions	$' edited
+part log 'cap: Start
+cap: Buy latte
+ask: Left out
+x without 1: ↺
+cut: New code
+cap: Buy beans
+ask bad: Oversold
+x without 2: ×'
+part captions 'Start
+1 of 2: Buy latte, left out
+2 of 2: Buy beans
+bad:  · Oversold'
+part dials 'New code counts
+ui from 0: From the start
+ui from 1: From step 1 on
+ui from 2 on: From step 2 on
+ui from 3: From now on
+Left out:
+ Buy latte
+ui accept: Keep the new run
+ui back: Undo changes'
+
+# The page of a time before there were actions, which nobody changed
+old_page() {
+    cat <<'END'
 gibo 1
-program page.madi
+program page.lk
 seed 10
 code
+    latte := 5
+    beans := 18
+    freeShipping := 30
+    
     cart := []
-    page { button('Add latte') { cart.push!('latte') }; p(cart.join(', ')) }
+    off := 0
+    total := { cart.reduce(0) { sum, price | sum + price } - off }
+    
+    card := style { hue = 28; padding = 22; radius = 16 }
+    
+    page {
+      box(card) {
+        h1('Corner coffee')
+        row {
+          button('Add latte') { cart.push!(latte) }
+          button('Add beans') { cart.push!(beans) }
+          button('Try my luck') { off = random(6) }
+        }
+        p(cart.size, ' in the cart, $', off, ' off')
+        h1('$', total)
+        total >= freeShipping ?
+          { p('Shipping is free') } !
+          { p('$', freeShipping - total, ' more for free shipping') }
+      }
+    }
 start 0
-click 1 Add latte
+click 1.4 Add latte
 click 2 Add latte
 END
-sed -n 's/^    //p' "$playground/examples/page.gibo" >code.madi
-replay 'renew' 'done	same' edited
-[ "$(grep -c '^do . Buy {"what":"latte"}' old.gibo)" = 2 ] || { echo 'FAILED: the clicks are not actions'; cat old.gibo; exit 1; }
+}
+for edited in '' edited; do
+    old_page >old.gibo
+    rm -f what
+    old_page | sed -n 's/^    //p' >code.madi
+    replay 'renew' 'done	same' $edited
+    [ "$(grep -c '^do .* Buy {"what":"latte"}' old.gibo)" = 2 ] || { echo 'FAILED: the clicks are not actions'; cat old.gibo; exit 1; }
+    sed -n 's/^    //p' "$playground/examples/page.gibo" | cmp -s - code.madi || { echo 'FAILED: it has no newer code'; exit 1; }
+done
+
+# Whoever changed something in it keeps that
+old_page | sed 's/latte := 5/latte := 6/' >old.gibo
+replay 'renew' 'did	click	2	Add latte'
+grep -q '^    latte := 6' old.gibo || { echo 'FAILED: lost a change in old code'; exit 1; }
 
 # Newer code with an older recording is new already, and other code of that time runs both sides of &&
 sed 's/^gibo 11/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed -n 's/^    //p' old.gibo >code.madi
 replay 'renew' 'done	same' edited
 grep -q ' && ' old.gibo && ! grep -q '&&\*' old.gibo code.madi || { echo 'FAILED: newer code was changed like old code'; exit 1; }
 sed 's/^gibo 11/gibo 4/' "$playground/examples/page.gibo" >old.gibo
@@ -196,6 +282,11 @@ code
 start 0
 run 4 web.disk = 500
 END
+cp list.gibo old.gibo
+rm -f what
+replay 'renew' 'did	click	.*	Go viral'
+sed '/^[>|]/d' "$playground/examples/infra.gibo" >day
+sed '/^[>|]/d' old.gibo | diff day - || { echo 'FAILED: the list is not the day'; exit 1; }
 cp list.gibo old.gibo
 replay '' 'text	changed while running'
 replay 'run 5 db.disk = 5' "stopped	.*disk of server must be an Integer from 10 to 4000"
@@ -340,7 +431,7 @@ replay '' 'text	Bonk!'
 replay '' 'text	4'
 sed 's/^gravity := 1.0/gravity := 0.8/' code.madi >edited && mv edited code.madi
 replay '' 'text	Bonk!' edited
-sed -n '/^run	now/,$p' out | grep -q '^text	4' && { echo 'FAILED: the flight is still the same'; exit 1; }
+sed -n '/^run	now/,$p' out | sed '/^part/,$d' | grep -q '^text	4' && { echo 'FAILED: the flight is still the same'; exit 1; }
 replay 'from 7' 'text	Bonk!' edited
 replay 'clear all' 'done	same' edited
 [ "$(grep -c '^click' old.gibo)" = 0 ] || { echo 'FAILED: the new game has clicks'; exit 1; }

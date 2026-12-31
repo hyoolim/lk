@@ -71,14 +71,14 @@ a{color:var(--blue)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.flip::after{animation:none!important}}
 .fr.off{opacity:.45}.fr.out .cap{text-decoration:line-through;color:var(--soft)}.fr.out .mini{opacity:.4}.fr .new{color:var(--blue);font-weight:600}
 .cut{flex:none;align-self:stretch;display:grid;place-items:center;width:32px;border-radius:6px;background:var(--blue);color:var(--on);font:600 13px/1 Inter,sans-serif;writing-mode:vertical-rl}
-#dials{margin:0 0 12px;padding:8px 14px;background:var(--field);border-radius:8px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;min-height:62px}#dials p{margin:0}#dials b{font-weight:600}#dials [hidden],#notes[hidden]{display:none}#decide{margin-left:auto}
+#dials{margin:0 0 12px;padding:8px 14px;background:var(--field);border-radius:8px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;min-height:62px}#dials p{margin:0}#dials b{font-weight:600}#notes[hidden]{display:none}#dials .decide{margin-left:auto}
 #notes{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:4px;overflow-wrap:anywhere}
 .ui:disabled{opacity:.5;cursor:default}
 #printed{margin:12px 0 0;font:14px/22px "IBM Plex Mono",monospace;white-space:pre-wrap;color:var(--soft)}
 #recording{padding:14px 16px;display:grid;gap:10px;height:600px;grid-template-rows:auto auto minmax(0,1fr)}#recording[hidden]{display:none}
 #recording p{margin:0;font-size:14px;color:var(--soft)}#gibo{width:100%;resize:none;border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--bg);font:14px/20px "IBM Plex Mono",ui-monospace,monospace;white-space:pre;overflow:auto}
 #file{position:absolute;opacity:0;width:1px;height:1px}#file:focus-visible+label{outline:2px solid var(--blue);outline-offset:2px}label.ui{display:inline-flex;align-items:center}
-@media(max-width:860px){#decide{margin-left:0}#recording{height:460px}}
+@media(max-width:860px){#dials .decide{margin-left:0}#recording{height:460px}}
 #warnings{margin:0;padding:4px 8px;list-style:none;border-top:1px solid var(--line);max-height:170px;overflow:auto}#warnings[hidden]{display:none}
 #warnings button{width:100%;min-height:44px;padding:8px;border:0;border-radius:6px;background:none;text-align:left;font-size:14px;line-height:1.4;overflow-wrap:anywhere;cursor:pointer}#warnings button:hover{background:var(--bg)}#warnings b{font-weight:600;color:light-dark(#7a4a00,#f2c063)}
 .ln.warn{text-decoration:underline wavy light-dark(#b87400,#f2c063);text-decoration-skip-ink:none;text-underline-offset:3px}
@@ -128,12 +128,7 @@ a{color:var(--blue)}
 <ul id="warnings" aria-label="Warnings" aria-live="polite" hidden></ul>
 </section>
 <section aria-label="Result">
-<div id="dials">
-<p id="calm">Change the code, or press × at a step to leave it out. Then you see both versions.</p>
-<div class="bar" id="code-dial" hidden><b id="counts">New code counts</b><div class="bar" id="when" role="group" aria-labelledby="counts"></div></div>
-<p id="step-dial" hidden><b>Left out:</b> <span id="gone"></span></p>
-<div class="bar" id="decide" hidden><button class="ui" id="accept" type="button">Keep the new run</button><button class="ui" id="back" type="button">Undo changes</button></div>
-</div>
+<div id="dials"></div>
 <div id="stages">
 <div id="was-side" hidden><h2>What happened</h2><div id="was" class="stage" inert></div><div class="pointer" id="was-pointer" hidden aria-hidden="true"><i></i><svg viewBox="0 0 24 24" width="28" height="28"><path d="M5 2.5v17l4.6-4.1 2.9 6.4 3-1.4-2.9-6.2h6.2z"/></svg></div></div>
 <div id="now-side"><h2 id="now-title">Result</h2><div id="stage" class="stage"></div><div class="pointer" id="stage-pointer" hidden aria-hidden="true"><i></i><svg viewBox="0 0 24 24" width="28" height="28"><path d="M5 2.5v17l4.6-4.1 2.9 6.4 3-1.4-2.9-6.2h6.2z"/></svg></div></div>
@@ -185,22 +180,11 @@ const now=()=>(Date.now()/1000).toFixed(3),say=(text,bad)=>{$('msg').textContent
 // What's saved keeps its old key, so nobody loses anything. For each example: its recording, the code if it was edited, and changes that Madi hasn't made yet
 const fresh=k=>({gibo:EXAMPLES[k].gibo,code:null,change:'now '+now()+'\n',what:''}),state={};
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
-// Examples from earlier versions of this page, by what their code adds up to. If you never changed
-// the code you get the new one, with everything you did
-const EARLIER=[3632227034,1978435532,2679545776,2055587475,221288287,3613387611,702011366,2911850031,1666576129,3925278343,1024151588,2789284277,920371606,743213182,3378843445];
-const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
-const codeOf=gibo=>(gibo.split('\ncode\n')[1]||'').split('\n').filter(l=>l.startsWith('    ')).map(l=>l.slice(4)).join('\n')+'\n';
-// The code at the end, which can be from a step
-const lastCode=gibo=>{const at=gibo.split(/^code [\d.]+\n/m);return at.length<2?codeOf(gibo):codeOf('\ncode\n'+at.at(-1).split(/^\S/m)[0])};
-// The configuration was only a list once. If you never did anything with it you get the new day
-const is_old_list=(k,s)=>k==='infra'&&hash(s.code??codeOf(s.gibo))===3527990502&&/^run \S+ web\.disk = 500$/m.test(s.gibo)&&(s.gibo.match(/^(run|click|do|code) /gm)||[]).length===1;
-// Some only differ in how old recordings read them, so the same code in a new one stays
-const is_new=(k,s)=>s.gibo.startsWith('gibo 11\n')&&(s.code??codeOf(s.gibo)).trimEnd()===codeOf(EXAMPLES[k].gibo).trimEnd();
-const renew_code=(k,s)=>is_old_list(k,s)?fresh(k):!is_new(k,s)&&EARLIER.includes(hash(s.code??codeOf(s.gibo)))?{...s,code:codeOf(EXAMPLES[k].gibo),change:'renew\n'+s.change}:s;
-// The opening isn't saved, so it always starts with what went wrong. Its times are moved here, and
-// what it looks like is made when the page is built, so it's there before Madi is
-const STORY='twice',HASH='#paid-twice',story=()=>{const by=Date.now()/1000-60,gibo=EXAMPLES[STORY].gibo.replace(/^(start|do) ([\d.]+)/gm,(_,w,t)=>w+' '+(by+ +t).toFixed(3));return{gibo,code:codeOf(gibo),change:'',what:''}};
-for(const k in ABOUT)state[k]=typeof saved[k]?.gibo==='string'?renew_code(k,{change:'',what:'',...saved[k]}):fresh(k);
+// The opening isn't saved, so it always starts with what went wrong. What it looks like is made when
+// the page is built, so it's there before Madi is
+const STORY='twice',HASH='#paid-twice',story=()=>({...fresh(STORY),code:EXAMPLES[STORY].code});
+// What's saved can be from an earlier version of this page. Then Madi looks if there's newer code for it
+for(const k in ABOUT){const s=saved[k];state[k]=typeof s?.gibo==='string'?{what:'',...s,change:'renew\n'+(s.change||'').replace(/^(renew\n)+/,'')}:fresh(k)}
 let wait='Loading Madi. It runs in your browser, so this takes a moment the first time.',kind='page',tab='madi',shown=null,moment=0,playing=true,held=false,ended=0;
 
 // Madi stays there between runs and remembers what it drew. It's in a worker, so that a loop can't
@@ -217,12 +201,10 @@ let drag=null,worker,url,ready,busy=false;
 const start=()=>ready=new Promise((ok,no)=>{worker=new Worker(url);worker.onmessage=ok;worker.onerror=()=>no(Error('The worker failed'))});
 const ask=files=>new Promise(ok=>{const stop=setTimeout(()=>{worker.terminate();start();ok({out:['stopped\tStopped after 10 seconds. The program may never finish.'],files:{}})},10000);
  worker.onmessage=e=>{clearTimeout(stop);ok(e.data)};worker.postMessage(files)});
-const call=async(s,want)=>{await ready;return ask({'/old.gibo':s.gibo,'/change':s.change,'/what':s.what,'/want':want,...s.code==null?{}:{'/code.madi':s.code}})};
+const call=async(s,want)=>{await ready;return ask({'/old.gibo':s.gibo,'/change':s.change,'/what':s.what,'/want':want,...s.change.startsWith('renew')?{'/example':EXAMPLES[kind].gibo}:{},...s.code==null?{}:{'/code.madi':s.code}})};
 
 // Drawing is what takes long, so Madi first draws the moment on the screen, then what comes next, and
 // says what's different in words at the end. Until something is drawn, the drawing from before is there
-// The last drawing of a game or of a day has every moment in it
-const is_moving=p=>!!p?.children?.some(c=>c.values?.includes('frames')||is_moving(c));
 const wanted=s=>{if(!shown||shown.version!==s.version)return'pages '+(/^(infra|home|bee)$/.test(kind)?'-1 ':'')+(land?'-2 -1':[...drag?[]:[0],now_at(),now_at()+1].join(' '));
  const all=shown.now.length,from=now_at(),miss=[];for(let j=0;j<all&&!shown.is_game;j++){const i=(from+j)%all;if(i<shown.good&&(!shown.now[i]||shown.now[i].late)||shown.was&&i<shown.was_good&&(!shown.was[i]||shown.was[i].late))miss.push(i)}
  if(miss.length)return'pages '+miss.slice(0,drag?2:4).join(' ');if(shown.was&&!shown.has_notes&&!drag)return'notes'};
@@ -233,7 +215,7 @@ const run=async()=>{if(!url||busy)return;busy=true;
   try{const{out,files}=await call(s,want);
    // Without a new recording Madi didn't get to the end, so keep the change for the next run
    if(files['/new.gibo']&&state[k]===s){s.gibo=files['/new.gibo'];s.change=s.change.slice(change.length);s.what=files['/what'];if(s.code===code)s.code=files['/code.madi']}
-   if(k!==STORY)try{localStorage.setItem(KEY,JSON.stringify({...saved,...state,[STORY]:undefined},(k,v)=>/^(version|undo)$/.test(k)?undefined:v))}catch{}
+   if(k!==STORY)try{localStorage.setItem(KEY,JSON.stringify({...saved,...state,[STORY]:undefined},(k,v)=>/^(version|undo|first)$/.test(k)?undefined:v))}catch{}
    if(k===kind&&state[k]===s)show(out,performance.now()-began,version,want)}
   catch(e){say('Madi could not start here: '+(e.message||e),1);break}}
  busy=held=false;land=''};
@@ -243,56 +225,60 @@ const edit=code=>{if(code===text())return;state[kind].code=code;if(rests){rests=
  clearTimeout(typing);typing=setTimeout(()=>{changed();still()},700)};let typing=0;
 
 // Reads what Madi printed. Lines that draw are explained in draw.madi, and the others in play.madi
-const parse=out=>{const r={did:[],runs:{},printed:[],notes:[],broken:[],breaks:[],pending:[],end:'',error:null};let open=[],steps=[],which;
+const parse=out=>{const r={did:[],runs:{},parts:{},times:[],said:[],printed:[],notes:[],pending:[],end:'',error:null};let open=[],steps=[],which;
  for(const l of out){const[word,...p]=l.split('\t');
   if(word==='program')r.program=p[0].replace(/\.(madi|lk)$/,'');
-  else if(word==='did')r.did.push({kind:p[0],time:+p[1],name:p[2],how:p[3],text:p[4]});
+  else if(word==='did')r.did.push({kind:p[0],time:+p[1],how:p[3],text:p[4]});
   else if(word==='run')steps=r.runs[which=p[0]]=[];
   else if(word==='step'){open=[{children:[],different:!!p[0]}];steps.push(p[1]?null:open[0])}
+  else if(word==='part')open=[{children:r.parts[p[0]]=[]}];
   else if(word==='open'){const e={line:p[0],tag:p[1],look:p[2],values:p.slice(3),children:[]};open.at(-1)?.children.push(e);open.push(e)}
   else if(word==='text')open.at(-1)?.children.push(p[1]?{words:p[0],how:p[1]}:p[0]);
   else if(word==='close')open.pop();
   else if(word==='printed'){if(which==='now')r.printed.push(p.join('\t'))}
-  // The rules that broke, by step
-  else if(word==='broken'){if(which==='now')(r.broken[p[0]]??=[]).push(p[1]);r.breaks.push({rule:p[1],time:+p[2]})}
+  else if(word==='broken')r.is_broken||=which==='now';
+  // The timeline, in seconds since the start. A game has every moment of it
+  else if(word==='times'){r.is_game=p[0]==='moving';r.times=p[1].split(' ').map(Number)}
+  else if(word==='said')r.said=p;
   else if(word==='pending'){if(which==='now')r.pending.push(p[0])}
   else if(word==='note')r.notes.push(p[0]);
   else if(word==='done')r.end=p[0];
   else if(word==='stopped')r.error??=p.filter(x=>x).join('\n').replace(/^\S+:\d+: \w+: /,'Madi stopped: ')}
  if(!r.end&&!r.error)r.error='Madi stopped: it gave no reason';
  r.now=r.runs.now||[];r.was=r.runs.was;return r};
-const show=(out,ms,version,want)=>{const r=parse(out),old=shown,is_more=!!old&&old.version===version,n=r.did.filter(d=>/click|do|run/.test(d.kind)).length;
- r.version=version;r.good=r.now.length;r.was_good=r.was?.length;r.ms=is_more?old.ms:ms;r.marks=+(state[kind].what.match(/^from (\d+)/m)||[,0])[1];
+const show=(out,ms,version,want)=>{const r=parse(out),old=shown,is_more=!!old&&old.version===version;
+ r.version=version;r.good=r.now.length;r.was_good=r.was?.length;r.ms=is_more?old.ms:ms;
  if(want==='notes')r.has_notes=true;else if(is_more){r.has_notes=old.has_notes;r.notes=old.notes}
  paint(+/\(line (\d+)\)/.exec(r.error)?.[1]);
- if(r.error)say(r.error,1);else say(`Replayed ${n} ${n===1?'step':'steps'}${r.was?' in both versions':''} in ${Math.round(r.ms)} ms`+({same:', and everything came out as recorded',differs:'. Some words on the page are different from when you recorded it'}[r.end]||'')+r.pending.map(n=>`. Not yet: ${n}`).join(''));
+ if(r.error)say(r.error,1);else say(`${r.said[0]} in ${Math.round(r.ms)} ms${r.said[1]}`);
  // New code that can't start leaves the old run on the screen
- if(!r.good){$('stage').classList.add('stale');if(old){old.version=version;old.good=0;old.error=r.error;old.has_notes=true;old.was_good=0;dial(old)}land='';return}
- const steps=r.did.filter(d=>d.kind!=='end').length+(r.good>r.did.length?1:0),fill=(now,before)=>{for(let i=0;i<Math.max(steps,now.length);i++)if(!now[i]&&before?.[i])now[i]=is_more&&!before[i].late?before[i]:{...before[i],late:true,different:false}};
+ if(!r.good){$('stage').classList.add('stale');if(old){old.version=version;old.good=0;old.error=r.error;old.has_notes=true;old.was_good=0}put('dials',r.parts.dials||STUCK);dial();land='';return}
+ const steps=r.did.filter(d=>d.kind!=='end').length+(r.good>r.did.length?1:0),fill=(now,before)=>{for(let i=0;i<Math.max(steps,now.length);i++)if(!now[i]&&before?.[i])now[i]=is_more?before[i]:{...before[i],late:true,different:false}};
  const fresh=r.now.map(p=>!!p);
  fill(r.now,old?.now);if(r.was)fill(r.was,old?.was||old?.now);
- r.is_game=[...r.now,...r.was||[]].some(is_moving)||!!(r.error&&old?.is_game);shown=r;times=make_times(r);$('printed').hidden=!r.printed.length;$('printed').textContent=r.printed.join('\n');$('gibo').value=state[kind].gibo;
+ shown=r;times=r.times;$('printed').hidden=!r.printed.length;$('printed').textContent=r.printed.join('\n');$('gibo').value=state[kind].gibo;
  const is_newest=version===state[kind].version;if(land){const last=times.at(-1),was_on=playing||rests;picked=null;moment=land==='end'?last+.5:Math.max(0,last-.7);playing=land!=='end';rests=!playing&&was_on&&!calm;if(is_newest)land=''}
  if(is_newest)held=false;is_more?draw_more(fresh):draw();if(kind===STORY&&is_newest)look_at_story(r)};
 
-// What a step broke. The timers after the last one count for that one
-const broken_at=i=>[...new Set(shown.is_game?shown.breaks.filter(b=>step_at(b)===i).map(b=>b.rule):i<times.length-1?shown.broken[i]||[]:shown.broken.slice(i).flat().filter(x=>x))];
-// A timer breaks it at a moment of its own, and that's after the last step before it
-const step_at=b=>Math.max(0,shown.did.findLastIndex(d=>d.kind!=='end'&&d.time<=b.time+.001));
-
-// Puts a drawing on the screen. Only these can come from Madi, since a recording may be someone else's
-const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h[2-6]|p|span|button|article|aside|blockquote|br|caption|code|dd|del|details|dl|dt|em|figcaption|figure|footer|header|hr|ins|kbd|li|mark|ol|pre|section|small|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|ul)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/;
-const build=n=>{if(typeof n==='string')return n;if(n.words)return el('span',n.how==='new'?'just':'diff',n.words);const svg=SVG.test(n.tag),e=svg?document.createElementNS('http://www.w3.org/2000/svg',n.tag):el(TAG.test(n.tag)?n.tag:'div');
- const own=n.values.indexOf('style'),css=own>=0&&own%2===0?n.values[own+1]:'';if(css&&!/url|image|\\/i.test(css))e.style.cssText=css;if(/^p\d+$/.test(n.look))e.setAttribute('class',n.look);if(+n.line)e.dataset.line=n.line;
- for(let i=0;i<n.values.length;i+=2){const[k,v]=n.values.slice(i,i+2);if(VALUE.test(k))e.setAttribute(k,v);else if(/^(open|colspan|rowspan|title|lang|aria-[a-z]+)$/.test(k))e.setAttribute(k,v);else if(/^(click|frames|seconds|from|until|once|ghost)$/.test(k))e.dataset[k]=v}
- e.append(...n.children.map(c=>svg&&c.words?c.words:build(c)));return e};
+// Puts a drawing on the screen. Only these can come from Madi, since a recording may be someone else's.
+// What's around the program is from around.madi, and can have the page's own classes and a few more things
+const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h[2-6]|p|span|button|article|aside|blockquote|br|caption|code|dd|del|details|dl|dt|em|figcaption|figure|footer|header|hr|ins|kbd|li|mark|ol|pre|section|small|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|ul)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/,OWN=/^(type|role|disabled|inert)$/;
+const make=(n,is_own)=>{if(typeof n==='string')return n;if(n.words)return el('span',n.how==='new'?'just':'diff',n.words);const svg=SVG.test(n.tag),e=svg?document.createElementNS('http://www.w3.org/2000/svg',n.tag):el(TAG.test(n.tag)||is_own?n.tag:'div');
+ dress(e,n,is_own);e.append(...n.children.map(c=>svg&&c.words?c.words:make(c,is_own)));return e};
+const dress=(e,n,is_own)=>{ const at=n.values.indexOf('style'),css=at>=0&&at%2===0?n.values[at+1]:'';if(css&&!/url|image|\\/i.test(css))e.style.cssText=css;if(is_own||/^p\d+$/.test(n.look))e.setAttribute('class',n.look);if(+n.line)e.dataset.line=n.line;
+ for(let i=0;i<n.values.length;i+=2){const[k,v]=n.values.slice(i,i+2);if(VALUE.test(k))e.setAttribute(k,v);else if(/^(open|colspan|rowspan|title|lang|aria-[a-z]+)$/.test(k))e.setAttribute(k,v);else if(/^(click|frames|seconds|from|until|once|ghost)$/.test(k)||is_own&&/^(step|change|page|at)$/.test(k))e.dataset[k]=v;else if(is_own&&OWN.test(k))e.setAttribute(k,v)}};
+const build=n=>make(n,false),build_own=n=>make(n,true);
+// Puts a part of what's around the program on the screen. Only what's different changes, so a button that you're on stays
+const parts={},alike=(a,b)=>JSON.stringify(a)===JSON.stringify(b),names=n=>n.values.filter((v,i)=>i%2===0);
+const patch=(e,old,now)=>{now.forEach((n,i)=>{const o=old[i],c=e.childNodes[i];if(o===undefined)e.append(build_own(n));else if(alike(o,n))return;
+  else if(n.tag&&o.tag===n.tag&&alike(names(o),names(n))){dress(c,n,true);patch(c,o.children,n.children)}else c.replaceWith(build_own(n))});
+ while(e.childNodes.length>now.length)e.lastChild.remove()};
+const put=(id,now)=>{patch($(id),parts[id]||[],now);parts[id]=now};
+// If Madi crashed it can't say what's different, but you can still go back
+const STUCK=[{tag:'div',look:'bar decide',values:[],children:[{tag:'button',look:'ui',values:['type','button','change','back'],children:['Undo changes']}]}];
 const mover=()=>$('stage').querySelector('[data-frames]'),once=()=>mover()?.dataset.once;
 
-// The timeline, in seconds since the start. A game has every moment of it. On a page nothing happens
-// between two steps, so a long wait is shortened, and there's always time to see where the pointer goes
 let times=[0];const HOLD=1.8,GAME_HOLD=1.2;
-const make_times=r=>{const did=r.did.filter(d=>d.kind!=='end');let at=0;
- return did.map((d,i)=>r.is_game?d.time-did[0].time:i?at+=Math.min(did.length>16?1.1:1.7,Math.max(.95,d.time-did[i-1].time)):0)};
 const frame_count=()=>Math.max(0,...[...$('stages').querySelectorAll('[data-frames]')].map(e=>e.dataset.frames.split(' ').length));
 const length=()=>shown?.is_game&&mover()?(frame_count()-1)*mover().dataset.seconds:times.at(-1)+HOLD/2;
 // The step that was last at this moment. After the end it's the one that new code from now on makes
@@ -303,7 +289,7 @@ const place=()=>{if(!shown)return;const i=now_at(),m=mover();if(i!==on)shown.is_
  if(m){$('stages').querySelectorAll('[data-frames]').forEach(e=>{const all=e.points??=e.dataset.frames.split(' ').map(p=>p.split(',').map(Number)),f=moment/e.dataset.seconds,j=Math.min(Math.floor(f),all.length-1),a=all[j],b=all[Math.min(j+1,all.length-1)];
    e.setAttribute('transform',`translate(${a.map((v,k)=>v+(b[k]-v)*Math.min(1,f-j))})`)});
   const f=moment/m.dataset.seconds;$('stages').querySelectorAll('[data-from]').forEach(e=>{const is_last=+e.dataset.until>=frame_count()-1;e.style.display=f>=+e.dataset.from-.001&&(is_last||f<+e.dataset.until+1)?'':'none'})}
- $('time').max=length();$('time').value=moment;$('play').textContent=playing?'Pause':'Play';sides.forEach(point);if(here()!==aim)dial(shown)};
+ $('time').max=length();$('time').value=moment;$('play').textContent=playing?'Pause':'Play';sides.forEach(point);if(here()!==aim)dial()};
 
 // The pointer goes to the button of the next step and presses it. It only depends on the moment, so it
 // can go back too. A step that isn't pressed anywhere, such as a line of code, has no pointer
@@ -321,48 +307,39 @@ const point=side=>{const e=$(side.id+'-pointer'),box=$(side.id).parentElement,i=
  e.style.transform=`translate(${side.at[0]}px,${side.at[1]}px)`;e.classList.toggle('down',left<.14);
  const ring=e.firstElementChild;ring.style.opacity=is_after?1-since/.45:0;ring.style.transform=`translate(${is_after&&side.start?side.start[0]-side.at[0]:0}px,${is_after&&side.start?side.start[1]-side.at[1]:0}px) scale(${.4+since*3})`};
 
-let drawn=0;const cards=[];
+let drawn=0;
 const draw_step=i=>{on=i;drawn++;const p=page_of(shown.now,i);$('stage').replaceChildren(...(p?.children||[]).map(build));$('stage').classList.toggle('stale',!!shown.error&&i>=shown.good);
  $('was').replaceChildren(...(shown.was?page_of(shown.was,i===times.length-1?shown.was.length-1:i)?.children||[]:[]).map(build));
  // In a game, how it was is also behind the new one
  const real=$('stage').querySelector('[data-ghost]');real?.before(...[...$('was').querySelectorAll('[data-ghost]')].map(e=>{const g=e.cloneNode(true);g.classList.add('ghost');return g}));
  name_step(i)};
-const name_step=i=>{on=i;const d=shown.did[i];$('caption').textContent=i?`${i} of ${times.length-1}: ${d.name.replace(/^# /,'')}${d.how==='out'?', left out':''}`:'Start';const rules=broken_at(i);if(rules.length)$('caption').append(el('b','bad',' · '+rules.join(', ')));
- cards.forEach((c,j)=>c?.card.classList.toggle('on',j===i));const c=cards[i]?.card,log=$('log');
+const name_step=i=>{on=i;const caption=shown.parts.captions[i],all=[...$('log').querySelectorAll('.fr')],c=all[i],log=$('log');$('caption').replaceChildren(...caption?[build_own(caption)]:[]);
+ all.forEach((c,j)=>c.classList.toggle('on',j===i));
  if(c&&!log.matches(':hover')){const x=c.offsetLeft-log.offsetLeft;if(x<log.scrollLeft||x+c.offsetWidth>log.scrollLeft+log.clientWidth)log.scrollTo({left:x-60,behavior:calm?'auto':'smooth'})}};
+// The cards of the steps, the marks on the timeline, and what's different. Every card has a small picture of its step
+const around=()=>{for(const id of['log','ticks','dials'])put(id,shown.parts[id]);$('ticks').style.setProperty('--all',Math.max(length(),.001));
+ for(const v of $('log').querySelectorAll('[data-page]')){const p=shown.now[v.dataset.page];v.parentElement.hidden=!p?.children.length;if(v.page!==p){v.page=p;v.replaceChildren(...(p?.children||[]).map(build))}}
+ name_step(on);dial()};
 const draw=()=>{$('was-side').hidden=!shown.was;$('stages').classList.toggle('two',!!shown.was);$('now-title').textContent=shown.was?'With your changes':'Result';
  if(wide!==$('stage').offsetWidth){wide=$('stage').offsetWidth;tall=0}make_room([...shown.now,...shown.was||[]]);
- moment=Math.min(moment,Math.max(length(),shown.is_game?1e9:0));draw_step(now_at());moment=Math.min(moment,length());$('fresh').hidden=!once();cards.length=0;
- $('log').replaceChildren(...shown.did.flatMap((d,i)=>{if(d.kind==='end')return[];const f=make_card(d,i);return shown.marks===i&&i?[cut(),f]:[f]}));if(shown.marks>=count(shown)+1)$('log').append(cut());
- const all=length();$('ticks').replaceChildren(...times.map((t,i)=>{const e=el('i',broken_at(i).length&&!shown.is_game?'broke':shown.did[i].how==='out'?'gone':shown.marks===i&&i?'cut-at':'');e.style.left=`calc(8px + (100% - 16px)*${Math.min(1,t/all)})`;return e}),...shown.is_game?shown.breaks.map(b=>{const e=el('i','broke');e.style.left=`calc(8px + (100% - 16px)*${Math.min(1,(b.time-shown.did[0].time)/all)})`;return e}):[]);
- cards.forEach((c,j)=>c?.card.classList.toggle('on',j===on));place();dial(shown)};
+ moment=Math.min(moment,Math.max(length(),shown.is_game?1e9:0));draw_step(now_at());moment=Math.min(moment,length());$('fresh').hidden=!once();around();place()};
 // Pages of different heights would push everything below up and down, so there's room for the tallest
 let tall=0,wide=0;const make_room=pages=>{if(shown.is_game)return;const e=el('div','stage');e.style.cssText=`position:absolute;visibility:hidden;min-height:0;width:${$('stage').offsetWidth}px`;$('stage').after(e);
  for(const p of pages)if(p){e.replaceChildren(...p.children.map(build));tall=Math.max(tall,e.offsetHeight)}e.remove();$('stage').style.minHeight=$('was').style.minHeight=tall+'px'};
 addEventListener('resize',()=>{if(shown&&wide!==$('stage').offsetWidth){wide=$('stage').offsetWidth;tall=0;make_room([...shown.now,...shown.was||[]])}});
-const make_card=(d,i)=>{const out=d.how==='out',f=el('div','fr'+(i===on?' on':'')+(out?' out':'')),b=el('button','go'),m=el('span','mini'),view=el('div'),note=el('span','ask');view.inert=true;m.append(view);
- b.type='button';b.append(el('span','cap',i?d.name.replace(/^# /,''):'Start'),note,m);b.onclick=()=>{picked=i;playing=rests=false;moment=Math.min(times[i]+(mover()?0:.46),length());place();dial(shown);found()};f.append(b);
- if(i&&!/code|reply/.test(d.kind)){const x=el('button','x',out?'↺':'×');x.type='button';x.setAttribute('aria-label',(out?'Put back ':'Leave out ')+d.name);x.onclick=()=>turn('without '+i);f.append(x)}
- cards[i]={card:f,note,view,mini:m};fill_card(i);return f};
-const fill_card=i=>{const c=cards[i],d=shown.did[i],s=d.time-shown.did[0].time,p=shown.now[i],bad=i===shown.good&&shown.error,rules=broken_at(i).join(', '),off=i>shown.good||bad,when=!i?'':(s<60?+s.toFixed(1)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h')+' after the start';
- const note=bad?'Stopped here':d.how==='out'?'Left out':d.how==='missed'?'Nothing listens to it':rules?rules:p?.different&&!p.late?'Different now':'';
- c.note.textContent=note||when;c.card.classList.toggle('broke',!!rules);c.note.className='ask'+(bad||rules&&note===rules?' bad':note==='Different now'?' new':'');c.card.classList.toggle('off',!!(shown.error&&i>shown.good));c.mini.hidden=mover()?true:off||!p?.children.length;c.view.replaceChildren(...(c.mini.hidden?[]:p.children.map(build)))};
-const draw_more=fresh=>{make_room([...shown.now.filter((p,i)=>fresh[i]),...shown.was||[]]);fresh.forEach((is_new,i)=>{if(is_new&&cards[i])fill_card(i)});if(shown.error)cards.forEach((c,i)=>c&&fill_card(i));if(fresh[on]||on>=shown.good)draw_step(on);place();dial(shown)};
-const cut=()=>el('span','cut','New code');
+const draw_more=fresh=>{make_room([...shown.now.filter((p,i)=>fresh[i]),...shown.was||[]]);if(fresh[on]||on>=shown.good)draw_step(on);around();place()};
 
 // The two dials: since when the new code counts, and which steps are left out
-let aim;const count=r=>r.did.filter(d=>d.kind!=='end').length-1;
+let aim;const count=()=>times.length-1;
 // The step that the new code can count from. In a game that's the next one after the slider
-const here=()=>{if(!shown||playing)return-1;const last=count(shown);if(!mover())return picked??(now_at()===last?last+1:now_at());
+const here=()=>{if(!shown||playing)return-1;const last=count();if(!mover())return picked??(now_at()===last?last+1:now_at());
  const i=times.findIndex((t,i)=>i&&t>=moment-.001);return i<0?last+1:i};
-const dial=r=>{aim=here();const from=r.marks,out=r.did.filter(d=>d.how==='out'),is_new=r.edited=state[kind].code!=null&&state[kind].code.trimEnd()!==lastCode(state[kind].gibo).trimEnd(),any=is_new||out.length>0;
- $('calm').hidden=any;$('code-dial').hidden=!is_new;$('step-dial').hidden=!out.length;$('decide').hidden=!any;$('accept').disabled=!!r.error;
- const last=count(r),name=n=>!n?'From the start':n>last?'From now on':`From step ${n} on`,ways=[...new Set([0,from,aim<0?last+1:aim])];
- if($('when').dataset.now!==ways+' '+from+' '+last){$('when').dataset.now=ways+' '+from+' '+last;$('when').replaceChildren(...ways.map(n=>{const b=el('button','ui',name(n));b.type='button';b.setAttribute('aria-pressed',n===from);b.onclick=()=>turn('from '+n);return b}))}
- $('gone').textContent=out.map(d=>d.name).join(', ');$('undo').hidden=!state[kind].undo?.length;
- $('notes').hidden=!r.notes.length;$('notes').replaceChildren(...r.notes.map(n=>el('li','',n)))};
+// Madi made a button for each of them, and only the start, the one that counts and this one are there
+const dial=()=>{aim=here();for(const b of $('dials').querySelectorAll('[data-at]'))b.hidden=!(b.dataset.at==='0'||b.getAttribute('aria-pressed')==='true'||+b.dataset.at===(aim<0?count()+1:aim));
+ $('undo').hidden=!state[kind].undo?.length;$('notes').hidden=!shown?.notes.length;$('notes').replaceChildren(...(shown?.notes||[]).map(n=>el('li','',n)))};
 const turn=change=>{state[kind].change+=change+'\n';changed()};
-$('accept').onclick=()=>act('accept');$('back').onclick=()=>act('back');
+for(const id of['log','dials'])$(id).onclick=e=>{const b=e.target.closest('[data-step],[data-change]'),change=b?.dataset.change;if(!b)return;if(change)return/^(accept|back)$/.test(change)?act(change):turn(change);
+ picked=+b.dataset.step;playing=rests=false;moment=Math.min(times[picked]+(mover()?0:.46),length());place();dial();found()};
 
 // Everything you do is a change to the recording, and Madi makes it. After it you see what it did,
 // and the loop goes on when you leave the page or change the code
@@ -372,7 +349,7 @@ $('undo').onclick=()=>{const{undo=[],version}=state[kind],before=undo.pop();if(!
 const step=(what,name)=>{const m=mover(),i=now_at();if(shown?.error&&(shown.was||!shown.good))return say('The new code stops, so this can’t go on yet.\n'+shown.error,1);
  // In a drawing that moves it happens at the moment on the slider, halfway to the next one. Otherwise it happens now
  if(m){const by=+m.dataset.seconds,frames=m.dataset.frames.split(' ').length;if(once()){held=playing=alive=true}act(`${what} ${(shown.did[0].time+(Math.min(Math.floor(moment/by+.001),Math.max(0,frames-2))+.5)*by).toFixed(3)} ${name}`)}
- else{const keep=!land&&shown&&(i<count(shown)||shown.error)?`keep ${Math.min(i,shown.good-1)+1}\n`:'';land=what==='run'&&!calm?'before':'end';act(keep+`${what} ${now()} ${name}`)}};
+ else{const keep=!land&&shown&&(i<count()||shown.error)?`keep ${Math.min(i,shown.good-1)+1}\n`:'';land=what==='run'&&!calm?'before':'end';act(keep+`${what} ${now()} ${name}`)}};
 // A new game waits for the first tap. So does a finished one, but not right away, since you may still be tapping
 const over=()=>once()&&moment>=length()-.001,renew=()=>{moment=0;playing=rests=false;act('clear all')};
 const press=b=>{if(!b||held)return;if(!over()||busy&&!shown)step('click',b.dataset.click);else if(performance.now()-ended>500)renew()};
@@ -387,7 +364,7 @@ $('poke').onsubmit=e=>{e.preventDefault();step('run',($('line').value.trim()||$(
 $('roll').onclick=()=>act('seed '+Math.floor(Math.random()*2**31));
 $('reset').onclick=()=>{const{gibo,code,what,undo=[]}=state[kind];state[kind]={...fresh(kind),undo:[...undo,{gibo,code,what}]};go(kind)};
 $('fresh').onclick=()=>{$('fresh').blur();renew()};
-$('play').onclick=()=>{playing=!playing;rests=false;picked=null;if(playing&&over())moment=0;place();dial(shown)};
+$('play').onclick=()=>{playing=!playing;rests=false;picked=null;if(playing&&over())moment=0;place();dial()};
 $('time').oninput=()=>{moment=+$('time').value;playing=rests=false;picked=null;place()};$('time').onchange=()=>found();
 addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&once()&&!/TEXTAREA|INPUT|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();press($('stage').querySelector('[data-click]'))}});
 let last=0,rest_time=0;const loop=time=>{requestAnimationFrame(loop);const by=Math.min(time-last,100)/1000;last=time;if(!playing||held||pressing||land||!shown)return;
@@ -402,11 +379,11 @@ const mark=lines=>{const all=text().split('\n');marked=[];for(const n of lines)m
 const mark_lines=()=>{const all=text().split('\n');for(const l of $('hl').children){const n=l.dataset.l;l.classList.toggle('warn',marked[n]!=null&&marked[n]===all[n-1])}};
 const go_to=line=>{pick('madi');const at=text().split('\n').slice(0,line-1).join('\n').length+(line>1);$('src').focus({preventScroll:true});$('src').setSelectionRange(at,at);$('madi').scrollTop=line*22-200};
 const look_over=()=>{const code=state[kind].code,key=kind+'\n'+code;if(watched===key)return;if(!watched?.startsWith(kind+'\n'))watch(null);watched=key;
- watch(code==null||code.trimEnd()===codeOf(EXAMPLES[kind].gibo).trimEnd()?null:code,(kind===STORY?'page':kind)+'.madi')};
+ watch(code==null||code.trimEnd()===EXAMPLES[kind].code.trimEnd()?null:code,(kind===STORY?'page':kind)+'.madi')};
 
 // Editor with numbers that can be dragged
 // Until Madi is there, this is the code in the recording
-const text=()=>state[kind].code??lastCode(state[kind].gibo);
+const text=()=>state[kind].code??state[kind].first??EXAMPLES[kind].code;
 const LINE=/^ *if \(/,LINE_AT=/^ *if \(seat != ''(?=\))/m,paint=bad=>{let at=0;if(kind===STORY)$('src').style.setProperty('--mark',14+22*text().split('\n').findIndex(l=>LINE.test(l))+'px');$('hl').replaceChildren(...text().split('\n').map((l,i)=>{const d=el('span','ln'+(bad===i+1?' err':''));d.dataset.l=i+1;
   for(const m of l.matchAll(/(#.*)|('(?:[^'\\]|\\.)*')|([A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([^])/g)){const s=el('span',m[1]?'c':m[2]?'s':m[4]?'n':'',m[0]);if(m[4])s.dataset.p=at+m.index;
    // The word to change in the opening
@@ -431,15 +408,15 @@ const pick=t=>{tab=t;tabs('tabs',{madi:'Madi',words:'How the words are made',rec
 
 // The opening: something went wrong, you go back to the click that did it, change the code, and see
 // the same clicks come out right
-let part=0,back_to=0;const cause=()=>Math.max(0,times.findIndex((t,i)=>broken_at(i).length));
+let part=0,back_to=0;const cause=()=>Math.max(0,[...$('log').querySelectorAll('.fr')].findIndex(c=>c.matches('.broke')));
 const tell=n=>{if(part===n)return;const is_focused=$('guide').contains(document.activeElement);part=document.body.dataset.at=n;if(n>1)$('madi').scrollTop=(text().split('\n').findIndex(l=>LINE.test(l))+2)*22+14-$('madi').clientHeight;if(is_focused)$(['rewind','fix','enter'][n-1]).focus({preventScroll:true});if($('guide').getBoundingClientRect().top<0)$('guide').scrollIntoView({behavior:calm?'auto':'smooth'});if(n===2&&matchMedia('(pointer:fine)').matches)go_to_gap()};
 const found=()=>{if(kind===STORY&&part===1&&!playing&&now_at()===cause())tell(2)};
-const look_at_story=r=>{if(drag||r.error)return;const is_paid=!r.pending.length,is_right=r.was&&is_paid&&!r.broken.some(b=>b);$('todo').innerHTML=is_paid?TODO:'Now Mia can’t pay at all. She should be charged if there are no charges yet, so try <code>&amp;&amp; charges.size == 0</code>.';if(is_right&&part!==3){tell(3);picked=null;playing=!calm}else if(!is_right&&part===3)tell(2)};
+const look_at_story=r=>{if(drag||r.error)return;const is_paid=!r.pending.length,is_right=r.was&&is_paid&&!r.is_broken;$('todo').innerHTML=is_paid?TODO:'Now Mia can’t pay at all. She should be charged if there are no charges yet, so try <code>&amp;&amp; charges.size == 0</code>.';if(is_right&&part!==3){tell(3);picked=null;playing=!calm}else if(!is_right&&part===3)tell(2)};
 $('rewind').onclick=()=>{const from=moment,to=times[cause()]+.46,began=performance.now(),mine=++back_to;playing=rests=false;picked=null;
  const move=time=>{if(mine!==back_to||kind!==STORY||part!==1||playing)return;const u=calm?1:Math.min(1,Math.max(0,(time-began)/1200));moment=from+(to-from)*u*u*(3-2*u);place();u<1?requestAnimationFrame(move):found()};move(began)};
 // Where the rest of the check goes. The cursor is there already if there's a real keyboard
 const NEW=' && charges.size == 0',gap=()=>{const m=LINE_AT.exec(text());return m?m.index+m[0].length:-1},go_to_gap=()=>{const at=gap(),e=$('src');if(at<0)return;e.focus({preventScroll:true});e.setSelectionRange(at,at)};
-$('fix').onclick=()=>{let old=text(),at=gap();if(at<0){old=codeOf(EXAMPLES[STORY].gibo);edit(old);at=gap()}
+$('fix').onclick=()=>{let old=text(),at=gap();if(at<0){old=EXAMPLES[STORY].code;edit(old);at=gap()}
  let n=calm?NEW.length:1;const type=before=>{if(kind!==STORY||part!==2||text()!==before)return;edit(old.slice(0,at)+NEW.slice(0,n)+old.slice(at));if(n++<NEW.length)setTimeout(type,45,text())};type(old)};
 // Someone can be faster than the download
 const TODO=$('todo').innerHTML,still=()=>{if(kind===STORY&&!url&&state[kind].version)$('todo').textContent=wait};
@@ -450,7 +427,7 @@ const from_hash=()=>location.hash===HASH?STORY:ABOUT[location.hash.slice(1)]?loc
 addEventListener('hashchange',()=>{const k=from_hash();if(k&&k!==kind)go(k)});
 const go=k=>{const is_story=k===STORY;if(is_story){state[k]=story();part=0;clearTimeout(typing);$('todo').innerHTML=TODO;$('link').textContent='Copy link'}document.body.classList.toggle('opening',is_story);$('stage').inert=is_story;$('who').textContent=is_story?'What Mia did':'What you did';
  if(location.hash&&from_hash()!==k)try{history.replaceState(null,'',is_story?HASH:location.pathname+location.search)}catch{}
- kind=k;shown=picked=null;times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;$('log').replaceChildren();$('ticks').replaceChildren();$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
+ kind=k;shown=picked=null;times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;put('log',[]);put('ticks',[]);$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
  if(!url&&!is_story)$('stage').append(el('p','wait',wait));
  const names=Object.fromEntries(Object.entries(ABOUT).map(([k,a])=>[k,a[0]]));tabs('kinds',{...names,[STORY]:'Paid twice'},kind,go,'ui');[,$('line').placeholder,$('hint').textContent]=ABOUT[k]||[,'',''];
  $('others').replaceChildren(...Object.keys(names).map(k=>{const b=el('button','ui',names[k]);b.type='button';b.onclick=()=>{go(k);scrollTo(0,0)};return b}));$('line').value='';$('words').textContent=EXAMPLES[k].words;$('gibo').value=state[k].gibo;pick(is_story?'madi':tab);paint();if(is_story){$('madi').scrollTop=0;playing=false;moment=1e9;show(EXAMPLES[k].first,0,undefined,'');tell(1)}run()};
@@ -458,7 +435,7 @@ const go=k=>{const is_story=k===STORY;if(is_story){state[k]=story();part=0;clear
 // Saving and opening recordings
 const load=async gibo=>{if(busy||!url)return say('Madi is still running. Try again in a moment.',1);busy=true;const s={gibo,code:null,change:'',what:''},{out,files}=await call(s,'pages 0').finally(()=>busy=false),r=parse(out);
  if(!files['/new.gibo']){say(r.error||'Madi could not read this recording',1);return run()}
- state[r.program]=s;go(r.program)};
+ s.first=files['/code.madi'];state[r.program]=s;go(r.program)};
 $('open').onclick=()=>load($('gibo').value);
 $('file').onchange=async e=>{const f=e.target.files[0];if(f)await load(await f.text());$('file').value=''};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('gibo').value);say('Copied the recording')}catch{$('gibo').select();say('Press Ctrl+C or ⌘C to copy the selected recording')}};

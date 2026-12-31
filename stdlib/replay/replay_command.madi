@@ -34,9 +34,11 @@ Replay.extend {
             pending = session.pending
             if(!session.history.last.refused.nil?) { terminal.say('Refused: ' ++ session.history.last.refused) }
             session.broken.offset(broken.size).each { b |
-                b.where := (b.how == 'timers' ? 'the timers before ' ! '') ++ Replay.where(recording.steps.at(i), i, count)
-                broken.push!(b)
-                if(options.rules == 'stop') { terminal.stop('Broken rule at ' ++ b.where ++ ': ' ++ b.rule) }
+                where := (b.how == 'timers' ? 'the timers before ' ! '') ++ Replay.where(recording.steps.at(i), i, count)
+
+                # Not in b, since taking a refused step back also takes back what was added to b
+                broken.push!([where, b.rule])
+                if(options.rules == 'stop') { terminal.stop('Broken rule at ' ++ where ++ ': ' ++ b.rule) }
                 terminal.say('Broken rule: ' ++ b.rule)
             }
         }
@@ -44,7 +46,7 @@ Replay.extend {
         if(!error.nil?) { terminal.stop(error) }
         has_end? := recording.steps.last.kind == 'end'
         if(broken.size != 0) {
-            terminal.say((broken.size == 1 ? 'A rule broke' ! { 'Rules broke ' ++ broken.size.toString ++ ' times' }) ++ ', first at ' ++ broken.at(0).where ++ ': ' ++ broken.at(0).rule)
+            terminal.say((broken.size == 1 ? 'A rule broke' ! { 'Rules broke ' ++ broken.size.toString ++ ' times' }) ++ ', first at ' ++ broken.at(0).join(': '))
         }
         pending.each { name | terminal.say((has_end? ? 'Did not happen: ' ! 'Did not happen yet: ') ++ name) }
         if(options.rules == 'stop' && has_end? && (pending.size > 0)) { VirtualMachine.exit(1) }

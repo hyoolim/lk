@@ -25,7 +25,7 @@
 #
 # They're one module, so all of them share their names. What changes during a
 # check is in the program, so that nothing stays from the last one.
-needs(Directory, File, Language, Madi, Mirror, Replay, STDERR, VirtualMachine)
+needs(Arguments, Directory, File, Language, Madi, Mirror, Replay, STDERR, VirtualMachine)
 tools := Language.tools
 words_in := tools@words_in
 set_of := tools@set_of
@@ -239,28 +239,18 @@ look_through := {
     program.mistakes.sort! { x, y | x.file == y.file ? { x.line <=> y.line } ! { x.file <=> y.file } }
 }
 
-# Usage: madi check [--with file.madi] [--words language.madi] program.madi...
-# or madi check --editor file.madi
+Options := type { programs : list_of(String), with : list_of(String) = [], words : String?, editor? : Boolean = False }
 command := { args |
-    paths := []
-    others := []
-    words := Nil
-    editor? := False
-    i := 0
-    while(i < args.size) {
-        arg := args.at(i)
-        if(arg == '--editor') {
-            editor? = True
-        } else if(arg == '--with' || (arg == '--words')) {
-            if(i + 1 >= args.size) { Replay.stop(arg ++ ' needs a file after it') }
-            if(arg == '--with') { others.push!(args.at(i + 1)) } else { words = args.at(i + 1) }
-            i += 1
-        } else {
-            paths.push!(arg)
-        }
-        i += 1
+    options := Arguments.read(args, Options, 'Finds mistakes without running the program') {
+        programs = 'Files, folders or recordings'
+        with = 'Another file whose names the programs can use'
+        words = 'A file with the language that they are written in'
+        editor? = 'Checks a file as a part of its folder if it uses names from there'
     }
-    if(paths.size == 0) { Replay.stop('Usage: madi check [--with file.madi] [--words language.madi] program.madi ...') }
+    paths := options.programs
+    others := options.with
+    words := options.words
+    editor? := options.editor?
     (paths ++ others ++ (words.nil? ? [] ! [words])).each { p |
         if(!(file?(p) || (paths.has?(p) && File.new(p).directory?))) {
             Replay.stop('Cannot find ' ++ p)

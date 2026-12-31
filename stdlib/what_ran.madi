@@ -438,6 +438,7 @@ WhatRan.extend {
         }
         if(!path.endsWith('.gibo')) {
             if(File.new(path).directory?) { Replay.stop('madi show takes a file, and not a folder') }
+            Global._script = path
             seen := .in_program(path, @run)
             writeLine(seen)
             if(!seen.problem.nil?) { VirtualMachine.exit(1) }

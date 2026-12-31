@@ -8,7 +8,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Data:** [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record`, `one_of`, `list_of`, `map_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -600,6 +600,85 @@ It has `date`, `hour`, `minute`, `second`, `clock`, `seconds` and `offset`. `+` 
 | `read(size)` | That many characters |
 
 `write` and `writeLine` are in `Core`. These use the files `STDIN` and `STDOUT`. For errors there's `STDERR`, as in `STDERR.writeLine('oops')`.
+
+## Arguments
+
+What comes after a program, such as `tea --limit 5`, is a list of strings in `args`. `Arguments.read` fills a [type](types.md#records) from it:
+
+```madi search.madi
+Options := type {
+    word : String
+    files : list_of(String)
+    limit : Integer.from(1) = 10
+    exact? : Boolean = False
+}
+options := Arguments.read(args, Options, 'Prints the lines that have a word') {
+    word = 'What to look for'
+    files = 'Where to look'
+    limit = 'How many lines to print at most'
+    exact? = 'Only whole words'
+}
+writeLine("Up to {options.limit} lines with {options.word} in {options.files.join(', ')}")
+```
+
+```console
+$ madi search.madi --limit 5 tea a.txt b.txt
+Up to 5 lines with tea in a.txt, b.txt
+$ madi search.madi --help
+Prints the lines that have a word
+
+Usage: madi search.madi [--limit number] [--exact] word files ...
+
+  word            What to look for
+  files           Where to look
+
+  --limit number  How many lines to print at most. Usually 10
+  --exact         Only whole words
+  --help          Prints this
+$ madi search.madi tea a.txt --limt 5 2>&1
+There is no --limt. Did you mean --limit?
+Usage: madi search.madi [--limit number] [--exact] word files ...
+madi search.madi --help says more
+```
+
+If something is wrong, it prints that to standard error and ends the program with exit status 1. The text about the program and the block with the descriptions can both be left out.
+
+| Field | What to type |
+| --- | --- |
+| `word : String` | A plain argument, since it has to be there. The order is the one in the type |
+| `files : list_of(String)` | All plain arguments that are left, and at least one |
+| `limit : Integer = 10`, `since : Date?` | `--limit 5` or `--limit=5` |
+| `exact? : Boolean = False` | `--exact`. With `True` as the default it's `--no-exact`. Without a default it's `False` |
+| `dry_run : Boolean` | `--dry-run` |
+| `by : one_of('name', 'date') = 'name'` | `--by date` |
+| `tags : list_of(String) = []` | `--tags a --tags b` |
+
+- Every type that can [be read from text](types.md#reading-from-text) works. [`where` and `always`](types.md#any-condition-with-where) are checked too.
+- Options can come before, between and after plain arguments. After `--` everything is plain. A negative number and `-` are always plain.
+- If an option that isn't a list is there twice, the last one counts.
+- There are no short options such as `-l`, except `-h` for `--help`.
+
+To make a field with a default a plain argument, or one without a default an option, say so around the description:
+
+```madi
+Copy := type { from : String, to : String?, log : String }
+copy := Arguments.parse(['a.txt', '--log', 'x.txt'], Copy) {
+    to = Arguments.plain('Usually the same folder')
+    log = Arguments.option('Where to write what it did')
+}
+copy.log                                    # => 'x.txt'
+copy.to                                     # => Nil
+```
+
+`Arguments.parse` takes the same as `read`, but raises an error instead of ending the program, which is what a test needs:
+
+```madi
+Size := type { width : Integer, height : Integer = 1 }
+Arguments.parse(['3'], Size)                # => Size { width = 3, height = 1 }
+Arguments.parse(['x'], Size)                # Error: width: 'x' is not a whole number
+```
+
+[`madi check`](check.md) knows the fields of `options`, and finds a description for one that isn't there. A [module](language.md#what-a-file-may-use) has to ask for both with `needs(Arguments, args)`.
 
 ## File
 

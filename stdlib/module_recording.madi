@@ -746,6 +746,7 @@ ModuleRecording.extend {
         module_path = found.at(0)
         folder? := File.new(path).directory?
         3.times { args.shift! }
+        Global._script = path
         file := Replay.new_file(module_path)
         file.open('w')
         say := { line | file.write(line, Newline); file.flush! }
@@ -776,12 +777,16 @@ ModuleRecording.extend {
         SCOPE
     }
     .count_calls := { n | n.toString ++ (n == 1 ? ' call' ! ' calls') }
+    CompareOptions := type { recording : String, module : String? }
     .compare_command := { args |
-        if(args.size < 1 || args.size > 2) { Replay.stop('Usage: madi compare recording.gibo [new_module]') }
+        options := Arguments.read(args, CompareOptions, 'Does the calls in a recording of a module again, and shows what is different') {
+            recording = 'What madi record --module saved'
+            module = Arguments.plain('Another module than the one that was recorded')
+        }
         recording := Nil
-        problem := Replay.attempt { recording = ModuleRecording.read(Replay.read_file(args.at(0))) }
-        if(!problem.nil?) { Replay.stop(args.at(0) ++ ': ' ++ problem) }
-        path := args.at(1) ||| recording.module
+        problem := Replay.attempt { recording = ModuleRecording.read(Replay.read_file(options.recording)) }
+        if(!problem.nil?) { Replay.stop(options.recording ++ ': ' ++ problem) }
+        path := options.module ||| recording.module
         found := Madi._find_module(without_slash(path))
         if(found.is?(String)) { Replay.stop(found) }
         result := Nil

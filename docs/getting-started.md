@@ -46,8 +46,10 @@ madi [-l folder]... guide [topic [section]]
 | --- | --- |
 | `-l folder` | Adds a folder to look for libraries in. The first one with an `init.madi` provides the standard library |
 | `folder` | Runs all files in it as one program, see [Folders as programs](language.md#folders-as-programs) |
-| `arguments` | What comes after the program, as a list of strings in `args` |
+| `arguments` | What comes after the program, as a list of strings in `args`. For options such as `--limit 5`, see [Arguments](library.md#arguments) |
 | `record`, `replay`, `compare`, `try` | See [Trying at random](try.md) and [Record and replay](record-and-replay.md). To run a file with one of these names, use `./record` |
+
+Each command except `guide` and `show` says what it takes with `--help`, as in `madi try --help`.
 
 `madi guide` prints this documentation, for the version that's installed. `madi guide library Map` is one section, and `madi guide sort_by` finds a word.
 

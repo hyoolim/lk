@@ -1,13 +1,23 @@
 # madi record, which runs a program and saves what happens
-needs(File, RandomNumberGenerator, readLine, VirtualMachine, Web)
+needs(Arguments, File, RandomNumberGenerator, readLine, VirtualMachine, Web)
 Replay.extend {
+    RecordOptions := type {
+        program : String
+        web : list_of(String) = []
+        secret : list_of(String) = []
+        secrets : list_of(String) = []
+        rules : one_of('refuse', 'mark', 'stop') = 'refuse'
+    }
     .record_command := { args |
-        options := .read_options(args)
-        if(options.paths.size != 1) {
-            .stop('Usage: madi record [--web site] [--secret NAME[@site]] [--secrets file] [--rules refuse|mark|stop] program.madi')
+        options := Arguments.read(args, RecordOptions, 'Runs a program with on, and saves what happens. See also madi record --module shop program.madi') {
+            program = 'The program to run'
+            web = 'A site that the program can use'
+            secret = 'The name of a secret, as in KEY or KEY@example.com'
+            secrets = 'A file with the values of secrets'
+            rules = 'What to do about a click that breaks a rule'
         }
-        path := options.paths.at(0)
-        access := options.access
+        path := options.program
+        access := .read_access(options.web, options.secret, options.secrets)
         code := .read_file(path)
         if(!code.endsWith(Newline)) { code = code ++ Newline }
         if(!access.nil?) {

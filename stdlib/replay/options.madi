@@ -1,33 +1,10 @@
-# What comes after madi record and madi replay
+# What a program gets of the web when it's recorded
 needs(Environment, Web)
 Replay.extend {
-    # Reads the options of madi record. The values of secrets come from
+    # What the options say about the web. The values of secrets come from
     # files or the environment, so they don't end up in the history of a
     # shell.
-    .read_options := { args |
-        sites := []
-        names := []
-        files := []
-        paths := []
-        rules := 'refuse'
-        has_rules? := False
-        i := 0
-        while(i < args.size) {
-            option? := ['--web', '--secret', '--secrets', '--rules'].has?(args.at(i))
-            if(option? && (i + 1 >= args.size)) { Replay.stop(args.at(i) ++ ' needs something after it') }
-            if(args.at(i) == '--rules') {
-                rules = args.at(i + 1)
-                has_rules? = True
-                if(!['refuse', 'mark', 'stop'].has?(rules)) { Replay.stop('--rules needs refuse, mark or stop') }
-                i += 2
-            } else if(option?) {
-                (args.at(i) == '--web' ? sites ! { args.at(i) == '--secret' ? names ! files }).push!(args.at(i + 1))
-                i += 2
-            } else {
-                paths.push!(args.at(i))
-                i += 1
-            }
-        }
+    .read_access := { sites, names, files |
         access := Nil
         error := Replay.attempt { |
             to_site := { text | Web.site(text.find('://', 0).nil? ? { 'https://' ++ text } ! text) }
@@ -57,7 +34,7 @@ Replay.extend {
             if(sites.size != 0) { access = Web.access(sites, secrets) }
         }
         if(!error.nil?) { Replay.stop(error) }
-        SCOPE
+        access
     }
 
     # Reads lines such as SHOP_KEY=value. Later files win, so one can

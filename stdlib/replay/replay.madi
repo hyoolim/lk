@@ -14,7 +14,7 @@
 #   undo.madi            taking the last step back
 #   record_command.madi  madi record
 #   replay_command.madi  madi replay
-#   options.madi         what comes after those two, and secrets
+#   options.madi         sites and secrets for madi record
 #   terminal.madi        what they say, and files
 #
 # All of them add to Replay, which is what other files get.

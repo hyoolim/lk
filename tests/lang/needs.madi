@@ -114,7 +114,7 @@ read := \{ block | Menu.tree(block) }
     .test('refused', error { use(shop) { File = Nil } }, 'shop.madi needs File, but was not given one')
     .test('refused without asking', use(shop) { Web = Nil } .total, 0)
     .test('misspelled', error { use(shop) { Fiel = 5 } }, "shop doesn't ask for Fiel, so it cannot get another one")
-    .test('not a name in the block', error { use(shop) { 5 } }, 'What a file gets instead is given by name, such as { Web = pretend }')
+    .test('not a name in the block', error { use(shop) { 5 } }, "What's in here is given by name, such as \{ Web = pretend }")
     .test('twice', error { use(shop) { now = 1; now = 2 } }, 'This is given twice')
     now := 9
     .test('the value is from out here', use(shop) { now = now } .time, 9)

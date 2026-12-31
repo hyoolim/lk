@@ -279,7 +279,7 @@ by_size.at(3)                               # => ['bee', 'ant']
 - **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
 - **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`.
 - **CSV:** `CSV.read(text, Tea)` gives a record for each row, with the column `Unit price` as `unit_price`, and an error says which line is wrong. `CSV.read(text)` gives maps of strings, `CSV.rows(text)` lists, and `CSV.write(rows)` text. Don't split lines at commas yourself.
-- **Outside:** `args.at(0)` for the first argument, `readLine` without its new line, `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
+- **Outside:** `args.at(0)` for the first argument, or [options](#a-program-that-runs-once), `readLine` without its new line, `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
 
 `now` is the time in seconds, `random(6)` a whole number from 0 to 5, and `sleep(100.ms)` waits.
 
@@ -392,6 +392,26 @@ Skipped: 'x' is not a whole number
 green     4.00
 chai     11.00
 Total: $15.0
+```
+
+For arguments and options, fill a type from `args`. Fields that have to be there are plain arguments, the others are options, and `--help` and the errors come for free:
+
+```madi search.madi
+Options := type { word : String, files : list_of(String), limit : Integer = 10, exact? : Boolean = False }
+options := Arguments.read(args, Options, 'Prints the lines with a word') {
+    word = 'What to look for'
+    limit = 'How many lines at most'
+}
+writeLine("{options.word} in {options.files.join(', ')}, {options.limit} {options.exact?}")
+```
+
+```console
+$ madi search.madi tea a.txt b.txt --limit 5 --exact
+tea in a.txt, b.txt, 5 True
+$ madi search.madi tea a.txt --limit x 2>&1
+--limit: 'x' is not a whole number
+Usage: madi search.madi [--limit number] [--exact] word files ...
+madi search.madi --help says more
 ```
 
 ## Programs you can record and replay

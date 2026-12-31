@@ -1,24 +1,23 @@
 # madi replay, which runs a recording again
-needs(File, VirtualMachine)
+needs(Arguments, File, VirtualMachine)
 Replay.extend {
+    # It can't refuse what already happened
+    ReplayOptions := type { recording : String, program : String?, rules : one_of('mark', 'stop') = 'mark' }
     .replay_command := { args |
-        options := .read_options(args)
-        args = options.paths
-        if(args.size < 1 || (args.size > 2) || (options.names.size + options.sites.size + options.files.size > 0)) {
-            .stop('Usage: madi replay [--rules mark|stop] recording.gibo [program.madi]')
+        options := Arguments.read(args, ReplayOptions, 'Runs a recording again') {
+            recording = 'What madi record saved'
+            program = Arguments.plain('Changed code to run instead')
+            rules = 'Whether to stop at a broken rule or only say so'
         }
-        if(options.rules == 'refuse' && (options.has_rules?)) {
-            .stop('A replay cannot refuse what already happened. Use --rules mark or stop')
-        }
-        text := .read_file(args.at(0))
+        text := .read_file(options.recording)
         recording := Nil
         error := .attempt { recording = Replay.parse(text) }
-        if(!error.nil?) { .stop(args.at(0) ++ ': ' ++ error) }
+        if(!error.nil?) { .stop(options.recording ++ ': ' ++ error) }
         program := recording.program
         code := recording.code
-        if(args.size == 2) {
-            program = File.new(args.at(1)).name
-            code = .read_file(args.at(1))
+        if(!options.program.nil?) {
+            program = File.new(options.program).name
+            code = .read_file(options.program)
             if(!code.endsWith(Newline)) { code = code ++ Newline }
         }
 

@@ -332,6 +332,17 @@ look_dot := { c, place, at |
         look_all(args, place, at)
         return(Nil)
     }
+    if(c._retrieve('loads?') == True) {
+        look_all(args.limit(args.size - 1), place, at)
+        shape := type_of(args.at(1), place)
+        settings_in(c).each { field, value |
+            look(value, place, at)
+            if(program.round > 1 && !shape.nil?) {
+                if(shape.kind == 'type' && !shape.of.fields.has?(field)) { report(c.line, no_field(shape.of, field)) }
+            }
+        }
+        return(Nil)
+    }
     if(!args.nil?) { look_dot_args(c, place, at, on) }
     if(program.round == 1) { return(Nil) }
     if(name == '?') { check_condition(c, on, place); return(Nil) }

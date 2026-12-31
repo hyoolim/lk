@@ -32,7 +32,7 @@ Then:
 6. **Keep the recordings** that showed a mistake as tests. `madi replay --rules stop bug.gibo program.madi` says whether it's fixed.
 7. **Run `madi format program.madi`**, which writes it in the usual style. Long lists of arguments get a line for each, and `---` instead of `|` after them.
 
-If something goes wrong, don't guess, and don't add prints. `madi show program.madi` runs it and prints the code with what each variable was behind every line, such as `# low = 0 | 3` for two times through a loop. For a program with `on`, [record it](#programs-you-can-record-and-replay): `madi show bug.gibo` lists the steps, and `madi show bug.gibo 2` shows the values in the second one. Then fix the code, and replay the same clicks.
+If something goes wrong, don't guess, and don't add prints. `madi show program.madi` runs it and prints the code with what each variable was behind every line, such as `# low = 0 | 3 | ·` for three times through a loop, the last one without that line. For a program with `on`, [record it](#programs-you-can-record-and-replay): `madi show bug.gibo` lists the steps, and `madi show bug.gibo 2` shows the values in the second one. Then fix the code, and replay the same clicks.
 
 **To change a program that's already there**, first save what it does now: `madi record` a session with all of its commands, or `madi record --module` for [a module](#more-than-one-file). Run `madi try` on it before your change too, so you know what was broken already, and add rules for what the code seems to rely on. After the change, `madi replay old.gibo program.madi` shows what's different.
 

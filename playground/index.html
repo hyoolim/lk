@@ -67,6 +67,9 @@ h3.k{font:600 16px/1.3 Inter,sans-serif;margin:20px 0 8px}
 .need b{font-weight:600}.need p{margin:0}.need i{font-style:normal;color:var(--soft)}.need i.y{color:var(--blue);font-weight:600}
 .notes>section>p{max-width:68ch;margin:0 0 14px}code{font:.92em "IBM Plex Mono",monospace;overflow-wrap:anywhere}
 a{color:var(--blue)}
+.val{color:var(--soft)}.val::before{content:'';margin-left:2ch}.val.chg{color:var(--ink);font-weight:500}#madi.values .val{display:inline}.val{display:none}
+@media(min-width:861px){#bench.values{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.tabs>[role=tablist]{display:contents}.tabs #values{margin-left:auto}#values::before{content:'';display:inline-block;width:12px;height:12px;margin-right:7px;border:1.5px solid;border-radius:3px;vertical-align:-1px}#values[aria-pressed=true]{color:var(--ink)}#values[aria-pressed=true]::before{background:var(--blue);border-color:var(--blue)}
 @media(max-width:860px){#now-side{order:-1}#bench{grid-template-columns:minmax(0,1fr)}.ed,#words{height:400px}.need{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.flip::after{animation:none!important}}
 .fr.off{opacity:.45}.fr.out .cap{text-decoration:line-through;color:var(--soft)}.fr.out .mini{opacity:.4}.fr .new{color:var(--blue);font-weight:600}
@@ -83,7 +86,7 @@ a{color:var(--blue)}
 #warnings button{width:100%;min-height:44px;padding:8px;border:0;border-radius:6px;background:none;text-align:left;font-size:14px;line-height:1.4;overflow-wrap:anywhere;cursor:pointer}#warnings button:hover{background:var(--bg)}#warnings b{font-weight:600;color:light-dark(#7a4a00,#f2c063)}
 .ln.warn{text-decoration:underline wavy light-dark(#b87400,#f2c063);text-decoration-skip-ink:none;text-underline-offset:3px}
 /* The opening shows less of the page, and one step at a time */
-.hello,#more,body:not(.opening) .story{display:none}.opening .tool,.opening #tabs,.opening #dials,.opening #notes,.opening #undo,.opening #poke,.opening #hint,.opening .x,.opening .notes,.opening #msg:not(.bad){display:none}
+.hello,#more,body:not(.opening) .story{display:none}.opening .tool,.opening .tabs,.opening #dials,.opening #notes,.opening #undo,.opening #poke,.opening #hint,.opening .x,.opening .notes,.opening #msg:not(.bad){display:none}
 .opening .hello{display:block}.opening .hello p{margin-bottom:0;max-width:62ch}.hello .skip{float:right;margin:0 0 8px 16px;color:var(--blue)}
 #guide{background:#1d2bd8;color:#fff;border-radius:8px;padding:16px 20px;margin:18px 0 0;min-height:84px}#guide>div{display:none;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
 [data-at="1"] #guide1,[data-at="2"] #guide2,[data-at="3"] #guide3{display:flex}
@@ -116,7 +119,7 @@ a{color:var(--blue)}
 <main>
 <div id="bench">
 <section class="code" aria-label="Code">
-<div class="tabs" role="tablist" id="tabs"></div>
+<div class="tabs"><div role="tablist" id="tabs"></div><button id="values" type="button" title="What each variable was in the step on the screen">Values</button></div>
 <div class="ed" id="madi"><div class="sheet"><pre id="hl" aria-hidden="true"></pre><textarea id="src" autocorrect="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Madi program"></textarea></div></div>
 <pre id="words" hidden tabindex="0"></pre>
 <div id="recording" hidden>
@@ -208,7 +211,8 @@ const call=async(s,want)=>{await ready;return ask({'/old.gibo':s.gibo,'/change':
 // says what's different in words at the end. Until something is drawn, the drawing from before is there
 const wanted=s=>{if(!shown||shown.version!==s.version)return'pages '+(/^(infra|home|bee)$/.test(kind)?'-1 ':'')+(land?'-2 -1':[...drag?[]:[0],now_at(),now_at()+1].join(' '));
  const all=shown.now.length,from=now_at(),miss=[];for(let j=0;j<all&&!shown.is_game;j++){const i=(from+j)%all;if(i<shown.good&&(!shown.now[i]||shown.now[i].late)||shown.was&&i<shown.was_good&&(!shown.was[i]||shown.was[i].late))miss.push(i)}
- if(miss.length)return'pages '+miss.slice(0,drag?2:4).join(' ');if(shown.was&&!shown.has_notes&&!drag)return'notes'};
+ if(miss.length)return'pages '+miss.slice(0,drag?2:4).join(' ');if(shown.was&&!shown.has_notes&&!drag)return'notes';
+ if(needs_values(from))return'values '+from};
 const run=async()=>{if(!url||busy)return;busy=true;
  for(let want,before;want=wanted(state[kind]);){const k=kind,s=state[k],{code,change,version}=s,began=performance.now(),key=[k,version,want]+'';
   // Asking the same twice gives the same, such as when the program can't start
@@ -226,7 +230,7 @@ const edit=code=>{if(code===text())return;state[kind].code=code;if(rests){rests=
  clearTimeout(typing);typing=setTimeout(()=>{changed();still()},700)};let typing=0;
 
 // Reads what Madi printed. Lines that draw are explained in draw.madi, and the others in play.madi
-const parse=out=>{const r={did:[],runs:{},parts:{},times:[],said:[],printed:[],notes:[],pending:[],end:'',error:null};let open=[],steps=[],which;
+const parse=out=>{const r={did:[],runs:{},parts:{},times:[],said:[],printed:[],notes:[],behind:[],pending:[],end:'',error:null};let open=[],steps=[],which;
  for(const l of out){const[word,...p]=l.split('\t');
   if(word==='program')r.program=p[0].replace(/\.(madi|lk)$/,'');
   else if(word==='did')r.did.push({kind:p[0],time:+p[1],how:p[3],text:p[4]});
@@ -243,6 +247,7 @@ const parse=out=>{const r={did:[],runs:{},parts:{},times:[],said:[],printed:[],n
   else if(word==='said')r.said=p;
   else if(word==='pending'){if(which==='now')r.pending.push(p[0])}
   else if(word==='note')r.notes.push(p[0]);
+  else if(word==='value')r.behind.push({line:+p[0],at:+p[1],text:p[2]});
   else if(word==='done')r.end=p[0];
   else if(word==='stopped')r.error??=p.filter(x=>x).join('\n').replace(/^\S+:\d+: \w+: /,'Madi stopped: ')}
  if(!r.end&&!r.error)r.error='Madi stopped: it gave no reason';
@@ -250,6 +255,7 @@ const parse=out=>{const r={did:[],runs:{},parts:{},times:[],said:[],printed:[],n
 const show=(out,ms,version,want)=>{const r=parse(out),old=shown,is_more=!!old&&old.version===version;
  r.version=version;r.good=r.now.length;r.was_good=r.was?.length;r.ms=is_more?old.ms:ms;
  if(want==='notes')r.has_notes=true;else if(is_more){r.has_notes=old.has_notes;r.notes=old.notes}
+ r.values=is_more?old.values||[]:[];if(want?.startsWith('values '))r.values[+want.slice(7)]=r.behind;
  paint(+/\(line (\d+)\)/.exec(r.error)?.[1]);
  if(r.error)say(r.error,1);else say(`${r.said[0]} in ${Math.round(r.ms)} ms${r.said[1]}`);
  // New code that can't start leaves the old run on the screen
@@ -314,14 +320,14 @@ const draw_step=i=>{on=i;drawn++;const p=page_of(shown.now,i);$('stage').replace
  // In a game, how it was is also behind the new one
  const real=$('stage').querySelector('[data-ghost]');real?.before(...[...$('was').querySelectorAll('[data-ghost]')].map(e=>{const g=e.cloneNode(true);g.classList.add('ghost');return g}));
  name_step(i)};
-const name_step=i=>{on=i;const caption=shown.parts.captions[i],all=[...$('log').querySelectorAll('.fr')],c=all[i],log=$('log');$('caption').replaceChildren(...caption?[build_own(caption)]:[]);
+const name_step=i=>{on=i;values_of(i);const caption=shown.parts.captions[i],all=[...$('log').querySelectorAll('.fr')],c=all[i],log=$('log');$('caption').replaceChildren(...caption?[build_own(caption)]:[]);
  all.forEach((c,j)=>c.classList.toggle('on',j===i));
  if(c&&!log.matches(':hover')){const x=c.offsetLeft-log.offsetLeft;if(x<log.scrollLeft||x+c.offsetWidth>log.scrollLeft+log.clientWidth)log.scrollTo({left:x-60,behavior:calm?'auto':'smooth'})}};
 // The cards of the steps, the marks on the timeline, and what's different. Every card has a small picture of its step
 const around=()=>{for(const id of['log','ticks','dials'])put(id,shown.parts[id]);$('ticks').style.setProperty('--all',Math.max(length(),.001));
  for(const v of $('log').querySelectorAll('[data-page]')){const p=shown.now[v.dataset.page];v.parentElement.hidden=!p?.children.length;if(v.page!==p){v.page=p;v.replaceChildren(...(p?.children||[]).map(build))}}
  name_step(on);dial()};
-const draw=()=>{$('was-side').hidden=!shown.was;$('stages').classList.toggle('two',!!shown.was);$('now-title').textContent=shown.was?'With your changes':'Result';
+const draw=()=>{set_values();$('was-side').hidden=!shown.was;$('stages').classList.toggle('two',!!shown.was);$('now-title').textContent=shown.was?'With your changes':'Result';
  if(wide!==$('stage').offsetWidth){wide=$('stage').offsetWidth;tall=0}make_room([...shown.now,...shown.was||[]]);
  moment=Math.min(moment,Math.max(length(),shown.is_game?1e9:0));draw_step(now_at());moment=Math.min(moment,length());$('fresh').hidden=!once();around();place()};
 // Pages of different heights would push everything below up and down, so there's room for the tallest
@@ -329,6 +335,16 @@ let tall=0,wide=0;const make_room=pages=>{if(shown.is_game)return;const e=el('di
  for(const p of pages)if(p){e.replaceChildren(...p.children.map(build));tall=Math.max(tall,e.offsetHeight)}e.remove();$('stage').style.minHeight=$('was').style.minHeight=tall+'px'};
 addEventListener('resize',()=>{if(shown&&wide!==$('stage').offsetWidth){wide=$('stage').offsetWidth;tall=0;make_room([...shown.now,...shown.was||[]])}});
 const draw_more=fresh=>{make_room([...shown.now.filter((p,i)=>fresh[i]),...shown.was||[]]);if(fresh[on]||on>=shown.good)draw_step(on);around();place()};
+
+// What each variable was in the step on the screen, behind the lines that ran in it. Madi collects it for one step at a
+// time. A picture that moves has too many moments for that. Until new code did run, the old values stay
+let has_values=true;try{has_values=localStorage.getItem('madi-values')!=='no'}catch{}
+const needs_values=i=>(has_values||kind===STORY)&&tab==='madi'&&!drag&&!shown.is_game&&i<shown.good&&i<=count()&&!shown.values?.[i];
+let behind=[];const values_of=i=>{if(!shown||shown.is_game)behind=[];else if(shown.values?.[i])behind=shown.values[i];else if(shown.version===state[kind].version)run();show_values()};
+const show_values=()=>{for(const v of $('hl').querySelectorAll('.val'))v.remove();
+ for(const{line,at,text}of behind){const l=$('hl').children[line-1];if(!l||!l.textContent)continue;l.append(el('span','val'+(text.includes(' → ')?' chg':''),' '.repeat(Math.max(0,at-l.textContent.length))+text))}};
+const set_values=()=>{const is_moving=!!shown?.is_game,is_on=!is_moving&&(has_values||kind===STORY);$('values').hidden=is_moving;$('values').setAttribute('aria-pressed',is_on);for(const id of['madi','bench'])$(id).classList.toggle('values',is_on)};
+$('values').onclick=()=>{has_values=!has_values;try{localStorage.setItem('madi-values',has_values?'yes':'no')}catch{}set_values();pick('madi');draw();if(has_values)values_of(now_at())};
 
 // The two dials: since when the new code counts, and which steps are left out
 let aim;const count=()=>times.length-1;
@@ -389,7 +405,7 @@ const LINE=/^ *if \(/,LINE_AT=/^ *if \(seat != ''(?=\))/m,paint=bad=>{if(kind===
   // The word to change in the opening
   const is_flip=kind===STORY&&LINE_AT.test(line);
   d.append(...parts.map(([look,words,at])=>{if(!look)return words;const s=el('span',look+(is_flip&&words==="''"?' flip':''),words);if(look==='n'&&/^\d+(\.\d+)?$/.test(words))s.dataset.p=at;return s}));
-  return d}));if($('src').value!==text())$('src').value=text();$('src').readOnly=state[kind].code==null;$('roll').hidden=!/\brandom\b/.test(text());mark_lines();look_over()};
+  return d}));if($('src').value!==text())$('src').value=text();$('src').readOnly=state[kind].code==null;$('roll').hidden=!/\brandom\b/.test(text());mark_lines();show_values();look_over()};
 $('src').oninput=()=>edit($('src').value);
 $('src').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const a=e.target,s=a.selectionStart,indent=/^ */.exec(a.value.slice(a.value.lastIndexOf('\n',s-1)+1,s))[0];a.setRangeText('\n'+indent,s,a.selectionEnd,'end');edit(a.value)};
 $('hl').onpointerdown=e=>{const n=e.target.closest('[data-p]');if(!n)return;e.preventDefault();const v=n.textContent;drag={x:e.clientX,p:+n.dataset.p,size:v.length,v:+v,digits:v.split('.')[1]?.length||0,moved:false}};
@@ -428,7 +444,7 @@ const from_hash=()=>location.hash===HASH?STORY:ABOUT[location.hash.slice(1)]?loc
 addEventListener('hashchange',()=>{const k=from_hash();if(k&&k!==kind)go(k)});
 const go=k=>{const is_story=k===STORY;if(is_story){state[k]=story();part=0;clearTimeout(typing);$('todo').innerHTML=TODO;$('link').textContent='Copy link'}document.body.classList.toggle('opening',is_story);$('stage').inert=is_story;$('who').textContent=is_story?'What Mia did':'What you did';
  if(location.hash&&from_hash()!==k)try{history.replaceState(null,'',is_story?HASH:location.pathname+location.search)}catch{}
- kind=k;shown=picked=null;times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;put('log',[]);put('ticks',[]);$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
+ kind=k;behind=[];shown=picked=null;set_values();times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;put('log',[]);put('ticks',[]);$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
  if(!url&&!is_story)$('stage').append(el('p','wait',wait));
  const names=Object.fromEntries(Object.entries(ABOUT).map(([k,a])=>[k,a[0]]));tabs('kinds',{...names,[STORY]:'Paid twice'},kind,go,'ui');[,$('line').placeholder,$('hint').textContent]=ABOUT[k]||[,'',''];
  $('others').replaceChildren(...Object.keys(names).map(k=>{const b=el('button','ui',names[k]);b.type='button';b.onclick=()=>{go(k);scrollTo(0,0)};return b}));$('line').value='';$('words').replaceChildren(...colorCode(EXAMPLES[k].words||'').flatMap(l=>[...l.map(([look,words])=>look?el('span',look,words):words),'\n']));$('gibo').value=state[k].gibo;pick(is_story?'madi':tab);paint();if(is_story){$('madi').scrollTop=0;playing=false;moment=1e9;show(EXAMPLES[k].first,0,undefined,'');tell(1)}run()};

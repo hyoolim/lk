@@ -77,10 +77,10 @@ $ madi show search.madi
  5      while(low <= high) {                 # low = 0 | 3, high = 4
  6          mid := (low + high) // 2         # mid = 2 | 3, low = 0 | 3, high = 4
  7
- 8          if(list.at(mid) == key) {        # list = [1, 3, 4, 7, 9], mid = 2 | 3, key = 7
- 9              return(mid)                  # mid = 3
-10          } else if(list.at(mid) < key) {  # list = [1, 3, 4, 7, 9], mid = 2, key = 7
-11              low = mid + 1                # low = 0 → 3, mid = 2
+ 8          if(list.at(mid) == key) {        # mid = 2 | 3, list = [1, 3, 4, 7, 9], key = 7
+ 9              return(mid)                  # mid = · | 3
+10          } else if(list.at(mid) < key) {  # mid = 2 | ·, list = [1, 3, 4, 7, 9], key = 7
+11              low = mid + 1                # low = 3 | ·, mid = 2 | ·
 12          } else {
 13              high = mid - 1
 14          }
@@ -89,7 +89,7 @@ $ madi show search.madi
 17  }
 ```
 
-`low = 0 | 3` has a value for each time that the line ran, so here for each time through the loop. `low = 0 → 3` is a line that changed it. `=> 3` is what came out. Of more than 10 times, the first and the last ones are there.
+`low = 0 | 3` has a column for each time through the loop, and `·` is a time when that line didn't run. Outside of a loop, `n = 1 → 2` is a line that changed it. `=> 3` is what came out. Of more than 10 times, the first and the last ones are there.
 
 For a recording, `madi show` lists the steps, with the ones that were refused or broke a rule. With a number, it shows what ran in that step:
 

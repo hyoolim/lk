@@ -636,6 +636,27 @@ live 'text	No new rates: no network' rates nothing
 printf 'do\nreply 101 1 200\n    a: b\n    \n    {"date":"2026-12-28","rates":{"EUR":"half"}}' >changed
 live "text	No new rates: rates('EUR') in the JSON must be a Number, not 'half'" rates changed
 
+# What each variable was in a step, for the code on the screen. Usage: values step [edited]
+values() {
+    printf 'values %s\n' "$1" >want
+    : >change
+    "$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what "$2" want >out 2>&1
+    rm -f new.gibo
+}
+cp "$playground/examples/twice.gibo" old.gibo
+rm -f what
+values 3
+grep -q "^value	6	39	charges = \[40\] → \[40, 40\], seat = 'B12'$" out && grep -q '^done	' out || { echo 'FAILED: no values of the second Pay'; cat out; exit 1; }
+sed "s/if (seat != '')/if (seat != '' \&\& charges.size == 0)/" code.madi >edited && mv edited code.madi
+values 3 edited
+grep -q "^value	6	[0-9]*	seat = 'B12', charges = \[40\]$" out || { echo 'FAILED: no values of the changed code'; cat out; exit 1; }
+
+# Before the new code counts, the lines that ran aren't on the screen
+printf 'from 3\nwithout \n' >what
+values 2 edited
+grep -q '^value' out && { echo 'FAILED: values of other code'; exit 1; }
+rm -f what want
+
 # What the page shows while a program is being edited
 warned() {
     want=$1

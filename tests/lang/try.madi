@@ -91,6 +91,14 @@ Tester.new('Try').do {
     .test('an error', words(look("n := 0\non('up') \{ n += 1; if(n == 2) \{ raise('two') } }")).map { w | w.rest }, [['click up', 'click up']])
     .test('behind an error', words(look("n := 0\non('up') \{ n += 1 }\non('no') \{ raise('no') }\nnever('three') \{ n == 3 }")).any? { w | w == ['three', 'click up', 'click up', 'click up'] }, True)
 
+    # One of these can't start with the first random numbers
+    [0, 1].each { n |
+        shaky := look("if(random(2) == {n}) \{ raise('start') }\non('up') \{ raise('up') }\nalways('small') \{ n : Integer | n < 9 }")
+        .test('a start that fails sometimes ' ++ n.toString, words(shaky).map { w | w.rest } .sort, [[], ['click up']])
+        .test('rules then ' ++ n.toString, shaky.broken.map { b | b.at(0) }, ['small'])
+    }
+    .test('a start that always fails', message { look("random(2)\nraise('start')\non('up') \{ }") }, 'start (line 2)')
+
     # Actions, with what's already in the program
     notes := "Add := action \{ id : String, text : String }\nRemove := action \{ id : String }\nlist := Map.new\ngone := 0\non(Add) \{ a | list.set!(a.id, a.text) }\non(Remove) \{ r | if(list.has?(r.id)) \{ list.remove!(r.id); gone += 1 } }\nnever('gone') \{ gone == 1 }\n"
     .test('actions', words(look(notes)), [['gone', "do Add \{\"id\":\"\",\"text\":\"\"}", "do Remove \{\"id\":\"\"}"]])

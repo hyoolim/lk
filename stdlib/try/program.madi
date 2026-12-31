@@ -70,14 +70,23 @@ Try.extend {
             result
         }
 
-        # Rules about values need a program that's just started
+        # Rules about values need a program that's just started. If it fails
+        # there with some random numbers, others may be fine, and then the
+        # tries find that too
         first := run(.same_choices([]), Nil)
+        start_seed := 1
+        while(first.session.nil? && random? && (start_seed < 20)) {
+            first_error := first.last_error
+            first = run(.same_choices([start_seed]), Nil)
+            start_seed += 1
+            if(first.session.nil?) { first.last_error = first_error }
+        }
         if(first.session.nil?) { raise(first.last_error) }
         impossible = .impossible(first.session, texts, never_done)
         rules := first.session.promises.keep { p | p.about_values? }
         values_of := { rule, c |
             last := number_from(0)
-            session := Try.start(name, code, 1, web?, loose) { t | Nil } .session
+            session := Try.start(name, code, start_seed, web?, loose) { t | Nil } .session
             p := session.promises.find { q | q.name == rule }
             known := Try.known({ | texts }) { | raise('A Secret can only be in a reply') }
             result := Try.check_values(c, p.kind, rule, p.test.at(0), known) { block |

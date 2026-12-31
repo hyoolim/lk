@@ -159,6 +159,7 @@ SessionState.extend {
         if(keeper.nil?) { raise('This session cannot save its state. Begin it with Replay.start_with_state') }
         forget := session.before_saving.at(0)
         forget()
+        session.rules_due? = True
         if(!session.changes.nil?) { raise('Cannot save the state of a changed past') }
         if(!session.web.nil?) {
             if(session.web.access.secrets.size + session.web.access.learned.size > 0) { raise('Cannot save the state of a program with secrets') }
@@ -296,6 +297,7 @@ SessionState.extend {
             made.test = p.at(2)
             made
         }
+        session.rules_due? = True
         session.broken = roots.at(13).map { b | Replay.broken_rule(b.at(0), b.at(1), b.at(2), b.at(3)) }
         session.standing = roots.at(14)
         session.values = roots.at(15)

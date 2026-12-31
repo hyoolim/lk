@@ -365,6 +365,49 @@ static void new_moment_vm(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_num_new_from_int(MADI_VM, (int64_t)++MADI_VM->moment));
 }
 
+// Notes from here on whether something older changes, which tells the rules of a program that they still give the same.
+// What's new doesn't matter, since nothing older can lead to it without a change. Gives what noted_vm needs
+static madi_obj_t *note_changes_vm(madi_obj_t *self) {
+    madi_vm_t *vm = MADI_VM;
+    int64_t before = (int64_t)vm->noted_since * 4 + vm->has_changed * 2 + vm->has_asked;
+
+    vm->noted_depth = (uint8_t)(vm->noted_depth + 1);
+    before = before * 256 + vm->noted_depth;
+    vm->noted_since = ++vm->moment;
+    vm->has_changed = vm->has_asked = false;
+    return MADI_OBJ(madi_num_new_from_int(vm, before));
+}
+
+// Goes back to how it was before that. Adds whether something changed to the list, and whether something was asked
+// that's never the same for long. If another one is going on, it's told too, unless the changes don't count
+static madi_obj_t *noted_vm_num_list_bool(madi_obj_t *self, madi_num_t *token, madi_list_t *list, madi_obj_t *is_told) {
+    madi_vm_t *vm = MADI_VM;
+    int64_t before = token->data.i;
+    vec_t *result = MADI_SEQ_DATA(list);
+    bool counts = is_told == vm->t_true;
+    uint8_t depth = (uint8_t)(before & 255);
+
+    // An error can have ended one inside of this, and what that one knew about this is lost
+    if (vm->noted_depth != depth)
+        vm->has_changed = vm->has_asked = true;
+
+    before /= 256;
+    vm->noted_depth = (uint8_t)(depth - 1);
+
+    // Whoever looks at what runs wants to see the rules too
+    vec_ptr_push(result, vm->has_changed || vm->watch.is_on ? vm->t_true : vm->t_false);
+    vec_ptr_push(result, vm->has_asked ? vm->t_true : vm->t_false);
+    vm->noted_since = (uint64_t)before / 4;
+    vm->has_changed = (before & 2) != 0 || (counts && vm->has_changed);
+    vm->has_asked = (before & 1) != 0 || (counts && vm->has_asked);
+    return MADI_OBJ(list);
+}
+
+// For words that give something else every time, such as now
+static void note_asked_vm(madi_obj_t *self) {
+    MADI_VM->has_asked = true;
+}
+
 // Keeps what a value has by now, with everything that it leads to and that's as new as the moment. Gives Nil if some
 // of it can't be put back
 static void keep_vm_obj_num(madi_obj_t *self, madi_scope_t *local) {
@@ -409,6 +452,9 @@ static void put_back_vm_obj(madi_obj_t *self, madi_scope_t *local) {
 // bind all c funcs to madi equiv
 void madi_snapshot_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(vm->t_vm, "new moment", new_moment_vm, NULL);
+    madi_obj_set_cfunc_creturn(vm->t_vm, "note changes", note_changes_vm, NULL);
+    madi_obj_set_cfunc_creturn(vm->t_vm, "noted", noted_vm_num_list_bool, vm->t_num, vm->t_list, vm->t_bool, NULL);
+    madi_obj_set_cfunc_cvoid(vm->t_vm, "note asked", note_asked_vm, NULL);
     madi_obj_set_cfunc_madi(vm->t_vm, "keep", keep_vm_obj_num, vm->t_obj, vm->t_num, NULL);
     madi_obj_set_cfunc_madi(vm->t_vm, "put back", put_back_vm_obj, vm->t_obj, NULL);
 }

@@ -230,6 +230,7 @@ eventually('order is ready') { order == 'ready' }
 - Name `always` and `never` after what went wrong, since that's what you'll read. Name `eventually` after what should happen.
 - The block has to give `True` or `False`, and should only look at things. It can't use `past` or `fetch`.
 - A rule breaks at the step where it stops being true. It counts again after it was true in between.
+- After a step that changed nothing, such as one that only prints, the rules still say the same, so Madi doesn't run them again. That's except for those that use `now`, which it always checks.
 - In a session that's still going on, `eventually` is only "not yet".
 - A second rule with the same name replaces the first.
 - An `always` or `never` with arguments, as in `{ n : Integer | ... }`, is about any values and isn't checked here. That and random clicks are what [`madi try`](try.md) is for.

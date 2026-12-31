@@ -6,6 +6,10 @@ Replay.extend {
     .promise := { kind, name, block, from_start |
         test := [block]
         about_values? := Replay.about_values?(block)
+
+        # Whether it asked for the time or something like it the last time, so
+        # it can break without a change
+        restless? := False
         SCOPE
     }
 
@@ -42,10 +46,12 @@ add_rule := { session, kind, name, test |
     Nil
 }
 
-# A rule that's broken only counts again after it was fine in between
+# A rule that's broken only counts again after it was fine in between. Gives
+# whether the rule itself changed something
 check_rule := { session, p |
     test := p.test.at(0)
-    result := [test()]
+    result := session.noted(session.note_changes(), [test()], True)
+    p.restless? = result.at(2)
     if(!Past.instance?(result.at(0), Boolean)) {
         raise(p.kind ++ "('" ++ p.name ++ "') has to give True or False, not " ++ Past.show(result.at(0)))
     }
@@ -58,13 +64,22 @@ check_rule := { session, p |
         how := session.ticking? ? 'timers' ! { session.former.nil?.not? && (session.doing.kind != 'code') ? 'change' ! 'step' }
         session.broken.push!(Replay.broken_rule(p.name, session.saved_steps + session.history.size, how, session.time))
     }
+    result.at(1)
 }
 
-# Runs after every step and every timer
+# Runs after every step and every timer. As long as nothing changes that was
+# there before, the rules would only say the same again. If one of them raises
+# an error or changes something itself, all of them run the next time
 check_rules := { session |
     if(session.promises.size != 0) {
         session.finishing? = True
-        session.promises.each { p | if(!p.about_values?) { check_rule(session, p) } }
+        due? := session.rules_due?
+        changed? := False
+        session.rules_due? = True
+        session.promises.each { p |
+            if(!p.about_values? && (due? || changed? || p.restless?)) { if(check_rule(session, p)) { changed? = True } }
+        }
+        session.rules_due? = changed?
         session.finishing? = False
     }
     Nil

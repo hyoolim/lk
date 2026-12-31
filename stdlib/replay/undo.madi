@@ -36,6 +36,7 @@ Replay.extend {
                 again
             }
             put_back(kept)
+            session.rules_due? = True
             number_from(last_number)
             steps.each { s | s.skipped? ? { session.skip(s) } ! { session.step(s) } }
             True

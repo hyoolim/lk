@@ -4,39 +4,76 @@ seed 1
 code
     # A shopping list. Nothing in here knows what kind of device it's on
     Shelf := one_of('Vegetables', 'Bakery', 'Dairy', 'Household')
-    Item := type { id : String, what : String, shelf : Shelf, bought? : Boolean = False }
+    Count := Integer.from(1, 99)
+    Item := type {
+        id : String
+        what : String
+        shelf : Shelf
+        count : Count = 1
+        note : String = ''
+        bought? : Boolean = False
+    }
     
     Add := action {
         id : String = now.toString
         what : String
         shelf : Shelf
     }
+    Change := action {
+        id : String = opened
+        name : String
+        count : Count
+        place : Shelf
+        note : String
+    }
     Tick := action { id : String }
     Remove := action { id : String }
     
     items := Map.new
+    hide := input('hide', '')
+    
+    # The sheet for something new
+    adding? := False
     what := input('what', '')
     shelf := input('shelf', Shelf.values.first)
-    hide := input('hide', '')
-    adding? := False
     wrong := wrong_with(Add)
     
+    # The screen of one item
+    opened := ''
+    name := input('name') { items.at(opened).what }
+    count := input('count') { items.at(opened).count }
+    place := input('place') { items.at(opened).shelf }
+    note := input('note') { items.at(opened).note }
+    wrong_change := wrong_with(Change)
+    
     done_adding := { | adding? = False; what.clear; wrong.clear }
+    show_item := { id | opened = id; [name, count, place, note, wrong_change].each { i | i.clear } }
     
     on('new') { adding? = True }
     on('cancel') { done_adding() }
     on(Add) { a |
-        name := a.what.trim
-        if(name == '') {
+        text := a.what.trim
+        if(text == '') {
             wrong.set('What do you need?')
         } else {
-            items.set!(a.id, Item { id = a.id, what = name, shelf = a.shelf })
+            items.set!(a.id, Item { id = a.id, what = text, shelf = a.shelf })
             done_adding()
         }
     }
+    on('open') { id | show_item(id) }
+    on('back') { show_item('') }
+    on(Change) { c |
+        text := c.name.trim
+        if(text == '') {
+            wrong_change.set('It needs a name')
+        } else {
+            items.set!(c.id, items.at(c.id).with { what = text; count = c.count; shelf = c.place; note = c.note.trim })
+            show_item('')
+        }
+    }
     on(Tick) { t | item := items.at(t.id); item.bought? = !item.bought? }
-    on(Remove) { r | items.remove!(r.id) }
-    on('tidy') { items.values.keep { i | i.bought? } .each { i | items.remove!(i.id) } }
+    on(Remove) { r | items.remove!(r.id); if(opened == r.id) { show_item('') } }
+    on('tidy') { items.values.keep { i | i.bought? } .each { i | items.remove!(i.id) }; if(!items.has?(opened)) { show_item('') } }
     
     never('that is on the list already') {
         names := items.values.map { i | i.what.lc }
@@ -63,8 +100,11 @@ code
                 group(s) {
                     here.each { i |
                         item(i.id, i.what) {
+                            note = i.count > 1 ? "Buy {i.count}" ! ''
                             done = i.bought?
                             press = Tick { id = i.id }
+                            open = 'open=' ++ i.id
+                            chosen = i.id == opened
                             remove = Remove { id = i.id }
                         }
                     }
@@ -82,21 +122,50 @@ code
                 }
             }
         }
+    
+        if(opened != '') {
+            screen(items.at(opened).what, 'back') {
+                form(Change) {
+                    field(name, 'Name')
+                    field(count, 'How many') { kind = 'number' }
+                    choice(place, 'Shelf', Shelf.values)
+                    field(note, 'Note')
+                    if(wrong_change.text != '') { text(wrong_change.text) { kind = 'problem' } }
+                    submit('Save')
+                }
+                group('No longer needed') { button('Remove from list', Remove { id = opened }) { kind = 'danger' } }
+            }
+        }
     }
-start 1798677535.787
-click 1798677535.88 new
-do 1798677535.924 Add {"id":"1798677535.924","what":"","shelf":"Vegetables"}
-enter 1798677536.0 what=Oat milk
-enter 1798677536.008 shelf=Dairy
-do 1798677536.041 Add {"id":"1798677536.041","what":"Oat milk","shelf":"Dairy"}
-click 1798677536.073 new
-enter 1798677536.104 what=Carrots
-enter 1798677536.111 shelf=Vegetables
-do 1798677536.141 Add {"id":"1798677536.141","what":"Carrots","shelf":"Vegetables"}
-click 1798677536.174 new
-enter 1798677536.228 what=Rye bread
-enter 1798677536.235 shelf=Bakery
-do 1798677536.274 Add {"id":"1798677536.274","what":"Rye bread","shelf":"Bakery"}
-do 1798677536.307 Tick {"id":"1798677536.141"}
-click 1798677536.341 new
-enter 1798677536.394 what=carrots
+start 1798681237.973
+click 1798681238.106 new
+enter 1798681238.156 what=Carrots
+enter 1798681238.166 shelf=Vegetables
+do 1798681238.402 Add {"id":"1798681238.402","what":"Carrots","shelf":"Vegetables"}
+click 1798681238.449 new
+enter 1798681238.502 what=Oat milk
+enter 1798681238.511 shelf=Dairy
+do 1798681238.75 Add {"id":"1798681238.75","what":"Oat milk","shelf":"Dairy"}
+click 1798681238.782 new
+enter 1798681238.825 what=Rye bread
+enter 1798681238.833 shelf=Bakery
+do 1798681239.083 Add {"id":"1798681239.083","what":"Rye bread","shelf":"Bakery"}
+click 1798681239.115 new
+enter 1798681239.158 what=Soap
+enter 1798681239.167 shelf=Household
+do 1798681239.4 Add {"id":"1798681239.4","what":"Soap","shelf":"Household"}
+do 1798681239.449 Tick {"id":"1798681238.402"}
+click 1798681239.516 open=1798681238.75
+enter 1798681239.534 count=2
+enter 1798681239.543 note=The one without sugar
+do 1798681239.617 Change {"id":"1798681238.75","name":"Oat milk","count":2,"place":"Dairy","note":"The one without sugar"}
+click 1798681239.732 open=1798681239.083
+click 1798681239.741 back
+click 1798681239.865 new
+enter 1798681239.926 what=carrots
+click 1798681239.982 cancel
+click 1798681240.015 open=1798681238.75
+click 1798681240.099 back
+click 1798681240.232 new
+click 1798681240.582 cancel
+click 1798681240.615 open=1798681238.75

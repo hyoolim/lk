@@ -462,13 +462,14 @@ numbers.push!('a')                          # Error: items of Numbers can only h
 ```
 
 - It's the same type if every value that the function uses is the same. One that uses something that changes, such as a counter, makes another type every time.
+- A list, map, text or record that it gets as an argument has to have the same in it as before.
 - It keeps the first name that it got. After `Point := pair_of(Integer); Size := pair_of(Integer)`, both print as `Point`.
 - Only a function that has a name does this. `type` anywhere else makes a new one each time.
 - A block right after a call is an argument, so write `numbers := Numbers { }` with a name, and not `stack_of(Integer) { }`.
 
 ## Reading from text
 
-`read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String` and types from `one_of` have it:
+`read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String`, `Boolean`, `Date` and types from `one_of` have it:
 
 ```madi
 Integer.read(' 42 ')        # => 42
@@ -499,7 +500,7 @@ Item := type { price : Price }
 Item.read { name | '4.35' } # => Item { price = Price { cents = 435 } }
 ```
 
-[JSON](library.md#json) can be read as a type too.
+[JSON](library.md#json) and [CSV](library.md#csv) can be read as a type too.
 
 ## Mistakes found early
 

@@ -3,14 +3,14 @@ import SwiftUI
 // One word of ui/languages/app.madi, with its settings and what's in it
 struct Part: Decodable {
     let word: String
-    var id, title, label, note, words, kind, box, value, does, press, remove, close: String?
-    var done: Bool?
+    var id, title, label, note, words, kind, box, value, does, press, open, remove, close: String?
+    var done, chosen: Bool?
     var options: [String]?
     var parts: [Part]?
 
     enum CodingKeys: String, CodingKey {
         case word = "is"
-        case id, title, label, note, words, kind, box, value, does, press, remove, close, done, options, parts
+        case id, title, label, note, words, kind, box, value, does, press, open, remove, close, done, chosen, options, parts
     }
 
     // The same part in the next screen, so that iOS moves things instead of making them again
@@ -59,10 +59,12 @@ final class Runner: Thread {
 
 @MainActor @Observable
 final class Madi {
-    private(set) var screen: Part?
+    // The screens that are open, from the first one on. Each is in the one that it was opened from
+    private(set) var screens: [Part] = []
 
-    // A sheet still shows what was in it while it moves away
-    private(set) var sheet: Part?
+    // A screen or a sheet still shows what was in it while it moves away
+    private(set) var latest: [Part] = []
+    private(set) var latestSheet: Part?
     var problem: String?
 
     let recording: URL
@@ -80,6 +82,21 @@ final class Madi {
 
         if !open(recording) {
             startOver()
+        }
+    }
+
+    var sheet: Part? {
+        screens.flatMap { $0.all("sheet") }.last
+    }
+
+    // Goes back until only that many screens are open
+    func goBack(to count: Int) {
+        while screens.count > max(count, 1) {
+            let before = screens.count
+
+            press(screens.last?.close)
+
+            if screens.count >= before { return }
         }
     }
 
@@ -123,8 +140,11 @@ final class Madi {
 
         if let last = lines.last(where: { $0.hasPrefix("screen\t") }) {
             do {
-                screen = try JSONDecoder().decode(Part.self, from: Data(last.dropFirst(7).utf8))
-                sheet = screen?.all("sheet").first ?? sheet
+                let first = try JSONDecoder().decode(Part.self, from: Data(last.dropFirst(7).utf8))
+
+                screens = Array(sequence(first: first) { $0.all("screen").first })
+                latest = screens + latest.dropFirst(screens.count)
+                latestSheet = sheet ?? latestSheet
             } catch {
                 problem = "\(error)"
             }

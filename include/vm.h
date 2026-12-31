@@ -151,7 +151,7 @@ void madi_unit_mark(struct madi_unit *u, void (*mark)(madi_obj_t *));
 unsigned int madi_vm_name_bit(madi_obj_t *name);
 void madi_vm_leave_exec(madi_vm_t *vm);
 void madi_vm_mark_exec(madi_vm_t *vm, void (*mark)(madi_obj_t *));
-madi_scope_t *madi_vm_eval_file(madi_vm_t *self, const char *file, const char *base);
+madi_scope_t *madi_vm_eval_file(madi_vm_t *self, const char *file);
 madi_scope_t *madi_vm_eval_part(madi_vm_t *self, const char *file, madi_scope_t *words, madi_scope_t *module);
 void madi_vm_eval_basics(madi_vm_t *self, const char *file);
 madi_scope_t *madi_vm_eval_str(madi_vm_t *self, const char *code);

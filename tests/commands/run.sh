@@ -212,7 +212,7 @@ check 'stop when something did not happen' 1 replay --rules stop rules.gibo
 has 'Did not happen: full' err
 "$madi" -l "$lib" record --rules stop rules.madi <clicks >live 2>err && fail 'stop while recording: exit status'
 check 'another word for --rules' 1 replay --rules maybe rules.gibo
-has 'needs refuse, mark or stop' err
+has "--rules: 'maybe' is not one of 'mark', 'stop'" err
 check 'a replay that refuses' 1 replay --rules refuse rules.gibo
 
 # Neither can the start break one, or code that takes over
@@ -326,7 +326,7 @@ check 'check nothing' 1 check
 has Usage: err
 # Errors that nothing rescues say where they happened and what led there, and end the program
 is() {
-    printf "$1" | cmp -s - err || fail "$name: not the right report"
+    printf -- "$1" | cmp -s - err || fail "$name: not the right report"
 }
 
 printf 'writeLine("before")\nf := { n |\n    n.zork\n}\ng := { x, y | f(x) }\ng(3, "a")\nwriteLine("after")\n' >error.madi
@@ -488,6 +488,17 @@ grep -q woke err && fail 'sleep: too short'
 kill -9 $pid
 wait $pid 2>/dev/null
 
+# A program can say what it needs too, which loads that. Its own function with that name is something else
+printf 'needs(File, Web, now)\nwriteLine(File.new("/").exists?, " ", now > 5)\n' >needs.madi
+check needs 0 needs.madi
+[ "$(cat out)" = 'True True' ] || fail needs
+printf 'x := 1\nneeds(File)\n' >needs.madi
+check 'needs after something else' 1 needs.madi
+has 'needs.madi:2: Error: needs has to be the first thing in a file' err
+printf 'needs := { a | writeLine("got ", a) }\nneeds(5)\n' >needs.madi
+check 'a function named needs' 0 needs.madi
+[ "$(cat out)" = 'got 5' ] || fail 'a function named needs'
+
 # How a program ends, and what it gets
 printf 'write("half")\nVirtualMachine.exit(3)\nwrite("more")\n' >exit.madi
 check 'exit with a status' 3 exit.madi
@@ -605,4 +616,30 @@ check 'check a mistake in a file of a folder' 1 check --editor rooms/attic.madi
 printf 'open := { | File.new(chairs) }\n' >rooms/door.madi
 check 'check what a file of a folder needs' 1 check --editor rooms/door.madi
 has 'Start it with needs(File)' out
+
+# Options of the commands and of programs
+for command in check compare format record replay test try; do
+    check "help of $command" 0 $command --help
+    has "Usage: madi $command" out
+    [ -s err ] && fail "$name: complained"
+done
+check 'a wrong option' 1 try --sed 3 shop.madi
+has 'There is no --sed. Did you mean --seed?' err
+cat >options.madi <<'END'
+Options := type { word : String, limit : Integer = 10 }
+options := Arguments.read(args, Options, 'Prints a word') { limit = 'How often' }
+writeLine(options.word, ' ', options.limit)
+END
+check 'options of a program' 0 options.madi tea --limit 5
+[ "$(cat out)" = 'tea 5' ] || fail "$name: something else"
+check 'help of a program' 0 options.madi --help
+has 'Usage: madi options.madi [--limit number] word' out
+check 'wrong options of a program' 1 options.madi tea --limit x
+is "--limit: 'x' is not a whole number\nUsage: madi options.madi [--limit number] word\nmadi options.madi --help says more\n"
+[ -s out ] && fail "$name: went on"
+check 'check options' 0 check options.madi
+sed 's/limit = .How often./limt = "How often"/; s/options.word/options.wrod/' options.madi >wrong_options.madi
+check 'check wrong options' 1 check wrong_options.madi
+has 'wrong_options.madi:2: Options has no limt. Did you mean limit?' out
+has 'wrong_options.madi:3: Options has no wrod. Did you mean word?' out
 echo 'Commands: all passed'

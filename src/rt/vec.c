@@ -109,13 +109,14 @@ static void vec_prepupdate(vec_t *self, int at, int new_length) {
         }
 
         // New buffer if replacing an existing item in a shared buffer
-    } else if (bd->ref_count > 1 && at < bd->used) {
+    } else if (bd->ref_count > 1 && skipped + at < bd->used) {
         bd->ref_count--;
         bd = self->buf = vec_buf_alloc(ilen, new_length > self->length ? new_length : self->length);
         memcpy(bd->items, self->first, (size_t)ilen * self->length);
         self->first = bd->items;
     }
-    bd->used = (int)(new_length + (self->first - bd->items));
+
+    bd->used = (int)(new_length + (self->first - bd->items) / ilen);
     bd->hash_length = 0;
     bd->place_byte = bd->end_byte = 0;
     self->length = new_length;
@@ -134,6 +135,9 @@ void vec_clear(vec_t *self) {
 void vec_concat(vec_t *self, vec_t *other) {
     int sc = self->length, vc = other->length;
     int sl = self->buf->item_size, vl = other->buf->item_size;
+
+    if (vc > MAX_CAPACITY - sc)
+        ERR("Unable to resize vector, since it's too long!");
 
     vec_prepupdate(self, sc, sc + vc);
 
@@ -242,14 +246,8 @@ void vec_resize(vec_t *self, int length) {
     if (length <= old_length)
         return;
 
-    vec_prepupdate(self, length - 1, length);
+    vec_prepupdate(self, old_length, length);
     clear_new(self, old_length, length);
-}
-
-void vec_resize_item(vec_t *self, vec_t *other) {
-    if (self->buf->item_size != other->buf->item_size) {
-        NYI("Cannot resize item");
-    }
 }
 
 #define SWAPITEMS(t) \
@@ -323,7 +321,8 @@ void vec_set(vec_t *self, int at, void *value) {
     if (at >= MAX_CAPACITY)
         ERR("Unable to resize vector, since it's too long!");
 
-    vec_prepupdate(self, at, at >= length ? at + 1 : length);
+    // What it leaves out in between changes too, and others that share the buffer can have items there
+    vec_prepupdate(self, at < length ? at : length, at >= length ? at + 1 : length);
 
     if (at > length)
         clear_new(self, length, at);
@@ -332,35 +331,41 @@ void vec_set(vec_t *self, int at, void *value) {
 }
 
 void vec_set_range(vec_t *self, int start, int end, vec_t *other) {
-    int i, d, sc = self->length, vc = other->length;
+    int length = self->length, count = other->length;
+    size_t item_size = (size_t)self->buf->item_size;
 
     if (start < 0)
-        start += sc;
+        start += length;
     if (end < 0)
-        end += sc;
+        end += length;
 
     // There's nothing to replace after the end
-    if (end > sc)
-        end = sc;
+    if (end > length)
+        end = length;
 
     // Same for one that ends before it starts
     if (end < start)
         end = start;
 
-    d = end - start - vc;
+    if (start < 0 || (count == 0 && end == start))
+        return;
 
-    if (d > 0)
-        for (; d > 0; d--)
-            vec_remove(self, start);
-    else if (d < 0) {
-        void *t = NULL;
+    if (count > MAX_CAPACITY - length)
+        ERR("Unable to resize vector, since it's too long!");
 
-        for (; d < 0; d++)
-            vec_insert(self, start, (void *)&t);
+    // Both can be the same, or share their items
+    vec_t with;
+    vec_copy(&with, other);
+
+    if (start > length) {
+        vec_resize(self, start);
+        length = start;
     }
 
-    for (i = 0; i < vc; i++)
-        vec_set(self, start++, vec_get(other, i));
+    vec_prepupdate(self, start, length - (end - start) + count);
+    memmove(VEC_AT(self, start + count), VEC_AT(self, end), item_size * (length - end));
+    memcpy(VEC_AT(self, start), with.first, item_size * count);
+    vec_fin(&with);
 }
 
 void vec_slice(vec_t *self, int offset, int limit) {

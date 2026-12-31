@@ -434,6 +434,11 @@ type_of_dot := { c, place |
     if(kind == 'the') {
         if(name == 'new' && on.of.same_object?(Language)) { return(Known.new('language', read_table(c, place))) }
         if(name == 'from' && (on.of.same_object?(Integer) || on.of.same_object?(Number))) { return(type_of_range(on.of, args)) }
+        reads? := ['read', 'load', 'parse'].has?(name) && ['JSON', 'Arguments'].any? { n | live_value(n).at(0).same_object?(on.of) }
+        if(reads? && (count_of(args) ||| 0) > 1 && !program.slots.has?(name)) {
+            type := type_of(args.at(1), place)
+            return(type.nil? || type.kind != 'type' ? Nil ! { Known.new('record', type.of) })
+        }
         return(type_of_live(on.of, name, args))
     }
     if(program.slots.has?(name)) { return(Nil) }
@@ -471,8 +476,8 @@ type_of_dot := { c, place |
         return(Nil)
     }
     if(kind == 'record') {
-        if(name == 'with' || (name == 'clone')) { return(on) }
         field := on.of.fields.at(name)
+        if(field.nil? && (name == 'with' || (name == 'clone'))) { return(on) }
         if(field.nil? || (args.nil?.not?)) { return(Nil) }
         if(field.maybe?) { return(Nil) }
         type := type_of(field.type, field._retrieve('place') ||| on.of.place)

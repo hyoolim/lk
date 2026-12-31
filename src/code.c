@@ -181,7 +181,7 @@ static void try_code_scope_list_num(madi_obj_t *self, madi_scope_t *local) {
 
     MADI_RETURN(
         madi_check_try(
-            CODE(self)->func, MADI_SCOPE(MADI_ARG(0)), MADI_SEQ_DATA(MADI_ARG(1)), MADI_NUM_TO_DOUBLE(MADI_ARG(2)))
+            CODE(self)->func, MADI_SCOPE(MADI_ARG(0)), MADI_SEQ_DATA(MADI_ARG(1)), MADI_NUM_TO_INDEX(MADI_ARG(2)))
             ? MADI_TRUE
             : MADI_FALSE);
 }

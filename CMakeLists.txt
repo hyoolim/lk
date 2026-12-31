@@ -14,7 +14,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
 set(MADI_INSTALL_PATH "/usr/local" CACHE PATH "Install prefix for madi")
-option(MADI_ASAN "Enable AddressSanitizer" OFF)
+option(MADI_ASAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
 add_compile_options(
     -Wall -Wextra -pedantic
@@ -28,8 +28,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if(MADI_ASAN)
-    add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
-    add_link_options(-fsanitize=address)
+    # Without the last one, undefined behavior is only printed and no test fails
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
+    add_link_options(-fsanitize=address,undefined)
+
+    # Methods are declared with the type of their object, such as madi_str_t *, and called with madi_obj_t *. Only
+    # clang knows about this one
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+        add_compile_options(-fno-sanitize=function)
+    endif()
 
     # Recycled blocks never reach free(), which would hide use-after-free from the sanitizer
     add_compile_definitions(MEM_MAX_RECYCLED=1)

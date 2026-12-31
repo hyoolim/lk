@@ -1,0 +1,85 @@
+Tester := use('tester').Tester
+
+# Code that runs more than once becomes compact steps, which leave what's rare to the usual way. Each of these does the
+# same thing four times, and something rare in some of them
+Tester.new('In loops').do {
+    error := { block | rescue { e | e.message }; block() }
+    loop_with := { f |
+        out := []
+        i := 0
+        while(i < 4) { i += 1; out.push!(error { f(i) }) }
+        out
+    }
+    always := { v | [v, v, v, v] }
+
+    # Records
+    Small := type { x : Integer, y : Integer = 2 }
+    Even := Integer.where('even') { n | n % 2 == 0 }
+    Picky := type { x : Even, y : one_of('a', 'b') = 'a' }
+    Tree := type { x : Integer, inner : Tree?, items : list_of(Integer) = [] }
+    .test('a return in a field', loop_with { i | Small { x = return(i) } }, always('Cannot return without a function to leave'))
+    .test('a field two times', loop_with { i | Small { x = i; x = 2 } }, always('x is given twice'))
+    .test('no field', loop_with { i | Small { x = i; z = 1 } }, always('Small has no z. It has x, y'))
+    .test('without one', loop_with { i | Small { y = i } }, always('Small needs x'))
+    .test('with arguments', loop_with { i | Small { a | x = i } }, always('Fields are given by name, such as x = 1'))
+    .test('a wrong value', loop_with { i | Small { x = i == 3 ? 'a' ! i } .x }, [1, 2, "x of Small must be an Integer, not 'a'", 4])
+    .test('a condition', loop_with { i | Picky { x = i } .x }, ['x of Picky must be an Integer with even, not 1', 2, 'x of Picky must be an Integer with even, not 3', 4])
+    .test('a choice', loop_with { i | Picky { x = 2; y = i == 3 ? 'c' ! 'b' } .y }, ['b', 'b', "y of Picky must be one of 'a', 'b', not 'c'", 'b'])
+    .test('one in another', loop_with { i | Tree { x = i; inner = Tree { x = i * 2 } } .inner.x }, [2, 4, 6, 8])
+    .test('a list for each', loop_with { i | t := Tree { x = i }; t.items.push!(i); t.items }, [[1], [2], [3], [4]])
+    .test('a wrong type', loop_with { i | i == 3 ? { type { x := 1 } } ! i }, [1, 2, 'A type can only have fields such as x : Number or x : Number = 0', 4])
+
+    # Views
+    Full := type { t : String, n : Integer = 0 }
+    Part := Full.view { sees(t); changes(n); m : Integer = 0 }
+    full := Full { t = 'x' }
+    part := full.as(Part)
+    .test('only sees', loop_with { i | part.t = 'y' }, always('Part only sees t. To change it, the view needs changes(t)'))
+    .test('changes', loop_with { i | part.n += i; part.m += 1; [full.n, part.m] }, [[1, 1], [3, 2], [6, 3], [10, 4]])
+    Named := type { t : String, n : Integer }
+    map := Map.new([['t', 'a'], ['n', 0]])
+    named := map.as(Named)
+    .test('a map', loop_with { i | named.n = i == 3 ? 'x' ! i; map.at('n') }, [1, 2, "n of Named must be an Integer, not 'x'", 4])
+
+    # Functions that only call one of their arguments, like if does
+    when := { a, f | f() }
+    cases := { | 1 }
+    cases += { a | 2 }
+    .test('calls it', loop_with { i | when(1) { i } }, [1, 2, 3, 4])
+    .test('a value', loop_with { i | when(1, i) }, [1, 2, 3, 4])
+    .test('one that takes more', loop_with { i | when(1) { a | a } }, always('No case of f takes these arguments'))
+    .test('one with cases', loop_with { i | when(1, @cases) }, always(1))
+    .test('if', loop_with { i | if(i > 2) { i } }, [Nil, Nil, 3, 4])
+    .test('if with a value', loop_with { i | if(i > 2, 5) }, [Nil, Nil, 5, 5])
+    .test('if with a method in C', loop_with { i | if(i > 2, [1, i]@size) }, [Nil, Nil, 2, 2])
+    .test('if with a block that takes more', loop_with { i | if(i > 2) { a | a } } .at(3), 'No case of block takes these arguments')
+    .test('if without a Boolean', loop_with { i | if('a') { 1 } }, always('No case of if takes these arguments'))
+
+    # Logic
+    .test('&& with something else', loop_with { i | (i == 3 ? 1 ! True) && True }, [True, True, "What's before && must be True or False, not 1", True])
+    .test('||| with Nil', loop_with { i | (i == 3 ? Nil ! i) ||| 'x' }, [1, 2, 'x', 4])
+    Gone := Object.with { .nil? := { | True } }
+    Slow := Object.with { .nil? := { | VirtualMachine.sleep(1.ms); True } }
+    Wrong := Object.with { .nil? := { | 5 } }
+    More := Object.with { .nil? := { a, b | True } }
+    .test('its own nil?', loop_with { i | Gone.new ||| i }, [1, 2, 3, 4])
+    .test('one that waits', loop_with { i | Slow.new ||| i }, [1, 2, 3, 4])
+    .test('one that is wrong', loop_with { i | Wrong.new ||| i }, always('||| must give a Boolean, not 5'))
+    .test('one that takes more', loop_with { i | More.new ||| i }, always('No case of nil? takes these arguments'))
+
+    # Order
+    Card := Object.with { .also(Comparable); .init! := { .n | }; .'<=>' := { o | .n <=> o.n } }
+    two := Card.new(2)
+    .test('its own order', loop_with { i | c := Card.new(i); [c < two, c > two, c == two] }, [[True, False, False], [False, False, True], [False, True, False], [False, True, False]])
+    .test('with something else', loop_with { i | Card.new(i) < 5 }, always('Cannot find slot named n'))
+    Outer := Object.with { .also(Comparable); .init! := { .c | }; .'<=>' := { o | .c <=> o.c } }
+    outer := Outer.new(two)
+    .test('through another one', loop_with { i | Outer.new(Card.new(i)) < outer }, [True, False, False, False])
+    Never := Object.with { .also(Comparable); .'<=>' := { o | Nil } }
+    .test('without order', loop_with { i | Never.new < Never.new }, always('Nil has no <'))
+
+    # Lists that know their type
+    list : list_of(Integer) = [1, 2]
+    .test('a range', loop_with { i | list.set!(0, 1, i == 3 ? ['a'] ! [i]); list.clone }, [[1, 2], [2, 2], "list can only hold an Integer, not 'a'", [4, 2]])
+    .finish
+}

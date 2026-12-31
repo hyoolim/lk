@@ -190,6 +190,7 @@ Tester.new('Type').do {
     .test('no type', attempt { type { x := 1 } }, only)
     .test('other code', attempt { type { writeLine('x') } }, only)
     .test('a type without a name', [type { x : Number.from(0) } { x = 1 } .x, attempt { type { x : (1 + 2) } }], [1, only])
+    .test('a long name', attempt { type { x : Number } { qwertyuiopqwertyuiopqwertyuiopqwertyuiop = 1 } }, 'Record has no qwertyuiopqwertyuiopqwertyuiopqwertyuiop. It has x')
     .test('twice', attempt { type { x : Number, x : Number } }, 'The type has two fields named x')
     .test('large letter', attempt { type { X : Number } }, 'The name of a field starts with a small letter')
     .test('not a type', attempt { type { x : bee } }, "x needs a type, which isn't what bee is")

@@ -15,8 +15,13 @@ App := Language.new {
     app := word { has(screen) }
 
     # Where these go is up to the device. A button of the screen itself is
-    # for all of it, and a sheet is for one task, until that's done
-    screen := word { title : String | has(many(group, button), maybe(sheet)) }
+    # for all of it, and a sheet is for one task, until that's done. A
+    # screen that's opened from another one is in it, such as the details of
+    # something in a list, and close is what going back does
+    screen := word { title : String, close : Does? |
+        has(many(group, form, button), maybe(sheet), maybe(screen))
+        check { s | s.all('screen').any? { t | t.close.nil? } ? 'a screen in another one needs close, as in screen(title, close)' }
+    }
     sheet := word { title : String, close : Does | has(form) }
 
     # Things that belong together
@@ -41,12 +46,15 @@ App := Language.new {
     button := word { label : String, does : Does | kind : one_of('plain', 'main', 'danger') = 'plain' }
     submit := word { label : String | }
 
-    # What can be read. An item can be something to tick off, and to remove
+    # What can be read. An item can be something to tick off, to open and to
+    # remove. The one that's open is chosen, which shows next to its screen
     text := word { words : String | kind : one_of('plain', 'strong', 'note', 'problem') = 'plain' }
     item := word { id : String, label : String |
         note : String = ''
         done : Boolean?
         press : Does?
+        open : Does?
+        chosen : Boolean = False
         remove : Does?
         done.needs(press)
     }
@@ -67,7 +75,7 @@ language := { host |
                 result.set!('box', value.entered_as)
                 result.set!('value', value.text)
             } else if(!value.nil?) {
-                result.set!(name, ['does', 'press', 'remove', 'close'].has?(name) ? { does_text(value) } ! value)
+                result.set!(name, ['does', 'press', 'open', 'remove', 'close'].has?(name) ? { does_text(value) } ! value)
             }
         }
         if(part.parts.size > 0) { result.set!('parts', part.parts.map { p | plain(p) }) }

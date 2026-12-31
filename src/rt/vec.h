@@ -49,7 +49,6 @@ void vec_limit(vec_t *self, int limit);
 void vec_offset(vec_t *self, int offset);
 void vec_remove(vec_t *self, int at);
 void vec_resize(vec_t *self, int length);
-void vec_resize_item(vec_t *self, vec_t *other);
 void vec_reverse(vec_t *self);
 void vec_set(vec_t *self, int at, void *value);
 void vec_set_range(vec_t *self, int start, int end, vec_t *other);

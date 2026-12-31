@@ -6,9 +6,9 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [JSON](#json) · [Date](#date) · [Time](#time)
+**Data:** [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record`, `one_of`, `list_of`, `map_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -42,7 +42,7 @@ Everything has these.
 
 ## Boolean and Nil
 
-`True`, `False` and `Nil`. They have `not?` and `toString`. `Nil` doesn't have `not?`.
+`True`, `False` and `Nil`. They have `not?` and `toString`. `Nil` doesn't have `not?`. `Boolean.read(text)` reads `true`, `false`, `yes` and `no`.
 
 `value ||| other` gives `other` if the value is `Nil`.
 
@@ -468,6 +468,63 @@ JSON.save(JSON.load('{"title":"Tea","views":7}', Article))      # => '{"title":"
 - `JSON.replace_strings(text) { s | ... }` replaces strings and names in a text, and leaves everything else exactly as it was.
 - Lists and objects can be up to 512 levels deep.
 
+## CSV
+
+What spreadsheets save and open. With a [type](types.md#records), `CSV.read` makes a record from each row, and `CSV.write` makes a text from records:
+
+```madi
+Expense := type { day : Date, what : String, unit_price : Number, paid? : Boolean = False }
+
+text := [
+    'Day,What,Unit price,Shop'
+    '2026-12-30,"Tea, green",4.5,Corner'
+    '2026-12-31,Milk,3,Market'
+].join("\n")
+expenses := CSV.read(text, Expense)
+expenses.at(0).what                 # => 'Tea, green'
+expenses.sum { e | e.unit_price }   # => 7.5
+CSV.write(expenses, ['what', 'unit_price'])     # => "what,unit_price\n\"Tea, green\",4.5\nMilk,3\n"
+
+CSV.read("day,what,unit_price\n2026-12-31,Tea,cheap", Expense)      # Error: Line 2 of the CSV, unit_price: 'cheap' is not a number
+CSV.read("day,what\n", Expense)                                    # Error: The CSV has no column for unit_price. It has day, what
+```
+
+| Method | What it does |
+| --- | --- |
+| `CSV.read(text, type)` | A record for each row after the first one, which has the names |
+| `CSV.read(text, type) { problem \| ... }` | Leaves out rows with a mistake, and gives their errors to the block |
+| `CSV.read(text)` | A map of texts for each row, with the names exactly as they're written |
+| `CSV.rows(text)` | A list of texts for each row, also for the first one |
+| `CSV.write(rows)` | The text for a list of records or maps, with a first row for the names, or for a list of lists |
+| `CSV.write(rows, columns)` | Only these columns, in this order. With a type, all of its fields, also if there are no rows |
+| `CSV.separated_by(';')` | A `CSV` with something else between the cells, such as `"\t"` |
+
+To read or write a file, use [`File`](#file), as in `CSV.read(file.readAll, Expense)`.
+
+### Columns and cells
+
+- A column belongs to a field if the names are the same without looking at capital letters, spaces, `_`, `-` and `?`. So `Unit price` is `unit_price`. Other columns are left out, and a misspelled optional one is too.
+- A cell is read with [`read`](types.md#reading-from-text) of its type, or with `from_json` if it only has that. `true`, `false`, `yes` and `no` are a `Boolean`, also in capital letters.
+- An empty cell is `''` for a `String`, and `Nil` for a type with `?`. For others, the field gets its default, or it's an error if there's none.
+- A value is written with `to_json` if it has one, and with `toString` if not. So a price that prints as `$4.50` can be `4.50` in a spreadsheet. `Nil` is an empty cell. A list or a map doesn't fit in one.
+- An error has the line of the row in `line` and the field in `field`.
+
+This reads what's right, and says what was wrong with the rest:
+
+```madi
+Tea := type { name : String, price : Number }
+teas := CSV.read("name,price\nchai,5\ngreen,?\nmint,4", Tea) { problem | writeLine(problem.message) }
+teas.map { t | t.name }             # => ['chai', 'mint']
+```
+
+### Good to know
+
+- Spreadsheets write `;` between the cells in countries where numbers have a comma, as in `4,50`. `Number` doesn't read those.
+- Excel only writes other letters than a to z right if you save as "CSV UTF-8". Text that isn't UTF-8 is an error.
+- Empty lines are left out. A row can have fewer cells than there are names, and the rest is empty then. More is an error, unless those are empty.
+- `Nil` and `''` both become an empty cell, so a `String?` that was `''` comes back as `Nil`.
+- A spreadsheet runs a cell that starts with `=`, `+`, `-` or `@` as a formula. If the text comes from strangers, look for those before you write it.
+
 ## Date
 
 A day without a time. It's a [record](types.md#records), so it can be the type of a field, and [JSON](#json) reads and writes it as text.
@@ -543,6 +600,85 @@ It has `date`, `hour`, `minute`, `second`, `clock`, `seconds` and `offset`. `+` 
 | `read(size)` | That many characters |
 
 `write` and `writeLine` are in `Core`. These use the files `STDIN` and `STDOUT`. For errors there's `STDERR`, as in `STDERR.writeLine('oops')`.
+
+## Arguments
+
+What comes after a program, such as `tea --limit 5`, is a list of strings in `args`. `Arguments.read` fills a [type](types.md#records) from it:
+
+```madi search.madi
+Options := type {
+    word : String
+    files : list_of(String)
+    limit : Integer.from(1) = 10
+    exact? : Boolean = False
+}
+options := Arguments.read(args, Options, 'Prints the lines that have a word') {
+    word = 'What to look for'
+    files = 'Where to look'
+    limit = 'How many lines to print at most'
+    exact? = 'Only whole words'
+}
+writeLine("Up to {options.limit} lines with {options.word} in {options.files.join(', ')}")
+```
+
+```console
+$ madi search.madi --limit 5 tea a.txt b.txt
+Up to 5 lines with tea in a.txt, b.txt
+$ madi search.madi --help
+Prints the lines that have a word
+
+Usage: madi search.madi [--limit number] [--exact] word files ...
+
+  word            What to look for
+  files           Where to look
+
+  --limit number  How many lines to print at most. Usually 10
+  --exact         Only whole words
+  --help          Prints this
+$ madi search.madi tea a.txt --limt 5 2>&1
+There is no --limt. Did you mean --limit?
+Usage: madi search.madi [--limit number] [--exact] word files ...
+madi search.madi --help says more
+```
+
+If something is wrong, it prints that to standard error and ends the program with exit status 1. The text about the program and the block with the descriptions can both be left out.
+
+| Field | What to type |
+| --- | --- |
+| `word : String` | A plain argument, since it has to be there. The order is the one in the type |
+| `files : list_of(String)` | All plain arguments that are left, and at least one |
+| `limit : Integer = 10`, `since : Date?` | `--limit 5` or `--limit=5` |
+| `exact? : Boolean = False` | `--exact`. With `True` as the default it's `--no-exact`. Without a default it's `False` |
+| `dry_run : Boolean` | `--dry-run` |
+| `by : one_of('name', 'date') = 'name'` | `--by date` |
+| `tags : list_of(String) = []` | `--tags a --tags b` |
+
+- Every type that can [be read from text](types.md#reading-from-text) works. [`where` and `always`](types.md#any-condition-with-where) are checked too.
+- Options can come before, between and after plain arguments. After `--` everything is plain. A negative number and `-` are always plain.
+- If an option that isn't a list is there twice, the last one counts.
+- There are no short options such as `-l`, except `-h` for `--help`.
+
+To make a field with a default a plain argument, or one without a default an option, say so around the description:
+
+```madi
+Copy := type { from : String, to : String?, log : String }
+copy := Arguments.parse(['a.txt', '--log', 'x.txt'], Copy) {
+    to = Arguments.plain('Usually the same folder')
+    log = Arguments.option('Where to write what it did')
+}
+copy.log                                    # => 'x.txt'
+copy.to                                     # => Nil
+```
+
+`Arguments.parse` takes the same as `read`, but raises an error instead of ending the program, which is what a test needs:
+
+```madi
+Size := type { width : Integer, height : Integer = 1 }
+Arguments.parse(['3'], Size)                # => Size { width = 3, height = 1 }
+Arguments.parse(['x'], Size)                # Error: width: 'x' is not a whole number
+```
+
+[`madi check`](check.md) knows the fields of `options`, and finds a description for one that isn't there. A [module](language.md#what-a-file-may-use) has to ask for both with `needs(Arguments, args)`.
 
 ## File
 

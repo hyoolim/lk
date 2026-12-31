@@ -109,6 +109,12 @@ There are two things you can change about what happened: the code, and which ste
 
 Madi makes a [past](record-and-replay.md#a-past-as-a-value) of each, runs both, and prints two sets of drawings with a line for every difference. The page puts them side by side. Without a difference there's one run, and the words that a step changed are marked as `new`, which the page shows in yellow. Games don't have that. The top of `play.madi` lists what it prints.
 
+### What each variable was
+
+Behind each line of the code, the page shows what its variables were in the step on the screen, with a column for each time through a loop. What the line changed is darker. Someone who pauses at Mia's second press of Pay sees `charges = [40] → [40, 40]`. "Values" above the code turns it off.
+
+The page asks for `values 3` once the pictures are there. `play.madi` then does the steps up to that one again with [`inside`](record-and-replay.md#what-each-variable-was), and says which text goes behind which line. A step that ran with other code than what's on the screen has none, and neither do pictures that move, as they have too many moments.
+
 ### Colors in the editor
 
 `playground/colors.js` colors the code at every key, in the tab with the words too. It tells comments, texts, numbers, keywords, constants such as `True`, types and new names apart. The grammar in `editors` colors the same things, so change both when Madi gets another keyword. Only the numbers you can drag are underlined.

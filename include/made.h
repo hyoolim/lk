@@ -13,6 +13,7 @@ struct madi_made {
     madi_obj_t *prev; // Others in the same bucket of the VM
     madi_obj_t *next;
     uint32_t hash;
+    uint64_t contents;   // Of the text, lists and maps that it got, which can have others in them by now
     madi_instr_t *place; // Where type is called
     madi_instr_t *code;  // What's between its braces
     madi_scope_t *world;

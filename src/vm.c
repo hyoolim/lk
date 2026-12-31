@@ -3,6 +3,7 @@
 #include "char.h"
 #include "charset.h"
 #include "code.h"
+#include "csv.h"
 #include "dir.h"
 #include "env.h"
 #include "err.h"
@@ -363,6 +364,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_seq_lib_init(self);
     madi_dl_lib_init(self);
     madi_record_lib_init(self);
+    madi_csv_lib_init(self);
     madi_json_lib_init(self);
 
     // extra libs
@@ -602,78 +604,54 @@ static madi_scope_t *eval(madi_vm_t *self, madi_str_t *code, madi_scope_t *words
     return fr;
 }
 
-static madi_scope_t *
-eval_file(madi_vm_t *self, const char *file, const char *base, madi_scope_t *words, madi_scope_t *module) {
+static madi_scope_t *eval_file(madi_vm_t *self, const char *file, madi_scope_t *words, madi_scope_t *module) {
     madi_str_t *filename = madi_str_new_from_cstr(self, file);
 
-    if (base != NULL && file[0] != '/') {
-        madi_str_t *root = madi_str_new_from_cstr(self, base);
-        int pslen = VEC_COUNT(MADI_SEQ_DATA(self->str_file_separator));
-        int pos = vec_find_vec(MADI_SEQ_DATA(root), MADI_SEQ_DATA(self->str_file_separator), 0);
+    madi_scope_t *fr;
+    struct madi_rsrc_chain rsrc;
+    FILE *stream;
+    const char *cfilename = vec_str_to_cstr(MADI_SEQ_DATA(filename));
 
-        if (pos >= 0) {
-            madi_str_t *orig = filename;
+    rsrc.is_str = 0;
+    rsrc.rsrc = filename;
+    rsrc.prev = self->rsrc;
+    self->rsrc = &rsrc;
+    stream = fopen(cfilename, "r");
 
-            root = madi_str_new_from_darray(self, MADI_SEQ_DATA(root));
-            pos += pslen;
+    if (stream != NULL) {
+        vec_t *src = vec_str_alloc_from_file(stream);
 
-            for (int i; (i = vec_find_vec(MADI_SEQ_DATA(root), MADI_SEQ_DATA(self->str_file_separator), pos)) > 0;)
-                pos = i + pslen;
+        fclose(stream);
 
-            vec_slice(MADI_SEQ_DATA(root), 0, pos);
-            vec_resize_item(MADI_SEQ_DATA(root), MADI_SEQ_DATA(orig));
-            vec_concat(MADI_SEQ_DATA(root), MADI_SEQ_DATA(orig));
-            filename = root;
-        }
-    }
-
-    {
-        madi_scope_t *fr;
-        struct madi_rsrc_chain rsrc;
-        FILE *stream;
-        const char *cfilename = vec_str_to_cstr(MADI_SEQ_DATA(filename));
-
-        rsrc.is_str = 0;
-        rsrc.rsrc = filename;
-        rsrc.prev = self->rsrc;
-        self->rsrc = &rsrc;
-        stream = fopen(cfilename, "r");
-
-        if (stream != NULL) {
-            vec_t *src = vec_str_alloc_from_file(stream);
-
-            fclose(stream);
-
-            if (src != NULL) {
-                fr = eval(self, madi_str_new_from_read(self, src), words, module);
-                self->rsrc = self->rsrc->prev;
-                return fr;
-
-            } else {
-                self->rsrc = self->rsrc->prev;
-                madi_vm_raise_cstr(self, "Cannot read from file named %s", filename);
-            }
+        if (src != NULL) {
+            fr = eval(self, madi_str_new_from_read(self, src), words, module);
+            self->rsrc = self->rsrc->prev;
+            return fr;
 
         } else {
             self->rsrc = self->rsrc->prev;
-            madi_vm_raise_cstr(self, "Cannot open file named %s", filename);
+            madi_vm_raise_cstr(self, "Cannot read from file named %s", filename);
         }
+
+    } else {
+        self->rsrc = self->rsrc->prev;
+        madi_vm_raise_cstr(self, "Cannot open file named %s", filename);
     }
 }
 
-madi_scope_t *madi_vm_eval_file(madi_vm_t *self, const char *file, const char *base) {
-    return eval_file(self, file, base, NULL, NULL);
+madi_scope_t *madi_vm_eval_file(madi_vm_t *self, const char *file) {
+    return eval_file(self, file, NULL, NULL);
 }
 
 // Runs one of the files of a module. The words are all that it can use from outside
 madi_scope_t *madi_vm_eval_part(madi_vm_t *self, const char *file, madi_scope_t *words, madi_scope_t *module) {
-    return eval_file(self, file, NULL, words, module);
+    return eval_file(self, file, words, module);
 }
 
 // For init.madi
 void madi_vm_eval_basics(madi_vm_t *self, const char *file) {
     self->is_loading = true;
-    madi_vm_eval_file(self, file, "");
+    madi_vm_eval_file(self, file);
     self->is_loading = false;
     self->moment = 1;
 }

@@ -110,17 +110,18 @@ int main(int argc, const char **argv) {
     // run the script
     madi_gc_resume(vm->gc);
 
+    madi_global_set("_script", MADI_OBJ(script));
+
     struct stat info;
 
     bool is_folder = stat(MADI_STR_TO_CSTR(script), &info) == 0 && S_ISDIR(info.st_mode);
 
     // All files in a folder are one program, and a test is a part of the one that it's next to
     if (is_folder || ends_with(MADI_STR_TO_CSTR(script), "_test.madi")) {
-        madi_global_set("_script", MADI_OBJ(script));
         madi_vm_eval_str(vm, is_folder ? "_run_as('folder', _script)" : "_run_as('test', _script)");
 
     } else {
-        madi_vm_eval_file(vm, vec_str_to_cstr(MADI_SEQ_DATA(script)), "");
+        madi_vm_eval_file(vm, vec_str_to_cstr(MADI_SEQ_DATA(script)));
     }
 
     madi_vm_free(vm);

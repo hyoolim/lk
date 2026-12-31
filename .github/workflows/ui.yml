@@ -14,5 +14,5 @@ jobs:
         if: always()
         run: |
           cd "$RUNNER_TEMP/out"
-          for f in iphone.gibo testShopping/manifest.json testRecordingFromElsewhere/manifest.json; do [ -f $f ] && { echo "@@FILE $f"; base64 -i $f; echo @@END; }; done
+          for f in iphone.gibo testShopping/manifest.json testRecordingFromElsewhere/manifest.json testBesideEachOther/manifest.json; do [ -f $f ] && { echo "@@FILE $f"; base64 -i $f; echo @@END; }; done
           for f in test*/*.png; do [ -f "$f" ] && { sips -s format jpeg -s formatOptions 80 --resampleWidth 600 "$f" --out /tmp/s.jpg >/dev/null; echo "@@FILE $f.jpg"; base64 -i /tmp/s.jpg; echo @@END; }; done; true

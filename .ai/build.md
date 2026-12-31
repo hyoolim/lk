@@ -1,6 +1,6 @@
 # Build & Test
 
-CMake with Ninja. Presets: `debug` (default), `release` and `asan` (AddressSanitizer, for catching memory errors and leaks).
+CMake with Ninja. Presets: `debug` (default), `release` and `asan` (AddressSanitizer and UndefinedBehaviorSanitizer, for catching memory errors, leaks and what C doesn't define, such as a number that gets too big).
 Output: `build/debug/madi` and `build/release/madi`.
 
 **Configure before navigating code.** clangd (LSP) reads `compile_commands.json` from `build/debug/`. Run `cmake --preset debug` (configure only, no compilation) to generate it. Without it, clangd has no include paths and type resolution will be wrong.
@@ -8,6 +8,8 @@ Output: `build/debug/madi` and `build/release/madi`.
 Tests live in `tests/` as `.madi` files, run via ctest with the `debug` and `asan` presets, e.g. `make test PRESET=asan`. CI runs both on Linux and macOS.
 
 A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all of its tests ran.
+
+`tests/unit/` has tests for parts of the C code. The ones for `src/rt` also make random changes and compare the result with something that's too simple to be wrong.
 
 `tests/shell.madi` has what test scripts in Madi share, such as running commands. The big checks stay in Python, so that a mistake in Madi can't hide itself.
 
@@ -40,6 +42,8 @@ Code that runs more than once becomes compact steps, and everything else is done
 The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is what a line gives, and `# Error:` how its error starts. A block with a name, as in ` ```madi shop.madi `, is a whole program, and the commands in a ` ```console ` block after it have to print what's there. Code that can't run by itself goes in a plain block, without `madi`.
 
 `make editors` builds the extension for VS Code, and checks that the colors of both editors start and end where Madi itself says that texts, comments and numbers do. The colors and snippets are only in `editors/madi.tmbundle`, and the extension copies them. After a change to the syntax, change the colors there too. CI runs this as well.
+
+`ui/ios/test.sh path/to/new/folder` taps through the app in `ui/` on an iPhone simulator, on a Mac with Xcode. It isn't one of the tests, so run it after a change to `ui/`, and copy the `iphone.gibo` it makes to `tests/ui`.
 
 To run a file: `./build/debug/madi -l stdlib <file.madi>` (`-l stdlib` loads the standard library)
 

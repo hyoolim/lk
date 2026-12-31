@@ -32,7 +32,7 @@ Then:
 6. **Keep the recordings** that showed a mistake as tests. `madi replay --rules stop bug.gibo program.madi` says whether it's fixed.
 7. **Run `madi format program.madi`**, which writes it in the usual style. Long lists of arguments get a line for each, and `---` instead of `|` after them.
 
-If something goes wrong, don't guess, and don't add prints. `madi show program.madi` runs it and prints the code with what each variable was behind every line, such as `# low = 0 | 3` for two times through a loop. For a program with `on`, [record it](#programs-you-can-record-and-replay): `madi show bug.gibo` lists the steps, and `madi show bug.gibo 2` shows the values in the second one. Then fix the code, and replay the same clicks.
+If something goes wrong, don't guess, and don't add prints. `madi show program.madi` runs it and prints the code with what each variable was behind every line, such as `# low = 0 | 3 | ·` for three times through a loop, the last one without that line. For a program with `on`, [record it](#programs-you-can-record-and-replay): `madi show bug.gibo` lists the steps, and `madi show bug.gibo 2` shows the values in the second one. Then fix the code, and replay the same clicks.
 
 **To change a program that's already there**, first save what it does now: `madi record` a session with all of its commands, or `madi record --module` for [a module](#more-than-one-file). Run `madi try` on it before your change too, so you know what was broken already, and add rules for what the code seems to rely on. After the change, `madi replay old.gibo program.madi` shows what's different.
 
@@ -278,7 +278,8 @@ by_size.at(3)                               # => ['bee', 'ant']
 - **Characters:** `text.at(0)` and `text.each { c | ... }` give characters, not strings. Write one as `0ca`, compare with that, and use `c.toString` for a string. Sizes and positions count characters, so `'마디'.size` is 2. For bytes there's `text.bytes`.
 - **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
 - **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`.
-- **Outside:** `args.at(0)` for the first argument, `readLine` without its new line, `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
+- **CSV:** `CSV.read(text, Tea)` gives a record for each row, with the column `Unit price` as `unit_price`, and an error says which line is wrong. `CSV.read(text)` gives maps of strings, `CSV.rows(text)` lists, and `CSV.write(rows)` text. Don't split lines at commas yourself.
+- **Outside:** `args.at(0)` for the first argument, or [options](#a-program-that-runs-once), `readLine` without its new line, `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
 
 `now` is the time in seconds, `random(6)` a whole number from 0 to 5, and `sleep(100.ms)` waits.
 
@@ -352,7 +353,7 @@ shop := use('shop') { Web = pretend }     # For a test
 
 Before you rewrite a module that's in use, `madi record --module shop program.madi` saves every call and answer of it to `shop.gibo`. Afterwards `madi compare shop.gibo` does the same calls with the changed one, prints each difference such as `price('tea')  4  →  4.5`, and ends with exit status 1 if there are any.
 
-`writeLine`, `List`, `JSON` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A module sees no variables of the program that uses it, so pass them to its functions.
+`writeLine`, `List`, `JSON`, `CSV` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A module sees no variables of the program that uses it, so pass them to its functions.
 
 ## A program that runs once
 
@@ -391,6 +392,26 @@ Skipped: 'x' is not a whole number
 green     4.00
 chai     11.00
 Total: $15.0
+```
+
+For arguments and options, fill a type from `args`. Fields that have to be there are plain arguments, the others are options, and `--help` and the errors come for free:
+
+```madi search.madi
+Options := type { word : String, files : list_of(String), limit : Integer = 10, exact? : Boolean = False }
+options := Arguments.read(args, Options, 'Prints the lines with a word') {
+    word = 'What to look for'
+    limit = 'How many lines at most'
+}
+writeLine("{options.word} in {options.files.join(', ')}, {options.limit} {options.exact?}")
+```
+
+```console
+$ madi search.madi tea a.txt b.txt --limit 5 --exact
+tea in a.txt, b.txt, 5 True
+$ madi search.madi tea a.txt --limit x 2>&1
+--limit: 'x' is not a whole number
+Usage: madi search.madi [--limit number] [--exact] word files ...
+madi search.madi --help says more
 ```
 
 ## Programs you can record and replay

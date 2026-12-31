@@ -84,30 +84,25 @@ code
         }
     }
     
-start 1798679440.076
-click 1798679441.698 new
-enter 1798679450.832 what=Carrots
-do 1798679452.136 Add {"id":"1798679452.136","what":"Carrots","shelf":"Vegetables"}
-click 1798679453.231 cancel
-click 1798679455.454 new
-enter 1798679463.828 what=Oat milk
-enter 1798679469.876 shelf=Dairy
-do 1798679472.314 Add {"id":"1798679472.314","what":"Oat milk","shelf":"Dairy"}
-click 1798679473.313 cancel
-click 1798679474.864 new
-enter 1798679479.412 what=Rye bread
-enter 1798679482.905 shelf=Bakery
-do 1798679485.401 Add {"id":"1798679485.401","what":"Rye bread","shelf":"Bakery"}
-click 1798679486.233 cancel
-click 1798679487.805 new
-enter 1798679492.322 what=Soap
-enter 1798679496.433 shelf=Household
-do 1798679498.659 Add {"id":"1798679498.659","what":"Soap","shelf":"Household"}
-click 1798679499.564 cancel
-do 1798679501.046 Tick {"id":"1798679452.136"}
-click 1798679503.26 new
-enter 1798679507.674 what=rye bread
-click 1798679512.832 cancel
-click 1798679513.719 cancel
-do 1798679515.992 Remove {"id":"1798679498.659"}
-enter 1798679518.014 hide=yes
+start 1798680422.924
+click 1798680424.391 new
+enter 1798680429.96 what=Carrots
+do 1798680430.542 Add {"id":"1798680430.542","what":"Carrots","shelf":"Vegetables"}
+click 1798680432.775 new
+enter 1798680437.946 what=Oat milk
+enter 1798680442.51 shelf=Dairy
+do 1798680444.542 Add {"id":"1798680444.542","what":"Oat milk","shelf":"Dairy"}
+click 1798680446.692 new
+enter 1798680450.712 what=Rye bread
+enter 1798680453.462 shelf=Bakery
+do 1798680455.891 Add {"id":"1798680455.891","what":"Rye bread","shelf":"Bakery"}
+click 1798680457.991 new
+enter 1798680462.039 what=Soap
+enter 1798680465.146 shelf=Household
+do 1798680467.208 Add {"id":"1798680467.208","what":"Soap","shelf":"Household"}
+do 1798680469.343 Tick {"id":"1798680430.542"}
+click 1798680471.241 new
+enter 1798680480.586 what=rye bread
+click 1798680525.143 cancel
+do 1798680527.981 Remove {"id":"1798680467.208"}
+enter 1798680530.062 hide=yes

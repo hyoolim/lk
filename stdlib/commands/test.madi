@@ -33,8 +33,11 @@ run := { test : String -> List |
     [printed, problem]
 }
 
-if(args.any? { a | a.startsWith('-') }) { Replay.stop('Usage: madi test [folder or file ...]') }
-paths := args.size == 0 ? { ['.'] } ! args
+Options := type { paths : list_of(String) = ['.'] }
+options := Arguments.read(args, Options, 'Runs all tests in the folders, and in the folders in there') {
+    paths = Arguments.plain('Folders, or files with tests')
+}
+paths := options.paths
 paths.each { path | if(!File.new(path).exists?) { Replay.stop('There is no ' ++ path) } }
 tests := []
 paths.each { path | tests ++= tests_in(path) }

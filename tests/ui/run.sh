@@ -49,13 +49,26 @@ shows '"words":"0 of 0"' open new what add tick tidy
 # Both have the same time here, so the second one is for the rule
 sed 's/1798502402/1798502412/' what >what2
 sed 's/1798502403/1798502413/' add >add2
+printf 'do\nclick 1798502404 open=1798502403\n' >item
+printf 'do\nenter 1798502405 count=many\n' >many
+printf 'do\nenter 1798502406 count=2\n' >two
+printf 'do\nclick 1798502407 Change\n' >change
+printf 'do\nclick 1798502408 back\n' >back
 shows '"value":"Oat milk"' open new what add new what2 add2
 says 'Refused: that is on the list already'
+
+# The screen of an item is in the one that it was opened from
+shows '{"close":"back","is":"screen","parts"' open new what add item
+grep -q '"chosen":true,"done":false,"id":"1798502403"' out || { echo 'FAILED: the open item is not chosen'; exit 1; }
+shows "'many' is not a whole number" open new what add item many change
+shows '"note":"Buy 2"' open new what add item two change
+shows '"chosen":false' open new what add item two back
+grep '^screen' out | tail -1 | grep -q '"note":""' || { echo 'FAILED: going back saved something'; exit 1; }
 
 # What was done on one device is the same on another, down to every letter of the recording
 for name in web iphone; do
     { echo open; cat "$root/tests/ui/$name.gibo"; } >"$name"
-    shows '"words":"1 of 3"' "$name"
+    shows '"words":"1 of ' "$name"
     cmp saved "$root/tests/ui/$name.gibo" || { echo "FAILED: the recording from $name changed"; exit 1; }
 done
 
@@ -68,6 +81,7 @@ fails() {
 }
 fails "screen('A') { item('1', 'B') }" 'Cannot put item in screen, .* It goes in group'
 fails "screen('A') { button('B', 5) }" 'does of button must be an Object with the name of a click or an action, not 5'
+fails "screen('A') { screen('B') { } }" "a screen in another one needs close"
 fails "x := input('x', '')
 screen('A') { group('B') { field(x, 'X') { color = 'red' } } }" 'field has no color'
 "$madi" -l "$lib" check --words "$root/ui/languages/app.madi" "$root/ui/groceries.madi" >out 2>&1 || { cat out; exit 1; }

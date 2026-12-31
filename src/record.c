@@ -1893,8 +1893,7 @@ static void settings_link_f(madi_obj_t *self, madi_scope_t *local) {
             i->next->type != MADI_INSTR_TYPE_APPLY || MADI_INSTR(i->next->v)->next == NULL)
             raise_at(local->caller,
                      i,
-                     madi_str_new_from_cstr(MADI_VM,
-                                            "What a file gets instead is given by name, such as { Web = pretend }"));
+                     madi_str_new_from_cstr(MADI_VM, "What's in here is given by name, such as { Web = pretend }"));
 
         madi_instr_t *name = MADI_INSTR(i->next->v);
 
@@ -2907,6 +2906,23 @@ static void has_default_record_str(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(field != NULL && field->first != NULL ? MADI_TRUE : MADI_FALSE);
 }
 
+// What the default gives in a list, which is empty without one
+static void default_record_str(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *type = get_declared(self);
+
+    madi_record_close(type);
+    struct madi_field *field = get_field(type, MADI_ARG(0));
+    madi_list_t *result = madi_list_new(MADI_VM);
+
+    madi_scope_stack_push(local, MADI_OBJ(result));
+
+    if (field != NULL && field->first != NULL)
+        vec_ptr_push(MADI_SEQ_DATA(result),
+                     madi_obj_add_ref(MADI_OBJ(result), get_value(SHAPE(type)->block, field->first)));
+
+    MADI_RETURN(result);
+}
+
 static void is_type_record(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(MADI_OBJ_IS_INSTANCE(self) ? MADI_FALSE : MADI_TRUE);
 }
@@ -3026,6 +3042,7 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(record, "_view_of", base_record, NULL);
     madi_obj_set_cfunc_madi(record, "_fields", fields_record, NULL);
     madi_obj_set_cfunc_madi(record, "_field_type", field_type_record_str, str, NULL);
+    madi_obj_set_cfunc_madi(record, "_default", default_record_str, str, NULL);
     madi_obj_set_cfunc_madi(record, "_default?", has_default_record_str, str, NULL);
     madi_obj_set_cfunc_madi(record, "_type?", is_type_record, NULL);
     madi_obj_set_cfunc_madi(record, "_same?", is_same_record_obj, obj, NULL);

@@ -1,44 +1,32 @@
 # madi try
-needs(File, RandomNumberGenerator, Replay, STDERR, STDOUT, VirtualMachine)
+needs(Arguments, File, RandomNumberGenerator, Replay, STDERR, STDOUT, VirtualMachine)
 Try.extend {
-    .Usage := 'Usage: madi try [--seed number] [--count number] [--rules refuse] program.madi [recording.gibo ...]'
-
+    Options := type {
+        program : String
+        recordings : list_of(String.where('the ending .gibo') { s | s.endsWith('.gibo') }) = []
+        seed : Integer?
+        count : Integer?
+        rules : one_of('refuse')?
+    }
     .command := { args |
-        paths := []
-        seed := RandomNumberGenerator.new.nextInteger.abs % 100000
-        count := .Count
-        budget := .Budget
-        refuse? := False
-        i := 0
-        while(i < args.size) {
-            arg := args.at(i)
-            if(arg.startsWith('--')) {
-                value := i + 1 < args.size ? { args.at(i + 1) } ! ''
-                if(arg == '--rules' && (value == 'refuse')) {
-                    refuse? = True
-                } else if(arg == '--seed' && (value.toInteger.nil?.not?)) {
-                    seed = value.toInteger
-                } else if(arg == '--count' && (value.toInteger.nil?.not?)) {
-                    count = value.toInteger
-                    budget = Nil
-                } else {
-                    Replay.stop(Try.Usage)
-                }
-                i += 2
-            } else {
-                paths.push!(arg)
-                i += 1
-            }
+        options := Arguments.read(args, Options, 'Looks for what breaks the rules of a program') {
+            program = 'The program, or a recording of it'
+            recordings = Arguments.plain('Recordings with clicks and replies to start from')
+            seed = 'Tries the same things again'
+            count = 'How many times to try'
+            rules = 'Only finds what gets past refusing'
         }
-        if(paths.size == 0) { Replay.stop(.Usage) }
+        paths := [options.program] ++ options.recordings
+        seed := options.seed ||| (RandomNumberGenerator.new.nextInteger.abs % 100000)
+        count := options.count ||| .Count
+        budget := options.count.nil? ? .Budget ! Nil
+        refuse? := !options.rules.nil?
         path := paths.at(0)
         examples := []
-        paths.each { i, p |
+        paths.each { p |
             if(p.endsWith('.gibo')) {
                 error := Replay.attempt { examples.push!(Replay.parse(Replay.read_file(p))) }
                 if(!error.nil?) { Replay.stop(p ++ ': ' ++ error) }
-            } else if(i > 0) {
-                Replay.stop(Try.Usage)
             }
         }
         recorded? := path.endsWith('.gibo')

@@ -402,6 +402,138 @@ TEST init_fin(void) {
 
 #pragma endregion
 
+#pragma region random
+
+// Compares random changes with the same changes of an array that has a place for every key
+enum { KEYS = 400 };
+
+struct model {
+    bool is_set[KEYS];
+    int64_t values[KEYS];
+    int length;
+};
+
+static uint32_t seed = 1;
+
+static int pick(int limit) {
+    seed = seed * 1103515245u + 12345u;
+    return (int)((seed >> 8) % (uint32_t)limit);
+}
+
+// Items often have to move out of the way of others
+static uint32_t hash_badly(const void *key) {
+    return (uint32_t)((uintptr_t)key % 7);
+}
+
+// These start at the end, and go on at the first slot
+static uint32_t hash_to_end(const void *key) {
+    return UINT32_MAX - (uint32_t)((uintptr_t)key % 3);
+}
+
+// The model says which keys there are, and the table has to give the same in every way to ask
+static bool is_same(const struct model *model, ht_t *ht) {
+    int count = 0;
+    bool is_seen[KEYS] = {false};
+
+    if (ht_length(ht) != model->length)
+        return false;
+
+    HT_EACH(ht, item, {
+        int key = (int)((uintptr_t)item->key - 0x100);
+
+        if (is_seen[key] || !model->is_set[key])
+            return false;
+
+        is_seen[key] = true;
+        count++;
+    });
+
+    if (count != model->length)
+        return false;
+
+    for (int i = 0; i < KEYS; i++) {
+        ht_item_t *item = ht_get(ht, K(i));
+
+        if ((item != NULL) != model->is_set[i])
+            return false;
+
+        if (item != NULL && ht->data->value_length > 0 && HT_ITEM_VALUE(int64_t, item) != model->values[i])
+            return false;
+    }
+
+    return true;
+}
+
+TEST random_changes(void) {
+    static ht_hash_func_t *const hashes[] = {ht_hash, ht_hash, hash_badly, hash_to_end};
+
+    for (int round = 0; round < 400; round++) {
+        ht_hash_func_t *hash = hashes[pick(sizeof(hashes) / sizeof(*hashes))];
+        int value_length = pick(4) == 0 ? 0 : sizeof(int64_t);
+        int keys = pick(2) == 0 ? 20 : KEYS; // Small tables work differently
+        ht_t *ht = ht_alloc(value_length, hash, ht_key_cmp), copied;
+        struct model model = {.length = 0}, before;
+        bool is_growing = true, has_copy = false;
+
+        for (int step = 0; step < 1200; step++) {
+            int key = pick(keys);
+            static char message[60];
+
+            snprintf(message, sizeof(message), "round %d, step %d", round, step);
+
+            // It gets full and empty again
+            if (pick(300) == 0)
+                is_growing = !is_growing;
+
+            if (pick(is_growing ? 4 : 2) == 0) {
+                ht_unset(ht, K(key));
+                model.length -= model.is_set[key];
+                model.is_set[key] = false;
+
+            } else if (is_growing || pick(3) == 0) {
+                int64_t *value = ht_set(ht, K(key));
+
+                // New ones start out empty
+                if (value_length > 0) {
+                    ASSERT_EQm(message, model.is_set[key] ? model.values[key] : 0, *value);
+                    *value = model.values[key] = step + 1;
+                }
+
+                model.length += !model.is_set[key];
+                model.is_set[key] = true;
+            }
+
+            if (pick(500) == 0) {
+                ht_clear(ht);
+                model = (struct model){.length = 0};
+            }
+
+            // Changes don't show in a copy
+            if (!has_copy && pick(400) == 0) {
+                ht_copy(&copied, ht);
+                before = model;
+                has_copy = true;
+            }
+
+            if (pick(20) == 0)
+                ASSERTm(message, is_same(&model, ht));
+        }
+
+        ASSERT(is_same(&model, ht));
+
+        if (has_copy) {
+            ASSERT(is_same(&before, &copied));
+            ht_fin(&copied);
+        }
+
+        ht_free(ht);
+    }
+
+    PASS();
+}
+
+#pragma endregion
+
 SUITE(ht) {
     // map
     RUN_TEST(get_set);
@@ -435,6 +567,8 @@ SUITE(ht) {
     RUN_TEST(free_retained_keeps_data);
     // lifecycle
     RUN_TEST(init_fin);
+    // random
+    RUN_TEST(random_changes);
 }
 
 GREATEST_MAIN_DEFS();

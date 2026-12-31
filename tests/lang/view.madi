@@ -144,6 +144,31 @@ Tester.new('View').do {
     .test('made by itself', error { Logo { image = 'x' } } .has?('Logo'), True)
     .test('of a view', error { Logo.view { z : Integer = 1 } } .has?('Logo'), True)
 
+    # What sees and changes take
+    takes := 'sees and changes take names of fields, as in sees(title) or changes(Logo.image)'
+    .test('no names', [error { Article.view { sees } }, error { Article.view { sees() } }], [takes, takes])
+    .test('not a name', [error { Article.view { sees('title') } }, error { Article.view { sees(Logo.alt.size) } }], [takes, takes])
+    .test('no such view', error { Article.view { sees(Nope.alt) } }, "Nope is not a view of Article that's already there")
+    .test('a view of something else', error { Article.view { sees(Address.street) } }, "Address is not a view of Article that's already there")
+    .test('the type itself', a.as(Article.view { sees(Article.title) }).title, a.title)
+    .test('without its view', error { Article.view { sees(sizes) } }, 'sizes is a field of the view Logo. Write Logo.sizes to use it')
+    .test('through a view that uses it', error { Article.view { sees(Logo.title) } }, "Logo only uses title itself, and doesn't add it")
+    .test('two times', error { Article.view { sees(title); changes(title) } }, 'The view has two fields named title')
+    added := 'The rule of a view can only be about fields that it adds, and not title'
+    .test('a rule about another field', error { Article.view { sees(title); n : Integer = 1; always('short') { title.size > n } } }, added)
+    .test('also inside of it', error { Article.view { sees(title); always('short') { [1].all? { v | title.size > v } } } }, added)
+    .test('of Record', error { Record.view { sees(title) } }, "Only a type that's made with type \{ ... } can have views")
+    Places := type { names : Map = Map.new }
+    Map_of := Places.view { sees(names) }
+    places := Places { }
+    places.names('here') = [1]
+    seen := places.as(Map_of).names
+    .test('sees a map', [seen.at('here'), error { seen('there') = 1 } .has?('Cannot change'), error { seen.at('here').push!(1) } .has?('Cannot change')], [[1], True, True])
+    places.names('me') = places
+    .test('sees a map with a record', error { places.as(Map_of).names } .has?('can change or reach more'), True)
+    places.names('me') = places.names
+    .test('sees a map in itself', error { places.as(Map_of).names }, 'names has too many lists and maps inside of each other')
+
     # Types that don't know each other. The data belongs to none of them
     Human := type { first : String, last : String, tags : list_of(String) = [] }
     Human.extend { .name := { | .first ++ ' ' ++ .last } }

@@ -1,0 +1,99 @@
+Tester := use('tester').Tester
+error := { block | rescue { e | e.message }; block() }
+Options := type {
+    word : String
+    files : list_of(String)
+    limit : Integer.from(1) = 10
+    exact? : Boolean = False
+    color : Boolean = True
+    dry_run : Boolean
+    by : one_of('name', 'date') = 'name'
+    since : Date?
+    tags : list_of(Integer) = []
+}
+read := { text : String | Arguments.parse(text % ' ', Options) }
+Tester.new('Arguments').do {
+    all := read('tea a b')
+    .test('plain arguments', [all.word, all.files], ['tea', ['a', 'b']])
+    .test('defaults', [all.limit, all.exact?, all.color, all.dry_run, all.by, all.since, all.tags], [10, False, True, False, 'name', Nil, []])
+    all = read('--limit 5 tea --exact a --no-color --dry-run --by=date --since 2026-01-02 --tags 1 --tags 2')
+    .test('options anywhere', [all.word, all.files, all.limit, all.exact?, all.color, all.dry_run, all.by, all.tags], ['tea', ['a'], 5, True, False, True, 'date', [1, 2]])
+    .test('a date', all.since, Date.new(2026, 1, 2))
+    .test('the last one counts', [read('tea a --limit 5 --limit 6').limit, read('tea a --no-color --color').color], [6, True])
+    .test('after -- everything is plain', read('tea -- --limit -x').files, ['--limit', '-x'])
+    .test('negative numbers and - are plain', read('tea -5 -').files, ['-5', '-'])
+    .test('= in a value', Arguments.parse(['--a=b=c'], type { a : String? }).a, 'b=c')
+    .test('an empty value', Arguments.parse(['--a='], type { a : String = 'x' }).a, '')
+
+    # Mistakes of who types them
+    .test('nothing', error { Arguments.parse([], Options) }, 'word is missing')
+    .test('no file', error { read('tea') }, 'files is missing')
+    .test('unknown', error { read('tea a --limt 5') }, 'There is no --limt. Did you mean --limit?')
+    .test('short', error { read('tea a -l 5') }, 'There is no -l. Did you mean --limit?')
+    .test('no value', error { read('tea a --limit') }, '--limit needs a value after it')
+    .test('another option instead of a value', error { read('tea a --limit --exact') }, '--limit needs a value after it')
+    .test('not a number', error { read('tea a --limit x') }, "--limit: 'x' is not a whole number")
+    .test('out of range', error { read('tea a --limit 0') }, "--limit: '0' is not an Integer from 1")
+    .test('not a choice', error { read('tea a --by x') }, "--by: 'x' is not one of 'name', 'date'")
+    .test('one of many', error { read('tea a --tags 1 --tags x') }, "--tags: 'x' is not a whole number")
+    .test('a value for a yes or no', error { read('tea a --exact=1') }, "--exact doesn't take a value")
+    .test('too many', error { Arguments.parse(['a', 'b'], type { a : String }) }, "'b' is one argument too many")
+    Stay := type { first : Integer, last : Integer; always('ends after it starts') { last >= first } }
+    .test('a rule', error { Arguments.parse(['5', '2'], Stay) }, "Stay breaks the rule 'ends after it starts' with first = 5, last = 2")
+
+    # Which field gets what
+    Copy := type { from : list_of(String), to : String }
+    copy := Arguments.parse(['a', 'b', 'c'], Copy)
+    .test('a list before another', [copy.from, copy.to], [['a', 'b'], 'c'])
+    Run := type { recording : String, program : String?, others : list_of(String) = ['x'], out : String }
+    run := { words... |
+        r := Arguments.parse(words, Run) {
+            program = Arguments.plain('Changed code')
+            others = Arguments.plain('More')
+            out = Arguments.option('Where to write')
+        }
+        [r.recording, r.program, r.others, r.out]
+    }
+    .test('plain ones that can be left out', [run('a', '--out', 'o'), run('a', 'b', '--out', 'o'), run('a', 'b', 'c', 'd', '--out', 'o')],
+        [['a', Nil, ['x'], 'o'], ['a', 'b', ['x'], 'o'], ['a', 'b', ['c', 'd'], 'o']])
+    .test('an option that has to be there', error { run('a') }, '--out is missing')
+    maybe := type { sure : Boolean? }
+    .test('yes, no or neither', [[], ['--sure'], ['--no-sure']].map { words | Arguments.parse(words, maybe).sure }, [Nil, True, False])
+    .test('a field called no_', Arguments.parse(['--no-mail'], type { no_mail : Boolean = False }).no_mail, True)
+
+    # Help
+    help := { |
+        Arguments.parse(['--help'], Options, 'Finds words') {
+            word = 'What to look for'
+            limit = 'How many at most'
+        }
+    }
+    .test('help', error { help() } .lines.offset(1), [
+        ''
+        error { help() } .lines.at(2)
+        ''
+        '  word            What to look for'
+        '  files'
+        ''
+        '  --limit number  How many at most. Usually 10'
+        '  --exact'
+        '  --no-color'
+        '  --dry-run'
+        '  --by name|date  Usually name'
+        '  --since date'
+        '  --tags number   Can be there more than once'
+        '  --help          Prints this'
+    ])
+    .test('usage', error { help() } .lines.at(2).after('.madi '),
+        '[--limit number] [--exact] [--no-color] [--dry-run] [--by name|date] [--since date] [--tags number]... word files ...')
+    .test('-h', error { Arguments.parse(['-h'], Options) } .startsWith('Usage: madi '), True)
+
+    # Mistakes in the program
+    .test('no such field', error { Arguments.parse([], Options) { wrd = 'x' } }, 'Options has no wrd. Did you mean word?')
+    .test('no text', error { Arguments.parse([], Options) { word = 5 } }, 'word needs a text that describes it')
+    .test('help is taken', error { Arguments.parse([], type { help : String? }) } .startsWith('--help is always there'), True)
+    .test('a map', error { Arguments.parse([], type { m : map_of(String) }) } .endsWith('cannot be read from text'), True)
+    .test('two lists', error { Arguments.parse([], type { a : list_of(String), b : list_of(String) }) } .startsWith('Only one plain'), True)
+    .test('a plain yes or no', error { Arguments.parse([], type { a : Boolean }) { a = Arguments.plain('x') } }, 'a is a Boolean, so it has to be an option')
+    .finish
+}

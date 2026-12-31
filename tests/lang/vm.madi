@@ -1,5 +1,36 @@
 Tester := use('tester').Tester
 Tester.new('VirtualMachine').do {
-    .test('system2', VirtualMachine.system2('echo hi'), "hi\n")
+    error := { block | rescue { e | e.message }; block(); 'no error' }
+    .test('system2', [VirtualMachine.system2('echo hi'), VirtualMachine.system2('true')], ["hi\n", Nil])
+    .test('system', VirtualMachine.system('sh', '-c', 'exit 3'), 3)
+    .test('killed', VirtualMachine.system('sh', '-c', 'kill -9 $$'), 137)
+    .test('no name', error { VirtualMachine.system }, 'Cannot run a command without a name')
+    .test('no text', error { VirtualMachine.system(5) }, 'A command and its arguments have to be text')
+
+    # Numbers that have no order
+    nan := 1e308 * 10 - 1e308 * 10
+    .test('nan', [nan <=> 1, nan == nan, nan < 1, nan > 1], [Nil, False, False, False])
+    .test('cannot sleep that long', error { VirtualMachine.sleep(nan) }, 'Cannot sleep for less than nothing')
+    order := 0
+    divided := []
+    [2, 0, 4].each { v |
+        order = nan <=> v
+        divided.push!({ rescue { e | e.message }; 8 // v }())
+    }
+    .test('nan in steps', order, Nil)
+    .test('zero in steps', divided, [4, 'Cannot divide by zero', 2])
+
+    # Something that comes later, and isn't what's needed
+    late := { v | VirtualMachine.sleep(1.ms); v }
+    fails := { | VirtualMachine.sleep(1.ms); raise('too late') }
+    failed := ~fails()
+    .test('calling what failed', [error { failed(1) }, error { failed(1) }], ['too late', 'too late'])
+    double := { x | x * 2 }
+    function := ~late(@double)
+    .test('calling what comes later', function(4), 8)
+    typed : Function = ~late(5)
+    .test('calling what is no function', error { typed(4) }, 'typed must be a Function, not 5')
+    .test('both sides', [~late(True) && False, ~late(Nil) ||| 4], [False, 4])
+
     .finish
 }

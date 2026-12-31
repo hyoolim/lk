@@ -34,6 +34,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 
 - **Unfinished methods:** `Vector` can't be filled.
 - JSON is read and written all at once, always on one line, with the names of a map in alphabetical order.
+- CSV is read and written all at once too. 100,000 rows with five cells take about 6 seconds with a type, and less than one with `CSV.rows`.
 - Web requests can't send files, or keep a connection open. There's no web server. A reply can have up to 32 MB, and is there all at once.
 - Records can't be the key of a map, or in a `Set`.
 - Times don't know time zones, and dates are only read and written like `2026-12-31`.

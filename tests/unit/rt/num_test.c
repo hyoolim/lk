@@ -206,6 +206,117 @@ TEST math_compare(void) {
     PASS();
 }
 
+/* -- random -- */
+
+// Twice as many bits as the numbers have, so that nothing is too big for it
+__extension__ typedef __int128 wide_t;
+
+static uint64_t next_bits(void) {
+    static uint64_t bits = 1;
+
+    bits = bits * 6364136223846793005u + 1442695040888963407u;
+    return bits ^ (bits >> 29);
+}
+
+// Small ones, big ones, and those next to where something changes
+static int64_t pick_int(void) {
+    static const int64_t special[] = {0, 1, -1, INT64_MAX, INT64_MIN, INT32_MAX, INT32_MIN, (int64_t)1 << 53};
+    uint64_t kind = next_bits() >> 60, bits = next_bits();
+
+    if (kind < 4)
+        return special[bits >> 61];
+
+    // Adding wraps around as unsigned numbers
+    if (kind < 6)
+        return (int64_t)((uint64_t)special[bits >> 61] + (next_bits() >> 61) - 4);
+
+    // The same number of ones with every length
+    int64_t value = (int64_t)(bits >> (1 + (next_bits() >> 58) % 63));
+    return kind % 2 == 0 ? value : -value;
+}
+
+static bool fits(wide_t v) {
+    return v >= INT64_MIN && v <= INT64_MAX;
+}
+
+TEST random_ints_and_text(void) {
+    for (int i = 0; i < 100000; i++) {
+        int64_t value = pick_int();
+        char expected[NUM_CSTR_SIZE], hex[NUM_CSTR_SIZE];
+        uint64_t size = value < 0 ? 0 - (uint64_t)value : (uint64_t)value;
+        num_t res;
+
+        snprintf(expected, sizeof(expected), "%lld", (long long)value);
+        snprintf(hex, sizeof(hex), "%s0x%llx", value < 0 ? "-" : "", (unsigned long long)size);
+
+        const char *cstr = print(num_from_int(value));
+        ASSERT_STR_EQ(expected, cstr);
+        ASSERT_EQm(cstr, NUM_TYPE_INT, parse(cstr, &res));
+        ASSERT_EQm(cstr, value, res.i);
+        ASSERT_EQm(hex, NUM_TYPE_INT, parse(hex, &res));
+        ASSERT_EQm(hex, value, res.i);
+    }
+
+    PASS();
+}
+
+// Doubles that people write, which have few digits, and those next to where the way to write them changes
+TEST random_doubles_and_text(void) {
+    for (int i = 0; i < 100000; i++) {
+        uint64_t bits = next_bits();
+        double d = (double)(bits >> (44 + bits % 20)) * pow(10, (double)(next_bits() % 45) - 22);
+        num_t res;
+
+        if (bits & 32)
+            d = nextafter(d, bits & 64 ? INFINITY : -INFINITY);
+
+        const char *cstr = print(num_from_double(bits & 16 ? -d : d));
+        ASSERT(strlen(cstr) < NUM_CSTR_SIZE);
+        ASSERT_EQm(cstr, NUM_TYPE_DOUBLE, parse(cstr, &res));
+        ASSERT_EQm(cstr, bits & 16 ? -d : d, res.d);
+    }
+
+    PASS();
+}
+
+TEST random_math(void) {
+    for (int i = 0; i < 300000; i++) {
+        int64_t x = pick_int(), y = pick_int();
+        num_t a = num_from_int(x), b = num_from_int(y), res, rest;
+        static char message[60];
+
+        snprintf(message, sizeof(message), "%lld and %lld", (long long)x, (long long)y);
+
+        ASSERT_EQm(message, fits((wide_t)x + y), num_add(a, b, &res));
+        ASSERTm(message, !fits((wide_t)x + y) || res.i == (wide_t)x + y);
+        ASSERT_EQm(message, fits((wide_t)x - y), num_subtract(a, b, &res));
+        ASSERTm(message, !fits((wide_t)x - y) || res.i == (wide_t)x - y);
+        ASSERT_EQm(message, fits((wide_t)x * y), num_multiply(a, b, &res));
+        ASSERTm(message, !fits((wide_t)x * y) || res.i == (wide_t)x * y);
+        ASSERT_EQm(message, (x > y) - (x < y), num_cmp(a, b));
+
+        // The rest has the sign of what it's divided by, and is closer to 0
+        if (y != 0) {
+            bool is_fitting = num_floor_divide(a, b, &res);
+
+            ASSERT_EQm(message, x != INT64_MIN || y != -1, is_fitting);
+            ASSERTm(message, num_mod(a, b, &rest));
+            ASSERTm(message, rest.i == 0 || (rest.i < 0) == (y < 0));
+            ASSERTm(message, y < 0 ? rest.i > y : rest.i < y);
+            ASSERTm(message, !is_fitting || (wide_t)res.i * y + rest.i == x);
+        }
+
+        // Every double of this size is whole, so it can be compared without rounding
+        double d = (double)y;
+        int expected = d >= 9223372036854775808.0 ? -1 : (x > (int64_t)d) - (x < (int64_t)d);
+
+        ASSERT_EQm(message, expected, num_cmp(a, num_from_double(d)));
+        ASSERT_EQm(message, -expected, num_cmp(num_from_double(d), a));
+    }
+
+    PASS();
+}
+
 SUITE(num) {
     RUN_TEST(int_zero);
     RUN_TEST(int_single_digit);
@@ -225,6 +336,9 @@ SUITE(num) {
     RUN_TEST(print_and_parse);
     RUN_TEST(math_limits);
     RUN_TEST(math_compare);
+    RUN_TEST(random_ints_and_text);
+    RUN_TEST(random_doubles_and_text);
+    RUN_TEST(random_math);
 }
 
 GREATEST_MAIN_DEFS();

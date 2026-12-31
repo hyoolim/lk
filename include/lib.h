@@ -5,6 +5,7 @@
 #include "charset.h"
 #include "code.h"
 #include "cptr.h"
+#include "csv.h"
 #include "dir.h"
 #include "dl.h"
 #include "env.h"

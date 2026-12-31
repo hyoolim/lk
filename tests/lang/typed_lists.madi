@@ -119,6 +119,40 @@ Tester.new('Typed lists').do {
     .test('inside of one', attempt { rows.push!([~load('a')]) }, "rows can only hold a List where each is an Integer, not a List with 'a'")
     .test('that one is there', rows, [[1]])
 
+    # One list with two types only takes what fits both. If everything that fits one of them fits the other too, it only
+    # remembers one, so this goes through all pairs
+    Even := Integer.where('no rest') { n | n % 2 == 0 }
+    types := [
+        Integer, Number, Object, String, List, Team, Integer.from(0), Integer.from(0, 9), Integer.from(2, 5)
+        Number.from(0), Even, Even.where('small') { n | n < 5 }, one_of(1, 2), one_of(1, 'a'), one_of('a', 'b')
+        one_of(Integer, String), Integer.from(0)._maybe, one_of(1, 2)._maybe, list_of(Integer)
+        list_of(Integer.from(0)), list_of(Number)._maybe, map_of(Integer)
+    ]
+    values := [1, 4, 7, -2, 1.5, 'a', 'c', Nil, [1], [-1], [1.5], Map.new([['a', 1]]), Team, Integer, List]
+    fits? := { v, type | rescue { e | False }; x : type = v; True }
+    push := { list, v | rescue { e | False }; list.push!(v); True }
+    misses := []
+    types.each { a |
+        types.each { b |
+            fit := values.keep { v | fits?(v, a) }
+            first : list_of(a) = fit.clone
+            all? := fits?(first, list_of(b))
+            all? == fit.all? { v | fits?(v, b) } ? Nil ! { misses.push!("all of {a} in {b}") }
+            one : list_of(a) = []
+            both : list_of(b) = one
+            values.each { v |
+                push(one, v) == (fits?(v, a) && fits?(v, b)) ? Nil ! { misses.push!("{v.toCode} in {a} and {b}") }
+            }
+        }
+    }
+    .test('all pairs of types', misses, [])
+
+    # Text can change in place, so what was one of the choices may not be anymore
+    choice := 'a'.clone
+    choices : list_of(one_of('a', 'b')) = [choice]
+    choice.push!(0cx)
+    .test('text that changed', attempt { again : list_of(one_of('a', 'b')) = choices } .has?('one of'), True)
+
     # Many lists, so that memory is cleaned up in between
     kept := []
     i := 0

@@ -1,6 +1,6 @@
 # First time over the code: reads the files of a program, and notes what's
 # defined and changed in which place. This also finds what a name stands for.
-needs(CSS, Global, HTML, Language, Madi, Mirror, Replay, Scope, Web)
+needs(Arguments, CSS, Global, HTML, Language, Madi, Mirror, Replay, Scope, Web)
 add_nil_name := { name, type |
     if(!type.nil? && !name.nil?) { if(type.kind == 'dot' && type.name == '_maybe') { program.nil_names.set!(name, True) } }
 }
@@ -156,6 +156,12 @@ use_module := { c, place |
         }
     }
 }
+
+# As in Arguments.read(args, Options) { limit = 'How many' }
+describes_options? := { c |
+    if(c.kind != 'dot' || !['read', 'parse'].has?(c.name) || c.args.nil?) { return(False) }
+    c.on.kind == 'bare' && c.on.name == 'Arguments' && c.args.size > 2 && c.args.last.kind == 'function'
+}
 settings_in := { c |
     found := Map.new
     c.args.each { v |
@@ -221,6 +227,16 @@ collect := { c, place |
             }
         }
         if(!c.args.nil?) { use_module(c, place) }
+        return(Nil)
+    }
+
+    # Here it's a field of the type
+    if(describes_options?(c)) {
+        c.loads? := True
+        args.last.place := place
+        args.last.takes := []
+        collect(c.on, place)
+        collect_all(args.limit(args.size - 1) ++ settings_in(c).values, place)
         return(Nil)
     }
 
@@ -491,11 +507,11 @@ live_value := { name |
     if(v.at(0).nil?) { v = [Global._retrieve(name)] }
     if(v.at(0).nil? && (has(libraries_with_types, name))) {
         load(name)
-        v = name == 'HTML' ? { [HTML] } ! { name == 'CSS' ? { [CSS] } ! { name == 'Language' ? { [Language] } ! { [Web] } } }
+        v = name == 'HTML' ? { [HTML] } ! { name == 'CSS' ? { [CSS] } ! { name == 'Language' ? { [Language] } ! { name == 'Web' ? { [Web] } ! { [Arguments] } } } }
     }
     v
 }
-libraries_with_types := set_of(['HTML', 'CSS', 'Language', 'Web'])
+libraries_with_types := set_of(['Arguments', 'HTML', 'CSS', 'Language', 'Web'])
 
 # Whether nothing at all has the name, neither in the program nor in
 # the library

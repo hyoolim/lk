@@ -15,6 +15,14 @@ Boolean.extend {
 
     # There's only one of each, and a copy wouldn't be equal to it.
     .clone := { | SELF }
+
+    # Returns what the text says, as spreadsheets and people write it.
+    .read := { text : String -> Boolean |
+        word := text.trim.lc
+        if(word == 'true' || (word == 'yes')) { return(True) }
+        if(word == 'false' || (word == 'no')) { return(False) }
+        raise("'" ++ text ++ "' is not true or false")
+    }
 }
 
 # Character
@@ -1125,6 +1133,7 @@ Core.extend {
     .Character := Character
     .CharacterSet := CharacterSet
     .Comparable := Comparable
+    .CSV := CSV
     .Enumerable := Enumerable
     .Error := Error
     .False := False
@@ -1471,6 +1480,56 @@ JSON.extend {
     }
 }
 
+# CSV
+# What this does is in _csv.madi. Few programs need that, so it's only loaded
+# when something here is called
+csv_parts := []
+csv := { |
+    if(csv_parts.size == 0) {
+        _unlimit
+        module := _new_module('_csv', True, True)
+        _load(csv_file, Global, module)
+        csv_parts.push!(module)
+    }
+    csv_parts.at(0)
+}
+CSV.extend {
+    ._separator := ','
+
+    # Returns a CSV that has something else between its cells.
+    .separated_by := { separator : String |
+        if(separator.bytes.size != 1 || ("\"\n\r".has?(separator))) { raise("separated_by needs one character, such as ';'") }
+        CSV.with { ._separator := separator.clone }
+    }
+
+    # Returns the rows as lists of text, also the first one.
+    .rows := { text : String -> List | ._split(text, ._separator).at(0) }
+
+    # Returns a map of text for each row, with the names from the first one.
+    .read := { text : String -> List | csv.read_maps(text, ._separator) }
+
+    # Returns a record for each row, or raises an error. That has the line
+    # in its line slot, and the field that it's about in field. With a
+    # block, that gets the errors, and the rows with one are left out.
+    .read += { text : String, type -> List | csv.read_as(text, type, ._separator) { e | raise(e) } }
+    .read += {
+        text : String
+        type
+        problem : Function
+        -> List
+        ---
+        csv.read_as(text, type, ._separator, @problem)
+    }
+
+    # Returns the rows as text. Records and maps get a first row with the
+    # names of their columns, and lists are written as they are.
+    .write := { rows : List -> String | csv.write_all(rows, ._separator) }
+
+    # The same with only these columns, or with the ones of a type, which
+    # are there even without any rows.
+    .write += { rows : List, columns -> String | csv.write_columns(rows, columns, ._separator) }
+}
+
 # Madi
 Madi.extend {
 
@@ -1529,10 +1588,12 @@ File.extend {
 }
 
 this_file := Mirror.of(SCOPE).file.clone
-modules_file := this_file.limit(this_file.size - 'init.madi'.size) ++ '_modules.madi'
+library_folder := this_file.limit(this_file.size - 'init.madi'.size)
+modules_file := library_folder ++ '_modules.madi'
+csv_file := library_folder ++ '_csv.madi'
 
 # Whether a file is one of those that are always there. Errors in them are about who called them
-Madi._in_library? := { file | file == this_file || (file == modules_file) }
+Madi._in_library? := { file | file == this_file || (file == modules_file) || (file == csv_file) }
 
 # Prints an error that nothing rescued, with the calls that led to it. Madi prints the file and the line before this,
 # and prints the error by itself if this fails

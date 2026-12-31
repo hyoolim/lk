@@ -191,7 +191,7 @@ Live := { folder, saved |
     # the program hears that they won't
     interrupt := { |
         stale.each { n |
-            s := Replay.step('reply', n.toString ++ ' failed The page was closed before the reply came', session.time)
+            s := Replay.step('reply', n.toString ++ ' failed It was closed before the reply came', session.time)
             once {
                 rescue { e | replay(read_back(), code); raise(e) }
                 perform(s)

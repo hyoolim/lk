@@ -99,6 +99,8 @@ madi_instr_t *madi_instr_copy(madi_instr_t *first, madi_instr_t *end) {
         copy->rsrc = i->rsrc;
         copy->line = i->line;
         copy->column = i->column;
+        copy->start = i->start;
+        copy->end = i->end;
         copy->v = i->v;
         copy->word = i->word;
         copy->opts = i->opts;
@@ -310,6 +312,8 @@ static madi_instr_t *instr_new(madi_parser_t *parser, enum madi_instr_type type)
     self->rsrc = vm->rsrc->rsrc;
     self->line = parser->line;
     self->column = parser->column;
+    self->start = parser->token_at;
+    self->end = -1;
     return self;
 }
 
@@ -325,6 +329,9 @@ madi_instr_t *madi_instr_new_more(madi_parser_t *parser) {
 
 madi_instr_t *madi_instr_new_func(madi_parser_t *parser, madi_instr_t *first) {
     madi_instr_t *new = instr_new(parser, MADI_INSTR_TYPE_FUNC);
+
+    // Unless it has braces, see readfunc
+    new->start = -1;
     new->v = MADI_OBJ(madi_lfunc_new(MADI_VM_OF(parser), NULL, first));
     return new;
 }

@@ -1,0 +1,102 @@
+Tester := use('tester').Tester
+
+# A session as text, and another one that goes on from that
+Tester.new('State').do {
+    # Does clicks and changes of the code, a second apart. With saves?, it goes on from the text after each of them
+    play := { code, steps, saves? |
+        out := []
+        VirtualMachine._retrieve('number from')(0)
+        write := { t | out.push!(t); Nil }
+        s := Replay.start_with_state(1, 100, code, @write)
+        time := 100
+        steps.each { x |
+            if(saves?) { s = Replay.resume(s.save_state, @write) }
+            time += 1
+            x.is?(List) ? { s.change(x.at(0), time) } ! { s.click(x, time) }
+        }
+        out.join.trim.replace(Newline, ' ')
+    }
+    same := { code, steps |
+        found := play(code, steps, True)
+        found == play(code, steps, False) ? found ! { 'different: ' ++ found }
+    }
+    fails := { block | rescue { e | e.message }; block(); 'worked' }
+    quiet := { t | Nil }
+
+    shop := "price := 5
+total := 0
+on('buy') \{ total += price; writeLine(total) }
+"
+    .test('a variable', same(shop, ['buy', 'buy', 'buy']), '5 10 15')
+    .test('money', same(shop.replace('5', '4.50.usd').replace('total := 0', 'total := 0.usd'), ['buy', 'buy', 'buy']), '$4.50 $9.00 $13.50')
+    .test('changed code', same(shop, ['buy', [shop.replace('5', '9')], 'buy']), '5 14')
+    .test('and back', same(shop, ['buy', [shop.replace('5', '9')], 'buy', [shop], 'buy']), '5 14 19')
+    .test('a record', same("Item := type \{ name : String, price : Number = 3 }
+list := []
+on('add') \{ list.push!(Item \{ name = 'tea' ++ list.size.toString }) }
+on('show') \{ writeLine(list) }", ['add', 'add', 'show']), "Item \{ name = 'tea0', price = 3 } Item \{ name = 'tea1', price = 3 }")
+    .test('a function with variables of its own', same("make := \{ | n := 0; \{ | n += 1; n } }
+a := make()
+b := Nil
+on('new') \{ b = make() }
+on('go') \{ writeLine(a()) }
+on('other') \{ writeLine(b()) }", ['go', 'new', 'go', 'other', 'other', 'go']), '1 2 1 2 3')
+    .test('an on that a step made', same("on('more') \{ n := 7; on('new') \{ n += 1; writeLine(n) } }", ['more', 'new', 'new']), '8 9')
+    .test('an error', same("kept := Nil
+on('fail') \{ rescue \{ e | kept = e }; raise('no tea') }
+on('show') \{ writeLine(kept.message) }", ['fail', 'show']), 'no tea')
+    .test('one thing with two names', same("a := [1]
+b := Nil
+on('same') \{ b = a }
+on('push') \{ b.push!(2); writeLine(a.size) }", ['same', 'push', 'push']), '2 3')
+    .test('something that has itself', same("a := []
+on('in') \{ a.push!(a) }
+on('look') \{ writeLine(a.at(0).same_object?(a)) }", ['in', 'look']), 'True')
+    .test('a map keeps its order', same("m := Map.new([['b', 1], ['a', 2]])
+on('set') \{ m.set!('c', m.size); m.remove!('b') }
+on('show') \{ writeLine(m.keys.join('-')) }", ['set', 'show']), 'a-c')
+    .test('timers', same("n := 0
+every(0.5) \{ n += 1 }
+on('more') \{ every(0.25) \{ n += 100 } }
+on('show') \{ writeLine(n) }", ['show', 'more', 'show', 'show']), '2 406 808')
+    .test('random numbers', same("on('roll') \{ writeLine([random(100), random(100)]) }", ['roll', 'roll', 'roll']).size > 9, True)
+    .test('rules', same("n := 0
+always('small') \{ n < 2 }
+on('add') \{ n += 1; writeLine(n) }", ['add', 'add', 'add']), '1 2 3')
+    .test('numbers of objects', same("a := [1]
+on('ask') \{ writeLine(a._id, [2]._id) }", ['ask', 'ask']), '12 13')
+
+    one := Replay.start_with_state(1, 100, shop, @quiet)
+    one.click('buy', 101)
+    state := one.save_state
+    .test('the same text again', Replay.resume(state, @quiet).save_state == state, True)
+    .test('nothing is lost by saving', one.save_state == state, True)
+    .test('a step before it', { |
+        x := Replay.start_with_state(1, 100, "never('never') \{ False }
+on('a') \{ never('two') \{ True } }", @quiet)
+        y := Replay.resume(x.save_state, @quiet)
+        y.click('a', 101)
+        y.broken.map { b | [b.rule, b.step] }
+    }(), [['two', 1]])
+    .test('changed text', fails { Replay.resume(state.replace('total=5', 'total=6'), @quiet) }, 'Cannot read the saved state, since it was changed or is from another version of Madi')
+    .test('something else', fails { Replay.resume('tea', @quiet) }, 'This is not a saved state')
+    other := (state.replace('shape ', 'shape 1') % Newline).rest.join(Newline)
+    check := VirtualMachine._retrieve('check text')
+    .test('another version', fails { Replay.resume('state 1 ' ++ check(other) ++ Newline ++ other, @quiet) } .startsWith('Cannot go on from the saved state'), True)
+    .test('without asking for it', fails { Replay.start(1, 100, shop, @quiet).save_state }, 'This session cannot save its state. Begin it with Replay.start_with_state')
+
+    # What it can't save
+    after := { code |
+        s := Replay.start_with_state(1, 100, code, @quiet)
+        s.click('go', 101)
+        fails { s.save_state }
+    }
+    .test('something that waits', after("on('go') \{ sleep(5); 1 }"), 'Cannot save while something waits')
+    .test('a type from a step', after("a := Nil
+on('go') \{ T := type \{ n : Number }; a = T \{ n = 1 } }"), 'Cannot save a type that was made after the start: the type T')
+    .test('past', { |
+        s := Replay.resume(state, @quiet)
+        s.change(shop ++ "on('back') \{ past.total }", 102)
+        fails { s.click('back', 103) }
+    }(), 'There is no past before the saved state that this goes on from')
+} .finish

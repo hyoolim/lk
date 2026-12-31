@@ -123,6 +123,31 @@ Tester.new('Made types').do {
     logged_one.save
     .test('something outside that its methods change', [logged(Integer) == Logged, log], [True, [1]])
 
+    # The fields of its object
+    Shelf := Object.with {
+        .init! := { .most | .made := [] }
+        .size_type := { | T := type { x : Integer.from(0, .most) }; .made.push!(T); T }
+        .self_type := { | type { x : Integer.from(0, SELF.most) } }
+        .block_type := { | if(True) { type { x : Integer.from(0, .most) } } }
+        .box_of := { item |
+            Box := type { most : item }
+            Box.extend { .twice := { | .most * 2 } }
+            Box
+        }
+        .grow! := { | .most += 1 }
+    }
+    shelf := Shelf.new(1)
+    all := { | [shelf.size_type, shelf.self_type, shelf.block_type] }
+    old := all()
+    Box := shelf.box_of(Integer)
+    .test('the same field', all() == old, True)
+    .test('other objects', Shelf.new(1).size_type == old.at(0), False)
+    shelf.grow!
+    now := all()
+    .test('a field that changed', [0, 1, 2].map { i | now.at(i) == old.at(i) }, [False, False, False])
+    .test('has the new value', now.map { T | T { x = 2 } .x }, [2, 2, 2])
+    .test('a field of the type with the same name', shelf.box_of(Integer) == Box, True)
+
     # Functions that are made in there have the same code, but not always the same values
     below := { n | small? := { v | v < n }; type { x : Integer; always('small') { small?(x) } } }
     .test('a function inside', [below(3) == below(3), below(3) == below(4)], [True, False])

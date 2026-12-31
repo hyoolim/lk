@@ -43,7 +43,7 @@ same := \{ v | v }
 make := \{ name | Tea \{ name = name } }
 "
     Pie := type { size : Number, tea : Object? }
-    values := [Nil, True, 5, 2.5, -3, 'it\'s\n\\ "{', 0ca, 0c\n, [1, [2]], Map.new([['a', [1]], [2, 'b']]), Map.new, Set.new([1, 2]), 3.s, Date.new(2026, 12, 30), Integer, Pie { size = 1 }, Error.new('oh')]
+    values := [Nil, True, 5, 2.5, -3, 'it\'s\n\\ "{', 0ca, 0c\n, [1, [2]], Map.new([['a', [1]], [2, 'b']]), Map.new, Set.new([1, 2]), 3.s, 0.1.decimal, 4.5.usd, Money.new(5, 'SEK'), Date.new(2026, 12, 30), Integer, Pie { size = 1 }, Error.new('oh')]
     .test('any value', compare(kinds, kinds) { m |
         values.each { v | m.same(v) }
         m.same(m.make('chai'))

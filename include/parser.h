@@ -16,6 +16,8 @@ struct madi_parser {
     vec_t *comments;
     madi_list_t *parts; // Everything that was read, if that's wanted. See keep_part
     int text_at;
+    int token_at; // Where the token that was taken last starts
+    int next_at;  // Same for the one that was read ahead, of which there's only one
     int line;
     int column;
     int ops_length;

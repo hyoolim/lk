@@ -59,6 +59,8 @@ Place := Object.with {
 # A name in a place, with the code of every value it can have
 Def := Object.with {
     .init! := { .name, .place, .line |
+        # Where the name is in the file, in bytes, or -1
+        .start := -1
         .values := []
         .type := Nil
 
@@ -96,7 +98,7 @@ Def := Object.with {
         .from := Nil
     }
 }
-Param := Object.with { .init! := { .name, .type, .self?, .rest?, .parts | } }
+Param := Object.with { .init! := { .name, .type, .self?, .rest?, .parts | .start := -1 } }
 
 # Stands in for the type of a name that ends with ? and doesn't have one.
 # It's Boolean, but a variable can also be a function that gives one
@@ -116,6 +118,7 @@ Answer := Object.with {
 #   limit     a type made with from, which is in of
 #   where     a type with a condition, where of has the code and place
 #             of the type before it, its text and the condition
+#   pattern   what like gives, where of is the Shape
 #   maybe     a type with ? after it
 #   place     a scope of the program
 #   language  made with Language.new, where of is its Table or Nil
@@ -127,7 +130,7 @@ Answer := Object.with {
 Known := Object.with { .init! := { .kind, .of | .item := Nil; .loose? := False } }
 
 # The fields of a record type
-Field := Object.with { .init! := { .name, .type, .maybe?, .needed? | } }
+Field := Object.with { .init! := { .name, .type, .maybe?, .needed? | .start := -1 } }
 Shape := Object.with { .init! := { .name, .fields, .place | .rules := [] } }
 
 # A language, and one of its words. Takes is Nil if anything goes in it
@@ -191,7 +194,9 @@ read_param := { p |
         what := p.kind == 'number' || p.kind == 'text' ? { ', not ' ++ p.value.toCode } ! ''
         report(p.line, "An argument needs a name{what}. A case for one value looks like \{ x : 1 | ... }")
     }
-    Param.new(rest? ? { name.limit(name.size - 3) } ! { name }, type, p.kind == 'self', rest?, Nil)
+    param := Param.new(rest? ? { name.limit(name.size - 3) } ! { name }, type, p.kind == 'self', rest?, Nil)
+    param.start = typed? ? { p.args.at(0).start } ! { p.start }
+    param
 }
 show_params := { params | params.map { p | show_param(p) } .join(', ') }
 show_param := { p |

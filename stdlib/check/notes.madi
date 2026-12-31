@@ -1,0 +1,82 @@
+# What each name in the code stands for, for editors. Only examine asks for this,
+# since most checks don't need it.
+
+# The start is where the name is in the file, in bytes. The kinds are:
+#
+#   def      a variable, argument, function or type of the program, where of is its Def
+#   word     any other word, where of says how it was found: live, unknown and so on
+#   slot     .name, or one that's defined on an object, where of is 'made' for that
+#   member   what's after a dot, where of is what's known about the value before it, or Nil
+#   field    a field of a record that's made or changed, where of is the Field or Nil
+#   module   the text in use('shop'), where of has the paths of its files
+#   filling  a block with the fields of a record, where of is its Shape or the type in the library
+Note := Object.with { .init! := {
+    .file
+    .start
+    .end
+    .name
+    .kind
+    .place
+    .of
+    ---
+} }
+noting? := False
+note := { start, name, kind, place, of | note(start, -1, name, kind, place, of) }
+note += { start, end, name, kind, place, of |
+    if(noting? && program.round > 1 && start >= 0 && program.caught.nil?) {
+        program.notes.push!(Note.new(program.file, start, end, name, kind, place, of))
+    }
+}
+note_word := { c, place, f | note(c.start, c.name, f.kind == 'def' ? 'def' ! 'word', place, f.kind == 'def' ? { f.def } ! { f.kind }) }
+
+# Where a name is defined
+note_defined := { c, place |
+    if(noting?) {
+        name := c.args.at(0)
+        d := place.defs.at(name.value)
+        if(!d.nil?) { note(name.start, name.value, 'def', place, d) }
+    }
+}
+note_params := { params, inner |
+    params.each { p |
+        if(!p.parts.nil?) { note_params(p.parts, inner) }
+        if(!p.name.nil?) {
+            p.self? ? { note(p.start, p.name, 'slot', inner, 'made') } ! { note(p.start, p.name, 'def', inner, inner.defs.at(p.name)) }
+        }
+    }
+}
+
+# The name in x.name, or in x.name = 5
+note_member := { c, place, on |
+    if(noting?) {
+        named? := !c.args.nil? && (c.name == '=' || c.name == ':=' || c.name == ':')
+        name := named? ? { c.args.at(0) } ! c
+        text := named? ? { name.value } ! { name.name }
+        made? := named? && c.name != '='
+        if(text.is?(String)) { note(name.start, text, made? || c.kind == 'self' ? 'slot' ! 'member', place, made? ? 'made' ! on) }
+    }
+}
+
+# Everything about one file: the mistakes in it, and the program with its notes.
+# Unsaved has the texts of files that an editor changed, by their real path. With a place,
+# there are only the notes around that, and no mistakes, which is faster
+unsaved := Map.new
+examine := { path, text, changed | examine(path, text, changed, Nil) }
+examine += {
+    path : String
+    text : String
+    changed : Map
+    at
+    ---
+    noting? = True
+    unsaved = changed
+    only = at.nil? ? Nil ! [path, at]
+    stop := { | noting? = False; unsaved = Map.new; only = Nil }
+    rescue { e | stop(); raise(e) }
+    found := find_mistakes_in_file(path, text)
+    stop()
+    [found, program]
+}
+
+# Goes back to a program that was examined before, to ask more about it
+resume := { examined | program = examined; Nil }

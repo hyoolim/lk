@@ -414,6 +414,15 @@ madi_func_t *madi_func_make_answer(madi_func_t *self) {
     return answer;
 }
 
+// Whether it only takes something that's never a plain value, such as Decimal
+static bool takes_record(madi_func_t *self) {
+    madi_obj_t *check = self->cf.sigs != NULL && VEC_COUNT(self->cf.sigs) == 1
+                            ? MADI_OBJ(MADI_SIG(VEC_AT_PTR(self->cf.sigs, 0))->check)
+                            : NULL;
+
+    return check != NULL && MADI_OBJ_IS_TYPE(check, MADI_VM_OF(self)->t_record);
+}
+
 madi_gfunc_t *madi_func_combine(madi_func_t *self, madi_func_t *other) {
     madi_vm_t *vm = MADI_VM_OF(self);
     int other_dist = get_total_distance(other);
@@ -435,7 +444,13 @@ madi_gfunc_t *madi_func_combine(madi_func_t *self, madi_func_t *other) {
     int func_i;
 
     for (func_i = 0; func_i < func_c; func_i++) {
-        if (other_dist >= get_total_distance(VEC_AT_PTR(funcs, func_i)))
+        madi_obj_t *func = VEC_AT_PTR(funcs, func_i);
+
+        // What the interpreter can do by itself has to stay the first, see get_basic in vm.c. Nothing fits both
+        if (func_i == 0 && MADI_OBJ_IS_CFUNC(func) && MADI_CFUNC(func)->basic != MADI_BASIC_NONE && takes_record(other))
+            continue;
+
+        if (other_dist >= get_total_distance(MADI_FUNC(func)))
             break;
     }
 

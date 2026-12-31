@@ -58,6 +58,7 @@ type_of_bare := { c, place |
     if((name == 'list_of' || name == 'map_of') && args.nil?.not?) {
         return(args.size == 1 ? { Known.new('items', [name == 'list_of' ? List ! Map, args.at(0), place]) } ! Nil)
     }
+    if(name == 'text_of' && args.nil?.not?) { return(type_of_text(args)) }
     if(name == 'if' && (args.nil?.not?)) {
         return(args.size == 3 ? { type_of_sides(args.last(2), place) } ! Nil)
     }
@@ -279,7 +280,7 @@ instance_of := { type |
     }
     Nil
 }
-limit_base := { limit | limit._phrase.has?('Integer') ? Integer ! Number }
+limit_base := { limit | !limit._characters.nil? ? String ! limit._phrase.has?('Integer') ? Integer ! Number }
 
 # String.where('3 to 20 letters') { s | ... }
 types := set_of(['type', 'choice', 'items', 'limit', 'where'])
@@ -357,6 +358,8 @@ fields_of := { body |
         maybe? := type.kind == 'dot' && (type.name == '_maybe')
         field := Field.new(name, maybe? ? { type.on } ! type, maybe?, !(maybe? || (s.args.size == 3)))
         field.first := if(s.args.size == 3) { s.args.at(2) }
+        field.start = s.args.at(0).start
+        field.home := program.file
         fields.set!(name, field)
     }
     fields
@@ -456,6 +459,11 @@ type_of_dot := { c, place |
                     other := type_of(args.at(0), place)
                     if(other.nil?) { return(a(Number)) }
                     if(other.kind == 'a') {
+                        if(shape?(other.of)) {
+
+                            # A Decimal stays one, and so does Money that's multiplied
+                            return(other.of.same_object?(Decimal) || (other.of.same_object?(Money) && (name == '*')) ? other ! Nil)
+                        }
                         return(a(on.of.same_object?(Integer) && other.of.same_object?(Integer) && (name != '**') ? Integer ! Number))
                     }
                     return(Nil)
@@ -484,6 +492,8 @@ type_of_dot := { c, place |
         return(type.nil? ? Nil ! { instance_of(type) })
     }
     if(kind == 'type' && (name == 'read')) { return(Known.new('record', on.of)) }
+    if(kind == 'type' && name == 'like') { return(Known.new('pattern', on.of)) }
+    if(kind == 'pattern') { return(type_of_pattern(name, on.of)) }
     if(kind == 'place') {
         d := on.of.defs.at(name)
         if(!d.nil?) { if(!d.place.open?) { return(type_of_def(d, c, args, place)) } }
@@ -499,6 +509,23 @@ type_of_range := { type, args |
     if(limits.all? { v | v.is?(type) } && (args.size == 1 || (limits.last.nil? ? False ! { limits.at(0) <= limits.last }))) {
         Known.new('limit', type.from(*limits))
     }
+}
+type_of_text := { args |
+    given := args.map { v | literal(v) }
+    if(given.any? { v | v.nil? } || !args.size.between?(1, 3)) { return(Nil) }
+    given = given.map { v | v.at(0) }
+    sizes := given.offset(1)
+    text? := given.at(0).is?(String) && given.at(0).size > 0
+    if(text? && sizes.all? { n | n.is?(Integer) && n > 0 } && (sizes.size == 0 || sizes.at(0) <= sizes.last)) {
+        Known.new('limit', text_of(*given))
+    }
+}
+
+# What the methods of a pattern give, which was made with Order.like
+type_of_pattern := { name, shape |
+    if(name == 'read') { return(Known.new('record', shape)) }
+    if(name == 'all') { return(with_item(a(List), Known.new('record', shape))) }
+    ['write', 'replace', 'text', 'toString', 'toCode'].has?(name) ? { a(String) } ! Nil
 }
 type_of_live := { object, name, args |
     css? := has(program.libraries, 'CSS') ? { object.same_object?(CSS) } ! False
@@ -697,7 +724,7 @@ misfit += {
     if(type.kind == 'limit') {
         if(!v.nil?) {
             if(!v.at(0).is?(List)) {
-                return(v.at(0).is?(type.of) ? Nil ! { not_that(with_a(type.of._phrase.replace('a ', '').replace('an ', ''))) })
+                return(v.at(0).is?(type.of) ? Nil ! { not_that(type.of._phrase) })
             }
         }
         base := limit_base(type.of)
@@ -730,6 +757,7 @@ describe := { code, type |
     v := literal(code)
     if(!v.nil?) { if(!v.at(0).is?(List)) { return(show(v.at(0))) } }
     if(type.kind == 'record') { return(with_a(name_of(type.of))) }
+    if(type.kind == 'pattern') { return('a Pattern') }
     type.of.nil? ? 'Nil' ! { with_a(type.of._CLASS) }
 }
 

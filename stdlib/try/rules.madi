@@ -48,11 +48,11 @@ Try.extend {
         Nil
     }
 
-    # Like Past.show, but a day looks like one
+    # Like Past.show, but a day or an amount looks like one
     .show := { value |
         if(Past.instance?(value, List)) {
             '[' ++ value.map { v | Try.show(v) } .join(', ') ++ ']'
-        } else if(Past.instance?(value, Date) || (Past.instance?(value, Time))) {
+        } else if([Date, Time, Decimal, Money].any? { kind | Past.instance?(value, kind) }) {
             value.toString
         } else if(Past.record?(value)) {
             value.parent._CLASS ++ ' { ' ++ value._fields.map { n | n ++ ' = ' ++ Try.show(value._retrieve(n)) } .join(', ') ++ ' }'

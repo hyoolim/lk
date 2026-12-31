@@ -47,7 +47,7 @@ button.main{background:var(--accent);color:var(--on);font-weight:600}button.main
 .end{display:flex;flex-direction:row-reverse;justify-content:end;gap:10px;margin-top:16px}
 .back,.close{background:none;padding:0 10px}.back{display:none;color:var(--accent)}.close{width:44px;padding:0;font-size:22px;color:var(--quiet)}
 dialog{width:min(440px,calc(100vw - 32px));padding:24px;border:0;border-radius:18px;background:var(--ground);color:var(--ink);box-shadow:0 24px 60px rgb(0 0 0/.3)}
-dialog::backdrop{background:rgb(0 0 0/.4)}dialog>h2{margin:0 0 16px;font-size:20px;color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.4)}dialog section{margin-bottom:0}dialog>h2{margin:0 0 16px;font-size:20px;color:var(--ink)}
 footer{padding:10px 24px;display:flex;flex-wrap:wrap;gap:2px;align-items:center;justify-content:center;font-size:14px;color:var(--quiet)}
 footer button{background:none;padding:0 12px;font-weight:400}#said{flex-basis:100%;text-align:center}#said.bad{color:var(--bad)}
 @media(max-width:800px){
@@ -67,6 +67,9 @@ const $ = id => document.getElementById(id), KEY = 'madi-ui-@@NAME@@';
 const CODE = new DOMParser().parseFromString($('code').textContent, 'text/html').documentElement.textContent;
 const now = () => (Date.now() / 1000).toFixed(3);
 const fresh = () => `gibo 11\nprogram @@NAME@@\nseed 1\ncode\n${CODE.trimEnd().split('\n').map(l => `    ${l}\n`).join('')}start ${now()}\n`;
+
+// What was done before is done again with the program of this page, since that may be a newer one
+const renewed = text => fresh().replace(/start .*\n$/, () => text.slice(text.search(/^start /m)));
 const el = (tag, look = '', ...children) => {
   const e = document.createElement(tag);
   if (look) e.className = look;
@@ -250,6 +253,6 @@ MadiVM().then(m => {
   m.ccall('ui_start', null, ['string', 'string'], ['', '/data']);
   let old = null;
   try { old = localStorage.getItem(KEY); } catch {}
-  if (!old || !send(`open \n${old}`)) send(`open \n${fresh()}`);
+  if (!old || !(send(`open \n${renewed(old)}`) || send(`open \n${old}`))) send(`open \n${fresh()}`);
 }).catch(e => { $('app').textContent = `Madi could not start here: ${e.message}`; });
 }</script></body></html>

@@ -1,0 +1,50 @@
+# One variable over the whole session
+needs(Mirror)
+Past.extend {
+    # What a variable was after a step. The timers before a step have one of
+    # their own if they changed it. amount is what a chart can show: the
+    # number, or how many items a list or a map has
+    .Moment := type {
+        step : Integer
+        timers? : Boolean = False
+        value : String
+        amount : Number? = Nil
+        changed? : Boolean = False
+    }
+    .follow := { source, plan, name |
+        trace := .trace(source, plan)
+        found := .moments(trace.frames, name)
+        if(found.size == 0) { raise(.nothing_to_follow(source, trace, name)) }
+        found
+    }
+
+    # Text, since the program goes on to change the real value
+    .moments := { frames, name |
+        found := []
+        before := Nil
+        frames.each { f |
+            now := f.values.at(name)
+            if(!now.nil?) {
+                changed? := !before.nil? && before != now.text
+                if(f.part != 'timers' || changed?) {
+                    found.push!(Past.Moment { step = f.step; timers? = f.part == 'timers'; value = now.text; amount = now.amount; changed? = changed? })
+                }
+                before = now.text
+            }
+        }
+        found
+    }
+    .nothing_to_follow := { source, trace, name |
+        names := .followed_names(trace.frames)
+        there? := !trace.done.session.nil? && Mirror.of(trace.done.session.program).names.has?(name)
+        reason := there? ? { "{name} is a function or a type, so it has no value to follow" } ! { "{source.program} has no variable {name}" }
+        names.size == 0 ? { reason } ! { reason ++ '. It has: ' ++ names.join(', ') }
+    }
+
+    # In the order in which the program makes them
+    .followed_names := { frames |
+        names := []
+        frames.each { f | f.values.keys.each { n | if(!names.has?(n)) { names.push!(n) } } }
+        names
+    }
+}

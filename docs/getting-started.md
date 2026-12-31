@@ -57,7 +57,7 @@ There's no interactive prompt yet. An error that nothing rescues stops the progr
 
 ## Set up your editor
 
-There's an extension for VS Code and a bundle for TextMate, with colors, snippets, formatting, and mistakes at their line. See [Editors](editors.md).
+There's an extension for VS Code and a bundle for TextMate, with colors, snippets, formatting, and mistakes at their line. VS Code also completes and renames. See [Editors](editors.md).
 
 ## Write programs with AI
 

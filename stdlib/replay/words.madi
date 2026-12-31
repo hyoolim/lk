@@ -41,7 +41,7 @@ words_for := { session |
 
             # The generator can return exactly 1
             n := limit
-            while(n >= limit) { n = (session.generator.nextFloat * limit).floor }
+            while(n >= limit) { n = (session.generator.nextFloat * limit).floor; session.drawn += 1 }
             n
         }
 
@@ -77,6 +77,8 @@ words_for := { session |
         # moment of its own, since it happens at other times in a replay
         past := { |
             if(session.finishing?) { raise('Use past in an on or every, and not while drawing or in a rule') }
+
+            if(session.saved_steps > 0) { raise('There is no past before the saved state that this goes on from') }
 
             # New code starts as if it had always been there
             if(session.history.size == 0 || (session.former.nil?.not?)) { raise('There is no past yet while the program starts') }
@@ -145,7 +147,11 @@ language_words := { session |
         # program, to forget what the code said when it started
         restart := { block | session.restart.set!(0, block); Nil }
 
-        # Whether that's going on right now, so nothing is printed
+        # Calls the block before the state is saved, to forget what can be
+        # made again
+        saving := { block | session.before_saving.set!(0, block); Nil }
+
+        # Whether other code takes over right now, so nothing is printed
         restarting? := { | session.former.nil?.not? }
 
         # Gives the program another word, or changes it. A variable of

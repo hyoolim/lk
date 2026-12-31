@@ -101,6 +101,7 @@ struct madi_vm {
     madi_obj_t *t_view;                                         // view
     madi_obj_t *t_task;
     madi_obj_t *t_snapshot; // snapshot
+    madi_obj_t *t_start;    // state
     madi_obj_t *t_vm;       // vm
 
     // freq used strs

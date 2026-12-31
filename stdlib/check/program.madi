@@ -24,6 +24,9 @@ Program := Object.with {
         .globals := Map.new
         .texts := []
 
+        # What each name stands for, see notes.madi
+        .notes := []
+
         # Where those of the program itself start, after others that come with it
         .first_file := 0
         .first_place := 0

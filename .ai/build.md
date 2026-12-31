@@ -41,6 +41,8 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is what a line gives, and `# Error:` how its error starts. A block with a name, as in ` ```madi shop.madi `, is a whole program, and the commands in a ` ```console ` block after it have to print what's there. Code that can't run by itself goes in a plain block, without `madi`.
 
+`tests/server/server.py` talks to `madi server` as an editor does. After a change to what `madi check` knows, or a new kind of code, see that names in it still have the right place.
+
 `make editors` builds the extension for VS Code, and checks that the colors of both editors start and end where Madi itself says that texts, comments and numbers do. The colors and snippets are only in `editors/madi.tmbundle`, and the extension copies them. After a change to the syntax, change the colors there too. CI runs this as well.
 
 `ui/ios/test.sh path/to/new/folder` taps through the app in `ui/` on an iPhone simulator, on a Mac with Xcode. It isn't one of the tests, so run it after a change to `ui/`, and copy the `iphone.gibo` it makes to `tests/ui`.

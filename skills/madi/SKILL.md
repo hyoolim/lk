@@ -32,7 +32,7 @@ Then:
 6. **Keep the recordings** that showed a mistake as tests. `madi replay --rules stop bug.gibo program.madi` says whether it's fixed.
 7. **Run `madi format program.madi`**, which writes it in the usual style. Long lists of arguments get a line for each, and `---` instead of `|` after them.
 
-If something goes wrong, don't guess, and don't add prints. `madi show program.madi` runs it and prints the code with what each variable was behind every line, such as `# low = 0 | 3 | ·` for three times through a loop, the last one without that line. For a program with `on`, [record it](#programs-you-can-record-and-replay): `madi show bug.gibo` lists the steps, and `madi show bug.gibo 2` shows the values in the second one. Then fix the code, and replay the same clicks.
+If something goes wrong, don't guess, and don't add prints. `madi show program.madi` runs it and prints the code with what each variable was behind every line, such as `# low = 0 | 3 | ·` for three times through a loop, the last one without that line. For a program with `on`, [record it](#programs-you-can-record-and-replay): `madi show bug.gibo` lists the steps, and `madi show bug.gibo total` says what the variable `total` was after each, and `madi show bug.gibo 2` shows the values in the second one. Then fix the code, and replay the same clicks.
 
 **To change a program that's already there**, first save what it does now: `madi record` a session with all of its commands, or `madi record --module` for [a module](#more-than-one-file). Run `madi try` on it before your change too, so you know what was broken already, and add rules for what the code seems to rely on. After the change, `madi replay old.gibo program.madi` shows what's different.
 
@@ -167,7 +167,7 @@ chai.tags.push!(5)                          # Error: tags of Tea can only hold a
 Tea { name = 'Chai' }                       # Error: Tea needs price
 ```
 
-Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `list_of(Tea)`, `map_of(Integer)`, and `String?`, which can be `Nil`. Look at such a value before you use it, as in `(t.note ||| '').size` or `if(!t.note.nil?) { ... }`, or `madi check` reports it. All of them can come right after a `:` or `->`. A list or map in a field or variable remembers its type and checks what goes in. A new one made from it, as with `map` or `++`, doesn't.
+Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `text_of('a-z0-9_')`, `text_of('0-9', 4)` for 4 of them, `list_of(Tea)`, `map_of(Integer)`, and `String?`, which can be `Nil`. Look at such a value before you use it, as in `(t.note ||| '').size` or `if(!t.note.nil?) { ... }`, or `madi check` reports it. All of them can come right after a `:` or `->`. A list or map in a field or variable remembers its type and checks what goes in. A new one made from it, as with `map` or `++`, doesn't.
 
 For a type that works for any other one, write a function. The same arguments give the same type:
 
@@ -208,12 +208,12 @@ JSON.save(page)                             # => '{"title":"Tea","alt":"A cup"}'
 Give a type methods with `extend`, before the first record of it is made. Functions with declared arguments work at any time, and are the usual way:
 
 ```madi
-Money := type { cents : Integer }
-Money.extend {
-    .'+' := { other : Money | Money { cents = .cents + other.cents } }
-    .toString := { | '$' ++ (.cents / 100).toString(0, 2) }
+Weight := type { grams : Integer }
+Weight.extend {
+    .'+' := { other : Weight | Weight { grams = .grams + other.grams } }
+    .toString := { | (.grams / 1000).toString(0, 2) ++ ' kg' }
 }
-"{Money { cents = 450 } + Money { cents = 50 }}"    # => '$5.00'
+"{Weight { grams = 450 } + Weight { grams = 50 }}"  # => '0.50 kg'
 
 Circle := type { r : Number }
 Square := type { side : Number }
@@ -271,15 +271,40 @@ by_size.at(3)                               # => ['bee', 'ant']
 0ca == 'a'                                  # => False
 ```
 
+To take text apart or find something in it, write what it looks like, with a hole for each field. There are no regular expressions:
+
+```madi
+Order := type { tea : String, count : Integer.from(1) }
+order := Order.like('{tea} x{count}')
+order.read('green chai x2').count           # => 2
+order.read('chai x0')                       # Error: 'chai x0' is not like '{tea} x{count}': count has to be an Integer from 1, not '0'
+order.write(Order { tea = 'mint', count = 3 })      # => 'mint x3'
+Tag := type { name : text_of('a-z0-9_') }
+Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'green']
+```
+
+`find` gives the first one or `Nil`, `fits?` says if the whole text is like that, and `replace(text) { tag | ... }` changes each. Use single quotes, and put something between two holes.
+
 - **For all of these:** `map`, `keep`, `reject`, `find`, `any?`, `all?`, `has?`, `count`, `reduce(start) { a, v | ... }`, `sum`, `max`, `min`, `max_by`, `min_by`, `sort`, `sort_by`, `group`, `unique`.
 - **Lists and strings:** `size`, `at`, `first`, `last`, `first(n)`, `slice(start, length)`, `position(value)`, `reverse`, `limit(n)`, `offset(n)`. Lists also have `push!`, `pop!`, `shift!`, `insert!(at, v)`, `remove!(at)`, `flatten`, `zip`, `chunk`.
 - **Maps:** `at`, `set!`, `has?`, `remove!`, `update!`, `keys`, `values`, `pairs`, `size`, and `each`, `map`, `keep` with `{ key, value | ... }`. `Set.new([1, 2])` has `add!`, `remove!` and `has?`.
 - **Strings:** `words`, `lines`, `replace(from, to)`, `find(text)`, `before(text)`, `after(text)`, `startsWith`, `endsWith`, `uc`, `lc`, `cap`, `justifyLeft(n)`.
 - **Characters:** `text.at(0)` and `text.each { c | ... }` give characters, not strings. Write one as `0ca`, compare with that, and use `c.toString` for a string. Sizes and positions count characters, so `'마디'.size` is 2. For bytes there's `text.bytes`.
 - **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
+- **Prices:** use `Money`, not numbers, since `0.1 + 0.2` isn't `0.3`. See below.
 - **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`.
 - **CSV:** `CSV.read(text, Tea)` gives a record for each row, with the column `Unit price` as `unit_price`, and an error says which line is wrong. `CSV.read(text)` gives maps of strings, `CSV.rows(text)` lists, and `CSV.write(rows)` text. Don't split lines at commas yourself.
 - **Outside:** `args.at(0)` for the first argument, or [options](#a-program-that-runs-once), `readLine` without its new line, `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
+
+```madi
+price := 19.99.usd
+Dollars := Money.in('USD')                  # The type for a field with only that currency
+"{price * 3}, tax {price * 0.0825}"         # => '$59.97, tax $1.65'
+10.usd.split(3)                             # => [3.34.usd, 3.33.usd, 3.33.usd]
+[price].reduce(0.usd) { sum, p | sum + p }  # Money.new(5, 'SEK') makes others
+Money.read('4.50', 'USD').amount            # => 4.5.decimal
+0.1.decimal + 0.2                           # => 0.3.decimal
+```
 
 `now` is the time in seconds, `random(6)` a whole number from 0 to 5, and `sleep(100.ms)` waits.
 
@@ -487,4 +512,4 @@ Broken rule: sold more than there is
 
 ## What isn't there
 
-No default arguments, `super`, `finally`, `switch`, regular expressions, sets or maps in brackets, `[a, b] := list`, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, `rescue`, cases with values, `find` and `%`, `Map.new`, `.at`, and `use`.
+No default arguments, `super`, `finally`, `switch`, regular expressions (use `like`), sets or maps in brackets, `[a, b] := list`, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, `rescue`, cases with values, `find` and `%`, `Map.new`, `.at`, and `use`.

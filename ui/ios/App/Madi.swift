@@ -80,7 +80,11 @@ final class Madi {
         recording = folder.appending(path: "saved.gibo")
         runner = Runner(root: root.path(percentEncoded: false), folder: folder.path(percentEncoded: false))
 
-        if !open(recording) {
+        let opened = openSaved() || open(recording)
+
+        problem = nil
+
+        if !opened {
             startOver()
         }
     }
@@ -128,10 +132,23 @@ final class Madi {
         return send("open \n\(text)")
     }
 
+    // What was done before is done again with the program of this app, since that may be a newer one
+    private func openSaved() -> Bool {
+        guard let text = try? String(contentsOf: recording, encoding: .utf8),
+              let start = text.range(of: "\nstart ") else { return false }
+
+        return send("open \n\(beginning)\(text[start.lowerBound...].dropFirst())")
+    }
+
     func startOver() {
+        _ = send("open \n\(beginning)start \(now)\n")
+    }
+
+    // The part of a recording that comes before what was done
+    private var beginning: String {
         let lines = code.split(separator: "\n", omittingEmptySubsequences: false).map { "    \($0)\n" }.joined()
 
-        _ = send("open \ngibo 11\nprogram \(name)\nseed 1\ncode\n\(lines)start \(now)\n")
+        return "gibo 11\nprogram \(name)\nseed 1\ncode\n\(lines)"
     }
 
     private func send(_ command: String) -> Bool {

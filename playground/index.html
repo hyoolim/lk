@@ -68,6 +68,12 @@ h3.k{font:600 16px/1.3 Inter,sans-serif;margin:20px 0 8px}
 .notes>section>p{max-width:68ch;margin:0 0 14px}code{font:.92em "IBM Plex Mono",monospace;overflow-wrap:anywhere}
 a{color:var(--blue)}
 .val{color:var(--soft)}.val::before{content:'';margin-left:2ch}.val.chg{color:var(--ink);font-weight:500}#madi.values .val{display:inline}.val{display:none}
+#follow{margin-top:12px}#lanes{margin-left:var(--track,96px)}#follow[hidden]{display:none}#names{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:14px;color:var(--soft)}
+#names button{min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer;font:14px "IBM Plex Mono",monospace;color:var(--ink)}#names button:hover{border-color:var(--blue)}#names button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--on)}
+.lane{position:relative;margin-top:10px}.lane .bars{position:relative;height:56px;border-bottom:1px solid var(--line)}.lane.flat .bars{height:20px}.lane .whose{position:absolute;right:100%;top:0;width:var(--track,96px);padding-right:8px;font-size:13px;line-height:18px;color:var(--soft)}.lane .whose b{display:block;font:500 13px/18px "IBM Plex Mono",monospace;color:var(--ink);overflow:hidden;text-overflow:ellipsis}.lane .texts{position:relative;height:22px}
+.lane .part{position:absolute;top:0;height:100%;border:0;padding:0;background:none;cursor:pointer}.lane .part:hover{background:var(--field)}.lane .part i{position:absolute;left:0;right:2px;background:var(--blue);opacity:.45;min-height:2px}.lane .part.on i{opacity:1}.lane.old .part i{background:var(--soft)}.lane .part.broke i{background:var(--bad)}
+.lane .texts span{position:absolute;font:13px/22px "IBM Plex Mono",monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:6px}.lane.old .texts span{color:var(--soft)}.lane .none{font-size:14px;color:var(--soft)}
+.val button{pointer-events:auto;border:0;padding:0;background:none;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.val button:hover,.val button[aria-pressed=true]{color:var(--blue);text-decoration-style:solid}.opening #names{display:none}
 @media(min-width:861px){#bench.values{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .tabs>[role=tablist]{display:contents}.tabs #values{margin-left:auto}#values::before{content:'';display:inline-block;width:12px;height:12px;margin-right:7px;border:1.5px solid;border-radius:3px;vertical-align:-1px}#values[aria-pressed=true]{color:var(--ink)}#values[aria-pressed=true]::before{background:var(--blue);border-color:var(--blue)}
 @media(max-width:860px){#now-side{order:-1}#bench{grid-template-columns:minmax(0,1fr)}.ed,#words{height:400px}.need{grid-template-columns:minmax(0,1fr)}}
@@ -137,6 +143,7 @@ a{color:var(--blue)}
 <div id="now-side"><h2 id="now-title">Result</h2><div id="stage" class="stage"></div><div class="pointer" id="stage-pointer" hidden aria-hidden="true"><i></i><svg viewBox="0 0 24 24" width="28" height="28"><path d="M5 2.5v17l4.6-4.1 2.9 6.4 3-1.4-2.9-6.2h6.2z"/></svg></div></div>
 </div>
 <div id="player"><button class="ui" id="play" type="button">Pause</button><div id="track"><span id="caption"></span><div id="line-of-time"><div id="ticks" aria-hidden="true"></div><input type="range" id="time" min="0" step="any" value="0" aria-label="Moment"></div></div><button class="ui" id="fresh" type="button" hidden>New game</button></div>
+<div id="follow" hidden><div id="names" role="group" aria-label="Follow a variable"></div><div id="lanes"></div></div>
 <pre id="printed" hidden></pre>
 <ul id="notes" aria-label="What's different" hidden></ul>
 <div class="bar" id="did-bar"><h3 class="k" id="who">What you did</h3><button class="ui" id="undo" type="button" hidden>Undo</button></div>
@@ -211,7 +218,7 @@ const call=async(s,want)=>{await ready;return ask({'/old.gibo':s.gibo,'/change':
 // says what's different in words at the end. Until something is drawn, the drawing from before is there
 const wanted=s=>{if(!shown||shown.version!==s.version)return'pages '+(/^(infra|home|bee)$/.test(kind)?'-1 ':'')+(land?'-2 -1':[...drag?[]:[0],now_at(),now_at()+1].join(' '));
  const all=shown.now.length,from=now_at(),miss=[];for(let j=0;j<all&&!shown.is_game;j++){const i=(from+j)%all;if(i<shown.good&&(!shown.now[i]||shown.now[i].late)||shown.was&&i<shown.was_good&&(!shown.was[i]||shown.was[i].late))miss.push(i)}
- if(miss.length)return'pages '+miss.slice(0,drag?2:4).join(' ');if(shown.was&&!shown.has_notes&&!drag)return'notes';
+ if(miss.length)return'pages '+miss.slice(0,drag?2:4).join(' ');if(needs_follow())return'follow '+following[kind];if(shown.was&&!shown.has_notes&&!drag)return'notes';
  if(needs_values(from))return'values '+from};
 const run=async()=>{if(!url||busy)return;busy=true;
  for(let want,before;want=wanted(state[kind]);){const k=kind,s=state[k],{code,change,version}=s,began=performance.now(),key=[k,version,want]+'';
@@ -247,6 +254,7 @@ const parse=out=>{const r={did:[],runs:{},parts:{},times:[],said:[],printed:[],n
   else if(word==='said')r.said=p;
   else if(word==='pending'){if(which==='now')r.pending.push(p[0])}
   else if(word==='note')r.notes.push(p[0]);
+  else if(word==='variables')r.names=p[0].split(' ').filter(n=>n);
   else if(word==='value')r.behind.push({line:+p[0],at:+p[1],text:p[2]});
   else if(word==='done')r.end=p[0];
   else if(word==='stopped')r.error??=p.filter(x=>x).join('\n').replace(/^\S+:\d+: \w+: /,'Madi stopped: ')}
@@ -255,7 +263,7 @@ const parse=out=>{const r={did:[],runs:{},parts:{},times:[],said:[],printed:[],n
 const show=(out,ms,version,want)=>{const r=parse(out),old=shown,is_more=!!old&&old.version===version;
  r.version=version;r.good=r.now.length;r.was_good=r.was?.length;r.ms=is_more?old.ms:ms;
  if(want==='notes')r.has_notes=true;else if(is_more){r.has_notes=old.has_notes;r.notes=old.notes}
- r.values=is_more?old.values||[]:[];if(want?.startsWith('values '))r.values[+want.slice(7)]=r.behind;
+ r.values=is_more?old.values||[]:[];r.names??=old?.names;r.follows=is_more?old.follows:{};if(want?.startsWith('follow '))r.follows[want.slice(7)]=r.parts.follow||[];if(want?.startsWith('values '))r.values[+want.slice(7)]=r.behind;
  paint(+/\(line (\d+)\)/.exec(r.error)?.[1]);
  if(r.error)say(r.error,1);else say(`${r.said[0]} in ${Math.round(r.ms)} ms${r.said[1]}`);
  // New code that can't start leaves the old run on the screen
@@ -320,13 +328,13 @@ const draw_step=i=>{on=i;drawn++;const p=page_of(shown.now,i);$('stage').replace
  // In a game, how it was is also behind the new one
  const real=$('stage').querySelector('[data-ghost]');real?.before(...[...$('was').querySelectorAll('[data-ghost]')].map(e=>{const g=e.cloneNode(true);g.classList.add('ghost');return g}));
  name_step(i)};
-const name_step=i=>{on=i;values_of(i);const caption=shown.parts.captions[i],all=[...$('log').querySelectorAll('.fr')],c=all[i],log=$('log');$('caption').replaceChildren(...caption?[build_own(caption)]:[]);
+const name_step=i=>{on=i;values_of(i);light(i);const caption=shown.parts.captions[i],all=[...$('log').querySelectorAll('.fr')],c=all[i],log=$('log');$('caption').replaceChildren(...caption?[build_own(caption)]:[]);
  all.forEach((c,j)=>c.classList.toggle('on',j===i));
  if(c&&!log.matches(':hover')){const x=c.offsetLeft-log.offsetLeft;if(x<log.scrollLeft||x+c.offsetWidth>log.scrollLeft+log.clientWidth)log.scrollTo({left:x-60,behavior:calm?'auto':'smooth'})}};
 // The cards of the steps, the marks on the timeline, and what's different. Every card has a small picture of its step
 const around=()=>{for(const id of['log','ticks','dials'])put(id,shown.parts[id]);$('ticks').style.setProperty('--all',Math.max(length(),.001));
  for(const v of $('log').querySelectorAll('[data-page]')){const p=shown.now[v.dataset.page];v.parentElement.hidden=!p?.children.length;if(v.page!==p){v.page=p;v.replaceChildren(...(p?.children||[]).map(build))}}
- name_step(on);dial()};
+ name_step(on);show_follow();dial()};
 const draw=()=>{set_values();$('was-side').hidden=!shown.was;$('stages').classList.toggle('two',!!shown.was);$('now-title').textContent=shown.was?'With your changes':'Result';
  if(wide!==$('stage').offsetWidth){wide=$('stage').offsetWidth;tall=0}make_room([...shown.now,...shown.was||[]]);
  moment=Math.min(moment,Math.max(length(),shown.is_game?1e9:0));draw_step(now_at());moment=Math.min(moment,length());$('fresh').hidden=!once();around();place()};
@@ -342,9 +350,24 @@ let has_values=true;try{has_values=localStorage.getItem('madi-values')!=='no'}ca
 const needs_values=i=>(has_values||kind===STORY)&&tab==='madi'&&!drag&&!shown.is_game&&i<shown.good&&i<=count()&&!shown.values?.[i];
 let behind=[];const values_of=i=>{if(!shown||shown.is_game)behind=[];else if(shown.values?.[i])behind=shown.values[i];else if(shown.version===state[kind].version)run();show_values()};
 const show_values=()=>{for(const v of $('hl').querySelectorAll('.val'))v.remove();
- for(const{line,at,text}of behind){const l=$('hl').children[line-1];if(!l||!l.textContent)continue;l.append(el('span','val'+(text.includes(' → ')?' chg':''),' '.repeat(Math.max(0,at-l.textContent.length))+text))}};
+ for(const{line,at,text}of behind){const l=$('hl').children[line-1];if(!l||!l.textContent)continue;const v=el('span','val'+(text.includes(' → ')?' chg':''),' '.repeat(Math.max(0,at-l.textContent.length)));
+  // The name of a variable of the program can be followed. Others are only there for a moment
+  for(const part of text.split(/((?:^|(?<=, ))[^\s,=]+(?= *= ))/)){if(shown?.names?.includes(part))v.append(name_button(part));else v.append(part)}l.append(v)}};
 const set_values=()=>{const is_moving=!!shown?.is_game,is_on=!is_moving&&(has_values||kind===STORY);$('values').hidden=is_moving;$('values').setAttribute('aria-pressed',is_on);for(const id of['madi','bench'])$(id).classList.toggle('values',is_on)};
 $('values').onclick=()=>{has_values=!has_values;try{localStorage.setItem('madi-values',has_values?'yes':'no')}catch{}set_values();pick('madi');draw();if(has_values)values_of(now_at())};
+
+// One variable over all steps, below the timeline. Madi draws it, see Follow in around.madi. Pressing its name behind the
+// code or in the list shows it, and pressing that again hides it. The opening shows what went wrong
+const following={[STORY]:'charges'},needs_follow=()=>following[kind]&&(kind!==STORY||part>1)&&!shown.is_game&&shown.good&&shown.names?.includes(following[kind])&&!shown.follows?.[following[kind]];
+const name_button=name=>{const b=el('button','',name);b.type='button';b.title=`Show ${name} over all steps`;b.setAttribute('aria-pressed',name===following[kind]);b.tabIndex=-1;b.dataset.follow=name;return b};
+const show_follow=()=>{const names=shown?.is_game?[]:shown?.names||[],name=following[kind],lanes=names.includes(name)&&(kind!==STORY||part>1)?shown.follows?.[name]:[];$('follow').hidden=!names.length||kind===STORY&&part<2;
+ if($('names').textContent!=='Follow'+names.join(''))$('names').replaceChildren(el('span','','Follow'),...names.map(n=>{const b=name_button(n);b.tabIndex=0;return b}));
+ for(const b of document.querySelectorAll('[data-follow]'))b.setAttribute('aria-pressed',b.dataset.follow===name);
+ // The old one stays until the new one is there
+ if(lanes)put('lanes',lanes);$('lanes').style.setProperty('--track',$('track').offsetLeft-$('player').offsetLeft+'px');$('lanes').style.marginRight=$('player').offsetWidth+$('player').offsetLeft-$('track').offsetLeft-$('track').offsetWidth+'px';$('lanes').style.setProperty('--all',Math.max(length(),.001));light(on)};
+const light=i=>{for(const lane of $('lanes').children){const all=[...lane.querySelectorAll('.part')],at=all.findLast(b=>+b.dataset.step<=i);all.forEach(b=>b.classList.toggle('on',b===at))}};
+for(const id of['names','hl'])$(id).addEventListener('click',e=>{const name=e.target.closest('[data-follow]')?.dataset.follow;if(!name)return;following[kind]=following[kind]===name?null:name;show_follow();run()});
+$('lanes').onclick=e=>{const b=e.target.closest('[data-step]');if(b)go_to_step(+b.dataset.step)};
 
 // The two dials: since when the new code counts, and which steps are left out
 let aim;const count=()=>times.length-1;
@@ -356,7 +379,8 @@ const dial=()=>{aim=here();for(const b of $('dials').querySelectorAll('[data-at]
  $('undo').hidden=!state[kind].undo?.length;$('notes').hidden=!shown?.notes.length;$('notes').replaceChildren(...(shown?.notes||[]).map(n=>el('li','',n)))};
 const turn=change=>{state[kind].change+=change+'\n';changed()};
 for(const id of['log','dials'])$(id).onclick=e=>{const b=e.target.closest('[data-step],[data-change]'),change=b?.dataset.change;if(!b)return;if(change)return/^(accept|back)$/.test(change)?act(change):turn(change);
- picked=+b.dataset.step;playing=rests=false;moment=Math.min(times[picked]+(mover()?0:.46),length());place();dial();found()};
+ go_to_step(+b.dataset.step)};
+const go_to_step=i=>{picked=i;playing=rests=false;moment=Math.min(times[i]+(mover()?0:.46),length());place();dial();found()};
 
 // Everything you do is a change to the recording, and Madi makes it. After it you see what it did,
 // and the loop goes on when you leave the page or change the code
@@ -426,7 +450,7 @@ const pick=t=>{tab=t;tabs('tabs',{madi:'Madi',words:'How the words are made',rec
 // The opening: something went wrong, you go back to the click that did it, change the code, and see
 // the same clicks come out right
 let part=0,back_to=0;const cause=()=>Math.max(0,[...$('log').querySelectorAll('.fr')].findIndex(c=>c.matches('.broke')));
-const tell=n=>{if(part===n)return;const is_focused=$('guide').contains(document.activeElement);part=document.body.dataset.at=n;if(n>1)$('madi').scrollTop=(text().split('\n').findIndex(l=>LINE.test(l))+2)*22+14-$('madi').clientHeight;if(is_focused)$(['rewind','fix','enter'][n-1]).focus({preventScroll:true});if($('guide').getBoundingClientRect().top<0)$('guide').scrollIntoView({behavior:calm?'auto':'smooth'});if(n===2&&matchMedia('(pointer:fine)').matches)go_to_gap()};
+const tell=n=>{if(part===n)return;const is_focused=$('guide').contains(document.activeElement);part=document.body.dataset.at=n;if(shown){show_follow();run()}if(n>1)$('madi').scrollTop=(text().split('\n').findIndex(l=>LINE.test(l))+2)*22+14-$('madi').clientHeight;if(is_focused)$(['rewind','fix','enter'][n-1]).focus({preventScroll:true});if($('guide').getBoundingClientRect().top<0)$('guide').scrollIntoView({behavior:calm?'auto':'smooth'});if(n===2&&matchMedia('(pointer:fine)').matches)go_to_gap()};
 const found=()=>{if(kind===STORY&&part===1&&!playing&&now_at()===cause())tell(2)};
 const look_at_story=r=>{if(drag||r.error)return;const is_paid=!r.pending.length,is_right=r.was&&is_paid&&!r.is_broken;$('todo').innerHTML=is_paid?TODO:'Now Mia can’t pay at all. She should be charged if there are no charges yet, so try <code>&amp;&amp; charges.size == 0</code>.';if(is_right&&part!==3){tell(3);picked=null;playing=!calm}else if(!is_right&&part===3)tell(2)};
 $('rewind').onclick=()=>{const from=moment,to=times[cause()]+.46,began=performance.now(),mine=++back_to;playing=rests=false;picked=null;
@@ -442,9 +466,9 @@ $('again').onclick=()=>go(STORY);$('enter').onclick=$('skip').onclick=()=>{go('p
 $('link').onclick=async()=>{const at=(window.claude?'https://hyoolim.github.io/madi/':location.href.split('#')[0])+HASH;try{await navigator.clipboard.writeText(at);$('link').textContent='Copied'}catch{$('link').textContent=at}};
 const from_hash=()=>location.hash===HASH?STORY:ABOUT[location.hash.slice(1)]?location.hash.slice(1):'';
 addEventListener('hashchange',()=>{const k=from_hash();if(k&&k!==kind)go(k)});
-const go=k=>{const is_story=k===STORY;if(is_story){state[k]=story();part=0;clearTimeout(typing);$('todo').innerHTML=TODO;$('link').textContent='Copy link'}document.body.classList.toggle('opening',is_story);$('stage').inert=is_story;$('who').textContent=is_story?'What Mia did':'What you did';
+const go=k=>{const is_story=k===STORY;if(is_story){state[k]=story();following[k]='charges';part=0;clearTimeout(typing);$('todo').innerHTML=TODO;$('link').textContent='Copy link'}document.body.classList.toggle('opening',is_story);$('stage').inert=is_story;$('who').textContent=is_story?'What Mia did':'What you did';
  if(location.hash&&from_hash()!==k)try{history.replaceState(null,'',is_story?HASH:location.pathname+location.search)}catch{}
- kind=k;behind=[];shown=picked=null;set_values();times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;put('log',[]);put('ticks',[]);$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
+ kind=k;behind=[];put('lanes',[]);$('follow').hidden=true;shown=picked=null;set_values();times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;put('log',[]);put('ticks',[]);$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
  if(!url&&!is_story)$('stage').append(el('p','wait',wait));
  const names=Object.fromEntries(Object.entries(ABOUT).map(([k,a])=>[k,a[0]]));tabs('kinds',{...names,[STORY]:'Paid twice'},kind,go,'ui');[,$('line').placeholder,$('hint').textContent]=ABOUT[k]||[,'',''];
  $('others').replaceChildren(...Object.keys(names).map(k=>{const b=el('button','ui',names[k]);b.type='button';b.onclick=()=>{go(k);scrollTo(0,0)};return b}));$('line').value='';$('words').replaceChildren(...colorCode(EXAMPLES[k].words||'').flatMap(l=>[...l.map(([look,words])=>look?el('span',look,words):words),'\n']));$('gibo').value=state[k].gibo;pick(is_story?'madi':tab);paint();if(is_story){$('madi').scrollTop=0;playing=false;moment=1e9;show(EXAMPLES[k].first,0,undefined,'');tell(1)}run()};

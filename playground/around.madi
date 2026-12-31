@@ -15,6 +15,23 @@
 drawing := use('draw')
 Draw := drawing@Draw
 Drawing := drawing.Drawing
+
+# When the timeline shows each step, in seconds. If the pictures move,
+# that's when it was. On a page nothing happens between two steps, so a
+# long wait is shortened, and there's always time to see where the
+# pointer goes
+times_of := { did, moves? |
+    longest := did.size > 16 ? 1.1 ! 1.7
+    times := []
+    did.each { i, d |
+        time := moves? ? { d.time - did.at(0).time } ! {
+            i == 0 ? 0 ! { times.at(-1) + (d.time - did.at(i - 1).time).clamp(0.95, longest) }
+        }
+        times.push!((time * 1000).round / 1000)
+    }
+    times
+}
+
 make_around := { steps, was, now, from, other?, moves? |
     draw := Draw(Nil)
     did := steps.reject { d | d.kind == 'end' }
@@ -42,19 +59,7 @@ make_around := { steps, was, now, from, other?, moves? |
         if(!broken.at(i).has?(b.rule)) { broken.at(i).push!(b.rule) }
     }
 
-    # When the timeline shows each step, in seconds. If the pictures move,
-    # that's when it was. On a page nothing happens between two steps, so a
-    # long wait is shortened, and there's always time to see where the
-    # pointer goes
-    longest := did.size > 16 ? 1.1 ! 1.7
-    times := []
-    did.each { i, d |
-        time := moves? ? { d.time - did.at(0).time } ! {
-            i == 0 ? 0 ! { times.at(-1) + (d.time - did.at(i - 1).time).clamp(0.95, longest) }
-        }
-        times.push!((time * 1000).round / 1000)
-    }
-
+    times := times_of(did, moves?)
     ago := { seconds |
         amount := seconds < 60 ? { [(seconds * 10).round / 10, ' s'] } ! {
             seconds < 3600 ? { [(seconds / 60).round, ' min'] } ! { [(seconds / 3600).round, ' h'] }
@@ -248,4 +253,77 @@ Around := {
     write(out.join, made.others)
     if(now.problem.nil?) { writeLine("said\t", said(made.done, now, changed?, end).join("\t")) }
     Nil
+}
+
+# One variable below the timeline, with a bar for each step from when it was
+# made until the next one. A number is as high as it is, and a list as high as
+# it has items. Anything else has a flat bar. The text is there again whenever
+# it changed. runs is a list of [title, moments, broken steps], one for each
+# version, and both have the same scale
+Follow := { name, runs, times |
+    draw := Draw(Nil)
+    before := Drawing.lines
+    Drawing.lines = []
+    last := times.size - 1
+    place := { from, to |
+        end := to > last ? '1' ! { "min(1,{times.at(to)}/var(--all))" }
+        start := "min(1,{times.at(from)}/var(--all))"
+        "left:calc(8px + (100% - 16px)*{start});width:calc((100% - 16px)*({end} - {start}))"
+    }
+
+    # What it was at the end of each step, without the timers that came before
+    kept := runs.map { r | [r.at(0), r.at(1).keep { m | !m.timers? && m.step <= last }, r.at(2)] }
+    amounts := kept.map { r | r.at(1).map { m | m.amount } } .flatten(1).reject { n | n.nil? }
+    has_amounts? := amounts.size > 0
+    top := amounts.reduce(0) { most, n | most.max(n) }
+    low := amounts.reduce(0) { least, n | least.min(n) }
+    range := top - low == 0 ? 1 ! { top - low }
+    percent := { n | (n * 1000 / range).round / 10 }
+    kept.each { r |
+        moments := r.at(1)
+        old? := kept.size > 1 && r.same_object?(kept.at(0))
+        look := old? ? 'lane old' ! 'lane'
+        draw.open(0, 'div', has_amounts? ? look ! { look ++ ' flat' }, 'role', 'group', 'aria-label', "{name}, {r.at(0)}")
+        draw.open(0, 'span', 'whose')
+        draw.leaf(0, 'b', '', name)
+        if(kept.size > 1) { draw.text(old? ? 'before' ! 'now') }
+        draw.close()
+        if(moments.size == 0) { draw.leaf(0, 'span', 'none', name ++ ' isn’t in this version') }
+        draw.open(0, 'div', 'bars')
+        moments.each { i, m |
+            to := i + 1 < moments.size ? { moments.at(i + 1).step } ! { last + 1 }
+            n := m.amount
+            size := n.nil? ? 'top:0;height:100%' ! { "top:{percent(top - n.max(0))}%;height:{percent(n.abs)}%" }
+            draw.open(
+                0
+                'button'
+                r.at(2).has?(m.step) ? 'part broke' ! 'part'
+                'type'
+                'button'
+                'step'
+                m.step
+                'style'
+                place(m.step, to)
+                'title'
+                m.value
+                'aria-label'
+                "Step {m.step}: {m.value}"
+            )
+            draw.leaf(0, 'i', '', '', 'style', size)
+            draw.close()
+        }
+        draw.close()
+        draw.open(0, 'div', 'texts')
+        starts := []
+        moments.each { m | if(starts.size == 0 || starts.at(-1).value != m.value) { starts.push!(m) } }
+        starts.each { i, m |
+            to := i + 1 < starts.size ? { starts.at(i + 1).step } ! { last + 1 }
+            draw.leaf(0, 'span', '', m.value, 'style', place(m.step, to), 'title', m.value)
+        }
+        draw.close()
+        draw.close()
+    }
+    out := Drawing.lines.join
+    Drawing.lines = before
+    write("part\tfollow\n", out)
 }

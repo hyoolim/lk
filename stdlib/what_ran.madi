@@ -433,8 +433,9 @@ WhatRan.extend {
     }
     .command := { args, run : Function |
         path := args.shift!
+        if(path == '--editor') { write_for_editor(args); return(Nil) }
         if(path.nil? || path.startsWith('-')) {
-            Replay.stop('Usage: madi show program.madi [arguments...]' ++ Newline ++ '       madi show recording.gibo [step] [program.madi]')
+            Replay.stop('Usage: madi show program.madi [arguments...]' ++ Newline ++ '       madi show recording.gibo [step or variable] [program.madi]')
         }
         if(!path.endsWith('.gibo')) {
             if(File.new(path).directory?) { Replay.stop('madi show takes a file, and not a folder') }
@@ -448,10 +449,11 @@ WhatRan.extend {
         problem := Replay.attempt { past = Replay.open(path) }
         if(!problem.nil?) { Replay.stop(path ++ ': ' ++ problem) }
         number := args.size == 0 ? Nil ! { args.at(0).toInteger }
-        if(!number.nil?) { args.shift! }
-        if(args.size > 1) { Replay.stop('Usage: madi show recording.gibo [step] [program.madi]') }
+        name := number.nil? && args.size > 0 && !args.at(0).has?('.') && !File.new(args.at(0)).exists? ? { args.at(0) } ! Nil
+        if(!number.nil? || !name.nil?) { args.shift! }
+        if(args.size > 1) { Replay.stop('Usage: madi show recording.gibo [step or variable] [program.madi]') }
         if(args.size == 1) { past = past.with_code(Replay.read_file(args.at(0))) }
-        number.nil? ? { show_steps(past) } ! {
+        number.nil? ? { show_steps(past, name) } ! {
             seen := Nil
             problem = Replay.attempt { seen = past.inside(number) }
             if(!problem.nil?) { Replay.stop(problem) }
@@ -459,20 +461,70 @@ WhatRan.extend {
         }
     }
 
-    # What there is to look at, and where a rule broke
-    show_steps := { past |
+    # The same as JSON, with the code from standard input, since it may not be saved yet. Without
+    # a number, or with one that's too big, it's the last step. What went wrong is in problem
+    write_for_editor := { args |
+        number := args.size == 2 ? { args.at(1).toInteger } ! Nil
+        if(!args.size.between?(1, 2) || (args.size == 2 && number.nil?)) { Replay.stop('Usage: madi show --editor recording.gibo [step] < program.madi') }
+        code := STDIN.readAll
+        found := Map.new([['steps', []], ['step', 0], ['notes', []], ['broken', []], ['problem', Nil]])
+        problem := Replay.attempt {
+            past := Replay.open(args.at(0)).with_code(code)
+            found.set!('steps', ['the start'] ++ past.steps.map { s | (s.kind ++ ' ' ++ s.name).trim })
+            number = (number ||| past.size).clamp(0, past.size)
+            found.set!('step', number)
+            seen := past.inside(number)
+            found.set!('broken', seen.broken)
+            found.set!('problem', seen.problem)
+
+            # The timers before a step come first, and the step itself counts more. Code from an
+            # older recording is written a bit differently, on the same lines
+            notes := Map.new
+            count := Replay.code_lines(code).size
+            seen.parts.keep { p | Replay.code_lines(p.code).size == count } .each { p | p.notes.each { n | notes.set!(n.at(0), n) } }
+            found.set!('notes', notes.values)
+        }
+        if(!problem.nil?) { found.set!('problem', problem) }
+        writeLine(JSON.write(found))
+    }
+
+    # What there is to look at, and where a rule broke. With the name of a
+    # variable, also what that was
+    show_steps := { past, name |
+        moments := []
+        if(!name.nil?) {
+            problem := Replay.attempt { moments = past.follow(name) }
+            if(!problem.nil?) { Replay.stop(problem) }
+        }
         broken := past.broken
         digits := past.size.toString.size
         parts := past._parts
         steps := Past.steps(parts.source, parts.plan)
-        line := { number, text |
-            rules := broken.keep { b | b.step == number } .map { b | '  # Broken rule: ' ++ b.rule }
-            refused := steps.at(number).refused
-            if(!refused.nil? && Past.refuses?(past, number)) { rules.push!('  # Refused: ' ++ refused) }
-            writeLine(number.toString.justifyRight(digits), '  ', text, rules.join)
+        titles := ['the start'] ++ past.steps.map { s | (s.kind ++ ' ' ++ s.name).trim }
+        width := name.nil? ? 0 ! { titles.map { t | t.size } .keep { n | n <= 40 } .max ||| 0 }
+        before := Nil
+        value_in := { m |
+            text := before.nil? || !m.changed? ? { shorten(m.value, 100) } ! { shorten(before, 60) ++ ' → ' ++ shorten(m.value, 60) }
+            shown? := before.nil? || m.changed?
+            before = m.value
+            shown? ? { name ++ ' = ' ++ text } ! ''
         }
-        line(0, 'the start')
-        past.steps.each { s | line(s.number, s.kind ++ (s.name == '' ? '' ! ' ') ++ s.name) }
+        write_line := { number, title, value, notes |
+            writeLine((number.justifyRight(digits) ++ '  ' ++ title.justifyLeft(width) ++ (name.nil? ? '' ! '  ') ++ value ++ notes).trimRight)
+        }
+        write_timers := { number |
+            moments.keep { m | m.step == number && m.timers? } .each { m | write_line('', 'timers', value_in(m), '') }
+        }
+        0.to(past.size).each { number |
+            write_timers(number)
+            notes := broken.keep { b | b.step == number } .map { b | '  # Broken rule: ' ++ b.rule }
+            refused := steps.at(number).refused
+            if(!refused.nil? && Past.refuses?(past, number)) { notes.push!('  # Refused: ' ++ refused) }
+            m := moments.find { m | m.step == number && !m.timers? }
+            title := titles.at(number)
+            write_line(number.toString, title, m.nil? ? '' ! { value_in(m) }, notes.join)
+        }
+        write_timers(past.size + 1)
         if(!past.problem.nil?) { writeLine('Error: ', past.problem) }
     }
     SCOPE

@@ -86,7 +86,6 @@ Any [type](types.md): `String`, `Boolean`, one you declared yourself, `one_of('s
 `name_of(server)` is the first argument of a `server` somewhere in the same program, before or after this one. Those have to be unique then.
 
 ```madi
-Money := type { cents : Integer }
 Shop := Language.new {
     shop := word { has(many(tea, offer)) }
     tea := word { name : String | price : Money }

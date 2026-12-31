@@ -215,9 +215,8 @@ ModuleRecording.extend {
             if(free?(v)) { return('type_of(' ++ quote(v._CLASS) ++ ')') }
             if(v.is?(Secret)) { return('Secret') }
             if(v.is?(Record)) {
-                name := v.parent._CLASS
-                if(name == 'Duration') { return(v.toCode) }
-                return(name ++ ' { ' ++ v._fields.map { n | n ++ ' = ' ++ more(v._retrieve(n)) } .join('; ') ++ ' }')
+                if(v.is?(Duration) || v.is?(Decimal) || v.is?(Money)) { return(v.toCode) }
+                return(v.parent._CLASS ++ ' { ' ++ v._fields.map { n | n ++ ' = ' ++ more(v._retrieve(n)) } .join('; ') ++ ' }')
             }
             if(v.is?(Error)) { return('error(' ++ quote(v.parent._CLASS) ++ ', ' ++ quote(v.message.toString) ++ ')') }
             thing_of(v, inside?).text
@@ -487,13 +486,21 @@ ModuleRecording.extend {
                 result.message := text
                 result
             }
-            _forward := { args... |
-                name := Mirror.of(SCOPE).caller.message
-                fields := args.size == 0 ? { Map.new } ! { Madi._settings(args.at(0)) }
+            make_record := { name, fields, find |
                 values := Map.new
                 fields.each { k, v | values.set!(k, v.at(0)) }
-                (find_type(name) ||| new_type(name, values.keys))._fill(values)
+                (find(name) ||| new_type(name, values.keys))._fill(values)
             }
+            _forward := { args... |
+                name := Mirror.of(SCOPE).caller.message
+                make_record(name, args.size == 0 ? { Map.new } ! { Madi._settings(args.at(0)) }, @find_type)
+            }
+
+            # Those of the library are never written with fields, so this is one of the program with the same name
+            Decimal := { | Core.Decimal }
+            Decimal += { fields : Function | make_record('Decimal', Madi._settings(@fields), @find_own_type) }
+            Money := { | Core.Money }
+            Money += { fields : Function | make_record('Money', Madi._settings(@fields), @find_own_type) }
             SCOPE
         }
         read := { text | Madi.parse(text).in(sealed) }
@@ -501,7 +508,10 @@ ModuleRecording.extend {
         find_type := { name |
             if(types.has?(name)) { return(types.at(name)) }
             basic := Core._retrieve(name)
-            if(!basic.nil?) { return(basic) }
+            basic.nil? ? { find_own_type(name) } ! basic
+        }
+        find_own_type := { name |
+            if(types.has?(name)) { return(types.at(name)) }
             real_scope.each { s |
                 m := Mirror.of(s)
                 m.names.each { n |

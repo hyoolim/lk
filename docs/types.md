@@ -10,6 +10,7 @@ Types in Madi are optional, and are checked while the program runs. There are fo
 - [Methods and operators](#methods-and-operators)
 - [Choices with one_of](#choices-with-one_of)
 - [Ranges](#ranges)
+- [Text with text_of](#text-with-text_of)
 - [Any condition with where](#any-condition-with-where)
 - [Rules between fields](#rules-between-fields)
 - [Views](#views)
@@ -186,23 +187,23 @@ hit?(5, Bee { y = 9 })                           # Error: No case of hit? takes 
 Operators, printing and reading are methods. Add those with `extend`, before the first record of that type is made:
 
 ```madi
-Money := type { cents : Integer }
-Money.extend {
-    .'+' := { other : Money | Money { cents = .cents + other.cents } }
-    .'<=>' := { other : Money | .cents <=> other.cents }
+Weight := type { grams : Integer }
+Weight.extend {
+    .'+' := { other : Weight | Weight { grams = .grams + other.grams } }
+    .'<=>' := { other : Weight | .grams <=> other.grams }
     .also(Comparable)
-    .toString := { | '$' ++ (.cents / 100).toString(0, 2) }
+    .toString := { | (.grams / 1000).toString(0, 2) ++ ' kg' }
 }
 
-tea := Money { cents = 435 }
-total := tea + Money { cents = 65 }
-total.toString              # => '$5.00'
+tea := Weight { grams = 435 }
+total := tea + Weight { grams = 65 }
+total.toString              # => '0.50 kg'
 tea < total                 # => True
-tea + 5                     # Error: Money has no + that takes Integer
-Money.extend { .half := 1 } # Error: Cannot add half to a type that's already in use
+tea + 5                     # Error: Weight has no + that takes Integer
+Weight.extend { .half := 1 } # Error: Cannot add half to a type that's already in use
 ```
 
-`+=`, `-=`, `*=` and `/=` follow from `+`, `-`, `*` and `/`.
+`+=`, `-=`, `*=` and `/=` follow from `+`, `-`, `*` and `/`. For prices, [`Money`](library.md#money) is there already.
 
 ## Choices with one_of
 
@@ -232,6 +233,21 @@ Test { score = 101 }        # Error: score of Test must be an Integer from 0 to 
 50.is?(Percent)             # => True
 0.is?(Number.from(0.5))     # => False
 ```
+
+## Text with text_of
+
+`text_of` makes a type for text that only has some characters. A `-` is for a range, as in a [`CharacterSet`](library.md#characterset). How many there have to be can come after it:
+
+```madi
+Name := text_of('a-z0-9_')          # At least one
+Year := text_of('0-9', 4)
+Code := text_of('A-Z', 2, 3)        # 2 or 3
+'tea_1'.is?(Name)                   # => True
+''.is?(Name)                        # => False
+code : Code := 'ABCD'               # Error: code must be a String with 2 to 3 of 'A-Z', not 'ABCD'
+```
+
+It's also for the holes of a [pattern](library.md#pattern), which finds such text in a longer one.
 
 ## Any condition with where
 
@@ -463,13 +479,14 @@ numbers.push!('a')                          # Error: items of Numbers can only h
 
 - It's the same type if every value that the function uses is the same. One that uses something that changes, such as a counter, makes another type every time.
 - A list, map, text or record that it gets as an argument has to have the same in it as before.
+- In a method, the fields of its object that it uses count too, as in `.most`.
 - It keeps the first name that it got. After `Point := pair_of(Integer); Size := pair_of(Integer)`, both print as `Point`.
 - Only a function that has a name does this. `type` anywhere else makes a new one each time.
 - A block right after a call is an argument, so write `numbers := Numbers { }` with a name, and not `stack_of(Integer) { }`.
 
 ## Reading from text
 
-`read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String`, `Boolean`, `Date` and types from `one_of` have it:
+`read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String`, `Boolean`, `Date`, `Decimal`, `Money` and types from `one_of` have it:
 
 ```madi
 Integer.read(' 42 ')        # => 42
@@ -500,7 +517,7 @@ Item := type { price : Price }
 Item.read { name | '4.35' } # => Item { price = Price { cents = 435 } }
 ```
 
-[JSON](library.md#json) and [CSV](library.md#csv) can be read as a type too.
+[JSON](library.md#json) and [CSV](library.md#csv) can be read as a type too. For text with several fields in it, such as `chai x2`, there are [patterns](library.md#pattern).
 
 ## Mistakes found early
 

@@ -20,6 +20,7 @@
 | `playground/` | See [Playground](playground.md) |
 | `examples/` | Programs that can be recorded, each with a recording |
 | `extra/` | More example programs and an example extension |
+| `stdlib/server/` | `madi server`, which tells [editors](editors.md) about a program. It gets that from `stdlib/check/notes.madi` |
 | `editors/` | See [Editors](editors.md). The colors and snippets in `madi.tmbundle` are also those of the extension for VS Code. `extra/madi.vim` is for Vim |
 | `tests/` | See [Tests](#tests) |
 

@@ -169,7 +169,14 @@ typedef enum token_type_t {
 typedef READFUNC(readfunc_t);
 
 // common calc on text
-#define CHARAT(self, at) (vec_str_get(MADI_SEQ_DATA((self)->text), (at)))
+static inline uint32_t char_at(madi_parser_t *self, int at) {
+    // Code is always bytes. Reading them one by one is most of what loading a file takes
+    vec_t *text = MADI_SEQ_DATA(self->text);
+
+    return 0 <= at && at < VEC_COUNT(text) ? ((const uint8_t *)text->first)[at] : 0;
+}
+
+#define CHARAT(self, at) (char_at((self), (at)))
 #define CHARCURR(self) (CHARAT((self), (self)->text_at))
 #define CHARNEXT(self) (CHARAT((self), ++(self)->text_at))
 #define CHARPREV(self) (CHARAT((self), --(self)->text_at))
@@ -191,10 +198,17 @@ typedef READFUNC(readfunc_t);
 #define ALPHA "_" UPPER LOWER
 #define DIGIT "0123456789"
 #define ALNUM ALPHA DIGIT
-#define LETTER "_" ALNUM
 #define NEWLINE "\n\r"
 #define SPACE " \t\f\v"
 #define WS SPACE NEWLINE
+
+static inline bool is_alpha(uint32_t c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+static inline bool is_digit(uint32_t c) {
+    return c >= '0' && c <= '9';
+}
 
 // Instructions are in a list that's linked both ways. These are the only ones that change the links
 
@@ -307,6 +321,7 @@ static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
 
                     top->type = MADI_INSTR_TYPE_APPLY_MSG;
                     top->v = arg->v;
+                    top->start = arg->start;
                     top->opts &= ~MADI_INSTR_HAS_MSG_ARGS;
 
                     if (arg->opts & MADI_INSTR_HAS_MSG_ARGS)
@@ -323,6 +338,7 @@ static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
 
                     top->type = MADI_INSTR_TYPE_SLOT_MSG;
                     top->v = arg->v;
+                    top->start = arg->start;
                     top->opts &= ~MADI_INSTR_HAS_MSG_ARGS;
 
                     // In rex@bark(2) that calls what rex@bark is
@@ -404,6 +420,9 @@ static READTOKENFUNC(readtoken_ws) {
         CHARNEXT(self);
 
         for (; ISINSIDE(self); CHARNEXT(self)) {
+            if (CHARCURR(self) == ' ')
+                continue;
+
             if (strchr(SPACE, CHARCURR(self)))
                 continue;
 
@@ -447,7 +466,9 @@ static READTOKENFUNC(readtoken_comment) {
             madi_vm_raise_cstr(MADI_VM, "Cannot find *# to close multi-line comment");
 
         } else {
-            CHARNEXTUNTIL(self, NEWLINE);
+            while (ISINSIDE(self) && CHARCURR(self) != '\n' && CHARCURR(self) != '\r')
+                self->text_at++;
+
             self->is_terminated = 1;
             return COMMENT;
         }
@@ -459,9 +480,10 @@ static READTOKENFUNC(readtoken_comment) {
 static READTOKENFUNC(readtoken_word) {
     int lastpos = self->text_at;
 
-    if (ISCURR(self, ALPHA)) {
-        CHARNEXT(self);
-        CHARNEXTWHILE(self, LETTER);
+    if (is_alpha(CHARCURR(self))) {
+        do {
+            self->text_at++;
+        } while (is_alpha(CHARCURR(self)) || is_digit(CHARCURR(self)));
 
         if (ISCURR(self, "=!?"))
             CHARNEXT(self);
@@ -502,7 +524,7 @@ static READTOKENFUNC(readtoken_op) {
 
         return OP;
     }
-    if (ISNOTCURR(self, WS ALNUM "{}[]();`'\"")) {
+    if (!is_digit(CHARCURR(self)) && ISNOTCURR(self, "{}[]();`'\"")) { // Spaces and words come before this
         CHARNEXT(self);
         CHARNEXTUNTIL(self, WS ALNUM "{}[]();,`'\".");
         return OP;
@@ -576,7 +598,7 @@ static READTOKENFUNC(readtoken_str) {
 
 // num - 123_456, 123.456, 1.5e-7, 0xff
 static READTOKENFUNC(readtoken_num) {
-    if (ISCURR(self, DIGIT)) {
+    if (is_digit(CHARCURR(self))) {
         int iszero = ISCURR(self, "0");
 
         CHARNEXT(self);
@@ -675,16 +697,20 @@ static void readtoken(madi_parser_t *self) {
     int lastpos = self->text_at;
     token_type_t type = NONE;
 
-    if ((type = readtoken_misc(self)) != NONE || (type = readtoken_ws(self)) != NONE ||
-        (type = readtoken_comment(self)) != NONE || (type = readtoken_word(self)) != NONE ||
+    // Words come first, since there are so many. Nothing else starts like one
+    if ((type = readtoken_word(self)) != NONE || (type = readtoken_misc(self)) != NONE ||
+        (type = readtoken_ws(self)) != NONE || (type = readtoken_comment(self)) != NONE ||
         (type = readtoken_op(self)) != NONE || (type = readtoken_str(self)) != NONE ||
         (type = readtoken_num(self)) != NONE) {
         if (self->text_at > VEC_COUNT(MADI_SEQ_DATA(self->text)))
             madi_vm_raise_cstr(MADI_VM, "Code ends in the middle of something");
 
-        // Has its own copy, since a slice would keep all of the code, and names are looked up by what's in them
+        // Has its own copy, since a slice would keep all of the code, and names are looked up by what's in them. Nobody
+        // looks at spaces, so those get something that's there already
         madi_str_t *tok =
-            madi_str_new_from_data(MADI_VM, MADI_SEQ_DATA(self->text)->first + lastpos, self->text_at - lastpos);
+            type == WS2
+                ? MADI_STR(self->text)
+                : madi_str_new_from_data(MADI_VM, MADI_SEQ_DATA(self->text)->first + lastpos, self->text_at - lastpos);
 
         if (type == OP &&
             (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "---") == 0 || vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "|") == 0))
@@ -695,6 +721,7 @@ static void readtoken(madi_parser_t *self) {
 
         vec_ptr_push(self->token_types, (void *)type);
         vec_ptr_push(self->token_values, tok);
+        self->next_at = lastpos;
         keep_part(self, part_kinds[type], lastpos);
     }
 }
@@ -705,8 +732,9 @@ static madi_str_t *getnexttoken(madi_parser_t *self, token_type_t type) {
     if (VEC_COUNT(tt) < 1)
         readtoken(self);
 
-    if ((token_type_t)(intptr_t)vec_ptr_get(tt, 0) == type) {
+    if (VEC_COUNT(tt) > 0 ? (token_type_t)(intptr_t)VEC_AT_PTR(tt, 0) == type : type == NONE) {
         vec_ptr_shift(tt);
+        self->token_at = self->next_at;
         return vec_ptr_shift(self->token_values);
     }
     return NULL;
@@ -943,6 +971,7 @@ static READFUNC(readfunc) {
     if (getnexttoken(self, FUNC_BEGIN) == NULL)
         return 0;
     else {
+        int start_at = self->token_at;
         madi_instr_t *first, *last, *expr, *sig_def = NULL, *result_def = NULL;
         bool has_sep = false, was_result = self->is_result;
 
@@ -988,9 +1017,12 @@ static READFUNC(readfunc) {
         MADI_LFUNC(first->v)->cf.sig_def = sig_def;
         MADI_LFUNC(first->v)->cf.result_def = result_def;
         vec_ptr_push(self->words, first);
+        first->start = start_at;
 
-        if (getnexttoken(self, FUNC_END) != NULL)
+        if (getnexttoken(self, FUNC_END) != NULL) {
+            first->end = self->token_at + 1;
             return 1;
+        }
 
         check_slips(self);
         go_to_start(self, line);
@@ -1454,6 +1486,8 @@ static void start(madi_parser_t *self, const madi_str_t *text) {
     self->text = text;
     self->err = NULL;
     self->text_at = 0;
+    self->token_at = 0;
+    self->next_at = 0;
     self->line = 1;
     self->column = 1;
     vec_clear(self->token_types);

@@ -71,6 +71,7 @@ editors:
 	cd editors/vscode && npm run --silent make
 	cd editors/vscode && node test/colors.mjs $(CURDIR)/build/$(PRESET)/madi $(CURDIR)/stdlib
 	cd editors/vscode && npm run --silent package
+	cd editors/vscode && node test/loads.cjs
 
 stdlib:
 	cmake --build --preset $(PRESET) -t stdlib

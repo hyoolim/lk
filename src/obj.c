@@ -957,7 +957,8 @@ static bool is_leaf(madi_obj_t *type, const char *name) {
         type != vm->t_char)
         return false;
 
-    bool is_update = name[strlen(name) - 1] == '=' && strchr("=<>!", name[0]) == NULL;
+    bool is_update =
+        (name[strlen(name) - 1] == '=' && strchr("=<>!", name[0]) == NULL) || strcmp(name, "_replace_read") == 0;
 
     // The one that gives every item as an argument
     bool is_splat = type == vm->t_list && name[0] == '*';

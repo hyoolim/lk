@@ -92,6 +92,7 @@ Past.extend {
     .seen := { value |
         text := Past.show(value)
         number := value.is?(Number) ? value ! Nil
+        amount := number.nil? && (Past.instance?(value, List) || Past.instance?(value, Map)) ? { value.size } ! number
         items := Past.instance?(value, List) ? { Past.show_items(value) } ! Nil
         SCOPE
     }

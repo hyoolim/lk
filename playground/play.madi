@@ -17,6 +17,7 @@
 #   want.txt    pages 3 -1      only what these steps look like. -1 is the last
 #               notes           also what's different in words
 #               values 3        also what each variable was in this step
+#               follow total    also what this one was after every step
 #
 # A change is lines such as "click 12.5 Add latte". Afterwards result.gibo,
 # code.madi and what.txt are as they should be the next time. The change
@@ -40,6 +41,8 @@
 #   pending  rule                           what eventually still waits for
 #   note     text                           what's different between the two
 #   value    line  column  text             what goes behind a line of the code
+#   variables  seat charges                 those that a step changed, with values
+#                                          and follow
 #   times    still  0 1.7                   when the timeline shows each step,
 #                                          or moving if the pictures move
 #   part     log                            a drawing of something around the
@@ -51,7 +54,9 @@
 #   stopped  why                            instead of done
 needs(CSS, File, HTML, Language, Mirror, OneOf, Past, Replay, Scope, VirtualMachine)
 Drawing := use('draw').Drawing
-Around := use('around')@Around
+around := use('around')
+Around := around@Around
+Follow := around@Follow
 Earlier := use('earlier').Earlier
 
 # What stays between two runs, so only what's new has to be done. The page
@@ -368,9 +373,11 @@ play := { kept, args |
         pages := []
         has_notes? := False
         values := Nil
+        follow := Nil
         (Replay.read_file(path) % Newline).each { line |
             if(line.startsWith('pages')) { pages = (line % ' ').rest.map { n | n.toInteger } .reject { n | n.nil? } }
             if(line == 'notes') { has_notes? = True }
+            if(line.startsWith('follow ')) { follow = line.offset(7).trim }
             if(line.startsWith('values ')) { values = line.offset(7).toInteger }
         }
         SCOPE
@@ -848,12 +855,33 @@ play := { kept, args |
         now.values_in(wanted.values, code).each { v | writeLine("value\t{v.at(0)}\t{v.at(1)}\t{v.at(2)}") }
     }
 
+    # Those that a step changed can be followed. In a picture that moves, most
+    # of what happened would be missing
+    moves? := kept.moving.at(name, False) || now.moves?()
+    if(!moves? && !wanted.nil? && !(wanted.values.nil? && wanted.follow.nil?)) {
+        names := []
+        [was, now].each { run |
+            run.need([], True)
+            Past.followed_names(run.trace.frames).each { n |
+                if(!names.has?(n) && Past.moments(run.trace.frames, n).any? { m | m.changed? }) { names.push!(n) }
+            }
+        }
+        writeLine("variables\t", names.join(' '))
+    }
+    followed := wanted.nil? || moves? ? Nil ! { wanted.follow }
+
     # Until all of it was drawn once, it can still turn out to be different
     kept.remember(was, now, made)
     all_known? := all_pages.all? { i | i >= was.good || (was.known?(i)) }
     end := changed?() ? 'changed' ! { all_known? ? { made.at(1) ? 'same' ! 'differs' } ! 'later' }
     kept.remember_moves(name, was, now)
     Around(did, was, now, from, code_changed?(), kept.moving.at(name, False), end)
+    if(!followed.nil?) {
+        runs := changed?() ? [['What happened', was], ['With your changes', now]] ! { [['What happened', now]] }
+        Follow(followed, runs.map { r |
+            [r.at(0), Past.moments(r.at(1).trace.frames, followed), r.at(1).broken().map { b | b.step }]
+        }, around@times_of(did.reject { d | d.kind == 'end' }, False))
+    }
     if(now.problem.nil?) { writeLine("done\t", end) } else { stop(now.problem) }
     Nil
 }

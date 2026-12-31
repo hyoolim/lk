@@ -1,0 +1,64 @@
+# What docs/ says about the methods and words of the library. A row of its tables
+# starts with how something is called, and says after that what it does.
+needs(Guide)
+
+# By the title above the table and the name, such as ['String', 'find']
+Entry := type { usages : list_of(String), text : String }
+entries := Map.new
+read? := False
+
+# What it says about a name that one of the titles has, or Nil
+in_manual := { titles, name |
+    if(!read?) { read_manual() }
+    title := titles.find { t | entries.has?([t, name]) }
+    title.nil? ? Nil ! { entries.at([title, name]) }
+}
+read_manual := { |
+    # The documentation can be missing
+    rescue { e | Nil }
+    read? = True
+    ['library', 'record-and-replay'].each { topic |
+        title := ''
+        (read_text(Guide.path_of(topic)) % "\n").each { line |
+            if(line.startsWith('## ')) { title = line.after(' ') }
+            if(line.startsWith('| `')) { add_row(title, cells_of(line)) }
+        }
+    }
+}
+
+# A | in a cell is written as \|
+bar := "\0"
+cells_of := { line | (line.after('|').replace('\\|', bar) % '|').map { c | c.trim.replace(bar, '|') } }
+add_row := { title, cells |
+    text := cells.size > 1 ? { without_links(cells.at(1)) } ! ''
+    in_code? := False
+    (cells.at(0) % '`').each { usage |
+        name := name_in(usage)
+        if(in_code? && name != '') {
+            if(!entries.has?([title, name])) { entries.set!([title, name], Entry { usages = []; text = text }) }
+            entry := entries.at([title, name])
+            if(entry.text == text) { entry.usages.push!(usage) }
+        }
+        in_code? = !in_code?
+    }
+}
+
+# at in at(key[, default]), and read in Integer.read(text)
+name_in := { usage |
+    name := first_word(usage)
+    rest := usage.offset(name.size)
+    rest.startsWith('.') && rest.size > 1 ? { name_in(rest.offset(1)) } ! name
+}
+
+# [this](address) is only this
+without_links := { text |
+    parts := text % ']('
+    parts.at(0).replace('[', '') ++ parts.offset(1).map { p | p.after(')').replace('[', '') } .join
+}
+
+# The sections that could have a method of this object, with the closest type first
+titles_of := { object |
+    if(object.nil?) { return(['Boolean and Nil', 'Object']) }
+    object.ancestors.map { a | a._CLASS == 'Boolean' ? 'Boolean and Nil' ! a._CLASS }
+}
+word_titles := ['Words in a recorded program', 'Printing and reading', 'Random numbers', 'Web', 'Web requests']

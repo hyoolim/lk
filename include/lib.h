@@ -32,6 +32,7 @@
 #include "show.h"
 #include "snapshot.h"
 #include "socket.h"
+#include "state.h"
 #include "str.h"
 #include "types.h"
 #include "vec.h"

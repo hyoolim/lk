@@ -97,9 +97,21 @@ For a recording, `madi show` lists the steps, with the ones that were refused or
 madi show shop.gibo              # the steps
 madi show shop.gibo 2            # what the second one did
 madi show shop.gibo 2 shop.madi  # what it does with your changed code
+madi show shop.gibo total        # one variable over all steps
 ```
 
-A step that's refused is shown too, so you can see why. [`inside`](#a-past-as-a-value) gives the same in Madi.
+With the name of a variable, it's what that was after each step, so you see where it went wrong:
+
+```
+$ madi show shop.gibo total
+0  the start    total = 0
+1  click latte  total = 0 → 5
+2  click luck   total = 5 → 1
+```
+
+A step that's refused is shown inside too, so you can see why. It leaves the variables as they were. [`inside`](#a-past-as-a-value) gives the same in Madi.
+
+[VS Code](editors.md#vs-code) shows them behind the code while you change it.
 
 Only values that are there already are shown, so looking never changes what a program does. See [Known limits](limits.md#what-madi-show-leaves-out) for what it leaves out.
 
@@ -472,6 +484,7 @@ A step that's added moves the numbers of the ones after it, but not their random
 | `get(name)`, `names` | A variable, for names that a past uses itself, and the names of all of them |
 | `steps`, `size` | The steps, and how many there are. Each has `kind`, `name`, `time`, `action?` and `answer?` |
 | `printed` | What it printed |
+| `follow(name)` | What a variable was after every step, as a list. Each has `step`, `value` as text, `changed?`, `timers?` if timers before the step changed it, and `amount`, which is the number, or how many items a list or map has |
 | `inside(number)` | What each variable was while that step ran, see below. 0 is the start |
 | `compare(other)` | What each step did differently |
 | `kept` | Variables with another start that kept their value, since steps had changed them |
@@ -663,6 +676,35 @@ sent                        # => ['https://example.com/tea']
 
 `Web.access` takes the sites, and secrets with a site and a value. In a test the value can be anything, as with `Web.access(['https://example.com'], [Web.secret('SHOP_KEY', 'https://example.com', 'only a test')])`, and a program can be tested without one, as above.
 
+### Going on from a saved state
+
+A session that begins with `Replay.start_with_state` can give what it's like as text, with `save_state`. `Replay.resume` makes one that goes on from there, also in another run of Madi, without doing the steps before it again:
+
+```madi
+counter := "total := 0
+on('add') \{ total += 5; writeLine(total) }"
+first := Replay.start_with_state(1, 100, counter, @out)
+first.click('add', 101)
+state := first.save_state
+printed.clear!
+
+second := Replay.resume(state, @out)
+second.click('add', 102)
+printed.join                # => "10\n"
+```
+
+Everything the program made is in there: variables, records, functions with their own variables, timers, rules, and what comes next from `random`. The code is too, so this goes on with other code: `second.change(new_code, time)`. Both take a language and `web` at the end, the same ones as before, since the state doesn't have them.
+
+Nothing is printed until the next step. The text only works with the same version of Madi and the same language, and `resume` raises an error otherwise. There's no `past` before the state, because it doesn't say what happened.
+
+`save_state` raises an error for what it can't save:
+
+- something that waits, such as `sleep` or a `fetch` without a block that has no reply yet
+- a type that a step made, or one that a changed program has under the same name while something still uses the old one
+- a program that gets secrets
+
+Asking again after a later step can work.
+
 ### Adding words
 
 A fifth argument to `Replay.start`, and a last one to `Replay.again`, gives the program more words. It's a function that gets a scope called the host, and returns a scope with the words:
@@ -695,6 +737,7 @@ The host has:
 | `define(name, value)` | Gives the program another word later, or changes it. A variable of the program with that name wins |
 | `restart { ... }` | Runs before [changed code](#changing-the-code-while-it-runs) takes over, to forget what the old code said when it started |
 | `restarting?` | Whether that's going on right now |
+| `saving { ... }` | Runs before the [state is saved](#going-on-from-a-saved-state), to forget what can be made again |
 | `none` | An empty set of words |
 
 A new word shouldn't reach outside by itself, such as reading a file, since a replay wouldn't get the same answer.

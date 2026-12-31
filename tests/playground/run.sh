@@ -655,6 +655,23 @@ grep -q "^value	6	[0-9]*	seat = 'B12', charges = \[40\]$" out || { echo 'FAILED:
 printf 'from 3\nwithout \n' >what
 values 2 edited
 grep -q '^value' out && { echo 'FAILED: values of other code'; exit 1; }
+
+# One variable after every step, in both versions
+printf 'from 0\nwithout \n' >what
+printf 'follow charges\n' >want
+"$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what edited want >out 2>&1
+grep -q '^variables	seat charges done?$' out || { echo 'FAILED: other variables to follow'; cat out; exit 1; }
+name=twice
+part follow 'charges
+before
+[]
+[40]
+[40, 40]
+charges
+now
+[]
+[40]'
+[ "$(grep -c '	part broke	' out)" = 1 ] || { echo 'FAILED: the step that broke a rule is not marked'; exit 1; }
 rm -f what want
 
 # What the page shows while a program is being edited
@@ -686,4 +703,16 @@ wait
 for found in *.check; do
     grep -q '^No mistakes found' "$found" || { echo "FAILED: madi check found something in $found"; cat "$found"; exit 1; }
 done
+
+# The playground only has the files that build.sh lists, so those can't need any others
+mkdir "$dir/embedded"
+grep -o 'embed-file "$root/stdlib/[^@]*' "$playground/build.sh" | sed 's/.*stdlib.//' | while read -r file; do
+    cp -R "$lib/$file" "$dir/embedded/"
+done
+echo 'Replay; Past; Check; WhatRan; Web; HTML; CSS; Pattern; writeLine("fine")' >"$dir/embedded.madi"
+[ "$("$madi" -l "$dir/embedded" "$dir/embedded.madi" 2>&1 | tail -1)" = fine ] || {
+    "$madi" -l "$dir/embedded" "$dir/embedded.madi"
+    echo 'FAILED: a library in the playground needs a file that build.sh leaves out'
+    exit 1
+}
 echo 'Playground: all passed'

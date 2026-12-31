@@ -1,8 +1,8 @@
 {
   "name": "madi",
   "displayName": "Madi",
-  "description": "Colors, snippets, formatting, mistakes at their line, and keys to run, test and replay programs in Madi",
-  "version": "0.1.0",
+  "description": "Colors, completion, values from the last recording, mistakes while you type, definitions, renaming, formatting, and keys to run, test and replay programs in Madi",
+  "version": "0.3.0",
   "publisher": "hyoolim",
   "license": "MIT",
   "private": true,
@@ -12,7 +12,7 @@
     "directory": "editors/vscode"
   },
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.91.0"
   },
   "categories": [
     "Programming Languages",
@@ -83,7 +83,12 @@
         "madi.check": {
           "type": "boolean",
           "default": true,
-          "description": "Show mistakes when a program is opened or saved."
+          "description": "Show mistakes while you type."
+        },
+        "madi.values": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show what each variable was in the last recording, behind the lines that ran."
         }
       }
     },
@@ -121,6 +126,32 @@
         "title": "Run Tests",
         "category": "Madi",
         "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "madi.step",
+        "title": "Show the Values in a Step",
+        "category": "Madi",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "madi.previousStep",
+        "title": "Previous Step",
+        "category": "Madi",
+        "enablement": "isWorkspaceTrusted",
+        "icon": "$(chevron-left)"
+      },
+      {
+        "command": "madi.nextStep",
+        "title": "Next Step",
+        "category": "Madi",
+        "enablement": "isWorkspaceTrusted",
+        "icon": "$(chevron-right)"
+      },
+      {
+        "command": "madi.values",
+        "title": "Show or Hide Values",
+        "category": "Madi",
+        "enablement": "isWorkspaceTrusted"
       }
     ],
     "keybindings": [
@@ -142,6 +173,21 @@
       {
         "command": "madi.test",
         "key": "ctrl+alt+t",
+        "when": "editorLangId == madi"
+      },
+      {
+        "command": "madi.previousStep",
+        "key": "ctrl+alt+,",
+        "when": "editorLangId == madi && madi.hasValues"
+      },
+      {
+        "command": "madi.nextStep",
+        "key": "ctrl+alt+.",
+        "when": "editorLangId == madi && madi.hasValues"
+      },
+      {
+        "command": "madi.values",
+        "key": "ctrl+alt+v",
         "when": "editorLangId == madi"
       }
     ],
@@ -184,6 +230,22 @@
         {
           "command": "madi.test",
           "when": "editorLangId == madi"
+        },
+        {
+          "command": "madi.step",
+          "when": "editorLangId == madi"
+        },
+        {
+          "command": "madi.previousStep",
+          "when": "editorLangId == madi"
+        },
+        {
+          "command": "madi.nextStep",
+          "when": "editorLangId == madi"
+        },
+        {
+          "command": "madi.values",
+          "when": "editorLangId == madi"
         }
       ]
     }
@@ -197,5 +259,8 @@
     "@vscode/vsce": "4.1.1",
     "vscode-oniguruma": "2.0.1",
     "vscode-textmate": "9.4.1"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
   }
 }

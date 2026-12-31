@@ -474,7 +474,7 @@
 			<array>
 				<dict>
 					<key>match</key>
-					<string>(?&lt;![A-Za-z0-9_@.~])(?:write|writeLine|readLine|list_of|map_of|one_of|random|sleep|race|within|fetch)(?![A-Za-z0-9_])</string>
+					<string>(?&lt;![A-Za-z0-9_@.~])(?:write|writeLine|readLine|list_of|map_of|one_of|text_of|random|sleep|race|within|fetch)(?![A-Za-z0-9_])</string>
 					<key>name</key>
 					<string>support.function.madi</string>
 				</dict>

@@ -35,7 +35,7 @@ Replay.extend {
 add_rule := { session, kind, name, test |
     if(name.trim.size == 0 || (name.has?(Newline))) { raise(kind ++ ' needs a name on one line') }
     if(Replay.about_values?(test)) { Replay.check_arguments(kind, name, test) }
-    made := Replay.promise(kind, name.clone, test, session.history.size == 0 || (session.former.nil?.not?))
+    made := Replay.promise(kind, name.clone, test, session.saved_steps + session.history.size == 0 || (session.former.nil?.not?))
     i := 0
     while(i < session.promises.size ? { session.promises.at(i).name != name } ! False) { i += 1 }
     if(i < session.promises.size) { session.promises.set!(i, made) } else { session.promises.push!(made) }
@@ -56,7 +56,7 @@ check_rule := { session, p |
     } else if(session.standing.at(p.name) != 'broken') {
         session.standing.set!(p.name, 'broken')
         how := session.ticking? ? 'timers' ! { session.former.nil?.not? && (session.doing.kind != 'code') ? 'change' ! 'step' }
-        session.broken.push!(Replay.broken_rule(p.name, session.history.size, how, session.time))
+        session.broken.push!(Replay.broken_rule(p.name, session.saved_steps + session.history.size, how, session.time))
     }
 }
 
@@ -72,6 +72,6 @@ check_rules := { session |
 
 # The rules that the last step broke, without those that a timer
 # before it did, and the ones for eventually that didn't happen yet
-rules_just_broken := { session | session.broken.keep { b | b.step == (session.history.size - 1) && (b.how != 'timers') } .map { b | b.rule } }
+rules_just_broken := { session | session.broken.keep { b | b.step == (session.saved_steps + session.history.size - 1) && (b.how != 'timers') } .map { b | b.rule } }
 
 not_happened := { session | session.promises.keep { p | p.kind == 'eventually' && (session.standing.at(p.name) != 'happened') } .map { p | p.name } }

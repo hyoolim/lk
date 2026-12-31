@@ -33,6 +33,20 @@ Replay.extend {
         .start(seed, time, code, out, language, web, changes, Nil)
     }
 
+    # With saves_state? it can give its state, see state.madi
+    .start += {
+        seed
+        time
+        code
+        out
+        language
+        web
+        changes
+        loose
+        ---
+        .start(seed, time, code, out, language, web, changes, loose, False)
+    }
+
     # Code from older recordings can be 'names', where a name with ? can have
     # any value, 'types', where lists forget their type, or 'logic', where &&
     # and || take any value. Each of them can also do what's after it. See
@@ -46,6 +60,7 @@ Replay.extend {
         web : Scope?
         changes : Scope?
         loose : String?
+        saves_state? : Boolean
         ---
         session := SCOPE
         handlers := Map.new
@@ -91,11 +106,24 @@ Replay.extend {
         # The steps up to now, for past. The one that's running isn't in
         # it, but keeps the requests that are made
         history := []
+
+        # How many there were before a saved state that this goes on from
+        saved_steps := 0
         doing := Replay.step('start', '', time)
         ticking? := False
         origin := []
         generator := RandomNumberGenerator.new
-        generator.init!(seed)
+
+        # Its last seed, and how many numbers it gave since then
+        random_seed := seed
+        drawn := 0
+
+        seed_random := { number |
+            generator.init!(number)
+            random_seed = number
+            drawn = 0
+        }
+        seed_random(seed)
 
         # Something to wait for, which is there once finish! gives it a value
         new_later := VirtualMachine._retrieve('new later')
@@ -139,7 +167,7 @@ Replay.extend {
             action := asked.at(key).at(0)
             web.access.learn(number, asked.at(key).at(1), reply)
             asked.set!(key, Nil)
-            generator.init!(seed + (number * 1000003))
+            seed_random(seed + (number * 1000003))
             start { action(reply) }
         }
 
@@ -181,6 +209,7 @@ Replay.extend {
             JSON.read(text.offset(name.size + 1), Replay.action_type?(type.at(0)) ? { type.at(0) } ! { doers.at(name).at(1) })
         }
         filler := [{ kind | JSON.read('{}', kind) }]
+        before_saving := [{ | Nil }]
 
         # Turns a step that was recorded with other code into one for this
         # code, or Nil, see formerly.madi
@@ -233,7 +262,7 @@ Replay.extend {
                 time = next.due
                 next.count += 1
                 ticks += 1
-                generator.init!(seed - ticks)
+                seed_random(seed - ticks)
                 action := next.action.at(0)
                 ticking? = True
                 start { action() }
@@ -252,7 +281,7 @@ Replay.extend {
             # A timer may have changed what the program knows
             if(!knows?(name)) { raise("on('" ++ name ++ "') is gone") }
             clicks += 1
-            generator.init!(seed + clicks)
+            seed_random(seed + clicks)
             if(has?(name)) {
                 action := handlers.at(name).at(0)
                 start { action() }
@@ -271,7 +300,7 @@ Replay.extend {
             text := what.is?(String) ? { what } ! { Replay.action_text(what) }
             begin('do', text, at)
             clicks += 1
-            generator.init!(seed + clicks)
+            seed_random(seed + clicks)
             value := read_action(text)
             start { Replay.call_rule(doers.at(Replay.word(text)).at(0), value) }
             done()
@@ -306,7 +335,7 @@ Replay.extend {
             } else {
                 wait(s.time)
                 begin('run', s.name, s.time)
-                generator.init!(seed + clicks)
+                seed_random(seed + clicks)
                 action := Replay.move_into(program, block.at(0))
                 start { action() }
                 done()
@@ -361,8 +390,8 @@ Replay.extend {
             wait(at)
             begin('run', line, at)
             clicks += 1
-            generator.init!(seed + clicks)
-            start { Madi.parse(line).in(program) }
+            seed_random(seed + clicks)
+            start { parse('run', line, line).in(program) }
             done()
         }
         end := { at | wait(at); done() }
@@ -396,12 +425,16 @@ Replay.extend {
             if(s.kind == 'reply') { reply(Replay.word(s.name).toInteger, Replay.reply_in(s), s.time) }
             if(s.kind == 'end') { end(s.time) }
         }
-        host := { | language_words(session) }
-        added := language(host())
+        host := language_words(session)
+        keeper := saves_state? ? { SessionState.keeper(session, all, host) } ! Nil
+        parse := { kind, text, line | keeper.nil? ? { Madi.parse(line) } ! { keeper.parse(kind, text, line) } }
+        save_state := { | SessionState.save(session) }
+        added := language(host)
         all.import(added)
 
         # What a language keeps for itself says nothing about the program
         language_home := Mirror.of(added).parent.scope
+        if(!keeper.nil?) { keeper.begin }
 
         # Tells where the program keeps its variables before it runs. On
         # the same line, so the lines in errors stay right
@@ -415,8 +448,10 @@ Replay.extend {
             if(loose == 'names') { Mirror.of(world).loosen }
             world
         }
-        run_program := { | Madi.parse('_begin(SCOPE); ' ++ code).in(make_world()) }
+        run_program := { | parse('code', code, '_begin(SCOPE); ' ++ code).in(make_world()) }
+        if(!keeper.nil?) { keeper.starting }
         start { run_program() }
+        if(!keeper.nil?) { keeper.ran }
         starts = CodeChange.starts(doing.asks.map { a | a })
         starts.remember(handlers, timers, doers)
 

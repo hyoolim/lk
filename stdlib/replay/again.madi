@@ -99,6 +99,9 @@ Replay.extend {
                 problem := Replay.attempt { session.step(step) }
                 breaks? := problem.nil? && (session.just_broken.size > 0)
                 undoer.undo(session, count)
+
+                # Timers before it ran and printed already, but they aren't in a step
+                session.wait(step.time)
                 quiet? = False
                 return(breaks?)
             }

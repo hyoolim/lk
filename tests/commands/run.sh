@@ -96,6 +96,20 @@ has '2  click up  # Refused: two' out
 check 'show inside the refused click' 0 show up.gibo 2
 has 'n = 1 → 2' out
 has 'Broken rule: two' out
+name='show for an editor'
+echo 'x := (' >broken.madi
+"$madi" -l "$lib" show --editor shop-linux.gibo 2 <dear.madi >out 2>err || fail "$name"
+has 'cart = [9] → [9, 9]' out
+has '"step":2,"steps":["the start"' out
+"$madi" -l "$lib" show --editor shop-linux.gibo <dear.madi >out 2>err || fail "$name: last step"
+has '"step":3' out
+"$madi" -l "$lib" show --editor shop-linux.gibo 2 <broken.madi >out 2>err || fail "$name: broken code"
+has '"problem":"Step 2 never happened' out
+check 'follow a variable' 0 show up.gibo n
+has '1  click up   n = 0 → 1' out
+has '2  click up     # Refused: two' out
+check 'follow a variable that is not there' 1 show up.gibo m
+has 'up.madi has no variable m. It has: n' err
 check 'show nothing' 1 show
 has 'Usage: madi show' err
 
@@ -120,6 +134,14 @@ name='refuse many clicks'
 [ "$(grep -c 'Refused buy: stock ran out' err)" = 1498 ] || fail "$name: how many"
 check 'replay many refused clicks' 0 replay many.gibo
 [ "$(cat out)" = '0 5' ] || fail "$name: $(cat out)"
+
+# A replay undoes a refused click too, and the timers before it have printed already
+printf "n := 0\nevery(0.1) { writeLine('tick') }\non('up') { n += 1 }\nalways('two') { n < 2 }\n" >beats.madi
+{ echo up; sleep 0.3; echo up; sleep 0.3; echo up; } | "$madi" -l "$lib" record beats.madi >live 2>err || fail 'refuse between timers'
+name='refuse between timers'
+has 'Refused up: two' err
+check 'replay timers and refused clicks' 0 replay beats.gibo
+cmp -s live out || fail "$name: printed something else"
 
 # Clicks that wait for something in the middle, also when one is refused meanwhile
 cat >kettle.madi <<'EOF'

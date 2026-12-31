@@ -197,6 +197,48 @@ static void power_num_num(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_num_new(MADI_VM, res));
 }
 
+// Whole numbers are as if they had 64 bits, with those below 0 in two's complement
+static int64_t get_bits(madi_obj_t *self) {
+    if (NUM(self).type != NUM_TYPE_INT)
+        madi_vm_raise_cstr(MADI_VM, "Only an Integer has bits, not %s", to_str(MADI_NUM(self)));
+
+    return NUM(self).i;
+}
+
+static void bit_and_num_num(madi_obj_t *self, madi_scope_t *local) {
+    MADI_RETURN(madi_num_new(MADI_VM, num_from_int(get_bits(self) & get_bits(MADI_ARG(0)))));
+}
+
+static void bit_or_num_num(madi_obj_t *self, madi_scope_t *local) {
+    MADI_RETURN(madi_num_new(MADI_VM, num_from_int(get_bits(self) | get_bits(MADI_ARG(0)))));
+}
+
+static void bit_xor_num_num(madi_obj_t *self, madi_scope_t *local) {
+    MADI_RETURN(madi_num_new(MADI_VM, num_from_int(get_bits(self) ^ get_bits(MADI_ARG(0)))));
+}
+
+static void to_base_num_num(madi_obj_t *self, madi_scope_t *local) {
+    int64_t num = get_bits(self), base = get_bits(MADI_ARG(0));
+
+    if (base < 2 || base > 36)
+        madi_vm_raise_cstr(MADI_VM, "A base has to be from 2 to 36");
+
+    char cstr[66], *at = cstr + sizeof(cstr) - 1;
+    uint64_t left = num < 0 ? 0 - (uint64_t)num : (uint64_t)num;
+
+    *at = 0;
+
+    do {
+        *--at = "0123456789abcdefghijklmnopqrstuvwxyz"[left % (uint64_t)base];
+        left /= (uint64_t)base;
+    } while (left > 0);
+
+    if (num < 0)
+        *--at = '-';
+
+    MADI_RETURN(madi_str_new_from_cstr(MADI_VM, at));
+}
+
 static void negate_num(madi_obj_t *self, madi_scope_t *local) {
     num_t num = NUM(self);
 
@@ -320,6 +362,9 @@ void madi_num_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(num, "**", power_num_num, num, NULL);
     madi_obj_set_cfunc_madi(num, "+", add_num_num, num, NULL);
     madi_obj_set_cfunc_madi(num, "+=", addB_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "bit_and", bit_and_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "bit_or", bit_or_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "bit_xor", bit_xor_num_num, num, NULL);
     madi_obj_set_cfunc_madi(num, "ceil", ceil_num, NULL);
     madi_obj_set_cfunc_madi(num, "<=>", cmp_num_num, num, NULL);
     madi_obj_set_cfunc_madi(num, "/", divide_num_num, num, NULL);
@@ -341,6 +386,7 @@ void madi_num_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(num, "round", round_num, NULL);
     madi_obj_set_cfunc_madi(num, "-", subtract_num_num, num, NULL);
     madi_obj_set_cfunc_madi(num, "-=", subtractB_num_num, num, NULL);
+    madi_obj_set_cfunc_madi(num, "to_base", to_base_num_num, num, NULL);
     madi_obj_set_cfunc_madi(num, "toString", to_str_num, NULL);
     madi_obj_set_cfunc_madi(num, "toString", to_str_num_num_num, num, num, NULL);
 
@@ -364,7 +410,7 @@ void madi_num_lib_init(madi_vm_t *vm) {
 
     // What they give
     madi_obj_set_cfunc_result(num, vm->t_bool, "==", ">", "<", "finite?", "inf?", "integer?", NULL);
-    madi_obj_set_cfunc_result(num, vm->t_int, "ceil", "floor", NULL);
+    madi_obj_set_cfunc_result(num, vm->t_int, "bit_and", "bit_or", "bit_xor", "ceil", "floor", NULL);
     madi_obj_set_cfunc_result(num,
                               vm->t_num,
                               "abs",
@@ -388,5 +434,5 @@ void madi_num_lib_init(madi_vm_t *vm) {
                               "round",
                               "-",
                               NULL);
-    madi_obj_set_cfunc_result(num, vm->t_str, "toString", NULL);
+    madi_obj_set_cfunc_result(num, vm->t_str, "to_base", "toString", NULL);
 }

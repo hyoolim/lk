@@ -114,27 +114,15 @@ void madi_str_set_range(madi_str_t *self, madi_num_t *from, madi_num_t *to, madi
     text_set_range(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(from), MADI_NUM_TO_INDEX(to), MADI_SEQ_DATA(replacement));
 }
 
-// Only changes the letters from A to Z, or from a to z
-static void change_case(madi_str_t *self, uint32_t first, uint32_t last, int by) {
-    vec_t *data = MADI_SEQ_DATA(self);
-
-    madi_obj_check_change(MADI_OBJ(self));
-
-    for (int i = 0; i < VEC_COUNT(data); i++) {
-        uint32_t c = vec_str_get(data, i);
-
-        if (first <= c && c <= last)
-            vec_str_set(data, i, c + by);
-    }
-}
-
 static void lcB_str(madi_obj_t *self, madi_scope_t *local) {
-    change_case(MADI_STR(self), 'A', 'Z', 'a' - 'A');
+    madi_obj_check_change(self);
+    text_set_lower(MADI_SEQ_DATA(self));
     MADI_RETURN(self);
 }
 
 static void ucB_str(madi_obj_t *self, madi_scope_t *local) {
-    change_case(MADI_STR(self), 'a', 'z', 'A' - 'a');
+    madi_obj_check_change(self);
+    text_set_upper(MADI_SEQ_DATA(self));
     MADI_RETURN(self);
 }
 
@@ -241,6 +229,40 @@ madi_obj_t *madi_str_to_int(madi_str_t *self) {
     return num != NULL && num->data.type == NUM_TYPE_INT ? MADI_OBJ(num) : MADI_NIL;
 }
 
+// Nil if it's not a whole number in that base
+static void to_int_str_num(madi_obj_t *self, madi_scope_t *local) {
+    int64_t base = MADI_NUM_TO_INDEX(MADI_ARG(0));
+
+    if (base < 2 || base > 36)
+        madi_vm_raise_cstr(MADI_VM, "A base has to be from 2 to 36");
+
+    vec_t *data = MADI_SEQ_DATA(self);
+    int i = VEC_COUNT(data) > 0 && vec_str_get(data, 0) == '-' ? 1 : 0;
+    bool is_negative = i == 1;
+    uint64_t num = 0, limit = is_negative ? (uint64_t)INT64_MAX + 1 : (uint64_t)INT64_MAX;
+
+    if (i == VEC_COUNT(data))
+        MADI_RETURN(MADI_NIL);
+
+    for (; i < VEC_COUNT(data); i++) {
+        uint32_t c = vec_str_get(data, i);
+        int64_t digit = '0' <= c && c <= '9'   ? c - '0'
+                        : 'a' <= c && c <= 'z' ? c - 'a' + 10
+                        : 'A' <= c && c <= 'Z' ? c - 'A' + 10
+                                               : base;
+
+        if (digit >= base)
+            MADI_RETURN(MADI_NIL);
+
+        if (num > (limit - (uint64_t)digit) / (uint64_t)base)
+            madi_vm_raise_cstr(MADI_VM, "%s is too big for an Integer", MADI_STR(self));
+
+        num = num * (uint64_t)base + (uint64_t)digit;
+    }
+
+    MADI_RETURN(madi_num_new(MADI_VM, num_from_int(is_negative ? (int64_t)(0 - num) : (int64_t)num)));
+}
+
 // bind all c funcs to madi equiv
 void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_t *str = vm->t_str, *num = vm->t_num, *charset = vm->t_charset, *ch = vm->t_char;
@@ -268,6 +290,7 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(str, "find", madi_str_find, str, num, NULL);
     madi_obj_set_cfunc_creturn(str, "toCharacterSet", madi_str_to_charset, NULL);
     madi_obj_set_cfunc_creturn(str, "toInteger", madi_str_to_int, NULL);
+    madi_obj_set_cfunc_madi(str, "toInteger", to_int_str_num, num, NULL);
     madi_obj_set_cfunc_creturn(str, "toNumber", madi_str_to_num, NULL);
 
     // What they give

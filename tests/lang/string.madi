@@ -15,7 +15,7 @@ Tester.new('String').do {
     .test('distance between characters', 0ca - 0cc, -2)
     .test('strings', 'a' <=> 'c', -1)
     .test('lc', 'Hello, Zé 1'.lc, 'hello, zé 1')
-    .test('uc', 'Hello, zé 1'.uc, 'HELLO, Zé 1')
+    .test('uc', 'Hello, zé 1'.uc, 'HELLO, ZÉ 1')
 
     .test('strings of other sizes', ['a' <=> 'ab', 'ab' <=> 'a', 'b' <=> 'ab', 'ab' <=> 'ab', '' <=> 'a'], [-1, 1, 1, 0, -1])
     .test('sort', ['ab', 'b', '', 'a', 'abc'].sort, ['', 'a', 'ab', 'abc', 'b'])

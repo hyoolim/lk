@@ -209,6 +209,43 @@ Enumerable.extend {
     # Returns a list of items that are returned from using argument.
     .map := { using -> List | list := []; .each { v | list.push!(using(@v)) }; list }
 
+    # Returns two lists: the items that match, and the others.
+    .partition := { matchValue -> List | .partition { v | matchValue == v } }
+    .partition += { matchUsing : Function -> List |
+        yes := []
+        no := []
+        .each { v | matchUsing(@v) ? { yes.push!(@v) } ! { no.push!(@v) } }
+        [yes, no]
+    }
+
+    # Returns one list with the items of all lists that the block returns.
+    .flat_map := { using -> List |
+        all := []
+        .each { v |
+            items := using(@v)
+            if(!items.is?(List)) { raise("The block for flat_map has to return a List, not {items.toCode}") }
+            all ++= items
+        }
+        all
+    }
+
+    # Returns the items before the first one that doesn't match, or that
+    # one and all after it.
+    .take_while := { matchUsing : Function -> List |
+        taken := []
+        .each { v | matchUsing(@v) ? { taken.push!(@v) } ! return(taken) }
+        taken
+    }
+    .drop_while := { matchUsing : Function -> List |
+        left := []
+        dropping? := True
+        .each { v |
+            if(dropping?) { dropping? = matchUsing(@v) }
+            if(!dropping?) { left.push!(@v) }
+        }
+        left
+    }
+
     # Returns the maximum value, using the <=> operator for comparison.
     .max := { | .max { x, y | x <=> y } }
 
@@ -749,6 +786,25 @@ Integer.extend {
         if(number.nil?) { raise("'" ++ text ++ "' is not a whole number") }
         number
     }
+
+    # The same with another base, such as 16 for ff.
+    .read += { text : String, base : Integer -> Integer |
+        number := text.trim.toInteger(base)
+        if(number.nil?) { raise("'{text}' is not a whole number in base {base}") }
+        number
+    }
+
+    # Moves the bits. Those that fall out on the right are gone, and what
+    # doesn't fit on the left is an error.
+    .shift_left := { by : Integer -> Integer |
+        if(by < 0) { raise("Cannot shift by {by}") }
+        SELF == 0 ? 0 ! { SELF * (2 ** by) }
+    }
+    .shift_right := { by : Integer -> Integer |
+        if(by < 0) { raise("Cannot shift by {by}") }
+        by > 62 ? { SELF < 0 ? -1 ! 0 } ! { SELF // (2 ** by) }
+    }
+    .bit_not := { -> Integer | -1 - SELF }
 }
 
 # Object
@@ -1053,7 +1109,7 @@ String.extend {
     .cap := { args... -> String | .clone.cap!(*args) }
 
     # Capitalizes the first letter of the string.
-    .cap! := { | c := .at(0) ||| 0c ; if(c.between?(0ca, 0cz)) { .set!(0, c + (0cA - 0ca)) }; SELF }
+    .cap! := { | if(.size > 0) { .set!(0, 1, .at(0).toString.uc) }; SELF }
 
     # Returns a list of strings separated by the delim argument.
     .'%' := { delim -> List |
@@ -1636,6 +1692,13 @@ JSON.extend {
         place := []
         rescue { e | JSON._raise_at(e, place) }
         ._write(value, place)
+    }
+
+    # Returns the value as text with a line for each part, for people.
+    .pretty := { value -> String |
+        place := []
+        rescue { e | JSON._raise_at(e, place) }
+        ._pretty(value, place)
     }
 
     # Same as write and read, but for everything that belongs to a record,

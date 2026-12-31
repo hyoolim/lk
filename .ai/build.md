@@ -43,6 +43,8 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 `stdlib/_time_zones.madi` has the time zones, and comes from the [tz database](https://www.iana.org/time-zones), which gets a new version a few times a year. Never change it by hand. `make copy-time-zones` writes it again from the newest one, and compares random moments in every zone with what Python says. Tests with a zone only have moments that are over or rules that have been the same for long.
 
+`src/rt/case_tables.h` has upper and lower case, and comes from `tests/standard/copy_letter_case.py`. Never change it by hand either.
+
 `make validators PRESET=release` makes random pages and compares what Madi says about them with [html-validate](https://html-validate.org) and [markuplint](https://markuplint.dev). It needs Node, and isn't one of the tests either. `SEED=2 COUNT=20000` tries others. When they disagree, look it up in the standard. If Madi is right, add it to `tests/standard/validators/known.mjs` with the reason.
 
 The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is what a line gives, and `# Error:` how its error starts. A block with a name, as in ` ```madi shop.madi `, is a whole program, and the commands in a ` ```console ` block after it have to print what's there. Code that can't run by itself goes in a plain block, without `madi`.

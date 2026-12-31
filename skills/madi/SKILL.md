@@ -285,14 +285,14 @@ Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'gr
 
 `find` gives the first one or `Nil`, `fits?` says if the whole text is like that, and `replace(text) { tag | ... }` changes each. Use single quotes, and put something between two holes.
 
-- **For all of these:** `map`, `keep`, `reject`, `find`, `any?`, `all?`, `has?`, `count`, `reduce(start) { a, v | ... }`, `sum`, `max`, `min`, `max_by`, `min_by`, `sort`, `sort_by`, `group`, `unique`.
+- **For all of these:** `map`, `keep`, `reject`, `find`, `any?`, `all?`, `has?`, `count`, `reduce(start) { a, v | ... }`, `sum`, `max`, `min`, `max_by`, `min_by`, `sort`, `sort_by`, `group`, `unique`, `partition`, `flat_map`, `take_while`.
 - **Lists and strings:** `size`, `at`, `first`, `last`, `first(n)`, `slice(start, length)`, `position(value)`, `reverse`, `limit(n)`, `offset(n)`. Lists also have `push!`, `pop!`, `shift!`, `insert!(at, v)`, `remove!(at)`, `flatten`, `zip`, `chunk`.
 - **Maps:** `at`, `set!`, `has?`, `remove!`, `update!`, `keys`, `values`, `pairs`, `size`, and `each`, `map`, `keep` with `{ key, value | ... }`. `Set.new([1, 2])` has `add!`, `remove!` and `has?`.
 - **Strings:** `words`, `lines`, `replace(from, to)`, `find(text)`, `before(text)`, `after(text)`, `startsWith`, `endsWith`, `uc`, `lc`, `cap`, `justifyLeft(n)`.
 - **Characters:** `text.at(0)` and `text.each { c | ... }` give characters, not strings. Write one as `0ca`, compare with that, and use `c.toString` for a string. Sizes and positions count characters, so `'마디'.size` is 2. For bytes there's `text.bytes`.
 - **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
 - **Prices:** use `Money`, not numbers, since `0.1 + 0.2` isn't `0.3`. See below.
-- **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`.
+- **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`, or `JSON.pretty(value)` with a line for each part.
 - **CSV:** `CSV.read(text, Tea)` gives a record for each row, with the column `Unit price` as `unit_price`, and an error says which line is wrong. `CSV.read(text)` gives maps of strings, `CSV.rows(text)` lists, and `CSV.write(rows)` text. Don't split lines at commas yourself.
 - **Dates and times:** `Date.new(2026, 12, 31)`, `Date.read('2026-12-31')`, `date + 1`, `Time.at(now)`, `Time.read('2026-12-31T09:30:00+09:00')`, `time.iso`, `time.in('Asia/Seoul')`, `date.at('09:30', 'Asia/Seoul')`, and for any other text `Date.like('{day}.{month}.{year}')` with `read` and `write`. `madi guide library Time` has the names of the holes.
 - **Outside:** `args.at(0)` for the first argument, or [options](#a-program-that-runs-once), `readLine` without its new line, `Nil` at the end, `File.read(path)` for all of its text, `File.write(path, text)`, `File.append(path, text)`, `File.new(path).exists?`, `Directory.new(path).files('*.csv')`, `all_files` for the folders inside too, `create!`, `Path.join(folder, name)`, `Command.read(['git', 'log'])` for what a program prints, or `Command.run([...])` for its `status`, `output` and `errors`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.

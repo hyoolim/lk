@@ -80,6 +80,9 @@ A `Number` is either an `Integer`, which is exact up to 64 bits, or a `Float`. M
 | `toString([width, decimals])` | With arguments, at least that wide and rounded to that many decimals |
 | `with_commas([decimals])` | Text such as `'1,234.50'` |
 | `Integer.read(text)`, `Number.read(text)` | Reads a number, or raises an error |
+| `to_base(base)`, `Integer.read(text, base)` | Writes and reads a whole number in another base from 2 to 36, such as 16 for hexadecimal |
+| `bit_and(other)`, `bit_or(other)`, `bit_xor(other)`, `bit_not` | Works on the 64 bits of an `Integer` |
+| `shift_left(by)`, `shift_right(by)` | Moves the bits. What doesn't fit on the left is an error |
 
 An `Integer` that doesn't fit in 64 bits is an error, and so is dividing by zero. `Float.infinity` is the largest number there is. Positions and counts have to be `Integer`s, so use `//` to work them out.
 
@@ -88,6 +91,9 @@ An `Integer` that doesn't fit in 64 bits is an error, and so is dividing by zero
 9.sqrt                  # => 3.0
 (-1).sqrt               # Error: There is no square root of -1
 1234.5.with_commas      # => '1,234.50'
+255.to_base(16)         # => 'ff'
+Integer.read('ff', 16)  # => 255
+6.bit_and(3)            # => 2
 ```
 
 The last digit of `sin`, `log` and similar functions can differ between computers. Round what you print if a recording has to replay on another one.
@@ -222,11 +228,11 @@ A string is a [Sequence](#sequence) of characters, and can change.
 | `startsWith(text)`, `endsWith(text)` | Also with a character |
 | `replace(from, to)`, `replace!` | Replaces all of them |
 | `trim`, `trimLeft`, `trimRight` and with `!` | Removes spaces, tabs and new lines |
-| `uc`, `lc`, `cap` and with `!` | Upper case, lower case, and only the first letter. For the letters a to z |
+| `uc`, `lc`, `cap` and with `!` | Upper case, lower case, and only the first letter. For the letters of all languages, so `'straße'.uc` is `'STRASSE'` |
 | `justifyLeft(width)`, `justifyRight(width)`, `justifyCenter(width)` | Fills up with spaces |
 | `set!(position, character)` | Changes one character |
 | `set!(start, end, text)` | Replaces from the start up to, but not including, the end |
-| `toInteger`, `toNumber` | The number, or `Nil` if it isn't one. A whole number that doesn't fit in 64 bits is an error |
+| `toInteger`, `toNumber` | The number, or `Nil` if it isn't one. A whole number that doesn't fit in 64 bits is an error. `toInteger(16)` reads another [base](#number) |
 | `toCharacterSet` | |
 | `bytes`, `String.from_bytes(list)` | A list of whole numbers from 0 to 255, and the other way around |
 | `<=>`, `<` and the others | Compare |
@@ -299,6 +305,7 @@ For everything with an `each`: strings, lists, ranges, and your own types with `
 ['bird', 'ox', 'bee'].sort_by { a | a.size }    # => ['ox', 'bee', 'bird']
 ['bird', 'ox'].max { a, b | a.size <=> b.size } # => 'bird'
 1.to(4).any?(3)                                 # => True
+1.to(5).partition { n | n.odd? }                # => [[1, 3, 5], [2, 4]]
 ```
 
 | Method | What it does |
@@ -313,13 +320,16 @@ For everything with an `each`: strings, lists, ranges, and your own types with `
 | `mean`, `median` | The average and the number in the middle. `Nil` if there are none |
 | `max_by { v \| }`, `min_by { v \| }` | The item with the highest or lowest value from the block |
 | `sort_by { v \| }` | Sorted by what the block returns for each item |
+| `partition { v \| }` | Two lists, with the items that match and the others |
+| `flat_map { v \| }` | One list with the items of all lists that the block returns |
+| `take_while { v \| }`, `drop_while { v \| }` | The items before the first one that doesn't match, or that one and all after it |
 | `group { v \| }` | A [Map](#map) of lists, with what the block returns as the key |
 | `unique` | A list without repeated items |
 | `max`, `min` | With `<=>`, or with a block that compares two items. `Nil` if there are none |
 | `sort` | A sorted list. Equal items keep their order. Takes a block too |
 | `toList`, `toString` | |
 
-`keep`, `reject`, `find`, `count`, `any?`, `has?` and `all?` take either a value or a block that returns `True` or `False`.
+`keep`, `reject`, `partition`, `find`, `count`, `any?`, `has?` and `all?` take either a value or a block that returns `True` or `False`.
 
 ## Sequence
 
@@ -534,6 +544,22 @@ JSON.read('[1, 2')                  # Error: Cannot read JSON at line 1, column 
 | `5` | An `Integer`. One that doesn't fit in 64 bits is an error |
 | `5.0`, `5e3` | A `Float` |
 | `true`, `false`, `null` | `True`, `False`, `Nil` |
+
+`JSON.pretty` writes the same with a line for each part, which is easier to read and to compare:
+
+```madi teas.madi
+writeLine(JSON.pretty(Map.new([['name', 'Tea'], ['prices', [4]]])))
+```
+
+```console
+$ madi teas.madi
+{
+  "name": "Tea",
+  "prices": [
+    4
+  ]
+}
+```
 
 ### With a type
 

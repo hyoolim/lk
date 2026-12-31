@@ -369,6 +369,8 @@ struct converter {
     madi_str_t *hook;   // The name from_json or to_json
     madi_list_t *place; // Where the value for an error is gets added to this
     bool is_whole;      // Also what views added to records, see JSON.save
+    bool is_pretty;     // On several lines
+    int indent;         // How many lists and maps the line is in
 };
 
 // Where a value is, from the inside out. One without a name or key is an item of a list
@@ -722,8 +724,39 @@ static void write_string(struct converter *self, vec_t *to, madi_str_t *v, struc
     vec_str_push(to, '"');
 }
 
+// Starts a line for the next item, or for the end of them
+static void start_line(struct converter *self, vec_t *to) {
+    if (!self->is_pretty)
+        return;
+
+    vec_str_push(to, '\n');
+
+    for (int i = 0; i < self->indent; i++)
+        add_cstr(to, "  ");
+}
+
+static void write_start(struct converter *self, vec_t *to, char c) {
+    vec_str_push(to, (uint8_t)c);
+    self->indent++;
+}
+
+static void write_end(struct converter *self, vec_t *to, char c, bool is_empty) {
+    self->indent--;
+
+    if (!is_empty)
+        start_line(self, to);
+
+    vec_str_push(to, (uint8_t)c);
+}
+
+static void write_name(struct converter *self, vec_t *to, madi_str_t *name, struct place *place) {
+    start_line(self, to);
+    write_string(self, to, name, place);
+    add_cstr(to, self->is_pretty ? ": " : ":");
+}
+
 static void write_list(struct converter *self, vec_t *to, madi_obj_t *v, struct place *outer, int depth) {
-    vec_str_push(to, '[');
+    write_start(self, to, '[');
 
     // Counts again every time, since to_json could change the list
     for (int i = 0; i < VEC_COUNT(MADI_SEQ_DATA(v)); i++) {
@@ -733,11 +766,13 @@ static void write_list(struct converter *self, vec_t *to, madi_obj_t *v, struct 
         if (i > 0)
             vec_str_push(to, ',');
 
+        start_line(self, to);
+
         // A list that was made longer than its values has nothing in between
         write_value(self, to, one != NULL ? one : self->vm->t_nil, &place, depth);
     }
 
-    vec_str_push(to, ']');
+    write_end(self, to, ']', VEC_COUNT(MADI_SEQ_DATA(v)) == 0);
 }
 
 static int compare_names(const void *a, const void *b) {
@@ -766,7 +801,7 @@ static void write_map(struct converter *self, vec_t *to, madi_obj_t *v, struct p
         qsort(
             MADI_SEQ_DATA(names)->first, (size_t)VEC_COUNT(MADI_SEQ_DATA(names)), sizeof(madi_obj_t *), compare_names);
 
-    vec_str_push(to, '{');
+    write_start(self, to, '{');
 
     VEC_EACH_PTR(MADI_SEQ_DATA(names), i, name, {
         struct place place = {.outer = outer};
@@ -778,12 +813,11 @@ static void write_map(struct converter *self, vec_t *to, madi_obj_t *v, struct p
         if (i > 0)
             vec_str_push(to, ',');
 
-        write_string(self, to, MADI_STR(name), &place);
-        vec_str_push(to, ':');
+        write_name(self, to, MADI_STR(name), &place);
         write_value(self, to, one != NULL ? one : self->vm->t_nil, &place, depth);
     });
 
-    vec_str_push(to, '}');
+    write_end(self, to, '}', VEC_COUNT(MADI_SEQ_DATA(names)) == 0);
     madi_scope_stack_pop(self->local);
 }
 
@@ -805,8 +839,7 @@ static void write_added(struct converter *self, vec_t *to, madi_obj_t *v, struct
             vec_str_push(to, ',');
 
         is_first = false;
-        write_string(self, to, MADI_STR(name), &place);
-        vec_str_push(to, ':');
+        write_name(self, to, MADI_STR(name), &place);
         write_value(self, to, madi_obj_get_value_from_slot(more, slot), &place, depth);
     });
     vec_free(names);
@@ -815,7 +848,7 @@ static void write_added(struct converter *self, vec_t *to, madi_obj_t *v, struct
 static void write_record(struct converter *self, vec_t *to, madi_obj_t *v, struct place *outer, int depth) {
     struct madi_shape *shape = MADI_RECORD(madi_obj_parent(v))->shape;
 
-    vec_str_push(to, '{');
+    write_start(self, to, '{');
 
     for (int i = 0; i < shape->field_count; i++) {
         madi_str_t *name = shape->fields[i].name;
@@ -824,15 +857,14 @@ static void write_record(struct converter *self, vec_t *to, madi_obj_t *v, struc
         if (i > 0)
             vec_str_push(to, ',');
 
-        write_string(self, to, name, &place);
-        vec_str_push(to, ':');
+        write_name(self, to, name, &place);
         write_value(self, to, madi_obj_get_value_from_slot(v, madi_obj_get_slot(v, MADI_OBJ(name))), &place, depth);
     }
 
     if (self->is_whole)
         write_added(self, to, v, outer, depth);
 
-    vec_str_push(to, '}');
+    write_end(self, to, '}', shape->field_count == 0);
 }
 
 static void write_other(struct converter *self, vec_t *to, madi_obj_t *v, struct place *place, int depth) {
@@ -966,22 +998,27 @@ madi_obj_t *madi_json_convert(madi_scope_t *local, madi_str_t *name, madi_obj_t 
     return result;
 }
 
-static void write_as(madi_obj_t *self, madi_scope_t *local, bool is_whole) {
+static void write_as(madi_obj_t *self, madi_scope_t *local, bool is_whole, bool is_pretty) {
     struct converter converter = new_converter(MADI_VM, local, "to_json", MADI_ARG(1));
     madi_str_t *result = madi_str_new(MADI_VM);
 
     converter.is_whole = is_whole;
+    converter.is_pretty = is_pretty;
     madi_scope_stack_push(local, MADI_OBJ(result));
     write_value(&converter, MADI_SEQ_DATA(result), MADI_ARG(0), NULL, 0);
     MADI_RETURN(result);
 }
 
 static void write_json_obj_list(madi_obj_t *self, madi_scope_t *local) {
-    write_as(self, local, false);
+    write_as(self, local, false, false);
+}
+
+static void pretty_json_obj_list(madi_obj_t *self, madi_scope_t *local) {
+    write_as(self, local, false, true);
 }
 
 static void save_json_obj_list(madi_obj_t *self, madi_scope_t *local) {
-    write_as(self, local, true);
+    write_as(self, local, true, false);
 }
 
 // Returns the start, end and value of every string, one after the other
@@ -1014,6 +1051,7 @@ void madi_json_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(json, "_read", read_json_str_obj_list, str, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_write", write_json_obj_list, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_load", load_json_str_obj_list, str, obj, list, NULL);
+    madi_obj_set_cfunc_madi(json, "_pretty", pretty_json_obj_list, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_save", save_json_obj_list, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_strings", strings_json_str, str, NULL);
 }

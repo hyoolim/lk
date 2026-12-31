@@ -63,7 +63,7 @@ Live := { folder, saved |
         }
     }
     kept := { list |
-        settled = Replay.header(recording.program, code, recording.seed, recording.access, recording.loose, recording)
+        settled = Replay.header(recording.program, code, recording.seed, recording.access, recording.loose, recording, recording.database)
         typed = []
         list.each { s | note(s) }
     }

@@ -11,7 +11,7 @@
 | Folder | What's in it |
 | --- | --- |
 | `src/`, `include/` | The interpreter. Each type has a file, such as `list.c` and `list.h` |
-| `src/ext/` | Parts that are only loaded when they're used. For now that's `web.c`, which needs libcurl |
+| `src/ext/` | Parts that are only loaded when they're used. That's `web.c`, which needs libcurl, and `database.c`, which needs SQLite |
 | `src/rt/` | Parts that know nothing about Madi: hash tables, arrays, numbers, character sets and memory |
 | `stdlib/` | The part of the library that's written in Madi. `init.madi` is loaded first, and runs `_modules.madi`, which finds libraries and modules |
 | `stdlib/check/` | `madi check`, which is a module. `check.madi` says what's in each file |
@@ -101,7 +101,7 @@ writeLine(e.add)
 
 [`src/ext/web.c`](../src/ext/web.c) is one that keeps memory and connections of its own. CMake builds it next to `madi`, and [`stdlib/web.madi`](../stdlib/web.madi) loads it from there or from a library folder.
 
-`make stdlib` builds the extensions in `stdlib/` through `LibraryBuilder`. For now that's only MySQL. It needs the MySQL headers and uses linker flags for macOS, so it doesn't work on Linux.
+`make stdlib` builds a module for MySQL in `extra/my_sql` through `LibraryBuilder`. It isn't part of the library: it's old, needs the MySQL headers, uses linker flags for macOS, and nobody has checked it for long.
 
 ## Tests
 
@@ -118,6 +118,7 @@ build/debug/madi -l stdlib tests/lang/list.madi
 | `tests/commands/` | `madi check`, `madi record`, `madi test` and the others |
 | `tests/steps/` | Random programs that run in both ways that Madi has, which have to do the same. See `make steps` |
 | `tests/web/` | Web requests, with a small server in Python on the same computer |
+| `tests/database/` | Random programs that keep the same in a database and in variables, which have to stay the same. See `make database` |
 | `tests/pages/` | [Websites](websites.md), with visitors in Python that send what browsers send, and what nobody should |
 | `tests/playground/` | The Madi side of the playground |
 | `tests/examples/` | The programs in `extra/`, and the recordings in `examples/`. After changing one of those on purpose, [`record.madi`](../tests/examples/record.madi) makes a new recording with the same clicks |

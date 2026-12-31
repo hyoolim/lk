@@ -545,7 +545,32 @@ on(Get('/orders/{number}'), Wanted) { w | json(orders.at(w.number - 1)) }
 - The last value of the block is the reply: `page { ... }`, `redirect(path)`, `json(value)`, a text, `Reply { status = 201 }`, or `Nil` for a 404.
 - `r.at(name)` is a text from the path, the query or the form. `r.visitor` is the same text for the same browser.
 - In an element, set attributes with `=` and add text with `text('...')`. A page puts texts in safely.
-- There are no passwords, cookies of your own, or database yet. `madi guide websites` has the rest, such as uploads and files.
+- Variables are gone when the server stops. Keep what matters in a [database](#a-database).
+- There are no passwords or cookies of your own yet. `madi guide websites` has the rest, such as uploads and files.
+
+### A database
+
+A script opens a file with SQLite. A program with `on` has the word `database` instead, with `madi run --database shop.db shop.madi`. Both have the same methods:
+
+```madi
+Order := type { id : Integer?, tea : String, count : Integer }
+
+shop := Database.open(':memory:')       # Or 'shop.db'
+shop.run('create table if not exists orders (id integer primary key, tea text, count integer)')
+id := shop.add('orders', Order { tea = 'chai', count = 2 })     # A Nil field gets what the table has for it
+shop.all(Order, 'select * from orders where tea = ? order by id', 'chai').size  # => 1
+shop.first(Order, 'select * from orders where id = ?', 7)       # => Nil
+shop.first(Integer, 'select sum(count) from orders')            # => 2
+shop.change {
+    shop.run('update orders set count = count + 1 where id = ?', id)
+    shop.run('delete from orders where count > ?', 9)
+}
+```
+
+- Give values with `?`, never inside the SQL. Say the type first: a record with fields like the columns, `Map`, or one such as `Integer` for a single column.
+- `change` does all of it or, after an error, nothing. In a program with `on`, each step is a change already, and a refused one leaves nothing in the database either.
+- A `Date`, a `Decimal`, a list and so on are kept as text, and the type makes them again.
+- A recording has all that was in the database at the start. `madi try` begins with an empty one.
 
 ## What isn't there
 

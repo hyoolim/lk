@@ -1,0 +1,191 @@
+# The database of a program with steps. What a step changes is only kept once
+# it's done, so that a refused one can be undone here too.
+#
+# Memory is put back by going back to how it was some steps ago, and doing the
+# steps since then again, see replay/undo.madi. The file already has what those
+# changed. So this remembers what was asked, and gives the same answers again
+# without asking SQLite. version counts what may have changed the database, and
+# while it's less than last, it only repeats.
+#
+# In a replay there's no file. It begins with what was in it when the recording
+# did, which is in there as SQL, and everything goes on in memory.
+needs(File)
+Database.extend {
+    .for_steps := { path |
+        file := Database.open_file(path, True)
+        is_open? := False
+        version := 0
+        last := 0
+        settled := 0
+
+        # What happened from the version in first on, one for each, and what was
+        # only read, by the version and the SQL. A replay without refused steps
+        # never repeats any
+        repeats? := True
+        first := 0
+        changes := []
+        reads := Map.new
+
+        # What was in it at the start, for a recording or a past
+        content := Nil
+        keep_content := { |
+            file.control('pragma locking_mode = exclusive')
+            file.control('begin immediate; commit')
+            content = file.content
+            Nil
+        }
+        fill := { text |
+            file.control('pragma foreign_keys = off')
+            file.control('begin')
+            file.control(text)
+            file.control('commit')
+            file.control('pragma foreign_keys = on')
+            content = text
+            Nil
+        }
+
+        # A step is one change of the file, from the first time that it asks
+        begin := { | if(!is_open?) { file.control('begin immediate'); is_open? = True }; Nil }
+        note := { what | if(repeats?) { changes.push!(what) }; version += 1; last = version; Nil }
+        note_read := { sql, values, time, answer |
+            if(!reads.has?(version)) { reads.set!(version, Map.new) }
+            all := reads.at(version)
+            if(!all.has?(sql)) { all.set!(sql.clone, []) }
+            if(!time.nil? || !all.at(sql).any? { r | r.at(0).nil? && r.at(1) == values }) { all.at(sql).push!([time, values, answer]) }
+            Nil
+        }
+        find_read := { sql, values, time |
+            if(reads.has?(version)) { (reads.at(version).at(sql) ||| []).find { r | (r.at(0).nil? || r.at(0) == time) && r.at(1) == values } }
+        }
+
+        # An answer can be given again, so the program gets a copy of it
+        give := { answer |
+            if(answer.at(0).is?(String)) { raise(answer.at(0).clone) }
+            [answer.at(0), answer.at(1).map { row | row.map { v | v.is?(String) ? { v.clone } ! v } }, answer.at(2), answer.at(3)]
+        }
+        ask := { sql, values, only_reads?, seconds |
+            time := (seconds * 1000).floor
+            if(version < last) {
+                found := find_read(sql, values, time)
+                if(!found.nil?) { return(give(found.at(2))) }
+                if(!only_reads?) {
+                    again := changes.at(version - first)
+                    if(again.nil? || again.at(0) != sql) { raise('Doing the steps again asked the database for something else. This is a bug in Madi') }
+                    version += 1
+                    return(give(again.at(1)))
+                }
+            }
+            begin()
+            answer := try_ask(sql, values, only_reads?, time)
+            changed? := answer.size == 1 ? !only_reads? ! { answer.at(4) }
+            if(changed?) {
+                note([sql, answer])
+            } else if(repeats?) {
+                # An error can be about the time too
+                note_read(sql, values, answer.size > 1 && !answer.at(5) ? Nil ! time, answer)
+            }
+            give(answer)
+        }
+        try_ask := { sql, values, only_reads?, time |
+            rescue { e | [e.message.toString] }
+            file.ask(sql, values, only_reads?, time)
+        }
+        control := { sql |
+            if(version < last) {
+                version += 1
+            } else {
+                begin()
+                file.control(sql)
+                note(Nil)
+            }
+            Nil
+        }
+
+        # Runs the block without keeping what it does
+        without_change := { block |
+            control('savepoint madi_look')
+            back := { | control('rollback to madi_look; release madi_look') }
+            rescue { e | back(); raise(e) }
+            result := [block()]
+            back()
+            result.at(0)
+        }
+        or_nothing := { block |
+            control('savepoint madi_all')
+            rescue { e | control('rollback to madi_all; release madi_all'); raise(e) }
+            block()
+            control('release madi_all')
+            Nil
+        }
+
+        # Keeps what the last step did
+        settle := { |
+            if(is_open?) {
+                is_open? = False
+                if(!file.changing?) { raise('The database could not keep what this did') }
+                rescue { e | if(file.changing?) { file.control('rollback') }; raise(e) }
+                file.control('commit')
+            }
+            settled = version
+            Nil
+        }
+
+        # Forgets everything since then
+        roll_back := { |
+            if(is_open?) {
+                is_open? = False
+                if(file.changing?) { file.control('rollback') }
+            }
+            if(repeats?) { changes = changes.limit(settled - first) }
+            reads.keys.each { v | if(v > settled) { reads.remove!(v) } }
+            version = settled
+            last = settled
+            Nil
+        }
+
+        # Goes back to do the steps since then again
+        rewind := { to | version = to; Nil }
+
+        # Everything before that isn't done again anymore
+        forget := { to |
+            changes = changes.offset(to - first)
+            first = to
+            reads.keys.each { v | if(v < to) { reads.remove!(v) } }
+            Nil
+        }
+        close := { | file.close; Nil }
+        SCOPE
+    }
+
+    # One in memory for a recording or a past, or Nil if it doesn't have a database
+    .in_memory := { content |
+        if(!content.nil?) {
+            made := Database.for_steps(':memory:')
+            made.repeats? = False
+            made.fill(content)
+            made
+        }
+    }
+
+    # What's in a file, as SQL, without changing it
+    .content_of := { path |
+        if(!File.new(path).exists?) { raise('There is no such file') }
+        file := Database.open_file(path, True)
+        content := file.content
+        file.close
+        content
+    }
+
+    # The word database, for a session. While drawing or in a rule it can only
+    # read
+    .word := { session |
+        store := session.database
+        Database.asking(
+            { sql, values, only_reads? | session.note_asked(); store.ask(sql, values, only_reads? || session.finishing?, session.time) }
+            { sql |
+                if(session.finishing?) { raise('Use change in an on or every, and not while drawing or in a rule') }
+                store.control(sql)
+            }, { | True }
+        )
+    }
+}

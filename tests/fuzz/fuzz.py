@@ -32,6 +32,7 @@ RECEIVERS = {
     "base64": ["Base64"],
     "code": ["Madi._read('{ x | x > 1 }').at(0).at(0)", "Madi.Code"],
     "cptr": ["CPointer.new"],
+    "database": ["Database.open_file(':memory:', False)", "Database.open_file(':memory:', True)"],
     "dir": ["Directory.new('/')", "Directory"],
     "env": ["Environment"],
     "f": ["{ x | x }", "[]@at", "Function.new"],
@@ -72,7 +73,7 @@ ARGUMENTS = [
 
 # These change files, never end, or go somewhere else
 SKIPPED = {"delete!", "_delete", "move!", "leave", "redo", "retry", "sleep"}
-SKIPPED_WITH = {("server", "wait")}  # Nobody visits, so that waits forever
+SKIPPED_WITH = {("server", "wait"), ("database", "open")}  # Nobody visits, so that waits forever, and the other makes files
 REGISTRATION = r'madi_obj_set_cfunc_\w+\(\s*(?:vm->t_)?(\w+),\s*"([^"]+)",\s*\w+((?:,\s*[^,;]+?)*),\s*NULL\)'
 
 PIECES = [
@@ -128,7 +129,7 @@ def find_crashes(directory, name, steps, write_program):
 def list_calls():
     calls, seen = [], set()
 
-    for path in sorted(glob.glob(root + "/src/*.c")):
+    for path in sorted(glob.glob(root + "/src/*.c") + [root + "/src/ext/database.c"]):
         with open(path) as file:
             source = file.read()
 
@@ -168,8 +169,9 @@ def list_calls():
     return calls
 
 
+# Loads the library first, since something like String.also(True) breaks looking for it
 def write_calls(steps):
-    return "nap := { v | VirtualMachine.sleep(0); v }\n" + "".join(
+    return "Database\nnap := { v | VirtualMachine.sleep(0); v }\n" + "".join(
         f"f{i} := {{ | rescue {{ e | Nil }}; x := {receiver}; {call}; x.toCode; x.size; GarbageCollector.collect! }}\n"
         f"STDERR.write('@@{i}' ++ Newline)\nf{i}()\n"
         for i, (receiver, call) in enumerate(steps)

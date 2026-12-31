@@ -82,7 +82,7 @@ CodeChange.extend {
         0.to(session.starts.timers.size - 1).each { i |
             if(i < session.starts.timers.size && (i < base.timers.size)) {
                 mine := session.starts.timers.at(i)
-                if(CodeChange.state(mine.action, CodeChange.homes(session)) != CodeChange.state(base.timers.at(i).action, CodeChange.homes(base))) {
+                if(!mine.waits? && CodeChange.state(mine.action, CodeChange.homes(session)) != CodeChange.state(base.timers.at(i).action, CodeChange.homes(base))) {
                     timers.push!(mine)
                 }
             }

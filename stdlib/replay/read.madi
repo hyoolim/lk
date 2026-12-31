@@ -40,6 +40,9 @@ Replay.extend {
         in_state := False
         last := Nil
 
+        # What was in the database at the start, as SQL
+        database_lines := Nil
+
         # The lines below a request or reply
         block := Nil
         number := 0
@@ -72,6 +75,7 @@ Replay.extend {
         }
         read += { kind : 'last', rest | last = rest.toNumber; if(last.nil?) { damaged() } }
         read += { kind : 'state', rest | in_state = True }
+        read += { kind : 'database', rest | database_lines = []; block = database_lines }
         read += { kind : 'start', rest | in_code = False; in_state = False; add(kind, rest) }
         read += { kind : 'click', rest | last_step(); add(kind, rest) }
         read += { kind : 'do', rest | last_step(); add(kind, rest) }
@@ -133,6 +137,7 @@ Replay.extend {
             }
         }
         if(program.nil? || seed.nil? || (steps.size == 0)) { raise('The recording is not complete') }
+        database := database_lines.nil? ? Nil ! { database_lines.join(Newline) }
         state := state_lines.size == 0 ? Nil ! { state_lines.join(Newline) }
         code = state.nil? ? code ! { .code_lines(SessionState.parse(state).code) }
         code = .renew_code(code.map { l | l ++ Newline } .join, text)

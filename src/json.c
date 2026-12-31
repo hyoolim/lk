@@ -371,6 +371,7 @@ struct converter {
     bool is_whole;      // Also what views added to records, see JSON.save
     bool is_pretty;     // On several lines
     int indent;         // How many lists and maps the line is in
+    const char *source; // What errors call what's read, such as JSON
 };
 
 // Where a value is, from the inside out. One without a name or key is an item of a list
@@ -429,10 +430,14 @@ static void set_place(struct converter *self, struct place *place) {
 static madi_str_t *describe_place(struct converter *self, struct place *place) {
     madi_str_t *result = get_place(self, place);
 
-    if (result == NULL)
-        return madi_str_new_from_cstr(self->vm, "The JSON");
+    if (result == NULL) {
+        result = madi_str_new_from_cstr(self->vm, "The ");
+        add_cstr(MADI_SEQ_DATA(result), self->source);
+        return result;
+    }
 
-    add_cstr(MADI_SEQ_DATA(result), " in the JSON");
+    add_cstr(MADI_SEQ_DATA(result), " in the ");
+    add_cstr(MADI_SEQ_DATA(result), self->source);
     return result;
 }
 
@@ -947,7 +952,7 @@ static void write_value(struct converter *self, vec_t *to, madi_obj_t *v, struct
 
 // ext map - funcs
 static struct converter new_converter(madi_vm_t *vm, madi_scope_t *local, const char *hook, madi_obj_t *place) {
-    struct converter self = {.vm = vm, .local = local, .place = MADI_LIST(place)};
+    struct converter self = {.vm = vm, .local = local, .place = MADI_LIST(place), .source = "JSON"};
 
     self.hook = madi_str_new_from_cstr(vm, hook);
     madi_scope_stack_push(local, MADI_OBJ(self.hook));
@@ -996,6 +1001,92 @@ madi_obj_t *madi_json_convert(madi_scope_t *local, madi_str_t *name, madi_obj_t 
     madi_scope_stack_pop(local);
     madi_scope_stack_pop(local);
     return result;
+}
+
+// A database has no lists, maps or records, so they're kept as JSON. It also has 0 and 1 instead of Boolean
+static madi_obj_t *read_column(struct converter *self, madi_obj_t *v, madi_obj_t *check) {
+    madi_vm_t *vm = self->vm;
+
+    while (MADI_OBJ_IS_LIMIT(check) && MADI_LIMIT(check)->base != NULL)
+        check = MADI_LIMIT(check)->base;
+
+    if (find_hook(self, check) != NULL)
+        return v;
+
+    while (MADI_OBJ_IS_LIMIT(check) && MADI_LIMIT(check)->holder != NULL)
+        check = MADI_LIMIT(check)->holder;
+
+    if (check == vm->t_bool && MADI_OBJ_IS_TYPE(v, vm->t_int)) {
+        num_t zero = num_from_int(0), one = num_from_int(1);
+
+        if (num_cmp(MADI_NUM(v)->data, zero) == 0)
+            return vm->t_false;
+
+        if (num_cmp(MADI_NUM(v)->data, one) == 0)
+            return vm->t_true;
+    }
+
+    if (MADI_OBJ_IS_TYPE(v, vm->t_str) && (check == vm->t_list || check == vm->t_map || MADI_OBJ_IS_DECLARED(check)))
+        return read_text(MADI_STR(v), NULL);
+
+    return v;
+}
+
+// Makes one of the type from the names of columns and their values. Types that aren't records get the only column
+static void read_row_list_list_obj_list(madi_obj_t *self, madi_scope_t *local) {
+    vec_t *names = MADI_SEQ_DATA(MADI_ARG(0)), *values = MADI_SEQ_DATA(MADI_ARG(1));
+    madi_obj_t *type = MADI_ARG(2);
+
+    if (!madi_check_is_type(type))
+        madi_vm_raise_cstr(MADI_VM, "Rows need a type, not %s", madi_check_describe(type));
+
+    struct converter converter = new_converter(MADI_VM, local, "from_json", MADI_ARG(3));
+    bool is_record = MADI_OBJ_IS_DECLARED(type) && find_hook(&converter, type) == NULL;
+
+    converter.source = "row";
+
+    if (!is_record && type != MADI_VM->t_map) {
+        if (VEC_COUNT(names) != 1) {
+            char count[16];
+
+            snprintf(count, sizeof(count), "%d", VEC_COUNT(names));
+            madi_vm_raise_cstr(MADI_VM,
+                               "%s has one value, but the row has %s columns. Use a type with a field for each",
+                               madi_check_describe(type),
+                               madi_str_new_from_cstr(MADI_VM, count));
+        }
+
+        madi_obj_t *v = read_column(&converter, MADI_OBJ(VEC_AT_PTR(values, 0)), type);
+
+        madi_scope_stack_push(local, v);
+        MADI_RETURN(convert(&converter, v, type, NULL));
+    }
+
+    madi_map_t *row = madi_map_new(MADI_VM);
+
+    madi_scope_stack_push(local, MADI_OBJ(row));
+
+    if (is_record)
+        madi_record_close(type);
+
+    VEC_EACH_PTR(names, i, name, {
+        madi_obj_t *v = MADI_OBJ(VEC_AT_PTR(values, i));
+
+        madi_obj_t *check = is_record ? madi_record_get_check(type, name) : NULL;
+
+        // The place is only for JSON in a column that can't be read
+        if (check != NULL) {
+            struct place place = {.field = MADI_STR(name)};
+
+            set_place(&converter, &place);
+            v = read_column(&converter, v, check);
+        }
+
+        madi_map_set(row, name, v);
+    });
+
+    vec_clear(MADI_SEQ_DATA(converter.place));
+    MADI_RETURN(is_record ? convert(&converter, MADI_OBJ(row), type, NULL) : MADI_OBJ(row));
 }
 
 static void write_as(madi_obj_t *self, madi_scope_t *local, bool is_whole, bool is_pretty) {
@@ -1049,6 +1140,7 @@ void madi_json_lib_init(madi_vm_t *vm) {
     madi_global_set("JSON", json);
     madi_obj_set_cfunc_madi(json, "read", read_json_str, str, NULL);
     madi_obj_set_cfunc_madi(json, "_read", read_json_str_obj_list, str, obj, list, NULL);
+    madi_obj_set_cfunc_madi(json, "_read_row", read_row_list_list_obj_list, list, list, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_write", write_json_obj_list, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_load", load_json_str_obj_list, str, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_pretty", pretty_json_obj_list, obj, list, NULL);

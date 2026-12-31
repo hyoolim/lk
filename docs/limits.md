@@ -36,13 +36,13 @@ Madi is in early development and changes often. This is what's missing or surpri
 - JSON is read and written all at once, with the names of a map in alphabetical order.
 - CSV is read and written all at once too. 100,000 rows with five cells take about 6 seconds with a type, and less than one with `CSV.rows`.
 - Web requests can't send files, or keep a connection open. A reply can have up to 32 MB, and is there all at once.
-- [Websites](websites.md#whats-missing) have no logins with passwords, no HTTPS of their own, and no database.
+- [Websites](websites.md#whats-missing) have no logins with passwords, and no HTTPS of their own.
 - A [`Decimal`](library.md#decimal) has at most 18 digits. What needs more is an error.
 - Records can't be the key of a map, or in a `Set`.
 - The names of months and days are only there in English. Time zones are those of the version of Madi, since a recording has to replay the same everywhere. A country that changes its clocks needs a new version.
 - A recorded program can't read files.
 - Ranges of characters don't work, since characters have no `succ`.
-- `make stdlib`, which builds the MySQL module, only has settings for macOS.
+- A [database](library.md#database) gives all the rows it finds at once. A recording of a program with one has everything that was in it at the start, and can't be made with `--last`.
 - `madi check` takes about 2 seconds for a file with a thousand lines, and less for a thousand lines in smaller files.
 
 ## What madi show leaves out

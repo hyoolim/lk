@@ -1,3 +1,2 @@
-Directory.new('stdlib').dirs.each { libDir |
-    LibraryBuilder.new(libDir.path).build!
-}
+# Builds the extensions that aren't part of the library
+LibraryBuilder.new('extra/my_sql').build!

@@ -1,0 +1,20 @@
+# Keeps its orders in a file, for pages.py
+Order := type { id : Integer?, tea : String, count : Integer.from(1, 9) = 1, gift : Boolean }
+database.run("create table if not exists orders (id integer primary key, tea text not null, count integer not null, gift integer not null);
+create table if not exists stock (tea text primary key, count integer not null);
+insert or ignore into stock values ('green', 20), ('chai', 3)")
+visits := 0
+
+on(Get('/orders')) { visits += 1; json(database.all(Order, 'select * from orders order by id')) }
+on(Get('/stock')) { json(database.all(Integer, 'select count from stock order by tea')) }
+on(Post('/orders'), Order) { order |
+    database.change {
+        database.add('orders', order)
+        database.run('update stock set count = count - ? where tea = ?', order.count, order.tea)
+    }
+    redirect('/orders')
+}
+on(Get('/error')) { database.run('delete from orders'); Nil.foo }
+on(Get('/slow')) { database.run('update stock set count = count + 1'); sleep(0.05); Nil.foo }
+on(Get('/visits')) { visits.toString }
+never('sold more than there is') { database.first(Integer, 'select min(count) from stock') < 0 }

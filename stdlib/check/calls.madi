@@ -615,6 +615,21 @@ check_live_call := { c, object, name, place |
     if(!program.live_cases.has?(key)) { program.live_cases.set!(key, live_cases_of(object, name)) }
     cases := program.live_cases.at(key)
     if(cases.size != 0) { check_cases(name, cases, args, place, c.line) }
+    if(['run', 'all', 'first'].has?(name) && !object._retrieve('_database?').nil?) { args.each { v | check_sql(v) } }
+}
+
+# A value inside of the SQL could be read as more SQL, as in where name = '{name}'
+check_sql := { code |
+    if(code.kind != 'dot' || code.name != '++' || count_of(code.args) != 1) { return(Nil) }
+    before := code.on.kind == 'dot' && code.on.name == '++' && count_of(code.on.args) == 1 ? { code.on.args.at(0) } ! { code.on }
+    if(before.kind == 'text' && code.args.at(0).kind != 'text') {
+        text := before.value.trim
+        if(["'", '=', '<', '>'].any? { e | text.endsWith(e) } || text.lc.endsWith(' like')) {
+            report(code.line, "Write ? in the SQL instead of a value, and give the value after it, as in all(Order, 'select * from orders where tea = ?', tea). Otherwise it could be read as SQL")
+            return(Nil)
+        }
+    }
+    check_sql(code.on)
 }
 
 # None if it isn't known what calling it does

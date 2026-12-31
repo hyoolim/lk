@@ -50,6 +50,21 @@ Replay.extend {
         ---
         .start(seed, time, code, out, language, web, changes, loose, False)
     }
+    .start += {
+        seed
+        time
+        code
+        out
+        language
+        web
+        changes
+        loose
+        saves_state?
+        ---
+        .start(seed, time, code, out, language, web, changes, loose, saves_state?, Nil)
+    }
+
+    # With a database the program can use that word, see database/steps.madi
 
     # Code from older recordings can be 'names', where a name with ? can have
     # any value, 'types', where lists forget their type, or 'logic', where &&
@@ -65,6 +80,7 @@ Replay.extend {
         changes : Scope?
         loose : String?
         saves_state? : Boolean
+        database : Scope?
         ---
         .load_for(code)
         session := SCOPE
@@ -157,6 +173,14 @@ Replay.extend {
         # Something to wait for, which is there once finish! gives it a value
         new_later := VirtualMachine._retrieve('new later')
 
+        # For a past, which begins with that again
+        start_content := { |
+            if(!database.nil?) {
+                if(database.content.nil?) { raise('past needs what was in the database at the start. Use madi record, or past in the code from the start') }
+                database.content
+            }
+        }
+
         send := { request, action |
 
             # Drawing happens at other times in a replay
@@ -238,6 +262,7 @@ Replay.extend {
         # These need more of the library, so only programs with pages wait for it
         if(Replay.pages?(code)) { all.import(visit_words_for(session)) }
         if(!web.nil?) { all.import(web_words_for(session)) }
+        if(!database.nil?) { all.import(database_words_for(session)) }
         names := { | handlers.keys.sort }
         actions := { | doers.keys.reject { k | Replay.route?(k) } .sort }
         routes := { | doers.keys.keep { k | Replay.route?(k) } }
@@ -568,6 +593,7 @@ Replay.extend {
         all := words_for(session)
         all.import(web_words_for(session))
         all.import(visit_words_for(session))
+        all.import(database_words_for(session))
         all
     }
 
@@ -579,6 +605,10 @@ Replay.extend {
     .timer := { start, seconds, block |
         count := 0
         action := [block]
+
+        # Whether it's only for something that waits, so its block is from here
+        # and not from the program
+        waits? := False
         due := { | start + (count + 1) * seconds }
         SCOPE
     }

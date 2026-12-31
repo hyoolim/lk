@@ -849,6 +849,12 @@ bool madi_record_has_field(madi_obj_t *type, madi_obj_t *name) {
     return get_field(type, name) != NULL;
 }
 
+// Returns what the field accepts, or NULL if the type doesn't have it
+madi_obj_t *madi_record_get_check(madi_obj_t *type, madi_obj_t *name) {
+    struct madi_field *field = get_field(type, name);
+    return field != NULL ? field->check : NULL;
+}
+
 // Returns the view of the type that adds a field, or NULL. Leaves one out
 static madi_obj_t *find_adder(madi_obj_t *type, madi_obj_t *name, madi_obj_t *left_out) {
     if (SHAPE(type)->views != NULL)

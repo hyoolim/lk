@@ -1,5 +1,5 @@
 # The words that a program gets, and those for a language that adds some
-needs(Global, Mirror, Past, Web)
+needs(Database, Global, Mirror, Past, Web)
 
 # The words of every program. madi check shows them too, see Replay.words
 words_for := { session |
@@ -68,6 +68,7 @@ words_for := { session |
             later := session.new_later()
             mine := [Nil]
             mine.set!(0, Replay.timer(session.time, seconds, { | session.timers = session.timers.reject { t | t.same_object?(mine.at(0)) }; later.finish!(Nil) }))
+            mine.at(0).waits? = True
             session.timers.push!(mine.at(0))
             later.wait
         }
@@ -81,6 +82,7 @@ words_for := { session |
             result := Global._within(limit, @call) { |
                 over := session.new_later()
                 timer = Replay.timer(session.time, limit.seconds, { | stop(); over.finish!(True) })
+                timer.waits? = True
                 session.timers.push!(timer)
                 over
             }
@@ -103,7 +105,7 @@ words_for := { session |
             count := session.history.size - 1
             if(session.changes.nil?) {
                 if(session.origin.size == 0) {
-                    session.origin.push!(Past.origin('The program', session.first_code, session.seed, session.web, session.history, session@language, session.loose))
+                    session.origin.push!(Past.origin('The program', session.first_code, session.seed, session.web, session.history, session@language, session.loose, session.start_content()))
                 }
                 session.origin.at(0).up_to(count, session.time, session.ticking?)
             } else {
@@ -128,6 +130,13 @@ web_words_for := { session |
         fetch += { request : Request | later := session.new_later(); session.send(request, { r | later.finish!(r) }); later.wait }
         SCOPE
     }
+    make()
+}
+
+# And if it has a database
+database_words_for := { session |
+    word := Database.word(session)
+    make := { | database := word; SCOPE }
     make()
 }
 

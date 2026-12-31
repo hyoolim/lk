@@ -453,6 +453,18 @@ type_of_dot := { c, place |
             type := type_of(args.at(1), place)
             return(type.nil? || type.kind != 'type' ? Nil ! { Known.new('record', type.of) })
         }
+        if(name == 'open' && ((count_of(args) ||| 0) > 0) && !program.slots.has?(name)) {
+            database := live_value('Database').at(0)
+            if(on.of.same_object?(database)) { return(Known.new('the', database.example)) }
+        }
+        if(['all', 'first'].has?(name) && ((count_of(args) ||| 0) > 1) && !on.of._retrieve('_database?').nil? && !program.slots.has?(name)) {
+            type := type_of(args.at(0), place)
+            row := type.nil? ? Nil ! { instance_of(type) }
+
+            # There may be none
+            found := with_item(a(List), row)
+            return(name == 'all' ? found ! { taken_out(found) })
+        }
         return(type_of_live(on.of, name, args))
     }
     if(program.slots.has?(name)) { return(Nil) }

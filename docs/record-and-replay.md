@@ -8,6 +8,7 @@ Madi can save everything that reaches a program from outside, and run it again w
 - [When actions change](#when-actions-change)
 - [Rules that always hold](#rules-that-always-hold)
 - [Web requests](#web-requests)
+- [A database](#a-database)
 - [What makes a replay the same](#what-makes-a-replay-the-same)
 - [The recording](#the-recording)
 - [When a replay stops](#when-a-replay-stops)
@@ -400,12 +401,51 @@ The token is replaced by something like `{secret:reply-1-1}` before the program 
 
 **What Madi can't know is a secret is saved.** That includes a token in a reply without `expects`, a password you type without naming it, and anything private in a reply. Look at a recording before you share it.
 
+## A database
+
+What a program knows is in its variables, and gone when it ends. With `--database` it also has a file that stays:
+
+```sh
+madi run --database shop.db shop.madi
+```
+
+The program has the word `database` then, with `run`, `all`, `first`, `add` and `change` as in [the library](library.md#database). This is `stock.madi`:
+
+```madi stock.madi
+database.run('create table if not exists stock (tea text primary key, count integer)')
+database.run("insert or ignore into stock values ('chai', 3), ('mint', 5)")
+
+Sell := action { tea : String, count : Integer.from(1, 9) }
+on(Sell) { s | database.run('update stock set count = count - ? where tea = ?', s.count, s.tea) }
+on('look') { writeLine(database.all(Map, 'select * from stock order by tea')) }
+never('sold more than there is') { database.first(Integer, 'select min(count) from stock') < 0 }
+```
+
+```console
+$ madi try --seed 1 --count 200 stock.madi
+Broken rule: sold more than there is
+    do Sell {"count":4,"tea":"chai"}
+  madi replay stock.gibo
+
+```
+
+- **A step is one change.** What it did is in the file once the step is over. If it's refused or ends with an error, the database is as it was before, like the variables.
+- **A recording has everything that was in the database at the start**, as SQL. A replay, a [past](#a-past-as-a-value) and `madi try` work on a copy in memory, so they never touch the file, and other code can ask it anything. If it has more than some megabytes or data about people, think about where you keep the recording. `madi run` doesn't save it.
+- `madi record` keeps others from using the file in the meantime, since the recording wouldn't know what they did.
+- `madi try` starts with an empty database, and with `--database shop.db` with a copy of that one.
+- The start of a program runs each time, also when its [code changes](#changing-the-code-while-it-runs). So write `create table if not exists`.
+- Rules and what's drawn can only read.
+- SQL gets the time of the step from `current_timestamp` and `date('now')`. `random()` and a few others would be different in a replay, so they're an error that says what to use.
+- Rows without an `order by` can come in another order with another version of SQLite.
+- `--last` and `--database` don't go together yet.
+
 ## What makes a replay the same
 
 - **Time stands still during a step.** `now` comes from the recording.
 - **Every click has its own random numbers.** Asking for more of them in one click doesn't change what the next click gets.
 - **Timers aren't saved.** What `every` does follows from the times of the clicks. It catches up just before each click, and at the end.
 - **Replies come from the recording**, at the time they arrived. Their random numbers don't change what clicks get.
+- **A database begins as it was** when the recording did, and all steps change a copy of it.
 - **Object numbers are counted.** `_id` starts from 1 instead of using addresses in memory.
 
 With the code from the recording, a replay also checks that every step prints the same as before.
@@ -461,6 +501,7 @@ end 1798505322.508681
 | `last minutes` | It was made with [`--last`](#only-the-last-minutes). These start with `gibo 12`, and others still with `gibo 11` |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
+| `database` | What was in the [database](#a-database) at the start, as SQL that makes it again, indented by four spaces |
 | `code` | The program follows, indented by four spaces. Each file of a module comes after a line such as `#: file cart/prices.madi` |
 | `state` | In place of `code`, if the start is gone: what the program was like when the recording starts, with its code, indented by four spaces |
 | `start time` | The start of the program, or of what's left |

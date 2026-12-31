@@ -91,16 +91,21 @@ Replay.extend {
 
         # Whether a step that was refused would be refused again. It's done to
         # find out, and taken back
+        database := Replay.database_of(recording)
+        if(!database.nil?) { database.repeats? = steps.any? { s | !s.refused.nil? } }
         new_moment := VirtualMachine._retrieve('new moment')
         undoer := Replay.undoer(new_moment(), recording.access.nil?)
         past := Nil
         refuses? := { i, step |
+            if(!database.nil?) { database.settle }
             undoer.keep(session)
             if(undoer.known?) {
+                if(!database.nil?) { database.forget(undoer.first_version) }
                 count := session.history.size
                 quiet? = True
                 problem := Replay.attempt { session.step(step) }
                 breaks? := problem.nil? && (session.just_broken.size > 0)
+                if(!database.nil?) { database.roll_back }
                 undoer.undo(session, count)
 
                 # Timers before it ran and printed already, but they aren't in a step
@@ -124,7 +129,7 @@ Replay.extend {
             refused? := False
             error := Replay.attempt { |
                 if(step.kind == 'start') {
-                    session = Replay.begin(recording, step.time, code, @print, @language, web, Nil)
+                    session = Replay.begin(recording, step.time, code, @print, @language, web, Nil, database)
                     session.respond.set!(0, @respond)
                 } else {
                     session.wait(step.time)
@@ -144,6 +149,7 @@ Replay.extend {
                         session.step(step)
                     }
                 }
+                if(!database.nil?) { database.settle }
             }
             if(unknown?) {
                 return(stopped ++ (step.kind == 'do' ? { Replay.unknown_action(program, session, step.name) } ! { Replay.unknown(program, session, step.name) }))

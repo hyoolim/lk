@@ -102,6 +102,23 @@ else()
     message(STATUS "Building without web requests, which need the development files of libcurl")
 endif()
 
+# Databases (src/ext/database.c), which are only loaded by programs that have one
+find_package(SQLite3)
+if(SQLite3_FOUND)
+    add_library(madi-database MODULE src/ext/database.c)
+    target_include_directories(madi-database PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/rt
+        ${SQLite3_INCLUDE_DIRS}
+    )
+    target_link_libraries(madi-database PRIVATE madi ${SQLite3_LIBRARIES})
+    set_target_properties(madi-database PROPERTIES SUFFIX ".so")
+    install(TARGETS madi-database DESTINATION lib/madi)
+else()
+    message(STATUS "Building without databases, which need the development files of SQLite")
+endif()
+
 # Build .madi stdlib libraries (equivalent to `make lib`)
 add_custom_target(stdlib
     COMMAND madi -l ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/buildlibs.madi
@@ -163,6 +180,10 @@ foreach(test_file ${MADI_TESTS})
 
     # So that one that never ends fails. The slowest take over a minute with the asan preset, and longer next to others
     set_tests_properties(lang/${test_name} PROPERTIES TIMEOUT 600)
+
+    if(test_name STREQUAL "database" AND NOT SQLite3_FOUND)
+        set_tests_properties(lang/${test_name} PROPERTIES DISABLED TRUE)
+    endif()
 
     # Usually only what runs more than once becomes compact steps, see src/exec.h. Here everything does, while the debug
     # preset tests going from one to the other
@@ -247,6 +268,14 @@ endif()
 
 # These wait for a moment here and there, which goes wrong on a busy computer
 set_tests_properties(commands PROPERTIES RUN_SERIAL TRUE)
+
+# Random programs with a database. They take real time too, but it doesn't matter how much
+if(SQLite3_FOUND)
+    add_test(
+        NAME database
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/database/database.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib 1 12
+    )
+endif()
 
 if(CURL_FOUND)
     set_tests_properties(web pages PROPERTIES RUN_SERIAL TRUE)

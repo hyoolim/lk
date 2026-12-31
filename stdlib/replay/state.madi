@@ -5,7 +5,7 @@
 # Madi runs the same code first, which makes everything that was there at the
 # start, and then puts in what the steps did. With other code, that's the
 # same as changing the code while it runs, see change.madi.
-needs(CodeChange, Core, Function, Global, Madi, Mirror, VirtualMachine)
+needs(CodeChange, Core, Database, Function, Global, Madi, Mirror, VirtualMachine)
 Replay.extend {
     # Like start, for a session that can give its state. It costs a bit more at
     # the start, to know later what the steps changed
@@ -47,9 +47,24 @@ Replay.extend {
         web
         changes
         ---
+        .begin(recording, time, code, @out, @language, web, changes, Replay.database_of(recording))
+    }
+
+    # A database in memory with what the recording had at the start, or Nil
+    .database_of := { recording | recording.database.nil? ? Nil ! { Database.in_memory(recording.database) } }
+    .begin += {
+        recording
+        time
+        code
+        out
+        language
+        web
+        changes
+        database
+        ---
         resumed? := !recording.state.nil?
         session := resumed? ? { .resume(recording.state, @out, @language, web) } !
-            { .start(recording.seed, time, code, @out, @language, web, changes, recording.loose) }
+            { .start(recording.seed, time, code, @out, @language, web, changes, recording.loose, False, database) }
         if(resumed?) {
             # The steps of the recording count from here
             session.saved_steps = 0

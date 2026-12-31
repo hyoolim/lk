@@ -108,6 +108,7 @@ madi_obj_t *madi_record_get_link(madi_obj_t *self, struct madi_slot *slot);
 madi_obj_t *madi_record_get_whole(madi_obj_t *self);
 vec_t *madi_record_get_added(madi_obj_t *self);
 bool madi_record_has_field(madi_obj_t *type, madi_obj_t *name);
+madi_obj_t *madi_record_get_check(madi_obj_t *type, madi_obj_t *name);
 bool madi_check_fits(madi_obj_t *v, madi_obj_t *check); // Runs code in Madi if the type has a condition
 bool madi_limit_is_simple(madi_obj_t *check);
 bool madi_check_try(madi_lfunc_t *code, madi_scope_t *scope, vec_t *values, int calls);

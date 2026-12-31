@@ -1,5 +1,5 @@
 # Tries many sessions of a program
-needs(Replay, VirtualMachine, Web)
+needs(Database, Replay, VirtualMachine, Web)
 Try.extend {
     # Tries sessions of a recorded program. examples are recordings, whose
     # texts and replies it uses too. If refuse? is True, a click that breaks
@@ -14,8 +14,10 @@ Try.extend {
         examples
         refuse?
         ---
-        .program(name, code, seed, count, budget, examples, refuse?, Nil)
+        .program(name, code, seed, count, budget, examples, refuse?, Nil, Nil)
     }
+
+    # data is what's in the database at the start, as SQL
 
     .program += {
         name
@@ -26,7 +28,9 @@ Try.extend {
         examples
         refuse?
         loose
+        data
         ---
+        if(data.nil? && code.has?('database')) { data = '' }
         texts := Try.in_code(code)
         replies := Map.new
         examples.each { e |
@@ -64,7 +68,7 @@ Try.extend {
 
             # One that takes too long is enough, so others get less time
             limit := what.nil? && (slow.size > 0) ? { Try.Limit // 5 } ! { Try.Limit }
-            result := Try.session(name, code, c, what, refuse?, texts, replies, web?, random?, timed?, loose, impossible, limit)
+            result := Try.session(name, code, c, what, refuse?, texts, replies, web?, random?, timed?, loose, data, impossible, limit)
             number_from(last)
             steps += result.count
             if(slow.size == 0) { result.slow.each { w | slow.push!(w) } }
@@ -91,7 +95,7 @@ Try.extend {
         rules := first.session.promises.keep { p | p.about_values? }
         values_of := { rule, c |
             last := number_from(0)
-            session := Try.start(name, code, start_seed, web?, loose) { t | Nil } .session
+            session := Try.start(name, code, start_seed, web?, loose, data) { t | Nil } .session
             p := session.promises.find { q | q.name == rule }
             known := Try.known({ | texts }) { | raise('A Secret can only be in a reply') }
             result := Try.check_values(c, p.kind, rule, p.test.at(0), known) { block |
@@ -124,7 +128,7 @@ Try.extend {
 
     # Starts the program. Nothing is sent, so it may ask any site, and the
     # recording gets those that it did
-    .start := { name, code, seed, web?, loose, out |
+    .start := { name, code, seed, web?, loose, data, out |
         asks := []
         count := 0
         sites := []
@@ -157,14 +161,14 @@ Try.extend {
             f := VirtualMachine._retrieve('number from')
             f(0)
             session = Nil
-            error = Try.attempt { session = Replay.start(seed, Try.Start, code, @out, { host | host.none }, web, Nil, loose) }
+            error = Try.attempt { session = Replay.start(seed, Try.Start, code, @out, { host | host.none }, web, Nil, loose, False, Database.in_memory(data)) }
             if(!session.nil?) { session.respond.set!(0, { number, reply | asks.push!(Replay.sent_text(number, reply)); Nil }) }
         }
         begin()
         header := { |
             secrets.each { s | if(s.site.nil?) { s.site = sites.size == 0 ? 'https://example.com' ! { sites.at(0) } } }
             if(secrets.size > 0 && (sites.size == 0)) { sites.push!('https://example.com') }
-            Replay.header(name, code, seed, sites.size == 0 ? Nil ! guard, loose, Replay.here)
+            Replay.header(name, code, seed, sites.size == 0 ? Nil ! guard, loose, Replay.here, data)
         }
         SCOPE
     }

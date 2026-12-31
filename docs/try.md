@@ -69,6 +69,10 @@ The more a type says, the better the tries are. `Integer.from(1, 100)` never get
 
 It also only makes values that fit the [conditions](types.md#any-condition-with-where) and [rules](types.md#rules-between-fields) of a type. It can't read those, so it makes up to 100 values until one fits. If none does, it says so: `Never tried signup, since no value fit`. A type that few values fit, such as an address of an e-mail, is better made from parts.
 
+## A database
+
+A program with a [database](record-and-replay.md#a-database) gets an empty one in memory for each try. `madi try --database shop.db shop.madi` gives each a copy of what's in that file, which stays as it is. For a recording it's what was in there.
+
 ## Replies
 
 Nothing is sent, and the program may ask any site. `madi try` doesn't need `--web` or the value of a secret.

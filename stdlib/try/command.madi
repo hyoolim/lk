@@ -1,5 +1,5 @@
 # madi try
-needs(Arguments, File, RandomNumberGenerator, Replay, STDERR, STDOUT, VirtualMachine)
+needs(Arguments, Database, File, RandomNumberGenerator, Replay, STDERR, STDOUT, VirtualMachine)
 Try.extend {
     Options := type {
         program : String
@@ -7,6 +7,7 @@ Try.extend {
         seed : Integer?
         count : Integer?
         rules : one_of('refuse')?
+        database : String?
     }
     .command := { args |
         options := Arguments.read(args, Options, 'Looks for what breaks the rules of a program') {
@@ -15,6 +16,7 @@ Try.extend {
             seed = 'Tries the same things again'
             count = 'How many times to try'
             rules = 'Only finds what gets past refusing'
+            database = 'A database that every try starts with a copy of'
         }
         paths := [options.program] ++ options.recordings
         seed := options.seed ||| (RandomNumberGenerator.new.nextInteger.abs % 100000)
@@ -32,8 +34,13 @@ Try.extend {
         recorded? := path.endsWith('.gibo')
         name := recorded? ? { examples.at(0).program } ! { Replay.program_name(path) }
         code := recorded? ? { examples.at(0).code } ! { Replay.read_program(path) }
+        data := recorded? ? { examples.at(0).database } ! Nil
+        if(!options.database.nil?) {
+            error := Replay.attempt { data = Database.content_of(options.database) }
+            if(!error.nil?) { Replay.stop('Cannot use the database ' ++ options.database ++ ': ' ++ error) }
+        }
         result := Nil
-        error := Replay.attempt { result = Try.program(name, code, seed, count, budget, examples, refuse?, recorded? ? { examples.at(0).loose } ! Nil) }
+        error := Replay.attempt { result = Try.program(name, code, seed, count, budget, examples, refuse?, recorded? ? { examples.at(0).loose } ! Nil, data) }
         if(!error.nil?) { Replay.stop(name ++ ': ' ++ error) }
         total := result.found.size + result.broken.size
         result.broken.each { b |

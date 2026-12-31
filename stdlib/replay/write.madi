@@ -26,13 +26,26 @@ Replay.extend {
         loose : String?
         made
         ---
+        .header(program, code, seed, access, loose, made, Nil)
+    }
+
+    # database is what was in it at the start, as SQL
+    .header += {
+        program
+        code
+        seed
+        access
+        loose : String?
+        made
+        database : String?
+        ---
         'gibo 11' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ .made_by(made) ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
             (if(access.nil?) {
                 ''
             } else {
                 (access.sites.map { s | 'web ' ++ s ++ Newline } .join) ++
                     (access.secrets.map { s | 'secret ' ++ s.name ++ ' ' ++ s.site ++ Newline } .join)
-            }) ++ 'code' ++ Newline ++ .prefix('    ', code)
+            }) ++ (database.nil? ? '' ! { 'database' ++ Newline ++ .prefix('    ', database) }) ++ 'code' ++ Newline ++ .prefix('    ', code)
     }
 
     # The same for one that only keeps the last minutes. The state is Nil if it

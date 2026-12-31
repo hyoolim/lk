@@ -14,6 +14,7 @@ import re
 import shutil
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -361,6 +362,49 @@ def test_long(site):
     shop.stop(signal.SIGINT)
 
 
+def test_kept():
+    """What's in a database is still there after the server was stopped, however that happened"""
+    database = folder / "kept.db"
+    orders = 0
+
+    for command in ["run", "record", "run"]:
+        shop = Shop(command, "--database", "kept.db", program="kept.madi")
+
+        for i in range(40 if command == "run" else 8):
+            if i % 4 == 0 and orders < 6:
+                same("order", shop.form("/orders", "tea=green&count=3&gift=on")[0], 303)
+                orders += 1
+
+            if i % 7 == 1:
+                same("too many", shop.form("/orders", "tea=chai&count=4"), (409, "This is not possible: sold more than there is"))
+                same("error", shop.text("GET", "/error")[0], 500)
+
+            same("orders", len(json.loads(shop.text("GET", "/orders")[1])), orders)
+            same("stock", json.loads(shop.text("GET", "/stock")[1])[1], 20 - 3 * orders)
+            same("visits", shop.text("GET", "/visits")[1], str(i + 1))
+
+        if command == "record":
+            shop.stop()
+            same("replay", "the same as recorded" in replay(recording().name)[1], True)
+        else:
+            shop.process.kill()
+            shop.process.wait()
+
+    shop = Shop("run", "--database", "kept.db", program="kept.madi")
+    before = json.loads(shop.text("GET", "/stock")[1])
+    same("error after waiting", shop.text("GET", "/slow")[0], 500)
+    same("before it waited", json.loads(shop.text("GET", "/stock")[1]), [n + 1 for n in before])
+    first = json.loads(shop.text("GET", "/orders")[1])[0]
+    same("first order", first, {"id": 1, "tea": "green", "count": 3, "gift": True})
+
+    with sqlite3.connect(database) as db:
+        same("in the file", db.execute("select count(*) from orders").fetchone()[0], orders)
+
+    shop.stop()
+    result = subprocess.run([*madi, "try", "--database", "kept.db", "--seed", "1", "--count", "100", "kept.madi"], cwd=folder, capture_output=True, text=True)
+    same("found", "Broken rule: sold more than there is" in result.stdout, True)
+
+
 def test_try():
     (folder / "try.madi").write_text(
         """Order := type { count : Integer.from(1, 9) = 1, note : String? }
@@ -388,10 +432,15 @@ threading.Thread(target=rates.serve_forever, daemon=True).start()
 site = f"http://127.0.0.1:{rates.server_port}"
 (folder / "shop.madi").write_text((here / "shop.madi").read_text().replace("SITE", site))
 shutil.copy(here / "about.madi", folder)
+shutil.copy(here / "kept.madi", folder)
 shutil.copytree(here / "files", folder / "files")
 (folder / "files" / "big").write_bytes(b"0123456789" * 500000 + b"end")
 test_recording(Shop("record", "--web", site, "--files", "files"))
 test_long(site)
 test_try()
+
+if list(pathlib.Path(madi[0]).parent.glob("libmadi-database.so")):
+    test_kept()
+
 shutil.rmtree(folder)
 print("Pages: everything was as it should be")

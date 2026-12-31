@@ -27,6 +27,8 @@ on('buy') \{ total += price; writeLine(total) }
     dear := shop.replace('price := 5', 'price := 9')
     rich := shop.replace('total := 0', 'total := 100')
     .test('a start that nobody touched is new', play(shop, ['buy', [dear], 'buy']), '5 14')
+    slow := "n := 1\nlater := \{ | sleep(1); n += 1; writeLine('woke') }\n~later()\non('look') \{ writeLine(n) }\n"
+    .test('a call that waited at the start', play(slow, ['look', 'look', [slow ++ "x := 1\n"], 'look', 'look']), 'woke 2 2 2 2')
     .test('a variable that moved on stays', play(shop, ['buy', [rich], 'buy']), '5 10')
     .test('before it moves on it does not', play(shop, [[rich], 'buy']), '105')
     .test('twice', play(shop, ['buy', [dear], [shop], 'buy', [dear], 'buy']), '5 10 19')

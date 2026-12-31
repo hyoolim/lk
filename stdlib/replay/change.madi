@@ -11,7 +11,8 @@ start_fresh := { session, text, with_changes |
     watched? := watching(False)
     rescue { e | number_from(last_id); watching(watched?); raise(e) }
     unsent := session.web.nil? ? Nil ! { Replay.unsent_web(session.web.access) }
-    result := Replay.start(session.seed, session.start_time, text, { t | Nil }, session@language, unsent, with_changes, session.loose)
+    begin := { | Replay.start(session.seed, session.start_time, text, { t | Nil }, session@language, unsent, with_changes, session.loose, False, session.database) }
+    result := session.database.nil? ? { begin() } ! { session.database.without_change(@begin) }
     number_from(last_id)
     watching(watched?)
     result
@@ -20,6 +21,9 @@ start_fresh := { session, text, with_changes |
 # Does the same as change, but isn't a step. Remembers the names
 # with another start that keep the value they have by now
 change_code := { session, text, with_changes |
+    if(session.database.nil?) { put_code(session, text, with_changes) } else { session.database.or_nothing { | put_code(session, text, with_changes) } }
+}
+put_code := { session, text, with_changes |
     plan := CodeChange.plan(session, start_fresh(session, session.code, session.changes), start_fresh(session, text, with_changes))
     parts := [session.code, session.changes, session.handlers, session.timers, session.starts, session.program, session.finish.at(0), session.doers, session.rules, session.promises, session.standing, session.broken, session.modules]
     kept_state := session.keeper.nil? ? Nil ! { session.keeper.now }

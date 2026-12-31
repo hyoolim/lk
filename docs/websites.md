@@ -8,6 +8,7 @@ A program can be a website. What it does for each address goes in an `on`, as fo
 - [Forms and types](#forms-and-types)
 - [Uploads](#uploads)
 - [Visitors](#visitors)
+- [Keeping data](#keeping-data)
 - [Files](#files)
 - [When something goes wrong](#when-something-goes-wrong)
 - [Let Madi look for mistakes](#let-madi-look-for-mistakes)
@@ -66,7 +67,7 @@ $ madi check teas.madi
 No mistakes found in 1 file
 ```
 
-Start it with `madi run teas.madi`, or with `madi record teas.madi` to save what happens, and open `http://localhost:8000`. Ctrl-C stops it. What the program knows is in its variables, and it starts from the beginning each time.
+Start it with `madi run teas.madi`, or with `madi record teas.madi` to save what happens, and open `http://localhost:8000`. Ctrl-C stops it. What the program knows is in its variables, and it starts from the beginning each time, unless it [keeps data in a file](#keeping-data).
 
 You can change the file while it runs. The next request gets the new code, and [variables keep their values](record-and-replay.md#changing-the-code-while-it-runs).
 
@@ -162,6 +163,47 @@ A program that uses it sends a random cookie, which pages can't read. The progra
 
 Forms from other sites are refused with a 403, so that they can't do anything in the name of a visitor.
 
+## Keeping data
+
+A shop shouldn't forget its orders when the server stops. With `--database shop.db`, a program has the word `database` for a file with tables, see [its methods](library.md#database) and [what a recording has of it](record-and-replay.md#a-database). This is `kept.madi`:
+
+```madi kept.madi
+database.run('create table if not exists orders (id integer primary key, tea text not null, count integer not null, day text not null);
+create table if not exists stock (tea text primary key, count integer not null)')
+database.run("insert or ignore into stock values ('green', 5), ('chai', 3)")
+
+Order := type { tea : String, count : Integer.from(1, 9) = 1 }
+Saved := type { id : Integer, tea : String, count : Integer, day : Date }
+
+on(Get('/orders')) { json(database.all(Saved, 'select * from orders order by id desc limit 50')) }
+on(Post('/orders'), Order) { order |
+    left := database.first(Integer, 'select count from stock where tea = ?', order.tea)
+    if(left.nil? || left < order.count) {
+        Reply { status = 409, body = 'There is not enough of it' }
+    } else {
+        database.run("insert into orders (tea, count, day) values (?, ?, date('now'))", order.tea, order.count)
+        database.run('update stock set count = count - ? where tea = ?', order.count, order.tea)
+        redirect('/orders')
+    }
+}
+never('sold more than there is') { database.first(Integer, 'select min(count) from stock') < 0 }
+```
+
+```console
+$ madi check kept.madi
+No mistakes found in 1 file
+$ madi try --seed 1 --count 100 kept.madi 2>&1
+Nothing broke, with 100 tries and --seed 1
+```
+
+```sh
+madi run --database shop.db kept.madi
+```
+
+Each request is one change of the file: an error or a broken rule in it leaves nothing behind, and a server that's cut off has all orders that a visitor got a reply for. A block that waits, as with `fetch`, has what it did before that in the file already.
+
+`madi run` keeps nothing else, so data of visitors is only in that file. SQLite is enough for one server, and `sqlite3 shop.db` can look into the file while it runs.
+
 ## Files
 
 ```sh
@@ -245,7 +287,6 @@ For a real website, put a server such as [Caddy](https://caddyserver.com) or ngi
 
 - Logins with passwords. Madi can't keep passwords safely yet, so it doesn't let a program see them.
 - Cookies of your own, and `Secret` fields in a form.
-- Keeping data after the program ends, other than with a recording. A database is planned.
 - HTTPS without another server in front, WebSockets, and replies that come bit by bit.
 - `past.with { on(...) { ... } }` for an address.
 - It uses one processor. A small page takes about a millisecond, and a big one ten.

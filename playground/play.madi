@@ -699,7 +699,7 @@ play := { kept, args |
 
         # Once all that came out is from here, so is the recording
         from_here? := was.problem.nil? && all_pages.all? { i | i >= was.good || (was.known?(i)) }
-        result := [Replay.header(name, recording.code, recording.seed, Nil, recording.loose, from_here? ? Replay.here ! recording)]
+        result := [Replay.header(name, recording.code, recording.seed, Nil, recording.loose, from_here? ? Replay.here ! recording, recording.database)]
         steps.each { i, s |
             result.push!(step_texts.at(i))
             if(was.problem.nil?) {

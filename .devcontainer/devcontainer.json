@@ -2,7 +2,7 @@
 {
   "name": "Madi",
 
-  // Has a C compiler and libcurl for Madi, and Node for its extension
+  // Has a C compiler, libcurl and SQLite for Madi, and Node for its extension
   "image": "mcr.microsoft.com/devcontainers/javascript-node:24-bookworm",
   "onCreateCommand": "sh .devcontainer/setup.sh",
   "customizations": {

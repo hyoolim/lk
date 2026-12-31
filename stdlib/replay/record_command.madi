@@ -1,6 +1,6 @@
 # madi record, which runs a program and saves what happens, and madi run, which
 # does the same without saving
-needs(Arguments, File, PageServer, RandomNumberGenerator, readLine, VirtualMachine, Web)
+needs(Arguments, Database, File, PageServer, RandomNumberGenerator, readLine, VirtualMachine, Web)
 Replay.extend {
     RecordOptions := type {
         program : String
@@ -11,6 +11,7 @@ Replay.extend {
         port : Integer.from(0, 65535) = 8000
         everyone? : Boolean = False
         files : String?
+        database : String?
         last : Number.where('more than 0') { n | n > 0 }?
     }
     RunOptions := type {
@@ -22,6 +23,7 @@ Replay.extend {
         port : Integer.from(0, 65535) = 8000
         everyone? : Boolean = False
         files : String?
+        database : String?
     }
     .record_command := { args |
         options := Arguments.read(args, RecordOptions, 'Runs a program with on, and saves what happens. See also madi record --module shop program.madi') {
@@ -33,6 +35,7 @@ Replay.extend {
             port = 'Where a program with pages can be reached'
             everyone? = 'Lets other computers visit it too, and not only this one'
             files = 'A folder with pictures, styles and so on for its pages'
+            database = 'The file of a database that the program can use'
             last = 'Keep only so many minutes, and up to twice that'
         }
         .run_steps(options, options.last, True)
@@ -64,6 +67,7 @@ Replay.extend {
             port = 'Where a program with pages can be reached'
             everyone? = 'Lets other computers visit it too, and not only this one'
             files = 'A folder with pictures, styles and so on for its pages'
+            database = 'The file of a database that the program can use'
         }
         .run_steps(options, Nil, False)
     }
@@ -86,7 +90,10 @@ Replay.extend {
         # has the state at its start, the line with the time of that, and
         # what came after it
         if(!last.nil? && options.secret.size > 0) { .stop('--last cannot save the state of a program with secrets. Record without one of them') }
-        header := { state | last.nil? ? { .header(program, code, seed, access, Nil, .here) } ! { .last_header(program, code, seed, access, last, state, .here) } }
+        if(!last.nil? && !options.database.nil?) { .stop('--last cannot be used with --database yet. A recording has to keep everything since the start for that') }
+        database := .open_database(options.database, saves? || code.has?('past'))
+        content := database.nil? ? Nil ! { database.content }
+        header := { state | last.nil? ? { .header(program, code, seed, access, Nil, .here, content) } ! { .last_header(program, code, seed, access, last, state, .here) } }
         part := { state, first | lines := []; SCOPE }
         parts := [part(Nil, '')]
         write := { text | if(saves?) { file.write(text); file.flush! } }
@@ -161,12 +168,13 @@ Replay.extend {
         new_moment := VirtualMachine._retrieve('new moment')
         last_moment := 0
         steps_of := { steps, access | SCOPE }
-        start_session := { time | Replay.start(seed, time, code, @out, Replay@no_language, web, Nil, Nil, !last.nil?) }
+        start_session := { time | Replay.start(seed, time, code, @out, Replay@no_language, web, Nil, Nil, !last.nil?, database) }
         base := Nil
         do_again := { steps |
             saved_web = access.nil? ? Nil ! { Replay.saved_web(steps_of(steps, access)) { request | 0 } }
             number_from(first_number)
             last_moment = new_moment()
+            if(!database.nil?) { database.rewind(0) }
             again := base.nil? ? { start_session(session.start_time) } ! { Replay.resume(base, @out, Replay@no_language, web) }
             again.only_last? = !last.nil?
             again.respond.set!(0, @respond)
@@ -258,6 +266,11 @@ Replay.extend {
             last_request := requests
             error := Replay.attempt(block)
             rules := can_refuse? && (error.nil?) ? { session.just_broken } ! []
+
+            # An error ends the program, so what the step changed is gone too
+            if(!database.nil?) {
+                if(rules.size > 0 || !error.nil?) { database.roll_back } else { error = Replay.attempt { database.settle } }
+            }
             if(rules.size > 0) {
                 requests = last_request
                 held.clear!
@@ -268,7 +281,7 @@ Replay.extend {
                 quietly { undo_step() }
 
                 # Timers before it still count
-                error = Replay.attempt { session.skip(step) }
+                error = Replay.attempt { | session.skip(step); if(!database.nil?) { database.settle } }
             } else {
                 release()
             }
@@ -276,6 +289,9 @@ Replay.extend {
             if(!error.nil?) {
                 hint := web.nil? && (error.startsWith('Unknown word fetch') || (error.startsWith('Unknown word secret'))) ?
                     { Newline ++ 'To let it use the web, name the sites: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --web example.com ' ++ path } ! ''
+                if(database.nil? && error.startsWith('Unknown word database')) {
+                    hint = Newline ++ 'To let it keep something in a file, name that: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --database data.db ' ++ path
+                }
                 terminal.stop(saved(program ++ ': ' ++ error ++ hint))
             }
             if(rules.size > 0) {
@@ -330,18 +346,24 @@ Replay.extend {
                     trial := dropped? ? session ! { do_again(session.history) }
                     error := Replay.attempt { trial.change(text, time) }
                     result = error.nil? && (trial.just_broken.size > 0) ? { 'it breaks a rule: ' ++ trial.just_broken.join(', ') } ! error
+                    if(!database.nil?) { database.roll_back }
                     if(dropped?) { undoer.undo(session, count) }
                 }
                 number_from(last_number)
                 result
             }
         }
+        try_code := { text |
+            problem := session.problem_with(text)
+            if(!database.nil?) { database.roll_back }
+            problem
+        }
         take_code := { |
             text := File.new(path).exists? ? { Replay.read_changed(path) ||| last_text } ! last_text
             if(text != last_text) {
                 last_text = text
                 has_secret? := access.nil? ? False ! { access.hide(text) != text }
-                problem := has_secret? ? 'it has the value of a secret in it' ! { session.problem_with(text) }
+                problem := has_secret? ? 'it has the value of a secret in it' ! { try_code(text) }
                 time = Replay.time
                 problem = problem ||| rule_against(text, time)
                 if(problem.nil?) {
@@ -433,10 +455,24 @@ Replay.extend {
         last = Nil
         run(.title('end', '', time)) { session.end(time) }
         if(!server.nil?) { server.close }
+        if(!database.nil?) { database.close }
         if(saves?) { file.close! }
         session.pending.each { name | terminal.say('Did not happen: ' ++ name) }
         if(options.rules == 'stop' && (session.pending.size > 0)) { saves? ? { terminal.stop('Saved ' ++ file.name) } ! { VirtualMachine.exit(1) } }
         if(saves?) { terminal.say('Saved ' ++ file.name) }
+    }
+
+    .open_database := { path, keeps_content? |
+        if(!path.nil?) {
+            made := []
+            problem := Replay.attempt {
+                database := Database.for_steps(path)
+                if(keeps_content?) { database.keep_content }
+                made.push!(database)
+            }
+            if(!problem.nil?) { .stop('Cannot use the database ' ++ path ++ ': ' ++ problem) }
+            made.at(0)
+        }
     }
 
     # Returns a file next to the program that doesn't exist yet, so an

@@ -29,8 +29,8 @@ jobs:
       CC: ${{ matrix.cc }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install Ninja and libcurl
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libcurl4-openssl-dev
+      - name: Install Ninja, libcurl and SQLite
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libcurl4-openssl-dev libsqlite3-dev
       - name: Build and test
         run: make build test PRESET=${{ matrix.preset }}
       - name: Fuzz

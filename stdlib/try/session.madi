@@ -15,12 +15,13 @@ Try.extend {
         random?
         timed?
         loose
+        data
         impossible
         limit
         ---
         printed := []
         quiet? := False
-        run := Try.start(name, code, random? ? { 1 + c.choose(1000) } ! 1, web?, loose) { t | if(!quiet?) { printed.push!(t) }; Nil }
+        run := Try.start(name, code, random? ? { 1 + c.choose(1000) } ! 1, web?, loose, data) { t | if(!quiet?) { printed.push!(t) }; Nil }
         session := run.session
         time := Try.Start
         found := []

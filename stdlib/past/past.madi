@@ -80,7 +80,7 @@ Past.extend {
     .of := { recording, language |
         steps := recording.steps.keep { s | s.kind != 'end' }
         last := recording.steps.last
-        origin := .source(recording.program, recording.code, recording.seed, recording.access, steps, language, recording.loose)
+        origin := .source(recording.program, recording.code, recording.seed, recording.access, steps, language, recording.loose, recording.database)
         origin.state = recording.state
         origin.last = recording.last
         Past.new(origin, PastPlan {
@@ -99,8 +99,9 @@ Past.extend {
         steps
         language
         loose
+        database
         ---
-        source := .source(program, code, seed, web.nil? ? Nil ! { web.access }, steps, language, loose)
+        source := .source(program, code, seed, web.nil? ? Nil ! { web.access }, steps, language, loose, database)
         up_to := { count, time, before? | Past.new(source, Past.plan_up_to(PastPlan { code = code, known = 0, stop = 0 }, count, time, before?)) }
         SCOPE
     }
@@ -123,6 +124,7 @@ Past.extend {
         steps
         language
         loose
+        database
         ---
         cache := Map.new
 

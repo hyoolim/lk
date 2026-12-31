@@ -1,6 +1,6 @@
 # First time over the code: reads the files of a program, and notes what's
 # defined and changed in which place. This also finds what a name stands for.
-needs(Arguments, CSS, Command, Global, HTML, Language, Madi, Mirror, Path, Replay, Scope, Web)
+needs(Arguments, CSS, Command, Database, Global, HTML, Language, Madi, Mirror, Path, Replay, Scope, Web)
 add_nil_name := { name, type |
     if(!type.nil? && !name.nil?) { if(type.kind == 'dot' && type.name == '_maybe') { program.nil_names.set!(name, True) } }
 }
@@ -537,11 +537,11 @@ live_value := { name |
     if(v.at(0).nil?) { v = [Global._retrieve(name)] }
     if(v.at(0).nil? && (has(libraries_with_types, name))) {
         load(name)
-        v = name == 'HTML' ? { [HTML] } ! { name == 'CSS' ? { [CSS] } ! { name == 'Language' ? { [Language] } ! { name == 'Web' ? { [Web] } ! { name == 'Command' ? { [Command] } ! { name == 'Path' ? { [Path] } ! { [Arguments] } } } } } }
+        v = name == 'HTML' ? { [HTML] } ! { name == 'CSS' ? { [CSS] } ! { name == 'Language' ? { [Language] } ! { name == 'Web' ? { [Web] } ! { name == 'Command' ? { [Command] } ! { name == 'Database' ? { [Database] } ! { name == 'Path' ? { [Path] } ! { [Arguments] } } } } } } }
     }
     v
 }
-libraries_with_types := set_of(['Arguments', 'Command', 'HTML', 'CSS', 'Language', 'Path', 'Web'])
+libraries_with_types := set_of(['Arguments', 'Command', 'HTML', 'CSS', 'Database', 'Language', 'Path', 'Web'])
 
 # Whether nothing at all has the name, neither in the program nor in
 # the library

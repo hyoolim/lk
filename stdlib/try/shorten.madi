@@ -26,7 +26,7 @@ Try.extend {
         mistake
         allowed
         ---
-        header := recording.state.nil? ? { Replay.header(recording.program, code, seed, recording.access, recording.loose, Replay.here) } !
+        header := recording.state.nil? ? { Replay.header(recording.program, code, seed, recording.access, recording.loose, Replay.here, recording.database) } !
             { Replay.last_header(recording.program, code, seed, recording.access, recording.last, recording.state, Replay.here) }
         lines := []
         words := []
@@ -149,7 +149,7 @@ Try.extend {
         waits? := { number | session.asked.at(number).nil?.not? }
         do_all := { |
             error := Try.attempt(Try.ShortenLimit) {
-                session = recording.state.nil? ? { Replay.start(seed, time, code, @out, Replay@no_language, web, Nil, recording.loose) } !
+                session = recording.state.nil? ? { Replay.start(seed, time, code, @out, Replay@no_language, web, Nil, recording.loose, False, Replay.database_of(recording)) } !
                     { Replay.begin(recording, time, code, @out, Replay@no_language, web, Nil) }
                 session.respond.set!(0, @respond)
             }

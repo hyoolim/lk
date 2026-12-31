@@ -1254,6 +1254,66 @@ Web.fetch(Web.Request {
 
 This uses [libcurl](https://curl.se/libcurl/). If its development files weren't there when Madi was built, `Web.fetch` raises an error that says so.
 
+## Database
+
+Keeps data in a file, with [SQLite](https://sqlite.org). A recorded program has [its own word](record-and-replay.md#a-database) for this.
+
+```madi
+Order := type { id : Integer?, tea : String, count : Integer, day : Date? }
+
+shop := Database.open(':memory:')
+shop.run('create table orders (id integer primary key, tea text, count integer, day text)')
+shop.add('orders', Order { tea = 'chai', count = 2, day = Date.new(2026, 12, 31) })     # => 1
+shop.add('orders', Order { tea = 'mint', count = 1 })                                   # => 2
+
+chai := shop.all(Order, 'select * from orders where tea = ?', 'chai')
+chai.at(0).day                                                      # => 2026-12-31
+shop.first(Order, 'select * from orders where count > ?', 5)        # => Nil
+shop.first(Integer, 'select sum(count) from orders')                # => 3
+shop.run('update orders set count = count + 1').rows                # => 2
+```
+
+`Database.open('shop.db')` opens a file, or makes a new one. `':memory:'` is for tests, and is gone when the program ends.
+
+| Method | What it does |
+| --- | --- |
+| `run(sql, values...)` | Changes something. Gives the number of `rows` that it changed, and the `id` of the last new one |
+| `all(Type, sql, values...)` | A list with what it finds |
+| `first(Type, sql, values...)` | Only the first, or `Nil` if there's none |
+| `add(table, record)` | Adds a record or [Map](#map), and gives its id. Fields that are `Nil` get what the table has for them |
+| `change { ... }` | Everything in the block happens or nothing does, see below |
+| `close!` | Closes the file |
+
+- **Values go in through `?`**, and never in the text. `"... where tea = '{name}'"` breaks for a name with a `'` in it, and lets strangers write SQL. `madi check` finds that.
+- **The type checks each row.** Its fields are named like the columns, and columns that it doesn't have are left out. `Map` takes any row, and a type such as `String` or `Integer` is for one column.
+- **What SQLite doesn't have is kept as text:** a `Date` as `2026-12-31`, a `Decimal` as `4.5`, and lists, maps and records as [JSON](#json). `True` and `False` are `1` and `0`. The type makes them again.
+- **For one of a list**, write `where tea in (select value from json_each(?))` and give it the list.
+- SQLite puts any value in any column, unless the table ends with `strict`. So say what has to be so in the table too, as in `check (count > 0)`. A `references` counts, which it only does in SQLite when asked to.
+- Rows come in the order of `order by`. Without that it can be any.
+
+### All or nothing
+
+```madi
+shop := Database.open(':memory:')
+shop.run('create table stock (tea text primary key, count integer check (count >= 0))')
+shop.run('insert into stock values (?, ?), (?, ?)', 'chai', 1, 'mint', 5)
+
+move := { from, to, count |
+    shop.change {
+        shop.run('update stock set count = count + ? where tea = ?', count, to)
+        shop.run('update stock set count = count - ? where tea = ?', count, from)
+    }
+}
+move('chai', 'mint', 3)                                             # Error: CHECK constraint failed: count >= 0
+shop.all(Integer, 'select count from stock order by tea')           # => [1, 5]
+```
+
+An error in the block undoes what it did to the database, and goes on to whoever called it. Variables stay as they are. A block can have another `change` in it. It can't wait for anything, such as `Web.fetch`, so do that before.
+
+Many changes are much faster in one `change`, since each one waits for the disk.
+
+This needed the development files of SQLite when Madi was built. If they weren't there, `Database.open` raises an error that says so.
+
 ## Secret
 
 Stands for a password or token. It only has a name, and whoever sends it off knows the value. So printing it, saving it or putting it into text can't give the value away:
@@ -1315,6 +1375,5 @@ To see whether a program keeps more and more, use `collect!`, which cleans up ri
 | `CSS` | Makes styles, and checks their properties and values, see [CSS](css.md) |
 | `LibraryBuilder` | Builds extensions, used by `make stdlib` |
 | `DocsBuilder` | `DocsBuilder.new(folder).build` writes a page for each built-in type with its methods and what they take |
-| `MySQL` | A module for MySQL in `stdlib/my_sql`. It has to be built first, and hasn't been checked for these docs |
 
 `madi builddocs.madi folder` runs `DocsBuilder` from the repository.

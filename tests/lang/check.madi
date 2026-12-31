@@ -232,12 +232,16 @@ Tester.new('Check').do {
     .test('no ? on a variable', check("is_open := False\nis_open = True"), ['1: ' ++ needs('is_open', 'open?')])
     .test('no ? on a function', check("f := \{ x | x == 1 }\ng := \{ x | if (x) \{ return(True) }; False }\nh := \{ x -> Boolean | x }"),
         ['1: ' ++ needs('f', 'f?'), '2: ' ++ needs('g', 'g?'), '3: ' ++ needs('h', 'h?')])
+    .test('a function that changes something', check("n := 0\nstep := \{ n += 1; n < 3 }\nown := \{ m := 0; m += 1; m < 3 }"),
+        ['2: step is always True or False, so its name has to end with !, as in step!, since it changes something', '3: ' ++ needs('own', 'own?')])
     .test('no ? on an argument', check("f := \{ up : Boolean | 1 }"), ['1: ' ++ needs('up', 'up?')])
     .test('no ? in an object', check("a := Object.with \{ .size := \{ | 5 }; .is_full := \{ | .size > 5 } }"), ['1: ' ++ needs('is_full', 'full?')])
     .test('fine without ?', check("a := Nil\na = True\nf := \{ x | if (x) \{ return(True) } }\ng! := \{ | True }\nT := type \{ done : Boolean }\nLoud := True\nh := \{ | a = False }\nk := \{ | rescue \{ | Nil }; True }\no := Object.with \{ .x := False }\no.x = 5\nn := []\nset := \{ | a = True }\ngo := \{ | set() }\nagain := \{ n | n == 0 ? \{ again(1) } ! \{ go() } }"), [])
 
     .test('from outside', check("x : Number = File.new('a').read.toNumber"), [])
     .test('fields of a record that nobody knows', check("P := type \{ age : Integer }\n[P \{ age = 1 }].map \{ p | p.with \{ age = p.age + 1 } }"), [])
+    .test('a field that only others have', check("A := type \{ x : Integer }\nB := type \{ y : Integer }\nf := \{ b : B | b.y = 2 }\ng := \{ a : A | a.y }"), ['4: A has no y. It has x'])
+    .test('a method that a record gets', check("A := type \{ x : Integer }\nA.extend \{ .y := \{ .x } }\ng := \{ a : A | a.y }"), [])
     .test('a field nobody has', one("P := type \{ age : Integer }\nf := \{ p | p.with \{ agge = 2 } }"), 'Cannot assign to agge, which is not defined')
     .test('names from other languages', ['null', '[1].length', '[1].filter \{ v | v }', 'print(1)'].map { code | one(code).after('Did you mean ') }, ['Nil?', 'size?', 'keep?', 'writeLine?'])
     .test('a type without a name', check('f := \{ n : Integer.from(1) | n }\nT := type \{ n : list_of(T) }'), [])

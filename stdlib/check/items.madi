@@ -283,9 +283,21 @@ note_block := { c |
         if(p.type.nil? && p.parts.nil? && !p.name.nil?) { block.place.defs.at(p.name).from = [c.on, block.place.parent, name, i, takes.size] }
     }
 }
+
+# The argument of what an action does
+note_action := { c, place |
+    block := c.args.last
+    if(c.args.size != 2 || block.kind != 'function') { return(Nil) }
+    if(block.takes.size != 1) { return(Nil) }
+    p := block.takes.first
+    if(p.type.nil? && p.parts.nil? && !p.name.nil? && !p.rest? && !p.self?) { block.place.defs.at(p.name).from = [c.args.at(0), place, 'on', 0, 1] }
+}
 type_from_items := { d | from := d.from; type_from(*from) }
 type_from := { code, place, name, i, count |
     on := type_of(code, place)
+
+    # What an action does, as in on(Order) { o | ... }
+    if(name == 'on') { return(on.nil? || on.kind != 'type' ? Nil ! { Known.new('record', on.of) }) }
     if(on.nil?) { return(Nil) }
     if(nothing?(on)) { return(on) }
     if(!holds?(on)) { return(Nil) }

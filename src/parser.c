@@ -757,7 +757,12 @@ static READFUNC(readpad) {
 // expr - obj /message[arguments...] +argument ...
 static READFUNC(readobj);
 static READFUNC(readmessage);
+static bool is_next(madi_parser_t *self, token_type_t type, const char *text);
 static READFUNC(readexpr) {
+    if (is_next(self, OP, "&&") || is_next(self, OP, "||"))
+        madi_vm_raise_cstr(MADI_VM,
+                           "Nothing is before && or ||. Over more than one line, they go at the end of a line");
+
     int old_ops_length = self->ops_length;
 
     self->ops_length = VEC_COUNT(self->ops);

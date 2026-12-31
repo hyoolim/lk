@@ -37,6 +37,10 @@ Program := Object.with {
         # Values of slots by name, from every object
         .slots := Map.new
 
+        # The ones that are defined, not only set. Records can't get others
+        .added := Map.new
+        .has_also? := False
+
         # Every value that a name of an object gets, and where it's defined
         .slot_values := Map.new
         .methods := []

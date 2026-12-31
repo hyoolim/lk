@@ -155,6 +155,7 @@ look_bare := { c, place, at |
         if(name == 'return' && program.round > 1 && c._retrieve('checked').nil?) { c.checked := program.checked }
     }
     f := look_name(c, place, at)
+    if(name == 'on' && f.kind == 'def' && !args.nil?) { if(!f.def.live.nil?) { note_action(c, place) } }
     if(f.kind == 'word') { look_word(c, place, at, f); return(Nil) }
     type := args.nil? || f.sure?.not? ? Nil ! { type_of(Callee.new(c), place) }
     making? := type.nil? ? False ! { type.kind == 'type' || (type.kind == 'the' ? { shape?(type.of) } ! False) }
@@ -506,7 +507,7 @@ check_member := { c, on, name, place |
         }
         return(Nil)
     }
-    if(program.slots.has?(name)) { return(Nil) }
+    if(program.slots.has?(name) && (on.kind != 'record' || program.added.has?(name) || program.has_also?)) { return(Nil) }
     kind := on.kind
     if(kind == 'a') {
         problem := operator_problem(c, on, name, place)

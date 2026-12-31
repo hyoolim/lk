@@ -344,6 +344,10 @@ check 'check a mistake' 1 check shop.madi typo.madi
 has 'typo.madi:3: Unknown word totl. Did you mean total?' out
 has '1 mistake' err
 grep -q ran out && fail 'check a mistake: ran the program'
+printf "Add := action { size : Integer }\nother := Object.with { .count := 1 }\non(Add) { a | writeLine(a.count, other.count) }\non(Add) { a | writeLine(a.size) }\n" >add.madi
+check 'check what an action does' 1 check add.madi
+has 'add.madi:3: Add has no count. Did you mean size?' out
+has '1 mistake' err
 check 'check without mistakes' 0 check shop.madi values.madi endless.madi shop.gibo
 has 'No mistakes found in 4 files' out
 echo 'on("tea") { serve("tea") }' >tea.madi

@@ -28,8 +28,8 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: Context, intent: Intent) = madi.tellDay()
     }
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { Theme { AppView(madi) } }
     }

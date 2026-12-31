@@ -10,7 +10,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -26,13 +26,18 @@ abstract class Tapping {
     val rule = createAndroidComposeRule<MainActivity>()
 
     fun see(what: SemanticsMatcher): SemanticsNodeInteraction {
-        rule.waitUntil("There is: ${what.description}", 20_000) { rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            rule.waitUntil("There is: ${what.description}", 10_000) { rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: Throwable) {
+            shoot("failed")
+            throw e
+        }
 
         return rule.onAllNodes(what).onFirst()
     }
 
     fun see(words: String) = see(hasText(words))
-    fun seeButton(words: String) = see(hasText(words) and hasClickAction())
+    fun seeButton(words: String) = see((hasText(words) or hasContentDescription(words)) and hasClickAction())
 
     fun missing(what: SemanticsMatcher) {
         rule.waitUntil("Gone: ${what.description}", 5_000) { rule.onAllNodes(what).fetchSemanticsNodes().isEmpty() }

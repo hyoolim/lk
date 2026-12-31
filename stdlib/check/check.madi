@@ -135,7 +135,7 @@ look_through := {
     main := Nil
     defs := Map.new
     files.each { [at, text] | main = read_text(at, text, module? ? Nil ! around, defs) }
-    click? := { s | s.kind == 'bare' && (s.name == 'on' || (s.name == 'every')) && (s.args.nil?.not?) }
+    click? := { s | s.kind == 'bare' && ['on', 'every', 'always', 'never', 'eventually'].has?(s.name) && (s.args.nil?.not?) }
     needs_words? := program.roots.find { r | r.at(2).same_object?(main) } .at(1).any? { s | click?(s) } && (main.defs.has?('on').not?) && main.open?.not?
     if(needs_words? || (words.nil?.not?)) {
         main.sealed? = True

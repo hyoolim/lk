@@ -506,6 +506,13 @@ check_member := { c, on, name, place |
         if(!(on.of.fields.has?(name) || (has_slot?(Record, name)))) { report(c.line, no_field(on.of, name)) }
         return(Nil)
     }
+    if(kind == 'type' && name == 'new') {
+        own := name_of(on.of)
+        report(c.line, own ++ ' is made with its fields by name, such as ' ++ own ++ ' { x = 1 }' ++ (!built_in?(own, False) ? '' ! {
+            '. It hides the ' ++ own ++ ' of the library, so give it another name'
+        }))
+        return(Nil)
+    }
     if(kind == 'the') {
         if(slots_of(on.of).has?(name) || (slots_of(on.of).has?('_forward'))) {
             if(!(slots_of(on.of).has?('_forward') || on.of.same_object?(Global) || (on.of.is?(Scope)))) {

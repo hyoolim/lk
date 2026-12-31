@@ -1,6 +1,7 @@
 #!/bin/sh
 # Taps through the app on an iPhone simulator, and then gives it a recording from a browser. Usage: test.sh path/to/new/folder
-# The folder gets iphone.gibo, which is what was done on the phone, and pictures. Needs a Mac with Xcode
+# The folder gets iphone.gibo, which is what was done on the phone, and pictures. If there's an iPad simulator too, that
+# opens the same recording. Needs a Mac with Xcode
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 out=$1
@@ -8,9 +9,11 @@ out=$1
 mkdir -p "$out"
 app=io.github.hyoolim.madi.groceries
 
-# The last iPhone in the list, which is of the newest iOS that this Mac has
-phone=$(xcrun simctl list devices available | awk '/^--/ { ios = /iOS/ } ios && /iPhone/' | tail -1 | grep -oE '[0-9A-F-]{36}')
-[ -n "$phone" ] || { echo 'There is no iPhone simulator. Xcode can download one' >&2; exit 1; }
+# The last one in the list, which is of the newest iOS that this Mac has. Usage: find_device iPhone
+find_device() {
+    xcrun simctl list devices available | awk -v kind="$1" '/^--/ { ios = /iOS/ } ios && $0 ~ kind' | tail -1 | grep -oE '[0-9A-F-]{36}'
+}
+phone=$(find_device iPhone) || { echo 'There is no iPhone simulator. Xcode can download one' >&2; exit 1; }
 xcrun simctl bootstatus "$phone" -b >/dev/null
 
 build() {
@@ -27,10 +30,19 @@ build build-for-testing
 run_test testShopping
 cp "$(saved)" "$out/iphone.gibo"
 
-# Only what someone did is in the recording, and that's one tap on Cancel
-[ "$(grep -c '^click .* cancel$' "$out/iphone.gibo")" = 1 ] || { echo 'The recording has steps that nobody did' >&2; exit 1; }
+# Only what someone did is in the recording, and that's one tap on Cancel and one on the way back
+[ "$(grep -c '^click .* cancel$' "$out/iphone.gibo")" = 1 ] && [ "$(grep -c '^click .* back$' "$out/iphone.gibo")" = 1 ] || { echo 'The recording has steps that nobody did' >&2; exit 1; }
 
 # The app opens what was saved last, so this is like opening a recording that someone sent
 xcrun simctl terminate "$phone" "$app" 2>/dev/null || true
 cp "$here/../../tests/ui/web.gibo" "$(saved)"
 run_test testRecordingFromElsewhere
+
+pad=$(find_device iPad) || { echo 'There is no iPad simulator, so that was not tried'; exit 0; }
+phone=$pad
+xcrun simctl bootstatus "$phone" -b >/dev/null
+build build-for-testing
+xcrun simctl install "$phone" "$out/build/Build/Products/Debug-iphonesimulator/Groceries.app"
+mkdir -p "$(dirname "$(saved)")"
+cp "$here/../../tests/ui/web.gibo" "$(saved)"
+run_test testBesideEachOther

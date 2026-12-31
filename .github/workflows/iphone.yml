@@ -4,12 +4,13 @@ permissions:
   contents: read
 jobs:
   iphone:
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         app: [Meals]
+        os: [macos-latest, macos-26]
     steps:
       - uses: actions/checkout@v4
       - name: Tap through it

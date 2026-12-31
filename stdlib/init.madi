@@ -209,6 +209,43 @@ Enumerable.extend {
     # Returns a list of items that are returned from using argument.
     .map := { using -> List | list := []; .each { v | list.push!(using(@v)) }; list }
 
+    # Returns two lists: the items that match, and the others.
+    .partition := { matchValue -> List | .partition { v | matchValue == v } }
+    .partition += { matchUsing : Function -> List |
+        yes := []
+        no := []
+        .each { v | matchUsing(@v) ? { yes.push!(@v) } ! { no.push!(@v) } }
+        [yes, no]
+    }
+
+    # Returns one list with the items of all lists that the block returns.
+    .flat_map := { using -> List |
+        all := []
+        .each { v |
+            items := using(@v)
+            if(!items.is?(List)) { raise("The block for flat_map has to return a List, not {items.toCode}") }
+            all ++= items
+        }
+        all
+    }
+
+    # Returns the items before the first one that doesn't match, or that
+    # one and all after it.
+    .take_while := { matchUsing : Function -> List |
+        taken := []
+        .each { v | matchUsing(@v) ? { taken.push!(@v) } ! return(taken) }
+        taken
+    }
+    .drop_while := { matchUsing : Function -> List |
+        left := []
+        dropping? := True
+        .each { v |
+            if(dropping?) { dropping? = matchUsing(@v) }
+            if(!dropping?) { left.push!(@v) }
+        }
+        left
+    }
+
     # Returns the maximum value, using the <=> operator for comparison.
     .max := { | .max { x, y | x <=> y } }
 
@@ -749,6 +786,25 @@ Integer.extend {
         if(number.nil?) { raise("'" ++ text ++ "' is not a whole number") }
         number
     }
+
+    # The same with another base, such as 16 for ff.
+    .read += { text : String, base : Integer -> Integer |
+        number := text.trim.toInteger(base)
+        if(number.nil?) { raise("'{text}' is not a whole number in base {base}") }
+        number
+    }
+
+    # Moves the bits. Those that fall out on the right are gone, and what
+    # doesn't fit on the left is an error.
+    .shift_left := { by : Integer -> Integer |
+        if(by < 0) { raise("Cannot shift by {by}") }
+        SELF == 0 ? 0 ! { SELF * (2 ** by) }
+    }
+    .shift_right := { by : Integer -> Integer |
+        if(by < 0) { raise("Cannot shift by {by}") }
+        by > 62 ? { SELF < 0 ? -1 ! 0 } ! { SELF // (2 ** by) }
+    }
+    .bit_not := { -> Integer | -1 - SELF }
 }
 
 # Object
@@ -1036,6 +1092,9 @@ Secret.extend {
 }
 
 # Socket
+Socket.extend {
+    .accept := { -> Socket | ._wait; ._accept }
+}
 
 # Stream
 
@@ -1050,7 +1109,7 @@ String.extend {
     .cap := { args... -> String | .clone.cap!(*args) }
 
     # Capitalizes the first letter of the string.
-    .cap! := { | c := .at(0) ||| 0c ; if(c.between?(0ca, 0cz)) { .set!(0, c + (0cA - 0ca)) }; SELF }
+    .cap! := { | if(.size > 0) { .set!(0, 1, .at(0).toString.uc) }; SELF }
 
     # Returns a list of strings separated by the delim argument.
     .'%' := { delim -> List |
@@ -1227,6 +1286,7 @@ Core.extend {
 
     # Types
     .Able := Able
+    .Base64 := Base64
     .Boolean := Boolean
     .Character := Character
     .CharacterSet := CharacterSet
@@ -1237,6 +1297,8 @@ Core.extend {
     .False := False
     .Float := Float
     .Function := Function
+    .Hash := Hash
+    .Hex := Hex
     .Integer := Integer
     .JSON := JSON
     .List := List
@@ -1329,6 +1391,25 @@ Number.extend {
 # A day, without a time. It's counted from January 1st of 1970, so
 # there's no such thing as a wrong one. Nothing here looks at a clock:
 # Time.at(now).date is today for a program that has now.
+#
+# What Date and Time do with text and time zones is in _time.madi, which is
+# only loaded when something of that is called
+time_part := []
+time_parts := { |
+    if(time_part.size == 0) {
+        _unlimit
+        module := _new_module('_time', True, True)
+        _load(time_file, Global, module)
+        time_part.push!(module)
+    }
+    time_part.at(0)
+}
+Madi._time_zones := { -> String |
+    _unlimit
+    module := _new_module('_time_zones', True, True)
+    _load(time_zones_file, Global, module)
+    module.zones
+}
 Global.Date := type { number : Integer }
 Date.extend {
     names := { text | text % ' ' }
@@ -1405,6 +1486,19 @@ Date.extend {
     .'-' += { time : Duration | SELF - whole_days(time) }
     .succ := { -> Date | SELF + 1 }
 
+    # Returns the Time when clocks in a time zone show something such as
+    # 09:30 on that day.
+    .at := {
+        clock : String
+        zone : String
+        ---
+        time_parts().read_date_at(clock, SELF, zone)
+    }
+
+    # Returns a pattern, which reads and writes dates as text such as
+    # '{day}.{month}.{year}'.
+    .like := { text : String | time_parts().TimePattern.new(Date, text, Nil) }
+
     # Keeps the day, or takes the last one of a month that's too short.
     .add_months := { months : Integer -> Date |
         parts := split(.number)
@@ -1426,8 +1520,8 @@ Date.extend {
 
 # Time
 # A moment, in seconds since the start of 1970, and how many seconds the
-# clocks at some place are ahead of UTC.
-Global.Time := type { seconds : Number, offset : Integer = 0 }
+# clocks at some place are ahead of UTC. With a time zone, that's looked up
+Global.Time := type { seconds : Number, offset : Integer = 0, zone : String? }
 Time.extend {
     pad := { n | (n < 10 ? '0' ! '') ++ n.toString }
     .at := { seconds : Number -> Time | Time { seconds = seconds } }
@@ -1439,14 +1533,50 @@ Time.extend {
         Time { seconds = seconds, offset = offset }
     }
 
+    # Returns the same moment on the clocks in a time zone, such as
+    # 'Asia/Seoul', 'UTC' or '+09:00'.
+    .in := { zone : String -> Time | time_parts().in_zone(.seconds, zone) }
+
+    # Returns the names of all time zones.
+    .zones := { -> List | time_parts().zone_names }
+
+    # Reads text such as 2026-12-31T09:30:00+09:00. Without the end, it has
+    # to know a time zone.
+    .read := { text : String -> Time | time_parts().read_time(text, Nil) }
+    .read += {
+        text : String
+        zone : String
+        -> Time
+        ---
+        time_parts().read_time(text, zone)
+    }
+
+    # Returns text such as 2026-12-31T09:30:00+09:00, which other languages
+    # read as well.
+    .iso := { -> String | time_parts().write_time(SELF) }
+    .from_json := { text : String -> Time | Time.read(text) }
+    .to_json := { -> String | .iso }
+
+    # Returns a pattern, which reads and writes times as text such as
+    # '{day}.{month}.{year} {hour}:{minute}'. With a time zone, it's about
+    # clocks there.
+    .like := { text : String | time_parts().TimePattern.new(Time, text, Nil) }
+    .like += { text : String, zone : String | time_parts().TimePattern.new(Time, text, zone) }
+
     # Whole seconds on the clock there
     ._local := { -> Integer | (.seconds + .offset).floor }
     .date := { -> Date | Date { number = ._local // 86400 } }
     .hour := { -> Integer | ._local % 86400 // 3600 }
     .minute := { -> Integer | ._local % 3600 // 60 }
     .second := { -> Integer | ._local % 60 }
-    .'+' := { seconds : Number | Time { seconds = .seconds + seconds, offset = .offset } }
-    .'-' := { seconds : Number | Time { seconds = .seconds - seconds, offset = .offset } }
+
+    # Summer time can start or end on the way
+    ._move := { by |
+        seconds := .seconds + by
+        .zone.nil? ? { Time { seconds = seconds, offset = .offset } } ! { Time { seconds = seconds } .in(.zone) }
+    }
+    .'+' := { seconds : Number | ._move(seconds) }
+    .'-' := { seconds : Number | ._move(0 - seconds) }
     .'-' += { other : Time | .seconds - other.seconds }
     .'+' += { time : Duration | SELF + time.seconds }
     .'-' += { time : Duration | SELF - time.seconds }
@@ -1496,6 +1626,38 @@ Core.extend {
     .TooLate := Error.with { }
 }
 
+# For tests. What's different is worked out in _expect.madi, which is only
+# loaded for that
+differ := { found, wanted |
+    _unlimit
+    module := _new_module('_expect', True, True)
+    _load(expect_file, Global, module)
+    module.fail(found, wanted)
+}
+Core.extend {
+
+    # Raises an error that shows what's different, unless both are the same.
+    .expect := { found, wanted |
+        if(found != wanted) { differ(found, wanted) }
+        Nil
+    }
+
+    # Raises an error unless the block raises one that has this in its
+    # message. Returns that one.
+    .expect_error := { message : String, block : Function |
+        failed := []
+        once {
+            rescue { e | failed.push!(e) }
+            block()
+        }
+        if(failed.size == 0) { raise("Expected an error with '{message}', but there was none") }
+        if(!failed.at(0).message.toString.has?(message)) {
+            raise("Expected an error with '{message}', but it was '{failed.at(0).message}'")
+        }
+        failed.at(0)
+    }
+}
+
 # What the call gives, or an error if it takes longer than that. The
 # block starts a clock, and gives something that's finished once it's
 # too late.
@@ -1533,6 +1695,13 @@ JSON.extend {
         place := []
         rescue { e | JSON._raise_at(e, place) }
         ._write(value, place)
+    }
+
+    # Returns the value as text with a line for each part, for people.
+    .pretty := { value -> String |
+        place := []
+        rescue { e | JSON._raise_at(e, place) }
+        ._pretty(value, place)
     }
 
     # Same as write and read, but for everything that belongs to a record,
@@ -1577,6 +1746,110 @@ JSON.extend {
         parts.push!(text.offset(from)).join
     }
 }
+
+# Hash
+# The hashes are made in src/encode.c, as bytes
+Hash.extend {
+
+    # Returns the SHA-256 of a text or bytes, in hexadecimal.
+    .sha256 := { text : String -> String | Hex.write(._sha256(text)) }
+
+    # Returns the HMAC with SHA-256, which only someone with the key can
+    # make.
+    .hmac := {
+        text : String
+        key : String
+        -> String
+        ---
+        Hex.write(._hmac(text, key))
+    }
+    .hmac += { text, key : Secret | raise("Only whoever sends off a Secret knows its value, so Hash can't use {key} as a key") }
+
+    # Whether a signature from someone else is the HMAC of the text. It's
+    # in hexadecimal, or in Base64.
+    .signed? := {
+        text : String
+        key : String
+        signature : String
+        -> Boolean
+        ---
+        right := ._hmac(text, key)
+        found := Hex._read(signature) ||| Base64._read(signature)
+        !found.nil? && .same?(right, found)
+    }
+}
+
+# Hex and Base64
+Hex.extend {
+    .read := { text : String -> String |
+        bytes := ._read(text)
+        if(bytes.nil?) { raise("'{text}' is not hexadecimal, such as 7465610a") }
+        bytes
+    }
+}
+Base64.extend {
+    .read := { text : String -> String |
+        bytes := ._read(text)
+        if(bytes.nil?) { raise("'{text}' is not Base64, such as dGVh") }
+        bytes
+    }
+}
+
+# Address
+# A web address, taken apart. The path is still written as in %20, since a
+# / in one of its parts isn't the same as one between them. How it's read is
+# in _address.madi, which is only loaded when something of that is called
+address_part := []
+address_parts := { |
+    if(address_part.size == 0) {
+        _unlimit
+        module := _new_module('_address', True, True)
+        _load(address_file, Global, module)
+        address_part.push!(module)
+    }
+    address_part.at(0)
+}
+Global.Address := type {
+    scheme : String
+    host : String
+    port : Integer?
+    path : String = '/'
+    query : List = []
+    fragment : String?
+}
+Address.extend {
+
+    # Reads text such as https://example.com/teas?size=2.
+    .read := { text : String -> Address | address_parts().read(text) }
+    .from_json := { text : String -> Address | Address.read(text) }
+    .to_json := { -> String | .toString }
+
+    # Returns the start of it, such as https://example.com.
+    .site := { -> String | .scheme ++ '://' ++ .host ++ (.port.nil? ? '' ! { ':' ++ .port.toString }) }
+
+    # Returns the parts of the path, without the / between them and as they
+    # were before they were written with a %.
+    .parts := { -> List | (.path % '/').reject('').map { part | address_parts().decode(part) } }
+
+    # Returns the first value with that name in the query, or Nil.
+    .at := { name : String | pair := .query.find { p | p.at(0) == name }; pair.nil? ? Nil ! { pair.at(1) } }
+
+    # Returns a copy with another value in the query, or without it for Nil.
+    .set := { name : String, value -> Address | address_parts().set(SELF, name, value) }
+
+    # Returns a copy with more parts at the end of the path.
+    .add := { parts... -> Address | address_parts().add(SELF, parts) }
+
+    # Returns where a link in the page at this address goes.
+    .follow := { link : String -> Address | address_parts().follow(SELF, link) }
+
+    # The part behind the ? as lists with a name and a value, which is also
+    # what forms send.
+    .read_query := { text : String -> List | address_parts().read_query(text) }
+    .write_query := { pairs : List -> String | address_parts().write_query(pairs) }
+    .toString := { -> String | ._type? ? 'Address' ! { address_parts().write(SELF) } }
+}
+Core.extend { .Address := Address }
 
 # CSV
 # What this does is in _csv.madi. Few programs need that, so it's only loaded
@@ -1660,6 +1933,9 @@ Mirror.extend {
 VirtualMachine.extend {
     .sleep += { time : Duration | .sleep(time.seconds) }
 
+    # The name of the time zone of this computer, such as Asia/Seoul.
+    .time_zone := { -> String | time_parts().own_zone }
+
     # Runs the block in a new process, and returns the id of that.
     .fork += { block : Function |
         child := .fork
@@ -1702,10 +1978,14 @@ this_file := Mirror.of(SCOPE).file.clone
 library_folder := this_file.limit(this_file.size - 'init.madi'.size)
 modules_file := library_folder ++ '_modules.madi'
 csv_file := library_folder ++ '_csv.madi'
+address_file := library_folder ++ '_address.madi'
+expect_file := library_folder ++ '_expect.madi'
+time_file := library_folder ++ '_time.madi'
+time_zones_file := library_folder ++ '_time_zones.madi'
 money_file := library_folder ++ '_money.madi'
 
 # Whether a file is one of those that are always there. Errors in them are about who called them
-Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, money_file].has?(file) }
+Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, money_file, time_file, expect_file, address_file].has?(file) }
 
 # Prints an error that nothing rescued, with the calls that led to it. Madi prints the file and the line before this,
 # and prints the error by itself if this fails

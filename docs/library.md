@@ -6,9 +6,9 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time)
+**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Address](#address)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Log](#log) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -80,6 +80,9 @@ A `Number` is either an `Integer`, which is exact up to 64 bits, or a `Float`. M
 | `toString([width, decimals])` | With arguments, at least that wide and rounded to that many decimals |
 | `with_commas([decimals])` | Text such as `'1,234.50'` |
 | `Integer.read(text)`, `Number.read(text)` | Reads a number, or raises an error |
+| `to_base(base)`, `Integer.read(text, base)` | Writes and reads a whole number in another base from 2 to 36, such as 16 for hexadecimal |
+| `bit_and(other)`, `bit_or(other)`, `bit_xor(other)`, `bit_not` | Works on the 64 bits of an `Integer` |
+| `shift_left(by)`, `shift_right(by)` | Moves the bits. What doesn't fit on the left is an error |
 
 An `Integer` that doesn't fit in 64 bits is an error, and so is dividing by zero. `Float.infinity` is the largest number there is. Positions and counts have to be `Integer`s, so use `//` to work them out.
 
@@ -88,6 +91,9 @@ An `Integer` that doesn't fit in 64 bits is an error, and so is dividing by zero
 9.sqrt                  # => 3.0
 (-1).sqrt               # Error: There is no square root of -1
 1234.5.with_commas      # => '1,234.50'
+255.to_base(16)         # => 'ff'
+Integer.read('ff', 16)  # => 255
+6.bit_and(3)            # => 2
 ```
 
 The last digit of `sin`, `log` and similar functions can differ between computers. Round what you print if a recording has to replay on another one.
@@ -222,11 +228,11 @@ A string is a [Sequence](#sequence) of characters, and can change.
 | `startsWith(text)`, `endsWith(text)` | Also with a character |
 | `replace(from, to)`, `replace!` | Replaces all of them |
 | `trim`, `trimLeft`, `trimRight` and with `!` | Removes spaces, tabs and new lines |
-| `uc`, `lc`, `cap` and with `!` | Upper case, lower case, and only the first letter. For the letters a to z |
+| `uc`, `lc`, `cap` and with `!` | Upper case, lower case, and only the first letter. For the letters of all languages, so `'straße'.uc` is `'STRASSE'` |
 | `justifyLeft(width)`, `justifyRight(width)`, `justifyCenter(width)` | Fills up with spaces |
 | `set!(position, character)` | Changes one character |
 | `set!(start, end, text)` | Replaces from the start up to, but not including, the end |
-| `toInteger`, `toNumber` | The number, or `Nil` if it isn't one. A whole number that doesn't fit in 64 bits is an error |
+| `toInteger`, `toNumber` | The number, or `Nil` if it isn't one. A whole number that doesn't fit in 64 bits is an error. `toInteger(16)` reads another [base](#number) |
 | `toCharacterSet` | |
 | `bytes`, `String.from_bytes(list)` | A list of whole numbers from 0 to 255, and the other way around |
 | `<=>`, `<` and the others | Compare |
@@ -299,6 +305,7 @@ For everything with an `each`: strings, lists, ranges, and your own types with `
 ['bird', 'ox', 'bee'].sort_by { a | a.size }    # => ['ox', 'bee', 'bird']
 ['bird', 'ox'].max { a, b | a.size <=> b.size } # => 'bird'
 1.to(4).any?(3)                                 # => True
+1.to(5).partition { n | n.odd? }                # => [[1, 3, 5], [2, 4]]
 ```
 
 | Method | What it does |
@@ -313,13 +320,16 @@ For everything with an `each`: strings, lists, ranges, and your own types with `
 | `mean`, `median` | The average and the number in the middle. `Nil` if there are none |
 | `max_by { v \| }`, `min_by { v \| }` | The item with the highest or lowest value from the block |
 | `sort_by { v \| }` | Sorted by what the block returns for each item |
+| `partition { v \| }` | Two lists, with the items that match and the others |
+| `flat_map { v \| }` | One list with the items of all lists that the block returns |
+| `take_while { v \| }`, `drop_while { v \| }` | The items before the first one that doesn't match, or that one and all after it |
 | `group { v \| }` | A [Map](#map) of lists, with what the block returns as the key |
 | `unique` | A list without repeated items |
 | `max`, `min` | With `<=>`, or with a block that compares two items. `Nil` if there are none |
 | `sort` | A sorted list. Equal items keep their order. Takes a block too |
 | `toList`, `toString` | |
 
-`keep`, `reject`, `find`, `count`, `any?`, `has?` and `all?` take either a value or a block that returns `True` or `False`.
+`keep`, `reject`, `partition`, `find`, `count`, `any?`, `has?` and `all?` take either a value or a block that returns `True` or `False`.
 
 ## Sequence
 
@@ -535,6 +545,22 @@ JSON.read('[1, 2')                  # Error: Cannot read JSON at line 1, column 
 | `5.0`, `5e3` | A `Float` |
 | `true`, `false`, `null` | `True`, `False`, `Nil` |
 
+`JSON.pretty` writes the same with a line for each part, which is easier to read and to compare:
+
+```madi teas.madi
+writeLine(JSON.pretty(Map.new([['name', 'Tea'], ['prices', [4]]])))
+```
+
+```console
+$ madi teas.madi
+{
+  "name": "Tea",
+  "prices": [
+    4
+  ]
+}
+```
+
 ### With a type
 
 With a [type](types.md#records), everything is checked, and the result is a record. For lists and maps there's [`list_of` and `map_of`](types.md#lists-and-maps):
@@ -685,7 +711,10 @@ Date.new(2026, 2, 30)               # Error: February 2026 has no day 30
 | `add_months(n)` | Keeps the day, or takes the last one of a shorter month |
 | `leap_year?`, `days_in_month` | |
 | `number`, `seconds` | Days and seconds since January 1st of 1970 |
+| `at(clock, zone)` | The [Time](#time) when clocks in a time zone show something, as in `due.at('09:30', 'Asia/Seoul')` |
 | `<`, `==` and the others, `to` | Compare, and make a [Range](#range) of days |
+
+For dates that are written in another way, `Date.like` makes a [pattern](#dates-and-times-in-text).
 
 ## Duration
 
@@ -713,19 +742,145 @@ A length of time. Any number makes one:
 
 ## Time
 
-A moment. Neither `Time` nor `Date` looks at a clock, so a replay gets the same ones. In a [recorded program](record-and-replay.md#words-in-a-recorded-program), use `Time.at(now)`, and `Time.at(now).date` for today. In others, the clock is in [VirtualMachine](#virtualmachine).
+A moment. Neither `Time` nor `Date` looks at a clock, so a replay gets the same ones. `Time.at(now)` is the time that it is, and `Time.at(now).date` is today.
 
 ```madi
 start := Time.at(1798513656)
 start.toString                      # => '2026-12-29 03:07:36'
 start.date.weekday_name             # => 'Tuesday'
 (start + 90).clock                  # => '03:09:06'
-Time.at(1798513656, 32400).hour     # => 12
+start.in('Asia/Seoul').toString     # => '2026-12-29 12:07:36'
+Time.read('2026-12-29T12:07:36+09:00') == start     # => True
 ```
 
-The first argument is in seconds since the start of 1970. The second one is how many seconds the clocks there are ahead of UTC, and 0 if it's left out. Madi doesn't know time zones or when summer time starts.
+| Method | What it does |
+| --- | --- |
+| `Time.at(seconds)` | The seconds are those since the start of 1970. A second argument is how many seconds the clocks there are ahead of UTC |
+| `in(zone)` | The same moment on the clocks in a [time zone](#time-zones) |
+| `Time.read(text)`, `Time.read(text, zone)` | Reads text as in ISO 8601. If it doesn't end with `Z` or an offset such as `+09:00`, it needs a time zone |
+| `iso` | Writes such text. [JSON](#json) has it like this too |
+| `date`, `hour`, `minute`, `second` | What calendars and clocks show there |
+| `clock` | Text such as `'09:05:00'` |
+| `seconds`, `offset`, `zone` | Its fields. The zone is `Nil` for a time that only has an offset |
+| `+`, `-` | Moves by seconds or a [length of time](#duration). A time minus a time is the seconds between them |
+| `<`, `==` and the others | Compare the moments, no matter where they are |
 
-It has `date`, `hour`, `minute`, `second`, `clock`, `seconds` and `offset`. `+` and `-` move it by seconds or a [length of time](#duration), and a time minus a time is the seconds between them.
+### Time zones
+
+They have names such as `Asia/Seoul`, `Europe/Berlin` and `UTC`. `Time.zones` lists all of them. Madi brings its own [data](https://www.iana.org/time-zones), so they're the same on every computer. Text such as `+09:00` works as well.
+
+```madi
+tea := Date.new(2026, 3, 7).at('09:00', 'America/New_York')
+tea.iso                             # => '2026-03-07T09:00:00-05:00'
+(tea + 1.d).iso                     # => '2026-03-08T10:00:00-04:00'
+(tea.date + 1).at('09:00', tea.zone).iso    # => '2026-03-08T09:00:00-04:00'
+Time.at(0).in('KST')                # Error: There is no time zone 'KST'
+```
+
+- `1.d` is always 24 hours. For the same time on another day, move the date.
+- When summer time starts, clocks skip an hour. A time in there is as much later, so 2:30 is 3:30. When it ends, an hour is there twice, and it's the first one.
+- JSON keeps the offset, but not the name of the zone. If you need that for later, such as for something that repeats, keep it in a field of its own.
+- `VirtualMachine.time_zone` is the name of the one that this computer has.
+
+### Dates and times in text
+
+`Date.like` and `Time.like` take what the text looks like, with a hole for each part, as other [patterns](#pattern) do:
+
+```madi
+german := Date.like('{day}.{month}.{year}')
+german.read('31.12.2026').toString  # => '2026-12-31'
+german.write(Date.new(2027, 1, 5))  # => '05.01.2027'
+german.read('31.11.2026')           # Error: '31.11.2026' is not like '{day}.{month}.{year}': November 2026 has no day 31
+
+here := Time.like('{short_month} {plain_day}, {plain_hour12}:{minute} {am_pm}', 'America/New_York')
+here.write(Time.at(1798513656))     # => 'Dec 28, 10:07 PM'
+```
+
+They have `read`, `write`, `fits?`, `find`, `all` and `replace`. A time zone after the text says where the clocks are. Without one, reading needs an `{offset}`.
+
+| Hole | |
+| --- | --- |
+| `year`, `short_year` | `2026` and `26`, which is from 1969 to 2068 |
+| `month`, `day` | Two digits |
+| `month_name`, `short_month` | `December`, `Dec` |
+| `weekday_name`, `short_weekday` | `Thursday`, `Thu`. When reading, it has to be the right one |
+| `hour`, `minute`, `second` | Two digits. Those that are missing are 0 |
+| `hour12`, `am_pm` | From `01` to `12`, and `AM` or `PM` |
+| `millisecond` | Three digits |
+| `offset`, `short_offset` | `+09:00`, `+0900`. Reading takes both, and `Z`, `GMT` and `UTC` |
+| `zone` | A short name such as `KST`, only for writing |
+| `plain_month`, `plain_day`, `plain_hour`, `plain_hour12` | Without a zero in front. When reading, that's always fine |
+
+## Hash
+
+A hash is a short text that stands for a longer one. Whoever changes the long one gets another hash.
+
+```madi
+Hash.sha256('tea')          # => 'a9f74d1ec36ebdeb2da3f6e5868090cd2a2d20b3dcca7b62f60304b1d3d9ef42'
+```
+
+With a key it's a signature, which only someone with the same key can make. Services send one with a webhook, so that you know it's from them:
+
+```madi
+body := '{"action":"opened"}'
+header := 'sha256=' ++ Hash.hmac(body, 'our key')
+Hash.signed?(body, 'our key', header.after('='))        # => True
+Hash.signed?(body, 'another key', header.after('='))    # => False
+```
+
+| Method | What it does |
+| --- | --- |
+| `sha256(text)` | The SHA-256 of the bytes, as 64 hexadecimal digits |
+| `hmac(text, key)` | The HMAC with SHA-256, written the same way |
+| `signed?(text, key, signature)` | Whether the signature is right. It can be hexadecimal or Base64. Check the body as it came, before `JSON.read` |
+| `same?(a, b)` | Whether two texts are the same. It takes as long for a nearly right one, so nobody can find out a token by trying. `==` doesn't |
+
+These are too fast for the passwords of people. Someone who gets a list of such hashes can try billions of passwords a second.
+
+## Base64 and Hex
+
+Bytes as plain letters:
+
+```madi
+Base64.write('마디')                 # => '66eI65SU'
+Base64.read('dGVh')                 # => 'tea'
+Hex.write('tea')                    # => '746561'
+Hex.read('74656')                   # Error: '74656' is not hexadecimal
+```
+
+`Base64.write_url` uses `-` and `_`, and has no `=` at the end, so it can go into a web address. `Base64.read` takes both kinds.
+
+## Address
+
+A web address, taken apart:
+
+```madi
+page := Address.read('https://example.com/teas/green%20tea?size=2#top')
+page.host                           # => 'example.com'
+page.parts                          # => ['teas', 'green tea']
+page.at('size')                     # => '2'
+page.set('size', 5).toString        # => 'https://example.com/teas/green%20tea?size=5#top'
+page.follow('../about').toString    # => 'https://example.com/about'
+
+shop := Address.read('https://example.com/shop')
+shop.add('mint & lime').set('q', 'a+b').toString    # => 'https://example.com/shop/mint%20%26%20lime?q=a%2Bb'
+Address.read('https://example.com@bad.com')         # Error: Cannot read the address 'https://example.com@bad.com'
+```
+
+| Method | What it does |
+| --- | --- |
+| `Address.read(text)` | Letters such as `é` in the path are written as in `%C3%A9`, and `..` is taken out |
+| `scheme`, `host`, `port` | Such as `'https'` and `'example.com'`. The port is `Nil` if it's the usual one |
+| `path`, `parts` | The path as it's written, and a list of its parts as they're meant |
+| `query`, `at(name)` | A list of lists with a name and a value, and the first value with that name, or `Nil` |
+| `fragment` | What's behind the `#`, or `Nil` |
+| `site` | Such as `'https://example.com'` |
+| `add(parts...)` | A copy with more at the end of the path. What's in a part can't lead anywhere else |
+| `set(name, value)` | A copy with that value in the query, or without it for `Nil` |
+| `follow(link)` | Where a link in that page goes |
+| `Address.read_query(text)`, `Address.write_query(pairs)` | Only the part behind the `?`, which is also what forms send |
+
+Addresses that programs read in different ways are an error, such as those with a `\` or a name and an `@` in front of the site. So the site that you check is the one that's asked. `Web.fetch` takes an `Address` too, and JSON has it as text.
 
 ## Printing and reading
 
@@ -916,9 +1071,54 @@ Path.inside?('notes/../secret.txt', 'notes')    # => False
 | `absolute?(path)` | Whether it starts with `/` |
 | `inside?(path, folder)` | Whether it's somewhere in the folder, also with `..` in it. Ask this before you open a file whose name comes from a stranger. It doesn't know about links |
 
+## Command
+
+Runs other programs. There's no shell in between, so a name with spaces, quotes or a `$` in it is safe:
+
+```madi
+Command.read(['echo', 'green tea'])         # => "green tea\n"
+Command.read(['ls', '/no-such-place'])      # Error: ls failed with status
+
+result := Command.run(['sh', '-c', 'echo out; echo bad >&2; exit 3'])
+result.status                       # => 3
+result.output                       # => "out\n"
+result.errors                       # => "bad\n"
+Command.run(['sleep', '5'], 100.ms) # Error: sleep took longer than 100ms
+```
+
+| Method | What it does |
+| --- | --- |
+| `Command.read(args[, limit])` | What the program prints. If it doesn't end with exit status 0, that's an error with the first line of what it said |
+| `Command.run(args[, limit])` | A `Command.Result` with `status`, `output`, `errors`, and `ok?` for whether the status is 0 |
+| `Command.show(args)` | Lets it read and print where this program does, and gives its status |
+
+The first of `args` is the name of the program. One that isn't there is an error. When a signal ends it, the status is 128 plus the signal, like in a shell. After the `limit`, a [length of time](#duration), it's stopped, and the error is a [`TooLate`](language.md#the-first-one-or-not-too-long).
+
+All three also take a `Command`, which can say more:
+
+```madi
+sort := Command {
+    args = ['sort']
+    input = "pie\ncake\n"
+    environment = Map.new([['LC_ALL', 'C']])
+}
+Command.read(sort)                  # => "cake\npie\n"
+```
+
+| `Command` has | |
+| --- | --- |
+| `args` | |
+| `input` | What it reads. Without one it's at the end right away, so it never waits for someone to type |
+| `folder` | Where it runs. Usually the folder of this program |
+| `environment` | Variables that are only for this one, next to those that it gets anyway |
+| `limit` | How long it may take |
+| `together?` | With `True`, errors are in `output`, in between the rest |
+
+With `Command~run(...)` the program goes on in the meantime, and [more than one](language.md#doing-more-than-one-thing-at-once) can run at once. For what a shell can do, such as `|` and `*`, start one with `['sh', '-c', 'ls | wc -l']`. Never put text from someone else in there.
+
 ## Pipe
 
-Runs a shell command and writes to it or reads from it:
+Runs a shell command, and reads what it prints or writes what it reads while it runs. If you don't need that, [`Command`](#command) is easier and safer.
 
 ```madi
 pipe := Pipe.new('echo hello')
@@ -938,8 +1138,8 @@ It has `open('r')` or `open('w')`, `read`, `readBytes`, `readUntil`, `readAll`, 
 | Method | What it does |
 | --- | --- |
 | `exit([status])` | Ends the program |
-| `system(command, args...)` | Runs a command, waits for it and returns its exit status. When a signal ends it, that's 128 plus the signal, like in a shell |
-| `system2(command)` | Runs a shell command and returns the first line it prints |
+| `system(command, args...)`, `system2(command)` | Older ways to run a [`Command`](#command). `system2` runs a shell command and returns only the first line it prints |
+| `time_zone` | The name of the [time zone](#time-zones) of this computer |
 | `sleep(time)` | Waits for a [length of time](#duration) or a number of seconds, and lets [others go on](language.md#doing-more-than-one-thing-at-once) |
 | `fork { ... }` | Runs the block in a new process, and returns the id of that process |
 | `wait` | Waits for one of those to end |
@@ -972,6 +1172,49 @@ one.nextFloat < 1.0                 # => True
 ```
 
 `nextInteger` is any 32-bit number, also below 0. `nextFloat` is from 0 to 1. Without a seed, `new` picks one, which is in `seed`.
+
+## Token
+
+Text that nobody can guess, for logins, links and keys. Never use `random` for those, since whoever sees some of its numbers can work out the next ones.
+
+```madi
+Token.text.size                     # => 43
+Token.digits(6).size                # => 6
+Token.uuid.size                     # => 36
+```
+
+| Method | What it gives |
+| --- | --- |
+| `text` | 32 random bytes as letters, digits, `-` and `_` |
+| `text(size)` | The same with fewer or more bytes, but at least 16 |
+| `digits(count)` | A short code, such as `'052917'`. Only let people try it a few times |
+| `uuid` | Such as `'1b4e28ba-2fa1-41d2-883f-0016d3cca427'` |
+| `bytes(size)` | The bytes themselves |
+
+A [recording of a module](record-and-replay.md#one-module) has the tokens that it got, and anyone can read them there.
+
+## Log
+
+What a program is doing, for whoever looks after it. Each line goes to the standard error:
+
+```madi orders.madi
+Log.info('Order paid') { order = 5, price = 4.usd }
+Log.error('Cannot reach the shop') { problem = Error.new('Timed out') }
+Log.debug('This is not shown')
+```
+
+```console
+$ madi orders.madi 2>&1 | cut -c 26-
+INFO    Order paid order=5 price=$4.00
+ERROR   Cannot reach the shop problem="Timed out"
+```
+
+In front is the time in UTC, such as `2026-12-31T00:30:00.250Z`.
+
+- The levels are `debug`, `info`, `warning` and `error`. `Log.set_level!('debug')` shows all of them, and `Log.set_level!('error')` only errors.
+- `Log.set_json!(True)` writes each line as JSON, for programs that collect them.
+- A [`Secret`](#secret) stays hidden. A message is always one line, so text from a stranger can't pretend to be another one.
+- A [recorded program](record-and-replay.md) has no `Log`. Its recording has more than a log could.
 
 ## Web
 

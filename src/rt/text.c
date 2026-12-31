@@ -1,4 +1,5 @@
 #include "text.h"
+#include "case_tables.h"
 
 #define FIRST(self) ((const uint8_t *)(self)->first)
 #define END(self) (FIRST(self) + (self)->length)
@@ -407,6 +408,103 @@ void text_push(vec_t *self, uint32_t c) {
 
     for (int i = 0; i < size; i++)
         vec_str_push(self, bytes[i]);
+}
+
+// Upper and lower case. The tables have no letters of ASCII, which are most of all text
+static int32_t get_distance(const struct range *ranges, int count, uint32_t c) {
+    int low = 0, high = count;
+
+    while (low < high) {
+        int middle = (low + high) / 2;
+
+        if (c > ranges[middle].last)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+
+    if (low == count || c < ranges[low].first || (int32_t)(c - ranges[low].first) % ranges[low].step != 0)
+        return 0;
+
+    return ranges[low].by;
+}
+
+#define COUNT_OF(table) ((int)(sizeof(table) / sizeof((table)[0])))
+
+static bool has_case(uint32_t c) {
+    return ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || get_distance(to_upper, COUNT_OF(to_upper), c) != 0 ||
+           get_distance(to_lower, COUNT_OF(to_lower), c) != 0;
+}
+
+static void set_case(vec_t *self, bool is_upper) {
+    if (IS_SINGLE(self)) {
+        uint8_t first = is_upper ? 'a' : 'A';
+
+        for (int i = 0; i < self->length; i++) {
+            uint32_t c = vec_str_get(self, i);
+
+            if (first <= c && c <= first + 25u)
+                vec_str_set(self, i, is_upper ? c - 'a' + 'A' : c - 'A' + 'a');
+        }
+
+        return;
+    }
+
+    enum { SIGMA = 0x3a3, LAST_SIGMA = 0x3c2 };
+    const struct range *ranges = is_upper ? to_upper : to_lower;
+    int count = is_upper ? COUNT_OF(to_upper) : COUNT_OF(to_lower);
+    const struct longer *longer = is_upper ? to_longer_upper : to_longer_lower;
+    int longer_count = is_upper ? COUNT_OF(to_longer_upper) : COUNT_OF(to_longer_lower);
+    vec_t *result = vec_alloc(sizeof(uint8_t), self->length);
+    bool is_in_word = false;
+    uint32_t c, next;
+
+    for (const uint8_t *at = FIRST(self), *end = END(self); at < end;) {
+        at += text_read(at, end, &c);
+        uint32_t new = c + (uint32_t)get_distance(ranges, count, c);
+
+        if (c < 0x80) {
+            if (is_upper ? 'a' <= c && c <= 'z' : 'A' <= c && c <= 'Z')
+                new = is_upper ? c - 'a' + 'A' : c - 'A' + 'a';
+
+        } else if (new == c) {
+            const struct longer *found = NULL;
+
+            for (int i = 0; i < longer_count && found == NULL; i++) {
+                if (longer[i].from == c)
+                    found = &longer[i];
+            }
+
+            if (found != NULL) {
+                for (int i = 0; i < 2; i++)
+                    text_push(result, found->to[i]);
+
+                new = found->to[2];
+                is_in_word = true;
+
+                if (new == 0)
+                    continue;
+            }
+        }
+
+        // Greek has another one at the end of a word
+        if (!is_upper && c == SIGMA && is_in_word && (at == end || (text_read(at, end, &next) > 0 && !has_case(next))))
+            new = LAST_SIGMA;
+
+        is_in_word = !is_upper && has_case(c);
+        text_push(result, new);
+    }
+
+    vec_assign(self, result);
+    vec_free(result);
+}
+
+void text_set_lower(vec_t *self) {
+    set_case(self, false);
+}
+
+void text_set_upper(vec_t *self) {
+    set_case(self, true);
 }
 
 void text_reverse(vec_t *self) {

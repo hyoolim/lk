@@ -471,7 +471,8 @@ Web.extend {
     # Asks and waits for the reply. Only for programs that can reach
     # everything anyway
     .fetch := { url : String | .fetch(Web.Request { url = url }) }
-    .fetch += { request : Record |
+    .fetch += { address : Address | .fetch(address.toString) }
+    .fetch += { request : Web.Request |
         request = Web.with_text(request)
         Web.check(request)
         if(Web.hides?(request)) { raise('Web.fetch cannot hide secrets. Use Web.access, and its fetch') }

@@ -2,9 +2,11 @@
 #include "lib.h"
 #include "list.h"
 #include "num.h"
+#include "task.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -115,6 +117,12 @@ static void init_sock(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self);
 }
 
+// Goes on once someone connects, and others can go on in the meantime
+static void wait_sock(madi_obj_t *self, madi_scope_t *local) {
+    (void)local;
+    MADI_VM->wait_on = madi_task_new_watch(MADI_VM, sock_fd(self), POLLIN, INT32_MAX);
+}
+
 static void acce_sock(madi_obj_t *self, madi_scope_t *local) {
     struct sockaddr remote;
     socklen_t len = sizeof(struct sockaddr);
@@ -179,7 +187,8 @@ void madi_socket_ext_init(madi_vm_t *vm) {
 
     madi_global_set("Socket", vm->t_socket = sock);
     madi_obj_set_cfunc_madi(sock, "init!", init_sock, NULL);
-    madi_obj_set_cfunc_madi(sock, "accept", acce_sock, NULL);
+    madi_obj_set_cfunc_madi(sock, "_accept", acce_sock, NULL);
+    madi_obj_set_cfunc_madi(sock, "_wait", wait_sock, NULL);
     madi_obj_set_cfunc_madi(sock, "bind", bind_sock_ip_num, ip, num, NULL);
     madi_obj_set_cfunc_madi(sock, "connect", connect_sock_ip_num, ip, num, NULL);
     madi_obj_set_cfunc_madi(sock, "listen", listen_sock, NULL);

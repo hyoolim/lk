@@ -723,8 +723,8 @@ $ madi app/ tea cake
 A file whose name ends with `_test.madi` sees all names of the module that it's next to, also the private ones. The module doesn't see the names of the test, so nothing can come to depend on it. It's a program, and an error in it means that something is wrong:
 
 ```madi shop/prices_test.madi
-if(price('tea') != 3) { raise('Tea has no tax') }
-if(_prices.size != 2) { raise('There are only two things') }
+expect(price('tea'), 3)
+expect(_prices.size, 2)
 writeLine('Prices are fine')
 ```
 
@@ -740,6 +740,19 @@ $ madi test shop/
 ok      shop/prices_test.madi
 It passed
 ```
+
+`expect(value, wanted)` raises an error if the two aren't the same, and says what's different. In lists, maps, records and texts with several lines, that's only the parts that are:
+
+```madi
+Tea := type { name : String, price : Number }
+teas := [Tea { name = 'chai', price = 4 }, Tea { name = 'mint', price = 3 }]
+expect(teas.size, 2)
+expect(teas, [Tea { name = 'chai', price = 5 }, Tea { name = 'mint', price = 3 }])  # Error: Expected something else: it.at(0).price is 4 instead of 5
+expect([1, 2, 3], [1, 3])                       # Error: Expected something else: it.at(1) is 2, but shouldn't be there
+expect_error('no tea') { raise('no pie') }      # Error: Expected an error with 'no tea', but it was 'no pie'
+```
+
+`expect_error` needs only a part of the message, and returns the error.
 
 Each test is a program of its own, so one that fails doesn't stop the others. What it printed is only shown if it failed, and then `madi test` ends with exit status 1.
 

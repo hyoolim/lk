@@ -27,6 +27,9 @@ RECEIVERS = {
     "ch": ["0ca", "0c😀"],
     "charset": ["'a-z'.toCharacterSet", "CharacterSet.new"],
     "csv": ["CSV"],
+    "hash": ["Hash"],
+    "hex": ["Hex"],
+    "base64": ["Base64"],
     "code": ["Madi._read('{ x | x > 1 }').at(0).at(0)", "Madi.Code"],
     "cptr": ["CPointer.new"],
     "dir": ["Directory.new('/')", "Directory"],
@@ -44,6 +47,7 @@ RECEIVERS = {
     "num": ["5", "-1", "0", "2.5", "9223372036854775807"],
     "obj": ["Object.new", "[1]", "Object.new.do { ._type = Function }", "String"],
     "pipe": ["Pipe.new"],
+    "process": ["VirtualMachine._retrieve('start program')(['true'], '', [], 'abc', 1)", "VirtualMachine._retrieve('start program')(['true'], '', [], '', 0)"],
     "record": [
         "{ | type { a : Integer = 1 } }()",
         "{ | T := type { a : Integer = 1 }; T { } }()",

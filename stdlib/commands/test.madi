@@ -1,7 +1,5 @@
 # Runs all tests in the folders, and in the folders in there. Each one is a program of its own,
 # so one that fails or ends early doesn't stop the others
-quote := { text : String -> String | "'" ++ text.replace("'", "'\\''") ++ "'" }
-
 # Links can lead back to a folder that was there already
 seen := Map.new
 tests_in := { path : String -> List |
@@ -22,15 +20,12 @@ tests_in := { path : String -> List |
 
 # What it printed, and Nil or what went wrong. There's nobody to answer questions
 run := { test : String -> List |
-    libraries := DynamicLibrary.paths.reverse.map { p | '-l ' ++ quote(p) ++ ' ' } .join
+    libraries := DynamicLibrary.paths.reverse.map { p | ['-l', p] } .flatten
 
     # A name that starts with a - would be an option
     file := test.startsWith('-') ? { './' ++ test } ! test
-    pipe := Pipe.new(quote(DynamicLibrary.program) ++ ' ' ++ libraries ++ quote(file) ++ ' 2>&1 </dev/null')
-    pipe.open('r')
-    printed := pipe.readAll
-    problem := { | rescue { e | e.message }; pipe.close!; Nil }()
-    [printed, problem]
+    result := Command.run(Command { args = [DynamicLibrary.program] ++ libraries ++ [file], together? = True })
+    [result.output, result.ok? ? Nil ! "It failed with status {result.status}"]
 }
 
 Options := type { paths : list_of(String) = ['.'] }
@@ -51,7 +46,7 @@ tests.each { test |
     if(!problem.nil?) {
         failed += 1
         text := result.at(0).trimRight
-        if(text == '') { text = problem.replace('The command of the pipe', 'It') }
+        if(text == '') { text = problem }
         (text % "\n").each { line | writeLine('    ', line) }
     }
     STDOUT.flush!

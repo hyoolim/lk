@@ -1,0 +1,100 @@
+# What expect and expect_error say when something isn't as it should be.
+# init.madi has them, and loads this for the first one that fails
+Most := 10
+shorten := { text : String | text.size > 200 ? text.limit(200) ++ '...' ! text }
+code := { value | shorten(value.toCode) }
+
+# Adds a line for each part that's different. The place says how to get there
+# from the whole value
+compare := { found, wanted, place, lines |
+    if(found == wanted) { return(Nil) }
+    if(found.is?(String) && wanted.is?(String)) { return(compare_text(found, wanted, place, lines)) }
+    if(found.is?(List) && wanted.is?(List)) {
+        return(compare_lists(found, wanted, lines) { i | "{place}.at({i})" })
+    }
+    if(found.is?(Map) && wanted.is?(Map)) {
+        keys := wanted.keys ++ found.keys.reject { key | wanted.has?(key) }
+        keys.each { key |
+            here := "{place}.at({key.toCode})"
+            if(!wanted.has?(key)) {
+                lines.push!("{here} is {code(found.at(key))}, but shouldn't be there")
+            } else if(!found.has?(key)) {
+                lines.push!("{here} is missing. It should be {code(wanted.at(key))}")
+            } else {
+                compare(found.at(key), wanted.at(key), here, lines)
+            }
+        }
+        return(Nil)
+    }
+    if(found.is?(Set) && wanted.is?(Set)) {
+        found.toList.each { v | if(!wanted.has?(v)) { lines.push!("{place} has {code(v)}, but shouldn't") } }
+        wanted.toList.each { v | if(!found.has?(v)) { lines.push!("{place} has no {code(v)}") } }
+        return(Nil)
+    }
+    if(found.is?(Record) && wanted.is?(Record)) {
+
+        # Date, Money and others with a text of their own are easier to read whole
+        own_text? := !wanted._retrieve('toString').same_object?(Record._retrieve('toString'))
+        if(found.parent.same_object?(wanted.parent) && !own_text?) {
+            before := lines.size
+            found._fields.each { name |
+                compare(found._retrieve(name), wanted._retrieve(name), "{place}.{name}", lines)
+            }
+            if(lines.size > before) { return(Nil) }
+        }
+    }
+    text := "{place} is {code(found)} instead of {code(wanted)}"
+    if(code(found) == code(wanted)) { text = text ++ ', which only looks the same' }
+    lines.push!(text)
+    Nil
+}
+
+# What's the same at the start and at the end can't be what's different, so
+# one more in the middle is only one line
+compare_lists := { found, wanted, lines, place_of |
+    same := 0
+    least := found.size.min(wanted.size)
+    while(same < least && found.at(same) == wanted.at(same)) { same += 1 }
+    end := 0
+    while(end < least - same && found.at(found.size - 1 - end) == wanted.at(wanted.size - 1 - end)) { end += 1 }
+    found_end := found.size - end
+    wanted_end := wanted.size - end
+    i := same
+    while(i < found_end || i < wanted_end) {
+        if(i >= wanted_end) {
+            lines.push!("{place_of(i)} is {code(found.at(i))}, but shouldn't be there")
+        } else if(i >= found_end) {
+            lines.push!("{place_of(i)} is missing. It should be {code(wanted.at(i))}")
+        } else {
+            compare(found.at(i), wanted.at(i), place_of(i), lines)
+        }
+        i += 1
+    }
+    Nil
+}
+
+# A text with several lines is compared like a list of them, and a long line is
+# only shown around the first letter that's different
+compare_text := { found, wanted, place, lines |
+    if(found.has?(Newline) || wanted.has?(Newline)) {
+        return(compare_lists(found % Newline, wanted % Newline, lines) { i | "line {i + 1} of {place}" })
+    }
+    at := 0
+    while(at < found.size && found.at(at) == wanted.at(at)) { at += 1 }
+    part := { text |
+        from := text.size > 80 ? (at - 20).max(0) ! 0
+        (from > 0 ? '...' ! '') ++ text.at(from, 80).toCode ++ (from + 80 < text.size ? '...' ! '')
+    }
+    lines.push!("{place} is {part(found)} instead of {part(wanted)}")
+    Nil
+}
+
+# Raises an error with all of the differences
+fail := { found, wanted |
+    lines := []
+    compare(found, wanted, 'it', lines)
+    if(lines.size == 1) { raise('Expected something else: ' ++ lines.at(0)) }
+    shown := lines.limit(Most).map { line | "\n    " ++ line }
+    if(lines.size > Most) { shown.push!("\n    and {lines.size - Most} more") }
+    raise("Expected something else:{shown.join}")
+}

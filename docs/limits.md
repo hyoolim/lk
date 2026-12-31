@@ -11,7 +11,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 - **A multi-line comment can't be the first thing in a file**, since a first line with `#` is skipped.
 - **`count(3)` runs `count` before it fails, if that takes no arguments.** The 3 could be for an item of what it gives.
 - **`break` only works in `loop`.**
-- **Only sleeping and web requests let calls that were started with `~` take turns.** Reading a file, a line or what a command prints holds up all of them.
+- **Only sleeping, web requests, `Command` and `accept` of a `Socket` let calls that were started with `~` take turns.** Reading a file, a line, a `Pipe` or from a socket holds up all of them.
 - **`total = total + load(x)` can undo what another call did to `total` while `load` waited.** `+=` raises an error then.
 - **Waiting for two records that are being made at the same time can fail**, if the values of both have to wait. The error says to put the value in a variable first.
 - There are no default arguments, no `super`, no `finally`, and no way to write a map. Only arguments can take a list apart, so there's no `[a, b] := list`.
@@ -25,7 +25,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 ## Text
 
 - **Something that looks like one letter can be several characters.** A character is a code point of Unicode, so `'마디'.size` is 2, but the family in `'👨‍👩‍👧'` has a size of 5. The same text can also be written in two ways that aren't equal: 마 is one character, or two when ㅁ and ㅏ are kept apart, as in the names of some files from a Mac.
-- Upper and lower case only work for a to z, and so does `letter?`.
+- `letter?` only knows a to z. Upper and lower case work for all letters, but not as Turkish has them for i.
 - **Jumping around in a long text with other letters takes longer.** Going through it from either end is fast.
 - `++` doesn't turn numbers into text. Use `"{name}: {sum}"`, `format` or `join`.
 - A value in a text can't have a format like `{sum: 2}`. Use `{sum.toString(0, 2)}`.
@@ -33,15 +33,14 @@ Madi is in early development and changes often. This is what's missing or surpri
 ## Library
 
 - **Unfinished methods:** `Vector` can't be filled.
-- JSON is read and written all at once, always on one line, with the names of a map in alphabetical order.
+- JSON is read and written all at once, with the names of a map in alphabetical order.
 - CSV is read and written all at once too. 100,000 rows with five cells take about 6 seconds with a type, and less than one with `CSV.rows`.
 - Web requests can't send files, or keep a connection open. There's no web server. A reply can have up to 32 MB, and is there all at once.
 - A [`Decimal`](library.md#decimal) has at most 18 digits. What needs more is an error.
 - Records can't be the key of a map, or in a `Set`.
-- Times don't know time zones, and dates are only read and written like `2026-12-31`.
+- The names of months and days are only there in English. Time zones are those of the version of Madi, since a recording has to replay the same everywhere. A country that changes its clocks needs a new version.
 - A recorded program can't read files.
 - Ranges of characters don't work, since characters have no `succ`.
-- `VirtualMachine.system2` returns only the first line.
 - `make stdlib`, which builds the MySQL module, only has settings for macOS.
 - `madi check` takes about 2 seconds for a file with a thousand lines.
 

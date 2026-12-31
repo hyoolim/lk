@@ -41,6 +41,10 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 `stdlib/css_from_mdn.madi` has the rules of CSS as MDN writes them. Never change it by hand. `make copy-css` writes it again from the newest version, or from the one in `VERSION`, and `git diff` shows what's new. What Madi leaves out or does differently is at the top of `stdlib/css/tables.madi`, with the reasons. If a new rule makes one of those useless, loading `CSS` raises an error that says which. New properties get a word unless they're in `leave_out`.
 
+`stdlib/_time_zones.madi` has the time zones, and comes from the [tz database](https://www.iana.org/time-zones), which gets a new version a few times a year. Never change it by hand. `make copy-time-zones` writes it again from the newest one, and compares random moments in every zone with what Python says. Tests with a zone only have moments that are over or rules that have been the same for long.
+
+`src/rt/case_tables.h` has upper and lower case, and comes from `tests/standard/copy_letter_case.py`. Never change it by hand either.
+
 `make validators PRESET=release` makes random pages and compares what Madi says about them with [html-validate](https://html-validate.org) and [markuplint](https://markuplint.dev). It needs Node, and isn't one of the tests either. `SEED=2 COUNT=20000` tries others. When they disagree, look it up in the standard. If Madi is right, add it to `tests/standard/validators/known.mjs` with the reason.
 
 The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is what a line gives, and `# Error:` how its error starts. A block with a name, as in ` ```madi shop.madi `, is a whole program, and the commands in a ` ```console ` block after it have to print what's there. Code that can't run by itself goes in a plain block, without `madi`.
@@ -55,4 +59,4 @@ The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is wh
 
 To run a file: `./build/debug/madi -l stdlib <file.madi>` (`-l stdlib` loads the standard library)
 
-`make format` writes all `.madi` files in one style, see [Formatting](../docs/format.md). Run it after changing any. CI runs `make format CHECK=1`, which fails if a file isn't in that style. It leaves out `stdlib/css_from_mdn.madi`, which is never changed by hand.
+`make format` writes all `.madi` files in one style, see [Formatting](../docs/format.md). Run it after changing any. CI runs `make format CHECK=1`, which fails if a file isn't in that style. It leaves out `stdlib/css_from_mdn.madi` and `stdlib/_time_zones.madi`, which are never changed by hand.

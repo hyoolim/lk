@@ -36,6 +36,8 @@ void text_limit(vec_t *self, int limit);
 void text_offset(vec_t *self, int offset);
 void text_push(vec_t *self, uint32_t c);
 void text_reverse(vec_t *self);
+void text_set_lower(vec_t *self);
+void text_set_upper(vec_t *self);
 void text_set(vec_t *self, int at, uint32_t c);
 void text_set_range(vec_t *self, int start, int end, vec_t *other);
 void text_slice_bytes(vec_t *self, int from, int length); // From where a character starts to where one ends

@@ -1,0 +1,51 @@
+# Running other programs
+Tester := use('tester').Tester
+Tester.new('Command').do {
+    error := { block | rescue { e | e.message }; block(); 'no error' }
+    sh := { text | ['sh', '-c', text] }
+    result := Command.run(sh('echo out; echo bad >&2; exit 3'))
+    .test('run', [result.status, result.output, result.errors, result.ok?], [3, "out\n", "bad\n", False])
+    .test('errors in between', Command.read(Command { args = sh('echo 1; echo 2 >&2; echo 3'), together? = True }), "1\n2\n3\n")
+    .test('it worked', Command.run(['true']).ok?, True)
+    .test('no shell in between', Command.read(['printf', '%s|', 'a b', '$HOME', "it's", '*', '']), "a b|$HOME|it's|*||")
+    .test('read', Command.read(['echo', '마디']), "마디\n")
+    .test('read one that fails', error { Command.read(sh('echo "no tea" >&2; echo more >&2; exit 2')) }, 'sh failed with status 2: no tea')
+    .test('one that fails without a word', error { Command.read(['false']) }, 'false failed with status 1')
+    .test('a signal', Command.run(sh('kill -9 $$')).status, 137)
+    .test('not there', error { Command.run(['no-such-program']) }, 'Cannot run no-such-program: No such file or directory')
+    .test('without a name', error { Command.run([]) } == 'no error', False)
+    .test('text instead of a list', error { Command.run('ls -l') } == 'no error', False)
+
+    # What goes in
+    .test('input', Command.read(Command { args = ['cat'], input = 'hello' }), 'hello')
+    .test('without input', Command.read(['cat']), '')
+    big := 'tea and cake ' ** 100000
+    .test('more than a pipe holds', Command.read(Command { args = ['cat'], input = big }) == big, True)
+    .test('input that nobody reads', Command.run(Command { args = ['true'], input = big }).ok?, True)
+    much := Command.run(sh('yes out | head -c 300000; yes bad | head -c 300000 >&2'))
+    .test('many errors and much output', [much.output.size, much.errors.size], [300000, 300000])
+    .test('any bytes', Command.read(['printf', '\\000\\377']).bytes, [0, 255])
+    .test('a letter in two parts', Command.read(sh("printf '\\303'; sleep 0.05; printf '\\251'")), 'é')
+    .test('folder', Command.read(Command { args = ['pwd'], folder = '/' }), "/\n")
+    .test('a folder that is not there', error { Command.run(Command { args = ['pwd'], folder = '/no-such-place' }) }, 'Cannot run something in /no-such-place: No such file or directory')
+    show := Command { args = sh('echo "$TEA $HOME"'), environment = Map.new([['TEA', 'chai'], ['HOME', 'x']]) }
+    .test('environment', Command.read(show), "chai x\n")
+    .test('only for that one', [Environment.at('TEA'), Environment.at('HOME') == 'x'], [Nil, False])
+    .test('a wrong name', error { Command.run(Command { args = ['true'], environment = Map.new([['a=b', 'c']]) }) }, "'a=b' cannot be the name of a variable")
+    .test('text that ends early', error { Command.run(['echo', String.from_bytes([97, 0, 98])]) }, 'What a program gets cannot have a character with the number 0')
+
+    # Time
+    start := now
+    .test('too long', error { Command.run(['sleep', '20'], 100.ms) }, 'sleep took longer than 100ms')
+    .test('its kind of error', { | rescue { e : TooLate | 'late' }; Command.run(['sleep', '20'], 50.ms) }(), 'late')
+    .test('something that it started has the pipe', error { Command.read(sh('sleep 3 & echo started'), 100.ms) }, 'sh took longer than 100ms')
+    .test('within', error { within(50.ms, Command~run(['sleep', '20'])) }, 'Took longer than 50ms')
+    .test('that was quick', now - start < 10, True)
+    start = now
+    a := Command~read(sh('sleep 0.6; echo a'))
+    b := Command~read(sh('sleep 0.6; echo b'))
+    .test('two at once', [a ++ b, now - start < 1.1], ["a\nb\n", True])
+    .test('in time', Command.read(['echo', 'x'], 10.s), "x\n")
+    .test('show', [Command.show(sh('exit 4')), Command.show(['true'])], [4, 0])
+    .finish
+}

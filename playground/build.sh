@@ -24,10 +24,16 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/versi
     --embed-file "$root/stdlib/init.madi@/stdlib/init.madi" \
     --embed-file "$root/stdlib/_modules.madi@/stdlib/_modules.madi" \
     --embed-file "$root/stdlib/_csv.madi@/stdlib/_csv.madi" \
+    --embed-file "$root/stdlib/_address.madi@/stdlib/_address.madi" \
+    --embed-file "$root/stdlib/_expect.madi@/stdlib/_expect.madi" \
+    --embed-file "$root/stdlib/_time.madi@/stdlib/_time.madi" \
+    --embed-file "$root/stdlib/_time_zones.madi@/stdlib/_time_zones.madi" \
     --embed-file "$root/stdlib/_money.madi@/stdlib/_money.madi" \
     --embed-file "$root/stdlib/replay@/stdlib/replay" \
     --embed-file "$root/stdlib/pattern.madi@/stdlib/pattern.madi" \
     --embed-file "$root/stdlib/arguments.madi@/stdlib/arguments.madi" \
+    --embed-file "$root/stdlib/command.madi@/stdlib/command.madi" \
+    --embed-file "$root/stdlib/path.madi@/stdlib/path.madi" \
     --embed-file "$root/stdlib/language.madi@/stdlib/language.madi" \
     --embed-file "$root/stdlib/html@/stdlib/html" \
     --embed-file "$root/stdlib/html_rules.madi@/stdlib/html_rules.madi" \

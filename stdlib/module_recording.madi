@@ -14,10 +14,10 @@ ModuleRecording.extend {
 
     # Libraries that only work something out. They're the same for everyone, and
     # a stand-in for HTML could not look into a page. within only looks at a
-    # call that it's given
+    # call that it's given, and nothing comes back from Log
     Same := Set.new([
-        'CSS'; 'Check'; 'CodeChange'; 'DocsBuilder'; 'Format'; 'HTML'; 'HTMLRules'; 'Language'
-        'Madi'; 'Mirror'; 'OneOf'; 'Past'; 'Replay'; 'Try'; 'WhatRan'; 'within'
+        'CSS'; 'Check'; 'CodeChange'; 'DocsBuilder'; 'Format'; 'HTML'; 'HTMLRules'; 'Language'; 'Log'
+        'Madi'; 'Mirror'; 'OneOf'; 'Past'; 'Path'; 'Replay'; 'Try'; 'WhatRan'; 'within'
     ])
 
     # They only print, so there's no answer to miss

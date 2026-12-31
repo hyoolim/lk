@@ -1,0 +1,134 @@
+# Runs other programs. There's no shell in between, so names with spaces, quotes or a $ are safe:
+#
+#   Command.read(['git', 'log', '-1'])          # What it prints, or an error if it fails
+#   Command.run(['git', 'diff', '--quiet'])     # How it ended, what it printed and its errors
+#   Command.show(['make', 'test'])              # Prints right here, and gives the exit status
+#
+# Starting it and its pipes are in src/command.c.
+Global.Command := type {
+    args : list_of(String).where('at least the name of a program') { a | a.size > 0 }
+    input : String = ''
+    folder : String = ''
+    environment : map_of(String) = Map.new
+    limit : Duration?
+    together? : Boolean = False
+}
+Command.extend {
+    Result := type { status : Integer, output : String, errors : String }
+    .Result := Result
+    Result.extend {
+
+        # Whether it ended with exit status 0.
+        .ok? := { -> Boolean | .status == 0 }
+    }
+    start_program := VirtualMachine._retrieve('start program')
+    now := VirtualMachine._retrieve('seconds since epoch')
+    first_line := { text | text.trim.lines.first ||| '' }
+    start := { command, mode |
+        settings := command.environment.pairs.map { [name, value] |
+            if(name == '' || name.has?('=')) { raise("'{name}' cannot be the name of a variable") }
+            name ++ '=' ++ value
+        }
+        if((command.args ++ settings ++ [command.folder]).any? { t | t.bytes.has?(0) }) {
+            raise('What a program gets cannot have a character with the number 0')
+        }
+        start_program(command.args, command.folder, settings, command.input, mode)
+    }
+
+    # Goes on once it has ended, and calls the block with how long there's
+    # still time before each wait
+    finish := { command, block |
+        limit := command.limit
+        until := limit.nil? ? Nil ! { now() + limit.seconds }
+        left := { |
+            rest := until.nil? ? 86400 ! { until - now() }
+            if(rest <= 0) { raise(Core.TooLate.new("{Path.name(command.args.first)} took longer than {limit}")) }
+            rest
+        }
+        block(@left)
+    }
+
+    # A program can close what it prints to and go on, so this has to look
+    wait_for_end := { process, left |
+        pause := 0.0005
+        while(process.status.nil?) {
+            VirtualMachine.sleep(pause.min(left()))
+            pause = (pause * 2).min(0.05)
+        }
+        process.status
+    }
+    or_kill := { process, block |
+        rescue { e | process.kill; raise(e) }
+        block()
+    }
+
+    # Runs it and gives a Command.Result. It's only an error if it can't
+    # start, or if it takes longer than its limit.
+    .run := { command : Command -> Command.Result |
+        process := start(command, command.together? ? 2 ! 1)
+        or_kill(process) {
+            finish(command) { left |
+                read := { stream |
+                    parts := []
+                    part := ''
+                    while(!part.nil?) {
+                        if(process.wait(stream, left())) { part = process.read(stream) }
+                        if(!part.nil?) { parts.push!(part) }
+                    }
+                    parts.join
+                }
+                write := { |
+                    more? := True
+                    while(more?) {
+                        if(process.wait(0, left())) { more? = process.write }
+                    }
+                }
+                ~write()
+                output := ~read(1)
+                errors := ~read(2)
+
+                # Waiting in the value of a field would hold up everyone else
+                texts := [output, errors]
+                ended := wait_for_end(process, @left)
+                Result { status = ended, output = texts.at(0), errors = texts.at(1) }
+            }
+        }
+    }
+    .run += { args : list_of(String) -> Command.Result | Command.run(Command { args = args }) }
+    .run += {
+        args : list_of(String)
+        most : Duration
+        -> Command.Result
+        ---
+        Command.run(Command { args = args, limit = most })
+    }
+
+    # What it prints, or an error with what it said if it fails.
+    .read := { command : Command -> String |
+        result := Command.run(command)
+        if(!result.ok?) {
+            why := first_line(result.errors)
+            raise("{Path.name(command.args.first)} failed with status {result.status}" ++ (why == '' ? '' ! { ': ' ++ why }))
+        }
+        result.output
+    }
+    .read += { args : list_of(String) -> String | Command.read(Command { args = args }) }
+    .read += {
+        args : list_of(String)
+        most : Duration
+        -> String
+        ---
+        Command.read(Command { args = args, limit = most })
+    }
+
+    # Lets it read and print where this program does, and gives its exit
+    # status.
+    .show := { command : Command -> Integer |
+        if(command.input != '') { raise('Command.show lets the program read what is typed, so it has no input') }
+        process := start(command, 0)
+        or_kill(process) {
+            finish(command) { left | wait_for_end(process, @left) }
+        }
+    }
+    .show += { args : list_of(String) -> Integer | Command.show(Command { args = args }) }
+}

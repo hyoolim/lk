@@ -280,6 +280,11 @@ Follow := { name, runs, times |
     low := amounts.reduce(0) { least, n | least.min(n) }
     range := top - low == 0 ? 1 ! { top - low }
     percent := { n | (n * 1000 / range).round / 10 }
+    nowhere? := kept.all? { r | r.at(1).size == 0 }
+    if(nowhere?) {
+        draw.leaf(0, 'span', 'none', name ++ ' is only there while its part of the code runs, so it has no value after a step. What it was in this step is behind the code.')
+        kept = []
+    }
     kept.each { r |
         moments := r.at(1)
         old? := kept.size > 1 && r.same_object?(kept.at(0))

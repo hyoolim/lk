@@ -40,7 +40,8 @@
 #                                          there, whichever pages were asked for
 #   pending  rule                           what eventually still waits for
 #   note     text                           what's different between the two
-#   value    line  column  text             what goes behind a line of the code
+#   value    line  column  total = 5  ...   what goes behind a line of the code, one
+#                                          for each variable
 #   variables  seat charges                 those that a step changed, with values
 #                                          and follow
 #   times    still  0 1.7                   when the timeline shows each step,
@@ -855,7 +856,7 @@ play := { kept, args |
 
     # A step that both have in common is there with the code on the screen
     if(!wanted.nil? && !wanted.values.nil? && wanted.values.between?(0, count())) {
-        now.values_in(wanted.values, code).each { v | writeLine("value\t{v.at(0)}\t{v.at(1)}\t{v.at(2)}") }
+        now.values_in(wanted.values, code).each { v | writeLine("value\t{v.at(0)}\t{v.at(1)}\t{v.at(3).join("\t")}") }
     }
 
     # Those that a step changed can be followed. In a picture that moves, most

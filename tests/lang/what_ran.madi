@@ -100,7 +100,7 @@ while(low <= high) \{
         'high = · | 3 | 2 | ·, mid = · | 4 | 3 | ·'
     ])
     .test('laps of a loop in a loop', loop.toString.lines.at(-2).after('# '), 'l = [1] | [] | [20, 3], n = 1   | 20   | 3, half = 0.5 | 10.0 | 1.5')
-    .test('notes for an editor', run.inside(3).parts.last.notes.at(1), [7, 38, "cents = 4 | 3, cart = [4, 3]"])
+    .test('notes for an editor', run.inside(3).parts.last.notes.at(1), [7, 38, "cents = 4 | 3, cart = [4, 3]", ["cents = 4 | 3", "cart = [4, 3]"]])
 
     # One variable over all steps, with the timers that changed it
     .test('follow', run.follow('charges').map { m | "{m.step} {m.value} {m.amount} {m.changed?}" }, ['0 [] 0 False'; '1 [] 0 False'; '2 [] 0 False'; '3 [7] 1 True'; '4 [7, 7] 2 True'])

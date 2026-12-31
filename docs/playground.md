@@ -117,9 +117,9 @@ The page asks for `values 3` once the pictures are there. `play.madi` then does 
 
 ### One variable over all steps
 
-Press the name of a variable behind the code, or in the list below the timeline, and it's there as a bar for each step, right below the marks of the timeline. A number is as high as it is, and a list as high as it has items. Text, `True` and the like have a flat bar, with the value below it wherever it changed. A step that broke a rule is red, and pressing a bar goes to its step. With changed code there's one row for each version.
+Press a value behind the code, such as `charges = [40]`, and that variable is there as a bar for each step, right below the marks of the timeline. The page scrolls there if it's off the screen. Pressing a name in the code itself, or in the list below the timeline, does the same, and pressing it in the list again hides it. A variable inside of a function has no value after a step, and the page says so. A number is as high as it is, and a list as high as it has items. Text, `True` and the like have a flat bar, with the value below it wherever it changed. A step that broke a rule is red, and pressing a bar goes to its step. With changed code there's one row for each version.
 
-The list has the variables that a step changed. The page asks for `follow charges`, and `Follow` in `around.madi` draws it with [`follow`](record-and-replay.md#a-past-as-a-value). The opening shows `charges` once you're at the click that went wrong. Pictures that move don't have it, since only what's there after a step is known.
+The list has the variables that a step changed. The page asks for `follow charges`, and `Follow` in `around.madi` draws it with [`follow`](record-and-replay.md#a-past-as-a-value). The opening shows `charges` from the start. On a low screen, the timeline and the bars are above the page there, so nobody has to scroll to see them. Pictures that move don't have it, since only what's there after a step is known.
 
 ### Colors in the editor
 

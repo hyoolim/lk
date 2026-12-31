@@ -646,10 +646,10 @@ values() {
 cp "$playground/examples/twice.gibo" old.gibo
 rm -f what
 values 3
-grep -q "^value	6	39	charges = \[40\] → \[40, 40\], seat = 'B12'$" out && grep -q '^done	' out || { echo 'FAILED: no values of the second Pay'; cat out; exit 1; }
+grep -q "^value	6	39	charges = \[40\] → \[40, 40\]	seat = 'B12'$" out && grep -q '^done	' out || { echo 'FAILED: no values of the second Pay'; cat out; exit 1; }
 sed "s/if (seat != '')/if (seat != '' \&\& charges.size == 0)/" code.madi >edited && mv edited code.madi
 values 3 edited
-grep -q "^value	6	[0-9]*	seat = 'B12', charges = \[40\]$" out || { echo 'FAILED: no values of the changed code'; cat out; exit 1; }
+grep -q "^value	6	[0-9]*	seat = 'B12'	charges = \[40\]$" out || { echo 'FAILED: no values of the changed code'; cat out; exit 1; }
 
 # Before the new code counts, the lines that ran aren't on the screen
 printf 'from 3\nwithout \n' >what
@@ -671,6 +671,9 @@ charges
 now
 []
 [40]'
+printf 'follow p\n' >want
+"$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what edited want >inside 2>&1
+grep -q '^text	p is only there while its part of the code runs' inside || { echo 'FAILED: a variable inside of a function shows nothing'; exit 1; }
 [ "$(grep -c '	part broke	' out)" = 1 ] || { echo 'FAILED: the step that broke a rule is not marked'; exit 1; }
 rm -f what want
 

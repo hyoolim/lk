@@ -72,6 +72,8 @@ const first = async looks => {
     m.FS.writeFile('/old.gibo', fs.readFileSync(`${root}/playground/examples/${name}.gibo`));
     m.FS.writeFile('/change', '');
     m.FS.writeFile('/what', '');
+    // The opening shows one variable below the timeline too. Without this file it's everything but that
+    if (name === 'twice') m.FS.writeFile('/want', 'pages 0 1 2 3 4\nfollow charges');
     m._play_run(0);
     if (!printed.includes('done\tsame')) throw Error(printed.join('\n'));
     made[name] = { code: m.FS.readFile('/code.madi', { encoding: 'utf8' }) };

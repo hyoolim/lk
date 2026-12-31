@@ -129,12 +129,16 @@ WhatRan.extend {
         widths := notes.keys.map { n | lines.at(n - 1).size } .keep { w | w <= Widest }
         width := widths.max ||| 0
         digits := lines.size.toString.size
+        file := Nil
         texts := chunks.map { c |
-            c.at(0).to(c.at(1)).map { n |
+            its_file := Replay.place_of(part.code, c.at(0)).at(0)
+            title := its_file == file ? '' ! { its_file ++ Newline }
+            file = its_file
+            title ++ c.at(0).to(c.at(1)).map { n |
                 note := join_note(notes.at(n, []))
                 code := lines.at(n - 1)
                 text := note == '' ? code ! { code.justifyLeft(width) ++ '  # ' ++ note }
-                (n.toString.justifyRight(digits) ++ '  ' ++ text).trimRight
+                (Replay.place_of(part.code, n).at(1).toString.justifyRight(digits) ++ '  ' ++ text).trimRight
             } .join(Newline)
         }
 
@@ -457,10 +461,10 @@ WhatRan.extend {
         problem := Replay.attempt { past = Replay.open(path) }
         if(!problem.nil?) { Replay.stop(path ++ ': ' ++ problem) }
         number := args.size == 0 ? Nil ! { args.at(0).toInteger }
-        name := number.nil? && args.size > 0 && !args.at(0).has?('.') && !File.new(args.at(0)).exists? ? { args.at(0) } ! Nil
+        name := number.nil? && args.size > 0 && !args.at(0).endsWith('.madi') && !args.at(0).has?('/') && !File.new(args.at(0)).exists? ? { args.at(0) } ! Nil
         if(!number.nil? || !name.nil?) { args.shift! }
         if(args.size > 1) { Replay.stop('Usage: madi show recording.gibo [step or variable] [program.madi]') }
-        if(args.size == 1) { past = past.with_code(Replay.read_file(args.at(0))) }
+        if(args.size == 1) { past = past.with_code(Replay.read_program(args.at(0))) }
         number.nil? ? { show_steps(past, name) } ! {
             seen := Nil
             problem = Replay.attempt { seen = past.inside(number) }

@@ -114,6 +114,18 @@ web_words_for := { session |
     make()
 }
 
+# For the main file. Each file of a module gets one of its own
+use_word := { session |
+    make := { |
+        use := { path : String |
+            get := session.modules.use_from('', '')
+            get.use(path)
+        }
+        SCOPE
+    }
+    make()
+}
+
 # Tells where the program keeps its variables before it runs
 start_word := { session |
     make := { |

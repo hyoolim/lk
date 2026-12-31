@@ -98,12 +98,16 @@ Try.extend {
             }
             tell := { what | news.push!([name ++ ' ' ++ what, c.made.size]) }
             tell(shape.join.limit(60))
-            m := Mirror.of(session.program)
-            m.data_names.each { n |
-                box := [m.get(n)]
-                kind := Try.kind_of_value(box)
-                if(!kind.nil?) { tell(n ++ ' ' ++ kind) }
+            look := { key, scope |
+                m := Mirror.of(scope)
+                m.data_names.each { n |
+                    box := [m.get(n)]
+                    kind := Try.kind_of_value(box)
+                    if(!kind.nil?) { tell(key ++ n ++ ' ' ++ kind) }
+                }
             }
+            look('', session.program)
+            session.modules.each { key, module | look(key ++ '.', module) }
         }
 
         # Returns whether the step is there afterwards
@@ -163,9 +167,13 @@ Try.extend {
             }
         }
         known := Try.known({ |
-            m := Mirror.of(session.program)
             inside := Try.collection()
-            m.data_names.sort.each { n | box := [m.get(n)]; inside.add(@box.at(0), 0) }
+            look := { scope |
+                m := Mirror.of(scope)
+                m.data_names.sort.each { n | box := [m.get(n)]; inside.add(@box.at(0), 0) }
+            }
+            look(session.program)
+            session.modules.each { key, module | look(module) }
             texts.and_new(inside)
         }) { | raise('A Secret can only be in a reply') }
 

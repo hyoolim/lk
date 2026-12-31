@@ -92,15 +92,22 @@ Past.extend {
         see := { step, part, session, printed |
             values := Map.new
             if(!(session.nil? || (with_values.not?))) {
-                m := Mirror.of(session.program)
-                m.names.each { n |
-                    if(!(m.get(n).is?(Function) || (Past.type?(m.get(n))))) {
-                        before := last.at(n)
-                        same? := before.nil? ? False ! { before.text == Past.show(m.get(n)) }
-                        if(!same?) { before = Past.seen(m.get(n)) }
-                        values.set!(n, before)
+                look := { scope, title |
+                    m := Mirror.of(scope)
+                    m.names.each { n |
+                        if(!(m.get(n).is?(Function) || (Past.type?(m.get(n))) || Replay.module?(m.get(n)))) {
+                            name := title ++ n
+                            before := last.at(name)
+                            same? := before.nil? ? False ! { before.text == Past.show(m.get(n)) }
+                            if(!same?) { before = Past.seen(m.get(n)) }
+                            values.set!(name, before)
+                        }
                     }
                 }
+                look(session.program, '')
+
+                # As in sales.orders.total for one that's in sales/orders
+                session.modules.each { key, module | look(module, key.replace('/', '.') ++ '.') }
             }
             last = values
             frames.push!(Past.frame(plan, step, part, values, printed))

@@ -261,11 +261,26 @@ static void needs_link_str(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(names != NULL ? names : madi_list_new(vm));
 }
 
+// The same for the text of a file, and Nil if it asks for nothing
+static void needs_in_link_str(madi_obj_t *self, madi_scope_t *local) {
+    madi_vm_t *vm = MADI_VM;
+    madi_parser_t *parser = madi_parser_new(vm);
+
+    madi_scope_stack_push(local, MADI_OBJ(parser));
+    vm->current_instr = madi_parser_parse(parser, MADI_STR(MADI_ARG(0)));
+
+    madi_instr_t *first = madi_parser_get_more(parser);
+    madi_list_t *names = first != NULL ? madi_code_read_needs(first) : NULL;
+
+    MADI_RETURN(names != NULL ? MADI_OBJ(names) : MADI_NIL);
+}
+
 void madi_code_lib_init(madi_vm_t *vm) {
     madi_obj_t *code = vm->t_code;
 
     madi_obj_set_cfunc_madi(vm->t_madi, "_read", read_link_str, vm->t_str, NULL);
     madi_obj_set_cfunc_madi(vm->t_madi, "_needs", needs_link_str, vm->t_str, NULL);
+    madi_obj_set_cfunc_madi(vm->t_madi, "_needs_in", needs_in_link_str, vm->t_str, NULL);
     madi_obj_set_cfunc_madi(vm->t_madi, "_parts", read_parts_str, vm->t_str, NULL);
     madi_obj_set_by_cstr(vm->t_madi, "Code", code);
     madi_obj_set_cfunc_madi(code, "_try", try_code_scope_list_num, vm->t_scope, vm->t_list, vm->t_int, NULL);

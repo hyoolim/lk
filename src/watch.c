@@ -76,7 +76,7 @@ static madi_obj_t *read_variable(madi_scope_t *scope, madi_obj_t *name, bool is_
     if (madi_task_of(v) != NULL)
         return MADI_OBJ(madi_str_new_from_cstr(vm, "not there yet"));
 
-    if (MADI_OBJ_IS_FUNC(v) || MADI_OBJ_IS_DECLARED(v) || MADI_OBJ_IS_LIMIT(v) ||
+    if (MADI_OBJ_IS_FUNC(v) || MADI_OBJ_IS_DECLARED(v) || MADI_OBJ_IS_LIMIT(v) || madi_scope_is_module(v) ||
         (v->o.slots != NULL && !MADI_OBJ_IS_INSTANCE(v) && madi_obj_get_slot(v, MADI_OBJ(vm->str_class)) != NULL))
         return NULL;
 

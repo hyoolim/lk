@@ -42,7 +42,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 - A recorded program can't read files.
 - Ranges of characters don't work, since characters have no `succ`.
 - `make stdlib`, which builds the MySQL module, only has settings for macOS.
-- `madi check` takes about 2 seconds for a file with a thousand lines.
+- `madi check` takes about 2 seconds for a file with a thousand lines, and less for a thousand lines in smaller files.
 
 ## What madi show leaves out
 

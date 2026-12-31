@@ -30,8 +30,8 @@ Try.extend {
             }
         }
         recorded? := path.endsWith('.gibo')
-        name := recorded? ? { examples.at(0).program } ! { File.new(path).name }
-        code := recorded? ? { examples.at(0).code } ! { Replay.whole_lines(Replay.read_file(path)) }
+        name := recorded? ? { examples.at(0).program } ! { Replay.program_name(path) }
+        code := recorded? ? { examples.at(0).code } ! { Replay.read_program(path) }
         result := Nil
         error := Replay.attempt { result = Try.program(name, code, seed, count, budget, examples, refuse?, recorded? ? { examples.at(0).loose } ! Nil) }
         if(!error.nil?) { Replay.stop(name ++ ': ' ++ error) }

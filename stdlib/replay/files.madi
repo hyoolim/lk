@@ -1,0 +1,282 @@
+# A recorded program with more than one file. The recording has all of them as
+# one text: main.madi, and then each file of a module below a line with its
+# path. So everything else can go on as if there was only one, and a line has
+# the same number wherever it's from. place_of turns that into a file and a
+# line again.
+needs(Core, File, Global, Madi, Mirror, Scope, VirtualMachine)
+File_line := '#: file '
+folder_part := { path |
+    parts := path % '/'
+    parts.limit(parts.size - 1).join('/')
+}
+last_part := { path | (path % '/').last }
+
+# shop and ../tax from sales/orders.madi are sales/shop and tax
+join_path := { folder, path |
+    parts := []
+    ((folder ++ '/' ++ path) % '/').each { part |
+        if(part == '..' && parts.size > 0 && parts.last != '..') {
+            parts.pop!
+        } else if(part != '.' && part != '') {
+            parts.push!(part)
+        }
+    }
+    parts.join('/')
+}
+
+# One file, without the line that says what it needs since that isn't code. The
+# line is where it starts in the whole program
+Part := Object.with {
+    .init! := { .path, .text, .line |
+        .whole_text := .text
+        .parsed := Nil
+        .names := Nil
+        .asks := Nil
+    }
+    .needs_words! := { |
+        if(.asks.nil?) {
+            found := Madi._needs_in(.text)
+            .asks = found ||| []
+            if(!found.nil?) { .text = without_needs(.text) }
+        }
+        .asks
+    }
+
+    # Only once for all sessions with the same code
+    .code! := { |
+        if(.parsed.nil?) { .needs_words!; .parsed = Madi.parse(.text, .line) }
+        .parsed
+    }
+
+    # What it defines for the others in its folder
+    .defined! := { |
+        if(.names.nil?) {
+            .needs_words!
+            .names = Set.new(Madi._read(.text).at(0).keep { c |
+                c.kind == 'bare' && (c.name == ':=' || c.name == ':') && c.args.at(0).kind == 'text'
+            } .map { c | c.args.at(0).value })
+        }
+        .names
+    }
+}
+without_needs := { text |
+    lines := text % Newline
+    i := 0
+    while(!lines.at(i).trim.startsWith('needs(')) { i += 1 }
+    while(!lines.at(i).has?(')')) { lines.set!(i, ''); i += 1 }
+    lines.set!(i, lines.at(i).offset(lines.at(i).find(')') + 1))
+    lines.join(Newline)
+}
+split_code := { code |
+    parts := code % (Newline ++ File_line)
+    main := parts.size == 1 ? code ! { parts.at(0) ++ Newline }
+    line := (main % Newline).size
+    files := parts.rest.map { p |
+        path := p.before(Newline)
+        text := p.offset(path.size + 1)
+        if(!text.endsWith(Newline)) { text = text ++ Newline }
+        part := Part.new(path, text, line + 1)
+        line += (text % Newline).size
+        part
+    }
+    whole := code.clone
+    SCOPE
+}
+last_split := [Nil]
+
+# The files that were read last, and when each was written before that
+read_files := Map.new
+modified := { path | File.new(path).exists? ? { File.new(path)._modified } ! Nil }
+note := { path | read_files.set!(path, modified(path)) }
+
+# The files that have such a name behind use, and those that they use
+collect_files := { path, code |
+    found := Map.new
+    root := folder_part(path)
+    at_root := { p | root == '' ? p ! { root ++ '/' ++ p } }
+    look := { folder, text |
+        ["use('", 'use("'].each { sign |
+            (text % sign).rest.each { rest |
+                name := rest.before(sign.at(-1).toString)
+                if(!name.nil? && name.size < 200 && !name.has?(Newline)) {
+                    key := join_path(folder, name)
+                    module := Replay.attempt_to_find(at_root(key))
+                    if(!module.nil?) {
+                        if(!module.at(1).has?(module.at(0) ++ '.madi')) { note(module.at(0)) }
+                        module.at(1).each { f |
+                            its_path := join_path(folder_part(key), last_part(module.at(0)))
+                            its_path = f == module.at(0) ++ '.madi' ? { its_path ++ '.madi' } ! { its_path ++ '/' ++ last_part(f) }
+                            if(!found.has?(its_path)) {
+                                note(f)
+                                its_text := Replay.whole_lines(Replay.read_file(f))
+                                if((Newline ++ its_text).has?(Newline ++ File_line)) { raise(its_path ++ " has a line that starts with '" ++ File_line ++ "', which only recordings have") }
+                                found.set!(its_path, its_text)
+                                look(folder_part(its_path), its_text)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    look('', code)
+    found
+}
+Replay.extend {
+    .attempt_to_find := { path |
+        rescue { e | Nil }
+        module := Madi._find_module(path.startsWith('/') || path == '' ? path ! { './' ++ path })
+        module.is?(String) ? Nil ! module
+    }
+
+    # The file that a program starts with, which is main.madi for a folder
+    .main_file := { path |
+        while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }
+        folder := File.new(path)
+        if(!(folder.exists? && folder.directory?)) { return(path) }
+        others := Madi._files_in(path)
+        if(others.size > 0 && File.new(path ++ '/main.madi').exists?) {
+            .stop(last_part(others.at(0)) ++ ' is next to main.madi, and a program with on cannot share names between files there. Put it in a folder of its own, and get that with use')
+        }
+        path ++ '/main.madi'
+    }
+
+    # The same as read_program, or Nil if no file has changed since then. New
+    # files change the time of their folder
+    .read_changed := { path |
+        same? := read_files.keys.all? { f | modified(f) == read_files.at(f) }
+        same? ? Nil ! { .read_program(path) }
+    }
+
+    # The code of a program with all of its modules
+    .read_program := { path |
+        path = .main_file(path)
+        read_files.clear!
+        note(path)
+        code := .whole_lines(.read_file(path))
+        files := Nil
+        error := .attempt { files = collect_files(path, code) }
+        if(!error.nil?) { .stop(error) }
+        code ++ files.keys.sort.map { f | File_line ++ f ++ Newline ++ files.at(f) } .join
+    }
+    .program_name := { path |
+        while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }
+        File.new(path).name
+    }
+
+    .module? := { value | value.is?(Scope) && VirtualMachine._retrieve('module?')(value) }
+
+    # What the code is made of. It's the same one again for the next session
+    .split_code := { code |
+        if(last_split.at(0).nil? ? True ! { last_split.at(0).whole != code }) { last_split.set!(0, split_code(code)) }
+        last_split.at(0)
+    }
+
+    # Where a line of the whole code is, as [path, line]. The path is Nil for
+    # the main file
+    .place_of := { code, line |
+        part := .split_code(code).files.keep { f | f.line <= line } .last
+        part.nil? ? [Nil, line] ! { [part.path, line - part.line + 1] }
+    }
+    .show_place := { code, line |
+        place := .place_of(code, line)
+        'line ' ++ place.at(1).toString ++ (place.at(0).nil? ? '' ! { ' of ' ++ place.at(0) })
+    }
+}
+
+# Runs the modules of a program for a session, and has what use gives
+modules_for := { session, split |
+    modules := Map.new
+    loading := []
+    given := Mirror.of(session.all)
+    find := { key |
+        file := split.files.keep { f | f.path == key ++ '.madi' }
+        file.size > 0 ? file ! { split.files.keep { f | folder_part(f.path) == key && key != '' } }
+    }
+    use_from := { folder, from |
+        use := { path : String |
+            caller := Mirror.of(SCOPE).caller
+            key := join_path(folder, path)
+            if(modules.has?(key)) { return(modules.at(key)) }
+            files := find(key)
+            if(files.size == 0) { caller.raise("There is no module {path} here, which would be a file {key}.madi or a folder {key}") }
+            owner := Madi._private_to(key, folder)
+            if(!owner.nil?) { caller.raise(last_part(key) ++ ' is private to ' ++ last_part(owner)) }
+            if(loading.has?(key)) {
+                caller.raise('Modules cannot use each other in a circle, as in ' ++ (loading.offset(loading.position(key)) ++ [key]).map { k | last_part(k) } .join(' > '))
+            }
+            loading.push!(key)
+            load(key, files)
+            loading.pop!
+            modules.at(key)
+        }
+        use += { path : String, instead : Function |
+            Mirror.of(SCOPE).caller.raise('A program with on cannot give a module other words')
+        }
+        SCOPE
+    }
+    load := { key, files |
+        module := Global._new_module(last_part(key), False, False)
+
+        # While other code takes over, functions from before see the new variables
+        if(!session.former_modules.nil?) {
+            before := session.former_modules.modules.at(key)
+            if(!before.nil?) { Mirror.of(module).share(before) }
+        }
+        states := files.map { f | 'waiting' }
+        start := { i |
+            states.set!(i, 'running')
+            run(files.at(i))
+            states.set!(i, 'done')
+        }
+
+        # A name that another file has, which runs first then
+        late? := { word, caller |
+            i := 0.to(files.size - 1).find { i | states.at(i) != 'done' && files.at(i).text.has?(word) && files.at(i).defined!.has?(word) }
+            if(i.nil?) { return(False) }
+            if(states.at(i) == 'running') {
+                caller.raise(files.at(i).path == Replay.place_of(session.code, caller.line).at(0) ? { word ++ ' is used before it is defined' } ! {
+                    word ++ ' is in ' ++ files.at(i).path ++ ', which needs something from here first. Two files cannot wait for each other'
+                })
+            }
+            start(i)
+            True
+        }
+        run := { file |
+            words := { | SCOPE }()
+            define := { word, value | Mirror.of(words).define(word, *value) }
+            asked := file.needs_words!
+            ['write', 'writeLine'].each { w | define(w, [given.get(w)]) }
+            asked.each { word |
+                value := [given.get(word)]
+                if(!value.at(0).nil?) {
+                    define(word, value)
+                } else if(['fetch', 'secret', 'Request', 'Reply'].has?(word)) {
+                    raise('Unknown word ' ++ word)
+                } else if(Core._retrieve(word).nil?) {
+                    raise(file.path ++ ' needs ' ++ word ++ ", which a program with on doesn't have")
+                }
+            }
+            define('use', [Mirror.of(use_from(folder_part(file.path), key)).get('use')])
+            define('needs', [{ args... | Mirror.of(SCOPE).caller.raise('needs has to be the first thing in a file') }])
+            define('_late', [{ word | late?(word, Mirror.of(SCOPE).caller) }])
+            define('_forward', [{ args... |
+                caller := Mirror.of(SCOPE).caller
+                word := caller.message
+                caller.raise('Unknown word ' ++ word ++ (given.get(word).nil? ? '' ! {
+                    '. If ' ++ last_part(file.path) ++ ' may use it, start that with needs(' ++ (asked ++ [word]).join(', ') ++ ')'
+                }))
+            }])
+            session.add_code(file)
+            Global._load(file.code!.code, Global._for_file(Core, words), module)
+        }
+
+        # Others can look for it in here while it loads
+        files.each { i, f | if(states.at(i) == 'waiting') { start(i) } }
+        modules.set!(key, module)
+    }
+
+    # What's in each of them, for a look at all variables
+    each := { block | modules.keys.sort.each { k | block(k, modules.at(k)) } }
+    SCOPE
+}

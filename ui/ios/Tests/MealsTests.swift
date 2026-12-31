@@ -34,8 +34,8 @@ final class MealsTests: Tapping {
         see(app.pickerWheels.firstMatch).adjust(toPickerWheelValue: "7")
         shoot("3-sheet")
 
-        // The first tap beside the wheel only closes that
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        // A tap beside the wheel closes that, and one beside the sheet would close both
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.85)).tap()
         missing(app.pickerWheels.firstMatch)
         endSheet("Plan dinner")
         see(anything(with: "Planned for"))

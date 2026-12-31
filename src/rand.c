@@ -25,6 +25,10 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_rand) {
     mark(MADI_OBJ(MADI_RAND(self)->seed));
 }
 
+bool madi_rand_is(madi_obj_t *self) {
+    return self->o.view->mark_func == mark_rand;
+}
+
 static void init_rand_num(madi_obj_t *self, madi_scope_t *local) {
     madi_num_t *seed = MADI_NUM(MADI_ARG(0));
 

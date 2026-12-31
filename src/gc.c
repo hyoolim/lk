@@ -106,6 +106,7 @@ static void mark_all(madi_gc_t *self) {
 
     mark(vm->t_obj);
     mark(vm->t_hold);
+    mark(vm->t_snapshot);
     mark(MADI_OBJ(self));
     mark(MADI_OBJ(vm->global));
     mark(MADI_OBJ(vm->current_scope));

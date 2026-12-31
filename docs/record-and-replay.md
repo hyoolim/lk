@@ -163,7 +163,7 @@ So after you change the code, a replay shows the first old click that breaks a r
 A refused step leaves nothing behind:
 
 - **Requests:** in a program with rules, they wait until the step is over and the rules are checked. Those of a refused step are never sent. The same goes for what it prints.
-- **Everything else:** Madi runs the steps before it again, without sending or printing anything. So it takes longer in a long session, but only when something is refused.
+- **Everything else:** Madi puts it back to how it was. For that it keeps a copy of what changed every 16 steps, and runs the few steps since then again, without sending or printing anything. With `--web`, it runs all the steps before it again, which takes longer in a long session.
 
 Only what someone does can be refused. A timer or a [reply](#web-requests) that breaks a rule still counts, and `madi record` says so. The server has already done its part then, and a program that didn't know about it would be wrong. The same goes for an earlier request whose reply is still to come when a later click is refused.
 

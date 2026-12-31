@@ -84,6 +84,16 @@ check 'replay an edit' 0 replay edit.gibo
 cmp -s live out || fail 'replay an edit: printed something else'
 has '$23' out
 
+# Many refused clicks, which are undone without doing everything before them again
+printf "stock := 3\nseen := []\non('buy') { stock -= 1; seen.push!(stock) }\non('add') { stock += 1; seen.push!('add') }\nalways('stock ran out') { stock >= 0 }\non('show') { writeLine(stock, ' ', seen.size) }\n" >many.madi
+{ i=0; while [ $i -lt 1500 ]; do echo buy; i=$((i + 1)); done; printf 'add\nbuy\nbuy\nshow\n'; } >clicks
+"$madi" -l "$lib" record many.madi <clicks >live 2>err || fail 'refuse many clicks'
+name='refuse many clicks'
+[ "$(cat live)" = '0 5' ] || fail "$name: $(cat live)"
+[ "$(grep -c 'Refused buy: stock ran out' err)" = 1498 ] || fail "$name: how many"
+check 'replay many refused clicks' 0 replay many.gibo
+[ "$(cat out)" = '0 5' ] || fail "$name: $(cat out)"
+
 # Clicks that wait for something in the middle, also when one is refused meanwhile
 cat >kettle.madi <<'EOF'
 cups := 0

@@ -10,6 +10,9 @@ struct madi_rand {
     unsigned long mt[MADI_RAND_N];
 };
 
+// info
+bool madi_rand_is(madi_obj_t *self);
+
 // ext map
 void madi_rand_ext_init(madi_vm_t *vm);
 #endif

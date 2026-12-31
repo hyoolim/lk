@@ -296,6 +296,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_num_type_init(self);
     madi_scope_type_init(self);
     madi_task_type_init(self);
+    madi_snapshot_type_init(self);
     madi_mirror_type_init(self);
     madi_func_type_init(self);
     madi_instr_type_init(self);
@@ -357,6 +358,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_vm_lib_init(self);
     madi_task_lib_init(self);
     madi_show_lib_init(self);
+    madi_snapshot_lib_init(self);
     madi_seq_lib_init(self);
     madi_dl_lib_init(self);
     madi_record_lib_init(self);

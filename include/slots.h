@@ -70,6 +70,9 @@ void madi_layout_free_all(madi_vm_t *vm);
 void madi_slots_clear(madi_slots_t *self, madi_vm_t *vm);
 struct madi_slot *madi_slots_set(madi_slots_t *self, madi_vm_t *vm, madi_obj_t *name);
 void madi_slots_swap(madi_slots_t *self, madi_slots_t *other);
+madi_layout_t *madi_layout_keep(madi_layout_t *self);
+void madi_layout_release(madi_layout_t *self);
+void madi_slots_put(madi_slots_t *self, madi_layout_t *layout, struct madi_slot *items);
 
 // info
 int madi_obj_key_cmp(const void *self, const void *other);

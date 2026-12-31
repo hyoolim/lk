@@ -98,6 +98,13 @@ ht_t *ht_retain(ht_t *self) {
     return self;
 }
 
+void ht_copy(ht_t *self, const ht_t *from) {
+    size_t size = sizeof(struct ht_data) - sizeof(ht_item_t) + HT_ITEM_SIZE(from->data) * (size_t)from->data->capacity;
+
+    *self = *from;
+    self->data = memcpy(mem_alloc(size), from->data, size);
+}
+
 void ht_init(ht_t *self, int value_length, ht_hash_func_t *hash_func, ht_cmp_func_t *cmp_func) {
     self->data = ht_data_alloc(value_length, 16, hash_func, cmp_func);
 }

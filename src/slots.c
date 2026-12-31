@@ -263,3 +263,46 @@ void madi_slots_swap(madi_slots_t *self, madi_slots_t *other) {
     other->capacity = old.capacity;
     other->items = old.items;
 }
+
+// The same names for later, whatever happens to the object. Shared layouts never change, and others get a copy
+madi_layout_t *madi_layout_keep(madi_layout_t *self) {
+    if (!self->is_own)
+        return self;
+
+    madi_layout_t *result = check(malloc(sizeof(madi_layout_t)));
+
+    *result = *self;
+    result->names = check(malloc(sizeof(struct madi_layout_name) * (size_t)self->count * 2));
+    memcpy(result->names, self->names, sizeof(struct madi_layout_name) * (size_t)self->count);
+    result->table = NULL;
+    result->more = NULL;
+
+    // Another name asks for more room once the count is a power of 2, and there's always enough until then
+    result->is_watched = true;
+    make_table(result);
+    return result;
+}
+
+void madi_layout_release(madi_layout_t *self) {
+    if (self->is_own)
+        free_layout(self);
+}
+
+// Replaces all of its names and values. The layout is one from madi_layout_keep, which can be used again
+void madi_slots_put(madi_slots_t *self, madi_layout_t *layout, struct madi_slot *items) {
+    if (self->layout->is_own)
+        free_layout(self->layout);
+
+    self->layout = madi_layout_keep(layout);
+
+    if (self->capacity < layout->count) {
+        if (self->items != self->first_items)
+            mem_free(self->items);
+
+        self->items = mem_alloc(sizeof(struct madi_slot) * (size_t)layout->count);
+        self->capacity = layout->count;
+    }
+
+    if (layout->count > 0)
+        memcpy(self->items, items, sizeof(struct madi_slot) * (size_t)layout->count);
+}

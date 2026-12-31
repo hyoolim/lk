@@ -20,18 +20,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,8 +45,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,6 +90,8 @@ private val icons = mapOf(
     "search" to (R.drawable.search to R.drawable.search),
     "person" to (R.drawable.person to R.drawable.person_filled),
     "settings" to (R.drawable.settings to R.drawable.settings_filled),
+    "food" to (R.drawable.restaurant to R.drawable.restaurant),
+    "cart" to (R.drawable.shopping_cart to R.drawable.shopping_cart_filled),
 )
 
 // Tabs are at the bottom of a phone, and at the side of a tablet
@@ -181,11 +186,23 @@ fun ScreenView(tab: String, at: Int, isBeside: Boolean) {
     val messages = remember { SnackbarHostState() }
     val problem = madi.problem
 
-    // Only the last one says what went wrong, and not while a sheet covers it
-    if (problem != null && now != null && madi.sheet == null && at == madi.screens.size - 1) {
-        LaunchedEffect(problem) {
-            messages.showSnackbar(problem)
-            madi.problem = null
+    val toast = madi.toast
+
+    // Only the last one says something, and not while a sheet covers it. What went wrong comes first
+    if (now != null && madi.sheet == null && at == madi.screens.size - 1) {
+        if (problem != null) {
+            LaunchedEffect(problem) {
+                messages.showSnackbar(problem)
+                madi.problem = null
+            }
+        } else if (toast != null) {
+            LaunchedEffect(toast) {
+                val time = if (toast.label == null) SnackbarDuration.Short else SnackbarDuration.Long
+                val result = messages.showSnackbar(toast.words, toast.label, duration = time)
+
+                if (madi.toast === toast) madi.toast = null
+                if (result == SnackbarResult.ActionPerformed) madi.press(toast.does)
+            }
         }
     }
 
@@ -219,11 +236,14 @@ fun ScreenView(tab: String, at: Int, isBeside: Boolean) {
     ) { edges ->
         LazyColumn(
             Modifier.fillMaxSize().padding(edges).consumeWindowInsets(edges).imePadding(),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, if (main == null) 24.dp else 96.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, if (main == null) 24.dp else 96.dp),
         ) {
-            itemsIndexed(screen.parts.filter { it.word == "section" || it.word == "form" }, key = { i, part -> part.key(i) }) { _, part ->
-                if (part.word == "form") FormView(part, null) else SectionView(part)
+            screen.keyed(screen.parts.filter { it.word == "section" || it.word == "form" }).forEach { (key, part) ->
+                if (part.word == "form") {
+                    item(key) { Box(Modifier.padding(top = 20.dp)) { FormView(part, null) } }
+                } else {
+                    sectionLines(key, part)
+                }
             }
         }
     }
@@ -291,7 +311,7 @@ fun FormView(form: Part, close: String?) {
 
     CompositionLocalProvider(LocalForm provides form.text("does")) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            form.parts.filter { it.word != "submit" }.forEachIndexed { i, part -> key(part.key(i)) { PartView(part, true) } }
+            form.keyed(form.parts.filter { it.word != "submit" }).forEach { (key, part) -> key(key) { PartView(part, true) } }
 
             if (close != null) madi.problem?.let { ProblemText(it) }
 
@@ -304,22 +324,32 @@ fun FormView(form: Part, close: String?) {
     }
 }
 
-@Composable
-fun SectionView(section: Part) {
-    Column {
+// Each line is one of the list, so that a long one only makes those that are on the screen. Together they look like a card
+private fun LazyListScope.sectionLines(key: String, section: Part) {
+    val lines = section.keyed()
+
+    item(key) {
         Text(
-            section.title, Modifier.padding(start = 16.dp, bottom = 8.dp).semantics { heading() },
+            section.title, Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall,
         )
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-            section.parts.forEachIndexed { i, part ->
-                key(part.key(i)) {
-                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surface)
+    }
+    itemsIndexed(lines, key = { _, line -> "$key/${line.first}" }, contentType = { _, line -> line.second.word }) { i, (name, part) ->
+        val madi = LocalMadi.current
+        val isLast = i == lines.size - 1
+        val top = if (i == 0) 12.dp else 0.dp
+        val bottom = if (isLast) 12.dp else 0.dp
 
-                    PartView(part, false)
-                }
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(top, top, bottom, bottom)) {
+            Column(Modifier.fillMaxWidth()) {
+                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surface)
+
+                PartView(part, false)
             }
         }
+
+        // When the last line gets on the screen, there can be more. A new last line is another end
+        if (isLast && section.has("more")) LaunchedEffect(i, name) { madi.press(section.text("more")) }
     }
 }
 
@@ -334,12 +364,14 @@ fun PartView(part: Part, isInForm: Boolean) {
         }
         "text" -> if (part.kind == "problem") ProblemText(part.text("words") ?: "") else TextView(part, if (isInForm) Modifier else inside)
         "button" -> if (isInForm) ButtonView(part) else ButtonView(part, Modifier.fillMaxWidth())
+        "image" -> PictureView(part.text("address") ?: "", part.label, Modifier.fillMaxWidth().height(280.dp))
+        "slider" -> SliderView(part, inside)
         "field" -> FieldView(part, inside)
         "select" -> SelectView(part, inside)
         "switch" -> SwitchView(part, inside)
         "item" -> ItemView(part)
         "calendar" -> CalendarView(part, inside)
-        "progress" -> AmountView(part, inside)
+        "progress" -> if (part.has("value")) AmountView(part, inside) else WaitView(part.label, inside)
         "chart" -> ChartView(part, inside)
         else -> Text("This app is too old to show ${part.word}", inside)
     }

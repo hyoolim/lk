@@ -1,8 +1,6 @@
 package io.github.hyoolim.madi
 
 import android.graphics.Bitmap
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
@@ -16,16 +14,22 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-// What the tests of both apps need. They tap on what someone sees, and test.sh compares the recordings
+// What someone does on the phone, and what they see
 abstract class Tapping {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
+
+    // test.sh starts this server, and nothing listens on the other port
+    fun goOnline(isOnline: Boolean = true) {
+        Web.instead = if (isOnline) "http://localhost:8091" else "http://localhost:1"
+    }
+
+    init { goOnline() }
 
     fun see(what: SemanticsMatcher): SemanticsNodeInteraction {
         try {
@@ -48,11 +52,19 @@ abstract class Tapping {
     fun tap(words: String) = seeButton(words).performClick()
     fun tapPicture(words: String) = see(hasContentDescription(words)).performClick()
     fun write(field: String, words: String) = see(hasText(field) and hasSetTextAction()).performTextInput(words)
-    fun scrollTo(words: String) = see(hasScrollToNodeAction()).performScrollToNode(hasText(words))
+    fun seePart(words: String) = see(hasText(words, substring = true))
 
-    // The value of a text field, without its label
-    fun checkField(field: String, value: String) = see(hasText(field) and hasSetTextAction()).let {
-        assertEquals(value, it.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text)
+    // The end of a list can load more
+    fun scrollTo(words: String) {
+        for (i in 1..20) {
+            if (runCatching { see(hasScrollToNodeAction()).performScrollToNode(hasText(words)) }.isSuccess) return
+
+            Thread.sleep(300)
+            rule.waitForIdle()
+        }
+
+        shoot("failed")
+        throw AssertionError("There is no $words in the list")
     }
 
     fun startOver() {
@@ -69,6 +81,10 @@ abstract class Tapping {
         val tests = InstrumentationRegistry.getInstrumentation()
         val folder = File(tests.targetContext.filesDir, "pictures")
 
+        // Pictures and the keyboard come by themselves, and aren't something that the tests can wait for
+        Thread.sleep(700)
+        rule.waitForIdle()
+
         // What the tests see can be there before it's on the screen
         val drawn = CountDownLatch(1)
 
@@ -80,8 +96,7 @@ abstract class Tapping {
         }
         drawn.await(5, TimeUnit.SECONDS)
 
-        // The keyboard moves by itself, and isn't something that the tests can wait for
-        Thread.sleep(700)
+        Thread.sleep(200)
         folder.mkdirs()
         File(folder, "$name.jpg").outputStream().use { tests.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.JPEG, 85, it) }
     }

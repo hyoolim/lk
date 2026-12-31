@@ -15,6 +15,7 @@
 #   program.madi  all sessions of a program
 #   session.madi  one of them, with its clicks, actions and replies
 #   command.madi  madi try
+#   shorten.madi  madi shorten, which does the same to a recording
 needs(Replay, VirtualMachine)
 Try := Object.with { }
 Try.extend {

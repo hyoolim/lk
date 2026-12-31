@@ -59,7 +59,7 @@ What's different:
 
 - With other code, `madi replay shop.gibo shop.madi` goes on from the same moment, as if you had [changed the code while it ran](#changing-the-code-while-it-runs). A mistake that happened before that moment stays in the variables.
 - Only the version of Madi that made it can replay it.
-- The program can't use `past`, and `madi try` doesn't take the recording, since both need the start.
+- The program can't use `past`, and `madi try` doesn't take the recording, since both need the start. [`madi shorten`](try.md#a-recording-you-already-have) does, but only with the code that's in it.
 - It doesn't work with `--secret`.
 - While something waits, such as `sleep`, the moment can't be saved. Then Madi says so, and keeps more until it can.
 
@@ -233,6 +233,7 @@ eventually('order is ready') { order == 'ready' }
 - In a session that's still going on, `eventually` is only "not yet".
 - A second rule with the same name replaces the first.
 - An `always` or `never` with arguments, as in `{ n : Integer | ... }`, is about any values and isn't checked here. That and random clicks are what [`madi try`](try.md) is for.
+- [`madi shorten`](try.md#a-recording-you-already-have) leaves out the steps that a broken rule or an error doesn't need.
 
 ### What a broken rule does
 

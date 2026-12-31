@@ -8,6 +8,7 @@
 - [Functions](#functions)
 - [In any other code](#in-any-other-code)
 - [The command](#the-command)
+- [A recording you already have](#a-recording-you-already-have)
 - [What it can't know](#what-it-cant-know)
 
 ## Programs
@@ -144,6 +145,36 @@ It also says:
 
 - `Never happened in any of them`: an [`eventually`](record-and-replay.md#rules-that-always-hold) that wasn't true in any session. That can be a mistake, or need more luck.
 - `Gave up on this, since it took too long`: a step that made over a million objects, which takes about a tenth of a second. It may never end.
+
+## A recording you already have
+
+Most recordings of a mistake are long, since someone did many things before it went wrong. `madi shorten` leaves out what the mistake doesn't need:
+
+```madi tables.madi
+seated := []
+on('sit') { name | seated.push!(name) }
+on('leave') { name | seated = seated.reject { n | n == name } }
+never('two seats for one') { seated.unique.size < seated.size }
+```
+
+```console
+$ printf 'sit=ann\nsit=bo\nleave=ann\nsit=cy\nsit=ann\nsit=bo\nleave=cy\n' | madi record tables.madi
+$ madi shorten tables.gibo
+Broken rule: two seats for one
+    click sit=bo
+    click sit=bo, which is refused
+  madi replay tables-short.gibo
+
+```
+
+`tables-short.gibo` has the same program with only those steps, and `tables.gibo` stays as it is. Replies are the ones that were recorded, so nothing is made up. `madi replay --rules stop tables-short.gibo tables.madi` then says whether your fix works.
+
+- It looks for the first error or broken [rule](record-and-replay.md#rules-that-always-hold), also one that a click was refused for. `--step 12` looks at that step instead, as `madi replay` counts them.
+- Every shorter recording is run, and only counts if the same rule breaks, or if the error is in the same line. No other rule may break before it, unless it did in the long one.
+- `madi shorten bug.gibo shop.madi` uses changed code. If nothing goes wrong with it, it says so.
+- If the program has something to do with time, it also tries to leave out waiting, down to a second between two steps. When a timer is what goes wrong, the last line is how long to wait, as in `wait 22 seconds`.
+- A click can get other random numbers when there are fewer clicks before it. If the mistake needs the ones it had, some clicks that seem useless stay.
+- It ends with exit status 0 if the mistake is still there, and 1 if nothing goes wrong. Very long ones can take about ten seconds.
 
 ## What it can't know
 

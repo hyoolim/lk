@@ -1,0 +1,447 @@
+# madi shorten, which leaves out of a recording what a mistake doesn't need
+needs(Arguments, File, Past, Replay, STDERR, STDOUT, VirtualMachine)
+Try.extend {
+    # How many objects all the tries can make together, which is about ten
+    # seconds, and how many one step can make in a shorter session
+    .ShortenBudget := 100000000
+    .ShortenLimit := 20000000
+
+    # What went wrong in a recording. key is like in found of a session, and
+    # step is the one that was refused, or Nil
+    .Mistake := { key, step, number | SCOPE }
+
+    # Does the steps, until the same goes wrong. Gives the shorter recording if
+    # it does, and Nil if it doesn't.
+    #
+    # The recording has to do the same when it's replayed, so nothing here is
+    # skipped quietly: the random numbers are the ones that a replay has.
+    # others are steps that were left out, whose replies are still known.
+    # allowed are the rules that broke before it in the whole session as well
+    .try_steps := {
+        recording
+        code
+        seed
+        steps
+        others
+        mistake
+        allowed
+        ---
+        header := recording.state.nil? ? { Replay.header(recording.program, code, seed, recording.access, recording.loose, Replay.here) } !
+            { Replay.last_header(recording.program, code, seed, recording.access, recording.last, recording.state, Replay.here) }
+        lines := []
+        words := []
+        printed := []
+        out := { text | printed.push!(text); Nil }
+        left := []
+
+        # A step that breaks a rule is taken back, so what it asks for that
+        # time isn't in the recording
+        refusing? := False
+        missing? := False
+        steps_of := { steps, access | SCOPE }
+        web := recording.access.nil? ? Nil ! {
+            Replay.saved_web(steps_of(steps ++ others, recording.access)) { request |
+                if(!refusing?) { missing? = True }
+                0 - 1 - printed.size
+            }
+        }
+        session := Nil
+        seen := 0
+        asks := { | web.nil? ? '' ! { web.made.join } }
+        key := mistake.key
+        done? := False
+        time := steps.at(0).time
+        last_time := time
+
+        # Each rule may break as often as it did before, but the first one that's
+        # wrong has to be the same
+        left_to_break := allowed
+        without_first := { list, name |
+            i := 0
+            while(list.at(i) != name) { i += 1 }
+            list.at(0, i) ++ list.offset(i + 1)
+        }
+
+        # Whether it's over, one way or the other
+        wrong? := { error |
+            over? := missing?
+            session.broken.offset(seen).each { b |
+                if(!over?) {
+                    if(['rule', b.rule] == key) {
+                        over? = True
+                        done? = True
+                    } else if(left_to_break.has?(b.rule)) {
+                        left_to_break = without_first(left_to_break, b.rule)
+                    } else {
+                        over? = True
+                    }
+                }
+            }
+            seen = session.broken.size
+            if(!over? && !error.nil?) {
+                over? = True
+                done? = error != Try.Slow && (['error', Try.place_of(error)] == key)
+            }
+            over?
+        }
+        write! := { step, refused, asked, text, error |
+            title := Replay.title(step.kind, step.name, step.time)
+            block := ['reply', 'code'].has?(step.kind) ? { Replay.indent(step.block) } ! ''
+            lines.push!(title ++ block ++ (refused.nil? ? '' ! { 'refused ' ++ refused ++ Newline }) ++ asked ++ Replay.output(text, error))
+            if(step.kind != 'start') {
+                words.push!([step, step.time - last_time, refused])
+                left.push!(step)
+            }
+            last_time = step.time
+        }
+        clear := { | printed.clear!; if(!web.nil?) { web.made.clear! } }
+
+        # What goes wrong before a step is due to a timer, so the recording ends
+        # there. This has already gone on to the step, so that's done again
+        until := Nil
+        go_on? := { step |
+            clear()
+            error := Try.attempt(Try.ShortenLimit) { session.wait(step.time) }
+            before := seen
+            if(wrong?(error)) {
+                if(done?) {
+                    broke := session.broken.offset(before).find { b | ['rule', b.rule] == key }
+                    at := broke.nil? ? { session.time } ! { broke.time }
+                    if(at < step.time || (step.kind != 'end')) { until = Replay.step('end', '', at); step.asks.each { a | until.asks.push!(a) } }
+                    end := Replay.step('end', '', at)
+                    if(until.nil? && error.nil?) { error = Try.attempt(Try.ShortenLimit) { session.step(end) } }
+                    write!(end, Nil, asks(), printed.join, error)
+                }
+                return(False)
+            }
+            asked := asks()
+            text := printed.join
+            mine? := !mistake.step.nil? && step.same_object?(mistake.step)
+            if(!step.refused.nil? && !mine?) {
+
+                # Rules can use random numbers, so one can break here too
+                error = Try.attempt(Try.ShortenLimit) { session.skip(step) }
+                over? := wrong?(error)
+                if(done? || !over?) { write!(step, step.refused, asked, printed.join, error) }
+                return(!over?)
+            }
+            refusing? = mine?
+            error = Try.attempt(Try.ShortenLimit) { session.step(step) }
+            over? := wrong?(error)
+            if(done?) {
+                refused? := !mistake.step.nil? && (['click', 'do'].has?(step.kind)) && error.nil?
+                if(refused?) {
+                    write!(step, session.just_broken.join(', '), asked, text, Nil)
+                } else {
+                    write!(step, Nil, asks(), printed.join, error)
+                }
+            } else if(!over?) {
+                write!(step, Nil, asks(), printed.join, Nil)
+            }
+            !over?
+        }
+
+        # Replies to what wasn't asked yet, since a step before that is gone.
+        # They come right after the program asks, or not at all
+        waiting := Map.new
+        waits? := { number | session.asked.at(number).nil?.not? }
+        do_all := { |
+            error := Try.attempt(Try.ShortenLimit) {
+                session = recording.state.nil? ? { Replay.start(seed, time, code, @out, Replay@no_language, web, Nil, recording.loose) } !
+                    { Replay.begin(recording, time, code, @out, Replay@no_language, web, Nil) }
+            }
+            if(!error.nil? || missing?) { return(Nil) }
+
+            # What's wrong from the start isn't what this looks for
+            seen = session.broken.size
+            write!(steps.at(0), Nil, asks(), printed.join, Nil)
+            todo := steps.offset(1)
+            i := 0
+            while(i < todo.size) {
+                step := todo.at(i)
+                i += 1
+                number := step.kind == 'reply' ? { Replay.word(step.name) } ! ''
+                if(step.kind == 'reply' && !waits?(number)) {
+                    waiting.set!(number, step)
+                } else {
+                    if(!go_on?(step)) { return(Nil) }
+                    now := waiting.keys.find { n | waits?(n) }
+                    if(!now.nil?) {
+                        i -= 1
+                        todo.set!(i, .at_time(waiting.at(now), step.time))
+                        waiting.remove!(now)
+                    }
+                }
+            }
+            Nil
+        }
+        number_from := VirtualMachine._retrieve('number from')
+        last := number_from(0)
+        do_all()
+        number_from(last)
+        if(!until.nil?) {
+            early := [steps.at(0)] ++ left.limit(left.size - 1) ++ [until]
+            .try_steps(recording, code, seed, early, others, mistake, allowed)
+        } else if(done?) {
+            text := header ++ lines.join
+            same? := { |
+                number_from(0)
+                parsed := Replay.parse(text)
+                error := Replay.attempt {
+                    problem := Replay.again(parsed, parsed.program, parsed.code, { t | Nil }, { s | Nil })
+                    if(!problem.nil?) { raise(problem) }
+                }
+                number_from(last)
+                error.nil?
+            }
+            if(same?()) { .shorter(text, seed, [steps.at(0)] ++ left, words) }
+        }
+    }
+    .shorter := { text, seed, steps, words | SCOPE }
+
+    .at_time := { step, time |
+        again := Replay.step(step.kind, step.name, time)
+        again.refused = step.refused
+        step.lines.each { l | again.lines.push!(l) }
+        step.asks.each { a | again.asks.push!(a) }
+        again
+    }
+
+    # Returns the shortest recording that it finds where the same goes wrong
+    .shorten := { recording, code, steps, mistake, allowed |
+        all := steps
+        best := .try_steps(recording, code, recording.seed, steps, [], mistake, allowed)
+        if(best.nil?) { raise('This does not go wrong again by itself, so it cannot be shortened') }
+
+        # One with only the last minutes has its seed in the saved state
+        random? := code.has?('random') && (recording.state.nil?)
+        counted? := { s | ['click', 'do', 'run'].has?(s.kind) }
+        tried := Map.new
+        spent := .spent
+        enough? := False
+        try! := { made |
+            better? := False
+
+            # The random numbers of a click follow from the seed and how many
+            # clicks there were before. With another seed the last ones keep theirs
+            gone := best.steps.count { s | counted?(s) } - made.count { s | counted?(s) }
+            seeds := random? && (gone > 0) ? { [best.seed, best.seed + gone] } ! { [best.seed] }
+            seeds.each { seed |
+                key := seed.toString ++ ' ' ++ made.map { s | Replay.title(s.kind, s.name, s.time) } .join
+                if(!better? && !tried.has?(key)) {
+                    if(Try.spent - spent > Try.ShortenBudget) {
+                        enough? = True
+                    } else {
+                        tried.set!(key, True)
+                        others := all.reject { s | made.any? { m | m.same_object?(s) } }
+                        found := .try_steps(recording, code, seed, made, others, mistake, allowed)
+                        if(!found.nil?) {
+                            if(found.steps.size <= made.size) { best = found; better? = True }
+                        }
+                    }
+                }
+            }
+            better?
+        }
+
+        # The start has to stay, and so does the time when it ends
+        last := { | best.steps.last.kind == 'end' ? { best.steps.size - 1 } ! { best.steps.size } }
+        without := { from, to | best.steps.at(0, from) ++ best.steps.offset(to) }
+
+        # Many at once, since most of a long session has nothing to do with it
+        leave_out := { |
+            many := (last() - 1) // 2
+            many = many.max(1)
+            while(many > 0) {
+                to := last()
+                while(to > 1) {
+                    from := (to - many).max(1)
+                    try!(without(from, to))
+                    to = from.min(last())
+                }
+                many = many // 2
+            }
+        }
+
+        # Such as one that opens something and one that closes it
+        leave_out_pairs := { |
+            i := 1
+            while(i < last()) {
+                j := i + 1
+                while(j < last()) {
+                    if(!try!(best.steps.at(0, i) ++ best.steps.slice(i + 1, j - i - 1) ++ best.steps.offset(j + 1))) { j += 1 }
+                }
+                i += 1
+            }
+        }
+
+        # Nobody wants to wait, so everything is a second after what's before
+        # it, if that's all it needs
+        wait_less := { |
+            i := 1
+            while(i < best.steps.size) {
+                now := best.steps
+                gap := now.at(i).time - now.at(i - 1).time
+                if(gap > 1.001) {
+                    n := -1
+                    try!(now.map { s |
+                        n += 1
+                        n < i ? s ! { Try.at_time(s, ((s.time - gap + 1) * 1000).round / 1000) }
+                    })
+                }
+                i += 1
+            }
+        }
+        before := Nil
+        while(before != best.text) {
+            before = best.text
+            leave_out()
+            if(best.steps.size < 30) { leave_out_pairs() }
+        }
+        if(mistake.step.nil? && (['every', 'sleep', 'within', 'now'].any? { w | code.has?(w) })) { wait_less() }
+        SCOPE
+    }
+
+    # Replays a recording, with other code if it's not the same, and returns
+    # what went wrong in it: an error, a rule that broke, or one that a step
+    # was refused for. number is the step to look at, or Nil
+    .mistake_in := { recording, program, code, number |
+        session := Nil
+        problem := Replay.again(recording, program, code, { t | Nil }, { s | Nil }, Replay@no_language) { s, i | session = s }
+        error := recording.steps.last.error
+        if(!problem.nil?) {
+            here := (problem % Newline).offset(1).join(Newline)
+            ours := program ++ ': '
+            if(code == recording.code || !here.startsWith(ours)) { raise(problem) }
+            error = here.offset(ours.size)
+        }
+        if(session.nil? || (session.history.size == 0)) { raise('It goes wrong at the start already, without any step') }
+        steps := session.history.map { s | s }
+
+        # With the order they came in, since timers run before their step
+        mistakes := []
+        add := { order, m | mistakes.push!([[m.number, order, mistakes.size], m]) }
+        if(!error.nil?) {
+
+            # The session stopped in the middle of that step. If it hasn't got
+            # to it, a timer before it was wrong
+            step := session.doing
+            if(step.kind == '') {
+                step = Replay.step('end', '', recording.steps.at(steps.size).time)
+                session.doing.asks.each { a | step.asks.push!(a) }
+            }
+            add(1, .Mistake(['error', .place_of(error)], Nil, steps.size))
+            steps.push!(step)
+        } else if(recording.steps.last.kind == 'end') {
+            end := Replay.step('end', '', recording.steps.last.time)
+            steps.last.asks.each { a | end.asks.push!(a) }
+            steps.set!(steps.size - 1, end)
+        }
+        session.broken.each { b | add(b.how == 'timers' ? 0 ! 2, .Mistake(['rule', b.rule], Nil, b.step)) }
+        steps.each { i, s |
+            if(!s.refused.nil?) {
+                rule := session.promises.find { p | s.refused == p.name || s.refused.startsWith(p.name ++ ', ') }
+
+                # One that the step made itself was taken back with it
+                add(1, .Mistake(['rule', rule.nil? ? { s.refused } ! { rule.name }], s, i))
+            }
+        }
+        mistakes = mistakes.sort_by { m | m.at(0) } .map { m | m.at(1) }
+        found := mistakes.find { m | m.number > 0 && (number.nil? || (m.number == number)) }
+        if(found.nil? && number.nil? && (mistakes.size > 0)) {
+            raise(mistakes.at(0).key.at(1) ++ ' is broken at the start already, without any step')
+        }
+
+        # Another one can break too, but not before this if it didn't
+        allowed := []
+        if(!found.nil?) {
+            i := 0
+            while(!mistakes.at(i).same_object?(found)) {
+                if(mistakes.at(i).number > 0) { allowed.push!(mistakes.at(i).key.at(1)) }
+                i += 1
+            }
+        }
+
+        # Other code leaves out changes of the code, and formerly can too
+        kept := []
+        steps.each { i, s |
+            here? := found.nil? ? False ! { i <= found.number }
+            if(here? && (!s.skipped? || !s.refused.nil?)) { kept.push!(s) }
+        }
+        SCOPE
+    }
+
+    # The steps in words, such as click tea
+    .step_words := { words, asked, timed? |
+        words.map { [step, gap, refused] |
+            seconds := (gap * 1000).round / 1000
+            seconds = seconds.floor == seconds ? { seconds.floor } ! seconds
+            wait := timed? && (seconds > 1) ? { "after {seconds} seconds, " } ! ''
+            text := if(step.kind == 'end') {
+                wait = ''
+                "wait {seconds} {seconds == 1 ? 'second' ! 'seconds'}"
+            } else if(step.kind == 'code') {
+                'changed code'
+            } else if(step.kind == 'reply') {
+                number := Replay.word(step.name)
+                reply := Replay.reply_in(step)
+                'reply ' ++ number ++ ' to ' ++ (asked.at(number) ||| 'a request') ++ ': ' ++ step.name.offset(number.size + 1) ++
+                    (reply.body.size == 0 ? '' ! { ' ' ++ Past.show(reply.body) })
+            } else {
+                step.kind ++ ' ' ++ step.name
+            }
+            wait ++ text ++ (refused.nil? ? '' ! ', which is refused')
+        }
+    }
+
+    ShortenOptions := type { recording : String, program : String?, step : Integer.from(0)? }
+    .shorten_command := { args |
+        options := Arguments.read(args, ShortenOptions, 'Leaves out of a recording what a mistake does not need') {
+            recording = 'What madi record saved'
+            program = Arguments.plain('Changed code to run instead')
+            step = 'The step where it goes wrong, if there is more than one. madi replay counts them'
+        }
+        path := options.recording
+        text := Replay.read_file(path)
+        recording := Nil
+        error := Replay.attempt { recording = Replay.parse(text) }
+        if(!error.nil?) { Replay.stop(path ++ ': ' ++ error) }
+        code := recording.code
+        if(!options.program.nil?) {
+            recording.program = File.new(options.program).name
+            code = Replay.whole_lines(Replay.read_file(options.program))
+        }
+        if(!recording.state.nil? && (code != recording.code)) {
+            Replay.stop('This recording only has the last minutes, so it can only be shortened with the code in it')
+        }
+        look := Nil
+        error = Replay.attempt { look = .mistake_in(recording, recording.program, code, options.step) }
+        if(!error.nil?) { Replay.stop(error) }
+        if(look.found.nil?) {
+            Replay.stop('Nothing goes wrong ' ++ (options.step.nil? ? { 'in ' ++ path } ! { "at step {options.step} of {path}" }) ++
+                '. This looks for an error, or for what breaks an always or a never')
+        }
+        result := Nil
+        error = Replay.attempt { result = .shorten(recording, code, look.kept, look.found, look.allowed) }
+        if(!error.nil?) { Replay.stop(error) }
+        best := result.best
+        parsed := Replay.parse(best.text)
+        asked := Map.new
+        parsed.steps.each { s | s.asks.each { a | asked.set!(a.number.toString, a.line) } }
+        timed? := ['every', 'sleep', 'within', 'now'].any? { w | code.has?(w) }
+        writeLine(look.found.key.at(0) == 'rule' ? { 'Broken rule: ' ++ look.found.key.at(1) } ! { 'Error: ' ++ parsed.steps.last.error })
+        .step_words(best.words, asked, timed?).each { w | writeLine('    ', w) }
+        tell := { text | STDOUT.flush!; STDERR.writeLine(text) }
+        steps_in := { steps | steps.count { s | s.kind != 'start' && (s.kind != 'end') } }
+        old := steps_in(recording.steps)
+        new := steps_in(parsed.steps)
+        if(result.enough?) { tell('This took long, so it may get even shorter. madi shorten can go on with the new recording') }
+        if(new == old && (code == recording.code)) {
+            tell('It needs all of its steps, so there is no shorter recording')
+        } else {
+            base := path.endsWith('.gibo') ? { path.limit(path.size - 5) } ! path
+            writeLine('  madi replay ', .save(base ++ '-short.gibo', best.text), Newline)
+            tell("{new} of {old} steps {new == 1 ? 'is' ! 'are'} left")
+        }
+    }
+}

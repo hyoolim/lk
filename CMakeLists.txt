@@ -217,8 +217,14 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/machines/compare.py $<TARGET_FILE:madi> -l ${CMAKE_SOURCE_DIR}/stdlib
     )
 
+    # What madi shorten leaves of random recordings has to go wrong in the same way
+    add_test(
+        NAME shorten
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/shorten.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib 1 20
+    )
+
     if(MADI_ASAN)
-        set_tests_properties(model replay tries PROPERTIES ENVIRONMENT MADI_RUNS=0)
+        set_tests_properties(model replay tries shorten PROPERTIES ENVIRONMENT MADI_RUNS=0)
     endif()
 endif()
 

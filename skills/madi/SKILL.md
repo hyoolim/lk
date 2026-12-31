@@ -508,6 +508,7 @@ Broken rule: sold more than there is
 - Precise types avoid mistakes that can't happen: `Integer.from(1, 3)` never gets 4.
 - A rule with arguments checks a function with any values: `always('half is less') { n : Integer | n < 1 || half(n) < n }`. Only `madi try` checks those. In other programs, write `Try.always(name) { n : Integer | ... }`.
 - With `--rules refuse` it only finds what gets past the refusing, such as a reply or a timer that breaks a rule.
+- `madi shorten bug.gibo` does the same to a recording where something goes wrong, and saves the few steps that matter as `bug-short.gibo`. Start with it when you get a long one.
 - `madi guide try` has more.
 
 ## What isn't there

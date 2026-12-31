@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model steps replay tries fuzz gc speed compare standard validators copy-css format editors install stdlib clean
+.PHONY: all build test model steps replay tries shorten fuzz gc speed compare standard validators copy-css format editors install stdlib clean
 
 all: build
 
@@ -27,6 +27,10 @@ replay:
 # Checks that what madi try finds in random programs replays the same, which also runs in the tests
 tries:
 	python3 tests/replay/tries.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),40)
+
+# Shortens random recordings, and checks that the same still goes wrong
+shorten:
+	python3 tests/replay/shorten.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),40)
 
 # Tries to crash it. SEED=2 does something else
 fuzz:

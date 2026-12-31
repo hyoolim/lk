@@ -242,6 +242,20 @@ name='past in the last part'
 has 'past needs everything since the start' err
 check 'replay past in the last part' 0 replay long-2.gibo
 cmp -s live out || fail "$name: printed something else"
+printf "ok? := True\non('look') { writeLine('looked') }\non('bad') { ok? = False }\nalways('ok') { ok? }\n" >fine.madi
+rm -f live
+{
+    echo look
+    tries=0
+    until grep -q looked live 2>/dev/null || [ $tries = 100 ]; do tries=$((tries + 1)); sleep 0.1; done
+    # The part before the last click has another one in it
+    for click in 1 2 3; do sleep 0.7; echo look; done
+    echo bad
+} | "$madi" -l "$lib" record --rules mark --last 0.01 fine.madi >live 2>/dev/null
+grep -q '^state$' fine.gibo || fail 'keep the last part of a session with a mistake'
+check 'shorten the last part' 0 shorten fine.gibo
+printf 'Broken rule: ok\n    click bad\n  madi replay fine-short.gibo\n\n' | cmp -s - out || fail "$name: something else"
+check 'replay what is left of the last part' 0 replay fine-short.gibo
 check 'last without a length' 1 record --last 0 long.madi
 has "'0' is not a Number with more than 0" err
 
@@ -376,6 +390,30 @@ check 'try it fixed' 0 try --seed 3 --count 40 fair.madi
 has 'Nothing broke' err
 check 'try what is refused' 0 try --rules refuse --seed 3 --count 40 sale.madi
 printf "half := { n | n // 2 }\nalways('less') { n : Integer | half(n) < n }\n" >half.madi
+
+# A long session where a click breaks a rule, and what's left of it
+cat >till.madi <<'EOF'
+total := 0
+on('tea') { total += 4 }
+on('coupon') { total -= 5 }
+on('say') { text | writeLine(text) }
+always('nobody gets money') { total >= 0 }
+EOF
+{ printf 'gibo 11\nprogram till.madi\nseed 5\ncode\n'; sed 's/^/    /' till.madi; } >till.gibo
+printf 'start 1\nclick 2 say=hi\n> hi\nclick 3 tea\nclick 4 coupon\nclick 5 say=bye\n> bye\nclick 6 tea\nend 7\n' >>till.gibo
+check 'shorten a recording' 0 shorten till.gibo
+printf 'Broken rule: nobody gets money\n    click coupon\n  madi replay till-short.gibo\n\n' | cmp -s - out || fail "$name: something else"
+has '1 of 5 steps is left' err
+check 'replay the short one' 1 replay --rules stop till-short.gibo
+has "Broken rule at click 1 of 1: 'coupon': nobody gets money" err
+check 'shorten it again' 0 shorten till-short.gibo
+has 'It needs all of its steps' err
+[ -f till-short-short.gibo ] && fail "$name: saved the same thing twice"
+sed 's/total -= 5/total = (total - 5).max(0)/' till.madi >fair_till.madi
+check 'shorten it fixed' 1 shorten till.gibo fair_till.madi
+has 'Nothing goes wrong' err
+check 'shorten at a step where nothing is wrong' 1 shorten --step 2 till.gibo
+check 'shorten a missing file' 1 shorten missing.gibo
 check 'try values' 1 try --seed 3 half.madi
 printf 'Broken rule: less\n    n = 0\n\n' | cmp -s - out || fail "$name: something else"
 check 'try a missing file' 1 try missing.madi
@@ -743,7 +781,7 @@ check 'check what a file of a folder needs' 1 check --editor rooms/door.madi
 has 'Start it with needs(File)' out
 
 # Options of the commands and of programs
-for command in check compare format record replay test try; do
+for command in check compare format record replay shorten test try; do
     check "help of $command" 0 $command --help
     has "Usage: madi $command" out
     [ -s err ] && fail "$name: complained"

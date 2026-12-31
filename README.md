@@ -83,7 +83,7 @@ Broken rule: the shop owes money
   madi replay shop.gibo
 ```
 
-It can try values for a single function too. See [Trying at random](docs/try.md).
+It can try values for a single function too. And if someone sends you a long recording of a mistake, `madi shorten bug.gibo` leaves only the steps that it takes. See [Trying at random](docs/try.md).
 
 ### See every value
 

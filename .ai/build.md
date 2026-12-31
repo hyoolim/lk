@@ -51,7 +51,7 @@ The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is wh
 
 `make editors` builds the extension for VS Code, and checks that the colors of both editors start and end where Madi itself says that texts, comments and numbers do. The colors and snippets are only in `editors/madi.tmbundle`, and the extension copies them. After a change to the syntax, change the colors there too. CI runs this as well.
 
-`ui/ios/test.sh path/to/new/folder Habits` taps through an app in `ui/` on an iPhone simulator, on a Mac with Xcode, and `Groceries` through the other one. It isn't one of the tests, so run both after a change to `ui/`, and copy the `iphone.gibo` they make to `tests/ui`, as in `habits-iphone.gibo`.
+`ui/ios/test.sh path/to/new/folder Habits` taps through an app in `ui/` on an iPhone simulator, on a Mac with Xcode, and `Groceries` through the other one. It isn't one of the tests, so run both after a change to `ui/`, and copy the `iphone.gibo` they make to `tests/ui`, as in `habits-iphone.gibo`. `ui/android/test.sh` does the same on an Android phone or emulator that's connected, and makes `android.gibo`. Each of the two also opens the recordings from the other one and from a browser.
 
 To run a file: `./build/debug/madi -l stdlib <file.madi>` (`-l stdlib` loads the standard library)
 

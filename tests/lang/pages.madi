@@ -1,0 +1,124 @@
+# Programs with pages, without a server. That one is in tests/pages
+Tester := use('tester').Tester
+Seen := type { status : Integer, body : String, headers : List }
+
+# Starts a program, and returns what visits it
+visit_with := { code |
+    session := Replay.start(1, 100, code, { t | Nil })
+    seen := []
+    session.respond.set!(0, { n, r | seen.push!(r); Nil })
+    count := 0
+    form := [['content-type', 'application/x-www-form-urlencoded']]
+    get := { address | ask('GET', address, [], '') }
+    post := { address, text | ask('POST', address, form, text) }
+    ask := { method, address, headers, body |
+        count += 1
+        seen.clear!
+        session.visit(count, Replay.Visit { method = method; address = address; headers = headers; body = body }, 100 + count)
+        seen.size == 0 ? Nil ! { Seen { status = seen.at(0).status, body = seen.at(0).body, headers = seen.at(0).headers } }
+    }
+    SCOPE
+}
+body_of := { code | r := visit_with("on(Get('/')) \{ r | {code} }").get('/'); [r.status, r.body] }
+error_of := { code |
+    v := visit_with("on(Get('/')) \{ r | {code} }")
+    v.get('/')
+    v.session.just_broken.at(0)
+}
+start_error := { code | rescue { e | e.message }; visit_with(code); Nil }
+
+Tester.new('Pages').do {
+    .test('text', body_of("'a < b'"), [200, 'a < b'])
+    .test('number of a page', body_of("Reply \{ status = 201, body = 'x' }"), [201, 'x'])
+    .test('Nil is not there', body_of('Nil'), [404, 'Not found'])
+    .test('json', body_of('json([1, Nil, True])'), [200, '[1,null,true]'])
+    .test('page', body_of("page \{ lang = 'en'; head \{ title('a') }; body \{ p('<') } }").at(1).endsWith('<p>&lt;</p></body></html>'), True)
+    .test('redirect', visit_with("on(Get('/')) \{ redirect('/a%20b?c=é') }").get('/').headers, [['location', '/a%20b?c=%C3%A9']])
+    .test('redirect elsewhere', visit_with("on(Get('/')) \{ redirect(Address.read('https://a.com/b')) }").get('/').headers, [['location', 'https://a.com/b']])
+    ['//a.com', 'https://a.com', 'a', '/\\\\a.com'].each { path |
+        .test('no redirect to ' ++ path, error_of("redirect('{path}')").startsWith('Error: redirect needs a path that starts with /'), True)
+    }
+    .test('list', error_of('[1]'), "Error: on(Get('/')) gave a List, and not what to reply. End it with page, json, redirect, a text, a Reply or Nil")
+    .test('Integer', error_of('5').has?('gave an Integer'), True)
+    .test('text of a page', error_of("'<!doctype html><p>'").has?('Use page'), True)
+    .test('bad header', error_of("Reply \{ headers = [['a', '\\n']] }"), 'Error: The value of the header a has characters that cannot be sent')
+    .test('cookie', error_of("Reply \{ headers = [['Set-Cookie', 'a']] }"), 'Error: The header Set-Cookie is up to the server, so leave it out')
+    .test('line of an error', error_of("\n Nil.x"), 'Error: Nil has no x (line 2)')
+
+    ["Get('a')", "Get('/a?b')", "Get('/a b')"].each { r | .test(r, start_error('on(' ++ r ++ ') { 1 }').has?('needs a path that starts with /'), True) }
+    .test('half a name', start_error("on(Get('/a\{b}')) \{ 1 }"), "Get('/a\{b}') needs a name in braces that's all there is between two slashes, as in '/teas/\{name}'")
+    .test('same name twice', start_error("on(Get('/\{b}/\{b}')) \{ 1 }"), "Get('/\{b}/\{b}') has b twice")
+
+    # The one that says more wins, wherever it is in the program
+    many := visit_with("
+        on(Get('/\{a}/\{b}')) \{ r | 'both ' ++ r.at('a') ++ r.at('b') }
+        on(Get('/x/\{b}')) \{ r | 'x and ' ++ r.at('b') }
+        on(Get('/x/y')) \{ 'x and y' }
+        on(Get('/\{a}/y')) \{ 'y' }
+        on(Get('/x/y')) \{ 'the last one' }
+        on(Get('/')) \{ r | [r.at('q'), r.all('q').size, r.path, r.method].toCode }
+    ")
+    .test('two names', many.get('/a/b').body, 'both ab')
+    .test('first is there', many.get('/x/b').body, 'x and b')
+    .test('all is there', many.get('/x/y').body, 'the last one')
+    .test('last is there', many.get('/z/y').body, 'both zy')
+    .test('empty part', many.get('/x/').status, 404)
+    .test('query', many.get('/?q=a+b&q=%26').body, "('a b'; 2; '/'; 'GET')")
+    .test('without', many.get('/').body, "(Nil; 0; '/'; 'GET')")
+
+    # Types say what's allowed
+    typed := visit_with("
+        Item := type \{ id : Integer, name : String?, on? : Boolean, tags : list_of(Integer) = [], size : one_of('s', 'm') = 'm' }
+        on(Post('/items/\{id}'), Item) \{ i | i.toString }
+        on(Get('/items'), Item) \{ i, r | i.id.toString ++ r.path }
+        on(Post('/raw')) \{ r | r.json.toCode ++ r.at('a').toCode }
+    ")
+    .test('form', typed.post('/items/5', 'name=&tags=1&tags=2&size=s').body, "Item \{ id = 5, name = Nil, on? = False, tags = (1; 2), size = 's' }")
+    .test('address wins', typed.post('/items/5?id=6', 'id=7&name=a&on?=on').body, "Item \{ id = 5, name = 'a', on? = True, tags = (), size = 'm' }")
+    .test('wrong in a path', typed.post('/items/x', '').body, "id: 'x' is not a whole number")
+    .test('wrong in a list', typed.post('/items/5', 'tags=x').body, "tags: 'x' is not a whole number")
+    .test('wrong word', typed.post('/items/5', 'size=l').body, "size: 'l' is not one of 's', 'm'")
+    .test('wrong number', typed.post('/items/5', 'size=l').status, 422)
+    .test('query and request', typed.get('/items?id=3&on?=False').body, '3/items')
+    json := { text | typed.ask('POST', '/items/9', [['content-type', 'application/json; charset=utf-8']], text) }
+    .test('JSON', json('{"id":4,"name":null,"on?":true,"tags":[3],"more":1}').body, "Item \{ id = 9, name = Nil, on? = True, tags = (3), size = 'm' }")
+    .test('wrong JSON', json('{"on?":1}').status, 422)
+    .test('plain JSON', typed.ask('POST', '/raw', [['content-type', 'application/json']], '[1]').body, '(1)Nil')
+
+    # A reply can come in a later step
+    late := visit_with("on(Get('/')) \{ r | sleep(5.s); 'late' }; on('a') \{ 1 }")
+    .test('not yet', late.get('/').nil?, True)
+    late.session.wait_until(200)
+    .test('later', late.seen.at(0).body, 'late')
+
+    # Actions, clicks and words of its own go along with pages
+    mixed := visit_with("
+        Delete := action \{ id : Integer }
+        json := 5
+        on(Delete) \{ d | json += d.id }
+        on(Get('/')) \{ json.toString }
+        on('a') \{ json = 0 }
+    ")
+    .test('names', [mixed.session.names, mixed.session.actions, mixed.session.routes], [['a'], ['Delete'], ['GET /']])
+    mixed.session.act('Delete {"id":3}', 150)
+    .test('own words', mixed.get('/').body, '8')
+
+    # Pasts of a recording
+    text := Replay.header('a.madi', "n := 0
+on(Post('/add')) \{ r | n += r.at('by').toInteger; writeLine(n); redirect('/') }
+", 1) ++ "start 100\nvisit 101 1 POST /add
+    content-type: application/x-www-form-urlencoded\n    \n    by=2
+sent 1 303\n    location: /\n    \n    \n> 2
+visit 102 2 POST /add?by=5
+sent 2 303\n    location: /\n    \n    \n> 7
+end 103\n"
+    recording := Replay.parse(text)
+    .test('replay', Replay.again(recording, 'a.madi', recording.code, { t | Nil }, { s | Nil }), Nil)
+    .test('changed recording', Replay.again(Replay.parse(text.replace('sent 2 303', 'sent 2 200')), 'a.madi', recording.code, { t | Nil }, { s | Nil }).has?('sent 2 303'), True)
+    past := Replay.past(text)
+    .test('past', past.n, 7)
+    .test('without', past.without(1).n, 5)
+    .test('steps', past.steps.map { s | s.name }, ['1 POST /add', '2 POST /add?by=5'])
+    .test('text of steps', past.steps.map { s | s.action? }, [True, True])
+    .finish
+}

@@ -73,7 +73,9 @@ Replay.extend {
         quiet? := False
         print := { text | if(!quiet?) { printed.push!(text); out(text) } }
 
-        made := { web | web.nil? ? '' ! { web.made.join } }
+        sents := []
+        respond := { number, reply | if(!quiet?) { sents.push!(Replay.sent_text(number, reply)) }; Nil }
+        made := { web | (web.nil? ? '' ! { web.made.join }) ++ sents.join }
 
         # What the steps were recorded with
         recorded := recording.code
@@ -90,7 +92,7 @@ Replay.extend {
         # Whether a step that was refused would be refused again. It's done to
         # find out, and taken back
         new_moment := VirtualMachine._retrieve('new moment')
-        undoer := Replay.undoer(new_moment(), recording.access)
+        undoer := Replay.undoer(new_moment(), recording.access.nil?)
         past := Nil
         refuses? := { i, step |
             undoer.keep(session)
@@ -114,6 +116,7 @@ Replay.extend {
             step := steps.at(i)
             stopped := 'Replay stopped at ' ++ Replay.where(step, i, count) ++ Newline ++ (same? && !elsewhere.nil? ? { elsewhere ++ Newline } ! '')
             printed.clear!
+            sents.clear!
             if(!web.nil?) { web.made.clear! }
             before(step)
 
@@ -122,6 +125,7 @@ Replay.extend {
             error := Replay.attempt { |
                 if(step.kind == 'start') {
                     session = Replay.begin(recording, step.time, code, @print, @language, web, Nil)
+                    session.respond.set!(0, @respond)
                 } else {
                     session.wait(step.time)
                 }
@@ -152,13 +156,13 @@ Replay.extend {
                 return(stopped ++ 'This was refused because of ' ++ step.refused.toCode ++ ', and is not anymore. Either the recording was edited, or this is a bug in Madi')
             }
             should_match? := same? && (step.saved || (i < last))
-            if(should_match? && (printed.join != step.output || (error != step.error) || (made(web) != Replay.show_asks(step)))) {
+            if(should_match? && (printed.join != step.output || (error != step.error) || (made(web) != Replay.show_asks(step) ++ Replay.show_sents(step)))) {
 
                 # Each of their bytes was a character until December 2026
                 return(stopped ++ 'The same code did something else this time. ' ++ (elsewhere.nil? ? 'Either ' ! 'That can be the reason. If not, either ') ++ 'the recording was edited, ' ++
                     (recording.plain? ? '' ! 'or it has letters such as é and is from before Madi counted them as one character, ') ++
                     'or this is a bug in Madi' ++ Newline ++
-                    Replay.difference(Replay.show_asks(step) ++ Replay.output(step.output, step.error), made(web) ++ Replay.output(printed.join, error)))
+                    Replay.difference(Replay.show_asks(step) ++ Replay.show_sents(step) ++ Replay.output(step.output, step.error), made(web) ++ Replay.output(printed.join, error)))
             }
             if(!error.nil? && !should_match?) { return(stopped ++ program ++ ': ' ++ error) }
             if(!session.nil?) { after(session, i) }

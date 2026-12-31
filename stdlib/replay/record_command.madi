@@ -1,6 +1,6 @@
 # madi record, which runs a program and saves what happens, and madi run, which
 # does the same without saving
-needs(Arguments, File, RandomNumberGenerator, readLine, VirtualMachine, Web)
+needs(Arguments, File, PageServer, RandomNumberGenerator, readLine, VirtualMachine, Web)
 Replay.extend {
     RecordOptions := type {
         program : String
@@ -8,6 +8,9 @@ Replay.extend {
         secret : list_of(String) = []
         secrets : list_of(String) = []
         rules : one_of('refuse', 'mark', 'stop') = 'refuse'
+        port : Integer.from(0, 65535) = 8000
+        everyone? : Boolean = False
+        files : String?
         last : Number.where('more than 0') { n | n > 0 }?
     }
     RunOptions := type {
@@ -16,6 +19,9 @@ Replay.extend {
         secret : list_of(String) = []
         secrets : list_of(String) = []
         rules : one_of('refuse', 'mark', 'stop') = 'refuse'
+        port : Integer.from(0, 65535) = 8000
+        everyone? : Boolean = False
+        files : String?
     }
     .record_command := { args |
         options := Arguments.read(args, RecordOptions, 'Runs a program with on, and saves what happens. See also madi record --module shop program.madi') {
@@ -24,6 +30,9 @@ Replay.extend {
             secret = 'The name of a secret, as in KEY or KEY@example.com'
             secrets = 'A file with the values of secrets'
             rules = 'What to do about a click that breaks a rule'
+            port = 'Where a program with pages can be reached'
+            everyone? = 'Lets other computers visit it too, and not only this one'
+            files = 'A folder with pictures, styles and so on for its pages'
             last = 'Keep only so many minutes, and up to twice that'
         }
         .run_steps(options, options.last, True)
@@ -52,6 +61,9 @@ Replay.extend {
             secret = 'The name of a secret, as in KEY or KEY@example.com'
             secrets = 'A file with the values of secrets'
             rules = 'What to do about a click that breaks a rule'
+            port = 'Where a program with pages can be reached'
+            everyone? = 'Lets other computers visit it too, and not only this one'
+            files = 'A folder with pictures, styles and so on for its pages'
         }
         .run_steps(options, Nil, False)
     }
@@ -90,6 +102,11 @@ Replay.extend {
         holding? := False
         quiet? := False
         held := []
+
+        # For a program that has pages, see serve.madi
+        server := Nil
+        send_reply := { number, reply | save(Replay.sent_text(number, reply)); server.reply(number, reply) }
+        respond := { number, reply | if(!quiet?) { if(holding?) { held.push!([number, reply]) } else { send_reply(number, reply) } }; Nil }
         out := { text | if(!quiet?) { printed.push!(text); if(!holding?) { terminal.write(text) } } }
 
         # Saves each request before sending it, so there's a trace of it
@@ -118,7 +135,7 @@ Replay.extend {
         release := { |
             if(holding?) {
                 holding? = False
-                held.each { h | send_now(h.at(0), h.at(1)) }
+                held.each { h | h.at(1).is?(Web.Reply) ? { send_reply(h.at(0), h.at(1)) } ! { send_now(h.at(0), h.at(1)) } }
                 held.clear!
                 terminal.write(printed.join)
             }
@@ -152,12 +169,19 @@ Replay.extend {
             last_moment = new_moment()
             again := base.nil? ? { start_session(session.start_time) } ! { Replay.resume(base, @out, Replay@no_language, web) }
             again.only_last? = !last.nil?
+            again.respond.set!(0, @respond)
             (base.nil? ? { steps.rest } ! steps).each { s | s.skipped? ? { again.skip(s) } ! { again.step(s) } }
             again
         }
 
-        # A refused step is undone, see undoer
+        # A refused step is undone, see undoer. What was asked for in the steps
+        # that it does again isn't sent again
         moment := 0
+        before_again := { steps | if(!access.nil?) { saved_web = Replay.saved_web(steps_of(steps, access)) { request | 0 } }; Nil }
+
+        # Pages can have visitors for months, and all of that would never fit.
+        # Only past needs it
+        drops? := { | !server.nil? && last.nil? && !session.code.has?('past') }
         undoer := Nil
         undo_step := { |
             count := session.history.size - 1
@@ -172,7 +196,7 @@ Replay.extend {
         told := 0
         tell_rules := { |
             session.broken.offset(told).each { b |
-                text := 'Broken rule: ' ++ b.rule ++ (b.how == 'timers' ? ', after a timer' ! '')
+                text := Replay.broken_text(b.rule) ++ (b.how == 'timers' ? ', after a timer' ! '')
                 if(options.rules == 'stop') { terminal.stop(saved(text)) }
                 terminal.say(text)
             }
@@ -227,9 +251,9 @@ Replay.extend {
         run += { line, block, step |
             save(line)
             printed.clear!
-            can_refuse? := step.nil? ? False ! { options.rules == 'refuse' && (session.promises.size > 0) }
-            if(can_refuse? && undoer.nil?) { undoer = Replay.undoer(moment, access) }
-            if(can_refuse?) { undoer.keep(session) }
+            can_refuse? := step.nil? ? False ! { options.rules == 'refuse' && (session.promises.size > 0 || step.kind == 'visit') }
+            if(can_refuse? && undoer.nil?) { undoer = Replay.undoer(moment, True, @before_again, drops?()) }
+            if(can_refuse?) { undoer.keep(session); told = session.broken.size }
             holding? = can_refuse?
             last_request := requests
             error := Replay.attempt(block)
@@ -254,7 +278,13 @@ Replay.extend {
                     { Newline ++ 'To let it use the web, name the sites: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --web example.com ' ++ path } ! ''
                 terminal.stop(saved(program ++ ': ' ++ error ++ hint))
             }
-            if(rules.size > 0) { terminal.say('Refused ' ++ step.name ++ ': ' ++ step.refused) }
+            if(rules.size > 0) {
+                terminal.say('Refused ' ++ step.name ++ ': ' ++ step.refused)
+                if(step.kind == 'visit') {
+                    error? := rules.any? { r | r.startsWith('Error: ') }
+                    server.reply(Replay.word(step.name).toInteger, error? ? { Replay.plain_reply(500, 'Something went wrong here') } ! { Replay.plain_reply(409, 'This is not possible: ' ++ step.refused) })
+                }
+            }
             tell_rules()
             next_part()
         }
@@ -266,6 +296,7 @@ Replay.extend {
             moment = new_moment()
             session = start_session(time)
             session.only_last? = !last.nil?
+            session.respond.set!(0, @respond)
         }
 
         # Not an error of the program, since a replay goes on after it
@@ -293,9 +324,13 @@ Replay.extend {
                 last_number := number_from(0)
                 result := Nil
                 quietly {
-                    trial := do_again(session.history)
+                    dropped? := !undoer.nil? && drops?()
+                    if(dropped?) { undoer.keep(session); told = session.broken.size }
+                    count := session.history.size
+                    trial := dropped? ? session ! { do_again(session.history) }
                     error := Replay.attempt { trial.change(text, time) }
                     result = error.nil? && (trial.just_broken.size > 0) ? { 'it breaks a rule: ' ++ trial.just_broken.join(', ') } ! error
+                    if(dropped?) { undoer.undo(session, count) }
                 }
                 number_from(last_number)
                 result
@@ -310,7 +345,7 @@ Replay.extend {
                 time = Replay.time
                 problem = problem ||| rule_against(text, time)
                 if(problem.nil?) {
-                    undoer = Nil
+                    if(!drops?()) { undoer = Nil }
                     run(Replay.code(text, time)) { session.change(text, time) }
                     terminal.say('Going on with the changed ' ++ program)
                 } else {
@@ -318,12 +353,47 @@ Replay.extend {
                 }
             }
         }
+        if(session.routes.size > 0) {
+            problem := Replay.attempt { server = PageServer.open(options.port, options.everyone?, options.files) { text | terminal.say(text) } }
+            if(!problem.nil?) { terminal.stop('Cannot use port ' ++ options.port.toString ++ ': ' ++ problem ++ '. Try another one, as in --port 8001') }
+            terminal.say('Open ' ++ server.address ++ '. Ctrl-C stops it')
+        }
+        takes_input? := True
+
+        # Runs what visitors ask for until something is typed. Returns that,
+        # or Nil to stop
+        serve := { |
+            loop {
+                if(!web.nil?) { if(carrier.count > 0) { take(0, False) } }
+                due := session.visiting.size == 0 ? Nil ! { Replay.next_timer(session.timers, Float.infinity) }
+                seconds := due.nil? ? 3600 ! { due.due - Replay.time }
+                if(seconds <= 0) {
+                    time = Replay.time
+                    run(Replay.title('wait', '', time)) { session.wait_until(time) }
+                    seconds = 0
+                }
+                if(!web.nil?) { if(carrier.count > 0) { seconds = seconds.min(0.01) } }
+                visits := server.wait(seconds, takes_input?, session)
+                if(visits.size > 0) { take_code() }
+                visits.each { [number, visit] |
+                    time = Replay.time
+                    step := Replay.step('visit', Replay.visit_title(number, visit), time)
+                    run(Replay.visit_text(number, visit, time), { | session.visit(number, visit, time) }, step)
+                }
+                if(server.stopped?) { return(Nil) }
+                if(server.input?) {
+                    line := readLine
+                    if(!line.nil? || server.terminal?) { return(line) }
+                    takes_input? = False
+                }
+            }
+        }
         loop {
-            if(!web.nil?) {
+            if(!web.nil? && server.nil?) {
                 take(0, False)
                 while(carrier.input?.not?) { take(3600, True) }
             }
-            line := readLine
+            line := server.nil? ? { readLine } ! { serve() }
             if(line.nil?) { break }
             name := line.trim
             if(!access.nil?) { name = access.hide(name) }
@@ -359,6 +429,7 @@ Replay.extend {
         # Nothing comes after it that a new part could have
         last = Nil
         run(.title('end', '', time)) { session.end(time) }
+        if(!server.nil?) { server.close }
         if(saves?) { file.close! }
         session.pending.each { name | terminal.say('Did not happen: ' ++ name) }
         if(options.rules == 'stop' && (session.pending.size > 0)) { saves? ? { terminal.stop('Saved ' ++ file.name) } ! { VirtualMachine.exit(1) } }

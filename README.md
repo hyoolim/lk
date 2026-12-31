@@ -139,6 +139,7 @@ Some more of what's in it:
 - **Sealed worlds.** Code can [run with only the words you give it](docs/scopes.md#sealed-worlds), so it can't open a file unless you let it. Recorded programs run like this.
 - **Files that say what they use.** One that starts with [`needs(Web)`](docs/language.md#what-a-file-may-use) can use the web, but no files. A test can hand it a pretend `Web`.
 - **Your [editor](docs/editors.md) knows it.** VS Code shows mistakes while you type, knows what comes after a dot, renames, shows the values of your last recording behind the code, and replays with a key. TextMate and others can do a part of that.
+- **[Websites](docs/websites.md).** Say what to do for each address, and `madi run` serves it. Requests are steps like clicks, so rules, `madi replay` and `madi try` work for them too.
 - **HTML and CSS that are checked.** A [list inside of a paragraph](docs/html.md) or a [misspelled property](docs/css.md) is an error.
 - **Small languages.** You can [make your own](docs/languages.md), with its own words, rules and errors.
 - **A [playground](https://hyoolim.github.io/madi/)** that [runs in the browser](docs/playground.md). What you did plays again with every change to the code.

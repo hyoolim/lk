@@ -67,6 +67,7 @@ Replay.extend {
     .step_like := { s, kind, name |
         result := .step(kind, name, s.time)
         s.asks.each { a | result.asks.push!(a) }
+        s.sents.each { a | result.sents.push!(a) }
         s.lines.each { l | result.lines.push!(l) }
         result.output = s.output
         result.error = s.error

@@ -35,6 +35,10 @@ Try.extend {
 
         # Whether the last step was a reply that could have been anything
         made_up? := False
+
+        # The last request of a visitor, and how many there were
+        visiting := Nil
+        visits := 0
         slow := []
         misfits := []
         stop? := False
@@ -45,7 +49,7 @@ Try.extend {
             Nil
         }
         note_rules := { |
-            session.broken.offset(seen).each { b | note(['rule', b.rule], b.how) }
+            session.broken.offset(seen).each { b | note(Try.broken_key(b.rule), b.how); if(b.rule.startsWith('Error: ')) { last_error = b.rule.offset(7) } }
             seen = session.broken.size
         }
 
@@ -71,7 +75,7 @@ Try.extend {
             run.asks.clear!
             error := Try.attempt { session.end(at) }
             enough? := if(what.at(0) == 'error') {
-                error.nil? ? False ! { Try.place_of(error) == what.at(1) }
+                error.nil? ? { session.broken.any? { b | Try.broken_key(b.rule) == what } } ! { Try.place_of(error) == what.at(1) }
             } else {
                 session.broken.any? { b | b.rule == what.at(1) }
             }
@@ -148,8 +152,19 @@ Try.extend {
                 stop? && (key == what)
             } else {
                 refused := refuse? && (kind != 'reply') && (kind != 'end') ? { session.just_broken } ! []
+
+                # A visit with an error is never kept, but the recording of that
+                # error should show it
+                if(kind == 'visit' && refused.size == 0) {
+                    wrong := session.just_broken.keep { r | r.startsWith('Error: ') }
+                    if(wrong.size > 0) {
+                        note_rules()
+                        if(!stop?) { refused = wrong }
+                    }
+                }
                 if(refused.size > 0) {
                     s := Replay.step(kind, title, at)
+                    if(kind == 'visit') { (Replay.visit_block(visiting) % Newline).each { l | s.lines.push!(l) } }
                     s.refused = refused.join(', ')
                     take_back()
                     printed.clear!
@@ -157,12 +172,13 @@ Try.extend {
                     session.skip(s)
                     write(line, s.refused, Nil)
                     words.push!(words_for_it ++ ', which is refused')
+                    if(refused.at(0).startsWith('Error: ')) { errors += 1; if(errors >= 3) { stop? = True } }
                 } else {
                     write(line, Nil, Nil)
                     words.push!(words_for_it)
                 }
                 note_rules()
-                if(stop? && (kind != 'end') ? { session.just_broken.has?(what.at(1)).not? } ! False) { end_early(session.history.at(0, session.history.size - 1), at) }
+                if(stop? && !what.nil? && refused.size == 0 && (kind != 'end') ? { session.just_broken.any? { r | Try.broken_key(r) == what } .not? } ! False) { end_early(session.history.at(0, session.history.size - 1), at) }
                 True
             }
         }
@@ -176,6 +192,7 @@ Try.extend {
             session.modules.each { key, module | look(module) }
             texts.and_new(inside)
         }) { | raise('A Secret can only be in a reply') }
+        known.look_in(code)
 
         # Time goes on by a second, unless it could matter
         next_time := { |
@@ -212,6 +229,7 @@ Try.extend {
                 }
             }
             session.actions.each { n | if(!impossible.has?('do ' ++ n)) { list.push!(['do', n]) } }
+            session.routes.each { n | if(!impossible.has?('visit ' ++ n)) { list.push!(['visit', n]) } }
             session.unanswered.each { n | list.push!(['reply', n]) }
             list
         }
@@ -239,6 +257,16 @@ Try.extend {
                     done.push!(option.at(1))
                     if(what.nil?) { look_around(option.at(1)) }
                     known.use(fields)
+                    time = at
+                }
+            } else if(kind == 'visit') {
+                key := option.at(1)
+                visiting = Try.visit(c, key, session.doers.at(key).at(1), known)
+                visits += 1
+                title := Replay.visit_title(visits, visiting)
+                if(step!(Replay.visit_text(visits, visiting, at), when(at) ++ Replay.visit_words(visiting), at, kind, title) { | session.visit(visits, visiting, at) }) {
+                    done.push!(key)
+                    if(what.nil?) { look_around(key) }
                     time = at
                 }
             } else {
@@ -298,6 +326,48 @@ Try.extend {
         if(v.is?(Integer)) { return((v <=> 0).toString) }
         if(v.is?(Boolean)) { return(v.toString) }
         Nil
+    }
+
+    # A visit with an error counts as one that broke a rule, see visits.madi
+    .broken_key := { rule | rule.startsWith('Error: ') ? { ['error', .place_of(rule)] } ! { ['rule', rule] } }
+
+    # A request that fits. With a type most of it is JSON, since that has every
+    # kind of value. Without one it's a form with the names that are in the code
+    .visit := { c, key, kind, known |
+        method := key.before(' ')
+        fields := kind.nil? ? Map.new ! { Try.fields(c, kind, known) }
+        path := (key.after(' ') % '/').map { part |
+            if(part.startsWith('{')) {
+                name := part.slice(1, part.size - 2)
+                value := fields.has?(name) ? { fields.remove!(name) } ! { known.field = name; text := Try.text(c, known); known.field = Nil; text }
+                text := value.toString
+                Address.encode(text == '' || text == '.' || text == '..' ? '1' ! text)
+            } else {
+                part
+            }
+        } .join('/')
+        visitor := known.visitors? ? { 'visitor-' ++ (1 + c.choose(2)).toString } ! Nil
+        text := ''
+        if(kind.nil?) {
+            pairs := []
+            known.asked_names.each { name | if(c.choose(3) > 0) { known.field = name; pairs.push!([name, Try.text(c, known)]); known.field = Nil } }
+            text = Address.write_query(pairs)
+            fields = Nil
+        } else if(method == 'GET') {
+            pairs := []
+            fields.each { name, value |
+                values := value.is?(List) ? value ! { value.nil? ? [] ! [value] }
+                values.each { v | pairs.push!([name, v.toString]) }
+            }
+            text = Address.write_query(pairs)
+        }
+        if(method == 'GET') {
+            Replay.Visit { method = method, address = path ++ (text == '' ? '' ! { '?' ++ text }), visitor = visitor }
+        } else if(fields.nil?) {
+            Replay.Visit { method = method, address = path, headers = [['content-type', 'application/x-www-form-urlencoded']], body = text, visitor = visitor }
+        } else {
+            Replay.Visit { method = method, address = path, headers = [['content-type', 'application/json']], body = JSON.write(fields), visitor = visitor }
+        }
     }
 
     # What an error is known by. Its text can have values in it, which are

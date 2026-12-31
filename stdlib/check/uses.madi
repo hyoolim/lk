@@ -155,7 +155,13 @@ look_bare := { c, place, at |
         if(name == 'return' && program.round > 1 && c._retrieve('checked').nil?) { c.checked := program.checked }
     }
     f := look_name(c, place, at)
-    if(name == 'on' && f.kind == 'def' && !args.nil?) { if(!f.def.live.nil?) { note_action(c, place) } }
+
+    # Words of a program with on. Its modules ask for them
+    given? := f.kind == 'def' ? { !f.def.live.nil? } ! { program.recorded? && f.kind != 'none' && f.kind != 'word' }
+    if(given? && name == 'on' && !args.nil?) { note_action(c, place) }
+    if(given? && name == 'page' && !args.nil?) {
+        if(args.size == 1 && args.last.kind == 'function' && program.recorded? && has(program.libraries, 'HTML')) { look_html(c, place, at); return(Nil) }
+    }
     if(f.kind == 'word') { look_word(c, place, at, f); return(Nil) }
     type := args.nil? || f.sure?.not? ? Nil ! { type_of(Callee.new(c), place) }
     making? := type.nil? ? False ! { type.kind == 'type' || (type.kind == 'the' ? { shape?(type.of) } ! False) }

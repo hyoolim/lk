@@ -108,6 +108,7 @@ static void mark_all(madi_gc_t *self) {
     mark(vm->t_hold);
     mark(vm->t_snapshot);
     mark(vm->t_process);
+    mark(vm->t_server);
     mark(MADI_OBJ(vm->watch.rsrc));
     mark(MADI_OBJ(vm->watch.events));
     mark(MADI_OBJ(vm->watch.often));

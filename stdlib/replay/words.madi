@@ -19,6 +19,23 @@ words_for := { session |
             Nil
         }
 
+        # For a request from a visitor, as in on(Get('/teas/{name}'))
+        on += { route : Replay.Route, action : Function |
+            session.add_route(route.key, @action, Nil)
+            Nil
+        }
+
+        # With a type its fields come from the address and the form
+        on += {
+            route : Replay.Route
+            kind : Record
+            action : Function
+            ---
+            if(!kind._type?) { raise('on needs a type after the ' ++ route.method.lc ++ ', not a value') }
+            session.add_route(route.key, @action, kind)
+            Nil
+        }
+
         # Says what a click or an action in an older recording is now.
         # The block can get what it had, see formerly.madi
         formerly := { name : String, block : Function | session.rules.push!([name.clone, [block]]); Nil }

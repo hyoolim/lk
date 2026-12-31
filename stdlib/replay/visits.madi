@@ -1,0 +1,386 @@
+# What a program does when someone visits its pages: which on is for a request,
+# what's in it, and what goes back. See serve.madi for the server itself
+needs(CSS, HTML, Mirror, VirtualMachine, Web)
+VisitMethod := one_of('GET', 'POST', 'PUT', 'PATCH', 'DELETE')
+form_types := ['application/x-www-form-urlencoded', 'multipart/form-data']
+name_letters := 'A-Za-z0-9_?'.toCharacterSet
+OneOfType := one_of('a')._CLASS
+
+Replay.extend {
+    # They take a moment to load, so only when a program uses them
+    .html_library := { | HTML }
+    .css_library := { | CSS }
+
+    # CSS adds units to numbers, which a program doesn't see once it's there
+    .load_for := { code |
+        if(code.has?('CSS')) { .css_library }
+        if(code.has?('page') || code.has?('HTML')) { .html_library }
+        Nil
+    }
+
+    # A file in a form
+    .Upload := type { name : String = '', type : String = '', data : String = '' }
+
+    # A request from a visitor, as it is in the recording. visitor is Nil if the
+    # program doesn't want to know who it is
+    .Visit := type {
+        method : VisitMethod = 'GET'
+        address : String = '/'
+        headers : List = []
+        body : String = ''
+        visitor : String?
+    }
+    .Visit.also(Action)
+    .Visit.extend {
+        .path := { -> String | .address.before('?') }
+        .header := { name : String |
+            found := .headers.find { h | h.at(0) == name.lc }
+            if(!found.nil?) { found.at(1) }
+        }
+    }
+
+    # The same with what's in it, which is what an on gets
+    .Asked := Object.with {
+        .method := 'GET'
+        .address := '/'
+        .path := '/'
+        .headers := []
+        .body := ''
+        .visitor := Nil
+        ._parts := Nil
+        .init! := { visit, key |
+            .method := visit.method
+            .address := visit.address
+            .path := visit.path
+            .headers := visit.headers
+            .body := visit.body
+            .visitor := visit.visitor
+            ._parts := Replay.visit_parts(visit, key)
+        }
+        .header := { name : String |
+            found := .headers.find { h | h.at(0) == name.lc }
+            if(!found.nil?) { found.at(1) }
+        }
+
+        # What was sent under a name, in the address or in a form, or Nil
+        .at := { name : String | found := .all(name); found.size == 0 ? Nil ! { found.at(0) } }
+        .all := { name : String |
+            found := []
+            [._parts.path, ._parts.query, ._parts.form].each { pairs |
+                if(found.size == 0) { found = pairs.keep { p | p.at(0) == name } .map { p | p.at(1) } }
+            }
+            found
+        }
+
+        # The JSON that was sent, or what a type makes of what was sent
+        .json := { | ._parts.json.nil? ? Nil ! { ._parts.json.at(0) } }
+        .as := { kind | Replay.read_visit(SELF, kind) }
+        .toString := { | 'Request ' ++ .method ++ ' ' ++ .address }
+    }
+
+    # A route is written as it is in a request, such as GET /teas/{name}
+    .Route := type { method : VisitMethod, path : String }
+    .Route.extend { .key := { -> String | .method ++ ' ' ++ .path } }
+    .route := { method, path |
+        what := method.at(0).toString ++ method.offset(1).lc ++ '(' ++ path.toCode ++ ')'
+        if(!path.startsWith('/') || path.has?('?') || path.has?(' ') || path.has?('#')) { raise(what ++ ' needs a path that starts with /, without what comes after a ?') }
+        names := []
+        (path % '/').each { part |
+            if(part.has?('{') || part.has?('}')) {
+                name := part.slice(1, part.size - 2)
+                if(!(part.startsWith('{') && part.endsWith('}') && name != '' && name_letters.has?(name))) {
+                    raise(what ++ " needs a name in braces that's all there is between two slashes, as in '/teas/\{name}'")
+                }
+                if(names.has?(name)) { raise(what ++ ' has ' ++ name ++ ' twice') }
+                names.push!(name)
+            }
+        }
+        .Route { method = method, path = path }
+    }
+    .pages? := { code | ['Get', 'Post', 'Put', 'Patch', 'Delete'].any? { w | code.has?(w ++ '(') } }
+    .route? := { key | key.has?(' /') }
+
+    # The parts of a path with their values, or Nil if one of them can't be read
+    .path_parts := { path |
+        rescue { e | Nil }
+        (path % '/').map { p | p.has?('%') ? { Address.decode(p) } ! p }
+    }
+
+    # Returns the names and values of the parts in braces, or Nil if the path isn't like that
+    .match_path := { wanted, parts |
+        mine := wanted % '/'
+        if(mine.size != parts.size) { return(Nil) }
+        found := []
+        mine.each { i, part |
+            value := parts.at(i)
+            if(part.startsWith('{')) {
+                if(value == '') { return(Nil) }
+                found.push!([part.slice(1, part.size - 2), value])
+            } else if(part != value) {
+                return(Nil)
+            }
+        }
+        found
+    }
+
+    # Which on is for a request. Returns its key, or Nil. One without braces
+    # comes first, then the one where they start later
+    .find_route := { keys, method, path |
+        parts := .path_parts(path)
+        if(parts.nil?) { return(Nil) }
+        best := Nil
+        keys.each { key |
+            if(key.startsWith(method ++ ' ')) {
+                wanted := key.offset(method.size + 1)
+                if(!.match_path(wanted, parts).nil?) {
+                    place := wanted.find('{') ||| 1_000_000
+                    if(best.nil? ? True ! { place > best.at(1) }) { best = [key, place] }
+                }
+            }
+        }
+        if(!best.nil?) { best.at(0) }
+    }
+
+    # The methods that there's an on for with that path
+    .methods_for := { keys, path | VisitMethod.values.keep { m | !.find_route(keys, m, path).nil? } }
+
+    # The names and values in a request, by where they're from. Lines in a form
+    # end with \r\n, whatever the computer of the visitor does
+    .visit_parts := { visit, key |
+        address := visit.address
+        wanted := key.after(' ')
+        path := .match_path(wanted, .path_parts(visit.path))
+        query := address.has?('?') ? { Address.read_query(address.after('?')) } ! []
+        kind := ((visit.header('content-type') ||| '') % ';').first.trim.lc
+        form := []
+        json := Nil
+        if(kind == form_types.at(0)) {
+            form = Address.read_query(visit.body)
+        } else if(kind == form_types.at(1)) {
+            form = JSON.read(visit.body).map { [name, value] |
+                [name, value.is?(Map) ? { Replay.Upload { name = value.at('name'), type = value.at('type'), data = Base64.read(value.at('data')) } } ! value]
+            }
+        } else if(kind == 'application/json') {
+            json = [JSON.read(visit.body)]
+        }
+        form = form.map { [name, value] | [name, value.is?(String) ? { value.replace("\r\n", Newline) } ! value] }
+        form? := form_types.has?(kind)
+        SCOPE
+    }
+
+    # Fills a type with what was sent. The address wins, so a form can't change
+    # which one it's for
+    .read_visit := { visit, kind |
+        parts := visit._parts
+        values := Map.new
+        kind._fields.each { name |
+            found := visit.all(name)
+            wanted := kind._field_type(name)
+            if(found.size > 0 || (parts.form? && kind._default(name).size == 0)) {
+                value := [.read_field(kind, name, wanted, found)]
+                if(value.at(0) != Missing) { values.set!(name, value.at(0)) }
+            } else if(!parts.json.nil?) {
+                body := parts.json.at(0)
+                if(!body.is?(Map)) { raise('The body has to be a JSON object') }
+                if(body.has?(name)) {
+                    rescue_field(name) { | values.set!(name, JSON.read(JSON.write(body.at(name)), wanted)) }
+                }
+            }
+        }
+        kind._fill(values)
+    }
+    Missing := Object.new
+    rescue_field := { name, block |
+        rescue { e |
+            e.field := name
+            raise(e)
+        }
+        block()
+    }
+
+    # A browser sends nothing for a box that isn't ticked, and for a list where
+    # nothing was picked
+    .read_field := { kind, name, wanted, found |
+        core := .field_core(wanted)
+        if(core.same_object?(Boolean) && found.size < 2) {
+            text := found.at(0)
+            return(text.nil? ? False ! { text == 'on' ? True ! { kind._read_field(name, text) } })
+        }
+        if(core.same_object?(List)) { return(found) }
+        if(core.is?(Record) ? False ! { core._CLASS == OneOfType && !core._item.nil? }) {
+            item := core._item
+            return(found.map { text | rescue_field(name) { | item.read(text) } })
+        }
+        if(found.size == 0) { return(Missing) }
+        if(core.same_object?(Secret)) { raise(name ++ ' is a Secret, and those cannot come from a form yet') }
+        if(core.same_object?(Replay.Upload)) {
+            if(!found.at(0).is?(Replay.Upload)) { raise(name ++ " needs a file, and a form with enctype = 'multipart/form-data'") }
+            return(found.at(0).name == '' && !wanted.same_object?(core) ? Nil ! { found.at(0) })
+        }
+        if(!found.at(0).is?(String)) { raise(name ++ ' is a file, which was not expected') }
+        kind._read_field(name, found.at(0))
+    }
+
+    # Without what where and ? add around a type
+    .field_core := { kind |
+        while(!kind.is?(Record) && kind._CLASS == OneOfType && kind._item.nil? && kind.values.size == 0) {
+            next := kind._base ||| kind._holder
+            if(next.nil?) { return(kind) }
+            kind = next
+        }
+        kind
+    }
+
+    # Turns what an on gave into a Web.Reply
+    .reply_from := { key, box |
+        value := box.at(0)
+        what := { | method := key.before(' '); 'on(' ++ method.at(0).toString ++ method.offset(1).lc ++ '(' ++ key.after(' ').toCode ++ '))' }
+        if(value.nil?) { return(key.startsWith('GET ') ? { .plain_reply(404, 'Not found') } ! { Web.Reply { status = 204 } }) }
+        if(value.is?(String)) {
+            if(value.lc.trim.startsWith('<!doctype html')) { raise(what() ++ ' gave the text of a page, which would be shown as text. Use page \{ ... } instead') }
+            return(.plain_reply(200, value))
+        }
+        if(!value.is?(Web.Reply)) {
+            kind := value.is?(Function) ? 'Function' ! { value._CLASS }
+            raise(what() ++ ' gave ' ++ ('AEIOU'.has?(kind.at(0).toString) ? 'an ' ! 'a ') ++ kind ++ ', and not what to reply. End it with page, json, redirect, a text, a Reply or Nil')
+        }
+        if(!value.problem.nil?) { raise(what() ++ ' gave a Reply that has a problem, which only one from fetch can have') }
+        value = value.with { status = value.status == 0 ? 200 ! value.status }
+        if(!value.status.between?(200, 599)) { raise(what() ++ ' gave a Reply with the status ' ++ value.status.toString) }
+        value.headers.each { h | .check_reply_header(h) }
+        value
+    }
+    .check_reply_header := { h |
+        if(!(h.is?(List) && h.size == 2)) { raise("A header has a name and a value, such as ['content-type', 'text/css']") }
+        name := h.at(0).toString
+        if(!(name != '' && Web.only?(name, 'A-Za-z0-9_-'))) { raise("Cannot send a header named '" ++ name ++ "'") }
+        if(!Web.only?(h.at(1).toString, ' -~')) { raise('The value of the header ' ++ name ++ ' has characters that cannot be sent') }
+        if(['connection', 'content-length', 'transfer-encoding', 'date', 'set-cookie'].has?(name.lc)) { raise('The header ' ++ name ++ ' is up to the server, so leave it out') }
+    }
+    .plain_reply := { status, text | Web.Reply { status = status, headers = [['content-type', 'text/plain; charset=utf-8']], body = text } }
+
+    # As in a recording, below the step
+    .visit_block := { visit |
+        Web.block(visit.headers ++ (visit.visitor.nil? ? [] ! { [['visitor', visit.visitor]] }), visit.body)
+    }
+    .read_visit_step := { step |
+        rest := step.name.after(' ')
+        parts := Web.read_block(step.block)
+        who := parts.at(0).find { h | h.at(0) == 'visitor' }
+        Replay.Visit {
+            method = rest.before(' ')
+            address = rest.after(' ')
+            headers = parts.at(0).reject { h | h.at(0) == 'visitor' }
+            body = parts.at(1)
+            visitor = who.nil? ? Nil ! { who.at(1) }
+        }
+    }
+    .visit_words := { visit |
+        visit.method ++ ' ' ++ visit.address ++ (visit.body == '' ? '' ! { ' ' ++ (visit.body.replace(Newline, ' ')) }) ++ (visit.visitor.nil? ? '' ! { ' as ' ++ visit.visitor })
+    }
+    .visit_title := { number, visit | number.toString ++ ' ' ++ visit.method ++ ' ' ++ visit.address }
+    .visit_text := { number, visit, time | .title('visit', .visit_title(number, visit), time) ++ .indent(.visit_block(visit)) }
+
+    # A picture isn't text, so there's only enough to see if it's the same one
+    .sent_text := { number, reply |
+        in_letters := VirtualMachine._retrieve('is text')
+        body := in_letters(reply.body) ? reply.body ! { reply.body.bytes.size.toString ++ ' bytes with the SHA-256 ' ++ Hash.sha256(reply.body) }
+        'sent ' ++ number.toString ++ ' ' ++ reply.status.toString ++ Newline ++ .indent(Web.block(reply.headers, body))
+    }
+}
+
+# The words of a program that others visit
+visit_words_for := { session |
+    # Every session has its own, since styles have numbers. They say which one
+    # is needed, and only the first one takes time
+    made := Map.new
+    library := { name |
+        if(!made.has?(name)) { made.set!(name, name == 'HTML' ? { Replay.html_library.new } ! { Replay.css_library.new }) }
+        made.at(name)
+    }
+    make := { |
+        HTML := { | library('HTML') }
+        CSS := { | library('CSS') }
+        Get := { path : String | Replay.route('GET', path) }
+        Post := { path : String | Replay.route('POST', path) }
+        Put := { path : String | Replay.route('PUT', path) }
+        Patch := { path : String | Replay.route('PATCH', path) }
+        Delete := { path : String | Replay.route('DELETE', path) }
+        Reply := Web.Reply
+        Upload := Replay.Upload
+
+        # Where the visitor goes next. An address from a visitor can't lead to
+        # another site, since fooling people is all that would be good for
+        redirect := { path : String |
+            if(!path.startsWith('/') || path.startsWith('//') || path.has?('\\')) {
+                raise('redirect needs a path that starts with /, not ' ++ path.toCode ++ ". For another site, use an address such as Address.read('https://example.com')")
+            }
+            Web.Reply { status = 303, headers = [['location', Address.read('http://here').follow(path).toString.offset(11)]] }
+        }
+        redirect += { address : Address | Web.Reply { status = 303, headers = [['location', address.toString]] } }
+        json := { value | Web.Reply { status = 200, headers = [['content-type', 'application/json']], body = JSON.write(value) } }
+
+        # Makes a page as HTML.page does
+        page := { block : Function | html(library('HTML').page(@block)) }
+        html := { text | Web.Reply { status = 200, headers = [['content-type', 'text/html; charset=utf-8']], body = text } }
+        SCOPE
+    }
+    make()
+}
+
+break_with := { session, e, line |
+    session.break_step('Error: ' ++ (e.message.toString % Newline).first ++ (line.nil? ? '' ! { ' (' ++ Replay.show_place(session.code, line) ++ ')' }))
+}
+
+# Does what the program says for a request. An error is only the problem of this
+# visitor, and counts like a rule that broke, so the step can be undone
+serve_visit := { session, number, visit |
+    send := { reply |
+        if(session.visiting.has?(number.toString)) {
+            session.visiting.remove!(number.toString)
+            respond := session.respond.at(0)
+            respond(number, reply)
+        }
+        Nil
+    }
+    key := Replay.find_route(session.doers.keys.keep { k | Replay.route?(k) }, visit.method, visit.path)
+    if(key.nil?) { return(send(Replay.plain_reply(404, 'Not found'))) }
+    rescue { e |
+        line := Replay.line(Mirror.of(SCOPE).caller)
+        break_with(session, e, line)
+        send(Replay.plain_reply(500, 'Something went wrong here'))
+    }
+    does := session.doers.at(key)
+    asked := read_or_say { | Replay.Asked.new(visit, key) }
+    if(asked.is?(Web.Reply)) { return(send(asked)) }
+    given := does.at(1).nil? ? { [asked] } ! { [read_or_say { | asked.as(does.at(1)) }] }
+    if(given.at(0).is?(Web.Reply)) { return(send(given.at(0))) }
+    if(!does.at(1).nil?) { given.push!(asked) }
+    action := does.at(0)
+    count := does.at(0).maximum_argument_size
+    if(count > given.size) { raise('An on for a page gets the request' ++ (given.size == 2 ? ' after what was sent' ! '') ++ ', and nothing else') }
+    given = given.limit(count)
+    send(Replay.reply_from(key, [action(*given)]))
+}
+
+# What the block makes of what was sent, or the reply that says what's wrong
+# with that
+read_or_say := { block |
+    rescue { e |
+        field := e._retrieve('field')
+        message := e.message.toString
+        Replay.plain_reply(422, field.nil? || message.startsWith(field.toString) ? message ! { field.toString ++ ': ' ++ message })
+    }
+    block()
+}
+
+# An error in a timer or when a reply comes would end the program. One that has
+# pages is there for others too, so it only says so and goes on
+keep_going := { session, block |
+    if(session.routes.size == 0) { return(block()) }
+    rescue { e |
+        line := Replay.line(Mirror.of(SCOPE).caller)
+        break_with(session, e, line)
+    }
+    block()
+}

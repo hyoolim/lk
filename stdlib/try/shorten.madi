@@ -47,7 +47,9 @@ Try.extend {
         }
         session := Nil
         seen := 0
-        asks := { | web.nil? ? '' ! { web.made.join } }
+        sents := []
+        respond := { number, reply | sents.push!(Replay.sent_text(number, reply)); Nil }
+        asks := { | (web.nil? ? '' ! { web.made.join }) ++ sents.join }
         key := mistake.key
         done? := False
         time := steps.at(0).time
@@ -86,7 +88,7 @@ Try.extend {
         }
         write! := { step, refused, asked, text, error |
             title := Replay.title(step.kind, step.name, step.time)
-            block := ['reply', 'code'].has?(step.kind) ? { Replay.indent(step.block) } ! ''
+            block := ['reply', 'code', 'visit'].has?(step.kind) ? { Replay.indent(step.block) } ! ''
             lines.push!(title ++ block ++ (refused.nil? ? '' ! { 'refused ' ++ refused ++ Newline }) ++ asked ++ Replay.output(text, error))
             if(step.kind != 'start') {
                 words.push!([step, step.time - last_time, refused])
@@ -94,7 +96,7 @@ Try.extend {
             }
             last_time = step.time
         }
-        clear := { | printed.clear!; if(!web.nil?) { web.made.clear! } }
+        clear := { | printed.clear!; sents.clear!; if(!web.nil?) { web.made.clear! } }
 
         # What goes wrong before a step is due to a timer, so the recording ends
         # there. This has already gone on to the step, so that's done again
@@ -129,7 +131,7 @@ Try.extend {
             error = Try.attempt(Try.ShortenLimit) { session.step(step) }
             over? := wrong?(error)
             if(done?) {
-                refused? := !mistake.step.nil? && (['click', 'do'].has?(step.kind)) && error.nil?
+                refused? := !mistake.step.nil? && (['click', 'do', 'visit'].has?(step.kind)) && error.nil?
                 if(refused?) {
                     write!(step, session.just_broken.join(', '), asked, text, Nil)
                 } else {
@@ -149,6 +151,7 @@ Try.extend {
             error := Try.attempt(Try.ShortenLimit) {
                 session = recording.state.nil? ? { Replay.start(seed, time, code, @out, Replay@no_language, web, Nil, recording.loose) } !
                     { Replay.begin(recording, time, code, @out, Replay@no_language, web, Nil) }
+                session.respond.set!(0, @respond)
             }
             if(!error.nil? || missing?) { return(Nil) }
 
@@ -215,7 +218,7 @@ Try.extend {
 
         # One with only the last minutes has its seed in the saved state
         random? := code.has?('random') && (recording.state.nil?)
-        counted? := { s | ['click', 'do', 'run'].has?(s.kind) }
+        counted? := { s | ['click', 'do', 'run', 'visit'].has?(s.kind) }
         tried := Map.new
         spent := .spent
         enough? := False
@@ -387,6 +390,8 @@ Try.extend {
                 reply := Replay.reply_in(step)
                 'reply ' ++ number ++ ' to ' ++ (asked.at(number) ||| 'a request') ++ ': ' ++ step.name.offset(number.size + 1) ++
                     (reply.body.size == 0 ? '' ! { ' ' ++ Past.show(reply.body) })
+            } else if(step.kind == 'visit') {
+                Replay.visit_words(Replay.read_visit_step(step))
             } else {
                 step.kind ++ ' ' ++ step.name
             }
@@ -429,7 +434,7 @@ Try.extend {
         asked := Map.new
         parsed.steps.each { s | s.asks.each { a | asked.set!(a.number.toString, a.line) } }
         timed? := ['every', 'sleep', 'within', 'now'].any? { w | code.has?(w) }
-        writeLine(look.found.key.at(0) == 'rule' ? { 'Broken rule: ' ++ look.found.key.at(1) } ! { 'Error: ' ++ parsed.steps.last.error })
+        writeLine(look.found.key.at(0) == 'rule' ? { Replay.broken_text(look.found.key.at(1)) } ! { 'Error: ' ++ parsed.steps.last.error })
         .step_words(best.words, asked, timed?).each { w | writeLine('    ', w) }
         tell := { text | STDOUT.flush!; STDERR.writeLine(text) }
         steps_in := { steps | steps.count { s | s.kind != 'start' && (s.kind != 'end') } }

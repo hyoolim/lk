@@ -86,10 +86,11 @@ Replay.extend {
 
     # The text of a step in a recording, without what it printed
     .step_text := { step |
-        .title(step.kind, step.name, step.time) ++ (['reply', 'code'].has?(step.kind) ? { .indent(step.block) } ! '') ++ .show_refused(step) ++ .show_asks(step)
+        .title(step.kind, step.name, step.time) ++ (['reply', 'code', 'visit'].has?(step.kind) ? { .indent(step.block) } ! '') ++ .show_refused(step) ++ .show_asks(step) ++ .show_sents(step)
     }
     .show_refused := { step | step.refused.nil? ? '' ! { 'refused ' ++ step.refused ++ Newline } }
 
+    .show_sents := { step | step.sents.map { s | 'sent ' ++ s.line ++ Newline ++ Replay.indent(s.block) } .join }
     .show_asks := { step |
         step.asks.map { a | 'ask ' ++ a.number.toString ++ ' ' ++ a.line ++ Newline ++ Replay.indent(a.block) } .join
     }

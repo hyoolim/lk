@@ -1,0 +1,259 @@
+# The server of madi run and madi record, for programs with pages. It turns what
+# browsers send into what a recording can have, and sends the replies. How
+# requests arrive is in src/server.c, and which on they're for in replay/visits.madi. It's not in Replay itself,
+# so that only those who need it wait for it to load
+needs(File, Hash, JSON, Replay, Token, VirtualMachine, Web)
+Kinds_of_files := Map.new([
+    ['html', 'text/html; charset=utf-8'], ['htm', 'text/html; charset=utf-8'], ['css', 'text/css; charset=utf-8']
+    ['js', 'text/javascript; charset=utf-8'], ['mjs', 'text/javascript; charset=utf-8'], ['json', 'application/json']
+    ['txt', 'text/plain; charset=utf-8'], ['csv', 'text/csv; charset=utf-8'], ['xml', 'application/xml']
+    ['webmanifest', 'application/manifest+json'], ['wasm', 'application/wasm'], ['pdf', 'application/pdf'], ['zip', 'application/zip']
+    ['svg', 'image/svg+xml'], ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['gif', 'image/gif']
+    ['webp', 'image/webp'], ['avif', 'image/avif'], ['ico', 'image/x-icon'], ['woff', 'font/woff'], ['woff2', 'font/woff2']
+    ['ttf', 'font/ttf'], ['otf', 'font/otf'], ['mp3', 'audio/mpeg'], ['m4a', 'audio/mp4'], ['wav', 'audio/wav'], ['ogg', 'audio/ogg']
+    ['mp4', 'video/mp4'], ['webm', 'video/webm'], ['mov', 'video/quicktime']
+])
+Cookie := 'visitor'
+Left_out := '\{left out}'
+Letters_of_token := 'A-Za-z0-9_-'.toCharacterSet
+
+PageServer := Object.with { }
+PageServer.extend {
+    # Opens a server that knows which visitor it is, but doesn't tell the program
+    # more than a name for them. say is for what whoever runs it should know
+    .open := { port, everyone?, folder, say |
+        start := VirtualMachine._retrieve('new server')
+        engine := start(port, everyone?)
+        engine.take_signals
+
+        # What's still needed for a reply, by the number of the request
+        open_requests := Map.new
+        count := 0
+        input? := False
+        stopped? := False
+        told? := False
+        address := { | 'http://localhost:' ++ engine.port.toString }
+
+        # Headers of every reply. A page that's shown again could be another one
+        # by then, and browsers shouldn't guess what something is
+        lines_of := { headers, more |
+            all := [['x-content-type-options', 'nosniff']] ++ more
+            if(!headers.any? { h | h.at(0).toString.lc == 'cache-control' }) { all.push!(['cache-control', 'no-cache, private']) }
+            (all ++ headers).map { h | h.at(0).toString ++ ': ' ++ h.at(1).toString ++ "\r\n" } .join
+        }
+        answer := { number, reply, more | engine.reply(number, reply.status, lines_of(reply.headers, more), reply.body) }
+        plain := { number, status, text | answer(number, Replay.plain_reply(status, text), []) }
+
+        # Sends what the program replied
+        reply := { number, given |
+            waiting := open_requests.at(number)
+            if(!waiting.nil?) {
+                open_requests.remove!(number)
+                answer(waiting.at(0), given, waiting.at(1))
+            }
+            Nil
+        }
+
+        # Another page can make a browser send a form here, with its cookie. That
+        # could order something without anyone knowing
+        from_elsewhere? := { method, header |
+            if(method == 'GET') { return(False) }
+            from := header('sec-fetch-site')
+            if(!from.nil?) { return(!['same-origin', 'none'].has?(from)) }
+            origin := header('origin')
+            if(origin.nil?) { return(False) }
+            origin.after('://') != header('host')
+        }
+
+        # Returns a name for the visitor, and the cookie that they need for it if
+        # they're new. Nobody can go from the name to the cookie, so it may be in
+        # a recording
+        who_is := { header, secure? |
+            token := Nil
+            ((header('cookie') ||| '') % ';').each { c |
+                c = c.trim
+                if(c.startsWith(Cookie ++ '=')) { token = c.offset(Cookie.size + 1) }
+            }
+            known? := !token.nil? && token.size == 43 && Letters_of_token.has?(token)
+            if(!known?) { token = Token.text }
+            cookies := known? ? [] !
+                { [['set-cookie', Cookie ++ '=' ++ token ++ '; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000' ++ (secure? ? '; Secure' ! '')]] }
+            [Hash.sha256('visitor ' ++ token).limit(16), cookies]
+        }
+
+        # Turns one request into a Visit, or replies to it here
+        read_one := { r, session |
+            number := r.at(0)
+            method := r.at(1) == 'HEAD' ? 'GET' ! { r.at(1) }
+            target := r.at(2)
+            headers := Web.read_all_headers(r.at(3))
+            header := { name | found := headers.find { h | h.at(0) == name }; found.nil? ? Nil ! { found.at(1) } }
+            if(!r.at(5) && !(header('content-type') ||| '').lc.startsWith('multipart/form-data')) { plain(number, 415, 'This only takes text in UTF-8'); return(Nil) }
+            if(!target.startsWith('/')) { plain(number, 400, 'Bad request'); return(Nil) }
+            path := (target % '?').first
+            routes := session.routes
+            route := Replay.find_route(routes, method, path)
+            if(route.nil?) {
+                others := Replay.methods_for(routes, path)
+                if(others.size > 0) {
+                    answer(number, Replay.plain_reply(405, 'Not possible here'), [['allow', others.join(', ')]])
+                } else if(folder.nil? || method != 'GET' || !send_file?(number, path, @header)) {
+                    plain(number, 404, 'Not found')
+                }
+                return(Nil)
+            }
+            if(from_elsewhere?(method, @header)) { plain(number, 403, 'This came from another site'); return(Nil) }
+            code := session.code.lc
+            body := [read_body(r.at(4), headers, @header)]
+            if(body.at(0).nil?) { plain(number, 400, 'Cannot read what was sent'); return(Nil) }
+            query := target.has?('?') ? { hide_in_form(target.after('?')) } ! Nil
+            who := code.has?('visitor') ? { who_is(@header, header('x-forwarded-proto') == 'https') } ! [Nil, []]
+            count += 1
+            open_requests.set!(count, [number, who.at(1)])
+            [count, Replay.Visit {
+                method = method
+                address = path ++ (query.nil? ? '' ! { '?' ++ query })
+                headers = headers.keep { h | h.at(0) == 'content-type' || (!Web.Private.has?(h.at(0)) && ["'", '"'].any? { q | code.has?(q ++ h.at(0) ++ q) }) }
+                body = body.at(0)
+                visitor = who.at(0)
+            }]
+        }
+
+        # Sends a file from the folder. Gives False if there's none
+        send_file? := { number, path, header |
+            parts := Replay.path_parts(path)
+            if(parts.nil?) { return(False) }
+            parts = parts.reject('')
+
+            # The ones that start with a dot are hidden, and .. leads out of it
+            if(parts.any? { p | p.startsWith('.') || p.has?('/') || p.bytes.has?(0) }) { return(False) }
+            file := File.new(([folder] ++ parts).join('/'))
+            if(file.directory?) {
+                if(!path.endsWith('/')) {
+                    if(!File.new(file.path ++ '/index.html').exists?) { return(False) }
+                    answer(number, Web.Reply { status = 308, headers = [['location', '/' ++ parts.map { p | Address.encode(p) } .join('/') ++ '/']] }, [])
+                    return(True)
+                }
+                file = File.new(file.path ++ '/index.html')
+            }
+            if(!file.exists? || file.directory? || !file.readable?) { return(False) }
+            size := file.size
+            version := '"' ++ size.toString ++ '-' ++ file.modified.seconds.toString ++ '"'
+            headers := [
+                ['content-type', Kinds_of_files.at((file.name % '.').last.lc) ||| 'application/octet-stream'], ['etag', version], ['cache-control', 'no-cache']
+                ['accept-ranges', 'bytes']
+            ]
+            if(header('if-none-match') == version) {
+                answer(number, Web.Reply { status = 304, headers = headers }, [])
+                return(True)
+            }
+            range := read_range(header('range'), size)
+            if(!range.nil?) {
+                headers.push!(['content-range', 'bytes ' ++ range.at(0).toString ++ '-' ++ (range.at(0) + range.at(1) - 1).toString ++ '/' ++ size.toString])
+                engine.reply_file(number, 206, lines_of(headers, []), file.path, range.at(0), range.at(1))
+            } else {
+                engine.reply_file(number, 200, lines_of(headers, []), file.path, 0, size)
+            }
+            True
+        }
+
+        # Waits for requests that are for the program, for so many seconds or
+        # until something is typed. Returns them as [number, Visit]
+        wait := { seconds, with_input, session |
+            result := engine.wait(seconds, with_input)
+            input? = result.at(1)
+            stopped? = result.at(2)
+            result.at(0).map { r | read_one(r, session) } .reject { r | r.nil? }
+        }
+        close := { | engine.close }
+        terminal? := { | engine.terminal? }
+
+        # Passwords would be in the recording, so the program doesn't get them
+        private? := { name | Web.PrivateFields.has?(name.lc) || name.lc.has?('password') }
+        hide_in_form := { text |
+            parts := text % '&'
+            if(!parts.any? { p | private?((p % '=').first) }) { return(text) }
+            tell()
+            parts.map { p | name := (p % '=').first; private?(name) ? { name ++ '=' ++ Address.encode(Left_out) } ! p } .join('&')
+        }
+        hide_in := { value |
+            if(value.is?(List)) { return(value.map { v | hide_in(v) }) }
+            if(!value.is?(Map)) { return(value) }
+            result := Map.new
+            value.keys.each { k | result.set!(k, private?(k) ? { tell(); Left_out } ! { hide_in(value.at(k)) }) }
+            result
+        }
+        tell := { |
+            if(!told?) {
+                told? = True
+                say('Left out a password or token that a visitor sent, since a recording would have it')
+            }
+        }
+
+        # Returns the body as a recording can have it, or Nil. A form with files
+        # becomes JSON, since those can have any bytes
+        read_body := { body, headers, header |
+            rescue { e | Nil }
+            given := header('content-type') ||| ''
+            kind := (given % ';').first.trim.lc
+            if(kind == 'application/x-www-form-urlencoded') { return(hide_in_form(body)) }
+            if(kind == 'application/json') {
+                value := [JSON.read(body)]
+                hidden := [hide_in(value.at(0))]
+                return(value.at(0) == hidden.at(0) ? body ! { JSON.write(hidden.at(0)) })
+            }
+            if(kind != 'multipart/form-data') { return(body) }
+            pairs := read_parts(body, parameter(given, 'boundary'))
+            JSON.write(pairs.map { [name, value] | [name, private?(name) ? { tell(); Left_out } ! value] })
+        }
+        SCOPE
+    }
+}
+
+# A value such as boundary in form-data; boundary=abc or name="abc"
+parameter := { text, wanted |
+    at := text.find(';')
+    while(!at.nil?) {
+        rest := text.offset(at + 1)
+        equals := rest.find('=')
+        if(equals.nil?) { return(Nil) }
+        name := rest.limit(equals).trim.lc
+        quoted? := rest.offset(equals + 1).startsWith('"')
+        start := equals + (quoted? ? 2 ! 1)
+        end := rest.find(quoted? ? '"' ! ';', start) ||| rest.size
+        if(name == wanted) { return(rest.slice(start, end - start)) }
+        text = rest
+        at = rest.find(';', end)
+    }
+    Nil
+}
+
+# The names and values of a form with files, as in RFC 7578
+read_parts := { body, boundary |
+    if(boundary.nil? || boundary == '') { raise('There is no boundary') }
+    parts := ("\r\n" ++ body) % ("\r\n--" ++ boundary)
+    if(parts.size < 2 || !parts.last.startsWith('--')) { raise('The form is not complete') }
+    parts.slice(1, parts.size - 2).map { part |
+        end := part.find("\r\n\r\n")
+        headers := Web.read_all_headers(part.limit(end))
+        about := headers.find { h | h.at(0) == 'content-disposition' } .at(1)
+        name := parameter(about, 'name')
+        file := parameter(about, 'filename')
+        data := part.offset(end + 4)
+        if(name.nil?) { raise('A part has no name') }
+        kind := headers.find { h | h.at(0) == 'content-type' }
+        [name, file.nil? ? data ! { Map.new([['name', file], ['type', kind.nil? ? '' ! { kind.at(1) }], ['data', Base64.write(data)]]) }]
+    }
+}
+
+# Where a part of a file starts, and its size, for bytes=0-499, bytes=500- or
+# bytes=-500. Nil is all of it, which is also fine for what this can't read
+read_range := { text, size |
+    if(text.nil?) { return(Nil) }
+    if(!text.startsWith('bytes=')) { return(Nil) }
+    ends := text.offset(6) % '-'
+    if(ends.size != 2 || ends.join == '' || !Web.only?(ends.join, '0-9') || ends.join.size > 30) { return(Nil) }
+    first := ends.at(0) == '' ? { (size - ends.at(1).toInteger).max(0) } ! { ends.at(0).toInteger }
+    last := ends.at(0) == '' || ends.at(1) == '' ? { size - 1 } ! { ends.at(1).toInteger.min(size - 1) }
+    first > last ? Nil ! { [first, last - first + 1] }
+}

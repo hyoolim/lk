@@ -1,25 +1,68 @@
+import Charts
 import SwiftUI
 
 // Shows a Madi app with the controls of iOS. The app says what there is, and here is what each word becomes
 @main
 struct MadiApp: App {
+    @Environment(\.scenePhase) private var phase
     @State private var madi = Madi()
 
     var body: some Scene {
         WindowGroup {
             AppView().environment(madi)
+                .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in madi.tellDay() }
         }
+        .onChange(of: phase) { if phase == .active { madi.tellDay() } }
     }
 }
 
-// An iPhone shows one screen at a time. An iPad has room for the first one next to the others
+// The names that Apple has for the pictures of tabs
+let symbols = [
+    "home": "house", "list": "list.bullet", "today": "checkmark.circle", "calendar": "calendar", "chart": "chart.bar",
+    "search": "magnifyingglass", "person": "person", "settings": "gearshape",
+]
+
+// An iPhone shows one screen at a time. An iPad has room for the first one next to the others, if anything opens some
 struct AppView: View {
     @Environment(Madi.self) private var madi
     @Environment(\.horizontalSizeClass) private var width
 
+    private var opensSome: Bool {
+        madi.screens.count > 1 || (madi.screens.first?.all("section") ?? []).contains { $0.all("item").contains { $0.open != nil } }
+    }
+
+    // The program only says what's in the chosen tab
+    private var chosen: Binding<String> {
+        let now = madi.tabs.first { $0.selected == true }?.does ?? ""
+
+        return Binding(get: { now }, set: { if $0 != now { madi.press($0) } })
+    }
+
     var body: some View {
         Group {
-            if width == .regular {
+            if madi.tabs.isEmpty {
+                screens
+            } else {
+                TabView(selection: chosen) {
+                    ForEach(madi.tabs, id: \.does) { tab in
+                        Tab(tab.title ?? "", systemImage: symbols[tab.icon ?? ""] ?? "circle", value: tab.does ?? "") {
+                            if tab.selected == true { screens }
+                        }
+                    }
+                }
+            }
+        }
+        // Pulling the sheet down is the same as its cancel button. iOS also says that it's gone when the program closed it
+        .sheet(isPresented: Binding(get: { madi.sheet != nil }, set: { if !$0 { madi.press(madi.sheet?.close) } })) {
+            if let sheet = madi.latestSheet {
+                SheetView(sheet: sheet)
+            }
+        }
+    }
+
+    private var screens: some View {
+        Group {
+            if width == .regular, opensSome {
                 NavigationSplitView {
                     ScreenView(at: 0).navigationSplitViewColumnWidth(min: 320, ideal: 380)
                 } detail: {
@@ -32,12 +75,6 @@ struct AppView: View {
                 .navigationSplitViewStyle(.balanced)
             } else {
                 stack(from: 0)
-            }
-        }
-        // Pulling the sheet down is the same as its cancel button. iOS also says that it's gone when the program closed it
-        .sheet(isPresented: Binding(get: { madi.sheet != nil }, set: { if !$0 { madi.press(madi.sheet?.close) } })) {
-            if let sheet = madi.latestSheet {
-                SheetView(sheet: sheet)
             }
         }
     }
@@ -63,9 +100,9 @@ struct ScreenView: View {
         let screen = madi.latest.indices.contains(at) ? madi.latest[at] : nil
 
         Form {
-            PartsView(parts: (screen?.parts ?? []).filter { ["group", "form"].contains($0.word) })
+            PartsView(parts: (screen?.parts ?? []).filter { ["section", "form"].contains($0.word) })
         }
-        .navigationTitle(screen?.title ?? "")
+        .navigationTitle(screen?.all("tab").first { $0.selected == true }?.title ?? screen?.title ?? "")
         .navigationBarTitleDisplayMode(at == 0 ? .large : .inline)
         .toolbar {
             if at == 0 {
@@ -80,7 +117,7 @@ struct ScreenView: View {
 
             ToolbarItemGroup(placement: .primaryAction) {
                 ForEach(Array((screen?.all("button") ?? []).enumerated()), id: \.offset) { _, button in
-                    Button(button.label ?? "") { madi.press(button.does) }
+                    ButtonView(button: button)
                 }
             }
         }
@@ -142,7 +179,7 @@ struct PartView: View {
         let label = part.label ?? ""
 
         switch part.word {
-        case "group":
+        case "section":
             Section(part.title ?? "") { PartsView(parts: part.parts ?? []) }
         case "form":
             // A sheet has the button at the top, see above
@@ -154,17 +191,31 @@ struct PartView: View {
             SubmitView(label: label)
         case "row":
             HStack { PartsView(parts: part.parts ?? []) }
-        case "space":
+        case "spacer":
             Spacer()
         case "text":
             Text(part.words ?? "")
                 .fontWeight(part.kind == "strong" ? .semibold : nil)
                 .foregroundStyle(part.kind == "problem" ? .red : part.kind == "note" ? .secondary : .primary)
         case "button":
-            Button(label, role: part.kind == "danger" ? .destructive : nil) { madi.press(part.does) }
+            ButtonView(button: part)
         case "field":
-            FieldView(part: part, text: entered)
-        case "choice":
+            if let least = part.min {
+                StepperView(part: part, range: least...max(least, Int(part.max ?? 0)), text: entered)
+            } else if part.kind == "date" {
+                DatePicker(
+                    label, selection: Binding(get: { Day.date(of: part.value ?? "") }, set: { entered.wrappedValue = Day.text(of: $0) }),
+                    displayedComponents: .date)
+            } else {
+                FieldView(part: part, text: entered)
+            }
+        case "calendar":
+            CalendarView(marked: Set(part.marked ?? []), day: entered).accessibilityLabel(label)
+        case "progress":
+            AmountView(part: part)
+        case "chart":
+            ChartView(chart: part)
+        case "select":
             Picker(label, selection: entered) {
                 ForEach(part.options ?? [], id: \.self) { Text($0) }
             }
@@ -181,6 +232,155 @@ struct PartView: View {
 extension EnvironmentValues {
     // What the form around a button does
     @Entry var formDoes: String?
+}
+
+// Some ask before they do it. Only a yes gets to the program, and into the recording
+struct ButtonView: View {
+    @Environment(Madi.self) private var madi
+    @State private var isAsking = false
+    let button: Part
+
+    var body: some View {
+        let label = button.label ?? "", asks = button.confirm ?? "", role: ButtonRole? = button.kind == "danger" ? .destructive : nil
+
+        Button(label, role: role) {
+            if asks.isEmpty { madi.press(button.does) } else { isAsking = true }
+        }
+        .alert("\(label)?", isPresented: $isAsking) {
+            Button(label, role: role) { madi.press(button.does) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(asks)
+        }
+    }
+}
+
+struct StepperView: View {
+    let part: Part, range: ClosedRange<Int>
+    @Binding var text: String
+
+    var body: some View {
+        Stepper(value: Binding(get: { Int(text) ?? range.lowerBound }, set: { text = String($0) }), in: range) {
+            LabeledContent(part.label ?? "") { Text(text).monospacedDigit() }
+        }
+    }
+}
+
+struct AmountView: View {
+    let part: Part
+
+    var body: some View {
+        let amount = part.amount ?? 0, most = max(part.max ?? 1, 0.000001)
+
+        VStack(spacing: 8) {
+            LabeledContent(part.label ?? "", value: "\(amount.formatted()) of \((part.max ?? 0).formatted())")
+            ProgressView(value: min(max(amount, 0), most), total: most)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// Two points can have the same label, so their places keep them apart
+struct ChartView: View {
+    let chart: Part
+
+    var body: some View {
+        let points = Array((chart.parts ?? []).enumerated())
+        let most = max(chart.max ?? points.map { $0.element.amount ?? 0 }.max() ?? 0, 1)
+
+        VStack(alignment: .leading, spacing: 12) {
+            Text(chart.label ?? "").font(.subheadline).foregroundStyle(.secondary)
+
+            Chart(points, id: \.offset) { at, point in
+                let x = PlottableValue.value("When", String(at)), y = PlottableValue.value("Amount", point.amount ?? 0)
+
+                Plot {
+                    if chart.kind == "line" {
+                        LineMark(x: x, y: y)
+                        PointMark(x: x, y: y)
+                    } else {
+                        BarMark(x: x, y: y, width: .ratio(0.5)).cornerRadius(4)
+                    }
+                }
+                .accessibilityLabel(point.label ?? "")
+                .accessibilityValue((point.amount ?? 0).formatted())
+            }
+            .chartYScale(domain: 0...most)
+            .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+            .chartXAxis {
+                // All of them don't fit on a phone, and the last one matters most
+                AxisMarks(values: points.map(\.offset).filter { (points.count - 1 - $0) % 2 == 0 }.map { String($0) }) { mark in
+                    AxisValueLabel { Text(mark.as(String.self).flatMap { Int($0) }.map { points[$0].element.label ?? "" } ?? "").fixedSize() }
+                }
+            }
+            .frame(height: 160)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+// The calendar of iOS can only mark days in UIKit. Which month is there isn't in the recording, like how far someone
+// scrolled
+struct CalendarView: UIViewRepresentable {
+    let marked: Set<String>
+    @Binding var day: String
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UICalendarView {
+        let view = UICalendarView()
+
+        view.calendar = Day.calendar
+        view.delegate = context.coordinator
+        view.selectionBehavior = UICalendarSelectionSingleDate(delegate: context.coordinator)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return view
+    }
+
+    func updateUIView(_ view: UICalendarView, context: Context) {
+        let before = context.coordinator.shown
+
+        context.coordinator.shown = self
+
+        if let selection = view.selectionBehavior as? UICalendarSelectionSingleDate,
+           selection.selectedDate.map({ Day.text(of: $0) }) != day {
+            selection.setSelected(Day.parts(of: day), animated: false)
+            view.visibleDateComponents = Day.parts(of: day)
+        }
+
+        let changed = before.marked.symmetricDifference(marked)
+
+        if !changed.isEmpty {
+            view.reloadDecorations(forDateComponents: changed.map { Day.parts(of: $0) }, animated: true)
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UICalendarView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+
+        let size = uiView.systemLayoutSizeFitting(
+            CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+
+        return CGSize(width: width, height: size.height)
+    }
+
+    final class Coordinator: NSObject, UICalendarViewDelegate, UICalendarSelectionSingleDateDelegate {
+        var shown: CalendarView
+
+        init(_ shown: CalendarView) { self.shown = shown }
+
+        func calendarView(_ view: UICalendarView, decorationFor parts: DateComponents) -> UICalendarView.Decoration? {
+            shown.marked.contains(Day.text(of: parts)) ? .default(color: view.tintColor, size: .small) : nil
+        }
+
+        // One day is always chosen
+        func dateSelection(_ selection: UICalendarSelectionSingleDate, canSelectDate parts: DateComponents?) -> Bool { parts != nil }
+
+        func dateSelection(_ selection: UICalendarSelectionSingleDate, didSelectDate parts: DateComponents?) {
+            if let parts { shown.day = Day.text(of: parts) }
+        }
+    }
 }
 
 struct SubmitView: View {
@@ -257,7 +457,7 @@ struct ItemView: View {
         }
         // Without this, a tap anywhere in the line presses both
         .buttonStyle(.borderless)
-        .listRowBackground(item.chosen == true ? Color.accentColor.opacity(0.15) : nil)
+        .listRowBackground(item.selected == true ? Color.accentColor.opacity(0.15) : nil)
         .swipeActions {
             if let remove = item.remove {
                 Button("Remove", role: .destructive) { madi.press(remove) }

@@ -663,6 +663,35 @@ sent                        # => ['https://example.com/tea']
 
 `Web.access` takes the sites, and secrets with a site and a value. In a test the value can be anything, as with `Web.access(['https://example.com'], [Web.secret('SHOP_KEY', 'https://example.com', 'only a test')])`, and a program can be tested without one, as above.
 
+### Going on from a saved state
+
+A session that begins with `Replay.start_with_state` can give what it's like as text, with `save_state`. `Replay.resume` makes one that goes on from there, also in another run of Madi, without doing the steps before it again:
+
+```madi
+counter := "total := 0
+on('add') \{ total += 5; writeLine(total) }"
+first := Replay.start_with_state(1, 100, counter, @out)
+first.click('add', 101)
+state := first.save_state
+printed.clear!
+
+second := Replay.resume(state, @out)
+second.click('add', 102)
+printed.join                # => "10\n"
+```
+
+Everything the program made is in there: variables, records, functions with their own variables, timers, rules, and what comes next from `random`. The code is too, so this goes on with other code: `second.change(new_code, time)`. Both take a language and `web` at the end, the same ones as before, since the state doesn't have them.
+
+Nothing is printed until the next step. The text only works with the same version of Madi and the same language, and `resume` raises an error otherwise. There's no `past` before the state, because it doesn't say what happened.
+
+`save_state` raises an error for what it can't save:
+
+- something that waits, such as `sleep` or a `fetch` without a block that has no reply yet
+- a type that a step made, or one that a changed program has under the same name while something still uses the old one
+- a program that gets secrets
+
+Asking again after a later step can work.
+
 ### Adding words
 
 A fifth argument to `Replay.start`, and a last one to `Replay.again`, gives the program more words. It's a function that gets a scope called the host, and returns a scope with the words:
@@ -695,6 +724,7 @@ The host has:
 | `define(name, value)` | Gives the program another word later, or changes it. A variable of the program with that name wins |
 | `restart { ... }` | Runs before [changed code](#changing-the-code-while-it-runs) takes over, to forget what the old code said when it started |
 | `restarting?` | Whether that's going on right now |
+| `saving { ... }` | Runs before the [state is saved](#going-on-from-a-saved-state), to forget what can be made again |
 | `none` | An empty set of words |
 
 A new word shouldn't reach outside by itself, such as reading a file, since a replay wouldn't get the same answer.

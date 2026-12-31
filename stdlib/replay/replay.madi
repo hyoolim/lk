@@ -8,6 +8,7 @@
 #   rules.madi           always, never and eventually
 #   formerly.madi        steps that were recorded with other code
 #   change.madi          going on with other code
+#   state.madi           what a session is like, as text to go on from
 #   write.madi           the text of a recording
 #   read.madi            reading that again, also from older versions
 #   again.madi           doing all steps of a recording again

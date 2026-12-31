@@ -12,6 +12,7 @@ What programs do inside a step comes from tests/model/model.py.
 Usage: replay.py path/to/madi path/to/stdlib [seed] [count]
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -75,7 +76,11 @@ live := { text, language | live(text, language, False) }
 moment := VirtualMachine._retrieve('new moment')
 keep := VirtualMachine._retrieve('keep')
 put_back := VirtualMachine._retrieve('put back')
-live += { text, language, undoes? |
+live += { text, language, undoes? | live(text, language, undoes?, False) }
+
+# With saves?, the session is saved as text after every step, and another one goes on from that. A few can't be
+unsaved := ['Cannot save while something waits', 'Cannot save a type that was made after the start: the type ']
+live += { text, language, undoes?, saves? |
     first_moment := moment()
     r := Replay.parse(text)
     printed := []
@@ -102,7 +107,7 @@ live += { text, language, undoes? |
             number_from(number)
             kept := undoes? && !session.nil? && (s.kind != 'code') ? { keep(session, first_moment) } ! Nil
             do_step := { | Replay.attempt { |
-                s.kind == 'start' ? { session = Replay.start(r.seed, s.time, r.code, _retrieve('out'), language, r.access.nil? ? Nil ! { make_web() }, Nil, r.loose) } ! {
+                s.kind == 'start' ? { session = Replay.start(r.seed, s.time, r.code, _retrieve('out'), language, r.access.nil? ? Nil ! { make_web() }, Nil, r.loose, saves?) } ! {
                     s.refused.nil?.not? ? { session.skip(s) } ! { s.kind == 'click' ? { session.click(s.name, s.time) } ! {
                         s.kind == 'code' ? {
                             problem := session.problem_with(s.block)
@@ -124,6 +129,13 @@ live += { text, language, undoes? |
             }
             result.push!(asks.join ++ Replay.output(printed.join, error))
             error.nil? ? Nil ! { stopped = True }
+            saves? && error.nil? ? {
+                state := Nil
+                problem := Replay.attempt { state = session.save_state }
+                problem.nil? ? {
+                    session = Replay.resume(state, _retrieve('out'), language, r.access.nil? ? Nil ! { make_web() })
+                } ! { if(!unsaved.any? { u | problem.startsWith(u) }) { raise(problem) } }
+            }
         }
     }
     result.join
@@ -191,6 +203,10 @@ def driver_of(cases):
         language = f"_retrieve('{'drawing' if case.draws else 'plain'}')"
         text += f"part{i} := {{ |\nrecording := {quote(plain)}\ntold := live(recording, {language})\nwriteLine('=== live')\nwrite(told)\n"
         text += f"writeLine('=== undone')\nwrite(live(recording, {language}, True))\n"
+
+        # There's no past before a saved state
+        if not re.search(r'\bpast\b', plain):
+            text += f"writeLine('=== saved')\nwrite(live(recording, {language}, False, True))\n"
         text += "writeLine('=== again')\nwriteLine(again(told, " + language + "))\npast := Replay.past(recording, " + language + ")\n"
         text += f"writeLine('=== 0')\nshow(past, {names_text(case.names)})\n"
 
@@ -281,6 +297,8 @@ def expected(case):
         live = live.replace(f'\nseed {case.seed}\n', f'\nseed {case.seed}\nloose names\n', 1)
 
     result = {'live': live, 'undone': live, 'again': 'the same\n', '0': case.first, 'last': case.first}
+    if not re.search(r'\bpast\b', recording_text(case)):
+        result['saved'] = live
     if case.is_old and not case.error:
         result['old'] = 'the same\n'
     if case.other:
@@ -349,6 +367,7 @@ def check(madi, lib, seeds, folder):
 WHAT = {
     'live': 'doing it live',
     'undone': 'doing every step, putting it back and doing it again',
+    'saved': 'saving it after every step and going on from that',
     'again': 'replaying it',
     'old': 'replaying it as a gibo 1',
     'other': 'replaying it with the code at the end',

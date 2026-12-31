@@ -22,6 +22,7 @@ start_fresh := { session, text, with_changes |
 change_code := { session, text, with_changes |
     plan := CodeChange.plan(session, start_fresh(session, session.code, session.changes), start_fresh(session, text, with_changes))
     parts := [session.code, session.changes, session.handlers, session.timers, session.starts, session.program, session.finish.at(0), session.doers, session.rules, session.promises, session.standing, session.broken]
+    kept_state := session.keeper.nil? ? Nil ! { session.keeper.now }
     now_time := session.time
     variables := CodeChange.no_variables
     Mirror.of(session.program).swap(variables)
@@ -41,10 +42,12 @@ change_code := { session, text, with_changes |
         session.timers = []
         session.time = session.start_time
         session.finish.set!(0, session.first_finish.at(0))
-        session.generator.init!(session.seed)
+        session.seed_random(session.seed)
         forget_start := session.restart.at(0)
         forget_start()
+        if(!session.keeper.nil?) { session.keeper.starting }
         session.start { session.run_program() }
+        if(!session.keeper.nil?) { session.keeper.changed? = True; session.keeper.ran }
         session.time = now_time
         CodeChange.carry_over(plan, variables, parts, session)
 
@@ -78,6 +81,7 @@ change_code := { session, text, with_changes |
         session.promises = parts.at(9)
         session.standing = parts.at(10)
         session.broken = parts.at(11)
+        if(!session.keeper.nil?) { session.keeper.go_back(kept_state) }
         raise(error)
     }
     plan.kept.each { n | if(!session.kept.has?(n)) { session.kept.push!(n) } }

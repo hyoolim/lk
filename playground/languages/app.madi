@@ -274,6 +274,7 @@ language := { host |
     }
 
     host.restart { | views.clear! }
+    host.saving { | made = Map.new }
 
     inputs := Map.new
 

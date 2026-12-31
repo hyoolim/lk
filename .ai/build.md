@@ -41,6 +41,8 @@ The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is wh
 
 `make editors` builds the extension for VS Code, and checks that the colors of both editors start and end where Madi itself says that texts, comments and numbers do. The colors and snippets are only in `editors/madi.tmbundle`, and the extension copies them. After a change to the syntax, change the colors there too. CI runs this as well.
 
+`ui/ios/test.sh path/to/new/folder` taps through the app in `ui/` on an iPhone simulator, on a Mac with Xcode. It isn't one of the tests, so run it after a change to `ui/`, and copy the `iphone.gibo` it makes to `tests/ui`.
+
 To run a file: `./build/debug/madi -l stdlib <file.madi>` (`-l stdlib` loads the standard library)
 
 `make format` writes all `.madi` files in one style, see [Formatting](../docs/format.md). Run it after changing any. CI runs `make format CHECK=1`, which fails if a file isn't in that style. It leaves out `stdlib/css_from_mdn.madi`, which is never changed by hand.

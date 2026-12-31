@@ -1,0 +1,108 @@
+gibo 11
+program groceries.madi
+seed 1
+code
+    # A shopping list. Nothing in here knows what kind of device it's on
+    Shelf := one_of('Vegetables', 'Bakery', 'Dairy', 'Household')
+    Item := type { id : String, what : String, shelf : Shelf, bought? : Boolean = False }
+    
+    Add := action {
+        id : String = now.toString
+        what : String
+        shelf : Shelf
+    }
+    Tick := action { id : String }
+    Remove := action { id : String }
+    
+    items := Map.new
+    what := input('what', '')
+    shelf := input('shelf', Shelf.values.first)
+    hide := input('hide', '')
+    adding? := False
+    wrong := wrong_with(Add)
+    
+    done_adding := { | adding? = False; what.clear; wrong.clear }
+    
+    on('new') { adding? = True }
+    on('cancel') { done_adding() }
+    on(Add) { a |
+        name := a.what.trim
+        if(name == '') {
+            wrong.set('What do you need?')
+        } else {
+            items.set!(a.id, Item { id = a.id, what = name, shelf = a.shelf })
+            done_adding()
+        }
+    }
+    on(Tick) { t | item := items.at(t.id); item.bought? = !item.bought? }
+    on(Remove) { r | items.remove!(r.id) }
+    on('tidy') { items.values.keep { i | i.bought? } .each { i | items.remove!(i.id) } }
+    
+    never('that is on the list already') {
+        names := items.values.map { i | i.what.lc }
+        names.unique.size < names.size
+    }
+    
+    screen('Groceries') {
+        bought := items.values.count { i | i.bought? }
+    
+        button('Add', 'new') { kind = 'main' }
+        group('So far') {
+            row {
+                text('In the basket')
+                space()
+                text("{bought} of {items.size}") { kind = 'strong' }
+            }
+            switch(hide, 'Hide what I have')
+            if(bought > 0) { button('Clear what I have', 'tidy') { kind = 'danger' } }
+        }
+    
+        Shelf.values.each { s |
+            here := items.values.keep { i | i.shelf == s && !(hide.on? && i.bought?) }
+            if(here.size > 0) {
+                group(s) {
+                    here.each { i |
+                        item(i.id, i.what) {
+                            done = i.bought?
+                            press = Tick { id = i.id }
+                            remove = Remove { id = i.id }
+                        }
+                    }
+                }
+            }
+        }
+    
+        if(adding?) {
+            sheet('Add something', 'cancel') {
+                form(Add) {
+                    field(what, 'What')
+                    choice(shelf, 'Shelf', Shelf.values)
+                    if(wrong.text != '') { text(wrong.text) { kind = 'problem' } }
+                    submit('Add to list')
+                }
+            }
+        }
+    }
+    
+start 1798680422.924
+click 1798680424.391 new
+enter 1798680429.96 what=Carrots
+do 1798680430.542 Add {"id":"1798680430.542","what":"Carrots","shelf":"Vegetables"}
+click 1798680432.775 new
+enter 1798680437.946 what=Oat milk
+enter 1798680442.51 shelf=Dairy
+do 1798680444.542 Add {"id":"1798680444.542","what":"Oat milk","shelf":"Dairy"}
+click 1798680446.692 new
+enter 1798680450.712 what=Rye bread
+enter 1798680453.462 shelf=Bakery
+do 1798680455.891 Add {"id":"1798680455.891","what":"Rye bread","shelf":"Bakery"}
+click 1798680457.991 new
+enter 1798680462.039 what=Soap
+enter 1798680465.146 shelf=Household
+do 1798680467.208 Add {"id":"1798680467.208","what":"Soap","shelf":"Household"}
+do 1798680469.343 Tick {"id":"1798680430.542"}
+click 1798680471.241 new
+enter 1798680480.586 what=rye bread
+click 1798680525.143 cancel
+do 1798680527.981 Remove {"id":"1798680467.208"}
+enter 1798680530.062 hide=yes

@@ -212,6 +212,12 @@ add_test(
 # Takes half of the time by itself, so it starts first when tests run next to each other
 set_tests_properties(playground PROPERTIES COST 1000)
 
+# Apps for the web and iOS (the Madi side of them)
+add_test(
+    NAME ui
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/ui/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}
+)
+
 # Examples (extra/*.madi and examples/*.madi)
 add_test(
     NAME examples

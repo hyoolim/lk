@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Madi</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--line:light-dark(#d5d8dd,#3b3d42);--quiet:light-dark(#5c6068,#a5a9b1);--bad:light-dark(#b3261e,#ff8a80);--accent:light-dark(#1a5fd0,#8ab4ff)}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;accent-color:var(--accent)}
+button,input,select{font:inherit}
+button{min-height:36px;padding:0 14px}
+#app{display:flex;gap:32px;max-width:960px;margin:0 auto;padding:24px 20px 40px}
+main{flex:1;min-width:0}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:8px}
+h1{font-size:28px;line-height:1.2;margin:0;margin-right:auto}
+h2{font-size:17px;margin:0 0 4px}
+section{padding:16px 0;border-top:1px solid var(--line)}
+aside{flex:0 0 300px;align-self:start;position:sticky;top:24px;padding:16px;border:1px solid var(--line);border-radius:8px}
+.row{display:flex;gap:12px;align-items:center;min-height:40px}.space{flex:1}
+.field{display:block;margin:12px 0}.field>:is(input,select){display:block;width:100%;min-height:40px;padding:0 10px}
+.check{display:flex;gap:10px;align-items:center;min-height:40px}.check input{width:18px;height:18px;margin:0}
+.item{display:flex;gap:12px;align-items:center;min-height:44px}.item .check{flex:1;min-width:0;overflow-wrap:anywhere}
+.done{text-decoration:line-through;color:var(--quiet)}
+.note{color:var(--quiet)}.strong{font-weight:600}.problem,.danger{color:var(--bad)}.main{font-weight:600}
+p{margin:0}form{margin:0}.end{display:flex;gap:8px;margin-top:16px}
+footer{max-width:960px;margin:0 auto;padding:12px 20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--quiet);font-size:14px}
+#said{flex:1 1 200px}#said.bad{color:var(--bad)}
+@media(max-width:700px){#app{display:block}body:has(aside){padding-bottom:340px}aside{position:fixed;inset:auto 0 0;border-radius:0;border-width:1px 0 0;background:Canvas;padding:16px 20px 24px}}
+</style></head><body>
+<div id="app"><p>Starting…</p></div>
+<footer><span id="said" role="status"></span><button id="save" type="button">Save recording</button><button id="open" type="button">Open recording</button><button id="again" type="button">Start over</button><input id="file" type="file" hidden></footer>
+<script type="text/plain" id="code">@@CODE@@</script>
+<script src="madi.js"></script>
+<script>{
+// Shows a Madi app with the controls of the browser. The app says what there is, see ui/README.md. This gives every
+// word an element, and passes back what's pressed and entered
+const $ = id => document.getElementById(id), KEY = 'madi-ui-@@NAME@@';
+const CODE = new DOMParser().parseFromString($('code').textContent, 'text/html').documentElement.textContent;
+const now = () => (Date.now() / 1000).toFixed(3);
+const fresh = () => `gibo 11\nprogram @@NAME@@\nseed 1\ncode\n${CODE.trimEnd().split('\n').map(l => `    ${l}\n`).join('')}start ${now()}\n`;
+const el = (tag, look = '', ...children) => {
+  const e = document.createElement(tag);
+  if (look) e.className = look;
+  e.append(...children);
+  return e;
+};
+const say = (text, bad) => { $('said').textContent = text; $('said').className = bad ? 'bad' : ''; };
+let madi, saved = '', refused = '';
+
+const send = command => {
+  const lines = madi.ccall('ui_send', 'string', ['string'], [command]).split('\n');
+  const stopped = lines.find(l => l.startsWith('stopped\t'))?.slice(8);
+  if (!stopped) {
+    saved = madi.FS.readFile('/data/saved.gibo', { encoding: 'utf8' });
+    try { localStorage.setItem(KEY, saved); } catch {}
+  }
+  refused = stopped?.startsWith('Refused: ') ? stopped[9].toUpperCase() + stopped.slice(10) : '';
+  const last = lines.filter(l => l.startsWith('screen\t')).at(-1);
+  if (last) show(JSON.parse(last.slice(7)));
+  say(refused || (stopped ?? ''), true);
+  return !stopped;
+};
+const step = (kind, name) => send(`do \n${kind} ${now()} ${name.replace(/\s/g, ' ')}\n`);
+const press = does => () => step('click', does);
+
+// What each word of ui/languages/app.madi is in a browser
+const button = (n, look = n.kind) => {
+  const e = el('button', look, n.label);
+  e.type = 'button';
+  e.onclick = press(n.does);
+  return e;
+};
+const words = {
+  group: n => el('section', '', el('h2', '', n.title), ...all(n)),
+  row: n => el('div', 'row', ...all(n)),
+  space: () => el('span', 'space'),
+  text: n => { const e = el('p', n.kind, n.words); if (n.kind === 'problem') e.setAttribute('role', 'alert'); return e; },
+  button: n => button(n),
+  submit: n => el('button', 'main', n.label),
+  field: n => {
+    const e = el('input');
+    e.type = n.kind === 'search' ? 'search' : 'text';
+    if (n.kind === 'number') e.inputMode = 'decimal';
+    e.autocomplete = 'off';
+    e.value = n.value;
+    e.oninput = event => step('enter', `${n.box}=${event.target.value}`);
+    return el('label', 'field', n.label, e);
+  },
+  choice: n => {
+    const e = el('select', '', ...n.options.map(o => new Option(o, o, false, `${o}` === n.value)));
+    e.onchange = event => step('enter', `${n.box}=${event.target.value}`);
+    return el('label', 'field', n.label, e);
+  },
+  switch: n => {
+    const e = el('input');
+    e.type = 'checkbox';
+    e.checked = n.value === 'yes';
+    e.onchange = event => step('enter', `${n.box}=${event.target.checked ? 'yes' : ''}`);
+    return el('label', 'check', e, n.label);
+  },
+  item: n => {
+    const name = el('span', n.done ? 'done' : '', n.label), line = el('div', 'item');
+    if (n.done == null) line.append(el('span', 'check', name));
+    else {
+      const e = el('input');
+      e.type = 'checkbox';
+      e.checked = n.done;
+      e.onchange = press(n.press);
+      line.append(el('label', 'check', e, name));
+    }
+    if (n.note) line.append(el('span', 'note', n.note));
+    if (n.done == null && n.press) line.append(button({ label: 'Open', does: n.press }));
+    if (n.remove) {
+      const e = button({ label: 'Remove', does: n.remove });
+      e.ariaLabel = `Remove ${n.label}`;
+      line.append(e);
+    }
+    return line;
+  },
+  form: n => {
+    const e = el('form', '', ...all(n));
+    e.onsubmit = event => { event.preventDefault(); step('click', n.does); };
+    return e;
+  },
+  // Next to the rest, so that it can still be used. On a small window it's at the bottom
+  sheet: n => {
+    const e = el('aside', '', el('h2', '', n.title), ...all(n)), cancel = button({ label: 'Cancel', does: n.close });
+    if (refused) e.querySelector('form>.main').before(words.text({ kind: 'problem', words: refused }));
+    e.querySelector('form>.main').replaceWith(el('div', 'end', e.querySelector('form>.main').cloneNode(true), cancel));
+    e.onkeydown = event => { if (event.key === 'Escape') step('click', n.close); };
+    return e;
+  },
+};
+const all = n => (n.parts ?? []).map(p => words[p.is](p));
+
+// Makes what's there like what it should be. Elements stay, so that typing goes on, also in the middle of a letter that
+// takes several keys, as in Korean
+const HANDLERS = ['onclick', 'oninput', 'onchange', 'onsubmit', 'onkeydown'];
+const follow = (old, next) => {
+  if (old.nodeType !== next.nodeType || old.nodeName !== next.nodeName) return old.replaceWith(next);
+  if (old.nodeType === 3) { if (old.data !== next.data) old.data = next.data; return; }
+  for (const a of [...old.attributes]) if (!next.hasAttribute(a.name)) old.removeAttribute(a.name);
+  for (const a of next.attributes) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+  for (const h of HANDLERS) old[h] = next[h];
+  const value = next.value;
+  follow_all(old, [...next.childNodes]);
+  if (value != null && old.value !== value) old.value = value;
+  if (old.checked !== next.checked) old.checked = next.checked;
+};
+const follow_all = (old, next) => {
+  next.forEach((n, i) => old.childNodes[i] ? follow(old.childNodes[i], n) : old.append(n));
+  while (old.childNodes.length > next.length) old.lastChild.remove();
+};
+const show = screen => {
+  const had = !!document.querySelector('aside'), parts = screen.parts ?? [], of = is => parts.filter(p => p.is === is);
+  document.title = screen.title;
+  follow_all($('app'), [
+    el('main', '', el('header', '', el('h1', '', screen.title), ...of('button').map(b => button(b))), ...of('group').map(words.group)),
+    ...of('sheet').map(words.sheet)]);
+  if (!had) document.querySelector('aside input')?.focus();
+};
+
+$('save').onclick = () => {
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([saved]));
+  a.download = '@@NAME@@'.replace(/madi$/, 'gibo');
+  a.click();
+};
+$('open').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  if (file && send(`open \n${await file.text()}`)) say(`Did everything in ${file.name} again`);
+  $('file').value = '';
+};
+$('again').onclick = () => send(`open \n${fresh()}`);
+
+MadiVM().then(m => {
+  madi = m;
+  m.FS.mkdir('/data');
+  m.ccall('ui_start', null, ['string', 'string'], ['', '/data']);
+  let old = null;
+  try { old = localStorage.getItem(KEY); } catch {}
+  if (!old || !send(`open \n${old}`)) send(`open \n${fresh()}`);
+}).catch(e => { $('app').textContent = `Madi could not start here: ${e.message}`; });
+}</script></body></html>

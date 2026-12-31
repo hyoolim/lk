@@ -30,7 +30,7 @@
 # A click can stand for an action. It's saved as that. A step from older
 # code can be something else now too, if the program has a formerly for it.
 # So a recording fits the code that's in it after it's opened.
-needs(CSS, File, HTML, Mirror, OneOf, Replay, Web)
+needs(CSS, File, HTML, Language, Mirror, OneOf, Replay, Web)
 Drawing := use('draw').Drawing
 Earlier := use('earlier').Earlier
 Sample := use('sample')@Sample

@@ -140,6 +140,7 @@ Some more of what's in it:
 - **HTML and CSS that are checked.** A [list inside of a paragraph](docs/html.md) or a [misspelled property](docs/css.md) is an error.
 - **Small languages.** You can [make your own](docs/languages.md), with its own words, rules and errors.
 - **A [playground](https://hyoolim.github.io/madi/)** that [runs in the browser](docs/playground.md). What you did plays again with every change to the code.
+- **An experiment with [one app on the web and on iOS](ui/README.md)**, where each of them shows it with its own controls.
 
 ## Try it
 

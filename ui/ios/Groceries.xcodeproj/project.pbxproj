@@ -1,0 +1,354 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		AA0000000000000000000002 /* host.c in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = AA0000000000000000000001;
+		};
+		AA0000000000000000000005 /* proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000003;
+			proxyType = 1;
+			remoteGlobalIDString = AA0000000000000000000004;
+			remoteInfo = Groceries;
+		};
+		AA0000000000000000000001 /* host.c */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.c;
+			name = host.c;
+			path = ../host.c;
+			sourceTree = SOURCE_ROOT;
+		};
+		AA0000000000000000000006 /* host.h */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.h;
+			name = host.h;
+			path = ../host.h;
+			sourceTree = SOURCE_ROOT;
+		};
+		AA0000000000000000000007 /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000008 /* groceries.madi */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text;
+			name = groceries.madi;
+			path = ../groceries.madi;
+			sourceTree = SOURCE_ROOT;
+		};
+		AA0000000000000000000009 /* Groceries.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Groceries.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		AA000000000000000000000A /* GroceriesTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = GroceriesTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		AA000000000000000000000B /* exceptions */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ext/web.c,
+				main.c,
+			);
+			target = AA0000000000000000000004;
+		};
+		AA000000000000000000000C /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+		AA000000000000000000000D /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		AA000000000000000000000E /* src */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AA000000000000000000000B,
+			);
+			name = src;
+			path = ../../src;
+			sourceTree = SOURCE_ROOT;
+		};
+		AA000000000000000000000F /* products */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000009,
+				AA000000000000000000000A,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000010 /* main */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000008,
+				AA0000000000000000000001,
+				AA0000000000000000000006,
+				AA0000000000000000000007,
+				AA000000000000000000000C,
+				AA000000000000000000000D,
+				AA000000000000000000000E,
+				AA000000000000000000000F,
+			);
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000011 /* app sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+				AA0000000000000000000002,
+			);
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000000000000000000012 /* app frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000000000000000000013 /* app resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000000000000000000014 /* test sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000000000000000000015 /* copy */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			files = (
+			);
+			name = "Copy Madi files";
+			inputPaths = (
+			);
+			outputPaths = (
+			);
+			shellPath = /bin/sh;
+			shellScript = "set -e\nroot=\"$SRCROOT/../..\"\nto=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/madi\"\nmkdir -p \"$to\"\ncd \"$root\"\nfind stdlib playground ui -name '*.madi' | cpio -pdmu --quiet \"$to\"\n";
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000000000000000000016 /* dependency */ = {
+			isa = PBXTargetDependency;
+			target = AA0000000000000000000004;
+			targetProxy = AA0000000000000000000005;
+		};
+		AA0000000000000000000004 /* app */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000000000000000000017;
+			buildPhases = (
+				AA0000000000000000000011,
+				AA0000000000000000000012,
+				AA0000000000000000000013,
+				AA0000000000000000000015,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AA000000000000000000000C,
+				AA000000000000000000000E,
+			);
+			name = Groceries;
+			productName = Groceries;
+			productReference = AA0000000000000000000009;
+			productType = "com.apple.product-type.application";
+		};
+		AA0000000000000000000019 /* tests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000000000000000000018;
+			buildPhases = (
+				AA0000000000000000000014,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AA0000000000000000000016,
+			);
+			fileSystemSynchronizedGroups = (
+				AA000000000000000000000D,
+			);
+			name = GroceriesTests;
+			productName = GroceriesTests;
+			productReference = AA000000000000000000000A;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		AA0000000000000000000003 /* project */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					AA0000000000000000000019 = {
+						TestTargetID = AA0000000000000000000004;
+					};
+				};
+			};
+			buildConfigurationList = AA000000000000000000001A;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AA0000000000000000000010;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = AA000000000000000000000F;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AA0000000000000000000004,
+				AA0000000000000000000019,
+			);
+		};
+		AA000000000000000000001B /* project debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_OPTIMIZATION_LEVEL = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		AA000000000000000000001C /* project release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_OPTIMIZATION_LEVEL = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		AA000000000000000000001A /* project configs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA000000000000000000001B,
+				AA000000000000000000001C,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA000000000000000000001D /* app debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/../../include",
+					"$(SRCROOT)/../../src",
+					"$(SRCROOT)/../../src/rt",
+				);
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MADI_APP = groceries.madi;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.groceries;
+				SWIFT_OBJC_BRIDGING_HEADER = App/bridge.h;
+				USE_HEADERMAP = NO;
+			};
+			name = Debug;
+		};
+		AA000000000000000000001E /* app release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/../../include",
+					"$(SRCROOT)/../../src",
+					"$(SRCROOT)/../../src/rt",
+				);
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MADI_APP = groceries.madi;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.groceries;
+				SWIFT_OBJC_BRIDGING_HEADER = App/bridge.h;
+				USE_HEADERMAP = NO;
+			};
+			name = Release;
+		};
+		AA0000000000000000000017 /* app configs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA000000000000000000001D,
+				AA000000000000000000001E,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA000000000000000000001F /* test debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.groceries.tests;
+				TEST_TARGET_NAME = Groceries;
+			};
+			name = Debug;
+		};
+		AA0000000000000000000020 /* test release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.groceries.tests;
+				TEST_TARGET_NAME = Groceries;
+			};
+			name = Release;
+		};
+		AA0000000000000000000018 /* test configs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA000000000000000000001F,
+				AA0000000000000000000020,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = AA0000000000000000000003;
+}

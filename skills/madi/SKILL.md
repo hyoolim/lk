@@ -19,14 +19,14 @@ In the examples, `# =>` shows the value of a line, and `# Error:` the error it g
 
 First decide how it runs:
 
-- **It takes commands, clicks, messages or replies one after another, and remembers something:** an app, a game, a shop, a simulator, anything with state. Write it [with `on` and rules](#programs-you-can-record-and-replay), and run it with `madi record`, which reads the commands from standard input. This is the usual way, since Madi then looks for your mistakes, replays them, and undoes what breaks a rule. Don't write a loop with `readLine` for these.
+- **It takes commands, clicks, messages or replies one after another, and remembers something:** an app, a game, a shop, a simulator, anything with state. Write it [with `on` and rules](#programs-you-can-record-and-replay), and run it with `madi run program.madi`, which reads the commands from standard input. This is the usual way, since Madi then looks for your mistakes, replays them, and undoes what breaks a rule. Don't write a loop with `readLine` for these, also when it only has to read a file of commands and print the answers.
 - **It runs once and ends:** a script, a converter, a report. Write a plain program, and say what must hold for its functions with [`Try.always`](#let-madi-look-for-mistakes) in a test.
 
 Then:
 
 1. **Write what must always hold first**, as types (`Count := Integer.from(0)`) and [rules](#which-rules-to-write) (`never('charged twice') { ... }`). A description rarely says all of it. Where it's vague, the rules are where you decide, so tell whoever asked what you chose.
 2. **Write the program**, in small functions.
-3. **Run `madi check program.madi`** after every change. It finds misspelled names, wrong arguments, missing cases and syntax errors without running anything, also in code that rarely runs. Fix all of it.
+3. **Run `madi check program.madi`** after every change. It finds misspelled names, wrong arguments, missing cases and syntax errors without running anything, also in code that rarely runs. Fix all of it. If it says that there are no rules yet, write some.
 4. **Run `madi try program.madi`** after every change that works. It [looks for what breaks the rules](#let-madi-look-for-mistakes), in orders that nobody thought of. Fix the program, not the rule, and go on until nothing breaks.
 5. **Run it** with the examples you were given, and compare every line with what you expected. `madi try` can't know what it should print.
 6. **Keep the recordings** that showed a mistake as tests. `madi replay --rules stop bug.gibo program.madi` says whether it's fixed.
@@ -441,7 +441,7 @@ madi search.madi --help says more
 
 ## Programs you can record and replay
 
-A program with `on` is made of steps: a click, a command or an action with fields. `madi record` runs it and saves the steps with the code, and `madi replay` does the same again, also with changed code:
+A program with `on` is made of steps: a click, a command or an action with fields. `madi run` runs it. `madi record` does too, and saves the steps with the code, so that `madi replay` can do the same again, also with changed code:
 
 ```madi shop.madi
 Order := action { tea : String, count : Integer = 1 }

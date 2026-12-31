@@ -21,6 +21,7 @@ shop.madi:6: n in price must be a Number, not 'much'
 ```
 
 - [What it finds](#what-it-finds)
+- [When there are no rules](#when-there-are-no-rules)
 - [What it can't know](#what-it-cant-know)
 - [Words from somewhere else](#words-from-somewhere-else)
 - [In an editor](#in-an-editor)
@@ -172,6 +173,23 @@ That's the only code of a program that `madi check` runs. It can't reach files o
 - uses a function of the program, or a variable that changes.
 - depends on the time or on chance.
 - has an error or takes too long.
+
+## When there are no rules
+
+Many mistakes only show in what a program does, and `madi check` can't know what's right there. So if it finds nothing else, it may suggest [rules](record-and-replay.md#rules-that-always-hold), which [`madi try`](try.md) can then break:
+
+```madi stock.madi
+stock := 3
+on('buy') { stock -= 1; writeLine(stock, ' left') }
+```
+
+```console
+$ madi check stock.madi
+No mistakes found in 1 file
+stock.madi has no rules yet. Say what must always hold, such as never('stock below 0') { stock < 0 }. Then madi try looks for what breaks it. See madi guide skill Which rules to write
+```
+
+It also says so if a program without `on` reads its input in a loop, since commands are easier to check as [actions](record-and-replay.md#actions). Neither is a mistake, so the exit status stays 0. Rules in another file count if you check both together.
 
 ## What it can't know
 

@@ -1,0 +1,13 @@
+# A program without steps runs like madi program.madi
+path := args.at(0)
+if(!path.nil? && Replay.no_steps?(path)) {
+    args.shift!
+    Global._script = path
+    if(File.new(path).directory? || path.endsWith('_test.madi')) {
+        Global._run_as(path.endsWith('_test.madi') ? 'test' ! 'folder', path)
+    } else {
+        Global._include(path)
+    }
+} else {
+    Replay.run_command(args)
+}

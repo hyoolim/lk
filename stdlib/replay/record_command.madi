@@ -1,4 +1,5 @@
-# madi record, which runs a program and saves what happens
+# madi record, which runs a program and saves what happens, and madi run, which
+# does the same without saving
 needs(Arguments, File, RandomNumberGenerator, readLine, VirtualMachine, Web)
 Replay.extend {
     RecordOptions := type {
@@ -9,6 +10,13 @@ Replay.extend {
         rules : one_of('refuse', 'mark', 'stop') = 'refuse'
         last : Number.where('more than 0') { n | n > 0 }?
     }
+    RunOptions := type {
+        program : String
+        web : list_of(String) = []
+        secret : list_of(String) = []
+        secrets : list_of(String) = []
+        rules : one_of('refuse', 'mark', 'stop') = 'refuse'
+    }
     .record_command := { args |
         options := Arguments.read(args, RecordOptions, 'Runs a program with on, and saves what happens. See also madi record --module shop program.madi') {
             program = 'The program to run'
@@ -18,6 +26,28 @@ Replay.extend {
             rules = 'What to do about a click that breaks a rule'
             last = 'Keep only so many minutes, and up to twice that'
         }
+        .run_steps(options, options.last, True)
+    }
+
+    # Whether it's a program that only runs once, or a folder
+    .no_steps? := { path |
+        file := File.new(path)
+        if(!file.exists?) { return(False) }
+        if(file.directory?) { return(True) }
+        words := ['on(', 'every(', 'always(', 'never(', 'eventually(']
+        !(.read_file(path) % Newline).any? { line | words.any? { w | line.startsWith(w) } }
+    }
+    .run_command := { args |
+        options := Arguments.read(args, RunOptions, 'Runs a program with on, without saving what happens. See also madi record') {
+            program = 'The program to run'
+            web = 'A site that the program can use'
+            secret = 'The name of a secret, as in KEY or KEY@example.com'
+            secrets = 'A file with the values of secrets'
+            rules = 'What to do about a click that breaks a rule'
+        }
+        .run_steps(options, Nil, False)
+    }
+    .run_steps := { options, last, saves? |
         path := options.program
         access := .read_access(options.web, options.secret, options.secrets)
         code := .read_file(path)
@@ -29,18 +59,18 @@ Replay.extend {
         }
         program := File.new(path).name
         seed := RandomNumberGenerator.new.nextInteger.abs
-        file := .new_file(path)
-        file.open('w')
+        file := saves? ? { .new_file(path) }
+        if(saves?) { file.open('w') }
+        saved := { text | text ++ (saves? ? { Newline ++ 'Saved ' ++ file.name } ! '') }
 
         # With --last, what's in the file is in parts that are that long. Each
         # has the state at its start, the line with the time of that, and
         # what came after it
-        last := options.last
         if(!last.nil? && options.secret.size > 0) { .stop('--last cannot save the state of a program with secrets. Record without one of them') }
         header := { state | last.nil? ? { .header(program, code, seed, access, Nil, .here) } ! { .last_header(program, code, seed, access, last, state, .here) } }
         part := { state, first | lines := []; SCOPE }
         parts := [part(Nil, '')]
-        write := { text | file.write(text); file.flush! }
+        write := { text | if(saves?) { file.write(text); file.flush! } }
         save := { text | if(!last.nil?) { parts.last.lines.push!(text) }; write(text) }
         write(header(Nil))
 
@@ -136,7 +166,7 @@ Replay.extend {
         tell_rules := { |
             session.broken.offset(told).each { b |
                 text := 'Broken rule: ' ++ b.rule ++ (b.how == 'timers' ? ', after a timer' ! '')
-                if(options.rules == 'stop') { terminal.stop(text ++ Newline ++ 'Saved ' ++ file.name) }
+                if(options.rules == 'stop') { terminal.stop(saved(text)) }
                 terminal.say(text)
             }
             told = session.broken.size
@@ -214,8 +244,8 @@ Replay.extend {
             save(Replay.output(printed.join, error))
             if(!error.nil?) {
                 hint := web.nil? && (error.startsWith('Unknown word fetch') || (error.startsWith('Unknown word secret'))) ?
-                    { Newline ++ 'To let it use the web, name the sites: madi record --web example.com ' ++ path } ! ''
-                terminal.stop(program ++ ': ' ++ error ++ hint ++ Newline ++ 'Saved ' ++ file.name)
+                    { Newline ++ 'To let it use the web, name the sites: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --web example.com ' ++ path } ! ''
+                terminal.stop(saved(program ++ ': ' ++ error ++ hint))
             }
             if(rules.size > 0) { terminal.say('Refused ' ++ step.name ++ ': ' ++ step.refused) }
             tell_rules()
@@ -223,7 +253,7 @@ Replay.extend {
         }
         time := .time
         part_time := time
-        terminal.say('Recording to ' ++ file.name ++ '. Type a click and press Enter, or Ctrl-D to stop.')
+        if(saves?) { terminal.say('Recording to ' ++ file.name ++ '. Type a click and press Enter, or Ctrl-D to stop.') }
         run(.title('start', '', time)) {
             first_number = number_from(0)
             moment = new_moment()
@@ -233,7 +263,7 @@ Replay.extend {
 
         # Not an error of the program, since a replay goes on after it
         if(options.rules == 'refuse' && (session.broken.size > 0)) {
-            terminal.stop(program ++ ': The start already breaks a rule: ' ++ session.broken.at(0).rule ++ Newline ++ 'Saved ' ++ file.name)
+            terminal.stop(saved(program ++ ': The start already breaks a rule: ' ++ session.broken.at(0).rule))
         }
 
         # Takes the replies that have arrived. Waits for one, or for
@@ -322,10 +352,10 @@ Replay.extend {
         # Nothing comes after it that a new part could have
         last = Nil
         run(.title('end', '', time)) { session.end(time) }
-        file.close!
+        if(saves?) { file.close! }
         session.pending.each { name | terminal.say('Did not happen: ' ++ name) }
-        if(options.rules == 'stop' && (session.pending.size > 0)) { terminal.stop('Saved ' ++ file.name) }
-        terminal.say('Saved ' ++ file.name)
+        if(options.rules == 'stop' && (session.pending.size > 0)) { saves? ? { terminal.stop('Saved ' ++ file.name) } ! { VirtualMachine.exit(1) } }
+        if(saves?) { terminal.say('Saved ' ++ file.name) }
     }
 
     # Returns a file next to the program that doesn't exist yet, so an

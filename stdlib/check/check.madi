@@ -287,6 +287,8 @@ command := { args |
     seen := Map.new
     count := 0
     files := 0
+    tips := []
+    ruled? := False
     paths.each { path |
         folder? := File.new(path).directory?
         text := folder? ? '' ! { read_file(path) }
@@ -297,6 +299,11 @@ command := { args |
         mistakes := if(folder?) { find_mistakes_in_folder(path) } else if(editor?) { find_mistakes_in_file(path, text) } else {
             find_mistakes(path, text, words, others)
         }
+        if(has_rules?()) { ruled? = True }
+        if(mistakes.size == 0 && !path.endsWith('.gibo') && !folder? && !editor?) {
+            tip := advice(path)
+            if(!tip.nil?) { tips.push!(tip) }
+        }
         mistakes.each { m |
             line := m.file ++ ':' ++ m.line.toString ++ ': ' ++ m.text
             if(!seen.has?(line)) { seen.set!(line, True); count += 1; writeLine(line) }
@@ -304,6 +311,7 @@ command := { args |
     }
     if(count == 0) {
         writeLine('No mistakes found in ' ++ plural(files, 'file'))
+        if(!ruled?) { tips.each { t | writeLine(t) } }
     } else {
         STDERR.writeLine(plural(count, 'mistake'))
         VirtualMachine.exit(1)

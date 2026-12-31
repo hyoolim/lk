@@ -29,14 +29,17 @@ on('luck')  { total -= random(6); writeLine('$', total) }
 ```
 
 ```sh
+madi run shop.madi               # runs it without saving anything
 madi record shop.madi            # writes shop.gibo, or shop-2.gibo if that exists
 madi replay shop.gibo            # runs the code in the recording, and checks that it does the same
 madi replay shop.gibo shop.madi  # runs your changed code with the recorded clicks
 ```
 
-While recording, type `latte` or `luck` and press Enter. Ctrl-D stops. Each click is saved before it runs, so one that crashes the program is in the recording too.
+While it runs, type `latte` or `luck` and press Enter. Ctrl-D stops. With `madi record`, each click is saved before it runs, so one that crashes the program is in the recording too.
 
 If you save a change to `shop.madi` while recording, the next click uses it. The change is in the recording as a step of its own. See [Changing the code while it runs](#changing-the-code-while-it-runs).
+
+`madi run` takes the same options, apart from `--last`, and does the same with [rules](#what-a-broken-rule-does). It's for a program that's done, or for a script that only wants the output. If something goes wrong there, only a recording can show why. A program that has no `on`, `every` or rules runs like with `madi shop.madi`.
 
 What the program prints goes to the standard output. Everything else, such as `[latte]` during a replay, goes to the standard error.
 
@@ -237,7 +240,7 @@ The rule doesn't say that. It depends on how you run the program, with `--rules`
 
 | | |
 | --- | --- |
-| `refuse` | The step is undone, as if nobody had clicked. `madi record` does this unless you say something else |
+| `refuse` | The step is undone, as if nobody had clicked. `madi run` and `madi record` do this unless you say something else |
 | `mark` | Says which rule broke, and goes on. `madi replay` does this unless you say something else |
 | `stop` | Ends with exit status 1. This is for tests, and also counts an `eventually` that didn't happen |
 

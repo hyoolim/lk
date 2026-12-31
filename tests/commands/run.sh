@@ -140,6 +140,23 @@ check 'replay an edit' 0 replay edit.gibo
 cmp -s live out || fail 'replay an edit: printed something else'
 has '$23' out
 
+# The same without a recording
+printf "stock := 1\non('buy') { stock -= 1; writeLine(stock) }\nnever('sold out') { stock < 0 }\non('oops') { Nil.foo }\n" >sell.madi
+printf 'buy\nbuy\n' | "$madi" -l "$lib" run sell.madi >out 2>err || fail 'run'
+name='run'
+[ "$(cat out)" = 0 ] || fail "$name: $(cat out)"
+[ "$(cat err)" = 'Refused buy: sold out' ] || fail "$name: $(cat err)"
+printf 'oops\n' | "$madi" -l "$lib" run sell.madi >out 2>err && fail 'run with an error'
+printf 'buy\nbuy\n' | "$madi" -l "$lib" run --rules stop sell.madi >out 2>err && fail 'run until a rule breaks'
+[ -e sell.gibo ] && fail 'run: saved something'
+echo 'writeLine(args.at(0), Environment.at("HOME").nil?)' >once.madi
+check 'run a program without steps' 0 run once.madi tea
+has 'teaFalse' out
+check 'run a missing file' 1 run missing.madi
+has 'Cannot find missing.madi' err
+check 'run nothing' 1 run
+has 'Usage: madi run' err
+
 # Many refused clicks, which are undone without doing everything before them again
 printf "stock := 3\nseen := []\non('buy') { stock -= 1; seen.push!(stock) }\non('add') { stock += 1; seen.push!('add') }\nalways('stock ran out') { stock >= 0 }\non('show') { writeLine(stock, ' ', seen.size) }\n" >many.madi
 { i=0; while [ $i -lt 1500 ]; do echo buy; i=$((i + 1)); done; printf 'add\nbuy\nbuy\nshow\n'; } >clicks
@@ -400,6 +417,16 @@ printf "Add := action { size : Integer }\nother := Object.with { .count := 1 }\n
 check 'check what an action does' 1 check add.madi
 has 'add.madi:3: Add has no count. Did you mean size?' out
 has '1 mistake' err
+printf "n := 0\non('a') { n -= 1 }\n" >bare.madi
+printf "n := 0\nloop { line := readLine; if(line.nil?) { break }; n += 1 }\n" >lines.madi
+printf "on('a') { writeLine(1) }\n" >steps.madi
+printf "n := 0\nnever('low') { n < 0 }\n" >fair.madi
+check 'suggest rules' 0 check bare.madi
+has "such as never('n below 0') { n < 0 }" out
+check 'suggest actions' 0 check lines.madi
+has 'lines.madi reads its input in a loop' out
+check 'suggest nothing' 0 check steps.madi fair.madi
+[ "$(cat out)" = 'No mistakes found in 2 files' ] || fail "suggest nothing: $(cat out)"
 check 'check without mistakes' 0 check shop.madi values.madi endless.madi shop.gibo
 has 'No mistakes found in 4 files' out
 echo 'on("tea") { serve("tea") }' >tea.madi

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Madi</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 :root{--ground:light-dark(#eceeee,#111413);--card:light-dark(#fff,#1c201f);--ink:light-dark(#17201d,#e9eeec);--quiet:light-dark(#5b6763,#9da9a5);--line:light-dark(#dfe4e2,#303634);--field:light-dark(#f4f6f5,#262b29);--accent:light-dark(#0f6b50,#5fd0a8);--on:light-dark(#fff,#08261c);--tint:light-dark(#e2f1eb,#1d3a30);--bad:light-dark(#b3261e,#ff9a90);--badtint:light-dark(#fbeae8,#3a2220)}
 :root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -12,7 +12,7 @@ button,input,select{font:inherit;color:inherit}
 p{margin:0}
 #app{flex:1;width:100%;max-width:640px;margin:0 auto;padding:32px 24px 40px}
 #app:has(main+main){max-width:1120px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
-main+main{position:sticky;top:32px}
+#app:has(main+main)>nav{grid-column:1/-1;margin-bottom:0}main+main{position:sticky;top:32px}
 header{display:flex;gap:12px;align-items:center;min-height:44px;margin-bottom:20px}
 h1{flex:1;font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0;overflow-wrap:anywhere;text-wrap:balance}main+main h1{font-size:24px}
 h2{font-size:15px;font-weight:600;color:var(--quiet);margin:0 0 6px 16px}
@@ -23,7 +23,7 @@ section{margin-bottom:24px}
 .row{gap:12px}.space{flex:1}
 button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--field);font-weight:500;cursor:pointer}
 button:hover{background:var(--line)}
-button.main{background:var(--accent);color:var(--on);font-weight:600}button.main:hover{background:color-mix(in oklab,var(--accent),var(--ink) 15%)}
+button.main{background:var(--accent);color:var(--on);font-weight:600}button.main.danger{background:light-dark(#b3261e,#ff9a90);color:light-dark(#fff,#3a0f0b)}button.main:not(.danger):hover{background:color-mix(in oklab,var(--accent),var(--ink) 15%)}
 .danger{color:var(--bad)}button.danger:hover{background:var(--badtint)}
 .card>button{display:block;width:100%;border-radius:0;background:none;text-align:start}.card>button:focus-visible{outline-offset:-2px}.card>button:hover{background:var(--field)}.card>button.danger:hover{background:var(--badtint)}
 .field{display:block;padding-block:10px 12px}.field>span{display:block;font-size:14px;color:var(--quiet);margin-bottom:4px}
@@ -38,11 +38,32 @@ button.main{background:var(--accent);color:var(--on);font-weight:600}button.main
 .tick::before{content:"";position:absolute;inset:-12px}
 .tick:checked{border-color:var(--accent);background:var(--accent)}
 .tick:checked::after{content:"";position:absolute;left:6px;top:2px;width:6px;height:11px;border:solid var(--on);border-width:0 2.5px 2.5px 0;rotate:42deg}
-.item{padding:0 4px 0 16px!important;gap:12px}.item:hover{background:var(--field)}.item.chosen{background:var(--tint)}
+.item{padding:0 4px 0 16px!important;gap:12px}.item:not(:has(.remove)){padding-inline-end:16px!important}.item:hover{background:var(--field)}.item.chosen{background:var(--tint)}
 .name{flex:1;align-self:stretch;display:flex;align-items:center;gap:12px;min-height:52px;overflow-wrap:anywhere}
 .name>span:first-child{flex:1}button.name,button.name:hover{padding:0;border-radius:4px;background:none;font-weight:400;text-align:start}
 .done{text-decoration:line-through;color:var(--quiet)}
 .remove{width:44px;padding:0;background:none;color:var(--quiet);font-size:20px;line-height:1}.remove:hover{background:var(--badtint);color:var(--bad)}
+.pair{display:flex;gap:8px;align-items:center}.pair>:first-child{flex:1}
+nav{display:flex;gap:4px;align-items:center;margin-bottom:24px}nav>b{flex:1;font-size:17px}
+nav button{display:flex;align-items:center;gap:8px;padding:0 14px;background:none;color:var(--quiet)}nav button[aria-current]{background:var(--tint);color:var(--accent);font-weight:600}
+nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.stepper{padding-block:4px}.stepper output{min-width:28px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}.stepper button{width:44px;padding:0;font-size:20px;line-height:1}
+button:disabled{opacity:.4;cursor:default}
+.amount{padding-block:12px 14px!important}.amount>.pair{margin-bottom:8px}
+progress{appearance:none;display:block;width:100%;height:8px;border:0;border-radius:4px;overflow:hidden;background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--accent);border-radius:4px}progress::-moz-progress-bar{background:var(--accent);border-radius:4px}
+.month{padding:8px 12px 12px!important}.month table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:center}.month th{font-size:13px;font-weight:500;color:var(--quiet);padding:6px 0}.month td{padding:2px 0}
+.month>.pair>b{padding-inline-start:4px}.month>.pair button{width:44px;padding:0;background:none;font-size:22px;line-height:1;color:var(--accent)}
+.day{position:relative;width:44px;max-width:100%;padding:0;border-radius:50%;background:none;font-variant-numeric:tabular-nums;font-weight:400}.day.today{color:var(--accent);font-weight:700}.day.marked::after{content:"";position:absolute;left:calc(50% - 3px);bottom:5px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.day[aria-pressed=true]{background:var(--accent);color:var(--on)}.day[aria-pressed=true]::after{background:var(--on)}
+.chart{margin:0;padding-block:12px!important}.chart figcaption{font-size:14px;color:var(--quiet)}
+.plot{position:relative;display:flex;height:150px;margin:22px 0 0;border-bottom:1px solid var(--quiet);background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 50%}
+.plot::before{content:attr(data-most);position:absolute;right:0;top:-20px;font-size:12px;color:var(--quiet)}
+.plot>div{position:relative;flex:1;height:100%}.plot i{position:absolute;bottom:0;left:50%;translate:-50%;width:min(24px,calc(100% - 4px));border-radius:4px 4px 0 0;background:var(--accent)}
+.plot.line i{width:10px;height:10px;translate:-50% 50%;border-radius:50%;box-shadow:0 0 0 2px var(--card)}.plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--accent);stroke-width:2}
+.plot span{position:absolute;left:50%;translate:-50%;margin-bottom:4px;padding:0 4px;border-radius:4px;background:var(--card);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;opacity:0;z-index:1}.plot.line span{margin-bottom:9px}.plot>div:is(:last-child,:hover) span{opacity:1}
+.ticks{display:flex;font-size:12px;color:var(--quiet);text-align:center;margin-top:6px}.ticks span{flex:1;white-space:nowrap}
+.hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .note{color:var(--quiet)}.strong{font-weight:600;font-variant-numeric:tabular-nums}.problem{color:var(--bad)}.card>.problem{background:var(--badtint)}
 .end{display:flex;flex-direction:row-reverse;justify-content:end;gap:10px;margin-top:16px}
 .back,.close{background:none;padding:0 10px}.back{display:none;color:var(--accent)}.close{width:44px;padding:0;font-size:22px;color:var(--quiet)}
@@ -53,6 +74,9 @@ footer button{background:none;padding:0 12px;font-weight:400}#said{flex-basis:10
 @media(max-width:800px){
 #app:has(main+main){display:block;max-width:640px}main:has(+main),main+main .close{display:none}main+main{position:static}
 #app{padding:20px 16px 32px}.back{display:block;margin-inline-start:-10px}main+main header{flex-wrap:wrap}main+main h1{flex-basis:100%;font-size:28px}
+body:has(nav){padding-bottom:calc(64px + env(safe-area-inset-bottom))}nav>b{display:none}
+nav{position:fixed;z-index:2;inset:auto 0 0;margin:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}nav button{flex:1;flex-direction:column;gap:2px;height:52px;padding:0;justify-content:center;font-size:12px}nav button[aria-current]{background:none}
+.ticks span:nth-last-child(even){visibility:hidden}
 dialog{width:100%;max-width:none;margin:auto 0 0;border-radius:18px 18px 0 0}}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:rise .2s ease-out}@keyframes rise{from{translate:0 24px;opacity:0}}}
 </style></head><body>
@@ -90,6 +114,8 @@ const send = command => {
   const last = lines.filter(l => l.startsWith('screen\t')).at(-1);
   if (last) show(JSON.parse(last.slice(7)));
   say(refused || (stopped ?? ''), true);
+  if (command.startsWith('open')) told = '';
+  tell_day();
   return !stopped;
 };
 const step = (kind, name) => send(`do \n${kind} ${now()} ${name.replace(/\s/g, ' ')}\n`);
@@ -99,28 +125,145 @@ const press = does => () => step('click', does);
 const button = (n, look = n.kind) => {
   const e = el('button', look, n.label);
   e.type = 'button';
-  e.onclick = press(n.does);
+  e.onclick = n.confirm ? () => ask(n) : press(n.does);
   if (n.about) e.ariaLabel = n.about;
+  return e;
+};
+// A question before something that can't be taken back. Only a yes gets to the program, and into the recording
+const ask = n => {
+  const e = el('dialog', '', el('h2', '', `${n.label}?`), el('p', '', n.confirm)), end = el('div', 'end');
+  const yes = el('button', `main ${n.kind}`, n.label), no = el('button', '', 'Cancel');
+  yes.onclick = () => { e.close(); step('click', n.does); };
+  no.onclick = () => e.close();
+  e.onclose = () => e.remove();
+  end.append(yes, no);
+  e.append(end);
+  document.body.append(e);
+  e.showModal();
+  no.focus();
+};
+
+// A date as text has the day where it is, so none of these look at a time zone
+const LANG = navigator.language, DAY = 86400000;
+const at = text => new Date(`${text}T00:00Z`), text_of = date => date.toISOString().slice(0, 10);
+const said = (date, how) => date.toLocaleDateString(LANG, { timeZone: 'UTC', ...how });
+const starts_on = (() => { try { const l = new Intl.Locale(LANG); return (l.getWeekInfo?.() ?? l.weekInfo).firstDay % 7; } catch { return 1; } })();
+
+// Which month is there isn't in the recording, like how far someone scrolled. Another day brings its month
+const months = {};
+const turn = (box, month, by) => { month.setUTCMonth(month.getUTCMonth() + by); months[box].month = month; show(latest); };
+const ICONS = {
+  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', today: 'M12 3a9 9 0 100 18 9 9 0 000-18M8 12l3 3 5-6',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', chart: 'M5 20v-7M12 20V5M19 20V10', search: 'M11 4a7 7 0 100 14 7 7 0 000-14M16 16l5 5',
+  person: 'M12 4a4 4 0 100 8 4 4 0 000-8M4 21c0-4 3-6 8-6s8 2 8 6', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+};
+const SVG = 'http://www.w3.org/2000/svg';
+const drawing = (box, path) => {
+  const e = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path');
+  e.setAttribute('viewBox', box);
+  e.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', path);
+  e.append(p);
   return e;
 };
 const card = (...children) => el('div', 'card', ...children);
 const words = {
-  group: n => el('section', '', el('h2', '', n.title), card(...all(n))),
+  section: n => el('section', '', el('h2', '', n.title), card(...all(n))),
   row: n => el('div', 'row', ...all(n)),
-  space: () => el('span', 'space'),
+  spacer: () => el('span', 'space'),
   text: n => { const e = el('p', n.kind, n.words); if (n.kind === 'problem') e.setAttribute('role', 'alert'); return e; },
   button: n => button(n),
   submit: n => el('button', 'main', n.label),
   field: n => {
+    if (n.min != null) return words.stepper(n);
     const e = el('input');
     e.type = n.kind === 'search' ? 'search' : 'text';
     if (n.kind === 'number') e.inputMode = 'decimal';
     e.autocomplete = 'off';
     e.value = n.value;
     e.oninput = event => step('enter', `${n.box}=${event.target.value}`);
+
+    // A date is empty while only a part of it is typed
+    if (n.kind === 'date') {
+      e.type = 'date';
+      e.oninput = event => { if (event.target.value) step('enter', `${n.box}=${event.target.value}`); };
+    }
     return el('label', 'field', el('span', '', n.label), e);
   },
-  choice: n => {
+  stepper: n => {
+    const by = (sign, more) => {
+      const e = button({ label: sign, about: `${more > 0 ? 'More' : 'Less'}: ${n.label}` });
+      e.onclick = () => step('enter', `${n.box}=${Math.min(n.max, Math.max(n.min, (+n.value || 0) + more))}`);
+      e.disabled = more > 0 ? n.value >= n.max : n.value <= n.min;
+      return e;
+    };
+    return el('div', 'pair stepper', el('span', '', n.label), by('−', -1), el('output', '', n.value), by('+', 1));
+  },
+  calendar: n => {
+    const seen = months[n.box] ??= {};
+    if (seen.value !== n.value) { seen.value = n.value; seen.month = at(`${n.value.slice(0, 7)}-01`); }
+    const month = seen.month, first = new Date(month - (month.getUTCDay() - starts_on + 7) % 7 * DAY), marked = new Set(n.marked);
+    const turner = (label, about, by) => { const e = button({ label, about }); e.onclick = () => turn(n.box, new Date(month), by); return e; };
+    const rows = [];
+    for (let day = first; day <= month || day.getUTCMonth() === month.getUTCMonth();) {
+      const row = el('tr');
+      for (let i = 0; i < 7; i++, day = new Date(+day + DAY)) {
+        const cell = el('td'), text = text_of(day);
+        if (day.getUTCMonth() === month.getUTCMonth()) {
+          const e = button({ label: `${day.getUTCDate()}`, about: said(day, { dateStyle: 'full' }) + (marked.has(text) ? ', marked' : '') }, 'day');
+          if (marked.has(text)) e.classList.add('marked');
+          if (text === here().day) e.classList.add('today');
+          e.setAttribute('aria-pressed', text === n.value);
+          e.onclick = () => step('enter', `${n.box}=${text}`);
+          cell.append(e);
+        }
+        row.append(cell);
+      }
+      rows.push(row);
+    }
+    const names = [0, 1, 2, 3, 4, 5, 6].map(i => el('th', '', said(new Date(+first + i * DAY), { weekday: 'short' })));
+    const table = el('table', '', el('thead', '', el('tr', '', ...names)), el('tbody', '', ...rows));
+    table.setAttribute('aria-label', n.label);
+    return el('div', 'month', el('div', 'pair', el('b', '', said(month, { month: 'long', year: 'numeric' })), turner('‹', 'Month before', -1), turner('›', 'Month after', 1)), table);
+  },
+  progress: n => {
+    const e = el('progress');
+    e.setAttribute('max', n.max);
+    e.setAttribute('value', n.value);
+    e.setAttribute('aria-label', n.label);
+    return el('div', 'amount', el('div', 'pair', el('span', '', n.label), el('span', 'note', `${n.value} of ${n.max}`)), e);
+  },
+
+  // The numbers are also in a table, for those who can't see the drawing
+  chart: n => {
+    const points = n.parts ?? [], most = n.max ?? Math.max(1, ...points.map(p => p.value)), high = p => p.value / most * 100;
+    const plot = el('div', `plot ${n.kind}`), at_x = i => (i + .5) / points.length * 100;
+    plot.dataset.most = most;
+    plot.setAttribute('aria-hidden', 'true');
+    if (n.kind === 'line') {
+      const e = drawing('0 0 100 100', points.map((p, i) => `${i ? 'L' : 'M'}${at_x(i)} ${100 - high(p)}`).join(''));
+      e.setAttribute('preserveAspectRatio', 'none');
+      e.firstChild.setAttribute('vector-effect', 'non-scaling-stroke');
+      plot.append(e);
+    }
+    for (const p of points) {
+      const mark = el('i'), value = el('span', '', `${p.value}`);
+      mark.setAttribute('style', `${n.kind === 'line' ? 'bottom' : 'height'}:${high(p)}%`);
+      value.setAttribute('style', `bottom:${high(p)}%`);
+      plot.append(el('div', '', mark, value));
+    }
+    const ticks = el('div', 'ticks', ...points.map(p => el('span', '', p.label)));
+    ticks.setAttribute('aria-hidden', 'true');
+    const table = el('table', 'hidden', el('tbody', '', ...points.map(p => el('tr', '', el('th', '', p.label), el('td', '', `${p.value}`)))));
+    return el('figure', 'chart', el('figcaption', '', n.label), plot, ticks, table);
+  },
+  tabs: (title, tabs) => el('nav', '', el('b', '', title), ...tabs.map(t => {
+    const e = button({ label: '', does: t.does });
+    e.append(drawing('0 0 24 24', ICONS[t.icon]), t.title);
+    if (t.selected) e.setAttribute('aria-current', 'page');
+    return e;
+  })),
+  select: n => {
     const e = el('select', '', ...n.options.map(o => new Option(o, o, false, `${o}` === n.value)));
     e.onchange = event => step('enter', `${n.box}=${event.target.value}`);
     return el('label', 'field', el('span', '', n.label), e);
@@ -135,7 +278,7 @@ const words = {
   },
   // The box ticks it off, and the rest of the line opens it. If there's nothing to open, the whole line does the same
   item: n => {
-    const line = el('div', n.chosen ? 'item chosen' : 'item'), does = n.open ?? (n.done == null ? n.press : null);
+    const line = el('div', n.selected ? 'item chosen' : 'item'), does = n.open ?? (n.done == null ? n.press : null);
     const name = [el('span', n.done ? 'done' : '', n.label), el('span', 'note', n.note)];
     let about = null;
     if (n.done != null) {
@@ -149,7 +292,7 @@ const words = {
     }
     const rest = el(does ? 'button' : about ? 'label' : 'div', 'name', ...name);
     if (does) { rest.type = 'button'; rest.onclick = press(does); }
-    if (n.chosen) rest.setAttribute('aria-current', 'true');
+    if (n.selected) rest.setAttribute('aria-current', 'true');
     if (about) rest.htmlFor = about;
     line.append(rest);
     if (n.remove) line.append(button({ label: '×', about: `Remove ${n.label}`, does: n.remove }, 'remove'));
@@ -160,7 +303,7 @@ const words = {
     const end = el('div', 'end', words.submit(n.parts.find(p => p.is === 'submit')));
     if (close) end.append(button({ label: 'Cancel', does: close }));
     const parts = n.parts.filter(p => p.is !== 'submit').map(p => words[p.is](p));
-    if (refused && !!close === !!document.querySelector('dialog')) parts.push(words.text({ kind: 'problem', words: refused }));
+    if (refused && !!close === !!document.querySelector('#app dialog')) parts.push(words.text({ kind: 'problem', words: refused }));
     const e = el('form', '', card(...parts), end);
     e.onsubmit = event => { event.preventDefault(); step('click', n.does); };
     return el('section', '', e);
@@ -174,10 +317,10 @@ const words = {
   // Going back has two buttons, since a wide window still shows where this came from. The styles show one of them
   screen: (n, before) => {
     const parts = n.parts ?? [], top = el('header');
-    if (before) top.append(button({ label: `‹ ${before.title}`, does: n.close }, 'back'));
-    top.append(el('h1', '', n.title), ...parts.filter(p => p.is === 'button').map(p => button(p)));
+    if (before) top.append(button({ label: `‹ ${title_of(before)}`, does: n.close }, 'back'));
+    top.append(el('h1', '', title_of(n)), ...parts.filter(p => p.is === 'button').map(p => button(p)));
     if (before) top.append(button({ label: '×', about: `Close ${n.title}`, does: n.close }, 'close'));
-    return el('main', '', top, ...parts.filter(p => ['group', 'form'].includes(p.is)).map(p => words[p.is](p)));
+    return el('main', '', top, ...parts.filter(p => ['section', 'form'].includes(p.is)).map(p => words[p.is](p)));
   },
 };
 const all = n => (n.parts ?? []).map(p => words[p.is](p));
@@ -201,23 +344,42 @@ const follow_all = (old, next) => {
   while (old.childNodes.length > next.length) old.lastChild.remove();
 };
 // The screens that are open, from the first one on. Each is in the one that it was opened from
+const title_of = screen => screen.parts?.find(p => p.is === 'tab' && p.selected)?.title ?? screen.title;
 const path = screen => screen ? [screen, ...path(screen.parts?.find(p => p.is === 'screen'))] : [];
-let screens = [], left_at = 0;
+let screens = [], left_at = 0, latest;
 const show = first => {
-  const before = screens.length;
+  const before = screens.length, was = latest && title_of(latest);
+  latest = first;
   screens = path(first);
   const sheet = screens.flatMap(s => s.parts ?? []).findLast(p => p.is === 'sheet');
-  document.title = screens.at(-1).title;
+  document.title = screens.length > 1 ? screens.at(-1).title : first.title;
   if (screens.length > before && before === 1) left_at = scrollY;
 
   // A wide window has room for two
   const from = Math.max(0, screens.length - 2);
-  follow_all($('app'), [...screens.slice(from).map((s, i) => words.screen(s, screens[from + i - 1])), ...(sheet ? [words.sheet(sheet)] : [])]);
-  const dialog = document.querySelector('dialog');
+  const tabs = first.parts?.filter(p => p.is === 'tab') ?? [];
+  follow_all($('app'), [...(tabs.length ? [words.tabs(first.title, tabs)] : []), ...screens.slice(from).map((s, i) => words.screen(s, screens[from + i - 1])), ...(sheet ? [words.sheet(sheet)] : [])]);
+  const dialog = document.querySelector('#app dialog');
   if (dialog && !dialog.open) dialog.showModal();
   if (before && screens.length !== before && matchMedia('(max-width:800px)').matches) scrollTo(0, screens.length > 1 ? 0 : left_at);
+  if (was && screens.length === 1 && was !== title_of(first)) scrollTo(0, 0);
   remember();
 };
+
+// If the program shows today, it has to hear when that's another day, or a device somewhere else
+const here = () => {
+  const zone = new Date().getTimezoneOffset() * -60;
+  return { day: text_of(new Date(Date.now() + zone * 1000)), zone };
+};
+let told = '';
+const tell_day = () => {
+  const { day, zone } = here(), name = `${day} ${zone}`;
+  if (!latest?.day || name === told || (latest.day === day && latest.zone === zone)) return;
+  told = name;
+  step('enter', `zone=${zone}`);
+};
+setInterval(tell_day, 60000);
+addEventListener('visibilitychange', () => { if (!document.hidden) tell_day(); });
 
 // The back button of the browser goes back in the app. It has a page for each screen after the first
 let pages = 0, own = 0;

@@ -33,7 +33,10 @@ final class MealsTests: Tapping {
         see(app.buttons.matching(NSPredicate(format: "label CONTAINS '6:30' OR value CONTAINS '6:30'")).firstMatch).tap()
         see(app.pickerWheels.firstMatch).adjust(toPickerWheelValue: "7")
         shoot("3-sheet")
-        app.navigationBars["Plan it"].staticTexts["Plan it"].tap()
+
+        // The first tap beside the wheel only closes that
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        missing(app.pickerWheels.firstMatch)
         endSheet("Plan dinner")
         see(anything(with: "Planned for"))
         tap("Add to shopping list")

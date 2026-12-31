@@ -433,6 +433,7 @@ WhatRan.extend {
     }
     .command := { args, run : Function |
         path := args.shift!
+        if(path == '--editor') { write_for_editor(args); return(Nil) }
         if(path.nil? || path.startsWith('-')) {
             Replay.stop('Usage: madi show program.madi [arguments...]' ++ Newline ++ '       madi show recording.gibo [step] [program.madi]')
         }
@@ -457,6 +458,33 @@ WhatRan.extend {
             if(!problem.nil?) { Replay.stop(problem) }
             writeLine(seen)
         }
+    }
+
+    # The same as JSON, with the code from standard input, since it may not be saved yet. Without
+    # a number, or with one that's too big, it's the last step. What went wrong is in problem
+    write_for_editor := { args |
+        number := args.size == 2 ? { args.at(1).toInteger } ! Nil
+        if(!args.size.between?(1, 2) || (args.size == 2 && number.nil?)) { Replay.stop('Usage: madi show --editor recording.gibo [step] < program.madi') }
+        code := STDIN.readAll
+        found := Map.new([['steps', []], ['step', 0], ['notes', []], ['broken', []], ['problem', Nil]])
+        problem := Replay.attempt {
+            past := Replay.open(args.at(0)).with_code(code)
+            found.set!('steps', ['the start'] ++ past.steps.map { s | (s.kind ++ ' ' ++ s.name).trim })
+            number = (number ||| past.size).clamp(0, past.size)
+            found.set!('step', number)
+            seen := past.inside(number)
+            found.set!('broken', seen.broken)
+            found.set!('problem', seen.problem)
+
+            # The timers before a step come first, and the step itself counts more. Code from an
+            # older recording is written a bit differently, on the same lines
+            notes := Map.new
+            count := Replay.code_lines(code).size
+            seen.parts.keep { p | Replay.code_lines(p.code).size == count } .each { p | p.notes.each { n | notes.set!(n.at(0), n) } }
+            found.set!('notes', notes.values)
+        }
+        if(!problem.nil?) { found.set!('problem', problem) }
+        writeLine(JSON.write(found))
     }
 
     # What there is to look at, and where a rule broke

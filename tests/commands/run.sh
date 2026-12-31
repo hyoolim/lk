@@ -96,6 +96,15 @@ has '2  click up  # Refused: two' out
 check 'show inside the refused click' 0 show up.gibo 2
 has 'n = 1 → 2' out
 has 'Broken rule: two' out
+name='show for an editor'
+echo 'x := (' >broken.madi
+"$madi" -l "$lib" show --editor shop-linux.gibo 2 <dear.madi >out 2>err || fail "$name"
+has 'cart = [9] → [9, 9]' out
+has '"step":2,"steps":["the start"' out
+"$madi" -l "$lib" show --editor shop-linux.gibo <dear.madi >out 2>err || fail "$name: last step"
+has '"step":3' out
+"$madi" -l "$lib" show --editor shop-linux.gibo 2 <broken.madi >out 2>err || fail "$name: broken code"
+has '"problem":"Step 2 never happened' out
 check 'show nothing' 1 show
 has 'Usage: madi show' err
 

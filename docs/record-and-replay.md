@@ -101,6 +101,8 @@ madi show shop.gibo 2 shop.madi  # what it does with your changed code
 
 A step that's refused is shown too, so you can see why. [`inside`](#a-past-as-a-value) gives the same in Madi.
 
+[VS Code](editors.md#vs-code) shows them behind the code while you change it.
+
 Only values that are there already are shown, so looking never changes what a program does. See [Known limits](limits.md#what-madi-show-leaves-out) for what it leaves out.
 
 ## Words in a recorded program

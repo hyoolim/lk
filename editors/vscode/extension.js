@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vscode = require('vscode')
 const { LanguageClient, RevealOutputChannelOn } = require('vscode-languageclient/node')
+const { showValues } = require('./values')
 
 let log
 let client
@@ -170,13 +171,14 @@ function activate(context) {
     log,
     vscode.workspace.onDidGrantWorkspaceTrust(reconnect),
     vscode.workspace.onDidChangeConfiguration(change => {
-      if (change.affectsConfiguration('madi'))
+      if (['madi.path', 'madi.library', 'madi.check'].some(name => change.affectsConfiguration(name)))
         reconnect()
     }),
     vscode.commands.registerCommand('madi.run', run),
     vscode.commands.registerCommand('madi.replay', replay),
     vscode.commands.registerCommand('madi.try', tryIt),
-    vscode.commands.registerCommand('madi.test', test))
+    vscode.commands.registerCommand('madi.test', test),
+    ...showValues({ program, lastRecording, log }))
 
   reconnect()
 }

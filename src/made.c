@@ -51,6 +51,43 @@ static void add_names(madi_instr_t *instr, vec_t *names, vec_t *own) {
     }
 }
 
+// Whether the blocks that the message gets are about another object, so that .name in there is a field of that one
+static bool is_about_other(madi_instr_t *msg) {
+    static const char *names[] = {"extend", "with", "do", NULL};
+
+    for (int i = 0; msg->type == MADI_INSTR_TYPE_APPLY_MSG && names[i] != NULL; i++) {
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(msg->v), names[i]) == 0)
+            return true;
+    }
+
+    return false;
+}
+
+// Adds the fields of its own object that the code uses, like in .top or SELF.top
+static void add_fields(madi_instr_t *instr, vec_t *fields) {
+    if (instr != NULL)
+        madi_vm_check_stack(MADI_VM_OF(instr));
+
+    for (; instr != NULL && VEC_COUNT(fields) <= MAX_NAMES; instr = instr->next) {
+        if (instr->type == MADI_INSTR_TYPE_SELF_MSG)
+            vec_ptr_push(fields, instr->v);
+
+        else if (instr->type == MADI_INSTR_TYPE_SCOPE_MSG && instr->next != NULL &&
+                 instr->next->type == MADI_INSTR_TYPE_APPLY_MSG &&
+                 vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), "SELF") == 0)
+            vec_ptr_push(fields, instr->next->v);
+
+        else if (instr->type == MADI_INSTR_TYPE_APPLY || instr->type == MADI_INSTR_TYPE_LIST)
+            add_fields(MADI_INSTR(instr->v), fields);
+
+        else if (instr->type == MADI_INSTR_TYPE_FUNC)
+            add_fields(MADI_LFUNC(instr->v)->first, fields);
+
+        if (is_about_other(instr) && instr->next != NULL && instr->next->type == MADI_INSTR_TYPE_APPLY)
+            instr = instr->next;
+    }
+}
+
 static uint64_t mix(uint64_t hash, uint64_t v) {
     hash = (hash ^ v) * 0x9e3779b97f4a7c15u;
     return hash ^ (hash >> 32);
@@ -184,6 +221,19 @@ static bool add_values(struct madi_made *self, madi_scope_t *scope, madi_scope_t
     vec_ptr_push(self->values, home->self);
 
     bool is_all = VEC_COUNT(names) <= MAX_NAMES && left >= 0;
+
+    // Like a name outside of the function, so a field that gets another value counts, and what's in its list doesn't
+    if (home->self != NULL && !MADI_OBJ_IS_SCOPE(home->self)) {
+        vec_clear(names);
+        add_fields(home->first, names);
+        is_all = is_all && VEC_COUNT(names) <= MAX_NAMES;
+        VEC_EACH_PTR(names, i, name, {
+            madi_obj_t *owner = NULL;
+            struct madi_slot *slot = madi_obj_find_slot(home->self, name, true, &owner);
+
+            vec_ptr_push(self->values, slot != NULL ? madi_obj_get_value_from_slot(owner, slot) : NULL);
+        });
+    }
 
     vec_free(names);
     vec_free(own);

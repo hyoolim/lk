@@ -26,6 +26,7 @@ workers = os.cpu_count() or 1
 RECEIVERS = {
     "ch": ["0ca", "0c😀"],
     "charset": ["'a-z'.toCharacterSet", "CharacterSet.new"],
+    "csv": ["CSV"],
     "code": ["Madi._read('{ x | x > 1 }').at(0).at(0)", "Madi.Code"],
     "cptr": ["CPointer.new"],
     "dir": ["Directory.new('/')", "Directory"],

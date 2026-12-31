@@ -3,6 +3,7 @@
 #include "char.h"
 #include "charset.h"
 #include "code.h"
+#include "csv.h"
 #include "dir.h"
 #include "env.h"
 #include "err.h"
@@ -363,6 +364,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_seq_lib_init(self);
     madi_dl_lib_init(self);
     madi_record_lib_init(self);
+    madi_csv_lib_init(self);
     madi_json_lib_init(self);
 
     // extra libs

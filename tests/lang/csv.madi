@@ -1,0 +1,148 @@
+Tester := use('tester').Tester
+
+Tester.new('CSV').do {
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    slot_of := { name, block | rescue { e | e._retrieve(name) }; block(); 'no error' }
+
+    # Rows of text
+    .test('rows', CSV.rows("a,b\n1,2\n"), [['a', 'b'], ['1', '2']])
+    .test('nothing', [CSV.rows(''), CSV.rows("\n\r\n"), CSV.read(''), CSV.read('a')], [[], [], [], []])
+    .test('no new line at the end', CSV.rows("a\nb"), [['a'], ['b']])
+    .test('all ends of lines', CSV.rows("a\r\nb\rc\n\nd\r\n\r\n"), [['a'], ['b'], ['c'], ['d']])
+    .test('empty cells', CSV.rows(",\n\"\"\na,"), [['', ''], [''], ['a', '']])
+    .test('quotes', CSV.rows("\"a,b\",\"say \"\"hi\"\"\",\"\"\"\",\"x\r\ny\"\n"), [['a,b', 'say "hi"', '"', "x\r\ny"]])
+    .test('a quote further in is text', CSV.rows('5" pipe, "b"'), [['5" pipe', ' "b"']])
+    .test('spaces stay', CSV.rows(' a , b'), [[' a ', ' b']])
+    .test('other letters', CSV.rows('마디,"é, 😀"'), [['마디', 'é, 😀']])
+    .test('mark of UTF-8', CSV.rows(String.from_bytes([239, 187, 191, 97, 44, 98])), [['a', 'b']])
+
+    # Text that's no CSV
+    .test('no end', attempt { CSV.rows("a\r\n마,\"x\ny") }, 'Cannot read CSV at line 2, column 3: this quote has no end')
+    .test('after a quote', attempt { CSV.rows("\"a\nb\"c") }, 'Cannot read CSV at line 2, column 3: the cell goes on after its closing quote. A quote inside of one is written twice')
+    .test('not UTF-8', attempt { CSV.rows("a\nb" ++ String.from_bytes([233])) }, "Cannot read CSV at line 2, column 2: this isn't UTF-8. Spreadsheets can save a CSV as UTF-8 too")
+
+    # Maps
+    maps := CSV.read(" name ,price,\nTea,4,\nMilk\n")
+    .test('maps', maps, [Map.new([['name', 'Tea'], ['price', '4']]), Map.new([['name', 'Milk'], ['price', '']])])
+    .test('same name twice', attempt { CSV.read('a,b,a') }, 'The CSV has two columns called a')
+    .test('too many cells', attempt { CSV.read("a,b\n\n1,2,3") }, 'Line 3 of the CSV: it has 3 cells, but there are only 2 columns')
+    .test('empty ones are fine', CSV.read("a\n1,,").at(0).at('a'), '1')
+
+    # Records
+    Color := one_of('red', 'green')
+    Item := type {
+        name : String
+        unit_price : Number.from(0)
+        color : Color = 'red'
+        sold? : Boolean = False
+        day : Date?
+        note : String?
+    }
+    text := "Color,Name,Unit Price,Sold,Shop,day\ngreen,Tea,4.5,TRUE,x,2026-12-31\n,,3,,,\n"
+    items := CSV.read(text, Item)
+    .test('record', items.at(0), Item { name = 'Tea', unit_price = 4.5, color = 'green', sold? = True, day = Date.new(2026, 12, 31) })
+    .test('empty cells of a record', items.at(1), Item { name = '', unit_price = 3 })
+    .test('no rows', [CSV.read('name,unit_price', Item), CSV.read('', Item)], [[], []])
+    bad := { rows | { | CSV.read("name,Unit price,color\n" ++ rows, Item) } }
+    .test('wrong value', attempt(bad("a,1\n\"b\nb\",2\nc,x")), "Line 5 of the CSV, Unit price: 'x' is not a number")
+    .test('its line and field', [slot_of('line', bad("a,1\nc,x")), slot_of('field', bad('c,x'))], [3, 'unit_price'])
+    .test('missing value', attempt(bad('a, ')), 'Line 2 of the CSV: Item needs unit_price')
+    .test('not in the range', attempt(bad('a,-1')), "Line 2 of the CSV, Unit price: '-1' is not a Number from 0")
+    .test('not a choice', attempt(bad('a,1,blue')), "Line 2 of the CSV, color: 'blue' is not one of 'red', 'green'")
+    .test('too many for a record', attempt(bad('a,1,red,5')), 'Line 2 of the CSV: it has 4 cells, but there are only 3 columns')
+    .test('missing columns', attempt { CSV.read('color', Item) }, 'The CSV has no column for name, unit_price. It has color')
+    .test('other separator', attempt { CSV.read("name;unit_price\n", Item) }, "The CSV has no column for name, unit_price. If ; is between its cells, use CSV.separated_by(';')")
+    .test('tab', attempt { CSV.read("name\tunit_price\n", Item) }, 'The CSV has no column for name, unit_price. If a tab is between its cells, use CSV.separated_by("\\t")')
+    .test('two that fit', attempt { CSV.read('name,Unit price,UNIT_PRICE', Item) }, 'The CSV has more than one column for unit_price: Unit price, UNIT_PRICE')
+    .test('the exact name wins', CSV.read("name,Unit price,unit_price\na,1,2", Item).at(0).unit_price, 2)
+    .test('not a type', attempt { CSV.read('a', 5) }, 'CSV.read needs a type with fields, not 5')
+    .test('a type without fields', attempt { CSV.read('a', String) }, "CSV.read needs a type with fields, not ''")
+    Tagged := type { tags : list_of(String) = [] }
+    .test('no cell for a list', attempt { CSV.read("tags\na", Tagged) }, 'tags of Tagged cannot be read from a cell, since its type has no read')
+    .test('fine without the column', CSV.read("x\na", Tagged).at(0).tags, [])
+
+    # Rows with mistakes
+    problems := []
+    good := CSV.read("name,unit_price\na,1\nb,x\nc,\nd,4", Item) { e | problems.push!(e.message) }
+    .test('goes on', good.map { i | i.name }, ['a', 'd'])
+    .test('problems', problems, ["Line 3 of the CSV, unit_price: 'x' is not a number", 'Line 4 of the CSV: Item needs unit_price'])
+    leaves := { | CSV.read("name,unit_price\na,x\nb,y", Item) { e | return(e.line) }; 'end' }
+    .test('return in the block', leaves(), 2)
+
+    # Rules and types of their own
+    Stay := type { first : Integer, last : Integer; always('ends after it starts') { last >= first } }
+    .test('rule', attempt { CSV.read("first,last\n5,2", Stay) } .startsWith("Line 2 of the CSV: Stay breaks the rule 'ends after it starts'"), True)
+    Long := Stay.where('more than 3 days') { s | s.last - s.first > 3 }
+    .test('condition', CSV.read("first,last\n1,9", Long).at(0).last, 9)
+    .test('broken condition', attempt { CSV.read("first,last\n1,2", Long) } .endsWith('is not a Stay with more than 3 days'), True)
+    Money := type { cents : Integer }
+    Money.extend {
+        .from_json := { text : String | Money { cents = (Number.read(text) * 100).round } }
+        .to_json := { | (.cents / 100).toString(0, 2) }
+        .toString := { | '$' ++ .to_json }
+    }
+    Size := type { cm : Integer }
+    Size.extend { .read := { text : String | Size { cm = Integer.read(text.before('cm')) } }; .toString := { | "{.cm}cm" } }
+    Box := type { price : Money, tip : Money?, size : Size }
+    boxes := CSV.read("price,tip,size\n4.50,,7cm", Box)
+    .test('from_json and read', boxes, [Box { price = Money { cents = 450 }, size = Size { cm = 7 } }])
+    .test('to_json and toString', CSV.write(boxes), "price,tip,size\n4.50,,7cm\n")
+
+    # Writing
+    .test('records', CSV.write(items), "name,unit_price,color,sold?,day,note\nTea,4.5,green,true,2026-12-31,\n,3,red,false,,\n")
+    .test('there and back', CSV.read(CSV.write(items), Item), items)
+    .test('some columns', CSV.write(items, ['unit_price', 'name']), "unit_price,name\n4.5,Tea\n3,\n")
+    .test('of a type', CSV.write([], Stay), "first,last\n")
+    .test('no rows to write', CSV.write([]), '')
+    .test('maps to write', CSV.write([Map.new([['b', 1]]), Map.new([['a', 'x'], ['b', Nil]])]), "b,a\n1,\n,x\n")
+    .test('lists', CSV.write([['a', 'b,c'], [0cx, 1.5, True]]), "a,\"b,c\"\nx,1.5,true\n")
+    .test('quoting', CSV.write([['say "hi"', "a\nb", "\r", ' '], [''], ['"']]), "\"say \"\"hi\"\"\",\"a\nb\",\"\r\", \n\"\"\n\"\"\"\"\n")
+    .test('columns that are not there', attempt { CSV.write(items, ['nme']) }, 'Item has no nme for the CSV')
+    .test('a list in a cell', attempt { CSV.write([Tagged { }]) }, 'Cannot write a List into one cell, at tags in row 1 of the CSV')
+    .test('a function in a cell', attempt { CSV.write([[1, { x | x }]]) }, 'Cannot write a function into one cell, at 2 in row 1 of the CSV')
+    .test('mixed rows', attempt { CSV.write([[1], maps.at(0)]) }, 'Row 2 for the CSV is another kind than the first one')
+    .test('mixed records', attempt { CSV.write([items.at(0), Stay { first = 1, last = 1 }]) }, 'Row 2 for the CSV is another kind than the first one')
+    .test('no rows at all', attempt { CSV.write([5]) }, 'CSV.write needs a list of records, maps or lists')
+    .test('columns of lists', attempt { CSV.write([[5]], ['a']) }, 'CSV.write needs records or maps to write the columns of')
+    .test('write as no type', attempt { CSV.write([], 5) }, 'CSV.write needs a type with fields or a list of columns, not 5')
+    .test('text that is not UTF-8', attempt { CSV.write([[String.from_bytes([233])]]) }, "Cannot write text as CSV that isn't UTF-8")
+    mark := String.from_bytes([239, 187, 191])
+    .test('text that starts like a file', CSV.rows(CSV.write([[mark]])), [[mark]])
+
+    # Other separators
+    semicolons := CSV.separated_by(';')
+    .test('semicolons', semicolons.rows('a,b;"c;d"'), [['a,b', 'c;d']])
+    .test('read with them', semicolons.read("name;unit_price\nTea;4", Item).at(0).name, 'Tea')
+    .test('write with them', semicolons.write([['a,b', 'c;d']]), "a,b;\"c;d\"\n")
+    .test('tabs', CSV.separated_by("\t").rows("a\tb"), [['a', 'b']])
+    .test('CSV stays the same', CSV.rows('a;b'), [['a;b']])
+    needs := "separated_by needs one character, such as ';'"
+    .test('no separators', ['', ';;', '"', "\n", 'é'].map { s | attempt { CSV.separated_by(s) } } .all? { m | m == needs }, True)
+
+    # Any text comes back the same
+    pieces := ['a', '"', ',', "\n", "\r", ' ', 'é', '😀', ';', '""']
+    number := 7
+    pick := { limit | number = (number * 1103515245 + 12345) % 2147483648; number // 65536 % limit }
+    random_text := { | pick(5).times { | }; parts := []; pick(5).times { | parts.push!(pieces.at(pick(pieces.size))) }; parts.join }
+    all_same? := 0.to(300).all? { i |
+        rows := []
+        pick(4).times { |
+            row := []
+            (pick(3) + 1).times { | row.push!(random_text()) }
+            rows.push!(row)
+        }
+        CSV.rows(CSV.write(rows)) == rows && semicolons.rows(semicolons.write(rows)) == rows
+    }
+    .test('random text', all_same?, True)
+
+    # Yes and no
+    .test('Boolean.read', ['true', ' FALSE ', 'Yes', 'no'].map { t | Boolean.read(t) }, [True, False, True, False])
+    .test('neither', attempt { Boolean.read('1') }, "'1' is not true or false")
+
+    # Worlds
+    run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(Core)) }
+    .test('in a world', run('P := type { x : Number }; CSV.write(CSV.read("x\\n1", P))'), "x\n1\n")
+    .test('separated in a world', run("CSV.separated_by(';').rows('a;b')"), [['a', 'b']])
+    .test('cannot be changed there', run('CSV.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
+    .finish
+}

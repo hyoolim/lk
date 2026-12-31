@@ -6,7 +6,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [JSON](#json) · [Date](#date) · [Time](#time)
+**Data:** [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time)
 
 **Outside:** [Printing and reading](#printing-and-reading) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
@@ -42,7 +42,7 @@ Everything has these.
 
 ## Boolean and Nil
 
-`True`, `False` and `Nil`. They have `not?` and `toString`. `Nil` doesn't have `not?`.
+`True`, `False` and `Nil`. They have `not?` and `toString`. `Nil` doesn't have `not?`. `Boolean.read(text)` reads `true`, `false`, `yes` and `no`.
 
 `value ||| other` gives `other` if the value is `Nil`.
 
@@ -467,6 +467,63 @@ JSON.save(JSON.load('{"title":"Tea","views":7}', Article))      # => '{"title":"
 - Functions, characters, infinity and objects without `to_json` can't be written.
 - `JSON.replace_strings(text) { s | ... }` replaces strings and names in a text, and leaves everything else exactly as it was.
 - Lists and objects can be up to 512 levels deep.
+
+## CSV
+
+What spreadsheets save and open. With a [type](types.md#records), `CSV.read` makes a record from each row, and `CSV.write` makes a text from records:
+
+```madi
+Expense := type { day : Date, what : String, unit_price : Number, paid? : Boolean = False }
+
+text := [
+    'Day,What,Unit price,Shop'
+    '2026-12-30,"Tea, green",4.5,Corner'
+    '2026-12-31,Milk,3,Market'
+].join("\n")
+expenses := CSV.read(text, Expense)
+expenses.at(0).what                 # => 'Tea, green'
+expenses.sum { e | e.unit_price }   # => 7.5
+CSV.write(expenses, ['what', 'unit_price'])     # => "what,unit_price\n\"Tea, green\",4.5\nMilk,3\n"
+
+CSV.read("day,what,unit_price\n2026-12-31,Tea,cheap", Expense)      # Error: Line 2 of the CSV, unit_price: 'cheap' is not a number
+CSV.read("day,what\n", Expense)                                    # Error: The CSV has no column for unit_price. It has day, what
+```
+
+| Method | What it does |
+| --- | --- |
+| `CSV.read(text, type)` | A record for each row after the first one, which has the names |
+| `CSV.read(text, type) { problem \| ... }` | Leaves out rows with a mistake, and gives their errors to the block |
+| `CSV.read(text)` | A map of texts for each row, with the names exactly as they're written |
+| `CSV.rows(text)` | A list of texts for each row, also for the first one |
+| `CSV.write(rows)` | The text for a list of records or maps, with a first row for the names, or for a list of lists |
+| `CSV.write(rows, columns)` | Only these columns, in this order. With a type, all of its fields, also if there are no rows |
+| `CSV.separated_by(';')` | A `CSV` with something else between the cells, such as `"\t"` |
+
+To read or write a file, use [`File`](#file), as in `CSV.read(file.readAll, Expense)`.
+
+### Columns and cells
+
+- A column belongs to a field if the names are the same without looking at capital letters, spaces, `_`, `-` and `?`. So `Unit price` is `unit_price`. Other columns are left out, and a misspelled optional one is too.
+- A cell is read with [`read`](types.md#reading-from-text) of its type, or with `from_json` if it only has that. `true`, `false`, `yes` and `no` are a `Boolean`, also in capital letters.
+- An empty cell is `''` for a `String`, and `Nil` for a type with `?`. For others, the field gets its default, or it's an error if there's none.
+- A value is written with `to_json` if it has one, and with `toString` if not. So a price that prints as `$4.50` can be `4.50` in a spreadsheet. `Nil` is an empty cell. A list or a map doesn't fit in one.
+- An error has the line of the row in `line` and the field in `field`.
+
+This reads what's right, and says what was wrong with the rest:
+
+```madi
+Tea := type { name : String, price : Number }
+teas := CSV.read("name,price\nchai,5\ngreen,?\nmint,4", Tea) { problem | writeLine(problem.message) }
+teas.map { t | t.name }             # => ['chai', 'mint']
+```
+
+### Good to know
+
+- Spreadsheets write `;` between the cells in countries where numbers have a comma, as in `4,50`. `Number` doesn't read those.
+- Excel only writes other letters than a to z right if you save as "CSV UTF-8". Text that isn't UTF-8 is an error.
+- Empty lines are left out. A row can have fewer cells than there are names, and the rest is empty then. More is an error, unless those are empty.
+- `Nil` and `''` both become an empty cell, so a `String?` that was `''` comes back as `Nil`.
+- A spreadsheet runs a cell that starts with `=`, `+`, `-` or `@` as a formula. If the text comes from strangers, look for those before you write it.
 
 ## Date
 

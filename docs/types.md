@@ -468,7 +468,7 @@ numbers.push!('a')                          # Error: items of Numbers can only h
 
 ## Reading from text
 
-`read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String` and types from `one_of` have it:
+`read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String`, `Boolean`, `Date` and types from `one_of` have it:
 
 ```madi
 Integer.read(' 42 ')        # => 42
@@ -499,7 +499,7 @@ Item := type { price : Price }
 Item.read { name | '4.35' } # => Item { price = Price { cents = 435 } }
 ```
 
-[JSON](library.md#json) can be read as a type too.
+[JSON](library.md#json) and [CSV](library.md#csv) can be read as a type too.
 
 ## Mistakes found early
 

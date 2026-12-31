@@ -135,4 +135,4 @@ c.up
 c.n                    # => 6
 ```
 
-[Language](language.md) goes through the basics in order, and [Scopes](scopes.md) shows what you can do with the last part. `extra/` in the repository has more programs to read, such as a table, a calendar and CSV output.
+[Language](language.md) goes through the basics in order, and [Scopes](scopes.md) shows what you can do with the last part. `extra/` in the repository has more programs to read, such as a table and a calendar.

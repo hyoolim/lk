@@ -184,6 +184,12 @@ on('both') \{ trip = trip.with \{ a = 6, b = 8 }; writeLine(trip) }
     .test('recorded', said.join.lines.size, 3)
     .test('step that breaks it', attempt { | session.click('a', 102) }, "Trip breaks the rule 'b is more' with a = 8, b = 8")
 
+    odd := { n : 0 | True }
+    odd += { n : Integer | n % 2 == 1 }
+    Odd_or := Integer.where('odd or 0', @odd)
+    odd_one := { n : Odd_or | n }
+    .test('with cases', [odd_one(3), odd_one(0), attempt { odd_one(2) }], [3, 0, 'n in odd_one must be an Integer with odd or 0, not 2'])
+
     # Memory is cleaned up in between, also while a condition runs
     Long := List.where('small numbers') { l | l.map { v | [v, v.toString] } .all? { p | p.at(0) < 100000 } }
     long := { l : Long | l.size }

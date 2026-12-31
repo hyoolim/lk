@@ -488,6 +488,17 @@ grep -q woke err && fail 'sleep: too short'
 kill -9 $pid
 wait $pid 2>/dev/null
 
+# A program can say what it needs too, which loads that. Its own function with that name is something else
+printf 'needs(File, Web, now)\nwriteLine(File.new("/").exists?, " ", now > 5)\n' >needs.madi
+check needs 0 needs.madi
+[ "$(cat out)" = 'True True' ] || fail needs
+printf 'x := 1\nneeds(File)\n' >needs.madi
+check 'needs after something else' 1 needs.madi
+has 'needs.madi:2: Error: needs has to be the first thing in a file' err
+printf 'needs := { a | writeLine("got ", a) }\nneeds(5)\n' >needs.madi
+check 'a function named needs' 0 needs.madi
+[ "$(cat out)" = 'got 5' ] || fail 'a function named needs'
+
 # How a program ends, and what it gets
 printf 'write("half")\nVirtualMachine.exit(3)\nwrite("more")\n' >exit.madi
 check 'exit with a status' 3 exit.madi

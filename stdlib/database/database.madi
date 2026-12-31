@@ -22,7 +22,7 @@ Database.extend {
             folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
             path := folders.map { f | f ++ '/libmadi-database.so' } .find { p | File.new(p).exists? }
             if(path.nil?) {
-                raise('This madi was built without databases. Install the development files of SQLite and build it again')
+                raise('libmadi-database.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
             }
             DynamicLibrary.new(path, 'madi_database_libinit')
         }

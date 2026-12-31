@@ -481,9 +481,7 @@ test_recording(Shop("record", "--web", site, "--files", "files"))
 test_long(site)
 test_passwords()
 test_try()
-
-if list(pathlib.Path(madi[0]).parent.glob("libmadi-database.so")):
-    test_kept()
+test_kept()
 
 shutil.rmtree(folder)
 print("Pages: everything was as it should be")

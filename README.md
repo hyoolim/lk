@@ -147,7 +147,7 @@ Some more of what's in it:
 
 ## Try it
 
-There are no downloads yet, so you build it yourself, on Linux or macOS. You need a C compiler, CMake and Ninja. Web requests and databases also need the development files of libcurl and SQLite.
+There are no downloads yet, so you build it yourself, on Linux or macOS. You need a C compiler, CMake and Ninja. Nothing else has to be installed. Only web requests use the libcurl of your computer, which is almost always there.
 
 ```sh
 git clone https://github.com/hyoolim/madi.git

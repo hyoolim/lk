@@ -1404,7 +1404,7 @@ Web.fetch(Web.Request {
 
 `Web.encode(text)` writes text the way it has to be in an address.
 
-This uses [libcurl](https://curl.se/libcurl/). If its development files weren't there when Madi was built, `Web.fetch` raises an error that says so.
+This uses [libcurl](https://curl.se/libcurl/). It's the one of your computer, so its updates also keep HTTPS safe. If it isn't there, `Web.fetch` raises an error that says so.
 
 ## Database
 
@@ -1464,7 +1464,7 @@ An error in the block undoes what it did to the database, and goes on to whoever
 
 Many changes are much faster in one `change`, since each one waits for the disk.
 
-This needed the development files of SQLite when Madi was built. If they weren't there, `Database.open` raises an error that says so.
+SQLite is part of Madi, so there's nothing to install, and it's the same version on every computer.
 
 ## Secret
 

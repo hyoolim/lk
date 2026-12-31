@@ -436,7 +436,7 @@ Broken rule: sold more than there is
 - The start of a program runs each time, also when its [code changes](#changing-the-code-while-it-runs). So write `create table if not exists`.
 - Rules and what's drawn can only read.
 - SQL gets the time of the step from `current_timestamp` and `date('now')`. `random()` and a few others would be different in a replay, so they're an error that says what to use.
-- Rows without an `order by` can come in another order with another version of SQLite.
+- Rows without an `order by` can come in another order with another version of Madi, which comes with its own SQLite.
 - `--last` and `--database` don't go together yet.
 
 ## What makes a replay the same

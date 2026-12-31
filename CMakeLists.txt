@@ -86,38 +86,42 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(madi m)
 endif()
 
-# Web requests (src/ext/web.c), which is only loaded by programs that make them
-find_package(CURL)
-if(CURL_FOUND)
-    add_library(madi-web MODULE src/ext/web.c)
-    target_include_directories(madi-web PRIVATE
-        ${CMAKE_SOURCE_DIR}/include
-        ${CMAKE_SOURCE_DIR}/src
-        ${CMAKE_SOURCE_DIR}/src/rt
-    )
-    target_link_libraries(madi-web PRIVATE madi CURL::libcurl)
-    set_target_properties(madi-web PROPERTIES SUFFIX ".so")
-    install(TARGETS madi-web DESTINATION lib/madi)
-else()
-    message(STATUS "Building without web requests, which need the development files of libcurl")
-endif()
+# Web requests (src/ext/web.c), which is only loaded by programs that make them. It looks for libcurl then
+add_library(madi-web MODULE src/ext/web.c)
+target_include_directories(madi-web PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/rt
+)
+target_link_libraries(madi-web PRIVATE madi ${CMAKE_DL_LIBS})
+set_target_properties(madi-web PROPERTIES SUFFIX ".so")
+install(TARGETS madi-web DESTINATION lib/madi)
 
-# Databases (src/ext/database.c), which are only loaded by programs that have one
-find_package(SQLite3)
-if(SQLite3_FOUND)
-    add_library(madi-database MODULE src/ext/database.c)
-    target_include_directories(madi-database PRIVATE
-        ${CMAKE_SOURCE_DIR}/include
-        ${CMAKE_SOURCE_DIR}/src
-        ${CMAKE_SOURCE_DIR}/src/rt
-        ${SQLite3_INCLUDE_DIRS}
-    )
-    target_link_libraries(madi-database PRIVATE madi ${SQLite3_LIBRARIES})
-    set_target_properties(madi-database PROPERTIES SUFFIX ".so")
-    install(TARGETS madi-database DESTINATION lib/madi)
-else()
-    message(STATUS "Building without databases, which need the development files of SQLite")
-endif()
+# Databases (src/ext/database.c), which are only loaded by programs that have one. SQLite is in there too
+add_library(madi-sqlite OBJECT src/ext/sqlite/sqlite3.c)
+set_target_properties(madi-sqlite PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+target_compile_definitions(madi-sqlite PRIVATE
+    SQLITE_DQS=0 # "tea" is only a name and never a text, so a misspelled one is an error
+    SQLITE_THREADSAFE=0
+    SQLITE_DEFAULT_MEMSTATUS=0
+    SQLITE_OMIT_LOAD_EXTENSION
+    SQLITE_ENABLE_FTS5
+    SQLITE_ENABLE_MATH_FUNCTIONS
+)
+
+# It has tests of its own, and is slow enough. Without -O it would also be the slowest part of the debug preset
+target_compile_options(madi-sqlite PRIVATE -w -O2 $<$<BOOL:${MADI_ASAN}>:-fno-sanitize=all>)
+
+add_library(madi-database MODULE src/ext/database.c $<TARGET_OBJECTS:madi-sqlite>)
+target_include_directories(madi-database PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/rt
+    ${CMAKE_SOURCE_DIR}/src/ext/sqlite
+)
+target_link_libraries(madi-database PRIVATE madi)
+set_target_properties(madi-database PROPERTIES SUFFIX ".so")
+install(TARGETS madi-database DESTINATION lib/madi)
 
 # Build .madi stdlib libraries (equivalent to `make lib`)
 add_custom_target(stdlib
@@ -180,10 +184,6 @@ foreach(test_file ${MADI_TESTS})
 
     # So that one that never ends fails. The slowest take over a minute with the asan preset, and longer next to others
     set_tests_properties(lang/${test_name} PROPERTIES TIMEOUT 600)
-
-    if(test_name STREQUAL "database" AND NOT SQLite3_FOUND)
-        set_tests_properties(lang/${test_name} PROPERTIES DISABLED TRUE)
-    endif()
 
     # Usually only what runs more than once becomes compact steps, see src/exec.h. Here everything does, while the debug
     # preset tests going from one to the other
@@ -260,31 +260,23 @@ add_test(
     COMMAND sh ${CMAKE_SOURCE_DIR}/tests/commands/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
 )
 
-if(CURL_FOUND)
-    add_test(
-        NAME web
-        COMMAND sh ${CMAKE_SOURCE_DIR}/tests/web/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
-    )
-    add_test(
-        NAME pages
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/pages/pages.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
-    )
-endif()
+add_test(
+    NAME web
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/web/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+)
+add_test(
+    NAME pages
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/pages/pages.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+)
 
 # These wait for a moment here and there, which goes wrong on a busy computer
-set_tests_properties(commands PROPERTIES RUN_SERIAL TRUE)
+set_tests_properties(commands web pages PROPERTIES RUN_SERIAL TRUE)
 
 # Random programs with a database. They take real time too, but it doesn't matter how much
-if(SQLite3_FOUND)
-    add_test(
-        NAME database
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/database/database.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib 1 12
-    )
-endif()
-
-if(CURL_FOUND)
-    set_tests_properties(web pages PROPERTIES RUN_SERIAL TRUE)
-endif()
+add_test(
+    NAME database
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/database/database.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib 1 12
+)
 
 # Playground (the Madi side of it)
 add_test(
@@ -294,6 +286,9 @@ add_test(
 
 # Takes half of the time by itself, so it starts first when tests run next to each other
 set_tests_properties(playground PROPERTIES COST 1000)
+
+# These take minutes on a slow computer, so they come next
+set_tests_properties(docs replay steps tries shorten lang/try PROPERTIES COST 500)
 
 # Apps for the web and iOS (the Madi side of them)
 add_test(

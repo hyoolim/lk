@@ -11,7 +11,7 @@
 | Folder | What's in it |
 | --- | --- |
 | `src/`, `include/` | The interpreter. Each type has a file, such as `list.c` and `list.h` |
-| `src/ext/` | Parts that are only loaded when they're used. That's `web.c`, which needs libcurl, and `database.c`, which needs SQLite |
+| `src/ext/` | Parts that are only loaded when they're used. That's `web.c`, which uses the libcurl of the computer, and `database.c` with SQLite, which is in `src/ext/sqlite/` |
 | `src/rt/` | Parts that know nothing about Madi: hash tables, arrays, numbers, character sets and memory |
 | `stdlib/` | The part of the library that's written in Madi. `init.madi` is loaded first, and runs `_modules.madi`, which finds libraries and modules |
 | `stdlib/check/` | `madi check`, which is a module. `check.madi` says what's in each file |

@@ -10,7 +10,7 @@ The same works on your own computer with Docker and the [Dev Containers](https:/
 
 ## Build
 
-You need a C compiler, CMake and Ninja. Madi builds on Linux and macOS. For web requests and databases it also needs the development files of libcurl and SQLite, which come with macOS. On Ubuntu that's `libcurl4-openssl-dev` and `libsqlite3-dev`.
+You need a C compiler, CMake and Ninja. Madi builds on Linux and macOS. Nothing else has to be installed. Only web requests use libcurl, which comes with macOS and nearly every Linux. If it's missing on Ubuntu, `sudo apt install libcurl4` adds it.
 
 ```sh
 make                         # builds build/debug/madi

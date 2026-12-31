@@ -61,7 +61,9 @@ The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is wh
 
 `src/argon2` is the official code for hashing passwords. Never change it by hand, see its README. `src/password.c` includes it.
 
-`tests/pages/pages.py` visits a program with pages as browsers do, and replays what was recorded. It needs libcurl, so without it neither `web` nor `pages` runs.
+`tests/pages/pages.py` visits a program with pages as browsers do, and replays what was recorded. It uses the libcurl of the computer, as `web` does.
+
+`src/ext/sqlite` is the official code of SQLite. Never change it by hand. Its README says how to get a newer version.
 
 `make editors` builds the extension for VS Code, and checks that the colors of both editors start and end where Madi itself says that texts, comments and numbers do. The colors and snippets are only in `editors/madi.tmbundle`, and the extension copies them. After a change to the syntax, change the colors there too. CI runs this as well.
 

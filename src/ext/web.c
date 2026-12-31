@@ -1,6 +1,7 @@
 // Carries web requests with libcurl. What a program may ask for, redirects and secrets are up to stdlib/web.madi
+#include "curl.h"
 #include "lib.h"
-#include <curl/curl.h>
+#include <dlfcn.h>
 #include <poll.h>
 #include <unistd.h>
 
@@ -34,6 +35,33 @@ typedef struct {
 } madi_web_t;
 
 #define CARRIER(v) (((madi_web_t *)(v))->carrier)
+
+#define DECLARE(result, name, arguments) static result(*name) arguments;
+CURL_FUNCTIONS(DECLARE)
+
+// Finds libcurl on this computer. Returns what's wrong, or NULL
+static const char *load_curl(void) {
+#ifdef __APPLE__
+    static const char *const names[] = {"/usr/lib/libcurl.4.dylib", "libcurl.4.dylib"};
+#else
+    static const char *const names[] = {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl.so"};
+#endif
+
+    void *library = NULL;
+
+    for (size_t at = 0; library == NULL && at < sizeof(names) / sizeof(*names); at++)
+        library = dlopen(names[at], RTLD_NOW | RTLD_LOCAL);
+
+    if (library == NULL)
+        return "Web requests need libcurl, which isn't on this computer. On Ubuntu, sudo apt install libcurl4 adds it";
+
+#define FIND(result, name, arguments) \
+    if ((*(void **)&name = dlsym(library, #name)) == NULL) \
+        return "Web requests need libcurl 7.66 or newer, and the one on this computer is older";
+
+    CURL_FUNCTIONS(FIND)
+    return NULL;
+}
 
 static void free_transfer(struct carrier *carrier, struct transfer *t) {
     for (struct transfer **at = &carrier->first; *at != NULL; at = &(*at)->next) {
@@ -172,11 +200,9 @@ static void send_web(madi_obj_t *self, madi_scope_t *local) {
     // web.madi follows them, since each one may lead to another site
     curl_easy_setopt(t->easy, CURLOPT_FOLLOWLOCATION, 0L);
 
-#if LIBCURL_VERSION_NUM >= 0x075500
-    curl_easy_setopt(t->easy, CURLOPT_PROTOCOLS_STR, "http,https");
-#else
-    curl_easy_setopt(t->easy, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
-#endif
+    // Before 7.85 there's only the other one
+    if (curl_easy_setopt(t->easy, CURLOPT_PROTOCOLS_STR, "http,https") != CURLE_OK)
+        curl_easy_setopt(t->easy, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
 
     char *body = copy_bytes(MADI_ARG(4), &length);
 
@@ -184,7 +210,7 @@ static void send_web(madi_obj_t *self, madi_scope_t *local) {
         curl_easy_setopt(t->easy, CURLOPT_NOBODY, 1L);
 
     } else if (length > 0 || (strcmp(method, "GET") != 0 && strcmp(method, "DELETE") != 0)) {
-        curl_easy_setopt(t->easy, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)length);
+        curl_easy_setopt(t->easy, CURLOPT_POSTFIELDSIZE_LARGE, (int64_t)length);
         curl_easy_setopt(t->easy, CURLOPT_COPYPOSTFIELDS, body);
     }
 
@@ -286,6 +312,11 @@ static void watch_input_web(madi_obj_t *self, madi_scope_t *local) {
 }
 
 void madi_web_libinit(madi_vm_t *vm) {
+    const char *problem = load_curl();
+
+    if (problem != NULL)
+        madi_vm_raise_cstr(vm, problem);
+
     madi_obj_t *web = madi_obj_alloc_type(vm->t_obj, sizeof(madi_web_t));
     madi_obj_t *str = vm->t_str, *integer = vm->t_int;
 

@@ -65,7 +65,7 @@ standard:
 	python3 tests/standard/compare_toml.py build/$(PRESET)/madi stdlib
 	python3 tests/standard/compare_markdown.py build/$(PRESET)/madi stdlib
 
-# Copies the rules of CSS from MDN again, from its newest version or the one in VERSION. Needs a build with libcurl
+# Copies the rules of CSS from MDN again, from its newest version or the one in VERSION. Needs libcurl
 copy-css:
 	build/$(PRESET)/madi -l stdlib tests/standard/copy_css.madi stdlib $(VERSION)
 

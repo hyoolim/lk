@@ -507,7 +507,7 @@ Web.extend {
             paths := folders.map { f | f ++ '/libmadi-web.so' }
             path := paths.find { p | File.new(p).exists? }
             if(path.nil?) {
-                raise('This madi was built without web requests. Install the development files of libcurl and build it again')
+                raise('libmadi-web.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
             }
             DynamicLibrary.new(path, 'madi_web_libinit')
         }

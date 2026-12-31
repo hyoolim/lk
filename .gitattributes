@@ -1,0 +1,2 @@
+src/ext/sqlite/sqlite3.* linguist-vendored -diff
+src/argon2/** linguist-vendored

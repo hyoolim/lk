@@ -29,8 +29,8 @@ jobs:
       CC: ${{ matrix.cc }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install Ninja, libcurl and SQLite
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libcurl4-openssl-dev libsqlite3-dev
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Build and test
         run: make build test PRESET=${{ matrix.preset }}
       - name: Fuzz
@@ -45,7 +45,9 @@ jobs:
   mac:
     name: macos-latest, clang, debug and asan
     runs-on: macos-latest
-    timeout-minutes: 30
+
+    # Some of these Macs take twice as long as others
+    timeout-minutes: 50
     env:
       CC: clang
     steps:

@@ -173,8 +173,11 @@ static void waits_file_num(madi_obj_t *self, madi_scope_t *local) {
     struct pollfd fd = {.fd = fileno(stream), .events = POLLIN};
     double seconds = MADI_NUM_TO_DOUBLE(MADI_ARG(0));
 
+    // The longest that poll can wait is 24 days
+    int limit = seconds < 0 ? -1 : seconds < INT_MAX / 1000 ? (int)(seconds * 1000) : INT_MAX;
+
     setvbuf(stream, NULL, _IONBF, 0);
-    MADI_RETURN(poll(&fd, 1, seconds < 0 ? -1 : (int)(seconds * 1000)) > 0 ? MADI_TRUE : MADI_FALSE);
+    MADI_RETURN(poll(&fd, 1, limit) > 0 ? MADI_TRUE : MADI_FALSE);
 }
 
 // info

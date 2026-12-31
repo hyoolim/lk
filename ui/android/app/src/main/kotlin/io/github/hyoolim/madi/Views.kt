@@ -362,7 +362,7 @@ fun PartView(part: Part, isInForm: Boolean) {
         "row" -> Row(inside.heightIn(min = 40.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             part.parts.forEach { if (it.word == "spacer") Spacer(Modifier.weight(1f)) else PartView(it, true) }
         }
-        "text" -> if (part.kind == "problem") ProblemText(part.text("words") ?: "") else TextView(part, if (isInForm) Modifier else inside)
+        "text" -> if (part.kind == "problem" && isInForm) ProblemText(part.text("words") ?: "") else TextView(part, if (isInForm) Modifier else inside)
         "button" -> if (isInForm) ButtonView(part) else ButtonView(part, Modifier.fillMaxWidth())
         "image" -> PictureView(part.text("address") ?: "", part.label, Modifier.fillMaxWidth().height(280.dp))
         "slider" -> SliderView(part, inside)

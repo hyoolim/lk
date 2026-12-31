@@ -83,6 +83,7 @@ class HabitsTests : Tapping() {
         see(hasText(" of 6", substring = true))
         seeButton("Read")
         missing(hasText("Run") and hasClickAction())
+        shoot("10-dark")
     }
 
     @Test

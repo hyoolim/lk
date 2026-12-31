@@ -136,7 +136,7 @@ private fun StepperView(part: Part, modifier: Modifier, enter: (String) -> Unit)
     val step = { by: Int -> enter((now + by).coerceIn(range).toString()) }
 
     Row(modifier.heightIn(min = 56.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Text(part.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(part.label, Modifier.weight(1f).padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
         FilledTonalIconButton({ step(-1) }, enabled = now > range.first) {
             Icon(painterResource(R.drawable.remove), "Less: ${part.label}")
         }
@@ -272,12 +272,6 @@ private fun LineView(item: Part, modifier: Modifier) {
     }
 
     ListItem(
-        headlineContent = {
-            Text(
-                item.label, color = if (isDone) colors.onSurfaceVariant else colors.onSurface,
-                textDecoration = if (isDone) TextDecoration.LineThrough else null,
-            )
-        },
         modifier = modifier.then(line),
         supportingContent = if (note.isEmpty()) null else ({ Text(note) }),
         leadingContent = if (!item.has("done")) null else ({
@@ -287,7 +281,12 @@ private fun LineView(item: Part, modifier: Modifier) {
             )
         }),
         colors = ListItemDefaults.colors(containerColor = if (item.yes("selected")) colors.secondaryContainer else colors.surfaceContainer),
-    )
+    ) {
+        Text(
+            item.label, color = if (isDone) colors.onSurfaceVariant else colors.onSurface,
+            textDecoration = if (isDone) TextDecoration.LineThrough else null,
+        )
+    }
 }
 
 @Composable
@@ -386,10 +385,14 @@ fun ChartView(chart: Part, modifier: Modifier) {
 
     Column(modifier) {
         Text(chart.label, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        Text(plain(max), Modifier.align(Alignment.End).clearAndSetSemantics {}, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
 
-        Box(Modifier.fillMaxWidth().height(150.dp)) {
-            Canvas(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(170.dp)) {
+            // What the top line means, unless that's what the number above a point says already
+            if ((share.getOrNull(pressed) ?: 0f) < .85f) {
+                Text(plain(max), Modifier.clearAndSetSemantics {}, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            }
+
+            Canvas(Modifier.fillMaxSize().padding(top = 20.dp)) {
                 val each = size.width / points.size.coerceAtLeast(1)
                 val spots = share.mapIndexed { i, part -> Offset(each * (i + .5f), size.height * (1 - part)) }
 
@@ -425,7 +428,7 @@ fun ChartView(chart: Part, modifier: Modifier) {
                     ) {
                         if (i == pressed) {
                             Text(
-                                number, Modifier.padding(bottom = (150 * share[i]).coerceAtMost(126f).dp + 4.dp).background(colors.surfaceContainer).padding(horizontal = 4.dp),
+                                number, Modifier.padding(bottom = (150 * share[i]).dp + if (chart.kind == "line") 8.dp else 2.dp).background(colors.surfaceContainer).padding(horizontal = 4.dp),
                                 fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium,
                             )
                         }

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Taps through an app on the Android device or emulator that's connected, and then gives it recordings from a browser
-# and from an iPhone. After that the screen becomes as big as that of a tablet for a moment.
+# and from an iPhone, in dark mode. After that the screen becomes as big as that of a tablet for a moment.
 # Usage: test.sh path/to/new/folder [Groceries or Habits]
 # The folder gets android.gibo, which is what was done on the device, and pictures. What the app had saved there is gone
 # after this. Needs the Android SDK
@@ -49,10 +49,12 @@ give "$small-web.gibo"
 run_test recordingFromElsewhere
 
 # The app has to end up with the same as the phone that made the recording
+trap 'adb shell cmd uimode night no; adb shell wm size reset; adb shell wm density reset' EXIT
+adb shell cmd uimode night yes
 give "$small-iphone.gibo"
 run_test recordingFromIphone
+adb shell cmd uimode night no
 
-trap 'adb shell wm size reset; adb shell wm density reset' EXIT
 adb shell wm size 2560x1600
 adb shell wm density 320
 give "$small-web.gibo"

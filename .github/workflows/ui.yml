@@ -36,8 +36,3 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/out" || exit 0
           for f in android.gibo pictures/*.jpg; do [ -f "$f" ] && { convert "$f" -resize 600x /tmp/s.jpg 2>/dev/null && case $f in *.jpg) g=/tmp/s.jpg;; *) g=$f;; esac || g=$f; echo "@@FILE $f"; base64 "$g"; echo @@END; }; done; true
-      - name: Signatures
-        if: matrix.app == 'Habits' && always()
-        run: |
-          cd "$RUNNER_TEMP"; curl -sSfo s.jar https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0/material3-android-1.5.0-sources.jar; mkdir s; cd s; unzip -q ../s.jar
-          grep -rhn -A22 -E '^(public )?fun (ListItem|rememberBottomSheetState|SwipeToDismissBox|ExtendedFloatingActionButton)\(' . | head -260

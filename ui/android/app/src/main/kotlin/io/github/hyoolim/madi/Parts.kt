@@ -1,6 +1,8 @@
 package io.github.hyoolim.madi
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +23,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
@@ -38,16 +42,20 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -60,14 +68,18 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -78,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -85,6 +98,7 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private fun plain(number: Double): String = if (number % 1.0 == 0.0) number.toLong().toString() else number.toString()
 
@@ -113,6 +127,8 @@ fun FieldView(part: Part, modifier: Modifier) {
         StepperView(part, modifier, enter)
     } else if (part.kind == "date") {
         DateView(part, modifier, enter)
+    } else if (part.kind == "time") {
+        TimeView(part, modifier, enter)
     } else {
         OutlinedTextField(
             part.value, enter, modifier,
@@ -151,22 +167,9 @@ private fun StepperView(part: Part, modifier: Modifier, enter: (String) -> Unit)
 @Composable
 private fun DateView(part: Part, modifier: Modifier, enter: (String) -> Unit) {
     val day = runCatching { LocalDate.parse(part.value) }.getOrDefault(LocalDate.now())
-    val words = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
     var isOpen by remember { mutableStateOf(false) }
 
-    // The field only shows the date, so everything on it opens the calendar
-    Box(modifier) {
-        OutlinedTextField(
-            words, {}, Modifier.fillMaxWidth().clearAndSetSemantics {},
-            readOnly = true,
-            label = { Text(part.label) },
-            trailingIcon = { Icon(painterResource(R.drawable.calendar_today), null) },
-        )
-        Box(
-            Modifier.matchParentSize().clickable(role = Role.Button) { isOpen = true }
-                .semantics { contentDescription = "${part.label}, $words" },
-        )
-    }
+    PickedView(part.label, day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)), R.drawable.calendar_today, modifier) { isOpen = true }
 
     if (isOpen) {
         val state = rememberDatePickerState(day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
@@ -181,6 +184,91 @@ private fun DateView(part: Part, modifier: Modifier, enter: (String) -> Unit) {
             },
             dismissButton = { TextButton({ isOpen = false }) { Text("Cancel") } },
         ) { DatePicker(state) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeView(part: Part, modifier: Modifier, enter: (String) -> Unit) {
+    val time = runCatching { LocalTime.parse(part.value) }.getOrDefault(LocalTime.NOON)
+    val has24 = DateFormat.is24HourFormat(LocalContext.current)
+    var isOpen by remember { mutableStateOf(false) }
+
+    PickedView(part.label, time.format(DateTimeFormatter.ofPattern(if (has24) "H:mm" else "h:mm a")), R.drawable.schedule, modifier) { isOpen = true }
+
+    if (isOpen) {
+        val state = rememberTimePickerState(time.hour, time.minute, has24)
+
+        AlertDialog(
+            onDismissRequest = { isOpen = false },
+            confirmButton = {
+                TextButton({
+                    isOpen = false
+                    enter("%02d:%02d".format(Locale.ROOT, state.hour, state.minute))
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton({ isOpen = false }) { Text("Cancel") } },
+            text = { TimePicker(state) },
+        )
+    }
+}
+
+// The field only shows what was picked, so everything on it opens the dialog
+@Composable
+private fun PickedView(label: String, words: String, icon: Int, modifier: Modifier, open: () -> Unit) {
+    Box(modifier) {
+        OutlinedTextField(
+            words, {}, Modifier.fillMaxWidth().clearAndSetSemantics {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { Icon(painterResource(icon), null) },
+        )
+        Box(Modifier.matchParentSize().clickable(role = Role.Button, onClick = open).semantics { contentDescription = "$label, $words" })
+    }
+}
+
+// For when about right is enough. With few steps, it stops at each one
+@Composable
+fun SliderView(part: Part, modifier: Modifier) {
+    val madi = LocalMadi.current
+    val min = (part.number("min") ?: 0.0).toInt()
+    val max = (part.number("max") ?: 100.0).toInt()
+    val now = part.value.toDoubleOrNull()?.roundToInt() ?: min
+
+    Column(modifier) {
+        Row(Modifier.clearAndSetSemantics {}) {
+            Text(part.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(part.value, style = MaterialTheme.typography.titleMedium)
+        }
+        Slider(
+            now.toFloat(), { if (it.roundToInt() != now) madi.enter(part.text("box"), it.roundToInt().toString()) },
+            Modifier.semantics { contentDescription = part.label },
+            valueRange = min.toFloat()..max.toFloat(),
+            steps = if (max - min > 10) 0 else max - min - 1,
+        )
+    }
+}
+
+// Something takes a while, and nobody knows how long
+@Composable
+fun WaitView(label: String, modifier: Modifier) {
+    Row(modifier.heightIn(min = 40.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+// Pictures aren't in a recording, and only come from the sites that the app may use
+@Composable
+fun PictureView(address: String, label: String?, modifier: Modifier) {
+    val madi = LocalMadi.current
+    val picture by produceState<ImageBitmap?>(null, address) { value = madi.web.picture(address) }
+
+    Box(
+        modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+            .then(if (label == null) Modifier else Modifier.semantics { contentDescription = label; role = Role.Image }),
+    ) {
+        picture?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }
 
@@ -259,6 +347,7 @@ private fun LineView(item: Part, modifier: Modifier) {
     val isDone = item.yes("done")
     val open = item.text("open")
     val note = item.text("note") ?: ""
+    val image = item.text("image") ?: ""
     val press = { madi.press(item.text("press")) }
     val colors = MaterialTheme.colorScheme
     val line = if (open != null) {
@@ -274,11 +363,17 @@ private fun LineView(item: Part, modifier: Modifier) {
     ListItem(
         modifier = modifier.then(line),
         supportingContent = if (note.isEmpty()) null else ({ Text(note) }),
-        leadingContent = if (!item.has("done")) null else ({
-            Checkbox(
-                isDone, if (open == null) null else ({ press() }),
-                if (open == null) Modifier else Modifier.semantics { contentDescription = "Tick ${item.label}" },
-            )
+        leadingContent = if (!item.has("done") && image.isEmpty()) null else ({
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (item.has("done")) {
+                    Checkbox(
+                        isDone, if (open == null) null else ({ press() }),
+                        if (open == null) Modifier else Modifier.semantics { contentDescription = "Tick ${item.label}" },
+                    )
+                }
+
+                if (image.isNotEmpty()) PictureView(image, null, Modifier.size(48.dp).clip(MaterialTheme.shapes.small))
+            }
         }),
         colors = ListItemDefaults.colors(containerColor = if (item.yes("selected")) colors.secondaryContainer else colors.surfaceContainer),
     ) {

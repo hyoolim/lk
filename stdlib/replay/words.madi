@@ -121,6 +121,7 @@ web_words_for := { session |
         Request := Web.Request
         Reply := Web.Reply
         secret := { name : String | session.note_asked(); session.web.access.secret(name) }
+        encode := { text : String | Web.encode(text) }
         fetch := { url : String, action : Function | session.send(Web.Request { url = url }, action) }
         fetch += { request : Request, action : Function | session.send(request, action) }
         fetch += { url : String | fetch(Web.Request { url = url }) }

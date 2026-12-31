@@ -159,6 +159,9 @@ name='run'
 printf 'oops\n' | "$madi" -l "$lib" run sell.madi >out 2>err && fail 'run with an error'
 printf 'buy\nbuy\n' | "$madi" -l "$lib" run --rules stop sell.madi >out 2>err && fail 'run until a rule breaks'
 [ -e sell.gibo ] && fail 'run: saved something'
+printf "report := { name | on(name) { writeLine('hi') } }\nreport('a')\n" >inside.madi
+echo a | "$madi" -l "$lib" run inside.madi >out 2>&1 || fail 'run with on in a function'
+[ "$(cat out)" = hi ] || fail "run with on in a function: $(cat out)"
 echo 'writeLine(args.at(0), Environment.at("HOME").nil?)' >once.madi
 check 'run a program without steps' 0 run once.madi tea
 has 'teaFalse' out

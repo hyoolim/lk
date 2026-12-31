@@ -35,7 +35,11 @@ Replay.extend {
         if(!file.exists?) { return(False) }
         if(file.directory?) { return(True) }
         words := ['on(', 'every(', 'always(', 'never(', 'eventually(']
-        !(.read_file(path) % Newline).any? { line | words.any? { w | line.startsWith(w) } }
+        # They can be in a function too, as in { on(kind) { ... } }
+        !(.read_file(path) % Newline).any? { line |
+            code := line.trim
+            !code.startsWith('#') && words.any? { w | code.startsWith(w) || code.has?(' ' ++ w) }
+        }
     }
     .run_command := { args |
         options := Arguments.read(args, RunOptions, 'Runs a program with on, without saving what happens. See also madi record') {

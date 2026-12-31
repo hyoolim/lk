@@ -105,6 +105,11 @@ has '"step":2,"steps":["the start"' out
 has '"step":3' out
 "$madi" -l "$lib" show --editor shop-linux.gibo 2 <broken.madi >out 2>err || fail "$name: broken code"
 has '"problem":"Step 2 never happened' out
+check 'follow a variable' 0 show up.gibo n
+has '1  click up   n = 0 → 1' out
+has '2  click up     # Refused: two' out
+check 'follow a variable that is not there' 1 show up.gibo m
+has 'up.madi has no variable m. It has: n' err
 check 'show nothing' 1 show
 has 'Usage: madi show' err
 

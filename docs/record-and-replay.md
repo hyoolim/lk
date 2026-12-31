@@ -97,9 +97,19 @@ For a recording, `madi show` lists the steps, with the ones that were refused or
 madi show shop.gibo              # the steps
 madi show shop.gibo 2            # what the second one did
 madi show shop.gibo 2 shop.madi  # what it does with your changed code
+madi show shop.gibo total        # one variable over all steps
 ```
 
-A step that's refused is shown too, so you can see why. [`inside`](#a-past-as-a-value) gives the same in Madi.
+With the name of a variable, it's what that was after each step, so you see where it went wrong:
+
+```
+$ madi show shop.gibo total
+0  the start    total = 0
+1  click latte  total = 0 → 5
+2  click luck   total = 5 → 1
+```
+
+A step that's refused is shown inside too, so you can see why. It leaves the variables as they were. [`inside`](#a-past-as-a-value) gives the same in Madi.
 
 [VS Code](editors.md#vs-code) shows them behind the code while you change it.
 
@@ -474,6 +484,7 @@ A step that's added moves the numbers of the ones after it, but not their random
 | `get(name)`, `names` | A variable, for names that a past uses itself, and the names of all of them |
 | `steps`, `size` | The steps, and how many there are. Each has `kind`, `name`, `time`, `action?` and `answer?` |
 | `printed` | What it printed |
+| `follow(name)` | What a variable was after every step, as a list. Each has `step`, `value` as text, `changed?`, `timers?` if timers before the step changed it, and `amount`, which is the number, or how many items a list or map has |
 | `inside(number)` | What each variable was while that step ran, see below. 0 is the start |
 | `compare(other)` | What each step did differently |
 | `kept` | Variables with another start that kept their value, since steps had changed them |

@@ -16,6 +16,7 @@
 #   read.madi     variables of the program, and what can't be known
 #   values.madi   copying, comparing and showing any value
 #   compare.madi  what's different between two of them
+#   follow.madi   one variable over the whole session
 needs(Mirror, WhatRan)
 Past := Object.with { }
 
@@ -172,6 +173,9 @@ Past.extend {
 
         # What the variables were on each line of a step, see what_ran.madi
         result.inside := { number : Integer | WhatRan.in_step(source, plan, number) }
+
+        # What one variable was after every step, see follow.madi
+        result.follow := { name : String | Past.follow(source, plan, name) }
 
         # What a request gets that has no saved reply. The block gets the
         # request, and returns a Reply or Nil

@@ -115,6 +115,12 @@ Behind each line of the code, the page shows what its variables were in the step
 
 The page asks for `values 3` once the pictures are there. `play.madi` then does the steps up to that one again with [`inside`](record-and-replay.md#what-each-variable-was), and says which text goes behind which line. A step that ran with other code than what's on the screen has none, and neither do pictures that move, as they have too many moments.
 
+### One variable over all steps
+
+Press the name of a variable behind the code, or in the list below the timeline, and it's there as a bar for each step, right below the marks of the timeline. A number is as high as it is, and a list as high as it has items. Text, `True` and the like have a flat bar, with the value below it wherever it changed. A step that broke a rule is red, and pressing a bar goes to its step. With changed code there's one row for each version.
+
+The list has the variables that a step changed. The page asks for `follow charges`, and `Follow` in `around.madi` draws it with [`follow`](record-and-replay.md#a-past-as-a-value). The opening shows `charges` once you're at the click that went wrong. Pictures that move don't have it, since only what's there after a step is known.
+
 ### Colors in the editor
 
 `playground/colors.js` colors the code at every key, in the tab with the words too. It tells comments, texts, numbers, keywords, constants such as `True`, types and new names apart. The grammar in `editors` colors the same things, so change both when Madi gets another keyword. Only the numbers you can drag are underlined.

@@ -655,6 +655,23 @@ grep -q "^value	6	[0-9]*	seat = 'B12', charges = \[40\]$" out || { echo 'FAILED:
 printf 'from 3\nwithout \n' >what
 values 2 edited
 grep -q '^value' out && { echo 'FAILED: values of other code'; exit 1; }
+
+# One variable after every step, in both versions
+printf 'from 0\nwithout \n' >what
+printf 'follow charges\n' >want
+"$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what edited want >out 2>&1
+grep -q '^variables	seat charges done?$' out || { echo 'FAILED: other variables to follow'; cat out; exit 1; }
+name=twice
+part follow 'charges
+before
+[]
+[40]
+[40, 40]
+charges
+now
+[]
+[40]'
+[ "$(grep -c '	part broke	' out)" = 1 ] || { echo 'FAILED: the step that broke a rule is not marked'; exit 1; }
 rm -f what want
 
 # What the page shows while a program is being edited

@@ -4,5 +4,11 @@
 <dict>
 	<key>MadiApp</key>
 	<string>$(MADI_APP)</string>
+	<!-- The tests have a server of their own on the Mac. Everything else needs https -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

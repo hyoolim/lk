@@ -112,6 +112,9 @@ static void Did_obj(madi_obj_t *self, madi_scope_t *local) {
             madi_vm_raise_cstr(MADI_VM, "Too many objects were numbered");
 
         self->o.mark.id = ++MADI_VM->last_id;
+
+        // The next one gets another number now
+        MADI_VM->has_changed = true;
     }
 
     MADI_RETURN(madi_num_new_from_int(MADI_VM, self->o.mark.id));
@@ -531,6 +534,7 @@ void madi_obj_check_change(madi_obj_t *self) {
         madi_vm_raise_cstr(MADI_VM, "Cannot change something frozen");
 
     madi_obj_check_reach(self, NULL);
+    MADI_OBJ_NOTE_CHANGE(MADI_VM, self);
 }
 
 // If the code that runs is part of a function whose name ends with ?, and this was already there when that was called
@@ -638,6 +642,7 @@ static struct madi_slot *set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *c
             MADI_VM->shadows |= madi_vm_name_bit(k);
 
         slot->check = check;
+        MADI_OBJ_NOTE_CHANGE(MADI_VM, self);
 
         if (first == '_' && (vec_str_cmp_cstr(MADI_SEQ_DATA(k), "_on_assign") == 0 ||
                              vec_str_cmp_cstr(MADI_SEQ_DATA(k), "_on_define") == 0))
@@ -734,6 +739,7 @@ static void set_value(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v, b
             madi_record_check_rules(self, slot, v, NULL);
 
         madi_obj_add_ref(self, v);
+        MADI_OBJ_NOTE_VALUE(vm, self, slot, v);
 
         // Other values are read every time, but this one says where to look next. The compact steps also remember what
         // methods do

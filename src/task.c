@@ -101,6 +101,7 @@ static void drop(vec_t *list, madi_task_t *t) {
 
 // Whoever waits for it goes on, in the order in which they were started
 static void settle(madi_vm_t *vm, madi_task_t *t, int state, madi_obj_t *value) {
+    MADI_OBJ_NOTE_CHANGE(vm, MADI_OBJ(t));
     t->state = state;
     t->value = value != NULL ? madi_obj_add_ref(MADI_OBJ(t), value) : NULL;
 

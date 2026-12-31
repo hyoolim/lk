@@ -88,7 +88,9 @@ static void at_gl_vec(madi_obj_t *self, madi_scope_t *local) {
 }
 
 static void clearB_gl(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_check_change(self);
+    if (VEC_COUNT(MADI_SEQ_DATA(self)) != 0 || madi_obj_is_frozen(self) || madi_obj_is_out_of_reach(self))
+        madi_obj_check_change(self);
+
     vec_clear(MADI_SEQ_DATA(self));
     MADI_RETURN(self);
 }
@@ -127,6 +129,8 @@ static void concatB_gl_gl(madi_obj_t *self, madi_scope_t *local) {
 bool madi_seq_concat(madi_obj_t *self, madi_obj_t *func, madi_obj_t *other) {
     if (!MADI_OBJ_IS_CFUNC(func) || madi_obj_is_frozen(self) || madi_obj_is_out_of_reach(self))
         return false;
+
+    MADI_OBJ_NOTE_CHANGE(MADI_VM, self);
 
     if (MADI_CFUNC(func)->cfunc.madi == madi_str_add_char && other->o.view == MADI_VM->t_char->o.view &&
         is_text(self)) {

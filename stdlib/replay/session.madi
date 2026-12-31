@@ -96,7 +96,13 @@ Replay.extend {
         kept := []
         former := Nil
         asked_before := Nil
-        print_out := { text | if(former.nil?) { out(text) }; Nil }
+        print_out := { text |
+            if(finishing?) { note_asked() }
+
+            # What keeps the text is none of the program's business
+            if(former.nil?) { if(promises.size == 0) { out(text) } else { noted(note_changes(), [out(text)], False) } }
+            Nil
+        }
 
         # Blocks for requests that have no reply yet, and replies that
         # came before the request, which happens when changed code asks
@@ -105,6 +111,13 @@ Replay.extend {
         early := Map.new
         here := []
         finishing? := False
+
+        # Whether something may have changed since the rules were checked, see
+        # check_rules
+        rules_due? := True
+        note_changes := VirtualMachine._retrieve('note changes')
+        noted := VirtualMachine._retrieve('noted')
+        note_asked := VirtualMachine._retrieve('note asked')
 
         # The steps up to now, for past. The one that's running isn't in
         # it, but keeps the requests that are made
@@ -187,8 +200,24 @@ Replay.extend {
         start := { action : Function |
             start_in := VirtualMachine._retrieve('start in')
             run_one := VirtualMachine._retrieve('run one of')
-            start_in(group, @action)
-            while(run_one(group)) { }
+            look_for_changes { |
+                start_in(group, @action)
+                while(run_one(group)) { }
+            }
+        }
+
+        # Everything that runs code of the program has to be in one of these.
+        # A rule that the code adds is due anyway
+        look_for_changes := { block |
+            due? := rules_due?
+            rules_due? = True
+            if(promises.size == 0) {
+                block()
+            } else {
+                result := noted(note_changes(), [block()], True)
+                rules_due? = due? || result.at(1)
+                result.at(0)
+            }
         }
 
         give_early := { |
@@ -215,14 +244,14 @@ Replay.extend {
 
             # Its type may have changed since the on
             type := [Mirror.of(program).get(name)]
-            JSON.read(text.offset(name.size + 1), Replay.action_type?(type.at(0)) ? { type.at(0) } ! { doers.at(name).at(1) })
+            look_for_changes { | JSON.read(text.offset(name.size + 1), Replay.action_type?(type.at(0)) ? { type.at(0) } ! { doers.at(name).at(1) }) }
         }
         filler := [{ kind | JSON.read('{}', kind) }]
         before_saving := [{ | Nil }]
 
         # Turns a step that was recorded with other code into one for this
         # code, or Nil, see formerly.madi
-        carry := { s, recorded | carry_step(session, s, recorded) }
+        carry := { s, recorded | look_for_changes { | carry_step(session, s, recorded) } }
 
         done := { |
             give_early()
@@ -242,7 +271,7 @@ Replay.extend {
         draw := { |
             finishing? = True
             block := finish.at(0)
-            block()
+            look_for_changes { | block() }
             finishing? = False
             Nil
         }

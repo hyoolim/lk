@@ -109,7 +109,7 @@ today_tab := { |
     } else {
         section(day_name(today())) { habit_items(today()) }
         section('This week') {
-            habits.values.each { h | progress(h.name, in_week(h, first).min(h.goal), h.goal) }
+            habits.values.each { h | progress(h.name) { value = in_week(h, first).min(h.goal); max = h.goal } }
         }
     }
 }

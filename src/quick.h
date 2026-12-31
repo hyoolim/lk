@@ -365,6 +365,7 @@ static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_
 
     if (MADI_IS_DIRECT(*v) && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ &&
         (slot->check == vm->t_obj || is_direct_match(vm, *v, slot->check))) {
+        MADI_OBJ_NOTE_VALUE(vm, owner, slot, MADI_OBJ(*v));
         slot->value.obj = MADI_OBJ(*v);
         return true;
     }
@@ -373,6 +374,7 @@ static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_
 
     if (slot->check == vm->t_answer && is_answer(vm, *v) && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ &&
         !owner->o.slots->is_watched) {
+        MADI_OBJ_NOTE_VALUE(vm, owner, slot, MADI_OBJ(*v));
         slot->value.obj = MADI_OBJ(*v);
         return true;
     }
@@ -382,10 +384,13 @@ static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_
         return false;
 
     // Same as setting it, if nothing has to know about it
-    if (slot->check == vm->t_obj && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ && !owner->o.slots->is_watched)
+    if (slot->check == vm->t_obj && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ && !owner->o.slots->is_watched) {
+        MADI_OBJ_NOTE_VALUE(vm, owner, slot, MADI_OBJ(*v));
         slot->value.obj = madi_obj_add_ref(owner, MADI_OBJ(*v));
-    else
+
+    } else {
         madi_obj_set_value_on_slot(owner, slot, MADI_OBJ(*v));
+    }
 
     return true;
 }
@@ -701,6 +706,7 @@ static inline bool push_at_once(madi_vm_t *vm, madi_lfunc_t *code, struct madi_u
         set->picked.types[1] != get_type(vm, *arg) || (!MADI_IS_DIRECT(*arg) && MADI_OBJ(*arg)->o.slots != NULL))
         return false;
 
+    MADI_OBJ_NOTE_CHANGE(vm, recv);
     vec_ptr_push(MADI_SEQ_RAW_DATA(recv), to_item(recv, *arg));
     return true;
 }
@@ -881,6 +887,8 @@ static inline bool add_fields(madi_vm_t *vm, madi_lfunc_t *code, madi_obj_t *rec
         slots->is_frozen || slots->is_watched || slots->refc > 1 || recv->o.mark.is_frozen || recv->o.mark.is_watched ||
         madi_obj_is_out_of_reach(recv) || MADI_OBJ_IS_RECORD(recv) || MADI_OBJ_IS_SCOPE(recv))
         return false;
+
+    MADI_OBJ_NOTE_CHANGE(vm, recv);
 
     vec_t *sigs = code->cf.sigs;
     struct madi_slot *slot = slots->items + slots->layout->count;

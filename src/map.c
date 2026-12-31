@@ -149,7 +149,10 @@ madi_map_t *madi_map_new(madi_vm_t *vm) {
 
 // update
 void madi_map_clear(madi_map_t *self) {
-    madi_obj_check_change(MADI_OBJ(self));
+    if (ht_length(MADI_MAP_DATA(self)) != 0 || madi_obj_is_frozen(MADI_OBJ(self)) ||
+        madi_obj_is_out_of_reach(MADI_OBJ(self)))
+        madi_obj_check_change(MADI_OBJ(self));
+
     ht_clear(MADI_MAP_DATA(self));
 }
 

@@ -29,13 +29,13 @@ static bool is_definition(madi_instr_t *instr) {
 }
 
 // Adds all names in the code, and those that it defines. They can be the same
-static void add_names(madi_instr_t *instr, vec_t *names, vec_t *own) {
+static void add_names(madi_instr_t *instr, vec_t *names, ht_t *own) {
     if (instr != NULL)
         madi_vm_check_stack(MADI_VM_OF(instr));
 
     for (; instr != NULL && VEC_COUNT(names) <= MAX_NAMES; instr = instr->next) {
         if (is_definition(instr))
-            vec_ptr_push(own, MADI_INSTR(instr->next->v)->v);
+            ht_set(own, MADI_INSTR(instr->next->v)->v);
 
         else if (instr->type == MADI_INSTR_TYPE_SCOPE_MSG)
             vec_ptr_push(names, instr->v);
@@ -175,7 +175,7 @@ static uint64_t hash_contents(madi_obj_t *v, int *left, int depth) {
 
 // Something that the function defines later could also be a name outside of it, like in
 // Stack := stack_of(Integer), but it isn't about that one
-static madi_obj_t *find_value(madi_scope_t *scope, madi_scope_t *home, madi_obj_t *name, vec_t *own, bool *is_inside) {
+static madi_obj_t *find_value(madi_scope_t *scope, madi_scope_t *home, madi_obj_t *name, ht_t *own, bool *is_inside) {
     *is_inside = true;
 
     for (;; scope = scope->parent) {
@@ -189,7 +189,9 @@ static madi_obj_t *find_value(madi_scope_t *scope, madi_scope_t *home, madi_obj_
     }
 
     *is_inside = false;
-    VEC_EACH_PTR(own, i, one, if (VEC_EQ(MADI_SEQ_DATA(MADI_OBJ(one)), MADI_SEQ_DATA(name))) return NULL);
+
+    if (ht_get(own, name) != NULL)
+        return NULL;
 
     madi_obj_t *owner = NULL;
     struct madi_slot *slot =
@@ -200,7 +202,8 @@ static madi_obj_t *find_value(madi_scope_t *scope, madi_scope_t *home, madi_obj_
 
 // Adds what every name in the function was. Returns false if that's too much
 static bool add_values(struct madi_made *self, madi_scope_t *scope, madi_scope_t *home) {
-    vec_t *names = vec_ptr_alloc(), *own = vec_ptr_alloc();
+    vec_t *names = vec_ptr_alloc();
+    ht_t *own = ht_alloc(0, madi_obj_hash_code, madi_obj_key_cmp);
     int left = MAX_PARTS;
 
     add_names(home->first, names, own);
@@ -236,7 +239,7 @@ static bool add_values(struct madi_made *self, madi_scope_t *scope, madi_scope_t
     }
 
     vec_free(names);
-    vec_free(own);
+    ht_free(own);
     return is_all;
 }
 
@@ -404,7 +407,8 @@ bool madi_made_is_same_code(madi_obj_t *a, madi_obj_t *b) {
     if (self.home == NULL || other.home == NULL || self.home->self != other.home->self)
         return false;
 
-    vec_t *names = vec_ptr_alloc(), *own = vec_ptr_alloc();
+    vec_t *names = vec_ptr_alloc();
+    ht_t *own = ht_alloc(0, madi_obj_hash_code, madi_obj_key_cmp);
 
     add_names(MADI_LFUNC(a)->cf.sig_def, names, own);
     add_names(MADI_LFUNC(a)->cf.result_def, names, own);
@@ -423,7 +427,7 @@ bool madi_made_is_same_code(madi_obj_t *a, madi_obj_t *b) {
     }
 
     vec_free(names);
-    vec_free(own);
+    ht_free(own);
     return is_same;
 }
 

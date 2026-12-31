@@ -692,6 +692,8 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                     is_changeable(vm, recv) && madi_list_get_hold(recv) == NULL) {
                     madi_obj_t *item = to_item(recv, args[1]);
 
+                    MADI_OBJ_NOTE_CHANGE(vm, recv);
+
                     if (MADI_TO_INT(args[0]) == VEC_COUNT(MADI_SEQ_RAW_DATA(recv)))
                         vec_ptr_push(MADI_SEQ_RAW_DATA(recv), item);
                     else

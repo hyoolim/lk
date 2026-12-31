@@ -35,7 +35,7 @@ words_for := { session |
         always := { name : String, test : Function | add_rule(session, 'always', name, test) }
         never := { name : String, test : Function | add_rule(session, 'never', name, test) }
         eventually := { name : String, test : Function | add_rule(session, 'eventually', name, test) }
-        now := { -> Number | session.time }
+        now := { -> Number | session.note_asked(); session.time }
         random := { limit : Integer -> Integer |
             if(limit < 1) { raise('random needs a limit of at least 1') }
 
@@ -103,7 +103,8 @@ web_words_for := { session |
     make := { |
         Request := Web.Request
         Reply := Web.Reply
-        secret := { name : String | session.web.access.secret(name) }
+        secret := { name : String | session.note_asked(); session.web.access.secret(name) }
+        encode := { text : String | Web.encode(text) }
         fetch := { url : String, action : Function | session.send(Web.Request { url = url }, action) }
         fetch += { request : Request, action : Function | session.send(request, action) }
         fetch += { url : String | fetch(Web.Request { url = url }) }
@@ -153,7 +154,7 @@ language_words := { session |
         saving := { block | session.before_saving.set!(0, block); Nil }
 
         # Whether other code takes over right now, so nothing is printed
-        restarting? := { | session.former.nil?.not? }
+        restarting? := { | session.note_asked(); session.former.nil?.not? }
 
         # Gives the program another word, or changes it. A variable of
         # the program with that name wins
@@ -163,10 +164,10 @@ language_words := { session |
             Nil
         }
         print := { text | session.print_out(text); Nil }
-        now := { -> Number | session.time }
+        now := { -> Number | session.note_asked(); session.time }
 
         # Returns what was entered under a name, or Nil
-        entered := { name | session.values.at(name) }
+        entered := { name | session.note_asked(); session.values.at(name) }
 
         # Changes it for the program, like clearing a box after a click
         enter := { name, value | session.values.set!(name.clone, value.nil? ? Nil ! { value.toString }); Nil }

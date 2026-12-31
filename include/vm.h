@@ -62,6 +62,10 @@ struct madi_vm {
     bool is_types_frozen;
     uint64_t moment;              // Goes up whenever a function starts that can only change what it made. The library
                                   // is from moment 0, and programs start at 1
+    uint64_t noted_since;         // Changes to anything older are noted, or 0 if nobody wants to know. See snapshot.c
+    uint8_t noted_depth;          // How many of those are going on, which can be inside of each other
+    bool has_changed;             // Since then
+    bool has_asked;               // Same for something that's never the same for long, such as the time
     bool is_loading;              // The basics of the library are being read
     uint32_t last_id;             // Of the objects that were asked for one
     int64_t objects_made;         // Until the garbage collector last ran

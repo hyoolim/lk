@@ -2569,6 +2569,8 @@ void madi_record_set_link(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *
     madi_obj_t *name = get_slot_name(self, slot), *view = madi_obj_parent(self), *whole = MADI_RECORD(self)->more, *was;
     madi_obj_t *more = MADI_OBJ_IS_RECORD(whole) ? MADI_RECORD(whole)->more : NULL;
 
+    MADI_VM->has_changed = true;
+
     if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
         madi_record_raise_seen(self, name);
 

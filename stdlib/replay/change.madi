@@ -58,11 +58,13 @@ change_code := { session, text, with_changes |
             if(!(there? || p.from_start)) { session.promises.push!(p) }
         }
         session.promises.each { p | session.standing.set!(p.name, parts.at(10).at(p.name)) }
+        session.rules_due? = True
         check_rules(session)
 
         # Drawing can say what there is to click
         session.draw()
     }
+    session.rules_due? = True
     session.former = Nil
     session.asked_before = Nil
     session.finishing? = False

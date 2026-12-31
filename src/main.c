@@ -121,7 +121,7 @@ int main(int argc, const char **argv) {
         madi_vm_eval_str(vm, is_folder ? "_run_as('folder', _script)" : "_run_as('test', _script)");
 
     } else {
-        madi_vm_eval_file(vm, vec_str_to_cstr(MADI_SEQ_DATA(script)), "");
+        madi_vm_eval_file(vm, vec_str_to_cstr(MADI_SEQ_DATA(script)));
     }
 
     madi_vm_free(vm);

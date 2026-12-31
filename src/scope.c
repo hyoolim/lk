@@ -77,7 +77,7 @@ static void include_scope_str(madi_obj_t *self, madi_scope_t *local) {
         MADI_VM->current_scope->limit = MADI_VM->current_scope->promise = 0;
 
     madi_obj_check_change(self);
-    madi_scope_t *fr = madi_vm_eval_file(MADI_VM, vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(0))), NULL);
+    madi_scope_t *fr = madi_vm_eval_file(MADI_VM, vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(0))));
 
     if (fr != NULL)
         madi_obj_copy_slots(self, MADI_OBJ(fr));

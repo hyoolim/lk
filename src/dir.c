@@ -1,6 +1,7 @@
 #include "lib.h"
 #include <dirent.h>
 #include <errno.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -34,7 +35,40 @@ void madi_dir_create(madi_obj_t *self) {
         return;
 
     errno = mkdir_errno;
-    madi_vm_raise_errno(MADI_VM);
+    madi_file_raise(MADI_VM, "create", path);
+}
+
+// Only one that's empty
+static void delete_dir(madi_obj_t *self) {
+    madi_str_t *path = get_path(self);
+
+    if (rmdir(MADI_STR_TO_CSTR(path)) != 0)
+        madi_file_raise(MADI_VM, "delete", path);
+}
+
+// Makes a new folder with a name that starts like this, which only this user can look into, and returns its path
+static void temporary_dir_str(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *start = MADI_ARG(0);
+    size_t size = strlen(MADI_STR_TO_CSTR(start)) + sizeof("XXXXXX");
+    char *path = malloc(size);
+
+    if (path == NULL)
+        BUG("Out of memory");
+
+    snprintf(path, size, "%sXXXXXX", MADI_STR_TO_CSTR(start));
+
+    if (mkdtemp(path) == NULL) {
+        int err = errno;
+
+        free(path);
+        errno = err;
+        madi_file_raise(MADI_VM, "create a folder like", MADI_STR(start));
+    }
+
+    madi_str_t *result = madi_str_new_from_cstr(MADI_VM, path);
+
+    free(path);
+    MADI_RETURN(result);
 }
 
 void madi_dir_work(madi_obj_t *self) {
@@ -86,7 +120,9 @@ void madi_dir_lib_init(madi_vm_t *vm) {
     madi_global_set("Directory", dir);
 
     // update
-    madi_obj_set_cfunc_cvoid(dir, "create!", madi_dir_create, NULL);
+    madi_obj_set_cfunc_cvoid(dir, "_create", madi_dir_create, NULL);
+    madi_obj_set_cfunc_cvoid(dir, "_delete", delete_dir, NULL);
+    madi_obj_set_cfunc_madi(dir, "_temporary", temporary_dir_str, vm->t_str, NULL);
     madi_obj_set_cfunc_cvoid(dir, "work!", madi_dir_work, NULL);
 
     // info

@@ -122,7 +122,7 @@ Tester.new('Misuse').do {
     .test('directory without a path', error { Directory.items }, 'Cannot use a directory without a path')
     .test('create one without a path', error { Directory.create! }, 'Cannot use a directory without a path')
     .test('create one that is there', error { Directory.new('/').create! }, 'no error')
-    .test('create one in nothing', error { Directory.new('/no-such/folder').create! }, 'No such file or directory')
+    .test('create one in a file', error { Directory.new('/dev/null/folder').create! }, 'Cannot create /dev/null/folder: Not a directory')
     .test('library that is not there', error { DynamicLibrary.new('/no-such-library.so', 'x') } .find('Cannot load a library: ', 0), 0)
     .test('sleep less than nothing', error { VirtualMachine.sleep(-1) }, 'Cannot sleep for less than nothing')
     .test('a killed command', VirtualMachine.system('sh', '-c', 'kill -9 $$'), 137)

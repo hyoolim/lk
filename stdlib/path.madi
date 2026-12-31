@@ -1,0 +1,87 @@
+# Path, which takes paths apart and puts them together. It only works with text and never looks at the disk, so the
+# files don't have to exist.
+no_end := { path | while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }; path }
+
+# The name before and after its last dot, which stays with the second part. .profile has no extension
+split := { name |
+    parts := name % '.'
+    ending := parts.size < 2 || (parts.limit(parts.size - 1).join == '') ? '' ! { '.' ++ parts.last }
+    [name.limit(name.size - ending.size), ending]
+}
+
+Path := Object.with {
+
+    # The parts with one / between them. One that starts with / doesn't
+    # start over, as it does in some other languages.
+    .join := { parts : list_of(String) -> String |
+        kept := parts.keep { p | p != '' }
+        result := ''
+        kept.each { i, p |
+            if(i > 0) {
+                while(p.startsWith('/')) { p = p.offset(1) }
+                if(!result.endsWith('/')) { result ++= '/' }
+            }
+            result ++= p
+        }
+        result
+    }
+    .join += { first : String, others... -> String | .join([first] ++ others) }
+
+    # Everything before the last part, or . if there's only one.
+    .folder := { path : String -> String |
+        path = no_end(path)
+        name := .name(path)
+        rest := path.limit(path.size - name.size)
+        if(path == '/') { '/' } else if(rest == '') { '.' } else { no_end(rest) }
+    }
+    .name := { path : String -> String | path = no_end(path); path == '/' ? '' ! { (path % '/').last ||| '' } }
+
+    # Such as .csv, or empty text.
+    .extension := { path : String -> String | split(.name(path)).at(1) }
+
+    # The name without it.
+    .stem := { path : String -> String | split(.name(path)).at(0) }
+    .with_extension := {
+        path : String
+        extension : String
+        -> String
+        ---
+        path = no_end(path)
+        if(extension != '' && (!extension.startsWith('.'))) { extension = '.' ++ extension }
+        path.limit(path.size - .extension(path).size) ++ extension
+    }
+    .absolute? := { path : String -> Boolean | path.startsWith('/') }
+
+    # The same path without . and .. and double /.
+    .clean := { path : String -> String |
+        kept := []
+        (path % '/').each { part |
+            if(part == '..') {
+                if(kept.size > 0 && (kept.last != '..')) {
+                    kept.pop!
+                } else if(!.absolute?(path)) {
+                    kept.push!('..')
+                }
+            } else if(part != '' && part != '.') {
+                kept.push!(part)
+            }
+        }
+        result := (.absolute?(path) ? '/' ! '') ++ kept.join('/')
+        result == '' ? '.' ! result
+    }
+
+    # Whether the path is in the folder or one inside of it, also if there
+    # are .. in it. For names from strangers, before a file is opened. It
+    # doesn't know about links.
+    .inside? := {
+        path : String
+        folder : String
+        -> Boolean
+        ---
+        path = .clean(path)
+        folder = .clean(folder)
+        if(.absolute?(path) != .absolute?(folder)) { return(False) }
+        if(folder == '.') { return(path != '.' && path != '..' && (!path.startsWith('../'))) }
+        path.startsWith(folder == '/' ? '/' ! { folder ++ '/' }) && path != folder && (!path.slice(folder.size, path.size - folder.size).startsWith('/..'))
+    }
+}

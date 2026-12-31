@@ -8,6 +8,9 @@ void madi_file_lib_init(madi_vm_t *vm);
 
 madi_str_t *madi_file_to_absolute(madi_vm_t *vm, madi_str_t *path);
 
+// Shared with folders
+noreturn void madi_file_raise(madi_vm_t *vm, const char *what, madi_str_t *path);
+
 // Shared with pipes
 FILE *madi_file_get_stream(madi_obj_t *self);
 FILE *madi_file_check_stream(madi_obj_t *self);

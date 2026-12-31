@@ -197,10 +197,9 @@ fun ScreenView(tab: String, at: Int, isBeside: Boolean) {
             }
         } else if (toast != null) {
             LaunchedEffect(toast) {
-                val time = if (toast.label == null) SnackbarDuration.Short else SnackbarDuration.Long
-                val result = messages.showSnackbar(toast.words, toast.label, duration = time)
+                val result = messages.showSnackbar(toast.words, toast.label, duration = SnackbarDuration.Indefinite)
 
-                if (madi.toast === toast) madi.toast = null
+                madi.toast = null
                 if (result == SnackbarResult.ActionPerformed) madi.press(toast.does)
             }
         }

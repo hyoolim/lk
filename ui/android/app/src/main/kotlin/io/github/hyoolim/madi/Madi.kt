@@ -8,6 +8,8 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -41,6 +43,13 @@ class Part(private val data: JSONObject) {
     // The same part in the next screen, so that Android moves things instead of making them again
     fun key(at: Int): String = "$word ${text("id") ?: text("box") ?: text("title") ?: text("does") ?: at}"
 
+    // The parts with their keys. Two of them can't have the same one
+    fun keyed(parts: List<Part> = this.parts): List<Pair<String, Part>> {
+        val seen = mutableSetOf<String>()
+
+        return parts.mapIndexed { i, part -> part.key(i).let { if (seen.add(it)) it else "$it $i" } to part }
+    }
+
     private fun <T> JSONArray?.items(item: JSONArray.(Int) -> T): List<T> =
         if (this == null) emptyList() else List(length()) { item(it) }
 }
@@ -58,12 +67,20 @@ class App : Application() {
     val madi by lazy { Madi(this) }
 }
 
+// A short message about what was just done, which can have a button. Two with the same words are still two
+class Toast(data: JSONObject) {
+    val words: String = data.getString("words")
+    val label: String? = data.optString("label").ifEmpty { null }
+    val does: String? = data.optString("does").ifEmpty { null }
+}
+
 class Madi(private val context: Context) {
     // The screens that are open, from the first one on. Each is in the one that it was opened from. None until Madi
     // has started
     var screens by mutableStateOf(emptyList<Part>())
         private set
     var problem by mutableStateOf<String?>(null)
+    var toast by mutableStateOf<Toast?>(null)
 
     val recording = File(context.filesDir, "saved.gibo")
     val tabs get() = screens.firstOrNull()?.all("tab") ?: emptyList()
@@ -72,6 +89,17 @@ class Madi(private val context: Context) {
 
     private val code get() = File(root, "ui/${BuildConfig.PROGRAM}").readText()
     private val root = File(context.filesDir, "madi")
+
+    // The sites that the app may use are in a file next to it, if there are any
+    val web by lazy {
+        val file = File(root, "ui/${BuildConfig.PROGRAM.removeSuffix("madi")}sites")
+
+        Web(if (file.exists()) file.readText().split(Regex("\\s+")).filter { it.isNotEmpty() } else emptyList())
+    }
+
+    // Counts the recordings that were opened. A reply is only for the one that asked
+    private var opened = 0
+    private val scope = MainScope()
 
     // The main thread of a phone has too little stack for deep calls
     private val runner = Executors.newSingleThreadExecutor { Thread(null, it, "madi", 16L shl 20) }
@@ -84,11 +112,11 @@ class Madi(private val context: Context) {
             // What was done before is done again with the program of this app, since that may be a newer one
             val text = if (recording.exists()) recording.readText() else ""
             val start = text.indexOf("\nstart ")
-            val opened = listOfNotNull(if (start < 0) null else beginning() + text.substring(start + 1), text.ifEmpty { null })
-                .firstNotNullOfOrNull { again -> ask("open \n$again").takeIf { stopped(it) == null } }
-            val lines = opened ?: ask(fresh())
+            val again = listOfNotNull(if (start < 0) null else beginning() + text.substring(start + 1), text.ifEmpty { null })
+                .firstNotNullOfOrNull { ask("open \n$it").takeIf { lines -> stopped(lines) == null } }
+            val lines = again ?: ask(fresh())
 
-            Handler(Looper.getMainLooper()).post { show(lines); tellDay() }
+            Handler(Looper.getMainLooper()).post { show(lines, true); tellDay() }
         }
     }
 
@@ -134,7 +162,7 @@ class Madi(private val context: Context) {
     private fun send(command: String) {
         if (screens.isEmpty()) return
 
-        show(runner.submit(Callable { ask(command) }).get())
+        show(runner.submit(Callable { ask(command) }).get(), command.startsWith("open"))
         tellDay()
     }
 
@@ -143,12 +171,36 @@ class Madi(private val context: Context) {
     private fun stopped(lines: List<String>): String? =
         lines.firstOrNull { it.startsWith("stopped\t") }?.removePrefix("stopped\t")
 
-    private fun show(lines: List<String>) {
-        lines.lastOrNull { it.startsWith("screen\t") }?.let { last ->
-            screens = generateSequence(Part(JSONObject(last.removePrefix("screen\t")))) { it.all("screen").firstOrNull() }.toList()
+    private fun show(lines: List<String>, isOpening: Boolean) {
+        val stopped = stopped(lines)
+
+        if (isOpening && stopped == null) {
+            opened++
+            toast = null
         }
 
-        problem = stopped(lines)?.removePrefix("Refused: ")?.replaceFirstChar { it.uppercase() }
+        lines.lastOrNull { it.startsWith("screen\t") }?.let { last ->
+            val first = JSONObject(last.removePrefix("screen\t"))
+
+            screens = generateSequence(Part(first)) { it.all("screen").firstOrNull() }.toList()
+
+            if (stopped == null && !isOpening) first.optJSONObject("toast")?.let { toast = Toast(it) }
+        }
+
+        // Only now is a request in the recording
+        if (stopped == null) lines.filter { it.startsWith("fetch\t") }.forEach { carry(it) }
+
+        problem = stopped?.removePrefix("Refused: ")?.replaceFirstChar { it.uppercase() }
+    }
+
+    private fun carry(line: String) {
+        val asked = opened
+
+        scope.launch {
+            val reply = web.answer(line)
+
+            if (asked == opened) send("do \nreply ${now()} $reply")
+        }
     }
 
     private fun now(): String = String.format(Locale.ROOT, "%.3f", System.currentTimeMillis() / 1000.0)
@@ -156,7 +208,8 @@ class Madi(private val context: Context) {
 
     // The part of a recording that comes before what was done
     private fun beginning(): String =
-        "gibo 11\nprogram ${BuildConfig.PROGRAM}\nseed 1\ncode\n" + code.split("\n").joinToString("") { "    $it\n" }
+        "gibo 11\nprogram ${BuildConfig.PROGRAM}\nseed 1\n" + web.sites.joinToString("") { "web $it\n" } +
+            "code\n" + code.split("\n").joinToString("") { "    $it\n" }
 
     // Madi reads files, so what's packed in the app has to be some. Once is enough, until there's a newer app
     private fun unpack() {

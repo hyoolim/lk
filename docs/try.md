@@ -61,6 +61,8 @@ An error that nothing rescues counts too, also in a program without rules, since
 
 Values are mostly small and sometimes odd: 0, below 0, huge, empty, or with letters like `é`. Many are also taken from the program: texts and numbers that are in its code, and those that are in its variables right now. So `Delete { id : String }` often gets an `id` that exists, and `size == 'extra-large'` is found although nobody would guess it.
 
+Most of what a program does needs something else first, such as an account before a payment. So most sessions don't start from nothing. They go on from where an earlier one got to something new: something else that was printed, or a variable with another kind of value, such as a list that isn't empty anymore.
+
 The more a type says, the better the tries are. `Integer.from(1, 100)` never gets 0, and `one_of('small', 'large')` nothing else.
 
 It also only makes values that fit the [conditions](types.md#any-condition-with-where) and [rules](types.md#rules-between-fields) of a type. It can't read those, so it makes up to 100 values until one fits. If none does, it says so: `Never tried signup, since no value fit`. A type that few values fit, such as an address of an e-mail, is better made from parts.
@@ -146,7 +148,7 @@ It also says:
 ## What it can't know
 
 - **Nothing broke doesn't mean that nothing can.** It's a few hundred tries.
-- A step that needs many others in the right order is rarely found. Use `--count`.
+- A step that needs many others in the right order can take long to find. Use `--count`.
 - It stops looking behind an error in a timer, since that happens again each time.
 - Languages for the [playground](playground.md) can't be tried yet, only programs with the words of `madi record`.
 - Values can't be made for a `Function` or for a type that isn't made with `type`, `one_of`, `list_of`, `map_of`, `from` or `where`.

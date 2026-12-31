@@ -38,14 +38,22 @@ Try.extend {
     # next gets how many choices there were before, and a limit. It gives a
     # number below the limit. They're new ones if random? is True, and
     # otherwise the same as some from before
-    .choices := { random?, next |
+    .choices := { random?, next | .choices(random?, next, []) }
+
+    # The first ones can be given, to go on from somewhere
+    .choices += { random?, next, start |
         made := []
+        given? := { | made.size < start.size }
 
         # Where the choices for each step, item or character are, as [start,
         # end, level]. Those can be left out as a whole
         parts := []
         level := 0
-        choose := { limit : Integer -> Integer | n := next(made.size, limit); made.push!(n); n }
+        choose := { limit : Integer -> Integer |
+            n := given?() ? { start.at(made.size).min(limit - 1) } ! { next(made.size, limit) }
+            made.push!(n)
+            n
+        }
 
         # The same with something better to choose than any number
         choose += {
@@ -53,7 +61,8 @@ Try.extend {
             better : Integer?
             -> Integer
             ---
-            n := random? ? { better ||| next(made.size, limit) } ! { next(made.size, limit) }
+            if(given?() || !random? || better.nil?) { return(choose(limit)) }
+            n := better
             made.push!(n)
             n
         }
@@ -71,12 +80,13 @@ Try.extend {
         }
         SCOPE
     }
-    .random_choices := { seed |
+    .random_choices := { seed | .random_choices(seed, []) }
+    .random_choices += { seed, start |
         generator := RandomNumberGenerator.new
         generator.init!(seed)
 
         # The generator can return exactly 1
-        .choices(True) { at, limit | (generator.nextFloat * limit).floor.min(limit - 1) }
+        .choices(True, { at, limit | (generator.nextFloat * limit).floor.min(limit - 1) }, start)
     }
 
     # The ones in the list, and the simplest after its end
@@ -112,6 +122,21 @@ Try.extend {
             while(i >= 0) {
                 try!(without(best.made, best.parts.at(i)))
                 i = i.min(best.parts.size) - 1
+            }
+        }
+
+        # Many steps at once, since most of a long session has nothing to do with it
+        leave_out_many := { |
+            many := best.parts.count { p | p.at(2) == 0 } // 2
+            while(many > 1) {
+                steps := best.parts.keep { p | p.at(2) == 0 }
+                last := steps.size
+                while(last > 0) {
+                    first := (last - many).max(0)
+                    try!(without(best.made, [steps.at(first).at(0), steps.at(last - 1).at(1)]))
+                    last = first
+                }
+                many = many // 2
             }
         }
 
@@ -201,6 +226,7 @@ Try.extend {
                 i += 1
             }
         }
+        leave_out_many()
         before := Nil
         while(before.nil? ? True ! { before != best.made }) {
             before = best.made
@@ -214,16 +240,35 @@ Try.extend {
     }
 
     # Tries count cases, and returns what it found with the smallest choices
-    # for each, as [what, choices]. tried is how many it got to
+    # for each, as [what, choices]. tried is how many it got to.
+    #
+    # Most of what a program does needs something else before it. So most tries
+    # go on from where an earlier one got to something new, if run says where
+    # that was with news, a list of pairs of what it was and how many choices
+    # it took
     .find_all := { seed, count, most, budget, run |
         results := []
         i := 0
         spent := 0
+        seen := Map.new
+        starts := []
+        pick := .random_choices(seed)
+        start_for := { i |
+            if(i % 3 == 0 || starts.size == 0) { return([]) }
+            starts.at(pick.any(2) == 0 ? { starts.size - 1 - pick.any(starts.size.min(10)) } ! { pick.any(starts.size) })
+        }
         while(i < count && (results.size < most) && (budget.nil? ? True ! { spent < budget })) {
             before := .spent
-            c := .random_choices(seed * 100003 + i)
-            keys := run(c, Nil).found
+            c := .random_choices(seed * 100003 + i, start_for(i))
+            result := run(c, Nil)
+            keys := result.found
             spent += .spent - before
+            (result._retrieve('news') ||| []).each { n |
+                if(!seen.has?(n.at(0))) {
+                    seen.set!(n.at(0), True)
+                    starts.push!(c.made.limit(n.at(1)))
+                }
+            }
             keys.each { what |
                 if(results.size < most && (results.any? { r | r.at(0) == what } .not?)) {
                     results.push!([what, Try.smaller(c.made, what, @run)])
@@ -243,6 +288,19 @@ Try.extend {
         found := Nil
         texts := { | if(found.nil?) { found = get() }; found.texts }
         numbers := { | if(found.nil?) { found = get() }; found.numbers }
+
+        # Texts that are in the variables right now, which other actions often
+        # need, and what earlier ones had in each field
+        mine := { | if(found.nil?) { found = get() }; found._retrieve('mine') ||| [] }
+        forget := { | found = Nil }
+        used := []
+        field := Nil
+        use := { fields |
+            fields.each { name, v |
+                if(v.is?(String)) { if(!used.any? { u | u.at(0) == name && u.at(1) == v }) { used.push!([name, v]) } }
+            }
+            Nil
+        }
         SCOPE
     }
     .nothing_known := { |
@@ -487,11 +545,18 @@ Try.extend {
     .text := { c, known |
         result := ''
         c.part {
-            how := c.choose(3, c.random? ? { [0, 0, 1, 2, 2].at(c.any(5)) } ! Nil)
+            mine := known.mine
+            how := c.choose(4, c.random? ? { mine.size > 0 && c.any(3) > 0 ? 3 ! { [0, 0, 1, 2, 2].at(c.any(5)) } } ! Nil)
             result = if(how == 1) {
                 Try.whole(c, known).toString
             } else if(how == 2 && (known.texts.size > 0)) {
                 known.texts.at(c.choose(known.texts.size)).clone
+            } else if(how == 3 && (mine.size > 0)) {
+
+                # What this field had before, if the program still has it
+                same := []
+                if(c.random?) { mine.each { i, t | if(known.used.any? { u | u.at(1) == t && u.at(0) == known.field }) { same.push!(i) } } }
+                mine.at(c.choose(mine.size, same.size > 0 && c.any(4) > 0 ? { same.at(c.any(same.size)) } ! Nil)).clone
             } else {
                 Try.several(c, 0) { | Try.Letters.at(c.choose(Try.Letters.size)) } .join
             }
@@ -587,9 +652,12 @@ Try.extend {
             rescue { e : NothingFits | unfit = e.message }
             test.signature.each { s | args.push!([s.name, [Try.value(c, s.check, known)]]) }
         }()
+
+        # With a name of its own, a return only leaves this one
+        check := test
         values := args.map { a | a.at(0) ++ ' = ' ++ Try.show(a.at(1).at(0)) }
         result := [Nil]
-        error := unfit.nil?.not? ? Nil ! { Try.attempt { inside { | result.set!(0, test(*(args.map { a | a.at(1).at(0) }))) } } }
+        error := unfit.nil?.not? ? Nil ! { Try.attempt { inside { | result.set!(0, check(*(args.map { a | a.at(1).at(0) }))) } } }
         if(unfit.nil? && (error.nil?) && (Past.instance?(result.at(0), Boolean).not?)) {
             error = kind ++ "('" ++ name ++ "') has to give True or False, not " ++ Past.show(result.at(0))
         }
@@ -838,6 +906,29 @@ Try.extend {
             }
         }
 
+        # What was new after a step: something else that it printed, or another
+        # kind of value in a variable. Numbers and texts that came up before
+        # are the same as others
+        news := []
+        look_around := { name |
+            text := printed.join.limit(200)
+            known.used.sort_by { u | 0 - u.at(1).size } .each { u | if(u.at(1).size > 0) { text = text.replace(u.at(1), 'x') } }
+            shape := []
+            digit? := False
+            text.each { ch |
+                if(ch.digit?) { if(!digit?) { shape.push!('0') } } else { shape.push!(ch) }
+                digit? = ch.digit?
+            }
+            tell := { what | news.push!([name ++ ' ' ++ what, c.made.size]) }
+            tell(shape.join.limit(60))
+            m := Mirror.of(session.program)
+            m.names.each { n |
+                box := [m.get(n)]
+                kind := Try.kind_of_value(box)
+                if(!kind.nil?) { tell(n ++ ' ' ++ kind) }
+            }
+        }
+
         # Returns whether the step is there afterwards
         step! := {
             line
@@ -899,7 +990,11 @@ Try.extend {
             texts.texts.each { t | all.keep(all.texts, t) }
             texts.numbers.each { n | all.keep(all.numbers, n) }
             m := Mirror.of(session.program)
-            m.names.sort.each { n | box := [m.get(n)]; all.add(@box.at(0), 0) }
+            inside := Try.collection()
+            m.names.sort.each { n | box := [m.get(n)]; inside.add(@box.at(0), 0) }
+            inside.texts.each { t | all.keep(all.texts, t) }
+            inside.numbers.each { n | all.keep(all.numbers, n) }
+            all.mine := inside.texts
             all
         }) { | raise('A Secret can only be in a reply') }
 
@@ -942,6 +1037,7 @@ Try.extend {
             list
         }
         do_one := { option |
+            known.forget()
             kind := option.at(0)
             rescue { e : NothingFits |
                 misfits.push!([kind == 'reply' ? { Web.request_line(session.asked.at(option.at(1).toString).at(1)) } ! { option.at(1) }, e.message])
@@ -954,6 +1050,7 @@ Try.extend {
                 if(!option.at(2).nil?) { title = title ++ '=' ++ Try.click_text(c, option.at(2).at(0), known) }
                 if(step!(Replay.title(kind, title, at), when(at) ++ 'click ' ++ title, at, kind, title) { | session.click(title, at) }) {
                     done.push!(option.at(1))
+                    if(what.nil?) { look_around(option.at(1)) }
                     time = at
                 }
             } else if(kind == 'do') {
@@ -961,6 +1058,8 @@ Try.extend {
                 title := option.at(1) ++ ' ' ++ JSON.write(fields)
                 if(step!(Replay.title(kind, title, at), when(at) ++ 'do ' ++ title, at, kind, title) { | session.act(title, at) }) {
                     done.push!(option.at(1))
+                    if(what.nil?) { look_around(option.at(1)) }
+                    known.use(fields)
                     time = at
                 }
             } else {
@@ -970,7 +1069,10 @@ Try.extend {
                 made_up? = request.expects.nil? && (replies.at(Web.request_line(request)).nil?) && (reply.status == 200)
                 text := when(at) ++ 'reply ' ++ number.toString ++ ' to ' ++ Web.request_line(request) ++ ': ' ++
                     Web.reply_line(reply) ++ (reply.body.size == 0 ? '' ! { ' ' ++ Past.show(reply.body) })
-                if(step!(Replay.reply(number, reply, at), text, at, kind, '') { | session.reply(number, reply, at) }) { time = at }
+                if(step!(Replay.reply(number, reply, at), text, at, kind, '') { | session.reply(number, reply, at) }) {
+                    if(what.nil?) { look_around('reply') }
+                    time = at
+                }
             }
         }
         if(session.nil?) {
@@ -984,10 +1086,15 @@ Try.extend {
         }
         spent := Try.spent
         more? := True
+
+        # Some mistakes take many steps, and most of them only a few
+        long? := c.random? ? { c.any(2) == 0 } ! False
         while(stop?.not? && more?) {
             c.part {
                 list := options()
-                more? = list.size > 0 && (count < 50) && (what.nil?.not? || (Try.spent - spent < Try.SessionBudget)) ? { c.choose(10) > 0 } ! False
+                more? = list.size > 0 && (count < 50) && (what.nil?.not? || (Try.spent - spent < Try.SessionBudget)) ? {
+                    c.choose(10, long? ? { c.any(40).min(1) } ! Nil) > 0
+                } ! False
                 if(more?) { do_one(list.at(c.choose(list.size))) }
             }
         }
@@ -1001,6 +1108,17 @@ Try.extend {
         happened := ends.reject { n | open.has?(n) }
         recording := { | run.header() ++ lines.join }
         SCOPE
+    }
+
+    # What kind of value is in the list, such as a map with 2 things in it. Nil
+    # if there's nothing to say about it
+    .kind_of_value := { box |
+        v := box.at(0)
+        if(@v.is?(Function) || v.is?(Scope)) { return(Nil) }
+        if(v.is?(List) || v.is?(Map) || v.is?(Set)) { return('has ' ++ v.size.min(4).toString) }
+        if(v.is?(Integer)) { return((v <=> 0).toString) }
+        if(v.is?(Boolean)) { return(v.toString) }
+        Nil
     }
 
     # What an error is known by. Its text can have values in it, which are
@@ -1058,8 +1176,10 @@ Try.extend {
             values := Map.new
             type._fields.each { name |
                 left_out? := type._default?(name) ? { c.choose(3) == 0 } ! False
+                known.field = name
                 if(!left_out?) { values.set!(name, Try.value(c, type._field_type(name), known)) }
             }
+            known.field = Nil
             JSON.read(JSON.write(values), type)
             values
         }
@@ -1148,6 +1268,12 @@ Try.extend {
         tell := { text | STDERR.writeLine(text) }
         if(result.found.any? { f | f.at(0).at(0) == 'error' && (f.at(1).made_up?) }) {
             tell('Nobody said what the replies are like, so they were made up. Use expects = Type in the Request, or add a recording that has some')
+        }
+        if(result.found.any? { f | f.at(1).last_error.startsWith('Result is too big') }) {
+            tell("Numbers can be very big here. If that can't happen, say so with a type such as Integer.from(0, 1000000)")
+        }
+        if(result.clicks? && result.rules.size == 0 && result.first.session.promises.size == 0) {
+            tell('This has no rules, so only errors count. Say what must always hold with always and never, see madi guide try')
         }
         result.never.each { n | tell('Never happened in any of them: ' ++ n) }
         result.slow.each { w | tell('Gave up on this, since it took too long: ' ++ w) }

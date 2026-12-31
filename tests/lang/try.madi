@@ -116,6 +116,16 @@ Tester.new('Try').do {
     .test('values in a program', look(half).broken.map { b | [b.at(0)] ++ b.at(1).values }, [['half is less', 'n = 0']])
     .test('not in a recording', Replay.past(Replay.header('p.madi', half, 1) ++ "start 1\nclick 2 a\n").broken, [])
 
+    returns := "always('short') \{ list : list_of(Integer) | if(list.size == 0) \{ return(True) }; list.size < 2 }"
+    .test('return in a rule about values', look(returns).broken.map { b | b.at(1).values }, [['list = [0, 0]']])
+
+    # Things that need others before them, by the name that somebody made up
+    open := "Open := action \{ name : String }\nPut := action \{ to : String, cents : Integer.from(1) }\nTake := action \{ from : String, cents : Integer.from(1) }\nClose := action \{ name : String }\nall := Map.new\n"
+    rest := "on(Open) \{ o | if(!all.has?(o.name)) \{ all.set!(o.name, 0) } }\non(Put) \{ p | if(all.has?(p.to)) \{ all.set!(p.to, all.at(p.to) + p.cents) } }\non(Take) \{ t | if(all.has?(t.from)) \{ if(all.at(t.from) >= t.cents) \{ all.set!(t.from, all.at(t.from) - t.cents) } } }\n"
+    end := "lost := False\non(Close) \{ c | if(all.has?(c.name)) \{ if(all.at(c.name) > 0 && all.size > 1) \{ lost = True }; all.remove!(c.name) } }\nnever('lost money') \{ lost }"
+    deep := look(open ++ rest ++ end).found
+    .test('needs four steps', deep.map { f | [f.at(0).at(1), f.at(1).words.size] }, [['lost money', 4]])
+
     # What never ends, and what never happened
     .test('forever', look("on('hang') \{ while(True) \{ 1 } }", False, 3).slow, ['click hang'])
     .test('rescued', look("on('hang') \{ rescue \{ e | 1 }; while(True) \{ 1 } }", False, 3).slow.size, 1)

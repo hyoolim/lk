@@ -72,6 +72,7 @@ class GroceriesTests : Tapping() {
         see("1 of 3")
         seeButton("Oat milk")
         missing(hasText("Carrots") and hasClickAction())
+        shoot("8-dark")
     }
 
     // A tablet shows the list next to what's open in it. Starts with the same recording

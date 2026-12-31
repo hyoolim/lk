@@ -1946,6 +1946,9 @@ static void load_state_vm(madi_obj_t *self, madi_scope_t *local) {
     madi_vm_t *vm = MADI_VM;
     madi_list_t *roots = madi_list_new(vm);
 
+    // Types look at what their fields can be, which runs code while the new objects aren't in anything yet
+    vm->gc->holds++;
+
     // Reading numbers needs something at the end
     char *copy = grow(NULL, (size_t)VEC_COUNT(text) + 1);
 
@@ -2019,6 +2022,7 @@ static void load_state_vm(madi_obj_t *self, madi_scope_t *local) {
     free(r.items);
     free(r.lines);
     free(copy);
+    vm->gc->holds--;
     vm->moment = r.last;
     vm->parents_version++;
     vm->lookup_version++;

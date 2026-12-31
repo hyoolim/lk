@@ -35,6 +35,11 @@ on('buy') \{ total += price; writeLine(total) }
 list := []
 on('add') \{ list.push!(Item \{ name = 'tea' ++ list.size.toString }) }
 on('show') \{ writeLine(list) }", ['add', 'add', 'show']), "Item \{ name = 'tea0', price = 3 } Item \{ name = 'tea1', price = 3 }")
+    .test('a type of a field that takes a lot to find out', same("Box := type \{ items : whole() }
+whole := \{ | 1.to(200_000).each \{ i | [i] }; list_of(Integer) }
+boxes := []
+on('make') \{ boxes.push!(Box \{ items = [boxes.size] }) }
+on('show') \{ writeLine(boxes.map \{ b | b.items.at(0) }) }", ['make', 'make', 'show']), '0 1')
     .test('a function with variables of its own', same("make := \{ | n := 0; \{ | n += 1; n } }
 a := make()
 b := Nil

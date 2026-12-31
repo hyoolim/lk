@@ -5,6 +5,9 @@
 // Longer functions aren't there to make types, and looking up all of their names would take a while
 enum { MAX_NAMES = 2000 };
 
+// Same for what's in the arguments, and how deep that goes, since a list can be in itself
+enum { MAX_PARTS = 10000, MAX_DEPTH = 100 };
+
 #define MADE(v) (MADI_RECORD(v)->shape->made)
 
 // The function that return would leave, or NULL outside of any
@@ -48,9 +51,96 @@ static void add_names(madi_instr_t *instr, vec_t *names, vec_t *own) {
     }
 }
 
+static uint64_t mix(uint64_t hash, uint64_t v) {
+    hash = (hash ^ v) * 0x9e3779b97f4a7c15u;
+    return hash ^ (hash >> 32);
+}
+
+// Whether it can be the same object with something else in it. Types can get methods, but stay the same type
+static bool has_contents(madi_obj_t *v) {
+    return !MADI_OBJ_OWNS_VIEW(v) && !MADI_OBJ_IS_FUNC(v) && !MADI_OBJ_IS_SCOPE(v) && !MADI_OBJ_IS_LIMIT(v) &&
+           madi_task_of(v) == NULL;
+}
+
+// Changes when something in the value does. Left is how many parts it can still look at, and less than 0 if there are
+// too many
+static uint64_t hash_contents(madi_obj_t *v, int *left, int depth) {
+    if (MADI_IS_DIRECT(v))
+        return mix(1, (val_t)v);
+
+    if (depth > MAX_DEPTH)
+        *left = 0;
+
+    if (v == NULL || --*left < 0)
+        return 0;
+
+    madi_vm_t *vm = MADI_VM_OF(v);
+
+    if (!has_contents(v))
+        return mix(2, (uintptr_t)v);
+
+    // A small whole number can be an object or not
+    if (MADI_OBJ_IS_TYPE(v, vm->t_num)) {
+        num_t num = MADI_NUM(v)->data;
+
+        return num.type == NUM_TYPE_INT && MADI_FITS_INT(num.i) ? mix(1, MADI_FROM_INT(num.i))
+                                                                : mix((uint64_t)num.type, (uint64_t)num.i);
+    }
+
+    if (MADI_OBJ_IS_TYPE(v, vm->t_char))
+        return mix(1, MADI_FROM_CHAR(MADI_CHAR_DATA(v)));
+
+    uint64_t hash = 3;
+
+    // Lists and text know their type, since [] and '' aren't the same
+    if (madi_obj_has_data_of(v, vm->t_str)) {
+        vec_t *text = MADI_SEQ_DATA(v);
+
+        for (int i = 0; i < VEC_COUNT(text); i++)
+            hash = mix(hash, (uint8_t)text->first[i]);
+
+        *left -= VEC_COUNT(text) / 16;
+
+    } else if (madi_obj_has_data_of(v, vm->t_list)) {
+        VEC_EACH_PTR(MADI_SEQ_RAW_DATA(v), i, one, {
+            hash = mix(hash, hash_contents(one, left, depth + 1));
+
+            if (*left < 0)
+                return 0;
+        });
+        hash = mix(hash, 4);
+
+    } else if (madi_obj_has_data_of(v, vm->t_map)) {
+        // They can be in any order
+        uint64_t sum = 0;
+
+        HT_EACH(MADI_MAP_DATA(v), i, {
+            sum += mix(hash_contents(MADI_OBJ(i->key), left, depth + 1),
+                       hash_contents(HT_ITEM_VALUE(madi_obj_t *, i), left, depth + 1));
+
+            if (*left < 0)
+                return 0;
+        });
+        hash = mix(sum, 5);
+    }
+
+    // The fields of a record or object
+    if (v->o.slots != NULL)
+        MADI_SLOTS_EACH(v->o.slots, name, slot, {
+            hash = mix(hash, hash_contents(madi_obj_get_value_from_slot(v, slot), left, depth + 1));
+
+            if (*left < 0)
+                return 0;
+        });
+
+    return hash;
+}
+
 // Something that the function defines later could also be a name outside of it, like in
 // Stack := stack_of(Integer), but it isn't about that one
-static madi_obj_t *find_value(madi_scope_t *scope, madi_scope_t *home, madi_obj_t *name, vec_t *own) {
+static madi_obj_t *find_value(madi_scope_t *scope, madi_scope_t *home, madi_obj_t *name, vec_t *own, bool *is_inside) {
+    *is_inside = true;
+
     for (;; scope = scope->parent) {
         struct madi_slot *slot = madi_obj_get_slot(MADI_OBJ(scope), name);
 
@@ -61,6 +151,7 @@ static madi_obj_t *find_value(madi_scope_t *scope, madi_scope_t *home, madi_obj_
             break;
     }
 
+    *is_inside = false;
     VEC_EACH_PTR(own, i, one, if (VEC_EQ(MADI_SEQ_DATA(MADI_OBJ(one)), MADI_SEQ_DATA(name))) return NULL);
 
     madi_obj_t *owner = NULL;
@@ -73,19 +164,26 @@ static madi_obj_t *find_value(madi_scope_t *scope, madi_scope_t *home, madi_obj_
 // Adds what every name in the function was. Returns false if that's too much
 static bool add_values(struct madi_made *self, madi_scope_t *scope, madi_scope_t *home) {
     vec_t *names = vec_ptr_alloc(), *own = vec_ptr_alloc();
+    int left = MAX_PARTS;
 
     add_names(home->first, names, own);
     VEC_EACH_PTR(names, i, name, {
-        madi_obj_t *v = find_value(scope, home, name, own);
+        bool is_inside;
+        madi_obj_t *v = find_value(scope, home, name, own, &is_inside);
 
         vec_ptr_push(self->values, v);
 
         if (v != NULL && MADI_OBJ_IS_DECLARED(v))
             self->hash = self->hash * 31 + (uint32_t)((uintptr_t)v >> 4);
+
+        // An argument can be the same list with something else in it. What's outside of the function isn't one, and
+        // methods of the type may well change it
+        if (is_inside && v != NULL && left >= 0 && has_contents(v))
+            self->contents = mix(self->contents, hash_contents(v, &left, 0));
     });
     vec_ptr_push(self->values, home->self);
 
-    bool is_all = VEC_COUNT(names) <= MAX_NAMES;
+    bool is_all = VEC_COUNT(names) <= MAX_NAMES && left >= 0;
 
     vec_free(names);
     vec_free(own);
@@ -198,8 +296,8 @@ static bool is_same_value(struct madi_made *self, madi_obj_t *a, struct madi_mad
 }
 
 static bool is_same(struct madi_made *self, struct madi_made *other) {
-    if (self->hash != other->hash || self->place != other->place || self->code != other->code ||
-        self->world != other->world || VEC_COUNT(self->values) != VEC_COUNT(other->values))
+    if (self->hash != other->hash || self->contents != other->contents || self->place != other->place ||
+        self->code != other->code || self->world != other->world || VEC_COUNT(self->values) != VEC_COUNT(other->values))
         return false;
 
     VEC_EACH_PTR(self->values, i, v, {
@@ -259,15 +357,19 @@ bool madi_made_is_same_code(madi_obj_t *a, madi_obj_t *b) {
     vec_t *names = vec_ptr_alloc(), *own = vec_ptr_alloc();
 
     add_names(MADI_LFUNC(a)->cf.sig_def, names, own);
+    add_names(MADI_LFUNC(a)->cf.result_def, names, own);
     add_names(MADI_LFUNC(a)->first, names, own);
 
     bool is_same = VEC_COUNT(names) <= MAX_NAMES;
 
     for (int i = 0; is_same && i < VEC_COUNT(names); i++) {
         madi_obj_t *name = VEC_AT_PTR(names, i);
+        bool is_inside;
 
-        is_same = is_same_value(
-            &self, find_value(scope, self.home, name, own), &other, find_value(other_scope, other.home, name, own));
+        is_same = is_same_value(&self,
+                                find_value(scope, self.home, name, own, &is_inside),
+                                &other,
+                                find_value(other_scope, other.home, name, own, &is_inside));
     }
 
     vec_free(names);

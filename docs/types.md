@@ -462,6 +462,7 @@ numbers.push!('a')                          # Error: items of Numbers can only h
 ```
 
 - It's the same type if every value that the function uses is the same. One that uses something that changes, such as a counter, makes another type every time.
+- A list, map, text or record that it gets as an argument has to have the same in it as before.
 - It keeps the first name that it got. After `Point := pair_of(Integer); Size := pair_of(Integer)`, both print as `Point`.
 - Only a function that has a name does this. `type` anywhere else makes a new one each time.
 - A block right after a call is an argument, so write `numbers := Numbers { }` with a name, and not `stack_of(Integer) { }`.

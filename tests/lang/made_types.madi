@@ -81,6 +81,79 @@ Tester.new('Made types').do {
     counted := { | count += 1; type { x : Number = count } }
     .test('changing', [counted() == counted(), attempt { counted() }], [False, 'no error'])
 
+    # An argument that has something else in it by now isn't the same argument
+    up_to_size := { l | type { x : Integer.from(0, l.size) } }
+    list := [1]
+    One := up_to_size(list)
+    .test('the same list', up_to_size(list) == One, True)
+    list.push!(2)
+    Two := up_to_size(list)
+    .test('a list that changed', [Two == One, Two { x = 2 } .x, attempt { One { x = 2 } }], [False, 2, 'x of One must be an Integer from 0 to 1, not 2'])
+    one_word := { s | type { word : one_of(s) } }
+    text := 'abc'.clone
+    Word := one_word(text)
+    .test('equal text', one_word('abc') == Word, True)
+    text.push!(0cd)
+    Longer := one_word(text)
+    .test('text that changed', [Longer == Word, Longer { word = 'abcd' } .word], [False, 'abcd'])
+    up_to_a := { m | type { x : Integer.from(0, m.at('a')) } }
+    map := Map.new([['a', 1], ['b', 2]])
+    Small := up_to_a(map)
+    .test('the same map', up_to_a(map) == Small, True)
+    map('a') = 2
+    .test('a map that changed', up_to_a(map) == Small, False)
+    Settings := type { most : Integer, also : list_of(Integer) = [] }
+    settings := Settings { most = 3 }
+    up_to_most := { s | type { x : Integer.from(0, s.most) } }
+    Three := up_to_most(settings)
+    .test('the same record', up_to_most(settings) == Three, True)
+    settings.also.push!(1)
+    .test('a list in a record that changed', up_to_most(settings) == Three, False)
+    around := [1]
+    around.push!(around)
+    .test('a list in itself', up_to_size(around) == up_to_size(around), False)
+    Later := type { a : Integer }
+    Pair := pair_of(Later)
+    Later.extend { .twice := { | .a * 2 } }
+    .test('a type that got a method', pair_of(Later) == Pair, True)
+    log := []
+    logged := { item | T := type { v : item }; T.extend { .save := { | log.push!(.v) } }; T }
+    Logged := logged(Integer)
+    logged_one := Logged { v = 1 }
+    logged_one.save
+    .test('something outside that its methods change', [logged(Integer) == Logged, log], [True, [1]])
+
+    # Functions that are made in there have the same code, but not always the same values
+    below := { n | small? := { v | v < n }; type { x : Integer; always('small') { small?(x) } } }
+    .test('a function inside', [below(3) == below(3), below(3) == below(4)], [True, False])
+    elsewhere := { n | f := [n].map { k | { v | v < k } } .at(0); type { x : Integer; always('small') { f(x) } } }
+    Wide := elsewhere(9)
+    .test('a function from another call', [elsewhere(3) == elsewhere(3), Wide { x = 5 } .x], [False, 5])
+    in_block := { item | if(True) { type { v : item } } }
+    .test('in a block', [in_block(Integer) == in_block(Integer), in_block(Integer) == in_block(String)], [True, False])
+    sometimes := { n | limit := Nil; if(n > 3) { limit = 5 }; type { x : Integer?; always('limit') { x == limit } } }
+    .test('Nil and a value', sometimes(1) == sometimes(5), False)
+
+    # Whether conditions are the same
+    even? := { v | v % 2 == 0 }
+    odd? := { v : 0 | True }
+    odd? += { v : Integer | v % 2 == 1 }
+    odd_or? := { v : 0 | True }
+    odd_or? += { v : Integer | v % 2 == 1 }
+    odd_or? += { v : 8 | True }
+    with := { f | Integer.where('some', @f) }
+    .test('the same condition', [with(@even?) == with(@even?), with(@odd?) == with(@odd?)], [True, True])
+    .test('other conditions', [with(@even?) == with(@odd?), with(@odd?) == with(@odd_or?)], [False, False])
+    zero_or := { n | f := { v : 0 | True }; f += { v : Integer | v < n }; Integer.where('some', @f) }
+    .test('one with cases that are made inside', [zero_or(2) == zero_or(2), zero_or(2) == zero_or(3)], [True, False])
+    above := [1, 2, 2].map { n | Integer.where('some') { v | v > n } }
+    .test('outside of a function', [above.at(0) == above.at(1), above.at(1) == above.at(2)], [False, False])
+    Limits := Object.with { .init! := { .most | }; .below := { | Integer.where('some') { v | v < .most } } }
+    limits := Limits.new(2)
+    .test('in a method', [limits.below == limits.below, limits.below == Limits.new(3).below], [True, False])
+    giving := { t | Integer.where('some') { v -> t | True } }
+    .test('the type of what it gives', [giving(Boolean) == giving(Boolean), giving(Boolean) == giving(Integer)], [True, False])
+
     # Those in C, by what they're made of
     .test('list_of', [list_of(Integer) == list_of(Integer), list_of(Integer) == list_of(Number), list_of(Integer) == map_of(Integer), list_of(Integer) == Integer], [True, False, False, False])
     .test('one_of', [one_of('a', 'b') == one_of('a', 'b'), one_of('a', 'b') == one_of('a', 'c')], [True, False])

@@ -1109,12 +1109,23 @@ static READFUNC(readunaryop) {
         return 1;
     }
 
+    // -5.abs is 5, since the - belongs to the number
+    bool is_whole = vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "!") == 0;
+
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "-") == 0) {
+        while (readpad(self)) {
+        }
+
+        is_whole =
+            VEC_COUNT(self->token_types) > 0 && (token_type_t)(intptr_t)vec_ptr_get(self->token_types, 0) != NUMBER;
+    }
+
     if (!readobj(self)) {
         madi_vm_raise_cstr(MADI_VM, "Cannot find expression after unary operator");
 
     } else {
-        // !x.y is !(x.y)
-        if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "!") == 0) {
+        // !x.y is !(x.y), and -x.y is -(x.y)
+        if (is_whole) {
             int old_ops_length = self->ops_length;
 
             self->ops_length = VEC_COUNT(self->ops);
@@ -1635,6 +1646,11 @@ static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it) {
                 it->v = MADI_OBJ(madi_str_new_from_cstr(MADI_VM_OF(it), "set!"));
                 append(MADI_INSTR(atargs->v), MADI_INSTR(args->v));
                 args->v = atargs->v;
+
+            } else if (name->type == MADI_INSTR_TYPE_LIST && vec_str_cmp_cstr(MADI_SEQ_DATA(it->v), ":") != 0) {
+                madi_vm_raise_cstr(MADI_VM,
+                                   "Only the arguments of a function take a list apart, as in "
+                                   "{ [a, b] | a + b }. Here, use pair := list and then pair.at(0)");
             }
 
         } else if (it->type == MADI_INSTR_TYPE_APPLY_MSG && MADI_HAS_OPTION(it->opts, MADI_INSTR_HAS_MSG_ARGS) &&

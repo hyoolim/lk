@@ -79,7 +79,9 @@ Tester.new('Misuse').do {
     dot := 'A dot needs a name after it'
     .test('dot before something else', [parse('1..3'), parse('.3'), parse('.(1)'), parse('.[1]'), parse('.{ 1 }')], [dot, dot, dot, dot, dot])
     .test('character at the end', parse('x := 0c'), 'Code ends in the middle of something')
-    .test('argument without a name', error { { 1 | 2 } }, 'An argument needs a name')
+    .test('argument without a name', error { { 1 | 2 } }, 'An argument needs a name. A case for one value looks like { x : 1 | ... }')
+    apart := 'Only the arguments of a function take a list apart, as in { [a, b] | a + b }. Here, use pair := list and then pair.at(0)'
+    .test('list taken apart outside a function', [parse('[a, b] := [1, 2]'), parse('[a, b] = [1, 2]')], [apart, apart])
     take := { block | block() }
     .test('empty group before a function', take() { 5 }, 5)
 

@@ -3,6 +3,13 @@ Tester.new('Unary Operators').do {
     .test('!', !True, False)
     .test('$ in old code', Madi._read('a := $5').at(2), "There is no $ in front of a value anymore. Write x.toString, or \"\{x}\" for a text with it. madi format changes the old ones in a whole file")
     .test('-', - -5, 5)
+
+    # - is the same, but a number that's written out already has it
+    price := Object.with { .cents := 250; .more := [1, 2]; .add := { n | .cents + n } }
+    .test('- with a method', [-price.cents, 3 - -price.cents, -price.more.at(1), -price.add(1)], [-250, 253, -2, -251])
+    .test('- before a number', [-5.abs, -2 ** 2, -7 // 2], [5, 4, -4])
+    n := 3
+    .test('- before an operator', [-n ** 2, -n + 1, -(n + 1)], [9, -2, -4])
     # .test('+', true.to-s, 'true')
 
     # ! turns around everything up to the next operator

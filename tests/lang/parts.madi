@@ -62,7 +62,7 @@ Tester.new('Lists taken apart').do {
     parsed := { code | error { Madi.parse(code).in(SCOPE) } }
     .test('something after the rest', [parsed('{ [a..., b] | 1 }'), parsed('{ a..., b | 1 }')], ['Cannot have the argument b after one that takes the rest', 'Cannot have the argument b after one that takes the rest'])
     .test('one name twice', [parsed('{ [a, a] | 1 }'), parsed('{ a, [b, a...] | 1 }'), parsed('{ [_, _], _ | 1 }')], ['Cannot have two arguments named a', 'Cannot have two arguments named a', 'no error'])
-    .test('no name', parsed('{ [1, a] | 1 }'), 'An argument needs a name')
+    .test('no name', parsed('{ [1, a] | 1 }'), 'An argument needs a name. A case for one value looks like { x : 1 | ... }')
     .test('unknown type', parsed('{ [a : Zork] | 1 }'), 'Cannot find Zork to check argument a')
     .test('a word of a language', error { Language.new { top := word { has(dish) }; dish := word { [a, b] | } } } .has?('dish needs a name for each argument'), True)
 

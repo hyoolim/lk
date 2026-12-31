@@ -138,7 +138,7 @@ Nil ||| 5           # => 5
 - `==` is for whether both are equal. For whether they're the very same object, there's `a.same_object?(b)`.
 - `++` doesn't convert anything, so use `"It is {5}"` or `'It is ' ++ 5.toString`.
 
-In front of a value, `-` negates and `!` turns around a condition. `!` includes the methods after the value, so `!name.nil?` is `!(name.nil?)`. For the result of an operator, use parentheses. The `-` only takes the value itself. In front of a name, `@` gets [what it stands for without calling it](#functions-as-values).
+In front of a value, `-` negates and `!` turns around a condition. `!` includes the methods after the value, so `!name.nil?` is `!(name.nil?)`. The same goes for `-`, so `-trip.cost` is `-(trip.cost)`. Only a number that's written out already has its `-`, so `-5.abs` is 5. For the result of an operator, use parentheses. In front of a name, `@` gets [what it stands for without calling it](#functions-as-values).
 
 ```madi
 !(1 == 2)           # => True

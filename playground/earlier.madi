@@ -18,6 +18,14 @@ Earlier := { |
         920371606
         743213182
         3378843445
+
+        # The expense tracker
+        2574256178
+        1196250803
+        1009930977
+        2958823247
+        3470905292
+        1142767255
     ])
 
     # Exclusive or, which Madi has no sign for
@@ -46,6 +54,14 @@ Earlier := { |
         sum
     }
     example? := { code | sums.has?(sum_of(code)) }
+
+    # Whether a recording should get that newer code. Some code only differs
+    # in how older recordings read it, so the same in a new one stays
+    renews? := { recording, newer |
+        code := code_of(recording)
+        newest? := recording.startsWith('gibo 11' ++ Newline) && code.trim == newer.trim
+        !newest? && example?(code)
+    }
 
     # The configuration was only a list once. Whoever never did anything with
     # it gets the new one, which has a day

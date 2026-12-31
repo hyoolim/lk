@@ -39,6 +39,8 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -I"$root/include" -I"$root/src" 
     --embed-file "$here/around.madi@/playground/around.madi" \
     --embed-file "$here/earlier.madi@/playground/earlier.madi" \
     --embed-file "$here/live.madi@/playground/live.madi" \
+    --embed-file "$here/sample.madi@/playground/sample.madi" \
+    --embed-file "$here/calendar.madi@/playground/calendar.madi" \
     --embed-file "$here/draw.madi@/playground/draw.madi" \
     --embed-file "$here/languages@/playground/languages"
 

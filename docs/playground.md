@@ -191,7 +191,7 @@ A variable of the program wins over an element with the same name. Forms, images
 
 `playground/examples/expenses.madi` is a whole app in about 150 lines: a form, a list, totals per month and category, and a budget. It has its own page, `expenses.html`.
 
-It's kept apart from the playground because it stays running. Doing everything again for each key you type would get slow, so `playground/live.madi` keeps the program going and gets one command at a time: `open`, `do`, `undo`, `code`, `look`, `clear` and `merge`. The top of that file explains them. A step that breaks a [rule](record-and-replay.md#rules-that-always-hold) is refused, and isn't in the recording.
+It's kept apart from the playground because it stays running. Doing everything again for each key you type would get slow, so `playground/live.madi` keeps the program going and gets one command at a time: `open`, `example`, `do`, `undo`, `code`, `look`, `clear` and `merge`. The top of that file explains them. A step that breaks a [rule](record-and-replay.md#rules-that-always-hold) is refused, and isn't in the recording.
 
 The recording is also the saved data. There's no other storage format: opening the app replays it. `merge` adds what was done on one device to what another one saved, by time, and leaves out what's already there.
 
@@ -248,7 +248,7 @@ formerly('delete') { id | Delete { id = id } }
 
 A `click 1798502403 save` becomes a `do` step when the recording is opened. `Save` is made from what the inputs had at that moment. Opening the new recording again changes nothing.
 
-The page sends the newer code in front of a recording, as in `open 57` with 57 lines of code. Don't put it into the recording, since Madi compares both to know which rules a step still has to follow.
+The page sends the newer code in front of a recording, as in `open 57 earlier` with 57 lines of code. With `earlier`, that code only counts if nobody changed the older one, which `playground/earlier.madi` knows, and if everything in the recording works with it. Don't put it into the recording, since Madi compares both to know which rules a step still has to follow.
 
 ### How it looks
 

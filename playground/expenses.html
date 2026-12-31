@@ -64,20 +64,8 @@ const $=id=>document.getElementById(id),KEY='link-expenses-1',now=()=>(Date.now(
 @@WARNINGS@@
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
 const PROGRAM=new DOMParser().parseFromString($('program').textContent,'text/html').documentElement.textContent;
-const recording=(code,steps)=>`gibo 11\nprogram expenses.madi\nseed 1\ncode\n${code.trimEnd().split('\n').map(l=>'    '+l+'\n').join('')}${steps.join('\n')}\n`;
-const zone=()=>`zone=${-new Date().getTimezoneOffset()*60}`;
-
-// Example expenses for the last six months, as if someone had saved them
-const example=()=>{
- const every=[[1,'Rent share','Home','640.00'],[2,'Weekly shop','Groceries','84.20'],[3,'Bus pass','Transport','62.00'],[5,'Ramen with Jo','Eating out','31.50'],[7,'Farmers market','Groceries','27.75'],[9,'Weekly shop','Groceries','91.35'],[11,'Cinema','Fun','24.00'],[13,'Pharmacy','Health','18.40'],[16,'Weekly shop','Groceries','78.90'],[18,'Train to the coast','Transport','46.00'],[19,'Fish and chips','Eating out','22.80'],[22,'Light bulbs','Home','14.60'],[23,'Weekly shop','Groceries','88.15'],[25,'Coffee beans','Groceries','18.00'],[27,'Board game','Fun','39.95'],[28,'Pizza night','Eating out','36.20']];
- const steps=[],today=new Date(),start=new Date(today.getFullYear(),today.getMonth()-5,1,8);
- let before='';steps.push(`start ${start/1000}`);
- for(let m=5;m>=0;m--)every.forEach(([day,what,kind,cost],i)=>{const t=new Date(today.getFullYear(),today.getMonth()-m,day,18);
-  if(t>today||i&&(i*7+m*5)%6===0)return;const at=t/1000,price=i?(cost*(1+((i*5+m*3)%7-3)/20)).toFixed(2):cost;
-  const z=`zone=${-t.getTimezoneOffset()*60}`;if(z!==before)steps.push(`enter ${at} ${before=z}`);
-  const day_text=[t.getFullYear(),t.getMonth()+1,day].map(n=>String(n).padStart(2,'0')).join('-');
-  steps.push(`do ${at} Save ${JSON.stringify({id:String(at),amount:price,day:day_text,what,category:kind})}`)});
- return recording(PROGRAM,[...steps,`enter ${now()} ${zone()}`])};
+// How many seconds the clocks here are ahead of UTC
+const zone=()=>-new Date().getTimezoneOffset()*60;
 
 // Madi runs in a worker, so a slow step or an endless loop never blocks typing
 const runner=`const started=MadiVM({print:s=>out.push(s),printErr:s=>out.push('stopped\\t'+s)});let out=[],m;
@@ -159,21 +147,16 @@ const setCode=async code=>{const began=performance.now(),error=await send('code'
 $('code').oninput=()=>{look_over();clearTimeout(timer);timer=setTimeout(()=>setCode($('code').value),350)};
 $('code').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const a=e.target,s=a.selectionStart,indent=/^ */.exec(a.value.slice(a.value.lastIndexOf('\n',s-1)+1,s))[0];a.setRangeText('\n'+indent,s,a.selectionEnd,'end');a.oninput()};
 $('original').onclick=()=>{$('code').value=PROGRAM;look_over();setCode(PROGRAM)};
-// Programs from earlier versions of this page, by what the code adds up to. If you never changed the
-// code you get the new one, with everything you entered. If that fails the old one still works
-const EARLIER=[2574256178,1196250803,1009930977,2958823247,3470905292,1142767255];
-const hash=s=>{let v=5381;for(const c of s.trimEnd())v=(v*33^c.codePointAt(0))>>>0;return v};
-// Gives how many lines of newer code there are, and those lines with the recording after them. Madi
-// needs the code that the steps were made with too, to know which formerly they still have to follow
-// Some only differ in how old recordings read them, so the same code in a new one stays
-const is_new=text=>text.startsWith('gibo 11\n')&&codeOf(text).trimEnd()===PROGRAM.trimEnd();
-const renew=text=>!is_new(text)&&EARLIER.includes(hash(codeOf(text)))?[PROGRAM.trimEnd().split('\n').length,PROGRAM.trimEnd()+'\n'+text]:['',text];
-const open=async(text,is_example)=>{const [lines,newer]=renew(text);let e=await send('open',lines,newer);if(e&&lines)e=await send('open','',text);if(e)say(e,1);else{example_only=is_example;bar()}return e};
+// What's saved can be from an earlier version of this page. So the newer code comes with it, and Madi takes
+// that if you never changed the code
+const LINES=PROGRAM.trimEnd().split('\n').length+' earlier',with_newer=text=>PROGRAM.trimEnd()+'\n'+text;
+const opened=(e,is_example)=>{if(e)say(e,1);else{example_only=is_example;bar()}return e};
+const open=async text=>opened(await send('open',LINES,with_newer(text)),false),example=async()=>opened(await send('example',`${now()} ${zone()}`,PROGRAM),true);
 let sure=null;
 const ask=(b,does)=>{const label=b.textContent;b.onclick=()=>{if(sure!==b&&!example_only){sure=b;b.textContent='Replace everything?';setTimeout(()=>{sure=null;b.textContent=label},4000);return}sure=null;b.textContent=label;does()}};
-const empty=async()=>{await open(recording(codeOf(saved),[`start ${now()}`,`enter ${now()} ${zone()}`]),false);changed()};
+const empty=async()=>{opened(await send('clear',`${now()} ${zone()}`),false);changed()};
 ask($('empty'),empty);$('begin').onclick=empty;
-ask($('sample'),async()=>{await open(example(),true);changed()});
+ask($('sample'),async()=>{await example();changed()});
 
 // Pressing and typing
 const step=async(kind,name)=>{if(!example_only)dirty=true;const e=await send('do','',`${kind} ${now()} ${name.replace(/\s/g,' ')}`);if(e){toggle(true);say(e,1)}example_only=false;bar();changed()};
@@ -206,21 +189,21 @@ const done=text=>text.split('\n').filter(l=>/^(click|do|enter|run|reply) /.test(
 const arrived=async snap=>{const d=snap.exists?snap.data():null;if(snap.metadata?.fromCache)return;
  if(d&&typeof d.recording==='string'&&d.at!==seen){seen=d.at;if(BEFORE.test(d.recording))backup={doc:db_backup,data:{recording:d.recording,at:d.at}};
   // Versions of this page from before this was here don't say what they have
-  const missing=d.has?mine.filter(m=>!(d.has[m.by]>=m.at)):[],[lines,theirs]=renew(d.recording),began=+now();
+  const missing=d.has?mine.filter(m=>!(d.has[m.by]>=m.at)):[],time=+now();
   // Another device saved something. Add what was done here that it doesn't have
-  const adds=dirty||missing.length,e=adds?await send('merge',`${Math.min(synced,...missing.map(m=>m.since))} ${lines}`,theirs):await open(d.recording,false);if(e)return say(e,1);
+  const adds=dirty||missing.length,e=adds?await send('merge',`${Math.min(synced,...missing.map(m=>m.since))} ${LINES}`,with_newer(d.recording)):await open(d.recording);if(e)return say(e,1);
   example_only=false;bar();mine=missing;has=adds?newest(has,d.has):d.has||{};
   if(missing.length){const there=new Set(done(d.recording));if(done(saved).some(l=>!there.has(l)))dirty=true}
-  if(!dirty){if(!adds)synced=began;keep()}}};
+  if(!dirty){if(!adds)synced=time;keep()}}};
 const connect=async()=>{const user=await window.claude?.use?.('user'),db=await window.claude?.use?.('db'),id=await user?.id();if(!db||!id)return;
  let first=true;const d=db.doc('data/users/'+id+'/expenses');db_backup=db.doc('data/users/'+id+'/expenses-before-actions');let turn=Promise.resolve();
  d.onSnapshot(s=>{arriving++;turn=turn.then(()=>arrived(s)).catch(()=>{}).then(()=>{arriving--;if(first&&!s.metadata?.fromCache){first=false;doc=d}if(dirty)changed()})},()=>{})};
-const awake=()=>{if(!document.hidden&&saved&&past==null&&!example_only){const s=steps().at(-1);if(s&&new Date(s.time*1000).toDateString()!==new Date().toDateString())send('do','',`enter ${now()} ${zone()}`)}};
+const awake=()=>{if(!document.hidden&&saved&&past==null&&!example_only){const s=steps().at(-1);if(s&&new Date(s.time*1000).toDateString()!==new Date().toDateString())send('do','',`enter ${now()} zone=${zone()}`)}};
 document.addEventListener('visibilitychange',awake);
 
 let old=null;try{old=JSON.parse(localStorage.getItem(KEY))}catch{}
 fetch('madi.js').then(r=>{if(!r.ok)throw Error('madi.js is missing');return r.text()}).then(async js=>{url=URL.createObjectURL(new Blob([js+'\n'+runner],{type:'text/javascript'}));watch=watchCode(js,$('warnings'),go_to);start();
  synced=old?.synced??+now();has=old?.has||{};mine=old?.mine||[];
- if(old?.saved){if(BEFORE.test(old.saved))try{localStorage.setItem(KEY+'-before-actions',old.saved)}catch{}saved=old.saved;dirty=!!old.dirty;seen=old.seen||0;const e=await open(old.saved,false);if(e){toggle(true);say(e,1)}else awake()}else await open(example(),true);
+ if(old?.saved){if(BEFORE.test(old.saved))try{localStorage.setItem(KEY+'-before-actions',old.saved)}catch{}saved=old.saved;dirty=!!old.dirty;seen=old.seen||0;const e=await open(old.saved);if(e){toggle(true);say(e,1)}else awake()}else await example();
  connect()}).catch(e=>{$('wait').textContent='Madi could not start here: '+e.message});
 }</script></body></html>

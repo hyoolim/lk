@@ -4,6 +4,10 @@
 #
 #   open                  starts a recording and does everything in it again
 #   open 12               the same with newer code, in the 12 lines before it
+#   open 12 earlier       the same, but only if nobody changed the older code,
+#                         and if everything in it works with the newer one
+#   example 1798502400 0  starts one with example expenses up to that time, in
+#                         that time zone, with the code below
 #   merge 1798502400      adds what this one did after that time to another
 #                         recording. This can have a number of lines as well
 #   do                    does a step, such as click 1798502400 save
@@ -11,6 +15,7 @@
 #   undo                  leaves out the last click
 #   look 12               shows how it was after that many steps
 #   clear                 leaves out everything that was done
+#   clear 1798502400 0    the same, and starts at that time in that time zone
 #
 # Prints the drawing (see draw.madi), and then done, or stopped with what's
 # wrong. What stopped it is left out of the recording. The recording is
@@ -27,6 +32,8 @@
 # So a recording fits the code that's in it after it's opened.
 needs(CSS, File, HTML, Mirror, OneOf, Replay, Web)
 Drawing := use('draw').Drawing
+Earlier := use('earlier').Earlier
+Sample := use('sample')@Sample
 Live := { folder, saved |
     words := use(folder ++ '/languages/app') { Mirror = Mirror }
     make_language := words@language
@@ -211,19 +218,39 @@ Live := { folder, saved |
 
     # Returns a recording and the code to use for it, which can be in that
     # many lines before it
-    with_newer := { count, text |
+    with_newer := { rest, text |
         lines := text % Newline
-        n := count.toInteger ||| 0
-        opened := Replay.parse(n == 0 ? text ! { lines.offset(n).join(Newline) })
-        [opened, n == 0 ? { opened.code } ! { lines.at(0, n).map { l | l ++ Newline } .join }]
+        words := rest.words
+        n := (words.at(0) ||| '').toInteger ||| 0
+        old_text := n == 0 ? text ! { lines.offset(n).join(Newline) }
+        opened := Replay.parse(old_text)
+        newer := lines.at(0, n).map { l | l ++ Newline } .join
+        only_earlier? := words.at(1) == 'earlier'
+        use_it? := n > 0 && (!only_earlier? || Earlier.renews?(old_text, newer))
+        [opened, use_it? ? newer ! { opened.code }, only_earlier? && use_it?]
     }
+    zone_step := { time, zone | Replay.step('enter', 'zone=' ++ zone, time) }
 
     command := { kind, rest, text | raise('Unknown command ' ++ kind) }
     command += { kind : 'open', rest, text |
         parts := with_newer(rest, text)
         recording = parts.at(0)
-        replay(recording.steps, parts.at(1), recording.code)
+        steps := recording.steps.map { s | s }
+        problem := Replay.attempt { replay(steps, parts.at(1), recording.code) }
+        if(!problem.nil?) {
+            if(!parts.at(2)) { raise(problem) }
+            recording = with_newer('', (text % Newline).offset(rest.words.at(0).toInteger).join(Newline)).at(0)
+            replay(recording.steps, recording.code, recording.code)
+        }
         interrupt()
+    }
+    command += { kind : 'example', rest, text |
+        words := rest.words
+        text = Replay.whole_lines(text)
+        steps := Sample(words.at(0).toNumber, words.at(1).toInteger)
+        first := Replay.header('expenses.madi', text, 1, Nil, Nil)
+        recording = Replay.parse(first ++ steps.map { s | Replay.step_text(s) } .join)
+        replay(recording.steps, text)
     }
     command += { kind : 'merge', rest, text |
         since := Replay.word(rest).toNumber
@@ -261,8 +288,13 @@ Live := { folder, saved |
     }
     command += { kind : 'code', rest, text | replay(read_back(), text) }
     command += { kind : 'clear', rest, text |
-        start := read_back().at(0)
-        replay([Replay.step('start', '', start.time)], code)
+        words := rest.words
+        if(words.size == 0) {
+            replay([Replay.step('start', '', read_back().at(0).time)], code)
+        } else {
+            time := words.at(0).toNumber
+            replay([Replay.step('start', '', time), zone_step(time, words.at(1))], code)
+        }
     }
     command += { kind : 'undo', rest, text |
         list := read_back()

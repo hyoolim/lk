@@ -545,6 +545,35 @@ cmp -s saved second || { echo 'FAILED: opening the newer one again changed it'; 
 live 'text	\$1,795.00 left' again merge_older
 [ "$(grep -c '"amount"' saved)" = 0 ] || { echo 'FAILED: a merge kept an old action'; exit 1; }
 
+# Newer code that's only for whoever never changed the older one, and only if everything works with it
+earlier() {
+    echo "open $(wc -l <"$1") earlier"
+    cat "$1"
+    tail -n +2 "$2"
+}
+sed 's/^budget := .*/budget := Money { cents = 5_00 }/' "$playground/examples/expenses.madi" >newer
+sed 's/^    budget := .*/    budget := Money { cents = 900_00 }/' open >open_changed
+earlier newer open >open_earlier
+live 'text	\$0.65 left' open_earlier
+earlier newer open_changed >open_earlier
+live 'text	\$895.65 left' open_earlier
+sed 's/Save/Keep/g' "$playground/examples/expenses.madi" >newer
+echo "nope" >>newer
+earlier newer open >open_earlier
+live 'text	\$1,795.65 left' open_earlier
+
+# Example expenses for six months, which are the same at the same time
+{ echo 'example 1798677600.5 -18000'; cat "$playground/examples/expenses.madi"; } >example
+live 'text	Pizza night' example
+[ "$(grep -c '^do .* Save ' saved)" = 81 ] || { echo 'FAILED: other example expenses'; exit 1; }
+grep -q '^start 1782910800$' saved && grep -q '^do 1783033200 Save {"amount":"96.83",.*"day":"2026-07-02"' saved || { echo 'FAILED: other days or amounts'; exit 1; }
+
+# Starting over at another time
+printf 'clear 1798677600 -18000\n' >clear_at
+live 'text	Nothing yet' open clear_at
+[ "$(grep -A9 '^start' saved)" = 'start 1798677600
+enter 1798677600 zone=-18000' ] || { echo 'FAILED: something is left'; exit 1; }
+
 # The program can look at how it was, without drawing it all again
 { echo code; sed "s/^on(Delete) .*/on(Delete) { d | expenses.remove!(d.id); what.set('was ' ++ past.expenses.size.toString) }/" "$playground/examples/expenses.madi"; } >with_past
 live 'open.*	value	was 2' open type2 add delete with_past

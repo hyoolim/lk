@@ -1,6 +1,9 @@
 #include "ht.h"
 
 static struct ht_data *ht_data_alloc(int value_length, int cap, ht_hash_func_t *hash_func, ht_cmp_func_t *cmp_func) {
+    // So that the next item is aligned too
+    value_length = (value_length + (int)_Alignof(ht_item_t) - 1) & -(int)_Alignof(ht_item_t);
+
     struct ht_data *self =
         mem_alloc(sizeof(struct ht_data) - sizeof(ht_item_t) + (sizeof(ht_item_t) + value_length) * cap);
 

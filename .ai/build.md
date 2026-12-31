@@ -1,6 +1,6 @@
 # Build & Test
 
-CMake with Ninja. Presets: `debug` (default), `release` and `asan` (AddressSanitizer, for catching memory errors and leaks).
+CMake with Ninja. Presets: `debug` (default), `release` and `asan` (AddressSanitizer and UndefinedBehaviorSanitizer, for catching memory errors, leaks and what C doesn't define, such as a number that gets too big).
 Output: `build/debug/madi` and `build/release/madi`.
 
 **Configure before navigating code.** clangd (LSP) reads `compile_commands.json` from `build/debug/`. Run `cmake --preset debug` (configure only, no compilation) to generate it. Without it, clangd has no include paths and type resolution will be wrong.
@@ -8,6 +8,8 @@ Output: `build/debug/madi` and `build/release/madi`.
 Tests live in `tests/` as `.madi` files, run via ctest with the `debug` and `asan` presets, e.g. `make test PRESET=asan`. CI runs both on Linux and macOS.
 
 A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all of its tests ran.
+
+`tests/unit/` has tests for parts of the C code. The ones for `src/rt` also make random changes and compare the result with something that's too simple to be wrong.
 
 `tests/shell.madi` has what test scripts in Madi share, such as running commands. The big checks stay in Python, so that a mistake in Madi can't hide itself.
 

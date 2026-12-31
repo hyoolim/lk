@@ -61,6 +61,15 @@ Try.extend {
             }
             Nil
         }
+
+        # What's in here, and after that what's only in the other one
+        and_new := { inside |
+            all := Object.new
+            all.texts := texts ++ inside.texts.reject { t | seen.has?(t) }
+            all.numbers := numbers ++ inside.numbers.reject { n | seen.has?(n) }
+            all.mine := inside.texts
+            all
+        }
         SCOPE
     }
 

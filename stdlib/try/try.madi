@@ -25,8 +25,9 @@ Try.extend {
     # How many smaller cases to try once there's a broken one
     .Most := 500
 
-    # How many objects a step can make before it takes too long, which is
-    # about a tenth of a second. Unlike time, that's the same on every computer
+    # How many objects a step can make before it takes too long, which is up
+    # to a tenth of a second. Loops and calls count as one too. Unlike time,
+    # that's the same on every computer
     .Limit := 1000000
     .Slow := 'This took too long'
 

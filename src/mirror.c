@@ -95,6 +95,23 @@ static void names_mirror(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(names);
 }
 
+// Of the variables that have something other than a function, a scope or Nil
+static void data_names_mirror(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *scope = MADI_OBJ(check_mirror(self)->scope);
+    madi_list_t *names = madi_list_new(MADI_VM);
+
+    if (scope->o.slots != NULL) {
+        MADI_SLOTS_EACH(scope->o.slots, name, slot, {
+            madi_obj_t *v = madi_obj_get_value_from_slot(scope, slot);
+
+            if (v != MADI_NIL && !MADI_OBJ_IS_CALLABLE(v) && !MADI_OBJ_IS_SCOPE(v))
+                vec_ptr_push(MADI_SEQ_DATA(names), madi_obj_clone(name));
+        });
+    }
+
+    MADI_RETURN(names);
+}
+
 static void set_mirror_str_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *scope = MADI_OBJ(check_mirror(self)->scope);
 
@@ -503,12 +520,15 @@ void madi_mirror_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(mirror, "body", body_mirror_f, f, NULL);
     madi_obj_set_cfunc_madi(mirror, "bound", bound_mirror_f, f, NULL);
     madi_obj_set_cfunc_madi(mirror, "caller", caller_mirror, NULL);
+    madi_obj_set_cfunc_madi(mirror, "data_names", data_names_mirror, NULL);
+    madi_func_set_leaf(mirror, "data_names");
     madi_obj_set_cfunc_madi(mirror, "define", define_mirror_str_obj, str, obj, NULL);
     madi_obj_set_cfunc_madi(mirror, "file", file_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "freeze", freeze_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "frozen?", is_frozen_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "function", function_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "get", get_mirror_str, str, NULL);
+    madi_func_set_leaf(mirror, "get");
     madi_obj_set_cfunc_madi(mirror, "give", give_mirror_map, vm->t_map, NULL);
     madi_obj_set_cfunc_madi(mirror, "home", home_mirror_f, f, NULL);
     madi_obj_set_cfunc_madi(mirror, "line", line_mirror, NULL);
@@ -519,6 +539,7 @@ void madi_mirror_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(mirror, "move_in", move_in_mirror_f_scope, f, scope, NULL);
     madi_obj_set_cfunc_madi(mirror, "move_with", move_with_mirror_f_scope, f, scope, NULL);
     madi_obj_set_cfunc_madi(mirror, "names", names_mirror, NULL);
+    madi_func_set_leaf(mirror, "names");
     madi_obj_set_cfunc_madi(mirror, "parent", parent_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "place", place_mirror_f, f, NULL);
     madi_obj_set_cfunc_madi(mirror, "put", put_mirror_str_obj, str, obj, NULL);

@@ -55,6 +55,36 @@ enter_frame(madi_vm_t *vm, struct frame *from, struct frame *to, madi_scope_t *h
     }
 }
 
+enum {
+    TURNS = 1024, // How many loops and calls to count at once
+    TURN_COST = 1 // In objects, so that it's about as much code as without steps
+};
+
+// Counts towards what "object limit" says. Returns false once that's over, and then run raises the error
+static bool spend(madi_vm_t *vm, size_t amount) {
+    if (vm->object_limit > amount) {
+        vm->object_limit -= amount;
+        return true;
+    }
+
+    vm->object_limit = 1;
+
+    if (vm->gc->new_values <= vm->gc->max_new_values)
+        vm->gc->new_values = vm->gc->max_new_values + 1;
+
+    return false;
+}
+
+// Every loop and call has one of these, where run can go on, since some never end and don't make any objects either.
+// Returns whether that was too many. It goes on from the last time, since some loops leave and come back
+static inline bool count_turn(madi_vm_t *vm) {
+    return (++vm->exec_home->turns & (TURNS - 1)) == 0 && vm->object_limit != 0 && !spend(vm, TURNS * TURN_COST);
+}
+
+static void reset_turns(madi_vm_t *vm) {
+    vm->exec_home->turns = 0;
+}
+
 static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *unit, int start) {
     struct madi_exec_home *home = vm->exec_home;
 
@@ -116,6 +146,8 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
         if (gc->is_running) \
             madi_gc_collect(gc); \
         vm->objects_made += (int64_t)gc->new_values; \
+        if (vm->object_limit != 0 && !spend(vm, gc->new_values)) \
+            home->turns = UINT_MAX; \
         gc->new_values = 0; \
     }
 
@@ -651,6 +683,9 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             enum state slow = o->args >= 0 ? STATE_SENDING : STATE_BEFORE;
             val_t *args = sp - argc;
 
+            if (count_turn(vm))
+                LEAVE(slow);
+
             func = MADI_FUNC(slotv);
 
             if (argc == 0 && MADI_OBJ_IS_CFUNC(slotv) && func->cf.min_argc == 0 && func->cf.bound == NULL) {
@@ -1155,6 +1190,10 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
         case OP_RELAY: {
             madi_instr_t *apply = o->msg->next;
+
+            if (count_turn(vm))
+                LEAVE(STATE_BLOCKS);
+
             is_true = sp[-1] == (val_t)vm->t_true;
 
             if (KNOWN(o)) {
@@ -1288,8 +1327,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 // Starts at a statement if it ran before. Returns the scope that goes on, or NULL
 static inline madi_scope_t *enter_exec(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *instr) {
     if ((instr->prev != NULL && !MADI_HAS_OPTION(instr->prev->opts, MADI_INSTR_IS_END)) || vm->has_calls ||
-        vm->gc->holds != 0 || vm->call_limit != 0 || vm->object_limit != 0 || vm->watch.is_on ||
-        instr->type == MADI_INSTR_TYPE_MORE)
+        vm->gc->holds != 0 || vm->call_limit != 0 || vm->watch.is_on || instr->type == MADI_INSTR_TYPE_MORE)
         return NULL;
 
     if (instr->runs < vm->exec_home->needed) {
@@ -1315,6 +1353,10 @@ static inline madi_scope_t *enter_exec(madi_vm_t *vm, madi_scope_t *self, madi_i
         if (u->ops[u->starts[i].op].code == OP_LEAVE)
             return NULL;
 
+        // For a loop that starts here every time
+        if (count_turn(vm))
+            return NULL;
+
         madi_scope_bind(self);
         return exec(vm, self, u, u->starts[i].op);
     }
@@ -1328,6 +1370,7 @@ static void make_home(madi_vm_t *vm) {
     struct madi_exec_home *home = vm->exec_home = mem_alloc(sizeof(struct madi_exec_home));
     const char *needed = getenv("MADI_RUNS");
 
+    home->turns = 0;
     home->needed = needed != NULL ? atoi(needed) : 2;
     home->args = new_args(vm);
     home->one = madi_num_new_from_int(vm, 1);

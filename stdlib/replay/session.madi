@@ -1,6 +1,7 @@
 # Runs a program, with everything that happens to it. This is what both
 # recording and replaying do.
 needs(CodeChange, Madi, Mirror, RandomNumberGenerator, Scope, VirtualMachine, Web)
+last_code := ['', Nil]
 Replay.extend {
     # For a program that only gets the usual words
     .no_language := { host | host.none }
@@ -488,7 +489,10 @@ Replay.extend {
             if(loose == 'names') { Mirror.of(world).loosen }
             world
         }
-        run_program := { | parse('code', code, '_begin(SCOPE); ' ++ code).in(make_world()) }
+        run_program := { |
+            line := '_begin(SCOPE); ' ++ code
+            (keeper.nil? ? { Replay.parse_again(line) } ! { parse('code', code, line) }).in(make_world())
+        }
         if(!keeper.nil?) { keeper.starting }
         start { run_program() }
         if(!keeper.nil?) { keeper.ran }
@@ -499,6 +503,16 @@ Replay.extend {
         own_names := { | Mirror.of(program).names.sort }
         done()
         SCOPE
+    }
+
+    # Reads code, or gives what it was the last time. Many sessions of one
+    # program follow each other, and its functions are ready to run fast then
+    .parse_again := { code |
+        if(last_code.at(0) != code) {
+            last_code.set!(1, Madi.parse(code))
+            last_code.set!(0, code.clone)
+        }
+        last_code.at(1)
     }
 
     # The words that every recorded program gets, as a scope, for madi check.

@@ -124,6 +124,7 @@ madi_lfunc_t *madi_lfunc_new_from_code(madi_lfunc_t *code);
 madi_obj_t *madi_sig_get_check(madi_sig_t *self);
 bool madi_sig_is_match(madi_sig_t *self, madi_obj_t *arg);
 bool madi_func_is_match(madi_obj_t *arg, madi_obj_t *check);
+void madi_func_set_leaf(madi_obj_t *type, const char *name);
 void madi_func_set_basic(madi_obj_t *type, const char *name, enum madi_basic basic, bool is_update);
 noreturn void madi_func_raise_mismatch(madi_func_t *self, madi_scope_t *args, madi_str_t *name);
 #endif

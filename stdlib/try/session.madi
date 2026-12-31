@@ -99,7 +99,7 @@ Try.extend {
             tell := { what | news.push!([name ++ ' ' ++ what, c.made.size]) }
             tell(shape.join.limit(60))
             m := Mirror.of(session.program)
-            m.names.each { n |
+            m.data_names.each { n |
                 box := [m.get(n)]
                 kind := Try.kind_of_value(box)
                 if(!kind.nil?) { tell(n ++ ' ' ++ kind) }
@@ -163,16 +163,10 @@ Try.extend {
             }
         }
         known := Try.known({ |
-            all := Try.collection()
-            texts.texts.each { t | all.keep(all.texts, t) }
-            texts.numbers.each { n | all.keep(all.numbers, n) }
             m := Mirror.of(session.program)
             inside := Try.collection()
-            m.names.sort.each { n | box := [m.get(n)]; inside.add(@box.at(0), 0) }
-            inside.texts.each { t | all.keep(all.texts, t) }
-            inside.numbers.each { n | all.keep(all.numbers, n) }
-            all.mine := inside.texts
-            all
+            m.data_names.sort.each { n | box := [m.get(n)]; inside.add(@box.at(0), 0) }
+            texts.and_new(inside)
         }) { | raise('A Secret can only be in a reply') }
 
         # Time goes on by a second, unless it could matter

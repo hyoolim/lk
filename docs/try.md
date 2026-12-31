@@ -144,7 +144,7 @@ It ends with exit status 1 if it finds something, and 0 if it doesn't. Each reco
 It also says:
 
 - `Never happened in any of them`: an [`eventually`](record-and-replay.md#rules-that-always-hold) that wasn't true in any session. That can be a mistake, or need more luck.
-- `Gave up on this, since it took too long`: a step that made over a million objects, which takes about a tenth of a second. It may never end.
+- `Gave up on this, since it took too long`: a step that made over a million objects, or went through that many loops and calls, which takes up to a tenth of a second. It may never end.
 
 ## A recording you already have
 

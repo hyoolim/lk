@@ -9,14 +9,6 @@ final class GroceriesTests: XCTestCase {
         app.launch()
     }
 
-    func shoot(_ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     func add(_ what: String, _ shelf: String?) {
         app.buttons["Add"].tap()
 

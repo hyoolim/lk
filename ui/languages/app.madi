@@ -1,6 +1,6 @@
 # Words for an app that works on any kind of device. Most say what is there
 # and what it's for, and each device decides how that looks and where it
-# goes. Only row and space are about places, and are the same everywhere.
+# goes. Only row and spacer are about places, and are the same everywhere.
 # Each device shows all of it with its own controls, see ui/README.md.
 needs(JSON, Language, Mirror, Replay)
 Drawing := use('../../playground/draw').Drawing
@@ -11,6 +11,9 @@ Does := Object.where('the name of a click or an action') { d |
     d.is?(String) || (Replay.action_type?(d)) || (d.is?(Action))
 }
 Box := Object.where('something made with input') { b | !b._retrieve('entered_as').nil? }
+
+# Each device has pictures of its own for these
+Icon := one_of('home', 'list', 'today', 'calendar', 'chart', 'search', 'person', 'settings')
 App := Language.new {
     app := word { has(screen) }
 
@@ -19,22 +22,42 @@ App := Language.new {
     # screen that's opened from another one is in it, such as the details of
     # something in a list, and close is what going back does
     screen := word { title : String, close : Does? |
-        has(many(group, form, button), maybe(sheet), maybe(screen))
-        check { s | s.all('screen').any? { t | t.close.nil? } ? 'a screen in another one needs close, as in screen(title, close)' }
+        has(many(tab), many(section, form, button), maybe(sheet), maybe(screen))
+        check { s |
+            inner := s.all('screen')
+            if(inner.any? { t | t.close.nil? }) {
+                'a screen in another one needs close, as in screen(title, close)'
+            } else if(inner.any? { t | t.all('tab').size > 0 }) {
+                'only the first screen can have tabs'
+            } else if(s.all('tab').size > 0 && (s.all('tab').count { t | t.selected } != 1)) {
+                'one of the tabs has to be selected'
+            }
+        }
     }
+
+    # The parts of an app. The screen has what's in the selected one
+    tab := word { title : String, does : Does | icon : Icon = 'list'; selected : Boolean = False }
     sheet := word { title : String, close : Does | has(form) }
 
     # Things that belong together
-    group := word { title : String | has(many(item, row, field, choice, switch, button, text)) }
-    form := word { does : Does | has(many(row, field, choice, switch, text), submit) }
+    section := word { title : String | has(many(item, row, field, select, switch, button, text, calendar, chart, progress)) }
+    form := word { does : Does | has(many(row, field, select, switch, text), submit) }
 
-    # Next to each other, on every device. A space takes what's left
-    row := word { has(many(text, button, space)) }
-    space := word { }
+    # Next to each other, on every device. A spacer takes what's left
+    row := word { has(many(text, button, spacer)) }
+    spacer := word { }
 
-    # What can be entered
-    field := word { box : Box, label : String | kind : one_of('text', 'number', 'search') = 'text' }
-    choice := word {
+    # What can be entered. A date is written like 2026-12-31. A number that
+    # has a min and a max also has buttons for one less and one more
+    field := word { box : Box, label : String |
+        kind : one_of('text', 'number', 'search', 'date') = 'text'
+        min : Integer?
+        max : Integer?
+        min.needs(max)
+        max.needs(min)
+        check { f | !f.min.nil? && f.kind != 'number' ? 'only a number can have min and max' }
+    }
+    select := word {
         box : Box
         label : String
         options : List
@@ -42,28 +65,55 @@ App := Language.new {
     }
     switch := word { box : Box, label : String | }
 
-    # What can be pressed
-    button := word { label : String, does : Does | kind : one_of('plain', 'main', 'danger') = 'plain' }
+    # One day of a month. Which month is there is up to who looks at it
+    calendar := word { box : Box, label : String | marked : list_of(Date) = [] }
+
+    # What can be pressed. If it asks something, it only does it after a yes
+    button := word { label : String, does : Does |
+        kind : one_of('plain', 'main', 'danger') = 'plain'
+        confirm : String = ''
+    }
     submit := word { label : String | }
 
     # What can be read. An item can be something to tick off, to open and to
-    # remove. The one that's open is chosen, which shows next to its screen
+    # remove. The one that's open is selected, which shows next to its screen
     text := word { words : String | kind : one_of('plain', 'strong', 'note', 'problem') = 'plain' }
     item := word { id : String, label : String |
         note : String = ''
         done : Boolean?
         press : Does?
         open : Does?
-        chosen : Boolean = False
+        selected : Boolean = False
         remove : Does?
         done.needs(press)
     }
+
+    # How much there is of something, and how much of it at most. In a chart
+    # that's the same for all of the points
+    progress := word {
+        label : String
+        value : Number
+        max : Number
+        ---
+    }
+    chart := word { label : String |
+        kind : one_of('bars', 'line') = 'bars'
+        max : Number?
+        has(many(point))
+    }
+    point := word { label : String, value : Number | }
 }
 
 language := { host |
     screens := []
     inputs := Map.new
+    showing? := False
     shown? := Drawing.shown?
+
+    # The day and time zone that the program used, so that a device can say
+    # when it's another one
+    day := Nil
+    zone := { | (host.entered('zone') ||| '0').toInteger }
 
     # Devices get JSON, which all of them can read
     does_text := { does | does.is?(String) ? does ! { Replay.action_type?(does) ? { does._CLASS } ! { Replay.action_text(does) } } }
@@ -83,11 +133,15 @@ language := { host |
     }
     host.after { |
         if(shown? && (Drawing.last?) && (screens.size > 0)) {
+            showing? = True
             tree := App.tree { screens.each { s | screen(s.first, Mirror.move_with(s.last, App.words)) } }
-            Drawing.write(host, "screen\t" ++ JSON.write(plain(tree.parts.first)) ++ Newline)
+            showing? = False
+            first := plain(tree.parts.first)
+            if(!day.nil?) { first.set!('day', day); first.set!('zone', zone()) }
+            Drawing.write(host, "screen\t" ++ JSON.write(first) ++ Newline)
         }
     }
-    host.restart { | screens.clear! }
+    host.restart { | screens.clear!; day = Nil; showing? = False }
 
     # An action by its name alone is a form, so its fields come from the
     # inputs. If they can't be read, what's wrong is entered instead
@@ -104,7 +158,20 @@ language := { host |
     }
     host.fill(@from_form)
     words := { |
-        screen := { title : String, body : Function | screens.push!([title, body]); Nil }
+        app_words := Mirror.of(App.words)
+        shown_screen := app_words.get('screen')
+        screen := { title : String, body : Function |
+            showing? ? { shown_screen(title, body) } ! { screens.push!([title, body]) }
+            Nil
+        }
+        screen += { title : String, close, body : Function | shown_screen(title, close, body) }
+
+        # The other words are here too, so that a function of the program
+        # can make a part of a screen
+        here := Mirror.of(SCOPE)
+        App._words.keys.each { name |
+            if(!['app', 'screen'].has?(name)) { here.define(name, app_words.get(name)) }
+        }
 
         # Something that can be entered. It has a name for the recording,
         # and what it is until then
@@ -120,6 +187,9 @@ language := { host |
             inputs.set!(entered_as, SCOPE)
             SCOPE
         }
+
+        # The date where the device is
+        today := { | day = Time.at(host.now, zone()).date }
 
         # What's wrong with the fields of a form, which is empty until then
         wrong_with := { kind | input(kind._CLASS, '') }

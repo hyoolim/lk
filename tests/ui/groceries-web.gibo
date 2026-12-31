@@ -1,6 +1,8 @@
 gibo 11
 program groceries.madi
 seed 1
+madi 2026-12-31 175db1e
+machine Browser WebAssembly
 code
     # A shopping list. Nothing in here knows what kind of device it's on
     Shelf := one_of('Vegetables', 'Bakery', 'Dairy', 'Household')
@@ -84,10 +86,10 @@ code
         bought := items.values.count { i | i.bought? }
     
         button('Add', 'new') { kind = 'main' }
-        group('So far') {
+        section('So far') {
             row {
                 text('In the basket')
-                space()
+                spacer()
                 text("{bought} of {items.size}") { kind = 'strong' }
             }
             switch(hide, 'Hide what I have')
@@ -97,14 +99,14 @@ code
         Shelf.values.each { s |
             here := items.values.keep { i | i.shelf == s && !(hide.on? && i.bought?) }
             if(here.size > 0) {
-                group(s) {
+                section(s) {
                     here.each { i |
                         item(i.id, i.what) {
                             note = i.count > 1 ? "Buy {i.count}" ! ''
                             done = i.bought?
                             press = Tick { id = i.id }
                             open = 'open=' ++ i.id
-                            chosen = i.id == opened
+                            selected = i.id == opened
                             remove = Remove { id = i.id }
                         }
                     }
@@ -116,7 +118,7 @@ code
             sheet('Add something', 'cancel') {
                 form(Add) {
                     field(what, 'What')
-                    choice(shelf, 'Shelf', Shelf.values)
+                    select(shelf, 'Shelf', Shelf.values)
                     if(wrong.text != '') { text(wrong.text) { kind = 'problem' } }
                     submit('Add to list')
                 }
@@ -128,44 +130,44 @@ code
                 form(Change) {
                     field(name, 'Name')
                     field(count, 'How many') { kind = 'number' }
-                    choice(place, 'Shelf', Shelf.values)
+                    select(place, 'Shelf', Shelf.values)
                     field(note, 'Note')
                     if(wrong_change.text != '') { text(wrong_change.text) { kind = 'problem' } }
                     submit('Save')
                 }
-                group('No longer needed') { button('Remove from list', Remove { id = opened }) { kind = 'danger' } }
+                section('No longer needed') { button('Remove from list', Remove { id = opened }) { kind = 'danger' } }
             }
         }
     }
-start 1798681237.973
-click 1798681238.106 new
-enter 1798681238.156 what=Carrots
-enter 1798681238.166 shelf=Vegetables
-do 1798681238.402 Add {"id":"1798681238.402","what":"Carrots","shelf":"Vegetables"}
-click 1798681238.449 new
-enter 1798681238.502 what=Oat milk
-enter 1798681238.511 shelf=Dairy
-do 1798681238.75 Add {"id":"1798681238.75","what":"Oat milk","shelf":"Dairy"}
-click 1798681238.782 new
-enter 1798681238.825 what=Rye bread
-enter 1798681238.833 shelf=Bakery
-do 1798681239.083 Add {"id":"1798681239.083","what":"Rye bread","shelf":"Bakery"}
-click 1798681239.115 new
-enter 1798681239.158 what=Soap
-enter 1798681239.167 shelf=Household
-do 1798681239.4 Add {"id":"1798681239.4","what":"Soap","shelf":"Household"}
-do 1798681239.449 Tick {"id":"1798681238.402"}
-click 1798681239.516 open=1798681238.75
-enter 1798681239.534 count=2
-enter 1798681239.543 note=The one without sugar
-do 1798681239.617 Change {"id":"1798681238.75","name":"Oat milk","count":2,"place":"Dairy","note":"The one without sugar"}
-click 1798681239.732 open=1798681239.083
-click 1798681239.741 back
-click 1798681239.865 new
-enter 1798681239.926 what=carrots
-click 1798681239.982 cancel
-click 1798681240.015 open=1798681238.75
-click 1798681240.099 back
-click 1798681240.232 new
-click 1798681240.582 cancel
-click 1798681240.615 open=1798681238.75
+start 1798688764.162
+click 1798688764.241 new
+enter 1798688764.293 what=Carrots
+enter 1798688764.3 shelf=Vegetables
+do 1798688764.557 Add {"id":"1798688764.557","what":"Carrots","shelf":"Vegetables"}
+click 1798688764.589 new
+enter 1798688764.626 what=Oat milk
+enter 1798688764.633 shelf=Dairy
+do 1798688764.891 Add {"id":"1798688764.891","what":"Oat milk","shelf":"Dairy"}
+click 1798688764.922 new
+enter 1798688764.981 what=Rye bread
+enter 1798688764.99 shelf=Bakery
+do 1798688765.223 Add {"id":"1798688765.223","what":"Rye bread","shelf":"Bakery"}
+click 1798688765.256 new
+enter 1798688765.277 what=Soap
+enter 1798688765.284 shelf=Household
+do 1798688765.527 Add {"id":"1798688765.527","what":"Soap","shelf":"Household"}
+do 1798688765.573 Tick {"id":"1798688764.557"}
+click 1798688765.64 open=1798688764.891
+enter 1798688765.66 count=2
+enter 1798688765.669 note=The one without sugar
+do 1798688765.739 Change {"id":"1798688764.891","name":"Oat milk","count":2,"place":"Dairy","note":"The one without sugar"}
+click 1798688765.839 open=1798688765.223
+click 1798688765.848 back
+click 1798688765.972 new
+enter 1798688766.01 what=carrots
+click 1798688766.069 cancel
+click 1798688766.105 open=1798688764.891
+click 1798688766.172 back
+click 1798688766.306 new
+click 1798688766.656 cancel
+click 1798688766.689 open=1798688764.891

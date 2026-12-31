@@ -294,7 +294,7 @@ Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'gr
 - **Prices:** use `Money`, not numbers, since `0.1 + 0.2` isn't `0.3`. See below.
 - **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`.
 - **CSV:** `CSV.read(text, Tea)` gives a record for each row, with the column `Unit price` as `unit_price`, and an error says which line is wrong. `CSV.read(text)` gives maps of strings, `CSV.rows(text)` lists, and `CSV.write(rows)` text. Don't split lines at commas yourself.
-- **Outside:** `args.at(0)` for the first argument, or [options](#a-program-that-runs-once), `readLine` without its new line, `Nil` at the end, `File.new(path)` with `open('r')`, `readAll`, `writeLine` and `close!`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
+- **Outside:** `args.at(0)` for the first argument, or [options](#a-program-that-runs-once), `readLine` without its new line, `Nil` at the end, `File.read(path)` for all of its text, `File.write(path, text)`, `File.append(path, text)`, `File.new(path).exists?`, `Directory.new(path).files('*.csv')`, `all_files` for the folders inside too, `create!`, `Path.join(folder, name)`, `Environment.at('HOME')`, `Web.fetch(address).body`, `VirtualMachine.exit(1)`.
 
 ```madi
 price := 19.99.usd
@@ -378,7 +378,7 @@ shop := use('shop') { Web = pretend }     # For a test
 
 Before you rewrite a module that's in use, `madi record --module shop program.madi` saves every call and answer of it to `shop.gibo`. Afterwards `madi compare shop.gibo` does the same calls with the changed one, prints each difference such as `price('tea')  4  →  4.5`, and ends with exit status 1 if there are any.
 
-`writeLine`, `List`, `JSON`, `CSV` and the like need no asking. `File`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A module sees no variables of the program that uses it, so pass them to its functions.
+`writeLine`, `List`, `JSON`, `CSV` and the like need no asking. `File`, `Path`, `Web`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A module sees no variables of the program that uses it, so pass them to its functions.
 
 ## A program that runs once
 

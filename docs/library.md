@@ -8,7 +8,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -636,7 +636,7 @@ CSV.read("day,what\n", Expense)                                    # Error: The 
 | `CSV.write(rows, columns)` | Only these columns, in this order. With a type, all of its fields, also if there are no rows |
 | `CSV.separated_by(';')` | A `CSV` with something else between the cells, such as `"\t"` |
 
-To read or write a file, use [`File`](#file), as in `CSV.read(file.readAll, Expense)`.
+To read or write a file, use [`File`](#file), as in `CSV.read(File.read(path), Expense)`.
 
 ### Columns and cells
 
@@ -820,20 +820,39 @@ Arguments.parse(['x'], Size)                # Error: width: 'x' is not a whole n
 ## File
 
 ```madi
-file := File.new('/tmp/madi-docs.txt')
-file.open('w')
-file.writeLine('one')
-file.writeLine('two ', 2)
-file.close!
+File.write('/tmp/madi-docs.txt', "one\n", 'two ', 2, "\n")
+File.append('/tmp/madi-docs.txt', "three\n")
+File.read('/tmp/madi-docs.txt').lines       # => ['one', 'two 2', 'three']
+File.read('/tmp/not-there.txt')             # Error: Cannot open /tmp/not-there.txt: No such file or directory
 
-file.open('r')
-file.readUntil(0c\n)                # => "one\n"
-file.readAll                        # => "one\ntwo 2\n"
-file.close!
-file.size                           # => 10
+file := File.new('/tmp/madi-docs.txt')
+file.size                           # => 16
 file.name                           # => 'madi-docs.txt'
+file.copy!('/tmp/madi-copy.txt')
 file.delete!
 file.exists?                        # => False
+File.new('/tmp/madi-copy.txt').delete!
+```
+
+| Method | What it does |
+| --- | --- |
+| `File.read(path)` | All of the text in a file |
+| `File.write(path, values...)` | Writes a whole file, and replaces one that's there. Whoever reads it meanwhile gets all of the old text or all of the new one, never a half |
+| `File.append(path, values...)` | Adds to the end of a file, or makes a new one |
+| `copy!(path)`, `move!(path)`, `delete!` | `copy!` keeps the permissions, and both replace a file that's there |
+| `path`, `name`, `size`, `modified` | The size is in bytes, and `modified` is the [`Time`](#time) when it was last written |
+| `exists?`, `directory?`, `link?`, `readable?`, `writable?`, `executable?` | `link?` is about the link itself, and the others about where it leads |
+
+To go through a file in parts, open it first:
+
+```madi
+File.write('/tmp/madi-docs.txt', "one\ntwo\n")
+file := File.new('/tmp/madi-docs.txt')
+file.open('r')
+file.readUntil(0c\n)                # => "one\n"
+file.readAll                        # => "one\ntwo\n"
+file.close!
+file.delete!
 ```
 
 | Method | What it does |
@@ -845,25 +864,57 @@ file.exists?                        # => False
 | `readBytes(size)` | At most that many bytes, which can end in the middle of a character |
 | `readUntil(what)` | Up to and including a character, or any in a `CharacterSet`. What's left if there is none, and `Nil` at the end |
 | `flush!`, `close!` | |
-| `move!(path)`, `delete!` | |
-| `path`, `name`, `size` | The size is in bytes |
-| `exists?`, `directory?`, `readable?`, `writable?`, `executable?` | |
 
-Open a file before reading or writing. Doing either without that is an error, and so is reading from one that's only open for writing.
+Doing that without opening it is an error, and so is reading from one that's only open for writing.
 
 ## Directory
+
+```madi
+Directory.temporary { folder |
+    Directory.new(folder.path ++ '/2026/12').create!
+    File.write(folder.path ++ '/2026/12/tea.csv', 'chai,5')
+    folder.all_files('*.csv').map { f | f.name }
+}                                   # => ['tea.csv']
+```
 
 | Method | What it does |
 | --- | --- |
 | `Directory.new(path)` | |
-| `path`, `name` | |
-| `items`, `files`, `directories` (or `dirs`) | What's in it, as `File` and `Directory` objects |
+| `Directory.temporary { folder \| }` | Gives a new folder to the block, and deletes it with everything in it at the end, also after an error. Returns what the block does |
+| `path`, `name`, `exists?` | |
+| `items`, `files`, `directories` (or `dirs`) | What's in it, as `File` and `Directory` objects, sorted by name |
+| `files('*.csv')` | The ones with a name like that, where `*` is any text and `?` one letter |
+| `all_files`, `all_files('*.csv')` | Also those in the folders inside. It doesn't follow links to other folders |
 | `filesWithExtension(extension)` (or `filesWithExt`) | |
 | `fileNamed(name)`, `directoryNamed(name)` (or `dirNamed`) | One in this folder, whether it exists or not |
-| `create!` | Makes the folder, unless it's already there |
+| `create!` | Makes the folder and those that it's in, unless they're there |
+| `delete!` | Deletes it if it's empty |
+| `delete_all!` | Deletes it with everything in it. If something in it is a link, only the link |
 | `work!` | Makes it the current folder of the program |
 
 A folder that doesn't exist looks empty. One that can't be opened, such as a file, is an error.
+
+## Path
+
+Takes paths apart and puts them together. It only works with text, so the files don't have to exist.
+
+```madi
+Path.join('notes', '2026', 'tea.md')        # => 'notes/2026/tea.md'
+Path.name('notes/tea.md')                   # => 'tea.md'
+Path.folder('notes/tea.md')                 # => 'notes'
+Path.with_extension('notes/tea.md', 'html') # => 'notes/tea.html'
+Path.inside?('notes/../secret.txt', 'notes')    # => False
+```
+
+| Method | What it does |
+| --- | --- |
+| `join(parts...)`, `join(list)` | Puts one `/` between them. A part that starts with `/` goes inside too |
+| `name(path)`, `folder(path)` | The last part, and what's before it, or `'.'` |
+| `stem(path)`, `extension(path)` | The name without its extension, and the extension with its dot, or `''` |
+| `with_extension(path, extension)` | |
+| `clean(path)` | The same place without `.`, `..` and `//` |
+| `absolute?(path)` | Whether it starts with `/` |
+| `inside?(path, folder)` | Whether it's somewhere in the folder, also with `..` in it. Ask this before you open a file whose name comes from a stranger. It doesn't know about links |
 
 ## Pipe
 

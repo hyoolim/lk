@@ -1,5 +1,6 @@
 #include "lib.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -104,6 +105,12 @@ static void real_file_str(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(result);
 }
 
+// Raises an error such as "Cannot copy /tmp/a: No such file or directory", from errno
+noreturn void madi_file_raise(madi_vm_t *vm, const char *what, madi_str_t *path) {
+    madi_vm_raise_cstr(
+        vm, "Cannot %s %s: %s", madi_str_new_from_cstr(vm, what), path, madi_str_new_from_cstr(vm, strerror(errno)));
+}
+
 // update
 void madi_file_close(madi_obj_t *self) {
     FILE *fd = madi_file_get_stream(self);
@@ -122,6 +129,151 @@ void madi_file_delete(madi_obj_t *self) {
 
     if (remove(MADI_STR_TO_CSTR(path)) != 0)
         madi_vm_raise_errno(MADI_VM);
+}
+
+// Copies what's in one file to the end of another one. Closes both, and leaves the reason in errno if it can't
+static bool copy_stream(int from, int to) {
+    char data[64 * 1024];
+    ssize_t length = 0;
+    int err = 0;
+
+    while (err == 0 && (length = read(from, data, sizeof(data))) != 0) {
+        if (length < 0) {
+            if (errno != EINTR)
+                err = errno;
+
+            continue;
+        }
+
+        for (ssize_t at = 0; at < length && err == 0;) {
+            ssize_t written = write(to, data + at, (size_t)(length - at));
+
+            if (written >= 0)
+                at += written;
+
+            else if (errno != EINTR)
+                err = errno;
+        }
+    }
+
+    close(from);
+
+    // Some disks only say here that they're full
+    if (close(to) != 0 && err == 0)
+        err = errno;
+
+    errno = err;
+    return err == 0;
+}
+
+// With the same permissions, and over a file that's already there
+static void copy_file_str(madi_obj_t *self, madi_scope_t *local) {
+    madi_str_t *path = get_path(self);
+    madi_obj_t *dest = MADI_ARG(0);
+    struct stat info, old;
+    int from = open(MADI_STR_TO_CSTR(path), O_RDONLY | O_CLOEXEC);
+
+    if (from < 0)
+        madi_file_raise(MADI_VM, "copy", path);
+
+    if (fstat(from, &info) != 0 || S_ISDIR(info.st_mode)) {
+        close(from);
+        errno = EISDIR;
+        madi_file_raise(MADI_VM, "copy", path);
+    }
+
+    // Opening it to write would empty it
+    if (stat(MADI_STR_TO_CSTR(dest), &old) == 0 && old.st_dev == info.st_dev && old.st_ino == info.st_ino) {
+        close(from);
+        madi_vm_raise_cstr(MADI_VM, "Cannot copy %s to itself", path);
+    }
+
+    int to = open(MADI_STR_TO_CSTR(dest), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, info.st_mode & 0777);
+
+    if (to < 0) {
+        int err = errno;
+
+        close(from);
+        errno = err;
+        madi_file_raise(MADI_VM, "copy to", MADI_STR(dest));
+    }
+
+    if (!copy_stream(from, to))
+        madi_file_raise(MADI_VM, "copy to", MADI_STR(dest));
+
+    MADI_RETURN(self);
+}
+
+// Writes text to a stream and closes that. Leaves the reason in errno if it can't
+static bool write_and_close(madi_obj_t *text, FILE *stream) {
+    int err = vec_print_to_stream(MADI_SEQ_DATA(text), stream) ? 0 : errno;
+
+    if (fclose(stream) != 0 && err == 0)
+        err = errno;
+
+    errno = err;
+    return err == 0;
+}
+
+// Writes a whole file. The text goes to a new one next to it, which then takes its place. So whoever reads it gets
+// either all of the old text or all of the new one, also if this stops halfway
+static void replace_file_str_str(madi_obj_t *self, madi_scope_t *local) {
+    madi_str_t *path = MADI_STR(MADI_ARG(0));
+    madi_obj_t *text = MADI_ARG(1);
+    char *real = realpath(MADI_STR_TO_CSTR(path), NULL); // A link stays one
+    const char *name = real != NULL ? real : MADI_STR_TO_CSTR(path);
+    struct stat info;
+    bool is_there = stat(name, &info) == 0;
+    char *other = NULL;
+    int fd = -1;
+
+    // Not for something like /dev/stdout, and a file from someone else would become ours
+    if (!is_there || (S_ISREG(info.st_mode) && info.st_uid == geteuid() && access(name, W_OK) == 0)) {
+        size_t size = strlen(name) + sizeof(".XXXXXX");
+
+        if ((other = malloc(size)) == NULL)
+            BUG("Out of memory");
+
+        snprintf(other, size, "%s.XXXXXX", name);
+        fd = mkstemp(other);
+    }
+
+    bool is_done;
+
+    if (fd >= 0) {
+        mode_t mask = umask(0);
+
+        umask(mask);
+
+        FILE *stream = fdopen(fd, "w");
+
+        is_done = fchmod(fd, is_there ? info.st_mode & 07777 : 0666 & ~mask) == 0;
+        is_done = write_and_close(text, stream) && is_done && rename(other, name) == 0;
+
+        if (!is_done) {
+            int err = errno;
+
+            unlink(other);
+            errno = err;
+        }
+
+    } else {
+        // The folder may not take new files, or the name may be too long for more letters
+        FILE *stream = fopen(name, "w");
+
+        is_done = stream != NULL && write_and_close(text, stream);
+    }
+
+    int err = errno;
+
+    free(other);
+    free(real);
+    errno = err;
+
+    if (!is_done)
+        madi_file_raise(MADI_VM, "write", path);
+
+    MADI_RETURN(self);
 }
 
 void madi_file_flush(madi_obj_t *self) {
@@ -148,7 +300,7 @@ void madi_file_open(madi_obj_t *self, madi_str_t *mode) {
     fd = fopen(MADI_STR_TO_CSTR(path), MADI_STR_TO_CSTR(mode));
 
     if (fd == NULL)
-        madi_vm_raise_cstr(MADI_VM, "Cannot open %s: %s", path, madi_str_new_from_cstr(MADI_VM, strerror(errno)));
+        madi_file_raise(MADI_VM, "open", path);
 
     madi_obj_set_slot_by_cstr(self, "fd", NULL, MADI_OBJ(madi_cptr_new(MADI_VM, fd, close_fd)));
 }
@@ -186,6 +338,31 @@ madi_bool_t *madi_file_is_directory(madi_obj_t *self) {
     struct stat info;
 
     return stat(MADI_STR_TO_CSTR(path), &info) == 0 && S_ISDIR(info.st_mode) ? MADI_TRUE : MADI_FALSE;
+}
+
+// Whether it's a link itself, wherever that leads
+static madi_bool_t *is_link_file(madi_obj_t *self) {
+    madi_str_t *path = get_path(self);
+    struct stat info;
+
+    return lstat(MADI_STR_TO_CSTR(path), &info) == 0 && S_ISLNK(info.st_mode) ? MADI_TRUE : MADI_FALSE;
+}
+
+// When it was last written, in seconds since the start of 1970
+static madi_num_t *modified_file(madi_obj_t *self) {
+    madi_str_t *path = get_path(self);
+    struct stat info;
+
+    if (stat(MADI_STR_TO_CSTR(path), &info) != 0)
+        madi_vm_raise_errno(MADI_VM);
+
+#ifdef __APPLE__
+    struct timespec at = info.st_mtimespec;
+#else
+    struct timespec at = info.st_mtim;
+#endif
+
+    return madi_num_new_from_double(MADI_VM, (double)at.tv_sec + (double)at.tv_nsec / 1e9);
 }
 
 madi_bool_t *madi_file_is_executable(madi_obj_t *self) {
@@ -264,10 +441,12 @@ void madi_file_lib_init(madi_vm_t *vm) {
 
     madi_obj_set_cfunc_madi(file, "_absolute", absolute_file_str, str, NULL);
     madi_obj_set_cfunc_madi(file, "_real", real_file_str, str, NULL);
+    madi_obj_set_cfunc_madi(file, "_replace", replace_file_str_str, str, str, NULL);
     madi_obj_set_cfunc_madi(file, "_waits?", waits_file_num, num, NULL);
 
     // update
     madi_obj_set_cfunc_cvoid(file, "close!", madi_file_close, NULL);
+    madi_obj_set_cfunc_madi(file, "copy!", copy_file_str, str, NULL);
     madi_obj_set_cfunc_cvoid(file, "delete!", madi_file_delete, NULL);
     madi_obj_set_cfunc_cvoid(file, "flush!", madi_file_flush, NULL);
     madi_obj_set_cfunc_cvoid(file, "move!", madi_file_move, str, NULL);
@@ -275,6 +454,8 @@ void madi_file_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_cvoid(file, "write", madi_file_write, str, NULL);
 
     // info
+    madi_obj_set_cfunc_creturn(file, "_modified", modified_file, NULL);
+    madi_obj_set_cfunc_creturn(file, "link?", is_link_file, NULL);
     madi_obj_set_cfunc_creturn(file, "directory?", madi_file_is_directory, NULL);
     madi_obj_set_cfunc_creturn(file, "executable?", madi_file_is_executable, NULL);
     madi_obj_set_cfunc_creturn(file, "exists?", madi_file_exists, NULL);
@@ -293,6 +474,7 @@ void madi_file_lib_init(madi_vm_t *vm) {
     madi_global_set("STDERR", vm->t_stderr);
 
     // What they give
-    madi_obj_set_cfunc_result(file, vm->t_bool, "directory?", "executable?", "exists?", "readable?", "writable?", NULL);
+    madi_obj_set_cfunc_result(
+        file, vm->t_bool, "directory?", "executable?", "exists?", "link?", "readable?", "writable?", NULL);
     madi_obj_set_cfunc_result(file, vm->t_int, "size", NULL);
 }

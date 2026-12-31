@@ -1,0 +1,91 @@
+# What scripts do with whole files and folders. Reading and writing parts of a file is in file.madi
+Tester := use('tester').Tester
+Tester.new('Files').do {
+    error := { block | rescue { e | e.message }; block(); 'no error' }
+    none := 'No such file or directory'
+    kept := []
+    gave := Directory.temporary { folder |
+        kept.push!(folder.path)
+        in := { name | folder.path ++ '/' ++ name }
+        names := { list | list.map { f | f.path.offset(folder.path.size + 1) } }
+
+        # Whole files
+        File.write(in('a.txt'), 'one', 2, "\n")
+        .test('write', File.read(in('a.txt')), "one2\n")
+        File.append(in('a.txt'), 'two', "\n")
+        File.append(in('b.txt'), 'new')
+        .test('append', [File.read(in('a.txt')), File.read(in('b.txt'))], ["one2\ntwo\n", 'new'])
+        File.write(in('a.txt'), '')
+        .test('write nothing', File.read(in('a.txt')), '')
+        File.write(in('b.bin'), String.from_bytes([0, 255, 10]))
+        .test('any bytes', File.read(in('b.bin')).bytes, [0, 255, 10])
+        .test('nothing else is left', names(folder.items), ['a.txt', 'b.bin', 'b.txt'])
+        .test('read nothing', error { File.read(in('x')) }, "Cannot open {in('x')}: {none}")
+        .test('read a folder', error { File.read(folder.path) }, 'Is a directory')
+        .test('write into nothing', error { File.write(in('x/y'), 'a') }, "Cannot write {in('x/y')}: {none}")
+        .test('write over a folder', error { File.write(folder.path, 'a') }, "Cannot write {folder.path}: Is a directory")
+        .test('write without a text', error { File.write(in('a.txt'), *[]) } == 'no error', False)
+        .test('write without a path', error { File.write(1, 2) }, 'File.write needs a path and what to write')
+
+        # Permissions and links stay
+        VirtualMachine.system('chmod', '750', in('a.txt'))
+        VirtualMachine.system('ln', '-s', 'a.txt', in('link'))
+        File.write(in('link'), 'through')
+        .test('write to a link', [File.read(in('a.txt')), File.new(in('link')).link?, File.new(in('a.txt')).link?], ['through', True, False])
+        .test('permissions', File.new(in('a.txt')).executable?, True)
+        .test('modified', (Time.at(now) - File.new(in('a.txt')).modified).abs < 100, True)
+
+        # Copies
+        File.new(in('a.txt')).copy!(in('c.txt'))
+        .test('copy', [File.read(in('c.txt')), File.new(in('c.txt')).executable?], ['through', True])
+        .test('copy over itself', error { File.new(in('link')).copy!(in('a.txt')) }, "Cannot copy {in('link')} to itself")
+        .test('it is still there', File.read(in('a.txt')), 'through')
+        .test('copy nothing', error { File.new(in('x')).copy!(in('y')) }, "Cannot copy {in('x')}: {none}")
+        .test('copy a folder', error { folder.fileNamed('.').copy!(in('y')) }, "Cannot copy {in('.')}: Is a directory")
+        .test('copy into nothing', error { File.new(in('a.txt')).copy!(in('x/y')) }, "Cannot copy to {in('x/y')}: {none}")
+
+        # Folders
+        deep := Directory.new(in('d/e/f'))
+        .test('not there yet', deep.exists?, False)
+        deep.create!.create!
+        .test('create all of them', deep.exists?, True)
+        .test('create in a file', error { Directory.new(in('a.txt/b')).create! }, "Cannot create {in('a.txt/b')}: Not a directory")
+        File.write(in('d/one.csv'), '')
+        File.write(in('d/e/two.csv'), '')
+        File.write(in('d/e/f/three.txt'), '')
+        VirtualMachine.system('ln', '-s', '..', in('d/e/back'))
+        d := Directory.new(in('d'))
+        .test('all files', names(d.all_files), ['d/e/f/three.txt', 'd/e/two.csv', 'd/one.csv'])
+        .test('all files with a name', names(d.all_files('*.csv')), ['d/e/two.csv', 'd/one.csv'])
+        .test('files with a name', names(d.files('*.csv')), ['d/one.csv'])
+        found := { pattern | names(folder.files(pattern)) }
+        .test('one letter', found('?.txt'), ['a.txt', 'b.txt', 'c.txt'])
+        .test('in the middle', [found('b*t'), found('*.*'), found('*i*k')], [['b.txt'], ['a.txt', 'b.bin', 'b.txt', 'c.txt'], ['link']])
+        .test('exactly', [found('a.txt'), found('a.tx'), found(''), found('*a.txt*')], [['a.txt'], [], [], ['a.txt']])
+        .test('no letter counts twice', [found('b.bi*in'), found('link*k'), found('*').size], [[], [], 5])
+        .test('delete one with files', error { d.delete! }, "Cannot delete {d.path}: Directory not empty")
+        .test('delete a link to a folder', error { Directory.new(in('d/e/back')).delete_all! }, "Cannot delete all of {in('d/e/back')}, since it is a link")
+        VirtualMachine.system('ln', '-s', '../..', in('d/e/up'))
+        d.delete_all!
+        .test('delete all', [d.exists?, names(folder.items)], [False, ['a.txt', 'b.bin', 'b.txt', 'c.txt', 'link']])
+        'done'
+    }
+    .test('gives what the block does', gave, 'done')
+    .test('deleted at the end', File.new(kept.at(0)).exists?, False)
+    .test('after an error', error { Directory.temporary { f | kept.push!(f.path); File.write(f.path ++ '/a', 'b'); raise('oops') } }, 'oops')
+    .test('deleted after an error', File.new(kept.at(1)).exists?, False)
+
+    # Paths
+    each := { f, paths | paths.map { p | f(p) } }
+    .test('join', [Path.join('a', 'b/', '/c'), Path.join('/', 'a'), Path.join('a', ''), Path.join(['x', 'y'])], ['a/b/c', '/a', 'a', 'x/y'])
+    .test('folder', each({ p | Path.folder(p) }, ['a/b.c', '/a', 'a', '/', 'a/b/', 'a//b', '']), ['a', '/', '.', '/', 'a', 'a', '.'])
+    .test('name', each({ p | Path.name(p) }, ['a/b.c', '/a', 'a', '/', 'a/b/', '']), ['b.c', 'a', 'a', '', 'b', ''])
+    .test('extension', each({ p | Path.extension(p) }, ['a/b.csv', 'a.b/c', '.profile', 'a.tar.gz', 'a.', '..']), ['.csv', '', '', '.gz', '.', ''])
+    .test('stem', each({ p | Path.stem(p) }, ['a/b.csv', '.profile', 'a.tar.gz']), ['b', '.profile', 'a.tar'])
+    .test('another extension', [Path.with_extension('a/b.csv', 'md'), Path.with_extension('b', '.md'), Path.with_extension('b.c', '')], ['a/b.md', 'b.md', 'b'])
+    .test('clean', each({ p | Path.clean(p) }, ['a/./b//c/../d', '/../a', '../../a', 'a/..', '']), ['a/b/d', '/a', '../../a', '.', '.'])
+    .test('inside', [Path.inside?('a/b', 'a'), Path.inside?('a/../b', 'a'), Path.inside?('ab', 'a'), Path.inside?('a', 'a')], [True, False, False, False])
+    .test('inside here', [Path.inside?('a', '.'), Path.inside?('../a', '.'), Path.inside?('/a', '.'), Path.inside?('/a', '/')], [True, False, False, True])
+    .test('inside a folder above', [Path.inside?('../a', '..'), Path.inside?('../../a', '..')], [True, False])
+    .finish
+}

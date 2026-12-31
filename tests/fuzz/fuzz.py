@@ -66,7 +66,7 @@ ARGUMENTS = [
 ]  # fmt: skip
 
 # These change files, never end, or go somewhere else
-SKIPPED = {"delete!", "move!", "leave", "redo", "retry", "sleep"}
+SKIPPED = {"delete!", "_delete", "move!", "leave", "redo", "retry", "sleep"}
 REGISTRATION = r'madi_obj_set_cfunc_\w+\(\s*(?:vm->t_)?(\w+),\s*"([^"]+)",\s*\w+((?:,\s*[^,;]+?)*),\s*NULL\)'
 
 PIECES = [

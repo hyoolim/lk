@@ -363,6 +363,12 @@ False.extend {
 
 # File
 File.extend {
+    # Closes the file after the block, also after an error. If closing fails too, the first error counts
+    rescue_close := { file, block |
+        result := { | rescue { e | { | rescue { other | Nil }; file.close! }(); raise(e) }; block() }()
+        file.close!
+        result
+    }
 
     # The name is everything after the last /.
     .init! := { | }
@@ -372,17 +378,32 @@ File.extend {
         ._set_slot('name', (full % '/').last)
         SELF
     }
+
+    # All of the text in a file.
+    .read += { path : String -> String |
+        file := File.new(path)
+        file.open('r')
+        rescue_close(file) { file.readAll }
+    }
+
+    # Adds text to the end of a file, or makes a new one.
+    .append := { path : String, values... |
+        file := File.new(path)
+        file.open('a')
+        rescue_close(file) { file.write(*values); Nil }
+    }
 }
 
 # Directory
 Directory.extend {
     .init! := File._retrieve('init!')
+    check_path := { folder | if(!folder._retrieve('path').is?(String)) { raise('Cannot use a directory without a path') } }
 
     # Returns a File or a Directory for everything that's in it.
     .items := { -> List |
         caller := Mirror.of(SCOPE).caller
         if(!._retrieve('path').is?(String)) { caller.raise('Cannot use a directory without a path') }
-        ._names.map { name |
+        ._names.sort.map { name |
             file := .fileNamed(name)
             file.directory? ? { .directoryNamed(name) } ! file
         }
@@ -391,6 +412,78 @@ Directory.extend {
     .directoryNamed := { name -> Directory | Directory.new(.path ++ '/' ++ name) }
     .files := { -> List | .items.keep { i | i.is?(File) } }
     .fileNamed := { name -> File | File.new(.path ++ '/' ++ name) }
+
+    # Whether the name is like *.csv, where * is any text and ? one letter
+    like? := { name, pattern |
+        parts := pattern % '*'
+        fits_at? := { part, at |
+            if(at < 0 || (at + part.size > name.size)) { return(False) }
+            part.each { i, c | if(c != 0c? && (name.at(at + i) != c)) { return(False) } }
+            True
+        }
+        if(parts.size == 1) { return(name.size == pattern.size && fits_at?(pattern, 0)) }
+        first := parts.first
+        last := parts.last
+        if(!fits_at?(first, 0) || (!fits_at?(last, name.size - last.size))) { return(False) }
+        at := first.size
+        parts.slice(1, parts.size - 2).each { part |
+            while(!fits_at?(part, at)) {
+                at += 1
+                if(at + part.size > name.size) { return(False) }
+            }
+            at += part.size
+        }
+        at + last.size <= name.size
+    }
+    .files += { pattern : String -> List | .files.keep { f | like?(f.name, pattern) } }
+
+    # The files in here and in all folders inside. Doesn't follow links to
+    # other folders, which could lead back here.
+    .all_files := { -> List |
+        found := []
+        .items.each { item |
+            if(!item.is?(Directory)) {
+                found.push!(item)
+            } else if(!File.new(item.path).link?) {
+                found ++= item.all_files
+            }
+        }
+        found
+    }
+    .all_files += { pattern : String -> List | .all_files.keep { f | like?(f.name, pattern) } }
+    .exists? := { -> Boolean | check_path(SELF); File.new(.path).directory? }
+
+    # Makes the folder, and those that it's in, unless they're there.
+    .create! := { |
+        if(!.exists?) {
+            over := .path.limit(.path.size - .name.size - 1)
+            if(over != '' && (!File.new(over).exists?)) { Directory.new(over).create! }
+            ._create
+        }
+        SELF
+    }
+
+    # Deletes the folder if it's empty. The other one deletes everything
+    # that's in it too, and only the link if something is one.
+    .delete! := { | ._delete; Nil }
+    .delete_all! := { |
+        check_path(SELF)
+        if(File.new(.path).link?) { raise('Cannot delete all of ' ++ .path ++ ', since it is a link') }
+        ._names.each { name |
+            file := .fileNamed(name)
+            file.directory? && (!file.link?) ? { .directoryNamed(name).delete_all! } ! { file.delete! }
+        }
+        .delete!
+    }
+
+    # Gives a new folder to the block, and deletes it with all that's in it
+    # at the end, also after an error. Returns what the block does.
+    .temporary := { block : Function |
+        folder := Directory.new(Directory._temporary((Environment.at('TMPDIR') ||| '/tmp') ++ '/madi-'))
+        result := { | rescue { e | folder.delete_all!; raise(e) }; block(folder) }()
+        folder.delete_all!
+        result
+    }
     .filesWithExtension := { extension -> List |
         if(!extension.startsWith('.')) { extension = '.' ++ extension }
         .files.keep { i | i.path.endsWith(extension) }
@@ -1585,11 +1678,24 @@ VirtualMachine.extend {
 File.extend {
 
     # Convert each of the arguments into Strings
-    # and calls write on them.
-    .write += { args... | args.each { v | .write(v.toString) }; SELF }
+    # and calls write on them. File.write(path, values...) writes a whole
+    # file, and replaces one that's there.
+    .write += { args... |
+        if(.same_object?(File)) {
+            if(!args.first.is?(String) || (args.size < 2)) { raise('File.write needs a path and what to write') }
+            ._replace(File._absolute(args.first), args.rest.map { v | v.toString } .join)
+            Nil
+        } else {
+            args.each { v | .write(v.toString) }
+            SELF
+        }
+    }
 
     # Calls write on the arguments and nl.
     .writeLine := { args... | .write(*args, Newline) }
+
+    # When it was last written.
+    .modified := { -> Time | Time.at(._modified) }
 }
 
 this_file := Mirror.of(SCOPE).file.clone

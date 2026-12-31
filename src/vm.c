@@ -18,6 +18,7 @@
 #include "mirror.h"
 #include "num.h"
 #include "obj.h"
+#include "pack.h"
 #include "parser.h"
 #include "rand.h"
 #include "record.h"
@@ -373,6 +374,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_record_lib_init(self);
     madi_csv_lib_init(self);
     madi_toml_lib_init(self);
+    madi_pack_lib_init(self);
     madi_encode_lib_init(self);
     madi_server_lib_init(self);
     madi_json_lib_init(self);

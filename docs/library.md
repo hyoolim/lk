@@ -6,7 +6,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Address](#address)
+**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Gzip and Zip](#gzip-and-zip) · [Address](#address)
 
 **Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
@@ -910,6 +910,48 @@ Hex.read('74656')                   # Error: '74656' is not hexadecimal
 ```
 
 `Base64.write_url` uses `-` and `_`, and has no `=` at the end, so it can go into a web address. `Base64.read` takes both kinds.
+
+## Gzip and Zip
+
+Makes data smaller and back again, in memory:
+
+```madi
+packed := Gzip.write('green tea ' ** 100)
+packed.size < 60                    # => True
+Gzip.read(packed).size              # => 1000
+Gzip.read('green tea')              # Error: Cannot read this as gzip: it isn't
+```
+
+A zip has several files in it, and is a [Map](#map) of their names and contents here. This packs a folder and unpacks it somewhere else:
+
+```madi
+Directory.temporary { folder |
+    teas := folder.directoryNamed('teas/green')
+    teas.create!
+    File.write(teas.path ++ '/sencha.txt', 'steamed')
+
+    files := Map.new
+    folder.all_files.each { f | files.set!(f.path.after(folder.path ++ '/'), File.read(f.path)) }
+    File.write(folder.path ++ '/teas.zip', Zip.write(files))
+
+    Zip.read(File.read(folder.path ++ '/teas.zip')).each { name, data |
+        path := Path.join(folder.path, 'copy', name)
+        Directory.new(Path.folder(path)).create!
+        File.write(path, data)
+    }
+    File.read(folder.path ++ '/copy/teas/green/sencha.txt')
+}                                   # => 'steamed'
+```
+
+| Method | What it does |
+| --- | --- |
+| `Gzip.write(data)`, `Zip.write(files)` | The packed bytes |
+| `Gzip.read(data[, most])` | What was packed. If that's more than `most` bytes, it's an error, since a small file can hold a huge one. Usually that's 256 MB |
+| `Zip.read(data[, most])` | A map with the files, where `most` is for all of them together |
+
+- Data that's broken is an error, and so is a name in a zip that leads out of the folder, such as `../secrets.txt`. So names are safe to use as above.
+- The same data always gives the same bytes, so there's no time in them. Zips don't keep who may run a file, or folders that are empty.
+- Zips with a password are an error, and so are those packed in ways other than the usual one.
 
 ## Address
 

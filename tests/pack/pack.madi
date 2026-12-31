@@ -1,0 +1,22 @@
+# Packs and unpacks the files in a folder for pack.py, which looks at what
+# comes out
+needs(File, args)
+folder := args.at(0) ++ '/'
+unpack := { from, block |
+    result := {
+        rescue { e | 'Error: ' ++ e.message }
+        'Fine: ' ++ block(File.read(folder ++ from))
+    }()
+    File.write("{folder}{from}.out", result)
+}
+args.at(1).toInteger.times { i |
+    data := File.read("{folder}{i}")
+    File.write("{folder}{i}.gz", Gzip.write(data))
+    File.write("{folder}{i}.zip", Zip.write(Map.new([["ü{i}.txt", data], ['a/b', "x{i}"]])))
+
+    # Written by Python, and the same with a mistake in it
+    ['', '-broken'].each { kind |
+        unpack("{i}{kind}.python-gz") { from | Gzip.read(from) }
+        unpack("{i}{kind}.python-zip") { from | Zip.read(from).at('é.txt') }
+    }
+}

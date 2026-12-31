@@ -1,0 +1,44 @@
+Tester := use('tester').Tester
+
+# tests/pack compares both with Python on random data
+Tester.new('Gzip and Zip').do {
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+
+    # Gzip
+    text := 'green tea, black tea, 마디 ' ** 200
+    packed := Gzip.write(text)
+    .test('gzip', Gzip.read(packed), text)
+    .test('smaller', packed.bytes.size < 100, True)
+    .test('nothing', Gzip.read(Gzip.write('')), '')
+    .test('the same bytes everywhere', Hex.write(Gzip.write('hello hello hello hello')), '1f8b08000000000000ffcb48cdc9c957c02001e3513d8d17000000')
+    .test('two in one', Gzip.read(Gzip.write('green ') ++ Gzip.write('tea')), 'green tea')
+    .test('all bytes', Gzip.read(Gzip.write(String.from_bytes(0.to(255).toList))).bytes, 0.to(255).toList)
+    .test('not gzip', attempt { Gzip.read('tea') }, "Cannot read this as gzip: it isn't")
+    .test('nothing to read', attempt { Gzip.read('') }, "Cannot read this as gzip: it isn't")
+    .test('cut off', attempt { Gzip.read(String.from_bytes(packed.bytes.limit(30))) }, 'Cannot read this as gzip: it ends too early')
+    .test('something after it', attempt { Gzip.read(packed ++ 'tea') }, "Cannot read this as gzip: there's something else after it")
+    .test('most', Gzip.read(Gzip.write('tea'), 3), 'tea')
+    .test('too big', attempt { Gzip.read(Gzip.write('teas'), 3) }, "Cannot read this as gzip: what's in it is bigger than allowed. A number after it says how many bytes are fine")
+
+    # Zip
+    files := Map.new([['teas/green.txt', text], ['마디.txt', ''], ['a.txt', 'a']])
+    zip := Zip.write(files)
+    .test('zip', Zip.read(zip), files)
+    .test('order', Zip.read(zip).keys, files.keys)
+    .test('same bytes again', Zip.write(files) == zip, True)
+    .test('no files', Zip.read(Zip.write(Map.new)), Map.new)
+    .test('in front and after', Zip.read('#!/bin/sh' ++ zip), files)
+    .test('not zip', attempt { Zip.read('tea') }, "Cannot read this as zip: it isn't, or it ends too early")
+    .test('most of all files', attempt { Zip.read(zip, text.bytes.size) }, "Cannot read 'a.txt' in this zip: what's in it is bigger than allowed. A number after it says how many bytes are fine")
+    ['../a', 'a/../b', '/a', 'C:\\a', '..\\a', ''].each { name |
+        out := "'{name}' in a zip leads out of the folder that it's unpacked to"
+        .test('writing ' ++ name, attempt { Zip.write(Map.new([[name, 'a']])) }, out)
+    }
+    .test('dots in a name', Zip.read(Zip.write(Map.new([['a..b', 'a']]))).keys, ['a..b'])
+
+    # Written by someone else, with a name of the same length
+    .test('reading a bad name', attempt { Zip.read(Zip.write(Map.new([['ab/tea', 'a']])).replace('ab/tea', '../tea')) }, "'../tea' in a zip leads out of the folder that it's unpacked to")
+    .test('twice', attempt { Zip.read(Zip.write(Map.new([['tea1', 'a'], ['tea2', 'b']])).replace('tea2', 'tea1')) }, "There are two files with the name 'tea1' in this zip")
+    .test('other content', attempt { Zip.read(Zip.write(Map.new([['a', 'green']])).replace('green', 'black')) }, "Cannot read 'a' in this zip: it's broken")
+    .test('not text', attempt { Zip.write(Map.new([['a', 1]])) }, 'Zip.write needs a map with the name of each file and the text in it')
+} .finish

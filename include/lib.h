@@ -25,6 +25,7 @@
 #include "mirror.h"
 #include "num.h"
 #include "obj.h"
+#include "pack.h"
 #include "parser.h"
 #include "pipe.h"
 #include "rand.h"

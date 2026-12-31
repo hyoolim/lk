@@ -28,6 +28,8 @@ RECEIVERS = {
     "charset": ["'a-z'.toCharacterSet", "CharacterSet.new"],
     "csv": ["CSV"],
     "toml": ["TOML"],
+    "gzip": ["Gzip"],
+    "zip": ["Zip"],
     "hash": ["Hash"],
     "hex": ["Hex"],
     "base64": ["Base64"],

@@ -1315,6 +1315,7 @@ Core.extend {
     .False := False
     .Float := Float
     .Function := Function
+    .Gzip := Gzip
     .Hash := Hash
     .Hex := Hex
     .Integer := Integer
@@ -1336,6 +1337,7 @@ Core.extend {
     .String := String
     .TOML := TOML
     .True := True
+    .Zip := Zip
 }
 
 # Global
@@ -1953,6 +1955,55 @@ TOML.extend {
 
     # Returns a record or map as text.
     .write := { value -> String | toml.write(value) }
+}
+
+# Gzip and Zip
+# Both are in memory, and come from src/pack.c. A small file can hold a huge
+# text, so reading stops at a size
+pack_most := 268_435_456
+Gzip.extend {
+
+    # Returns what was written. A bigger text than \most is an error.
+    .read := { data : String -> String | ._read(data, pack_most) }
+    .read += { data : String, most : Integer -> String | ._read(data, most) }
+}
+zip_check_name := { name |
+    path := name.replace('\\', '/')
+    if(name == '' || path.startsWith('/') || (path % '/').has?('..') || (name.size > 1 && name.at(1) == 0c:)) {
+        raise("'{name}' in a zip leads out of the folder that it's unpacked to")
+    }
+}
+Zip.extend {
+
+    # Returns a map with the name of each file and what's in it.
+    .read := { data : String -> Map | .read(data, pack_most) }
+    .read += { data : String, most : Integer -> Map |
+        found := ._read(data, most)
+        files := Map.new
+        i := 0
+        while(i < found.size) {
+            name := found.at(i)
+            zip_check_name(name)
+            if(files.has?(name)) { raise("There are two files with the name '{name}' in this zip") }
+            files.set!(name, found.at(i + 1))
+            i += 2
+        }
+        files
+    }
+
+    # Returns a zip with these files, by name.
+    .write := { files : Map -> String |
+        parts := []
+        files.each { name, data |
+            if(!name.is?(String) || !data.is?(String)) {
+                raise("Zip.write needs a map with the name of each file and the text in it")
+            }
+            zip_check_name(name)
+            parts.push!(name)
+            parts.push!(data)
+        }
+        ._write(parts)
+    }
 }
 
 # Madi

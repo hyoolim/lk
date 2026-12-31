@@ -208,6 +208,11 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/model/model.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
     )
 
+    add_test(
+        NAME pack
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/pack/pack.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+    )
+
     # The same programs with compact steps, without them, and changing halfway
     add_test(
         NAME steps

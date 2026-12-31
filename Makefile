@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: all build test model steps replay tries shorten database fuzz gc speed compare standard validators copy-css copy-time-zones format editors install stdlib clean
+.PHONY: pack all build test model steps replay tries shorten database fuzz gc speed compare standard validators copy-css copy-time-zones format editors install stdlib clean
 
 all: build
 
@@ -19,6 +19,10 @@ model:
 # Runs random programs with compact steps, without them, changing halfway, and watched, which also runs in the tests
 steps:
 	python3 tests/steps/steps.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),400)
+
+# Compares gzip and zip with Python on random data, which also runs in the tests
+pack:
+	python3 tests/pack/pack.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),400)
 
 # Compares replays and other pasts of random programs with what should happen, which also runs in the tests
 replay:

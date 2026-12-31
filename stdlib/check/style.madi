@@ -115,7 +115,7 @@ without_bang := { program |
 wrong_needs := { program | program.own_files.map { [path, code, place] | wrong_needs_in(program, path, place) } .flatten(1) }
 wrong_needs_in := { program, path, place |
     if(place.needs.nil?) { return([]) }
-    unknown := place.needs.reject { n | in_basics?(n) || built_in?(n, False) || program.globals.has?(n) }
+    unknown := place.needs.reject { n | in_basics?(n) || built_in?(n, False) || recorded_word?(n) || program.globals.has?(n) }
     found := unknown.map { n |
         Mistake.new(path, place.needs_line, 'There is no ' ++ n ++ ' to ask for' ++ similar(n, names_in(program.world)))
     }

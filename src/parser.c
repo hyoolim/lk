@@ -109,13 +109,19 @@ void madi_parser_type_init(madi_vm_t *vm) {
 }
 
 // ext map - funcs
-static void parse_link_str(madi_obj_t *self, madi_scope_t *local) {
+// The line is where the text starts, for one that's a part of another
+static void parse_link_str_num(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *result = madi_obj_alloc(MADI_VM->t_madi);
     struct madi_rsrc_chain rsrc = {
         .is_str = true, .rsrc = madi_str_new_from_cstr(MADI_VM, "(parsed)"), .prev = MADI_VM->rsrc};
 
     MADI_VM->rsrc = &rsrc;
-    madi_instr_t *first = madi_parser_parse_all(madi_parser_new(MADI_VM), MADI_STR(MADI_ARG(0)));
+    madi_parser_t *parser = madi_parser_new(MADI_VM);
+
+    if (local->argc > 1)
+        parser->first_line = MADI_NUM_TO_INDEX(MADI_ARG(1));
+
+    madi_instr_t *first = madi_parser_parse_all(parser, MADI_STR(MADI_ARG(0)));
     MADI_VM->rsrc = rsrc.prev;
 
     // Until it's put in a scope, it can't use any names
@@ -130,7 +136,8 @@ void madi_parser_lib_init(madi_vm_t *vm) {
     // What it was called before, which goes first since the last name is the one that it says
     madi_global_set("Link", vm->t_madi);
     madi_global_set("Madi", vm->t_madi);
-    madi_obj_set_cfunc_madi(vm->t_madi, "parse", parse_link_str, vm->t_str, NULL);
+    madi_obj_set_cfunc_madi(vm->t_madi, "parse", parse_link_str_num, vm->t_str, NULL);
+    madi_obj_set_cfunc_madi(vm->t_madi, "parse", parse_link_str_num, vm->t_str, vm->t_num, NULL);
     madi_obj_set_by_cstr(vm->t_vm, "Precedence", vm->t_prec);
     madi_obj_set_by_cstr(vm->t_vm, "Parser", vm->t_parser);
 }
@@ -1493,7 +1500,7 @@ static void start(madi_parser_t *self, const madi_str_t *text) {
     self->text_at = 0;
     self->token_at = 0;
     self->next_at = 0;
-    self->line = 1;
+    self->line = self->first_line > 0 ? self->first_line : 1;
     self->column = 1;
     vec_clear(self->token_types);
     vec_clear(self->token_values);

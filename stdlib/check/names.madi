@@ -493,6 +493,7 @@ find := { place, name |
         }
     }
     if(program.globals.has?(name)) { return(Found.new('unknown', Nil, False)) }
+    if(name == 'use' && program.recorded?) { return(Found.new('live', Nil, sure?)) }
     if(built_in?(name, sealed?)) { return(Found.new('live', Nil, sure?)) }
     if(program.has_natives?) { return(Found.new('unknown', Nil, False)) }
     Found.new(sure? ? 'none' ! 'unknown', Nil, sure?)

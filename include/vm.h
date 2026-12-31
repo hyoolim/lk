@@ -159,6 +159,7 @@ void madi_vm_leave_exec(madi_vm_t *vm);
 void madi_vm_mark_exec(madi_vm_t *vm, void (*mark)(madi_obj_t *));
 madi_scope_t *madi_vm_eval_file(madi_vm_t *self, const char *file);
 madi_scope_t *madi_vm_eval_part(madi_vm_t *self, const char *file, madi_scope_t *words, madi_scope_t *module);
+madi_scope_t *madi_vm_eval_code(madi_vm_t *self, madi_lfunc_t *code, madi_scope_t *words, madi_scope_t *module);
 void madi_vm_eval_basics(madi_vm_t *self, const char *file);
 madi_scope_t *madi_vm_eval_str(madi_vm_t *self, const char *code);
 // Raises when what's inside of something else goes so deep that the C stack would run out

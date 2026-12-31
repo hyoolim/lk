@@ -138,7 +138,7 @@ page.madi:1: HTML on a line of its own only loads it. Start the file with needs(
 
 ### Folders
 
-`madi check shop/` checks all files in the folder together, since they share their names, and then the tests in there. Without a `main.madi` it's a module, so each file has to ask for what it uses. Checking a program also checks the modules that it uses.
+`madi check shop/` checks all files in the folder together, since they share their names, and then the tests in there. Without a `main.madi` it's a module, so each file has to ask for what it uses. Checking a program also checks the modules that it uses. With a single file of a module, it says so if what's missing is in another file.
 
 ### Forgotten cases
 

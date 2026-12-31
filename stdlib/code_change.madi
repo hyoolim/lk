@@ -41,20 +41,29 @@ CodeChange.extend {
 
     # Compares a session with how its code starts, before anything changes
     .plan := { session, base, next |
-        moved := []
         kept := []
-        m := Mirror.of(session.program)
-        base_names := base.own_names
-        next_names := next.own_names
-        session.own_names.each { n |
-            new? := base_names.has?(n).not?
-            start := new? ? '' ! { CodeChange.state_of(base, n) }
-            if(new? || (CodeChange.state_of(session, n) != start)) {
-                moved.push!(n)
-                if(next_names.has?(n) && !m.get(n).is?(Function)) {
-                    if(!(new? || (CodeChange.state_of(next, n) == start))) { kept.push!(n) }
+
+        # The names in one scope that a step changed. A module that's new in one
+        # of them has nothing to compare
+        find_moved := { scope, base_scope, next_scope, title |
+            m := Mirror.of(scope)
+            base_names := Mirror.of(base_scope).names
+            next_names := next_scope.nil? ? [] ! { Mirror.of(next_scope).names }
+            m.names.sort.keep { n |
+                new? := base_names.has?(n).not?
+                start := new? ? '' ! { CodeChange.state_of(base, base_scope, n) }
+                moved? := new? || CodeChange.state_of(session, scope, n) != start
+                if(moved? && next_names.has?(n) && !m.get(n).is?(Function)) {
+                    if(!(new? || (CodeChange.state_of(next, next_scope, n) == start))) { kept.push!(title ++ n) }
                 }
+                moved?
             }
+        }
+        moved := find_moved(session.program, base.program, next.program, '')
+        moved_in := Map.new
+        session.modules.each { key, module |
+            its_base := base.modules.modules.at(key)
+            if(!its_base.nil?) { moved_in.set!(key, find_moved(module, its_base, next.modules.modules.at(key), key.replace('/', '.') ++ '.')) }
         }
 
         # Functions for clicks and timers can have variables of their own
@@ -80,34 +89,47 @@ CodeChange.extend {
         }
         SCOPE
     }
-    .state_of := { session, name | .state([Mirror.of(session.program).get(name)], .homes(session)) }
+    .state_of := { session, scope, name | .state([Mirror.of(scope).get(name)], .homes(session)) }
 
     # Scopes that state doesn't look into: the variables of the program,
     # which are compared by themselves, and those of its language
-    .homes := { session | [session.program, session.language_home] }
+    .homes := { session | [session.program, session.language_home] ++ session.modules.modules.values }
 
     # Puts back what the steps did. The parts are those of the session
-    # before, and variables has the ones that the program had
-    .carry_over := { plan, variables, parts, session |
+    # before, and variables has the ones that the program had. module_variables
+    # has the same for each module
+    .carry_over := {
+        plan
+        variables
+        module_variables
+        parts
+        session
+        ---
         old_handlers := parts.at(2)
         old_timers := parts.at(3)
         old_starts := parts.at(4)
         old := Mirror.of(variables)
         now := Mirror.of(session.program)
-        names := now.names
 
         # Records from before get the type that has the same name now
         types := []
-        names.each { n |
-            type := [old.get(n)]
-            new := [now.get(n)]
-            if(CodeChange.type?(type.at(0)) && (CodeChange.type?(new.at(0)))) { types.push!([type.at(0), new.at(0)]) }
+        pairs := [[old, now, plan.moved]]
+        module_variables.each { key, v |
+            its_scope := session.modules.modules.at(key)
+            if(!its_scope.nil?) { pairs.push!([Mirror.of(v), Mirror.of(its_scope), plan.moved_in.at(key, [])]) }
+        }
+        pairs.each { [before, after, moved] |
+            after.names.each { n |
+                type := [before.get(n)]
+                new := [after.get(n)]
+                if(CodeChange.type?(type.at(0)) && (CodeChange.type?(new.at(0)))) { types.push!([type.at(0), new.at(0)]) }
+            }
         }
         changes := []
         seen := Map.new
         homes := CodeChange.homes(session)
         look := { v | CodeChange.find_records(v, homes, types, seen, changes) }
-        old.names.each { n | look(old.get(n)) }
+        pairs.each { [before, after, moved] | before.names.each { n | look(before.get(n)) } }
         old_doers := parts.at(7)
         [old_handlers, old_doers].each { h | h.keys.each { n | look([h.at(n).at(0)]) } }
         old_timers.each { t | look(t.action) }
@@ -117,7 +139,10 @@ CodeChange.extend {
         views := changes.reject { c | c.at(0)._whole.nil? }
         changes.each { c | if(c.at(0)._whole.nil?) { c.at(0)._become(c.at(1)) } }
         views.each { c | c.at(0)._become(c.at(0)._whole.as(c.at(1).parent)) }
-        plan.moved.each { n | if(names.has?(n)) { now.put(n, *[old.get(n)]) } }
+        pairs.each { [before, after, moved] |
+            there := after.names
+            moved.each { n | if(there.has?(n)) { after.put(n, *[before.get(n)]) } }
+        }
 
         session.starts.remember(session.handlers, session.timers, session.doers)
         keep := { old_ones, at_start, with_state, new_ones |

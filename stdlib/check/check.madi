@@ -130,6 +130,13 @@ code_to_look_at := { file, code |
     before.size == 0 ? [] ! [before.last]
 }
 
+# What only a program with on has, such as on itself
+recorded_words := [Nil]
+recorded_word? := { name |
+    if(recorded_words.at(0).nil?) { recorded_words.set!(0, set_of(Mirror.of(Replay.words).names)) }
+    recorded_words.at(0).has?(name)
+}
+
 # What a file defines for the others in its folder
 names_at_top := { code : String |
     Madi._read(code).at(0).keep { c | c.kind == 'bare' && c.name == ':=' && !c.args.nil? } .map { c |
@@ -186,15 +193,30 @@ look_through := {
     defs := Map.new
     files.each { [at, text] | main = read_text(at, text, module? ? Nil ! around, defs) }
     click? := { s | s.kind == 'bare' && ['on', 'every', 'always', 'never', 'eventually'].has?(s.name) && (s.args.nil?.not?) }
-    needs_words? := program.roots.find { r | r.at(2).same_object?(main) } .at(1).any? { s | click?(s) } && (main.defs.has?('on').not?) && main.open?.not?
+    in_modules? := program.roots.any? { [at, code, place] | (place.needs ||| []).any? { n | ['on', 'every', 'always', 'never', 'eventually'].has?(n) } }
+    needs_words? := main.defs.has?('on').not? && main.open?.not? && !module? &&
+        (in_modules? || program.roots.find { r | r.at(2).same_object?(main) } .at(1).any? { s | click?(s) })
     if(needs_words? || (words.nil?.not?)) {
         main.sealed? = True
         given := Mirror.of(Replay.words)
         given.names.each { n |
-            if(!around.defs.has?(n)) {
+            if(n != 'use' && !around.defs.has?(n)) {
                 d := Def.new(n, around, 0)
                 d.live = [given.get(n)]
                 around.defs.set!(n, d)
+            }
+        }
+
+        # Its modules can't reach more than it does
+        if(words.nil?) {
+            program.recorded? = True
+            program.roots.each { [at, code, place] |
+                program.file = at
+                (place.needs ||| []).each { n |
+                    if(!recorded_word?(n) && !in_basics?(n) && built_in?(n, False)) {
+                        report(place.needs_line, last_part(at) ++ ' asks for ' ++ n ++ ", which a program with on doesn't have")
+                    }
+                }
             }
         }
     }
@@ -267,6 +289,33 @@ look_through := {
     program.mistakes.sort! { x, y | x.file == y.file ? { x.line <=> y.line } ! { x.file <=> y.file } }
 }
 
+# The files of a recorded program only are in the recording
+find_mistakes_in_recording := { path, recorded |
+    Directory.temporary { folder |
+        write := { name, text |
+            at := folder.path ++ '/' ++ name
+            Directory.new(folder_of(at)).create!
+            File.write(at, text)
+            at
+        }
+        recorded.files.each { f | write(f.path, f.whole_text) }
+        find_mistakes(write('main.madi', recorded.main), recorded.main).map { m |
+            Mistake.new(m.file.endsWith('/main.madi') ? path ! { m.file.offset(folder.path.size + 1) }, m.line, m.text)
+        }
+    }
+}
+
+# Files of a module share their names, so one of them alone looks wrong
+together_hint := { path |
+    if(program.unknown.size == 0) { return(Nil) }
+    folder := folder_of(path)
+    others := files_of(folder).keep { f | last_part(f) != last_part(path) }
+    file := others.find { f | names_at_top(read_file(f)).any? { n | program.unknown.has?(n) } }
+    if(file.nil?) { return(Nil) }
+    name := names_at_top(read_file(file)).find { n | program.unknown.has?(n) }
+    "{last_part(file)} has {name}, so check both together with madi check {folder}"
+}
+
 Options := type { programs : list_of(String), with : list_of(String) = [], words : String?, editor? : Boolean = False }
 command := { args |
     options := Arguments.read(args, Options, 'Finds mistakes without running the program') {
@@ -288,17 +337,22 @@ command := { args |
     count := 0
     files := 0
     tips := []
+    hints := []
     ruled? := False
     paths.each { path |
         folder? := File.new(path).directory?
         text := folder? ? '' ! { read_file(path) }
 
         # A recording has the code that it was made with
-        if(path.endsWith('.gibo')) { text = Replay.parse(text).code }
+        recorded := path.endsWith('.gibo') ? { Replay.split_code(Replay.parse(text).code) } ! Nil
+        if(!recorded.nil?) { text = recorded.main }
         files += folder? ? { files_of(path).size } ! 1
-        mistakes := if(folder?) { find_mistakes_in_folder(path) } else if(editor?) { find_mistakes_in_file(path, text) } else {
+        mistakes := if(folder?) { find_mistakes_in_folder(path) } else if(editor?) { find_mistakes_in_file(path, text) } else if(!recorded.nil? && recorded.files.size > 0) {
+            find_mistakes_in_recording(path, recorded)
+        } else {
             find_mistakes(path, text, words, others)
         }
+        if(!folder? && !editor? && recorded.nil?) { hint := together_hint(path); if(!hint.nil?) { hints.push!(hint) } }
         if(has_rules?()) { ruled? = True }
         if(mistakes.size == 0 && !path.endsWith('.gibo') && !folder? && !editor?) {
             tip := advice(path)
@@ -313,6 +367,7 @@ command := { args |
         writeLine('No mistakes found in ' ++ plural(files, 'file'))
         if(!ruled?) { tips.each { t | writeLine(t) } }
     } else {
+        hints.each { t | writeLine(t) }
         STDERR.writeLine(plural(count, 'mistake'))
         VirtualMachine.exit(1)
     }

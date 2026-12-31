@@ -104,6 +104,13 @@ SessionState.extend {
             }
             found.at(0).at(2)
         }
+
+        # A file of a module, which has the number of its first line in its kind
+        add_file := { file |
+            kind := 'file' ++ file.line.toString
+            if(!codes.any? { c | c.at(0) == kind && c.at(1) == file.text }) { codes.push!([kind, file.text, file.code!]) }
+            Nil
+        }
         functions := { | codes.map { c | c.at(2)._retrieve('code') } }
 
         # What a language has before there's a program, and what the program
@@ -249,14 +256,21 @@ SessionState.extend {
         }
 
         # Functions say which code they're from by its number
-        mine := keeper.codes.at(0)
+        started := keeper.codes.clone
+        mine := started.at(0)
         nothing := ['', '', Madi.parse('')]
         keeper.codes.clear!
         0.to(state.sources.map { source | source.at(0) } .max).each { i | keeper.codes.push!(nothing) }
         state.sources.each { source |
             kind := source.at(1)
             text := source.at(2).join(Newline)
-            keeper.codes.set!(source.at(0), kind == 'now' ? mine ! { [kind, text, Madi.parse((kind == 'code' ? '_begin(SCOPE); ' ! '') ++ text)] })
+            keeper.codes.set!(source.at(0), if(kind == 'now') {
+                mine
+            } else if(kind.startsWith('file')) {
+                started.find { c | c.at(0) == kind && c.at(1) == text } ||| { [kind, text, Madi.parse(text, kind.offset(4).toInteger)] }
+            } else {
+                [kind, text, Madi.parse(kind == 'code' ? { '_begin(SCOPE); ' ++ Replay.split_code(text).main } ! text)]
+            })
         }
         load := VirtualMachine._retrieve('load state')
         roots := load(keeper.start, state.rest, keeper.known, keeper.functions, keeper.libraries)

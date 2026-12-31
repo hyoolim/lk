@@ -80,6 +80,7 @@ Program := Object.with {
         # What each file asks for in its first line, and what it uses that
         # isn't in Core
         .asked := Map.new
+        .recorded? := False
         .used := Map.new
 
         # What use gives for each module, by path. Nobody else's names are in

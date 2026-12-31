@@ -87,6 +87,7 @@ void madi_scope_ask(madi_scope_t *self);
 void madi_scope_enter(madi_scope_t *self, madi_scope_t *home, madi_func_t *func);
 void madi_scope_stay_in(madi_scope_t *self, madi_scope_t *home);
 void madi_scope_check_private(madi_obj_t *self, madi_str_t *name);
+bool madi_scope_is_module(madi_obj_t *v);
 bool madi_scope_is_retry(madi_obj_t *func);
 bool madi_scope_is_return(madi_obj_t *func);
 bool madi_scope_is_self(madi_obj_t *func);

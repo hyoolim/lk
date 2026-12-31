@@ -576,11 +576,7 @@ static void add_part(madi_scope_t *fr, madi_scope_t *words, madi_scope_t *module
     fr->limit = is_program || fr->origin == MADI_ORIGIN_LIBRARY ? 0 : 1;
 }
 
-static madi_scope_t *eval(madi_vm_t *self, madi_str_t *code, madi_scope_t *words, madi_scope_t *module) {
-    madi_parser_t *p = madi_parser_new(self);
-    madi_instr_t *func = madi_parser_parse(p, code);
-
-    p->is_start = true;
+static madi_scope_t *eval_instr(madi_vm_t *self, madi_instr_t *func, madi_scope_t *words, madi_scope_t *module) {
     madi_scope_t *fr = madi_scope_new(self);
 
     // Functions in the code keep its scope, so what's around it can't be the call that loads it, which is
@@ -608,6 +604,14 @@ static madi_scope_t *eval(madi_vm_t *self, madi_str_t *code, madi_scope_t *words
 
     madi_vm_do_eval_func(self);
     return fr;
+}
+
+static madi_scope_t *eval(madi_vm_t *self, madi_str_t *code, madi_scope_t *words, madi_scope_t *module) {
+    madi_parser_t *p = madi_parser_new(self);
+    madi_instr_t *func = madi_parser_parse(p, code);
+
+    p->is_start = true;
+    return eval_instr(self, func, words, module);
 }
 
 static madi_scope_t *eval_file(madi_vm_t *self, const char *file, madi_scope_t *words, madi_scope_t *module) {
@@ -652,6 +656,11 @@ madi_scope_t *madi_vm_eval_file(madi_vm_t *self, const char *file) {
 // Runs one of the files of a module. The words are all that it can use from outside
 madi_scope_t *madi_vm_eval_part(madi_vm_t *self, const char *file, madi_scope_t *words, madi_scope_t *module) {
     return eval_file(self, file, words, module);
+}
+
+// The same with code that's parsed already
+madi_scope_t *madi_vm_eval_code(madi_vm_t *self, madi_lfunc_t *code, madi_scope_t *words, madi_scope_t *module) {
+    return eval_instr(self, code->first, words, module);
 }
 
 // For init.madi

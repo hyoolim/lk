@@ -467,14 +467,26 @@ static void new_module_scope_str_bool_bool(madi_obj_t *self, madi_scope_t *local
     MADI_RETURN(module);
 }
 
+static void check_part(madi_vm_t *vm, madi_scope_t *words, madi_scope_t *module) {
+    if (module->module == NULL || (!words->is_file && MADI_OBJ(words) != MADI_OBJ(vm->global)))
+        madi_vm_raise_cstr(vm, "Only what _for_file made can be around a file of a module");
+}
+
 // Runs a file as a part of the module. The files of a program can use everything, so what's around those is Global
 static void load_scope_str_scope_scope(madi_obj_t *self, madi_scope_t *local) {
     madi_scope_t *words = MADI_SCOPE(MADI_ARG(1)), *module = MADI_SCOPE(MADI_ARG(2));
 
-    if (module->module == NULL || (!words->is_file && MADI_OBJ(words) != MADI_OBJ(MADI_VM->global)))
-        madi_vm_raise_cstr(MADI_VM, "Only what _for_file made can be around a file of a module");
-
+    check_part(MADI_VM, words, module);
     madi_vm_eval_part(MADI_VM, vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(0))), words, module);
+    MADI_RETURN(module);
+}
+
+// The same for the function of code that Madi.parse gave
+static void load_scope_f_scope_scope(madi_obj_t *self, madi_scope_t *local) {
+    madi_scope_t *words = MADI_SCOPE(MADI_ARG(1)), *module = MADI_SCOPE(MADI_ARG(2));
+
+    check_part(MADI_VM, words, module);
+    madi_vm_eval_code(MADI_VM, madi_func_check_madi_code(MADI_ARG(0)), words, module);
     MADI_RETURN(module);
 }
 
@@ -486,6 +498,15 @@ static void unlimit_scope(madi_obj_t *self, madi_scope_t *local) {
         local->caller->limit = local->caller->promise = 0;
 
     MADI_RETURN(MADI_NIL);
+}
+
+// Whether it's what use gives
+bool madi_scope_is_module(madi_obj_t *v) {
+    return MADI_OBJ_IS_SCOPE(v) && MADI_SCOPE(v)->module != NULL;
+}
+
+static void is_module_vm_scope(madi_obj_t *self, madi_scope_t *local) {
+    MADI_RETURN(madi_scope_is_module(MADI_ARG(0)) ? MADI_TRUE : MADI_FALSE);
 }
 
 // Names that start with _ are only for the module itself, and nothing in it has the scope that others get
@@ -510,6 +531,7 @@ void madi_scope_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(scope, "sealed", sealed_scope_scope_scope, scope, scope, NULL);
     madi_obj_set_cfunc_madi(global, "_for_file", for_file_scope_obj_scope, obj, scope, NULL);
     madi_obj_set_cfunc_madi(global, "_load", load_scope_str_scope_scope, str, scope, scope, NULL);
+    madi_obj_set_cfunc_madi(global, "_load", load_scope_f_scope_scope, f, scope, scope, NULL);
     madi_obj_set_cfunc_madi(global, "_new_module", new_module_scope_str_bool_bool, str, vm->t_bool, vm->t_bool, NULL);
     madi_obj_set_cfunc_madi(global, "_unlimit", unlimit_scope, NULL);
     madi_obj_set_cfunc_madi(scope, "SCOPE", SCOPE_scope, NULL);
@@ -524,6 +546,8 @@ void madi_scope_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(core, "rescue", rescue_scope_f, f, NULL);
     madi_obj_set_cfunc_madi(core, "retry", retry_scope, NULL);
     madi_obj_set_cfunc_madi(core, "return", return_scope, (madi_obj_t *)-1);
+
+    madi_obj_set_cfunc_madi(vm->t_vm, "module?", is_module_vm_scope, scope, NULL);
 
     // These reach outside of the program
     madi_obj_set_cfunc_madi(global, "_include", include_scope_str, str, NULL);

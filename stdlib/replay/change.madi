@@ -21,13 +21,20 @@ start_fresh := { session, text, with_changes |
 # with another start that keep the value they have by now
 change_code := { session, text, with_changes |
     plan := CodeChange.plan(session, start_fresh(session, session.code, session.changes), start_fresh(session, text, with_changes))
-    parts := [session.code, session.changes, session.handlers, session.timers, session.starts, session.program, session.finish.at(0), session.doers, session.rules, session.promises, session.standing, session.broken]
+    parts := [session.code, session.changes, session.handlers, session.timers, session.starts, session.program, session.finish.at(0), session.doers, session.rules, session.promises, session.standing, session.broken, session.modules]
     kept_state := session.keeper.nil? ? Nil ! { session.keeper.now }
     now_time := session.time
     variables := CodeChange.no_variables
     Mirror.of(session.program).swap(variables)
+    module_variables := Map.new
+    session.modules.each { key, module |
+        its := CodeChange.no_variables
+        Mirror.of(module).swap(its)
+        module_variables.set!(key, its)
+    }
     error := Replay.attempt { |
         session.former = session.program
+        session.former_modules = parts.at(12)
         session.program = Nil
         session.asked_before = session.starts.asks.map { a | a }
         session.starts = CodeChange.starts([])
@@ -49,7 +56,7 @@ change_code := { session, text, with_changes |
         session.start { session.run_program() }
         if(!session.keeper.nil?) { session.keeper.changed? = True; session.keeper.ran }
         session.time = now_time
-        CodeChange.carry_over(plan, variables, parts, session)
+        CodeChange.carry_over(plan, variables, module_variables, parts, session)
 
         # What broke or happened before stays that way, and a rule
         # that a step made is still there
@@ -66,11 +73,14 @@ change_code := { session, text, with_changes |
     }
     session.rules_due? = True
     session.former = Nil
+    session.former_modules = Nil
     session.asked_before = Nil
     session.finishing? = False
     session.time = now_time
     if(!error.nil?) {
         Mirror.of(parts.at(5)).swap(variables)
+        module_variables.each { key, v | Mirror.of(parts.at(12).modules.at(key)).swap(v) }
+        session.modules = parts.at(12)
         session.code = parts.at(0)
         session.changes = parts.at(1)
         session.handlers = parts.at(2)

@@ -152,9 +152,39 @@ The program runs in a [sealed world](scopes.md#sealed-worlds) with `Core` and th
 | `within(time, ~call)` | [Gives up](language.md#the-first-one-or-not-too-long) on a call that takes longer, by the times of the steps |
 | `now` | When the current step happened, in seconds. It doesn't change during a step |
 | `random(limit)` | A whole number from 0 up to, but not including, the limit |
+| `use('shop')` | Gives a [module](#more-than-one-file) |
 | `write(...)`, `writeLine(...)` | Print |
 
 There's nothing else, so the program can't read a file or ask for the real time.
+
+## More than one file
+
+A recorded program can have [modules](language.md#files-and-libraries) like any other, and the recording has all of their files. A module asks for the words above that it uses, except for `write`, `writeLine` and `use`:
+
+```madi app/cart/lines.madi
+needs(on)
+lines := []
+Add := action { tea : String, count : Integer.from(1) }
+on(Add) { a | lines.push!(a.tea); writeLine(cost(a), ' for ', a.tea) }
+```
+
+```madi app/cart/prices.madi
+cost := { a | a.count * 4 }
+```
+
+```madi app/main.madi
+cart := use('cart')
+always('a small cart') { cart.lines.size < 3 }
+on('look') { writeLine(cart.lines) }
+```
+
+`madi run app` runs it, and `record`, `try` and `check` take the folder too. In `madi show app.gibo cart.lines`, a name of a module has the module in front.
+
+- **The variables of modules are recorded like others.** A refused step puts them back, and a rule can look at them.
+- **The path has to be written out,** as in `use('cart')`. Madi looks for those before the program starts, to put the files in the recording.
+- **It can't give a module other words,** as in `use('cart') { now = 5 }`.
+- **Only `main.madi` is at the top of the folder,** since other files there would share its names. Everything else goes in modules.
+- **Two modules that need each other** aren't possible, as [everywhere](language.md#files-and-libraries). One can hand the other a function instead.
 
 ## Actions
 
@@ -430,7 +460,7 @@ end 1798505322.508681
 | `last minutes` | It was made with [`--last`](#only-the-last-minutes). These start with `gibo 12`, and others still with `gibo 11` |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
-| `code` | The program follows, indented by four spaces |
+| `code` | The program follows, indented by four spaces. Each file of a module comes after a line such as `#: file cart/prices.madi` |
 | `state` | In place of `code`, if the start is gone: what the program was like when the recording starts, with its code, indented by four spaces |
 | `start time` | The start of the program, or of what's left |
 | `click time name` | A click |
@@ -473,6 +503,8 @@ A program can go on with other code. The new code starts as if it had always bee
 | A function with variables of its own that changed, like a counter | The old one stays, with its old code |
 | A name that's not in the new code | It's gone |
 | A request that the start made before | It isn't sent again. If the reply is still to come, the new block gets it |
+
+The files of its modules can change too, and the same goes for their variables.
 
 So if `price := 5` becomes `price := 9` and `total := 0` becomes `total := 100` after a sale, the price is 9 and the total stays.
 

@@ -477,6 +477,12 @@ Replay.extend {
         language_home := Mirror.of(added).parent.scope
         if(!keeper.nil?) { keeper.begin }
 
+        # Its other files, and what use gives in the main one
+        modules := Nil
+        former_modules := Nil
+        add_code := { file | if(!keeper.nil?) { keeper.add_file(file) }; Nil }
+        all.import(use_word(session))
+
         # Tells where the program keeps its variables before it runs. On
         # the same line, so the lines in errors stay right
         all.import(start_word(session))
@@ -490,7 +496,9 @@ Replay.extend {
             world
         }
         run_program := { |
-            line := '_begin(SCOPE); ' ++ code
+            split := Replay.split_code(code)
+            modules = modules_for(session, split)
+            line := '_begin(SCOPE); ' ++ split.main
             (keeper.nil? ? { Replay.parse_again(line) } ! { parse('code', code, line) }).in(make_world())
         }
         if(!keeper.nil?) { keeper.starting }

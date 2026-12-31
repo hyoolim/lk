@@ -475,7 +475,8 @@ Refunded
 
 - `always(name) { ... }` has to be `True` after every click, `never(name) { ... }` has to be `False`, and `eventually(name) { ... }` has to be `True` at some point. The name comes after `Broken rule:`, so say what's wrong or what should be.
 - `madi replay --rules stop` ends with exit status 1 if a rule breaks, so a recording is a test. Without it, broken rules are only marked.
-- These programs only have `on`, `every(3.s) { ... }`, `now`, `random(limit)`, `sleep`, `write`, `writeLine`, the rules, and the basics. They can't use files, `args` or `Web`. With `madi record --web example.com`, they have `fetch(address)`.
+- They can have [modules](#more-than-one-file) like others. Put only `main.madi` at the top of the folder, start a file that uses `on` or `now` with `needs(on, now)`, and run `madi run app`.
+- These programs only have `use`, `on`, `every(3.s) { ... }`, `now`, `random(limit)`, `sleep`, `write`, `writeLine`, the rules, and the basics. They can't use files, `args` or `Web`. With `madi record --web example.com`, they have `fetch(address)`.
 - Code that waits, as with `fetch` or `sleep`, lets other steps run meanwhile. So look at the variables again after it, and don't go on with what you read before. Replies come in any order, or never.
 - `madi guide record-and-replay` has more, such as asking a recording what would have happened.
 

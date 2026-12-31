@@ -1,5 +1,5 @@
 # madi replay, which runs a recording again
-needs(Arguments, File, VirtualMachine)
+needs(Arguments, VirtualMachine)
 Replay.extend {
     # It can't refuse what already happened
     ReplayOptions := type { recording : String, program : String?, rules : one_of('mark', 'stop') = 'mark' }
@@ -16,9 +16,8 @@ Replay.extend {
         program := recording.program
         code := recording.code
         if(!options.program.nil?) {
-            program = File.new(options.program).name
-            code = .read_file(options.program)
-            if(!code.endsWith(Newline)) { code = code ++ Newline }
+            program = .program_name(options.program)
+            code = .read_program(options.program)
         }
 
         terminal := .terminal

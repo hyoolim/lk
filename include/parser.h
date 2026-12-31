@@ -19,6 +19,7 @@ struct madi_parser {
     int token_at; // Where the token that was taken last starts
     int next_at;  // Same for the one that was read ahead, of which there's only one
     int line;
+    int first_line; // Of the text, or 0 for the usual 1
     int column;
     int ops_length;
     bool is_terminated;

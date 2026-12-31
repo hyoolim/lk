@@ -793,6 +793,85 @@ printf 'open := { | File.new(chairs) }\n' >rooms/door.madi
 check 'check what a file of a folder needs' 1 check --editor rooms/door.madi
 has 'Start it with needs(File)' out
 
+# A recorded program with modules. The recording has all of their files
+mkdir -p app/shop app/tax
+cat >app/main.madi <<'EOF'
+shop := use("shop")
+on("buy") { shop.buy!; writeLine(shop.count) }
+always("some left") { shop.count > 0 }
+EOF
+cat >app/shop/stock.madi <<'EOF'
+needs(on)
+stock := Map.new([['tea', 3]])
+count := { | stock.at('tea') }
+buy! := { | stock.set!('tea', count - 1); log! }
+Add := action { n : Integer }
+on(Add) { a | stock.set!('tea', count + a.n); writeLine('added ', rate(a.n)) }
+rate := use('../tax')@rate
+EOF
+cat >app/shop/log.madi <<'EOF'
+lines := []
+log! := { | lines.push!("x"); if(lines.size > 4) { raise("too many") } }
+EOF
+echo 'rate := { n | n * 2 }' >app/tax/rate.madi
+check 'check modules' 0 check app
+has 'No mistakes' out
+check 'check a file of a module' 1 check app/shop/stock.madi
+has 'log.madi has log!, so check both together with madi check app/shop' out
+name='record modules'
+printf 'buy\nbuy\nbuy\nAdd {"n": 4}\nbuy\nbuy\nbuy\n' | "$madi" -l "$lib" record app >live 2>err
+has 'Refused buy: some left' err
+has 'app: too many (line 2 of shop/log.madi)' err
+printf '2\n1\nadded 8\n4\n3\n' | cmp -s live - || fail "$name: printed something else"
+mv app moved
+check 'replay modules' 0 replay app.gibo
+cmp -s live out || fail "$name: printed something else"
+has '7 clicks, the same as recorded' err
+check 'check recorded modules' 0 check app.gibo
+check 'show a variable of a module' 0 show app.gibo shop.stock
+has '{ tea = 3 } → { tea = 2 }' out
+check 'show a step in modules' 0 show app.gibo 4
+has 'shop/stock.madi' out
+has ' 6  on(Add) { a |' out
+mv moved app
+echo 'rate := { n | n * 3 }' >app/tax/rate.madi
+check 'replay with a changed module' 1 replay app.gibo app
+has 'added 12' out
+check 'try modules' 1 try --seed 1 --count 100 app
+has 'Error: too many (line 2 of shop/log.madi)' out
+has 'Broken rule: some left' out
+check 'shorten modules' 0 shorten --step 7 app.gibo
+has 'too many (line 2 of shop/log.madi)' out
+
+# A module can change while it's recorded, and its variables stay. With --last the recording starts with those
+{
+    echo buy
+    wait_for 1 click app/main.gibo
+    sleep 0.3
+    echo 'rate := { n | n * 5 }' >app/tax/rate.madi
+    echo 'Add {"n": 1}'
+    sleep 0.5
+    echo buy
+} | "$madi" -l "$lib" record --last 0.005 app/main.madi >live 2>err
+name='record a module that changes'
+has 'Going on with the changed main.madi' err
+printf '2\nadded 5\n2\n' | cmp -s live - || fail "$name: printed something else"
+check 'replay a module that changed' 0 replay app/main.gibo
+has 'the same as recorded' err
+
+# What a module can't do there
+echo 'x := File.new("a")' >app/tax/rate.madi
+check 'record a module without needs' 1 run app
+has 'Unknown word File' err
+echo 'needs(File)' >app/tax/rate.madi
+check 'record a module with File' 1 run app
+has "tax/rate.madi needs File, which a program with on doesn't have" err
+check 'check a module with File' 1 check app
+has "rate.madi asks for File, which a program with on doesn't have" out
+echo 'x := 1' >app/more.madi
+check 'record a folder with other files' 1 run app
+has 'more.madi is next to main.madi' err
+
 # Options of the commands and of programs
 for command in check compare format record replay shorten test try; do
     check "help of $command" 0 $command --help

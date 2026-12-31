@@ -33,10 +33,14 @@ Replay.extend {
     .no_steps? := { path |
         file := File.new(path)
         if(!file.exists?) { return(False) }
-        if(file.directory?) { return(True) }
+        if(file.directory?) {
+            main := path ++ '/main.madi'
+            if(!File.new(main).exists?) { return(True) }
+            path = main
+        }
         words := ['on(', 'every(', 'always(', 'never(', 'eventually(']
         # They can be in a function too, as in { on(kind) { ... } }
-        !(.read_file(path) % Newline).any? { line |
+        !(.read_program(path) % Newline).any? { line |
             code := line.trim
             !code.startsWith('#') && words.any? { w | code.startsWith(w) || code.has?(' ' ++ w) }
         }
@@ -54,14 +58,13 @@ Replay.extend {
     .run_steps := { options, last, saves? |
         path := options.program
         access := .read_access(options.web, options.secret, options.secrets)
-        code := .read_file(path)
-        if(!code.endsWith(Newline)) { code = code ++ Newline }
+        code := .read_program(path)
         if(!access.nil?) {
             if(access.hide(code) != code) {
                 .stop(path ++ " has the value of a secret in it, which would be in the recording. Use secret('NAME') instead")
             }
         }
-        program := File.new(path).name
+        program := .program_name(path)
         seed := RandomNumberGenerator.new.nextInteger.abs
         file := saves? ? { .new_file(path) }
         if(saves?) { file.open('w') }
@@ -299,7 +302,7 @@ Replay.extend {
             }
         }
         take_code := { |
-            text := File.new(path).exists? ? { Replay.whole_lines(Replay.read_file(path)) } ! last_text
+            text := File.new(path).exists? ? { Replay.read_changed(path) ||| last_text } ! last_text
             if(text != last_text) {
                 last_text = text
                 has_secret? := access.nil? ? False ! { access.hide(text) != text }
@@ -366,6 +369,7 @@ Replay.extend {
     # earlier recording is never lost.
     .new_file := { path |
         if(path.endsWith('.lk')) { path = path.at(0, path.size - 3) }
+        while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }
         if(path.endsWith('.madi')) { path = path.at(0, path.size - 5) }
         file := File.new(path ++ '.gibo')
         n := 1

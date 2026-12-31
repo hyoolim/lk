@@ -686,4 +686,16 @@ wait
 for found in *.check; do
     grep -q '^No mistakes found' "$found" || { echo "FAILED: madi check found something in $found"; cat "$found"; exit 1; }
 done
+
+# The playground only has the files that build.sh lists, so those can't need any others
+mkdir "$dir/embedded"
+grep -o 'embed-file "$root/stdlib/[^@]*' "$playground/build.sh" | sed 's/.*stdlib.//' | while read -r file; do
+    cp -R "$lib/$file" "$dir/embedded/"
+done
+echo 'Replay; Past; Check; WhatRan; Web; HTML; CSS; Pattern; writeLine("fine")' >"$dir/embedded.madi"
+[ "$("$madi" -l "$dir/embedded" "$dir/embedded.madi" 2>&1 | tail -1)" = fine ] || {
+    "$madi" -l "$dir/embedded" "$dir/embedded.madi"
+    echo 'FAILED: a library in the playground needs a file that build.sh leaves out'
+    exit 1
+}
 echo 'Playground: all passed'

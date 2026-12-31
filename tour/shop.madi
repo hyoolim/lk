@@ -1,0 +1,26 @@
+# A tea shop. Each on(...) is a button, or a word you type
+total := 0
+sold := []
+
+add := { what : String, price : Number |
+    sold.push!(what)
+    total += price
+    writeLine(what, ', that makes $', total)
+}
+
+on('tea') { add('Tea', 4) }
+on('cake') { add('Cake', 6) }
+
+on('coupon') {
+    total -= 5
+    writeLine('$5 off, that makes $', total)
+}
+
+on('pay') {
+    writeLine('Paid $', total, ' for ', sold.join(' and '))
+    total = 0
+    sold = []
+}
+
+# What must never happen. Madi checks this after every click
+never('the shop owes money') { total < 0 }

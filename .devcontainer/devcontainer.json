@@ -1,0 +1,26 @@
+// Opens the tour of Madi in GitHub Codespaces, or in a container on your own computer
+{
+  "name": "Madi",
+
+  // Has a C compiler and libcurl for Madi, and Node for its extension
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24-bookworm",
+  "onCreateCommand": "sh .devcontainer/setup.sh",
+  "customizations": {
+    "vscode": {
+      // Made by setup.sh, since it isn't in the marketplace. VS Code marks this line, but it works
+      "extensions": ["${containerWorkspaceFolder}/editors/vscode/madi.vsix"],
+      "settings": {
+        "workbench.startupEditor": "none",
+
+        // More space for the code and the values behind it
+        "workbench.secondarySideBar.defaultVisibility": "hidden",
+        "editor.minimap.enabled": false,
+
+        "workbench.editorAssociations": { "**/tour/README.md": "vscode.markdown.preview.editor" }
+      }
+    },
+    "codespaces": {
+      "openFiles": ["tour/README.md", "tour/shop.madi"]
+    }
+  }
+}

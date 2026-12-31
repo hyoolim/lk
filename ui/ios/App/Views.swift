@@ -33,9 +33,9 @@ struct AppView: View {
 
     // The program only says what's in the chosen tab
     private var chosen: Binding<String> {
-        Binding(
-            get: { madi.tabs.first { $0.selected == true }?.does ?? "" },
-            set: { if $0 != chosen.wrappedValue { madi.press($0) } })
+        let now = madi.tabs.first { $0.selected == true }?.does ?? ""
+
+        return Binding(get: { now }, set: { if $0 != now { madi.press($0) } })
     }
 
     var body: some View {

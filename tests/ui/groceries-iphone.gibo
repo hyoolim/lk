@@ -1,6 +1,8 @@
 gibo 11
 program groceries.madi
 seed 1
+madi 2026-12-31 914729f
+machine iOS ARM
 code
     # A shopping list. Nothing in here knows what kind of device it's on
     Shelf := one_of('Vegetables', 'Bakery', 'Dairy', 'Household')
@@ -137,30 +139,31 @@ code
             }
         }
     }
-start 1798681546.418
-click 1798681547.945 new
-enter 1798681555.409 what=Carrots
-do 1798681555.948 Add {"id":"1798681555.948","what":"Carrots","shelf":"Vegetables"}
-click 1798681558.412 new
-enter 1798681562.854 what=Oat milk
-enter 1798681566.746 shelf=Dairy
-do 1798681568.978 Add {"id":"1798681568.978","what":"Oat milk","shelf":"Dairy"}
-click 1798681571.728 new
-enter 1798681575.908 what=Rye bread
-enter 1798681579.077 shelf=Bakery
-do 1798681581.445 Add {"id":"1798681581.445","what":"Rye bread","shelf":"Bakery"}
-click 1798681583.83 new
-enter 1798681590.162 what=Soap
-enter 1798681656.647 shelf=Household
-do 1798681658.945 Add {"id":"1798681658.945","what":"Soap","shelf":"Household"}
-do 1798681661.328 Tick {"id":"1798681555.948"}
-click 1798681666.18 new
-enter 1798681673.0 what=rye bread
-click 1798681680.614 cancel
-click 1798681682.112 open=1798681568.978
-enter 1798681685.513 note=The one without sugar
-do 1798681686.147 Change {"id":"1798681568.978","name":"Oat milk","count":1,"place":"Dairy","note":"The one without sugar"}
-click 1798681688.778 open=1798681581.445
-click 1798681691.705 back
-do 1798681696.978 Remove {"id":"1798681658.945"}
-enter 1798681699.06 hide=yes
+    
+start 1798689253.717
+click 1798689256.0 new
+enter 1798689266.649 what=Carrots
+do 1798689274.987 Add {"id":"1798689274.987","what":"Carrots","shelf":"Vegetables"}
+click 1798689278.837 new
+enter 1798689285.617 what=Oat milk
+enter 1798689294.05 shelf=Dairy
+do 1798689296.502 Add {"id":"1798689296.502","what":"Oat milk","shelf":"Dairy"}
+click 1798689299.309 new
+enter 1798689305.836 what=Rye bread
+enter 1798689310.483 shelf=Bakery
+do 1798689312.917 Add {"id":"1798689312.917","what":"Rye bread","shelf":"Bakery"}
+click 1798689315.301 new
+enter 1798689320.439 what=Soap
+enter 1798689326.92 shelf=Household
+do 1798689329.353 Add {"id":"1798689329.353","what":"Soap","shelf":"Household"}
+do 1798689331.834 Tick {"id":"1798689274.987"}
+click 1798689334.284 new
+enter 1798689338.706 what=rye bread
+click 1798689345.368 cancel
+click 1798689347.185 open=1798689296.502
+enter 1798689353.818 note=The one without sugar
+do 1798689355.972 Change {"id":"1798689296.502","name":"Oat milk","count":1,"place":"Dairy","note":"The one without sugar"}
+click 1798689359.268 open=1798689312.917
+click 1798689362.269 back
+do 1798689368.176 Remove {"id":"1798689329.353"}
+enter 1798689371.81 hide=yes

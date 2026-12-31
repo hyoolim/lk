@@ -357,6 +357,8 @@ fields_of := { body |
         maybe? := type.kind == 'dot' && (type.name == '_maybe')
         field := Field.new(name, maybe? ? { type.on } ! type, maybe?, !(maybe? || (s.args.size == 3)))
         field.first := if(s.args.size == 3) { s.args.at(2) }
+        field.start = s.args.at(0).start
+        field.home := program.file
         fields.set!(name, field)
     }
     fields

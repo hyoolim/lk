@@ -1,0 +1,217 @@
+# What something is, in words, for hovering over it and next to completions.
+needs(Check, GenericFunction, Madi)
+
+hover := { file, offset |
+    note := note_at(file, offset)
+    if(note.nil?) { return(Nil) }
+    text := describe(file, note)
+    if(text.nil?) { return(Nil) }
+    size := note.name._byte_size + (note.kind == 'module' ? 2 ! 0)
+    made('contents', made('kind', 'markdown', 'value', text), 'range', file.range(note.start, note.start + size))
+}
+
+# Code comes first, and what it does below
+show := { code, text | "```madi\n{code}\n```" ++ (text.nil? || text == '' ? '' ! "\n\n" ++ text) }
+describe := { file, note |
+    d := def_of(note)
+    if(!d.nil?) { return(describe_def(d)) }
+    field := field_of(note)
+    if(!field.nil? && !field._retrieve('home').nil?) {
+        home := file_with_path(field.home)
+        return(show(declared(home, field.start) ||| field.name, comment_above(home, field.start)))
+    }
+    if(note.kind == 'module') { return('Module of ' ++ note.of.map { p | '`' ++ (p % '/').last ++ '`' } .join(', ')) }
+    if(note.kind == 'word') { return(describe_word(note.name)) }
+    if(note.kind == 'member' && !note.of.nil?) {
+        if(note.of.kind == 'a' || note.of.kind == 'the') { return(describe_method(note.of.of, note.name)) }
+    }
+    if(note.kind == 'member' || note.kind == 'slot') { return(describe_slot(file, note.name)) }
+    Nil
+}
+
+# Methods of the program, if only one object has it
+describe_slot := { file, name |
+    values := examined(file).program.slot_values.at(name) ||| []
+    if(values.size != 1) { return(Nil) }
+    value := values.at(0).at(0)
+    if(value.nil?) { return(Nil) }
+    if(value.kind != 'function') { return(Nil) }
+    home := file_with_path(values.at(0).at(1).file)
+    show('.' ++ name ++ ' := ' ++ head_of(home, value), comment_above(home, value.start))
+}
+describe_def := { d |
+    if(!d.live.nil?) { return(describe_live(d.name, d.live.at(0))) }
+    if(d.start < 0) { return(Nil) }
+    home := file_with_path(d.place.file)
+    show(code_of(home, d), comment_above(home, d.start))
+}
+functions_of := { d | d.values.map { v | v.at(0) } .keep { v | v.kind == 'function' && v.start >= 0 } }
+
+# A line that says what it is
+code_of := { home, d |
+    functions := functions_of(d)
+    if(functions.size > 0) {
+        return(0.to(functions.size - 1).map { i |
+            f := functions.at(i)
+
+            # A case can be in another file
+            place := f.place.file
+            d.name ++ (i == 0 ? ' := ' ! ' += ') ++ head_of(file_with_path(place), f)
+        } .join("\n"))
+    }
+    if(d.param? || !d.type.nil?) {
+        written := declared(home, d.start)
+        if(!written.nil?) { return(written) }
+    }
+    known := Check.type_of(Check.Callee.new(Word.new(d.name, d.line)), d.place)
+    if(!known.nil?) {
+        if(known.kind == 'type' || known.kind == 'choice' || known.kind == 'where' || known.kind == 'limit' || known.kind == 'items') { return(source_of(home, d)) }
+        text := type_text(known)
+        if(!text.nil?) { return(d.name ++ ' : ' ++ text) }
+    }
+    d.param? ? { d.name } ! { source_of(home, d) }
+}
+Word := Object.with { .init! := { .name, .line | } }
+
+# What was written, without the lines after the first few
+source_of := { home, d |
+    ends := d.values.map { v | end_of(v.at(0)) }
+    line := home.line_of(d.start)
+    last := line.max(ends.size == 0 ? 0 ! { home.line_of(ends.at(0).max(0)) })
+    lines := home.lines.slice(line, (last - line + 1).min(12))
+    margin := lines.at(0).size - lines.at(0).trimLeft.size
+    text := lines.map { l | l.first(margin).trim == '' ? { l.offset(margin) } ! l } .join("\n").trimRight
+    last - line + 1 > 12 ? text ++ "\n    ..." ! text
+}
+type_text := { known |
+    kind := known.kind
+    if(kind == 'record') { return(Check.name_of(known.of)) }
+    if(kind == 'place') { return('module') }
+    if(kind == 'maybe') { return(Nil) }
+    if(kind == 'a') {
+        text := known.of.nil? ? 'Nil' ! { known.of._CLASS }
+        inside := known.item.nil? ? Nil ! { type_text(known.item) }
+        return(inside.nil? ? text ! { text ++ ' of ' ++ inside })
+    }
+    if(kind == 'the' && !known.of.nil?) { return(known.of._CLASS) }
+    Nil
+}
+
+# The arguments and the result of a function, as in { n : Number -> Number }
+head_of := { home, f |
+    text := home.part(f.start, f.end)
+    depth := 0
+    size := 0
+    found? := False
+    Madi._parts(text).at(0).each { [kind, part] |
+        if(!found?) {
+            if(kind == 'open' || kind == 'text') { depth += 1 }
+            if(kind == 'close') { depth -= 1 }
+            if(kind == 'bar' && depth == 1) { found? = True } else { size += part._byte_size }
+        }
+    }
+    if(!found?) { return('{ }') }
+    inside := (text._byte_slice(1, size - 1) % "\n").map { l | l.trim } .reject { l | l == '' || l.startsWith('#') }
+    '{ ' ++ (inside.size == 0 ? '' ! { inside.join(', ').replace(', ->', ' ->').replace(',,', ',') ++ ' ' }) ++ '}'
+}
+
+# A name with the type that's written after it, or Nil without one
+declared := { home, start |
+    text := home.part(start, start + 300)
+    depth := 0
+    size := 0
+    done? := False
+    typed? := False
+    Madi._parts(text).at(0).each { [kind, part] |
+        if(!done?) {
+            if(kind == 'open') { depth += 1 }
+            if(kind == 'close') { depth -= 1 }
+            if(kind == 'sign' && part == ':') { typed? = True }
+            ends? := depth == 0 && (kind == 'next' || kind == 'bar' || kind == 'arrow' || kind == 'comment' || (kind == 'space' && part.has?("\n")) || (kind == 'sign' && part.endsWith('=')))
+            if(depth < 0 || ends?) { done? = True } else { size += part._byte_size }
+        }
+    }
+    typed? ? text._byte_slice(0, size).trim ! Nil
+}
+
+# The comment in the lines right above
+comment_above := { home, start |
+    found := []
+    line := home.line_of(start)
+    before := home.part(home.starts.at(line), start).trim
+    if(before != '' && before != '.') { return('') }
+    at := line - 1
+    while(at >= 0 && home.lines.at(at.max(0)).trim.startsWith('#') && !home.lines.at(at.max(0)).startsWith('#!')) {
+        line := home.lines.at(at).trim.offset(1)
+        found.unshift!(line.trim)
+        at -= 1
+    }
+    found.join("\n")
+}
+
+# What's in the library
+about := Map.new([
+    ['on', 'Runs the block for each click with the name, or for each action of the type. The program runs with `madi record`'],
+    ['every', 'Runs the block again and again, with that much time in between'],
+    ['always', 'A rule: the block has to give `True` after every click'],
+    ['never', 'A rule: the block has to give `False` after every click'],
+    ['eventually', 'A rule: the block has to give `True` at some point'],
+    ['formerly', 'Turns an action or value from an older recording into what it is now'],
+    ['type', 'Makes a type for data, with fields that are checked'],
+    ['action', 'Makes a type for what can happen in a program, to use with `on`'],
+    ['use', 'Gives the module in a file or folder'],
+    ['needs', 'What this file may use. It has to be the first line'],
+    ['rescue', 'Catches errors that come after it in this block. What it gives is what the block gives'],
+    ['return', 'Leaves the function with a value'],
+    ['SCOPE', 'The variables around this place, as an object'],
+    ['SELF', 'The object that this method was called on'],
+    ['HERE', 'The folder of this file']
+])
+describe_word := { name |
+    if(about.has?(name)) { return(show(name, about.at(name))) }
+    describe_live(name, Check.live_value(name).at(0))
+}
+describe_live := { name, value |
+    if(@value.nil?) { return(about.has?(name) ? { show(name, about.at(name)) } ! Nil) }
+    if(@value.is?(Function)) {
+        cases := cases_of(@value)
+        if(about.has?(name)) { return(show(name, about.at(name))) }
+        entry := in_manual(word_titles, name)
+        if(!entry.nil?) { return(show(entry.usages.join("\n"), entry.text)) }
+        return(show(cases.map { f | name ++ arguments_of(@f) } .join("\n"), doc_of(cases)))
+    }
+    show(name, @value._CLASS == name ? Nil ! { 'A ' ++ @value._CLASS })
+}
+describe_method := { object, name |
+    value := method_of(object, name)
+    if(@value.nil?) { return(Nil) }
+    cases := cases_of(@value)
+    owner := object.nil? ? 'Nil' ! { object._CLASS }
+    entry := in_manual(titles_of(object), name)
+    if(!entry.nil?) { return(show(entry.usages.map { u | with_owner(owner, u) } .join("\n"), entry.text)) }
+    show(cases.map { f | owner ++ '.' ++ name ++ arguments_of(@f) } .join("\n"), doc_of(cases))
+}
+
+# As a function, or Nil if it's a value or not there
+method_of := { object, name |
+    if(object.nil?) { return(Nil) }
+    value := object._retrieve(name)
+    @value.is?(Function) ? { @value } ! Nil
+}
+cases_of := { value | @value.is?(GenericFunction) ? { @value.functions } ! { [@value] } }
+doc_of := { cases | cases.map { f | (@f._retrieve('doc') ||| '').trim } .reject { t | t == '' } .unique.join("\n\n") }
+with_owner := { owner, usage | first_word(usage) == '' || usage.startsWith(owner ++ '.') ? { usage } ! { owner ++ '.' ++ usage } }
+
+# As in (String, start : Number) -> Integer. Methods written in C don't have names for all
+arguments_of := { f |
+    texts := @f.signature.map { s |
+        type := s.check
+        known? := @type.nil? ? False ! { @type.same_object?(Object).not? && @type._CLASS.nil?.not? }
+        name := s.name ||| '_'
+        if(!known?) { name } else { name == '_' ? { @type._CLASS } ! { name ++ ' : ' ++ @type._CLASS } }
+    }
+    if(@f.maximum_argument_size > 1000) { if(texts.size == 0) { texts.push!('...') } else { texts.at(-1) ++= '...' } }
+    result := @f.result
+    known? := @result.same_object?(Object).not?
+    (texts.size == 0 ? '' ! { '(' ++ texts.join(', ') ++ ')' }) ++ (known? ? { ' -> ' ++ (@result.nil? ? 'Nil' ! { @result._CLASS }) } ! '')
+}

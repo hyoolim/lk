@@ -1,5 +1,6 @@
 #include "lib.h"
 #include <errno.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -165,6 +166,17 @@ void madi_file_write(madi_obj_t *self, madi_str_t *text) {
     }
 }
 
+// Whether there's something to read within so many seconds, which is also the case at the end. From then on nothing is
+// read ahead, since that wouldn't be seen here. So call this before reading anything
+static void waits_file_num(madi_obj_t *self, madi_scope_t *local) {
+    FILE *stream = madi_file_check_stream(self);
+    struct pollfd fd = {.fd = fileno(stream), .events = POLLIN};
+    double seconds = MADI_NUM_TO_DOUBLE(MADI_ARG(0));
+
+    setvbuf(stream, NULL, _IONBF, 0);
+    MADI_RETURN(poll(&fd, 1, seconds < 0 ? -1 : (int)(seconds * 1000)) > 0 ? MADI_TRUE : MADI_FALSE);
+}
+
 // info
 madi_bool_t *madi_file_is_directory(madi_obj_t *self) {
     madi_str_t *path = get_path(self);
@@ -249,6 +261,7 @@ void madi_file_lib_init(madi_vm_t *vm) {
 
     madi_obj_set_cfunc_madi(file, "_absolute", absolute_file_str, str, NULL);
     madi_obj_set_cfunc_madi(file, "_real", real_file_str, str, NULL);
+    madi_obj_set_cfunc_madi(file, "_waits?", waits_file_num, num, NULL);
 
     // update
     madi_obj_set_cfunc_cvoid(file, "close!", madi_file_close, NULL);

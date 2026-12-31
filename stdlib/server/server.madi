@@ -1,0 +1,160 @@
+# madi server, which editors start to know more about Madi while you type. It
+# speaks the Language Server Protocol over standard input and output, see
+# https://microsoft.github.io/language-server-protocol.
+#
+# What it knows is from madi check, which notes what each name stands for:
+#
+#   server.madi     the messages, and what's answered by which part
+#   texts.madi      the files that are open, and places in them
+#   known.madi      what madi check says about a file, kept until something changes
+#   names.madi      where a name is defined and used, renaming, and the names in a file
+#   describe.madi   what something is, in words
+#   complete.madi   what could come next where someone types
+#
+# The library calls this Server, so madi server is Server.run
+needs(CSS, Format, STDERR, STDIN, STDOUT, VirtualMachine, readLine)
+
+# How long to wait with looking for mistakes after someone typed something
+Pause := 0.25
+
+# What the editor sent, or Nil at the end
+read_message := { |
+    size := 0
+    loop {
+        line := readLine
+        if(line.nil?) { return(Nil) }
+        line = line.trim
+        if(line == '') { break }
+        if(line.lc.startsWith('content-length:')) { size = Integer.read(line.after(':').trim) }
+    }
+    JSON.read(STDIN.readBytes(size))
+}
+send := { message |
+    message.set!('jsonrpc', '2.0')
+    text := JSON.write(message)
+    write("Content-Length: {text._byte_size}\r\n\r\n", text)
+    STDOUT.flush!
+}
+
+# A Map from a name and a value after each other, as in made('line', 1)
+made := { items... |
+    map := Map.new
+    0.to(items.size // 2 - 1).each { i | map.set!(items.at(i * 2), items.at(i * 2 + 1)) }
+    map
+}
+
+# What this can do, for the editor to know what to ask
+abilities := { |
+    made(
+        'capabilities',
+        made(
+            # Always sends the whole text
+            'textDocumentSync', made('openClose', True, 'change', 1, 'save', True),
+            'completionProvider', made('triggerCharacters', ['.', '~']),
+            'definitionProvider', True,
+            'documentFormattingProvider', True,
+            'documentSymbolProvider', True,
+            'hoverProvider', True,
+            'referencesProvider', True,
+            'renameProvider', made('prepareProvider', True)
+        ),
+        'serverInfo', made('name', 'madi')
+    )
+}
+
+# Said to the person instead of an answer
+Refusal := Error.with { }
+refuse := { text | raise(Refusal.new(text)) }
+
+answers := Map.new
+answers.set!('initialize') { p |
+    root := p.at('rootUri') ||| ((p.at('workspaceFolders') ||| []).map { f | f.at('uri') } .at(0))
+    set_root(root)
+    abilities()
+}
+answers.set!('shutdown') { p | Nil }
+at_place := { p, block | file := file_at(p.at('textDocument').at('uri')); block(file, file.offset_of(p.at('position'))) }
+answers.set!('textDocument/definition') { p | at_place(p, @definitions) }
+answers.set!('textDocument/references') { p | at_place(p) { file, at | uses(file, at, p.at('context').at('includeDeclaration')) } }
+answers.set!('textDocument/hover') { p | at_place(p, @hover) }
+answers.set!('textDocument/completion') { p | at_place(p, @complete) }
+answers.set!('textDocument/prepareRename') { p | at_place(p, @can_rename) }
+answers.set!('textDocument/rename') { p | at_place(p) { file, at | rename(file, at, p.at('newName')) } }
+answers.set!('textDocument/documentSymbol') { p | symbols_in(file_at(p.at('textDocument').at('uri'))) }
+answers.set!('textDocument/formatting') { p |
+    file := file_at(p.at('textDocument').at('uri'))
+
+    # Code that can't be read stays, and the mistakes say why
+    new := { | rescue { e | file.text }; Format.code(file.text) }()
+    new == file.text ? [] ! [made('range', file.range(0, file.text._byte_size), 'newText', new)]
+}
+
+# These have no answer
+events := Map.new
+events.set!('textDocument/didOpen') { p | d := p.at('textDocument'); open_file(d.at('uri'), d.at('text')) }
+events.set!('textDocument/didChange') { p | open_file(p.at('textDocument').at('uri'), p.at('contentChanges').last.at('text')) }
+events.set!('textDocument/didSave') { p | forget_all() }
+events.set!('textDocument/didClose') { p |
+    uri := p.at('textDocument').at('uri')
+    close_file(uri)
+    send_mistakes(uri, [])
+}
+send_mistakes := { uri, list | send(made('method', 'textDocument/publishDiagnostics', 'params', made('uri', uri, 'diagnostics', list))) }
+
+# Goes over all open files, since a change in one can be a mistake in another.
+# Stops when there's something to read, and goes on after that
+to_check := []
+check_next := { |
+    uri := to_check.shift!
+    file := opened.at(uri)
+    if(!file.nil?) { send_mistakes(uri, mistakes_in(file)) }
+}
+
+# Keeps running if something goes wrong in here, and says so in the log of the editor
+safely := { block |
+    rescue { e | STDERR.writeLine('madi server: ', e.message); Nil }
+    block()
+}
+answer := { message |
+    id := message.at('id')
+    rescue { e |
+        if(!e.is?(Refusal)) { STDERR.writeLine("madi server: {message.at('method')}: {e.message}") }
+        send(made('id', id, 'error', made('code', e.is?(Refusal) ? -32803 ! -32603, 'message', e.message)))
+    }
+    what := answers.at(message.at('method'))
+    if(@what.nil?) {
+        send(made('id', id, 'error', made('code', -32601, 'message', 'There is no ' ++ message.at('method'))))
+    } else {
+        result := what(message.at('params') ||| Map.new)
+        send(made('id', id, 'result', result))
+    }
+}
+run := { args |
+    if(args.size > 0) {
+        STDERR.writeLine('Usage: madi server. Editors start it, see madi guide editors')
+        VirtualMachine.exit(1)
+    }
+
+    # It has to be there before the first program with an on is checked
+    CSS
+    stopped? := False
+    loop {
+        if(!STDIN._waits?(to_check.size > 0 ? Pause ! -1)) {
+            # Nobody typed for a moment
+            while(to_check.size > 0 && !STDIN._waits?(0)) { safely { check_next() } }
+        } else {
+            message := read_message()
+            if(message.nil?) { break }
+            method := message.at('method')
+            if(method == 'exit') { break }
+            if(method == 'shutdown') { stopped? = True }
+            if(message.has?('id') && !method.nil?) {
+                answer(message)
+            } else if(events.has?(method)) {
+                safely { events.at(method)(message.at('params')) }
+                to_check = opened.keys
+            }
+        }
+    }
+    VirtualMachine.exit(stopped? ? 0 ! 1)
+}

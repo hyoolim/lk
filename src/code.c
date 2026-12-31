@@ -29,6 +29,8 @@ static madi_code_t *new_code(madi_instr_t *from, const char *kind) {
 
     self->kind = madi_str_new_from_cstr(vm, kind);
     self->line = madi_num_new_from_int(vm, from->line);
+    self->start = from->start;
+    self->end = from->end;
     return self;
 }
 
@@ -156,7 +158,7 @@ static void read_text(madi_obj_t *self, madi_scope_t *local, read_t *read) {
     vm->rsrc = &rsrc;
 
     if (setjmp(rescue.buf)) {
-        vec_ptr_push(MADI_SEQ_DATA(result), MADI_OBJ(madi_list_new(vm)));
+        vec_ptr_push(MADI_SEQ_DATA(result), MADI_OBJ(parser->parts != NULL ? parser->parts : madi_list_new(vm)));
         vec_ptr_push(MADI_SEQ_DATA(result), MADI_OBJ(madi_num_new_from_int(vm, parser->line)));
         vec_ptr_push(MADI_SEQ_DATA(result), madi_obj_get_value_by_cstr(vm->last_err, "message"));
 
@@ -184,6 +186,14 @@ static void try_code_scope_list_num(madi_obj_t *self, madi_scope_t *local) {
             CODE(self)->func, MADI_SCOPE(MADI_ARG(0)), MADI_SEQ_DATA(MADI_ARG(1)), MADI_NUM_TO_INDEX(MADI_ARG(2)))
             ? MADI_TRUE
             : MADI_FALSE);
+}
+
+static void start_code(madi_obj_t *self, madi_scope_t *local) {
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, CODE(self)->start));
+}
+
+static void end_code(madi_obj_t *self, madi_scope_t *local) {
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, CODE(self)->end));
 }
 
 static void read_link_str(madi_obj_t *self, madi_scope_t *local) {
@@ -259,6 +269,9 @@ void madi_code_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(vm->t_madi, "_parts", read_parts_str, vm->t_str, NULL);
     madi_obj_set_by_cstr(vm->t_madi, "Code", code);
     madi_obj_set_cfunc_madi(code, "_try", try_code_scope_list_num, vm->t_scope, vm->t_list, vm->t_int, NULL);
+    madi_obj_set_cfunc_madi(code, "start", start_code, NULL);
+    madi_obj_set_cfunc_madi(code, "end", end_code, NULL);
+    madi_obj_set_cfunc_result(code, vm->t_int, "start", "end", NULL);
     madi_obj_set_cfield(code, "kind", vm->t_str, offsetof(madi_code_t, kind));
     madi_obj_set_cfield(code, "line", vm->t_int, offsetof(madi_code_t, line));
     madi_obj_set_cfield(code, "on", vm->t_obj, offsetof(madi_code_t, on));

@@ -2,6 +2,7 @@
 
 - [VS Code](#vs-code)
 - [TextMate](#textmate)
+- [Snippets](#snippets)
 - [Other editors](#other-editors)
 
 VS Code and TextMate share the same colors and snippets, and both use the `madi` that's on your computer for the rest.
@@ -22,7 +23,12 @@ If `madi` isn't installed, say where it is in the settings:
 "madi.library": "/Users/me/madi/stdlib"
 ```
 
-- **Mistakes** from [`madi check`](check.md) show at their line when a file is opened or saved. `"madi.check": false` turns that off.
+- **Mistakes** from [`madi check`](check.md) show while you type. `"madi.check": false` turns that off.
+- **What could come next** shows after a dot, such as the fields of a record, and while you type a name. Ctrl+Space asks for it, also for the fields that a record still needs.
+- **Pointing at a name** shows its type or arguments, with the comment above it or what these pages say about it.
+- **F12** goes to where a name is defined, and Shift+F12 lists where it's used, also in other files.
+- **F2** renames variables, functions, arguments and types everywhere. It refuses if the new name already means something else there. Fields and methods can't be renamed, since anything can have one with the same name.
+- **Ctrl+Shift+O** (⇧⌘O) goes to a name in the file, or to one of its `on` and rules.
 - **[Formatting](format.md)** happens when you save. To turn that off, set `editor.formatOnSave` to `false` for `[madi]`.
 - **Commands** are in the menu next to the play button, and have keys:
 
@@ -62,7 +68,17 @@ Type the word and press Tab:
 
 ## Other editors
 
-`extra/madi.vim` has colors for Vim. For anything else, two commands are made for editors:
+`extra/madi.vim` has colors for Vim.
+
+`madi server` is what VS Code gets everything from except for the colors and keys. It speaks the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) over its standard input and output, so other editors can use it too. For Neovim 0.11 or newer, this goes in `init.lua`:
+
+```lua
+vim.filetype.add({ extension = { madi = 'madi' } })
+vim.lsp.config('madi', { cmd = { 'madi', 'server' }, filetypes = { 'madi' }, root_markers = { '.git' } })
+vim.lsp.enable('madi')
+```
+
+An editor without that can use two other commands:
 
 ```sh
 madi format - < shop.madi         # reads code and prints it formatted, without changing a file

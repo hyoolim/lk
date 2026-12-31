@@ -49,6 +49,9 @@ Guide.extend {
         }
     }
 
+    # Where a topic is, for others that read it
+    .path_of := { topic | paths().at(topic) }
+
     # The lines with a word, under the section that they're in
     .search := { word |
         found := []

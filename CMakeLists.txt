@@ -173,6 +173,12 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/steps/steps.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
     )
 
+    # What an editor asks madi server, and what it should answer
+    add_test(
+        NAME server
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/server/server.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+    )
+
     # Like the model, for recordings, replays and pasts
     add_test(
         NAME replay

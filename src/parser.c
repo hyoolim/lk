@@ -307,6 +307,7 @@ static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
 
                     top->type = MADI_INSTR_TYPE_APPLY_MSG;
                     top->v = arg->v;
+                    top->start = arg->start;
                     top->opts &= ~MADI_INSTR_HAS_MSG_ARGS;
 
                     if (arg->opts & MADI_INSTR_HAS_MSG_ARGS)
@@ -323,6 +324,7 @@ static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
 
                     top->type = MADI_INSTR_TYPE_SLOT_MSG;
                     top->v = arg->v;
+                    top->start = arg->start;
                     top->opts &= ~MADI_INSTR_HAS_MSG_ARGS;
 
                     // In rex@bark(2) that calls what rex@bark is
@@ -695,6 +697,7 @@ static void readtoken(madi_parser_t *self) {
 
         vec_ptr_push(self->token_types, (void *)type);
         vec_ptr_push(self->token_values, tok);
+        self->next_at = lastpos;
         keep_part(self, part_kinds[type], lastpos);
     }
 }
@@ -707,6 +710,7 @@ static madi_str_t *getnexttoken(madi_parser_t *self, token_type_t type) {
 
     if ((token_type_t)(intptr_t)vec_ptr_get(tt, 0) == type) {
         vec_ptr_shift(tt);
+        self->token_at = self->next_at;
         return vec_ptr_shift(self->token_values);
     }
     return NULL;
@@ -943,6 +947,7 @@ static READFUNC(readfunc) {
     if (getnexttoken(self, FUNC_BEGIN) == NULL)
         return 0;
     else {
+        int start_at = self->token_at;
         madi_instr_t *first, *last, *expr, *sig_def = NULL, *result_def = NULL;
         bool has_sep = false, was_result = self->is_result;
 
@@ -988,9 +993,12 @@ static READFUNC(readfunc) {
         MADI_LFUNC(first->v)->cf.sig_def = sig_def;
         MADI_LFUNC(first->v)->cf.result_def = result_def;
         vec_ptr_push(self->words, first);
+        first->start = start_at;
 
-        if (getnexttoken(self, FUNC_END) != NULL)
+        if (getnexttoken(self, FUNC_END) != NULL) {
+            first->end = self->token_at + 1;
             return 1;
+        }
 
         check_slips(self);
         go_to_start(self, line);
@@ -1454,6 +1462,8 @@ static void start(madi_parser_t *self, const madi_str_t *text) {
     self->text = text;
     self->err = NULL;
     self->text_at = 0;
+    self->token_at = 0;
+    self->next_at = 0;
     self->line = 1;
     self->column = 1;
     vec_clear(self->token_types);

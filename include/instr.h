@@ -37,6 +37,11 @@ struct madi_instr {
     madi_str_t *rsrc;
     int line;
     int column;
+
+    // Which part of the text it's from, in bytes: the name of a message, or a function with its braces. Start is -1 for
+    // what isn't in there, and end is only known for functions
+    int start;
+    int end;
     madi_obj_t *v;
     madi_str_t *comment;
     madi_str_t *word; // In front of a block, like else in if (x) { ... } else { ... }. NULL for others

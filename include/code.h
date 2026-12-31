@@ -8,6 +8,7 @@ struct madi_code {
     struct madi_common o;
     madi_str_t *kind;    // number, text, character, list, function, bare, get, dot, self, slot or value
     madi_num_t *line;    // Where it starts
+    int start, end;      // The same in bytes, see instr.h
     madi_obj_t *on;      // What a dot, slot or value is called on
     madi_str_t *name;    // What's called
     madi_obj_t *value;   // Of a number, text or character

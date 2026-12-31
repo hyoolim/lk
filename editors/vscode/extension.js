@@ -1,11 +1,12 @@
-// Runs the commands of Madi for VS Code: format, check, and those that run a program in the terminal
+// Connects VS Code to madi server, which knows the mistakes and what each name is, and runs programs in the terminal
 const { execFile } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const vscode = require('vscode')
+const { LanguageClient, RevealOutputChannelOn } = require('vscode-languageclient/node')
 
-let mistakes
 let log
+let client
 
 const settings = () => vscode.workspace.getConfiguration('madi')
 
@@ -16,120 +17,64 @@ function program() {
   return { file: settings().get('path') || 'madi', first: library ? ['-l', library] : [] }
 }
 
-const isMadi = document => document.languageId === 'madi' && document.uri.scheme === 'file'
-
-// Gives what it printed. Input is for what it reads, such as code that isn't saved yet
-function call(args, folder, input) {
+// Why madi server can't run, or nothing. With an argument that it doesn't know it only says how it's used
+function problem() {
   const { file, first } = program()
 
-  return new Promise((resolve, reject) => {
-    const child = execFile(file, [...first, ...args], { cwd: folder, maxBuffer: 1 << 26, timeout: 60000 }, (error, out, err) => {
-      if (error && typeof error.code !== 'number')
-        reject(error)
-      else
-        resolve({ status: error ? error.code : 0, out, err })
+  return new Promise(resolve => {
+    execFile(file, [...first, 'server', '--help'], { timeout: 20000 }, (error, out, err) => {
+      if (err.includes('Usage: madi server'))
+        resolve(undefined)
+      else if (error?.code === 'ENOENT')
+        resolve(`Cannot find ${file}. Install Madi, or say where it is in the settings.`)
+      else {
+        log.info(`${error?.message ?? ''}\n${out}${err}`)
+        resolve(`${file} can't start the part for editors. It may be from before that was there, so try a newer Madi.`)
+      }
     })
-
-    // It may end without reading all of it
-    child.stdin.on('error', () => {})
-    child.stdin.end(input ?? '')
   })
 }
 
-// Only says it once, and not again after each save
-let saidMissing = false
-
-async function sayProblem(error) {
-  log.appendLine(String(error.message ?? error))
-
-  if (error.code !== 'ENOENT' || saidMissing)
-    return
-
-  saidMissing = true
-  const open = 'Open Settings'
-  const text = `Cannot find ${program().file}. Install Madi, or say where it is in the settings.`
-
-  if (await vscode.window.showErrorMessage(text, open) === open)
-    vscode.commands.executeCommand('workbench.action.openSettings', 'madi.')
-}
-
-// Mistakes only have a line, so this looks for the word that the text is about
-function placeOf(document, line, text) {
-  const all = document.lineAt(Math.min(Math.max(line, 0), document.lineCount - 1))
-  const word = /(?:Unknown word|Cannot assign to|has no(?: attribute)?|named) ([A-Za-z_]\w*[!?]?)/.exec(text)?.[1]
-  const start = all.firstNonWhitespaceCharacterIndex
-
-  if (word) {
-    const found = new RegExp(`(?<!\\w)${word.replace('?', '\\?')}(?!\\w)`).exec(all.text)
-
-    if (found)
-      return new vscode.Range(all.lineNumber, found.index, all.lineNumber, found.index + word.length)
-  }
-
-  return new vscode.Range(all.lineNumber, start, all.lineNumber, all.text.trimEnd().length)
-}
-
-async function check(document) {
-  if (!isMadi(document) || !vscode.workspace.isTrusted)
-    return
-
-  if (!settings().get('check')) {
-    mistakes.delete(document.uri)
-    return
-  }
-
-  const version = document.version
-
-  try {
-    const { status, out, err } = await call(['check', '--editor', document.fileName], path.dirname(document.fileName))
-
-    // It changed meanwhile, or was closed
-    if (document.version !== version || document.isClosed)
-      return
-
-    const found = []
-
-    for (const line of out.split('\n')) {
-      const parts = line.startsWith(`${document.fileName}:`) && /^(\d+): (.*)$/.exec(line.slice(document.fileName.length + 1))
-
-      if (parts) {
-        const mistake = new vscode.Diagnostic(placeOf(document, parts[1] - 1, parts[2]), parts[2])
-
-        mistake.source = 'madi check'
-        found.push(mistake)
-      }
-    }
-
-    if (status !== 0 && found.length === 0)
-      log.appendLine(`madi check ${document.fileName}\n${out}${err}`)
-
-    mistakes.set(document.uri, found)
-
-  } catch (error) {
-    sayProblem(error)
-  }
-}
-
-async function format(document) {
+async function connect() {
   if (!vscode.workspace.isTrusted)
-    return []
+    return
 
-  try {
-    const old = document.getText()
-    const { status, out, err } = await call(['format', '-'], path.dirname(document.fileName), old)
+  const text = await problem()
 
-    // Code that can't be read stays as it is, and check says why
-    if (status !== 0) {
-      log.appendLine(`madi format ${document.fileName}\n${err}`)
-      return []
-    }
+  if (text) {
+    const open = 'Open Settings'
 
-    return out === old ? [] : [vscode.TextEdit.replace(new vscode.Range(document.positionAt(0), document.positionAt(old.length)), out)]
+    log.info(text)
 
-  } catch (error) {
-    sayProblem(error)
-    return []
+    if (await vscode.window.showErrorMessage(text, open) === open)
+      vscode.commands.executeCommand('workbench.action.openSettings', 'madi.')
+
+    return
   }
+
+  const { file, first } = program()
+
+  client = new LanguageClient('madi', 'Madi', { command: file, args: [...first, 'server'] }, {
+    documentSelector: [{ language: 'madi', scheme: 'file' }],
+    outputChannel: log,
+    revealOutputChannelOn: RevealOutputChannelOn.Never,
+    middleware: { handleDiagnostics: (uri, found, next) => next(uri, settings().get('check') ? found : []) },
+  })
+
+  await client.start()
+}
+
+// One after the other, also when settings change quickly
+let connecting = Promise.resolve()
+
+function reconnect() {
+  connecting = connecting.then(async () => {
+    const old = client
+
+    client = undefined
+    await old?.dispose()
+    await connect()
+  }).catch(error => log.info(String(error.stack ?? error)))
 }
 
 // Runs in the terminal, where it can be typed into
@@ -219,33 +164,23 @@ async function test(uri) {
 }
 
 function activate(context) {
-  mistakes = vscode.languages.createDiagnosticCollection('madi')
-  log = vscode.window.createOutputChannel('Madi')
-
-  const checkAll = () => vscode.workspace.textDocuments.forEach(check)
+  log = vscode.window.createOutputChannel('Madi', { log: true })
 
   context.subscriptions.push(
-    mistakes,
     log,
-    vscode.languages.registerDocumentFormattingEditProvider({ language: 'madi', scheme: 'file' }, { provideDocumentFormattingEdits: format }),
-    vscode.workspace.onDidOpenTextDocument(check),
-
-    // Others can use what's in this file
-    vscode.workspace.onDidSaveTextDocument(document => { if (isMadi(document)) checkAll() }),
-    vscode.workspace.onDidCloseTextDocument(document => mistakes.delete(document.uri)),
-    vscode.workspace.onDidGrantWorkspaceTrust(checkAll),
+    vscode.workspace.onDidGrantWorkspaceTrust(reconnect),
     vscode.workspace.onDidChangeConfiguration(change => {
-      if (change.affectsConfiguration('madi')) {
-        saidMissing = false
-        checkAll()
-      }
+      if (change.affectsConfiguration('madi'))
+        reconnect()
     }),
     vscode.commands.registerCommand('madi.run', run),
     vscode.commands.registerCommand('madi.replay', replay),
     vscode.commands.registerCommand('madi.try', tryIt),
     vscode.commands.registerCommand('madi.test', test))
 
-  checkAll()
+  reconnect()
 }
 
-module.exports = { activate }
+const deactivate = () => client?.dispose()
+
+module.exports = { activate, deactivate }

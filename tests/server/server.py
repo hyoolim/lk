@@ -1,0 +1,262 @@
+"""Talks to madi server like an editor does. Usage: server.py path/to/madi path/to/stdlib
+
+A ^ in the code of a test is where the cursor is, and isn't part of the code."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+MADI, LIBRARY = [os.path.abspath(p) for p in sys.argv[1:3]]
+failed = 0
+
+
+class Server:
+    def __init__(self, folder):
+        self.folder = folder
+        self.process = subprocess.Popen([MADI, '-l', LIBRARY, 'server'], cwd='/', stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.last = 0
+        self.mistakes = {}
+        self.said = self.ask('initialize', {'rootUri': self.uri(''), 'capabilities': {}})
+        self.tell('initialized', {})
+
+    def uri(self, name):
+        return Path(self.folder, name).as_uri()
+
+    def send(self, message):
+        data = json.dumps({'jsonrpc': '2.0', **message}, ensure_ascii=False).encode()
+        self.process.stdin.write(b'Content-Length: %d\r\n\r\n' % len(data) + data)
+        self.process.stdin.flush()
+
+    def tell(self, method, params):
+        self.send({'method': method, 'params': params})
+
+    def read(self):
+        size = 0
+        while line := self.process.stdout.readline().strip():
+            if line.lower().startswith(b'content-length:'):
+                size = int(line.split(b':')[1])
+        message = json.loads(self.process.stdout.read(size))
+        if message.get('method') == 'textDocument/publishDiagnostics':
+            self.mistakes[message['params']['uri']] = message['params']['diagnostics']
+        return message
+
+    def ask(self, method, params):
+        self.last += 1
+        self.send({'id': self.last, 'method': method, 'params': params})
+        while True:
+            message = self.read()
+            if message.get('id') == self.last:
+                return message
+
+    def open(self, name, code):
+        """Gives the place of the ^"""
+        self.tell('textDocument/didOpen', {'textDocument': {
+            'uri': self.uri(name), 'languageId': 'madi', 'version': 1, 'text': code.replace('^', '')}})
+        return self.place(name, code)
+
+    def place(self, name, code):
+        before = code.partition('^')[0].split('\n')
+        return {'textDocument': {'uri': self.uri(name)},
+                'position': {'line': len(before) - 1, 'character': len(before[-1].encode('utf-16-le')) // 2}}
+
+    def wait(self, name):
+        self.mistakes.pop(self.uri(name), None)
+        while self.uri(name) not in self.mistakes:
+            self.read()
+        return self.mistakes[self.uri(name)]
+
+
+def same(name, got, wanted):
+    global failed
+    if got != wanted:
+        failed += 1
+        print(f'FAILED: {name}\n  got    {got!r}\n  wanted {wanted!r}')
+
+
+def marked(code, r):
+    """What's in a range"""
+    lines = [line.encode('utf-16-le') for line in code.replace('^', '').split('\n')]
+    start, end = r['start'], r['end']
+    if start['line'] != end['line']:
+        return '(many lines)'
+    return lines[start['line']][start['character'] * 2:end['character'] * 2].decode('utf-16-le')
+
+
+def spots(ranges):
+    return sorted((r['start']['line'], r['start']['character']) for r in ranges)
+
+
+def changed(code, edits):
+    lines = [line.encode('utf-16-le') for line in code.replace('^', '').split('\n')]
+    for e in sorted(edits, key=lambda e: (e['range']['start']['line'], e['range']['start']['character']), reverse=True):
+        line, a, b = e['range']['start']['line'], e['range']['start']['character'] * 2, e['range']['end']['character'] * 2
+        lines[line] = lines[line][:a] + e['newText'].encode('utf-16-le') + lines[line][b:]
+    return '\n'.join(l.decode('utf-16-le') for l in lines)
+
+
+SHOP = """# What a tea costs
+Price := Number.from(0)
+Tea := type { name : String, price : Price }
+
+# Adds up what's ordered
+cost := { tea : Tea, count : Integer -> Number |
+    all := tea.price * count
+    all
+}
+cost += { tea : Tea | cost(tea, 1) }
+chai := Tea { name = 'Chai'; price = 5 }
+writeLine("마디 😀 {cost(chai, 2)}", cost(chai))
+"""
+
+
+def test(folder):
+    s = Server(folder)
+    can = s.said['result']['capabilities']
+    same('abilities', all(can.get(k) for k in ('hoverProvider', 'definitionProvider', 'renameProvider', 'completionProvider')), True)
+
+    # Mistakes, at the word
+    code = "total := 5\nwriteLine('😀', totl)\n"
+    s.open('typo.madi', code)
+    found = s.wait('typo.madi')
+    same('one mistake', [m['message'] for m in found], ['Unknown word totl. Did you mean total?'])
+    same('its place', marked(code, found[0]['range']), 'totl')
+    s.tell('textDocument/didChange', {'textDocument': {'uri': s.uri('typo.madi'), 'version': 2}, 'contentChanges': [{'text': code.replace('totl', 'total')}]})
+    same('no mistake anymore', s.wait('typo.madi'), [])
+    s.tell('textDocument/didChange', {'textDocument': {'uri': s.uri('typo.madi'), 'version': 3}, 'contentChanges': [{'text': 'f := {\n  1\n'}]})
+    same('broken code', [(m['message'], m['range']['start']['line']) for m in s.wait('typo.madi')], [('Cannot find } to close function', 0)])
+    s.tell('textDocument/didClose', {'textDocument': {'uri': s.uri('typo.madi')}})
+    same('closed', s.wait('typo.madi'), [])
+
+    # Definitions
+    def definition(code, name='one.madi'):
+        r = s.ask('textDocument/definition', s.open(name, code))
+        r = r['result']
+        return r and [(os.path.basename(x['uri']), x['range']['start']['line'], x['range']['start']['character']) for x in (r if isinstance(r, list) else [r])]
+
+    same('a function', definition(SHOP.replace('{cost(chai', '{co^st(chai')), [('one.madi', 5, 0)])
+    same('an argument', definition(SHOP.replace('tea.price *', 'te^a.price *')), [('one.madi', 5, 10)])
+    same('a field', definition(SHOP.replace('tea.price *', 'tea.pr^ice *')), [('one.madi', 2, 29)])
+    same('a field that is given', definition(SHOP.replace("price = 5", "pri^ce = 5")), [('one.madi', 2, 29)])
+    same('a type', definition(SHOP.replace("price : Price", "price : Pri^ce")), [('one.madi', 1, 0)])
+    same('right after a word', definition(SHOP.replace('{cost(chai', '{cost^(chai')), [('one.madi', 5, 0)])
+    same('the library', definition("write^Line(1)"), None)
+    same('nothing', definition("5 ^+ 5"), [])
+    same('a method', definition("Dog := Object.with {\n    .bark := { | 'woof' }\n}\nDog.new.ba^rk"), [('one.madi', 1, 5)])
+    same('the inner one', definition("x := 1\nf := { x | x + 1 }\nf(^x)"), [('one.madi', 0, 0)])
+    same('the argument', definition("x := 1\nf := { x | ^x + 1 }\nf(x)"), [('one.madi', 1, 7)])
+
+    # Modules, and files that share their names
+    os.makedirs(folder + '/store')
+    Path(folder, 'store/prices.madi').write_text('# From the list\nprice := { name : String | 4 + tax }\n')
+    Path(folder, 'store/taxes.madi').write_text('tax := 1\n')
+    Path(folder, 'main.madi').write_text("store := use('store')\nwriteLine(store.price('tea'))\n")
+    same('in a module', definition("store := use('store')\nstore.pri^ce('tea')"), [('prices.madi', 1, 0)])
+    same('the module', definition("store := use('sto^re')"), [('prices.madi', 0, 0), ('taxes.madi', 0, 0)])
+    same('in another file of the folder', definition('price := { name : String | 4 + ta^x }', 'store/prices.madi'), [('taxes.madi', 0, 0)])
+    same('no mistakes in there', s.wait('store/prices.madi'), [])
+    s.tell('textDocument/didClose', {'textDocument': {'uri': s.uri('store/prices.madi')}})
+
+    # Uses
+    def references(code, all=True):
+        place = s.open('one.madi', code)
+        return spots(x['range'] for x in s.ask('textDocument/references', {**place, 'context': {'includeDeclaration': all}})['result'])
+
+    code = SHOP.replace('{cost(chai', '{co^st(chai')
+    same('all uses', references(code), [(5, 0), (9, 0), (9, 22), (11, 18), (11, 35)])
+    same('without the definition', references(code, False), [(9, 0), (9, 22), (11, 18), (11, 35)])
+    place = s.open('store/taxes.madi', 'ta^x := 1\n')
+    used = s.ask('textDocument/references', {**place, 'context': {'includeDeclaration': True}})['result']
+    same('uses in other files', sorted(os.path.basename(x['uri']) for x in used), ['prices.madi', 'taxes.madi'])
+
+    # Renaming
+    def rename(code, name, file='one.madi'):
+        r = s.ask('textDocument/rename', {**s.open(file, code), 'newName': name})
+        if 'error' in r:
+            return r['error']['message']
+        changes = r['result']['changes']
+        if list(changes) != [s.uri(file)]:
+            return {os.path.basename(u): len(e) for u, e in changes.items()}
+        return changed(code, changes[s.uri(file)])
+
+    same('rename a function', rename(SHOP.replace('{cost(chai', '{co^st(chai'), 'price_of'), SHOP.replace('cost', 'price_of').replace('a tea price_ofs', 'a tea costs'))
+    same('rename an argument', rename('f := { ^a, b | c := a + b; { a | a } }\na := 5', 'first'), 'f := { first, b | c := first + b; { a | a } }\na := 5')
+    same('rename in other files', rename('price := { name : String | 4 + ta^x }', 'rate', 'store/prices.madi'), {'prices.madi': 1, 'taxes.madi': 1})
+    same('rename what a module gives', rename('# From the list\npri^ce := { name : String | 4 + tax }\n', 'cost', 'store/prices.madi'), {'prices.madi': 1, 'main.madi': 1})
+    same('a name that is there', rename('a := 1\n^b := 2\na + b', 'a').startswith('a already means'), True)
+    same('a name that would be caught', rename('^x := 1\nf := { y | x + y }', 'y').startswith('y already means'), True)
+    same('a name that would catch others', rename('x := 1\nf := { ^y | x + y }', 'x').startswith('x already means'), True)
+    same('not a name', rename('^x := 1', 'a b').startswith("'a b' can't be a name"), True)
+    same('a capital letter', rename('^x := 1', 'X').startswith('A name with a capital letter'), True)
+    same('a field', rename(SHOP.replace('tea.price *', 'tea.pr^ice *'), 'cost').startswith('.price can be a part of anything'), True)
+    same('from the library', rename('write^Line(1)', 'say'), 'writeLine is not from this program')
+    same('a word between blocks', rename('f := { a, ^b | a() }\nf { 1 } b { 2 }', 'c').startswith('b is also a word between blocks'), True)
+
+    # Hover
+    def hover(code):
+        r = s.ask('textDocument/hover', s.open('one.madi', code))['result']
+        return r and r['contents']['value'].replace('```madi\n', '').replace('\n```', '')
+
+    same('hover over a function', hover(SHOP.replace('{cost(chai', '{co^st(chai')),
+         "cost := { tea : Tea, count : Integer -> Number }\ncost += { tea : Tea }\n\nAdds up what's ordered")
+    same('hover over a variable', hover(SHOP.replace('cost(chai))', 'cost(ch^ai))')), 'chai : Tea')
+    same('hover over an argument', hover(SHOP.replace('* count', '* cou^nt')), 'count : Integer')
+    same('hover over a type', hover(SHOP.replace('chai := Tea', 'chai := T^ea')), 'Tea := type { name : String, price : Price }')
+    same('hover over a field', hover(SHOP.replace('tea.price *', 'tea.pr^ice *')), 'price : Price')
+    same('hover over a method', hover("'a'.rep^lace('a', 'b')").startswith('String.replace('), True)
+    same('hover over what the library has', hover("write^Line(1)").startswith('writeLine(...)'), True)
+    same('hover over a rule', hover("nev^er('x') { False }").startswith('never\n\nA rule'), True)
+    same('hover over nothing', hover('5 + 5 ^ '), None)
+
+    # Completion
+    def complete(code):
+        r = s.ask('textDocument/completion', s.open('one.madi', code))['result']
+        return [i['label'] for i in sorted(r, key=lambda i: i['sortText'])]
+
+    same('fields', complete(SHOP + 'chai.^')[:2], ['name', 'price'])
+    same('fields in the middle of broken code', complete(SHOP + 'on("x") { if(chai.^\n\nf := { 1 }')[:2], ['name', 'price'])
+    same('methods', 'replace' in complete("'a'.re^"), True)
+    same('nothing private', [n for n in complete("'a'.^") if n.startswith('_')], [])
+    names = complete(SHOP + 'f := { mine | ^ }')
+    same('the closest name', names[0], 'mine')
+    same('names around', {'mine', 'cost', 'chai', 'Tea', 'writeLine'} <= set(names), True)
+    same('fields that are missing', complete(SHOP + "Tea { name = 'x'; ^ }")[0], 'price')
+    same('no fields as a value', 'price' in complete(SHOP + "Tea { name = ^ }"), False)
+    same('what is in a module', complete("store := use('store')\nstore.^"), ['price', 'tax'])
+    same('in a text', complete("'a ^'"), [])
+    same('in a value of a text', complete(SHOP + '"{chai.^}"')[:1], ['name'])
+    same('in a comment', complete("# a ^"), [])
+    same('in a number', complete("x := 1.5^"), [])
+    same('a rule', 'never' in complete("on('x') { 1 }\n^"), True)
+
+    # The names in a file
+    s.open('one.madi', SHOP)
+    listed = s.ask('textDocument/documentSymbol', {'textDocument': {'uri': s.uri('one.madi')}})['result']
+    same('names', [x['name'] for x in listed], ['Price', 'Tea', 'cost', 'chai'])
+    same('names of fields', [x['name'] for x in listed[1]['children']], ['name', 'price'])
+
+    # Formatting
+    s.open('one.madi', 'x:=1')
+    edits = s.ask('textDocument/formatting', {'textDocument': {'uri': s.uri('one.madi')}, 'options': {}})['result']
+    same('format', [e['newText'] for e in edits], ['x := 1\n'])
+    s.open('one.madi', 'x:=(1')
+    same('format broken code', s.ask('textDocument/formatting', {'textDocument': {'uri': s.uri('one.madi')}, 'options': {}})['result'], [])
+
+    # Something it doesn't know, and the end
+    same('unknown', s.ask('textDocument/zork', {})['error']['code'], -32601)
+    same('shutdown', s.ask('shutdown', None)['result'], None)
+    s.tell('exit', None)
+    same('exit status', s.process.wait(10), 0)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    # A space, since that's written in another way in addresses
+    folder = os.path.realpath(folder) + '/a b'
+    os.mkdir(folder)
+    test(folder)
+
+print('Server: all passed' if failed == 0 else f'{failed} failed')
+sys.exit(failed > 0)

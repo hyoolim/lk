@@ -31,6 +31,7 @@ look := { c, place, at |
 # rex@bark, which gives Nil if there's none
 look_slot := { c, place, at |
     look(c.on, place, at)
+    note(c.start, c.name, 'member', place, Nil)
     if(program.round > 1) { check_anywhere(c.name, c.line) }
 }
 
@@ -39,6 +40,7 @@ lost := { at | if(!at.nil?) { Filling.new(at.language, Nil) } }
 look_function := { c, at | look_function(c, at, False) }
 look_function += { c, at, later? |
     look_params(c.takes, c.place.parent)
+    note_params(c.takes, c.place)
     before := program.checked
     if(program.round > 1) { entering(c, later?) }
     look_all(c.body, c.place, at)
@@ -134,6 +136,7 @@ look_bare := { c, place, at |
     args := c.args
     if(c._retrieve('loads?') == True && (args.nil?.not?)) {
         look_name(c, place, at)
+        if(!c._retrieve('files').nil?) { note(args.at(0).start, args.at(0).value, 'module', place, c.files) }
         args.each { v | if(v.kind != 'function') { look(v, place, at) } }
         settings_in(c).values.each { v | look(v, place, at) }
         return(Nil)
@@ -174,6 +177,7 @@ look_name := { c, place, at |
     name := c.name
     f := find(place, name)
     if(program.round == 1) { return(f) }
+    note_word(c, place, f)
 
     # A line that only loads it isn't a use, see check_loading
     if(!(c.same_object?(program.statement) && c.args.nil?)) { if(f.kind == 'missing' ? { f.certain? } ! { f.kind == 'live' && f.sure? }) { add_use(name) } }
@@ -223,6 +227,7 @@ look_define := { c, place, at |
             check_value(args.last, args.at(1), place, args.at(0).value, c.line)
         }
     }
+    note_defined(c, place)
     d := c._retrieve('def')
     if(!d.nil?) { d.seen? = True }
 }
@@ -244,6 +249,7 @@ look_assign := { c, place, at |
     value := c.args.at(1)
     look(value, place, at)
     f := find(place, name)
+    if(f.kind == 'def') { note(c.args.at(0).start, name, 'def', place, f.def) }
     has_language? := False
     p := place
     while(!p.nil?) {
@@ -282,6 +288,7 @@ look_assign := { c, place, at |
 look_self := { c, place, at |
     args := c.args
     name := c.name
+    note_member(c, place, Nil)
     if(!args.nil?) {
         if((name == ':=' || name == ':' || name == '=') && args.size > 0) {
             has_type? := name == ':' || (args.size == 3)
@@ -321,6 +328,7 @@ look_dot := { c, place, at |
         look(c.on, place, at)
     }
     on := type_of(c.on, place)
+    note_member(c, place, on)
     if(on.nil? ? False ! { type_with_condition?(c, on, args) }) {
         block := args.last
         ask(block, 'condition', args.at(0))
@@ -578,11 +586,13 @@ look_fields := { c, shape, own?, place, at, new? |
     given := Map.new
     title := own? ? { name_of(shape) } ! { shape._CLASS }
     fields := own? ? { shape.fields } ! { set_of(shape._fields) }
+    note(block.start, block.end, title, 'filling', block.place, shape)
     block.body.each { s |
         field? := s.kind == 'bare' && (s.name == '=') && (s.args.nil?.not?)
         if(!field?) { report(s.line, 'Fields are given by name, such as x = 1'); return(Nil) }
         name := s.args.at(0).value
         look(s.args.at(1), block.place, lost(at))
+        note(s.args.at(0).start, name, 'field', block.place, own? ? { fields.at(name) } ! Nil)
         if(fields.has?(name)) {
             if(given.has?(name)) { report(s.line, name ++ ' is given twice') }
             given.set!(name, s.args.at(1))
@@ -647,6 +657,7 @@ look_shape := { block |
     block.body.reject { s | s.kind == 'bare' && ['sees', 'changes'].has?(s.name) && !s.args.nil? } .each { s |
         field? := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
         if(field? && (s.args.nil? ? False ! { s.args.size > 1 })) {
+            note(s.args.at(0).start, s.args.at(0).value, 'field', block.place, Nil)
             look_type(s.args.at(1), block.place)
             check_answer(s.args.at(0).value, s.args.at(1), block.place, s.line)
             if(s.args.size == 3) {

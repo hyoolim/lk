@@ -22,6 +22,7 @@
 #   calls.madi    arguments, cases, following a call, and blocks
 #   words.madi    HTML, CSS and languages
 #   style.madi    names with ? and !, and needs
+#   notes.madi    what each name stands for, for editors
 #
 # They're one module, so all of them share their names. What changes during a
 # check is in the program, so that nothing stays from the last one.
@@ -37,6 +38,7 @@ folder_of := { path |
     parts.size == 1 ? '.' ! { parts.limit(parts.size - 1).join('/') }
 }
 read_file := { path |
+    if(unsaved.size > 0) { if(unsaved.has?(Madi._real_path(path))) { return(unsaved.at(Madi._real_path(path))) } }
     file := File.new(path)
     file.open('r')
     text := file.readAll
@@ -92,16 +94,40 @@ find_mistakes_in_folder := { path : String |
 # define, it's checked together with those. Gives only what's wrong in this file, since what's in
 # others is shown there
 find_mistakes_in_file := { path : String, text : String |
+    folder := folder_of(path)
+    files := { | files_of(folder).map { f | last_part(f) == last_part(path) ? { [path, text] } ! { [f, read_file(f)] } } }
+    if(!only.nil? && together.has?(path)) { return(look_through(folder, files(), Nil, [])) }
     found := find_mistakes(path, text)
-    if(program.unknown.size > 0) {
-        unknown := program.unknown
-        folder := folder_of(path)
-        files := files_of(folder).map { f | last_part(f) == last_part(path) ? { [path, text] } ! { [f, read_file(f)] } }
-        if(files.any? { [f, code] | f != path && names_at_top(code).any? { n | unknown.has?(n) } }) {
-            found = look_through(folder, files, Nil, [])
+    unknown := program.unknown
+
+    # A file in past/ can use Past, since it's a part of that
+    own := last_part(folder).replace('_', '').lc
+    itself? := found.any? { m | m.text.has?(' without asking') && m.text.after(' uses ').before(' without asking').lc == own }
+    together.remove!(path)
+    if(unknown.size > 0 || itself?) {
+        if(itself? || files().any? { [f, code] | f != path && names_at_top(code).any? { n | unknown.has?(n) } }) {
+            together.set!(path, True)
+            found = look_through(folder, files(), Nil, [])
         }
     }
     found.keep { m | m.file == path }
+}
+
+# Paths that were checked with their folder
+together := Map.new
+
+# A path and a place in that file if someone only asks about that, or Nil to find all mistakes.
+# It's faster, since only the code around it is looked at
+only := Nil
+start_of := { c |
+    starts := ((c.args ||| []) ++ (c.on.nil? ? [] ! [c.on])).map { v | start_of(v) } .push!(c.start).keep { n | n >= 0 }
+    starts.size == 0 ? 0 ! { starts.min }
+}
+code_to_look_at := { file, code |
+    if(only.nil? || program.round < 2) { return(code) }
+    if(file != only.at(0)) { return([]) }
+    before := code.keep { c | start_of(c) <= only.at(1) }
+    before.size == 0 ? [] ! [before.last]
 }
 
 # What a file defines for the others in its folder
@@ -222,10 +248,12 @@ look_through := {
         program.roots.each { i, r |
             program.file = r.at(0)
             if(i >= program.first_file) {
-                r.at(1).each { c | program.statement = c; look(c, r.at(2), Nil) }
+                code_to_look_at(r.at(0), r.at(1)).each { c | program.statement = c; look(c, r.at(2), Nil) }
             }
         }
     }
+
+    if(!only.nil?) { return([]) }
 
     # What's wrong for every call was found in the function already
     in_functions := program.mistakes.map { m | [m.file, m.line] }

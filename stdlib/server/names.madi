@@ -1,0 +1,207 @@
+# Where a name is defined and used, renaming it, and the names in a file.
+needs(Check, DynamicLibrary, Madi)
+
+location := { path, start, size | file := file_with_path(path); made('uri', file.uri, 'range', file.range(start, start + size)) }
+location_of := { d | d.start < 0 ? Nil ! { location(d.place.file, d.start, d.name._byte_size) } }
+
+# The variable or function that a name stands for, or Nil for anything else
+def_of := { note |
+    if(note.kind == 'def') { return(note.of) }
+    if(note.kind == 'member' && !note.of.nil?) {
+        if(note.of.kind == 'place') { return(note.of.of.defs.at(note.name)) }
+    }
+    Nil
+}
+field_of := { note |
+    if(note.kind == 'field') { return(note.of) }
+    if(note.kind == 'member' && !note.of.nil?) {
+        if(note.of.kind == 'record') { return(note.of.of.fields.at(note.name)) }
+    }
+    Nil
+}
+definitions := { file, offset |
+    note := note_at(file, offset)
+    if(note.nil?) { return(Nil) }
+    d := def_of(note)
+    if(!d.nil?) { return(location_of(d)) }
+    field := field_of(note)
+    if(!field.nil?) { return(field.start < 0 ? Nil ! { location(field.home, field.start, field.name._byte_size) }) }
+    if(note.kind == 'module') { return(note.of.map { path | location(path, 0, 0) }) }
+    if(note.kind == 'word') { return(Nil) }
+
+    # Which object it is isn't known, so these are all that have one
+    made_slots(examined(file), note.name)
+}
+made_slots := { known, name |
+    found := []
+    known.notes.each { path, notes |
+        notes.values.each { n | if(n.kind == 'slot' && n.of == 'made' && n.name == name) { found.push!(location(path, n.start, name._byte_size)) } }
+    }
+    found
+}
+
+# Every place that has the same variable or function, as pairs of a path and a note
+places_of := { file, d |
+    home := real(d.place.file)
+    found := Map.new
+    look := { known |
+        known.notes.each { path, notes |
+            notes.values.each { n |
+                other := n.name == d.name ? { def_of(n) } ! Nil
+                same? := other.nil? ? False ! { other.start == d.start && real(other.place.file) == home }
+                if(same?) { found.set!([path, n.start], n) }
+            }
+        }
+    }
+    look(examined(file))
+
+    # Others can only see what isn't inside of a function
+    if(d.place.code.nil?) {
+        files_in_project().each { path |
+            if(real(path) != real(file.path)) {
+                other := file_with_path(path)
+                if(could_use?(other, home) && !place_in(other.text, [d.name]).nil?) { look(examined(other)) }
+            }
+        }
+        examined(file)
+    }
+    found.pairs.map { [key, note] | [key.at(0), note] }
+}
+
+# A file sees the names of its own folder, of what it gets with use, and of the library
+could_use? := { file, home |
+    folder := Check.folder_of(home)
+    names := [folder, home.limit(home.size - 5)].map { p | Madi._module_name((p % '/').last) } .reject { n | n == '' }
+    Check.folder_of(real(file.path)) == folder || file.text.has?('use(') || names.any? { n | file.text.has?(n) }
+}
+uses := { file, offset, all? |
+    note := note_at(file, offset)
+    d := note.nil? ? Nil ! { def_of(note) }
+    if(d.nil?) { return([]) }
+    if(d.start < 0) { return([]) }
+    places := places_of(file, d)
+    if(!all?) { places = places.reject { [path, n] | n.start == d.start && path == real(d.place.file) } }
+    places.map { [path, n] | location(path, n.start, n.name._byte_size) }
+}
+
+# Only what's certain. Anything could have a slot with the same name
+to_rename := { file, offset |
+    note := note_at(file, offset)
+    if(note.nil?) { refuse('There is no name here that Madi knows') }
+    d := def_of(note)
+    if(d.nil?) {
+        refuse(note.kind == 'word' ? note.name ++ ' is not from this program' ! {
+            ".{note.name} can be a part of anything, so Madi can't know where else it's used. Only variables, functions, arguments and types can be renamed"
+        })
+    }
+    if(d.start < 0) { refuse(note.name ++ ' is not from this program') }
+    if(DynamicLibrary.paths.any? { p | real(d.place.file).startsWith(real(p) ++ '/') } && (root.nil? || !real(d.place.file).startsWith(real(root) ++ '/'))) {
+        refuse(note.name ++ ' is from the library')
+    }
+    [note, d]
+}
+can_rename := { file, offset |
+    note := to_rename(file, offset).at(0)
+    made('range', file.range(note.start, note.start + note.name._byte_size), 'placeholder', note.name)
+}
+rename := { file, offset, name |
+    d := to_rename(file, offset).at(1)
+    old := d.name
+    if(first_word(name) != name || name == '' || name.at(0).digit?) { refuse("'{name}' can't be a name. It needs letters, digits and _, and can end with ? or !") }
+    if(name.at(0).between?(0cA, 0cZ) != old.at(0).between?(0cA, 0cZ)) {
+        refuse('A name with a capital letter can never change, and others can, so this would mean something else')
+    }
+    places := places_of(file, d)
+    places.each { [path, n] |
+        if(Check.find(n.place, name).kind == 'def') { refuse("{name} already means something else there, see line {Check.find(n.place, name).def.line}") }
+
+        # A word between blocks is the name of an argument
+        if(d.param? && file_with_path(path).text.has?("} {old} \{")) { refuse(old ++ ' is also a word between blocks, as in f { ... } ' ++ old ++ ' { ... }. Rename it by hand') }
+    }
+
+    # What has the new name now would get this one instead
+    known := examined(file)
+    notes_in(known, d.place.file).each { n |
+        if(n.name == name && (n.kind == 'def' || n.kind == 'word') && inside?(n.place, d.place)) {
+            refuse(name ++ ' already means something else there')
+        }
+    }
+    changes := Map.new
+    places.each { [path, n] |
+        other := file_with_path(path)
+        if(!changes.has?(other.uri)) { changes.set!(other.uri, []) }
+        changes.at(other.uri).push!(made('range', other.range(n.start, n.start + old._byte_size), 'newText', name))
+    }
+    made('changes', changes)
+}
+inside? := { place, outer |
+    at := place
+    while(!at.nil?) {
+        if(at.defs.same_object?(outer.defs)) { return(True) }
+        at = at.parent
+    }
+    False
+}
+
+# The names in a file, for the outline and for jumping to one. While the code
+# can't be read, they're the ones from before
+last_symbols := Map.new
+symbols_in := { file |
+    read := Madi._read(file.text)
+    if(read.at(2).nil?) { last_symbols.set!(file.uri, symbols_of(file, read.at(0))) }
+    last_symbols.at(file.uri) ||| []
+}
+
+# Numbers that the protocol has for kinds of names
+Kinds := Map.new([['module', 2], ['type', 5], ['field', 8], ['function', 12], ['variable', 13], ['constant', 14], ['event', 24]])
+steps := ['on', 'every', 'always', 'never', 'eventually', 'formerly']
+symbols_of := { file, code |
+    found := []
+    code.each { c |
+        args := c.args ||| []
+        last := args.last
+        define? := (c.name == ':=' || c.name == ':') && args.size > 0 && args.at(0).kind == 'text'
+        if(define?) {
+            found.push!(symbol(file, args.at(0).value, kind_of_value(args.at(0).value, last), args.at(0).start, args.at(0).value._byte_size, last))
+        } else if(c.kind == 'bare' && steps.has?(c.name) && args.size > 0) {
+            what := args.at(0).kind == 'text' ? { args.at(0).value } ! { args.at(0).name }
+            found.push!(symbol(file, what.nil? ? c.name ! c.name ++ ' ' ++ what, 'event', c.start, c.name._byte_size, last))
+        } else if(c.kind == 'dot' && c.name == 'extend') {
+            found ++= inner_symbols(file, last)
+        }
+    }
+    found
+}
+kind_of_value := { name, value |
+    if(value.kind == 'function') { return('function') }
+    if(value.kind == 'bare') {
+        if(value.name == 'use') { return('module') }
+        if(['type', 'action', 'one_of', 'list_of', 'map_of'].has?(value.name)) { return('type') }
+    }
+    if(value.kind == 'dot' && ['with', 'where', 'from', 'view'].has?(value.name) && name.at(0).between?(0cA, 0cZ)) { return('type') }
+    name.at(0).between?(0cA, 0cZ) ? 'constant' ! 'variable'
+}
+inner_symbols := { file, value |
+    if(value.nil?) { return([]) }
+    if(value.kind == 'function') { return(symbols_of(file, value.body)) }
+    args := value.args ||| []
+    args.size > 0 && args.last.kind == 'function' ? { symbols_of(file, args.last.body) } ! []
+}
+symbol := { file, name, kind, start, size, value |
+    end := start + size
+    if(!value.nil?) { end = end.max(end_of(value)) }
+    made(
+        'name', name, 'kind', Kinds.at(kind),
+        'range', file.range(start, end),
+        'selectionRange', file.range(start, start + size),
+        'children', kind == 'function' || kind == 'event' ? [] ! { inner_symbols(file, value) }
+    )
+}
+
+# Only functions know where they end
+end_of := { c |
+    end := c.end
+    if(!c.args.nil?) { c.args.each { v | end = end.max(end_of(v)) } }
+    if(!c.on.nil?) { end = end.max(end_of(c.on)) }
+    end
+}

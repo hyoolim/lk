@@ -211,6 +211,19 @@ static void from_bytes_str_list(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(result);
 }
 
+// For the places in code from madi_code, which are in bytes
+static madi_num_t *get_byte_size(madi_str_t *self) {
+    return madi_num_new_from_int(MADI_VM, VEC_COUNT(MADI_SEQ_DATA(self)));
+}
+
+static madi_str_t *byte_slice(madi_str_t *self, madi_num_t *start, madi_num_t *length) {
+    int size = VEC_COUNT(MADI_SEQ_DATA(self)), first = MADI_NUM_TO_INDEX(start), count = MADI_NUM_TO_INDEX(length);
+
+    first = first < 0 ? 0 : first > size ? size : first;
+    count = count < 0 ? 0 : count > size - first ? size - first : count;
+    return madi_str_new_from_data(MADI_VM, MADI_SEQ_DATA(self)->first + first, count);
+}
+
 madi_charset_t *madi_str_to_charset(madi_str_t *self) {
     madi_charset_t *charset = madi_charset_new(MADI_VM);
 
@@ -247,6 +260,8 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_func_set_basic(str, "at", MADI_BASIC_AT, false);
     madi_obj_set_cfunc_madi(str, "_split", split_str_str, str, NULL);
     madi_obj_set_cfunc_madi(str, "bytes", bytes_str, NULL);
+    madi_obj_set_cfunc_creturn(str, "_byte_size", get_byte_size, NULL);
+    madi_obj_set_cfunc_creturn(str, "_byte_slice", byte_slice, vm->t_int, vm->t_int, NULL);
     madi_obj_set_cfunc_madi(str, "from_bytes", from_bytes_str_list, vm->t_list, NULL);
     madi_obj_set_cfunc_creturn(str, "find", madi_str_find_char, ch, num, NULL);
     madi_obj_set_cfunc_creturn(str, "find", madi_str_find_charset, charset, num, NULL);

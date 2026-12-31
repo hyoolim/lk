@@ -1,0 +1,49 @@
+gibo 11
+program shop.madi
+seed 2031680545
+madi 2026-12-31 286cbb8
+machine Linux x86-64
+code
+    # A tea shop. Each on(...) is a button, or a word you type
+    total := 0
+    sold := []
+    
+    add := { what : String, price : Number |
+        sold.push!(what)
+        total += price
+        writeLine(what, ', that makes $', total)
+    }
+    
+    on('tea') { add('Tea', 4) }
+    on('cake') { add('Cake', 6) }
+    
+    on('coupon') {
+        total -= 5
+        writeLine('$5 off, that makes $', total)
+    }
+    
+    on('pay') {
+        writeLine('Paid $', total, ' for ', sold.join(' and '))
+        total = 0
+        sold = []
+    }
+start 1798690349.584352
+click 1798690350.832798 tea
+> Tea, that makes $4
+click 1798690352.135265 cake
+> Cake, that makes $10
+click 1798690353.438446 coupon
+> $5 off, that makes $5
+click 1798690354.740175 pay
+> Paid $5 for Tea and Cake
+click 1798690356.042488 cake
+> Cake, that makes $6
+click 1798690357.344745 pay
+> Paid $6 for Cake
+click 1798690358.647173 coupon
+> $5 off, that makes $-5
+click 1798690359.949972 tea
+> Tea, that makes $-1
+click 1798690361.25224 pay
+> Paid $-1 for Tea
+end 1798690361.252665

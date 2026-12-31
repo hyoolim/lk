@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs the examples in extra, so that changes to the language don't leave them behind. Then replays the
-# recordings in examples, which has to give the same as when they were made, and runs madi check on both
+# recordings in examples, which has to give the same as when they were made, follows the tour, and runs madi check
+# on all of them
 # Not here: socket, which needs two programs and a port, and ext, which is built on its own
 # Usage: run.sh path/to/madi path/to/stdlib path/to/extra path/to/examples
 set -u
@@ -63,8 +64,36 @@ for program in "$examples"/*.madi; do
     fi
 done
 
+# The tour: what it says happens, before and after the line that it says to change, and with the one to add
+tour=$examples/../tour
+mkdir "$dir/tour"
+cp "$tour/shop.madi" "$tour/shop.gibo" "$dir/tour"
+fix=$(grep -F 'total = 0.max(' "$tour/README.md")
+gift=$(grep "^on('gift')" "$tour/README.md")
+
+# says line command...: runs it in a copy of the tour, and looks for a line in what it prints
+says() {
+    expected=$1
+    shift
+    (cd "$dir/tour" && "$madi" -l "$stdlib" "$@") > "$actual" 2>&1
+
+    if ! grep -qxF -- "$expected" "$actual"; then
+        echo "tour: madi $* didn't print: $expected"
+        cat "$actual"
+        failed=1
+    fi
+}
+
+says 'Replayed 9 clicks, the same as recorded' replay shop.gibo
+says 'Broken rule: the shop owes money' replay shop.gibo shop.madi
+says '    click coupon' shorten shop.gibo shop.madi
+sed "s/^ *total -= 5$/$fix/" "$tour/shop.madi" > "$dir/tour/shop.madi"
+says 'Replayed 9 clicks with changed code' replay --rules stop shop.gibo shop.madi
+echo "$gift" >> "$dir/tour/shop.madi"
+says '    click gift' try --seed 1 shop.madi
+
 # None of them has mistakes, so whatever madi check finds is a false alarm
-for program in "$examples"/*.madi; do
+for program in "$examples"/*.madi "$tour/shop.madi"; do
     "$madi" -l "$stdlib" check "$program" > "$dir/$(basename "$program").check" 2>&1 &
 done
 "$madi" -l "$stdlib" check "$extra"/[d-t]*.madi "$extra"/shootout/*.madi > "$dir/extra.check" 2>&1 &

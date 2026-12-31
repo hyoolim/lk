@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>name</key>
+	<string>Indents</string>
+	<key>scope</key>
+	<string>source.madi</string>
+	<key>settings</key>
+	<dict>
+		<key>decreaseIndentPattern</key>
+		<string>^\s*[\}\]\)]</string>
+		<key>increaseIndentPattern</key>
+		<string>^.*[\{\[\(][^\}\]\)\'"]*$</string>
+	</dict>
+	<key>uuid</key>
+	<string>387AEDF4-9A3B-5DBE-BFD2-3F6FE71A67A3</string>
+</dict>
+</plist>

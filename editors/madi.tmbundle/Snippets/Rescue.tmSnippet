@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>content</key>
+	<string>rescue { ${1:e} | $0 }</string>
+	<key>name</key>
+	<string>Rescue</string>
+	<key>scope</key>
+	<string>source.madi</string>
+	<key>tabTrigger</key>
+	<string>rescue</string>
+	<key>uuid</key>
+	<string>2A1078C9-EA42-57F2-AC8A-9E05A265B1B5</string>
+</dict>
+</plist>

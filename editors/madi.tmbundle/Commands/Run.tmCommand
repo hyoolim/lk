@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>autoScrollOutput</key>
+	<true/>
+	<key>beforeRunningCommand</key>
+	<string>saveActiveFile</string>
+	<key>command</key>
+	<string>#!/bin/bash
+. "$TM_BUNDLE_SUPPORT/madi.sh"
+need_madi
+cd "$TM_DIRECTORY" || exit
+
+# Programs with these only run with madi record, and are typed into
+if grep -qE '^(on|every|always|never|eventually)\(' "$TM_FILENAME"; then
+    run_in_terminal record "$TM_FILENAME"
+    exit 200
+fi
+
+run_madi "$TM_FILENAME" 2&gt;&amp;1 &lt;/dev/null
+exit 0
+</string>
+	<key>input</key>
+	<string>none</string>
+	<key>keyEquivalent</key>
+	<string>@r</string>
+	<key>name</key>
+	<string>Run</string>
+	<key>outputFormat</key>
+	<string>text</string>
+	<key>outputLocation</key>
+	<string>newWindow</string>
+	<key>scope</key>
+	<string>source.madi</string>
+	<key>uuid</key>
+	<string>84DD25DA-4720-525D-B04D-A3DDAD0D873A</string>
+	<key>version</key>
+	<integer>2</integer>
+</dict>
+</plist>

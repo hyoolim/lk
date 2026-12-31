@@ -1,0 +1,6 @@
+make.mjs
+test/**
+node_modules/**
+package-lock.json
+*.vsix
+.gitignore

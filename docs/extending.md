@@ -20,7 +20,7 @@
 | `playground/` | See [Playground](playground.md) |
 | `examples/` | Programs that can be recorded, each with a recording |
 | `extra/` | More example programs and an example extension |
-| `editors/` | Syntax highlighting for TextMate. `extra/madi.vim` is for Vim |
+| `editors/` | See [Editors](editors.md). The colors and snippets in `madi.tmbundle` are also those of the extension for VS Code. `extra/madi.vim` is for Vim |
 | `tests/` | See [Tests](#tests) |
 
 The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format` has the formatting.

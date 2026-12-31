@@ -39,6 +39,8 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is what a line gives, and `# Error:` how its error starts. A block with a name, as in ` ```madi shop.madi `, is a whole program, and the commands in a ` ```console ` block after it have to print what's there. Code that can't run by itself goes in a plain block, without `madi`.
 
+`make editors` builds the extension for VS Code, and checks that the colors of both editors start and end where Madi itself says that texts, comments and numbers do. The colors and snippets are only in `editors/madi.tmbundle`, and the extension copies them. After a change to the syntax, change the colors there too. CI runs this as well.
+
 To run a file: `./build/debug/madi -l stdlib <file.madi>` (`-l stdlib` loads the standard library)
 
 `make format` writes all `.madi` files in one style, see [Formatting](../docs/format.md). Run it after changing any. CI runs `make format CHECK=1`, which fails if a file isn't in that style. It leaves out `stdlib/css_from_mdn.madi`, which is never changed by hand.

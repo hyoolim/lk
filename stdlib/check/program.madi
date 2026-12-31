@@ -91,6 +91,9 @@ Program := Object.with {
         .in_core := Map.new
         .in_global := Map.new
         .nowhere := Map.new
+
+        # Names that nothing has, which may be from other files of its folder
+        .unknown := Map.new
         .live_cases := Map.new
 
         # Looking at what uses the names is done twice, and this is which one

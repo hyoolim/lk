@@ -181,9 +181,13 @@ look_name := { c, place, at |
         if(f.certain? && (!f.place.missing.has?(name))) { f.place.missing.set!(name, [program.file, c.line]) }
         return(f)
     }
-    if(f.kind == 'none') { report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place))) }
+    if(f.kind == 'none') {
+        program.unknown.set!(name, True)
+        report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place)))
+    }
     if(f.kind == 'unknown') {
         if(f.sure?.not? && (program.globals.has?(name).not?) && (nowhere?(name)) && in_past?(place).not?) {
+            program.unknown.set!(name, True)
             report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place) ++ program.all_names.keys))
         }
     }
@@ -264,6 +268,7 @@ look_assign := { c, place, at |
         return(Nil)
     }
     if((f.kind == 'none' || f.kind == 'live') && f.sure?) {
+        program.unknown.set!(name, True)
         near := similar(name, names_in(place).reject { n | n.at(0).between?(0cA, 0cZ) })
         report(c.line, 'Cannot assign to ' ++ name ++ ', which is not defined' ++ (near == '' ? '. ' ! { near ++ ' ' }) ++ 'Use ' ++ name ++ ' := to make it')
     }

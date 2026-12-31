@@ -23,6 +23,7 @@ shop.madi:6: n in price must be a Number, not 'much'
 - [What it finds](#what-it-finds)
 - [What it can't know](#what-it-cant-know)
 - [Words from somewhere else](#words-from-somewhere-else)
+- [In an editor](#in-an-editor)
 - [From Madi](#from-madi)
 
 It ends with exit status 1 if there are mistakes, and 0 if there are none, so it can be used in a test. It also takes a [recording](record-and-replay.md), and checks the code in it.
@@ -196,6 +197,10 @@ madi check --words playground/languages/app.madi playground/examples/expenses.ma
 ```
 
 The playground and the expense tracker show the same mistakes as [warnings](playground.md#warnings-while-you-edit) while you edit.
+
+## In an editor
+
+[VS Code and TextMate](editors.md) show the mistakes at their lines.
 
 ## From Madi
 

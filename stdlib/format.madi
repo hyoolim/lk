@@ -430,6 +430,13 @@ Format.extend {
     .command := { args |
         check? := args.has?('--check')
         paths := args.reject('--check')
+
+        # For editors, which have code that isn't saved yet
+        if(paths == ['-'] && !check?) {
+            rescue { e : Problem | STDERR.writeLine("{e.line}: {e.message}"); VirtualMachine.exit(1) }
+            Core.write(.code(STDIN.readAll))
+            return(Nil)
+        }
         if(paths.size == 0 || (paths.any? { p | p.startsWith('-') })) { Replay.stop('Usage: madi format [--check] program.madi ...') }
         has_failed? := False
         paths.each { path |

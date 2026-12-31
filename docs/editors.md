@@ -1,0 +1,72 @@
+# Editors
+
+- [VS Code](#vs-code)
+- [TextMate](#textmate)
+- [Other editors](#other-editors)
+
+VS Code and TextMate share the same colors and snippets, and both use the `madi` that's on your computer for the rest.
+
+## VS Code
+
+Build the extension, which needs Node, and install it:
+
+```sh
+make editors
+code --install-extension editors/vscode/madi.vsix
+```
+
+If `madi` isn't installed, say where it is in the settings:
+
+```json
+"madi.path": "/Users/me/madi/build/release/madi",
+"madi.library": "/Users/me/madi/stdlib"
+```
+
+- **Mistakes** from [`madi check`](check.md) show at their line when a file is opened or saved. `"madi.check": false` turns that off.
+- **[Formatting](format.md)** happens when you save. To turn that off, set `editor.formatOnSave` to `false` for `[madi]`.
+- **Commands** are in the menu next to the play button, and have keys:
+
+| Key | What it does |
+| --- | --- |
+| Ctrl+Alt+R | Runs the program in the terminal. One with `on` or rules runs with [`madi record`](record-and-replay.md), so you can type clicks |
+| Ctrl+Alt+P | Replays the last recording of the program with the code as it is now |
+| Ctrl+Alt+B | [Tries to break it](try.md) with random clicks |
+| Ctrl+Alt+T | Runs the tests of the project, or only the one that's open |
+
+## TextMate
+
+Open `editors/madi.tmbundle`, and TextMate installs it. If `madi` isn't installed, set `TM_MADI` to where it is and `TM_MADI_LIBRARY` to the folder of its library, in the settings under Variables.
+
+It also formats when you save, and marks the lines with mistakes. Click a mark to see what's wrong.
+
+| Key | What it does |
+| --- | --- |
+| ⌘R | Runs the program. One with `on` or rules opens in Terminal, so you can type clicks |
+| ⇧⌘R | Replays its last recording |
+| ⌃⌘B | Tries to break it |
+| ⌃⌘T | Runs the tests |
+| ⇧⌘T | Goes to a function or type in the file, which is TextMate's own |
+
+## Snippets
+
+Type the word and press Tab:
+
+| Word | What it makes |
+| --- | --- |
+| `fn`, `case` | A function, and another case of one |
+| `if`, `ife`, `each`, `rescue` | |
+| `type`, `action`, `object`, `where` | An `action` comes with its `on` |
+| `on`, `ont`, `every` | `ont` is an `on` that takes text |
+| `never`, `always`, `eventually` | [Rules](record-and-replay.md) |
+| `use`, `needs` | [Modules](language.md#files-and-libraries) |
+
+## Other editors
+
+`extra/madi.vim` has colors for Vim. For anything else, two commands are made for editors:
+
+```sh
+madi format - < shop.madi         # reads code and prints it formatted, without changing a file
+madi check --editor shop.madi     # only mistakes in this file
+```
+
+`madi format -` prints nothing if the code can't be read, and ends with exit status 1. `madi check --editor` is for one file at a time. If the file uses names that others in its folder define, it's checked together with those, as a part of the [module or program](language.md#files-and-libraries) that it is.

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>autoScrollOutput</key>
+	<true/>
+	<key>beforeRunningCommand</key>
+	<string>saveActiveFile</string>
+	<key>command</key>
+	<string>#!/bin/bash
+. "$TM_BUNDLE_SUPPORT/madi.sh"
+need_madi
+
+# A test runs by itself, and from any other file all tests of the project do
+case $TM_FILENAME in
+*_test.madi) run_madi test "$TM_FILEPATH" 2&gt;&amp;1 &lt;/dev/null ;;
+*) cd "${TM_PROJECT_DIRECTORY:-$TM_DIRECTORY}" &amp;&amp; run_madi test 2&gt;&amp;1 &lt;/dev/null ;;
+esac
+exit 0
+</string>
+	<key>input</key>
+	<string>none</string>
+	<key>keyEquivalent</key>
+	<string>^@t</string>
+	<key>name</key>
+	<string>Run Tests</string>
+	<key>outputFormat</key>
+	<string>text</string>
+	<key>outputLocation</key>
+	<string>newWindow</string>
+	<key>scope</key>
+	<string>source.madi</string>
+	<key>uuid</key>
+	<string>324F7683-2EC2-5534-BD4B-8B0967E6BCF8</string>
+	<key>version</key>
+	<integer>2</integer>
+</dict>
+</plist>

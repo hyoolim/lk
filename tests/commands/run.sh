@@ -587,4 +587,22 @@ has 'open.madi:2: Cannot find ) to close group' err
 grep -q 'x:=1' open.madi || fail 'format broken code: changed the file'
 check 'format nothing' 1 format
 has 'Usage: madi format' err
+
+# For editors. The file is part of its folder if it uses names from there
+name='format what an editor has'
+printf 'x:=1' | "$madi" -l "$lib" format - >out 2>err || fail "$name"
+echo 'x := 1' | cmp -s - out || fail "$name: wrong result"
+printf 'x:=(1' | "$madi" -l "$lib" format - >out 2>err && fail "$name: exit status"
+[ -s out ] && fail "$name: printed broken code"
+mkdir -p rooms
+printf 'chairs := 4\n' >rooms/kitchen.madi
+printf 'seats := { | chairs * 2 }\n' >rooms/hall.madi
+printf 'lamps := { | chairs + lights }\n' >rooms/attic.madi
+check 'check a file alone' 1 check rooms/hall.madi
+check 'check a file of a folder' 0 check --editor rooms/hall.madi
+check 'check a mistake in a file of a folder' 1 check --editor rooms/attic.madi
+[ "$(cat out)" = 'rooms/attic.madi:1: Unknown word lights' ] || fail "$name: something else"
+printf 'open := { | File.new(chairs) }\n' >rooms/door.madi
+check 'check what a file of a folder needs' 1 check --editor rooms/door.madi
+has 'Start it with needs(File)' out
 echo 'Commands: all passed'

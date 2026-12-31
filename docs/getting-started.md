@@ -53,6 +53,10 @@ madi [-l folder]... guide [topic [section]]
 
 There's no interactive prompt yet. An error that nothing rescues stops the program with exit status 1, and prints the file, the line and the message.
 
+## Set up your editor
+
+There's an extension for VS Code and a bundle for TextMate, with colors, snippets, formatting, and mistakes at their line. See [Editors](editors.md).
+
 ## Write programs with AI
 
 AI models haven't seen Madi before. [`skills/madi/SKILL.md`](../skills/madi/SKILL.md) teaches them what they need, and is a skill for Claude Code and other tools that read those. To use it in all of your projects:

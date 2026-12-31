@@ -29,5 +29,5 @@ cp "$(saved)" "$out/iphone.gibo"
 
 # The app opens what was saved last, so this is like opening a recording that someone sent
 xcrun simctl terminate "$phone" "$app" 2>/dev/null || true
-cp "$here/web.gibo" "$(saved)"
+cp "$here/../../tests/ui/web.gibo" "$(saved)"
 run_test testRecordingFromElsewhere

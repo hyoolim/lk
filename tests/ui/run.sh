@@ -1,0 +1,73 @@
+#!/bin/sh
+# Tests the words for apps, and that recordings from each device still do the same here.
+# Usage: run.sh path/to/madi path/to/stdlib path/to/root
+madi=$1
+lib=$2
+root=$3
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cd "$dir" || exit 1
+cat >live.madi <<END
+live := use('$root/playground/live') { Mirror = Mirror } .Live('$root/ui', 'saved')
+args.each { path | live.send(path) }
+END
+
+# Usage: shows expected files... What's there after those commands. The last screen counts
+shows() {
+    expected=$1
+    shift
+    "$madi" -l "$lib" live.madi "$@" >out 2>&1
+    grep '^screen' out | tail -1 | grep -qF "$expected" || {
+        echo "FAILED: after $* there is no $expected"
+        tail -3 out
+        exit 1
+    }
+}
+says() {
+    grep -q "^stopped	$1" out || { echo "FAILED: it doesn't say $1"; tail -3 out; exit 1; }
+}
+with_code() { printf 'open\ngibo 11\nprogram app.madi\nseed 1\ncode\n'; sed 's/^/    /' "$1"; echo 'start 1798502400'; }
+
+with_code "$root/ui/groceries.madi" >open
+printf 'do\nclick 1798502401 new\n' >new
+printf 'do\nenter 1798502402 what=Oat milk\n' >what
+printf 'do\nclick 1798502403 Add\n' >add
+printf 'do\nclick 1798502404 Tick {"id":"1798502403"}\n' >tick
+printf 'do\nenter 1798502405 hide=yes\n' >hide
+printf 'do\nclick 1798502406 tidy\n' >tidy
+
+shows '"words":"0 of 0"' open
+shows '"close":"cancel","is":"sheet"' open new
+shows '"words":"What do you need?"' open new add
+shows '{"box":"what","is":"field","kind":"text","label":"What","value":"Oat milk"}' open new what
+shows '"done":false,"id":"1798502403","is":"item","label":"Oat milk"' open new what add
+grep '^screen' out | tail -1 | grep -q sheet && { echo 'FAILED: the sheet stays'; exit 1; }
+shows '"words":"1 of 1"' open new what add tick hide
+grep '^screen' out | tail -1 | grep -q '"is":"item"' && { echo 'FAILED: it is not hidden'; exit 1; }
+shows '"words":"0 of 0"' open new what add tick tidy
+
+# Both have the same time here, so the second one is for the rule
+sed 's/1798502402/1798502412/' what >what2
+sed 's/1798502403/1798502413/' add >add2
+shows '"value":"Oat milk"' open new what add new what2 add2
+says 'Refused: that is on the list already'
+
+# What was done on one device is the same on another, down to every letter of the recording
+for name in web iphone; do
+    { echo open; cat "$root/tests/ui/$name.gibo"; } >"$name"
+    shows '"words":"1 of 3"' "$name"
+    cmp saved "$root/tests/ui/$name.gibo" || { echo "FAILED: the recording from $name changed"; exit 1; }
+done
+
+# Mistakes are about the words, at the line where they are
+fails() {
+    printf '%s\n' "$1" >app.madi
+    with_code app.madi >wrong
+    "$madi" -l "$lib" live.madi wrong >out 2>&1
+    says "$2"
+}
+fails "screen('A') { item('1', 'B') }" 'Cannot put item in screen, .* It goes in group'
+fails "screen('A') { button('B', 5) }" 'does of button must be an Object with the name of a click or an action, not 5'
+fails "x := input('x', '')
+screen('A') { group('B') { field(x, 'X') { color = 'red' } } }" 'field has no color'
+"$madi" -l "$lib" check --words "$root/ui/languages/app.madi" "$root/ui/groceries.madi" >out 2>&1 || { cat out; exit 1; }

@@ -103,11 +103,19 @@ class Web(val sites: List<String>) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
 
-    // One that can't be loaded is null
-    suspend fun picture(address: String): ImageBitmap? = pictures.get(address) ?: withContext(Dispatchers.IO) {
-        val bytes = runCatching { ask(address).takeIf { it.status == 200 }?.body }.getOrNull() ?: return@withContext null
+    // For a place with that many pixels, since a list of whole photos would fill the memory. One that can't be loaded is null
+    suspend fun picture(address: String, width: Int, height: Int): ImageBitmap? {
+        val key = "$width $height $address"
 
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()?.also { pictures.put(address, it) }
+        return pictures.get(key) ?: withContext(Dispatchers.IO) {
+            val bytes = runCatching { ask(address).takeIf { it.status == 200 }?.body }.getOrNull() ?: return@withContext null
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            options.inJustDecodeBounds = false
+            options.inSampleSize = minOf(options.outWidth / width.coerceAtLeast(1), options.outHeight / height.coerceAtLeast(1)).coerceAtLeast(1)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()?.also { pictures.put(key, it) }
+        }
     }
 
     // Undoes what an address does with signs that it can't have

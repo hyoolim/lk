@@ -87,13 +87,22 @@ final class Web: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
 
     private let pictures = NSCache<NSString, UIImage>()
 
-    func picture(at address: String) async -> UIImage? {
-        if let there = pictures.object(forKey: address as NSString) { return there }
+    // For a place of that size, since a list of whole photos would fill the memory
+    func picture(at address: String, for place: CGSize, scale: CGFloat) async -> UIImage? {
+        let key = "\(Int(place.width)) \(Int(place.height)) \(address)" as NSString
+
+        if let there = pictures.object(forKey: key) { return there }
 
         guard let ask = try? request(for: address), let (data, _) = try? await session.data(for: ask, delegate: self),
-              let picture = await UIImage(data: data)?.byPreparingForDisplay() else { return nil }
+              let whole = UIImage(data: data), whole.size.width > 0, whole.size.height > 0 else { return nil }
 
-        pictures.setObject(picture, forKey: address as NSString)
+        // It fills the place, and is never made bigger
+        let by = min(max(place.width * scale / whole.size.width, place.height * scale / whole.size.height), 1)
+        let size = CGSize(width: whole.size.width * by, height: whole.size.height * by)
+
+        guard let picture = await whole.byPreparingThumbnail(ofSize: size) else { return nil }
+
+        pictures.setObject(picture, forKey: key)
         return picture
     }
 

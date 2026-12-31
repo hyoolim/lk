@@ -188,6 +188,10 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
             code->scope = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(code), MADI_OBJ(f->cur)));
 
+            // That one can be of a block, which needs those around it for as long
+            for (madi_scope_t *s = f->cur; s->func == NULL && s != f->scope && s->parent != NULL; s = s->parent)
+                madi_obj_add_ref(MADI_OBJ(s), MADI_OBJ(s->parent));
+
             if (!MADI_HAS_OPTION(MADI_FUNC(o->msg->v)->cf.opts, MADI_FUNC_IS_CHECKED)) {
                 madi_record_check_func(code);
                 MADI_SET_OPTION(MADI_FUNC(o->msg->v)->cf.opts, MADI_FUNC_IS_CHECKED);

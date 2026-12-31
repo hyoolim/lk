@@ -49,5 +49,17 @@ Tester.new('Scope').do {
         words()
     }
     .test('a variable behind a function of the same name', shadow().items(1), 6)
+
+    # The next calls must not take over its variables
+    kept := []
+    keep := { n |
+        if(n == 1) {
+            more := 10
+            kept.push!({ | n + more })
+        }
+        n
+    }
+    4.times { keep(1); keep(3) }
+    .test('a function from an if keeps what is around that', kept.map { f | f() }, [11, 11, 11, 11])
     .finish
 }

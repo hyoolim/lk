@@ -51,6 +51,7 @@ text := 'hello'
 list := [3, 1, 4]
 o := O { x = 5 }
 keep := { | a }
+kept := []
 """
 
 # Everything that a function can get
@@ -140,6 +141,9 @@ class Program:
                 f'list = {self.one(["[1, 2, 3]", "[Nil, 2.5, 'x', o]"])}',
                 f'if(list.size < 9) {{ list.push!({self.value(1, names)} * 1) }}',
                 f"if(text.size < 20) {{ text ++= {self.one(['text', repr('z')])} }}",
+
+                # A function that outlives where it was made
+                f'kept.push!({{ | {self.value(1, names)} }})',
             ]), []
         if k < .47:
             return pad + self.one(['return(a)', 'leave', "raise('oops')", 'break', f'return({self.value(1, names)})']), []
@@ -237,6 +241,14 @@ class Program:
         result, value = self.one(['Integer', 'Number', 'String', 'List', 'Integer?']), self.value(2, ['n', 'a', 'b'])
         parts.append(f'f3 := {{ n -> {result} |\n    if(left <= 0) {{ return(n) }}\n    left -= 1\n    {value}\n}}')
 
+        # What a function keeps has to stay as it was, also from inside of a block
+        names = ['n', 'x', 'a']
+        parts.append(
+            f'hold := {{ n |\n    if({self.test(0, ["n", "a"])}) {{\n        x := {self.value(1, ["n", "a"])}\n'
+            f'        kept.push!({{ | {self.value(1, names)} }})\n    }}\n    {self.value(1, ["n", "a"])}\n}}'
+        )
+        parts.append(f'[1, 2, 3, {self.one(MIXED)}, 5].each {{ v |\n    rescue {{ e | failed(e) }}\n    left = 9\n    hold(v)\n}}')
+
         runs = [f'run{i}' for i in range(self.random.randint(1, 3))]
 
         for name in runs:
@@ -254,6 +266,7 @@ class Program:
                 parts.append(self.one([self.change(['a', 'b', 'c']), self.change(['a', 'b', 'c']), 'a = 2.5', 'b = Nil']))
 
         parts.append('say([a, b, c, d, text, list, o.x])')
+        parts.append('kept.each { f |\n    rescue { e | failed(e) }\n    say(f())\n}')
 
         # And without a rescue, so that the trace has to be the same too
         parts.append(f'left = 9\nsay({self.one(runs)}({self.one(MIXED)}))')

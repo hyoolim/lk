@@ -23,7 +23,13 @@ find_device() {
     xcrun simctl list devices available | awk -v kind="$1" '/^--/ { ios = /iOS/ } ios && $0 ~ kind' | tail -1 | grep -oE '[0-9A-F-]{36}'
 }
 phone=$(find_device iPhone) || { echo 'There is no iPhone simulator. Xcode can download one' >&2; exit 1; }
-xcrun simctl bootstatus "$phone" -b >/dev/null
+
+start_phone() {
+    was_on=
+    xcrun simctl list devices booted | grep -q "$phone" && was_on=yes
+    xcrun simctl bootstatus "$phone" -b >/dev/null
+}
+start_phone
 
 build() {
     xcodebuild "$@" -quiet -project "$here/Apps.xcodeproj" -scheme "$name" -destination "id=$phone" -derivedDataPath "$out/build"
@@ -55,8 +61,11 @@ give "$small-android.gibo"
 run_test testRecordingFromAndroid
 
 pad=$(find_device iPad) || { echo 'There is no iPad simulator, so that was not tried'; exit 0; }
+
+# Two simulators at once are too much for a small Mac. One that someone had open stays
+[ -n "$was_on" ] || xcrun simctl shutdown "$phone"
 phone=$pad
-xcrun simctl bootstatus "$phone" -b >/dev/null
+start_phone
 build build-for-testing
 xcrun simctl install "$phone" "$out/build/Build/Products/Debug-iphonesimulator/$name.app"
 mkdir -p "$(dirname "$(saved)")"

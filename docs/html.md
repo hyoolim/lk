@@ -116,6 +116,8 @@ row.parts.at(0).tag     # => 'p'
 row.parts.at(0).parts   # => ['Tea']
 ```
 
+[`Markdown.tree`](library.md#markdown) gives one from Markdown.
+
 ## Words that use these
 
 `HTML.words` is a scope with all of the words. With [`Mirror.move_with`](scopes.md) you can write words of your own with them, for a program that doesn't see the ones of HTML itself. The [playground](playground.md) is made like that.

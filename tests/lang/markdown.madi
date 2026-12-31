@@ -1,0 +1,51 @@
+Tester := use('tester').Tester
+
+# make standard also compares it with the examples of CommonMark
+Tester.new('Markdown').do {
+    html := { lines... | Markdown.to_html(lines.join("\n")).replace("\n", '') }
+
+    # Blocks
+    .test('paragraphs', Markdown.to_html("One\ntwo\n\nThree\n"), "<p>One\ntwo</p>\n<p>Three</p>\n")
+    .test('nothing', [html(''), html('', ' ')], ['', ''])
+    .test('headings', html('# Tea #', 'Milk', '---', '#none'), '<h1>Tea</h1><h2>Milk</h2><p>#none</p>')
+    .test('quote', html('> a', 'b', '> > c', '', 'd'), '<blockquote><p>ab</p><blockquote><p>c</p></blockquote></blockquote><p>d</p>')
+    .test('list', html('- a', '- b', '  1. c', '  2. d'), '<ul><li>a</li><li>b<ol><li>c</li><li>d</li></ol></li></ul>')
+    .test('list with space', html('3) a', '', '4) b'), '<ol start="3"><li><p>a</p></li><li><p>b</p></li></ol>')
+    .test('tasks', html('- [ ] a', '- [x] b'), '<ul><li><input type="checkbox" disabled> a</li><li><input type="checkbox" disabled checked> b</li></ul>')
+    .test('code', Markdown.to_html("```js\n\tx < 1\n\n```\n\n    y\n"), "<pre><code class=\"language-js\">\tx &lt; 1\n\n</code></pre>\n<pre><code>y\n</code></pre>\n")
+    .test('rule', html('a', '', '***', 'b'), '<p>a</p><hr><p>b</p>')
+    .test('table', html('| a | b |', '|:--|--:|', '| `x\\|y` | 2 | 3 |', '| 1', '', 'end'), [
+        '<table><thead><tr><th style="text-align: left">a</th><th style="text-align: right">b</th></tr></thead><tbody>'
+        '<tr><td style="text-align: left"><code>x|y</code></td><td style="text-align: right">2</td></tr>'
+        '<tr><td style="text-align: left">1</td><td style="text-align: right"></td></tr></tbody></table><p>end</p>'
+    ].join)
+    .test('no table', html('a | b', '- | -'), '<p>a | b</p><ul><li>| -</li></ul>')
+    .test('ends of lines', html("a\r\n\r\nb\rc"), '<p>a</p><p>bc</p>')
+
+    # Lines
+    .test('strong', html('*a **b*** __c__ snake_case_name 2 * 3 * 4'), '<p><em>a <strong>b</strong></em> <strong>c</strong> snake_case_name 2 * 3 * 4</p>')
+    .test('crossed out', html('~~old~~ ~5'), '<p><del>old</del> ~5</p>')
+    .test('other letters', html('*차*와 **차**(茶)'), '<p><em>차</em>와 <strong>차</strong>(茶)</p>')
+    .test('code in a line', html('`` a`b `` `*c*` `d'), '<p><code>a`b</code> <code>*c*</code> `d</p>')
+    .test('links', html('[a *b*](/x "T") [c][D] [d]', '', '[D]: <y z>'), '<p><a href="/x" title="T">a <em>b</em></a> <a href="y%20z">c</a> <a href="y%20z">d</a></p>')
+    .test('no link', html('[a] [b](c d) \\[e](f)'), '<p>[a] [b](c d) [e](f)</p>')
+    .test('address', html('See https://a.b/c_d_(e)?x=1&y. <jo@a.b>'), '<p>See <a href="https://a.b/c_d_(e)?x=1&amp;y">https://a.b/c_d_(e)?x=1&amp;y</a>. <a href="mailto:jo@a.b">jo@a.b</a></p>')
+    .test('no link in a link', html('[a <b@c.d> https://e.f](g)'), '<p><a href="g">a b@c.d https://e.f</a></p>')
+    .test('picture', html('![a *b*](p.png)'), '<p><img src="p.png" alt="a b"></p>')
+    .test('breaks', html('a  ', 'b\\', 'c'), '<p>a<br>b<br>c</p>')
+    .test('names of characters', html('&copy; &#x2615; &amp; &nope; \\&lt;'), '<p>© ☕ &amp; &amp;nope; &amp;lt;</p>')
+
+    # From anyone
+    .test('no HTML', html('<b onclick="x">a</b>', '', '<script>x</script>'), '<p>&lt;b onclick=&quot;x&quot;&gt;a&lt;/b&gt;</p><p>&lt;script&gt;x&lt;/script&gt;</p>')
+    .test('no scripts in links', html('[a](javascript:x) [b](JaVa&#115;cript:x) <javascript:x> ![c](data:text/html,x)', '', '[d]', '', '[d]: vbscript:x'), '<p>a b javascript:x c</p><p>d</p>')
+    .test('no way out of an attribute', html('[a](/"x "\\"><b>")'), '<p><a href="/%22x" title="&quot;&gt;&lt;b&gt;">a</a></p>')
+    .test('pictures as data', html('![a](data:image/png;base64,eA==)'), '<p><img src="data:image/png;base64,eA==" alt="a"></p>')
+    .test('deep', html('>' ** 5000).size > 5000, True)
+    .test('trusted', Markdown.trusted.to_html("<b>a</b>\n\n<div>\n*x*\n</div>\n\n[y](javascript:z)"), "<p><b>a</b></p>\n<div>\n*x*\n</div>\n<p><a href=\"javascript:z\">y</a></p>\n")
+
+    # In a page
+    text := "# Tea\n\n1. *hot* &\n2. ![](x.png) [b](c)\n\n![d]()"
+    .test('tree', HTML.part { div { add(Markdown.tree(text)) } }, '<div><h1>Tea</h1><ol><li><em>hot</em> &amp;</li><li><img src="x.png" alt=""> <a href="c">b</a></li></ol><p>d</p></div>')
+    .test('checked there', { | rescue { e | e.message }; HTML.part { p { add(Markdown.tree('a')) } } }(), 'Cannot put what HTML.tree gives in p, which only takes phrasing content')
+    .finish
+}

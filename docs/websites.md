@@ -113,7 +113,7 @@ What the block gives is the reply:
 
 Anything else is an error.
 
-`HTML` and [`CSS`](css.md) are there too. `style(CSS.text)` in the `head` has all styles that were made with `CSS.style`. A page puts text in as text, so what a visitor writes can't become a part of the page.
+`HTML` and [`CSS`](css.md) are there too. `style(CSS.text)` in the `head` has all styles that were made with `CSS.style`. A page puts text in as text, so what a visitor writes can't become a part of the page. `add(Markdown.tree(text))` puts in what someone wrote with [Markdown](library.md#markdown), which is safe too.
 
 A block can wait, as with `fetch` or `sleep`. Others are served in the meantime, so look at variables again after it.
 

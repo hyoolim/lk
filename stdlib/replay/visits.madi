@@ -1,6 +1,6 @@
 # What a program does when someone visits its pages: which on is for a request,
 # what's in it, and what goes back. See serve.madi for the server itself
-needs(CSS, HTML, Mirror, VirtualMachine, Web)
+needs(CSS, HTML, Markdown, Mirror, VirtualMachine, Web)
 VisitMethod := one_of('GET', 'POST', 'PUT', 'PATCH', 'DELETE')
 form_types := ['application/x-www-form-urlencoded', 'multipart/form-data']
 name_letters := 'A-Za-z0-9_?'.toCharacterSet
@@ -10,6 +10,7 @@ Replay.extend {
     # They take a moment to load, so only when a program uses them
     .html_library := { | HTML }
     .css_library := { | CSS }
+    .markdown_library := { | Markdown }
 
     # CSS adds units to numbers, which a program doesn't see once it's there
     .load_for := { code |
@@ -301,6 +302,7 @@ visit_words_for := { session |
     make := { |
         HTML := { | library('HTML') }
         CSS := { | library('CSS') }
+        Markdown := { | Replay.markdown_library }
         Get := { path : String | Replay.route('GET', path) }
         Post := { path : String | Replay.route('POST', path) }
         Put := { path : String | Replay.route('PUT', path) }

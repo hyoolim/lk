@@ -37,11 +37,13 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 `make standard` compares the rules in `html_rules.madi` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
 
-`make standard` also compares the rules of CSS with the standards of the W3C, and `MORE=1` lists what those have and Madi doesn't. Most of that is too new for browsers. It also reads the test files of the TOML project, see `KNOWN` in `tests/standard/compare_toml.py`.
+`make standard` also compares the rules of CSS with the standards of the W3C, and `MORE=1` lists what those have and Madi doesn't. Most of that is too new for browsers. It also reads the test files of the TOML project and the examples of CommonMark, see `KNOWN` in `tests/standard/compare_toml.py` and `compare_markdown.py`.
 
 `stdlib/css_from_mdn.madi` has the rules of CSS as MDN writes them. Never change it by hand. `make copy-css` writes it again from the newest version, or from the one in `VERSION`, and `git diff` shows what's new. What Madi leaves out or does differently is at the top of `stdlib/css/tables.madi`, with the reasons. If a new rule makes one of those useless, loading `CSS` raises an error that says which. New properties get a word unless they're in `leave_out`.
 
 `stdlib/_time_zones.madi` has the time zones, and comes from the [tz database](https://www.iana.org/time-zones), which gets a new version a few times a year. Never change it by hand. `make copy-time-zones` writes it again from the newest one, and compares random moments in every zone with what Python says. Tests with a zone only have moments that are over or rules that have been the same for long.
+
+`stdlib/markdown/characters.madi` has the names of characters in HTML, and comes from `tests/standard/copy_characters.py`. Never change it by hand.
 
 `src/rt/case_tables.h` has upper and lower case, and comes from `tests/standard/copy_letter_case.py`. Never change it by hand either.
 

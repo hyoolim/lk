@@ -142,9 +142,9 @@ live_word := { name, place |
     d := Def.new(name, place, 0)
     d.live = [Mirror.of(Replay.words).get(name)]
 
-    # These two are functions there, since they take a moment to load
-    if(['HTML', 'CSS'].has?(name) && program.libraries.has?(name)) {
-        d.live = [name == 'HTML' ? { Replay.html_library } ! { Replay.css_library }]
+    # These are functions there, since they take a moment to load
+    if(['HTML', 'CSS', 'Markdown'].has?(name) && program.libraries.has?(name)) {
+        d.live = [name == 'HTML' ? { Replay.html_library } ! { name == 'CSS' ? { Replay.css_library } ! { Replay.markdown_library } }]
     }
     d
 }

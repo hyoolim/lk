@@ -1,6 +1,6 @@
 # First time over the code: reads the files of a program, and notes what's
 # defined and changed in which place. This also finds what a name stands for.
-needs(Arguments, CSS, Command, Database, Global, HTML, Language, Madi, Mirror, Path, Replay, Scope, Web)
+needs(Arguments, CSS, Command, Database, Global, HTML, Language, Madi, Markdown, Mirror, Path, Replay, Scope, Web)
 add_nil_name := { name, type |
     if(!type.nil? && !name.nil?) { if(type.kind == 'dot' && type.name == '_maybe') { program.nil_names.set!(name, True) } }
 }
@@ -344,7 +344,7 @@ collect_bare := { c, name, args, place |
     if(name == 'Mirror') { program.has_movers? = True }
     if(name == 'Replay' || (name == 'Past') || (name == 'past')) { program.has_pasts? = True }
     if(name == 'DynamicLibrary') { program.has_natives? = True }
-    if(name == 'HTML' || (name == 'CSS') || (name == 'Language')) { load(name) }
+    if(name == 'HTML' || (name == 'CSS') || (name == 'Language') || (name == 'Markdown')) { load(name) }
 }
 
 # Units of CSS are methods of numbers, so it has to be there before
@@ -537,11 +537,15 @@ live_value := { name |
     if(v.at(0).nil?) { v = [Global._retrieve(name)] }
     if(v.at(0).nil? && (has(libraries_with_types, name))) {
         load(name)
-        v = name == 'HTML' ? { [HTML] } ! { name == 'CSS' ? { [CSS] } ! { name == 'Language' ? { [Language] } ! { name == 'Web' ? { [Web] } ! { name == 'Command' ? { [Command] } ! { name == 'Database' ? { [Database] } ! { name == 'Path' ? { [Path] } ! { [Arguments] } } } } } } }
+        library := libraries_with_types.at(name)
+        v = [library()]
     }
     v
 }
-libraries_with_types := set_of(['Arguments', 'Command', 'HTML', 'CSS', 'Database', 'Language', 'Path', 'Web'])
+libraries_with_types := Map.new([
+    ['Arguments', { | Arguments }], ['Command', { | Command }], ['CSS', { | CSS }], ['Database', { | Database }], ['HTML', { | HTML }]
+    ['Language', { | Language }], ['Markdown', { | Markdown }], ['Path', { | Path }], ['Web', { | Web }]
+])
 
 # Whether nothing at all has the name, neither in the program nor in
 # the library

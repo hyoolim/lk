@@ -1,0 +1,190 @@
+# Makes HTML from Markdown as in CommonMark, https://commonmark.org, with the
+# tables, ~~crossed out~~ text, tasks and links without brackets of GitHub.
+#
+#   Markdown.to_html('# Tea')
+#
+#   markdown.madi    what a program uses
+#   blocks.madi      from lines to paragraphs, lists and so on
+#   lines.madi       what's in a paragraph: links, code and so on
+#   reading.madi     what both of them need
+#   characters.madi  names and kinds of characters, written by a script
+needs(HTML, Mirror)
+Markdown := Object.with { }
+
+# Goes over the document and calls the methods of out for what's there:
+# open!(tag, attributes), close!(tag), alone!(tag, attributes), text!(text),
+# raw!(html), and line! for where a new line makes the HTML easier to read
+walk := { document, references, html?, out |
+    each_part := { parts |
+        parts.each { part |
+            kind := part.at(0)
+            if(kind == 'text') {
+                out.text!(part.at(1))
+            } else if(kind == 'open') {
+                out.open!(part.at(1), part.at(2))
+            } else if(kind == 'close') {
+                out.close!(part.at(1))
+            } else if(kind == 'alone') {
+                out.alone!(part.at(1), part.at(2))
+            } else {
+                out.raw!(part.at(1))
+            }
+        }
+    }
+    lines := { text | each_part(read_lines(text, references, html?)) }
+    around := { tag, values, block |
+        out.line!
+        out.open!(tag, values)
+        block()
+        out.close!(tag)
+        out.line!
+    }
+    row := { cells, tag, aligns |
+        around('tr', Nothing) {
+            out.line!
+            aligns.each { i, align |
+                around(tag, align == '' ? Nothing ! { attributes(['style', 'text-align: ' ++ align]) }) { lines(cells.at(i) ||| '') }
+            }
+        }
+    }
+    visit := { block, tight? |
+        kind := block.kind
+        if(kind == 'paragraph') {
+            text := block.text.join(Newline).trimRight
+            task := block.parent.kind == 'item' && block.parent.blocks.at(0).same_object?(block) ? { Tasks.find { t | text.startsWith(t) } } ! Nil
+            write := { |
+                if(!task.nil?) {
+                    values := attributes(['type', 'checkbox'], ['disabled', True])
+                    if(task != '[ ] ') { values.set!('checked', True) }
+                    out.alone!('input', values)
+                    out.text!(' ')
+                    text = text.offset(4)
+                }
+                lines(text)
+            }
+            if(tight?) { write() } else { around('p', Nothing, @write) }
+        } else if(kind == 'heading') {
+            around("h{block.level}", Nothing) { lines(block.text.join(Newline).trim) }
+        } else if(kind == 'rule') {
+            out.line!
+            out.alone!('hr', Nothing)
+            out.line!
+        } else if(kind == 'code') {
+            language := (block.language.words.at(0)) ||| ''
+            around('pre', Nothing) {
+                out.open!('code', language == '' ? Nothing ! { attributes(['class', 'language-' ++ language]) })
+                if(block.text.size > 0) { out.text!(block.text.join(Newline) ++ Newline) }
+                out.close!('code')
+            }
+        } else if(kind == 'html') {
+            out.line!
+            out.raw!(block.text.join(Newline))
+            out.line!
+        } else if(kind == 'quote') {
+            around('blockquote', Nothing) { out.line!; block.blocks.each { b | visit(b, False) } }
+        } else if(kind == 'list') {
+            values := (block.first ||| 1) == 1 ? Nothing ! { attributes(['start', block.first]) }
+            around(block.first.nil? ? 'ul' ! 'ol', values) {
+                out.line!
+                block.blocks.each { item |
+                    around('li', Nothing) {
+                        if(!block.tight? && item.blocks.size > 0) { out.line! }
+                        item.blocks.each { i, b |
+                            if(i > 0) { out.line! }
+                            visit(b, block.tight?)
+                        }
+                    }
+                }
+            }
+        } else if(kind == 'table') {
+            around('table', Nothing) {
+                out.line!
+                around('thead', Nothing) { out.line!; row(block.rows.at(0), 'th', block.aligns) }
+                if(block.rows.size > 1) {
+                    around('tbody', Nothing) { out.line!; block.rows.rest.each { cells | row(cells, 'td', block.aligns) } }
+                }
+            }
+        }
+    }
+    document.blocks.each { block | visit(block, False) }
+}
+Tasks := ['[ ] ', '[x] ', '[X] ']
+
+# Writes HTML
+In_html := '&<>"'.toCharacterSet
+escape := { text |
+    text.find(In_html, 0).nil? ? text ! { text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;') }
+}
+Writer := Object.with {
+    .init! := { | .out := [] }
+    .tag! := { tag, values |
+        .out.push!('<').push!(tag)
+        values.each { name, value |
+            .out.push!(' ').push!(name)
+            if(!value.same_object?(True)) { .out.push!('="').push!(escape(value.toString)).push!('"') }
+        }
+        .out.push!('>')
+    }
+    .open! := { tag, values | .tag!(tag, values) }
+    .alone! := { tag, values | .tag!(tag, values) }
+    .close! := { tag | .out.push!('</').push!(tag).push!('>') }
+    .text! := { text | .out.push!(escape(text)) }
+    .raw! := { html | .out.push!(html) }
+    .line! := { if(.out.size > 0) { if(!.out.last.endsWith(Newline)) { .out.push!(Newline) } } }
+}
+
+# Keeps the elements for HTML.tree, as lists of a tag, its attributes and parts
+Grower := Object.with {
+    .init! := { | .open_ones := [['', Nothing, []]] }
+    .add! := { part | .open_ones.last.at(2).push!(part) }
+    .open! := { tag, values | element := [tag, values, []]; .add!(element); .open_ones.push!(element) }
+
+    # An img needs something to show
+    .alone! := { tag, values | .add!(tag == 'img' && values.at('src') == '' ? { values.at('alt') } ! { [tag, values, []] }) }
+    .close! := { tag | .open_ones.pop! }
+    .text! := { text | .add!(text) }
+    .line! := { }
+}
+
+# Makes the elements with the words of HTML, which checks them
+grow := { parts |
+    make := { |
+        put := { part |
+            if(part.is?(String)) { text(part) } else {
+                element(part.at(0)) {
+                    part.at(1).each { name, value | attribute(name, value) }
+                    part.at(2).each { one | put(one) }
+                }
+            }
+        }
+        SCOPE
+    }
+    words := Mirror.move_with(@make, HTML.words)()
+    HTML.tree { parts.each { part | words.put(part) } }
+}
+Markdown.extend {
+    ._html? := False
+
+    # Returns the HTML for it. HTML in the text shows as it is, and links
+    # that could run something go nowhere, so the text can be from anyone.
+    .to_html := { text : String -> String |
+        read := read_blocks(text, ._html?)
+        writer := Writer.new
+        walk(read.at(0), read.at(1), ._html?, writer)
+        writer.out.join
+    }
+
+    # Returns the elements for add, which puts them into a page that HTML
+    # makes, as in body { add(Markdown.tree(text)) }.
+    .tree := { text : String |
+        if(._html?) { raise("Markdown.trusted has no tree, since its HTML isn't checked. Use to_html") }
+        read := read_blocks(text, False)
+        grower := Grower.new
+        walk(read.at(0), read.at(1), False, grower)
+        grow(grower.open_ones.at(0).at(2))
+    }
+
+    # The same, but HTML in the text is part of the page. Only for text
+    # from people who may do anything there.
+    .trusted := { | Markdown.with { ._html? := True } }
+}

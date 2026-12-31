@@ -6,7 +6,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Address](#address)
+**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Address](#address)
 
 **Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
@@ -724,6 +724,30 @@ TOML.read('name = Tea', Settings)               # Error: Cannot read TOML at lin
 - `inf` is a `Float`, but Madi has nothing for `nan`, so that's an error.
 - Writing leaves out what's `Nil`, since TOML has no word for that. It doesn't keep comments, so don't write to a file that people write in too.
 - This is TOML 1.1. `make standard` compares it with the tests of the TOML project.
+
+## Markdown
+
+Makes HTML from text that people write, as in [CommonMark](https://commonmark.org). It also has what GitHub adds: tables, tasks, `~~crossed out~~` text, and links without brackets:
+
+```madi
+Markdown.to_html('*Tea* & [more](/all)')        # => "<p><em>Tea</em> &amp; <a href=\"/all\">more</a></p>\n"
+Markdown.to_html('<script>steal()</script>')    # => "<p>&lt;script&gt;steal()&lt;/script&gt;</p>\n"
+
+HTML.part { div { add(Markdown.tree('- Green tea')) } }     # => '<div><ul><li>Green tea</li></ul></div>'
+```
+
+| Method | What it does |
+| --- | --- |
+| `Markdown.to_html(text)` | The HTML. The text can be from anyone, see below |
+| `Markdown.tree(text)` | The same for [`add`](html.md#parts-to-use-again) in a page |
+| `Markdown.trusted.to_html(text)` | HTML in the text becomes a part of the page, and links can go anywhere. Only for text from people who may do everything there |
+
+- **Without `trusted`, HTML in the text shows as it's written,** and links that would run something, such as `javascript:`, are only text.
+- Code in ` ```js ` gets the class `language-js`, which is what scripts that color it look for.
+- Lists and quotes can be 100 deep. More than that is text.
+- `make standard` compares it with the examples of CommonMark.
+
+A [website](websites.md) has the word `Markdown` too, as in `body { add(Markdown.tree(note)) }`.
 
 ## Date
 

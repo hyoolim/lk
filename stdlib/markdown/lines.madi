@@ -1,0 +1,402 @@
+# Takes the text of a paragraph or heading apart: links, code, what's strong and
+# so on. What it returns is a list of parts, which are lists that start with
+#
+#   'text', text
+#   'raw', html
+#   'open', tag, map of attributes      for everything up to its close
+#   'close', tag
+#   'alone', tag, map of attributes     for something like br
+Mark := '*_~'.toCharacterSet
+symbols := []
+symbol? := { c |
+    if(c < delete_character) { return(Punctuation.has?(c)) }
+    if(symbols.size == 0) {
+        set := CharacterSet.new
+        (symbol_ranges % ' ').each { range |
+            ends := range % '-'
+            set += (character_of(ends.at(0).toInteger(16)) ++ '-' ++ character_of(ends.last.toInteger(16))).toCharacterSet
+        }
+        symbols.push!(set)
+    }
+    symbols.at(0).has?(c)
+}
+delete_character := 0ca + 30
+Other_spaces := (character_of(160) ++ character_of(5760) ++ character_of(8192) ++ '-' ++ character_of(8202) ++ character_of(8239) ++ character_of(8287) ++ character_of(12288)).toCharacterSet
+space? := { c | c.nil? ? True ! { c.space? || Other_spaces.has?(c) } }
+
+# Some characters of * _ or ~ next to each other. Before and after are the tags
+# that go there instead
+Run := Object.with {
+    .init! := { .character, .size, .opens?, .closes? |
+        .all := .size
+        .before := []
+        .after := []
+        .index := 0
+    }
+}
+attributes := { pairs... | Map.new(pairs) }
+Special := "\\`*_~[]!<&\n".toCharacterSet
+Not_backquote := '`'.toCharacterSet.negate
+
+# Browsers do something else than going to a page with these
+Unsafe := ['javascript:', 'vbscript:', 'file:', 'data:']
+Pictures := ['data:image/png', 'data:image/gif', 'data:image/jpeg', 'data:image/webp']
+safe? := { address, picture? |
+    plain := address.lc
+    !Unsafe.any? { scheme | plain.startsWith(scheme) } || (picture? && Pictures.any? { start | plain.startsWith(start) })
+}
+
+# What an address can have as it is. Everything else gets a % in front
+In_address := 'a-zA-Z0-9;/?:@&=+$,_.!~*\'()#'.toCharacterSet + '-'
+Hex_digit := '0-9a-fA-F'.toCharacterSet
+encode := { address |
+    if(address.size == 0 || In_address.has?(address)) { return(address) }
+    out := []
+    address.each { i, c |
+        if(In_address.has?(c)) {
+            out.push!(c.toString)
+        } else if(c == 0c% && (address.slice(i + 1, 2).size == 2 ? { Hex_digit.has?(address.slice(i + 1, 2)) } ! False)) {
+            out.push!('%')
+        } else {
+            hex := Hex.write(c.toString).uc
+            0.to(hex.size // 2 - 1).each { k | out.push!('%' ++ hex.slice(k * 2, 2)) }
+        }
+    }
+    out.join
+}
+
+# What's in the parts as text, for the alt of a picture
+text_of := { parts |
+    parts.map { part |
+        kind := part.at(0)
+        if(kind == 'text') {
+            part.at(1)
+        } else if(kind == 'alone') {
+            part.at(1) == 'img' ? { part.at(2).at('alt') } ! { part.at(1) == 'br' ? Newline ! '' }
+        } else { '' }
+    } .join
+}
+
+# Pairs up what opens and closes, from the inside out
+pair_up := { runs, first |
+    lowest := Map.new
+    at := first
+    while(at < runs.size) {
+        closing := runs.at(at)
+        if(!closing.closes? || closing.size == 0) { at += 1 } else {
+            key := [closing.character, closing.opens?, closing.all % 3]
+            limit := lowest.at(key) ||| first
+            i := at - 1
+            found := Nil
+            while(found.nil? && i >= limit) {
+                run := runs.at(i)
+                if(run.character == closing.character && run.opens? && run.size > 0) {
+                    fits? := closing.character == 0c~ ? { run.size == closing.size } ! {
+                        !((run.closes? || closing.opens?) && (run.all + closing.all) % 3 == 0 && !(run.all % 3 == 0 && closing.all % 3 == 0))
+                    }
+                    if(fits?) { found = i }
+                }
+                i -= 1
+            }
+            if(found.nil?) {
+                lowest.set!(key, at)
+                at += 1
+            } else {
+                run := runs.at(found)
+                size := run.size >= 2 && closing.size >= 2 ? 2 ! 1
+                tag := closing.character == 0c~ ? 'del' ! { size == 2 ? 'strong' ! 'em' }
+                run.after.unshift!(['open', tag, Nothing])
+                closing.before.push!(['close', tag])
+                run.size -= size
+                closing.size -= size
+
+                # What's between the two can't pair up with anything around it
+                from := run.size == 0 ? found ! found + 1
+                runs.set!(from, at, [])
+                at = from
+                lowest.keys.each { k | if(lowest.at(k) > at) { lowest.set!(k, at) } }
+            }
+        }
+    }
+    runs.limit!(first)
+}
+Nothing := Map.new
+
+# Puts the tags into the parts, and texts next to each other into one
+join_parts := { parts |
+    out := []
+    add_text := { text |
+        if(text.size > 0) {
+            if((out.last ||| ['']).at(0) == 'text') { out.last.set!(1, out.last.at(1) ++ text) } else { out.push!(['text', text]) }
+        }
+    }
+    parts.each { part |
+        if(part.is?(Run)) {
+            part.before.each { one | out.push!(one) }
+            add_text(part.character.toString ** part.size)
+            part.after.each { one | out.push!(one) }
+        } else if(part.at(0) == 'text') {
+            add_text(part.at(1))
+        } else {
+            out.push!(part)
+        }
+    }
+    out
+}
+
+# Addresses that are only text become links too
+Address_end := " \t\n<".toCharacterSet
+In_front := '(*_~"\''.toCharacterSet
+After := '?!.,:;*_~"\''.toCharacterSet
+link_text := { text, out |
+    from := 0
+    at := text.find('http', 0)
+    while(!at.nil?) {
+        end := at + 4
+        start := text.slice(at, 8).startsWith('https://') ? 8 ! { text.slice(at, 7) == 'http://' ? 7 ! 0 }
+        fits? := start > 0 && (at == 0 ? True ! { space?(text.at(at - 1)) || In_front.has?(text.at(at - 1)) })
+        if(fits?) {
+            end = text.find(Address_end, at) ||| text.size
+            trimming? := True
+            while(trimming? && end > at + start) {
+                last := text.at(end - 1)
+                trimming? = After.has?(last)
+                if(last == 0c)) {
+                    address := text.slice(at, end - at)
+                    trimming? = address.count(0c)) > address.count(0c()
+                }
+                if(trimming?) { end -= 1 }
+            }
+            if(end > at + start) {
+                address := text.slice(at, end - at)
+                if(at > from) { out.push!(['text', text.slice(from, at - from)]) }
+                out.push!(['open', 'a', attributes(['href', encode(address)])]).push!(['text', address]).push!(['close', 'a'])
+                from = end
+            }
+        }
+        at = text.find('http', end)
+    }
+    if(from < text.size) { out.push!(['text', text.offset(from)]) }
+}
+link_all := { parts |
+    out := []
+    in_link := 0
+    parts.each { part |
+        kind := part.at(0)
+        link? := (kind == 'open' || kind == 'close') && part.at(1) == 'a'
+        if(link? && kind == 'close') { in_link -= 1 }
+
+        # One in another is only the text of it
+        if(link? && in_link > 0) { part = ['text', ''] }
+        if(link? && kind == 'open') { in_link += 1 }
+        if(kind == 'text' && in_link == 0 && part.at(1).has?('http')) { link_text(part.at(1), out) } else if(!link? || part.at(0) != 'text') { out.push!(part) }
+    }
+    out
+}
+
+# <https://example.com> and <jo@example.com>
+In_scheme := 'a-zA-Z0-9+.'.toCharacterSet + '-'
+In_name := 'a-zA-Z0-9.!#$%&\'*+/=?^_`{|}~'.toCharacterSet + '-'
+Bad_in_link := " \t\n<".toCharacterSet
+read_angle := { text, at |
+    end := text.find('>', at)
+    if(end.nil?) { return(Nil) }
+    inside := text.slice(at + 1, end - at - 1)
+    if(inside.size < 3 || !inside.find(Bad_in_link, 0).nil?) { return(Nil) }
+    colon := inside.find(0c:)
+    if(!colon.nil?) {
+        scheme := inside.limit(colon)
+        if(colon >= 2 && colon <= 32 && Letter.has?(inside.at(0)) && In_scheme.has?(scheme)) { return([inside, inside, end + 1]) }
+    }
+    parts := inside % '@'
+    if(parts.size != 2) { return(Nil) }
+    if(parts.at(0).size == 0 || !In_name.has?(parts.at(0))) { return(Nil) }
+    fine? := (parts.at(1) % '.').all? { one |
+        one.size > 0 && one.size < 64 && Name.has?(one) && !one.startsWith('-') && !one.endsWith('-')
+    }
+    fine? ? ['mailto:' ++ inside, inside, end + 1] ! Nil
+}
+
+read_lines := { text, references, html? |
+    parts := []
+    runs := []
+
+    # Each [ or ![, as where it is in parts and runs, whether it's a picture,
+    # where its text starts, and whether there are more in it. A link can't have
+    # another one in it, so the first ones up to no_links can only be pictures
+    brackets := []
+    no_links := 0
+    no_end := Set.new
+    add_text := { t | if(t.size > 0) { parts.push!(['text', t]) } }
+    add_run := { c, at |
+        end := at + 1
+        while(text.at(end) == c) { end += 1 }
+        size := end - at
+        before := at == 0 ? Nil ! { text.at(at - 1) }
+        after := text.at(end)
+        space_before? := space?(before)
+        space_after? := space?(after)
+        symbol_before? := space_before? ? False ! { symbol?(before) }
+        symbol_after? := space_after? ? False ! { symbol?(after) }
+        left? := !space_after? && (!symbol_after? || space_before? || symbol_before?)
+        right? := !space_before? && (!symbol_before? || space_after? || symbol_after?)
+        if(c == 0c_) {
+            both? := left? && right?
+            opens? := left? && (!both? || symbol_before?)
+            right? = right? && (!both? || symbol_after?)
+            left? = opens?
+        }
+        if(c == 0c~ && size != 2) { add_text(c.toString ** size) } else {
+            run := Run.new(c, size, left?, right?)
+            parts.push!(run)
+            runs.push!(run)
+        }
+        end
+    }
+
+    # What comes after ], as where it goes to, its title and where it ends
+    read_target := { at, bracket |
+        if(text.at(at) == 0c() {
+            from := skip_spaces(text, at + 1)
+            where := read_destination(text, from)
+            if(!where.nil?) {
+                next := skip_spaces(text, where.at(1))
+                title := next > where.at(1) ? { read_title(text, next) } ! Nil
+                if(!title.nil?) { next = skip_spaces(text, title.at(1)) }
+                if(text.at(next) == 0c)) { return([where.at(0), title.nil? ? Nil ! { title.at(0) }, next + 1]) }
+            }
+        }
+        end := at
+        label := text.slice(bracket.at(3), at - 1 - bracket.at(3))
+        named := read_label(text, at)
+        if(!named.nil?) {
+            label = named.at(0)
+            end = named.at(1)
+        } else {
+            if(text.slice(at, 2) == '[]') { end = at + 2 }
+
+            # A [ in between makes it something else
+            if(bracket.at(4)) { return(Nil) }
+        }
+        if(label.size > 999) { return(Nil) }
+        found := references.at(plain_label(label))
+        found.nil? ? Nil ! [found.at(0), found.at(1), end]
+    }
+    close_bracket := { at |
+        if(brackets.size == 0) { add_text(']'); return(at + 1) }
+        bracket := brackets.pop!
+        can_link? := bracket.at(2) || brackets.size >= no_links
+        no_links = no_links < brackets.size ? no_links ! brackets.size
+        if(!can_link?) { add_text(']'); return(at + 1) }
+        target := read_target(at + 1, bracket)
+        if(target.nil?) {
+            add_text(']')
+            if(brackets.size > 0) { brackets.last.set!(4, True) }
+            return(at + 1)
+        }
+        pair_up(runs, bracket.at(1))
+        inside := join_parts(parts.offset(bracket.at(0) + 1))
+        parts.limit!(bracket.at(0))
+        picture? := bracket.at(2)
+        if(brackets.size > 0) { brackets.last.set!(4, True) }
+        if(!html? && !safe?(target.at(0), picture?)) {
+            picture? ? { add_text(text_of(inside)) } ! { inside.each { part | parts.push!(part) } }
+            return(target.at(2))
+        }
+        address := encode(target.at(0))
+        values := picture? ? { attributes(['src', address], ['alt', text_of(inside)]) } ! { attributes(['href', address]) }
+        if(!target.at(1).nil?) { values.set!('title', target.at(1)) }
+        if(picture?) { parts.push!(['alone', 'img', values]) } else {
+            parts.push!(['open', 'a', values])
+            inside.each { part | parts.push!(part) }
+            parts.push!(['close', 'a'])
+            no_links = brackets.size
+        }
+        target.at(2)
+    }
+    read_code := { at |
+        size := skip_backquotes(text, at) - at
+        end := no_end.has?(size) ? Nil ! { text.find(0c`, at + size) }
+        while(!end.nil?) {
+            after := skip_backquotes(text, end)
+            if(after - end == size) {
+                inside := text.slice(at + size, end - at - size).replace(Newline, ' ')
+                if(inside.size > 2 && inside.startsWith(' ') && inside.endsWith(' ') && !is_blank?(inside)) { inside = inside.slice(1, inside.size - 2) }
+                parts.push!(['open', 'code', Nothing]).push!(['text', inside]).push!(['close', 'code'])
+                return(after)
+            }
+            end = text.find(0c`, after)
+        }
+        no_end.add!(size)
+        add_text('`' ** size)
+        at + size
+    }
+
+    # A line ends in br if it has two spaces or a \ at its end
+    end_line := { at, ends? |
+        last := parts.last
+        if(!ends? && last.is?(List)) {
+            if(last.at(0) == 'text') {
+                line := last.at(1)
+                kept := line.size
+                while(kept > 0 && line.at(kept - 1) == 0c ) { kept -= 1 }
+                if(line.size - kept >= 2) { ends? = True }
+                last.set!(1, line.limit(kept))
+            }
+        }
+        if(ends?) { parts.push!(['alone', 'br', Nothing]) }
+        add_text(Newline)
+        skip(text, at + 1, Blank)
+    }
+    at := 0
+    while(at < text.size) {
+        next := text.find(Special, at) ||| text.size
+        if(next > at) { add_text(text.slice(at, next - at)); at = next } else {
+            c := text.at(at)
+            if(c == 0c\n) {
+                at = end_line(at, False)
+            } else if(c == 0c\\) {
+                after := text.at(at + 1)
+                if(after == 0c\n) { at = end_line(at + 1, True) } else if((after.nil? ? False ! { Punctuation.has?(after) })) {
+                    add_text(after.toString)
+                    at += 2
+                } else { add_text('\\'); at += 1 }
+            } else if(c == 0c`) {
+                at = read_code(at)
+            } else if(Mark.has?(c)) {
+                at = add_run(c, at)
+            } else if(c == 0c[ || (c == 0c! && text.at(at + 1) == 0c[)) {
+                picture? := c == 0c!
+                if(brackets.size > 0) { brackets.last.set!(4, True) }
+                from := picture? ? at + 2 ! at + 1
+                brackets.push!([parts.size, runs.size, picture?, from, False])
+                add_text(picture? ? '![' ! '[')
+                at = from
+            } else if(c == 0c]) {
+                at = close_bracket(at)
+            } else if(c == 0c<) {
+                link := read_angle(text, at)
+                end := !link.nil? || !html? ? Nil ! { read_tag(text, at) }
+                if(!link.nil?) {
+                    if(html? || safe?(link.at(0), False)) {
+                        parts.push!(['open', 'a', attributes(['href', encode(link.at(0))])]).push!(['text', link.at(1)]).push!(['close', 'a'])
+                    } else { add_text(link.at(1)) }
+                    at = link.at(2)
+                } else if(!end.nil?) {
+                    parts.push!(['raw', text.slice(at, end - at)])
+                    at = end
+                } else {
+                    add_text('<')
+                    at += 1
+                }
+            } else {
+                found := c == 0c& ? { read_character(text, at) } ! Nil
+                add_text(found.nil? ? c.toString ! found.at(0))
+                at = found.nil? ? at + 1 ! found.at(1)
+            }
+        }
+    }
+    pair_up(runs, 0)
+    link_all(join_parts(parts))
+}
+skip_backquotes := { text, at | text.find(Not_backquote, at) ||| text.size }

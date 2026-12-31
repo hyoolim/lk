@@ -26,6 +26,7 @@ run_test() {
     adb shell am instrument -w -e class "io.github.hyoolim.madi.MealsTests#$1" "$app.test/androidx.test.runner.AndroidJUnitRunner" >"$out/$1$2.txt" </dev/null
     grep -q '^OK (1 test)' "$out/$1$2.txt" || failed=1
     adb exec-out run-as "$app" tar -cf - -C files pictures </dev/null | tar -xf - -C "$out" || true
+    adb shell run-as "$app" rm -rf files/pictures
     [ ! -f "$out/pictures/from-elsewhere.jpg" ] || mv "$out/pictures/from-elsewhere.jpg" "$out/from-$2.jpg"
     [ -z "$failed" ] || { cat "$out/$1$2.txt" >&2; adb logcat -d -t 300 '*:E' >&2; exit 1; }
 }

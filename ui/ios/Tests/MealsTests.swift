@@ -162,7 +162,7 @@ final class MealsTests: Tapping {
         start()
         see(button(startingWith: "Smoky beef stew")).tap()
         see(app.navigationBars["Smoky beef stew"])
-        see(app.staticTexts["Cook it slowly."])
+        see(app.staticTexts["Olive oil"])
         XCTAssert(button(startingWith: "Smoky beef stew").isHittable)
         shoot("12-ipad")
     }

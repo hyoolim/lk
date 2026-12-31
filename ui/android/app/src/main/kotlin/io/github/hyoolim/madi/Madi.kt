@@ -3,12 +3,15 @@ package io.github.hyoolim.madi
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -184,13 +187,31 @@ class Madi(private val context: Context) {
 
             screens = generateSequence(Part(first)) { it.all("screen").firstOrNull() }.toList()
 
-            if (stopped == null && !isOpening) first.optJSONObject("toast")?.let { toast = Toast(it) }
+            if (stopped == null && !isOpening) first.optJSONObject("toast")?.let { show(Toast(it)) }
         }
 
         // Only now is a request in the recording
         if (stopped == null) lines.filter { it.startsWith("fetch\t") }.forEach { carry(it) }
 
         problem = stopped?.removePrefix("Refused: ")?.replaceFirstChar { it.uppercase() }
+    }
+
+    // It goes away by itself, also when another screen shows it by then. Some people need more time, which Android knows
+    private fun show(next: Toast) {
+        val time = if (Build.VERSION.SDK_INT < 29) {
+            5000
+        } else {
+            val what = AccessibilityManager.FLAG_CONTENT_TEXT or if (next.label == null) 0 else AccessibilityManager.FLAG_CONTENT_CONTROLS
+
+            context.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(5000, what)
+        }
+
+        toast = next
+        scope.launch {
+            delay(time.toLong())
+
+            if (toast === next) toast = null
+        }
     }
 
     private fun carry(line: String) {

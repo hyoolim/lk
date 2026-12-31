@@ -539,7 +539,7 @@ It has `date`, `hour`, `minute`, `second`, `clock`, `seconds` and `offset`. `+` 
 | --- | --- |
 | `write(values...)` | Prints the values one after the other |
 | `writeLine(values...)` | The same with a new line at the end |
-| `readLine` | One line that's typed, including its new line. `Nil` at the end |
+| `readLine` | One line that's typed, without its new line. `Nil` at the end, so `while(!(line = readLine).nil?) { ... }` reads all of them |
 | `read(size)` | That many characters |
 
 `write` and `writeLine` are in `Core`. These use the files `STDIN` and `STDOUT`. For errors there's `STDERR`, as in `STDERR.writeLine('oops')`.
@@ -570,7 +570,7 @@ file.exists?                        # => False
 | `readAll` | The whole file, no matter how much was read before |
 | `read(size)` | At most that many characters |
 | `readBytes(size)` | At most that many bytes, which can end in the middle of a character |
-| `readUntil(what)` | Up to and including a character, or any in a `CharacterSet` |
+| `readUntil(what)` | Up to and including a character, or any in a `CharacterSet`. What's left if there is none, and `Nil` at the end |
 | `flush!`, `close!` | |
 | `move!(path)`, `delete!` | |
 | `path`, `name`, `size` | The size is in bytes |

@@ -546,7 +546,7 @@ vec_t *text_alloc_from_file_until_char(FILE *stream, uint32_t pattern) {
     if (pattern < 0x80)
         return vec_str_alloc_from_file_until_char(stream, pattern);
 
-    if (feof(stream))
+    if (vec_is_stream_at_end(stream))
         return NULL;
 
     vec_t *self = vec_str_alloc();
@@ -559,7 +559,7 @@ vec_t *text_alloc_from_file_until_char(FILE *stream, uint32_t pattern) {
 }
 
 vec_t *text_alloc_from_file_until_charset(FILE *stream, const charset_t *pattern) {
-    if (feof(stream))
+    if (vec_is_stream_at_end(stream))
         return NULL;
 
     vec_t *self = vec_str_alloc();

@@ -85,6 +85,7 @@ vec_t *vec_str_alloc(void);
 vec_t *vec_str_alloc_from_cstr(const char *cstr);
 vec_t *vec_str_alloc_from_data(const void *data, int length);
 vec_t *vec_str_alloc_from_file(FILE *stream);
+bool vec_is_stream_at_end(FILE *stream);
 vec_t *vec_str_alloc_from_file_until_char(FILE *stream, uint32_t pattern);
 vec_t *vec_str_alloc_from_file_with_length(FILE *stream, size_t length);
 

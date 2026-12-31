@@ -1153,7 +1153,11 @@ Core.extend {
 # Global
 Global.extend {
     .read := { args... | STDIN.read(*args) }
-    .readLine := { | STDIN.readUntil(0c\n) }
+    .readLine := { -> String? |
+        line := STDIN.readUntil(0c\n)
+        if(line.nil? || !line.endsWith(0c\n)) { return(line) }
+        line.limit(line.size - (line.endsWith("\r\n") ? 2 ! 1))
+    }
 
     # The same words that a recorded program has. There they follow from
     # the recording, and here they're the real ones

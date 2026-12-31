@@ -27,6 +27,10 @@ Replay.extend {
         # and maps that don't remember the type of their field or variable,
         # and 'names' for that and names with ? that can have any value
         loose := Nil
+
+        # Which Madi and what kind of machine made it, see machine.madi
+        madi := Nil
+        machine := Nil
         sites := []
         secrets := []
 
@@ -45,6 +49,8 @@ Replay.extend {
         read += { kind : 'gibo', rest | }
         read += { kind : 'program', rest | program = rest }
         read += { kind : 'seed', rest | seed = rest.toInteger }
+        read += { kind : 'madi', rest | madi = rest }
+        read += { kind : 'machine', rest | machine = rest }
         read += { kind : 'loose', rest |
             if(['logic', 'types', 'names'].has?(rest).not?) { damaged() }
             loose = rest

@@ -205,10 +205,10 @@ Endings := Map.new([
     ['same', ', and everything came out as recorded']
     ['differs', '. Some words on the page are different from when you recorded it']
 ])
-said := { count, now, changed?, end |
+said := { count, now, changed?, end, elsewhere |
     [
         "Replayed {count} {count == 1 ? 'step' ! 'steps'}{changed? ? ' in both versions' ! ''}"
-        Endings.at(end, '') ++ now.pending().map { rule | '. Not yet: ' ++ rule } .join
+        Endings.at(end, '') ++ (end == 'differs' && !elsewhere.nil? ? { '. ' ++ elsewhere } ! '') ++ now.pending().map { rule | '. Not yet: ' ++ rule } .join
     ]
 }
 
@@ -228,6 +228,7 @@ Around := {
     other?
     moves?
     end
+    elsewhere
     ---
     changed? := !now.same_object?(was)
     told := { run | run.broken().map { b | "{b.step} {b.rule} {b.time}" } }
@@ -251,7 +252,7 @@ Around := {
     }
     out.push!(made.end_of_log)
     write(out.join, made.others)
-    if(now.problem.nil?) { writeLine("said\t", said(made.done, now, changed?, end).join("\t")) }
+    if(now.problem.nil?) { writeLine("said\t", said(made.done, now, changed?, end, elsewhere).join("\t")) }
     Nil
 }
 

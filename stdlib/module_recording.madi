@@ -383,6 +383,8 @@ ModuleRecording.extend {
         if(lines.at(0) != 'gibo module 1') { raise('This is not a recording of a module that this version of Madi can read') }
         module := ''
         here := ''
+        madi := Nil
+        machine := Nil
         things := Map.new
         words := Map.new
         new_entry := { kind, number, id, name, args |
@@ -420,7 +422,7 @@ ModuleRecording.extend {
             number += 1
             kind := word(line)
             rest := after_word(line)
-            if(kind == 'module') { module = rest } else if(kind == 'here') { here = rest } else if(kind == 'word') { words.set!(word(rest), after_word(rest)) } else if(kind == 'thing') { things.set!(id_of(word(rest)), after_word(rest) % ' ') } else if(kind == 'call' || kind == 'ask') { add(kind, rest) } else if(kind == 'answer') { e := entry_of(rest); e.answer = after_word(rest) } else if(kind == 'error') { e := entry_of(rest); e.error = after_word(rest) } else if(kind == 'left') { e := entry_of(rest); e.after = after_word(rest) } else if(line.size > 0) { damaged() }
+            if(kind == 'module') { module = rest } else if(kind == 'madi') { madi = rest } else if(kind == 'machine') { machine = rest } else if(kind == 'here') { here = rest } else if(kind == 'word') { words.set!(word(rest), after_word(rest)) } else if(kind == 'thing') { things.set!(id_of(word(rest)), after_word(rest) % ' ') } else if(kind == 'call' || kind == 'ask') { add(kind, rest) } else if(kind == 'answer') { e := entry_of(rest); e.answer = after_word(rest) } else if(kind == 'error') { e := entry_of(rest); e.error = after_word(rest) } else if(kind == 'left') { e := entry_of(rest); e.after = after_word(rest) } else if(line.size > 0) { damaged() }
         }
         SCOPE
     }
@@ -761,6 +763,7 @@ ModuleRecording.extend {
         file.open('w')
         say := { line | file.write(line, Newline); file.flush! }
         say('gibo module 1')
+        file.write(Replay.made_by(Replay.here))
         say('module ' ++ module_path)
         border := .record(module_path, @say)
         Madi._watch(border)
@@ -803,6 +806,8 @@ ModuleRecording.extend {
         problem = { | rescue { e | e.message.toString }; result = ModuleRecording.compare(recording, found.at(0)); Nil }()
         if(!problem.nil?) { Replay.stop(problem) }
         calls := ModuleRecording.count_calls(recording.calls)
+        elsewhere := Replay.elsewhere(recording, Replay.here, 'compared')
+        if(!elsewhere.nil?) { STDERR.writeLine(elsewhere) }
         if(result.differences.size > 0) { writeLine(ModuleRecording.report(result)) }
         if(result.skipped > 0) {
             STDERR.writeLine(ModuleRecording.count_calls(result.skipped), ' could not be made. The first is ', result.reason ||| 'in a block that was not called')

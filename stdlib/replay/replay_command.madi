@@ -50,5 +50,7 @@ Replay.extend {
         if(options.rules == 'stop' && has_end? && (pending.size > 0)) { VirtualMachine.exit(1) }
         terminal.say('Replayed ' ++ count.toString ++ (recording.access.nil? ? ' click' ! ' step') ++ (count == 1 ? '' ! 's') ++
             (code == recording.code ? ', the same as recorded' ! ' with changed code'))
+        elsewhere := .elsewhere(recording, .here, 'replayed')
+        if(code == recording.code && !elsewhere.nil?) { terminal.say(elsewhere) }
     }
 }

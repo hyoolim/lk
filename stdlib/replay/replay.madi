@@ -10,6 +10,7 @@
 #   change.madi          going on with other code
 #   state.madi           what a session is like, as text to go on from
 #   write.madi           the text of a recording
+#   machine.madi         which Madi and machine a recording is from
 #   read.madi            reading that again, also from older versions
 #   again.madi           doing all steps of a recording again
 #   undo.madi            taking the last step back

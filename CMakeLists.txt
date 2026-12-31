@@ -57,6 +57,16 @@ target_include_directories(madicore PUBLIC
     ${CMAKE_SOURCE_DIR}/src/rt
 )
 
+# Which version this is, for recordings. Looks every time, but only builds something again if it changed
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/version)
+add_custom_target(madi-version
+    COMMAND ${CMAKE_SOURCE_DIR}/version.sh ${CMAKE_BINARY_DIR}/version/madi_version.h
+    BYPRODUCTS ${CMAKE_BINARY_DIR}/version/madi_version.h
+    COMMENT "Looking up the version"
+)
+add_dependencies(madicore madi-version)
+set_source_files_properties(src/machine.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_BINARY_DIR}/version)
+
 # Main executable
 add_executable(madi src/main.c $<TARGET_OBJECTS:madicore>)
 target_include_directories(madi PRIVATE
@@ -189,6 +199,12 @@ if(Python3_FOUND)
     add_test(
         NAME tries
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/tries.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib 1 10
+    )
+
+    # Numbers have to be the same on every machine, or a recording from another one replays differently
+    add_test(
+        NAME machines
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/machines/compare.py $<TARGET_FILE:madi> -l ${CMAKE_SOURCE_DIR}/stdlib
     )
 
     if(MADI_ASAN)

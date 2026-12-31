@@ -30,7 +30,7 @@ Replay.extend {
         file := .new_file(path)
         file.open('w')
         save := { text | file.write(text); file.flush! }
-        save(.header(program, code, seed, access))
+        save(.header(program, code, seed, access, Nil, .here))
 
         terminal := .terminal
         session := Nil

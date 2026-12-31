@@ -678,7 +678,10 @@ play := { kept, args |
     if(made.nil? || (change_text.size > 0)) {
         same? := True
         step_texts := kept.step_texts(recording, steps)
-        result := [Replay.header(name, recording.code, recording.seed, Nil, recording.loose)]
+
+        # Once all that came out is from here, so is the recording
+        from_here? := was.problem.nil? && all_pages.all? { i | i >= was.good || (was.known?(i)) }
+        result := [Replay.header(name, recording.code, recording.seed, Nil, recording.loose, from_here? ? Replay.here ! recording)]
         steps.each { i, s |
             result.push!(step_texts.at(i))
             if(was.problem.nil?) {
@@ -875,7 +878,7 @@ play := { kept, args |
     all_known? := all_pages.all? { i | i >= was.good || (was.known?(i)) }
     end := changed?() ? 'changed' ! { all_known? ? { made.at(1) ? 'same' ! 'differs' } ! 'later' }
     kept.remember_moves(name, was, now)
-    Around(did, was, now, from, code_changed?(), kept.moving.at(name, False), end)
+    Around(did, was, now, from, code_changed?(), kept.moving.at(name, False), end, Replay.elsewhere(recording, Replay.here, 'replayed'))
     if(!followed.nil?) {
         runs := changed?() ? [['What happened', was], ['With your changes', now]] ! { [['What happened', now]] }
         Follow(followed, runs.map { r |

@@ -39,6 +39,21 @@ printf 'latte\nmocha\n  latte\n\nluck' | "$madi" -l "$lib" record shop.madi >liv
 has "shop.madi has no on('mocha'). It has: 'latte', 'luck'" err
 check replay 0 replay shop.gibo
 cmp -s live out || fail 'replay: printed something else'
+
+# It says which Madi and what kind of machine it's from, and a replay somewhere else what's different about that
+[ "$(grep -c '^machine [A-Za-z]* [A-Za-z0-9-]*$' shop.gibo)" = 1 ] || fail "$name: no machine"
+grep -q 'Recorded on' err && fail "$name: this is the same machine"
+sed '/^madi /d; s/^machine .*/machine Abacus Wood/' shop.gibo >moved.gibo
+check 'replay from another machine' 0 replay moved.gibo
+has 'Recorded on Abacus Wood, replayed on ' err
+sed 's/^machine /madi 2020-01-01 1234567\nmachine /; s/^> \$10$/> $10.0/' moved.gibo >moved2.gibo
+check 'the first step that differs' 1 replay moved2.gibo
+has "Replay stopped at click 2 of 3: 'latte'" err
+has 'Recorded on Abacus Wood with Madi 2020-01-01 1234567, replayed on ' err
+has 'That can be the reason' err
+has 'Recorded: > $10.0' err
+has 'Replayed: > $10' err
+check 'changed code from another machine' 0 replay moved.gibo shop.madi
 printf 'latte\n' | "$madi" -l "$lib" record shop.madi >out 2>err || fail 'second recording'
 [ -f shop-2.gibo ] || fail 'second recording: wrote over the first'
 
@@ -422,6 +437,9 @@ grep -q 'Not all' err && fail "$name: not the same"
 mv drinks.madi gone.madi
 check 'compare a module with itself' 0 compare pantry.gibo
 has 'All 4 calls give the same' err
+sed 's/^machine .*/machine Abacus Wood/' pantry.gibo >moved.gibo
+check 'compare a module from another machine' 0 compare moved.gibo
+has 'Recorded on Abacus Wood, compared on ' err
 check 'compare a new version' 1 compare pantry.gibo pantry_new/
 printf "price('tea')  4  →  4.5  (2 times)\n" | cmp -s - out || fail "$name: something else"
 has '2 of 4 calls differ' err

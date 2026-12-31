@@ -286,7 +286,7 @@ cp list.gibo old.gibo
 rm -f what
 replay 'renew' 'did	click	.*	Go viral'
 sed '/^[>|]/d' "$playground/examples/infra.gibo" >day
-sed '/^[>|]/d' old.gibo | diff day - || { echo 'FAILED: the list is not the day'; exit 1; }
+sed '/^[>|]/d; /^madi /d; /^machine /d' old.gibo | diff day - || { echo 'FAILED: the list is not the day'; exit 1; }
 cp list.gibo old.gibo
 replay '' 'text	changed while running'
 replay 'run 5 db.disk = 5' "stopped	.*disk of server must be an Integer from 10 to 4000"

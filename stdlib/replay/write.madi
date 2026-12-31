@@ -12,9 +12,21 @@ Replay.extend {
         code
         seed
         access
-        loose : String?
+        loose
         ---
-        'gibo 11' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
+        .header(program, code, seed, access, loose, Nil)
+    }
+
+    # made says where it's from, as in Replay.here or another recording
+    .header += {
+        program
+        code
+        seed
+        access
+        loose : String?
+        made
+        ---
+        'gibo 11' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ .made_by(made) ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
             (if(access.nil?) {
                 ''
             } else {

@@ -17,7 +17,7 @@ for part in Emscripten:LICENSE musl:system/lib/libc/musl/COPYRIGHT; do
 done >>"$out/THIRD-PARTY-NOTICES.md"
 
 # Errors in Madi use longjmp, which makes everything slower without -sSUPPORT_LONGJMP=wasm
-emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I"$root/src/rt" \
+emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/version.sh")\"" -I"$root/include" -I"$root/src" -I"$root/src/rt" \
     "$root"/src/*.c "$root"/src/rt/*.c "$here/live.c" -o "$out/madi.js" \
     -sSUPPORT_LONGJMP=wasm -sMODULARIZE -sEXPORT_NAME=MadiVM -sSINGLE_FILE -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
     -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sEXPORTED_RUNTIME_METHODS=FS,callMain,HEAPU8 -sENVIRONMENT=web,worker,node \

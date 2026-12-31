@@ -1,0 +1,32 @@
+# Which Madi and what kind of machine made a recording. A replay can't be on the
+# same one everywhere, so it can only say if that's what's different
+needs(VirtualMachine)
+Replay.extend {
+    # This one. madi is Nil if whoever built it didn't say which version it is
+    .here := { |
+        madi := VirtualMachine._retrieve('madi version')
+        machine := VirtualMachine._retrieve('machine kind')
+        SCOPE
+    }
+
+    # The lines for it in a recording. Older ones don't have any
+    .made_by := { made |
+        (made.nil? || made.madi.nil? ? '' ! { 'madi ' ++ made.madi ++ Newline }) ++
+            (made.nil? || made.machine.nil? ? '' ! { 'machine ' ++ made.machine ++ Newline })
+    }
+
+    # Says how the two differ, or gives Nil if they don't. It's also Nil if the
+    # recording doesn't know, since there's nothing to compare with then
+    .elsewhere := { made, here, does : String |
+        other_madi? := !made.madi.nil? && made.madi != here.madi
+        other_machine? := !made.machine.nil? && made.machine != here.machine
+        with := { madi | madi.nil? ? 'an unknown Madi' ! { 'Madi ' ++ madi } }
+        if(other_madi? && other_machine?) {
+            "Recorded on {made.machine} with {with(made.madi)}, {does} on {here.machine} with {with(here.madi)}"
+        } else if(other_madi?) {
+            "Recorded with {with(made.madi)}, {does} with {with(here.madi)}"
+        } else if(other_machine?) {
+            "Recorded on {made.machine}, {does} on {here.machine}" ++ (made.madi.nil? ? '' ! { ', both with ' ++ with(made.madi) })
+        }
+    }
+}

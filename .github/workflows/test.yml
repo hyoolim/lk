@@ -100,6 +100,9 @@ jobs:
           . "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           playground/build.sh site
 
+          # A recording from a browser has to replay the same anywhere else
+          node tests/machines/browser.cjs site/madi.js | python3 tests/machines/compare.py -
+
           # These have pages of their own that aren't on the website
           rm site/expenses.html site/rates.html site/web.js
       - name: Keep it for the website

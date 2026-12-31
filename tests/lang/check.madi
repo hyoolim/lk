@@ -236,6 +236,7 @@ Tester.new('Check').do {
         ['2: step is always True or False, so its name has to end with !, as in step!, since it changes something', '3: ' ++ needs('own', 'own?')])
     .test('no ? on an argument', check("f := \{ up : Boolean | 1 }"), ['1: ' ++ needs('up', 'up?')])
     .test('no ? in an object', check("a := Object.with \{ .size := \{ | 5 }; .is_full := \{ | .size > 5 } }"), ['1: ' ++ needs('is_full', 'full?')])
+    .test('two rescues', check("N := Error.with \{ }\nf := \{ |\n    rescue \{ e : N | 1 }\n    rescue \{ e | 2 }\n    raise(N.new('x'))\n}\nf").map { m | m.limit(30) }, ['4: A block has one rescue, so '])
     .test('fine without ?', check("a := Nil\na = True\nf := \{ x | if (x) \{ return(True) } }\ng! := \{ | True }\nT := type \{ done : Boolean }\nLoud := True\nh := \{ | a = False }\nk := \{ | rescue \{ | Nil }; True }\no := Object.with \{ .x := False }\no.x = 5\nn := []\nset := \{ | a = True }\ngo := \{ | set() }\nagain := \{ n | n == 0 ? \{ again(1) } ! \{ go() } }"), [])
 
     .test('from outside', check("x : Number = File.new('a').read.toNumber"), [])
@@ -398,6 +399,12 @@ Tester.new('Check').do {
     .test('library that needs has', one("needs(HTML)\nHTML\nHTML.words"), 'HTML does nothing on a line of its own, since needs loads it already')
     .test('something else with that name', check("HTML := 5\nHTML"), [])
     .test('value of a function', check("words := \{ | HTML }\nwords()"), [])
+
+    # A field with the name of the module that its type is from
+    folder := '/tmp/madi-check-test-' ++ now.toString
+    Directory.new(folder).create!
+    File.new(folder ++ '/ship.madi').do { .open('w'); .write("Quote := type \{ a : Integer = 0 }\n"); .close! }
+    .test('field named like its module', check("ship := use('" ++ folder ++ "/ship')\nCart := type \{ ship : ship.Quote }\nc := Cart \{ ship = ship.Quote \{ a = 1 } }\nf? := \{ ship : ship.Quote? | ship.nil? }\nf?(c.ship)\nwriteLine(c.ship.a)"), [])
 
     # Problems that HTML can tell without a page
     .test('problem of an element', HTML.problem('span', 'div'), 'Cannot put div in span, which only takes phrasing content')

@@ -1137,8 +1137,16 @@ static bool has_type_names(madi_instr_t *argdef) {
 
 // Adds what a type such as list_of(Integer) gives to the list
 static void run_type_call(madi_scope_t *scope, madi_instr_t *type, madi_list_t **calls) {
-    if (type == NULL || !madi_instr_is_call(type) || is_maybe_name(type))
+    if (type == NULL)
         return;
+
+    if (!madi_instr_is_call(type) || is_maybe_name(type)) {
+        // The type can be in a file of the module that didn't run yet
+        if (type->type == MADI_INSTR_TYPE_SCOPE_MSG && madi_obj_get_slot_from_any(MADI_OBJ(scope), type->v) == NULL)
+            madi_vm_load_late(MADI_VM_OF(scope), scope, MADI_STR(type->v));
+
+        return;
+    }
 
     // The stack keeps the list, and with it the types, while others run
     if (*calls == NULL)

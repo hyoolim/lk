@@ -843,6 +843,15 @@ has 'Broken rule: some left' out
 check 'shorten modules' 0 shorten --step 7 app.gibo
 has 'too many (line 2 of shop/log.madi)' out
 
+# A module gets fetch and on by itself, and an action without fields needs no braces
+mkdir -p net/asks
+printf 'needs(on, fetch, Request)\nShow := action { }\non(Show) { a | writeLine("shown") }\nask := { | fetch(Request { url = "https://example.com" }) }\n' >net/asks/asks.madi
+printf 'asks := use("asks")\non("ask") { asks.ask }\n' >net/main.madi
+check 'check what modules get from the session' 0 check net
+name='an action without fields'
+echo Show | "$madi" -l "$lib" run --web https://example.com net >out 2>err
+[ "$(cat out)" = shown ] || fail "$name: something else"
+
 # A module can change while it's recorded, and its variables stay. With --last the recording starts with those
 {
     echo buy

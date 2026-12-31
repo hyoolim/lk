@@ -50,6 +50,12 @@ type_of_bare := { c, place |
     if(question?(name)) { return(a(Boolean)) }
     if(c._retrieve('loads?') == True) { return(c._retrieve('result').nil? ? Nil ! { Known.new('place', c.result) }) }
     f := find(place, name)
+    if(f.kind == 'def' && f.sure?) {
+        d := f.def
+
+        # The type in shop : shop.Order isn't in the field that it's for
+        if(!d.type.nil? && !d.place.parent.nil?) { if(is_part?(c, d.type)) { f = find(d.place.parent, name) } }
+    }
     if(!f.sure?) { return(Nil) }
     if(f.kind == 'def') { return(type_of_def(f.def, c, args, place)) }
     if(f.kind != 'live') { return(Nil) }
@@ -72,6 +78,11 @@ type_of_bare := { c, place |
         return(Nil)
     }
     Known.new('the', v.at(0))
+}
+is_part? := { c, whole |
+    if(c.same_object?(whole)) { return(True) }
+    if(!whole.on.nil?) { if(is_part?(c, whole.on)) { return(True) } }
+    whole.args.nil? ? False ! { whole.args.any? { v | is_part?(c, v) } }
 }
 
 # Something like trip.with { days = 3 } as another value of trip,

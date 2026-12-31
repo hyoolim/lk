@@ -1106,6 +1106,11 @@ static madi_instr_t *find_missing(madi_scope_t *scope, madi_instr_t *instr) {
     return NULL;
 }
 
+static madi_instr_t *get_missing(madi_obj_t *type, struct madi_field *field) {
+    return field->use == MADI_USE_ADDS && field->call != NULL ? find_missing(SHAPE(type)->block->scope, field->call)
+                                                              : field->type;
+}
+
 static madi_str_t *explain_not_type(madi_obj_t *type, struct madi_field *field, bool is_missing) {
     madi_str_t *result = madi_str_new(MADI_VM_OF(type));
     vec_t *text = MADI_SEQ_DATA(result);
@@ -1113,9 +1118,7 @@ static madi_str_t *explain_not_type(madi_obj_t *type, struct madi_field *field, 
     add_str(text, field->name);
     add_cstr(text, " needs a type, ");
     add_cstr(text, is_missing ? "and there's no " : "which isn't what ");
-    madi_instr_t *missing = is_missing && field->use == MADI_USE_ADDS && field->call != NULL
-                                ? find_missing(SHAPE(type)->block->scope, field->call)
-                                : field->type;
+    madi_instr_t *missing = is_missing ? get_missing(type, field) : field->type;
 
     add_str(text, MADI_STR(missing->v));
     add_cstr(text, is_missing ? "" : " is");
@@ -1184,6 +1187,11 @@ static bool find_check(madi_obj_t *type, struct madi_field *field, madi_scope_t 
     return true;
 }
 
+// The type of a field can be in a file of the module that didn't run yet. Returns whether it's worth looking again
+static bool load_missing(madi_obj_t *type, struct madi_field *field) {
+    return madi_vm_load_late(MADI_VM_OF(type), SHAPE(type)->block->scope, MADI_STR(get_missing(type, field)->v));
+}
+
 // From here on the type stays as it is, so that code can be checked against it
 void madi_record_close(madi_obj_t *type) {
     madi_vm_t *vm = MADI_VM_OF(type);
@@ -1194,8 +1202,12 @@ void madi_record_close(madi_obj_t *type) {
         return;
 
     for (int i = 0; i < shape->field_count; i++) {
-        if (!find_check(type, &shape->fields[i], at))
+        while (!find_check(type, &shape->fields[i], at)) {
+            if (load_missing(type, &shape->fields[i]))
+                continue;
+
             raise_at(at, shape->fields[i].type, explain_not_type(type, &shape->fields[i], true));
+        }
     }
 
     VEC_EACH_PTR(shape->pending, i, v, {

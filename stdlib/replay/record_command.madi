@@ -398,6 +398,9 @@ Replay.extend {
             name := line.trim
             if(!access.nil?) { name = access.hide(name) }
             take_code()
+
+            # An action without fields
+            if(!name.has?(' ') && !session.knows?(name) && session.knows_action?(name ++ ' {}')) { name = name ++ ' {}' }
             if(name.size != 0) {
                 if(session.knows_action?(name) && (name.has?(' {'))) {
                     problem := Replay.attempt { session.read_action(name) }

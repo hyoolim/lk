@@ -424,7 +424,7 @@ half(5)             # => 'cannot halve that: odd number'
 - After an error, the block with the `rescue` ends and returns what the rescue returned. The program goes on after it.
 - An error goes outwards until something rescues it. An error inside a `rescue` goes to the one outside.
 - `rescue { | 'saved' }`, without an argument, is for every error too.
-- A block has one `rescue`. A second one replaces the first.
+- A block has one `rescue`. A second one replaces the first, so for more than one kind of error write `rescue { e | e.is?(NotFound) ? { ... } ! { ... } }`.
 - There's no `finally`.
 
 An error that nothing rescues ends the program. It says where it happened, and which calls led there, the last one first:

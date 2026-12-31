@@ -1593,9 +1593,15 @@ done:
     return first;
 }
 
-// name : Date? -> name : Date._maybe
+// name : Date? -> name : Date._maybe, and shop.Order? -> shop.Order._maybe
 static void split_maybe(madi_parser_t *self, madi_instr_t *type) {
-    if (type->type != MADI_INSTR_TYPE_SCOPE_MSG || type->next != NULL || MADI_HAS_OPTION(type->opts, MADI_INSTR_IS_GET))
+    if (type->type != MADI_INSTR_TYPE_SCOPE_MSG || MADI_HAS_OPTION(type->opts, MADI_INSTR_IS_GET))
+        return;
+
+    while (type->next != NULL)
+        type = type->next;
+
+    if (type->type != MADI_INSTR_TYPE_SCOPE_MSG && type->type != MADI_INSTR_TYPE_APPLY_MSG)
         return;
 
     vec_t *name = MADI_SEQ_DATA(type->v);

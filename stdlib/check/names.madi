@@ -72,7 +72,14 @@ read_text += { at, content, parent, defs |
 next_to := { name |
     parts := program.file % '/'
     parts.set!(-1, name)
-    name.startsWith('/') ? name ! parts.join('/')
+    if(name.startsWith('/')) { return(name) }
+
+    # shop/../tax is only tax
+    short := []
+    (parts.join('/') % '/').each { part |
+        part == '..' && short.size > 0 && !['', '.', '..'].has?(short.last) ? { short.pop! } ! { short.push!(part) }
+    }
+    short.join('/')
 }
 find_file := { name | path := next_to(name); file?(path) ? path ! Nil }
 
@@ -177,7 +184,15 @@ file_words := set_of(['Core', 'use', 'HERE', 'needs'])
 in_basics? := { word | file_words.has?(word) || (built_in?(word, True)) }
 
 # First time: what's defined and changed
-collect_all := { list, place | list.each { c | collect(c, place) } }
+rescue? := { c | c.kind == 'bare' && c.name == 'rescue' && !c.args.nil? }
+collect_all := { list, place |
+    list.each { i, c |
+        if(i > 0 && rescue?(c) && rescue?(list.at(i - 1))) {
+            report(c.line, 'A block has one rescue, so this one replaces the one before it. For more than one kind of error, look at it, as in rescue { e | e.is?(NotFound) ? { ... } ! { ... } }')
+        }
+        collect(c, place)
+    }
+}
 collect := { c, place |
     kind := c.kind
     if(kind == 'number' || (kind == 'character')) { return(Nil) }

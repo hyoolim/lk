@@ -197,7 +197,7 @@ total := 0
 on(Add) { a | total += a.cents; writeLine(a.what, ': ', total) }
 ```
 
-While recording, type its name and the fields in JSON, such as `Add {"what": "Tea", "cents": 450}`. The recording has the same line, so it still makes sense if the page or the buttons change. If the type gets a new field later, old actions get its default.
+While recording, type its name and the fields in JSON, such as `Add {"what": "Tea", "cents": 450}`. For one without fields, the name is enough. The recording has the same line, so it still makes sense if the page or the buttons change. If the type gets a new field later, old actions get its default.
 
 Everything that reaches a program from outside is an `Input`. There are two kinds:
 

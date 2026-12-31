@@ -137,6 +137,23 @@ recorded_word? := { name |
     recorded_words.at(0).has?(name)
 }
 
+only_recorded := ['on', 'every', 'always', 'never', 'eventually', 'formerly', 'fetch']
+live_word := { name, place |
+    d := Def.new(name, place, 0)
+    d.live = [Mirror.of(Replay.words).get(name)]
+
+    # These two are functions there, since they take a moment to load
+    if(['HTML', 'CSS'].has?(name) && program.libraries.has?(name)) {
+        d.live = [name == 'HTML' ? { Replay.html_library } ! { Replay.css_library }]
+    }
+    d
+}
+calls_on? := { main |
+    program.roots.find { r | r.at(2).same_object?(main) } .at(1).any? { s |
+        s.kind == 'bare' && ['on', 'every', 'always', 'never', 'eventually'].has?(s.name) && !s.args.nil?
+    }
+}
+
 # What a file defines for the others in its folder
 names_at_top := { code : String |
     Madi._read(code).at(0).keep { c | c.kind == 'bare' && c.name == ':=' && !c.args.nil? } .map { c |
@@ -192,10 +209,12 @@ look_through := {
     main := Nil
     defs := Map.new
     files.each { [at, text] | main = read_text(at, text, module? ? Nil ! around, defs) }
-    click? := { s | s.kind == 'bare' && ['on', 'every', 'always', 'never', 'eventually'].has?(s.name) && (s.args.nil?.not?) }
-    in_modules? := program.roots.any? { [at, code, place] | (place.needs ||| []).any? { n | ['on', 'every', 'always', 'never', 'eventually'].has?(n) } }
-    needs_words? := main.defs.has?('on').not? && main.open?.not? && !module? &&
-        (in_modules? || program.roots.find { r | r.at(2).same_object?(main) } .at(1).any? { s | click?(s) })
+    in_modules? := program.roots.any? { [at, code, place] | (place.needs ||| []).any? { n | only_recorded.has?(n) } }
+    program.recorded? = words.nil? && (in_modules? || (!main.nil? && main.open?.not? && !module? && calls_on?(main)))
+
+    # There, modules get such words from the session and not from who uses them. So far only use had any missing
+    if(program.recorded?) { program.roots.each { [at, code, place] | place.missing.clear! } }
+    needs_words? := main.defs.has?('on').not? && main.open?.not? && !module? && (in_modules? || calls_on?(main))
     if(needs_words? || (words.nil?.not?)) {
         main.sealed? = True
         pages? := files.any? { [at, text] | text.has?('page {') || text.has?('page(') } ||
@@ -204,24 +223,22 @@ look_through := {
         given := Mirror.of(Replay.words)
         given.names.each { n |
             if(n != 'use' && !around.defs.has?(n)) {
-                d := Def.new(n, around, 0)
-                d.live = [given.get(n)]
-
-                # These two are functions there, since they take a moment to load
-                if(['HTML', 'CSS'].has?(n) && program.libraries.has?(n)) { d.live = [n == 'HTML' ? { Replay.html_library } ! { Replay.css_library }] }
-                around.defs.set!(n, d)
+                around.defs.set!(n, live_word(n, around))
             }
         }
+    }
 
-        # Its modules can't reach more than it does
-        if(words.nil?) {
-            program.recorded? = True
-            program.roots.each { [at, code, place] |
-                program.file = at
-                (place.needs ||| []).each { n |
-                    if(!recorded_word?(n) && !in_basics?(n) && built_in?(n, False)) {
-                        report(place.needs_line, last_part(at) ++ ' asks for ' ++ n ++ ", which a program with on doesn't have")
-                    }
+    # Its modules can't reach more than it does
+    if(program.recorded?) {
+        program.roots.each { [at, code, place] |
+            program.file = at
+            (place.needs ||| []).each { n |
+                if(in_basics?(n)) {
+                    Nil
+                } else if(recorded_word?(n)) {
+                    place.defs.set!(n, live_word(n, place))
+                } else if(built_in?(n, False)) {
+                    report(place.needs_line, last_part(at) ++ ' asks for ' ++ n ++ ", which a program with on doesn't have")
                 }
             }
         }

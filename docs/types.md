@@ -28,7 +28,7 @@ double(4)           # => 8
 double('4')         # Error: n in double must be a Number, not '4'
 ```
 
-A `?` after the type also allows `Nil`:
+A `?` after the type also allows `Nil`, as in `String?`, or `shop.Order?` for a type of a module:
 
 ```madi
 greet := { name : String? | name.nil? ? 'hello' ! { 'hello ' ++ name } }

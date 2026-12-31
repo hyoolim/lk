@@ -204,7 +204,7 @@ look_name := { c, place, at |
     }
     if(f.kind == 'def' && f.sure?) {
         d := f.def
-        if(d.seen?.not? && d.place.same_object?(place) && place.has_redo?.not? && place.free?.not?) {
+        if(d.line > 0 && d.seen?.not? && d.place.same_object?(place) && place.has_redo?.not? && place.free?.not?) {
             outer := place.parent.nil? ? { built_in?(name, place.sealed?) ? 'live' ! 'none' } ! { find(place.parent, name).kind }
             if(outer == 'none') {
                 report(c.line, name ++ ' is used before it is defined on line ' ++ d.line.toString)

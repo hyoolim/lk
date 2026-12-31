@@ -206,7 +206,8 @@ fun ScreenView(tab: String, at: Int, isBeside: Boolean) {
             if (main != null) {
                 ExtendedFloatingActionButton(
                     text = { Text(main.label) },
-                    icon = { Icon(painterResource(R.drawable.add), null) },
+                    // Android doesn't read out the text of this one, only what its icon says
+                    icon = { Icon(painterResource(R.drawable.add), main.label) },
                     onClick = { madi.press(main.text("does")) },
                 )
             }

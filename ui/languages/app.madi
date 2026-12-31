@@ -13,7 +13,8 @@ Does := Object.where('the name of a click or an action') { d |
 Box := Object.where('something made with input') { b | !b._retrieve('entered_as').nil? }
 
 # Each device has pictures of its own for these
-Icon := one_of('home', 'list', 'today', 'calendar', 'chart', 'search', 'person', 'settings')
+Icon := one_of('home', 'list', 'today', 'calendar', 'chart', 'search', 'person', 'settings', 'food', 'cart')
+Address := String.where('an address that starts with https://') { a | a == '' || (a.startsWith('https://')) }
 App := Language.new {
     app := word { has(screen) }
 
@@ -39,18 +40,23 @@ App := Language.new {
     tab := word { title : String, does : Does | icon : Icon = 'list'; selected : Boolean = False }
     sheet := word { title : String, close : Does | has(form) }
 
-    # Things that belong together
-    section := word { title : String | has(many(item, row, field, select, switch, button, text, calendar, chart, progress)) }
-    form := word { does : Does | has(many(row, field, select, switch, text), submit) }
+    # Things that belong together. A long list doesn't need all of them at
+    # once: more is what to do when someone gets to the end of it
+    section := word { title : String |
+        more : Does?
+        has(many(item, row, field, select, switch, slider, button, text, image, calendar, chart, progress))
+    }
+    form := word { does : Does | has(many(row, field, select, switch, slider, text), submit) }
 
     # Next to each other, on every device. A spacer takes what's left
     row := word { has(many(text, button, spacer)) }
     spacer := word { }
 
-    # What can be entered. A date is written like 2026-12-31. A number that
-    # has a min and a max also has buttons for one less and one more
+    # What can be entered. A date is written like 2026-12-31 and a time like
+    # 18:30. A number that has a min and a max also has buttons for one less
+    # and one more
     field := word { box : Box, label : String |
-        kind : one_of('text', 'number', 'search', 'date') = 'text'
+        kind : one_of('text', 'number', 'search', 'date', 'time') = 'text'
         min : Integer?
         max : Integer?
         min.needs(max)
@@ -64,6 +70,13 @@ App := Language.new {
         ---
     }
     switch := word { box : Box, label : String | }
+
+    # For when about right is enough. If not, a number has buttons
+    slider := word { box : Box, label : String |
+        min : Integer = 0
+        max : Integer = 100
+        check { s | s.min >= s.max ? 'max has to be more than min' }
+    }
 
     # One day of a month. Which month is there is up to who looks at it
     calendar := word { box : Box, label : String | marked : list_of(Date) = [] }
@@ -80,6 +93,7 @@ App := Language.new {
     text := word { words : String | kind : one_of('plain', 'strong', 'note', 'problem') = 'plain' }
     item := word { id : String, label : String |
         note : String = ''
+        image : Address = ''
         done : Boolean?
         press : Does?
         open : Does?
@@ -88,13 +102,17 @@ App := Language.new {
         done.needs(press)
     }
 
-    # How much there is of something, and how much of it at most. In a chart
-    # that's the same for all of the points
-    progress := word {
-        label : String
-        value : Number
-        max : Number
-        ---
+    # A picture from the web, and what's on it for those who can't see it
+    image := word { address : Address, label : String | }
+
+    # How much there is of something, and how much of it at most. Without
+    # those it's for something that takes a while, such as a web request. In
+    # a chart, max is the same for all of the points
+    progress := word { label : String |
+        value : Number?
+        max : Number?
+        value.needs(max)
+        max.needs(value)
     }
     chart := word { label : String |
         kind : one_of('bars', 'line') = 'bars'
@@ -108,6 +126,9 @@ language := { host |
     screens := []
     inputs := Map.new
     showing? := False
+
+    # A short message about the step that's running, which goes away again
+    said := Nil
     shown? := Drawing.shown?
 
     # The day and time zone that the program used, so that a device can say
@@ -125,7 +146,7 @@ language := { host |
                 result.set!('box', value.entered_as)
                 result.set!('value', value.text)
             } else if(!value.nil?) {
-                result.set!(name, ['does', 'press', 'open', 'remove', 'close'].has?(name) ? { does_text(value) } ! value)
+                result.set!(name, ['does', 'press', 'open', 'remove', 'close', 'more'].has?(name) ? { does_text(value) } ! value)
             }
         }
         if(part.parts.size > 0) { result.set!('parts', part.parts.map { p | plain(p) }) }
@@ -138,10 +159,12 @@ language := { host |
             showing? = False
             first := plain(tree.parts.first)
             if(!day.nil?) { first.set!('day', day); first.set!('zone', zone()) }
+            if(!said.nil?) { first.set!('toast', said) }
             Drawing.write(host, "screen\t" ++ JSON.write(first) ++ Newline)
         }
+        said = Nil
     }
-    host.restart { | screens.clear!; day = Nil; showing? = False }
+    host.restart { | screens.clear!; day = Nil; showing? = False; said = Nil }
 
     # An action by its name alone is a form, so its fields come from the
     # inputs. If they can't be read, what's wrong is entered instead
@@ -190,6 +213,17 @@ language := { host |
 
         # The date where the device is
         today := { | day = Time.at(host.now, zone()).date }
+
+        # Says what a step did, in a message that goes away by itself. It can
+        # have one button, such as to undo it
+        toast := { text : String | said = Map.new([['words', text]]) }
+        toast += {
+            text : String
+            label : String
+            does : Does
+            ---
+            said = Map.new([['words', text], ['label', label], ['does', does_text(does)]])
+        }
 
         # What's wrong with the fields of a form, which is empty until then
         wrong_with := { kind | input(kind._CLASS, '') }

@@ -20,6 +20,7 @@ struct MadiApp: App {
 let symbols = [
     "home": "house", "list": "list.bullet", "today": "checkmark.circle", "calendar": "calendar", "chart": "chart.bar",
     "search": "magnifyingglass", "person": "person", "settings": "gearshape",
+    "food": "fork.knife", "cart": "cart",
 ]
 
 // An iPhone shows one screen at a time. An iPad has room for the first one next to the others, if anything opens some
@@ -121,6 +122,9 @@ struct ScreenView: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            if at == madi.screens.count - 1, let toast = madi.toast { ToastView(toast: toast) }
+        }
         // Only one of what's there can say it
         .problem(isHere: madi.sheet == nil && at == madi.screens.count - 1)
         .fileImporter(isPresented: $isOpening, allowedContentTypes: [.data]) { result in
@@ -180,7 +184,7 @@ struct PartView: View {
 
         switch part.word {
         case "section":
-            Section(part.title ?? "") { PartsView(parts: part.parts ?? []) }
+            SectionView(section: part)
         case "form":
             // A sheet has the button at the top, see above
             Section {
@@ -193,6 +197,11 @@ struct PartView: View {
             HStack { PartsView(parts: part.parts ?? []) }
         case "spacer":
             Spacer()
+        case "image":
+            PictureView(address: part.address ?? "")
+                .frame(maxWidth: .infinity).frame(height: 280).clipped()
+                .listRowInsets(EdgeInsets())
+                .accessibilityElement().accessibilityLabel(label).accessibilityAddTraits(.isImage)
         case "text":
             Text(part.words ?? "")
                 .fontWeight(part.kind == "strong" ? .semibold : nil)
@@ -206,13 +215,19 @@ struct PartView: View {
                 DatePicker(
                     label, selection: Binding(get: { Day.date(of: part.value ?? "") }, set: { entered.wrappedValue = Day.text(of: $0) }),
                     displayedComponents: .date)
+            } else if part.kind == "time" {
+                DatePicker(
+                    label, selection: Binding(get: { Day.time(of: part.value ?? "") }, set: { entered.wrappedValue = Day.clock(of: $0) }),
+                    displayedComponents: .hourAndMinute)
             } else {
                 FieldView(part: part, text: entered)
             }
+        case "slider":
+            SliderView(part: part, text: entered)
         case "calendar":
             CalendarView(marked: Set(part.marked ?? []), day: entered).accessibilityLabel(label)
         case "progress":
-            AmountView(part: part)
+            if part.entry == nil { WaitView(label: label) } else { AmountView(part: part) }
         case "chart":
             ChartView(chart: part)
         case "select":
@@ -263,6 +278,103 @@ struct StepperView: View {
         Stepper(value: Binding(get: { Int(text) ?? range.lowerBound }, set: { text = String($0) }), in: range) {
             LabeledContent(part.label ?? "") { Text(text).monospacedDigit() }
         }
+    }
+}
+
+// For when about right is enough. With few steps, iOS stops at each one
+struct SliderView: View {
+    let part: Part
+    @Binding var text: String
+
+    var body: some View {
+        let least = Double(part.min ?? 0), most = max(part.max ?? 100, least + 1), label = part.label ?? ""
+        let value = Binding(get: { min(max(Double(text) ?? least, least), most) }, set: { text = String(Int($0.rounded())) })
+
+        VStack(alignment: .leading) {
+            LabeledContent(label) { Text(text).monospacedDigit() }.accessibilityHidden(true)
+
+            if most - least > 10 {
+                Slider(value: value, in: least...most) { Text(label) }
+            } else {
+                Slider(value: value, in: least...most, step: 1) { Text(label) }
+            }
+        }
+    }
+}
+
+// Something takes a while, and nobody knows how long
+struct WaitView: View {
+    let label: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            // In a list, iOS stops turning it once it was out of sight. A new one turns
+            ProgressView().id(UUID())
+            Text(label).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// Pictures aren't in a recording, and only come from the sites that the app may use
+struct PictureView: View {
+    @Environment(Madi.self) private var madi
+    @Environment(\.displayScale) private var scale
+    @State private var picture: UIImage?
+    let address: String
+
+    var body: some View {
+        // The picture fills what's there, and doesn't make it bigger
+        GeometryReader { place in
+            Color.secondary.opacity(0.15)
+                .overlay {
+                    if let picture { Image(uiImage: picture).resizable().scaledToFill() }
+                }
+                .task(id: "\(place.size) \(address)") {
+                    // It has no size until it's on the screen
+                    if place.size.width > 0 { picture = await madi.web.picture(at: address, for: place.size, scale: scale) }
+                }
+        }
+    }
+}
+
+// When the last line gets on the screen, there can be more. A new last line is another end
+struct SectionView: View {
+    @Environment(Madi.self) private var madi
+    let section: Part
+
+    var body: some View {
+        let parts = section.parts ?? [], last = parts.count - 1
+
+        Section(section.title ?? "") {
+            ForEach(Array(parts.enumerated()).map { (key: $1.key($0), at: $0, part: $1) }, id: \.key) { key, at, part in
+                PartView(part: part).task(id: at == last && section.more != nil ? "\(at) \(key)" : nil) {
+                    if at == last { madi.press(section.more) }
+                }
+            }
+        }
+    }
+}
+
+// iOS has nothing for a message that goes away by itself, so this is one that looks like it
+struct ToastView: View {
+    @Environment(Madi.self) private var madi
+    let toast: Part.Toast
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Text(toast.words)
+
+            if let label = toast.label {
+                Button(label) { madi.pressToast() }.fontWeight(.semibold)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .background(.regularMaterial, in: .capsule)
+        .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+        .padding()
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 
@@ -432,6 +544,10 @@ struct ItemView: View {
                 HStack {
                     if item.done != nil, item.open == nil {
                         circle.accessibilityHidden(true)
+                    }
+
+                    if let image = item.image, !image.isEmpty {
+                        PictureView(address: image).frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 8)).accessibilityHidden(true)
                     }
 
                     Text(item.label ?? "")

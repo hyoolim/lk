@@ -1,0 +1,462 @@
+gibo 11
+program meals.madi
+seed 1
+madi 2026-12-31 4760158
+machine Android x86-64
+web https://www.themealdb.com
+code
+    # Finds recipes on the web, plans dinners and makes the shopping list. It
+    # uses every word there is for apps, and nothing in here knows what kind of
+    # device it's on. The recipes are from www.themealdb.com
+    Source := 'https://www.themealdb.com/api/json/v1/1/'
+    Kinds := ['Beef', 'Chicken', 'Dessert', 'Pasta', 'Seafood', 'Side', 'Vegetarian']
+    Own := 'My own'
+    Clock := String.where('a time like 18:30') { s |
+        parts := s % ':'
+        parts.size == 2 && ((parts.at(0).toInteger ||| 24).between?(0, 23)) && ((parts.at(1).toInteger ||| 60).between?(0, 59))
+    }
+    Need := type { what : String, amount : String = '' }
+    Meal := type {
+        id : String
+        name : String
+        kind : String
+        image : String = ''
+        needs : list_of(Need) = []
+        steps : list_of(String) = []
+        whole? : Boolean = False
+    }
+    Dinner := type { day : String, meal : String, time : Clock, eaten? : Boolean = False, stars : Integer.from(0, 5) = 0 }
+    Thing := type { id : String, what : String, for : String, bought? : Boolean = False }
+    
+    Add_meal := action { id : String = 'own-' ++ now.toString; name : String; needs : String; how : String }
+    Plan := action { meal : String = opened, day : Date, time : Clock }
+    Rate := action { day : String = rating, stars : Integer.from(1, 5) }
+    Unplan := action { day : String }
+    Uneat := action { day : String }
+    Buy := action { id : String = now.toString; what : String }
+    Tick := action { id : String }
+    Remove := action { id : String }
+    Remove_meal := action { id : String }
+    
+    meals := Map.new
+    dinners := Map.new
+    things := Map.new
+    tab_now := 'Recipes'
+    sheet_now := ''
+    opened := ''
+    
+    # How far the list of recipes got, and what's on its way
+    kinds := Kinds.map { k | k }
+    got := Map.new
+    busy := Map.new
+    problem := ''
+    
+    # Drawing them all takes too long once there are many
+    most := 50
+    kind := input('kind', 'All')
+    search := input('search', '')
+    
+    picked := input('picked') { today() }
+    day := input('day') { picked.text }
+    time := input('time', '18:30')
+    rating := ''
+    stars := input('stars', 4)
+    goal := input('goal', 4)
+    hide := input('hide', '')
+    what := input('what', '')
+    name := input('name', '')
+    needs_text := input('needs', '')
+    how := input('how', '')
+    wrongs := [wrong_with(Add_meal), wrong_with(Plan), wrong_with(Rate), wrong_with(Buy)]
+    close_sheet := { | sheet_now = ''; ([what, name, needs_text, how, day] ++ wrongs).each { i | i.clear } }
+    
+    # Asks for something, unless that's on its way already. What to do with the
+    # list of recipes in the reply comes last
+    ask := { path, use |
+        if(busy.has?(path)) { return(Nil) }
+        problem = ''
+        busy.set!(path, True)
+        fetch(Source ++ path) { reply |
+            rescue { e | problem = 'The recipes could not be read: ' ++ e.message }
+            busy.remove!(path)
+            if(reply.ok?) {
+                use(JSON.read(reply.body).at('meals') ||| [])
+            } else {
+                problem = reply.problem ||| "The server answered {reply.status}"
+            }
+        }
+    }
+    
+    # A list only has names and pictures. The rest comes when one is opened
+    keep_short := { list, k |
+        list.each { m |
+            id := m.at('idMeal')
+            if(!meals.has?(id)) {
+                meals.set!(id, Meal { id = id, name = m.at('strMeal'), kind = k ||| m.at('strCategory'), image = m.at('strMealThumb') ||| '' })
+            }
+        }
+    }
+    needs_of := { m |
+        all := 1.to(20).map { n | [(m.at("strIngredient{n}") ||| '').trim, (m.at("strMeasure{n}") ||| '').trim] }
+        all.keep { [what, amount] | what != '' } .map { [what, amount] | Need { what = what, amount = amount } }
+    }
+    lines_of := { text | (text.replace("\r", '') % Newline).map { l | l.trim } .keep { l | l != '' } }
+    keep_whole := { list |
+        list.each { m |
+            meals.set!(m.at('idMeal'), Meal {
+                id = m.at('idMeal')
+                name = m.at('strMeal')
+                kind = m.at('strCategory')
+                image = m.at('strMealThumb') ||| ''
+                needs = needs_of(m)
+                steps = lines_of(m.at('strInstructions') ||| '')
+                whole? = True
+            })
+        }
+    }
+    load_kind := { k | ask('filter.php?c=' ++ encode(k)) { list | keep_short(list, k); got.set!(k, True) } }
+    # The next kind to ask for. With one that's chosen it's only that one
+    next_kind := { | (kind.text == 'All' ? kinds ! { [kind.text] }).keep { k | k != Own && !got.has?(k) } .at(0) }
+    load_more := { | k := next_kind(); if(!k.nil?) { load_kind(k) } }
+    load_more()
+    
+    on('more') { all_shown?() ? { load_more() } ! { most += 50 } }
+    on('find') { ask('search.php?s=' ++ encode(search.text.trim)) { list | keep_whole(list); if(list.size == 0) { toast('There is no such recipe') } } }
+    on('tab') { t | tab_now = t; most = 50; opened = ''; close_sheet() }
+    on('open') { id |
+        opened = id
+        if(!meals.at(id).whole?) { ask('lookup.php?i=' ++ id) { list | keep_whole(list) } }
+    }
+    on('back') { opened = '' }
+    on('sheet') { s | sheet_now = s }
+    on('close') { close_sheet() }
+    
+    on(Add_meal) { a |
+        text := a.name.trim
+        if(text == '') {
+            wrongs.at(0).set('It needs a name')
+        } else {
+            needs := (a.needs % ',').map { n | n.trim } .keep { n | n != '' } .map { n | Need { what = n } }
+            steps := a.how.trim == '' ? [] ! [a.how.trim]
+            meals.set!(a.id, Meal { id = a.id, name = text, kind = Own, needs = needs, steps = steps, whole? = True })
+            close_sheet()
+            toast("{text} is with your own recipes")
+        }
+    }
+    on(Remove_meal) { r |
+        dinners.values.keep { d | d.meal == r.id && !d.eaten? } .each { d | dinners.remove!(d.day) }
+        opened = ''
+        if(!dinners.values.any? { d | d.meal == r.id }) { meals.remove!(r.id) }
+    }
+    on(Plan) { p |
+        dinners.set!(p.day.toString, Dinner { day = p.day.toString, meal = p.meal, time = p.time })
+        picked.set(p.day)
+        close_sheet()
+        toast("Planned for {p.day.weekday_name}", 'Show', 'tab=Plan')
+    }
+    on(Unplan) { u | dinners.remove!(u.day) }
+    on('eaten') { d | rating = d; sheet_now = 'rate' }
+    on(Rate) { r | d := dinners.at(r.day); d.eaten? = True; d.stars = r.stars; close_sheet(); toast('Enjoy it') }
+    on(Uneat) { u | d := dinners.at(u.day); d.eaten? = False; d.stars = 0 }
+    
+    on('shop') { id |
+        m := meals.at(id)
+        m.needs.each { i, n | key := id ++ '-' ++ i.toString; things.set!(key, Thing { id = key, what = (n.amount ++ ' ' ++ n.what).trim, for = m.name }) }
+        toast("{m.needs.size} things added to your list", 'Show', 'tab=Shopping')
+    }
+    on(Buy) { b |
+        text := b.what.trim
+        if(text == '') {
+            wrongs.at(3).set('What do you need?')
+        } else {
+            things.set!(b.id, Thing { id = b.id, what = text, for = 'Other things' })
+            close_sheet()
+        }
+    }
+    on(Tick) { t | thing := things.at(t.id); thing.bought? = !thing.bought? }
+    last_gone := Nil
+    on(Remove) { r |
+        last_gone = things.at(r.id)
+        things.remove!(r.id)
+        toast("Removed {last_gone.what}", 'Undo', 'undo')
+    }
+    on('undo') { if(!last_gone.nil?) { things.set!(last_gone.id, last_gone); last_gone = Nil } }
+    on('tidy') { things.values.keep { t | t.bought? } .each { t | things.remove!(t.id) } }
+    
+    never('that is on the list already') {
+        own := things.values.keep { t | t.for == 'Other things' } .map { t | t.what.lc }
+        own.unique.size < own.size
+    }
+    never('that day has not come yet') { dinners.values.any? { d | d.eaten? && (Date.read(d.day) > today()) } }
+    
+    day_name := { d | "{d.weekday_name}, {d.month_name} {d.day}" }
+    monday := { d | d - (d.weekday - 1) }
+    eaten := { | dinners.values.keep { d | d.eaten? } }
+    in_week := { first | eaten().count { d | Date.read(d.day).between?(first, first + 6) } }
+    stars_text := { n | 1.to(5).map { i | i <= n ? '★' ! '☆' } .join }
+    
+    typed := { | search.text.trim }
+    fitting := { |
+        chosen := kind.text
+        part := typed().lc
+        meals.values.keep { m | (chosen == 'All' || (m.kind == chosen)) && (part == '' || (m.name.lc.has?(part))) }
+    }
+    all_shown? := { | fitting().size <= most }
+    recipes_tab := { |
+        chosen := kind.text
+        here := fitting()
+        section('Find something') {
+            field(search, 'Search') { kind = 'search' }
+            select(kind, 'Kind', ['All', Own] ++ kinds)
+            if(typed() != '') { button("Search the web for '{typed()}'", 'find') }
+        }
+        more? := here.size > most || (typed() == '' && !next_kind().nil? && busy.size == 0 && problem == '')
+        section(chosen == 'All' ? 'Recipes' ! chosen) {
+            if(more?) { more = 'more' }
+            here.at(0, most).each { m |
+                item(m.id, m.name) { note = m.kind; image = m.image; open = 'open=' ++ m.id; selected = m.id == opened }
+            }
+            if(busy.size > 0) {
+                progress('Getting recipes')
+            } else if(problem != '') {
+                text(problem) { kind = 'problem' }
+                button('Try again', 'more')
+            } else if(here.size == 0) {
+                text('Nothing here yet') { kind = 'note' }
+            }
+        }
+    }
+    plan_tab := { |
+        d := Date.read(picked.text)
+        dinner := dinners.at(d.toString)
+        section('Dinners') { calendar(picked, 'Day') { marked = dinners.keys.map { k | Date.read(k) } } }
+        section(day_name(d)) {
+            if(dinner.nil?) {
+                text('Nothing planned. Open a recipe to plan it') { kind = 'note' }
+            } else {
+                item(dinner.day, meals.at(dinner.meal).name) {
+                    note = dinner.eaten? ? stars_text(dinner.stars) ! { 'At ' ++ dinner.time }
+                    image = meals.at(dinner.meal).image
+                    done = dinner.eaten?
+                    press = dinner.eaten? ? Uneat { day = dinner.day } ! { 'eaten=' ++ dinner.day }
+                    open = 'open=' ++ dinner.meal
+                    selected = dinner.meal == opened
+                    remove = Unplan { day = dinner.day }
+                }
+            }
+        }
+    }
+    shopping_tab := { |
+        all := things.values
+        bought := all.count { t | t.bought? }
+        section('So far') {
+            progress('In the basket') { value = bought; max = all.size.max(1) }
+            switch(hide, 'Hide what I have')
+            if(bought > 0) { button('Clear what I have', 'tidy') { kind = 'danger' } }
+        }
+        all.map { t | t.for } .unique.each { f |
+            here := all.keep { t | t.for == f && !(hide.on? && t.bought?) }
+            if(here.size > 0) {
+                section(f) {
+                    here.each { t |
+                        item(t.id, t.what) { done = t.bought?; press = Tick { id = t.id }; remove = Remove { id = t.id } }
+                    }
+                }
+            }
+        }
+        if(all.size == 0) { section('Nothing to buy') { text('Add what a recipe needs, or anything else') { kind = 'note' } } }
+    }
+    cooked_tab := { |
+        first := monday(today())
+        section('This week') {
+            progress('Dinners') { value = in_week(first).min(goal.text.toInteger); max = goal.text.toInteger }
+            field(goal, 'Goal for a week') { kind = 'number'; min = 1; max = 7 }
+        }
+        section('By week') {
+            chart('Dinners that you cooked') {
+                max = 7
+                0.to(7).map { n | first - ((7 - n) * 7) } .each { w | point("{w.month_name.first(3)} {w.day}", in_week(w)) }
+            }
+        }
+        section('So far') {
+            eaten().sort_by { d | d.day } .reverse.each { d |
+                row { text(meals.at(d.meal).name); spacer(); text(stars_text(d.stars)) { kind = 'strong' } }
+            }
+            if(eaten().size == 0) { text('Tick off a dinner in your plan once you had it') { kind = 'note' } }
+        }
+    }
+    problem_text := { i | if(wrongs.at(i).text != '') { text(wrongs.at(i).text) { kind = 'problem' } } }
+    
+    screen('Meals') {
+        [['Recipes', 'food'], ['Plan', 'calendar'], ['Shopping', 'cart'], ['Cooked', 'chart']].each { [title, picture] |
+            tab(title, 'tab=' ++ title) { icon = picture; selected = title == tab_now }
+        }
+        if(tab_now == 'Recipes') { button('Add', 'sheet=meal') { kind = 'main' }; recipes_tab() }
+        if(tab_now == 'Plan') { plan_tab() }
+        if(tab_now == 'Shopping') { button('Add', 'sheet=thing') { kind = 'main' }; shopping_tab() }
+        if(tab_now == 'Cooked') { cooked_tab() }
+    
+        if(sheet_now == 'meal') {
+            sheet('A recipe of your own', 'close') {
+                form(Add_meal) {
+                    field(name, 'Name')
+                    field(needs_text, 'What it needs, with commas')
+                    field(how, 'How to make it')
+                    problem_text(0)
+                    submit('Add recipe')
+                }
+            }
+        }
+        if(sheet_now == 'thing') {
+            sheet('Add to the list', 'close') { form(Buy) { field(what, 'What'); problem_text(3); submit('Add to list') } }
+        }
+        if(sheet_now == 'rate') {
+            sheet('How was it?', 'close') {
+                form(Rate) { slider(stars, 'Stars') { min = 1; max = 5 }; problem_text(2); submit('Had it') }
+            }
+        }
+    
+        if(opened != '') {
+            m := meals.at(opened)
+            screen(m.name, 'back') {
+                section(m.kind) {
+                    if(m.image != '') { image(m.image, m.name) }
+                    if(!m.whole?) { busy.size > 0 ? { progress('Getting the recipe') } ! { button('Try again', 'open=' ++ m.id) } }
+                    button('Plan it', 'sheet=plan')
+                    if(m.needs.size > 0) { button('Add to shopping list', 'shop=' ++ m.id) }
+                }
+                if(m.needs.size > 0) {
+                    section('What it needs') { m.needs.each { n | row { text(n.what); spacer(); text(n.amount) { kind = 'note' } } } }
+                }
+                if(m.steps.size > 0) { section('How to make it') { m.steps.each { s | text(s) } } }
+                if(m.kind == Own) {
+                    section('No longer needed') {
+                        button('Remove recipe', Remove_meal { id = m.id }) {
+                            kind = 'danger'
+                            confirm = 'This also takes it out of your plan.'
+                        }
+                    }
+                }
+                if(sheet_now == 'plan') {
+                    sheet('Plan it', 'close') {
+                        form(Plan) {
+                            field(day, 'Day') { kind = 'date' }
+                            field(time, 'Time') { kind = 'time' }
+                            problem_text(1)
+                            submit('Plan dinner')
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+start 1798734939.57
+ask 2 GET https://www.themealdb.com/api/json/v1/1/filter.php?c=Beef
+reply 1798734940.118 2 failed The server could not be reached
+click 1798734941.76 more
+ask 3 GET https://www.themealdb.com/api/json/v1/1/filter.php?c=Beef
+reply 1798734942.365 3 200
+    access-control-allow-origin: *
+    content-length: 1520
+    content-type: application/json
+    date: Thu, 31 Dec 2026 16:35:43 GMT
+    server: BaseHTTP/0.6 Python/3.14.4
+    x-android-received-millis: 1798734942170
+    x-android-response-source: NETWORK 200
+    x-android-selected-protocol: http/1.1
+    x-android-sent-millis: 1798734941845
+    
+    {"meals": [{"strMeal": "Smoky beef stew", "strMealThumb": "https://www.themealdb.com/images/media/meals/10000.png", "idMeal": "10000"}, {"strMeal": "Quick beef soup", "strMealThumb": "https://www.themealdb.com/images/media/meals/10001.png", "idMeal": "10001"}, {"strMeal": "Winter beef bake", "strMealThumb": "https://www.themealdb.com/images/media/meals/10002.png", "idMeal": "10002"}, {"strMeal": "Lemon beef salad", "strMealThumb": "https://www.themealdb.com/images/media/meals/10003.png", "idMeal": "10003"}, {"strMeal": "Spicy beef pie", "strMealThumb": "https://www.themealdb.com/images/media/meals/10004.png", "idMeal": "10004"}, {"strMeal": "Sunday beef curry", "strMealThumb": "https://www.themealdb.com/images/media/meals/10005.png", "idMeal": "10005"}, {"strMeal": "Golden beef skewers", "strMealThumb": "https://www.themealdb.com/images/media/meals/10006.png", "idMeal": "10006"}, {"strMeal": "Garden beef bowl", "strMealThumb": "https://www.themealdb.com/images/media/meals/10007.png", "idMeal": "10007"}, {"strMeal": "Slow beef roast", "strMealThumb": "https://www.themealdb.com/images/media/meals/10008.png", "idMeal": "10008"}, {"strMeal": "Crispy beef wrap", "strMealThumb": "https://www.themealdb.com/images/media/meals/10009.png", "idMeal": "10009"}, {"strMeal": "Smoky beef soup", "strMealThumb": "https://www.themealdb.com/images/media/meals/10010.png", "idMeal": "10010"}, {"strMeal": "Quick beef bake", "strMealThumb": "https://www.themealdb.com/images/media/meals/10011.png", "idMeal": "10011"}]}
+click 1798734945.184 more
+ask 4 GET https://www.themealdb.com/api/json/v1/1/filter.php?c=Chicken
+reply 1798734946.119 4 200
+    access-control-allow-origin: *
+    content-length: 1556
+    content-type: application/json
+    date: Thu, 31 Dec 2026 16:35:47 GMT
+    server: BaseHTTP/0.6 Python/3.14.4
+    x-android-received-millis: 1798734946096
+    x-android-response-source: NETWORK 200
+    x-android-selected-protocol: http/1.1
+    x-android-sent-millis: 1798734945794
+    
+    {"meals": [{"strMeal": "Smoky chicken stew", "strMealThumb": "https://www.themealdb.com/images/media/meals/20000.png", "idMeal": "20000"}, {"strMeal": "Quick chicken soup", "strMealThumb": "https://www.themealdb.com/images/media/meals/20001.png", "idMeal": "20001"}, {"strMeal": "Winter chicken bake", "strMealThumb": "https://www.themealdb.com/images/media/meals/20002.png", "idMeal": "20002"}, {"strMeal": "Lemon chicken salad", "strMealThumb": "https://www.themealdb.com/images/media/meals/20003.png", "idMeal": "20003"}, {"strMeal": "Spicy chicken pie", "strMealThumb": "https://www.themealdb.com/images/media/meals/20004.png", "idMeal": "20004"}, {"strMeal": "Sunday chicken curry", "strMealThumb": "https://www.themealdb.com/images/media/meals/20005.png", "idMeal": "20005"}, {"strMeal": "Golden chicken skewers", "strMealThumb": "https://www.themealdb.com/images/media/meals/20006.png", "idMeal": "20006"}, {"strMeal": "Garden chicken bowl", "strMealThumb": "https://www.themealdb.com/images/media/meals/20007.png", "idMeal": "20007"}, {"strMeal": "Slow chicken roast", "strMealThumb": "https://www.themealdb.com/images/media/meals/20008.png", "idMeal": "20008"}, {"strMeal": "Crispy chicken wrap", "strMealThumb": "https://www.themealdb.com/images/media/meals/20009.png", "idMeal": "20009"}, {"strMeal": "Smoky chicken soup", "strMealThumb": "https://www.themealdb.com/images/media/meals/20010.png", "idMeal": "20010"}, {"strMeal": "Quick chicken bake", "strMealThumb": "https://www.themealdb.com/images/media/meals/20011.png", "idMeal": "20011"}]}
+click 1798734948.716 more
+ask 5 GET https://www.themealdb.com/api/json/v1/1/filter.php?c=Dessert
+reply 1798734949.364 5 200
+    access-control-allow-origin: *
+    content-length: 1556
+    content-type: application/json
+    date: Thu, 31 Dec 2026 16:35:50 GMT
+    server: BaseHTTP/0.6 Python/3.14.4
+    x-android-received-millis: 1798734949359
+    x-android-response-source: NETWORK 200
+    x-android-selected-protocol: http/1.1
+    x-android-sent-millis: 1798734949056
+    
+    {"meals": [{"strMeal": "Smoky dessert stew", "strMealThumb": "https://www.themealdb.com/images/media/meals/30000.png", "idMeal": "30000"}, {"strMeal": "Quick dessert soup", "strMealThumb": "https://www.themealdb.com/images/media/meals/30001.png", "idMeal": "30001"}, {"strMeal": "Winter dessert bake", "strMealThumb": "https://www.themealdb.com/images/media/meals/30002.png", "idMeal": "30002"}, {"strMeal": "Lemon dessert salad", "strMealThumb": "https://www.themealdb.com/images/media/meals/30003.png", "idMeal": "30003"}, {"strMeal": "Spicy dessert pie", "strMealThumb": "https://www.themealdb.com/images/media/meals/30004.png", "idMeal": "30004"}, {"strMeal": "Sunday dessert curry", "strMealThumb": "https://www.themealdb.com/images/media/meals/30005.png", "idMeal": "30005"}, {"strMeal": "Golden dessert skewers", "strMealThumb": "https://www.themealdb.com/images/media/meals/30006.png", "idMeal": "30006"}, {"strMeal": "Garden dessert bowl", "strMealThumb": "https://www.themealdb.com/images/media/meals/30007.png", "idMeal": "30007"}, {"strMeal": "Slow dessert roast", "strMealThumb": "https://www.themealdb.com/images/media/meals/30008.png", "idMeal": "30008"}, {"strMeal": "Crispy dessert wrap", "strMealThumb": "https://www.themealdb.com/images/media/meals/30009.png", "idMeal": "30009"}, {"strMeal": "Smoky dessert soup", "strMealThumb": "https://www.themealdb.com/images/media/meals/30010.png", "idMeal": "30010"}, {"strMeal": "Quick dessert bake", "strMealThumb": "https://www.themealdb.com/images/media/meals/30011.png", "idMeal": "30011"}]}
+click 1798734950.454 open=10001
+ask 6 GET https://www.themealdb.com/api/json/v1/1/lookup.php?i=10001
+reply 1798734951.032 6 200
+    access-control-allow-origin: *
+    content-length: 1156
+    content-type: application/json
+    date: Thu, 31 Dec 2026 16:35:51 GMT
+    server: BaseHTTP/0.6 Python/3.14.4
+    x-android-received-millis: 1798734950893
+    x-android-response-source: NETWORK 200
+    x-android-selected-protocol: http/1.1
+    x-android-sent-millis: 1798734950557
+    
+    {"meals": [{"strMeal": "Quick beef soup", "strMealThumb": "https://www.themealdb.com/images/media/meals/10001.png", "idMeal": "10001", "strCategory": "Beef", "strInstructions": "Chop everything.\r\n\r\nCook it slowly.\r\nServe it warm.", "strIngredient1": "Onions", "strMeasure1": "2", "strIngredient2": "Olive oil", "strMeasure2": "2 tbsp", "strIngredient3": "Garlic", "strMeasure3": "3 cloves", "strIngredient4": "Salt", "strMeasure4": "1 pinch", "strIngredient5": "Tomatoes", "strMeasure5": "400 g", "strIngredient6": "", "strMeasure6": " ", "strIngredient7": "", "strMeasure7": " ", "strIngredient8": "", "strMeasure8": " ", "strIngredient9": "", "strMeasure9": " ", "strIngredient10": "", "strMeasure10": " ", "strIngredient11": "", "strMeasure11": " ", "strIngredient12": "", "strMeasure12": " ", "strIngredient13": "", "strMeasure13": " ", "strIngredient14": "", "strMeasure14": " ", "strIngredient15": "", "strMeasure15": " ", "strIngredient16": "", "strMeasure16": " ", "strIngredient17": "", "strMeasure17": " ", "strIngredient18": "", "strMeasure18": " ", "strIngredient19": "", "strMeasure19": " ", "strIngredient20": "", "strMeasure20": " "}]}
+click 1798734953.471 sheet=plan
+enter 1798734959.747 time=19:15
+do 1798734961.823 Plan {"meal":"10001","day":"2026-12-31","time":"19:15"}
+click 1798734962.748 shop=10001
+click 1798734964.422 tab=Shopping
+do 1798734965.474 Tick {"id":"10001-0"}
+do 1798734967.988 Remove {"id":"10001-2"}
+click 1798734968.451 undo
+do 1798734969.305 Remove {"id":"10001-2"}
+click 1798734969.627 sheet=thing
+enter 1798734971.493 what=Soap
+do 1798734971.951 Buy {"id":"1798734971.951","what":"Soap"}
+click 1798734972.837 sheet=thing
+enter 1798734975.276 what=soap
+click 1798734977.97 close
+enter 1798734978.921 hide=yes
+click 1798734980.404 tab=Plan
+enter 1798734982.725 picked=2026-12-31
+click 1798734983.117 eaten=2026-12-31
+enter 1798734983.922 stars=5
+do 1798734985.185 Rate {"day":"2026-12-31","stars":5}
+click 1798734985.873 tab=Cooked
+enter 1798734986.263 goal=5
+click 1798734987.743 tab=Recipes
+click 1798734988.488 sheet=meal
+enter 1798734990.04 name=Toast
+enter 1798734991.488 needs=Bread, butter
+do 1798734991.952 Add_meal {"id":"own-1798734991.952","name":"Toast","needs":"Bread, butter","how":""}
+enter 1798734993.873 kind=My own
+click 1798734994.841 open=own-1798734991.952
+do 1798734998.343 Remove_meal {"id":"own-1798734991.952"}
+enter 1798734999.7 kind=All
+enter 1798735000.609 search=golden seafood
+click 1798735001.109 find
+ask 7 GET https://www.themealdb.com/api/json/v1/1/search.php?s=golden%20seafood
+reply 1798735001.609 7 200
+    access-control-allow-origin: *
+    content-length: 1166
+    content-type: application/json
+    date: Thu, 31 Dec 2026 16:36:42 GMT
+    server: BaseHTTP/0.6 Python/3.14.4
+    x-android-received-millis: 1798735001607
+    x-android-response-source: NETWORK 200
+    x-android-selected-protocol: http/1.1
+    x-android-sent-millis: 1798735001242
+    
+    {"meals": [{"strMeal": "Golden seafood skewers", "strMealThumb": "https://www.themealdb.com/images/media/meals/50006.png", "idMeal": "50006", "strCategory": "Seafood", "strInstructions": "Chop everything.\r\n\r\nCook it slowly.\r\nServe it warm.", "strIngredient1": "Onions", "strMeasure1": "2", "strIngredient2": "Olive oil", "strMeasure2": "2 tbsp", "strIngredient3": "Garlic", "strMeasure3": "3 cloves", "strIngredient4": "Salt", "strMeasure4": "1 pinch", "strIngredient5": "Tomatoes", "strMeasure5": "400 g", "strIngredient6": "", "strMeasure6": " ", "strIngredient7": "", "strMeasure7": " ", "strIngredient8": "", "strMeasure8": " ", "strIngredient9": "", "strMeasure9": " ", "strIngredient10": "", "strMeasure10": " ", "strIngredient11": "", "strMeasure11": " ", "strIngredient12": "", "strMeasure12": " ", "strIngredient13": "", "strMeasure13": " ", "strIngredient14": "", "strMeasure14": " ", "strIngredient15": "", "strMeasure15": " ", "strIngredient16": "", "strMeasure16": " ", "strIngredient17": "", "strMeasure17": " ", "strIngredient18": "", "strMeasure18": " ", "strIngredient19": "", "strMeasure19": " ", "strIngredient20": "", "strMeasure20": " "}]}
+click 1798735001.774 open=50006
+click 1798735002.206 back
+click 1798735002.758 open=50006

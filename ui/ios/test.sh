@@ -28,6 +28,14 @@ start_phone() {
     was_on=
     xcrun simctl list devices booted | grep -q "$phone" && was_on=yes
     xcrun simctl bootstatus "$phone" -b >/dev/null
+
+    # On a slow Mac, Xcode doesn't know any simulators for a while
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        ! xcodebuild -showdestinations -project "$here/Apps.xcodeproj" -scheme "$name" 2>/dev/null | grep -q "$phone" || return 0
+        sleep 5
+    done
+    echo "Xcode can't find the simulator $phone" >&2
+    exit 1
 }
 start_phone
 

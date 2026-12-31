@@ -119,7 +119,11 @@ The page asks for `values 3` once the pictures are there. `play.madi` then does 
 
 Press a value behind the code, such as `charges = [40]`, and that variable is there as a bar for each step, right below the marks of the timeline. The page scrolls there if it's off the screen. Pressing a name in the code itself, or in the list below the timeline, does the same, and pressing it in the list again hides it. A variable inside of a function has no value after a step, and the page says so. A number is as high as it is, and a list as high as it has items. Text, `True` and the like have a flat bar, with the value below it wherever it changed. A step that broke a rule is red, and pressing a bar goes to its step. With changed code there's one row for each version.
 
-The list has the variables that a step changed. The page asks for `follow charges`, and `Follow` in `around.madi` draws it with [`follow`](record-and-replay.md#a-past-as-a-value). The opening shows `charges` from the start. On a low screen, the timeline and the bars are above the page there, so nobody has to scroll to see them. Pictures that move don't have it, since only what's there after a step is known.
+The list has the variables that a step changed. The page asks for `follow charges`, and `playground/follow.madi` draws it with [`follow`](record-and-replay.md#a-past-as-a-value).
+
+If a rule broke, one is there before anyone picks it. The page asks for `follow` without a name, and Madi takes the first number or list that the rule looks at, also in the functions that it calls. So the opening shows `charges` from the start. On a low screen, the timeline and the bars are above the page there, so nobody has to scroll to see them.
+
+In pictures that move, timers change variables all the time, and not only the steps. So Madi looks at them after every timer. The fields of records and of what the language defines count too, such as `room.inside` and `web.waiting`. A number that changed often is a line, and anything else a bar from one change to the next. The value goes along with the moment on the screen, and pressing the line goes to that moment. A language can add words such as `cost` with `measures := ['cost']` in its file.
 
 ### Colors in the editor
 
@@ -165,7 +169,7 @@ There, `data-click` is the `click` below, and `data_line` says which line of the
 | `from`, `until` | Only there between those two places |
 | `ghost` | When something is different, also show it the way it was |
 
-The page only accepts a short list of tags and attributes, since a recording may be from someone else. A new kind of element has to be added there too. What `around.madi` draws comes as a `part`. It can use the classes of the page, and also `step`, which goes to that step, `change`, which does one of the changes above, and `page`, for a small picture of a step.
+The page only accepts a short list of tags and attributes, since a recording may be from someone else. A new kind of element has to be added there too. What `around.madi` draws comes as a `part`. It can use the classes of the page, and also `step` and `time`, which go to that step or moment, `change`, which does one of the changes above, and `page`, for a small picture of a step.
 
 `Drawing.last?` says if this is the last step, so a language can skip drawings that nobody will see.
 

@@ -6,6 +6,9 @@ Draw := drawing@Draw
 Drawing := drawing.Drawing
 Looks := use('../play_looks')
 Room := type { inside : Number, is_home : Boolean, window_until : Number }
+
+# Words that can be followed over the day like a variable
+measures := ['cost']
 language := { host |
     draw := Draw(host)
     room := Nil

@@ -109,6 +109,11 @@ while(low <= high) \{
     .test('nothing to follow', fails { run.follow('chargs') }, 'shop.madi has no variable chargs. It has: cart, charges')
     .test('follow a function', fails { typed.follow('add') }, 'add is a function or a type, so it has no value to follow. It has: n')
 
+    # Functions of the program that a rule calls count too, and those of others don't
+    .test('names in a rule', Past.names_in_rule("left := \{ n | n - cart.size }
+never('sold out') \{ room.is_open && left(5) < 1 }", 'sold out'), ['room.is_open'; 'room'; 'left'; 'n'; 'cart.size'; 'cart'])
+    .test('names in a rule that is gone', Past.names_in_rule('a := 1', 'x'), [])
+
     # One line for everything that a program can do
     line_of := { text | run_of(text ++ "\n", '', 101).inside(0).toString.lines.last.after('  # ') }
     .test('return', line_of('f := { n | n > 3 ? { return(n * 2) }; n }; f(5) + f(1)'), 'n = 5  | 1 => 10 | 1')

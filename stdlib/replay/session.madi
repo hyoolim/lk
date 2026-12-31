@@ -117,6 +117,9 @@ Replay.extend {
         only_last? := False
         doing := Replay.step('start', '', time)
         ticking? := False
+
+        # What to do after every timer, for whoever watches the program over time
+        ticked := [{ | Nil }]
         origin := []
         generator := RandomNumberGenerator.new
 
@@ -275,6 +278,8 @@ Replay.extend {
                 give_early()
                 check_rules(session)
                 ticking? = False
+                watch_time := ticked.at(0)
+                watch_time()
                 next = next_due()
             }
             time = until

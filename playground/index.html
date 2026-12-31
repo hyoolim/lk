@@ -72,7 +72,9 @@ a{color:var(--blue)}
 #names button{min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer;font:14px "IBM Plex Mono",monospace;color:var(--ink)}#names button:hover{border-color:var(--blue)}#names button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--on)}
 .lane{position:relative;margin-top:10px}.lane .bars{position:relative;height:56px;border-bottom:1px solid var(--line)}.lane.flat .bars{height:20px}.lane .whose{position:absolute;right:100%;top:0;width:var(--track,96px);padding-right:8px;font-size:13px;line-height:18px;color:var(--soft)}.lane .whose b{display:block;font:500 13px/18px "IBM Plex Mono",monospace;color:var(--ink);overflow:hidden;text-overflow:ellipsis}.lane .texts{position:relative;height:22px}
 .lane .part{position:absolute;top:0;height:100%;border:0;padding:0;background:none;cursor:pointer}.lane .part:hover{background:var(--field)}.lane .part i{position:absolute;left:0;right:2px;background:var(--blue);opacity:.45;min-height:2px}.lane .part.on i{opacity:1}.lane.old .part i{background:var(--soft)}.lane .part.broke i{background:var(--bad)}
-.lane .texts span{position:absolute;font:13px/22px "IBM Plex Mono",monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:6px}.lane.old .texts span{color:var(--soft)}.none{display:block;padding-top:8px;font-size:14px;color:var(--soft)}
+.lane .texts span{position:absolute;font:13px/22px "IBM Plex Mono",monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:6px}.lane.old .texts span{color:var(--soft)}.lane .line{position:absolute;top:0;height:100%}.lane .curve{position:absolute;width:100%;height:100%;overflow:visible}.lane .curve polyline{fill:none;stroke:var(--blue);stroke-width:2;vector-effect:non-scaling-stroke}.lane.old .curve polyline{stroke:var(--soft)}
+.lane:has(.line) .bars{margin-top:14px;cursor:pointer}.lane:has(.line) .bars::before{content:'';position:absolute;left:var(--x);top:0;bottom:0;border-left:1px solid var(--line)}.lane:has(.line) .bars::after{content:'';position:absolute;left:var(--x);top:var(--y);width:9px;height:9px;margin:-5px 0 0 -4px;border-radius:9px;background:var(--blue)}.lane.old:has(.line) .bars::after{background:var(--soft)}
+.none{display:block;padding-top:8px;font-size:14px;color:var(--soft)}
 .val button{pointer-events:auto;border:0;padding:0;background:none;font:inherit;color:inherit;cursor:pointer;white-space:pre;text-decoration:underline dotted;text-underline-offset:3px}.val button:hover,.val button[aria-pressed=true]{color:var(--blue);text-decoration-style:solid}.opening #names{display:none}
 @media(min-width:861px){#bench.values{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .tabs>[role=tablist]{display:contents}.tabs #values{margin-left:auto}#values::before{content:'';display:inline-block;width:12px;height:12px;margin-right:7px;border:1.5px solid;border-radius:3px;vertical-align:-1px}#values[aria-pressed=true]{color:var(--ink)}#values[aria-pressed=true]::before{background:var(--blue);border-color:var(--blue)}
@@ -220,7 +222,7 @@ const call=async(s,want)=>{await ready;return ask({'/old.gibo':s.gibo,'/change':
 // says what's different in words at the end. Until something is drawn, the drawing from before is there
 const wanted=s=>{if(!shown||shown.version!==s.version)return'pages '+(/^(infra|home|bee)$/.test(kind)?'-1 ':'')+(land?'-2 -1':[...drag?[]:[0],now_at(),now_at()+1].join(' '));
  const all=shown.now.length,from=now_at(),miss=[];for(let j=0;j<all&&!shown.is_game;j++){const i=(from+j)%all;if(i<shown.good&&(!shown.now[i]||shown.now[i].late)||shown.was&&i<shown.was_good&&(!shown.was[i]||shown.was[i].late))miss.push(i)}
- if(miss.length)return'pages '+miss.slice(0,drag?2:4).join(' ');if(needs_follow())return'follow '+following[kind];if(shown.was&&!shown.has_notes&&!drag)return'notes';
+ if(miss.length)return'pages '+miss.slice(0,drag?2:4).join(' ');if(needs_follow())return('follow '+(following[kind]||'')).trim();if(shown.was&&!shown.has_notes&&!drag)return'notes';
  if(needs_values(from))return'values '+from};
 const run=async()=>{if(!url||busy)return;busy=true;
  for(let want,before;want=wanted(state[kind]);){const k=kind,s=state[k],{code,change,version}=s,began=performance.now(),key=[k,version,want]+'';
@@ -256,7 +258,7 @@ const parse=out=>{const r={did:[],runs:{},parts:{},times:[],said:[],printed:[],n
   else if(word==='said')r.said=p;
   else if(word==='pending'){if(which==='now')r.pending.push(p[0])}
   else if(word==='note')r.notes.push(p[0]);
-  else if(word==='variables')r.names=p[0].split(' ').filter(n=>n);
+  else if(word==='variables'){r.names=p[0].split(' ').filter(n=>n);r.pick=p[1]}
   else if(word==='value')r.behind.push({line:+p[0],at:+p[1],parts:p.slice(2)});
   else if(word==='done')r.end=p[0];
   else if(word==='stopped')r.error??=p.filter(x=>x).join('\n').replace(/^\S+:\d+: \w+: /,'Madi stopped: ')}
@@ -265,7 +267,7 @@ const parse=out=>{const r={did:[],runs:{},parts:{},times:[],said:[],printed:[],n
 const show=(out,ms,version,want)=>{const r=parse(out),old=shown,is_more=!!old&&old.version===version;
  r.version=version;r.good=r.now.length;r.was_good=r.was?.length;r.ms=is_more?old.ms:ms;
  if(want==='notes')r.has_notes=true;else if(is_more){r.has_notes=old.has_notes;r.notes=old.notes}
- r.values=is_more?old.values||[]:[];r.names??=old?.names;r.follows=is_more?old.follows:{};if(want?.startsWith('follow '))r.follows[want.slice(7)]=r.parts.follow||[];if(want?.startsWith('values '))r.values[+want.slice(7)]=r.behind;
+ r.values=is_more?old.values||[]:[];r.names??=old?.names;r.follows=is_more?old.follows:{};r.has_picked=want==='follow'||is_more&&old.has_picked;if(want==='follow'&&r.pick)following[kind]??=r.pick;if(want?.startsWith('follow'))r.follows[want.slice(7)||r.pick]=r.parts.follow||[];if(want?.startsWith('values '))r.values[+want.slice(7)]=r.behind;
  paint(+/\(line (\d+)\)/.exec(r.error)?.[1]);
  if(r.error)say(r.error,1);else say(`${r.said[0]} in ${Math.round(r.ms)} ms${r.said[1]}`);
  // New code that can't start leaves the old run on the screen
@@ -279,11 +281,11 @@ const show=(out,ms,version,want)=>{const r=parse(out),old=shown,is_more=!!old&&o
 
 // Puts a drawing on the screen. Only these can come from Madi, since a recording may be someone else's.
 // What's around the program is from around.madi, and can have the page's own classes and a few more things
-const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h[2-6]|p|span|button|article|aside|blockquote|br|caption|code|dd|del|details|dl|dt|em|figcaption|figure|footer|header|hr|ins|kbd|li|mark|ol|pre|section|small|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|ul)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/,OWN=/^(type|role|disabled|inert)$/;
+const SVG=/^(svg|g|rect|circle|ellipse|polyline|text)$/,TAG=/^(div|h[2-6]|p|span|button|article|aside|blockquote|br|caption|code|dd|del|details|dl|dt|em|figcaption|figure|footer|header|hr|ins|kbd|li|mark|ol|pre|section|small|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|ul)$/,VALUE=/^(viewBox|points|transform|x|y|width|height|cx|cy|r|rx|ry)$/,OWN=/^(type|role|disabled|inert|preserveAspectRatio)$/;
 const make=(n,is_own)=>{if(typeof n==='string')return n;if(n.words)return el('span',n.how==='new'?'just':'diff',n.words);const svg=SVG.test(n.tag),e=svg?document.createElementNS('http://www.w3.org/2000/svg',n.tag):el(TAG.test(n.tag)||is_own?n.tag:'div');
  dress(e,n,is_own);e.append(...n.children.map(c=>svg&&c.words?c.words:make(c,is_own)));return e};
 const dress=(e,n,is_own)=>{ const at=n.values.indexOf('style'),css=at>=0&&at%2===0?n.values[at+1]:'';if(css&&!/url|image|\\/i.test(css))e.style.cssText=css;if(is_own||/^p\d+$/.test(n.look))e.setAttribute('class',n.look);if(+n.line)e.dataset.line=n.line;
- for(let i=0;i<n.values.length;i+=2){const[k,v]=n.values.slice(i,i+2);if(VALUE.test(k))e.setAttribute(k,v);else if(/^(open|colspan|rowspan|title|lang|aria-[a-z]+)$/.test(k))e.setAttribute(k,v);else if(/^(click|frames|seconds|from|until|once|ghost)$/.test(k)||is_own&&/^(step|change|page|at)$/.test(k))e.dataset[k]=v;else if(is_own&&OWN.test(k))e.setAttribute(k,v)}};
+ for(let i=0;i<n.values.length;i+=2){const[k,v]=n.values.slice(i,i+2);if(VALUE.test(k))e.setAttribute(k,v);else if(/^(open|colspan|rowspan|title|lang|aria-[a-z]+)$/.test(k))e.setAttribute(k,v);else if(/^(click|frames|seconds|from|until|once|ghost)$/.test(k)||is_own&&/^(step|change|page|at|time|over|range)$/.test(k))e.dataset[k]=v;else if(is_own&&OWN.test(k))e.setAttribute(k,v)}};
 const build=n=>make(n,false),build_own=n=>make(n,true);
 // Puts a part of what's around the program on the screen. Only what's different changes, so a button that you're on stays
 const parts={},alike=(a,b)=>JSON.stringify(a)===JSON.stringify(b),names=n=>n.values.filter((v,i)=>i%2===0);
@@ -306,7 +308,7 @@ const place=()=>{if(!shown)return;const i=now_at(),m=mover();if(i!==on)shown.is_
  if(m){$('stages').querySelectorAll('[data-frames]').forEach(e=>{const all=e.points??=e.dataset.frames.split(' ').map(p=>p.split(',').map(Number)),f=moment/e.dataset.seconds,j=Math.min(Math.floor(f),all.length-1),a=all[j],b=all[Math.min(j+1,all.length-1)];
    e.setAttribute('transform',`translate(${a.map((v,k)=>v+(b[k]-v)*Math.min(1,f-j))})`)});
   const f=moment/m.dataset.seconds;$('stages').querySelectorAll('[data-from]').forEach(e=>{const is_last=+e.dataset.until>=frame_count()-1;e.style.display=f>=+e.dataset.from-.001&&(is_last||f<+e.dataset.until+1)?'':'none'})}
- $('time').max=length();$('time').value=moment;$('play').textContent=playing?'Pause':'Play';sides.forEach(point);if(here()!==aim)dial()};
+ if(m)light(i);$('time').max=length();$('time').value=moment;$('play').textContent=playing?'Pause':'Play';sides.forEach(point);if(here()!==aim)dial()};
 
 // The pointer goes to the button of the next step and presses it. It only depends on the moment, so it
 // can go back too. A step that isn't pressed anywhere, such as a line of code, has no pointer
@@ -358,26 +360,35 @@ const show_values=()=>{for(const v of $('hl').querySelectorAll('.val'))v.remove(
 const set_values=()=>{const is_moving=!!shown?.is_game,is_on=!is_moving&&(has_values||kind===STORY);$('values').hidden=is_moving;$('values').setAttribute('aria-pressed',is_on);for(const id of['madi','bench'])$(id).classList.toggle('values',is_on)};
 $('values').onclick=()=>{has_values=!has_values;try{localStorage.setItem('madi-values',has_values?'yes':'no')}catch{}set_values();pick('madi');draw();if(has_values)values_of(now_at())};
 
-// One variable over all steps, below the timeline. Madi draws it, see Follow in around.madi. Pressing its name behind the
+// One variable over all steps, below the timeline. Madi draws it, see follow.madi. Pressing its name behind the
 // code or in the list shows it, and pressing that again hides it. The opening shows what went wrong from the start
-const following={[STORY]:'charges'},needs_follow=()=>following[kind]&&!shown.is_game&&shown.good&&!shown.follows?.[following[kind]];
+// Until someone picks one, Madi does if a rule broke. null is for whoever hid it
+const following={},needs_follow=()=>shown.good&&following[kind]!==null&&(following[kind]?!shown.follows?.[following[kind]]:!shown.has_picked);
 let to_lanes=false;const name_button=(name,text=name)=>{const b=el('button','',text);b.type='button';b.title=`Show ${name} over all steps`;b.setAttribute('aria-pressed',name===following[kind]);b.tabIndex=-1;b.dataset.follow=name;return b};
-const show_follow=()=>{const names=shown?.is_game?[]:shown?.names||[],name=following[kind],is_on=name&&!shown?.is_game,lanes=is_on?shown.follows?.[name]:[];$('follow').hidden=!is_on&&(!names.length||kind===STORY);
+const show_follow=()=>{const names=shown?.names||[],name=following[kind],is_on=!!name,lanes=is_on?shown.follows?.[name]:[];$('follow').hidden=!is_on&&(!names.length||kind===STORY);
  if($('names').textContent!=='Follow'+names.join(''))$('names').replaceChildren(el('span','','Follow'),...names.map(n=>{const b=name_button(n);b.tabIndex=0;return b}));
  for(const b of document.querySelectorAll('[data-follow]'))b.setAttribute('aria-pressed',b.dataset.follow===name);
  // The old one stays until the new one is there
  if(lanes)put('lanes',lanes);$('lanes').style.setProperty('--track',$('track').offsetLeft-$('player').offsetLeft+'px');$('lanes').style.marginRight=$('player').offsetWidth+$('player').offsetLeft-$('track').offsetLeft-$('track').offsetWidth+'px';$('lanes').style.setProperty('--all',Math.max(length(),.001));light(on);
  // Whoever pressed a value sees what it did, also if that's below the screen
  if(to_lanes&&lanes?.length){to_lanes=false;if(!calm)$('lanes').animate([{background:'color-mix(in srgb,var(--blue) 22%,transparent)'},{background:'transparent'}],1400);$('follow').scrollIntoView({block:'nearest',behavior:calm?'auto':'smooth'})}};
-const light=i=>{for(const lane of $('lanes').children){const all=[...lane.querySelectorAll('.part')],at=all.findLast(b=>+b.dataset.step<=i);all.forEach(b=>b.classList.toggle('on',b===at))}};
+const light=i=>{for(const lane of $('lanes').children){const all=[...lane.querySelectorAll('.part')],at=all.findLast(b=>b.dataset.step?+b.dataset.step<=i:+b.dataset.time<=moment+.001);all.forEach(b=>b.classList.toggle('on',b===at));
+  // While the pictures move, one text goes along with the moment. On a line there's also a mark
+  const line=lane.querySelector('.line'),here=lane.querySelector('.here');if(!here)continue;const part=Math.min(1,moment/Math.max(length(),.001));let now;
+  if(line){const all=here.dataset.over;if(here.of!==all){here.of=all;here.points=all.split(' ').map(p=>p.split(':').map(Number))}now=here.points.findLast(p=>p[0]<=moment+.001)||here.points[0]}
+  here.textContent=line?now[1]:at?.title||'';here.style.left=`clamp(0px,calc(8px + (100% - 16px)*${part} - ${here.offsetWidth/2}px),calc(100% - ${here.offsetWidth}px))`;if(!line)continue;
+  const[low,top]=line.dataset.range.split(' ').map(Number);
+  lane.style.setProperty('--x',`calc(8px + (100% - 16px)*${part})`);lane.style.setProperty('--y',(top-now[1])/(top-low||1)*100+'%')}};
 const follow=(name,is_far)=>{following[kind]=name;to_lanes=is_far;show_follow();run()};
-$('names').onclick=e=>{const name=e.target.closest('[data-follow]')?.dataset.follow;if(name)follow(following[kind]===name?null:name)};
+// In a game, Space is for flapping and not for the last button that was pressed
+$('names').onclick=e=>{const b=e.target.closest('[data-follow]'),name=b?.dataset.follow;if(e.detail&&once())b?.blur();if(name)follow(following[kind]===name?null:name)};
 // While it plays, the values can be others by the time the button of a mouse goes up, so it counts when that goes down
 $('hl').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-follow]');if(b&&e.pointerType==='mouse'&&e.button===0){e.preventDefault();follow(b.dataset.follow,true)}});
 $('hl').addEventListener('click',e=>{const b=e.target.closest('[data-follow]');if(b&&e.pointerType!=='mouse')follow(b.dataset.follow,true)});
 // A name in the code itself works too, but the page stays where it is, since someone may want to write there
-$('src').addEventListener('click',()=>{const e=$('src'),at=e.selectionStart;if(at!==e.selectionEnd||kind===STORY)return;const t=e.value,name=/[\p{L}_][\p{L}\p{N}_]*$/u.exec(t.slice(0,at))?.[0]||'',word=(name+(/^[\p{L}\p{N}_]*[?!]?/u.exec(t.slice(at))?.[0]||''));if(shown?.names?.includes(word)&&following[kind]!==word)follow(word)});
-$('lanes').onclick=e=>{const b=e.target.closest('[data-step]');if(b)go_to_step(+b.dataset.step)};
+$('src').addEventListener('click',()=>{const e=$('src'),at=e.selectionStart;if(at!==e.selectionEnd||kind===STORY)return;const t=e.value,name=/[\p{L}_][\p{L}\p{N}_.]*$/u.exec(t.slice(0,at))?.[0]||'',word=(name+(/^[\p{L}\p{N}_]*[?!]?/u.exec(t.slice(at))?.[0]||''));if(shown?.names?.includes(word)&&following[kind]!==word)follow(word)});
+$('lanes').onclick=e=>{const b=e.target.closest('[data-step],[data-time]'),bars=e.target.closest('.bars');if(b?.dataset.step)return go_to_step(+b.dataset.step);if(!bars||!shown?.is_game)return;
+ const box=bars.getBoundingClientRect(),part=(e.clientX-box.left-8)/(box.width-16);moment=e.detail||!b?Math.min(1,Math.max(0,part))*length():+b.dataset.time;picked=null;playing=rests=false;place();dial()};
 
 // The two dials: since when the new code counts, and which steps are left out
 let aim;const count=()=>times.length-1;
@@ -476,12 +487,12 @@ $('again').onclick=()=>go(STORY);$('enter').onclick=$('skip').onclick=()=>{go('p
 $('link').onclick=async()=>{const at=(window.claude?'https://hyoolim.github.io/madi/':location.href.split('#')[0])+HASH;try{await navigator.clipboard.writeText(at);$('link').textContent='Copied'}catch{$('link').textContent=at}};
 const from_hash=()=>location.hash===HASH?STORY:ABOUT[location.hash.slice(1)]?location.hash.slice(1):'';
 addEventListener('hashchange',()=>{const k=from_hash();if(k&&k!==kind)go(k)});
-const go=k=>{const is_story=k===STORY;if(is_story){state[k]=story();following[k]='charges';part=0;clearTimeout(typing);$('todo').innerHTML=TODO;$('link').textContent='Copy link'}document.body.classList.toggle('opening',is_story);$('stage').inert=is_story;$('who').textContent=is_story?'What Mia did':'What you did';
+const go=k=>{const is_story=k===STORY;if(is_story){state[k]=story();delete following[k];part=0;clearTimeout(typing);$('todo').innerHTML=TODO;$('link').textContent='Copy link'}document.body.classList.toggle('opening',is_story);$('stage').inert=is_story;$('who').textContent=is_story?'What Mia did':'What you did';
  if(location.hash&&from_hash()!==k)try{history.replaceState(null,'',is_story?HASH:location.pathname+location.search)}catch{}
  kind=k;behind=[];to_lanes=false;put('lanes',[]);$('follow').hidden=true;shown=picked=null;set_values();times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;put('log',[]);put('ticks',[]);$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
  if(!url&&!is_story)$('stage').append(el('p','wait',wait));
  const names=Object.fromEntries(Object.entries(ABOUT).map(([k,a])=>[k,a[0]]));tabs('kinds',{...names,[STORY]:'Paid twice'},kind,go,'ui');[,$('line').placeholder,$('hint').textContent]=ABOUT[k]||[,'',''];
- $('others').replaceChildren(...Object.keys(names).map(k=>{const b=el('button','ui',names[k]);b.type='button';b.onclick=()=>{go(k);scrollTo(0,0)};return b}));$('line').value='';$('words').replaceChildren(...colorCode(EXAMPLES[k].words||'').flatMap(l=>[...l.map(([look,words])=>look?el('span',look,words):words),'\n']));$('gibo').value=state[k].gibo;pick(is_story?'madi':tab);paint();if(is_story){$('madi').scrollTop=0;playing=false;moment=1e9;show(EXAMPLES[k].first,0,undefined,'follow charges');tell(1)}run()};
+ $('others').replaceChildren(...Object.keys(names).map(k=>{const b=el('button','ui',names[k]);b.type='button';b.onclick=()=>{go(k);scrollTo(0,0)};return b}));$('line').value='';$('words').replaceChildren(...colorCode(EXAMPLES[k].words||'').flatMap(l=>[...l.map(([look,words])=>look?el('span',look,words):words),'\n']));$('gibo').value=state[k].gibo;pick(is_story?'madi':tab);paint();if(is_story){$('madi').scrollTop=0;playing=false;moment=1e9;show(EXAMPLES[k].first,0,undefined,'follow');tell(1)}run()};
 
 // Saving and opening recordings
 const load=async gibo=>{if(busy||!url)return say('Madi is still running. Try again in a moment.',1);busy=true;const s={gibo,code:null,change:'',what:''},{out,files}=await call(s,'pages 0').finally(()=>busy=false),r=parse(out);

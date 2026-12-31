@@ -1,0 +1,200 @@
+# One variable below the timeline, from the start to the end. After every step
+# it's a bar for each. In pictures that move, such as a game or a day, timers
+# change it all the time, so it's a bar from one change to the next, or a line
+# if there are many. play.madi says what the page asks for.
+needs(Mirror, Past, Scope)
+drawing := use('draw')
+Draw := drawing@Draw
+Drawing := drawing.Drawing
+
+# With more changes than this, a number is a line
+Many := 24
+
+# What something was from this time on. amount is how high it is, and before is
+# the last time that it still was what it had been. Without a step it's a timer
+Moment := type {
+    time : Number
+    text : String
+    amount : Number? = Nil
+    before : Number = 0
+    step : Integer? = Nil
+    broke? : Boolean = False
+}
+
+# Looks at a session after every timer, and keeps when something changed. The
+# fields of records count, as in room.inside, since most of a day is in those,
+# and so do the words that the language calls measures
+OverTime := { session, measures |
+    found := Map.new
+    values := Map.new
+    last := 0
+    keep := { name, value |
+        # Numbers with many digits would all look different
+        now := [value.at(0).is?(Number) ? { (value.at(0) * 1000).round / 1000 } ! { value.at(0) }]
+        number := now.at(0).is?(Number) ? { now.at(0) } ! Nil
+        text := number.nil? ? { Past.show(now.at(0)) } ! Nil
+        key := number ||| text
+        if(!values.has?(name) || values.at(name) != key) {
+            list? := Past.instance?(now.at(0), List) || Past.instance?(now.at(0), Map)
+            if(!found.has?(name)) { found.set!(name, []) }
+            time := ((session.time - session.start_time) * 1000).round / 1000
+            found.at(name).push!(Moment { time = time, text = text ||| Past.round((number * 100).round / 100), amount = list? ? { now.at(0).size } ! number, before = last })
+            values.set!(name, key)
+        }
+    }
+    skip? := { value | value.at(0).is?(Function) || Past.type?(value.at(0)) }
+    see_inside := { name, scope |
+        inside := Mirror.of(scope.at(0))
+        inside.names.each { f | field := [inside.get(f)]; if(!skip?(field)) { keep("{name}.{f}", field) } }
+    }
+    see := { |
+        m := Mirror.of(session.program)
+        m.names.each { n |
+            value := [m.get(n)]
+            if(!skip?(value)) {
+                if(value.at(0).is?(Scope)) {
+                    see_inside(n, value)
+                } else if(Past.record?(value.at(0))) {
+                    value.at(0)._fields.each { f | keep("{n}.{f}", [value.at(0)._retrieve(f)]) }
+                } else {
+                    keep(n, value)
+                }
+            }
+        }
+
+        # What the language gave the program with define, such as each server
+        given := m.parent.scope
+        if(!given.nil?) {
+            of := Mirror.of(given)
+            of.names.each { n | value := [of.get(n)]; if(value.at(0).is?(Scope)) { see_inside(n, value) } }
+        }
+        words := Mirror.of(session.added)
+        measures.each { n | measure := words.get(n); keep(n, [measure()]) }
+        last = ((session.time - session.start_time) * 1000).round / 1000
+        Nil
+    }
+    names := { | found.keys.keep { n | found.at(n).size > 1 } }
+    moments := { name | found.at(name, []) }
+    end := { | last }
+    SCOPE
+}
+
+# The variable to start with if a rule broke: a number or a list that the rule
+# looks at, or else anything that it does. names are those that changed
+pick := { code, rule, names, number? |
+    used := Past.names_in_rule(code, rule).keep { n | names.has?(n) }
+    used.find { n | number?(n) } ||| used.at(0)
+}
+
+# What a variable was at the end of each step, without the timers before it. broken has the steps that broke a rule
+after_steps := { moments, times, broken |
+    moments.keep { m | !m.timers? && m.step < times.size } .map { m |
+        Moment { time = times.at(m.step), text = m.value, amount = m.amount, step = m.step, broke? = broken.has?(m.step) }
+    }
+}
+
+# runs is a list of [title, moments, end], one for each version, where end is Nil if the last one stays until the end
+# of the timeline. Both have the same scale. why is what it says if no version has the variable
+Follow := { name, runs, why |
+    draw := Draw(Nil)
+    before := Drawing.lines
+    Drawing.lines = []
+    at := { time | "min(1,{time}/var(--all))" }
+    place := { from, to |
+        end := to.nil? ? '1' ! { at(to) }
+        "left:calc(8px + (100% - 16px)*{at(from)});width:calc((100% - 16px)*({end} - {at(from)}))"
+    }
+    amounts := runs.map { r | r.at(1).map { m | m.amount } } .flatten(1)
+    line? := !amounts.any? { n | n.nil? } && runs.any? { r | r.at(1).size > Many }
+    amounts = amounts.reject { n | n.nil? }
+    has_amounts? := amounts.size > 0
+
+    # Bars start at 0, and a line is as high as there's room
+    first := line? ? { amounts.at(0) } ! 0
+    top := amounts.reduce(first) { most, n | most.max(n) }
+    low := amounts.reduce(first) { least, n | least.min(n) }
+    range := top - low == 0 ? 1 ! { top - low }
+    percent := { n | (n * 1000 / range).round / 10 }
+    kept := runs
+    if(runs.all? { r | r.at(1).size == 0 }) { draw.leaf(0, 'span', 'none', why); kept = [] }
+
+    draw_line := { moments, end |
+        last := end ||| moments.last.time
+        points := []
+        add := { time, n | points.push!("{last == 0 ? 0 ! { (time * 10000 / last).round / 10 }},{percent(top - n)}") }
+        moments.each { i, m |
+            # It stayed the same until just before
+            if(i > 0 && m.before > moments.at(i - 1).time) { add(m.before, moments.at(i - 1).amount) }
+            add(m.time, m.amount)
+        }
+        add(last, moments.last.amount)
+        draw.open(0, 'div', 'line', 'style', place(0, last), 'range', "{low} {top}")
+        draw.open(0, 'svg', 'curve', 'viewBox', '0 0 1000 100', 'preserveAspectRatio', 'none')
+        draw.open(0, 'polyline', '', 'points', points.join(' '))
+        draw.close()
+        draw.close()
+        draw.close()
+    }
+    draw_bars := { moments |
+        moments.each { i, m |
+            to := i + 1 < moments.size ? { moments.at(i + 1).time } ! Nil
+            n := m.amount
+            size := n.nil? ? 'top:0;height:100%' ! { "top:{percent(top - n.max(0))}%;height:{percent(n.abs)}%" }
+            where := m.step.nil? ? ['time', m.time] ! { ['step', m.step, 'time', m.time] }
+            label := m.step.nil? ? { "{Past.round(m.time)} s: {m.text}" } ! { "Step {m.step}: {m.text}" }
+            draw.open(
+                0
+                'button'
+                m.broke? ? 'part broke' ! 'part'
+                'type'
+                'button'
+                *where
+                'style'
+                place(m.time, to)
+                'title'
+                m.text
+                'aria-label'
+                label
+            )
+            draw.leaf(0, 'i', '', '', 'style', size)
+            draw.close()
+        }
+    }
+
+    # The text is there again whenever it changed
+    draw_texts := { moments |
+        starts := []
+        moments.each { m | if(starts.size == 0 || starts.last.text != m.text) { starts.push!(m) } }
+        starts.each { i, m |
+            to := i + 1 < starts.size ? { starts.at(i + 1).time } ! Nil
+            draw.leaf(0, 'span', '', m.text, 'style', place(m.time, to), 'title', m.text)
+        }
+    }
+    kept.each { i, r |
+        title := r.at(0)
+        moments := r.at(1)
+        end := r.at(2)
+        old? := kept.size > 1 && i == 0
+        look := (old? ? 'lane old' ! 'lane') ++ (has_amounts? ? '' ! ' flat')
+        draw.open(0, 'div', look, 'role', 'group', 'aria-label', "{name}, {title}")
+        draw.open(0, 'span', 'whose')
+        draw.leaf(0, 'b', '', name)
+        if(kept.size > 1) { draw.text(old? ? 'before' ! 'now') }
+        draw.close()
+        if(moments.size == 0) { draw.leaf(0, 'span', 'none', name ++ ' isn’t in this version') }
+        draw.open(0, 'div', 'bars')
+        if(moments.size > 0) { if(line?) { draw_line(moments, end) } else { draw_bars(moments) } }
+        draw.close()
+        draw.open(0, 'div', 'texts')
+        if(!end.nil? && moments.size > 0) {
+            # The page moves it along and says what it is there, since there's no room for all of them
+            over := line? ? { moments.map { m | "{m.time}:{m.text}" } .join(' ') } ! ''
+            draw.leaf(0, 'span', 'here', '', 'over', over)
+        } else { draw_texts(moments) }
+        draw.close()
+        draw.close()
+    }
+    out := Drawing.lines.join
+    Drawing.lines = before
+    write("part\tfollow\n", out)
+}

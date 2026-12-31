@@ -42,6 +42,7 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/versi
     --embed-file "$here/warnings.madi@/playground/warnings.madi" \
     --embed-file "$here/play.madi@/playground/play.madi" \
     --embed-file "$here/around.madi@/playground/around.madi" \
+    --embed-file "$here/follow.madi@/playground/follow.madi" \
     --embed-file "$here/earlier.madi@/playground/earlier.madi" \
     --embed-file "$here/live.madi@/playground/live.madi" \
     --embed-file "$here/sample.madi@/playground/sample.madi" \
@@ -73,7 +74,7 @@ const first = async looks => {
     m.FS.writeFile('/change', '');
     m.FS.writeFile('/what', '');
     // The opening shows one variable below the timeline too. Without this file it's everything but that
-    if (name === 'twice') m.FS.writeFile('/want', 'pages 0 1 2 3 4\nfollow charges');
+    if (name === 'twice') m.FS.writeFile('/want', 'pages 0 1 2 3 4\nfollow');
     m._play_run(0);
     if (!printed.includes('done\tsame')) throw Error(printed.join('\n'));
     made[name] = { code: m.FS.readFile('/code.madi', { encoding: 'utf8' }) };

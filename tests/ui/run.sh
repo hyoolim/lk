@@ -19,90 +19,140 @@ shows() {
     "$madi" -l "$lib" live.madi "$@" >out 2>&1
     grep '^screen' out | tail -1 | grep -qF "$expected" || {
         echo "FAILED: after $* there is no $expected"
-        tail -3 out
+        tail -3 out | tail -c 1200
         exit 1
     }
 }
 says() {
-    grep -q "^stopped	$1" out || { echo "FAILED: it doesn't say $1"; tail -3 out; exit 1; }
+    grep -q "^stopped	$1" out || { echo "FAILED: it doesn't say $1"; tail -3 out | tail -c 1200; exit 1; }
 }
-with_code() { printf 'open\ngibo 11\nprogram app.madi\nseed 1\ncode\n'; sed 's/^/    /' "$1"; echo 'start 1798502400'; }
-
-with_code "$root/ui/groceries.madi" >open
-printf 'do\nclick 1798502401 new\n' >new
-printf 'do\nenter 1798502402 what=Oat milk\n' >what
-printf 'do\nclick 1798502403 Add\n' >add
-printf 'do\nclick 1798502404 Tick {"id":"1798502403"}\n' >tick
-printf 'do\nenter 1798502405 hide=yes\n' >hide
-printf 'do\nclick 1798502406 tidy\n' >tidy
-
-shows '"words":"0 of 0"' open
-shows '"close":"cancel","is":"sheet"' open new
-shows '"words":"What do you need?"' open new add
-shows '{"box":"what","is":"field","kind":"text","label":"What","value":"Oat milk"}' open new what
-shows '"done":false,"id":"1798502403","is":"item","label":"Oat milk"' open new what add
-grep '^screen' out | tail -1 | grep -q sheet && { echo 'FAILED: the sheet stays'; exit 1; }
-shows '"words":"1 of 1"' open new what add tick hide
-grep '^screen' out | tail -1 | grep -q '"is":"item"' && { echo 'FAILED: it is not hidden'; exit 1; }
-shows '"words":"0 of 0"' open new what add tick tidy
-
-# Both have the same time here, so the second one is for the rule
-sed 's/1798502402/1798502412/' what >what2
-sed 's/1798502403/1798502413/' add >add2
-printf 'do\nclick 1798502404 open=1798502403\n' >item
-printf 'do\nenter 1798502405 count=many\n' >many
-printf 'do\nenter 1798502406 count=2\n' >two
-printf 'do\nclick 1798502407 Change\n' >change
-printf 'do\nclick 1798502408 back\n' >back
-shows '"value":"Oat milk"' open new what add new what2 add2
-says 'Refused: that is on the list already'
-
-# The screen of an item is in the one that it was opened from
-shows '{"close":"back","is":"screen","parts"' open new what add item
-grep -q '"selected":true' out || { echo 'FAILED: the open item is not selected'; exit 1; }
-shows "'many' is not a whole number" open new what add item many change
-shows '"note":"Buy 2"' open new what add item two change
-shows '"selected":false' open new what add item two back
-grep '^screen' out | tail -1 | grep -q '"note":""' || { echo 'FAILED: going back saved something'; exit 1; }
-
-# The habit tracker has the other words. The first step is the time zone, five hours behind
+stays_away() { grep '^screen' out | tail -1 | grep -qF "$1" && { echo "FAILED: there still is $1"; exit 1; }; true; }
+with_code() {
+    printf 'open\ngibo 11\nprogram app.madi\nseed 1\n'
+    for site in $2; do echo "web $site"; done
+    echo code
+    sed 's/^/    /' "$1"
+    echo 'start 1798680000'
+}
 do_step() { file=$1; shift; printf 'do\n%s\n' "$*" >"$file"; }
-with_code "$root/ui/habits.madi" | sed 's/^start .*/start 1798680000/' >habits
+
+# The list of beef recipes is what the app asks for first. The time zone is five hours behind, where it's still the 30th
+with_code "$root/ui/meals.madi" "$(cat "$root/ui/meals.sites")" >open
 do_step zone enter 1798680001 zone=-18000
-do_step new click 1798680002 new
-do_step name enter 1798680003 name=Read
-do_step since enter 1798680004 since=2026-12-01
-do_step future enter 1798680004 since=2027-01-01
-do_step add click 1798680005 Add
-do_step tick click 1798680006 'Tick {"id":"1798680005","day":"2026-12-30"}'
-do_step tick2 click 1798680007 'Tick {"id":"1798680005","day":"2026-12-29"}'
-do_step ahead click 1798680008 'Tick {"id":"1798680005","day":"2026-12-31"}'
-do_step days click 1798680009 tab=Calendar
-do_step day enter 1798680010 picked=2026-12-29
-do_step weeks click 1798680011 tab=Progress
-do_step one click 1798680012 open=1798680005
-shows '"day":"2026-12-31"' habits
-shows '"day":"2026-12-30"' habits zone
+do_step failed reply 1798680002 '1 failed No network'
+do_step again click 1798680003 more
+python3 - "$root/tests/ui" <<'END'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+import recipes
+
+for name, number, ask in [("short", 1, "filter.php?c=Beef"), ("later", 2, "filter.php?c=Beef"), ("whole", 2, "lookup.php?i=10001"),
+                          ("many", 2, "filter.php?c=Vegetarian")]:
+    status, kind, body = recipes.answer("/" + ask)
+    open(name, "w").write(f"do\nreply 1798680004 {number} {status}\n    content-type: {kind}\n    \n    {body.decode()}\n")
+END
+do_step beef click 1798680005 open=10001
+do_step plan click 1798680006 sheet=plan
+do_step late enter 1798680007 time=25:00
+do_step evening enter 1798680007 time=19:15
+do_step tomorrow enter 1798680007 day=2026-12-31
+do_step planned click 1798680008 Plan
+do_step shop click 1798680009 shop=10001
+do_step shopping click 1798680010 tab=Shopping
+do_step tick click 1798680011 'Tick {"id":"10001-0"}'
+do_step gone click 1798680012 'Remove {"id":"10001-1"}'
+do_step undo click 1798680013 undo
+do_step hide enter 1798680014 hide=yes
+do_step tidy click 1798680015 tidy
+do_step sheet click 1798680016 sheet=thing
+do_step empty click 1798680017 Buy
+do_step soap enter 1798680018 what=Soap
+do_step buy click 1798680019 Buy
+do_step soap2 enter 1798680020 what=soap
+do_step buy2 click 1798680021 Buy
+do_step close click 1798680022 close
+do_step calendar click 1798680023 tab=Plan
+do_step had click 1798680024 eaten=2026-12-30
+do_step ahead click 1798680024 eaten=2026-12-31
+do_step stars enter 1798680025 stars=5
+do_step rate click 1798680026 Rate
+do_step cooked click 1798680027 tab=Cooked
+do_step goal enter 1798680028 goal=3
+do_step green enter 1798680003 kind=Vegetarian
+do_step remove click 1798680029 sheet=meal
+do_step name enter 1798680030 name=Toast
+do_step own click 1798680031 Add_meal
+do_step look click 1798680032 open=own-1798680031
+
+# Web requests: what's on its way, what went wrong, and what came
+shows '{"is":"progress","label":"Getting recipes"}' open
+grep -q '^fetch	1	GET	https%3A%2F%2Fwww.themealdb.com%2Fapi%2Fjson%2Fv1%2F1%2Ffilter.php%3Fc%3DBeef	' out || { echo 'FAILED: nothing is asked'; tail -3 out | tail -c 1200; exit 1; }
+shows '"words":"No network"' open failed
+stays_away '"label":"Getting recipes"'
+shows '"label":"Getting recipes"' open failed again
+shows '"label":"Smoky beef stew"' open failed again later
+shows '"image":"https://www.themealdb.com/images/media/meals/10001.png","is":"item","label":"Quick beef soup"' open short
+grep -q '"more":"more"' out || { echo 'FAILED: there is no more'; exit 1; }
+
+# A long list only shows a part of it
+shows '"label":"Smoky vegetarian stew"' open short green again many
+grep '^screen' out | tail -1 | grep -o '"is":"item"' | wc -l | grep -qw 50 || { echo 'FAILED: a long list is all there'; exit 1; }
+
+# The screen of a recipe is in the one that it was opened from
+to_recipe='open zone short beef whole'
+shows '{"address":"https://www.themealdb.com/images/media/meals/10001.png","is":"image","label":"Quick beef soup"}' $to_recipe
+shows '"close":"back"' $to_recipe
+grep -q '"selected":true' out || { echo 'FAILED: the open item is not selected'; exit 1; }
+shows '"words":"Cook it slowly."' $to_recipe
+
+# Days and times
+shows '"day":"2026-12-31"' open calendar
+shows '"day":"2026-12-30"' open zone calendar
 grep '^screen' out | tail -1 | grep -q '"zone":-18000' || { echo 'FAILED: it does not say which zone it used'; exit 1; }
-shows '"kind":"date","label":"Since","value":"2026-12-30"' habits zone new
-shows '"kind":"number","label":"Times a week","max":7,"min":1,"value":"5"' habits zone new
-shows 'It can only start today or before' habits zone new name future add
-shows '{"is":"progress","label":"Read","max":5,"value":2}' habits zone new name since add tick tick2
-shows '"note":"2 days in a row"' habits zone new name since add tick tick2
-shows '"marked":["2026-12-30","2026-12-29"],"value":"2026-12-29"' habits zone new name since add tick tick2 days day
-shows '{"is":"point","label":"Dec 28","value":2}' habits zone new name since add tick tick2 weeks
-shows '"confirm":"This also removes the 2 days that you did it."' habits zone new name since add tick tick2 one
-shows '"value":1}' habits zone new name since add tick ahead
+shows '"kind":"date","label":"Day","value":"2026-12-30"' $to_recipe plan
+shows '"kind":"time","label":"Time","value":"18:30"' $to_recipe plan
+shows 'a time like 18:30' $to_recipe plan late planned
+shows '"toast":{"does":"tab=Plan","label":"Show","words":"Planned for Wednesday"}' $to_recipe plan evening planned
+
+# The message is only there for one step
+shows '"note":"At 19:15"' $to_recipe plan evening planned calendar
+stays_away toast
+shows '"marked":["2026-12-30"],"value":"2026-12-30"' $to_recipe plan evening planned calendar
+shows '{"box":"stars","is":"slider","label":"Stars","max":5,"min":1,"value":"4"}' $to_recipe plan planned calendar had
+shows '"note":"★★★★★"' $to_recipe plan planned calendar had stars rate
+shows '{"is":"point","label":"Dec 28","value":1}' $to_recipe plan planned calendar had stars rate cooked
+shows '{"is":"progress","label":"Dinners","max":3,"value":1}' $to_recipe plan planned calendar had stars rate cooked goal
+shows '"value":0}' $to_recipe plan tomorrow planned calendar ahead rate cooked
 says 'Refused: that day has not come yet'
+
+# The shopping list
+to_list="$to_recipe shop shopping"
+shows '"max":5,"value":0' $to_list
+shows '"done":true,"id":"10001-0","image":"","is":"item","label":"2 Onions"' $to_list tick
+shows '"toast":{"does":"undo","label":"Undo","words":"Removed 2 tbsp Olive oil"}' $to_list tick gone
+stays_away '"label":"2 tbsp Olive oil"'
+shows '"label":"2 tbsp Olive oil"' $to_list tick gone undo
+shows '"max":5,"value":1' $to_list tick hide
+stays_away '"label":"2 Onions"'
+shows '"max":4,"value":0' $to_list tick tidy
+shows '"words":"What do you need?"' $to_list sheet empty
+shows '{"box":"what","is":"field","kind":"text","label":"What","value":"Soap"}' $to_list sheet soap
+shows '"label":"Soap"' $to_list sheet soap buy
+stays_away '"is":"sheet"'
+shows '"value":"soap"' $to_list sheet soap buy sheet soap2 buy2
+says 'Refused: that is on the list already'
+shows '"label":"Soap"' $to_list sheet soap buy sheet soap2 buy2 close
+stays_away '"is":"sheet"'
+
+# Some things ask before they're done
+shows '"confirm":"This also takes it out of your plan.","does":"Remove_meal {\"id\":\"own-1798680031\"}"' open short remove name own look
 
 # What was done on one device is the same on another, down to every letter of the recording
 for path in "$root"/tests/ui/*.gibo; do
     name=$(basename "$path" .gibo)
     { echo open; cat "$path"; } >"$name"
-    case $name in
-    groceries-*) shows '"words":"1 of ' "$name" ;;
-    *) shows '"is":"tab"' "$name" ;;
-    esac
+    shows '"words":"Cook it slowly."' "$name"
     cmp saved "$path" || { echo "FAILED: the recording from $name changed"; exit 1; }
 done
 
@@ -118,6 +168,10 @@ fails "screen('A') { button('B', 5) }" 'does of button must be an Object with th
 fails "screen('A') { screen('B') { } }" "a screen in another one needs close"
 fails "x := input('x', '')
 screen('A') { section('B') { field(x, 'X') { color = 'red' } } }" 'field has no color'
+fails "screen('A') { section('B') { image('http://c.d/e.png', 'F') } }" 'address of image must be .*an address that starts with https'
+fails "x := input('x', '')
+screen('A') { section('B') { slider(x, 'X') { min = 5; max = 5 } } }" 'max has to be more than min'
+fails "screen('A') { section('B') { progress('C') { value = 5 } } }" '.*max'
 fails "screen('A') { tab('B', 'b') }" 'one of the tabs has to be selected'
 fails "x := input('x', '')
 screen('A') { section('B') { field(x, 'X') { min = 1; max = 2 } } }" 'only a number can have min and max'
@@ -126,4 +180,4 @@ screen('A') { section('B') { field(x, 'X') { min = 1; max = 2 } } }" 'only a num
 printf '%s\n' "part := { | section('B') { text('C') } }" "screen('A') { part() }" >app.madi
 with_code app.madi >parts
 shows '"words":"C"' parts
-"$madi" -l "$lib" check --words "$root/ui/languages/app.madi" "$root/ui/groceries.madi" "$root/ui/habits.madi" >out 2>&1 || { cat out; exit 1; }
+"$madi" -l "$lib" check --words "$root/ui/languages/app.madi" "$root/ui/meals.madi" >out 2>&1 || { cat out; exit 1; }

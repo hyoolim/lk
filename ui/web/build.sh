@@ -21,10 +21,14 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/versi
     -sEXPORTED_RUNTIME_METHODS=FS,ccall -sENVIRONMENT=web,node \
     --embed-file "$root/stdlib@/stdlib" --embed-file "$root/ui/languages@/ui/languages" "$@"
 
-python3 - "$here/index.html" "$app" "$out/index.html" <<'PY'
+# The sites that the app may use are in a file next to it, if there are any
+python3 - "$here/index.html" "$app" "$root/playground/web.js" "$out/index.html" <<'PY'
 import html, sys
 from pathlib import Path
 
-page, app, out = map(Path, sys.argv[1:])
-out.write_text(page.read_text().replace("@@NAME@@", app.name).replace("@@CODE@@", html.escape(app.read_text(), quote=False)))
+page, app, web, out = map(Path, sys.argv[1:])
+sites = app.with_suffix(".sites")
+sites = " ".join(sites.read_text().split()) if sites.exists() else ""
+page = page.read_text().replace("@@WEB@@", web.read_text()).replace("@@SITES@@", sites)
+out.write_text(page.replace("@@NAME@@", app.name).replace("@@CODE@@", html.escape(app.read_text(), quote=False)))
 PY

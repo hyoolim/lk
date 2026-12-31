@@ -79,7 +79,8 @@ class HabitsTests : Tapping() {
 
     @Test
     fun recordingFromIphone() {
-        see("1 of 6")
+        // How many of them were this week depends on when this runs
+        see(hasText(" of 6", substring = true))
         seeButton("Read")
         missing(hasText("Run") and hasClickAction())
     }

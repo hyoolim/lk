@@ -95,7 +95,7 @@ data = {
 }
 data["twice"] = {"gibo": (here / "examples" / "twice.gibo").read_text(), **made["twice"]}
 warnings = (here / "warnings.js").read_text().strip()
-page = (here / "index.html").read_text().replace("@@WARNINGS@@", warnings)
+page = (here / "index.html").read_text().replace("@@WARNINGS@@", warnings).replace("@@COLORS@@", (here / "colors.js").read_text().strip())
 page = page.replace("@@LOOKS@@", (out / "play_looks.css").read_text().strip())
 
 # The fonts are in the page, so it doesn't ask another server for them

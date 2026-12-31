@@ -31,9 +31,9 @@ button,input{font:inherit;color:inherit}
 .sheet pre{pointer-events:none;position:relative;z-index:1;min-height:100%}
 .sheet textarea{position:absolute;inset:0;width:100%;height:100%;border:0;resize:none;background:none;color:transparent;caret-color:var(--ink);overflow:hidden;outline:0}
 #words{height:600px;overflow:auto}
-.n{pointer-events:auto;cursor:ew-resize;touch-action:none;color:var(--blue);font-weight:500;border-bottom:1px dashed;user-select:none;-webkit-user-select:none}
-.n:hover,.n.on{background:var(--blue);color:var(--on)}
-.c{color:var(--soft)}.s{color:light-dark(#8a3b00,#f0b48a)}
+.n{color:var(--blue)}.n[data-p]{pointer-events:auto;cursor:ew-resize;touch-action:none;font-weight:500;border-bottom:1px dashed;user-select:none;-webkit-user-select:none}
+.n[data-p]:hover,.n.on{background:var(--blue);color:var(--on)}
+.c{color:var(--soft)}.s{color:light-dark(#8a3b00,#f0b48a)}.w{color:light-dark(#a3128a,#f29be0)}.v{color:light-dark(#6a35b8,#c5a6ff)}.t{color:light-dark(#00625c,#6fd3c6)}.d{font-weight:500}
 .ln{display:block;height:22px;margin:0 -16px;padding:0 16px}.ln.hot{background:light-dark(#d5d9fb,#2b3064)}.ln.err{background:light-dark(#fbdbe3,#4a1a2a)}
 #msg{min-height:44px;padding:10px 16px;font-size:14px;border-top:1px solid var(--line);color:var(--soft)}#msg.bad{color:var(--bad);font-weight:500}
 #stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}#stages>div[hidden]{display:none}
@@ -167,6 +167,7 @@ a{color:var(--blue)}
 <script type="application/json" id="data">@@DATA@@</script>
 <script>{
 @@WARNINGS@@
+@@COLORS@@
 const $=i=>document.getElementById(i),EXAMPLES=JSON.parse($('data').textContent),KEY='link-playground-3';
 const ABOUT={
  page:['Web page','latte.price = 9','What a step changed is yellow. Press the shop’s buttons to take over from the moment you see, and your new steps replace the later ones. Pause at a step to look around, or to let new code count from there.'],
@@ -384,14 +385,14 @@ const look_over=()=>{const code=state[kind].code,key=kind+'\n'+code;if(watched==
 // Editor with numbers that can be dragged
 // Until Madi is there, this is the code in the recording
 const text=()=>state[kind].code??state[kind].first??EXAMPLES[kind].code;
-const LINE=/^ *if \(/,LINE_AT=/^ *if \(seat != ''(?=\))/m,paint=bad=>{let at=0;if(kind===STORY)$('src').style.setProperty('--mark',14+22*text().split('\n').findIndex(l=>LINE.test(l))+'px');$('hl').replaceChildren(...text().split('\n').map((l,i)=>{const d=el('span','ln'+(bad===i+1?' err':''));d.dataset.l=i+1;
-  for(const m of l.matchAll(/(#.*)|('(?:[^'\\]|\\.)*')|([A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([^])/g)){const s=el('span',m[1]?'c':m[2]?'s':m[4]?'n':'',m[0]);if(m[4])s.dataset.p=at+m.index;
-   // The word to change in the opening
-   const is_flip=kind===STORY&&LINE_AT.test(l)&&m[0]==="''";if(is_flip)s.className='s flip';d.append(m[1]||m[2]||m[4]||is_flip?s:m[0])}
-  at+=l.length+1;return d}));if($('src').value!==text())$('src').value=text();$('src').readOnly=state[kind].code==null;$('roll').hidden=!/\brandom\b/.test(text());mark_lines();look_over()};
+const LINE=/^ *if \(/,LINE_AT=/^ *if \(seat != ''(?=\))/m,paint=bad=>{if(kind===STORY)$('src').style.setProperty('--mark',14+22*text().split('\n').findIndex(l=>LINE.test(l))+'px');$('hl').replaceChildren(...colorCode(text()).map((parts,i)=>{const line=parts.map(p=>p[1]).join(''),d=el('span','ln'+(bad===i+1?' err':''));d.dataset.l=i+1;
+  // The word to change in the opening
+  const is_flip=kind===STORY&&LINE_AT.test(line);
+  d.append(...parts.map(([look,words,at])=>{if(!look)return words;const s=el('span',look+(is_flip&&words==="''"?' flip':''),words);if(look==='n'&&/^\d+(\.\d+)?$/.test(words))s.dataset.p=at;return s}));
+  return d}));if($('src').value!==text())$('src').value=text();$('src').readOnly=state[kind].code==null;$('roll').hidden=!/\brandom\b/.test(text());mark_lines();look_over()};
 $('src').oninput=()=>edit($('src').value);
 $('src').onkeydown=e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const a=e.target,s=a.selectionStart,indent=/^ */.exec(a.value.slice(a.value.lastIndexOf('\n',s-1)+1,s))[0];a.setRangeText('\n'+indent,s,a.selectionEnd,'end');edit(a.value)};
-$('hl').onpointerdown=e=>{const n=e.target.closest('.n');if(!n||n.matches('.flip'))return;e.preventDefault();const v=n.textContent;drag={x:e.clientX,p:+n.dataset.p,size:v.length,v:+v,digits:v.split('.')[1]?.length||0,moved:false}};
+$('hl').onpointerdown=e=>{const n=e.target.closest('[data-p]');if(!n)return;e.preventDefault();const v=n.textContent;drag={x:e.clientX,p:+n.dataset.p,size:v.length,v:+v,digits:v.split('.')[1]?.length||0,moved:false}};
 $('hl').onclick=e=>{if(e.target.closest('.flip'))go_to_gap()};
 addEventListener('pointermove',e=>{if(!drag)return;const by=e.clientX-drag.x;drag.moved||=Math.abs(by)>2;if(!drag.moved)return;
  const v=Math.max(0,drag.v+Math.round(by/5)*(drag.v>=100?2:1)/10**drag.digits).toFixed(drag.digits),t=text();
@@ -430,7 +431,7 @@ const go=k=>{const is_story=k===STORY;if(is_story){state[k]=story();part=0;clear
  kind=k;shown=picked=null;times=[0];moment=tall=0;$('stage').style.minHeight=$('was').style.minHeight='';on=-1;land='';rests=held=false;playing=!calm;$('stage').replaceChildren();$('was').replaceChildren();$('was-side').hidden=true;put('log',[]);put('ticks',[]);$('caption').textContent='';$('printed').hidden=$('stage-pointer').hidden=$('was-pointer').hidden=true;
  if(!url&&!is_story)$('stage').append(el('p','wait',wait));
  const names=Object.fromEntries(Object.entries(ABOUT).map(([k,a])=>[k,a[0]]));tabs('kinds',{...names,[STORY]:'Paid twice'},kind,go,'ui');[,$('line').placeholder,$('hint').textContent]=ABOUT[k]||[,'',''];
- $('others').replaceChildren(...Object.keys(names).map(k=>{const b=el('button','ui',names[k]);b.type='button';b.onclick=()=>{go(k);scrollTo(0,0)};return b}));$('line').value='';$('words').textContent=EXAMPLES[k].words;$('gibo').value=state[k].gibo;pick(is_story?'madi':tab);paint();if(is_story){$('madi').scrollTop=0;playing=false;moment=1e9;show(EXAMPLES[k].first,0,undefined,'');tell(1)}run()};
+ $('others').replaceChildren(...Object.keys(names).map(k=>{const b=el('button','ui',names[k]);b.type='button';b.onclick=()=>{go(k);scrollTo(0,0)};return b}));$('line').value='';$('words').replaceChildren(...colorCode(EXAMPLES[k].words||'').flatMap(l=>[...l.map(([look,words])=>look?el('span',look,words):words),'\n']));$('gibo').value=state[k].gibo;pick(is_story?'madi':tab);paint();if(is_story){$('madi').scrollTop=0;playing=false;moment=1e9;show(EXAMPLES[k].first,0,undefined,'');tell(1)}run()};
 
 // Saving and opening recordings
 const load=async gibo=>{if(busy||!url)return say('Madi is still running. Try again in a moment.',1);busy=true;const s={gibo,code:null,change:'',what:''},{out,files}=await call(s,'pages 0').finally(()=>busy=false),r=parse(out);

@@ -109,6 +109,10 @@ There are two things you can change about what happened: the code, and which ste
 
 Madi makes a [past](record-and-replay.md#a-past-as-a-value) of each, runs both, and prints two sets of drawings with a line for every difference. The page puts them side by side. Without a difference there's one run, and the words that a step changed are marked as `new`, which the page shows in yellow. Games don't have that. The top of `play.madi` lists what it prints.
 
+### Colors in the editor
+
+`playground/colors.js` colors the code at every key, in the tab with the words too. It tells comments, texts, numbers, keywords, constants such as `True`, types and new names apart. The grammar in `editors` colors the same things, so change both when Madi gets another keyword. Only the numbers you can drag are underlined.
+
 ### Warnings while you edit
 
 Half a second after you stop typing, the page lists what [`madi check`](check.md) finds, and marks those lines. Pressing a warning goes to its line. These are only warnings. The program runs as before, and stops only if it gets to a mistake.

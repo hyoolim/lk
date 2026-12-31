@@ -1,0 +1,450 @@
+package io.github.hyoolim.madi
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
+import java.util.Locale
+
+private fun plain(number: Double): String = if (number % 1.0 == 0.0) number.toLong().toString() else number.toString()
+
+@Composable
+fun TextView(part: Part, modifier: Modifier) {
+    Text(
+        part.text("words") ?: "", modifier,
+        color = if (part.kind == "note") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        fontWeight = if (part.kind == "strong") FontWeight.SemiBold else null,
+        style = MaterialTheme.typography.bodyLarge,
+    )
+}
+
+@Composable
+fun ProblemText(words: String) {
+    Text(words, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+fun FieldView(part: Part, modifier: Modifier) {
+    val madi = LocalMadi.current
+    val form = LocalForm.current
+    val enter = { value: String -> madi.enter(part.text("box"), value) }
+
+    if (part.has("min")) {
+        StepperView(part, modifier, enter)
+    } else if (part.kind == "date") {
+        DateView(part, modifier, enter)
+    } else {
+        OutlinedTextField(
+            part.value, enter, modifier,
+            label = { Text(part.label) },
+            leadingIcon = if (part.kind == "search") ({ Icon(painterResource(R.drawable.search), null) }) else null,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (part.kind == "number") KeyboardType.Decimal else KeyboardType.Text,
+                imeAction = if (part.kind == "search") ImeAction.Search else ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions { if (form != null) madi.press(form) else defaultKeyboardAction(ImeAction.Done) },
+        )
+    }
+}
+
+// Material has nothing for one less and one more, so these are its buttons
+@Composable
+private fun StepperView(part: Part, modifier: Modifier, enter: (String) -> Unit) {
+    val now = part.value.toIntOrNull() ?: 0
+    val range = (part.number("min") ?: 0.0).toInt()..(part.number("max") ?: 0.0).toInt()
+    val step = { by: Int -> enter((now + by).coerceIn(range).toString()) }
+
+    Row(modifier.heightIn(min = 56.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Text(part.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        FilledTonalIconButton({ step(-1) }, enabled = now > range.first) {
+            Icon(painterResource(R.drawable.remove), "Less: ${part.label}")
+        }
+        Text(part.value, Modifier.widthIn(min = 32.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
+        FilledTonalIconButton({ step(1) }, enabled = now < range.last) {
+            Icon(painterResource(R.drawable.add), "More: ${part.label}")
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateView(part: Part, modifier: Modifier, enter: (String) -> Unit) {
+    val day = runCatching { LocalDate.parse(part.value) }.getOrDefault(LocalDate.now())
+    val words = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+    var isOpen by remember { mutableStateOf(false) }
+
+    // The field only shows the date, so everything on it opens the calendar
+    Box(modifier) {
+        OutlinedTextField(
+            words, {}, Modifier.fillMaxWidth().clearAndSetSemantics {},
+            readOnly = true,
+            label = { Text(part.label) },
+            trailingIcon = { Icon(painterResource(R.drawable.calendar_today), null) },
+        )
+        Box(
+            Modifier.matchParentSize().clickable(role = Role.Button) { isOpen = true }
+                .semantics { contentDescription = "${part.label}, $words" },
+        )
+    }
+
+    if (isOpen) {
+        val state = rememberDatePickerState(day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+
+        DatePickerDialog(
+            onDismissRequest = { isOpen = false },
+            confirmButton = {
+                TextButton({
+                    isOpen = false
+                    state.selectedDateMillis?.let { enter(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) }
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton({ isOpen = false }) { Text("Cancel") } },
+        ) { DatePicker(state) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SelectView(part: Part, modifier: Modifier) {
+    val madi = LocalMadi.current
+    var isOpen by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(isOpen, { isOpen = it }, modifier) {
+        OutlinedTextField(
+            part.value, {}, Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            readOnly = true,
+            label = { Text(part.label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(isOpen) },
+        )
+        ExposedDropdownMenu(isOpen, { isOpen = false }) {
+            part.options.forEach { option ->
+                DropdownMenuItem({ Text(option) }, {
+                    isOpen = false
+                    if (option != part.value) madi.enter(part.text("box"), option)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+fun SwitchView(part: Part, modifier: Modifier) {
+    val madi = LocalMadi.current
+    val isOn = part.value == "yes"
+
+    Row(
+        Modifier.toggleable(isOn, role = Role.Switch) { madi.enter(part.text("box"), if (it) "yes" else "") }.then(modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(part.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(isOn, null)
+    }
+}
+
+// The box ticks it off, and the rest of the line opens it. If there's nothing to open, the whole line does the same.
+// Removing is a swipe, as in other lists on a phone
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ItemView(item: Part) {
+    val remove = item.text("remove") ?: return LineView(item, Modifier)
+    val madi = LocalMadi.current
+    val state = rememberSwipeToDismissBoxState()
+    val scope = rememberCoroutineScope()
+
+    SwipeToDismissBox(
+        state,
+        backgroundContent = {
+            Row(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp),
+                if (state.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End,
+                Alignment.CenterVertically,
+            ) { Text("Remove", color = MaterialTheme.colorScheme.onErrorContainer) }
+        },
+        // A rule can refuse it, and then the line has to come back
+        onDismiss = {
+            madi.press(remove)
+            scope.launch { state.reset() }
+        },
+    ) {
+        LineView(item, Modifier.semantics {
+            customActions = listOf(CustomAccessibilityAction("Remove") { madi.press(remove); true })
+        })
+    }
+}
+
+@Composable
+private fun LineView(item: Part, modifier: Modifier) {
+    val madi = LocalMadi.current
+    val isDone = item.yes("done")
+    val open = item.text("open")
+    val note = item.text("note") ?: ""
+    val press = { madi.press(item.text("press")) }
+    val colors = MaterialTheme.colorScheme
+    val line = if (open != null) {
+        Modifier.clickable { madi.press(open) }
+    } else if (item.has("done")) {
+        Modifier.toggleable(isDone, role = Role.Checkbox) { press() }
+    } else if (item.has("press")) {
+        Modifier.clickable { press() }
+    } else {
+        Modifier
+    }
+
+    ListItem(
+        headlineContent = {
+            Text(
+                item.label, color = if (isDone) colors.onSurfaceVariant else colors.onSurface,
+                textDecoration = if (isDone) TextDecoration.LineThrough else null,
+            )
+        },
+        modifier = modifier.then(line),
+        supportingContent = if (note.isEmpty()) null else ({ Text(note) }),
+        leadingContent = if (!item.has("done")) null else ({
+            Checkbox(
+                isDone, if (open == null) null else ({ press() }),
+                if (open == null) Modifier else Modifier.semantics { contentDescription = "Tick ${item.label}" },
+            )
+        }),
+        colors = ListItemDefaults.colors(containerColor = if (item.yes("selected")) colors.secondaryContainer else colors.surfaceContainer),
+    )
+}
+
+@Composable
+fun AmountView(part: Part, modifier: Modifier) {
+    val amount = part.number("value") ?: 0.0
+    val max = part.number("max") ?: 1.0
+
+    Column(
+        modifier.padding(vertical = 4.dp).semantics(mergeDescendants = true) {},
+        Arrangement.spacedBy(8.dp),
+    ) {
+        Row {
+            Text(part.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text("${plain(amount)} of ${plain(max)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LinearProgressIndicator({ if (max > 0) (amount / max).toFloat().coerceIn(0f, 1f) else 0f }, Modifier.fillMaxWidth())
+    }
+}
+
+// The date picker of Material can't mark days, so this is one that looks like it. Which month is there isn't in the
+// recording, like how far someone scrolled
+@Composable
+fun CalendarView(part: Part, modifier: Modifier) {
+    val madi = LocalMadi.current
+    val chosen = runCatching { LocalDate.parse(part.value) }.getOrDefault(LocalDate.now())
+    val locale = Locale.getDefault()
+    val marked = part.marked.toSet()
+    val first = WeekFields.of(locale).firstDayOfWeek
+    var month by remember(part.value) { mutableStateOf(YearMonth.from(chosen)) }
+    val before = Math.floorMod(month.atDay(1).dayOfWeek.value - first.value, 7)
+    val days = List(before) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                month.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale)), Modifier.weight(1f).padding(start = 8.dp),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            IconButton({ month = month.minusMonths(1) }) { Icon(painterResource(R.drawable.chevron_left), "Month before") }
+            IconButton({ month = month.plusMonths(1) }) { Icon(painterResource(R.drawable.chevron_right), "Month after") }
+        }
+        Row {
+            for (i in 0L..6L) {
+                Text(
+                    first.plus(i).getDisplayName(TextStyle.NARROW_STANDALONE, locale),
+                    Modifier.weight(1f).padding(vertical = 8.dp).clearAndSetSemantics {},
+                    textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        days.chunked(7).forEach { week ->
+            Row {
+                week.forEach { day ->
+                    Box(Modifier.weight(1f), Alignment.Center) {
+                        if (day != null) DayView(day, day == chosen, day.toString() in marked) { madi.enter(part.text("box"), day.toString()) }
+                    }
+                }
+                if (week.size < 7) Spacer(Modifier.weight(7f - week.size))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayView(day: LocalDate, isChosen: Boolean, isMarked: Boolean, choose: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val isToday = day == LocalDate.now()
+    val color = if (isChosen) colors.onPrimary else if (isToday) colors.primary else colors.onSurface
+    val name = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)) + if (isMarked) ", marked" else ""
+
+    Box(
+        Modifier.size(48.dp).padding(2.dp).clip(CircleShape).background(if (isChosen) colors.primary else Color.Transparent)
+            .selectable(isChosen, role = Role.Button, onClick = choose).semantics { contentDescription = name },
+        Alignment.Center,
+    ) {
+        Text(
+            day.dayOfMonth.toString(), Modifier.clearAndSetSemantics {}, color = color,
+            fontWeight = if (isToday) FontWeight.Bold else null, style = MaterialTheme.typography.bodyLarge,
+        )
+
+        if (isMarked) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(5.dp).background(if (isChosen) color else colors.primary, CircleShape))
+        }
+    }
+}
+
+// Compose has no charts, so this draws one. Each point says its number to a screen reader, and shows it when it's
+// pressed. The last one always does
+@Composable
+fun ChartView(chart: Part, modifier: Modifier) {
+    val points = chart.parts
+    val colors = MaterialTheme.colorScheme
+    val max = (chart.number("max") ?: points.maxOfOrNull { it.number("value") ?: 0.0 } ?: 0.0).coerceAtLeast(1.0)
+    val share = points.map { ((it.number("value") ?: 0.0) / max).toFloat().coerceIn(0f, 1f) }
+    var pressed by remember(points.size) { mutableStateOf(points.size - 1) }
+
+    Column(modifier) {
+        Text(chart.label, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Text(plain(max), Modifier.align(Alignment.End).clearAndSetSemantics {}, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+
+        Box(Modifier.fillMaxWidth().height(150.dp)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val each = size.width / points.size.coerceAtLeast(1)
+                val spots = share.mapIndexed { i, part -> Offset(each * (i + .5f), size.height * (1 - part)) }
+
+                for (y in listOf(0f, .5f)) drawLine(colors.outlineVariant, Offset(0f, size.height * y), Offset(size.width, size.height * y), 1.dp.toPx())
+
+                if (chart.kind == "line") {
+                    val line = Path().apply { spots.forEachIndexed { i, spot -> if (i == 0) moveTo(spot.x, spot.y) else lineTo(spot.x, spot.y) } }
+
+                    drawPath(line, colors.primary, style = Stroke(2.dp.toPx()))
+                    spots.forEach { drawCircle(colors.surfaceContainer, 7.dp.toPx(), it); drawCircle(colors.primary, 5.dp.toPx(), it) }
+                } else {
+                    val half = (each / 2 - 2.dp.toPx()).coerceAtMost(12.dp.toPx())
+                    val round = CornerRadius(4.dp.toPx())
+
+                    spots.forEach {
+                        val bar = RoundRect(Rect(it.x - half, it.y, it.x + half, size.height), topLeft = round, topRight = round)
+
+                        drawPath(Path().apply { addRoundRect(bar) }, colors.primary)
+                    }
+                }
+
+                drawLine(colors.outline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            }
+
+            Row(Modifier.fillMaxSize()) {
+                points.forEachIndexed { i, point ->
+                    val number = plain(point.number("value") ?: 0.0)
+
+                    Box(
+                        Modifier.weight(1f).fillMaxSize().clickable(null, null) { pressed = i }
+                            .clearAndSetSemantics { contentDescription = "${point.label}: $number" },
+                        Alignment.BottomCenter,
+                    ) {
+                        if (i == pressed) {
+                            Text(
+                                number, Modifier.padding(bottom = (150 * share[i]).coerceAtMost(126f).dp + 4.dp).background(colors.surfaceContainer).padding(horizontal = 4.dp),
+                                fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // All of them don't fit on a phone, and the last one matters most
+        Row(Modifier.padding(top = 6.dp).clearAndSetSemantics {}) {
+            points.forEachIndexed { i, point ->
+                Box(Modifier.weight(1f), Alignment.Center) {
+                    if ((points.size - 1 - i) % 2 == 0) {
+                        Text(
+                            point.label, Modifier.wrapContentWidth(unbounded = true), color = colors.onSurfaceVariant, maxLines = 1, softWrap = false,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

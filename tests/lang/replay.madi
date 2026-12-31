@@ -79,6 +79,18 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('output without a last newline', loaded.steps.at(2).output, "a\n\nb")
     .test('error', loaded.steps.at(2).error, 'x')
     .test('nothing saved', loaded.steps.at(3).saved, False)
+
+    # Where it's from. Older recordings don't say, and then nothing is said about it
+    .test('no origin', [loaded.madi, loaded.machine], [Nil, Nil])
+    from := { madi, machine | SCOPE }
+    moved := Replay.header('a.madi', '1', 42, Nil, Nil, from('2026-12-31 1234567', 'iOS ARM')) ++ 'start 1' ++ Newline
+    .test('origin', [Replay.parse(moved).madi, Replay.parse(moved).machine], ['2026-12-31 1234567', 'iOS ARM'])
+    .test('origin saved again', Replay.header('a.madi', '1', 42, Nil, Nil, Replay.parse(moved)) ++ 'start 1' ++ Newline, moved)
+    .test('the same origin', Replay.elsewhere(from('1', 'A B'), from('1', 'A B'), 'replayed'), Nil)
+    .test('unknown origin', Replay.elsewhere(from(Nil, Nil), from('1', 'A B'), 'replayed'), Nil)
+    .test('another machine', Replay.elsewhere(from('1', 'A B'), from('1', 'C D'), 'replayed'), 'Recorded on A B, replayed on C D, both with Madi 1')
+    .test('another Madi', Replay.elsewhere(from('1', 'A B'), from('2', 'A B'), 'replayed'), 'Recorded with Madi 1, replayed with Madi 2')
+    .test('both', Replay.elsewhere(from('1', 'A B'), from(Nil, 'C D'), 'replayed'), 'Recorded on A B with Madi 1, replayed on C D with an unknown Madi')
     attempt := { block | rescue { e | e.message }; block() }
     load := { text | rescue { e | e.message }; Replay.parse(text); 'loaded' }
     .test('not a recording', load('hello'), 'This is not a recording that this version of Madi can read')

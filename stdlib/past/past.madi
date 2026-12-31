@@ -81,6 +81,8 @@ Past.extend {
         steps := recording.steps.keep { s | s.kind != 'end' }
         last := recording.steps.last
         origin := .source(recording.program, recording.code, recording.seed, recording.access, steps, language, recording.loose)
+        origin.state = recording.state
+        origin.last = recording.last
         Past.new(origin, PastPlan {
             code = recording.code, known = steps.size - 1, stop = steps.size - 1
             until = last.kind == 'end' ? { last.time } ! Nil
@@ -123,6 +125,10 @@ Past.extend {
         loose
         ---
         cache := Map.new
+
+        # For a recording that only has the last minutes
+        state := Nil
+        last := Nil
         runs := 0
         depth := 0
 

@@ -59,17 +59,51 @@ says 'Refused: that is on the list already'
 
 # The screen of an item is in the one that it was opened from
 shows '{"close":"back","is":"screen","parts"' open new what add item
-grep -q '"chosen":true,"done":false,"id":"1798502403"' out || { echo 'FAILED: the open item is not chosen'; exit 1; }
+grep -q '"selected":true' out || { echo 'FAILED: the open item is not selected'; exit 1; }
 shows "'many' is not a whole number" open new what add item many change
 shows '"note":"Buy 2"' open new what add item two change
-shows '"chosen":false' open new what add item two back
+shows '"selected":false' open new what add item two back
 grep '^screen' out | tail -1 | grep -q '"note":""' || { echo 'FAILED: going back saved something'; exit 1; }
 
+# The habit tracker has the other words. The first step is the time zone, five hours behind
+do_step() { file=$1; shift; printf 'do\n%s\n' "$*" >"$file"; }
+with_code "$root/ui/habits.madi" | sed 's/^start .*/start 1798680000/' >habits
+do_step zone enter 1798680001 zone=-18000
+do_step new click 1798680002 new
+do_step name enter 1798680003 name=Read
+do_step since enter 1798680004 since=2026-12-01
+do_step future enter 1798680004 since=2027-01-01
+do_step add click 1798680005 Add
+do_step tick click 1798680006 'Tick {"id":"1798680005","day":"2026-12-30"}'
+do_step tick2 click 1798680007 'Tick {"id":"1798680005","day":"2026-12-29"}'
+do_step ahead click 1798680008 'Tick {"id":"1798680005","day":"2026-12-31"}'
+do_step days click 1798680009 tab=Calendar
+do_step day enter 1798680010 picked=2026-12-29
+do_step weeks click 1798680011 tab=Progress
+do_step one click 1798680012 open=1798680005
+shows '"day":"2026-12-31"' habits
+shows '"day":"2026-12-30"' habits zone
+grep '^screen' out | tail -1 | grep -q '"zone":-18000' || { echo 'FAILED: it does not say which zone it used'; exit 1; }
+shows '"kind":"date","label":"Since","value":"2026-12-30"' habits zone new
+shows '"kind":"number","label":"Times a week","max":7,"min":1,"value":"5"' habits zone new
+shows 'It can only start today or before' habits zone new name future add
+shows '{"is":"progress","label":"Read","max":5,"value":2}' habits zone new name since add tick tick2
+shows '"note":"2 days in a row"' habits zone new name since add tick tick2
+shows '"marked":["2026-12-30","2026-12-29"],"value":"2026-12-29"' habits zone new name since add tick tick2 days day
+shows '{"is":"point","label":"Dec 28","value":2}' habits zone new name since add tick tick2 weeks
+shows '"confirm":"This also removes the 2 days that you did it."' habits zone new name since add tick tick2 one
+shows '"value":1}' habits zone new name since add tick ahead
+says 'Refused: that day has not come yet'
+
 # What was done on one device is the same on another, down to every letter of the recording
-for name in web iphone; do
-    { echo open; cat "$root/tests/ui/$name.gibo"; } >"$name"
-    shows '"words":"1 of ' "$name"
-    cmp saved "$root/tests/ui/$name.gibo" || { echo "FAILED: the recording from $name changed"; exit 1; }
+for path in "$root"/tests/ui/*.gibo; do
+    name=$(basename "$path" .gibo)
+    { echo open; cat "$path"; } >"$name"
+    case $name in
+    groceries-*) shows '"words":"1 of ' "$name" ;;
+    *) shows '"is":"tab"' "$name" ;;
+    esac
+    cmp saved "$path" || { echo "FAILED: the recording from $name changed"; exit 1; }
 done
 
 # Mistakes are about the words, at the line where they are
@@ -79,9 +113,17 @@ fails() {
     "$madi" -l "$lib" live.madi wrong >out 2>&1
     says "$2"
 }
-fails "screen('A') { item('1', 'B') }" 'Cannot put item in screen, .* It goes in group'
+fails "screen('A') { item('1', 'B') }" 'Cannot put item in screen, .* It goes in section'
 fails "screen('A') { button('B', 5) }" 'does of button must be an Object with the name of a click or an action, not 5'
 fails "screen('A') { screen('B') { } }" "a screen in another one needs close"
 fails "x := input('x', '')
-screen('A') { group('B') { field(x, 'X') { color = 'red' } } }" 'field has no color'
-"$madi" -l "$lib" check --words "$root/ui/languages/app.madi" "$root/ui/groceries.madi" >out 2>&1 || { cat out; exit 1; }
+screen('A') { section('B') { field(x, 'X') { color = 'red' } } }" 'field has no color'
+fails "screen('A') { tab('B', 'b') }" 'one of the tabs has to be selected'
+fails "x := input('x', '')
+screen('A') { section('B') { field(x, 'X') { min = 1; max = 2 } } }" 'only a number can have min and max'
+
+# A function of the program can make a part of a screen
+printf '%s\n' "part := { | section('B') { text('C') } }" "screen('A') { part() }" >app.madi
+with_code app.madi >parts
+shows '"words":"C"' parts
+"$madi" -l "$lib" check --words "$root/ui/languages/app.madi" "$root/ui/groceries.madi" "$root/ui/habits.madi" >out 2>&1 || { cat out; exit 1; }

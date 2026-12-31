@@ -19,11 +19,15 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 `make tries` runs `madi try` on the same kind of random programs, and checks that every recording it saves replays the same and breaks what it says. After a change to `stdlib/try/` or `stdlib/replay/`, run it with `PRESET=release` and other seeds.
 
+`make shorten` does the same for `madi shorten`: it shortens random recordings where something goes wrong, and checks that what's left replays the same and goes wrong in the same way. Run it after a change to `stdlib/try/` or `stdlib/replay/` too.
+
 `make fuzz PRESET=asan` calls the methods written in C with odd arguments and parses broken code, to find crashes. CI runs it too. New native types need a line in `RECEIVERS` in `tests/fuzz/fuzz.py`.
 
 `make gc PRESET=asan` runs the language tests while the garbage collector works at bad moments, to find objects that are used after they're gone. CI runs it too. To look into one test, set `MADI_GC_FULL=97` (collects everything every 97 instructions) and run it with the `asan` build.
 
 Code that runs more than once becomes compact steps, and everything else is done by `run` in `src/vm.c`. `src/steps.h` makes the steps, `src/exec.h` runs them with what's in `src/quick.h`, and `src/leave.h` hands over to `run`. Both ways have to do the same, so a change to one often needs one to the other. `MADI_RUNS` says how often a statement runs before it becomes steps, 2 if it isn't set. The `asan` tests use `MADI_RUNS=0`, so that everything does. To find out which of the two a mistake is in, compare that with `MADI_RUNS=1000000000`.
+
+`tests/machines` compares numbers with those from Linux, digit by digit, so that a recording replays the same on every machine. CI runs it on Linux, on Macs and in the build for browsers. Lines with `~` are from the C library, and can differ in the last digit. After changing `numbers.madi`, write `expected.txt` again.
 
 `tests/steps/steps.py` runs random programs with steps from the start, after two runs, never, and with `src/watch.c` looking at the variables, and all four have to print the same. The programs are mostly loops and conditions that get other kinds of values as they go on. The tests run 300 of them, and `make steps SEED=2 COUNT=3000` runs others. After a change to the interpreter, run a few thousand with `PRESET=release`. When a new kind of code gets steps of its own, add it to the programs.
 

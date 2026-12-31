@@ -17,7 +17,9 @@
 #   want.txt    pages 3 -1      only what these steps look like. -1 is the last
 #               notes           also what's different in words
 #               values 3        also what each variable was in this step
-#               follow total    also what this one was after every step
+#               follow total    also what this one was after every step, or
+#                               all the time if the pictures move. Without a
+#                               name it's one that a broken rule looks at
 #
 # A change is lines such as "click 12.5 Add latte". Afterwards result.gibo,
 # code.madi and what.txt are as they should be the next time. The change
@@ -40,9 +42,11 @@
 #                                          there, whichever pages were asked for
 #   pending  rule                           what eventually still waits for
 #   note     text                           what's different between the two
-#   value    line  column  text             what goes behind a line of the code
+#   value    line  column  total = 5  ...   what goes behind a line of the code, one
+#                                          for each variable
 #   variables  seat charges                 those that a step changed, with values
-#                                          and follow
+#                                          and follow, and after a tab the one
+#                                          that follow without a name picked
 #   times    still  0 1.7                   when the timeline shows each step,
 #                                          or moving if the pictures move
 #   part     log                            a drawing of something around the
@@ -56,7 +60,7 @@ needs(CSS, File, HTML, Language, Mirror, OneOf, Past, Replay, Scope, VirtualMach
 Drawing := use('draw').Drawing
 around := use('around')
 Around := around@Around
-Follow := around@Follow
+following := use('follow') { Mirror = Mirror }
 Earlier := use('earlier').Earlier
 
 # What stays between two runs, so only what's new has to be done. The page
@@ -71,7 +75,8 @@ make_kept := { languages |
                 stop('The playground has no words for ' ++ name)
             }
             words := use(path) { Mirror = Mirror }
-            known_languages.set!(name, [words@language, Mirror.of(words).names.has?('can_skip?')])
+            has? := { n | Mirror.of(words).names.has?(n) }
+            known_languages.set!(name, [words@language, has?('can_skip?'), has?('measures') ? { words.measures } ! []])
         }
         known_languages.at(name)
     }
@@ -136,13 +141,16 @@ make_kept := { languages |
     # One version of the session, with the pages that were drawn so far. Its
     # parts say what each of them came from: the code and the seed, and then
     # every step
-    make_run := { past, parts, can_skip? |
+    make_run := { past, parts, can_skip?, measures |
         in_past := past._parts
         source := in_past.source
         plan := in_past.plan
         known := Map.new
         trace := Nil
         has_values? := False
+
+        # What timers changed, see follow.madi. Only pictures that move need it
+        over_time := Nil
         problem := Nil
 
         # How many pages there are before it stops
@@ -189,6 +197,16 @@ make_kept := { languages |
             wanted? = { i | is_missing.at(i).nil?.not? || (can_skip?.not?) }
             pages = Map.new
             half_done = Nil
+            if(with_values && !can_skip? && from.seen.done.next == 0) {
+                from.seen.go(0)
+                session := from.seen.done.session
+                if(!session.nil? && last > 0) {
+                    over_time = following.OverTime(session, measures)
+                    see := over_time@see
+                    see()
+                    session.ticked.set!(0, @see)
+                }
+            }
             from.seen.go(last)
             from.hosts = hosts
             from.drawings = drawings
@@ -292,12 +310,12 @@ make_kept := { languages |
 
     # The runs from last time
     last_runs := []
-    run := { past, parts, can_skip? |
+    run := { past, parts, can_skip?, measures |
         same := last_runs.find { r | equal?(r.parts, parts) }
         if(!same.nil?) {
             same
         } else {
-            result := make_run(past, parts, can_skip?)
+            result := make_run(past, parts, can_skip?, measures)
             last_runs.each { r | result.take_from(r) }
             result
         }
@@ -339,7 +357,7 @@ make_kept := { languages |
     }
     parse := { text |
         held? := held.nil? ? False ! { held.at(0) == text }
-        held? ? { held.at(1) } ! { Replay.parse(text) }
+        held? ? { held.at(1) } ! { Replay.parse_whole(text) }
     }
     last := Nil
     remember := { was, now, made | last_runs = [was, now]; last = [made, was.count_known()]; Nil }
@@ -377,7 +395,7 @@ play := { kept, args |
         (Replay.read_file(path) % Newline).each { line |
             if(line.startsWith('pages')) { pages = (line % ' ').rest.map { n | n.toInteger } .reject { n | n.nil? } }
             if(line == 'notes') { has_notes? = True }
-            if(line.startsWith('follow ')) { follow = line.offset(7).trim }
+            if(line == 'follow' || line.startsWith('follow ')) { follow = line.offset(6).trim }
             if(line.startsWith('values ')) { values = line.offset(7).toInteger }
         }
         SCOPE
@@ -477,7 +495,7 @@ play := { kept, args |
             if(new_code? && from.between?(1, steps.size - 1)) { parts.set!(from + 1, code ++ parts.at(from + 1)) }
         }
         if(new_code? && (from > count())) { parts.push!('end' ++ code) }
-        kept.run(past, parts, language.at(1))
+        kept.run(past, parts, language.at(1), language.at(2))
     }
 
     # Older recordings have the whole drawing
@@ -678,7 +696,10 @@ play := { kept, args |
     if(made.nil? || (change_text.size > 0)) {
         same? := True
         step_texts := kept.step_texts(recording, steps)
-        result := [Replay.header(name, recording.code, recording.seed, Nil, recording.loose)]
+
+        # Once all that came out is from here, so is the recording
+        from_here? := was.problem.nil? && all_pages.all? { i | i >= was.good || (was.known?(i)) }
+        result := [Replay.header(name, recording.code, recording.seed, Nil, recording.loose, from_here? ? Replay.here ! recording)]
         steps.each { i, s |
             result.push!(step_texts.at(i))
             if(was.problem.nil?) {
@@ -852,35 +873,53 @@ play := { kept, args |
 
     # A step that both have in common is there with the code on the screen
     if(!wanted.nil? && !wanted.values.nil? && wanted.values.between?(0, count())) {
-        now.values_in(wanted.values, code).each { v | writeLine("value\t{v.at(0)}\t{v.at(1)}\t{v.at(2)}") }
+        now.values_in(wanted.values, code).each { v | writeLine("value\t{v.at(0)}\t{v.at(1)}\t{v.at(3).join("\t")}") }
     }
 
-    # Those that a step changed can be followed. In a picture that moves, most
-    # of what happened would be missing
+    # Those that changed can be followed. If the pictures move, timers count too
     moves? := kept.moving.at(name, False) || now.moves?()
-    if(!moves? && !wanted.nil? && !(wanted.values.nil? && wanted.follow.nil?)) {
+    runs := changed?() ? { [['What happened', was], ['With your changes', now]] } ! { [['What happened', now]] }
+    followed := wanted.nil? ? Nil ! { wanted.follow }
+    if(!followed.nil? || (!moves? && !wanted.nil? && !wanted.values.nil?)) {
         names := []
-        [was, now].each { run |
+        numbers := []
+        runs.each { r |
+            run := r.at(1)
             run.need([], True)
-            Past.followed_names(run.trace.frames).each { n |
-                if(!names.has?(n) && Past.moments(run.trace.frames, n).any? { m | m.changed? }) { names.push!(n) }
+            found := moves? ? { run.over_time.names } ! { Past.followed_names(run.trace.frames) }
+            found.each { n |
+                moments := moves? ? [] ! { Past.moments(run.trace.frames, n) }
+                if(!names.has?(n) && (moves? || moments.any? { m | m.changed? })) { names.push!(n) }
+                if((moves? ? { run.over_time.moments(n) } ! moments).any? { m | !m.amount.nil? }) { numbers.push!(n) }
             }
         }
-        writeLine("variables\t", names.join(' '))
+
+        # What the page starts with
+        picked := ''
+        if(followed == '') {
+            rule := (now.broken() ++ was.broken()).map { b | b.rule } .at(0)
+            if(!rule.nil?) { picked = following.pick(code, rule, names) { n | numbers.has?(n) } ||| '' }
+            followed = picked == '' ? Nil ! picked
+        }
+        writeLine("variables\t", names.join(' '), picked == '' ? '' ! { "\t" ++ picked })
     }
-    followed := wanted.nil? || moves? ? Nil ! { wanted.follow }
 
     # Until all of it was drawn once, it can still turn out to be different
     kept.remember(was, now, made)
     all_known? := all_pages.all? { i | i >= was.good || (was.known?(i)) }
     end := changed?() ? 'changed' ! { all_known? ? { made.at(1) ? 'same' ! 'differs' } ! 'later' }
     kept.remember_moves(name, was, now)
-    Around(did, was, now, from, code_changed?(), kept.moving.at(name, False), end)
+    Around(did, was, now, from, code_changed?(), kept.moving.at(name, False), end, Replay.elsewhere(recording, Replay.here, 'replayed'))
     if(!followed.nil?) {
-        runs := changed?() ? [['What happened', was], ['With your changes', now]] ! { [['What happened', now]] }
-        Follow(followed, runs.map { r |
-            [r.at(0), Past.moments(r.at(1).trace.frames, followed), r.at(1).broken().map { b | b.step }]
-        }, around@times_of(did.reject { d | d.kind == 'end' }, False))
+        times := around@times_of(did.reject { d | d.kind == 'end' }, False)
+        why := moves? ? ' isn’t there now, or it can’t be shown over time' !
+            ' is only there while its part of the code runs, so it has no value after a step. What it was in this step is behind the code.'
+        following.Follow(followed, runs.map { r |
+            run := r.at(1)
+            moves? ? { [r.at(0), run.over_time.moments(followed), run.over_time.end] } ! {
+                [r.at(0), following.after_steps(Past.moments(run.trace.frames, followed), times, run.broken().map { b | b.step }), Nil]
+            }
+        }, followed ++ why)
     }
     if(now.problem.nil?) { writeLine("done\t", end) } else { stop(now.problem) }
     Nil

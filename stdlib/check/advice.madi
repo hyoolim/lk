@@ -1,0 +1,50 @@
+# What would help Madi to find more. It's no mistake to go without, so madi
+# check only mentions it when there's nothing else to say
+
+rule_words := set_of(['always', 'never', 'eventually'])
+
+# Looks for something in the code, also inside of blocks
+any_code? := { list, test? | list.any? { c | code_has?(c, test?) } }
+code_has? := { c, test? |
+    if(test?(c)) { return(True) }
+    if(c.kind == 'function') { return(any_code?(c.body, test?)) }
+    if(['number', 'character', 'text'].has?(c.kind)) { return(False) }
+    if(!c.on.nil?) { if(code_has?(c.on, test?)) { return(True) } }
+    c.args.nil? ? False ! { any_code?(c.args, test?) }
+}
+called? := { c, name | c.kind == 'bare' && c.name == name && !c.args.nil? }
+
+# Something that the program itself could say. A number that goes down is what
+# most often gets too low
+suggest_rule := { |
+    change := program.changes.find { ch |
+        f := find(ch.at(0), ch.at(1))
+        values := f.kind == 'def' ? { f.def.values } ! []
+        ch.at(3) == '-=' && values.size > 0 && values.at(0).at(0).kind == 'number'
+    }
+    if(change.nil?) { return("always('total is what was ordered') \{ total == orders.sum \{ o | o.cents } }") }
+    name := change.at(1)
+    "never('{name} below 0') \{ {name} < 0 }"
+}
+
+codes_of_program := { program.roots.offset(program.first_file).map { r | r.at(1) } }
+has_rules? := {
+    codes_of_program().any? { code |
+        any_code?(code) { c | c.kind == 'bare' && has(rule_words, c.name) || c.kind == 'dot' && c.name == 'always' }
+    }
+}
+
+# Gives Nil if there's nothing to say
+advice := { path |
+    codes := codes_of_program()
+    if(codes.any? { code | code.any? { s | called?(s, 'on') } }) {
+        return("{path} has no rules yet. Say what must always hold, such as {suggest_rule()}. " ++
+            'Then madi try looks for what breaks it. See madi guide skill Which rules to write')
+    }
+    loop? := { c | (called?(c, 'loop') || called?(c, 'while')) && any_code?(c.args) { v | v.kind == 'bare' && v.name == 'readLine' } }
+    if(codes.any? { code | any_code?(code, @loop?) }) {
+        return("{path} reads its input in a loop. If that's commands, write them with on and rules, and run it with madi run. " ++
+            'Then madi try looks for mistakes in them. See madi guide skill Programs you can record and replay')
+    }
+    Nil
+}

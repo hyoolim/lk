@@ -124,8 +124,10 @@ static void visit(madi_obj_t *v) {
     if (v == NULL || MADI_IS_DIRECT(v) || v->o.mark.is_marked)
         return;
 
-    // Views and code have no moment of their own. Views lead to the types, and code never changes
-    if ((v->o.made < found.since && v->o.view != MADI_VIEW(MADI_VM_OF(v)->t_view)) || MADI_OBJ_IS_INSTR(v))
+    // Views and code have no moment of their own. Views lead to the types, and code never changes. Neither does what a
+    // program was like when it started
+    if ((v->o.made < found.since && v->o.view != MADI_VIEW(MADI_VM_OF(v)->t_view)) || MADI_OBJ_IS_INSTR(v) ||
+        v->o.view->type == MADI_VM_OF(v)->t_start)
         return;
 
     if (found.length == found.capacity) {

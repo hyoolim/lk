@@ -78,6 +78,7 @@ words_for := { session |
         past := { |
             if(session.finishing?) { raise('Use past in an on or every, and not while drawing or in a rule') }
 
+            if(session.only_last?) { raise('past needs everything since the start, and a recording made with --last does not have that') }
             if(session.saved_steps > 0) { raise('There is no past before the saved state that this goes on from') }
 
             # New code starts as if it had always been there

@@ -30,6 +30,7 @@
 #include "scope.h"
 #include "seq.h"
 #include "show.h"
+#include "machine.h"
 #include "snapshot.h"
 #include "socket.h"
 #include "state.h"

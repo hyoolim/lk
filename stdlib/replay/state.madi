@@ -9,11 +9,11 @@ needs(CodeChange, Core, Function, Global, Madi, Mirror, VirtualMachine)
 Replay.extend {
     # Like start, for a session that can give its state. It costs a bit more at
     # the start, to know later what the steps changed
-    .start_with_state := { seed, time, code, out | .start_with_state(seed, time, code, out, { host | host.none }, Nil) }
+    .start_with_state := { seed, time, code, out | .start_with_state(seed, time, code, out, Replay@no_language, Nil) }
     .start_with_state += { seed, time, code, out, language, web |
         .start(seed, time, code, out, language, web, Nil, Nil, True)
     }
-    .resume := { state, out | .resume(state, out, { host | host.none }, Nil) }
+    .resume := { state, out | .resume(state, out, Replay@no_language, Nil) }
 
     # Goes on from what save_state of a session gave. That has the code too
     .resume += { state, out, language, web |
@@ -33,6 +33,32 @@ Replay.extend {
         session := .start(parsed.seed, parsed.start_time, parsed.code, { t | if(!quiet?) { out(t) }; Nil }, @language, quiet_web, Nil, parsed.loose, True)
         SessionState.load(session, parsed)
         quiet? = False
+        session
+    }
+
+    # Starts what a recording has: the program, or its state from later on.
+    # The changes are the ones of a past, or Nil
+    .begin := {
+        recording
+        time
+        code
+        out
+        language
+        web
+        changes
+        ---
+        resumed? := !recording.state.nil?
+        session := resumed? ? { .resume(recording.state, @out, @language, web) } !
+            { .start(recording.seed, time, code, @out, @language, web, changes, recording.loose) }
+        if(resumed?) {
+            # The steps of the recording count from here
+            session.saved_steps = 0
+            session.history.push!(Replay.step('start', '', time))
+            session.broken.clear!
+            changed? := changes.nil? ? False ! { changes.any? }
+            if(changed? || code != session.code) { session.rework(code, changed? ? changes ! Nil) }
+        }
+        session.only_last? = !recording.last.nil?
         session
     }
 }

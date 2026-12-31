@@ -17,7 +17,7 @@ for part in Emscripten:LICENSE musl:system/lib/libc/musl/COPYRIGHT; do
 done >>"$out/THIRD-PARTY-NOTICES.md"
 
 # Errors in Madi use longjmp, which makes everything slower without -sSUPPORT_LONGJMP=wasm
-emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -I"$root/include" -I"$root/src" -I"$root/src/rt" \
+emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/version.sh")\"" -I"$root/include" -I"$root/src" -I"$root/src/rt" \
     "$root"/src/*.c "$root"/src/rt/*.c "$here/live.c" -o "$out/madi.js" \
     -sSUPPORT_LONGJMP=wasm -sMODULARIZE -sEXPORT_NAME=MadiVM -sSINGLE_FILE -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
     -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sEXPORTED_RUNTIME_METHODS=FS,callMain,HEAPU8 -sENVIRONMENT=web,worker,node \
@@ -42,6 +42,7 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -I"$root/include" -I"$root/src" 
     --embed-file "$here/warnings.madi@/playground/warnings.madi" \
     --embed-file "$here/play.madi@/playground/play.madi" \
     --embed-file "$here/around.madi@/playground/around.madi" \
+    --embed-file "$here/follow.madi@/playground/follow.madi" \
     --embed-file "$here/earlier.madi@/playground/earlier.madi" \
     --embed-file "$here/live.madi@/playground/live.madi" \
     --embed-file "$here/sample.madi@/playground/sample.madi" \
@@ -72,6 +73,8 @@ const first = async looks => {
     m.FS.writeFile('/old.gibo', fs.readFileSync(`${root}/playground/examples/${name}.gibo`));
     m.FS.writeFile('/change', '');
     m.FS.writeFile('/what', '');
+    // The opening shows one variable below the timeline too. Without this file it's everything but that
+    if (name === 'twice') m.FS.writeFile('/want', 'pages 0 1 2 3 4\nfollow');
     m._play_run(0);
     if (!printed.includes('done\tsame')) throw Error(printed.join('\n'));
     made[name] = { code: m.FS.readFile('/code.madi', { encoding: 'utf8' }) };

@@ -21,6 +21,7 @@ shop.madi:6: n in price must be a Number, not 'much'
 ```
 
 - [What it finds](#what-it-finds)
+- [When there are no rules](#when-there-are-no-rules)
 - [What it can't know](#what-it-cant-know)
 - [Words from somewhere else](#words-from-somewhere-else)
 - [In an editor](#in-an-editor)
@@ -45,7 +46,7 @@ It reports what surely breaks when the program gets there, which may only be muc
 | Calls | A value that a function [without types](#functions-without-types) can't work with |
 | `Nil` | A value [declared with `?`](#values-that-can-be-nil) that's used as if it can't be `Nil`, and anything that surely is `Nil` |
 | Files | One of a module that uses something [without asking for it](language.md#what-a-file-may-use), or asks for more than it uses. Also a module that isn't there, a private name or folder of another one, modules that use each other in a circle, and [names of files](language.md#names-of-files) with capitals or dashes |
-| Records | A missing or misspelled field, or a value that doesn't fit |
+| Records | A missing or misspelled field, also in `on(Order) { o | ... }`, or a value that doesn't fit |
 | [Views](types.md#views) | `sees` or `changes` with a field that isn't there, and changing one that the view only sees |
 | Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition or a side of `&&` or `\|\|` that isn't `True` or `False` |
 | Conditions | Values that are written out and don't fit [`where` or `always`](#conditions) |
@@ -172,6 +173,23 @@ That's the only code of a program that `madi check` runs. It can't reach files o
 - uses a function of the program, or a variable that changes.
 - depends on the time or on chance.
 - has an error or takes too long.
+
+## When there are no rules
+
+Many mistakes only show in what a program does, and `madi check` can't know what's right there. So if it finds nothing else, it may suggest [rules](record-and-replay.md#rules-that-always-hold), which [`madi try`](try.md) can then break:
+
+```madi stock.madi
+stock := 3
+on('buy') { stock -= 1; writeLine(stock, ' left') }
+```
+
+```console
+$ madi check stock.madi
+No mistakes found in 1 file
+stock.madi has no rules yet. Say what must always hold, such as never('stock below 0') { stock < 0 }. Then madi try looks for what breaks it. See madi guide skill Which rules to write
+```
+
+It also says so if a program without `on` reads its input in a loop, since commands are easier to check as [actions](record-and-replay.md#actions). Neither is a mistake, so the exit status stays 0. Rules in another file count if you check both together.
 
 ## What it can't know
 

@@ -39,6 +39,21 @@ printf 'latte\nmocha\n  latte\n\nluck' | "$madi" -l "$lib" record shop.madi >liv
 has "shop.madi has no on('mocha'). It has: 'latte', 'luck'" err
 check replay 0 replay shop.gibo
 cmp -s live out || fail 'replay: printed something else'
+
+# It says which Madi and what kind of machine it's from, and a replay somewhere else what's different about that
+[ "$(grep -c '^machine [A-Za-z]* [A-Za-z0-9-]*$' shop.gibo)" = 1 ] || fail "$name: no machine"
+grep -q 'Recorded on' err && fail "$name: this is the same machine"
+sed '/^madi /d; s/^machine .*/machine Abacus Wood/' shop.gibo >moved.gibo
+check 'replay from another machine' 0 replay moved.gibo
+has 'Recorded on Abacus Wood, replayed on ' err
+sed 's/^machine /madi 2020-01-01 1234567\nmachine /; s/^> \$10$/> $10.0/' moved.gibo >moved2.gibo
+check 'the first step that differs' 1 replay moved2.gibo
+has "Replay stopped at click 2 of 3: 'latte'" err
+has 'Recorded on Abacus Wood with Madi 2020-01-01 1234567, replayed on ' err
+has 'That can be the reason' err
+has 'Recorded: > $10.0' err
+has 'Replayed: > $10' err
+check 'changed code from another machine' 0 replay moved.gibo shop.madi
 printf 'latte\n' | "$madi" -l "$lib" record shop.madi >out 2>err || fail 'second recording'
 [ -f shop-2.gibo ] || fail 'second recording: wrote over the first'
 
@@ -125,6 +140,23 @@ check 'replay an edit' 0 replay edit.gibo
 cmp -s live out || fail 'replay an edit: printed something else'
 has '$23' out
 
+# The same without a recording
+printf "stock := 1\non('buy') { stock -= 1; writeLine(stock) }\nnever('sold out') { stock < 0 }\non('oops') { Nil.foo }\n" >sell.madi
+printf 'buy\nbuy\n' | "$madi" -l "$lib" run sell.madi >out 2>err || fail 'run'
+name='run'
+[ "$(cat out)" = 0 ] || fail "$name: $(cat out)"
+[ "$(cat err)" = 'Refused buy: sold out' ] || fail "$name: $(cat err)"
+printf 'oops\n' | "$madi" -l "$lib" run sell.madi >out 2>err && fail 'run with an error'
+printf 'buy\nbuy\n' | "$madi" -l "$lib" run --rules stop sell.madi >out 2>err && fail 'run until a rule breaks'
+[ -e sell.gibo ] && fail 'run: saved something'
+echo 'writeLine(args.at(0), Environment.at("HOME").nil?)' >once.madi
+check 'run a program without steps' 0 run once.madi tea
+has 'teaFalse' out
+check 'run a missing file' 1 run missing.madi
+has 'Cannot find missing.madi' err
+check 'run nothing' 1 run
+has 'Usage: madi run' err
+
 # Many refused clicks, which are undone without doing everything before them again
 printf "stock := 3\nseen := []\non('buy') { stock -= 1; seen.push!(stock) }\non('add') { stock += 1; seen.push!('add') }\nalways('stock ran out') { stock >= 0 }\non('show') { writeLine(stock, ' ', seen.size) }\n" >many.madi
 { i=0; while [ $i -lt 1500 ]; do echo buy; i=$((i + 1)); done; printf 'add\nbuy\nbuy\nshow\n'; } >clicks
@@ -158,6 +190,74 @@ has 'Refused flood: no flood' err
 has 'tea 3 3 9' live
 check 'replay waiting' 0 replay kettle.gibo
 cmp -s live out || fail 'replay waiting: printed something else'
+
+# Only the last part of a long session. With refused clicks, timers, other code and clicks that wait
+cat >long.madi <<'EOF'
+stock := 3
+ticks := 0
+sizes := Map.new
+every(0.05) { ticks += 1 }
+on('buy') { stock -= 1; writeLine('stock ', stock, ' ', ticks, ' ', random(1000)) }
+on('fill') { stock += 2; sizes.set!(stock, now); writeLine('filled ', sizes) }
+on('slow') { sleep(0.5); writeLine('slow ', stock) }
+on('back') { past }
+always('some left') { stock >= 0 }
+EOF
+cp long.madi first.madi
+rm -f live
+{
+    # A slow start would put the clicks closer together
+    echo buy
+    tries=0
+    until grep -q stock live 2>/dev/null || [ $tries = 100 ]; do tries=$((tries + 1)); sleep 0.1; done
+    for click in buy buy buy fill slow buy; do echo $click; sleep 0.06; done
+    sleep 0.6
+    sed 's/filled/more/' first.madi >long.madi
+    for click in fill buy buy buy buy fill buy; do echo $click; sleep 0.06; done
+} | "$madi" -l "$lib" record --last 0.002 long.madi >live 2>err || fail 'record the last part'
+name='record the last part'
+has 'Refused buy: some left' err
+has 'Keeping more than the last minutes for now. Cannot save while something waits' err
+has 'gibo 12' long.gibo
+has 'last 0.002' long.gibo
+[ -f long.gibo.new ] && fail "$name: left a file"
+steps=$(grep -c '^click' long.gibo)
+
+# A slow computer has more time between two clicks than it keeps, and then only the last one is left
+[ "$steps" -ge 1 ] && [ "$steps" -le 8 ] || fail "$name: has $steps steps"
+check 'replay the last part' 0 replay long.gibo
+has 'the same as recorded' err
+lines=$(wc -l <out)
+[ "$lines" -ge 1 ] || fail "$name: printed too little"
+tail -n "$lines" live | cmp -s - out || fail "$name: printed something else"
+sed 's/more/much more/' long.madi >longer.madi
+check 'replay the last part with other code' 0 replay long.gibo longer.madi
+tail -n "$lines" live | sed 's/more/much more/' | cmp -s - out || fail "$name: printed something else"
+check 'show the last part' 0 show long.gibo 1
+has 'stock = ' out
+check 'try on the last part' 1 try long.gibo
+has 'This recording only has the last minutes' err
+printf 'buy\nback\n' | "$madi" -l "$lib" record --last 5 long.madi >live 2>err
+name='past in the last part'
+has 'past needs everything since the start' err
+check 'replay past in the last part' 0 replay long-2.gibo
+cmp -s live out || fail "$name: printed something else"
+printf "ok? := True\non('look') { writeLine('looked') }\non('bad') { ok? = False }\nalways('ok') { ok? }\n" >fine.madi
+rm -f live
+{
+    echo look
+    tries=0
+    until grep -q looked live 2>/dev/null || [ $tries = 100 ]; do tries=$((tries + 1)); sleep 0.1; done
+    # The part before the last click has another one in it
+    for click in 1 2 3; do sleep 0.7; echo look; done
+    echo bad
+} | "$madi" -l "$lib" record --rules mark --last 0.01 fine.madi >live 2>/dev/null
+grep -q '^state$' fine.gibo || fail 'keep the last part of a session with a mistake'
+check 'shorten the last part' 0 shorten fine.gibo
+printf 'Broken rule: ok\n    click bad\n  madi replay fine-short.gibo\n\n' | cmp -s - out || fail "$name: something else"
+check 'replay what is left of the last part' 0 replay fine-short.gibo
+check 'last without a length' 1 record --last 0 long.madi
+has "'0' is not a Number with more than 0" err
 
 # Actions are typed as their name and JSON
 cat >notes.madi <<'EOF'
@@ -290,6 +390,30 @@ check 'try it fixed' 0 try --seed 3 --count 40 fair.madi
 has 'Nothing broke' err
 check 'try what is refused' 0 try --rules refuse --seed 3 --count 40 sale.madi
 printf "half := { n | n // 2 }\nalways('less') { n : Integer | half(n) < n }\n" >half.madi
+
+# A long session where a click breaks a rule, and what's left of it
+cat >till.madi <<'EOF'
+total := 0
+on('tea') { total += 4 }
+on('coupon') { total -= 5 }
+on('say') { text | writeLine(text) }
+always('nobody gets money') { total >= 0 }
+EOF
+{ printf 'gibo 11\nprogram till.madi\nseed 5\ncode\n'; sed 's/^/    /' till.madi; } >till.gibo
+printf 'start 1\nclick 2 say=hi\n> hi\nclick 3 tea\nclick 4 coupon\nclick 5 say=bye\n> bye\nclick 6 tea\nend 7\n' >>till.gibo
+check 'shorten a recording' 0 shorten till.gibo
+printf 'Broken rule: nobody gets money\n    click coupon\n  madi replay till-short.gibo\n\n' | cmp -s - out || fail "$name: something else"
+has '1 of 5 steps is left' err
+check 'replay the short one' 1 replay --rules stop till-short.gibo
+has "Broken rule at click 1 of 1: 'coupon': nobody gets money" err
+check 'shorten it again' 0 shorten till-short.gibo
+has 'It needs all of its steps' err
+[ -f till-short-short.gibo ] && fail "$name: saved the same thing twice"
+sed 's/total -= 5/total = (total - 5).max(0)/' till.madi >fair_till.madi
+check 'shorten it fixed' 1 shorten till.gibo fair_till.madi
+has 'Nothing goes wrong' err
+check 'shorten at a step where nothing is wrong' 1 shorten --step 2 till.gibo
+check 'shorten a missing file' 1 shorten missing.gibo
 check 'try values' 1 try --seed 3 half.madi
 printf 'Broken rule: less\n    n = 0\n\n' | cmp -s - out || fail "$name: something else"
 check 'try a missing file' 1 try missing.madi
@@ -329,6 +453,20 @@ check 'check a mistake' 1 check shop.madi typo.madi
 has 'typo.madi:3: Unknown word totl. Did you mean total?' out
 has '1 mistake' err
 grep -q ran out && fail 'check a mistake: ran the program'
+printf "Add := action { size : Integer }\nother := Object.with { .count := 1 }\non(Add) { a | writeLine(a.count, other.count) }\non(Add) { a | writeLine(a.size) }\n" >add.madi
+check 'check what an action does' 1 check add.madi
+has 'add.madi:3: Add has no count. Did you mean size?' out
+has '1 mistake' err
+printf "n := 0\non('a') { n -= 1 }\n" >bare.madi
+printf "n := 0\nloop { line := readLine; if(line.nil?) { break }; n += 1 }\n" >lines.madi
+printf "on('a') { writeLine(1) }\n" >steps.madi
+printf "n := 0\nnever('low') { n < 0 }\n" >fair.madi
+check 'suggest rules' 0 check bare.madi
+has "such as never('n below 0') { n < 0 }" out
+check 'suggest actions' 0 check lines.madi
+has 'lines.madi reads its input in a loop' out
+check 'suggest nothing' 0 check steps.madi fair.madi
+[ "$(cat out)" = 'No mistakes found in 2 files' ] || fail "suggest nothing: $(cat out)"
 check 'check without mistakes' 0 check shop.madi values.madi endless.madi shop.gibo
 has 'No mistakes found in 4 files' out
 echo 'on("tea") { serve("tea") }' >tea.madi
@@ -422,6 +560,9 @@ grep -q 'Not all' err && fail "$name: not the same"
 mv drinks.madi gone.madi
 check 'compare a module with itself' 0 compare pantry.gibo
 has 'All 4 calls give the same' err
+sed 's/^machine .*/machine Abacus Wood/' pantry.gibo >moved.gibo
+check 'compare a module from another machine' 0 compare moved.gibo
+has 'Recorded on Abacus Wood, compared on ' err
 check 'compare a new version' 1 compare pantry.gibo pantry_new/
 printf "price('tea')  4  →  4.5  (2 times)\n" | cmp -s - out || fail "$name: something else"
 has '2 of 4 calls differ' err
@@ -640,7 +781,7 @@ check 'check what a file of a folder needs' 1 check --editor rooms/door.madi
 has 'Start it with needs(File)' out
 
 # Options of the commands and of programs
-for command in check compare format record replay test try; do
+for command in check compare format record replay shorten test try; do
     check "help of $command" 0 $command --help
     has "Usage: madi $command" out
     [ -s err ] && fail "$name: complained"

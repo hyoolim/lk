@@ -100,7 +100,7 @@ while(low <= high) \{
         'high = · | 3 | 2 | ·, mid = · | 4 | 3 | ·'
     ])
     .test('laps of a loop in a loop', loop.toString.lines.at(-2).after('# '), 'l = [1] | [] | [20, 3], n = 1   | 20   | 3, half = 0.5 | 10.0 | 1.5')
-    .test('notes for an editor', run.inside(3).parts.last.notes.at(1), [7, 38, "cents = 4 | 3, cart = [4, 3]"])
+    .test('notes for an editor', run.inside(3).parts.last.notes.at(1), [7, 38, "cents = 4 | 3, cart = [4, 3]", ["cents = 4 | 3", "cart = [4, 3]"]])
 
     # One variable over all steps, with the timers that changed it
     .test('follow', run.follow('charges').map { m | "{m.step} {m.value} {m.amount} {m.changed?}" }, ['0 [] 0 False'; '1 [] 0 False'; '2 [] 0 False'; '3 [7] 1 True'; '4 [7, 7] 2 True'])
@@ -108,6 +108,11 @@ while(low <= high) \{
     .test('follow timers', ticks.follow('n').map { m | "{m.step} {m.timers?} {m.value}" }, ['0 False 0'; '1 True 2'; '1 False 0'])
     .test('nothing to follow', fails { run.follow('chargs') }, 'shop.madi has no variable chargs. It has: cart, charges')
     .test('follow a function', fails { typed.follow('add') }, 'add is a function or a type, so it has no value to follow. It has: n')
+
+    # Functions of the program that a rule calls count too, and those of others don't
+    .test('names in a rule', Past.names_in_rule("left := \{ n | n - cart.size }
+never('sold out') \{ room.is_open && left(5) < 1 }", 'sold out'), ['room.is_open'; 'room'; 'left'; 'n'; 'cart.size'; 'cart'])
+    .test('names in a rule that is gone', Past.names_in_rule('a := 1', 'x'), [])
 
     # One line for everything that a program can do
     line_of := { text | run_of(text ++ "\n", '', 101).inside(0).toString.lines.last.after('  # ') }

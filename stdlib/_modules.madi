@@ -475,7 +475,7 @@ check_old_word := { word, caller |
     if(['include', 'require'].has?(word)) { caller.raise(word ++ " is now use, as in shop := use('shop'), and then shop.price") }
     if(word == 'RESOURCE') { caller.raise('RESOURCE is gone. HERE is the folder of this file') }
     if(['on', 'every', 'always', 'never', 'eventually', 'formerly'].has?(word)) {
-        caller.raise("Unknown word {word}. Only a program that's run with madi record, replay or try has it, as in madi record shop.madi")
+        caller.raise("Unknown word {word}. Only a program that's run with madi run, record, replay or try has it, as in madi run shop.madi")
     }
 }
 Global.use := new_use(basics_with(Core, Map.new), @from_library, Nil, Nil, True)

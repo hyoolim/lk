@@ -84,10 +84,10 @@ code
         bought := items.values.count { i | i.bought? }
     
         button('Add', 'new') { kind = 'main' }
-        group('So far') {
+        section('So far') {
             row {
                 text('In the basket')
-                space()
+                spacer()
                 text("{bought} of {items.size}") { kind = 'strong' }
             }
             switch(hide, 'Hide what I have')
@@ -97,14 +97,14 @@ code
         Shelf.values.each { s |
             here := items.values.keep { i | i.shelf == s && !(hide.on? && i.bought?) }
             if(here.size > 0) {
-                group(s) {
+                section(s) {
                     here.each { i |
                         item(i.id, i.what) {
                             note = i.count > 1 ? "Buy {i.count}" ! ''
                             done = i.bought?
                             press = Tick { id = i.id }
                             open = 'open=' ++ i.id
-                            chosen = i.id == opened
+                            selected = i.id == opened
                             remove = Remove { id = i.id }
                         }
                     }
@@ -116,7 +116,7 @@ code
             sheet('Add something', 'cancel') {
                 form(Add) {
                     field(what, 'What')
-                    choice(shelf, 'Shelf', Shelf.values)
+                    select(shelf, 'Shelf', Shelf.values)
                     if(wrong.text != '') { text(wrong.text) { kind = 'problem' } }
                     submit('Add to list')
                 }
@@ -128,16 +128,15 @@ code
                 form(Change) {
                     field(name, 'Name')
                     field(count, 'How many') { kind = 'number' }
-                    choice(place, 'Shelf', Shelf.values)
+                    select(place, 'Shelf', Shelf.values)
                     field(note, 'Note')
                     if(wrong_change.text != '') { text(wrong_change.text) { kind = 'problem' } }
                     submit('Save')
                 }
-                group('No longer needed') { button('Remove from list', Remove { id = opened }) { kind = 'danger' } }
+                section('No longer needed') { button('Remove from list', Remove { id = opened }) { kind = 'danger' } }
             }
         }
     }
-    
 start 1798681546.418
 click 1798681547.945 new
 enter 1798681555.409 what=Carrots

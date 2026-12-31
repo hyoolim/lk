@@ -286,7 +286,7 @@ cp list.gibo old.gibo
 rm -f what
 replay 'renew' 'did	click	.*	Go viral'
 sed '/^[>|]/d' "$playground/examples/infra.gibo" >day
-sed '/^[>|]/d' old.gibo | diff day - || { echo 'FAILED: the list is not the day'; exit 1; }
+sed '/^[>|]/d; /^madi /d; /^machine /d' old.gibo | diff day - || { echo 'FAILED: the list is not the day'; exit 1; }
 cp list.gibo old.gibo
 replay '' 'text	changed while running'
 replay 'run 5 db.disk = 5' "stopped	.*disk of server must be an Integer from 10 to 4000"
@@ -646,10 +646,10 @@ values() {
 cp "$playground/examples/twice.gibo" old.gibo
 rm -f what
 values 3
-grep -q "^value	6	39	charges = \[40\] → \[40, 40\], seat = 'B12'$" out && grep -q '^done	' out || { echo 'FAILED: no values of the second Pay'; cat out; exit 1; }
+grep -q "^value	6	39	charges = \[40\] → \[40, 40\]	seat = 'B12'$" out && grep -q '^done	' out || { echo 'FAILED: no values of the second Pay'; cat out; exit 1; }
 sed "s/if (seat != '')/if (seat != '' \&\& charges.size == 0)/" code.madi >edited && mv edited code.madi
 values 3 edited
-grep -q "^value	6	[0-9]*	seat = 'B12', charges = \[40\]$" out || { echo 'FAILED: no values of the changed code'; cat out; exit 1; }
+grep -q "^value	6	[0-9]*	seat = 'B12'	charges = \[40\]$" out || { echo 'FAILED: no values of the changed code'; cat out; exit 1; }
 
 # Before the new code counts, the lines that ran aren't on the screen
 printf 'from 3\nwithout \n' >what
@@ -671,7 +671,26 @@ charges
 now
 []
 [40]'
+printf 'follow p\n' >want
+"$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what edited want >inside 2>&1
+grep -q '^text	p is only there while its part of the code runs' inside || { echo 'FAILED: a variable inside of a function shows nothing'; exit 1; }
 [ "$(grep -c '	part broke	' out)" = 1 ] || { echo 'FAILED: the step that broke a rule is not marked'; exit 1; }
+
+# Without a name, Madi picks what the broken rule looks at. In a day or a game timers count too
+rm -f what
+picks() {
+    cp "$playground/examples/$1.gibo" old.gibo
+    printf 'pages -1\nfollow%s\n' "$4" >want
+    "$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what '' want >out 2>&1
+    grep -q "^variables	$2\$" out && [ "$(grep -c '	polyline		points	[0-9.]*,.* 1000.0,' out)" = "$3" ] || { echo "FAILED: $1 has something else to follow"; cat out; exit 1; }
+}
+picks twice 'seat charges done?	charges' 0
+picks home 'room.inside room.is_home room.window_until cost	room.inside' 1
+picks home 'room.inside room.is_home room.window_until cost' 1 ' cost'
+picks home 'room.inside room.is_home room.window_until cost' 0 ' room.is_home'
+picks infra 'web.running web.waiting	web.waiting' 0
+picks bee 'bee.x bee.y rise passed' 0
+picks bee 'bee.x bee.y rise passed' 1 ' bee.y'
 rm -f what want
 
 # What the page shows while a program is being edited

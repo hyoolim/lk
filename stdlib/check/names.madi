@@ -205,7 +205,7 @@ collect := { c, place |
         } else if(kind == 'bare') {
             program.changes.push!([place, target, args.at(1), '='])
         } else {
-            add_slot(target, Nil)
+            add_name(target, Nil)
             add_slot_value(target, args.at(1), place)
             program.was_set.set!(target, True)
         }
@@ -249,6 +249,9 @@ collect := { c, place |
                 v.moved? := True
             }
         }
+    }
+    if(kind == 'dot' && name == 'with' && args.size == 1 && c.on.kind == 'bare' && c.on.name == 'Object' && args.at(0).kind == 'function') {
+        args.at(0).new_object? := True
     }
     collect_all(args, place)
     if(kind == 'bare') {
@@ -339,6 +342,10 @@ load := { name |
     }
 }
 add_slot := { name, value |
+    program.added.set!(name, True)
+    add_name(name, value)
+}
+add_name := { name, value |
     program.all_names.set!(name, True)
     if(!program.slots.has?(name)) { program.slots.set!(name, []) }
     program.slots.at(name).push!([value])
@@ -371,6 +378,7 @@ collect_names := { c, name, args |
     }
 
     # Everything of a built-in object can come along
+    if(name == 'also') { program.has_also? = True }
     if(name == 'also' && (args.at(0).kind == 'bare')) {
         live := live_value(args.at(0).name)
         if(!(live.at(0).nil? || (live.at(0).is?(Function)) || (live.at(0).is?(Scope)))) {
@@ -393,7 +401,10 @@ define := { c, name, place |
     value := args.size == 3 ? { args.at(2) } ! { if(c.name == ':=') { args.at(1) } }
     if(!value.nil?) { if(value.kind == 'function') { value.called := name } }
     if(c.kind != 'bare') {
-        add_slot(name, value)
+
+        # What's in a new object isn't in anything else
+        own? := c.kind == 'self' && (place.code.nil? ? False ! { !place.code._retrieve('new_object?').nil? })
+        own? ? { add_name(name, value) } ! { add_slot(name, value) }
         add_slot_value(name, value, place)
         add_quiet_method(name, value)
         program.methods.push!([name, place, c.line, args.size == 3 || (c.name == ':') ? { args.at(1) } ! Nil, program.file])

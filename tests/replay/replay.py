@@ -79,6 +79,8 @@ put_back := VirtualMachine._retrieve('put back')
 live += { text, language, undoes? | live(text, language, undoes?, False) }
 
 # With saves?, the session is saved as text after every step, and another one goes on from that. A few can't be
+last_minutes := Nil
+cut := -1
 unsaved := ['Cannot save while something waits', 'Cannot save a type that was made after the start: the type ']
 live += { text, language, undoes?, saves? |
     first_moment := moment()
@@ -130,9 +132,17 @@ live += { text, language, undoes?, saves? |
             result.push!(asks.join ++ Replay.output(printed.join, error))
             error.nil? ? Nil ! { stopped = True }
             saves? && error.nil? ? {
+                number = number_from(0)
+                number_from(number)
                 state := Nil
                 problem := Replay.attempt { state = session.save_state }
                 problem.nil? ? {
+                    if(result.size > cut && (s.kind != 'end')) {
+                        cut = 1000000
+                        cut_at := result.size
+                        begin := Replay.last_header(r.program, r.code, r.seed, r.access, 5, state, r) ++ Replay.title('start', '', session.time)
+                        last_minutes = { | begin ++ result.offset(cut_at).join }
+                    }
                     session = Replay.resume(state, _retrieve('out'), language, r.access.nil? ? Nil ! { make_web() })
                 } ! { if(!unsaved.any? { u | problem.startsWith(u) }) { raise(problem) } }
             }
@@ -140,6 +150,26 @@ live += { text, language, undoes?, saves? |
     }
     result.join
 }
+
+# What madi record --last has at the end, if it began to keep the last minutes at one of the steps. That has to replay the
+# same, and its past ends like the one of the whole recording
+check_last := { text, language, names, at |
+    cut = at
+    last_minutes = Nil
+    live(text, language, False, True)
+
+    # Some always wait for something, which can't be saved
+    if(last_minutes.nil?) { writeLine('the same'); return(Nil) }
+    text = last_minutes()
+    r := Replay.parse(text)
+    count_from_1()
+    found := Replay.again(r, r.program, r.code, { t | Nil }, { s | }, language)
+    p := Replay.past(text, language)
+    whole := Replay.past(text_of_all, language)
+    different := names.reject { n | code_of(p.get(n)) == code_of(whole.get(n)) }
+    writeLine(found ||| 'the same', different.size == 0 ? '' ! { ', but different: ' ++ different.join(' ') })
+}
+text_of_all := ''
 
 # What it prints with other code
 other := { text, code, language |
@@ -207,6 +237,9 @@ def driver_of(cases):
         # There's no past before a saved state
         if not re.search(r'\bpast\b', plain):
             text += f"writeLine('=== saved')\nwrite(live(recording, {language}, False, True))\n"
+            if not case.error:
+                cut = case.seed % (2 * len(case.steps))
+                text += f"writeLine('=== last')\ntext_of_all = recording\ncheck_last(recording, {language}, {names_text(case.names)}, {cut})\n"
         text += "writeLine('=== again')\nwriteLine(again(told, " + language + "))\npast := Replay.past(recording, " + language + ")\n"
         text += f"writeLine('=== 0')\nshow(past, {names_text(case.names)})\n"
 
@@ -221,7 +254,7 @@ def driver_of(cases):
             text += f"writeLine('=== {n + 1}')\nshow(past_{n + 1}, {names_text(names)})\n"
 
         # Asking changes nothing about the first one
-        text += f"writeLine('=== last')\nshow(past, {names_text(case.names)})\n"
+        text += f"writeLine('=== end')\nshow(past, {names_text(case.names)})\n"
         text += f"}}\nwriteLine('====== {i}')\nfailed{i} := Replay.attempt {{ part{i}() }}\n"
         text += f"failed{i}.nil? ? Nil ! {{ writeLine('=== failed'); writeLine(failed{i}) }}\n"
 
@@ -296,9 +329,11 @@ def expected(case):
     if case.is_old:
         live = live.replace(f'\nseed {case.seed}\n', f'\nseed {case.seed}\nloose names\n', 1)
 
-    result = {'live': live, 'undone': live, 'again': 'the same\n', '0': case.first, 'last': case.first}
+    result = {'live': live, 'undone': live, 'again': 'the same\n', '0': case.first, 'end': case.first}
     if not re.search(r'\bpast\b', recording_text(case)):
         result['saved'] = live
+        if not case.error:
+            result['last'] = 'the same\n'
     if case.is_old and not case.error:
         result['old'] = 'the same\n'
     if case.other:
@@ -373,7 +408,8 @@ WHAT = {
     'other': 'replaying it with the code at the end',
     'commands': 'madi record and madi replay',
     '0': 'its past',
-    'last': 'its past, asked again',
+    'end': 'its past, asked again',
+    'last': 'replaying only its last steps',
 }
 
 

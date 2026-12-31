@@ -12,17 +12,34 @@ better_name := { name |
     short ++ '?'
 }
 
+# Whether a function gives something else to a variable that isn't its own.
+# With a ? at the end of its name it can't do that
+changes_more? := { f, program |
+    if(f.kind != 'function') { return(False) }
+    program.changes.any? { ch |
+        place := ch.at(0)
+        passed? := False
+        while(!place.nil? && !place.defs.has?(ch.at(1))) {
+            if(place.same_object?(f.place)) { passed? = True }
+            place = place.parent
+        }
+        passed? && !place.nil?
+    }
+}
+
 # What's always True or False needs a ? at the end of its name
 without_question := { program |
     found := []
-    add := { name, file, line |
-        found.push!(Mistake.new(file, line, name ++ ' is always True or False, so its name has to end with ?, as in ' ++ better_name(name)))
+    add := { name, file, line | add(name, file, line, False) }
+    add += { name, file, line, changes? |
+        found.push!(Mistake.new(file, line, name ++ ' is always True or False, so its name has to end with ' ++
+            (changes? ? { '!, as in ' ++ name ++ '!, since it changes something' } ! { '?, as in ' ++ better_name(name) })))
     }
     places := program.own_places
     places.each { p |
         if(p.more.nil? && !p.shape?) {
             p.defs.each { n, d |
-                if(d.place.same_object?(p) && needs_question?(n) && always_boolean?(d, p)) { add(n, p.file, d.line) }
+                if(d.place.same_object?(p) && needs_question?(n) && always_boolean?(d, p)) { add(n, p.file, d.line, d.values.any? { v | changes_more?(v.at(0), program) }) }
             }
         }
     }

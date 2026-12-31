@@ -57,6 +57,16 @@ target_include_directories(madicore PUBLIC
     ${CMAKE_SOURCE_DIR}/src/rt
 )
 
+# Which version this is, for recordings. Looks every time, but only builds something again if it changed
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/version)
+add_custom_target(madi-version
+    COMMAND ${CMAKE_SOURCE_DIR}/version.sh ${CMAKE_BINARY_DIR}/version/madi_version.h
+    BYPRODUCTS ${CMAKE_BINARY_DIR}/version/madi_version.h
+    COMMENT "Looking up the version"
+)
+add_dependencies(madicore madi-version)
+set_source_files_properties(src/machine.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_BINARY_DIR}/version)
+
 # Main executable
 add_executable(madi src/main.c $<TARGET_OBJECTS:madicore>)
 target_include_directories(madi PRIVATE
@@ -102,6 +112,16 @@ add_custom_target(stdlib
 
 # Install
 install(TARGETS madi DESTINATION bin)
+
+# A file that has another name now would still be loaded if the old one stayed
+install(CODE [[
+    file(GLOB old "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib/madi/*.madi")
+
+    if(old)
+        file(REMOVE ${old})
+    endif()
+]])
+
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/stdlib/ DESTINATION lib/madi)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/ DESTINATION include/madi)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/docs DESTINATION lib/madi)
@@ -142,7 +162,7 @@ foreach(test_file ${MADI_TESTS})
     )
 
     # So that one that never ends fails. The slowest take over a minute with the asan preset, and longer next to others
-    set_tests_properties(lang/${test_name} PROPERTIES TIMEOUT 300)
+    set_tests_properties(lang/${test_name} PROPERTIES TIMEOUT 600)
 
     # Usually only what runs more than once becomes compact steps, see src/exec.h. Here everything does, while the debug
     # preset tests going from one to the other
@@ -191,8 +211,20 @@ if(Python3_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/tries.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib 1 10
     )
 
+    # Numbers have to be the same on every machine, or a recording from another one replays differently
+    add_test(
+        NAME machines
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/machines/compare.py $<TARGET_FILE:madi> -l ${CMAKE_SOURCE_DIR}/stdlib
+    )
+
+    # What madi shorten leaves of random recordings has to go wrong in the same way
+    add_test(
+        NAME shorten
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/replay/shorten.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib 1 20
+    )
+
     if(MADI_ASAN)
-        set_tests_properties(model replay tries PROPERTIES ENVIRONMENT MADI_RUNS=0)
+        set_tests_properties(model replay tries shorten PROPERTIES ENVIRONMENT MADI_RUNS=0)
     endif()
 endif()
 

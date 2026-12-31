@@ -29,18 +29,39 @@ on('luck')  { total -= random(6); writeLine('$', total) }
 ```
 
 ```sh
+madi run shop.madi               # runs it without saving anything
 madi record shop.madi            # writes shop.gibo, or shop-2.gibo if that exists
 madi replay shop.gibo            # runs the code in the recording, and checks that it does the same
 madi replay shop.gibo shop.madi  # runs your changed code with the recorded clicks
 ```
 
-While recording, type `latte` or `luck` and press Enter. Ctrl-D stops. Each click is saved before it runs, so one that crashes the program is in the recording too.
+While it runs, type `latte` or `luck` and press Enter. Ctrl-D stops. With `madi record`, each click is saved before it runs, so one that crashes the program is in the recording too.
 
 If you save a change to `shop.madi` while recording, the next click uses it. The change is in the recording as a step of its own. See [Changing the code while it runs](#changing-the-code-while-it-runs).
+
+`madi run` takes the same options, apart from `--last`, and does the same with [rules](#what-a-broken-rule-does). It's for a program that's done, or for a script that only wants the output. If something goes wrong there, only a recording can show why. A program that has no `on`, `every` or rules runs like with `madi shop.madi`.
 
 What the program prints goes to the standard output. Everything else, such as `[latte]` during a replay, goes to the standard error.
 
 The files are named after gibo, the record of a game of baduk.
+
+### Only the last minutes
+
+A program that runs for days makes a long recording. With `--last`, only the end of it is kept, so you can always record and look at what just happened:
+
+```sh
+madi record --last 5 shop.madi   # the last 5 minutes, and up to 10
+```
+
+The recording then starts with [what the program was like](#going-on-from-a-saved-state) at some moment, instead of its start. Every 5 minutes Madi saves that again with the next step, and leaves out what's more than one part back. `madi replay` and `madi show` work as usual, and `Replay.open` too.
+
+What's different:
+
+- With other code, `madi replay shop.gibo shop.madi` goes on from the same moment, as if you had [changed the code while it ran](#changing-the-code-while-it-runs). A mistake that happened before that moment stays in the variables.
+- Only the version of Madi that made it can replay it.
+- The program can't use `past`, and `madi try` doesn't take the recording, since both need the start. [`madi shorten`](try.md#a-recording-you-already-have) does, but only with the code that's in it.
+- It doesn't work with `--secret`.
+- While something waits, such as `sleep`, the moment can't be saved. Then Madi says so, and keeps more until it can.
 
 ## What each variable was
 
@@ -212,6 +233,7 @@ eventually('order is ready') { order == 'ready' }
 - In a session that's still going on, `eventually` is only "not yet".
 - A second rule with the same name replaces the first.
 - An `always` or `never` with arguments, as in `{ n : Integer | ... }`, is about any values and isn't checked here. That and random clicks are what [`madi try`](try.md) is for.
+- [`madi shorten`](try.md#a-recording-you-already-have) leaves out the steps that a broken rule or an error doesn't need.
 
 ### What a broken rule does
 
@@ -219,7 +241,7 @@ The rule doesn't say that. It depends on how you run the program, with `--rules`
 
 | | |
 | --- | --- |
-| `refuse` | The step is undone, as if nobody had clicked. `madi record` does this unless you say something else |
+| `refuse` | The step is undone, as if nobody had clicked. `madi run` and `madi record` do this unless you say something else |
 | `mark` | Says which rule broke, and goes on. `madi replay` does this unless you say something else |
 | `stop` | Ends with exit status 1. This is for tests, and also counts an `eventually` that didn't happen |
 
@@ -356,6 +378,24 @@ The token is replaced by something like `{secret:reply-1-1}` before the program 
 
 With the code from the recording, a replay also checks that every step prints the same as before.
 
+### On another machine
+
+A recording also says which Madi and what kind of machine made it, such as `iOS ARM` or `Browser WebAssembly`. A replay can't be on the same one everywhere, so it says what's different, and stops at the first step that prints something else:
+
+```
+Replay stopped at click 41 of 60: 'turn'
+Recorded on macOS ARM with Madi 2026-12-31 4f2a1c2, replayed on Linux x86-64 with Madi 2027-01-15 91bc0d3
+The same code did something else this time. That can be the reason. If not, either the recording was edited, or this is a bug in Madi
+Recorded: > 0.2566575926597075
+Replayed: > 0.25665759265970745
+```
+
+- `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log` and `**` with decimals can have another last digit on another kind of machine. Everything else about numbers is the same, and Madi's tests compare that.
+- Only what a step prints is in the recording. A variable that's different is only seen once it's printed.
+- A version that ends with `changed` was built from code that wasn't committed.
+- There's nothing about whose machine it is, such as its name.
+- An app that goes on with a recording from another machine leaves these lines as they are, so they say where it began.
+
 ## The recording
 
 A recording is plain text. It holds the code and everything you did:
@@ -364,6 +404,8 @@ A recording is plain text. It holds the code and everything you did:
 gibo 11
 program shop.madi
 seed 1365559774
+madi 2026-12-31 4f2a1c2
+machine macOS ARM
 code
     latte := 5
     total := 0
@@ -380,13 +422,16 @@ end 1798505322.508681
 | --- | --- |
 | `gibo 11` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `->` was a dot for everything before it, also for a `:=`, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types`. Up to a `gibo 6`, `.>`, `@>` and `~>` were for everything before them, which gets parentheses, and `$x` was `x.toString`. Up to a `gibo 7`, `&&` and `\|\|` [took any value](language.md#operators), so those get the line `loose logic`. Up to a `gibo 8`, `a ~= b` was `a.same_object?(b)`. Up to a `gibo 9`, everything had `toBoolean`, which is `_to_boolean` in them now. Up to a `gibo 10`, every object had `as`, which gave another object with the same slots and is `_as` in them now |
 | `program`, `seed` | The name of the program, and where its random numbers start |
+| `madi`, `machine` | Which version of Madi made it, as the day and number of its last commit, and on what kind of machine. See [On another machine](#on-another-machine). Older ones don't have these lines |
 | `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3`. It also means `loose types` and `loose logic` |
 | `loose types` | Lists and maps take anything after they were put somewhere, and types from two calls are never equal, like in a `gibo 5`. It also means `loose logic` |
 | `loose logic` | `&&` and `\|\|` take any value, and `0`, `Nil` and what's empty count as false, like in a `gibo 7` |
+| `last minutes` | It was made with [`--last`](#only-the-last-minutes). These start with `gibo 12`, and others still with `gibo 11` |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
 | `code` | The program follows, indented by four spaces |
-| `start time` | The start of the program |
+| `state` | In place of `code`, if the start is gone: what the program was like when the recording starts, with its code, indented by four spaces |
+| `start time` | The start of the program, or of what's left |
 | `click time name` | A click |
 | `do time Type {...}` | An [action](#actions), with its fields in JSON |
 | `enter time name=value` | Something typed or picked. Used by apps |
@@ -410,7 +455,7 @@ It has everything you typed, so look at it before you share it.
 | The changed code has no `on` for a click. The message lists the ones it has | Bring it back, or record again |
 | The changed code makes a web request that has no saved reply. The message shows it | Record again |
 | The changed code raises an error. The message has the line | Fix it and replay again |
-| The same code did something else | The recording was edited, or it's a bug in Madi. The first line that differs is shown. It can also be an older recording with letters such as é or 마. Until the end of December 2026 each of their bytes counted as a character, so a program that asks for sizes or positions in such text does something else now. Give it the code as a file to replay it anyway |
+| The same code did something else | The recording was edited, it's from [another machine](#on-another-machine) or version, or it's a bug in Madi. The first line that differs is shown. It can also be an older recording with letters such as é or 마. Until the end of December 2026 each of their bytes counted as a character, so a program that asks for sizes or positions in such text does something else now. Give it the code as a file to replay it anyway |
 
 `madi replay` ends with exit status 1 then, so it can be used as a test.
 
@@ -607,6 +652,7 @@ It's text too, and starts with `gibo module 1`. Every line starts with what it i
 
 | Line | Meaning |
 | --- | --- |
+| `madi version`, `machine kind` | [Where it was recorded](#on-another-machine) |
 | `module path`, `here folder` | Which module, and its `HERE` |
 | `word name value` | Plain data that it asked for with `needs`, such as `args` |
 | `thing number function sizes`, `thing number object type names` | Something with a stand-in: how many arguments it takes, or what it has |

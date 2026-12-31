@@ -25,7 +25,7 @@ Try.extend {
         examples := []
         paths.each { p |
             if(p.endsWith('.gibo')) {
-                error := Replay.attempt { examples.push!(Replay.parse(Replay.read_file(p))) }
+                error := Replay.attempt { examples.push!(Replay.parse_whole(Replay.read_file(p))) }
                 if(!error.nil?) { Replay.stop(p ++ ': ' ++ error) }
             }
         }

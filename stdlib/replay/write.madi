@@ -12,15 +12,43 @@ Replay.extend {
         code
         seed
         access
-        loose : String?
+        loose
         ---
-        'gibo 11' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
+        .header(program, code, seed, access, loose, Nil)
+    }
+
+    # made says where it's from, as in Replay.here or another recording
+    .header += {
+        program
+        code
+        seed
+        access
+        loose : String?
+        made
+        ---
+        'gibo 11' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ .made_by(made) ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
             (if(access.nil?) {
                 ''
             } else {
                 (access.sites.map { s | 'web ' ++ s ++ Newline } .join) ++
                     (access.secrets.map { s | 'secret ' ++ s.name ++ ' ' ++ s.site ++ Newline } .join)
             }) ++ 'code' ++ Newline ++ .prefix('    ', code)
+    }
+
+    # The same for one that only keeps the last minutes. The state is Nil if it
+    # still has the start
+    .last_header := {
+        program
+        code
+        seed
+        access
+        last
+        state
+        made
+        ---
+        whole := .header(program, code, seed, access, Nil, made)
+        'gibo 12' ++ Newline ++ 'last ' ++ last.toString ++ Newline ++
+            (state.nil? ? { whole.offset(8) } ! { .header(program, '', seed, access, Nil, made).offset(8).replace('code' ++ Newline, '') ++ 'state' ++ Newline ++ .indent_lines(state) })
     }
 
     # A request that the step above made, and a reply. The text below

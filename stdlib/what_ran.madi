@@ -60,16 +60,16 @@ WhatRan.extend {
         }
         .toString := { | annotate(SELF) }
 
-        # The same for an editor, as a list of [line, column, text]. The texts
+        # The same for an editor, as a list of [line, column, text, the parts of it for each variable]. The texts
         # in one function or statement start at the same column
         .notes := { |
             lines := Replay.code_lines(.code)
             notes := find_notes(SELF)
             result := []
             find_chunks(lines).each { c |
-                numbers := c.at(0).to(c.at(1)).keep { n | notes.at(n, '') != '' }
+                numbers := c.at(0).to(c.at(1)).keep { n | notes.at(n, []).size > 0 }
                 column := numbers.map { n | lines.at(n - 1).size } .keep { w | w <= Widest } .max ||| 0
-                numbers.each { n | result.push!([n, column.max(lines.at(n - 1).size), notes.at(n)]) }
+                numbers.each { n | result.push!([n, column.max(lines.at(n - 1).size), join_note(notes.at(n)), notes.at(n)]) }
             }
             result
         }
@@ -131,7 +131,7 @@ WhatRan.extend {
         digits := lines.size.toString.size
         texts := chunks.map { c |
             c.at(0).to(c.at(1)).map { n |
-                note := notes.at(n, '')
+                note := join_note(notes.at(n, []))
                 code := lines.at(n - 1)
                 text := note == '' ? code ! { code.justifyLeft(width) ++ '  # ' ++ note }
                 (n.toString.justifyRight(digits) ++ '  ' ++ text).trimRight
@@ -319,11 +319,11 @@ WhatRan.extend {
         notes := Map.new
         code := Replay.code_lines(part.code)
         shown.each { line, columns |
-            text := join_columns(columns, often.has?(line))
+            texts := join_columns(columns, often.has?(line))
 
             # What's there in the code already needs no note
-            if(text.startsWith('=> ') && code.at(line - 1).has?(text.offset(3))) { text = '' }
-            notes.set!(line, often.has?(line) ? { text ++ ' (over ' ++ Many.toString ++ ' times)' } ! text)
+            if(texts.size == 1 && texts.at(0).startsWith('=> ') && code.at(line - 1).has?(texts.at(0).offset(3))) { texts = [] }
+            notes.set!(line, texts)
         }
         notes
     }
@@ -340,8 +340,16 @@ WhatRan.extend {
         0.to(2).map { n | kept.keep { c | rank(c) == n } } .flatten(1) ++ gave
     }
     join_columns := { columns, more? |
+        texts := []
+        columns.each { i, c | texts.push!(c.toText(more?, i == 0)) }
+        if(more? && texts.size > 0) { texts.set!(-1, texts.last ++ ' (over ' ++ Many.toString ++ ' times)') }
+        texts
+    }
+
+    # One text for each variable, and what came out has its => between them
+    join_note := { texts |
         text := ''
-        columns.each { i, c | text = text ++ (i == 0 ? '' ! { c.name == '=>' ? ' ' ! ', ' }) ++ c.toText(more?, i == 0) }
+        texts.each { i, t | text = text ++ (i == 0 ? '' ! { t.startsWith('=> ') ? ' ' ! ', ' }) ++ t }
         text
     }
 

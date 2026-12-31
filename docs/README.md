@@ -13,12 +13,12 @@ These pages describe Madi as it works today. The results shown in the examples w
 | [Small languages](languages.md) | Making a language with its own words, rules and errors |
 | [Finding mistakes](check.md) | `madi check`, which reports mistakes without running the program |
 | [Tests](language.md#tests) | `madi test`, which runs all tests in a folder |
-| [Trying at random](try.md) | `madi try`, which looks for clicks, replies and values that break a rule |
+| [Trying at random](try.md) | `madi try`, which looks for clicks, replies and values that break a rule, and `madi shorten`, which leaves out of a recording what a mistake doesn't need |
 | [Formatting](format.md) | `madi format`, which writes code in one style |
 | [Editors](editors.md) | VS Code, TextMate and others: mistakes, completion, renaming, formatting, and keys to run and replay |
 | [HTML](html.md) | Making pages that are checked against the HTML standard, and adding elements of your own |
 | [CSS](css.md) | Making styles where a misspelled property, value or class name is an error |
-| [Record and replay](record-and-replay.md) | `madi record`, `madi replay`, `madi compare` for a new version of a module, `madi show` for what each variable was, the recording format, and using both from Madi |
+| [Record and replay](record-and-replay.md) | `madi run`, `madi record`, `madi replay`, `madi compare` for a new version of a module, `madi show` for what each variable was, the recording format, and using both from Madi |
 | [Playground](playground.md) | The browser playground, the bee game and the expense tracker |
 | [Extending Madi](extending.md) | Extensions in C, and how the interpreter is laid out |
 | [Known limits](limits.md) | What's missing or surprising right now |

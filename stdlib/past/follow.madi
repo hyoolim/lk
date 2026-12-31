@@ -1,5 +1,5 @@
 # One variable over the whole session
-needs(Mirror)
+needs(Madi, Mirror)
 Past.extend {
     # What a variable was after a step. The timers before a step have one of
     # their own if they changed it. amount is what a chart can show: the
@@ -46,5 +46,51 @@ Past.extend {
         names := []
         frames.each { f | f.values.keys.each { n | if(!names.has?(n)) { names.push!(n) } } }
         names
+    }
+
+    # What a rule looks at, in that order: names such as total and room.inside,
+    # and then the same for the functions of the program that it calls
+    .names_in_rule := { code : String, rule : String |
+        calls := Madi._read(code).at(0)
+        part_of := { c, kind | (c.args ||| []).find { a | a.kind == kind } }
+        functions := Map.new
+        start := Nil
+        calls.each { c |
+            block := part_of(c, 'function')
+            if(c.kind == 'bare' && !block.nil?) {
+                name := part_of(c, 'text')
+                if(!name.nil?) {
+                    if(c.name == ':=') { functions.set!(name.value, block) }
+                    if(['always', 'never', 'eventually'].has?(c.name) && name.value == rule) { start = block }
+                }
+            }
+        }
+        found := []
+        look := { c |
+            if(['bare', 'dot'].has?(c.kind) && c.args.nil?) {
+                path := path_of(c)
+                if(!path.nil? && !found.has?(path)) { found.push!(path) }
+            } else if(c.kind == 'bare' && !found.has?(c.name)) { found.push!(c.name) }
+            if(!c.on.nil?) { look(c.on) }
+            ((c.args ||| []) ++ (c.body ||| [])).each { a | look(a) }
+        }
+        path_of := { c |
+            if(c.kind == 'bare' && c.args.nil?) {
+                c.name
+            } else if(c.kind == 'dot' && c.args.nil?) {
+                before := path_of(c.on)
+                before.nil? ? Nil ! { before ++ '.' ++ c.name }
+            }
+        }
+        if(!start.nil?) {
+            look(start)
+            i := 0
+            while(i < found.size) {
+                block := functions.at(found.at(i))
+                if(!block.nil?) { look(block) }
+                i += 1
+            }
+        }
+        found
     }
 }

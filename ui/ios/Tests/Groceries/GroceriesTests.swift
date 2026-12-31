@@ -50,6 +50,7 @@ final class GroceriesTests: XCTestCase {
             }
 
             app.buttons["Add to list"].tap()
+            waitForSheet()
             XCTAssert(app.buttons[what].waitForExistence(timeout: 20))
         }
 
@@ -64,6 +65,7 @@ final class GroceriesTests: XCTestCase {
         shoot("3-refused")
         app.alerts.buttons["OK"].tap()
         app.buttons["Cancel"].tap()
+        waitForSheet()
 
         // The screen of one item, and back again in both ways
         app.buttons["Oat milk"].tap()
@@ -82,6 +84,12 @@ final class GroceriesTests: XCTestCase {
         XCTAssert(note.waitForNonExistence(timeout: 20))
         XCTAssert(app.buttons["Soap"].waitForExistence(timeout: 20))
         app.buttons["Soap"].swipeLeft()
+
+        // On a slow Mac, the first swipe can be lost while the screen before it still moves away
+        if !app.buttons["Remove"].waitForExistence(timeout: 5) {
+            app.buttons["Soap"].swipeLeft()
+        }
+
         app.buttons["Remove"].tap()
         XCTAssert(app.staticTexts["1 of 3"].waitForExistence(timeout: 20))
         app.switches["Hide what I have"].switches.firstMatch.tap()

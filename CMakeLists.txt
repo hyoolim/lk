@@ -152,7 +152,7 @@ foreach(test_file ${MADI_TESTS})
     )
 
     # So that one that never ends fails. The slowest take over a minute with the asan preset, and longer next to others
-    set_tests_properties(lang/${test_name} PROPERTIES TIMEOUT 300)
+    set_tests_properties(lang/${test_name} PROPERTIES TIMEOUT 600)
 
     # Usually only what runs more than once becomes compact steps, see src/exec.h. Here everything does, while the debug
     # preset tests going from one to the other

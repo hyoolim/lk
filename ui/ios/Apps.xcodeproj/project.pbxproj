@@ -14,7 +14,7 @@
 			containerPortal = AA0000000000000000000003;
 			proxyType = 1;
 			remoteGlobalIDString = AA0000000000000000000004;
-			remoteInfo = Groceries;
+			remoteInfo = Meals;
 		};
 		AA0000000000000000000001 /* host.c */ = {
 			isa = PBXFileReference;
@@ -36,25 +36,25 @@
 			path = Info.plist;
 			sourceTree = "<group>";
 		};
-		AA0000000000000000000008 /* groceries.madi */ = {
+		AA0000000000000000000008 /* meals.madi */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = text;
-			name = groceries.madi;
-			path = ../groceries.madi;
+			name = meals.madi;
+			path = ../meals.madi;
 			sourceTree = SOURCE_ROOT;
 		};
-		AA0000000000000000000009 /* Groceries.app */ = {
+		AA0000000000000000000009 /* Meals.app */ = {
 			isa = PBXFileReference;
 			explicitFileType = wrapper.application;
 			includeInIndex = 0;
-			path = Groceries.app;
+			path = Meals.app;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		AA000000000000000000000A /* GroceriesTests.xctest */ = {
+		AA000000000000000000000A /* MealsTests.xctest */ = {
 			isa = PBXFileReference;
 			explicitFileType = wrapper.cfbundle;
 			includeInIndex = 0;
-			path = GroceriesTests.xctest;
+			path = MealsTests.xctest;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 		AA000000000000000000000B /* exceptions */ = {
@@ -70,23 +70,16 @@
 			path = App;
 			sourceTree = "<group>";
 		};
-		AA000000000000000000000D /* Groceries tests */ = {
+		AA000000000000000000000D /* Tests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			name = "Groceries tests";
-			path = Tests/Groceries;
-			sourceTree = "<group>";
-		};
-		AA0000000000000000000022 /* shared tests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			name = "Shared tests";
-			path = Tests/Shared;
+			name = "Tests";
+			path = Tests;
 			sourceTree = "<group>";
 		};
 		AA000000000000000000000E /* src */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				AA000000000000000000000B,
-				AB000000000000000000000B,
 			);
 			name = src;
 			path = ../../src;
@@ -97,8 +90,6 @@
 			children = (
 				AA0000000000000000000009,
 				AA000000000000000000000A,
-				AB0000000000000000000009,
-				AB000000000000000000000A,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -107,14 +98,11 @@
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000008,
-				AB0000000000000000000008,
 				AA0000000000000000000001,
 				AA0000000000000000000006,
 				AA0000000000000000000007,
 				AA000000000000000000000C,
 				AA000000000000000000000D,
-				AB000000000000000000000D,
-				AA0000000000000000000022,
 				AA000000000000000000000E,
 				AA000000000000000000000F,
 			);
@@ -176,7 +164,7 @@
 			outputPaths = (
 			);
 			shellPath = /bin/sh;
-			shellScript = "set -e\nroot=\"$SRCROOT/../..\"\nto=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/madi\"\nmkdir -p \"$to\"\n# cpio does not write through a link, such as /tmp\nto=$(cd \"$to\" && pwd -P)\ncd \"$root\"\nfind stdlib playground ui -name '*.madi' | cpio -pdmu --quiet \"$to\"\n";
+			shellScript = "set -e\nroot=\"$SRCROOT/../..\"\nto=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/madi\"\nmkdir -p \"$to\"\n# cpio does not write through a link, such as /tmp\nto=$(cd \"$to\" && pwd -P)\ncd \"$root\"\nfind stdlib playground ui -name '*.madi' -o -name '*.sites' | cpio -pdmu --quiet \"$to\"\n";
 			buildActionMask = 2147483647;
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -203,8 +191,8 @@
 				AA000000000000000000000C,
 				AA000000000000000000000E,
 			);
-			name = Groceries;
-			productName = Groceries;
+			name = Meals;
+			productName = Meals;
 			productReference = AA0000000000000000000009;
 			productType = "com.apple.product-type.application";
 		};
@@ -221,244 +209,11 @@
 			);
 			fileSystemSynchronizedGroups = (
 				AA000000000000000000000D,
-				AA0000000000000000000022,
 			);
-			name = GroceriesTests;
-			productName = GroceriesTests;
+			name = MealsTests;
+			productName = MealsTests;
 			productReference = AA000000000000000000000A;
 			productType = "com.apple.product-type.bundle.ui-testing";
-		};
-		AB0000000000000000000002 /* host.c in Sources */ = {
-			isa = PBXBuildFile;
-			fileRef = AA0000000000000000000001;
-		};
-		AB0000000000000000000004 /* app */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = AB0000000000000000000017;
-			buildPhases = (
-				AB0000000000000000000021,
-				AB0000000000000000000011,
-				AB0000000000000000000012,
-				AB0000000000000000000013,
-				AB0000000000000000000015,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				AA000000000000000000000C,
-				AA000000000000000000000E,
-			);
-			name = Habits;
-			productName = Habits;
-			productReference = AB0000000000000000000009;
-			productType = "com.apple.product-type.application";
-		};
-		AB0000000000000000000005 /* proxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = AA0000000000000000000003;
-			proxyType = 1;
-			remoteGlobalIDString = AB0000000000000000000004;
-			remoteInfo = Habits;
-		};
-		AB0000000000000000000008 /* habits.madi */ = {
-			isa = PBXFileReference;
-			lastKnownFileType = text;
-			name = habits.madi;
-			path = ../habits.madi;
-			sourceTree = SOURCE_ROOT;
-		};
-		AB0000000000000000000009 /* Habits.app */ = {
-			isa = PBXFileReference;
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			path = Habits.app;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		AB000000000000000000000A /* HabitsTests.xctest */ = {
-			isa = PBXFileReference;
-			explicitFileType = wrapper.cfbundle;
-			includeInIndex = 0;
-			path = HabitsTests.xctest;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		AB000000000000000000000B /* exceptions */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				ext/web.c,
-				main.c,
-			);
-			target = AB0000000000000000000004;
-		};
-		AB000000000000000000000D /* Habits tests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			name = "Habits tests";
-			path = Tests/Habits;
-			sourceTree = "<group>";
-		};
-		AB0000000000000000000011 /* app sources */ = {
-			isa = PBXSourcesBuildPhase;
-			files = (
-				AB0000000000000000000002,
-			);
-			buildActionMask = 2147483647;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		AB0000000000000000000012 /* app frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			files = (
-			);
-			buildActionMask = 2147483647;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		AB0000000000000000000013 /* app resources */ = {
-			isa = PBXResourcesBuildPhase;
-			files = (
-			);
-			buildActionMask = 2147483647;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		AB0000000000000000000014 /* test sources */ = {
-			isa = PBXSourcesBuildPhase;
-			files = (
-			);
-			buildActionMask = 2147483647;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		AB0000000000000000000015 /* copy */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			files = (
-			);
-			name = "Copy Madi files";
-			inputPaths = (
-			);
-			outputPaths = (
-			);
-			shellPath = /bin/sh;
-			shellScript = "set -e\nroot=\"$SRCROOT/../..\"\nto=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/madi\"\nmkdir -p \"$to\"\n# cpio does not write through a link, such as /tmp\nto=$(cd \"$to\" && pwd -P)\ncd \"$root\"\nfind stdlib playground ui -name '*.madi' | cpio -pdmu --quiet \"$to\"\n";
-			buildActionMask = 2147483647;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		AB0000000000000000000016 /* dependency */ = {
-			isa = PBXTargetDependency;
-			target = AB0000000000000000000004;
-			targetProxy = AB0000000000000000000005;
-		};
-		AB0000000000000000000017 /* app configs */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				AB000000000000000000001D,
-				AB000000000000000000001E,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		AB0000000000000000000018 /* test configs */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				AB000000000000000000001F,
-				AB0000000000000000000020,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		AB0000000000000000000019 /* tests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = AB0000000000000000000018;
-			buildPhases = (
-				AB0000000000000000000014,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				AB0000000000000000000016,
-			);
-			fileSystemSynchronizedGroups = (
-				AB000000000000000000000D,
-				AA0000000000000000000022,
-			);
-			name = HabitsTests;
-			productName = HabitsTests;
-			productReference = AB000000000000000000000A;
-			productType = "com.apple.product-type.bundle.ui-testing";
-		};
-		AB000000000000000000001D /* app debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CURRENT_PROJECT_VERSION = 1;
-				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/../../include",
-					"$(SRCROOT)/../../src",
-					"$(SRCROOT)/../../src/rt",
-					"$(DERIVED_FILE_DIR)/version",
-				);
-				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				MADI_APP = habits.madi;
-				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.habits;
-				SWIFT_OBJC_BRIDGING_HEADER = App/bridge.h;
-				USE_HEADERMAP = NO;
-			};
-			name = Debug;
-		};
-		AB000000000000000000001E /* app release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CURRENT_PROJECT_VERSION = 1;
-				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/../../include",
-					"$(SRCROOT)/../../src",
-					"$(SRCROOT)/../../src/rt",
-					"$(DERIVED_FILE_DIR)/version",
-				);
-				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				MADI_APP = habits.madi;
-				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.habits;
-				SWIFT_OBJC_BRIDGING_HEADER = App/bridge.h;
-				USE_HEADERMAP = NO;
-			};
-			name = Release;
-		};
-		AB000000000000000000001F /* test debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.habits.tests;
-				TEST_TARGET_NAME = Habits;
-			};
-			name = Debug;
-		};
-		AB0000000000000000000020 /* test release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.habits.tests;
-				TEST_TARGET_NAME = Habits;
-			};
-			name = Release;
-		};
-		AB0000000000000000000021 /* version */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			files = (
-			);
-			name = "Look up the version of Madi";
-			inputPaths = (
-			);
-			outputPaths = (
-				"$(DERIVED_FILE_DIR)/version/madi_version.h",
-			);
-			shellPath = /bin/sh;
-			shellScript = "mkdir -p \"$DERIVED_FILE_DIR/version\"\n\"$SRCROOT/../../version.sh\" \"$DERIVED_FILE_DIR/version/madi_version.h\"\n";
-			buildActionMask = 2147483647;
-			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AA0000000000000000000003 /* project */ = {
 			isa = PBXProject;
@@ -468,9 +223,6 @@
 				TargetAttributes = {
 					AA0000000000000000000019 = {
 						TestTargetID = AA0000000000000000000004;
-					};
-					AB0000000000000000000019 = {
-						TestTargetID = AB0000000000000000000004;
 					};
 				};
 			};
@@ -489,8 +241,6 @@
 			targets = (
 				AA0000000000000000000004,
 				AA0000000000000000000019,
-				AB0000000000000000000004,
-				AB0000000000000000000019,
 			);
 		};
 		AA000000000000000000001B /* project debug */ = {
@@ -555,9 +305,9 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				MADI_APP = groceries.madi;
+				MADI_APP = meals.madi;
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.groceries;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.meals;
 				SWIFT_OBJC_BRIDGING_HEADER = App/bridge.h;
 				USE_HEADERMAP = NO;
 			};
@@ -577,9 +327,9 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				MADI_APP = groceries.madi;
+				MADI_APP = meals.madi;
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.groceries;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.meals;
 				SWIFT_OBJC_BRIDGING_HEADER = App/bridge.h;
 				USE_HEADERMAP = NO;
 			};
@@ -597,16 +347,16 @@
 		AA000000000000000000001F /* test debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.groceries.tests;
-				TEST_TARGET_NAME = Groceries;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.meals.tests;
+				TEST_TARGET_NAME = Meals;
 			};
 			name = Debug;
 		};
 		AA0000000000000000000020 /* test release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.groceries.tests;
-				TEST_TARGET_NAME = Groceries;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.hyoolim.madi.meals.tests;
+				TEST_TARGET_NAME = Meals;
 			};
 			name = Release;
 		};

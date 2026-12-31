@@ -3,17 +3,24 @@ import SwiftUI
 // One word of ui/languages/app.madi, with its settings and what's in it
 struct Part: Decodable {
     let word: String
-    var id, title, label, note, words, kind, box, does, press, open, remove, close, icon, confirm, day: String?
+    var id, title, label, note, words, kind, box, does, press, open, remove, close, icon, confirm, day, address, image, more: String?
     var done, selected: Bool?
     var max: Double?
     var min, zone: Int?
     var options, marked: [String]?
     var parts: [Part]?
     var entry: Entry?
+    var toast: Toast?
 
     // What's in a box is text, and what a chart shows is a number
     var value: String? { entry?.text }
     var amount: Double? { entry.flatMap { Double($0.text) } }
+
+    // A short message about what was just done, which can have a button
+    struct Toast: Decodable {
+        let words: String
+        var label, does: String?
+    }
 
     struct Entry: Decodable {
         let text: String
@@ -27,8 +34,8 @@ struct Part: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case word = "is", entry = "value"
-        case id, title, label, note, words, kind, box, does, press, open, remove, close, icon, confirm, day, done, selected,
-             max, min, zone, options, marked, parts
+        case id, title, label, note, words, kind, box, does, press, open, remove, close, icon, confirm, day, address, image, more, toast,
+             done, selected, max, min, zone, options, marked, parts
     }
 
     // The same part in the next screen, so that iOS moves things instead of making them again
@@ -84,9 +91,15 @@ final class Madi {
     private(set) var latest: [Part] = []
     private(set) var latestSheet: Part?
     var problem: String?
+    private(set) var toast: Part.Toast?
 
+    let web: Web
     let recording: URL
     private let runner: Runner, name: String, code: String
+
+    // Counts the recordings that were opened. A reply is only for the one that asked
+    private var opened = 0
+    private var toastEnds: Task<Void, Never>?
 
     init() {
         let root = Bundle.main.resourceURL!.appending(path: "madi")
@@ -95,14 +108,18 @@ final class Madi {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         name = Bundle.main.object(forInfoDictionaryKey: "MadiApp") as! String
         code = (try? String(contentsOf: root.appending(path: "ui/\(name)"), encoding: .utf8)) ?? ""
+        // The sites that the app may use are in a file next to it, if there are any
+        let sites = try? String(contentsOf: root.appending(path: "ui/\((name as NSString).deletingPathExtension).sites"), encoding: .utf8)
+
+        web = Web(sites: (sites ?? "").split(whereSeparator: \.isWhitespace).map(String.init))
         recording = folder.appending(path: "saved.gibo")
         runner = Runner(root: root.path(percentEncoded: false), folder: folder.path(percentEncoded: false))
 
-        let opened = openSaved() || open(recording)
+        let isThere = openSaved() || open(recording)
 
         problem = nil
 
-        if !opened {
+        if !isThere {
             startOver()
         }
     }
@@ -181,8 +198,9 @@ final class Madi {
     // The part of a recording that comes before what was done
     private var beginning: String {
         let lines = code.split(separator: "\n", omittingEmptySubsequences: false).map { "    \($0)\n" }.joined()
+        let sites = web.sites.map { "web \($0)\n" }.joined()
 
-        return "gibo 11\nprogram \(name)\nseed 1\ncode\n\(lines)"
+        return "gibo 11\nprogram \(name)\nseed 1\n\(sites)code\n\(lines)"
     }
 
     private func send(_ command: String) -> Bool {
@@ -196,6 +214,8 @@ final class Madi {
                 screens = Array(sequence(first: first) { $0.all("screen").first })
                 latest = screens + latest.dropFirst(screens.count)
                 latestSheet = sheet ?? latestSheet
+
+                if let toast = first.toast, stopped == nil, command.hasPrefix("do") { show(toast) }
             } catch {
                 problem = "\(error)"
             }
@@ -207,11 +227,53 @@ final class Madi {
             problem = text.prefix(1).uppercased() + text.dropFirst()
         }
 
-        if command.hasPrefix("open") { told = "" }
+        if command.hasPrefix("open") {
+            told = ""
+
+            if stopped == nil {
+                opened += 1
+                toast = nil
+            }
+        }
+
+        // Only now is a request in the recording
+        if stopped == nil {
+            for line in lines where line.hasPrefix("fetch\t") { carry(String(line)) }
+        }
 
         tellDay()
 
         return stopped == nil
+    }
+
+    private func carry(_ line: String) {
+        let asked = opened
+
+        Task {
+            let reply = await web.answer(line)
+
+            if asked == opened { _ = send("do \nreply \(now) \(reply)") }
+        }
+    }
+
+    // It goes away by itself. Listening to it takes longer than reading it
+    private func show(_ next: Part.Toast) {
+        withAnimation { toast = next }
+        AccessibilityNotification.Announcement(next.words).post()
+        toastEnds?.cancel()
+        toastEnds = Task {
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 15 : 5))
+
+            if !Task.isCancelled { withAnimation { toast = nil } }
+        }
+    }
+
+    func pressToast() {
+        let does = toast?.does
+
+        toastEnds?.cancel()
+        withAnimation { toast = nil }
+        press(does)
     }
 }
 
@@ -237,5 +299,18 @@ enum Day {
 
     static func date(of text: String) -> Date {
         calendar.date(from: parts(of: text)) ?? .now
+    }
+
+    // Times are text like 18:30, and only the clock of the date matters
+    static func time(of text: String) -> Date {
+        let numbers = text.split(separator: ":").compactMap { Int($0) }
+
+        return calendar.date(bySettingHour: numbers.first ?? 12, minute: numbers.last ?? 0, second: 0, of: .now) ?? .now
+    }
+
+    static func clock(of date: Date) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 }

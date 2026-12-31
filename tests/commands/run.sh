@@ -174,6 +174,58 @@ has 'tea 3 3 9' live
 check 'replay waiting' 0 replay kettle.gibo
 cmp -s live out || fail 'replay waiting: printed something else'
 
+# Only the last part of a long session. With refused clicks, timers, other code and clicks that wait
+cat >long.madi <<'EOF'
+stock := 3
+ticks := 0
+sizes := Map.new
+every(0.05) { ticks += 1 }
+on('buy') { stock -= 1; writeLine('stock ', stock, ' ', ticks, ' ', random(1000)) }
+on('fill') { stock += 2; sizes.set!(stock, now); writeLine('filled ', sizes) }
+on('slow') { sleep(0.1); writeLine('slow ', stock) }
+on('back') { past }
+always('some left') { stock >= 0 }
+EOF
+cp long.madi first.madi
+rm -f live
+{
+    # A slow start would put the clicks closer together
+    echo buy
+    tries=0
+    until grep -q stock live 2>/dev/null || [ $tries = 100 ]; do tries=$((tries + 1)); sleep 0.1; done
+    for click in buy buy buy fill slow buy; do echo $click; sleep 0.06; done
+    sleep 0.1
+    sed 's/filled/more/' first.madi >long.madi
+    for click in fill buy buy buy buy fill buy; do echo $click; sleep 0.06; done
+} | "$madi" -l "$lib" record --last 0.002 long.madi >live 2>err || fail 'record the last part'
+name='record the last part'
+has 'Refused buy: some left' err
+has 'Keeping more than the last minutes for now. Cannot save while something waits' err
+has 'gibo 12' long.gibo
+has 'last 0.002' long.gibo
+[ -f long.gibo.new ] && fail "$name: left a file"
+steps=$(grep -c '^click' long.gibo)
+[ "$steps" -ge 2 ] && [ "$steps" -le 8 ] || fail "$name: has $steps steps"
+check 'replay the last part' 0 replay long.gibo
+has 'the same as recorded' err
+lines=$(wc -l <out)
+[ "$lines" -ge 2 ] || fail "$name: printed too little"
+tail -n "$lines" live | cmp -s - out || fail "$name: printed something else"
+sed 's/more/much more/' long.madi >longer.madi
+check 'replay the last part with other code' 0 replay long.gibo longer.madi
+tail -n "$lines" live | sed 's/more/much more/' | cmp -s - out || fail "$name: printed something else"
+check 'show the last part' 0 show long.gibo 1
+has 'stock = ' out
+check 'try on the last part' 1 try long.gibo
+has 'This recording only has the last minutes' err
+printf 'buy\nback\n' | "$madi" -l "$lib" record --last 5 long.madi >live 2>err
+name='past in the last part'
+has 'past needs everything since the start' err
+check 'replay past in the last part' 0 replay long-2.gibo
+cmp -s live out || fail "$name: printed something else"
+check 'last without a length' 1 record --last 0 long.madi
+has "'0' is not a Number with more than 0" err
+
 # Actions are typed as their name and JSON
 cat >notes.madi <<'EOF'
 Note := action { text : String, size : Integer = 1 }

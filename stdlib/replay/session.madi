@@ -2,13 +2,16 @@
 # recording and replaying do.
 needs(CodeChange, Madi, Mirror, RandomNumberGenerator, Scope, VirtualMachine, Web)
 Replay.extend {
+    # For a program that only gets the usual words
+    .no_language := { host | host.none }
+
     # Starts the program and returns a scope with what's needed to
     # click. The program can only use Core and the words here.
     #
     # Time stands still during a click, and each click has its own
     # random numbers. So a program that asks for more of either than it
     # did before doesn't change what later clicks get.
-    .start := { seed, time, code, out | .start(seed, time, code, out, { host | host.none }) }
+    .start := { seed, time, code, out | .start(seed, time, code, out, Replay@no_language) }
 
     # A language adds words. It gets a scope with on, every, forget,
     # stop, after and print, and returns a scope with the words to add.
@@ -109,6 +112,9 @@ Replay.extend {
 
         # How many there were before a saved state that this goes on from
         saved_steps := 0
+
+        # Whether a recording of this only keeps the last minutes, see begin
+        only_last? := False
         doing := Replay.step('start', '', time)
         ticking? := False
         origin := []
@@ -465,7 +471,7 @@ Replay.extend {
     # They're from a program with nothing in it
     .words := { |
         no_web := { | SCOPE }
-        session := .start(0, 0, '', { text | Nil }, { host | host.none }, no_web())
+        session := .start(0, 0, '', { text | Nil }, Replay@no_language, no_web())
         all := words_for(session)
         all.import(web_words_for(session))
         all

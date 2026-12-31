@@ -339,7 +339,7 @@ make_kept := { languages |
     }
     parse := { text |
         held? := held.nil? ? False ! { held.at(0) == text }
-        held? ? { held.at(1) } ! { Replay.parse(text) }
+        held? ? { held.at(1) } ! { Replay.parse_whole(text) }
     }
     last := Nil
     remember := { was, now, made | last_runs = [was, now]; last = [made, was.count_known()]; Nil }

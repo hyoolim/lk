@@ -134,6 +134,16 @@ sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('luck') .*#on('luck') { fet
 replay 'later' 0 rates.gibo late.madi
 has 'late 404' out
 
+# Only the last steps, where the numbers of the requests go on
+record 'the last steps' 'count\ncount\nmissing\nodd\ncount\ncount\nluck\n' --web "$site" --last 0.00001
+[ $got = 0 ] || fail 'stopped'
+[ "$(grep -c '^ask' rates.gibo)" -lt 4 ] || fail 'has everything'
+cp out live
+before=$(requests)
+replay 'the last steps' 0 rates.gibo
+tail -n "$(wc -l <out)" live | cmp -s - out || fail 'printed something else'
+[ "$(requests)" = "$before" ] || fail 'it contacted the server'
+
 # What a program can't do
 export SHOP_KEY='s3cr/t"k+&ey'
 before=$(requests)

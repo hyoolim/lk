@@ -34,6 +34,12 @@ Replay.extend {
         sites := []
         secrets := []
 
+        # What it was like at the start, if that isn't the one of the program,
+        # and how many minutes it keeps
+        state_lines := []
+        in_state := False
+        last := Nil
+
         # The lines below a request or reply
         block := Nil
         number := 0
@@ -64,7 +70,9 @@ Replay.extend {
                 block = steps.at(-1).lines
             }
         }
-        read += { kind : 'start', rest | in_code = False; add(kind, rest) }
+        read += { kind : 'last', rest | last = rest.toNumber; if(last.nil?) { damaged() } }
+        read += { kind : 'state', rest | in_state = True }
+        read += { kind : 'start', rest | in_code = False; in_state = False; add(kind, rest) }
         read += { kind : 'click', rest | last_step(); add(kind, rest) }
         read += { kind : 'do', rest | last_step(); add(kind, rest) }
         read += { kind : 'enter', rest | last_step(); add(kind, rest) }
@@ -95,12 +103,14 @@ Replay.extend {
         lines := text % Newline
         lines.pop!
         if(lines.size > 0 && lines.at(0).startsWith('gibo module')) { raise('This is a recording of a module. Use madi compare') }
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Madi can read')
         }
         lines.each { line |
             number += 1
-            if(in_code && (line.startsWith('    '))) {
+            if(in_state && (line.startsWith('    '))) {
+                state_lines.push!(line.offset(4))
+            } else if(in_code && (line.startsWith('    '))) {
                 code.push!(line.offset(4))
             } else if(!block.nil? && (line.startsWith('    '))) {
                 block.push!(line.offset(4))
@@ -111,6 +121,8 @@ Replay.extend {
             }
         }
         if(program.nil? || seed.nil? || (steps.size == 0)) { raise('The recording is not complete') }
+        state := state_lines.size == 0 ? Nil ! { state_lines.join(Newline) }
+        code = state.nil? ? code ! { .code_lines(SessionState.parse(state).code) }
         code = .renew_code(code.map { l | l ++ Newline } .join, text)
         if(.version(text) < 10) {
             steps.each { s |
@@ -129,6 +141,13 @@ Replay.extend {
         # Whether every character has only one byte
         plain? := ((0c\t - 9).toString ++ '-' ++ (0c~ + 1).toString).toCharacterSet.has?(text)
         SCOPE
+    }
+
+    # For what has to begin where the program does
+    .parse_whole := { text |
+        recording := .parse(text)
+        if(!recording.state.nil?) { raise('This recording only has the last minutes, and this needs one from the start. madi replay can run it') }
+        recording
     }
 
     # The code of older recordings is written so that it still does the same.
@@ -206,6 +225,6 @@ Replay.extend {
         file.close!
         .past(text)
     }
-    .past := { text : String | .past(text, { host | host.none }) }
+    .past := { text : String | .past(text, Replay@no_language) }
     .past += { text : String, language : Function | Past.of(.parse(text), language) }
 }

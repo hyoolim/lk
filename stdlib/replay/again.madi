@@ -39,7 +39,7 @@ Replay.extend {
     # got to the end. Calls the block before every step. Without other
     # code it also checks that everything is the same as before.
     .again := { recording, program, code, out, before |
-        .again(recording, program, code, out, before, { host | host.none })
+        .again(recording, program, code, out, before, Replay@no_language)
     }
 
     .again += {
@@ -121,7 +121,7 @@ Replay.extend {
             refused? := False
             error := Replay.attempt { |
                 if(step.kind == 'start') {
-                    session = Replay.start(recording.seed, step.time, code, @print, @language, web, Nil, recording.loose)
+                    session = Replay.begin(recording, step.time, code, @print, @language, web, Nil)
                 } else {
                     session.wait(step.time)
                 }

@@ -42,6 +42,24 @@ What the program prints goes to the standard output. Everything else, such as `[
 
 The files are named after gibo, the record of a game of baduk.
 
+### Only the last minutes
+
+A program that runs for days makes a long recording. With `--last`, only the end of it is kept, so you can always record and look at what just happened:
+
+```sh
+madi record --last 5 shop.madi   # the last 5 minutes, and up to 10
+```
+
+The recording then starts with [what the program was like](#going-on-from-a-saved-state) at some moment, instead of its start. Every 5 minutes Madi saves that again with the next step, and leaves out what's more than one part back. `madi replay` and `madi show` work as usual, and `Replay.open` too.
+
+What's different:
+
+- With other code, `madi replay shop.gibo shop.madi` goes on from the same moment, as if you had [changed the code while it ran](#changing-the-code-while-it-runs). A mistake that happened before that moment stays in the variables.
+- Only the version of Madi that made it can replay it.
+- The program can't use `past`, and `madi try` doesn't take the recording, since both need the start.
+- It doesn't work with `--secret`.
+- While something waits, such as `sleep`, the moment can't be saved. Then Madi says so, and keeps more until it can.
+
 ## What each variable was
 
 `madi show` runs a program and prints the part of it that ran, with the values behind each line. It works for any program, not only for recorded ones:
@@ -404,10 +422,12 @@ end 1798505322.508681
 | `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3`. It also means `loose types` and `loose logic` |
 | `loose types` | Lists and maps take anything after they were put somewhere, and types from two calls are never equal, like in a `gibo 5`. It also means `loose logic` |
 | `loose logic` | `&&` and `\|\|` take any value, and `0`, `Nil` and what's empty count as false, like in a `gibo 7` |
+| `last minutes` | It was made with [`--last`](#only-the-last-minutes). These start with `gibo 12`, and others still with `gibo 11` |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
 | `code` | The program follows, indented by four spaces |
-| `start time` | The start of the program |
+| `state` | In place of `code`, if the start is gone: what the program was like when the recording starts, with its code, indented by four spaces |
+| `start time` | The start of the program, or of what's left |
 | `click time name` | A click |
 | `do time Type {...}` | An [action](#actions), with its fields in JSON |
 | `enter time name=value` | Something typed or picked. Used by apps |

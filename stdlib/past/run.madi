@@ -166,7 +166,7 @@ Past.extend {
         }
         begin := { |
             do_part(0, 'step') { |
-                session = Replay.start(source.seed, start.time, plan.code, @print, source._retrieve('language'), web, changes, source.loose)
+                session = Replay.begin(source, start.time, plan.code, @print, source._retrieve('language'), web, changes)
             }
         }
         do_step := { i |
@@ -256,6 +256,7 @@ Past.extend {
     # What Replay.start needs to know about them
     .changes := { source, plan, now |
         actions := Map.new
+        any? := now.values.size + now.actions.size > 0
         given := now.values.map { v | v }
         now.actions.each { a | actions.set!(a.at(0), a.at(1)) }
 

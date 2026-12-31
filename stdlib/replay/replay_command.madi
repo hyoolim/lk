@@ -40,7 +40,7 @@ Replay.extend {
                 terminal.say('Broken rule: ' ++ b.rule)
             }
         }
-        error = .again(recording, program, code, { text | terminal.write(text) }, @before, { host | host.none }, @after)
+        error = .again(recording, program, code, { text | terminal.write(text) }, @before, Replay@no_language, @after)
         if(!error.nil?) { terminal.stop(error) }
         has_end? := recording.steps.last.kind == 'end'
         if(broken.size != 0) {

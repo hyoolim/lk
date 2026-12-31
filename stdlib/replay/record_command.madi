@@ -7,6 +7,7 @@ Replay.extend {
         secret : list_of(String) = []
         secrets : list_of(String) = []
         rules : one_of('refuse', 'mark', 'stop') = 'refuse'
+        last : Number.where('more than 0') { n | n > 0 }?
     }
     .record_command := { args |
         options := Arguments.read(args, RecordOptions, 'Runs a program with on, and saves what happens. See also madi record --module shop program.madi') {
@@ -15,6 +16,7 @@ Replay.extend {
             secret = 'The name of a secret, as in KEY or KEY@example.com'
             secrets = 'A file with the values of secrets'
             rules = 'What to do about a click that breaks a rule'
+            last = 'Keep only so many minutes, and up to twice that'
         }
         path := options.program
         access := .read_access(options.web, options.secret, options.secrets)
@@ -29,8 +31,18 @@ Replay.extend {
         seed := RandomNumberGenerator.new.nextInteger.abs
         file := .new_file(path)
         file.open('w')
-        save := { text | file.write(text); file.flush! }
-        save(.header(program, code, seed, access, Nil, .here))
+
+        # With --last, what's in the file is in parts that are that long. Each
+        # has the state at its start, the line with the time of that, and
+        # what came after it
+        last := options.last
+        if(!last.nil? && options.secret.size > 0) { .stop('--last cannot save the state of a program with secrets. Record without one of them') }
+        header := { state | last.nil? ? { .header(program, code, seed, access, Nil, .here) } ! { .last_header(program, code, seed, access, last, state, .here) } }
+        part := { state, first | lines := []; SCOPE }
+        parts := [part(Nil, '')]
+        write := { text | file.write(text); file.flush! }
+        save := { text | if(!last.nil?) { parts.last.lines.push!(text) }; write(text) }
+        write(header(Nil))
 
         terminal := .terminal
         session := Nil
@@ -95,12 +107,15 @@ Replay.extend {
         new_moment := VirtualMachine._retrieve('new moment')
         last_moment := 0
         steps_of := { steps, access | SCOPE }
+        start_session := { time | Replay.start(seed, time, code, @out, Replay@no_language, web, Nil, Nil, !last.nil?) }
+        base := Nil
         do_again := { steps |
             saved_web = access.nil? ? Nil ! { Replay.saved_web(steps_of(steps, access)) { request | 0 } }
             number_from(first_number)
             last_moment = new_moment()
-            again := Replay.start(seed, session.start_time, code, @out, { host | host.none }, web)
-            steps.rest.each { s | s.skipped? ? { again.skip(s) } ! { again.step(s) } }
+            again := base.nil? ? { start_session(session.start_time) } ! { Replay.resume(base, @out, Replay@no_language, web) }
+            again.only_last? = !last.nil?
+            (base.nil? ? { steps.rest } ! steps).each { s | s.skipped? ? { again.skip(s) } ! { again.step(s) } }
             again
         }
 
@@ -125,6 +140,48 @@ Replay.extend {
                 terminal.say(text)
             }
             told = session.broken.size
+        }
+
+        # Starts a new part once the last one is long enough, and leaves out
+        # everything before the one in front of it. The session doesn't need
+        # those steps anymore
+        told_why? := False
+        next_part := { |
+            if(last.nil?) { return(Nil) }
+            if(session.time - part_time < last * 60) { return(Nil) }
+            state := Nil
+            problem := Replay.attempt { state = session.save_state }
+            if(!problem.nil?) {
+                if(!told_why?) { terminal.say('Keeping more than the last minutes for now. ' ++ problem) }
+                told_why? = True
+                return(Nil)
+            }
+            told_why? = False
+            part_time = session.time
+            base = state
+            parts.push!(part(state, Replay.title('start', '', part_time)))
+            session.saved_steps += session.history.size
+            session.history.clear!
+            undoer = Nil
+            if(parts.size > 2) {
+                parts.shift!
+                first := parts.at(0)
+                write_again(header(first.state) ++ first.first ++ (parts.map { p | p.lines.join } .join))
+            }
+            Nil
+        }
+
+        # The old one stays until the new one is there
+        write_again := { text |
+            path := file.path
+            file.close!
+            new := File.new(path ++ '.new')
+            new.open('w')
+            new.write(text)
+            new.close!
+            new.move!(path)
+            file = File.new(path)
+            file.open('a')
         }
 
         # Each step is saved before it runs, since it may crash Madi. One
@@ -162,14 +219,16 @@ Replay.extend {
             }
             if(rules.size > 0) { terminal.say('Refused ' ++ step.name ++ ': ' ++ step.refused) }
             tell_rules()
+            next_part()
         }
-
         time := .time
+        part_time := time
         terminal.say('Recording to ' ++ file.name ++ '. Type a click and press Enter, or Ctrl-D to stop.')
         run(.title('start', '', time)) {
             first_number = number_from(0)
             moment = new_moment()
-            session = Replay.start(seed, time, code, @out, { host | host.none }, web)
+            session = start_session(time)
+            session.only_last? = !last.nil?
         }
 
         # Not an error of the program, since a replay goes on after it
@@ -259,6 +318,9 @@ Replay.extend {
             while(carrier.count > 0) { take(3600, False) }
         }
         time = Replay.time
+
+        # Nothing comes after it that a new part could have
+        last = Nil
         run(.title('end', '', time)) { session.end(time) }
         file.close!
         session.pending.each { name | terminal.say('Did not happen: ' ++ name) }

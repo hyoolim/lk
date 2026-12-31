@@ -35,6 +35,22 @@ Replay.extend {
             }) ++ 'code' ++ Newline ++ .prefix('    ', code)
     }
 
+    # The same for one that only keeps the last minutes. The state is Nil if it
+    # still has the start
+    .last_header := {
+        program
+        code
+        seed
+        access
+        last
+        state
+        made
+        ---
+        whole := .header(program, code, seed, access, Nil, made)
+        'gibo 12' ++ Newline ++ 'last ' ++ last.toString ++ Newline ++
+            (state.nil? ? { whole.offset(8) } ! { .header(program, '', seed, access, Nil, made).offset(8).replace('code' ++ Newline, '') ++ 'state' ++ Newline ++ .indent_lines(state) })
+    }
+
     # A request that the step above made, and a reply. The text below
     # them has the headers, an empty line and the body. All of its lines
     # are indented, so nothing in it can look like another step.

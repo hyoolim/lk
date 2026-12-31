@@ -23,6 +23,7 @@ struct madi_start {
     madi_obj_t **items;
     madi_view_t **views; // Which they had
     uint64_t *hashes;    // Of what was in them
+    uint64_t contents;   // The same for all of them, but without the way to what's in the library
     uint64_t shape;      // What kinds of things they are, which only depends on the code
     int length;
     uint64_t moment; // Everything newer was made after it
@@ -63,6 +64,7 @@ struct writer {
     struct path *path;
     int path_length, path_capacity;
     bool has_all_codes;
+    bool is_brief;   // Leaves out the way to something in the library, which depends on what else is loaded
     bool has_limits; // Something in there can only change what's new enough, so all of them say when they were made
     vec_t *text;
     const char *problem; // Why it can't be written, or NULL
@@ -212,8 +214,8 @@ static void add_path(struct writer *self, madi_obj_t *v, int from, int kind, mad
     self->path[self->path_length++] = (struct path){.obj = v, .from = from, .kind = kind, .name = name, .at = at};
 }
 
-static void follow_paths(struct writer *self) {
-    for (int i = 0; i < self->path_length; i++) {
+static void follow_paths(struct writer *self, int from) {
+    for (int i = from; i < self->path_length; i++) {
         madi_obj_t *v = self->path[i].obj;
 
         if (v->o.slots != NULL) {
@@ -251,9 +253,12 @@ static void follow_paths(struct writer *self) {
 static void find_library(struct writer *self, madi_list_t *libraries) {
     VEC_EACH_PTR(MADI_SEQ_DATA(libraries), i, pair, {
         vec_t *data = MADI_SEQ_DATA(pair);
+        int from = self->path_length;
+
+        // What's in the ones before it doesn't depend on whoever asks, unlike the last ones
         add_path(self, VEC_AT_PTR(data, 1), -1, PATH_NAME, VEC_AT_PTR(data, 0), 0);
+        follow_paths(self, from);
     });
-    follow_paths(self);
 }
 
 // Writing
@@ -330,6 +335,11 @@ static void write_path(struct writer *self, int i) {
         [PATH_ORIGIN] = "^base",
     };
     struct path *path = &self->path[i];
+
+    if (self->is_brief) {
+        write_cstr(self, "@");
+        return;
+    }
 
     if (path->from >= 0)
         write_path(self, path->from);
@@ -464,15 +474,22 @@ static void add_sources(struct writer *self, struct walk walk) {
     }
 }
 
-static void write_place(struct writer *self, struct code *place) {
+// The line tells if another version of the library has something else there
+static void write_place(struct writer *self, struct code *place, madi_instr_t *instr) {
     write_cstr(self, " code ");
 
-    if (place->owner != NULL)
-        write_ref(self, place->owner);
-    else
+    if (place->owner == NULL) {
         write_int(self, place->code);
+        write_number(self, place->at);
+        return;
+    }
 
-    write_number(self, place->at);
+    write_ref(self, place->owner);
+
+    if (!self->is_brief) {
+        write_number(self, place->at);
+        write_number(self, instr->line);
+    }
 }
 
 static void write_instr(struct writer *self, madi_instr_t *instr) {
@@ -485,7 +502,7 @@ static void write_instr(struct writer *self, madi_instr_t *instr) {
     ht_item_t *found = ht_get(&self->instrs, instr);
 
     if (found != NULL)
-        write_place(self, HT_ITEM_VALUE_PTR(found));
+        write_place(self, HT_ITEM_VALUE_PTR(found), instr);
     else
         refuse(self, "Cannot save an error from outside of the program", MADI_OBJ(instr));
 }
@@ -510,7 +527,7 @@ static void write_code(struct writer *self, madi_lfunc_t *func) {
         return;
     }
 
-    write_place(self, HT_ITEM_VALUE_PTR(found));
+    write_place(self, HT_ITEM_VALUE_PTR(found), key);
 }
 
 static void write_slots(struct writer *self, madi_obj_t *v) {
@@ -523,13 +540,14 @@ static void write_slots(struct writer *self, madi_obj_t *v) {
     if (slots->refc > 1) {
         ht_item_t *found = ht_get(&self->slots, slots);
 
-        if (found != NULL) {
+        if (found != NULL && HT_ITEM_VALUE(madi_obj_t *, found) != v) {
             write_cstr(self, " shares");
             write_next(self, HT_ITEM_VALUE(madi_obj_t *, found));
             return;
         }
 
-        *(madi_obj_t **)ht_set(&self->slots, slots) = v;
+        if (found == NULL)
+            *(madi_obj_t **)ht_set(&self->slots, slots) = v;
     }
 
     if (slots->is_frozen)
@@ -967,6 +985,12 @@ static void remember_start_vm(madi_obj_t *self, madi_scope_t *local) {
         result->views[i] = w.items[i]->o.view;
         result->hashes[i] = hash_text(w.text, 0, VEC_COUNT(w.text));
         result->shape = (result->shape ^ hash_text(w.text, 0, get_kind_length(w.text))) * 1099511628211u;
+
+        vec_clear(w.text);
+        w.is_brief = true;
+        write_item(&w, w.items[i], false);
+        w.is_brief = false;
+        result->contents = (result->contents ^ hash_text(w.text, 0, VEC_COUNT(w.text))) * 1099511628211u;
     }
 
     if (first > 0) {
@@ -977,6 +1001,7 @@ static void remember_start_vm(madi_obj_t *self, madi_scope_t *local) {
 
         // What's known about those is from when they were new
         result->shape ^= before->shape;
+        result->contents ^= before->contents;
         memcpy(result->hashes, before->hashes, sizeof(uint64_t) * (size_t)first);
         memcpy(result->views, before->views, sizeof(madi_view_t *) * (size_t)first);
     }
@@ -998,18 +1023,14 @@ static void remember_start_vm(madi_obj_t *self, madi_scope_t *local) {
 // what kinds of things there were
 static void check_start_vm(madi_obj_t *self, madi_scope_t *local) {
     struct madi_start *start = get_start(MADI_ARG(0));
-    uint64_t hash = 0;
     char cstr[64];
-
-    for (int i = 0; i < start->length; i++)
-        hash = (hash ^ start->hashes[i]) * 1099511628211u;
 
     snprintf(cstr, sizeof(cstr), "%d-%016llx", start->length, (unsigned long long)start->shape);
 
     madi_list_t *result = madi_list_new(MADI_VM);
 
     vec_ptr_push(MADI_SEQ_DATA(result), madi_str_new_from_cstr(MADI_VM, cstr));
-    snprintf(cstr, sizeof(cstr), "%016llx", (unsigned long long)hash);
+    snprintf(cstr, sizeof(cstr), "%016llx", (unsigned long long)start->contents);
     vec_ptr_push(MADI_SEQ_DATA(result), madi_str_new_from_cstr(MADI_VM, cstr));
     MADI_RETURN(result);
 }
@@ -1341,6 +1362,8 @@ static void find_instr(void *data, madi_instr_t *instr, int at) {
         find->found = instr;
 }
 
+static const char *OTHER_LIBRARY = "Cannot read the saved state, since the library of Madi is different here";
+
 // Where an error is from
 static madi_obj_t *read_instr(struct reader *self) {
     madi_obj_t *code = NULL;
@@ -1350,7 +1373,9 @@ static madi_obj_t *read_instr(struct reader *self) {
         return self->vm->t_nil;
     }
 
-    if (*self->at == '@') {
+    bool is_library = *self->at == '@';
+
+    if (is_library) {
         code = read_ref(self);
 
     } else {
@@ -1365,6 +1390,9 @@ static madi_obj_t *read_instr(struct reader *self) {
 
     if (code != NULL && MADI_OBJ_IS_LFUNC(code))
         walk_func(&walk, MADI_LFUNC(code));
+
+    if (is_library && (find.found == NULL || find.found->line != read_int(self)))
+        fail(self, OTHER_LIBRARY);
 
     if (find.found != NULL)
         return MADI_OBJ(find.found);
@@ -1383,8 +1411,9 @@ static madi_obj_t *read_code(struct reader *self) {
         fail(self, DAMAGED);
 
     vec_t *funcs = NULL;
+    bool is_library = *self->at == '@';
 
-    if (*self->at == '@') {
+    if (is_library) {
         madi_obj_t *owner = read_ref(self);
 
         if (owner != self->owner && MADI_OBJ_IS_LFUNC(owner)) {
@@ -1406,8 +1435,17 @@ static madi_obj_t *read_code(struct reader *self) {
 
     int64_t at = read_int(self);
 
-    if (funcs != NULL && at >= 0 && at < VEC_COUNT(funcs))
-        return madi_obj_clone(VEC_AT_PTR(funcs, at));
+    madi_obj_t *func = funcs != NULL && at >= 0 && at < VEC_COUNT(funcs) ? VEC_AT_PTR(funcs, at) : NULL;
+
+    if (is_library) {
+        madi_instr_t *key = func != NULL ? get_key(MADI_LFUNC(func)) : NULL;
+
+        if (key == NULL || key->line != read_int(self))
+            fail(self, OTHER_LIBRARY);
+    }
+
+    if (func != NULL)
+        return madi_obj_clone(func);
 
     fail(self, DAMAGED);
     return MADI_OBJ(madi_lfunc_new(vm, NULL, NULL));

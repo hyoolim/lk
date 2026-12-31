@@ -223,7 +223,7 @@ Live := { folder, saved |
         words := rest.words
         n := (words.at(0) ||| '').toInteger ||| 0
         old_text := n == 0 ? text ! { lines.offset(n).join(Newline) }
-        opened := Replay.parse(old_text)
+        opened := Replay.parse_whole(old_text)
 
         # One where nothing happened yet is new. Others say where they began
         if(opened.steps.size == 1) { here := Replay.here; opened.madi = here.madi; opened.machine = here.machine }

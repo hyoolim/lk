@@ -98,7 +98,7 @@ class MealsTests : Tapping() {
         pick(today)
         scrollTo("At 19:15")
         tapPicture("Tick Quick beef soup")
-        see(hasContentDescription("Stars")).performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+        see(hasContentDescription("Stars")).performSemanticsAction(SemanticsActions.SetProgress) { set -> set(5f) }
         shoot("9-stars")
         tap("Had it")
         see("★★★★★")

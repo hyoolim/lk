@@ -63,6 +63,7 @@ Tester.new('Try').do {
     Booking := type { start : Integer, end : Integer, always('ends after it starts') { end >= start } }
     Never := Integer.where('more than itself') { n | n > n }
     .test('where', Try.always('x') { u : Username, e : Even | u.size > 2 && (e % 2 == 0) }, Nil)
+    .test('text_of', message { Try.always('x') { s : text_of('b-d', 2, 9) | s.size < 4 } }, "x: broken with s = 'bbbb'")
     .test('where, made smaller', message { Try.always('x') { e : Even | e < 41 } }, 'x: broken with e = 42')
     .test('rules of a type', Try.always('x') { b : Booking | b.end >= b.start }, Nil)
     .test('rules of a type, made smaller', message { Try.always('x') { b : Booking | b.end < b.start + 5 } }, 'x: broken with b = Booking { start = 0, end = 5 }')
@@ -143,4 +144,19 @@ Tester.new('Try').do {
     .test('actions with rules', words(trips), [['long', 'do Trip \{"from":0,"to":11}']])
     .test('no value for a click', trips.misfits.map { m | m.at(0) }, ['z'])
     .test('nothing to try', look('x := 1').clicks?, False)
+
+    # Whatever a pattern writes reads as the same again
+    Code := text_of('A-Z', 2)
+    Coded := type { tea : String, code : Code, count : Integer.from(1) }
+    coded := Coded.like('{tea} x{count} {code}')
+    .test('pattern', Try.always('reads what it wrote') { o : Coded |
+        rescue { e | e.message.startsWith('Cannot write') }
+        coded.read(coded.write(o)) == o
+    }, Nil)
+
+    # Long texts that almost fit
+    start := now
+    coded.fits?('a x' ** 3000)
+    coded.all('a x ' ** 1000)
+    .test('no waiting', now - start < 20, True)
 } .finish

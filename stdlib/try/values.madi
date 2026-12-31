@@ -104,6 +104,8 @@ Try.extend {
             choose(4) == 0 ? Nil ! { inner(kind._base) }
         } else if(!kind._item.nil?) {
             kind._phrase.startsWith('a Map') ? { .map(c, known, kind._item, depth) } ! { .several(c, depth) { | inner(kind._item) } }
+        } else if(!kind._characters.nil?) {
+            .made_of(c, kind)
         } else if(kind.values.size > 0) {
             inner(kind.values.at(c.choose(kind.values.size)))
         } else {
@@ -122,6 +124,17 @@ Try.extend {
             make := { | low.nil? ? { inner(kind) } ! { Try.between(c, kind, known, low, high) } }
             conditions? ? { .narrowed(c, whole, @make) } ! { make() }
         }
+    }
+
+    # Text from only some characters. All of them would be too many for
+    # some sets, so it's what the program wrote and the ones from Letters
+    .made_of := { c, kind |
+        letters := (.Letters ++ kind._characters.toString.toList.map { l | l.toString }).keep { l | kind._characters.has?(l) }
+        low := kind._low ||| 1
+        size := low + c.choose((kind._high ||| (low + 8)).min(low + 8) - low + 1)
+        text := ''
+        size.times { i | text ++= letters.at(c.choose(letters.size)) }
+        text
     }
 
     # Starts from the number that's nearest to 0

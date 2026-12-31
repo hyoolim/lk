@@ -6,11 +6,11 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time)
+**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [Date](#date) · [Time](#time)
 
 **Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Web](#web) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
-`Record`, `one_of`, `list_of`, `map_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
+`Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
 In the tables, `[ ]` around an argument means it can be left out. Many methods come in pairs: `sort` returns a new list and `sort!` changes the list itself.
 
@@ -177,6 +177,8 @@ digits.has?('123')                  # => True
 (digits + 'a-f').toString           # => '0-9a-f'
 digits.negate.has?(0c5)             # => False
 ```
+
+For a type of text with only some characters, there's [`text_of`](types.md#text-with-text_of).
 
 `+`, `+=`, `-` and `-=` add and remove characters. `has?` with a string asks about all of its characters.
 
@@ -376,6 +378,61 @@ Needs `<=>`, and gives `==`, `<`, `>`, `<=`, `>=` and `between?(min, max)`.
 ```madi
 'cat'.between?('ant', 'dog')        # => True
 ```
+
+## Pattern
+
+A pattern finds, reads and writes records as text. It looks like the text, with a hole for each field. The type says what can be in the holes:
+
+```madi
+Order := type { tea : String, count : Integer.from(1) }
+order := Order.like('{tea} x{count}')
+
+order.read('green chai x2')     # => Order { tea = 'green chai', count = 2 }
+order.read('green chai x0')     # Error: 'green chai x0' is not like '{tea} x{count}': count has to be an Integer from 1, not '0'
+order.write(Order { tea = 'mint', count = 3 })      # => 'mint x3'
+```
+
+| Method | What it gives |
+| --- | --- |
+| `read(text)` | A record from the whole text, or an error that says what's wrong |
+| `fits?(text)` | Whether the whole text can be read |
+| `find(text)` | A record for the first place in the text that's like this, or `Nil` |
+| `all(text)` | A list with one for each place |
+| `replace(text) { record \| ... }` | The text with what the block gives in all of those places |
+| `write(record)` | The text for a record. If that wouldn't read as the same one, it's an error |
+
+`find`, `all` and `replace` go past everything that doesn't fit:
+
+```madi
+Entry := type { day : Date, level : one_of('INFO', 'ERROR'), message : String }
+log := "2026-12-30 INFO started\nrubbish\n2026-12-31 ERROR disk full"
+Entry.like('{day} {level} {message}').all(log).map { e | e.message }    # => ['started', 'disk full']
+
+Tag := type { name : text_of('a-zA-Z0-9_') }
+tag := Tag.like('#{name}')
+tag.all('Tea #green and #hot_tea').map { t | t.name }       # => ['green', 'hot_tea']
+tag.replace('Tea #green') { t | "<{t.name}>" }              # => 'Tea <green>'
+```
+
+What a hole can have depends on the type of its field:
+
+| Type | In the text |
+| --- | --- |
+| `String` | Anything up to what comes next, or to the end of the line |
+| [`text_of('a-z')`](types.md#text-with-text_of) | As many of these characters as there are |
+| `Integer`, `Number` | A whole number, or one with a point, and maybe a `-` in front |
+| `Date` | Such as `2026-12-31` |
+| `one_of('S', 'M')` | One of these |
+| A type of your own | What its [`read`](types.md#reading-from-text) takes |
+
+- Conditions such as `Integer.from(1, 12)`, `where` and `always` have to be true as well. So `{month}/{day}` doesn't find 13/45.
+- Numbers and `text_of` are taken whole. With `Integer.from(1, 9)`, `x{n}` finds nothing in `x25`.
+- Every hole has at least one character, and a `String` stays in one line.
+- There has to be something between two holes.
+- A field that isn't in the pattern gets its default. Without one, `like` is an error.
+- What's the same in front, such as the `#`, makes finding faster. Without it, a `String` at the start takes all of the line before what comes next.
+- Numbers are written without zeros in front. To keep those, use `text_of('0-9', 2)`.
+- For parts that can be missing, make a pattern for each way to write it. For parts that repeat, split the text with `%` first and read each one.
 
 ## JSON
 

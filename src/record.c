@@ -126,6 +126,8 @@ static void alloc_limit(madi_obj_t *self, madi_obj_t *parent) {
     LIMIT(self)->item = LIMIT(parent)->item;
     LIMIT(self)->low = LIMIT(parent)->low;
     LIMIT(self)->high = LIMIT(parent)->high;
+    LIMIT(self)->characters = LIMIT(parent)->characters;
+    LIMIT(self)->set = LIMIT(parent)->set;
     LIMIT(self)->phrase = LIMIT(parent)->phrase;
     LIMIT(self)->condition = LIMIT(parent)->condition;
 }
@@ -137,6 +139,8 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_limit) {
     mark(LIMIT(self)->item);
     mark(LIMIT(self)->low);
     mark(LIMIT(self)->high);
+    mark(MADI_OBJ(LIMIT(self)->characters));
+    mark(MADI_OBJ(LIMIT(self)->set));
     mark(MADI_OBJ(LIMIT(self)->phrase));
     mark(MADI_OBJ(LIMIT(self)->condition));
 }
@@ -224,6 +228,25 @@ madi_str_t *madi_check_describe(madi_obj_t *v) {
     return result;
 }
 
+// Such as: 3 to 20 of a-z
+static void add_characters(vec_t *text, madi_limit_t *limit) {
+    if (limit->low == NULL) {
+        add_cstr(text, "only ");
+
+    } else {
+        add_value(text, limit->low);
+
+        if (num_cmp(MADI_NUM(limit->low)->data, MADI_NUM(limit->high)->data) != 0) {
+            add_cstr(text, " to ");
+            add_value(text, limit->high);
+        }
+
+        add_cstr(text, " of ");
+    }
+
+    add_value(text, MADI_OBJ(limit->characters));
+}
+
 static void add_check(vec_t *text, madi_obj_t *check) {
     if (MADI_OBJ_IS_LIMIT(check) && LIMIT(check)->base != NULL) {
         add_check(text, LIMIT(check)->base);
@@ -243,11 +266,16 @@ static void add_check(vec_t *text, madi_obj_t *check) {
 
         add_check(text, holder);
         add_cstr(text,
-                 !MADI_OBJ_IS_LIMIT(holder)                                     ? " with "
-                 : LIMIT(holder)->condition != NULL                             ? " and "
-                 : LIMIT(holder)->values != NULL || LIMIT(holder)->item != NULL ? ", with "
-                                                                                : " with ");
+                 !MADI_OBJ_IS_LIMIT(holder)                                              ? " with "
+                 : LIMIT(holder)->condition != NULL || LIMIT(holder)->characters != NULL ? " and "
+                 : LIMIT(holder)->values != NULL || LIMIT(holder)->item != NULL          ? ", with "
+                                                                                         : " with ");
         add_str(text, LIMIT(check)->phrase);
+
+    } else if (MADI_OBJ_IS_LIMIT(check) && LIMIT(check)->characters != NULL) {
+        add_kind(text, LIMIT(check)->holder);
+        add_cstr(text, " with ");
+        add_characters(text, LIMIT(check));
 
     } else if (MADI_OBJ_IS_LIMIT(check) && LIMIT(check)->phrase != NULL) {
         add_str(text, LIMIT(check)->phrase);
@@ -511,6 +539,19 @@ static bool holds_for(madi_limit_t *limit, madi_obj_t *v) {
     return ask_condition(vm, args, func, "condition", limit->phrase);
 }
 
+static bool is_made_of(madi_obj_t *v, madi_limit_t *limit) {
+    vec_t *text = MADI_SEQ_DATA(v);
+
+    if (VEC_COUNT(text) == 0 || madi_charset_has_str(MADI_OBJ(limit->set), MADI_STR(v)) != MADI_VM_OF(v)->t_true)
+        return false;
+
+    if (limit->low == NULL)
+        return true;
+
+    num_t length = num_from_int(text_length(text));
+    return num_cmp(length, MADI_NUM(limit->low)->data) >= 0 && num_cmp(length, MADI_NUM(limit->high)->data) <= 0;
+}
+
 // Such as Integer?, which can be checked without asking the program
 bool madi_limit_is_simple(madi_obj_t *check) {
     madi_limit_t *limit = LIMIT(check);
@@ -553,6 +594,9 @@ bool madi_check_fits(madi_obj_t *v, madi_obj_t *check) {
 
         if (LIMIT(check)->condition != NULL)
             return holds_for(LIMIT(check), v);
+
+        if (LIMIT(check)->characters != NULL)
+            return is_made_of(v, LIMIT(check));
 
         return (LIMIT(check)->low == NULL || num_cmp(MADI_NUM(v)->data, MADI_NUM(LIMIT(check)->low)->data) >= 0) &&
                (LIMIT(check)->high == NULL || num_cmp(MADI_NUM(v)->data, MADI_NUM(LIMIT(check)->high)->data) <= 0);
@@ -630,6 +674,10 @@ bool madi_check_is_same(madi_obj_t *a, madi_obj_t *b) {
         (x->phrase != NULL && !VEC_EQ(MADI_SEQ_DATA(x->phrase), MADI_SEQ_DATA(y->phrase))))
         return false;
 
+    if ((x->characters == NULL) != (y->characters == NULL) ||
+        (x->characters != NULL && !VEC_EQ(MADI_SEQ_DATA(x->characters), MADI_SEQ_DATA(y->characters))))
+        return false;
+
     if (x->values != NULL) {
         if (VEC_COUNT(MADI_SEQ_DATA(x->values)) != VEC_COUNT(MADI_SEQ_DATA(y->values)))
             return false;
@@ -683,6 +731,10 @@ bool madi_check_is_within(madi_obj_t *a, madi_obj_t *b) {
             return false;
         }
 
+        // The same one was found above
+        if (limit->characters != NULL)
+            return false;
+
         if (!MADI_OBJ_IS_LIMIT(a) || limit->holder == NULL || LIMIT(a)->holder == NULL)
             return false;
 
@@ -709,7 +761,8 @@ bool madi_check_is_lasting(madi_obj_t *check) {
     if (!MADI_OBJ_IS_LIMIT(check))
         return true;
 
-    if (LIMIT(check)->values != NULL || LIMIT(check)->condition != NULL || check == MADI_VM_OF(check)->t_answer)
+    if (LIMIT(check)->values != NULL || LIMIT(check)->condition != NULL || LIMIT(check)->characters != NULL ||
+        check == MADI_VM_OF(check)->t_answer)
         return false;
 
     if (LIMIT(check)->base != NULL)
@@ -1560,6 +1613,35 @@ static void list_of_obj(madi_obj_t *self, madi_scope_t *local) {
 
 static void map_of_obj(madi_obj_t *self, madi_scope_t *local) {
     limit_items(self, local, MADI_VM->t_map, "map_of");
+}
+
+// text_of('a-z', 3, 20) accepts text that's made of these characters
+static void text_of(madi_obj_t *self, madi_scope_t *local) {
+    if (VEC_COUNT(MADI_SEQ_DATA(MADI_ARG(0))) == 0)
+        madi_vm_raise_cstr(MADI_VM, "text_of needs characters, as in text_of('a-z')");
+
+    madi_limit_t *limit = LIMIT(madi_obj_alloc(MADI_VM->t_limit));
+
+    limit->holder = MADI_VM->t_str;
+    limit->characters = MADI_STR(madi_obj_add_ref(MADI_OBJ(limit), copy_value(MADI_ARG(0))));
+    limit->set = MADI_CHARSET(madi_obj_add_ref(MADI_OBJ(limit), MADI_OBJ(madi_charset_new(MADI_VM))));
+    madi_charset_init_str(MADI_OBJ(limit->set), limit->characters);
+    madi_obj_freeze(MADI_OBJ(limit->characters));
+    madi_obj_freeze(MADI_OBJ(limit->set));
+
+    if (local->argc > 1) {
+        limit->low = madi_obj_add_ref(MADI_OBJ(limit), MADI_ARG(1));
+        limit->high = madi_obj_add_ref(MADI_OBJ(limit), MADI_ARG(local->argc - 1));
+
+        if (num_cmp(MADI_NUM(limit->low)->data, num_from_int(1)) < 0)
+            madi_vm_raise_cstr(MADI_VM, "text_of needs at least 1 character, not %s", madi_check_describe(limit->low));
+
+        if (num_cmp(MADI_NUM(limit->low)->data, MADI_NUM(limit->high)->data) > 0)
+            madi_vm_raise_cstr(
+                MADI_VM, "Nothing is from %s to %s", madi_check_describe(limit->low), madi_check_describe(limit->high));
+    }
+
+    MADI_RETURN(limit);
 }
 
 // Integer.from(1, 9) only accepts some of the numbers
@@ -2887,6 +2969,11 @@ static void fields_record(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(names);
 }
 
+// What the error says when there's no field with the name
+static void no_field_record_str(madi_obj_t *self, madi_scope_t *local) {
+    MADI_RETURN(explain_no_field(get_declared(self), MADI_STR(MADI_ARG(0))));
+}
+
 static void field_type_record_str(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *type = get_declared(self);
 
@@ -2961,6 +3048,11 @@ static void high_limit(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(LIMIT(self)->high != NULL ? LIMIT(self)->high : MADI_NIL);
 }
 
+// What text can be made of, or Nil. It can't be changed
+static void set_limit(madi_obj_t *self, madi_scope_t *local) {
+    MADI_RETURN(LIMIT(self)->set != NULL ? MADI_OBJ(LIMIT(self)->set) : MADI_NIL);
+}
+
 // What's in the lists or maps of list_of and map_of
 static void item_limit(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(LIMIT(self)->item != NULL ? LIMIT(self)->item : MADI_NIL);
@@ -3016,6 +3108,9 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(core, "one_of", one_of, (madi_obj_t *)-1);
     madi_obj_set_cfunc_madi(core, "list_of", list_of_obj, obj, NULL);
     madi_obj_set_cfunc_madi(core, "map_of", map_of_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(core, "text_of", text_of, str, NULL);
+    madi_obj_set_cfunc_madi(core, "text_of", text_of, str, vm->t_int, NULL);
+    madi_obj_set_cfunc_madi(core, "text_of", text_of, str, vm->t_int, vm->t_int, NULL);
     madi_obj_set_cfunc_madi(obj, "_maybe", maybe_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_phrase", phrase_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_called", called_obj_str, str, NULL);
@@ -3043,6 +3138,7 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(record, "_fields", fields_record, NULL);
     madi_obj_set_cfunc_madi(record, "_field_type", field_type_record_str, str, NULL);
     madi_obj_set_cfunc_madi(record, "_default", default_record_str, str, NULL);
+    madi_obj_set_cfunc_madi(record, "_no_field", no_field_record_str, str, NULL);
     madi_obj_set_cfunc_madi(record, "_default?", has_default_record_str, str, NULL);
     madi_obj_set_cfunc_madi(record, "_type?", is_type_record, NULL);
     madi_obj_set_cfunc_madi(record, "_same?", is_same_record_obj, obj, NULL);
@@ -3058,6 +3154,7 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(limit, "_holder", holder_limit, NULL);
     madi_obj_set_cfunc_madi(limit, "_low", low_limit, NULL);
     madi_obj_set_cfunc_madi(limit, "_high", high_limit, NULL);
+    madi_obj_set_cfunc_madi(limit, "_characters", set_limit, NULL);
     madi_obj_set_cfunc_madi(limit, "_item", item_limit, NULL);
     madi_obj_set_cfunc_madi(limit, "values", values_limit, NULL);
 }

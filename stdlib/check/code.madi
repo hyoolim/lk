@@ -118,6 +118,7 @@ Answer := Object.with {
 #   limit     a type made with from, which is in of
 #   where     a type with a condition, where of has the code and place
 #             of the type before it, its text and the condition
+#   pattern   what like gives, where of is the Shape
 #   maybe     a type with ? after it
 #   place     a scope of the program
 #   language  made with Language.new, where of is its Table or Nil

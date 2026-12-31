@@ -10,6 +10,7 @@ Types in Madi are optional, and are checked while the program runs. There are fo
 - [Methods and operators](#methods-and-operators)
 - [Choices with one_of](#choices-with-one_of)
 - [Ranges](#ranges)
+- [Text with text_of](#text-with-text_of)
 - [Any condition with where](#any-condition-with-where)
 - [Rules between fields](#rules-between-fields)
 - [Views](#views)
@@ -232,6 +233,21 @@ Test { score = 101 }        # Error: score of Test must be an Integer from 0 to 
 50.is?(Percent)             # => True
 0.is?(Number.from(0.5))     # => False
 ```
+
+## Text with text_of
+
+`text_of` makes a type for text that only has some characters. A `-` is for a range, as in a [`CharacterSet`](library.md#characterset). How many there have to be can come after it:
+
+```madi
+Name := text_of('a-z0-9_')          # At least one
+Year := text_of('0-9', 4)
+Code := text_of('A-Z', 2, 3)        # 2 or 3
+'tea_1'.is?(Name)                   # => True
+''.is?(Name)                        # => False
+code : Code := 'ABCD'               # Error: code must be a String with 2 to 3 of 'A-Z', not 'ABCD'
+```
+
+It's also for the holes of a [pattern](library.md#pattern), which finds such text in a longer one.
 
 ## Any condition with where
 
@@ -501,7 +517,7 @@ Item := type { price : Price }
 Item.read { name | '4.35' } # => Item { price = Price { cents = 435 } }
 ```
 
-[JSON](library.md#json) and [CSV](library.md#csv) can be read as a type too.
+[JSON](library.md#json) and [CSV](library.md#csv) can be read as a type too. For text with several fields in it, such as `chai x2`, there are [patterns](library.md#pattern).
 
 ## Mistakes found early
 

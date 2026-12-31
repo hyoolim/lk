@@ -889,6 +889,10 @@ Record.extend {
         if(kind._retrieve('read').nil?) { raise(name ++ ' cannot be read from text') }
         kind.read(text)
     }
+
+    # Makes a Pattern, which finds, reads and writes records as text. Each
+    # {name} in it stands for that field, as in Order.like('{tea} x{count}').
+    .like := { text : String | Pattern.new(SELF, text) }
     .toCode := { -> String | .toString }
     .toString := { -> String |
         if(._type?) { return(._CLASS) }

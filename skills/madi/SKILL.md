@@ -167,7 +167,7 @@ chai.tags.push!(5)                          # Error: tags of Tea can only hold a
 Tea { name = 'Chai' }                       # Error: Tea needs price
 ```
 
-Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `list_of(Tea)`, `map_of(Integer)`, and `String?`, which can be `Nil`. Look at such a value before you use it, as in `(t.note ||| '').size` or `if(!t.note.nil?) { ... }`, or `madi check` reports it. All of them can come right after a `:` or `->`. A list or map in a field or variable remembers its type and checks what goes in. A new one made from it, as with `map` or `++`, doesn't.
+Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `text_of('a-z0-9_')`, `text_of('0-9', 4)` for 4 of them, `list_of(Tea)`, `map_of(Integer)`, and `String?`, which can be `Nil`. Look at such a value before you use it, as in `(t.note ||| '').size` or `if(!t.note.nil?) { ... }`, or `madi check` reports it. All of them can come right after a `:` or `->`. A list or map in a field or variable remembers its type and checks what goes in. A new one made from it, as with `map` or `++`, doesn't.
 
 For a type that works for any other one, write a function. The same arguments give the same type:
 
@@ -270,6 +270,20 @@ by_size.at(3)                               # => ['bee', 'ant']
 '7'.justifyRight(3)                         # => '  7'
 0ca == 'a'                                  # => False
 ```
+
+To take text apart or find something in it, write what it looks like, with a hole for each field. There are no regular expressions:
+
+```madi
+Order := type { tea : String, count : Integer.from(1) }
+order := Order.like('{tea} x{count}')
+order.read('green chai x2').count           # => 2
+order.read('chai x0')                       # Error: 'chai x0' is not like '{tea} x{count}': count has to be an Integer from 1, not '0'
+order.write(Order { tea = 'mint', count = 3 })      # => 'mint x3'
+Tag := type { name : text_of('a-z0-9_') }
+Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'green']
+```
+
+`find` gives the first one or `Nil`, `fits?` says if the whole text is like that, and `replace(text) { tag | ... }` changes each. Use single quotes, and put something between two holes.
 
 - **For all of these:** `map`, `keep`, `reject`, `find`, `any?`, `all?`, `has?`, `count`, `reduce(start) { a, v | ... }`, `sum`, `max`, `min`, `max_by`, `min_by`, `sort`, `sort_by`, `group`, `unique`.
 - **Lists and strings:** `size`, `at`, `first`, `last`, `first(n)`, `slice(start, length)`, `position(value)`, `reverse`, `limit(n)`, `offset(n)`. Lists also have `push!`, `pop!`, `shift!`, `insert!(at, v)`, `remove!(at)`, `flatten`, `zip`, `chunk`.
@@ -487,4 +501,4 @@ Broken rule: sold more than there is
 
 ## What isn't there
 
-No default arguments, `super`, `finally`, `switch`, regular expressions, sets or maps in brackets, `[a, b] := list`, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, `rescue`, cases with values, `find` and `%`, `Map.new`, `.at`, and `use`.
+No default arguments, `super`, `finally`, `switch`, regular expressions (use `like`), sets or maps in brackets, `[a, b] := list`, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, `rescue`, cases with values, `find` and `%`, `Map.new`, `.at`, and `use`.

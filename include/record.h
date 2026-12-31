@@ -58,8 +58,10 @@ struct madi_limit {
     madi_list_t *values;    // Accepts only these
     madi_obj_t *holder;     // Accepts lists or maps, either t_list or t_map
     madi_obj_t *item;       // What everything in the holder has to be, or NULL to accept the holder's own values
-    madi_obj_t *low;        // The smallest number, or NULL
-    madi_obj_t *high;       // The biggest number, or NULL
+    madi_obj_t *low;        // The smallest number, or the fewest characters, or NULL
+    madi_obj_t *high;       // The biggest number, or the most characters, or NULL
+    madi_str_t *characters; // What text can be made of, as in 0-9, or NULL
+    madi_charset_t *set;    // The same to look them up
     madi_str_t *phrase;     // What errors call it, or with a condition what they say about it, or NULL
     madi_func_t *condition; // Asked about what the holder accepts, or NULL
 };

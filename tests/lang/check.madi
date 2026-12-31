@@ -319,6 +319,17 @@ Tester.new('Check').do {
     .test('condition with a function', check("low? := \{ n | n < 5 }\nLow := Integer.where('x') \{ n | low?(n) }\na : Low := 7"), [])
     .test('return in a condition', odd('if(n == 1) { return(False) }; True'), ["2: a must be an Integer with x, not 1"])
 
+    # Text from some characters, and patterns
+    order := "Code := text_of('A-Z', 2)\nOrder := type \{ tea : String, count : Integer, code : Code = 'AB', note : String? }\n"
+    orders := "order := Order.like('\{tea} x\{count}')\n"
+    .test('text_of', one(order ++ "a : Code := 'abc'"), "a must be a String with 2 of 'A-Z', not 'abc'")
+    .test('text_of with something else', one(order ++ 'a : Code := 5'), "a must be a String with 2 of 'A-Z', not 5")
+    .test('pattern', check(order ++ orders ++ "order.read('a x2').tea\norder.all('a x2').each \{ o | writeLine(o.count) }"), [])
+    .test('wrong name in a pattern', one(order ++ "Order.like('\{tee} x\{count}')"), "In '\{tee} x\{count}': Order has no tee. Did you mean tea?")
+    .test('missing in a pattern', one(order ++ "Order.like('\{tea}')"), "'\{tea}' needs a \{count}, since Order cannot be made without it")
+    .test('what a pattern reads', one(order ++ orders ++ "order.read('a x2').conut"), 'Order has no conut. Did you mean count?')
+    .test('method of a pattern', one(order ++ orders ++ "order.reed('a')"), 'Pattern has no reed. Did you mean read?')
+
     # Rules between fields
     booking := "Booking := type \{ start : Integer, end : Integer = 9, always('ends after it starts') \{ end >= start } }\n"
     .test('rule', check(booking ++ "b := Booking \{ start = 5 }\nb.with \{ start = 20, end = 22 }"), [])

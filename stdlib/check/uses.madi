@@ -1,6 +1,6 @@
 # Second time over the code: looks at everything that uses a name, and at each
 # value that goes somewhere.
-needs(CSS, Global, HTML, Record, Scope)
+needs(CSS, Global, HTML, Pattern, Record, Scope)
 maybe := { block |
     before? := program.sure?
     program.sure? = False
@@ -364,7 +364,7 @@ look_dot := { c, place, at |
             if(args.at(0).kind == 'text') {
                 look_change(c, on, place)
                 if(program.has_maybes?) {
-                    text := text_of(c.on)
+                    text := source_of(c.on)
                     set_value(text.nil? ? Nil ! { text ++ '.' }, args.at(0).value, args.at(1), place, False)
                 }
                 return(Nil)
@@ -562,8 +562,29 @@ check_member := { c, on, name, place |
         }
         return(Nil)
     }
+    if(kind == 'type' && name == 'like') { check_pattern(c, on.of); return(Nil) }
+    if(kind == 'pattern') {
+        if(!has_slot?(Pattern, name)) { report(c.line, 'Pattern has no ' ++ name ++ similar(name, slots_of(Pattern).keys)) }
+        return(Nil)
+    }
     if(kind == 'language' || (kind == 'style') || (kind == 'maybe')) { return(Nil) }
     check_anywhere(name, c.line)
+}
+
+# The names in Order.like('{tea} x{count}') are those of fields, and all
+# that are needed have to be in there
+check_pattern := { c, shape |
+    text := count_of(c.args) == 1 && c.args.at(0).kind == 'text' ? { c.args.at(0).value } ! Nil
+    if(text.nil?) { return(Nil) }
+    names := (text % '{').offset(1).map { part | part.before('}') }
+    wrong := names.reject { n | shape.fields.has?(n) }
+    wrong.each { n | report(c.line, 'In ' ++ text.toCode ++ ': ' ++ no_field(shape, n)) }
+    if(wrong.size > 0) { return(Nil) }
+    shape.fields.each { n, field |
+        if(field.needed? && !names.has?(n)) {
+            report(c.line, "{text.toCode} needs a \{{n}}, since {name_of(shape)} cannot be made without it")
+        }
+    }
 }
 with_a_class := { type | type._CLASS }
 

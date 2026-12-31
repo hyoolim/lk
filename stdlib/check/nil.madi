@@ -10,19 +10,19 @@ nil_name? := { name | has(program.nil_names, name) }
 
 # How messages call a value, and what it's known by. Nil for one that
 # isn't the same each time
-text_of := { c |
+source_of := { c |
     if(c.kind == 'number' || c.kind == 'text') { return(c.value.toCode) }
     if(!['bare', 'self', 'dot'].has?(c.kind)) { return(Nil) }
     if(!name?(c.name)) { return(Nil) }
-    on := c.kind == 'dot' ? { text_of(c.on) } ! { '' }
+    on := c.kind == 'dot' ? { source_of(c.on) } ! { '' }
     if(on.nil?) { return(Nil) }
-    args := (c.args ||| []).map { v | text_of(v) }
+    args := (c.args ||| []).map { v | source_of(v) }
     if(args.any? { t | t.nil? }) { return(Nil) }
     on ++ (c.kind == 'bare' ? '' ! '.') ++ c.name ++ (args.size == 0 ? '' ! { '(' ++ args.join(', ') ++ ')' })
 }
-name_of_value := { c | text_of(c) ||| ((c.name ||| 'it') ++ '(...)') }
+name_of_value := { c | source_of(c) ||| ((c.name ||| 'it') ++ '(...)') }
 remember := { c |
-    text := text_of(c)
+    text := source_of(c)
     if(!text.nil?) { program.checked = program.checked ++ [text] }
 }
 
@@ -47,7 +47,7 @@ set_value := { on, name, value, place, declared? |
     if(!nil?) { program.checked = program.checked ++ [on ++ name] }
 }
 surely_checked? := { c |
-    text := text_of(c)
+    text := source_of(c)
     text.nil? ? False ! { program.checked.has?(text) }
 }
 
@@ -149,7 +149,7 @@ texts_in := { list |
     found := []
     list.each { c |
         if(!c.name.nil?) {
-            text := nil_name?(c.name) ? { text_of(c) } ! Nil
+            text := nil_name?(c.name) ? { source_of(c) } ! Nil
             if(!text.nil?) { found.push!(text) }
         }
         if(c.kind == 'function') { found = found ++ texts_in(c.body) }

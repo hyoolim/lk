@@ -346,8 +346,8 @@ tea := ~load('tea')
 cake := ~load('cake')
 "{tea} and {cake}"                          # => 'hot tea and hot cake'
 race(~load('tea'), ~load('cake')).size > 0  # => True
-within(1.s, ~load('tea'))                   # => 'hot tea'
-within(1.ms, ~load('tea'))                  # Error: Took longer than 1ms
+within(1.min, ~load('tea'))                 # => 'hot tea'
+within(1.ms, VirtualMachine~sleep(1.h))    # Error: Took longer than 1ms
 ```
 
 `race` gives the first one that's done and cancels the others, and `within` gives up after a while. Lengths of time are `200.ms`, `3.s`, `5.min`, `1.h` and `2.d`.

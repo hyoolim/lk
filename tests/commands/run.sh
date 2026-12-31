@@ -28,6 +28,16 @@ has() {
     grep -qF -- "$1" "$2" || fail "$name: no \"$1\" in $2"
 }
 
+# Waits until a recording has that many lines of a kind, up to a minute. A line is there before its step runs, so
+# what's done next doesn't depend on how fast the computer is. Usage: wait_for count kind recording
+wait_for() {
+    tries=0
+    until found=$(grep -c "^$2 " "$3" 2>/dev/null); [ "${found:-0}" -ge "$1" ] || [ $tries = 600 ]; do
+        tries=$((tries + 1))
+        sleep 0.1
+    done
+}
+
 # The recordings here were made on Linux, so this also compares computers
 for file in shop-linux values-linux; do
     check "$file" 0 replay $file.gibo
@@ -130,7 +140,7 @@ has 'Usage: madi show' err
 
 # The file changes while it's recorded. One that doesn't work isn't used
 cp shop.madi edit.madi
-{ echo latte; sleep 1; sed 's/latte := 5/latte := 9/' shop.madi >edit.madi; echo latte; sleep 1; echo 'zork(' >edit.madi; echo latte; } |
+{ echo latte; wait_for 1 click edit.gibo; sed 's/latte := 5/latte := 9/' shop.madi >edit.madi; echo latte; wait_for 2 click edit.gibo; echo 'zork(' >edit.madi; echo latte; } |
     "$madi" -l "$lib" record edit.madi >live 2>err || fail 'record an edit'
 name='record an edit'
 has 'Going on with the changed edit.madi' err
@@ -184,7 +194,7 @@ on('tea') { a := ~boil(1); b := ~boil(2); cups += 1; writeLine('tea ', a + b, ' 
 on('flood') { ~boil(100); cups += 10 }
 always('no flood') { cups < 5 }
 EOF
-{ echo tea; echo flood; echo tea; sleep 0.5; echo tea; sleep 0.5; } | "$madi" -l "$lib" record kettle.madi >live 2>err || fail 'record waiting'
+{ echo tea; echo flood; echo tea; sleep 0.5; echo tea; wait_for 4 click kettle.gibo; sleep 0.5; } | "$madi" -l "$lib" record kettle.madi >live 2>err || fail 'record waiting'
 name='record waiting'
 has 'Refused flood: no flood' err
 has 'tea 3 3 9' live
@@ -343,7 +353,7 @@ check 'a start that breaks a rule' 1 record bad-start.madi
 has 'The start already breaks a rule: bad' err
 check 'a replay of a start that breaks a rule' 0 replay bad-start.gibo
 sed '/eventually/d' rules.madi >over.madi
-{ echo buy; sleep 1; echo "always('plenty') { stock > 3 }" >>over.madi; echo look; } | "$madi" -l "$lib" record over.madi >live 2>err || fail 'code that breaks a rule'
+{ echo buy; wait_for 1 click over.gibo; echo "always('plenty') { stock > 3 }" >>over.madi; echo look; } | "$madi" -l "$lib" record over.madi >live 2>err || fail 'code that breaks a rule'
 name='code that breaks a rule'
 has 'it breaks a rule: plenty' err
 grep -q '^code [0-9]' over.gibo && fail "$name: it is in the recording"
@@ -358,7 +368,7 @@ on('a') { x += 100; writeLine('done') }
 on('b') { writeLine('x ', x) }
 always('small') { x < 100 }
 EOF
-{ sleep 1; echo a; echo b; } | "$madi" -l "$lib" record ticks.madi >live 2>err || fail 'timers before a refused click'
+{ wait_for 1 start ticks.gibo; sleep 1; echo a; echo b; } | "$madi" -l "$lib" record ticks.madi >live 2>err || fail 'timers before a refused click'
 name='timers before a refused click'
 [ "$(grep -c 'tick 1$' live)" = 1 ] || fail "$name: printed twice, or not at all"
 grep -q 'done\|x 1..' live && fail "$name: not refused"

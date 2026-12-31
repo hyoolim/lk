@@ -526,7 +526,7 @@ print_all(['tea', 'cake'])          # => 'done'
 ```madi
 cook := { name, time | VirtualMachine.sleep(time); 'hot ' ++ name }
 race(~cook('tea', 1.min), ~cook('cake', 10.ms))     # => 'hot cake'
-within(1.s, ~cook('tea', 10.ms))                    # => 'hot tea'
+within(1.min, ~cook('tea', 10.ms))                  # => 'hot tea'
 within(10.ms, ~cook('stew', 1.h))                   # Error: Took longer than 10ms
 ```
 

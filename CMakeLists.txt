@@ -112,6 +112,16 @@ add_custom_target(stdlib
 
 # Install
 install(TARGETS madi DESTINATION bin)
+
+# A file that has another name now would still be loaded if the old one stayed
+install(CODE [[
+    file(GLOB old "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib/madi/*.madi")
+
+    if(old)
+        file(REMOVE ${old})
+    endif()
+]])
+
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/stdlib/ DESTINATION lib/madi)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/ DESTINATION include/madi)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/docs DESTINATION lib/madi)

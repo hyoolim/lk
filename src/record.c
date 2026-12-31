@@ -1732,7 +1732,7 @@ static madi_task_t *find_started(struct madi_field *field, madi_obj_t *v) {
     return madi_check_has_part(field->check) ? madi_task_find_inside(v) : NULL;
 }
 
-static madi_obj_t *wait_for(madi_vm_t *vm, madi_lfunc_t *block, madi_task_t *on) {
+static madi_obj_t *wait_for(madi_vm_t *vm, madi_lfunc_t *block, madi_task_t *on, madi_obj_t *v) {
     madi_scope_t *frame = madi_scope_new(vm);
 
     frame->first = block->first;
@@ -1745,6 +1745,9 @@ static madi_obj_t *wait_for(madi_vm_t *vm, madi_lfunc_t *block, madi_task_t *on)
     frame->parent = block->scope;
     frame->world = block->scope->world;
     madi_scope_stay_in(frame, block->scope);
+
+    // Nothing else has it while other code runs
+    madi_scope_stack_push(frame, v);
     vm->eval_wait = on;
     madi_vm_do_eval_func(vm);
     return madi_scope_stack_peek(frame);
@@ -1752,7 +1755,7 @@ static madi_obj_t *wait_for(madi_vm_t *vm, madi_lfunc_t *block, madi_task_t *on)
 
 static madi_obj_t *wait_for_all(madi_vm_t *vm, madi_lfunc_t *block, struct madi_field *field, madi_obj_t *v) {
     for (madi_task_t *on; (on = find_started(field, v)) != NULL;) {
-        madi_obj_t *value = wait_for(vm, block, on);
+        madi_obj_t *value = wait_for(vm, block, on, v);
 
         if (on == madi_task_of(v))
             v = value;

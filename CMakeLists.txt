@@ -194,10 +194,14 @@ endforeach()
 
 # The examples in the documentation and in the skill for AI models
 file(GLOB PAGES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/docs/*.md" "${CMAKE_SOURCE_DIR}/skills/*/SKILL.md")
-add_test(
-    NAME docs
-    COMMAND madi -l ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/tests/docs/run.madi $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib ${PAGES}
-)
+
+foreach(page ${PAGES})
+    get_filename_component(page_name ${page} NAME_WE)
+    add_test(
+        NAME docs/${page_name}
+        COMMAND madi -l ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/tests/docs/run.madi $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib ${page}
+    )
+endforeach()
 
 # Random programs, compared with a model of Madi in Python
 find_package(Python3 COMPONENTS Interpreter)
@@ -288,7 +292,7 @@ add_test(
 set_tests_properties(playground PROPERTIES COST 1000)
 
 # These take minutes on a slow computer, so they come next
-set_tests_properties(docs replay steps tries shorten lang/try PROPERTIES COST 500)
+set_tests_properties(docs/websites docs/library docs/SKILL replay steps tries shorten lang/try PROPERTIES COST 500)
 
 # Apps for the web and iOS (the Madi side of them)
 add_test(

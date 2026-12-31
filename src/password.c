@@ -79,10 +79,11 @@ static void check_vm_str_str(madi_obj_t *self, madi_scope_t *local) {
                        : strncmp(encoded, "$argon2i$", 9) == 0 ? Argon2_i
                        : strncmp(encoded, "$argon2d$", 9) == 0 ? Argon2_d
                                                                : (argon2_type)-1;
-    const char *numbers = strstr(encoded, "$m=");
+    const char *numbers = strstr(encoded, "$m="), *last = strrchr(encoded, '$');
 
-    // One that asks for a lot of memory or time would stop everything
-    if (type == (argon2_type)-1 || numbers == NULL ||
+    // One that asks for a lot of memory or time would stop everything. The last part is at least 16 bytes in Base64,
+    // so with less than that the rest is missing, such as in a column that's too short
+    if (type == (argon2_type)-1 || numbers == NULL || strlen(last + 1) < 22 ||
         sscanf(numbers, "$m=%9u,t=%9u,p=%9u$", &memory, &rounds, &lanes) != 3 || memory > MAX_KIB ||
         rounds > MAX_ROUNDS || lanes > MAX_LANES)
         MADI_RETURN(MADI_VM->t_nil);

@@ -24,7 +24,7 @@ jobs:
           - { os: ubuntu-latest, cc: clang, preset: asan }
     name: ${{ matrix.os }}, ${{ matrix.cc }}, ${{ matrix.preset }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CC: ${{ matrix.cc }}
     steps:
@@ -33,11 +33,28 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Build and test
         run: make build test PRESET=${{ matrix.preset }}
+
+  # Apart from the tests, so that nobody waits for one after the other
+  memory:
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    name: ubuntu-latest, ${{ matrix.cc }}, fuzz and garbage collector
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CC: ${{ matrix.cc }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Build
+        run: make build PRESET=asan
       - name: Fuzz
-        if: matrix.preset == 'asan'
         run: make fuzz PRESET=asan
       - name: Garbage collector
-        if: matrix.preset == 'asan'
+        if: ${{ !cancelled() }}
         run: make gc PRESET=asan
 
   # Apart from the others, since the website doesn't wait for it. Both presets are on one Mac, since a run
@@ -118,7 +135,7 @@ jobs:
   publish:
     name: publish
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test, speed, playground]
+    needs: [test, memory, speed, playground]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

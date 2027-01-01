@@ -182,7 +182,7 @@ unpack := { text |
 }
 
 # What went wrong. later? says whether it may work if the same is tried again after a while
-Failed := Error.with { }
+Failed := type(Error) { later? : Boolean = False }
 Server := type {
     address : String
     user : Object?
@@ -203,9 +203,8 @@ Server.extend {
         reply := .web.fetch(request)
         if(!reply.ok?) {
             problem := reply.problem ||| "{reply.status}"
-            e := Failed.new("{.address} did not take the mail: {problem}")
-            e.later? := !problem.has?(': 5') && !problem.has?('denied')
-            raise(e)
+            later? := !problem.has?(': 5') && !problem.has?('denied')
+            raise(Failed { message = "{.address} did not take the mail: {problem}", later? = later? })
         }
         Nil
     }
@@ -217,8 +216,18 @@ Server.extend {
 
 # The word Mail for one way to send requests
 words_for := { web |
-    made := Object.with { }
-    made.extend {
+    server := { address, user, password |
+        if(address.endsWith('/')) { address = address.limit(address.size - 1) }
+        if(!(address.lc.startsWith('smtp://') || address.lc.startsWith('smtps://'))) { raise("A mail server has an address such as 'smtp://mail.example.com', not {address.toCode}") }
+        Web.site(address)
+        [['user', user], ['password', password]].each { [what, v] |
+            if(!(v.nil? || v.is?(String) || v.is?(Secret))) { raise("The {what} of a mail server has to be a String or a Secret, not {v.toCode}") }
+        }
+        if(user.nil? != password.nil?) { raise('A mail server needs a user and a password, and one of them is Nil. Look whether the setting that it comes from is there') }
+        Server { address = address, user = user, password = password, web = web }
+    }
+
+    type {
         .Message := Message
         .Server := Server
         .Failed := Failed
@@ -232,19 +241,8 @@ words_for := { web |
         .gmail := { address : String, password | server('smtps://smtp.gmail.com', address, password) }
         .toString := { -> String | 'Mail' }
     }
-    server := { address, user, password |
-        if(address.endsWith('/')) { address = address.limit(address.size - 1) }
-        if(!(address.lc.startsWith('smtp://') || address.lc.startsWith('smtps://'))) { raise("A mail server has an address such as 'smtp://mail.example.com', not {address.toCode}") }
-        Web.site(address)
-        [['user', user], ['password', password]].each { [what, v] |
-            if(!(v.nil? || v.is?(String) || v.is?(Secret))) { raise("The {what} of a mail server has to be a String or a Secret, not {v.toCode}") }
-        }
-        if(user.nil? != password.nil?) { raise('A mail server needs a user and a password, and one of them is Nil. Look whether the setting that it comes from is there') }
-        Server { address = address, user = user, password = password, web = web }
-    }
-    made
 }
-web_of := { fetch | made := Object.with { }; made.extend { .fetch := { request | fetch(request) } }; made }
+web_of := { fetch | type { fetch := { request | fetch(request) } } { } }
 Mail := words_for(web_of({ r | Web.fetch(r) }))
 Mail.extend {
 

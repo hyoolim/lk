@@ -52,7 +52,7 @@ best_kind := { content |
     kinds := content.keys
     kinds.find { k | json?(k) } ||| (kinds.find { k | k.has?('urlencoded') }) ||| (kinds.find { k | text?(k) }) ||| (kinds.find { k | k.has?('octet-stream') || k == '*/*' })
 }
-Skipped := Error.with { }
+Skipped := type(Error) { }
 
 # How the keys go into a request, as [the names of the arguments, the code].
 # Nil if there are none

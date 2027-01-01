@@ -653,7 +653,7 @@ live_cases_of := { object, name |
     cases := []
     ([object] ++ object.ancestors.reject { o | o.same_object?(object) }).each { o |
         if(o._slots.has?(name)) {
-            v := [o._retrieve(name)]
+            v := [member_of(o, name)]
             if(v.at(0).nil?) { return([]) }
             if(!v.at(0).is?(Function)) { return([]) }
             add_live_cases(v.at(0), cases)

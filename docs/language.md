@@ -552,80 +552,142 @@ Get the value first, as in `value := ask(price)`, and then add it. `total = tota
 
 ## Objects
 
-Madi has prototypes instead of classes. Any object can be the parent of others. `with` makes an object from another and fills it in, and `new` makes one and calls `init!`:
+`type` is for everything you define yourself. It has fields, and methods:
 
 ```madi
-Animal := Object.with {
-    .init! := { .name : String | }
-    .sound := { | '...' }
-    .speak := { | .name ++ ' says ' ++ .sound }
+Animal := type {
+    name : String
+    age : Integer = 0
+    tricks := []
+
+    sound := { | '...' }
+    speak := { | .name ++ ' says ' ++ .sound }
+
+    .legs := 4
+    .puppy := { name : String | SELF { name = name } }
 }
-Dog := Animal.with {
-    .sound := { | 'woof' }
+Dog := type(Animal) {
+    sound := { | 'woof' }
 }
 
-rex := Dog.new('Rex')
+rex := Dog { name = 'Rex', age = 3 }
 rex.speak           # => 'Rex says woof'
 rex.is?(Animal)     # => True
+rex.age = 4
+rex.tricks.push!('sit')
+Dog { name = 'Bo' } .tricks     # => []
 ```
 
-An argument with a dot, as in `.name`, is saved on the object.
-
-What an object has is called a slot, and holds either a value or a function. `=` only changes a slot that the object has itself, not one from its parent:
+- **What's in there without a dot is for every dog.** `age : Integer = 0` is a field. `tricks := []` is one too, which gets its type from the value, and every dog has a list of its own. Something with a block, such as `sound`, is a method.
+- **What has a dot is for `Dog` itself.** There's only one `Dog.legs`, and `rex.legs` is an error that says so. `Dog.sound` is one too, since that's for a dog.
+- **Methods stay as they are.** `rex.sound = { | 'meow' }` is an error. A field that holds a block needs its type, as in `callback : Function`.
 
 ```madi
-Shared := Object.with { .count := 0 }
-one := Shared.new
-one.count = 5       # Error: Cannot assign to undefined slot count
-one.count += 5      # Error: Cannot assign to undefined slot count
+rex.legs            # Error: legs is for Animal itself, so write Animal.legs
+Dog.sound           # Error: sound is for a Dog, not for Dog itself
+rex.sound = { | 1 } # Error: sound is a method of Dog, and can't change
 ```
 
-Set values that belong to each object in `init!`. This matters even more for lists, since `push!` and others do reach the one of the parent and change it for everyone:
+[Types](types.md#records) says more about fields.
+
+### Parents
+
+The types in front come first, and there can be several. The new type has all of their fields and methods, and its own win:
+
+```madi
+Point := type(Comparable) {
+    x := 0
+    y := 0
+    '<=>' := { other | .x <=> other.x }
+}
+Point { x = 1 } < Point { x = 2 }   # => True
+```
+
+`Comparable` needs `<=>`, and gives `<`, `>`, `==` and `between?`. `Enumerable` needs `each`, and gives `map`, `sort`, `reduce` and [the rest](library.md#enumerable). They're types like any other.
+
+The order doesn't matter. If two parents have a different method with the same name, the new type needs its own:
+
+```madi
+Robot := type { sound := { | 'beep' } }
+type(Dog, Robot) { }                    # Error: sound is in both Dog and Robot, so the new type needs its own
+```
+
+For the method of a parent that the type replaced, look at it as that parent:
+
+```madi
+rex.as(Animal).speak    # => 'Rex says ...'
+```
+
+### Other ways to make one
+
+Everything can be made with its fields, as in `Dog { name = 'Rex' }`. For anything more, give the type a function with a dot. `SELF` is the type that it's called on, so this also works for types that come from it:
+
+```madi
+Team := type {
+    names := []
+    add! := { name | .names.push!(name); SELF }
+    .new := { names | SELF { } .add_all!(names) }
+    add_all! := { names | names.each { n | .add!(n) }; SELF }
+}
+Team.new(['Ann', 'Bo']).names   # => ['Ann', 'Bo']
+```
+
+Two with the same fields are equal. If only the same one should be, as for an open file, write that:
+
+```madi
+Door := type {
+    open? := False
+    '==' := { other | .same_object?(other) }
+}
+Door { } == Door { }    # => False
+```
+
+A field that starts with `_` is for the methods of the type. It isn't shown or written as JSON.
+
+If there's only one of something, make it right away:
+
+```madi
+echo := type { fetch := { address | 'got ' ++ address } } { }
+echo.fetch('/tea')      # => 'got /tea'
+```
+
+### Methods for types that are there already
+
+`extend` adds methods to any type, also to those of the library:
+
+```madi
+Number.extend { double := { | SELF * 2 } }
+21.double           # => 42
+```
+
+```madi
+Number.extend { round := { | 3 } }      # Error: Number already has round, and extend can't replace it
+```
+
+It only adds. `+=` works for arguments that no other case takes, as in `'+' += { d : Dog | ... }`. It can't add fields, since everything that's there already would lack them.
+
+### Objects without a type
+
+Before `type` could do all this, objects were made from other objects, and much of the library still is. `with` makes an object from another and fills it in, and `new` makes one and calls `init!`. Everything in there has a dot:
 
 ```madi
 Counter := Object.with {
-    .init! := { | .count := 0 }
-    .up := { | .count += 1 }
+    .init! := { .step | .count := 0 }
+    .up! := { | .count += .step }
 }
-a := Counter.new
-b := Counter.new
-a.up
-a.count             # => 1
-b.count             # => 0
+c := Counter.new(2)
+c.up!
+c.count             # => 2
 ```
 
-`new` needs the arguments that `init!` takes, so `Dog.new` without a name is an error.
+Set lists and other values in `init!`, since those in `with` are shared by all. If a block of `extend` has any dots, it does the same: everything with a dot is added, can replace what's there, and is for both the type and what's made from it.
 
 | To | Write |
 | --- | --- |
-| Add slots to an existing object or type | `Dog.extend { .run := { \| 'runs' } }` |
-| Add everything from another type | `Dog.also(Comparable)` |
 | Get a method without calling it | `rex@speak`, which [remembers `rex`](#functions-as-values) |
 | Get it without an object, by a name in a text | `rex._retrieve('speak')` |
 | List the names of its own slots | `rex._slots` |
 | See where it comes from | `rex.parent`, `rex.ancestors` |
-
-There's no `super` to call the method that another one replaced.
-
-Built-in types can be extended the same way:
-
-```madi
-Number.extend { .double := { | SELF * 2 } }
-21.double           # => 42
-```
-
-Two mixins come with a lot of methods for one of yours. `Comparable` needs `<=>`, and gives `<`, `>`, `==` and `between?`. `Enumerable` needs `each`, and gives `map`, `sort`, `reduce` and [the rest](library.md#enumerable).
-
-```madi
-Box := Object.with {
-    .init! := { .size | }
-    .'<=>' := { other | .size <=> other.size }
-    .also(Comparable)
-}
-Box.new(1) < Box.new(2)                      # => True
-```
-
-For plain data, use [`type`](types.md#records) instead. It checks the fields.
 
 ## Missing names
 

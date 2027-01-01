@@ -14,12 +14,8 @@ MQTTMessage.extend {
 }
 
 # An error that the server answered with. Its code is a number of MQTT
-MQTTRefused := Error.with { }
-make_refused := { message, code |
-    error := MQTTRefused.new(message)
-    error.code := code
-    error
-}
+MQTTRefused := type(Error) { code : Integer? }
+make_refused := { message, code | MQTTRefused { message = message, code = code } }
 Ports := Map.new([['mqtt', 1883], ['mqtts', 8883]])
 Most := 256 * 1024 * 1024
 Problems := ['', "The server doesn't speak this version of MQTT", "The server doesn't take this name for the program", 'The server is not available', 'The user or password is wrong', 'The server does not allow this login']
@@ -116,11 +112,10 @@ listen := { open, topics, all? |
         }
         line
     }
-    made := ServiceTools.listener(waiting, @begin, @take, 30) { line | line.write(packet(192, '')) }
-    made.extend {
+    made := type(ServiceTools.listener(waiting, @begin, @take, 30) { line | line.write(packet(192, '')) }) {
         # Says that a message needs nothing more. Without it, one for a program
         # with a name comes again the next time.
-        .done := { message : MQTTMessage |
+        done := { message : MQTTMessage |
             if(message.number > 0 && all?) {
                 there? := made.turns.use { line |
                     same? := message.line == round
@@ -131,7 +126,7 @@ listen := { open, topics, all? |
             }
             Nil
         }
-    }
+    } { }
     made.turns.use { line | Nil }
     made
 }
@@ -143,7 +138,7 @@ MQTT.extend {
     .refused := { message, code | make_refused(message, code) }
 
     # What madi check can't see, since it's made from functions.
-    .names := { -> List | .open('mqtt://localhost')._slots ++ ServiceTools.listener_names ++ ['kept?', 'topic'] }
+    .names := { -> List | ServiceTools.names_of(.open('mqtt://localhost')) ++ ServiceTools.listener_names ++ ['kept?', 'topic'] }
 
     # Connects to a server, such as mqtt://user:password@localhost:1883. With
     # mqtts:// it's encrypted. It opens the connection for the first message, and
@@ -176,24 +171,22 @@ MQTT.extend {
     open_place := { address, trust |
         parts := connect(address, trust)
         place := parts.place
-        made := .asking(parts@ask)
-        made.extend {
+        type(.asking_type(parts@ask)) {
             # Waits for messages to topics, such as 'kitchen/heat'. A + stands for
             # any one part, and a # at the end for all that's left. Messages from
             # before are gone, apart from those that the server keeps.
-            .listen := { topics... | listen({ | open_line(place, trust, Nil) }, topics, False) }
+            listen := { topics... | listen({ | open_line(place, trust, Nil) }, topics, False) }
 
             # The same for a program with a name. What came while it wasn't there
             # comes when it's back, until it says done(message).
-            .listen_as := { name : String, topics... |
+            listen_as := { name : String, topics... |
                 if(name == '') { raise('listen_as needs a name for the program') }
                 listen({ | open_line(place, trust, name) }, topics, True)
             }
 
             # Ends the connection. Later uses of it are an error.
-            .close! := { | parts.turns.close!; Nil }
-        }
-        made
+            close! := { | parts.turns.close!; Nil }
+        } { }
     }
 
     # For a program that's recorded, see replay/services.madi.
@@ -205,23 +198,24 @@ MQTT.extend {
     }
 
     # What a program can do with one. ask gets a Map that can be JSON
-    .asking := { ask |
+    .asking := { ask | (.asking_type(@ask)) { } }
+
+    # Its type, for what has more methods than that
+    .asking_type := { ask |
         publish := { topic, value, keep? |
             if(topic == '' || topic.has?('+') || topic.has?('#')) { raise("A message needs one topic, without + and #, not '{topic}'") }
             ask(Map.new([['topic', topic], ['text', ServiceTools.to_text(value)], ['keep', keep?]]))
             Nil
         }
-        made := Object.with { }
-        made.extend {
+        type {
             # Sends a message to those who listen: text as it is, others as JSON.
             # Once this is over, the server has it.
-            .publish := { topic : String, value | publish(topic, value, False) }
+            publish := { topic : String, value | publish(topic, value, False) }
 
             # The same, but the server also keeps it for those who listen later,
             # until there's another one. An empty text removes it.
-            .keep := { topic : String, value | publish(topic, value, True) }
-            .toString := { -> String | 'MQTT' }
+            keep := { topic : String, value | publish(topic, value, True) }
+            toString := { -> String | 'MQTT' }
         }
-        made
     }
 }

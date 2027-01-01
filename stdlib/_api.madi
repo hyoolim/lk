@@ -140,11 +140,7 @@ reason_from := { value, depth |
     Nil
 }
 fail := { call, reply, why |
-    error := API.Failed.new("{call.name} {why}")
-    error.status := reply.status
-    error.reply := reply
-    error.call := call.name
-    raise(error)
+    raise(API.Failed { message = "{call.name} {why}", status = reply.status, reply = reply, call = call.name })
 }
 send := { api, call |
     request := request_for(api, call)

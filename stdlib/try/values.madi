@@ -2,7 +2,7 @@
 needs(Past, Replay, Scope)
 # Conditions of types can't be read, so these make values until one fits.
 # The block for fitting raises an error if its value doesn't
-NothingFits := Error.with { }
+NothingFits := type(Error) { }
 
 Try.extend {
     .Letters := 'abcdefghijklmnopqrstuvwxyz0123456789ABCXYZ'.toList.map { c | c.toString } ++

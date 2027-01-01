@@ -27,7 +27,7 @@ Tester.new('In loops').do {
     .test('a choice', loop_with { i | Picky { x = 2; y = i == 3 ? 'c' ! 'b' } .y }, ['b', 'b', "y of Picky must be one of 'a', 'b', not 'c'", 'b'])
     .test('one in another', loop_with { i | Tree { x = i; inner = Tree { x = i * 2 } } .inner.x }, [2, 4, 6, 8])
     .test('a list for each', loop_with { i | t := Tree { x = i }; t.items.push!(i); t.items }, [[1], [2], [3], [4]])
-    .test('a wrong type', loop_with { i | i == 3 ? { type { x := 1 } } ! i }, [1, 2, 'A type can only have fields such as x : Number or x : Number = 0', 4])
+    .test('a wrong type', loop_with { i | i == 3 ? { type { 1 + 2 } } ! i }, [1, 2, 'A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }', 4])
 
     # Views
     Full := type { t : String, n : Integer = 0 }

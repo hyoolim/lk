@@ -42,6 +42,11 @@ slots_of := { object |
     }
     slot_sets.at(key)
 }
+# What the ones of a type have by this name, or the type itself if they don't
+member_of := { object, name |
+    found := [object._member(name)]
+    found.at(0).nil? ? { object._retrieve(name) } ! { found.at(0) }
+}
 has_slot? := { object, name |
     if(slots_of(object).has?(name)) { return(True) }
 

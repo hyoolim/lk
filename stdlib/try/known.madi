@@ -1,5 +1,8 @@
 # What's worth trying, since the program has it somewhere
 needs(Past, Scope)
+
+# The texts and numbers of a program, and which ones only the variables have right now
+Both := type { texts : List, numbers : List, mine : List }
 Try.extend {
     # What values can be made from besides choices: texts and numbers that
     # a program has, since those do more than random ones. secret gives the
@@ -73,11 +76,11 @@ Try.extend {
 
         # What's in here, and after that what's only in the other one
         and_new := { inside |
-            all := Object.new
-            all.texts := texts ++ inside.texts.reject { t | seen.has?(t) }
-            all.numbers := numbers ++ inside.numbers.reject { n | seen.has?(n) }
-            all.mine := inside.texts
-            all
+            Both {
+                texts = texts ++ inside.texts.reject { t | seen.has?(t) }
+                numbers = numbers ++ inside.numbers.reject { n | seen.has?(n) }
+                mine = inside.texts
+            }
         }
         SCOPE
     }

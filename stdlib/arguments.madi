@@ -14,7 +14,7 @@ Arguments.extend {
     or_similar := tools@or_similar
 
     # What --help gives when parse is used
-    .Help := Error.with { }
+    .Help := type(Error) { }
 
     # How one field is written. Those with many are lists
     Field := type {

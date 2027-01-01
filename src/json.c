@@ -1195,7 +1195,7 @@ static void write_other(struct converter *self, vec_t *to, madi_obj_t *v, struct
         vec_clear(MADI_SEQ_DATA(self->place));
         write_value(self, to, plain, place, depth);
 
-    } else if (MADI_OBJ_IS_INSTANCE(v)) {
+    } else if (MADI_OBJ_IS_INSTANCE(v) && !madi_record_has_private(madi_obj_parent(v))) {
         write_record(self, to, v, place, depth);
 
     } else {

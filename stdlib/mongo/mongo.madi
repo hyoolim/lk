@@ -14,7 +14,7 @@ Ports := Map.new([['mongodb', 27017], ['mongodb+srv', 27017]])
 
 # An error that the server answered with. Its code is a number of MongoDB, such
 # as 11000 for a second one where there can only be one
-MongoRefused := Error.with { }
+MongoRefused := type(Error) { code : Integer? }
 
 # What a change did: how many documents it found, and how many are different now
 MongoChanged := type { found : Integer, changed : Integer, id : MongoId? }
@@ -39,11 +39,7 @@ ask_line := { line, command |
     if(in.number!(1) != 0) { raise('MongoDB answered in a way that it was not asked to') }
     read_bson(in.rest!)
 }
-make_refused := { message, code |
-    error := MongoRefused.new(message)
-    error.code := code
-    error
-}
+make_refused := { message, code | MongoRefused { message = message, code = code } }
 refuse := { message, code | raise(make_refused(message, code)) }
 check := { answer |
     if(answer.at('ok') != 1) { refuse(answer.at('errmsg') ||| 'MongoDB said no', answer.at('code')) }
@@ -128,7 +124,7 @@ Mongo.extend {
     .refused := { message, code | make_refused(message, code) }
 
     # What madi check can't see, since it's made from functions.
-    .names := { -> List | .open('mongodb://localhost')._slots ++ ['changed', 'found', 'id'] }
+    .names := { -> List | ServiceTools.names_of(.open('mongodb://localhost')) ++ ['changed', 'found', 'id'] }
 
     # Connects to a server or a group of them, such as
     # mongodb://user:password@one:27017,two:27017/shop?authSource=admin. With
@@ -168,12 +164,10 @@ Mongo.extend {
     }
     open_place := { address, trust |
         parts := connect(address, trust)
-        made := .asking(parts@ask)
-        made.extend {
+        type(.asking_type(parts@ask)) {
             # Ends the connection. Later uses of it are an error.
-            .close! := { | parts.turns.close!; Nil }
-        }
-        made
+            close! := { | parts.turns.close!; Nil }
+        } { }
     }
 
     # For a program that's recorded, see replay/services.madi.
@@ -192,7 +186,10 @@ Mongo.extend {
 
     # What a program can do with one. ask gets a command as a Map that can be
     # JSON, and returns the answer as one
-    .asking := { ask |
+    .asking := { ask | (.asking_type(@ask)) { } }
+
+    # Its type, for what has more methods than that
+    .asking_type := { ask |
         add := { where, records |
             if(records.size == 0) { return([]) }
             documents := records.map { r |
@@ -223,20 +220,19 @@ Mongo.extend {
             id := added.nil? ? Nil ! { from_bson(added.at('_id')) }
             MongoChanged { found = answer.at('n') - (added.nil? ? 0 ! 1), changed = answer.at('nModified'), id = id.is?(MongoId) ? id ! Nil }
         }
-        made := Object.with { }
-        made.extend {
+        type {
             # Adds a record or Map to a collection, and returns its id. Fields that
             # are Nil are left out.
-            .add := { where : String, record | add(where, [record]).at(0) }
+            add := { where : String, record | add(where, [record]).at(0) }
 
             # Adds all of a list at once.
-            .add_all := { where : String, records : List -> List | add(where, records) }
+            add_all := { where : String, records : List -> List | add(where, records) }
 
             # Returns a list with what the query finds. The type is a record, or Map
             # for anything. A query in brackets is a list of steps, as in
             # '[{$match: {kind: ?}}, {$sort: {price: 1}}]'.
-            .all := { kind, where : String -> List | .all(kind, where, '{}') }
-            .all += {
+            all := { kind, where : String -> List | .all(kind, where, '{}') }
+            all += {
                 kind
                 where : String
                 query : String
@@ -247,7 +243,7 @@ Mongo.extend {
             }
 
             # Returns only the first, or Nil if there's none.
-            .first := {
+            first := {
                 kind
                 where : String
                 query : String
@@ -258,8 +254,8 @@ Mongo.extend {
             }
 
             # Says how many there are.
-            .count := { where : String -> Integer | .count(where, '{}') }
-            .count += {
+            count := { where : String -> Integer | .count(where, '{}') }
+            count += {
                 where : String
                 query : String
                 values...
@@ -270,7 +266,7 @@ Mongo.extend {
 
             # Changes all that the query finds, as in '{$inc: {count: ?}}'. The
             # values are for both texts, one after the other.
-            .update := {
+            update := {
                 where : String
                 query : String
                 change : String
@@ -280,7 +276,7 @@ Mongo.extend {
             }
 
             # The same, but adds one if there's none.
-            .update_or_add := {
+            update_or_add := {
                 where : String
                 query : String
                 change : String
@@ -290,7 +286,7 @@ Mongo.extend {
             }
 
             # Deletes all that the query finds, and returns how many.
-            .delete := {
+            delete := {
                 where : String
                 query : String
                 values...
@@ -301,9 +297,8 @@ Mongo.extend {
 
             # Runs any command, as in '{listCollections: 1}', and returns the
             # answer.
-            .run := { command : String, values... -> Map | from_bson(ask(read_queries([command], values).at(0))) }
-            .toString := { -> String | 'Mongo' }
+            run := { command : String, values... -> Map | from_bson(ask(read_queries([command], values).at(0))) }
+            toString := { -> String | 'Mongo' }
         }
-        made
     }
 }

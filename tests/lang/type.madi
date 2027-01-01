@@ -186,8 +186,8 @@ Tester.new('Type').do {
     } } - line { raise('x') }, -1)
 
     # Declaring
-    only := 'A type can only have fields such as x : Number or x : Number = 0'
-    .test('no type', attempt { type { x := 1 } }, only)
+    only := 'A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }'
+    .test('no type', attempt { type { 1 + 2 } }, only)
     .test('other code', attempt { type { writeLine('x') } }, only)
     .test('a type without a name', [type { x : Number.from(0) } { x = 1 } .x, attempt { type { x : (1 + 2) } }], [1, only])
     .test('a long name', attempt { type { x : Number } { qwertyuiopqwertyuiopqwertyuiopqwertyuiop = 1 } }, 'Record has no qwertyuiopqwertyuiopqwertyuiopqwertyuiop. It has x')
@@ -281,7 +281,7 @@ Tester.new('Type').do {
     .test('letters that changed places', [attempt { | box.wdith }, attempt { | box.hieght }], ['Box has no wdith. Did you mean width?', 'Box has no hieght. Did you mean height?'])
     .test('nothing like it', attempt { | box.something_else }, 'Box has no something_else. It has width, height')
     .test('fields without types', [attempt { type { a, b } }, attempt { type { a | b : Number } }], [only, only])
-    .test('with on a type', attempt { | Box.with { width = 1 } }, 'Only a record can do this, and Box is a type')
+    .test('with on a type', attempt { | Box.with { width = 1 } }, 'with makes a changed copy of a record, and Box is a type. To make a type from it, write type(Box) { ... }')
     .test('a built-in type', attempt { | Integer = 5 }, 'Cannot assign to readonly slot Integer')
 
     # Everything that two records hold

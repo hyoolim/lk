@@ -41,7 +41,7 @@ SqlServer.extend {
 
     # What open gives, for madi check, which reads the SQL then too.
     .example := { | Database.example }
-    .names := { -> List | .example._slots }
+    .names := { -> List | ServiceTools.names_of(.example) }
 
     # Connects to a server, such as sqlserver://user:password@localhost:1433/shop.
     # With sqlservers:// it's encrypted. It opens the connection for the first
@@ -52,16 +52,13 @@ SqlServer.extend {
     .open += { address : String, trust | open_place(address, [trust]) }
     open_place := { address, trust |
         place := ServiceTools.read_address(address, Ports)
-        Database.server_with_turns({ | open_talk(place, trust) }, SqlServerRefused) { around | kind_with(@around) }
+        Database.server_with_turns({ | open_talk(place, trust) }, SqlServerRefused) { around | kind_with(@around) } { }
     }
 
     # For a program with steps, see replay/services.madi
-    .asking := { ask | Database.asking_server(@ask, { | True }, kind_with { block | block() }) }
-    .refused := { message, code |
-        error := SqlServerRefused.new(message)
-        error.code := code
-        error
-    }
+    .asking := { ask | (.asking_type(@ask)) { } }
+    .asking_type := { ask | Database.asking_server(@ask, { | True }, kind_with { block | block() }) }
+    .refused := { message, code | SqlServerRefused { message = message, code = code } }
     .for_steps := { address |
         place := ServiceTools.read_address(address, Ports)
         Database.server_for_steps(Database.server_line { | open_talk(place, []) })

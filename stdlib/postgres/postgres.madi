@@ -20,13 +20,9 @@ PostgresMessage.extend {
 
 # An error that the server answered with. code has five letters or digits,
 # https://www.postgresql.org/docs/current/errcodes-appendix.html
-PostgresRefused := Error.with { }
+PostgresRefused := type(Error) { code : String? }
 Ports := Map.new([['postgres', 5432], ['postgresql', 5432]])
-refused := { message, code |
-    made := PostgresRefused.new(message)
-    made.code := code
-    made
-}
+refused := { message, code | PostgresRefused { message = message, code = code } }
 
 # What's special about it, compared with SQLite
 kind_with := { around |
@@ -51,7 +47,7 @@ Postgres.extend {
     .example := { | .open('postgres://localhost') }
 
     # What madi check can't see, since it's made from functions.
-    .names := { -> List | .example._slots ++ ServiceTools.listener_names ++ ['channel'] }
+    .names := { -> List | ServiceTools.names_of(.example) ++ ServiceTools.listener_names ++ ['channel'] }
 
     # Connects to a server, such as postgres://user:password@localhost:5432/shop.
     # ?sslmode=require at the end encrypts it. It opens the connection for the
@@ -63,19 +59,18 @@ Postgres.extend {
     open_place := { address, trust |
         place := read_place(address, trust)
         open := { | open_line(place) }
-        made := Database.server_with_turns(@open, PostgresRefused) { around | kind_with(@around) }
-        made.extend {
+        type(Database.server_with_turns(@open, PostgresRefused) { around | kind_with(@around) }) {
             # Sends a message to those who listen now, or once a change is over.
-            .notify := { channel : String, value | .run('select pg_notify(?, ?)', channel, ServiceTools.to_text(value)); Nil }
+            notify := { channel : String, value | .run('select pg_notify(?, ?)', channel, ServiceTools.to_text(value)); Nil }
 
             # Waits for messages to channels. Messages from before are gone.
-            .listen := { channels... | listen(@open, channels) }
-        }
-        made
+            listen := { channels... | listen(@open, channels) }
+        } { }
     }
 
     # For a program with steps, see replay/services.madi
-    .asking := { ask | Database.asking_server(@ask, { | True }, kind_with { block | block() }) }
+    .asking := { ask | (.asking_type(@ask)) { } }
+    .asking_type := { ask | Database.asking_server(@ask, { | True }, kind_with { block | block() }) }
     .for_steps := { address |
         place := read_place(address, [])
         Database.server_for_steps(Database.server_line { open_line(place) })
@@ -105,7 +100,7 @@ listen := { open, channels |
         line
     }
     take := { line | line.take_message; keep(line) }
-    made := ServiceTools.listener(waiting, @begin, @take, 30) { line | line.ask('', [], False); keep(line) }
+    made := ServiceTools.listener(waiting, @begin, @take, 30) { line | line.ask('', [], False); keep(line) } { }
 
     # It gets everything from here on, so it has to have begun
     made.turns.use { line | Nil }

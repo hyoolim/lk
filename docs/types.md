@@ -186,15 +186,14 @@ hit?(Flower { x = 1 }, Bee { y = 9 })            # => False
 hit?(5, Bee { y = 9 })                           # Error: No case of hit? takes these arguments
 ```
 
-Operators, printing and reading are methods. Add those with `extend`, before the first record of that type is made:
+Operators, printing and reading are methods, which go next to the fields. [Objects](language.md#objects) says more about those, and about parents such as `Comparable`:
 
 ```madi
-Weight := type { grams : Integer }
-Weight.extend {
-    .'+' := { other : Weight | Weight { grams = .grams + other.grams } }
-    .'<=>' := { other : Weight | .grams <=> other.grams }
-    .also(Comparable)
-    .toString := { | (.grams / 1000).toString(0, 2) ++ ' kg' }
+Weight := type(Comparable) {
+    grams : Integer
+    '+' := { other : Weight | Weight { grams = .grams + other.grams } }
+    '<=>' := { other : Weight | .grams <=> other.grams }
+    toString := { | (.grams / 1000).toString(0, 2) ++ ' kg' }
 }
 
 tea := Weight { grams = 435 }
@@ -202,7 +201,6 @@ total := tea + Weight { grams = 65 }
 total.toString              # => '0.50 kg'
 tea < total                 # => True
 tea + 5                     # Error: Weight has no + that takes Integer
-Weight.extend { .half := 1 } # Error: Cannot add half to a type that's already in use
 ```
 
 `+=`, `-=`, `*=` and `/=` follow from `+`, `-`, `*` and `/`. For prices, [`Money`](library.md#money) is there already.
@@ -525,16 +523,15 @@ add := { p : pair_of(Integer) | p.left + p.right }
 add(Point { left = 1, right = 2 })          # => 3
 ```
 
-This is what other languages have generics for. The same arguments give the same type, so `pair_of(Integer) == pair_of(Integer)` is `True`. The function can add methods as well:
+This is what other languages have generics for. The same arguments give the same type, so `pair_of(Integer) == pair_of(Integer)` is `True`. The type can have methods as well:
 
 ```madi
 stack_of := { item |
-    Stack := type { items : list_of(item) = [] }
-    Stack.extend {
-        .push! := { x | .items.push!(x); SELF }
-        .top := { | .items.last }
+    type {
+        items : list_of(item) = []
+        push! := { x | .items.push!(x); SELF }
+        top := { | .items.last }
     }
-    Stack
 }
 Numbers := stack_of(Integer)
 numbers := Numbers { }

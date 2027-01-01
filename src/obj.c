@@ -138,6 +138,16 @@ static void Dretrieve_obj_str(madi_obj_t *self, madi_scope_t *local) {
         MADI_RETURN(MADI_NIL);
 }
 
+// What the ones of a type have by this name
+static void Dmember_obj_str(madi_obj_t *self, madi_scope_t *local) {
+    struct madi_slot *slot = madi_obj_find_member(self, MADI_ARG(0), NULL);
+
+    if (slot != NULL)
+        MADI_RETURN(madi_obj_get_value_from_slot(self, slot));
+    else
+        MADI_RETURN(MADI_NIL);
+}
+
 // For names that are only known while running, such as the fields in JSON
 static void Dset_slot_obj_str_obj(madi_obj_t *self, madi_scope_t *local) {
     if (MADI_OBJ_IS_INSTANCE(self))
@@ -331,6 +341,7 @@ void madi_obj_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(obj, "==", eq_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "same_object?", is_same_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_retrieve", Dretrieve_obj_str, str, NULL);
+    madi_obj_set_cfunc_madi(obj, "_member", Dmember_obj_str, str, NULL);
     madi_obj_set_cfunc_madi(obj, "_set_slot", Dset_slot_obj_str_obj, str, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_slots", Dslots_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "alloc", alloc_obj, NULL);

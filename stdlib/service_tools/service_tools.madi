@@ -126,22 +126,23 @@ ServiceTools.extend {
             busy? = False
             result
         }
-        made := Object.with { }
-        made.extend {
-            .use := { block : Function |
+        type {
+            use := { block : Function |
                 mine := ~run(@last, @block)
                 last = { | rescue { e | Nil }; mine; Nil }
                 mine
             }
-            .close! := { | closed? = True; drop!() }
-            .closed? := { -> Boolean | closed? }
+            close! := { | closed? = True; drop!() }
+            closed? := { -> Boolean | closed? }
 
             # Waits until something arrived or the time is over, without having
             # a turn.
-            .wait := { seconds : Number | line.nil? ? Nil ! { line.ready?(seconds); Nil } }
-        }
-        made
+            wait := { seconds : Number | line.nil? ? Nil ! { line.ready?(seconds); Nil } }
+        } { }
     }
+
+    # The methods of something that's made from types which functions made
+    .names_of := { made -> List | made.ancestors.keep { t | t.is?(Record) && !t.same_object?(Record) } .flat_map { t | t._slots } .unique }
 
     # What madi check can't see, since it's made from functions.
     .names := { -> List | ._slots ++ .listener_names ++ ['closed?', 'hosts', 'options', 'password', 'path', 'scheme', 'turns', 'use', 'user', 'wait'] }
@@ -149,7 +150,7 @@ ServiceTools.extend {
     # What those that wait have, and their messages, for madi check.
     .listener_names := ['again?', 'done', 'each', 'headers', 'key', 'next', 'read', 'text']
 
-    # Waits for messages of a queue. open connects and says which ones, and take
+    # The type of what waits for messages of a queue. open connects and says which ones, and take
     # reads what arrived and puts the messages into the list waiting. beat says
     # that it's still there, every so many seconds.
     .listener := {
@@ -161,13 +162,12 @@ ServiceTools.extend {
         ---
         turns := .take_turns(False, @open)
         last := now
-        made := Object.with { }
-        made.extend {
-            .turns := turns
+        type {
+            turns := turns
 
             # Waits for the next message, and returns Nil if there was none for
             # so long.
-            .next := { time : Duration |
+            next := { time : Duration |
                 end := now + time.seconds
                 loop {
                     if(turns.closed?) { raise('This connection is closed') }
@@ -185,15 +185,14 @@ ServiceTools.extend {
 
             # Calls the block with each message, until something in there calls
             # close!.
-            .each := { block : Function |
+            each := { block : Function |
                 while(!turns.closed?) {
                     found := .next(1.h)
                     if(!found.nil?) { block(found) }
                 }
             }
-            .close! := { | turns.close! }
+            close! := { | turns.close! }
         }
-        made
     }
 
     # Logs in with SCRAM (RFC 5802 and 7677), without sending the password. kind is

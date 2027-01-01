@@ -24,7 +24,7 @@ ModuleRecording.extend {
     Quiet := Set.new(['write', 'writeLine', 'sleep'])
 
     # Raised in a module that asks what nobody knows, or didn't get an answer
-    Stopped := Error.with { }
+    Stopped := type(Error) { }
     function? := { v | v.is?(Function) }
     scope? := { v | function?(v).not? && v.is?(Scope) }
     type? := { v | v.is?(Record) ? { v._type? } ! { v._CLASS == 'OneOf' } }
@@ -485,7 +485,7 @@ ModuleRecording.extend {
             error := { name, text |
                 kind := name == 'Error' ? Error ! { find_type(name) ||| new_error(name) }
                 result := kind.alloc
-                result.message := text
+                if(kind.is?(Record)) { result.message = text } else { result.message := text }
                 result
             }
             make_record := { name, fields, find |
@@ -533,7 +533,7 @@ ModuleRecording.extend {
             types.at(name)
         }
         new_error := { name |
-            kind := Error.with { }
+            kind := type(Error) { }
             kind._CLASS := name
             types.set!(name, kind)
             kind

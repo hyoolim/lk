@@ -20,7 +20,7 @@ Format.extend {
     Options := type { programs : list_of(String), check? : Boolean = False }
 
     # Code that can't be read
-    Problem := Error.with { .init! := { .line, .message | } }
+    Problem := type(Error) { line : Integer }
 
     # A word, sign, text, bracket or comment
     Part := type {
@@ -58,7 +58,7 @@ Format.extend {
         found := Madi._parts(code)
         problem := found.at(2)
         if(!problem.nil?) {
-            raise(Problem.new(found.at(1), problem.size > 3 ? problem ! { "There's a {problem} too many" }))
+            raise(Problem { line = found.at(1), message = problem.size > 3 ? problem ! { "There's a {problem} too many" } })
         }
         found.at(0)
     }

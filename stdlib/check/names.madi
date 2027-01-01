@@ -192,11 +192,42 @@ collect_all := { list, place |
         collect(c, place)
     }
 }
+
+# What type(Animal) { ... } and Number.extend { ... } have without a dot is
+# for what's made from them. From here on, methods in there look as if
+# they had one
+declares_members? := { c |
+    if(c.args.nil? || c.args.size == 0 || c.args.last.kind != 'function') { return(False) }
+    if(c.kind == 'bare') { return(c.name == 'type') }
+    c.kind == 'dot' && c.name == 'extend' && c.args.last.body.all? { s | member?(s) }
+}
+member? := { s |
+    if(s.args.nil? || s.args.size == 0 || s.args.last.kind != 'function') { return(False) }
+    if(s.kind == 'bare') { return(s.name == ':=' && s.args.size == 2) }
+    s.kind == 'dot' && (s.on.kind == 'text' && s.name == ':=' || (s.name == '+=' && (s.on.kind == 'text' || s.on.kind == 'bare')))
+}
+mark_members := { body |
+    body.each { s |
+        if(member?(s)) {
+            if(s.kind == 'bare') {
+                s.kind := 'self'
+            } else if(s.name == ':=') {
+                s.kind := 'self'
+                s.args := [s.on] ++ s.args
+                s.on := Nil
+            } else if(s.on.kind != 'self') {
+                if(s.on.kind == 'text') { s.on.name := s.on.value }
+                s.on.kind := 'self'
+            }
+        }
+    }
+}
 collect := { c, place |
     kind := c.kind
     if(kind == 'number' || (kind == 'character')) { return(Nil) }
     if(kind == 'text') { program.texts.push!(c.value); return(Nil) }
     if(kind == 'function') { collect_function(c, place); return(Nil) }
+    if(declares_members?(c)) { mark_members(c.args.last.body) }
     if(!c.on.nil?) { collect(c.on, place) }
     name := c.name
     args := c.args

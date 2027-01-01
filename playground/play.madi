@@ -369,7 +369,7 @@ make_kept := { languages |
     SCOPE
 }
 
-Stopped := Error.with { }
+Stopped := type(Error) { }
 stop := { text | raise(Stopped.new(text)) }
 
 make_play := { |

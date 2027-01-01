@@ -167,9 +167,12 @@ look_bare := { c, place, at |
     making? := type.nil? ? False ! { type.kind == 'type' || (type.kind == 'the' ? { shape?(type.of) } ! False) }
     if(making?) { look_fields(c, type.of, type.kind == 'type', place, at, True); return(Nil) }
     if((name == 'type' || name == 'action') && f.kind == 'live' && args.nil?.not?) {
-        if(args.size == 1 && (args.at(0).kind == 'function')) {
-            look_shape(args.at(0))
-            return(Nil)
+        if(args.size > 0) {
+            if(args.last.kind == 'function') {
+                look_all(args.limit(args.size - 1), place, at)
+                look_shape(args.last)
+                return(Nil)
+            }
         }
     }
     if(!args.nil?) { look_args(c, place, at, Nil) }
@@ -546,10 +549,10 @@ check_member := { c, on, name, place |
         return(Nil)
     }
     if(kind == 'record') {
-        if(!(on.of.fields.has?(name) || (has_slot?(Record, name)))) { report(c.line, no_field(on.of, name)) }
+        if(!(on.of.fields.has?(name) || has_slot?(Record, name) || on.of.methods.has?(name))) { report(c.line, no_field(on.of, name)) }
         return(Nil)
     }
-    if(kind == 'type' && name == 'new') {
+    if(kind == 'type' && name == 'new' && !on.of.methods.has?('new')) {
         own := name_of(on.of)
         report(c.line, own ++ ' is made with its fields by name, such as ' ++ own ++ ' { x = 1 }' ++ (!built_in?(own, False) ? '' ! {
             '. It hides the ' ++ own ++ ' of the library, so give it another name'
@@ -699,8 +702,8 @@ look_shape += { block, view? |
         field? := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
         if(field? && (s.args.nil? ? False ! { s.args.size > 1 })) {
             note(s.args.at(0).start, s.args.at(0).value, 'field', block.place, Nil)
-            look_type(s.args.at(1), block.place)
-            check_answer(s.args.at(0).value, s.args.at(1), block.place, s.line)
+            first? := s.args.size == 2 && s.name == ':='
+            first? ? { look(s.args.at(1), block.place, Nil) } ! { look_type(s.args.at(1), block.place); check_answer(s.args.at(0).value, s.args.at(1), block.place, s.line) }
             if(s.args.size == 3) {
                 look(s.args.at(2), block.place, Nil)
                 check_value(s.args.at(2), s.args.at(1), block.place, s.args.at(0).value, s.line)
@@ -717,13 +720,15 @@ look_shape += { block, view? |
             } else if(!prefix?(s)) {
                 report(s.line, "A prefix is a text with small letters, as in prefix('seo')")
             }
+        } else if(method?(s)) {
+            look(s, block.place, Nil)
         } else if(rule?(s)) {
             ask(s.args.at(1), 'rule', s.args.at(0))
             look(s.args.at(1), block.place, Nil)
         } else if(s.kind == 'bare' && s.name == 'always') {
             report(s.line, "A rule has a text and a block, as in always('x is small') \{ x < 9 }")
         } else {
-            report(s.line, 'A type can only have fields such as x : Number or x : Number = 0')
+            report(s.line, 'A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }')
         }
     }
 }

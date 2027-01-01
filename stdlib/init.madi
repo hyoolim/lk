@@ -1,8 +1,43 @@
 # "Classes"
 Global.Able := Object.with { }
-Global.Comparable := Able.with { }
 Global.Enumerable := Able.with { }
 Global.Range := Object.with { }
+
+# Comparable
+# For a type with its own <=>, as in Size := type(Comparable) { ... }
+Global.Comparable := type {
+
+    # Returns true if it's in between min and max, using < and >
+    # operators for comparison, false otherwise.
+    between? := { min, max | min <= SELF && SELF <= max }
+
+    # Returns true if it's equal to the other, using <=> operator
+    # for comparison, false otherwise.
+    '==' := { other | (SELF <=> other) == 0 }
+
+    # Returns the one that's bigger or smaller.
+    max := { other | SELF < other ? other ! SELF }
+    min := { other | SELF > other ? other ! SELF }
+
+    # Returns itself, or the nearest end if it's outside of them.
+    clamp := { min, max | SELF < min ? min ! { SELF > max ? max ! SELF } }
+
+    # Returns true if it's greater than or equal to the other, using
+    # < operator for comparison, false otherwise.
+    '>=' := { other | (SELF < other).not? }
+
+    # Returns true if it's greater than the other, using <=> operator for
+    # comparison, false otherwise.
+    '>' := { other | (SELF <=> other) > 0 }
+
+    # Returns true if it's less than or equal to the other, using
+    # > operator for comparison, false otherwise.
+    '<=' := { other | (SELF > other).not? }
+
+    # Returns true if it's less than the other, using <=> operator for
+    # comparison, false otherwise.
+    '<' := { other | (SELF <=> other) < 0 }
+}
 
 # Boolean
 Boolean.extend {
@@ -47,41 +82,6 @@ CharacterSet.extend {
 }
 
 # CFunction < Function
-
-# Comparable < Able
-Comparable.extend {
-
-    # Returns true if it's in between min and max, using < and >
-    # operators for comparison, false otherwise.
-    .between? := { min, max | min <= SELF && SELF <= max }
-
-    # Returns true if it's equal to the other, using <=> operator
-    # for comparison, false otherwise.
-    .'==' := { other | (SELF <=> other) == 0 }
-
-    # Returns the one that's bigger or smaller.
-    .max := { other | SELF < other ? other ! SELF }
-    .min := { other | SELF > other ? other ! SELF }
-
-    # Returns itself, or the nearest end if it's outside of them.
-    .clamp := { min, max | SELF < min ? min ! { SELF > max ? max ! SELF } }
-
-    # Returns true if it's greater than or equal to the other, using
-    # < operator for comparison, false otherwise.
-    .'>=' := { other | (SELF < other).not? }
-
-    # Returns true if it's greater than the other, using <=> operator for
-    # comparison, false otherwise.
-    .'>' := { other | (SELF <=> other) > 0 }
-
-    # Returns true if it's less than or equal to the other, using
-    # > operator for comparison, false otherwise.
-    .'<=' := { other | (SELF > other).not? }
-
-    # Returns true if it's less than the other, using <=> operator for
-    # comparison, false otherwise.
-    .'<' := { other | (SELF <=> other) < 0 }
-}
 
 # Map
 Map.extend {
@@ -385,9 +385,15 @@ ENV.extend {
 
 # Error
 Error.extend {
-    .init! := { | }
-    .init! += { .message : String | }
-    .toString := { -> String | .message.toString }
+    init! := { | }
+    init! += { .message : String | }
+    toString := { -> String | .message.toString }
+
+    # Says which field or line it's about, unless it already does
+    _note := { name, value |
+        if(._retrieve(name).nil?) { .is?(Record) ? { ._put_field(name, value) } ! { ._set_slot(name, value) } }
+        SELF
+    }
 }
 MessageError.extend {
     .toString := { -> String |
@@ -915,36 +921,35 @@ Range.extend {
 # Values without an order that matters, where each is only in it once.
 # It takes what can be the key of a map, and goes over them in the order
 # in which they were added.
-Global.Set := Object.with { }
-Set.extend {
-    .init! := { | ._items := Map.new }
-    .init! += { items | ._items := Map.new; .add_all!(items) }
-    .add! := { v -> Set | ._items.set!(v, True); SELF }
-    .add_all! := { items -> Set | items.each { v | .add!(v) }; SELF }
+Global.Set := type(Enumerable) {
+    _items := Map.new
+    .new := { | SELF { } }
+    .new += { items | SELF { } .add_all!(items) }
+    add! := { v -> Set | ._items.set!(v, True); SELF }
+    add_all! := { items -> Set | items.each { v | .add!(v) }; SELF }
 
     # Returns whether it was there.
-    .remove! := { v -> Boolean | had? := ._items.has?(v); ._items.remove!(v); had? }
-    .clear! := { -> Set | ._items.clear!; SELF }
-    .clone := { -> Set | Set.new(SELF) }
-    .size := { -> Integer | ._items.size }
-    .each := { block | ._items.keys.each(block) }
-    .toList := { -> List | ._items.keys }
-    ._to_boolean := { -> Boolean | .size != 0 }
-    .toCode := { -> String | 'Set.new(' ++ .toList.toCode ++ ')' }
-    .toString := { -> String | .toCode }
-    .also(Enumerable)
+    remove! := { v -> Boolean | had? := ._items.has?(v); ._items.remove!(v); had? }
+    clear! := { -> Set | ._items.clear!; SELF }
+    clone := { -> Set | Set.new(SELF) }
+    size := { -> Integer | ._items.size }
+    each := { block | ._items.keys.each(block) }
+    toList := { -> List | ._items.keys }
+    _to_boolean := { -> Boolean | .size != 0 }
+    toCode := { -> String | 'Set.new(' ++ .toList.toCode ++ ')' }
+    toString := { -> String | .toCode }
 
     # Everything from both, only what's not in the other, and only
     # what's in both.
-    .'+' := { other -> Set | .clone.add_all!(other) }
-    .'-' := { other : Set -> Set | Set.new(.reject { v | other.has?(v) }) }
-    .shared := { other : Set -> Set | Set.new(.keep { v | other.has?(v) }) }
-    .'==' := { other : Set -> Boolean | .size == other.size && (.inside?(other)) }
-    .'==' += { other -> Boolean | False }
+    '+' := { other -> Set | .clone.add_all!(other) }
+    '-' := { other : Set -> Set | Set.new(.reject { v | other.has?(v) }) }
+    shared := { other : Set -> Set | Set.new(.keep { v | other.has?(v) }) }
+    '==' := { other : Set -> Boolean | .size == other.size && (.inside?(other)) }
+    '==' += { other -> Boolean | False }
 
     # Returns true if the other one has everything that's in this one.
-    .inside? := { other : Set -> Boolean | .each { v | if(!other.has?(v)) { return(False) } }; True }
-    .has? := { v -> Boolean | ._items.has?(v) }
+    inside? := { other : Set -> Boolean | .each { v | if(!other.has?(v)) { return(False) } }; True }
+    has? := { v -> Boolean | ._items.has?(v) }
 }
 
 # Heap
@@ -1142,7 +1147,7 @@ Record.extend {
     }
     ._read_field := { name, text |
         rescue { e |
-            if(e._retrieve('field').nil?) { e.field := name }
+            e._note('field', name)
             raise(e)
         }
         kind := ._field_type(name)
@@ -1500,11 +1505,11 @@ Duration.extend {
     .toCode := { -> String | ._type? ? 'Duration' ! { .amount.toString ++ '.' ++ .unit } }
 }
 Number.extend {
-    .ms := { -> Duration | Duration { amount = SELF, unit = 'ms' } }
-    .s := { -> Duration | Duration { amount = SELF, unit = 's' } }
-    .min += { -> Duration | Duration { amount = SELF, unit = 'min' } }
-    .h := { -> Duration | Duration { amount = SELF, unit = 'h' } }
-    .d := { -> Duration | Duration { amount = SELF, unit = 'd' } }
+    ms := { -> Duration | Duration { amount = SELF, unit = 'ms' } }
+    s := { -> Duration | Duration { amount = SELF, unit = 's' } }
+    min += { -> Duration | Duration { amount = SELF, unit = 'min' } }
+    h := { -> Duration | Duration { amount = SELF, unit = 'h' } }
+    d := { -> Duration | Duration { amount = SELF, unit = 'd' } }
 }
 
 # Date
@@ -1530,8 +1535,7 @@ Madi._time_zones := { -> String |
     _load(time_zones_file, Global, module)
     module.zones
 }
-Global.Date := type { number : Integer }
-Date.extend {
+Global.Date := { |
     names := { text | text % ' ' }
     month_names := names('January February March April May June July August September October November December')
     weekday_names := names('Monday Tuesday Wednesday Thursday Friday Saturday Sunday')
@@ -1556,87 +1560,90 @@ Date.extend {
     }
     pad := { n, width | text := n.toString; ('0' ** ((width - text.size).max(0))) ++ text }
 
-    .new := {
-        year : Integer
-        month : Integer
-        day : Integer
-        -> Date
-        ---
-        if(!month.between?(1, 12)) { raise('There is no month ' ++ month.toString) }
-        if(!day.between?(1, days_in(year, month))) {
-            raise(month_names.at(month - 1) ++ ' ' ++ year.toString ++ ' has no day ' ++ day.toString)
-        }
-        Date { number = count(year, month, day) }
-    }
-
-    # Reads text such as 2026-12-31.
-    .read := { text : String -> Date |
-        parts := text.trim % '-'
-        if(!(parts.size == 3 && (parts.all? { p | p.size > 0 && (p.all? { c | c.digit? }) }))) {
-            raise("'" ++ text ++ "' is not a date such as 2026-12-31")
-        }
-        Date.new(*(parts.map { p | p.toInteger }))
-    }
-    .from_json := { text : String -> Date | Date.read(text) }
-    .to_json := { -> String | .toString }
-
-    .year := { -> Integer | split(.number).at(0) }
-    .month := { -> Integer | split(.number).at(1) }
-    .day := { -> Integer | split(.number).at(2) }
-    .month_name := { -> String | month_names.at(.month - 1) }
-
-    # From 1 for Monday to 7 for Sunday.
-    .weekday := { -> Integer | (.number + 3) % 7 + 1 }
-    .weekday_name := { -> String | weekday_names.at(.weekday - 1) }
-    .leap_year? := { -> Boolean | leap?(.year) }
-    .days_in_month := { -> Integer | days_in(.year, .month) }
-
-    # When the day starts in UTC, for Time.at.
-    .seconds := { -> Integer | .number * 86400 }
-
-    .'+' := { days : Integer | Date { number = .number + days } }
-    .'-' := { days : Integer | Date { number = .number - days } }
-    .'-' += { other : Date | .number - other.number }
     whole_days := { time |
         days := time / 1.d
         if(days != days.floor) { raise('A date can only move by whole days, not ' ++ time.toString) }
         days.floor
     }
-    .'+' += { time : Duration | SELF + whole_days(time) }
-    .'-' += { time : Duration | SELF - whole_days(time) }
-    .succ := { -> Date | SELF + 1 }
 
-    # Returns the Time when clocks in a time zone show something such as
-    # 09:30 on that day.
-    .at := {
-        clock : String
-        zone : String
-        ---
-        time_parts().read_date_at(clock, SELF, zone)
-    }
+    type(Comparable) {
+        number : Integer
 
-    # Returns a pattern, which reads and writes dates as text such as
-    # '{day}.{month}.{year}'.
-    .like := { text : String | time_parts().TimePattern.new(Date, text, Nil) }
+        .new := {
+            year : Integer
+            month : Integer
+            day : Integer
+            -> Date
+            ---
+            if(!month.between?(1, 12)) { raise('There is no month ' ++ month.toString) }
+            if(!day.between?(1, days_in(year, month))) {
+                raise(month_names.at(month - 1) ++ ' ' ++ year.toString ++ ' has no day ' ++ day.toString)
+            }
+            Date { number = count(year, month, day) }
+        }
 
-    # Keeps the day, or takes the last one of a month that's too short.
-    .add_months := { months : Integer -> Date |
-        parts := split(.number)
-        all := parts.at(0) * 12 + parts.at(1) - 1 + months
-        year := all // 12
-        month := all % 12 + 1
-        Date.new(year, month, parts.at(2).min(days_in(year, month)))
+        # Reads text such as 2026-12-31.
+        .read := { text : String -> Date |
+            parts := text.trim % '-'
+            if(!(parts.size == 3 && (parts.all? { p | p.size > 0 && (p.all? { c | c.digit? }) }))) {
+                raise("'" ++ text ++ "' is not a date such as 2026-12-31")
+            }
+            Date.new(*(parts.map { p | p.toInteger }))
+        }
+        .from_json := { text : String -> Date | Date.read(text) }
+        to_json := { -> String | .toString }
+
+        year := { -> Integer | split(.number).at(0) }
+        month := { -> Integer | split(.number).at(1) }
+        day := { -> Integer | split(.number).at(2) }
+        month_name := { -> String | month_names.at(.month - 1) }
+
+        # From 1 for Monday to 7 for Sunday.
+        weekday := { -> Integer | (.number + 3) % 7 + 1 }
+        weekday_name := { -> String | weekday_names.at(.weekday - 1) }
+        leap_year? := { -> Boolean | leap?(.year) }
+        days_in_month := { -> Integer | days_in(.year, .month) }
+
+        # When the day starts in UTC, for Time.at.
+        seconds := { -> Integer | .number * 86400 }
+
+        '+' := { days : Integer | Date { number = .number + days } }
+        '-' := { days : Integer | Date { number = .number - days } }
+        '-' += { other : Date | .number - other.number }
+        '+' += { time : Duration | SELF + whole_days(time) }
+        '-' += { time : Duration | SELF - whole_days(time) }
+        succ := { -> Date | SELF + 1 }
+
+        # Returns the Time when clocks in a time zone show something such as
+        # 09:30 on that day.
+        at := {
+            clock : String
+            zone : String
+            ---
+            time_parts().read_date_at(clock, SELF, zone)
+        }
+
+        # Returns a pattern, which reads and writes dates as text such as
+        # '{day}.{month}.{year}'.
+        .like := { text : String | time_parts().TimePattern.new(Date, text, Nil) }
+
+        # Keeps the day, or takes the last one of a month that's too short.
+        add_months := { months : Integer -> Date |
+            parts := split(.number)
+            all := parts.at(0) * 12 + parts.at(1) - 1 + months
+            year := all // 12
+            month := all % 12 + 1
+            Date.new(year, month, parts.at(2).min(days_in(year, month)))
+        }
+        '<=>' := { other : Date -> Integer | .number <=> other.number }
+        '==' := { other : Date -> Boolean | .number == other.number }
+        '==' += { other -> Boolean | False }
+        toString := { -> String |
+            parts := split(.number)
+            pad(parts.at(0), 4) ++ '-' ++ pad(parts.at(1), 2) ++ '-' ++ pad(parts.at(2), 2)
+        }
     }
-    .'<=>' := { other : Date -> Integer | .number <=> other.number }
-    .also(Comparable)
-    .'==' := { other : Date -> Boolean | .number == other.number }
-    .'==' += { other -> Boolean | False }
-    .toString := { -> String |
-        if(._type?) { return('Date') }
-        parts := split(.number)
-        pad(parts.at(0), 4) ++ '-' ++ pad(parts.at(1), 2) ++ '-' ++ pad(parts.at(2), 2)
-    }
-}
+}()
 
 # Time
 # A moment, in seconds since the start of 1970, and how many seconds the
@@ -1743,7 +1750,7 @@ Core.extend {
         winner := calls.at(first)
         winner
     }
-    .TooLate := Error.with { }
+    .TooLate := type(Error) { }
 }
 
 # For tests. What's different is worked out in _expect.madi, which is only
@@ -1779,7 +1786,7 @@ Core.extend {
 
     # Ends a test that can't run here, and says why. It didn't pass, so the
     # exit status is 77, and madi test lists it as skipped.
-    .Skipped := Error.with { }
+    .Skipped := type(Error) { }
     .skip := { why : String | raise(Core.Skipped.new(why)) }
 }
 
@@ -1843,7 +1850,7 @@ JSON.extend {
         ._load(text, type, place)
     }
     ._raise_at := { e, place |
-        if(place.size > 0 && (e._retrieve('field').nil?)) { e.field := place.at(0) }
+        if(place.size > 0) { e._note('field', place.at(0)) }
         raise(e)
     }
 
@@ -2152,7 +2159,7 @@ Global.API := Object.with {
     .Null := Object.with { .toString := 'Null' }
 
     # Has the status, the reply and the name of the call.
-    .Failed := Error.with { }
+    .Failed := type(Error) { status : Integer = 0, reply : Object?, call : String? }
 }
 API.extend {
 

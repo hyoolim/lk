@@ -4,7 +4,7 @@ needs(Bytes)
 
 # An error that the server answered with. Its code is a number of SQL Server,
 # such as 2627 for a second row with the same key
-SqlServerRefused := Error.with { }
+SqlServerRefused := type(Error) { code : Integer? }
 Biggest := 4096
 Version := 1946157060
 
@@ -86,10 +86,7 @@ talk := { line, encrypted?, trust |
                 code := about.signed!(4)
                 about.skip!(2)
                 message := Bytes.from_utf16(about.take!(about.number!(2) * 2))
-                if(problem.nil?) {
-                    problem = SqlServerRefused.new(message)
-                    problem.code := code
-                }
+                if(problem.nil?) { problem = SqlServerRefused { message = message, code = code } }
             } else if(token == 227) {
                 about := Bytes.little_reader(in.take!(in.number!(2)))
                 what := about.number!(1)

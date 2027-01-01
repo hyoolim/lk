@@ -86,11 +86,10 @@ listen := { servers, topics, from, group |
         calls := by_server.pairs.map { [server, theirs] | c := ~fetch(servers, server, theirs, seconds); @c }
         calls.each { c | c().each { found | keep(found) } }
     }
-    made := Object.with { }
-    made.extend {
+    made := type {
         # Waits for the next message, and returns Nil if there was none for so
         # long.
-        .next := { time : Duration |
+        next := { time : Duration |
             end := now + time.seconds
             loop {
                 if(closed?) { raise('This connection is closed') }
@@ -105,7 +104,7 @@ listen := { servers, topics, from, group |
 
         # Calls the block with each message, until something in there calls
         # close!.
-        .each := { block : Function |
+        each := { block : Function |
             while(!closed?) {
                 found := .next(1.h)
                 if(!found.nil?) { block(found) }
@@ -114,7 +113,7 @@ listen := { servers, topics, from, group |
 
         # Says that the group needs this message and those before it in the same
         # part no more. Without it, they come again when the program starts again.
-        .done := { message : KafkaMessage |
+        done := { message : KafkaMessage |
             if(!member.nil?) {
                 if(message.round != round || !member.joined?) { raise('The group changed after this message came, so someone gets it again') }
                 member.keep_place(message.topic, message.part, message.place + 1)
@@ -123,7 +122,7 @@ listen := { servers, topics, from, group |
         }
 
         # Ends it, so that others in the group get its parts.
-        .close! := { |
+        close! := { |
             if(!closed?) {
                 closed? = True
                 if(!member.nil?) { member.leave() }
@@ -131,7 +130,7 @@ listen := { servers, topics, from, group |
             }
             Nil
         }
-    }
+    } { }
     begin()
     made
 }
@@ -170,7 +169,7 @@ Kafka.extend {
     .refused := { message, code | make_refused(message, code) }
 
     # What madi check can't see, since it's made from functions.
-    .names := { -> List | .open('kafka://localhost')._slots ++ ServiceTools.listener_names ++ ['part', 'place', 'time', 'topic'] }
+    .names := { -> List | ServiceTools.names_of(.open('kafka://localhost')) ++ ServiceTools.listener_names ++ ['part', 'place', 'time', 'topic'] }
 
     # Connects to some of the servers, such as kafka://one:9092,two:9092, which
     # know the others. With kafkas:// it's encrypted, and with user:password@ in
@@ -211,22 +210,20 @@ Kafka.extend {
     open_place := { address, trust |
         parts := connect(address, trust)
         place := parts.place
-        made := .asking(parts@ask)
-        made.extend {
+        type(.asking_type(parts@ask)) {
             # Waits for messages that are sent from now on.
-            .listen := { topics... | listen(servers_of(place, trust), topics, 'last', Nil) }
+            listen := { topics... | listen(servers_of(place, trust), topics, 'last', Nil) }
 
             # Gets all that are still there, and then waits for more.
-            .listen_from_start := { topics... | listen(servers_of(place, trust), topics, 'first', Nil) }
+            listen_from_start := { topics... | listen(servers_of(place, trust), topics, 'first', Nil) }
 
             # The same for a group of programs, where each message goes to one of
             # them. After done(message), the group never gets that one again.
-            .listen_as := { group : String, topics... | listen(servers_of(place, trust), topics, 'first', group) }
+            listen_as := { group : String, topics... | listen(servers_of(place, trust), topics, 'first', group) }
 
             # Ends the connections. Later uses of it are an error.
-            .close! := { | parts.servers.close!(); Nil }
-        }
-        made
+            close! := { | parts.servers.close!(); Nil }
+        } { }
     }
 
     # For a program that's recorded, see replay/services.madi.
@@ -239,7 +236,10 @@ Kafka.extend {
 
     # What a program can do with one. ask gets a Map that can be JSON, and returns
     # an answer that can be too
-    .asking := { ask |
+    .asking := { ask | (.asking_type(@ask)) { } }
+
+    # Its type, for what has more methods than that
+    .asking_type := { ask |
         send := { topic, messages |
             if(messages.size > 0) { ask(Map.new([['do', 'send'], ['topic', topic], ['messages', messages]])) }
             Nil
@@ -249,31 +249,30 @@ Kafka.extend {
             Nil
         }
         text_of := { value | value.nil? ? Nil ! { ServiceTools.to_text(value) } }
-        made := Object.with { }
-        made.extend {
+        type {
             # Makes a topic. Its messages are in so many parts, and only those in
             # the same one stay in order.
-            .make_topic := { topic : String | make(topic, -1, -1, Map.new) }
-            .make_topic += { topic : String, parts : Integer | make(topic, parts, -1, Map.new) }
+            make_topic := { topic : String | make(topic, -1, -1, Map.new) }
+            make_topic += { topic : String, parts : Integer | make(topic, parts, -1, Map.new) }
 
             # The same with settings of Kafka, such as retention.ms.
-            .make_topic += {
+            make_topic += {
                 topic : String
                 parts : Integer
                 settings : Map
                 ---
                 make(topic, parts, -1, settings)
             }
-            .delete_topic := { topic : String | ask(Map.new([['do', 'delete_topic'], ['topic', topic]])); Nil }
+            delete_topic := { topic : String | ask(Map.new([['do', 'delete_topic'], ['topic', topic]])); Nil }
 
             # Sends a message: text as it is, others as JSON. Once this is over,
             # Kafka has it.
-            .send := { topic : String, value | send(topic, [[Nil, text_of(value), Map.new]]) }
+            send := { topic : String, value | send(topic, [[Nil, text_of(value), Map.new]]) }
 
             # The same with a key. Messages with the same one stay in order, and a
             # topic can be set up to only keep the last of each.
-            .send += { topic : String, key, value | send(topic, [[text_of(key), text_of(value), Map.new]]) }
-            .send += {
+            send += { topic : String, key, value | send(topic, [[text_of(key), text_of(value), Map.new]]) }
+            send += {
                 topic : String
                 key
                 value
@@ -284,10 +283,9 @@ Kafka.extend {
 
             # Sends a list of values at once, or of lists with a key and a value
             # for a Map.
-            .send_all := { topic : String, values : List | send(topic, values.map { v | [Nil, text_of(v), Map.new] }) }
-            .send_all += { topic : String, values : Map | send(topic, values.pairs.map { [k, v] | [text_of(k), text_of(v), Map.new] }) }
-            .toString := { -> String | 'Kafka' }
+            send_all := { topic : String, values : List | send(topic, values.map { v | [Nil, text_of(v), Map.new] }) }
+            send_all += { topic : String, values : Map | send(topic, values.pairs.map { [k, v] | [text_of(k), text_of(v), Map.new] }) }
+            toString := { -> String | 'Kafka' }
         }
-        made
     }
 }

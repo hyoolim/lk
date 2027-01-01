@@ -122,6 +122,7 @@ void madi_record_add_raw(madi_obj_t *self, madi_obj_t *name, madi_obj_t *v);
 void madi_record_close(madi_obj_t *type);
 void madi_record_add_late(madi_obj_t *type, bool is_last);
 bool madi_record_is_members(madi_obj_t *self, madi_lfunc_t *block);
+bool madi_record_has_private(madi_obj_t *type);
 void madi_record_extend(madi_obj_t *self, madi_lfunc_t *block, madi_scope_t *local);
 void madi_record_check_method(madi_obj_t *self, madi_str_t *name);
 void madi_record_check_side(madi_obj_t *self, madi_str_t *name);

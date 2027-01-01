@@ -1,0 +1,102 @@
+Tester := use('tester').Tester
+
+Tester.new('Parents and methods of types').do {
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+
+    Animal := type {
+        name : String
+        age : Integer = 0
+        tricks := []
+        sound := { | '...' }
+        speak := { | .name ++ ' says ' ++ .sound }
+        older? := { other : Animal | .age > other.age }
+        .legs := 4
+        .new := { name : String | SELF { name = name } }
+    }
+    Dog := type(Animal) {
+        age : Integer = 1
+        owner : String?
+        callback : Function = { x | x * 2 }
+        sound := { | 'woof' }
+        '+' := { n : Integer | .with { age = .age + n } }
+        '+' += { d : Dog | .age + d.age }
+    }
+    rex := Dog { name = 'Rex' }
+    bo := Dog.new('Bo')
+
+    # What's made from a type
+    .test('a method', rex.speak, 'Rex says woof')
+    .test('the one of the parent', rex.as(Animal).speak, 'Rex says ...')
+    .test('another default', [rex.age, Animal { name = 'x' } .age], [1, 0])
+    .test('a list of its own', { rex.tricks.push!('sit'); [rex.tricks, bo.tricks] }(), [['sit'], []])
+    .test('is', [rex.is?(Dog), rex.is?(Animal), Animal { name = 'x' } .is?(Dog)], [True, True, False])
+    .test('a method about its own type', rex.older?(bo), False)
+    .test('operators', [(rex + 3).age, rex + bo], [4, 2])
+    .test('a field with a block', rex.callback(4), 8)
+    .test('a method can not change', attempt { rex.sound = { | 'x' } }, 'sound is a method of Dog, and can\'t change. A field with a block needs its type, as in sound : Function')
+    .test('a field keeps its type', attempt { rex.tricks = 5 }, 'tricks of Dog must be a List, not 5')
+    .test('a wrong name', attempt { rex.nam }, 'Dog has no nam. Did you mean name?')
+
+    # A dot is for the type itself
+    .test('of the type', [Animal.legs, Dog.legs], [4, 4])
+    .test('makes one of the type it was called on', bo.parent._CLASS, 'Dog')
+    .test('not of what it makes', attempt { rex.legs }, 'legs is for Animal itself, so write Animal.legs')
+    .test('not of the type', attempt { Dog.sound }, 'sound is for a Dog, not for Dog itself')
+    .test('nor a field', attempt { Dog.name }, 'name is for a Dog, not for Dog itself')
+
+    # Fields with a type from their value
+    All := type { whole := 0; number := 1.5; text := ''; yes? := True; items := Map.new }
+    .test('types from values', ['whole', 'number', 'text', 'yes?', 'items'].map { n | All._field_type(n)._CLASS }, ['Integer', 'Number', 'String', 'Boolean', 'Map'])
+    .test('a value that does not say', attempt { type { a := Nil } }, "a needs a type, as in a : String?, since its value doesn't say which")
+
+    # More than one parent
+    Robot := type { sound := { | 'beep' } }
+    Both := type(Animal, Robot) { sound := { | 'both' } }
+    .test('the same method twice', attempt { type(Animal, Robot) { } }, 'sound is in both Animal and Robot, so the new type needs its own')
+    .test('with its own', Both { name = 'x' } .speak, 'x says both')
+    A := type { a : Integer }
+    B := type { b : Integer }
+    One := type(A, B) { }
+    Two := type(B, A) { }
+    All_of := type(One, Two) { }
+    .test('the same field from both sides', [All_of { a = 1, b = 2 } .b, All_of { a = 1, b = 2 } .is?(A)], [2, True])
+    Point := type(Comparable) { x := 0; '<=>' := { o : Point | .x <=> o.x } }
+    .test('a mixin', [Point { x = 1 } < Point { x = 2 }, Point { x = 3 } .max(Point { x = 2 }).x], [True, 3])
+    .test('another type for a field', attempt { type(Animal) { age : String = '' } }, 'age is a String in the new type, and an Integer in Animal')
+    .test('a method as a field', attempt { type(Animal) { sound : Integer } }, "sound is a method of Animal, so it can't be a field")
+    .test('a field and a method', attempt { type { a := { | 1 }; a : Integer } }, "a is a method, so it can't be a field too")
+    .test('not a type', attempt { type(rex) { } }, "What's in the parentheses of type has to be other types, as in type(Animal) \{ }, not a Dog")
+    .test('made in C', attempt { type(Number) { } }, "A type can't come from Number, which is made in C")
+    .test('with', attempt { Dog.with { } }, 'with makes a changed copy of a record, and Dog is a type. To make a type from it, write type(Dog) { ... }')
+
+    # Only one of a kind
+    made := type { fetch := { r | 'got ' ++ r } } { }
+    .test('only one', made.fetch('tea'), 'got tea')
+
+    # The same one, and not just the same fields
+    Handle := type { number := 0; '==' := { other | .same_object?(other) } }
+    one := Handle { }
+    .test('equal only to itself', [one == one, one == Handle { }], [True, False])
+
+    # Fields that start with _ are only for the methods
+    Box := type { _items := []; add! := { v | ._items.push!(v); SELF } }
+    .test('private fields as JSON', attempt { JSON.write(Box { } .add!(1)) }, 'Cannot write a Box as JSON')
+
+    # extend only adds
+    Number.extend { in_px := { | SELF.toString ++ 'px' } }
+    .test('extend', [10.in_px, 1.5.in_px], ['10px', '1.5px'])
+    .test('not on the type', attempt { Number.in_px }, 'in_px is for a Number, not for Number itself')
+    .test('extend replaces nothing', attempt { Number.extend { round := { | 3 } } }, "Number already has round, and extend can't replace it")
+    no_fields := "extend can only add methods, since every Number that's already there would lack a field"
+    .test('extend adds no fields', [attempt { Number.extend { edge : Integer = 3 } }, attempt { Number.extend { edge := 3 } }], [no_fields, no_fields])
+    .test('a case that is there', attempt { Number.extend { '+' += { n : Integer | 4 } } }, "Number already has + for these arguments, and extend can't replace it")
+    Number.extend { '+' += { d : Dog | 'a dog' } }
+    .test('a new case', [5 + rex, 5 + 1], ['a dog', 6])
+
+    # Errors
+    Stopped := type(Error) { code : Integer? }
+    Worse := type(Stopped) { }
+    code_of := { | rescue { e : Stopped | e.code }; raise(Worse { message = 'no', code = 3 }) }
+    .test('an error with a field', code_of(), 3)
+    .test('only with a message', attempt { raise(Stopped.new('stop')) }, 'stop')
+} .finish

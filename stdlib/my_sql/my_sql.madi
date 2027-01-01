@@ -13,13 +13,9 @@ MySQL := Object.with { }
 # An error that the server answered with. code is a number, such as 1062 for a
 # second row where there can only be one.
 # https://dev.mysql.com/doc/mysql-errors/en/server-error-reference.html
-MySQLRefused := Error.with { }
+MySQLRefused := type(Error) { code : Integer? }
 Ports := Map.new([['mysql', 3306], ['mariadb', 3306]])
-refused := { message, code |
-    made := MySQLRefused.new(message)
-    made.code := code
-    made
-}
+refused := { message, code | MySQLRefused { message = message, code = code } }
 
 # What's special about it, compared with SQLite
 kind_with := { around |
@@ -50,11 +46,12 @@ MySQL.extend {
     .open += { address : String, trust | open_place(address, [trust]) }
     open_place := { address, trust |
         place := read_place(address, trust)
-        Database.server_with_turns({ | open_line(place) }, MySQLRefused) { around | kind_with(@around) }
+        Database.server_with_turns({ | open_line(place) }, MySQLRefused) { around | kind_with(@around) } { }
     }
 
     # For a program with steps, see replay/services.madi
-    .asking := { ask | Database.asking_server(@ask, { | True }, kind_with { block | block() }) }
+    .asking := { ask | (.asking_type(@ask)) { } }
+    .asking_type := { ask | Database.asking_server(@ask, { | True }, kind_with { block | block() }) }
     .for_steps := { address |
         place := read_place(address, [])
         Database.server_for_steps(Database.server_line { open_line(place) })

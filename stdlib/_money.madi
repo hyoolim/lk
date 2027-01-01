@@ -6,7 +6,7 @@
 MostDigits := 18
 Limit := 10 ** MostDigits
 Half := 10 ** (MostDigits // 2)
-TooLong := Error.with { }
+TooLong := type(Error) { }
 too_long := { |
     raise(TooLong.new('A Decimal can only have ' ++ MostDigits.toString ++ ' digits. Use round to keep fewer of them, as in price.round(4)'))
 }

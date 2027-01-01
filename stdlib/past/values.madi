@@ -66,7 +66,7 @@ Past.extend {
             value.map { v | Past.show(v) }
         } else if(.instance?(value, Map)) {
             .sorted_keys(value).map { k | (k.is?(String) ? k ! { Past.show(k) }) ++ ' = ' ++ Past.show(value.at(k)) }
-        } else if(.record?(value)) {
+        } else if(.record?(value) && !.instance?(value, Set)) {
             value._fields.map { n | n ++ ' = ' ++ Past.show(value._retrieve(n)) } ++ value._added.keys.map { n | n ++ ' = ' ++ Past.show(value._added.at(n)) }
         } else {
             []
@@ -90,11 +90,11 @@ Past.extend {
             '[' ++ (value.map { v | inside(v) } .join(', ')) ++ ']'
         } else if(.instance?(value, Map)) {
             '{ ' ++ (.sorted_keys(value).map { k | (k.is?(String) ? k ! { inside(k) }) ++ ' = ' ++ inside(value.at(k)) } .join(', ')) ++ ' }'
+        } else if(.instance?(value, Set)) {
+            'Set.new(' ++ Past.show(value.toList, depth) ++ ')'
         } else if(.record?(value)) {
             added := value._added
             value.parent._CLASS ++ ' { ' ++ fields(value._fields ++ added.keys) { n | added.has?(n) ? { added.at(n) } ! { value._retrieve(n) } } ++ ' }'
-        } else if(.instance?(value, Set)) {
-            'Set.new(' ++ Past.show(value.toList, depth) ++ ')'
         } else if(.plain?(value)) {
             value.toString
         } else {

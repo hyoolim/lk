@@ -61,7 +61,7 @@ If something goes wrong, don't guess, and don't add prints. `madi show program.m
 | `print(x)` | `writeLine(x)` |
 | `try { } catch (e) { }` | `rescue { e \| ... }` at the start of a function |
 | `throw`, `raise ValueError('x')` | `raise('x')` |
-| `class` | `type` for data, `Object.with` for the rest |
+| `class Dog(Animal)` | `Dog := type(Animal) { ... }`, with the fields and methods in there |
 | `this.x`, `self.x` | `.x` |
 | `/` for whole numbers | `7 // 2` is 3. `7 / 2` is 3.5, and `6 / 2` is 3.0 |
 
@@ -207,16 +207,19 @@ If two views use a name for different things, `prefix('seo')` in one stores its 
 
 `JSON.load(text, Page)` reads that back. `JSON.write(page)` leaves out what views added. `as` also takes any other type, on a record or a map, if the data fits: `person.as(Employee)`.
 
-Give a type methods with `extend`, before the first record of it is made. Functions with declared arguments work at any time, and are the usual way:
+Methods go next to the fields, without a dot. What has a dot is for the type itself. Types it comes from are in front, as in `type(Animal, Comparable) { ... }`:
 
 ```madi
-Weight := type { grams : Integer }
-Weight.extend {
-    .'+' := { other : Weight | Weight { grams = .grams + other.grams } }
-    .toString := { | (.grams / 1000).toString(0, 2) ++ ' kg' }
+Weight := type(Comparable) {
+    grams : Integer
+    '+' := { other : Weight | Weight { grams = .grams + other.grams } }
+    '<=>' := { other : Weight | .grams <=> other.grams }
+    toString := { | (.grams / 1000).toString(0, 2) ++ ' kg' }
+    .pounds := { n | SELF { grams = (n * 453.592).round } }     # Weight.pounds(2)
 }
 "{Weight { grams = 450 } + Weight { grams = 50 }}"  # => '0.50 kg'
 
+# Functions with declared arguments also do
 Circle := type { r : Number }
 Square := type { side : Number }
 area := { c : Circle | 3 * c.r * c.r }
@@ -224,19 +227,21 @@ area += { s : Square | s.side * s.side }
 [Circle { r = 1 }, Square { side = 2 }].map(@area)  # => [3, 4]
 ```
 
-For something with its own changing state and behavior, use an object. In its methods, `.name` is its own slot:
+Fields can change, and every one has its own lists. In methods, `.name` is a field or another method of the same one:
 
 ```madi
-Counter := Object.with {
-    .init! := { .step | .count := 0 }       # .step as an argument is saved
-    .up! := { | .count += .step }
+Counter := type {
+    step : Integer
+    count := 0                              # An Integer, from its value
+    seen := []
+    up! := { | .count += .step; .seen.push!(.count) }
 }
-c := Counter.new(2)
+c := Counter { step = 2 }
 c.up!
 c.count                                     # => 2
 ```
 
-Set lists and other values in `init!`. In `Object.with` itself they'd be shared by all.
+`Number.extend { half := { | SELF / 2 } }` adds methods to a type that's there already. It can't replace any, or add fields.
 
 ## Lists, maps and text
 

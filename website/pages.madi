@@ -3,7 +3,7 @@
 needs(File, Directory, Markdown)
 
 # What someone who writes the docs has to change
-Problem := Error.with { }
+Problem := type(Error) { }
 
 # The name is that of the file, without .md
 Page := type { name : text_of('a-z0-9-'), group : String, title : String, summary : String, text : String }

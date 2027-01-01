@@ -97,13 +97,9 @@ Message := type { from : one_of('user', 'model'), text : String }
 
 # What went wrong, if there's no good answer: 'refused', 'too long', 'busy', 'not like the type', 'too many rounds',
 # 'cut off', 'no answer' or 'status'. The status is the one of the reply, and text is what came until then
-Failed := Error.with { }
+Failed := type(Error) { reason : String?, status : Integer = 0, text : String = '' }
 fail := { reason, message, status, text |
-    e := Failed.new(message)
-    e.reason := reason
-    e.status := status
-    e.text := text
-    raise(e)
+    raise(Failed { message = message, reason = reason, status = status, text = text })
 }
 fail += { reason, message | fail(reason, message, 0, '') }
 
@@ -124,8 +120,7 @@ words_for := { web |
         }
         make(service, model, service == 'claude' ? 'https://api.anthropic.com' ! { Services.at(service).address }, key)
     }
-    words := Object.with { }
-    words.extend {
+    type {
         .Model := Model
         .Message := Message
         .Failed := Failed
@@ -162,19 +157,16 @@ words_for := { web |
         .schema := { kind -> Map | schema_of(kind) }
         .toString := { -> String | 'AI' }
     }
-    words
 }
 
 # What can send requests: fetch, stream and sleep
 web_of := { fetch, stream, sleep |
-    made := Object.with { }
-    made.extend {
-        .fetch := { request | fetch(request) }
-        .stream := { request, block | stream(request, @block) }
-        .sleep := { length | sleep(length) }
-        .toString := { -> String | 'Web' }
-    }
-    made
+    type {
+        fetch := { request | fetch(request) }
+        stream := { request, block | stream(request, @block) }
+        sleep := { length | sleep(length) }
+        toString := { -> String | 'Web' }
+    } { }
 }
 wait := { length | VirtualMachine.sleep(length) }
 AI := words_for(web_of({ r | Web.fetch(r) }, { r, block | Web.stream(r, @block) }, @wait))
@@ -184,6 +176,6 @@ AI.extend {
     .over := { access | words_for(web_of({ r | access.fetch(r) }, { r, block | access.stream(r, @block) }, @wait)) }
 
     # What a chat and an error have, for madi check
-    .names := { -> List | AI.ollama('example').chat._slots ++ ['reason', 'status', 'text'] }
+    .names := { -> List | AI.ollama('example').chat.parent._slots ++ ['reason', 'status', 'text'] }
     .for_steps := { fetch, stream, sleep | words_for(web_of(@fetch, @stream, @sleep)) }
 }

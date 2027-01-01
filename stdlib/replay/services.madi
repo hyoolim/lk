@@ -15,7 +15,7 @@
 #
 # For each kind there's a library, which has
 #
-#     asking(ask)       what the program gets. ask(request) is its only way out,
+#     asking_type(ask)       the type of what the program gets. ask(request) is its only way out,
 #                       and both the request and the answer could be JSON
 #     refused(m, code)  the error for an answer that failed
 #     for_steps(url)    what really asks: ask(request) and close. It can't let
@@ -320,12 +320,12 @@ service_words_for := { session |
             raise("There is no service named {name}. " ++ (kinds.size == 0 ? 'Name its address, as in' ! { "There are {kinds.keys.sort.join(', ')}. To add one, name its address, as in" }) ++ " madi record --service {name}=redis://localhost")
         }
         if(!made.has?(name)) {
-            service := library_of(kinds.at(name)).asking { request | ask_service(session, name, request) }
-
-            # So that nobody looks inside to see whether it changed, see CodeChange
-            service.extend { ._service := name.clone }
-            add_listening(session, name.clone, library_of(kinds.at(name)), service)
-            made.set!(name.clone, service)
+            kind := type(library_of(kinds.at(name)).asking_type { request | ask_service(session, name, request) }) {
+                # So that nobody looks inside to see whether it changed, see CodeChange
+                _service := name.clone
+            }
+            add_listening(session, name.clone, library_of(kinds.at(name)), kind)
+            made.set!(name.clone, kind { })
         }
         made.at(name)
     }

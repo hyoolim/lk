@@ -17,12 +17,8 @@ RabbitMessage.extend {
 
 # An error that the server answered with. Its code is a number of AMQP, such as
 # 404 for a queue that isn't there
-RabbitRefused := Error.with { }
-make_refused := { message, code |
-    error := RabbitRefused.new(message)
-    error.code := code
-    error
-}
+RabbitRefused := type(Error) { code : Integer? }
+make_refused := { message, code | RabbitRefused { message = message, code = code } }
 Ports := Map.new([['amqp', 5672], ['amqps', 5671]])
 Zero := String.from_bytes([0])
 FrameEnd := 206
@@ -205,9 +201,8 @@ speak := { line |
             }
         }
         if(!lost.nil?) {
-            error := RabbitRefused.new(exchange == '' ? "There is no queue {key}" ! "No queue gets messages with {key} from {exchange}")
-            error.code := 312
-            [error]
+            message := exchange == '' ? "There is no queue {key}" ! "No queue gets messages with {key} from {exchange}"
+            [RabbitRefused { message = message, code = 312 }]
         }
     }
 
@@ -274,7 +269,6 @@ listen := { open, queue, most |
             raise(RabbitRefused.new("The queue {queue} was deleted"))
         }
     }
-    made := ServiceTools.listener(waiting, @begin, @take, 30) { line | line.beat() }
     answer := { message, number, bits |
         there? := made.turns.use { line |
             same? := message.line == round
@@ -284,18 +278,18 @@ listen := { open, queue, most |
         if(!there?) { raise('The connection broke after this message came, so it comes again') }
         Nil
     }
-    made.extend {
+    made := type(ServiceTools.listener(waiting, @begin, @take, 30) { line | line.beat() }) {
         # Says that a message needs nothing more. Before that, RabbitMQ keeps it
         # for when this program ends, and sends it to another one.
-        .done := { message : RabbitMessage | answer(message, 80, 0) }
+        done := { message : RabbitMessage | answer(message, 80, 0) }
 
         # Gives it back, so that someone gets it again.
-        .again := { message : RabbitMessage | answer(message, 120, 2) }
+        again := { message : RabbitMessage | answer(message, 120, 2) }
 
         # Says that nobody can do anything with it. It's gone then, or in the
         # queue for those that the queue names.
-        .refuse := { message : RabbitMessage | answer(message, 120, 0) }
-    }
+        refuse := { message : RabbitMessage | answer(message, 120, 0) }
+    } { }
     made.turns.use { line | Nil }
     made
 }
@@ -307,7 +301,7 @@ Rabbit.extend {
     .refused := { message, code | make_refused(message, code) }
 
     # What madi check can't see, since it's made from functions.
-    .names := { -> List | .open('amqp://localhost')._slots ++ ServiceTools.listener_names ++ ['again', 'exchange', 'refuse'] }
+    .names := { -> List | ServiceTools.names_of(.open('amqp://localhost')) ++ ServiceTools.listener_names ++ ['again', 'exchange', 'refuse'] }
 
     # Connects to a server, such as amqp://user:password@localhost:5672/shop. With
     # amqps:// it's encrypted. It opens the connection for the first message, and
@@ -347,14 +341,13 @@ Rabbit.extend {
     open_place := { address, trust |
         parts := connect(address, trust)
         place := parts.place
-        made := .asking(parts@ask)
-        made.extend {
+        type(.asking_type(parts@ask)) {
             # Waits for the messages in a queue. It gets one at a time, and the
             # next one after it's done with that.
-            .listen := { queue : String | listen({ | open_line(place, trust) }, queue, 1) }
+            listen := { queue : String | listen({ | open_line(place, trust) }, queue, 1) }
 
             # The same, but gets up to so many before it's done with them.
-            .listen += {
+            listen += {
                 queue : String
                 most : Integer.from(1, 65535)
                 ---
@@ -362,9 +355,8 @@ Rabbit.extend {
             }
 
             # Ends the connection. Later uses of it are an error.
-            .close! := { | parts.turns.close!; Nil }
-        }
-        made
+            close! := { | parts.turns.close!; Nil }
+        } { }
     }
 
     # For a program that's recorded, see replay/services.madi.
@@ -378,20 +370,22 @@ Rabbit.extend {
 
     # What a program can do with one. ask gets a Map that can be JSON, and returns
     # an answer that can be too
-    .asking := { ask |
+    .asking := { ask | (.asking_type(@ask)) { } }
+
+    # Its type, for what has more methods than that
+    .asking_type := { ask |
         request := { what, pairs... | ask(Map.new([['do', what]] ++ pairs)) }
         send := { exchange, key, value, headers |
             request('send', ['exchange', exchange], ['key', key], ['text', ServiceTools.to_text(value)], ['headers', headers])
             Nil
         }
-        made := Object.with { }
-        made.extend {
+        type {
             # Makes a queue unless it's there, and says how many messages it has.
             # It stays when the server starts again, and so do its messages.
-            .make_queue := { queue : String -> Integer | .make_queue(queue, Map.new) }
+            make_queue := { queue : String -> Integer | .make_queue(queue, Map.new) }
 
             # The same with settings of RabbitMQ, such as x-dead-letter-exchange.
-            .make_queue += {
+            make_queue += {
                 queue : String
                 settings : Map
                 -> Integer
@@ -401,7 +395,7 @@ Rabbit.extend {
 
             # Makes an exchange, which gives its messages to queues: 'fanout' to
             # all of them, 'direct' and 'topic' to those with the right key.
-            .make_exchange := {
+            make_exchange := {
                 exchange : String
                 kind : one_of('direct', 'fanout', 'topic', 'headers')
                 ---
@@ -410,7 +404,7 @@ Rabbit.extend {
 
             # Lets a queue get the messages of an exchange that have the key, such
             # as 'tea.*' for a topic.
-            .bind := {
+            bind := {
                 queue : String
                 exchange : String
                 key : String
@@ -419,21 +413,21 @@ Rabbit.extend {
             }
 
             # Says how many messages wait in a queue.
-            .count := { queue : String -> Integer | request('count', ['queue', queue]) }
+            count := { queue : String -> Integer | request('count', ['queue', queue]) }
 
             # Deletes the messages in a queue, or all of it, and says how many
             # there were.
-            .empty := { queue : String -> Integer | request('empty', ['queue', queue]) }
-            .delete := { queue : String -> Integer | request('delete', ['queue', queue]) }
+            empty := { queue : String -> Integer | request('empty', ['queue', queue]) }
+            delete := { queue : String -> Integer | request('delete', ['queue', queue]) }
 
             # Puts a message into a queue: text as it is, others as JSON. Once
             # this is over, RabbitMQ has it.
-            .send := { queue : String, value | send('', queue, value, Map.new) }
-            .send += { queue : String, value, headers : Map | send('', queue, value, headers) }
+            send := { queue : String, value | send('', queue, value, Map.new) }
+            send += { queue : String, value, headers : Map | send('', queue, value, headers) }
 
             # Sends one to an exchange.
-            .publish := { exchange : String, key : String, value | send(exchange, key, value, Map.new) }
-            .publish += {
+            publish := { exchange : String, key : String, value | send(exchange, key, value, Map.new) }
+            publish += {
                 exchange : String
                 key : String
                 value
@@ -441,8 +435,7 @@ Rabbit.extend {
                 ---
                 send(exchange, key, value, headers)
             }
-            .toString := { -> String | 'Rabbit' }
+            toString := { -> String | 'Rabbit' }
         }
-        made
     }
 }

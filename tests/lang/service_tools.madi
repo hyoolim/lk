@@ -84,7 +84,7 @@ Tester.new('Service tools').do {
     # Messages, with the same kind of connection
     waiting := []
     beats := 0
-    came := ServiceTools.listener(waiting, @open, { line | line.arrived? = False; waiting.push!('a'); waiting.push!('b') }, 0.01) { line | beats += 1 }
+    came := ServiceTools.listener(waiting, @open, { line | line.arrived? = False; waiting.push!('a'); waiting.push!('b') }, 0.01) { line | beats += 1 } { }
     came.turns.use { line | last = line; Nil }
     .test('nothing yet', came.next(0.s), Nil)
     last.arrived? = True

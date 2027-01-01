@@ -19,8 +19,8 @@ run_page := { |
 
     # The first code that's read freezes the built-in types, so what adds to them comes before that
     if(page.has?('CSS') || page.has?('.px')) { CSS }
-    Number.extend { .double := { | SELF * 2 } }
-    extends_number := 'Number.extend { .double := { | SELF * 2 } }'
+    Number.extend { double := { | SELF * 2 } }
+    extends_number := 'Number.extend { double := { | SELF * 2 } }'
 
     # The value in a list, or the message of the error
     run := { code |

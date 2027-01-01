@@ -27,5 +27,5 @@ Tester.new('MySQL').do {
     .test('a time of two days', time(11, [1, 2, 0, 0, 0, 1, 2, 3, 88, 62, 15, 0]), '-49:02:03.999')
     .test('a time that is too long', error { time(11, 1.to(13).toList) }, 'MySQL sent a time that Madi cannot read')
     .test('a long time as text', read(texts('2026-01-02 03:04:05.123456789012345678901234567'), kinds(12, 0), True).at(1).at(0).at(0).size, 47)
-    .test('names', ['notify', 'all'].map { n | MySQL.example._slots.has?(n) }, [False, True])
+    .test('names', ['notify', 'all'].map { n | ServiceTools.names_of(MySQL.example).has?(n) }, [False, True])
 } .finish

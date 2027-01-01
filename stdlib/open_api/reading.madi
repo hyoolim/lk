@@ -1,7 +1,7 @@
 # Reads a spec, which is JSON or YAML, and makes Swagger 2 and Google's
 # Discovery look like OpenAPI 3
 needs(File, Web)
-SpecError := Error.with { }
+SpecError := type(Error) { }
 read_spec := { from : String |
     files := Map.new
     spec := parse_spec(read_from(from), from)

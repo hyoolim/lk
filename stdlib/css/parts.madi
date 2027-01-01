@@ -43,7 +43,7 @@ marks := CharacterSet.new(',/*+=[]-')
 signs := CharacterSet.new('+-')
 
 # Raises one of these when it's not even parts
-Problem := Error.with { }
+Problem := type(Error) { }
 wrong_part := { message | raise(Problem.new(message)) }
 end_of := { text, set, from | text.find(set, from) ||| text.size }
 

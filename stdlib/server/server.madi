@@ -63,7 +63,7 @@ abilities := { |
 }
 
 # Said to the person instead of an answer
-Refusal := Error.with { }
+Refusal := type(Error) { }
 refuse := { text | raise(Refusal.new(text)) }
 
 answers := Map.new

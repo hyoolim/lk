@@ -123,7 +123,8 @@ static bool add_record(struct show *self, madi_obj_t *record, int depth) {
     struct madi_slot *name = madi_obj_find_slot(type, MADI_OBJ(vm->str_class), false, NULL);
 
     // A copy of a view would show another record
-    if (!MADI_OBJ_IS_DECLARED(type) || name == NULL || (self->is_data && MADI_OBJ_IS_LENS(record)))
+    if (!MADI_OBJ_IS_DECLARED(type) || name == NULL || (self->is_data && MADI_OBJ_IS_LENS(record)) ||
+        madi_record_has_private(type))
         return false;
 
     struct madi_shape *shape = MADI_RECORD(type)->shape;
@@ -268,7 +269,8 @@ static bool add_value(struct show *self, madi_obj_t *v, int depth) {
     } else if (is_plain(v, vm->t_map)) {
         return add_map(self, v, depth);
 
-    } else if (MADI_OBJ_IS_INSTANCE(v) && !(self->is_readable && MADI_OBJ_IS_LENS(v))) {
+    } else if (MADI_OBJ_IS_INSTANCE(v) &&
+               !(self->is_readable && (MADI_OBJ_IS_LENS(v) || madi_record_has_private(madi_obj_parent(v))))) {
         return add_record(self, v, depth);
 
     } else if (self->is_readable) {
@@ -347,7 +349,7 @@ static enum same compare_records(madi_obj_t *a, madi_obj_t *b, int depth) {
     madi_obj_t *x = madi_obj_parent(a), *y = madi_obj_parent(b);
 
     if (!MADI_OBJ_IS_DECLARED(x) || !MADI_OBJ_IS_DECLARED(y) || MADI_RECORD(a)->more != NULL ||
-        MADI_RECORD(b)->more != NULL)
+        MADI_RECORD(b)->more != NULL || madi_record_has_private(x) || madi_record_has_private(y))
         return compare_texts(a, b, depth);
 
     struct madi_shape *mine = MADI_RECORD(x)->shape, *theirs = MADI_RECORD(y)->shape;

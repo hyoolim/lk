@@ -120,31 +120,30 @@ new_chat := { ai, messages |
         said.push!(Message { from = 'model', text = text })
         result.at(0)
     }
-    chat := Object.with { }
-    chat.extend {
+    type {
         ._CLASS := 'AI.Chat'
 
         # Returns the answer as text. With a type, it's a value of that, and with a block, that gets each part of the
         # text as it comes. If there's no good answer, it's as if nothing was asked.
-        .ask := { question : String -> String | ask(question, Nil, Nil) }
-        .ask += {
+        ask := { question : String -> String | ask(question, Nil, Nil) }
+        ask += {
             question : String
             block : Function
             -> String
             ---
             ask(question, Nil, @block)
         }
-        .ask += { question : String, kind : Object | ask(question, kind, Nil) }
+        ask += { question : String, kind : Object | ask(question, kind, Nil) }
 
         # Lets the model call the block, with a value of the type that it fills. What it gives goes back to the model.
-        .tool := {
+        tool := {
             name : String
             about : String
             action : Function
             ---
             add_tool(tools, name, about, Nil, @action); SELF
         }
-        .tool += {
+        tool += {
             name : String
             about : String
             kind : Object
@@ -156,14 +155,13 @@ new_chat := { ai, messages |
         }
 
         # What was said until now, as a list of AI.Message. chat of a model takes it again.
-        .messages := { -> List | said.map { m | m } }
+        messages := { -> List | said.map { m | m } }
 
         # How many tokens all questions and all answers had together, as far as the service said so.
-        .tokens_in := { -> Integer | tokens.at(0) }
-        .tokens_out := { -> Integer | tokens.at(1) }
-        .toString := { -> String | "a chat with {ai}" }
-    }
-    chat
+        tokens_in := { -> Integer | tokens.at(0) }
+        tokens_out := { -> Integer | tokens.at(1) }
+        toString := { -> String | "a chat with {ai}" }
+    } { }
 }
 add_tool := { tools, name, about, kind, action |
     if(name == '' || name.size > 64 || !NameLetter.has?(name)) { raise("The name of a tool can only have letters, numbers, _ and -, not {name.toCode}") }
@@ -198,9 +196,8 @@ without_fence := { text |
 
 # For madi try, which makes up answers: what could come from the service, with values that fit
 like_answers := { service, kind, tools, stream? |
-    like := Object.with { }
-    like.extend {
-        ._example := { make, choose |
+    type {
+        _example := { make, choose |
             as_json := { k, v | to_json(without_marks(JSON.read(JSON.write(v)), k)) }
             text := kind.nil? ? { make(String) } ! {
                 value := [make(kind)].at(0)
@@ -211,8 +208,7 @@ like_answers := { service, kind, tools, stream? |
             end? := !stream? || choose(3) == 0
             service == 'claude' ? { Claude.example(text, tool, args, stream?, end?) } ! { OpenAI.example(text, tool, args, stream?, end?) }
         }
-    }
-    like
+    } { }
 }
 without_marks := { value, kind |
     while(made?(kind) ? { !(kind._holder ||| kind._base).nil? } ! False) { kind = kind._holder ||| kind._base }

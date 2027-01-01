@@ -14,7 +14,7 @@ RedisMessage.extend {
 }
 
 # An error that the server answered with
-RedisRefused := Error.with { .code := Nil }
+RedisRefused := type(Error) { code : String? }
 Ports := Map.new([['redis', 6379], ['rediss', 6379]])
 End := "\r\n"
 
@@ -132,7 +132,7 @@ listen := { open, channels |
         }
         line
     }
-    made := ServiceTools.listener(waiting, @begin, @read_message?, 30) { line | line.write(write_command(['PING'])) }
+    made := ServiceTools.listener(waiting, @begin, @read_message?, 30) { line | line.write(write_command(['PING'])) } { }
 
     # It gets everything from here on, so it has to have begun
     made.turns.use { line | Nil }
@@ -146,7 +146,7 @@ Redis.extend {
     .refused := { message, code | RedisRefused.new(message) }
 
     # What madi check can't see, since it's made from functions.
-    .names := { -> List | .open('redis://localhost')._slots ++ ServiceTools.listener_names ++ ['channel'] }
+    .names := { -> List | ServiceTools.names_of(.open('redis://localhost')) ++ ServiceTools.listener_names ++ ['channel'] }
 
     # Connects to a server, such as redis://user:password@localhost:6379/2. With
     # rediss:// it's encrypted. It opens the connection for the first command,
@@ -169,16 +169,14 @@ Redis.extend {
     }
     open_place := { address, trust |
         parts := connect(address, trust)
-        made := .asking(parts@ask)
-        made.extend {
+        type(.asking_type(parts@ask)) {
             # Waits for messages to channels, such as 'orders', or 'orders.*' for
             # all that begin like that. Messages from before are gone.
-            .listen := { channels... | listen(parts@open, channels) }
+            listen := { channels... | listen(parts@open, channels) }
 
             # Ends the connection. Later uses of it are an error.
-            .close! := { | parts.turns.close!; Nil }
-        }
-        made
+            close! := { | parts.turns.close!; Nil }
+        } { }
     }
 
     # For a program that's recorded, see replay/services.madi.
@@ -192,7 +190,10 @@ Redis.extend {
 
     # What a program can do with one. ask gets a list of commands, each of them a
     # list of texts, and returns a list with their answers
-    .asking := { ask |
+    .asking := { ask | (.asking_type(@ask)) { } }
+
+    # Its type, for what has more methods than that
+    .asking_type := { ask |
         command_of := { parts |
             parts.map { p |
                 if(p.nil?) { raise('A command of Redis cannot have Nil in it') }
@@ -200,38 +201,37 @@ Redis.extend {
             }
         }
         run := { parts... | ask([command_of(parts)]).at(0) }
-        made := Object.with { }
-        made.extend {
+        type {
             # Runs any command, and returns the answer: a String, a number, True,
             # Nil, or a List or Map of those.
-            .run := { command : String, values... | run(*([command] ++ values)) }
+            run := { command : String, values... | run(*([command] ++ values)) }
 
             # Runs a list of them, such as [['incr', 'a'], ['get', 'b']], without
             # waiting for each answer, and returns those.
-            .run_all := { commands : List | commands.size == 0 ? [] ! { ask(commands.map { c | command_of(c) }) } }
+            run_all := { commands : List | commands.size == 0 ? [] ! { ask(commands.map { c | command_of(c) }) } }
 
             # The same, but nobody else's commands come in between, and none of
             # them run if one isn't a command.
-            .run_together := { commands : List |
+            run_together := { commands : List |
                 if(commands.size == 0) { return([]) }
                 ask([['MULTI']] ++ commands.map { c | command_of(c) } ++ [['EXEC']]).last
             }
 
             # Returns a value as the type, or Nil if there's none.
-            .get := { kind, key : String |
+            get := { kind, key : String |
                 text := run('GET', key)
                 text.nil? ? Nil ! { ServiceTools.from_text(text, kind) }
             }
 
             # Keeps a value: text and numbers as they are, others as JSON.
-            .set := { key : String, value | run('SET', key, value); Nil }
+            set := { key : String, value | run('SET', key, value); Nil }
 
             # The same, but only for so long.
-            .set += { key : String, value, time : Duration | run('SET', key, value, 'PX', (time.seconds * 1000).round.max(1)); Nil }
+            set += { key : String, value, time : Duration | run('SET', key, value, 'PX', (time.seconds * 1000).round.max(1)); Nil }
 
             # Keeps it only if there's nothing yet, and says whether it did.
-            .add? := { key : String, value -> Boolean | !run('SET', key, value, 'NX').nil? }
-            .add? += {
+            add? := { key : String, value -> Boolean | !run('SET', key, value, 'NX').nil? }
+            add? += {
                 key : String
                 value
                 time : Duration
@@ -241,11 +241,11 @@ Redis.extend {
             }
 
             # Deletes them, and returns how many there were.
-            .delete := { keys... -> Integer | keys.size == 0 ? 0 ! { run(*(['DEL'] ++ keys)) } }
+            delete := { keys... -> Integer | keys.size == 0 ? 0 ! { run(*(['DEL'] ++ keys)) } }
 
             # Returns the keys that are like this, such as 'tea:*'. Others can
             # use the server meanwhile, which isn't so with its own command.
-            .keys := { pattern : String -> List |
+            keys := { pattern : String -> List |
                 found := Set.new
                 place := '0'
                 loop {
@@ -258,9 +258,8 @@ Redis.extend {
             }
 
             # Sends a message to those who listen now, and returns how many.
-            .publish := { channel : String, value -> Integer | run('PUBLISH', channel, value) }
-            .toString := { -> String | 'Redis' }
+            publish := { channel : String, value -> Integer | run('PUBLISH', channel, value) }
+            toString := { -> String | 'Redis' }
         }
-        made
     }
 }

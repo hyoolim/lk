@@ -37,12 +37,10 @@ Database.extend {
         .script({ sql, values, only_reads? | file.ask(sql, values, only_reads?, -1) }, { word | file.control(Database.SQLite.words.at(word)) }, { | file.changing? }) { | file.close }
     }
     .script := { ask, control, changing?, close |
-        made := .asking(@ask, @control, @changing?)
-        made.extend {
+        type(.asking_type(@ask, @control, @changing?, .SQLite)) {
             # Closes the file. Later uses of it are an error.
-            .close! := { | close(); Nil }
-        }
-        made
+            close! := { | close(); Nil }
+        } { }
     }
 
     # What's special about SQLite, compared with Postgres and others that have a
@@ -95,8 +93,10 @@ Database.extend {
     # of values and whether it may only read, and returns the names of the columns,
     # the rows, how many changed and the last new id. control gets 'begin' and then
     # 'commit' or 'undo all', and 'save', 'keep' or 'undo' inside of that. Only the functions know those two, so a program can't get to them
-    .asking := { ask, control, changing? | .asking(@ask, @control, @changing?, .SQLite) }
-    .asking += { ask, control, changing?, kind |
+    .asking := { ask, control, changing? | (.asking_type(@ask, @control, @changing?, .SQLite)) { } }
+
+    # Its type, for what has more methods than that
+    .asking_type := { ask, control, changing?, kind |
         ask_all := { sql, values, only_reads? | ask(sql, values.map { v | kind.to_column(v) }, only_reads?) }
         changed := { result | Changed { rows = result.at(2), id = result.at(3) } }
         row := { type, columns, values |
@@ -110,44 +110,43 @@ Database.extend {
             what := pairs.size == 0 ? kind.nothing ! { "({names}) values ({pairs.map { p | '?' } .join(', ')})" }
             kind.id_of(ask_all("insert into {kind.quote(table)} {what}{kind.after_add}", pairs.map { pair | [pair.at(1)].at(0) }, False))
         }
-        made := Object.with { }
-        made.extend {
+        type {
             # What madi check knows it by
-            ._database? := True
+            _database? := True
             ._CLASS := 'Database'
 
             # Runs SQL that changes something, and returns how many rows it did
             # that to, and the id of the last new one. Each ? stands for one of the
             # values. Without values it can be several statements with ; between.
-            .run := { sql : String, values... | changed(ask_all(sql, values, False)) }
+            run := { sql : String, values... | changed(ask_all(sql, values, False)) }
 
             # Returns a list with what the SQL finds. The type is a record with
             # fields named like the columns, or Map, or such as String for one column.
-            .all := { type, sql : String, values... -> List |
+            all := { type, sql : String, values... -> List |
                 result := ask_all(sql, values, False)
                 result.at(1).map { found | row(type, result.at(0), found) }
             }
 
             # Returns only the first, or Nil if there's none.
-            .first := { type, sql : String, values... |
+            first := { type, sql : String, values... |
                 result := ask_all(sql, values, False)
                 result.at(1).size == 0 ? Nil ! { row(type, result.at(0), result.at(1).at(0)) }
             }
 
             # Adds a record or Map to a table, and returns the id of the new row.
             # Fields that are Nil get what the table has for them.
-            .add := {
+            add := {
                 table : String
                 record : Record
                 ---
                 add(table, record._fields.map { name | [name, [record._retrieve(name)].at(0)] })
             }
-            .add += { table : String, values : Map | add(table, values.pairs) }
+            add += { table : String, values : Map | add(table, values.pairs) }
 
             # Calls the block. If it ends with an error, nothing that it did to the
             # database stays. It can't wait for anything, since others would see
             # a change that's only half done.
-            .change := { block : Function |
+            change := { block : Function |
                 kind.together {
                     inside? := changing?()
                     finished? := False
@@ -168,8 +167,7 @@ Database.extend {
                     value
                 }
             }
-            .toString := { -> String | kind.title }
+            toString := { -> String | kind.title }
         }
-        made
     }
 }

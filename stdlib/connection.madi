@@ -139,38 +139,37 @@ Connection.extend {
             if(!exchange.nil?) { line.end_inside }
             own
         }
-        own := Object.with { }
-        own.extend {
+        own := type {
             # The longest that anything here waits
-            .seconds := seconds
-            .host := host
-            .port := port
+            seconds : Number = seconds
+            host : String = host
+            port : Integer = port
 
             # Encrypts everything from here on, and checks with its certificate that
             # it's the right server. Servers of a company can have one that
             # only a file says to trust.
-            .encrypt! := { | encrypt('', True, Nil) }
-            .encrypt! += { trusted : String | encrypt(check_file(trusted), True, Nil) }
+            encrypt! := { | encrypt('', True, Nil) }
+            encrypt! += { trusted : String | encrypt(check_file(trusted), True, Nil) }
 
             # Nobody can listen then, but it could be another server
-            .encrypt! += { unchecked : Connection.Unchecked | encrypt('', False, Nil) }
+            encrypt! += { unchecked : Connection.Unchecked | encrypt('', False, Nil) }
 
             # For protocols that put what both sides say about the encryption into
             # messages of their own, such as the one of SQL Server. The function
             # gets each thing to say, and returns what the server answered.
-            .encrypt_inside! := { exchange : Function | encrypt('', True, @exchange) }
-            .encrypt_inside! += { trusted : String, exchange : Function | encrypt(check_file(trusted), True, @exchange) }
-            .encrypt_inside! += {
+            encrypt_inside! := { exchange : Function | encrypt('', True, @exchange) }
+            encrypt_inside! += { trusted : String, exchange : Function | encrypt(check_file(trusted), True, @exchange) }
+            encrypt_inside! += {
                 unchecked : Connection.Unchecked
                 exchange : Function
                 ---
                 encrypt('', False, @exchange)
             }
-            .encrypted? := { -> Boolean | line.encrypted? }
-            .open? := { -> Boolean | line.open? }
+            encrypted? := { -> Boolean | line.encrypted? }
+            open? := { -> Boolean | line.open? }
 
             # Sends a text or bytes.
-            .write := { text : String |
+            write := { text : String |
                 line.add(text)
                 until := now() + .seconds
                 loop {
@@ -183,14 +182,14 @@ Connection.extend {
             }
 
             # Returns exactly that many bytes, and waits for them.
-            .read := { count : Integer -> String | read_until { | line.take(count) } }
+            read := { count : Integer -> String | read_until { | line.take(count) } }
 
             # Returns what comes before the next end of a line.
-            .read_line := { -> String | read_until { | line.take_line } }
+            read_line := { -> String | read_until { | line.take_line } }
 
             # Returns whatever is there, and waits if that's nothing. Once the
             # server has hung up it's ''.
-            .read_some := { -> String |
+            read_some := { -> String |
                 until := now() + .seconds
                 while(line.held == 0 && !line.ended?) {
                     if(!receive() && !wait_until(False, until)) { too_late('answer') }
@@ -200,7 +199,7 @@ Connection.extend {
 
             # Whether there's something to read, or it hung up, within so many
             # seconds.
-            .ready? := { limit : Number -> Boolean |
+            ready? := { limit : Number -> Boolean |
                 until := now() + limit
                 loop {
                     if(line.held > 0 || line.ended? || line.receive != False) { return(True) }
@@ -210,7 +209,7 @@ Connection.extend {
 
             # While the block runs, waiting holds up everybody else, for what
             # others must not see half of.
-            .alone := { block : Function |
+            alone := { block : Function |
                 before? := alone?
                 rescue { e | alone? = before?; raise(e) }
                 alone? = True
@@ -218,9 +217,9 @@ Connection.extend {
                 alone? = before?
                 result.at(0)
             }
-            .close! := { | line.close; Nil }
-            .toString := { -> String | "Connection to {host}:{port}" }
-        }
+            close! := { | line.close; Nil }
+            toString := { -> String | "Connection to {host}:{port}" }
+        } { }
         SCOPE
     }
 }

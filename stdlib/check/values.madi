@@ -371,6 +371,24 @@ type_of_view := { c, base, place |
 }
 view_of := { shape | shape._retrieve('view_of') }
 
+# The type that a field gets from the value it starts with, as in legs := 4
+type_of_first := { v |
+    name := if(v.kind == 'number') {
+        v.value.is?(Integer) ? 'Integer' ! 'Number'
+    } else if(v.kind == 'text') {
+        'String'
+    } else if(v.kind == 'list') {
+        'List'
+    } else if(v.kind == 'bare' && ['True', 'False'].has?(v.name)) {
+        'Boolean'
+    } else {
+        'Object'
+    }
+    TypeName.new(name, v.line)
+}
+TypeName := Object.with { .init! := { .name, .line | .kind := 'bare'; .args := Nil; .on := Nil } }
+method? := { s | s.kind == 'self' || (s.kind == 'dot' && s.name == '+=') }
+
 # The fields in the code of a type, or Nil if there's something else
 fields_of := { body |
     fields := Map.new
@@ -378,10 +396,11 @@ fields_of := { body |
         field? := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
         if(!(field? ? { s.args.size > 1 } ! False)) { return(Nil) }
         name := s.args.at(0).value
-        type := s.args.at(1)
+        first? := s.args.size == 3 || s.name == ':='
+        type := s.args.size == 2 && s.name == ':=' ? { type_of_first(s.args.at(1)) } ! { s.args.at(1) }
         maybe? := type.kind == 'dot' && (type.name == '_maybe')
-        field := Field.new(name, maybe? ? { type.on } ! type, maybe?, !(maybe? || (s.args.size == 3)))
-        field.first := if(s.args.size == 3) { s.args.at(2) }
+        field := Field.new(name, maybe? ? { type.on } ! type, maybe?, !(maybe? || first?))
+        field.first := if(first?) { s.args.last }
         field.start = s.args.at(0).start
         field.home := program.file
         fields.set!(name, field)
@@ -390,15 +409,51 @@ fields_of := { body |
 }
 type_of_shape := { c, place |
     if(c.args.nil?) { return(Nil) }
-    if(!(c.args.size == 1 && (c.args.at(0).kind == 'function'))) { return(Nil) }
+    if(c.args.size == 0 || c.args.last.kind != 'function') { return(Nil) }
     if(c._retrieve('shape').nil?) {
-        fields := fields_of(c.args.at(0).body.reject { s | rule?(s) || former?(s) })
-        if(fields.nil?) { return(Nil) }
-        c.shape := Shape.new(Nil, fields, c.args.at(0).place)
-        c.shape.code = c
-        c.shape.rules = c.args.at(0).body.keep { s | rule?(s) }
+        block := c.args.last
+        own := fields_of(block.body.reject { s | rule?(s) || former?(s) || method?(s) })
+        if(own.nil?) { return(Nil) }
+        shape := Shape.new(Nil, Map.new, block.place)
+        shape.code = c
+        c.args.limit(c.args.size - 1).each { v | if(!add_parent?(shape, type_of(v, place))) { return(Nil) } }
+        own.each { n, f | shape.fields.set!(n, f) }
+        block.body.each { s |
+            if(rule?(s)) { shape.rules.push!(s) }
+            if(s.kind == 'self' && !s.args.nil?) { shape.methods.set!(s.args.at(0).value, True) }
+        }
+        c.shape := shape
     }
     Known.new('type', c.shape)
+}
+
+# What a type has from type(Animal) { ... }. Gives False if that isn't certain
+add_parent? := { shape, type |
+    if(type.nil?) { return(False) }
+    if(type.kind == 'type') {
+        type.of.fields.each { n, f |
+            if(f._retrieve('place').nil?) { f.place := type.of.place }
+            shape.fields.set!(n, f)
+        }
+        type.of.rules.each { s | shape.rules.push!(s) }
+        type.of.methods.each { n, v | shape.methods.set!(n, v) }
+        return(True)
+    }
+    if(type.kind != 'the') { return(False) }
+    if(type.of.same_object?(Error)) {
+        add := { name, kind, maybe? |
+            field := Field.new(name, TypeName.new(kind, 0), maybe?, !maybe?)
+            field.first := Nil
+            field.place := Nil
+            shape.fields.set!(name, field)
+        }
+        add('message', 'String', False)
+        add('field', 'String', True)
+        add('line', 'Integer', True)
+    }
+    if(shape?(type.of)) { if(type.of._fields.size > 0) { return(False) } }
+    slots_of(type.of).each { n, v | shape.methods.set!(n, v) }
+    True
 }
 type_of_choice := { c, place |
     if(c.args.nil?) { return(Nil) }
@@ -486,7 +541,7 @@ type_of_dot := { c, place |
         if(compares.has?(name) && (plain?(on.of))) { return(a(Boolean)) }
         if(shape?(on.of)) {
             if(on.of._fields.has?(name) || (has_slot?(on.of, name).not?)) { return(Nil) }
-            v := [on.of._retrieve(name)]
+            v := [member_of(on.of, name)]
             return(v.at(0).is?(Function) ? { result_of_live(v.at(0), count_of(args)) } ! Nil)
         }
         if(on.of.is?(Number)) {
@@ -514,7 +569,7 @@ type_of_dot := { c, place |
             if(has(puts_items, name)) { return(with_item(on, Nil)) }
         }
         if(same_kind.has?(name) && !on.of.same_object?(Boolean)) { return(on) }
-        v := [on.of._retrieve(name)]
+        v := [member_of(on.of, name)]
         if(v.at(0).nil?) { return(Nil) }
         if(v.at(0).is?(Function)) { return(result_of_live(v.at(0), count_of(args))) }
         if(v.at(0).is?(Boolean) && args.nil?) { return(a(Boolean)) }
@@ -601,7 +656,7 @@ name_of := { shape |
 
 # Only once for all of them, since a program can have thousands
 name_types := { place |
-    place.defs.each { n, d | d.values.each { v | if(v.at(0)._retrieve('args').is?(List)) { v.at(0).known_as := n } } }
+    place.defs.each { n, d | d.values.each { v | if(v.at(0)._retrieve('args').is?(List) && v.at(0)._retrieve('known_as').nil?) { v.at(0).known_as := n } } }
 }
 no_field := { shape, name |
     names := shape.fields.keys

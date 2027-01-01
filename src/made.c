@@ -63,11 +63,6 @@ static bool is_about_other(madi_instr_t *msg) {
     return false;
 }
 
-static bool is_type(madi_instr_t *msg) {
-    return msg->type == MADI_INSTR_TYPE_SCOPE_MSG && (vec_str_cmp_cstr(MADI_SEQ_DATA(msg->v), "type") == 0 ||
-                                                      vec_str_cmp_cstr(MADI_SEQ_DATA(msg->v), "action") == 0);
-}
-
 // Adds the fields of its own object that the code uses, like in .top or SELF.top
 static void add_fields(madi_instr_t *instr, vec_t *fields) {
     if (instr != NULL)
@@ -88,7 +83,7 @@ static void add_fields(madi_instr_t *instr, vec_t *fields) {
         else if (instr->type == MADI_INSTR_TYPE_FUNC)
             add_fields(MADI_LFUNC(instr->v)->first, fields);
 
-        if ((is_about_other(instr) || is_type(instr)) && instr->next != NULL &&
+        if (is_about_other(instr) && instr->next != NULL &&
             instr->next->type == MADI_INSTR_TYPE_APPLY)
             instr = instr->next;
     }

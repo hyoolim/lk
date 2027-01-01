@@ -19,14 +19,14 @@ without_raising := { line, no, block |
     block(line)
 }
 Database.extend {
-    # What a program gets. ask gets one of two lists: what should run, as
+    # The type of what a program gets. ask gets one of two lists: what should run, as
     # [sql, values], or a word for a change, as [word]. For a script, together
     # keeps others out during a change
     .asking_server := { ask, changing?, kind |
-        .asking({ sql, values, only_reads? | ask([sql, values]) }, { word | ask([word]); Nil }, @changing?, kind)
+        .asking_type({ sql, values, only_reads? | ask([sql, values]) }, { word | ask([word]); Nil }, @changing?, kind)
     }
 
-    # What a script gets, where calls take turns on a line. no is the type of an
+    # The type of what a script gets, where calls take turns on a line. no is the type of an
     # error that the server answered with. make_kind gets what together does
     .server_with_turns := { open, no, make_kind |
         turns := ServiceTools.take_turns(@open)
@@ -52,12 +52,10 @@ Database.extend {
             if(result.size == 1) { raise(result.at(0)) }
             result.at(1)
         }
-        made := .asking_server(@ask, { | !current.nil? && current.changing? }, make_kind(@together))
-        made.extend {
+        type(.asking_server(@ask, { | !current.nil? && current.changing? }, make_kind(@together))) {
             # Ends the connection. Later uses of it are an error.
-            .close! := { | turns.close!; Nil }
+            close! := { | turns.close!; Nil }
         }
-        made
     }
 
     # A line that connects again once it broke. It does so right away, to say now

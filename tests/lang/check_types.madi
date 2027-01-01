@@ -78,7 +78,15 @@ Tester.new('Check types').do {
     .test('a range in a field', one('V := type { it : Integer.from(1, 5) }; V { it = 7 }'), 'it of V must be an Integer from 1 to 5, not 7')
     .test('some values in a field', one('V := type { it : one_of("a", "b") }; V { it = "c" }'), "it of V must be one of 'a', 'b', not 'c'")
     .test('read from a text', one(records ++ 'u := JSON.read(readLine, U); u.zork'), 'U has no zork. It has n')
-    .test('something else in a type', one('V := type { n : Integer, 5 }'), 'A type can only have fields such as x : Number or x : Number = 0')
+
+    # Parents, and methods without a dot
+    dogs := 'Animal := type { name : String, age := 0, speak := { | .name }, .new := { n | SELF { name = n } } }; Dog := type(Animal, Comparable) { \'<=>\' := { o | .age <=> o.age } }; d := Dog { name = \'x\' }; '
+    .test('fields of a parent', ['Dog { age = 3 }', "d.age = 'x'"].map { code | one(dogs ++ code) }, ['Dog needs name', "age of Dog must be an Integer, not 'x'"])
+    .test('a wrong field', one(dogs ++ "Dog \{ name = 'y', nam = 3 }"), 'Dog has no nam. Did you mean name?')
+    .test('methods of a type', one(dogs ++ "writeLine(d.speak); writeLine(d.max(d)); Dog.new('y')"), [])
+    .test('no such method', one(dogs ++ 'd.nope'), 'Dog has no nope. It has name, age')
+    .test('fields of an error', one("Stopped := type(Error) \{ code : Integer }; Stopped \{ message = 'x', code = 'y' }"), "code of Stopped must be an Integer, not 'y'")
+    .test('something else in a type', one('V := type { n : Integer, 5 }'), 'A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }')
 
     # What a function says that it gives
     gives := { type, body | found := one(records ++ 'f := { -> ' ++ type ++ ' | ' ++ body ++ ' }'); found.is?(String) ? { found.after('f must give ') } ! { found } }

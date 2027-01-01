@@ -1,18 +1,16 @@
 # Stands in for a service in tests: keeps texts in a file, and can undo a change. Usage: notes.madi command arguments
 Notes := Object.with { }
-Refused := Error.with { }
+Refused := type(Error) { code : Object? }
 Note := type { queue : String, text : String }
 Notes.extend {
     .Refused := Refused
-    .refused := { message, code | e := Refused.new(message); e.extend { .code := code }; e }
-    .asking := { ask |
-        made := Object.with { }
-        made.extend {
-            .get := { name | ask(['get', name]) }
-            .set := { name, value | ask(['set', name, value]) }
-            .break := { | ask(['break']) }
+    .refused := { message, code | Refused { message = message, code = code } }
+    .asking_type := { ask |
+        type {
+            get := { name | ask(['get', name]) }
+            set := { name, value | ask(['set', name, value]) }
+            break := { | ask(['break']) }
         }
-        made
     }
 
     # A queue is a file with a line for each message. Those that are done are in the log

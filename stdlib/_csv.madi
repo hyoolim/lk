@@ -33,7 +33,7 @@ reader_for := { kind |
 
 # Says which line an error is about
 raise_at := { e, line, column |
-    e.line := line
+    e._note('line', line)
     e.message = "Line {line} of the CSV{column.nil? ? '' ! { ', ' ++ column }}: {e.message}"
     raise(e)
 }
@@ -124,7 +124,7 @@ read_as := { text, type, separator, problem |
                     rescue { e |
                         if(cell.trim.size > 0) {
                             at = header.at(position)
-                            if(e._retrieve('field').nil?) { e.field := name }
+                            e._note('field', name)
                             raise(e)
                         }
                     }

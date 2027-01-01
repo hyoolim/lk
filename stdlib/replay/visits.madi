@@ -228,7 +228,7 @@ Replay.extend {
     Missing := Object.new
     rescue_field := { name, block |
         rescue { e |
-            e.field := name
+            e._note('field', name)
             raise(e)
         }
         block()

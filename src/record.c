@@ -1181,6 +1181,18 @@ void madi_record_check_func(madi_lfunc_t *func) {
         check_sigs(func, func->cf.sigs);
 }
 
+// Whether some fields are only for the methods of the type, as the _items of a Set. Their names start with _
+bool madi_record_has_private(madi_obj_t *type) {
+    struct madi_shape *shape = SHAPE(type);
+
+    for (int i = 0; i < shape->field_count; i++) {
+        if (vec_str_get(MADI_SEQ_DATA(shape->fields[i].name), 0) == '_')
+            return true;
+    }
+
+    return false;
+}
+
 // Runs code as if it was in the scope, and returns its value
 static madi_obj_t *run_in(madi_scope_t *scope, madi_instr_t *first) {
     madi_vm_t *vm = MADI_VM_OF(scope);
@@ -1262,7 +1274,11 @@ static madi_obj_t *infer_check(madi_obj_t *type, struct madi_field *field, madi_
     madi_obj_t *v = get_value(SHAPE(type)->block, field->first);
     bool is_float = MADI_OBJ_IS_TYPE(v, vm->t_float);
 
-    if (v == vm->t_nil || MADI_OBJ_IS_FUNC(v) || madi_check_is_type(v) || MADI_OBJ_OWNS_VIEW(v))
+    if (v == vm->t_true || v == vm->t_false)
+        return vm->t_bool;
+
+    if (v == vm->t_nil || MADI_OBJ_IS_FUNC(v) || MADI_OBJ_IS_LIMIT(v) ||
+        (MADI_OBJ_OWNS_VIEW(v) && !MADI_OBJ_IS_INSTANCE(v)) || madi_obj_get_slot(v, MADI_OBJ(vm->str_class)) != NULL)
         raise_at(at,
                  field->type,
                  fill_in(vm,
@@ -2199,6 +2215,27 @@ static void add_parent_fields(madi_obj_t *type, madi_obj_t *parent, madi_scope_t
     }
 }
 
+static madi_obj_t *maybe(madi_obj_t *check) {
+    madi_obj_t *limit = madi_obj_alloc(MADI_VM_OF(check)->t_limit);
+
+    LIMIT(limit)->base = madi_obj_add_ref(limit, check);
+    return limit;
+}
+
+static void add_error_field(madi_obj_t *type, const char *name, madi_obj_t *check) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    madi_obj_t *text = MADI_OBJ(madi_str_share_name(madi_str_new_from_cstr(vm, name)));
+
+    if (get_field(type, text) != NULL)
+        return;
+
+    SHAPE(type)->fields[SHAPE(type)->field_count++] =
+        (struct madi_field){.name = MADI_STR(madi_obj_add_ref(type, text)),
+                            .check = madi_obj_add_ref(type, check),
+                            .origin = vm->t_err,
+                            .is_optional = check != vm->t_str};
+}
+
 static void set_parents(madi_obj_t *type, madi_scope_t *local, int count) {
     madi_vm_t *vm = MADI_VM_OF(type);
     vec_t *parents = vec_ptr_alloc();
@@ -2225,13 +2262,12 @@ static void set_parents(madi_obj_t *type, madi_scope_t *local, int count) {
         if (MADI_OBJ_IS_DECLARED(parent))
             add_parent_fields(type, parent, local);
 
-        // Errors are made in C, without a declaration
-        else if (madi_obj_is_a(parent, vm->t_err) &&
-                 get_field(type, MADI_OBJ(madi_str_new_from_cstr(vm, "message"))) == NULL)
-            SHAPE(type)->fields[SHAPE(type)->field_count++] =
-                (struct madi_field){.name = MADI_STR(madi_obj_add_ref(
-                                        type, MADI_OBJ(madi_str_share_name(madi_str_new_from_cstr(vm, "message"))))),
-                                    .check = vm->t_str};
+        // Errors are made in C, without a declaration. Reading data says which field or line one is about
+        else if (madi_obj_is_a(parent, vm->t_err)) {
+            add_error_field(type, "message", vm->t_str);
+            add_error_field(type, "field", maybe(vm->t_str));
+            add_error_field(type, "line", maybe(vm->t_int));
+        }
     }
 }
 
@@ -2340,7 +2376,7 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base, i
         madi_obj_t *parent = MADI_ARG(i);
 
         check_parent(parent);
-        count += MADI_OBJ_IS_DECLARED(parent) ? SHAPE(parent)->field_count : 1;
+        count += MADI_OBJ_IS_DECLARED(parent) ? SHAPE(parent)->field_count : 3;
         rule_count += MADI_OBJ_IS_DECLARED(parent) ? SHAPE(parent)->rule_count : 0;
         former_count += MADI_OBJ_IS_DECLARED(parent) ? SHAPE(parent)->former_count : 0;
     }

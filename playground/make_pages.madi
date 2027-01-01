@@ -1,0 +1,38 @@
+# Makes the pages of the playground, the expense tracker and the currency rates, for build.sh. The folder already has
+# made.json, looks.css and play_looks.css, with what was found out before.
+# Usage: madi -l stdlib make_pages.madi path/to/folder
+out := args.at(0)
+read := { path | File.read("{HERE}/{path}") }
+looks := { name | File.read("{out}/{name}.css").trim }
+
+# The page holds the examples and languages, so the code tabs can show them
+data := JSON.read(File.read("{out}/made.json"))
+data.each { name, example |
+    example('gibo') = read("examples/{name}.gibo")
+    name != 'twice' ? { example('words') = read("languages/{name}.madi") }
+}
+
+# The fonts are in the page, so it doesn't ask another server for them
+fonts := [
+    ['Inter', '100 900', 'inter-latin-wght-normal']
+    ['Spectral', 500, 'spectral-latin-500-normal']
+    ['Spectral', 600, 'spectral-latin-600-normal']
+    ['IBM Plex Mono', 400, 'ibm-plex-mono-latin-400-normal']
+    ['IBM Plex Mono', 500, 'ibm-plex-mono-latin-500-normal']
+].map { [family, weight, file] |
+    font := Base64.write(read("fonts/{file}.woff2"))
+    "@font-face\{font-family:'{family}';font-weight:{weight};font-display:swap;" ++
+        "src:url(data:font/woff2;base64,{font}) format('woff2')}"
+}
+
+warnings := read('warnings.js').trim
+page := read('index.html').replace('@@WARNINGS@@', warnings).replace('@@COLORS@@', read('colors.js').trim)
+page = page.replace('@@LOOKS@@', looks('play_looks')).replace('@@FONTS@@', fonts.join(Newline))
+File.write("{out}/index.html", page.replace('@@DATA@@', JSON.write(data).replace('<', '\\u003c')))
+
+# These are pages of their own, with the same madi.js next to them
+['expenses', 'rates'].each { name |
+    page := read("{name}.html").replace('@@LOOKS@@', looks('looks')).replace('@@WARNINGS@@', warnings)
+    code := read("examples/{name}.madi").replace('&', '&amp;').replace('<', '&lt;')
+    File.write("{out}/{name}.html", page.replace('@@CODE@@', code))
+}

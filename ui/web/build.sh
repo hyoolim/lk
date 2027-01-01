@@ -1,17 +1,22 @@
 #!/bin/sh
-# Builds an app for browsers into a folder: build.sh path/to/app.madi path/to/folder. Needs emcc and python3
+# Builds an app for browsers into a folder: build.sh path/to/app.madi path/to/folder. Needs emcc, and Madi from
+# make build PRESET=release, or another one in MADI
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$(dirname "$here")")
 app=$1
 out=$2
 [ -n "$out" ] || { echo "Usage: build.sh path/to/app.madi path/to/folder" >&2; exit 1; }
+
+# Makes the page at the end
+madi=${MADI:-$root/build/release/madi}
+command -v "$madi" >/dev/null || { echo "$madi isn't there. Run make build PRESET=release first" >&2; exit 1; }
 mkdir -p "$out"
 
 # What live.madi needs, without the pages and fonts of the playground
 set --
 for file in "$root"/playground/*.madi; do
-    set -- "$@" --embed-file "$file@/playground/$(basename "$file")"
+    [ "$(basename "$file")" = make_pages.madi ] || set -- "$@" --embed-file "$file@/playground/$(basename "$file")"
 done
 
 emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/version.sh")\"" -I"$root/include" -I"$root/src" -I"$root/src/rt" \
@@ -21,14 +26,4 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/versi
     -sEXPORTED_RUNTIME_METHODS=FS,ccall -sENVIRONMENT=web,node \
     --embed-file "$root/stdlib@/stdlib" --embed-file "$root/ui/languages@/ui/languages" "$@"
 
-# The sites that the app may use are in a file next to it, if there are any
-python3 - "$here/index.html" "$app" "$root/playground/web.js" "$out/index.html" <<'PY'
-import html, sys
-from pathlib import Path
-
-page, app, web, out = map(Path, sys.argv[1:])
-sites = app.with_suffix(".sites")
-sites = " ".join(sites.read_text().split()) if sites.exists() else ""
-page = page.read_text().replace("@@WEB@@", web.read_text()).replace("@@SITES@@", sites)
-out.write_text(page.replace("@@NAME@@", app.name).replace("@@CODE@@", html.escape(app.read_text(), quote=False)))
-PY
+"$madi" -l "$root/stdlib" "$here/make_page.madi" "$app" "$out/index.html"

@@ -1,0 +1,12 @@
+# Puts an app into the page around it, for build.sh. The sites that the app may use are in a file next to it, if there
+# are any.
+# Usage: madi -l stdlib make_page.madi path/to/app.madi path/to/index.html
+app := args.at(0)
+sites := Path.with_extension(app, 'sites')
+sites = File.new(sites).exists? ? File.read(sites).words.join(' ') ! ''
+
+page := File.read("{HERE}/index.html")
+page = page.replace('@@WEB@@', File.read("{HERE}/../../playground/web.js")).replace('@@SITES@@', sites)
+page = page.replace('@@NAME@@', Path.name(app))
+code := File.read(app).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+File.write(args.at(1), page.replace('@@CODE@@', code))

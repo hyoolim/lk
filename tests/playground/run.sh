@@ -734,4 +734,17 @@ echo 'Replay; Past; Check; WhatRan; Web; HTML; CSS; Pattern; writeLine("fine")' 
     echo 'FAILED: a library in the playground needs a file that build.sh leaves out'
     exit 1
 }
+
+# The pages that build.sh makes, without what the browser's own Madi finds out before
+mkdir "$dir/pages"
+echo '{"page":{"code":"a < b"},"infra":{},"billing":{},"home":{},"bee":{},"twice":{"code":"","first":["done"]}}' >"$dir/pages/made.json"
+echo '.made { color: red }' | tee "$dir/pages/looks.css" >"$dir/pages/play_looks.css"
+"$madi" -l "$lib" "$playground/make_pages.madi" "$dir/pages" >out 2>&1 || { echo 'FAILED: the pages were not made'; cat out; exit 1; }
+has() { grep -qF "$2" "$dir/pages/$1.html" || { echo "FAILED: $1.html has no $2"; exit 1; }; }
+has index '"code":"a \u003c b"'
+has index "font-family:'Spectral';font-weight:600;font-display:swap;src:url(data:font/woff2;base64,d09GMg"
+has index '.made { color: red }'
+has expenses '<script type="text/plain" id="program"># '
+has rates '.made { color: red }'
+! grep -l '@@[A-Z]*@@' "$dir"/pages/*.html || { echo 'FAILED: a page has a part that was not filled in'; exit 1; }
 echo 'Playground: all passed'

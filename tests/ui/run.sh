@@ -36,6 +36,16 @@ with_code() {
 }
 do_step() { file=$1; shift; printf 'do\n%s\n' "$*" >"$file"; }
 
+# The page for browsers, with the code of an app and the sites next to it
+mkdir page
+echo 'writeLine("<b> & more")' >page/tiny.madi
+printf 'https://a.example.com\nhttps://b.example.com\n' >page/tiny.sites
+"$madi" -l "$lib" "$root/ui/web/make_page.madi" page/tiny.madi page/index.html >out 2>&1 || { echo 'FAILED: the page was not made'; cat out; exit 1; }
+for part in 'id="code">writeLine("&lt;b&gt; &amp; more")' "'https://a.example.com https://b.example.com'" "'madi-ui-tiny.madi'"; do
+    grep -qF "$part" page/index.html || { echo "FAILED: the page has no $part"; exit 1; }
+done
+! grep '@@[A-Z]*@@' page/index.html || { echo 'FAILED: the page has a part that was not filled in'; exit 1; }
+
 # The list of beef recipes is what the app asks for first. The time zone is five hours behind, where it's still the 30th
 with_code "$root/ui/meals.madi" "$(cat "$root/ui/meals.sites")" >open
 do_step zone enter 1798680001 zone=-18000

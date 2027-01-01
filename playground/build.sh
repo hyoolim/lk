@@ -1,10 +1,15 @@
 #!/bin/sh
-# Builds the playground, the expense tracker and the currency rates into a folder: build.sh path/to/folder. Needs emcc and python3
+# Builds the playground, the expense tracker and the currency rates into a folder: build.sh path/to/folder.
+# Needs emcc, and Madi from make build PRESET=release, or another one in MADI
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 out=$1
 [ -n "$out" ] || { echo "Usage: build.sh path/to/folder" >&2; exit 1; }
+
+# Makes the pages at the end
+madi=${MADI:-$root/build/release/madi}
+command -v "$madi" >/dev/null || { echo "$madi isn't there. Run make build PRESET=release first" >&2; exit 1; }
 mkdir -p "$out"
 cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$out"
 cp "$root/logo/icon.svg" "$root/logo/icon.png" "$root/logo/apple-touch-icon.png" "$out"
@@ -122,48 +127,6 @@ Promise.all([check('looks'), check('play_looks')]).then(async ([looks, play]) =>
 }).catch(e => { console.error(e.message); process.exitCode = 1; });
 JS
 
-# The page holds the examples and languages, so the code tabs can show them
-python3 - "$here" "$out" <<'PY'
-import base64, json, sys
-from pathlib import Path
-
-here, out = Path(sys.argv[1]), Path(sys.argv[2])
-made = json.loads((out / "made.json").read_text())
-data = {
-    name: {
-        **made[name],
-        "words": (here / "languages" / f"{name}.madi").read_text(),
-        "gibo": (here / "examples" / f"{name}.gibo").read_text(),
-    }
-    for name in ("page", "infra", "billing", "home", "bee")
-}
-data["twice"] = {"gibo": (here / "examples" / "twice.gibo").read_text(), **made["twice"]}
-warnings = (here / "warnings.js").read_text().strip()
-page = (here / "index.html").read_text().replace("@@WARNINGS@@", warnings).replace("@@COLORS@@", (here / "colors.js").read_text().strip())
-page = page.replace("@@LOOKS@@", (out / "play_looks.css").read_text().strip())
-
-# The fonts are in the page, so it doesn't ask another server for them
-page = page.replace("@@FONTS@@", "\n".join(
-    f"@font-face{{font-family:'{family}';font-weight:{weight};font-display:swap;"
-    f"src:url(data:font/woff2;base64,{base64.b64encode((here / 'fonts' / f'{file}.woff2').read_bytes()).decode()}) format('woff2')}}"
-    for family, weight, file in (
-        ("Inter", "100 900", "inter-latin-wght-normal"),
-        ("Spectral", 500, "spectral-latin-500-normal"),
-        ("Spectral", 600, "spectral-latin-600-normal"),
-        ("IBM Plex Mono", 400, "ibm-plex-mono-latin-400-normal"),
-        ("IBM Plex Mono", 500, "ibm-plex-mono-latin-500-normal"),
-    )))
-page = page.replace("@@DATA@@", json.dumps(data).replace("<", "\\u003c"))
-(out / "index.html").write_text(page)
-
-# These are pages of their own, with the same madi.js next to them
-for name in ("expenses", "rates"):
-    page = (here / f"{name}.html").read_text().replace("@@LOOKS@@", (out / "looks.css").read_text().strip()).replace("@@WARNINGS@@", warnings)
-    code = (here / "examples" / f"{name}.madi").read_text()
-    (out / f"{name}.html").write_text(page.replace("@@CODE@@", code.replace("&", "&amp;").replace("<", "&lt;")))
-
-(out / "made.json").unlink()
-(out / "looks.css").unlink()
-(out / "play_looks.css").unlink()
-(out / "web.js").write_text((here / "web.js").read_text())
-PY
+"$madi" -l "$root/stdlib" "$here/make_pages.madi" "$out"
+rm "$out/made.json" "$out/looks.css" "$out/play_looks.css"
+cp "$here/web.js" "$out"

@@ -14,10 +14,11 @@ The [playground](https://hyoolim.github.io/madi/) runs Madi in a browser. You pr
 ## Build it
 
 ```sh
+make build PRESET=release
 playground/build.sh path/to/folder
 ```
 
-This needs [Emscripten](https://emscripten.org) and Python 3. It writes `index.html`, `expenses.html`, `rates.html` with its `web.js`, and `madi.js`, which is the interpreter as WebAssembly. The fonts in `playground/fonts` go into `index.html`. Serve the folder with any web server, such as `python3 -m http.server`.
+This needs [Emscripten](https://emscripten.org). `playground/make_pages.madi` puts the pages together, with the Madi from the first line, or another one in `MADI`. The folder gets `index.html`, `expenses.html`, `rates.html` with its `web.js`, and `madi.js`, which is the interpreter as WebAssembly. The fonts in `playground/fonts` go into `index.html`. Serve the folder with any web server, such as `python3 -m http.server`.
 
 The Madi side can be tested without a browser. `make test` does that, by running `playground/main.madi` and `playground/live.madi` with the normal `madi`.
 

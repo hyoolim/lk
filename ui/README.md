@@ -149,12 +149,15 @@ If a line starts with `stopped`, the rest of it is what went wrong, or what a ru
 
 ## Run it
 
-In a browser, which needs [Emscripten](https://emscripten.org) and Python 3:
+In a browser, which needs [Emscripten](https://emscripten.org):
 
 ```sh
+make build PRESET=release
 ui/web/build.sh ui/meals.madi site
 python3 -m http.server -d site
 ```
+
+The last line is only one way to serve the folder. Any web server does.
 
 On an iPhone, which needs a Mac with Xcode: open `ui/ios/Apps.xcodeproj`, pick a simulator and press Run. For a real phone, pick your team under Signing & Capabilities first. `ui/ios/test.sh path/to/new/folder` taps through it on a simulator.
 

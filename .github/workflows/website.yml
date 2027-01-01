@@ -29,6 +29,8 @@ jobs:
           "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
       - name: Build
         run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          make build PRESET=release
           . "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           playground/build.sh site
 
@@ -41,8 +43,6 @@ jobs:
       # Runs every example in the documentation, and fails if one gives something else than it says
       - name: Documentation
         run: |
-          sudo apt-get update && sudo apt-get install -y ninja-build
-          make build PRESET=release
           make docs PRESET=release OUT=site/docs
 
           # Again in the Madi for browsers, since people can run them on the page

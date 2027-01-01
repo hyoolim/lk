@@ -165,7 +165,7 @@ check 'change in a rule' 1 record --service notes=NOTES_URL draw.madi
 has 'This only reads' err
 
 # One that someone damaged
-sed 's/^    \["no such.*/    ["no/' shop.gibo >bad.gibo
+LC_ALL=C sed 's/^    \["no such.*/    ["no/' shop.gibo >bad.gibo
 check 'damaged' 1 replay bad.gibo
 has 'Cannot read line' err
 # An error before the program can even start
@@ -220,10 +220,12 @@ has 'Cannot say that a message of notes news is done: The line is gone' err
 has 'Cannot listen to notes nothing: There is no queue nothing' err
 has 'Saved queue.gibo' err
 file=log
-grep -E 'done|refuse' data.log >log
-sort log >sorted
-mv sorted log
-lines 'done again' 'done bye' 'done hello' 'done {"count":2,"tea":"mint"}' 'done {"tea":"chai"}' 'refuse nonsense' 'refuse {"count":1}' 'refuse {"tea":"chai","count":9}'
+
+# Each queue in its order, while the two can come in between each other
+grep -E '^(done|refuse) ([{]|nonsense)' data.log >log
+lines 'done {"tea":"chai"}' 'done {"count":2,"tea":"mint"}' 'refuse {"tea":"chai","count":9}' 'refuse nonsense' 'refuse {"count":1}'
+grep -E '^(done|refuse) (hello|again|bye)' data.log >log
+lines 'done hello' 'done again' 'done bye'
 check 'replay messages' 0 replay queue.gibo
 has 'the same as recorded' err
 has 'mint 3' out

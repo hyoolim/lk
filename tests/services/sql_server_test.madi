@@ -1,0 +1,92 @@
+certificates := use('certificates')
+error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+Order := type { id : Integer?, tea : String, count : Integer, price : Decimal?, day : Date?, notes : list_of(String)? }
+certificates.with_certificate { trust, key, certificate |
+    server := Container.start(Container.sql_server.with {
+        files = Map.new([['/tmp/key.pem', key], ['/tmp/ca.pem', certificate], ['/var/opt/mssql/mssql.conf', "[network]\ntlscert = /tmp/ca.pem\ntlskey = /tmp/key.pem\n"]])
+    })
+    address := '://sa:Test1234@' ++ server.address
+    shop := SqlServer.open('sqlserver' ++ address)
+
+    # Records there and back
+    shop.run('create table orders (id int identity primary key, tea nvarchar(50) not null, count int not null check (count > 0), price decimal(9, 2), day date, notes nvarchar(max), [odd ]] name] int)')
+    chai := Order { tea = "chai '마디' 😀", count = 2, price = 4.5.decimal, day = Date.new(2026, 12, 31), notes = ['a', 'b'] }
+    expect([shop.add('orders', chai), shop.add('orders', Order { tea = 'mint', count = 1 })], [1, 2])
+    expect(shop.first(Order, 'select * from orders where tea = ?', chai.tea), chai.with { id = 1 })
+    expect(shop.all(Order, 'select * from orders where count < ? order by id', 5).map { o | o.count }, [2, 1])
+    expect(shop.first(Order, 'select * from orders where count > ?', 5), Nil)
+    expect([shop.first(Integer, 'select sum(count) from orders'), shop.first(Decimal, 'select price from orders where id = 1')], [3, 4.5.decimal])
+    expect(shop.run('update orders set count = count + 1').rows, 2)
+    expect(shop.run('update orders set count = count + ? where id = ?', 1, 1).rows, 1)
+    expect(shop.add('orders', Map.new([['tea', 'x'], ['count', 1], ['odd ] name', 5]])), 3)
+    expect(shop.first(Map, 'select [odd ]] name] from orders where id = 3').pairs, [['odd ] name', 5]])
+    shop.run('create table empty (id int identity, n int); create table plain (n int)')
+    expect([shop.add('empty', Map.new), shop.add('plain', Map.new([['n', 1]]))], [1, 0])
+    shop.run('create view teas as select tea from orders')
+    expect(shop.first(Integer, 'select count(*) from teas'), 3)
+
+    # All kinds of values
+    one := { sql, values... | shop.first(Map, 'select ' ++ sql ++ ' as v', *values).at('v') }
+    [
+        ["cast(12345678901234567890123.4567 as decimal(38,4))", '12345678901234567890123.4567'], ["cast(-0.05 as decimal(9,2))", '-0.05'], ["cast(0 as decimal(5,2))", '0.00']
+        ["cast('2026-12-31' as date)", '2026-12-31'], ["cast('2026-12-31T09:30:00.1234567' as datetime2)", '2026-12-31T09:30:00.1234567'], ["cast('2026-12-31T09:30:00.123' as datetime)", '2026-12-31T09:30:00.123']
+        ["cast('2026-12-31T09:30:00' as smalldatetime)", '2026-12-31T09:30:00'], ["cast('2026-12-31T09:30:00.5+09:00' as datetimeoffset)", '2026-12-31T09:30:00.5+09:00'], ["cast('2026-01-01T01:00:00-03:30' as datetimeoffset)", '2026-01-01T01:00:00-03:30']
+        ["cast('09:30:01.5' as time(3))", '09:30:01.5'], ["cast(5.5 as money)", '5.5000'], ["cast(-1.25 as smallmoney)", '-1.2500'], ["cast(5.5 as money) + null", Nil]
+        ["cast(1 as tinyint)", 1], ["cast(-1 as smallint)", -1], ["cast(-5 as bigint)", -5], ["cast(1.5 as real)", 1.5], ["cast(-2.5 as float)", -2.5], ["cast(1 as bit)", True]
+        ["cast('6F9619FF-8B86-D011-B42D-00C04FC964FF' as uniqueidentifier)", '6F9619FF-8B86-D011-B42D-00C04FC964FF'], ["cast(null as uniqueidentifier)", Nil], ["cast(N'é€' as varchar(10))", 'é€'], ["cast(N'x' as nchar(3))", 'x  ']
+        ["cast(N'é' collate Latin1_General_100_CI_AS_SC_UTF8 as varchar(5))", 'é'], ["cast('<a/>' as xml)", '<a/>'], ["cast(null as xml)", Nil], ["cast(null as int)", Nil], ["cast(null as varchar(max))", Nil], ["cast(null as varchar(5))", Nil], ["cast(null as date)", Nil], ["cast(null as decimal(5,2))", Nil]
+        ["replicate(cast('x' as varchar(max)), 5)", 'xxxxx'], ['getdate() + null', Nil]
+    ].each { [sql, value] | expect(one(sql), value) }
+    expect(one("cast(0x00ff as varbinary(5))").bytes, [0, 255])
+    expect_error('neither in UTF-8 nor') { one("cast(N'ж' collate Cyrillic_General_CI_AS as varchar(5))") }
+    expect(one("cast(N'ж' collate Cyrillic_General_CI_AS as nvarchar(5))"), 'ж')
+    expect([one("cast('€' as varchar(5))"), one('cast(null as nvarchar(5))'), one('cast(null as varbinary(max))'), one('cast(null as varbinary(5))'), one('cast(0x as varbinary(max))')], ['€', Nil, Nil, Nil, ''])
+    shop.run('create xml schema collection about as \'<schema xmlns="http://www.w3.org/2001/XMLSchema"><element name="a" type="string"/></schema>\'')
+    expect(one("cast('<a>1</a>' as xml(about))"), '<a>1</a>')
+    expect_error('of this kind') { one('cast(5 as sql_variant)') }
+    [5, -9000000000000000000, True, False, 1.5, Nil, '', 'a', '마디 😀', 'y' ** 20000].each { v | expect(one('?', v), v) }
+    expect(one('?', String.from_bytes([0, 255])).bytes, [0, 255])
+    many := shop.first(Map, 'select ' ++ 1.to(20).map { n | "null as c{n}" } .join(', ') ++ ', 5 as last, null as [end]')
+    expect([many.size, many.at('last'), many.at('end')], [22, 5, Nil])
+    expect(shop.all(Integer, 'select top 5000 row_number() over (order by (select 1)) from sys.all_columns a cross join sys.all_columns b').size, 5000)
+    expect(shop.first(Time, 'select cast(? as datetimeoffset)', Time.read('2026-12-31T09:30:00+09:00')), Time.read('2026-12-31T09:30:00+09:00'))
+
+    # Where a ? is only text
+    expect(shop.first(String, "select '?' + ? + '''?' /* ? */ -- ?", 'x'), "?x'?")
+    expect(shop.first(Map, 'select ? as [a]]?]', 1).pairs, [['a]?', 1]])
+    expect_error('needs as many values as it has ?, which is 1, and got 0') { shop.run('select ?') }
+
+    # All or nothing
+    count := { | shop.first(Integer, 'select count(*) from orders') }
+    add := { tea, n | shop.add('orders', Order { tea = tea, count = n }) }
+    expect(shop.change { add('a', 1); count() }, 4)
+    expect(error { shop.change { add('b', 1); raise('no') } }, 'no')
+    e := expect_error('conflicted with the CHECK constraint') { shop.change { add('b', 1); add('c', 0) } }
+    expect([e.is?(SqlServer.Refused), e.code, count()], [True, 547, 4])
+    shop.change {
+        add('b', 1)
+        error { shop.change { add('c', 1); shop.change { add('d', 1) }; raise('no') } }
+        shop.change { add('e', 1) }
+    }
+    expect(shop.all(String, 'select tea from orders where id > 4 order by id').sort, ['b', 'e'])
+    expect_error('cannot wait for anything') { shop.change { Connection.open('127.0.0.1', server.port); sleep(1) } }
+    expect_error('conver') { shop.change { add('f', 1); shop.run("select cast('a' as int)") } }
+    expect(count(), 6)
+    expect(['a', 'b', 'c'].map { t | shop~first(String, "select ? where 1 = 1", t) } .join, 'abc')
+    shop.run('create table #mine (n int)')
+    expect_error('Could not find stored procedure') { shop.run('selec 1') }
+    expect(shop.first(Integer, 'select count(*) from #mine'), 0)
+
+    # Encrypted
+    encrypted := { trusted | SqlServer.open('sqlservers' ++ address ++ '/master', trusted).first(Boolean, "select cast(case encrypt_option when 'TRUE' then 1 else 0 end as bit) from sys.dm_exec_connections where session_id = @@spid") }
+    expect([encrypted(trust), encrypted(Connection.Unchecked)], [True, True])
+    expect_error('certificate') { SqlServer.open('sqlservers' ++ address).run('select 1') }
+
+    # Mistakes
+    expect_error("Login failed for user 'sa'") { SqlServer.open("sqlserver://sa:no@{server.address}").run('select 1') }
+    expect_error('needs a user and a password') { SqlServer.open("sqlserver://{server.address}").run('select 1') }
+    expect_error('nope') { SqlServer.open('sqlserver' ++ address ++ '/nope').run('select 1') }
+    expect(shop.toString, 'Database')
+    shop.close!
+    expect_error('This connection is closed') { shop.run('select 1') }
+}

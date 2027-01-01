@@ -296,4 +296,14 @@ Container.extend {
             }
         }
     }
+
+    # The user is sa, and the password is Test1234.
+    .sql_server := { -> Container |
+        Container {
+            image = 'mcr.microsoft.com/mssql/server:2022-latest'
+            ports = [1433]
+            environment = Map.new([['ACCEPT_EULA', 'Y'], ['MSSQL_SA_PASSWORD', 'Test1234']])
+            ready = 'Recovery is complete'
+        }
+    }
 }

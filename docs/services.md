@@ -6,6 +6,7 @@ Madi can talk to these by itself, without installing anything else:
 | --- | --- | --- |
 | [`Redis`](#redis) | `redis://`, `rediss://` | Redis, Valkey, and others with the same protocol |
 | [`Mongo`](#mongodb) | `mongodb://` | MongoDB from version 3.6, and others with the same protocol |
+| [`SqlServer`](#sql-server) | `sqlserver://`, `sqlservers://` | Microsoft SQL Server from version 2012, and Azure SQL |
 | [`Rabbit`](#rabbitmq) | `amqp://`, `amqps://` | RabbitMQ, and others with AMQP 0-9-1 |
 | [`MQTT`](#mqtt) | `mqtt://`, `mqtts://` | Mosquitto and others with MQTT 3.1.1, which many smart devices use |
 | [`Kafka`](#kafka) | `kafka://`, `kafkas://` | Kafka, and others with the same protocol |
@@ -86,6 +87,25 @@ shop.update('teas', '{name: ?}', '{$inc: {price: ?}}', 'Sencha', 1).changed     
 - A `Time`, a `Date`, a `Decimal` and bytes are what MongoDB has for them, so it can compare them.
 - For a group of servers, list some of them: `mongodb://one:27017,two:27017/shop`. It finds the one that takes changes.
 - `mongodb+srv://` doesn't work yet, since Madi can't look those up. MongoDB Atlas also shows an address with `mongodb://` for older programs. There are no transactions, and logins are `SCRAM-SHA-256` or `SCRAM-SHA-1`.
+
+## SQL Server
+
+It has the same methods as [`Database`](library.md#database): `run`, `all`, `first`, `add` and `change`.
+
+```
+shop := SqlServer.open('sqlservers://sa:password@localhost:1433/shop')
+shop.add('orders', Order { tea = 'chai', count = 2 })                       # => 1
+shop.all(Order, 'select * from orders where tea = ?', 'chai')
+shop.change { shop.run('delete from orders'); shop.add('log', entry) }
+```
+
+- **Use `sqlservers://`**, since `sqlserver://` sends the password in a way that anyone in between can read. Azure only takes the encrypted one.
+- SQL is written as SQL Server wants it, such as `select top 10 * from orders`, with a `?` for each value.
+- A `decimal` or `money` comes as text if the type is `Map`, since a `Float` isn't exact. With a field of the type `Decimal` or `Number` it's that. Dates and times become a `Date` or `Time` in the same way.
+- `add` gives the value of the `identity` column, or 0 if the table has none. For `run`, the `id` is always 0.
+- Errors are a `SqlServer.Refused`, and its `code` is the number from SQL Server, such as 2627 for a second row with the same key.
+- While a `change` goes on, the whole program waits for the server, so that nothing else gets in between. Keep them short.
+- Logins are those of SQL Server with a password, and not the ones of Windows or Azure. Columns of the kinds `sql_variant`, `geography` and `hierarchyid` have to be asked for as text, as in `cast(place as nvarchar(max))`.
 
 ## RabbitMQ
 

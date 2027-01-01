@@ -1,0 +1,211 @@
+# What goes over one connection to SQL Server, which is the protocol TDS:
+# https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tds
+needs(Bytes)
+
+# An error that the server answered with. Its code is a number of SQL Server,
+# such as 2627 for a second row with the same key
+SqlServerRefused := Error.with { }
+Biggest := 4096
+Version := 1946157060
+
+with_place := { list, block |
+    made := []
+    list.each { i, v | made.push!([block(i, v)].at(0)) }
+    made
+}
+
+# trust has the certificates for an encrypted one, or nothing
+talk := { line, encrypted?, trust |
+    # Which change is going on, or 0
+    change := 0
+
+    ready? := { seconds | line.ready?(seconds) }
+    open? := { | line.open? }
+    alone := { block | line.alone { block() } }
+    close! := { | line.close! }
+
+    # Messages are cut into packets
+    say := { kind, data |
+        in := Bytes.reader(data)
+        number := 1
+        parts := []
+        while(number == 1 || !in.done?) {
+            part := in.take!(in.left.min(Biggest - 8))
+            parts.push!(Bytes.writer.number!(kind, 1).number!(in.done? ? 1 ! 0, 1).number!(Bytes.size(part) + 8, 2).number!(0, 2).number!(number % 256, 1).number!(0, 1).toString).push!(part)
+            number += 1
+        }
+        line.write(parts.join)
+    }
+    hear := { |
+        parts := []
+        last? := False
+        while(!last?) {
+            head := Bytes.reader(line.read(8))
+            kind := head.number!(1)
+            last? = head.number!(1) % 2 == 1
+            size := head.number!(2)
+            if((kind != 4 && kind != 18) || size < 8) { raise("This isn't an answer of SQL Server") }
+            parts.push!(line.read(size - 8))
+        }
+        Bytes.little_reader(parts.join)
+    }
+
+    short := { in | Bytes.from_utf16(in.take!(in.number!(1) * 2)) }
+
+    # Goes through an answer. Gives the columns and rows of what found some last,
+    # and how many rows changed
+    read_answer := { |
+        in := hear()
+        columns := []
+        kinds := []
+        rows := []
+        count := 0
+        problem := Nil
+        skip := { | in.skip!(in.number!(2)) }
+        while(!in.done?) {
+            token := in.number!(1)
+            if(token == 129) {
+                size := in.number!(2)
+                if(size != 65535) {
+                    columns = []
+                    kinds = []
+                    rows = []
+                    size.times {
+                        in.skip!(6)
+                        kinds.push!([read_kind(in)].at(0))
+                        columns.push!(short(in))
+                    }
+                }
+            } else if(token == 209) {
+                rows.push!(kinds.map { k | [k(in)].at(0) })
+            } else if(token == 210) {
+                empty := in.take!((kinds.size + 7) // 8).bytes
+                rows.push!(with_place(kinds) { i, k | empty.at(i // 8) // 2 ** (i % 8) % 2 == 1 ? Nil ! { k(in) } })
+            } else if(token == 170) {
+                about := Bytes.little_reader(in.take!(in.number!(2)))
+                code := about.signed!(4)
+                about.skip!(2)
+                message := Bytes.from_utf16(about.take!(about.number!(2) * 2))
+                if(problem.nil?) {
+                    problem = SqlServerRefused.new(message)
+                    problem.code := code
+                }
+            } else if(token == 227) {
+                about := Bytes.little_reader(in.take!(in.number!(2)))
+                what := about.number!(1)
+                if(what == 8) { change = about.skip!(1).number!(8) } else if(what == 9 || what == 10) { change = 0 }
+            } else if(token.between?(253, 255)) {
+                status := in.number!(2)
+                in.skip!(2)
+                n := in.number!(8)
+                if(status // 16 % 2 == 1) { count = n }
+            } else if(token == 121) {
+                in.skip!(4)
+            } else if([165, 164, 169, 171, 173].has?(token)) {
+                skip()
+            } else {
+                raise("SQL Server sent something that Madi doesn't know: {token}")
+            }
+        }
+        if(!problem.nil?) { raise(problem) }
+        [columns, rows, count]
+    }
+
+    # Says which change this belongs to
+    headers := { | Bytes.little_writer.number!(22, 4).number!(18, 4).number!(2, 2).number!(change, 8).number!(1, 4).toString }
+
+    # Runs SQL without values, also several statements
+    run_plain := { sql | say(1, headers() ++ Bytes.to_utf16(sql)); read_answer() }
+
+    # Runs SQL with @p1, @p2 and so on
+    run := { sql, values |
+        kinds := values.map { v | describe(v) }
+        names := with_place(kinds) { i, k | "@p{i + 1} {k.at(0)}" } .join(',')
+        out := Bytes.little_writer.add!(headers()).number!(65535, 2).number!(10, 2).number!(0, 2)
+        add := { name, data | out.number!(name.size, 1).add!(Bytes.to_utf16(name)).number!(0, 1).add!(data) }
+        add('', describe(sql).at(1))
+        add('', describe(names).at(1))
+        kinds.each { i, k | add("@p{i + 1}", k.at(1)) }
+        say(3, out.toString)
+        read_answer()
+    }
+    begin := { user, password, database, host |
+        # Asks for the version, and says whether the rest can be encrypted
+        about := Bytes.writer.number!(0, 1).number!(11, 2).number!(6, 2).number!(1, 1).number!(17, 2).number!(1, 2).number!(255, 1)
+        say(18, about.number!(0, 4).number!(0, 2).number!(encrypted? ? 1 ! 2, 1).toString)
+        in := Bytes.reader(hear().rest!)
+        wants := 2
+        found := []
+        loop {
+            kind := in.number!(1)
+            if(kind == 255) { break }
+            found.push!([kind, in.number!(2), in.number!(2)])
+        }
+        all := in.data
+        found.each { [kind, place, size] | if(kind == 1) { wants = Bytes.reader(all._byte_slice(place, 1)).number!(1) } }
+        if(encrypted?) {
+            if(wants != 1 && wants != 3) { raise("This SQL Server doesn't take encrypted connections. sqlserver:// in the address goes without") }
+            exchange := { said | say(18, said); hear().rest! }
+            trust.size == 0 ? { line.encrypt_inside!(@exchange) } ! { line.encrypt_inside!(trust.at(0), @exchange) }
+        } else if(wants != 2 && wants != 0) { raise('This SQL Server only takes encrypted connections. Use sqlservers:// in the address') }
+        log_in(user, password, database, host)
+    }
+    log_in := { user, password, database, host |
+        hidden := String.from_bytes(Bytes.to_utf16(password).bytes.map { b | (b % 16 * 16 + b // 16).bit_xor(165) })
+        texts := ['madi', user, password, 'Madi', host, '', 'Madi', '', database]
+        from := 94
+        places := Bytes.little_writer
+        data := Bytes.writer
+        texts.each { i, t |
+            units := Bytes.to_utf16(t)
+            size := Bytes.size(units)
+            places.number!(from, 2).number!(size // 2, 2)
+            data.add!(i == 2 ? hidden ! units)
+            from += size
+        }
+
+        # Nothing for what's about Windows, files and new passwords
+        places.number!(0, 6)
+        3.times { places.number!(from, 2).number!(0, 2) }
+        places.number!(0, 4)
+
+        # 3 is for names in double quotes, and for Nil as the standard of SQL says
+        out := Bytes.little_writer.number!(from, 4).number!(Version, 4).number!(Biggest, 4).number!(0, 4).number!(0, 4).number!(0, 4)
+        out.number!(224, 1).number!(3, 1).number!(0, 1).number!(0, 1).number!(0, 4).number!(1033, 4)
+        say(16, out.add!(places.toString).add!(data.toString).toString)
+        read_answer()
+        Nil
+    }
+    SCOPE
+}
+
+# SQL with @p1, @p2 and so on in place of each ?, except in texts, names and
+# comments
+number_values := { sql, count |
+    found := 0
+    parts := []
+    from := 0
+    at := 0
+    ends := Map.new([["'", "'"], ['"', '"'], ['[', ']'], ['--', "\n"], ['/*', '*/']])
+    while(at < sql.size) {
+        one := sql.slice(at, 1)
+        two := sql.slice(at, 2)
+        start := ends.has?(two) ? two ! one
+        if(ends.has?(start)) {
+            end := ends.at(start)
+            at = (sql.find(end, at + start.size) ||| sql.size) + end.size
+
+            # A name can have a ] in it, written twice. Two '' are like a second text
+            while(start == '[' && sql.slice(at, 1) == ']') { at = (sql.find(end, at + 1) ||| sql.size) + 1 }
+        } else {
+            if(one == '?') {
+                found += 1
+                parts.push!(sql.slice(from, at - from)).push!("@p{found}")
+                from = at + 1
+            }
+            at += 1
+        }
+    }
+    if(found != count) { raise("This SQL needs as many values as it has ?, which is {found}, and got {count}") }
+    parts.push!(sql.offset(from)).join
+}

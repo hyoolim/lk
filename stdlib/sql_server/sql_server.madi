@@ -1,0 +1,109 @@
+# Keeps data in Microsoft SQL Server, from version 2012 on, or in Azure SQL. It
+# has the same methods as Database, which also makes them.
+#
+#   shop := SqlServer.open('sqlservers://user:password@localhost:1433/shop')
+#   shop.all(Order, 'select * from orders where tea = ?', 'chai')
+#
+#   sql_server.madi  what a program uses
+#   talk.madi        what goes over the connection
+#   types.madi       how values are sent
+needs(Database, ServiceTools)
+Ports := Map.new([['sqlserver', 1433], ['sqlservers', 1433]])
+
+open_talk := { place, trust |
+    if(place.user.nil?) { raise('The address of SQL Server needs a user and a password') }
+    host := place.hosts.at(0)
+    ServiceTools.connect(host, False, []) { line |
+        made := talk(line, place.scheme == 'sqlservers', trust)
+        made.begin(place.user, place.password ||| '', place.path, host.at(0))
+        made
+    }
+}
+
+# Returns what the block gives, or the error, in a list. If the connection is
+# still fine after an error, the next one can go on with it
+try := { line, block |
+    rescue { e |
+        if(!line.open?() || line.change != 0) { raise(e) }
+        [False, e]
+    }
+    [True, [block()].at(0)]
+}
+give := { result |
+    if(!result.at(0)) { raise(result.at(1)) }
+    result.at(1)
+}
+
+# The functions that Database.asking needs, for a connection with turns
+parts_of := { turns |
+    # While a change is going on, that's its connection, and its names for what
+    # can be undone. SQL Server would take the same name again for the last one
+    held := Nil
+    saved := []
+    ask_line := { line, sql, values | (values.size == 0 ? { line.run_plain(sql) } ! { line.run(sql, values) }) ++ [0] }
+    ask := { sql, values, only_reads? |
+        text := number_values(sql, values.size)
+        held.nil? ? { give(turns.use { line | try(line) { ask_line(line, text, values) } }) } ! { ask_line(held, text, values) }
+    }
+    control := { word |
+        if(word == 'begin') {
+            held.run_plain('begin transaction')
+        } else if(word == 'commit') {
+            held.run_plain('commit transaction')
+        } else if(word == 'undo all') {
+            held.run_plain('rollback transaction')
+        } else if(word == 'save') {
+            saved.push!("madi_change_{saved.size + 1}")
+            held.run_plain('save transaction ' ++ saved.last)
+        } else {
+            name := saved.pop!
+            if(word == 'undo') { held.run_plain('rollback transaction ' ++ name) }
+        }
+        Nil
+    }
+    changing? := { | held.nil? ? False ! { held.change != 0 } }
+    hold := { line, block |
+        rescue { e | held = Nil; saved.clear!; raise(e) }
+        held = line
+        result := [block()]
+        held = Nil
+        result.at(0)
+    }
+    together := { block | held.nil? ? { give(turns.use { line | line.alone { try(line) { hold(line, @block) } } }) } ! { block() } }
+    quote := { name | '[' ++ name.replace(']', ']]') ++ ']' }
+    nothing := 'default values'
+    after_add := '; select cast(scope_identity() as bigint)'
+
+    # The id comes as the only row of a second statement
+    id_of := { result | result.at(1).at(0).at(0) ||| 0 }
+    numbers_in_text? := True
+    SCOPE
+}
+
+SqlServer := Object.with { }
+SqlServer.extend {
+    .Refused := SqlServerRefused
+
+    # What open gives, for madi check, which reads the SQL then too.
+    .example := { | Database.example }
+    .names := { -> List | .example._slots }
+
+    # Connects to a server, such as sqlserver://user:password@localhost:1433/shop.
+    # With sqlservers:// it's encrypted. It opens the connection for the first
+    # question, and another one after it broke.
+    .open := { address : String | open_place(address, []) }
+
+    # The same with a file of certificates to trust, such as 'ca.pem'.
+    .open += { address : String, trust | open_place(address, [trust]) }
+    open_place := { address, trust |
+        place := ServiceTools.read_address(address, Ports)
+        turns := ServiceTools.take_turns { | open_talk(place, trust) }
+        parts := parts_of(turns)
+        made := Database.asking(parts@ask, parts@control, parts@changing?, parts)
+        made.extend {
+            # Ends the connection. Later uses of it are an error.
+            .close! := { | turns.close!; Nil }
+        }
+        made
+    }
+}

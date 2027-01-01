@@ -10,7 +10,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Container](#container) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [Connection](#connection) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
-`Redis`, `Mongo`, `Rabbit`, `MQTT` and `Kafka` are in [Databases and queues](services.md).
+`Redis`, `Mongo`, `Rabbit`, `MQTT`, `Kafka` and `SqlServer` are in [Databases and queues](services.md).
 
 `Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -1317,6 +1317,7 @@ Each container gets a port that's free, so any number of tests can run at once. 
 | `Container.rabbit` | The user and the password are `guest`. `port(15672)` has pages about it |
 | `Container.mosquitto` | For MQTT, without a user |
 | `Container.kafka` | No user |
+| `Container.sql_server` | The user is `sa`, and the password `Test1234` |
 
 `with` changes one, as in `Container.postgres.with { image = 'postgres:14' }`. For everything else, say what to start:
 

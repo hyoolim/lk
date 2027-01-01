@@ -1,0 +1,25 @@
+# What SQL Server only says now and then. tests/services/sql_server_test.madi has a real one
+Tester := use('tester').Tester
+fake := use('../fake_server')
+error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+bytes := { list... | String.from_bytes(list) }
+packet := { kind, data | Bytes.writer.number!(kind, 1).number!(1, 1).number!(Bytes.size(data) + 8, 2).number!(0, 4).add!(data).toString }
+done := bytes(253, 0, 0, 0, 0) ++ bytes(0) ** 8
+
+# What it says about encryption: 0 and 2 are for no, 1 for yes and 3 for always
+hello := { what | packet(4, bytes(1, 0, 6, 0, 1, 255, what)) }
+ask := { scheme, answers... |
+    error { fake.with_server(fake.in_turn(*answers)) { port | SqlServer.open("{scheme}://ann:x@127.0.0.1:{port}").run('select 1') } }
+}
+Tester.new('SqlServer').do {
+    .test('fine', ask('sqlserver', hello(2), packet(4, done), packet(4, done)), 'no error')
+    .test('without encryption for the login', ask('sqlserver', hello(0), packet(4, done), packet(4, done)), 'no error')
+    .test('only encrypted', ask('sqlserver', hello(3)), 'This SQL Server only takes encrypted connections. Use sqlservers:// in the address')
+    .test('never encrypted', ask('sqlservers', hello(2)), "This SQL Server doesn't take encrypted connections. sqlserver:// in the address goes without")
+    .test('something else', ask('sqlserver', 'HTTP/1.1 400 Bad Request'), "This isn't an answer of SQL Server")
+    .test('an odd answer', ask('sqlserver', hello(2), packet(4, done), packet(4, bytes(1))), "SQL Server sent something that Madi doesn't know: 1")
+    .test('hangs up', ask('sqlserver', hello(2), packet(4, done)).endsWith('hung up'), True)
+    .test('another scheme', error { SqlServer.open('mssql://a') }, 'Cannot read the address of the service: it has to start with sqlserver:// or sqlservers://')
+    .test('comments', error { SqlServer.open('sqlserver://a@b').run('select 1 -- ?', 1) }, 'This SQL needs as many values as it has ?, which is 0, and got 1')
+    .finish
+}

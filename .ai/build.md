@@ -47,9 +47,9 @@ Neither has what runs in `make fuzz`, in `make gc`, or in a browser or on a phon
 
 `stdlib/_time_zones.madi` has the time zones, and comes from the [tz database](https://www.iana.org/time-zones), which gets a new version a few times a year. Never change it by hand. `make copy-time-zones` writes it again from the newest one, and compares random moments in every zone with what Python says. Tests with a zone only have moments that are over or rules that have been the same for long.
 
-`stdlib/markdown/characters.madi` has the names of characters in HTML, and comes from `tests/standard/copy_characters.py`. Never change it by hand.
+`stdlib/markdown/characters.madi` has the names of characters in HTML, and comes from `tests/standard/copy_characters.madi`. Never change it by hand.
 
-`src/rt/case_tables.h` has upper and lower case, and comes from `tests/standard/copy_letter_case.py`. Never change it by hand either.
+`src/rt/case_tables.h` has upper and lower case, and comes from `tests/standard/copy_letter_case.madi`. Both take their tables from unicode.org, in the newest version or the one that they're given. Never change it by hand either.
 
 `make validators PRESET=release` makes random pages and compares what Madi says about them with [html-validate](https://html-validate.org) and [markuplint](https://markuplint.dev). It needs Node, and isn't one of the tests either. `SEED=2 COUNT=20000` tries others. When they disagree, look it up in the standard. If Madi is right, add it to `tests/standard/validators/known.mjs` with the reason.
 
@@ -77,7 +77,7 @@ The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is wh
 
 `make editors` builds the extension for VS Code, and checks that the colors of both editors start and end where Madi itself says that texts, comments and numbers do. The colors and snippets are only in `editors/madi.tmbundle`, and the extension copies them. After a change to the syntax, change the colors there too. CI runs this as well.
 
-`ui/ios/test.sh path/to/new/folder` taps through Meals, the app in `ui/`, on an iPhone simulator, on a Mac with Xcode. `ui/android/test.sh` does the same on an Android phone or emulator that's connected, which CI also does when what the app is made of changes, and `node ui/web/test.js path/to/site path/to/new/folder` in a browser, on what `ui/web/build.sh` made. `ui/mac/test.sh path/to/new/folder` clicks through it in the window that `madi run` opens on a Mac. They aren't in the tests, so run all four after a change to `ui/`, and copy the recordings they make to `tests/ui`, as in `meals-iphone.gibo`. Each of them also opens the recordings from the others. `ui/apple` is for both the iPhone and the Mac. The recipes are made up, by `tests/ui/recipes.py`.
+`ui/ios/test.sh path/to/new/folder` taps through Meals, the app in `ui/`, on an iPhone simulator, on a Mac with Xcode. `ui/android/test.sh` does the same on an Android phone or emulator that's connected, which CI also does when what the app is made of changes, and `node ui/web/test.js path/to/site path/to/new/folder` in a browser, on what `ui/web/build.sh` made. `ui/mac/test.sh path/to/new/folder` clicks through it in the window that `madi run` opens on a Mac. They aren't in the tests, so run all four after a change to `ui/`, and copy the recordings they make to `tests/ui`, as in `meals-iphone.gibo`. Each of them also opens the recordings from the others. `ui/apple` is for both the iPhone and the Mac. The recipes are made up, by `tests/ui/recipes.madi`, which runs with the Madi from `make build PRESET=release`.
 
 To run a file: `./build/debug/madi -l stdlib <file.madi>` (`-l stdlib` loads the standard library)
 

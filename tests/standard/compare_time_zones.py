@@ -5,18 +5,50 @@ Usage: compare_time_zones.py path/to/madi path/to/stdlib [seed] [count for each 
 """
 
 import datetime
+import hashlib
 import io
+import json
 import random
 import re
+import struct
 import subprocess
 import sys
+import urllib.request
+import zipfile
 import zoneinfo
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-from copy_time_zones import download, read_file  # noqa: E402
-
 EPOCH = datetime.datetime(1970, 1, 1)
+
+
+def get(address):
+    with urllib.request.urlopen(address) as reply:
+        return reply.read()
+
+
+def download(version):
+    """The same package that copy_time_zones.madi takes them from."""
+    info = json.loads(get(f"https://pypi.org/pypi/tzdata/{version}/json"))
+    wheel = next(file for file in info["urls"] if file["filename"].endswith(".whl"))
+    data = get(wheel["url"])
+
+    if hashlib.sha256(data).hexdigest() != wheel["digests"]["sha256"]:
+        sys.exit("The download isn't what PyPI says it is")
+
+    return zipfile.ZipFile(io.BytesIO(data))
+
+
+def read_changes(data):
+    """Returns when the clocks changed, from a file that zic made."""
+
+    def head(at):
+        return struct.unpack(">6I", data[at + 20 : at + 44])
+
+    # The first half has the same for old computers
+    is_ut, is_std, leap, changes, kinds, letters = head(0)
+    at = 44 + changes * 5 + kinds * 6 + letters + leap * 8 + is_std + is_ut
+    changes = head(at)[3]
+    return struct.unpack(f">{changes}q", data[at + 44 : at + 44 + changes * 8])
 
 
 def python_says(zone, seconds):
@@ -43,7 +75,7 @@ def main():
 
         data = package.read(f"tzdata/zoneinfo/{name}")
         zone = zoneinfo.ZoneInfo.from_file(io.BytesIO(data), key=name)
-        changes = [time for time, _ in read_file(data)[1]] or [0]
+        changes = read_changes(data) or [0]
 
         for i in range(count):
             # Half of them are close to a change

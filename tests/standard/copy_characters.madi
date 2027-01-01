@@ -1,0 +1,28 @@
+# Makes stdlib/markdown/characters.madi: the names of characters in HTML, and what Unicode counts as punctuation or a
+# symbol. Usage: madi copy_characters.madi path/to/stdlib [version]
+#
+# Without a version, such as 15.1.0, it takes the newest one of Unicode
+shell := use('../shell')
+unicode := use('unicode')
+entities := JSON.read(unicode.download('https://html.spec.whatwg.org/entities.json'))
+names := entities.keys.keep { name | name.endsWith(';') } .sort.map { name |
+    name.slice(1, name.size - 2) ++ ':' ++ entities.at(name).at('codepoints').map { c | c.to_base(16) } .join('+')
+}
+tables := unicode.open(args.at(1))
+
+# Characters that Unicode doesn't have yet don't end a range, and neither do those that it leaves to others
+ranges := []
+going_on? := False
+tables.kinds.keep { [first, last, kind] | first >= 128 && !['Co', 'Cs'].has?(kind) } .each { [first, last, kind] |
+    symbol? := kind.startsWith('P') || kind.startsWith('S')
+    if(symbol? && going_on?) { ranges.last(1) = last } else if(symbol?) { ranges.push!([first, last]) }
+    going_on? = symbol?
+}
+shell.write_file(args.at(0) ++ '/markdown/characters.madi', "# Written by tests/standard/copy_characters.madi. Never change this by hand
+
+# The names of characters in HTML, with their numbers in Unicode {tables.version}
+character_names := ' {names.join(' ')} '
+
+# What's punctuation or a symbol, after the first 128 characters
+symbol_ranges := '{ranges.map { [first, last] | "{first.to_base(16)}-{last.to_base(16)}" } .join(' ')}'
+")

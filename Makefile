@@ -102,7 +102,7 @@ copy-css:
 
 # Copies the time zones again, from the newest version of the tz database or the one in VERSION, and compares random moments with Python
 copy-time-zones:
-	python3 tests/standard/copy_time_zones.py stdlib $(VERSION)
+	build/$(PRESET)/madi -l stdlib tests/standard/copy_time_zones.madi stdlib $(VERSION)
 	python3 tests/standard/compare_time_zones.py build/$(PRESET)/madi stdlib $(or $(SEED),1) $(or $(COUNT),40)
 
 # Compares Madi with two validators of HTML on random pages. Needs Node, and the first time it downloads the validators

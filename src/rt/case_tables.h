@@ -1,4 +1,4 @@
-// Made by tests/standard/copy_letter_case.py from version 15.1.0 of Unicode, so don't
+// Made by tests/standard/copy_letter_case.madi from version 15.1.0 of Unicode, so don't
 // change it by hand
 // clang-format off
 #include <stdint.h>

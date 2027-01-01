@@ -1,0 +1,53 @@
+# Makes src/rt/case_tables.h, which says what upper and lower case are for all letters.
+# Usage: madi copy_letter_case.madi path/to/src/rt [version]
+#
+# Without a version, such as 15.1.0, it takes the newest one of Unicode
+shell := use('../shell')
+tables := use('unicode').open(args.at(1))
+hex := { n | '0x' ++ n.to_base(16) }
+
+# The ones after the first 128 characters, in order
+letters := { changes | changes.pairs.keep { [from, to] | from >= 128 } .sort_by { [from, to] | from } }
+
+Range := type { first : Integer, last : Integer, step : Integer, by : Integer }
+
+# The first, the last, the step and the distance for letters that change to one other
+ranges := { changes |
+    found := []
+    letters(changes).keep { [from, to] | to.size == 1 } .each { [from, to] |
+        by := to.at(0) - from
+        last := found.last
+        step := last.nil? ? 0 ! { from - last.last }
+        if(!last.nil? && last.by == by && step.between?(1, 2) && (last.first == last.last || last.step == step)) {
+            last.last = from
+            last.step = step
+        } else {
+            found.push!(Range { first = from, last = from, step = 1, by = by })
+        }
+    }
+    found.map { r | "\{{hex(r.first)}, {hex(r.last)}, {r.step}, {r.by}}" }
+}
+
+# The letters that become up to three
+longer := { changes |
+    letters(changes).keep { [from, to] | to.size > 1 } .map { [from, to] |
+        "\{{hex(from)}, \{{(to ++ [0] ** (3 - to.size)).map(@hex).join(', ')}}}"
+    }
+}
+table := { name, kind, lines | "\nstatic const struct {kind} {name}[] = \{\n{lines.map { line | "    {line},\n" } .join}};\n" }
+shell.write_file(args.at(0) ++ '/case_tables.h', "// Made by tests/standard/copy_letter_case.madi from version {tables.version} of Unicode, so don't
+// change it by hand
+// clang-format off
+#include <stdint.h>
+
+// Every letter from first to last, or every second one, is this far from its other case
+struct range \{
+    uint32_t first, last;
+    int32_t step, by;
+};
+
+struct longer \{
+    uint32_t from, to[3];
+};
+" ++ table('to_upper', 'range', ranges(tables.upper)) ++ table('to_lower', 'range', ranges(tables.lower)) ++
+    table('to_longer_upper', 'longer', longer(tables.upper)) ++ table('to_longer_lower', 'longer', longer(tables.lower)))

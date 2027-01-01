@@ -1,0 +1,159 @@
+# Makes stdlib/_time_zones.madi from the tz database, which IANA keeps.
+# Usage: madi copy_time_zones.madi path/to/stdlib [version]
+#
+# It takes the newest version of the package tzdata from PyPI, or the one that's given, such as 2026.6. That package is
+# kept by the people of Python and has what zic makes of the rules. Nothing in the file is changed by hand, so its diff
+# shows what's new.
+shell := use('../shell')
+
+download := { address : String |
+    reply := Web.fetch(address)
+    if(!reply.ok?) { shell.fail("Cannot download {address}: {reply.problem ||| reply.status}") }
+    reply.body
+}
+
+# The files of the package
+download_zones := { version -> Map |
+    info := JSON.read(download("https://pypi.org/pypi/tzdata/{version.nil? ? '' ! { version ++ '/' }}json"))
+    wheel := info.at('urls').find { file | file.at('filename').endsWith('.whl') }
+    data := download(wheel.at('url'))
+    if(Hash.sha256(data) != wheel.at('digests').at('sha256')) { shell.fail("The download isn't what PyPI says it is") }
+    Zip.read(data)
+}
+
+# A kind of time is how many seconds clocks are ahead of UTC, and its short name. A change is when one begins, and the
+# position of that one
+Kind := type { ahead : Integer, name : String }
+Zone := type { kinds : list_of(Kind), changes : List, rule : String }
+
+# Reads a file that zic made, see RFC 9636
+read_zone := { data : String -> Zone |
+    in := Bytes.reader(data)
+
+    # How many there are of each thing in the file
+    read_head := { |
+        if(in.take!(4) != 'TZif') { shell.fail('This is not a file with a time zone') }
+        in.skip!(16)
+        counts := Map.new
+        ['is_ut', 'is_std', 'leap', 'changes', 'kinds', 'letters'].each { name | counts.set!(name, in.number!(4)) }
+        counts
+    }
+    read_many := { count, read | list := []; count.times { list.push!(read()) }; list }
+
+    # The first half has the same for old computers
+    old := read_head()
+    in.skip!(old.at('changes') * 5 + old.at('kinds') * 6 + old.at('letters') + old.at('leap') * 8 + old.at('is_std') + old.at('is_ut'))
+    counts := read_head()
+    if(counts.at('leap') != 0) { shell.fail('There are leap seconds in the file') }
+    times := read_many(counts.at('changes')) { in.signed!(8) }
+    which := read_many(counts.at('changes')) { in.number!(1) }
+    kinds := read_many(counts.at('kinds')) { ahead := in.signed!(4); in.skip!(1); [ahead, in.number!(1)] }
+    names := in.take!(counts.at('letters'))
+    name_at := { start | reader := Bytes.reader(names); reader.skip!(start); reader.until!(String.from_bytes([0])) }
+    in.skip!(counts.at('is_std') + counts.at('is_ut'))
+    Zone {
+        kinds = kinds.map { [ahead, start] | Kind { ahead = ahead, name = name_at(start) } }
+        changes = times.zip(which)
+        rule = in.rest!.trim
+    }
+}
+
+Letters := 'A-Za-z'.toCharacterSet
+Offset := '0-9:+\-'.toCharacterSet
+
+# As in -3:30, which are hours and maybe minutes
+seconds_in := { text : String -> Integer |
+    parts := (text.startsWith('-') || text.startsWith('+') ? { text.offset(1) } ! text) % ':'
+    if(parts.size > 2) { shell.fail("Cannot read the time {text} in a rule") }
+    (text.startsWith('-') ? -1 ! 1) * (Integer.read(parts.at(0)) * 3600 + Integer.read(parts.at(1) ||| '0') * 60)
+}
+
+# The numbers in M3.2.0/2, which is when summer starts or ends
+week_in := { text : String -> List |
+    parts := text % '/'
+    if(!text.startsWith('M') || parts.size > 2) { shell.fail("Cannot read {text} in a rule") }
+    (parts.at(0).offset(1) % '.').map { n | Integer.read(n) } ++ [parts.size == 2 ? { seconds_in(parts.at(1)) } ! 7200]
+}
+
+# Reads a rule such as EST5EDT,M3.2.0,M11.1.0. Returns the position of the kind that's used after the last change, or of
+# both kinds and when they start. Adds the ones that weren't there to the kinds
+read_rule := { rule : String, kinds : List -> List |
+    parts := rule % ','
+    left := parts.at(0)
+    take := { allowed |
+        size := left.find(allowed.negate) ||| left.size
+        found := left.limit(size)
+        left = left.offset(size)
+        found
+    }
+    take_name := { |
+        if(!left.startsWith('<')) { return(take(Letters)) }
+        name := left.before('>').offset(1)
+        left = left.after('>')
+        name
+    }
+    position := { ahead, name |
+        kind := Kind { ahead = ahead, name = name }
+        if(!kinds.has?(kind)) { kinds.push!(kind) }
+        kinds.position(kind)
+    }
+    winter_name := take_name()
+    ahead := -seconds_in(take(Offset))
+    winter := position(ahead, winter_name)
+    if(left == '' && parts.size == 1) { return([winter]) }
+    summer_name := take_name()
+    given := take(Offset)
+    if(summer_name == '' || left != '' || parts.size != 3) { shell.fail("Cannot read the rule {rule}") }
+    [winter, position(given == '' ? { ahead + 3600 } ! { -seconds_in(given) }, summer_name)] ++ week_in(parts.at(1)) ++ week_in(parts.at(2))
+}
+
+write_zone := { names : List, data : String -> String |
+    zone := read_zone(data)
+    kinds := zone.kinds.clone
+    numbers := read_rule(zone.rule, kinds)
+    if(kinds.size > 26) { shell.fail("There are not enough letters for {names.first}") }
+    before := 0
+    changes := zone.changes.map { [time, which] |
+        since := time - before
+        before = time
+        "{String.from_bytes([97 + which])}{since}"
+    }
+
+    # Without summer time, the last kind has to be the one of the rule
+    if(numbers.size == 1) {
+        last := zone.changes.size == 0 ? 0 ! { zone.changes.last.at(1) }
+        if(kinds.at(last) != kinds.at(numbers.at(0))) { shell.fail("The rule of {names.first} says something else than its last change") }
+        numbers = []
+    }
+    text := [" {names.join(' ')} ", kinds.map { k | "{k.ahead},{k.name}" } .join(' '), changes.join(' '), numbers.join(' ')].join(';')
+    while(text.endsWith(';')) { text = text.limit(text.size - 1) }
+    text
+}
+
+files := download_zones(args.at(1))
+places := Map.new
+
+# Factory says nothing about a place
+names := files.at('tzdata/zones').words.reject('Factory')
+names.each { name | places.update!(files.at('tzdata/zoneinfo/' ++ name), []) { others | others ++ [name] } }
+version := files.at('tzdata/zoneinfo/tzdata.zi').lines.first.words.last
+zones := places.pairs.map { [data, same] | write_zone(same.sort, data) } .sort
+shell.write_file(args.at(0) ++ '/_time_zones.madi', "# Made by tests/standard/copy_time_zones.madi, so don't change it by hand. Run
+# make copy-time-zones for a newer version.
+#
+# It's version {version} of https://www.iana.org/time-zones, which is in the public
+# domain. Each line is a place and has three or four parts:
+#
+# - its names
+# - the seconds that clocks were ahead of UTC, each with its short name
+# - when they changed: a letter for which of those, a for the first, and the
+#   seconds since the change before
+# - the rule after that, if there's summer time: which one is winter and which
+#   is summer, and then for the start and the end of summer the month, the
+#   week, the day of the week from 0 for Sunday, and the seconds on that day
+version := '{version}'
+zones := '
+{zones.join(Newline)}
+'
+")
+writeLine("Wrote {names.size} names of version {version}")

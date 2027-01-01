@@ -1,5 +1,5 @@
 # Does the steps of one recording with the old and the new code, side by side
-needs(Mirror, Past, Replay, VirtualMachine, Web)
+needs(Directory, File, Mirror, Past, Replay, VirtualMachine, Web)
 
 # One of the two. Objects are numbered from 0 in each
 run_of := { source, plan |
@@ -258,21 +258,40 @@ Runs.extend {
         result
     }
 
-    # Whether a step still does something else if everything before it was done with the old code. If not, the
-    # difference only follows from an earlier one
-    .direct? := {
+    # Which steps still do something else if everything before them was done with the old code. If not, the
+    # difference only follows from an earlier one. Both runs only have the old code and do the steps once.
+    # Before each of those steps, a copy of this process puts the new code into one of them
+    .direct := {
         text : String
         code : String
-        i : Integer
-        -> Boolean
+        numbers : List
+        -> List
         ---
-        if(i == 0) { return(True) }
-        rescue { e | True }
         parts := Past.of(Replay.parse(Replay.without_tail(text)), Replay@no_language)._parts
         mine := run_of(parts.source, parts.plan)
-        theirs := run_of(parts.source, Past.with_other_code(parts.plan, i, code))
-        mine.go(i - 1)
-        theirs.go(i - 1)
+        other := Past.with_other_code(parts.plan, parts.plan.stop + 2, code)
+        theirs := run_of(parts.source, other)
+        found := Map.new
+        Directory.temporary { folder |
+            numbers.unique.sort.each { i |
+                found.set!(i, True)
+                path := folder.path ++ '/' ++ i.toString
+
+                # What goes wrong before the step does so with the old code too, and then nobody knows
+                works? := i > 0 ? { Replay.attempt { mine.go(i - 1); theirs.go(i - 1) } .nil? } ! False
+                if(works?) {
+                    VirtualMachine.fork { |
+                        other.edits.at(0).set!(0, i)
+                        Replay.attempt { File.write(path, different?(mine, theirs, i) ? 'yes' ! 'no') }
+                    }
+                    VirtualMachine.wait
+                    if(File.new(path).exists?) { found.set!(i, File.read(path) == 'yes') }
+                }
+            }
+        }
+        numbers.map { i | found.at(i) }
+    }
+    different? := { mine, theirs, i |
         before := [Map.new]
         theirs.after_part = { part | if(part == 'timers') { before.set!(0, differences(mine_before, theirs)) }; Nil }
         mine_before := mine

@@ -1,11 +1,14 @@
 # Looks at many recordings, some at the same time, each in a process of its own
-needs(Command, DynamicLibrary, RandomNumberGenerator, Replay)
+needs(Command, DynamicLibrary, File, RandomNumberGenerator, Replay)
 
 # How many steps of each kind are kept at most, to see what those with a difference have in common
 Others := 2000
 
-# With fewer recordings, starting processes takes longer than it saves
+# With fewer and shorter recordings, starting processes takes longer than it saves
 Few := 4
+Short := 300_000
+few? := { paths | paths.size == 1 || (paths.size <= Few && paths.sum { p | File.new(p).size } < Short) }
+
 Runs.extend {
     # What several recordings do with other code, as one map
     .look_at := { paths, code : String -> Map |
@@ -55,18 +58,31 @@ Runs.extend {
 
     # The same, but split over the processors
     .look_at_all := { paths, program : String -> List |
-        if(paths.size <= Few) { return([.look_at(paths, Replay.read_program(program))]) }
+        if(few?(paths)) { return([.look_at(paths, Replay.read_program(program))]) }
         in_processes('--look', program, paths)
     }
 
     # Which of the steps, as [path, number], do something else by themselves
     .find_direct := { steps, program : String -> List |
         if(steps.size == 0) { return([]) }
-        if(steps.size <= Few) { return(.are_direct(steps, Replay.read_program(program))) }
-        answers := in_processes('--direct', program, steps.map { s | JSON.write(s) })
-        0.to(steps.size - 1).map { i | answers.at(i % answers.size).at(i // answers.size) } .toList
+
+        # All of one recording at once, since its steps are only done once then. Longer ones come first
+        numbers := Map.new
+        steps.each { [path, i] | numbers.update!(path, []) { l | l.push!(i) } }
+        asked := numbers.keys.sort_by { p | -numbers.at(p).max } .map { p | [p, numbers.at(p)] }
+        answers := Map.new
+        if(few?(numbers.keys)) {
+            .are_direct(asked, Replay.read_program(program)).each { i, a | answers.set!(asked.at(i).at(0), a) }
+        } else {
+            parts := in_processes('--direct', program, asked.map { a | JSON.write(a) })
+            asked.each { i, [path, _] | answers.set!(path, parts.at(i % parts.size).at(i // parts.size)) }
+        }
+
+        # They come back in the order that they were asked for
+        at := Map.new
+        steps.map { [path, i] | n := at.at(path, 0); at.set!(path, n + 1); answers.at(path).at(n) }
     }
-    .are_direct := { steps, code | steps.map { [path, i] | Runs.direct?(Replay.read_file(path), code, i) } }
+    .are_direct := { asked, code | asked.map { [path, numbers] | Runs.direct(Replay.read_file(path), code, numbers) } }
 
     # What a process does for the others. The answer is on a line of its own, since programs never print here
     .work := {

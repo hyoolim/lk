@@ -100,7 +100,7 @@ These say what they can do with OpenAPI, and a whole file for each of them was w
 | Service | Spec |
 | --- | --- |
 | Algolia | [`algolia/api-clients-automation`](https://github.com/algolia/api-clients-automation/tree/main/specs/bundled) |
-| Cloudflare | [`cloudflare/api-schemas`](https://github.com/cloudflare/api-schemas). It has over 32 MB, so download it first |
+| Cloudflare | [`cloudflare/api-schemas`](https://github.com/cloudflare/api-schemas). It has over 32 MB, so download it first and use `--only`. A whole file was written too, which takes 4 GB of memory, but only the part for DNS was checked |
 | Datadog | [`DataDog/datadog-api-client-go`](https://github.com/DataDog/datadog-api-client-go/tree/master/.generator/schemas) |
 | Discord | [`discord/discord-api-spec`](https://github.com/discord/discord-api-spec) |
 | Elasticsearch | [`elastic/elasticsearch-specification`](https://github.com/elastic/elasticsearch-specification/tree/main/output/openapi) |

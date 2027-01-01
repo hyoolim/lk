@@ -148,7 +148,9 @@ missing := { container, made -> String? |
         silent := container.ports
         if(silent.size > 0) {
             result := made.run(['cat', '/proc/net/tcp', '/proc/net/tcp6'])
-            if(result.status.between?(126, 127)) {
+
+            # One that's just ending can't run anything either, and the next look at its state says so
+            if(result.status.between?(126, 127) && (result.output ++ result.errors).has?('not found')) {
                 raise("{container.image} has no cat, which shows who listens. Say how to know that it's ready, as in ready = 'Started'")
             }
             found := listening(result.output)

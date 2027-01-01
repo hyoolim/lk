@@ -1,5 +1,5 @@
 # The words that a program gets, and those for a language that adds some
-needs(Database, Global, Mirror, Past, Web)
+needs(AI, Database, Global, Mail, Mirror, Past, Web)
 
 # The words of every program. madi check shows them too, see Replay.words
 words_for := { session |
@@ -150,6 +150,19 @@ web_words_for := { session |
         fetch += { request : Request | later := session.new_later(); session.send(request, { r | later.finish!(r) }); later.wait }
         SCOPE
     }
+    make()
+}
+
+# And if it uses AI models or mail, which take a moment to load. All has the words that it already gets
+ai_words_for := { all |
+    give := { name | Mirror.of(all).get(name) }
+    word := AI.for_steps(give('fetch'), give('stream'), give('sleep'))
+    make := { | AI := word; SCOPE }
+    make()
+}
+mail_words_for := { all |
+    word := Mail.for_steps(Mirror.of(all).get('fetch'))
+    make := { | Mail := word; SCOPE }
     make()
 }
 

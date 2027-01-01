@@ -1,6 +1,6 @@
 // Hashes, and bytes as text. The words for them are in stdlib/init.madi
 #include "lib.h"
-#include "rt/sha256.h"
+#include "rt/digest.h"
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +25,48 @@ static void hmac_hash_str_str(madi_obj_t *self, madi_scope_t *local) {
 
     sha256_hmac(BYTES(MADI_ARG(1)), SIZE(MADI_ARG(1)), BYTES(MADI_ARG(0)), SIZE(MADI_ARG(0)), hash);
     MADI_RETURN(madi_str_new_from_data(MADI_VM, hash, SHA256_SIZE));
+}
+
+static const struct digest_kind *find_kind(madi_obj_t *name) {
+    const struct digest_kind *kind = digest_find(MADI_STR_TO_CSTR(name));
+
+    if (kind == NULL)
+        madi_vm_raise_cstr(MADI_VM_OF(name), "A hash is 'md5', 'sha1', 'sha256' or 'sha512', not %s", name);
+
+    return kind;
+}
+
+// These take the name of a hash and give bytes
+static void digest_hash_str_str(madi_obj_t *self, madi_scope_t *local) {
+    const struct digest_kind *kind = find_kind(MADI_ARG(0));
+    struct digest digest;
+    uint8_t hash[DIGEST_MAX_SIZE];
+
+    digest_init(&digest, kind);
+    digest_add(&digest, BYTES(MADI_ARG(1)), SIZE(MADI_ARG(1)));
+    digest_finish(&digest, hash);
+    MADI_RETURN(madi_str_new_from_data(MADI_VM, hash, (int)kind->size));
+}
+
+static void hmac_bytes_hash_str_str_str(madi_obj_t *self, madi_scope_t *local) {
+    const struct digest_kind *kind = find_kind(MADI_ARG(0));
+    uint8_t hash[DIGEST_MAX_SIZE];
+
+    digest_hmac(kind, BYTES(MADI_ARG(2)), SIZE(MADI_ARG(2)), BYTES(MADI_ARG(1)), SIZE(MADI_ARG(1)), hash);
+    MADI_RETURN(madi_str_new_from_data(MADI_VM, hash, (int)kind->size));
+}
+
+// A server says how many rounds, so there's a limit that no real one comes close to
+static void pbkdf2_hash_str_str_str_int(madi_obj_t *self, madi_scope_t *local) {
+    const struct digest_kind *kind = find_kind(MADI_ARG(0));
+    int64_t rounds = MADI_NUM(MADI_ARG(3))->data.i;
+    uint8_t hash[DIGEST_MAX_SIZE];
+
+    if (rounds < 1 || rounds > 10000000)
+        madi_vm_raise_cstr(MADI_VM, "pbkdf2 needs from 1 to 10000000 rounds");
+
+    digest_pbkdf2(kind, BYTES(MADI_ARG(1)), SIZE(MADI_ARG(1)), BYTES(MADI_ARG(2)), SIZE(MADI_ARG(2)), rounds, hash);
+    MADI_RETURN(madi_str_new_from_data(MADI_VM, hash, (int)kind->size));
 }
 
 // Takes as long for a wrong first byte as for a wrong last one. Otherwise someone who tries many could find out what's
@@ -204,6 +246,9 @@ void madi_encode_lib_init(madi_vm_t *vm) {
     madi_global_set("Hash", hash);
     madi_obj_set_cfunc_madi(hash, "_sha256", sha256_hash_str, str, NULL);
     madi_obj_set_cfunc_madi(hash, "_hmac", hmac_hash_str_str, str, str, NULL);
+    madi_obj_set_cfunc_madi(hash, "_digest", digest_hash_str_str, str, str, NULL);
+    madi_obj_set_cfunc_madi(hash, "_hmac_bytes", hmac_bytes_hash_str_str_str, str, str, str, NULL);
+    madi_obj_set_cfunc_madi(hash, "_pbkdf2", pbkdf2_hash_str_str_str_int, str, str, str, vm->t_int, NULL);
     madi_obj_set_cfunc_madi(hash, "same?", sameQuestion_hash_str_str, str, str, NULL);
 
     madi_global_set("Hex", hex);

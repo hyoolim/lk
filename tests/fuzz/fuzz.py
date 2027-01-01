@@ -24,6 +24,7 @@ workers = os.cpu_count() or 1
 
 # What to call the methods of each type on, by the name that it has where C registers them
 RECEIVERS = {
+    "line": ["line", "deaf_line()"],
     "ch": ["0ca", "0c😀"],
     "charset": ["'a-z'.toCharacterSet", "CharacterSet.new"],
     "csv": ["CSV"],
@@ -77,7 +78,8 @@ ARGUMENTS = [
 
 # These change files, never end, or go somewhere else
 SKIPPED = {"delete!", "_delete", "move!", "leave", "redo", "retry", "sleep"}
-SKIPPED_WITH = {("server", "wait"), ("database", "open")}  # Nobody visits, so that waits forever, and the other makes files
+SKIPPED_WITH = {("server", "wait"), ("database", "open"), ("line", "look_up")}
+# Nobody visits, so that waits forever, the next makes files, and the last asks other computers
 REGISTRATION = r'madi_obj_set_cfunc_\w+\(\s*(?:vm->t_)?(\w+),\s*"([^"]+)",\s*\w+((?:,\s*[^,;]+?)*),\s*NULL\)'
 
 PIECES = [
@@ -85,6 +87,26 @@ PIECES = [
     b"=", b"?", b"!", b".", b"...", b"0c", b"0x", b"1e", b"\n", b"\r", b"\0", b"\xc3\xa9", b"->", b".>", b"@>", b"@", b"==", b"-",
     b'"{', b'}"', b"{ [", b"] |", b"if", b"else", b"~", b"~>",
 ]  # fmt: skip
+
+
+# Loads what's only there once something needs it. Nobody reads from the line, and its server never says anything
+LIBRARY = """Database
+error := { rescue { e | Nil }; Connection.open('127.0.0.1', 1) }
+error()
+deaf_line := { | ConnectionLine.new }
+line := ConnectionLine.new
+server := Socket.new
+port := 0
+find_port := { |
+    rescue { e | find_port() }
+    port = 20000 + (RandomNumberGenerator.new.nextFloat * 30000).floor
+    server.bind(IpAddress.new('127.0.0.1'), port)
+}
+find_port()
+server.listen
+line.look_up('127.0.0.1', port)
+line.try_next
+"""
 
 
 def run(directory, name, program):
@@ -133,7 +155,7 @@ def find_crashes(directory, name, steps, write_program):
 def list_calls():
     calls, seen = [], set()
 
-    for path in sorted(glob.glob(root + "/src/*.c") + [root + "/src/ext/database.c"]):
+    for path in sorted(glob.glob(root + "/src/*.c") + [root + "/src/ext/database.c", root + "/src/ext/connection.c"]):
         with open(path) as file:
             source = file.read()
 
@@ -175,7 +197,7 @@ def list_calls():
 
 # Loads the library first, since something like String.also(True) breaks looking for it
 def write_calls(steps):
-    return "Database\nnap := { v | VirtualMachine.sleep(0); v }\n" + "".join(
+    return LIBRARY + "nap := { v | VirtualMachine.sleep(0); v }\n" + "".join(
         f"f{i} := {{ | rescue {{ e | Nil }}; x := {receiver}; {call}; x.toCode; x.size; GarbageCollector.collect! }}\n"
         f"STDERR.write('@@{i}' ++ Newline)\nf{i}()\n"
         for i, (receiver, call) in enumerate(steps)

@@ -1,0 +1,151 @@
+# The format of Anthropic, https://platform.claude.com/docs/en/api/messages. Ollama has it too
+
+# The field of a block that each kind of new part belongs to
+Deltas := Map.new([['text_delta', 'text'], ['input_json_delta', 'partial_json'], ['thinking_delta', 'thinking'], ['signature_delta', 'signature']])
+Claude := Object.with { }
+Claude.extend {
+    .address := { ai | ai.address ++ '/v1/messages' }
+    .headers := { ai | [['anthropic-version', '2026-10-21']] ++ (ai.key.nil? ? [] ! { [['x-api-key', ai.key.toString]] }) }
+    .message := { from, text | object(['role', from == 'user' ? 'user' ! 'assistant'], ['content', text]) }
+
+    # All of them have to be in one message
+    .results := { results |
+        [object(['role', 'user'], ['content', results.map { [call, text, worked?] |
+            result := object(['type', 'tool_result'], ['tool_use_id', call.id], ['content', text])
+            if(!worked?) { result('is_error') = True }
+            result
+        }])]
+    }
+    .body := {
+        ai
+        instructions
+        messages
+        tools
+        schema
+        stream?
+        ---
+
+        # It's the only one that always wants a limit. A long answer could take more time than a connection lasts
+        # if nothing comes, so one that isn't a stream is shorter
+        body := object(['model', ai.model], ['max_tokens', ai.most_tokens ||| (stream? ? 64_000 ! 16_000)])
+        if(!instructions.nil?) { body('system') = instructions }
+        if(tools.size > 0) {
+            body('tools') = tools.map { t |
+                object(['name', t.name], ['description', t.about], ['input_schema', t.schema], ['strict', True])
+            }
+        }
+        body('messages') = messages
+        if(!schema.nil? && ai.schemas?) {
+            body('output_config') = object(['format', object(['type', 'json_schema'], ['schema', schema])])
+        }
+        if(stream?) { body('stream') = True }
+        body
+    }
+    .read := { value |
+        reader := .reader
+        reader.add_whole(value)
+        reader.finish
+    }
+    .reader := { |
+
+        # Each is the Map of a block as it began, with lists of the parts that came for its fields since
+        blocks := []
+        end := Nil
+        why := ''
+        tokens_in := 0
+        tokens_out := 0
+
+        # These are how many until now, and not how many more
+        count := { usage |
+            inputs := ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].map { n | in_map(usage, n, Integer) ||| 0 } .sum
+            if(inputs > 0) { tokens_in = inputs }
+            tokens_out = in_map(usage, 'output_tokens', Integer) ||| tokens_out
+        }
+        stop := { value |
+            end = in_map(value, 'stop_reason', String) ||| end
+            why = in_map(in_map(value, 'stop_details', Map), 'explanation', String) ||| why
+            Nil
+        }
+        add_whole := { value |
+            count(in_map(value, 'usage', Map))
+            if(!in_map(value, 'error', Object).nil?) { end = 'error'; why = error_in(value) }
+            (in_map(value, 'content', List) ||| []).each { b | blocks.push!(new_block(blocks.size, b)) }
+            stop(value)
+        }
+        new_block := { index, block | parts := Map.new; SCOPE }
+
+        # New kinds of events, and of parts in them, can come at any time, so others are left out
+        take := { event |
+            value := JSON.read(event.data)
+            kind := in_map(value, 'type', String)
+            text := ''
+            if(kind == 'message_start') {
+                count(in_map(in_map(value, 'message', Map), 'usage', Map))
+            } else if(kind == 'content_block_start') {
+                blocks.push!(new_block(in_map(value, 'index', Integer), in_map(value, 'content_block', Map) ||| Map.new))
+                text = text_of_block(blocks.last.block)
+            } else if(kind == 'content_block_delta') {
+                delta := in_map(value, 'delta', Map)
+                block := blocks.find { b | b.index == value.at('index') }
+                field := Deltas.at(in_map(delta, 'type', String) ||| '')
+                new := field.nil? ? Nil ! { in_map(delta, field, String) }
+                if(!(block.nil? || new.nil?)) { block.parts.update!(field, []) { l | l ++ [new] } }
+                if(field == 'text') { text = new ||| '' }
+            } else if(kind == 'message_delta') {
+                count(in_map(value, 'usage', Map))
+                stop(in_map(value, 'delta', Map))
+            } else if(kind == 'error') {
+                end = 'error'
+                why = error_in(value)
+            }
+            text
+        }
+        finish := { |
+            whole := blocks.map { b |
+                block := Map.new(b.block.pairs)
+                b.parts.each { field, parts |
+                    if(field == 'partial_json') {
+                        all := parts.join
+                        block('input') = all.trim == '' ? { Map.new } ! { JSON.read(all) }
+                    } else {
+                        block.set!(field, (in_map(block, field, String) ||| '') ++ parts.join)
+                    }
+                }
+                block
+            }
+            texts := whole.map { b | text_of_block(b) } .reject { t | t == '' }
+            calls := whole.keep { b | b.at('type') == 'tool_use' }
+            kind := if(end.nil?) {
+                'cut off'
+            } else {
+                Map.new([
+                    ['error', 'busy'], ['schema_enforcement_failed', 'busy'], ['max_tokens', 'too long'], ['model_context_window_exceeded', 'too long']
+                    ['refusal', 'refused'], ['pause_turn', 'again'], ['tool_use', 'tools']
+                ]).at(end, 'done')
+            }
+            Said {
+                text = texts.join, last = texts.last ||| '', end = kind, why = end == 'schema_enforcement_failed' ? 'its answer was not like the type' ! why
+                message = object(['role', 'assistant'], ['content', whole]), tokens_in = tokens_in, tokens_out = tokens_out
+                calls = calls.map { b | Call { id = b.at('id'), name = b.at('name'), text = to_json(b.at('input') ||| Map.new) } }
+            }
+        }
+        SCOPE
+    }
+}
+Claude.extend {
+
+    # What it could send, for madi try. Tools only come in whole answers, since they take several events
+    .example := { text, tool, args, stream?, end? |
+        said := object(['type', 'text'], ['text', text])
+        if(stream?) {
+            end? ? { object(['type', 'message_delta'], ['delta', object(['stop_reason', 'end_turn'])]) } ! {
+                object(['type', 'content_block_start'], ['index', 0], ['content_block', said])
+            }
+        } else {
+            blocks := [said]
+            if(!tool.nil?) { blocks.push!(object(['type', 'tool_use'], ['id', 'call-1'], ['name', tool.name], ['input', JSON.read(args)])) }
+            object(['content', blocks], ['stop_reason', tool.nil? ? 'end_turn' ! 'tool_use'])
+        }
+    }
+}
+text_of_block := { block | block.at('type') == 'text' ? { in_map(block, 'text', String) ||| '' } ! '' }

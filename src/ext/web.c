@@ -1,7 +1,6 @@
 // Carries web requests with libcurl. What a program may ask for, redirects and secrets are up to stdlib/web.madi
 #include "curl.h"
 #include "lib.h"
-#include <dlfcn.h>
 #include <math.h>
 #include <poll.h>
 #include <unistd.h>
@@ -45,33 +44,6 @@ typedef struct {
 } madi_web_t;
 
 #define CARRIER(v) (((madi_web_t *)(v))->carrier)
-
-#define DECLARE(result, name, arguments) static result(*name) arguments;
-CURL_FUNCTIONS(DECLARE)
-
-// Finds libcurl on this computer. Returns what's wrong, or NULL
-static const char *load_curl(void) {
-#ifdef __APPLE__
-    static const char *const names[] = {"/usr/lib/libcurl.4.dylib", "libcurl.4.dylib"};
-#else
-    static const char *const names[] = {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl.so"};
-#endif
-
-    void *library = NULL;
-
-    for (size_t at = 0; library == NULL && at < sizeof(names) / sizeof(*names); at++)
-        library = dlopen(names[at], RTLD_NOW | RTLD_LOCAL);
-
-    if (library == NULL)
-        return "Web requests need libcurl, which isn't on this computer. On Ubuntu, sudo apt install libcurl4 adds it";
-
-#define FIND(result, name, arguments) \
-    if ((*(void **)&name = dlsym(library, #name)) == NULL) \
-        return "Web requests need libcurl 7.66 or newer, and the one on this computer is older";
-
-    CURL_FUNCTIONS(FIND)
-    return NULL;
-}
 
 static void free_transfer(struct carrier *carrier, struct transfer *t) {
     for (struct transfer **at = &carrier->first; *at != NULL; at = &(*at)->next) {
@@ -205,7 +177,8 @@ static struct curl_slist *add_lines(struct curl_slist *to, madi_obj_t *list) {
 }
 
 // What requests and mails have in common
-static struct transfer *new_transfer(struct carrier *carrier, int64_t id, madi_obj_t *address, const char *protocols, long old_protocols) {
+static struct transfer *
+new_transfer(struct carrier *carrier, int64_t id, madi_obj_t *address, const char *protocols, long old_protocols) {
     struct transfer *t = calloc(1, sizeof(struct transfer));
 
     if (t == NULL || (t->easy = curl_easy_init()) == NULL)
@@ -290,7 +263,7 @@ static void send_web(madi_obj_t *self, madi_scope_t *local) {
 
 // Starts a mail with an id, the address of the server, who it's from, a list of who gets it, and the whole message.
 // Then come a name and password, which are empty if the server needs none, and how much it has to be encrypted: 0 not
-// at all, 1 if the server can, 3 or it isn't sent
+// at all, 1 if the server can, 3 or it isn't sent. Last is how many seconds it may take
 static void send_mail_web(madi_obj_t *self, madi_scope_t *local) {
     struct carrier *carrier = get_carrier(self);
 
@@ -304,7 +277,7 @@ static void send_mail_web(madi_obj_t *self, madi_scope_t *local) {
 
     t->headers = add_lines(NULL, MADI_ARG(3));
     t->mail.first = copy_bytes(MADI_ARG(4), &t->mail.length);
-    curl_easy_setopt(t->easy, CURLOPT_TIMEOUT_MS, 60000L);
+    curl_easy_setopt(t->easy, CURLOPT_TIMEOUT_MS, (long)(MADI_NUM_TO_DOUBLE(MADI_ARG(8)) * 1000));
     curl_easy_setopt(t->easy, CURLOPT_MAIL_FROM, from);
     curl_easy_setopt(t->easy, CURLOPT_MAIL_RCPT, t->headers);
     curl_easy_setopt(t->easy, CURLOPT_USE_SSL, (long)MADI_NUM(MADI_ARG(7))->data.i);
@@ -444,7 +417,7 @@ static void watch_input_web(madi_obj_t *self, madi_scope_t *local) {
 }
 
 void madi_web_libinit(madi_vm_t *vm) {
-    const char *problem = load_curl();
+    const char *problem = madi_curl_load();
 
     if (problem != NULL)
         madi_vm_raise_cstr(vm, problem);
@@ -452,11 +425,11 @@ void madi_web_libinit(madi_vm_t *vm) {
     madi_obj_t *web = madi_obj_alloc_type(vm->t_obj, sizeof(madi_web_t));
     madi_obj_t *str = vm->t_str, *integer = vm->t_int;
 
-    curl_global_init(CURL_GLOBAL_DEFAULT);
     madi_obj_set_free_func(web, free_web);
     madi_global_set("WebCarrier", web);
     madi_obj_set_cfunc_madi(web, "send", send_web, integer, str, str, vm->t_list, str, vm->t_num, vm->t_bool, NULL);
-    madi_obj_set_cfunc_madi(web, "send_mail", send_mail_web, integer, str, str, vm->t_list, str, str, str, integer, NULL);
+    madi_obj_set_cfunc_madi(
+        web, "send_mail", send_mail_web, integer, str, str, vm->t_list, str, str, str, integer, vm->t_num, NULL);
     madi_obj_set_cfunc_madi(web, "wait", wait_web, vm->t_num, vm->t_bool, NULL);
     madi_obj_set_cfunc_madi(web, "input?", has_input_web, NULL);
     madi_obj_set_cfunc_madi(web, "watch_input", watch_input_web, NULL);

@@ -1,0 +1,189 @@
+# Asks AI models, over the web.
+#
+#   ai := AI.claude('claude-opus-5-6', Environment.at('ANTHROPIC_API_KEY'))
+#   ai.ask('Name a tea')
+#   ai.ask('Name a tea') { part | write(part) }
+#   ai.ask('How is chai made?', Recipe)
+#
+#   ai.madi      services and their settings
+#   chat.madi    questions, answers, tools, and trying again
+#   schema.madi  says what a type is like as a JSON Schema
+#   claude.madi  the format of Anthropic
+#   openai.madi  the one of OpenAI, which most others use too
+#
+# It sends nothing itself. Scripts use Web for that, and a program with steps gets the word AI, which uses its
+# fetch and stream, see replay/words.madi. So recordings have every question and answer in them.
+needs(VirtualMachine, Web)
+
+# What's different between the services with the format of OpenAI
+Service := type {
+    name : String
+    address : String
+    limit_name : String = 'max_tokens'
+
+    # Whether it says how many tokens it used after a stream if it's asked to
+    counts_streams? : Boolean = False
+    schemas? : Boolean = True
+}
+Services := Map.new([
+    Service { name = 'openai', address = 'https://api.openai.com/v1', limit_name = 'max_completion_tokens', counts_streams? = True }
+    Service { name = 'gemini', address = 'https://generativelanguage.googleapis.com/v1beta/openai', counts_streams? = True }
+    Service { name = 'openrouter', address = 'https://openrouter.ai/api/v1' }
+    Service { name = 'mistral', address = 'https://api.mistral.ai/v1' }
+    Service { name = 'groq', address = 'https://api.groq.com/openai/v1', limit_name = 'max_completion_tokens' }
+    Service { name = 'deepseek', address = 'https://api.deepseek.com', counts_streams? = True, schemas? = False }
+    Service { name = 'ollama', address = 'http://localhost:11434/v1', counts_streams? = True }
+].map { s | [s.name, s] })
+
+# A model with its settings. Others are made with ai.with { ... }
+Model := type {
+    service : String
+    model : String
+    address : String
+
+    # A String or a Secret. Only models on your own computer have none
+    key : Object?
+
+    # What it should keep to in every answer
+    instructions : String?
+
+    # How long an answer may get. Without it, the service decides
+    most_tokens : Integer.from(1)?
+
+    # How long an answer may take, and a stream may say nothing
+    timeout : Duration = 10.min
+
+    # How often it asks again if the service is busy or the answer isn't like its type
+    retries : Integer.from(0) = 2
+
+    # How often it may use tools before it has to answer
+    rounds : Integer.from(1) = 10
+
+    # Whether the service makes sure itself that an answer is like its type. Others only get told
+    schemas? : Boolean = True
+
+    # Other headers, and other parts of the request as the service calls them
+    headers : List = []
+    more : Map = Map.new
+
+    # What sends its requests
+    web : Object
+}
+Model.extend {
+
+    # Returns the answer as text. With a type, it's a value of that, and with a block, that gets each part of the
+    # text as it comes.
+    .ask := { question : String -> String | .chat.ask(question) }
+    .ask += {
+        question : String
+        block : Function
+        -> String
+        ---
+        .chat.ask(question, @block)
+    }
+    .ask += { question : String, kind : Object | .chat.ask(question, kind) }
+
+    # Returns a conversation, where it knows what was said before. It can go on from another one's messages.
+    .chat := { | new_chat(SELF, []) }
+    .chat += { messages : List | new_chat(SELF, messages) }
+
+    # The key must not get into logs
+    .toString := { -> String | ._type? ? 'AI.Model' ! { "AI.{.service}({.model.toCode})" } }
+    .toCode := { -> String | .toString }
+}
+
+# One thing that was said in a chat
+Message := type { from : one_of('user', 'model'), text : String }
+
+# What went wrong, if there's no good answer: 'refused', 'too long', 'busy', 'not like the type', 'too many rounds',
+# 'cut off', 'no answer' or 'status'. The status is the one of the reply, and text is what came until then
+Failed := Error.with { }
+fail := { reason, message, status, text |
+    e := Failed.new(message)
+    e.reason := reason
+    e.status := status
+    e.text := text
+    raise(e)
+}
+fail += { reason, message | fail(reason, message, 0, '') }
+
+# The word AI for one way to send requests
+words_for := { web |
+    make := { service, model, address, key |
+        if(model.trim == '') { raise('A model needs its name') }
+        if(!(key.nil? || key.is?(String) || key.is?(Secret))) { raise('The key of a model has to be a String or a Secret, not ' ++ key.toCode) }
+        found := Services.at(service)
+        Model {
+            service = service, model = model, address = address.endsWith('/') ? { address.slice(0, address.size - 1) } ! address
+            key = key, web = web, schemas? = found.nil? || found.schemas?
+        }
+    }
+    with_key := { service, model, key |
+        if(key.nil? || (key.is?(String) ? { key.trim == '' } ! False)) {
+            raise("AI.{service} needs a key, and got none. Look whether the setting that it comes from is there")
+        }
+        make(service, model, service == 'claude' ? 'https://api.anthropic.com' ! { Services.at(service).address }, key)
+    }
+    words := Object.with { }
+    words.extend {
+        .Model := Model
+        .Message := Message
+        .Failed := Failed
+        .claude := { model : String, key | with_key('claude', model, key) }
+        .openai := { model : String, key | with_key('openai', model, key) }
+        .gemini := { model : String, key | with_key('gemini', model, key) }
+        .openrouter := { model : String, key | with_key('openrouter', model, key) }
+        .mistral := { model : String, key | with_key('mistral', model, key) }
+        .groq := { model : String, key | with_key('groq', model, key) }
+        .deepseek := { model : String, key | with_key('deepseek', model, key) }
+
+        # On this computer, or wherever its address is
+        .ollama := { model : String | make('ollama', model, Services.at('ollama').address, Nil) }
+        .ollama += { model : String, address : String | make('ollama', model, address, Nil) }
+
+        # Anything else with the same format as OpenAI or Claude. The address is what comes before /chat/completions
+        # or /v1/messages
+        .like_openai := {
+            address : String
+            model : String
+            key
+            ---
+            make('openai', model, address, key)
+        }
+        .like_claude := {
+            address : String
+            model : String
+            key
+            ---
+            make('claude', model, address, key)
+        }
+
+        # What a type is like as a JSON Schema
+        .schema := { kind -> Map | schema_of(kind) }
+        .toString := { -> String | 'AI' }
+    }
+    words
+}
+
+# What can send requests: fetch, stream and sleep
+web_of := { fetch, stream, sleep |
+    made := Object.with { }
+    made.extend {
+        .fetch := { request | fetch(request) }
+        .stream := { request, block | stream(request, @block) }
+        .sleep := { length | sleep(length) }
+        .toString := { -> String | 'Web' }
+    }
+    made
+}
+wait := { length | VirtualMachine.sleep(length) }
+AI := words_for(web_of({ r | Web.fetch(r) }, { r, block | Web.stream(r, @block) }, @wait))
+AI.extend {
+
+    # With the secrets of a Web.access
+    .over := { access | words_for(web_of({ r | access.fetch(r) }, { r, block | access.stream(r, @block) }, @wait)) }
+
+    # What a chat and an error have, for madi check
+    .names := { -> List | AI.ollama('example').chat._slots ++ ['reason', 'status', 'text'] }
+    .for_steps := { fetch, stream, sleep | words_for(web_of(@fetch, @stream, @sleep)) }
+}

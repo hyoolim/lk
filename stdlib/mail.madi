@@ -1,0 +1,263 @@
+# Sends mail.
+#
+#   server := Mail.server('smtp://mail.example.com', 'shop', Environment.at('MAIL_PASSWORD'))
+#   server.send(Mail.Message { from = 'Shop <shop@example.com>', to = ['ann@example.com'], subject = 'Hi', text = 'Tea!' })
+#
+# A mail goes out as a request of Web with the method MAIL and what's in it as JSON. That's also how it looks in a
+# recording. Only the carrier of Web makes the real text of it, see write, since that has the time and a new number in
+# it. So a replay never needs one, and can't send any.
+needs(Secret, Time, Web)
+Line := "\r\n"
+Plain := ' -~'.toCharacterSet
+
+# Names with others need quotes around them
+InNames := "A-Za-z0-9 !#$%&'*+/=?^_`\{|}~-".toCharacterSet
+InAddresses := "A-Za-z0-9!#$%&'*+/=?^_`\{|}~.-".toCharacterSet
+
+# 'Ann <ann@example.com>' or only the address, as [name, address]
+parts_of := { text |
+    wrong := { | raise("Cannot send mail to or from {text.toCode}. It has to be like 'ann@example.com' or 'Ann <ann@example.com>'") }
+    only_lines(text, 'An address')
+    at := text.trim
+    name := ''
+    if(at.endsWith('>')) {
+        start := at.position('<') ||| wrong()
+        name = at.at(0, start).trim
+        at = at.slice(start + 1, at.size - start - 2).trim
+        if(name.size > 1 && name.startsWith('"') && name.endsWith('"')) { name = name.slice(1, name.size - 2).replace('\\"', '"').replace('\\\\', '\\') }
+    }
+    halves := at % '@'
+    if(halves.size != 2 || halves.any? { h | h == '' || !InAddresses.has?(h) }) { wrong() }
+    [name, at]
+}
+
+# Whoever gets a new line into an address or the subject could add headers of their own
+only_lines := { text, what |
+    if(text.bytes.any? { b | b < 32 && b != 9 || b == 127 }) { raise(what ++ ' of a mail has to be one line, not ' ++ text.toCode) }
+    text
+}
+only? := { text, allowed | text == '' || allowed.has?(text) }
+Message := type {
+    from : String
+    to : list_of(String) = []
+    cc : list_of(String) = []
+
+    # Others don't see these
+    bcc : list_of(String) = []
+    reply_to : String?
+    subject : String
+    text : String = ''
+    html : String?
+
+    # What's in each file, by its name
+    files : map_of(String) = Map.new
+
+    # Other headers, as lists with a name and a value
+    headers : List = []
+}
+
+# Raises an error if it can't be sent
+check := { message |
+    all := message.to ++ message.cc ++ message.bcc
+    if(all.size == 0) { raise('A mail needs someone to go to') }
+    (all ++ [message.from] ++ (message.reply_to.nil? ? [] ! { [message.reply_to] })).each { a | parts_of(a) }
+    only_lines(message.subject, 'The subject')
+    if(message.text == '' && message.html.nil?) { raise('A mail needs a text') }
+    message.files.keys.each { name | if(name == '') { raise('A file of a mail needs a name') }; only_lines(name, 'The name of a file') }
+    message.headers.each { h |
+        if(!(h.is?(List) ? { h.size == 2 && h.all? { p | p.is?(String) } } ! False)) { raise("A header of a mail has a name and a value, such as ['List-Unsubscribe', '<https://example.com/stop>']") }
+        if(h.at(0) == '' || !'A-Za-z0-9-'.toCharacterSet.has?(h.at(0))) { raise('Cannot send a header named ' ++ h.at(0).toCode) }
+        if(Own.has?(h.at(0).lc)) { raise('The header ' ++ h.at(0) ++ ' follows from the mail, so leave it out') }
+        if(!only?(only_lines(h.at(1), 'A header'), Plain)) { raise('The value of the header ' ++ h.at(0) ++ ' has characters that cannot be sent') }
+    }
+    Nil
+}
+Own := ['from', 'to', 'cc', 'bcc', 'reply-to', 'subject', 'date', 'message-id', 'mime-version', 'content-type', 'content-transfer-encoding', 'return-path']
+
+# Text in headers that isn't plain, in pieces that are at most 75 characters long
+words := { text |
+    if(only?(text, Plain) && text.size <= 60 && !text.has?('=?')) { return(text) }
+    pieces := ['']
+    text.each { c |
+        if(pieces.last.bytes.size + c.toString.bytes.size > 45) { pieces.push!('') }
+        pieces.set!(pieces.size - 1, pieces.last ++ c.toString)
+    }
+    pieces.map { p | '=?UTF-8?B?' ++ Base64.write(p) ++ '?=' } .join(Line ++ ' ')
+}
+address := { text |
+    both := parts_of(text)
+    name := both.at(0)
+    at := both.at(1)
+    if(name == '') { return(at) }
+    written := words(name)
+    if(written == name && !InNames.has?(name)) { written = '"' ++ name.replace('\\', '\\\\').replace('"', '\\"') ++ '"' }
+    "{written} <{at}>"
+}
+addresses := { list | list.map(@address).join(',' ++ Line ++ ' ') }
+
+# Most lines stay as they are, and can be read in the text of the mail. What can't has =E2 and such in it
+Kept := "\t -<>-~".toCharacterSet
+quoted := { text | (text.replace("\r\n", Newline) % Newline).map { line | quoted_line(line) } .join(Line) }
+quoted_line := { line |
+    ends_with_space? := line.endsWith(' ') || line.endsWith("\t")
+    if(line.size <= 76 && only?(line, Kept) && !ends_with_space?) { return(line) }
+    rows := []
+    row := []
+    size := 0
+    bytes := line.bytes
+    bytes.each { i, b |
+        c := String.from_bytes([b])
+        plain? := b < 128 && Kept.has?(c) && !(ends_with_space? && i == bytes.size - 1)
+        piece := plain? ? c ! { '=' ++ Hex.write(c).uc }
+        if(size + piece.size > 75) { rows.push!(row.join); row = []; size = 0 }
+        row.push!(piece)
+        size += piece.size
+    }
+    rows.push!(row.join)
+    rows.join('=' ++ Line)
+}
+encoded := { data |
+    text := Base64.write(data)
+    0.to((text.size - 1).max(0) // 76).map { i | text.offset(i * 76).limit(76) } .join(Line)
+}
+
+# What belongs into a mail as headers, an empty line and the content
+part := { headers, content | headers.map { h | h ++ Line } .join ++ Line ++ content }
+text_part := { kind, text |
+    type := "Content-Type: {kind}; charset=utf-8"
+
+    # Much that isn't in English would only get longer and not any easier to read
+    others := text.bytes.count { b | b > 127 }
+    others * 4 > text.size ? { part([type, 'Content-Transfer-Encoding: base64'], encoded(text)) } ! {
+        part([type, 'Content-Transfer-Encoding: quoted-printable'], quoted(text))
+    }
+}
+Kinds := Map.new([
+    ['pdf', 'application/pdf'], ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['gif', 'image/gif'], ['webp', 'image/webp']
+    ['svg', 'image/svg+xml'], ['txt', 'text/plain'], ['csv', 'text/csv'], ['html', 'text/html'], ['ics', 'text/calendar'], ['json', 'application/json']
+    ['zip', 'application/zip']
+])
+file_part := { name, data |
+    kind := Kinds.at((name % '.').last.lc, 'application/octet-stream')
+    plain? := only?(name, Plain) && !name.has?('"') && !name.has?('\\') && name.size < 60
+    written := plain? ? { 'filename="' ++ name ++ '"' } ! { "filename*=UTF-8''" ++ Web.encode(name) }
+    part(['Content-Type: ' ++ kind, 'Content-Transfer-Encoding: base64', 'Content-Disposition: attachment;' ++ Line ++ ' ' ++ written], encoded(data))
+}
+
+# No line of a part can have =_ in it, so nobody can end one in the middle
+several := { kind, parts, mark |
+    limit := '=_' ++ mark
+    inside := parts.map { p | '--' ++ limit ++ Line ++ p ++ Line } .join ++ '--' ++ limit ++ '--' ++ Line
+    part(["Content-Type: multipart/{kind}; boundary=\"{limit}\""], inside)
+}
+
+# The whole text that goes to the server
+write := { message, time, id |
+    mark := Hash.sha256(id).limit(32)
+    body := message.html.nil? ? { text_part('text/plain', message.text) } ! { text_part('text/html', message.html) }
+    if(!message.html.nil? && message.text != '') { body = several('alternative', [text_part('text/plain', message.text), body], mark ++ 'a') }
+    if(message.files.size > 0) { body = several('mixed', [body] ++ message.files.pairs.map { [name, data] | file_part(name, data) }, mark ++ 'm') }
+    headers := ['From: ' ++ address(message.from)]
+    if(message.to.size > 0) { headers.push!('To: ' ++ addresses(message.to)) }
+    if(message.cc.size > 0) { headers.push!('Cc: ' ++ addresses(message.cc)) }
+    if(!message.reply_to.nil?) { headers.push!('Reply-To: ' ++ address(message.reply_to)) }
+    headers.push!('Subject: ' ++ words(message.subject))
+    headers.push!('Date: ' ++ Time.like('{short_weekday}, {day} {short_month} {year} {hour}:{minute}:{second} {short_offset}', 'UTC').write(Time.at(time.floor)))
+    headers.push!("Message-ID: <{id}>")
+    message.headers.each { [name, value] | headers.push!(name ++ ': ' ++ value) }
+    headers.push!('MIME-Version: 1.0')
+    headers.map { h | h ++ Line } .join ++ body ++ Line
+}
+
+# As JSON, where files are in Base64, since they can have any bytes
+pack := { m |
+    fields := [['from', m.from], ['to', m.to], ['cc', m.cc], ['bcc', m.bcc], ['reply_to', m.reply_to], ['subject', m.subject], ['text', m.text], ['html', m.html]
+        ['files', Map.new(m.files.pairs.map { [name, data] | [name, Base64.write(data)] })], ['headers', m.headers]]
+    fields = fields.reject { f | f.at(1).nil? || (f.at(1).is?(String) ? False ! { f.at(1).size == 0 }) }
+    '{' ++ fields.map { f | JSON.write(f.at(0)) ++ ':' ++ JSON.write(f.at(1)) } .join(',') ++ '}'
+}
+unpack := { text |
+    m := JSON.read(text, Message)
+    m.with { files = Map.new(m.files.pairs.map { [name, data] | [name, Base64.read(data)] }) }
+}
+
+# What went wrong. later? says whether it may work if the same is tried again after a while
+Failed := Error.with { }
+Server := type {
+    address : String
+    user : Object?
+    password : Object?
+
+    # How long sending one may take
+    timeout : Duration = 1.min
+    web : Object
+}
+Server.extend {
+
+    # Sends it, and waits until the server has it. Raises a Mail.Failed if it doesn't take it for everyone.
+    .send := { message : Record |
+        message = message.as(Message)
+        check(message)
+        request := Web.Request { url = .address, method = 'MAIL', headers = [['content-type', 'application/json']], body = pack(message), timeout = .timeout }
+        if(!.user.nil?) { request = request.login(.user, .password) }
+        reply := .web.fetch(request)
+        if(!reply.ok?) {
+            problem := reply.problem ||| "{reply.status}"
+            e := Failed.new("{.address} did not take the mail: {problem}")
+            e.later? := !problem.has?(': 5') && !problem.has?('denied')
+            raise(e)
+        }
+        Nil
+    }
+
+    # The password must not get into logs
+    .toString := { -> String | ._type? ? 'Mail.Server' ! { "Mail.server({.address.toCode})" } }
+    .toCode := { -> String | .toString }
+}
+
+# The word Mail for one way to send requests
+words_for := { web |
+    made := Object.with { }
+    made.extend {
+        .Message := Message
+        .Server := Server
+        .Failed := Failed
+
+        # The address starts with smtps:// if everything is encrypted from the start, which mostly has the port 465.
+        # With smtp:// that begins later. Without it, passwords are never sent, except to this computer
+        .server := { address : String | server(address, Nil, Nil) }
+        .server += { address : String, user, password | server(address, user, password) }
+
+        # The password is one only for this, from https://myaccount.google.com/apppasswords
+        .gmail := { address : String, password | server('smtps://smtp.gmail.com', address, password) }
+        .toString := { -> String | 'Mail' }
+    }
+    server := { address, user, password |
+        if(address.endsWith('/')) { address = address.limit(address.size - 1) }
+        if(!(address.lc.startsWith('smtp://') || address.lc.startsWith('smtps://'))) { raise("A mail server has an address such as 'smtp://mail.example.com', not {address.toCode}") }
+        Web.site(address)
+        [['user', user], ['password', password]].each { [what, v] |
+            if(!(v.nil? || v.is?(String) || v.is?(Secret))) { raise("The {what} of a mail server has to be a String or a Secret, not {v.toCode}") }
+        }
+        if(user.nil? != password.nil?) { raise('A mail server needs a user and a password, and one of them is Nil. Look whether the setting that it comes from is there') }
+        Server { address = address, user = user, password = password, web = web }
+    }
+    made
+}
+web_of := { fetch | made := Object.with { }; made.extend { .fetch := { request | fetch(request) } }; made }
+Mail := words_for(web_of({ r | Web.fetch(r) }))
+Mail.extend {
+
+    # With the secrets of a Web.access
+    .over := { access | words_for(web_of({ r | access.fetch(r) })) }
+    .for_steps := { fetch | words_for(web_of(@fetch)) }
+
+    # What the carrier of Web sends: who it's from, a list of who gets it, and the text. The id has to be new each time
+    .ready := { json, time, id |
+        m := unpack(json)
+        check(m)
+        from := parts_of(m.from).at(1)
+        [from, (m.to ++ m.cc ++ m.bcc).map { a | parts_of(a).at(1) } .unique, write(m, time, id ++ '@' ++ (from % '@').at(1))]
+    }
+    .as_text := { message, time, id | check(message.as(Message)); write(message.as(Message), time, id) }
+}

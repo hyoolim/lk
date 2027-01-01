@@ -2,9 +2,11 @@
 # Web.fetch. A recorded one gets words that are limited to the sites and
 # secrets it was given, see Web.access and replay/words.madi.
 #
+# A mail is a request with the method MAIL, see mail.madi.
+#
 # Everything here is plain Madi, except for the carrier that sends what
 # it's given. That's libcurl, in src/ext/web.c, or the browser's fetch.
-WebMethod := one_of('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD')
+WebMethod := one_of('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'MAIL')
 Web := Object.with { }
 Web.extend {
     .Request := type {
@@ -81,8 +83,8 @@ Web.extend {
     # was checked.
     .site := { url |
         lower := url.lc
-        start := lower.startsWith('https://') ? 8 ! { lower.startsWith('http://') ? 7 ! 0 }
-        if(start == 0) { raise("The address '" ++ url ++ "' has to start with https:// or http://") }
+        start := ['https://', 'http://', 'smtps://', 'smtp://'].find { s | lower.startsWith(s) } .toString.size
+        if(!lower.at(0, start).has?('://')) { raise("The address '" ++ url ++ "' has to start with https:// or http://") }
         end := url.find('/?#'.toCharacterSet, start) ||| url.size
         host := lower.at(start, end - start)
         parts := host % ':'
@@ -92,9 +94,10 @@ Web.extend {
             (parts.size == 1 || (port.size.between?(1, 5) && (Web.only?(port, '0-9'))))
         if(!(plain? && (Web.only?(url, '!-[]-~')))) { raise("Cannot read the address '" ++ url ++ "'") }
         scheme := lower.at(0, start)
-        usual? := port == (start == 8 ? '443' ! '80')
+        usual? := port == Web.Ports.at(scheme)
         scheme ++ (usual? ? { name } ! { host })
     }
+    .Ports := Map.new([['https://', '443'], ['http://', '80'], ['smtps://', '465'], ['smtp://', '587']])
     .only? := { text, allowed | text.size == 0 ? True ! { allowed.toCharacterSet.has?(text) } }
 
     # The value of a header can be a Secret itself
@@ -110,7 +113,9 @@ Web.extend {
 
     # Raises an error if the request can't be sent as it is
     .check := { request |
-        Web.site(request.url)
+        site := Web.site(request.url)
+        if(site.startsWith('smtp') != (request.method == 'MAIL')) { raise('The address of a MAIL starts with smtp:// or smtps://, and no other does') }
+        if(request.method == 'MAIL' && request.url.find('/?#'.toCharacterSet, 8).nil?.not?) { raise('The address of a mail server has nothing after its name and port, unlike ' ++ request.url) }
         request.headers.each { h |
             if(!(h.is?(List) && (h.size == 2))) {
                 raise("A header has a name and a value, such as ['accept', 'text/plain']")
@@ -557,6 +562,11 @@ Web.extend {
 
         start := { number, request, redirects |
             filled := access.fill(request)
+            if(request.method == 'MAIL') {
+                send_mail(number, filled)
+                waiting.push!(Web.on_its_way(number, request, 0))
+                return(Nil)
+            }
             lines := filled.headers.map { h | h.at(1).size == 0 ? { h.at(0) ++ ';' } ! { h.at(0) ++ ': ' ++ h.at(1) } }
             if(filled.body.size > 0 && !filled.headers.any? { h | h.at(0).lc == 'content-type' }) {
                 lines.push!('content-type: text/plain;charset=UTF-8')
@@ -568,6 +578,35 @@ Web.extend {
             waiting.push!(Web.on_its_way(number, request, redirects))
         }
         send := { number, request | start(number, request, 0) }
+
+        # A password is only sent if nobody can read it on the way
+        send_mail := { number, request |
+            if(engine._retrieve('send_mail').nil?) { raise('A browser cannot send mail') }
+            site := Web.site(request.url)
+            scheme := (site % '://').at(0) ++ '://'
+            host := site.after('://')
+            here? := ['localhost', '127.0.0.1'].has?((host % ':').at(0))
+            login := request.headers.find { h | h.at(0).lc == 'authorization' }
+            user := ''
+            password := ''
+            if(!login.nil?) {
+                text := Base64.read(login.at(1).after(' '))
+                user = text.before(':')
+                password = text.after(':')
+            }
+            ready := Mail.ready(request.body, now, Token.text(24))
+            engine.send_mail(
+                number, scheme ++ host ++ (host.has?(':') ? '' ! { ':' ++ Web.Ports.at(scheme) }), *ready, user, password
+                login.nil? || here? ? 1 ! 3, request.timeout.seconds
+            )
+        }
+
+        # The server's own words say more than what libcurl makes of them
+        mail_reply := { r |
+            last := ((r.at(4).replace('\r', '') % Newline).reject { l | l == '' }).last ||| ''
+            code := last.limit(3).toInteger ||| 0
+            r.at(1).nil? ? { Web.Reply { status = 250 } } ! { Web.failed(code >= 400 ? { r.at(1) ++ ': ' ++ last } ! { r.at(1) }) }
+        }
 
         # Waits for replies, or with True also for something typed.
         # Returns a list of [number, reply], which can be empty. A stream
@@ -581,7 +620,7 @@ Web.extend {
                     give_events(asked, asked.reader_for(r.at(1)).add(r.at(2)))
                 } else {
                     drop(asked.number)
-                    reply := r.at(1).nil? ? { arrived(asked, r) } ! { Web.failed(r.at(1)) }
+                    reply := asked.request.method == 'MAIL' ? { mail_reply(r) } ! { r.at(1).nil? ? { arrived(asked, r) } ! { Web.failed(r.at(1)) } }
 
                     # A stream that worked has nothing left but its last line
                     if(!reply.nil? && asked.request.stream? && reply.ok?) {

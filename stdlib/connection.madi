@@ -1,0 +1,188 @@
+# Connections to databases and other servers, for those who write what talks
+# to one. It's text and bytes in both directions, and can be encrypted:
+#
+#   line := Connection.open('db.example.com', 6379)
+#   line.encrypt!
+#   line.write("PING\r\n")
+#   line.read_line                      # => 'PONG'
+#   line.close!
+#
+# While one waits, calls that were started with ~ go on. src/ext/connection.c
+# does the rest, and is only loaded by those who open one.
+needs(DynamicLibrary, File, Global, VirtualMachine)
+
+Connection := Object.with { }
+Connection.extend {
+    now := VirtualMachine._retrieve('seconds since epoch')
+    load := { |
+        if(Global._retrieve('ConnectionLine').nil?) {
+            home := DynamicLibrary._retrieve('home')
+            folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
+            path := folders.map { f | f ++ '/libmadi-connection.so' } .find { p | File.new(p).exists? }
+            if(path.nil?) {
+                raise('libmadi-connection.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
+            }
+            DynamicLibrary.new(path, 'madi_connection_libinit')
+        }
+        Global._retrieve('ConnectionLine')
+    }
+
+    # For encrypt!, when nobody can know who's at the other end
+    .Unchecked := Object.with { .toString := { | 'Connection.Unchecked' } }
+
+    # Connects to a server by its name or address. It waits for at most so many
+    # seconds, which is 30 if nothing is said, here and every time later on.
+    .open := {
+        host : String
+        port : Integer.from(1, 65535)
+        ---
+        .open(host, port, 30)
+    }
+    .open += {
+        host : String
+        port : Integer.from(1, 65535)
+        seconds : Number
+        ---
+        if(host == '' || !'A-Za-z0-9_.:%-'.toCharacterSet.has?(host)) { raise("'{host}' cannot be the name of a server") }
+        line := load().new
+        made := Connection.around(line, host, port, seconds)
+        where := "{host}:{port}"
+        problem := line.look_up(host, port)
+        if(!problem.nil?) { raise("Cannot find {host}: {problem}") }
+        until := now() + seconds
+
+        # A name can have several addresses, such as an old and a new kind
+        loop {
+            started := line.try_next
+            if(started.nil?) { raise("Cannot connect to {where}: {problem}") }
+            if(started.is?(String)) {
+                problem = started
+            } else if(!made.wait_until(True, until)) {
+                line.close
+                raise("Cannot connect to {where}: it did not answer within {seconds} seconds")
+            } else {
+                problem = line.problem
+                if(problem.nil?) { break }
+            }
+        }
+        made.own
+    }
+
+    .around := { line, host, port, seconds |
+        alone? := False
+        wait := { writes?, time | alone? ? { line.wait_alone(writes?, time) } ! { line.wait(writes?, time) } }
+        wait_until := { writes?, until | wait(writes?, 0.max(until - now())) }
+
+        # One who's late would leave the rest of an answer behind, which the next
+        # question would take for its own. So nobody can go on with it
+        too_late := { what |
+            line.close
+            raise("The server {host}:{port} did not {what} within {own.seconds} seconds")
+        }
+
+        # Takes in more, until the block gives something
+        read_until := { take |
+            until := now() + own.seconds
+            found := take()
+            while(found.nil?) {
+                if(line.ended?) {
+                    line.close
+                    raise("The server {host}:{port} hung up")
+                }
+                if(!line.receive && !wait_until(False, until)) { too_late('answer') }
+                found = take()
+            }
+            found
+        }
+        in_address := { | host.has?(':') ? "[{host}]" ! host }
+        encrypt := { trusted, checks? |
+            address? := host.has?(':') || '0-9.'.toCharacterSet.has?(host)
+
+            # libcurl would look the name up again. Any address does, since it gets
+            # the connection that's there already
+            line.encrypt("https://{in_address()}:{port}/", address? ? '' ! "{host}:{port}:127.0.0.1", trusted, checks?)
+            until := now() + own.seconds
+            loop {
+                done := line.go_on
+                if(done.is?(String)) { raise("Cannot encrypt the connection to {host}:{port}: {done}") }
+                if(done) { break }
+                if(now() >= until) { too_late('agree on how to encrypt') }
+
+                # It may want to write, so this also looks without anything to read
+                wait(False, 0.05)
+            }
+            own
+        }
+        own := Object.with { }
+        own.extend {
+            # The longest that anything here waits
+            .seconds := seconds
+            .host := host
+            .port := port
+
+            # Encrypts everything from here on, and checks with its certificate that
+            # it's the right server. Servers of a company can have one that
+            # only a file says to trust.
+            .encrypt! := { | encrypt('', True) }
+            .encrypt! += { trusted : String |
+                if(!File.new(trusted).exists?) { raise("There is no file {trusted} with certificates") }
+                encrypt(trusted, True)
+            }
+
+            # Nobody can listen then, but it could be another server
+            .encrypt! += { unchecked : Connection.Unchecked | encrypt('', False) }
+            .encrypted? := { -> Boolean | line.encrypted? }
+            .open? := { -> Boolean | line.open? }
+
+            # Sends a text or bytes.
+            .write := { text : String |
+                line.add(text)
+                until := now() + .seconds
+                while(!line.send) {
+                    if(!wait_until(True, until)) { too_late('take what was sent') }
+                }
+                Nil
+            }
+
+            # Returns exactly that many bytes, and waits for them.
+            .read := { count : Integer -> String | read_until { | line.take(count) } }
+
+            # Returns what comes before the next end of a line.
+            .read_line := { -> String | read_until { | line.take_line } }
+
+            # Returns whatever is there, and waits if that's nothing. Once the
+            # server has hung up it's ''.
+            .read_some := { -> String |
+                until := now() + .seconds
+                while(line.held == 0 && !line.ended?) {
+                    if(!line.receive && !wait_until(False, until)) { too_late('answer') }
+                }
+                line.take(line.held)
+            }
+
+            # Whether there's something to read, or it hung up, within so many
+            # seconds.
+            .ready? := { limit : Number -> Boolean |
+                until := now() + limit
+                loop {
+                    if(line.held > 0 || line.ended? || line.receive) { return(True) }
+                    if(!wait_until(False, until)) { return(False) }
+                }
+            }
+
+            # While the block runs, waiting holds up everybody else, for what
+            # others must not see half of.
+            .alone := { block : Function |
+                before? := alone?
+                rescue { e | alone? = before?; raise(e) }
+                alone? = True
+                result := [block()]
+                alone? = before?
+                result.at(0)
+            }
+            .close! := { | line.close; Nil }
+            .toString := { -> String | "Connection to {host}:{port}" }
+        }
+        SCOPE
+    }
+}

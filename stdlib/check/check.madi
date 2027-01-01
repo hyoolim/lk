@@ -133,15 +133,18 @@ code_to_look_at := { file, code |
 
 # What only a program with on has, such as on itself
 recorded_words := [Nil]
+recorded_names := { | Mirror.of(Replay.words).names ++ ['AI', 'Mail'] }
 recorded_word? := { name |
-    if(recorded_words.at(0).nil?) { recorded_words.set!(0, set_of(Mirror.of(Replay.words).names)) }
+    if(recorded_words.at(0).nil?) { recorded_words.set!(0, set_of(recorded_names())) }
     recorded_words.at(0).has?(name)
 }
 
 only_recorded := ['on', 'every', 'always', 'never', 'eventually', 'formerly', 'fetch', 'stream']
 live_word := { name, place |
     d := Def.new(name, place, 0)
-    d.live = [Mirror.of(Replay.words).get(name)]
+
+    # It takes a moment to load, and has the same as for other programs
+    d.live = ['AI', 'Mail'].has?(name) ? { [live_value(name).at(0)] } ! { [Mirror.of(Replay.words).get(name)] }
 
     # These are functions there, since they take a moment to load
     if(['HTML', 'CSS', 'Markdown'].has?(name) && program.libraries.has?(name)) {
@@ -221,8 +224,7 @@ look_through := {
         pages? := files.any? { [at, text] | text.has?('page {') || text.has?('page(') } ||
             program.roots.any? { [at, code, place] | (place.needs ||| []).has?('page') }
         if(pages?) { load('HTML') }
-        given := Mirror.of(Replay.words)
-        given.names.each { n |
+        recorded_names().each { n |
             if(n != 'use' && !around.defs.has?(n)) {
                 around.defs.set!(n, live_word(n, around))
             }

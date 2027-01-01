@@ -11,9 +11,9 @@ window_path := { |
     folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
     folders.map { f | f ++ '/madi-window' } .find { p | File.new(p).exists? }
 }
-Replay.extend {
-    WindowOptions := type { program : String, web : list_of(String) = [] }
+WindowOptions := type { program : String, web : list_of(String) = [] }
 
+Replay.extend {
     # Whether it says what's on a screen with the word for that, and doesn't
     # have something else with that name
     .has_screens? := { path |

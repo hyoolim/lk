@@ -15,48 +15,429 @@ ShowOptions := type {
     reply : list_of(String) = []
     similar : Boolean = False
 }
-WhatRan.extend {
-    watch := VirtualMachine._retrieve('watch')
-    watched := VirtualMachine._retrieve('watched')
+watch := VirtualMachine._retrieve('watch')
+watched := VirtualMachine._retrieve('watched')
 
-    # How many calls and statements are kept, how many of the same one, and what of an event is where in it, see src/watch.c
-    Limit := 10000
-    Many := 200
-    Is_call := 0
-    Line := 1
-    Where := 2
-    Inside := 3
-    Before := 4
-    After := 5
-    Gave := 6
-    Is_done := 7
-    Is_named := 8
+# How many calls and statements are kept, how many of the same one, and what of an event is where in it, see src/watch.c
+Limit := 10000
+Many := 200
+Is_call := 0
+Line := 1
+Where := 2
+Inside := 3
+Before := 4
+After := 5
+Gave := 6
+Is_done := 7
+Is_named := 8
 
-    # How many values are next to a line. The last few are always there
-    Most := 10
-    Last := 2
+# How many values are next to a line. The last few are always there
+Most := 10
+Last := 2
 
-    # Values of longer lines start wherever those end
-    Widest := 72
+# Values of longer lines start wherever those end
+Widest := 72
 
-    # One time that a statement ran, or a function was called, with the variables
-    # in it. changed has those that are different afterwards, and gave is what
-    # came out if that's plain data
-    Ran := type {
-        line : Integer
-        call? : Boolean
-        values : map_of(String)
-        changed : map_of(String)
-        gave : String? = Nil
+# One time that a statement ran, or a function was called, with the variables
+# in it. changed has those that are different afterwards, and gave is what
+# came out if that's plain data
+Ran := type {
+    line : Integer
+    call? : Boolean
+    values : map_of(String)
+    changed : map_of(String)
+    gave : String? = Nil
 
-        # What's around it, by its place in the list
-        inside : Integer? = Nil
+    # What's around it, by its place in the list
+    inside : Integer? = Nil
 
-        # An error or a return in the middle of it is the end too
-        finished? : Boolean
+    # An error or a return in the middle of it is the end too
+    finished? : Boolean
+}
+Ran.extend { at := { name : String -> String? | .changed.at(name) ||| .values.at(name) } }
+
+# The places in the list go on from one part to the next
+join_parts := { parts |
+    all := []
+    parts.each { p |
+        start := all.size
+        p.ran.each { r | all.push!(r.inside.nil? || start == 0 ? r ! { r.with { inside = r.inside + start } }) }
     }
+    all
+}
+each_name := { list, block |
+    i := 0
+    while(i < list.size) { block(list.at(i), list.at(i + 1), list.at(i + 2)); i += 3 }
+}
+read_event := { e |
+    read := { list |
+        map := Map.new
+        each_name(list) { name, line, text | if(!text.nil?) { map.set!(name, text) } }
+        map
+    }
+    Ran {
+        line = e.at(Line)
+        call? = e.at(Is_call)
+        values = read(e.at(Before))
+        changed = read(e.at(After))
+        gave = e.at(Gave) == 'Nil' ? Nil ! { e.at(Gave) }
+        inside = e.at(Inside) < 0 ? Nil ! { e.at(Inside) }
+        finished? = e.at(Is_done)
+    }
+}
+
+# The part of the program that ran, with the values behind each line
+annotate := { part |
+    lines := Replay.code_lines(part.code)
+    notes := find_notes(part)
+    chunks := find_chunks(lines).keep { c | c.at(0).to(c.at(1)).any? { n | notes.has?(n) } }
+    widths := notes.keys.map { n | lines.at(n - 1).size } .keep { w | w <= Widest }
+    width := widths.max ||| 0
+    digits := lines.size.toString.size
+    file := Nil
+    texts := chunks.map { c |
+        its_file := Replay.place_of(part.code, c.at(0)).at(0)
+        title := its_file == file ? '' ! { its_file ++ Newline }
+        file = its_file
+        title ++ c.at(0).to(c.at(1)).map { n |
+            note := join_note(notes.at(n, []))
+            code := lines.at(n - 1)
+            text := note == '' ? code ! { code.justifyLeft(width) ++ '  # ' ++ note }
+            (Replay.place_of(part.code, n).at(1).toString.justifyRight(digits) ++ '  ' ++ text).trimRight
+        } .join(Newline)
+    }
+
+    # Lines that are next to each other stay that way
+    texts.each { i, t | if(i > 0 && chunks.at(i).at(0) > chunks.at(i - 1).at(1) + 1) { texts.set!(i, Newline ++ t) } }
+    if(!part.all?) { texts.push!(Newline ++ 'The first ' ++ Limit.toString ++ ' statements and calls. There were more') }
+    texts.join(Newline)
+}
+
+# The first and the last line of each statement that's in nothing else, by how they're indented
+find_chunks := { lines |
+    chunks := []
+    lines.each { i, line |
+        if(line.trim.size > 0) {
+            goes_on? := [' ', "\t", '}', ')', ']'].any? { s | line.startsWith(s) }
+            goes_on? && chunks.size > 0 ? { chunks.last.set!(1, i + 1) } ! { chunks.push!([i + 1, i + 1]) }
+        }
+    }
+    chunks
+}
+
+# A name on a line and what it was each time, as lists of the text before
+# and after it and the lap that it was in. The name of what came out is =>
+Column := type {
+    name : String
+    where : Object?
+    is_call? : Boolean
+    group : Group?
+    times := []
+
+    # On the same line, a variable is where it changed last, and what came out is from the function and not from inside of it
+    best? := { | .name == '=>' ? .is_call? ! { .times.any? { t | !t.at(1).nil? } } }
+    nothing? := { | .name == '=>' && .times.all? { t | ['Nil', '?'].has?(t.at(1)) } }
+
+    # What it was in each lap, or Nil if it's enough to say it once
+    cells := { |
+        count := .group.nil? ? 0 ! { .group.count }
+        if(count > 1) {
+            texts := 1.to(count).map { n | Missing }
+            .times.each { t | texts.set!(t.at(2), shorten(t.at(1) ||| t.at(0), 30)) }
+
+            # A line that ran in only some laps says in which, but not for something that's the same in all of them
+            texts.unique.size == 1 || (.name != '=>' && !.group.changes?(.name)) ? Nil ! texts
+        }
+    }
+
+    # more? is if it ran more often than what's here, so the last ones aren't known
+    toText := { more?, first? |
+        sign := .name == '=>' ? ' ' ! ' = '
+        cells := .cells
+        if(!cells.nil?) {
+            name := first? ? { .name.justifyLeft(.group.name_width) } ! .name
+            name ++ sign ++ .group.lay_out(cells, more?)
+        } else if(.times.size == 1) {
+            before := .times.at(0).at(0)
+            after := .times.at(0).at(1)
+            before.nil? || after.nil? ? { .name ++ sign ++ shorten(after ||| before, 60) } ! { .name ++ sign ++ shorten(before, 60) ++ ' → ' ++ shorten(after, 60) }
+        } else {
+            texts := .times.map { t | shorten(t.at(1) ||| t.at(0), 30) }
+            .name ++ sign ++ (texts.unique.size == 1 ? { texts.at(0) } ! { some_of(texts, more?).join(' | ') })
+        }
+    }
+}
+
+# The lines of a loop, or of a function that was called more than once.
+# Every time through it is a lap, and has a column of its own
+Missing := '·'
+Many_values := ['many']
+Group := type {
+    count := 0
+    widths := []
+    name_width := 0
+    values := Map.new
+
+    # Whether a variable is different in some laps
+    see! := { name, text | .values.set!(name, .values.has?(name) && .values.at(name) != text ? Many_values ! text) }
+    changes? := { name | .values.at(name) == Many_values }
+
+    # Long values would push the others too far apart
+    make_room! := { columns |
+        .widths = 1.to(.count).map { n | 1 }
+        columns.each { c | c.cells.each { i, t | if(t.size <= 8) { .widths.set!(i, .widths.at(i).max(t.size)) } } }
+    }
+    lay_out := { cells, more? | some_of(0.to(cells.size - 1).map { i | cells.at(i).justifyLeft(.widths.at(i)) }, more?).join(' | ').trimRight }
+}
+
+# Which lap of which group each event is in, as [group, lap] by its number.
+# Something that runs again inside of the same thing is a loop, such as the
+# block of an each, or a while, which starts again for every lap. If the
+# loop starts over, its new laps come after the ones before
+find_laps := { events |
+    # The laps of a function can be anywhere, and the others belong to what's around them
+    around := { e | e.at(Is_named) ? -1 ! { e.at(Inside) } }
+
+    # A block starts at the same place as its first statement
+    place := { e | e.at(Is_call) ? -1 - e.at(Where) ! { e.at(Where) } }
+    numbers := Map.new
+    repeats := Map.new
+    ordinal := events.map { e |
+        key := "{around(e)} {place(e)}"
+        n := numbers.at(key, 0)
+        numbers.set!(key, n + 1)
+        if(n > 0) { repeats.set!(place(e), True) }
+        n
+    }
+    groups := Map.new
+    starts := Map.new
+    laps := Map.new
+    events.each { i, e |
+        if(repeats.has?(place(e))) {
+            # A block is in the group of its statement, so the condition and the rest of a loop are together
+            key := e.at(Is_named) || !e.at(Is_call) || e.at(Inside) < 0 ? { place(e) } ! { place(events.at(e.at(Inside))) }
+            if(!groups.has?(key)) { groups.set!(key, Group { }) }
+            group := groups.at(key)
+            start := "{around(e)} {key}"
+            if(!starts.has?(start)) { starts.set!(start, group.count) }
+            lap := starts.at(start) + ordinal.at(i)
+            group.count = group.count.max(lap + 1)
+            laps.set!(i, [group, lap])
+        } else if(e.at(Inside) >= 0 && !e.at(Is_named) && laps.has?(e.at(Inside))) {
+            laps.set!(i, laps.at(e.at(Inside)))
+        }
+    }
+    laps
+}
+shorten := { text, limit | text.size <= limit ? text ! { text.limit(limit - 3) ++ '...' } }
+some_of := { texts, more? |
+    if(more?) {
+        texts.limit(Most - 1) ++ ['…']
+    } else if(texts.size > Most) { texts.limit(Most - Last) ++ ['…'] ++ texts.offset(texts.size - Last) } else { texts }
+}
+
+# What goes behind each line, by its number
+find_notes := { part |
+    events := part.events
+    foreign := part.is_run? ? { find_foreign(events) } ! { Map.new }
+    done_inside := find_changes_inside(events)
+    laps := find_laps(events)
+    lines := Map.new
+    often := Map.new
+    add := {
+        i
+        line
+        name
+        where
+        call?
+        before
+        after
+        ---
+        lap := laps.at(i)
+        columns := lines.at(line)
+        if(columns.nil?) { columns = []; lines.set!(line, columns) }
+        column := columns.find { c | c.name == name && c.where == where }
+        if(column.nil?) { column = Column { name = name, where = where, is_call? = call?, group = lap.nil? ? Nil ! { lap.at(0) } }; columns.push!(column) }
+        if(!lap.nil?) { lap.at(0).see!(name, after ||| before) }
+        column.times.push!([before, after, lap.nil? ? 0 ! { lap.at(1) }])
+    }
+    events.each { i, e |
+        if(!foreign.has?(i)) {
+            where := e.at(Where)
+            if(part.often.has?(where)) { often.set!(e.at(Line), True) }
+            shown := []
+            changed := Map.new
+            each_name(e.at(After)) { name, line, text | if(!done_inside.at(i, []).has?(name)) { changed.set!(name, [line, text]) } }
+            each_name(e.at(Before)) { name, line, text |
+                after := changed.has?(name) ? { changed.at(name).at(1) } ! Nil
+                if(!(text.nil? && after.nil?)) { add(i, line, name, where, e.at(Is_call), text, after); shown.push!(after ||| text) }
+            }
+
+            # What a block gave is behind its last line, and what's around it says nothing new
+            gave := e.at(Gave)
+            if(e.at(Is_named) && gave.nil?) { gave = '?' }
+            has_news? := e.at(Is_call) ? { e.at(Is_named) } ! { !done_inside.has?(i) && changed.size == 0 && !shown.has?(gave) }
+            if(has_news? && !gave.nil? && (e.at(Is_named) || gave != 'Nil')) { add(i, e.at(Line), '=>', where, e.at(Is_call), Nil, gave) }
+        }
+    }
+    shown := Map.new
+    lines.each { line, columns | shown.set!(line, pick_columns(columns)) }
+
+    # The first name of each line in a loop is as wide as the others there
+    all := shown.values.flatten
+    all.map { c | c.group } .unique.each { group |
+        if(!group.nil?) { group.make_room!(all.keep { c | c.group.same_object?(group) && !c.cells.nil? }) }
+    }
+    shown.values.each { columns |
+        c := columns.at(0)
+        if(!c.nil? && !c.cells.nil? && c.name.size <= 12) { c.group.name_width = c.group.name_width.max(c.name.size) }
+    }
+    notes := Map.new
+    code := Replay.code_lines(part.code)
+    shown.each { line, columns |
+        texts := join_columns(columns, often.has?(line))
+
+        # What's there in the code already needs no note
+        if(texts.size == 1 && texts.at(0).startsWith('=> ') && code.at(line - 1).has?(texts.at(0).offset(3))) { texts = [] }
+        notes.set!(line, texts)
+    }
+    notes
+}
+
+# Every name is only there once. First what differs between laps, so that those are below each other. Then what changed, and last what came out
+pick_columns := { columns |
+    kept := []
+    gave := []
+    columns.map { c | c.name } .unique.each { name |
+        same := columns.keep { c | c.name == name && !c.nothing? }
+        if(same.size > 0) { (name == '=>' ? gave ! kept).push!(same.keep { c | c.best? } .last ||| same.at(0)) }
+    }
+    rank := { c | !c.cells.nil? ? 0 ! { c.best? ? 1 ! 2 } }
+    0.to(2).map { n | kept.keep { c | rank(c) == n } } .flatten(1) ++ gave
+}
+join_columns := { columns, more? |
+    texts := []
+    columns.each { i, c | texts.push!(c.toText(more?, i == 0)) }
+    if(more? && texts.size > 0) { texts.set!(-1, texts.last ++ ' (over ' ++ Many.toString ++ ' times)') }
+    texts
+}
+
+# One text for each variable, and what came out has its => between them
+join_note := { texts |
+    text := ''
+    texts.each { i, t | text = text ++ (i == 0 ? '' ! { t.startsWith('=> ') ? ' ' ! ', ' }) ++ t }
+    text
+}
+
+# Someone can run a line inside of a program. That comes first, and it and its blocks aren't in the code
+find_foreign := { events |
+    result := Map.new
+    events.each { i, e |
+        around := e.at(Inside)
+        there? := around < 0 ? i == 0 ! { result.has?(around) }
+        if(there? && !e.at(Is_named)) { result.set!(i, True) }
+    }
+    result
+}
+
+# The names that the blocks of a statement changed, by the number of the statement. An if or a loop is around those
+find_changes_inside := { events |
+    result := Map.new
+    events.each { i, e |
+        around := e.at(Inside)
+        names := []
+        each_name(e.at(After)) { name, line, text | names.push!(name) }
+        while(around >= 0) {
+            outer := events.at(around)
+            if(outer.at(Is_call).not?) { result.update!(around, []) { l | l ++ names } }
+
+            # A function with a name is another part of the program
+            around = outer.at(Is_named) ? -1 ! { outer.at(Inside) }
+        }
+    }
+    result
+}
+line_in := { path, frame |
+    while(!frame.nil?) {
+        if(frame.file == path) { return(frame.line) }
+        frame = frame.caller
+    }
+    Nil
+}
+
+problem_of := { past | past.problem ++ (past.problem.endsWith('no saved reply for that') ? '. Say what it gets with --reply, or try --similar' ! '') }
+
+# The same as JSON, with the code from standard input, since it may not be saved yet. Without
+# a number, or with one that's too big, it's the last step. What went wrong is in problem
+write_for_editor := { args |
+    number := args.size == 2 ? { args.at(1).toInteger } ! Nil
+    if(!args.size.between?(1, 2) || (args.size == 2 && number.nil?)) { Replay.stop('Usage: madi show --editor recording.gibo [step] < program.madi') }
+    code := STDIN.readAll
+    found := Map.new([['steps', []], ['step', 0], ['notes', []], ['broken', []], ['problem', Nil]])
+    problem := Replay.attempt {
+        past := Replay.past(Replay.text_of(args.at(0))).with_code(code)
+        found.set!('steps', ['the start'] ++ past.steps.map { s | (s.kind ++ ' ' ++ s.name).trim })
+        number = (number ||| past.size).clamp(0, past.size)
+        found.set!('step', number)
+        seen := past.inside(number)
+        found.set!('broken', seen.broken)
+        found.set!('problem', seen.problem)
+
+        # The timers before a step come first, and the step itself counts more. Code from an
+        # older recording is written a bit differently, on the same lines
+        notes := Map.new
+        count := Replay.code_lines(code).size
+        seen.parts.keep { p | Replay.code_lines(p.code).size == count } .each { p | p.notes.each { n | notes.set!(n.at(0), n) } }
+        found.set!('notes', notes.values)
+    }
+    if(!problem.nil?) { found.set!('problem', problem) }
+    writeLine(JSON.write(found))
+}
+
+# What there is to look at, and where a rule broke. With the name of a
+# variable, also what that was
+show_steps := { past, name |
+    moments := []
+    if(!name.nil?) {
+        problem := Replay.attempt { moments = past.follow(name) }
+        if(!problem.nil?) { Replay.stop(problem) }
+    }
+    by_step := moments.group { m | m.step }
+    its_moments := { number | by_step.at(number, []) }
+    broken_at := past.broken.group { b | b.step }
+    digits := past.size.toString.size
+    steps := Past.steps(past._source, past._plan)
+    titles := ['the start'] ++ past.steps.map { s | (s.kind ++ ' ' ++ s.name).trim }
+    width := name.nil? ? 0 ! { titles.map { t | t.size } .keep { n | n <= 40 } .max ||| 0 }
+    before := Nil
+    value_in := { m |
+        text := before.nil? || !m.changed? ? { shorten(m.value, 100) } ! { shorten(before, 60) ++ ' → ' ++ shorten(m.value, 60) }
+        shown? := before.nil? || m.changed?
+        before = m.value
+        shown? ? { name ++ ' = ' ++ text } ! ''
+    }
+    write_line := { number, title, value, notes |
+        writeLine((number.justifyRight(digits) ++ '  ' ++ title.justifyLeft(width) ++ (name.nil? ? '' ! '  ') ++ value ++ notes).trimRight)
+    }
+    write_timers := { number |
+        its_moments(number).keep { m | m.timers? } .each { m | write_line('', 'timers', value_in(m), '') }
+    }
+    0.to(past.size).each { number |
+        write_timers(number)
+        notes := broken_at.at(number, []).map { b | '  # Broken rule: ' ++ b.rule }
+        refused := steps.at(number).refused
+        if(!refused.nil? && Past.refuses?(past, number)) { notes.push!('  # Refused: ' ++ refused) }
+        m := its_moments(number).find { m | !m.timers? }
+        title := titles.at(number)
+        write_line(number.toString, title, m.nil? ? '' ! { value_in(m) }, notes.join)
+    }
+    write_timers(past.size + 1)
+    if(!past.problem.nil?) { writeLine('Error: ', problem_of(past)) }
+}
+SCOPE
+
+WhatRan.extend {
     .Ran := Ran
-    Ran.extend { .at := { name : String -> String? | .changed.at(name) ||| .values.at(name) } }
 
     # What ran in one go, with the code that it's in
     .Part := type {
@@ -123,308 +504,6 @@ WhatRan.extend {
         }
     }
 
-    # The places in the list go on from one part to the next
-    join_parts := { parts |
-        all := []
-        parts.each { p |
-            start := all.size
-            p.ran.each { r | all.push!(r.inside.nil? || start == 0 ? r ! { r.with { inside = r.inside + start } }) }
-        }
-        all
-    }
-    each_name := { list, block |
-        i := 0
-        while(i < list.size) { block(list.at(i), list.at(i + 1), list.at(i + 2)); i += 3 }
-    }
-    read_event := { e |
-        read := { list |
-            map := Map.new
-            each_name(list) { name, line, text | if(!text.nil?) { map.set!(name, text) } }
-            map
-        }
-        Ran {
-            line = e.at(Line)
-            call? = e.at(Is_call)
-            values = read(e.at(Before))
-            changed = read(e.at(After))
-            gave = e.at(Gave) == 'Nil' ? Nil ! { e.at(Gave) }
-            inside = e.at(Inside) < 0 ? Nil ! { e.at(Inside) }
-            finished? = e.at(Is_done)
-        }
-    }
-
-    # The part of the program that ran, with the values behind each line
-    annotate := { part |
-        lines := Replay.code_lines(part.code)
-        notes := find_notes(part)
-        chunks := find_chunks(lines).keep { c | c.at(0).to(c.at(1)).any? { n | notes.has?(n) } }
-        widths := notes.keys.map { n | lines.at(n - 1).size } .keep { w | w <= Widest }
-        width := widths.max ||| 0
-        digits := lines.size.toString.size
-        file := Nil
-        texts := chunks.map { c |
-            its_file := Replay.place_of(part.code, c.at(0)).at(0)
-            title := its_file == file ? '' ! { its_file ++ Newline }
-            file = its_file
-            title ++ c.at(0).to(c.at(1)).map { n |
-                note := join_note(notes.at(n, []))
-                code := lines.at(n - 1)
-                text := note == '' ? code ! { code.justifyLeft(width) ++ '  # ' ++ note }
-                (Replay.place_of(part.code, n).at(1).toString.justifyRight(digits) ++ '  ' ++ text).trimRight
-            } .join(Newline)
-        }
-
-        # Lines that are next to each other stay that way
-        texts.each { i, t | if(i > 0 && chunks.at(i).at(0) > chunks.at(i - 1).at(1) + 1) { texts.set!(i, Newline ++ t) } }
-        if(!part.all?) { texts.push!(Newline ++ 'The first ' ++ Limit.toString ++ ' statements and calls. There were more') }
-        texts.join(Newline)
-    }
-
-    # The first and the last line of each statement that's in nothing else, by how they're indented
-    find_chunks := { lines |
-        chunks := []
-        lines.each { i, line |
-            if(line.trim.size > 0) {
-                goes_on? := [' ', "\t", '}', ')', ']'].any? { s | line.startsWith(s) }
-                goes_on? && chunks.size > 0 ? { chunks.last.set!(1, i + 1) } ! { chunks.push!([i + 1, i + 1]) }
-            }
-        }
-        chunks
-    }
-
-    # A name on a line and what it was each time, as lists of the text before
-    # and after it and the lap that it was in. The name of what came out is =>
-    Column := type {
-        name : String
-        where : Object?
-        is_call? : Boolean
-        group : Group?
-        times := []
-
-        # On the same line, a variable is where it changed last, and what came out is from the function and not from inside of it
-        best? := { | .name == '=>' ? .is_call? ! { .times.any? { t | !t.at(1).nil? } } }
-        nothing? := { | .name == '=>' && .times.all? { t | ['Nil', '?'].has?(t.at(1)) } }
-
-        # What it was in each lap, or Nil if it's enough to say it once
-        cells := { |
-            count := .group.nil? ? 0 ! { .group.count }
-            if(count > 1) {
-                texts := 1.to(count).map { n | Missing }
-                .times.each { t | texts.set!(t.at(2), shorten(t.at(1) ||| t.at(0), 30)) }
-
-                # A line that ran in only some laps says in which, but not for something that's the same in all of them
-                texts.unique.size == 1 || (.name != '=>' && !.group.changes?(.name)) ? Nil ! texts
-            }
-        }
-
-        # more? is if it ran more often than what's here, so the last ones aren't known
-        toText := { more?, first? |
-            sign := .name == '=>' ? ' ' ! ' = '
-            cells := .cells
-            if(!cells.nil?) {
-                name := first? ? { .name.justifyLeft(.group.name_width) } ! .name
-                name ++ sign ++ .group.lay_out(cells, more?)
-            } else if(.times.size == 1) {
-                before := .times.at(0).at(0)
-                after := .times.at(0).at(1)
-                before.nil? || after.nil? ? { .name ++ sign ++ shorten(after ||| before, 60) } ! { .name ++ sign ++ shorten(before, 60) ++ ' → ' ++ shorten(after, 60) }
-            } else {
-                texts := .times.map { t | shorten(t.at(1) ||| t.at(0), 30) }
-                .name ++ sign ++ (texts.unique.size == 1 ? { texts.at(0) } ! { some_of(texts, more?).join(' | ') })
-            }
-        }
-    }
-
-    # The lines of a loop, or of a function that was called more than once.
-    # Every time through it is a lap, and has a column of its own
-    Missing := '·'
-    Many_values := ['many']
-    Group := type {
-        count := 0
-        widths := []
-        name_width := 0
-        values := Map.new
-
-        # Whether a variable is different in some laps
-        see! := { name, text | .values.set!(name, .values.has?(name) && .values.at(name) != text ? Many_values ! text) }
-        changes? := { name | .values.at(name) == Many_values }
-
-        # Long values would push the others too far apart
-        make_room! := { columns |
-            .widths = 1.to(.count).map { n | 1 }
-            columns.each { c | c.cells.each { i, t | if(t.size <= 8) { .widths.set!(i, .widths.at(i).max(t.size)) } } }
-        }
-        lay_out := { cells, more? | some_of(0.to(cells.size - 1).map { i | cells.at(i).justifyLeft(.widths.at(i)) }, more?).join(' | ').trimRight }
-    }
-
-    # Which lap of which group each event is in, as [group, lap] by its number.
-    # Something that runs again inside of the same thing is a loop, such as the
-    # block of an each, or a while, which starts again for every lap. If the
-    # loop starts over, its new laps come after the ones before
-    find_laps := { events |
-        # The laps of a function can be anywhere, and the others belong to what's around them
-        around := { e | e.at(Is_named) ? -1 ! { e.at(Inside) } }
-
-        # A block starts at the same place as its first statement
-        place := { e | e.at(Is_call) ? -1 - e.at(Where) ! { e.at(Where) } }
-        numbers := Map.new
-        repeats := Map.new
-        ordinal := events.map { e |
-            key := "{around(e)} {place(e)}"
-            n := numbers.at(key, 0)
-            numbers.set!(key, n + 1)
-            if(n > 0) { repeats.set!(place(e), True) }
-            n
-        }
-        groups := Map.new
-        starts := Map.new
-        laps := Map.new
-        events.each { i, e |
-            if(repeats.has?(place(e))) {
-                # A block is in the group of its statement, so the condition and the rest of a loop are together
-                key := e.at(Is_named) || !e.at(Is_call) || e.at(Inside) < 0 ? { place(e) } ! { place(events.at(e.at(Inside))) }
-                if(!groups.has?(key)) { groups.set!(key, Group { }) }
-                group := groups.at(key)
-                start := "{around(e)} {key}"
-                if(!starts.has?(start)) { starts.set!(start, group.count) }
-                lap := starts.at(start) + ordinal.at(i)
-                group.count = group.count.max(lap + 1)
-                laps.set!(i, [group, lap])
-            } else if(e.at(Inside) >= 0 && !e.at(Is_named) && laps.has?(e.at(Inside))) {
-                laps.set!(i, laps.at(e.at(Inside)))
-            }
-        }
-        laps
-    }
-    shorten := { text, limit | text.size <= limit ? text ! { text.limit(limit - 3) ++ '...' } }
-    some_of := { texts, more? |
-        if(more?) {
-            texts.limit(Most - 1) ++ ['…']
-        } else if(texts.size > Most) { texts.limit(Most - Last) ++ ['…'] ++ texts.offset(texts.size - Last) } else { texts }
-    }
-
-    # What goes behind each line, by its number
-    find_notes := { part |
-        events := part.events
-        foreign := part.is_run? ? { find_foreign(events) } ! { Map.new }
-        done_inside := find_changes_inside(events)
-        laps := find_laps(events)
-        lines := Map.new
-        often := Map.new
-        add := {
-            i
-            line
-            name
-            where
-            call?
-            before
-            after
-            ---
-            lap := laps.at(i)
-            columns := lines.at(line)
-            if(columns.nil?) { columns = []; lines.set!(line, columns) }
-            column := columns.find { c | c.name == name && c.where == where }
-            if(column.nil?) { column = Column { name = name, where = where, is_call? = call?, group = lap.nil? ? Nil ! { lap.at(0) } }; columns.push!(column) }
-            if(!lap.nil?) { lap.at(0).see!(name, after ||| before) }
-            column.times.push!([before, after, lap.nil? ? 0 ! { lap.at(1) }])
-        }
-        events.each { i, e |
-            if(!foreign.has?(i)) {
-                where := e.at(Where)
-                if(part.often.has?(where)) { often.set!(e.at(Line), True) }
-                shown := []
-                changed := Map.new
-                each_name(e.at(After)) { name, line, text | if(!done_inside.at(i, []).has?(name)) { changed.set!(name, [line, text]) } }
-                each_name(e.at(Before)) { name, line, text |
-                    after := changed.has?(name) ? { changed.at(name).at(1) } ! Nil
-                    if(!(text.nil? && after.nil?)) { add(i, line, name, where, e.at(Is_call), text, after); shown.push!(after ||| text) }
-                }
-
-                # What a block gave is behind its last line, and what's around it says nothing new
-                gave := e.at(Gave)
-                if(e.at(Is_named) && gave.nil?) { gave = '?' }
-                has_news? := e.at(Is_call) ? { e.at(Is_named) } ! { !done_inside.has?(i) && changed.size == 0 && !shown.has?(gave) }
-                if(has_news? && !gave.nil? && (e.at(Is_named) || gave != 'Nil')) { add(i, e.at(Line), '=>', where, e.at(Is_call), Nil, gave) }
-            }
-        }
-        shown := Map.new
-        lines.each { line, columns | shown.set!(line, pick_columns(columns)) }
-
-        # The first name of each line in a loop is as wide as the others there
-        all := shown.values.flatten
-        all.map { c | c.group } .unique.each { group |
-            if(!group.nil?) { group.make_room!(all.keep { c | c.group.same_object?(group) && !c.cells.nil? }) }
-        }
-        shown.values.each { columns |
-            c := columns.at(0)
-            if(!c.nil? && !c.cells.nil? && c.name.size <= 12) { c.group.name_width = c.group.name_width.max(c.name.size) }
-        }
-        notes := Map.new
-        code := Replay.code_lines(part.code)
-        shown.each { line, columns |
-            texts := join_columns(columns, often.has?(line))
-
-            # What's there in the code already needs no note
-            if(texts.size == 1 && texts.at(0).startsWith('=> ') && code.at(line - 1).has?(texts.at(0).offset(3))) { texts = [] }
-            notes.set!(line, texts)
-        }
-        notes
-    }
-
-    # Every name is only there once. First what differs between laps, so that those are below each other. Then what changed, and last what came out
-    pick_columns := { columns |
-        kept := []
-        gave := []
-        columns.map { c | c.name } .unique.each { name |
-            same := columns.keep { c | c.name == name && !c.nothing? }
-            if(same.size > 0) { (name == '=>' ? gave ! kept).push!(same.keep { c | c.best? } .last ||| same.at(0)) }
-        }
-        rank := { c | !c.cells.nil? ? 0 ! { c.best? ? 1 ! 2 } }
-        0.to(2).map { n | kept.keep { c | rank(c) == n } } .flatten(1) ++ gave
-    }
-    join_columns := { columns, more? |
-        texts := []
-        columns.each { i, c | texts.push!(c.toText(more?, i == 0)) }
-        if(more? && texts.size > 0) { texts.set!(-1, texts.last ++ ' (over ' ++ Many.toString ++ ' times)') }
-        texts
-    }
-
-    # One text for each variable, and what came out has its => between them
-    join_note := { texts |
-        text := ''
-        texts.each { i, t | text = text ++ (i == 0 ? '' ! { t.startsWith('=> ') ? ' ' ! ', ' }) ++ t }
-        text
-    }
-
-    # Someone can run a line inside of a program. That comes first, and it and its blocks aren't in the code
-    find_foreign := { events |
-        result := Map.new
-        events.each { i, e |
-            around := e.at(Inside)
-            there? := around < 0 ? i == 0 ! { result.has?(around) }
-            if(there? && !e.at(Is_named)) { result.set!(i, True) }
-        }
-        result
-    }
-
-    # The names that the blocks of a statement changed, by the number of the statement. An if or a loop is around those
-    find_changes_inside := { events |
-        result := Map.new
-        events.each { i, e |
-            around := e.at(Inside)
-            names := []
-            each_name(e.at(After)) { name, line, text | names.push!(name) }
-            while(around >= 0) {
-                outer := events.at(around)
-                if(outer.at(Is_call).not?) { result.update!(around, []) { l | l ++ names } }
-
-                # A function with a name is another part of the program
-                around = outer.at(Is_named) ? -1 ! { outer.at(Inside) }
-            }
-        }
-        result
-    }
-
     # Does the steps of a past up to that one, and looks at what happens there. 0 is the start
     .in_step := { source, plan, number |
         if(!number.between?(0, plan.stop)) {
@@ -476,13 +555,6 @@ WhatRan.extend {
         STDOUT.flush!
         WhatRan.Whole.new([WhatRan.Part.new(path, code, watched(), False)], problem, [])
     }
-    line_in := { path, frame |
-        while(!frame.nil?) {
-            if(frame.file == path) { return(frame.line) }
-            frame = frame.caller
-        }
-        Nil
-    }
     .command := { args, run : Function |
         path := args.shift!
         if(path == '--editor') { write_for_editor(args); return(Nil) }
@@ -529,75 +601,4 @@ WhatRan.extend {
         writeLine(text)
         if(options.last && !past.problem.nil?) { Replay.stop('Error: ' ++ problem_of(past)) }
     }
-
-    problem_of := { past | past.problem ++ (past.problem.endsWith('no saved reply for that') ? '. Say what it gets with --reply, or try --similar' ! '') }
-
-    # The same as JSON, with the code from standard input, since it may not be saved yet. Without
-    # a number, or with one that's too big, it's the last step. What went wrong is in problem
-    write_for_editor := { args |
-        number := args.size == 2 ? { args.at(1).toInteger } ! Nil
-        if(!args.size.between?(1, 2) || (args.size == 2 && number.nil?)) { Replay.stop('Usage: madi show --editor recording.gibo [step] < program.madi') }
-        code := STDIN.readAll
-        found := Map.new([['steps', []], ['step', 0], ['notes', []], ['broken', []], ['problem', Nil]])
-        problem := Replay.attempt {
-            past := Replay.past(Replay.text_of(args.at(0))).with_code(code)
-            found.set!('steps', ['the start'] ++ past.steps.map { s | (s.kind ++ ' ' ++ s.name).trim })
-            number = (number ||| past.size).clamp(0, past.size)
-            found.set!('step', number)
-            seen := past.inside(number)
-            found.set!('broken', seen.broken)
-            found.set!('problem', seen.problem)
-
-            # The timers before a step come first, and the step itself counts more. Code from an
-            # older recording is written a bit differently, on the same lines
-            notes := Map.new
-            count := Replay.code_lines(code).size
-            seen.parts.keep { p | Replay.code_lines(p.code).size == count } .each { p | p.notes.each { n | notes.set!(n.at(0), n) } }
-            found.set!('notes', notes.values)
-        }
-        if(!problem.nil?) { found.set!('problem', problem) }
-        writeLine(JSON.write(found))
-    }
-
-    # What there is to look at, and where a rule broke. With the name of a
-    # variable, also what that was
-    show_steps := { past, name |
-        moments := []
-        if(!name.nil?) {
-            problem := Replay.attempt { moments = past.follow(name) }
-            if(!problem.nil?) { Replay.stop(problem) }
-        }
-        by_step := moments.group { m | m.step }
-        its_moments := { number | by_step.at(number, []) }
-        broken_at := past.broken.group { b | b.step }
-        digits := past.size.toString.size
-        steps := Past.steps(past._source, past._plan)
-        titles := ['the start'] ++ past.steps.map { s | (s.kind ++ ' ' ++ s.name).trim }
-        width := name.nil? ? 0 ! { titles.map { t | t.size } .keep { n | n <= 40 } .max ||| 0 }
-        before := Nil
-        value_in := { m |
-            text := before.nil? || !m.changed? ? { shorten(m.value, 100) } ! { shorten(before, 60) ++ ' → ' ++ shorten(m.value, 60) }
-            shown? := before.nil? || m.changed?
-            before = m.value
-            shown? ? { name ++ ' = ' ++ text } ! ''
-        }
-        write_line := { number, title, value, notes |
-            writeLine((number.justifyRight(digits) ++ '  ' ++ title.justifyLeft(width) ++ (name.nil? ? '' ! '  ') ++ value ++ notes).trimRight)
-        }
-        write_timers := { number |
-            its_moments(number).keep { m | m.timers? } .each { m | write_line('', 'timers', value_in(m), '') }
-        }
-        0.to(past.size).each { number |
-            write_timers(number)
-            notes := broken_at.at(number, []).map { b | '  # Broken rule: ' ++ b.rule }
-            refused := steps.at(number).refused
-            if(!refused.nil? && Past.refuses?(past, number)) { notes.push!('  # Refused: ' ++ refused) }
-            m := its_moments(number).find { m | !m.timers? }
-            title := titles.at(number)
-            write_line(number.toString, title, m.nil? ? '' ! { value_in(m) }, notes.join)
-        }
-        write_timers(past.size + 1)
-        if(!past.problem.nil?) { writeLine('Error: ', problem_of(past)) }
-    }
-    SCOPE
 }

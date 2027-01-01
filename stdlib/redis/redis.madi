@@ -7,10 +7,12 @@
 #   shop.run('incr', 'visits')
 needs(ServiceTools)
 Redis := type { }
-RedisMessage := type { channel : String, text : String }
-RedisMessage.extend {
+RedisMessage := type {
+    channel : String
+    text : String
+
     # Returns what's in it as another type, as with get.
-    .read := { kind | ServiceTools.from_text(.text, kind) }
+    read := { kind | ServiceTools.from_text(.text, kind) }
 }
 
 # An error that the server answered with
@@ -139,6 +141,30 @@ listen := { open, channels |
     made
 }
 
+connect := { address, trust |
+    place := ServiceTools.read_address(address, Ports)
+    open := { | open_line(place, trust) }
+    turns := ServiceTools.take_turns(@open)
+    ask := { commands |
+        turns.use { line |
+            line.write(commands.map { c | write_command(c) } .join)
+            commands.map { c | [read_answer(line)] }
+        } .map { a | checked(a.at(0)) }
+    }
+    SCOPE
+}
+open_place := { address, trust |
+    parts := connect(address, trust)
+    type(Redis.asking_type(parts@ask)) {
+        # Waits for messages to channels, such as 'orders', or 'orders.*' for
+        # all that begin like that. Messages from before are gone.
+        listen := { channels... | listen(parts@open, channels) }
+
+        # Ends the connection. Later uses of it are an error.
+        close! := { | parts.turns.close!; Nil }
+    } { }
+}
+
 Redis.extend {
     .Message := RedisMessage
     .Refused := RedisRefused
@@ -155,29 +181,6 @@ Redis.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    connect := { address, trust |
-        place := ServiceTools.read_address(address, Ports)
-        open := { | open_line(place, trust) }
-        turns := ServiceTools.take_turns(@open)
-        ask := { commands |
-            turns.use { line |
-                line.write(commands.map { c | write_command(c) } .join)
-                commands.map { c | [read_answer(line)] }
-            } .map { a | checked(a.at(0)) }
-        }
-        SCOPE
-    }
-    open_place := { address, trust |
-        parts := connect(address, trust)
-        type(.asking_type(parts@ask)) {
-            # Waits for messages to channels, such as 'orders', or 'orders.*' for
-            # all that begin like that. Messages from before are gone.
-            listen := { channels... | listen(parts@open, channels) }
-
-            # Ends the connection. Later uses of it are an error.
-            close! := { | parts.turns.close!; Nil }
-        } { }
-    }
 
     # For a program that's recorded, see replay/services.madi.
     .for_steps := { address |

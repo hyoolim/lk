@@ -1,34 +1,35 @@
 # madi record, which runs a program and saves what happens, and madi run, which
 # does the same without saving
 needs(Arguments, Database, File, PageServer, RandomNumberGenerator, readLine, Telemetry, VirtualMachine, Web)
+RecordOptions := type {
+    program : String
+    web : list_of(String) = []
+    secret : list_of(String) = []
+    secrets : list_of(String) = []
+    rules : one_of('refuse', 'mark', 'stop') = 'refuse'
+    port : Integer.from(0, 65535) = 8000
+    everyone? : Boolean = False
+    files : String?
+    database : String?
+    service : list_of(String) = []
+    telemetry : String?
+    last : Number.where('more than 0') { n | n > 0 }?
+}
+RunOptions := type {
+    program : String
+    web : list_of(String) = []
+    secret : list_of(String) = []
+    secrets : list_of(String) = []
+    rules : one_of('refuse', 'mark', 'stop') = 'refuse'
+    port : Integer.from(0, 65535) = 8000
+    everyone? : Boolean = False
+    files : String?
+    database : String?
+    service : list_of(String) = []
+    telemetry : String?
+}
+
 Replay.extend {
-    RecordOptions := type {
-        program : String
-        web : list_of(String) = []
-        secret : list_of(String) = []
-        secrets : list_of(String) = []
-        rules : one_of('refuse', 'mark', 'stop') = 'refuse'
-        port : Integer.from(0, 65535) = 8000
-        everyone? : Boolean = False
-        files : String?
-        database : String?
-        service : list_of(String) = []
-        telemetry : String?
-        last : Number.where('more than 0') { n | n > 0 }?
-    }
-    RunOptions := type {
-        program : String
-        web : list_of(String) = []
-        secret : list_of(String) = []
-        secrets : list_of(String) = []
-        rules : one_of('refuse', 'mark', 'stop') = 'refuse'
-        port : Integer.from(0, 65535) = 8000
-        everyone? : Boolean = False
-        files : String?
-        database : String?
-        service : list_of(String) = []
-        telemetry : String?
-    }
     .record_command := { args |
         options := Arguments.read(args, RecordOptions, 'Runs a program with on, and saves what happens. See also madi record --module shop program.madi') {
             program = 'The program to run'

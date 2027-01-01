@@ -8,6 +8,9 @@
 # it's given. That's libcurl, in src/ext/web.c, or the browser's fetch.
 WebMethod := one_of('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'MAIL')
 Web := type { }
+# Each makes a watcher for the next request of a program without steps, or Nil
+watchers := []
+
 Web.extend {
     .Request := type {
         url : String
@@ -28,16 +31,13 @@ Web.extend {
         # ones in secrets_for
         expects : Object?
         secrets_for : List = []
-    }
-
-    .Request.extend {
 
         # Returns the request with a user and a password, which can be Secrets
-        .login := { user, password | SignedRequest.login(SELF, user, password) }
+        login := { user, password | SignedRequest.login(SELF, user, password) }
 
         # Returns the request with a signature for Amazon and what works like
         # it. A token is only for keys that end after a while
-        .aws := {
+        aws := {
             region : String
             service : String
             key
@@ -45,7 +45,7 @@ Web.extend {
             ---
             SignedRequest.aws(SELF, region, service, key, secret, Nil)
         }
-        .aws += {
+        aws += {
             region : String
             service : String
             key
@@ -57,22 +57,25 @@ Web.extend {
     }
 
     # A status is 0 if there was no answer, and problem says why
-    .Reply := type(Answer) { status : Integer = 0, headers : List = [], body : String = '', problem : String? }
-
-    # A part of a reply that comes bit by bit. That's an event if the server
-    # sends those, and a line of anything else
-    .Event := type(Answer) { data : String = '', name : String = 'message', id : String? }
-    .Reply.extend {
+    .Reply := type(Answer) {
+        status : Integer = 0
+        headers : List = []
+        body : String = ''
+        problem : String?
 
         # Returns true if the server did what it was asked to
-        .ok? := { | .problem.nil? && (.status.between?(200, 299)) }
+        ok? := { | .problem.nil? && (.status.between?(200, 299)) }
 
         # Returns the value of a header, or Nil
-        .header := { name : String |
+        header := { name : String |
             found := .headers.find { h | h.at(0) == name.lc }
             if(!found.nil?) { found.at(1) }
         }
     }
+
+    # A part of a reply that comes bit by bit. That's an event if the server
+    # sends those, and a line of anything else
+    .Event := type(Answer) { data : String = '', name : String = 'message', id : String? }
     .failed := { problem | Web.Reply { problem = problem } }
 
     # Returns the site of an address, such as https://example.com. It
@@ -780,9 +783,6 @@ Web.extend {
         }
         reply
     }
-
-    # Each makes a watcher for the next request of a program without steps, or Nil
-    watchers := []
     .watchers := { | watchers }
     .everything := { |
         fill := { request | request }

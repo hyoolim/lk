@@ -7,10 +7,16 @@
 #   news.next(5.s).read(Number)
 needs(Bytes, ServiceTools, Token)
 MQTT := type { }
-MQTTMessage := type { topic : String, text : String, kept? : Boolean, again? : Boolean, number : Integer = 0, line : Integer = 0 }
-MQTTMessage.extend {
+MQTTMessage := type {
+    topic : String
+    text : String
+    kept? : Boolean
+    again? : Boolean
+    number : Integer = 0
+    line : Integer = 0
+
     # Returns what's in it as another type, such as a record from JSON.
-    .read := { kind | ServiceTools.from_text(.text, kind) }
+    read := { kind | ServiceTools.from_text(.text, kind) }
 }
 
 # An error that the server answered with. Its code is a number of MQTT
@@ -131,6 +137,48 @@ listen := { open, topics, all? |
     made
 }
 
+connect := { address, trust |
+    place := ServiceTools.read_address(address, Ports)
+    turns := ServiceTools.take_turns { | open_line(place, trust, Nil) }
+    last := 0
+    ask := { request |
+        last = last % 65535 + 1
+
+        # Other calls can count on while this one waits
+        number := last
+        out := text_of_size(Bytes.writer, request.at('topic')).number!(number, 2).add!(request.at('text'))
+
+        # The 2 says that the server has to confirm it
+        bits := 48 + 2 + (request.at('keep') ? 1 ! 0)
+        turns.use { line |
+            line.write(packet(bits, out.toString))
+            if(expect(line, 4).number!(2) != number) { raise('The server confirmed another message') }
+        }
+        Nil
+    }
+    SCOPE
+}
+open_place := { address, trust |
+    parts := connect(address, trust)
+    place := parts.place
+    type(MQTT.asking_type(parts@ask)) {
+        # Waits for messages to topics, such as 'kitchen/heat'. A + stands for
+        # any one part, and a # at the end for all that's left. Messages from
+        # before are gone, apart from those that the server keeps.
+        listen := { topics... | listen({ | open_line(place, trust, Nil) }, topics, False) }
+
+        # The same for a program with a name. What came while it wasn't there
+        # comes when it's back, until it says done(message).
+        listen_as := { name : String, topics... |
+            if(name == '') { raise('listen_as needs a name for the program') }
+            listen({ | open_line(place, trust, name) }, topics, True)
+        }
+
+        # Ends the connection. Later uses of it are an error.
+        close! := { | parts.turns.close!; Nil }
+    } { }
+}
+
 MQTT.extend {
     .Message := MQTTMessage
     .Refused := MQTTRefused
@@ -147,47 +195,6 @@ MQTT.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    connect := { address, trust |
-        place := ServiceTools.read_address(address, Ports)
-        turns := ServiceTools.take_turns { | open_line(place, trust, Nil) }
-        last := 0
-        ask := { request |
-            last = last % 65535 + 1
-
-            # Other calls can count on while this one waits
-            number := last
-            out := text_of_size(Bytes.writer, request.at('topic')).number!(number, 2).add!(request.at('text'))
-
-            # The 2 says that the server has to confirm it
-            bits := 48 + 2 + (request.at('keep') ? 1 ! 0)
-            turns.use { line |
-                line.write(packet(bits, out.toString))
-                if(expect(line, 4).number!(2) != number) { raise('The server confirmed another message') }
-            }
-            Nil
-        }
-        SCOPE
-    }
-    open_place := { address, trust |
-        parts := connect(address, trust)
-        place := parts.place
-        type(.asking_type(parts@ask)) {
-            # Waits for messages to topics, such as 'kitchen/heat'. A + stands for
-            # any one part, and a # at the end for all that's left. Messages from
-            # before are gone, apart from those that the server keeps.
-            listen := { topics... | listen({ | open_line(place, trust, Nil) }, topics, False) }
-
-            # The same for a program with a name. What came while it wasn't there
-            # comes when it's back, until it says done(message).
-            listen_as := { name : String, topics... |
-                if(name == '') { raise('listen_as needs a name for the program') }
-                listen({ | open_line(place, trust, name) }, topics, True)
-            }
-
-            # Ends the connection. Later uses of it are an error.
-            close! := { | parts.turns.close!; Nil }
-        } { }
-    }
 
     # For a program that's recorded, see replay/services.madi.
     .for_steps := { address |

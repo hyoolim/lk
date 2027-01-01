@@ -8,71 +8,88 @@
 # A call goes into the module, and an ask is what the module calls outside of
 # it. Both can happen during the other, so they make a tree.
 ModuleRecording := type { }
+method_of := VirtualMachine._retrieve('method of')
+address_of := VirtualMachine._retrieve('address of')
+
+# Libraries that only work something out. They're the same for everyone, and
+# a stand-in for HTML could not look into a page. within only looks at a
+# call that it's given, and nothing comes back from Log
+Same := Set.new([
+    'CSS'; 'Check'; 'CodeChange'; 'DocsBuilder'; 'Format'; 'HTML'; 'HTMLRules'; 'Language'; 'Log'
+    'Madi'; 'Mirror'; 'OneOf'; 'Past'; 'Path'; 'Replay'; 'Try'; 'WhatRan'; 'within'
+])
+
+# They only print, so there's no answer to miss
+Quiet := Set.new(['write', 'writeLine', 'sleep'])
+
+# Raised in a module that asks what nobody knows, or didn't get an answer
+Stopped := type(Error) { }
+function? := { v | v.is?(Function) }
+scope? := { v | function?(v).not? && v.is?(Scope) }
+type? := { v | v.is?(Record) ? { v._type? && !functions?(v) } ! { v._CLASS == 'OneOf' } }
+
+# Whether a type only holds functions, as Web does. Those can do anything
+functions? := { v | v._fields.size == 0 && v._slots.any? { n | n != '_CLASS' && !v._retrieve(n).nil? } }
+
+# Has a name in Core, so it's the same type everywhere
+basic? := { v |
+    name := v._CLASS
+    name.is?(String) && (Core._retrieve(name).nil?.not?) && v.same_object?(Core._retrieve(name))
+}
+error_type? := { v | v.is?(Error) && v._slots.has?('_CLASS') }
+
+# Text as it would be in code
+quote := { text |
+    "'" ++ text.replace('\\', '\\\\').replace("'", "\\'").replace('\n', '\\n').replace('\r', '\\r').replace('\t', '\\t') ++ "'"
+}
+
+# The names that calls can use on an object. Everything has the ones of
+# Object, and new is what makes the stand-in of a type useful
+slots_of := { v |
+    v._slots.reject { n | ['_type', '_CLASS', 'init!', '_forward', '='].has?(n) }
+}
+
+# Functions with as many arguments as the given one, since each and others
+# look at that. They hand their arguments to the block in a list
+with_size := { n, act |
+    n == 0 ? { return({ | act([]) }) }
+    n == 1 ? { return({ a | act([a]) }) }
+    n == 2 ? { return({ a, b | act([a, b]) }) }
+    n == 3 ? { return({ a, b, c | act([a, b, c]) }) }
+    n == 4 ? { return({ a, b, c, d | act([a, b, c, d]) }) }
+    n == 5 ? { return({ a, b, c, d, e | act([a, b, c, d, e]) }) }
+    { args... | act(args) }
+}
+any_size := { act | { args... | act(args) } }
+sizes_of := { f |
+    cases := f._retrieve('functions').nil? ? { [f] } ! { f.functions }
+    cases.map { c | c.last_argument.nil? && c.signature.size < 6 ? { c.signature.size } ! -1 } .unique
+}
+with_sizes := { sizes, act |
+    if(sizes.has?(-1) || sizes.size == 0) { return(any_size(@act)) }
+    result := [with_size(sizes.at(0), @act)]
+    sizes.offset(1).each { n | result.set!(0, result.at(0) + with_size(n, @act)) }
+    result.at(0)
+}
+
+# The number of the call or ask that this is a part of, or 0. It's in the
+# scopes that led here, since others can go on while one waits
+part_of := { at |
+    while(!at.nil?) {
+        n := at.get('_crossing')
+        if(!n.nil?) { return(n) }
+        at = at.caller
+    }
+    0
+}
+
+# Commands. The program itself is run by stdlib/commands/record.madi, so
+# that it can do as much as without the recording
+without_slash := { path | while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }; path }
+CompareOptions := type { recordings : list_of(String) }
+
 ModuleRecording.extend {
-    method_of := VirtualMachine._retrieve('method of')
-    address_of := VirtualMachine._retrieve('address of')
-
-    # Libraries that only work something out. They're the same for everyone, and
-    # a stand-in for HTML could not look into a page. within only looks at a
-    # call that it's given, and nothing comes back from Log
-    Same := Set.new([
-        'CSS'; 'Check'; 'CodeChange'; 'DocsBuilder'; 'Format'; 'HTML'; 'HTMLRules'; 'Language'; 'Log'
-        'Madi'; 'Mirror'; 'OneOf'; 'Past'; 'Path'; 'Replay'; 'Try'; 'WhatRan'; 'within'
-    ])
-
-    # They only print, so there's no answer to miss
-    Quiet := Set.new(['write', 'writeLine', 'sleep'])
-
-    # Raised in a module that asks what nobody knows, or didn't get an answer
-    Stopped := type(Error) { }
-    function? := { v | v.is?(Function) }
-    scope? := { v | function?(v).not? && v.is?(Scope) }
-    type? := { v | v.is?(Record) ? { v._type? && !functions?(v) } ! { v._CLASS == 'OneOf' } }
-
-    # Whether a type only holds functions, as Web does. Those can do anything
-    functions? := { v | v._fields.size == 0 && v._slots.any? { n | n != '_CLASS' && !v._retrieve(n).nil? } }
-
-    # Has a name in Core, so it's the same type everywhere
-    basic? := { v |
-        name := v._CLASS
-        name.is?(String) && (Core._retrieve(name).nil?.not?) && v.same_object?(Core._retrieve(name))
-    }
-    error_type? := { v | v.is?(Error) && v._slots.has?('_CLASS') }
-
-    # Text as it would be in code
-    quote := { text |
-        "'" ++ text.replace('\\', '\\\\').replace("'", "\\'").replace('\n', '\\n').replace('\r', '\\r').replace('\t', '\\t') ++ "'"
-    }
     .quote := { text : String | quote(text) }
-
-    # The names that calls can use on an object. Everything has the ones of
-    # Object, and new is what makes the stand-in of a type useful
-    slots_of := { v |
-        v._slots.reject { n | ['_type', '_CLASS', 'init!', '_forward', '='].has?(n) }
-    }
-
-    # Functions with as many arguments as the given one, since each and others
-    # look at that. They hand their arguments to the block in a list
-    with_size := { n, act |
-        n == 0 ? { return({ | act([]) }) }
-        n == 1 ? { return({ a | act([a]) }) }
-        n == 2 ? { return({ a, b | act([a, b]) }) }
-        n == 3 ? { return({ a, b, c | act([a, b, c]) }) }
-        n == 4 ? { return({ a, b, c, d | act([a, b, c, d]) }) }
-        n == 5 ? { return({ a, b, c, d, e | act([a, b, c, d, e]) }) }
-        { args... | act(args) }
-    }
-    any_size := { act | { args... | act(args) } }
-    sizes_of := { f |
-        cases := f._retrieve('functions').nil? ? { [f] } ! { f.functions }
-        cases.map { c | c.last_argument.nil? && c.signature.size < 6 ? { c.signature.size } ! -1 } .unique
-    }
-    with_sizes := { sizes, act |
-        if(sizes.has?(-1) || sizes.size == 0) { return(any_size(@act)) }
-        result := [with_size(sizes.at(0), @act)]
-        sizes.offset(1).each { n | result.set!(0, result.at(0) + with_size(n, @act)) }
-        result.at(0)
-    }
 
     # What both have in common: values as text, and stand-ins. Calls of a
     # stand-in go to cross, with the thing that it stands for, the name and the
@@ -274,17 +291,6 @@ ModuleRecording.extend {
             args.size == 0 ? there.at(0) ! { there.at(0)(*args) }
         }
         SCOPE
-    }
-
-    # The number of the call or ask that this is a part of, or 0. It's in the
-    # scopes that led here, since others can go on while one waits
-    part_of := { at |
-        while(!at.nil?) {
-            n := at.get('_crossing')
-            if(!n.nil?) { return(n) }
-            at = at.caller
-        }
-        0
     }
 
     # Records the module at path while the program runs. Say gets each line
@@ -747,10 +753,6 @@ ModuleRecording.extend {
         run()
         SCOPE
     }
-
-    # Commands. The program itself is run by stdlib/commands/record.madi, so
-    # that it can do as much as without the recording
-    without_slash := { path | while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }; path }
     .start_command := { args |
         if(args.size < 3) { Replay.stop('Usage: madi record --module shop program.madi [arguments...]') }
         module_path := args.at(1)
@@ -793,7 +795,6 @@ ModuleRecording.extend {
         SCOPE
     }
     .count_calls := { n | n.toString ++ (n == 1 ? ' call' ! ' calls') }
-    CompareOptions := type { recordings : list_of(String) }
     .compare_command := { args |
         options := Arguments.read(args, CompareOptions, 'Runs changed code on recordings, and shows what is different') {
             recordings = 'What madi record saved, or folders with that. The changed program or module goes last'

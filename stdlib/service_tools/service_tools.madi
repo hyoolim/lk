@@ -13,18 +13,17 @@ ServicePlace := type {
     password : String?
     path : String = ''
     options : Map
-}
-ServicePlace.extend {
-    .toString := { -> String |
+
+    toString := { -> String |
         ._type? ? 'ServicePlace' ! { .scheme ++ '://' ++ .hosts.map { [host, port] | "{host}:{port}" } .join(',') ++ (.path == '' ? '' ! { '/' ++ .path }) }
     }
 }
 
 # What a service said no to. Anything else that goes wrong is about the
 # connection, which isn't used anymore then
-ServiceTools.extend {
-    usual_host := 'localhost'
+usual_host := 'localhost'
 
+ServiceTools.extend {
     # Reads an address. ports has the schemes that are fine, each with the port
     # that's used if there's none. Errors never have the address in them, since
     # that can have a password.

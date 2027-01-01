@@ -9,6 +9,30 @@ Few := 4
 Short := 300_000
 few? := { paths | paths.size == 1 || (paths.size <= Few && paths.sum { p | File.new(p).size } < Short) }
 
+look_at_one := { path, code |
+    result := Map.new
+    error := Replay.attempt { result = Runs.look(Replay.read_file(path), code) }
+    if(!error.nil?) { result.set!('problem', error) }
+    result
+}
+
+in_processes := { kind, program, lines |
+    count := processors().min(lines.size)
+
+    # Lines that are next to each other often take equally long, so everyone gets some of each
+    parts := 1.to(count).map { n | [] }
+    lines.each { i, l | parts.at(i % count).push!(l) }
+    libraries := DynamicLibrary.paths.reverse.map { p | ['-l', p] } .flatten
+    start := { part | Command.read(Command { args = [DynamicLibrary.program] ++ libraries ++ ['compare', kind, program], input = part.map { l | l ++ Newline } .join }) }
+    answers := []
+    parts.each { p | answers.push!(~start(p)) }
+    answers.map { a | JSON.read(a) }
+}
+processors := { |
+    rescue { e | 2 }
+    Command.read(['getconf', '_NPROCESSORS_ONLN']).trim.toInteger ||| 2
+}
+
 Runs.extend {
     # What several recordings do with other code, as one map
     .look_at := { paths, code : String -> Map |
@@ -49,12 +73,6 @@ Runs.extend {
         }
         Map.new([['counts', counts], ['others', others], ['found', found], ['recordings', recordings], ['lines', .seen_lines]])
     }
-    look_at_one := { path, code |
-        result := Map.new
-        error := Replay.attempt { result = Runs.look(Replay.read_file(path), code) }
-        if(!error.nil?) { result.set!('problem', error) }
-        result
-    }
 
     # The same, but split over the processors
     .look_at_all := { paths, program : String -> List |
@@ -92,22 +110,5 @@ Runs.extend {
         ---
         code := Replay.read_program(program)
         writeLine(JSON.write(kind == '--look' ? { .look_at(lines, code) } ! { .are_direct(lines.map { l | JSON.read(l) }, code) }))
-    }
-
-    in_processes := { kind, program, lines |
-        count := processors().min(lines.size)
-
-        # Lines that are next to each other often take equally long, so everyone gets some of each
-        parts := 1.to(count).map { n | [] }
-        lines.each { i, l | parts.at(i % count).push!(l) }
-        libraries := DynamicLibrary.paths.reverse.map { p | ['-l', p] } .flatten
-        start := { part | Command.read(Command { args = [DynamicLibrary.program] ++ libraries ++ ['compare', kind, program], input = part.map { l | l ++ Newline } .join }) }
-        answers := []
-        parts.each { p | answers.push!(~start(p)) }
-        answers.map { a | JSON.read(a) }
-    }
-    processors := { |
-        rescue { e | 2 }
-        Command.read(['getconf', '_NPROCESSORS_ONLN']).trim.toInteger ||| 2
     }
 }

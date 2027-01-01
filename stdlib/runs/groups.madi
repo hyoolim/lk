@@ -5,6 +5,48 @@ Tries := 4
 
 # Not more than that many, from all over a list
 some_of := { list, most | list.size <= most ? list ! { 0.to(most - 1).map { i | list.at(i * list.size // most) } .toList } }
+# One way in which steps of one kind are different. steps has them as [path, number, kind, name, changes,
+# facts, lines, first?, ran?]
+Group := type {
+    kind : String
+    key : Object?
+    steps := []
+    paths := Set.new
+    direct? := False
+    when : Object?
+    follows := []
+
+    add! := { step |
+        .steps.push!(step)
+        .paths.add!(step.at(0))
+        if(step.at(7)) { .direct? = True }
+    }
+
+    # The one to show: a cause and not a consequence, and early in its recording
+    example := { | (.steps.keep { s | s.at(7) } .min_by { s | s.at(1) }) ||| .steps.min_by { s | s.at(1) } }
+
+    # Without a changed line, a step can only be different because of an earlier one. One of each recording
+    # is enough, since those after it have even more before them
+    to_try := { |
+        paths := Set.new([])
+        .steps.keep { s | s.at(8) } .sort_by { s | s.at(1) } .keep { s | paths.has?(s.at(0)) ? False ! { paths.add!(s.at(0)); True } } .limit(Tries)
+    }
+    size := { | .paths.size }
+}
+
+# An error or a broken rule that the old code didn't have
+trouble? := { change |
+    bad := { text | !text.nil? && (text.startsWith('breaks the rule ') || text.startsWith('Error: ')) }
+    change.at(3) && bad(change.at(2)) && !bad(change.at(1))
+}
+
+# What it printed says more than the variables. The first difference of those is enough, since a step
+# with one more line is still the same
+key_of := { step |
+    printed := step.at(4).keep { c | c.at(3) }
+    step.at(2) ++ ' ' ++ (printed.size > 0 ? { printed.at(0).at(0) } ! { step.at(4).map { c | c.at(0) } .unique.sort.limit(3).join(', ') })
+}
+
 Runs.extend {
     # Everything about many recordings of one program with changed code
     .Summary := type {
@@ -48,35 +90,6 @@ Runs.extend {
 
         same? := { | .same.size == .recordings.size }
         toString := { | Runs.report(SELF) }
-    }
-
-    # One way in which steps of one kind are different. steps has them as [path, number, kind, name, changes,
-    # facts, lines, first?, ran?]
-    Group := type {
-        kind : String
-        key : Object?
-        steps := []
-        paths := Set.new
-        direct? := False
-        when : Object?
-        follows := []
-
-        add! := { step |
-            .steps.push!(step)
-            .paths.add!(step.at(0))
-            if(step.at(7)) { .direct? = True }
-        }
-
-        # The one to show: a cause and not a consequence, and early in its recording
-        example := { | (.steps.keep { s | s.at(7) } .min_by { s | s.at(1) }) ||| .steps.min_by { s | s.at(1) } }
-
-        # Without a changed line, a step can only be different because of an earlier one. One of each recording
-        # is enough, since those after it have even more before them
-        to_try := { |
-            paths := Set.new([])
-            .steps.keep { s | s.at(8) } .sort_by { s | s.at(1) } .keep { s | paths.has?(s.at(0)) ? False ! { paths.add!(s.at(0)); True } } .limit(Tries)
-        }
-        size := { | .paths.size }
     }
 
     .compare := { paths, program : String |
@@ -151,18 +164,5 @@ Runs.extend {
             causes.size > 0 ? { causes.min_by { d | d.size } .follows.push!(g) } ! { following.push!(g) }
         }
         .Summary.new(recordings.sort_by { r | r.at(0) }, counts, others, direct, following, .never_ran(lines), lines.any? { [whole, left] | whole.at(0).size + whole.at(1).size > 0 })
-    }
-
-    # An error or a broken rule that the old code didn't have
-    trouble? := { change |
-        bad := { text | !text.nil? && (text.startsWith('breaks the rule ') || text.startsWith('Error: ')) }
-        change.at(3) && bad(change.at(2)) && !bad(change.at(1))
-    }
-
-    # What it printed says more than the variables. The first difference of those is enough, since a step
-    # with one more line is still the same
-    key_of := { step |
-        printed := step.at(4).keep { c | c.at(3) }
-        step.at(2) ++ ' ' ++ (printed.size > 0 ? { printed.at(0).at(0) } ! { step.at(4).map { c | c.at(0) } .unique.sort.limit(3).join(', ') })
     }
 }

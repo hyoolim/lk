@@ -4,40 +4,53 @@
 # This reads the code by itself instead of asking Madi how it reads it, since
 # old code stays the way it was when Madi changes.
 OldCode := type { }
+space := ' \t' ++ (0c\t + 2).toString ++ (0c\t + 3).toString
+blank := space ++ "\n\r"
+letters := '_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+digits := '0123456789'
+first_letter := letters.toCharacterSet
+first_digit := digits.toCharacterSet
+not_space := space.toCharacterSet.negate
+not_blank := blank.toCharacterSet.negate
+not_letter := (letters ++ digits).toCharacterSet.negate
+not_digit := (digits ++ '_').toCharacterSet.negate
+new_line := "\n\r".toCharacterSet
+word_end := '=!?'.toCharacterSet
+marks := blank ++ "\{}[]();`'\"."
+name_end := marks.toCharacterSet
+after_sign := (marks ++ letters ++ digits).toCharacterSet
+backslash := 0c\\
+single := "'\\".toCharacterSet
+double := '"\\'.toCharacterSet
+double_with_values := '"\\{'.toCharacterSet
+call := '({'.toCharacterSet
+
+# Signs that compare, and don't change what's before them
+compares := ['==', '!=', '~=', '<=', '>=']
+
+# Signs that take what's around them before a sign that compares does
+tight := ['.', '@', '~', ':', '**', '*', '/', '//', '%', '+', '++', '-', '$']
+dots := ['.', '@', '~']
+logic := ['&&', '||', '|||']
+old_dots := ['.>', '@>', '~>']
+kinds := Map.new([['(', 'open'], ['[', 'open'], ['{', 'open'], [')', 'close'], [']', 'close'], ['}', 'close'],
+    [',', 'next'], [';', 'next'], ['|', 'next'], ['---', 'next'], ['->', 'arrow']])
+cannot_read := { | raise('This code cannot be read') }
+
+# Puts texts in place of parts of the code, as [from, to, text]
+replace := { code, changes |
+    parts := []
+    copied := 0
+
+    # Where one ends and another starts, the one that ends goes first
+    changes.sort_by { c | c.at(0) * 2 + (c.at(0) == c.at(1) ? 1 ! 0) } .each { c |
+        parts.push!(code.at(copied, c.at(0) - copied)).push!(c.at(2))
+        copied = c.at(1)
+    }
+    parts.push!(code.offset(copied)).join
+}
+
 OldCode.extend {
-    space := ' \t' ++ (0c\t + 2).toString ++ (0c\t + 3).toString
-    blank := space ++ "\n\r"
-    letters := '_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
-    digits := '0123456789'
-    first_letter := letters.toCharacterSet
-    first_digit := digits.toCharacterSet
-    not_space := space.toCharacterSet.negate
-    not_blank := blank.toCharacterSet.negate
-    not_letter := (letters ++ digits).toCharacterSet.negate
-    not_digit := (digits ++ '_').toCharacterSet.negate
-    new_line := "\n\r".toCharacterSet
-    word_end := '=!?'.toCharacterSet
-    marks := blank ++ "\{}[]();`'\"."
-    name_end := marks.toCharacterSet
-    after_sign := (marks ++ letters ++ digits).toCharacterSet
-    backslash := 0c\\
-    single := "'\\".toCharacterSet
-    double := '"\\'.toCharacterSet
-    double_with_values := '"\\{'.toCharacterSet
-    call := '({'.toCharacterSet
-
-    # Signs that compare, and don't change what's before them
-    compares := ['==', '!=', '~=', '<=', '>=']
-
-    # Signs that take what's around them before a sign that compares does
-    tight := ['.', '@', '~', ':', '**', '*', '/', '//', '%', '+', '++', '-', '$']
-    dots := ['.', '@', '~']
-    logic := ['&&', '||', '|||']
-    old_dots := ['.>', '@>', '~>']
-    kinds := Map.new([['(', 'open'], ['[', 'open'], ['{', 'open'], [')', 'close'], [']', 'close'], ['}', 'close'],
-        [',', 'next'], [';', 'next'], ['|', 'next'], ['---', 'next'], ['->', 'arrow']])
-    cannot_read := { | raise('This code cannot be read') }
-
     # Goes through the code one part at a time. After next, at is where that
     # part ends, and line_over? says whether a line ended in it
     .reader := { code, has_values? |
@@ -721,18 +734,5 @@ OldCode.extend {
             last = text
         }
         replace(code, changes)
-    }
-
-    # Puts texts in place of parts of the code, as [from, to, text]
-    replace := { code, changes |
-        parts := []
-        copied := 0
-
-        # Where one ends and another starts, the one that ends goes first
-        changes.sort_by { c | c.at(0) * 2 + (c.at(0) == c.at(1) ? 1 ! 0) } .each { c |
-            parts.push!(code.at(copied, c.at(0) - copied)).push!(c.at(2))
-            copied = c.at(1)
-        }
-        parts.push!(code.offset(copied)).join
     }
 }

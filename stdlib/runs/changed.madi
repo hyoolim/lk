@@ -15,6 +15,66 @@ lines_with_code := { code |
     split.files.each { f | code_lines(f.code!.code).each { l | lines.add!(l) } }
     lines
 }
+await_all := { text, line, parsed | known.each { c | c.await(text, line, parsed) }; Nil }
+find_changed := { old_code, new_code |
+    # What wasn't seen yet: new lines, and for lines that are only gone what was there
+    left := Map.new([['old', Map.new], ['new', Map.new]])
+    old := Replay.code_lines(old_code)
+    new := Replay.code_lines(new_code)
+    hunks := Runs.line_hunks(old, new)
+    if(hunks.size > 0) {
+        in_old := lines_with_code(old_code)
+        in_new := lines_with_code(new_code)
+        hunks.each { [a, removed, b, added] |
+            there := numbers_from(b + 1, added).keep { n | in_new.has?(n) && words?(new.at(n - 1)) }
+            there.each { n | left.at('new').set!(n, n) }
+            if(there.size == 0) {
+                gone := numbers_from(a + 1, removed).keep { n | in_old.has?(n) && words?(old.at(n - 1)) }
+                if(gone.size > 0) { gone.each { n | left.at('old').set!(n, gone.at(0)) } }
+            }
+        }
+    }
+
+    # All of them, to know which steps run one
+    every := Map.new([['old', Set.new(left.at('old').keys)], ['new', Set.new(left.at('new').keys)]])
+    numbers := { which | left.at(which).values.unique }
+    text_of := { which, n |
+        new? := which == 'new'
+        [n, (new? ? new ! old).at(n - 1).trim, Replay.show_place(new? ? new_code ! old_code, n)]
+    }
+    all := ['new', 'old'].map { w | numbers(w).map { n | text_of(w, n) } }
+
+    # All lines, and those that are left
+    now := { | [all, ['new', 'old'].map { w | numbers(w).map { n | text_of(w, n) } }] }
+
+    # Returns whether any of the lines is one of them
+    see? := { which, lines |
+        mine := left.at(which)
+        if(mine.size > 0) {
+            lines.each { l |
+                if(mine.has?(l)) {
+                    # One line that's gone stands for all of those around it
+                    group := mine.at(l)
+                    mine.keys.each { k | if(mine.at(k) == group) { mine.remove!(k) } }
+                }
+            }
+        }
+        lines.any? { l | every.at(which).has?(l) }
+    }
+
+    # Tells the code with this text which of its lines someone wants to know about
+    await := { text, line, parsed |
+        [[old_code, 'old'], [new_code, 'new']].each { [code, which] |
+            split := Replay.split_code(code)
+            mine? := line == 1 ? text.endsWith(split.main) ! { split.files.any? { f | f.line == line && f.needs_words!.size >= 0 && f.text == text } }
+            if(mine? && every.at(which).size > 0) { await_lines(parsed.code, every.at(which).toList) }
+        }
+    }
+    any? := { | every.at('new').size + every.at('old').size > 0 }
+    SCOPE
+}
+numbers_from := { first, count | count == 0 ? [] ! { first.to(first + count - 1).toList } }
+
 Runs.extend {
     # The same one for the next recording of the same program, which only has to look for the rest
     .changed_lines := { old, new |
@@ -31,65 +91,6 @@ Runs.extend {
     .never_ran := { all | never_ran(all) }
     .seen_lines := { | known.map { c | c.now } }
     .forget_lines := { | known.clear!; Nil }
-    await_all := { text, line, parsed | known.each { c | c.await(text, line, parsed) }; Nil }
-    find_changed := { old_code, new_code |
-        # What wasn't seen yet: new lines, and for lines that are only gone what was there
-        left := Map.new([['old', Map.new], ['new', Map.new]])
-        old := Replay.code_lines(old_code)
-        new := Replay.code_lines(new_code)
-        hunks := .line_hunks(old, new)
-        if(hunks.size > 0) {
-            in_old := lines_with_code(old_code)
-            in_new := lines_with_code(new_code)
-            hunks.each { [a, removed, b, added] |
-                there := numbers_from(b + 1, added).keep { n | in_new.has?(n) && words?(new.at(n - 1)) }
-                there.each { n | left.at('new').set!(n, n) }
-                if(there.size == 0) {
-                    gone := numbers_from(a + 1, removed).keep { n | in_old.has?(n) && words?(old.at(n - 1)) }
-                    if(gone.size > 0) { gone.each { n | left.at('old').set!(n, gone.at(0)) } }
-                }
-            }
-        }
-
-        # All of them, to know which steps run one
-        every := Map.new([['old', Set.new(left.at('old').keys)], ['new', Set.new(left.at('new').keys)]])
-        numbers := { which | left.at(which).values.unique }
-        text_of := { which, n |
-            new? := which == 'new'
-            [n, (new? ? new ! old).at(n - 1).trim, Replay.show_place(new? ? new_code ! old_code, n)]
-        }
-        all := ['new', 'old'].map { w | numbers(w).map { n | text_of(w, n) } }
-
-        # All lines, and those that are left
-        now := { | [all, ['new', 'old'].map { w | numbers(w).map { n | text_of(w, n) } }] }
-
-        # Returns whether any of the lines is one of them
-        see? := { which, lines |
-            mine := left.at(which)
-            if(mine.size > 0) {
-                lines.each { l |
-                    if(mine.has?(l)) {
-                        # One line that's gone stands for all of those around it
-                        group := mine.at(l)
-                        mine.keys.each { k | if(mine.at(k) == group) { mine.remove!(k) } }
-                    }
-                }
-            }
-            lines.any? { l | every.at(which).has?(l) }
-        }
-
-        # Tells the code with this text which of its lines someone wants to know about
-        await := { text, line, parsed |
-            [[old_code, 'old'], [new_code, 'new']].each { [code, which] |
-                split := Replay.split_code(code)
-                mine? := line == 1 ? text.endsWith(split.main) ! { split.files.any? { f | f.line == line && f.needs_words!.size >= 0 && f.text == text } }
-                if(mine? && every.at(which).size > 0) { await_lines(parsed.code, every.at(which).toList) }
-            }
-        }
-        any? := { | every.at('new').size + every.at('old').size > 0 }
-        SCOPE
-    }
-    numbers_from := { first, count | count == 0 ? [] ! { first.to(first + count - 1).toList } }
 }
 never_ran := { all |
     [0, 1].map { which |

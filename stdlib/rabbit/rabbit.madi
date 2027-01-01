@@ -9,10 +9,17 @@
 #   jobs.done(job)
 needs(Bytes, ServiceTools)
 Rabbit := type { }
-RabbitMessage := type { text : String, key : String, exchange : String, headers : Map, again? : Boolean, tag : Integer = 0, line : Integer = 0 }
-RabbitMessage.extend {
+RabbitMessage := type {
+    text : String
+    key : String
+    exchange : String
+    headers : Map
+    again? : Boolean
+    tag : Integer = 0
+    line : Integer = 0
+
     # Returns what's in it as another type, such as a record from JSON.
-    .read := { kind | ServiceTools.from_text(.text, kind) }
+    read := { kind | ServiceTools.from_text(.text, kind) }
 }
 
 # An error that the server answered with. Its code is a number of AMQP, such as
@@ -294,6 +301,55 @@ listen := { open, queue, most |
     made
 }
 
+connect := { address, trust |
+    place := ServiceTools.read_address(address, Ports)
+    turns := ServiceTools.take_turns { |
+        line := open_line(place, trust)
+        once {
+            rescue { e | line.close!; raise(e) }
+
+            # So that send knows when a message is safe
+            line.ask(85, 10, Bytes.writer.number!(0, 1).toString)
+        }
+        line
+    }
+    in := { kind, number, out | turns.use { line | line.ask(kind, number, out.toString) } }
+    name := { text | short(Bytes.writer.number!(0, 2), text) }
+    does := Map.new
+    does.set!('make_queue', { r | found := in(50, 10, name(r.at('queue')).number!(2, 1).add!(write_table(r.at('settings')))); read_short(found); found.number!(4) })
+    does.set!('make_exchange', { r | in(40, 10, short(name(r.at('exchange')), r.at('kind')).number!(2, 1).add!(write_table(Map.new))); Nil })
+    does.set!('bind', { r | in(50, 20, short(short(name(r.at('queue')), r.at('exchange')), r.at('key')).number!(0, 1).add!(write_table(Map.new))); Nil })
+    does.set!('count', { r | found := in(50, 10, name(r.at('queue')).number!(1, 1).add!(write_table(Map.new))); read_short(found); found.number!(4) })
+    does.set!('empty', { r | in(50, 30, name(r.at('queue')).number!(0, 1)).number!(4) })
+    does.set!('delete', { r | in(50, 40, name(r.at('queue')).number!(0, 1)).number!(4) })
+    does.set!('send', { r |
+        problem := turns.use { line | line.send(r.at('exchange'), r.at('key'), r.at('text'), r.at('headers')) }
+        if(!problem.nil?) { raise(problem.at(0)) }
+    })
+    ask := { request | action := [does.at(request.at('do'))]; action.at(0)(request) }
+    SCOPE
+}
+open_place := { address, trust |
+    parts := connect(address, trust)
+    place := parts.place
+    type(Rabbit.asking_type(parts@ask)) {
+        # Waits for the messages in a queue. It gets one at a time, and the
+        # next one after it's done with that.
+        listen := { queue : String | listen({ | open_line(place, trust) }, queue, 1) }
+
+        # The same, but gets up to so many before it's done with them.
+        listen += {
+            queue : String
+            most : Integer.from(1, 65535)
+            ---
+            listen({ | open_line(place, trust) }, queue, most)
+        }
+
+        # Ends the connection. Later uses of it are an error.
+        close! := { | parts.turns.close!; Nil }
+    } { }
+}
+
 Rabbit.extend {
     .Message := RabbitMessage
     .Refused := RabbitRefused
@@ -310,54 +366,6 @@ Rabbit.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    connect := { address, trust |
-        place := ServiceTools.read_address(address, Ports)
-        turns := ServiceTools.take_turns { |
-            line := open_line(place, trust)
-            once {
-                rescue { e | line.close!; raise(e) }
-
-                # So that send knows when a message is safe
-                line.ask(85, 10, Bytes.writer.number!(0, 1).toString)
-            }
-            line
-        }
-        in := { kind, number, out | turns.use { line | line.ask(kind, number, out.toString) } }
-        name := { text | short(Bytes.writer.number!(0, 2), text) }
-        does := Map.new
-        does.set!('make_queue', { r | found := in(50, 10, name(r.at('queue')).number!(2, 1).add!(write_table(r.at('settings')))); read_short(found); found.number!(4) })
-        does.set!('make_exchange', { r | in(40, 10, short(name(r.at('exchange')), r.at('kind')).number!(2, 1).add!(write_table(Map.new))); Nil })
-        does.set!('bind', { r | in(50, 20, short(short(name(r.at('queue')), r.at('exchange')), r.at('key')).number!(0, 1).add!(write_table(Map.new))); Nil })
-        does.set!('count', { r | found := in(50, 10, name(r.at('queue')).number!(1, 1).add!(write_table(Map.new))); read_short(found); found.number!(4) })
-        does.set!('empty', { r | in(50, 30, name(r.at('queue')).number!(0, 1)).number!(4) })
-        does.set!('delete', { r | in(50, 40, name(r.at('queue')).number!(0, 1)).number!(4) })
-        does.set!('send', { r |
-            problem := turns.use { line | line.send(r.at('exchange'), r.at('key'), r.at('text'), r.at('headers')) }
-            if(!problem.nil?) { raise(problem.at(0)) }
-        })
-        ask := { request | action := [does.at(request.at('do'))]; action.at(0)(request) }
-        SCOPE
-    }
-    open_place := { address, trust |
-        parts := connect(address, trust)
-        place := parts.place
-        type(.asking_type(parts@ask)) {
-            # Waits for the messages in a queue. It gets one at a time, and the
-            # next one after it's done with that.
-            listen := { queue : String | listen({ | open_line(place, trust) }, queue, 1) }
-
-            # The same, but gets up to so many before it's done with them.
-            listen += {
-                queue : String
-                most : Integer.from(1, 65535)
-                ---
-                listen({ | open_line(place, trust) }, queue, most)
-            }
-
-            # Ends the connection. Later uses of it are an error.
-            close! := { | parts.turns.close!; Nil }
-        } { }
-    }
 
     # For a program that's recorded, see replay/services.madi.
     .for_steps := { address |

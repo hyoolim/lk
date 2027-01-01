@@ -99,7 +99,7 @@ b(2)'), 3)
     .test('way out #5: extend', run('1.parent.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
     .test('way out #5: replace', run("'a'.parent.toString = 1"), 'Cannot change toString, which is frozen')
     .test('way out #5: also', run('1.parent.also(Object.new)'), 'Cannot change something frozen')
-    .test('way out #5: contents', run('List.push!(1)'), 'Cannot change something frozen')
+    .test('way out #5: contents', run('List.push!(1)'), 'push! is for a List, not for List itself')
     .test('way out #5: string contents', run('String.clear!'), 'Cannot change something frozen')
     .test('way out #5: strings in a type', run("True.toString ++= 'x'"), 'Cannot change something frozen')
     .test('way out #5: names', run('SCOPE.parent.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
@@ -179,7 +179,7 @@ b(2)'), 3)
     .test('many worlds', run("greet('end')"), 'host only, end')
 
     # Each of the ways to change a type
-    frozen_ones := ['reverse!', 'clear!', 'rest!', 'swap!(0, 0)', 'limit!(0)', 'offset!(0)', 'slice!(0, 0)', 'insert!(0, 1)', 'set!(0, 1)', 'remove!(0)', 'set!(0, 0, [1])', 'push!(1)']
+    frozen_ones := ['reverse!', 'clear!', 'rest!', 'swap!(0, 0)', 'limit!(0)', 'offset!(0)', 'slice!(0, 0)', 'insert!(0, 1)', 'set!(0, 1)', 'remove!(0)', 'set!(0, 0, [1])']
     frozen_ones.each { code | .test('List.' ++ code, run('List.' ++ code), 'Cannot change something frozen') }
     ['lc!', 'uc!', 'set!(0, 0ca)', "set!(0, 0, 'a')", 'reverse!'].each { code |
         .test('String.' ++ code, run('String.' ++ code), 'Cannot change something frozen')

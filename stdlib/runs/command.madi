@@ -1,13 +1,13 @@
 # madi compare for whole programs. For one module it's in module_recording.madi
 needs(Directory, File, Replay, VirtualMachine, readLine)
-Runs.extend {
-    # A path in a folder, as someone would write it
-    as_typed := { folder, path |
-        rest := path.offset(Directory.new(folder).path.size)
-        rest = rest.startsWith('/') ? rest.offset(1) ! rest
-        folder == '.' ? rest ! { folder ++ (folder.endsWith('/') ? '' ! '/') ++ rest }
-    }
+# A path in a folder, as someone would write it
+as_typed := { folder, path |
+    rest := path.offset(Directory.new(folder).path.size)
+    rest = rest.startsWith('/') ? rest.offset(1) ! rest
+    folder == '.' ? rest ! { folder ++ (folder.endsWith('/') ? '' ! '/') ++ rest }
+}
 
+Runs.extend {
     # The recordings among the paths, with those in folders, and the other paths. A folder with a main.madi is
     # a program
     .sort_paths := { paths |

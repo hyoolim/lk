@@ -14,20 +14,21 @@ Name := 'A-Za-z0-9_'.toCharacterSet
 Changed := type { rows : Integer, id : Object? }
 
 Database := type { }
+load := { |
+    if(Global._retrieve('DatabaseFile').nil?) {
+        home := DynamicLibrary._retrieve('home')
+        folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
+        path := folders.map { f | f ++ '/libmadi-database.so' } .find { p | File.new(p).exists? }
+        if(path.nil?) {
+            raise('libmadi-database.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
+        }
+        DynamicLibrary.new(path, 'madi_database_libinit')
+    }
+    Global._retrieve('DatabaseFile')
+}
+
 Database.extend {
     .Changed := Changed
-    load := { |
-        if(Global._retrieve('DatabaseFile').nil?) {
-            home := DynamicLibrary._retrieve('home')
-            folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
-            path := folders.map { f | f ++ '/libmadi-database.so' } .find { p | File.new(p).exists? }
-            if(path.nil?) {
-                raise('libmadi-database.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
-            }
-            DynamicLibrary.new(path, 'madi_database_libinit')
-        }
-        Global._retrieve('DatabaseFile')
-    }
 
     # Opens the file, or makes a new one. ':memory:' is a database without a
     # file, which is gone when the program ends.

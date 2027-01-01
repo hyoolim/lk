@@ -1,5 +1,7 @@
 # madi shorten, which leaves out of a recording what a mistake doesn't need
 needs(Arguments, File, Past, Replay, STDERR, STDOUT, VirtualMachine, Web)
+ShortenOptions := type { recording : String, program : String?, step : Integer.from(0)? }
+
 Try.extend {
     # How many objects all the tries can make together, which is about ten
     # seconds, and how many one step can make in a shorter session
@@ -406,8 +408,6 @@ Try.extend {
             wait ++ text ++ (refused.nil? ? '' ! ', which is refused')
         }
     }
-
-    ShortenOptions := type { recording : String, program : String?, step : Integer.from(0)? }
     .shorten_command := { args |
         options := Arguments.read(args, ShortenOptions, 'Leaves out of a recording what a mistake does not need') {
             recording = 'What madi record saved'

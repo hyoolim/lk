@@ -39,7 +39,7 @@ Tester.new('Mail').do {
     ])
 
     # Servers
-    .test('as text', [Mail.toString, Mail.Server.toString, Mail.server('smtp://a.b', 'jo', 'hidden').toCode], ['Mail', 'Mail.Server', "Mail.server('smtp://a.b')"])
+    .test('as text', [Mail.toString, Mail.Server.toString, Mail.server('smtp://a.b', 'jo', 'hidden').toCode], ['Mail', 'Server', "Mail.server('smtp://a.b')"])
     .test('a slash at the end', Mail.server('smtps://a.b/').address, 'smtps://a.b')
     .test('not a mail server', fails { Mail.server('a.b') }, "A mail server has an address such as 'smtp://mail.example.com', not 'a.b'")
     .test('no password', fails { Mail.server('smtp://a.b', 'jo', Nil) } .startsWith('A mail server needs a user and a password'), True)

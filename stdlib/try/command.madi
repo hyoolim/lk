@@ -1,14 +1,15 @@
 # madi try
 needs(Arguments, Database, File, RandomNumberGenerator, Replay, STDERR, STDOUT, VirtualMachine)
+Options := type {
+    program : String
+    recordings : list_of(String.where('the ending .gibo') { s | s.endsWith('.gibo') }) = []
+    seed : Integer?
+    count : Integer?
+    rules : one_of('refuse')?
+    database : String?
+}
+
 Try.extend {
-    Options := type {
-        program : String
-        recordings : list_of(String.where('the ending .gibo') { s | s.endsWith('.gibo') }) = []
-        seed : Integer?
-        count : Integer?
-        rules : one_of('refuse')?
-        database : String?
-    }
     .command := { args |
         options := Arguments.read(args, Options, 'Looks for what breaks the rules of a program') {
             program = 'The program, or a recording of it'

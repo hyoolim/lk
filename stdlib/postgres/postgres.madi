@@ -12,10 +12,12 @@
 #   line.madi    one connection, with its messages
 needs(Database, ServiceTools)
 Postgres := type { }
-PostgresMessage := type { channel : String, text : String }
-PostgresMessage.extend {
+PostgresMessage := type {
+    channel : String
+    text : String
+
     # Returns what's in it as another type.
-    .read := { kind | ServiceTools.from_text(.text, kind) }
+    read := { kind | ServiceTools.from_text(.text, kind) }
 }
 
 # An error that the server answered with. code has five letters or digits,
@@ -38,6 +40,18 @@ kind_with := { around |
     together := { block | around(@block) }
     SCOPE
 }
+open_place := { address, trust |
+    place := read_place(address, trust)
+    open := { | open_line(place) }
+    type(Database.server_with_turns(@open, PostgresRefused) { around | kind_with(@around) }) {
+        # Sends a message to those who listen now, or once a change is over.
+        notify := { channel : String, value | .run('select pg_notify(?, ?)', channel, ServiceTools.to_text(value)); Nil }
+
+        # Waits for messages to channels. Messages from before are gone.
+        listen := { channels... | listen(@open, channels) }
+    } { }
+}
+
 Postgres.extend {
     .Message := PostgresMessage
     .Refused := PostgresRefused
@@ -56,17 +70,6 @@ Postgres.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    open_place := { address, trust |
-        place := read_place(address, trust)
-        open := { | open_line(place) }
-        type(Database.server_with_turns(@open, PostgresRefused) { around | kind_with(@around) }) {
-            # Sends a message to those who listen now, or once a change is over.
-            notify := { channel : String, value | .run('select pg_notify(?, ?)', channel, ServiceTools.to_text(value)); Nil }
-
-            # Waits for messages to channels. Messages from before are gone.
-            listen := { channels... | listen(@open, channels) }
-        } { }
-    }
 
     # For a program with steps, see replay/services.madi
     .asking := { ask | (.asking_type(@ask)) { } }

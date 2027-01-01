@@ -1,10 +1,18 @@
 # How Kafka writes its messages. https://kafka.apache.org/protocol and
 # https://kafka.apache.org/documentation/#messageformat
 needs(Bytes, ServiceTools)
-KafkaMessage := type { topic : String, key : String?, text : String?, headers : Map, time : Time, part : Integer, place : Integer, round : Integer = 0 }
-KafkaMessage.extend {
+KafkaMessage := type {
+    topic : String
+    key : String?
+    text : String?
+    headers : Map
+    time : Time
+    part : Integer
+    place : Integer
+    round : Integer = 0
+
     # Returns what's in it as another type, such as a record from JSON.
-    .read := { kind | .text.nil? ? Nil ! { ServiceTools.from_text(.text, kind) } }
+    read := { kind | .text.nil? ? Nil ! { ServiceTools.from_text(.text, kind) } }
 }
 
 # Texts and data with their size in front, where -1 is for none

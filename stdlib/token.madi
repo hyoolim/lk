@@ -2,9 +2,9 @@
 # operating system. random and RandomNumberGenerator are for games and tests,
 # since who sees some of their numbers can work out the next ones.
 Global.Token := type { }
-Token.extend {
-    random_bytes := VirtualMachine._retrieve('random bytes')
+random_bytes := VirtualMachine._retrieve('random bytes')
 
+Token.extend {
     # Returns bytes, as many as asked for.
     .bytes := { size : Integer -> String |
         if(size < 1) { raise('A token needs at least one byte') }

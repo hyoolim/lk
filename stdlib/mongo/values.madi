@@ -1,10 +1,11 @@
 # Values of a program as what bson.madi writes, and back again. What isn't in
 # JSON is a Map with a name such as $oid there.
-MongoId := type { text : text_of('0-9a-f', 24) }
-MongoId.extend {
+MongoId := type {
+    text : text_of('0-9a-f', 24)
+
     .from_json := { text : String -> Record | MongoId { text = text } }
-    .to_json := { -> String | .text }
-    .toString := { -> String | ._type? ? 'Mongo.Id' ! { .text } }
+    to_json := { -> String | .text }
+    toString := { -> String | ._type? ? 'Mongo.Id' ! { .text } }
 }
 
 # A name with a $ means something to MongoDB. One that came with a value, such

@@ -34,33 +34,38 @@ language := { host |
 
     # What a program calls Date and Money. A date minus a date is a number
     # of days, and money is a whole number of cents, so it always adds up.
-    Date := type(Comparable) { number : Integer, month : Integer, text : String, name : String }
-    Date.extend {
-        .'<=>' := { other : Date | .number <=> other.number }
-        .'+' := { days : Integer | make_date(.number + days) }
-        .'-' := { days : Integer | make_date(.number - days) }
-        .'-' += { other : Date | .number - other.number }
+    Date := type(Comparable) {
+        number : Integer
+        month : Integer
+        text : String
+        name : String
+
+        '<=>' := { other : Date | .number <=> other.number }
+        '+' := { days : Integer | make_date(.number + days) }
+        '-' := { days : Integer | make_date(.number - days) }
+        '-' += { other : Date | .number - other.number }
         .read := { text : String |
             result := read_date(text)
             if(result.nil?) { raise('Pick a date') }
             result
         }
-        .toString := { | .text }
-        .to_json := { | .text }
+        toString := { | .text }
+        to_json := { | .text }
         .from_json := { text : String | read_date(text) ||| { raise(text.toCode ++ ' is not a date') } }
     }
-    Money := type(Comparable) { cents : Integer }
-    Money.extend {
-        .'<=>' := { other : Money | .cents <=> other.cents }
-        .'+' := { other : Money | Money { cents = .cents + other.cents } }
-        .'-' := { other : Money | Money { cents = .cents - other.cents } }
+    Money := type(Comparable) {
+        cents : Integer
+
+        '<=>' := { other : Money | .cents <=> other.cents }
+        '+' := { other : Money | Money { cents = .cents + other.cents } }
+        '-' := { other : Money | Money { cents = .cents - other.cents } }
         .read := { text : String |
             cents := read_money(text)
             if(cents.nil? || ((cents ||| 0) <= 0)) { raise('Enter an amount, such as 4.50') }
             Money { cents = cents }
         }
-        .toString := { | show_money(.cents) }
-        .to_json := { | show_money(.cents).replace('$', '').replace(',', '') }
+        toString := { | show_money(.cents) }
+        to_json := { | show_money(.cents).replace('$', '').replace(',', '') }
         .from_json := { text : String |
             cents := read_money(text)
             if(cents.nil?) { raise(text.toCode ++ ' is not an amount') }

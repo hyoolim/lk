@@ -13,54 +13,57 @@ Global.Command := type {
     limit : Duration?
     together? : Boolean = False
 }
+Result := type {
+    status : Integer
+    output : String
+    errors : String
+
+    # Whether it ended with exit status 0.
+    ok? := { -> Boolean | .status == 0 }
+}
+start_program := VirtualMachine._retrieve('start program')
+now := VirtualMachine._retrieve('seconds since epoch')
+first_line := { text | text.trim.lines.first ||| '' }
+start := { command, mode |
+    settings := command.environment.pairs.map { [name, value] |
+        if(name == '' || name.has?('=')) { raise("'{name}' cannot be the name of a variable") }
+        name ++ '=' ++ value
+    }
+    if((command.args ++ settings ++ [command.folder]).any? { t | t.bytes.has?(0) }) {
+        raise('What a program gets cannot have a character with the number 0')
+    }
+    start_program(command.args, command.folder, settings, command.input, mode)
+}
+
+# Goes on once it has ended, and calls the block with how long there's
+# still time before each wait
+finish := { command, block |
+    limit := command.limit
+    until := limit.nil? ? Nil ! { now() + limit.seconds }
+    left := { |
+        rest := until.nil? ? 86400 ! { until - now() }
+        if(rest <= 0) { raise(Core.TooLate.new("{Path.name(command.args.first)} took longer than {limit}")) }
+        rest
+    }
+    block(@left)
+}
+
+# A program can close what it prints to and go on, so this has to look
+wait_for_end := { process, left |
+    pause := 0.0005
+    while(process.status.nil?) {
+        VirtualMachine.sleep(pause.min(left()))
+        pause = (pause * 2).min(0.05)
+    }
+    process.status
+}
+or_kill := { process, block |
+    rescue { e | process.kill; raise(e) }
+    block()
+}
+
 Command.extend {
-    Result := type { status : Integer, output : String, errors : String }
     .Result := Result
-    Result.extend {
-
-        # Whether it ended with exit status 0.
-        .ok? := { -> Boolean | .status == 0 }
-    }
-    start_program := VirtualMachine._retrieve('start program')
-    now := VirtualMachine._retrieve('seconds since epoch')
-    first_line := { text | text.trim.lines.first ||| '' }
-    start := { command, mode |
-        settings := command.environment.pairs.map { [name, value] |
-            if(name == '' || name.has?('=')) { raise("'{name}' cannot be the name of a variable") }
-            name ++ '=' ++ value
-        }
-        if((command.args ++ settings ++ [command.folder]).any? { t | t.bytes.has?(0) }) {
-            raise('What a program gets cannot have a character with the number 0')
-        }
-        start_program(command.args, command.folder, settings, command.input, mode)
-    }
-
-    # Goes on once it has ended, and calls the block with how long there's
-    # still time before each wait
-    finish := { command, block |
-        limit := command.limit
-        until := limit.nil? ? Nil ! { now() + limit.seconds }
-        left := { |
-            rest := until.nil? ? 86400 ! { until - now() }
-            if(rest <= 0) { raise(Core.TooLate.new("{Path.name(command.args.first)} took longer than {limit}")) }
-            rest
-        }
-        block(@left)
-    }
-
-    # A program can close what it prints to and go on, so this has to look
-    wait_for_end := { process, left |
-        pause := 0.0005
-        while(process.status.nil?) {
-            VirtualMachine.sleep(pause.min(left()))
-            pause = (pause * 2).min(0.05)
-        }
-        process.status
-    }
-    or_kill := { process, block |
-        rescue { e | process.kill; raise(e) }
-        block()
-    }
 
     # Runs it and gives a Command.Result. It's only an error if it can't
     # start, or if it takes longer than its limit.

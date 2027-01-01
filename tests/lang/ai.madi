@@ -212,7 +212,7 @@ Tester.new('AI').do {
     .test('no name', fails { AI.ollama('') }, 'A model needs its name')
 
     # A log shouldn't have the key
-    .test('model as text', [openai.toCode, AI.Model.toString, AI_here.toString], ["AI.openai('gpt')", 'AI.Model', 'AI'])
+    .test('model as text', [openai.toCode, AI.Model.toString, AI_here.toString], ["AI.openai('gpt')", 'Model', 'AI'])
     give(said("```\nno\n```", 'stop'), said('{"answer":[{"name":"a","hot":true,"left":1}],"more":1}', 'stop'))
     deepseek := AI_here.deepseek('chat', 'KEY').with { instructions = 'Be kind' }
     .test('instructions stay', deepseek.ask('Hi', list_of(Tea)).at(0).hot?, True)

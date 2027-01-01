@@ -6,6 +6,15 @@ form_types := ['application/x-www-form-urlencoded', 'multipart/form-data']
 name_letters := 'A-Za-z0-9_?'.toCharacterSet
 OneOfType := one_of('a')._CLASS
 
+Missing := type { }
+rescue_field := { name, block |
+    rescue { e |
+        e._note('field', name)
+        raise(e)
+    }
+    block()
+}
+
 Replay.extend {
     # They take a moment to load, so only when a program uses them
     .html_library := { | HTML }
@@ -31,10 +40,9 @@ Replay.extend {
         headers : List = []
         body : String = ''
         visitor : String?
-    }
-    .Visit.extend {
-        .path := { -> String | .address.before('?') }
-        .header := { name : String |
+
+        path := { -> String | .address.before('?') }
+        header := { name : String |
             found := .headers.find { h | h.at(0) == name.lc }
             if(!found.nil?) { found.at(1) }
         }
@@ -102,19 +110,17 @@ Replay.extend {
         token : String?
         person : String?
         always('has all three addresses or none') { [authorize, token, person].count { a | a.nil? } % 3 == 0 }
-    }
-
-    # What madi try makes up for one without a type
-    .Person := type { sub : String, name : String?, email : String? }
-    .LoginService.extend {
 
         # For on, which gets who it is. The server does what comes before that
-        .at := { path : String |
+        at := { path : String |
             route := Replay.route('LOGIN', path)
             if(path.has?('{')) { raise('A login needs the same path each time, so it cannot have ' ++ path) }
             route.with { service = SELF }
         }
     }
+
+    # What madi try makes up for one without a type
+    .Person := type { sub : String, name : String?, email : String? }
     .route := { method, path |
         what := method.at(0).toString ++ method.offset(1).lc ++ '(' ++ path.toCode ++ ')'
         if(!path.startsWith('/') || path.has?('?') || path.has?(' ') || path.has?('#')) { raise(what ++ ' needs a path that starts with /, without what comes after a ?') }
@@ -225,14 +231,6 @@ Replay.extend {
             }
         }
         kind._fill(values)
-    }
-    Missing := type { }
-    rescue_field := { name, block |
-        rescue { e |
-            e._note('field', name)
-            raise(e)
-        }
-        block()
     }
 
     # A browser sends nothing for a box that isn't ticked, and for a list where

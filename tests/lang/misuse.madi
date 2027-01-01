@@ -119,8 +119,8 @@ Tester.new('Misuse').do {
     .test('is not there afterwards', o._retrieve('x').nil?, True)
 
     # Directories and libraries
-    .test('directory without a path', error { Directory.items }, 'Cannot use a directory without a path')
-    .test('create one without a path', error { Directory.create! }, 'Cannot use a directory without a path')
+    .test('directory without a path', error { Directory.items }, 'items is for a Directory, not for Directory itself')
+    .test('create one without a path', error { Directory.new.create! }, 'Cannot use a directory without a path')
     .test('create one that is there', error { Directory.new('/').create! }, 'no error')
     .test('create one in a file', error { Directory.new('/dev/null/folder').create! }, 'Cannot create /dev/null/folder: Not a directory')
     .test('library that is not there', error { DynamicLibrary.new('/no-such-library.so', 'x') } .find('Cannot load a library: ', 0), 0)

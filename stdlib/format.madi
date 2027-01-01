@@ -8,410 +8,410 @@
 # the same parts with lines ending in the same places, except around
 # arguments. So it means the same.
 Format := type { }
-Format.extend {
-    step := 4
+step := 4
 
-    # Arguments that need more characters than this get a line for each
-    longest_arguments := 40
-    line_end := "\n\r".toCharacterSet
-    # The three ways to call something
-    dots := ['.', '@', '~']
+# Arguments that need more characters than this get a line for each
+longest_arguments := 40
+line_end := "\n\r".toCharacterSet
+# The three ways to call something
+dots := ['.', '@', '~']
 
-    Options := type { programs : list_of(String), check? : Boolean = False }
+Options := type { programs : list_of(String), check? : Boolean = False }
 
-    # Code that can't be read
-    Problem := type(Error) { line : Integer }
+# Code that can't be read
+Problem := type(Error) { line : Integer }
 
-    # A word, sign, text, bracket or comment
-    Part := type {
+# A word, sign, text, bracket or comment
+Part := type {
 
-        # One of value, word, sign, arrow, bar, next, open, close and
-        # comment. "{a} or {b}" is a text, a, an end, more, b, an end and
-        # more
-        kind : String
-        text : String
+    # One of value, word, sign, arrow, bar, next, open, close and
+    # comment. "{a} or {b}" is a text, a, an end, more, b, an end and
+    # more
+    kind : String
+    text : String
 
-        # How many lines ended since the part before it
-        breaks : Integer
+    # How many lines ended since the part before it
+    breaks : Integer
 
-        # How many characters are in front of it, if it's the first one
-        # in its line
-        column : Integer
+    # How many characters are in front of it, if it's the first one
+    # in its line
+    column : Integer
 
-        # Whether the code before it was done when its line ended
-        new? : Boolean = False
+    # Whether the code before it was done when its line ended
+    new? : Boolean = False
 
-        # Whether it's a sign in front of a value, like the - in -5
-        unary? : Boolean = False
+    # Whether it's a sign in front of a value, like the - in -5
+    unary? : Boolean = False
 
-        # Whether it's the ? right after a type, like in list_of(Integer)?
-        maybe? : Boolean = False
+    # Whether it's the ? right after a type, like in list_of(Integer)?
+    maybe? : Boolean = False
+}
+comment? := { part | part.kind == 'comment' }
+long_comment? := { part | comment?(part) && (part.text.startsWith('#*')) }
+opens? := { part | part.kind == 'open' || (part.kind == 'text') || (part.kind == 'more' && (part.text.endsWith('{'))) }
+closes? := { part | part.kind == 'close' || (part.kind == 'end') }
+lines_of := { text | text.replace("\r\n", "\n").replace("\r", "\n") % "\n" }
+
+# Gives all parts of the code, as lists with a kind and a text
+parts_of := { code -> List |
+    found := Madi._parts(code)
+    problem := found.at(2)
+    if(!problem.nil?) {
+        raise(Problem { line = found.at(1), message = problem.size > 3 ? problem ! { "There's a {problem} too many" } })
     }
-    comment? := { part | part.kind == 'comment' }
-    long_comment? := { part | comment?(part) && (part.text.startsWith('#*')) }
-    opens? := { part | part.kind == 'open' || (part.kind == 'text') || (part.kind == 'more' && (part.text.endsWith('{'))) }
-    closes? := { part | part.kind == 'close' || (part.kind == 'end') }
-    lines_of := { text | text.replace("\r\n", "\n").replace("\r", "\n") % "\n" }
+    found.at(0)
+}
 
-    # Gives all parts of the code, as lists with a kind and a text
-    parts_of := { code -> List |
-        found := Madi._parts(code)
-        problem := found.at(2)
-        if(!problem.nil?) {
-            raise(Problem { line = found.at(1), message = problem.size > 3 ? problem ! { "There's a {problem} too many" } })
-        }
-        found.at(0)
-    }
+# Gives all parts except for spaces
+read := { found -> List |
+    parts := []
+    breaks := 0
+    column := 0
 
-    # Gives all parts except for spaces
-    read := { found -> List |
-        parts := []
-        breaks := 0
-        column := 0
+    # Whether each bracket around this place is a { in a text
+    in_text := []
 
-        # Whether each bracket around this place is a { in a text
-        in_text := []
+    # The same for whether it's after a : or ->, where a type is
+    in_type := [False]
 
-        # The same for whether it's after a : or ->, where a type is
-        in_type := [False]
+    # Whether a line ended since the last code
+    line_over? := False
 
-        # Whether a line ended since the last code
-        line_over? := False
-
-        # Whether code can't end here, such as after a sign
-        needs_value? := True
-        found.each { [kind, text] |
-            if(kind == 'space') {
-                lines := lines_of(text)
-                breaks += lines.size - 1
-                column = lines.last.size
+    # Whether code can't end here, such as after a sign
+    needs_value? := True
+    found.each { [kind, text] |
+        if(kind == 'space') {
+            lines := lines_of(text)
+            breaks += lines.size - 1
+            column = lines.last.size
+        } else {
+            if(breaks > 0) { line_over? = True }
+            new? := line_over? && (!needs_value?)
+            if(kind == 'comment') {
+                parts.push!(Part { kind = kind, text = text.trimRight, breaks = breaks, column = column, new? = new? })
             } else {
-                if(breaks > 0) { line_over? = True }
-                new? := line_over? && (!needs_value?)
-                if(kind == 'comment') {
-                    parts.push!(Part { kind = kind, text = text.trimRight, breaks = breaks, column = column, new? = new? })
-                } else {
-                    if(kind == 'close') {
-                        in_type.pop!
-                        if(in_text.pop!) { kind = 'end' }
-                    }
-                    if(new? || kind == 'next' || kind == 'bar' || (kind == 'sign' && text.endsWith('='))) { in_type.set!(-1, False) }
-                    if(kind == 'arrow' || (kind == 'sign' && text == ':')) { in_type.set!(-1, True) }
-                    maybe? := kind == 'sign' && text == '?' && !needs_value? && in_type.last
-                    part := Part {
-                        kind = kind
-                        text = text
-                        breaks = breaks
-                        column = column
-                        new? = new?
-                        unary? = kind == 'sign' && (needs_value? || new?)
-                        maybe? = maybe?
-                    }
-                    parts.push!(part)
-                    if(opens?(part)) {
-                        in_text.push!(kind != 'open')
-                        in_type.push!(False)
-                    }
-                    needs_value? = opens?(part) || (!maybe? && ['sign', 'arrow', 'bar', 'next'].has?(kind))
-                    line_over? = False
+                if(kind == 'close') {
+                    in_type.pop!
+                    if(in_text.pop!) { kind = 'end' }
                 }
-                breaks = 0
-                column = 0
-            }
-        }
-        parts
-    }
-
-    # Whether there's a space between two parts in the same line
-    has_space? := { before, part -> Boolean |
-        # A ` name goes on until a space or a bracket
-        symbol? := before.text.startsWith(0c`)
-        if(comment?(before) || (comment?(part))) { return(True) }
-        if(part.kind == 'end' || (part.kind == 'more') || (part.maybe?)) { return(False) }
-        if(part.kind == 'next') { return(symbol? && (part.text == ',')) }
-        if(opens?(before) && (before.kind != 'open' || (before.text != '{'))) { return(False) }
-        if(part.kind == 'close') { return(part.text == '}') }
-        if(before.kind == 'sign') {
-            if(dots.has?(before.text)) { return(False) }
-
-            # Two signs without a space would be one
-            return(!before.unary? || (part.kind == 'sign' && (part.text != '.')))
-        }
-        if(part.kind == 'sign' && (!part.unary?) && (dots.has?(part.text))) {
-            return(before.text == '}' || (symbol? && (part.text != '.')))
-        }
-        if(part.text == '(') {
-            # Calls have none, and if is one like any other
-            return(!['value', 'word', 'close', 'more'].has?(before.kind))
-        }
-        True
-    }
-
-    # How many characters the arguments of a function take in one line,
-    # without comments
-    length_of := { arguments -> Integer |
-        length := 0
-        before := Nil
-        arguments.each { part |
-            if(!comment?(part)) {
-                if(!before.nil?) {
-                    # A line that ended would be a comma
-                    if(part.new? && (part.kind != 'arrow')) { length += 1 }
-                    if(has_space?(before, part)) { length += 1 }
+                if(new? || kind == 'next' || kind == 'bar' || (kind == 'sign' && text.endsWith('='))) { in_type.set!(-1, False) }
+                if(kind == 'arrow' || (kind == 'sign' && text == ':')) { in_type.set!(-1, True) }
+                maybe? := kind == 'sign' && text == '?' && !needs_value? && in_type.last
+                part := Part {
+                    kind = kind
+                    text = text
+                    breaks = breaks
+                    column = column
+                    new? = new?
+                    unary? = kind == 'sign' && (needs_value? || new?)
+                    maybe? = maybe?
                 }
-                length += part.text.size
-                before = part
-            }
-        }
-        length
-    }
-
-    # A bracket, and what's known about it so far
-    Bracket := type {
-        start : Integer
-        function? : Boolean
-
-        # Whether it's in a text, where all of the code stays in its line
-        in_text? : Boolean
-        has_bar? : Boolean = False
-        split? : Boolean = False
-    }
-
-    # Makes the next part start a line. A comment after code stays there
-    start_line! := { parts, at |
-        while(comment?(parts.at(at)) && (!long_comment?(parts.at(at))) && (parts.at(at).breaks == 0)) { at += 1 }
-        part := parts.at(at)
-        part.breaks = part.breaks.max(1)
-        part.new? = True
-    }
-
-    # Gives each argument a line if they're too long for one, with a ---
-    # after them
-    split_arguments := { parts -> List |
-        dropped := Map.new
-        brackets := []
-        0.to(parts.size - 1).each { i |
-            part := parts.at(i)
-            if(closes?(part)) {
-                if(brackets.pop!.split?) { start_line!(parts, i) }
-            }
-            if(opens?(part)) {
-                in_text? := part.kind != 'open' || (brackets.size > 0 && (brackets.last.in_text?))
-                brackets.push!(Bracket { start = i, function? = part.text == '{', in_text? = in_text? })
-            } else if(part.kind == 'bar' && (brackets.size > 0)) {
-                bracket := brackets.last
-                first? := bracket.function? && (!bracket.has_bar?)
-                bracket.has_bar? = True
-                arguments := parts.offset(bracket.start + 1).limit(i - bracket.start - 1)
-                if(first? && (!bracket.in_text?) && (length_of(arguments) > longest_arguments)) {
-                    bracket.split? = True
-                    split!(parts, bracket.start, i, dropped)
+                parts.push!(part)
+                if(opens?(part)) {
+                    in_text.push!(kind != 'open')
+                    in_type.push!(False)
                 }
+                needs_value? = opens?(part) || (!maybe? && ['sign', 'arrow', 'bar', 'next'].has?(kind))
+                line_over? = False
             }
+            breaks = 0
+            column = 0
         }
-        kept := []
-        0.to(parts.size - 1).each { i | if(!dropped.has?(i)) { kept.push!(parts.at(i)) } }
-        kept
     }
+    parts
+}
 
-    # The arguments are between start and bar
-    split! := { parts, start, bar, dropped |
-        start_line!(parts, start + 1)
-        depth := 0
-        (start + 1).to(bar - 1).each { i |
-            part := parts.at(i)
-            if(closes?(part)) { depth -= 1 }
-            if(depth == 0) {
-                if(part.kind == 'next') {
-                    dropped.set!(i, True)
-                    start_line!(parts, i + 1)
-                } else if(part.kind == 'arrow') { start_line!(parts, i) }
-            }
-            if(opens?(part)) { depth += 1 }
-        }
-        start_line!(parts, bar)
-        parts.at(bar).text = '---'
-        start_line!(parts, bar + 1)
+# Whether there's a space between two parts in the same line
+has_space? := { before, part -> Boolean |
+    # A ` name goes on until a space or a bracket
+    symbol? := before.text.startsWith(0c`)
+    if(comment?(before) || (comment?(part))) { return(True) }
+    if(part.kind == 'end' || (part.kind == 'more') || (part.maybe?)) { return(False) }
+    if(part.kind == 'next') { return(symbol? && (part.text == ',')) }
+    if(opens?(before) && (before.kind != 'open' || (before.text != '{'))) { return(False) }
+    if(part.kind == 'close') { return(part.text == '}') }
+    if(before.kind == 'sign') {
+        if(dots.has?(before.text)) { return(False) }
+
+        # Two signs without a space would be one
+        return(!before.unary? || (part.kind == 'sign' && (part.text != '.')))
     }
-
-    # Empty lines at the start and end of a block go away, except before a
-    # comment
-    keeps_empty_line? := { before, part -> Boolean |
-        if(closes?(part)) { return(False) }
-        opens?(before) || (before.kind == 'bar') ? { comment?(part) } ! True
+    if(part.kind == 'sign' && (!part.unary?) && (dots.has?(part.text))) {
+        return(before.text == '}' || (symbol? && (part.text != '.')))
     }
-
-    # What's between two brackets. The line with the first one starts after
-    # margin spaces, and the ones inside after inner
-    Inside := type {
-        margin : Integer
-        inner : Integer
-
-        # Whether there's code that isn't done yet, and whether that
-        # started its line. Then the lines after its first one are further
-        # to the right
-        has_code? : Boolean = False
-        started_line : Boolean = False
+    if(part.text == '(') {
+        # Calls have none, and if is one like any other
+        return(!['value', 'word', 'close', 'more'].has?(before.kind))
     }
+    True
+}
 
-    # Lines are lists of the code and the comment after it, which can be Nil
-    write := { parts -> List |
-        lines := []
-        line := ''
-        note := Nil
-        margin := 0
-        outside := []
-        in := Inside { margin = 0, inner = 0 }
-        before := Nil
-        parts.each { part |
-            starts_line? := before.nil? || (part.breaks > 0)
-            closed := in
-            if(closes?(part)) {
-                in = outside.pop!
-            } else if(part.new?) {
-                in.has_code? = False
+# How many characters the arguments of a function take in one line,
+# without comments
+length_of := { arguments -> Integer |
+    length := 0
+    before := Nil
+    arguments.each { part |
+        if(!comment?(part)) {
+            if(!before.nil?) {
+                # A line that ended would be a comma
+                if(part.new? && (part.kind != 'arrow')) { length += 1 }
+                if(has_space?(before, part)) { length += 1 }
             }
-            text := part.text
-            if(starts_line?) {
-                if(!before.nil?) {
-                    lines.push!([line, note])
-                    if(part.breaks > 1 && (keeps_empty_line?(before, part))) { lines.push!(['', Nil]) }
-                }
-                margin = closes?(part) ? { closed.margin } ! { in.inner + (in.has_code? && in.started_line ? step ! 0) }
-                line = ' ' ** margin
-                note = Nil
-                if(long_comment?(part)) { text = move(text, margin - part.column) }
-            }
-            if(comment?(part) && (!long_comment?(part)) && (!starts_line?)) {
-                note = text
-            } else {
-                if(!starts_line?) { if(has_space?(before, part)) { line ++= ' ' } }
-                line ++= text
-            }
-            if(part.kind == 'next' || (part.kind == 'bar')) {
-                in.has_code? = False
-            } else if(!comment?(part) && (!in.has_code?) && (!closes?(part))) {
-                in.has_code? = True
-                in.started_line = starts_line?
-            }
-            if(opens?(part)) {
-                outside.push!(in)
-                in = Inside { margin = margin, inner = margin + step }
-            }
+            length += part.text.size
             before = part
         }
-        if(!before.nil?) { lines.push!([line, note]) }
-        lines
     }
+    length
+}
 
-    # Moves all lines of a comment except for the first as far as that one
-    move := { comment, by |
-        lines := lines_of(comment)
-        rest := lines.offset(1).map { l |
-            text := l.trim
-            text.size == 0 ? '' ! { ' ' ** (l.size - l.trimLeft.size + by).max(0) ++ text }
+# A bracket, and what's known about it so far
+Bracket := type {
+    start : Integer
+    function? : Boolean
+
+    # Whether it's in a text, where all of the code stays in its line
+    in_text? : Boolean
+    has_bar? : Boolean = False
+    split? : Boolean = False
+}
+
+# Makes the next part start a line. A comment after code stays there
+start_line! := { parts, at |
+    while(comment?(parts.at(at)) && (!long_comment?(parts.at(at))) && (parts.at(at).breaks == 0)) { at += 1 }
+    part := parts.at(at)
+    part.breaks = part.breaks.max(1)
+    part.new? = True
+}
+
+# Gives each argument a line if they're too long for one, with a ---
+# after them
+split_arguments := { parts -> List |
+    dropped := Map.new
+    brackets := []
+    0.to(parts.size - 1).each { i |
+        part := parts.at(i)
+        if(closes?(part)) {
+            if(brackets.pop!.split?) { start_line!(parts, i) }
         }
-        ([lines.at(0).trimRight] ++ rest).join("\n")
-    }
-
-    # Comments after code start at the same place in lines that follow each
-    # other
-    join_notes := { lines -> List |
-        width := { line | (line.at(0) % "\n").last.size }
-        done := []
-        at := 0
-        while(at < lines.size) {
-            end := at
-            most := 0
-            loop {
-                if(end >= lines.size) { break }
-                if(lines.at(end).at(1).nil?) { break }
-                most = most.max(width(lines.at(end)))
-                end += 1
-            }
-            if(end == at) { done.push!(lines.at(at).at(0)); end += 1 } else {
-                at.to(end - 1).each { i |
-                    line := lines.at(i)
-                    done.push!(line.at(0) ++ ' ' ** (most - width(line) + 1) ++ line.at(1))
-                }
-            }
-            at = end
-        }
-        done
-    }
-
-    # What may not change: all words, signs and texts, and between which of
-    # them a line ends, which is '' here. What's in brackets is a list in
-    # the list. This doesn't use what read makes of them, so that a mistake
-    # in there shows.
-    #
-    # Arguments can be split by commas or lines, with | or --- after them,
-    # and what's next to them can be on lines of its own. So all of those
-    # come out the same
-    meaning := { parts -> List |
-        kept := []
-        outside := []
-
-        # Whether what's in this bracket can still be arguments
-        can_have_bar? := False
-        line_over? := False
-        parts.each { [kind, text] |
-            if(kind == 'space') {
-                if(!text.find(line_end).nil?) { line_over? = True }
-            } else {
-                if(line_over? && (kept.size > 0 || (outside.size > 0)) && (!after_bar?(kept))) { kept.push!('') }
-                line_over? = False
-                if(kind == 'close') {
-                    if(text == '}') { while(kept.size > 0 && (kept.last == '')) { kept.pop! } }
-                    inside := kept
-                    before := outside.pop!
-                    kept = before.at(0)
-                    can_have_bar? = before.at(1)
-                    kept.push!(inside)
-                } else if(kind == 'bar' && can_have_bar?) {
-                    kept = join_arguments(kept)
-                    can_have_bar? = False
-                    text = '|'
-                }
-                kept.push!(kind == 'comment' ? { lines_of(text).map { l | l.trim } .join("\n") } ! text)
-                if(kind == 'open' || (kind == 'text') || (kind == 'more' && (text.endsWith('{')))) {
-                    outside.push!([kept, can_have_bar?])
-                    kept = []
-                    can_have_bar? = text == '{'
-                }
+        if(opens?(part)) {
+            in_text? := part.kind != 'open' || (brackets.size > 0 && (brackets.last.in_text?))
+            brackets.push!(Bracket { start = i, function? = part.text == '{', in_text? = in_text? })
+        } else if(part.kind == 'bar' && (brackets.size > 0)) {
+            bracket := brackets.last
+            first? := bracket.function? && (!bracket.has_bar?)
+            bracket.has_bar? = True
+            arguments := parts.offset(bracket.start + 1).limit(i - bracket.start - 1)
+            if(first? && (!bracket.in_text?) && (length_of(arguments) > longest_arguments)) {
+                bracket.split? = True
+                split!(parts, bracket.start, i, dropped)
             }
         }
-        kept
     }
-    note? := { item | item.is?(String) && (item.startsWith('#')) }
+    kept := []
+    0.to(parts.size - 1).each { i | if(!dropped.has?(i)) { kept.push!(parts.at(i)) } }
+    kept
+}
 
-    # Whether there's nothing but comments since the |
-    after_bar? := { kept -> Boolean |
-        at := kept.size - 1
-        while(at >= 0 && (note?(kept.at(at)))) { at -= 1 }
-        at >= 0 && (kept.at(at) == '|')
+# The arguments are between start and bar
+split! := { parts, start, bar, dropped |
+    start_line!(parts, start + 1)
+    depth := 0
+    (start + 1).to(bar - 1).each { i |
+        part := parts.at(i)
+        if(closes?(part)) { depth -= 1 }
+        if(depth == 0) {
+            if(part.kind == 'next') {
+                dropped.set!(i, True)
+                start_line!(parts, i + 1)
+            } else if(part.kind == 'arrow') { start_line!(parts, i) }
+        }
+        if(opens?(part)) { depth += 1 }
     }
+    start_line!(parts, bar)
+    parts.at(bar).text = '---'
+    start_line!(parts, bar + 1)
+}
 
-    # Puts one comma between arguments, however they were split
-    join_arguments := { items -> List |
-        joined := []
-        split? := False
-        any? := False
-        items.each { item |
-            if(item == '' || (item == ',') || (item == ';')) {
-                split? = True
-            } else if(note?(item)) {
-                joined.push!(item)
-            } else {
-                if(split? && any? && (item != '->')) { joined.push!(',') }
-                split? = False
-                any? = True
-                joined.push!(item)
+# Empty lines at the start and end of a block go away, except before a
+# comment
+keeps_empty_line? := { before, part -> Boolean |
+    if(closes?(part)) { return(False) }
+    opens?(before) || (before.kind == 'bar') ? { comment?(part) } ! True
+}
+
+# What's between two brackets. The line with the first one starts after
+# margin spaces, and the ones inside after inner
+Inside := type {
+    margin : Integer
+    inner : Integer
+
+    # Whether there's code that isn't done yet, and whether that
+    # started its line. Then the lines after its first one are further
+    # to the right
+    has_code? : Boolean = False
+    started_line : Boolean = False
+}
+
+# Lines are lists of the code and the comment after it, which can be Nil
+write := { parts -> List |
+    lines := []
+    line := ''
+    note := Nil
+    margin := 0
+    outside := []
+    in := Inside { margin = 0, inner = 0 }
+    before := Nil
+    parts.each { part |
+        starts_line? := before.nil? || (part.breaks > 0)
+        closed := in
+        if(closes?(part)) {
+            in = outside.pop!
+        } else if(part.new?) {
+            in.has_code? = False
+        }
+        text := part.text
+        if(starts_line?) {
+            if(!before.nil?) {
+                lines.push!([line, note])
+                if(part.breaks > 1 && (keeps_empty_line?(before, part))) { lines.push!(['', Nil]) }
+            }
+            margin = closes?(part) ? { closed.margin } ! { in.inner + (in.has_code? && in.started_line ? step ! 0) }
+            line = ' ' ** margin
+            note = Nil
+            if(long_comment?(part)) { text = move(text, margin - part.column) }
+        }
+        if(comment?(part) && (!long_comment?(part)) && (!starts_line?)) {
+            note = text
+        } else {
+            if(!starts_line?) { if(has_space?(before, part)) { line ++= ' ' } }
+            line ++= text
+        }
+        if(part.kind == 'next' || (part.kind == 'bar')) {
+            in.has_code? = False
+        } else if(!comment?(part) && (!in.has_code?) && (!closes?(part))) {
+            in.has_code? = True
+            in.started_line = starts_line?
+        }
+        if(opens?(part)) {
+            outside.push!(in)
+            in = Inside { margin = margin, inner = margin + step }
+        }
+        before = part
+    }
+    if(!before.nil?) { lines.push!([line, note]) }
+    lines
+}
+
+# Moves all lines of a comment except for the first as far as that one
+move := { comment, by |
+    lines := lines_of(comment)
+    rest := lines.offset(1).map { l |
+        text := l.trim
+        text.size == 0 ? '' ! { ' ' ** (l.size - l.trimLeft.size + by).max(0) ++ text }
+    }
+    ([lines.at(0).trimRight] ++ rest).join("\n")
+}
+
+# Comments after code start at the same place in lines that follow each
+# other
+join_notes := { lines -> List |
+    width := { line | (line.at(0) % "\n").last.size }
+    done := []
+    at := 0
+    while(at < lines.size) {
+        end := at
+        most := 0
+        loop {
+            if(end >= lines.size) { break }
+            if(lines.at(end).at(1).nil?) { break }
+            most = most.max(width(lines.at(end)))
+            end += 1
+        }
+        if(end == at) { done.push!(lines.at(at).at(0)); end += 1 } else {
+            at.to(end - 1).each { i |
+                line := lines.at(i)
+                done.push!(line.at(0) ++ ' ' ** (most - width(line) + 1) ++ line.at(1))
             }
         }
-        joined
+        at = end
     }
+    done
+}
 
+# What may not change: all words, signs and texts, and between which of
+# them a line ends, which is '' here. What's in brackets is a list in
+# the list. This doesn't use what read makes of them, so that a mistake
+# in there shows.
+#
+# Arguments can be split by commas or lines, with | or --- after them,
+# and what's next to them can be on lines of its own. So all of those
+# come out the same
+meaning := { parts -> List |
+    kept := []
+    outside := []
+
+    # Whether what's in this bracket can still be arguments
+    can_have_bar? := False
+    line_over? := False
+    parts.each { [kind, text] |
+        if(kind == 'space') {
+            if(!text.find(line_end).nil?) { line_over? = True }
+        } else {
+            if(line_over? && (kept.size > 0 || (outside.size > 0)) && (!after_bar?(kept))) { kept.push!('') }
+            line_over? = False
+            if(kind == 'close') {
+                if(text == '}') { while(kept.size > 0 && (kept.last == '')) { kept.pop! } }
+                inside := kept
+                before := outside.pop!
+                kept = before.at(0)
+                can_have_bar? = before.at(1)
+                kept.push!(inside)
+            } else if(kind == 'bar' && can_have_bar?) {
+                kept = join_arguments(kept)
+                can_have_bar? = False
+                text = '|'
+            }
+            kept.push!(kind == 'comment' ? { lines_of(text).map { l | l.trim } .join("\n") } ! text)
+            if(kind == 'open' || (kind == 'text') || (kind == 'more' && (text.endsWith('{')))) {
+                outside.push!([kept, can_have_bar?])
+                kept = []
+                can_have_bar? = text == '{'
+            }
+        }
+    }
+    kept
+}
+note? := { item | item.is?(String) && (item.startsWith('#')) }
+
+# Whether there's nothing but comments since the |
+after_bar? := { kept -> Boolean |
+    at := kept.size - 1
+    while(at >= 0 && (note?(kept.at(at)))) { at -= 1 }
+    at >= 0 && (kept.at(at) == '|')
+}
+
+# Puts one comma between arguments, however they were split
+join_arguments := { items -> List |
+    joined := []
+    split? := False
+    any? := False
+    items.each { item |
+        if(item == '' || (item == ',') || (item == ';')) {
+            split? = True
+        } else if(note?(item)) {
+            joined.push!(item)
+        } else {
+            if(split? && any? && (item != '->')) { joined.push!(',') }
+            split? = False
+            any? = True
+            joined.push!(item)
+        }
+    }
+    joined
+}
+
+Format.extend {
     # Gives the code in this style. Raises an error with the line if it can't
     # be read. Older code can have signs that are gone now, such as .>,
     # $ and ~=

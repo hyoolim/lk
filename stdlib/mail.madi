@@ -191,11 +191,9 @@ Server := type {
     # How long sending one may take
     timeout : Duration = 1.min
     web : Object
-}
-Server.extend {
 
     # Sends it, and waits until the server has it. Raises a Mail.Failed if it doesn't take it for everyone.
-    .send := { message : Record |
+    send := { message : Record |
         message = message.as(Message)
         check(message)
         request := Web.Request { url = .address, method = 'MAIL', headers = [['content-type', 'application/json']], body = pack(message), timeout = .timeout }
@@ -210,8 +208,8 @@ Server.extend {
     }
 
     # The password must not get into logs
-    .toString := { -> String | ._type? ? 'Mail.Server' ! { "Mail.server({.address.toCode})" } }
-    .toCode := { -> String | .toString }
+    toString := { -> String | "Mail.server({.address.toCode})" }
+    toCode := { -> String | .toString }
 }
 
 # The word Mail for one way to send requests

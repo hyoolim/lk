@@ -162,6 +162,54 @@ send := { servers, turn, request |
     done
 }
 
+connect := { address, trust |
+    place := ServiceTools.read_address(address, Ports)
+    servers := servers_of(place, trust)
+    turn := 0
+    does := Map.new
+    does.set!('send', { r | turn = (turn + 1) % 1_000_000; send(servers, turn, r) })
+    does.set!('make_topic', { r |
+        out := add_text(Bytes.writer.number!(1, 4), r.at('topic')).number!(r.at('parts'), 4).number!(r.at('copies'), 2).number!(0, 4).number!(r.at('settings').size, 4)
+        r.at('settings').each { name, v | add_text(add_text(out, name), ServiceTools.to_text(v)) }
+        in := servers.ask_controller(19, 4, out.number!(30_000, 4).number!(0, 1))
+        in.skip!(8)
+        read_text(in)
+        code := in.signed!(2)
+        if(code != 0) { refuse(code, r.at('topic'), code == 36 ? Nil ! { read_text(in) }) }
+
+        # It takes a moment until it has servers
+        servers.forget(r.at('topic'))
+        servers.look_up([r.at('topic')])
+    })
+    does.set!('delete_topic', { r |
+        in := servers.ask_controller(20, 1, add_text(Bytes.writer.number!(1, 4), r.at('topic')).number!(30_000, 4))
+        in.skip!(8)
+        read_text(in)
+        check(in.signed!(2), r.at('topic'))
+        servers.forget(r.at('topic'))
+    })
+    ask := { request | action := [does.at(request.at('do'))]; action.at(0)(request) }
+    SCOPE
+}
+open_place := { address, trust |
+    parts := connect(address, trust)
+    place := parts.place
+    type(Kafka.asking_type(parts@ask)) {
+        # Waits for messages that are sent from now on.
+        listen := { topics... | listen(servers_of(place, trust), topics, 'last', Nil) }
+
+        # Gets all that are still there, and then waits for more.
+        listen_from_start := { topics... | listen(servers_of(place, trust), topics, 'first', Nil) }
+
+        # The same for a group of programs, where each message goes to one of
+        # them. After done(message), the group never gets that one again.
+        listen_as := { group : String, topics... | listen(servers_of(place, trust), topics, 'first', group) }
+
+        # Ends the connections. Later uses of it are an error.
+        close! := { | parts.servers.close!(); Nil }
+    } { }
+}
+
 Kafka.extend {
     .Message := KafkaMessage
     .Refused := KafkaRefused
@@ -178,53 +226,6 @@ Kafka.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    connect := { address, trust |
-        place := ServiceTools.read_address(address, Ports)
-        servers := servers_of(place, trust)
-        turn := 0
-        does := Map.new
-        does.set!('send', { r | turn = (turn + 1) % 1_000_000; send(servers, turn, r) })
-        does.set!('make_topic', { r |
-            out := add_text(Bytes.writer.number!(1, 4), r.at('topic')).number!(r.at('parts'), 4).number!(r.at('copies'), 2).number!(0, 4).number!(r.at('settings').size, 4)
-            r.at('settings').each { name, v | add_text(add_text(out, name), ServiceTools.to_text(v)) }
-            in := servers.ask_controller(19, 4, out.number!(30_000, 4).number!(0, 1))
-            in.skip!(8)
-            read_text(in)
-            code := in.signed!(2)
-            if(code != 0) { refuse(code, r.at('topic'), code == 36 ? Nil ! { read_text(in) }) }
-
-            # It takes a moment until it has servers
-            servers.forget(r.at('topic'))
-            servers.look_up([r.at('topic')])
-        })
-        does.set!('delete_topic', { r |
-            in := servers.ask_controller(20, 1, add_text(Bytes.writer.number!(1, 4), r.at('topic')).number!(30_000, 4))
-            in.skip!(8)
-            read_text(in)
-            check(in.signed!(2), r.at('topic'))
-            servers.forget(r.at('topic'))
-        })
-        ask := { request | action := [does.at(request.at('do'))]; action.at(0)(request) }
-        SCOPE
-    }
-    open_place := { address, trust |
-        parts := connect(address, trust)
-        place := parts.place
-        type(.asking_type(parts@ask)) {
-            # Waits for messages that are sent from now on.
-            listen := { topics... | listen(servers_of(place, trust), topics, 'last', Nil) }
-
-            # Gets all that are still there, and then waits for more.
-            listen_from_start := { topics... | listen(servers_of(place, trust), topics, 'first', Nil) }
-
-            # The same for a group of programs, where each message goes to one of
-            # them. After done(message), the group never gets that one again.
-            listen_as := { group : String, topics... | listen(servers_of(place, trust), topics, 'first', group) }
-
-            # Ends the connections. Later uses of it are an error.
-            close! := { | parts.servers.close!(); Nil }
-        } { }
-    }
 
     # For a program that's recorded, see replay/services.madi.
     .for_steps := { address |

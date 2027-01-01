@@ -1,54 +1,54 @@
 # Prints the documentation, which is about the version that's installed. This is madi guide
 Guide := type { }
+here := Mirror.of(SCOPE).file.before('guide.madi')
+
+# Next to the library when it's installed, and one folder up in the repository
+root := [here, here ++ '../'].find { path | File.new(path ++ 'docs').exists? }
+
+# With the lines up to the next heading
+Section := type { topic : String, level : Integer, title : String, lines : List }
+show := { s : Section | s.lines.join(Newline).trim }
+same? := { a, b | a.lc == b.lc }
+
+# The level of a heading, or 0
+level_of := { line |
+    sharps := line.before(' ')
+    line.has?(' ') && sharps.size > 0 && (sharps.all? { c | c == 0c# }) ? sharps.size ! 0
+}
+read_sections := { topic |
+    found := []
+    example? := False
+    Replay.read_file(paths().at(topic)).lines.each { line |
+        if(line.startsWith('```')) { example? = !example? }
+        level := example? ? 0 ! level_of(line)
+        if(level > 0) { found.push!(Section { topic = topic, level = level, title = line.after(' '), lines = [] }) }
+        if(found.size > 0) { found.last.lines.push!(line) }
+    }
+    found
+}
+
+# Every topic with its file
+paths := { |
+    found := Map.new
+    if(root.nil?) { Replay.stop('The documentation is not installed') }
+    found.set!('skill', root ++ 'skills/madi/SKILL.md')
+    Directory.new(root ++ 'docs').filesWithExtension('.md').sort_by { f | f.name } .each { file |
+        if(file.name != 'README.md') { found.set!(file.name.before('.md'), file.path) }
+    }
+    found
+}
+
+# A section with the smaller ones in it. An exact title wins over a part of one
+find_section := { sections, title |
+    at := sections.position { s | same?(s.title, title) } ||| (sections.position { s | s.title.lc.has?(title.lc) })
+    at.nil? ? Nil ! {
+        rest := sections.offset(at + 1)
+        size := rest.position { s | s.level <= sections.at(at).level } ||| rest.size
+        sections.slice(at, size + 1).map { s | show(s) } .join("\n\n")
+    }
+}
+
 Guide.extend {
-    here := Mirror.of(SCOPE).file.before('guide.madi')
-
-    # Next to the library when it's installed, and one folder up in the repository
-    root := [here, here ++ '../'].find { path | File.new(path ++ 'docs').exists? }
-
-    # With the lines up to the next heading
-    Section := type { topic : String, level : Integer, title : String, lines : List }
-    show := { s : Section | s.lines.join(Newline).trim }
-    same? := { a, b | a.lc == b.lc }
-
-    # The level of a heading, or 0
-    level_of := { line |
-        sharps := line.before(' ')
-        line.has?(' ') && sharps.size > 0 && (sharps.all? { c | c == 0c# }) ? sharps.size ! 0
-    }
-    read_sections := { topic |
-        found := []
-        example? := False
-        Replay.read_file(paths().at(topic)).lines.each { line |
-            if(line.startsWith('```')) { example? = !example? }
-            level := example? ? 0 ! level_of(line)
-            if(level > 0) { found.push!(Section { topic = topic, level = level, title = line.after(' '), lines = [] }) }
-            if(found.size > 0) { found.last.lines.push!(line) }
-        }
-        found
-    }
-
-    # Every topic with its file
-    paths := { |
-        found := Map.new
-        if(root.nil?) { Replay.stop('The documentation is not installed') }
-        found.set!('skill', root ++ 'skills/madi/SKILL.md')
-        Directory.new(root ++ 'docs').filesWithExtension('.md').sort_by { f | f.name } .each { file |
-            if(file.name != 'README.md') { found.set!(file.name.before('.md'), file.path) }
-        }
-        found
-    }
-
-    # A section with the smaller ones in it. An exact title wins over a part of one
-    find_section := { sections, title |
-        at := sections.position { s | same?(s.title, title) } ||| (sections.position { s | s.title.lc.has?(title.lc) })
-        at.nil? ? Nil ! {
-            rest := sections.offset(at + 1)
-            size := rest.position { s | s.level <= sections.at(at).level } ||| rest.size
-            sections.slice(at, size + 1).map { s | show(s) } .join("\n\n")
-        }
-    }
-
     # Where a topic is, for others that read it
     .path_of := { topic | paths().at(topic) }
 

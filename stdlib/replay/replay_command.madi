@@ -1,15 +1,16 @@
 # madi replay, which runs a recording again
 needs(Arguments, Past, VirtualMachine, Web)
+# It can't refuse what already happened
+ReplayOptions := type {
+    recording : String
+    program : String?
+    rules : one_of('mark', 'stop') = 'mark'
+    from : Integer.from(1)? = Nil
+    reply : list_of(String) = []
+    similar : Boolean = False
+}
+
 Replay.extend {
-    # It can't refuse what already happened
-    ReplayOptions := type {
-        recording : String
-        program : String?
-        rules : one_of('mark', 'stop') = 'mark'
-        from : Integer.from(1)? = Nil
-        reply : list_of(String) = []
-        similar : Boolean = False
-    }
     .replay_command := { args |
         options := Arguments.read(args, ReplayOptions, 'Runs a recording again') {
             recording = 'What madi record saved'

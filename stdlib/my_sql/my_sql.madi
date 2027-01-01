@@ -31,6 +31,11 @@ kind_with := { around |
     together := { block | around(@block) }
     SCOPE
 }
+open_place := { address, trust |
+    place := read_place(address, trust)
+    Database.server_with_turns({ | open_line(place) }, MySQLRefused) { around | kind_with(@around) } { }
+}
+
 MySQL.extend {
     .Refused := MySQLRefused
     .refused := { message, code | refused(message, code) }
@@ -44,10 +49,6 @@ MySQL.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    open_place := { address, trust |
-        place := read_place(address, trust)
-        Database.server_with_turns({ | open_line(place) }, MySQLRefused) { around | kind_with(@around) } { }
-    }
 
     # For a program with steps, see replay/services.madi
     .asking := { ask | (.asking_type(@ask)) { } }

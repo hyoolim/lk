@@ -117,6 +117,42 @@ new_id := { |
 }
 
 Mongo := type { }
+connect := { address, trust |
+    place := ServiceTools.read_address(address, Ports)
+    if(place.scheme == 'mongodb+srv') { raise("Madi can't look up mongodb+srv:// addresses yet. MongoDB Atlas also shows one with mongodb:// for older drivers, which works") }
+    if(!place.user.nil? && place.password.nil?) { raise('The address of MongoDB has a user without a password') }
+    database := place.path == '' ? 'test' ! { place.path }
+    turns := ServiceTools.take_turns { | open_line(place, trust) }
+    ask := { command |
+        # Who keeps what was asked shouldn't see ids that are other ones each time
+        ids := []
+        if(command.has?('insert')) {
+            command = command.clone
+            command.set!('documents', command.at('documents').map { d |
+                id := d.has?('_id') ? { d.at('_id') } ! { special('$oid', new_id()) }
+                ids.push!([id].at(0))
+                all := map_of_pairs(['_id', id])
+                d.each { name, v | all.set!(name, v) }
+                all
+            })
+        }
+        full := map_of_pairs()
+        command.each { name, v | full.set!(name, v) }
+        if(!full.has?('$db')) { full.set!('$db', database) }
+        answer := check(turns.use { line | ask_line(line, full) })
+        if(ids.size > 0) { answer.set!('ids', ids) }
+        answer
+    }
+    SCOPE
+}
+open_place := { address, trust |
+    parts := connect(address, trust)
+    type(Mongo.asking_type(parts@ask)) {
+        # Ends the connection. Later uses of it are an error.
+        close! := { | parts.turns.close!; Nil }
+    } { }
+}
+
 Mongo.extend {
     .Id := MongoId
     .Changed := MongoChanged
@@ -134,41 +170,6 @@ Mongo.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    connect := { address, trust |
-        place := ServiceTools.read_address(address, Ports)
-        if(place.scheme == 'mongodb+srv') { raise("Madi can't look up mongodb+srv:// addresses yet. MongoDB Atlas also shows one with mongodb:// for older drivers, which works") }
-        if(!place.user.nil? && place.password.nil?) { raise('The address of MongoDB has a user without a password') }
-        database := place.path == '' ? 'test' ! { place.path }
-        turns := ServiceTools.take_turns { | open_line(place, trust) }
-        ask := { command |
-            # Who keeps what was asked shouldn't see ids that are other ones each time
-            ids := []
-            if(command.has?('insert')) {
-                command = command.clone
-                command.set!('documents', command.at('documents').map { d |
-                    id := d.has?('_id') ? { d.at('_id') } ! { special('$oid', new_id()) }
-                    ids.push!([id].at(0))
-                    all := map_of_pairs(['_id', id])
-                    d.each { name, v | all.set!(name, v) }
-                    all
-                })
-            }
-            full := map_of_pairs()
-            command.each { name, v | full.set!(name, v) }
-            if(!full.has?('$db')) { full.set!('$db', database) }
-            answer := check(turns.use { line | ask_line(line, full) })
-            if(ids.size > 0) { answer.set!('ids', ids) }
-            answer
-        }
-        SCOPE
-    }
-    open_place := { address, trust |
-        parts := connect(address, trust)
-        type(.asking_type(parts@ask)) {
-            # Ends the connection. Later uses of it are an error.
-            close! := { | parts.turns.close!; Nil }
-        } { }
-    }
 
     # For a program that's recorded, see replay/services.madi.
     .for_steps := { address |

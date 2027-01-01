@@ -13,23 +13,24 @@ needs(DynamicLibrary, File, Global, VirtualMachine)
 
 UncheckedServer := type { toString := { | 'Connection.Unchecked' } }
 Connection := type { }
-Connection.extend {
-    now := VirtualMachine._retrieve('seconds since epoch')
-    load := { |
-        if(Global._retrieve('ConnectionLine').nil?) {
-            home := DynamicLibrary._retrieve('home')
-            folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
-            path := folders.map { f | f ++ '/libmadi-connection.so' } .find { p | File.new(p).exists? }
-            if(path.nil?) {
-                raise('libmadi-connection.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
-            }
-            DynamicLibrary.new(path, 'madi_connection_libinit')
+now := VirtualMachine._retrieve('seconds since epoch')
+load := { |
+    if(Global._retrieve('ConnectionLine').nil?) {
+        home := DynamicLibrary._retrieve('home')
+        folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
+        path := folders.map { f | f ++ '/libmadi-connection.so' } .find { p | File.new(p).exists? }
+        if(path.nil?) {
+            raise('libmadi-connection.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
         }
-        Global._retrieve('ConnectionLine')
+        DynamicLibrary.new(path, 'madi_connection_libinit')
     }
+    Global._retrieve('ConnectionLine')
+}
 
-    # Whether all of them hold up everybody else while they wait, see alone
-    everyone_waits? := False
+# Whether all of them hold up everybody else while they wait, see alone
+everyone_waits? := False
+
+Connection.extend {
     .everyone_waits? := { -> Boolean | everyone_waits? }
 
     # While the block runs, no connection lets others go on, as with alone of one.

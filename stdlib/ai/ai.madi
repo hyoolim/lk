@@ -68,28 +68,26 @@ Model := type {
 
     # What sends its requests
     web : Object
-}
-Model.extend {
 
     # Returns the answer as text. With a type, it's a value of that, and with a block, that gets each part of the
     # text as it comes.
-    .ask := { question : String -> String | .chat.ask(question) }
-    .ask += {
+    ask := { question : String -> String | .chat.ask(question) }
+    ask += {
         question : String
         block : Function
         -> String
         ---
         .chat.ask(question, @block)
     }
-    .ask += { question : String, kind : Object | .chat.ask(question, kind) }
+    ask += { question : String, kind : Object | .chat.ask(question, kind) }
 
     # Returns a conversation, where it knows what was said before. It can go on from another one's messages.
-    .chat := { | new_chat(SELF, []) }
-    .chat += { messages : List | new_chat(SELF, messages) }
+    chat := { | new_chat(SELF, []) }
+    chat += { messages : List | new_chat(SELF, messages) }
 
     # The key must not get into logs
-    .toString := { -> String | ._type? ? 'AI.Model' ! { "AI.{.service}({.model.toCode})" } }
-    .toCode := { -> String | .toString }
+    toString := { -> String | "AI.{.service}({.model.toCode})" }
+    toCode := { -> String | .toString }
 }
 
 # One thing that was said in a chat

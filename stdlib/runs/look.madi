@@ -195,6 +195,19 @@ new_ones := { before, now |
         was.nil? ? True ! { is.at(3).nil? || was.at(3).nil? ? { is != was } ! { (is.at(3) - was.at(3)).abs > 0.000000001 * is.at(3).abs.max(1) } }
     } .map { k | now.at(k) }
 }
+different? := { mine, theirs, i |
+    before := [Map.new]
+    theirs.after_part = { part | if(part == 'timers') { before.set!(0, differences(mine_before, theirs)) }; Nil }
+    mine_before := mine
+    mine.go(i)
+    theirs.go(i)
+    if(!theirs.done.error.nil? && theirs.done.part == 'timers') { return(True) }
+    theirs.before = mine.before
+    mine.lines(i) != theirs.lines(i) || new_ones(differences_at(before), differences(mine, theirs)).size > 0
+}
+differences_at := { box | box.at(0) }
+shape_of := { line, given | line.nil? ? 'nothing' ! { Runs.shape(line, given) } }
+
 Runs.extend {
     # What one recording does with other code. Gives steps, as [number, kind, name, changes, facts, lines, ran?],
     # where lines has some of what the old code printed, and ran? says if a changed line ran. A
@@ -291,16 +304,4 @@ Runs.extend {
         }
         numbers.map { i | found.at(i) }
     }
-    different? := { mine, theirs, i |
-        before := [Map.new]
-        theirs.after_part = { part | if(part == 'timers') { before.set!(0, differences(mine_before, theirs)) }; Nil }
-        mine_before := mine
-        mine.go(i)
-        theirs.go(i)
-        if(!theirs.done.error.nil? && theirs.done.part == 'timers') { return(True) }
-        theirs.before = mine.before
-        mine.lines(i) != theirs.lines(i) || new_ones(differences_at(before), differences(mine, theirs)).size > 0
-    }
-    differences_at := { box | box.at(0) }
-    shape_of := { line, given | line.nil? ? 'nothing' ! { Runs.shape(line, given) } }
 }

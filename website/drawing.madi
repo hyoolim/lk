@@ -5,7 +5,7 @@ _site := 'https://hyoolim.github.io/madi'
 # Words for the parts of a page. They use those of HTML
 _make_words := { reading, readings, root |
     headings := reading.headings.clone
-    names := reading.names.clone
+    pieces := reading.pieces.clone
     links_in := { pages |
         ul {
             class = links_look
@@ -43,11 +43,23 @@ _make_words := { reading, readings, root |
     }
     put_all := { parts | parts.each { part | put(part) } }
     put_code := { node |
-        info := names.shift!
-        words := info.words
+        piece := pieces.shift!
+        if(piece.runs.nil?) { draw_code(node, piece) } else {
+            div {
+                # What browser.js needs to run it
+                data_example = piece.runs
+                data_file = piece.name == '' ? Nil ! piece.name
+                data_args = piece.args.size == 0 ? Nil ! { JSON.write(piece.args) }
+                data_before = piece.before == '' ? Nil ! piece.before
+                class = example_look
+                draw_code(node, piece)
+            }
+        }
+    }
+    draw_code := { node, piece |
         code_text := text_in(node)
-        if(words.size > 1) { p(words.at(1)) { class = file_look } }
-        colored := if(words.at(0) == 'madi') { color_code(code_text) } else if(words.at(0) == 'console') { color_console(code_text) } else {
+        if(piece.name != '') { p(piece.name) { class = file_look } }
+        colored := if(piece.kind == 'madi') { color_code(code_text) } else if(piece.kind == 'console') { color_console(code_text) } else {
             [Colored { text = code_text, look = Nil }]
         }
         pre {
@@ -115,6 +127,7 @@ draw_page := {
             meta { name = 'description'; content = found.description }
             link { rel = 'canonical'; href = "{_site}/docs/{front? ? '' ! page.name ++ '.html'}" }
             link { rel = 'stylesheet'; href = 'docs.css' }
+            if(reading.pieces.any? { piece | !piece.runs.nil? }) { script { src = 'examples.js'; defer = True } }
         }
         body {
             a('Skip to the text') { class = skip_look; href = '#The-text' }

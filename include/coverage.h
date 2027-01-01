@@ -19,6 +19,5 @@ uint64_t madi_coverage_hash_text(const madi_str_t *text);
 void madi_coverage_place(madi_parser_t *parser, madi_instr_t *instr, int at);
 void madi_coverage_add_statement(madi_vm_t *vm, madi_instr_t *instr);
 void madi_coverage_add_fields(madi_vm_t *vm, madi_instr_t *first);
-void madi_coverage_add_answer(madi_vm_t *vm, madi_instr_t *msg, bool is_yes);
-void madi_coverage_add_call(madi_vm_t *vm, madi_instr_t *msg, madi_obj_t *recv, madi_scope_t *args);
+void madi_coverage_add_right(madi_vm_t *vm, madi_instr_t *apply);
 #endif

@@ -33,7 +33,7 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 `make speed` checks that Madi didn't get slower. It counts the instructions that some programs take, with valgrind, so it gives the same numbers every time. CI runs it too, and fails if one takes over 10% more than `tests/speed/expected.txt` says. If that's worth it, or if something got faster, run `make speed UPDATE=1` on Ubuntu and commit the new numbers.
 
-`make coverage` runs the tests and says how much of the code in Madi they ran, with [`madi coverage`](../docs/language.md#how-much-the-tests-run). `MISSING=1` lists the lines, and `make coverage-report MISSING=1 FILES=stdlib/check` does that for a part of it without running the tests again. `make coverage-c` does the same for the C code with gcc, without what's copied from others. The aim is 95% of lines and 90% of conditions for the code in Madi, and 95% of lines for C. CI runs `make coverage LEAST=94 LEAST_CONDITIONS=89`, which fails below that. New code should come with tests that run it. Write them for what could go wrong, and not only to get a line to run.
+`make coverage` runs the tests and says how much of the code in Madi they ran, with [`madi coverage`](../docs/language.md#how-much-the-tests-run). `MISSING=1` lists what never ran, and `make coverage-report MISSING=1 FILES=stdlib/check` does that for a part of it without running the tests again. `make coverage-c` does the same for the C code with gcc, without what's copied from others. It counts pieces of code such as functions, blocks and both sides of `?`, without knowing what any of them mean. CI runs `make coverage LEAST=91.5`, which fails below that and is a point less than it was last time. Raise it when that goes up. For C, the aim is 95% of lines. New code should come with tests that run it. Write them for what could go wrong, and not only to get a piece to run.
 
 Neither has what runs in `make fuzz`, in `make gc`, or in a browser or on a phone. The one for C also misses what a program does between `fork` and starting another one, and anything that's killed with `SIGKILL`.
 
@@ -55,7 +55,7 @@ Neither has what runs in `make fuzz`, in `make gc`, or in a browser or on a phon
 
 The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is what a line gives, and `# Error:` how its error starts. A block with a name, as in ` ```madi shop.madi `, is a whole program, and the commands in a ` ```console ` block after it have to print what's there. Code that can't run by itself goes in a plain block, without `madi`.
 
-`website/` makes the website from `docs/`, see [The website](../docs/extending.md#the-website). `make docs OUT=/tmp/docs PRESET=release` runs all examples and writes it, and CI publishes it with the playground. New pages need a row in `docs/README.md`.
+`website/` makes the website from `docs/`, see [The website](../docs/extending.md#the-website). `make docs OUT=/tmp/docs PRESET=release` runs all examples and writes it, and CI publishes it with the playground. New pages need a row in `docs/README.md`. After a change to `website/browser.js` or `worker.js`, run `website/test.cjs`, which isn't one of the tests.
 
 `tour/` is what opens in [GitHub Codespaces](../.devcontainer/devcontainer.json). `tests/examples/run.sh` follows it, so the lines that its README says to write have to work.
 

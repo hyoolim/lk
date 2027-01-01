@@ -100,8 +100,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: make editors PRESET=release
 
-  # How much of the code in Madi the tests run. It's a job of its own that the website doesn't wait for. The aim
-  # is 95 and 90, and this is a bit lower, so that a small change doesn't fail. make coverage MISSING=1 says what's missing
+  # How much of the code in Madi the tests run. It's a job of its own that the website doesn't wait for. This is a bit
+  # less than it was last time, so that a small change doesn't fail. make coverage MISSING=1 says what's missing
   coverage:
     name: coverage
     runs-on: ubuntu-latest
@@ -113,7 +113,7 @@ jobs:
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Coverage
-        run: make coverage LEAST=94 LEAST_CONDITIONS=89
+        run: make coverage LEAST=91.5
 
   # Builds the playground every time, so that a mistake is found before it's on main
   playground:
@@ -146,6 +146,9 @@ jobs:
           sudo apt-get update && sudo apt-get install -y ninja-build
           make build PRESET=release
           make docs PRESET=release OUT=site/docs
+
+          # Again in the Madi for browsers, since people can run them on the page
+          node website/check.cjs site
       - name: Keep it for the website
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5

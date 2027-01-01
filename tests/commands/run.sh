@@ -839,35 +839,71 @@ check 'coverage' 0 test --coverage counted
 [ "$(cat out)" = "ok      counted/a_test.madi
 It passed
 
-counted/a.madi:5: ? was never False
-counted/a.madi:7: not all of it ran
-counted/a.madi:7: if was never True
-counted/a.madi:8: not all of it ran
-counted/a.madi:8: if was never False
-counted/a.madi:11: never ran, up to line 12
-counted/a.madi:16: what's before ||| was always Nil
-counted/a.madi:17: not all of it ran
-counted/a.madi:18: what's before || was never False
+counted/a.madi:5: never ran: 'b'
+counted/a.madi:7: never ran: { return(1) }
+counted/a.madi:8: never ran: { 4 }
+counted/a.madi:10: never ran, up to line 13 (3 pieces)
+counted/a.madi:17: never ran: { | n := 1; n }
+counted/a.madi:18: never ran: b
 counted/inner/b.madi:1: never ran
 
- lines  conditions
- 70.5%       68.7%  counted/a.madi
-  0.0%           -  counted/inner/b.madi
- 66.6%       68.7%  all 2 files" ] || fail 'coverage: printed something else'
+ 65.2%  counted/a.madi
+  0.0%  counted/inner/b.madi
+ 62.5%  all 2 files" ] || fail 'coverage: printed something else'
 check 'too little coverage' 1 test --least 90 counted/a_test.madi
-has "That's less than 90% of the lines" err
-check 'too few conditions' 1 test --least 60 --least-conditions 70 counted
-has "That's less than 70% of the conditions" err
-check 'only conditions' 1 test --least-conditions 70 counted
-check 'fewer conditions than lines' 0 test --least 60 --least-conditions 50 counted/a_test.madi
+has "That's less than 90%" err
 check 'enough coverage' 0 test --least 60 counted
 echo 'raise("no")' >counted/z_test.madi
 check 'coverage of a test that fails' 1 test --coverage counted
-has ' 70.5%  ' out
+has ' 65.2%  ' out
 echo 'x := {' >counted/bad.madi
 check 'coverage of code with a mistake' 1 test --coverage counted
 has 'Cannot find } to close function' err
 rm counted/bad.madi
+
+# What a program defines itself counts the same as if and ?. Code after an error or a return is a place of its own,
+# and so is what's behind a text with signs in it
+cat >pieces.madi <<'END'
+report := { list |
+    names := list.map { v | v.name }
+    sorted := names.sort
+    if(sorted.size > 3) { writeLine('Many') }
+}
+END
+MADI_COVERAGE=piece "$madi" -l "$lib" counted/inner/c.madi >out 2>err || fail 'coverage of an empty file'
+check 'pieces that never ran' 0 coverage piece pieces.madi
+[ "$(cat out)" = "pieces.madi:1: never ran, up to line 5 (4 pieces)
+
+  0.0%  pieces.madi" ] || fail 'pieces that never ran: printed something else'
+cat >>pieces.madi <<'END'
+report([])
+unless := { wrong?, block | wrong? ? Nil ! { block() } }
+unless(True) { 'é ' ++ "a } b" }
+unless(False) { 2 }
+early := { x |
+    if(x) { return(1) }
+    [x].each { y | y }
+}
+early(True)
+size := { x : Integer | x }
+size += { x : String | x.size }
+size(1)
+text := { a, b | a && b && a ? ' ! ' ++ ("?)" ++ 'x') ! 'no' }
+text(True, False)
+nothing := { | }
+END
+rm piece
+MADI_COVERAGE=piece "$madi" -l "$lib" pieces.madi >out 2>err || fail 'coverage of pieces'
+check 'pieces' 0 coverage piece pieces.madi
+[ "$(cat out)" = "pieces.madi:2: never ran: { v | v.name }
+pieces.madi:4: never ran: { writeLine('Many') }
+pieces.madi:8: never ran: { 'é ' ++ \"a } b\" }
+pieces.madi:12: never got here (2 pieces)
+pieces.madi:16: never ran: { x : String | x.size }
+pieces.madi:18: never ran: a
+pieces.madi:18: never ran: ' ! ' ++ (\"?)\" ++ 'x')
+
+ 57.8%  pieces.madi" ] || fail 'pieces: printed something else'
 
 # Also for programs that are recorded, and with files of their own
 printf 'Order := action { tea : String }\nstock := 1\non(Order) { o | stock -= 1 }\non("no") {\n    stock = 5\n}\nlogs := use("logs")\non("log") { logs.put(stock) }\n' >counted.madi
@@ -877,15 +913,14 @@ printf 'needs(on, now)\nput := { t | now; t }\nnope := { |\n    5\n}\n' >countin
 printf 'Order {"tea":"a"}\nlog\n' >clicks
 MADI_COVERAGE=ran "$madi" -l "$lib" record counting <clicks >out 2>err || fail 'coverage of a recording'
 check 'coverage of a recorded folder' 0 coverage ran counting
-[ "$(cat out)" = "counting/logs/logs.madi:4: never ran
-counting/main.madi:5: never ran
+[ "$(cat out)" = "counting/logs/logs.madi:3: never ran, up to line 5
+counting/main.madi:4: never ran, up to line 6
 
- lines  conditions
- 66.6%           -  counting/logs/logs.madi
- 85.7%           -  counting/main.madi
- 80.0%           -  all 2 files" ] || fail 'coverage of a recorded folder: printed something else'
+ 66.6%  counting/logs/logs.madi
+ 80.0%  counting/main.madi
+ 75.0%  all 2 files" ] || fail 'coverage of a recorded folder: printed something else'
 MADI_COVERAGE=again "$madi" -l "$lib" replay counting.gibo >out 2>err || fail 'coverage of a replay'
-check 'coverage of a replay' 0 coverage --least 80 again counting/main.madi
+check 'coverage of a replay' 0 coverage --least 75 again counting/main.madi
 check 'no file for coverage' 1 coverage nothing counting
 has 'There is no nothing' err
 check 'not a file for coverage' 1 coverage counting/main.madi counting

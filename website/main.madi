@@ -7,6 +7,8 @@
 #   colors.madi   colors for code
 #   looks.madi    the styles
 #   drawing.madi  the HTML
+#   pieces.madi   which code can run in the browser
+#   browser.js    runs it there, with worker.js
 #
 # It runs every example first. If one gives something else than the page says, or a link leads nowhere, it says
 # so and writes nothing
@@ -43,6 +45,10 @@ build := { |
     Directory.new(options.folder ++ '/fonts').create!
     pages.each { i, page | File.write("{options.folder}/{page.name}.html", drawn.at(i)) }
     File.write(options.folder ++ '/docs.css', stylesheet())
+    browser := File.read(HERE ++ '/browser.js').replace('@@COLORS@@', File.read(root ++ '/playground/colors.js'))
+    File.write(options.folder ++ '/examples.js', browser.replace('@@LOOKS@@', JSON.write(looks_for_browser())))
+    File.new(HERE ++ '/worker.js').copy!(options.folder ++ '/worker.js')
+    File.new(root ++ '/tests/docs/examples.madi').copy!(options.folder ++ '/examples.madi')
     fonts.each { font | File.new("{root}/playground/fonts/{font.at(2)}").copy!("{options.folder}/fonts/{font.at(2)}") }
     writeLine("Wrote {pages.size} pages to {options.folder}{options.skip_examples? ? ', without running their examples' ! ''}")
 }

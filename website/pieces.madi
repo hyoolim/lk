@@ -1,0 +1,64 @@
+# Which code on a page can run in the browser, and how
+
+# Runs is Nil for code that only shows, 'example' for one with results behind its lines, 'program' for a file that a
+# command after it runs, and 'file' for one that a program needs. Args are what comes after madi in the command, and
+# before is code that the page doesn't show
+Piece := type {
+    kind : String
+    name : String
+    code : String = ''
+    runs : String?
+    args : list_of(String) = []
+    before : String = ''
+}
+
+# A browser has no other programs to start, and the libraries that few pages need aren't there. What comes after one
+# under the same heading often needs it
+_not_there := Set.new(['Command', 'Pipe', 'Database', 'Try', 'Format'])
+_works? := { code : String -> Boolean |
+    !Madi._parts(code).at(0).any? { [kind, text] | kind == 'word' && _not_there.has?(text) }
+}
+
+# The args of a command that only runs a file or folder, or Nil
+_simple := 'a-zA-Z0-9_./ '.toCharacterSet + '-'
+_args_of := { line : String -> List? |
+    if(!line.startsWith('$ madi ') || !_simple.has?(line.after('$ '))) { return(Nil) }
+    args := line.after('$ madi ').words
+    args.at(0).endsWith('.madi') || args.at(0).endsWith('/') ? args ! Nil
+}
+
+read_pieces := { text : String -> List |
+    pieces := []
+    open := Nil
+    before := []
+    hidden_code? := False
+    works? := True
+    hide_comments(text).each { [line, hidden?] |
+        fence? := line.startsWith('```')
+        if(hidden?) {
+            if(fence?) { hidden_code? = !hidden_code? } else if(hidden_code?) { before.push!(line) }
+        } else if(fence? && open.nil?) {
+            words := line.offset(3).words
+            open = Piece { kind = words.at(0) ||| '', name = words.at(1) ||| '' }
+        } else if(fence?) {
+            if(open.kind == 'madi' && open.name == '') {
+                works? = works? && _works?(open.code)
+                if(works?) {
+                    open.runs = 'example'
+                    open.before = before.join(Newline)
+                    before = []
+                }
+            } else if(open.kind == 'madi') {
+                open.runs = 'file'
+            } else if(open.kind == 'console' && pieces.size > 0) {
+                args := _args_of(open.code.lines.at(0) ||| '')
+                if(!args.nil? && pieces.last.runs == 'file') { pieces.last.runs = 'program'; pieces.last.args = args }
+            }
+            pieces.push!(open)
+            open = Nil
+        } else if(!open.nil?) {
+            open.code = open.code ++ line ++ Newline
+        } else if(line.startsWith('## ')) { works? = True }
+    }
+    pieces
+}

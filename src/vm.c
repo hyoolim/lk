@@ -2072,9 +2072,6 @@ static madi_scope_t *send(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args)
 
     recv = madi_scope_stack_pop(self);
 
-    if (vm->coverage != NULL)
-        madi_coverage_add_call(vm, msg, recv, args);
-
     return send_to(vm, self, args, recv, msg);
 }
 
@@ -2204,12 +2201,6 @@ decide(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *msg, madi_obj_t *left, 
 // What it gives if the right side doesn't run
 static inline madi_obj_t *get_left(madi_vm_t *vm, madi_instr_t *msg, madi_obj_t *left) {
     return msg->name_kind == MADI_NAME_KIND_AND ? vm->t_false : left;
-}
-
-// The right side of && runs after True and that of || after False. For ||| the question is whether it's Nil
-static void add_decision(madi_vm_t *vm, madi_instr_t *msg, enum madi_decision decision) {
-    madi_coverage_add_answer(
-        vm, msg, (decision == MADI_DECISION_RIGHT) != (madi_instr_get_name_kind(msg) == MADI_NAME_KIND_OR));
 }
 
 enum madi_borrow { MADI_BORROW_NOTHING, MADI_BORROW_BLOCKS, MADI_BORROW_VALUES };
@@ -2351,8 +2342,8 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
                     return false;
 
                 if (decision != MADI_DECISION_OWN) {
-                    if (vm->coverage != NULL)
-                        add_decision(vm, msg, decision);
+                    if (decision == MADI_DECISION_RIGHT)
+                        madi_coverage_add_right(vm, msg->next);
 
                     int length = VEC_COUNT(&self->stack);
 
@@ -2737,9 +2728,6 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
         if (!do_at_once(vm, args, args->first, NULL, MADI_BORROW_BLOCKS))
             return MADI_PROGRESS_NONE;
 
-        if (vm->coverage != NULL)
-            madi_coverage_add_call(vm, msg, recv, args);
-
         // The name is looked up each time, since what runs can change it
         madi_obj_t *owner;
         struct madi_slot *slot = is_hooked ? NULL
@@ -3079,8 +3067,8 @@ static madi_scope_t *do_logic(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *m
         return start_call(vm, self, args, left, slotv, func, question, false);
     }
 
-    if (vm->coverage != NULL)
-        add_decision(vm, msg, decision);
+    if (decision == MADI_DECISION_RIGHT)
+        madi_coverage_add_right(vm, apply);
 
     self->current = apply;
     self->next = apply->next;

@@ -35,7 +35,7 @@ _looks.element('pre') {
     border_radius = 8.px
     font = ['14px/1.6', _mono]
     tab_size = 4
-    raw('& code') { font_size = 'inherit' }
+    raw('& code') { font = 'inherit' }
 }
 _looks.element('table') { width = 100.percent; border_collapse = 'collapse'; font_size = 15.px; line_height = 1.55 }
 _looks.element('th', 'td') { padding = [9.px, 20.px, 9.px, 0]; border_bottom = [1.px, 'solid', _line]; text_align = 'left'; vertical_align = 'top' }
@@ -132,6 +132,66 @@ constant_look := _looks.style { color = CSS.light_dark('#6a35b8', '#c5a6ff') }
 type_look := _looks.style { color = CSS.light_dark('#00625c', '#6fd3c6') }
 name_look := _looks.style { font_weight = 500 }
 prompt_look := _looks.style { font_weight = 500 }
+
+# What browser.js adds to an example
+example_look := _looks.style { margin = [0, 0, 20.px]; raw('& pre') { margin = 0 } }
+bar_look := _looks.style { display = 'flex'; flex_wrap = 'wrap'; align_items = 'center'; gap = [6.px, 8.px]; padding = [8.px, 0] }
+button_look := _looks.style {
+    min_height = 32.px
+    padding = [0, 12.px]
+    border = [1.px, 'solid', _line]
+    border_radius = 6.px
+    background = _paper
+    color = _ink
+    font = ['14px/1.4', _words]
+    cursor = 'pointer'
+    hover { border_color = _blue }
+    below(820.px) { min_height = 44.px }
+}
+status_look := _looks.style { font_size = 14.px; color = _soft }
+output_look := _looks.style {
+    max_height = 400.px
+    overflow = 'auto'
+    background = _paper
+    border = [1.px, 'solid', _line]
+    white_space = 'pre-wrap'
+    overflow_wrap = 'anywhere'
+}
+
+# The field is above the code and nobody sees its text. A phone zooms in on fields with smaller text
+editor_look := _looks.style {
+    position = 'relative'
+    below(820.px) { font_size = 16.px }
+    raw('&:focus-within') { outline = [2.px, 'solid', _blue] }
+}
+area_look := _looks.style {
+    position = 'absolute'
+    top = 0
+    left = 0
+    margin = 0
+    padding = [14.px, 16.px]
+    border = 0
+    outline = 0
+    overflow = 'hidden'
+    resize = 'none'
+    background = 'none'
+    color = 'transparent'
+    caret_color = _ink
+    font = 'inherit'
+    tab_size = 4
+    white_space = 'pre'
+}
+changed_look := _looks.style { background = CSS.light_dark('#fff0a8', '#4a4214'); border_radius = 2.px }
+
+# The names of the styles for browser.js. One letter is what playground/colors.js calls a part of the code
+looks_for_browser := { -> Map |
+    Map.new([
+        ['c', comment_look], ['s', text_look], ['n', number_look], ['w', keyword_look], ['v', constant_look]
+        ['t', type_look], ['d', name_look], ['result', result_look], ['error', error_look], ['changed', changed_look]
+        ['bar', bar_look], ['button', button_look], ['status', status_look], ['output', output_look]
+        ['editor', editor_look], ['area', area_look]
+    ].map { [name, look] | [name, look.toString] })
+}
 
 # CSS has no word for @font-face, so these are text. Each is a name, its weights and its file
 fonts := [

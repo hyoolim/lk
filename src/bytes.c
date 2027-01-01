@@ -203,6 +203,21 @@ static void crc32c_str(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_num_new_from_int(MADI_VM, crc ^ UINT32_MAX));
 }
 
+// One bit after the other, as SCRAM and MySQL hide a password
+static void xor_str_str(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *other = MADI_ARG(0);
+
+    if (SIZE(self) != SIZE(other))
+        madi_vm_raise_cstr(MADI_VM, "Both need as many bytes");
+
+    madi_str_t *result = madi_str_new(MADI_VM);
+
+    for (size_t i = 0; i < SIZE(self); i++)
+        vec_str_push(MADI_SEQ_DATA(result), (uint8_t)(BYTES(self)[i] ^ BYTES(other)[i]));
+
+    MADI_RETURN(result);
+}
+
 void madi_bytes_lib_init(madi_vm_t *vm) {
     madi_obj_t *str = vm->t_str;
 
@@ -214,4 +229,5 @@ void madi_bytes_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(str, "_to_utf16", to_utf16_str, NULL);
     madi_obj_set_cfunc_madi(str, "_from_utf16", from_utf16_str, str, NULL);
     madi_obj_set_cfunc_madi(str, "_crc32c", crc32c_str, NULL);
+    madi_obj_set_cfunc_madi(str, "_xor", xor_str_str, str, NULL);
 }

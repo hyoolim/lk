@@ -1,7 +1,6 @@
 // Carries web requests with libcurl. What a program may ask for, redirects and secrets are up to stdlib/web.madi
 #include "curl.h"
 #include "lib.h"
-#include <dlfcn.h>
 #include <math.h>
 #include <poll.h>
 #include <unistd.h>
@@ -45,33 +44,6 @@ typedef struct {
 } madi_web_t;
 
 #define CARRIER(v) (((madi_web_t *)(v))->carrier)
-
-#define DECLARE(result, name, arguments) static result(*name) arguments;
-CURL_FUNCTIONS(DECLARE)
-
-// Finds libcurl on this computer. Returns what's wrong, or NULL
-static const char *load_curl(void) {
-#ifdef __APPLE__
-    static const char *const names[] = {"/usr/lib/libcurl.4.dylib", "libcurl.4.dylib"};
-#else
-    static const char *const names[] = {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl.so"};
-#endif
-
-    void *library = NULL;
-
-    for (size_t at = 0; library == NULL && at < sizeof(names) / sizeof(*names); at++)
-        library = dlopen(names[at], RTLD_NOW | RTLD_LOCAL);
-
-    if (library == NULL)
-        return "Web requests need libcurl, which isn't on this computer. On Ubuntu, sudo apt install libcurl4 adds it";
-
-#define FIND(result, name, arguments) \
-    if ((*(void **)&name = dlsym(library, #name)) == NULL) \
-        return "Web requests need libcurl 7.66 or newer, and the one on this computer is older";
-
-    CURL_FUNCTIONS(FIND)
-    return NULL;
-}
 
 static void free_transfer(struct carrier *carrier, struct transfer *t) {
     for (struct transfer **at = &carrier->first; *at != NULL; at = &(*at)->next) {
@@ -445,7 +417,7 @@ static void watch_input_web(madi_obj_t *self, madi_scope_t *local) {
 }
 
 void madi_web_libinit(madi_vm_t *vm) {
-    const char *problem = load_curl();
+    const char *problem = madi_curl_load();
 
     if (problem != NULL)
         madi_vm_raise_cstr(vm, problem);
@@ -453,7 +425,6 @@ void madi_web_libinit(madi_vm_t *vm) {
     madi_obj_t *web = madi_obj_alloc_type(vm->t_obj, sizeof(madi_web_t));
     madi_obj_t *str = vm->t_str, *integer = vm->t_int;
 
-    curl_global_init(CURL_GLOBAL_DEFAULT);
     madi_obj_set_free_func(web, free_web);
     madi_global_set("WebCarrier", web);
     madi_obj_set_cfunc_madi(web, "send", send_web, integer, str, str, vm->t_list, str, vm->t_num, vm->t_bool, NULL);

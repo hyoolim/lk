@@ -8,7 +8,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Bytes](#bytes) · [Gzip and Zip](#gzip-and-zip) · [Address](#address)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Container](#container) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Container](#container) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [Connection](#connection) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -922,6 +922,14 @@ Hash.signed?(body, 'another key', header.after('='))    # => False
 | `signed?(text, key, signature)` | Whether the signature is right. It can be hexadecimal or Base64. Check the body as it came, before `JSON.read` |
 | `same?(a, b)` | Whether two texts are the same. It takes as long for a nearly right one, so nobody can find out a token by trying. `==` doesn't |
 
+Other programs can need another hash, such as a database that checks a password. These give bytes instead of hexadecimal, and `kind` is `'sha256'`, `'sha512'`, `'sha1'` or `'md5'`. The last two aren't safe anymore, and only there for old protocols:
+
+| Method | What it does |
+| --- | --- |
+| `digest(kind, text)` | The hash |
+| `hmac_bytes(kind, text, key)` | The HMAC |
+| `pbkdf2(kind, password, salt, rounds)` | The HMAC of the salt, over and over, as SCRAM asks for |
+
 These are too fast for the passwords of people. Someone who gets a list of such hashes can try billions of passwords a second. [`Password`](#password) is for those.
 
 ## Base64 and Hex
@@ -958,6 +966,7 @@ in.number!(2)                       # Error: The data ends too early
 | `reader(data)`, `writer` | The first byte of a number is the biggest part of it, as in most messages |
 | `little_reader(data)`, `little_writer` | It's the smallest part |
 | `size(text)` | How many bytes a text has. `text.size` counts characters |
+| `xor(a, b)` | Takes two with as many bytes, and a bit is 1 if only one of them has it |
 | `to_utf16(text)`, `from_utf16(data)` | Text as Windows keeps it, with the smaller byte of each first |
 
 | A reader has | |
@@ -1768,6 +1777,38 @@ TCP only. [`extra/socket`](../extra/socket) has a client and a server that work 
 | `connect(IpAddress.new('127.0.0.1'), port)` | |
 | `bind(address, port)`, `listen`, `accept` | `accept` waits and returns the connection |
 | `in`, `out` | Streams. Put one in the `fd` slot of a `File` to read or write |
+
+## Connection
+
+For writing what talks to a database or another server. It can be encrypted, and waits without holding up [other calls](language.md#doing-more-than-one-thing-at-once):
+
+```
+line := Connection.open('cache.example.com', 6379)
+line.encrypt!
+line.write("PING\r\n")
+line.read_line                      # => '+PONG'
+line.close!
+```
+
+| Method | What it does |
+| --- | --- |
+| `Connection.open(host, port[, seconds])` | Connects to a name or an address. `seconds` is how long this and everything else may wait, and 30 if it isn't there |
+| `encrypt!` | Encrypts from here on, and checks that the server has a certificate for that name. It can come right away or after some talking, as the server wants it |
+| `encrypt!('ca.pem')` | The same, for a server whose certificate only that file says to trust |
+| `encrypt!(Connection.Unchecked)` | Encrypts without checking who's there. Someone on the way could pretend to be the server and read everything |
+| `write(text)` | Sends text or bytes |
+| `read(count)` | Waits for so many bytes, and returns exactly those |
+| `read_line` | Waits for a whole line, and returns it without its end |
+| `read_some` | Returns what's there, and waits if that's nothing. `''` once the server has hung up |
+| `ready?(seconds)` | Whether there's something to read within that time |
+| `alone { ... }` | In this block waiting does hold up other calls, so they can't see something that's half done |
+| `seconds`, `seconds=` | How long it may wait |
+| `encrypted?`, `open?`, `close!` | |
+
+- `read` counts bytes and not characters. [`Bytes`](#bytes) finds the numbers and texts in them.
+- If the server takes too long or hangs up, that's an error, and the connection is closed. The rest of a late answer would look like the answer to the next question.
+- The encryption is the one of [libcurl](https://curl.se/libcurl/), as for [`Web`](#web). Without `encrypt!` nothing has to be there.
+- Looking up a name holds up other calls.
 
 ## DynamicLibrary
 

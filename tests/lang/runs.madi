@@ -66,7 +66,7 @@ on('undo') \{ seen.clear! }
 
 1. note, in 3 recordings (6 of 6 times)
    For example 100.gibo, step 2: note
-   It prints the same, but keeps something else:
+   It prints nothing, but keeps something else:
        seen[]: 3  →  4")
 
     # What's only one line in there
@@ -110,9 +110,11 @@ on(Pay) { p |
 1. Add, in 12 recordings (12 of 36 times)
    Only when size is \'large\'
    For example 108.gibo, step 1: Add {"id":1,"size":"large"}
-   It prints the same, but keeps something else:
+   It prints nothing, but keeps something else:
        orders[].price: 5  →  6
-   Because of that, later steps differ too: Pay (12)')
+   Because of that, later steps differ too: Pay (12)
+   For example step 2: Pay {"order":1}
+       paid 5  →  paid 6')
     printed := orders.replace('{o.price}', '{o.size == "large" ? o.price + 1 ! o.price}')
     .test('what the record of an action has in common', in(orders, printed, paying).has?("Only when orders(order).size is 'large'"), True)
     few := paying.limit(2)

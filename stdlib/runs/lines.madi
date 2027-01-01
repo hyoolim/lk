@@ -22,7 +22,11 @@ Runs.extend {
 
         # 12.50 and 7 are both one number
         text := result.join
-        text.replace('#.#', '#').replace('-#', '#')
+        text = text.replace('#.#', '#').replace('-#', '#')
+
+        # However many there are in a list
+        while(text.has?('#, #')) { text = text.replace('#, #', '#') }
+        text
     }
 
     # Pairs of lines that are different, as [old, new]. A line that's only in one has Nil for the other

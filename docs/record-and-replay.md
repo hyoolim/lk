@@ -689,6 +689,8 @@ $ madi compare teas*.gibo teas_new.madi
    For example teas-10.gibo, step 1: tea=5
        5 teas for $15  →  5 teas for $14
    Because of that, later steps differ too: total (16)
+   For example step 3: total
+       All of it is $27  →  All of it is $26
 
 No recording runs these changes, so nobody knows what they do:
     line 6: cost -= 6
@@ -697,7 +699,7 @@ No recording runs these changes, so nobody knows what they do:
 - **Every step runs with the old and the new code, side by side.** What's compared is what it prints, sends and asks for, its errors, the rules it breaks, and all variables. So a change that nobody sees yet, as in a number that's printed next week, is there too.
 - **The same difference in many recordings is one.** Numbers and what was given to a step don't count as different.
 - **"Only when" is a guess from the steps,** and there's none if chance could explain it. It looks at what was given to the step, variables, fields of the record that the step is about, and numbers that the old code printed. "Nearly only when" has a few exceptions.
-- **"Because of that"** has the steps that do the same as before if nothing before them was different.
+- **"Because of that"** has the steps that do the same as before if nothing before them was different, and an example of what someone sees then.
 - **It can't know what you wanted.** A difference can be a mistake or the reason for the change. Look for the ones you didn't expect.
 - **It ends with exit status 1** if anything differs.
 

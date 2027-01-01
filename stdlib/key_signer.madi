@@ -1,0 +1,124 @@
+# Signs texts with a private key, as Google and Apple want it from programs. The signature comes from the library
+# of the computer, see src/ext/sign.c. This reads the key, which is a text such as
+#
+#     -----BEGIN PRIVATE KEY-----
+#
+# with the forms of RFC 5958, or RFC 8017 and RFC 5915 for only one kind of key.
+needs(DynamicLibrary, File, Global)
+KeySigner := Object.with { }
+Rsa := Hex.read('2a864886f70d010101')
+Elliptic := Hex.read('2a8648ce3d0201')
+P256 := Hex.read('2a8648ce3d030107')
+Whole_number := 2
+Bits := 3
+Bytes := 4
+List_of_parts := 48
+Curve := 160
+Public_key := 161
+broken := { | raise('The key for signing is broken. It has to be all of the text, from BEGIN to END') }
+
+# Takes a list in DER apart, into [kind, content]
+parts_of := { text |
+    bytes := text.bytes
+    at := 0
+    next := { | if(at >= bytes.size) { broken() }; at += 1; bytes.at(at - 1) }
+    result := []
+    while(at < bytes.size) {
+        kind := next()
+        size := next()
+        if(size > 127) {
+            count := size - 128
+            size = 0
+            if(count > 3) { broken() }
+            count.times { size = size * 256 + next() }
+        }
+        if(at + size > bytes.size) { broken() }
+        result.push!([kind, String.from_bytes(bytes.slice(at, size))])
+        at += size
+    }
+    result
+}
+inside := { part, kind | if(part.nil? || (part.nil? ? Nil ! { part.at(0) }) != kind) { broken() }; part.at(1) }
+list_in := { text | parts := parts_of(text); parts_of(inside(parts.at(0), List_of_parts)) }
+
+# The key as [whether it's ES256, for OpenSSL, for a Mac]
+read_key := { text |
+    # Some tools put another block in front, and some files have \n for a new line
+    text = text.replace('\\n', Newline)
+    start := 0
+    at := 0
+    while(!at.nil?) { start = at; at = text.find('-----BEGIN ', at + 1) }
+    lines := text.offset(start).replace('\r', '').trim.lines.map { l | l.trim }
+    kind := (lines.at(0) ||| '').replace('-----', '').after('BEGIN ') ||| ''
+    if(lines.size < 3 || lines.last != '-----END ' ++ kind ++ '-----') { broken() }
+    data := Base64._read(lines.slice(1, lines.size - 2).join)
+    if(kind == 'ENCRYPTED PRIVATE KEY' || lines.any? { l | l.startsWith('Proc-Type') }) { raise('The key for signing has a password. Save it without one: openssl pkey -in key.pem -out new.pem') }
+    if(data.nil?) { broken() }
+    if(kind == 'RSA PRIVATE KEY') { return(rsa_key(data)) }
+    if(kind == 'EC PRIVATE KEY') { return(elliptic_key(data, Nil, data)) }
+    if(kind != 'PRIVATE KEY') { broken() }
+    parts := list_in(data)
+    about := parts_of(inside(parts.at(1), List_of_parts))
+    key := inside(parts.at(2), Bytes)
+    if(about.at(0).at(1) == Rsa) { return(rsa_key(key)) }
+    if(about.at(0).at(1) != Elliptic) { wrong_kind() }
+    elliptic_key(key, about.at(1).at(1), data)
+}
+wrong_kind := { | raise('The key for signing has to be one for RSA, or for ES256 with the curve P-256') }
+rsa_key := { data |
+    size := inside(list_in(data).at(1), Whole_number).bytes.size
+    if(size < 256) { raise('The key for signing is too short to be safe. RSA needs at least 2048 bits') }
+    [False, data, data]
+}
+elliptic_key := { data, curve, whole |
+    parts := list_in(data)
+    named := parts.find { p | p.at(0) == Curve }
+    if(!named.nil?) { curve = parts_of(named.at(1)).at(0).at(1) }
+    if(curve != P256) { wrong_kind() }
+    private := inside(parts.at(1), Bytes)
+    public := parts.find { p | p.at(0) == Public_key }
+
+    # The first byte of it only says that no bits are left over
+    for_mac := public.nil? ? '' ! { String.from_bytes(inside(parts_of(public.at(1)).at(0), Bits).bytes.offset(1)) ++ private }
+    [True, whole, for_mac]
+}
+
+# ES256 is two numbers of 32 bytes each, and the library gives them as a list in DER
+two_numbers := { signature |
+    list_in(signature).map { part |
+        bytes := inside(part, Whole_number).bytes
+        while(bytes.size > 32) { bytes = bytes.offset(1) }
+        (String.from_bytes([0]) ** (32 - bytes.size)) ++ String.from_bytes(bytes)
+    } .join
+}
+library := { |
+    if(Global._retrieve('SigningLibrary').nil?) {
+        home := DynamicLibrary._retrieve('home')
+        folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
+        path := folders.map { f | f ++ '/libmadi-sign.so' } .find { p | File.new(p).exists? }
+        if(path.nil?) { raise('libmadi-sign.so is missing. It has to be next to madi or in its library folder, so build or install madi again') }
+        DynamicLibrary.new(path, 'madi_sign_libinit')
+    }
+    Global._retrieve('SigningLibrary')
+}
+KeySigner.extend {
+    # Returns a JSON Web Token (RFC 7515) from its two parts in JSON. Which kind of signature it gets follows from the key
+    .token := {
+        header : String
+        claims : String
+        key : String
+        -> String
+        ---
+        made := read_key(key)
+        elliptic? := made.at(0)
+        about := JSON.read(header)
+        about.set!('alg', elliptic? ? 'ES256' ! 'RS256')
+        text := Base64.write_url(JSON.write(about)) ++ '.' ++ Base64.write_url(claims)
+        signature := library().sign(elliptic?, made.at(1), made.at(2), text)
+        if(signature.nil?) { broken() }
+        text ++ '.' ++ Base64.write_url(elliptic? ? { two_numbers(signature) } ! signature)
+    }
+
+    # Returns the part of the key that signs, as a Mac reads it. Only for tests
+    ._for_mac := { key | read_key(key).at(2) }
+}

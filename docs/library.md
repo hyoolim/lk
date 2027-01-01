@@ -1612,6 +1612,37 @@ s3.fetch(Web.Request {
 - For Cloudflare R2 the region is `auto`, and for DynamoDB the service is `dynamodb`. The address is the one that the service gives you.
 - The parts of the query are sent in the order of the alphabet, since that's how they're signed.
 
+### Tokens for Google and Apple
+
+Other services want a token that's signed with a private key, a JSON Web Token or JWT. `jwt` makes one from what's in it, and is a `Secret` too:
+
+```madi
+key := Secret { name = 'GOOGLE_KEY' }
+key.jwt(Map.new([['iss', 'jo']]))               # => Secret { name = 'jwt:eyJ0eXAiOiJKV1QifQ.eyJpc3MiOiJqbyJ9:GOOGLE_KEY' }
+```
+
+The signature is made when the request leaves. With a key for RSA it's RS256, and with one for the curve P-256 it's ES256. This gets a token for a service account of Google:
+
+```
+token_site := 'https://oauth2.googleapis.com'
+google := Web.access([token_site], [Web.secret('GOOGLE_KEY', token_site, Environment.at('GOOGLE_KEY'))])
+claims := Map.new([
+    ['iss', 'teas@my-project.iam.gserviceaccount.com'], ['aud', token_site ++ '/token'], ['iat', now], ['exp', now + 1.h.seconds]
+    ['scope', 'https://www.googleapis.com/auth/spreadsheets']
+])
+Granted := type { access_token : Secret }
+google.fetch(Web.Request {
+    url = token_site ++ '/token', method = 'POST', expects = Granted, secrets_for = ['https://sheets.googleapis.com']
+    headers = [['content-type', 'application/x-www-form-urlencoded']]
+    body = Address.write_query([['grant_type', 'urn:ietf:params:oauth:grant-type:jwt-bearer'], ['assertion', google.secret('GOOGLE_KEY').jwt(claims)]])
+})
+```
+
+- The secret is all of the key, from `-----BEGIN PRIVATE KEY-----` to the end. In a file for `--secrets` it has to be on one line, with `\n` for each new line, as Google writes it.
+- A second argument is for the header, such as `Map.new([['kid', 'KEY1234567']])` for Apple.
+- The signature comes from OpenSSL on Linux and from macOS on a Mac. That's the one of your computer, so its updates also keep this safe.
+- In a form, as above, the value of a secret is written the way a form needs it.
+
 This uses [libcurl](https://curl.se/libcurl/). It's the one of your computer, so its updates also keep HTTPS safe. If it isn't there, `Web.fetch` raises an error that says so.
 
 ## AI

@@ -368,7 +368,10 @@ Web.extend {
             }
             Nil
         }
-        marks_in := { text | secrets.keep { s | !text.find(mark(s), 0).nil? } }
+        marks_in := { text |
+            signers := SignedRequest.jwts_in(text).map { j | j.at(3) }
+            secrets.keep { s | text.has?(mark(s)) || signers.has?(s.name) }
+        }
 
         # Raises an error if the program may not send this
         check := { request |
@@ -414,24 +417,23 @@ Web.extend {
         # Puts the values in, right before a request leaves
         fill := { request |
             check_secrets(request, Web.site(request.url))
-            put := { text | held.each { s | text = text.replace(mark(s), s.value) }; text }
+            with_jwts := { text | put_jwts(text, request) }
+            put := { text | text = with_jwts(text); held.each { s | text = text.replace(mark(s), s.value) }; text }
             put_header := { h |
                 if(!(h.at(0).lc == 'authorization' && SignedRequest.marked?(h.at(1)))) { return(put(h.at(1))) }
-                text := h.at(1)
+                text := with_jwts(h.at(1))
                 held.each { s | text = text.replace(mark(s), Web.encode(s.value)) }
                 text
             }
-            json? := { r | r.headers.any? { h | h.at(0).lc == 'content-type' && !h.at(1).lc.find('json', 0).nil? } }
+            body_is? := { r, kind | r.headers.any? { h | h.at(0).lc == 'content-type' && h.at(1).lc.has?(kind) } }
             put_body := { r |
-                if(!json?(r)) {
-                    put(r.body)
-                } else {
-                    text := r.body
-                    held.each { s | text = text.replace(mark(s), in_json(s.value)) }
-                    text
-                }
+                json? := body_is?(r, 'json')
+                if(!json? && !body_is?(r, 'x-www-form-urlencoded')) { return(put(r.body)) }
+                text := with_jwts(r.body)
+                held.each { s | text = text.replace(mark(s), json? ? { in_json(s.value) } ! { Web.encode(s.value) }) }
+                text
             }
-            url := request.url
+            url := with_jwts(request.url)
             held.each { s | url = url.replace(mark(s), Web.encode(s.value)) }
             filled := Web.Request {
                 url = url, method = request.method, body = put_body(request)
@@ -443,6 +445,28 @@ Web.extend {
             as_asked := request.headers.find { h | h.at(0).lc == 'authorization' } .at(1)
             made.push!([request, finished.at(1), as_asked])
             finished.at(0)
+        }
+
+        # Returns the text with the values in it, for what Madi itself sends to
+        # one of the sites, see page_server/logins.madi
+        reveal := { text, allowed |
+            marks_in(text).each { s |
+                if(!allowed.has?(s.site)) { raise('The secret ' ++ s.name ++ ' is for ' ++ s.site ++ ', not for ' ++ allowed.last) }
+            }
+            text = put_jwts(text, Nil)
+            held.each { s | text = text.replace(mark(s), s.value) }
+            text
+        }
+        put_jwts := { text, request |
+            SignedRequest.jwts_in(text).each { jwt |
+                key := held.find { s | s.name == jwt.at(3) }
+                if(!key.nil?) {
+                    token := SignedRequest.make_jwt(jwt, key.value)
+                    if(!request.nil?) { made.push!([request, token, jwt.at(0)]) }
+                    text = text.replace(jwt.at(0), token)
+                }
+            }
+            text
         }
 
         # What was made from secrets for the requests that are on their way, as

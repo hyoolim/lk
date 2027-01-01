@@ -1196,6 +1196,12 @@ Secret.extend {
             raise('A Secret in a reply has to be hidden before it is read. Give the request the type, as in expects = Login')
         }
     }
+
+    # Returns what stands for a JSON Web Token that's signed with this key,
+    # as Google and Apple want it. The claims are a Map or a record, and the
+    # header has what else it needs, such as kid.
+    .jwt := { claims -> Secret | SignedRequest.jwt(SELF, claims, Map.new) }
+    .jwt += { claims, header -> Secret | SignedRequest.jwt(SELF, claims, header) }
     .to_json := { -> String | .toString }
     .toCode := { -> String | .toString }
     .toString := { -> String | ._type? ? 'Secret' ! { '{secret:' ++ .name ++ '}' } }

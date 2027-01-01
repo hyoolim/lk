@@ -107,6 +107,22 @@ foreach(extension web connection)
     install(TARGETS madi-${extension} DESTINATION lib/madi)
 endforeach()
 
+# Signatures with RSA and ES256 (src/ext/sign.c), which are made by what the computer has for that
+add_library(madi-sign MODULE src/ext/sign.c)
+target_include_directories(madi-sign PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/rt
+)
+target_link_libraries(madi-sign PRIVATE madi ${CMAKE_DL_LIBS})
+
+if(APPLE)
+    target_link_libraries(madi-sign PRIVATE "-framework CoreFoundation" "-framework Security")
+endif()
+
+set_target_properties(madi-sign PROPERTIES SUFFIX ".so")
+install(TARGETS madi-sign DESTINATION lib/madi)
+
 # Databases (src/ext/database.c), which are only loaded by programs that have one. SQLite is in there too
 add_library(madi-sqlite OBJECT src/ext/sqlite/sqlite3.c)
 set_target_properties(madi-sqlite PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)

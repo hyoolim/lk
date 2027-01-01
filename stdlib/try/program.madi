@@ -1,5 +1,5 @@
 # Tries many sessions of a program
-needs(Database, Replay, VirtualMachine, Web)
+needs(Database, Replay, SignedRequest, VirtualMachine, Web)
 Try.extend {
     # Tries sessions of a recorded program. examples are recordings, whose
     # texts and replies it uses too. If refuse? is True, a click that breaks
@@ -147,7 +147,8 @@ Try.extend {
             text := Web.request_line(request) ++ Newline ++ Web.request_block(request)
 
             # A secret is for the first site that it goes to
-            secrets.each { s | if(s.site.nil? && (text.has?('{secret:' ++ s.name ++ '}'))) { s.site = site } }
+            signers := SignedRequest.jwts_in(text).map { j | j.at(3) }
+            secrets.each { s | if(s.site.nil? && (text.has?('{secret:' ++ s.name ++ '}') || signers.has?(s.name))) { s.site = site } }
             ([site] ++ (request.secrets_for.map { s | Web.site(s) })).each { s | if(!sites.has?(s)) { sites.push!(s) } }
             check(request)
         }

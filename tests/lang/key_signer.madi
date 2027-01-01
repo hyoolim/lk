@@ -1,0 +1,107 @@
+# Signatures with RSA and ES256. openssl makes the keys, and says whether the signatures are right
+Tester := use('tester').Tester
+error := { run | rescue { e | e.message }; run(); 'no error' }
+attempt_to := { run | rescue { e | sign_nothing }; run() }
+sign_nothing := "a.b.AA"
+site := 'https://example.com'
+
+# Writes the two numbers of ES256 as a list in DER, which openssl wants
+der := { text |
+    parts := [0, 32].map { at |
+        bytes := text.bytes.slice(at, 32)
+        while(bytes.at(0) == 0) { bytes = bytes.offset(1) }
+        if(bytes.at(0) > 127) { bytes = [0] ++ bytes }
+        String.from_bytes([2, bytes.size] ++ bytes)
+    }
+    String.from_bytes([48, parts.join.bytes.size]) ++ parts.join
+}
+
+Directory.temporary { folder |
+    path := { name | Path.join(folder.path, name) }
+    openssl := { args... |
+        result := Command.run(['openssl'] ++ args)
+        if(result.status != 0) { raise('openssl: ' ++ result.errors) }
+        result.output
+    }
+    make := { name, args... | openssl('genpkey', '-out', path(name), '-algorithm', *args); File.read(path(name)) }
+    elliptic := { name, curve | make(name, 'EC', '-pkeyopt', 'ec_paramgen_curve:' ++ curve, '-pkeyopt', 'ec_param_enc:named_curve') }
+    rsa := make('rsa', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048')
+    ec := elliptic('ec', 'prime256v1')
+    openssl('rsa', '-in', path('rsa'), '-pubout', '-out', path('rsa-public'))
+    openssl('ec', '-in', path('ec'), '-pubout', '-out', path('ec-public'))
+
+    # The older forms for only one kind, where openssl puts the curve in front of the key
+    openssl('rsa', '-traditional', '-in', path('rsa'), '-out', path('old-rsa'))
+    openssl('ec', '-no_public', '-in', path('ec'), '-out', path('only-ec'))
+    openssl('ec', '-in', path('ec'), '-out', path('old-ec'))
+    old_ec := openssl('ecparam', '-name', 'prime256v1') ++ File.read(path('old-ec'))
+    right? := { key, token |
+        kind := key == rsa ? 'rsa-public' ! 'ec-public'
+        parts := token % '.'
+        signature := Base64.read(parts.at(2))
+        File.write(path('text'), parts.first(2).join('.'))
+        File.write(path('signature'), kind == 'rsa-public' ? { signature } ! { der(signature) })
+        Command.run(['openssl', 'dgst', '-sha256', '-verify', path(kind), '-signature', path('signature'), path('text')]).status == 0
+    }
+    sign := { key | KeySigner.token('{"kid":"K1"}', '{"iss":"jo"}', key) }
+    header := { token | JSON.read(Base64.read((token % '.').at(0))) }
+
+    Tester.new('KeySigner').do {
+        .test('RSA', right?(rsa, sign(rsa)), True)
+        .test('ES256', 1.to(20).all? { i | right?(ec, sign(ec)) }, True)
+        .test('older form', [right?(rsa, sign(File.read(path('old-rsa')))), right?(ec, sign(old_ec))], [True, True])
+        .test('on one line', right?(rsa, sign(rsa.replace(Newline, '\\n'))), True)
+        .test('from Windows', right?(ec, sign(ec.replace(Newline, '\r\n'))), True)
+        .test('header', [header(sign(rsa)), header(sign(ec))], [Map.new([['kid', 'K1'], ['alg', 'RS256']]), Map.new([['kid', 'K1'], ['alg', 'ES256']])])
+        .test('claims', Base64.read((sign(ec) % '.').at(1)), '{"iss":"jo"}')
+        .test('sizes', [Base64.read((sign(rsa) % '.').at(2)).bytes.size, Base64.read((sign(ec) % '.').at(2)).bytes.size], [256, 64])
+        for_mac := KeySigner._for_mac(ec).bytes
+        .test('for a Mac', [for_mac.size, for_mac.at(0), KeySigner._for_mac(old_ec).bytes == for_mac], [97, 4, True])
+
+        .test('without the public half', KeySigner._for_mac(File.read(path('only-ec'))), '')
+
+        # Keys that don't work
+        broken := 'The key for signing is broken. It has to be all of the text, from BEGIN to END'
+        lines := rsa.trim.lines
+        cut := (lines.first(5) ++ [lines.last]).join(Newline)
+        .test('broken', ['', 'x', rsa.limit(200), cut, rsa.replace('M', '?'), rsa.replace('PRIVATE', 'PUBLIC')].map { k | error { sign(k) } } .unique, [broken])
+        changed := Base64.read(lines.slice(1, lines.size - 2).join).bytes
+        300.to(1100).each { i | changed(i) = 7 }
+        pem_of := { bytes | "-----BEGIN PRIVATE KEY-----\n" ++ Base64.write(String.from_bytes(bytes)) ++ "\n-----END PRIVATE KEY-----" }
+        wrong := pem_of(changed)
+        .test('other numbers', right?(rsa, attempt_to { sign(wrong) }), False)
+        nonsense := [[0x30], [0x30, 0x84, 1, 1, 1, 1], [0x30, 0x82, 1], [0x30, 5, 2], [0x30, 0], [2, 1, 5], [0x30, 3, 2, 1, 5], [0x30, 6, 2, 1, 5, 4, 1, 1]]
+        .test('nonsense', nonsense.map { bytes | error { sign(pem_of(bytes)) } } .unique, [broken])
+        half := [0x30, 0x82, 1, 7, 2, 1, 0, 2, 0x82, 1, 0] ++ 1.to(256).map { i | 7 }
+        .test('half of it', error { sign(pem_of(half).replace('PRIVATE', 'RSA PRIVATE')) }, broken)
+        .test('too short', error { sign(make('short', 'RSA', '-pkeyopt', 'rsa_keygen_bits:1024')) } .has?('needs at least 2048 bits'), True)
+        .test('another curve', error { sign(elliptic('p384', 'secp384r1')) } .has?('with the curve P-256'), True)
+        .test('another kind', error { sign("-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----") } .has?('with the curve P-256'), True)
+        .test('with a password', error { sign("-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----") } .has?('openssl pkey -in'), True)
+
+        # In a request, where a program never sees the key or the token
+        shop := Web.access([site, 'https://other.com'], [Web.secret('RSA', site, rsa), Web.secret('EC', site, ec), Web.secret('NAME', site, 'a&b "c"')])
+        key := shop.secret('EC')
+        token := key.jwt(Map.new([['iss', 'jo'], ['iat', 5.7], ['exp', 10]]), Map.new([['kid', 'K1']]))
+        .test('what stands for it', token.toString, '{secret:jwt:' ++ Base64.write_url('{"kid":"K1","typ":"JWT"}') ++ '.' ++ Base64.write_url('{"exp":10,"iat":5,"iss":"jo"}') ++ ':EC}')
+        request := Web.Request {
+            url = site ++ '/?token=' ++ token, method = 'POST'
+            headers = [['Authorization', 'Bearer ' ++ token], ['Content-Type', 'application/x-www-form-urlencoded']]
+            body = Address.write_query([['name', shop.secret('NAME')], ['assertion', shop.secret('RSA').jwt(Map.new([['a', 1]]))]])
+        }
+        .test('allowed', error { shop.check(request) }, 'no error')
+        .test('another site', error { shop.check(request.with { url = 'https://other.com' }) } .has?('The secret RSA is for ' ++ site), True)
+        filled := shop.fill(request)
+        sent := filled.headers.at(0).at(1).after('Bearer ')
+        form := Address.read_query(filled.body)
+        .test('sent', [right?(ec, sent), right?(rsa, form.at(1).at(1)), right?(ec, filled.url.after('token='))], [True, True, True])
+        .test('a secret in a form', form.at(0).at(1), 'a&b "c"')
+        .test('hidden in the reply', shop.receive(1, request, Web.Reply { status = 200, body = 'You sent ' ++ sent }).body, 'You sent ' ++ token)
+        .test('as a password', Base64.read(shop.fill(Web.Request { url = site } .login('jo', token)).headers.at(0).at(1).after(' ')).startsWith('jo:eyJ'), True)
+        .test('for Madi itself', [right?(ec, shop.reveal(token.toString, [site])), error { shop.reveal(token.toString, ['https://other.com']) }], [True, 'The secret EC is for ' ++ site ++ ', not for https://other.com'])
+        .test('not claims', error { key.jwt([1]) }, 'The claims and header of a JWT are a Map or a record')
+        .test('signed twice', error { token.jwt(Map.new) }, 'Only a key can sign a JWT')
+        .test('only half of it', shop.fill(Web.Request { url = site, method = 'POST', body = '{secret:jwt:a:EC} {secret:jwt:a.b' }).body, '{secret:jwt:a:EC} {secret:jwt:a.b')
+        .finish
+    }
+}

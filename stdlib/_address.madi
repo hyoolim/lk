@@ -47,10 +47,12 @@ read_query := { text : String -> List |
         [name, value].map { t | decode(t.replace('+', ' ')) }
     }
 }
+
+# A Secret stays as it is, since whoever sends it off writes its value in the same way
 write_query := { pairs : List -> String |
     pairs.map { pair |
         if(!pair.is?(List) || (pair.is?(List) && pair.size != 2)) { raise("A query has lists with a name and a value, not {pair.toCode}") }
-        pair.map { v | encode(v.toString) } .join('=')
+        pair.map { v | v.is?(Secret) ? { v.toString } ! { encode(v.toString) } } .join('=')
     } .join('&')
 }
 

@@ -3,11 +3,13 @@
 #
 #     authorization: {login:jo:{secret:SHOP_KEY}}
 #     authorization: {aws:eu-west-1/s3/AKIAEXAMPLE/{secret:AWS_KEY}}
+#     authorization: Bearer {secret:jwt:eyJ0eXAiOiJKV1QifQ.eyJpc3MiOiJqbyJ9:GOOGLE_KEY}
 #
 # Web.access puts the values in, written as in an address, and finish here makes the header from that. The
 # steps for Amazon are in https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv.html
-needs(Hash, Time, Web)
+needs(Hash, KeySigner, Time, Web)
 SignedRequest := Object.with { }
+Jwt_mark := '{secret:jwt:'
 part_of := { value | value.is?(Secret) ? { value.toString } ! { Web.encode(value) } }
 text_or_secret := { value, what |
     if(!(value.is?(String) || value.is?(Secret))) { raise(what ++ ' has to be a String or a Secret, not ' ++ value.toCode) }
@@ -43,6 +45,35 @@ SignedRequest.extend {
         signed := with_header(request, 'authorization', '{aws:' ++ region ++ '/' ++ service ++ '/' ++ part_of(key) ++ '/' ++ secret ++ '}')
         token.nil? ? signed ! { with_header(signed, 'x-amz-security-token', text_or_secret(token, 'The token of a session').toString) }
     }
+
+    .jwt := { secret, claims, header |
+        as_map := { value | JSON.read(JSON.write(value)) }
+        claims = as_map(claims)
+        header = as_map(header)
+        if(!(claims.is?(Map) && header.is?(Map))) { raise('The claims and header of a JWT are a Map or a record') }
+
+        # now has parts of a second, which some services refuse
+        ['iat', 'exp', 'nbf'].each { name | if(claims.at(name).is?(Float)) { claims.set!(name, claims.at(name).floor) } }
+        if(!header.has?('typ')) { header.set!('typ', 'JWT') }
+        if(!secret.is?(Secret) || secret.name.has?(':')) { raise('Only a key can sign a JWT') }
+        Secret { name = 'jwt:' ++ Base64.write_url(JSON.write(header)) ++ '.' ++ Base64.write_url(JSON.write(claims)) ++ ':' ++ secret.name }
+    }
+
+    # What stands for such tokens in a text, as [all of it, header, claims, name of the key]
+    .jwts_in := { text |
+        found := []
+        at := text.find(Jwt_mark)
+        while(!at.nil?) {
+            end := text.find('}', at)
+            mark := end.nil? ? '' ! { text.slice(at, end + 1 - at) }
+            parts := mark.offset(Jwt_mark.size) % ':'
+            about := parts.at(0) % '.'
+            if(parts.size == 2 && about.size == 2) { found.push!([mark, about.at(0), about.at(1), parts.at(1).slice(0, parts.at(1).size - 1)]) }
+            at = text.find(Jwt_mark, at + 1)
+        }
+        found.unique
+    }
+    .make_jwt := { jwt, key | KeySigner.token(Base64.read(jwt.at(1)), Base64.read(jwt.at(2)), key) }
 
     # Makes the header of a request that's ready apart from that. Returns the request and what nobody else
     # should see of the header, or Nil if there's nothing to do

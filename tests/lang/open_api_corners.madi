@@ -1,0 +1,163 @@
+# What real specs do that no good one would, for madi api. The rest is in open_api.madi
+Tester := use('tester').Tester
+Tester.new('OpenAPI corners').do {
+    asked := []
+    replies := []
+    carry := { request | asked.push!(request); replies.shift! ||| Web.Reply { status = 200, body = '{}' } }
+    answer := { body | replies.push!(Web.Reply { status = 200, body = body }) }
+    last := { | asked.at(-1) }
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    written := { text, from | OpenAPI.write_file(OpenAPI.parse_spec(text, from), [], Map.new, False, 'madi api x') }
+
+    # Checks what it wrote too, since each of these once gave code that couldn't be read
+    load := { text |
+        Directory.temporary { folder |
+            path := Path.join(folder.path, 'made.madi')
+            File.write(path, text)
+            mistakes := Check.find_mistakes(path, text)
+            if(mistakes.size > 0) { raise(mistakes.map { m | "{m.line}: {m.text}" } .join("\n")) }
+            use(path.before('.madi'))
+        }
+    }
+
+    # One call, with its parameters, body or reply
+    call := { lines... |
+        "openapi: 3.0.0\ninfo: \{}\nservers: [\{ url: https://odd.example }]\npaths:\n  /a:\n    post:\n      operationId: go\n" ++
+            lines.map { l | '      ' ++ l } .join("\n") ++ (lines.any? { l | l.startsWith('responses') } ? '' ! "\n      responses: \{ 204: \{ description: Done } }")
+    }
+    made := { lines... | written(call(*lines), 'spec.yaml') }
+    reply := { schema | made('responses: { 200: { description: Done, content: { application/json: { schema: ' ++ schema ++ ' } } } }').text }
+    type_in := { text, name | text.after("\n{name} := ").before("\n") }
+    gives := { schema | reply(schema).after(' gives = ').before("\n") }
+    field := { schema | reply('{ type: object, properties: { f: ' ++ schema ++ ' } }').after("\n    f : ").before("\n") }
+    sent := { schema | made('requestBody: { content: { application/json: { schema: { type: object, properties: { f: ' ++ schema ++ ' } } } } }').text.after("\n    f : ").before("\n") }
+
+    # Types
+    .test('plain values', ['{ const: 4 }', '{ enum: [4, 5] }', '{ enum: [1, a] }', '{ enum: [null] }', '{ enum: [{ a: 1 }] }', '{ enum: [true] }', '{ enum: [a, null] }'].map { s | field(s) }, ['one_of(4)?', 'one_of(4, 5, Number)?', 'Object?', 'Object?', 'Object?', 'one_of(True)?', "one_of('a')?"])
+    .test('many choices', field('{ enum: [' ++ 1.to(50).map { i | "a{i}" } .join(', ') ++ '] }'), 'String?')
+    .test('lists', ['{ type: array }', '{ items: {} }', '{ items: { type: string } }', '{ type: array, items: { description: any } }', '{ type: array, items: { type: integer, nullable: true } }'].map { s | field(s) }, ['List?', 'List?', 'list_of(String)?', 'List?', 'list_of(one_of(Integer, Nil))?'])
+    .test('maps', ['{ type: object }', '{ additionalProperties: true }', '{ additionalProperties: { type: integer } }', '{ type: object, additionalProperties: { description: any } }', '{ type: object, additionalProperties: {} }'].map { s | field(s) }, ['Map?', 'Map?', 'map_of(Integer)?', 'Map?', 'Map?'])
+    .test('several types', ['{ type: [string, integer] }', '{ type: [string, integer, "null"] }', '{ anyOf: [{ type: string }, { nullable: true }] }', '{ oneOf: [{ type: string }, {}] }', '{ oneOf: [{ enum: [a] }, { type: integer }, { enum: [null] }] }', '{ anyOf: [{ const: null }, { type: [boolean, "null"] }] }'].map { s | field(s) }, ['one_of(String, Integer)?', 'one_of(String, Integer)?', 'String?', 'Object?', "one_of('a', Integer)?", 'Boolean?'])
+    .test('limits', ['{ type: integer, minimum: 1.5 }', '{ type: number, minimum: 1, maximum: 2.5 }', '{ type: integer, minimum: 5, maximum: 2 }', '{ type: integer, minimum: -9223372036854775808 }', '{ type: number }', '{ type: what }', 'true'].map { s | sent(s) }, ['Integer?', 'Number.from(1, 2.5)?', 'Integer.from(5)?', 'Integer?', 'Number?', 'Object?', 'Object?'])
+    .test('allOf with one', field('{ nullable: true, x-a: 1, allOf: [{ type: string }] }'), 'String?')
+    .test('a field that is not there yet', reply('{ type: object, required: yes, properties: { f: { type: string } } }').has?('f : String?'), True)
+    .test('whole replies', ['{ type: string, nullable: true }', '{}', '{ enum: [a, b, c] }'].map { s | gives(s) }, ['one_of(String, Nil)', 'Object', "one_of('a', 'b', 'c', String)"])
+
+    # Options with fields of their own, and names for those without one
+    text := reply('{ type: object, properties: { id: { type: string } }, oneOf: [{ properties: { a: { type: string } } }, { properties: { id: { type: integer }, b: { type: string } } }] }')
+    .test('fields of each kind', type_in(text, 'GoReply') ++ text.after('GoReply := type {').before('}').words.join(' '), 'type {id : String? a : String? b : String?')
+    text = reply('{ oneOf: [{ properties: { a: { type: string } } }, { properties: { b: { type: string } } }, { title: Long, properties: { c: { type: string } } }] }')
+    .test('names of kinds', ['GoReply1', 'GoReply2', 'Long'].map { n | type_in(text, n) }, ['type {', 'type {', 'type {'])
+    shared := "components:\n  schemas:\n    Node: \{ oneOf: [\{ type: string }, \{ type: array, items: \{ $ref: '#/components/schemas/Node' } }] }\n    Kind: \{ type: string, enum: [one-long-choice, another-long-choice, and-the-last-choice-of-them] }\n    'a b/c%': \{ type: object, properties: \{ x: \{ type: string } } }\n"
+    text = written(shared ++ call('parameters: [{ name: k, in: query, schema: { $ref: "#/components/schemas/Kind" } }]', 'responses: { 200: { description: "", content: { application/json: { schema: { type: object, required: [n, k, p], properties: { n: { $ref: "#/components/schemas/Node" }, k: { $ref: "#/components/schemas/Kind" }, j: { $ref: "#/components/schemas/Kind" }, p: { $ref: "#/components/schemas/a%20b~1c%25" } } } } } } }'), 'x').text
+    load(text)
+    .test('one that has itself in it', text.has?('n : one_of(list_of(Object), String)') || text.has?('n : one_of(List, String)'), True)
+    .test('names for long ones', [text.has?("\nKind := one_of('one-long-choice', 'another-long-choice', 'and-the-last-choice-of-them', String)"), text.has?("\nKind2 := one_of('one-long-choice', 'another-long-choice', 'and-the-last-choice-of-them')"), text.has?("    k : Kind2?\n")], [True, True, True])
+    .test('odd names', text.has?('p : ABC'), True)
+
+    # What's only for one way
+    text = made('requestBody: { required: true, content: { application/json: { schema: { type: object, required: [id, a, b], properties: { id: { type: string, readOnly: true }, a: { type: string, description: What it is. More }, b: { type: string, nullable: true } } } } } }').text
+    .test('only for reading', text.after('Go := type {').before("\n}").lines.map { l | l.trim }, ['', '# What it is', 'a : String', 'b : one_of(String, API.Null)'])
+
+    # Calls
+    api := { lines... | load(made(*lines).text).open(@carry) }
+    with := { lines... | load(made(*lines).text) }
+    odd := with('parameters: [{ name: a, in: query, content: { application/json: { schema: { type: array, items: { type: string } } } } }, { name: b, in: query, style: deepObject, schema: { type: array, items: { type: string } } }, { name: c, in: query, explode: false, schema: { oneOf: [{ type: string }, { type: array, items: { type: string } }] } }, { name: l, in: header, schema: { type: array, items: { type: string } } }, { name: t, in: query, schema: { type: string, format: date-time } }, { name: n, in: query }, { name: Accept, in: header }, { name: s, in: cookie }]')
+    odd.open(@carry).go(odd.Go { a = ['1', '2'], b = ['x'], c = ['y', 'z'], l = ['p', 'q'], t = Time.read('2026-12-31T09:30:00Z'), n = API.Null })
+    .test('odd parameters', last().url.after('?'), 'a=1&a=2&b%5B0%5D=x&c=y%2Cz&t=2026-12-31T09%3A30%3A00Z&n=')
+    .test('a list in a header', last().headers.last, ['l', 'p,q'])
+    odd = with('parameters: [{ name: dry, in: query, schema: { type: boolean } }]', 'requestBody: { required: true, content: { text/plain: { schema: { type: string } } } }')
+    odd.open(@carry).go(odd.Go { dry = True, body = 'as it is' })
+    .test('text next to a parameter', [last().url, last().body], ['https://odd.example/a?dry=true', 'as it is'])
+    odd = with('requestBody: { required: true, content: { "*/*": { schema: { type: string } } } }')
+    odd.open(@carry).go('raw')
+    .test('anything', [last().body, last().headers.last], ['raw', ['Content-Type', 'application/octet-stream']])
+    odd = with('requestBody: { required: true, content: { application/x-www-form-urlencoded: { schema: { type: object, additionalProperties: { type: string } } } } }')
+    odd.open(@carry).go(Map.new([['a b', '1']]))
+    .test('a form of anything', last().body, 'a%20b=1')
+    odd = with('requestBody: { content: { application/json: { schema: { type: boolean } } } }')
+    odd.open(@carry).go(False)
+    .test('only False', last().body, 'false')
+    odd = with('parameters: [{ name: a, in: query, schema: { type: string } }, { name: b, in: query, schema: { type: string } }]', 'requestBody: { content: { application/json: { schema: { type: object, properties: { a: { type: string } } } } } }')
+    odd.open(@carry).go(odd.Go { a = '1', b = '2' })
+    .test('the same in two places', [last().url, last().body], ['https://odd.example/a?b=2', '{"a":"1"}'])
+    .test('needed in two places', made('parameters: [{ name: a, in: query, required: true, schema: { type: string } }]', 'requestBody: { content: { application/json: { schema: { type: object, properties: { a: { type: string } } } } } }').left_out, [['go', 'it has a in two places']])
+    .test('a secret that could add to the address', { odd.open(@carry).go(odd.Go { b = '\{secret:&c=1}' }); last().url }(), 'https://odd.example/a?b=%7Bsecret%3A%26c%3D1%7D')
+    .test('only the start of one', { odd.open(@carry).go(odd.Go { b = '\{secret:A' }); last().url }(), 'https://odd.example/a?b=%7Bsecret%3AA')
+
+    # Replies
+    several := 'responses: { 200: { description: "", content: { application/vnd.x+json: { schema: { type: string } } } }, 202: { description: "", content: { application/json: { schema: { type: integer, nullable: true } } } }, 299: "odd" }'
+    .test('several replies', made(several).text.after(' gives = ').before("\n"), 'one_of(String, Integer, Nil)')
+    answer('5')
+    .test('one of them', api(several).go(), 5)
+    .test('asking for its kind', last().headers.first, ['Accept', 'application/vnd.x+json'])
+    .test('only default', made('responses: { default: { description: "", content: { application/json: { schema: { type: integer } } } } }').text.after(' gives = ').before("\n"), 'Integer')
+    .test('only errors', made('responses: { default: { description: "", content: { application/json: { schema: { type: integer } } } }, 301: { description: "" } }').text.has?('gives'), False)
+    answer('{"a": {"b": [{"c": 1}]}}')
+    deep := api('responses: { 200: { description: "", content: { application/json: { schema: { type: object, properties: { a: { type: object, additionalProperties: { type: array, items: { type: object, properties: { c: { type: string } } } } } } } } } } }')
+    .test('where it is wrong', attempt { deep.go() } .after("--field '"), "GoReplyAValue.c=Object?', or with the type that it has")
+    answer('{"a": 5}')
+    .test('a list that is none', attempt { deep.go() } .after("--field '").before("'"), 'GoReply.a=Object?')
+    answer('{"f": [null]}')
+    .test('nothing in a list', attempt { api('responses: { 200: { description: "", content: { application/json: { schema: { type: object, properties: { f: { type: array, items: { type: string } } } } } } } }').go() } .after(': '), "f(0) in the JSON must be a String, not Nil. If that's how it is, write the file again with --field 'GoReply.f=Object?', or with the type that it has")
+
+    # Servers
+    server := { servers, from | written(call('tags: []').replace('servers: [{ url: https://odd.example }]', servers), from).text.after("\n    _start('").before("'") }
+    .test('addresses', [
+        server('servers: [{ url: //b.example/x// }]', 'x')
+        server('servers: [{ url: v1 }]', 'http://c.example/docs/spec.yaml')
+        server('servers: [{ url: /v1 }]', 'spec.yaml')
+        server('servers: []', 'https://c.example/spec.yaml')
+        server('servers: [{ url: "https://{a}.example", variables: { a: { default: d } } }]', 'x')
+    ], ['https://b.example/x', 'http://c.example/v1', '', '', 'https://d.example'])
+    nowhere := load(written(call('tags: []').replace('servers: [{ url: https://odd.example }]', 'servers: []'), 'x').text).open(@carry)
+    .test('no address', attempt { nowhere.go() }, "The spec doesn't say where the server is. Set it first, as in shop.api.server = 'https://example.com'")
+
+    # Keys that are only said for each call, or not at all
+    scheme := "components: \{ securitySchemes: \{ k: \{ type: apiKey, in: header, name: X-K }, m: \{ type: mutualTLS } } }\n"
+    by_call := load(written(scheme ++ call('security: [{ k: [] }]'), 'x').text)
+    by_call.open(@carry, '1').go()
+    .test('a key for each call', last().headers.last, ['X-K', '1'])
+    nobody := load(written(scheme ++ call('tags: []'), 'x').text)
+    nobody.open(@carry, '2').go()
+    .test('a key that nobody asks for', last().headers.last, ['X-K', '2'])
+    .test('a key that is not there', written(scheme ++ "security: [\{ z: [] }]\n" ++ call('tags: []'), 'x').text.has?("'Bearer ' ++ key"), True)
+
+    # Paths
+    paths := { lines... | written("openapi: 3.0.0\npaths:\n" ++ lines.map { l | '  ' ++ l } .join("\n"), 'https://p.example/s') }
+    text = paths('/a/{x}/{on}:', '  parameters: [{ name: x, in: path, schema: { type: integer } }, { name: q, in: query }]', '  get:', '    parameters: [{ name: x, in: path, schema: { type: boolean } }]', '/b: 5', '/c: { get: { operationId: "+1", summary: One.\u0020 }, head: { operationId: "+1" }, trace: {} }'.replace('\u0020', '')).text
+    .test('parts of a path', [text.has?('get_a_x_on += {'), text.has?('x? : Boolean'), text.has?('value : ') || text.has?('on : String')], [True, True, True])
+    .test('the same name twice', [text.has?('plus_1 := {'), text.has?('plus_12 := {')], [True, True])
+    .test('an untitled one', text.lines.first, "# An API, version ?. Written by madi api, so don't change it by hand.")
+
+    # Comments
+    .test('links', ['see [a](b', 'a](b) c', 'x < y', 'a <b', '[x](y) and [z](w).'].map { t | OpenAPI.sentence(t, 90) }, ['see [a](b', 'a](b) c', 'x < y', 'a <b', 'x and z'])
+    .test('no text', OpenAPI.sentence(Nil, 9), '')
+
+    # Older ones
+    swagger := { lines... | written((['swagger: "2.0"'] ++ lines).join("\n"), 'https://s.example/spec').text }
+    .test('no host', swagger('basePath: /v2', 'paths: { /a: { get: {} } }').has?("_start('https://s.example/v2'"), True)
+    .test('no https', swagger('host: h.example', 'basePath: /', 'schemes: [http]', 'paths: { /a: { get: {} } }').has?("_start('http://h.example'"), True)
+    text = swagger('host: h.example', 'consumes: [text/plain]', 'produces: [text/plain]', 'schemes: []', 'securityDefinitions: { k: { type: apiKey, in: query, name: key } }', 'parameters: { A: { name: a, in: query, type: string } }', 'paths:', '  /a:', '    parameters: [{ name: a, in: query, type: integer }]', '    post:', '      parameters: [{ name: a, in: query, type: boolean }, { name: b, in: body, schema: { type: string } }]', '      responses: { 200: { description: "", schema: { type: string } } }', '    put:', '      consumes: [application/json]', '      parameters: [{ name: f, in: formData, type: string, x-nullable: true }]')
+    load(text)
+    .test('kinds of Swagger', [text.has?("sends = 'text/plain'"), text.has?("accepts = 'text/plain'"), text.has?('a : Boolean?'), text.has?("sends = 'application/x-www-form-urlencoded'"), text.has?("['query', 'key', key]")], [True, True, True, True, True])
+    google := written('{"kind": "discovery#restDescription", "methods": {"look": {"id": "g.look", "path": "look/{id}", "httpMethod": "GET", "parameters": {"id": {"type": "string", "location": "path", "enum": ["a", "b"]}}}}}', 'x').text
+    load(google)
+    .test('a small one of Google', [google.has?("look := \{ id : one_of('a', 'b') |"), google.has?("open += \{ carry : Function")], [True, True])
+
+    # Specs in several files
+    Directory.temporary { folder |
+        write := { name, lines... | File.write(Path.join(folder.path, name), lines.join("\n")) }
+        Directory.new(Path.join(folder.path, 'parts')).create!
+        write('spec.yaml', 'openapi: 3.0.0', 'paths: { /a: { $ref: "./parts/a.yaml" }, /b: { get: { operationId: b, responses: { 200: { description: "", content: { application/json: { schema: { $ref: "common.yaml#/Tea" } } } } } } } }')
+        write('parts/a.yaml', 'get: { operationId: a, responses: { 200: { $ref: "../common.yaml#/responses/Tea" } } }')
+        write('common.yaml', 'responses: { Tea: { description: "", content: { application/json: { schema: { $ref: "#/Tea" } } } } }', 'Tea: { type: object, properties: { more: { $ref: "#/Tea" } } }')
+        parts := OpenAPI.write_file(OpenAPI.read_spec(Path.join(folder.path, 'spec.yaml')), [], Map.new, False, 'x')
+        .test('several files', [parts.calls, parts.types, parts.text.has?('more : Tea?')], [2, 1, True])
+        elsewhere := { ref | write('bad.yaml', 'openapi: 3.0.0', "paths: \{ /a: \{ $ref: \"{ref}\" } }"); attempt { OpenAPI.read_spec(Path.join(folder.path, 'bad.yaml')) } }
+        .test('a file from elsewhere', ['/etc/x.yaml', 'https://x.example/a.yaml'].map { ref | elsewhere(ref).before(', which') }, ['This spec refers to /etc/x.yaml', 'This spec refers to https://x.example/a.yaml'])
+        .test('a file that is not there', elsewhere('nope.yaml').before(' /'), 'There is no')
+    }
+    .test('next to an address', [OpenAPI.next_to('../b.yaml', 'https://x.example/v1/docs/a.yaml?c=1'), OpenAPI.next_to('b.yaml', 'a.yaml'), OpenAPI.next_to('../../../b.yaml', 'https://x.example/a/c.yaml')], ['https://x.example/v1/b.yaml', 'b.yaml', 'https://x.example/../../b.yaml'])
+    .finish
+}

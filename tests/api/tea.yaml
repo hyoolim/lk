@@ -1,0 +1,177 @@
+# A made-up service with what real specs have in them. tests/lang/open_api.madi and run.sh use it
+openapi: 3.1.0
+info:
+  title: Tea & <b>Cake</b>
+  version: 2
+servers:
+  - url: http://{host}/v1/
+    variables:
+      host: { default: tea.example }
+security:
+  - token: []
+components:
+  securitySchemes:
+    token: { type: http, scheme: bearer }
+  parameters:
+    Page:
+      name: page[size]
+      in: query
+      description: How many to **return**. The most is 100.
+      schema: { type: integer, minimum: 1, maximum: 100 }
+  schemas:
+    Color: { type: string, enum: [red, green, 'dark blue'] }
+    Id: { type: string, maxLength: 8 }
+    Tea:
+      type: object
+      required: [id, name, color, price, added, parent, _links]
+      properties:
+        id: { $ref: '#/components/schemas/Id', readOnly: true }
+        name: { type: string, description: What it's called }
+        color: { $ref: '#/components/schemas/Color' }
+        price: { type: number }
+        added: { type: string, format: date-time, readOnly: true }
+        picked: { type: [string, 'null'], format: date }
+        parent:
+          description: What it was made from
+          oneOf: [{ $ref: '#/components/schemas/Tea' }, { type: 'null' }]
+        _links: { type: object, additionalProperties: { type: string } }
+        tags: { type: array, items: { type: [string, 'null'] } }
+        maker:
+          type: object
+          required: [name]
+          properties: { name: { type: string }, since: { type: integer, minimum: -9223372036854775808 } }
+        secret_note: { type: string, writeOnly: true }
+        with: { type: string }
+        anything: {}
+    NewTea:
+      allOf:
+        - $ref: '#/components/schemas/Cup'
+        - type: object
+          required: [name, color]
+          properties:
+            name: { type: string }
+            color: { $ref: '#/components/schemas/Color' }
+            price: { type: number, minimum: 0 }
+            count: { type: integer, minimum: 1 }
+            note: { type: [string, 'null'] }
+            maker: { type: object, properties: { name: { type: string } } }
+    Cup: { type: object, properties: { cup: { type: boolean } } }
+    Group:
+      type: object
+      properties:
+        name: { type: string }
+        inside: { allOf: [{ $ref: '#/components/schemas/Group' }], description: The one around it }
+        more: { allOf: [{ $ref: '#/components/schemas/Group' }, { type: object, properties: { x: { type: integer } } }] }
+    Event:
+      oneOf:
+        - type: object
+          title: Sold
+          required: [type, tea]
+          properties: { type: { const: sold }, tea: { $ref: '#/components/schemas/Id' }, count: { type: integer } }
+        - type: object
+          required: [type]
+          properties: { type: { type: string, enum: [closed] }, at: { type: string, format: date-time } }
+    Problem: { type: object, properties: { message: { type: string } } }
+  responses:
+    Problem:
+      description: Something went wrong
+      content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+paths:
+  /teas:
+    get:
+      operationId: teas/list
+      summary: List the teas, see [the guide](https://tea.example/guide)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - { name: color, in: query, schema: { type: array, items: { $ref: '#/components/schemas/Color' } } }
+        - { name: ids, in: query, explode: false, schema: { type: array, items: { type: integer } } }
+        - { name: made, in: query, style: deepObject, schema: { type: object, additionalProperties: { type: string } } }
+        - { name: X-Trace, in: header, schema: { type: string } }
+        - { name: sold, in: query, schema: { type: boolean } }
+      responses:
+        '200': { description: Teas, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Tea' } } } } }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: teas/create
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/NewTea' } } }
+      responses:
+        '201': { description: Made, content: { application/json: { schema: { $ref: '#/components/schemas/Tea' } } } }
+  /teas/{tea-id}:
+    parameters:
+      - { name: tea-id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      operationId: teas/get
+      responses:
+        '200': { description: The tea, content: { application/json: { schema: { $ref: '#/components/schemas/Tea' } } } }
+        '204': { description: Nothing }
+    patch:
+      operationId: teas/update
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                note: { type: [string, 'null'] }
+                tags: { type: array, items: { type: string } }
+      responses:
+        '200': { description: The tea, content: { application/json: { schema: { $ref: '#/components/schemas/Tea' } } } }
+    delete:
+      operationId: teas/delete
+      deprecated: true
+      responses: { '204': { description: Gone } }
+  /teas/{id}/sold:
+    get:
+      operationId: teas/sold
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Yes or no, content: { application/json: { schema: { type: boolean } } } }
+  /events:
+    get:
+      operationId: events
+      responses:
+        '200': { description: Events, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Event' } } } } }
+  /group:
+    get:
+      operationId: group
+      responses:
+        '200': { description: A group, content: { application/json: { schema: { $ref: '#/components/schemas/Group' } } } }
+  /orders:
+    post:
+      operationId: orders/create
+      servers: [{ url: 'https://orders.example' }]
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            encoding: { items: { style: deepObject } }
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string }
+                items: { type: array, items: { type: object, properties: { tea: { type: string }, count: { type: integer } } } }
+                '@gift': { type: boolean }
+      responses:
+        '200': { description: Done, content: { text/plain: { schema: { type: string } } } }
+  /login:
+    post:
+      operationId: login
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { user: { type: string } } } } }
+      responses:
+        '200': { description: A token, content: { application/json: { schema: { type: object, required: [access-token], properties: { access-token: { type: string } } } } } }
+  /picture:
+    post:
+      operationId: picture/add
+      requestBody: { content: { multipart/form-data: { schema: { type: object } } } }
+      responses: { '200': { description: Fine } }
+  /files/{path}:
+    get:
+      operationId: files/get
+      parameters: [{ name: path, in: path, required: true, x-multi-segment: true, schema: { type: string } }]
+      responses:
+        '200': { description: The file, content: { application/octet-stream: {} } }

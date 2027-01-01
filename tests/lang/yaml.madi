@@ -1,0 +1,105 @@
+Tester := use('tester').Tester
+
+# It was also compared with the files of yaml-test-suite, and with what Python says about OpenAI's spec
+Tester.new('YAML').do {
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    read := { lines... | YAML.read(lines.join("\n")) }
+    show := { lines... | JSON.write(read(*lines)) }
+    wrong := { lines... | attempt { read(*lines) } .replace('Cannot read YAML at ', '') }
+
+    # Plain values
+    .test('words', show('[null, ~, true, False, yes, no, on, Null]'), '[null,null,true,false,"yes","no","on",null]')
+    .test('numbers', show('[1, -2, +3, 007, 0x1F, 0o17, 1.5, -.5, 1e3, 1.2.3, 1_000, 2026-12-31, +x]'), '[1,-2,3,7,31,15,1.5,-0.5,1000.0,"1.2.3","1_000","2026-12-31","+x"]')
+    .test('infinity', [read('.inf'), read('-.INF')], [Float.infinity, -Float.infinity])
+    .test('big numbers', [read('9223372036854775807'), read('123456789012345678901').is?(Float)], [9223372036854775807, True])
+    .test('nothing', [read(''), read('# only this'), read('---'), read('a:')], [Nil, Nil, Nil, Map.new([['a', Nil]])])
+    .test('a sign alone', read('a: +').at('a'), '+')
+    .test('text that looks like a number', show('[1e, e1, 1.e2, .]'), '["1e","e1",100.0,"."]')
+
+    # Maps and lists
+    .test('a map', show('a: 1 # one', 'b:', '  c: x y', '  d:', '', '    - 1', '    - 2'), '{"a":1,"b":{"c":"x y","d":[1,2]}}')
+    .test('a list below its name', show('a:', '- 1', '- b: 2', '  c: 3', '- - 4', '  - 5', 'd: 6'), '{"a":[1,{"b":2,"c":3},[4,5]],"d":6}')
+    .test('empty ones', show('-', '- a:', '-', '  b: 1'), '[null,{"a":null},{"b":1}]')
+    .test('names are text', show('200: ok', 'true: 1', '"a: b": 2', "'it''s': 3", 'x y : 4'), '{"200":"ok","a: b":2,"it\'s":3,"true":1,"x y":4}')
+    .test('colons inside', show('url: https://example.com/a:b', 'time: 12:30:00'), '{"time":"12:30:00","url":"https://example.com/a:b"}')
+    .test('a # inside', show('a: x#y', 'b: "x # y" # z', "c: 'x' "), '{"a":"x#y","b":"x # y","c":"x"}')
+    .test('long names', show('? "/a b"', ': get: 1', '  put: 2', '? c', '? d', ': - 3', 'e: 4'), '{"/a b":{"get":1,"put":2},"c":null,"d":[3],"e":4}')
+
+    # Flow
+    .test('flow', show('a: [1, [2, "x, y"], {b: c, "d":e}, ]', 'b: {}', 'c: { x, y: , z: 1 }'), '{"a":[1,[2,"x, y"],{"b":"c","d":"e"}],"b":{},"c":{"x":null,"y":null,"z":1}}')
+    .test('flow over lines', show('a: [1, # one', '  two', '  words, "three', '  more"', ']', 'b: 2'), '{"a":[1,"two words","three more"],"b":2}')
+    .test('a pair in a list', show('[a: 1, b: , c]'), '[{"a":1},{"b":null},"c"]')
+
+    # Text
+    .test('quotes', show('- "a\\tb\\x41\\u00e9\\U0001F600\\ud83d\\ude00\\/\\e"', "- 'a\\tb''c'"), JSON.write(["a\tbAé😀😀/" ++ String.from_bytes([27]), "a\\tb'c"]))
+    .test('quotes over lines', show('a: "one', '  two', '', '  three \\', '  four"'), '{"a":"one two\\nthree four"}')
+    .test('plain over lines', show('a: one', '  two', '', '  three', 'b: 1'), '{"a":"one two\\nthree","b":1}')
+    .test('kept lines', show('a: |', '  one', '    two', '', '  three', '', 'b: |-', '  x', 'c: |+', '  y', '', 'd: |2', '    z'), '{"a":"one\\n  two\\n\\nthree\\n","b":"x","c":"y\\n\\n","d":"  z\\n"}')
+    .test('joined lines', show('a: >', '  one', '  two', '', '  three', '    four', '  five', 'b: >-', '', '  x'), '{"a":"one two\\nthree\\n  four\\nfive\\n","b":"\\nx"}')
+    .test('empty blocks', show('a: |', 'b: |+', '', 'c: 1'), '{"a":"","b":"\\n","c":1}')
+
+    # Anchors and tags
+    .test('anchors', show('a: &x', '  b: 1', 'c: *x', 'd: [2]', 'e: &z 5', 'f: *z'), '{"a":{"b":1},"c":{"b":1},"d":[2],"e":5,"f":5}')
+    .test('merging', show('a: &a { x: 1, y: 2 }', 'b: &b { y: 3, z: 4 }', 'c:', '  <<: [*a, *b]', '  x: 0', 'd:', '  <<: *a', 'e: { "<<": 1 }'), '{"a":{"x":1,"y":2},"b":{"y":3,"z":4},"c":{"x":0,"y":2,"z":4},"d":{"x":1,"y":2},"e":{"<<":1}}')
+    .test('names with anchors', show('&a b: 1', 'c: 2'), '{"b":1,"c":2}')
+    .test('a name that stands for another', show('x: &n id', '*n : 2'), '{"id":2,"x":"id"}')
+    .test('tags', show('a: !!str 1', 'b: !!int 2', 'c: !!str'), '{"a":"1","b":2,"c":""}')
+
+    # Documents
+    .test('documents', YAML.read_all("%YAML 1.2\n---\na: 1\n--- b\n...\n# c\n---\n"), [Map.new([['a', 1]]), 'b', Nil])
+    .test('one after another without ---', YAML.read_all("a\n...\nb"), ['a', 'b'])
+    .test('a mark of UTF-8', YAML.read(String.from_bytes([239, 187, 191, 97, 58, 32, 49])), Map.new([['a', 1]]))
+    .test('several', wrong('1', '---', '2'), 'This YAML has 2 documents, with --- between them. Use YAML.read_all')
+
+    # Mistakes
+    .test('twice', wrong('a: 1', 'b: 2', 'a: 3'), 'line 3: a is there twice')
+    .test('twice in flow', wrong('{a: 1, a: 2}'), 'line 1: a is there twice')
+    .test('a long name twice', wrong('a: 1', '? a', ': 2'), 'line 2: a is there twice')
+    .test('a long name that is a list', wrong('? [a]', ': 2'), 'line 1: what comes after a ? has to be text on the same line')
+    .test('tabs', wrong('a:', "\tb: 1"), 'line 2: lines have to start with spaces, and not with tabs')
+    .test('no :', wrong('a: 1', 'b'), 'line 2: expected a name with a : after it, not b')
+    .test('too far in', wrong('a: 1', '  b: 2'), 'line 2: a name with a : in the middle of a text. Put quotes around the text, or check the spaces in front of it')
+    .test('less far in', wrong('a:', '    b: 1', '  c: 2'), 'line 3: this has more spaces in front of it than what it belongs to')
+    .test('a list that is not far enough', wrong('a:', '  - 1', ' - 2').before(':'), 'line 3')
+    .test('two names in a line', wrong('a: b: c').after(': ').before('. '), 'a second name with a : in the same line')
+    .test('open quotes', wrong('a: "x', 'b: 1'), 'line 1: the quotes are never closed')
+    .test('an open list', wrong('a: [1,', '2'), 'line 1: the [ is never closed')
+    .test('no comma', wrong('["a" "b"]'), 'line 1: expected a , or ]')
+    .test('no comma in a map', wrong('{"a": "1" "b"}'), 'line 1: expected a , or }')
+    .test('something after quotes', wrong('a: "b" c'), "line 1: there can't be anything after this: c")
+    .test('bad escapes', [wrong('"\\q"'), wrong('"\\x1"'), wrong('"\\U00110000"')], ["line 1: there's no character \\q", 'line 1: \\x needs 2 digits from 0 to f', "line 1: there's no character \\U00110000"])
+    .test('an unknown tag', wrong('a: !Ref b'), "line 1: tags such as !Ref aren't possible")
+    .test('an unknown anchor', wrong('a: *b'), "line 1: there's no &b before this *b")
+    .test('merging something else', wrong('<<: 1'), 'line 1: << needs a map, or a list of them')
+    .test('a comment in a text', wrong('a: b # c', '  d'), "line 2: text can't go on after a comment")
+    .test('a strange start', wrong('a: @b'), "line 1: text can't start with @. Put quotes around it")
+    .test('marks of a block', wrong('a: |x', '  b'), 'line 1: expected nothing after |, not x')
+    .test('a list on the same line', wrong('a: - b').before('. '), 'line 1: a list has to start on a line of its own')
+    .test('spaces after a \\', wrong('a: "b\\ ', '  c"').before(' at'), "line 1: there can't be spaces after a \\")
+    .test('only text', attempt { YAML.read(5) }, 'No case of read takes these arguments')
+
+    .test('a tab in an empty line', show('a: 1', "\t", 'b: 2'), '{"a":1,"b":2}')
+    .test('open quotes after a \\', wrong('"a\\'), 'line 1: the quotes are never closed')
+    .test('a character of 32 bits', show('"\\U000000e9"'), '"é"')
+    .test('a name after a comment', wrong('a # b: c', 'd: 1').before(':'), 'line 2')
+    .test('a list with more spaces', wrong('- 1', '  - 2').before(':'), 'no error')
+    .test('a name with an anchor and quotes', show("&a 'b c': 1"), '{"b c":1}')
+    .test('a second name', wrong('- a: b: c').before('. '), 'line 1: a second name with a : in the same line')
+    .test('a value after a comment', wrong('a: b', '', '# c', '  d'), "line 4: text can't go on after a comment")
+    .test('flow without spaces', show('{"a":1,b:[c:d,e#f]}'), '{"a":1,"b:[c:d":null,"e#f]":null}'.replace('"b:[c:d":null,"e#f]":null', '"b":["c:d","e#f"]'))
+    .test('a long name in flow', wrong('{? a: 1}'), 'line 1: names have to be text, without a ? in front of them')
+    .test('no name in flow', wrong('{,}'), 'line 1: expected a name')
+    .test('no value in flow', wrong('[,]'), 'line 1: expected a value')
+    .test('too much', wrong('- 1', 'a: 1'), "line 2: this doesn't belong to anything before it: a: 1")
+    .test('numbers once more', show('[00, +1.5, 1e+2, 1e-2, 1E5]'), '[0,1.5,100.0,0.01,100000.0]')
+
+    # Types
+    Job := type { name : String, steps : list_of(String), at : Date?, tries : Integer = 1 }
+    .test('a type', YAML.read("name: build\nsteps: [make, test]\nat: 2026-12-31\n", Job), Job { name = 'build', steps = ['make', 'test'], at = Date.new(2026, 12, 31) })
+    .test('a wrong type', attempt { YAML.read("name: build\nsteps: make\n", Job) }, "steps in the YAML must be a List where each is a String, not 'make'")
+    .test('a name that the type does not have', attempt { YAML.read("name: a\nsteps: []\nstep: 1\n", Job) }, "step in the YAML isn't a field of the type Job, which has name, steps, at, tries")
+    others := []
+    .test('others', YAML.read("name: a\nsteps: []\nstep: 1\n", Job) { place | others.push!(place) } .tries, 1)
+    .test('where those are', others.size, 1)
+    .finish
+}

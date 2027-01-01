@@ -1,0 +1,371 @@
+# Makes a function for each operation of a spec, and puts the file together
+needs(Format, Language)
+
+# What's known about an operation before its types are
+Operation := Object.with { .init! := { .name, .method, .path, .data, .item | } }
+operations_of := { spec |
+    found := []
+    used := Map.new
+    paths := spec.data.at('paths')
+    if(!paths.is?(Map)) { return(found) }
+    paths.each { path, item |
+        item = spec.follow(item)
+        if(item.is?(Map)) {
+            verbs.each { verb |
+                data := item.at(verb)
+                if(data.is?(Map)) {
+                    id := data.at('operationId')
+                    name := function_name(id.is?(String) && words_of(id).size > 0 ? id ! { verb ++ ' ' ++ path })
+                    found.push!(Operation.new(unique(name, used), verb.uc, path, data, item))
+                }
+            }
+        }
+    }
+    found
+}
+about := { operation |
+    line := sentence(operation.data.at('summary'), 100)
+    line == '' ? { sentence(operation.data.at('description'), 100) } ! line
+}
+
+# issues_* and also issues/create, as the spec has it
+matches? := { pattern, operation |
+    parts := (pattern % '*').map { part |
+        plain := snake(part)
+        part.size > 0 && plain.size > 0 && (pattern % '*').size > 1 ? { (letters.has?(part.at(0)) ? '' ! '_') ++ plain ++ (letters.has?(part.at(-1)) ? '' ! '_') } ! plain
+    }
+    name := operation.name
+    if(parts.size == 1) { return(name == function_name(pattern) || name == parts.at(0)) }
+    if(!name.startsWith(parts.first) || !name.endsWith(parts.last) || name.size < parts.first.size + parts.last.size) { return(False) }
+    at := parts.first.size
+    parts.slice(1, parts.size - 2).all? { part |
+        place := name.find(part, at)
+        if(!place.nil?) { at = place + part.size }
+        !place.nil?
+    }
+}
+
+# Which kind of body a call sends or gets
+json? := { kind | small := kind.lc; small.before(';').trim.endsWith('/json') || small.has?('+json') }
+text? := { kind | kind.lc.startsWith('text/') && !kind.lc.has?('event-stream') }
+best_kind := { content |
+    kinds := content.keys
+    kinds.find { k | json?(k) } ||| (kinds.find { k | k.has?('urlencoded') }) ||| (kinds.find { k | text?(k) }) ||| (kinds.find { k | k.has?('octet-stream') || k == '*/*' })
+}
+Skipped := Error.with { }
+
+# How the keys go into a request, as [the names of the arguments, the code].
+# Nil if there are none
+auth_of := { spec, operations |
+    schemes := spec.data.at('components', Map.new).at('securitySchemes', Map.new)
+    wanted := spec.data.at('security')
+    if(!wanted.is?(List) || wanted.size == 0) {
+
+        # Some only say it for each call
+        own := operations.map { o | o.data.at('security') } .find { s | s.is?(List) && s.size > 0 && s.at(0).size > 0 }
+        wanted = own ||| (schemes.keys.map { name | Map.new([[name, []]]) })
+    }
+    found := []
+    wanted.each { one |
+        kinds := one.keys.map { name | key_for(name, spec.follow(schemes.at(name))) }
+        if(one.size > 0 && kinds.all? { k | !k.nil? }) { found.push!(kinds) }
+    }
+    if(found.size == 0) { return(Nil) }
+    best := found.min_by { kinds | kinds.size * 10 + kinds.map { k | k.at(2) } .max }
+    names := Map.new
+    arguments := []
+    codes := []
+    only? := best.size == 1
+    best.each { [name, code, rank] |
+        if(rank == 3) { codes.push!("['login', user, password]"); arguments.push!('user').push!('password') } else {
+            own := unique(only? ? 'key' ! { argument_name(name) }, names)
+            arguments.push!(own)
+            codes.push!(code.replace('KEY', own))
+        }
+    }
+    [arguments, '[' ++ codes.join(', ') ++ ']']
+}
+key_for := { name, scheme |
+    if(!scheme.is?(Map)) { return(Nil) }
+    type := scheme.at('type')
+    how := (scheme.at('scheme') ||| '').lc
+    if(type == 'http' && how == 'bearer' || type == 'oauth2' || type == 'openIdConnect') { return([name, "['header', 'Authorization', 'Bearer ' ++ KEY]", type == 'http' ? 0 ! 2]) }
+    if(type == 'http' && how == 'basic') { return([name, '', 3]) }
+    if(type == 'apiKey' && ['header', 'query'].has?(scheme.at('in'))) { return([name, "['{scheme.at('in')}', {quoted(scheme.at('name'))}, KEY]", 1]) }
+    Nil
+}
+
+# The address of the server, which can have parts to choose and can belong to
+# where the spec is from
+server_in := { spec, servers |
+    server := servers.is?(List) ? servers.first ! Nil
+    if(server.nil?) { return('') }
+    url := server.at('url', '')
+    server.at('variables', Map.new).each { name, one | url = url.replace("\{{name}}", one.at('default', '').toString) }
+    if(!(url.startsWith('http://') || url.startsWith('https://'))) {
+        if(url.startsWith('//')) { url = 'https:' ++ url } else {
+            web? := spec.from.startsWith('http://') || spec.from.startsWith('https://')
+            url = web? ? { Address.read(spec.from).site ++ (url.startsWith('/') ? '' ! '/') ++ url } ! ''
+        }
+    }
+    while(url.endsWith('/')) { url = url.limit(url.size - 1) }
+    url
+}
+
+# One function, as the lines for it. Everything in the path is an argument of
+# its own, and the rest goes into a record
+write_call := { spec, operation, types, used |
+    data := operation.data
+    name := operation.name
+    shared := operation.item.at('parameters', []).map { p | spec.follow(p) }
+    own := data.at('parameters', []).map { p | spec.follow(p) }
+    parameters := shared.reject { p | own.any? { o | o.at('name') == p.at('name') && o.at('in') == p.at('in') } } ++ own
+    schema_in := { p |
+        place := p.has?('schema') ? p ! p.at('content', Map.new).values.first
+        place.nil? ? { Map.new } ! { place.at('schema', Map.new) }
+    }
+
+    # The path
+    arguments := []
+    in_path := []
+    slashes := []
+    names := Map.new
+    (operation.path % '{').offset(1).each { piece |
+        key := piece.before('}')
+        p := parameters.find { one | one.at('in') == 'path' && one.at('name') == key }
+        made := p.nil? ? { Made.new('String', False) } ! { types.type_for(schema_in(p), name ++ ' ' ++ key, True, False) }
+        code := made.code == 'Object' ? 'String' ! made.code
+        argument := asking(unique(argument_name(key), names), code)
+        arguments.push!("{argument} : {code}")
+        in_path.push!("[{quoted(key)}, {argument}]")
+        if(!p.nil?) { if(p.at('x-multi-segment') == True || p.at('allowReserved') == True) { slashes.push!(quoted(key)) } }
+    }
+
+    # What comes back
+    gives := reply_of(spec, operation, types)
+    instead := types.changes.at(name)
+    if(!instead.nil?) { types.changed.set!(name, True); gives = [instead, 'application/json'] }
+
+    # The body
+    body := spec.follow(data.at('requestBody'))
+    can_send? := !['GET', 'HEAD'].has?(operation.method)
+    content := can_send? && body.is?(Map) ? { body.at('content', Map.new) } ! { Map.new }
+    kind := best_kind(content)
+    if(content.size > 0 && kind.nil?) { raise(Skipped.new("it sends {content.keys.first}")) }
+    sent := kind.nil? ? Nil ! { content.at(kind).at('schema', Map.new) }
+    flat := sent.nil? ? Nil ! { types.flatten(sent) }
+    queries := parameters.keep { p | p.at('in') == 'query' }
+    ignored := ['accept', 'content-type', 'authorization']
+    headers := parameters.keep { p | p.at('in') == 'header' && !ignored.has?(p.at('name', '').lc) }
+    settings := []
+    add := { field, code | settings.push!("{field} = {code}") }
+    list := { fields | '[' ++ fields.map { f | quoted(f) } .join(', ') ++ ']' }
+    more := Nil
+    needed? := False
+    needs_body? := !kind.nil? && body.at('required') == True
+    object? := !flat.nil? && types.record?(flat) && (json?(kind) || kind.has?('urlencoded'))
+    alone? := queries.size == 0 && headers.size == 0
+    if(!kind.nil? && alone? && !(object? && sent.at('$ref').nil?)) {
+
+        # The body is one thing, such as a Pet
+        made := types.type_for(sent, name, True, False)
+        more = made.code
+        needed? = needs_body?
+        add('whole?', 'True')
+    } else if(!alone? || !kind.nil?) {
+        type := unique(type_name(name), used)
+        lines := []
+        formers := []
+        body_fields := object? ? { types.all_fields(flat) } ! { Map.new }
+
+        # Some take the same thing in the address and in the body, which has more room
+        queries = queries.reject { p | body_fields.has?(p.at('name')) && p.at('required') != True }
+        query_keys := queries.map { p | p.at('name') }
+        header_keys := headers.map { p | p.at('name') }
+        all_keys := query_keys ++ header_keys ++ body_fields.keys ++ (kind.nil? || object? ? [] ! ['body'])
+        twice := all_keys.find { k | all_keys.count(k) > 1 }
+        if(!twice.nil?) { raise(Skipped.new("it has {twice} in two places")) }
+        fields := names_for(all_keys)
+        commas := []
+        brackets := []
+        in_query := []
+        in_headers := []
+        add_field! := { key, schema, must?, note, null? |
+            field := fields.at(key)
+            made := types.type_for(schema, name ++ ' ' ++ key, True, False)
+            text := sentence(note, 90)
+            if(text != '') { lines.push!('# ' ++ text) }
+
+            # Nil leaves it out, so something else has to say null
+            if(null? && made.maybe? && made.code != 'Object') {
+                made = Made.new(types.choice(types.inside(made.code) ++ ['API.Null']), False)
+            }
+            lines.push!(types.line_for(type, field, made, must?))
+            if(must? && !made.maybe?) { needed? = True }
+            if(field != key) { formers.push!([key, field]) }
+            field
+        }
+        queries.each { p |
+            schema := schema_in(p)
+            plain := types.flatten(schema)
+            field := add_field!(p.at('name'), schema, p.at('required') == True, p.at('description'), False)
+            in_query.push!(field)
+            if(plain.at('type') == 'array' || plain.has?('items') || types.options_of(plain).any? { o | types.flatten(o).at('type') == 'array' }) {
+                if(p.at('style') == 'deepObject') { brackets.push!(field) } else if(p.at('explode') == False) { commas.push!(field) }
+            }
+        }
+        headers.each { p | in_headers.push!(add_field!(p.at('name'), schema_in(p), p.at('required') == True, p.at('description'), False)) }
+        if(object?) {
+            must := flat.at('required', [])
+            change? := ['PATCH', 'PUT'].has?(operation.method)
+            styles := content.at(kind).at('encoding', Map.new)
+            body_fields.each { key, schema |
+                direct := schema.is?(Map) ? schema ! { Map.new }
+                if(direct.at('readOnly') != True) {
+                    must? := needs_body? && must.has?(key)
+                    field := add_field!(key, schema, must?, spec.follow(direct).at('description'), change? || must?)
+                    if(styles.at(key, Map.new).at('style') == 'deepObject') { brackets.push!(field) }
+                }
+            }
+        } else if(!kind.nil?) {
+            field := add_field!('body', sent, needs_body?, body.at('description'), False)
+            add('body_field', quoted(field))
+        }
+        formers.each { [key, field] |
+            lines.push!("formerly({quoted(key)}) \{ {field} }")
+        }
+        if(in_query.size > 0) { add('query', list(in_query)) }
+        if(in_headers.size > 0) { add('in_headers', list(in_headers)) }
+        if(commas.size > 0) { add('commas', list(commas)) }
+        if(brackets.size > 0) { add('brackets', list(brackets)) }
+        types.records.push!([type, lines])
+        more = type
+    }
+    if(!kind.nil?) { add('sends', quoted(kind == '*/*' ? 'application/octet-stream' ! kind)) }
+    if(needs_body?) { add('needs_body?', 'True') }
+    if(!gives.at(0).nil?) { add('gives', gives.at(0).endsWith('?') ? { or_nothing(types, gives.at(0).limit(gives.at(0).size - 1)) } ! gives.at(0)) }
+    if(gives.at(1) == 'text') { add('text?', 'True') }
+    if(gives.at(1) != 'text' && gives.at(1) != 'application/json' && !gives.at(0).nil?) { add('accepts', quoted(gives.at(1))) }
+    if(gives.size > 2) { add('accepts', quoted(gives.at(2))) }
+    server := server_in(spec, data.at('servers') ||| operation.item.at('servers'))
+    if(server != '' && server != server_in(spec, spec.data.at('servers'))) { add('server', quoted(server)) }
+    before := ["name = {quoted(name)}", "method = {quoted(operation.method)}", "path = {quoted(operation.path)}"]
+    if(in_path.size > 0) { before.push!('in_path = Map.new([' ++ in_path.join(', ') ++ '])') }
+    if(slashes.size > 0) { before.push!('slashes = [' ++ slashes.join(', ') ++ ']') }
+    if(!more.nil?) { before.push!('more = ' ++ (needed? ? { asking('more', more) } ! 'more')) }
+
+    # What's declared as True or False needs a ? in its name, and nothing with that
+    # may change something, which sending can do
+    result := gives.at(0).nil? || ['Boolean', 'Boolean?'].has?(gives.at(0)) ? '' ! { ' -> ' ++ gives.at(0) }
+    made := []
+    text := about(operation)
+    if(text != '') { made.push!('# ' ++ text) }
+    if(data.at('deprecated') == True) { made.push!('# The service wants to remove this, so better use something else') }
+    send := ["api.send(API.Call \{"] ++ before ++ settings ++ ['})', '}']
+    if(!more.nil? && !needed?) {
+        plain := arguments.map { a | a.before(' ') }
+        made.push!("{name} := \{ {arguments.join(', ')}{result} | {name}({(plain ++ ['Nil']).join(', ')}) }")
+        made = made ++ ["{name} += \{ {(arguments ++ ["more : {more}?"]).join(', ')}{result} |"] ++ send
+    } else {
+        if(!more.nil?) { arguments.push!("{asking('more', more)} : {more}") }
+        made = made ++ ["{name} := \{ {arguments.join(', ')}{result} |"] ++ send
+    }
+    made
+}
+
+or_nothing := { types, code | code == 'Object' ? code ! { types.item_code(Made.new(code, True)) } }
+
+# What a call gives, as [the type or Nil, which kind]. Everything from 200 to
+# 299 is fine, and some have more than one
+reply_of := { spec, operation, types |
+    responses := operation.data.at('responses', Map.new)
+    fine := responses.keys.keep { s | s.startsWith('2') }
+    if(fine.size == 0 && responses.has?('default') && !responses.keys.any? { s | s.startsWith('3') }) { fine = ['default'] }
+    made := []
+    nothing? := fine.size == 0
+    kinds := []
+    fine.each { status |
+        reply := spec.follow(responses.at(status))
+        content := reply.is?(Map) ? { reply.at('content', Map.new) } ! { Map.new }
+        kind := best_kind(content) ||| content.keys.first
+        if(kind.nil?) { nothing? = True } else if(json?(kind)) {
+            kinds.push!(kind)
+            schema := content.at(kind).at('schema', Map.new)
+            one := types.type_for(schema, operation.name ++ ' reply', False, True)
+            if(one.maybe? && one.code != 'Object') { nothing? = True }
+            made.push!(one.code)
+        } else { kinds.push!(kind) }
+    }
+    if(kinds.size == 0) { return([Nil, '']) }
+    if(made.size == 0) { return(['String', 'text', kinds.at(0)]) }
+    code := types.choice(made.size == 1 ? made ! { made.flat_map { c | types.inside(c) } })
+    [code ++ (nothing? || code == 'Object' ? '?' ! ''), kinds.find { k | json?(k) }]
+}
+
+# The whole file, and what was left out as [name, why]
+Result := type { text : String, left_out : List, secrets : List, types : Integer, calls : Integer }
+write_file := {
+    spec
+    only
+    changes
+    nullable?
+    command
+    ---
+    all := operations_of(spec)
+    picked := only.size == 0 ? all ! { all.keep { o | only.any? { p | matches?(p, o) } } }
+    only.each { p |
+        if(!all.any? { o | matches?(p, o) }) {
+            near := Language.tools.or_similar(snake(p), all.map { o | o.name })
+            raise(SpecError.new("The spec has no call that fits {p}{near}"))
+        }
+    }
+    if(picked.size == 0) { raise(SpecError.new('The spec has no calls')) }
+    used := Map.new
+    types := maker(spec, changes, used, nullable?)
+    picked.each { o |
+        types.mark(o.data.at('responses'), types@got)
+        types.mark([o.data.at('requestBody'), o.data.at('parameters'), o.item.at('parameters')], types@sent)
+    }
+    left_out := []
+    lines := []
+    count := 0
+    picked.each { o |
+        made := []
+        once {
+            rescue { e : Skipped | left_out.push!([o.name, e.message]) }
+            made.push!(write_call(spec, o, types, used))
+        }
+        made.each { one | count += 1; lines = lines ++ [''] ++ one }
+    }
+    types.finish!
+    missing := changes.keys.reject { name | types.changed.has?(name) }
+    if(missing.size > 0) { raise(SpecError.new("There is no {missing.first}, which --field says")) }
+    info := spec.info
+    top := [
+        "# {sentence(info.at('title', 'An API'), 80)}, version {sentence((info.at('version') ||| '?').toString, 40)}. Written by madi api, so don't change it by hand."
+        '# To write it again from the newest spec:'
+        '#'
+        "#   {command}"
+        'needs(API)'
+    ]
+    auth := auth_of(spec, picked)
+    server := server_in(spec, spec.data.at('servers'))
+    keys := auth.nil? ? { [['key'], "[['header', 'Authorization', 'Bearer ' ++ key]]"] } ! auth
+    takes := keys.at(0)
+    must_have_key? := !auth.nil? && spec.data.at('security').is?(List) && spec.data.at('security').size > 0 && !spec.data.at('security').any? { s | s.size == 0 }
+    opening := [
+        ''
+        "# Gives the calls. The first argument sends the requests, as in open(Web@fetch{takes.map { t | ', ' ++ t } .join})"
+        "open := \{ carry : Function, {takes.join(', ')} |"
+        "_start({quoted(server)}, @carry, {keys.at(1)})"
+        '}'
+    ]
+    if(!must_have_key?) { opening.push!("open += \{ carry : Function | _start({quoted(server)}, @carry, []) }") }
+    body := top
+    types.records.sort_by { r | r.at(0) } .each { [name, fields] |
+        body = body ++ ['', "{name} := type \{"] ++ fields ++ ['}']
+    }
+    if(types.others.size > 0) { body = body ++ [''] ++ types.others.map { [name, code] | "{name} := {code}" } }
+    body = body ++ opening ++ ['', "_start := \{ server : String, carry : Function, keys : List |", 'api := API.new(server, @carry, keys)'] ++ lines ++ ['SCOPE', '}']
+    Result { text = Format.code(body.join("\n") ++ "\n"), left_out = left_out, secrets = types.secrets.reject { name | changes.has?(name) }, types = types.records.size + types.others.size, calls = count }
+}

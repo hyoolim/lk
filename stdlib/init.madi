@@ -2055,6 +2055,101 @@ TOML.extend {
     .write := { value -> String | toml.write(value) }
 }
 
+# YAML
+# What this does is in _yaml.madi, which is only loaded when it's used
+yaml_parts := []
+yaml := { |
+    if(yaml_parts.size == 0) {
+        _unlimit
+        module := _new_module('_yaml', True, True)
+        _load(yaml_file, Global, module)
+        yaml_parts.push!(module)
+    }
+    yaml_parts.at(0)
+}
+Global.YAML := Object.with { }
+YAML.extend {
+
+    # Returns what's in the text: a map, a list or a plain value.
+    .read := { text : String | yaml.read_one(text) }
+
+    # Returns it as the type, or raises an error, also for a name that the
+    # type doesn't have. With a block, that gets the places of those.
+    .read += { text : String, type | yaml.read_as(text, type, Nil) }
+    .read += { text : String, type, other : Function |
+        others := []
+        result := [yaml.read_as(text, type, others)]
+        others.each(@other)
+        result.at(0)
+    }
+
+    # Returns a list with each document of a text that has --- between them.
+    .read_all := { text : String -> List | yaml.read_all(text) }
+}
+Core.extend { .YAML := YAML }
+
+# API
+# For the files that madi api writes. What this does is in _api.madi, which is
+# only loaded for the first call. It can't reach anything by itself, since
+# whoever uses such a file hands it the function that sends requests.
+api_parts := []
+api_part := { |
+    if(api_parts.size == 0) {
+        _unlimit
+        module := _new_module('_api', True, True)
+        _load(api_file, Global, module)
+        api_parts.push!(module)
+    }
+    api_parts.at(0)
+}
+Global.API := Object.with {
+
+    # Keys are lists with 'header' or 'query', a name and a value. The
+    # headers are sent with every call, and both can change at any time.
+    .init! := {
+        .server : String
+        carry : Function
+        .keys : List
+        ---
+        .headers := []; .carrier := [@carry]
+    }
+    .carry := { request | carry := .carrier.at(0); carry(request) }
+    .send := { call : Object | api_part().send(SELF, call) }
+
+    # Stands for the null of JSON in what's sent, since Nil leaves a
+    # field out.
+    .Null := Object.with { .toString := 'Null' }
+
+    # Has the status, the reply and the name of the call.
+    .Failed := Error.with { }
+}
+API.extend {
+
+    # One call. The fields of more go into the query, the headers or the
+    # body, and with whole? it's the body itself.
+    .Call := type {
+        name : String
+        method : String
+        path : String
+        in_path : Map = Map.new
+        slashes : List = []
+        more : Object?
+        whole? : Boolean = False
+        needs_body? : Boolean = False
+        query : List = []
+        in_headers : List = []
+        commas : List = []
+        brackets : List = []
+        body_field : String?
+        sends : String = ''
+        accepts : String = 'application/json'
+        gives : Object?
+        text? : Boolean = False
+        server : String = ''
+    }
+}
+Core.extend { .API := API }
+
 # Gzip and Zip
 # Both are in memory, and come from src/pack.c. A small file can hold a huge
 # text, so reading stops at a size
@@ -2182,6 +2277,8 @@ library_folder := this_file.limit(this_file.size - 'init.madi'.size)
 modules_file := library_folder ++ '_modules.madi'
 csv_file := library_folder ++ '_csv.madi'
 toml_file := library_folder ++ '_toml.madi'
+yaml_file := library_folder ++ '_yaml.madi'
+api_file := library_folder ++ '_api.madi'
 address_file := library_folder ++ '_address.madi'
 expect_file := library_folder ++ '_expect.madi'
 time_file := library_folder ++ '_time.madi'
@@ -2189,7 +2286,7 @@ time_zones_file := library_folder ++ '_time_zones.madi'
 money_file := library_folder ++ '_money.madi'
 
 # Whether a file is one of those that are always there. Errors in them are about who called them
-Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, toml_file, money_file, time_file, expect_file, address_file].has?(file) }
+Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, toml_file, yaml_file, api_file, money_file, time_file, expect_file, address_file].has?(file) }
 
 # Prints an error that nothing rescued, with the calls that led to it. Madi prints the file and the line before this,
 # and prints the error by itself if this fails

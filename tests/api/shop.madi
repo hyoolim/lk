@@ -1,0 +1,32 @@
+# A program with steps that asks the service of server.py, for run.sh
+Tea := use('tea')
+tea := Tea.open(@fetch, secret('TEA_KEY'))
+tea.api.server = 'SITE/v1'
+prices := []
+told := { e | writeLine(e.status, ' ', e.message) }
+on('list') {
+    rescue { e : API.Failed | told(e) }
+    tea.teas_list(Tea.TeasList { page_size = 2 }).each { one | prices.push!(one.price); writeLine(one.name, ' ', one.price, ' ', one.added) }
+}
+on('add') {
+    rescue { e : API.Failed | told(e) }
+    writeLine('added ', tea.teas_create(Tea.NewTea { name = 'Oolong', color = 'red' }).name)
+}
+on('missing') {
+    rescue { e : API.Failed | told(e) }
+    tea.teas_get('t9')
+}
+on('wrong') {
+    rescue { e : API.Failed | told(e) }
+    tea.teas_get('wrong')
+}
+
+# What the service gives can be a key as well
+on('login') {
+    rescue { e : API.Failed | told(e) }
+    token := tea.login(Tea.Login { user = 'jo' }).access_token
+    mine := Tea.open(@fetch, token)
+    mine.api.server = 'SITE/v1'
+    writeLine('logged in ', mine.teas_list().size)
+}
+always('prices are not below 0') { prices.all? { p | p >= 0 } }

@@ -66,7 +66,8 @@ int main(int argc, const char **argv) {
     }
 
     // Commands are scripts in the standard library. Use ./record to run a file with the same name
-    const char *commands[] = {"check",
+    const char *commands[] = {"api",
+                              "check",
                               "compare",
                               "coverage",
                               "format",

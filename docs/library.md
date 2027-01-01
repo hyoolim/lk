@@ -6,7 +6,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Heap](#heap) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Bytes](#bytes) · [Gzip and Zip](#gzip-and-zip) · [Address](#address)
+**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [YAML](#yaml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Bytes](#bytes) · [Gzip and Zip](#gzip-and-zip) · [Address](#address)
 
 **Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Container](#container) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
@@ -609,6 +609,16 @@ JSON.read('{"id": 7, "items": [{"name": "Tea"}]}', Order)                   # Er
 - A `Float` also takes whole numbers, since many programs write 5.0 as `5`. An `Integer` doesn't take `5.0`.
 - The error has the place, such as `items(0).price`, in `field`.
 
+With `one_of`, something can be one of several records. The one that has the most of the names fits, and a field with a single choice tells them apart:
+
+```madi
+Sold := type { kind : one_of('sold'), tea : String }
+Added := type { kind : one_of('added'), tea : String, count : Integer }
+Events := list_of(one_of(Sold, Added))
+events := JSON.read('[{"kind": "added", "tea": "chai", "count": 2}, {"kind": "sold", "tea": "chai"}]', Events)
+events.map { e | e.is?(Sold) }      # => [False, True]
+```
+
 ### Types of your own
 
 A type with `from_json` gets the plain value and returns what it means. `to_json` does the opposite. This is also the way to read names that can't be fields, such as `_id`:
@@ -750,6 +760,30 @@ TOML.read('name = Tea', Settings)               # Error: Cannot read TOML at lin
 - `inf` is a `Float`, but Madi has nothing for `nan`, so that's an error.
 - Writing leaves out what's `Nil`, since TOML has no word for that. It doesn't keep comments, so don't write to a file that people write in too.
 - This is TOML 1.1. `make standard` compares it with the tests of the TOML project.
+
+## YAML
+
+Reads YAML 1.2, which many other programs have their settings in. It works as [TOML](#toml) does, also with a type:
+
+```madi
+YAML.read("name: Tea shop\nopen: [mon, tue]").at('open')        # => ['mon', 'tue']
+
+Job := type { name : String, steps : list_of(String) }
+YAML.read("name: build\nsteps:\n  - make\n  - test", Job).steps     # => ['make', 'test']
+YAML.read("name: build\nsteps: make", Job)                       # Error: steps in the YAML must be a List where each is a String, not 'make'
+YAML.read("a: 1\n  b: 2")                                        # Error: Cannot read YAML at line 2: a name with a : in the middle of a text
+```
+
+| Method | What it does |
+| --- | --- |
+| `YAML.read(text)` | A map, a list or a plain value |
+| `YAML.read(text, type)` | A record. A name that the type doesn't have is an error |
+| `YAML.read(text, type) { name \| ... }` | Leaves such names out, and gives where they are to the block |
+| `YAML.read_all(text)` | A list, for a text with several documents and `---` between them |
+
+- `no` and `off` are text, and only `true` and `false` are something else. Names are always text, also `200`. A date is text, unless the type says `Date`.
+- Names with `&` and `*`, and `<<`, work. Tags such as `!Ref` and names that are lists are errors.
+- There's no writing. Programs that read YAML also read JSON.
 
 ## Markdown
 
@@ -1464,7 +1498,7 @@ In front is the time in UTC, such as `2026-12-31T00:30:00.250Z`.
 
 ## Web
 
-Requests to web servers. A recorded program has [its own words](record-and-replay.md#web-requests) for this.
+Requests to web servers. A recorded program has [its own words](record-and-replay.md#web-requests) for this. For a service with an OpenAPI spec, [`madi api`](web-apis.md) writes types and functions.
 
 ```
 reply := Web.fetch('https://example.com/')

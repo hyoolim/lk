@@ -166,5 +166,21 @@ Tester.new('JSON').do {
     .test('names that are not text', no_text(Map.new([[1, 2]])), 'Names in JSON have to be text, not 1')
     .test('an object', no_text(Object.new), 'Cannot write an Object as JSON')
     .test('empty ones and numbers', JSON.write([[], Map.new, '', 0.0, -1.5, 1e21]), '[[],{},"",0.0,-1.5,1e21]')
+
+    # One of several records: the one with the most names of its own, and what's wrong is about that one
+    Sold := type { kind : one_of('sold'), tea : String, count : Integer? }
+    Made := type { kind : one_of('made'), tea : String, at : Time }
+    Shop := type { name : String, formerly('shop-name') { name } }
+    Events := list_of(one_of(Sold, Made, Shop, 'none', Nil))
+    events := JSON.read('[{"kind": "made", "tea": "a", "at": "2026-12-31T09:30:00Z"}, {"kind": "sold", "tea": "b"}, {"shop-name": "c"}, "none", null]', Events)
+    .test('one of several records', events.limit(3).map { e | [e.is?(Sold), e.is?(Made), e.is?(Shop)] }, [[False, True, False], [True, False, False], [False, False, True]])
+    .test('converted inside', [events.at(0).at.iso, events.at(2).name, events.at(3), events.at(4)], ['2026-12-31T09:30:00Z', 'c', 'none', Nil])
+    misfit := { text, type | rescue { e | e.message }; JSON.read(text, type); 'no error' }
+    .test('wrong in the one that is meant', misfit('{"kind": "made", "tea": 5, "at": "2026-12-31T09:30:00Z"}', one_of(Sold, Made)), "tea in the JSON must be a String, not 5")
+    .test('the only record', misfit('{"name": 5}', one_of(Shop, Nil)), 'name in the JSON must be a String, not 5')
+    .test('none of them', misfit('{"size": 5}', one_of(Sold, Made)), 'The JSON must be one of the type Sold, the type Made, not a Map')
+    .test('a list or one', [JSON.read('[{"name": "a"}]', one_of(Shop, list_of(Shop))).size, JSON.read('{"name": "a"}', one_of(Shop, list_of(Shop))).name], [1, 'a'])
+    .test('a map for the others', JSON.read('{"kind": "lost"}', one_of(Sold, Made, Map)).at('kind'), 'lost')
+    .test('numbers in one_of', JSON.read('[1, "a", 2.5]', list_of(one_of(Integer, String, Number))), [1, 'a', 2.5])
     .finish
 }

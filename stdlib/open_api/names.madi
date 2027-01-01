@@ -1,0 +1,119 @@
+# What things in a spec are called in Madi. Specs have names such as
+# issues/list-for-repo, GetTeas, _links and +1
+needs(Global, Mirror)
+letters := 'A-Za-z0-9'.toCharacterSet
+big := 'A-Z'.toCharacterSet
+small := 'a-z0-9'.toCharacterSet
+
+# The words in a name, in small letters
+words_of := { text |
+    if(text.startsWith('+')) { text = 'plus ' ++ text } else if(text.startsWith('-')) { text = 'minus ' ++ text }
+    words := []
+    from := Nil
+    end! := { at | if(!from.nil? && at > from) { words.push!(text.slice(from, at - from).lc) }; from = Nil }
+    0.to(text.size - 1).each { i |
+        c := text.at(i)
+        if(!letters.has?(c)) { end!(i) } else if(from.nil?) { from = i } else if(big.has?(c)) {
+            before := text.at(i - 1)
+            after := text.at(i + 1)
+
+            # listURLs is list and urls
+            if(small.has?(before) || (big.has?(before) && !after.nil? && 'a-z'.toCharacterSet.has?(after) && text.slice(i, 2) != 'Is' && text.offset(i + 1) != 's')) {
+                end!(i)
+                from = i
+            }
+        }
+    }
+    end!(text.size)
+    words
+}
+snake := { text | words_of(text).join('_') }
+pascal := { text | words_of(text).map { word | word.cap } .join }
+
+# Words that the generated code uses, or that would change what something
+# else means
+core_names := { | Mirror.of(Core).names ++ Mirror.of(Global).names }
+taken_names := Map.new
+taken? := { name |
+    if(taken_names.size == 0) { ((core_names()) ++ ['api', 'open', 'more', 'carry', 'key', 'use', 'on', 'needs', 'SCOPE']).each { n | taken_names.set!(n, True) } }
+    taken_names.has?(name)
+}
+starts_well := { name, start | name == '' ? start ! { name.at(0).digit? ? start ++ '_' ++ name ! name } }
+function_name := { text | name := starts_well(snake(text), 'call'); taken?(name) ? name ++ '_it' ! name }
+type_name := { text | name := pascal(text); name = name == '' ? 'Data' ! { name.at(0).digit? ? 'Type' ++ name ! name }; taken?(name) ? name ++ 'Data' ! name }
+
+# A record would lose its method with that name
+methods := ['toString', 'toCode', 'with', 'as', 'clone', 'extend', 'same_data', 'same_object']
+plain_name := 'a-zA-Z0-9_'.toCharacterSet
+
+# Most names of fields can stay as they are, so that they're like in the
+# documentation of the service
+field_name := { text |
+    fine? := text != '' && plain_name.has?(text) && 'a-z'.toCharacterSet.has?(text.at(0))
+    name := fine? ? text ! { starts_well(snake(text), 'field') }
+    methods.has?(name) || name == 'always' || name == 'formerly' ? name ++ '_' ! name
+}
+argument_name := { text | name := starts_well(snake(text), 'value'); ['api', 'more', 'open', 'carry'].has?(name) ? name ++ '_' ! name }
+
+# Returns the name, or one with a number if something else has it already
+unique := { name, used |
+    found := name
+    number := 2
+    while(used.has?(found)) { found = name ++ number.toString; number += 1 }
+    used.set!(found, True)
+    found
+}
+
+# What each of these is called in the same record. Those that can stay as they
+# are get their names first, so that id is id even if there's an @id before it
+names_for := { keys |
+    used := Map.new
+    found := Map.new
+    keys.each { key | if(field_name(key) == key) { found.set!(key, unique(key, used)) } }
+    keys.each { key | if(!found.has?(key)) { found.set!(key, unique(field_name(key), used)) } }
+    found
+}
+
+# What's always True or False has a ? at the end of its name
+asking := { name, code | code == 'Boolean' ? name ++ '?' ! name }
+
+# The first sentence without what makes links and letters, for a comment
+sentence := { text, most |
+    if(!text.is?(String)) { return('') }
+    line := ((text.replace("\r", '').trim % "\n\n").at(0)).words.join(' ')
+    line = without_tags(line).replace('`', '').replace('**', '')
+    line = without_links(line)
+    end := line.find('. ', 0)
+    if(!end.nil?) { line = line.limit(end) }
+    if(line.endsWith(0c.)) { line = line.limit(line.size - 1) }
+    line.size <= most ? line ! { line.limit(most).words.offset(0).limit((line.limit(most).words.size - 1).max(1)).join(' ') ++ ' ...' }
+}
+without_tags := { line |
+    start := line.find('<', 0)
+    while(!start.nil?) {
+        end := line.find('>', start)
+        next := line.at(start + 1)
+        if(!end.nil? && !next.nil? && (next == 0c/ || next.letter?)) { line = line.limit(start) ++ line.offset(end + 1); start = line.find('<', start) } else {
+            start = start + 1 < line.size ? { line.find('<', start + 1) } ! Nil
+        }
+    }
+    line
+}
+
+# [text](address) as only the text
+without_links := { line |
+    middle := line.find('](', 0)
+    while(!middle.nil?) {
+        end := line.find(')', middle)
+        start := Nil
+        0.to(middle).each { i | if(line.at(i) == 0c[) { start = i } }
+        if(end.nil? || start.nil?) { middle = Nil } else {
+            line = line.limit(start) ++ line.slice(start + 1, middle - start - 1) ++ line.offset(end + 1)
+            middle = line.find('](', 0)
+        }
+    }
+    line
+}
+quoted := { text |
+    text.has?("\n") || text.has?('\\') || text.has?("'") ? { '"' ++ text.replace('\\', '\\\\').replace('"', '\\"').replace('{', '\\{').replace("\n", '\\n') ++ '"' } ! { "'{text}'" }
+}

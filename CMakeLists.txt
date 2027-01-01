@@ -282,12 +282,16 @@ add_test(
     COMMAND sh ${CMAKE_SOURCE_DIR}/tests/web/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
 )
 add_test(
+    NAME api
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/api/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+)
+add_test(
     NAME pages
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/pages/pages.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
 )
 
 # These wait for a moment here and there, which goes wrong on a busy computer
-set_tests_properties(commands web pages PROPERTIES RUN_SERIAL TRUE)
+set_tests_properties(commands web api pages PROPERTIES RUN_SERIAL TRUE)
 
 # Random programs with a database. They take real time too, but it doesn't matter how much
 add_test(

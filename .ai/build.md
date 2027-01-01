@@ -69,6 +69,8 @@ The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is wh
 
 `src/argon2` is the official code for hashing passwords. Never change it by hand, see its README. `src/password.c` includes it.
 
+`tests/api/run.sh` has `madi api` write a file for the made-up service in `tea.yaml`, and records, replays and tries a program with it. `tests/lang/open_api_corners.madi` has the odd things that real specs do. After a change to `stdlib/open_api/` or `stdlib/_api.madi`, also write and check files for a few real ones, such as those of GitHub, Stripe and Qdrant from [Web APIs](../docs/web-apis.md).
+
 `tests/pages/pages.py` visits a program with pages as browsers do, and replays what was recorded. It uses the libcurl of the computer, as `web` does.
 
 `src/ext/sqlite` is the official code of SQLite. Never change it by hand. Its README says how to get a newer version.

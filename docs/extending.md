@@ -124,6 +124,7 @@ build/debug/madi -l stdlib tests/lang/list.madi
 | `tests/commands/` | `madi check`, `madi record`, `madi test` and the others |
 | `tests/steps/` | Random programs that run in both ways that Madi has, which have to do the same. See `make steps` |
 | `tests/web/` | Web requests, with a small server in Python on the same computer |
+| `tests/api/` | [`madi api`](web-apis.md) with a made-up service, also recorded and replayed |
 | `tests/database/` | Random programs that keep the same in a database and in variables, which have to stay the same. See `make database` |
 | `tests/pages/` | [Websites](websites.md), with visitors in Python that send what browsers send, and what nobody should |
 | `tests/playground/` | The Madi side of the playground |

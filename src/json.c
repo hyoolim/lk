@@ -712,6 +712,8 @@ static madi_obj_t *convert_record(struct converter *self, madi_obj_t *v, madi_ob
     return result;
 }
 
+static bool is_different(struct converter *self, madi_obj_t *check);
+
 // Whether it's a type with a condition, for something that isn't the same in JSON, such as a record
 static bool is_converted(struct converter *self, madi_obj_t *check) {
     if (!MADI_OBJ_IS_LIMIT(check) || MADI_LIMIT(check)->condition == NULL)
@@ -720,7 +722,184 @@ static bool is_converted(struct converter *self, madi_obj_t *check) {
     madi_obj_t *holder = MADI_LIMIT(check)->holder;
 
     return is_converted(self, holder) || find_hook(self, holder) != NULL || MADI_OBJ_IS_DECLARED(holder) ||
-           holder == self->vm->t_float || madi_check_has_part(holder);
+           holder == self->vm->t_float || madi_check_has_part(holder) || is_different(self, holder);
+}
+
+// Whether one_of or what's in it is about something that isn't the same in JSON, such as a record
+static bool is_different(struct converter *self, madi_obj_t *check) {
+    madi_vm_t *vm = self->vm;
+
+    if (!MADI_OBJ_IS_LIMIT(check))
+        return check == vm->t_float || MADI_OBJ_IS_DECLARED(check) || find_hook(self, check) != NULL;
+
+    if (MADI_LIMIT(check)->values != NULL) {
+        VEC_EACH_PTR(MADI_SEQ_DATA(MADI_LIMIT(check)->values), i, one, if (is_different(self, one)) return true);
+        return false;
+    }
+
+    madi_obj_t *inside = MADI_LIMIT(check)->base != NULL   ? MADI_LIMIT(check)->base
+                         : MADI_LIMIT(check)->item != NULL ? MADI_LIMIT(check)->item
+                                                           : MADI_LIMIT(check)->holder;
+
+    return inside != NULL && is_different(self, inside);
+}
+
+// Whether a type with from_json takes it. What it does with it can still be an error
+static bool takes(struct converter *self, madi_obj_t *hook, madi_obj_t *check, madi_obj_t *v) {
+    madi_scope_t *args = madi_scope_new(self->vm);
+
+    madi_scope_stack_push(args, v);
+    return !MADI_OBJ_IS_CALLABLE(hook) || madi_func_match(MADI_FUNC(hook), args, check) != NULL;
+}
+
+// Whether the value from JSON could become one of the type. It calls nothing, so a condition counts as true
+static bool could_be(struct converter *self, madi_obj_t *v, madi_obj_t *check) {
+    madi_vm_t *vm = self->vm;
+    madi_obj_t *hook = find_hook(self, check);
+
+    if (hook != NULL)
+        return takes(self, hook, check, v);
+
+    if (MADI_OBJ_IS_LIMIT(check)) {
+        madi_limit_t *limit = MADI_LIMIT(check);
+
+        if (limit->base != NULL)
+            return v == vm->t_nil || could_be(self, v, limit->base);
+
+        if (limit->values != NULL) {
+            VEC_EACH_PTR(MADI_SEQ_DATA(limit->values), i, one, if (could_be(self, v, one)) return true);
+            return false;
+        }
+
+        if (limit->item != NULL) {
+            if (!MADI_OBJ_IS_TYPE(v, limit->holder))
+                return false;
+
+            if (limit->holder == vm->t_list) {
+                VEC_EACH_PTR(MADI_SEQ_DATA(v), i, one, if (!could_be(self, one, limit->item)) return false);
+
+            } else {
+                HT_EACH(MADI_MAP_DATA(v),
+                        i,
+                        if (!could_be(self, madi_map_get(MADI_MAP(v), MADI_OBJ(i->key)), limit->item)) return false);
+            }
+
+            return true;
+        }
+
+        if (limit->condition != NULL)
+            return could_be(self, v, limit->holder);
+
+        return madi_check_fits(v, check);
+    }
+
+    if (MADI_OBJ_IS_DECLARED(check)) {
+        if (!MADI_OBJ_IS_TYPE(v, vm->t_map))
+            return false;
+
+        madi_record_close(check);
+        struct madi_shape *shape = MADI_RECORD(check)->shape;
+
+        for (int i = 0; i < shape->field_count; i++) {
+            struct madi_field *field = &shape->fields[i];
+            madi_str_t *key;
+            madi_obj_t *one = find_value(v, check, field->name, &key);
+
+            if (one == NULL ? field->first == NULL && !field->is_optional : !could_be(self, one, field->check))
+                return false;
+        }
+
+        return true;
+    }
+
+    // Values such as the 'open' of one_of
+    return madi_func_is_match(v, check) || (check == vm->t_float && MADI_OBJ_IS_TYPE(v, vm->t_int));
+}
+
+// How many names of the map the type has, and with is_named only whether the texts that say what it is fit, such as
+// kind : one_of('cat'). Those are -1 if one doesn't
+static int count_names(struct converter *self, madi_obj_t *v, madi_obj_t *check, bool is_named) {
+    while (MADI_OBJ_IS_LIMIT(check)) {
+        madi_obj_t *inside = MADI_LIMIT(check)->base != NULL ? MADI_LIMIT(check)->base : MADI_LIMIT(check)->holder;
+
+        if (inside == NULL || MADI_LIMIT(check)->item != NULL)
+            return 0;
+
+        check = inside;
+    }
+
+    if (!MADI_OBJ_IS_DECLARED(check) || !MADI_OBJ_IS_TYPE(v, self->vm->t_map) || find_hook(self, check) != NULL)
+        return 0;
+
+    madi_record_close(check);
+    struct madi_shape *shape = MADI_RECORD(check)->shape;
+    int count = 0;
+
+    for (int i = 0; i < shape->field_count; i++) {
+        madi_str_t *key;
+        madi_obj_t *one = find_value(v, check, shape->fields[i].name, &key);
+
+        if (one == NULL)
+            continue;
+
+        if (!is_named) {
+            count++;
+
+        } else if (MADI_OBJ_IS_TYPE(one, self->vm->t_str) && MADI_OBJ_IS_LIMIT(shape->fields[i].check) &&
+                   MADI_LIMIT(shape->fields[i].check)->values != NULL) {
+            if (!could_be(self, one, shape->fields[i].check))
+                return -1;
+
+            count++;
+        }
+    }
+
+    return count;
+}
+
+// Returns which of the types in one_of it becomes. If more than one record fits, that's the one with the most of its
+// names. If none does, it's the only one whose texts say that it's meant, so that the error is about what's wrong in
+// there. A Map takes the ones that nothing says anything about. It's NULL if there's nothing at all
+static madi_obj_t *choose(struct converter *self, madi_obj_t *v, madi_obj_t *check) {
+    madi_obj_t *best = NULL, *other = NULL, *record = NULL;
+    int most = 0, meant = 0, records = 0;
+
+    VEC_EACH_PTR(MADI_SEQ_DATA(MADI_LIMIT(check)->values), i, one, {
+        if (!could_be(self, v, one))
+            continue;
+
+        if (!is_different(self, one)) {
+            other = other != NULL ? other : one;
+            continue;
+        }
+
+        int count = count_names(self, v, one, false) + 1;
+
+        if (count > most) {
+            best = one;
+            most = count;
+        }
+    });
+
+    if (best != NULL)
+        return best;
+
+    VEC_EACH_PTR(MADI_SEQ_DATA(MADI_LIMIT(check)->values), i, one, {
+        if (count_names(self, v, one, true) > 0) {
+            best = one;
+            meant++;
+        }
+
+        if (MADI_OBJ_IS_DECLARED((madi_obj_t *)one)) {
+            record = one;
+            records++;
+        }
+    });
+
+    if (meant == 1 || other != NULL)
+        return meant == 1 ? best : other;
+
+    return records == 1 && MADI_OBJ_IS_TYPE(v, self->vm->t_map) ? record : NULL;
 }
 
 static madi_obj_t *convert(struct converter *self, madi_obj_t *v, madi_obj_t *check, struct place *place) {
@@ -751,6 +930,17 @@ static madi_obj_t *convert(struct converter *self, madi_obj_t *v, madi_obj_t *ch
             raise_misfit(self, place, check, v);
 
         return madi_scope_stack_pop(self->local);
+    }
+
+    if (MADI_OBJ_IS_LIMIT(check) && MADI_LIMIT(check)->values != NULL && is_different(self, check) &&
+        !(self->is_toml && MADI_OBJ_IS_RECORD(v))) {
+        madi_obj_t *one = choose(self, v, check);
+
+        if (one == NULL)
+            raise_misfit(self, place, check, v);
+
+        // Something like the 'none' in one_of('none', Tea) isn't a type
+        return is_different(self, one) ? convert(self, v, one, place) : v;
     }
 
     if (MADI_OBJ_IS_LIMIT(check) && MADI_LIMIT(check)->item != NULL && MADI_OBJ_IS_TYPE(v, MADI_LIMIT(check)->holder)) {
@@ -1203,18 +1393,29 @@ static void read_row_list_list_obj_list(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(is_record ? convert(&converter, MADI_OBJ(row), type, NULL) : MADI_OBJ(row));
 }
 
-// Makes one of the type from what TOML.read made. The first list gets the place of a value that's wrong. The last
-// argument is a list for names that no type has, or anything else if there can't be any
-static void read_toml_map_obj_list_obj(madi_obj_t *self, madi_scope_t *local) {
+// Makes one of the type from what TOML.read or YAML.read made. The first list gets the place of a value that's wrong.
+// The last argument is a list for names that no type has, or anything else if there can't be any
+static void read_settings(madi_obj_t *self, madi_scope_t *local, const char *source) {
     if (!madi_check_is_type(MADI_ARG(1)))
-        madi_vm_raise_cstr(MADI_VM, "TOML.read needs a type, not %s", madi_check_describe(MADI_ARG(1)));
+        madi_vm_raise_cstr(MADI_VM,
+                           "%s.read needs a type, not %s",
+                           madi_str_new_from_cstr(MADI_VM, source),
+                           madi_check_describe(MADI_ARG(1)));
 
     struct converter converter = new_converter(MADI_VM, local, "from_json", MADI_ARG(2));
 
-    converter.source = "TOML";
+    converter.source = source;
     converter.is_toml = true;
     converter.others = MADI_OBJ_IS_TYPE(MADI_ARG(3), MADI_VM->t_list) ? MADI_LIST(MADI_ARG(3)) : NULL;
     MADI_RETURN(convert(&converter, MADI_ARG(0), MADI_ARG(1), NULL));
+}
+
+static void read_toml_map_obj_list_obj(madi_obj_t *self, madi_scope_t *local) {
+    read_settings(self, local, "TOML");
+}
+
+static void read_yaml_obj_obj_list_obj(madi_obj_t *self, madi_scope_t *local) {
+    read_settings(self, local, "YAML");
 }
 
 static void write_as(madi_obj_t *self, madi_scope_t *local, bool is_whole, bool is_pretty) {
@@ -1270,6 +1471,7 @@ void madi_json_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(json, "_read", read_json_str_obj_list, str, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_read_row", read_row_list_list_obj_list, list, list, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_read_toml", read_toml_map_obj_list_obj, vm->t_map, obj, list, obj, NULL);
+    madi_obj_set_cfunc_madi(json, "_read_yaml", read_yaml_obj_obj_list_obj, obj, obj, list, obj, NULL);
     madi_obj_set_cfunc_madi(json, "_write", write_json_obj_list, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_load", load_json_str_obj_list, str, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_pretty", pretty_json_obj_list, obj, list, NULL);

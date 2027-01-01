@@ -1,0 +1,227 @@
+# What madi api writes. tests/api/run.sh has the command itself, and a server to ask
+Tester := use('tester').Tester
+Tester.new('OpenAPI').do {
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+
+    # Writes a file for a spec, and uses it with something that answers
+    asked := []
+    replies := []
+    carry := { request | asked.push!(request); replies.shift! ||| Web.Reply { status = 200, body = '{}' } }
+    answer := { status, body | replies.push!(Web.Reply { status = status, body = body }) }
+    write := { spec, only, changes, nullable? | OpenAPI.write_file(spec, only, changes, nullable?, 'madi api x') }
+    load := { text |
+        Directory.temporary { folder |
+            path := Path.join(folder.path, 'made.madi')
+            File.write(path, text)
+            mistakes := Check.find_mistakes(path, text)
+            if(mistakes.size > 0) { raise(mistakes.map { m | "{m.line}: {m.text}" } .join("\n")) }
+            use(path.before('.madi'))
+        }
+    }
+    spec := { lines... | OpenAPI.parse_spec(lines.join("\n"), 'https://docs.example/spec.json') }
+    last := { | asked.at(-1) }
+    path := Path.join(HERE, '../api/tea.yaml')
+    written := write(OpenAPI.read_spec(path), [], Map.new, False)
+    .test('left out', written.left_out, [['picture_add', 'it sends multipart/form-data']])
+    .test('counts', [written.calls, written.types], [11, 14])
+    .test('secrets', written.secrets, ['LoginReply.access_token'])
+    .test('the title', written.text.lines.first, "# Tea & Cake, version 2. Written by madi api, so don't change it by hand.")
+    Tea := load(written.text)
+    tea := Tea.open(@carry, 'k1')
+    .test('a deprecated one', written.text.has?("# The service wants to remove this, so better use something else\n    teas_delete"), True)
+
+    # Requests
+    answer(200, '[]')
+    .test('no teas', tea.teas_list(), [])
+    .test('the address', [last().method, last().url, last().body], ['GET', 'http://tea.example/v1/teas', ''])
+    .test('the key', last().headers, [['Accept', 'application/json'], ['Authorization', 'Bearer k1']])
+    answer(200, '[]')
+    tea.teas_list(Tea.TeasList { page_size = 5, color = ['red', 'dark blue'], ids = [1, 2], made = Map.new([['gte', 'a&b']]), x_trace = 'x 1', sold = False })
+    .test('a query', last().url, 'http://tea.example/v1/teas?page%5Bsize%5D=5&color=red&color=dark%20blue&ids=1%2C2&made%5Bgte%5D=a%26b&sold=false')
+    .test('a header', last().headers.last, ['X-Trace', 'x 1'])
+    .test('strict when it sends', attempt { Tea.NewTea { name = 'x', color = 'blue' } }, "color of NewTea must be one of 'red', 'green', 'dark blue', not 'blue'")
+    .test('limits', attempt { Tea.TeasList { page_size = 0 } } .startsWith('page_size of TeasList must be'), True)
+
+    # Replies
+    one := '{"id": "t1", "name": "Sencha", "color": "blue", "price": 4, "added": "2026-12-31T09:30:00Z", "picked": "2026-05-01", "parent": null, "_links": {"self": "/t1"}, "tags": ["a", null], "new": 1, "with": "milk"}'
+    answer(201, one)
+    sencha := tea.teas_create(Tea.NewTea { name = 'Sencha', color = 'green', maker = Tea.NewTeaMaker { name = 'Jo' } })
+    .test('what was sent', JSON.read(last().body), JSON.read('{"name": "Sencha", "color": "green", "maker": {"name": "Jo"}}'))
+    .test('its kind', last().headers.last, ['Content-Type', 'application/json'])
+    .test('a reply', [sencha.name, sencha.color, sencha.picked, sencha.links.at('self'), sencha.tags, sencha.with_], ['Sencha', 'blue', Date.new(2026, 5, 1), '/t1', ['a', Nil], 'milk'])
+    .test('a time', sencha.added.iso, '2026-12-31T09:30:00Z')
+    answer(200, one.replace('"parent": null', '"parent": ' ++ one.replace('Sencha', 'Old')))
+    .test('itself inside', tea.teas_get('a/b').parent.name, 'Old')
+    .test('a part of the path', last().url, 'http://tea.example/v1/teas/a%2Fb')
+    answer(204, '')
+    .test('nothing', tea.teas_get('x'), Nil)
+    answer(200, one)
+    tea.teas_update('t1', Tea.TeasUpdate { note = API.Null, tags = [] })
+    .test('null and nothing', JSON.read(last().body), JSON.read('{"note": null, "tags": []}'))
+    answer(200, one)
+    tea.teas_update('t1')
+    .test('no body', last().body, '')
+    answer(204, '')
+    .test('no reply', [tea.teas_delete('t1'), last().method], [Nil, 'DELETE'])
+    answer(200, 'true')
+    .test('yes or no', tea.teas_sold(5), True)
+    answer(200, '[{"type": "sold", "tea": "t1"}, {"type": "closed", "at": null}, {"type": "burnt", "why": 1}]')
+    events := tea.events()
+    .test('kinds', events.map { e | [e.is?(Tea.Sold), e.is?(Tea.EventClosed), e.is?(Map)] }, [[True, False, False], [False, True, False], [False, False, True]])
+    answer(200, '{"name": "a", "inside": {"name": "b"}, "more": {"x": 1, "more": {}}}')
+    group := tea.group()
+    .test('groups', [group.inside.name, group.more.x], ['b', 1])
+    answer(200, 'fine')
+    .test('text', tea.orders_create(Tea.OrdersCreate { email = 'a@b.example', items = [Tea.OrdersCreateItems { tea = 'x y', count = 2 }], gift = True }), 'fine')
+    .test('a form', last().body, 'email=a%40b.example&items%5B0%5D%5Btea%5D=x%20y&items%5B0%5D%5Bcount%5D=2&%40gift=true')
+    .test('another server', last().url, 'https://orders.example/orders')
+    answer(200, 'raw')
+    .test('a whole path', [tea.files_get('a b/c'), last().url], ['raw', 'http://tea.example/v1/files/a%20b/c'])
+    tea.api.server = 'http://localhost:1/'
+    tea.api.headers.push!(['X-Team', 'a'])
+    answer(200, '[]')
+    tea.events()
+    .test('changes', [last().url, last().headers.last], ['http://localhost:1/events', ['X-Team', 'a']])
+
+    # What goes wrong
+    failed := { status, body |
+        rescue { e : API.Failed | e }
+        answer(status, body)
+        tea.teas_get('t1')
+    }
+    .test('a reason', failed(404, '{"message": "No such tea"}').message, 'teas_get got 404: No such tea')
+    .test('what it has', [failed(404, '{}').status, failed(404, '{}').call, failed(404, 'x').reply.body], [404, 'teas_get', 'x'])
+    .test('reasons', ['{"error": {"message": "a\\nb"}}', '{"errors": [{"message": "c"}]}', '{"detail": "d"}', '["e"]', '<p>'].map { b | failed(500, b).message }, ['teas_get got 500: a b', 'teas_get got 500: c', 'teas_get got 500: d', 'teas_get got 500', 'teas_get got 500'])
+    .test('reasons in other places', ['{"status": {"error": "f"}, "time": 0.1}', 'No key', '[]', ''].map { b | failed(400, b).message }, ['teas_get got 400: f', 'teas_get got 400: No key', 'teas_get got 400', 'teas_get got 400'])
+    replies.push!(Web.Reply { problem = 'it took too long' })
+    .test('no answer', attempt { tea.teas_get('t1') }, 'teas_get got no reply: it took too long')
+    .test('an empty reply', attempt { answer(200, ''); tea.events() }, 'events got an empty reply, which its spec does not have')
+    .test('not JSON', attempt { answer(200, '<p>'); tea.events() } .startsWith('events got something else than its spec says: '), True)
+    .test('nothing where something should be', failed(200, one.replace('"price": 4', '"price": null')).message, "teas_get got something else than its spec says: price in the JSON must be a Number, not Nil. If that's how it is, write the file again with --field 'Tea.price=Number?', or with --nullable to let every field be Nil")
+    .test('something else further in', failed(200, one.replace('"parent": null', '"parent": ' ++ one.replace('"Sencha"', '5'))).message.after("--field '"), "Tea.name=Object?', or with the type that it has")
+    .test('another name', failed(200, one.replace('\{"self": "/t1"}', '5')).message.after("--field '").before('='), 'Tea.links')
+    .test('no record at all', attempt { answer(200, '5'); tea.events() } .after('. '), "If that's how it is, write the file again with --field 'events=' and what it gives, such as list_of(Object)")
+    .test('in a list', attempt { answer(200, '[{"type": "sold", "tea": 5}]'); tea.events() } .after("--field '").before("'"), 'Sold.tea=Object?')
+    .test('an empty part', attempt { tea.teas_get('') }, 'teas_get needs something for tea-id')
+    .test('a part that goes up', attempt { tea.teas_get('..') }, "tea-id of teas_get can't be '..'")
+
+    # Keys
+    hidden := Tea.open(@carry, Secret { name = 'KEY' })
+    answer(200, '[]')
+    hidden.events()
+    .test('a secret', last().headers.last, ['Authorization', 'Bearer {secret:KEY}'])
+
+    # Changes
+    other := write(OpenAPI.read_spec(path), ['teas_*', 'events'], Map.new([['Tea.price', 'Integer?'], ['events', 'Map']]), True)
+    .test('only some', other.calls, 7)
+    .test('changed', [other.text.has?('price : Integer?'), other.text.has?('events := { -> Map |'), other.text.has?('added : Time?')], [True, True, True])
+    wrong := { only, changes | attempt { write(OpenAPI.read_spec(path), only, changes, False) } }
+    .test('no such call', wrong(['teas_lst'], Map.new), 'The spec has no call that fits teas_lst. Did you mean teas_list?')
+    .test('no such field', wrong([], Map.new([['Tea.prize', 'Integer']])), 'There is no Tea.prize, which --field says')
+    names := { patterns... | OpenAPI.operations_of(OpenAPI.read_spec(path)).keep { o | patterns.any? { p | OpenAPI.matches?(p, o) } } .map { o | o.name } }
+    .test('patterns', [names('teas/get'), names('*_create'), names('teas/*e'), names('*s_*d'), names('nope*')], [['teas_get'], ['teas_create', 'orders_create'], ['teas_create', 'teas_update', 'teas_delete'], ['teas_sold'], []])
+
+    # Names
+    .test('words', ['issues/list-for-repo', 'listURLs', 'GetTeasByID', 'HTTPServer', '+1', '-1', 'v2Pets', '', 'a.b'].map { n | OpenAPI.snake(n) }, ['issues_list_for_repo', 'list_urls', 'get_teas_by_id', 'http_server', 'plus_1', 'minus_1', 'v2_pets', '', 'a_b'])
+    .test('functions', ['if', '2fa', 'use'].map { n | OpenAPI.function_name(n) }, ['if_it', 'call_2fa', 'use_it'])
+    .test('types', ['string', '3d', '', 'pet-list'].map { n | OpenAPI.type_name(n) }, ['StringData', 'Type3d', 'Data', 'PetList'])
+    .test('fields', ['createdAt', 'Name', '@id', '1st', 'toCode', 'always', '$'].map { n | OpenAPI.field_name(n) }, ['createdAt', 'name', 'id', 'field_1st', 'toCode_', 'always_', 'field'])
+    .test('the same field twice', OpenAPI.names_for(['@id', 'id', '$id']).pairs, [['id', 'id'], ['@id', 'id2'], ['$id', 'id3']])
+    .test('comments', OpenAPI.sentence('Get `it` <b>now</b>. And [more](x)'.replace('. And', ' and') ++ " if 1 < 2\nor so. Later", 100), 'Get it now and more if 1 < 2 or so')
+    .test('a long comment', OpenAPI.sentence('one two three four', 12), 'one two ...')
+    .test('quotes', ['a', "it's", "a\n\{b} \"\\"].map { t | OpenAPI.quoted(t) }, ["'a'", '"it\'s"', '"a\\n\\{b} \\"\\\\"'])
+
+    # Nothing in a spec can add code of its own
+    evil := spec('{"openapi": "3.0.0", "info": {"title": "a\\nboom()", "version": "1\\nboom()"}, "servers": [{"url": "https://x.example/\'++boom()++\'"}], "paths": {"/a\'{b}": {"get": {"operationId": "x\' } boom(", "summary": "x\\nboom()", "parameters": [{"name": "b", "in": "path"}, {"name": "c\\n{boom()}", "in": "query", "schema": {"enum": ["\'{boom()}"]}}], "responses": {"200": {"description": ""}}}}}}')
+    evil_text := write(evil, [], Map.new, False).text
+    evil_api := load(evil_text).open(@carry)
+    evil_api.x_boom('1')
+    .test('no code', last().url, "https://x.example/'++boom()++'/a'1")
+
+    # Ways to log in
+    keys := { schemes, security |
+        made := write(spec('{"openapi": "3.0.0", "info": {"title": "K", "version": "1"}, "servers": [{"url": "/v1"}], "security": ' ++ security ++ ', "components": {"securitySchemes": ' ++ schemes ++ '}, "paths": {"/a": {"get": {"operationId": "a", "responses": {"204": {"description": ""}}}}}}'), [], Map.new, False).text
+        load(made)
+    }
+    key := keys('{"k": {"type": "apiKey", "in": "query", "name": "api key"}}', '[{"k": []}]')
+    key.open(@carry, 'x&y').a()
+    .test('in the address', last().url, 'https://docs.example/v1/a?api%20key=x%26y')
+    key.open(@carry, Secret { name = 'KEY' }).a()
+    .test('a secret in the address', last().url, 'https://docs.example/v1/a?api%20key={secret:KEY}')
+    two := keys('{"id": {"type": "apiKey", "in": "header", "name": "X-Id"}, "app-key": {"type": "apiKey", "in": "header", "name": "X-Key"}}', '[{"id": [], "app-key": []}]')
+    two.open(@carry, '1', '2').a()
+    .test('two keys', last().headers.offset(1), [['X-Id', '1'], ['X-Key', '2']])
+    basic := keys('{"b": {"type": "http", "scheme": "basic"}}', '[{"b": []}]')
+    basic.open(@carry, 'jo', 'pw').a()
+    .test('a password', last().headers.last, ['authorization', 'Basic ' ++ Base64.write('jo:pw')])
+    basic.open(@carry, 'jo', Secret { name = 'PW' }).a()
+    .test('a secret password', last().headers.last, ['authorization', '{login:jo:{secret:PW}}'])
+    best := keys('{"o": {"type": "oauth2"}, "b": {"type": "http", "scheme": "basic"}, "c": {"type": "apiKey", "in": "cookie", "name": "s"}}', '[{"c": []}, {"b": []}, {"o": ["read"]}, {}]')
+    best.open(@carry, 't').a()
+    .test('the easiest', last().headers.last, ['Authorization', 'Bearer t'])
+    best.open(@carry).a()
+    .test('without one', last().headers.size, 1)
+
+    # Older kinds of specs
+    old := spec(
+        'swagger: "2.0"'
+        'info: { title: Old, version: "1" }'
+        'host: old.example'
+        'basePath: /api'
+        'securityDefinitions: { b: { type: basic } }'
+        'security: [{ b: [] }]'
+        'parameters: { Page: { name: page, in: query, type: integer } }'
+        'definitions:'
+        '  Pet: { type: object, required: [name], properties: { name: { type: string }, age: { type: integer, x-nullable: true } } }'
+        'paths:'
+        '  /pets:'
+        '    parameters: [{ $ref: "#/parameters/Page" }]'
+        '    get:'
+        '      parameters: [{ name: kinds, in: query, type: array, items: { type: string }, collectionFormat: csv }]'
+        '      responses: { 200: { description: Pets, schema: { type: array, items: { $ref: "#/definitions/Pet" } } } }'
+        '    post:'
+        '      operationId: addPet'
+        '      parameters: [{ name: pet, in: body, required: true, schema: { $ref: "#/definitions/Pet" } }]'
+        '      responses: { 201: { description: Pet, schema: { $ref: "#/definitions/Pet" } } }'
+        '  /names:'
+        '    put:'
+        '      operationId: setName'
+        '      consumes: [application/x-www-form-urlencoded]'
+        '      parameters: [{ name: name, in: formData, type: string, required: true }]'
+        '      responses: { 204: { description: Fine } }'
+        '    post:'
+        '      operationId: sendFile'
+        '      parameters: [{ name: f, in: formData, type: file }]'
+        '      responses: { 204: { description: Fine } }'
+    )
+    old_file := write(old, [], Map.new, False)
+    .test('a file to send', old_file.left_out, [['send_file', 'it sends multipart/form-data']])
+    Old := load(old_file.text)
+    pets := Old.open(@carry, 'a', 'b')
+    answer(200, '[{"name": "Rex", "age": null}]')
+    .test('Swagger', pets.get_pets(Old.GetPets { page = 2, kinds = ['a', 'b'] }).first.name, 'Rex')
+    .test('its address', last().url, 'https://old.example/api/pets?page=2&kinds=a%2Cb')
+    answer(201, '{"name": "Tom"}')
+    .test('the address and the body together', pets.add_pet(Old.AddPet { page = 1, name = 'Tom' }).name, 'Tom')
+    pets.set_name(Old.SetName { name = 'a b' })
+    .test('a form of Swagger', last().body, 'name=a%20b')
+    google := spec('{"kind": "discovery#restDescription", "title": "G", "version": "v1", "rootUrl": "https://g.example/", "servicePath": "", "auth": {}, "schemas": {"Topic": {"id": "Topic", "type": "object", "properties": {"name": {"type": "string"}, "size": {"type": "string", "format": "int64"}}}}, "resources": {"projects": {"resources": {"topics": {"methods": {
+        "get": {"id": "g.projects.topics.get", "flatPath": "v1/projects/{projectsId}/topics/{topicsId}", "path": "v1/{+topic}", "httpMethod": "GET", "parameters": {"topic": {"type": "string", "location": "path", "required": true}, "fields": {"type": "string", "repeated": true}}, "response": {"$ref": "Topic"}},
+        "create": {"id": "g.projects.topics.create", "flatPath": "v1/topics/{id}", "path": "v1/topics/{id}", "httpMethod": "PUT", "parameters": {"id": {"type": "string", "location": "path"}}, "request": {"$ref": "Topic"}}}}}}}}')
+    Google := load(write(google, [], Map.new, False).text)
+    topics := Google.open(@carry, 'k')
+    answer(200, '{"name": "t", "size": "5"}')
+    .test('Google', topics.projects_topics_get('projects/a b/topics/t', Google.ProjectsTopicsGet { fields = ['name', 'size'] }).size, '5')
+    .test('a path in one piece', last().url, 'https://g.example/v1/projects/a%20b/topics/t?fields=name&fields=size')
+    topics.projects_topics_create('x', Google.Topic { name = 'x' })
+    .test('sending to Google', [last().method, last().body], ['PUT', '{"name":"x"}'])
+
+    # Specs that can't be used
+    reading := { text | attempt { write(OpenAPI.parse_spec(text, 'spec.json'), [], Map.new, False) } }
+    .test('something else', ['{"a": 1}', '[1]', ''].map { t | reading(t) } .unique, ["spec.json isn't an OpenAPI spec, which starts with openapi or swagger"])
+    .test('no calls', reading('{"openapi": "3.0.0"}'), 'The spec has no calls')
+    .test('a missing part', reading('{"openapi": "3.0.0", "paths": {"/a": {"$ref": "#/b/0"}}}'), "The spec refers to #/b/0, which isn't there")
+    .test('a circle', reading('{"openapi": "3.0.0", "paths": {"/a": {"$ref": "#/paths/~1a"}}}'), 'The spec has a $ref that leads back to itself')
+    .test('no file', attempt { OpenAPI.read_spec('/nope.json') }, 'There is no /nope.json')
+    .finish
+}

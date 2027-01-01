@@ -4,7 +4,7 @@
 #
 # - A block of Madi shows the value of a line after # =>, and its error after # Error:. examples.madi runs these
 # - One with a name, as in ```madi shop.madi, is a whole program, and a ```console block after it has commands and what
-#   they print
+#   they print. Others with a name, as in ```yaml teas.yaml, are files for those
 shell := use('../shell')
 
 Block := type { kind : String, name : String, lines : list_of(String) }
@@ -52,7 +52,7 @@ run_programs := { page : String -> List |
         setup := "cd {shell.quote(folder)} && PATH={shell.quote(bin)}:$PATH exec sh -c "
 
         read_blocks(shell.read_file(page)).each { block |
-            if(block.kind == 'madi' && (block.name != '')) {
+            if(block.name != '') {
                 shell.run_command("mkdir -p {shell.quote(shell.folder_of(folder ++ '/' ++ block.name))}")
                 shell.write_file(folder ++ '/' ++ block.name, block.lines.map { line | line ++ Newline } .join)
             } else if(block.kind == 'console') {

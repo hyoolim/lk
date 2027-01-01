@@ -296,7 +296,8 @@ Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'gr
 - **Prices:** use `Money`, not numbers, since `0.1 + 0.2` isn't `0.3`. See below.
 - **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`, or `JSON.pretty(value)` with a line for each part.
 - **CSV:** `CSV.read(text, Tea)` gives a record for each row, with the column `Unit price` as `unit_price`, and an error says which line is wrong. `CSV.read(text)` gives maps of strings, `CSV.rows(text)` lists, and `CSV.write(rows)` text. Don't split lines at commas yourself.
-- **Settings:** `TOML.read(File.read('shop.toml'), Settings)` gives a record, with `max-size` as `max_size`. A name that the type doesn't have is an error.
+- **Settings:** `TOML.read(File.read('shop.toml'), Settings)` gives a record, with `max-size` as `max_size`. A name that the type doesn't have is an error. `YAML.read` does the same.
+- **Web APIs:** Don't write requests by hand if the service has an OpenAPI spec. `madi api SPEC` lists its calls, and `madi api SPEC --only 'issues_*' --to github.madi` writes types and functions. Then `github := use('github').open(Web@fetch, key)` and `github.issues_get('octocat', 'hello', 5).title`. See `madi guide web-apis`.
 - **Markdown:** `Markdown.to_html(text)`, or `add(Markdown.tree(text))` in a page. Both are safe with text from visitors.
 - **Gzip and zip:** `Gzip.write(text)`, `Gzip.read(data)`, `Zip.write(map)` with the name of each file and what's in it, and `Zip.read(data)`, which gives such a map.
 - **Numbers in bytes**, for files and messages that aren't text: `Bytes.writer.number!(5, 4).toString` and `Bytes.reader(data).number!(4)`.
@@ -388,7 +389,7 @@ shop := use('shop') { Web = pretend }     # For a test
 
 Before you rewrite a module that's in use, `madi record --module shop program.madi` saves every call and answer of it to `shop.gibo`. Afterwards `madi compare shop.gibo` does the same calls with the changed one, prints each difference such as `price('tea')  4  →  4.5`, and ends with exit status 1 if there are any.
 
-`writeLine`, `List`, `JSON`, `CSV`, `TOML` and the like need no asking. `File`, `Path`, `Command`, `Web`, `Token`, `Log`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A module sees no variables of the program that uses it, so pass them to its functions.
+`writeLine`, `List`, `JSON`, `CSV`, `TOML`, `YAML` and the like need no asking. `File`, `Path`, `Command`, `Web`, `Token`, `Log`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A module sees no variables of the program that uses it, so pass them to its functions.
 
 ## A program that runs once
 

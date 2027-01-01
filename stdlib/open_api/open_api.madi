@@ -1,0 +1,10 @@
+# Writes a Madi file with types and calls from the spec of a web API. This is
+# madi api.
+#
+#   names.madi     what things in a spec are called in Madi
+#   reading.madi   reads a spec, and makes older kinds look like OpenAPI 3
+#   schemas.madi   makes types from schemas
+#   calls.madi     makes functions from operations, and puts the file together
+#   command.madi   the command
+#
+# The file uses API, which is in init.madi and _api.madi.

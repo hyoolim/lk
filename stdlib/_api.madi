@@ -1,0 +1,210 @@
+# Sends the calls in a file that madi api wrote, and reads the replies.
+# init.madi has the types, and loads this for the first call.
+needs(Web)
+
+# What goes out, as plain maps and lists with the names that the service has.
+# Fields that are Nil are left out, and API.Null is the null of JSON
+plain := { value |
+    if([String, Number, Boolean].any? { type | value.is?(type) }) { return(value) }
+    if(value.nil? || value.same_object?(API.Null)) { return(Nil) }
+    if(value.is?(List)) { return(value.map { item | plain(item) }) }
+    if(value.is?(Map)) {
+        result := Map.new
+        value.each { name, one | result.set!(name, plain(one)) }
+        return(result)
+    }
+    if(!value._retrieve('to_json').nil?) { return(plain(value.to_json)) }
+    if(!value.is?(Record)) { return(value) }
+    result := Map.new
+    value._fields.each { field |
+        one := value._retrieve(field)
+        if(!one.nil?) { result.set!(name_of(value.parent, field), plain(one)) }
+    }
+    result
+}
+
+# The service has another name for a field if the type says formerly
+name_of := { type, field | keys := type._keys(field); keys.at(1) ||| keys.at(0) }
+text_of_value := { value |
+    if(value.is?(String)) { return(value) }
+    value.is?(Boolean) ? { value ? 'true' ! 'false' } ! { value.nil? ? '' ! { JSON.write(value) } }
+}
+
+# A Secret is written in the text as {secret:NAME}, and its value only takes the
+# place of that when the request leaves. So that has to stay as it is
+secret_name := 'A-Za-z0-9_'.toCharacterSet
+encode := { text |
+    start := text.find('{secret:', 0)
+    if(start.nil?) { return(Address.encode(text)) }
+    end := text.find('}', start) ||| text.size
+    from := start + 8
+
+    # Anything else in there could add more to the address
+    mark? := end < text.size && end > from && secret_name.has?(text.slice(from, end - from))
+    if(!mark?) { return(Address.encode(text.limit(from)) ++ encode(text.offset(from))) }
+    Address.encode(text.limit(start)) ++ text.slice(start, end + 1 - start) ++ encode(text.offset(end + 1))
+}
+
+# Adds the pairs for a value in an address or a form. Lists are written with the
+# name again and again, with commas, or with brackets as in items[0][price]
+add_pairs := { pairs, name, value, call, field |
+    if(value.is?(Map)) {
+        value.each { key, one | add_pairs(pairs, "{name}[{key}]", one, call, field) }
+    } else if(value.is?(List)) {
+        if(call.commas.has?(field)) {
+            pairs.push!([name, value.map { one | text_of_value(one) } .join(',')])
+        } else {
+            brackets? := call.brackets.has?(field) || name.has?('[') || value.any? { one | one.is?(Map) || one.is?(List) }
+            value.each { i, one | add_pairs(pairs, brackets? ? "{name}[{i}]" ! name, one, call, field) }
+        }
+    } else { pairs.push!([name, text_of_value(value)]) }
+}
+join_pairs := { pairs | pairs.map { [name, value] | encode(name) ++ '=' ++ encode(value) } .join('&') }
+
+# The path with its parts filled in. An empty one would ask for something else
+path_of := { call |
+    pieces := call.path % '{'
+    given := call.in_path
+    pieces.offset(1).map { piece |
+        name := piece.before('}')
+        value := text_of_value(plain(given.at(name)))
+        if(value == '') { raise("{call.name} needs something for {name}") }
+        if(value == '.' || value == '..') { raise("{name} of {call.name} can't be '{value}'") }
+        (call.slashes.has?(name) ? { (value % '/').map { part | encode(part) } .join('/') } ! { encode(value) }) ++ piece.after('}')
+    } .reduce(pieces.at(0)) { text, part | text ++ part }
+}
+request_for := { api, call |
+    queries := []
+    headers := [['Accept', call.accepts]]
+    inside := Map.new
+    more := call.more
+    api.keys.each { [place, name, value] | if(place != 'login') { (place == 'query' ? queries ! headers).push!([name, value.is?(Secret) ? { value.toString } ! value]) } }
+    api.headers.each { header | headers.push!(header) }
+
+    # A record with what goes into the address, the headers and the body
+    if(!more.nil? && !call.whole?) {
+        more._fields.each { field |
+            one := more._retrieve(field)
+            if(!one.nil?) {
+                name := name_of(more.parent, field)
+                if(call.query.has?(field)) { add_pairs(queries, name, plain(one), call, field) } else if(call.in_headers.has?(field)) {
+                    value := plain(one)
+                    headers.push!([name, value.is?(List) ? { value.map { v | text_of_value(v) } .join(',') } ! { text_of_value(value) }])
+                } else { inside.set!(name, [field, plain(one)]) }
+            }
+        }
+    }
+    body := ''
+    whole? := call.whole? || !call.body_field.nil?
+    if(call.sends != '' && (!more.nil? || call.needs_body?)) {
+        content := if(call.whole?) { plain(more) } else if(whole?) { plain(more._retrieve(call.body_field)) } else {
+            Map.new(inside.pairs.map { [name, pair] | [name, pair.at(1)] })
+        }
+        body = if(call.sends.has?('json')) { JSON.write(content) } else if(call.sends.has?('urlencoded')) {
+            pairs := []
+            content.each { name, one | add_pairs(pairs, name, one, call, whole? ? name ! { inside.at(name).at(0) }) }
+            join_pairs(pairs)
+        } else { text_of_value(content) }
+        headers.push!(['Content-Type', call.sends])
+    }
+    server := call.server == '' ? api.server ! { call.server }
+    if(server == '') { raise("The spec doesn't say where the server is. Set it first, as in shop.api.server = 'https://example.com'") }
+    query := join_pairs(queries)
+    request := Web.Request {
+        url = (server.endsWith('/') ? { server.limit(server.size - 1) } ! server) ++ path_of(call) ++ (query == '' ? '' ! { '?' ++ query })
+        method = call.method
+        headers = headers
+        body = body
+        expects = call.gives.nil? || call.text? ? Nil ! { call.gives }
+    }
+
+    # The user and password are put together where it's sent
+    api.keys.each { [place, user, password] | if(place == 'login') { request = request.login(user, password) } }
+    request
+}
+
+# What a service says went wrong is in one of a few places, such as error.message
+# or the first of errors. Some only send a line of text
+reason_in := { reply |
+    rescue { e | text := reply.body.trim; text == '' || text.at(0) == 0c< || text.has?("\n") ? '' ! { text.limit(200) } }
+    (reason_from(JSON.read(reply.body), 0) ||| '').replace("\n", ' ').limit(200)
+}
+reason_from := { value, depth |
+    if(value.is?(List)) { value = value.first }
+    if(value.is?(String)) { return(depth == 0 ? Nil ! value) }
+    if(!value.is?(Map) || depth > 3) { return(Nil) }
+    ['message', 'error', 'detail', 'title', 'errors', 'status'].each { name |
+        found := reason_from(value.at(name), depth + 1)
+        if(!found.nil?) { return(found) }
+    }
+    Nil
+}
+fail := { call, reply, why |
+    error := API.Failed.new("{call.name} {why}")
+    error.status := reply.status
+    error.reply := reply
+    error.call := call.name
+    raise(error)
+}
+send := { api, call |
+    request := request_for(api, call)
+    reply := api.carry(request)
+    if(!reply.problem.nil?) { fail(call, reply, "got no reply: {reply.problem}") }
+    if(!reply.ok?) {
+        reason := reason_in(reply)
+        fail(call, reply, "got {reply.status}{reason == '' ? '' ! { ': ' ++ reason }}")
+    }
+    if(call.gives.nil?) { return(Nil) }
+    if(call.text?) { return(reply.body) }
+    if(reply.body.trim == '') {
+        if(Nil.is?(call.gives)) { return(Nil) }
+        fail(call, reply, 'got an empty reply, which its spec does not have')
+    }
+    read_reply(call, reply)
+}
+
+# A reply that isn't what the spec says is an error where it's read, and not
+# somewhere later. It says which field of which type to change
+read_reply := { call, reply |
+    rescue { e |
+        where := e._retrieve('field')
+        hint := if(where.is?(String)) { hint_for(call.gives, where, e.message.endsWith('not Nil')) } else {
+            ". If that's how it is, write the file again with --field '{call.name}=' and what it gives, such as list_of(Object)"
+        }
+        fail(call, reply, "got something else than its spec says: {e.message}{hint}")
+    }
+    JSON.read(reply.body, call.gives)
+}
+
+# X? is about X, and one_of(X, Y) about the one that has the field
+base_of := { type, field |
+    while(limit?(type) && !type._base.nil?) { type = type._base }
+    if(limit?(type) && !type.values.nil? && type._item.nil?) {
+        found := type.values.find { one | one.is?(Record) && !field_called(one, field).nil? }
+        if(!found.nil?) { type = found }
+    }
+    type
+}
+limit? := { type | !type._retrieve('_item').nil? }
+field_called := { type, key | type._fields.find { f | type._keys(f).has?(key) } }
+hint_for := { type, where, nil? |
+    last := Nil
+    (where.replace('(', '.(').replace(')', '') % '.').reject('').each { part |
+        type = base_of(type, part)
+        if(part.startsWith('(')) {
+            if(!limit?(type) || type._item.nil?) { return('') }
+            type = type._item
+        } else {
+            field := type.is?(Record) ? { field_called(type, part) } ! Nil
+            if(field.nil?) { return('') }
+            last = [type, field]
+            type = type._field_type(field)
+        }
+    }
+    if(last.nil?) { return('') }
+    path := "{last.at(0)._CLASS}.{last.at(1)}"
+    if(!nil? || where.endsWith(')')) { return(". If that's how it is, write the file again with --field '{path}=Object?', or with the type that it has") }
+    type = base_of(type, '')
+    name := limit?(type) ? Nil ! { type._CLASS }
+    ". If that's how it is, write the file again with --field '{path}={name ||| 'Object'}?', or with --nullable to let every field be Nil"
+}

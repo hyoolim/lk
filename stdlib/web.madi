@@ -289,19 +289,23 @@ Web.extend {
     # What's inside of a type: what it's a list or map of, or what a type
     # with ? allows besides Nil. Returns Nil for others
     .inside := { kind | if(!kind._retrieve('_item').nil?) { kind._item ||| kind._base } }
+
+    # What's in a one_of, which can have types next to plain values
+    .choices := { kind | kind._retrieve('_item').nil? ? [] ! { kind.values ||| [] } }
     .fields_of := { kind | kind.is?(Record) && !kind.is?(Secret) ? { kind._fields } ! { [] } }
 
     .hides? := { request | request.expects.nil? ? False ! { Web.has_secret?(request.expects) } }
 
     # Returns true if there can be a Secret in the type.
-    .has_secret? := { kind | .has_secret?(kind, []) }
+    .has_secret? := { kind | .has_secret?(kind, Map.new) }
     .has_secret? += { kind, seen |
         if(kind.is?(Secret)) { return(True) }
-        if(seen.any? { k | k._id == kind._id }) { return(False) }
-        seen.push!(kind)
+        if(seen.has?(kind._id)) { return(False) }
+        seen.set!(kind._id, True)
         inside := .inside(kind)
         if(!inside.nil?) { return(Web.has_secret?(inside, seen)) }
-        .fields_of(kind).any? { name | Web.has_secret?(kind._field_type(name), seen) }
+        .choices(kind).any? { one | Web.has_secret?(one, seen) } ||
+            .fields_of(kind).any? { name | Web.has_secret?(kind._field_type(name), seen) }
     }
 
     # Adds the texts that belong to a Secret to a list. It goes by the
@@ -324,8 +328,18 @@ Web.extend {
             }
             return(Nil)
         }
+        # Nobody knows yet which of them it is, so it counts for all that it could be. Only a
+        # choice such as 'none' is no secret
+        choices := .choices(kind)
+        if(!choices.any? { one | one == value }) {
+            choices.each { one | if(!one.is?(Secret) || value.is?(String)) { Web.find_secrets(value, one, found) } }
+        }
+
+        # formerly in a type gives a field more names
         if(value.is?(Map)) {
-            .fields_of(kind).each { name | Web.find_secrets(value.at(name), kind._field_type(name), found) }
+            .fields_of(kind).each { name |
+                kind._keys(name).each { key | Web.find_secrets(value.at(key), kind._field_type(name), found) }
+            }
         }
         Nil
     }

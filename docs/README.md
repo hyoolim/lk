@@ -40,6 +40,7 @@ The coupon took the total below zero, so the second tea only cost $3. Write `tot
 | [Types](types.md) | Checked arguments and variables, records with `type`, `one_of`, and conditions with `where` and `always` |
 | [Scopes](scopes.md) | Scopes as objects, `Mirror`, freezing, and sealed worlds |
 | [Standard library](library.md) | Every built-in type and its methods |
+| [Web APIs](web-apis.md) | `madi api`, which writes a file with types and calls for a service from its OpenAPI spec |
 | [Small languages](languages.md) | Making a language with its own words, rules and errors |
 
 ## Replaying and testing

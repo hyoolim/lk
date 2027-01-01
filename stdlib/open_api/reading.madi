@@ -1,0 +1,234 @@
+# Reads a spec, which is JSON or YAML, and makes Swagger 2 and Google's
+# Discovery look like OpenAPI 3
+needs(File, Web)
+SpecError := Error.with { }
+read_spec := { from : String |
+    files := Map.new
+    spec := parse_spec(read_from(from), from)
+
+    # Some are in several files. All of those end up in this one, as files in x-files
+    fetch_all := { value, from |
+        if(value.is?(List)) { value.each { v | fetch_all(v, from) } } else if(value.is?(Map)) {
+            ref := value.at('$ref')
+            if(ref.is?(String) && !ref.startsWith('#/x-files/')) {
+                if(!ref.startsWith('#')) {
+                    name := next_to(ref.before('#'), from)
+                    if(!files.has?(name)) {
+                        data := parse_data(read_from(name))
+                        files.set!(name, data)
+                        fetch_all(data, name)
+                    }
+                    value.set!('$ref', pointer_to(name) ++ ref.after('#'))
+                } else if(files.has?(from)) { value.set!('$ref', pointer_to(from) ++ ref.offset(1)) }
+            }
+            value.each { name, v | if(name != '$ref') { fetch_all(v, from) } }
+        }
+    }
+    fetch_all(spec.data, from)
+    if(files.size > 0) { spec.data.set!('x-files', files) }
+    spec
+}
+web? := { from | from.lc.startsWith('http://') || from.lc.startsWith('https://') }
+read_from := { from |
+    if(web?(from)) {
+        reply := Web.fetch(from)
+        if(!reply.ok?) { raise(SpecError.new("Cannot get {from}: " ++ (reply.problem ||| "the server answered {reply.status}"))) }
+        return(reply.body)
+    }
+    if(!File.new(from).exists?) { raise(SpecError.new("There is no {from}")) }
+    File.read(from)
+}
+pointer_to := { file | '#/x-files/' ++ file.replace('%', '%25').replace('~', '~0').replace('/', '~1') }
+
+# Where a file is that another one refers to. It has to be at the same place, so
+# that a spec from elsewhere can't ask for anything else
+next_to := { name, from |
+    if(name.has?(':') || name.startsWith('/')) {
+        raise(SpecError.new("This spec refers to {name}, which isn't next to it. Put them in one first, such as with npx @redocly/cli bundle"))
+    }
+    start := web?(from) ? { Address.read(from).site.size } ! 0
+    parts := from.offset(start).before('?') % '/'
+    parts.pop!
+    (name % '/').each { part |
+        if(part == '..' && parts.size > 0 && !['', '..'].has?(parts.last)) { parts.pop! } else if(part != '.') { parts.push!(part) }
+    }
+    from.limit(start) ++ parts.join('/')
+}
+parse_data := { text |
+    start := text.find(' \n\r\t'.toCharacterSet.negate, 0)
+    if(!start.nil? && text.at(start) == 0c{) { JSON.read(text) } else { YAML.read(text) }
+}
+parse_spec := { text, from |
+    data := parse_data(text)
+    if(!data.is?(Map)) { raise(SpecError.new("{from} isn't an OpenAPI spec, which starts with openapi or swagger")) }
+    if(data.has?('openapi')) { return(Spec.new(data, from)) }
+    if(data.has?('swagger')) { return(Spec.new(from_swagger(data), from)) }
+    if(data.at('kind') == 'discovery#restDescription') { return(Spec.new(from_discovery(data), from)) }
+    raise(SpecError.new("{from} isn't an OpenAPI spec, which starts with openapi or swagger"))
+}
+decode_part := { part | (part.has?('%') ? { Address.decode(part) } ! part).replace('~1', '/').replace('~0', '~') }
+Spec := Object.with {
+    .init! := { .data, .from | }
+
+    # What a $ref stands for
+    .find := { ref |
+        place := .data
+        (ref.offset(2) % '/').each { part |
+            part = decode_part(part)
+            place = place.is?(Map) ? { place.at(part) } ! { place.is?(List) && !part.toInteger.nil? ? { place.at(part.toInteger) } ! Nil }
+        }
+        if(place.nil?) { raise(SpecError.new("The spec refers to {ref}, which isn't there")) }
+        place
+    }
+
+    # Follows all of them
+    .follow := { value |
+        left := 50
+        while(value.is?(Map) && value.at('$ref').is?(String)) {
+            value = .find(value.at('$ref'))
+            left -= 1
+            if(left == 0) { raise(SpecError.new('The spec has a $ref that leads back to itself')) }
+        }
+        value
+    }
+    .info := { | .data.at('info', Map.new) }
+}
+verbs := ['get', 'post', 'put', 'patch', 'delete', 'head']
+
+# Swagger 2. Only what's in other places there has to move
+from_swagger := { old |
+    new := Map.new
+    old.each { name, value | new.set!(name, value) }
+    host := old.at('host', '')
+    base := old.at('basePath', '')
+    schemes := old.at('schemes', ['https'])
+    scheme := schemes.has?('https') ? 'https' ! { schemes.first ||| 'https' }
+    url := (host == '' ? '' ! { "{scheme}://{host}" }) ++ (base == '/' ? '' ! base)
+    new.set!('servers', [Map.new([['url', url]])])
+    schemes_new := Map.new
+    old.at('securityDefinitions', Map.new).each { name, one |
+        schemes_new.set!(name, one.at('type') == 'basic' ? { Map.new([['type', 'http'], ['scheme', 'basic']]) } ! one)
+    }
+    new.set!('components', Map.new([['schemas', old.at('definitions', Map.new)], ['securitySchemes', schemes_new]]))
+    spec := Spec.new(old, '')
+    paths := Map.new
+    old.at('paths', Map.new).each { path, item |
+        changed := Map.new
+        item = spec.follow(item)
+        shared := item.at('parameters', [])
+        item.each { verb, operation |
+            if(verbs.has?(verb)) { changed.set!(verb, from_swagger_operation(spec, old, operation, shared)) }
+        }
+        paths.set!(path, changed)
+    }
+    new.set!('paths', paths)
+    new
+}
+nullable_too := { value | value.at('x-nullable') == True ? { Map.new(value.pairs ++ [['nullable', True]]) } ! value }
+from_swagger_operation := { spec, old, operation, shared |
+    new := Map.new
+    operation.each { name, value | new.set!(name, value) }
+    takes := operation.at('consumes', old.at('consumes', ['application/json']))
+    gives := operation.at('produces', old.at('produces', ['application/json']))
+    own := operation.at('parameters', []).map { p | spec.follow(p) }
+    others := shared.map { p | spec.follow(p) } .reject { p | own.any? { o | o.at('name') == p.at('name') && o.at('in') == p.at('in') } }
+    parameters := []
+    form := []
+    (others ++ own).each { p |
+        where := p.at('in')
+        if(where == 'body') {
+            kind := (takes.find { t | t.has?('json') }) ||| takes.first ||| 'application/json'
+            new.set!('requestBody', Map.new([
+                ['required', p.at('required', False)]
+                ['content', Map.new([[kind, Map.new([['schema', p.at('schema', Map.new)]])]])]
+            ]))
+        } else if(where == 'formData') { form.push!(p) } else {
+            parameters.push!(Map.new([
+                ['name', p.at('name')], ['in', where], ['required', p.at('required', False)], ['description', p.at('description')]
+                ['schema', nullable_too(p)]
+                ['explode', p.at('collectionFormat') == 'multi']
+            ]))
+        }
+    }
+    if(form.size > 0) {
+        fields := Map.new
+        form.each { p | fields.set!(p.at('name'), p.at('type') == 'file' ? { Map.new([['type', 'string'], ['format', 'binary']]) } ! { nullable_too(p) }) }
+        kind := (takes.find { t | t.has?('urlencoded') }) ||| (form.any? { p | p.at('type') == 'file' } ? 'multipart/form-data' ! 'application/x-www-form-urlencoded')
+        schema := Map.new([['type', 'object'], ['properties', fields], ['required', form.keep { p | p.at('required') == True } .map { p | p.at('name') }]])
+        new.set!('requestBody', Map.new([['required', True], ['content', Map.new([[kind, Map.new([['schema', schema]])]])]]))
+    }
+    new.set!('parameters', parameters)
+    responses := Map.new
+    operation.at('responses', Map.new).each { status, one |
+        one = spec.follow(one)
+        made := Map.new([['description', one.at('description', '')]])
+        if(one.has?('schema')) {
+            kind := gives.find { t | t.has?('json') } ||| gives.first ||| 'application/json'
+            made.set!('content', Map.new([[kind, Map.new([['schema', one.at('schema')]])]]))
+        }
+        responses.set!(status, made)
+    }
+    new.set!('responses', responses)
+    new
+}
+
+# What Google has for its services, with methods inside of resources and names
+# of schemas as $ref
+from_discovery := { old |
+    fix := { value |
+        if(value.is?(List)) { return(value.map { v | fix(v) }) }
+        if(!value.is?(Map)) { return(value) }
+        new := Map.new
+        value.each { name, one |
+            new.set!(name, if(name == '$ref' && one.is?(String)) { '#/components/schemas/' ++ one } else { fix(one) })
+        }
+
+        # Numbers that may not fit in JavaScript are texts there
+        if(['int64', 'uint64'].has?(value.at('format')) && value.at('type') == 'string') { new.set!('format', 'number in a text') }
+        new
+    }
+    parameter := { name, one |
+        schema := fix(one)
+        needed? := one.at('required', False)
+
+        # That's whether it's needed here, and a list of names in a schema
+        schema.remove!('required')
+        if(one.at('repeated') == True) { schema = Map.new([['type', 'array'], ['items', schema]]) }
+        Map.new([['name', name], ['in', one.at('location', 'query')], ['required', needed?], ['description', one.at('description')], ['schema', schema]])
+    }
+    content := { schema | Map.new([['application/json', Map.new([['schema', fix(schema)]])]]) }
+    paths := Map.new
+    add_all := { resource |
+        resource.at('methods', Map.new).each { name, method |
+            path := method.at('flatPath') ||| method.at('path')
+            named := (path % '{').offset(1).map { piece | piece.before('}').replace('+', '') }
+            parameters := method.at('parameters', Map.new)
+
+            # {+name} is a whole path such as projects/1/topics/2. The flat one has
+            # names for its parts that aren't among the parameters
+            whole? := named.any? { n | !parameters.has?(n) }
+            if(whole?) { path = method.at('path') }
+            slashes := (path % '{').offset(1).map { piece | piece.before('}') } .keep { n | n.startsWith('+') } .map { n | n.offset(1) }
+            path = '/' ++ path.replace('{+', '{')
+            operation := Map.new([
+                ['operationId', method.at('id').after('.')], ['description', method.at('description')]
+                ['parameters', parameters.pairs.map { [n, p] | found := parameter(n, p); if(slashes.has?(n)) { found.set!('x-multi-segment', True) }; found }]
+                ['responses', Map.new([['200', method.has?('response') ? { Map.new([['content', content(method.at('response'))]]) } ! { Map.new }]])]
+            ])
+            if(method.has?('request')) { operation.set!('requestBody', Map.new([['required', True], ['content', content(method.at('request'))]])) }
+            item := paths.at(path)
+            if(item.nil?) { item = Map.new; paths.set!(path, item) }
+            item.set!(method.at('httpMethod').lc, operation)
+        }
+        resource.at('resources', Map.new).each { name, one | add_all(one) }
+    }
+    add_all(old)
+    root := old.at('rootUrl', '') ++ old.at('servicePath', '')
+    scopes := Map.new([['type', 'oauth2']])
+    Map.new([
+        ['openapi', '3.0.0'], ['info', Map.new([['title', old.at('title')], ['version', old.at('version')]])]
+        ['servers', [Map.new([['url', root]])]], ['paths', paths]
+        ['components', Map.new([['schemas', fix(old.at('schemas', Map.new))], ['securitySchemes', Map.new([['token', scopes]])]])]
+        ['security', old.has?('auth') ? { [Map.new([['token', []]])] } ! []]
+    ])
+}

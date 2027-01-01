@@ -130,7 +130,11 @@ Try.extend {
         } else if(!kind._characters.nil?) {
             .made_of(c, kind)
         } else if(kind.values.size > 0) {
-            inner(kind.values.at(c.choose(kind.values.size)))
+
+            # A program can say one_of(Tea, Nil), and far inside that's how it ends
+            nothing := kind.values.position { v | v.nil? }
+            one := kind.values.at(depth > 5 ? { nothing ||| 0 } ! { c.choose(kind.values.size) })
+            one.nil? ? Nil ! { inner(one) }
         } else {
 
             # A range can be made from another one

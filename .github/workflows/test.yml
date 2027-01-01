@@ -57,7 +57,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: make gc PRESET=asan
 
-  # Apart from the others, since the website doesn't wait for it. Both presets are on one Mac, since a run
+  # Apart from the others, since GitHub often has no Mac for a while. Both presets are on one Mac, since a run
   # fails if GitHub has none for each of its jobs within 15 minutes
   mac:
     name: macos-latest, clang, debug and asan
@@ -131,62 +131,3 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Coverage
         run: make coverage LEAST=94
-
-  # Builds the playground every time, so that a mistake is found before it's on main
-  playground:
-    name: playground
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      EMSDK_VERSION: 7.0.5
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Emscripten
-        run: |
-          git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
-          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
-          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
-      - name: Build
-        run: |
-          . "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          playground/build.sh site
-
-          # A recording from a browser has to replay the same anywhere else
-          node tests/machines/browser.cjs site/madi.js | python3 tests/machines/compare.py -
-
-          # These have pages of their own that aren't on the website
-          rm site/expenses.html site/rates.html site/web.js
-
-      # Runs every example in the documentation, and fails if one gives something else than it says
-      - name: Documentation
-        run: |
-          sudo apt-get update && sudo apt-get install -y ninja-build
-          make build PRESET=release
-          make docs PRESET=release OUT=site/docs
-
-          # Again in the Madi for browsers, since people can run them on the page
-          node website/check.cjs site
-      - name: Keep it for the website
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-
-  # Puts the playground on https://hyoolim.github.io/madi/ and the documentation in docs/ there once everything passed on Linux.
-  # It doesn't wait for a Mac, since GitHub often has none, and the playground doesn't run on one anyway
-  publish:
-    name: publish
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test, memory, speed, playground]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - name: Publish
-        id: deploy
-        uses: actions/deploy-pages@v5

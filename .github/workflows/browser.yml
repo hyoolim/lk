@@ -1,0 +1,26 @@
+name: Browser once
+on: { push: { branches: [claude/project-thread-8szt73] } }
+permissions: { contents: read }
+jobs:
+  meals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          git clone -q --depth 1 --branch 7.0.5 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 7.0.5 >/dev/null && "$RUNNER_TEMP/emsdk/emsdk" activate 7.0.5 >/dev/null
+          . "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          ui/web/build.sh ui/meals.madi "$RUNNER_TEMP/site"
+      - run: |
+          mkdir "$RUNNER_TEMP/p" && cd "$RUNNER_TEMP/p" && npm init -y >/dev/null && npm i playwright >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          cd "$GITHUB_WORKSPACE" && NODE_PATH="$RUNNER_TEMP/p/node_modules" node ui/web/test.js "$RUNNER_TEMP/site" "$RUNNER_TEMP/out"
+      - if: always()
+        run: |
+          cd "$RUNNER_TEMP/out"
+          echo "gibo-hash $(sha256sum < web.gibo)"
+          gzip -9 < web.gibo | base64 -w 3000 | sed 's/^/gibo-line /'
+          python3 -m pip install -q --break-system-packages pillow
+          python3 -c "from PIL import Image; Image.open('7-moving.png').convert('RGB').save('/tmp/t.jpg', quality=70)"
+          base64 -w 3000 /tmp/t.jpg | sed 's/^/table-line /'

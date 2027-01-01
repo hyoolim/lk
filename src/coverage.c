@@ -1,12 +1,12 @@
-// Keeps which statements ran, and which way each condition went. The environment variable MADI_COVERAGE turns it on,
+// Keeps which statements ran. The environment variable MADI_COVERAGE turns it on,
 // with the name of a file to keep it in. Programs that run at the same time or later can share that file, and it has
 // what ran until then even if one of them is killed. Coverage in stdlib/coverage.madi compares it with the code.
 //
 // While it's on, the loop in run (vm.c) does everything itself, without compact steps and without doing calls at once,
 // as for watch.c.
 //
-// The file is a table of 64-bit numbers, one for each thing that happened. A number is made from the text of the whole
-// source file, a place in there, and what happened there. With the text instead of the name of the file, a copy counts
+// The file is a table of 64-bit numbers, one for each statement that ran. A number is made from the text of the whole
+// source file and a place in there. With the text instead of the name of the file, a copy counts
 // as the same code, and so does the code in a recording. After a change it's other code, so nothing old gets mixed in.
 #include "coverage.h"
 #include "lib.h"
@@ -19,8 +19,6 @@ enum {
     TABLE_LENGTH = 1 << 20,
     TABLE_SIZE = TABLE_LENGTH * 8 // Files only take up as much as is used in most file systems
 };
-
-enum { RAN = 1, WAS_NO = 2, WAS_YES = 4 };
 
 struct madi_coverage {
     _Atomic uint64_t *table;
@@ -74,12 +72,6 @@ void madi_coverage_place(madi_parser_t *parser, madi_instr_t *instr, int at) {
     uint64_t origin = mix(mix(mix(parser->source, (uint64_t)line), (uint64_t)(at - start)), (uint64_t)instr->type);
 
     instr->origin = origin != 0 ? origin : 1;
-}
-
-static uint64_t get_key(madi_instr_t *instr, int what) {
-    uint64_t key = mix(instr->origin, (uint64_t)what);
-
-    return key != 0 ? key : 1;
 }
 
 // Where the number is or would go, or NULL if there's no room
@@ -145,13 +137,13 @@ void madi_coverage_close(madi_vm_t *vm) {
 }
 
 // update
-static void add(madi_vm_t *vm, madi_instr_t *instr, int what) {
-    if (instr->covered & what || instr->origin == 0)
+void madi_coverage_add_statement(madi_vm_t *vm, madi_instr_t *instr) {
+    if (instr->is_covered || instr->origin == 0 || instr->type == MADI_INSTR_TYPE_MORE)
         return;
 
-    instr->covered |= what;
+    instr->is_covered = true;
 
-    uint64_t key = get_key(instr, what);
+    uint64_t key = instr->origin;
 
     for (;;) {
         bool is_there;
@@ -169,11 +161,6 @@ static void add(madi_vm_t *vm, madi_instr_t *instr, int what) {
     }
 }
 
-void madi_coverage_add_statement(madi_vm_t *vm, madi_instr_t *instr) {
-    if (instr->type != MADI_INSTR_TYPE_MORE)
-        add(vm, instr, RAN);
-}
-
 // For a block such as { name = 'tea' } or { name : String }, which is only read. Its values run by themselves
 void madi_coverage_add_fields(madi_vm_t *vm, madi_instr_t *first) {
     if (vm->coverage == NULL)
@@ -183,86 +170,75 @@ void madi_coverage_add_fields(madi_vm_t *vm, madi_instr_t *first) {
         madi_coverage_add_statement(vm, i);
 }
 
-void madi_coverage_add_answer(madi_vm_t *vm, madi_instr_t *msg, bool is_yes) {
-    add(vm, msg, is_yes ? WAS_YES : WAS_NO);
-}
-
-// These are functions like any other, so only their names say that they're conditions
-static bool is_question(madi_instr_t *instr) {
-    return instr->type == MADI_INSTR_TYPE_APPLY_MSG && vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), "?") == 0;
-}
-
-static bool is_if(madi_instr_t *instr) {
-    return instr->type == MADI_INSTR_TYPE_SCOPE_MSG && (vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), "if") == 0 ||
-                                                        vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), "while") == 0);
-}
-
-// For if, while and ?, once their arguments are there
-void madi_coverage_add_call(madi_vm_t *vm, madi_instr_t *msg, madi_obj_t *recv, madi_scope_t *args) {
-    if (msg->origin == 0 || msg->covered == (WAS_NO | WAS_YES))
-        return;
-
-    madi_obj_t *answer = is_question(msg) ? recv
-                         : is_if(msg) && VEC_IS_INIT(&args->stack) && VEC_COUNT(&args->stack) > 0
-                             ? VEC_AT_PTR(&args->stack, 0)
-                             : NULL;
-
-    if (answer == vm->t_true || answer == vm->t_false)
-        madi_coverage_add_answer(vm, msg, answer == vm->t_true);
+// The right side of && and the others like it. It only runs if the left one doesn't say enough, as a statement of its
+// own
+void madi_coverage_add_right(madi_vm_t *vm, madi_instr_t *apply) {
+    if (vm->coverage != NULL && apply->v != NULL)
+        madi_coverage_add_statement(vm, MADI_INSTR(apply->v));
 }
 
 // ext map - funcs
-static bool has(_Atomic uint64_t *table, madi_instr_t *instr, int what) {
-    bool is_there;
+static vec_t *add_list(vec_t *to, madi_vm_t *vm) {
+    madi_list_t *list = madi_list_new(vm);
 
-    find(table, get_key(instr, what), &is_there);
-    return is_there;
+    vec_ptr_push(to, MADI_OBJ(list));
+    return MADI_SEQ_DATA(list);
 }
 
-static void add_place(madi_list_t *to, _Atomic uint64_t *table, madi_instr_t *instr, bool is_condition) {
-    madi_vm_t *vm = MADI_VM_OF(to);
-    madi_list_t *place = madi_list_new(vm);
-    vec_t *all = MADI_SEQ_DATA(place);
-
-    vec_ptr_push(MADI_SEQ_DATA(to), MADI_OBJ(place));
-    vec_ptr_push(all, MADI_OBJ(madi_num_new_from_int(vm, instr->line)));
-
-    if (is_condition) {
-        vec_ptr_push(all, madi_obj_clone(instr->v));
-        vec_ptr_push(all, has(table, instr, WAS_YES) ? vm->t_true : vm->t_false);
-        vec_ptr_push(all, has(table, instr, WAS_NO) ? vm->t_true : vm->t_false);
-
-    } else
-        vec_ptr_push(all, has(table, instr, RAN) ? vm->t_true : vm->t_false);
+static void add_num(vec_t *to, madi_vm_t *vm, int n) {
+    vec_ptr_push(to, MADI_OBJ(madi_num_new_from_int(vm, n)));
 }
 
-// Goes through all of the code. Blocks without braces, as in x ? 1 ! 2, are only one side of a condition
-static void add_places(madi_list_t *to, _Atomic uint64_t *table, madi_instr_t *first, bool is_body) {
-    bool is_start = is_body;
+static void add_pieces(vec_t *to, madi_vm_t *vm, _Atomic uint64_t *table, madi_instr_t *first, madi_instr_t *end);
 
-    for (madi_instr_t *i = first; i != NULL; i = i->next) {
+// Adds one piece of code as [start, end, statements], and its statements as [line, whether it ran, the pieces in it].
+// Without braces, as in x ? 1 ! 2, there's only one statement, and the end is -1. Start and end are bytes
+static void add_piece(vec_t *to, madi_vm_t *vm, _Atomic uint64_t *table, madi_instr_t *first, madi_instr_t *braces) {
+    vec_t *piece = add_list(to, vm);
+
+    add_num(piece, vm, braces != NULL ? braces->start : first->start);
+    add_num(piece, vm, braces != NULL ? braces->end : -1);
+
+    vec_t *statements = add_list(piece, vm);
+
+    for (madi_instr_t *i = first; i != NULL;) {
+        madi_instr_t *end = madi_instr_get_step_end(i);
+
         // Recordings leave that out, since it's done before the file runs
-        bool is_needs = i->type == MADI_INSTR_TYPE_SCOPE_MSG && vec_str_cmp_cstr(MADI_SEQ_DATA(i->v), "needs") == 0;
+        if (i->type != MADI_INSTR_TYPE_SCOPE_MSG || vec_str_cmp_cstr(MADI_SEQ_DATA(i->v), "needs") != 0) {
+            vec_t *statement = add_list(statements, vm);
+            bool is_there;
 
-        if (is_start && !is_needs)
-            add_place(to, table, i, false);
+            find(table, i->origin, &is_there);
+            add_num(statement, vm, i->line);
+            vec_ptr_push(statement, is_there ? vm->t_true : vm->t_false);
+            add_pieces(add_list(statement, vm), vm, table, i, end);
+        }
 
-        if (MADI_HAS_OPTION(i->opts, MADI_INSTR_HAS_MSG_ARGS) &&
-            (is_question(i) || is_if(i) || (i->type == MADI_INSTR_TYPE_APPLY_MSG && madi_instr_is_logic(i))))
-            add_place(to, table, i, true);
-
-        if (i->type == MADI_INSTR_TYPE_APPLY || i->type == MADI_INSTR_TYPE_LIST)
-            add_places(to, table, MADI_INSTR(i->v), false);
-
-        else if (i->type == MADI_INSTR_TYPE_FUNC)
-            add_places(to, table, MADI_LFUNC(i->v)->first, i->start >= 0);
-
-        is_start = is_body && MADI_HAS_OPTION(i->opts, MADI_INSTR_IS_END);
+        i = end;
     }
 }
 
-// Gives all places in the code with what the file knows about them: [line, whether it ran] for a statement, and
-// [line, name, whether it was True, whether it was False] for a condition
+// A piece is what runs only if something else asks for it: every function, every block, and every argument that's
+// handed over before it runs. Nobody has to know what if or ? means for that
+static void add_pieces(vec_t *to, madi_vm_t *vm, _Atomic uint64_t *table, madi_instr_t *first, madi_instr_t *end) {
+    for (madi_instr_t *i = first; i != end; i = i->next) {
+        if (i->type == MADI_INSTR_TYPE_FUNC) {
+            // There's nothing to run in an empty one
+            if (MADI_LFUNC(i->v)->first != NULL)
+                add_piece(to, vm, table, MADI_LFUNC(i->v)->first, i->start >= 0 ? i : NULL);
+
+        } else if (i->type == MADI_INSTR_TYPE_APPLY_MSG && MADI_HAS_OPTION(i->opts, MADI_INSTR_HAS_MSG_ARGS) &&
+                   madi_instr_is_logic(i)) {
+            i = i->next;
+            add_piece(to, vm, table, MADI_INSTR(i->v), NULL);
+
+        } else if (i->type == MADI_INSTR_TYPE_APPLY || i->type == MADI_INSTR_TYPE_LIST)
+            add_pieces(to, vm, table, MADI_INSTR(i->v), NULL);
+    }
+}
+
+// Gives the pieces of some code with what the file knows about them. The first one is all of it
 static void covered_vm_str_str(madi_obj_t *self, madi_scope_t *local) {
     madi_vm_t *vm = MADI_VM;
     _Atomic uint64_t *table = map_table(MADI_STR_TO_CSTR(MADI_ARG(0)), false);
@@ -291,7 +267,9 @@ static void covered_vm_str_str(madi_obj_t *self, madi_scope_t *local) {
     if (table == NULL)
         madi_vm_raise_cstr(vm, "%s is not a file from MADI_COVERAGE", MADI_ARG(0));
 
-    add_places(result, table, first, true);
+    if (first != NULL)
+        add_piece(MADI_SEQ_DATA(result), vm, table, first, NULL);
+
     munmap((void *)table, TABLE_SIZE);
     MADI_RETURN(result);
 }

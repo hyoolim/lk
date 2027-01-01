@@ -83,6 +83,7 @@ bool vec_print_to_stream(const vec_t *self, FILE *stream);
 vec_t *vec_str_alloc(void);
 vec_t *vec_str_alloc_from_cstr(const char *cstr);
 vec_t *vec_str_alloc_from_data(const void *data, int length);
+void vec_str_set_data(vec_t *self, const void *data, int length);
 vec_t *vec_str_alloc_from_file(FILE *stream);
 bool vec_is_stream_at_end(FILE *stream);
 vec_t *vec_str_alloc_from_file_until_char(FILE *stream, uint32_t pattern);

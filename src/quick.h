@@ -670,6 +670,13 @@ static inline bool was_picked(madi_vm_t *vm, struct op *o, madi_obj_t *slotv, va
     return true;
 }
 
+// Whether a step makes a text from a whole number, if it did so the last time. Then the number needs no object
+static inline bool is_int_to_text(madi_vm_t *vm, struct op *o) {
+    return o->view == vm->t_int->o.view && o->found_version == vm->lookup_version && o->picked.slotv != NULL &&
+           o->picked.version == vm->lookup_version && o->picked.argc == 0 && MADI_OBJ_IS_CFUNC(o->picked.func) &&
+           MADI_CFUNC(o->picked.func)->cfunc.r0 == (madi_cfunc_r0_t *)madi_num_to_str;
+}
+
 // Only for methods of a type, since lookup_version doesn't go up when a variable gets another function
 static void remember_pick(madi_vm_t *vm, struct op *o, madi_obj_t *slotv, madi_func_t *func, val_t *args, int argc) {
     if (argc > 3 || !is_by_type(vm, MADI_FUNC(slotv)))

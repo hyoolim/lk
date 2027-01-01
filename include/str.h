@@ -11,6 +11,7 @@ madi_str_t *madi_str_new(madi_vm_t *vm);
 madi_str_t *madi_str_new_from_darray(madi_vm_t *vm, vec_t *list);
 madi_str_t *madi_str_new_from_read(madi_vm_t *vm, vec_t *read);
 madi_str_t *madi_str_new_from_data(madi_vm_t *vm, const void *data, int len);
+madi_str_t *madi_str_new_from_num(madi_vm_t *vm, num_t num);
 madi_str_t *madi_str_new_from_cstr(madi_vm_t *vm, const char *cstr);
 madi_str_t *madi_str_share_name(madi_str_t *self);
 

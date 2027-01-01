@@ -467,6 +467,12 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             goto call;
 
         case OP_SEND0:
+            if (MADI_IS_INT(sp[-1]) && is_int_to_text(vm, o)) {
+                sp[-1] = (val_t)madi_str_new_from_num(vm, num_from_int(MADI_TO_INT(sp[-1])));
+                COLLECT;
+                NEXT;
+            }
+
             recv = box(vm, &sp[-1]);
             if (o->is_size && o->view == recv->o.view && o->found_version == vm->lookup_version &&
                 recv->o.slots == NULL) {

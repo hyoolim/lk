@@ -34,11 +34,17 @@ madi_str_t *madi_str_new_from_read(madi_vm_t *vm, vec_t *read) {
 }
 
 madi_str_t *madi_str_new_from_data(madi_vm_t *vm, const void *data, int len) {
-    vec_t *l = vec_str_alloc_from_data(data, len);
-    madi_str_t *s = madi_str_new_from_darray(vm, l);
+    madi_str_t *self = madi_str_new(vm);
 
-    vec_free(l);
-    return s;
+    vec_str_set_data(MADI_SEQ_DATA(self), data, len);
+    return self;
+}
+
+madi_str_t *madi_str_new_from_num(madi_vm_t *vm, num_t num) {
+    char cstr[NUM_CSTR_SIZE];
+    int length = num_to_cstr(num, cstr);
+
+    return madi_str_new_from_data(vm, cstr, length);
 }
 
 madi_str_t *madi_str_new_from_cstr(madi_vm_t *vm, const char *cstr) {

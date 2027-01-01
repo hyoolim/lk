@@ -621,14 +621,16 @@ live_misfit? := { value, place, check |
     if(!(is.kind == 'a' ? { plain?(is.of) || (shape?(is.of)) } ! False)) { return(False) }
     !(is.of.is?(want) || (want.is?(is.of)))
 }
-check_live_call := { c, object, name, place |
+# Itself is for a call on a type or an object of the library, and not on what's
+# made from it
+check_live_call := { c, object, name, place, itself? |
     args := c.args
     if(args.nil?) { args = [] }
     if(args.any? { v | spread?(v) }) { return(Nil) }
     number? := object.same_object?(Number)
     if(number? || object.same_object?(Boolean)) { return(Nil) }
-    key := object._id.toString ++ name
-    if(!program.live_cases.has?(key)) { program.live_cases.set!(key, live_cases_of(object, name)) }
+    key := object._id.toString ++ (itself? ? '.' ! ' ') ++ name
+    if(!program.live_cases.has?(key)) { program.live_cases.set!(key, live_cases_of(object, name, itself?)) }
     cases := program.live_cases.at(key)
     if(cases.size != 0) { check_cases(name, cases, args, place, c.line) }
     if(['run', 'all', 'first'].has?(name) && !object._retrieve('_database?').nil?) { args.each { v | check_sql(v) } }
@@ -649,11 +651,11 @@ check_sql := { code |
 }
 
 # None if it isn't known what calling it does
-live_cases_of := { object, name |
+live_cases_of := { object, name, itself? |
     cases := []
     ([object] ++ object.ancestors.reject { o | o.same_object?(object) }).each { o |
         if(o._slots.has?(name)) {
-            v := [member_of(o, name)]
+            v := [itself? && !o._retrieve(name).nil? ? { o._retrieve(name) } ! { member_of(o, name) }]
             if(v.at(0).nil?) { return([]) }
             if(!v.at(0).is?(Function)) { return([]) }
             add_live_cases(v.at(0), cases)

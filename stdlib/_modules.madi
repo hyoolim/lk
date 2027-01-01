@@ -44,6 +44,8 @@ load_library := { name |
             module := use(real_path(path))
             names := Mirror.of(module)
             Mirror.of(Global).define(name, names.names.has?(name) ? { names.get(name) } ! module)
+        } else if(comes_with_madi?(path)) {
+            Global._include(path, name)
         } else {
             Global._include(path)
         }
@@ -92,6 +94,11 @@ real_path := { path |
     }
     '/' ++ parts.join('/')
 }
+
+# Whether it's in the folder of Madi's own library. In others, every name at
+# the top of a file is for everyone
+comes_with_madi? := { path | folder_of(path) == folder_of(modules_file) || (folder_of(real_path(path)) == folder_of(real_path(modules_file))) }
+modules_file := Mirror.of(SCOPE).file.clone
 
 # What there is to ask for, in a list since it can be a function. Nil if
 # there's nothing with the name. The list of a library stays empty until

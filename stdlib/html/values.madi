@@ -270,50 +270,6 @@ find_kind := { element, name |
     kind
 }
 
-HTML.extend {
-    # Says what's wrong with an element inside of another one, or gives
-    # Nil. What it's in can be many, from the outside in, such as 'p a'.
-    # This doesn't know about elements from .custom.
-    .problem := { inside : String, name : String |
-        rescue { e | e.message }
-        element := all_elements.at(name)
-        parent := Nil
-        words_in(inside).each { tag |
-            part? := tag == 'part'
-            outer := part? ? { Element.new('part', [], 'flow', [], []) } ! { all_elements.at(tag) }
-            if(outer.nil?) { return(Nil) }
-            parent = Node.new(outer, parent, 0)
-            set_content(parent)
-        }
-        if(element.nil?) { return(Nil) }
-        node := Node.new(element, parent, 0)
-        if(!fits(element.names, content_of(parent.content), parent, True)) {
-            fail(explain_misfit(name, element, parent))
-        }
-        check_banned(node, parent.banned)
-
-        # Its attributes could make it fine in a canvas
-        check_interactive(node, parent.banned.reject { ban | ban.at(1) == 'canvas' })
-        Nil
-    }
-
-    # The same for the value of an attribute, where Nil only looks at the
-    # name, and for only having the attributes in the list
-    .problem += { tag : String, name : String, value |
-        rescue { e | e.message }
-        element := all_elements.at(tag)
-        if(element.nil?) { return(Nil) }
-        kind := find_kind(element, name)
-        if(!value.nil?) { check_value(name, tag, value, kind) }
-        Nil
-    }
-
-    .problem += { tag : String, names : List |
-        element := all_elements.at(tag)
-        if(!element.nil?) { find_broken(element.conditions, tag, set_of(names)) }
-    }
-}
-
 check_custom_name := { name |
     lower := CharacterSet.new('a-z')
     if(!(name.size > 0 && (lower.has?((name ++ '-').at(0))) && (name.find('-', 0).nil?.not?) && (has(taken, name).not?) && (name.find(CharacterSet.new(" \n\r\t/><\"'=&A-Z"), 0).nil?))) {

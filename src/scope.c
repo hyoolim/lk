@@ -85,6 +85,22 @@ static void include_scope_str(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self);
 }
 
+// Only the name itself is for everyone. Something like a helper called settings stays in the file
+static void include_scope_str_str(madi_obj_t *self, madi_scope_t *local) {
+    if (MADI_VM->current_scope->origin != MADI_ORIGIN_PROGRAM)
+        MADI_VM->current_scope->limit = MADI_VM->current_scope->promise = 0;
+
+    madi_obj_check_change(self);
+    madi_obj_t *name = MADI_ARG(1);
+    madi_scope_t *fr = madi_vm_eval_file(MADI_VM, vec_str_to_cstr(MADI_SEQ_DATA(MADI_ARG(0))));
+    struct madi_slot *slot = fr != NULL ? madi_obj_get_slot(MADI_OBJ(fr), name) : NULL;
+
+    if (slot != NULL)
+        madi_obj_set_slot(self, name, slot->check, madi_obj_get_value_from_slot(MADI_OBJ(fr), slot));
+
+    MADI_RETURN(self);
+}
+
 // For f(1, return(2)) and [1, leave], where the call or the list isn't finished yet. Gives up on it
 static void drop_unfinished(madi_scope_t *self, madi_scope_t *local) {
     madi_scope_t *args = local->return_to;
@@ -551,6 +567,7 @@ void madi_scope_lib_init(madi_vm_t *vm) {
 
     // These reach outside of the program
     madi_obj_set_cfunc_madi(global, "_include", include_scope_str, str, NULL);
+    madi_obj_set_cfunc_madi(global, "_include", include_scope_str_str, str, str, NULL);
     madi_obj_set_cfunc_madi(global, "_check_known", check_known_str_bool, str, vm->t_bool, NULL);
 }
 

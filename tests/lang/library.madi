@@ -111,5 +111,12 @@ Tester.new('Library').do {
     .test('either unit first', [5.ms + 1.s, 1.d - 1.h], [1005.ms, 23.h])
     .test('the other way', [3.s.negate, 1.min / 20.s], [-3.s, 3.0])
     .test('lengths as code', [[1.5.min].toCode, Duration.toString, Duration.toCode], ['(1.5.min)', 'Duration', 'Duration'])
+
+    # A file of the library only makes the name that it's for
+    hidden? := { block | rescue { e | e.message.startsWith('Unknown word') }; block(); False }
+    [Arguments, Log, Telemetry, Language, Password]
+    .test('helpers stay in there', [hidden? { | help }, hidden? { | settings }, hidden? { | clock }, hidden? { | show }, hidden? { | hash }], [True, True, True, True, True])
+    .test('types too', [hidden? { | LogLevel }, hidden? { | Field }, hidden? { | Word }], [True, True, True])
+    .test('every HTML.new is one of its own', [HTML.new == HTML.new, HTML == HTML], [False, True])
     .finish
 }

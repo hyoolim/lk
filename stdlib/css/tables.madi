@@ -260,17 +260,6 @@ rules.set!('functions', functions)
 rules.set!('everywhere', everywhere)
 rules.set!('descriptions', descriptions)
 
-CSS.extend {
-    .rules := { |
-        copy := Map.new
-        copy.set!('properties', write_table(property_rules))
-        copy.set!('types', write_table(type_rules))
-        copy.set!('shorthands', write_table(longhands))
-        rules.keys.each { name | copy.set!(name, rules.at(name).clone) }
-        copy
-    }
-}
-
 state_marks := by_name(states)
 screen_rules := by_name(screens)
 descriptions = by_name(descriptions)

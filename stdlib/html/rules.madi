@@ -227,40 +227,20 @@ add_attribute := { name, kind |
     all_attributes.set!(name, True)
 }
 
-HTML.extend {
-    .describe := { block |
-        globals.each { g | all_attributes.set!(g, True) }
+describe := { block |
+    globals.each { g | all_attributes.set!(g, True) }
+    run(Mirror.move_in(block, make_rules()))
+
+    # Something doesn't exist. Reading it again finds out where.
+    if(uses.keys.any? { n | has(contents_known, n).not? && (has(all_elements, n.replace('^', '')).not?) } || (kind_of.keys.any? { n | has(all_attributes, n).not? })) {
+        checking? = True
         run(Mirror.move_in(block, make_rules()))
-
-        # Something doesn't exist. Reading it again finds out where.
-        if(uses.keys.any? { n | has(contents_known, n).not? && (has(all_elements, n.replace('^', '')).not?) } || (kind_of.keys.any? { n | has(all_attributes, n).not? })) {
-            checking? = True
-            run(Mirror.move_in(block, make_rules()))
-        }
-        in_order.each { e | e.own_names.each { n |
-            if(e.attributes.at(n) == 'later') { e.attributes.set!(n, kind_of.at(n) ||| 'text') }
-        } }
-        globals.each { n | global_kinds.set!(n, kind_of.at(n) ||| 'text') }
     }
-
-    # For a program that asks what's in html_rules.madi
-    .rules := { |
-        elements := Map.new
-        in_order.each { e |
-            rule := Map.new
-            rule.set!('is', e.categories.clone)
-            rule.set!('takes', words_in(e.content.replace('^', '')))
-            rule.set!('never', e.without.clone)
-            rule.set!('has', e.attributes.clone)
-            rule.set!('void', e.void?)
-            elements.set!(e.tag, rule)
-        }
-        rules := Map.new
-        rules.set!('elements', elements)
-        rules.set!('every', global_kinds.clone)
-        rules
-    }
+    in_order.each { e | e.own_names.each { n |
+        if(e.attributes.at(n) == 'later') { e.attributes.set!(n, kind_of.at(n) ||| 'text') }
+    } }
+    globals.each { n | global_kinds.set!(n, kind_of.at(n) ||| 'text') }
 }
 
 rules_file := use('../html_rules')
-HTML.describe(rules_file@elements)
+describe(rules_file@elements)

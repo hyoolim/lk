@@ -32,16 +32,6 @@ Time := type(Size) { }
 Share := type(Size) { }
 Color := type(Value) { }
 
-CSS.extend {
-    .Value := Value
-    .Size := Size
-    .Length := Length
-    .Percentage := Percentage
-    .Angle := Angle
-    .Time := Time
-    .Color := Color
-}
-
 types_of_kinds := Map.new
 types_of_kinds.set!('length', Length)
 types_of_kinds.set!('percentage', Percentage)

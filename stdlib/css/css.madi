@@ -26,18 +26,25 @@
 #   tables.madi    all rules, with what's different from MDN
 #   tools.madi     what all of them need
 needs(HTML, Mirror)
-CSS := Object.with { }
+# What CSS is, and what CSS.new gives
+Sheet := type {
+    Value := { | Value }
+    Size := { | Size }
+    Length := { | Length }
+    Percentage := { | Percentage }
+    Angle := { | Angle }
+    Time := { | Time }
+    Color := { | Color }
 
-CSS.extend {
     # Makes a color from its name or number, for a theme
-    .color := { text : String |
+    color := { text : String |
         problem := find_problem('color', "'color'", text)
         if(!problem.nil?) { fail(problem) }
         Color { text = text.clone }
     }
 
     # Every function can be used outside of a style too
-    ._forward := { args... |
+    _forward := { args... |
         name := hyphenate(Mirror.of(SCOPE).caller.message)
         if(has(kind_of_function, name)) {
             call(name, args)
@@ -48,270 +55,291 @@ CSS.extend {
 
     # Says what's wrong with the text of a value, or gives Nil. It has
     # everything that madi needs to check a program without running it.
-    .problem := { name : String, text : String |
+    problem := { name : String, text : String |
         name = hyphenate(name)
         has(property_rules, name) ? { find_problem(word_for(name), "'" ++ name ++ "'", text) } ! { no_property(name) }
+    }
+
+    # Every CSS.new has its own styles, so two pages don't share them.
+    # The start of the names only matters if they're on the same page.
+    new := { | make_sheet('s') }
+
+    new += { start : String |
+        not_start := CharacterSet.new('a-zA-Z').negate
+        if(!(start.size > 0 && (start.find(not_start, 0).nil?))) {
+            fail("CSS.new needs a start for its names with only letters, such as 'shop'")
+        }
+        make_sheet(start.clone)
+    }
+
+    rules := { |
+        copy := Map.new
+        copy.set!('properties', write_table(property_rules))
+        copy.set!('types', write_table(type_rules))
+        copy.set!('shorthands', write_table(longhands))
+        rules.keys.each { name | copy.set!(name, rules.at(name).clone) }
+        copy
     }
 }
 
 no_property := { name | 'There is no property ' ++ word_for(name) ++ or_similar(name, property_rules.keys).replace('-', '_') }
 nth := CharacterSet.new('0-9n+ -')
 
-CSS.extend {
-    # Every CSS.new has its own styles, so two pages don't share them.
-    # The start of the names only matters if they're on the same page.
-    .init! := { | ._make('s') }
+make_sheet := { start |
+    here := Nil
 
-    .init! += { start : String |
-        not_start := CharacterSet.new('a-zA-Z').negate
-        if(!(start.size > 0 && (start.find(not_start, 0).nil?))) {
-            fail("CSS.new needs a start for its names with only letters, such as 'shop'")
+    # What the block has set itself, which doesn't include what it
+    # got from another style
+    given := Nil
+    written := []
+    styles := Map.new
+    own_variables := Map.new
+    own_memory := make_memory()
+    use_variables := { | variables = own_variables; memory_with_variables = own_memory }
+
+    check_here := { what | if(here.nil?) { fail('Cannot use ' ++ what ++ ' outside of a style') } }
+    set_property := { name, value |
+        word := word_for(name)
+        check_here(word)
+        use_variables()
+        if(!has(property_rules, name)) { fail(no_property(name)) }
+
+        # Leaving one out can depend on something
+        if(value.nil?) { return(Nil) }
+        text := Nil
+        if(value.is?(Duration)) { value = size_of_time(value) }
+        unit := value.is?(Size) ? { value.unit } ! Nil
+
+        # Which number it is only matters for the range
+        key := unit.nil? ? Nil ! { name ++ ' ' ++ unit ++ (value.amount < 0 ? '-' ! { value.amount == 0 ? '0' ! '+' }) }
+        if(unit.nil?) { text = to_text(word, value) } else { text = value.text }
+        known? := key.nil? ? False ! { memory.knows(key) }
+        if(!known?) {
+            problem := find_problem(word, "'" ++ name ++ "'", text)
+            if(!problem.nil?) { fail(problem) }
+            if(!key.nil?) { memory.remember(key) }
         }
-        ._make(start.clone)
+        put(name, text.trim)
+    }
+    put := { name, text |
+        if(has(given, name)) { fail(word_for(name) ++ ' is given twice') }
+        if(given.keys.size != 0) {
+            longhands_of(name).each { l |
+                if(has(given, l)) {
+                    fail(word_for(name) ++ ' would undo ' ++ word_for(l) ++ ', so it has to come before it')
+                }
+            }
+        }
+        given.set!(name, True)
+        longhands_of(name).each { l | if(here.names.has?(l)) { here.names = here.names.reject(l) } }
+        here.set!(name, text)
+        Nil
     }
 
-    ._make := { start |
-        here := Nil
-
-        # What the block has set itself, which doesn't include what it
-        # got from another style
-        given := Nil
-        written := []
-        styles := Map.new
-        own_variables := Map.new
-        own_memory := make_memory()
-        use_variables := { | variables = own_variables; memory_with_variables = own_memory }
-
-        check_here := { what | if(here.nil?) { fail('Cannot use ' ++ what ++ ' outside of a style') } }
-        set_property := { name, value |
-            word := word_for(name)
-            check_here(word)
-            use_variables()
-            if(!has(property_rules, name)) { fail(no_property(name)) }
-
-            # Leaving one out can depend on something
-            if(value.nil?) { return(Nil) }
-            text := Nil
-            if(value.is?(Duration)) { value = size_of_time(value) }
-            unit := value.is?(Size) ? { value.unit } ! Nil
-
-            # Which number it is only matters for the range
-            key := unit.nil? ? Nil ! { name ++ ' ' ++ unit ++ (value.amount < 0 ? '-' ! { value.amount == 0 ? '0' ! '+' }) }
-            if(unit.nil?) { text = to_text(word, value) } else { text = value.text }
-            known? := key.nil? ? False ! { memory.knows(key) }
-            if(!known?) {
-                problem := find_problem(word, "'" ++ name ++ "'", text)
-                if(!problem.nil?) { fail(problem) }
-                if(!key.nil?) { memory.remember(key) }
-            }
-            put(name, text.trim)
+    # Goes into a part of the style for as long as it takes to fill it
+    fill := { target, body |
+        before := here
+        given_before := given
+        rescue { e | here = before; given = given_before; raise(e) }
+        here = target
+        given = Map.new
+        run(body)
+        here = before
+        given = given_before
+        target
+    }
+    run := { body | body() }
+    go_into := { word, mark, wrap, body |
+        check_here(word)
+        if(!body.is?(Function)) {
+            fail(word ++ ' needs a block. If it should be a variable, it needs another name here')
         }
-        put := { name, text |
-            if(has(given, name)) { fail(word_for(name) ++ ' is given twice') }
-            if(given.keys.size != 0) {
-                longhands_of(name).each { l |
-                    if(has(given, l)) {
-                        fail(word_for(name) ++ ' would undo ' ++ word_for(l) ++ ', so it has to come before it')
-                    }
-                }
-            }
-            given.set!(name, True)
-            longhands_of(name).each { l | if(here.names.has?(l)) { here.names = here.names.reject(l) } }
-            here.set!(name, text)
-            Nil
-        }
+        if(here.bare?) { fail('Cannot use ' ++ word ++ ' here, since this is only about the element itself') }
+        element? := mark.nil? ? False ! { mark.startsWith('&::') }
 
-        # Goes into a part of the style for as long as it takes to fill it
-        fill := { target, body |
-            before := here
-            given_before := given
-            rescue { e | here = before; given = given_before; raise(e) }
-            here = target
-            given = Map.new
-            run(body)
-            here = before
-            given = given_before
-            target
+        # Browsers drop these without a word, except for this one
+        if(!(mark.nil? || (here.element.nil?) || (here.element == 'file_selector_button' && element?.not?))) {
+            fail('Cannot use ' ++ word ++ ' inside of ' ++ here.element ++ (element? ? '' ! { '. Put ' ++ here.element ++ ' inside of ' ++ word }))
         }
-        run := { body | body() }
-        go_into := { word, mark, wrap, body |
-            check_here(word)
-            if(!body.is?(Function)) {
-                fail(word ++ ' needs a block. If it should be a variable, it needs another name here')
-            }
-            if(here.bare?) { fail('Cannot use ' ++ word ++ ' here, since this is only about the element itself') }
-            element? := mark.nil? ? False ! { mark.startsWith('&::') }
-
-            # Browsers drop these without a word, except for this one
-            if(!(mark.nil? || (here.element.nil?) || (here.element == 'file_selector_button' && element?.not?))) {
-                fail('Cannot use ' ++ word ++ ' inside of ' ++ here.element ++ (element? ? '' ! { '. Put ' ++ here.element ++ ' inside of ' ++ word }))
-            }
-            found := here.inner.find { b | b.mark == mark && (b.wrap == wrap) }
-            if(found.nil?) {
-                found = Block { mark = mark, wrap = wrap }
-                found.element = element? ? word ! { here.element }
-                here.inner.push!(found)
-            }
-            fill(found, body)
-            Nil
+        found := here.inner.find { b | b.mark == mark && (b.wrap == wrap) }
+        if(found.nil?) {
+            found = Block { mark = mark, wrap = wrap }
+            found.element = element? ? word ! { here.element }
+            here.inner.push!(found)
         }
+        fill(found, body)
+        Nil
+    }
 
-        # Without a block it's about a variable with that name
-        go_or_read := { at, word, mark, wrap, args |
-            if(args.size == 0) {
-                variable(at, word) { | go_into(word, mark, wrap, Nil) }
+    # Without a block it's about a variable with that name
+    go_or_read := { at, word, mark, wrap, args |
+        if(args.size == 0) {
+            variable(at, word) { | go_into(word, mark, wrap, Nil) }
+        } else {
+            go_into(word, mark, wrap, args.size == 1 ? { args.at(0) } ! Nil)
+        }
+    }
+    make_words := { |
+        _on_assign := { name, value | set_property(hyphenate(name), value); value }
+
+        # What nothing here can check
+        raw := { name : String, value |
+            check_here('raw')
+            if(value.is?(Function)) {
+                go_into_raw(name, value)
             } else {
-                go_into(word, mark, wrap, args.size == 1 ? { args.at(0) } ! Nil)
-            }
-        }
-        make_words := { |
-            _on_assign := { name, value | set_property(hyphenate(name), value); value }
-
-            # What nothing here can check
-            raw := { name : String, value |
-                check_here('raw')
-                if(value.is?(Function)) {
-                    go_into_raw(name, value)
-                } else {
-                    if(!(name.find(not_name, 0).nil? && (name.size > 0))) {
-                        fail("'" ++ name ++ "' cannot be the name of a property")
-                    }
-                    text := to_text(name, value)
-                    check_contained(name, text)
-                    put(name.clone, text)
+                if(!(name.find(not_name, 0).nil? && (name.size > 0))) {
+                    fail("'" ++ name ++ "' cannot be the name of a property")
                 }
+                text := to_text(name, value)
+                check_contained(name, text)
+                put(name.clone, text)
             }
-            go_into_raw := { name, body |
-                if(!name.find(CharacterSet.new('{};'), 0).nil?) {
-                    fail('raw cannot have {, } or ; in ' ++ name.toCode)
+        }
+        go_into_raw := { name, body |
+            if(!name.find(CharacterSet.new('{};'), 0).nil?) {
+                fail('raw cannot have {, } or ; in ' ++ name.toCode)
+            }
+            if(name.startsWith('@')) {
+                go_into('raw', Nil, name.clone, body)
+            } else {
+                if(name.find('&', 0).nil?) {
+                    fail('raw needs & for the element that the style is on, such as & > li, or something that starts with @')
                 }
-                if(name.startsWith('@')) {
-                    go_into('raw', Nil, name.clone, body)
-                } else {
-                    if(name.find('&', 0).nil?) {
-                        fail('raw needs & for the element that the style is on, such as & > li, or something that starts with @')
-                    }
-                    go_into('raw', name.clone, Nil, body)
-                }
-            }
-
-            # Puts another style in here
-            add := { style |
-                check_here('add')
-                if(!(style.is?(Value) && (style._retrieve('block').nil?.not?))) {
-                    fail('add needs a style, not ' ++ style.toCode)
-                }
-                if(here.bare? && (style.block.inner.size > 0)) {
-                    fail('Cannot add a style with parts such as hover here, since this is only about the element itself')
-                }
-                merge(here, style.block)
-                Nil
-            }
-            attribute := { name : String, value : String, body |
-                if(!(name.find(not_name, 0).nil? && (value.find(CharacterSet.new('"\\\\\n'), 0).nil?))) {
-                    fail('Cannot look for the attribute ' ++ name ++ ' with ' ++ value)
-                }
-                go_into('attribute', '&[' ++ name ++ '="' ++ value ++ '"]', Nil, body)
-            }
-            important := { value | Value { text = to_text('important', value) ++ ' !important' } }
-
-            # Text in quotes, for content
-            quote := { text | Value { text = '"' ++ text.toString.replace('\\', '\\\\').replace('"', '\\"').replace(Newline, '\\a ') ++ '"' } }
-
-            # Below doesn't include the size and above does, so together
-            # they're everything
-            below := { size, body | go_into('below', Nil, '@media (width<' ++ screen_size('below', size) ++ ')', body) }
-            above := { size, body | go_into('above', Nil, '@media (width>=' ++ screen_size('above', size) ++ ')', body) }
-            SCOPE
-        }
-        screen_size := { word, size |
-            length? := size.is?(Length) ? { size.unit.nil?.not? } ! False
-            length? ? { size.text } ! { fail(word ++ ' needs a size such as 600.px, not ' ++ size.toCode) }
-        }
-        merge := { into, from |
-            from.names.each { n |
-                longhands_of(n).each { l | if(into.names.has?(l)) { into.names = into.names.reject(l) } }
-                into.set!(n, from.values.at(n))
-            }
-            from.inner.each { b |
-                found := into.inner.find { o | o.mark == b.mark && (o.wrap == b.wrap) }
-                found.nil? ? { into.inner.push!(b.copy) } ! { merge(found, b) }
+                go_into('raw', name.clone, Nil, body)
             }
         }
 
-        # It isn't checked, but it can't get out of its place either
-        check_contained := { name, text |
-            rescue { e : Problem | fail(name ++ ' ' ++ e.message) }
-            if(!text.find(CharacterSet.new('{};'), 0).nil?) { read_parts(text) }
-        }
-        words := make_words()
-        .words := { | words }
-        mirror := Mirror.of(words)
-        word? := { word | mirror.get(word).nil?.not? }
-        kind_of_function.keys.each { name |
-            word := word_for(name)
-            mirror.define(word, { args... |
-                at := Mirror.of(SCOPE).caller
-                args.size == 0 && (name != 'blur') ? { variable(at, word) { | call(name, args) } } ! { call(name, args) }
-            })
-        }
-        states := state_marks
-        states.keys.each { name |
-            word := word_for(name)
-            mark := '&' ++ states.at(name) ++ name
-            mirror.define(word, { args... | go_or_read(Mirror.of(SCOPE).caller, word, mark, Nil, args) })
-        }
-        words_in(counted).each { name |
-            word := word_for(name)
-            mirror.define(word, { which, body |
-                text := which.toString
-                if(!((nth.has?(text) || text == 'odd' || text == 'even') && text.size > 0)) {
-                    fail(word ++ " needs a number, 'odd', 'even' or something like '3n+1', not " ++ which.toCode)
-                }
-                go_into(word, '&:' ++ name ++ '(' ++ text ++ ')', Nil, body)
-            })
-        }
-        screen_rules.keys.each { name |
-            word := word_for(name)
-            wrap := '@media ' ++ screen_rules.at(name)
-            mirror.define(word, { args... | go_or_read(Mirror.of(SCOPE).caller, word, Nil, wrap, args) })
-        }
-
-        # These are only here to be assigned, instead of a variable with
-        # the same name around the style
-        property_rules.keys.each { name |
-            word := word_for(name)
-            if(!word?(word)) {
-                mirror.define(word, { | variable(Mirror.of(SCOPE).caller, word) { | fail(word ++ ' is a property here, so it can only be set, such as ' ++ word ++ " = 'inherit'. If it should be a variable, it needs another name here") } })
+        # Puts another style in here
+        add := { style |
+            check_here('add')
+            if(!(style.is?(Value) && (style._retrieve('block').nil?.not?))) {
+                fail('add needs a style, not ' ++ style.toCode)
             }
-        }
-        among := { body | Mirror.move_with(body, words) }
-
-        # The value is only there as the name of its class, so this is
-        # what an element has
-        Style := type(Value) {
-            block : Block
-            name := { | .text }
-
-            # A copy with some of it changed
-            with := { body : Function | register(fill(.block.copy, among(body))) }
-        }
-        make := { body | register(fill(Block { }, among(body))) }
-
-        # The same style twice only needs one name
-        register := { block |
-            key := block.write(['&'], []).join
-            if(styles.at(key).nil?) {
-                name := start ++ (styles.keys.size + 1).toString
-                styles.set!(key, Style { text = name, block = block })
-                if(key.size != 0) { written.push!(block.write(['.' ++ name], []).join) }
+            if(here.bare? && (style.block.inner.size > 0)) {
+                fail('Cannot add a style with parts such as hover here, since this is only about the element itself')
             }
-            styles.at(key)
+            merge(here, style.block)
+            Nil
         }
-        .style := { body : Function | make(body) }
+        attribute := { name : String, value : String, body |
+            if(!(name.find(not_name, 0).nil? && (value.find(CharacterSet.new('"\\\\\n'), 0).nil?))) {
+                fail('Cannot look for the attribute ' ++ name ++ ' with ' ++ value)
+            }
+            go_into('attribute', '&[' ++ name ++ '="' ++ value ++ '"]', Nil, body)
+        }
+        important := { value | Value { text = to_text('important', value) ++ ' !important' } }
+
+        # Text in quotes, for content
+        quote := { text | Value { text = '"' ++ text.toString.replace('\\', '\\\\').replace('"', '\\"').replace(Newline, '\\a ') ++ '"' } }
+
+        # Below doesn't include the size and above does, so together
+        # they're everything
+        below := { size, body | go_into('below', Nil, '@media (width<' ++ screen_size('below', size) ++ ')', body) }
+        above := { size, body | go_into('above', Nil, '@media (width>=' ++ screen_size('above', size) ++ ')', body) }
+        SCOPE
+    }
+    screen_size := { word, size |
+        length? := size.is?(Length) ? { size.unit.nil?.not? } ! False
+        length? ? { size.text } ! { fail(word ++ ' needs a size such as 600.px, not ' ++ size.toCode) }
+    }
+    merge := { into, from |
+        from.names.each { n |
+            longhands_of(n).each { l | if(into.names.has?(l)) { into.names = into.names.reject(l) } }
+            into.set!(n, from.values.at(n))
+        }
+        from.inner.each { b |
+            found := into.inner.find { o | o.mark == b.mark && (o.wrap == b.wrap) }
+            found.nil? ? { into.inner.push!(b.copy) } ! { merge(found, b) }
+        }
+    }
+
+    # It isn't checked, but it can't get out of its place either
+    check_contained := { name, text |
+        rescue { e : Problem | fail(name ++ ' ' ++ e.message) }
+        if(!text.find(CharacterSet.new('{};'), 0).nil?) { read_parts(text) }
+    }
+    words := make_words()
+    mirror := Mirror.of(words)
+    word? := { word | mirror.get(word).nil?.not? }
+    kind_of_function.keys.each { name |
+        word := word_for(name)
+        mirror.define(word, { args... |
+            at := Mirror.of(SCOPE).caller
+            args.size == 0 && (name != 'blur') ? { variable(at, word) { | call(name, args) } } ! { call(name, args) }
+        })
+    }
+    states := state_marks
+    states.keys.each { name |
+        word := word_for(name)
+        mark := '&' ++ states.at(name) ++ name
+        mirror.define(word, { args... | go_or_read(Mirror.of(SCOPE).caller, word, mark, Nil, args) })
+    }
+    words_in(counted).each { name |
+        word := word_for(name)
+        mirror.define(word, { which, body |
+            text := which.toString
+            if(!((nth.has?(text) || text == 'odd' || text == 'even') && text.size > 0)) {
+                fail(word ++ " needs a number, 'odd', 'even' or something like '3n+1', not " ++ which.toCode)
+            }
+            go_into(word, '&:' ++ name ++ '(' ++ text ++ ')', Nil, body)
+        })
+    }
+    screen_rules.keys.each { name |
+        word := word_for(name)
+        wrap := '@media ' ++ screen_rules.at(name)
+        mirror.define(word, { args... | go_or_read(Mirror.of(SCOPE).caller, word, Nil, wrap, args) })
+    }
+
+    # These are only here to be assigned, instead of a variable with
+    # the same name around the style
+    property_rules.keys.each { name |
+        word := word_for(name)
+        if(!word?(word)) {
+            mirror.define(word, { | variable(Mirror.of(SCOPE).caller, word) { | fail(word ++ ' is a property here, so it can only be set, such as ' ++ word ++ " = 'inherit'. If it should be a variable, it needs another name here") } })
+        }
+    }
+    among := { body | Mirror.move_with(body, words) }
+
+    # The value is only there as the name of its class, so this is
+    # what an element has
+    Style := type(Value) {
+        block : Block
+        name := { | .text }
+
+        # A copy with some of it changed
+        with := { body : Function | register(fill(.block.copy, among(body))) }
+    }
+    make := { body | register(fill(Block { }, among(body))) }
+
+    # The same style twice only needs one name
+    register := { block |
+        key := block.write(['&'], []).join
+        if(styles.at(key).nil?) {
+            name := start ++ (styles.keys.size + 1).toString
+            styles.set!(key, Style { text = name, block = block })
+            if(key.size != 0) { written.push!(block.write(['.' ++ name], []).join) }
+        }
+        styles.at(key)
+    }
+    check_element := { name |
+        if(!name.is?(String)) { fail('element needs names, not ' ++ name.toCode) }
+        known := html_names()
+        if(!(name == '*' || (has(known, name)) || (name.find('-', 1).nil?.not? && (name.find(not_name, 0).nil?)))) {
+            fail('There is no element ' ++ name ++ or_similar(name, known.keys))
+        }
+    }
+    read_value := { name, text |
+        rescue { e : Problem | fail(name ++ ' ' ++ e.message) }
+        fill_in(read_parts(text))
+    }
+
+    (type(Sheet) {
+        words := { | words }
+        style := { body : Function | make(body) }
 
         # A style for every element with one of the names. * is for all.
-        .element := { args... |
+        element := { args... |
             if(args.size < 2 || (args.last.is?(Function).not?)) {
                 fail("element needs names and a block, such as CSS.element('body') \{ ... }")
             }
@@ -320,24 +348,17 @@ CSS.extend {
             written.push!(fill(Block { }, among(args.last)).write(names, []).join)
             Nil
         }
-        check_element := { name |
-            if(!name.is?(String)) { fail('element needs names, not ' ++ name.toCode) }
-            known := html_names()
-            if(!(name == '*' || (has(known, name)) || (name.find('-', 1).nil?.not? && (name.find(not_name, 0).nil?)))) {
-                fail('There is no element ' ++ name ++ or_similar(name, known.keys))
-            }
-        }
 
         # The text for the style attribute of one element, for what
         # depends on data
-        .inline := { body : Function |
+        inline := { body : Function |
             block := Block { }
             block.bare? = True
             fill(block, among(body)).declarations
         }
 
         # Steps of an animation. It gives the name for animation.
-        .keyframes := { steps : Function |
+        keyframes := { steps : Function |
             block := Block { }
             step := { word, mark, body |
                 if(block.inner.any? { b | b.mark == mark }) { fail(word ++ ' is given twice') }
@@ -370,7 +391,7 @@ CSS.extend {
 
         # A variable that the browser knows too, such as for a script.
         # Gives what stands for its value.
-        .variable := { name : String, value |
+        variable := { name : String, value |
             if(!(name.startsWith('--') && (name.size > 2) && (name.find(not_name, 0).nil?))) {
                 fail("The name of a variable starts with --, such as '--ink'")
             }
@@ -394,14 +415,12 @@ CSS.extend {
             }
             type { text = 'var(' ++ name ++ ')' }
         }
-        read_value := { name, text |
-            rescue { e : Problem | fail(name ++ ' ' ++ e.message) }
-            fill_in(read_parts(text))
-        }
 
         # Everything so far, for a style element
-        .text := { | written.join(Newline) }
-    }
+        text := { | written.join(Newline) }
+
+        '==' := { other | .same_object?(other) }
+    }) { }
 }
 
 # The names of all elements, for CSS.element. HTML is only loaded if it's used
@@ -415,4 +434,4 @@ html_names := { |
 }
 
 # So that CSS.style works without making one first
-CSS.init!
+CSS := make_sheet('s')

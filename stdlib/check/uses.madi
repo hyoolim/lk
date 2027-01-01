@@ -549,7 +549,7 @@ check_member := { c, on, name, place |
             }
         }
         if(has_slot?(on.of, name) || (shape?(on.of) ? { on.of._fields.has?(name) } ! False)) {
-            if(!(c.args.nil? && (shape?(on.of)))) { check_live_call(c, on.of, name, place) }
+            if(!(c.args.nil? && (shape?(on.of)))) { check_live_call(c, on.of, name, place, False) }
         } else if(on.of.same_object?(Nil)) {
             report(c.line, 'Nil has no ' ++ name)
         } else {
@@ -571,7 +571,7 @@ check_member := { c, on, name, place |
     if(kind == 'the') {
         if(slots_of(on.of).has?(name) || (slots_of(on.of).has?('_forward'))) {
             if(!(slots_of(on.of).has?('_forward') || on.of.same_object?(Global) || (on.of.is?(Scope)))) {
-                check_live_call(c, on.of, name, place)
+                check_live_call(c, on.of, name, place, True)
             }
         } else if(!(on.of.same_object?(Global) || (on.of.is?(Scope)))) {
             report(c.line, on.of._CLASS ++ ' has no ' ++ name ++ similar(name, slots_of(on.of).keys))

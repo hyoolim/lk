@@ -22,261 +22,329 @@
 #   write.madi     the page as text
 #   tools.madi     what all of them need
 needs(Mirror)
-HTML := Object.with { }
+
+# What HTML is, and what HTML.new gives
+Pages := type {
+    # Each has its own words, so it can have elements that others don't
+    new := { | make_html() }
+
+    # Says what's wrong with an element inside of another one, or gives
+    # Nil. What it's in can be many, from the outside in, such as 'p a'.
+    # This doesn't know about elements from .custom.
+    problem := { inside : String, name : String |
+        rescue { e | e.message }
+        element := all_elements.at(name)
+        parent := Nil
+        words_in(inside).each { tag |
+            part? := tag == 'part'
+            outer := part? ? { Element.new('part', [], 'flow', [], []) } ! { all_elements.at(tag) }
+            if(outer.nil?) { return(Nil) }
+            parent = Node.new(outer, parent, 0)
+            set_content(parent)
+        }
+        if(element.nil?) { return(Nil) }
+        node := Node.new(element, parent, 0)
+        if(!fits(element.names, content_of(parent.content), parent, True)) {
+            fail(explain_misfit(name, element, parent))
+        }
+        check_banned(node, parent.banned)
+
+        # Its attributes could make it fine in a canvas
+        check_interactive(node, parent.banned.reject { ban | ban.at(1) == 'canvas' })
+        Nil
+    }
+
+    # The same for the value of an attribute, where Nil only looks at the
+    # name, and for only having the attributes in the list
+    problem += { tag : String, name : String, value |
+        rescue { e | e.message }
+        element := all_elements.at(tag)
+        if(element.nil?) { return(Nil) }
+        kind := find_kind(element, name)
+        if(!value.nil?) { check_value(name, tag, value, kind) }
+        Nil
+    }
+
+    problem += { tag : String, names : List |
+        element := all_elements.at(tag)
+        if(!element.nil?) { find_broken(element.conditions, tag, set_of(names)) }
+    }
+
+    # For a program that asks what's in html_rules.madi
+    rules := { |
+        elements := Map.new
+        in_order.each { e |
+            rule := Map.new
+            rule.set!('is', e.categories.clone)
+            rule.set!('takes', words_in(e.content.replace('^', '')))
+            rule.set!('never', e.without.clone)
+            rule.set!('has', e.attributes.clone)
+            rule.set!('void', e.void?)
+            elements.set!(e.tag, rule)
+        }
+        rules := Map.new
+        rules.set!('elements', elements)
+        rules.set!('every', global_kinds.clone)
+        rules
+    }
+}
+
 checked_later := set_of(words_in('is itemtype itemref itemid formaction formenctype formmethod formnovalidate formtarget'))
 plain_kinds := set_of(['text', 'words'])
 
-HTML.extend {
-    # Every HTML.new has its own words, so it can have elements that others don't
-    .init! := { |
-        elements := Map.new
-        here := Nil
+# Every HTML.new has its own words, so it can have elements that others don't
+make_html := { |
+    elements := Map.new
+    here := Nil
 
-        # Text and attributes go to the element that's being filled
-        check_here := { what |
-            if(here.nil?) { fail('Cannot use ' ++ what ++ ' outside of a page') }
-            if(!here.opening.nil?) { fail('Cannot leave ' ++ here.opening ++ ' with return') }
+    # Text and attributes go to the element that's being filled
+    check_here := { what |
+        if(here.nil?) { fail('Cannot use ' ++ what ++ ' outside of a page') }
+        if(!here.opening.nil?) { fail('Cannot leave ' ++ here.opening ++ ' with return') }
+    }
+    add_text := { value |
+        if(value.nil?) { fail('Cannot put Nil in ' ++ here.tag) }
+        if(value.is?(List) || (value.is?(Map))) {
+            fail('Cannot put a ' ++ value._CLASS ++ ' in ' ++ here.tag ++ ' as text')
         }
-        add_text := { value |
-            if(value.nil?) { fail('Cannot put Nil in ' ++ here.tag) }
-            if(value.is?(List) || (value.is?(Map))) {
-                fail('Cannot put a ' ++ value._CLASS ++ ' in ' ++ here.tag ++ ' as text')
-            }
-            value = value.toString.clone
-            if(!blank?(value)) {
-                if(!fits(text_names, content_of(here.content), here, True)) { fail(explain_misfit('text', Nil, here)) }
-                check_order(here, '', 'text')
-                if(here.tag == 'figure') { check_after_caption(here) }
-                here.filled += 1
-            }
-            if(value.size > 0) { here.parts.push!(value) }
-            Nil
+        value = value.toString.clone
+        if(!blank?(value)) {
+            if(!fits(text_names, content_of(here.content), here, True)) { fail(explain_misfit('text', Nil, here)) }
+            check_order(here, '', 'text')
+            if(here.tag == 'figure') { check_after_caption(here) }
+            here.filled += 1
         }
-        set_attribute := { name, value |
-            check_here(name)
-            if(here.parent.nil? && (here.tag != 'html')) { fail('Cannot set ' ++ name ++ ' outside of an element') }
-            tag := here.tag
-            kind := find_kind(here.element, name)
+        if(value.size > 0) { here.parts.push!(value) }
+        Nil
+    }
+    set_attribute := { name, value |
+        check_here(name)
+        if(here.parent.nil? && (here.tag != 'html')) { fail('Cannot set ' ++ name ++ ' outside of an element') }
+        tag := here.tag
+        kind := find_kind(here.element, name)
 
-            # Leaving one out can depend on something
-            if(value.nil?) { return(Nil) }
-            value = value.is?(String) && (has(plain_kinds, kind)) ? { value.clone } ! { check_value(name, tag, value, kind) }
-            if(here.has?(name)) { fail(name ++ ' of ' ++ tag ++ ' is given twice') }
-            if(value.is?(Boolean) && (value == False)) { return(Nil) }
-            if(has(checked_later, name)) {
-                if(name == 'is') { check_custom_name(value) } else { here.has_rare? = True }
-            }
-            here.values.set!(name, value)
-            here.names.push!(name)
-            Nil
+        # Leaving one out can depend on something
+        if(value.nil?) { return(Nil) }
+        value = value.is?(String) && (has(plain_kinds, kind)) ? { value.clone } ! { check_value(name, tag, value, kind) }
+        if(here.has?(name)) { fail(name ++ ' of ' ++ tag ++ ' is given twice') }
+        if(value.is?(Boolean) && (value == False)) { return(Nil) }
+        if(has(checked_later, name)) {
+            if(name == 'is') { check_custom_name(value) } else { here.has_rare? = True }
         }
+        here.values.set!(name, value)
+        here.names.push!(name)
+        Nil
+    }
 
-        # Goes into the element for as long as it takes to fill it
-        inside := { node, args |
-            before := here
-            rescue { e | here = before; raise(e) }
-            here = node
-            if(args.size > 0) { fill(args, 0) }
-            if(args.size > 1) { 1.to(args.size - 1).each { i | fill(args, i) } }
-            if(!node.opening.nil?) { fail('Cannot leave ' ++ node.opening ++ ' with return') }
-            here = before
-        }
-        fill := { args, i | args.at(i).is?(Function) ? { run(args.at(i)) } ! { add_text(args.at(i)) } }
-        run := { block | block() }
+    # Goes into the element for as long as it takes to fill it
+    inside := { node, args |
+        before := here
+        rescue { e | here = before; raise(e) }
+        here = node
+        if(args.size > 0) { fill(args, 0) }
+        if(args.size > 1) { 1.to(args.size - 1).each { i | fill(args, i) } }
+        if(!node.opening.nil?) { fail('Cannot leave ' ++ node.opening ++ ' with return') }
+        here = before
+    }
+    fill := { args, i | args.at(i).is?(Function) ? { run(args.at(i)) } ! { add_text(args.at(i)) } }
+    run := { block | block() }
 
-        put := { element, args, line |
-            tag := element.tag
-            check_here(tag)
-            parent := here
-            if(args.size == 0 && element.void?.not? && element.custom?.not?) {
-                fail(tag ++ " needs what's in it, such as " ++ tag ++ "('') for nothing. If " ++ tag ++ ' should be a variable, it needs another name here')
-            }
-            node := Node.new(element, parent, line)
-            mirror? := tag == 'selectedcontent' ? { inside?(node, 'button') && (inside?(node, 'select')) } ! False
-            if(!(mirror? || (fits(element.names, content_of(parent.content), parent, True)))) {
-                fail(explain_misfit(tag, element, parent))
-            }
-            set_content(node)
-            check_banned(node, parent.banned)
-            check_order(parent, tag, tag)
-            check_place(node)
-            parent.opening = tag
-            once {
-                rescue { e | parent.opening = Nil; raise(e) }
-                inside(node, args)
-                close(node)
-            }
-            parent.opening = Nil
-            parent.add!(node)
-            Nil
+    put := { element, args, line |
+        tag := element.tag
+        check_here(tag)
+        parent := here
+        if(args.size == 0 && element.void?.not? && element.custom?.not?) {
+            fail(tag ++ " needs what's in it, such as " ++ tag ++ "('') for nothing. If " ++ tag ++ ' should be a variable, it needs another name here')
         }
-        close := { node |
-            if(!node.parent.nil?) { check_interactive(node, node.parent.banned) }
-            if(node.has_rare?) { check_conditions(node, conditions_of_every) }
-            conditions := node.element.conditions
-            if(conditions.size > 0) { check_conditions(node, conditions) }
-            check := finish.at(node.tag)
-            if(!finish.at(node.tag).nil?) { check(node) }
+        node := Node.new(element, parent, line)
+        mirror? := tag == 'selectedcontent' ? { inside?(node, 'button') && (inside?(node, 'select')) } ! False
+        if(!(mirror? || (fits(element.names, content_of(parent.content), parent, True)))) {
+            fail(explain_misfit(tag, element, parent))
         }
-        whole := { element, block, page?, line |
-            before := here
-            here = Nil
-            rescue { e | here = before; raise(e) }
-            node := Node.new(element, Nil, line)
-            set_content(node)
-            inside(node, [block])
-            if(page?) { close(node) }
-            nodes := find_nodes(node, [node])
-            check_ids(nodes, page?)
-            node.mains = nodes.keep { n | n.tag == 'main' }
-            if(page?) {
-                if(node.mains.keep { n | n.has?('hidden').not? } .size > 1) {
-                    fail('page can only have one main that is not hidden')
-                }
+        set_content(node)
+        check_banned(node, parent.banned)
+        check_order(parent, tag, tag)
+        check_place(node)
+        parent.opening = tag
+        once {
+            rescue { e | parent.opening = Nil; raise(e) }
+            inside(node, args)
+            close(node)
+        }
+        parent.opening = Nil
+        parent.add!(node)
+        Nil
+    }
+    close := { node |
+        if(!node.parent.nil?) { check_interactive(node, node.parent.banned) }
+        if(node.has_rare?) { check_conditions(node, conditions_of_every) }
+        conditions := node.element.conditions
+        if(conditions.size > 0) { check_conditions(node, conditions) }
+        check := finish.at(node.tag)
+        if(!finish.at(node.tag).nil?) { check(node) }
+    }
+    whole := { element, block, page?, line |
+        before := here
+        here = Nil
+        rescue { e | here = before; raise(e) }
+        node := Node.new(element, Nil, line)
+        set_content(node)
+        inside(node, [block])
+        if(page?) { close(node) }
+        nodes := find_nodes(node, [node])
+        check_ids(nodes, page?)
+        node.mains = nodes.keep { n | n.tag == 'main' }
+        if(page?) {
+            if(node.mains.keep { n | n.has?('hidden').not? } .size > 1) {
+                fail('page can only have one main that is not hidden')
             }
-            here = before
-            node
         }
+        here = before
+        node
+    }
 
-        # Puts what .tree gave in here. It has been checked, except for what
-        # depends on the elements around it.
-        put_tree := { tree |
-            check_here('add')
-            if(!(tree.is?(Node) ? { tree.tag == 'part' } ! False)) { fail('add needs what HTML.tree gives') }
-            if(!fits(flow_names, content_of(here.content), here, True)) {
-                fail(explain_misfit('what HTML.tree gives', Nil, here))
+    # Puts what .tree gave in here. It has been checked, except for what
+    # depends on the elements around it.
+    put_tree := { tree |
+        check_here('add')
+        if(!(tree.is?(Node) ? { tree.tag == 'part' } ! False)) { fail('add needs what HTML.tree gives') }
+        if(!fits(flow_names, content_of(here.content), here, True)) {
+            fail(explain_misfit('what HTML.tree gives', Nil, here))
+        }
+        if(here.banned.size > 0) {
+            find_nodes(tree, []).each { node |
+                check_banned(node, here.banned)
+                check_interactive(node, here.banned)
             }
-            if(here.banned.size > 0) {
-                find_nodes(tree, []).each { node |
-                    check_banned(node, here.banned)
-                    check_interactive(node, here.banned)
-                }
+        }
+        tree.parts.each { part |
+            if(part.is?(String)) {
+                add_text(part)
+            } else {
+                part.parent = here
+                part.apart? = part.tag == 'template' || here.apart?
+                check_order(here, part.tag, part.tag)
+                check_place(part)
+                here.add!(part)
             }
-            tree.parts.each { part |
-                if(part.is?(String)) {
-                    add_text(part)
-                } else {
-                    part.parent = here
-                    part.apart? = part.tag == 'template' || here.apart?
-                    check_order(here, part.tag, part.tag)
-                    check_place(part)
-                    here.add!(part)
-                }
-            }
-
-            # Its place depends on everything around it
-            tree.mains.each { node | check_place(node) }
-            Nil
         }
 
-        # The words that a page can use
-        make_words := { |
-            text := { values... |
+        # Its place depends on everything around it
+        tree.mains.each { node | check_place(node) }
+        Nil
+    }
+
+    # The words that a page can use
+    make_words := { |
+        text := { values... |
+            at := Mirror.of(SCOPE).caller
+            if(values.size == 0) {
+                return(variable(at, 'text') { |
+                    fail('text needs something to show. If text should be a variable, it needs another name here')
+                })
+            }
+            check_here('text')
+            values.each { v | add_text(v) }
+        }
+        attribute := { name : String, value | set_attribute(name, value) }
+
+        # The same as HTML.tree, for a block that's among the words already
+        tree := { block : Function | make_tree(block, Mirror.of(SCOPE).caller.line) }
+        add := { tree | put_tree(tree) }
+        element := { name : String, args... |
+            if(elements.at(name).nil?) { fail('There is no element ' ++ name) }
+            put(elements.at(name), args, Mirror.of(SCOPE).caller.line)
+        }
+        _on_assign := { name, value | set_attribute(hyphenate(name), value); value }
+        SCOPE
+    }
+    words := make_words()
+    mirror := Mirror.of(words)
+    word? := { name | mirror.get(name).nil?.not? }
+    add_element := { element |
+        elements.set!(element.tag, element)
+        word := element.tag.replace('-', '_')
+        make := { args... | put(element, args, Mirror.of(SCOPE).caller.line) }
+        if(element.void? || element.custom?) {
+            mirror.define(word, @make)
+        } else {
+            read := { |
                 at := Mirror.of(SCOPE).caller
-                if(values.size == 0) {
-                    return(variable(at, 'text') { |
-                        fail('text needs something to show. If text should be a variable, it needs another name here')
-                    })
-                }
-                check_here('text')
-                values.each { v | add_text(v) }
+                variable(at, word) { | put(element, [], at.line) }
             }
-            attribute := { name : String, value | set_attribute(name, value) }
-
-            # The same as HTML.tree, for a block that's among the words already
-            tree := { block : Function | make_tree(block, Mirror.of(SCOPE).caller.line) }
-            add := { tree | put_tree(tree) }
-            element := { name : String, args... |
-                if(elements.at(name).nil?) { fail('There is no element ' ++ name) }
-                put(elements.at(name), args, Mirror.of(SCOPE).caller.line)
-            }
-            _on_assign := { name, value | set_attribute(hyphenate(name), value); value }
-            SCOPE
+            mirror.define(word, @make + @read)
         }
-        words := make_words()
+    }
 
+    # These are only here to be assigned, instead of a variable with
+    # the same name around the page
+    add_attribute := { name |
+        word := name.replace('-', '_')
+        if(!word?(word)) {
+            mirror.define(word, { | variable(Mirror.of(SCOPE).caller, word) { | fail(word ++ ' is an attribute here, so it can only be set, such as ' ++ word ++ " = 'x'. If it should be a variable, it needs another name here") } })
+        }
+    }
+    all_elements.keys.each { tag | tag == 'html' ? { elements.set!(tag, all_elements.at(tag)) } ! { add_element(all_elements.at(tag)) } }
+    global_kinds.keys.each { name | add_attribute(name) }
+    all_elements.values.each { element | element.attributes.keys.each { name | add_attribute(name) } }
+    show_part := { element, block, line | write_parts(whole(element, among(block), False, line), []).join }
+    make_tree := { block, line | whole(Element.new('part', [], 'flow', [], []), block, False, line) }
+    among := { block | Mirror.move_with(block, words) }
+    add_custom := { name, attributes, open? |
+        check_custom_name(name)
+        check_new(name.replace('-', '_'))
+        element := Element.new(name, ['flow', 'phrasing'], 'transparent', [], attributes)
+        element.custom? = True
+        element.open? = open?
+        attributes.each { a |
+            if(global_kinds.at(a).nil?) { element.attributes.set!(a, 'custom') }
+            add_attribute(a)
+        }
+        add_element(element)
+        Nil
+    }
+    check_new := { word | if(word?(word)) { fail(word ++ ' is already a word') } }
+
+    (type(Pages) {
         # For Mirror.with and Mirror.move_with, so a program can have words
         # of its own that use these
-        .words := { | words }
-        mirror := Mirror.of(words)
-        word? := { name | mirror.get(name).nil?.not? }
-        add_element := { element |
-            elements.set!(element.tag, element)
-            word := element.tag.replace('-', '_')
-            make := { args... | put(element, args, Mirror.of(SCOPE).caller.line) }
-            if(element.void? || element.custom?) {
-                mirror.define(word, @make)
-            } else {
-                read := { |
-                    at := Mirror.of(SCOPE).caller
-                    variable(at, word) { | put(element, [], at.line) }
-                }
-                mirror.define(word, @make + @read)
-            }
-        }
-
-        # These are only here to be assigned, instead of a variable with
-        # the same name around the page
-        add_attribute := { name |
-            word := name.replace('-', '_')
-            if(!word?(word)) {
-                mirror.define(word, { | variable(Mirror.of(SCOPE).caller, word) { | fail(word ++ ' is an attribute here, so it can only be set, such as ' ++ word ++ " = 'x'. If it should be a variable, it needs another name here") } })
-            }
-        }
-        all_elements.keys.each { tag | tag == 'html' ? { elements.set!(tag, all_elements.at(tag)) } ! { add_element(all_elements.at(tag)) } }
-        global_kinds.keys.each { name | add_attribute(name) }
-        all_elements.values.each { element | element.attributes.keys.each { name | add_attribute(name) } }
+        words := { | words }
 
         # Gives a whole page as a string
-        .page := { block : Function |
+        page := { block : Function |
             node := whole(elements.at('html'), among(block), True, Mirror.of(SCOPE).caller.line)
             '<!DOCTYPE html>' ++ write_node(node, []).join
         }
 
         # Gives a part of a page as a string, which goes into anything
         # that takes flow content, or into the element with the name
-        .part := { block : Function | show_part(Element.new('part', [], 'flow', [], []), block, Mirror.of(SCOPE).caller.line) }
-        .part += { tag : String, block : Function |
+        part := { block : Function | show_part(Element.new('part', [], 'flow', [], []), block, Mirror.of(SCOPE).caller.line) }
+        part += { tag : String, block : Function |
             if(elements.at(tag).nil?) { fail('There is no element ' ++ tag) }
             show_part(elements.at(tag), block, Mirror.of(SCOPE).caller.line)
         }
-        show_part := { element, block, line | write_parts(whole(element, among(block), False, line), []).join }
 
         # Gives what .part would write, for a program that has another use
         # for it. Everything in it is a string, or has a tag, names, get,
         # line and parts, which are the same again.
-        .tree := { block : Function | make_tree(among(block), Mirror.of(SCOPE).caller.line) }
-        make_tree := { block, line | whole(Element.new('part', [], 'flow', [], []), block, False, line) }
-        among := { block | Mirror.move_with(block, words) }
+        tree := { block : Function | make_tree(among(block), Mirror.of(SCOPE).caller.line) }
 
         # Adds an element that the browser gets as it is, such as
         # date-picker. The word for it has _ instead of a hyphen. Without
         # a list of attributes it can have any.
-        .custom := { name : String | add_custom(name, [], True) }
-        .custom += { name : String, attributes : List | add_custom(name, attributes, False) }
-        add_custom := { name, attributes, open? |
-            check_custom_name(name)
-            check_new(name.replace('-', '_'))
-            element := Element.new(name, ['flow', 'phrasing'], 'transparent', [], attributes)
-            element.custom? = True
-            element.open? = open?
-            attributes.each { a |
-                if(global_kinds.at(a).nil?) { element.attributes.set!(a, 'custom') }
-                add_attribute(a)
-            }
-            add_element(element)
-            Nil
-        }
-        check_new := { word | if(word?(word)) { fail(word ++ ' is already a word') } }
+        custom := { name : String | add_custom(name, [], True) }
+        custom += { name : String, attributes : List | add_custom(name, attributes, False) }
 
         # Adds a word that stands for other elements
-        .shortcut := { name : String, block : Function |
+        shortcut := { name : String, block : Function |
             check_new(name)
             mirror.define(name.clone, Mirror.move_with(block, words))
             Nil
         }
-    }
+
+        '==' := { other | .same_object?(other) }
+    }) { }
 }
 
 # So that HTML.page works without making one first
-HTML.init!
+HTML := make_html()

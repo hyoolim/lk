@@ -364,5 +364,6 @@ t := Tea { n = 1 }
         fine("x : [Integer, String] = 5")
         fine("x : Float = 1.5", "y : Number = x", "z : Integer? = y")
     ].reduce([]) { a, b | a ++ b }, [])
+    .test('a method of a type with two cases', fine("Time.like('\{day}', 'UTC')", "Time.like('\{day}')"), [])
     .finish
 }

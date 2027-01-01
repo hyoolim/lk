@@ -1,5 +1,7 @@
 # Writes a model of 4 MB for Ollama, which always says the same: madi tiny_model.madi path/to/new/folder
 #
+# It has a folder of its own, since all files next to a test are a part of that test.
+#
 # It's a real model, so the server does everything that it does with others. Only its weights are made by hand. All of its
 # layers do nothing, so the next word only depends on the last one, and the table at the end says which that is:
 #

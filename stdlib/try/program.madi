@@ -30,6 +30,9 @@ Try.extend {
         loose
         data
         ---
+        if(code.has?('service(') || examples.any? { e | e.services.size > 0 }) {
+            raise('madi try cannot make up what a service answers, so it only tries programs without one')
+        }
         if(data.nil? && code.has?('database')) { data = '' }
         texts := Try.in_code(code)
         replies := Map.new

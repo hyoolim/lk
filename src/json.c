@@ -366,14 +366,15 @@ static madi_obj_t *read_text(madi_str_t *text, madi_list_t *strings) {
 struct converter {
     madi_vm_t *vm;
     madi_scope_t *local;
-    madi_str_t *hook;    // The name from_json or to_json
-    madi_list_t *place;  // Where the value for an error is gets added to this
-    bool is_whole;       // Also what views added to records, see JSON.save
-    bool is_pretty;      // On several lines
-    int indent;          // How many lists and maps the line is in
-    const char *source;  // What errors call what's read, such as JSON
-    bool is_toml;        // From people instead of services, and dates are already there
-    madi_list_t *others; // Gets the places of names in TOML that no type has. Without it, one is an error
+    madi_str_t *hook;      // The name from_json or to_json
+    madi_list_t *place;    // Where the value for an error is gets added to this
+    bool is_whole;         // Also what views added to records, see JSON.save
+    bool is_pretty;        // On several lines
+    int indent;            // How many lists and maps the line is in
+    const char *source;    // What errors call what's read, such as JSON
+    bool is_toml;          // From people instead of services, and dates are already there
+    bool has_text_numbers; // From a database, which has numbers with many digits as text
+    madi_list_t *others;   // Gets the places of names in TOML that no type has. Without it, one is an error
 };
 
 // Where a value is, from the inside out. One without a name or key is an item of a list
@@ -1140,14 +1141,23 @@ static madi_obj_t *read_column(struct converter *self, madi_obj_t *v, madi_obj_t
             return vm->t_true;
     }
 
+    // A text without a number stays one, so the error says what it is
+    if (self->has_text_numbers && MADI_OBJ_IS_TYPE(v, vm->t_str) &&
+        (check == vm->t_num || check == vm->t_int || check == vm->t_float)) {
+        madi_num_t *num = madi_num_new_from_str(MADI_STR(v));
+
+        return num == NULL ? v : MADI_OBJ(num);
+    }
+
     if (MADI_OBJ_IS_TYPE(v, vm->t_str) && (check == vm->t_list || check == vm->t_map || MADI_OBJ_IS_DECLARED(check)))
         return read_text(MADI_STR(v), NULL);
 
     return v;
 }
 
-// Makes one of the type from the names of columns and their values. Types that aren't records get the only column
-static void read_row_list_list_obj_list(madi_obj_t *self, madi_scope_t *local) {
+// Makes one of the type from the names of columns and their values. Types that aren't records get the only column.
+// The last argument is whether numbers can be text, as Postgres has those with many digits
+static void read_row_list_list_obj_list_bool(madi_obj_t *self, madi_scope_t *local) {
     vec_t *names = MADI_SEQ_DATA(MADI_ARG(0)), *values = MADI_SEQ_DATA(MADI_ARG(1));
     madi_obj_t *type = MADI_ARG(2);
 
@@ -1158,6 +1168,7 @@ static void read_row_list_list_obj_list(madi_obj_t *self, madi_scope_t *local) {
     bool is_record = MADI_OBJ_IS_DECLARED(type) && find_hook(&converter, type) == NULL;
 
     converter.source = "row";
+    converter.has_text_numbers = MADI_ARG(4) == MADI_VM->t_true;
 
     if (!is_record && type != MADI_VM->t_map) {
         if (VEC_COUNT(names) != 1) {
@@ -1268,7 +1279,8 @@ void madi_json_lib_init(madi_vm_t *vm) {
     madi_global_set("JSON", json);
     madi_obj_set_cfunc_madi(json, "read", read_json_str, str, NULL);
     madi_obj_set_cfunc_madi(json, "_read", read_json_str_obj_list, str, obj, list, NULL);
-    madi_obj_set_cfunc_madi(json, "_read_row", read_row_list_list_obj_list, list, list, obj, list, NULL);
+    madi_obj_set_cfunc_madi(
+        json, "_read_row", read_row_list_list_obj_list_bool, list, list, obj, list, vm->t_bool, NULL);
     madi_obj_set_cfunc_madi(json, "_read_toml", read_toml_map_obj_list_obj, vm->t_map, obj, list, obj, NULL);
     madi_obj_set_cfunc_madi(json, "_write", write_json_obj_list, obj, list, NULL);
     madi_obj_set_cfunc_madi(json, "_load", load_json_str_obj_list, str, obj, list, NULL);

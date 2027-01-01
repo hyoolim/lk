@@ -27,6 +27,22 @@ Connection.extend {
         Global._retrieve('ConnectionLine')
     }
 
+    # Whether all of them hold up everybody else while they wait, see alone
+    everyone_waits? := False
+    .everyone_waits? := { -> Boolean | everyone_waits? }
+
+    # While the block runs, no connection lets others go on, as with alone of one.
+    # A program that's recorded needs that, since each of its steps ends before
+    # the next one.
+    .alone := { block : Function |
+        before? := everyone_waits?
+        rescue { e | everyone_waits? = before?; raise(e) }
+        everyone_waits? = True
+        result := [block()]
+        everyone_waits? = before?
+        result.at(0)
+    }
+
     # For encrypt!, when nobody can know who's at the other end
     .Unchecked := Object.with { .toString := { | 'Connection.Unchecked' } }
 
@@ -70,7 +86,7 @@ Connection.extend {
 
     .around := { line, host, port, seconds |
         alone? := False
-        wait := { writes?, time | alone? ? { line.wait_alone(writes?, time) } ! { line.wait(writes?, time) } }
+        wait := { writes?, time | alone? || Connection.everyone_waits? ? { line.wait_alone(writes?, time) } ! { line.wait(writes?, time) } }
         wait_until := { writes?, until | wait(writes?, 0.max(until - now())) }
 
         # One who's late would leave the rest of an answer behind, which the next

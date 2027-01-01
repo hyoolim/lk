@@ -85,6 +85,23 @@ Replay.extend {
         saves_state? : Boolean
         database : Scope?
         ---
+        .start(seed, time, code, out, language, web, changes, loose, saves_state?, database, Nil)
+    }
+
+    # With services it can ask others too, see services.madi
+    .start += {
+        seed : Integer
+        time : Number
+        code : String
+        out : Function
+        language : Function
+        web : Scope?
+        changes : Scope?
+        loose : String?
+        saves_state? : Boolean
+        database : Scope?
+        services : Scope?
+        ---
         .load_for(code)
         session := SCOPE
         handlers := Map.new
@@ -104,6 +121,18 @@ Replay.extend {
         passwords := Map.new
         answers := Map.new
         respond := [{ number, reply | Nil }]
+
+        # What services answer in this step if that's known, and from which calls.
+        # The start of the program asks before there's a step
+        known_answers := services.nil? ? Nil ! { Replay.new_answers(services.start) }
+        known_calls := Nil
+        start_calls := []
+        code_calls := Nil
+        last_reads := Map.new
+
+        # The first one that wasn't in the recording, since the program could
+        # rescue the error
+        unknown_question := Nil
         rules_of := Map.new
         timers := []
 
@@ -303,6 +332,7 @@ Replay.extend {
             if(code.has?('Mail.')) { all.import(mail_words_for(all)) }
         }
         if(!database.nil?) { all.import(database_words_for(session)) }
+        if(!services.nil?) { all.import(service_words_for(session)) }
         names := { | handlers.keys.sort }
         actions := { | doers.keys.reject { k | Replay.route?(k) } .sort }
         routes := { | doers.keys.keep { k | Replay.route?(k) } }
@@ -341,6 +371,9 @@ Replay.extend {
             draw()
             history.push!(doing)
             doing = Replay.step('', '', time)
+            known_answers = Nil
+            known_calls = Nil
+            code_calls = Nil
             Nil
         }
 
@@ -455,9 +488,13 @@ Replay.extend {
             wait(s.time)
             begin(s.kind, s.name, s.time)
             doing.skipped? = True
+
+            # What's true now that it never happened
+            if(!services.nil? && !s.refused.nil?) { known_answers = Replay.new_answers(s.calls_after) }
             doing.refused = s.refused
             s.lines.each { l | doing.lines.push!(l) }
             s.answers.each { a | doing.answers.push!(a) }
+            s.calls.offset(doing.calls.size).each { c | doing.calls.push!(c) }
             if(counts && (['click', 'do', 'run', 'visit'].has?(s.kind))) { clicks += 1 }
             done()
         }
@@ -570,7 +607,7 @@ Replay.extend {
         }
 
         # Returns what stops the code from starting, or Nil
-        problem_with := { text | Replay.attempt { start_fresh(session, Replay.whole_lines(text), changes) } }
+        problem_with := { text | Replay.attempt { start_fresh(session, Replay.whole_lines(text), changes, fresh_services(session, Replay.whole_lines(text))) } }
 
         # Does the same as change, but isn't a step, see change.madi
         rework := { text, with_changes | change_code(session, text, with_changes) }
@@ -582,6 +619,13 @@ Replay.extend {
                 if(!answers.has?(number)) { answers.set!(number, Map.new) }
                 answers.at(number).set!(question, answer)
             }
+
+            # The timers before it can have asked already, and the rest is for the step
+            if(!services.nil? && (known_calls.nil? || known_calls != s.calls)) {
+                known_calls = s.calls
+                known_answers = Replay.new_answers(s.calls)
+            }
+            Nil
         }
 
         # Does what a step of a recording says, except for the start
@@ -642,6 +686,7 @@ Replay.extend {
         # What the program defined
         own_names := { | Mirror.of(program).names.sort }
         done()
+        start_calls = history.last.calls.map { c | c }
         SCOPE
     }
 
@@ -665,11 +710,12 @@ Replay.extend {
     # They're from a program with nothing in it
     .words := { |
         no_web := { | SCOPE }
-        session := .start(0, 0, '', { text | Nil }, Replay@no_language, no_web())
+        session := .start(0, 0, '', { text | Nil }, Replay@no_language, no_web(), Nil, Nil, False, Nil, .services(Map.new, [], Nil))
         all := words_for(session)
         all.import(web_words_for(session))
         all.import(visit_words_for(session))
         all.import(database_words_for(session))
+        all.import(service_words_for(session))
         all
     }
 

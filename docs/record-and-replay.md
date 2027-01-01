@@ -9,6 +9,7 @@ Madi can save everything that reaches a program from outside, and run it again w
 - [Rules that always hold](#rules-that-always-hold)
 - [Web requests](#web-requests)
 - [A database](#a-database)
+- [Other services](#other-services)
 - [What makes a replay the same](#what-makes-a-replay-the-same)
 - [The recording](#the-recording)
 - [When a replay stops](#when-a-replay-stops)
@@ -456,6 +457,33 @@ Broken rule: sold more than there is
 - Rows without an `order by` can come in another order with another version of Madi, which comes with its own SQLite.
 - `--last` and `--database` don't go together yet.
 
+## Other services
+
+A program can also use a [database or queue](services.md) that runs somewhere else. `--service` gives it a name, and says where it is:
+
+```sh
+madi record --service cache=redis://localhost shop.madi
+```
+
+The program gets it with `service('cache')`, and never sees the address. That often has a password, so it can also be the name of something in the environment, or in a file for `--secrets`: `--service cache=SHOP_REDIS`.
+
+Nobody can take a copy of a whole server. So the recording has every question with its answer, and a replay gives those answers:
+
+```
+click 1798505322.50762 look
+called cache [["GET","tea"]]
+    ["green"]
+> green
+```
+
+- **A replay never connects to anything.** Neither does a [past](#a-past-as-a-value) or `madi compare`.
+- **Other code can only ask what the recording knows.** If it asks something else, the replay stops there and says what it was. When code changes while a program runs, it starts again, but what it asks the same way isn't asked again.
+- **The answers are in the recording**, so think about where you keep one with data about people.
+- **If a step is refused, a database forgets what it did**, like the variables. Others such as Redis keep it, since nothing can take that back.
+- **One step asks after another.** While a service takes long to answer, everybody waits.
+- Rules and what's drawn can only ask databases, and only read. For others, keep what they answer in a variable.
+- `madi try` can't make up what a service answers, so it doesn't try such programs. `--last` and `--service` don't go together yet.
+
 ## Telemetry
 
 `--telemetry` sends what a program does, and how long it takes, to where people look at that, such as Grafana, as [`Telemetry`](library.md#telemetry) does:
@@ -532,6 +560,7 @@ end 1798505322.508681
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
 | `database` | What was in the [database](#a-database) at the start, as SQL that makes it again, indented by four spaces |
+| `service name kind` | One of the [other services](#other-services) that it used, without its address. These start with `gibo 13` |
 | `code` | The program follows, indented by four spaces. Each file of a module comes after a line such as `#: file cart/prices.madi` |
 | `state` | In place of `code`, if the start is gone: what the program was like when the recording starts, with its code, indented by four spaces |
 | `start time` | The start of the program, or of what's left |
@@ -541,6 +570,8 @@ end 1798505322.508681
 | `run time code` | A line of code that ran inside the program. Used by the playground |
 | `code time` | Other code from there on, indented by four spaces |
 | `ask number method address` | A web request that the step above made. Its headers, an empty line and its body follow, indented by four spaces |
+| `called name question` | What the step above asked [another service](#other-services), as JSON. The answer follows, indented by four spaces. Below `refused` it's what the rules asked once the step was undone |
+| `failed name question` | The same for an error, with its message and code |
 | `refused name` | The step above broke this rule, so it was undone |
 | `visit time number METHOD address` | A request to a [website](websites.md). Its headers, an empty line and its body follow, indented by four spaces. `visitor` in the headers is who it was |
 | `sent number status` | What the request with that number got, with its headers and body in the same way. A picture only has its size and hash |

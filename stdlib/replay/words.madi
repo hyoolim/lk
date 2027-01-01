@@ -105,7 +105,7 @@ words_for := { session |
             count := session.saved_steps + session.history.size - 1
             if(session.changes.nil?) {
                 if(session.origin.size == 0) {
-                    session.origin.push!(Past.origin('The program', session.first_code, session.seed, session.web, session.history, session@language, session.loose, session.start_content()))
+                    session.origin.push!(Past.origin('The program', session.first_code, session.seed, session.web, session.history, session@language, session.loose, session.start_content(), session.services.nil? ? Nil ! { session.services.kinds }))
                 }
                 session.origin.at(0).up_to(count, session.time, session.ticking?)
             } else {

@@ -44,6 +44,11 @@ Replay.extend {
         # What was in the database at the start, as SQL
         database_lines := Nil
 
+        # The other services that it used, as their kind by name, and where the
+        # questions to them are
+        services := Map.new
+        calls := []
+
         # The lines below a request or reply
         block := Nil
         number := 0
@@ -123,6 +128,10 @@ Replay.extend {
             if(answer.at(0).toInteger.nil?) { damaged() }
             last_step().answers.push!(answer)
         }
+        read += { kind : 'service', rest | name := Replay.word(rest); services.set!(name, rest.offset(name.size + 1)) }
+        read_call := { rest, failed? | block = []; step := last_step(); calls.push!([step.refused.nil? ? step.calls ! step.calls_after, rest, block, failed?, number]) }
+        read += { kind : 'called', rest | read_call(rest, False) }
+        read += { kind : 'failed', rest | read_call(rest, True) }
         read += { kind : 'refused', rest | s := last_step(); s.refused = rest }
         read += { kind : 'end', rest | last_step(); add(kind, rest) }
         read += { kind : '>', rest | last_step().print(rest ++ Newline) }
@@ -150,6 +159,11 @@ Replay.extend {
             }
         }
         if(program.nil? || seed.nil? || (steps.size == 0)) { raise('The recording is not complete') }
+        calls.each { [list, rest, lines, failed?, line] |
+            number = line
+            rescue { e | damaged() }
+            list.push!(Replay.read_call(rest, lines, failed?))
+        }
         database := database_lines.nil? ? Nil ! { database_lines.join(Newline) }
         state := state_lines.size == 0 ? Nil ! { state_lines.join(Newline) }
         code = state.nil? ? code ! { .code_lines(SessionState.parse(state).code) }
@@ -232,6 +246,11 @@ Replay.extend {
 
         # What the program asked about passwords, see passwords.madi
         answers := []
+
+        # What it asked other services, and what the rules asked once it was
+        # refused, see services.madi
+        calls := []
+        calls_after := []
 
         # The code that it was recorded with, if that isn't the last one
         # before it in the recording

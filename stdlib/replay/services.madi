@@ -1,0 +1,288 @@
+# Other services that a program with steps asks, such as Postgres or Redis. It
+# gets one with service('shop') or, for a database, with the word database.
+#
+# Nobody can take a copy of a whole server, as with a file of SQLite. So a
+# recording has each question with its answer, below the step that asked:
+#
+#     called cache ["get","tea"]
+#         "green"
+#     failed shop {"sql":"select * from nothing"}
+#         ["relation \"nothing\" does not exist","42P01"]
+#
+# If a rule refuses the step, what the rules ask then comes below that line.
+# A replay gives those answers and never connects to anything. A failed one has
+# the message and the code of an error.
+#
+# For each kind there's a library, which has
+#
+#     asking(ask)       what the program gets. ask(request) is its only way out,
+#                       and both the request and the answer could be JSON
+#     refused(m, code)  the error for an answer that failed
+#     for_steps(url)    what really asks: ask(request) and close. It can't let
+#                       others go on while it waits. If it can undo something,
+#                       it also has settle and roll_back for everything since
+#                       the last one, and mark and undo for a part of that. With
+#                       read(request) it can be asked while drawing and in rules
+needs(Base64, Connection, Environment, Web)
+
+# What comes before :// in an address, and the library for it
+Kinds := Map.new
+
+# What JSON doesn't have: strings that aren't text, infinity, and an order of
+# names, which isn't the one of JSON.write then
+text_of_bytes := '$base64'
+text_of_number := '$number'
+text_of_map := '$map'
+text? := { value | rescue { e | False }; JSON.write(value); True }
+with_marks := { value |
+    if(value.is?(String)) {
+        text?(value) ? value ! { Map.new([[text_of_bytes, Base64.write(value)]]) }
+    } else if(value.is?(List)) {
+        value.map { v | with_marks(v) }
+    } else if(value.is?(Map)) {
+        made := Map.new
+        value.pairs.each { [k, v] | made.set!(k, with_marks(v)) }
+        names := value.keys
+        names.any? { k | k.startsWith('$') || !text?(k) } || names != names.sort ? { Map.new([[text_of_map, value.pairs.map { [k, v] | [with_marks(k), with_marks(v)] }]]) } ! made
+    } else if(value.is?(Float) && !value.finite?) {
+        Map.new([[text_of_number, value.toString]])
+    } else {
+        value
+    }
+}
+without_marks := { value |
+    if(value.is?(List)) {
+        value.map { v | without_marks(v) }
+    } else if(value.is?(Map)) {
+        name := value.size == 1 ? { value.keys.at(0) } ! ''
+        if(name == text_of_bytes) {
+            Base64.read(value.at(name))
+        } else if(name == text_of_number) {
+            value.at(name) == 'inf' ? { Float.infinity } ! { -Float.infinity }
+        } else if(name == text_of_map) {
+            Map.new(value.at(name).map { [k, v] | [without_marks(k), without_marks(v)] })
+        } else {
+            made := Map.new
+            value.pairs.each { [k, v] | made.set!(k, without_marks(v)) }
+            made
+        }
+    } else {
+        value
+    }
+}
+
+# Answers that are known by their question. The same question twice gets the
+# first answer first
+answers_of := { calls |
+    lists := Map.new
+    calls.each { c |
+        key := c.at(0) ++ ' ' ++ c.at(1)
+        if(!lists.has?(key)) { lists.set!(key, []) }
+        lists.at(key).push!(c)
+    }
+    take := { name, text |
+        list := lists.at(name ++ ' ' ++ text)
+        list.nil? || list.size == 0 ? Nil ! { list.shift! }
+    }
+
+    # Those that nobody took, in their order
+    rest := { |
+        left := []
+        calls.each { c | if(lists.at(c.at(0) ++ ' ' ++ c.at(1)).any? { l | l.same_object?(c) }) { left.push!(c) } }
+        left
+    }
+    SCOPE
+}
+Replay.extend {
+    .service_kinds := Kinds
+    .new_answers := { calls | answers_of(calls) }
+
+    # A call is [name, question, answer, whether it failed], the two in the
+    # middle as JSON. This is the same value as text, and back
+    .service_text := { value |
+        JSON.write(with_marks(value))
+    }
+    .service_value := { text | value := JSON.read(text); text.has?('"$') ? { without_marks(value) } ! value }
+    .show_calls := { calls |
+        calls.map { [name, text, answer, failed?] |
+            "{failed? ? 'failed' ! 'called'} {name} {text}\n{.indent_lines(wide(JSON.read(answer), 0))}"
+        } .join
+    }
+
+    # Below the first line of a call
+    .read_call := { rest, lines, failed? |
+        name := .word(rest)
+        text := rest.offset(name.size + 1)
+        JSON.read(text)
+        [name, text, JSON.write(JSON.read(lines.join(Newline))), failed?]
+    }
+
+    # For a replay, which only has what's in the recording
+    .services_of := { recording |
+        kinds := recording.services
+        if(kinds.nil? || kinds.size == 0) { Nil } else { .services(kinds, recording.steps.at(0).calls, Nil) }
+    }
+
+    # What a session needs to know: the kinds by name, what the start asks, and
+    # what gives an answer that isn't known, in a list. That's Nil in a replay
+    .services := { kinds, start, asker |
+        # What another code asked for when it started, see change.madi. It's tried
+        # before it takes over, and shouldn't do everything twice then
+        code := Nil
+        code_calls := []
+        calls_of := { text |
+            if(code != text) { code = text; code_calls = [] }
+            code_calls
+        }
+        forget_code := { | code = Nil; code_calls = []; Nil }
+
+        # For a session that only looks at how other code starts. What it learns is
+        # added to new
+        learned := Nil
+        for_code := { known, new |
+            made := Replay.services(kinds, known ++ new, asker)
+            made.learned = new
+            made
+        }
+        SCOPE
+    }
+
+    # NAME=ADDRESS as the command line has it. An address often has a password, so
+    # it can also be the name of something in the environment or a file of secrets
+    .open_services := { options, files |
+        values := .read_secrets(files)
+        found := Map.new
+        kinds := Map.new
+        options.each { option |
+            name := .word(option.replace('=', ' '))
+            address := option.offset(name.size + 1)
+            if(name == '' || address == '' || !Web.only?(name, 'A-Za-z0-9_-')) { raise("--service needs a name and an address, as in cache=redis://localhost, and not '{option}'") }
+            if(found.has?(name)) { raise("There are two services named {name}") }
+            if(!address.has?('://')) {
+                inside := values.at(address) ||| Environment.at(address)
+                if(inside.nil?) { raise("There is no value for {address}, which has the address of {name}. Set it in the environment, or in a file for --secrets") }
+                address = inside
+            }
+            kind := (address % '://').at(0)
+            if(!address.has?('://') || !Kinds.has?(kind)) { raise("The address of {name} has to begin with {Kinds.keys.sort.map { k | k ++ '://' } .join(', ')}") }
+            rescue { e | raise("Cannot use {name}: {e.message}") }
+            found.set!(name, library_of(kind).for_steps(address.clone))
+            kinds.set!(name, kind.clone)
+        }
+        marked := []
+        call := { s, what | do := [s._retrieve(what)]; if(!do.at(0).nil?) { it := do.at(0); it() }; Nil }
+        all := { what |
+            found.values.each { s | call(s, what) }
+            marked.clear!
+            Nil
+        }
+        ask := { name, text, reads?, timer? |
+            s := found.at(name)
+            request := .service_value(text)
+            how := [s._retrieve(reads? ? 'read' ! 'ask')]
+            if(how.at(0).nil?) { raise("Ask {name} in an on or every, and not while drawing or in a rule. Keep the answer in a variable") }
+
+            # From here on a rule can refuse it. What a timer did before stays
+            if(!timer? && !marked.has?(name)) {
+                marked.push!(name)
+                call(s, 'mark')
+            }
+            failed? := False
+            result := {
+                rescue { e |
+                    failed? = True
+                    return([e.message.toString, e._retrieve('code')])
+                }
+                do := how.at(0)
+                [Connection.alone { do(request) }].at(0)
+            }
+            answer := result()
+            [name, text, .service_text(answer), failed?]
+        }
+        services := .services(kinds, [], [@ask])
+
+        # Keeps what the last step did, or takes back all of it or what came after
+        # its timers
+        settle := { | all('settle') }
+        roll_back := { | all('roll_back') }
+        undo := { |
+            marked.each { name | call(found.at(name), 'undo') }
+            marked.clear!
+            Nil
+        }
+        close := { | all('close') }
+        SCOPE
+    }
+    .short_question := { text | text.size > 200 ? { text.limit(200) ++ '...' } ! text }
+    .service_lines := { kinds | kinds.nil? ? '' ! { kinds.pairs.map { [name, kind] | "service {name} {kind}\n" } .join } }
+}
+library_of := { kind |
+    if(!Kinds.has?(kind)) { raise("This Madi has no library for {kind}") }
+    find := Kinds.at(kind)
+    find()
+}
+
+# JSON with what fits on one line
+wide := { value, depth |
+    text := JSON.write(value)
+    if(text.size + depth * 2 <= 100 || !(value.is?(List) || value.is?(Map)) || value.size == 0) { return(text) }
+    space := '  ' ** (depth + 1)
+    inside := value.is?(List) ? { value.map { v | space ++ wide(v, depth + 1) } } ! { value.pairs.map { [k, v] | space ++ JSON.write(k) ++ ': ' ++ wide(v, depth + 1) } }
+    ends := value.is?(List) ? '[]' ! '{}'
+    ends.limit(1) ++ Newline ++ inside.join(',' ++ Newline) ++ Newline ++ '  ' ** depth ++ ends.offset(1)
+}
+
+# Asks for a program. What's known from a recording comes first
+ask_service := { session, name, request |
+    session.note_asked()
+    services := session.services
+    text := Replay.service_text(request)
+    call := session.known_answers.nil? ? Nil ! { session.known_answers.take(name, text) }
+    known? := !call.nil?
+    if(!known?) {
+        if(!services.asker.nil?) {
+            ask := services.asker.at(0)
+            call = ask(name, text, session.finishing?, session.ticking?)
+            if(!services.learned.nil?) { services.learned.push!(call) }
+        } else if(session.finishing? && session.last_reads.has?(name ++ ' ' ++ text)) {
+            # Drawing can happen once more after the last step
+            call = session.last_reads.at(name ++ ' ' ++ text)
+        } else {
+            session.unknown_question = session.unknown_question ||| (name ++ ' ' ++ text)
+            raise("There is no saved answer for {Replay.short_question("{name} {text}")}. A replay never asks a service, so record it again to get one")
+        }
+    }
+    if(session.finishing? && services.asker.nil?) { session.last_reads.set!(name ++ ' ' ++ text, call) }
+    doing := session.doing
+    if(!(known? && !session.code_calls.nil?)) { (session.code_calls ||| (doing.skipped? && !doing.refused.nil? ? doing.calls_after ! doing.calls)).push!(call) }
+    value := Replay.service_value(call.at(2))
+    if(call.at(3)) { raise(library_of(services.kinds.at(name)).refused(value.at(0), value.at(1))) }
+    value
+}
+
+# The words for them
+service_words_for := { session |
+    made := Map.new
+    kinds := session.services.kinds
+    find := { name |
+        if(!kinds.has?(name)) {
+            raise("There is no service named {name}. " ++ (kinds.size == 0 ? 'Name its address, as in' ! { "There are {kinds.keys.sort.join(', ')}. To add one, name its address, as in" }) ++ " madi record --service {name}=redis://localhost")
+        }
+        if(!made.has?(name)) {
+            service := library_of(kinds.at(name)).asking { request | ask_service(session, name, request) }
+
+            # So that nobody looks inside to see whether it changed, see CodeChange
+            service.extend { ._service := name.clone }
+            made.set!(name.clone, service)
+        }
+        made.at(name)
+    }
+    make := { | service := { name : String | find(name) }; SCOPE }
+    words := make()
+    if(session.database.nil? && kinds.has?('database')) {
+        database_word := find('database')
+        add := { | database := database_word; SCOPE }
+        words.import(add())
+    }
+    words
+}

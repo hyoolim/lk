@@ -49,7 +49,7 @@ count_rules := { session, text |
 
             # Code that can't start anymore says nothing about them
             Replay.attempt { |
-                start_fresh(session, text, Nil).rules.each { r | counts.set!(r.at(0), (counts.at(r.at(0)) ||| 0) + 1) }
+                start_fresh(session, text, Nil, session.services.nil? ? Nil ! { session.services.for_code(session.start_calls, []) }).rules.each { r | counts.set!(r.at(0), (counts.at(r.at(0)) ||| 0) + 1) }
             }
             session.rules_of.set!(text, counts)
         }

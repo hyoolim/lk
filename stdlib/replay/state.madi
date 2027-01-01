@@ -64,7 +64,7 @@ Replay.extend {
         ---
         resumed? := !recording.state.nil?
         session := resumed? ? { .resume(recording.state, @out, @language, web) } !
-            { .start(recording.seed, time, code, @out, @language, web, changes, recording.loose, False, database) }
+            { .start(recording.seed, time, code, @out, @language, web, changes, recording.loose, False, database, .services_of(recording)) }
         if(resumed?) {
             # The steps of the recording count from here
             session.saved_steps = 0

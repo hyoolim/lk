@@ -39,14 +39,28 @@ Replay.extend {
         made
         database : String?
         ---
+        .header(program, code, seed, access, loose, made, database, Nil)
+    }
+
+    # services has the kind of each by its name, see services.madi
+    .header += {
+        program
+        code
+        seed
+        access
+        loose : String?
+        made
+        database : String?
+        services : Map?
+        ---
         tail := access.nil? ? '' ! { access.tail }
-        (tail == '' ? 'gibo 11' ! 'gibo 13') ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ .made_by(made) ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
+        (tail == '' && (services.nil? || services.size == 0) ? 'gibo 11' ! 'gibo 13') ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ .made_by(made) ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
             (if(access.nil?) {
                 ''
             } else {
                 (tail == '' ? '' ! { 'marks ' ++ tail ++ Newline }) ++ (access.sites.map { s | 'web ' ++ s ++ Newline } .join) ++
                     (access.secrets.map { s | 'secret ' ++ s.name ++ ' ' ++ s.site ++ Newline } .join)
-            }) ++ (database.nil? ? '' ! { 'database' ++ Newline ++ .prefix('    ', database) }) ++ 'code' ++ Newline ++ .prefix('    ', code)
+            }) ++ .service_lines(services) ++ (database.nil? ? '' ! { 'database' ++ Newline ++ .prefix('    ', database) }) ++ 'code' ++ Newline ++ .prefix('    ', code)
     }
 
     # The same for one that only keeps the last minutes. The state is Nil if it
@@ -105,7 +119,7 @@ Replay.extend {
 
     # The text of a step in a recording, without what it printed
     .step_text := { step |
-        .title(step.kind, step.name, step.time) ++ (Replay.has_block?(step) ? { .indent(step.block) } ! '') ++ .show_answers(step.answers) ++ .show_refused(step) ++ .show_asks(step) ++ .show_sents(step)
+        .title(step.kind, step.name, step.time) ++ (Replay.has_block?(step) ? { .indent(step.block) } ! '') ++ .show_answers(step.answers) ++ .show_calls(step.calls) ++ .show_refused(step) ++ .show_calls(step.calls_after) ++ .show_asks(step) ++ .show_sents(step)
     }
     .show_refused := { step | step.refused.nil? ? '' ! { 'refused ' ++ step.refused ++ Newline } }
 

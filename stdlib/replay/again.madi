@@ -114,6 +114,7 @@ Replay.extend {
                 breaks? := problem.nil? && (session.just_broken.size > 0)
                 if(!database.nil?) { database.roll_back }
                 undoer.undo(session, count)
+                session.know(step)
 
                 # Timers before it ran and printed already, but they aren't in a step
                 session.wait(step.time)
@@ -165,6 +166,9 @@ Replay.extend {
 
             if(step.kind == 'code') { recorded = Replay.whole_lines(step.block) }
             if(!missing.nil?) { return(stopped ++ Replay.not_saved(program, missing, web)) }
+            if(!session.nil? && !session.unknown_question.nil?) {
+                return("{stopped}{program} asks {Replay.short_question(session.unknown_question)}, and there is no saved answer for that. A replay never asks a service, so record it again to get one")
+            }
 
             if(same? && (step.refused.nil?.not?) && (refused?.not?)) {
                 return(stopped ++ 'This was refused because of ' ++ step.refused.toCode ++ ', and is not anymore. Either the recording was edited, or this is a bug in Madi')

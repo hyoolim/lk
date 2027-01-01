@@ -1,0 +1,172 @@
+#!/bin/sh
+# Records programs that ask another service, and looks at the recordings. notes.madi is the service, and keeps a log of
+# what it was asked. Usage: services.sh path/to/madi path/to/stdlib
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+madi=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+lib=$(cd "$2" && pwd)
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cd "$dir" || exit 1
+failed=0
+name=
+fail() { echo "FAILED: $name"; cat out err 2>/dev/null; failed=1; }
+notes() { "$madi" -l "$lib" "$here/notes.madi" "$@" >out 2>err; }
+
+# check name status command...
+check() {
+    name=$1 status=$2
+    shift 2
+    notes "$@"
+    got=$?
+    [ $got = "$status" ] || { echo "exit status $got"; fail; }
+}
+has() { grep -qF -- "$1" "$2" || { echo "$2 has no: $1"; fail; }; }
+has_not() { if grep -qF -- "$1" "$2"; then echo "$2 has: $1"; fail; fi; }
+
+# The lines of a file have to be these, in this order
+lines() { printf '%s\n' "$@" >want; diff want "$file" || fail; }
+wait_for() {
+    tries=0
+    until [ "$(grep "^$2" "$3" 2>/dev/null | wc -l)" -ge "$1" ] || [ $tries = 200 ]; do tries=$((tries + 1)); sleep 0.05; done
+}
+
+cat >shop.madi <<'END'
+notes := service('notes')
+count := (notes.get('count') ||| 0)
+notes.set('count', count)
+on('add') { count = count + 1; notes.set('count', count); notes.get('count') }
+on('look') { writeLine(notes.get('count')) }
+on('bad') { rescue { e | writeLine(e.message, ' ', e.code) }; notes.break }
+on('odd') { notes.set('odd', [String.from_bytes([255, 0]), 'inf'.toNumber, Map.new([['$a', 1.0]])]); writeLine(notes.get('odd')) }
+never('too many') { notes.get('count') > 2 }
+END
+name='record'
+printf 'add\nlook\nbad\nodd\nadd\nadd\nlook\n' | notes record --service "notes=notes://$dir/data" shop.madi || fail
+has 'Refused add: too many' err
+has '{"count":2' data
+has 'gibo 13' shop.gibo
+has 'service notes notes' shop.gibo
+has_not "$dir" shop.gibo
+has 'failed notes ["break"]' shop.gibo
+has '    ["no such thing","E1"]' shop.gibo
+has '{"$base64":"/wA="}' shop.gibo
+cp data.log log
+
+# What the refused step did is gone, and nothing was asked twice
+[ "$(grep -c '"count",3' log)" = 1 ] || fail
+[ "$(grep -c '^undo' log)" = 1 ] || fail
+mv data.log gone.log
+check 'replay' 0 replay shop.gibo
+has 'Replayed 7 clicks, the same as recorded' err
+has 'no such thing E1' out
+[ ! -f data.log ] || fail
+
+# Other code can only ask what the recording knows
+sed "s/writeLine(notes.get('count'))/writeLine('now ', notes.get('count'))/" shop.madi >other.madi
+check 'other code' 0 replay shop.gibo other.madi
+has 'now 2' out
+sed "s/writeLine(notes.get('count'))/writeLine(notes.get('tea'))/" shop.madi >other.madi
+check 'another question' 1 replay shop.gibo other.madi
+has 'asks notes ["get","tea"], and there is no saved answer for that' err
+sed "s/writeLine(notes.get('count'))/rescue { e | writeLine('no') }; notes.get('tea')/" shop.madi >other.madi
+check 'a question that hides the error' 1 replay shop.gibo other.madi
+has 'asks notes ["get","tea"], and there is no saved answer for that' err
+sed 's/> 2/> 1/' shop.madi >other.madi
+check 'another rule' 0 replay shop.gibo other.madi
+check 'compare' 0 compare shop.gibo shop.madi
+cat >ask.madi <<'END'
+shop := Replay.open('shop.gibo')
+writeLine(shop.at(1).count, shop.at(5).count, shop.count, ' ', shop.without(1).problem)
+writeLine(shop.with { count = 1 }.problem)
+END
+check 'a past' 0 past ask.madi
+has '122 shop.madi stopped at click 5 of 7' out
+has 'There is no saved answer for notes ["set","count",1]' out
+
+# One that changes while the program runs
+cat >tick.madi <<'END'
+notes := service('notes')
+notes.set('starts', (notes.get('starts') ||| 0) + 1)
+ticks := 0
+every(0.2) { ticks += 1; notes.set('ticks', (notes.get('ticks') ||| 0) + 1) }
+on('look') { writeLine('ticks ', notes.get('ticks') ||| 0, ' ', notes.get('starts')) }
+on('stop') { notes.set('stopped', True) }
+never('stopped') { notes.get('stopped') == True }
+END
+cp tick.madi first.madi
+rm -f data data.log
+name='changed code'
+{
+    wait_for 1 start tick.gibo
+    sleep 0.5
+    echo stop
+    wait_for 1 refused tick.gibo
+    sed "s/'ticks '/'now '/; s/'starts', /'starts', 10 + /" first.madi >tick.madi
+    echo look
+    wait_for 1 code tick.gibo
+    sed "s/^ticks := 0/nothing(1)/" first.madi >tick.madi
+    echo look
+    wait_for 3 '>' tick.gibo
+    sleep 0.3
+    echo stop
+} | notes record --service "notes=notes://$dir/data" tick.madi || fail
+has 'Refused stop: stopped' err
+has 'Going on with the changed tick.madi' err
+has 'Going on with the old code, since the changed one does not work' err
+
+# Starting with the other code asked the same as before, which isn't asked again
+[ "$(grep -c '"starts",11' data.log)" = 1 ] || fail
+has_not stopped data
+check 'replay changed code' 0 replay tick.gibo
+check 'replay with the first code' 0 replay tick.gibo first.madi
+check 'shorten' 0 shorten tick.gibo
+has '1 of 5 steps is left' err
+check 'replay a short one' 0 replay tick-short.gibo
+
+# Without saving anything
+name='run'
+printf 'add\nadd\nadd\nadd\nlook\n' | notes run --service "notes=notes://$dir/new" shop.madi || fail
+has '{"count":2}' new
+
+# What can be wrong with an address
+check 'no name' 1 record --service notes://x shop.madi
+has '--service needs a name and an address' err
+check 'another kind' 1 record --service a=ftp://x shop.madi
+has 'The address of a has to begin with' err
+check 'nothing in the environment' 1 record --service notes=NOTES_URL shop.madi
+has 'There is no value for NOTES_URL' err
+check 'the same name twice' 1 record --service a=notes://x --service a=notes://y shop.madi
+has 'There are two services named a' err
+check 'with --last' 1 record --last 1 --service a=notes://x shop.madi
+has '--last cannot be used with --service' err
+name='in the environment'
+export NOTES_URL="notes://$dir/env"
+echo add | notes record --service notes=NOTES_URL shop.madi || fail
+has '{"count":1}' env
+echo "NOTES_FILE=notes://$dir/file" >secrets
+echo add | notes record --service notes=NOTES_FILE --secrets secrets shop.madi || fail
+has '{"count":1}' file
+check 'another name' 1 record --service other=NOTES_URL shop.madi
+has 'There is no service named notes. There are other.' err
+check 'no service' 1 record shop.madi
+has 'To let it use another service' err
+check 'try' 1 try shop.madi
+has 'madi try cannot make up what a service answers' err
+check 'try a recording' 1 try shop.gibo
+has 'madi try cannot make up what a service answers' err
+
+# While drawing it can't change anything
+cat >draw.madi <<'END'
+notes := service('notes')
+never('odd') { notes.set('a', 1) == 2 }
+END
+check 'change in a rule' 1 record --service notes=NOTES_URL draw.madi
+has 'This only reads' err
+
+# One that someone damaged
+sed 's/^    \["no such.*/    ["no/' shop.gibo >bad.gibo
+check 'damaged' 1 replay bad.gibo
+has 'Cannot read line' err
+[ $failed = 0 ] && echo 'Services: all passed'
+exit $failed

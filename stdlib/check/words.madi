@@ -86,7 +86,8 @@ read_word := { name, c, words, all, shared |
     }
     block.takes.each { p |
         if(p.rest? || p.self? || (p.name.nil?)) { return(Nil) }
-        field := Field.new(p.name, p.type, False, True)
+        maybe? := p.type.nil? ? False ! { p.type.kind == 'dot' && p.type.name == '_maybe' }
+        field := Field.new(p.name, maybe? ? { p.type.on } ! p.type, maybe?, !maybe?)
         field.place := block.place
         word.fields.set!(p.name, field)
     }
@@ -95,14 +96,17 @@ read_word := { name, c, words, all, shared |
             word.rules.push!(s)
         } else {
             if(!(s.kind == 'bare' && (s.args.nil?.not?))) { return(Nil) }
-            if(s.name == ':' || (s.name == ':=')) {
+
+            # x := 5 is only a variable in there, and not a setting
+            variable? := s.name == ':=' && s.args.size == 2
+            if(!variable? && (s.name == ':' || s.name == ':=')) {
                 if(s.args.size <= 1) { return(Nil) }
                 type := s.args.at(1)
                 maybe? := type.kind == 'dot' && (type.name == '_maybe')
                 has_default? := s.args.size == 3
                 nil? := has_default? ? { s.args.at(2).kind == 'bare' && (s.args.at(2).name == 'Nil') } ! False
                 field := Field.new(s.args.at(0).value, maybe? ? { type.on } ! type, maybe? || nil?, !(maybe? || has_default?))
-                field.place := block.place
+                field.place := place_of_type(type, block.place, word)
                 word.fields.set!(field.name, field)
             } else if(s.name == 'has' || (s.name == 'has_in_order')) {
                 found := []
@@ -110,12 +114,18 @@ read_word := { name, c, words, all, shared |
                 word.takes = word.takes ++ found
             } else if(s.name == 'needs') {
                 word.rules.push!(s)
-            } else if(!['unique', 'never', 'check'].has?(s.name)) {
+            } else if(!variable? && !['unique', 'never', 'check'].has?(s.name)) {
                 return(Nil)
             }
         }
     }
     word
+}
+
+# A word that starts with another one can use its settings, so what's in
+# there isn't always known. A type that has none of them is
+place_of_type := { type, place, word |
+    place.open? && !word.fields.keys.any? { n | names_it?([type], n) } ? place.parent ! place
 }
 taken_by := { c, all, found, shared |
     if(c.kind != 'bare') { return(False) }

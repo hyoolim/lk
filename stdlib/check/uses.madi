@@ -82,7 +82,7 @@ check_given := { c, value, place |
         sides.each { i, s |
             if(s.kind == 'function') {
                 program.checked = s._retrieve('checked') ||| program.checked
-                if(s.body.size > 0) { check_given(c, s.body.last, s.place) }
+                check_given(c, s.body.last ||| Nothing.new(s.line), s.place)
             } else {
                 if(!known.nil?) { program.checked = known.at(0).at(i + known.at(2)) }
                 check_given(c, s, place)
@@ -103,11 +103,11 @@ check_returns := { c, list, place |
         } else {
             if(!v.on.nil?) { check_returns(c, [v.on], place) }
             if(!v.args.nil?) { check_returns(c, v.args, place) }
-            if(v.kind == 'bare' && (v.name == 'return') && (v.args.nil?.not?)) {
-                if(v.args.size == 1 && (find(place, 'return').kind == 'live')) {
+            if(v.kind == 'bare' && v.name == 'return' && find(place, 'return').kind == 'live') {
+                if(count_of(v.args) < 2) {
                     before := program.checked
                     program.checked = v._retrieve('checked') ||| program.checked
-                    check_given(c, v.args.at(0), place)
+                    check_given(c, count_of(v.args) == 1 ? { v.args.at(0) } ! { Nothing.new(v.line) }, place)
                     program.checked = before
                 }
             }
@@ -281,6 +281,10 @@ look_assign := { c, place, at |
         return(Nil)
     }
     if((f.kind == 'none' || f.kind == 'live') && f.sure?) {
+        if(f.kind == 'live') {
+            report(c.line, 'Cannot assign to ' ++ name ++ ', which Madi has already. Use ' ++ name ++ ' := to make your own')
+            return(Nil)
+        }
         program.unknown.set!(name, True)
         near := similar(name, names_in(place).reject { n | n.at(0).between?(0cA, 0cZ) })
         report(c.line, 'Cannot assign to ' ++ name ++ ', which is not defined' ++ (near == '' ? '. ' ! { near ++ ' ' }) ++ 'Use ' ++ name ++ ' := to make it')

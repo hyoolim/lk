@@ -322,6 +322,7 @@ collect_params := { params, inner, line |
                 add_slot(p.name, Nil)
                 add_slot_value(p.name, Nil, inner)
             } else {
+                if(inner.defs.has?(p.name) && p.name != '_') { report(line, 'Cannot have two arguments named ' ++ p.name) }
                 d := Def.new(p.name, inner, line)
                 d.param? = True
                 d.start = p.start

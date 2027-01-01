@@ -11,12 +11,12 @@ type_of := { c, place |
     if(kind == 'get' || (kind == 'value') || (kind == 'slot')) { return(type_of_called(c, kind, place)) }
     if(kind == 'list') { return(type_of_list(c, place)) }
     if(kind != 'bare' && (kind != 'dot')) { return(type_of_value(c, kind)) }
-    if(c._retrieve('known').nil?) { c.known := [Nil, -1] }
+    if(c._retrieve('known').nil?) { c.known := [Nil, -1, Nil] }
     now := now_in(place)
-    if(c.known.at(1) == now) { return(c.known.at(0)) }
+    if(c.known.at(1) == now && c.known.at(2).same_object?(place)) { return(c.known.at(0)) }
     found := kind == 'bare' ? { type_of_bare(c, place) } ! { type_of_dot(c, place) }
     if(nothing?(found) && !program.guessing?) { found = Nil }
-    c.known = [found, now]
+    c.known = [found, now, place]
     found
 }
 type_of_value := { c, kind |

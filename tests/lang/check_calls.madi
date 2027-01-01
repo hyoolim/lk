@@ -1,0 +1,104 @@
+# What madi check says about a function without types, for the arguments that
+# a call gives it. It follows what surely runs, in the order it does.
+Tester := use('tester').Tester
+Tester.new('Check calls').do {
+    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+    one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
+
+    # What's wrong in the body of f for these arguments, after the line
+    types := 'T := type { n : Integer }; U := type { n : Integer }; '
+    follow := { body, args | one(types ++ 'f := { ' ++ body ++ " }\nf(" ++ args ++ ')') }
+    breaks := { body, args | found := follow(body, args); found.is?(String) ? { found.after('On line 1, ') } ! { found } }
+    joined := '++ joins texts and lists, not numbers. Use + to add'
+    added := '+ is for numbers, not a String. Use ++ to join'
+
+    .test('what the call says', follow('a | a * 2', '"a"'), "f breaks with 'a'. On line 1, * is for numbers, not a String")
+    .test('a record', follow('t | t.n ++ "x"', 'T { n = 1 }'), 'f breaks with a T. On line 1, ' ++ joined)
+    .test('one that is not known', follow('a, b | a ++ b', '4, readLine'), 'f breaks with 4 and this. On line 1, ' ++ joined)
+    .test('with a function', follow('a, b | b(); a ++ "x"', '4, { | 5 }'), 'f breaks with 4 and a function. On line 1, ' ++ joined)
+    .test('through another one', one("g := \{ b | b ++ 'x' }\nf := \{ a | g(a) }\nf(4)"), 'f breaks with 4. On line 2, g breaks with an Integer. On line 1, ' ++ joined)
+    .test('each call by itself', check("f := \{ a | a * 2 }\nf(1)\nf('a')\nf(2)"), ["3: f breaks with 'a'. On line 1, * is for numbers, not a String"])
+
+    # Only the side that runs counts
+    .test('a side that runs', breaks('a | a.nil? ? 1 ! { a ++ "x" }', '5'), joined)
+    .test('a side that does not', check('f := { a | a.nil? ? { a ++ "x" } ! 1 }; f(5)'), [])
+    .test('== Nil', breaks('a | a == Nil ? 1 ! { a ++ "x" }', '5'), joined)
+    .test('!= Nil', breaks('a | a != Nil ? { a ++ "x" }', '5'), joined)
+    .test('not Nil', breaks('a | !a.nil? ? { a ++ "x" }', '5'), joined)
+    .test('compared with something else', check('f := { a | a == 1 ? { a ++ "x" } }; f(5)'), [])
+    .test('True', breaks('a | True ? { a ++ "x" }', '5'), joined)
+    .test('False', check('f := { a | False ? { a ++ "x" } }; f(5)'), [])
+    .test('if', breaks('a | if(a.nil?) { 1 } else { a ++ "x" }', '5'), joined)
+    .test('is?', breaks('a | a.is?(Number) ? { a ++ "x" } ! 1', '5'), joined)
+    .test('is? of something else', breaks('a | a.is?(List) ? { a + 1 } ! { a ++ "x" }', '5'), joined)
+    .test('is? of a narrower type', breaks('a | a.is?(Integer) ? 1 ! { a ++ "x" }', '1.5'), joined)
+    .test('is? of its own type', breaks('a | a.is?(T) ? { a.n ++ "x" }', 'T { n = 1 }'), joined)
+    .test('is? of another type', breaks('a | a.is?(U) ? 1 ! { a.n ++ "x" }', 'T { n = 1 }'), joined)
+    .test('a record is no Number', breaks('a | a.is?(Number) ? 1 ! { a.n ++ "x" }', 'T { n = 1 }'), joined)
+    .test('a number is no record', breaks('a | a.is?(T) ? 1 ! { a ++ "x" }', '5'), joined)
+    .test('either', breaks('a | (a.nil? || a.is?(String)) ? { a ++ "x" } ! { a + "x" }', '5'), "+ takes a Number, not 'x'")
+    .test('both', breaks('a | (a.is?(Number) && !a.nil?) ? { a ++ "x" } ! 1', '5'), joined)
+    .test('neither', breaks('a | (a.nil? || a.is?(String)) ? 1 ! { a ++ "x" }', '5'), joined)
+    .test('one that depends on the value', check('f := { a | (a.is?(Number) && a > 9) ? { a ++ "x" } ! 1 }; f(5)'), [])
+    .test('before ||, which may be enough', check('f? := { a | a.nil? && (a + 1 > 3) }; f?("x")'), [])
+    .test('after &&, which is needed', breaks('a | 1; (!a.nil? && (a + 1 > 3)) ? 1 ! 2', '"x"'), added)
+    .test('after ||, which is needed', breaks('a | (a.nil? || a) ? 1 ! 2', '5'), "What's after || must be True or False, not an Integer. To use something else instead of Nil, write |||")
+    .test('after |||, which is needed', breaks('a | a ||| (a + 1)', 'Nil'), '+ is for numbers, not Nil')
+    .test('after |||, which is not', check('f := { a | a ||| (a ++ 1) }; f(5)'), [])
+
+    # It stops where the function may have ended
+    .test('after return', check('f := { a | return(a); a ++ "x" }; f(5)'), [])
+    .test('after a return that runs', check('f := { a | a.is?(Number) ? { return(1) }; a ++ "x" }; f(5)'), [])
+    .test('after a return that does not', breaks('a | a.is?(String) ? return(1); a + "x"', '5'), "+ takes a Number, not 'x'")
+    .test('after an error that does not happen', breaks('a | a.nil? ? raise("no"); a ++ "x"', '5'), joined)
+    .test('after a function that ends', check('g := { | raise("x") }; f := { a | g(); a ++ "x" }; f(5)'), [])
+    .test('after a method that ends', check('O := Object.with { .stop_it := { | raise("x") } }; f := { a | O.stop_it; a ++ "x" }; f(5)'), [])
+    .test('after a return of its own', breaks('a | x := { | return(1) }; x(); a + "x"', '5'), "+ takes a Number, not 'x'")
+
+    # An argument that changes can be anything from then on
+    .test('a new value', check('f := { a | a = "b"; a ++ "x" }; f(5)'), [])
+    .test('a step', check('f := { a | a += 1; a ++ "x" }; f("b")').size > 0, True)
+    .test('changed in a block', check('f := { a | [1].each { n | a = "b" }; a ++ "x" }; f(5)'), [])
+    .test('changed in a loop', check('f := { a | while(a.nil?) { a = 2 }; a + 1 }; f("x")'), [])
+    .test('a list that changes', check('f := { x | x.push!("a"); x.last ++ "x" }; f([1])'), [])
+    .test('a list that stays', breaks('x | x.at(0) ++ "x"', '[1, 2]'), joined)
+    .test('another variable', breaks('a | h := 5; h = a; a ++ "x"', '5'), joined)
+
+    # What it makes, sets and gives to others
+    .test('a field', breaks('a | T { n = a }', '"x"'), 'n of T must be an Integer, not a String')
+    .test('a mistake in a field', breaks('a | T { n = a + "x" }', '5'), "+ takes a Number, not 'x'")
+    .test('a field of a copy', breaks('t | t.with { n = "x" }', 'T { n = 1 }'), "n of T must be an Integer, not 'x'")
+    .test('a variable with a type', breaks('a | x : Integer = a; x', '"x"'), 'x must be an Integer, not a String')
+    .test('a later value of it', breaks('a | x : Integer = 5; x = a; x', '"x"'), 'x must be an Integer, not a String')
+    .test('in a list', breaks('a | [1, a ++ "x"]', '5'), joined)
+    .test('an argument in parts', breaks('[a, b] | a ++ "x"', '[1, 2]'), joined)
+
+    # Calls that fit none of the cases
+    .test('too few in a list', one('f := { [a, b] | a }; f([1])'), '[a, b] in f must be a List with 2 items, not 1 item')
+    .test('no list', one('f := { [a, b] | a }; f(5)'), '[a, b] in f must be a List, not 5')
+    .test('at least', one('f := { [a, b...] | a }; f([])'), '[a, b...] in f must be a List with at least 1 item, not 0 items')
+    .test('a type in a list', one('f := { [a : Integer, b] | a }; f(["x", 1])'), "a in f must be an Integer, not 'x'")
+    .test('nothing for the first', one('f := { x, y... | x }; f()'), 'No case of f takes nothing. It looks like f(x, y...)')
+    cases := 'f := { n : Number | n * 2 }; f += { s : String | s ++ s }; '
+    .test('no case for it', one(cases ++ 'f(Nil)'), 'No case of f takes Nil. It looks like f(n) or f(s)')
+    .test('no case for so many', one(cases ++ 'f(1, 2, 3)'), 'No case of f takes 3 arguments. It looks like f(n) or f(s)')
+    .test('what a case gives', one('f := { s : String | s }; f += { | 5 }; f("a") + 1'), added)
+
+    # What one_of can be, and no case takes
+    kinds := 'A := type { a : Integer }; B := type { b : Integer }; C := type { c : Integer }; '
+    .test('a text that is left out', one('f := { s : one_of("open", "paid") | 1 }; g := { s : one_of("open", "paid", "sent") | f(s) }'), "f has no case for 'sent', which s can be")
+    .test('a type that is left out', one(kinds ++ 'f := { x : A | 1 }; f += { x : B | 2 }; g := { x : one_of(A, B, C) | f(x) }'), 'f has no case for C, which x can be')
+    .test('in another one_of, in a field', one(kinds ++ 'AB := one_of(A, B); D := type { it : one_of(AB, C) }; f := { x : C | 1 }; g := { d : D | f(d.it) }'), 'f has no case for A or B, which d.it can be')
+    .test('all of them', check(kinds ++ 'f := { x : A | 1 }; f += { x : B | 2 }; g := { x : one_of(A, B) | f(x) }'), [])
+    .test('after looking at it', check('f := { x : one_of("a") | 1 }; g := { x : one_of("a", "b") | x == "a" ? { f(x) } ! 2 }'), [])
+    .test('after setting it', check('f := { x : one_of("a") | 1 }; g := { x : one_of("a", "b") | x = "a"; f(x) }'), [])
+    .test('after setting what it is in', check('D := type { it : one_of("a", "b") }; f := { x : one_of("a") | 1 }; g := { d : D | d = D { it = "a" }; f(d.it) }'), [])
+
+    # Values in SQL
+    sql := 'D := Database.open("x"); D.run('
+    wrong := "Write ? in the SQL instead of a value, and give the value after it, as in all(Order, 'select * from orders where tea = ?', tea). Otherwise it could be read as SQL"
+    .test('value in SQL', one(sql ++ '"select * from t where a = {readLine}")'), wrong)
+    .test('value in the middle of it', one(sql ++ '"select * from t where a like {readLine} and b")'), wrong)
+    .test('value after it', check(sql ++ '"select * from t where a = ?", readLine)'), [])
+    .finish
+}

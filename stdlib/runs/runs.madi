@@ -15,6 +15,7 @@
 # comes after it often only follows from it.
 Runs := Object.with { }
 Runs.extend {
-    # In how many places one variable can be different before the rest is left out
-    .Most := 20
+    # In how many places one variable can be different before the rest is left out. Once there are
+    # that many, a step that adds more looks the same as before
+    .Most := 200
 }

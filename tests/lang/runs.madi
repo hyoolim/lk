@@ -68,6 +68,8 @@ on('undo') \{ seen.clear! }
    For example 100.gibo, step 2: note
    It prints nothing, but keeps something else:
        seen[]: 3  →  4")
+    thirty := 1.to(30).map { i | 'note' } .toList
+    .test('a list with many differences', compare(code, code.replace('push!(total)', 'push!(total + 1)'), [thirty]).has?('30 of 30 times'), True)
 
     # What's only one line in there
     in := { old, new, all | (compare(old, new, all) % Newline).map { l | l.trim } }

@@ -1973,7 +1973,7 @@ line.close!
 | `write(text)` | Sends text or bytes |
 | `read(count)` | Waits for so many bytes, and returns exactly those |
 | `read_line` | Waits for a whole line, and returns it without its end |
-| `read_some` | Returns what's there, and waits if that's nothing. `''` once the server has hung up |
+| `read_some` | Returns what's there, and waits if that's nothing. `''` once the server has hung up. Someone on the way can cut a connection short, also an encrypted one, so the protocol has to say where an answer ends |
 | `ready?(seconds)` | Whether there's something to read within that time |
 | `alone { ... }` | In this block waiting does hold up other calls, so they can't see something that's half done |
 | `seconds`, `seconds=` | How long it may wait |

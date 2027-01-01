@@ -69,7 +69,7 @@ has(said, 'Refused four: four')
 has(said, 'Refused half: four')
 has(said, 'there are 3')
 has(said, 'gone: Query execution was interrupted True')
-has(said, 'MySQL hung up')
+has(said, ' hung up')
 
 # A rule can't change anything
 said = record(here, 'never("empty") { database.run("delete from one").rows == 9 }; on("x") { 1 }', "x\n")

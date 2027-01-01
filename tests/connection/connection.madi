@@ -148,10 +148,18 @@ Tester.new('Connection').do {
     line.write("never\n")
     .test('never encrypts', error { | line.encrypt! }, "The server localhost:{options.port} did not agree on how to encrypt within 0.2 seconds")
 
-    line = open()
-    line.write("break\n")
-    problem = error { | line.read_line }
-    .test('a reset', ['hung up', 'The connection broke'].any? { t | problem.has?(t) }, True)
+    # It's the same error for all ways to find out, and nobody can go on after it
+    gone := "The server localhost:{options.port} hung up"
+    [@open, @encrypted].each { open_one |
+        line = open_one()
+        line.write("break\n")
+        .test('a reset while reading', [error { | line.read_line }, line.open?], [gone, False])
+
+        line = open_one()
+        line.write("break\n")
+        .test('a reset is something to read', line.ready?(5), True)
+        .test('a reset while sending', [error { | 3.times { line.write('more') } }, line.open?], [gone, False])
+    }
 
     closed := Connection.open('localhost', options.deaf)
     .test('in the queue of a server', closed.open?, True)

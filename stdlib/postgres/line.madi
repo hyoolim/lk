@@ -75,7 +75,8 @@ talk := { line |
     read_any := { |
         while(reader.size - next < 5) {
             more := line.read_some
-            if(more == '') { line.close!; raise('Postgres hung up') }
+            # It hung up, and this says so
+            if(more == '') { line.read(1) }
             take_in(more)
         }
         reader.at = next + 1

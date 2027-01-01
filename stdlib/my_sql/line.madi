@@ -76,7 +76,8 @@ talk := { line |
     read_head := { |
         while(reader.size - next < 4) {
             more := line.read_some
-            if(more == '') { line.close!; raise('MySQL hung up') }
+            # It hung up, and this says so
+            if(more == '') { line.read(1) }
             take_in(more)
         }
         reader.at = next

@@ -214,7 +214,7 @@ Past.extend {
         result.suppose_similar := { | make(plan.with { similar? = True }) }
 
         # The same as with madi replay --reply, see made_up.madi
-        result.suppose += { texts : List | make(plan.with { suppose = [[Replay.made_up_replies(texts), source.next_id]] }) }
+        result.suppose += { texts : List | make(plan.with { suppose = [[Replay.made_up_replies(texts), Replay.Made_up_start ++ JSON.write(texts)]] }) }
 
         # How it was after that many steps, or at that time
         result.at := { count : Integer |

@@ -238,19 +238,14 @@ Past.extend {
             result?
         }
 
-        # Saved states, see states.madi. Only what's there from the steps alone
-        # can be saved, without anything that this run found out
+        # Saved states, see states.madi
         states := Past.states_for(source, plan)
-        asked := 0
-        same_asks? := True
         keep_state := { i |
             if(states.nil?) { return(Nil) }
-            all.at(i).asks.each { a | asked += 1; if(web.nil? || !web.taken.has?(a.number.toString)) { same_asks? = False } }
-            if(plan.trying == i || !same_asks? || missed.size + carried.size + gaps.size + similar.size > 0 || !error.nil? || !gap.nil?) { states = Nil; return(Nil) }
-
-            # The program can also ask later than it did
-            if((web.nil? || web.taken.size == asked) && session.visiting.size == 0) {
-                if(states.due?(i, i == source.steps.size - 1, printed)) { states.save(i, session, printed) }
+            if(plan.trying == i || carried.size > 0 || !error.nil? || !gap.nil?) { states = Nil; return(Nil) }
+            replies? := gaps.size + similar.size > 0
+            if(session.visiting.size == 0 && states.due?(i, replies?, i == source.steps.size - 1, printed)) {
+                states.save(i, replies?, session, printed, [missed, web.nil? ? [] ! { web.taken.keys }, gaps, made_up, similar])
             }
             Nil
         }
@@ -262,14 +257,18 @@ Past.extend {
             if(at.nil? || next > 0) { return(Nil) }
             problem := Replay.attempt {
                 saved := states.load(at)
-                taken := []
                 1.to(at).each { i | if(all.at(i).kind == 'code') { recorded = Replay.whole_lines(all.at(i).block) } }
-                0.to(at).each { i | all.at(i).asks.each { a | taken.push!(a.number.toString) } }
                 session = Replay.resume(saved.state, @print, source._retrieve('language'), web)
                 session.changes = changes
                 printed = saved.printed
-                taken.each { n | web.taken.set!(n, True) }
-                asked = taken.size
+                findings := saved.findings
+                findings.taken.each { n | web.taken.set!(n, True) }
+                missed = findings.missed
+                gaps = findings.gaps
+                made_up = findings.made_up
+                similar = findings.similar
+                answered = gaps.size
+                plan.edits.each { e | if(e.at(0) <= at) { now.apply(e) } }
                 step = at
                 next = at + 1
             }

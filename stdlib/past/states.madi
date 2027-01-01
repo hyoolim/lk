@@ -3,12 +3,13 @@
 # They're in a folder of their own next to other caches, and never in the
 # recording. If anything about them doesn't work, all steps are done again,
 # which only takes longer.
-needs(Directory, DynamicLibrary, Environment, File, Replay, STDERR, VirtualMachine)
+needs(Directory, DynamicLibrary, Environment, File, Replay, STDERR, VirtualMachine, Web)
 
-# Recordings that are kept, for how many days, and for how many versions of the program
+# Recordings that are kept, for how many days, and for how many versions of the program.
+# The same program with other made-up replies is another one
 Most_folders := 20
 Most_days := 30
-Most_programs := 10
+Most_programs := 20
 Most_printed := 4_000_000
 # Returns whether it worked. Problems are only for whoever looks into MADI_STATES
 attempt? := { block |
@@ -80,35 +81,91 @@ Past.extend {
         past
     }
 
-    # The states for what a plan does, or Nil if there can't be any. Steps that
-    # are changed, and all after them, don't have any. What suppose says only
-    # matters once a request has no saved reply, and nothing is saved after that
+    # The states for what a plan does, or Nil if there can't be any. Everything
+    # shares as much as it can: the steps before other code don't depend on it, and
+    # made-up replies only matter once a request has no saved one. With a function
+    # or a step that was added or left out, there's nothing after that
     .states_for := { source, plan |
         if(source.states.nil? || !source.between_steps? || plan.values.size + plan.actions.size > 0) { return(Nil) }
-        shelf := source.states.for_code(plan.code, plan.fixed?)
+        shelf := { text | source.states.for_code(plan.code, plan.fixed?, text) }
         changed := plan.skipped ++ plan.edits.map { e | e.at(0) } ++ plan.added.map { a | a.at(0) }
-        changed.size == 0 ? shelf ! { first_part(shelf, changed.min - 1) }
+        only_code? := plan.skipped.size + plan.added.size == 0 && plan.edits.all? { e | e.at(2).size + e.at(3).size == 0 }
+        edits := plan.edits.map { e | "{e.at(0)} {e.at(1).size} {e.at(1)}" } .join(Newline)
+        replies := plan.suppose.size == 0 ? '' ! { plan.suppose.at(0).at(1) }
+        known? := replies == '' || replies.startsWith(Replay.Made_up_start)
+        states_of(
+            shelf('')
+            changed.size == 0 ? Nil ! { changed.min }
+            only_code? && edits != '' ? { shelf(edits) }
+            only_code? && known? && (plan.similar? || replies != '') ? { shelf("{edits}{Newline}{plan.similar?}{Newline}{replies}") }
+        )
+    }
+
+    # What a run found out besides the state of its session, as text
+    .findings_text := { [missed, taken, gaps, made_up, similar] |
+        request := { r | [Web.request_line(r), Web.request_block(r)] }
+        JSON.write([missed, taken, gaps.map(@request), made_up.map { [r, reply, size] | [Web.reply_line(reply), Web.reply_block(reply), size] }, similar.map(@request)])
+    }
+    .findings := { text |
+        request := { [line, block] | Web.read_request(line, block) }
+        parts := JSON.read(text)
+        missed := parts.at(0)
+        taken := parts.at(1)
+        gaps := parts.at(2).map(@request)
+
+        # Every one of them got a reply, or the run would have ended there
+        made_up := []
+        parts.at(3).each { i, [line, block, size] | made_up.push!([gaps.at(i), Web.read_reply(line, block), size]) }
+        similar := parts.at(4).map(@request)
+        SCOPE
     }
 }
 states_in := { folder |
     shelves := Map.new
-    for_code := { code, fixed? |
-        key := check_text(code) ++ (fixed? ? '-fixed' ! '')
+    for_code := { code, fixed?, what |
+        key := check_text(code) ++ (fixed? ? '-fixed' ! '') ++ (what == '' ? '' ! { '-' ++ check_text(what) })
         if(!shelves.has?(key)) { shelves.set!(key, new_shelf(folder, key)) }
         shelves.at(key)
     }
     SCOPE
 }
 
-# The same states, but only up to a step
-first_part := { shelf, last |
-    begin := { | shelf.begin }
-    latest := { most | shelf.latest(most.min(last)) }
-    due? := { step, end?, printed | step <= last && shelf.due?(step, end? || step == last, printed) }
-    save := { step, session, printed | shelf.save(step, session, printed) }
-    load := { step | shelf.load(step) }
-    drop := { step, problem | shelf.drop(step, problem) }
-    stop := { | shelf.stop }
+# All of them for one run. plain is for the steps before the first change, if
+# there's one, edited for the ones with other code, and answered for the ones
+# after a reply that was made up or from a similar request. The last two can be Nil
+states_of := { plain, first, edited, answered |
+    all := [plain, edited, answered].reject { s | s.nil? }
+    newest := { most |
+        found := all.map { s | [s.latest(s.same_object?(plain) && !first.nil? ? { most.min(first - 1) } ! most), s] } .reject { f | f.at(0).nil? }
+        found.max_by { f | f.at(0) }
+    }
+    shelf_at := { step, replies? |
+        if(replies?) {
+            answered
+        } else if(first.nil? || step < first) {
+            plain
+        } else {
+            edited
+        }
+    }
+    begin := { | all.each { s | s.begin }; Nil }
+    latest := { most | found := newest(most); found.nil? ? Nil ! { found.at(0) } }
+    due? := { step, replies?, end?, printed |
+        shelf := shelf_at(step, replies?)
+        shelf.nil? ? False ! { shelf.due?(step, end? || (!first.nil? && step == first - 1), printed) }
+    }
+    save := {
+        step
+        replies?
+        session
+        printed
+        findings
+        ---
+        shelf_at(step, replies?).save(step, session, printed, findings)
+    }
+    load := { step | newest(step).at(1).load(step) }
+    drop := { step, problem | newest(step).at(1).drop(step, problem) }
+    stop := { | all.each { s | s.stop }; Nil }
     SCOPE
 }
 
@@ -151,12 +208,13 @@ new_shelf := { folder, key |
     }
     between := { now | wait == 0 ? 0 ! { wait.max(cost * 10).max((now - first_time) / 20) } }
 
-    # The number of characters that were printed, what those are, and the state
-    save := { step, session, printed |
+    # The numbers of characters that were printed and found out, those, and the state
+    save := { step, session, printed, findings |
         start := clock()
         saved? := attempt? {
             state := session.save_state
-            File.write(path_of(step), Gzip.write(printed.size.toString ++ Newline ++ printed ++ state))
+            found := Past.findings_text(findings)
+            File.write(path_of(step), Gzip.write("{printed.size} {found.size}{Newline}{printed}{found}{state}"))
             steps.push!(step)
         }
         now := clock()
@@ -168,10 +226,13 @@ new_shelf := { folder, key |
     }
     load := { step |
         text := read_file(path_of(step))
-        line := (text.limit(20) % Newline).at(0)
-        size := line.toInteger
+        line := (text.limit(40) % Newline).at(0)
+        sizes := (line % ' ').map { n | n.toInteger }
+        size := sizes.at(0)
+        more := sizes.at(1)
         printed := text.at(line.size + 1, size)
-        state := text.offset(line.size + 1 + size)
+        findings := Past.findings(text.at(line.size + 1 + size, more))
+        state := text.offset(line.size + 1 + size + more)
         SCOPE
     }
 

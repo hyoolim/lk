@@ -36,6 +36,8 @@ read_made_up := { text |
     SCOPE
 }
 Replay.extend {
+    # How what a past calls these begins, since the same texts always do the same
+    .Made_up_start := 'replies '
     .made_up_replies := { texts : List |
         all := texts.map { t | read_made_up(t) }
         same_place? := { a, b | a.address == b.address && a.method == b.method }

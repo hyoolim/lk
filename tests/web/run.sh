@@ -168,6 +168,41 @@ sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('luck') .*#on('luck') { fet
 replay 'later' 0 rates.gibo late.madi
 has 'late 404' out
 
+# The steps after a made-up reply have saved states too, and say the same with them.
+# A program with secrets has none
+mkdir states-shop
+cat >states-shop/shop.madi <<EOF
+bodies := []
+sent := []
+on('count') { sent.push!(sent.size); fetch('$site/count') { r | bodies.push!(r.body.size) } }
+on('note') { bodies.push!('note') }
+EOF
+printf 'count\nnote\ncount\ncount\nnote\n' | (cd states-shop && "$madi" -l "$lib" record --web "$site" shop.madi) >/dev/null 2>err || fail 'record for states'
+sed "s#/count'#/count?new=' ++ sent.size.toString#; s#r.body.size#r.body#" states-shop/shop.madi >states-shop/kept.madi
+show() { "$madi" -l "$lib" show states-shop/shop.gibo bodies states-shop/kept.madi "$@" >out 2>err || fail "$name"; }
+states() {
+    name=$1
+    shift
+    show "$@"
+    mv out without
+    export MADI_STATES=0 XDG_CACHE_HOME="$PWD/states"
+    "$madi" -l "$lib" replay states-shop/shop.gibo states-shop/kept.madi "$@" >/dev/null 2>err || fail "$name: replay"
+    ls states/madi/states/*/*-fixed-* >/dev/null 2>&1 || fail "$name: nothing saved"
+    show "$@"
+    cmp -s out without || fail "$name: something else"
+    unset MADI_STATES XDG_CACHE_HOME
+}
+states 'states with made-up replies' --reply '*/count?new=* 200 made up' --reply '*/count?new=* 200 and then'
+has 'made up' out
+has 'and then' out
+
+# Another reply has states of its own
+states 'states with another reply' --reply '*/count?new=* 200 other'
+has 'other' out
+states 'states from a step' --from 3 --reply '*/count?new=* 200 other'
+find states -name '*-fixed-*' | while read -r f; do echo broken >"$f"; done
+states 'broken states' --reply '*/count?new=* 200 other'
+
 # Only the last steps, where the numbers of the requests go on
 record 'the last steps' 'count\ncount\nmissing\nodd\ncount\ncount\nluck\n' --web "$site" --last 0.00001
 [ $got = 0 ] || fail 'stopped'

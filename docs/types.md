@@ -342,8 +342,7 @@ logo.alt = ''               # Error: Logo breaks the rule 'has a text for its im
 The types don't have to know each other. `first` is the same in both of these, and each can make something else from it:
 
 ```madi
-Person := type { first : String, last : String }
-Person.extend { .name := { | .first ++ ' ' ++ .last } }
+Person := type { first : String, last : String, name := { | .first ++ ' ' ++ .last } }
 Employee := type { first : String, id : Integer? }
 
 ada := Person { first = 'Ada', last = 'Lovelace' }
@@ -497,8 +496,8 @@ Trip.read { name | 'x' }    # Error: 'x' is not a whole number
 The error has the name of the field in `field`, so a form can show the message in the right place. Give your own types a `read` to use them as fields here:
 
 ```madi
-Price := type { cents : Integer }
-Price.extend {
+Price := type {
+    cents : Integer
     .read := { text : String | Price { cents = (Number.read(text) * 100).round } }
 }
 Item := type { price : Price }

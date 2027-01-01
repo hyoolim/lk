@@ -310,5 +310,15 @@ Tester.new('Type').do {
     .test('a field called parent', [Category { id = 'green', parent = 'tea' }, green.with { parent = 'coffee' }, 'tea', bee].map { o | green == o }, [True, False, False, False])
     .test('the same data with one', green.same_data?(Category { id = 'green', parent = 'tea' }), True)
     .test('a copy of one', Past.copy(green), green)
+
+    # A method can wait for a type that comes later, also while the type is an argument
+    name_it := { kind, n | kind.extend { .n := { -> Integer | n } }; kind }
+    waits := { n |
+        Later := type { x : Integer = 1; twin := { other : Coin -> Coin | other } }
+        name_it(Later, n)
+        Coin := type { y := 1 }
+        [Later.n, Later { } .twin(Coin { }).y]
+    }
+    .test('waits as an argument', 1.to(5).map(@waits), [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]])
     .finish
 }

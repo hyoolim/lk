@@ -711,8 +711,9 @@ static struct madi_slot *set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *c
     }
     set_value(self, slot, v, is_kept);
 
-    // Its methods can be about the type itself, as in { other : Dog | ... }, which has a name now
-    if (MADI_OBJ_IS_DECLARED(v) && MADI_RECORD(v)->shape->late_count > 0) {
+    // Its methods can be about the type itself, as in { other : Dog | ... }, which has a name now. An argument only
+    // gives it to someone else, and couldn't wait for that
+    if (is_kept && MADI_OBJ_IS_DECLARED(v) && MADI_RECORD(v)->shape->late_count > 0) {
         madi_record_add_late(v, false);
         slot = madi_obj_get_slot(self, k);
     }

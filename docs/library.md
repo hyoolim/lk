@@ -626,10 +626,10 @@ events.map { e | e.is?(Sold) }      # => [False, True]
 A type with `from_json` gets the plain value and returns what it means. `to_json` does the opposite. This is also the way to read names that can't be fields, such as `_id`:
 
 ```madi
-Weight := type { grams : Integer }
-Weight.extend {
+Weight := type {
+    grams : Integer
     .from_json := { text : String | Weight { grams = (Number.read(text) * 1000).round } }
-    .to_json := { | (.grams / 1000).toString(0, 3) }
+    to_json := { | (.grams / 1000).toString(0, 3) }
 }
 Weights := list_of(Weight)
 JSON.read('["4.5", "2"]', Weights).at(0).grams      # => 4500

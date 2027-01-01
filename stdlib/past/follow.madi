@@ -126,7 +126,11 @@ Past.extend {
         trace.go(0)
         session := trace.done.session
         if(!.never_there?(source, plan, trace, name)) {
-            session = .fresh(source, plan).session
+            done := .fresh(source, plan)
+            session = done.session
+
+            # It also says how it ended, which whoever shows this asks next
+            source.cache.set!(.key(plan), .summary(done))
             place := session.nil? ? Nil ! { .scopes(session).find { [title, scope] | .named_in?(scope, title, name) } }
             if(!place.nil?) {
                 value := [Mirror.of(place.at(1)).get(name.offset(place.at(0).size))]

@@ -190,6 +190,7 @@ states() {
     ls states/madi/states/*/*-fixed-* >/dev/null 2>&1 || fail "$name: nothing saved"
     show "$@"
     cmp -s out without || fail "$name: something else"
+    grep -q 'Cannot go on' err && fail "$name: does not go on from it"
     unset MADI_STATES XDG_CACHE_HOME
 }
 states 'states with made-up replies' --reply '*/count?new=* 200 made up' --reply '*/count?new=* 200 and then'

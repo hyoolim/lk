@@ -149,6 +149,24 @@ cmp -s out without || fail 'follow with saved states: something else'
 find cache/madi/states -name '*.[0-9]' | while read -r f; do echo broken >"$f"; done
 check 'follow with broken states' 0 show shop-linux.gibo cart
 cmp -s out without || fail 'follow with broken states: something else'
+
+# Also for changed code from a step on, with modules
+mkdir -p modules-states/shop
+cat >modules-states/shop/teas.madi <<EOF
+Tea := type { name : String, parent : String }
+all : list_of(Tea) = []
+add := { name | all.push!(Tea { name = name, parent = 'tea' }); Nil }
+EOF
+printf "shop := use('shop')\non('add') { shop.add('chai'); writeLine(shop.all.size) }\n" >modules-states/main.madi
+printf 'add\nadd\nadd\nadd\n' | (cd modules-states && "$madi" -l "$lib" record main.madi) >/dev/null 2>err || fail 'record with modules'
+sed "s/'chai'/'mint'/" modules-states/main.madi >modules-states/new.madi
+check 'from a step and save states' 0 show modules-states/main.gibo shop.all modules-states/new.madi --from 3 --last
+mv out without
+[ "$(grep -c mint without)" = 2 ] || fail 'from a step: the last value'
+[ -n "$(find cache/madi/states -name '*-*-*-*.4')" ] || fail 'save states after a step'
+check 'from a step with saved states' 0 show modules-states/main.gibo shop.all modules-states/new.madi --from 3 --last
+cmp -s out without || fail 'from a step with saved states: something else'
+grep -q 'Cannot go on' err && fail 'from a step with saved states: does not go on from it'
 unset MADI_STATES
 
 # Only from a step on, and the last value

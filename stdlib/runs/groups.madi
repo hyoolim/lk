@@ -89,12 +89,20 @@ Runs.extend {
         tries.each { i, [g, s] | if(answers.at(i)) { g.direct? = True; s.set!(7, True) } }
         direct := all.keep { g | g.direct? }
         known := Map.new
+
+        # There can be many groups, and each is compared with the steps of the others
+        facts := Map.new
+        facts_of := { s |
+            id := s.at(0) ++ ' ' ++ s.at(1).toString
+            if(!facts.has?(id)) { facts.set!(id, .facts_of_step(s.at(5), s.at(6))) }
+            facts.at(id)
+        }
         direct.each { g |
             ids := Set.new(g.steps.map { s | s.at(0) ++ ' ' ++ s.at(1).toString })
             same := direct.keep { h | h.kind == g.kind && !h.same_object?(g) } .flat_map { h | h.steps } .reject { s | ids.has?(s.at(0) ++ ' ' ++ s.at(1).toString) }
             if(!known.has?(g.kind)) { known.set!(g.kind, others.at(g.kind, []).map { [facts, lines] | .facts_of_step(facts, lines) }) }
-            no := known.at(g.kind) ++ some_of(same, Others).map { s | .facts_of_step(s.at(5), s.at(6)) }
-            when_of := { steps | .when(some_of(steps, Others).map { s | .facts_of_step(s.at(5), s.at(6)) }, no, steps.size > 0 ? { steps.at(0).at(6) } ! []) }
+            no := known.at(g.kind) ++ some_of(same, Others).map(@facts_of)
+            when_of := { steps | .when(some_of(steps, Others).map(@facts_of), no, steps.size > 0 ? { steps.at(0).at(6) } ! []) }
             g.when = when_of(g.steps)
 
             # A total that's printed stays different after that, whatever the step is about

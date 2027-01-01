@@ -5,6 +5,11 @@ Runs.extend {
     # few steps there's nearly always something that fits by chance, so it only says what's unlikely to
     .when := { mine, theirs, lines |
         if(mine.size < 3 || theirs.size < 3) { return(Nil) }
+        size := mine.size + theirs.size
+        chance := { names, others | ((mine.size + others) / size) ** mine.size * names * 3 }
+
+        # Not even something that fits none of the others would say anything
+        if(chance(1, 0) >= 0.001) { return(Nil) }
         names := mine.at(0).keys.keep { n | mine.all? { f | f.has?(n) } }
         best := Nil
         names.each { n |
@@ -13,8 +18,7 @@ Runs.extend {
             [is_same(n, values, others), is_from(n, values, others), is_to(n, values, others)].each { test |
                 if(!test.nil?) {
                     # How likely it is that something without a meaning fits them all
-                    chance := ((mine.size + test.at(1)) / (mine.size + theirs.size)) ** mine.size * names.size * 3
-                    good? := chance < 0.001 && test.at(1) <= mine.size * 0.1
+                    good? := chance(names.size, test.at(1)) < 0.001 && test.at(1) <= mine.size * 0.1
                     if(good? && (best.nil? || test.at(1) < best.at(1))) { best = test }
                 }
             }

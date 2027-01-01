@@ -4,7 +4,7 @@ error := { run | rescue { e | e.message }; run(); 'no error' }
 site := 'https://examplebucket.s3.amazonaws.com'
 value := 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLE'
 key := Secret { name = 'KEY' }
-shop := Web.access([site, 'https://other.com'], [Web.secret('KEY', site, value), Web.secret('USER', site, 'jo:é}%')])
+shop := Web.access([site, 'https://other.com'], [Web.secret('KEY', site, value), Web.secret('USER', site, 'jo:é}%')], '')
 user := shop.secret('USER')
 ask := { path | Web.Request { url = site ++ path } }
 header := { request, name | request.headers.find { h | h.at(0) == name } .at(1) }

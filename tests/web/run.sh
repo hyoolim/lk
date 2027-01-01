@@ -46,6 +46,10 @@ replay() {
     [ "$got" = "$want" ] || fail "exit $got instead of $want"
 }
 
+# The names of secrets end in something that's another one in each recording
+without_tail() {
+    sed "s/$(sed -n 's/^marks //p' rates.gibo)//g" rates.gibo >plain
+}
 has() {
     grep -qF -- "$1" "$2" || fail "no \"$1\" in $2"
 }
@@ -107,7 +111,7 @@ name=secrets
 has 'POST /echo?key=s3cr%2Ft%22k%2B%26ey Bearer s3cr/t"k+&ey buy s3cr/t"k+&ey' log
 grep -qF -e 's3cr' -e 'cookie-value' rates.gibo live && fail 'the recording has a secret'
 has 'Bearer {secret:SHOP_KEY}' live
-has 'authorization: Bearer {secret:SHOP_KEY}' rates.gibo
+without_tail; has 'authorization: Bearer {secret:SHOP_KEY}' plain
 
 # Changed code gets the saved replies, or stops when there's none
 sed "s/write(r.body)/write('odd')/; s/'missing '/'gone '/" rates.madi >words.madi
@@ -163,7 +167,7 @@ has "The secret SHOP_KEY is for https://example.com, not for $site" err
 [ "$(requests)" = "$before" ] || fail 'it contacted the server'
 record 'typed the value' 'typed=Bearer s3cr/t"k+&ey\n' --web "$site" --secret SHOP_KEY
 [ $got = 0 ] || fail 'stopped'
-has 'typed=Bearer {secret:SHOP_KEY}' rates.gibo
+without_tail; has 'typed=Bearer {secret:SHOP_KEY}' plain
 grep -qF s3cr rates.gibo && fail 'the recording has a secret'
 
 # Options
@@ -212,7 +216,7 @@ in_base64=$(printf 'jo:from-file' | base64)
 has "GET /echo Basic $in_base64" log
 has 'PUT /echo?a=1&b= AWS4-HMAC-SHA256 Credential=AKIA/' log
 has 'basic Basic {login:jo:{secret:SHOP_KEY}}' out
-has 'authorization: {aws:eu-west-1/s3/AKIA/{secret:SHOP_KEY}}' rates.gibo
+without_tail; has 'authorization: {aws:eu-west-1/s3/AKIA/{secret:SHOP_KEY}}' plain
 signature=$(grep -o 'Signature=.*' log | cut -c 11-74)
 [ ${#signature} = 64 ] || fail 'no signature'
 grep -qF -e "$in_base64" -e from-file -e "$signature" rates.gibo out && fail 'the recording has a secret'

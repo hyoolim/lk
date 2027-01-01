@@ -136,7 +136,7 @@ test('an event as text', Web.read_event(Web.event_block(event)), event)
 test('a plain one', Web.read_event(Web.event_block(Web.Event { })), Web.Event { })
 
 # Secrets without recording
-shop := Web.access(['SITE'], [Web.secret('KEY', 'SITE', 'test"value')])
+shop := Web.access(['SITE'], [Web.secret('KEY', 'SITE', 'test"value')], '')
 key := shop.secret('KEY')
 reply = shop.fetch(Web.Request { url = 'SITE/echo?key=' ++ key, headers = [['Authorization', key]] })
 test('a secret comes back hidden', reply.body.find('value', 0).nil?, True)

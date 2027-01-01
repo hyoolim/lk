@@ -47,13 +47,21 @@ PageServer.extend {
         answer := { number, reply, more | engine.reply(number, reply.status, lines_of(reply.headers, more), reply.body) }
         plain := { number, status, text | answer(number, Replay.plain_reply(status, text), []) }
 
+        # What stands for a secret only works for whoever knows its tail, so visitors never see that
+        plain_reply := { given |
+            Web.Reply {
+                status = given.status, body = access.plain(given.body)
+                headers = given.headers.map { h | [access.plain(h.at(0)), access.plain(h.at(1))] }
+            }
+        }
+
         # Sends what the program replied
         reply := { number, given |
             waiting := open_requests.at(number)
             if(!waiting.nil?) {
                 open_requests.remove!(number)
                 spans.remove!(number)
-                answer(waiting.at(0), given, waiting.at(1))
+                answer(waiting.at(0), access.nil? ? given ! { plain_reply(given) }, waiting.at(1))
             }
             Nil
         }

@@ -7,6 +7,7 @@ import atexit
 import base64
 import concurrent.futures
 import hashlib
+import html
 import http.client
 import http.server
 import json
@@ -714,6 +715,87 @@ def test_services():
     same("madi try", "Nothing broke" in result.stdout + result.stderr or "someone blocked" in result.stdout, True)
 
 
+class Chat(http.server.BaseHTTPRequestHandler):
+    """Where a program sends what its visitors say. It answers with all that it got, and with a new token"""
+
+    got = []
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        self.got.append((self.headers["Authorization"], body))
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps({"token": "new-token-1", "got": body, "by": self.headers["Authorization"]}).encode())
+
+    def log_message(self, *args):
+        pass
+
+
+def test_typed_secrets():
+    """Visitors type what stands for a secret, also after looking for it on every page"""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Chat)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    site = f"http://127.0.0.1:{server.server_port}"
+    (folder / "chat.madi").write_text(
+        """Answer := type { token : Secret, got : String, by : String }
+token := Nil
+on(Post('/say')) { r |
+    reply := fetch(Request { url = 'SITE/', method = 'POST', headers = [['authorization', "Bearer {secret('CHAT_KEY')}"]], body = r.at('text'), expects = Answer })
+    token = JSON.read(reply.body, Answer).token
+    writeLine(reply.body)
+    reply.body
+}
+on(Get('/key')) { "{secret('CHAT_KEY')} {token}" }
+on(Get('/go')) { redirect("/?key={secret('CHAT_KEY')}") }
+on(Get('/header')) { Reply { headers = [['x-key', "{secret('CHAT_KEY')}"]], body = 'ok' } }
+on(Get('/page')) { page { lang = 'en'; head { title('Key') }; body { p("{token}"); a { href = "/?k={secret('CHAT_KEY')}"; text('x') } } } }
+on(Get('/json')) { json([secret('CHAT_KEY'), token]) }
+""".replace("SITE", site)
+    )
+    os.environ["CHAT_KEY"] = "value-of-the-key"
+    private = ["value-of-the-key", "new-token-1"]
+    texts = []
+
+    for _ in range(2):
+        shop = Shop("record", "--web", site, "--secret", "CHAT_KEY", program="chat.madi")
+        say = lambda text: shop.form("/say", urllib.parse.urlencode({"text": text}))
+        seen = [say("hello")[1]]
+
+        for path in "/key", "/go", "/header", "/page", "/json":
+            _, headers, body = shop.ask("GET", path)
+            seen.extend([str(headers), body.decode()])
+
+        # What was on a page is typed again, in every way that it was there
+        marks = ["{secret:CHAT_KEY}", "{secret:reply-1-1}", "{secret:jwt:e30.e30:CHAT_KEY}"]
+        seen = urllib.parse.unquote(html.unescape("\n".join(seen)))
+        same("shown", all(m in seen for m in marks[:2]), True)
+        marks += re.findall(r"\{secret:[^}]*\}", seen)
+
+        for mark in dict.fromkeys(marks):
+            Chat.got.clear()
+            answer = say(mark)[1]
+            same("the key itself works", Chat.got[0][0], "Bearer value-of-the-key")
+            same("typed", Chat.got[0][1], mark)
+            same("came back", any(p in answer for p in private), False)
+
+        shop.stop()
+        text = recording().read_text()
+        tail = re.search("^marks (.*)$", text, re.M)[1]
+        same("tail", (tail in text.split("code\n")[1], tail in seen + shop.said() + (folder / "output").read_text()), (True, False))
+        same("nothing private", any(p in text + seen for p in private), False)
+        same("replay", "the same as recorded" in replay(recording().name)[1], True)
+        texts.append((recording().name, text, tail))
+
+    same("another one each time", texts[0][2] != texts[1][2], True)
+    compared = subprocess.run([*madi, "compare", *(t[0] for t in texts), "chat.madi"], cwd=folder, capture_output=True, text=True)
+    same("compare", (compared.returncode, "CHAT_KEY" in compared.stdout + compared.stderr), (0, False))
+
+    # As it was before there were tails
+    old = texts[0][1].replace(f"marks {texts[0][2]}\n", "").replace(texts[0][2], "").replace("gibo 13", "gibo 11")
+    (folder / "old-chat.gibo").write_text(old)
+    same("an old one", "the same as recorded" in replay("old-chat.gibo")[1], True)
+
+
 def test_try():
     (folder / "try.madi").write_text(
         """Order := type { count : Integer.from(1, 9) = 1, note : String? }
@@ -748,6 +830,7 @@ test_recording(Shop("record", "--web", site, "--files", "files"))
 test_long(site)
 test_passwords()
 test_services()
+test_typed_secrets()
 test_try()
 test_kept()
 

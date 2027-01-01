@@ -104,7 +104,7 @@ Replay.extend {
         save := { text | if(!last.nil?) { parts.last.lines.push!(text) }; write(text) }
         write(header(Nil))
 
-        terminal := .terminal
+        terminal := .terminal_for(access)
         session := Nil
         printed := []
 

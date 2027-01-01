@@ -1899,6 +1899,8 @@ shop.fetch(Web.Request {
 
 `shop.fetch` only reaches the sites in the first list. It puts the value in for the site it belongs to, and takes it out of the reply. The variable `value` in this example is still a plain string, so be careful with that one.
 
+What `shop.secret` gives has an end that nobody can guess, such as `{secret:SHOP_KEY-5f0c9a3be17d2846}`. So text from others with `{secret:SHOP_KEY}` in it isn't replaced. If your program answers others, give them `shop.plain(text)`, which takes that end off again. A recorded program does that by itself.
+
 `JSON.write` writes a `Secret` as `"{secret:SHOP_KEY}"`, and `JSON.read` only accepts it like that. To read a real token from a reply, use [`expects`](record-and-replay.md#secrets-in-a-reply).
 
 A `Secret` doesn't have the methods of a string. Text with one in it is a string, so changing the `{secret:SHOP_KEY}` in it, as with `uc`, sends the wrong thing but not the value.

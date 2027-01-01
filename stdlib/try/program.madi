@@ -137,7 +137,7 @@ Try.extend {
         count := 0
         sites := []
         secrets := []
-        guard := Web.access(sites, secrets)
+        guard := Web.access(sites, secrets, '')
         make_web := { | access := guard; send := { request | count += 1; asks.push!(Replay.request(count, request)); count }; SCOPE }
         web := web? ? { make_web() } ! Nil
         check := guard@check

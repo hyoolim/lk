@@ -388,6 +388,7 @@ A file has lines such as `SHOP_KEY=value`, and `#` in front of comments. `--secr
 - `Authorization`, `Cookie`, `X-Api-Key` and similar headers have to use `secret`. So do parts of an address such as `token=` and `api_key=`.
 - A secret in a [stream](library.md#replies-bit-by-bit) is taken out of every part. What a stream `expects` can't have a `Secret` in it.
 - Cookies that a server sets are left out of replies.
+- A visitor of a [website](websites.md) can type `{secret:SHOP_KEY}` too, and that stays what it is. What `secret` gives ends in something that nobody can guess, as in `{secret:SHOP_KEY-5f0c9a3be17d2846}`, which is another one in each recording. Madi takes that off before a page or anything else goes to a visitor, and when it prints.
 
 #### Secrets in a reply
 
@@ -526,7 +527,8 @@ end 1798505322.508681
 | `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3`. It also means `loose types` and `loose logic` |
 | `loose types` | Lists and maps take anything after they were put somewhere, and types from two calls are never equal, like in a `gibo 5`. It also means `loose logic` |
 | `loose logic` | `&&` and `\|\|` take any value, and `0`, `Nil` and what's empty count as false, like in a `gibo 7` |
-| `last minutes` | It was made with [`--last`](#only-the-last-minutes). These start with `gibo 12`, and others still with `gibo 11` |
+| `last minutes` | It was made with [`--last`](#only-the-last-minutes). These start with `gibo 12` |
+| `marks end` | What the names of secrets end in, so that nobody can type one. Recordings with this line start with `gibo 13`, and `madi compare` leaves it out |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
 | `database` | What was in the [database](#a-database) at the start, as SQL that makes it again, indented by four spaces |

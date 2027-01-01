@@ -17,6 +17,16 @@ Replay.extend {
         stop := { text | say(text); VirtualMachine.exit(1) }
         SCOPE
     }
+
+    # Without what ends the names of the secrets, which would only be noise
+    .terminal_for := { access |
+        inner := .terminal
+        if(access.nil?) { return(inner) }
+        write := { text | inner.write(access.plain(text)) }
+        say := { text | inner.say(access.plain(text)) }
+        stop := { text | inner.stop(access.plain(text)) }
+        SCOPE
+    }
     .stop := { message | STDERR.writeLine(message); VirtualMachine.exit(1) }
     .time := { | clock := VirtualMachine._retrieve('seconds since epoch'); clock() }
 

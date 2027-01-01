@@ -39,11 +39,12 @@ Replay.extend {
         made
         database : String?
         ---
-        'gibo 11' ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ .made_by(made) ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
+        tail := access.nil? ? '' ! { access.tail }
+        (tail == '' ? 'gibo 11' ! 'gibo 13') ++ Newline ++ 'program ' ++ program ++ Newline ++ 'seed ' ++ seed.toString ++ Newline ++ .made_by(made) ++ (loose.nil? ? '' ! { 'loose ' ++ loose ++ Newline }) ++
             (if(access.nil?) {
                 ''
             } else {
-                (access.sites.map { s | 'web ' ++ s ++ Newline } .join) ++
+                (tail == '' ? '' ! { 'marks ' ++ tail ++ Newline }) ++ (access.sites.map { s | 'web ' ++ s ++ Newline } .join) ++
                     (access.secrets.map { s | 'secret ' ++ s.name ++ ' ' ++ s.site ++ Newline } .join)
             }) ++ (database.nil? ? '' ! { 'database' ++ Newline ++ .prefix('    ', database) }) ++ 'code' ++ Newline ++ .prefix('    ', code)
     }
@@ -60,7 +61,7 @@ Replay.extend {
         made
         ---
         whole := .header(program, code, seed, access, Nil, made)
-        'gibo 12' ++ Newline ++ 'last ' ++ last.toString ++ Newline ++
+        (access.nil? || access.tail == '' ? 'gibo 12' ! 'gibo 13') ++ Newline ++ 'last ' ++ last.toString ++ Newline ++
             (state.nil? ? { whole.offset(8) } ! { .header(program, '', seed, access, Nil, made).offset(8).replace('code' ++ Newline, '') ++ 'state' ++ Newline ++ .indent_lines(state) })
     }
 

@@ -342,17 +342,25 @@ Web.extend {
     # The program only ever gets a Secret, which is written {secret:NAME}. The value takes its place
     # when a request leaves, and is taken out again of what comes back,
     # so it can't get into a recording.
-    .access := { sites, secrets |
+    #
+    # Everyone can type {secret:NAME} into a form, and a program may send that on. So each access ends the
+    # names in a tail that nobody can guess, as in {secret:NAME-0123456789abcdef}, and only puts values into
+    # those. It also never gets to visitors, see plain. Without a tail, it's only for tests and replays
+    .access := { sites, secrets | .access(sites, secrets, '-' ++ Hex.write(Token.bytes(8))) }
+    .access += { sites, secrets, tail |
         held := secrets.keep { s | !s.value.nil? }
-        mark := { s | Secret { name = s.name } .toString }
+        mark := { s | Secret { name = s.name ++ tail } .toString }
+
+        # What someone else may see of a text
+        plain := { text | tail == '' ? text ! { text.replace(tail, '') } }
         secret := { name : String |
             found := secrets.find { s | s.name == name }
             if(found.nil?) { raise('There is no secret named ' ++ name) }
-            Secret { name = found.name }
+            Secret { name = found.name ++ tail }
         }
         # Secrets that came in replies, as [text for it, sites]
         learned := []
-        secrets_named := { number, k | Secret { name = 'reply-' ++ number.toString ++ '-' ++ k.toString } }
+        secrets_named := { number, k | Secret { name = 'reply-' ++ number.toString ++ '-' ++ k.toString ++ tail } }
 
         # Remembers which sites the ones in a reply are for. A replay does
         # this as well, where the reply has their names already
@@ -370,7 +378,7 @@ Web.extend {
         }
         marks_in := { text |
             signers := SignedRequest.jwts_in(text).map { j | j.at(3) }
-            secrets.keep { s | text.has?(mark(s)) || signers.has?(s.name) }
+            secrets.keep { s | text.has?(mark(s)) || signers.has?(s.name ++ tail) }
         }
 
         # Raises an error if the program may not send this
@@ -404,7 +412,7 @@ Web.extend {
             text := Web.request_line(request) ++ Newline ++ Web.request_block(request)
             learned.each { l |
                 if(!(text.find(l.at(0), 0).nil? || (l.at(1).has?(site)))) {
-                    raise('The secret ' ++ l.at(0) ++ ' came from ' ++ l.at(1).last ++ '. To send it to ' ++ site ++ ', add that to secrets_for in the request that got it')
+                    raise('The secret ' ++ plain(l.at(0)) ++ ' came from ' ++ l.at(1).last ++ '. To send it to ' ++ site ++ ', add that to secrets_for in the request that got it')
                 }
             }
             marks_in(text).each { s |
@@ -459,7 +467,7 @@ Web.extend {
         }
         put_jwts := { text, request |
             SignedRequest.jwts_in(text).each { jwt |
-                key := held.find { s | s.name == jwt.at(3) }
+                key := held.find { s | s.name ++ tail == jwt.at(3) }
                 if(!key.nil?) {
                     token := SignedRequest.make_jwt(jwt, key.value)
                     if(!request.nil?) { made.push!([request, token, jwt.at(0)]) }
@@ -496,7 +504,7 @@ Web.extend {
                 found.each { value |
                     s := secrets_named(number, marks.size + 1)
                     marks.push!([value, s.toString])
-                    held.push!(Web.secret(s.name, Nil, value))
+                    held.push!(Web.secret(s.name.limit(s.name.size - tail.size), Nil, value))
                 }
 
                 # A longer one may have a shorter one in it

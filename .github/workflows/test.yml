@@ -77,6 +77,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: make build test PRESET=asan
 
+      # These Macs have no Docker, so this is what there is for databases
+      - name: Postgres and MySQL
+        if: ${{ !cancelled() }}
+        run: |
+          brew install postgresql@17 mysql
+          PATH="$(brew --prefix postgresql@17)/bin:$(brew --prefix mysql)/bin:$PATH" sh tests/database/servers.sh build/debug/madi stdlib
+
   # Counts instructions instead of seconds, so a slow computer doesn't matter. The counts are for the
   # compiler of this version of Ubuntu
   speed:

@@ -2,7 +2,7 @@
 # of its types, which never change. What's not here stays text, such as a
 # numeric like 4.50, a date, or JSON. The type of a field makes more of it.
 # https://github.com/postgres/postgres/blob/master/src/include/catalog/pg_type.dat
-needs(Hex, JSON)
+needs(Hex, JSON, ServiceTools)
 Bytea := 17
 Json := [114, 3802]
 read_number := { text | text == 'NaN' ? text ! { text == 'Infinity' ? { Float.infinity } ! { text == '-Infinity' ? { -Float.infinity } ! { text.toNumber } } } }
@@ -90,8 +90,7 @@ write_list := { list, kind |
     } .join(',') ++ '}'
 }
 Zero := String.from_bytes([0])
-text? := { value | rescue { e | False }; JSON.write(value); True }
-plain? := { value | !value.has?(Zero) && text?(value) }
+plain? := { value | !value.has?(Zero) && ServiceTools.text?(value) }
 
 # What Postgres would read in another way if it's for bytes or a list
 needs_kind? := { value | value.is?(List) || (value.is?(String) && (value.has?('\\') || !plain?(value))) }

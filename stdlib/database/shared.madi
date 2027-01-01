@@ -1,6 +1,23 @@
 # What databases that run somewhere else have in common, such as Postgres and
 # MySQL: a program with steps asks them through a recording, see
 # replay/services.madi.
+#
+# Each has a line, which is one connection, with
+#
+#     ask(sql, values, only_reads?)   gives names of columns, rows, how many
+#                                     changed, and the last new id
+#     control(word)                   the words of a change, and 'save step' and
+#                                     'undo step' for a part of a program's step
+#     changing?                       whether a change is going on
+#     gone?                           whether what it did in a change is lost
+#     alone, open?, ready? and close! as Connection has them
+needs(ServiceTools)
+
+# What the server says no to isn't about the connection, so that one goes on
+without_raising := { line, no, block |
+    rescue { e | e.is?(no) ? { e } ! { raise(e) } }
+    block(line)
+}
 Database.extend {
     # What a program gets. ask gets one of two lists: what should run, as
     # [sql, values], or a word for a change, as [word]. For a script, together
@@ -9,16 +26,75 @@ Database.extend {
         .asking({ sql, values, only_reads? | ask([sql, values]) }, { word | ask([word]); Nil }, @changing?, kind)
     }
 
-    # For a program with steps, where each step is one change. line can do
-    #
-    #     ask(sql, values, only_reads?)
-    #     control(word), with the words of a change
-    #     changing?, and close
+    # What a script gets, where calls take turns on a line. no is the type of an
+    # error that the server answered with. make_kind gets what together does
+    .server_with_turns := { open, no, make_kind |
+        turns := ServiceTools.take_turns(@open)
+
+        # The one that has a change right now. Nobody else gets a turn until it's over
+        current := Nil
+        ask := { request |
+            on := { line | request.size == 1 ? { line.control(request.at(0)) } ! { line.ask(request.at(0), request.at(1), False) } }
+            result := current.nil? ? { turns.use { line | without_raising(line, no, @on) } } ! { without_raising(current, no, @on) }
+            result.is?(no) ? { raise(result) } ! { result }
+        }
+        together := { block |
+            if(!current.nil?) { return(block()) }
+            result := turns.use { line |
+                line.alone {
+                    current = line
+                    rescue { e | current = Nil; [e] }
+                    done := [block()]
+                    current = Nil
+                    [Nil, done.at(0)]
+                }
+            }
+            if(result.size == 1) { raise(result.at(0)) }
+            result.at(1)
+        }
+        made := .asking_server(@ask, { | !current.nil? && current.changing? }, make_kind(@together))
+        made.extend {
+            # Ends the connection. Later uses of it are an error.
+            .close! := { | turns.close!; Nil }
+        }
+        made
+    }
+
+    # A line that connects again once it broke. It does so right away, to say now
+    # if there's no such server
+    .server_line := { open |
+        line := Nil
+        broke? := False
+        here := { |
+            if(!line.nil? && !line.open?) { line = Nil; broke? = True }
+            if(line.nil?) { line = open() }
+            line
+        }
+        here()
+        ask := { sql, values, only_reads? | here().ask(sql, values, only_reads?) }
+
+        # Between two changes nothing should arrive. So that's the server hanging
+        # up, as some do after a while
+        begin := { | if(line.open? && line.ready?(0)) { line.close! }; here(); broke? = False }
+        control := { word | if(word == 'begin') { begin() }; here().control(word) }
+        changing? := { | line.changing? }
+        gone? := { | broke? || line.gone? }
+        close := { | line.close! }
+        SCOPE
+    }
+
+    # For a program with steps, where each step is one change
     .server_for_steps := { line |
         is_open? := False
+        begin := { |
+            if(is_open? && line.gone?) { raise('The database lost what this did') }
+
+            # MySQL ends a change by itself for something such as create table
+            if(!is_open? || !line.changing?) { line.control('begin'); is_open? = True }
+            Nil
+        }
 
         # A word such as 'save step' is one for a part of a step
-        begin := { | if(!is_open?) { line.control('begin'); is_open? = True }; Nil }
         ask := { request |
             begin()
             request.size == 1 ? { line.control(request.at(0)); Nil } ! { line.ask(request.at(0), request.at(1), False) }
@@ -29,16 +105,19 @@ Database.extend {
             line.ask(request.at(0), request.at(1), True)
         }
         mark := { | begin(); line.control('save step'); Nil }
-        undo := { | if(line.changing?) { line.control('undo step') }; Nil }
+
+        # If even that doesn't work, the server undoes all of it once it's alone
+        try_undo := { word | rescue { e | line.close; Nil }; if(line.changing?) { line.control(word) }; Nil }
+        undo := { | try_undo('undo step') }
         settle := { |
             if(is_open?) {
                 is_open? = False
-                if(!line.changing?) { raise('The database could not keep what this did') }
+                if(line.gone?) { raise('The database lost what this did') }
                 line.control('commit')
             }
             Nil
         }
-        roll_back := { | if(is_open?) { is_open? = False; if(line.changing?) { line.control('undo all') } }; Nil }
+        roll_back := { | if(is_open?) { is_open? = False; try_undo('undo all') }; Nil }
         close := { | line.close; Nil }
         SCOPE
     }

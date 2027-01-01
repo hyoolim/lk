@@ -51,6 +51,10 @@ bytes := String.from_bytes([0, 255, 92, 39, 10, 128])
 expect(one('?::bytea[]', [bytes, 'a']).map { b | b.bytes }, [bytes.bytes, [97]])
 expect_error('invalid byte sequence') { one("convert_from(?, 'UTF8')", String.from_bytes([255])) }
 
+# More than what arrives at once
+expect(one("repeat('a', 3000000)").size, 3000000)
+expect(db.all(String, "select repeat('a', 3000) from generate_series(1, 1000)").map { t | t.size } .sum, 3000000)
+
 # Where a value goes, and what only looks like a place for one
 expect(db.first(Map, "select '?' as a, \"?\" as b, 1 /* ? /* ? */ ? */ as c, $$?$$ as d, $x$?$$?$x$ as e, e'\\'?' as f, 'it''s?' as g, ?::int as h -- ?
     , ?::int as i from (select 2 as \"?\") t", 7, 8),
@@ -109,9 +113,30 @@ admin := Postgres.open(here)
 admin.run('select pg_terminate_backend(?)', me)
 VirtualMachine.sleep(100.ms)
 expect(db.first(Integer, 'select pg_backend_pid()') == me, False)
-expect_error('hung up') { db.change { set('a', 99); db.run('select pg_terminate_backend(pg_backend_pid())'); set('a', 100) } }
+# What it says before it hangs up doesn't always arrive
+expect_error('') { db.change { set('a', 99); db.run('select pg_terminate_backend(pg_backend_pid())'); set('a', 100) } }
 expect_error('terminating connection') { db.run('select pg_terminate_backend(pg_backend_pid())') }
 expect(get('a'), 13)
+
+# What a program with steps has, if the connection breaks in between or in the middle of one
+steps := Postgres.for_steps(here)
+own_id := { | steps.ask(['select pg_backend_pid()', []]).at(1).at(0).at(0) }
+gone_id := own_id()
+steps.settle
+admin.run('select pg_terminate_backend(?)', gone_id)
+VirtualMachine.sleep(100.ms)
+expect(own_id() == gone_id, False)
+steps.ask(["insert into numbers values ('steps', 1)", []])
+gone_id = own_id()
+admin.run('select pg_terminate_backend(?)', gone_id)
+VirtualMachine.sleep(100.ms)
+expect_error('') { own_id() }
+expect_error('lost what this did') { own_id() }
+steps.undo
+expect_error('lost what this did') { steps.settle }
+expect(steps.ask(["select * from numbers where key = 'steps'", []]).at(1), [])
+steps.roll_back
+steps.close
 
 # Messages
 news := db.listen('news', 'Odd "name"')

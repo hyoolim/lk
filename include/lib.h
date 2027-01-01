@@ -11,6 +11,7 @@
 #include "dir.h"
 #include "dl.h"
 #include "bytes.h"
+#include "rows.h"
 #include "encode.h"
 #include "env.h"
 #include "err.h"

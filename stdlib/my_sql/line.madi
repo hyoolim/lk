@@ -1,0 +1,337 @@
+# One connection to MySQL. What's sent goes in packets, each with its size and a
+# number that counts them, and the smallest byte of a number comes first.
+# https://dev.mysql.com/doc/dev/mysql-server/latest/page_protocol_basic_packets.html
+needs(Bytes, Connection, Hash, ServiceTools)
+Zero := String.from_bytes([0])
+Biggest := 16777215
+number := { n, count | Bytes.little_writer.number!(n, count).toString }
+ended := { text | text.has?(Zero) ? { raise('The address of MySQL cannot have a byte that is 0') } ! { text ++ Zero } }
+
+# A text or bytes with their size in front, which has 1, 3, 4 or 9 bytes
+sized := { text |
+    size := Bytes.size(text)
+    (size < 251 ? { number(size, 1) } ! { size < 65536 ? { number(252, 1) ++ number(size, 2) } ! { size <= Biggest ? { number(253, 1) ++ number(size, 3) } ! { number(254, 1) ++ number(size, 8) } } }) ++ text
+}
+read_size := { in |
+    first := in.number!(1)
+    first < 251 ? first ! { in.number!(first == 252 ? 2 ! { first == 253 ? 3 ! 8 }) }
+}
+
+# What this can do, see https://dev.mysql.com/doc/dev/mysql-server/latest/group__group__cs__capabilities__flags.html:
+# 1 long passwords, 2 how many rows were found and not only changed, 4 long flags, 512 the protocol since 4.1,
+# 8192 changes, 32768 logins since 4.1, 65536 several statements, 131072 and 262144 several results, 524288 and 2097152
+# named logins. 8 names a database, 2048 encrypts, and 16777216 leaves out a packet before and after rows
+Can := 1 + 2 + 4 + 512 + 8192 + 32768 + 65536 + 131072 + 262144 + 524288 + 2097152
+Can_database := 8
+Can_encrypt := 2048
+Can_leave_out := 16777216
+Letters := 45
+has_bit? := { n, bit | n // bit % 2 == 1 }
+
+# In a status: a change is going on, and there's another result
+In_change := 1
+More := 8
+
+# Errors after which all of a change is gone: a deadlock, and a full log
+Gone := [1213, 1206]
+Words := Map.new([['begin', 'start transaction'], ['commit', 'commit'], ['undo all', 'rollback']])
+Reading := ['select', 'show', 'with', 'explain', 'describe', 'desc', 'table', 'values']
+Statements := 100
+open_line := { place |
+    encrypted? := False
+    host := place.place.hosts.at(0)
+    line := Connection.open(host.at(0), host.at(1))
+    once {
+        rescue { e | line.close!; raise(e) }
+        line.seconds = place.seconds
+        made := talk(line)
+        made.log_in(place)
+        made.ask("set time_zone = '+00:00'", [], False)
+        made
+    }
+}
+
+# What can be done with one
+talk := { line |
+    leaves_out? := False
+    status := 0
+    changing? := { | line.open? && has_bit?(status, In_change) }
+
+    # Whether a change ended without anyone saying so. Something such as create
+    # table also ends one, but keeps it
+    lost? := False
+
+    # Names for what can be undone, since a second one with the same name
+    # replaces the first. step? is whether the one of a step is still there
+    saved := []
+    step? := False
+    count := 0
+
+    # What arrived, and where the next packet begins
+    reader := Bytes.little_reader('')
+    next := 0
+    take_in := { more | reader = Bytes.little_reader(reader.data._byte_slice(next, reader.size - next) ++ more); next = 0 }
+
+    # Returns how long the next packet is, with the reader at its start
+    read_head := { |
+        while(reader.size - next < 4) {
+            more := line.read_some
+            if(more == '') { line.close!; raise('MySQL hung up') }
+            take_in(more)
+        }
+        reader.at = next
+        size := reader.number!(3)
+        count = reader.number!(1) + 1
+        if(next + 4 + size > reader.size) {
+            take_in(line.read(next + 4 + size - reader.size))
+            reader.at = 4
+        }
+        next += 4 + size
+        size
+    }
+
+    # Returns a packet by itself. One with the biggest size goes on in the next
+    read_packet := { |
+        parts := []
+        loop {
+            size := read_head()
+            parts.push!(reader.take!(size))
+            if(size < Biggest) { break }
+        }
+        Bytes.little_reader(parts.join)
+    }
+    write_packet := { text |
+        at := 0
+        all := Bytes.size(text)
+        loop {
+            size := (all - at).min(Biggest)
+            line.write(number(size, 3) ++ number(count % 256, 1) ++ text._byte_slice(at, size))
+            count += 1
+            at += size
+            if(size < Biggest) { break }
+        }
+    }
+    command := { kind, text | count = 0; write_packet(number(kind, 1) ++ text) }
+
+    # An error has a number, and a state after a # that isn't there before the login
+    read_error := { in |
+        in.skip!(1)
+        code := in.number!(2)
+        if(Gone.has?(code)) { status = 0; lost? = True }
+        text := in.rest!
+        refused(text.startsWith('#') ? { text.offset(6) } ! text, code)
+    }
+
+    # What it says after something that gives no rows, or after them
+    read_done := { in |
+        in.skip!(1)
+        changed := read_size(in)
+        id := read_size(in)
+        status = in.number!(2)
+        [changed, id]
+    }
+    read_columns := { many |
+        kinds := []
+        names := []
+        many.times {
+            in := read_packet()
+            4.times { in.skip!(read_size(in)) }
+            names.push!(in.take!(read_size(in)))
+            in.skip!(read_size(in))
+            in.skip!(7)
+            kinds.push!(in.number!(1))
+            kinds.push!(in.number!(2) // 32 % 2)
+        }
+
+        # There's an empty one behind them in old versions, if there are any
+        if(!leaves_out? && many > 0) { read_packet() }
+        [names, String.from_bytes(kinds)]
+    }
+
+    # Returns names, rows, how many changed and the last new id. The last of
+    # several results counts
+    read_answer := { text? |
+        result := Nil
+        loop {
+            in := read_packet()
+            first := in.data.bytes.first
+            if(first == 255) { raise(read_error(in)) }
+            if(first == 0) {
+                done := read_done(in)
+                result = [[], [], done.at(0), done.at(1) == 0 ? Nil ! { done.at(1) }]
+            } else {
+                columns := read_columns(read_size(in))
+                rows := []
+                loop {
+                    next = reader.data._mysql_rows(next, columns.at(1), text?, rows)
+                    in := read_packet()
+                    first := in.data._byte_slice(0, 1).bytes.first
+                    if(first == 255) { raise(read_error(in)) }
+                    if(first == 254 && in.size < Biggest) {
+                        if(leaves_out?) { read_done(in) } else { in.skip!(3); status = in.number!(2) }
+                        break
+                    }
+                    rows.push!(in.data._mysql_row(columns.at(1), text?))
+                }
+                result = [columns.at(0), rows, 0, Nil]
+            }
+            if(!has_bit?(status, More)) { break }
+        }
+        if(!has_bit?(status, In_change)) { saved.clear!; step? = False }
+        result
+    }
+
+    # Logs in. password stays here
+    hash_password := { way, password, salt |
+        if(password == '') {
+            ''
+        } else if(way == 'mysql_native_password') {
+            once := Hash.digest('sha1', password)
+            Bytes.xor(once, Hash.digest('sha1', salt ++ Hash.digest('sha1', once)))
+        } else if(way == 'caching_sha2_password') {
+            once := Hash.digest('sha256', password)
+            Bytes.xor(once, Hash.digest('sha256', Hash.digest('sha256', once) ++ salt))
+        } else {
+            raise('This MySQL wants a login that Madi does not have: ' ++ way ++ '. It can do mysql_native_password and caching_sha2_password')
+        }
+    }
+    log_in := { place |
+        user := place.place.user ||| ''
+        password := place.place.password ||| ''
+        in := read_packet()
+        if(in.data._byte_slice(0, 1).bytes.first == 255) { raise(read_error(in)) }
+        in.skip!(1)
+        in.until!(Zero)
+        in.skip!(4)
+        salt := in.take!(8)
+        in.skip!(1)
+        server := in.number!(2)
+        in.skip!(3)
+        server += in.number!(2) * 65536
+        in.skip!(11)
+        salt = salt ++ in.take!(12)
+        in.skip!(1)
+        way := in.left > 0 ? { in.until!(Zero) } ! 'mysql_native_password'
+        leaves_out? = has_bit?(server, Can_leave_out)
+        can := Can + (leaves_out? ? Can_leave_out ! 0) + (place.place.path == '' ? 0 ! Can_database)
+        encrypted? := False
+        start := { more | number(can + more, 4) ++ number(Biggest, 4) ++ number(Letters, 1) ++ Zero ** 23 }
+        if(place.mode != 'disabled' && has_bit?(server, Can_encrypt)) {
+            write_packet(start(Can_encrypt))
+            if(place.trust.size > 0) { line.encrypt!(place.trust.at(0)) } else if(place.mode == 'preferred') { line.encrypt!(Connection.Unchecked) } else { line.encrypt! }
+            encrypted? = True
+        } else if(!['disabled', 'preferred'].has?(place.mode)) {
+            raise('This MySQL does not encrypt connections, and the address says that it has to')
+        }
+
+        # If this doesn't know what the server likes, it can still name another one
+        known? := ['mysql_native_password', 'caching_sha2_password'].has?(way)
+        if(!known?) { way = 'mysql_native_password' }
+        write_packet(start(encrypted? ? Can_encrypt ! 0) ++ ended(user) ++ sized(hash_password(way, password, salt)) ++
+            (place.place.path == '' ? '' ! { ended(place.place.path) }) ++ ended(way))
+        loop {
+            in := read_packet()
+            first := in.number!(1)
+            if(first == 255) { in.at = 0; raise(read_error(in)) }
+            if(first == 0) { break }
+            if(first == 254) {
+                way = in.until!(Zero)
+                salt = in.take!(20)
+                write_packet(hash_password(way, password, salt))
+            } else if(first == 1 && in.number!(1) == 4) {
+                # The server only remembers passwords for a while. Without that it
+                # needs the real one, which nobody else may see
+                if(!encrypted?) { raise('This MySQL has to see the password once after it started, and the connection is not encrypted. Leave out ssl-mode=disabled in its address') }
+                write_packet(ended(password))
+            }
+        }
+    }
+
+    # Questions that the server has read already, by their SQL: a number, and how
+    # many values it needs. MySQL remembers the types of the first values, and
+    # would make numbers of texts after that, so those are in the key too. The one
+    # that wasn't used for longest goes first
+    statements := Map.new
+    order := []
+    prepare := { sql, types |
+        key := types ++ ' ' ++ sql
+        found := statements.at(key)
+        if(found.nil?) {
+            if(order.size >= Statements) { old := order.shift!; command(25, number(statements.at(old).at(0), 4)); statements.remove!(old) }
+            command(22, sql)
+            in := read_packet()
+            if(in.number!(1) == 255) { in.at = 0; raise(read_error(in)) }
+            id := in.number!(4)
+            columns := in.number!(2)
+            values := in.number!(2)
+            read_columns(values)
+            read_columns(columns)
+            found = [id, values]
+            statements.set!(key, found)
+        } else {
+            order = order.reject(key)
+        }
+        order.push!(key)
+        found
+    }
+
+    # Returns the number of a type, and the bytes. What isn't text goes as a
+    # BLOB, so that the server doesn't look at the letters
+    write_value := { value |
+        if(value.nil?) {
+            [6, '']
+        } else if(value.is?(Boolean)) {
+            [1, number(value ? 1 ! 0, 1)]
+        } else if(value.is?(Integer)) {
+            [8, number(value, 8)]
+        } else if(value.is?(Float)) {
+            [5, Bytes.little_writer.float!(value, 8).toString]
+        } else {
+            text := value.toString
+            [ServiceTools.text?(text) ? 253 ! 252, sized(text)]
+        }
+    }
+    ask := { sql, values, only_reads? |
+        word := (sql.words.first ||| '').lc
+        if(only_reads? && !Reading.has?(word)) { raise('Rules and drawing can only read from a database') }
+        if(values.size == 0) {
+            command(3, sql)
+            return(read_answer(True))
+        }
+        written := values.map { v | write_value(v) }
+        statement := prepare(sql, written.map { w | w.at(0) } .join(' '))
+        if(statement.at(1) != values.size) { raise("This SQL needs as many values as it has ?, which is {statement.at(1)}, and got {values.size}") }
+        nothing := 0.to((values.size - 1) // 8).map { n | bits := 0; written.offset(n * 8).limit(8).each { i, w | if(w.at(0) == 6) { bits += 2 ** i } }; number(bits, 1) }
+        command(23, number(statement.at(0), 4) ++ Zero ++ number(1, 4) ++ nothing.join ++ number(1, 1) ++ written.map { w | number(w.at(0), 2) } .join ++ written.map { w | w.at(1) } .join)
+        read_answer(False)
+    }
+    run := { sql | ask(sql, [], False); Nil }
+    control := { word |
+        if(Words.has?(word)) {
+            saved.clear!
+            step? = False
+            lost? = False
+            run(Words.at(word))
+        } else if(word == 'save') {
+            name := "madi_change_{saved.size + 1}"
+            run('savepoint ' ++ name)
+            saved.push!(name)
+        } else if(word == 'save step') {
+            run('savepoint madi_step')
+            step? = True
+        } else if(word == 'undo step') {
+            # Without it, something such as create table has kept what was before
+            run(step? ? 'rollback to madi_step' ! 'rollback')
+        } else if(saved.size > 0) {
+            name := saved.pop!
+            run((word == 'keep' ? 'release savepoint ' ! 'rollback to ') ++ name)
+        }
+        Nil
+    }
+    gone? := { | !line.open? || lost? }
+    open? := { | line.open? }
+    alone := { block | line.alone { block() } }
+    ready? := { seconds | !line.open? || reader.size > next || line.ready?(seconds) }
+    close! := { | if(line.open?) { rescue { e | Nil }; command(1, '') }; line.close!; Nil }
+    SCOPE
+}

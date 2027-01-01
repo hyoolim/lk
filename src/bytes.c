@@ -218,85 +218,6 @@ static void xor_str_str(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(result);
 }
 
-// A whole number as text, as databases write it
-static madi_obj_t *read_whole(madi_vm_t *vm, const uint8_t *at, size_t size) {
-    bool is_negative = size > 0 && *at == '-';
-    int64_t result = 0;
-
-    // Goes down instead of up, since there's one more number below 0 than above
-    for (size_t i = is_negative; i < size; i++) {
-        int digit = at[i] - '0';
-
-        if (digit < 0 || digit > 9 || __builtin_mul_overflow(result, 10, &result) ||
-            __builtin_sub_overflow(result, digit, &result))
-            madi_vm_raise_cstr(vm, "This isn't a whole number");
-    }
-
-    if (size == (size_t)is_negative || (!is_negative && result == INT64_MIN))
-        madi_vm_raise_cstr(vm, "This isn't a whole number");
-
-    return MADI_OBJ(madi_num_new_from_int(vm, is_negative ? result : -result));
-}
-
-// Adds the rows that Postgres sent from a position on to a list, and returns where the first message begins that's
-// something else, or that isn't all there yet. Each column has a letter: i for whole numbers, b for yes or no, and
-// anything else stays text. https://www.postgresql.org/docs/current/protocol-message-formats.html has DataRow
-static void postgres_rows_str_num_str_list(madi_obj_t *self, madi_scope_t *local) {
-    madi_vm_t *vm = MADI_VM;
-    size_t at = MADI_NUM_TO_INDEX(MADI_ARG(0)), size = SIZE(self), count = SIZE(MADI_ARG(1));
-    const uint8_t *data = BYTES(self), *kinds = BYTES(MADI_ARG(1));
-    madi_obj_t *rows = MADI_ARG(2);
-
-    while (at < size && size - at >= 7 && data[at] == 'D') {
-        size_t length = (size_t)data[at + 1] << 24 | (size_t)data[at + 2] << 16 | data[at + 3] << 8 | data[at + 4];
-
-        if (length > size - at - 1)
-            break;
-
-        size_t end = at + 1 + length;
-        madi_obj_t *row = MADI_OBJ(madi_list_new(vm));
-
-        if (length < 6 || ((size_t)data[at + 5] << 8 | data[at + 6]) != count)
-            raise_end(vm);
-
-        at += 7;
-
-        for (size_t i = 0; i < count; i++) {
-            if (end - at < 4)
-                raise_end(vm);
-
-            size_t part = (size_t)data[at] << 24 | (size_t)data[at + 1] << 16 | data[at + 2] << 8 | data[at + 3];
-            madi_obj_t *value = vm->t_nil;
-
-            at += 4;
-
-            // Nothing at all has the size -1
-            if (part != UINT32_MAX) {
-                if (part > end - at)
-                    raise_end(vm);
-
-                if (kinds[i] == 'i')
-                    value = read_whole(vm, data + at, part);
-
-                else if (kinds[i] == 'b')
-                    value = part == 1 && data[at] == 't' ? vm->t_true : vm->t_false;
-
-                else
-                    value = MADI_OBJ(madi_str_new_from_data(vm, data + at, (int)part));
-
-                at += part;
-            }
-
-            vec_ptr_push(MADI_SEQ_DATA(row), madi_obj_add_ref(row, value));
-        }
-
-        vec_ptr_push(MADI_SEQ_DATA(rows), madi_obj_add_ref(rows, row));
-        at = end;
-    }
-
-    MADI_RETURN(madi_num_new_from_int(vm, (int64_t)at));
-}
-
 void madi_bytes_lib_init(madi_vm_t *vm) {
     madi_obj_t *str = vm->t_str;
 
@@ -309,5 +230,4 @@ void madi_bytes_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(str, "_from_utf16", from_utf16_str, str, NULL);
     madi_obj_set_cfunc_madi(str, "_crc32c", crc32c_str, NULL);
     madi_obj_set_cfunc_madi(str, "_xor", xor_str_str, str, NULL);
-    madi_obj_set_cfunc_madi(str, "_postgres_rows", postgres_rows_str_num_str_list, vm->t_int, str, vm->t_list, NULL);
 }

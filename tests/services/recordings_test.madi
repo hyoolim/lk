@@ -2,6 +2,7 @@
 # what makes them. With COUNT=100 it runs more, and SEED=2 others
 needs(Container, Command, Directory, DynamicLibrary, Environment, File, Path)
 postgres := Container~start(Container.postgres)
+mysql := Container~start(Container.mysql)
 compare := { address |
     library := DynamicLibrary.paths.first
     made := Command.run(Command {
@@ -12,6 +13,7 @@ compare := { address |
     if(!made.ok?) { raise(made.output) }
 }
 compare("postgres://test:test@{postgres.address}/test")
+compare("mysql://root:test@{mysql.address}/test")
 
 # What goes wrong, one after another. Each program gets these clicks, and prints something
 whole := { path | File.new(path).path }
@@ -47,3 +49,26 @@ has(said, 'Use change in an on or every')
 
 # An error at the very start
 has(record(here, 'database.run("selec")', ''), 'at or near "selec"')
+
+# MySQL keeps a new table right away, and what was before it. Anything after that can still be undone
+here = "mysql://root:test@{mysql.address}/test"
+said = record(here, '
+    database.run("create table one (n integer unique)")
+    size := { | database.first(Integer, "select count(*) from one") }
+    never("four") { size() == 4 }
+    on("table") { database.run("insert into one values (1)"); database.run("create table two (n integer)"); database.run("insert into one values (2)") }
+    on("four") { database.run("insert into one values (3)"); database.change { database.run("insert into one values (4)") } }
+    on("half") { database.run("insert into one values (5)"); database.run("create table three (n integer)"); database.run("insert into one values (6)") }
+    on("size") { writeLine("there are ", size()) }
+    on("gone") { rescue { e | writeLine("gone: ", e.message, " ", e.is?(MySQL.Refused)) }; database.run("insert into one values (7)"); database.run("kill connection_id()") }
+', "table\nsize\nfour\nsize\nhalf\nsize\ngone\nsize\n")
+has(said, 'there are 2')
+has(said, 'Refused four: four')
+has(said, 'Refused half: four')
+has(said, 'there are 3')
+has(said, 'gone: Query execution was interrupted True')
+has(said, 'MySQL hung up')
+
+# A rule can't change anything
+said = record(here, 'never("empty") { database.run("delete from one").rows == 9 }; on("x") { 1 }', "x\n")
+has(said, 'Rules and drawing can only read from a database')

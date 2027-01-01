@@ -63,6 +63,16 @@ ServiceTools.extend {
         ServicePlace { scheme = scheme, hosts = hosts, user = user, password = password, path = decode(path), options = options }
     }
 
+    # How long an answer may take, as in ?timeout=5
+    .read_seconds := { options : Map |
+        seconds := (options.at('timeout') ||| '30').toNumber
+        if(seconds.nil? || seconds <= 0) { raise('The timeout in the address has to be a number of seconds') }
+        seconds
+    }
+
+    # Whether it's text in UTF-8, and not only bytes
+    .text? := { value : String -> Boolean | rescue { e | False }; JSON.write(value); True }
+
     # Opens a connection to a host, encrypted or not. trust has the certificates
     # that it was given, or nothing. begin gets the connection, to log in and the
     # like, and if that fails it's closed again. Returns what begin returns.

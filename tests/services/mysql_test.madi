@@ -1,0 +1,227 @@
+# The same questions for MySQL, for an old one, and for MariaDB, which don't do everything in the same way
+environment := Map.new([['MYSQL_ROOT_PASSWORD', 'test'], ['MYSQL_DATABASE', 'test'], ['MARIADB_ROOT_PASSWORD', 'test'], ['MARIADB_DATABASE', 'test']])
+server := Container~start(Container.mysql)
+mariadb := Container~start(Container.mysql.with { image = 'mariadb:11', ready = ['healthcheck.sh', '--connect', '--innodb_initialized'], args = ['--disable-ssl'] })
+Tea := type { id : Integer?, name : String, price : Decimal, day : Date?, tags : list_of(String), extra : Map?, at : Time?, hot : Boolean }
+chai := Tea { name = 'Chai', price = 4.5.decimal, day = Date.new(2026, 1, 2), tags = ['hot', 'a "b" \\ c,d'], extra = Map.new([['a', [1, Nil]]]), at = Time.read('2026-01-02T03:04:05.25+09:00'), hot = True }
+ask_all := { address, maria? |
+    db := MySQL.open(address)
+    expect(db.toString, 'MySQL')
+
+    # Values and their types
+    db.run('
+        create table teas (
+            id bigint auto_increment primary key, name varchar(99) not null unique, price numeric(10, 2) not null, day date,
+            tags json not null, extra json, at datetime(6), hot boolean not null default false
+        ) character set utf8mb4;
+        create table numbers (k varchar(9) primary key, v integer not null check (v >= 0))
+    ')
+    expect(db.add('teas', chai), 1)
+    found := db.first(Tea, 'select * from teas where name = ?', 'Chai')
+    expect([found.id, found.price, found.day, found.tags, found.extra, found.hot], [1, 4.5.decimal, chai.day, chai.tags, chai.extra, True])
+    expect(found.at, chai.at)
+    expect(db.first(Tea, 'select * from teas').at, chai.at)
+    expect(db.first(String, 'select at from teas'), '2026-01-01T18:04:05.25Z')
+    expect(db.first(String, 'select at from teas where id = ?', 1), '2026-01-01T18:04:05.25Z')
+    expect(db.all(Integer, 'select id from teas where at = ?', chai.at), [1])
+    expect(db.first(Tea, 'select * from teas where name = ?', 'Mate'), Nil)
+    expect(db.add('test.teas', Map.new([['name', 'Mate'], ['price', 3], ['tags', []]])), 2)
+    changed := db.run('update teas set price = price + ?', 0.5.decimal)
+    expect([changed.rows, changed.id], [2, Nil])
+
+    # Rows that it found count, even if they're the same as before
+    expect(db.run('update teas set price = 5 where id = 1').rows, 1)
+    expect(db.run('update teas set price = 5 where id = ?', 1).rows, 1)
+    expect(db.run('delete from teas where id = ?', 2).rows, 1)
+    expect(db.add('numbers', Map.new([['k', 'a'], ['v', 1]])), Nil)
+    db.run('create table `odd ``name` (id int auto_increment primary key, day date)')
+    expect([db.add('odd `name', Map.new), db.add('odd `name', Map.new([['day', Date.new(2026, 1, 2)]]))], [1, 2])
+
+    # Once as text and once as numbers
+    db.run("
+        create table kinds (
+            a tinyint, b smallint, c mediumint, d int, e bigint, f tinyint unsigned, g bigint unsigned, h float, i double, j year, k bit(10), l time(3),
+            m timestamp(2) null, n datetime, o blob, p text, q enum('x', 'y'), r char(3), s date, t smallint unsigned, u int unsigned, v mediumint unsigned
+        );
+        insert into kinds values (-1, -300, -70000, -3000000000 + 1000000000, -9223372036854775807 - 1, 255, 18446744073709551615, 1.1, -2.5e-300, 2026, 517, '-25:01:02.500',
+            '2026-01-02 03:04:05.10', '2026-01-02 03:04:05', x'00ff', 'it''s', 'y', 'abc', '2026-01-02', 65535, 4294967295, 16777215)
+    ")
+    wanted := [
+        -1, -300, -70000, -2000000000, -9223372036854775807 - 1, 255, '18446744073709551615', 1.1, '-2.5e-300'.toNumber, 2026, 517, '-25:01:02.5',
+        '2026-01-02T03:04:05.1Z', '2026-01-02T03:04:05Z', String.from_bytes([0, 255]), "it's", 'y', 'abc', '2026-01-02', 65535, 4294967295, 16777215
+    ]
+    letters := 'abcdefghijklmnopqrstuv'
+    values := { row | 0.to(21).toList.map { i | row.at(letters.at(i, 1)) } }
+    expect(values(db.first(Map, 'select * from kinds')), wanted)
+    expect(values(db.first(Map, 'select * from kinds where f = ?', 255)), wanted)
+    db.run('delete from kinds; insert into kinds (a) values (1)')
+    nothing := [1] ++ 1.to(21).toList.map { n | Nil }
+    expect(values(db.first(Map, 'select * from kinds')), nothing)
+    expect(values(db.first(Map, 'select * from kinds where a = ?', 1)), nothing)
+    one := { value | db.first(Map, 'select ? as v', value).at('v') }
+    expect(['', '마디 😀', "it's \\", 7, -9007199254740992, 0.1, Nil].map { v | one(v) }, ['', '마디 😀', "it's \\", 7, -9007199254740992, 0.1, Nil])
+    expect([db.first(Boolean, 'select ?', True), db.first(Boolean, 'select ?', False)], [True, False])
+    bytes := String.from_bytes([0, 255, 92, 39, 10, 128])
+    expect(one(bytes).bytes, bytes.bytes)
+    db.run('delete from kinds')
+    db.run('insert into kinds (o) values (?)', bytes)
+    expect(db.first(String, 'select o from kinds').bytes, bytes.bytes)
+    many := 1.to(20).toList.map { n | n.even? ? Nil ! { 'x' ** n } }
+    db.run('create table wide (' ++ 1.to(20).toList.map { n | "c{n} varchar(40)" } .join(', ') ++ ')')
+    made := Map.new
+    many.each { i, v | made.set!("c{i + 1}", v ||| '') }
+    db.add('wide', made)
+    expect(db.first(Map, 'select * from wide where c1 = ?', 'x'), made)
+    sizes := [250, 251, 65535, 65536, 70000]
+    expect(sizes.map { n | one('a' ** n).size }, sizes)
+    rows := "with recursive c as (select 1 as n union all select n + 1 from c where n < 300)"
+    db.run('create table much (n int)')
+    expect(db.run('insert into much {rows} select n from c'.replace('{rows}', rows)).rows, 300)
+    expect(sizes.map { n | db.first(String, "select repeat('a', {n})").size }, sizes)
+    expect(db.all(Integer, 'select 1; select 2'), [2])
+
+    # An error after some rows are there already
+    db.run("create table texts (p text); insert into texts values ('[1]'), ('[')")
+    if(!maria?) { expect_error('Invalid JSON') { db.all(String, "select json_extract(p, '$') from texts") } }
+    expect(db.all(Integer, 'select 1 from numbers where v = ?', 77), [])
+
+    # What it says no to, and that it goes on after that
+    e := expect_error('Duplicate entry') { db.add('numbers', Map.new([['k', 'a'], ['v', 1]])) }
+    expect([e.is?(MySQL.Refused), e.code], [True, 1062])
+    expect(expect_error('SQL syntax') { db.run('selec 1') } .code, 1064)
+    expect(expect_error('SQL syntax') { db.run('selec ?', 1) } .code, 1064)
+    expect_error('as many values as it has ?, which is 1, and got 2') { db.run('select ?', 1, 2) }
+    expect_error('Duplicate entry') { db.run('select 1; insert into numbers values ("a", 1)') }
+    expect(one(1), 1)
+
+    # Changes, also in others, and with errors that are caught
+    get := { key | db.first(Integer, 'select v from numbers where k = ?', key) }
+    set := { key, value | db.run('insert into numbers values (?, ?) on duplicate key update v = ?', key, value, value) }
+    expect(db.change { set('a', 2); set('b', 3); get('b') }, 3)
+    expect_error('no') { db.change { set('a', 9); raise('no') } }
+    expect(get('a'), 2)
+    db.change {
+        set('a', 3)
+        expect_error('numbers') { set('a', -1) }
+        expect_error('no') { db.change { set('a', 4); db.change { set('b', 4) }; raise('no') } }
+        expect(db.change { set('c', 1); get('a') }, 3)
+    }
+    expect([get('a'), get('b'), get('c')], [3, 3, 1])
+    expect_error('cannot wait') { db.change { set('a', 7); sleep(10.ms) } }
+    expect(get('a'), 3)
+
+    # Some things are kept right away
+    db.change { set('a', 4); db.change { db.run('create table later (a int)') }; set('a', 5) }
+    expect(get('a'), 5)
+
+    # Calls at once take turns
+    counting := { | db.change { n := get('a'); set('a', n + 1) } }
+    all := 1.to(20).toList.map { n | n.even? ? ~counting() ! db~first(Integer, 'select ? + 0', n) }
+    all.each { call | @call.done?; call }
+    expect(get('a'), 15)
+
+    # More questions than it remembers, and a big one
+    1.to(250).each { n | expect(db.first(Integer, "select ? + {n}", 1), n + 1) }
+    expect(db.first(Integer, 'select ? + 1', 1), 2)
+    db.run('set global max_allowed_packet = 67108864')
+    db = MySQL.open(address)
+    big := 'a'
+    24.times { big = big ++ big }
+    big = big ++ 'a' ** 84
+    expect(db.first(String, 'select ?', big).size, big.size)
+    expect(db.first(String, "select repeat('b', 16777215)").size, 16777215)
+    expect(db.first(String, "select repeat('b', 16777205)").size, 16777205)
+
+    # A connection that's gone
+    me := db.first(Integer, 'select connection_id()')
+    admin := MySQL.open(address)
+    admin.run("kill {me}")
+    VirtualMachine.sleep(100.ms)
+    expect(db.first(Integer, 'select connection_id()') == me, False)
+    expect_error(maria? ? 'killed' ! 'interrupted') { db.run('kill connection_id()') }
+    expect(get('a'), 15)
+    db.close!
+    expect_error('closed') { db.run('select 1') }
+}
+here := "mysql://root:test@{server.address}/test"
+ask_all(here, False)
+ask_all("mariadb://root:test@{mariadb.address}/test", True)
+
+# What a program with steps has, if the connection breaks in between or in the middle of one
+steps := MySQL.for_steps(here)
+own_id := { | steps.ask(['select connection_id()', []]).at(1).at(0).at(0) }
+gone_id := own_id()
+steps.settle
+MySQL.open(here).run("kill {gone_id}")
+VirtualMachine.sleep(100.ms)
+expect(own_id() == gone_id, False)
+steps.ask(["insert into numbers values ('steps', 1)", []])
+gone_id = own_id()
+MySQL.open(here).run("kill {gone_id}")
+VirtualMachine.sleep(100.ms)
+expect_error('') { own_id() }
+expect_error('lost what this did') { own_id() }
+steps.undo
+expect_error('lost what this did') { steps.settle }
+expect(steps.ask(["select * from numbers where k = 'steps'", []]).at(1), [])
+steps.roll_back
+steps.close
+
+# After a deadlock, MySQL gives up on all of a change. This only looks like one
+db := MySQL.open(here)
+db.run("create procedure lock_up() signal sqlstate '40001' set mysql_errno = 1213, message_text = 'Deadlock'")
+steps = MySQL.for_steps(here)
+expect(expect_error('Deadlock') { steps.ask(['call lock_up()', []]) } .code, 1213)
+expect_error('lost what this did') { steps.settle }
+steps.close
+
+# Logins
+db.run("create user guest identified by 'p@ss:/ü'; create user nobody identified by ''; create user other identified with sha256_password by 'x'; grant all on test.* to guest")
+at := { user, rest | "mysql://{user}@{server.address}/{rest}" }
+guest := 'guest:p%40ss%3A%2F%C3%BC'
+who := { address | MySQL.open(address).first(String, "select substring_index(user(), '@', 1)") }
+
+expect_error('does not have: sha256_password') { who(at('other:x', 'test')) }
+
+# It hasn't seen the password yet
+expect_error('has to see the password once') { who(at(guest, 'test?ssl-mode=disabled')) }
+expect([who(at(guest, 'test')), who(at(guest, 'test?ssl-mode=disabled')), who(at('nobody', '')), who(at('nobody', '?ssl-mode=disabled'))], ['guest', 'guest', 'nobody', 'nobody'])
+e := expect_error('Access denied') { who(at('guest:wrong', 'test')) }
+expect([e.is?(MySQL.Refused), e.code], [True, 1045])
+expect(expect_error('Unknown database') { who(at('root:test', 'nothing')) } .code, 1049)
+encrypted? := { address | MySQL.open(address).first(Map, "show status like 'Ssl_cipher'").at('Value') != '' }
+expect([encrypted?(here), encrypted?(here ++ '?ssl-mode=DISABLED')], [True, False])
+expect_error('does not encrypt') { who("mysql://root:test@{mariadb.address}/test?ssl-mode=required") }
+expect_error('certificate') { who(here ++ '?ssl-mode=required') }
+
+# Addresses
+expect_error("ssl-mode can't be x") { MySQL.open(here ++ '?ssl-mode=x') }
+expect_error('cannot have a byte that is 0') { who(at('a%00b', '')) }
+expect_error('Access denied') { who("mysql://{server.address}") }
+expect_error('number of seconds') { MySQL.open(here ++ '?timeout=0') }
+expect_error('it has to start with') { MySQL.open('postgres://localhost') }
+
+# One that doesn't answer
+slow := MySQL.open(here ++ '?timeout=0.3')
+expect(slow.all(Integer, 'select 1'), [1])
+server.pause!
+expect_error('0.3') { slow.all(Integer, 'select 1') }
+server.resume!
+expect(slow.all(Integer, 'select 1'), [1])
+
+# One that has a file for who it is, and an old login
+certificates := use('certificates')
+certificates.with_certificate { file, key, certificate |
+    old := Container.start(Container.mysql.with {
+        image = 'mysql:5.6'
+        files = Map.new([['/srv/key.pem', key], ['/srv/ca.pem', certificate]])
+        args = ['sh', '-c', 'cp /srv/*.pem /tmp && chown mysql /tmp/*.pem && exec docker-entrypoint.sh mysqld --ssl-key=/tmp/key.pem --ssl-cert=/tmp/ca.pem --default-authentication-plugin=sha256_password']
+    })
+    old.read(['mysql', '-uroot', '-ptest', '-e', "create user guest identified with mysql_native_password; set old_passwords = 0; set password for guest = password('test')"])
+    there := "mysql://guest:test@{old.address}/"
+    expect(encrypted?(there ++ '?ssl-mode=disabled'), False)
+    expect(MySQL.open(there, file).first(Integer, 'select ? + 1', 1), 2)
+    expect(encrypted?(there ++ '?ssl-ca=' ++ Address.encode(file)), True)
+    expect(MySQL.open(there, file).all(Integer, 'select 1 from dual where 1 = ?', 2), [])
+    expect(MySQL.open(there, Connection.Unchecked).all(String, "select 'a' union select 'b'"), ['a', 'b'])
+}

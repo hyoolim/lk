@@ -90,6 +90,12 @@ put_code := { session, text, with_changes |
         }
         session.promises.each { p | session.standing.set!(p.name, parts.at(10).at(p.name)) }
         session.rules_due? = True
+
+        # Rules look at how it is by now, so what the old code asked when it
+        # started is no answer for them
+        if(!services.nil?) {
+            session.known_answers = Replay.new_answers(session.known_answers.rest.reject { c | calls_before.any? { b | b.same_object?(c) } })
+        }
         check_rules(session)
 
         # Drawing can say what there is to click

@@ -59,7 +59,7 @@ talk := { line |
         message := fields.at('M') ||| 'Postgres said no'
 
         # Then it hangs up, so this connection can't be used anymore
-        if(open? && ['FATAL', 'PANIC'].has?(fields.at('V'))) { raise(message) }
+        if(open? && ['FATAL', 'PANIC'].has?(fields.at('V'))) { line.close!; raise(message) }
         refused(message, fields.at('C') ||| '')
     }
 
@@ -75,7 +75,7 @@ talk := { line |
     read_any := { |
         while(reader.size - next < 5) {
             more := line.read_some
-            if(more == '') { raise('Postgres hung up') }
+            if(more == '') { line.close!; raise('Postgres hung up') }
             take_in(more)
         }
         reader.at = next + 1
@@ -240,9 +240,12 @@ talk := { line |
 
     # For who only waits for messages
     take_message := { | kind := read_any(); if(kind == 'E') { raise(read_error(True)) }; Nil }
+
+    # Whether a change ended without anyone saying so
+    gone? := { | !changing?() }
     open? := { | line.open? }
     alone := { block | line.alone { block() } }
-    ready? := { seconds | reader.size > next || line.ready?(seconds) }
+    ready? := { seconds | !line.open? || reader.size > next || line.ready?(seconds) }
     close! := { | if(line.open?) { rescue { e | Nil }; line.write(message('X', '')) }; line.close!; Nil }
     SCOPE
 }

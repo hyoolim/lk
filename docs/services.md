@@ -5,6 +5,7 @@ Madi can talk to these by itself, without installing anything else:
 | | Address | For |
 | --- | --- | --- |
 | [`Postgres`](#postgres) | `postgres://` | PostgreSQL from version 9.5, and others with the same protocol, such as Neon, Supabase and CockroachDB |
+| [`MySQL`](#mysql-and-mariadb) | `mysql://`, `mariadb://` | MySQL from version 5.6, MariaDB, and others with the same protocol |
 | [`Redis`](#redis) | `redis://`, `rediss://` | Redis, Valkey, and others with the same protocol |
 | [`Mongo`](#mongodb) | `mongodb://` | MongoDB from version 3.6, and others with the same protocol |
 | [`SqlServer`](#sql-server) | `sqlserver://`, `sqlservers://` | Microsoft SQL Server from version 2012, and Azure SQL |
@@ -17,7 +18,7 @@ They're only loaded by programs that use them, so others start as fast as before
 ## All of them
 
 - **The address has everything**, as in `redis://user:password@host:6379/2`. Write special characters in a password with `%`, as in `p%40ss` for `p@ss`, or use `Address.encode`. Errors never show the address, but keep it out of the program anyway and get it from `Environment.at('SHOP_REDIS')`.
-- **The second address of each is encrypted**, and for MongoDB that's `?tls=true` at the end, and for Postgres `?sslmode=require`. It checks who the server is. If your company has its own certificates, give a file with those to trust: `Redis.open(address, 'ca.pem')`. `Redis.open(address, Connection.Unchecked)` encrypts without checking, so someone on the way could pretend to be the server.
+- **The second address of each is encrypted**, and for MongoDB that's `?tls=true` at the end, for Postgres `?sslmode=require`, and for MySQL `?ssl-mode=required`. It checks who the server is. If your company has its own certificates, give a file with those to trust: `Redis.open(address, 'ca.pem')`. `Redis.open(address, Connection.Unchecked)` encrypts without checking, so someone on the way could pretend to be the server.
 - **`open` doesn't wait.** The first question connects. If the connection breaks, that question is an error, and the next one connects again. Nothing is ever sent twice without you asking for it.
 - **One is enough for a whole program.** Calls with [`~`](language.md#doing-more-than-one-thing-at-once) take turns on it. What waits for messages has a connection for itself.
 - **Values go in as they are:** text and numbers as text, a `Date` as `2026-12-31`, and records, maps and lists as [JSON](library.md#json). Say the type to get them back, and it's checked.
@@ -63,6 +64,23 @@ madi record --database postgres://localhost/shop shop.madi
 ```
 
 See [Other services](record-and-replay.md#other-services) for what's in the recording then.
+
+## MySQL and MariaDB
+
+```
+shop := MySQL.open('mysql://user:password@localhost:3306/shop')
+shop.add('orders', Order { tea = 'chai', count = 2 })                       # => 1
+shop.all(Order, 'select * from orders where tea = ?', 'chai')
+```
+
+Most is the same as for [Postgres](#postgres), also `madi record --database mysql://...`, with the SQL of MySQL. What's different:
+
+- **Use `?ssl-mode=required` outside of your own network.** Without it, the connection is encrypted if the server can, but nobody checks who the server is. `disabled` is for none at all. `required` checks as much as `verify_identity` does.
+- **Times are in UTC.** MySQL doesn't keep a time zone with a time, so a `Time` is changed to UTC, and every `datetime` and `timestamp` is read as that. `now()` gives UTC too.
+- Lists and maps are JSON. A `boolean` is a number in MySQL, and a field of the type `Boolean` makes `True` or `False` of it.
+- `add` gives the number of an `auto_increment` column, or `Nil` if there's none.
+- Errors are a `MySQL.Refused`, and its `code` is the [number of MySQL](https://dev.mysql.com/doc/mysql-errors/en/server-error-reference.html), such as `1062` for a second row with the same key.
+- **`create table` and the like can't be undone.** MySQL keeps them right away, with all that the `change` or the step did before.
 
 ## Redis
 

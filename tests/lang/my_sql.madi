@@ -1,0 +1,31 @@
+# The rows of MySQL, also damaged ones, which need no server. tests/services/mysql_test.madi has real ones
+Tester := use('tester').Tester
+error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+number := { n, count | Bytes.little_writer.number!(n, count).toString }
+packet := { text | number(Bytes.size(text), 3) ++ number(1, 1) ++ text }
+kinds := { list... | String.from_bytes(list) }
+
+# Returns the rows, and how many bytes they took
+read := { data, kinds, text? | rows := []; [data._mysql_rows(0, kinds, text?, rows), rows] }
+texts := { list... | packet(list.map { t | t.nil? ? { number(251, 1) } ! { number(t.size, 1) ++ t } } .join) }
+two := texts('1', 'a') ++ texts(Nil, 'b')
+End := packet(number(254, 1) ++ number(0, 4))
+time := { kind, parts | found := read(packet(number(0, 1) ++ number(0, 1) ++ number(parts.size, 1) ++ String.from_bytes(parts)), kinds(kind, 0), False); found.at(1).at(0).at(0) }
+Tester.new('MySQL').do {
+    .test('text', read(two ++ End, kinds(8, 0, 253, 0), True), [two._byte_size, [[1, 'a'], [Nil, 'b']]])
+    .test('only a part', read(two.limit(two.size - 1), kinds(8, 0, 253, 0), True).at(1), [[1, 'a']])
+    .test('too short', error { read(packet(number(5, 1) ++ 'abc'), kinds(253, 0), True) }, 'The data ends too early')
+    .test('no columns left', error { read(two, kinds(8, 0, 253, 0, 253, 0), True) }, 'The data ends too early')
+    .test('sizes', [[252, 2], [253, 3], [254, 8]].map { [sign, count] | (number(sign, 1) ++ number(3, count) ++ 'abc')._mysql_row(kinds(253, 0), True) }, [['abc'], ['abc'], ['abc']])
+    .test('a size that is too big', error { (number(254, 1) ++ number(-1, 8))._mysql_row(kinds(253, 0), True) }, 'The data ends too early')
+    .test('nothing in a binary one', read(packet(number(0, 1) ++ number(4, 1)), kinds(3, 0), False).at(1), [[Nil]])
+    .test('a column of only nothing', read(packet(number(0, 2)), kinds(6, 0), False).at(1), [[Nil]])
+    .test('a day', time(10, [234, 7, 1, 2]), '2026-01-02')
+    .test('a moment', time(12, [234, 7, 1, 2, 3, 4, 5]), '2026-01-02T03:04:05Z')
+    .test('no moment', time(12, []), '0000-00-00T00:00:00Z')
+    .test('no time', time(11, []), '00:00:00')
+    .test('a time of two days', time(11, [1, 2, 0, 0, 0, 1, 2, 3, 88, 62, 15, 0]), '-49:02:03.999')
+    .test('a time that is too long', error { time(11, 1.to(13).toList) }, 'MySQL sent a time that Madi cannot read')
+    .test('a long time as text', read(texts('2026-01-02 03:04:05.123456789012345678901234567'), kinds(12, 0), True).at(1).at(0).at(0).size, 47)
+    .test('names', ['notify', 'all'].map { n | MySQL.example._slots.has?(n) }, [False, True])
+} .finish

@@ -1,0 +1,75 @@
+# Keeps data in MySQL or MariaDB.
+# https://dev.mysql.com/doc/dev/mysql-server/latest/PAGE_PROTOCOL.html
+#
+#   shop := MySQL.open('mysql://user:password@localhost/shop')
+#   shop.all(Order, 'select * from orders where tea = ?', 'chai')
+#   shop.change { shop.add('orders', order); shop.run('update stock set count = count - 1') }
+#
+# The methods are those of Database, see database/database.madi. line.madi has
+# one connection, with its packets, and src/rows.c reads the rows.
+needs(Database, ServiceTools, Time)
+MySQL := Object.with { }
+
+# An error that the server answered with. code is a number, such as 1062 for a
+# second row where there can only be one.
+# https://dev.mysql.com/doc/mysql-errors/en/server-error-reference.html
+MySQLRefused := Error.with { }
+Ports := Map.new([['mysql', 3306], ['mariadb', 3306]])
+refused := { message, code |
+    made := MySQLRefused.new(message)
+    made.code := code
+    made
+}
+
+# What's special about it, compared with SQLite
+kind_with := { around |
+    title := 'MySQL'
+    quote := { name | (name % '.').map { part | '`' ++ part.replace('`', '``') ++ '`' } .join('.') }
+    nothing := '() values ()'
+    after_add := ''
+    id_of := { result | result.at(3) }
+    numbers_in_text? := True
+
+    # There's no time zone in a time here, so all of them are in UTC
+    to_column := { value | value.is?(Time) ? { value.in('UTC').iso.replace('T', ' ').replace('Z', '') } ! { Database.to_column(value) } }
+    together := { block | around(@block) }
+    SCOPE
+}
+MySQL.extend {
+    .Refused := MySQLRefused
+    .refused := { message, code | refused(message, code) }
+
+    # What open gives, but without a server, for madi check
+    .example := { | .open('mysql://localhost') }
+
+    # Connects to a server, such as mysql://user:password@localhost:3306/shop.
+    # It opens the connection for the first question, and another one after it broke.
+    .open := { address : String | open_place(address, []) }
+
+    # The same with a file of certificates to trust, such as 'ca.pem'.
+    .open += { address : String, trust | open_place(address, [trust]) }
+    open_place := { address, trust |
+        place := read_place(address, trust)
+        Database.server_with_turns({ | open_line(place) }, MySQLRefused) { around | kind_with(@around) }
+    }
+
+    # For a program with steps, see replay/services.madi
+    .asking := { ask | Database.asking_server(@ask, { | True }, kind_with { block | block() }) }
+    .for_steps := { address |
+        place := read_place(address, [])
+        Database.server_for_steps(Database.server_line { open_line(place) })
+    }
+}
+
+# The words for ssl-mode are those of MySQL itself. Without one, it's encrypted
+# if the server can, but nobody knows whether it's the right server.
+Modes := ['disabled', 'preferred', 'required', 'verify_ca', 'verify_identity']
+read_place := { address, trust |
+    place := ServiceTools.read_address(address, Ports)
+    options := place.options
+    mode := (options.at('ssl-mode') ||| (options.at('sslmode') ||| (trust.size > 0 || options.has?('ssl-ca') ? 'required' ! 'preferred'))).lc
+    if(!Modes.has?(mode)) { raise("ssl-mode can't be {mode}. Use required, preferred or disabled") }
+    if(trust.size == 0 && options.has?('ssl-ca')) { trust = [options.at('ssl-ca')] }
+    seconds := ServiceTools.read_seconds(options)
+    SCOPE
+}

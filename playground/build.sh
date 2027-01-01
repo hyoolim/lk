@@ -53,6 +53,7 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/versi
     --embed-file "$root/stdlib/connection.madi@/stdlib/connection.madi" \
     --embed-file "$root/stdlib/service_tools@/stdlib/service_tools" \
     --embed-file "$root/stdlib/redis@/stdlib/redis" \
+    --embed-file "$root/stdlib/my_sql@/stdlib/my_sql" \
     --embed-file "$root/stdlib/postgres@/stdlib/postgres" \
     --embed-file "$root/stdlib/mongo@/stdlib/mongo" \
     --embed-file "$root/stdlib/rabbit@/stdlib/rabbit" \

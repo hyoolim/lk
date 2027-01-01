@@ -392,6 +392,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_pack_lib_init(self);
     madi_password_lib_init(self);
     madi_bytes_lib_init(self);
+    madi_rows_lib_init(self);
     madi_encode_lib_init(self);
     madi_server_lib_init(self);
     madi_json_lib_init(self);

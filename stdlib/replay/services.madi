@@ -23,11 +23,11 @@
 #                       it also has settle and roll_back for everything since
 #                       the last one, and mark and undo for a part of that. With
 #                       read(request) it can be asked while drawing and in rules
-needs(Base64, Connection, Environment, Kafka, MQTT, Mongo, Postgres, Rabbit, Redis, Web)
+needs(Base64, Connection, Environment, Kafka, MQTT, Mongo, MySQL, Postgres, Rabbit, Redis, Web)
 
 # What comes before :// in an address, and the library for it
 Kinds := Map.new([
-    ['postgres', { | Postgres }], ['postgresql', { | Postgres }]
+    ['postgres', { | Postgres }], ['postgresql', { | Postgres }], ['mysql', { | MySQL }], ['mariadb', { | MySQL }]
     ['amqp', { | Rabbit }], ['amqps', { | Rabbit }], ['kafka', { | Kafka }], ['kafkas', { | Kafka }], ['mongodb', { | Mongo }], ['mqtt', { | MQTT }], ['mqtts', { | MQTT }], ['redis', { | Redis }], ['rediss', { | Redis }]
 ])
 

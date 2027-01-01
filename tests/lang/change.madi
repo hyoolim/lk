@@ -199,6 +199,20 @@ on('buy') \{
     session.click('buy', 105)
     .test('typed records in records', sizes, ['1 1 True', '2 2 True', '3 3 True'])
 
+    # Also with a field called parent, and in a rule that a step made
+    nested := "Category := type \{ id : String, parent : String }
+all := []
+on('add') \{ all.push!(Category \{ id = all.size.toString, parent = 'tea' }) }
+on('watch') \{ kept := Category \{ id = 'kept', parent = '' }; always('kept') \{ kept.is?(Category) } }
+"
+    session = started(nested) { t | Nil }
+    session.click('add', 101)
+    session.click('watch', 102)
+    session.change(nested.replace('parent : String', 'parent : String, size : Integer = 3'), 103)
+    session.click('add', 104)
+    .test('a field called parent', session.host.get('all').map { c | c.size }, [3, 3])
+    .test('a rule from a step', session.broken.size, 0)
+
     # A language that keeps what the code said forgets it before new code
     said := []
     restarts := []

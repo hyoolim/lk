@@ -193,7 +193,7 @@ start_word := { session |
             if(session.program.nil?) {
                 session.program = scope
                 if(!session.former.nil?) { Mirror.of(scope).share(session.former) }
-                if(!session.changes.nil?) { session.changes.apply(scope) }
+                if(!session.changes.nil? && session.changes.any?) { session.changes.apply(scope) }
             }
             Nil
         }

@@ -112,7 +112,8 @@ CodeChange.extend {
         now := Mirror.of(session.program)
 
         # Records from before get the type that has the same name now
-        types := []
+        address_of := VirtualMachine._retrieve('address of')
+        types := Map.new
         pairs := [[old, now, plan.moved]]
         module_variables.each { key, v |
             its_scope := session.modules.modules.at(key)
@@ -122,25 +123,30 @@ CodeChange.extend {
             after.names.each { n |
                 type := [before.get(n)]
                 new := [after.get(n)]
-                if(CodeChange.type?(type.at(0)) && (CodeChange.type?(new.at(0)))) { types.push!([type.at(0), new.at(0)]) }
+                if(CodeChange.type?(type.at(0)) && (CodeChange.type?(new.at(0)))) { types.set!(address_of(type.at(0)), new.at(0)) }
             }
         }
         found := []
         holders := []
-        seen := Map.new
         homes := CodeChange.homes(session)
+
+        # The words of the program know the session, which has all of its steps.
+        # What the program made in there is looked at by itself
+        seen := Map.new
+        [session, session.all, session.modules, parts.at(12)].each { s | seen.set!(address_of(s), True) }
         look := { v | CodeChange.find_records(v, homes, types, seen, found, holders) }
         pairs.each { [before, after, moved] | before.names.each { n | look(before.get(n)) } }
         old_doers := parts.at(7)
         [old_handlers, old_doers].each { h | h.keys.each { n | look([h.at(n).at(0)]) } }
         old_timers.each { t | look(t.action) }
         session.waiting.each { a | look(a) }
+        parts.at(9).each { p | if(!p.from_start) { look(p.test) } }
 
         # All of them can be made before the first one changes
         changes := CodeChange.make_records(found)
         views := changes.reject { c | c.at(0)._whole.nil? }
         changes.each { c | if(c.at(0)._whole.nil?) { c.at(0)._become(c.at(1)) } }
-        views.each { c | c.at(0)._become(c.at(0)._whole.as(c.at(1).parent)) }
+        views.each { c | c.at(0)._become(c.at(0)._whole.as(c.at(1)._parent)) }
 
         # Lists and maps get the types of where they are now
         forget_type := VirtualMachine._retrieve('forget type')
@@ -230,16 +236,16 @@ CodeChange.extend {
         # A view is the same object as its record
         if(value.is?(Record) && !value._whole.nil?) {
             again(value._whole)
-            type := types.find { t | t.at(0).same_object?(value.parent) }
-            if(!type.nil?) { found.push!([value, type.at(1), value._whole]) }
+            type := types.at(address_of(value._parent))
+            if(!type.nil?) { found.push!([value, type, value._whole]) }
             return(Nil)
         }
         if(!new?(value)) { return(Nil) }
         if(value.is?(List)) { holders.push!(value); value.each { v | again(v) }; return(Nil) }
         if(value.is?(Map)) { holders.push!(value); value.values.each { v | again(v) }; return(Nil) }
         if(value.is?(Record)) {
-            type := types.find { t | t.at(0).same_object?(value.parent) }
-            if(!type.nil?) { found.push!([value, type.at(1)]) }
+            type := types.at(address_of(value._parent))
+            if(!type.nil?) { found.push!([value, type]) }
             value._fields.each { n | again(value._retrieve(n)) }
             value._added.values.each { v | again(v) }
             return(Nil)
@@ -317,7 +323,7 @@ CodeChange.extend {
         # The words database and service, which everything is around
         if(!value._retrieve('_service').nil? || !value._retrieve('_database?').nil?) { return('a service') }
 
-        if(value.is?(Record) && !value._whole.nil?) { return(value.parent._CLASS ++ ' of ' ++ inside(value._whole)) }
+        if(value.is?(Record) && !value._whole.nil?) { return(value._parent._CLASS ++ ' of ' ++ inside(value._whole)) }
 
         # A list can be in itself
         if(.seen?(value, seen)) { return('again') }
@@ -327,7 +333,7 @@ CodeChange.extend {
         } else if(value.is?(Map)) {
             '{' ++ (value.keys.map { k | inside(k) ++ '=' ++ inside(value.at(k)) } .join(',')) ++ '}'
         } else if(value.is?(Record)) {
-            value.parent._CLASS ++ '{' ++ fields(value._fields) { n | value._retrieve(n) } ++ '}' ++ (value._added.size == 0 ? '' ! { inside(value._added) })
+            value._parent._CLASS ++ '{' ++ fields(value._fields) { n | value._retrieve(n) } ++ '}' ++ (value._added.size == 0 ? '' ! { inside(value._added) })
         } else {
             value._CLASS ++ '{' ++ fields(CodeChange.own_slots(value)) { n | value._retrieve(n) } ++ '}'
         }

@@ -158,7 +158,7 @@ cell_of := { value |
         if(value.is?(Record) && !value._retrieve('toString').same_object?(Record._retrieve('toString'))) { return(value.toString) }
     }
     type? := value.is?(Record) && value._type?
-    raise("Cannot write {value.is?(Function) ? 'a function' ! { type? ? 'a type' ! { value.parent._phrase } }} into one cell")
+    raise("Cannot write {value.is?(Function) ? 'a function' ! { type? ? 'a type' ! { value._parent._phrase } }} into one cell")
 }
 
 # The cells of one row. Get returns the value for a column
@@ -173,7 +173,7 @@ write_all := { rows, separator |
     kind := [List, Map, Record].find { type | rows.at(0).is?(type) }
     if(kind.nil?) { raise('CSV.write needs a list of records, maps or lists') }
     rows.each { i, row |
-        if(!row.is?(kind) || (kind.same_object?(Record) && !row.parent.same_object?(rows.at(0).parent))) {
+        if(!row.is?(kind) || (kind.same_object?(Record) && !row._parent.same_object?(rows.at(0)._parent))) {
             raise("Row {i + 1} for the CSV is another kind than the first one")
         }
     }
@@ -197,10 +197,10 @@ write_columns := { rows, columns, separator |
     checked := Nil
     rows.each { i, row |
         if(row.is?(Record)) {
-            if(checked.nil? || !checked.same_object?(row.parent)) {
+            if(checked.nil? || !checked.same_object?(row._parent)) {
                 wrong := columns.find { name | !row._fields.has?(name) }
                 if(!wrong.nil?) { raise("{row._CLASS} has no {wrong} for the CSV") }
-                checked = row.parent
+                checked = row._parent
             }
             lines.push!(line_of(columns, i) { name | row._retrieve(name) })
         } else if(row.is?(Map)) {

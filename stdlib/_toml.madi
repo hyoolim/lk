@@ -70,7 +70,7 @@ simplify := { value, path |
     type? := value.is?(Record) && value._type?
     if(!type? && (value.is?(Date) || value.is?(Time))) { return(value) }
     if(!type? && !value._retrieve('to_json').nil?) { return(simplify(value.to_json, path)) }
-    if(type? || !value.is?(Record)) { raise_at(path, type? ? 'a type' ! { value.parent._phrase }) }
+    if(type? || !value.is?(Record)) { raise_at(path, type? ? 'a type' ! { value._parent._phrase }) }
     result := Map.new
     value._fields.each { field |
         short := field.endsWith('?') ? { field.limit(field.size - 1) } ! field
@@ -114,7 +114,7 @@ write_table := { value, path, header, lines |
 }
 write := { value |
     made := simplify(value, [])
-    if(!made.is?(Map)) { raise('TOML is always a table, so TOML.write needs a record or a map, not ' ++ (made.nil? ? 'Nil' ! { made.parent._phrase })) }
+    if(!made.is?(Map)) { raise('TOML is always a table, so TOML.write needs a record or a map, not ' ++ (made.nil? ? 'Nil' ! { made._parent._phrase })) }
     lines := []
     write_table(made, '', '', lines)
     lines.map { line | line ++ "\n" } .join

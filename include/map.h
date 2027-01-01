@@ -32,6 +32,7 @@ madi_obj_t *madi_map_remove(madi_map_t *self, madi_obj_t *key);
 // info
 madi_obj_t *madi_map_at(madi_map_t *self, madi_obj_t *key);
 madi_bool_t *madi_map_has(madi_map_t *self, madi_obj_t *key);
+bool madi_map_is_key(madi_obj_t *k);
 madi_obj_t *madi_map_get(madi_map_t *self, madi_obj_t *k);
 madi_list_t *madi_map_keys(madi_map_t *self);
 madi_num_t *madi_map_size(madi_map_t *self);

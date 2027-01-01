@@ -17,6 +17,10 @@ static bool is_key(madi_obj_t *k, int depth) {
     return true;
 }
 
+bool madi_map_is_key(madi_obj_t *k) {
+    return is_key(k, 0);
+}
+
 static void check_key(madi_obj_t *k) {
     if (!is_key(k, 0))
         madi_vm_raise_cstr(MADI_VM_OF(k),

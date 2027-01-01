@@ -49,6 +49,7 @@ c := 7
 d : Integer = 3
 text := 'hello'
 list := [3, 1, 4]
+map := Map.new([[1, 2], ['x', Nil]])
 o := O { x = 5 }
 keep := { | a }
 kept := []
@@ -93,6 +94,8 @@ class Program:
             return f'({self.value(depth - 1, names)} {self.one(["+", "-", "%", "//", "/"])} {self.value(depth - 1, names)})'
         if k < .8:
             return f'({self.one(["text", "list", "list", "o"])}.at({self.value(depth - 1, names)}) ||| {self.one(names)})'
+        if k < .82:
+            return f'map.at({self.value(depth - 1, names)}, {self.one(names)})'
         if k < .85:
             return self.one(['list.size', 'text.size', 'o.x', 'o.get', 'list.at(1)', f'{self.one(names)}.size'])
         if k < .95:
@@ -140,6 +143,7 @@ class Program:
                 f'list(0) = {self.value(1, names)} * 1',
                 f'list = {self.one(["[1, 2, 3]", "[Nil, 2.5, 'x', o]"])}',
                 f'if(list.size < 9) {{ list.push!({self.value(1, names)} * 1) }}',
+                f'map.set!({self.one(names)}, {self.value(1, names)} * 1)',
                 f"if(text.size < 20) {{ text ++= {self.one(['text', repr('z')])} }}",
 
                 # A function that outlives where it was made
@@ -178,6 +182,9 @@ class Program:
             "O.'==' = { other : O | say('same?'); False }",
             f'O.extra := {self.value(1, names)}',
             f"f{self.random.randint(0, 2)} += {{ n : String | n.size }}",
+            'map.at := { key | 5 }',
+            'map.has? := { key -> Boolean | key == 1 }',
+            'Map.extend { .at += { key : Integer | key + 1 } }',
             '_on_assign := { name, value | say(name); value }',
             f'say(O {{ x = if(a == {self.value(1, names)}) {{ return(a) }} else {{ {self.value(1, names)} }} }})',
             f'keep = {{ | {self.one(names)} += 1 }}',

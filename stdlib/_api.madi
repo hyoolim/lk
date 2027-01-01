@@ -18,7 +18,7 @@ plain := { value |
     result := Map.new
     value._fields.each { field |
         one := value._retrieve(field)
-        if(!one.nil?) { result.set!(name_of(value.parent, field), plain(one)) }
+        if(!one.nil?) { result.set!(name_of(value._parent, field), plain(one)) }
     }
     result
 }
@@ -86,7 +86,7 @@ request_for := { api, call |
         more._fields.each { field |
             one := more._retrieve(field)
             if(!one.nil?) {
-                name := name_of(more.parent, field)
+                name := name_of(more._parent, field)
                 if(call.query.has?(field)) { add_pairs(queries, name, plain(one), call, field) } else if(call.in_headers.has?(field)) {
                     value := plain(one)
                     headers.push!([name, value.is?(List) ? { value.map { v | text_of_value(v) } .join(',') } ! { text_of_value(value) }])

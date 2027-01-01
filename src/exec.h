@@ -844,6 +844,15 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 NEXT;
             }
 
+            if (u->is_at_default && argc == 2 && find_at_once(vm, code, u, recv, args)) {
+                val_t found = args[0];
+
+                sp = args - (o->msg->type == MADI_INSTR_TYPE_APPLY_MSG);
+                *sp++ = found;
+                COLLECT;
+                NEXT;
+            }
+
             if (f == frames_end || args + u->reg_count + u->max + argc + 1100 > stack_end)
                 LEAVE(slow);
 

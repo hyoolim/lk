@@ -164,6 +164,17 @@ static void connect_sock_ip_num(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self);
 }
 
+// The one that it got, also if bind was asked for 0, which takes any that's free
+static void port_sock(madi_obj_t *self, madi_scope_t *local) {
+    struct sockaddr_in my;
+    socklen_t size = sizeof(my);
+
+    if (getsockname(sock_fd(self), (struct sockaddr *)&my, &size) == -1)
+        madi_vm_raise_errno(MADI_VM);
+
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, ntohs(my.sin_port)));
+}
+
 static void listen_sock(madi_obj_t *self, madi_scope_t *local) {
     if (listen(sock_fd(self), 10) == -1)
         madi_vm_raise_cstr(MADI_VM, "Cannot listen");
@@ -192,4 +203,5 @@ void madi_socket_ext_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(sock, "bind", bind_sock_ip_num, ip, num, NULL);
     madi_obj_set_cfunc_madi(sock, "connect", connect_sock_ip_num, ip, num, NULL);
     madi_obj_set_cfunc_madi(sock, "listen", listen_sock, NULL);
+    madi_obj_set_cfunc_madi(sock, "port", port_sock, NULL);
 }

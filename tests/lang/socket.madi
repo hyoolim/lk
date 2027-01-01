@@ -32,6 +32,8 @@ Tester.new('Socket').do {
     .test('not an address', error { IpAddress.new('zork') }, 'zork is not an IP address')
     .test('without an address', error { IpAddress.toString }, 'Cannot use an IpAddress without an address')
     .test('not open', error { Socket.listen }, "Cannot use a socket that isn't open")
+    .test('its port', server.port, port)
+    .test('any free port', { any := Socket.new; any.bind(here, 0); any.port > 0 }(), True)
     .test('port in use', error { Socket.new.bind(here, port) }, 'Cannot bind')
     .finish
 }

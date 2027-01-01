@@ -1949,6 +1949,7 @@ TCP only. [`extra/socket`](../extra/socket) has a client and a server that work 
 | `Socket.new` | |
 | `connect(IpAddress.new('127.0.0.1'), port)` | |
 | `bind(address, port)`, `listen`, `accept` | `accept` waits and returns the connection |
+| `port` | The port that it has on this computer. After `bind(address, 0)` that's one that was free |
 | `in`, `out` | Streams. Put one in the `fd` slot of a `File` to read or write |
 
 ## Connection

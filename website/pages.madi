@@ -17,18 +17,21 @@ Found := Page.view {
 _Row := type { title : String, name : text_of('a-z0-9-'), summary : String }
 _row := _Row.like('| [{title}]({name}.md) | {summary} |')
 
-# Markdown can have comments, such as code that an example needs but nobody has to see
-without_comments := { text : String -> String |
+# Markdown can have comments, such as code that an example needs but nobody has to see. This gives each line with
+# whether it's in one
+hide_comments := { text : String -> List |
     code? := False
     hidden? := False
-    text.lines.reject { line |
+    text.lines.map { line |
         if(line.startsWith('```') && !hidden?) { code? = !code? }
-        starts? := !code? && line.startsWith('<!--')
-        if(starts?) { hidden? = True }
-        leave_out? := hidden?
+        if(!code? && line.startsWith('<!--')) { hidden? = True }
+        found := [line, hidden?]
         if(hidden? && line.has?('-->')) { hidden? = False }
-        leave_out?
-    } .join(Newline)
+        found
+    }
+}
+without_comments := { text : String -> String |
+    hide_comments(text).reject { [line, hidden?] | hidden? } .map { [line, hidden?] | line } .join(Newline)
 }
 
 # The words of some Markdown without its signs
@@ -57,7 +60,7 @@ read_pages := { folder : String -> List |
         if(line.startsWith('## ')) { group = line.after('## ') }
         row := _row.fits?(line) ? { _row.read(line) } ! Nil
         if(!row.nil?) {
-            text := without_comments(File.read("{folder}/{row.name}.md"))
+            text := File.read("{folder}/{row.name}.md")
             pages.push!(Page { name = row.name, group = group, title = row.title, summary = row.summary, text = text })
         }
     }

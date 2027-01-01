@@ -55,7 +55,7 @@ Neither has what runs in `make fuzz`, in `make gc`, or in a browser or on a phon
 
 The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is what a line gives, and `# Error:` how its error starts. A block with a name, as in ` ```madi shop.madi `, is a whole program, and the commands in a ` ```console ` block after it have to print what's there. Code that can't run by itself goes in a plain block, without `madi`.
 
-`website/` makes the website from `docs/`, see [The website](../docs/extending.md#the-website). `make docs OUT=/tmp/docs PRESET=release` runs all examples and writes it, and CI publishes it with the playground. New pages need a row in `docs/README.md`.
+`website/` makes the website from `docs/`, see [The website](../docs/extending.md#the-website). `make docs OUT=/tmp/docs PRESET=release` runs all examples and writes it, and CI publishes it with the playground. New pages need a row in `docs/README.md`. After a change to `website/browser.js` or `worker.js`, run `website/test.cjs`, which isn't one of the tests.
 
 `tour/` is what opens in [GitHub Codespaces](../.devcontainer/devcontainer.json). `tests/examples/run.sh` follows it, so the lines that its README says to write have to work.
 

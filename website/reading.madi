@@ -2,8 +2,8 @@
 needs(File, Markdown, Path)
 Heading := type { level : Integer, title : String, id : String }
 
-# A page that's ready to be written. Names has what's after ``` for each piece of code, in the order that they come
-Reading := type { page : Page, parts : List, headings : list_of(Heading), names : list_of(String) }
+# A page that's ready to be written. Pieces has all of its code, in the order that it comes
+Reading := type { page : Page, parts : List, headings : list_of(Heading), pieces : list_of(Piece) }
 Repository := 'https://github.com/hyoolim/madi'
 
 text_in := { node -> String | node.is?(String) ? node ! { node.parts.map(@text_in).join } }
@@ -14,20 +14,8 @@ id_of := { title : String -> String |
     title.lc.keep { c | _in_id.has?(c) } .map { c | c == 0c  ? '-' ! c.toString } .join
 }
 
-read_names := { text : String -> List |
-    names := []
-    code? := False
-    text.lines.each { line |
-        if(line.startsWith('```')) {
-            code? = !code?
-            if(code?) { names.push!(line.after('```')) }
-        }
-    }
-    names
-}
-
 read_page := { page : Page -> Reading |
-    parts := Markdown.tree(page.text).parts
+    parts := Markdown.tree(without_comments(page.text)).parts
     seen := Map.new
     headings := []
     parts.each { part |
@@ -39,11 +27,11 @@ read_page := { page : Page -> Reading |
             headings.push!(Heading { level = part.tag.offset(1).toInteger, title = title, id = count == 0 ? id ! "{id}-{count}" })
         }
     }
-    names := read_names(page.text)
-    if(names.size != parts.count { part | part.tag == 'pre' }) {
+    pieces := read_pieces(page.text)
+    if(pieces.size != parts.count { part | part.tag == 'pre' }) {
         raise(Problem.new("{page.name}.md has code in a list or a quote, or with spaces in front, which the site cannot show yet"))
     }
-    Reading { page = page, parts = parts, headings = headings, names = names }
+    Reading { page = page, parts = parts, headings = headings, pieces = pieces }
 }
 
 # Many pages start with a list of their headings, for GitHub. Here that's next to the page

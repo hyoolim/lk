@@ -48,6 +48,13 @@ expect_problem("tea.md has a link to pie.md, but there's no such page", "# Tea\n
 expect_problem("tea.md has a link to ../pie, but there's no pie", "# Tea\n\n[Pie](../pie)\n", Row)
 expect_problem("docs/README.md doesn't list tea.md", "# Tea\n", '| None | |')
 
+# Only code that a browser can do has a button, with what it needs
+kinds_of := { text | read_pieces(text).map { piece | piece.runs } }
+expect(kinds_of("```madi\n1\n```\n```madi\nCommand.read(['ls'])\n```\n```madi\n2\n```\n## More\n```madi\n3\n```"), ['example', Nil, Nil, 'example'])
+expect(kinds_of("```madi a.madi\n1\n```\n```console\n$ madi a.madi tea\n1\n```"), ['program', Nil])
+expect(kinds_of("```madi a.madi\n1\n```\n```console\n$ madi check a.madi\n```"), ['file', Nil])
+expect(read_pieces("<!--\n```madi\nx := 1\n```\n-->\n```madi\nx     # => 1\n```").map { piece | piece.before }, ['x := 1'])
+
 # The colors leave the code as it is, also if Madi can't read all of it
 code := "a := \"b \{1}\"  # => 'b 1'\nif(a == 'c') \{ a }\nx ) y"
 expect(color_code(code).map { part | part.text } .join, code)

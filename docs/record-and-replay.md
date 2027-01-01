@@ -2,6 +2,7 @@
 
 Madi can save everything that reaches a program from outside, and run it again with the same clicks. The code can be different the second time, so you can change a rule and see what the same clicks do now.
 
+- [Which command answers what](#which-command-answers-what)
 - [From the command line](#from-the-command-line)
 - [Words in a recorded program](#words-in-a-recorded-program)
 - [Actions](#actions)
@@ -18,6 +19,22 @@ Madi can save everything that reaches a program from outside, and run it again w
 - [Many recordings](#many-recordings)
 - [One module](#one-module)
 - [From Madi](#from-madi)
+
+## Which command answers what
+
+You rarely need a program of your own to look into a recording:
+
+| Question | Command |
+| --- | --- |
+| What happened, and where did a rule break? | `madi show bug.gibo` |
+| When did a variable change, and to what? | `madi show bug.gibo total`, or `shop.fx.rates` for one in `shop/fx` |
+| What is it at the end, all of it? | `madi show bug.gibo total --last` |
+| Why did that step do this? | `madi show bug.gibo 41` |
+| Does my fix work? | `madi replay --rules stop bug.gibo shop.madi` |
+| And if it asks another service for something new? | `madi replay bug.gibo shop.madi --similar`, or [`--reply`](#replies-that-are-not-in-the-recording) |
+| The recording is long. Can it only do the steps that matter? | `madi replay bug.gibo shop.madi --from 41` |
+| What is a variable with my fix? | `madi show bug.gibo total shop.madi`, with the same options |
+| What's different with other code in many recordings? | `madi compare` for [a module](#one-module), or [`Replay.open`](#a-past-as-a-value) in a program |
 
 ## From the command line
 
@@ -133,7 +150,18 @@ $ madi show shop.gibo total
 2  click luck   total = 5 → 1
 ```
 
-Madi does all steps again to find that out. If that takes more than a second, it saves [what the program is like](#going-on-from-a-saved-state) every now and then on the way, and the next `madi show` of this recording goes on from there. So only the first one of a long recording takes long. These states are in `~/.cache/madi/states`, or in the folder that `XDG_CACHE_HOME` says, where only you can read them. Madi deletes them after 30 days, and so can you at any time. The recording itself stays as it is. Programs with secrets or a database don't have them.
+Long values are cut there. `--last` prints all of what it is at the end, with a line for each item of a list or map, so you can search in it:
+
+```
+$ madi show shop.gibo shop.fx.rates --last
+EUR = 1
+PLN = 4.25
+$ madi show shop.gibo shop.orders.orders --last | grep 1042
+```
+
+A name needs all of its parts, and the error says which one you may mean. The name of a module, such as `shop.fx`, lists what it has.
+
+Madi does all steps again to find that out. If that takes more than a second, it saves [what the program is like](#going-on-from-a-saved-state) every now and then on the way, and the next `madi show` of this recording goes on from there. `madi replay --from` and `Replay.open` do the same. So only the first one of a long recording takes long. These states are in `~/.cache/madi/states`, or in the folder that `XDG_CACHE_HOME` says, where only you can read them. Madi deletes them after 30 days, and so can you at any time. The recording itself stays as it is. Programs with secrets or a database don't have them.
 
 A step that's refused is shown inside too, so you can see why. It leaves the variables as they were. [`inside`](#a-past-as-a-value) gives the same in Madi.
 
@@ -357,7 +385,36 @@ The block also runs if something goes wrong, with what it was in `reply.problem`
 | --- | --- |
 | Asks for the same thing | It gets the saved reply, also if it asks earlier or later than before |
 | Doesn't ask anymore | The reply is left out |
-| Asks for something else, or more often | The replay stops, since there's no saved reply |
+| Asks for something else, or more often | The replay stops, since there's no saved reply. You can [say what it gets](#replies-that-are-not-in-the-recording) |
+
+### Replies that are not in the recording
+
+A fix often asks for something that nobody asked for back then. There are two ways to go on anyway, and neither sends anything:
+
+```sh
+madi replay bug.gibo shop.madi --similar
+madi replay bug.gibo shop.madi --reply 'GET https://bank.example.com/status/* 200 {"paid": true}'
+```
+
+- `--similar` is for a request to the same address that sends something else, such as another amount. It gets the saved reply of the closest one that nothing else asked for, when that arrived.
+- `--reply` is a reply that you make up: the address, the status and the text. The method can be in front, and a `*` in the address stands for anything. `failed` instead of the status is a request that got no reply, as in `'https://bank.example.com/* failed no connection'`. It arrives at once.
+- With several for the same address, the second request gets the second one, and so on. The last one is for all after it.
+
+The replay says each time that a request got one of these. What comes after is only as true as the replies are, and a program that checks an order number in them may need one that fits. For that, use [`suppose`](#a-past-as-a-value) with a block, which gets the request.
+
+### Only the steps that matter
+
+With `--from 41`, the changed code runs from step 41 on, and the steps before it stay as they were, as if you had [changed the code](#changing-the-code-while-it-runs) just then. If there's a saved state, Madi goes on from that, so this takes seconds even for a recording of weeks:
+
+```sh
+madi replay bug.gibo shop.madi --from 41 --similar
+madi show bug.gibo total shop.madi --from 41 --similar
+```
+
+- What already went wrong before that step stays in the variables. So take the step where it began, or an earlier one.
+- Code that waits since before that step, such as for a reply, is still the recorded one. So take the step that sent the request, and not the one with its reply. The replay says so if a reply goes to older code.
+
+At the end, replay once without `--from`.
 
 ### Secrets
 
@@ -615,7 +672,7 @@ It has everything you typed, so look at it before you share it.
 | Reason | What to do |
 | --- | --- |
 | The changed code has no `on` for a click. The message lists the ones it has | Bring it back, or record again |
-| The changed code makes a web request that has no saved reply. The message shows it | Record again |
+| The changed code makes a web request that has no saved reply. The message shows it | [Say what it gets](#replies-that-are-not-in-the-recording), or record again |
 | The changed code raises an error. The message has the line | Fix it and replay again |
 | The same code did something else | The recording was edited, it's from [another machine](#on-another-machine) or version, or it's a bug in Madi. The first line that differs is shown. It can also be an older recording with letters such as é or 마. Until the end of December 2026 each of their bytes counted as a character, so a program that asks for sizes or positions in such text does something else now. Give it the code as a file to replay it anyway |
 
@@ -723,7 +780,7 @@ total.values.at('total')                        # => '10'
 
 These are texts, as the program goes on to change the real values. `values` is before the line, `changed` has what's different after it, and `at` gives the newer of the two. `gave` is what came out, `call?` is `True` for a call of a function or block, and `inside` is the place of what's around it in `run.inside(3).ran`, which has everything in order.
 
-Nothing is sent. If changed code asks for a page that has no saved reply, everything after that can't be read until `suppose { request | Web.Reply { ... } }` says what it gets.
+Nothing is sent. If changed code asks for a page that has no saved reply, everything after that can't be read until `suppose { request | Web.Reply { ... } }` says what it gets. `suppose(['https://example.com/* 200 text'])` takes the same texts as [`--reply`](#replies-that-are-not-in-the-recording), and `suppose_similar` is `--similar`. `last_value('shop.fx.rates')` gives what `madi show --last` prints.
 
 A past runs its steps again to find out, and remembers the answer. A program whose `on` looks at its own past does that again in each of them, so with many such clicks it takes long: 30 of them took about 10 seconds in a test.
 

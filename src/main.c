@@ -30,7 +30,12 @@ int main(int argc, const char **argv) {
             MADI_OBJ(vm->t_dl), "home", MADI_OBJ(madi_str_new_from_data(vm, argv[0], (int)(slash - argv[0]))));
 
     for (; i < argc; i++) {
-        if (argv[i][0] != '-') {
+        // The first thing that many try
+        if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
+            argv[i] = "help";
+            break;
+
+        } else if (argv[i][0] != '-') {
             break;
 
         } else {
@@ -59,7 +64,7 @@ int main(int argc, const char **argv) {
 
     // get script name
     if (i >= argc) {
-        fprintf(stderr, "%s: script file is required\n", argv[0]);
+        fprintf(stderr, "%s: script file is required. %s --help says more\n", argv[0], argv[0]);
         madi_vm_free(vm);
         mem_free_recycled();
         return EXIT_FAILURE;
@@ -72,6 +77,7 @@ int main(int argc, const char **argv) {
                               "coverage",
                               "format",
                               "guide",
+                              "help",
                               "record",
                               "replay",
                               "run",

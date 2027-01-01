@@ -121,12 +121,24 @@ sed "s#/count'#/count?new=1'#" rates.madi >other.madi
 replay 'another request' 1 rates.gibo other.madi
 has "Replay stopped at click 1 of" err
 has "other.madi asks for GET $site/count?new=1, and there is no saved reply for that. The recording has: GET $site/count," err
+has "make one up with --reply 'GET $site/count?new=1 200 text'" err
+replay 'a made-up reply' 0 rates.gibo other.madi --reply "GET $site/*count?new* 200 made up"
+has "[made-up reply for GET $site/count?new=1: 200]" err
+has 'made up' out
+has ' with changed code, and ' err
+replay 'a made-up one that is not needed' 0 rates.gibo --reply '* 200'
+has '. Nothing asked for a made-up reply' err
+replay 'another one that is made up' 1 rates.gibo other.madi --reply '*/other 200'
+has 'there is no saved reply for that' err
+replay 'a wrong one' 1 rates.gibo other.madi --reply 'x'
+has 'There is no address in the made-up reply' err
 sed "s#^on('count') {#on('count') { rescue { e | 1 }; #; s#/count'#/count?new=1'#" rates.madi >quiet.madi
 replay 'a rescued one' 1 rates.gibo quiet.madi
 has 'there is no saved reply for that' err
 sed "s#^on('luck') {#on('luck') { fetch('SITE/count') { r | 1 }; #; s#SITE#$site#" rates.madi >again.madi
 replay 'one more' 1 rates.gibo again.madi
 has 'It asks more often than before' err
+has 'With --similar, it gets the one of a similar request' err
 sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('broken') .*#on('broken') { 1 }#" rates.madi >fewer.madi
 replay 'fewer requests' 0 rates.gibo fewer.madi
 [ "$(numbers live)" = "$(numbers out)" ] || fail 'other random numbers'

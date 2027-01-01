@@ -60,6 +60,20 @@ Past.extend {
         text.nil? ? { .show_slowly(value, depth) } ! text
     }
 
+    # The same, with a line for each item, so that one can be found in a long list
+    .show_lines := { value |
+        lines := if(.instance?(value, List)) {
+            value.map { v | Past.show(v) }
+        } else if(.instance?(value, Map)) {
+            .sorted_keys(value).map { k | (k.is?(String) ? k ! { Past.show(k) }) ++ ' = ' ++ Past.show(value.at(k)) }
+        } else if(.record?(value)) {
+            value._fields.map { n | n ++ ' = ' ++ Past.show(value._retrieve(n)) } ++ value._added.keys.map { n | n ++ ' = ' ++ Past.show(value._added.at(n)) }
+        } else {
+            []
+        }
+        lines.size == 0 ? { Past.show(value) } ! { lines.join(Newline) }
+    }
+
     .show_slowly := { value, depth |
         inside := { v | Past.show(v, depth + 1) }
         fields := { names, of | names.map { n | n ++ ' = ' ++ inside(of(n)) } .join(', ') }

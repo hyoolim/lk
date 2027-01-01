@@ -1,12 +1,14 @@
 # Saved states of a recording, so that the next question about it doesn't begin
-# at the start again. Only madi show uses this. They're in a folder of their own
-# next to other caches, and never in the recording. If anything about them
-# doesn't work, all steps are done again, which only takes longer.
+# at the start again. madi show, madi replay --from and Replay.open use this.
+# They're in a folder of their own next to other caches, and never in the
+# recording. If anything about them doesn't work, all steps are done again,
+# which only takes longer.
 needs(Directory, DynamicLibrary, Environment, File, Replay, STDERR, VirtualMachine)
 
-# Recordings that are kept, for how many days, and states for each program
+# Recordings that are kept, for how many days, and for how many versions of the program
 Most_folders := 20
 Most_days := 30
+Most_programs := 10
 Most_printed := 4_000_000
 # Returns whether it worked. Problems are only for whoever looks into MADI_STATES
 attempt? := { block |
@@ -78,12 +80,14 @@ Past.extend {
         past
     }
 
-    # The states for what a plan does, or Nil if there can't be any. Changes
-    # of a past don't have them, except for other code from the start
+    # The states for what a plan does, or Nil if there can't be any. Steps that
+    # are changed, and all after them, don't have any. What suppose says only
+    # matters once a request has no saved reply, and nothing is saved after that
     .states_for := { source, plan |
-        if(source.states.nil? || !source.between_steps?) { return(Nil) }
-        changed? := [plan.values, plan.actions, plan.skipped, plan.edits, plan.added, plan.suppose].any? { l | l.size > 0 }
-        if(!changed?) { source.states.for_code(plan.code, plan.fixed?) }
+        if(source.states.nil? || !source.between_steps? || plan.values.size + plan.actions.size > 0) { return(Nil) }
+        shelf := source.states.for_code(plan.code, plan.fixed?)
+        changed := plan.skipped ++ plan.edits.map { e | e.at(0) } ++ plan.added.map { a | a.at(0) }
+        changed.size == 0 ? shelf ! { first_part(shelf, changed.min - 1) }
     }
 }
 states_in := { folder |
@@ -96,12 +100,37 @@ states_in := { folder |
     SCOPE
 }
 
+# The same states, but only up to a step
+first_part := { shelf, last |
+    begin := { | shelf.begin }
+    latest := { most | shelf.latest(most.min(last)) }
+    due? := { step, end?, printed | step <= last && shelf.due?(step, end? || step == last, printed) }
+    save := { step, session, printed | shelf.save(step, session, printed) }
+    load := { step | shelf.load(step) }
+    drop := { step, problem | shelf.drop(step, problem) }
+    stop := { | shelf.stop }
+    SCOPE
+}
+
+# A new program takes the place of the one that wasn't used for the longest time
+make_room := { folder |
+    names := Directory.new(folder)._names.keep { n | n.has?('.') }
+    programs := names.group { n | n.before('.') }
+    if(programs.size >= Most_programs) {
+        age := { key | programs.at(key).map { n | File.new(folder ++ '/' ++ n)._modified } .max }
+        programs.keys.sort { a, b | age(a) <=> age(b) } .limit(programs.size - Most_programs + 1).each { key |
+            programs.at(key).each { n | File.new(folder ++ '/' ++ n).delete! }
+        }
+    }
+}
+
 # The states of one program, by how many steps were done
 new_shelf := { folder, key |
     steps := []
     works? := attempt? {
         start := key ++ '.'
         steps = Directory.new(folder)._names.keep { n | n.startsWith(start) } .map { n | n.offset(start.size).toInteger } .reject { n | n.nil? } .sort
+        if(steps.size == 0) { make_room(folder) }
     }
     path_of := { step | folder ++ '/' ++ key ++ '.' ++ step.toString }
     first_time := clock()

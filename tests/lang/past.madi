@@ -307,6 +307,31 @@ on(Drop) \{ d | list.pop! }
     .test('no on for that type', fails { | did.with { on(Remove) { } } }, 'There was no on(Remove)')
     .test('no such action to leave out', fails { | did.without(did.Remove) }, 'There was no Remove')
     .test('a reply as a step', fails { | asked.add(asked.steps.at(1)) }, 'Cannot add an Answer, since the program did not ask for it. Use suppose to say what a request gets')
+    again := { text | asked.with_code(web.replace('https://x.com', text)) }
+    .test('replies as text', again('https://x.com/c').suppose(['GET https://x.com/c 200 milk']).got, 'milk')
+    .test('a star and no method', again('https://x.com/c?d=1').suppose(['x.com/*d=1 200 a b ']).got, 'a b')
+    .test('a star in the middle', again('https://x.com/a/b').suppose(['https://*/c 200 no'; 'POST * 200 no'; 'https://*.com/*b 200 yes']).got, 'yes')
+    .test('a star for both ends', again('https://x.com/a').suppose(['https://x.com/a*a 200 no'; '* 200 yes']).got, 'yes')
+    three := "got := []\non('ask') \{ 3.times \{ fetch('https://x.com/c') \{ r | got.push!(r.ok? ? r.body ! (r.problem ||| r.status)) } } }\n"
+    .test('one after the other', asked.with_code(three).suppose(['x.com/* 503'; 'x.com/* failed no line'; '* 200 no'; 'x.com/* 200 ok']).got, [503, 'no line', 'ok'])
+    .test('the last one stays', asked.with_code(three).suppose(['x.com/* 200 a'; 'x.com/* 200 b']).got, ['a', 'b', 'b'])
+    .test('none that fits', fails { | again('https://x.com/c').suppose(['x.com/d 200']).got } .has?('no saved reply'), True)
+    .test('no address', fails { | asked.suppose(['200 milk']) } .before('. It has'), "There is no address in the made-up reply '200 milk'")
+    .test('no status', fails { | asked.suppose(['GET https://x.com milk']) } .before('. It has'), "There is no status after the address in the made-up reply 'GET https://x.com milk'")
+    forever := "again := \{ | fetch('https://x.com/c') \{ r | again() } }\non('ask') \{ again() }\n"
+    .test('never happy', asked.with_code(forever).suppose(['* 200']).problem, "web.madi stopped at click 1 of 2: 'ask': It keeps asking for GET https://x.com/c, whatever it gets")
+
+    # A request with other numbers gets the reply of the one that it was
+    pays := "got := []\non('pay') \{ n | fetch(Request \{ url = 'https://x.com', method = 'POST', body = 'id=' ++ n ++ '&cents=5' }) \{ r | got.push!(r.body) } }\n"
+    paid := Replay.past("gibo 1\nprogram web.madi\nseed 7\nweb https://x.com\ncode\n" ++ Replay.prefix('    ', pays) ++
+        "start 100\nclick 101 pay=1\nask 1 POST https://x.com\n    \n    id=1&cents=5\nclick 101 pay=2\nask 2 POST https://x.com\n    \n    id=2&cents=5\n" ++
+        "reply 103 1 200\n    \n    one\nreply 104 2 200\n    \n    two\nend 110\n")
+    .test('as recorded', paid.got, ['one', 'two'])
+    dearer := paid.with_code(pays.replace('cents=5', 'cents=6'))
+    .test('not without asking', fails { | dearer.got } .has?('no saved reply'), True)
+    .test('similar requests', dearer.suppose_similar.got, ['one', 'two'])
+    .test('the closest one', dearer.without(1).suppose_similar.got, ['two'])
+    .test('only one is left', paid.with_code(pays.replace('cents=5', 'cents=6').replace('fetch', "fetch('https://x.com/z') \{ r | 1 }; fetch")).suppose_similar.suppose(['*/z 200']).got, ['one', 'two'])
     .test('suppose something else', fails { | supposed_as(asked, 5) }, 'suppose needs a Web.Reply or Nil, not 5')
     .test('no variables', fails { | sales("on('a') \{ 1 }\n", "start 1\nclick 2 a\nend 3\n").with { x = 5 } }, 'shop.madi has no x. It has: none')
     .test('broken from the start', fails { | sales("price := 5\nraise('Closed')\n", "start 1\nend 3\n").with { price = 6 } }, 'shop.madi stopped at the start: Closed (line 2)')

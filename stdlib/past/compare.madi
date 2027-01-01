@@ -86,25 +86,20 @@ Past.extend {
     # The same, but only as far as go says, like start
     .start_trace := { source, plan, with_values | .start_trace(source, plan, with_values, Nil) }
 
-    # With the name of a variable it only looks at that one, and names has what else there is
+    # With the name of a variable it only looks at that one
     .start_trace += { source, plan, with_values, only |
         frames := []
 
         # What didn't change since the part before is shared with it
         last := Map.new
-        names := []
-        code_before := Nil
         see := { step, part, session, printed |
             values := Map.new
             if(!(session.nil? || (with_values.not?))) {
-                note_names? := !only.nil? && !session.code.same_object?(code_before)
-                code_before = session.code
                 look := { scope, title |
-                    if(!only.nil? && !note_names? && !only.startsWith(title)) { return(Nil) }
+                    if(!only.nil? && !only.startsWith(title)) { return(Nil) }
                     m := Mirror.of(scope)
                     if(!only.nil?) {
-                        if(note_names?) { Past.note_names(names, m, title) }
-                        n := only.startsWith(title) ? { only.offset(title.size) } ! ''
+                        n := only.offset(title.size)
                         if(m.names.has?(n) && Past.followed?(m.get(n))) {
                             before := last.at(only)
                             text := Past.show(m.get(n))
@@ -129,13 +124,6 @@ Past.extend {
             }
             last = values
             frames.push!(Past.frame(plan, step, part, values, printed))
-        }
-        note_all_names := { |
-            session := done.session
-            if(!session.nil?) {
-                Past.note_names(names, Mirror.of(session.program), '')
-                session.modules.each { key, module | Past.note_names(names, Mirror.of(module), key.replace('/', '.') ++ '.') }
-            }
         }
         done := .start(source, plan, @see)
         problem := Nil
@@ -168,9 +156,15 @@ Past.extend {
 
     # What has a value to look at, unlike a function
     .followed? := { value | !(value.is?(Function) || Past.type?(value) || Replay.module?(value)) }
-    .note_names := { names, m, title |
-        known := Set.new(names)
-        m.names.each { n | if(Past.followed?(m.get(n)) && !known.has?(title ++ n)) { names.push!(title ++ n) } }
+
+    # The names of all variables, as in total and sales.orders.total for one that's in sales/orders
+    .all_names := { session |
+        if(session.nil?) { return([]) }
+        names := []
+        look := { scope, title | m := Mirror.of(scope); m.names.each { n | if(Past.followed?(m.get(n))) { names.push!(title ++ n) } } }
+        look(session.program, '')
+        session.modules.each { key, module | look(module, key.replace('/', '.') ++ '.') }
+        names
     }
 
     .frame := { plan, step, part, values, printed |

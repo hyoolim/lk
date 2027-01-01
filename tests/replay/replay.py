@@ -240,13 +240,22 @@ answers := { past, names |
     ask { | past.printed }
     ask { | past.names.join(' ') ++ ' ' ++ past.missed.join(' ') }
     names.each { n | ask { | Past.show(past.get(n)) } }
+    [*names, 'nothing_like_it'].each { n | ask { | past.last_value(n) } }
     1.to(past.size).each { i | if(!parts.source.steps.at(i).refused.nil?) { ask { | Past.refuses?(past, i) } } }
     look()
     found
 }
 check_states := { recording, language, names, other |
     make := { states? | past := Replay.past(recording, @language); states? ? { Past.keep_states(past, recording) } ! past }
-    [{ p | p }, { p | p.with_code(other) }].each { i, change |
+    half := { p | (p.size + 1) // 2 }
+    made_up := { p | p.suppose(['* 200 milk']) }
+
+    # Each of these takes long, so a program gets one of the others
+    others := [
+        { p | p.from(half(p)).with_code(other) }, { p | made_up(p.with_code(other)) }
+        { p | made_up(p.from(half(p)).with_code(other)).suppose_similar }, { p | p.without(half(p)) }, { p | p.from(half(p)).add(p.steps.last) }
+    ]
+    [{ p | p }, { p | p.with_code(other) }, others.at(recording.size % others.size)].keep { change | Replay.attempt { change(make(False)) } .nil? } .each { i, change |
         plain := answers(change(make(False)), names)
         ['while saving', 'with states'].each { when |
             kept := answers(change(make(True)), names)

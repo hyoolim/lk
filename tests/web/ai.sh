@@ -47,7 +47,16 @@ requests() {
 sed "s#SITE#$site#g" "$here/ai.madi" >ai.madi
 rm -f ./*.gibo
 name='an AI model'
-printf 'ask=chai\nbit=one two\norder=mint\nlog=x\n' | "$madi" -l "$lib" record --web "$site" ai.madi >out 2>err || fail stopped
+{
+    printf 'ask=chai\nbit=one two\norder=mint\nlog=x\n'
+
+    # Without more to type, the program can't ask again after looking for the tea
+    tries=0
+    until grep -qF 'You said 3 left' out || [ $tries -ge 300 ]; do
+        tries=$((tries + 1))
+        sleep 0.1
+    done
+} | "$madi" -l "$lib" record --web "$site" ai.madi >out 2>err || fail stopped
 has 'Looked for chai' out
 has 'You said 3 left' out
 has 'one|two|' out

@@ -58,11 +58,18 @@ Runs.extend {
         most := Others // parts.size
         groups := Map.new
         recordings := []
+        found := Map.new
         parts.each { p |
             p.at('counts').each { kind, n | counts.update!(kind, 0) { m | m + n } }
             p.at('others').each { kind, list | others.update!(kind, []) { l | l ++ some_of(list, most) } }
             p.at('recordings').each { r | recordings.push!(r) }
-            p.at('found').each { s |
+            p.at('found').each { s | found.update!(s.at(0), []) { list | list.push!(s) } }
+        }
+
+        # In the same order on every computer, whatever the number of processors. Otherwise another step would
+        # be the example
+        found.keys.sort.each { path |
+            found.at(path).each { s |
                 s.set!(4, s.at(4).keep { c | trouble?(c) } ++ s.at(4).reject { c | trouble?(c) })
                 key := key_of(s)
                 if(!groups.has?(key)) { groups.set!(key, Group.new(s.at(2), key)) }

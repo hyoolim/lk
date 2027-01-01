@@ -58,8 +58,8 @@ on('undo') \{ seen.clear! }
 
 1. tea, in 10 recordings (16 of 40 times)
    At first only when the first number in '7 teas make $24' is 7 or more, and not 6 or less
-   For example 108.gibo, step 1: tea=9
-       9 teas make $27  →  9 teas make $28
+   For example 106.gibo, step 1: tea=7
+       7 teas make $21  →  7 teas make $22
    Because of that, later steps differ too: note (10)")
     .test('something that nobody sees yet', compare(code, code.replace('push!(total)', 'push!(total + 1)'), clicks.limit(3)), "3 recordings with 12 steps
       3 give something else, in 1 way
@@ -111,7 +111,7 @@ on(Pay) { p |
 
 1. Add, in 12 recordings (12 of 36 times)
    Only when size is \'large\'
-   For example 108.gibo, step 1: Add {"id":1,"size":"large"}
+   For example 102.gibo, step 1: Add {"id":1,"size":"large"}
    It prints nothing, but keeps something else:
        orders[].price: 5  →  6
    Because of that, later steps differ too: Pay (12)

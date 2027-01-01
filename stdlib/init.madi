@@ -1,7 +1,50 @@
 # "Classes"
 Global.Able := type { }
 Global.Enumerable := type(Able) { }
-Global.Range := Object.with { }
+
+# Range
+# The values from one to another, such as 1.to(5) or 0.to(1, 0.1).
+Global.Range := type(Enumerable) {
+    from : Object
+    to : Object
+    step : Object?
+
+    .new := { from, to | SELF { from = from; to = to } }
+    .new += { from, to, step |
+        if(step == 0) { raise('The step of a range cannot be 0') }
+        SELF { from = from; to = to; step = step }
+    }
+    each := { block |
+        rv := .from
+        if(!.step.nil?) {
+            if(block.minimum_argument_size <= 1) { ._each_step { i, v | block(v) } } else { ._each_step(block) }
+        } else if(block.minimum_argument_size <= 1) {
+            while((rv <=> .to) <= 0) {
+                block(rv)
+                rv = rv.succ
+            }
+        } else {
+            i := 0
+            while((rv <=> .to) <= 0) {
+                block(i, rv)
+                rv = rv.succ
+                i = i + 1
+            }
+        }
+    }
+    _each_step := { block |
+        i := 0
+
+        # Multiplies instead of adding, so that 0.1 adds up
+        v := .from
+        while(.step > 0 ? { v <= .to } ! { v >= .to }) {
+            block(i, v)
+            i += 1
+            v = .from + (.step * i)
+        }
+    }
+    toCode := { -> String | .from.toCode ++ '.to(' ++ .to.toCode ++ (.step.nil? ? '' ! { ', ' ++ .step.toCode }) ++ ')' }
+}
 
 # Comparable
 # For a type with its own <=>, as in Size := type(Comparable) { ... }
@@ -623,7 +666,7 @@ Sequence.extend {
     # Both ends of the range are included, and negative ones count from
     # the end.
     .slice! += { a : Range |
-        if(!a._retrieve('step').nil?) { raise('Cannot take a part with a range that has steps') }
+        if(!a.step.nil?) { raise('Cannot take a part with a range that has steps') }
         start := a.from < 0 ? { a.from + .size } ! { a.from }
         end := a.to < 0 ? { a.to + .size } ! { a.to }
         .slice!(a.from, (end - start + 1).max(0))
@@ -862,61 +905,6 @@ Object.extend {
 }
 # Random
 
-# Range
-Range.extend {
-    .each := { block |
-        rv := .from
-        if(block.minimum_argument_size <= 1) {
-            while((rv <=> .to) <= 0) {
-                block(rv)
-                rv = rv.succ
-            }
-        } else {
-            i := 0
-            while((rv <=> .to) <= 0) {
-                block(i, rv)
-                rv = rv.succ
-                i = i + 1
-            }
-        }
-    }
-    .init! := { .from, .to | }
-
-    # Returns true if both have the same ends and steps, false otherwise.
-    .'==' := { other : Range -> Boolean |
-        parts := { range | ['from', 'to', 'step'].map { name | range._retrieve(name) } }
-        SELF.same_object?(other) ? True ! { parts(SELF) == parts(other) }
-    }
-    .'==' += { other -> Boolean | False }
-    .init! += { from, to, step |
-        if(step == 0) { raise('The step of a range cannot be 0') }
-        .init!(from, to)
-        .step := step
-        .each := { block |
-            if(block.minimum_argument_size <= 1) {
-                ._each_step { i, v | block(v) }
-            } else {
-                ._each_step(block)
-            }
-        }
-    }
-    ._each_step := { block |
-        i := 0
-
-        # Multiplies instead of adding, so that 0.1 adds up
-        v := .from
-        while(.step > 0 ? { v <= .to } ! { v >= .to }) {
-            block(i, v)
-            i += 1
-            v = .from + (.step * i)
-        }
-    }
-    .toCode := { -> String |
-        .from.toCode ++ '.to(' ++ .to.toCode ++ (._retrieve('step').nil? ? '' ! { ', ' ++ .step.toCode }) ++ ')'
-    }
-    .also(Enumerable)
-}
-
 # Set
 # Values without an order that matters, where each is only in it once.
 # It takes what can be the key of a map, and goes over them in the order
@@ -957,16 +945,18 @@ Global.Set := type(Enumerable) {
 # is before what is found out once for each, by the block. The items are lists
 # with what the block returned, a number that counts up, and the value. Each is
 # at most as big as those at twice its position + 1 and + 2
-Global.Heap := Object.with { }
-Heap.extend {
-    .init! := { | ._items := []; ._added := 0; ._using := [] }
-    .init! += { items | .init!; .add_all!(items) }
+Global.Heap := type(Enumerable) {
+    _items := []
+    _added := 0
+    _using := []
+    .new := { | SELF { } }
+    .new += { items | SELF { } .add_all!(items) }
 
     # Returns an empty one that goes by what the block returns.
-    .by := { using : Function -> Heap | heap := .new; heap._using.push!(@using); heap }
+    .by := { using : Function -> Heap | heap := SELF { }; heap._using.push!(@using); heap }
 
     # Values that are the same come out in the order in which they were added.
-    .add! := { v -> Heap |
+    add! := { v -> Heap |
         key := ._using.size == 0 ? { @v } ! { ._using.at(0)(@v) }
         item := [@key, ._added, @v]
         ._added += 1
@@ -974,13 +964,13 @@ Heap.extend {
         ._rise!(._items.size - 1, item)
         SELF
     }
-    .add_all! := { items -> Heap | items.each { v | .add!(@v) }; SELF }
+    add_all! := { items -> Heap | items.each { v | .add!(@v) }; SELF }
 
     # Returns the smallest one without removing it, or Nil.
-    .first := { | .size == 0 ? Nil ! { ._items.at(0).at(2) } }
+    first := { | .size == 0 ? Nil ! { ._items.at(0).at(2) } }
 
     # Removes the smallest one and returns it, or Nil if it's empty.
-    .pop! := { |
+    pop! := { |
         items := ._items
         if(items.size == 0) { return(Nil) }
         result := items.at(0)
@@ -1010,7 +1000,7 @@ Heap.extend {
         }
         result.at(2)
     }
-    ._rise! := { at, item |
+    _rise! := { at, item |
         items := ._items
         above := (at - 1) // 2
         while(at > 0 && ._before?(item, items.at(above))) {
@@ -1020,28 +1010,27 @@ Heap.extend {
         }
         items.set!(at, item)
     }
-    ._before? := { a, b |
+    _before? := { a, b |
         found := a.at(0) <=> b.at(0)
         found == 0 ? { a.at(1) < b.at(1) } ! { found < 0 }
     }
-    .clear! := { -> Heap | ._items = []; SELF }
-    .clone := { -> Heap |
-        heap := .new
+    clear! := { -> Heap | ._items = []; SELF }
+    clone := { -> Heap |
+        heap := Heap { }
         heap._items = ._items.clone
         heap._added = ._added
         heap._using = ._using
         heap
     }
-    .size := { -> Integer | ._items.size }
+    size := { -> Integer | ._items.size }
 
     # In order, and all of them stay in it.
-    .toList := { -> List |
+    toList := { -> List |
         ._items.sort { a, b | ._before?(a, b) ? -1 ! 1 } .map { item | item.at(2) }
     }
-    .each := { block | .toList.each(@block) }
-    .toCode := { -> String | 'Heap.new(' ++ .toList.toCode ++ ')' }
-    .toString := { -> String | .toCode }
-    .also(Enumerable)
+    each := { block | .toList.each(@block) }
+    toCode := { -> String | 'Heap.new(' ++ .toList.toCode ++ ')' }
+    toString := { -> String | .toCode }
 }
 
 # OneOf
@@ -1174,14 +1163,12 @@ Record.extend {
 # see what would have happened. An Answer is what the world replied to
 # something the program asked, so it only makes sense with the question.
 Global.Input := type { }
-Global.Action := type { }
-Global.Answer := type { }
-Action.also(Input)
-Answer.also(Input)
+Global.Action := type(Input) { }
+Global.Answer := type(Input) { }
 
 # Makes the type of an Action, like type does for others
 Core.extend {
-    .action := { fields : Function | made := type(fields); made.also(Action); made }
+    .action := { fields : Function | type(Action, fields) }
 }
 
 # Secret
@@ -1474,7 +1461,7 @@ Global.random := { limit : Integer -> Integer |
 # in, but 60.s and 1.min are equal.
 DurationUnit := one_of('ms', 's', 'min', 'h', 'd')
 unit_sizes := Map.new([['ms', 1], ['s', 1000], ['min', 60_000], ['h', 3_600_000], ['d', 86_400_000]])
-Global.Duration := type { amount : Number, unit : DurationUnit }
+Global.Duration := type(Comparable) { amount : Number, unit : DurationUnit }
 
 # What else can be added to one, such as a size in CSS. That can't add a
 # case later on, since a type stays as it is once it has a record
@@ -1500,7 +1487,6 @@ Duration.extend {
     .'/' += { other : Duration -> Number | .seconds / other.seconds }
     .negate := { -> Duration | SELF * -1 }
     .'<=>' := { other : Duration -> Integer | .seconds <=> other.seconds }
-    .also(Comparable)
     .'==' := { other : Duration -> Boolean | .seconds == other.seconds }
     .'==' += { other -> Boolean | False }
     .toString := { -> String | ._type? ? 'Duration' ! { .amount.toString ++ .unit } }
@@ -1650,7 +1636,7 @@ Global.Date := { |
 # Time
 # A moment, in seconds since the start of 1970, and how many seconds the
 # clocks at some place are ahead of UTC. With a time zone, that's looked up
-Global.Time := type { seconds : Number, offset : Integer = 0, zone : String? }
+Global.Time := type(Comparable) { seconds : Number, offset : Integer = 0, zone : String? }
 Time.extend {
     pad := { n | (n < 10 ? '0' ! '') ++ n.toString }
     .at := { seconds : Number -> Time | Time { seconds = seconds } }
@@ -1710,7 +1696,6 @@ Time.extend {
     .'+' += { time : Duration | SELF + time.seconds }
     .'-' += { time : Duration | SELF - time.seconds }
     .'<=>' := { other : Time | .seconds <=> other.seconds }
-    .also(Comparable)
     .'==' := { other : Time -> Boolean | .seconds == other.seconds }
     .'==' += { other -> Boolean | False }
     .toString := { -> String | ._type? ? 'Time' ! { .date.toString ++ ' ' ++ .clock } }
@@ -2142,23 +2127,27 @@ api_part := { |
     }
     api_parts.at(0)
 }
-Global.API := Object.with {
+Global.API := type {
 
     # Keys are lists with 'header' or 'query', a name and a value. The
     # headers are sent with every call, and both can change at any time.
-    .init! := {
-        .server : String
+    server : String
+    keys : List
+    headers := []
+    carrier : List
+    .new := {
+        server : String
         carry : Function
-        .keys : List
+        keys : List
         ---
-        .headers := []; .carrier := [@carry]
+        SELF { server = server; keys = keys; carrier = [@carry] }
     }
-    .carry := { request | carry := .carrier.at(0); carry(request) }
-    .send := { call : Object | api_part().send(SELF, call) }
+    carry := { request | carry := .carrier.at(0); carry(request) }
+    send := { call : Object | api_part().send(SELF, call) }
 
     # Stands for the null of JSON in what's sent, since Nil leaves a
     # field out.
-    .Null := Object.with { .toString := 'Null' }
+    .Null := (type { toString := 'Null' }) { }
 
     # Has the status, the reply and the name of the call.
     .Failed := type(Error) { status : Integer = 0, reply : Object?, call : String? }

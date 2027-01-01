@@ -11,6 +11,7 @@
 # does the rest, and is only loaded by those who open one.
 needs(DynamicLibrary, File, Global, VirtualMachine)
 
+UncheckedServer := type { toString := { | 'Connection.Unchecked' } }
 Connection := type { }
 Connection.extend {
     now := VirtualMachine._retrieve('seconds since epoch')
@@ -44,7 +45,7 @@ Connection.extend {
     }
 
     # For encrypt!, when nobody can know who's at the other end
-    .Unchecked := Object.with { .toString := { | 'Connection.Unchecked' } }
+    .Unchecked := UncheckedServer { }
 
     # Connects to a server by its name or address. It waits for at most so many
     # seconds, which is 30 if nothing is said, here and every time later on.
@@ -152,7 +153,7 @@ Connection.extend {
             encrypt! += { trusted : String | encrypt(check_file(trusted), True, Nil) }
 
             # Nobody can listen then, but it could be another server
-            encrypt! += { unchecked : Connection.Unchecked | encrypt('', False, Nil) }
+            encrypt! += { unchecked : UncheckedServer | encrypt('', False, Nil) }
 
             # For protocols that put what both sides say about the encryption into
             # messages of their own, such as the one of SQL Server. The function
@@ -160,7 +161,7 @@ Connection.extend {
             encrypt_inside! := { exchange : Function | encrypt('', True, @exchange) }
             encrypt_inside! += { trusted : String, exchange : Function | encrypt(check_file(trusted), True, @exchange) }
             encrypt_inside! += {
-                unchecked : Connection.Unchecked
+                unchecked : UncheckedServer
                 exchange : Function
                 ---
                 encrypt('', False, @exchange)

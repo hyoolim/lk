@@ -137,7 +137,7 @@ add_commas := { text |
 
 # Decimal
 # A number that's kept as people write it, so 0.1 + 0.2 is 0.3.
-Global.Decimal := type { digits : Integer, places : Integer.from(0, MostDigits) = 0 }
+Global.Decimal := type(Comparable) { digits : Integer, places : Integer.from(0, MostDigits) = 0 }
 
 # Money
 # An amount of one currency. It's a whole number of the smallest unit that
@@ -157,7 +157,7 @@ add_currencies(3, 'BHD IQD JOD KWD LYD OMR TND')
 symbols := Map.new([['USD', '$'], ['EUR', '€'], ['GBP', '£'], ['JPY', '¥'], ['KRW', '₩'], ['INR', '₹']])
 
 Currency := String.where('the code of a currency, such as USD') { code | decimals_of.has?(code) }
-Global.Money := type { units : Integer, currency : Currency }
+Global.Money := type(Comparable) { units : Integer, currency : Currency }
 
 Decimal.extend {
     decimal_of := { number | number.is?(Decimal) ? number ! { number.decimal } }
@@ -244,7 +244,6 @@ Decimal.extend {
 
     .'<=>' := { other : Number -> Integer | compare(SELF, other) }
     .'<=>' += { other : Decimal -> Integer | compare(SELF, other) }
-    .also(Comparable)
     .'==' := { other : Number -> Boolean | compare(SELF, other) == 0 }
     .'==' += { other : Decimal -> Boolean | compare(SELF, other) == 0 }
     .'==' += { other -> Boolean | False }
@@ -425,7 +424,6 @@ Money.extend {
     .sign := { -> Integer | .units <=> 0 }
 
     .'<=>' := { other : Money -> Integer | check_same(SELF, other, 'compare'); .units <=> other.units }
-    .also(Comparable)
     .'==' := { other : Money -> Boolean | .units == other.units && .currency == other.currency }
     .'==' += { other -> Boolean | False }
 

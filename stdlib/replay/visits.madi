@@ -25,14 +25,13 @@ Replay.extend {
 
     # A request from a visitor, as it is in the recording. visitor is Nil if the
     # program doesn't want to know who it is
-    .Visit := type {
+    .Visit := type(Action) {
         method : VisitMethod = 'GET'
         address : String = '/'
         headers : List = []
         body : String = ''
         visitor : String?
     }
-    .Visit.also(Action)
     .Visit.extend {
         .path := { -> String | .address.before('?') }
         .header := { name : String |
@@ -42,35 +41,37 @@ Replay.extend {
     }
 
     # The same with what's in it, which is what an on gets
-    .Asked := Object.with {
-        .method := 'GET'
-        .address := '/'
-        .path := '/'
-        .headers := []
-        .body := ''
-        .visitor := Nil
-        ._parts := Nil
+    .Asked := type {
+        method : String
+        address : String
+        path : String
+        headers : List
+        body : String
+        visitor : String?
+        _parts : Object?
 
         # Gives the Password that was sent under a name, see passwords.madi
-        ._password := Nil
-        .init! := { visit, key, password |
-            ._password := @password
-            .method := visit.method
-            .address := visit.address
-            .path := visit.path
-            .headers := visit.headers
-            .body := visit.body
-            .visitor := visit.visitor
-            ._parts := Replay.visit_parts(visit, key)
+        _password : Function?
+        .new := { visit, key, password |
+            SELF {
+                method = visit.method
+                address = visit.address
+                path = visit.path
+                headers = visit.headers
+                body = visit.body
+                visitor = visit.visitor
+                _parts = Replay.visit_parts(visit, key)
+                _password = @password
+            }
         }
-        .header := { name : String |
+        header := { name : String |
             found := .headers.find { h | h.at(0) == name.lc }
             if(!found.nil?) { found.at(1) }
         }
 
         # What was sent under a name, in the address or in a form, or Nil
-        .at := { name : String | found := .all(name); found.size == 0 ? Nil ! { found.at(0) } }
-        .all := { name : String |
+        at := { name : String | found := .all(name); found.size == 0 ? Nil ! { found.at(0) } }
+        all := { name : String |
             found := []
             [._parts.path, ._parts.query, ._parts.form].each { pairs |
                 if(found.size == 0) { found = pairs.keep { p | p.at(0) == name } .map { p | p.at(1) } }
@@ -79,9 +80,9 @@ Replay.extend {
         }
 
         # The JSON that was sent, or what a type makes of what was sent
-        .json := { | ._parts.json.nil? ? Nil ! { ._parts.json.at(0) } }
-        .as := { kind | Replay.read_visit(SELF, kind) }
-        .toString := { | 'Request ' ++ .method ++ ' ' ++ .address }
+        json := { | ._parts.json.nil? ? Nil ! { ._parts.json.at(0) } }
+        as := { kind | Replay.read_visit(SELF, kind) }
+        toString := { | 'Request ' ++ .method ++ ' ' ++ .address }
     }
 
     # A route is written as it is in a request, such as GET /teas/{name}

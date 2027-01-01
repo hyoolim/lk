@@ -1,0 +1,162 @@
+# Keeps data in Postgres, or in CockroachDB, Neon, Supabase and others that speak
+# the same protocol. https://www.postgresql.org/docs/current/protocol.html
+#
+#   shop := Postgres.open('postgres://user:password@localhost/shop')
+#   shop.all(Order, 'select * from orders where tea = ?', 'chai')
+#   shop.change { shop.add('orders', order); shop.run('update stock set count = count - 1') }
+#
+# The methods are those of Database, see database/database.madi.
+#
+#   sql.madi     finds the places for values in SQL
+#   values.madi  values as the text that Postgres has for them, and back
+#   line.madi    one connection, with its messages
+needs(Database, ServiceTools)
+Postgres := Object.with { }
+PostgresMessage := type { channel : String, text : String }
+PostgresMessage.extend {
+    # Returns what's in it as another type.
+    .read := { kind | ServiceTools.from_text(.text, kind) }
+}
+
+# An error that the server answered with. code has five letters or digits,
+# https://www.postgresql.org/docs/current/errcodes-appendix.html
+PostgresRefused := Error.with { }
+Ports := Map.new([['postgres', 5432], ['postgresql', 5432]])
+refused := { message, code |
+    made := PostgresRefused.new(message)
+    made.code := code
+    made
+}
+
+# What's special about it, compared with SQLite
+kind_with := { around |
+    title := 'Postgres'
+    quote := { name | (name % '.').map { part | '"' ++ part.replace('"', '""') ++ '"' } .join('.') }
+    nothing := 'default values'
+    after_add := ' returning *'
+    id_of := { result | result.at(3) }
+    numbers_in_text? := True
+
+    # Lists stay lists, since Postgres has those
+    to_column := { value | value.is?(List) ? { value.map { v | to_column(v) } } ! { Database.to_column(value) } }
+    together := { block | around(@block) }
+    SCOPE
+}
+Postgres.extend {
+    .Message := PostgresMessage
+    .Refused := PostgresRefused
+    .refused := { message, code | refused(message, code) }
+
+    # What open gives, but without a server, for madi check
+    .example := { | .open('postgres://localhost') }
+
+    # What madi check can't see, since it's made from functions.
+    .names := { -> List | .example._slots ++ ServiceTools.listener_names ++ ['channel'] }
+
+    # Connects to a server, such as postgres://user:password@localhost:5432/shop.
+    # ?sslmode=require at the end encrypts it. It opens the connection for the
+    # first question, and another one after it broke.
+    .open := { address : String | open_place(address, []) }
+
+    # The same with a file of certificates to trust, such as 'ca.pem'.
+    .open += { address : String, trust | open_place(address, [trust]) }
+    open_place := { address, trust |
+        place := read_place(address, trust)
+        open := { | open_line(place) }
+        turns := ServiceTools.take_turns(@open)
+
+        # The one that has a change right now. Nobody else gets a turn until it's over
+        current := Nil
+        ask := { request |
+            on := { line | request.size == 1 ? { line.control(request.at(0)) } ! { line.ask(request.at(0), request.at(1), False) } }
+            result := current.nil? ? { turns.use { line | asking(line, @on) } } ! { asking(current, @on) }
+            result.is?(PostgresRefused) ? { raise(result) } ! { result }
+        }
+        together := { block |
+            if(!current.nil?) { return(block()) }
+            result := turns.use { line |
+                line.alone {
+                    current = line
+                    rescue { e | current = Nil; [e] }
+                    done := [block()]
+                    current = Nil
+                    [Nil, done.at(0)]
+                }
+            }
+            if(result.size == 1) { raise(result.at(0)) }
+            result.at(1)
+        }
+        made := Database.asking_server(@ask, { | !current.nil? && current.changing? }, kind_with(@together))
+        made.extend {
+            # Sends a message to those who listen now, or once a change is over.
+            .notify := { channel : String, value | ask(['select pg_notify(?, ?)', [channel, ServiceTools.to_text(value)]]); Nil }
+
+            # Waits for messages to channels. Messages from before are gone.
+            .listen := { channels... | listen(@open, channels) }
+
+            # Ends the connection. Later uses of it are an error.
+            .close! := { | turns.close!; Nil }
+        }
+        made
+    }
+
+    # For a program with steps, see replay/services.madi
+    .asking := { ask | Database.asking_server(@ask, { | True }, kind_with { block | block() }) }
+    .for_steps := { address |
+        place := read_place(address, [])
+        line := Nil
+        here := { |
+            if(!line.nil? && !line.open?) { line = Nil }
+            if(line.nil?) { line = open_line(place) }
+            line
+        }
+        make := { |
+            ask := { sql, values, only_reads? | here().ask(sql, values, only_reads?) }
+            control := { word | here().control(word) }
+            changing? := { | !line.nil? && line.changing? }
+            close := { | if(!line.nil?) { line.close! } }
+            SCOPE
+        }
+
+        # Says now if there's no such server
+        here()
+        Database.server_for_steps(make())
+    }
+}
+
+# What the server says no to isn't about the connection, so that one goes on
+asking := { line, block |
+    rescue { e | e.is?(PostgresRefused) ? { e } ! { raise(e) } }
+    block(line)
+}
+read_place := { address, trust |
+    place := ServiceTools.read_address(address, Ports)
+    mode := place.options.at('sslmode') ||| (trust.size > 0 || place.options.has?('sslrootcert') ? 'require' ! 'disable')
+    if(!['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'].has?(mode)) { raise("sslmode can't be {mode}. Use require or disable") }
+    if(trust.size == 0 && place.options.has?('sslrootcert')) { trust = [place.options.at('sslrootcert')] }
+    seconds := (place.options.at('timeout') ||| '30').toNumber
+    if(seconds.nil? || seconds <= 0) { raise('The timeout in the address has to be a number of seconds') }
+    SCOPE
+}
+
+# What waits for messages has a connection for itself
+listen := { open, channels |
+    if(channels.size == 0) { raise('listen needs the name of a channel') }
+    waiting := []
+    keep := { line | line.messages.each { [channel, text] | waiting.push!(PostgresMessage { channel = channel, text = text }) }; line.messages.clear! }
+    begin := { |
+        line := open()
+        once {
+            rescue { e | line.close!; raise(e) }
+            line.ask(channels.map { c | 'listen "' ++ c.replace('"', '""') ++ '"' } .join('; '), [], False)
+            keep(line)
+        }
+        line
+    }
+    take := { line | line.take_message; keep(line) }
+    made := ServiceTools.listener(waiting, @begin, @take, 30) { line | line.ask('', [], False); keep(line) }
+
+    # It gets everything from here on, so it has to have begun
+    made.turns.use { line | Nil }
+    made
+}

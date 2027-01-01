@@ -23,10 +23,10 @@
 #                       it also has settle and roll_back for everything since
 #                       the last one, and mark and undo for a part of that. With
 #                       read(request) it can be asked while drawing and in rules
-needs(Base64, Connection, Environment, Web)
+needs(Base64, Connection, Environment, Postgres, Web)
 
 # What comes before :// in an address, and the library for it
-Kinds := Map.new
+Kinds := Map.new([['postgres', { | Postgres }], ['postgresql', { | Postgres }]])
 
 # What JSON doesn't have: strings that aren't text, infinity, and an order of
 # names, which isn't the one of JSON.write then
@@ -170,7 +170,7 @@ Replay.extend {
             kinds.set!(name, kind.clone)
         }
         marked := []
-        call := { s, what | do := [s._retrieve(what)]; if(!do.at(0).nil?) { it := do.at(0); it() }; Nil }
+        call := { s, what | do := [s._retrieve(what)]; if(!do.at(0).nil?) { it := do.at(0); Connection.alone { it() } }; Nil }
         all := { what |
             found.values.each { s | call(s, what) }
             marked.clear!
@@ -203,7 +203,19 @@ Replay.extend {
 
         # Keeps what the last step did, or takes back all of it or what came after
         # its timers
-        settle := { | all('settle') }
+        # If one can't keep it, that's in the recording like an answer
+        unsettled := []
+        settle := { |
+            marked.clear!
+            found.pairs.each { [name, s] |
+                rescue { e |
+                    unsettled.push!([name, Settle, .service_text([e.message.toString, e._retrieve('code')]), True])
+                    raise(e)
+                }
+                call(s, 'settle')
+            }
+            Nil
+        }
         roll_back := { | all('roll_back') }
         undo := { |
             marked.each { name | call(found.at(name), 'undo') }
@@ -220,6 +232,19 @@ library_of := { kind |
     if(!Kinds.has?(kind)) { raise("This Madi has no library for {kind}") }
     find := Kinds.at(kind)
     find()
+}
+
+# Raises what a service said at the end of a step that it couldn't keep
+Settle := '["settle"]'
+Replay.extend {
+    .settle_again := { recording, step |
+        last := (step.refused.nil? ? step.calls ! step.calls_after).last
+        if(!last.nil? && last.at(1) == Settle) {
+            said := .service_value(last.at(2))
+            raise(library_of(recording.services.at(last.at(0))).refused(said.at(0), said.at(1)))
+        }
+        Nil
+    }
 }
 
 # JSON with what fits on one line

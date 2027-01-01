@@ -6,7 +6,9 @@ step, so whatever puts back only one of them breaks it: refused steps, errors in
 that wait. It records them with madi record on a real file, twice, and changes the code in between. Then it replays the
 recordings, looks at pasts with something else in them, and lets madi try loose.
 
-Usage: database.py path/to/madi path/to/stdlib [seed] [count]
+Usage: database.py path/to/madi path/to/stdlib [seed] [count] [address of a server]
+
+With an address such as postgres://test:test@localhost/test, each program gets a new database there instead of a file.
 """
 import os
 import random
@@ -21,8 +23,8 @@ from concurrent.futures import ThreadPoolExecutor
 SLOW = 10 if 'asan' in sys.argv[1] else 1
 NAMES = ['a', 'b', 'c']
 START = '''Row := type {{ k : String, v : Integer }}
-database.run('create table if not exists t (k text primary key, v integer check (v < 60))')
-database.run("insert or ignore into t values ('a', {a}), ('b', {b}), ('c', 0)")
+database.run('create table if not exists t (k varchar(9) primary key, v integer check (v < 60))')
+if(database.first(Integer, 'select count(*) from t') == 0) {{ database.run("insert into t values ('a', {a}), ('b', {b}), ('c', 0)") }}
 extra := database.run('{extra}').rows
 get := {{ k | database.first(Integer, 'select v from t where k = ?', k) }}
 a := get('a')
@@ -34,6 +36,17 @@ always('the same') {{ all() == [a, b, c] }}
 '''
 
 
+# The seconds since 1970, and a place for programs of each kind
+SECONDS = {
+    'file': "unixepoch('now')",
+    'postgres': 'floor(extract(epoch from now()))::int',
+    'mysql': 'unix_timestamp()',
+}
+KIND_LIBRARY = {'postgres': 'Postgres', 'mysql': 'MySQL'}
+SERVER = sys.argv[5] if len(sys.argv) > 5 else None
+KIND = SERVER.split(':')[0] if SERVER else 'file'
+
+
 class Maker:
     def __init__(self, r):
         self.r = r
@@ -43,7 +56,7 @@ class Maker:
         name = r.choice(NAMES)
         return r.choice([str(r.randrange(20)), name, f'{name} + {r.randrange(1, 5)}', f"get('{name}') - {r.randrange(4)}", f'random({r.randrange(1, 9)})',
             "database.first(Integer, 'select count(*) from t where v > ?', " + name + ')',
-            "database.first(Integer, \"select unixepoch('now')\") - now.floor + " + name])
+            f'database.first(Integer, "select {SECONDS[KIND]}") - now.floor + ' + name])
 
     def put(self, end):
         name = self.r.choice(NAMES)
@@ -89,12 +102,12 @@ class Maker:
         r = self.r
         end = '\n    '
         text = start.format(a=r.randrange(9), b=r.randrange(9), extra=r.choice([
-            'select 1', "update t set v = v where k = \\'a\\'", 'create table if not exists u (x)', 'create index if not exists i on t(v)']))
+            'select 1', "update t set v = v where k = \\'a\\'", 'create table if not exists u (x integer)', 'delete from t where v > 100']))
 
         for name in ['x'] + r.sample(['y', 'z'], r.randrange(1, 3)):
             text += f"on('{name}') {{{end}" + end.join(self.body(end)) + '\n}\n'
         for _ in range(r.randrange(3)):
-            text += f'every({r.choice([0.02, 0.05, 0.11]) * SLOW}) {{{end}' + end.join(self.body(end, False)) + '\n}\n'
+            text += f'every({r.choice([0.02, 0.05, 0.11]) * (10 if SERVER else SLOW)}) {{{end}' + end.join(self.body(end, False)) + '\n}\n'
 
         # Rules that some steps break, about either of them
         for i in range(r.randrange(1, 4)):
@@ -146,11 +159,19 @@ def check(madi, lib, seed, folder):
         return f'FAILED: program {seed}, {what}\n{output[-3000:]}\n' + '\n--- other code:\n'.join(programs)
 
     write('other.madi', programs[2])
+    place = 'p.db'
+
+    if SERVER:
+        place = f'{SERVER.rpartition("/")[0]}/p{seed}'
+        write('make.madi', f"db := {KIND_LIBRARY[KIND]}.open('{SERVER}')\ndb.run('drop database if exists p{seed}')\ndb.run('create database p{seed}')\n")
+        code, said = run('make.madi')
+        if code != 0:
+            return failed('no database', said)
 
     for n, name in enumerate(['p.gibo', 'p-2.gibo']):
         write('p.madi', programs[n])
         command = 'run' if r.random() < 0.15 else 'record'
-        live = subprocess.Popen([madi, '-l', lib, command, '--database', 'p.db', 'p.madi'], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        live = subprocess.Popen([madi, '-l', lib, command, '--database', place, 'p.madi'], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
         # Real time, so timers and calls that wait come in between
         try:
@@ -187,7 +208,7 @@ def check(madi, lib, seed, folder):
         if said != 'done\n' and not re.search(r'cannot be known|ended with an error|There is no|stopped at', said):
             return failed(f'pasts of {name}', said)
 
-    if seed % 4 == 0 and SLOW == 1:
+    if seed % 4 == 0 and SLOW == 1 and not SERVER:
         # It can wait for a day, which is many timers
         write('try.madi', re.sub(r'every\([\d.]+\)', 'every(1000)', programs[2]))
         code, said = run('try', '--count', '30', '--seed', '1', 'try.madi')
@@ -249,7 +270,7 @@ def main():
     with tempfile.TemporaryDirectory() as temporary, ThreadPoolExecutor(os.cpu_count()) as pool:
         folder = os.environ.get('DATABASE_OUT') or temporary
         os.mkdir(os.path.join(folder, 'commands'))
-        problem = commands(madi, lib, os.path.join(folder, 'commands'))
+        problem = None if SERVER else commands(madi, lib, os.path.join(folder, 'commands'))
 
         if problem:
             sys.exit(problem)

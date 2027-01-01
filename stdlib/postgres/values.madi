@@ -1,0 +1,97 @@
+# Values as the text that Postgres has for them, and back. The numbers are those
+# of its types, which never change. What's not here stays text, such as a
+# numeric like 4.50, a date, or JSON. The type of a field makes more of it.
+# https://github.com/postgres/postgres/blob/master/src/include/catalog/pg_type.dat
+needs(Hex, JSON)
+Bytea := 17
+Json := [114, 3802]
+read_number := { text | text == 'NaN' ? text ! { text == 'Infinity' ? { Float.infinity } ! { text == '-Infinity' ? { -Float.infinity } ! { text.toNumber } } } }
+Readers := Map.new([
+    [17, { text | text.startsWith('\\x') ? { Hex.read(text.offset(2)) } ! text }]
+    [700, @read_number], [701, @read_number]
+])
+
+# What src/bytes.c reads: whole numbers, and yes or no
+Letters := Map.new([[20, 'i'], [21, 'i'], [23, 'i'], [26, 'i'], [16, 'b']])
+
+# Lists, and the type of what's in them
+Lists := Map.new([
+    [1000, 16], [1001, 17], [1005, 21], [1007, 23], [1016, 20], [1028, 26], [1021, 700], [1022, 701], [1231, 1700], [1009, 25]
+    [1015, 1043], [1014, 1042], [1002, 18], [2951, 2950], [1182, 1082], [1115, 1114], [1185, 1184], [1183, 1083], [199, 114], [3807, 3802], [1041, 869]
+])
+# One of a list
+read_value := { text, kind |
+    reader := [Readers.at(kind)]
+    letter := Letters.at(kind)
+    if(!reader.at(0).nil?) {
+        read := reader.at(0)
+        read(text)
+    } else {
+        letter.nil? ? text ! { letter == 'i' ? { text.toInteger } ! { text == 't' } }
+    }
+}
+
+# A list such as {1,NULL,"with \" and ,"}. One can have others in it, and say
+# where it starts to count, as in [0:1]={1,2}
+read_list := { text, kind |
+    at := text.startsWith('[') ? { text.find('=') + 1 } ! 0
+    Ends := ',}'.toCharacterSet
+    read_one := { |
+        sign := text.at(at)
+        if(sign == 0c{) {
+            at += 1
+            all := []
+            while(text.at(at) != 0c}) {
+                all.push!([read_one()].at(0))
+                if(text.at(at) == 0c,) { at += 1 }
+            }
+            at += 1
+            all
+        } else if(sign == 0c") {
+            parts := []
+            at += 1
+            while(text.at(at) != 0c") {
+                if(text.at(at) == 0c\\) { at += 1 }
+                parts.push!(text.at(at, 1))
+                at += 1
+            }
+            at += 1
+            read_value(parts.join, kind)
+        } else {
+            end := text.find(Ends, at)
+            part := text.at(at, end - at)
+            at = end
+            part == 'NULL' ? Nil ! { read_value(part, kind) }
+        }
+    }
+    read_one()
+}
+
+# A value for a place whose type is known, or 0 if nobody asked. A text with a
+# byte that's 0 can only be bytes
+write_value := { value, kind |
+    if(value.nil?) {
+        Nil
+    } else if(value.is?(List)) {
+        Json.has?(kind) || kind == 25 ? { JSON.write(value) } ! { write_list(value, Lists.at(kind) ||| 0) }
+    } else if(value.is?(Boolean)) {
+        value ? 'true' ! 'false'
+    } else if(value.is?(String)) {
+        kind == Bytea || !plain?(value) ? { '\\x' ++ Hex.write(value) } ! value
+    } else if(value.is?(Float) && !value.finite?) {
+        value > 0 ? 'Infinity' ! '-Infinity'
+    } else {
+        value.toString
+    }
+}
+write_list := { list, kind |
+    '{' ++ list.map { v |
+        if(v.nil?) { 'NULL' } else if(v.is?(List)) { write_list(v, kind) } else { '"' ++ write_value(v, kind).replace('\\', '\\\\').replace('"', '\\"') ++ '"' }
+    } .join(',') ++ '}'
+}
+Zero := String.from_bytes([0])
+text? := { value | rescue { e | False }; JSON.write(value); True }
+plain? := { value | !value.has?(Zero) && text?(value) }
+
+# What Postgres would read in another way if it's for bytes or a list
+needs_kind? := { value | value.is?(List) || (value.is?(String) && (value.has?('\\') || !plain?(value))) }

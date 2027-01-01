@@ -70,6 +70,8 @@ parts_of := { turns |
         result.at(0)
     }
     together := { block | held.nil? ? { give(turns.use { line | line.alone { try(line) { hold(line, @block) } } }) } ! { block() } }
+    title := 'SqlServer'
+    to_column := { value | Database.to_column(value) }
     quote := { name | '[' ++ name.replace(']', ']]') ++ ']' }
     nothing := 'default values'
     after_add := '; select cast(scope_identity() as bigint)'

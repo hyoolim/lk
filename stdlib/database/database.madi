@@ -11,7 +11,7 @@ needs(DynamicLibrary, File, Global, JSON)
 Name := 'A-Za-z0-9_'.toCharacterSet
 
 # What a change did: how many rows it touched, and the id of the last new one
-Changed := type { rows : Integer, id : Integer }
+Changed := type { rows : Integer, id : Object? }
 
 Database := Object.with { }
 Database.extend {
@@ -49,6 +49,7 @@ Database.extend {
     # file of their own. words starts and ends a change, or one inside of
     # another. together runs a block while nobody else can ask something.
     .SQLite := {
+        title := 'Database'
         words := Map.new([
             ['begin', 'begin immediate'], ['commit', 'commit'], ['undo all', 'rollback']
             ['save', 'savepoint madi_change'], ['keep', 'release madi_change'], ['undo', 'rollback to madi_change; release madi_change']
@@ -59,6 +60,8 @@ Database.extend {
         nothing := 'default values'
         after_add := ''
         id_of := { result | result.at(3) }
+
+        to_column := { value | Database.to_column(value) }
 
         # Whether numbers with many digits come as text
         numbers_in_text? := False
@@ -94,7 +97,7 @@ Database.extend {
     # 'commit' or 'undo all', and 'save', 'keep' or 'undo' inside of that. Only the functions know those two, so a program can't get to them
     .asking := { ask, control, changing? | .asking(@ask, @control, @changing?, .SQLite) }
     .asking += { ask, control, changing?, kind |
-        ask_all := { sql, values, only_reads? | ask(sql, values.map { v | Database.to_column(v) }, only_reads?) }
+        ask_all := { sql, values, only_reads? | ask(sql, values.map { v | kind.to_column(v) }, only_reads?) }
         changed := { result | Changed { rows = result.at(2), id = result.at(3) } }
         row := { type, columns, values |
             place := []
@@ -136,11 +139,10 @@ Database.extend {
             .add := {
                 table : String
                 record : Record
-                -> Integer
                 ---
                 add(table, record._fields.map { name | [name, [record._retrieve(name)].at(0)] })
             }
-            .add += { table : String, values : Map -> Integer | add(table, values.pairs) }
+            .add += { table : String, values : Map | add(table, values.pairs) }
 
             # Calls the block. If it ends with an error, nothing that it did to the
             # database stays. It can't wait for anything, since others would see
@@ -166,7 +168,7 @@ Database.extend {
                     value
                 }
             }
-            .toString := { -> String | 'Database' }
+            .toString := { -> String | kind.title }
         }
         made
     }

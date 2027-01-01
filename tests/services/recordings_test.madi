@@ -1,0 +1,49 @@
+# Random programs that keep the same numbers in a database and in variables, as in tests/database/database.py, which is
+# what makes them. With COUNT=100 it runs more, and SEED=2 others
+needs(Container, Command, Directory, DynamicLibrary, Environment, File, Path)
+postgres := Container~start(Container.postgres)
+compare := { address |
+    library := DynamicLibrary.paths.first
+    made := Command.run(Command {
+        args = ['python3', 'tests/database/database.py', DynamicLibrary.program, library, Environment.at('SEED') ||| '1', Environment.at('COUNT') ||| '12', address]
+        together? = True
+        limit = 5.min
+    })
+    if(!made.ok?) { raise(made.output) }
+}
+compare("postgres://test:test@{postgres.address}/test")
+
+# What goes wrong, one after another. Each program gets these clicks, and prints something
+whole := { path | File.new(path).path }
+madi := [whole(DynamicLibrary.program)] ++ DynamicLibrary.paths.reverse.map { p | ['-l', whole(p)] } .flatten
+record := { address, code, clicks |
+    Directory.temporary { folder |
+        file := Path.join(folder.path, 'shop.madi')
+        File.write(file, code)
+        said := Command.run(Command { args = madi ++ ['record', '--database', address, file], input = clicks, together? = True, folder = folder.path }).output
+        again := Command.run(Command { args = madi ++ ['replay', file.replace('.madi', '.gibo')], together? = True, folder = folder.path })
+        if(!again.ok?) { raise(said ++ again.output) }
+        said
+    }
+}
+has := { text, part | if(!text.has?(part)) { raise("Expected {part.toCode} in:\n{text}") } }
+here := "postgres://test:test@{postgres.address}/test"
+said := record(here, '
+    database.run("create table one (n integer unique deferrable initially deferred)")
+    on("twice") { database.run("insert into one values (1), (1)"); writeLine("added") }
+    on("count") { writeLine("there are ", database.first(Integer, "select count(*) from one")) }
+    on("bad") { rescue { e | writeLine(e.message, " ", e.code) }; database.run("selec") }
+    on("gone") { rescue { e | writeLine("gone: ", e.message) }; database.run("select pg_terminate_backend(pg_backend_pid())") }
+', "count\nbad\ncount\ngone\ncount\n")
+has(said, 'there are 0')
+has(said, 'at or near "selec" 42601')
+has(said, 'gone: terminating connection')
+
+# What can't be kept at the end of a step ends the program, and a replay does the same
+said = record(here, 'on("twice") { database.run("insert into one values (1), (1)"); writeLine("added") }', "twice\n")
+has(said, 'duplicate key')
+said = record(here, 'never("a change") { database.change { 1 } == 2 }; on("x") { 1 }', "x\n")
+has(said, 'Use change in an on or every')
+
+# An error at the very start
+has(record(here, 'database.run("selec")', ''), 'at or near "selec"')

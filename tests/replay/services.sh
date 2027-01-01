@@ -168,5 +168,9 @@ has 'This only reads' err
 sed 's/^    \["no such.*/    ["no/' shop.gibo >bad.gibo
 check 'damaged' 1 replay bad.gibo
 has 'Cannot read line' err
+# An error before the program can even start
+echo "notes := service('notes'); notes.set('a', 1); notes.break" >start.madi
+check 'error at the start' 1 record --service notes=NOTES_URL start.madi
+check 'replay of an error at the start' 0 replay start.gibo
 [ $failed = 0 ] && echo 'Services: all passed'
 exit $failed

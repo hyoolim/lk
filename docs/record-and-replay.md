@@ -465,6 +465,8 @@ A program can also use a [database or queue](services.md) that runs somewhere el
 madi record --service cache=redis://localhost shop.madi
 ```
 
+`--database postgres://localhost/shop` is the same for one that the program gets as `database`.
+
 The program gets it with `service('cache')`, and never sees the address. That often has a password, so it can also be the name of something in the environment, or in a file for `--secrets`: `--service cache=SHOP_REDIS`.
 
 Nobody can take a copy of a whole server. So the recording has every question with its answer, and a replay gives those answers:

@@ -1,0 +1,182 @@
+server := Container.start(Container.postgres)
+here := "postgres://test:test@{server.address}/test"
+db := Postgres.open(here)
+expect(db.toString, 'Postgres')
+
+# Values and their types
+Tea := type { id : Integer?, name : String, price : Decimal, day : Date?, tags : list_of(String), extra : Map?, at : Time? }
+db.run("
+    create table teas (
+        id bigint generated always as identity primary key, name text not null unique, price numeric(10, 2) not null,
+        day date, tags text[] not null, extra jsonb, at timestamptz
+    );
+    create table numbers (key text primary key, value integer not null check (value >= 0))
+")
+chai := Tea {
+    name = 'Chai', price = 4.5.decimal, day = Date.new(2026, 1, 2), tags = ['hot', 'a "b" \\ c,d', '', 'NULL'], extra = Map.new([['a', [1, Nil]]])
+    at = Time.read('2026-01-02T03:04:05.25Z')
+}
+expect(db.add('teas', chai), 1)
+found := db.first(Tea, 'select * from teas where name = ?', 'Chai')
+expect([found.id, found.price, found.day, found.tags, found.extra, found.at], [1, 4.5.decimal, chai.day, chai.tags, chai.extra, chai.at])
+expect(db.first(Tea, 'select * from teas where name = ?', 'Mate'), Nil)
+expect(db.add('teas', Map.new([['name', 'Mate'], ['price', 3], ['tags', []]])), 2)
+expect(db.all(Decimal, 'select price from teas order by id'), [4.5.decimal, 3.decimal])
+expect(db.all(Integer, 'select id from teas where name = any(?) order by id', ['Chai', 'Mate', 'x']), [1, 2])
+changed := db.run('update teas set price = price + ?', 0.5.decimal)
+expect([changed.rows, changed.id], [2, Nil])
+expect(db.run('insert into teas (name, price, tags) values (?, ?, ?) returning id', 'Oolong', 5, ['x']).id, 3)
+expect(db.run('insert into teas (name, price, tags) values (?, ?, ?)', 'Green', 5, ['x']).id, Nil)
+expect(db.run('delete from teas where name in (?, ?)', 'Green', 'Oolong').rows, 2)
+expect(db.add('numbers', Map.new([['key', 'a'], ['value', 1]])), Nil)
+db.run('create table places (id uuid primary key default gen_random_uuid(), name text); create table plain (day date)')
+expect(db.add('places', Map.new([['name', 'x']])).size, 36)
+expect([db.add('plain', Map.new), db.add('plain', Map.new([['day', Date.new(2026, 1, 2)]]))], [Nil, Nil])
+expect(db.all(Integer, 'select count(*) from plain'), [2])
+expect(db.add('public.plain', Map.new), Nil)
+one := { sql | db.first(Map, 'select ' ++ sql ++ ' as v').at('v') }
+one += { sql, a | db.first(Map, 'select ' ++ sql ++ ' as v', a).at('v') }
+one += { sql, a, b | db.first(Map, 'select ' ++ sql ++ ' as v', a, b).at('v') }
+expect(one("true"), True)
+expect([one('?::boolean', False), one('?::int8', 9007199254740992), one('?::float8', 0.1), one('?::float4', 1.5), one('?::int2', -3)], [False, 9007199254740992, 0.1, 1.5, -3])
+expect([one("'Infinity'::float8"), one("'-Infinity'::float8"), one("'NaN'::float8"), one('?::float8', Float.infinity), one('?::float8', -Float.infinity)], [Float.infinity, -Float.infinity, 'NaN', Float.infinity, -Float.infinity])
+expect([one("'\{\{1,2},\{3,NULL}}'::int[]"), one("'[0:1]=\{5,6}'::int[]"), one('?::int[]', [1, Nil]), one('?::int[]', []), one('?::int[][]', [[1, 2], [3, 4]])], [[[1, 2], [3, Nil]], [5, 6], [1, Nil], [], [[1, 2], [3, 4]]])
+expect([one('?::jsonb', [1, 'a']), one('?::bool[]', [True, False]), one("'\{t,f}'::bool[]")], ['[1, "a"]', [True, False], [True, False]])
+expect(one('?::text', Nil), Nil)
+
+# Text and bytes
+['', '마디 😀', "it's", 'a\\b', '\\x41', "a\nb"].each { text | expect(one('?::text', text), text) }
+bytes := String.from_bytes([0, 255, 92, 39, 10, 128])
+[bytes, '\\x41', 'plain', ''].each { text | expect(one('?::bytea', text).bytes, text.bytes) }
+expect(one('?::bytea[]', [bytes, 'a']).map { b | b.bytes }, [bytes.bytes, [97]])
+expect_error('invalid byte sequence') { one("convert_from(?, 'UTF8')", String.from_bytes([255])) }
+
+# Where a value goes, and what only looks like a place for one
+expect(db.first(Map, "select '?' as a, \"?\" as b, 1 /* ? /* ? */ ? */ as c, $$?$$ as d, $x$?$$?$x$ as e, e'\\'?' as f, 'it''s?' as g, ?::int as h -- ?
+    , ?::int as i from (select 2 as \"?\") t", 7, 8),
+    Map.new([['a', '?'], ['b', 2], ['c', 1], ['d', '?'], ['e', '?$$?'], ['f', "'?"], ['g', "it's?"], ['h', 7], ['i', 8]]))
+expect(one("?::jsonb ?? 'a' and ?::int - 1 = 4 / 2", '{"a": 1}', 3), True)
+expect(one('$2::int - $1::int', 1, 5), 4)
+expect_error('bind message supplies 1 parameters') { one('?::int + ?::int', 1) }
+expect(db.all(Integer, 'create temporary table x (a int); insert into x values (1), (2); select a from x order by a'), [1, 2])
+expect(db.all(Integer, ''), [])
+expect(db.all(Integer, '-- nothing'), [])
+
+1.to(250).each { n | one('?::int + ' ++ n.toString, 1) }
+expect_error('unterminated') { one("?::int, 'never ends ?", 1) }
+expect_error('cannot have a byte that is 0') { db.run('select 1' ++ String.from_bytes([0])) }
+
+# What it says no to, and that it goes on after that
+e := expect_error('duplicate key') { db.add('teas', Map.new([['name', 'Chai'], ['price', 1], ['tags', []]])) }
+expect([e.is?(Postgres.Refused), e.code], [True, '23505'])
+expect(expect_error('syntax error') { db.run('selec 1') } .code, '42601')
+expect(expect_error('does not exist') { one('?::nothing', ['a']) } .code, '42704')
+expect_error('Madi cannot do that') { db.run('copy numbers from stdin') }
+expect(db.run('copy numbers to stdout').rows, 1)
+expect(one('1'), 1)
+
+# Changes, also in others, and with errors that are caught
+get := { key | db.first(Integer, 'select value from numbers where key = ?', key) }
+set := { key, value | db.run('insert into numbers values (?, ?) on conflict (key) do update set value = excluded.value', key, value) }
+expect(db.change { set('a', 2); set('b', 3); get('b') }, 3)
+expect_error('no') { db.change { set('a', 9); raise('no') } }
+expect(get('a'), 2)
+db.change {
+    set('a', 3)
+    expect_error('value') { set('a', -1) }
+    expect_error('no') { db.change { set('a', 4); set('b', 4); raise('no') } }
+    expect(db.change { set('c', 1); get('a') }, 3)
+    expect_error('relation') { db.run('insert into nothing values (?)', ['a']) }
+    expect(one('?::text', 'a\\b'), 'a\\b')
+}
+expect([get('a'), get('b'), get('c')], [3, 3, 1])
+expect_error('cannot wait') { db.change { set('a', 7); sleep(10.ms) } }
+expect(get('a'), 3)
+db.run('create table later (a int unique deferrable initially deferred)')
+expect_error('later_a_key') { db.change { db.run('insert into later values (1), (1)') } }
+expect(one('1'), 1)
+
+# Calls at once take turns, and a change has nobody in between
+counting := { | db.change { n := get('a'); set('a', n + 1) } }
+many := 1.to(20).toList.map { n | n.even? ? ~counting() ! db~first(Integer, 'select ?::int', n) }
+many.each { call | @call.done?; call }
+expect(get('a'), 13)
+
+# A change that someone else keeps from ending, and a connection that's gone
+expect_error('closed') { other := Postgres.open(here); other.all(Integer, 'select 1'); other.close!; other.all(Integer, 'select 1') }
+me := db.first(Integer, 'select pg_backend_pid()')
+admin := Postgres.open(here)
+admin.run('select pg_terminate_backend(?)', me)
+VirtualMachine.sleep(100.ms)
+expect(db.first(Integer, 'select pg_backend_pid()') == me, False)
+expect_error('hung up') { db.change { set('a', 99); db.run('select pg_terminate_backend(pg_backend_pid())'); set('a', 100) } }
+expect_error('terminating connection') { db.run('select pg_terminate_backend(pg_backend_pid())') }
+expect(get('a'), 13)
+
+# Messages
+news := db.listen('news', 'Odd "name"')
+db.notify('news', chai)
+db.notify('Odd "name"', 'hi')
+db.notify('other', 'hi')
+first := news.next(5.s)
+expect([first.channel, first.read(Tea).name], ['news', 'Chai'])
+expect(news.next(5.s), Postgres.Message { channel = 'Odd "name"', text = 'hi' })
+expect(news.next(50.ms), Nil)
+waiting := news~next(5.s)
+db.change { db.notify('news', 1) }
+expect(waiting.read(Integer), 1)
+news.close!
+expect_error('closed') { news.next(1.s) }
+expect_error('name of a channel') { db.listen }
+
+# Logins
+expect(Postgres.open("postgres://test:test@{server.address}").all(String, 'select current_database()::text'), ['test'])
+db.run("create user guest password 'p@ss:/ü'; set password_encryption = md5; create user old password 'old'")
+at := { user, rest | "postgres://{user}@{server.address}/{rest}" }
+expect(Postgres.open(at('guest:p%40ss%3A%2F%C3%BC', 'test')).all(String, 'select current_user::text'), ['guest'])
+expect(expect_error('password authentication failed') { Postgres.open(at('guest:wrong', 'test')).run('select 1') } .code, '28P01')
+expect_error('needs a password') { Postgres.open(at('guest', 'test')).run('select 1') }
+expect(expect_error('does not exist') { Postgres.open(at('test:test', 'nothing')).run('select 1') } .code, '3D000')
+server.read(['sh', '-c', "sed -i 's/scram-sha-256/md5/' $PGDATA/pg_hba.conf; psql -U test -c 'select pg_reload_conf()'"])
+VirtualMachine.sleep(200.ms)
+expect(Postgres.open(at('old:old', 'test')).all(String, 'select current_user::text'), ['old'])
+expect_error('password authentication failed') { Postgres.open(at('old:wrong', 'test')).run('select 1') }
+server.read(['sh', '-c', "sed -i 's/md5/password/' $PGDATA/pg_hba.conf; psql -U test -c 'select pg_reload_conf()'"])
+VirtualMachine.sleep(200.ms)
+expect_error('without hiding it') { Postgres.open(at('old:old', 'test')).run('select 1') }
+
+# Addresses
+expect_error('does not encrypt') { Postgres.open(at('test:test', 'test?sslmode=require')).run('select 1') }
+expect_error("sslmode can't be x") { Postgres.open(at('test:test', 'test?sslmode=x')) }
+expect_error('number of seconds') { Postgres.open(at('test:test', 'test?timeout=x')) }
+expect_error('it has to start with') { Postgres.open('mysql://localhost') }
+
+# One that doesn't answer
+slow := Postgres.open(at('test:test', 'test?timeout=0.3'))
+server.read(['sh', '-c', "sed -i 's/ password$/ trust/' $PGDATA/pg_hba.conf; psql -U test -c 'select pg_reload_conf()'"])
+VirtualMachine.sleep(200.ms)
+expect(slow.all(Integer, 'select 1'), [1])
+server.pause!
+expect_error('0.3') { slow.all(Integer, 'select 1') }
+server.resume!
+expect(slow.all(Integer, 'select 1'), [1])
+
+# An older one, encrypted
+certificates := use('certificates')
+certificates.with_certificate { file, key, certificate |
+    old := Container.start(Container.postgres.with {
+        image = 'postgres:14-alpine'
+        environment = Map.new([['POSTGRES_USER', 'test'], ['POSTGRES_PASSWORD', 'test'], ['POSTGRES_DB', 'test'], ['POSTGRES_HOST_AUTH_METHOD', 'password']])
+        files = Map.new([['/srv/key.pem', key], ['/srv/ca.pem', certificate]])
+        args = ['sh', '-c', 'cp /srv/*.pem /tmp && chown postgres /tmp/*.pem && chmod 600 /tmp/key.pem && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_key_file=/tmp/key.pem -c ssl_cert_file=/tmp/ca.pem']
+    })
+    there := "postgres://test:test@{old.address}/test"
+    # It wants the password as it is, which only an encrypted connection gets
+    encrypted? := { db | db.first(Boolean, 'select ssl from pg_stat_ssl where pid = pg_backend_pid()') }
+    expect_error('without hiding it') { encrypted?(Postgres.open(there)) }
+    expect(encrypted?(Postgres.open(there, file)), True)
+    expect(encrypted?(Postgres.open(there ++ '?sslmode=verify-full&sslrootcert=' ++ Address.encode(file))), True)
+    expect(encrypted?(Postgres.open(there, Connection.Unchecked)), True)
+    expect(encrypted?(Postgres.open(there ++ '?sslmode=prefer')), True)
+    expect_error('certificate') { encrypted?(Postgres.open(there ++ '?sslmode=require')) }
+}

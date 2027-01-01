@@ -1,6 +1,6 @@
 # First time over the code: reads the files of a program, and notes what's
 # defined and changed in which place. This also finds what a name stands for.
-needs(AI, Arguments, CSS, Command, Connection, Container, Database, Global, HTML, Kafka, Language, MQTT, Madi, Mail, Markdown, Mirror, Mongo, Path, Rabbit, Redis, Replay, Scope, ServiceTools, SqlServer, Telemetry, Web)
+needs(AI, Arguments, CSS, Command, Connection, Container, Database, Global, HTML, Kafka, Language, MQTT, Madi, Mail, Markdown, Mirror, Mongo, Path, Postgres, Rabbit, Redis, Replay, Scope, ServiceTools, SqlServer, Telemetry, Web)
 add_nil_name := { name, type |
     if(!type.nil? && !name.nil?) { if(type.kind == 'dot' && type.name == '_maybe') { program.nil_names.set!(name, True) } }
 }
@@ -544,11 +544,11 @@ live_value := { name |
 }
 libraries_with_types := Map.new([
     ['AI', { | AI }], ['Arguments', { | Arguments }], ['Command', { | Command }], ['Connection', { | Connection }], ['Container', { | Container }], ['CSS', { | CSS }], ['Database', { | Database }], ['HTML', { | HTML }]
-    ['Kafka', { | Kafka }], ['Language', { | Language }], ['MQTT', { | MQTT }], ['Mail', { | Mail }], ['Markdown', { | Markdown }], ['Mongo', { | Mongo }], ['Path', { | Path }], ['Rabbit', { | Rabbit }], ['Redis', { | Redis }], ['ServiceTools', { | ServiceTools }], ['SqlServer', { | SqlServer }], ['Telemetry', { | Telemetry }], ['Web', { | Web }]
+    ['Kafka', { | Kafka }], ['Language', { | Language }], ['MQTT', { | MQTT }], ['Mail', { | Mail }], ['Markdown', { | Markdown }], ['Mongo', { | Mongo }], ['Path', { | Path }], ['Postgres', { | Postgres }], ['Rabbit', { | Rabbit }], ['Redis', { | Redis }], ['ServiceTools', { | ServiceTools }], ['SqlServer', { | SqlServer }], ['Telemetry', { | Telemetry }], ['Web', { | Web }]
 ])
 
 # What these give says itself which names it has, since it's made from functions
-libraries_with_names := ['AI', 'Kafka', 'MQTT', 'Mongo', 'Rabbit', 'Redis', 'ServiceTools', 'SqlServer']
+libraries_with_names := ['AI', 'Kafka', 'MQTT', 'Mongo', 'Postgres', 'Rabbit', 'Redis', 'ServiceTools', 'SqlServer']
 
 # Whether nothing at all has the name, neither in the program nor in
 # the library

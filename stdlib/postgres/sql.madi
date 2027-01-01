@@ -1,0 +1,89 @@
+# Postgres has $1 for the first value, and Madi ? for each. What's in quotes or a
+# comment isn't a place for one.
+# https://www.postgresql.org/docs/current/sql-syntax-lexical.html
+Special := "'\"?$-/".toCharacterSet
+Word := 'A-Za-z0-9_'.toCharacterSet
+known_sql := Map.new
+with_places := { sql |
+    found := known_sql.at(sql)
+    if(found.nil?) {
+        if(known_sql.size >= 200) { known_sql.clear! }
+        found = find_places(sql)
+        known_sql.set!(sql.clone, found)
+    }
+    found
+}
+
+# SQL with $1 in it stays as it is. ?? is for the operator of Postgres
+find_places := { sql |
+    parts := []
+    count := 0
+    from := 0
+    at := 0
+    own? := False
+
+    # Where something ends that began here, or the end if it never does
+    after := { end, start |
+        found := sql.find(end, start)
+        found.nil? ? { sql.size } ! { found + end.size }
+    }
+    loop {
+        next := sql.find(Special, at)
+        if(next.nil?) { break }
+        sign := sql.at(next)
+        two := sql.at(next, 2)
+        if(sign == 0c') {
+            at = end_of_text(sql, next)
+        } else if(sign == 0c") {
+            at = after('"', next + 1)
+        } else if(two == '--') {
+            at = after(Newline, next)
+        } else if(two == '/*') {
+            at = end_of_comment(sql, next)
+        } else if(sign == 0c$) {
+            end := next + 1
+            while(end < sql.size && Word.has?(sql.at(end))) { end += 1 }
+            in_name? := next > 0 && Word.has?(sql.at(next - 1))
+            if(!in_name? && end < sql.size && sql.at(end) == 0c$ && !sql.at(next + 1).between?(0c0, 0c9)) {
+                at = after(sql.at(next, end + 1 - next), end + 1)
+            } else {
+                if(!in_name? && end > next + 1) { own? = True }
+                at = end
+            }
+        } else if(two == '??') {
+            parts.push!(sql.at(from, next + 1 - from))
+            at = next + 2
+            from = at
+        } else if(sign == 0c?) {
+            count += 1
+            parts.push!(sql.at(from, next - from))
+            parts.push!('$' ++ count.toString)
+            at = next + 1
+            from = at
+        } else {
+            at = next + 1
+        }
+    }
+    own? ? sql ! { parts.join ++ sql.offset(from) }
+}
+
+# A ' inside is written '', and after an E also \'
+end_of_text := { sql, start |
+    escapes? := start > 0 && ['e', 'E'].has?(sql.at(start - 1, 1)) && !(start > 1 && Word.has?(sql.at(start - 2)))
+    at := start + 1
+    while(at < sql.size && sql.at(at) != 0c') { at += escapes? && sql.at(at) == 0c\\ ? 2 ! 1 }
+    (at + 1).min(sql.size)
+}
+
+# One can be in another
+end_of_comment := { sql, start |
+    depth := 1
+    at := start + 2
+    while(depth > 0 && at < sql.size) {
+        two := sql.at(at, 2)
+        if(two == '/*') { depth += 1 }
+        if(two == '*/') { depth -= 1 }
+        at += two == '/*' || two == '*/' ? 2 ! 1
+    }
+    at.min(sql.size)
+}

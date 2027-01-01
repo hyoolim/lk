@@ -1,0 +1,45 @@
+# What databases that run somewhere else have in common, such as Postgres and
+# MySQL: a program with steps asks them through a recording, see
+# replay/services.madi.
+Database.extend {
+    # What a program gets. ask gets one of two lists: what should run, as
+    # [sql, values], or a word for a change, as [word]. For a script, together
+    # keeps others out during a change
+    .asking_server := { ask, changing?, kind |
+        .asking({ sql, values, only_reads? | ask([sql, values]) }, { word | ask([word]); Nil }, @changing?, kind)
+    }
+
+    # For a program with steps, where each step is one change. line can do
+    #
+    #     ask(sql, values, only_reads?)
+    #     control(word), with the words of a change
+    #     changing?, and close
+    .server_for_steps := { line |
+        is_open? := False
+
+        # A word such as 'save step' is one for a part of a step
+        begin := { | if(!is_open?) { line.control('begin'); is_open? = True }; Nil }
+        ask := { request |
+            begin()
+            request.size == 1 ? { line.control(request.at(0)); Nil } ! { line.ask(request.at(0), request.at(1), False) }
+        }
+        read := { request |
+            if(request.size == 1) { raise('Use change in an on or every, and not while drawing or in a rule') }
+            begin()
+            line.ask(request.at(0), request.at(1), True)
+        }
+        mark := { | begin(); line.control('save step'); Nil }
+        undo := { | if(line.changing?) { line.control('undo step') }; Nil }
+        settle := { |
+            if(is_open?) {
+                is_open? = False
+                if(!line.changing?) { raise('The database could not keep what this did') }
+                line.control('commit')
+            }
+            Nil
+        }
+        roll_back := { | if(is_open?) { is_open? = False; if(line.changing?) { line.control('undo all') } }; Nil }
+        close := { | line.close; Nil }
+        SCOPE
+    }
+}

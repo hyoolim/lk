@@ -318,6 +318,8 @@ Replay.extend {
                 save(Replay.show_answers(answers))
                 calls = (error.nil? && session.history.size > 0 ? { session.history.last } ! { session.doing }).calls.map { c | c }
                 save(Replay.show_calls(calls))
+            } else if(!services.nil?) {
+                save(Replay.show_calls(services.services.learned))
             }
             rules := can_refuse? && (error.nil?) ? { session.just_broken } ! []
 
@@ -345,6 +347,7 @@ Replay.extend {
                 release()
                 send_mails(error)
             }
+            if(!services.nil?) { save(Replay.show_calls(services.unsettled)) }
             save(Replay.output(printed.join, error))
             if(!telemetry.nil?) { telemetry.end(printed.join, error, step.nil? ? Nil ! { step.refused }) }
             if(!error.nil?) {
@@ -377,12 +380,18 @@ Replay.extend {
         run(.title('start', '', time)) {
             first_number = number_from(0)
             moment = new_moment()
+
+            # If it can't even start, there's no session to ask for those
+            if(!services.nil?) { services.services.learned = [] }
             session = start_session(time)
             session.only_last? = !last.nil?
             session.respond.set!(0, @respond)
         }
 
-        if(!services.nil?) { services.services.start = session.history.at(0).calls }
+        if(!services.nil?) {
+            services.services.start = session.history.at(0).calls
+            services.services.learned = Nil
+        }
 
         # Not an error of the program, since a replay goes on after it
         if(options.rules == 'refuse' && (session.broken.size > 0)) {

@@ -159,6 +159,7 @@ Replay.extend {
                     }
                 }
                 if(!database.nil?) { database.settle }
+                if(same? && !recording.services.nil?) { Replay.settle_again(recording, step) }
             }
             if(unknown?) {
                 return(stopped ++ (step.kind == 'do' ? { Replay.unknown_action(program, session, step.name) } ! { Replay.unknown(program, session, step.name) }))

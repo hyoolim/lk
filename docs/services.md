@@ -4,6 +4,7 @@ Madi can talk to these by itself, without installing anything else:
 
 | | Address | For |
 | --- | --- | --- |
+| [`Postgres`](#postgres) | `postgres://` | PostgreSQL from version 9.5, and others with the same protocol, such as Neon, Supabase and CockroachDB |
 | [`Redis`](#redis) | `redis://`, `rediss://` | Redis, Valkey, and others with the same protocol |
 | [`Mongo`](#mongodb) | `mongodb://` | MongoDB from version 3.6, and others with the same protocol |
 | [`SqlServer`](#sql-server) | `sqlserver://`, `sqlservers://` | Microsoft SQL Server from version 2012, and Azure SQL |
@@ -16,7 +17,7 @@ They're only loaded by programs that use them, so others start as fast as before
 ## All of them
 
 - **The address has everything**, as in `redis://user:password@host:6379/2`. Write special characters in a password with `%`, as in `p%40ss` for `p@ss`, or use `Address.encode`. Errors never show the address, but keep it out of the program anyway and get it from `Environment.at('SHOP_REDIS')`.
-- **The second address of each is encrypted**, and for MongoDB that's `?tls=true` at the end. It checks who the server is. If your company has its own certificates, give a file with those to trust: `Redis.open(address, 'ca.pem')`. `Redis.open(address, Connection.Unchecked)` encrypts without checking, so someone on the way could pretend to be the server.
+- **The second address of each is encrypted**, and for MongoDB that's `?tls=true` at the end, and for Postgres `?sslmode=require`. It checks who the server is. If your company has its own certificates, give a file with those to trust: `Redis.open(address, 'ca.pem')`. `Redis.open(address, Connection.Unchecked)` encrypts without checking, so someone on the way could pretend to be the server.
 - **`open` doesn't wait.** The first question connects. If the connection breaks, that question is an error, and the next one connects again. Nothing is ever sent twice without you asking for it.
 - **One is enough for a whole program.** Calls with [`~`](language.md#doing-more-than-one-thing-at-once) take turns on it. What waits for messages has a connection for itself.
 - **Values go in as they are:** text and numbers as text, a `Date` as `2026-12-31`, and records, maps and lists as [JSON](library.md#json). Say the type to get them back, and it's checked.
@@ -33,6 +34,35 @@ What waits for messages is the same everywhere too:
 | `close!` | Stops waiting |
 
 A message has `text`, and `read(Type)` gives what's in it as a type. Call `done` after the work and not before it. Since a program can stop right between the two, **the same message can come twice**, and the work has to be fine with that.
+
+## Postgres
+
+It has the same methods as [`Database`](library.md#database): `run`, `all`, `first`, `add` and `change`.
+
+```
+shop := Postgres.open('postgres://user:password@localhost:5432/shop')
+shop.add('orders', Order { tea = 'chai', count = 2 })                       # => 1
+shop.all(Order, 'select * from orders where tea = ?', 'chai')
+shop.change { shop.run('delete from orders'); shop.add('log', entry) }
+```
+
+- **Use `?sslmode=require` outside of your own network.** It checks who the server is too. Without it, others can read the data, but not the password.
+- SQL is written as Postgres wants it, with a `?` for each value, or `$1` and so on. The operator `?` of JSON is written `??`.
+- **Lists are arrays**, as in `all(Order, 'select * from orders where id = any(?)', [1, 2])`. Bytes, yes or no and JSON work too.
+- A `numeric` comes as text if the type is `Map`, since a `Float` isn't exact. With a field of the type `Decimal` or `Number` it's that. Dates and times become a `Date` or `Time` in the same way.
+- `add` gives the value of the column `id`, or of the first one if that's a whole number. Otherwise it's `Nil`, as `id` is after a `run` without `returning id`.
+- Errors are a `Postgres.Refused`, and its `code` is the [one of Postgres](https://www.postgresql.org/docs/current/errcodes-appendix.html), such as `'23505'` for a second row with the same key. In a `change`, you can go on after an error that you `rescue`, which Postgres alone doesn't allow.
+- While a `change` goes on, the whole program waits for the server, so that nothing else gets in between. Keep them short.
+- **Messages:** `shop.notify('orders', order)` sends one to those who wait now, or at the end of the `change`. `shop.listen('orders', 'stock')` waits for them, and they have a `channel`.
+- `?timeout=5` at the end of the address is how many seconds a question may take. It's 30 without it.
+
+A program with `on` gets it as its `database`, and a refused step leaves nothing in there:
+
+```sh
+madi record --database postgres://localhost/shop shop.madi
+```
+
+See [Other services](record-and-replay.md#other-services) for what's in the recording then.
 
 ## Redis
 

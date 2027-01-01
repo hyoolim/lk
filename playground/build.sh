@@ -44,6 +44,7 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/versi
     --embed-file "$root/stdlib/markdown@/stdlib/markdown" \
     --embed-file "$root/stdlib/html_rules.madi@/stdlib/html_rules.madi" \
     --embed-file "$root/stdlib/ai@/stdlib/ai" \
+    --embed-file "$root/stdlib/mail.madi@/stdlib/mail.madi" \
     --embed-file "$root/stdlib/web.madi@/stdlib/web.madi" \
     --embed-file "$root/stdlib/connection.madi@/stdlib/connection.madi" \
     --embed-file "$root/stdlib/page_server@/stdlib/page_server" \

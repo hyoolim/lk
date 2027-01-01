@@ -1,6 +1,6 @@
 # First time over the code: reads the files of a program, and notes what's
 # defined and changed in which place. This also finds what a name stands for.
-needs(AI, Arguments, CSS, Command, Connection, Container, Database, Global, HTML, Language, Madi, Markdown, Mirror, Path, Replay, Scope, Web)
+needs(AI, Arguments, CSS, Command, Connection, Container, Database, Global, HTML, Language, Madi, Mail, Markdown, Mirror, Path, Replay, Scope, Web)
 add_nil_name := { name, type |
     if(!type.nil? && !name.nil?) { if(type.kind == 'dot' && type.name == '_maybe') { program.nil_names.set!(name, True) } }
 }
@@ -545,7 +545,7 @@ live_value := { name |
 }
 libraries_with_types := Map.new([
     ['AI', { | AI }], ['Arguments', { | Arguments }], ['Command', { | Command }], ['Connection', { | Connection }], ['Container', { | Container }], ['CSS', { | CSS }], ['Database', { | Database }], ['HTML', { | HTML }]
-    ['Language', { | Language }], ['Markdown', { | Markdown }], ['Path', { | Path }], ['Web', { | Web }]
+    ['Language', { | Language }], ['Mail', { | Mail }], ['Markdown', { | Markdown }], ['Path', { | Path }], ['Web', { | Web }]
 ])
 
 # Whether nothing at all has the name, neither in the program nor in

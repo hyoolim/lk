@@ -54,7 +54,7 @@ Try.extend {
                 }
             }
         }
-        web? := code.has?('fetch') || code.has?('stream') || code.has?('secret') || code.has?('AI.')
+        web? := code.has?('fetch') || code.has?('stream') || code.has?('secret') || code.has?('AI.') || code.has?('Mail.')
         random? := code.has?('random')
         timed? := ['every', 'sleep', 'now'].any? { word | code.has?(word) }
         slow := []

@@ -263,7 +263,7 @@ static void send_web(madi_obj_t *self, madi_scope_t *local) {
 
 // Starts a mail with an id, the address of the server, who it's from, a list of who gets it, and the whole message.
 // Then come a name and password, which are empty if the server needs none, and how much it has to be encrypted: 0 not
-// at all, 1 if the server can, 3 or it isn't sent
+// at all, 1 if the server can, 3 or it isn't sent. Last is how many seconds it may take
 static void send_mail_web(madi_obj_t *self, madi_scope_t *local) {
     struct carrier *carrier = get_carrier(self);
 
@@ -277,7 +277,7 @@ static void send_mail_web(madi_obj_t *self, madi_scope_t *local) {
 
     t->headers = add_lines(NULL, MADI_ARG(3));
     t->mail.first = copy_bytes(MADI_ARG(4), &t->mail.length);
-    curl_easy_setopt(t->easy, CURLOPT_TIMEOUT_MS, 60000L);
+    curl_easy_setopt(t->easy, CURLOPT_TIMEOUT_MS, (long)(MADI_NUM_TO_DOUBLE(MADI_ARG(8)) * 1000));
     curl_easy_setopt(t->easy, CURLOPT_MAIL_FROM, from);
     curl_easy_setopt(t->easy, CURLOPT_MAIL_RCPT, t->headers);
     curl_easy_setopt(t->easy, CURLOPT_USE_SSL, (long)MADI_NUM(MADI_ARG(7))->data.i);
@@ -429,7 +429,7 @@ void madi_web_libinit(madi_vm_t *vm) {
     madi_global_set("WebCarrier", web);
     madi_obj_set_cfunc_madi(web, "send", send_web, integer, str, str, vm->t_list, str, vm->t_num, vm->t_bool, NULL);
     madi_obj_set_cfunc_madi(
-        web, "send_mail", send_mail_web, integer, str, str, vm->t_list, str, str, str, integer, NULL);
+        web, "send_mail", send_mail_web, integer, str, str, vm->t_list, str, str, str, integer, vm->t_num, NULL);
     madi_obj_set_cfunc_madi(web, "wait", wait_web, vm->t_num, vm->t_bool, NULL);
     madi_obj_set_cfunc_madi(web, "input?", has_input_web, NULL);
     madi_obj_set_cfunc_madi(web, "watch_input", watch_input_web, NULL);

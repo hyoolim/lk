@@ -1,0 +1,76 @@
+Tester := use('tester').Tester
+
+# What's in a mail. tests/services/mail_test.madi sends some to a real server
+Tester.new('Mail').do {
+    fails := { block | rescue { e | e.message.toString }; block(); 'worked' }
+    Message := Mail.Message
+    note := Message { from = 'shop@example.com', to = ['ann@example.com'], subject = 'Tea', text = 'Hot' }
+    lines := { message | Mail.as_text(message, 1798513656, 'id@example.com') % "\r\n" }
+    line := { message, start | lines(message).find { l | l.startsWith(start) } }
+    .test('a mail', lines(note).offset(0), [
+        'From: shop@example.com', 'To: ann@example.com', 'Subject: Tea', 'Date: Tue, 29 Dec 2026 03:07:36 +0000', 'Message-ID: <id@example.com>'
+        'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: quoted-printable', '', 'Hot', ''
+    ])
+    .test('names', ['Ann <a@b.c>', '"Ann, \\"B\\"" <a@b.c>', 'Ann, B <a@b.c>', '차 <a@b.c>', ' a@b.c '].map { t | line(note.with { from = t }, 'From') }, [
+        'From: Ann <a@b.c>', 'From: "Ann, \\"B\\"" <a@b.c>', 'From: "Ann, B" <a@b.c>', 'From: =?UTF-8?B?7LCo?= <a@b.c>', 'From: a@b.c'
+    ])
+    .test('wrong addresses', ['', 'ann', 'a@b@c', 'a b@c', '<a@b', 'a@b>', 'a@차.com', "a@b\nBcc: c@d"].reject { t | fails { lines(note.with { to = [t] }) } .has?("It has to be like 'ann@example.com'") || t.has?("\n") }, [])
+    .test('a new line in an address', fails { lines(note.with { to = ["a@b\r\nBcc: c@d"] }) }, 'An address of a mail has to be one line, not \'a@b\r\nBcc: c@d\'')
+    .test('a new line in the subject', fails { lines(note.with { subject = "Hi\nBcc: c@d" }) } .startsWith('The subject of a mail has to be one line'), True)
+    .test('nobody', fails { lines(note.with { to = [] }) }, 'A mail needs someone to go to')
+    .test('nothing', fails { lines(note.with { text = '' }) }, 'A mail needs a text')
+    .test('only others', lines(note.with { to = []; bcc = ['a@b.c'] }).offset(1).first, 'Subject: Tea')
+    .test('long subject', lines(note.with { subject = 'Tea ' ** 20 }).slice(2, 2), ['Subject: =?UTF-8?B?VGVhIFRlYSBUZWEgVGVhIFRlYSBUZWEgVGVhIFRlYSBUZWEgVGVhIFRlYSBU?=', ' =?UTF-8?B?ZWEgVGVhIFRlYSBUZWEgVGVhIFRlYSBUZWEgVGVhIFRlYSA=?='])
+    .test('what looks like code', line(note.with { subject = '=?x' }, 'Subject'), 'Subject: =?UTF-8?B?PT94?=')
+    .test('quoted', lines(note.with { text = "a=b\r\nend \nend\t\n" ++ 'x' ** 80 ++ "\né" ++ ' tea' }).offset(9), ['a=3Db', 'end=20', 'end=09', 'x' ** 75 ++ '=', 'xxxxx', '=C3=A9 tea', ''])
+    .test('base64', lines(note.with { text = '차' ** 20 }).offset(7), ['Content-Transfer-Encoding: base64', '', Base64.write('차' ** 19), Base64.write('차'), ''])
+    .test('html', line(note.with { text = ''; html = '<b>Hi</b>' }, 'Content-Type'), 'Content-Type: text/html; charset=utf-8')
+    both := lines(note.with { html = '<b>Hi</b>'; files = Map.new([['a.PDF', 'x'], ['b', '']]) })
+    .test('kinds', both.keep { l | l.startsWith('Content-Type') } .map { l | l.before(';') ||| l }, [
+        'Content-Type: multipart/mixed', 'Content-Type: multipart/alternative', 'Content-Type: text/plain', 'Content-Type: text/html', 'Content-Type: application/pdf', 'Content-Type: application/octet-stream'
+    ])
+    .test('ends', both.count { l | l.startsWith('--=_') && l.endsWith('--') }, 2)
+    .test('an empty file', both.slice(both.size - 5, 2), ['', ''])
+    .test('a file without a name', fails { lines(note.with { files = Map.new([['', 'x']]) }) }, 'A file of a mail needs a name')
+    header := { name, value | note.with { headers = [[name, value]] } }
+    .test('another header', line(header('X-Tea', 'green'), 'X-Tea'), 'X-Tea: green')
+    .test('wrong headers', [['Bcc', 'a@b.c'], ['X Y', 'z'], ['X-Y', 'é'], ['X-Y', "a\nb"], ['X-Y', 5]].map { [n, v] | fails { lines(header(n, v)) } .limit(22) }, [
+        'The header Bcc follows', 'Cannot send a header n', 'The value of the heade', 'A header of a mail has', 'A header of a mail has'
+    ])
+
+    # Servers
+    .test('as text', [Mail.toString, Mail.Server.toString, Mail.server('smtp://a.b', 'jo', 'hidden').toCode], ['Mail', 'Mail.Server', "Mail.server('smtp://a.b')"])
+    .test('a slash at the end', Mail.server('smtps://a.b/').address, 'smtps://a.b')
+    .test('not a mail server', fails { Mail.server('a.b') }, "A mail server has an address such as 'smtp://mail.example.com', not 'a.b'")
+    .test('no password', fails { Mail.server('smtp://a.b', 'jo', Nil) } .startsWith('A mail server needs a user and a password'), True)
+    .test('a strange password', fails { Mail.server('smtp://a.b', 'jo', 5) }, 'The password of a mail server has to be a String or a Secret, not 5')
+
+    # What goes to the web, which a recording shows
+    asked := []
+    answer := Web.Reply { status = 250 }
+    here := Mail.for_steps { r | asked.push!(r); answer }
+    gmail := here.gmail('jo@example.com', Secret { name = 'MAIL_KEY' })
+    gmail.with { timeout = 5.s } .send(note.with { files = Map.new([['a', String.from_bytes([0, 200])]]) })
+    .test('request', [asked.at(0).method, asked.at(0).url, asked.at(0).timeout], ['MAIL', 'smtps://smtp.gmail.com', 5.s])
+    .test('its body', asked.at(0).body, '{"from":"shop@example.com","to":["ann@example.com"],"subject":"Tea","text":"Hot","files":{"a":"AMg="}}')
+    .test('its login', asked.at(0).headers.at(1), ['authorization', '{login:jo%40example.com:{secret:MAIL_KEY}}'])
+    answer = Web.failed('RCPT failed: 550: 550 No such user')
+    .test('refused', fails { gmail.send(note) }, 'smtps://smtp.gmail.com did not take the mail: RCPT failed: 550: 550 No such user')
+    later := { | rescue { e : Mail.Failed | e.later? }; gmail.send(note) }
+    .test('for ever', later(), False)
+    answer = Web.failed('No way')
+    .test('maybe later', later(), True)
+    answer = Web.Reply { status = 500 }
+    .test('only a status', fails { gmail.send(note) } .endsWith(': 500'), True)
+    .test('what goes out', Mail.ready(asked.at(0).body, 0, 'id').limit(2), ['shop@example.com', ['ann@example.com']])
+    .test('once for each', Mail.ready('{"from":"a@b.c","to":["d@e.f"],"cc":["D <d@e.f>"],"subject":"","text":"x"}', 0, 'id').at(1), ['d@e.f'])
+
+    # Only mail goes to mail servers
+    request := { method, url | fails { Web.check(Web.Request { method = method, url = url }) } }
+    .test('a page from a mail server', request('GET', 'smtp://a.b'), 'The address of a MAIL starts with smtp:// or smtps://, and no other does')
+    .test('mail to a page', request('MAIL', 'https://a.b'), 'The address of a MAIL starts with smtp:// or smtps://, and no other does')
+    .test('mail to a path', request('MAIL', 'smtp://a.b/c'), 'The address of a mail server has nothing after its name and port, unlike smtp://a.b/c')
+    .test('ports', ['smtp://a.b:587', 'smtps://A.b:465', 'smtp://a.b:25'].map { u | Web.site(u) }, ['smtp://a.b', 'smtps://a.b', 'smtp://a.b:25'])
+    .test('no other kind', fails { Web.site('ftp://a.b') }, "The address 'ftp://a.b' has to start with https:// or http://")
+    .finish
+}

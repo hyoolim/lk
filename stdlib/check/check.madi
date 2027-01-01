@@ -133,7 +133,7 @@ code_to_look_at := { file, code |
 
 # What only a program with on has, such as on itself
 recorded_words := [Nil]
-recorded_names := { | Mirror.of(Replay.words).names ++ ['AI'] }
+recorded_names := { | Mirror.of(Replay.words).names ++ ['AI', 'Mail'] }
 recorded_word? := { name |
     if(recorded_words.at(0).nil?) { recorded_words.set!(0, set_of(recorded_names())) }
     recorded_words.at(0).has?(name)
@@ -144,7 +144,7 @@ live_word := { name, place |
     d := Def.new(name, place, 0)
 
     # It takes a moment to load, and has the same as for other programs
-    d.live = name == 'AI' ? { [live_value(name).at(0)] } ! { [Mirror.of(Replay.words).get(name)] }
+    d.live = ['AI', 'Mail'].has?(name) ? { [live_value(name).at(0)] } ! { [Mirror.of(Replay.words).get(name)] }
 
     # These are functions there, since they take a moment to load
     if(['HTML', 'CSS', 'Markdown'].has?(name) && program.libraries.has?(name)) {

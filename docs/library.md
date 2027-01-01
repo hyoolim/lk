@@ -1678,6 +1678,57 @@ Every question and answer is in the recording, and never the key. So `madi repla
 
 In a script, `AI.over(access)` does the same with the secrets of a [`Web.access`](#logins-and-signatures).
 
+## Mail
+
+Sends mail through any mail server:
+
+```
+server := Mail.server('smtp://mail.example.com', 'shop', Environment.at('MAIL_PASSWORD'))
+server.send(Mail.Message {
+    from = 'Tea shop <shop@example.com>'
+    to = ['ann@example.com']
+    subject = 'Your tea is on its way'
+    text = 'It will be there tomorrow.'
+})
+```
+
+| `Mail.Message` has | |
+| --- | --- |
+| `from` | `'shop@example.com'` or `'Tea shop <shop@example.com>'` |
+| `to`, `cc`, `bcc` | Lists of those. Nobody sees who's in `bcc` |
+| `reply_to` | Where answers should go, if that's somewhere else |
+| `subject`, `text` | In any language |
+| `html` | The same as a page. Mail programs show the `text` if they can't show that, so write both |
+| `files` | A `Map` from the name of each file to what's in it, such as `Map.new([['bill.pdf', File.read('bill.pdf')]])` |
+| `headers` | Others, such as `[['List-Unsubscribe', '<https://example.com/stop>']]` |
+
+| Server | |
+| --- | --- |
+| `Mail.server(address, user, password)` | `smtps://` is for a server where everything is encrypted from the start, mostly with the port 465. `smtp://` is for one where that begins later, mostly with 587. For others add the port, as in `smtp://mail.example.com:2525` |
+| `Mail.server(address)` | One that needs no password |
+| `Mail.gmail(address, password)` | Gmail. The password is an [app password](https://support.google.com/accounts/answer/185833), and not the one of the account |
+
+- `send` waits until the server has the mail. That doesn't mean yet that it arrived. If the server doesn't take it for everyone, nobody gets it, and there's a `Mail.Failed` with what the server said. Its `later?` says whether it may help to try again after a while. Madi doesn't do that itself, so nobody gets a mail twice.
+- A password is only sent if the connection is encrypted, or if the server is on this computer.
+- A text from a visitor can't add other people or headers, since a new line in an address or the subject is an error.
+- To see mail while you work on a program without sending any, run [Mailpit](https://mailpit.axllent.org) and use `smtp://localhost:1025`. A test can start it with [`Container`](#container).
+
+A [program with steps](record-and-replay.md) has the same `Mail`, if it may reach the server:
+
+```
+# shop.madi
+server := Mail.server('smtp://mail.example.com', 'shop', secret('MAIL_PASSWORD'))
+on('order') { who | server.send(Mail.Message { from = 'shop@example.com', to = [who], subject = 'Thanks!', text = 'We got it.' }) }
+```
+
+```
+madi record --web smtp://mail.example.com --secret MAIL_PASSWORD shop.madi
+```
+
+A mail can't be taken back, so it only goes out once the step that wrote it is over. If the step breaks a rule or ends with an error, it doesn't. What comes after `send` runs in a later step, when the server has answered. A replay never sends anything, and neither does [`madi try`](try.md). The recording has every mail as it was written, but never the password.
+
+In a script, `Mail.over(access)` uses the secrets of a [`Web.access`](#logins-and-signatures).
+
 ## Database
 
 Keeps data in a file, with [SQLite](https://sqlite.org). A recorded program has [its own word](record-and-replay.md#a-database) for this.

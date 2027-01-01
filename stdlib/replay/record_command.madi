@@ -110,6 +110,9 @@ Replay.extend {
         quiet? := False
         held := []
 
+        # A mail always waits until its step is over, since one that went out because of a mistake can't be taken back
+        mails := []
+
         # For a program that has pages, see serve.madi
         server := Nil
         send_reply := { number, reply | save(Replay.sent_text(number, reply)); server.reply(number, reply) }
@@ -123,7 +126,14 @@ Replay.extend {
         ending? := False
         send_now := { number, request |
             save(Replay.request(number, request))
-            if(!ending?) { carrier.send(number, request) }
+            if(!ending?) {
+                request.method == 'MAIL' ? { mails.push!([number, request]) } ! { carrier.send(number, request) }
+            }
+            Nil
+        }
+        send_mails := { error |
+            if(error.nil?) { mails.each { [number, request] | carrier.send(number, request) } }
+            mails.clear!
             Nil
         }
 
@@ -290,10 +300,11 @@ Replay.extend {
                 error = Replay.attempt { | session.skip(step); if(!database.nil?) { database.settle } }
             } else {
                 release()
+                send_mails(error)
             }
             save(Replay.output(printed.join, error))
             if(!error.nil?) {
-                hint := web.nil? && ['fetch', 'stream', 'secret', 'AI'].any? { w | error.startsWith('Unknown word ' ++ w) } ?
+                hint := web.nil? && ['fetch', 'stream', 'secret', 'AI', 'Mail'].any? { w | error.startsWith('Unknown word ' ++ w) } ?
                     { Newline ++ 'To let it use the web, name the sites: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --web example.com ' ++ path } ! ''
                 if(database.nil? && error.startsWith('Unknown word database')) {
                     hint = Newline ++ 'To let it keep something in a file, name that: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --database data.db ' ++ path

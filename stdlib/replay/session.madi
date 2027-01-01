@@ -300,6 +300,7 @@ Replay.extend {
         if(!web.nil?) {
             all.import(web_words_for(session))
             if(code.has?('AI.')) { all.import(ai_words_for(all)) }
+            if(code.has?('Mail.')) { all.import(mail_words_for(all)) }
         }
         if(!database.nil?) { all.import(database_words_for(session)) }
         names := { | handlers.keys.sort }

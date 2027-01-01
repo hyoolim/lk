@@ -70,6 +70,10 @@ progress:not([value]){background:linear-gradient(90deg,transparent 30%,var(--acc
 .plot.line i{width:10px;height:10px;translate:-50% 50%;border-radius:50%;box-shadow:0 0 0 2px var(--card)}.plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--accent);stroke-width:2}
 .plot span{position:absolute;left:50%;translate:-50%;margin-bottom:4px;padding:0 4px;border-radius:4px;background:var(--card);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;opacity:0;z-index:1}.plot.line span{margin-bottom:9px}.plot>div:is(:last-child,:hover) span{opacity:1}
 .ticks{display:flex;font-size:12px;color:var(--quiet);text-align:center;margin-top:6px}.ticks span{flex:1;white-space:nowrap}
+:root{--in-ink:light-dark(#17201d,#e9eeec);--in-paper:light-dark(#ffffff,#1c201f);--in-gray:light-dark(#8a9692,#7f8b87);--in-red:light-dark(#d93a2f,#ff6b61);--in-orange:light-dark(#e8820c,#ff9f3d);--in-yellow:light-dark(#f2c200,#ffd83d);--in-green:light-dark(#2f9e44,#4cc764);--in-teal:light-dark(#0f8f8f,#35c2c2);--in-blue:light-dark(#2474e5,#5b9dff);--in-purple:light-dark(#7d4ce0,#a983ff);--in-pink:light-dark(#dd3f86,#ff72ad);--in-brown:light-dark(#8f6340,#bd8d66);--in-accent:var(--accent)}
+.drawing{padding:12px 16px!important}.drawing svg{display:block;width:100%;max-height:75vh;user-select:none;-webkit-user-select:none}.drawing svg *{pointer-events:none}
+.drawing .hold,.drawing .hold *{pointer-events:all;cursor:pointer}.drawing .moves,.drawing .moves *{cursor:grab;touch-action:none}.drawing .hold:is(line,polyline),.drawing .hold :is(line,polyline){pointer-events:stroke}
+.drawing .moves:active,.drawing .moves:active *{cursor:grabbing}
 .hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .note{color:var(--quiet)}.strong{font-weight:600;font-variant-numeric:tabular-nums}.problem{color:var(--bad)}.card>.problem{background:var(--badtint)}
 .end{display:flex;flex-direction:row-reverse;justify-content:end;gap:10px;margin-top:16px}
@@ -207,13 +211,131 @@ const ICONS = {
   cart: 'M3 4h2l3 11h10l2.5-8H6M9 19.5h.01M17 19.5h.01',
 };
 const SVG = 'http://www.w3.org/2000/svg';
-const drawing = (box, path) => {
-  const e = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path');
-  e.setAttribute('viewBox', box);
-  e.setAttribute('aria-hidden', 'true');
-  p.setAttribute('d', path);
-  e.append(p);
+const svg = (tag, settings, ...children) => {
+  const e = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(settings)) if (value != null) e.setAttribute(name, value);
+  e.append(...children);
   return e;
+};
+const drawing = (box, path) => svg('svg', { viewBox: box, 'aria-hidden': 'true' }, svg('path', { d: path }));
+
+// What each shape is in SVG. One with only an outline is empty
+const paint = color => color.startsWith('#') ? color : `var(--in-${color})`;
+const filled = n => ({
+  fill: n.outline && !n.color ? 'none' : paint(n.color ?? 'ink'),
+  ...(n.outline && { stroke: paint(n.outline), 'stroke-width': n.thick, 'stroke-linejoin': 'round' }),
+});
+const lined = n => ({ fill: 'none', stroke: paint(n.color), 'stroke-width': n.thick, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+const shapes = {
+  line: n => svg('line', { x1: n.x, y1: n.y, x2: n.to_x, y2: n.to_y, ...lined(n) }),
+  path: n => svg('polyline', { points: n.points.join(' '), ...lined(n) }),
+  polygon: n => svg('polygon', { points: n.points.join(' '), ...filled(n) }),
+  circle: n => svg('circle', { cx: n.x, cy: n.y, r: n.radius, ...filled(n) }),
+  rectangle: n => svg('rect', { x: n.x, y: n.y, width: n.width, height: n.height, rx: n.corner, ...filled(n) }),
+  group: n => svg('g', { transform: `translate(${n.x} ${n.y})` }, ...(n.parts ?? []).map(shape)),
+  text: n => svg('text', {
+    x: n.x, y: n.y, 'font-size': n.size ?? 16, 'font-weight': n.kind === 'strong' ? 600 : null, 'dominant-baseline': 'central',
+    'text-anchor': { left: 'start', right: 'end' }[n.align] ?? 'middle', fill: paint(n.color ?? { note: 'gray', problem: 'red' }[n.kind] ?? 'ink'),
+  }, n.words),
+};
+const words_in = n => [n.words, ...(n.parts ?? []).map(words_in)].filter(Boolean).join(' ');
+const name_of = n => n.label ?? words_in(n);
+const shape = n => {
+  const e = shapes[n.is](n);
+  if (n.press || n.drag) {
+    e.setAttribute('class', n.drag ? 'hold moves' : 'hold');
+    e.setAttribute('tabindex', 0);
+    e.setAttribute('role', 'button');
+    e.setAttribute('aria-label', name_of(n));
+    if (n.drag) e.setAttribute('aria-description', 'Move it with the arrow keys');
+    e.drawn = n;
+  }
+  return e;
+};
+
+// A shape that's being moved is only ahead of the program until it's let go. Then the program hears where that is, and
+// the next screen has it where the program says
+let held;
+const place_in = (root, event) => new DOMPoint(event.clientX, event.clientY).matrixTransform(root.getScreenCTM().inverse());
+const within = (value, most) => Math.min(Math.max(value, 0), most);
+const tidy = number => number.toFixed(6);
+const near = (by, grid) => Math.round(by / grid) * grid;
+const shift = (x, y) => {
+  const { grid } = held.root.drawn;
+  held.by = [near(x, grid), near(y, grid)];
+  held.e.style.translate = held.by.map(n => `${tidy(n)}px`).join(' ');
+};
+// It's in front of the others while it moves, and goes back to its place for the next screen
+const raise = () => { held.next = held.e.nextSibling; if (held.next) held.e.parentNode.append(held.e); };
+const lower = () => { if (held.next) held.e.parentNode.insertBefore(held.e, held.next); held.next = null; };
+const let_go = is_done => {
+  const { e, by } = held, n = e.drawn, [x, y] = n.points?.[0] ?? [n.x, n.y];
+  lower();
+  held = null;
+  e.removeAttribute('style');
+  if (is_done && (by[0] || by[1])) step('click', `${n.drag} ${tidy(x + by[0])} ${tidy(y + by[1])}`);
+};
+
+// A finger is less exact than a mouse, so what's next to it counts too
+const shape_at = (root, event) => {
+  const far = event.pointerType === 'mouse' ? 4 : 14;
+  for (const by of [0, far / 2, far]) {
+    for (let i = 0; i < (by ? 8 : 1); i++) {
+      const e = document.elementFromPoint(event.clientX + by * Math.cos(i * Math.PI / 4), event.clientY + by * Math.sin(i * Math.PI / 4))?.closest('.hold');
+      if (e && root.contains(e)) return e;
+    }
+  }
+};
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const on_shapes = {
+  onpointerdown: event => {
+    const root = event.currentTarget, e = shape_at(root, event);
+    root.was_moved = false;
+    if (held || event.button || !e?.drawn.drag) return;
+    held = { root, e, name: name_of(e.drawn), by: [0, 0], from: place_in(root, event), at: [event.clientX, event.clientY], pointer: event.pointerId };
+    root.setPointerCapture(event.pointerId);
+  },
+  onpointermove: event => {
+    if (held?.pointer !== event.pointerId) return;
+    if (!held.is_moving && Math.hypot(event.clientX - held.at[0], event.clientY - held.at[1]) < 4) return;
+    if (!held.is_moving) raise();
+    held.is_moving = true;
+    const { x, y } = place_in(held.root, event), { width, height } = held.root.drawn;
+    shift(within(x, width) - held.from.x, within(y, height) - held.from.y);
+  },
+  onpointerup: event => {
+    if (held?.pointer !== event.pointerId) return;
+    event.currentTarget.was_moved = held.is_moving;
+    let_go(true);
+  },
+  onpointercancel: event => { if (held?.pointer === event.pointerId) let_go(false); },
+
+  // Otherwise the page scrolls, and the browser takes the finger away from the shape
+  ontouchmove: event => { if (held) event.preventDefault(); },
+  onclick: event => {
+    const root = event.currentTarget, n = shape_at(root, event)?.drawn;
+    if (root.was_moved) return;
+    if (n) { if (n.press) step('click', n.press); return; }
+    if (!root.drawn.press) return;
+    const { x, y } = place_in(root, event);
+    step('click', `${root.drawn.press} ${tidy(within(x, root.drawn.width))} ${tidy(within(y, root.drawn.height))}`);
+  },
+
+  // With keys it's let go when the key is
+  onkeydown: event => {
+    const root = event.currentTarget, e = event.target.closest('.hold'), way = ARROWS[event.key];
+    if (!e || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (['Enter', ' '].includes(event.key) && e.drawn.press) { event.preventDefault(); if (!event.repeat) step('click', e.drawn.press); }
+    if (!way || !e.drawn.drag || held?.pointer != null) return;
+    event.preventDefault();
+    held ??= { root, e, name: name_of(e.drawn), by: [0, 0] };
+    const { grid, width } = root.drawn, one = Math.max(grid, near(width / 40, grid)), before = held.by, box = root.getBoundingClientRect();
+    shift(before[0] + way[0] * one, before[1] + way[1] * one);
+    const now = e.getBoundingClientRect(), x = now.x + now.width / 2, y = now.y + now.height / 2;
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) shift(...before);
+  },
+  onkeyup: event => { if (held && held.pointer == null && ARROWS[event.key]) let_go(true); },
+  onfocusout: () => { if (held && held.pointer == null) let_go(true); },
 };
 const card = (...children) => el('div', 'card', ...children);
 const words = {
@@ -325,6 +447,13 @@ const words = {
     const table = el('table', 'hidden', el('tbody', '', ...points.map(p => el('tr', '', el('th', '', p.label), el('td', '', `${p.value}`)))));
     return el('figure', 'chart', el('figcaption', '', n.label), plot, ticks, table);
   },
+  drawing: n => {
+    const e = svg('svg', { viewBox: `0 0 ${n.width} ${n.height}`, 'aria-label': n.label }, ...(n.parts ?? []).map(shape));
+    e.setAttribute('role', e.querySelector('.hold') ? 'group' : 'img');
+    e.drawn = n;
+    Object.assign(e, on_shapes);
+    return el('div', 'drawing', e);
+  },
   tabs: (title, tabs) => el('nav', '', el('b', '', title), ...tabs.map(t => {
     const e = button({ label: '', does: t.does });
     e.append(drawing('0 0 24 24', ICONS[t.icon]), t.title);
@@ -396,7 +525,7 @@ const all = n => (n.parts ?? []).map(p => words[p.is](p));
 
 // Makes what's there like what it should be. Elements stay, so that typing goes on, also in the middle of a letter that
 // takes several keys, as in Korean
-const HANDLERS = ['onclick', 'oninput', 'onchange', 'onsubmit', 'oncancel', 'onmore'];
+const HANDLERS = ['onclick', 'oninput', 'onchange', 'onsubmit', 'oncancel', 'onmore', 'drawn', ...Object.keys(on_shapes)];
 const follow = (old, next) => {
   if (old.nodeType !== next.nodeType || old.nodeName !== next.nodeName) return old.replaceWith(next);
   if (old.nodeType === 3) { if (old.data !== next.data) old.data = next.data; return; }
@@ -425,9 +554,16 @@ const show = first => {
   if (screens.length > before && before === 1) left_at = scrollY;
 
   // A wide window has room for two
+  if (held) lower();
   const from = Math.max(0, screens.length - 2);
   const tabs = first.parts?.filter(p => p.is === 'tab') ?? [];
   follow_all($('app'), [...(tabs.length ? [words.tabs(first.title, tabs)] : []), ...screens.slice(from).map((s, i) => words.screen(s, screens[from + i - 1])), ...(sheet ? [words.sheet(sheet)] : [])]);
+
+  // A reply can come while someone moves a shape. They go on, unless it's another one now
+  if (held) {
+    if (held.e.isConnected && held.e.drawn?.drag && name_of(held.e.drawn) === held.name) { if (held.is_moving) raise(); shift(...held.by); }
+    else held = null;
+  }
   const dialog = document.querySelector('#app dialog');
   if (dialog && !dialog.open) dialog.showModal();
   if (before && screens.length !== before && matchMedia('(max-width:800px)').matches) scrollTo(0, screens.length > 1 ? 0 : left_at);

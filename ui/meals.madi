@@ -20,6 +20,7 @@ Meal := type {
 }
 Dinner := type { day : String, meal : String, time : Clock, eaten? : Boolean = False, stars : Integer.from(0, 5) = 0 }
 Thing := type { id : String, what : String, for : String, bought? : Boolean = False }
+Seat := Integer.from(1, 6)
 
 Add_meal := action { id : String = 'own-' ++ now.toString; name : String; needs : String; how : String }
 Plan := action { meal : String = opened, day : Date, time : Clock }
@@ -30,10 +31,16 @@ Buy := action { id : String = now.toString; what : String }
 Tick := action { id : String }
 Remove := action { id : String }
 Remove_meal := action { id : String }
+Invite := action { seat : Seat = seat_now, guest : String }
+Change_seat := action { from : Seat, to : Seat }
 
 meals := Map.new
 dinners := Map.new
 things := Map.new
+
+# Who sits where, by the number of the seat
+guests := Map.new
+seat_now := 1
 tab_now := 'Recipes'
 sheet_now := ''
 opened := ''
@@ -60,8 +67,9 @@ what := input('what', '')
 name := input('name', '')
 needs_text := input('needs', '')
 how := input('how', '')
-wrongs := [wrong_with(Add_meal), wrong_with(Plan), wrong_with(Rate), wrong_with(Buy)]
-close_sheet := { | sheet_now = ''; ([what, name, needs_text, how, day] ++ wrongs).each { i | i.clear } }
+guest := input('guest', '')
+wrongs := [wrong_with(Add_meal), wrong_with(Plan), wrong_with(Rate), wrong_with(Buy), wrong_with(Invite)]
+close_sheet := { | sheet_now = ''; ([what, name, needs_text, how, day, guest] ++ wrongs).each { i | i.clear } }
 
 # Asks for something, unless that's on its way already. What to do with the
 # list of recipes in the reply comes last
@@ -176,6 +184,22 @@ on(Remove) { r |
 on('undo') { if(!last_gone.nil?) { things.set!(last_gone.id, last_gone); last_gone = Nil } }
 on('tidy') { things.values.keep { t | t.bought? } .each { t | things.remove!(t.id) } }
 
+on('seat') { n | seat_now = n.toInteger; sheet_now = 'guest' }
+on(Invite) { i |
+    who := i.guest.trim
+    if(who == '') { wrongs.at(4).set('Who is it?') } else { guests.set!(i.seat, who); close_sheet() }
+}
+on('leave') { n | who := guests.at(n.toInteger); guests.remove!(n.toInteger); toast("{who} is not coming") }
+
+# Two guests change places if both seats are taken
+on(Change_seat) { c |
+    here := guests.at(c.from)
+    there := guests.at(c.to)
+    guests.set!(c.to, here)
+    there.nil? ? { guests.remove!(c.from) } ! { guests.set!(c.from, there) }
+}
+
+never('that guest has a seat already') { guests.values.unique.size < guests.size }
 never('that is on the list already') {
     own := things.values.keep { t | t.for == 'Other things' } .map { t | t.what.lc }
     own.unique.size < own.size
@@ -219,6 +243,40 @@ recipes_tab := { |
         }
     }
 }
+
+# Three seats on each side of the table. A guest who's let go anywhere
+# else gets the nearest one
+place_of := { n | [70 + ((n - 1) % 3 * 90), n <= 3 ? 42 ! 198] }
+nearest_seat := { x, y |
+    far := { [a, b] | (a - x) * (a - x) + ((b - y) * (b - y)) }
+    1.to(6).sort_by { n | far(place_of(n)) } .first
+}
+table := { |
+    drawing('Who sits where', 320, 240) {
+        rectangle(30, 80, 260, 80) { color = 'brown'; corner = 24 }
+        text('Tap a seat, or move a guest', 160, 120) { color = 'paper'; size = 14 }
+        1.to(6).each { n |
+            x := place_of(n).at(0)
+            y := place_of(n).at(1)
+            who := guests.at(n)
+            if(who.nil?) {
+                circle(x, y, 24) { label = "Seat {n}"; outline = 'gray'; press = "seat={n}" }
+            } else {
+                group(x, y) {
+                    label = who
+                    press = "leave={n}"
+                    drag = { to_x, to_y |
+                        to := nearest_seat(to_x, to_y)
+                        to == n ? Nil ! { Change_seat { from = n, to = to } }
+                    }
+                    circle(0, 0, 24) { color = 'accent' }
+                    text(who.first(1).uc, 0, 0) { color = 'paper'; size = 20; kind = 'strong' }
+                    text(who.first(10), 0, n <= 3 ? -33 ! 34) { size = 13 }
+                }
+            }
+        }
+    }
+}
 plan_tab := { |
     d := Date.read(picked.text)
     dinner := dinners.at(d.toString)
@@ -238,6 +296,7 @@ plan_tab := { |
             }
         }
     }
+    if(!dinner.nil?) { section('The table') { table() } }
 }
 shopping_tab := { |
     all := things.values
@@ -302,6 +361,9 @@ screen('Meals') {
     }
     if(sheet_now == 'thing') {
         sheet('Add to the list', 'close') { form(Buy) { field(what, 'What'); problem_text(3); submit('Add to list') } }
+    }
+    if(sheet_now == 'guest') {
+        sheet("Who sits on seat {seat_now}?", 'close') { form(Invite) { field(guest, 'Name'); problem_text(4); submit('Add guest') } }
     }
     if(sheet_now == 'rate') {
         sheet('How was it?', 'close') {

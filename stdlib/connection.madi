@@ -96,16 +96,16 @@ Connection.extend {
             raise("The server {host}:{port} did not {what} within {own.seconds} seconds")
         }
 
+        hung_up := { | line.close; raise("The server {host}:{port} hung up") }
+        receive := { | got := line.receive; got.nil? ? { hung_up() } ! got }
+
         # Takes in more, until the block gives something
         read_until := { take |
             until := now() + own.seconds
             found := take()
             while(found.nil?) {
-                if(line.ended?) {
-                    line.close
-                    raise("The server {host}:{port} hung up")
-                }
-                if(!line.receive && !wait_until(False, until)) { too_late('answer') }
+                if(line.ended?) { hung_up() }
+                if(!receive() && !wait_until(False, until)) { too_late('answer') }
                 found = take()
             }
             found
@@ -173,7 +173,10 @@ Connection.extend {
             .write := { text : String |
                 line.add(text)
                 until := now() + .seconds
-                while(!line.send) {
+                loop {
+                    went := line.send
+                    if(went.nil?) { hung_up() }
+                    if(went) { break }
                     if(!wait_until(True, until)) { too_late('take what was sent') }
                 }
                 Nil
@@ -190,7 +193,7 @@ Connection.extend {
             .read_some := { -> String |
                 until := now() + .seconds
                 while(line.held == 0 && !line.ended?) {
-                    if(!line.receive && !wait_until(False, until)) { too_late('answer') }
+                    if(!receive() && !wait_until(False, until)) { too_late('answer') }
                 }
                 line.take(line.held)
             }
@@ -200,7 +203,7 @@ Connection.extend {
             .ready? := { limit : Number -> Boolean |
                 until := now() + limit
                 loop {
-                    if(line.held > 0 || line.ended? || line.receive) { return(True) }
+                    if(line.held > 0 || line.ended? || line.receive != False) { return(True) }
                     if(!wait_until(False, until)) { return(False) }
                 }
             }

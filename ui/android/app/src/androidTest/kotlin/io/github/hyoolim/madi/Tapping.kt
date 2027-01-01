@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import java.io.File
@@ -51,6 +52,20 @@ abstract class Tapping {
 
     fun tap(words: String) = seeButton(words).performClick()
     fun tapPicture(words: String) = see(hasContentDescription(words)).performClick()
+
+    // In small steps, like a finger
+    fun drag(what: String, to: String) {
+        val end = see(hasContentDescription(to)).fetchSemanticsNode().boundsInRoot.center
+        val node = see(hasContentDescription(what))
+        val by = end - node.fetchSemanticsNode().boundsInRoot.center
+
+        node.performTouchInput {
+            down(center)
+            repeat(10) { moveBy(by / 10f) }
+            up()
+        }
+    }
+
     fun write(field: String, words: String) = see(hasText(field) and hasSetTextAction()).performTextInput(words)
     fun seePart(words: String) = see(hasText(words, substring = true))
 

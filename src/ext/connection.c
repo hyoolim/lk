@@ -381,6 +381,37 @@ static void make_room(madi_line_t *line) {
         BUG("Out of memory");
 }
 
+// Whether that went wrong because the other side is gone. libcurl doesn't say it, and how it's called depends on
+// whether it shows while sending or while reading. New versions also send nothing anymore once they know that the other
+// side won't, when the connection itself still looks fine. This skips what's left, since nobody can go on with it
+// anyway
+static bool is_gone(madi_line_t *line) {
+    struct pollfd one = {.fd = line->fd, .events = POLLOUT};
+    char left[1024];
+    ssize_t length = 0;
+
+    if (line->has_ended || (poll(&one, 1, 0) > 0 && (one.revents & (POLLHUP | POLLERR)) != 0))
+        return true;
+
+    for (int i = 0; i < 1024; i++) {
+        length = recv(line->fd, left, sizeof(left), 0);
+
+        if (length <= 0)
+            break;
+    }
+
+    return length == 0 || (length == -1 && (errno == ECONNRESET || errno == EPIPE));
+}
+
+// What's left of an answer would look like the next one, so nobody can go on with it
+static noreturn void raise_broke(madi_obj_t *self, madi_scope_t *local, const char *problem) {
+    madi_str_t *text = new_text(MADI_VM, problem);
+
+    madi_scope_stack_push(local, MADI_OBJ(text));
+    hang_up(LINE);
+    madi_vm_raise_cstr(MADI_VM, "The connection broke: %s", text);
+}
+
 // Returns how many bytes there are, 0 at the end, or -1 if nothing is there yet. Otherwise problem is what's wrong
 static ssize_t receive(madi_line_t *line, char *to, const char **problem) {
     if (line->easy != NULL && !line->is_inside) {
@@ -411,7 +442,7 @@ static ssize_t receive(madi_line_t *line, char *to, const char **problem) {
     return length;
 }
 
-// Takes in what has arrived. Returns False if that was nothing yet
+// Takes in what has arrived. Returns False if that was nothing yet, and Nil if the other side is gone
 static void receive_line(madi_obj_t *self, madi_scope_t *local) {
     const char *problem = NULL;
     bool is_first = true;
@@ -425,8 +456,12 @@ static void receive_line(madi_obj_t *self, madi_scope_t *local) {
 
         ssize_t length = receive(LINE, LINE->input + LINE->input_length, &problem);
 
-        if (problem != NULL)
-            madi_vm_raise_cstr(MADI_VM, "The connection broke: %s", new_text(MADI_VM, problem));
+        if (problem != NULL) {
+            if (is_gone(LINE))
+                MADI_RETURN(MADI_NIL);
+
+            raise_broke(self, local, problem);
+        }
 
         if (length < 0)
             break;
@@ -532,7 +567,7 @@ static ssize_t send_some(madi_line_t *line, const char *from, size_t count, cons
     return length;
 }
 
-// Sends as much as it takes, and returns whether that was everything
+// Sends as much as it takes, and returns whether that was everything, or Nil if the other side is gone
 static void send_line(madi_obj_t *self, madi_scope_t *local) {
     const char *problem = NULL;
 
@@ -542,8 +577,12 @@ static void send_line(madi_obj_t *self, madi_scope_t *local) {
         ssize_t length =
             send_some(LINE, LINE->output + LINE->output_at, LINE->output_length - LINE->output_at, &problem);
 
-        if (problem != NULL)
-            madi_vm_raise_cstr(MADI_VM, "The connection broke: %s", new_text(MADI_VM, problem));
+        if (problem != NULL) {
+            if (is_gone(LINE))
+                MADI_RETURN(MADI_NIL);
+
+            raise_broke(self, local, problem);
+        }
 
         if (length < 0)
             MADI_RETURN(MADI_FALSE);

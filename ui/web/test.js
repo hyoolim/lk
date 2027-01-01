@@ -1,4 +1,4 @@
-// Uses Meals in a browser like someone would, and then opens a recording from each phone.
+// Uses Meals in a browser like someone would, and then opens recordings from the other devices.
 // Usage: node test.js path/to/site path/to/new/folder, for a site from build.sh. The folder gets web.gibo, which is
 // what was done, and pictures. Needs Playwright and python3. The recipes are from tests/ui/recipes.py
 const { chromium } = require('playwright'), { spawn } = require('child_process'), http = require('http'), fs = require('fs'), path = require('path');
@@ -90,6 +90,25 @@ const check = (what, fine) => { if (!fine) { problems++; console.error(`FAILED: 
 
     await button('Plan').click();
     await see('At 19:15');
+
+    // Two guests sit down, and one is moved to the seat of the other. In between, nothing gets into the recording
+    for (const [seat, who] of [[2, 'Ana'], [6, 'Ben']]) {
+      await button(`Seat ${seat}`).click();
+      await field('Name').fill(who);
+      await button('Add guest').click();
+      await button(who).waitFor();
+    }
+    const middle = async name => { const b = await button(name).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    await button('Ana').scrollIntoViewIfNeeded();
+    const ana = await middle('Ana'), ben = await middle('Ben');
+    await page.mouse.move(...ana);
+    await page.mouse.down();
+    await page.mouse.move(...ben, { steps: 10 });
+    await shoot('7-moving');
+    await page.mouse.up();
+    const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    check('changed seats', apart(await middle('Ana'), ben) < 30 && apart(await middle('Ben'), ana) < 30);
+    await button('Ana').press('ArrowUp');
     await shoot('7-plan');
     await page.getByRole('checkbox', { name: 'Quick beef soup' }).click();
     await field('Stars').fill('5');
@@ -142,11 +161,11 @@ const check = (what, fine) => { if (!fine) { problems++; console.error(`FAILED: 
     online = false;
     await page.reload();
     await see('Cook it slowly.');
-    for (const phone of ['iphone', 'android']) {
-      const recording = path.join(tests, `meals-${phone}.gibo`);
+    for (const device of ['iphone', 'android', 'mac']) {
+      const recording = path.join(tests, `meals-${device}.gibo`);
       if (!fs.existsSync(recording)) continue;
       await page.setInputFiles('#file', recording);
-      await see(`Did everything in meals-${phone}.gibo again`);
+      await see(`Did everything in meals-${device}.gibo again`);
       await see('Cook it slowly.');
     }
   } catch (e) {

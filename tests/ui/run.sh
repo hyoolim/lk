@@ -84,6 +84,16 @@ do_step remove click 1798680029 sheet=meal
 do_step name enter 1798680030 name=Toast
 do_step own click 1798680031 Add_meal
 do_step look click 1798680032 open=own-1798680031
+do_step seat click 1798680033 seat=2
+do_step ana enter 1798680034 guest=Ana
+do_step add_guest click 1798680035 Invite
+do_step seat6 click 1798680036 seat=6
+do_step ben enter 1798680037 guest=Ben
+do_step seat4 click 1798680038 seat=4
+do_step moved click 1798680041 at 0 248.25 190.5
+do_step not_moved click 1798680042 at 0 170 60
+do_step nowhere click 1798680043 at 9 170 60
+do_step leave click 1798680044 leave=2
 
 # Web requests: what's on its way, what went wrong, and what came
 shows '{"is":"progress","label":"Getting recipes"}' open
@@ -125,6 +135,23 @@ shows '{"is":"point","label":"Dec 28","value":1}' $to_recipe plan planned calend
 shows '{"is":"progress","label":"Dinners","max":3,"value":1}' $to_recipe plan planned calendar had stars rate cooked goal
 shows '"value":0}' $to_recipe plan tomorrow planned calendar ahead rate cooked
 says 'Refused: that day has not come yet'
+
+# Drawings. A shape that's moved only says where it ends, and the program makes something of it
+to_table="$to_recipe plan planned calendar seat ana add_guest seat6 ben add_guest"
+shows '"color":"brown","corner":24,"height":80,"is":"rectangle","thick":2,"width":260,"x":30,"y":80}' $to_recipe plan planned calendar
+shows '{"is":"circle","label":"Seat 2","outline":"gray","press":"seat=2","radius":24,"thick":2,"x":160,"y":42}' $to_recipe plan planned calendar
+shows '{"drag":"at 0","is":"group","label":"Ana"' $to_table
+stays_away '"label":"Seat 2"'
+shows '"press":"leave=2","x":160,"y":42}' $to_table
+shows '"words":"Ben","x":0,"y":-33}],"press":"leave=2","x":160,"y":42}' $to_table moved
+grep -q '^do 1798680041 Change_seat {"from":2,"to":6}$' saved || { echo 'FAILED: the move is not in the recording'; tail -3 saved; exit 1; }
+shows '"label":"Ana"' $to_table not_moved
+grep -q '1798680042' saved && { echo 'FAILED: a move to the same place is in the recording'; exit 1; }
+shows '"label":"Ana"' $to_table nowhere
+says 'There is nothing to move here'
+shows '"value":"Ana"' $to_table seat4 ana add_guest
+says 'Refused: that guest has a seat already'
+shows '"words":"Ana is not coming"' $to_table leave
 
 # The shopping list
 to_list="$to_recipe shop shopping"
@@ -176,8 +203,74 @@ fails "screen('A') { tab('B', 'b') }" 'one of the tabs has to be selected'
 fails "x := input('x', '')
 screen('A') { section('B') { field(x, 'X') { min = 1; max = 2 } } }" 'only a number can have min and max'
 
+# What's wrong with a drawing. The place after a move is a whole number of steps from where the shape was
+drawn() { printf '%s\n' "screen('A') { section('B') { drawing('C', 100, 50) { $1 } } }"; }
+fails "$(drawn "circle(1, 2, 3) { color = 'rd' }")" "color of circle must be .*one of ink, paper, .*, not 'rd'"
+fails "$(drawn "circle(1, 2, 3) { press = 'go' }")" 'press of circle needs label'
+fails "$(drawn "circle(1, 2, 3) { label = 'D'; drag = 'go' }")" "drag of circle must be .*a block such as"
+fails "$(drawn "text('D')")" 'a text in a drawing needs a place'
+fails "$(drawn "group(1, 2) { press = 'go'; circle(0, 0, 3) }")" 'a group needs a label or a text'
+fails "$(drawn "path([[1, 2]])")" 'a path needs two points'
+fails "screen('A') { section('B') { text('C', 1, 2) } }" 'only a text in a drawing has a place'
+fails "screen('A') { section('B') { text('C') { size = 20 } } }" 'size of text needs x. Only a text in a drawing has one'
+printf '%s\n' "at := [0.3, 7]" "Put := action { x : Number, y : Number }" "on(Put) { p | at = [p.x, p.y] }" "$(drawn "
+    grid = 0.1
+    press = { x, y | Put { x = x, y = y } }
+    polygon([at, [5, 5], [9, 9]]) { label = 'D'; color = '#ff8800'; drag = { x, y | Put { x = x, y = y } } }")" >app.madi
+with_code app.madi >shapes
+do_step pulled click 1798680001 at 1 0.6123 7.04
+do_step pressed click 1798680002 at 0 20.26 30
+shows '"points":[[0.6,7],[5,5],[9,9]]' shapes pulled
+shows '"points":[[20.3,30],[5,5],[9,9]]' shapes pulled pressed
+
 # A function of the program can make a part of a screen
 printf '%s\n' "part := { | section('B') { text('C') } }" "screen('A') { part() }" >app.madi
 with_code app.madi >parts
 shows '"words":"C"' parts
 "$madi" -l "$lib" check --words "$root/ui/languages/app.madi" "$root/ui/meals.madi" >out 2>&1 || { cat out; exit 1; }
+
+# What madi run does for an app with screens. The real window is only on a Mac, so this one just passes on what's typed.
+# It's next to a link to madi, where madi looks for it first
+mkdir bin app folder
+ln -s "$madi" bin/madi
+cp "$root/ui/meals.sites" app/tiny.sites
+printf '%s\n' "screen('Tiny') { section('B') { text('C') } }" >app/tiny.madi
+cat >bin/madi-window <<'END'
+#!/bin/sh
+echo "program $1"
+shift 2
+exec "$@" folder
+END
+chmod +x bin/madi-window
+with_code app/tiny.madi >tiny
+window() { bin/madi -l "$lib" run "$@" >out 2>&1 || { echo "FAILED: run $*"; cat out; exit 1; }; }
+in_window() { grep -qF "$1" out || { echo "FAILED: the window gets no $1"; cat out; exit 1; }; }
+echo about | window --web example.com app/tiny.madi
+in_window "/app/tiny.madi"
+in_window '"name":"tiny.madi"'
+in_window '"sites":["https://www.themealdb.com","https://example.com"]'
+{
+    echo "send $dir/tiny"
+    until grep -q '^start' folder/saved.gibo 2>/dev/null; do sleep 0.1; done
+    echo look
+    sleep 1
+    sed -i.old "s/'C'/'Changed'/" app/tiny.madi
+    echo look
+    until grep -q "Changed" folder/saved.gibo; do sleep 0.1; done
+    sleep 1
+    echo 'x :=' >>app/tiny.madi
+    echo look
+} | window app/tiny.madi
+in_window '"words":"C"'
+in_window '"words":"Changed"'
+in_window 'stopped	Cannot find expression'
+[ "$(grep -c '^app' out)" = 2 ] || { echo 'FAILED: the code changed twice'; cat out; exit 1; }
+
+# Without a window it says so, and a program with a function of that name is like any other
+rm bin/madi-window
+printf '%s\n' "screen := { n | writeLine(n) }" "screen('plain')" >plain.madi
+[ "$(bin/madi -l "$lib" run plain.madi)" = plain ] || { echo 'FAILED: plain.madi has no screens'; exit 1; }
+[ -e /usr/local/lib/madi/madi-window ] || {
+    ! bin/madi -l "$lib" run app/tiny.madi 2>err || { echo 'FAILED: there is no window'; exit 1; }
+    grep -q 'tiny.madi has screens, and madi run can only show those on a Mac so far' err || { cat err; exit 1; }
+}

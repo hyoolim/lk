@@ -41,7 +41,7 @@ Notes.extend {
                         }
                         found
                     }
-                    .done := { note | log("done {note.text}") }
+                    .done := { note | log("done {note.text}"); if(note.text == 'again') { raise('The line is gone') } }
                     .refuse := { note | log("refuse {note.text}") }
                     .close! := { | closed? = True; log("close {queue}") }
                 }

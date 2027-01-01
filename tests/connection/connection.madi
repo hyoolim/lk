@@ -3,7 +3,7 @@ Tester := use('../lang/tester').Tester
 Options := type { folder : String, port : Integer, deaf : Integer, full : Integer }
 options := Arguments.read(args, Options, 'Tests Connection')
 error := { block | rescue { e | e.message }; block(); 'no error' }
-open := { | Connection.open('localhost', options.port, 5) }
+open := { | Connection.open('localhost', options.port, 60) }
 file := { name | Path.join(options.folder, name ++ '.pem') }
 
 long := 'a' ** 10000
@@ -148,10 +148,26 @@ Tester.new('Connection').do {
     line.write("never\n")
     .test('never encrypts', error { | line.encrypt! }, "The server localhost:{options.port} did not agree on how to encrypt within 0.2 seconds")
 
-    line = open()
-    line.write("break\n")
-    problem = error { | line.read_line }
-    .test('a reset', ['hung up', 'The connection broke'].any? { t | problem.has?(t) }, True)
+    # It's the same error for all ways to find out, and nobody can go on after it
+    gone := "The server localhost:{options.port} hung up"
+    [@open, @encrypted].each { open_one |
+        line = open_one()
+        line.write("break\n")
+        .test('a reset while reading', [error { | line.read_line }, line.open?], [gone, False])
+
+        line = open_one()
+        line.write("break\n")
+        .test('a reset is something to read', line.ready?(5), True)
+        .test('a reset while sending', [error { | 3.times { line.write('more') } }, line.open?], [gone, False])
+
+        # Some versions of libcurl send nothing anymore then, and with others
+        # it takes until the other side says that it's gone
+        line = open_one()
+        line.write("bye x\n")
+        line.read(1)
+        line.ready?(5)
+        .test('sending after the end', [error { | 200.times { line.write('more'); sleep(0.01) } }, line.open?], [gone, False])
+    }
 
     closed := Connection.open('localhost', options.deaf)
     .test('in the queue of a server', closed.open?, True)

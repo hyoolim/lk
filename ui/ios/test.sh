@@ -1,5 +1,5 @@
 #!/bin/sh
-# Taps through Meals on an iPhone simulator, and then gives it recordings from a browser and from Android.
+# Taps through Meals on an iPhone simulator, and then gives it recordings from the other devices.
 # Usage: test.sh path/to/new/folder
 # The folder gets iphone.gibo, which is what was done on the phone, and pictures. If there's an iPad simulator too, that
 # opens the same recording. Needs a Mac with Xcode
@@ -60,7 +60,7 @@ cp "$(saved)" "$out/iphone.gibo"
 [ "$(grep -c '^click .* close$' "$out/iphone.gibo")" = 1 ] && [ "$(grep -c '^click .* back$' "$out/iphone.gibo")" = 1 ] || { echo 'The recording has steps that nobody did' >&2; exit 1; }
 
 # The app opens what was saved last, so this is like opening a recording that someone sent
-for from in web android; do
+for from in web android mac; do
     [ -f "$recordings/meals-$from.gibo" ] || continue
     xcrun simctl terminate "$phone" "$app" 2>/dev/null || true
     cp "$recordings/meals-$from.gibo" "$(saved)"

@@ -4,8 +4,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -88,6 +90,16 @@ class MealsTests : Tapping() {
         tap("Plan")
         scrollTo("At 19:15")
         shoot("8-plan")
+
+        // A guest sits down, and is moved to the other side of the table
+        see(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Who sits where"))
+        tapPicture("Seat 2")
+        write("Name", "Ana")
+        tap("Add guest")
+        drag("Ana", "Seat 5")
+        see(hasContentDescription("Seat 2"))
+        missing(hasContentDescription("Seat 5"))
+        shoot("8-table")
         scrollTo("Dinners")
 
         val today = LocalDate.now()

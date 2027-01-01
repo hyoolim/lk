@@ -30,6 +30,7 @@ class Part(private val data: JSONObject) {
     val parts: List<Part> = data.optJSONArray("parts").items { Part(getJSONObject(it)) }
     val options: List<String> = data.optJSONArray("options").items { getString(it) }
     val marked: List<String> = data.optJSONArray("marked").items { getString(it) }
+    val points: List<Pair<Double, Double>> = data.optJSONArray("points").items { getJSONArray(it).run { getDouble(0) to getDouble(1) } }
 
     // What isn't there is null
     fun text(name: String): String? = if (data.isNull(name)) null else data.get(name).toString()

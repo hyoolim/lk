@@ -40,5 +40,22 @@ Tester.new('GarbageCollector').do {
     before := made()
     20.times { GarbageCollector.collect! }
     .test('collecting makes nothing', made() - before < 20000, True)
+
+    # A default can clean up while the texts for the error about other fields are made
+    attempt := { block | rescue { e | e.message }; block() }
+    clean := { | GarbageCollector.collect!; 100.times { i | 'text ' ++ i.toString }; 1 }
+    Parcel := type {
+        from : String
+        weight : Integer = clean()
+        to : String
+        height : Integer = clean()
+    }
+    Van := type { parcels : list_of(Parcel) }
+    .test('a missing field', attempt { Parcel { } }, 'Parcel needs from, to')
+    .test(
+        'a missing field in JSON',
+        attempt { JSON.read('{"parcels": [{"to": "Ann"}]}', Van) },
+        'Parcel needs from at parcels(0)'
+    )
     .finish
 }

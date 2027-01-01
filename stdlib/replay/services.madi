@@ -24,12 +24,13 @@
 #                       the last one, and mark and undo for a part of that. With
 #                       read(request) it can be asked while drawing and in rules
 #     listens           only for queues, see listen.madi. open(url) is needed then
-needs(Base64, Connection, Environment, Kafka, MQTT, Mongo, MySQL, Postgres, Rabbit, Redis, Web)
+needs(Base64, Connection, Environment, Kafka, MQTT, Mongo, MySQL, Postgres, Rabbit, Redis, SqlServer, Web)
 
 # What comes before :// in an address, and the library for it
 Kinds := Map.new([
     ['postgres', { | Postgres }], ['postgresql', { | Postgres }], ['mysql', { | MySQL }], ['mariadb', { | MySQL }]
     ['amqp', { | Rabbit }], ['amqps', { | Rabbit }], ['kafka', { | Kafka }], ['kafkas', { | Kafka }], ['mongodb', { | Mongo }], ['mqtt', { | MQTT }], ['mqtts', { | MQTT }], ['redis', { | Redis }], ['rediss', { | Redis }]
+    ['sqlserver', { | SqlServer }], ['sqlservers', { | SqlServer }]
 ])
 
 # What JSON doesn't have: strings that aren't text, infinity, and an order of

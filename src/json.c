@@ -699,7 +699,11 @@ static madi_obj_t *convert_record(struct converter *self, madi_obj_t *v, madi_ob
     }
 
     set_place(self, outer);
-    madi_obj_t *result = madi_record_new_from_map(type, values, self->local, get_place(self, outer));
+
+    // The list keeps the text while defaults and rules run
+    vec_t *places = MADI_SEQ_DATA(self->place);
+    madi_str_t *place = VEC_COUNT(places) > 0 ? MADI_STR(VEC_AT_PTR(places, 0)) : NULL;
+    madi_obj_t *result = madi_record_new_from_map(type, values, self->local, place);
 
     if (self->is_whole)
         keep_others(self, v, type, result);

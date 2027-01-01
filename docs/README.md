@@ -64,7 +64,7 @@ The coupon took the total below zero, so the second tea only cost $3. Write `tot
 
 | Page | What's in it |
 | --- | --- |
-| [Databases and queues](services.md) | Redis, MongoDB, SQL Server, RabbitMQ, MQTT and Kafka, and what's the same for all of them |
+| [Databases and queues](services.md) | Postgres, MySQL, SQL Server, Redis, MongoDB, RabbitMQ, MQTT and Kafka, and what's the same for all of them |
 
 ## Tools
 

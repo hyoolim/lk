@@ -42,7 +42,7 @@ While it runs, type `latte` or `luck` and press Enter. Ctrl-D stops. With `madi 
 
 If you save a change to `shop.madi` while recording, the next click uses it. The change is in the recording as a step of its own. See [Changing the code while it runs](#changing-the-code-while-it-runs).
 
-`madi run` takes the same options, apart from `--last`, and does the same with [rules](#what-a-broken-rule-does). It's for a program that's done, or for a script that only wants the output. If something goes wrong there, only a recording can show why. A program that has no `on`, `every` or rules runs like with `madi shop.madi`.
+`madi run` takes the same options, apart from `--last`, and does the same with [rules](#what-a-broken-rule-does). It's for a program that's done, or for a script that only wants the output. If something goes wrong there, only a recording can show why. A program that has no `on`, `every` or rules runs like with `madi shop.madi`. One with [screens](https://github.com/hyoolim/madi/blob/main/ui/README.md#in-a-window-on-a-mac) opens in a window on a Mac, and that does save what happens.
 
 What the program prints goes to the standard output. Everything else, such as `[latte]` during a replay, goes to the standard error.
 

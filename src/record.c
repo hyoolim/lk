@@ -2232,7 +2232,7 @@ static void settings_link_f(madi_obj_t *self, madi_scope_t *local) {
 // Uses the defaults for what's left. The place is added to the error if something is missing, or NULL
 static void finish(madi_obj_t *self, madi_obj_t *type, madi_scope_t *local, madi_str_t *place) {
     struct madi_shape *shape = SHAPE(type);
-    madi_str_t *missing = NULL;
+    bool has_all = true;
 
     for (int i = 0; i < shape->field_count; i++) {
         struct madi_field *field = &shape->fields[i];
@@ -2252,18 +2252,23 @@ static void finish(madi_obj_t *self, madi_obj_t *type, madi_scope_t *local, madi
         } else if (field->is_optional) {
             set_field(self, field, MADI_NIL);
 
-        } else {
-            if (missing == NULL)
-                missing = madi_str_new(MADI_VM);
-
-            else
-                add_cstr(MADI_SEQ_DATA(missing), ", ");
-
-            add_str(MADI_SEQ_DATA(missing), field->name);
-        }
+        } else
+            has_all = false;
     }
 
-    if (missing != NULL) {
+    // Only now, since the defaults can run anything, and nothing would keep a text made before that
+    if (!has_all) {
+        madi_str_t *missing = madi_str_new(MADI_VM);
+
+        for (int i = 0; i < shape->field_count; i++) {
+            madi_str_t *name = shape->fields[i].name;
+
+            if (madi_obj_get_slot(self, MADI_OBJ(name)) == NULL) {
+                add_cstr(MADI_SEQ_DATA(missing), VEC_COUNT(MADI_SEQ_DATA(missing)) > 0 ? ", " : "");
+                add_str(MADI_SEQ_DATA(missing), name);
+            }
+        }
+
         madi_str_t *message = madi_str_new(MADI_VM);
 
         add_str(MADI_SEQ_DATA(message), get_name(type));

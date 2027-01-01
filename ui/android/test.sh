@@ -1,6 +1,6 @@
 #!/bin/sh
-# Taps through Meals on the Android device or emulator that's connected, and then gives it recordings from a browser
-# and from an iPhone, in dark mode. After that the screen becomes as big as that of a tablet for a moment.
+# Taps through Meals on the Android device or emulator that's connected, and then gives it recordings from the other
+# devices, in dark mode. After that the screen becomes as big as that of a tablet for a moment.
 # Usage: test.sh path/to/new/folder
 # The folder gets android.gibo, which is what was done on the device, and pictures. What the app had saved there is gone
 # after this. Needs the Android SDK and python3
@@ -47,7 +47,7 @@ adb exec-out run-as "$app" cat files/saved.gibo >"$out/android.gibo"
 # The app has to end up with the same as the device that made the recording
 trap 'kill $recipes; adb shell cmd uimode night no; adb shell wm size reset; adb shell wm density reset' EXIT
 adb shell cmd uimode night yes
-for from in web iphone; do
+for from in web iphone mac; do
     [ -f "$recordings/meals-$from.gibo" ] || continue
     give "meals-$from.gibo"
     run_test recordingFromElsewhere $from

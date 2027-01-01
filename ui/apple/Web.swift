@@ -1,4 +1,5 @@
-import UIKit
+import Foundation
+import ImageIO
 
 // Carries the web requests of the program, and gets its pictures. Madi has checked what the program may ask for, and
 // here each address is checked once more, also when a server says to look elsewhere
@@ -7,8 +8,9 @@ final class Web: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
 
     init(sites: [String]) { self.sites = sites }
 
-    // A test has a server of its own. What's in the recording is still the real address
-    #if DEBUG
+    // A test has a server of its own. What's in the recording is still the real address. On a Mac, whoever starts the
+    // app can say so too
+    #if DEBUG || os(macOS)
     private let instead = ProcessInfo.processInfo.environment["MADI_WEB"]
     #else
     private let instead: String? = nil
@@ -85,22 +87,29 @@ final class Web: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         }
     }
 
-    private let pictures = NSCache<NSString, UIImage>()
+    private let pictures = NSCache<NSString, CGImage>()
 
     // For a place of that size, since a list of whole photos would fill the memory
-    func picture(at address: String, for place: CGSize, scale: CGFloat) async -> UIImage? {
+    func picture(at address: String, for place: CGSize, scale: CGFloat) async -> CGImage? {
         let key = "\(Int(place.width)) \(Int(place.height)) \(address)" as NSString
 
         if let there = pictures.object(forKey: key) { return there }
 
         guard let ask = try? request(for: address), let (data, _) = try? await session.data(for: ask, delegate: self),
-              let whole = UIImage(data: data), whole.size.width > 0, whole.size.height > 0 else { return nil }
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = about[kCGImagePropertyPixelWidth] as? Double, let height = about[kCGImagePropertyPixelHeight] as? Double,
+              width > 0, height > 0 else { return nil }
 
-        // It fills the place, and is never made bigger
-        let by = min(max(place.width * scale / whole.size.width, place.height * scale / whole.size.height), 1)
-        let size = CGSize(width: whole.size.width * by, height: whole.size.height * by)
+        // It fills the place, and is never made bigger. One that was taken sideways has the two the other way around
+        let isTurned = (about[kCGImagePropertyOrientation] as? Int ?? 1) > 4, size = isTurned ? (height, width) : (width, height)
+        let by = min(max(place.width * scale / size.0, place.height * scale / size.1), 1)
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: max(width, height) * by,
+        ] as CFDictionary
 
-        guard let picture = await whole.byPreparingThumbnail(ofSize: size) else { return nil }
+        guard let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
 
         pictures.setObject(picture, forKey: key)
         return picture

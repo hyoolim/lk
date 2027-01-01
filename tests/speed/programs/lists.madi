@@ -1,0 +1,10 @@
+# Loops of each, where C goes from one item to the next, see next_item in src/quick.h
+numbers := []
+i := 0
+while(i < 100000) { i += 1; numbers.push!(i) }
+doubled := numbers.map { v | v * 2 }
+kept := doubled.keep { v | v % 3 == 0 }
+total := 0
+numbers.each { i, v | total += v - i }
+numbers.each { v | total += v }
+if([kept.size, total, numbers.count { v | v > 100 }] != [33333, 5000150000, 99900]) { raise('The lists are wrong') }

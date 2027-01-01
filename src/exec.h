@@ -55,11 +55,6 @@ enter_frame(madi_vm_t *vm, struct frame *from, struct frame *to, madi_scope_t *h
     }
 }
 
-enum {
-    TURNS = 1024, // How many loops and calls to count at once
-    TURN_COST = 1 // In objects, so that it's about as much code as without steps
-};
-
 // Counts towards what "object limit" says. Returns false once that's over, and then run raises the error
 static bool spend(madi_vm_t *vm, size_t amount) {
     if (vm->object_limit > amount) {
@@ -165,6 +160,14 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
         case OP_SEND_SLOW:
             LEAVE(STATE_SENDING);
 
+        case OP_NEXT:
+            if (next_item(vm, f, o, 1, &sp[-1])) {
+                sp += o->b - 1;
+                o--;
+                continue;
+            }
+
+            // Falls through
         case OP_POP:
             sp--;
             NEXT;
@@ -525,6 +528,16 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             NEXT;
         }
 
+        case OP_PUSH:
+            if (o->push != NULL && !MADI_IS_DIRECT(sp[-2]) && o->view == MADI_OBJ(sp[-2])->o.view &&
+                o->found_version == vm->lookup_version && o->slot->value.obj == MADI_OBJ(o->push) &&
+                push_at_once(vm, o->push, o->push->first->unit, MADI_OBJ(sp[-2]), &sp[-1])) {
+                sp--;
+                COLLECT;
+                NEXT;
+            }
+
+            // Falls through
         case OP_BIN:
             if (o->version != vm->lookup_version)
                 read_kind(vm, o);
@@ -672,7 +685,12 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 }
             }
 
-            slot = find_variable(f->cur, o->look, &owner);
+            slot = find_near(o, o->look, f->cur);
+            owner = MADI_OBJ(f->cur);
+
+            if (slot == NULL)
+                slot = find_far(o, o->look, f->cur, &owner);
+
             goto call_slot;
 
         call_slot:
@@ -838,6 +856,12 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 u = code->first->unit = make_unit(vm, code->scope, code->first, code, false, false);
 
             if (u->is_push && argc == 1 && push_at_once(vm, code, u, recv, args)) {
+                if (o->code == OP_PUSH)
+                    o->push =
+                        slotv == MADI_OBJ(code) && code->any == 1 && o->slot != NULL && o->slot->value.obj == slotv
+                            ? code
+                            : NULL;
+
                 sp = args - (o->msg->type == MADI_INSTR_TYPE_APPLY_MSG);
                 *sp++ = (val_t)recv;
                 COLLECT;
@@ -1018,8 +1042,22 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             }
 
         end_frame:
-            if (f->scope != NULL)
+            if (f->scope != NULL) {
                 madi_scope_finish(f->scope);
+
+            } else if (is_block_next(vm, f)) {
+                // The block of each starts again right here
+                for (int i = f->argc; i < f->unit->reg_count; i++)
+                    f->base[i] = 0;
+
+                enter_frame(vm, f - 1, f, f->code->scope, MADI_FUNC(f->code));
+                vm->exec_limit = f->limit;
+                regs = f->base;
+                sp = regs + f->unit->reg_count;
+                o = f->unit->ops;
+                COLLECT;
+                continue;
+            }
 
             sp = f->ret;
             *sp++ = v;

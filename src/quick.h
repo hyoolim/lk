@@ -444,6 +444,7 @@ static inline struct madi_slot *find_slot(madi_vm_t *vm, struct op *o, madi_obj_
     o->is_size = o->is_at = false;
     o->is_method = slot == NULL || !is_maybe_basic(madi_obj_get_value_from_slot(*owner, slot));
     o->picked.slotv = NULL;
+    o->push = NULL;
     return slot;
 }
 
@@ -903,6 +904,85 @@ static inline bool get_item(madi_vm_t *vm, struct op *o, madi_obj_t *recv, val_t
 
     *res = !o->is_recv ? get_direct(vm, v) : (val_t)v;
     return true;
+}
+
+// Goes on to the next item in the loop of each, and writes down what the block gets. Returns false if it's over, or if
+// anything isn't what it is for a plain list. Then nothing changed, and the steps of the loop do it. turns is how many
+// of those that count are left out, see count_turn
+static inline bool next_item(madi_vm_t *vm, struct frame *f, struct op *o, unsigned int turns, val_t *args) {
+    struct op *loop = f->unit->ops + o->a, *test = loop + 3, *at = o - 2;
+    madi_obj_t *list = f->self;
+
+    if (list == NULL || list->o.view != vm->t_list->o.view || list->o.slots != NULL || (test->bit & vm->shadows) != 0)
+        return false;
+
+    if (o->version != vm->lookup_version) {
+        struct op *size = loop + 1, *less = loop + 2, *add = o + 3;
+        madi_instr_t *apply = test->msg->next;
+
+        // The steps themselves found these out when the first item had its turn
+        if (!size->is_size || size->view != list->o.view || size->found_version != vm->lookup_version ||
+            less->version != vm->lookup_version || less->kind != MADI_BASIC_LT || !at->is_at ||
+            at->view != list->o.view || at->found_version != vm->lookup_version || add->version != vm->lookup_version ||
+            add->kind != (MADI_BASIC_ADD | KIND_UPDATE) || test->version != vm->lookup_version ||
+            apply->relay.version != vm->lookup_version || apply->relay.funcs[1] == NULL || !test->is_retrying)
+            return false;
+
+        o->version = vm->lookup_version;
+    }
+
+    struct madi_slot *slot = NULL;
+    madi_obj_t *owner;
+
+    if (loop->code != OP_REG) {
+        slot = find_variable(f->cur, loop->look, &owner);
+
+        if (slot == NULL || MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_OBJ)
+            return false;
+    }
+
+    val_t i = slot != NULL ? (val_t)slot->value.obj : f->base[loop->a];
+    vec_t *items = MADI_SEQ_RAW_DATA(list);
+
+    if (!MADI_IS_INT(i) || MADI_TO_INT(i) < 0 || MADI_TO_INT(i) + 1 >= VEC_COUNT(items) ||
+        (vm->exec_home->turns & (TURNS - 1)) + turns >= TURNS)
+        return false;
+
+    madi_obj_t *v = VEC_AT_PTR(items, MADI_TO_INT(i) + 1);
+    val_t next = MADI_FROM_INT(MADI_TO_INT(i) + 1);
+
+    if (slot == NULL)
+        f->base[loop->a] = next;
+    else if (!store(vm, owner, slot, &next))
+        return false;
+
+    vm->exec_home->turns += turns;
+
+    if (o->b == 2)
+        *args++ = next;
+
+    *args = MADI_IS_DIRECT(v) ? (val_t)v : get_direct(vm, v);
+    return true;
+}
+
+// Same when the block is at its end, and starts again if it can
+static inline bool is_block_next(madi_vm_t *vm, struct frame *f) {
+    struct frame *loop = f - 1;
+    struct op *call = loop->pc;
+    madi_obj_t *owner;
+
+    if (call[1].code != OP_NEXT || f->func != MADI_OBJ(f->code) || f->code->any != 1 || f->code->cf.rest != NULL)
+        return false;
+
+    // Variables in a scope can be changed from elsewhere
+    if (call->b < 0) {
+        struct madi_slot *slot = find_variable(loop->cur, call->look, &owner);
+
+        if (slot == NULL || slot->value.obj != f->func)
+            return false;
+    }
+
+    return next_item(vm, loop, call + 1, 2, f->base);
 }
 
 static bool can_set(madi_obj_t *o, madi_obj_t *name, madi_obj_t *v) {

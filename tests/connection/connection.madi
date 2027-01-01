@@ -159,6 +159,14 @@ Tester.new('Connection').do {
         line.write("break\n")
         .test('a reset is something to read', line.ready?(5), True)
         .test('a reset while sending', [error { | 3.times { line.write('more') } }, line.open?], [gone, False])
+
+        # Some versions of libcurl send nothing anymore then, and with others
+        # it takes until the other side says that it's gone
+        line = open_one()
+        line.write("bye x\n")
+        line.read(1)
+        line.ready?(5)
+        .test('sending after the end', [error { | 200.times { line.write('more'); sleep(0.01) } }, line.open?], [gone, False])
     }
 
     closed := Connection.open('localhost', options.deaf)

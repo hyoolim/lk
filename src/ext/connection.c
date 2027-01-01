@@ -382,11 +382,25 @@ static void make_room(madi_line_t *line) {
 }
 
 // Whether that went wrong because the other side is gone. libcurl doesn't say it, and how it's called depends on
-// whether it shows while sending or while reading
+// whether it shows while sending or while reading. New versions also send nothing anymore once they know that the other
+// side won't, when the connection itself still looks fine. This skips what's left, since nobody can go on with it
+// anyway
 static bool is_gone(madi_line_t *line) {
     struct pollfd one = {.fd = line->fd, .events = POLLOUT};
+    char left[1024];
+    ssize_t length = 0;
 
-    return poll(&one, 1, 0) > 0 && (one.revents & (POLLHUP | POLLERR)) != 0;
+    if (line->has_ended || (poll(&one, 1, 0) > 0 && (one.revents & (POLLHUP | POLLERR)) != 0))
+        return true;
+
+    for (int i = 0; i < 1024; i++) {
+        length = recv(line->fd, left, sizeof(left), 0);
+
+        if (length <= 0)
+            break;
+    }
+
+    return length == 0 || (length == -1 && (errno == ECONNRESET || errno == EPIPE));
 }
 
 // What's left of an answer would look like the next one, so nobody can go on with it

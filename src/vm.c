@@ -70,6 +70,17 @@ static void fork_vm(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_num_new_from_int(MADI_VM, (int)child));
 }
 
+// How many can work at the same time
+static void processors_vm(madi_obj_t *self, madi_scope_t *local) {
+    long count = 1;
+
+#ifdef _SC_NPROCESSORS_ONLN
+    count = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, count > 0 ? (int)count : 1));
+}
+
 static void sleep_vm_num(madi_obj_t *self, madi_scope_t *local) {
     double seconds = MADI_NUM_TO_DOUBLE(MADI_ARG(0));
 
@@ -239,6 +250,7 @@ void madi_vm_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(tvm, "number from", number_from_vm_num, num, NULL);
     madi_obj_set_cfunc_madi(tvm, "object limit", object_limit_vm_num, num, NULL);
     madi_obj_set_cfunc_madi(tvm, "objects made", objects_made_vm, NULL);
+    madi_obj_set_cfunc_madi(tvm, "processors", processors_vm, NULL);
     madi_func_set_leaf(tvm, "object limit");
     madi_func_set_leaf(tvm, "objects made");
     madi_obj_set_cfunc_madi(tvm, "sleep", sleep_vm_num, num, NULL);
@@ -368,6 +380,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_show_lib_init(self);
     madi_watch_lib_init(self);
     madi_hold_lib_init(self);
+    madi_coverage_lib_init(self);
     madi_snapshot_lib_init(self);
     madi_state_lib_init(self);
     madi_machine_lib_init(self);
@@ -388,10 +401,12 @@ madi_vm_t *madi_vm_new(void) {
     madi_socket_ext_init(self);
     madi_global_set("Global", MADI_OBJ(self->global));
     make_home(self);
+    madi_coverage_open(self);
     return self;
 }
 
 void madi_vm_free(madi_vm_t *self) {
+    madi_coverage_close(self);
     madi_gc_free_all(self->gc);
 
     for (int i = 0; i < MADI_VM_NAMES; i++) {
@@ -2054,7 +2069,13 @@ static madi_scope_t *send(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args)
         return send_to(vm, self, args, recv, NULL);
 
     madi_instr_t *msg = MADI_INSTR(recv);
-    return send_to(vm, self, args, madi_scope_stack_pop(self), msg);
+
+    recv = madi_scope_stack_pop(self);
+
+    if (vm->coverage != NULL)
+        madi_coverage_add_call(vm, msg, recv, args);
+
+    return send_to(vm, self, args, recv, msg);
 }
 
 // The list has everything from start on, which is no longer on the stack then
@@ -2185,6 +2206,12 @@ static inline madi_obj_t *get_left(madi_vm_t *vm, madi_instr_t *msg, madi_obj_t 
     return msg->name_kind == MADI_NAME_KIND_AND ? vm->t_false : left;
 }
 
+// The right side of && runs after True and that of || after False. For ||| the question is whether it's Nil
+static void add_decision(madi_vm_t *vm, madi_instr_t *msg, enum madi_decision decision) {
+    madi_coverage_add_answer(
+        vm, msg, (decision == MADI_DECISION_RIGHT) != (madi_instr_get_name_kind(msg) == MADI_NAME_KIND_OR));
+}
+
 enum madi_borrow { MADI_BORROW_NOTHING, MADI_BORROW_BLOCKS, MADI_BORROW_VALUES };
 
 static bool
@@ -2241,7 +2268,7 @@ static madi_obj_t *call_purely(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
         func != NULL && MADI_OBJ_IS_LFUNC(MADI_OBJ(func)) && func->cf.bound == NULL ? MADI_LFUNC(func)->first : NULL;
 
     if (!madi_instr_read_is_simple_block(first) || !first->block.is_pure || !madi_func_only_names_args(func) ||
-        (vm->watch.is_on && madi_watch_has_code(vm, first))) {
+        vm->coverage != NULL || (vm->watch.is_on && madi_watch_has_code(vm, first))) {
         vm->current_scope = self;
         return NULL;
     }
@@ -2324,6 +2351,9 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
                     return false;
 
                 if (decision != MADI_DECISION_OWN) {
+                    if (vm->coverage != NULL)
+                        add_decision(vm, msg, decision);
+
                     int length = VEC_COUNT(&self->stack);
 
                     self->current = i = msg->next;
@@ -2707,6 +2737,9 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
         if (!do_at_once(vm, args, args->first, NULL, MADI_BORROW_BLOCKS))
             return MADI_PROGRESS_NONE;
 
+        if (vm->coverage != NULL)
+            madi_coverage_add_call(vm, msg, recv, args);
+
         // The name is looked up each time, since what runs can change it
         madi_obj_t *owner;
         struct madi_slot *slot = is_hooked ? NULL
@@ -2757,7 +2790,7 @@ static enum madi_progress call_at_once(madi_vm_t *vm,
         }
 
         // Someone wants to see each of its statements
-        if (vm->watch.is_on && madi_watch_has_code(vm, code))
+        if (vm->coverage != NULL || (vm->watch.is_on && madi_watch_has_code(vm, code)))
             code = NULL;
 
         if (code == NULL) {
@@ -3045,6 +3078,9 @@ static madi_scope_t *do_logic(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *m
 
         return start_call(vm, self, args, left, slotv, func, question, false);
     }
+
+    if (vm->coverage != NULL)
+        add_decision(vm, msg, decision);
 
     self->current = apply;
     self->next = apply->next;
@@ -3341,11 +3377,17 @@ static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {
             }
         }
 
-        if (vm->watch.events != NULL && self->scope == self) {
-            if (self->next == NULL)
+        if ((vm->watch.events != NULL || vm->coverage != NULL) && self->scope == self) {
+            bool is_start = self->next != NULL &&
+                            (self->next->prev == NULL || MADI_HAS_OPTION(self->next->prev->opts, MADI_INSTR_IS_END));
+
+            if (vm->coverage != NULL && is_start)
+                madi_coverage_add_statement(vm, self->next);
+
+            if (vm->watch.events != NULL && self->next == NULL)
                 madi_watch_end_scope(self);
 
-            else if (self->next->prev == NULL || MADI_HAS_OPTION(self->next->prev->opts, MADI_INSTR_IS_END))
+            else if (vm->watch.events != NULL && is_start)
                 madi_watch_start_statement(self, self->next);
         }
 

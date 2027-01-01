@@ -44,7 +44,7 @@ Part := Object.with {
 
     # Only once for all sessions with the same code
     .code! := { |
-        if(.parsed.nil?) { .needs_words!; .parsed = Madi.parse(.text, .line); Replay.tell_parsed(.text, .line, .parsed) }
+        if(.parsed.nil?) { .needs_words!; .parsed = Madi.parse(.text, .line, .whole_text); Replay.tell_parsed(.text, .line, .parsed) }
         .parsed
     }
 

@@ -411,6 +411,7 @@ WhatRan.extend {
         source.depth += 1
         end := { | watched(); number_from(last_id); source.depth -= 1 }
         rescue { e | end(); raise(e) }
+        done.skip_to(number - 1)
         done.go(number - 1)
         watch('(parsed)', Limit)
         if(done.error.nil? && done.gap.nil?) { done.go(number) }
@@ -458,7 +459,10 @@ WhatRan.extend {
             return(Nil)
         }
         past := Nil
-        problem := Replay.attempt { past = Replay.open(path) }
+        problem := Replay.attempt {
+            text := Replay.text_of(path)
+            past = Past.keep_states(Replay.past(text), text)
+        }
         if(!problem.nil?) { Replay.stop(path ++ ': ' ++ problem) }
         number := args.size == 0 ? Nil ! { args.at(0).toInteger }
         name := number.nil? && args.size > 0 && !args.at(0).endsWith('.madi') && !args.at(0).has?('/') && !File.new(args.at(0)).exists? ? { args.at(0) } ! Nil

@@ -29,7 +29,7 @@ They're easier to read at [hyoolim.github.io/madi/docs](https://hyoolim.github.i
 | [Record and replay](record-and-replay.md) | `madi run`, `madi record`, `madi replay`, `madi compare` for what a change does to many recordings or to a module, `madi show` for what each variable was, the recording format, and using both from Madi |
 | [Finding mistakes](check.md) | `madi check`, which reports mistakes without running the program |
 | [Trying at random](try.md) | `madi try`, which looks for clicks, replies and values that break a rule, and `madi shorten`, which leaves out of a recording what a mistake doesn't need |
-| [Tests](language.md#tests) | `madi test`, which runs all tests in a folder |
+| [Tests](language.md#tests) | `madi test`, which runs all tests in a folder, and says [how much of the code they run](language.md#how-much-the-tests-run) |
 
 ## Making pages
 

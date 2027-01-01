@@ -1,5 +1,5 @@
 # One variable over the whole session
-needs(Madi, Mirror)
+needs(Directory, File, JSON, Madi, Mirror, Path, Replay, VirtualMachine)
 Past.extend {
     # What a variable was after a step. The timers before a step have one of
     # their own if they changed it. amount is what a chart can show: the
@@ -13,15 +13,76 @@ Past.extend {
     }
     .follow := { source, plan, name |
         trace := .start_trace(source, plan, True, name)
+        trace.go(0)
+        if(.never_there?(source, plan, trace, name)) { raise(.nothing_to_follow(source, trace, name)) }
+        found := .follow_in_parts(source, plan, name)
+        if(!found.nil?) { return(found) }
         trace.go(plan.stop + 1)
 
         # The same run also says how it ended, so there's no need for another one
         key := .key(plan)
         if(source.depth == 0 && !source.cache.has?(key)) { source.cache.set!(key, .summary(trace.done)) }
-        found := .moments(trace.frames, name)
+        found = .moments(trace.frames, name)
         if(found.size == 0) { raise(.nothing_to_follow(source, trace, name)) }
         found
     }
+
+    # Whether the start says already that there won't be such a variable, as after
+    # a typo. Only new code and modules that aren't loaded yet add more
+    .never_there? := { source, plan, trace, name |
+        session := trace.done.session
+        if(!trace.done.error.nil? || !trace.done.gap.nil? || session.nil? || plan.edits.size + plan.added.size > 0) { return(False) }
+        if(plan.stop > 0 && 1.to(plan.stop).any? { i | ['code', 'run'].has?(source.steps.at(i).kind) }) { return(False) }
+        modules := session.modules.modules
+        loaded? := { path | modules.has?(path.limit(path.size - 5)) || modules.has?(Path.folder(path)) }
+        if(!session.modules.split.files.all? { f | loaded?(f.path) }) { return(False) }
+        there? := { scope, title | name.startsWith(title) && Mirror.of(scope).names.has?(name.offset(title.size)) }
+        !there?(session.program, '') && !modules.keys.any? { key | there?(modules.at(key), key.replace('/', '.') ++ '.') }
+    }
+
+    # With saved states, several processes can each do some of the steps. Gives
+    # Nil if that doesn't work, and also if there's no such variable
+    .follow_in_parts := { source, plan, name |
+        states := .states_for(source, plan)
+        if(states.nil? || source.depth > 0 || states.latest(plan.stop).nil?) { return(Nil) }
+        count := VirtualMachine._retrieve('processors')().min(8)
+        starts := [0]
+        1.to(count - 1).each { n | starts.push!(states.latest(plan.stop * n // count) ||| 0) }
+        if(count > 1) { starts.push!(states.latest(plan.stop)) }
+        starts = starts.unique
+        rescue { e | Nil }
+        Directory.temporary { folder |
+            path := { i | folder.path ++ '/' ++ i.toString }
+            frames := Nil
+            trace := Nil
+            do_part := { i |
+                trace = .start_trace(source, plan, True, name)
+                trace.skip_to(starts.at(i))
+                if(trace.done.next <= starts.at(i) && i > 0) { raise('A saved state is gone') }
+                trace.go(i + 1 < starts.size ? { starts.at(i + 1) } ! { plan.stop + 1 })
+                frames = trace.frames.map { f | v := f.values.at(name); [f.step, f.part, v.nil? ? Nil ! { v.text }, v.nil? ? Nil ! { v.amount }] }
+            }
+            0.to(starts.size - 2).each { i |
+                VirtualMachine.fork { | Replay.attempt { states.stop; do_part(i); File.write(path(i), JSON.write(frames)) } }
+            }
+            problem := Replay.attempt { do_part(starts.size - 1) }
+            0.to(starts.size - 2).each { i | VirtualMachine.wait }
+            if(!problem.nil?) { return(Nil) }
+            all := []
+            0.to(starts.size - 2).each { i | all ++= JSON.read(File.read(path(i))) }
+            all ++= frames
+            found := .moments(all.map { [step, part, text, amount] |
+                values := Map.new
+                if(!text.nil?) { values.set!(name, Past.text_and_amount(text, amount)) }
+                Past.frame(plan, step, part, values, '')
+            }, name)
+            if(found.size == 0) { return(Nil) }
+            key := .key(plan)
+            if(!source.cache.has?(key)) { source.cache.set!(key, .summary(trace.done)) }
+            found
+        }
+    }
+    .text_and_amount := { text, amount | SCOPE }
 
     # Text, since the program goes on to change the real value
     .moments := { frames, name |

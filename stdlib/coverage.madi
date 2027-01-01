@@ -1,0 +1,153 @@
+# Says how much of some code ran, and what never did. This is madi coverage, and madi test --coverage
+#
+#   MADI_COVERAGE=ran madi program.madi         # Keeps in a file what ran, also over many programs
+#   madi coverage ran program.madi              # Compares that with the code
+#
+# What the file has is in src/coverage.c.
+Coverage := Object.with { }
+Coverage.extend {
+    covered := VirtualMachine._retrieve('covered')
+    Percent := Number.from(0, 100)
+
+    # A line counts if everything that starts on it ran, so { n | n + 1 } has to be called. A condition
+    # counts twice, for True and for False
+    Share := type {
+        done : Integer = 0
+        all : Integer = 0
+    }
+    Share.extend {
+        .'+' := { other : Share | Share { done = .done + other.done, all = .all + other.all } }
+
+        # Rounded down, so that only all of it is 100
+        .percent := { -> Number | .all == 0 ? 100.0 ! { .done * 1000 // .all / 10 } }
+        .toString := { | .all == 0 ? '-' ! { .percent.toString(0, 1) ++ '%' } }
+    }
+    Missing := type { line : Integer, text : String }
+    Result := type { path : String, lines : Share, conditions : Share, missing : list_of(Missing) }
+
+    # Next to each other means that there's no line in between that ran. Gives the first and last of each part
+    join_lines := { lines : List, missed : Set |
+        parts := []
+        apart? := True
+        lines.each { line |
+            if(!missed.has?(line)) {
+                apart? = True
+            } else if(apart?) {
+                parts.push!([line, line])
+                apart? = False
+            } else {
+                parts.last.set!(1, line)
+            }
+        }
+        parts
+    }
+    side := { name, was_true?, was_false? |
+        what := ['&&', '||', '|||'].has?(name) ? { "what's before {name}" } ! name
+        if(!was_true? && !was_false?) { return('never got to ' ++ name) }
+        if(name == '|||') { return(was_true? ? { what ++ ' was always Nil' } ! { what ++ ' was never Nil' }) }
+        "{what} was never {!was_true?}"
+    }
+
+    # Looks at one file. The first one is from MADI_COVERAGE
+    .read := { file : String, path : String -> Object |
+        places := covered(file, File.read(path))
+        statements := places.keep { p | p.size == 2 }
+        conditions := places.keep { p | p.size == 4 }
+        lines := statements.map { p | p.at(0) } .unique.sort
+        ran := Set.new(statements.keep { p | p.at(1) } .map { p | p.at(0) })
+        missed := Set.new(statements.reject { p | p.at(1) } .map { p | p.at(0) })
+        partly := missed.toList.keep { line | ran.has?(line) }
+        missing := partly.map { line | Missing { line = line, text = 'not all of it ran' } }
+        missing ++= join_lines(lines, Set.new(missed.toList.reject { line | ran.has?(line) })).map { [first, last] |
+            Missing { line = first, text = first == last ? 'never ran' ! "never ran, up to line {last}" }
+        }
+        sides := 0
+        conditions.each { [line, name, was_true?, was_false?] |
+            sides += (was_true? ? 1 ! 0) + (was_false? ? 1 ! 0)
+            known? := ran.has?(line) && (was_true? || was_false? || !missed.has?(line))
+            if(known? && !(was_true? && was_false?)) {
+                missing.push!(Missing { line = line, text = side(name, was_true?, was_false?) })
+            }
+        }
+        Result {
+            path = path
+            lines = Share { done = lines.size - missed.size, all = lines.size }
+            conditions = Share { done = sides, all = conditions.size * 2 }
+            missing = missing.sort_by { m | m.line }
+        }
+    }
+
+    # All code in a folder, and in the folders in there, without its tests
+    .files_in := { path : String -> List |
+        seen := Set.new
+        look := { path |
+            if(!File.new(path).directory?) { return([path]) }
+            real := File._real(path)
+            if(seen.has?(real)) { return([]) }
+            seen.add!(real)
+            prefix := path == '.' ? '' ! { path.endsWith('/') ? path ! { path ++ '/' } }
+            Directory.new(path)._names.sort.reject { name | name.startsWith('.') } .flat_map { name |
+                code? := name.endsWith('.madi') && !name.endsWith('_test.madi')
+                code? || File.new(prefix ++ name).directory? ? { look(prefix ++ name) } ! []
+            }
+        }
+        look(path)
+    }
+
+    # Prints it, and gives a Result with all of them together
+    .report := {
+        ran : String
+        paths : List
+        short? : Boolean
+        -> Object
+        ---
+        files := paths.flat_map { path | .files_in(path) } .unique
+        results := files.map { path | .read(ran, path) } .reject { r | r.lines.all == 0 }
+        if(results.size == 0) { raise('There is no code in ' ++ paths.join(', ')) }
+        if(!short?) {
+            results.each { r | r.missing.each { m | writeLine("{r.path}:{m.line}: {m.text}") } }
+            if(results.any? { r | r.missing.size > 0 }) { writeLine }
+        }
+        write_row := { lines, conditions, name |
+            writeLine((lines.justifyRight(6) ++ conditions.justifyRight(12) ++ '  ' ++ name).trimRight)
+        }
+        write_row('lines', 'conditions', '')
+        results.each { r | write_row(r.lines.toString, r.conditions.toString, r.path) }
+        total := Result {
+            path = "all {results.size} files"
+            lines = results.map { r | r.lines } .reduce(Share { }) { a, b | a + b }
+            conditions = results.map { r | r.conditions } .reduce(Share { }) { a, b | a + b }
+            missing = []
+        }
+        if(results.size > 1) { write_row(total.lines.toString, total.conditions.toString, total.path) }
+        total
+    }
+
+    # Says so and fails if it's less than it should be
+    .demand := { total : Result, least : Percent? |
+        if(!least.nil? && (total.lines.percent < least || total.conditions.percent < least)) {
+            Replay.stop("That's less than {least}%")
+        }
+    }
+    .command := { args |
+        Options := type {
+            ran : String
+            paths : list_of(String) = ['.']
+            short? : Boolean = False
+            least : Percent?
+        }
+        options := Arguments.read(args, Options, 'Says how much of some code ran while MADI_COVERAGE was set, and what never did') {
+            ran = 'The file that MADI_COVERAGE named'
+            paths = Arguments.plain('Files with code, or folders')
+            short? = 'Leaves out what never ran'
+            least = 'Fails if it is less than this many percent'
+        }
+        ([options.ran] ++ options.paths).each { path |
+            if(!File.new(path).exists?) { Replay.stop('There is no ' ++ path) }
+        }
+        total := Nil
+        problem := Replay.attempt { total = .report(options.ran, options.paths, options.short?) }
+        if(!problem.nil?) { Replay.stop(problem) }
+        .demand(total, options.least)
+    }
+}

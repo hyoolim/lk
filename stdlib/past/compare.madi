@@ -144,6 +144,14 @@ Past.extend {
         number_from := VirtualMachine._retrieve('number from')
         own_id := 0
         watching := VirtualMachine._retrieve('watching')
+
+        # Goes on from a saved state, without the frames before it
+        skip_to := { most |
+            last_id := number_from(0)
+            done.skip_to(most)
+            own_id = number_from(last_id)
+            Nil
+        }
         go := { last |
             last_id := number_from(own_id)
             source.depth += 1

@@ -98,11 +98,11 @@ words_for := { session |
             if(session.finishing?) { raise('Use past in an on or every, and not while drawing or in a rule') }
 
             if(session.only_last?) { raise('past needs everything since the start, and a recording made with --last does not have that') }
-            if(session.saved_steps > 0) { raise('There is no past before the saved state that this goes on from') }
+            if(session.saved_steps > 0 && session.changes.nil?) { raise('There is no past before the saved state that this goes on from') }
 
             # New code starts as if it had always been there
-            if(session.history.size == 0 || (session.former.nil?.not?)) { raise('There is no past yet while the program starts') }
-            count := session.history.size - 1
+            if(session.saved_steps + session.history.size == 0 || (session.former.nil?.not?)) { raise('There is no past yet while the program starts') }
+            count := session.saved_steps + session.history.size - 1
             if(session.changes.nil?) {
                 if(session.origin.size == 0) {
                     session.origin.push!(Past.origin('The program', session.first_code, session.seed, session.web, session.history, session@language, session.loose, session.start_content()))

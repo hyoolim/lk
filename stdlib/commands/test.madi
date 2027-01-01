@@ -19,18 +19,28 @@ tests_in := { path : String -> List |
 }
 
 # What it printed, and Nil or what went wrong. There's nobody to answer questions
-run := { test : String -> List |
+run := { test : String, settings : Map -> List |
     libraries := DynamicLibrary.paths.reverse.map { p | ['-l', p] } .flatten
 
     # A name that starts with a - would be an option
     file := test.startsWith('-') ? { './' ++ test } ! test
-    result := Command.run(Command { args = [DynamicLibrary.program] ++ libraries ++ [file], together? = True })
+    result := Command.run(Command {
+        args = [DynamicLibrary.program] ++ libraries ++ [file]
+        together? = True
+        environment = settings
+    })
     [result.output, result.ok? ? Nil ! "It failed with status {result.status}"]
 }
 
-Options := type { paths : list_of(String) = ['.'] }
+Options := type {
+    paths : list_of(String) = ['.']
+    coverage? : Boolean = False
+    least : Number.from(0, 100)?
+}
 options := Arguments.read(args, Options, 'Runs all tests in the folders, and in the folders in there') {
     paths = Arguments.plain('Folders, or files with tests')
+    coverage? = 'Also says how much of the code next to the tests ran'
+    least = 'The same, and fails if it is less than this many percent'
 }
 paths := options.paths
 paths.each { path | if(!File.new(path).exists?) { Replay.stop('There is no ' ++ path) } }
@@ -38,19 +48,40 @@ tests := []
 paths.each { path | tests ++= tests_in(path) }
 if(tests.size == 0) { Replay.stop('There are no tests in ' ++ paths.join(', ') ++ '. Their names end with _test.madi') }
 
-failed := 0
-tests.each { test |
-    result := run(test)
-    problem := result.at(1)
-    writeLine(problem.nil? ? 'ok      ' ! 'failed  ', test)
-    if(!problem.nil?) {
-        failed += 1
-        text := result.at(0).trimRight
-        if(text == '') { text = problem }
-        (text % "\n").each { line | writeLine('    ', line) }
+# Gives how many failed
+run_all := { settings : Map -> Integer |
+    failed := 0
+    tests.each { test |
+        result := run(test, settings)
+        problem := result.at(1)
+        writeLine(problem.nil? ? 'ok      ' ! 'failed  ', test)
+        if(!problem.nil?) {
+            failed += 1
+            text := result.at(0).trimRight
+            if(text == '') { text = problem }
+            (text % "\n").each { line | writeLine('    ', line) }
+        }
+        STDOUT.flush!
     }
-    STDOUT.flush!
+    many := tests.size == 1 ? '1 test' ! { tests.size.toString ++ ' tests' }
+    writeLine(failed == 0 ? { tests.size == 1 ? 'It passed' ! { 'All ' ++ many ++ ' passed' } } ! { "{failed} of {many} failed" })
+    failed
 }
-many := tests.size == 1 ? '1 test' ! { tests.size.toString ++ ' tests' }
-writeLine(failed == 0 ? { tests.size == 1 ? 'It passed' ! { 'All ' ++ many ++ ' passed' } } ! { "{failed} of {many} failed" })
+failed := 0
+total := Nil
+if(options.coverage? || !options.least.nil?) {
+    problem := Replay.attempt {
+        Directory.temporary { folder |
+            ran := folder.path ++ '/ran'
+            failed = run_all(Map.new([['MADI_COVERAGE', ran]]))
+            writeLine
+            folders := paths.map { path | File.new(path).directory? ? path ! { Path.folder(path) } }
+            total = Coverage.report(ran, folders.unique, False)
+        }
+    }
+    if(!problem.nil?) { Replay.stop(problem) }
+    Coverage.demand(total, options.least)
+} else {
+    failed = run_all(Map.new)
+}
 if(failed > 0) { VirtualMachine.exit(1) }

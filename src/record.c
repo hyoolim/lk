@@ -1670,6 +1670,8 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base) {
     int count = 0, rule_count = 0, former_count = 0;
     madi_str_t *prefix = NULL;
 
+    madi_coverage_add_fields(MADI_VM, block->first);
+
     for (madi_instr_t *i = block->first; i != NULL; i = i->next) {
         count++;
         rule_count += is_rule(i);
@@ -2021,6 +2023,8 @@ static void fill(madi_obj_t *self,
     if (block->cf.sig_def != NULL)
         madi_vm_raise_cstr(MADI_VM, "Fields are given by name, such as x = 1");
 
+    madi_coverage_add_fields(MADI_VM, start);
+
     for (madi_instr_t *i = start; i != NULL; i = i->next->next) {
         if (i->type != MADI_INSTR_TYPE_SCOPE_MSG || vec_str_cmp_cstr(MADI_SEQ_DATA(i->v), "=") != 0 ||
             i->next == NULL || i->next->type != MADI_INSTR_TYPE_APPLY || MADI_INSTR(i->next->v)->next == NULL)
@@ -2201,6 +2205,7 @@ static void settings_link_f(madi_obj_t *self, madi_scope_t *local) {
 
     (void)self;
     madi_scope_stack_push(local, MADI_OBJ(result));
+    madi_coverage_add_fields(MADI_VM, block->first);
 
     for (madi_instr_t *i = block->first; i != NULL; i = i->next->next) {
         if (block->cf.sig_def != NULL || i->type != MADI_INSTR_TYPE_SCOPE_MSG ||

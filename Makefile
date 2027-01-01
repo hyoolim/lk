@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: docs pack all build test model steps replay tries shorten database fuzz gc speed compare standard validators copy-css copy-time-zones format editors install stdlib clean
+.PHONY: docs pack all build test model steps replay tries shorten database fuzz gc coverage coverage-report coverage-c speed compare standard validators copy-css copy-time-zones format editors install stdlib clean
 
 all: build
 
@@ -11,6 +11,27 @@ build:
 
 test:
 	ctest --preset $(PRESET) -j $(JOBS)
+
+# Says how much of the code in Madi runs in the tests. LEAST=90 fails if it's less than that, and MISSING=1 lists what
+# never ran. FILES=stdlib/check only looks at a part of it, after the tests
+CODE = stdlib playground/languages playground/*.madi ui website
+COVERED = $(CURDIR)/build/covered
+
+coverage:
+	$(MAKE) build PRESET=release
+	rm -f $(COVERED)
+	MADI_COVERAGE=$(COVERED) $(MAKE) test PRESET=release
+	$(MAKE) coverage-report
+
+coverage-report:
+	build/release/madi -l stdlib coverage $(if $(MISSING),,--short) $(if $(LEAST),--least $(LEAST)) $(COVERED) $(or $(FILES),$(CODE))
+
+# The same for the C code, with gcc. The tests take longer
+coverage-c:
+	$(MAKE) build PRESET=gcov
+	find build/gcov -name '*.gcda' -delete
+	$(MAKE) test PRESET=gcov
+	python3 tests/coverage/c.py build/gcov . $(if $(MISSING),--missing)
 
 # Compares random programs with a model of Madi, which also runs in the tests. SEED=2 COUNT=5000 tries more of them
 model:

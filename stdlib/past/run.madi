@@ -87,7 +87,12 @@ Past.extend {
     }
 
     # Does all the steps. Calls watch after every part of one, if it's there
-    .run := { source, plan, watch | done := .start(source, plan, watch); done.go(plan.stop + 1); done }
+    .run := { source, plan, watch |
+        done := .start(source, plan, watch)
+        if(watch.nil?) { done.skip_to(plan.stop) }
+        done.go(plan.stop + 1)
+        done
+    }
 
     # The same, but only as far as go says, which can be called again to go
     # on from there. 0 is the start of the program, and one more than there
@@ -146,8 +151,11 @@ Past.extend {
                 step = i
                 part = name
                 printed_before := printed.size
+                between? := source.between_steps?
+                source.between_steps? = False
                 error = Replay.attempt(block)
                 fill_gaps()
+                source.between_steps? = between?
                 if(!watch.nil?) { watch(i, name, session, printed.offset(printed_before)) }
             }
         }
@@ -166,7 +174,14 @@ Past.extend {
         }
         begin := { |
             do_part(0, 'step') { |
-                session = Replay.begin(source, start.time, plan.code, @print, source._retrieve('language'), web, changes)
+                if(states.nil? || !source.saves?) {
+                    states = Nil
+                    session = Replay.begin(source, start.time, plan.code, @print, source._retrieve('language'), web, changes)
+                } else {
+                    states.begin
+                    session = Replay.start(source.seed, start.time, plan.code, @print, source._retrieve('language'), web, Nil, source.loose, True)
+                    session.changes = changes
+                }
             }
         }
         do_step := { i |
@@ -188,7 +203,7 @@ Past.extend {
                     if(gone?) { missed.push!(i) }
 
                     # What was refused may be fine with this code
-                    refused? := gone? || left_out? || skipped? || (s.refused.nil?) || (plan.trying == i) ? False ! { Past.refused_at?(source, plan, i) }
+                    refused? := gone? || left_out? || skipped? || (s.refused.nil?) || (plan.trying == i) ? False ! { refused_here?(i) }
                     if(gone? || left_out? || skipped? || refused? || (s.kind == 'code' && (now.fixed? || s.skipped?))) {
                         session.skip(s, extra.nil?)
                     } else if(extra.nil?) {
@@ -198,6 +213,51 @@ Past.extend {
                     }
                 }
             }
+        }
+        refused_here? := { i |
+            source.between_steps? = True
+            result? := Past.refused_at?(source, plan, i)
+            source.between_steps? = False
+            result?
+        }
+
+        # Saved states, see states.madi. Only what's there from the steps alone
+        # can be saved, without anything that this run found out
+        states := Past.states_for(source, plan)
+        asked := 0
+        same_asks? := True
+        keep_state := { i |
+            if(states.nil?) { return(Nil) }
+            all.at(i).asks.each { a | asked += 1; if(web.nil? || !web.taken.has?(a.number.toString)) { same_asks? = False } }
+            if(plan.trying == i || !same_asks? || missed.size + carried.size + gaps.size > 0 || !error.nil? || !gap.nil?) { states = Nil; return(Nil) }
+
+            # The program can also ask later than it did
+            if((web.nil? || web.taken.size == asked) && session.visiting.size == 0) {
+                if(states.due?(i, i == source.steps.size - 1, printed)) { states.save(i, session, printed) }
+            }
+            Nil
+        }
+
+        # Goes on from the last one up to that step, if there's one
+        skip_to := { most |
+            most = plan.trying.nil? ? most ! { most.min(plan.trying - 1) }
+            at := states.nil? ? Nil ! { states.latest(most) }
+            if(at.nil? || next > 0) { return(Nil) }
+            problem := Replay.attempt {
+                saved := states.load(at)
+                taken := []
+                1.to(at).each { i | if(all.at(i).kind == 'code') { recorded = Replay.whole_lines(all.at(i).block) } }
+                0.to(at).each { i | all.at(i).asks.each { a | taken.push!(a.number.toString) } }
+                session = Replay.resume(saved.state, @print, source._retrieve('language'), web)
+                session.changes = changes
+                printed = saved.printed
+                taken.each { n | web.taken.set!(n, True) }
+                asked = taken.size
+                step = at
+                next = at + 1
+            }
+            if(problem.nil?) { states.begin } else { states.drop(at, problem); session = Nil; recorded = source.code }
+            Nil
         }
         finish := { |
             if(!(plan.until.nil? && !plan.edits.any? { e | e.at(0) > plan.stop })) {
@@ -216,6 +276,7 @@ Past.extend {
                 i := next
                 next += 1
                 i == 0 ? { begin() } ! { i <= plan.stop ? { do_step(i) } ! { finish() } }
+                if(i <= plan.stop) { keep_state(i) }
             }
             Nil
         }
@@ -225,9 +286,13 @@ Past.extend {
     # Whether a step that was refused would still break a rule. The steps
     # up to there run apart from everything else to find out
     .refused_at? := { source, plan, i |
+        # There can be many of these, and the run that they're for saves states already
+        saves? := source.saves?
+        source.saves? = False
         done := .outcome(source, plan.with {
             stop = i; until = Nil; before? = False; has_end? = False; trying = i; edits = plan.edits.keep { e | e.at(0) <= i }
         })
+        source.saves? = saves?
         done.error.nil? && (done.broken.any? { b | b.step == i && (b.how == 'step') })
     }
     .refuses? := { past, i | parts := past._parts; .refused_at?(parts.source, parts.plan, i) }

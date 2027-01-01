@@ -73,7 +73,7 @@ class Shop:
             stdout=self.output,
             stderr=self.errors,
         )
-        atexit.register(self.process.kill)
+        atexit.register(self.process.terminate)
         self.port = int(self.wait_for(r"Open http://localhost:(\d+)"))
         self.cookie = None
 
@@ -388,7 +388,7 @@ def test_kept():
             shop.stop()
             same("replay", "the same as recorded" in replay(recording().name)[1], True)
         else:
-            shop.process.kill()
+            shop.process.terminate()
             shop.process.wait()
 
     shop = Shop("run", "--database", "kept.db", program="kept.madi")

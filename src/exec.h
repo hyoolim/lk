@@ -1332,7 +1332,8 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 // Starts at a statement if it ran before. Returns the scope that goes on, or NULL
 static inline madi_scope_t *enter_exec(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *instr) {
     if ((instr->prev != NULL && !MADI_HAS_OPTION(instr->prev->opts, MADI_INSTR_IS_END)) || vm->has_calls ||
-        vm->gc->holds != 0 || vm->call_limit != 0 || vm->watch.is_on || instr->type == MADI_INSTR_TYPE_MORE)
+        vm->gc->holds != 0 || vm->call_limit != 0 || vm->watch.is_on || vm->coverage != NULL ||
+        instr->type == MADI_INSTR_TYPE_MORE)
         return NULL;
 
     if (instr->runs < vm->exec_home->needed) {

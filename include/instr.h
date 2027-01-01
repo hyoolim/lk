@@ -87,6 +87,9 @@ struct madi_instr {
     uint8_t misses;  // Goes up when it looked simple but wasn't
     bool has_blocks; // Somewhere inside, known once simplicity is
 
+    uint64_t origin; // Which text it's from and where in there, or 0 if nobody wants to know. See coverage.c
+    uint8_t covered; // What the file of that has already
+
     int runs;           // As the start of a statement
     long watched_since; // Which time these are for, see watch.c
     bool is_awaited;    // Whether someone wants to know if this statement runs, see await_lines_vm_func_list

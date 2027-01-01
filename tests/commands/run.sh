@@ -7,6 +7,7 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cp "$here"/*.madi "$here"/*.gibo "$dir"
 cd "$dir" || exit 1
+export XDG_CACHE_HOME="$dir/cache"
 
 fail() {
     echo "FAILED: $1"
@@ -135,6 +136,20 @@ has '1  click up   n = 0 → 1' out
 has '2  click up     # Refused: two' out
 check 'follow a variable that is not there' 1 show up.gibo m
 has 'up.madi has no variable m. It has: n' err
+
+# With saved states after every step it says the same, and a broken one doesn't matter
+check 'follow without saved states' 0 show shop-linux.gibo cart
+mv out without
+export MADI_STATES=0
+check 'follow and save states' 0 show shop-linux.gibo cart
+cmp -s out without || fail 'follow and save states: something else'
+check 'follow with saved states' 0 show shop-linux.gibo cart
+cmp -s out without || fail 'follow with saved states: something else'
+[ -n "$(find cache/madi/states -name '*.2')" ] || fail 'save states'
+find cache/madi/states -name '*.[0-9]' | while read -r f; do echo broken >"$f"; done
+check 'follow with broken states' 0 show shop-linux.gibo cart
+cmp -s out without || fail 'follow with broken states: something else'
+unset MADI_STATES
 check 'show nothing' 1 show
 has 'Usage: madi show' err
 
@@ -746,6 +761,88 @@ has 'It passed' out
 grep -qx 'ok      rate_test.madi' out || fail 'tests in this folder: printed something else'
 check 'no tests' 1 test tested/.old/..x
 has 'There is no tested/.old/..x' err
+
+# How much of the code the tests ran
+mkdir -p counted/inner
+cat >counted/a.madi <<'END'
+Tea := type {
+    name : String
+    price : Integer = 3
+}
+f := { x | x > 2 ? 'a' ! 'b' }
+g := { x |
+    if(x > 5) { return(1) }
+    if(x > 3 && x < 9) { 2 } else if(x == 0) { 3 } else { 4 }
+}
+unused := { y |
+    y + 1
+    { { y } }
+}
+i := 0
+while(i < 3) { i += 1 }
+h := { n | n ||| 5 }
+k := { | n := 1; n }
+j := { b | b || b }
+tea := { | Tea {
+    name = 'x'
+} }
+END
+echo "f(3); g(4); g(0); h(Nil); j(True); tea()" >counted/a_test.madi
+echo '5' >counted/inner/b.madi
+echo '# Only this' >counted/inner/c.madi
+check 'coverage' 0 test --coverage counted
+[ "$(cat out)" = "ok      counted/a_test.madi
+It passed
+
+counted/a.madi:5: ? was never False
+counted/a.madi:7: not all of it ran
+counted/a.madi:7: if was never True
+counted/a.madi:8: not all of it ran
+counted/a.madi:8: if was never False
+counted/a.madi:11: never ran, up to line 12
+counted/a.madi:16: what's before ||| was always Nil
+counted/a.madi:17: not all of it ran
+counted/a.madi:18: what's before || was never False
+counted/inner/b.madi:1: never ran
+
+ lines  conditions
+ 70.5%       68.7%  counted/a.madi
+  0.0%           -  counted/inner/b.madi
+ 66.6%       68.7%  all 2 files" ] || fail 'coverage: printed something else'
+check 'too little coverage' 1 test --least 90 counted/a_test.madi
+has "That's less than 90%" err
+check 'enough coverage' 0 test --least 60 counted
+echo 'raise("no")' >counted/z_test.madi
+check 'coverage of a test that fails' 1 test --coverage counted
+has ' 70.5%  ' out
+echo 'x := {' >counted/bad.madi
+check 'coverage of code with a mistake' 1 test --coverage counted
+has 'Cannot find } to close function' err
+rm counted/bad.madi
+
+# Also for programs that are recorded, and with files of their own
+printf 'Order := action { tea : String }\nstock := 1\non(Order) { o | stock -= 1 }\non("no") {\n    stock = 5\n}\nlogs := use("logs")\non("log") { logs.put(stock) }\n' >counted.madi
+mkdir -p counting/logs
+mv counted.madi counting/main.madi
+printf 'needs(on, now)\nput := { t | now; t }\nnope := { |\n    5\n}\n' >counting/logs/logs.madi
+printf 'Order {"tea":"a"}\nlog\n' >clicks
+MADI_COVERAGE=ran "$madi" -l "$lib" record counting <clicks >out 2>err || fail 'coverage of a recording'
+check 'coverage of a recorded folder' 0 coverage ran counting
+[ "$(cat out)" = "counting/logs/logs.madi:4: never ran
+counting/main.madi:5: never ran
+
+ lines  conditions
+ 66.6%           -  counting/logs/logs.madi
+ 85.7%           -  counting/main.madi
+ 80.0%           -  all 2 files" ] || fail 'coverage of a recorded folder: printed something else'
+MADI_COVERAGE=again "$madi" -l "$lib" replay counting.gibo >out 2>err || fail 'coverage of a replay'
+check 'coverage of a replay' 0 coverage --least 80 again counting/main.madi
+check 'no file for coverage' 1 coverage nothing counting
+has 'There is no nothing' err
+check 'not a file for coverage' 1 coverage counting/main.madi counting
+has 'is not a file from MADI_COVERAGE' err
+MADI_COVERAGE=/no/such/file "$madi" -l "$lib" counted/inner/b.madi 2>err && fail 'coverage without a place'
+grep -q 'Cannot keep what runs in /no/such/file' err || fail 'coverage without a place: says something else'
 mkdir empty
 check 'an empty folder' 1 test empty
 has 'There are no tests in empty' err
@@ -910,7 +1007,7 @@ check 'record a folder with other files' 1 run app
 has 'more.madi is next to main.madi' err
 
 # Options of the commands and of programs
-for command in check compare format record replay shorten test try; do
+for command in check compare coverage format record replay shorten test try; do
     check "help of $command" 0 $command --help
     has "Usage: madi $command" out
     [ -s err ] && fail "$name: complained"

@@ -40,6 +40,8 @@ The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format`
 
 `watch.c` keeps what each variable was for `madi show`, which `stdlib/what_ran.madi` turns into text. While it's on, `run` in `vm.c` tells it where statements start and scopes end, and the code it looks at gets no compact steps.
 
+`coverage.c` does the same for `MADI_COVERAGE`, and only keeps what ran at all. Each program adds that to a table in the file right away, so it's also there if the program is killed. `stdlib/coverage.madi` compares it with the code. C code that reads a block without running it, as for the fields of a record, calls `madi_coverage_add_fields`.
+
 `stdlib/check/` has `madi check`. It gets what the parser made from `code.c`, collects every name first, and then looks at what uses them. It never runs any of it.
 
 Code that runs more than once is turned into compact steps, which are much faster. `steps.h` makes them and `exec.h` runs them. They only do what's common and simple, and leave everything else to `vm.c`. `if`, `while` and the others are functions in `init.madi`.
@@ -109,6 +111,8 @@ writeLine(e.add)
 
 ```sh
 make test                                # everything
+make coverage                            # how much of the code in Madi that runs
+make coverage-c                          # the same for the C code
 ctest --preset debug -R lang/list        # one of them
 build/debug/madi -l stdlib tests/lang/list.madi
 ```

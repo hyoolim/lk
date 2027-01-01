@@ -756,6 +756,46 @@ expect_error('no tea') { raise('no pie') }      # Error: Expected an error with 
 
 Each test is a program of its own, so one that fails doesn't stop the others. What it printed is only shown if it failed, and then `madi test` ends with exit status 1.
 
+#### How much the tests run
+
+`madi test --coverage` also says how much of the code ran, and which lines never did:
+
+```madi shop/discounts.madi
+discount := { count |
+    if(count > 100) { return(20) }
+    count > 10 ? 5 ! 0
+}
+gift := { | 'mug' }
+```
+
+```madi shop/discounts_test.madi
+expect(discount(11), 5)
+expect(discount(200), 20)
+```
+
+```console
+$ madi test --coverage shop/discounts_test.madi | grep discounts.madi
+shop/discounts.madi:3: ? was never False
+shop/discounts.madi:5: not all of it ran
+ 75.0%       75.0%  shop/discounts.madi
+```
+
+The first number is for lines. One counts if everything that starts on it ran, so `gift := { | 'mug' }` has to be called. The list says `not all of it ran` for a line where only a part did. The second is for conditions, which count twice: once for `True` and once for `False`. Those are `?`, `if`, `while`, and what's before `&&`, `||` and `|||`, where it's about `Nil`.
+
+It looks at all code in the folders with the tests, also at files that no test uses. `--least 90` does the same, and ends with exit status 1 if one of the numbers is less than that.
+
+For other programs, `MADI_COVERAGE` names a file to keep in what ran. Any number of programs can add to it, also at the same time, and `madi coverage` compares it with the code:
+
+```sh
+export MADI_COVERAGE=/tmp/ran
+madi try shop.madi
+madi replay old.gibo shop.madi
+unset MADI_COVERAGE
+madi coverage /tmp/ran shop.madi    # or a folder, and --short leaves out the lines
+```
+
+What it knows is about the text of a file. After you change one, only what runs from then on counts for it, so start with a new file. Programs are slower while it's on.
+
 To see what a new version of a module does differently, without writing a test, [record what it goes through](record-and-replay.md#one-module).
 
 ### What a file may use

@@ -27,6 +27,16 @@
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "MADI_ASAN": "ON"
       }
+    },
+    {
+      "name": "gcov",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/gcov",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "gcc",
+        "MADI_GCOV": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -41,6 +51,10 @@
     {
       "name": "asan",
       "configurePreset": "asan"
+    },
+    {
+      "name": "gcov",
+      "configurePreset": "gcov"
     }
   ],
   "testPresets": [
@@ -50,8 +64,18 @@
       "output": { "outputOnFailure": true }
     },
     {
+      "name": "release",
+      "configurePreset": "release",
+      "output": { "outputOnFailure": true }
+    },
+    {
       "name": "asan",
       "configurePreset": "asan",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "gcov",
+      "configurePreset": "gcov",
       "output": { "outputOnFailure": true }
     }
   ]

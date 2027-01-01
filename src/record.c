@@ -1148,14 +1148,50 @@ static madi_obj_t *run_in(madi_scope_t *scope, madi_instr_t *first) {
 
 // Declaring
 // Returns the first name that nothing has yet, or NULL
-static madi_instr_t *find_missing(madi_scope_t *scope, madi_instr_t *instr) {
+// Whether that's the name in the arguments of a :=
+static bool is_named(madi_instr_t *apply, madi_obj_t *name) {
+    madi_instr_t *first = apply->v != NULL ? MADI_INSTR(apply->v) : NULL;
+
+    return first != NULL && first->type == MADI_INSTR_TYPE_STR && is_same_text(MADI_STR(first->v), MADI_STR(name));
+}
+
+static bool defines(madi_instr_t *first, madi_obj_t *name) {
+    for (madi_instr_t *i = first; i != NULL; i = i->next) {
+        if (is_define(i) && is_named(i->next, name))
+            return true;
+    }
+
+    return false;
+}
+
+// A program can have a type with the name of one that's there already, such as Money. So before its definition ran, the
+// name is still missing. If it's the last time to look, any will do
+static struct madi_slot *find_type(madi_scope_t *scope, madi_obj_t *name, bool is_last, madi_obj_t **owner) {
+    struct madi_slot *slot = madi_obj_find_slot(MADI_OBJ(scope), name, true, owner);
+
+    for (madi_scope_t *s = scope; slot != NULL && !is_last && s != NULL && MADI_OBJ(s) != *owner; s = s->parent) {
+        madi_instr_t *at = s->current;
+
+        // A file is read while it runs, so that only has the := that it's at
+        if (at != NULL && at->type == MADI_INSTR_TYPE_APPLY && is_named(at, name))
+            return NULL;
+
+        if (defines(s->func != NULL && MADI_OBJ_IS_LFUNC(s->func) ? MADI_LFUNC(s->func)->first : s->first, name))
+            return NULL;
+    }
+
+    return slot;
+}
+
+static madi_instr_t *find_missing(madi_scope_t *scope, madi_instr_t *instr, bool is_last) {
+    madi_obj_t *owner = NULL;
+
     for (; instr != NULL; instr = instr->next) {
-        if (instr->type == MADI_INSTR_TYPE_SCOPE_MSG &&
-            madi_obj_find_slot(MADI_OBJ(scope), instr->v, true, NULL) == NULL)
+        if (instr->type == MADI_INSTR_TYPE_SCOPE_MSG && find_type(scope, instr->v, is_last, &owner) == NULL)
             return instr;
 
         if ((instr->type == MADI_INSTR_TYPE_APPLY || instr->type == MADI_INSTR_TYPE_LIST) && instr->v != NULL) {
-            madi_instr_t *found = find_missing(scope, MADI_INSTR(instr->v));
+            madi_instr_t *found = find_missing(scope, MADI_INSTR(instr->v), is_last);
 
             if (found != NULL)
                 return found;
@@ -1170,9 +1206,9 @@ static madi_instr_t *get_missing(madi_obj_t *type, struct madi_field *field) {
         return get_missing(field->origin, get_field(field->origin, MADI_OBJ(field->name)));
 
     if (field->is_inferred)
-        return find_missing(SHAPE(type)->block->scope, field->first);
+        return find_missing(SHAPE(type)->block->scope, field->first, true);
 
-    return field->call != NULL ? find_missing(SHAPE(type)->block->scope, field->call) : field->type;
+    return field->call != NULL ? find_missing(SHAPE(type)->block->scope, field->call, true) : field->type;
 }
 
 static madi_str_t *explain_not_type(madi_obj_t *type, struct madi_field *field, bool is_missing) {
@@ -1226,7 +1262,7 @@ static madi_obj_t *infer_check(madi_obj_t *type, struct madi_field *field, madi_
 }
 
 // Returns false if there's nothing with the name yet, as for a type that's in its own field
-static bool find_check(madi_obj_t *type, struct madi_field *field, madi_scope_t *at) {
+static bool find_check(madi_obj_t *type, struct madi_field *field, madi_scope_t *at, bool is_last) {
     madi_vm_t *vm = MADI_VM_OF(type);
     madi_scope_t *scope = SHAPE(type)->block->scope;
 
@@ -1236,7 +1272,7 @@ static bool find_check(madi_obj_t *type, struct madi_field *field, madi_scope_t 
     if (field->origin != NULL) {
         struct madi_field *same = get_field(field->origin, MADI_OBJ(field->name));
 
-        if (!find_check(field->origin, same, at))
+        if (!find_check(field->origin, same, at, is_last))
             return false;
 
         field->check = same->check;
@@ -1246,19 +1282,19 @@ static bool find_check(madi_obj_t *type, struct madi_field *field, madi_scope_t 
     madi_obj_t *owner = NULL, *check;
 
     if (field->is_inferred) {
-        if (find_missing(scope, field->first) != NULL)
+        if (find_missing(scope, field->first, is_last) != NULL)
             return false;
 
         check = infer_check(type, field, at);
 
     } else if (field->call != NULL) {
-        if (find_missing(scope, field->call) != NULL)
+        if (find_missing(scope, field->call, is_last) != NULL)
             return false;
 
         check = madi_check_run(scope, field->call);
 
     } else {
-        struct madi_slot *slot = madi_obj_find_slot(MADI_OBJ(scope), field->type->v, true, &owner);
+        struct madi_slot *slot = find_type(scope, field->type->v, is_last, &owner);
 
         if (slot == NULL)
             return false;
@@ -1303,7 +1339,7 @@ void madi_record_close(madi_obj_t *type) {
     madi_record_add_late(type, true);
 
     for (int i = 0; i < shape->field_count; i++) {
-        while (!find_check(type, &shape->fields[i], at)) {
+        while (!find_check(type, &shape->fields[i], at, true)) {
             if (load_missing(type, &shape->fields[i]))
                 continue;
 
@@ -1437,7 +1473,8 @@ static bool is_sig_missing(madi_scope_t *scope, madi_instr_t *sig_def) {
         if (i->type == MADI_INSTR_TYPE_LIST && is_sig_missing(scope, MADI_INSTR(i->v)))
             return true;
 
-        if (i->type == MADI_INSTR_TYPE_APPLY && i->v != NULL && find_missing(scope, MADI_INSTR(i->v)->next) != NULL)
+        if (i->type == MADI_INSTR_TYPE_APPLY && i->v != NULL &&
+            find_missing(scope, MADI_INSTR(i->v)->next, false) != NULL)
             return true;
     }
 
@@ -1448,7 +1485,7 @@ static bool is_missing(madi_scope_t *scope, madi_instr_t *code) {
     madi_func_t *func = MADI_FUNC(code->v);
 
     return is_sig_missing(scope, func->cf.sig_def) ||
-           (func->cf.result_def != NULL && find_missing(scope, func->cf.result_def) != NULL);
+           (func->cf.result_def != NULL && find_missing(scope, func->cf.result_def, false) != NULL);
 }
 
 static void set_member(madi_obj_t *type, madi_str_t *name, madi_obj_t *check, madi_obj_t *v, bool is_own) {
@@ -2175,7 +2212,7 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, int parent_count) {
         // Can have another default than the one of the parent, but not another type
         if (same != NULL && same->origin != NULL) {
             *same = field;
-            find_check(type, same, local->caller);
+            find_check(type, same, local->caller, false);
             continue;
         }
 
@@ -2183,7 +2220,7 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, int parent_count) {
             madi_vm_raise_cstr(MADI_VM, "The type has two fields named %s", field.name);
 
         shape->fields[shape->field_count++] = field;
-        find_check(type, &shape->fields[shape->field_count - 1], local->caller);
+        find_check(type, &shape->fields[shape->field_count - 1], local->caller, false);
     }
 
     check_formers(local, type);

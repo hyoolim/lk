@@ -298,7 +298,7 @@ raise(e)                            # Error: no tea left
 
 ## Enumerable
 
-For everything with an `each`: strings, lists, ranges, and your own types with `.also(Enumerable)`.
+For everything with an `each`: strings, lists, ranges, and your own types with `type(Enumerable) { ... }`.
 
 ```madi
 [4, 8, 2].keep { v | v > 3 }                    # => [4, 8]

@@ -198,7 +198,9 @@ describe_method := { object, name |
 # As a function, or Nil if it's a value or not there
 method_of := { object, name |
     if(object.nil?) { return(Nil) }
-    value := object._retrieve(name)
+    # Most are for what's made from a type, and others for the type itself
+    member := object._member(name)
+    value := @member.nil? ? { object._retrieve(name) } ! { @member }
     @value.is?(Function) ? { @value } ! Nil
 }
 cases_of := { value | @value.is?(GenericFunction) ? { @value.functions } ! { [@value] } }

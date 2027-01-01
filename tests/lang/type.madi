@@ -320,5 +320,13 @@ Tester.new('Type').do {
         [Later.n, Later { } .twin(Coin { }).y]
     }
     .test('waits as an argument', 1.to(5).map(@waits), [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]])
+
+    # A type with the name of one in the library means itself
+    Money := type { cents : Integer, '+' := { other : Money -> Money | Money { cents = .cents + other.cents } } }
+    .test('the name of another type', (Money { cents = 1 } + Money { cents = 2 }).cents, 3)
+    later_date := { | Trip := type { day : Date, more := { d : Date | d.n } }; Date := type { n : Integer }; Trip { day = Date { n = 1 } } .more(Date { n = 2 }) }
+    .test('one that comes later', [later_date(), later_date(), later_date()], [2, 2, 2])
+    too_late := { | Trip := type { cost : Duration? }; Trip { }; Duration := type { }; "made" }
+    .test('one that comes too late', too_late(), 'made')
     .finish
 }

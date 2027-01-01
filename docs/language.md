@@ -259,8 +259,8 @@ Arguments and the fields of a [record](types.md#records) are values, so they nee
 `object@name` does the same with a method, which remembers its object:
 
 ```madi
-Dog := Object.with { .init! := { .name | }; .bark := { n | .name ** n } }
-rex := Dog.new('Rex')
+Dog := type { name : String, bark := { n | .name ** n } }
+rex := Dog { name = 'Rex' }
 bark := rex@bark
 bark(2)                           # => 'RexRex'
 [1, 2].map(rex@bark)              # => ['Rex', 'RexRex']

@@ -125,10 +125,11 @@ CodeChange.extend {
                 if(CodeChange.type?(type.at(0)) && (CodeChange.type?(new.at(0)))) { types.push!([type.at(0), new.at(0)]) }
             }
         }
-        changes := []
+        found := []
+        holders := []
         seen := Map.new
         homes := CodeChange.homes(session)
-        look := { v | CodeChange.find_records(v, homes, types, seen, changes) }
+        look := { v | CodeChange.find_records(v, homes, types, seen, found, holders) }
         pairs.each { [before, after, moved] | before.names.each { n | look(before.get(n)) } }
         old_doers := parts.at(7)
         [old_handlers, old_doers].each { h | h.keys.each { n | look([h.at(n).at(0)]) } }
@@ -136,9 +137,15 @@ CodeChange.extend {
         session.waiting.each { a | look(a) }
 
         # All of them can be made before the first one changes
+        changes := CodeChange.make_records(found)
         views := changes.reject { c | c.at(0)._whole.nil? }
         changes.each { c | if(c.at(0)._whole.nil?) { c.at(0)._become(c.at(1)) } }
         views.each { c | c.at(0)._become(c.at(0)._whole.as(c.at(1).parent)) }
+
+        # Lists and maps get the types of where they are now
+        forget_type := VirtualMachine._retrieve('forget type')
+        holders.each { h | forget_type(h) }
+        changes.each { [value, new, fields] | fields.each { name, v | value._put_field(name, *v) } }
         pairs.each { [before, after, moved] |
             there := after.names
             moved.each { n | if(there.has?(n)) { after.put(n, *[before.get(n)]) } }
@@ -189,12 +196,20 @@ CodeChange.extend {
 
     # Finds the records that need another type, also in functions that a
     # step made. They change in place, so everyone who has one still does
-    .find_records := { value, homes, types, seen, changes |
+    # They go into found as [record, type], or for a view as [view, type, record], and lists and maps into holders
+    .find_records := {
+        value
+        homes
+        types
+        seen
+        found
+        holders
+        ---
         address_of := VirtualMachine._retrieve('address of')
         if(value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(Character)) || (value.is?(String))) {
             return(Nil)
         }
-        again := { v | CodeChange.find_records(v, homes, types, seen, changes) }
+        again := { v | CodeChange.find_records(v, homes, types, seen, found, holders) }
         new? := { v | key := address_of(v); if(seen.has?(key)) { False } else { seen.set!(key, True); True } }
         if(value.is?(Function)) {
             home := Mirror.home(value)
@@ -216,30 +231,70 @@ CodeChange.extend {
         if(value.is?(Record) && !value._whole.nil?) {
             again(value._whole)
             type := types.find { t | t.at(0).same_object?(value.parent) }
-            whole := changes.find { c | c.at(0)._whole.nil? && c.at(0).same_object?(value) }
-            if(!type.nil?) { changes.push!([value, (whole.nil? ? { value._whole } ! { whole.at(1) }).as(type.at(1))]) }
+            if(!type.nil?) { found.push!([value, type.at(1), value._whole]) }
             return(Nil)
         }
         if(!new?(value)) { return(Nil) }
-        if(value.is?(List)) { value.each { v | again(v) }; return(Nil) }
-        if(value.is?(Map)) { value.values.each { v | again(v) }; return(Nil) }
+        if(value.is?(List)) { holders.push!(value); value.each { v | again(v) }; return(Nil) }
+        if(value.is?(Map)) { holders.push!(value); value.values.each { v | again(v) }; return(Nil) }
         if(value.is?(Record)) {
             type := types.find { t | t.at(0).same_object?(value.parent) }
-            if(!type.nil?) {
-                names := value._fields
-                fields := Map.new
-                type.at(1)._fields.each { n |
-                    was := type.at(1)._keys(n).find { k | names.has?(k) }
-                    if(!was.nil?) { fields.set!(n, *[value._retrieve(was)]) }
-                }
-                changes.push!([value, type.at(1)._fill(fields)._take_added(value, value._added)])
-            }
+            if(!type.nil?) { found.push!([value, type.at(1)]) }
             value._fields.each { n | again(value._retrieve(n)) }
             value._added.values.each { v | again(v) }
             return(Nil)
         }
         .own_slots(value).each { n | again(value._retrieve(n)) }
         Nil
+    }
+    # Makes a record of the new type for each of them, as [record, new one, fields]. A record can only have
+    # others of new types, so those in it are new ones too. fields has what was there instead, in a list each,
+    # for when all of them have changed
+    .make_records := { found |
+        address_of := VirtualMachine._retrieve('address of')
+        by_address := Map.new
+        found.each { f | if(f.size == 2) { by_address.set!(address_of(f.at(0)), f) } }
+        made := Map.new
+        renew := { v |
+            if(v.nil? || v.is?(Function) || v.is?(Scope)) { return(v) }
+            if(v.is?(List) || v.is?(Map)) {
+                items := v.is?(List) ? v ! { v.values }
+                if(!items.any? { one | !CodeChange.same?(renew(one), one) && !one.nil? && !one.is?(Function) }) { return(v) }
+                if(v.is?(List)) { return(v.map { one | renew(one) }) }
+                result := Map.new
+                v.each { k, one | result.set!(k, renew(one)) }
+                return(result)
+            }
+            if(!(v.is?(Record) && by_address.has?(address_of(v)))) { return(v) }
+            make(by_address.at(address_of(v))).at(1)
+        }
+        make := { f |
+            value := f.at(0)
+            key := address_of(value)
+            if(made.has?(key)) { return(made.at(key)) }
+            names := value._fields
+            filling := Map.new
+            fields := Map.new
+            f.at(1)._fields.each { n |
+
+                # It can have had another name, see formerly
+                was := f.at(1)._keys(n).find { k | names.has?(k) }
+                if(!was.nil?) {
+                    old := [value._retrieve(was)]
+                    new := [renew(*old)]
+                    filling.set!(n, *new)
+                    if(!old.at(0).nil? && !old.at(0).is?(Function)) { if(!new.at(0).same_object?(old.at(0))) { fields.set!(n, old) } }
+                }
+            }
+            made.set!(key, [value, f.at(1)._fill(filling)._take_added(value, value._added), fields])
+            made.at(key)
+        }
+        found.map { f |
+            if(f.size == 2) { make(f) } else {
+                whole := by_address.at(address_of(f.at(2)))
+                [f.at(0), (whole.nil? ? { f.at(2) } ! { make(whole).at(1) }).as(f.at(1)), Map.new]
+            }
+        }
     }
     .seen? := { value, seen | seen.any? { s | s.same_object?(value) } }
     .own_slots := { value | value._slots.reject { n | ['_type', '_CLASS'].has?(n) } .sort }

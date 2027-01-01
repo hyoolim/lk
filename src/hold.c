@@ -179,3 +179,21 @@ bool madi_hold_is_off(madi_vm_t *vm, madi_scope_t *world) {
     world = madi_scope_find_world(vm->current_scope);
     return world != NULL && world->has_loose_types;
 }
+
+// A list or map that can hold anything again, until it's put somewhere else. For changed code, whose types are others
+static void forget_type_vm_obj(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *v = MADI_ARG(0);
+
+    if (madi_obj_has_data_of(v, MADI_VM->t_list))
+        ((struct madi_held_list *)v)->hold = NULL;
+
+    else if (madi_obj_has_data_of(v, MADI_VM->t_map))
+        MADI_MAP(v)->hold = NULL;
+
+    MADI_RETURN(MADI_NIL);
+}
+
+// bind all c funcs to madi equiv
+void madi_hold_lib_init(madi_vm_t *vm) {
+    madi_obj_set_cfunc_madi(vm->t_vm, "forget type", forget_type_vm_obj, vm->t_obj, NULL);
+}

@@ -25,6 +25,7 @@ struct madi_held_list {
 
 // ext map
 void madi_hold_type_init(madi_vm_t *vm);
+void madi_hold_lib_init(madi_vm_t *vm);
 
 // update
 void madi_hold_keep(madi_obj_t *v, madi_obj_t *check, madi_str_t *name, madi_obj_t *owner, madi_hold_t **shared);

@@ -3219,6 +3219,19 @@ static void become_record_obj(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self);
 }
 
+// Puts a value in a field, also in a frozen record. For one that became another, whose old values belong in there
+static void put_field_record_str_obj(madi_obj_t *self, madi_scope_t *local) {
+    check_instance(self);
+    struct madi_slot *slot = madi_obj_get_slot(self, MADI_ARG(0));
+
+    if (slot == NULL)
+        madi_vm_raise_cstr(MADI_VM, "Cannot find slot named %s", MADI_ARG(0));
+
+    madi_obj_check_reach(self, NULL);
+    madi_obj_set_value_on_slot(self, slot, MADI_ARG(1));
+    MADI_RETURN(self);
+}
+
 // A type stays the same, so there's no need for another one
 static void clone_record(madi_obj_t *self, madi_scope_t *local) {
     check_not_lens(self);
@@ -3433,6 +3446,7 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(record, "_take_added", take_added_record_obj_map, record, vm->t_map, NULL);
     madi_obj_set_cfunc_madi(record, "_whole", whole_record, NULL);
     madi_obj_set_cfunc_madi(record, "_become", become_record_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(record, "_put_field", put_field_record_str_obj, vm->t_str, obj, NULL);
     madi_obj_set_cfunc_madi(record, "_fill", fill_record_map, vm->t_map, NULL);
     madi_obj_set_cfunc_madi(record, "_view_of", base_record, NULL);
     madi_obj_set_cfunc_madi(record, "_fields", fields_record, NULL);

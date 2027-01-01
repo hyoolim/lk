@@ -177,6 +177,28 @@ on(Note) { n | all.push!(n) }
         .test('the same code in ' ++ file.name, run(True) == run(False), True)
     }
 
+    # Records in records and in lists that only hold those are still of the right type, and new ones too
+    typed := "Terms := type \{ days : Integer }
+Order := type \{ n : Integer, terms : Terms, lines : list_of(Terms) = [] }
+orders : list_of(Order) = []
+by_name : map_of(Order) = Map.new
+on('buy') \{
+    order := Order \{ n = orders.size, terms = Terms \{ days = 5 } }
+    order.lines.push!(order.terms)
+    orders.push!(order)
+    by_name(orders.size.toString) = order
+    writeLine(orders.size, ' ', by_name.size, ' ', orders.all? \{ o | o.terms.is?(Terms) && o.lines.first.is?(Terms) && o.is?(Order) })
+}
+"
+    sizes := []
+    session = Replay.start(1, 100, typed, { t | sizes.push!(t.trim); Nil })
+    session.click('buy', 101)
+    session.change(typed ++ 'more := 1', 102)
+    session.click('buy', 103)
+    session.change(typed.replace('days : Integer', 'days : Integer, late : Boolean = False'), 104)
+    session.click('buy', 105)
+    .test('typed records in records', sizes, ['1 1 True', '2 2 True', '3 3 True'])
+
     # A language that keeps what the code said forgets it before new code
     said := []
     restarts := []

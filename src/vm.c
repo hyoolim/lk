@@ -367,6 +367,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_command_lib_init(self);
     madi_show_lib_init(self);
     madi_watch_lib_init(self);
+    madi_hold_lib_init(self);
     madi_snapshot_lib_init(self);
     madi_state_lib_init(self);
     madi_machine_lib_init(self);

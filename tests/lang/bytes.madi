@@ -1,0 +1,66 @@
+Tester := use('tester').Tester
+error := { block |
+    rescue { e | e.message }
+    block()
+    'no error'
+}
+Zero := String.from_bytes([0])
+
+Tester.new('Bytes').do {
+    bytes := { writer | writer.toString.bytes }
+
+    # Whole numbers, both ways around
+    .test('big first', bytes(Bytes.writer.number!(258, 4)), [0, 0, 1, 2])
+    .test('small first', bytes(Bytes.little_writer.number!(258, 4)), [2, 1, 0, 0])
+    .test('three bytes', bytes(Bytes.writer.number!(70000, 3)), [1, 17, 112])
+    .test('below 0', bytes(Bytes.writer.number!(-2, 2)), [255, 254])
+    .test('all eight', bytes(Bytes.writer.number!(-9223372036854775807 - 1, 8)), [128, 0, 0, 0, 0, 0, 0, 0])
+    1.to(8).each { size |
+        most := size == 8 ? 9223372036854775807 ! { 256 ** size - 1 }
+        half := size == 8 ? 9223372036854775807 ! { 256 ** size // 2 - 1 }
+        [[Bytes@writer, Bytes@reader], [Bytes@little_writer, Bytes@little_reader]].each { [write, read] |
+            .test("from 0 with {size}", [0, 1, most].map { n | read(write().number!(n, size).toString).number!(size) }, [0, 1, most])
+            .test("signed with {size}", [-half - 1, -1, half].map { n | read(write().number!(n, size).toString).signed!(size) }, [-half - 1, -1, half])
+        }
+    }
+    .test('too big', error { Bytes.writer.number!(256, 1) }, "256 doesn't fit in so many bytes")
+    .test('too small', error { Bytes.writer.number!(-129, 1) }, "-129 doesn't fit in so many bytes")
+    .test('no bytes', error { Bytes.writer.number!(1, 0) }, 'A number has from 1 to 8 bytes')
+    .test('too many bytes', error { Bytes.reader('123456789').number!(9) }, 'A number has from 1 to 8 bytes')
+
+    # With a fraction
+    [[Bytes@writer, Bytes@reader], [Bytes@little_writer, Bytes@little_reader]].each { [write, read] |
+        .test('8 bytes', [0.1, -2.5, 1e300].map { n | read(write().float!(n, 8).toString).float!(8) }, [0.1, -2.5, 1e300])
+        .test('4 bytes', [0.5, -2.25].map { n | read(write().float!(n, 4).toString).float!(4) }, [0.5, -2.25])
+    }
+    .test('what a float looks like', bytes(Bytes.writer.float!(1, 8)), [63, 240, 0, 0, 0, 0, 0, 0])
+    .test('float too big', error { Bytes.writer.float!(1e300, 4) } .endsWith("doesn't fit in so many bytes"), True)
+    .test('float of 3', [error { Bytes.writer.float!(1, 3) }, error { Bytes.reader('abc').float!(3) }], ['A Float has 4 or 8 bytes', 'A Float has 4 or 8 bytes'])
+
+    # Text, and bytes that aren't any
+    any := String.from_bytes([255, 0, 195])
+    reader := Bytes.reader(Bytes.writer.add!('마').add!(any).add!('tea').add!(Zero).add!('chai').toString)
+    .test('left', reader.left, 14)
+    .test('take', reader.take!(3), '마')
+    .test('take bytes', reader.take!(3).bytes, [255, 0, 195])
+    .test('until', reader.until!(Zero), 'tea')
+    .test('skip', reader.skip!(1).take!(1), 'h')
+    .test('not done', reader.done?, False)
+    .test('rest', reader.rest!, 'ai')
+    .test('done', [reader.done?, reader.left, reader.rest!], [True, 0, ''])
+    .test('until half a character', Bytes.reader(String.from_bytes([195, 169, 1])).until!(String.from_bytes([169])).bytes, [195])
+    early := 'The data ends too early'
+    .test('too early', [error { reader.take!(1) }, error { reader.number!(1) }, error { reader.float!(4) }, error { reader.until!(Zero) }, error { reader.skip!(-1) }], [early, early, early, early, early])
+    .test('nothing lost after an error', { r := Bytes.reader('ab'); error { r.number!(4) }; r.rest! }(), 'ab')
+    .test('size', [Bytes.size('마a'), Bytes.size('')], [4, 0])
+
+    # UTF-16
+    .test('to UTF-16', Bytes.to_utf16('a마😀').bytes, [97, 0, 200, 185, 61, 216, 0, 222])
+    .test('from UTF-16', Bytes.from_utf16(Bytes.to_utf16('a마😀')), 'a마😀')
+    .test('half a character', [[61, 216], [0, 222], [61, 216, 97, 0]].map { b | Bytes.from_utf16(String.from_bytes(b)) }, ['�', '�', '�a'])
+    .test('no text', error { Bytes.to_utf16(any) }, "This has bytes that aren't text")
+
+    # The example that everyone checks it with
+    .test('CRC-32C', ['123456789'._crc32c, ''._crc32c], [3808858755, 0])
+    .finish
+}

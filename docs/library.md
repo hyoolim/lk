@@ -6,7 +6,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Heap](#heap) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Gzip and Zip](#gzip-and-zip) · [Address](#address)
+**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Bytes](#bytes) · [Gzip and Zip](#gzip-and-zip) · [Address](#address)
 
 **Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
@@ -936,6 +936,38 @@ Hex.read('74656')                   # Error: '74656' is not hexadecimal
 ```
 
 `Base64.write_url` uses `-` and `_`, and has no `=` at the end, so it can go into a web address. `Base64.read` takes both kinds.
+
+## Bytes
+
+Numbers in bytes, for files and messages that aren't text. The bytes themselves are in a string, which can hold any:
+
+```madi
+out := Bytes.writer.number!(258, 4).float!(0.5, 8).add!('green').number!(0, 1)
+out.toString.bytes.limit(5)         # => [0, 0, 1, 2, 63]
+
+in := Bytes.reader(out.toString)
+in.number!(4)                       # => 258
+in.float!(8)                        # => 0.5
+in.until!(String.from_bytes([0]))   # => 'green'
+in.done?                            # => True
+in.number!(2)                       # Error: The data ends too early
+```
+
+| `Bytes.` | What it does |
+| --- | --- |
+| `reader(data)`, `writer` | The first byte of a number is the biggest part of it, as in most messages |
+| `little_reader(data)`, `little_writer` | It's the smallest part |
+| `size(text)` | How many bytes a text has. `text.size` counts characters |
+| `to_utf16(text)`, `from_utf16(data)` | Text as Windows keeps it, with the smaller byte of each first |
+
+| A reader has | |
+| --- | --- |
+| `number!(count)`, `signed!(count)` | A whole number with 1 to 8 bytes. Only `signed!` gives one below 0, except that with 8 bytes both do, since an Integer can't be bigger |
+| `float!(count)` | One with 4 or 8 bytes |
+| `take!(count)`, `rest!`, `until!(end)` | The next bytes, all that are left, or those before the end, which it goes past |
+| `skip!(count)`, `left`, `done?` | |
+
+A writer has `number!(n, count)`, `float!(n, count)` and `add!(text)`, which can follow each other, and `toString` with all of it.
 
 ## Gzip and Zip
 

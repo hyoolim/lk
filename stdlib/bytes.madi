@@ -1,0 +1,101 @@
+# Numbers in bytes, for files and messages that aren't text, such as those of
+# databases and queues. The bytes are in a String, which can hold any.
+#
+#   out := Bytes.writer
+#   out.number!(5, 4).add!('tea')
+#   in := Bytes.reader(out.toString)
+#   in.number!(4)       # 5
+#   in.take!(3)         # 'tea'
+#
+# The first byte of a number is the biggest part of it, as in most messages. With
+# little_reader and little_writer it's the smallest, as in files of Windows.
+Bytes := Object.with { }
+BytesReader := Object.with { }
+BytesWriter := Object.with { }
+
+BytesReader.extend {
+    .init! := { data, .little? | .data := data; .at := 0; .size := data._byte_size }
+
+    move := { me, count |
+        from := me.at
+        if(count < 0 || count > me.size - from) { raise('The data ends too early') }
+        me.at = from + count
+        from
+    }
+
+    # Returns a whole number from 0 that has so many bytes. With all 8 it can be
+    # below 0 too, since that's the most that an Integer has.
+    .number! := { count : Integer -> Integer | from := .at; n := .data._number(from, count, .little?, False); .at = from + count; n }
+
+    # The same for one that can be below 0.
+    .signed! := { count : Integer -> Integer | from := .at; n := .data._number(from, count, .little?, True); .at = from + count; n }
+
+    # Returns a number with a fraction, which has 4 or 8 bytes.
+    .float! := { count : Integer -> Float |
+        if(count != 4 && count != 8) { raise('A Float has 4 or 8 bytes') }
+        from := .at
+        n := .data._float(from, count, .little?)
+        .at = from + count
+        n
+    }
+
+    # Returns the next bytes as they are.
+    .take! := { count : Integer -> String | from := move(SELF, count); .data._byte_slice(from, count) }
+
+    # Goes on without them.
+    .skip! := { count : Integer | move(SELF, count); SELF }
+
+    # Returns what's before the end, such as a byte that's 0, and goes on
+    # after it.
+    .until! := { end : String -> String |
+        found := .data._find_bytes(end, .at)
+        if(found.nil?) { raise('The data ends too early') }
+        part := .data._byte_slice(.at, found - .at)
+        .at = found + end._byte_size
+        part
+    }
+
+    # Returns all that's left.
+    .rest! := { -> String | .take!(.size - .at) }
+
+    # Says how many bytes are left.
+    .left := { -> Integer | .size - .at }
+    .done? := { -> Boolean | .at == .size }
+}
+
+BytesWriter.extend {
+    .init! := { .little? | .parts := [] }
+
+    # Adds a whole number with so many bytes.
+    .number! := { n : Integer, count : Integer | .parts.push!(''._from_number(n, count, .little?)); SELF }
+
+    # Adds a number with a fraction, with 4 or 8 bytes.
+    .float! := { n : Number, count : Integer |
+        if(count != 4 && count != 8) { raise('A Float has 4 or 8 bytes') }
+        .parts.push!(''._from_float(n, count, .little?))
+        SELF
+    }
+
+    # Adds text or bytes as they are.
+    .add! := { text : String | .parts.push!(text); SELF }
+    .toString := { -> String | .parts.join }
+}
+
+Bytes.extend {
+    # Takes bytes apart, from the first one on.
+    .reader := { data : String | BytesReader.new(data, False) }
+    .little_reader := { data : String | BytesReader.new(data, True) }
+
+    # Puts some together. toString gives all of them.
+    .writer := { | BytesWriter.new(False) }
+    .little_writer := { | BytesWriter.new(True) }
+
+    # Says how many bytes a text has, which is more than its size if it has
+    # other letters than a to z.
+    .size := { text : String -> Integer | text._byte_size }
+
+    # Text in UTF-16, as Windows and its databases keep it, and back again.
+    # The smaller byte of each comes first.
+    .to_utf16 := { text : String -> String | text._to_utf16 }
+    .from_utf16 := { data : String -> String | ''._from_utf16(data) }
+}

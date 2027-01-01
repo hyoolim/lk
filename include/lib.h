@@ -10,6 +10,7 @@
 #include "csv.h"
 #include "dir.h"
 #include "dl.h"
+#include "bytes.h"
 #include "encode.h"
 #include "env.h"
 #include "err.h"

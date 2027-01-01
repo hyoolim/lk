@@ -324,7 +324,10 @@ has 'has to be hidden before it is read' err
 grep -q '^! .*tok' rates.gibo && fail 'the error has a token'
 record 'not JSON' 'broken\nshort\n' --web "$site"
 [ "$(grep -c 'not kept' out)" = 2 ] || fail 'kept it'
-grep -qF -e 'half-token' -e 'abc' rates.gibo && fail 'the recording has a token'
+
+# The version of Madi and the names of secrets can have an abc too
+without_tail
+grep -v '^madi ' plain | grep -qF -e 'half-token' -e 'abc' && fail 'the recording has a token'
 
 # A damaged recording
 sed "s#SITE#$site#g" "$here/rates.madi" >rates.madi

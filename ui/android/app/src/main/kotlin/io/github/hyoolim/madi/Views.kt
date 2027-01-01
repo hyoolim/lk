@@ -372,6 +372,7 @@ fun PartView(part: Part, isInForm: Boolean) {
         "calendar" -> CalendarView(part, inside)
         "progress" -> if (part.has("value")) AmountView(part, inside) else WaitView(part.label, inside)
         "chart" -> ChartView(part, inside)
+        "drawing" -> DrawingView(part, inside)
         else -> Text("This app is too old to show ${part.word}", inside)
     }
 }

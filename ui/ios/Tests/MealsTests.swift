@@ -73,6 +73,18 @@ final class MealsTests: Tapping {
         see(anything(with: "At 19:30"))
         shoot("7-plan")
 
+        // A guest sits down, and is moved to the other side of the table
+        scroll(to: app.buttons["Seat 5"])
+        tap("Seat 2")
+        write("Ana", in: "Name")
+        endSheet("Add guest")
+        see(app.buttons["Ana"]).press(forDuration: 0.1, thenDragTo: app.buttons["Seat 5"])
+        see(app.buttons["Seat 2"])
+        missing(app.buttons["Seat 5"])
+        XCTAssert(app.buttons["Ana"].frame.midY > app.buttons["Seat 2"].frame.midY + 50)
+        shoot("7-table")
+        for _ in 0..<3 { app.swipeDown() }
+
         // Another day of this month, and today again
         let calendar = Calendar(identifier: .gregorian), today = calendar.component(.day, from: .now)
 

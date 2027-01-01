@@ -15,6 +15,20 @@ Box := Object.where('something made with input') { b | !b._retrieve('entered_as'
 # Each device has pictures of its own for these
 Icon := one_of('home', 'list', 'today', 'calendar', 'chart', 'search', 'person', 'settings', 'food', 'cart')
 Address := String.where('an address that starts with https://') { a | a == '' || (a.startsWith('https://')) }
+
+# The colors of a drawing. Those with a name look a bit different in dark
+# mode, and the others are the same everywhere
+Color_names := ['ink', 'paper', 'gray', 'accent', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'brown']
+Color := String.where("one of {Color_names.join(', ')}, or a color like #ff8800") { c |
+    Color_names.has?(c) || (c.size == 7 && c.startsWith('#') && 1.to(6).all? { i | '0123456789abcdefABCDEF'.has?(c.at(i)) })
+}
+Point := Object.where('a place such as [10, 20]') { p | p.is?(List) && p.size == 2 && p.all? { n | n.is?(Number) } }
+
+# What to do with a place in a drawing. It gives what a click does, or Nil
+# for nothing
+At := Object.where('a block such as { x, y | ... }') { b | b.is?(Function) && b.maximum_argument_size == 2 }
+unplaced := { part | part.all('text').any? { t | t.x.nil? } ? 'a text in a drawing needs a place, as in text(words, x, y)' }
+placed := { part | part.all('text').any? { t | !t.x.nil? } ? 'only a text in a drawing has a place' }
 App := Language.new {
     app := word { has(screen) }
 
@@ -44,12 +58,13 @@ App := Language.new {
     # once: more is what to do when someone gets to the end of it
     section := word { title : String |
         more : Does?
-        has(many(item, row, field, select, switch, slider, button, text, image, calendar, chart, progress))
+        has(many(item, row, field, select, switch, slider, button, text, image, calendar, chart, progress, drawing))
+        check { s | placed(s) }
     }
-    form := word { does : Does | has(many(row, field, select, switch, slider, text), submit) }
+    form := word { does : Does | has(many(row, field, select, switch, slider, text), submit); check { f | placed(f) } }
 
     # Next to each other, on every device. A spacer takes what's left
-    row := word { has(many(text, button, spacer)) }
+    row := word { has(many(text, button, spacer)); check { r | placed(r) } }
     spacer := word { }
 
     # What can be entered. A date is written like 2026-12-31 and a time like
@@ -88,9 +103,114 @@ App := Language.new {
     }
     submit := word { label : String | }
 
-    # What can be read. An item can be something to tick off, to open and to
+    # Shapes, with the ones that come later in front. It's as wide as there
+    # is space for, so width and height only say how big a shape is next to
+    # the others. Places start at the top left. What's moved by hand is
+    # always moved by whole steps of grid
+    drawing := word {
+        label : String
+        width : Number.from(1)
+        height : Number.from(1)
+        ---
+        press : At?
+        grid : Number.from(0.001) = 1
+        has(many(line, path, polygon, circle, rectangle, text, group))
+        check { d | unplaced(d) }
+    }
+
+    # What every shape can have. A drag only gets to the program once it's
+    # over, with the place where the shape would be then. That's what comes
+    # first in its parentheses. The label is for those who can't see it
+    shape := word {
+        label : String?
+        press : Does?
+        drag : At?
+    }
+    line := word(shape) {
+        x : Number
+        y : Number
+        to_x : Number
+        to_y : Number
+        ---
+        color : Color = 'ink'
+        thick : Number.from(0) = 2
+        press.needs(label)
+        drag.needs(label)
+    }
+
+    # Lines from one point to the next
+    path := word(shape) { points : list_of(Point) |
+        color : Color = 'ink'
+        thick : Number.from(0) = 2
+        press.needs(label)
+        drag.needs(label)
+        check { p | p.points.size < 2 ? 'a path needs two points or more' }
+    }
+
+    # These are filled with their color. One with only an outline is empty
+    polygon := word(shape) { points : list_of(Point) |
+        color : Color?
+        outline : Color?
+        thick : Number.from(0) = 2
+        press.needs(label)
+        drag.needs(label)
+        check { p | p.points.size < 3 ? 'a polygon needs three points or more' }
+    }
+
+    # The place of a circle is its middle, and that of a rectangle its top
+    # left corner
+    circle := word(shape) {
+        x : Number
+        y : Number
+        radius : Number.from(0)
+        ---
+        color : Color?
+        outline : Color?
+        thick : Number.from(0) = 2
+        press.needs(label)
+        drag.needs(label)
+    }
+    rectangle := word(shape) {
+        x : Number
+        y : Number
+        width : Number.from(0)
+        height : Number.from(0)
+        ---
+        color : Color?
+        outline : Color?
+        thick : Number.from(0) = 2
+        corner : Number.from(0) = 0
+        press.needs(label)
+        drag.needs(label)
+    }
+
+    # Shapes that are pressed and moved as one. Their places start at its own
+    group := word(shape) { x : Number, y : Number |
+        has(many(line, path, polygon, circle, rectangle, text, group))
+        check { g | unplaced(g) }
+        check { g |
+            if(g.label.nil? && g.all('text').size == 0 && (g.has?('press') || (g.has?('drag')))) {
+                'a group needs a label or a text, for those who cannot see it'
+            }
+        }
+    }
+
+    # What can be read. In a drawing it has a place, which is its middle
+    # unless align says something else. An item can be something to tick off, to open and to
     # remove. The one that's open is selected, which shows next to its screen
-    text := word { words : String | kind : one_of('plain', 'strong', 'note', 'problem') = 'plain' }
+    text := word(shape) { words : String, x : Number?, y : Number? |
+        kind : one_of('plain', 'strong', 'note', 'problem') = 'plain'
+        size : Number.from(1)?
+        color : Color?
+        align : one_of('left', 'center', 'right')?
+        x.needs(y)
+        y.needs(x)
+        size.needs(x, 'Only a text in a drawing has one')
+        color.needs(x, 'Only a text in a drawing has one')
+        align.needs(x, 'Only a text in a drawing has one')
+        press.needs(x, 'Outside of a drawing, use a button')
+        drag.needs(x, 'Only a text in a drawing can be moved')
+    }
     item := word { id : String, label : String |
         note : String = ''
         image : Address = ''
@@ -138,11 +258,49 @@ language := { host |
 
     # Devices get JSON, which all of them can read
     does_text := { does | does.is?(String) ? does ! { Replay.action_type?(does) ? { does._CLASS } ! { Replay.action_text(does) } } }
+
+    # The places that the last screen has a block for, by their number. A
+    # device only knows the number, and the recording has what came out
+    places := []
+    place_text := { part, block |
+        line := part.tag == 'path' || (part.tag == 'polygon')
+        start := part.tag == 'drawing' ? { Nil } ! { line ? { part.points.first } ! { [part.x, part.y] } }
+        places.push!([block, start, grid])
+        'at ' ++ (places.size - 1).toString
+    }
+    grid := 1
+
+    # A whole number of steps from where it was, without tiny rests such as
+    # the one of 0.1 + 0.2
+    near := { to, from, by |
+        found := from + (((to - from) / by).round * by)
+        found.round == found ? { found.round } ! { found.round(6) }
+    }
+    place := { text |
+        numbers := text.words.map { w | w.toNumber }
+        if(numbers.size != 3 || (numbers.any? { n | n.nil? }) || (places.at(numbers.at(0)).nil?)) {
+            raise('There is nothing to move here')
+        }
+        found := places.at(numbers.at(0))
+        block := found.at(0)
+        start := found.at(1) ||| [0, 0]
+        does := [block(near(numbers.at(1), start.at(0), found.at(2)), near(numbers.at(2), start.at(1), found.at(2)))].at(0)
+        if(does.nil?) {
+            []
+        } else if(does.is?(String)) {
+            ['click', does]
+        } else {
+            ['do', Replay.action_text(does)]
+        }
+    }
     plain := { part |
+        if(part.tag == 'drawing') { grid = part.grid }
         result := Map.new([['is', part.tag]])
         part._word.settings.keys.each { name |
             value := part.get(name)
-            if(name == 'box') {
+            if((@value).is?(Function)) {
+                result.set!(name, place_text(part, @value))
+            } else if(name == 'box') {
                 result.set!('box', value.entered_as)
                 result.set!('value', value.text)
             } else if(!value.nil?) {
@@ -157,6 +315,7 @@ language := { host |
             showing? = True
             tree := App.tree { screens.each { s | screen(s.first, Mirror.move_with(s.last, App.words)) } }
             showing? = False
+            places.clear!
             first := plain(tree.parts.first)
             if(!day.nil?) { first.set!('day', day); first.set!('zone', zone()) }
             if(!said.nil?) { first.set!('toast', said) }
@@ -176,6 +335,7 @@ language := { host |
         ['do', Replay.action_text(kind.read { name | if(!inputs.at(name).nil?) { inputs.at(name).text } })]
     }
     meaning := { name |
+        if(name.startsWith('at ')) { return(place(name.offset(3))) }
         kind := [name.find(' ', 0).nil? ? { host.get(name) } ! Nil]
         Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { if(name.has?(' {')) { ['do', name] } }
     }
@@ -193,7 +353,7 @@ language := { host |
         # can make a part of a screen
         here := Mirror.of(SCOPE)
         App._words.keys.each { name |
-            if(!['app', 'screen'].has?(name)) { here.define(name, app_words.get(name)) }
+            if(!['app', 'screen', 'shape'].has?(name)) { here.define(name, app_words.get(name)) }
         }
 
         # Something that can be entered. It has a name for the recording,

@@ -9,249 +9,253 @@
 # Each hole tries the places where it could end, the best one first, and goes
 # on with the rest from there. Whether the rest fits only depends on where it
 # starts, so nothing is tried there twice.
-Global.Pattern := Object.with { }
-Pattern.extend {
+# A field in the text. The kind says how to find where it ends:
+#
+#   set      as many characters of the set as there are, also for numbers
+#   choice   one of the texts
+#   line     everything up to what comes next in the same line
+#   other    the same, but what it can be is up to the read of its type
+Hole := type {
+    name : String
+    type : Object?
+    kind : String
+    set : CharacterSet?
+    others : CharacterSet?
+    texts := []
+    number? := False
+}
+not_in_text := [Object, List, Map, Set, Function, Boolean, Character]
+basics := [Integer, Float, Number, String] ++ not_in_text
+limit? := { v | v._retrieve('_item').nil?.not? }
+type? := { v | limit?(v) || (v.is?(Record) ? { v._type? } ! { basics.any? { b | v.same_object?(b) } }) }
+hole_for := { name, type, owner |
+    cannot := { why | raise("{name} of {owner} cannot be in a pattern, since {why}") }
+    hole := Hole { name = name, type = type, kind = 'other' }
+    holding := { characters | hole.kind = 'set'; hole.set = characters; hole.others = characters.negate; hole }
 
-    # A field in the text. The kind says how to find where it ends:
-    #
-    #   set      as many characters of the set as there are, also for numbers
-    #   choice   one of the texts
-    #   line     everything up to what comes next in the same line
-    #   other    the same, but what it can be is up to the read of its type
-    Hole := type {
-        name : String
-        type : Object?
-        kind : String
-        set : CharacterSet?
-        others : CharacterSet?
-        texts := []
-        number? := False
+    # What the type is made from, such as Integer for Integer.from(1)?
+    root := type
+    while(limit?(root) && root._characters.nil? && (!root._base.nil? || !root._holder.nil?)) {
+        root = root._base ||| root._holder
     }
-    not_in_text := [Object, List, Map, Set, Function, Boolean, Character]
-    basics := [Integer, Float, Number, String] ++ not_in_text
-    limit? := { v | v._retrieve('_item').nil?.not? }
-    type? := { v | limit?(v) || (v.is?(Record) ? { v._type? } ! { basics.any? { b | v.same_object?(b) } }) }
-    hole_for := { name, type, owner |
-        cannot := { why | raise("{name} of {owner} cannot be in a pattern, since {why}") }
-        hole := Hole { name = name, type = type, kind = 'other' }
-        holding := { characters | hole.kind = 'set'; hole.set = characters; hole.others = characters.negate; hole }
+    if(limit?(root)) {
+        if(!root._characters.nil?) { return(holding(root._characters)) }
+        if(!root._item.nil?) { cannot("it's {root}") }
+        if(root.values.any? { v | type?(v) }) { cannot('one of its choices is a type') }
+        hole.kind = 'choice'
+        hole.texts = root.values.map { v | v.toString } .sort_by { t | 0 - t.size }
+        return(hole)
+    }
+    if(root.same_object?(String)) { hole.kind = 'line'; return(hole) }
+    if(root.same_object?(Date)) { return(holding('0-9-'.toCharacterSet)) }
+    if([Integer, Float, Number].any? { n | root.same_object?(n) }) {
+        hole.number? = True
+        return(holding((root.same_object?(Integer) ? '0-9' ! '0-9.').toCharacterSet))
+    }
+    if(not_in_text.any? { t | root.same_object?(t) } || (root.is?(Record) && !root._slots.has?('read'))) {
+        cannot("{root._CLASS} has no read for a text")
+    }
+    hole
+}
 
-        # What the type is made from, such as Integer for Integer.from(1)?
-        root := type
-        while(limit?(root) && root._characters.nil? && (!root._base.nil? || !root._holder.nil?)) {
-            root = root._base ||| root._holder
+# Looks through one text. What was found stays known until it's behind,
+# so that a long text isn't searched to its end again and again
+Search := type {
+    pattern : Object
+    text : String
+    whole? : Boolean
+    size : Integer
+    found := Map.new
+    failed : List
+
+    # Any text can start later in the same line too. So if nothing
+    # fits after it from one place, that's also so for later ones
+    hopeless : List
+
+    # How far it got, and why not any further
+    far := -1
+    why := ''
+
+    .new := { pattern, text, whole? |
+        holes := pattern.holes
+        SELF {
+            pattern = pattern
+            text = text
+            whole? = whole?
+            size = text.size
+            failed = holes.map { h | Set.new }
+            hopeless = holes.map { h | [0, -1] }
         }
-        if(limit?(root)) {
-            if(!root._characters.nil?) { return(holding(root._characters)) }
-            if(!root._item.nil?) { cannot("it's {root}") }
-            if(root.values.any? { v | type?(v) }) { cannot('one of its choices is a type') }
-            hole.kind = 'choice'
-            hole.texts = root.values.map { v | v.toString } .sort_by { t | 0 - t.size }
-            return(hole)
-        }
-        if(root.same_object?(String)) { hole.kind = 'line'; return(hole) }
-        if(root.same_object?(Date)) { return(holding('0-9-'.toCharacterSet)) }
-        if([Integer, Float, Number].any? { n | root.same_object?(n) }) {
-            hole.number? = True
-            return(holding((root.same_object?(Integer) ? '0-9' ! '0-9.').toCharacterSet))
-        }
-        if(not_in_text.any? { t | root.same_object?(t) } || (root.is?(Record) && !root._slots.has?('read'))) {
-            cannot("{root._CLASS} has no read for a text")
-        }
-        hole
     }
 
-    # Looks through one text. What was found stays known until it's behind,
-    # so that a long text isn't searched to its end again and again
-    Search := type {
-        pattern : Pattern
-        text : String
-        whole? : Boolean
-        size : Integer
-        found := Map.new
-        failed : List
-
-        # Any text can start later in the same line too. So if nothing
-        # fits after it from one place, that's also so for later ones
-        hopeless : List
-
-        # How far it got, and why not any further
-        far := -1
-        why := ''
-
-        .new := { pattern, text, whole? |
-            holes := pattern.holes
-            SELF {
-                pattern = pattern
-                text = text
-                whole? = whole?
-                size = text.size
-                failed = holes.map { h | Set.new }
-                hopeless = holes.map { h | [0, -1] }
-            }
+    next_of! := { what, key, at |
+        known := .found.at(key)
+        if(!known.nil?) { if(known.at(0) <= at && known.at(1) >= at) { return(known.at(1)) } }
+        place := .text.find(what, at) ||| .size
+        .found.set!(key, [at, place])
+        place
+    }
+    fail! := { at, why |
+        if(.whole? && at >= .far) {
+            rest := .text.offset(at)
+            .far = at
+            .why = why ++ (rest.size == 0 ? ' at the end' ! { ", not {shorten(rest).toCode}" })
         }
+        Nil
+    }
 
-        next_of! := { what, key, at |
-            known := .found.at(key)
-            if(!known.nil?) { if(known.at(0) <= at && known.at(1) >= at) { return(known.at(1)) } }
-            place := .text.find(what, at) ||| .size
-            .found.set!(key, [at, place])
-            place
+    # Where the hole can end if it starts here
+    ends! := { i, at |
+        hole := .pattern.holes.at(i)
+        next := .pattern.between.at(i + 1)
+        if(hole.kind == 'choice') {
+            return(hole.texts.keep { t | t.size > 0 && .text.at(at, t.size) == t } .map { t | at + t.size })
         }
-        fail! := { at, why |
-            if(.whole? && at >= .far) {
-                rest := .text.offset(at)
-                .far = at
-                .why = why ++ (rest.size == 0 ? ' at the end' ! { ", not {shorten(rest).toCode}" })
-            }
-            Nil
-        }
+        if(hole.kind == 'set') {
+            start := hole.number? && .text.at(at) == 0c- ? at + 1 ! at
+            end := .next_of!(hole.others, "set {i}", start)
 
-        # Where the hole can end if it starts here
-        ends! := { i, at |
-            hole := .pattern.holes.at(i)
-            next := .pattern.between.at(i + 1)
-            if(hole.kind == 'choice') {
-                return(hole.texts.keep { t | t.size > 0 && .text.at(at, t.size) == t } .map { t | at + t.size })
-            }
-            if(hole.kind == 'set') {
-                start := hole.number? && .text.at(at) == 0c- ? at + 1 ! at
-                end := .next_of!(hole.others, "set {i}", start)
+            # The one in "costs 4.50." ends the sentence
+            while(hole.number? && end > start && .text.at(end - 1) == 0c.) { end -= 1 }
+            if(end == start) { return([]) }
 
-                # The one in "costs 4.50." ends the sentence
-                while(hole.number? && end > start && .text.at(end - 1) == 0c.) { end -= 1 }
-                if(end == start) { return([]) }
-
-                # It only stops earlier for what has to come next
-                ends := []
-                if(next.size > 0) {
-                    place := .next_of!(next, "next {i}", start + 1)
-                    while(place < end) { ends.push!(place); place = .next_of!(next, "next {i}", place + 1) }
-                }
-                return([end] ++ ends.reverse)
-            }
-            line := .next_of!(Newline, 'line', at)
-            if(line == at) { return([]) }
-            if(next.size > 0) {
-                ends := []
-                place := .next_of!(next, "next {i}", at + 1)
-                while(place <= line && place < .size) { ends.push!(place); place = .next_of!(next, "next {i}", place + 1) }
-                return(ends)
-            }
-            if(hole.kind == 'line' || .whole?) { return([line]) }
+            # It only stops earlier for what has to come next
             ends := []
-            while(line > at) { ends.push!(line); line -= 1 }
-            ends
+            if(next.size > 0) {
+                place := .next_of!(next, "next {i}", start + 1)
+                while(place < end) { ends.push!(place); place = .next_of!(next, "next {i}", place + 1) }
+            }
+            return([end] ++ ends.reverse)
         }
-
-        # Goes on with what's before the hole and all after it. Gives the
-        # values and where it ends, or Nil
-        go! := { i, at |
-            before := .pattern.between.at(i)
-            if(before.size > 0 && .text.at(at, before.size) != before) { return(.fail!(at, "expected {before.toCode}")) }
-            at += before.size
-            if(i == .pattern.holes.size) {
-                return(.whole? && at < .size ? { .fail!(at, 'expected the end') } ! [at])
-            }
-            line := .hopeless.at(i)
-            if(.failed.at(i).has?(at) || at.between?(line.at(0), line.at(1))) { return(Nil) }
-            hole := .pattern.holes.at(i)
-            ends := .ends!(i, at)
-            if(at >= .size) { .failed.at(i).add!(at); return(.fail!(at, "{hole.name} is missing")) }
-            reason := "{hole.name} has to be {hole.type._phrase}"
-            ends.each { end |
-                value := [Nil]
-                error := attempt { value(0) = hole.type.read(.text.at(at, end - at)) }
-                if(error.nil?) {
-                    rest := .go!(i + 1, end)
-                    if(!rest.nil?) { rest.push!(value.at(0)); return(rest) }
-                } else if(hole.kind == 'other') {
-                    reason = "{hole.name}: {error.message}"
-                }
-            }
-            if(ends.size == 0 && (hole.kind == 'line' || hole.kind == 'other')) {
-                next := .pattern.between.at(i + 1)
-                if(next.size > 0) { reason = "expected {next.toCode} after {hole.name}" }
-            }
-            if(hole.kind == 'line' && hole.type.same_object?(String)) {
-                .hopeless(i) = [at, .next_of!(Newline, 'line', at) - 1]
-            } else {
-                .failed.at(i).add!(at)
-            }
-            .fail!(at, reason)
+        line := .next_of!(Newline, 'line', at)
+        if(line == at) { return([]) }
+        if(next.size > 0) {
+            ends := []
+            place := .next_of!(next, "next {i}", at + 1)
+            while(place <= line && place < .size) { ends.push!(place); place = .next_of!(next, "next {i}", place + 1) }
+            return(ends)
         }
-
-        # The next place where the pattern could start, or Nil
-        start! := { at |
-            first := .pattern.between.at(0)
-            if(first.size > 0) { return(.text.find(first, at)) }
-            hole := .pattern.holes.at(0)
-            next := .pattern.between.at(1)
-            if(hole.kind == 'line' && next.size > 0) {
-
-                # Only lines that have what comes after it
-                line := .next_of!(Newline, 'line', at)
-                place := .next_of!(next, 'next 0', at + 1)
-                while(place > line && place < .size) {
-                    at = line + 1
-                    line = .next_of!(Newline, 'line', at)
-                    place = .next_of!(next, 'next 0', at + 1)
-                }
-                return(place < .size ? at ! Nil)
-            }
-            if(hole.kind != 'set') { return(at < .size ? at ! Nil) }
-            place := .text.find(hole.set, at)
-
-            # Not in the middle of a longer one
-            while(!place.nil? && place > 0 && hole.set.has?(.text.at(place - 1))) {
-                place = .text.find(hole.set, .next_of!(hole.others, 'set 0', place))
-            }
-            if(place.nil? || !hole.number? || place == 0) { return(place) }
-            minus? := .text.at(place - 1) == 0c- && place > at
-            if(minus? && place > 1) { before := .text.at(place - 2); minus? = !(before.letter? || before.digit?) }
-            minus? ? place - 1 ! place
-        }
+        if(hole.kind == 'line' || .whole?) { return([line]) }
+        ends := []
+        while(line > at) { ends.push!(line); line -= 1 }
+        ends
     }
-    attempt := { block | rescue { e | e }; block(); Nil }
-    shorten := { text | text.size > 40 ? text.limit(40) ++ '...' ! text }
 
-    .init! := { .type, .text |
-        .text = .text.clone
-        if(!.type._type? || !.type._view_of.nil?) { raise("like goes on a type that's made with type \{ ... }") }
+    # Goes on with what's before the hole and all after it. Gives the
+    # values and where it ends, or Nil
+    go! := { i, at |
+        before := .pattern.between.at(i)
+        if(before.size > 0 && .text.at(at, before.size) != before) { return(.fail!(at, "expected {before.toCode}")) }
+        at += before.size
+        if(i == .pattern.holes.size) {
+            return(.whole? && at < .size ? { .fail!(at, 'expected the end') } ! [at])
+        }
+        line := .hopeless.at(i)
+        if(.failed.at(i).has?(at) || at.between?(line.at(0), line.at(1))) { return(Nil) }
+        hole := .pattern.holes.at(i)
+        ends := .ends!(i, at)
+        if(at >= .size) { .failed.at(i).add!(at); return(.fail!(at, "{hole.name} is missing")) }
+        reason := "{hole.name} has to be {hole.type._phrase}"
+        ends.each { end |
+            value := [Nil]
+            error := attempt { value(0) = hole.type.read(.text.at(at, end - at)) }
+            if(error.nil?) {
+                rest := .go!(i + 1, end)
+                if(!rest.nil?) { rest.push!(value.at(0)); return(rest) }
+            } else if(hole.kind == 'other') {
+                reason = "{hole.name}: {error.message}"
+            }
+        }
+        if(ends.size == 0 && (hole.kind == 'line' || hole.kind == 'other')) {
+            next := .pattern.between.at(i + 1)
+            if(next.size > 0) { reason = "expected {next.toCode} after {hole.name}" }
+        }
+        if(hole.kind == 'line' && hole.type.same_object?(String)) {
+            .hopeless(i) = [at, .next_of!(Newline, 'line', at) - 1]
+        } else {
+            .failed.at(i).add!(at)
+        }
+        .fail!(at, reason)
+    }
 
-        # What's before each hole, and after the last one
-        .between := []
-        .holes := []
-        rest := .text
+    # The next place where the pattern could start, or Nil
+    start! := { at |
+        first := .pattern.between.at(0)
+        if(first.size > 0) { return(.text.find(first, at)) }
+        hole := .pattern.holes.at(0)
+        next := .pattern.between.at(1)
+        if(hole.kind == 'line' && next.size > 0) {
+
+            # Only lines that have what comes after it
+            line := .next_of!(Newline, 'line', at)
+            place := .next_of!(next, 'next 0', at + 1)
+            while(place > line && place < .size) {
+                at = line + 1
+                line = .next_of!(Newline, 'line', at)
+                place = .next_of!(next, 'next 0', at + 1)
+            }
+            return(place < .size ? at ! Nil)
+        }
+        if(hole.kind != 'set') { return(at < .size ? at ! Nil) }
+        place := .text.find(hole.set, at)
+
+        # Not in the middle of a longer one
+        while(!place.nil? && place > 0 && hole.set.has?(.text.at(place - 1))) {
+            place = .text.find(hole.set, .next_of!(hole.others, 'set 0', place))
+        }
+        if(place.nil? || !hole.number? || place == 0) { return(place) }
+        minus? := .text.at(place - 1) == 0c- && place > at
+        if(minus? && place > 1) { before := .text.at(place - 2); minus? = !(before.letter? || before.digit?) }
+        minus? ? place - 1 ! place
+    }
+}
+attempt := { block | rescue { e | e }; block(); Nil }
+shorten := { text | text.size > 40 ? text.limit(40) ++ '...' ! text }
+
+Global.Pattern := type {
+    type : Object
+    text : String
+
+    # What's before each hole, and after the last one
+    between : List
+    holes : List
+    .new := { type, text |
+        text = text.clone
+        if(!type._type? || !type._view_of.nil?) { raise("like goes on a type that's made with type \{ ... }") }
+
+        between := []
+        holes := []
+        rest := text
         while(rest.has?('{')) {
-            .between.push!(rest.before('{'))
+            between.push!(rest.before('{'))
             rest = rest.after('{')
             name := rest.before('}')
-            if(!rest.has?('}')) { raise("{.text.toCode} has a \{ without a }. Each \{name} stands for a field") }
-            if(!.type._fields.has?(name)) { raise("In {.text.toCode}: {.type._no_field(name)}") }
-            if(.holes.any? { h | h.name == name }) { raise("\{{name}} is in {.text.toCode} twice") }
-            if(.holes.size > 0 && .between.last.size == 0) {
-                raise("Something has to be between \{{.holes.last.name}} and \{{name}}, or nobody knows where one ends")
+            if(!rest.has?('}')) { raise("{text.toCode} has a \{ without a }. Each \{name} stands for a field") }
+            if(!type._fields.has?(name)) { raise("In {text.toCode}: {type._no_field(name)}") }
+            if(holes.any? { h | h.name == name }) { raise("\{{name}} is in {text.toCode} twice") }
+            if(holes.size > 0 && between.last.size == 0) {
+                raise("Something has to be between \{{holes.last.name}} and \{{name}}, or nobody knows where one ends")
             }
-            .holes.push!(hole_for(name, *[.type._field_type(name)], .type))
+            holes.push!(hole_for(name, *[type._field_type(name)], type))
             rest = rest.after('}')
         }
-        .between.push!(rest)
-        if(.holes.size == 0) { raise("{.text.toCode} needs a hole for a field, such as \{{.type._fields.first ||| 'name'}}") }
-        .type._fields.each { name |
-            if(!(.type._default?(name) || Nil.is?(.type._field_type(name))) && .holes.all? { h | h.name != name }) {
-                raise("{.text.toCode} needs a \{{name}}, since {.type} cannot be made without it")
+        between.push!(rest)
+        if(holes.size == 0) { raise("{text.toCode} needs a hole for a field, such as \{{type._fields.first ||| 'name'}}") }
+        type._fields.each { name |
+            if(!(type._default?(name) || Nil.is?(type._field_type(name))) && holes.all? { h | h.name != name }) {
+                raise("{text.toCode} needs a \{{name}}, since {type} cannot be made without it")
             }
         }
+        SELF { type = type; text = text; between = between; holes = holes }
     }
-    ._make := { found |
+    _make := { found |
         values := Map.new
         .holes.each { i, hole | values.set!(hole.name, found.at(.holes.size - i)) }
         .type._fill(values)
     }
 
     # Calls the block with each place: the record, where it is and where it ends
-    ._places := { text, block |
+    _places := { text, block |
         search := Search.new(SELF, text, False)
         at := search.start!(0)
         while(!at.nil?) {
@@ -265,7 +269,7 @@ Pattern.extend {
 
     # Makes a record from the whole text, or raises an error that says
     # what's wrong with it.
-    .read := { text : String -> Record |
+    read := { text : String -> Record |
         search := Search.new(SELF, text, True)
         found := search.go!(0, 0)
         if(found.nil?) {
@@ -275,15 +279,15 @@ Pattern.extend {
     }
 
     # Whether the whole text can be read.
-    .fits? := { text : String -> Boolean | attempt { .read(text) } .nil? }
+    fits? := { text : String -> Boolean | attempt { .read(text) } .nil? }
 
     # Returns records for all places in the text that are like this, or
     # for the first one, which is Nil if there's none.
-    .all := { text : String -> List | list := []; ._places(text) { r, from, to | list.push!(r) }; list }
-    .find := { text : String | ._places(text) { r, from, to | return(r) }; Nil }
+    all := { text : String -> List | list := []; ._places(text) { r, from, to | list.push!(r) }; list }
+    find := { text : String | ._places(text) { r, from, to | return(r) }; Nil }
 
     # Returns a copy with what the block gives for each of them.
-    .replace := {
+    replace := {
         text : String
         change : Function
         -> String
@@ -300,7 +304,7 @@ Pattern.extend {
     }
 
     # Returns the text for a record, which reads as the same one again.
-    .write := { record : Record -> String |
+    write := { record : Record -> String |
         if(!record.is?(.type)) { raise("This pattern writes {.type._phrase}, not {record._phrase}") }
         text := ''
         .holes.each { i, hole | text ++= .between.at(i); text ++= [record._retrieve(hole.name)].at(0).toString }
@@ -315,8 +319,8 @@ Pattern.extend {
         }
         text
     }
-    .'==' := { other : Pattern -> Boolean | .type.same_object?(other.type) && .text == other.text }
-    .'==' += { other -> Boolean | False }
-    .toCode := { -> String | "{.type}.like({.text.toCode})" }
-    .toString := { -> String | .toCode }
+    '==' := { other : Pattern -> Boolean | .type.same_object?(other.type) && .text == other.text }
+    '==' += { other -> Boolean | False }
+    toCode := { -> String | "{.type}.like({.text.toCode})" }
+    toString := { -> String | .toCode }
 }

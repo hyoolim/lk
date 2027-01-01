@@ -25,7 +25,7 @@ Runs.extend {
         add(s.unknown.size, 'ask', 'for something that is not in the recording, so nobody knows what comes after that')
         if(s.problems.size > 0) { lines.push!("{s.problems.size.toString.justifyRight(7)} cannot be used") }
         s.groups.limit(Most_groups).each { i, g | lines.push!(''); describe(g, i + 1, s).each { l | lines.push!(l) } }
-        if(ways > Most_groups) { lines.push!(''); lines.push!("There are {ways - Most_groups} more ways, in fewer recordings each") }
+        if(ways > Most_groups) { lines.push!(''); lines.push!("There are {ways - Most_groups} more ways") }
         if(s.following.size > 0) { lines.push!(''); lines.push!('Follows from more than one of them: ' ++ names_of(s.following)) }
         if(s.unknown.size > 0) {
             lines.push!('')

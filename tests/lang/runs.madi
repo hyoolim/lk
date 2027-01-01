@@ -74,6 +74,8 @@ on('undo') \{ seen.clear! }
     .test('gone', in(code, code.replace("on('note')", "on('notes')"), [['note']]).has?('+ nothing listens to this'), True)
     .test('an error', in(code, code.replace('seen.clear!', "raise('Closed')"), [['undo'], ['note']]).has?('+ Error: Closed'), True)
     .test('a rule', in(code, code ++ "never('more than 10') \{ total > 10 }", [['tea=3', 'tea=2'], ['tea=1']]).has?('+ breaks the rule more than 10'), True)
+    worse := code.replace("writeLine(text, ' teas make", "writeLine(text, ' teas cost").replace('seen.push!(total)', 'seen.push!(total); if(total > 20) { total = -1 }') ++ "never('less than nothing') \{ total < 0 }"
+    .test('what breaks a rule comes first', in(code, worse, [['tea=1'], ['tea=2'], ['tea=7', 'note']]).keep { l | l.startsWith('1. ') || l.startsWith('2. ') || l.startsWith('+ ') }, ['1. note, in 1 recording (1 of 1 times)', '+ breaks the rule less than nothing', '2. tea, in 3 recordings (3 of 3 times)'])
     hidden := 'The code is different, but no recording shows it. Look for cases that none of them has'
     .test('nobody had 60', in(code, code.replace('* 3', '* (text.toInteger > 60 ? 2 ! 3)'), [['tea=1']]).has?(hidden), True)
     never := in(code, code.replace('{ seen.clear! }', "\{\n    seen = [0]\n}"), [['note']])

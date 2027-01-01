@@ -94,6 +94,9 @@ Bytes.extend {
     # other letters than a to z.
     .size := { text : String -> Integer | text._byte_size }
 
+    # Returns as many bytes as both have, where a bit is 1 if only one of them has it.
+    .xor := { a : String, b : String -> String | a._xor(b) }
+
     # Text in UTF-16, as Windows and its databases keep it, and back again.
     # The smaller byte of each comes first.
     .to_utf16 := { text : String -> String | text._to_utf16 }

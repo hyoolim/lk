@@ -218,7 +218,7 @@ follow_bare := { c, place |
     }
     if(args.size == 1) {
         if(args.at(0).kind == 'function') {
-            type := type_of(Callee.new(c), place)
+            type := type_of(callee(c), place)
             if(!type.nil?) { if(type.kind == 'type') { follow_fields(type.of, args.at(0)); return(Nil) } }
         }
     }
@@ -468,7 +468,7 @@ check_choices := { name, cases, args, place, line |
         }
     }
 }
-Option := Object.with { .init! := { .name, .is | .kind := 'option'; .args := Nil } }
+Option := type { kind := 'option', name : String, args : List?, is : Object? }
 name_of_option := { o | o.kind == 'option' ? { o.name } ! { show(literal(o).at(0)) } }
 write_path := { c | path_of(c).join('.') }
 
@@ -521,7 +521,7 @@ options_in := { code, place |
             } else {
                 is := instance_of(what)
                 if(is.nil? || (o.kind != 'bare')) { return([]) }
-                found.push!(Option.new(o.name, is))
+                found.push!(Option { name = o.name, is = is })
             }
         } else {
             found.push!(o)

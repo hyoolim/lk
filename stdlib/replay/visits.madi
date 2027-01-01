@@ -215,7 +215,7 @@ Replay.extend {
                 if(!(text.nil? || text == '')) { values.set!(name, visit._password(name)) }
             } else if(found.size > 0 || (parts.form? && kind._default(name).size == 0)) {
                 value := [.read_field(kind, name, wanted, found)]
-                if(value.at(0) != Missing) { values.set!(name, value.at(0)) }
+                if(!value.at(0).same_object?(Missing)) { values.set!(name, value.at(0)) }
             } else if(!parts.json.nil?) {
                 body := parts.json.at(0)
                 if(!body.is?(Map)) { raise('The body has to be a JSON object') }
@@ -226,7 +226,7 @@ Replay.extend {
         }
         kind._fill(values)
     }
-    Missing := Object.new
+    Missing := type { }
     rescue_field := { name, block |
         rescue { e |
             e._note('field', name)

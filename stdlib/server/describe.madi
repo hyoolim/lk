@@ -67,7 +67,7 @@ code_of := { home, d |
         written := declared(home, d.start)
         if(!written.nil?) { return(written) }
     }
-    known := Check.type_of(Check.Callee.new(Word.new(d.name, d.line)), d.place)
+    known := Check.type_of(Check.Callee { name = d.name, line = d.line }, d.place)
     if(!known.nil?) {
         if(known.kind == 'type' || known.kind == 'choice' || known.kind == 'where' || known.kind == 'limit' || known.kind == 'items') { return(source_of(home, d)) }
         text := type_text(known)
@@ -75,7 +75,6 @@ code_of := { home, d |
     }
     d.param? ? { d.name } ! { source_of(home, d) }
 }
-Word := Object.with { .init! := { .name, .line | } }
 
 # What was written, without the lines after the first few
 source_of := { home, d |

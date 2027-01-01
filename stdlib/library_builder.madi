@@ -1,8 +1,7 @@
-LibraryBuilder := Object.with {
-    .init! := { path |
-        .libDir := Directory.new(path)
-    }
-    .build! := {
+LibraryBuilder := type {
+    libDir : Directory
+    .new := { path : String | SELF { libDir = Directory.new(path) } }
+    build! := {
 
         # set up
         .libDir.work!
@@ -45,7 +44,7 @@ LibraryBuilder := Object.with {
         writeLine('-' ** heading.size)
         writeLine
     }
-    .clean := {
+    clean := {
         .libDir.filesWithExt('dll').each { f | f.delete! }
         .libDir.filesWithExt('dylib').each { f | f.delete! }
         .libDir.filesWithExt('so').each { f | f.delete! }

@@ -105,9 +105,7 @@ Param := type { name : String?, type : Object?, self? : Boolean, rest? : Boolean
 
 # Stands in for the type of a name that ends with ? and doesn't have one.
 # It's Boolean, but a variable can also be a function that gives one
-Answer := Object.with {
-    .init! := { .line, .result? | .kind := 'answer'; .name := 'Boolean'; .args := Nil; .on := Nil }
-}
+Answer := type { kind := 'answer', name := 'Boolean', args : List?, on : Object?, line : Integer, result? : Boolean }
 
 # What a value is, as far as that's certain. The kinds are:
 #
@@ -222,7 +220,7 @@ read_param := { p |
     typed? := p.name == ':' && (p.args.nil?.not?)
     name := typed? ? { p.args.at(0).value } ! { p.name }
     rest? := name.nil? ? False ! { name.endsWith('...') }
-    type := typed? ? { p.args.at(1) } ! { question?(name) ? { Answer.new(p.line, False) } ! Nil }
+    type := typed? ? { p.args.at(1) } ! { question?(name) ? { Answer { line = p.line, result? = False } } ! Nil }
     if(name.nil?) {
         what := p.kind == 'number' || p.kind == 'text' ? { ', not ' ++ p.value.toCode } ! ''
         report(p.line, "An argument needs a name{what}. A case for one value looks like \{ x : 1 | ... }")

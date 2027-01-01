@@ -325,7 +325,7 @@ former? := { c |
 ask := { block, kind, text |
     if(block.gives.nil?) {
         block.called := 'The ' ++ kind ++ (text.kind == 'text' ? { " '" ++ text.value ++ "'" } ! '')
-        block.gives := Answer.new(block.line, True)
+        block.gives := Answer { line = block.line, result? = True }
     }
 }
 # Whether it's sees(title) or changes(Logo.image) in a view
@@ -383,9 +383,9 @@ type_of_first := { v |
     } else {
         'Object'
     }
-    TypeName.new(name, v.line)
+    TypeName { name = name, line = v.line }
 }
-TypeName := Object.with { .init! := { .name, .line | .kind := 'bare'; .args := Nil; .on := Nil } }
+TypeName := type { kind := 'bare', name : String, args : List?, on : Object?, line : Integer, known := [Nil, -1, Nil] }
 method? := { s | s.kind == 'self' || (s.kind == 'dot' && s.name == '+=') }
 
 # The fields in the code of a type, or Nil if there's something else
@@ -443,7 +443,7 @@ add_parent? := { shape, type |
     shape.parents.push!(type.of)
     if(type.of.same_object?(Error)) {
         add := { name, kind, maybe? |
-            field := Field { name = name, type = TypeName.new(kind, 0), maybe? = maybe?, needed? = !maybe? }
+            field := Field { name = name, type = TypeName { name = kind, line = 0 }, maybe? = maybe?, needed? = !maybe? }
             field.first = Nil
             shape.fields.set!(name, field)
         }
@@ -639,7 +639,7 @@ type_of_live := { object, name, args |
     if(v.at(0).is?(Function)) { return(result_of_live(v.at(0), count_of(args))) }
     if(shape?(v.at(0))) { args.nil? ? { Known { kind = 'the', of = v.at(0) } } ! { a(v.at(0)) } }
 }
-Nothing := Object.with { .init! := { .line | .kind := 'bare'; .name := 'Nil'; .args := Nil; .on := Nil } }
+Nothing := type { kind := 'bare', name := 'Nil', args : List?, on : Object?, line : Integer, known := [Nil, -1, Nil] }
 sides_of := { value, place |
     if(value.args.nil?) { return([]) }
     if(value.kind == 'dot' && (value.name == '?') && (value.args.size == 2)) { return(value.args) }
@@ -926,7 +926,7 @@ add_exits := { value, place, exits |
         if(s.kind != 'function') {
             add_exits(s, place, exits)
         } else if(s.body.size == 0) {
-            exits.push!([Nothing.new(s.line), s.place])
+            exits.push!([Nothing { line = s.line }, s.place])
         } else {
             add_exits(s.body.last, s.place, exits)
         }
@@ -942,7 +942,7 @@ add_returns := { list, place, exits |
             if(!v.args.nil?) { add_returns(v.args, place, exits) }
             if(v.kind == 'bare' && (v.name == 'return')) {
                 has_value? := v.args.nil? ? False ! { v.args.size == 1 }
-                if(has_value?) { add_exits(v.args.at(0), place, exits) } else { exits.push!([Nothing.new(v.line), place]) }
+                if(has_value?) { add_exits(v.args.at(0), place, exits) } else { exits.push!([Nothing { line = v.line }, place]) }
             }
         }
     }

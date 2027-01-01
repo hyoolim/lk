@@ -68,7 +68,7 @@ check_answer += { name, type_code, place, line, what |
 
 # Whether a function can give something else than what's after its ->
 check_gives := { c |
-    check_given(c, c.body.size == 0 ? { Nothing.new(c.line) } ! { c.body.last }, c.place)
+    check_given(c, c.body.size == 0 ? { Nothing { line = c.line } } ! { c.body.last }, c.place)
     check_returns(c, c.body, c.place)
 }
 name_of_code := { c | name := c._retrieve('called'); name.nil? ? 'The function' ! name }
@@ -82,7 +82,7 @@ check_given := { c, value, place |
         sides.each { i, s |
             if(s.kind == 'function') {
                 program.checked = s._retrieve('checked') ||| program.checked
-                check_given(c, s.body.last ||| Nothing.new(s.line), s.place)
+                check_given(c, s.body.last ||| Nothing { line = s.line }, s.place)
             } else {
                 if(!known.nil?) { program.checked = known.at(0).at(i + known.at(2)) }
                 check_given(c, s, place)
@@ -107,7 +107,7 @@ check_returns := { c, list, place |
                 if(count_of(v.args) < 2) {
                     before := program.checked
                     program.checked = v._retrieve('checked') ||| program.checked
-                    check_given(c, count_of(v.args) == 1 ? { v.args.at(0) } ! { Nothing.new(v.line) }, place)
+                    check_given(c, count_of(v.args) == 1 ? { v.args.at(0) } ! { Nothing { line = v.line } }, place)
                     program.checked = before
                 }
             }
@@ -163,7 +163,7 @@ look_bare := { c, place, at |
         if(args.size == 1 && args.last.kind == 'function' && program.recorded? && has(program.libraries, 'HTML')) { look_html(c, place, at); return(Nil) }
     }
     if(f.kind == 'word') { look_word(c, place, at, f); return(Nil) }
-    type := args.nil? || f.sure?.not? ? Nil ! { type_of(Callee.new(c), place) }
+    type := args.nil? || f.sure?.not? ? Nil ! { type_of(callee(c), place) }
     making? := type.nil? ? False ! { type.kind == 'type' || (type.kind == 'the' ? { shape?(type.of) } ! False) }
     if(making?) { look_fields(c, type.of, type.kind == 'type', place, at, True); return(Nil) }
     if((name == 'type' || name == 'action') && f.kind == 'live' && args.nil?.not?) {
@@ -180,7 +180,8 @@ look_bare := { c, place, at |
 }
 
 # The same name on its own
-Callee := Object.with { .init! := { c | .kind := 'bare'; .name := c.name; .args := Nil; .line := c.line } }
+Callee := type { kind := 'bare', name : String, args : List?, line : Integer, known := [Nil, -1, Nil] }
+callee := { c | Callee { name = c.name, line = c.line } }
 
 # Whether the name means anything
 look_name := { c, place, at |
@@ -251,7 +252,7 @@ check_value := { value, type_code, place, what, line |
 # Whether a name with ? gets something that's neither True nor False
 check_question := { name, value, place, line |
     if(question?(name) && (value.kind != 'function')) {
-        check_value(value, Answer.new(line, False), place, name, line)
+        check_value(value, Answer { line = line, result? = False }, place, name, line)
     }
 }
 look_assign := { c, place, at |
@@ -400,7 +401,7 @@ look_dot_args := { c, place, at, on |
 
             # shop.Order { tea = 'chai' }
             d := on.of.defs.at(name)
-            type := d.nil? ? Nil ! { type_of_def(d, Callee.new(c), Nil, on.of) }
+            type := d.nil? ? Nil ! { type_of_def(d, callee(c), Nil, on.of) }
             if(!type.nil?) { if(type.kind == 'type') { look_fields(c, type.of, True, place, at, True); return(Nil) } }
         }
         if(name == 'with' && (kind == 'record')) { look_fields(c, on.of, True, place, at, False); return(Nil) }
@@ -488,7 +489,7 @@ check_changeable := { name, line | if(nowhere_but_changed?(name)) { check_anywhe
 nowhere_but_changed? := { name | nowhere?(name) }
 
 # A call with Nil in its parentheses
-WithNil := Object.with { .init! := { line | .args := [Nothing.new(line)] } }
+WithNil := type { args : List }
 
 # Operators of numbers, texts and lists only go with their own kind
 joiners := set_of(['++', '<', '>', '<=', '>='])
@@ -535,7 +536,7 @@ check_member := { c, on, name, place |
         if(!problem.nil?) { report(c.line, problem); return(Nil) }
         if(count_of(c.args) == 1) {
             if(can_be_nil?(c.args.at(0), place)) {
-                problem = operator_problem(WithNil.new(c.line), on, name, place)
+                problem = operator_problem(WithNil { args = [Nothing { line = c.line }] }, on, name, place)
                 if(!problem.nil?) { report_nil(c.args.at(0), c.line, but_nil(problem, c.args.at(0))) }
             }
         }

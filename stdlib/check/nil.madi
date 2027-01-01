@@ -229,7 +229,7 @@ report_nil := { c, line, message |
 # What's wrong with a value that goes somewhere Nil doesn't, or Nil
 nil_misfit := { value, place, type_code, type_place |
     if(!can_be_nil?(value, place)) { return(Nil) }
-    problem := misfit(Nothing.new(value.line), place, type_code, type_place)
+    problem := misfit(Nothing { line = value.line }, place, type_code, type_place)
     problem.nil? ? Nil ! { but_nil(problem, value) }
 }
 but_nil := { problem, value | problem.replace(', not Nil', '') ++ ', but ' ++ name_of_value(value) ++ ' can be Nil' }
@@ -257,7 +257,7 @@ check_fit := {
 # What's wrong if one of the arguments is Nil, or Nil if a case takes that
 nil_arg_problem := { name, cases, args, i, place, line |
     tried := args.clone
-    tried.set!(i, Nothing.new(line))
+    tried.set!(i, Nothing { line = line })
     problems := cases.map { k | problem_with(k, name, tried, place) }
     if(problems.any? { p | p.nil? }) { return(Nil) }
     cases.size == 1 ? { but_nil(problems.at(0), args.at(i)) } ! {

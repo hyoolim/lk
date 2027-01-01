@@ -279,44 +279,47 @@ Language.extend {
         value.is?(String) || (value.is?(Number)) || (value.is?(Boolean)) ? { value.toCode } ! { 'a ' ++ value._CLASS }
     }
 
+    check_tag := { word, tag |
+        if(!has(word.takes, tag)) {
+            raise(word.tag ++ ' cannot have ' ++ tag ++ ' in it' ++ or_similar(tag, word.takes.keys))
+        }
+    }
+    call_with := { args, block | block(*args) }
+
     # What the program made with a word. A setting is there by its name,
     # with its default if it has one, and Nil if it was left out.
-    Part := Object.with {
-        .init! := { ._word, .line |
-            .tag := ._word.tag
-            .names := []
-            ._values := Map.new
-            .parts := []
-            ._counts := Map.new
-            ._step := 0
-            ._opening := Nil
-        }
-        .get := { name |
+    Part := type {
+        _word : Word
+        line : Integer
+        tag : String?
+        names := []
+        parts := []
+        _values := Map.new
+        _counts := Map.new
+        _step := 0
+        _opening : String?
+
+        .new := { word, line | SELF { _word = word; line = line; tag = word.tag } }
+        get := { name |
             if(!._values.at(name).nil?) { return(._values.at(name)) }
             setting := ._word.settings.at(name)
             if(setting.nil?) { raise(.tag ++ ' has no ' ++ name ++ or_similar(name, ._word.settings.keys)) }
             default := setting.default
             default.is?(String) || (default.is?(List)) ? { default.clone } ! default
         }
-        .has? := { name | !._values.at(name).nil? }
-        .all := { tag | check_tag(._word, tag); .parts.keep { p | p.tag == tag } }
-        .one := { tag | check_tag(._word, tag); .parts.find { p | p.tag == tag } }
-        check_tag := { word, tag |
-            if(!has(word.takes, tag)) {
-                raise(word.tag ++ ' cannot have ' ++ tag ++ ' in it' ++ or_similar(tag, word.takes.keys))
-            }
-        }
-        .toString := { | .tag ++ (._word.args.size == 0 ? '' ! { '(' ++ show(.get(._word.args.at(0))) ++ ')' }) }
-        ._forward := { args... |
+        has? := { name | !._values.at(name).nil? }
+        all := { tag | check_tag(._word, tag); .parts.keep { p | p.tag == tag } }
+        one := { tag | check_tag(._word, tag); .parts.find { p | p.tag == tag } }
+        toString := { | .tag ++ (._word.args.size == 0 ? '' ! { '(' ++ show(.get(._word.args.at(0))) ++ ')' }) }
+        _forward := { args... |
             name := Mirror.of(SCOPE).caller.message
             if(!has(._word.settings, name)) {
                 fail(._word.tag ++ ' has no ' ++ name ++ or_similar(name, ._word.settings.keys))
             }
 
             # The same as in a record, a function runs when it's called
-            .get(name).is?(Function) ? { run(.get(name), args) } ! { .get(name) }
+            .get(name).is?(Function) ? { call_with(args, .get(name)) } ! { .get(name) }
         }
-        run := { block, args | block(*args) }
     }
 
     sample := Part.new(Word { blocks = [], line = 0 }, 0)

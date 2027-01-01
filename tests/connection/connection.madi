@@ -85,10 +85,26 @@ encrypted := { |
     line.read_line
     line.encrypt!(file('localhost'))
 }
+
+# What both sides say until they agree has its size in front
+inside := { trusted, name |
+    line := open()
+    line.write("inside {name}\n")
+    line.read_line
+    line.encrypt_inside!(trusted) { said |
+        line.write(Bytes.writer.number!(Bytes.size(said), 4).add!(said).toString)
+        line.read(Bytes.reader(line.read(4)).number!(4))
+    }
+}
 Tester.new('Connection').do {
     me := [SELF]
     check(me.at(0), 'plain', @open)
     check(me.at(0), 'encrypted', @encrypted)
+    check(me.at(0), 'encrypted inside', { | inside(file('localhost'), 'localhost') })
+    .test('inside is encrypted', inside(Connection.Unchecked, 'elsewhere').encrypted?, True)
+    .test('inside with the one of another server', error { | inside(file('elsewhere'), 'elsewhere') } .startsWith('Cannot encrypt'), True)
+    .test('inside without a file', error { | open().encrypt_inside!('nope.pem') { said | '' } }, 'There is no file nope.pem with certificates')
+    .test('inside without an answer', error { | open().encrypt_inside! { said | raise('no answer') } }, 'no answer')
 
     line := open()
     .test('what it is', line.toString, "Connection to localhost:{options.port}")

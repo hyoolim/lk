@@ -8,6 +8,7 @@
     never           says nothing anymore
     bye TEXT        says TEXT and hangs up
     break           resets the connection
+    inside NAME     the same as encrypt, but what both sides say until then comes in pieces with their size in front
     encrypt NAME    says ok, and encrypts with the certificate for NAME
     sneak NAME      the same, but says more before the encryption than it should
 
@@ -85,7 +86,51 @@ def serve(line):
             context.load_cert_chain(os.path.join(folder, rest + '.pem'), os.path.join(folder, rest + '.key'))
             line.sendall(b'ok\r\n' + (b'and more\r\n' if what == 'sneak' else b''))
             line = context.wrap_socket(line, server_side=True)
+        elif what == 'inside':
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(os.path.join(folder, rest + '.pem'), os.path.join(folder, rest + '.key'))
+            line.sendall(b'ok\r\n')
+            line = Inside(line, context)
     line.close()
+
+
+class Inside:
+    """An encrypted connection that was agreed on in pieces."""
+
+    def __init__(self, line, context):
+        self.line, self.came, self.goes = line, ssl.MemoryBIO(), ssl.MemoryBIO()
+        self.inside = context.wrap_bio(self.came, self.goes, server_side=True)
+        done = False
+        while not done:
+            self.came.write(read_exactly(line, int.from_bytes(read_exactly(line, 4), 'big')))
+            try:
+                self.inside.do_handshake()
+                done = True
+            except ssl.SSLWantReadError:
+                pass
+            said = self.goes.read()
+            line.sendall(len(said).to_bytes(4, 'big') + said)
+
+    def recv(self, count):
+        while True:
+            try:
+                return self.inside.read(count)
+            except ssl.SSLWantReadError:
+                data = self.line.recv(65536)
+                if not data:
+                    return b''
+                self.came.write(data)
+
+    def sendall(self, data):
+        while data:
+            data = data[self.inside.write(data):]
+            self.line.sendall(self.goes.read())
+
+    def setsockopt(self, *what):
+        self.line.setsockopt(*what)
+
+    def close(self):
+        self.line.close()
 
 
 def serve_safely(line):

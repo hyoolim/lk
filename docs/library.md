@@ -1853,6 +1853,7 @@ line.close!
 | `encrypt!` | Encrypts from here on, and checks that the server has a certificate for that name. It can come right away or after some talking, as the server wants it |
 | `encrypt!('ca.pem')` | The same, for a server whose certificate only that file says to trust |
 | `encrypt!(Connection.Unchecked)` | Encrypts without checking who's there. Someone on the way could pretend to be the server and read everything |
+| `encrypt_inside!([trusted, ]function)` | The same for protocols that wrap this into messages of their own, such as the one of SQL Server. The function gets each thing to say, and returns what the server answered |
 | `write(text)` | Sends text or bytes |
 | `read(count)` | Waits for so many bytes, and returns exactly those |
 | `read_line` | Waits for a whole line, and returns it without its end |

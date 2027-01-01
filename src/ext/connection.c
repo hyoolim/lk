@@ -24,6 +24,11 @@ typedef struct {
     int fd;
     bool is_open; // Since 0 is a file too
     bool has_ended;
+
+    // While the encryption is agreed on inside of another protocol, libcurl has one end of a pipe instead of the
+    // connection, and we have the other one
+    bool has_pipe, is_inside;
+    int pipe[2];
     CURLM *multi;
     CURL *easy;
     struct curl_slist *names;
@@ -50,6 +55,14 @@ static void stop_encrypting(madi_line_t *line) {
 
 static void hang_up(madi_line_t *line) {
     stop_encrypting(line);
+
+    if (line->has_pipe)
+        close(line->pipe[0]);
+
+    if (line->is_inside)
+        close(line->pipe[1]);
+
+    line->has_pipe = line->is_inside = false;
 
     if (line->is_open)
         close(line->fd);
@@ -183,7 +196,10 @@ static void wait_alone_line_bool_num(madi_obj_t *self, madi_scope_t *local) {
 static curl_socket_t give_socket(void *line, int purpose, void *address) {
     (void)purpose;
     (void)address;
-    return ((madi_line_t *)line)->fd;
+
+    madi_line_t *self = line;
+
+    return self->has_pipe ? self->pipe[0] : self->fd;
 }
 
 static int keep_connected(void *line, curl_socket_t fd, int purpose) {
@@ -200,10 +216,23 @@ static int leave_open(void *line, curl_socket_t fd) {
     return 0;
 }
 
+static void open_pipe(madi_line_t *line) {
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, line->pipe) == -1)
+        madi_vm_raise_errno(MADI_VM_OF(line));
+
+    line->has_pipe = line->is_inside = true;
+
+    for (int i = 0; i < 2; i++) {
+        fcntl(line->pipe[i], F_SETFD, FD_CLOEXEC);
+        fcntl(line->pipe[i], F_SETFL, fcntl(line->pipe[i], F_GETFL) | O_NONBLOCK);
+    }
+}
+
 // Begins to encrypt, with the address as in https://db.example.com:5432/, where that name is, as in
 // db.example.com:5432:127.0.0.1 or '', a file with the certificates to trust or '', and whether to check anything.
-// The name of the server is looked up already, and libcurl would do it again otherwise
-static void encrypt_line_str_str_str_bool(madi_obj_t *self, madi_scope_t *local) {
+// The name of the server is looked up already, and libcurl would do it again otherwise. The last one says whether
+// what both sides agree on goes inside of another protocol, where give and get pass it on
+static void encrypt_line_str_str_str_bool_bool(madi_obj_t *self, madi_scope_t *local) {
     check_open(self);
 
     if (LINE->easy != NULL)
@@ -238,6 +267,13 @@ static void encrypt_line_str_str_str_bool(madi_obj_t *self, madi_scope_t *local)
     curl_easy_setopt(LINE->easy, CURLOPT_OPENSOCKETFUNCTION, give_socket);
     curl_easy_setopt(LINE->easy, CURLOPT_SOCKOPTFUNCTION, keep_connected);
     curl_easy_setopt(LINE->easy, CURLOPT_CLOSESOCKETFUNCTION, leave_open);
+
+    if (MADI_ARG(4) == MADI_TRUE) {
+        open_pipe(LINE);
+
+        // With a newer version, the server would still say something afterwards
+        curl_easy_setopt(LINE->easy, CURLOPT_SSLVERSION, (long)CURL_SSLVERSION_MAX_TLSv1_2);
+    }
 
     if (*where != '\0') {
         LINE->names = curl_slist_append(NULL, where);
@@ -280,6 +316,55 @@ static void go_on_line(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(problem);
 }
 
+static void check_inside(madi_obj_t *self) {
+    check_open(self);
+
+    if (!LINE->is_inside)
+        madi_vm_raise_cstr(MADI_VM, "This connection isn't being encrypted inside of another protocol");
+}
+
+// What libcurl wants to tell the server, or ''
+static void give_line(madi_obj_t *self, madi_scope_t *local) {
+    check_inside(self);
+
+    char data[CHUNK];
+    ssize_t length = recv(LINE->pipe[1], data, sizeof(data), 0);
+
+    MADI_RETURN(madi_str_new_from_data(MADI_VM, data, length > 0 ? (int)length : 0));
+}
+
+// What the server answered to that
+static void get_line_str(madi_obj_t *self, madi_scope_t *local) {
+    vec_t *text = MADI_SEQ_DATA(MADI_ARG(0));
+    size_t size = (size_t)VEC_COUNT(text);
+
+    check_inside(self);
+
+    if (size > 0 && send(LINE->pipe[1], text->first, size, 0) != (ssize_t)size)
+        madi_vm_raise_cstr(MADI_VM, "The server said too much while agreeing on the encryption");
+
+    MADI_RETURN(self);
+}
+
+// From here on it's as if the connection had been encrypted right away. What libcurl knows by the number of the pipe is
+// the connection now
+static void end_inside_line(madi_obj_t *self, madi_scope_t *local) {
+    check_inside(self);
+
+    struct pollfd ends[] = {{.fd = LINE->pipe[0], .events = POLLIN}, {.fd = LINE->pipe[1], .events = POLLIN}};
+
+    if (poll(ends, 2, 0) != 0)
+        madi_vm_raise_cstr(MADI_VM, "The server said something after the encryption was agreed on");
+
+    if (dup2(LINE->fd, LINE->pipe[0]) == -1)
+        madi_vm_raise_errno(MADI_VM);
+
+    fcntl(LINE->pipe[0], F_SETFD, FD_CLOEXEC);
+    close(LINE->pipe[1]);
+    LINE->is_inside = false;
+    MADI_RETURN(MADI_NIL);
+}
+
 // read
 // Leaves room for another CHUNK at the end
 static void make_room(madi_line_t *line) {
@@ -298,7 +383,7 @@ static void make_room(madi_line_t *line) {
 
 // Returns how many bytes there are, 0 at the end, or -1 if nothing is there yet. Otherwise problem is what's wrong
 static ssize_t receive(madi_line_t *line, char *to, const char **problem) {
-    if (line->easy != NULL) {
+    if (line->easy != NULL && !line->is_inside) {
         size_t length = 0;
         CURLcode code = curl_easy_recv(line->easy, to, CHUNK, &length);
 
@@ -421,7 +506,7 @@ static void add_line_str(madi_obj_t *self, madi_scope_t *local) {
 }
 
 static ssize_t send_some(madi_line_t *line, const char *from, size_t count, const char **problem) {
-    if (line->easy != NULL) {
+    if (line->easy != NULL && !line->is_inside) {
         size_t length = 0;
         CURLcode code = curl_easy_send(line->easy, from, count, &length);
 
@@ -494,8 +579,11 @@ void madi_connection_libinit(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(line, "problem", problem_line, NULL);
     madi_obj_set_cfunc_madi(line, "wait", wait_line_bool_num, boolean, vm->t_num, NULL);
     madi_obj_set_cfunc_madi(line, "wait_alone", wait_alone_line_bool_num, boolean, vm->t_num, NULL);
-    madi_obj_set_cfunc_madi(line, "encrypt", encrypt_line_str_str_str_bool, str, str, str, boolean, NULL);
+    madi_obj_set_cfunc_madi(line, "encrypt", encrypt_line_str_str_str_bool_bool, str, str, str, boolean, boolean, NULL);
     madi_obj_set_cfunc_madi(line, "go_on", go_on_line, NULL);
+    madi_obj_set_cfunc_madi(line, "give", give_line, NULL);
+    madi_obj_set_cfunc_madi(line, "get", get_line_str, str, NULL);
+    madi_obj_set_cfunc_madi(line, "end_inside", end_inside_line, NULL);
     madi_obj_set_cfunc_madi(line, "receive", receive_line, NULL);
     madi_obj_set_cfunc_madi(line, "ended?", ended_line, NULL);
     madi_obj_set_cfunc_madi(line, "held", held_line, NULL);

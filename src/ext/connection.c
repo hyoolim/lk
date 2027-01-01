@@ -305,9 +305,16 @@ static ssize_t receive(madi_line_t *line, char *to, const char **problem) {
         if (code == CURLE_OK)
             return (ssize_t)length;
 
-        if (code != CURLE_AGAIN)
-            *problem = curl_easy_strerror(code);
+        if (code == CURLE_AGAIN)
+            return -1;
 
+        // Many servers hang up without a goodbye. Some libraries say that it ended then, and others that it broke
+        char next;
+
+        if (recv(line->fd, &next, 1, MSG_PEEK) == 0)
+            return 0;
+
+        *problem = curl_easy_strerror(code);
         return -1;
     }
 

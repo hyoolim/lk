@@ -376,7 +376,7 @@ static bool is_relay_site(struct comp *c, madi_instr_t *msg, madi_instr_t *start
     return slot != NULL && is_relay_func(madi_obj_get_value_from_slot(owner, slot));
 }
 
-// Something like Point { x = 1; y = 2 }
+// Something like Point { x = 1; y = 2 } or SELF { x = 1; y = 2 }
 static bool is_record_site(struct comp *c, madi_instr_t *msg) {
     if (msg->type != MADI_INSTR_TYPE_SCOPE_MSG || msg->opts != MADI_INSTR_HAS_MSG_ARGS ||
         msg->next->type != MADI_INSTR_TYPE_APPLY || MADI_HAS_OPTION(msg->next->opts, MADI_INSTR_HAS_WORDS) ||
@@ -394,7 +394,14 @@ static bool is_record_site(struct comp *c, madi_instr_t *msg) {
     struct madi_slot *slot = find_variable(c->scope, look, &owner);
 
     free(look);
-    return slot != NULL && MADI_OBJ_IS_DECLARED(madi_obj_get_value_from_slot(owner, slot));
+
+    if (slot == NULL)
+        return false;
+
+    madi_obj_t *type = madi_obj_get_value_from_slot(owner, slot);
+
+    // In a function of the type itself, such as new, that's SELF. Which one it is shows when it runs
+    return MADI_OBJ_IS_DECLARED(type) || madi_scope_is_self(type);
 }
 
 // Something like x ? { ... } ! { ... }, where the parser made blocks of other values too

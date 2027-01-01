@@ -33,7 +33,8 @@ failed := { e |
     while(!frame.nil?) { lines.push!(frame.line); frame = frame.caller }
     say([e.message, lines])
 }
-O := type { x : Integer }
+O := type { x : Integer; .of := { v | SELF { x = v } } }
+P := type(O) { y := 1 }
 O.extend {
     .get := { | .x + 1 }
     .add! := { by | .x += by; SELF }
@@ -140,6 +141,7 @@ class Program:
                 f'o.x += {self.value(1, names)}',
                 f'o.add!({self.value(1, names)})',
                 f'o = O {{ x = {self.value(1, names)} }}',
+                f'o = {self.one(["O", "P"])}.of({self.value(1, names)})',
                 f'list(0) = {self.value(1, names)} * 1',
                 f'list = {self.one(["[1, 2, 3]", "[Nil, 2.5, 'x', o]"])}',
                 f'if(list.size < 9) {{ list.push!({self.value(1, names)} * 1) }}',

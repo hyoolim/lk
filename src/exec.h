@@ -634,6 +634,9 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
             slotv = madi_obj_get_value_from_slot(owner, slot);
 
+            if (madi_scope_is_self(slotv))
+                slotv = f->self != NULL ? f->self : vm->t_nil;
+
             if ((o->maker->type != slotv || o->maker->version != vm->lookup_version) &&
                 !madi_maker_update(o->maker, slotv, MADI_LFUNC(MADI_INSTR(o->msg->next->v)->v)))
                 LEAVE(STATE_BEFORE);

@@ -99,4 +99,12 @@ Tester.new('Parents and methods of types').do {
     code_of := { | rescue { e : Stopped | e.code }; raise(Worse { message = 'no', code = 3 }) }
     .test('an error with a field', code_of(), 3)
     .test('only with a message', attempt { raise(Stopped.new('stop')) }, 'stop')
+
+    # SELF is another type each time, so steps have to look again
+    Spot := type { x : Integer, y := 0; .of := { a | SELF { x = a } }; .both := { a, b | SELF { y = b; x = a } } }
+    Spot_named := type(Spot) { name := 'here' }
+    spots := []
+    6.times { i | [Spot, Spot_named].each { t | spots.push!(t.of(i)); spots.push!(t.both(i, 1)) } }
+    .test('SELF of the type and of one below', spots.offset(20).map { m | m.toString } .join(' '), "Spot \{ x = 5, y = 0 } Spot \{ x = 5, y = 1 } Spot_named \{ x = 5, y = 0, name = 'here' } Spot_named \{ x = 5, y = 1, name = 'here' }")
+    .test('SELF with a mistake later', attempt { [1, 2, 3, 'x'].each { v | Spot.of(v) } }, "x of Spot must be an Integer, not 'x'")
 } .finish

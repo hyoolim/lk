@@ -21,7 +21,7 @@ PageServer := Object.with { }
 PageServer.extend {
     # Opens a server that knows which visitor it is, but doesn't tell the program
     # more than a name for them. say is for what whoever runs it should know
-    .open := { port, everyone?, folder, say |
+    .open := { port, everyone?, folder, access, say |
         start := VirtualMachine._retrieve('new server')
         engine := start(port, everyone?)
         engine.take_signals
@@ -29,6 +29,9 @@ PageServer.extend {
         # What's still needed for a reply, by the number of the request
         open_requests := Map.new
         count := 0
+
+        # Which span of another program a visit is from, for telemetry.madi. The recording doesn't have that
+        spans := Map.new
         input? := False
         stopped? := False
         told? := False
@@ -44,12 +47,21 @@ PageServer.extend {
         answer := { number, reply, more | engine.reply(number, reply.status, lines_of(reply.headers, more), reply.body) }
         plain := { number, status, text | answer(number, Replay.plain_reply(status, text), []) }
 
+        # What stands for a secret only works for whoever knows its tail, so visitors never see that
+        plain_reply := { given |
+            Web.Reply {
+                status = given.status, body = access.plain(given.body)
+                headers = given.headers.map { h | [access.plain(h.at(0)), access.plain(h.at(1))] }
+            }
+        }
+
         # Sends what the program replied
         reply := { number, given |
             waiting := open_requests.at(number)
             if(!waiting.nil?) {
                 open_requests.remove!(number)
-                answer(waiting.at(0), given, waiting.at(1))
+                spans.remove!(number)
+                answer(waiting.at(0), access.nil? ? given ! { plain_reply(given) }, waiting.at(1))
             }
             Nil
         }
@@ -81,15 +93,64 @@ PageServer.extend {
             [Hash.sha256('visitor ' ++ token).limit(16), cookies]
         }
 
+        # Logins with a service, which take a few requests. What's done waits in
+        # logged_in for the program, see logins.madi
+        logged_in := []
+        logins := new_logins(@answer, @say) { visit, person, cookies |
+            who := who_is(visit@header, visit.header('x-forwarded-proto') == 'https')
+            count += 1
+            open_requests.set!(count, [visit.number, who.at(1) ++ cookies])
+            logged_in.push!([count, Replay.Visit {
+                method = 'LOGIN', address = visit.path, headers = [['content-type', 'application/json']], body = JSON.write(person), visitor = who.at(0)
+            }, Map.new])
+        }
+
+        # Whether the request was for a login
+        log_in? := {
+            number
+            method
+            target
+            body
+            header
+            session
+            ---
+            path := (target % '?').first
+            done? := path.endsWith('/done')
+            home := done? ? { path.limit(path.size - 5) } ! path
+            on := session.doers.at('LOGIN ' ++ home)
+            if(on.nil?) { return(False) }
+            if(done? && method == 'POST') {
+                # Apple sends a form, which comes without cookies. Once more as a GET has them
+                answer(number, Web.Reply { status = 303, headers = [['location', path ++ '?' ++ Address.write_query(Address.read_query(body))]] }, [])
+                return(True)
+            }
+            if(method != 'GET') { plain(number, 405, 'Not possible here'); return(True) }
+            visit := new_visit(number, home, on.at(2), on.at(1), header)
+            problem := PageServer.login_problem(visit.service, access)
+            if(!problem.nil?) {
+                say(problem)
+                plain(number, 500, 'Something went wrong here')
+            } else if(done?) {
+                logins.finish(visit, Address.read_query(target.after('?'))) { service, site | PageServer.login_secret(service, access, site) }
+            } else {
+                logins.start(visit)
+            }
+            True
+        }
+
         # Turns one request into a Visit, or replies to it here
         read_one := { r, session |
             number := r.at(0)
             method := r.at(1) == 'HEAD' ? 'GET' ! { r.at(1) }
+
+            # Only logins.madi makes these, once it knows who it is
+            if(method == 'LOGIN') { plain(number, 405, 'Not possible here'); return(Nil) }
             target := r.at(2)
             headers := Web.read_all_headers(r.at(3))
             header := { name | found := headers.find { h | h.at(0) == name }; found.nil? ? Nil ! { found.at(1) } }
             if(!r.at(5) && !(header('content-type') ||| '').lc.startsWith('multipart/form-data')) { plain(number, 415, 'This only takes text in UTF-8'); return(Nil) }
             if(!target.startsWith('/')) { plain(number, 400, 'Bad request'); return(Nil) }
+            if(log_in?(number, method, target, r.at(4), @header, session)) { return(Nil) }
             path := (target % '?').first
             routes := session.routes
             route := Replay.find_route(routes, method, path)
@@ -112,6 +173,7 @@ PageServer.extend {
             who := code.has?('visitor') ? { who_is(@header, header('x-forwarded-proto') == 'https') } ! [Nil, []]
             count += 1
             open_requests.set!(count, [number, who.at(1)])
+            if(!header('traceparent').nil?) { spans.set!(count, header('traceparent')) }
             [count, Replay.Visit {
                 method = method
                 address = path ++ (query.nil? ? '' ! { '?' ++ query })
@@ -162,10 +224,15 @@ PageServer.extend {
         # Waits for requests that are for the program, for so many seconds or
         # until something is typed. Returns them as [number, Visit]
         wait := { seconds, with_input, session |
+            if(logins.busy?) { seconds = seconds.min(0.01); logins.poll }
+            if(logged_in.size > 0) { seconds = 0 }
             result := engine.wait(seconds, with_input)
             input? = result.at(1)
             stopped? = result.at(2)
-            result.at(0).map { r | read_one(r, session) } .reject { r | r.nil? }
+            visits := result.at(0).map { r | read_one(r, session) } .reject { r | r.nil? }
+            visits = logged_in.map { v | v } ++ visits
+            logged_in.clear!
+            visits
         }
         close := { | engine.close }
         terminal? := { | engine.terminal? }

@@ -252,5 +252,21 @@ on('more') \{ port += 1; show \{ server('a') \{ port = port } } }", { text | }, 
     .test('output that is taken', attempt { Rack.output('tree') { tree | tree } }, 'tree already means something here')
     .test('output without a program', attempt { Rack.count(5) }, 'count needs a block with the program')
     .test('output with one', Rack.count { lid; lid }, 2)
+
+    # A return inside of a word leaves it half done
+    .test('a return out of a word', shop { server('b') { port = 1 }; early := { | server('a') { port = 1; return(5) } }; early() }, 'Cannot leave server with return')
+
+    # Names in a map
+    Kitchen := Language.new {
+        kitchen := word { has(many(cook, station)) }
+        cook := word { name : String | }
+        station := word { leads : map_of(name_of(cook)) }
+    }
+    at_work := { name | attempt { Kitchen.tree { cook('Jo'); station { leads = Map.new([['grill', name]]) } } } }
+    .test('names in a map', at_work('Jo'), 'no error')
+    .test('a name in a map that is not there', at_work('Joe').has?("there is no cook with that name. Did you mean Jo?"), True)
+    .test('a word without arguments that gets one', attempt { Kitchen.tree { station(5) { } } }, "station has too much in its parentheses. It looks like station \{ ... }")
+    .test('rule about a setting of another word', rules { a := word { x : String? }; b := word { y : String?; y.needs(x) } } == 'no error', False)
+    .test('an empty word with a name in the error', rules { a := word { b : String?; needs(b, Nil) } }, 'A rule is about settings of the same word, not about Nil')
     .finish
 }

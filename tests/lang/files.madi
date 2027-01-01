@@ -87,5 +87,15 @@ Tester.new('Files').do {
     .test('inside', [Path.inside?('a/b', 'a'), Path.inside?('a/../b', 'a'), Path.inside?('ab', 'a'), Path.inside?('a', 'a')], [True, False, False, False])
     .test('inside here', [Path.inside?('a', '.'), Path.inside?('../a', '.'), Path.inside?('/a', '.'), Path.inside?('/a', '/')], [True, False, False, True])
     .test('inside a folder above', [Path.inside?('../a', '..'), Path.inside?('../../a', '..')], [True, False])
+
+    # Other names for the same, as in programs from before
+    Directory.temporary { folder |
+        Directory.new(folder.path ++ '/d').create!
+        File.write(folder.path ++ '/a.txt', '')
+        File.write(folder.path ++ '/b.txts', '')
+        names := { list | list.map { f | Path.name(f.path) } }
+        .test('with and without the dot', [folder.filesWithExt('txt'), folder.filesWithExtension('.txt')].map { l | names(l) }, [['a.txt'], ['a.txt']])
+        .test('folders in it', [names(folder.dirs), folder.dirNamed('d').exists?], [['d'], True])
+    }
     .finish
 }

@@ -1,0 +1,278 @@
+# Sends and gets messages with Kafka, and others that speak its protocol, such
+# as Redpanda, Confluent Cloud and Azure Event Hubs. https://kafka.apache.org/protocol
+#
+#   shop := Kafka.open('kafka://localhost:9092')
+#   shop.make_topic('orders', 3)
+#   shop.send('orders', 'ann', order)
+#   orders := shop.listen_as('billing', 'orders')
+#   order := orders.next(5.s)
+#   orders.done(order)
+#
+#   kafka.madi    what a program uses
+#   groups.madi   programs that share the messages of a topic
+#   servers.madi  the connections, and which server has what
+#   format.madi   how messages are written
+needs(Bytes, ServiceTools, now, sleep)
+Kafka := Object.with { }
+Kinds := Map.new([['last', -1], ['first', -2]])
+
+# The place of the first message of a part, or the one after the last
+find_place := { servers, topic, part, which |
+    out := add_text(Bytes.writer.number!(-1, 4).number!(1, 4), topic).number!(1, 4).number!(part, 4).number!(Kinds.at(which), 8)
+    in := servers.ask_server(servers.leader_of(topic, part), 2, 1, out)
+    in.skip!(4)
+    read_text(in)
+    in.skip!(8)
+    code := in.signed!(2)
+    if(code != 0) { servers.forget(topic); check(code, topic) }
+    in.skip!(8)
+    in.signed!(8)
+}
+
+# Gets messages from the servers, as soon as there are some. places has a list
+# for each part, with its topic, its number and the next place
+fetch := { servers, server, places, seconds |
+    out := Bytes.writer.number!(-1, 4).number!((seconds * 1000).round, 4).number!(1, 4).number!(50_000_000, 4).number!(1, 1)
+    add_list(out, places) { [topic, part, place] | add_text(out, topic).number!(1, 4).number!(part, 4).number!(place, 8).number!(1_000_000, 4) }
+    in := servers.ask_server(server, 1, 4, out)
+    in.skip!(4)
+    read_list(in) {
+        topic := read_text(in)
+        read_list(in) {
+            part := in.number!(4)
+            code := in.signed!(2)
+            in.skip!(16)
+            canceled := read_list(in) { [in.signed!(8), in.signed!(8)] }
+            [topic, part, code, canceled, read_data(in)]
+        }
+    } .flatten(1)
+}
+
+listen := { servers, topics, from, group |
+    if(topics.size == 0) { raise('listen needs a topic') }
+    member := group.nil? ? Nil ! { member_of(servers, group, topics) }
+    waiting := []
+    places := Nil
+    round := 0
+    closed? := False
+    begin := { |
+        waiting.clear!
+        round += 1
+        parts := member.nil? ? { topics.flat_map { t | servers.parts_of(t).map { p | [t, p] } } } ! { member.join() }
+        known := member.nil? || parts.size == 0 ? { parts.map { [t, p] | [t, p, -1] } } ! { member.places(parts) }
+        places = known.map { [t, p, place] | [t, p, place < 0 ? { find_place(servers, t, p, from) } ! place] }
+    }
+    move := { topic, part, place | places.each { p | if(p.at(0) == topic && p.at(1) == part) { p(2) = place } }; Nil }
+    keep := { [topic, part, code, canceled, data] |
+        if(code == 0) {
+            place := places.find { p | p.at(0) == topic && p.at(1) == part } .at(2)
+            found := read_batches(data, topic, part, place, canceled)
+            found.at(0).each { m | waiting.push!(m.with { round = round }) }
+            move(topic, part, found.at(1))
+        } else if(code == 1) {
+            # Kafka deletes old ones after a while
+            move(topic, part, find_place(servers, topic, part, 'first'))
+        } else if(Passing.has?(code)) {
+            servers.forget(topic)
+            sleep(0.1)
+        } else {
+            check(code, topic)
+        }
+        Nil
+    }
+    ask_all := { seconds |
+        if(places.size == 0) { sleep(seconds) }
+        by_server := places.group { [topic, part, place] | servers.leader_of(topic, part) }
+        calls := by_server.pairs.map { [server, theirs] | c := ~fetch(servers, server, theirs, seconds); @c }
+        calls.each { c | c().each { found | keep(found) } }
+    }
+    made := Object.with { }
+    made.extend {
+        # Waits for the next message, and returns Nil if there was none for so
+        # long.
+        .next := { time : Duration |
+            end := now + time.seconds
+            loop {
+                if(closed?) { raise('This connection is closed') }
+                if(!member.nil?) { member.beat() }
+                if(places.nil? || (!member.nil? && !member.joined?)) { begin() }
+                if(waiting.size > 0) { return(waiting.shift!) }
+                left := end - now
+                ask_all(left.clamp(0, 1))
+                if(waiting.size == 0 && left <= 0) { return(Nil) }
+            }
+        }
+
+        # Calls the block with each message, until something in there calls
+        # close!.
+        .each := { block : Function |
+            while(!closed?) {
+                found := .next(1.h)
+                if(!found.nil?) { block(found) }
+            }
+        }
+
+        # Says that the group needs this message and those before it in the same
+        # part no more. Without it, they come again when the program starts again.
+        .done := { message : KafkaMessage |
+            if(!member.nil?) {
+                if(message.round != round || !member.joined?) { raise('The group changed after this message came, so someone gets it again') }
+                member.keep_place(message.topic, message.part, message.place + 1)
+            }
+            Nil
+        }
+
+        # Ends it, so that others in the group get its parts.
+        .close! := { |
+            if(!closed?) {
+                closed? = True
+                if(!member.nil?) { member.leave() }
+                servers.close!()
+            }
+            Nil
+        }
+    }
+    begin()
+    made
+}
+
+send := { servers, turn, request |
+    topic := request.at('topic')
+    parts := servers.parts_of(topic)
+    by_part := request.at('messages').group { [key, text, headers] | key.nil? ? { turn } ! { part_of(key, parts.size) } }
+    done := []
+    by_part.each { at, messages |
+        part := parts.at(at % parts.size)
+        batch := write_batch(messages, (now * 1000).floor)
+        tries := 0
+        loop {
+            out := add_text(Bytes.writer, Nil).number!(-1, 2).number!(30_000, 4).number!(1, 4)
+            add_data(add_text(out, topic).number!(1, 4).number!(part, 4), batch)
+            in := servers.ask_server(servers.leader_of(topic, part), 0, 3, out)
+            in.skip!(4)
+            read_text(in)
+            in.skip!(8)
+            code := in.signed!(2)
+            if(code == 0) { done.push!([part, in.signed!(8)]); break }
+            tries += 1
+            if(!Passing.has?(code) || tries == 25) { refuse(code, topic, Nil) }
+            sleep(0.2)
+            servers.forget(topic)
+        }
+    }
+    done
+}
+
+Kafka.extend {
+    .Message := KafkaMessage
+    .Refused := KafkaRefused
+
+    # What madi check can't see, since it's made from functions.
+    .names := { -> List | .open('kafka://localhost')._slots ++ ServiceTools.listener_names ++ ['part', 'place', 'time', 'topic'] }
+
+    # Connects to some of the servers, such as kafka://one:9092,two:9092, which
+    # know the others. With kafkas:// it's encrypted, and with user:password@ in
+    # front it logs in.
+    .open := { address : String | open_place(address, []) }
+
+    # The same with a file of certificates to trust, such as 'ca.pem'.
+    .open += { address : String, trust | open_place(address, [trust]) }
+    open_place := { address, trust |
+        place := ServiceTools.read_address(address, Ports)
+        servers := servers_of(place, trust)
+        turn := 0
+        does := Map.new
+        does.set!('send', { r | turn = (turn + 1) % 1_000_000; send(servers, turn, r) })
+        does.set!('make_topic', { r |
+            out := add_text(Bytes.writer.number!(1, 4), r.at('topic')).number!(r.at('parts'), 4).number!(r.at('copies'), 2).number!(0, 4).number!(r.at('settings').size, 4)
+            r.at('settings').each { name, v | add_text(add_text(out, name), ServiceTools.to_text(v)) }
+            in := servers.ask_controller(19, 4, out.number!(30_000, 4).number!(0, 1))
+            in.skip!(8)
+            read_text(in)
+            code := in.signed!(2)
+            if(code != 0) { refuse(code, r.at('topic'), code == 36 ? Nil ! { read_text(in) }) }
+
+            # It takes a moment until it has servers
+            servers.forget(r.at('topic'))
+            servers.look_up([r.at('topic')])
+        })
+        does.set!('delete_topic', { r |
+            in := servers.ask_controller(20, 1, add_text(Bytes.writer.number!(1, 4), r.at('topic')).number!(30_000, 4))
+            in.skip!(8)
+            read_text(in)
+            check(in.signed!(2), r.at('topic'))
+            servers.forget(r.at('topic'))
+        })
+        ask := { request | action := [does.at(request.at('do'))]; action.at(0)(request) }
+        made := .asking(@ask)
+        made.extend {
+            # Waits for messages that are sent from now on.
+            .listen := { topics... | listen(servers_of(place, trust), topics, 'last', Nil) }
+
+            # Gets all that are still there, and then waits for more.
+            .listen_from_start := { topics... | listen(servers_of(place, trust), topics, 'first', Nil) }
+
+            # The same for a group of programs, where each message goes to one of
+            # them. After done(message), the group never gets that one again.
+            .listen_as := { group : String, topics... | listen(servers_of(place, trust), topics, 'first', group) }
+
+            # Ends the connections. Later uses of it are an error.
+            .close! := { | servers.close!(); Nil }
+        }
+        made
+    }
+
+    # What a program can do with one. ask gets a Map that can be JSON, and returns
+    # an answer that can be too
+    .asking := { ask |
+        send := { topic, messages |
+            if(messages.size > 0) { ask(Map.new([['do', 'send'], ['topic', topic], ['messages', messages]])) }
+            Nil
+        }
+        make := { topic, parts, copies, settings |
+            ask(Map.new([['do', 'make_topic'], ['topic', topic], ['parts', parts], ['copies', copies], ['settings', settings]]))
+            Nil
+        }
+        text_of := { value | value.nil? ? Nil ! { ServiceTools.to_text(value) } }
+        made := Object.with { }
+        made.extend {
+            # Makes a topic. Its messages are in so many parts, and only those in
+            # the same one stay in order.
+            .make_topic := { topic : String | make(topic, -1, -1, Map.new) }
+            .make_topic += { topic : String, parts : Integer | make(topic, parts, -1, Map.new) }
+
+            # The same with settings of Kafka, such as retention.ms.
+            .make_topic += {
+                topic : String
+                parts : Integer
+                settings : Map
+                ---
+                make(topic, parts, -1, settings)
+            }
+            .delete_topic := { topic : String | ask(Map.new([['do', 'delete_topic'], ['topic', topic]])); Nil }
+
+            # Sends a message: text as it is, others as JSON. Once this is over,
+            # Kafka has it.
+            .send := { topic : String, value | send(topic, [[Nil, text_of(value), Map.new]]) }
+
+            # The same with a key. Messages with the same one stay in order, and a
+            # topic can be set up to only keep the last of each.
+            .send += { topic : String, key, value | send(topic, [[text_of(key), text_of(value), Map.new]]) }
+            .send += {
+                topic : String
+                key
+                value
+                headers : Map
+                ---
+                send(topic, [[text_of(key), text_of(value), headers]])
+            }
+
+            # Sends a list of values at once, or of lists with a key and a value
+            # for a Map.
+            .send_all := { topic : String, values : List | send(topic, values.map { v | [Nil, text_of(v), Map.new] }) }
+            .send_all += { topic : String, values : Map | send(topic, values.pairs.map { [k, v] | [text_of(k), text_of(v), Map.new] }) }
+            .toString := { -> String | 'Kafka' }
+        }
+        made
+    }
+}

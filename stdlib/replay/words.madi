@@ -1,5 +1,5 @@
 # The words that a program gets, and those for a language that adds some
-needs(Database, Global, Mirror, Past, Web)
+needs(AI, Database, Global, Mail, Mirror, Past, Web)
 
 # The words of every program. madi check shows them too, see Replay.words
 words_for := { session |
@@ -21,7 +21,7 @@ words_for := { session |
 
         # For a request from a visitor, as in on(Get('/teas/{name}'))
         on += { route : Replay.Route, action : Function |
-            session.add_route(route.key, @action, Nil)
+            session.add_route(route, @action, Nil)
             Nil
         }
 
@@ -32,7 +32,7 @@ words_for := { session |
             action : Function
             ---
             if(!kind._type?) { raise('on needs a type after the ' ++ route.method.lc ++ ', not a value') }
-            session.add_route(route.key, @action, kind)
+            session.add_route(route, @action, kind)
             Nil
         }
 
@@ -105,7 +105,7 @@ words_for := { session |
             count := session.saved_steps + session.history.size - 1
             if(session.changes.nil?) {
                 if(session.origin.size == 0) {
-                    session.origin.push!(Past.origin('The program', session.first_code, session.seed, session.web, session.history, session@language, session.loose, session.start_content()))
+                    session.origin.push!(Past.origin('The program', session.first_code, session.seed, session.web, session.history, session@language, session.loose, session.start_content(), session.services.nil? ? Nil ! { session.services.kinds }))
                 }
                 session.origin.at(0).up_to(count, session.time, session.ticking?)
             } else {
@@ -153,6 +153,19 @@ web_words_for := { session |
     make()
 }
 
+# And if it uses AI models or mail, which take a moment to load. All has the words that it already gets
+ai_words_for := { all |
+    give := { name | Mirror.of(all).get(name) }
+    word := AI.for_steps(give('fetch'), give('stream'), give('sleep'))
+    make := { | AI := word; SCOPE }
+    make()
+}
+mail_words_for := { all |
+    word := Mail.for_steps(Mirror.of(all).get('fetch'))
+    make := { | Mail := word; SCOPE }
+    make()
+}
+
 # And if it has a database
 database_words_for := { session |
     word := Database.word(session)
@@ -167,6 +180,7 @@ use_word := { session |
             get := session.modules.use_from('', '')
             get.use(path)
         }
+        use += { path : String, instead : Function | raise('A program with on cannot give a module other words') }
         SCOPE
     }
     make()

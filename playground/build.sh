@@ -7,6 +7,7 @@ out=$1
 [ -n "$out" ] || { echo "Usage: build.sh path/to/folder" >&2; exit 1; }
 mkdir -p "$out"
 cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$out"
+cp "$root/logo/icon.svg" "$root/logo/icon.png" "$root/logo/apple-touch-icon.png" "$out"
 
 # Emscripten puts some of its own code into madi.js, and of musl, the C library
 tools=$(em-config EMSCRIPTEN_ROOT)
@@ -45,7 +46,18 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/versi
     --embed-file "$root/stdlib/html@/stdlib/html" \
     --embed-file "$root/stdlib/markdown@/stdlib/markdown" \
     --embed-file "$root/stdlib/html_rules.madi@/stdlib/html_rules.madi" \
+    --embed-file "$root/stdlib/ai@/stdlib/ai" \
+    --embed-file "$root/stdlib/mail.madi@/stdlib/mail.madi" \
+    --embed-file "$root/stdlib/telemetry.madi@/stdlib/telemetry.madi" \
     --embed-file "$root/stdlib/web.madi@/stdlib/web.madi" \
+    --embed-file "$root/stdlib/connection.madi@/stdlib/connection.madi" \
+    --embed-file "$root/stdlib/service_tools@/stdlib/service_tools" \
+    --embed-file "$root/stdlib/redis@/stdlib/redis" \
+    --embed-file "$root/stdlib/mongo@/stdlib/mongo" \
+    --embed-file "$root/stdlib/rabbit@/stdlib/rabbit" \
+    --embed-file "$root/stdlib/mqtt@/stdlib/mqtt" \
+    --embed-file "$root/stdlib/kafka@/stdlib/kafka" \
+    --embed-file "$root/stdlib/sql_server@/stdlib/sql_server" \
     --embed-file "$root/stdlib/page_server@/stdlib/page_server" \
     --embed-file "$root/stdlib/what_ran.madi@/stdlib/what_ran.madi" \
     --embed-file "$root/stdlib/past@/stdlib/past" \

@@ -54,5 +54,22 @@ Tester.new('Collections').do {
     .test('inside?', [Set.new([1]).inside?(s), s.inside?(Set.new([1]))], [True, False])
     .test('a copy', [s.clone.add!(7).size, s.size], [4, 3])
     .test('positions in a set', Set.new([[1, 2], [1, 2], [2, 1]]).size, 2)
+
+    # Items made from others
+    .test('sum of what a block gives', [[1, 2, 3].sum { n | n * 2 }, [].sum { n | n }], [12, 0])
+    .test('flatten in place', { | list := [1, [2, [3]]]; same := list; list.flatten!; [same, [1, [2, [3]]].flatten!(1)] }(), [[1, 2, 3], [1, 2, [3]]])
+    .test('fill', [1, 2, 3].fill!(0), [0, 0, 0])
+
+    # Sets
+    fruit := Set.new(['pear', 'fig'])
+    .test('a set as code', [fruit.toCode, fruit.toString], ["Set.new(('pear'; 'fig'))", "Set.new(('pear'; 'fig'))"])
+    .test('empty a copy', { | copy := fruit.clone; copy.clear!; [copy.size, fruit.size] }(), [0, 2])
+
+    # Ranges
+    .test('a range as code', [1.to(3).toCode, 1.to(9, 2).toCode], ['1.to(3)', '1.to(9, 2)'])
+    .test('same ranges', [1.to(3) == 1.to(3), 1.to(3) == 1.to(4), 1.to(3) == 1.to(3, 1), 1.to(3) == [1, 2, 3]], [True, False, False, False])
+    .test('range as itself', { | r := 1.to(3); r == r }(), True)
+    .test('down in steps', 5.to(1, -2).toList, [5, 3, 1])
+    .test('no step', { | rescue { e | e.message }; 1.to(3, 0) }(), 'The step of a range cannot be 0')
     .finish
 }

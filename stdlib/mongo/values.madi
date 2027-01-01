@@ -1,0 +1,93 @@
+# Values of a program as what bson.madi writes, and back again. What isn't in
+# JSON is a Map with a name such as $oid there.
+MongoId := type { text : text_of('0-9a-f', 24) }
+MongoId.extend {
+    .from_json := { text : String -> Record | MongoId { text = text } }
+    .to_json := { -> String | .text }
+    .toString := { -> String | ._type? ? 'Mongo.Id' ! { .text } }
+}
+
+# A name with a $ means something to MongoDB. One that came with a value, such
+# as from a visitor, could change what a query asks for
+check_name := { name |
+    if(name.startsWith('$')) { raise("A value cannot have the name {name}, since that's for what MongoDB should do. Write it in the query itself") }
+    name
+}
+
+# The id of a record is what MongoDB calls _id
+name_outside := { name | name == 'id' ? '_id' ! name }
+to_bson := { value | to_bson(value, False) }
+to_bson += { value, top? |
+    if(value.nil? || value.is?(Boolean) || (value.is?(Number) && !value.is?(Decimal))) {
+        value
+    } else if(value.is?(String)) {
+        text?(value) ? value ! { special('$binary', Base64.write(value)) }
+    } else if(value.is?(List)) {
+        value.map { v | [to_bson(v)].at(0) }
+    } else if(value.is?(Map)) {
+        made := Map.new
+        value.each { name, v | made.set!(check_name(name.toString), [to_bson(v)].at(0)) }
+        made
+    } else if(value.is?(MongoId)) {
+        special('$oid', value.text)
+    } else if(value.is?(Time)) {
+        special('$date', (value.seconds * 1000).round)
+    } else if(value.is?(Decimal)) {
+        special('$numberDecimal', value.toString)
+    } else if(value.is?(Record) && value._retrieve('to_json').nil?) {
+        made := Map.new
+        value._fields.each { name |
+            inside := value._retrieve(name)
+            if(!inside.nil?) { made.set!(top? ? { name_outside(name) } ! name, [to_bson(inside)].at(0)) }
+        }
+        made
+    } else {
+        JSON.read(JSON.write(value))
+    }
+}
+
+# What a Map of a program has
+from_bson := { value |
+    if(value.is?(List)) {
+        value.map { v | [from_bson(v)].at(0) }
+    } else if(value.is?(Map)) {
+        name := value.size == 1 ? { value.keys.at(0) } ! ''
+        if(!Special.has?(name)) {
+            made := Map.new
+            value.each { n, v | made.set!(n, [from_bson(v)].at(0)) }
+            made
+        } else {
+            inside := value.at(name)
+            if(name == '$oid') {
+                MongoId { text = inside }
+            } else if(name == '$date') {
+                Time.at(inside / 1000)
+            } else if(name == '$numberDecimal') {
+                Decimal.read(inside)
+            } else {
+                Base64.read(inside)
+            }
+        }
+    } else {
+        value
+    }
+}
+
+# The same as JSON, for a type to read
+as_json := { value, top? |
+    if(value.is?(List)) {
+        value.map { v | [as_json(v, False)].at(0) }
+    } else if(value.is?(Map)) {
+        made := Map.new
+        value.each { n, v | made.set!(top? && n == '_id' ? 'id' ! n, [as_json(v, False)].at(0)) }
+        made
+    } else if(value.is?(MongoId) || value.is?(Time) || value.is?(Decimal)) {
+        JSON.read(JSON.write(value))
+    } else {
+        value
+    }
+}
+read_as := { kind, value |
+    found := from_bson(value)
+    kind.same_object?(Map) ? found ! { JSON.read(JSON.write(as_json(found, True)), kind) }
+}

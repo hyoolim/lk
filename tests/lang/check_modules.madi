@@ -1,0 +1,76 @@
+# What madi check says about programs and the modules they use
+Tester := use('tester').Tester
+top := '/tmp/madi-check-modules-test-' ++ now.toString
+file := { name, text |
+    folder := top
+    parts := name % '/'
+    if(!File.new(top).exists?) { Directory.new(top).create! }
+    parts.limit(parts.size - 1).each { part | folder = folder ++ '/' ++ part; if(!File.new(folder).exists?) { Directory.new(folder).create! } }
+    File.new(top ++ '/' ++ name).do { .open('w'); .write(text); .close! }
+}
+file('teas.madi', "Tea := type \{ name : String }\nbest := Tea \{ name = 'chai' }\nbrew := \{ t : Tea | t.name }\n_secret := 5\n")
+file('shop/_cellar.madi', "wine := 1\n")
+file('shop/front.madi', "cellar := use('_cellar')\nwine := \{ | cellar.wine }\n")
+file('shop/main_part.madi', "wine := 2\n")
+file('asks.madi', "needs(Web)\ntotal := \{ | Web }\n")
+file('passes.madi', "needs(Web)\nasks := use('asks')\ntotal := \{ | asks.total }\n")
+file('forgets.madi', "asks := use('asks')\ntotal := \{ | asks.total }\n")
+file('sneaks.madi', "load := \{ | Web.fetch('https://example.org') }\n")
+file('one.madi', "two := use('two')\n")
+file('two.madi', "three := use('three')\n")
+file('three.madi', "one := use('one')\n")
+file('itself.madi', "me := use('itself')\n")
+file('wrong-name.madi', "x := 1\n")
+file('any.madi', "name := 'teas'\npart := use(name)\nx := 1\n")
+file('broken.madi', "x := 1\nx := 2\n")
+file('word/base.madi', "size := 4\n")
+file('word/more.madi', "twice := \{ | size * 2 }\n")
+Tester.new('Check modules').do {
+    check := { lines... |
+        Check.find_mistakes(top ++ '/main.madi', lines.join("\n")).map { m | last := m.file.after(top ++ '/'); (last == 'main.madi' ? '' ! { last ++ ':' }) ++ m.line.toString ++ ': ' ++ m.text.replace(top ++ '/', '') }
+    }
+
+    # What's in one
+    .test('fine', check("teas := use('teas')", 'writeLine(teas.brew(teas.best))', "t := teas.Tea \{ name = 'mint' }", 'writeLine(t.name)'), [])
+    .test('no such name', check("teas := use('teas')", 'teas.brew_it(teas.best)'), ['2: teas has no brew_it'])
+    .test('a private name', check("teas := use('teas')", 'writeLine(teas._secret)'), ['2: _secret is private to teas'])
+    .test('the wrong argument', check("teas := use('teas')", "teas.brew('chai')"), ["2: t in brew must be a Tea, not 'chai'"])
+    .test('the wrong field', check("teas := use('teas')", 'teas.Tea { name = 5 }'), ['2: name of Tea must be a String, not 5'])
+    .test('no field', check("teas := use('teas')", 'writeLine(teas.best.taste)'), ['2: Tea has no taste. It has name'])
+    .test('no such module', check("x := use('coffee')"), ['1: There is no module coffee, which would be a file coffee.madi or a folder coffee'])
+    .test('a folder', check("w := use('word')", 'writeLine(w.twice + w.size)'), [])
+    .test('a folder above', check("w := use('word/../teas')", 'writeLine(w.best.name)'), [])
+    .test('a private module', check("c := use('shop/_cellar')"), ['1: _cellar is private to shop'])
+    .test('from where it can be used', check("shop := use('shop/front')", 'writeLine(shop.wine)'), [])
+    .test('a wrong name', check("x := use('wrong-name')"), ['1: A file is named like a variable, so wrong-name would be wrong_name'])
+    .test('a circle', check("x := use('one')"), ['three.madi:1: Modules cannot use each other in a circle, as in one > two > three > one'])
+    .test('itself', check("x := use('itself')"), ['itself.madi:1: itself cannot use itself'])
+    .test('a mistake in it', check("x := use('broken')"), ['broken.madi:2: Cannot redefine x, which is already on line 1'])
+    .test('a name that is not known', check("x := use('any')", "name := readLine", 'y := use(name)', 'writeLine(y.z + x.x)'), [])
+
+    # What one asks for
+    .test('given', check("asks := use('asks') \{ Web = readLine }", 'writeLine(asks.total)'), [])
+    .test('not asked for', check("asks := use('asks') \{ Web = 1; price = 3; Wob = 2 }"), ["1: asks doesn't ask for price", "1: asks doesn't ask for Wob. Did you mean Web?"])
+    .test('no Nil', check("asks := use('asks') \{ Web = Nil }"), ['1: asks needs Web, so it cannot be Nil'])
+    .test('passed on', check("x := use('passes')", 'writeLine(x.total)'), [])
+    .test('not passed on', check("x := use('forgets')"), ['forgets.madi:1: forgets.madi uses Web without asking for it. Start it with needs(Web)'])
+    .test('without asking', check("x := use('sneaks')"), ['sneaks.madi:1: sneaks.madi uses Web without asking for it. Start it with needs(Web)'])
+    .test('an own use', check('use := { name | name ++ 1 }', "writeLine(use('teas'))"), [])
+
+    # All files of a folder
+    folder := { name | Check.find_mistakes_in_folder(top ++ '/' ++ name).map { m | m.file.after(top ++ '/') ++ ':' ++ m.line.toString ++ ': ' ++ m.text.replace(top ++ '/', '') } }
+    file('both/main.madi', "writeLine(size + 1)\nsize := 3\n")
+    file('both/sizes.madi', "size := 1\n")
+    .test('the same name in two files', folder('both//'), ['both/main.madi:2: Cannot redefine size, which is already on line 1 of both/sizes.madi'])
+    file('odd/some-thing.madi', "size := 1\n")
+    file('odd/some_test.madi', "writeLine(size + sizes)\n")
+    .test('names of files', folder('odd'), ['odd/some_test.madi:1: Unknown word sizes. Did you mean size?', 'odd/some-thing.madi:1: A file is named like a variable, so some-thing would be some_thing'])
+
+    # A file that an editor shows
+    single := { name, text | Check.find_mistakes_in_file(top ++ '/' ++ name, text).map { m | m.line.toString ++ ': ' ++ m.text.replace(top ++ '/', '') } }
+    .test('a name from the next file', single('word/more.madi', 'twice := { | size * 2 }'), [])
+    .test('again', single('word/more.madi', 'twice := { | size * 3; sizes }'), ['1: Unknown word sizes. Did you mean size?'])
+    .test('one that is nowhere', single('word/more.madi', 'twice := { | length * 2 }'), ['1: Unknown word length'])
+    .finish
+}
+VirtualMachine.system('rm', '-rf', top)

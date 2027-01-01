@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/logo-yellow.svg">
+  <img src="logo/logo-purple.svg" alt="The logo of Madi" width="175" height="108">
+</picture>
+
 # Madi
 
 **A programming language where you can replay what happened, change the code, and see how it would have gone.**

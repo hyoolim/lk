@@ -14,7 +14,8 @@ struct madi_gc {
     struct madi_gc_list views;
     struct madi_gc_list pending; // Marked, but what's inside isn't yet
     size_t new_values;
-    size_t max_new_values; // How many to allow before collecting again
+    size_t pretended_values; // How many of those nobody made, see madi_gc_ask
+    size_t max_new_values;   // How many to allow before collecting again
     uint8_t is_running;
     int holds; // How many checks are running code while C still uses what isn't marked
 };
@@ -38,6 +39,7 @@ madi_obj_t *madi_obj_add_ref(madi_obj_t *self, madi_obj_t *v);
 void madi_gc_pause(madi_gc_t *self);
 void madi_gc_resume(madi_gc_t *self);
 void madi_gc_ask(madi_gc_t *self);
+size_t madi_gc_take_made(madi_gc_t *self);
 void madi_gc_collect(madi_gc_t *self);
 void madi_gc_free_all(madi_gc_t *self);
 #ifdef MADI_GC_STRESS

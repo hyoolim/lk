@@ -1,0 +1,90 @@
+# Mail to Mailpit, which keeps what it gets and has a web API to look at that
+Kept := type { total : Integer }
+whole := { path | Command.read(['realpath', '-m', path]).trim }
+madi := [whole(DynamicLibrary.program)] ++ DynamicLibrary.paths.reverse.map { p | ['-l', whole(p)] } .flatten
+mail := Container.start(Container {
+    image = 'axllent/mailpit:v1.27', ports = [1025, 8025]
+    environment = Map.new([['MP_SMTP_AUTH', 'shop:chai-4-ever'], ['MP_SMTP_AUTH_ALLOW_INSECURE', 'true'], ['MP_SMTP_REQUIRE_RCPT_DOMAIN', '']])
+})
+open := Container.start(Container { image = 'axllent/mailpit:v1.27', ports = [1025, 8025] })
+get := { c, path | JSON.read(Web.fetch("http://{c.address(8025)}/api/v1/{path}").body) }
+count := { c | get(c, 'messages').at('total') }
+last := { c | get(c, 'message/latest') }
+
+# Everything that a mail can have
+server := Mail.server("smtp://{open.address(1025)}")
+long := 'Hot tea, ' ** 30 ++ "\n.\n.hidden? \nthe end = é"
+server.send(Mail.Message {
+    from = 'Madi, "the" shop <shop@example.com>'
+    to = ['ann@example.com', '안나 <anna@example.com>']
+    cc = ['cy@example.com']
+    bcc = ['dan@example.com']
+    reply_to = 'Help <help@example.com>'
+    subject = '차가 준비되었습니다 ' ** 10
+    text = long
+    html = '<b>차</b>'
+    files = Map.new([['차 price.csv', "tea,4\n"], ['raw.bin', String.from_bytes([0, 255, 13, 10, 46, 13, 10])]])
+    headers = [['List-Unsubscribe', '<https://example.com/stop>']]
+})
+got := last(open)
+expect([got.at('From').at('Name'), got.at('From').at('Address')], ['Madi, "the" shop', 'shop@example.com'])
+expect(['To', 'Cc', 'Bcc', 'ReplyTo'].map { f | got.at(f).map { a | a.at('Name') ++ '/' ++ a.at('Address') } }, [['/ann@example.com', '안나/anna@example.com'], ['/cy@example.com'], ['/dan@example.com'], ['Help/help@example.com']])
+expect(got.at('Subject'), '차가 준비되었습니다 ' ** 10)
+expect(got.at('Text').replace("\r\n", "\n").trim, long)
+expect(got.at('HTML').trim, '<b>차</b>')
+expect(got.at('Attachments').map { a | a.at('FileName') }, ['raw.bin', '차 price.csv'])
+files := got.at('Attachments').map { a | Web.fetch("http://{open.address(8025)}/api/v1/message/{got.at('ID')}/part/{a.at('PartID')}").body }
+expect(files.at(1), "tea,4\n")
+expect(files.at(0).bytes.toList, [0, 255, 13, 10, 46, 13, 10])
+
+# Logins. A password never leaves this computer if others could read it on the way
+note := Mail.Message { from = 'a@example.com', to = ['b@example.com'], subject = 'Hi', text = 'Hello' }
+site := "smtp://{mail.address(1025)}"
+Mail.server(site, 'shop', 'chai-4-ever').send(note)
+expect(count(mail), 1)
+wrong := expect_error('did not take the mail') { Mail.server(site, 'shop', 'chai-5-ever').send(note) }
+expect(wrong.later?, False)
+expect_error('did not take the mail') { Mail.server(site).send(note) }
+expect(count(mail), 1)
+inside := Command.read(['docker', 'inspect', '--format', '\{\{range .NetworkSettings.Networks}}\{\{.IPAddress}}\{\{end}}', mail.name]).trim
+expect_error('STARTTLS not supported') { Mail.server("smtp://{inside}:1025", 'shop', 'chai-4-ever').send(note) }
+expect(count(mail), 1)
+
+# A program with steps only sends once a step is over and nothing is wrong
+Directory.temporary { folder |
+    path := folder.path ++ '/shop.madi'
+    run := { arguments, text | Command.run(Command { args = madi ++ arguments, input = text, folder = folder.path }) }
+    File.write(path, "server := Mail.server('{site}', 'shop', secret('MAIL_PASSWORD'))
+orders := 0
+send := \{ who | server.send(Mail.Message \{ from = 'shop@example.com', to = [who], subject = 'Your tea', text = 'It costs \\\"4\\\"' }) }
+on('order') \{ who | orders += 1; send(who); writeLine('Sent to ', who) }
+on('three') \{ orders = 3; ~send('never@example.com') }
+on('bad') \{ rescue \{ e : Mail.Failed | writeLine(e.later?, ' ', e.message) }; send('not an address') }
+on('breaks') \{ ~send('never@example.com'); raise('Oh no') }
+never('three orders') \{ orders > 2 }
+")
+    clicks := "order=ann@example.com\nthree\norder=bo@example.com\n"
+    options := ['--web', site, '--secret', 'MAIL_PASSWORD', '--secrets', folder.path ++ '/secrets']
+    File.write(folder.path ++ '/secrets', "MAIL_PASSWORD=chai-4-ever\n")
+    recorded := run(['record'] ++ options ++ [path], clicks)
+    expect(recorded.output, "Sent to ann@example.com\nSent to bo@example.com\n")
+    expect(recorded.errors.has?('Refused three: three orders'), True)
+    expect(count(mail), 3)
+    text := File.read(folder.path ++ '/shop.gibo')
+    expect(text.has?('chai-4-ever'), False)
+    expect(text.lines.count { l | l.startsWith('ask ') }, 2)
+    expect(text.has?("ask 1 MAIL {site}\n"), True)
+
+    # Not without rules either, if the step ends with an error
+    File.write(path, File.read(path).replace("never('three", "eventually('three").replace('orders > 2', 'orders == 1'))
+    expect(run(['record'] ++ options ++ [path], "order=cy@example.com\n").output, "Sent to cy@example.com\n")
+    broken := run(['record'] ++ options ++ [path], "breaks\n")
+    expect(broken.errors.has?('Oh no'), True)
+    expect(count(mail), 4)
+
+    # And never again in a replay
+    again := run(['replay', folder.path ++ '/shop.gibo'], '')
+    expect(again.output.has?('Sent to bo@example.com'), True)
+    expect(run(['replay', folder.path ++ '/shop-2.gibo'], '').output.has?('Sent to cy@example.com'), True)
+    expect(count(mail), 4)
+}

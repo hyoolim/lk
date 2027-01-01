@@ -1,0 +1,165 @@
+# Usage: connection.madi folder port deaf full, see run.sh
+Tester := use('../lang/tester').Tester
+Options := type { folder : String, port : Integer, deaf : Integer, full : Integer }
+options := Arguments.read(args, Options, 'Tests Connection')
+error := { block | rescue { e | e.message }; block(); 'no error' }
+open := { | Connection.open('localhost', options.port, 5) }
+file := { name | Path.join(options.folder, name ++ '.pem') }
+
+long := 'a' ** 10000
+
+# What a connection has to do, encrypted or not
+check := { tester, name, start |
+    test := { what, actual, expected | tester.test("{name}: {what}", actual, expected) }
+    line := start()
+    ask := { text | line.write(text ++ "\n"); line.read_line }
+    test('a line', ask('say hello'), 'hello')
+    test('an empty line', ask('say '), '')
+    test('letters', ask('say 마디'), '마디')
+    line.write("say one\nsay two\n")
+    test('two at once', [line.read_line, line.read_line], ['one', 'two'])
+
+    # Each byte comes back as it is, also those that aren't a character
+    line.write("bytes 1000\n")
+    test('bytes', line.read(1000).bytes, 0.to(999).map { i | i * 7 % 256 })
+    test('no bytes', line.read(0), '')
+
+    # Far more than fits into one go, in both directions
+    line.write("bytes 300001\n")
+    test('many bytes', [line.read(1).bytes, line.read(300000).bytes.sum], [[0], 1.to(300000).map { i | i * 7 % 256 } .sum])
+    many := ('ab' ** 2000) ** 1000
+    test('sends many', ask("slowly 4000000\n" ++ many), "4000000 {(97 + 98) * 2000000}")
+
+    line.write("say abc\n")
+    test('some', line.read(1) ++ line.read_line, 'abc')
+    line.write("later x\n")
+    test('not ready', line.ready?(0.01), False)
+    test('ready', line.ready?(5), True)
+    test('whatever is there', line.read_some, "x\r\n")
+
+    # Others go on while one waits, and not if it's alone
+    ticks := 0
+    ticking := { | loop { VirtualMachine.sleep(0.02); ticks += 1 } }
+    waited := { block |
+        ticks = 0
+        timer := ~ticking()
+        line.write("later y\n")
+        said := block()
+        seen := ticks
+        @timer.cancel
+        [said, seen > 3]
+    }
+    test('others go on', waited { | line.read_line }, ['y', True])
+    test('alone', waited { | line.alone { | line.read_line } }, ['y', False])
+    test('an error while alone', error { | line.alone { | raise('no') } }, 'no')
+    test('not alone anymore', waited { | line.read_line }, ['y', True])
+
+    line.write("bye end")
+    line.write("\n")
+    test('reads to the end', [line.read(3), line.read_some, line.ready?(0), line.read_some], ['end', '', True, ''])
+    test('nothing after the end', error { | line.read(1) }, "The server localhost:{options.port} hung up")
+    test('closed by that', line.open?, False)
+    test('a closed one', error { | line.write('a') }, 'This connection is closed')
+    test('closing again', line.close!, Nil)
+
+    line = start()
+    line.write("bye abc\n")
+    test('hangs up too early', error { | line.read(4) }, "The server localhost:{options.port} hung up")
+    line = start()
+    line.seconds = 0.1
+    line.write("never\n")
+    test('too late', error { | line.read_line }, "The server localhost:{options.port} did not answer within 0.1 seconds")
+    test('closed since it was late', line.open?, False)
+    line = start()
+    line.seconds = 0.1
+    line.write("never\n")
+    test('too late for some', error { | line.read_some }, "The server localhost:{options.port} did not answer within 0.1 seconds")
+    line = start()
+    line.seconds = 0.1
+    line.write("never\n")
+    test('does not take it', error { | line.write(long ** 3000) }, "The server localhost:{options.port} did not take what was sent within 0.1 seconds")
+}
+encrypted := { |
+    line := open()
+    line.write("encrypt localhost\n")
+    line.read_line
+    line.encrypt!(file('localhost'))
+}
+
+# What both sides say until they agree has its size in front
+inside := { trusted, name |
+    line := open()
+    line.write("inside {name}\n")
+    line.read_line
+    line.encrypt_inside!(trusted) { said |
+        line.write(Bytes.writer.number!(Bytes.size(said), 4).add!(said).toString)
+        line.read(Bytes.reader(line.read(4)).number!(4))
+    }
+}
+Tester.new('Connection').do {
+    me := [SELF]
+    check(me.at(0), 'plain', @open)
+    check(me.at(0), 'encrypted', @encrypted)
+    check(me.at(0), 'encrypted inside', { | inside(file('localhost'), 'localhost') })
+    .test('inside is encrypted', inside(Connection.Unchecked, 'elsewhere').encrypted?, True)
+    .test('inside with the one of another server', error { | inside(file('elsewhere'), 'elsewhere') } .startsWith('Cannot encrypt'), True)
+    .test('inside without a file', error { | open().encrypt_inside!('nope.pem') { said | '' } }, 'There is no file nope.pem with certificates')
+    .test('inside without an answer', error { | open().encrypt_inside! { said | raise('no answer') } }, 'no answer')
+
+    line := open()
+    .test('what it is', line.toString, "Connection to localhost:{options.port}")
+    .test('not encrypted', line.encrypted?, False)
+    line.write("encrypt localhost\n")
+    line.read_line
+    problem := error { | line.encrypt! }
+    .test('a certificate that nobody knows', problem.startsWith("Cannot encrypt the connection to localhost:{options.port}: "), True)
+    .test('hangs up then', line.open?, False)
+
+    line = open()
+    line.write("encrypt elsewhere\n")
+    line.read_line
+    .test('the one of another server', error { | line.encrypt!(file('elsewhere')) } .startsWith('Cannot encrypt'), True)
+
+    line = open()
+    line.write("encrypt elsewhere\n")
+    line.read_line
+    line.encrypt!(Connection.Unchecked)
+    line.write("say anyone\n")
+    .test('unchecked', [line.encrypted?, line.read_line], [True, 'anyone'])
+    .test('twice', error { | line.encrypt!(Connection.Unchecked) }, 'This connection is encrypted already')
+
+    # An address has to be in the certificate too
+    line = Connection.open('127.0.0.1', options.port)
+    line.write("encrypt localhost\n")
+    line.read_line
+    line.encrypt!(file('localhost')).write("say by address\n")
+    .test('an address', line.read_line, 'by address')
+
+    # Someone on the way could have put that there
+    line = open()
+    line.write("sneak localhost\n")
+    line.read_line
+    line.ready?(1)
+    .test('said before the encryption', error { | line.encrypt!(file('localhost')) },
+        'The server said something before the encryption, which someone else could have added')
+    .test('no such file', error { | open().encrypt!('nope.pem') }, 'There is no file nope.pem with certificates')
+    line = open()
+    line.seconds = 0.2
+    line.write("never\n")
+    .test('never encrypts', error { | line.encrypt! }, "The server localhost:{options.port} did not agree on how to encrypt within 0.2 seconds")
+
+    line = open()
+    line.write("break\n")
+    problem = error { | line.read_line }
+    .test('a reset', ['hung up', 'The connection broke'].any? { t | problem.has?(t) }, True)
+
+    closed := Connection.open('localhost', options.deaf)
+    .test('in the queue of a server', closed.open?, True)
+    .test('a server with no room', error { | Connection.open('127.0.0.1', options.full, 0.3) }, "Cannot connect to 127.0.0.1:{options.full}: it did not answer within 0.3 seconds")
+    .test('no server', error { | Connection.open('localhost', 1) }, 'Cannot connect to localhost:1: Connection refused')
+    .test('no such name', error { | Connection.open('nope.invalid', 1) } .startsWith('Cannot find nope.invalid: '), True)
+    .test('not a name', error { | Connection.open('a b', 1) }, "'a b' cannot be the name of a server")
+    .test('not a port', error { | Connection.open('localhost', 0) } == 'no error', False)
+    .test('the unchecked one', Connection.Unchecked.toString, 'Connection.Unchecked')
+    .finish
+}

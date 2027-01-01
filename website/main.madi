@@ -31,6 +31,9 @@ check_examples := { page : Page -> String? |
     result.ok? ? Nil ! { result.errors ++ result.output }
 }
 
+# The pictures for a tab can't all be SVG, since some browsers and phones only take PNG
+logos := ['logo.svg', 'icon.svg', 'icon.png', 'apple-touch-icon.png']
+
 stop := { problem | STDERR.writeLine(problem); VirtualMachine.exit(1) }
 
 # Reads and draws everything while the examples run
@@ -52,6 +55,7 @@ build := { |
     File.new(HERE ++ '/recorded.madi').copy!(options.folder ++ '/recorded.madi')
     File.new(root ++ '/tests/docs/examples.madi').copy!(options.folder ++ '/examples.madi')
     fonts.each { font | File.new("{root}/playground/fonts/{font.at(2)}").copy!("{options.folder}/fonts/{font.at(2)}") }
+    logos.each { name | File.new("{root}/logo/{name}").copy!("{options.folder}/{name}") }
     writeLine("Wrote {pages.size} pages to {options.folder}{options.skip_examples? ? ', without running their examples' ! ''}")
 }
 build()

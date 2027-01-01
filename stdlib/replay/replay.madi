@@ -7,6 +7,7 @@
 #   words.madi           the words that the program and a language get
 #   visits.madi          requests from visitors, for a program that has pages.
 #                        The server that takes them is in PageServer
+#   services.madi        what Postgres, Redis and others answered
 #   actions.madi         clicks and actions as text, and what older ones had
 #   rules.madi           always, never and eventually
 #   formerly.madi        steps that were recorded with other code

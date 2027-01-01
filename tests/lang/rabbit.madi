@@ -1,0 +1,77 @@
+# What RabbitMQ only says now and then. tests/services/rabbit_test.madi has a real one
+Tester := use('tester').Tester
+fake := use('../fake_server')
+error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+bytes := { list... | String.from_bytes(list) }
+frame := { kind, data | Bytes.writer.number!(kind, 1).number!(1, 2).number!(Bytes.size(data), 4).add!(data).number!(206, 1).toString }
+method := { kind, number, data | frame(1, Bytes.writer.number!(kind, 2).number!(number, 2).add!(data).toString) }
+short := { text | Bytes.writer.number!(Bytes.size(text), 1).add!(text).toString }
+long := { text | Bytes.writer.number!(Bytes.size(text), 4).add!(text).toString }
+
+# What it says to each method, where several can come at once
+usual := Map.new([
+    ['10.11', method(10, 30, bytes(0, 0, 0, 0, 0, 0, 0, 0))], ['10.31', ''], ['10.40', method(10, 41, bytes(0))], ['20.10', method(20, 11, bytes(0, 0, 0, 0))]
+    ['85.10', method(85, 11, '')], ['60.10', method(60, 11, '')], ['60.20', method(60, 21, short('a'))], ['60.40', method(60, 80, bytes(0) ** 9)], ['20.41', ''], ['10.51', '']
+])
+with_shop := { changes, block |
+    answers := usual.clone
+    changes.each { name, answer | answers.set!(name, answer) }
+    answer := { request |
+        if(request.startsWith('AMQP')) { answers.at('hello') ||| method(10, 10, '') } else {
+            in := Bytes.reader(request)
+            out := ''
+            while(!in.done?) {
+                kind := in.skip!(0).number!(1)
+                in.skip!(2)
+                data := Bytes.reader(in.take!(in.number!(4)))
+                in.skip!(1)
+                if(kind == 1) { out = out ++ (answers.at("{data.number!(2)}.{data.number!(2)}") ||| '') }
+            }
+            out
+        }
+    }
+    fake.with_server(@answer) { port |
+        shop := Rabbit.open("amqp://127.0.0.1:{port}")
+        result := block(shop)
+        shop.close!
+        result
+    }
+}
+send := { changes... | error { with_shop(Map.new(changes)) { shop | shop.send('a', 'tea') } } }
+
+# A message with headers of every kind
+message := { table |
+    start := method(60, 60, short('a') ++ bytes(0, 0, 0, 0, 0, 0, 0, 1, 0) ++ short('') ++ short('a'))
+    head := frame(2, bytes(0, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3) ++ Bytes.writer.number!(2 ** 15 + 2 ** 14 + 2 ** 13, 2).toString ++ short('text/plain') ++ short('gzip') ++ long(table))
+    start ++ head ++ frame(3, 'te') ++ frame(3, 'a')
+}
+listening := { table | Map.new([['60.20', method(60, 21, short('a')) ++ message(table)]]) }
+Tester.new('Rabbit').do {
+    .test('fine', send(), 'no error')
+    .test('another version', send(['hello', 'AMQP' ++ bytes(0, 1, 0, 0)]), 'This server speaks another version of AMQP')
+    .test('not RabbitMQ', send(['hello', 'HTTP/1.1 400 Bad Request']), "This isn't an answer of RabbitMQ")
+    .test('a wrong end', send(['hello', bytes(1, 0, 0, 0, 0, 0, 0, 1)]), "This isn't an answer of RabbitMQ")
+    .test('another answer', send(['hello', method(10, 30, '')]), 'RabbitMQ answered with 10.30 instead of 10.10')
+    .test('could not keep it', send(['60.40', method(60, 120, bytes(0) ** 9)]), 'RabbitMQ could not keep the message')
+    .test('no way to be sure', send(['85.10', method(20, 40, bytes(1, 64) ++ short('NOT_IMPLEMENTED') ++ bytes(0, 0, 0, 0))]), 'NOT_IMPLEMENTED')
+    .test('still there', send(['60.40', frame(8, '') ++ method(60, 80, bytes(0) ** 9)]), 'no error')
+    add := { name, kind, data | short(name) ++ kind ++ data }
+    table := [
+        add('b', 'b', bytes(255)), add('s', 's', bytes(255, 254)), add('B', 'B', bytes(255)), add('u', 'u', bytes(1, 0)), add('i', 'i', bytes(0, 0, 1, 0)), add('t', 't', bytes(1))
+        add('f', 'f', bytes(63, 192, 0, 0)), add('D', 'D', bytes(2, 0, 0, 1, 194)), add('x', 'x', long('tea')), add('V', 'V', ''), add('A', 'A', long('V' ++ 't' ++ bytes(0))), add('F', 'F', long(add('a', 'V', '')))
+    ].join
+    got := with_shop(listening(table)) { shop | shop.listen('a').next(1.s) }
+    .test('in pieces', got.text, 'tea')
+    headers := got.headers
+    .test('headers', ['content-type', 'b', 's', 'B', 'u', 'i', 't', 'f', 'D', 'x', 'V', 'A'].map { n | headers.at(n) }, ['text/plain', -1, -2, 255, 256, 256, True, 1.5, 4.5, 'tea', Nil, [Nil, False]])
+    .test('a table in a table', headers.at('F').pairs, [['a', Nil]])
+    .test('an unknown kind', error { with_shop(listening(add('a', '?', ''))) { shop | shop.listen('a').next(1.s) } }, "RabbitMQ sent a kind of value that Madi doesn't know: ?")
+
+    # Without a server at all, as in a recording
+    asked := []
+    shop := Rabbit.asking { request | asked.push!(JSON.write(request)); 0 }
+    shop.send('orders', [1])
+    shop.publish('news', 'tea.green', 'hi', Map.new([['a', 1]]))
+    .test('asks', asked, ['{"do":"send","exchange":"","headers":{},"key":"orders","text":"[1]"}', '{"do":"send","exchange":"news","headers":{"a":1},"key":"tea.green","text":"hi"}'])
+    .finish
+}

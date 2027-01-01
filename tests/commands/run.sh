@@ -152,6 +152,34 @@ cmp -s out without || fail 'follow with broken states: something else'
 unset MADI_STATES
 check 'show nothing' 1 show
 has 'Usage: madi show' err
+check 'show a folder' 1 show .
+has 'madi show takes a file, and not a folder' err
+echo 'gibo 11' >odd.gibo
+check 'show something else' 1 show odd.gibo
+has 'odd.gibo: The recording is not complete' err
+check 'show too much' 1 show shop-linux.gibo 2 shop.madi shop.madi
+has 'Usage: madi show recording.gibo [step or variable] [program.madi]' err
+check 'show a word to an editor' 1 show --editor shop-linux.gibo two
+has 'Usage: madi show --editor recording.gibo' err
+
+# What the program gets of the web. A wrong option stops it before anything runs
+printf '# Keys\nSHOP_KEY="a b c d"\nTINY=abc\n' >keys.env
+echo 'SHOP_KEY' >odd.env
+cp shop.madi no_web.madi
+while IFS='|' read -r options message; do
+    # shellcheck disable=SC2086
+    check "record with $options" 1 record no_web.madi $options
+    has "$message" err
+done <<'END'
+--secret KEY|--secret needs a --web to go to
+--web a.example --web b.example --secret KEY|Say which site KEY is for, such as --secret KEY@example.com
+--web a.example --secret KEY@b.example|KEY is for https://b.example, which has no --web
+--web a.example --secret K-Y|Cannot use 'K-Y' as the name of a secret
+--web a.example --secret MADI_NO_KEY|There is no value for MADI_NO_KEY. Set it in the environment, or in a file for --secrets
+--web a.example --secret TINY --secrets keys.env|TINY is too short to hide it well. It needs at least 6 characters
+--web a.example --secret SHOP_KEY --secrets odd.env|Line 1 of odd.env is not like NAME=value
+END
+ls | grep -q '^no_web.*gibo$' && fail 'a wrong option still made a recording'
 
 # The file changes while it's recorded. One that doesn't work isn't used
 cp shop.madi edit.madi
@@ -672,6 +700,21 @@ check 'record a missing module' 1 record --module zork drinks.madi
 has zork err
 check 'compare with a missing module' 1 compare pantry.gibo zork
 has zork err
+check 'compare two versions at once' 1 compare pantry.gibo pantry pantry_new
+has 'This needs recordings and one program or module, and got pantry and pantry_new' err
+check 'compare two recordings of modules' 1 compare pantry.gibo pantry-2.gibo
+has 'can only be compared one at a time' err
+check 'compare without a recording' 1 compare drinks.madi
+has 'There is no recording in drinks.madi' err
+sed 's/^call 1 .*/call 1/' pantry.gibo >damaged.gibo
+check 'compare a damaged recording' 1 compare damaged.gibo
+has 'damaged.gibo: Cannot read line' err
+printf 'needs(random)\nlucky := { | random(1000000) }\nkeep := { x | x }\n' >luck.madi
+printf 'l := use("luck")\nthis := [1]\nl.lucky\nT := type { n : Integer }\nl.keep(T)\n' >lucky.madi
+check 'record what cannot be compared' 0 record --module luck lucky.madi
+has 'Not all of it can be compared, since the same module does something else with the recording:' err
+check 'compare what cannot be made' 1 compare luck.gibo
+has "1 call could not be made. The first is keep(type_of('T')): there is no type T" err
 printf 'x := 1\nneeds_more(1)\n' >broken_pantry.madi
 check 'compare with one that cannot start' 1 compare pantry.gibo broken_pantry.madi
 has 'cannot start: Unknown word needs_more' err

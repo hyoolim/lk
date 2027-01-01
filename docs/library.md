@@ -8,7 +8,9 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [YAML](#yaml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Bytes](#bytes) · [Gzip and Zip](#gzip-and-zip) · [Address](#address)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Container](#container) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Container](#container) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [Connection](#connection) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+
+`Redis`, `Mongo`, `Rabbit`, `MQTT`, `Kafka` and `SqlServer` are in [Databases and queues](services.md).
 
 `Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -956,6 +958,14 @@ Hash.signed?(body, 'another key', header.after('='))    # => False
 | `signed?(text, key, signature)` | Whether the signature is right. It can be hexadecimal or Base64. Check the body as it came, before `JSON.read` |
 | `same?(a, b)` | Whether two texts are the same. It takes as long for a nearly right one, so nobody can find out a token by trying. `==` doesn't |
 
+Other programs can need another hash, such as a database that checks a password. These give bytes instead of hexadecimal, and `kind` is `'sha256'`, `'sha512'`, `'sha1'` or `'md5'`. The last two aren't safe anymore, and only there for old protocols:
+
+| Method | What it does |
+| --- | --- |
+| `digest(kind, text)` | The hash |
+| `hmac_bytes(kind, text, key)` | The HMAC |
+| `pbkdf2(kind, password, salt, rounds)` | The HMAC of the salt, over and over, as SCRAM asks for |
+
 These are too fast for the passwords of people. Someone who gets a list of such hashes can try billions of passwords a second. [`Password`](#password) is for those.
 
 ## Base64 and Hex
@@ -992,6 +1002,7 @@ in.number!(2)                       # Error: The data ends too early
 | `reader(data)`, `writer` | The first byte of a number is the biggest part of it, as in most messages |
 | `little_reader(data)`, `little_writer` | It's the smallest part |
 | `size(text)` | How many bytes a text has. `text.size` counts characters |
+| `xor(a, b)` | Takes two with as many bytes, and a bit is 1 if only one of them has it |
 | `to_utf16(text)`, `from_utf16(data)` | Text as Windows keeps it, with the smaller byte of each first |
 
 | A reader has | |
@@ -1336,6 +1347,11 @@ Each container gets a port that's free, so any number of tests can run at once. 
 | `Container.redis` | |
 | `Container.postgres` | The user, the password and the database are `test` |
 | `Container.mysql` | The same, and the password of `root` is `test` too |
+| `Container.mongo` | No user |
+| `Container.rabbit` | The user and the password are `guest`. `port(15672)` has pages about it |
+| `Container.mosquitto` | For MQTT, without a user |
+| `Container.kafka` | No user |
+| `Container.sql_server` | The user is `sa`, and the password `Test1234` |
 
 `with` changes one, as in `Container.postgres.with { image = 'postgres:14' }`. For everything else, say what to start:
 
@@ -1495,6 +1511,54 @@ In front is the time in UTC, such as `2026-12-31T00:30:00.250Z`.
 - `Log.set_json!(True)` writes each line as JSON, for programs that collect them.
 - A [`Secret`](#secret) stays hidden. A message is always one line, so text from a stranger can't pretend to be another one.
 - A [recorded program](record-and-replay.md) has no `Log`. Its recording has more than a log could.
+- [`Telemetry`](#telemetry) sends the lines to where people look at them.
+
+## Telemetry
+
+Sends what a program does, and how long it takes, to Grafana, Honeycomb, New Relic, Dynatrace or anything else that takes [OpenTelemetry](https://opentelemetry.io):
+
+```
+Telemetry.send_to('http://localhost:4318', 'shop') {
+    Telemetry.time('pack orders') {
+        orders := Web.fetch('https://api.example.com/orders').body
+        Telemetry.add { size = orders.size }
+        Log.info('Packed')
+    }
+}
+```
+
+That sends a span of `pack orders` with how long it took, one of the request in it, and the line of the log, which knows its span.
+
+| Method | What it does |
+| --- | --- |
+| `Telemetry.send_to(address, service) { ... }` | Sends what happens in the block, under that name. A list of headers can come before the block, as in `[['x-honeycomb-team', key]]` |
+| `Telemetry.send_as(service) { ... }` | The same with the address in `OTEL_EXPORTER_OTLP_ENDPOINT`, or `http://localhost:4318`, and the headers in `OTEL_EXPORTER_OTLP_HEADERS`, as in `api-key=abc`. `OTEL_SERVICE_NAME` changes the name |
+| `Telemetry.time(name) { ... }` | Runs the block, and gives what it gives. The time of one in another one belongs to that. An error in it is part of the span |
+| `Telemetry.add { orders = 5 }` | Says more about the span that it's in |
+
+`time` and `add` can stay in a program that sends nothing, where `time` only runs the block:
+
+```madi
+Telemetry.time('add up') { 1 + 2 }  # => 3
+```
+
+- Everything goes out in the background, about once a second, and the end of `send_to` waits for the rest, for up to 10 seconds. If that's impossible, the program says so once and goes on.
+- `Telemetry~time(name) { ... }` [runs at the same time](language.md#doing-more-than-one-thing-at-once) as others, and is still in the right span.
+- Requests of `Web` tell the other side which span they're from, in the header `traceparent`. What comes after `?` in an address could be secret, so it's left out.
+- `OTEL_RESOURCE_ATTRIBUTES` says more about the program, as in `deployment.environment.name=test`.
+- Headers only go to an address with `https://` or to this computer.
+
+Where to send it, as their guides say:
+
+| Service | Address and headers |
+| --- | --- |
+| [A collector](https://opentelemetry.io/docs/collector/) | `http://localhost:4318` |
+| [Grafana Cloud](https://grafana.com/docs/grafana-cloud/send-data/otlp/send-data-otlp/) | `https://otlp-gateway-....grafana.net/otlp`. It shows both settings for `send_as` |
+| [Honeycomb](https://docs.honeycomb.io/send-data/opentelemetry) | `https://api.honeycomb.io` with `x-honeycomb-team` |
+| [New Relic](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/) | `https://otlp.nr-data.net` with `api-key` |
+| [Dynatrace](https://docs.dynatrace.com/docs/ingest-from/opentelemetry/otlp-api) | `https://....live.dynatrace.com/api/v2/otlp` with `Authorization` and `Bearer ...` |
+
+A [recorded program](record-and-replay.md) has no `Telemetry`, since whoever runs it says where that goes, see [Telemetry of a program](record-and-replay.md#telemetry).
 
 ## Web
 
@@ -1583,7 +1647,207 @@ s3.fetch(Web.Request {
 - For Cloudflare R2 the region is `auto`, and for DynamoDB the service is `dynamodb`. The address is the one that the service gives you.
 - The parts of the query are sent in the order of the alphabet, since that's how they're signed.
 
+### Tokens for Google and Apple
+
+Other services want a token that's signed with a private key, a JSON Web Token or JWT. `jwt` makes one from what's in it, and is a `Secret` too:
+
+```madi
+key := Secret { name = 'GOOGLE_KEY' }
+key.jwt(Map.new([['iss', 'jo']]))               # => Secret { name = 'jwt:eyJ0eXAiOiJKV1QifQ.eyJpc3MiOiJqbyJ9:GOOGLE_KEY' }
+```
+
+The signature is made when the request leaves. With a key for RSA it's RS256, and with one for the curve P-256 it's ES256. This gets a token for a service account of Google:
+
+```
+token_site := 'https://oauth2.googleapis.com'
+google := Web.access([token_site], [Web.secret('GOOGLE_KEY', token_site, Environment.at('GOOGLE_KEY'))])
+claims := Map.new([
+    ['iss', 'teas@my-project.iam.gserviceaccount.com'], ['aud', token_site ++ '/token'], ['iat', now], ['exp', now + 1.h.seconds]
+    ['scope', 'https://www.googleapis.com/auth/spreadsheets']
+])
+Granted := type { access_token : Secret }
+google.fetch(Web.Request {
+    url = token_site ++ '/token', method = 'POST', expects = Granted, secrets_for = ['https://sheets.googleapis.com']
+    headers = [['content-type', 'application/x-www-form-urlencoded']]
+    body = Address.write_query([['grant_type', 'urn:ietf:params:oauth:grant-type:jwt-bearer'], ['assertion', google.secret('GOOGLE_KEY').jwt(claims)]])
+})
+```
+
+- The secret is all of the key, from `-----BEGIN PRIVATE KEY-----` to the end. In a file for `--secrets` it has to be on one line, with `\n` for each new line, as Google writes it.
+- A second argument is for the header, such as `Map.new([['kid', 'KEY1234567']])` for Apple.
+- The signature comes from OpenSSL on Linux and from macOS on a Mac. That's the one of your computer, so its updates also keep this safe.
+- In a form, as above, the value of a secret is written the way a form needs it.
+
 This uses [libcurl](https://curl.se/libcurl/). It's the one of your computer, so its updates also keep HTTPS safe. If it isn't there, `Web.fetch` raises an error that says so.
+
+## AI
+
+Asks an AI model. Say which one, and with what key:
+
+```
+ai := AI.claude('claude-opus-5-6', Environment.at('ANTHROPIC_API_KEY'))
+ai.ask('What goes well with chai?')                 # The answer as text
+ai.ask('Tell me about tea') { part | write(part) }  # Each part as it comes, and the whole text at the end
+```
+
+With a type, the answer is a value of it. That's the best way to get something that a program can use:
+
+```
+Recipe := type { name : String, minutes : Integer.from(1, 60), steps : list_of(String), note : String? }
+recipe := ai.ask('How is chai made?', Recipe)
+recipe.steps.size
+```
+
+The service gets told what the type is like. Madi checks the answer too, also conditions such as `from(1, 60)`, and lets the model try again if something is wrong. Any type with fields works, and `String`, `Integer`, `Boolean`, `one_of`, `list_of`, `Date`, `Time`, `Money` and so on. A `Map` doesn't, since the names have to be known.
+
+| Service | |
+| --- | --- |
+| `AI.claude(model, key)` | [Claude](https://platform.claude.com/docs/en/api/messages) |
+| `AI.openai(model, key)` | [OpenAI](https://platform.openai.com/docs/api-reference/chat) |
+| `AI.gemini(model, key)` | [Gemini](https://ai.google.dev/gemini-api/docs/openai) |
+| `AI.mistral(model, key)`, `AI.groq(model, key)`, `AI.deepseek(model, key)` | |
+| `AI.openrouter(model, key)` | [OpenRouter](https://openrouter.ai/docs/api/reference/overview), which has the models of many others |
+| `AI.ollama(model)` | [Ollama](https://ollama.com) on this computer, without a key. `AI.ollama(model, 'http://box:11434/v1')` is for another one |
+| `AI.like_openai(address, model, key)`, `AI.like_claude(address, model, key)` | Anything else with the same format, such as vLLM or llama.cpp. The key can be `Nil` |
+
+Madi doesn't know the names of the models, since there are new ones all the time. They're in the documentation of each service.
+
+### Settings of a model
+
+`with` gives the model with other settings:
+
+```
+short := ai.with { instructions = 'Answer in one sentence'; most_tokens = 500 }
+```
+
+| Setting | |
+| --- | --- |
+| `instructions` | What it should keep to in every answer |
+| `most_tokens` | How long an answer may get. Without it the service decides. Claude always needs a limit, which is 16,000 then, or 64,000 for a stream |
+| `timeout` | `10.min`. For a stream it's how long nothing may come |
+| `retries` | 2. How often it asks again if the service is busy or can't be reached, or if the answer isn't like the type. It waits as long as the service says, up to a minute. A stream is never tried again once the block got something |
+| `rounds` | 10. How often it may use [tools](#conversations-and-tools) before it has to answer |
+| `headers`, `more` | Other headers, and a `Map` with other parts of the request as the service calls them, such as `Map.new([['output_config', Map.new([['effort', 'high']])]])` for Claude |
+| `schemas?` | Whether the service makes sure itself that an answer is like the type. If a model can't, such as some at Groq, set it to `False`. Then the model only gets told, as with DeepSeek |
+
+### Conversations and tools
+
+A model only knows what's in the question. `chat` gives one that remembers what was said:
+
+```
+chat := ai.chat
+chat.ask('Which tea has the least caffeine?')
+chat.ask('And how long does it need?')
+```
+
+With `tool`, it can call your code. Say what it's for, and which type it has to fill. The block gets a value of that, and the model gets what the block gives:
+
+```
+Search := type { tea : String }
+chat.tool('stock', 'How many boxes of a tea are left', Search) { s | stock.at(s.tea, 0) }
+chat.ask('Is there enough mint for a party?')
+```
+
+A tool without a type takes nothing, as in `chat.tool('today', 'The date of today') { | Date.at(now) }`. If a block raises an error, the model gets its message, and can try something else. What a tool gets is what a model made up, so check it as you would check what visitors send, and leave anything that can't be undone to a person.
+
+| `chat` has | |
+| --- | --- |
+| `ask(question)`, `ask(question, type)`, `ask(question) { part \| ... }` | As with a model |
+| `tool(name, description[, type]) { value \| ... }` | Gives the chat, so more can follow |
+| `messages` | A list of `AI.Message`, which has `from`, such as `'user'` or `'model'`, and `text`. Keep it, and go on with `ai.chat(messages)` later |
+| `tokens_in`, `tokens_out` | How many tokens all questions and answers had, which is what services charge for |
+
+### If there's no answer
+
+`ask` raises an `AI.Failed`, and a chat is then as if nothing was asked:
+
+```
+answer := once {
+    rescue { e : AI.Failed | e.reason == 'refused' ? 'Ask something else' ! "Try later: {e.message}" }
+    ai.ask(question)
+}
+```
+
+| `reason` | |
+| --- | --- |
+| `'busy'` | The service had too much to do, also after all `retries` |
+| `'no answer'` | It couldn't be reached, or sent something else |
+| `'status'` | It said no, such as 401 for a wrong key. The number is in `status` |
+| `'refused'` | The model doesn't want to answer. For Claude you can let [another model](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback) take over, with `headers` and `more` |
+| `'too long'` | It reached the limit |
+| `'cut off'` | A stream ended in the middle |
+| `'not like the type'`, `'too many rounds'` | It didn't manage to, also after all `retries` or `rounds` |
+
+`text` has what came until then.
+
+### In a recorded program
+
+A [program with steps](record-and-replay.md) has the same `AI`, if it may reach the service:
+
+```
+# tea.madi
+ai := AI.claude('claude-opus-5-6', secret('CLAUDE_KEY'))
+on('ask') { question | writeLine(ai.ask(question)) }
+```
+
+```
+madi record --web https://api.anthropic.com --secret CLAUDE_KEY tea.madi
+```
+
+Every question and answer is in the recording, and never the key. So `madi replay` gives the same answers again without asking anyone, which costs nothing, and [`madi try`](try.md#replies) makes up answers that fit your types and tools, and also errors, to find out what your rules think of them. Other steps go on while the model thinks.
+
+In a script, `AI.over(access)` does the same with the secrets of a [`Web.access`](#logins-and-signatures).
+
+## Mail
+
+Sends mail through any mail server:
+
+```
+server := Mail.server('smtp://mail.example.com', 'shop', Environment.at('MAIL_PASSWORD'))
+server.send(Mail.Message {
+    from = 'Tea shop <shop@example.com>'
+    to = ['ann@example.com']
+    subject = 'Your tea is on its way'
+    text = 'It will be there tomorrow.'
+})
+```
+
+| `Mail.Message` has | |
+| --- | --- |
+| `from` | `'shop@example.com'` or `'Tea shop <shop@example.com>'` |
+| `to`, `cc`, `bcc` | Lists of those. Nobody sees who's in `bcc` |
+| `reply_to` | Where answers should go, if that's somewhere else |
+| `subject`, `text` | In any language |
+| `html` | The same as a page. Mail programs show the `text` if they can't show that, so write both |
+| `files` | A `Map` from the name of each file to what's in it, such as `Map.new([['bill.pdf', File.read('bill.pdf')]])` |
+| `headers` | Others, such as `[['List-Unsubscribe', '<https://example.com/stop>']]` |
+
+| Server | |
+| --- | --- |
+| `Mail.server(address, user, password)` | `smtps://` is for a server where everything is encrypted from the start, mostly with the port 465. `smtp://` is for one where that begins later, mostly with 587. For others add the port, as in `smtp://mail.example.com:2525` |
+| `Mail.server(address)` | One that needs no password |
+| `Mail.gmail(address, password)` | Gmail. The password is an [app password](https://support.google.com/accounts/answer/185833), and not the one of the account |
+
+- `send` waits until the server has the mail. That doesn't mean yet that it arrived. If the server doesn't take it for everyone, nobody gets it, and there's a `Mail.Failed` with what the server said. Its `later?` says whether it may help to try again after a while. Madi doesn't do that itself, so nobody gets a mail twice.
+- A password is only sent if the connection is encrypted, or if the server is on this computer.
+- A text from a visitor can't add other people or headers, since a new line in an address or the subject is an error.
+- To see mail while you work on a program without sending any, run [Mailpit](https://mailpit.axllent.org) and use `smtp://localhost:1025`. A test can start it with [`Container`](#container).
+
+A [program with steps](record-and-replay.md) has the same `Mail`, if it may reach the server:
+
+```
+# shop.madi
+server := Mail.server('smtp://mail.example.com', 'shop', secret('MAIL_PASSWORD'))
+on('order') { who | server.send(Mail.Message { from = 'shop@example.com', to = [who], subject = 'Thanks!', text = 'We got it.' }) }
+```
+
+```
+madi record --web smtp://mail.example.com --secret MAIL_PASSWORD shop.madi
+```
+
+A mail can't be taken back, so it only goes out once the step that wrote it is over. If the step breaks a rule or ends with an error, it doesn't. What comes after `send` runs in a later step, when the server has answered. A replay never sends anything, and neither does [`madi try`](try.md). The recording has every mail as it was written, but never the password.
+
+In a script, `Mail.over(access)` uses the secrets of a [`Web.access`](#logins-and-signatures).
 
 ## Database
 
@@ -1670,6 +1934,8 @@ shop.fetch(Web.Request {
 
 `shop.fetch` only reaches the sites in the first list. It puts the value in for the site it belongs to, and takes it out of the reply. The variable `value` in this example is still a plain string, so be careful with that one.
 
+What `shop.secret` gives has an end that nobody can guess, such as `{secret:SHOP_KEY-5f0c9a3be17d2846}`. So text from others with `{secret:SHOP_KEY}` in it isn't replaced. If your program answers others, give them `shop.plain(text)`, which takes that end off again. A recorded program does that by itself.
+
 `JSON.write` writes a `Secret` as `"{secret:SHOP_KEY}"`, and `JSON.read` only accepts it like that. To read a real token from a reply, use [`expects`](record-and-replay.md#secrets-in-a-reply).
 
 A `Secret` doesn't have the methods of a string. Text with one in it is a string, so changing the `{secret:SHOP_KEY}` in it, as with `uc`, sends the wrong thing but not the value.
@@ -1684,6 +1950,39 @@ TCP only. [`extra/socket`](../extra/socket) has a client and a server that work 
 | `connect(IpAddress.new('127.0.0.1'), port)` | |
 | `bind(address, port)`, `listen`, `accept` | `accept` waits and returns the connection |
 | `in`, `out` | Streams. Put one in the `fd` slot of a `File` to read or write |
+
+## Connection
+
+For writing what talks to a database or another server. It can be encrypted, and waits without holding up [other calls](language.md#doing-more-than-one-thing-at-once):
+
+```
+line := Connection.open('cache.example.com', 6379)
+line.encrypt!
+line.write("PING\r\n")
+line.read_line                      # => '+PONG'
+line.close!
+```
+
+| Method | What it does |
+| --- | --- |
+| `Connection.open(host, port[, seconds])` | Connects to a name or an address. `seconds` is how long this and everything else may wait, and 30 if it isn't there |
+| `encrypt!` | Encrypts from here on, and checks that the server has a certificate for that name. It can come right away or after some talking, as the server wants it |
+| `encrypt!('ca.pem')` | The same, for a server whose certificate only that file says to trust |
+| `encrypt!(Connection.Unchecked)` | Encrypts without checking who's there. Someone on the way could pretend to be the server and read everything |
+| `encrypt_inside!([trusted, ]function)` | The same for protocols that wrap this into messages of their own, such as the one of SQL Server. The function gets each thing to say, and returns what the server answered |
+| `write(text)` | Sends text or bytes |
+| `read(count)` | Waits for so many bytes, and returns exactly those |
+| `read_line` | Waits for a whole line, and returns it without its end |
+| `read_some` | Returns what's there, and waits if that's nothing. `''` once the server has hung up |
+| `ready?(seconds)` | Whether there's something to read within that time |
+| `alone { ... }` | In this block waiting does hold up other calls, so they can't see something that's half done |
+| `seconds`, `seconds=` | How long it may wait |
+| `encrypted?`, `open?`, `close!` | |
+
+- `read` counts bytes and not characters. [`Bytes`](#bytes) finds the numbers and texts in them.
+- If the server takes too long or hangs up, that's an error, and the connection is closed. The rest of a late answer would look like the answer to the next question.
+- The encryption is the one of [libcurl](https://curl.se/libcurl/), as for [`Web`](#web). Without `encrypt!` nothing has to be there.
+- Looking up a name holds up other calls.
 
 ## DynamicLibrary
 

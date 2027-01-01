@@ -1,0 +1,119 @@
+server := Container~start(Container.mongo)
+locked := Container~start(Container.mongo.with { image = 'mongo:7', environment = Map.new([['MONGO_INITDB_ROOT_USERNAME', 'ann'], ['MONGO_INITDB_ROOT_PASSWORD', 'ge=h,eim']]), ready = { made | made.log.after('init process complete').has?('Waiting for connections') } })
+shop := Mongo.open("mongodb://{server.address}/shop")
+Tea := type { id : Mongo.Id?, name : String, price : Decimal, day : Date?, at : Time?, sold : Integer = 0, tags : list_of(String) = [] }
+
+# Records and what MongoDB has for them
+chai := Tea { name = 'Chai', price = 4.50.decimal, day = Date.new(2026, 1, 2), at = Time.at(5.25), sold = 2 ** 40, tags = ['a', '마디'] }
+id := shop.add('teas', chai)
+chai.id = id
+expect(shop.all(Tea, 'teas'), [chai])
+expect(shop.first(Tea, 'teas', '{_id: ?}', id), chai)
+expect(shop.first(Tea, 'teas', '{at: {$lt: ?}, sold: {$gt: ?}}', Time.at(6), 5), chai)
+expect(shop.first(Tea, 'teas', '{name: ?}', 'None'), Nil)
+raw := shop.first(Map, 'teas', '{}')
+expect([raw.at('_id'), raw.at('price'), raw.at('at'), raw.at('day')], [id, 4.5.decimal, Time.at(5.25), '2026-01-02'])
+expect([id.toString.size, Mongo.Id.toString, JSON.write(id)], [24, 'Mongo.Id', "\"{id}\""])
+
+# All kinds of values come back as they were
+values := [
+    0, -1, 2147483648, -9223372036854775807, 0.5, '', 'x', True, False, Nil, String.from_bytes([0, 255]), [], [1, [2]]
+    Map.new([['a', Map.new([['b', Nil]])]]), 0.decimal, (-12.345).decimal, 0.000001.decimal, 123456789012345678.decimal, Time.at(-1)
+]
+values.each { v |
+    shop.add('values', Map.new([['v', v]]))
+    found := shop.first(Map, 'values', '[{$sort: {_id: -1}}]').at('v')
+    expect(found.toCode, v.toCode)
+}
+Place := type { city : String, id : Integer }
+Price := type { cost : Money, place : Place }
+price := Price { cost = 5.usd, place = Place { city = 'Seoul', id = 3 } }
+shop.add('prices', price)
+expect(shop.first(Price, 'prices', '{"place.city": ?}', 'Seoul'), price)
+expect(shop.add('values', Map.new([['_id', 7], ['v', 1]])), 7)
+
+# What only MongoDB has
+mongosh := { code | server.read(['mongosh', '--quiet', 'shop', '--eval', code]) }
+mongosh('db.odd.insertMany([
+    {_id: 2, r: /a.*/i, c: Code("x"), lo: MinKey(), hi: MaxKey(), t: Timestamp(5, 1), big: Decimal128("1E+3"), u: Binary.createFromBase64("AAAA")},
+    {_id: 3, v: Decimal128("1234567890123456789012345678901234")}, {_id: 4, v: Decimal128("NaN")}, {_id: 5, v: Decimal128("-Infinity")}
+])')
+odd := { n | shop.first(Map, 'odd', '{_id: ?}', n) }
+two := odd(2)
+expect([two.at('r').at('$regularExpression'), two.at('r').at('options'), two.at('c'), two.at('big'), two.at('t').at('$timestamp')], ['a.*', 'i', 'x', 1000.decimal, 5 * 2 ** 32 + 1])
+expect([two.at('lo').keys, two.at('hi').keys, two.at('u').bytes], [['$minKey'], ['$maxKey'], [0, 0, 0]])
+expect_error('more digits') { odd(3) }
+expect_error('NaN') { odd(4) }
+expect_error('-Infinity') { odd(5) }
+
+# More than one answer has
+numbers := 1.to(300).toList
+expect(shop.add_all('n', numbers.map { n | Map.new([['n', n], ['text', 'x' ** 100]]) }).unique.size, 300)
+expect(shop.all(Map, 'n').map { m | m.at('n') }, numbers)
+expect([shop.count('n'), shop.count('n', '{n: {$lte: ?}}', 10)], [300, 10])
+expect(shop.all(Map, 'n', '[{$match: {n: {$lte: ?}}}, {$sort: {n: -1}}, {$limit: 2}, {$project: {_id: 0, n: 1}}]', 100), [Map.new([['n', 100]]), Map.new([['n', 99]])])
+expect(shop.first(Map, 'n', '[{$sort: {n: -1}}]').at('n'), 300)
+expect(shop.add_all('n', []), [])
+
+# Changes
+changed := shop.update('n', '{n: {$lte: ?}}', '{$inc: {n: ?}}', 2, 1000)
+expect([changed.found, changed.changed, changed.id], [2, 2, Nil])
+expect(shop.update('n', '{n: 5}', '{$set: {n: 5}}').changed, 0)
+added := shop.update_or_add('n', '{n: 7777}', '{$set: {x: 1}}')
+expect([added.found, shop.first(Map, 'n', '{x: 1}').at('_id')], [0, added.id])
+expect(shop.update_or_add('n', '{_id: "a"}', '{$set: {x: 2}}').id, Nil)
+expect(shop.delete('n', '{n: {$gt: ?}}', 1000), 3)
+
+# Queries
+q := { text, values... | shop.all(Map, 'n', text, *values) }
+expect(q("\{n : 5 , 'text': \{\"$ne\": 'it\\'s\\n\\t'}, $and: [\{}, \{n: \{$in: [5, 6.5, -1e3,],},},], z: null, }").size, 1)
+expect_error('it needs a } at its end') { q('{n: 1') }
+expect_error("it needs a : at '1}'") { q('{n 1}') }
+expect_error("'foo' is not a value. A text needs quotes") { q('{n: foo}') }
+expect_error("'*}' is not a value") { q('{n: *}') }
+expect_error("'1-1' is not a number") { q('{n: 1-1}') }
+expect_error("there's more after its end: 'x'") { q('{n: 1} x') }
+expect_error('it has no end') { q('{n:') }
+expect_error('a text has no end') { q('{n: "a') }
+expect_error('a text has no end') { q('{n: "a\\') }
+expect_error("it needs a name at ': 1}'") { q('{: 1}') }
+expect_error('more ? in the query than values') { q('{n: ?}') }
+expect_error('as many values as it has ?, which is 0, and got 1') { q('{}', 1) }
+expect_error('A value cannot have the name $gt') { q('{n: ?}', Map.new([['$gt', '']])) }
+expect_error('MongoDB keeps records and maps, not 5') { shop.add('n', 5) }
+expect_error('cannot have a byte that is 0') { shop.add('n', Map.new([[String.from_bytes([97, 0]), 1]])) }
+expect([shop.count('n', '{n: true}'), shop.count('n', '{x: {$exists: false}}')], [0, 298])
+
+# What MongoDB says no to
+expect(expect_error('unknown operator: $foo') { q('{n: {$foo: 1}}') } .is?(Mongo.Refused), True)
+shop.run('{createIndexes: "teas", indexes: [{key: {name: 1}, name: "x", unique: true}]}')
+expect(expect_error('duplicate key') { shop.add('teas', Tea { name = 'Chai', price = 1.decimal }) } .code, 11000)
+expect(shop.run('{ping: 1}').at('ok'), 1.0)
+expect(['a', 'b'].map { n | shop~count('n') } .unique.size, 1)
+expect(shop.toString, 'Mongo')
+shop.close!
+expect_error('This connection is closed') { shop.count('n') }
+
+# Logging in
+open := { start, end | Mongo.open("mongodb://{start}{locked.address}/{end}").count('n') }
+expect(open('ann:ge%3Dh,eim@', 'shop?authSource=admin'), 0)
+expect(open('ann:ge%3Dh,eim@', ''), 0)
+expect(expect_error('requires authentication') { open('', '') } .code, 13)
+expect_error('Authentication failed') { open('ann:no@', '') }
+Mongo.open("mongodb://ann:ge%3Dh,eim@{locked.address}/admin").run("\{createUser: 'old', pwd: 'x', mechanisms: ['SCRAM-SHA-1'], roles: ['root']}")
+expect(open('old:x@', '?authMechanism=SCRAM-SHA-1'), 0)
+expect_error('a user without a password') { open('ann@', '') }
+expect_error('only log in to MongoDB with SCRAM-SHA-256 or SCRAM-SHA-1, not X') { open('ann:a@', '?authMechanism=X') }
+expect_error("can't look up mongodb+srv://") { Mongo.open('mongodb+srv://a.example.com/shop') }
+expect_error('Cannot connect to MongoDB') { Mongo.open('mongodb://localhost:1').count('n') }
+
+# A group, where only one server takes changes
+group := Container.start(Container.mongo.with { args = ['mongod', '--replSet', 'teas', '--bind_ip_all'] })
+expect_error('no server of the group can be changed now') { Mongo.open("mongodb://{group.address}").count('n') }
+direct := Mongo.open("mongodb://{group.address}/admin?directConnection=true")
+expect(expect_error('not') { direct.count('n') } .is?(Mongo.Refused), True)
+direct.run('{replSetInitiate: {_id: "teas", members: [{_id: 0, host: "localhost:27017"}]}}')
+ready := { | rescue { e | False }; Mongo.open("mongodb://{group.address}/shop").count('n') == 0 }
+tries := 0
+while(!ready && tries < 200) { VirtualMachine.sleep(100.ms); tries += 1 }
+expect(ready, True)

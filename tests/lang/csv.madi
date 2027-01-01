@@ -144,5 +144,10 @@ Tester.new('CSV').do {
     .test('in a world', run('P := type { x : Number }; CSV.write(CSV.read("x\\n1", P))'), "x\n1\n")
     .test('separated in a world', run("CSV.separated_by(';').rows('a;b')"), [['a', 'b']])
     .test('cannot be changed there', run('CSV.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
+
+    # What can't be in one cell
+    Team := type { name : String }
+    .test('a type in a cell', attempt { CSV.write([Map.new([['a', Team]])]) } .has?('Cannot write a type into one cell'), True)
+    .test('a function in a cell', attempt { CSV.write([Map.new([['a', [{ x | x }].at(0)]])]) }, 'Cannot write a function into one cell, at a in row 1 of the CSV')
     .finish
 }

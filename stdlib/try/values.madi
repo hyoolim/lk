@@ -21,7 +21,13 @@ Try.extend {
         # Something that goes on inside of itself has to end
         choose := { limit | depth > 5 ? 0 ! { c.choose(limit) } }
         inner := { k | Try.value(c, k, known, depth + 1) }
-        if(kind.nil? || (kind.is?(Function)) || (kind.is?(Scope))) {
+        if(kind.nil?) {
+            Nil
+        } else if(!kind._retrieve('_example').nil?) {
+
+            # Something that isn't a type, and makes one of its own from others
+            kind._example(@inner, @choose)
+        } else if(kind.is?(Function) || kind.is?(Scope)) {
             .cannot(kind)
         } else if(kind.same_object?(Integer)) {
             .whole(c, known)
@@ -96,7 +102,7 @@ Try.extend {
     # For a type such as Money.in('EUR')
     .currency_of := { kind | .limit?(kind) ? { kind._retrieve('_currency') } ! Nil }
     .limit? := { kind | kind._retrieve('_item').nil?.not? }
-    .cannot := { kind | raise('Cannot make values for ' ++ (kind.nil? ? 'Nil' ! { kind._CLASS }) ++ '. Use a type such as Integer, String or one made with type') }
+    .cannot := { kind | raise('Cannot make values for ' ++ kind._CLASS ++ '. Use a type such as Integer, String or one made with type') }
 
     .fitting := { c, kind, block |
         found := []

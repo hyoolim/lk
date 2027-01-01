@@ -1,0 +1,124 @@
+new := Container~start(Container.kafka)
+old := Container~start(Container.kafka.with { image = 'apache/kafka:3.9.0' })
+Order := type { tea : String, count : Integer }
+chai := Order { tea = 'chai', count = 2 }
+
+# Kafka's own programs, which have to get to it the same way as from outside
+run := { server, name, args, input |
+    Command.run(Command {
+        args = ['docker', 'run', '--rm', '--interactive', '--network', 'host', server.image, "/opt/kafka/bin/{name}.sh", '--bootstrap-server', server.address] ++ args
+        input = input
+    })
+}
+all_of := { log, count | 1.to(count).map { i | log.next(10.s) } .toList }
+[new, old].each { server |
+    shop := Kafka.open("kafka://{server.address}")
+    shop.make_topic('orders', 3)
+
+    # From now on
+    news := shop.listen('orders')
+    before := now
+    shop.send('orders', 'ann', chai)
+    found := news.next(10.s)
+    expect([found.topic, found.key, found.read(Order), found.place, found.headers.size], ['orders', 'ann', chai, 0, 0])
+    expect(found.time.seconds.between?(before - 1, now + 1), True)
+    shop.send('orders', 'ann', Nil, Map.new([['x', 5]]))
+    found = news.next(10.s)
+    expect([found.text, found.read(Order), found.place, found.headers], [Nil, Nil, 1, Map.new([['x', '5']])])
+    expect(news.next(50.ms), Nil)
+    news.done(found)
+
+    # The same key goes to the same part as with Kafka's own programs, which also pack them
+    shop.make_topic('words', 3)
+    words := 1.to(40).map { n | 'k' ** (n % 7) ++ n.toString } .toList
+    shop.send_all('words', Map.new(words.map { w | [w, w] }))
+    settings := ['--topic', 'words', '--property', 'parse.key=true', '--property', 'key.separator=:', '--compression-codec']
+    pack := { kind | run(server, 'kafka-console-producer', settings ++ [kind], words.map { w | "{w}:{w}\n" } .join) }
+    pack('gzip')
+    part_of := Map.new
+    all_of(shop.listen_from_start('words'), 80).each { m | part_of.set!(m.key, (part_of.at(m.key) ||| []) ++ [m.part]) }
+    expect([part_of.size, part_of.values.all? { p | p.size == 2 && p.at(0) == p.at(1) }], [40, True])
+    late := shop.listen('words')
+    pack('lz4')
+    expect_error('packed with lz4') { late.next(10.s) }
+
+    # Large ones, and many at once
+    shop.make_topic('big', 1)
+    log := shop.listen('big')
+    shop.send('big', 'x' ** 900000)
+    shop.send('big', String.from_bytes([0, 255]))
+    shop.send_all('big', 1.to(2000).toList)
+    expect([log.next(10.s).text.size, log.next(10.s).text.bytes], [900000, [0, 255]])
+    expect(all_of(log, 2000).map { m | m.read(Integer) }, 1.to(2000).toList)
+    expect(1.to(10).map { n | shop~send('big', n) } .toList.size, 10)
+    expect(all_of(log, 10).map { m | m.read(Integer) } .sort, 1.to(10).toList)
+    seen := []
+    shop.send('big', 'last')
+    log.each { m | seen.push!(m.text); log.close! }
+    expect(seen, ['last'])
+    expect_error('This connection is closed') { log.next(1.s) }
+
+    # A group goes on where it was
+    shop.make_topic('jobs', 2)
+    1.to(10).each { n | shop.send('jobs', n) }
+    one := shop.listen_as('workers', 'jobs')
+    first := all_of(one, 10)
+    expect(first.map { m | m.read(Integer) } .sort, 1.to(10).toList)
+    last := first.keep { m | m.part == 0 } .last
+    one.done(last)
+    one.close!
+    one = shop.listen_as('workers', 'jobs')
+    rest := all_of(one, first.count { m | m.part == 1 })
+    expect([rest.all? { m | m.part == 1 }, one.next(50.ms)], [True, Nil])
+
+    # Another one gets half of it, which the first one notices
+    two := shop~listen_as('workers', 'jobs')
+    one.next(6.s)
+    1.to(40).each { n | shop.send('jobs', n) }
+    both := []
+    until := now + 20
+    while(both.size < 40 && now < until) {
+        [one, two].each { o | m := o.next(200.ms); if(!m.nil? && !both.has?(m.read(Integer) + 0)) { both.push!(m.read(Integer)) } }
+    }
+    expect(both.sort, 1.to(40).toList)
+    expect_error('so someone gets it again') { one.done(rest.first) }
+    two.close!
+    one.close!
+
+    # Mistakes
+    e := expect_error('The topic is there already: jobs') { shop.make_topic('jobs') }
+    expect([e.is?(Kafka.Refused), e.code], [True, 36])
+    expect_error('invalid') { shop.make_topic('a b') }
+    expect_error('at most 32767 bytes') { shop.send('x' ** 32768, 1) }
+    expect_error('needs a topic') { shop.listen }
+    shop.make_topic('set', 1, Map.new([['max.message.bytes', 1000]]))
+    expect_error('bigger than Kafka allows') { shop.send('set', 'x' ** 2000) }
+    shop.delete_topic('set')
+    expect_error('There is no such topic') { shop.delete_topic('set') }
+    shop.send_all('jobs', [])
+    expect(shop.toString, 'Kafka')
+    shop.close!
+    expect_error('This connection is closed') { shop.send('jobs', 1) }
+}
+
+# One that wants a login. Its own programs make the user from inside, without one
+jaas := { module, more | "org.apache.kafka.common.security.{module} required{more};" }
+settings := Container.kafka.environment.clone
+[
+    ['KAFKA_LISTENERS', 'OUTSIDE://:9092,INSIDE://localhost:9094,CONTROLLER://:9093'], ['KAFKA_INTER_BROKER_LISTENER_NAME', 'INSIDE']
+    ['KAFKA_LISTENER_SECURITY_PROTOCOL_MAP', 'OUTSIDE:SASL_PLAINTEXT,INSIDE:PLAINTEXT,CONTROLLER:PLAINTEXT'], ['KAFKA_SASL_ENABLED_MECHANISMS', 'PLAIN,SCRAM-SHA-256,SCRAM-SHA-512']
+    ['KAFKA_LISTENER_NAME_OUTSIDE_PLAIN_SASL_JAAS_CONFIG', jaas('plain.PlainLoginModule', ' user_ann="secret"')]
+    ['KAFKA_LISTENER_NAME_OUTSIDE_SCRAM___SHA___256_SASL_JAAS_CONFIG', jaas('scram.ScramLoginModule', '')]
+    ['KAFKA_LISTENER_NAME_OUTSIDE_SCRAM___SHA___512_SASL_JAAS_CONFIG', jaas('scram.ScramLoginModule', '')]
+].each { [name, v] | settings.set!(name, v) }
+locked := Container.start(Container.kafka.with { environment = settings, args = Container.kafka.args.map { a | a.replace('$(cat /tmp/outside)', '$(cat /tmp/outside),INSIDE://localhost:9094') } })
+[['bob', 'SCRAM-SHA-256'], ['eve', 'SCRAM-SHA-512']].each { [name, way] |
+    locked.run(['/opt/kafka/bin/kafka-configs.sh', '--bootstrap-server', 'localhost:9094', '--alter', '--add-config', "{way}=[password=ge:heim]", '--entity-type', 'users', '--entity-name', name])
+}
+send_as := { login, options | Kafka.open("kafka://{login}@{locked.address}{options}").make_topic(Token.text(18)) }
+send_as('bob:ge%3aheim', '')
+send_as('ann:secret', '?mechanism=PLAIN')
+expect_error('Authentication failed') { send_as('bob:no', '') }
+expect_error('Authentication failed') { send_as('ann', '?mechanism=PLAIN') }
+send_as('eve:ge:heim', '?mechanism=SCRAM-SHA-512')
+expect_error("Kafka doesn't take logins with GSSAPI") { send_as('bob:no', '?mechanism=GSSAPI') }

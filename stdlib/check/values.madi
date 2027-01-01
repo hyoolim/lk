@@ -468,8 +468,8 @@ type_of_dot := { c, place |
             return(type.nil? || type.kind != 'type' ? Nil ! { Known.new('record', type.of) })
         }
         if(name == 'open' && ((count_of(args) ||| 0) > 0) && !program.slots.has?(name)) {
-            database := live_value('Database').at(0)
-            if(on.of.same_object?(database)) { return(Known.new('the', database.example)) }
+            # Database has one, and others with the same methods
+            if(!on.of._retrieve('example').nil?) { return(Known.new('the', on.of.example)) }
         }
         if(['all', 'first'].has?(name) && ((count_of(args) ||| 0) > 1) && !on.of._retrieve('_database?').nil? && !program.slots.has?(name)) {
             type := type_of(args.at(0), place)

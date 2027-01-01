@@ -314,7 +314,7 @@ Past.extend {
     # Programs could use the access to secrets from a request that was
     # never sent, so every run has one of its own, without their values
     .recording := { source, steps |
-        access := Web.access(source.access.sites, source.access.secrets.map { s | Web.secret(s.name, s.site, Nil) })
+        access := Web.access(source.access.sites, source.access.secrets.map { s | Web.secret(s.name, s.site, Nil) }, source.access.tail)
         SCOPE
     }
 

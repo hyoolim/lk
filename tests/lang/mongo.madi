@@ -1,0 +1,52 @@
+# What MongoDB only says now and then. tests/services/mongo_test.madi has a real one
+Tester := use('tester').Tester
+fake := use('../fake_server')
+error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+zero := String.from_bytes([0])
+
+# BSON, by hand
+int := { name, n | String.from_bytes([16]) ++ name ++ zero ++ Bytes.little_writer.number!(n, 4).toString }
+text := { name, t | String.from_bytes([2]) ++ name ++ zero ++ Bytes.little_writer.number!(Bytes.size(t) + 1, 4).add!(t).toString ++ zero }
+inside := { name, d | String.from_bytes([3]) ++ name ++ zero ++ d }
+yes := { name | String.from_bytes([8]) ++ name ++ String.from_bytes([0, 1]) }
+doc := { parts... | all := parts.join ++ zero; Bytes.little_writer.number!(Bytes.size(all) + 4, 4).add!(all).toString }
+reply_with := { kind, flags, section, d | Bytes.little_writer.number!(Bytes.size(d) + 21, 4).number!(1, 4).number!(1, 4).number!(kind, 4).number!(flags, 4).number!(section, 1).add!(d).toString }
+reply := { parts... | reply_with(2013, 0, 0, doc(*parts)) }
+hello := reply(int('ok', 1), yes('isWritablePrimary'))
+with_mongo := { answers, block | fake.with_server(fake.in_turn(*answers)) { port | block(Mongo.open("mongodb://127.0.0.1:{port}")) } }
+run_with := { answer | error { with_mongo([hello, answer]) { m | m.run('{ping: 1}') } } }
+Tester.new('Mongo').do {
+    .test('fine', run_with(reply(int('ok', 1))), 'no error')
+    .test('no without a reason', run_with(reply(int('ok', 0))), 'MongoDB said no')
+    .test('not safe', run_with(reply(int('ok', 1), inside('writeConcernError', doc(int('code', 64), text('errmsg', 'too slow'))))), 'too slow')
+    .test('much too big', run_with('HTTP/1.1 400 Bad Request'), "This isn't an answer of MongoDB")
+    .test('an old one', run_with(reply_with(1, 0, 0, doc())), 'This server is older than version 3.6 of MongoDB, or something else')
+    .test('something else', run_with(reply_with(2013, 0, 1, doc())), 'MongoDB answered in a way that it was not asked to')
+    .test('an odd value', run_with(reply(int('ok', 1), String.from_bytes([200]) ++ 'a' ++ zero)).has?('200'), True)
+
+    # A group of servers, where another one is the first
+    second_only := reply(int('ok', 1))
+    .test('nobody to write to', error { with_mongo([second_only]) { m | m.count('a') } }, 'Cannot connect to MongoDB: no server of the group can be changed now')
+    count := fake.with_server(fake.in_turn(hello, reply(int('ok', 1), int('n', 7)))) { first |
+        fake.with_server(fake.in_turn(reply(int('ok', 1), text('primary', "127.0.0.1:{first}")))) { second |
+            Mongo.open("mongodb://127.0.0.1:{second}").count('teas')
+        }
+    }
+    .test('finds the first one', count, 7)
+    .test('a copy, if asked for', fake.with_server(fake.in_turn(second_only, reply(int('ok', 1), int('n', 3)))) { port | Mongo.open("mongodb://127.0.0.1:{port}/?directConnection=true").count('teas') }, 3)
+    .test('a wrong login', error { fake.with_server(fake.in_turn(hello, reply(int('ok', 0), text('errmsg', 'Authentication failed.')))) { port | Mongo.open("mongodb://ann:x@127.0.0.1:{port}/shop").count('teas') } }, 'Authentication failed.')
+    .test('another login', error { fake.with_server(fake.in_turn(hello)) { port | Mongo.open("mongodb://ann:x@127.0.0.1:{port}/?authMechanism=MONGODB-X509").count('teas') } }, 'Madi can only log in to MongoDB with SCRAM-SHA-256 or SCRAM-SHA-1, not MONGODB-X509')
+
+    # Addresses
+    .test('a user without a password', error { Mongo.open('mongodb://ann@one') }, 'The address of MongoDB has a user without a password')
+    .test('names to look up', error { Mongo.open('mongodb+srv://one') } .startsWith("Madi can't look up mongodb+srv://"), True)
+
+    # Without a server at all, as in a recording
+    asked := []
+    m := Mongo.asking { command | asked.push!(JSON.write(command)); Map.new([['n', 1]]) }
+    m.delete('teas', '{price: ?}', 3)
+    .test('asks', asked, ['{"delete":"teas","deletes":[{"limit":0,"q":{"price":3}}]}'])
+    .test('nothing to add', [m.add_all('teas', []), asked.size], [[], 1])
+    .test('not a record', error { m.add('teas', 5) }, 'MongoDB keeps records and maps, not 5')
+    .finish
+}

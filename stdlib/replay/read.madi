@@ -32,6 +32,7 @@ Replay.extend {
         madi := Nil
         machine := Nil
         sites := []
+        tail := ''
         secrets := []
 
         # What it was like at the start, if that isn't the one of the program,
@@ -42,6 +43,11 @@ Replay.extend {
 
         # What was in the database at the start, as SQL
         database_lines := Nil
+
+        # The other services that it used, as their kind by name, and where the
+        # questions to them are
+        services := Map.new
+        calls := []
 
         # The lines below a request or reply
         block := Nil
@@ -94,6 +100,7 @@ Replay.extend {
         read += { kind : 'enter', rest | last_step(); add(kind, rest) }
         read += { kind : 'run', rest | last_step(); add(kind, rest) }
         read += { kind : 'web', rest | sites.push!(rest) }
+        read += { kind : 'marks', rest | tail = rest }
         read += { kind : 'secret', rest |
             name := Replay.word(rest)
             secrets.push!(Web.secret(name, rest.offset(name.size + 1), Nil))
@@ -121,6 +128,10 @@ Replay.extend {
             if(answer.at(0).toInteger.nil?) { damaged() }
             last_step().answers.push!(answer)
         }
+        read += { kind : 'service', rest | name := Replay.word(rest); services.set!(name, rest.offset(name.size + 1)) }
+        read_call := { rest, failed? | block = []; step := last_step(); calls.push!([step.refused.nil? ? step.calls ! step.calls_after, rest, block, failed?, number]) }
+        read += { kind : 'called', rest | read_call(rest, False) }
+        read += { kind : 'failed', rest | read_call(rest, True) }
         read += { kind : 'refused', rest | s := last_step(); s.refused = rest }
         read += { kind : 'end', rest | last_step(); add(kind, rest) }
         read += { kind : '>', rest | last_step().print(rest ++ Newline) }
@@ -130,7 +141,7 @@ Replay.extend {
         lines := text % Newline
         lines.pop!
         if(lines.size > 0 && lines.at(0).startsWith('gibo module')) { raise('This is a recording of a module. Use madi compare') }
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Madi can read')
         }
         lines.each { line |
@@ -148,6 +159,11 @@ Replay.extend {
             }
         }
         if(program.nil? || seed.nil? || (steps.size == 0)) { raise('The recording is not complete') }
+        calls.each { [list, rest, lines, failed?, line] |
+            number = line
+            rescue { e | damaged() }
+            list.push!(Replay.read_call(rest, lines, failed?))
+        }
         database := database_lines.nil? ? Nil ! { database_lines.join(Newline) }
         state := state_lines.size == 0 ? Nil ! { state_lines.join(Newline) }
         code = state.nil? ? code ! { .code_lines(SessionState.parse(state).code) }
@@ -158,7 +174,7 @@ Replay.extend {
                 if(s.kind == 'code') { s.lines = Replay.renew_code(s.block, text) % Newline }
             }
         }
-        access := sites.size == 0 ? Nil ! { Web.access(sites, secrets) }
+        access := sites.size == 0 ? Nil ! { Web.access(sites, secrets, tail) }
 
         # Renewing the code doesn't change this, so it's saved with a line for
         # it
@@ -169,6 +185,14 @@ Replay.extend {
         # Whether every character has only one byte
         plain? := ((0c\t - 9).toString ++ '-' ++ (0c~ + 1).toString).toCharacterSet.has?(text)
         SCOPE
+    }
+
+    # The same recording without what ends the names of its secrets, which is another one each time. That's for
+    # comparing and showing it, see Web.access
+    .without_tail := { text |
+        header := text.before(Newline ++ 'code' ++ Newline) ||| ''
+        line := header.lines.find { l | l.startsWith('marks ') }
+        line.nil? ? text ! { text.replace(line ++ Newline, '').replace(line.offset(6), '') }
     }
 
     # For what has to begin where the program does
@@ -223,6 +247,11 @@ Replay.extend {
         # What the program asked about passwords, see passwords.madi
         answers := []
 
+        # What it asked other services, and what the rules asked once it was
+        # refused, see services.madi
+        calls := []
+        calls_after := []
+
         # The code that it was recorded with, if that isn't the last one
         # before it in the recording
         made_with := Nil
@@ -260,5 +289,5 @@ Replay.extend {
         text
     }
     .past := { text : String | .past(text, Replay@no_language) }
-    .past += { text : String, language : Function | Past.of(.parse(text), language) }
+    .past += { text : String, language : Function | Past.of(.parse(.without_tail(text)), language) }
 }

@@ -1,0 +1,38 @@
+# What servers for MQTT only say now and then. tests/services/mqtt_test.madi has a real one
+Tester := use('tester').Tester
+fake := use('../fake_server')
+error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+bytes := { list... | String.from_bytes(list) }
+connected := bytes(32, 2, 0, 0)
+with_home := { answers, block |
+    fake.with_server(fake.in_turn(*answers)) { port |
+        home := MQTT.open("mqtt://127.0.0.1:{port}")
+        result := block(home)
+        home.close!
+        result
+    }
+}
+publish := { answers... | error { with_home(answers) { home | home.publish('a', 1) } } }
+Tester.new('MQTT').do {
+    .test('fine', publish(connected, bytes(64, 2, 0, 1)), 'no error')
+    .test('another message', publish(connected, bytes(64, 2, 0, 2)), 'The server confirmed another message')
+    .test('another packet', publish(connected, bytes(208, 0)), 'The server answered with packet 13 instead of 4')
+    .test('a wrong size', publish(bytes(32, 255, 255, 255, 255, 1)), "This isn't an answer of MQTT")
+    .test('another version', publish(bytes(32, 2, 0, 1)), "The server doesn't speak this version of MQTT")
+    .test('a new reason', publish(bytes(32, 2, 0, 9)), 'The server said no with 9')
+    .test('closed', publish(connected) != 'no error', True)
+
+    # A message can come before the answer to listening
+    message := bytes(48, 4, 0, 1) ++ 'a5'
+    .test('early message', with_home([connected, message ++ bytes(144, 3, 0, 1, 1)]) { home | home.listen('a').next(1.s).read(Integer) }, 5)
+    .test('may not listen', error { with_home([connected, bytes(144, 4, 0, 1, 1, 128)]) { home | home.listen('a', 'b') } }, "The server doesn't allow listening to b")
+    .test('too big', error { MQTT.asking { request | Nil } .publish('a+', 1) }, "A message needs one topic, without + and #, not 'a+'")
+
+    # Without a server at all, as in a recording
+    asked := []
+    home := MQTT.asking { request | asked.push!(JSON.write(request)); Nil }
+    home.publish('heat', 21.5)
+    home.keep('heat', 'off')
+    .test('asks', asked, ['{"keep":false,"text":"21.5","topic":"heat"}', '{"keep":true,"text":"off","topic":"heat"}'])
+    .finish
+}

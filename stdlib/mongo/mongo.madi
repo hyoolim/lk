@@ -1,0 +1,289 @@
+# Keeps data in MongoDB, or in others that speak its protocol, such as Amazon
+# DocumentDB. https://www.mongodb.com/docs/manual/reference/mongodb-wire-protocol
+#
+#   shop := Mongo.open('mongodb://localhost:27017/shop')
+#   shop.add('teas', Tea { name = 'Sencha', price = 4 })
+#   shop.all(Tea, 'teas', '{price: {$gt: ?}}', 3)
+#
+#   mongo.madi   what a program uses, and the connection
+#   query.madi   queries with a ? for each value
+#   values.madi  records and other values as what MongoDB has for them
+#   bson.madi    how those are sent
+needs(Bytes, Hash, ServiceTools, Token, now)
+Ports := Map.new([['mongodb', 27017], ['mongodb+srv', 27017]])
+
+# An error that the server answered with. Its code is a number of MongoDB, such
+# as 11000 for a second one where there can only be one
+MongoRefused := Error.with { }
+
+# What a change did: how many documents it found, and how many are different now
+MongoChanged := type { found : Integer, changed : Integer, id : MongoId? }
+
+map_of_pairs := { pairs... | Map.new(pairs) }
+Message := 2013
+Most := 48_000_000
+Ways := Map.new([['SCRAM-SHA-256', 'sha256'], ['SCRAM-SHA-1', 'sha1']])
+numbered := 0
+
+# Sends one command and waits for its answer
+ask_line := { line, command |
+    numbered += 1
+    body := write_bson(command)
+    line.write(Bytes.little_writer.number!(Bytes.size(body) + 21, 4).number!(numbered, 4).number!(0, 4).number!(Message, 4).number!(0, 4).number!(0, 1).add!(body).toString)
+    size := Bytes.little_reader(line.read(4)).number!(4)
+    if(!size.between?(21, Most + 16384)) { raise("This isn't an answer of MongoDB") }
+    in := Bytes.little_reader(line.read(size - 4))
+    in.skip!(8)
+    if(in.number!(4) != Message) { raise('This server is older than version 3.6 of MongoDB, or something else') }
+    in.skip!(4)
+    if(in.number!(1) != 0) { raise('MongoDB answered in a way that it was not asked to') }
+    read_bson(in.rest!)
+}
+refuse := { message, code |
+    error := MongoRefused.new(message)
+    error.code := code
+    raise(error)
+}
+check := { answer |
+    if(answer.at('ok') != 1) { refuse(answer.at('errmsg') ||| 'MongoDB said no', answer.at('code')) }
+    (answer.at('writeErrors') ||| []).each { e | refuse(e.at('errmsg'), e.at('code')) }
+    concern := answer.at('writeConcernError')
+    if(!concern.nil?) { refuse(concern.at('errmsg'), concern.at('code')) }
+    answer
+}
+
+log_in := { line, place |
+    from := place.options.at('authSource') ||| (place.path == '' ? 'admin' ! { place.path })
+    number := Nil
+    way := place.options.at('authMechanism') ||| 'SCRAM-SHA-256'
+    kind := Ways.at(way)
+    if(kind.nil?) { raise("Madi can only log in to MongoDB with {Ways.keys.join(' or ')}, not {way}") }
+
+    # The older one has a hash for a password
+    password := kind == 'sha1' ? { Hex.write(Hash.digest('md5', "{place.user}:mongo:{place.password}")) } ! { place.password }
+    ServiceTools.scram(kind, place.user, password) { text |
+        payload := special('$binary', Base64.write(text))
+        command := number.nil? ?
+            { map_of_pairs(['saslStart', 1], ['mechanism', way], ['payload', payload], ['options', map_of_pairs(['skipEmptyExchange', True])], ['$db', from]) } !
+            { map_of_pairs(['saslContinue', 1], ['conversationId', number], ['payload', payload], ['$db', from]) }
+        answer := check(ask_line(line, command))
+        number = answer.at('conversationId')
+        Base64.read(answer.at('payload').at('$binary'))
+    }
+}
+
+# Opens one to the first server that answers and can change things. The others
+# of a group only have copies, and say which one that is
+open_line := { place, trust |
+    left := place.hosts.clone
+    tried := Set.new
+    problem := 'no server of the group can be changed now'
+    encrypted? := ['tls', 'ssl'].any? { name | place.options.at(name) == 'true' }
+    found := Nil
+    while(found.nil? && left.size > 0) {
+        host := left.shift!
+        if(!tried.has?(host)) {
+            tried.add!(host)
+            once {
+                rescue { e | problem = e.message.toString }
+                ServiceTools.connect(host, encrypted?, trust) { line |
+                    answer := check(ask_line(line, map_of_pairs(['hello', 1], ['$db', 'admin'])))
+                    if(answer.at('isWritablePrimary') == True || place.options.at('directConnection') == 'true') {
+                        found = line
+                    } else {
+                        line.close!
+                        if(!answer.at('primary').nil?) { left = [read_host(answer.at('primary'))] ++ left }
+                    }
+                }
+            }
+        }
+    }
+    if(found.nil?) { raise("Cannot connect to MongoDB: {problem}") }
+    once {
+        rescue { e | found.close!; raise(e) }
+        if(!place.user.nil?) { log_in(found, place) }
+    }
+    found
+}
+read_host := { text | ServiceTools.read_address('mongodb://' ++ text, Ports).hosts.at(0) }
+
+# The time, 5 bytes that are others in each program, and a counter
+of_program := Nil
+last_id := 0
+new_id := { |
+    if(of_program.nil?) {
+        of_program = Token.bytes(5)
+        last_id = Bytes.reader(Token.bytes(3)).number!(3)
+    }
+    last_id = (last_id + 1) % 16777216
+    Hex.write(Bytes.writer.number!(now.floor, 4).add!(of_program).number!(last_id, 3).toString)
+}
+
+Mongo := Object.with { }
+Mongo.extend {
+    .Id := MongoId
+    .Changed := MongoChanged
+    .Refused := MongoRefused
+
+    # What madi check can't see, since it's made from functions.
+    .names := { -> List | .open('mongodb://localhost')._slots ++ ['changed', 'found', 'id'] }
+
+    # Connects to a server or a group of them, such as
+    # mongodb://user:password@one:27017,two:27017/shop?authSource=admin. With
+    # tls=true it's encrypted. It opens the connection for the first command, and
+    # another one after it broke.
+    .open := { address : String | open_place(address, []) }
+
+    # The same with a file of certificates to trust, such as 'ca.pem'.
+    .open += { address : String, trust | open_place(address, [trust]) }
+    open_place := { address, trust |
+        place := ServiceTools.read_address(address, Ports)
+        if(place.scheme == 'mongodb+srv') { raise("Madi can't look up mongodb+srv:// addresses yet. MongoDB Atlas also shows one with mongodb:// for older drivers, which works") }
+        if(!place.user.nil? && place.password.nil?) { raise('The address of MongoDB has a user without a password') }
+        database := place.path == '' ? 'test' ! { place.path }
+        turns := ServiceTools.take_turns { | open_line(place, trust) }
+        ask := { command |
+            # Who keeps what was asked shouldn't see ids that are other ones each time
+            ids := []
+            if(command.has?('insert')) {
+                command = command.clone
+                command.set!('documents', command.at('documents').map { d |
+                    id := d.has?('_id') ? { d.at('_id') } ! { special('$oid', new_id()) }
+                    ids.push!([id].at(0))
+                    all := map_of_pairs(['_id', id])
+                    d.each { name, v | all.set!(name, v) }
+                    all
+                })
+            }
+            full := map_of_pairs()
+            command.each { name, v | full.set!(name, v) }
+            if(!full.has?('$db')) { full.set!('$db', database) }
+            answer := check(turns.use { line | ask_line(line, full) })
+            if(ids.size > 0) { answer.set!('ids', ids) }
+            answer
+        }
+        made := .asking(@ask)
+        made.extend {
+            # Ends the connection. Later uses of it are an error.
+            .close! := { | turns.close!; Nil }
+        }
+        made
+    }
+
+    # What a program can do with one. ask gets a command as a Map that can be
+    # JSON, and returns the answer as one
+    .asking := { ask |
+        add := { where, records |
+            if(records.size == 0) { return([]) }
+            documents := records.map { r |
+                document := to_bson(r, True)
+                if(!document.is?(Map)) { raise("MongoDB keeps records and maps, not {r.toCode}") }
+                document
+            }
+            ask(map_of_pairs(['insert', where], ['documents', documents])).at('ids').map { id | [from_bson(id)].at(0) }
+        }
+
+        # The answer has the first ones, and where to ask for more
+        find_all := { where, query, limit |
+            command := query.is?(List) ?
+                { map_of_pairs(['aggregate', where], ['pipeline', limit == 0 ? query ! { query ++ [map_of_pairs(['$limit', limit])] }], ['cursor', map_of_pairs()]) } !
+                { map_of_pairs(['find', where], ['filter', query], ['limit', limit], ['singleBatch', limit != 0]) }
+            cursor := ask(command).at('cursor')
+            found := cursor.at('firstBatch')
+            while(cursor.at('id') != 0) {
+                cursor = ask(map_of_pairs(['getMore', cursor.at('id')], ['collection', where])).at('cursor')
+                found = found ++ cursor.at('nextBatch')
+            }
+            found
+        }
+        update := { where, query, change, values, adds? |
+            both := read_queries([query, change], values)
+            answer := ask(map_of_pairs(['update', where], ['updates', [map_of_pairs(['q', both.at(0)], ['u', both.at(1)], ['multi', True], ['upsert', adds?])]]))
+            added := (answer.at('upserted') ||| []).first
+            id := added.nil? ? Nil ! { from_bson(added.at('_id')) }
+            MongoChanged { found = answer.at('n') - (added.nil? ? 0 ! 1), changed = answer.at('nModified'), id = id.is?(MongoId) ? id ! Nil }
+        }
+        made := Object.with { }
+        made.extend {
+            # Adds a record or Map to a collection, and returns its id. Fields that
+            # are Nil are left out.
+            .add := { where : String, record | add(where, [record]).at(0) }
+
+            # Adds all of a list at once.
+            .add_all := { where : String, records : List -> List | add(where, records) }
+
+            # Returns a list with what the query finds. The type is a record, or Map
+            # for anything. A query in brackets is a list of steps, as in
+            # '[{$match: {kind: ?}}, {$sort: {price: 1}}]'.
+            .all := { kind, where : String -> List | .all(kind, where, '{}') }
+            .all += {
+                kind
+                where : String
+                query : String
+                values...
+                -> List
+                ---
+                find_all(where, read_queries([query], values).at(0), 0).map { found | read_as(kind, found) }
+            }
+
+            # Returns only the first, or Nil if there's none.
+            .first := {
+                kind
+                where : String
+                query : String
+                values...
+                ---
+                found := find_all(where, read_queries([query], values).at(0), 1)
+                found.size == 0 ? Nil ! { read_as(kind, found.at(0)) }
+            }
+
+            # Says how many there are.
+            .count := { where : String -> Integer | .count(where, '{}') }
+            .count += {
+                where : String
+                query : String
+                values...
+                -> Integer
+                ---
+                ask(map_of_pairs(['count', where], ['query', read_queries([query], values).at(0)])).at('n')
+            }
+
+            # Changes all that the query finds, as in '{$inc: {count: ?}}'. The
+            # values are for both texts, one after the other.
+            .update := {
+                where : String
+                query : String
+                change : String
+                values...
+                ---
+                update(where, query, change, values, False)
+            }
+
+            # The same, but adds one if there's none.
+            .update_or_add := {
+                where : String
+                query : String
+                change : String
+                values...
+                ---
+                update(where, query, change, values, True)
+            }
+
+            # Deletes all that the query finds, and returns how many.
+            .delete := {
+                where : String
+                query : String
+                values...
+                -> Integer
+                ---
+                ask(map_of_pairs(['delete', where], ['deletes', [map_of_pairs(['q', read_queries([query], values).at(0)], ['limit', 0])]])).at('n')
+            }
+
+            # Runs any command, as in '{listCollections: 1}', and returns the
+            # answer.
+            .run := { command : String, values... -> Map | from_bson(ask(read_queries([command], values).at(0))) }
+            .toString := { -> String | 'Mongo' }
+        }
+        made
+    }
+}

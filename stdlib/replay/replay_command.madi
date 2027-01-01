@@ -20,7 +20,7 @@ Replay.extend {
             code = .read_program(options.program)
         }
 
-        terminal := .terminal
+        terminal := .terminal_for(recording.access)
         count := .count(recording)
         broken := []
         pending := []

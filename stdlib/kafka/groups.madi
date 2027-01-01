@@ -1,0 +1,162 @@
+# Programs that share the messages of topics between them. Each part of a topic
+# goes to one of the group, which one of them works out, and Kafka remembers how
+# far the group is. When one comes or goes, they all join again.
+needs(Bytes, now, sleep)
+Group_time := 45_000
+
+# What the others in the group should know, which is only the topics
+write_wish := { topics | out := Bytes.writer.number!(0, 2); add_list(out, topics) { t | add_text(out, t) }; out.number!(0, 4).toString }
+read_wish := { data | in := Bytes.reader(data); in.skip!(2); read_list(in) { read_text(in) } }
+
+# Who gets which parts of a topic, one after another, as others do it that say
+# 'range' too. wishes are lists with the name of each and its topics
+share := { wishes, parts_of |
+    shares := Map.new
+    wishes.each { [name, topics] | shares.set!(name, []) }
+    wishes.flat_map { [name, topics] | topics } .unique.sort.each { topic |
+        names := wishes.keep { [name, topics] | topics.has?(topic) } .map { w | w.at(0) } .sort
+        parts := parts_of(topic)
+        each := parts.size // names.size
+        more := parts.size % names.size
+        from := 0
+        names.each { i, name |
+            count := each + (i < more ? 1 ! 0)
+            if(count > 0) { shares.at(name).push!([topic, parts.slice(from, count)]) }
+            from += count
+        }
+    }
+    shares
+}
+write_share := { list |
+    out := Bytes.writer.number!(0, 2)
+    add_list(out, list) { [topic, parts] | add_text(out, topic); add_list(out, parts) { p | out.number!(p, 4) } }
+    out.number!(0, 4).toString
+}
+read_share := { data |
+    if(data == '') { return([]) }
+    in := Bytes.reader(data)
+    in.skip!(2)
+    read_list(in) { topic := read_text(in); [topic, read_list(in) { in.number!(4) }] }
+}
+
+# One program in a group. join gives the parts that it got, as lists with a
+# topic and a number
+member_of := { servers, group, topics |
+    coordinator := Nil
+    name := ''
+    round := 0
+    joined? := False
+    last := 0
+    find := { |
+        tries := 0
+        loop {
+            in := servers.ask_any(10, 0, add_text(Bytes.writer, group))
+            code := in.signed!(2)
+            in.skip!(4)
+            host := read_text(in)
+            if(code == 0) { coordinator = [host, in.number!(4)]; break }
+            tries += 1
+
+            # A Kafka that just started has none for a while
+            if(!Passing.has?(code) || tries == 50) { refuse(code, group, Nil) }
+            sleep(0.2)
+        }
+        Nil
+    }
+    ask := { kind, version, out |
+        if(coordinator.nil?) { find() }
+        servers.ask_host(coordinator, kind, version, out)
+    }
+
+    # These say that it has to join again, maybe with another name or server
+    lost := { code |
+        joined? = False
+        if(code == 25) { name = '' }
+        if([14, 15, 16].has?(code)) { coordinator = Nil; sleep(0.2) }
+        Nil
+    }
+    Again := Set.new([14, 15, 16, 22, 25, 27])
+    try_join := { |
+        out := add_text(add_text(Bytes.writer, group).number!(Group_time, 4).number!(Group_time, 4), name)
+        add_data(add_text(add_text(out, 'consumer').number!(1, 4), 'range'), write_wish(topics))
+        in := ask(11, 2, out)
+        in.skip!(4)
+        code := in.signed!(2)
+        if(code != 0) { return([code, Nil]) }
+        round = in.signed!(4)
+        read_text(in)
+        leader := read_text(in)
+        name = read_text(in)
+        wishes := read_list(in) { who := read_text(in); [who, read_wish(read_data(in))] }
+        out = add_text(add_text(Bytes.writer, group).number!(round, 4), name)
+        shares := leader == name ? { share(wishes) { t | servers.parts_of(t) } .pairs } ! []
+        add_list(out, shares) { [who, list] | add_data(add_text(out, who), write_share(list)) }
+        in = ask(14, 0, out)
+        code = in.signed!(2)
+        code == 0 ? { [0, read_share(read_data(in))] } ! [code, Nil]
+    }
+    join := { |
+        tries := 0
+        loop {
+            result := try_join()
+            code := result.at(0)
+            if(code == 0) {
+                joined? = True
+                last = now
+                return(result.at(1).flat_map { [topic, parts] | parts.map { p | [topic, p] } })
+            }
+            tries += 1
+            if(!Again.has?(code) || tries == 50) { refuse(code, group, Nil) }
+            lost(code)
+        }
+    }
+
+    # Says that it's still there. Afterwards, joined? says if it has to join again
+    beat := { |
+        if(joined? && now - last > 3) {
+            last = now
+            code := ask(12, 0, add_text(add_text(Bytes.writer, group).number!(round, 4), name)).signed!(2)
+            if(code != 0) { Again.has?(code) ? { lost(code) } ! { refuse(code, group, Nil) } }
+        }
+        Nil
+    }
+
+    # How far the group is, as lists with a topic, a part and the next place,
+    # which is -1 if it never said
+    places := { parts |
+        out := add_text(Bytes.writer, group)
+        add_list(out, parts) { [topic, part] | add_text(out, topic).number!(1, 4).number!(part, 4) }
+        in := ask(9, 1, out)
+        read_list(in) {
+            topic := read_text(in)
+            read_list(in) {
+                part := in.number!(4)
+                place := in.signed!(8)
+                read_text(in)
+                check(in.signed!(2), topic)
+                [topic, part, place]
+            }
+        } .flatten(1)
+    }
+    keep_place := { topic, part, place |
+        out := add_text(add_text(Bytes.writer, group).number!(round, 4), name).number!(-1, 8).number!(1, 4)
+        add_text(add_text(out, topic).number!(1, 4).number!(part, 4).number!(place, 8), Nil)
+        in := ask(8, 2, out)
+        code := 0
+        read_list(in) { read_text(in); read_list(in) { in.skip!(4); code = in.signed!(2); Nil }; Nil }
+        if(Again.has?(code)) {
+            lost(code)
+            raise('The group changed after this message came, so someone gets it again')
+        }
+        check(code, topic)
+    }
+    leave := { |
+        if(joined?) {
+            rescue { e | Nil }
+            joined? = False
+            ask(13, 0, add_text(add_text(Bytes.writer, group), name))
+        }
+        Nil
+    }
+    SCOPE
+}

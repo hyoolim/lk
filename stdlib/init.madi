@@ -1196,6 +1196,12 @@ Secret.extend {
             raise('A Secret in a reply has to be hidden before it is read. Give the request the type, as in expects = Login')
         }
     }
+
+    # Returns what stands for a JSON Web Token that's signed with this key,
+    # as Google and Apple want it. The claims are a Map or a record, and the
+    # header has what else it needs, such as kid.
+    .jwt := { claims -> Secret | SignedRequest.jwt(SELF, claims, Map.new) }
+    .jwt += { claims, header -> Secret | SignedRequest.jwt(SELF, claims, header) }
     .to_json := { -> String | .toString }
     .toCode := { -> String | .toString }
     .toString := { -> String | ._type? ? 'Secret' ! { '{secret:' ++ .name ++ '}' } }
@@ -1883,6 +1889,31 @@ Hash.extend {
         Hex.write(._hmac(text, key))
     }
     .hmac += { text, key : Secret | raise("Only whoever sends off a Secret knows its value, so Hash can't use {key} as a key") }
+
+    # These three are for the protocols of other programs, which say what they
+    # use. kind is 'sha256', 'sha512', 'sha1' or 'md5', and the last two are
+    # only for old protocols. They return the bytes and not hexadecimal.
+    .digest := { kind : String, text : String -> String | ._digest(kind, text) }
+    .hmac_bytes := {
+        kind : String
+        text : String
+        key : String
+        -> String
+        ---
+        ._hmac_bytes(kind, text, key)
+    }
+
+    # Does the HMAC of the salt so many times, as SCRAM does with a password.
+    # To keep the passwords of people, use Password.
+    .pbkdf2 := {
+        kind : String
+        password : String
+        salt : String
+        rounds : Integer
+        -> String
+        ---
+        ._pbkdf2(kind, password, salt, rounds)
+    }
 
     # Whether a signature from someone else is the HMAC of the text. It's
     # in hexadecimal, or in Base64.

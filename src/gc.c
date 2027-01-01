@@ -205,7 +205,20 @@ void madi_gc_stress(madi_gc_t *self) {
 
 // Cleans up before the next instruction, since C code can still be using what's not marked
 void madi_gc_ask(madi_gc_t *self) {
-    self->new_values = self->max_new_values + 1;
+    size_t enough = self->max_new_values + 1;
+
+    if (self->new_values < enough) {
+        self->pretended_values += enough - self->new_values;
+        self->new_values = enough;
+    }
+}
+
+// Returns how many were made since the last time
+size_t madi_gc_take_made(madi_gc_t *self) {
+    size_t made = self->new_values - self->pretended_values;
+
+    self->new_values = self->pretended_values = 0;
+    return made;
 }
 
 // info

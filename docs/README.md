@@ -60,6 +60,12 @@ The coupon took the total below zero, so the second tea only cost $3. Write `tot
 | [CSS](css.md) | Making styles where a misspelled property, value or class name is an error |
 | [Websites](websites.md) | Programs with pages and forms that `madi run` serves, and `madi record` saves |
 
+## Talking to others
+
+| Page | What's in it |
+| --- | --- |
+| [Databases and queues](services.md) | Redis, MongoDB, SQL Server, RabbitMQ, MQTT and Kafka, and what's the same for all of them |
+
 ## Tools
 
 | Page | What's in it |

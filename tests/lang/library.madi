@@ -108,5 +108,8 @@ Tester.new('Library').do {
     nothing := { | SCOPE }
     run := { code | Madi.parse(code).in(Scope.sealed(nothing(), Core)) }
     .test('in a sealed world', run("[Date.new(2026, 1, 2).toString, Time.at(5).second, Set.new([1, 1]).size, 9.sqrt]"), ['2026-01-02', 5, 1, 3.0])
+    .test('either unit first', [5.ms + 1.s, 1.d - 1.h], [1005.ms, 23.h])
+    .test('the other way', [3.s.negate, 1.min / 20.s], [-3.s, 3.0])
+    .test('lengths as code', [[1.5.min].toCode, Duration.toString, Duration.toCode], ['(1.5.min)', 'Duration', 'Duration'])
     .finish
 }

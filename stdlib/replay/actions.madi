@@ -70,6 +70,8 @@ Replay.extend {
         s.sents.each { a | result.sents.push!(a) }
         s.lines.each { l | result.lines.push!(l) }
         s.answers.each { a | result.answers.push!(a) }
+        s.calls.each { c | result.calls.push!(c) }
+        s.calls_after.each { c | result.calls_after.push!(c) }
         result.output = s.output
         result.error = s.error
         result.saved = s.saved

@@ -54,6 +54,9 @@ Tester.new('Bytes').do {
     .test('nothing lost after an error', { r := Bytes.reader('ab'); error { r.number!(4) }; r.rest! }(), 'ab')
     .test('size', [Bytes.size('마a'), Bytes.size('')], [4, 0])
 
+    .test('xor', Bytes.xor('abc', String.from_bytes([1, 2, 3])).bytes, [96, 96, 96])
+    .test('xor with others', error { Bytes.xor('a', '') }, 'Both need as many bytes')
+
     # UTF-16
     .test('to UTF-16', Bytes.to_utf16('a마😀').bytes, [97, 0, 200, 185, 61, 216, 0, 222])
     .test('from UTF-16', Bytes.from_utf16(Bytes.to_utf16('a마😀')), 'a마😀')

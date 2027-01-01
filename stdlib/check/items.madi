@@ -211,7 +211,6 @@ note_use := { d, c, place, used? |
 note_step := { d, c, place |
     args := c.args ||| []
     if(!step?(c.name)) { return(Nil) }
-    if(args.size == 1 && c.name == '|||=') { d.puts.push!(['one', args.at(0), place]); return(Nil) }
     if(args.size == 1 && c.name == '++=') { return(Nil) }
     if(args.size == 1 && ['+=', '-=', '*='].has?(c.name)) { d.puts.push!(['step', args.at(0), place]); return(Nil) }
     d.lost? = True

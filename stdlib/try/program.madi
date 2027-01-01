@@ -1,5 +1,5 @@
 # Tries many sessions of a program
-needs(Database, Replay, VirtualMachine, Web)
+needs(Database, Replay, SignedRequest, VirtualMachine, Web)
 Try.extend {
     # Tries sessions of a recorded program. examples are recordings, whose
     # texts and replies it uses too. If refuse? is True, a click that breaks
@@ -30,6 +30,9 @@ Try.extend {
         loose
         data
         ---
+        if(code.has?('service(') || examples.any? { e | e.services.size > 0 }) {
+            raise('madi try cannot make up what a service answers, so it only tries programs without one')
+        }
         if(data.nil? && code.has?('database')) { data = '' }
         texts := Try.in_code(code)
         replies := Map.new
@@ -54,7 +57,7 @@ Try.extend {
                 }
             }
         }
-        web? := code.has?('fetch') || code.has?('stream') || (code.has?('secret'))
+        web? := code.has?('fetch') || code.has?('stream') || code.has?('secret') || code.has?('AI.') || code.has?('Mail.')
         random? := code.has?('random')
         timed? := ['every', 'sleep', 'now'].any? { word | code.has?(word) }
         slow := []
@@ -137,7 +140,7 @@ Try.extend {
         count := 0
         sites := []
         secrets := []
-        guard := Web.access(sites, secrets)
+        guard := Web.access(sites, secrets, '')
         make_web := { | access := guard; send := { request | count += 1; asks.push!(Replay.request(count, request)); count }; SCOPE }
         web := web? ? { make_web() } ! Nil
         check := guard@check
@@ -147,7 +150,8 @@ Try.extend {
             text := Web.request_line(request) ++ Newline ++ Web.request_block(request)
 
             # A secret is for the first site that it goes to
-            secrets.each { s | if(s.site.nil? && (text.has?('{secret:' ++ s.name ++ '}'))) { s.site = site } }
+            signers := SignedRequest.jwts_in(text).map { j | j.at(3) }
+            secrets.each { s | if(s.site.nil? && (text.has?('{secret:' ++ s.name ++ '}') || signers.has?(s.name))) { s.site = site } }
             ([site] ++ (request.secrets_for.map { s | Web.site(s) })).each { s | if(!sites.has?(s)) { sites.push!(s) } }
             check(request)
         }

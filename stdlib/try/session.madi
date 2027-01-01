@@ -356,6 +356,7 @@ Try.extend {
     # Passwords go into a map, since recordings never have them
     .visit := { c, key, kind, known, passwords |
         method := key.before(' ')
+        if(kind.nil? && method == 'LOGIN') { kind = Replay.Person }
         fields := kind.nil? ? Map.new ! { Try.fields(c, kind, known) }
         fields.keys.each { name |
             if(fields.at(name).is?(Try.MadeUpPassword)) {
@@ -471,7 +472,9 @@ Try.extend {
     # like that, and otherwise what's in the examples or any text
     .reply := { c, number, request, examples, known |
         how := c.choose(6)
-        good := if(request.stream?) {
+        good := if(request.method == 'MAIL') {
+            Web.Reply { status = 250 }
+        } else if(request.stream?) {
             Web.Reply { status = 200 }
         } else if(!request.expects.nil?) {
             secrets := 0
@@ -487,6 +490,7 @@ Try.extend {
         }
 
         # These are never simpler, since they take as many choices
+        if(request.method == 'MAIL' && how == 5) { return(Web.failed('RCPT failed: 550: 550 No such user')) }
         how == 4 ? { Web.failed('No answer') } ! { how == 5 ? { Web.Reply { status = 500 } } ! good }
     }
 }

@@ -1,7 +1,7 @@
 # What a program does when someone visits its pages: which on is for a request,
 # what's in it, and what goes back. See serve.madi for the server itself
 needs(CSS, HTML, Markdown, Mirror, Password, VirtualMachine, Web)
-VisitMethod := one_of('GET', 'POST', 'PUT', 'PATCH', 'DELETE')
+VisitMethod := one_of('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'LOGIN')
 form_types := ['application/x-www-form-urlencoded', 'multipart/form-data']
 name_letters := 'A-Za-z0-9_?'.toCharacterSet
 OneOfType := one_of('a')._CLASS
@@ -85,8 +85,35 @@ Replay.extend {
     }
 
     # A route is written as it is in a request, such as GET /teas/{name}
-    .Route := type { method : VisitMethod, path : String }
+    .Route := type { method : VisitMethod, path : String, service : Record? }
     .Route.extend { .key := { -> String | .method ++ ' ' ++ .path } }
+
+    # Where people log in who have an account there, such as at Google. Services that don't say by themselves
+    # where that is have the three addresses for it
+    .LoginService := type {
+        address : String
+        id : String
+        secret : Secret?
+        scope : String = 'openid email profile'
+        more : List = []
+        failed : String?
+        authorize : String?
+        token : String?
+        person : String?
+        always('has all three addresses or none') { [authorize, token, person].count { a | a.nil? } % 3 == 0 }
+    }
+
+    # What madi try makes up for one without a type
+    .Person := type { sub : String, name : String?, email : String? }
+    .LoginService.extend {
+
+        # For on, which gets who it is. The server does what comes before that
+        .at := { path : String |
+            route := Replay.route('LOGIN', path)
+            if(path.has?('{')) { raise('A login needs the same path each time, so it cannot have ' ++ path) }
+            route.with { service = SELF }
+        }
+    }
     .route := { method, path |
         what := method.at(0).toString ++ method.offset(1).lc ++ '(' ++ path.toCode ++ ')'
         if(!path.startsWith('/') || path.has?('?') || path.has?(' ') || path.has?('#')) { raise(what ++ ' needs a path that starts with /, without what comes after a ?') }
@@ -103,7 +130,7 @@ Replay.extend {
         }
         .Route { method = method, path = path }
     }
-    .pages? := { code | ['Get', 'Post', 'Put', 'Patch', 'Delete'].any? { w | code.has?(w ++ '(') } }
+    .pages? := { code | code.has?('LoginService') || ['Get', 'Post', 'Put', 'Patch', 'Delete'].any? { w | code.has?(w ++ '(') } }
     .route? := { key | key.has?(' /') }
 
     # The parts of a path with their values, or Nil if one of them can't be read
@@ -148,7 +175,7 @@ Replay.extend {
     }
 
     # The methods that there's an on for with that path
-    .methods_for := { keys, path | VisitMethod.values.keep { m | !.find_route(keys, m, path).nil? } }
+    .methods_for := { keys, path | VisitMethod.values.keep { m | m != 'LOGIN' && !.find_route(keys, m, path).nil? } }
 
     # The names and values in a request, by where they're from. Lines in a form
     # end with \r\n, whatever the computer of the visitor does
@@ -244,6 +271,7 @@ Replay.extend {
     .reply_from := { key, box |
         value := box.at(0)
         what := { | method := key.before(' '); 'on(' ++ method.at(0).toString ++ method.offset(1).lc ++ '(' ++ key.after(' ').toCode ++ '))' }
+        if(value.nil? && key.startsWith('LOGIN ')) { return(Web.Reply { status = 303, headers = [['location', '/']] }) }
         if(value.nil?) { return(key.startsWith('GET ') ? { .plain_reply(404, 'Not found') } ! { Web.Reply { status = 204 } }) }
         if(value.is?(String)) {
             if(value.lc.trim.startsWith('<!doctype html')) { raise(what() ++ ' gave the text of a page, which would be shown as text. Use page \{ ... } instead') }
@@ -318,6 +346,7 @@ visit_words_for := { session |
         Delete := { path : String | Replay.route('DELETE', path) }
         Reply := Web.Reply
         Upload := Replay.Upload
+        LoginService := Replay.LoginService
         Password := Replay.password_type
 
         # Where the visitor goes next. An address from a visitor can't lead to

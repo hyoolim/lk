@@ -2,7 +2,7 @@
 needs(CodeChange, Mirror, VirtualMachine)
 
 # Starts the code apart from everything else, only to look at it
-start_fresh := { session, text, with_changes |
+start_fresh := { session, text, with_changes, calls |
     number_from := VirtualMachine._retrieve('number from')
     last_id := number_from(0)
 
@@ -11,11 +11,18 @@ start_fresh := { session, text, with_changes |
     watched? := watching(False)
     rescue { e | number_from(last_id); watching(watched?); raise(e) }
     unsent := session.web.nil? ? Nil ! { Replay.unsent_web(session.web.access) }
-    begin := { | Replay.start(session.seed, session.start_time, text, { t | Nil }, session@language, unsent, with_changes, session.loose, False, session.database) }
+    begin := { | Replay.start(session.seed, session.start_time, text, { t | Nil }, session@language, unsent, with_changes, session.loose, False, session.database, calls) }
     result := session.database.nil? ? { begin() } ! { session.database.without_change(@begin) }
     number_from(last_id)
     watching(watched?)
     result
+}
+
+# What other code asks when it starts is only asked once, although it starts more
+# than once: to see whether it works, to compare it, and in the end
+fresh_services := { session, text |
+    services := session.services
+    if(!services.nil?) { services.for_code(session.start_calls, services.calls_of(text)) }
 }
 
 # Does the same as change, but isn't a step. Remembers the names
@@ -24,7 +31,16 @@ change_code := { session, text, with_changes |
     if(session.database.nil?) { put_code(session, text, with_changes) } else { session.database.or_nothing { | put_code(session, text, with_changes) } }
 }
 put_code := { session, text, with_changes |
-    plan := CodeChange.plan(session, start_fresh(session, session.code, session.changes), start_fresh(session, text, with_changes))
+    services := session.services
+    calls_before := session.start_calls
+
+    # A recording has what it asked, and otherwise it's known from trying the code.
+    # A past can also put other code in front of a step
+    step? := session.doing.kind == 'code'
+    known_before := session.known_answers
+    new_calls := services.nil? ? [] ! { step? && !known_before.nil? ? { known_before.rest } ! { services.calls_of(text) } }
+    look := { text, changes, calls | start_fresh(session, text, changes, services.nil? ? Nil ! { services.for_code(calls_before, calls) }) }
+    plan := CodeChange.plan(session, look(session.code, session.changes, new_calls), look(text, with_changes, new_calls))
     parts := [session.code, session.changes, session.handlers, session.timers, session.starts, session.program, session.finish.at(0), session.doers, session.rules, session.promises, session.standing, session.broken, session.modules]
     kept_state := session.keeper.nil? ? Nil ! { session.keeper.now }
     now_time := session.time
@@ -57,6 +73,10 @@ put_code := { session, text, with_changes |
         forget_start := session.restart.at(0)
         forget_start()
         if(!session.keeper.nil?) { session.keeper.starting }
+        if(!services.nil?) {
+            session.known_answers = Replay.new_answers(calls_before ++ new_calls)
+            session.code_calls = new_calls
+        }
         session.start { session.run_program() }
         if(!session.keeper.nil?) { session.keeper.changed? = True; session.keeper.ran }
         session.time = now_time
@@ -74,6 +94,13 @@ put_code := { session, text, with_changes |
 
         # Drawing can say what there is to click
         session.draw()
+    }
+    if(!services.nil?) {
+        if(error.nil?) { session.start_calls = calls_before ++ new_calls }
+
+        # The rules after this step can go on with them
+        if(step?) { new_calls.each { c | session.doing.calls.push!(c) } } else { session.known_answers = known_before }
+        session.code_calls = step? ? session.doing.calls ! Nil
     }
     session.rules_due? = True
     session.former = Nil

@@ -1,0 +1,95 @@
+server := Container.start(Container.redis.with { args = ['redis-server', '--requirepass', 'ge:h@im', '--enable-debug-command', 'yes'] })
+old := Container.start(Container.redis.with { image = 'redis:5-alpine', args = ['redis-server', '--requirepass', 'geheim'] })
+address := 'redis://:ge%3Ah%40im@' ++ server.address
+shop := Redis.open(address ++ '/2')
+Tea := type { name : String, price : Decimal, day : Date? }
+chai := Tea { name = 'Chai', price = 4.5.decimal, day = Date.new(2026, 1, 2) }
+
+# Values and their types
+shop.set('tea:1', chai)
+expect(shop.get(Tea, 'tea:1'), chai)
+expect(shop.get(Tea, 'tea:2'), Nil)
+expect(shop.get(String, 'tea:1'), JSON.write(chai))
+shop.set('n', 5)
+expect([shop.get(Integer, 'n'), shop.get(String, 'n')], [5, '5'])
+shop.set('day', Date.new(2026, 1, 2))
+expect([shop.get(Date, 'day'), shop.get(String, 'day')], [Date.new(2026, 1, 2), '2026-01-02'])
+['', '마디 😀', String.from_bytes([0, 255, 13, 10])].each { text | shop.set('text', text); expect(shop.get(String, 'text').bytes, text.bytes) }
+expect_error('must be an Integer') { shop.get(Integer, 'day') }
+expect_error('cannot have Nil') { shop.set('n', Nil) }
+
+# For a while, and only the first one
+shop.set('soon', 'a', 50.ms)
+expect(shop.get(String, 'soon'), 'a')
+VirtualMachine.sleep(100.ms)
+expect(shop.get(String, 'soon'), Nil)
+expect([shop.add?('lock', 1, 50.ms), shop.add?('lock', 2), shop.get(Integer, 'lock')], [True, False, 1])
+VirtualMachine.sleep(100.ms)
+expect(shop.add?('lock', 3), True)
+expect([shop.keys('t*'), shop.delete('lock', 'n', 'none'), shop.delete()], [['tea:1', 'text'], 2, 0])
+
+# Any command and what it answers
+shop.run('hset', 'h', 'a', 1, 'b', 2)
+expect(shop.run('hgetall', 'h'), Map.new([['a', '1'], ['b', '2']]))
+shop.run('sadd', 's', 'x')
+expect(shop.run('smembers', 's'), ['x'])
+shop.run('zadd', 'z', 1.5, 'a')
+expect(shop.run('zscore', 'z', 'a'), 1.5)
+expect(shop.run('exists', 'h'), 1)
+expect(shop.run('eval', "redis.setresp(3); return \{true, false}", 0), [True, False])
+expect(shop.run('eval', "redis.setresp(3); return \{map=\{a=\{double=2.5}}}", 0), Map.new([['a', 2.5]]))
+ask := { kind | shop.run('debug', 'protocol', kind) }
+expect(['bignum', 'double', 'null', 'true', 'set'].map(@ask), ['1234567999999999999999999999999999999', 3.141, Nil, True, [0, 1, 2]])
+expect(['verbatim', 'attrib'].map(@ask), ["This is a verbatim\nstring", 'Some real reply following the attribute'])
+
+# Several at once
+expect(shop.run_all([['incr', 'c'], ['incr', 'c'], ['get', 'c']]), [1, 2, '2'])
+expect([shop.run_all([]), shop.run_together([])], [[], []])
+expect(shop.run_together([['incr', 'c'], ['get', 'c']]), [3, '3'])
+expect_error("unknown command 'nope'") { shop.run_together([['incr', 'c'], ['nope']]) }
+expect(shop.get(Integer, 'c'), 3)
+e := expect_error('WRONGTYPE') { shop.run_together([['incr', 'c'], ['incr', 'h']]) }
+expect(e.is?(Redis.Refused), True)
+expect(['a', 'b', 'c'].map { k | shop~run('set', k, k) } .unique, ['OK'])
+
+# Messages
+news := shop.listen('news', 'news', 'x.*')
+expect([shop.publish('news', chai), shop.publish('x.1', 'hi'), shop.publish('y', 'hi')], [1, 1, 0])
+first := news.next(5.s)
+expect([first.channel, first.read(Tea)], ['news', chai])
+expect(news.next(5.s), Redis.Message { channel = 'x.1', text = 'hi' })
+expect(news.next(50.ms), Nil)
+shop.publish('news', 1)
+shop.publish('news', 2)
+found := []
+news.each { m | found.push!(m.read(Integer)); if(found.size == 2) { news.close! } }
+expect(found, [1, 2])
+expect_error('This connection is closed') { news.next(1.s) }
+expect_error('needs the name of a channel') { shop.listen }
+
+# After something broke
+expect_error('ERR') { shop.run('incr', 'day') }
+Redis.open(address).run('client', 'kill', 'type', 'normal')
+expect(shop.run('ping'), 'PONG')
+expect_error('Took longer') { within(20.ms, shop~run('blpop', 'nothing', 1)) }
+expect(shop.run('ping'), 'PONG')
+shop.close!
+expect_error('This connection is closed') { shop.run('ping') }
+expect(shop.toString, 'Redis')
+
+# Logging in
+expect_error('needs a password') { Redis.open('redis://' ++ server.address).run('ping') }
+expect_error('WRONGPASS') { Redis.open('redis://:no@' ++ server.address).run('ping') }
+expect_error('DB index is out of range') { Redis.open(address ++ '/99').run('ping') }
+Redis.open(address).run('acl', 'setuser', 'ann', 'on', '>x', '~*', '+@all')
+expect(Redis.open('redis://ann:x@' ++ server.address).run('acl', 'whoami'), 'ann')
+
+# One from before maps and the like
+before := Redis.open('redis://:geheim@' ++ old.address)
+before.run('hset', 'h', 'a', 1)
+expect(before.run('hgetall', 'h'), ['a', '1'])
+expect(before.get(String, 'none'), Nil)
+quiet := before.listen('x.*')
+before.publish('x.1', 'hi')
+expect(quiet.next(5.s).text, 'hi')
+expect_error('invalid password') { Redis.open('redis://:no@' ++ old.address).run('ping') }

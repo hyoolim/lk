@@ -63,12 +63,17 @@ Runs.extend {
             p.at('others').each { kind, list | others.update!(kind, []) { l | l ++ some_of(list, most) } }
             p.at('recordings').each { r | recordings.push!(r) }
             p.at('found').each { s |
+                s.set!(4, s.at(4).keep { c | trouble?(c) } ++ s.at(4).reject { c | trouble?(c) })
                 key := key_of(s)
                 if(!groups.has?(key)) { groups.set!(key, Group.new(s.at(2), key)) }
                 groups.at(key).add!(s)
             }
         }
-        all := groups.values.sort { a, b | b.size <=> a.size }
+
+        # Errors and broken rules come first, since they're wrong whatever the change was for
+        all := groups.values.sort_by { g | -g.size }
+        bad? := { g | trouble?(g.steps.at(0).at(4).at(0)) }
+        all = all.keep { g | bad?(g) } ++ all.reject { g | bad?(g) }
 
         # In a recording, the first difference is a cause for sure. Others are tried with the old code before them
         unclear := all.reject { g | g.direct? }
@@ -101,6 +106,12 @@ Runs.extend {
             causes.size > 0 ? { causes.min_by { d | d.size } .follows.push!(g) } ! { following.push!(g) }
         }
         .Summary.new(recordings.sort_by { r | r.at(0) }, counts, others, direct, following, .never_ran(lines), lines.any? { [whole, left] | whole.at(0).size + whole.at(1).size > 0 })
+    }
+
+    # An error or a broken rule that the old code didn't have
+    trouble? := { change |
+        bad := { text | !text.nil? && (text.startsWith('breaks the rule ') || text.startsWith('Error: ')) }
+        change.at(3) && bad(change.at(2)) && !bad(change.at(1))
     }
 
     # What it printed says more than the variables. The first difference of those is enough, since a step

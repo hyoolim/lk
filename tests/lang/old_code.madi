@@ -1,0 +1,61 @@
+# Code of old recordings has to mean the same now. Each of these is how something was written
+# back then, and how it's written now
+Tester := use('tester').Tester
+Tester.new('Old code').do {
+    dots := { code | OldCode.renew_dots(code, False) }
+    tidy := { code | OldCode.renew_dots(code, True) }
+    dollars := { code | OldCode.renew_dollars(code) }
+    same := { code | OldCode.renew_same(code) }
+
+    # What's in texts and comments isn't code
+    # Except that the first line never was code if it starts with a #
+    .test('first line', dots("#* .>f\na + b .>g"), "#* .>f\n(a + b).g")
+    others := [
+        'y #* x .>f and $x ~= y * toBoolean *# 1'
+        "# x .>f and $x ~= y\n1"
+        "#!/usr/bin/env madi .>f $x\n1"
+        "'it\\'s .>f $x ~= y'"
+        '"a .>f $x ~= y \\" \\{ .>g"'
+        '0c$.code + 0c\\$.code + 0c\\\\.code'
+        '0xff + 1_000.5e-3 + 2e5 + 3.size'
+    ]
+    .test('texts and comments', others.reject { c | dots(c) == c && dollars(c) == c && same(c) == c }, [])
+    .test('code around them', dots("\n#* .>f *# a + b .>f # .>g\n0c\\$ + 1 .>f"), "\n#* .>f *# (a + b).f # .>g\n(0c\\$ + 1).f")
+
+    # What can't be read stays as it is
+    broken := ["a .>f $b ~= c 'x", 'a .>f $b ~= c #* x', 'a .>f $b ~= c "x', 'a .>f $b ~= c 0c', 'a .>f $b ~= c 0c\\', 'a .>f toBoolean as "', '~= b .> $']
+    each_way := [@dots, @tidy, @dollars, @same, { c | OldCode.hide_to_boolean(c) }, { c | OldCode.hide_as(c) }, { c | OldCode.escape_braces(c) }]
+    .test('broken code', broken.limit(6).reject { c | each_way.all? { way | way(c) == c } }, [])
+    .test('a sign without a value', same('~= b'), '~= b')
+    .test('closed too often', [dots('a + b .>f } + c .>g'), dollars('$a } $b'), same('a ~= b } c ~= d')], ['(a + b).f } + c .>g', 'a.toString } $b', 'a.same_object?(b) } c ~= d'])
+
+    # For everything before it
+    .test('dots', dots('x := a + b .>f'), 'x := (a + b).f')
+    .test('a value in a text', dots('"{a + b .>f} and {c .>g}!" .>size'), '"{(a + b).f} and {c.g}!".size')
+    .test('after a name in quotes', dots('a.`+ .>f'), 'a.`+ .f')
+    .test('after a block', dots('a.map { x } .>f'), 'a.map { x } .f')
+    .test('a type', dots('f := { x : Integer? .>y | 1 }'), 'f := { (x : Integer?).y | 1 }')
+    .test('not', [tidy('a .>not?'), tidy('a + b .>not?'), tidy('(a .>not?)'), tidy('a&&b .>not?'), tidy('-a .>not?'), tidy('1 .>not?')], ['!a', '!(a + b)', '(!a)', '!(a&&b)', '!(-a)', '!(1)'])
+    .test('all of it', dots('x := a ~>f'), '(x := a)~f')
+
+    # To a String
+    .test('dollars', dollars('$a ++ $b.c ++ $(a + b) ++ $f(1, 2)'), 'a.toString ++ b.toString.c ++ (a + b).toString ++ f(1, 2).toString')
+    .test('two of them', dollars('$ $a'), 'a.toString.toString')
+    .test('with signs', [dollars('$ -a'), dollars('- $a'), dollars('$ !a'), dollars('! $a'), dollars('! $a.b'), dollars('$ !a.b'), dollars('- $ -a'), dollars('$ ~a'), dollars('$if(a) { b } else { c }.d'), dollars("$a \{\n}\nb")], [
+        '(-a).toString', '- (a.toString)', '(!a).toString', '! a.toString', '! a.toString.b', '(!a.b).toString', '- ((-a).toString)', '(~a).toString'
+        'if(a) { b } else { c }.toString.d', "a \{\n}.toString\nb"
+    ])
+    .test('dollars in a text', dollars('"{$a} b {$c}"'), '"{a.toString} b {c.toString}"')
+    .test('dollars in lists', dollars('[$a, $b; $c | $d]'), '[a.toString, b.toString; c.toString | d.toString]')
+
+    # The same object
+    .test('same', [same('a ~= b'), same('a + b ~= c'), same('a.b ~= c + 1 && d'), same('-a ~= b'), same('~a ~= b')], ['a.same_object?(b)', '(a + b).same_object?(c)', 'a.b.same_object?(c + 1) && d', '(-a).same_object?(b)', '(~a).same_object?(b)'])
+    .test('same in other things', [same('f(a ~= b, c ~= d)'), same('{ a ~= b }'), same('"{a ~= b} c"'), same('a.\'~=\'(b)')], ['f(a.same_object?(b), c.same_object?(d))', '{ a.same_object?(b) }', '"{a.same_object?(b)} c"', 'a.same_object?(b)'])
+    .test('same over lines', same("a ~=\n b\nc ~= d"), "a.same_object?(\n b)\nc.same_object?(d)")
+
+    # Names that are used for something else now
+    .test('toBoolean', [OldCode.hide_to_boolean("a.toBoolean || b.'toBoolean' || 'toBoolean'"), OldCode.hide_to_boolean('"{a.toBoolean} {b}"')], ["a._to_boolean || b._to_boolean || 'toBoolean'", '"{a._to_boolean} {b}"'])
+    .test('as', [OldCode.hide_as('a.as(b)'), OldCode.hide_as('a@as'), OldCode.hide_as('{ as := 5 }'), OldCode.hide_as('"{a.as(b)} {c.as(d)}"')], ['a._as(b)', 'a@_as', '{ as := 5 }', '"{a._as(b)} {c._as(d)}"'])
+    .test('a brace in double quotes', OldCode.escape_braces('"a { b" ++ \'{\' ++ "\\{"'), '"a \\{ b" ++ \'{\' ++ "\\{"')
+    .finish
+}

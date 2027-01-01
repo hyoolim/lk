@@ -93,16 +93,35 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(madi m)
 endif()
 
-# Web requests (src/ext/web.c), which is only loaded by programs that make them. It looks for libcurl then
-add_library(madi-web MODULE src/ext/web.c)
-target_include_directories(madi-web PRIVATE
+# Web requests (src/ext/web.c), and connections to databases and others (src/ext/connection.c). Each is only loaded by
+# programs that make them. They look for libcurl when they need it
+foreach(extension web connection)
+    add_library(madi-${extension} MODULE src/ext/${extension}.c src/ext/curl.c)
+    target_include_directories(madi-${extension} PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/src/rt
+    )
+    target_link_libraries(madi-${extension} PRIVATE madi ${CMAKE_DL_LIBS})
+    set_target_properties(madi-${extension} PROPERTIES SUFFIX ".so")
+    install(TARGETS madi-${extension} DESTINATION lib/madi)
+endforeach()
+
+# Signatures with RSA and ES256 (src/ext/sign.c), which are made by what the computer has for that
+add_library(madi-sign MODULE src/ext/sign.c)
+target_include_directories(madi-sign PRIVATE
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/src/rt
 )
-target_link_libraries(madi-web PRIVATE madi ${CMAKE_DL_LIBS})
-set_target_properties(madi-web PROPERTIES SUFFIX ".so")
-install(TARGETS madi-web DESTINATION lib/madi)
+target_link_libraries(madi-sign PRIVATE madi ${CMAKE_DL_LIBS})
+
+if(APPLE)
+    target_link_libraries(madi-sign PRIVATE "-framework CoreFoundation" "-framework Security")
+endif()
+
+set_target_properties(madi-sign PROPERTIES SUFFIX ".so")
+install(TARGETS madi-sign DESTINATION lib/madi)
 
 # Databases (src/ext/database.c), which are only loaded by programs that have one. SQLite is in there too
 add_library(madi-sqlite OBJECT src/ext/sqlite/sqlite3.c)
@@ -286,12 +305,28 @@ add_test(
     COMMAND sh ${CMAKE_SOURCE_DIR}/tests/api/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
 )
 add_test(
+    NAME web-ai
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/web/ai.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+)
+add_test(
+    NAME telemetry
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/telemetry/telemetry.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+)
+add_test(
+    NAME connection
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/connection/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+)
+add_test(
+    NAME replay-services
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/replay/services.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+)
+add_test(
     NAME pages
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/pages/pages.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
 )
 
 # These wait for a moment here and there, which goes wrong on a busy computer
-set_tests_properties(commands web api pages PROPERTIES RUN_SERIAL TRUE)
+set_tests_properties(commands web api telemetry connection replay-services pages PROPERTIES RUN_SERIAL TRUE)
 
 # Random programs with a database. They take real time too, but it doesn't matter how much
 add_test(

@@ -47,9 +47,15 @@ Log.extend {
     say := { level, message, fields |
         if(levels.position(level) >= levels.position(settings.level)) {
             STDERR.write(write_line(level, message, fields) ++ Newline)
+            listeners.each { l | l(level, message, fields.map { [name, value] | [name, in_json(value)] }) }
         }
         Nil
     }
+
+    # Who else gets the lines, such as Telemetry
+    listeners := []
+    .listeners := { | listeners }
+    .fields_in := { fields | values_in(@fields).map { [name, value] | [name, in_json(value)] } }
     .debug := { message : String | say('debug', message, []) }
     .debug += { message : String, fields : Function | say('debug', message, values_in(@fields)) }
     .info := { message : String | say('info', message, []) }

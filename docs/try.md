@@ -83,7 +83,7 @@ It makes up the replies. To say what's in one, give the request the type of its 
 fetch(Request { url = 'https://api.example.com/rates', expects = Rates })
 ```
 
-A [stream](library.md#replies-bit-by-bit) gets any number of events, each with JSON of that type, and other clicks can come in between.
+A [stream](library.md#replies-bit-by-bit) gets any number of events, each with JSON of that type, and other clicks can come in between. [`AI`](library.md#ai) says itself what its replies are like, so a model answers with any text, with values of your type, or wants to use one of your tools.
 
 Or name some recordings after the program. Their replies are used for the same requests, and their texts for clicks:
 

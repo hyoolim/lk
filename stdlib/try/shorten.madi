@@ -26,7 +26,7 @@ Try.extend {
         mistake
         allowed
         ---
-        header := recording.state.nil? ? { Replay.header(recording.program, code, seed, recording.access, recording.loose, Replay.here, recording.database) } !
+        header := recording.state.nil? ? { Replay.header(recording.program, code, seed, recording.access, recording.loose, Replay.here, recording.database, recording.services) } !
             { Replay.last_header(recording.program, code, seed, recording.access, recording.last, recording.state, Replay.here) }
         lines := []
         words := []
@@ -89,8 +89,9 @@ Try.extend {
         write! := { step, refused, asked, text, error |
             title := Replay.title(step.kind, step.name, step.time)
             said := (error.nil? && session.history.size > 0 ? { session.history.last } ! { session.doing }).answers
+            did := error.nil? && session.history.size > 0 ? { session.history.last } ! { session.doing }
             block := Replay.has_block?(step) ? { Replay.indent(step.block) } ! ''
-            lines.push!(title ++ block ++ Replay.show_answers(said) ++ (refused.nil? ? '' ! { 'refused ' ++ refused ++ Newline }) ++ asked ++ Replay.output(text, error))
+            lines.push!(title ++ block ++ Replay.show_answers(said) ++ Replay.show_calls(did.calls) ++ (refused.nil? ? '' ! { 'refused ' ++ refused ++ Newline }) ++ Replay.show_calls(did.calls_after) ++ asked ++ Replay.output(text, error))
             if(step.kind != 'start') {
                 words.push!([step, step.time - last_time, refused])
                 left.push!(step)
@@ -150,7 +151,7 @@ Try.extend {
         waits? := { number | session.asked.at(number).nil?.not? }
         do_all := { |
             error := Try.attempt(Try.ShortenLimit) {
-                session = recording.state.nil? ? { Replay.start(seed, time, code, @out, Replay@no_language, web, Nil, recording.loose, False, Replay.database_of(recording)) } !
+                session = recording.state.nil? ? { Replay.start(seed, time, code, @out, Replay@no_language, web, Nil, recording.loose, False, Replay.database_of(recording), Replay.services_of(recording)) } !
                     { Replay.begin(recording, time, code, @out, Replay@no_language, web, Nil) }
                 session.respond.set!(0, @respond)
             }
@@ -210,6 +211,8 @@ Try.extend {
         step.lines.each { l | again.lines.push!(l) }
         step.asks.each { a | again.asks.push!(a) }
         step.answers.each { a | again.answers.push!(a) }
+        step.calls.each { c | again.calls.push!(c) }
+        step.calls_after.each { c | again.calls_after.push!(c) }
         again
     }
 

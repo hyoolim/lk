@@ -126,5 +126,20 @@ Tester.new('Decimal and Money').do {
     .test('comma in the wrong place', error { Money.read('1234,500 USD') }, "'1234,500 USD' is not an amount such as 4.50")
     .test('short names', [1.jpy, 1.inr, 1.cny, 1.cad, 1.aud, 1.chf].map { m | m.currency }, ['JPY', 'INR', 'CNY', 'CAD', 'AUD', 'CHF'])
     .test('Money as code', [1.5.cad.toCode, Money.new(5, 'KWD').toCode, most.toCode], ['1.5.cad', "Money.new(5, 'KWD')", "Money.read('9999999999999999.00 USD')"])
+
+    # A Decimal on both sides, and next to other numbers
+    .test('Decimal minus Decimal', [1.decimal - 0.9.decimal, 0.5.decimal - 1.25.decimal], [0.1.decimal, -0.75.decimal])
+    .test('no more of a small one', [0.001.decimal.round(2), 0.005.decimal.round(2), 1.5.decimal.round(4)].map { d | d.toCode }, ['0.decimal', '0.01.decimal', '1.5.decimal'])
+    .test('abs of both', [-2.5.decimal.abs, 2.5.decimal.abs, 0.decimal.abs], [2.5.decimal, 2.5.decimal, 0.decimal])
+    .test('already a Decimal', 1.10.decimal.decimal, 1.1.decimal)
+    .test('times a negative', [123456789012.5.decimal * -0.25.decimal, -0.5.decimal * -0.5.decimal], [-30864197253.125.decimal, 0.25.decimal])
+    .test('a number by a Decimal', error { 1 / 2.decimal } .startsWith('Dividing a Decimal may never end'), True)
+    rate := 2
+    .test('number *= Decimal', { | rate *= 1.5.decimal; rate }(), 3.decimal)
+    .test('types as text', [Decimal.toString, Money.toString, Money.toCode], ['Decimal', 'Money', 'Money'])
+    .test('a total from 0', error { 0 + 5.usd }, "Cannot add Money to a number. Use Money for both, so a total starts with Money.new(0, 'USD')")
+    .test('sum of Money', [[1.usd, 2.5.usd].sum, [1, 2].sum { n | n.usd }], [3.5.usd, 3.usd])
+    Bill := type { total : Money }
+    .test('Money from JSON', JSON.read('{"total":"4.50 EUR"}', Bill).total, 4.5.eur)
     .finish
 }

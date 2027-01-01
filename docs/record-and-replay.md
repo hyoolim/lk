@@ -9,6 +9,7 @@ Madi can save everything that reaches a program from outside, and run it again w
 - [Rules that always hold](#rules-that-always-hold)
 - [Web requests](#web-requests)
 - [A database](#a-database)
+- [Other services](#other-services)
 - [What makes a replay the same](#what-makes-a-replay-the-same)
 - [The recording](#the-recording)
 - [When a replay stops](#when-a-replay-stops)
@@ -341,6 +342,8 @@ The [`~`](language.md#doing-more-than-one-thing-at-once) starts the second reque
 | `fetch(address) { reply \| ... }` | Asks for an address, and runs the block when the reply is there. `now` and `random` in the block belong to the reply |
 | `fetch(Request { ... })` | Both also work with a method, headers or a body. [Web](library.md#web) lists what a `Request` and a `Reply` have |
 | `stream(address) { event \| ... }` | Runs the block with each part of a reply [while it still comes](library.md#replies-bit-by-bit), waits for the end, and gives the reply. It takes a `Request` too. Other clicks can come between two parts |
+| `AI` | [AI models](library.md#ai), with the requests and replies in the recording |
+| `Mail` | [Mail](library.md#mail), for `--web smtp://mail.example.com`. It goes out once the step is over, and only if that was fine |
 | `encode(text)` | Text the way it has to be in an address, as in `'?q=' ++ encode(search.text)` |
 | `secret('NAME')` | A [Secret](library.md#secret), which stands for a password or token |
 
@@ -381,11 +384,12 @@ madi record --web api.example.com --secret SHOP_KEY --secrets staging.env shop.m
 
 A file has lines such as `SHOP_KEY=value`, and `#` in front of comments. `--secrets` can be used more than once. The last file that has a name wins, and the environment is used for names that aren't in any of them. Keep these files out of git.
 
-- For a user and a password write `Request { ... }.login('jo', secret('SHOP_KEY'))`, and for Amazon `.aws(...)`, see [Logins and signatures](library.md#logins-and-signatures). The recording only has how it was signed.
+- For a user and a password write `Request { ... }.login('jo', secret('SHOP_KEY'))`, and for Amazon `.aws(...)`, see [Logins and signatures](library.md#logins-and-signatures). Google and Apple take [a token](library.md#tokens-for-google-and-apple) from `secret('GOOGLE_KEY').jwt(...)`. The recording only has how it was signed.
 - With more than one site, say which one it's for: `--secret SHOP_KEY@api.example.com`. It isn't sent to others.
 - `Authorization`, `Cookie`, `X-Api-Key` and similar headers have to use `secret`. So do parts of an address such as `token=` and `api_key=`.
 - A secret in a [stream](library.md#replies-bit-by-bit) is taken out of every part. What a stream `expects` can't have a `Secret` in it.
 - Cookies that a server sets are left out of replies.
+- A visitor of a [website](websites.md) can type `{secret:SHOP_KEY}` too, and that stays what it is. What `secret` gives ends in something that nobody can guess, as in `{secret:SHOP_KEY-5f0c9a3be17d2846}`, which is another one in each recording. Madi takes that off before a page or anything else goes to a visitor, and when it prints.
 
 #### Secrets in a reply
 
@@ -453,6 +457,45 @@ Broken rule: sold more than there is
 - Rows without an `order by` can come in another order with another version of Madi, which comes with its own SQLite.
 - `--last` and `--database` don't go together yet.
 
+## Other services
+
+A program can also use a [database or queue](services.md) that runs somewhere else. `--service` gives it a name, and says where it is:
+
+```sh
+madi record --service cache=redis://localhost shop.madi
+```
+
+The program gets it with `service('cache')`, and never sees the address. That often has a password, so it can also be the name of something in the environment, or in a file for `--secrets`: `--service cache=SHOP_REDIS`.
+
+Nobody can take a copy of a whole server. So the recording has every question with its answer, and a replay gives those answers:
+
+```
+click 1798505322.50762 look
+called cache [["GET","tea"]]
+    ["green"]
+> green
+```
+
+- **A replay never connects to anything.** Neither does a [past](#a-past-as-a-value) or `madi compare`.
+- **Other code can only ask what the recording knows.** If it asks something else, the replay stops there and says what it was. When code changes while a program runs, it starts again, but what it asks the same way isn't asked again.
+- **The answers are in the recording**, so think about where you keep one with data about people.
+- **If a step is refused, a database forgets what it did**, like the variables. Others such as Redis keep it, since nothing can take that back.
+- **One step asks after another.** While a service takes long to answer, everybody waits.
+- Rules and what's drawn can only ask databases, and only read. For others, keep what they answer in a variable.
+- `madi try` can't make up what a service answers, so it doesn't try such programs. `--last` and `--service` don't go together yet.
+
+## Telemetry
+
+`--telemetry` sends what a program does, and how long it takes, to where people look at that, such as Grafana, as [`Telemetry`](library.md#telemetry) does:
+
+```sh
+madi record --telemetry http://localhost:4318 shop.madi
+```
+
+The program doesn't need to know. Each step is a span, such as `click order` or `GET /orders/{id}`, with the requests that it made and what came of their replies. What it prints are lines, and errors, refused steps and broken rules are there too. Names and values of an action stay here, but what the program prints doesn't.
+
+The name of the service is that of the program. The headers for a key come from `OTEL_EXPORTER_OTLP_HEADERS`, as in `api-key=abc`. None of this is in the recording, and a replay sends nothing.
+
 ## What makes a replay the same
 
 - **Time stands still during a step.** `now` comes from the recording.
@@ -512,10 +555,12 @@ end 1798505322.508681
 | `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3`. It also means `loose types` and `loose logic` |
 | `loose types` | Lists and maps take anything after they were put somewhere, and types from two calls are never equal, like in a `gibo 5`. It also means `loose logic` |
 | `loose logic` | `&&` and `\|\|` take any value, and `0`, `Nil` and what's empty count as false, like in a `gibo 7` |
-| `last minutes` | It was made with [`--last`](#only-the-last-minutes). These start with `gibo 12`, and others still with `gibo 11` |
+| `last minutes` | It was made with [`--last`](#only-the-last-minutes). These start with `gibo 12` |
+| `marks end` | What the names of secrets end in, so that nobody can type one. Recordings with this line start with `gibo 13`, and `madi compare` leaves it out |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
 | `database` | What was in the [database](#a-database) at the start, as SQL that makes it again, indented by four spaces |
+| `service name kind` | One of the [other services](#other-services) that it used, without its address. These start with `gibo 13` |
 | `code` | The program follows, indented by four spaces. Each file of a module comes after a line such as `#: file cart/prices.madi` |
 | `state` | In place of `code`, if the start is gone: what the program was like when the recording starts, with its code, indented by four spaces |
 | `start time` | The start of the program, or of what's left |
@@ -525,6 +570,8 @@ end 1798505322.508681
 | `run time code` | A line of code that ran inside the program. Used by the playground |
 | `code time` | Other code from there on, indented by four spaces |
 | `ask number method address` | A web request that the step above made. Its headers, an empty line and its body follow, indented by four spaces |
+| `called name question` | What the step above asked [another service](#other-services), as JSON. The answer follows, indented by four spaces. Below `refused` it's what the rules asked once the step was undone |
+| `failed name question` | The same for an error, with its message and code |
 | `refused name` | The step above broke this rule, so it was undone |
 | `visit time number METHOD address` | A request to a [website](websites.md). Its headers, an empty line and its body follow, indented by four spaces. `visitor` in the headers is who it was |
 | `sent number status` | What the request with that number got, with its headers and body in the same way. A picture only has its size and hash |
@@ -709,6 +756,7 @@ No recording runs these changes, so nobody knows what they do:
 
 - **Every step runs with the old and the new code, side by side.** What's compared is what it prints, sends and asks for, its errors, the rules it breaks, and all variables. So a change that nobody sees yet, as in a number that's printed next week, is there too.
 - **The same difference in many recordings is one.** Numbers and what was given to a step don't count as different.
+- **Errors and broken rules come first,** then what happens in the most recordings. Only the first 10 are shown, so add [rules](#rules-that-always-hold) for what must never happen. They can't get lost among what you changed on purpose.
 - **"Only when" is a guess from the steps,** and there's none if chance could explain it. It looks at what was given to the step, variables, fields of the record that the step is about, and numbers that the old code printed. "Nearly only when" has a few exceptions.
 - **"Because of that"** has the steps that do the same as before if nothing before them was different, and an example of what someone sees then.
 - **It can't know what you wanted.** A difference can be a mistake or the reason for the change. Look for the ones you didn't expect.

@@ -182,9 +182,9 @@ Database.extend {
         store := session.database
         Database.asking(
             { sql, values, only_reads? | session.note_asked(); store.ask(sql, values, only_reads? || session.finishing?, session.time) }
-            { sql |
+            { word |
                 if(session.finishing?) { raise('Use change in an on or every, and not while drawing or in a rule') }
-                store.control(sql)
+                store.control(Database.SQLite.words.at(word))
             }, { | True }
         )
     }

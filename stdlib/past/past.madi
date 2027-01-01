@@ -84,6 +84,7 @@ Past.extend {
         origin := .source(recording.program, recording.code, recording.seed, recording.access, steps, language, recording.loose, recording.database)
         origin.state = recording.state
         origin.last = recording.last
+        origin.services = recording.services.size == 0 ? Nil ! { recording.services }
         Past.new(origin, PastPlan {
             code = recording.code, known = steps.size - 1, stop = steps.size - 1
             until = last.kind == 'end' ? { last.time } ! Nil
@@ -101,8 +102,10 @@ Past.extend {
         language
         loose
         database
+        services
         ---
         source := .source(program, code, seed, web.nil? ? Nil ! { web.access }, steps, language, loose, database)
+        source.services = services
         up_to := { count, time, before? | Past.new(source, Past.plan_up_to(PastPlan { code = code, known = 0, stop = 0 }, count, time, before?)) }
         SCOPE
     }
@@ -132,6 +135,9 @@ Past.extend {
         # For a recording that only has the last minutes
         state := Nil
         last := Nil
+
+        # The kind of each by its name, see replay/services.madi
+        services := Nil
 
         # What madi show keeps for the next time, see states.madi, and whether no code of the program is running
         states := Nil

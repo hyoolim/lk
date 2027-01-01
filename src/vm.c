@@ -19,8 +19,8 @@
 #include "num.h"
 #include "obj.h"
 #include "pack.h"
-#include "password.h"
 #include "parser.h"
+#include "password.h"
 #include "rand.h"
 #include "record.h"
 #include "scope.h"
@@ -3345,13 +3345,13 @@ static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {
 
             // What's held back is still collected right after
             if (gc->holds == 0) {
-                vm->objects_made += (int64_t)gc->new_values;
+                size_t made = madi_gc_take_made(gc);
+
+                vm->objects_made += (int64_t)made;
 
                 // Counted here, since this doesn't happen often. That makes it free for everything else
                 if (vm->object_limit > 0) {
-                    if (vm->object_limit <= gc->new_values) {
-                        gc->new_values = 0;
-
+                    if (vm->object_limit <= made) {
                         // Saying where it was needs some too, and it can happen again if the program rescues this
                         vm->object_limit = 1000000;
                         vm->was_limit_reached = true;
@@ -3359,10 +3359,8 @@ static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {
                         madi_vm_raise_cstr(vm, "This took too long");
                     }
 
-                    vm->object_limit -= gc->new_values;
+                    vm->object_limit -= made;
                 }
-
-                gc->new_values = 0;
             }
         }
 

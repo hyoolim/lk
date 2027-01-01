@@ -1,0 +1,53 @@
+# Stands in for a service in tests: keeps texts in a file, and can undo a change. Usage: notes.madi command arguments
+Notes := Object.with { }
+Refused := Error.with { }
+Notes.extend {
+    .Refused := Refused
+    .refused := { message, code | e := Refused.new(message); e.extend { .code := code }; e }
+    .asking := { ask |
+        made := Object.with { }
+        made.extend {
+            .get := { name | ask(['get', name]) }
+            .set := { name, value | ask(['set', name, value]) }
+            .break := { | ask(['break']) }
+        }
+        made
+    }
+    .for_steps := { url |
+        path := url.offset(8)
+        load := { | File.new(path).exists? ? { Replay.service_value(File.read(path)) } ! { Map.new } }
+        kept := load()
+        now := Map.new(kept.pairs)
+        before := now
+        log := { what | File.append(path ++ '.log', what ++ Newline); Nil }
+        ask_it := { request |
+            log(Replay.service_text(request))
+            now = Map.new(now.pairs)
+            if(request.at(0) == 'break') { raise(Notes.refused('no such thing', 'E1')) }
+            if(request.at(0) == 'set') { now.set!(request.at(1), request.at(2)) }
+            now.at(request.at(1))
+        }
+        read_only := { request | if(request.at(0) != 'get') { raise('This only reads') }; now.at(request.at(1)) }
+        make := { |
+            ask := @ask_it
+            read := @read_only
+            mark := { | log('mark'); before = now; Nil }
+            undo := { | log('undo'); now = before; Nil }
+            settle := { | log('settle'); kept = now; File.write(path, Replay.service_text(kept)); Nil }
+            roll_back := { | log('roll back'); now = kept; Nil }
+            close := { | log('close'); Nil }
+            SCOPE
+        }
+        make()
+    }
+}
+Replay.service_kinds.set!('notes', { | Notes })
+command := args.shift!
+if(command == 'record') { Replay.record_command(args) }
+if(command == 'run') { Replay.run_command(args) }
+if(command == 'replay') { Replay.replay_command(args) }
+if(command == 'compare') { ModuleRecording.compare_command(args) }
+if(command == 'shorten') { Try.shorten_command(args) }
+if(command == 'past') { Global._include(args.at(0)) }
+if(command == 'try') { Try.command(args) }
+if(command == 'show') { WhatRan.command(args) { path | Global._include(path) } }

@@ -2,9 +2,11 @@
 # Web.fetch. A recorded one gets words that are limited to the sites and
 # secrets it was given, see Web.access and replay/words.madi.
 #
+# A mail is a request with the method MAIL, see mail.madi.
+#
 # Everything here is plain Madi, except for the carrier that sends what
 # it's given. That's libcurl, in src/ext/web.c, or the browser's fetch.
-WebMethod := one_of('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD')
+WebMethod := one_of('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'MAIL')
 Web := Object.with { }
 Web.extend {
     .Request := type {
@@ -81,8 +83,8 @@ Web.extend {
     # was checked.
     .site := { url |
         lower := url.lc
-        start := lower.startsWith('https://') ? 8 ! { lower.startsWith('http://') ? 7 ! 0 }
-        if(start == 0) { raise("The address '" ++ url ++ "' has to start with https:// or http://") }
+        start := ['https://', 'http://', 'smtps://', 'smtp://'].find { s | lower.startsWith(s) } .toString.size
+        if(!lower.at(0, start).has?('://')) { raise("The address '" ++ url ++ "' has to start with https:// or http://") }
         end := url.find('/?#'.toCharacterSet, start) ||| url.size
         host := lower.at(start, end - start)
         parts := host % ':'
@@ -92,9 +94,10 @@ Web.extend {
             (parts.size == 1 || (port.size.between?(1, 5) && (Web.only?(port, '0-9'))))
         if(!(plain? && (Web.only?(url, '!-[]-~')))) { raise("Cannot read the address '" ++ url ++ "'") }
         scheme := lower.at(0, start)
-        usual? := port == (start == 8 ? '443' ! '80')
+        usual? := port == Web.Ports.at(scheme)
         scheme ++ (usual? ? { name } ! { host })
     }
+    .Ports := Map.new([['https://', '443'], ['http://', '80'], ['smtps://', '465'], ['smtp://', '587']])
     .only? := { text, allowed | text.size == 0 ? True ! { allowed.toCharacterSet.has?(text) } }
 
     # The value of a header can be a Secret itself
@@ -110,7 +113,9 @@ Web.extend {
 
     # Raises an error if the request can't be sent as it is
     .check := { request |
-        Web.site(request.url)
+        site := Web.site(request.url)
+        if(site.startsWith('smtp') != (request.method == 'MAIL')) { raise('The address of a MAIL starts with smtp:// or smtps://, and no other does') }
+        if(request.method == 'MAIL' && request.url.find('/?#'.toCharacterSet, 8).nil?.not?) { raise('The address of a mail server has nothing after its name and port, unlike ' ++ request.url) }
         request.headers.each { h |
             if(!(h.is?(List) && (h.size == 2))) {
                 raise("A header has a name and a value, such as ['accept', 'text/plain']")
@@ -351,17 +356,25 @@ Web.extend {
     # The program only ever gets a Secret, which is written {secret:NAME}. The value takes its place
     # when a request leaves, and is taken out again of what comes back,
     # so it can't get into a recording.
-    .access := { sites, secrets |
+    #
+    # Everyone can type {secret:NAME} into a form, and a program may send that on. So each access ends the
+    # names in a tail that nobody can guess, as in {secret:NAME-0123456789abcdef}, and only puts values into
+    # those. It also never gets to visitors, see plain. Without a tail, it's only for tests and replays
+    .access := { sites, secrets | .access(sites, secrets, '-' ++ Hex.write(Token.bytes(8))) }
+    .access += { sites, secrets, tail |
         held := secrets.keep { s | !s.value.nil? }
-        mark := { s | Secret { name = s.name } .toString }
+        mark := { s | Secret { name = s.name ++ tail } .toString }
+
+        # What someone else may see of a text
+        plain := { text | tail == '' ? text ! { text.replace(tail, '') } }
         secret := { name : String |
             found := secrets.find { s | s.name == name }
             if(found.nil?) { raise('There is no secret named ' ++ name) }
-            Secret { name = found.name }
+            Secret { name = found.name ++ tail }
         }
         # Secrets that came in replies, as [text for it, sites]
         learned := []
-        secrets_named := { number, k | Secret { name = 'reply-' ++ number.toString ++ '-' ++ k.toString } }
+        secrets_named := { number, k | Secret { name = 'reply-' ++ number.toString ++ '-' ++ k.toString ++ tail } }
 
         # Remembers which sites the ones in a reply are for. A replay does
         # this as well, where the reply has their names already
@@ -377,7 +390,10 @@ Web.extend {
             }
             Nil
         }
-        marks_in := { text | secrets.keep { s | !text.find(mark(s), 0).nil? } }
+        marks_in := { text |
+            signers := SignedRequest.jwts_in(text).map { j | j.at(3) }
+            secrets.keep { s | text.has?(mark(s)) || signers.has?(s.name ++ tail) }
+        }
 
         # Raises an error if the program may not send this
         check := { request |
@@ -410,7 +426,7 @@ Web.extend {
             text := Web.request_line(request) ++ Newline ++ Web.request_block(request)
             learned.each { l |
                 if(!(text.find(l.at(0), 0).nil? || (l.at(1).has?(site)))) {
-                    raise('The secret ' ++ l.at(0) ++ ' came from ' ++ l.at(1).last ++ '. To send it to ' ++ site ++ ', add that to secrets_for in the request that got it')
+                    raise('The secret ' ++ plain(l.at(0)) ++ ' came from ' ++ l.at(1).last ++ '. To send it to ' ++ site ++ ', add that to secrets_for in the request that got it')
                 }
             }
             marks_in(text).each { s |
@@ -423,24 +439,23 @@ Web.extend {
         # Puts the values in, right before a request leaves
         fill := { request |
             check_secrets(request, Web.site(request.url))
-            put := { text | held.each { s | text = text.replace(mark(s), s.value) }; text }
+            with_jwts := { text | put_jwts(text, request) }
+            put := { text | text = with_jwts(text); held.each { s | text = text.replace(mark(s), s.value) }; text }
             put_header := { h |
                 if(!(h.at(0).lc == 'authorization' && SignedRequest.marked?(h.at(1)))) { return(put(h.at(1))) }
-                text := h.at(1)
+                text := with_jwts(h.at(1))
                 held.each { s | text = text.replace(mark(s), Web.encode(s.value)) }
                 text
             }
-            json? := { r | r.headers.any? { h | h.at(0).lc == 'content-type' && !h.at(1).lc.find('json', 0).nil? } }
+            body_is? := { r, kind | r.headers.any? { h | h.at(0).lc == 'content-type' && h.at(1).lc.has?(kind) } }
             put_body := { r |
-                if(!json?(r)) {
-                    put(r.body)
-                } else {
-                    text := r.body
-                    held.each { s | text = text.replace(mark(s), in_json(s.value)) }
-                    text
-                }
+                json? := body_is?(r, 'json')
+                if(!json? && !body_is?(r, 'x-www-form-urlencoded')) { return(put(r.body)) }
+                text := with_jwts(r.body)
+                held.each { s | text = text.replace(mark(s), json? ? { in_json(s.value) } ! { Web.encode(s.value) }) }
+                text
             }
-            url := request.url
+            url := with_jwts(request.url)
             held.each { s | url = url.replace(mark(s), Web.encode(s.value)) }
             filled := Web.Request {
                 url = url, method = request.method, body = put_body(request)
@@ -452,6 +467,28 @@ Web.extend {
             as_asked := request.headers.find { h | h.at(0).lc == 'authorization' } .at(1)
             made.push!([request, finished.at(1), as_asked])
             finished.at(0)
+        }
+
+        # Returns the text with the values in it, for what Madi itself sends to
+        # one of the sites, see page_server/logins.madi
+        reveal := { text, allowed |
+            marks_in(text).each { s |
+                if(!allowed.has?(s.site)) { raise('The secret ' ++ s.name ++ ' is for ' ++ s.site ++ ', not for ' ++ allowed.last) }
+            }
+            text = put_jwts(text, Nil)
+            held.each { s | text = text.replace(mark(s), s.value) }
+            text
+        }
+        put_jwts := { text, request |
+            SignedRequest.jwts_in(text).each { jwt |
+                key := held.find { s | s.name ++ tail == jwt.at(3) }
+                if(!key.nil?) {
+                    token := SignedRequest.make_jwt(jwt, key.value)
+                    if(!request.nil?) { made.push!([request, token, jwt.at(0)]) }
+                    text = text.replace(jwt.at(0), token)
+                }
+            }
+            text
         }
 
         # What was made from secrets for the requests that are on their way, as
@@ -481,7 +518,7 @@ Web.extend {
                 found.each { value |
                     s := secrets_named(number, marks.size + 1)
                     marks.push!([value, s.toString])
-                    held.push!(Web.secret(s.name, Nil, value))
+                    held.push!(Web.secret(s.name.limit(s.name.size - tail.size), Nil, value))
                 }
 
                 # A longer one may have a shorter one in it
@@ -566,15 +603,26 @@ Web.extend {
         find := { number | waiting.find { w | w.number == number } }
         drop := { number | waiting = waiting.reject { w | w.number == number } }
         count := { | waiting.size }
+
+        # Gets to know each request and its reply, see telemetry.madi
+        watcher := Nil
         watch_input := { | engine.watch_input; Nil }
         input? := { | engine.input? }
 
         start := { number, request, redirects |
             filled := access.fill(request)
+            trace := watcher.nil? ? Nil ! { watcher.sent(number, request) }
+            if(request.method == 'MAIL') {
+                send_mail(number, filled)
+                waiting.push!(Web.on_its_way(number, request, 0))
+                return(Nil)
+            }
             lines := filled.headers.map { h | h.at(1).size == 0 ? { h.at(0) ++ ';' } ! { h.at(0) ++ ': ' ++ h.at(1) } }
             if(filled.body.size > 0 && !filled.headers.any? { h | h.at(0).lc == 'content-type' }) {
                 lines.push!('content-type: text/plain;charset=UTF-8')
             }
+
+            if(!trace.nil?) { lines.push!('traceparent: ' ++ trace) }
 
             # What's after # is only for whoever asks
             url := (filled.url % '#').at(0)
@@ -582,6 +630,35 @@ Web.extend {
             waiting.push!(Web.on_its_way(number, request, redirects))
         }
         send := { number, request | start(number, request, 0) }
+
+        # A password is only sent if nobody can read it on the way
+        send_mail := { number, request |
+            if(engine._retrieve('send_mail').nil?) { raise('A browser cannot send mail') }
+            site := Web.site(request.url)
+            scheme := (site % '://').at(0) ++ '://'
+            host := site.after('://')
+            here? := ['localhost', '127.0.0.1'].has?((host % ':').at(0))
+            login := request.headers.find { h | h.at(0).lc == 'authorization' }
+            user := ''
+            password := ''
+            if(!login.nil?) {
+                text := Base64.read(login.at(1).after(' '))
+                user = text.before(':')
+                password = text.after(':')
+            }
+            ready := Mail.ready(request.body, now, Token.text(24))
+            engine.send_mail(
+                number, scheme ++ host ++ (host.has?(':') ? '' ! { ':' ++ Web.Ports.at(scheme) }), *ready, user, password
+                login.nil? || here? ? 1 ! 3, request.timeout.seconds
+            )
+        }
+
+        # The server's own words say more than what libcurl makes of them
+        mail_reply := { r |
+            last := ((r.at(4).replace('\r', '') % Newline).reject { l | l == '' }).last ||| ''
+            code := last.limit(3).toInteger ||| 0
+            r.at(1).nil? ? { Web.Reply { status = 250 } } ! { Web.failed(code >= 400 ? { r.at(1) ++ ': ' ++ last } ! { r.at(1) }) }
+        }
 
         # Waits for replies, or with True also for something typed.
         # Returns a list of [number, reply], which can be empty. A stream
@@ -595,7 +672,7 @@ Web.extend {
                     give_events(asked, asked.reader_for(r.at(1)).add(r.at(2)))
                 } else {
                     drop(asked.number)
-                    reply := r.at(1).nil? ? { arrived(asked, r) } ! { Web.failed(r.at(1)) }
+                    reply := asked.request.method == 'MAIL' ? { mail_reply(r) } ! { r.at(1).nil? ? { arrived(asked, r) } ! { Web.failed(r.at(1)) } }
 
                     # A stream that worked has nothing left but its last line
                     if(!reply.nil? && asked.request.stream? && reply.ok?) {
@@ -603,7 +680,11 @@ Web.extend {
                         give_events(asked, reader.add(reply.body) ++ reader.finish)
                         reply = reply.with { body = '' }
                     }
-                    if(!reply.nil?) { results.push!([asked.number, access.receive(asked.number, asked.request, reply)]) }
+                    if(!reply.nil?) {
+                        reply = access.receive(asked.number, asked.request, reply)
+                        if(!watcher.nil?) { watcher.came(asked.number, reply) }
+                        results.push!([asked.number, reply])
+                    }
                 }
             }
             results
@@ -689,6 +770,7 @@ Web.extend {
     .wait_for := { number, request, access | .wait_for(number, request, access, { event | Nil }) }
     .wait_for += { number, request, access, block |
         carrier := Web.carrier(access)
+        .watchers.each { w | carrier.watcher = w() }
         carrier.send(number, Web.copy(request))
         reply := Nil
 
@@ -700,6 +782,10 @@ Web.extend {
         }
         reply
     }
+
+    # Each makes a watcher for the next request of a program without steps, or Nil
+    watchers := []
+    .watchers := { | watchers }
     .everything := { |
         fill := { request | request }
         hide := { text | text }

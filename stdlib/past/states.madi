@@ -65,7 +65,7 @@ Past.extend {
         folder := Nil
         if(!attempt? {
             root := root_folder()
-            if(!root.nil? && source.state.nil? && source.database.nil?) {
+            if(!root.nil? && source.state.nil? && source.database.nil? && source.services.nil?) {
                 folder = root ++ '/' ++ check_text(version() ++ Newline ++ text)
                 make_folder(root, folder)
 

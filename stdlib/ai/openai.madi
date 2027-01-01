@@ -1,0 +1,181 @@
+# The format of OpenAI, https://platform.openai.com/docs/api-reference/chat, which the others with a Service have too.
+# Only what all of them understand is sent.
+
+# A tool that it wants to use, with what for as JSON
+Call := type { id : String, name : String, text : String }
+
+# What a service said, whatever its format. The message goes back into the next request as it is
+Said := type {
+    text : String
+
+    # Without what it said before using its own tools, which is where JSON is
+    last : String
+    calls : list_of(Call) = []
+
+    # 'done', 'tools', 'again' to go on with, 'refused', 'too long', 'busy' or 'cut off'
+    end : String
+    why : String = ''
+    message : Map = Map.new
+    tokens_in : Integer = 0
+    tokens_out : Integer = 0
+}
+
+# Services say these in different ways
+object := { pairs... | Map.new(pairs) }
+in_map := { map, name, kind |
+    found := map.is?(Map) ? { map.at(name) } ! Nil
+    found.is?(kind) ? found ! Nil
+}
+OpenAI := Object.with { }
+OpenAI.extend {
+    .address := { ai | ai.address ++ '/chat/completions' }
+    .headers := { ai | ai.key.nil? ? [] ! { [['authorization', 'Bearer ' ++ ai.key]] } }
+
+    # What a text from someone is as a message
+    .message := { from, text | object(['role', from == 'user' ? 'user' ! 'assistant'], ['content', text]) }
+
+    # The answers of tools, as [call, text, whether it worked]
+    .results := { results | results.map { [call, text, worked?] | object(['role', 'tool'], ['tool_call_id', call.id], ['content', text]) } }
+    .body := {
+        ai
+        instructions
+        messages
+        tools
+        schema
+        stream?
+        ---
+        service := Services.at(ai.service)
+        body := object(['model', ai.model])
+        body('messages') = (instructions.nil? ? [] ! { [object(['role', 'system'], ['content', instructions])] }) ++ messages
+        if(!ai.most_tokens.nil?) { body(service.limit_name) = ai.most_tokens }
+        if(tools.size > 0) {
+            body('tools') = tools.map { t |
+                object(['type', 'function'], ['function', object(['name', t.name], ['description', t.about], ['parameters', t.schema])])
+            }
+        }
+        if(!schema.nil?) {
+            body('response_format') = ai.schemas? ? {
+                object(['type', 'json_schema'], ['json_schema', object(['name', 'answer'], ['strict', True], ['schema', schema])])
+            } ! { object(['type', 'json_object']) }
+        }
+        if(stream?) {
+            body('stream') = True
+            if(service.counts_streams?) { body('stream_options') = object(['include_usage', True]) }
+        }
+        body
+    }
+
+    # Reads a whole reply
+    .read := { value |
+        reader := .reader
+        reader.add(value, 'message')
+        reader.finish
+    }
+
+    # Puts a reply together from the events of a stream. take returns what's new of the text
+    .reader := { |
+        texts := []
+        refusals := []
+        thoughts := []
+        details := []
+        calls := []
+        end := Nil
+        problem := Nil
+        tokens_in := 0
+        tokens_out := 0
+        count := { usage |
+            tokens_in = in_map(usage, 'prompt_tokens', Integer) ||| tokens_in
+            tokens_out = in_map(usage, 'completion_tokens', Integer) ||| tokens_out
+        }
+        add := { value, part |
+            if(!in_map(value, 'error', Object).nil?) { problem = error_in(value) }
+            count(in_map(value, 'usage', Map) ||| in_map(in_map(value, 'x_groq', Map), 'usage', Map))
+            choice := (in_map(value, 'choices', List) ||| []).at(0)
+            new := in_map(choice, part, Map)
+            text := content_text(new.nil? ? Nil ! { new.at('content') })
+            if(text != '') { texts.push!(text) }
+            refusals.push!(in_map(new, 'refusal', String) ||| '')
+            thoughts.push!(in_map(new, 'reasoning_content', String) ||| '')
+            (in_map(new, 'reasoning_details', List) ||| []).each { d | details.push!(d) }
+            (in_map(new, 'tool_calls', List) ||| []).each { i, c | add_call(c, in_map(c, 'index', Integer) ||| i) }
+            end = in_map(choice, 'finish_reason', String) ||| end
+            text
+        }
+
+        # The first part of a call has its id and name, and the others more of its arguments. Anything else in it has
+        # to go back as it was, such as the signature that Gemini adds
+        add_call := { part, index |
+            call := calls.find { c | c.index == index }
+            if(call.nil?) { call = new_call(index); calls.push!(call) }
+            part.each { name, v | if(!['index', 'function'].has?(name) && !v.nil?) { call.all.set!(name, v) } }
+            inner := in_map(part, 'function', Map)
+            call.name = in_map(inner, 'name', String) ||| call.name
+            call.parts.push!(in_map(inner, 'arguments', String) ||| '')
+            Nil
+        }
+        new_call := { index | name := ''; parts := []; all := Map.new; SCOPE }
+        take := { event |
+            if(event.data.trim == '[DONE]') { return('') }
+            add(JSON.read(event.data), 'delta')
+        }
+        finish := { |
+            text := texts.join
+            message := object(['role', 'assistant'], ['content', text])
+            if(calls.size > 0) {
+                message('tool_calls') = calls.map { c |
+                    whole := object(['type', 'function'])
+                    c.all.each { name, v | whole.set!(name, v) }
+                    whole('function') = object(['name', c.name], ['arguments', c.parts.join])
+                    whole
+                }
+                if(thoughts.join != '') { message('reasoning_content') = thoughts.join }
+                if(details.size > 0) { message('reasoning_details') = details }
+            }
+            kind := if(!problem.nil?) {
+                'busy'
+            } else if(refusals.join != '' || end == 'content_filter') {
+                'refused'
+            } else if(['length', 'model_length'].has?(end)) {
+                'too long'
+            } else if(['error', 'insufficient_system_resource', 'aborted'].has?(end)) {
+                'busy'
+            } else if(end.nil?) {
+                'cut off'
+            } else {
+                calls.size > 0 ? 'tools' ! 'done'
+            }
+            Said {
+                text = text, last = text, end = kind, why = problem ||| refusals.join, message = message, tokens_in = tokens_in, tokens_out = tokens_out
+                calls = calls.map { c | Call { id = in_map(c.all, 'id', String) ||| c.name, name = c.name, text = c.parts.join } }
+            }
+        }
+        SCOPE
+    }
+}
+OpenAI.extend {
+
+    # What it could send, for madi try
+    .example := { text, tool, args, stream?, end? |
+        said := object(['content', text])
+        if(!tool.nil?) { said('tool_calls') = [object(['index', 0], ['id', 'call-1'], ['type', 'function'], ['function', object(['name', tool.name], ['arguments', args])])] }
+        object(['choices', [object([stream? ? 'delta' ! 'message', said], ['finish_reason', end? ? { tool.nil? ? 'stop' ! 'tool_calls' } ! Nil])]])
+    }
+}
+
+# Mistral sends a list of parts if its model thinks first
+content_text := { content |
+    if(content.is?(String)) {
+        content
+    } else if(content.is?(List)) {
+        content.map { p | in_map(p, 'type', String) == 'text' ? { in_map(p, 'text', String) ||| '' } ! '' } .join
+    } else {
+        ''
+    }
+}
+
+# What a service says about a problem, in any of their formats
+error_in := { value |
+    error := value.is?(Map) ? { [value.at('error')].at(0) } ! Nil
+    message := error.is?(Map) ? { in_map(error, 'message', String) } ! { error.is?(String) ? error ! Nil }
+    message ||| in_map(value, 'message', String) ||| to_json(value)
+}

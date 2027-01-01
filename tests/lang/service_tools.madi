@@ -1,0 +1,134 @@
+Tester := use('tester').Tester
+Tester.new('Service tools').do {
+    error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+    ports := Map.new([['redis', 6379], ['rediss', 6380]])
+    read := { text | ServiceTools.read_address(text, ports) }
+
+    # Addresses
+    all := read('REDISS://ann:p%40s%2Fs@[::1]:7000,two,:12/shop%201?tls=true&name=a%26b&alone')
+    .test('scheme', all.scheme, 'rediss')
+    .test('hosts', all.hosts, [['::1', 7000], ['two', 6380], ['localhost', 12]])
+    .test('user', [all.user, all.password], ['ann', 'p@s/s'])
+    .test('path', all.path, 'shop 1')
+    .test('options', all.options.pairs, [['tls', 'true'], ['name', 'a&b'], ['alone', '']])
+    .test('text', all.toString, 'rediss://::1:7000,two:6380,localhost:12/shop 1')
+    short := read('redis://one')
+    .test('short', [short.hosts, short.user, short.password, short.path, short.options.size], [[['one', 6379]], Nil, Nil, '', 0])
+    .test('short text', short.toString, 'redis://one:6379')
+    .test('only a password', [read('redis://:x@one').user, read('redis://:x@one').password], [Nil, 'x'])
+    .test('only a user', [read('redis://ann@one').user, read('redis://ann@one').password], ['ann', Nil])
+    .test('a question in the place', read('redis://one?a=1').options.at('a'), '1')
+    start := 'Cannot read the address of the service: '
+    .test('another scheme', error { read('http://one') }, start ++ 'it has to start with redis:// or rediss://')
+    .test('no scheme', error { read('one:6379') }, start ++ 'it has to start with redis:// or rediss://')
+    .test('a wrong %', error { read('redis://ann:%zz@one') }, start ++ 'it has a % without two hexadecimal digits behind it')
+    .test('a second @', error { read('redis://ann:a@b@one') }, start ++ 'an @ in a name or password is written %40')
+    .test('not a port', error { read('redis://one:x') }, start ++ "'x' is not a port")
+    .test('a big port', error { read('redis://one:70000') }, start ++ "'70000' is not a port")
+    .test('a long port', error { read('redis://one:100000000000') }, start ++ "'100000000000' is not a port")
+    .test('not after ]', error { read('redis://[::1]x') }, start ++ "'' is not a port")
+
+    # Values
+    Tea := type { name : String, price : Number }
+    sencha := Tea { name = 'Sencha', price = 4.5 }
+    there := { value, kind | ServiceTools.from_text(ServiceTools.to_text(value), kind) }
+    .test('a text', ServiceTools.to_text('5'), '5')
+    .test('a number', ServiceTools.to_text(5.5), '5.5')
+    .test('a date', ServiceTools.to_text(Date.new(2026, 12, 31)), '2026-12-31')
+    .test('a record', ServiceTools.to_text(sencha), JSON.write(sencha))
+    .test('a text comes back', there('5', String), '5')
+    .test('a number comes back', there(5, Integer), 5)
+    .test('a date comes back', there(Date.new(2026, 12, 31), Date), Date.new(2026, 12, 31))
+    .test('a record comes back', there(sencha, Tea), sencha)
+    .test('a list comes back', there([1, 2], list_of(Integer)), [1, 2])
+    .test('not a number', error { ServiceTools.from_text('tea', Integer) } .has?('Integer'), True)
+    .test('not that record', error { ServiceTools.from_text('{"name": 1}', Tea) } .has?('name'), True)
+
+    # Turns on something that looks like a connection
+    opened := 0
+    closed := 0
+    open := { |
+        opened += 1
+        line := Object.with { }
+        line.extend {
+            .arrived? := False
+            .number := opened
+            .ready? := { seconds | .arrived? }
+            .close! := { | closed += 1; if(.number == 3) { raise('It was closed already') }; Nil }
+        }
+        line
+    }
+    turns := ServiceTools.take_turns(@open)
+    .test('opens late', opened, 0)
+    .test('nothing to wait for', turns.wait(1), Nil)
+    .test('gives the connection', turns.use { line | line.number }, 1)
+    order := []
+    slow := { n | turns.use { line | order.push!(n); sleep(5.ms); order.push!(-n); line.number } }
+    .test('one after another', [~slow(1), ~slow(2), ~slow(3)].map { n | n + 0 }, [1, 1, 1])
+    .test('not at the same time', order, [1, -1, 2, -2, 3, -3])
+    .test('waits', turns.wait(0), Nil)
+    .test('an error', error { turns.use { line | raise('no') } }, 'no')
+    .test('closes it', [turns.use { line | line.number }, closed], [2, 1])
+    last := Nil
+    turns.use { line | last = line; Nil }
+    last.arrived? = True
+    .test('closed by the other side', turns.use { line | line.number }, 3)
+    stuck := turns~use { line | sleep(1.h); 1 }
+    sleep(1.ms)
+    @stuck.cancel
+    .test('after a cancelled call', turns.use { line | line.number }, 4)
+    .test('open', turns.closed?, False)
+    turns.close!
+    .test('closed', [turns.closed?, error { turns.use { line | 1 } }], [True, 'This connection is closed'])
+
+    # Messages, with the same kind of connection
+    waiting := []
+    beats := 0
+    came := ServiceTools.listener(waiting, @open, { line | line.arrived? = False; waiting.push!('a'); waiting.push!('b') }, 0.01) { line | beats += 1 }
+    came.turns.use { line | last = line; Nil }
+    .test('nothing yet', came.next(0.s), Nil)
+    last.arrived? = True
+    .test('messages', [came.next(1.s), came.next(1.s)], ['a', 'b'])
+    sleep(20.ms)
+    .test('still there', [came.next(0.s), beats > 0], [Nil, True])
+    last.arrived? = True
+    got := []
+    came.each { m | got.push!(m); if(m == 'b') { came.close! } }
+    .test('each', got, ['a', 'b'])
+    .test('over', error { came.next(1.s) }, 'This connection is closed')
+
+    # Logging in, where the server plays along
+    password := 'pencil'
+    salt := Base64.read('W22ZaJ0SNY7soEsUEjb6gQ==')
+    server := { change |
+        first := ''
+        step := 0
+        { text |
+            step += 1
+            if(step == 1) {
+                first = text.offset(3)
+                challenge := change('r=' ++ first.after('r=') ++ 'x,s=' ++ Base64.write(salt) ++ ',i=4096')
+                first = first ++ ',' ++ challenge
+                challenge
+            } else {
+                salted := Hash.pbkdf2('sha256', password, salt, 4096)
+                all := first ++ ',' ++ text.before(',p=')
+                change('v=' ++ Base64.write(Hash.hmac_bytes('sha256', all, Hash.hmac_bytes('sha256', 'Server Key', salted))))
+            }
+        }
+    }
+    same := { text | text }
+    login := { change | error { ServiceTools.scram('sha256', 'a=b,c', password, server(@change)) } }
+    .test('logs in', login(@same), 'no error')
+    .test('a wrong password', login { t | t.startsWith('v=') ? 'e=invalid-proof' ! t }, "The server didn't accept the login: invalid-proof")
+    .test('a server without the password', login { t | t.startsWith('v=') ? 'v=AAAA' ! t }, "The server doesn't know the password either, so it may be someone else's")
+    .test('a server that says nothing', login { t | t.startsWith('v=') ? '' ! t }, "The server doesn't know the password either, so it may be someone else's")
+    odd := 'The server answered the login with something else'
+    .test('another nonce', login { t | t.replace('r=', 'r=y') }, odd)
+    .test('the same nonce', login { t | t.replace('x,s=', ',s=') }, odd)
+    .test('no nonce', login { t | 's=' ++ t.after(',s=') }, odd)
+    .test('no salt', login { t | t.replace(',s=', ',z=') }, odd)
+    .test('no rounds', login { t | t.before(',i=') }, odd)
+    .test('too many rounds', login { t | t.before(',i=') ++ ',i=99999999999' }, odd)
+    .finish
+}

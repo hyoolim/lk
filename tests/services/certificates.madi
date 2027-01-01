@@ -1,0 +1,15 @@
+# Certificates for servers that only run in a test. certificates := use('certificates') gets it
+needs(Command, Directory, File, Path)
+
+# Gives the block a file to trust, and what a server needs: its key and its certificate
+with_certificate := { block |
+    Directory.temporary { folder |
+        at := { name | Path.join(folder.path, name) }
+        File.write(at('settings'), [
+            '[req]', 'prompt = no', 'distinguished_name = who', 'x509_extensions = more', '[who]', 'CN = localhost', '[more]'
+            'subjectAltName = DNS:localhost,IP:127.0.0.1', 'basicConstraints = critical,CA:TRUE', ''
+        ].join(Newline))
+        Command.read(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-config', at('settings'), '-keyout', at('key.pem'), '-out', at('ca.pem')])
+        block(at('ca.pem'), File.read(at('key.pem')), File.read(at('ca.pem')))
+    }
+}

@@ -1,0 +1,127 @@
+# What Kafka only says now and then. tests/services/kafka_test.madi has a real one
+Tester := use('tester').Tester
+fake := use('../fake_server')
+error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+bytes := { list... | String.from_bytes(list) }
+
+# As Kafka writes them: whole numbers with so many bytes, texts, data and lists
+n := { size, number | Bytes.writer.number!(number, size).toString }
+text := { t | n(2, Bytes.size(t)) ++ t }
+data := { t | n(4, Bytes.size(t)) ++ t }
+list := { items... | n(4, items.size) ++ items.join }
+
+# What it says to each kind of question. An answer is a text, or a list of those
+# for one after another, where the last one stays. PORT is where the server is
+with_answers := { changes, block | with_login('', changes, @block) }
+with_login := { login, changes, block |
+    here := 0
+    answers := Map.new([
+        # Itself as the only server, and a topic with one part
+        [3, list(n(4, 1) ++ text('127.0.0.1') ++ 'PORT' ++ n(2, -1)) ++ n(4, 1) ++ list(n(2, 0) ++ text('teas') ++ n(1, 0) ++ list(n(2, 0) ++ n(4, 0) ++ n(4, 1) ++ list() ++ list()))]
+        [2, place_of(0, 0)], [0, sent(0)], [1, fetched(0, '')]
+        [10, n(2, 0) ++ n(4, 1) ++ text('127.0.0.1') ++ 'PORT'], [11, joined(0)], [14, n(2, 0) ++ data(n(2, 0) ++ list(text('teas') ++ list(n(4, 0))) ++ n(4, 0))], [12, n(2, 0)], [13, n(2, 0)]
+        [9, list(text('teas') ++ list(n(4, 0) ++ n(8, 0) ++ text('') ++ n(2, 0)))], [8, list(text('teas') ++ list(n(4, 0) ++ n(2, 0)))]
+    ])
+    changes.each { kind, answer | answers.set!(kind, answer) }
+    answer := { request |
+        in := Bytes.reader(request)
+        out := ''
+        while(!in.done?) {
+            one := Bytes.reader(in.take!(in.number!(4)))
+            kind := one.number!(2)
+            one.skip!(2)
+            number := one.take!(4)
+            found := [answers.at(kind)].at(0)
+            if(found.is?(List)) { found = found.size > 1 ? { found.shift! } ! { found.at(0) } }
+            out = out ++ data(number ++ found.replace('PORT', n(4, here)))
+        }
+        out
+    }
+    fake.with_server(@answer) { port |
+        here = port
+        shop := Kafka.open("kafka://{login}127.0.0.1:{port}")
+        result := block(shop)
+        shop.close!
+        result
+    }
+}
+topics := { code, name | list() ++ n(4, 1) ++ list(n(2, code) ++ text(name) ++ n(1, 0) ++ list()) }
+place_of := { code, place | list(text('teas') ++ list(n(4, 0) ++ n(2, code) ++ n(8, 0) ++ n(8, place))) }
+sent := { code | list(text('teas') ++ list(n(4, 0) ++ n(2, code) ++ n(8, 0) ++ n(8, -1))) ++ n(4, 0) }
+fetched := { code, batches, canceled... | n(4, 0) ++ list(text('teas') ++ list(n(4, 0) ++ n(2, code) ++ n(8, 0) ++ n(8, 0) ++ list(*canceled) ++ data(batches))) }
+joined := { code | n(4, 0) ++ n(2, code) ++ n(4, 1) ++ text('range') ++ text('me') ++ text('me') ++ list(text('me') ++ data(n(2, 0) ++ list(text('teas')) ++ n(4, 0)), text('you') ++ data(n(2, 0) ++ list(text('teas')) ++ n(4, 0))) }
+
+# A batch with one message, as Kafka sends them. about has what kind it is
+batch := { place, about, writer, record, version |
+    rest := bytes(0) ** 4 ++ n(2, about) ++ n(4, 0) ++ n(8, 1000) ++ n(8, 2000) ++ n(8, writer) ++ n(2, 0) ++ n(4, 0) ++ n(4, 1) ++ record
+    n(8, place) ++ data(n(4, 0) ++ n(1, version) ++ rest)
+}
+small := { number | bytes(number * 2) }
+record := { key, value | one := bytes(0, 0, 0) ++ small(Bytes.size(key)) ++ key ++ small(Bytes.size(value)) ++ value ++ small(0); small(Bytes.size(one)) ++ one }
+tea := { place, about, writer | batch(place, about, writer, record('', 'tea' ++ place.toString), 2) }
+
+read_all := { answer |
+    with_answers(Map.new([[1, [answer, fetched(0, '')]]])) { shop |
+        teas := shop.listen_from_start('teas')
+        found := []
+        loop { m := teas.next(0.s); if(m.nil?) { break }; found.push!(m) }
+        found
+    }
+}
+texts := { answer | read_all(answer).map { m | m.text } }
+Tester.new('Kafka').do {
+    .test('messages', texts(fetched(0, tea(0, 0, -1) ++ tea(1, 0, -1))), ['tea0', 'tea1'])
+    .test('cut off', texts(fetched(0, tea(0, 0, -1) ++ tea(1, 0, -1).limit(40))), ['tea0'])
+    .test('time of the message', read_all(fetched(0, tea(0, 0, -1))).at(0).time.seconds, 1)
+    .test('time of Kafka', read_all(fetched(0, tea(0, 8, -1))).at(0).time.seconds, 2)
+    .test('too old', error { texts(fetched(0, batch(0, 0, -1, '', 1))) }, 'This topic has messages from before version 0.11 of Kafka, which Madi cannot read')
+    .test('snappy', error { texts(fetched(0, tea(0, 2, -1))) } .startsWith('This topic has messages packed with snappy, '), True)
+    .test('unknown packing', error { texts(fetched(0, tea(0, 6, -1))) } .startsWith('This topic has messages packed with 6, '), True)
+
+    # 16 is for a transaction, and 32 says how one ended: 0 in the second number
+    # of the key is that it was given up
+    end := { place, how | batch(place, 48, 7, record(n(2, 0) ++ n(2, how), ''), 2) }
+    .test('a kept transaction', texts(fetched(0, tea(0, 16, 7) ++ end(1, 1))), ['tea0'])
+    .test('a given up one', texts(fetched(0, tea(0, 16, 7) ++ tea(1, 16, 8) ++ end(2, 0) ++ tea(3, 16, 7), n(8, 7) ++ n(8, 0))), ['tea1', 'tea3'])
+
+    # Places that are gone, servers that change, and what it doesn't allow
+    .test('deleted meanwhile', with_answers(Map.new([[1, [fetched(1, ''), fetched(0, tea(5, 0, -1)), fetched(0, '')]], [2, [place_of(0, 0), place_of(0, 5)]]])) { shop | shop.listen_from_start('teas').next(1.s).place }, 5)
+    .test('another leader', with_answers(Map.new([[1, [fetched(6, ''), fetched(0, tea(0, 0, -1)), fetched(0, '')]]])) { shop | shop.listen('teas').next(2.s).text }, 'tea0')
+    .test('not allowed', error { texts(fetched(29, '')) }, 'This user may not use the topic: teas')
+    .test('no place', error { with_answers(Map.new([[2, place_of(29, 0)]])) { shop | shop.listen('teas') } }, 'This user may not use the topic: teas')
+    .test('another leader for sending', with_answers(Map.new([[0, [sent(6), sent(0)]]])) { shop | error { shop.send('teas', 1) } }, 'no error')
+    .test('too big', with_answers(Map.new([[0, sent(10)]])) { shop | error { shop.send('teas', 1) } }, 'The message is bigger than Kafka allows: teas')
+    .test('an unknown error', with_answers(Map.new([[0, sent(77)]])) { shop | error { shop.send('teas', 1) } }, 'Kafka said no with error 77: teas')
+    .test('a topic to come', with_answers(Map.new([[3, [topics(5, 'teas'), topics(29, 'teas')]]])) { shop | error { shop.send('teas', 1) } }, 'This user may not use the topic: teas')
+    .test('no such server', with_answers(Map.new([[3, list() ++ n(4, 1) ++ list(n(2, 0) ++ text('teas') ++ n(1, 0) ++ list(n(2, 9) ++ n(4, 0) ++ n(4, 3) ++ list(n(4, 1)) ++ list()))]])) { shop | error { shop.send('teas', 1) } }, 'Kafka has no server 3 now')
+
+    # Groups
+    with_group := { changes, block | with_answers(Map.new([[1, [fetched(0, tea(0, 0, -1)), fetched(0, '')]]] ++ changes)) { shop | block(shop.listen_as('us', 'teas')) } }
+    .test('a group', with_group([]) { teas | m := teas.next(1.s); teas.done(m); m.text }, 'tea0')
+    .test('joins again', with_group([[11, [joined(25), joined(27), joined(15), joined(0)]]]) { teas | teas.next(1.s).text }, 'tea0')
+    .test('may not join', error { with_group([[11, joined(30)]]) { teas | 1 } }, 'This user may not use the group: us')
+    .test('joins again after that too', with_group([[14, [n(2, 27), n(2, 0) ++ data(n(2, 0) ++ list(text('teas') ++ list(n(4, 0))) ++ n(4, 0))]]]) { teas | teas.next(1.s).text }, 'tea0')
+    .test('no server for it', error { with_group([[10, n(2, 30) ++ n(4, 0) ++ text('') ++ n(4, 0)]]) { teas | 1 } }, 'This user may not use the group: us')
+    .test('later', with_group([[10, [n(2, 15) ++ n(4, 0) ++ text('') ++ n(4, 0), n(2, 0) ++ n(4, 1) ++ text('127.0.0.1') ++ 'PORT']]]) { teas | 1 }, 1)
+    .test('nothing for this one', with_group([[14, n(2, 0) ++ data('')]]) { teas | teas.next(10.ms) }, Nil)
+    changed := with_group([[8, list(text('teas') ++ list(n(4, 0) ++ n(2, 22)))]]) { teas | m := teas.next(1.s); [error { teas.done(m) }, error { teas.done(m) }] }
+    .test('changed meanwhile', changed, ['The group changed after this message came, so someone gets it again'] ** 2)
+
+    # Logging in, and answers that make no sense
+    log_in := { login, answers... | error { with_login(login, Map.new(answers)) { shop | shop.send('teas', 1) } } }
+    takes := { code, ways... | n(2, code) ++ list(*(ways.map { w | text(w) })) }
+    .test('only PLAIN', log_in('ann:x@', [17, takes(33, 'PLAIN')]), "Kafka doesn't take logins with SCRAM-SHA-256, only with PLAIN. ?mechanism=PLAIN at the end of the address allows that, which sends the password as it is")
+    .test('another way', log_in('ann:x@', [17, takes(33, 'GSSAPI')]), "Kafka doesn't take logins with SCRAM-SHA-256, only with GSSAPI")
+    .test('wrong password', log_in('ann:x@', [17, takes(0)], [36, n(2, 58) ++ text('Authentication failed') ++ data('')]), 'Authentication failed')
+    .test('wrong without a reason', log_in('ann:x@', [17, takes(0)], [36, n(2, 58) ++ n(2, -1) ++ data('')]), 'The user or password is wrong')
+    .test('not Kafka', error { fake.with_server(fake.in_turn('HTTP/1.1 400')) { port | Kafka.open("kafka://127.0.0.1:{port}").send('teas', 1) } }, "This isn't an answer of Kafka")
+    .test('another answer', error { fake.with_server(fake.in_turn(data(n(4, 99)))) { port | Kafka.open("kafka://127.0.0.1:{port}").send('teas', 1) } }, 'Kafka answered something else')
+
+    # Without a server at all, as in a recording
+    asked := []
+    shop := Kafka.asking { request | asked.push!(JSON.write(request)); Nil }
+    shop.send('teas', 'a', [1])
+    .test('asks', asked, ['{"do":"send","messages":[["a","[1]",{}]],"topic":"teas"}'])
+    .test('a long name', error { Kafka.open('kafka://127.0.0.1:1').make_topic('a' ** 40000) }, 'A name for Kafka has at most 32767 bytes')
+    .finish
+}

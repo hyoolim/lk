@@ -169,7 +169,43 @@ size_of := \{ c : Cart | c.size }
     .test('not a recording', error { ModuleRecording.read('gibo 11') }, 'This is a recording of a whole program, which madi replay runs again')
     .test('newer one', error { ModuleRecording.read('gibo module 2') }, 'This is not a recording of a module that this version of Madi can read')
     .test('a part of nothing', error { ModuleRecording.read("gibo module 1\nmodule x\ncall 2 1 module a []") }, 'Cannot read line 2 of the recording')
+    .test('a line that ends early', error { ModuleRecording.read("gibo module 1\nmodule x\ncall 1") }, 'Cannot read line 2 of the recording')
+    .test('an answer to nothing', error { ModuleRecording.read("gibo module 1\nanswer") }, 'Cannot read line 1 of the recording')
     .test('damaged', error { ModuleRecording.read("gibo module 1\nmodule x\nanswer 5 3") }, 'Cannot read line 2 of the recording')
+    # Types and words that it gets
+    .test('types as values', compare(kinds, kinds) { m | m.same(String); m.same([m.Tea]) }, '')
+    .test('a type from outside', compare(kinds, kinds) { m | m.same(Pie) } .after('NOT THE SAME: ').before(Newline), " skipped 1 same(type_of('Pie')): there is no type Pie")
+    given := { old, new, block |
+        count += 1
+        file("m{count}.madi", old)
+        file("n{count}.madi", new)
+        text := ModuleRecording.during(at("m{count}"), { | block(at("m{count}")) })
+        rescue { e | e.message.replace(top ++ '/', '') }
+        ModuleRecording.report(ModuleRecording.compare(ModuleRecording.read(text), at("n{count}")))
+    }
+    asks := "needs(now, limit)\nin? := \{ n | n < limit }"
+    .test('a plain word', given(asks, asks.replace('<', '>')) { path | use(path) { limit = 5 } .in?(3) }, 'in?(3)  True  →  False')
+    tells := "needs(now, tell)\nf := \{ n | tell(n) + 1 }"
+    .test('a function as a word', given(tells, tells.replace('+ 1', '+ 2')) { path | use(path) { tell = @plus } .f(3) }, 'f(3)  5  →  6')
+    typed := "needs(now, Pie)\nf := \{ n | Pie \{ size = n } }"
+    .test('a type as a word', given(typed, typed.replace('= n', '= n + 1')) { path | use(path) { Pie = Pie } .f(3) }, 'n46 cannot start: there is no type Pie')
+
+    # While it starts
+    .test('printing at the start', given('x := 1', "writeLine('a')\nx := 1") { path | use(path).x }, "When it starts  now writeLine('a')")
+    fetches := { address | "needs(Web)\nrate := Web.fetch('https://example.com/{address}').body" }
+    .test('something else at the start', given(fetches('a'), fetches('b')) { path | use(path) { Web = pretend } .rate }, "n48 cannot start: The recording has no answer for Web.fetch('https://example.com/b')")
+    .test('an error at the start', given('x := 1', "raise('No')") { path | use(path).x }, 'n49 cannot start: No')
+
+    # Things that are only there in one of them
+    .test('calls of what is gone', compare(box, box.replace('Box.new }', "raise('No') }")) { m | b := m.open; b.double; b.double }, 'open  Box#1  →  Error: No skipped 2 Box#1.double: there is no Box#1 this time')
+    .test('another object', compare(cart.replace('Cart.new }', '5 }'), cart) { m | m.open }, 'open  5  →  another Cart')
+    .test('more objects', compare(box, box.replace('{ | Box.new }', '{ | [Box.new, Box.new] }')) { m | m.open }, 'open  Box#1  →  [another Box, another Box]')
+    .test('the other way around', compare(box.replace('{ | Box.new }', '{ | [Box.new, Box.new] }'), box) { m | m.open }, 'open  [Box#1, Box#2]  →  another Box')
+    .test('with something else around it', compare(box, box.replace('{ | Box.new }', '{ | [Box.new] }')) { m | m.open }, 'open  Box#1  →  [another Box]')
+    .test('setting what is gone', compare(box, box.replace('.n ', '.size ')) { m | b := m.open; b.n = 5 }, 'Box#1.n = 5  5  →  Error: Cannot assign to undefined slot n')
+    .test('an error from outside again', compare("look := \{ s | rescue \{ e | 1 }; s.open }", "_try := \{ s | rescue \{ e | 1 }; s.open }\nlook := \{ s | _try(s) + _try(s) }") { m | m.look(shut) }, 'look(Object#1)  1  →  2')
+    .test('calls after an error', compare("go := \{ f | f(); 5 }\nx := 2", "go := \{ f | f(); 6 }\nx := 3") { m | { | rescue { e | }; m.go { raise('no') } }(); m.x }, 'x  2  →  3')
+    .test('a list that it keeps', compare("all := []\nadd := \{ v | all.push!(v); all.size }", "all := []\nadd := \{ v | all.push!(v); all.size * 2 }") { m | m.add('a'); m.all; m.add('b') }, "add('a')  1  →  2\nadd('b')  2  →  4")
     VirtualMachine.system('rm', '-rf', top)
     .finish
 }

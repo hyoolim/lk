@@ -195,7 +195,7 @@ Runs.extend {
     # where lines has some of what the old code printed, and ran? says if a changed line ran. A
     # change is [shape, old, new, printed?], and unknown or problem if it can't be told from some step on
     .look := { text : String, code : String -> Map |
-        recording := Replay.parse(text)
+        recording := Replay.parse(Replay.without_tail(text))
         parts := Past.of(recording, Replay@no_language)._parts
         source := parts.source
         plan := parts.plan
@@ -257,7 +257,7 @@ Runs.extend {
         ---
         if(i == 0) { return(True) }
         rescue { e | True }
-        parts := Past.of(Replay.parse(text), Replay@no_language)._parts
+        parts := Past.of(Replay.parse(Replay.without_tail(text)), Replay@no_language)._parts
         mine := run_of(parts.source, parts.plan)
         theirs := run_of(parts.source, Past.with_other_code(parts.plan, i, code))
         mine.go(i - 1)

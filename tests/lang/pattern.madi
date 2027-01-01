@@ -128,5 +128,9 @@ Tester.new('Patterns').do {
     .test('not on a record', attempt { | chai.like('{tea}') } .startsWith('like goes on a type'), True)
     Like := type { like : String }
     .test('a field with that name', Like { like = 'tea' } .like, 'tea')
+    .test('no hole', attempt { | Order.like('tea') } .has?("'tea' needs a hole for a field, such as \{"), True)
+    .test('no hole and no field', attempt { | type { } .like('tea') }, "'tea' needs a hole for a field, such as \{name}")
+    likeness := Order.like('{tea} x{count}')
+    .test('equal to itself', [likeness == likeness, likeness == 5], [True, False])
     .finish
 }

@@ -273,7 +273,6 @@ ranges := Map.new
 
 # The kinds of values that aren't made of others
 simple := Map.new
-kind? := { part, kind | (part.kind == 'word' ? Nil ! { kind_of_number(part) }) == kind }
 zero? := { part | part.kind == 'number' ? { part.value == 0 } ! False }
 
 one_of? := { part, kinds |

@@ -314,6 +314,9 @@ CodeChange.extend {
         if(CodeChange.type?(value) || (value._CLASS == 'Limit')) { return('a type') }
         if(!value._retrieve('_parts').nil?) { return(value.toString) }
 
+        # The words database and service, which everything is around
+        if(!value._retrieve('_service').nil? || !value._retrieve('_database?').nil?) { return('a service') }
+
         if(value.is?(Record) && !value._whole.nil?) { return(value.parent._CLASS ++ ' of ' ++ inside(value._whole)) }
 
         # A list can be in itself

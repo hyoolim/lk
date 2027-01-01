@@ -32,11 +32,11 @@ said := record(here, '
     database.run("create table one (n integer unique deferrable initially deferred)")
     on("twice") { database.run("insert into one values (1), (1)"); writeLine("added") }
     on("count") { writeLine("there are ", database.first(Integer, "select count(*) from one")) }
-    on("bad") { rescue { e | writeLine(e.message, " ", e.code) }; database.run("selec") }
+    on("bad") { rescue { e | writeLine(e.message, " ", e.code, " ", e.is?(Postgres.Refused)) }; database.run("selec") }
     on("gone") { rescue { e | writeLine("gone: ", e.message) }; database.run("select pg_terminate_backend(pg_backend_pid())") }
 ', "count\nbad\ncount\ngone\ncount\n")
 has(said, 'there are 0')
-has(said, 'at or near "selec" 42601')
+has(said, 'at or near "selec" 42601 True')
 has(said, 'gone: terminating connection')
 
 # What can't be kept at the end of a step ends the program, and a replay does the same

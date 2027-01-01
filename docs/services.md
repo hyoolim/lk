@@ -225,4 +225,4 @@ shop.set('tea:1', 'Sencha')
 asked                               # => [['SET', 'tea:1', 'Sencha']]
 ```
 
-In programs with `on` they aren't there yet, since [recordings](record-and-replay.md) don't keep what they answer so far.
+Programs with `on` get them from [`service`](record-and-replay.md#other-services), so that a recording can keep what they answer. SQL Server isn't there yet.

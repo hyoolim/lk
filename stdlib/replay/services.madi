@@ -23,10 +23,13 @@
 #                       it also has settle and roll_back for everything since
 #                       the last one, and mark and undo for a part of that. With
 #                       read(request) it can be asked while drawing and in rules
-needs(Base64, Connection, Environment, Postgres, Web)
+needs(Base64, Connection, Environment, Kafka, MQTT, Mongo, Postgres, Rabbit, Redis, Web)
 
 # What comes before :// in an address, and the library for it
-Kinds := Map.new([['postgres', { | Postgres }], ['postgresql', { | Postgres }]])
+Kinds := Map.new([
+    ['postgres', { | Postgres }], ['postgresql', { | Postgres }]
+    ['amqp', { | Rabbit }], ['amqps', { | Rabbit }], ['kafka', { | Kafka }], ['kafkas', { | Kafka }], ['mongodb', { | Mongo }], ['mqtt', { | MQTT }], ['mqtts', { | MQTT }], ['redis', { | Redis }], ['rediss', { | Redis }]
+])
 
 # What JSON doesn't have: strings that aren't text, infinity, and an order of
 # names, which isn't the one of JSON.write then
@@ -285,6 +288,19 @@ ask_service := { session, name, request |
     value
 }
 
+# The types of a library, such as Mongo.Id for a field and Redis.Refused for an
+# error. Only madi record can open one, since a replay never does
+Types := ['Changed', 'Id', 'Message', 'Refused']
+add_types := { words, library |
+    name := library._CLASS
+    all := Object.with {
+        .toString := { | name }
+        .open := { given... | raise("A program with on gets this from service, as in service('shop'), and madi record --service says where it is") }
+    }
+    Types.each { type | if(!library._retrieve(type).nil?) { all._set_slot(type, library._retrieve(type)) } }
+    words._set_slot(name, all)
+}
+
 # The words for them
 service_words_for := { session |
     made := Map.new
@@ -309,5 +325,6 @@ service_words_for := { session |
         add := { | database := database_word; SCOPE }
         words.import(add())
     }
+    kinds.values.unique.each { kind | add_types(words, library_of(kind)) }
     words
 }

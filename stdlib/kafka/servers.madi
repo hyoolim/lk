@@ -7,6 +7,11 @@ Ports := Map.new([['kafka', 9092], ['kafkas', 9093]])
 # An error that the server answered with. Its code is a number of Kafka, such as
 # 3 for a topic that isn't there
 KafkaRefused := Error.with { }
+make_refused := { message, code |
+    error := KafkaRefused.new(message)
+    error.code := code
+    error
+}
 Problems := Map.new([
     [1, "There are no messages at this place anymore"]
     [3, "There is no such topic"]
@@ -21,9 +26,7 @@ Problems := Map.new([
 Passing := Set.new([3, 5, 6, 9, 13, 14, 15, 16])
 refuse := { code, where, text |
     said := text ||| Problems.at(code) ||| "Kafka said no with error {code}"
-    error := KafkaRefused.new(where == '' ? said ! "{said}: {where}")
-    error.code := code
-    raise(error)
+    raise(make_refused(where == '' ? said ! "{said}: {where}", code))
 }
 check := { code, where | if(code != 0) { refuse(code, where, Nil) } }
 

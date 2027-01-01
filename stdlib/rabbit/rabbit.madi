@@ -18,6 +18,11 @@ RabbitMessage.extend {
 # An error that the server answered with. Its code is a number of AMQP, such as
 # 404 for a queue that isn't there
 RabbitRefused := Error.with { }
+make_refused := { message, code |
+    error := RabbitRefused.new(message)
+    error.code := code
+    error
+}
 Ports := Map.new([['amqp', 5672], ['amqps', 5671]])
 Zero := String.from_bytes([0])
 FrameEnd := 206
@@ -140,9 +145,7 @@ speak := { line |
     }
     refuse := { in |
         code := in.number!(2)
-        error := RabbitRefused.new(read_short(in))
-        error.code := code
-        raise(error)
+        raise(make_refused(read_short(in), code))
     }
 
     # Skips confirmations that come late and the like, apart from messages
@@ -300,6 +303,7 @@ listen := { open, queue, most |
 Rabbit.extend {
     .Message := RabbitMessage
     .Refused := RabbitRefused
+    .refused := { message, code | make_refused(message, code) }
 
     # What madi check can't see, since it's made from functions.
     .names := { -> List | .open('amqp://localhost')._slots ++ ServiceTools.listener_names ++ ['again', 'exchange', 'refuse'] }
@@ -311,7 +315,7 @@ Rabbit.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    open_place := { address, trust |
+    connect := { address, trust |
         place := ServiceTools.read_address(address, Ports)
         turns := ServiceTools.take_turns { |
             line := open_line(place, trust)
@@ -337,7 +341,12 @@ Rabbit.extend {
             if(!problem.nil?) { raise(problem.at(0)) }
         })
         ask := { request | action := [does.at(request.at('do'))]; action.at(0)(request) }
-        made := .asking(@ask)
+        SCOPE
+    }
+    open_place := { address, trust |
+        parts := connect(address, trust)
+        place := parts.place
+        made := .asking(parts@ask)
         made.extend {
             # Waits for the messages in a queue. It gets one at a time, and the
             # next one after it's done with that.
@@ -352,9 +361,18 @@ Rabbit.extend {
             }
 
             # Ends the connection. Later uses of it are an error.
-            .close! := { | turns.close!; Nil }
+            .close! := { | parts.turns.close!; Nil }
         }
         made
+    }
+
+    # For a program that's recorded, see replay/services.madi.
+    .for_steps := { address |
+        made := connect(address, [])
+        ask := made@ask
+        read := { request | if(request.at('do') != 'count') { raise("This can change something, so it can't be asked while drawing or in a rule") }; made.ask(request) }
+        close := { | made.turns.close!; Nil }
+        SCOPE
     }
 
     # What a program can do with one. ask gets a Map that can be JSON, and returns

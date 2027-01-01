@@ -495,6 +495,46 @@ bool madi_func_is_match(madi_obj_t *arg, madi_obj_t *check) {
     return VEC_EQ(MADI_SEQ_DATA(arg), MADI_SEQ_DATA(check));
 }
 
+// Whether something could fit both. Only says no if that's sure
+static bool is_either(madi_obj_t *a, madi_obj_t *b) {
+    madi_obj_t *type = get_value_type(a), *other = get_value_type(b);
+
+    if (type != NULL && other != NULL)
+        return madi_func_is_match(a, b);
+
+    a = type != NULL ? type : a;
+    b = other != NULL ? other : b;
+
+    if (MADI_OBJ_IS_LIMIT(a) || MADI_OBJ_IS_LIMIT(b))
+        return true;
+
+    return MADI_OBJ_IS_TYPE(a, b) || MADI_OBJ_IS_TYPE(b, a);
+}
+
+static bool is_overlapping(madi_func_t *self, madi_func_t *other) {
+    if (self->cf.max_argc < other->cf.min_argc || other->cf.max_argc < self->cf.min_argc)
+        return false;
+
+    for (int i = 0; i < self->cf.min_argc && i < other->cf.min_argc; i++) {
+        madi_sig_t *a = VEC_AT_PTR(self->cf.sigs, i), *b = VEC_AT_PTR(other->cf.sigs, i);
+
+        if (!is_either(a->check, b->check))
+            return false;
+    }
+
+    return true;
+}
+
+// Whether there's a call that both would take
+bool madi_func_overlaps(madi_func_t *self, madi_func_t *other) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self))) {
+        VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, one, if (madi_func_overlaps(one, other)) return true);
+        return false;
+    }
+
+    return MADI_OBJ_IS_GFUNC(MADI_OBJ(other)) ? madi_func_overlaps(other, self) : is_overlapping(self, other);
+}
+
 // The items of a list for an argument like [name, sum], or NULL if it's something else
 static vec_t *get_items(madi_obj_t *arg) {
     madi_vm_t *vm = MADI_VM_OF(arg);

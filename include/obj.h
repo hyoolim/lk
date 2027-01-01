@@ -43,6 +43,7 @@ MADI_OBJ_DEF_VIEW_SETTER(madi_view_free_func_t *, free_func);
 
 // update
 void madi_obj_extend(madi_obj_t *self, madi_obj_t *parent);
+void madi_obj_set_parents(madi_obj_t *self, vec_t *parents);
 struct madi_slot *madi_obj_set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v);
 void madi_obj_set_argument(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v);
 struct madi_slot *madi_obj_set_slot_by_cstr(madi_obj_t *self, const char *k, madi_obj_t *check, madi_obj_t *v);
@@ -101,11 +102,21 @@ struct madi_slot *madi_obj_find_cached(madi_obj_t *self, madi_instr_t *msg, madi
 struct madi_slot *madi_obj_get_slot_hashed(madi_obj_t *self, madi_obj_t *k, uint32_t hash);
 struct madi_slot *madi_obj_get_slot_from_any(madi_obj_t *self, madi_obj_t *k);
 struct madi_slot *madi_obj_find_slot(madi_obj_t *self, madi_obj_t *k, bool is_climbing, madi_obj_t **owner);
+struct madi_slot *madi_obj_find_member(madi_obj_t *type, madi_obj_t *k, madi_obj_t **owner);
 uint32_t madi_obj_hash_code(const void *k);
 int madi_obj_key_cmp(const void *self, const void *other);
 #define MADI_OBJ_IS_TYPE(self, t) \
     ((self) == (t) || (t) == MADI_VM_OF(self)->t_obj || ((self)->o.view->type == (t)) || madi_obj_is_a((self), (t)))
 #define MADI_OBJ_OWNS_VIEW(self) ((self)->o.view->type == MADI_OBJ(self))
+
+// Whether it's a type and not made from one. Those from Object.with are both, so they count as made from Object. Nil is
+// both too
+#define MADI_OBJ_IS_ITSELF(self) ((self)->o.view->native == MADI_OBJ(self) && MADI_OBJ(self) != MADI_VM_OF(self)->t_nil)
+
+// Whether something finds the slot of a type, see MADI_SLOT_OPTION_MEMBER
+#define MADI_SLOT_IS_FOR(slot, is_itself) \
+    (!MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_MEMBER | MADI_SLOT_OPTION_OWN) || \
+     MADI_SLOT_HAS_OPTION(slot, (is_itself) ? MADI_SLOT_OPTION_OWN : MADI_SLOT_OPTION_MEMBER))
 #define MADI_OBJ_HAS_PARENTS(self) ((ptrdiff_t)((self)->o.view->parent) & 1)
 #define MADI_OBJ_PARENTS(self) ((vec_t *)((ptrdiff_t)((self)->o.view->parent) & ~1))
 #define MADI_OBJ_IS_CFUNC(self) (((self)->o.view->kinds & MADI_VIEW_KIND_CFUNC) != 0)

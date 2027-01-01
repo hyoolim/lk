@@ -11,6 +11,10 @@ static struct madi_field *get_field(madi_obj_t *type, madi_obj_t *name);
 static madi_obj_t *get_slot_name(madi_obj_t *self, struct madi_slot *slot);
 static madi_obj_t *find_adder(madi_obj_t *type, madi_obj_t *name, madi_obj_t *left_out);
 static bool has_name(madi_instr_t *instr, madi_str_t *name);
+static madi_obj_t *get_value(madi_lfunc_t *block, madi_instr_t *first);
+static void check_same_fields(madi_obj_t *type, madi_scope_t *at);
+static bool is_rule(madi_instr_t *instr);
+static bool is_word(madi_instr_t *instr, const char *word);
 
 // Lists and maps in a field remember what its type says about what's in them
 static void keep_in(madi_obj_t *type, struct madi_field *field, madi_obj_t *v) {
@@ -81,8 +85,12 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_record) {
     if (shape->views != NULL)
         VEC_EACH_PTR(shape->views, i, v, mark(v));
 
+    if (shape->parents != NULL)
+        VEC_EACH_PTR(shape->parents, i, v, mark(v));
+
     for (int i = 0; i < shape->field_count; i++) {
         mark(shape->fields[i].from);
+        mark(shape->fields[i].origin);
         mark(MADI_OBJ(shape->fields[i].name));
         mark(MADI_OBJ(shape->fields[i].key));
         mark(shape->fields[i].check);
@@ -130,6 +138,12 @@ static void free_record(madi_obj_t *self) {
 
     if (shape->views != NULL)
         vec_free(shape->views);
+
+    if (shape->parents != NULL)
+        vec_free(shape->parents);
+
+    if (shape->late != NULL)
+        mem_free(shape->late);
 
     vec_free(shape->pending);
     mem_free(shape);
@@ -191,6 +205,27 @@ static void add_str(vec_t *text, madi_str_t *s) {
 static madi_str_t *get_name(madi_obj_t *type) {
     struct madi_slot *slot = madi_obj_find_slot(type, MADI_OBJ(MADI_VM_OF(type)->str_class), false, NULL);
     return MADI_STR(slot != NULL ? madi_obj_get_value_from_slot(type, slot) : MADI_OBJ(MADI_VM_OF(type)->str_class));
+}
+
+// Each %s is a madi_str_t *
+static madi_str_t *fill_in(madi_vm_t *vm, const char *text, ...) {
+    madi_str_t *result = madi_str_new(vm);
+    va_list args;
+
+    va_start(args, text);
+
+    for (; *text != '\0'; text++) {
+        if (text[0] == '%' && text[1] == 's') {
+            add_str(MADI_SEQ_DATA(result), va_arg(args, madi_str_t *));
+            text++;
+
+        } else {
+            vec_str_push(MADI_SEQ_DATA(result), (unsigned char)*text);
+        }
+    }
+
+    va_end(args);
+    return result;
 }
 
 static void add_kind(vec_t *text, madi_obj_t *type) {
@@ -1048,7 +1083,7 @@ static bool has_member(madi_obj_t *type, madi_instr_t *member) {
     if (is_assign(member))
         return get_field(type, MADI_INSTR(member->next->v)->v) != NULL;
 
-    return get_field(type, member->v) != NULL || madi_obj_find_slot(type, member->v, false, NULL) != NULL;
+    return get_field(type, member->v) != NULL || madi_obj_find_member(type, member->v, NULL) != NULL;
 }
 
 static madi_str_t *get_member_name(madi_instr_t *member) {
@@ -1184,6 +1219,12 @@ static madi_instr_t *find_missing(madi_scope_t *scope, madi_instr_t *instr) {
 }
 
 static madi_instr_t *get_missing(madi_obj_t *type, struct madi_field *field) {
+    if (field->origin != NULL)
+        return get_missing(field->origin, get_field(field->origin, MADI_OBJ(field->name)));
+
+    if (field->is_inferred)
+        return find_missing(SHAPE(type)->block->scope, field->first);
+
     return field->use == MADI_USE_ADDS && field->call != NULL ? find_missing(SHAPE(type)->block->scope, field->call)
                                                               : field->type;
 }
@@ -1215,6 +1256,25 @@ madi_obj_t *madi_check_run(madi_scope_t *scope, madi_instr_t *first) {
     return check;
 }
 
+// What a field without a type has to be, from its default. Anything that's more than a guess has to be written
+static madi_obj_t *infer_check(madi_obj_t *type, struct madi_field *field, madi_scope_t *at) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    madi_obj_t *v = get_value(SHAPE(type)->block, field->first);
+    bool is_float = MADI_OBJ_IS_TYPE(v, vm->t_float);
+
+    if (v == vm->t_nil || MADI_OBJ_IS_FUNC(v) || madi_check_is_type(v) || MADI_OBJ_OWNS_VIEW(v))
+        raise_at(at,
+                 field->type,
+                 fill_in(vm,
+                         MADI_OBJ_IS_FUNC(v)
+                             ? "%s needs a type, as in %s : Function = ..., since its value is a function"
+                             : "%s needs a type, as in %s : String?, since its value doesn't say which",
+                         field->name,
+                         field->name));
+
+    return is_float ? vm->t_num : madi_obj_parent(v);
+}
+
 // Returns false if there's nothing with the name yet, as for a type that's in its own field
 static bool find_check(madi_obj_t *type, struct madi_field *field, madi_scope_t *at) {
     madi_vm_t *vm = MADI_VM_OF(type);
@@ -1233,9 +1293,25 @@ static bool find_check(madi_obj_t *type, struct madi_field *field, madi_scope_t 
         return true;
     }
 
+    if (field->origin != NULL) {
+        struct madi_field *same = get_field(field->origin, MADI_OBJ(field->name));
+
+        if (!find_check(field->origin, same, at))
+            return false;
+
+        field->check = same->check;
+        return true;
+    }
+
     madi_obj_t *owner = NULL, *check;
 
-    if (field->call != NULL) {
+    if (field->is_inferred) {
+        if (find_missing(scope, field->first) != NULL)
+            return false;
+
+        check = infer_check(type, field, at);
+
+    } else if (field->call != NULL) {
         if (find_missing(scope, field->call) != NULL)
             return false;
 
@@ -1266,6 +1342,9 @@ static bool find_check(madi_obj_t *type, struct madi_field *field, madi_scope_t 
 
 // The type of a field can be in a file of the module that didn't run yet. Returns whether it's worth looking again
 static bool load_missing(madi_obj_t *type, struct madi_field *field) {
+    if (field->origin != NULL)
+        return load_missing(field->origin, get_field(field->origin, MADI_OBJ(field->name)));
+
     return madi_vm_load_late(MADI_VM_OF(type), SHAPE(type)->block->scope, MADI_STR(get_missing(type, field)->v));
 }
 
@@ -1278,6 +1357,11 @@ void madi_record_close(madi_obj_t *type) {
     if (shape->is_closed)
         return;
 
+    if (shape->parents != NULL)
+        VEC_EACH_PTR(shape->parents, i, v, if (MADI_OBJ_IS_DECLARED(MADI_OBJ(v))) madi_record_close(v));
+
+    madi_record_add_late(type, true);
+
     for (int i = 0; i < shape->field_count; i++) {
         while (!find_check(type, &shape->fields[i], at)) {
             if (load_missing(type, &shape->fields[i]))
@@ -1286,6 +1370,8 @@ void madi_record_close(madi_obj_t *type) {
             raise_at(at, shape->fields[i].type, explain_not_type(type, &shape->fields[i], true));
         }
     }
+
+    check_same_fields(type, at);
 
     VEC_EACH_PTR(shape->pending, i, v, {
         if (!has_member(type, MADI_INSTR(v)))
@@ -1310,20 +1396,382 @@ void madi_record_close(madi_obj_t *type) {
 }
 
 static noreturn void raise_not_fields(madi_scope_t *local, madi_instr_t *at) {
-    raise_at(
-        local->caller,
-        at,
-        madi_str_new_from_cstr(MADI_VM_OF(local), "A type can only have fields such as x : Number or x : Number = 0"));
+    raise_at(local->caller,
+             at,
+             madi_str_new_from_cstr(
+                 MADI_VM_OF(local),
+                 "A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }"));
+}
+
+static void check_field_name(madi_scope_t *local, madi_instr_t *at, madi_str_t *name) {
+    uint32_t c = vec_str_get(MADI_SEQ_DATA(name), 0);
+
+    if ((c < 'a' || c > 'z') && c != '_')
+        raise_at(local->caller, at, fill_in(MADI_VM_OF(local), "The name of a field starts with a small letter"));
+}
+
+// Something in a type that has a value, such as count := 0, double := { | .x * 2 }, .legs := 4 or '+' += { ... }
+struct madi_member {
+    madi_str_t *name;
+    madi_str_t *comment;
+    madi_instr_t *value; // Comes after the type if it has one
+    madi_instr_t *type;
+    madi_instr_t *end; // What comes after it
+    bool is_own;       // With a dot, so for the type itself
+    bool is_case;      // With +=
+    bool is_typed;
+    bool is_method; // The value is a block
+};
+
+static bool is_message(madi_instr_t *instr, enum madi_instr_type type, const char *name) {
+    return instr != NULL && instr->type == type && vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), name) == 0;
+}
+
+// Returns false if it's something else
+static bool read_member(madi_instr_t *i, struct madi_member *self) {
+    madi_instr_t *next = i->next;
+
+    *self = (struct madi_member){.comment = i->comment, .is_own = i->type == MADI_INSTR_TYPE_SELF_MSG};
+
+    if (next == NULL || is_rule(i) || is_word(i, "formerly") || is_word(i, "prefix"))
+        return false;
+
+    if (i->type == MADI_INSTR_TYPE_SCOPE_MSG || i->type == MADI_INSTR_TYPE_SELF_MSG) {
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(i->v), ":=") == 0) {
+            madi_instr_t *name = next->type == MADI_INSTR_TYPE_APPLY ? MADI_INSTR(next->v) : NULL;
+
+            if (name == NULL || name->type != MADI_INSTR_TYPE_STR || name->next == NULL)
+                return false;
+
+            self->name = MADI_STR(name->v);
+            self->value = name->next;
+            self->end = next->next;
+
+            madi_instr_t *last = self->value->next;
+
+            while (last != NULL && (last->type == MADI_INSTR_TYPE_APPLY || last->type == MADI_INSTR_TYPE_APPLY_MSG))
+                last = last->next;
+
+            if (last != NULL) {
+                self->is_typed = true;
+                self->type = self->value;
+                self->value = last;
+            }
+
+            self->is_method = !self->is_typed && self->value->type == MADI_INSTR_TYPE_FUNC && self->value->next == NULL;
+            return true;
+        }
+
+        self->is_case = true;
+
+    } else if (i->type != MADI_INSTR_TYPE_STR) {
+        return false;
+    }
+
+    // What's left is name += { ... } and operators, such as '+' := { ... }
+    if (is_message(next, MADI_INSTR_TYPE_APPLY_MSG, "+="))
+        self->is_case = true;
+
+    else if (self->is_case || !is_message(next, MADI_INSTR_TYPE_APPLY_MSG, ":="))
+        return false;
+
+    if (next->next == NULL || next->next->type != MADI_INSTR_TYPE_APPLY || next->next->v == NULL)
+        return false;
+
+    self->name = MADI_STR(i->v);
+    self->value = MADI_INSTR(next->next->v);
+    self->end = next->next->next;
+    self->is_method = self->value->type == MADI_INSTR_TYPE_FUNC && self->value->next == NULL;
+    return true;
+}
+
+// What comes after something in a type
+static madi_instr_t *get_rest(madi_instr_t *i) {
+    struct madi_member member;
+    return read_member(i, &member) ? member.end : i->next != NULL ? i->next->next : NULL;
+}
+
+// Whether the arguments or the result of a method have a type that isn't there yet
+static bool is_sig_missing(madi_scope_t *scope, madi_instr_t *sig_def) {
+    for (madi_instr_t *i = sig_def; i != NULL; i = i->next) {
+        if (i->type == MADI_INSTR_TYPE_LIST && is_sig_missing(scope, MADI_INSTR(i->v)))
+            return true;
+
+        if (i->type == MADI_INSTR_TYPE_APPLY && i->v != NULL && find_missing(scope, MADI_INSTR(i->v)->next) != NULL)
+            return true;
+    }
+
+    return false;
+}
+
+static bool is_missing(madi_scope_t *scope, madi_instr_t *code) {
+    madi_func_t *func = MADI_FUNC(code->v);
+
+    return is_sig_missing(scope, func->cf.sig_def) ||
+           (func->cf.result_def != NULL && find_missing(scope, func->cf.result_def) != NULL);
+}
+
+static void set_member(madi_obj_t *type, madi_str_t *name, madi_obj_t *check, madi_obj_t *v, bool is_own) {
+    if (type->o.slots == NULL)
+        type->o.slots = madi_slots_alloc(MADI_VM_OF(type));
+
+    madi_slots_detach(type->o.slots);
+
+    struct madi_slot *slot = madi_obj_get_slot(type, MADI_OBJ(name));
+    bool is_for_both = slot != NULL && MADI_SLOT_IS_FOR(slot, false) && MADI_SLOT_IS_FOR(slot, true);
+
+    slot = madi_obj_set_slot(type, MADI_OBJ(name), check, v);
+
+    if (!is_for_both)
+        MADI_SLOT_SET_OPTION(slot, is_own ? MADI_SLOT_OPTION_OWN : MADI_SLOT_OPTION_MEMBER);
+}
+
+static madi_str_t *with_dot(madi_vm_t *vm, madi_str_t *name, bool is_own) {
+    return is_own ? fill_in(vm, ".%s", name) : name;
+}
+
+// Makes the function of a method. A case is added to what's there, which can be from a parent
+static void add_method(madi_obj_t *type, struct madi_late *self, madi_scope_t *scope) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    madi_obj_t *func = run_in(scope, self->code), *owner = NULL;
+    struct madi_slot *slot = self->is_own ? madi_obj_find_slot(type, MADI_OBJ(self->name), false, &owner)
+                                          : madi_obj_find_member(type, MADI_OBJ(self->name), &owner);
+
+    if (self->is_case) {
+        madi_obj_t *old = slot != NULL ? madi_obj_get_value_from_slot(owner, slot) : NULL;
+
+        if (old == NULL || !MADI_OBJ_IS_FUNC(old))
+            madi_vm_raise_cstr(vm,
+                               "+= adds a case, and there's no %s yet. Write := for the first one",
+                               with_dot(vm, self->name, self->is_own));
+
+        func = MADI_OBJ(madi_func_combine(MADI_FUNC(old), MADI_FUNC(func)));
+    }
+
+    set_member(type, self->name, madi_check_for_name(vm->current_scope, self->name, vm->t_obj), func, self->is_own);
+    slot = madi_obj_get_slot(type, MADI_OBJ(self->name));
+    func = madi_obj_get_value_from_slot(type, slot);
+
+    if (MADI_OBJ_IS_FUNC(func))
+        madi_obj_name_func(slot, func, self->comment);
+}
+
+// Adds the methods that had to wait for a type. If it's the last time, one that's still missing is an error
+void madi_record_add_late(madi_obj_t *type, bool is_last) {
+    struct madi_shape *shape = SHAPE(type);
+    madi_scope_t *scope = shape->block->scope;
+    int i = 0;
+
+    // They stay in order, since a case needs the function that it's for
+    while (i < shape->late_count && (is_last || !is_missing(scope, shape->late[i].code))) {
+        struct madi_late late = shape->late[i++];
+
+        add_method(type, &late, scope);
+    }
+
+    shape->late_count -= i;
+
+    if (shape->late_count > 0 && i > 0)
+        memmove(shape->late, shape->late + i, sizeof(struct madi_late) * (size_t)shape->late_count);
+}
+
+static bool is_late(madi_obj_t *type, madi_str_t *name, bool is_own) {
+    for (int i = 0; i < SHAPE(type)->late_count; i++) {
+        if (SHAPE(type)->late[i].is_own == is_own && is_same_text(SHAPE(type)->late[i].name, name))
+            return true;
+    }
+
+    return false;
+}
+
+// Same as what the type has itself for that name, if it's for the right side
+static bool has_own(madi_obj_t *type, madi_str_t *name, bool is_own) {
+    struct madi_slot *slot = madi_obj_get_slot(type, MADI_OBJ(name));
+
+    return (slot != NULL && MADI_SLOT_IS_FOR(slot, is_own)) ||
+           (MADI_OBJ_IS_DECLARED(type) && is_late(type, name, is_own));
+}
+
+static void add_member(madi_obj_t *type, struct madi_member *member, madi_scope_t *local, madi_scope_t *scope) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    madi_str_t *name = member->name;
+
+    if (member->is_case && !member->is_method)
+        raise_at(local->caller, member->value, fill_in(vm, "+= adds a case to %s, which has to be a block", name));
+
+    if (!member->is_case && has_own(type, name, member->is_own))
+        raise_at(local->caller,
+                 member->value,
+                 fill_in(vm, "The type has two things named %s", with_dot(vm, name, member->is_own)));
+
+    struct madi_slot *slot = madi_obj_get_slot(type, MADI_OBJ(name));
+
+    // What's from the older way is for both
+    if (slot != NULL ? MADI_SLOT_HAS_OPTION(slot, member->is_own ? MADI_SLOT_OPTION_MEMBER : MADI_SLOT_OPTION_OWN) != 0
+                     : has_own(type, name, !member->is_own))
+        raise_at(local->caller,
+                 member->value,
+                 fill_in(vm, "The type has both %s and .%s, and a name can only be one of them", name, name));
+
+    if (!member->is_own && MADI_OBJ_IS_DECLARED(type) && get_field(type, MADI_OBJ(name)) != NULL)
+        raise_at(local->caller, member->value, fill_in(vm, "%s is a field, so it can't be a method too", name));
+
+    if (!member->is_method) {
+        madi_obj_t *check =
+            member->is_typed ? madi_check_run(scope, madi_instr_copy(member->type, member->value)) : vm->t_obj;
+
+        set_member(type, name, madi_check_for_name(local, name, check), run_in(scope, member->value), true);
+        return;
+    }
+
+    struct madi_late late = {.name = name,
+                             .comment = member->comment,
+                             .code = member->value,
+                             .is_own = member->is_own,
+                             .is_case = member->is_case};
+
+    if (MADI_OBJ_IS_DECLARED(type) && (SHAPE(type)->late_count > 0 || is_missing(scope, member->value)))
+        SHAPE(type)->late[SHAPE(type)->late_count++] = late;
+    else
+        add_method(type, &late, scope);
+}
+
+// Whether extend gets its methods the same way as type, without a dot. With a dot anywhere it's the older way, where
+// they are for the type too, and names without one are variables in the block
+bool madi_record_is_members(madi_obj_t *self, madi_lfunc_t *block) {
+    struct madi_member member;
+    bool has_any = false;
+
+    if (!MADI_OBJ_IS_ITSELF(self) || block->cf.sig_def != NULL)
+        return false;
+
+    for (madi_instr_t *i = block->first; i != NULL; i = member.end) {
+        if (i->type == MADI_INSTR_TYPE_SCOPE_MSG && is_define(i) && !read_member(i, &member))
+            return true;
+
+        if (!read_member(i, &member) || member.is_own)
+            return false;
+
+        has_any = true;
+    }
+
+    return has_any;
+}
+
+// Only adds what isn't there yet, so that nobody can change what + does for everyone else
+void madi_record_extend(madi_obj_t *self, madi_lfunc_t *block, madi_scope_t *local) {
+    madi_vm_t *vm = MADI_VM_OF(self);
+    struct madi_member member;
+
+    madi_coverage_add_fields(vm, block->first);
+
+    for (madi_instr_t *i = block->first; i != NULL; i = member.end) {
+        if (!read_member(i, &member) || !member.is_method)
+            raise_at(local->caller,
+                     i,
+                     fill_in(vm,
+                             "extend can only add methods, since every %s that's already there would lack a field",
+                             get_name(self)));
+
+        madi_obj_t *owner = NULL;
+        struct madi_slot *slot = member.is_own ? madi_obj_find_slot(self, MADI_OBJ(member.name), false, &owner)
+                                               : madi_obj_find_member(self, MADI_OBJ(member.name), &owner);
+
+        // Every type of your own can have another toString than the one from Object
+        bool is_default = MADI_OBJ_IS_DECLARED(self) && (owner == vm->t_obj || owner == vm->t_record);
+
+        if (slot != NULL && !vm->is_loading && !is_default) {
+            madi_obj_t *old = madi_obj_get_value_from_slot(owner, slot);
+
+            if (!member.is_case)
+                raise_at(local->caller,
+                         member.value,
+                         fill_in(vm, "%s already has %s, and extend can't replace it", get_name(self), member.name));
+
+            if (MADI_OBJ_IS_FUNC(old) &&
+                madi_func_overlaps(MADI_FUNC(old), MADI_FUNC(run_in(block->scope, member.value))))
+                raise_at(local->caller,
+                         member.value,
+                         fill_in(vm,
+                                 "%s already has %s for these arguments, and extend can't replace it",
+                                 get_name(self),
+                                 member.name));
+        }
+
+        add_member(self, &member, local, block->scope);
+    }
+}
+
+static void raise_is_method(madi_obj_t *type, madi_str_t *name) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+
+    madi_vm_raise_cstr(
+        vm,
+        "%s is a method of %s, and can't change. A field with a block needs its type, as in %s : Function",
+        name,
+        get_name(type),
+        name);
+}
+
+// For something like rex.bark = { | 'meow' }
+void madi_record_check_method(madi_obj_t *self, madi_str_t *name) {
+    madi_obj_t *type = madi_obj_parent(self);
+    struct madi_slot *slot = madi_obj_find_member(type, MADI_OBJ(name), NULL);
+
+    if (slot != NULL && MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_MEMBER))
+        raise_is_method(type, name);
+}
+
+// Raises if it's there, but only for the type, or only for what's made from it
+void madi_record_check_side(madi_obj_t *self, madi_str_t *name) {
+    madi_vm_t *vm = MADI_VM_OF(self);
+    bool is_itself = MADI_OBJ_IS_ITSELF(self);
+    madi_obj_t *owner = self;
+    struct madi_lookup lookup;
+    bool is_there = is_itself && MADI_OBJ_IS_DECLARED(self) && get_field(self, MADI_OBJ(name)) != NULL;
+
+    if (MADI_OBJ_IS_SCOPE(self))
+        return;
+
+    madi_lookup_init(&lookup, self, false, false);
+
+    for (madi_obj_t *at = self; at != NULL && !is_there; at = madi_lookup_next(&lookup)) {
+        struct madi_slot *slot = madi_obj_get_slot(at, MADI_OBJ(name));
+
+        owner = at;
+        is_there = slot != NULL && !MADI_SLOT_IS_FOR(slot, is_itself);
+    }
+
+    if (!is_there)
+        return;
+
+    if (!is_itself)
+        madi_vm_raise_cstr(vm, "%s is for %s itself, so write %s.%s", name, get_name(owner), get_name(owner), name);
+
+    madi_str_t *kind = madi_str_new(vm);
+
+    add_kind(MADI_SEQ_DATA(kind), self);
+    madi_vm_raise_cstr(vm, "%s is for %s, not for %s itself", name, kind, get_name(self));
 }
 
 // Reads x : Number, x : Number? or x : Number = 0
 static struct madi_field read_field(madi_scope_t *local, madi_instr_t *instr) {
+    struct madi_member member;
+
     if (!is_define(instr))
         raise_not_fields(local, instr);
 
     struct madi_field field = {.name = MADI_STR(MADI_INSTR(instr->next->v)->v)};
+
+    // Like count := 0
+    if (read_member(instr, &member) && !member.is_typed) {
+        check_field_name(local, instr, field.name);
+        field.type = field.first = member.value;
+        field.is_inferred = true;
+        return field;
+    }
+
     bool has_default = vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), ":=") == 0;
-    uint32_t c = vec_str_get(MADI_SEQ_DATA(field.name), 0);
 
     field.type = MADI_INSTR(instr->next->v)->next;
 
@@ -1352,11 +1800,7 @@ static struct madi_field read_field(madi_scope_t *local, madi_instr_t *instr) {
         (rest != NULL && (rest->type == MADI_INSTR_TYPE_APPLY_MSG || rest->type == MADI_INSTR_TYPE_APPLY)))
         raise_not_fields(local, instr);
 
-    if (c < 'a' || c > 'z')
-        raise_at(local->caller,
-                 instr,
-                 madi_str_new_from_cstr(MADI_VM_OF(local), "The name of a field starts with a small letter"));
-
+    check_field_name(local, instr, field.name);
     field.first = rest;
     return field;
 }
@@ -1389,27 +1833,6 @@ static struct madi_rule read_rule(madi_scope_t *local, madi_obj_t *type, madi_in
 }
 
 // Views
-// Each %s is a madi_str_t *
-static madi_str_t *fill_in(madi_vm_t *vm, const char *text, ...) {
-    madi_str_t *result = madi_str_new(vm);
-    va_list args;
-
-    va_start(args, text);
-
-    for (; *text != '\0'; text++) {
-        if (text[0] == '%' && text[1] == 's') {
-            add_str(MADI_SEQ_DATA(result), va_arg(args, madi_str_t *));
-            text++;
-
-        } else {
-            vec_str_push(MADI_SEQ_DATA(result), (unsigned char)*text);
-        }
-    }
-
-    va_end(args);
-    return result;
-}
-
 // Reads sees(title, Logo.image) and changes(tags), which come instead of fields
 static bool is_use(madi_instr_t *instr) {
     return instr->type == MADI_INSTR_TYPE_SCOPE_MSG && (vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), "sees") == 0 ||
@@ -1651,10 +2074,252 @@ static void check_view_rules(madi_scope_t *local, madi_obj_t *type) {
     }
 }
 
+// Parents
+static void check_parent(madi_obj_t *parent) {
+    madi_vm_t *vm = MADI_VM_OF(parent);
+
+    if (!madi_check_is_type(parent) || MADI_OBJ_IS_LIMIT(parent))
+        madi_vm_raise_cstr(vm,
+                           "What's in the parentheses of type has to be other types, as in type(Animal) { }, not %s",
+                           madi_check_describe(parent));
+
+    if (MADI_OBJ_IS_DECLARED(parent) && SHAPE(parent)->base != NULL)
+        madi_vm_raise_cstr(vm, "%s is a view, and a type can't come from one", get_name(parent));
+
+    if (!MADI_OBJ_IS_DECLARED(parent) && parent->o.view->size > sizeof(madi_obj_t))
+        madi_vm_raise_cstr(vm, "A type can't come from %s, which is made in C", get_name(parent));
+}
+
+static madi_str_t *get_origin(madi_obj_t *type, struct madi_field *field) {
+    return get_name(field->origin != NULL ? field->origin : type);
+}
+
+static noreturn void raise_other_type(
+    madi_obj_t *type, struct madi_field *field, madi_obj_t *parent, struct madi_field *other, madi_scope_t *at) {
+    raise_at(at,
+             SHAPE(type)->block->first,
+             fill_in(MADI_VM_OF(type),
+                     "%s is %s in %s, and %s in %s",
+                     field->name,
+                     madi_check_describe_check(field->check),
+                     field->origin != NULL ? get_origin(type, field)
+                                           : madi_str_new_from_cstr(MADI_VM_OF(type), "the new type"),
+                     madi_check_describe_check(other->check),
+                     get_origin(parent, other)));
+}
+
+// The same field can come from more than one place, but then it has to be the same everywhere. What isn't known yet
+// gets another turn when the type closes
+static void check_same_fields(madi_obj_t *type, madi_scope_t *at) {
+    if (SHAPE(type)->parents == NULL)
+        return;
+
+    for (int i = 0; i < VEC_COUNT(SHAPE(type)->parents); i++) {
+        madi_obj_t *parent = VEC_AT_PTR(SHAPE(type)->parents, i);
+
+        for (int j = 0; MADI_OBJ_IS_DECLARED(parent) && j < SHAPE(parent)->field_count; j++) {
+            struct madi_field *other = &SHAPE(parent)->fields[j];
+            struct madi_field *field = get_field(type, MADI_OBJ(other->name));
+
+            if (field->check != NULL && other->check != NULL && !madi_check_is_same(field->check, other->check))
+                raise_other_type(type, field, parent, other, at);
+        }
+    }
+}
+
+static bool is_same_default(madi_instr_t *a, madi_instr_t *b) {
+    if (a == b)
+        return true;
+
+    return a->next == NULL && b->next == NULL && a->type == b->type &&
+           ((a->type == MADI_INSTR_TYPE_LIST && a->v == NULL && b->v == NULL) ||
+            ((a->type == MADI_INSTR_TYPE_STR || a->type == MADI_INSTR_TYPE_NUM || a->type == MADI_INSTR_TYPE_CHAR) &&
+             madi_func_is_match(a->v, b->v)));
+}
+
+static bool has_member_named(madi_instr_t *first, madi_str_t *name) {
+    for (madi_instr_t *i = first; i != NULL; i = get_rest(i)) {
+        if (is_define(i) && is_same_text(MADI_STR(MADI_INSTR(i->next->v)->v), name))
+            return true;
+    }
+
+    return false;
+}
+
+static void add_parent_fields(madi_obj_t *type, madi_obj_t *parent, madi_scope_t *local) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    struct madi_shape *shape = SHAPE(type), *from = SHAPE(parent);
+
+    for (int i = 0; i < from->field_count; i++) {
+        struct madi_field field = from->fields[i], *same = get_field(type, MADI_OBJ(field.name));
+
+        field.hold = NULL;
+        field.origin = field.origin != NULL ? field.origin : parent;
+        madi_obj_add_ref(type, field.origin);
+
+        if (same == NULL) {
+            shape->fields[shape->field_count++] = field;
+            continue;
+        }
+
+        if (same->origin == field.origin || field.first == NULL)
+            continue;
+
+        if (same->first != NULL && !is_same_default(same->first, field.first) &&
+            !has_member_named(shape->block->first, field.name))
+            raise_at(local->caller,
+                     shape->block->first,
+                     fill_in(vm,
+                             "%s has another default in %s than in %s, so the new type needs its own",
+                             field.name,
+                             get_name(same->origin),
+                             get_name(field.origin)));
+
+        *same = field;
+    }
+
+    for (int i = 0; i < from->rule_count; i++) {
+        bool is_there = false;
+
+        for (int j = 0; j < shape->rule_count; j++)
+            is_there = is_there || shape->rules[j].func == from->rules[i].func;
+
+        if (!is_there)
+            shape->rules[shape->rule_count++] = from->rules[i];
+    }
+
+    for (int i = 0; i < from->former_count; i++) {
+        bool is_there = false;
+
+        for (int j = 0; j < shape->former_count; j++)
+            is_there = is_there || shape->formers[j].key == from->formers[i].key;
+
+        if (!is_there)
+            shape->formers[shape->former_count++] = from->formers[i];
+    }
+}
+
+static void set_parents(madi_obj_t *type, madi_scope_t *local, int count) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    vec_t *parents = vec_ptr_alloc();
+    bool has_record = false;
+
+    SHAPE(type)->parents = vec_ptr_alloc();
+
+    for (int i = 0; i < count; i++) {
+        madi_obj_t *parent = madi_obj_add_ref(type, MADI_ARG(i));
+
+        vec_ptr_push(SHAPE(type)->parents, parent);
+        vec_ptr_push(parents, parent);
+        has_record = has_record || MADI_OBJ_IS_DECLARED(parent);
+    }
+
+    if (!has_record)
+        vec_ptr_push(parents, vm->t_record);
+
+    madi_obj_set_parents(type, parents);
+
+    for (int i = 0; i < count; i++) {
+        madi_obj_t *parent = MADI_ARG(i);
+
+        if (MADI_OBJ_IS_DECLARED(parent))
+            add_parent_fields(type, parent, local);
+
+        // Errors are made in C, without a declaration
+        else if (madi_obj_is_a(parent, vm->t_err) &&
+                 get_field(type, MADI_OBJ(madi_str_new_from_cstr(vm, "message"))) == NULL)
+            SHAPE(type)->fields[SHAPE(type)->field_count++] =
+                (struct madi_field){.name = MADI_STR(madi_obj_add_ref(
+                                        type, MADI_OBJ(madi_str_share_name(madi_str_new_from_cstr(vm, "message"))))),
+                                    .check = vm->t_str};
+    }
+}
+
+// A field of its own can't be a method of a parent, and the other way around
+static void check_new_field(madi_obj_t *type, struct madi_field *field, madi_scope_t *local, madi_instr_t *at) {
+    madi_obj_t *owner = NULL;
+    struct madi_slot *slot = madi_obj_find_member(type, MADI_OBJ(field->name), &owner);
+
+    if (has_own(type, field->name, false))
+        raise_at(
+            local->caller, at, fill_in(MADI_VM_OF(type), "%s is a method, so it can't be a field too", field->name));
+
+    if (slot != NULL && MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_MEMBER))
+        raise_at(
+            local->caller,
+            at,
+            fill_in(MADI_VM_OF(type), "%s is a method of %s, so it can't be a field", field->name, get_name(owner)));
+}
+
+// Whether something between both and the type already says which one it is
+static bool
+is_settled(madi_obj_t *type, vec_t *ancestors, madi_obj_t *a, madi_obj_t *b, madi_str_t *name, bool is_own) {
+    VEC_EACH_PTR(ancestors, i, v, {
+        madi_obj_t *at = v;
+
+        if ((at == type || (at != a && at != b && madi_obj_is_a(at, a) && madi_obj_is_a(at, b))) &&
+            has_own(at, name, is_own))
+            return true;
+    });
+
+    return false;
+}
+
+static void check_pair(madi_obj_t *type, vec_t *ancestors, madi_obj_t *a, madi_obj_t *b, madi_scope_t *local) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+
+    // Everything has what these do, until it has its own
+    if (a == vm->t_record || a == vm->t_obj || b == vm->t_record || b == vm->t_obj)
+        return;
+
+    if (a->o.slots == NULL || b->o.slots == NULL || madi_obj_is_a(a, b) || madi_obj_is_a(b, a))
+        return;
+
+    MADI_SLOTS_EACH(a->o.slots, name, slot, {
+        struct madi_slot *other = madi_obj_get_slot(b, name);
+
+        if (other == NULL || madi_obj_key_cmp(name, vm->str_class) == 0 || madi_obj_key_cmp(name, vm->str_type) == 0)
+            continue;
+
+        madi_obj_t *v = madi_obj_get_value_from_slot(a, slot);
+        madi_obj_t *w = madi_obj_get_value_from_slot(b, other);
+
+        if (v == w || (MADI_OBJ_IS_FUNC(v) && MADI_OBJ_IS_FUNC(w) && !madi_func_overlaps(MADI_FUNC(v), MADI_FUNC(w))))
+            continue;
+
+        for (int is_own = 0; is_own < 2; is_own++) {
+            if (MADI_SLOT_IS_FOR(slot, is_own) && MADI_SLOT_IS_FOR(other, is_own) &&
+                !is_settled(type, ancestors, a, b, MADI_STR(name), is_own))
+                raise_at(local->caller,
+                         SHAPE(type)->block->first,
+                         fill_in(vm,
+                                 "%s is in both %s and %s, so the new type needs its own",
+                                 with_dot(vm, MADI_STR(name), is_own),
+                                 get_name(a),
+                                 get_name(b)));
+        }
+    });
+}
+
+// The order of the parents doesn't matter, so the same method in two of them is an error
+static void check_same_methods(madi_obj_t *type, madi_scope_t *local) {
+    vec_t *ancestors = type->o.view->ancestors;
+
+    VEC_EACH_PTR(ancestors, i, a, {
+        for (int j = i + 1; i > 0 && j < VEC_COUNT(ancestors); j++)
+            check_pair(type, ancestors, a, VEC_AT_PTR(ancestors, j), local);
+    });
+
+    for (int i = 0; i < SHAPE(type)->field_count; i++) {
+        if (SHAPE(type)->fields[i].origin != NULL)
+            check_new_field(type, &SHAPE(type)->fields[i], local, SHAPE(type)->block->first);
+    }
+}
+
 // ext map - funcs
 // The base is what it's a view of, or NULL
-static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base) {
-    madi_lfunc_t *block = madi_func_check_madi_code(MADI_ARG(0));
+static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base, int parent_count) {
+    madi_lfunc_t *block = madi_func_check_madi_code(MADI_ARG(parent_count));
     struct madi_made *made = madi_made_read(local, block);
 
     if (made != NULL) {
@@ -1667,13 +2332,24 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base) {
     }
 
     madi_obj_t *type = madi_obj_alloc_type(MADI_VM->t_record, sizeof(madi_record_t));
-    int count = 0, rule_count = 0, former_count = 0;
+    int count = 0, rule_count = 0, former_count = 0, late_count = 0;
     madi_str_t *prefix = NULL;
+    struct madi_member member;
+
+    for (int i = 0; i < parent_count; i++) {
+        madi_obj_t *parent = MADI_ARG(i);
+
+        check_parent(parent);
+        count += MADI_OBJ_IS_DECLARED(parent) ? SHAPE(parent)->field_count : 1;
+        rule_count += MADI_OBJ_IS_DECLARED(parent) ? SHAPE(parent)->rule_count : 0;
+        former_count += MADI_OBJ_IS_DECLARED(parent) ? SHAPE(parent)->former_count : 0;
+    }
 
     madi_coverage_add_fields(MADI_VM, block->first);
 
     for (madi_instr_t *i = block->first; i != NULL; i = i->next) {
         count++;
+        late_count += read_member(i, &member);
         rule_count += is_rule(i);
         former_count += is_word(i, "formerly");
 
@@ -1696,6 +2372,7 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base) {
     shape->fields = count > 0 ? mem_alloc(sizeof(struct madi_field) * count) : NULL;
     shape->rules = rule_count > 0 ? mem_alloc(sizeof(struct madi_rule) * rule_count) : NULL;
     shape->formers = former_count > 0 ? mem_alloc(sizeof(struct madi_former) * former_count) : NULL;
+    shape->late = late_count > 0 ? mem_alloc(sizeof(struct madi_late) * late_count) : NULL;
     shape->block = MADI_LFUNC(madi_obj_add_ref(type, MADI_OBJ(block)));
 
     shape->base = base != NULL ? madi_obj_add_ref(type, base) : NULL;
@@ -1707,7 +2384,10 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base) {
     if (block->cf.sig_def != NULL)
         raise_not_fields(local, block->cf.sig_def);
 
-    for (madi_instr_t *i = block->first; i != NULL; i = i->next->next) {
+    if (parent_count > 0)
+        set_parents(type, local, parent_count);
+
+    for (madi_instr_t *i = block->first; i != NULL; i = get_rest(i)) {
         if (base != NULL && is_use(i)) {
             read_uses(local, type, i);
             continue;
@@ -1728,9 +2408,24 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base) {
             continue;
         }
 
-        struct madi_field field = read_field(local, i);
+        if (read_member(i, &member) && (member.is_method || member.is_own || member.is_case)) {
+            add_member(type, &member, local, block->scope);
+            continue;
+        }
 
-        if (get_field(type, MADI_OBJ(field.name)) != NULL)
+        struct madi_field field = read_field(local, i);
+        struct madi_field *same = get_field(type, MADI_OBJ(field.name));
+
+        check_new_field(type, &field, local, i);
+
+        // Can have another default than the one of the parent, but not another type
+        if (same != NULL && same->origin != NULL) {
+            *same = field;
+            find_check(type, same, local->caller);
+            continue;
+        }
+
+        if (same != NULL)
             madi_vm_raise_cstr(MADI_VM, "The type has two fields named %s", field.name);
 
         if (base != NULL)
@@ -1742,6 +2437,10 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base) {
 
     set_keys(type, prefix);
     check_formers(local, type);
+    check_same_fields(type, local->caller);
+
+    if (parent_count > 0)
+        check_same_methods(type, local);
 
     if (made != NULL)
         made->is_ready = true;
@@ -1758,8 +2457,12 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, madi_obj_t *base) {
     MADI_RETURN(type);
 }
 
+// Takes the parents and then the block
 static void type_f(madi_obj_t *self, madi_scope_t *local) {
-    make_type(self, local, NULL);
+    if (local->argc == 0 || !MADI_OBJ_IS_LFUNC(MADI_ARG(local->argc - 1)))
+        madi_vm_raise_cstr(MADI_VM, "type needs a block, as in type { x : Number } or type(Animal) { }");
+
+    make_type(self, local, NULL, local->argc - 1);
 }
 
 static void view_record_f(madi_obj_t *self, madi_scope_t *local) {
@@ -1773,7 +2476,7 @@ static void view_record_f(madi_obj_t *self, madi_scope_t *local) {
                            get_name(SHAPE(self)->base),
                            get_name(self));
 
-    make_type(self, local, self);
+    make_type(self, local, self, 0);
 }
 
 // For whoever uses two views that they can't change
@@ -1942,6 +2645,11 @@ static void called_obj_str(madi_obj_t *self, madi_scope_t *local) {
 }
 
 // Making records
+// The defaults of a parent are about what's around that one
+static madi_lfunc_t *get_block(madi_obj_t *type, struct madi_field *field) {
+    return SHAPE(field->origin != NULL ? field->origin : type)->block;
+}
+
 static madi_obj_t *get_value(madi_lfunc_t *block, madi_instr_t *first) {
     if (first->next == NULL && (first->type == MADI_INSTR_TYPE_NUM || first->type == MADI_INSTR_TYPE_STR ||
                                 first->type == MADI_INSTR_TYPE_CHAR))
@@ -2241,10 +2949,11 @@ static void finish(madi_obj_t *self, madi_obj_t *type, madi_scope_t *local, madi
             continue;
 
         if (field->first != NULL) {
-            madi_obj_t *v = get_value(shape->block, field->first);
+            madi_lfunc_t *block = get_block(type, field);
+            madi_obj_t *v = get_value(block, field->first);
 
             if (find_started(field, v) != NULL)
-                v = wait_for_all(MADI_VM, shape->block, field, v);
+                v = wait_for_all(MADI_VM, block, field, v);
 
             check_value(type, field, v, local->caller, field->first);
             set_field(self, field, v);
@@ -2489,7 +3198,8 @@ bool madi_maker_update(struct madi_maker *self, madi_obj_t *type, madi_lfunc_t *
         if (madi_slots_get(self->slots, MADI_OBJ(field->name), madi_obj_hash_code(MADI_OBJ(field->name))) != NULL)
             continue;
 
-        madi_obj_t *answer = field->first != NULL ? get_answer(shape->block, field->first) : NULL, *first = answer;
+        madi_obj_t *answer = field->first != NULL ? get_answer(get_block(type, field), field->first) : NULL,
+                   *first = answer;
 
         if (field->first != NULL && first == NULL)
             first = is_literal(field->first) ? make_literal(field->first) : NULL;
@@ -2577,9 +3287,17 @@ madi_obj_t *madi_record_end_value(madi_scope_t *local, madi_instr_t *first, madi
     return result;
 }
 
+// Kinds of errors can still be made with new, as in TooLate.new('Took too long')
 static void alloc_record_(madi_obj_t *self, madi_scope_t *local) {
-    (void)local;
-    raise_needs_fields(self);
+    if (!MADI_OBJ_IS_DECLARED(self) || !madi_obj_is_a(self, MADI_VM->t_err))
+        raise_needs_fields(self);
+
+    madi_obj_t *result = new_record(self, local);
+
+    set_field(
+        result, get_field(self, MADI_OBJ(madi_str_new_from_cstr(MADI_VM, "message"))), MADI_OBJ(madi_str_new(MADI_VM)));
+    finish(result, self, local, NULL);
+    MADI_RETURN(result);
 }
 
 // Makes a record from a map with the names of the fields as keys, and leaves it on the stack
@@ -2631,6 +3349,13 @@ static void check_not_lens(madi_obj_t *self) {
 }
 
 static void with_record_f(madi_obj_t *self, madi_scope_t *local) {
+    if (MADI_OBJ_IS_DECLARED(self))
+        madi_vm_raise_cstr(
+            MADI_VM,
+            "with makes a changed copy of a record, and %s is a type. To make a type from it, write type(%s) { ... }",
+            get_name(self),
+            get_name(self));
+
     check_instance(self);
     check_not_lens(self);
     madi_lfunc_t *block = madi_func_check_madi_code(MADI_ARG(0));
@@ -2946,7 +3671,7 @@ static void add_missing(madi_obj_t *whole, madi_obj_t *view, madi_scope_t *local
             if (field->first == NULL && !is_record)
                 continue;
 
-            v = field->first != NULL ? get_value(shape->block, field->first) : vm->t_nil;
+            v = field->first != NULL ? get_value(get_block(view, field), field->first) : vm->t_nil;
 
             if (find_started(field, v) != NULL)
                 v = wait_for_all(vm, shape->block, field, v);
@@ -3325,7 +4050,7 @@ static void default_record_str(madi_obj_t *self, madi_scope_t *local) {
 
     if (field != NULL && field->first != NULL)
         vec_ptr_push(MADI_SEQ_DATA(result),
-                     madi_obj_add_ref(MADI_OBJ(result), get_value(SHAPE(type)->block, field->first)));
+                     madi_obj_add_ref(MADI_OBJ(result), get_value(get_block(type, field), field->first)));
 
     MADI_RETURN(result);
 }
@@ -3424,7 +4149,7 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_obj_t *record = vm->t_record, *limit = vm->t_limit, *obj = vm->t_obj, *f = vm->t_func, *str = vm->t_str;
     madi_obj_t *core = MADI_OBJ(vm->core);
 
-    madi_obj_set_cfunc_madi(core, "type", type_f, f, NULL);
+    madi_obj_set_cfunc_madi(core, "type", type_f, (madi_obj_t *)-1);
     madi_obj_set_cfunc_madi(core, "one_of", one_of, (madi_obj_t *)-1);
     madi_obj_set_cfunc_madi(core, "list_of", list_of_obj, obj, NULL);
     madi_obj_set_cfunc_madi(core, "map_of", map_of_obj, obj, NULL);

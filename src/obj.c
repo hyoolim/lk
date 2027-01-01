@@ -215,8 +215,16 @@ static void clone_obj(madi_obj_t *self, madi_scope_t *local) {
 
 static void do_obj_f(madi_obj_t *self, madi_scope_t *local);
 static void extend_obj_f(madi_obj_t *self, madi_scope_t *local) {
-    if (madi_made_is_done(self, madi_func_check_madi_code(MADI_ARG(0))->first))
+    madi_lfunc_t *block = madi_func_check_madi_code(MADI_ARG(0));
+
+    if (madi_made_is_done(self, block->first))
         MADI_RETURN(self);
+
+    // The older way has a dot before every method, and what has none is a variable in the block
+    if (madi_record_is_members(self, block)) {
+        madi_record_extend(self, block, local);
+        MADI_RETURN(self);
+    }
 
     MADI_GOTO(do_obj_f);
 }
@@ -570,6 +578,11 @@ void madi_obj_check_reach(madi_obj_t *self, madi_str_t *name) {
     madi_vm_raise_cstr(MADI_VM, "Cannot change %s here, since %s", name, madi_str_new_from_cstr(MADI_VM, reason));
 }
 
+static madi_str_t *get_class(madi_obj_t *self) {
+    struct madi_slot *slot = madi_obj_get_slot_from_any(self, MADI_OBJ(MADI_VM->str_class));
+    return MADI_STR(madi_obj_get_value_from_slot(self, slot));
+}
+
 void madi_obj_extend(madi_obj_t *self, madi_obj_t *parent) {
     vec_t *parents;
     madi_view_t *old_view = self->o.view;
@@ -579,7 +592,14 @@ void madi_obj_extend(madi_obj_t *self, madi_obj_t *parent) {
     if (parent == self || madi_obj_is_a(parent, self))
         madi_vm_raise_cstr(MADI_VM, "Cannot have itself as a parent");
 
-    if (lacks_data_of(self, parent))
+    if (MADI_OBJ_IS_DECLARED(parent) && MADI_RECORD(parent)->shape->field_count > 0)
+        madi_vm_raise_cstr(MADI_VM,
+                           "%s has fields, so it has to come first, as in type(%s) { }",
+                           get_class(parent),
+                           get_class(parent));
+
+    // Without fields there's only what the slots have
+    if (!MADI_OBJ_IS_DECLARED(parent) && lacks_data_of(self, parent))
         madi_vm_raise_cstr(MADI_VM, "Cannot add %s to %s", madi_check_describe(parent), madi_check_describe(self));
 
     if (MADI_OBJ_OWNS_VIEW(self) && MADI_OBJ_HAS_PARENTS(self)) {
@@ -606,6 +626,14 @@ void madi_obj_extend(madi_obj_t *self, madi_obj_t *parent) {
         self->o.view = old_view;
         madi_vm_raise_cstr(MADI_VM, "Cannot add a parent that orders its own parents in another way");
     }
+}
+
+// For a type that doesn't have any yet. Takes the list
+void madi_obj_set_parents(madi_obj_t *self, vec_t *parents) {
+    self->o.view->parent = MADI_OBJ((ptrdiff_t)parents | 1);
+    MADI_VM->parents_version++;
+    MADI_VM->lookup_version++;
+    madi_obj_calc_ancestors(self);
 }
 
 static void set_value(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v, bool is_kept);
@@ -668,6 +696,13 @@ static struct madi_slot *set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *c
         }
     }
     set_value(self, slot, v, is_kept);
+
+    // Its methods can be about the type itself, as in { other : Dog | ... }, which has a name now
+    if (MADI_OBJ_IS_DECLARED(v) && MADI_RECORD(v)->shape->late_count > 0) {
+        madi_record_add_late(v, false);
+        slot = madi_obj_get_slot(self, k);
+    }
+
     return slot;
 }
 
@@ -783,8 +818,10 @@ static void check_nil(madi_obj_t *self, struct madi_slot *slot, madi_str_t *k) {
 }
 
 madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t *k, madi_obj_t *v) {
-    if (slot == NULL && MADI_OBJ_IS_INSTANCE(self))
+    if (slot == NULL && MADI_OBJ_IS_INSTANCE(self)) {
+        madi_record_check_method(self, k);
         madi_record_raise_no_field(self, k);
+    }
 
     if (slot == NULL)
         madi_vm_raise_cstr(MADI_VM, "Cannot assign to undefined slot %s", k);
@@ -824,7 +861,62 @@ static vec_t *get_ancestors(madi_obj_t *self) {
     return MADI_OBJ_OWNS_VIEW(self) ? self->o.view->ancestors : NULL;
 }
 
+static bool has_obj(vec_t *self, madi_obj_t *obj) {
+    VEC_EACH_PTR(self, i, v, if (v == (void *)obj) return true);
+    return false;
+}
+
+// For a type with parents, whose order doesn't matter, since two that have the same method are an error. Every one
+// comes before its own parents
+static vec_t *order_ancestors(madi_obj_t *self, vec_t *parents) {
+    vec_t *all = vec_ptr_alloc(), *result = vec_ptr_alloc();
+
+    for (int i = 0; i < VEC_COUNT(parents); i++) {
+        vec_t *ancestors = get_ancestors(VEC_AT_PTR(parents, i));
+
+        if (ancestors != NULL)
+            VEC_EACH_PTR(ancestors, j, one, if (!has_obj(all, one)) vec_ptr_push(all, one));
+    }
+
+    vec_ptr_push(result, self);
+
+    while (VEC_COUNT(all) > 0) {
+        int at = 0;
+
+        for (; at < VEC_COUNT(all) - 1; at++) {
+            bool is_parent = false;
+
+            VEC_EACH_PTR(all, i, other, {
+                if (other != VEC_AT_PTR(all, at) && madi_obj_is_a(other, VEC_AT_PTR(all, at)))
+                    is_parent = true;
+            });
+
+            if (!is_parent)
+                break;
+        }
+
+        vec_ptr_push(result, VEC_AT_PTR(all, at));
+        vec_ptr_remove(all, at);
+    }
+
+    vec_free(all);
+    return result;
+}
+
+static void set_ancestors(madi_obj_t *self, vec_t *ancestors) {
+    if (self->o.view->ancestors != NULL)
+        vec_free(self->o.view->ancestors);
+
+    self->o.view->ancestors = ancestors;
+    self->o.view->ancestors_version = MADI_VM->parents_version;
+}
+
 int madi_obj_calc_ancestors(madi_obj_t *self) {
+    if (MADI_OBJ_IS_DECLARED(self) && MADI_OBJ_HAS_PARENTS(self)) {
+        set_ancestors(self, order_ancestors(self, MADI_OBJ_PARENTS(self)));
+        return 1;
+    }
+
     madi_obj_t *cand = NULL, *parent = madi_obj_parent(self);
     vec_t *il, *pars, *newancs = vec_ptr_alloc(), *ol = vec_ptr_alloc();
     int candi, j, k, olc, ilc;
@@ -903,12 +995,15 @@ startover:
             self->o.view->parent = parent;
         }
 
-        vec_t *oldancs = self->o.view->ancestors;
+        // A type without fields can be added to anything, and that doesn't make a record of it
+        if (!MADI_OBJ_IS_RECORD(self)) {
+            for (j = VEC_COUNT(newancs) - 1; j >= 0; j--) {
+                if (VEC_AT_PTR(newancs, j) == (void *)MADI_VM->t_record)
+                    vec_ptr_remove(newancs, j);
+            }
+        }
 
-        if (oldancs != NULL)
-            vec_free(oldancs);
-        self->o.view->ancestors = newancs;
-        self->o.view->ancestors_version = MADI_VM->parents_version;
+        set_ancestors(self, newancs);
         return 1;
     }
 }
@@ -1197,7 +1292,10 @@ void madi_obj_watch_all(madi_obj_t *self) {
 struct madi_slot *madi_obj_find_cached(madi_obj_t *self, madi_instr_t *msg, madi_obj_t **owner) {
     struct madi_cache *cache = &msg->cache;
     madi_vm_t *vm = MADI_VM;
-    madi_obj_t *type = NULL;
+    bool is_itself = MADI_OBJ_IS_ITSELF(self);
+
+    // What's made from a type has the same view, but may not find the same
+    madi_obj_t *type = is_itself ? self : NULL;
 
     // What it has itself is different for each
     if (self->o.slots != NULL) {
@@ -1217,7 +1315,7 @@ struct madi_slot *madi_obj_find_cached(madi_obj_t *self, madi_instr_t *msg, madi
 
         struct madi_slot *slot = index >= 0 ? &self->o.slots->items[index] : NULL;
 
-        if (slot != NULL) {
+        if (slot != NULL && MADI_SLOT_IS_FOR(slot, is_itself)) {
             if (MADI_OBJ_IS_SCOPE(self))
                 madi_scope_check_private(self, MADI_STR(msg->v));
 
@@ -1240,8 +1338,12 @@ struct madi_slot *madi_obj_find_cached(madi_obj_t *self, madi_instr_t *msg, madi
 
     madi_lookup_init(&lookup, self, true, false);
 
-    while (slot == NULL && (at = madi_lookup_next(&lookup)) != NULL)
+    while (slot == NULL && (at = madi_lookup_next(&lookup)) != NULL) {
         slot = madi_obj_get_slot(at, msg->v);
+
+        if (slot != NULL && !MADI_SLOT_IS_FOR(slot, is_itself))
+            slot = NULL;
+    }
 
     if (slot == NULL)
         return NULL;
@@ -1273,11 +1375,8 @@ bool madi_obj_is_a_cached(madi_obj_t *self, madi_obj_t *t, struct madi_type_cach
     return is_type;
 }
 
-struct madi_slot *madi_obj_get_slot_from_any(madi_obj_t *self, madi_obj_t *k) {
-    return madi_obj_find_slot(self, k, true, NULL);
-}
-
-struct madi_slot *madi_obj_find_slot(madi_obj_t *self, madi_obj_t *k, bool is_climbing, madi_obj_t **owner) {
+static struct madi_slot *
+find_slot_for(madi_obj_t *self, madi_obj_t *k, bool is_climbing, bool is_itself, madi_obj_t **owner) {
     struct madi_lookup lookup;
 
     madi_lookup_init(&lookup, self, false, is_climbing);
@@ -1285,7 +1384,7 @@ struct madi_slot *madi_obj_find_slot(madi_obj_t *self, madi_obj_t *k, bool is_cl
     for (madi_obj_t *o = self; o != NULL; o = madi_lookup_next(&lookup)) {
         struct madi_slot *slot = madi_obj_get_slot(o, k);
 
-        if (slot != NULL) {
+        if (slot != NULL && MADI_SLOT_IS_FOR(slot, is_itself)) {
             if (owner != NULL)
                 *owner = o;
 
@@ -1294,6 +1393,19 @@ struct madi_slot *madi_obj_find_slot(madi_obj_t *self, madi_obj_t *k, bool is_cl
     }
 
     return NULL;
+}
+
+struct madi_slot *madi_obj_get_slot_from_any(madi_obj_t *self, madi_obj_t *k) {
+    return madi_obj_find_slot(self, k, true, NULL);
+}
+
+struct madi_slot *madi_obj_find_slot(madi_obj_t *self, madi_obj_t *k, bool is_climbing, madi_obj_t **owner) {
+    return find_slot_for(self, k, is_climbing, MADI_OBJ_IS_ITSELF(self), owner);
+}
+
+// Same for what's made from the type
+struct madi_slot *madi_obj_find_member(madi_obj_t *type, madi_obj_t *k, madi_obj_t **owner) {
+    return find_slot_for(type, k, false, false, owner);
 }
 
 // Fields made in C are places in the data of an object, and those of a view are in the record that it shows

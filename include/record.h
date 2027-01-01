@@ -17,7 +17,9 @@ struct madi_field {
     madi_instr_t *call;  // The code of one like list_of(Date), or NULL for a name
     madi_instr_t *first; // Code for the default, or NULL without one
     bool is_optional;
-    madi_hold_t *hold; // What lists and maps in it can hold, or NULL if none was put there yet
+    bool is_inferred;   // The default says what it has to be, as in count := 0
+    madi_obj_t *origin; // The type that declares it, if it comes from a parent
+    madi_hold_t *hold;  // What lists and maps in it can hold, or NULL if none was put there yet
 };
 
 // Like always('ends after it starts') { end >= start }
@@ -32,6 +34,15 @@ struct madi_former {
     madi_str_t *name; // The field that it is now
 };
 
+// A method that's about a type which isn't there yet, often the one that it's for
+struct madi_late {
+    madi_str_t *name;
+    madi_str_t *comment;
+    madi_instr_t *code;
+    bool is_own;  // With a dot
+    bool is_case; // With +=
+};
+
 // Only on declared types, not on the records made from them
 struct madi_shape {
     struct madi_field *fields;
@@ -40,6 +51,9 @@ struct madi_shape {
     int rule_count;
     struct madi_former *formers;
     int former_count;
+    struct madi_late *late; // In the order of the code
+    int late_count;
+    vec_t *parents;         // From type(Animal, Comparable) { ... }, or NULL
     madi_lfunc_t *block;    // What's between the braces of the declaration
     vec_t *pending;         // Code that uses names it doesn't have yet, checked when it closes
     struct madi_made *made; // How a function made it, or NULL
@@ -106,6 +120,11 @@ void madi_record_keep(madi_obj_t *self, madi_obj_t *check, madi_str_t *name, mad
 void madi_record_set_link(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v);
 void madi_record_add_raw(madi_obj_t *self, madi_obj_t *name, madi_obj_t *v);
 void madi_record_close(madi_obj_t *type);
+void madi_record_add_late(madi_obj_t *type, bool is_last);
+bool madi_record_is_members(madi_obj_t *self, madi_lfunc_t *block);
+void madi_record_extend(madi_obj_t *self, madi_lfunc_t *block, madi_scope_t *local);
+void madi_record_check_method(madi_obj_t *self, madi_str_t *name);
+void madi_record_check_side(madi_obj_t *self, madi_str_t *name);
 void madi_record_check_func(madi_lfunc_t *func);
 bool madi_record_has_rules(madi_obj_t *self);
 void madi_record_check_rules(madi_obj_t *self, struct madi_slot *changed, madi_obj_t *v, madi_str_t *place);

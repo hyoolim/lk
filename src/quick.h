@@ -567,7 +567,8 @@ static bool add_to_text(madi_vm_t *vm, struct op *o, val_t to, val_t more) {
 
         for (madi_obj_t *at = MADI_OBJ(to); at != NULL && found == NULL; at = madi_lookup_next(&lookup)) {
             struct madi_slot *slot = madi_obj_get_slot(at, name);
-            madi_obj_t *func = slot != NULL ? madi_obj_get_value_from_slot(MADI_OBJ(to), slot) : NULL;
+            bool is_there = slot != NULL && MADI_SLOT_IS_FOR(slot, false);
+            madi_obj_t *func = is_there ? madi_obj_get_value_from_slot(MADI_OBJ(to), slot) : NULL;
 
             if (func == NULL)
                 continue;
@@ -728,7 +729,7 @@ pick_further(madi_vm_t *vm, struct op *o, madi_obj_t *recv, madi_obj_t **slotv, 
     for (madi_obj_t *at = recv; at != NULL && found == NULL; at = madi_lookup_next(&lookup)) {
         struct madi_slot *slot = at->o.slots != NULL ? madi_slots_get(at->o.slots, o->look->v, hash) : NULL;
 
-        if (slot == NULL)
+        if (slot == NULL || !MADI_SLOT_IS_FOR(slot, MADI_OBJ_IS_ITSELF(recv)))
             continue;
 
         madi_obj_t *func = madi_obj_get_value_from_slot(recv, slot);

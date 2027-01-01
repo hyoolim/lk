@@ -245,6 +245,30 @@ struct madi_slot *madi_slots_set(madi_slots_t *self, madi_vm_t *vm, madi_obj_t *
     return &self->items[at];
 }
 
+// Gives it a layout of its own, so that no other object with the same names looks the same to the compact steps
+void madi_slots_detach(madi_slots_t *self) {
+    if (self->layout->is_own)
+        return;
+
+    madi_layout_t *result = check(malloc(sizeof(madi_layout_t)));
+
+    *result = *self->layout;
+    result->names = check(malloc(sizeof(struct madi_layout_name) * (size_t)(result->count * 2 + 1)));
+
+    if (result->count > 0)
+        memcpy(result->names, self->layout->names, sizeof(struct madi_layout_name) * (size_t)result->count);
+
+    result->table = NULL;
+    result->more = NULL;
+    result->more_count = 0;
+    result->last_more = NULL;
+    result->next = NULL;
+    result->is_own = true;
+    result->is_watched = true;
+    make_table(result);
+    self->layout = result;
+}
+
 // What's in one is in the other from here on. Whether they're frozen or watched stays
 void madi_slots_swap(madi_slots_t *self, madi_slots_t *other) {
     // Those that are right here would have to be copied

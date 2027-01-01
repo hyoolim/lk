@@ -14,7 +14,11 @@ enum madi_slot_option {
 
     // Only for what views add to a record
     MADI_SLOT_OPTION_DEFAULT = 1 << 6, // Nobody has set it yet
-    MADI_SLOT_OPTION_RAW = 1 << 7      // From JSON, and no view has asked for it yet
+    MADI_SLOT_OPTION_RAW = 1 << 7,     // From JSON, and no view has asked for it yet
+
+    // What a type has is for everything that's made from it, for the type itself, or for both without one of these
+    MADI_SLOT_OPTION_MEMBER = 1 << 8, // Without a dot, as in Dog := type { bark := { | 'woof' } }
+    MADI_SLOT_OPTION_OWN = 1 << 9     // With a dot, as in Dog := type { .legs := 4 }
 };
 struct madi_slot {
     enum madi_slot_type type_and_option;
@@ -69,6 +73,7 @@ void madi_layout_free_all(madi_vm_t *vm);
 // update
 void madi_slots_clear(madi_slots_t *self, madi_vm_t *vm);
 struct madi_slot *madi_slots_set(madi_slots_t *self, madi_vm_t *vm, madi_obj_t *name);
+void madi_slots_detach(madi_slots_t *self);
 void madi_slots_swap(madi_slots_t *self, madi_slots_t *other);
 madi_layout_t *madi_layout_keep(madi_layout_t *self);
 void madi_layout_release(madi_layout_t *self);

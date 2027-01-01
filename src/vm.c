@@ -910,6 +910,9 @@ static void raise_not_a_number(madi_vm_t *vm, madi_obj_t *recv, madi_str_t *name
 }
 
 static noreturn void raise_not_found(madi_vm_t *vm, madi_obj_t *recv, madi_str_t *name, bool is_bare) {
+    if (!is_bare)
+        madi_record_check_side(recv, name);
+
     if (MADI_OBJ_IS_INSTANCE(recv))
         madi_record_raise_no_field(recv, name);
 
@@ -1944,12 +1947,14 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
         bool is_word = false;
         uint32_t hash = madi_obj_hash_code(msgn);
 
+        bool is_itself = MADI_OBJ_IS_ITSELF(recv);
+
         madi_lookup_init(&lookup, recv, true, is_bare);
 
         for (r = recv; r != NULL; r = madi_lookup_next(&lookup)) {
             struct madi_slot *slot = r->o.slots != NULL ? madi_slots_get(r->o.slots, MADI_OBJ(msgn), hash) : NULL;
 
-            if (slot == NULL)
+            if (slot == NULL || !MADI_SLOT_IS_FOR(slot, is_itself))
                 continue;
 
             if (r == recv && !is_bare && MADI_OBJ_IS_SCOPE(recv))
@@ -2041,6 +2046,14 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
         if (item != NULL) {
             msgn = vm->str_at;
             recv = item;
+            is_bare = false;
+            continue;
+        }
+
+        // SELF { x = 1 } makes one of the type that a method with a dot is called on
+        if (is_word && is_bare && vec_str_cmp_cstr(MADI_SEQ_DATA(msgn), "SELF") == 0) {
+            recv = MADI_SCOPE(recv)->self;
+            msgn = vm->str_at;
             is_bare = false;
             continue;
         }
@@ -3492,7 +3505,8 @@ bool madi_vm_call_set(madi_vm_t *self, madi_obj_t *recv, madi_list_t *key, madi_
 
     for (madi_obj_t *at = recv; at != NULL && func == NULL; at = madi_lookup_next(&lookup)) {
         struct madi_slot *slot = madi_obj_get_slot(at, name);
-        madi_obj_t *slotv = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : NULL;
+        bool is_there = slot != NULL && MADI_SLOT_IS_FOR(slot, MADI_OBJ_IS_ITSELF(recv));
+        madi_obj_t *slotv = is_there ? madi_obj_get_value_from_slot(recv, slot) : NULL;
 
         if (slotv != NULL && MADI_OBJ_IS_CALLABLE(slotv)) {
             args->func = slotv;
